@@ -16,69 +16,30 @@ abstraction (Extractor Protocol, provenance tracking) except the one thing
 worth testing this early: can a deterministic-candidates + Jev-arbitration
 pipeline get the cutoff datetime fields right, with no general-purpose LLM
 call anywhere in the path (see WEEK0.md §4 for the pipeline description).
+The pipeline steps themselves live in marsa.extract so the API can share them.
 """
 
 import argparse
-import json
-import os
-import re
 import sys
-import urllib.error
-import urllib.request
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 from pathlib import Path
 
-import pdfplumber
-from dateutil import parser as dateutil_parser
 from pydantic import ValidationError
 
+from marsa.extract import (
+    extract_text,
+    find_candidates,
+    find_pol_offset_hours,
+    get_api_key,
+    normalise_local_datetime,
+    resolve_fields,
+)
+from marsa.extract.jev import ENV_FILE
 from marsa.models import BookingConfirmation, CutoffSet
-
-GATEWAY_URL = "https://ai-gateway.vercel.sh/v4/ai/evaluation-model"
-MODEL_ID = "typesafe-ai/jev"
 
 DATETIME_FIELDS = ["si_cutoff_utc", "vgm_cutoff_utc", "cy_cutoff_utc"]
 BONUS_FIELDS = ["dg_cutoff_utc", "booking_cutoff_utc"]  # logged, not gating
-
-# label + candidate-line keywords for each cutoff field. Candidate generation
-# is pure regex/keyword matching — no model call — so this table *is* the
-# extraction accuracy ceiling: Jev can only arbitrate among candidates found
-# here, never recover one this table missed or mis-anchored. See WEEK0.md.
-FIELD_KEYWORDS: dict[str, tuple[str, list[str]]] = {
-    "si_cutoff_utc": (
-        "Shipping Instruction (SI) cut-off",
-        ["shipping instruction", "si cut-off", "si cutoff"],
-    ),
-    "vgm_cutoff_utc": ("VGM cut-off", ["vgm"]),
-    "cy_cutoff_utc": (
-        "CY / gate-in cut-off",
-        ["cy cut-off", "cy cutoff", "cy /", "gate-in"],
-    ),
-    "dg_cutoff_utc": (
-        "DG (dangerous goods) cut-off",
-        ["dg cut-off", "dg cutoff", "dangerous goods"],
-    ),
-    "booking_cutoff_utc": (
-        "booking cut-off",
-        ["booking cutoff", "booking cut-off", "booking accepted"],
-    ),
-}
-
-# Port of Loading LOCODE -> fixed UTC offset in hours. All cutoffs on a
-# booking confirmation are expressed in POL local time. Only ports actually
-# seen in the corpus need to be here; an unknown code fails the case loudly
-# (see run_case) rather than guessing.
-PORT_UTC_OFFSET_HOURS: dict[str, int] = {
-    "AEJEA": 4,  # Jebel Ali, UAE
-    "SAJED": 3,  # Jeddah, Saudi Arabia
-    "QAHAM": 3,  # Hamad Port, Qatar
-}
-
-DATE_RE = re.compile(r"\b\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4},?\s+\d{1,2}:\d{2}\b")
-POL_LOCODE_RE = re.compile(
-    r"(?:Port of Loading|POL|Loading Port)[:\s]+.*?\(([A-Za-z]{5})\)", re.IGNORECASE
-)
 
 
 @dataclass
@@ -91,140 +52,12 @@ class CaseResult:
     error: str | None = None
 
 
-def extract_text(pdf_path: Path) -> str:
-    """Text-layer extraction. No vision fallback in Week 0 — a booking
-    confirmation that needs OCR is itself a finding worth recording, not
-    silently patched over."""
-    with pdfplumber.open(pdf_path) as pdf:
-        text = "\n".join(page.extract_text() or "" for page in pdf.pages)
-    if len(text.strip()) < 100:
-        raise ValueError(
-            "near-empty text layer — this looks like a scan; log it, "
-            "don't route it through vision silently for this measurement"
-        )
-    return text
-
-
-ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
-
-
 def load_api_key() -> str:
-    key = os.environ.get("AI_GATEWAY_API_KEY")
+    key = get_api_key()
     if key:
         return key
-    if ENV_FILE.exists():
-        for line in ENV_FILE.read_text().splitlines():
-            line = line.strip()
-            if line.startswith("AI_GATEWAY_API_KEY="):
-                key = line.split("=", 1)[1].strip()
-                if key:
-                    return key
     print(f"error: AI_GATEWAY_API_KEY not set (checked env and {ENV_FILE})", file=sys.stderr)
     sys.exit(1)
-
-
-def jev_evaluate(state: str, questions: dict, api_key: str) -> dict:
-    body = {"state": state, "questions": questions}
-    request = urllib.request.Request(
-        GATEWAY_URL,
-        data=json.dumps(body).encode("utf-8"),
-        method="POST",
-        headers={
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-            "ai-gateway-protocol-version": "0.0.1",
-            "ai-evaluation-model-specification-version": "4",
-            "ai-model-id": MODEL_ID,
-        },
-    )
-    with urllib.request.urlopen(request) as response:
-        return json.loads(response.read())
-
-
-def find_pol_offset_hours(raw_text: str) -> int:
-    match = POL_LOCODE_RE.search(raw_text)
-    if not match:
-        raise ValueError("no Port of Loading LOCODE found in text")
-    code = match.group(1).upper()
-    if code not in PORT_UTC_OFFSET_HOURS:
-        raise ValueError(
-            f"unknown port LOCODE {code!r} — add it to PORT_UTC_OFFSET_HOURS"
-        )
-    return PORT_UTC_OFFSET_HOURS[code]
-
-
-def find_candidates(raw_text: str) -> dict[str, list[str]]:
-    """Deterministic: every date/time-looking line, tagged to a field by
-    keyword proximity. No model call in this function."""
-    candidates: dict[str, list[str]] = {f: [] for f in FIELD_KEYWORDS}
-    for line in raw_text.splitlines():
-        date_match = DATE_RE.search(line)
-        if not date_match:
-            continue
-        lowered = line.lower()
-        for field_name, (_, keywords) in FIELD_KEYWORDS.items():
-            if any(kw in lowered for kw in keywords):
-                candidates[field_name].append(date_match.group(0))
-    return candidates
-
-
-def resolve_fields(
-    raw_text: str, candidates: dict[str, list[str]], api_key: str
-) -> dict[str, str | None]:
-    """Jev arbitrates only where the deterministic step couldn't decide:
-    one boolean question to grade a lone candidate, one choice question to
-    pick between several. A field with zero candidates never reaches Jev —
-    it's already null. All questions for a case are bundled into one
-    gateway call."""
-    questions: dict[str, dict] = {}
-    for field_name, values in candidates.items():
-        if not values:
-            continue
-        label, _ = FIELD_KEYWORDS[field_name]
-        if len(values) == 1:
-            questions[field_name] = {
-                "type": "boolean",
-                "instructions": (
-                    f"Does this text correctly state that '{values[0]}' is "
-                    f"the {label} time (not a different cutoff, and not the "
-                    f"vessel's ETD)?"
-                ),
-            }
-        else:
-            criteria = {f"opt_{i}": v for i, v in enumerate(values)}
-            criteria["opt_none"] = "none of these is the correct value"
-            questions[field_name] = {
-                "type": "choice",
-                "instructions": f"Which of these values is the {label} time stated in this text?",
-                "criteria": criteria,
-            }
-
-    resolved: dict[str, str | None] = {f: None for f in candidates}
-    if not questions:
-        return resolved
-
-    response = jev_evaluate(raw_text, questions, api_key)
-    answers = response.get("answers", {})
-    for field_name, values in candidates.items():
-        answer = answers.get(field_name)
-        if answer is None:
-            continue
-        if answer["type"] == "boolean":
-            if answer["probability"] >= 0.5:
-                resolved[field_name] = values[0]
-        elif answer["type"] == "choice":
-            choice_key = answer["choice"]
-            if choice_key != "opt_none":
-                resolved[field_name] = values[int(choice_key.split("_", 1)[1])]
-    return resolved
-
-
-def normalise_local_datetime(date_str: str | None, offset_hours: int) -> str | None:
-    if date_str is None:
-        return None
-    local_naive = dateutil_parser.parse(date_str)
-    local_aware = local_naive.replace(tzinfo=timezone(timedelta(hours=offset_hours)))
-    return local_aware.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def normalise_for_compare(value: str | None) -> str | None:
