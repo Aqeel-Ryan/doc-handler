@@ -10,8 +10,11 @@ pyenv install 3.12.7          # if not already installed
 pyenv local 3.12.7
 curl -sSL https://install.python-poetry.org | python3 -
 poetry install
-export ANTHROPIC_API_KEY=sk-ant-...
+export AI_GATEWAY_API_KEY=...   # Vercel AI Gateway key, for Jev (typesafe-ai/jev)
 ```
+
+No `ANTHROPIC_API_KEY` is needed for this gate. The Week 0 pipeline does not
+call a general-purpose LLM anywhere — see step 4.
 
 ## 2. Gather the corpus (this is the actual work — budget the two days)
 
@@ -39,6 +42,28 @@ poetry run python scripts/phase0_accuracy.py \
     --top-carriers maersk,msc,cma_cgm,hapag_lloyd
 ```
 
+The pipeline, with no general-purpose LLM call anywhere in it:
+
+1. **Text layer** — `pdfplumber`, same as before.
+2. **Candidate generation (deterministic, regex only)** — every date/time-
+   looking span in the text becomes a candidate, tagged to a field
+   (`si_cutoff_utc`, `vgm_cutoff_utc`, ...) by keyword proximity (`"SI
+   cut-off"`, `"VGM submission required by"`, `"gate-in deadline"`, etc.).
+   A field with zero nearby candidates is `null` — decided in code, before
+   any network call.
+3. **Jev (`typesafe-ai/jev`, via Vercel AI Gateway)** resolves what the
+   regex couldn't decide on its own, one bundled HTTP call per case:
+   - one candidate for a field → a `boolean` question for a confidence
+     score on that candidate (Jev isn't picking, just grading);
+   - more than one candidate → a `choice` question over the literal
+     candidate strings, so Jev picks which one, with a probability.
+   Jev never generates a value — it only scores or selects among what the
+   regex already found in the source text.
+4. **Normalisation (deterministic)** — whatever string Jev settles on is
+   parsed with `dateutil` and converted from POL-local time to UTC using a
+   small hardcoded LOCODE→timezone table built from the corpus's actual
+   ports.
+
 Reads exit code 0/1. Prints a per-carrier, per-field accuracy table so you
 can see *which* carrier or *which* field is dragging the number down, not
 just the pass/fail.
@@ -53,14 +78,24 @@ just the pass/fail.
   breakdown first: if one carrier is dragging the average down, the fix
   might just be dropping that carrier from the "top 4" gating set rather
   than a fundamentally different extraction approach. If it's failing
-  broadly, that's the signal to revisit the text-layer-first design in
-  PLAN.md §2 before committing to it.
+  broadly, check whether it's the regex/keyword candidate-and-label
+  matching missing or mis-anchoring values (step 2) versus Jev choosing
+  wrong between candidates it was actually given (step 3) — those call for
+  different fixes, and the per-field table should tell you which.
 
 ## What this script deliberately throws away
 
-It skips the hallucination guard's hard-reject behaviour, the provenance
-bbox tracking, the `Extractor` Protocol, and the append-only assertion
-model — all real parts of the eventual pipeline (PLAN.md §1–§2), all
-irrelevant to the one question Week 0 exists to answer. Don't extend this
-script; once the gate passes, this corpus becomes `fixtures/extract/` test
-fixtures for the real `extract` module, and this script gets deleted.
+It skips the provenance bbox tracking, the `Extractor` Protocol, and the
+append-only assertion model — all real parts of the eventual pipeline
+(PLAN.md §1–§2), all irrelevant to the one question Week 0 exists to
+answer. Don't extend this script; once the gate passes, this corpus
+becomes `fixtures/extract/` test fixtures for the real `extract` module,
+and this script gets deleted.
+
+**The ceiling of this approach, specifically:** the regex/keyword
+candidate-and-label matching in step 2 *is* the extraction accuracy
+ceiling. Jev can only arbitrate among candidates that step 2 actually
+surfaced and tagged to the right field — it cannot recover a value the
+regex missed entirely or anchored to the wrong label. Whether that
+heuristic holds up is exactly what running this gate against real
+carrier layouts (not just the clean `synthetic_test` fixtures) is for.

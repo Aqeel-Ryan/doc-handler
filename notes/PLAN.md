@@ -1,5 +1,5 @@
 # MARSA v1 — Modular Verification Pipeline
-*(v1.1 — domain assumptions on VGM and SI provenance corrected against IMO/carrier sources, 23 Sep 2026. See §0 for the changelog. Everything not called out there is unchanged from v1.0.)*
+*(v1.2 — added a model-choice note for `classify`/`replies` (Jev via Vercel AI Gateway), 25 Sep 2026; see §2.1. v1.1 corrected domain assumptions on VGM and SI provenance against IMO/carrier sources, 23 Sep 2026, see §0. Everything not called out there is unchanged from v1.0.)*
 
 ## Context
 
@@ -305,6 +305,32 @@ Pipeline inside the text-layer implementation:
 5. Match position → `provenance.bbox`. This is the click-through evidence.
 
 The guard is the cheapest available mitigation for risk #1 (false positives) — it eliminates invented values entirely on the digital-PDF path, which is most carrier and customs documents.
+
+### 2.1 Model choice for `classify` and `replies` — Jev via Vercel AI Gateway (design note, v1.2, not yet built)
+
+`classify` and `replies` are the two modules in the table above that are structurally different from `extract`: they're **closed-set decisions**, not open-ended field extraction.
+
+- `classify(artifact) -> list[DocTypeGuess]` — which of a fixed set of document types is this (booking confirmation / commercial invoice / packing list / SLI / VGM declaration / ...)?
+- `replies.classify_reply(msg, thread) -> ReplyClass` — which of a fixed set of reply labels does this message get (confirmed / dispute / unclear / ...), where `unclear` is the designed escalation path (§6.1's confidence hysteresis, `τ_surface`/`τ_ignore`).
+
+That shape — messy text in, one typed answer + a confidence number out, evaluated against a fixed label set — is exactly what [TypeSafe AI's Jev model](https://vercel.com/ai-gateway/models/jev) is built for, and it's available through the same Vercel AI Gateway path the project already plans to use for LLM calls. Jev returns typed `Choice`/`Score`/`Boolean` answers with probabilities directly (no prose to parse), and TypeSafe's own benchmarks claim large latency/cost wins over a general chat model for this exact kind of task — which matters here because `classify` and `replies` sit on a per-document and per-reply hot path, unlike `compose`, which is explicitly pinned to a single deliberate model call per §6.1.
+
+**Where it would NOT apply:** `extract`'s `RawAssertion` values (vessel names, dates, arbitrary strings) are open-ended, not a closed label set — that stays on the current Claude-based hybrid extraction path (§ "Extraction specifics"). Jev is a `classify`/`replies` swap-in candidate only.
+
+**Sketch, if/when built** (model id `typesafe-ai/jev`, called via the AI SDK's `experimental_evaluate`, auth via `AI_GATEWAY_API_KEY`):
+
+```python
+result = experimental_evaluate(
+    model="typesafe-ai/jev",
+    state=artifact.text,
+    questions=[{"id": "doc_type", "type": "choice", "options": DOC_TYPES}],
+)
+# -> DocTypeGuess(doc_type=result.doc_type.value, confidence=result.doc_type.probability)
+```
+
+Same shape for `replies.classify_reply`, with `options=REPLY_CLASSES` and the confidence value feeding straight into the existing `τ_surface`/`τ_ignore` gate instead of a new one.
+
+**Status:** design note only. Per README.md/WEEK0.md, no part of `src/marsa/` — including `classify` or `replies` — gets built before the Week 0 gate passes on a real (non-synthetic) carrier corpus. Revisit this note when weeks 1–2 (walking skeleton) or weeks 3–6 (detection breadth) actually reach these modules.
 
 ---
 
