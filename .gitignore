@@ -5,4 +5,8 @@ dist/
 .pytest_cache/
 .env
 
-fixtures/booking_confirmations/**/*.pdf
+fixtures/booking_confirmations/
+
+node_modules/
+graphify-out/
+
