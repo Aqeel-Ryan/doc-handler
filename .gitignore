@@ -13,3 +13,10 @@ graphify-out/
 package-lock.json
 package.json
 .opencode/
+
+ai-gateway-demo/evaluate.ts
+ai-gateway-demo/index.ts
+
+CLAUDE.md
+
+.gitignore
