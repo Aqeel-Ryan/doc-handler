@@ -10,3 +10,6 @@ fixtures/booking_confirmations/
 node_modules/
 graphify-out/
 
+package-lock.json
+package.json
+.opencode/
