@@ -37,3 +37,22 @@ curl -F file=@fixtures/booking_confirmations/synthetic_test/case_01/input.pdf \
 Errors always come back as `{"error": {"code", "message", "detail"}}`. The
 codes and their HTTP statuses are defined in `src/marsa/api/errors.py`
 (`ErrorCode`) and listed per endpoint in `/docs`.
+
+## Running the UI
+
+A Streamlit front end (`src/marsa/ui/`, styled after `marsa-ui.html`) calls
+the API over HTTP, so start the API first:
+
+```
+poetry run uvicorn marsa.api.app:app                 # terminal 1
+poetry run streamlit run src/marsa/ui/app.py         # terminal 2 → http://localhost:8501
+```
+
+Create a shipment, then upload its booking confirmation on **Upload**; the
+shipment page shows every extracted cut-off (POL-local and UTC), Jev's
+confidence, and any labels queued for review.
+
+| Env var | Default | |
+|---|---|---|
+| `MARSA_API_URL` | `http://127.0.0.1:8000` | where the UI finds the API |
+| `MARSA_SHIPMENTS_FILE` | `var/shipments.json` | UI shipment store |
