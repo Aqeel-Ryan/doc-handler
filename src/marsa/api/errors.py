@@ -27,9 +27,10 @@ class ErrorCode(StrEnum):
     SCANNED_DOCUMENT = "SCANNED_DOCUMENT"
     """422 — near-empty text layer; needs OCR, which Week 0 doesn't do."""
     POL_NOT_FOUND = "POL_NOT_FOUND"
-    """422 — no `Port of Loading ... (LOCODE)` in the text."""
+    """422 — no Port of Loading line in the text."""
     UNKNOWN_PORT = "UNKNOWN_PORT"
-    """422 — POL LOCODE not in PORT_UTC_OFFSET_HOURS."""
+    """422 — POL not resolvable via registry/port_aliases.yaml, or its LOCODE
+    isn't in PORT_UTC_OFFSET_HOURS."""
     UNKNOWN_FIELD = "UNKNOWN_FIELD"
     """422 — `candidates` has a key that isn't a cutoff field."""
     JEV_UPSTREAM_ERROR = "JEV_UPSTREAM_ERROR"

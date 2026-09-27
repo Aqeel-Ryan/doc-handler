@@ -48,10 +48,14 @@ The pipeline, with no general-purpose LLM call anywhere in it:
 1. **Text layer** — `pdfplumber`, same as before.
 2. **Candidate generation (deterministic, regex only)** — every date/time-
    looking span in the text becomes a candidate, tagged to a field
-   (`si_cutoff_utc`, `vgm_cutoff_utc`, ...) by keyword proximity (`"SI
-   cut-off"`, `"VGM submission required by"`, `"gate-in deadline"`, etc.).
-   A field with zero nearby candidates is `null` — decided in code, before
-   any network call.
+   (`si_cutoff_utc`, `vgm_cutoff_utc`, ...) by looking up the label before
+   it in the carrier terminology registry
+   (`registry/carrier_cutoff_terms.yaml`, carrier detected from the document
+   header). Labels the registry can't map — `review_needed`, not listed, or
+   unknown carrier — are never guessed; they go to the extraction-improvement
+   queue (`var/review_queue.jsonl`) and are counted separately in the
+   accuracy output. A field with zero candidates is `null` — decided in
+   code, before any network call.
 3. **Jev (`jev-latest`, direct via the TypeSafe API / `typesafe-sdk`)** resolves what the
    regex couldn't decide on its own, one bundled call per case, paced by
    the global `rpm` in `config/jev.toml`:

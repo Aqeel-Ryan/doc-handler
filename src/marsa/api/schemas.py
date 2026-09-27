@@ -1,6 +1,6 @@
 """Request/response models for the extraction API."""
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -32,6 +32,17 @@ Candidates = dict[str, list[str]]
 Resolved = dict[str, str | None]
 
 
+class ReviewLabelModel(BaseModel):
+    """A dated line whose label couldn't be mapped to a cutoff field. Its
+    value is deliberately not in `candidates`; it's queued for review."""
+
+    raw_label: str
+    raw_value: str
+    line: str
+    reason: Literal["review_needed", "not_in_registry", "unknown_carrier"]
+    note: str | None = None
+
+
 class HealthResponse(BaseModel):
     status: str = "ok"
     jev_configured: bool
@@ -61,7 +72,7 @@ class JevRequest(BaseModel):
     candidates: Candidates | None = Field(
         default=None,
         description="Optional {field: [date strings]}. Omit to have the server run "
-                    "find_candidates(text).",
+                    "scan_cutoff_labels(text, <detected carrier>).",
     )
 
     model_config = ConfigDict(json_schema_extra={"example": {
@@ -72,14 +83,24 @@ class JevRequest(BaseModel):
 
 class JevResponse(BaseModel):
     model: str
+    carrier: str | None = Field(
+        description="Carrier detected from the text; null if the caller supplied candidates "
+                    "or no single carrier matched."
+    )
     candidates: Candidates
+    review_labels: list[ReviewLabelModel] = Field(
+        description="Dated labels the carrier registry couldn't map (empty when candidates "
+                    "were supplied)."
+    )
     questions: dict[str, Any] = Field(description="Exactly what was sent to Jev.")
     answers: dict[str, Any] = Field(description="Jev's raw answers, keyed by field.")
     resolved: Resolved = Field(description="Picked value per field, in document-local time.")
 
     model_config = ConfigDict(json_schema_extra={"example": {
         "model": "jev-latest",
+        "carrier": "synthetic_test",
         "candidates": _CANDIDATES_EXAMPLE,
+        "review_labels": [],
         "questions": {"si_cutoff_utc": {
             "type": "noul",
             "instructions": f"Does this text correctly state that '{_SI}' is the Shipping "
@@ -93,18 +114,25 @@ class JevResponse(BaseModel):
 
 class WorkflowResponse(BaseModel):
     filename: str | None
+    carrier: str | None = Field(description="Carrier detected from the text, or null.")
     pol_locode: str
     pol_utc_offset_hours: int
     candidates: Candidates
+    review_labels: list[ReviewLabelModel] = Field(
+        description="Dated labels the carrier registry couldn't map. Not converted to a "
+                    "cutoff; logged to the extraction-improvement queue."
+    )
     jev_answers: dict[str, Any]
     resolved_local: Resolved
     cutoffs: CutoffSet
 
     model_config = ConfigDict(json_schema_extra={"example": {
         "filename": "input.pdf",
+        "carrier": "synthetic_test",
         "pol_locode": "AEJEA",
         "pol_utc_offset_hours": 4,
         "candidates": _CANDIDATES_EXAMPLE,
+        "review_labels": [],
         "jev_answers": _ANSWERS_EXAMPLE,
         "resolved_local": _RESOLVED_EXAMPLE,
         "cutoffs": {

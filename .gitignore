@@ -20,3 +20,4 @@ ai-gateway-demo/index.ts
 CLAUDE.md
 
 .gitignore
+var/

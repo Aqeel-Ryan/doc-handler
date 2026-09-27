@@ -1,18 +1,33 @@
+from marsa.extract.carrier_terms import (
+    CarrierTermRegistry,
+    FieldMatch,
+    NotApplicableMatch,
+    ReviewMatch,
+    TermMatch,
+    UnmappedLabelError,
+    default_carrier_terms,
+    load_carrier_terms,
+    normalise_label,
+)
 from marsa.extract.cutoffs import (
-    FIELD_KEYWORDS,
+    CUTOFF_FIELDS,
+    FIELD_LABELS,
     PORT_UTC_OFFSET_HOURS,
+    LabelScan,
     PolNotFoundError,
+    ReviewLabel,
     UnknownPortError,
     apply_answers,
     build_questions,
-    find_candidates,
     find_pol_locode,
     find_pol_offset_hours,
     normalise_local_datetime,
     resolve_fields,
+    scan_cutoff_labels,
 )
 from marsa.extract.jev import get_api_key, jev_evaluate
 from marsa.extract.jev_config import JevConfig, load_jev_config
+from marsa.extract.port_aliases import PortAliases, default_port_aliases, load_port_aliases
 from marsa.extract.ratelimit import RateLimitExceeded
 from marsa.extract.textlayer import (
     ExtractedText,
@@ -22,24 +37,39 @@ from marsa.extract.textlayer import (
 )
 
 __all__ = [
+    "CUTOFF_FIELDS",
+    "CarrierTermRegistry",
     "ExtractedText",
-    "FIELD_KEYWORDS",
+    "FIELD_LABELS",
+    "FieldMatch",
     "JevConfig",
+    "LabelScan",
+    "NotApplicableMatch",
     "PORT_UTC_OFFSET_HOURS",
     "PolNotFoundError",
+    "PortAliases",
     "RateLimitExceeded",
+    "ReviewLabel",
+    "ReviewMatch",
     "ScannedDocumentError",
+    "TermMatch",
     "UnknownPortError",
+    "UnmappedLabelError",
     "apply_answers",
     "build_questions",
+    "default_carrier_terms",
+    "default_port_aliases",
     "extract_document",
     "extract_text",
-    "find_candidates",
     "find_pol_locode",
     "find_pol_offset_hours",
     "get_api_key",
     "jev_evaluate",
+    "load_carrier_terms",
     "load_jev_config",
+    "load_port_aliases",
+    "normalise_label",
     "normalise_local_datetime",
     "resolve_fields",
+    "scan_cutoff_labels",
 ]

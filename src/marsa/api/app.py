@@ -4,6 +4,7 @@ Run:  poetry run uvicorn marsa.api.app:app --reload   (docs at /docs)
 """
 
 import io
+from dataclasses import asdict
 
 from fastapi import FastAPI, File, UploadFile
 from typesafe_sdk import (
@@ -18,27 +19,31 @@ from marsa.api.schemas import (
     HealthResponse,
     JevRequest,
     JevResponse,
+    ReviewLabelModel,
     TextResponse,
     WorkflowResponse,
 )
 from marsa.extract import (
-    FIELD_KEYWORDS,
+    CUTOFF_FIELDS,
     ExtractedText,
+    LabelScan,
     PolNotFoundError,
     RateLimitExceeded,
     ScannedDocumentError,
     UnknownPortError,
     apply_answers,
     build_questions,
+    default_carrier_terms,
     extract_document,
-    find_candidates,
     find_pol_locode,
     find_pol_offset_hours,
     get_api_key,
     jev_evaluate,
     load_jev_config,
     normalise_local_datetime,
+    scan_cutoff_labels,
 )
+from marsa.extract import review_queue
 from marsa.models import CutoffSet
 
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
@@ -150,6 +155,17 @@ def _arbitrate(
     return model, questions, answers, _resolve(candidates, answers)
 
 
+def _scan(text: str, carrier: str | None, source: str, document: str | None) -> LabelScan:
+    """Registry-mapped candidates; unmappable labels go to the review queue."""
+    scan = scan_cutoff_labels(text, carrier)
+    review_queue.record(scan.review, source=source, carrier=carrier, document=document)
+    return scan
+
+
+def _review_models(scan: LabelScan) -> list[ReviewLabelModel]:
+    return [ReviewLabelModel(**asdict(label)) for label in scan.review]
+
+
 @app.get("/health", response_model=HealthResponse)
 def health() -> HealthResponse:
     return HealthResponse(jev_configured=get_api_key() is not None)
@@ -178,21 +194,26 @@ def extract_text_endpoint(file: UploadFile = File(description="PDF with a text l
     summary="Ask Jev to pick each cutoff from the candidates (document-local time)",
 )
 def jev_resolve(body: JevRequest) -> JevResponse:
+    carrier, review_labels = None, []
     if body.candidates is None:
-        candidates = find_candidates(body.text)
+        carrier = default_carrier_terms().detect_carrier(body.text)
+        scan = _scan(body.text, carrier, "api:/jev/resolve", None)
+        candidates, review_labels = scan.candidates, _review_models(scan)
     else:
-        unknown = sorted(set(body.candidates) - set(FIELD_KEYWORDS))
+        unknown = sorted(set(body.candidates) - set(CUTOFF_FIELDS))
         if unknown:
             raise ApiError(
                 ErrorCode.UNKNOWN_FIELD,
                 f"unknown candidate field(s): {', '.join(unknown)}",
-                {"unknown": unknown, "allowed": list(FIELD_KEYWORDS)},
+                {"unknown": unknown, "allowed": list(CUTOFF_FIELDS)},
             )
-        candidates = {f: body.candidates.get(f, []) for f in FIELD_KEYWORDS}
+        candidates = {f: body.candidates.get(f, []) for f in CUTOFF_FIELDS}
     model, questions, answers, resolved = _arbitrate(body.text, candidates)
     return JevResponse(
         model=model,
+        carrier=carrier,
         candidates=candidates,
+        review_labels=review_labels,
         questions=questions,
         answers=answers,
         resolved=resolved,
@@ -209,19 +230,21 @@ def jev_resolve(body: JevRequest) -> JevResponse:
 )
 def extract_cutoffs(file: UploadFile = File(description="PDF with a text layer, max 20 MB")) -> WorkflowResponse:
     text = _read_pdf(file).text
+    carrier = default_carrier_terms().detect_carrier(text)
     # POL before Jev, so a document we can't convert to UTC never costs a Jev call.
     try:
-        locode = find_pol_locode(text)
-        offset_hours = find_pol_offset_hours(text)
+        locode = find_pol_locode(text, carrier)
+        offset_hours = find_pol_offset_hours(text, carrier)
     except PolNotFoundError as exc:
         raise ApiError(ErrorCode.POL_NOT_FOUND, str(exc))
     except UnknownPortError as exc:
         raise ApiError(
             ErrorCode.UNKNOWN_PORT,
             str(exc),
-            {"locode": exc.locode},
+            {"port": exc.port},
         )
-    candidates = find_candidates(text)
+    scan = _scan(text, carrier, "api:/extract/cutoffs", file.filename)
+    candidates = scan.candidates
     _, _, answers, resolved = _arbitrate(text, candidates)
     cutoffs = CutoffSet.model_validate({
         field_name: normalise_local_datetime(date_str, offset_hours)
@@ -229,9 +252,11 @@ def extract_cutoffs(file: UploadFile = File(description="PDF with a text layer, 
     })
     return WorkflowResponse(
         filename=file.filename,
+        carrier=carrier,
         pol_locode=locode,
         pol_utc_offset_hours=offset_hours,
         candidates=candidates,
+        review_labels=_review_models(scan),
         jev_answers=answers,
         resolved_local=resolved,
         cutoffs=cutoffs,

@@ -29,9 +29,25 @@ ALL_YES = {
     for f in ["si_cutoff_utc", "vgm_cutoff_utc", "cy_cutoff_utc", "dg_cutoff_utc"]
 }
 TEXT = (
+    "*** SYNTHETIC TEST DOCUMENT — NOT A REAL CARRIER RECORD ***\n"
     "Port of Loading: Jebel Ali (AEJEA)\n"
     "Shipping Instruction (SI) Cut-off: 13 Oct 2026, 06:00\n"
     "VGM Cut-off: 12 Oct 2026, 10:00\n"
+)
+
+# The MSC fixture's text, inlined so the test doesn't depend on the gitignored PDF.
+MSC_TEXT = (
+    "MSC\n"
+    "Mediterranean Shipping Company BOOKING CONFIRMATION\n"
+    "Port of Loading: JEBEL ALI (JEA)\n"
+    "Port of Discharge: JEDDAH (JED)\n"
+    "Estimated Departure: 20-Sep-2026\n"
+    "CLOSING TIMES\n"
+    "Closing Event Local Date/Time Location\n"
+    "Shipping Instruction Closing 18-Sep-2026 12:00 Jebel Ali\n"
+    "VGM Submission Closing 18-Sep-2026 16:00 Jebel Ali\n"
+    "Full Container Delivery (Gate-in) 19-Sep-2026 10:00 Jebel Ali\n"
+    "Vessel Closing 20-Sep-2026 20:00 Jebel Ali\n"
 )
 
 NO_HEADERS = httpx2.Headers()
@@ -141,6 +157,20 @@ def test_jev_resolve_builds_candidates(jev):
     assert set(body["questions"]) == {"si_cutoff_utc", "vgm_cutoff_utc"}
     assert {q["type"] for q in body["questions"].values()} == {"noul"}
     assert body["model"] == "jev-latest"  # fake response has no model; falls back to config
+    assert body["carrier"] == "synthetic_test"
+    assert body["review_labels"] == []
+
+
+def test_jev_resolve_unknown_carrier_queues_every_label(jev):
+    text = TEXT.split("\n", 1)[1]  # drop the header that identifies the carrier
+    response = client.post("/jev/resolve", json={"text": text})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["carrier"] is None
+    assert all(v == [] for v in body["candidates"].values())
+    assert {r["reason"] for r in body["review_labels"]} == {"unknown_carrier"}
+    assert len(body["review_labels"]) == 2
+    assert jev.calls == []
 
 
 def test_jev_resolve_reports_answering_model(jev):
@@ -158,6 +188,8 @@ def test_jev_resolve_explicit_candidates_choice(jev):
     body = response.json()
     assert body["resolved"]["si_cutoff_utc"] == "13 Oct 2026, 06:00"
     assert set(body["candidates"]) == set(CUTOFF_FIELDS)
+    assert body["carrier"] is None
+    assert body["review_labels"] == []
 
 
 def test_jev_resolve_no_candidates_skips_jev(jev):
@@ -229,7 +261,35 @@ def test_extract_cutoffs_matches_expected(jev):
     expected = json.loads((CASE_01 / "expected.json").read_text())
     assert body["pol_locode"] == "AEJEA"
     assert body["pol_utc_offset_hours"] == 4
+    assert body["carrier"] == "synthetic_test"
+    assert body["review_labels"] == []
     assert body["cutoffs"] == {f: expected[f] for f in CUTOFF_FIELDS}
+
+
+def test_extract_cutoffs_msc_carrier_port_code_and_vessel_closing(monkeypatch, jev, review_queue_file):
+    from marsa.extract.textlayer import ExtractedText
+
+    monkeypatch.setattr(app_module, "extract_document", lambda _: ExtractedText(MSC_TEXT, 1))
+    response = client.post("/extract/cutoffs", files=upload(CASE_01 / "input.pdf"))
+    assert response.status_code == 200
+    body = response.json()
+    assert body["carrier"] == "msc"
+    assert body["pol_locode"] == "AEJEA"  # from MSC's "(JEA)" via registry/port_aliases.yaml
+    assert body["cutoffs"] == {
+        "si_cutoff_utc": "2026-09-18T08:00:00Z",
+        "vgm_cutoff_utc": "2026-09-18T12:00:00Z",
+        "cy_cutoff_utc": "2026-09-19T06:00:00Z",
+        "dg_cutoff_utc": None,
+        "booking_cutoff_utc": None,
+    }
+    # Vessel Closing is ambiguous across fixtures: surfaced, never mapped.
+    assert [(r["raw_label"], r["reason"]) for r in body["review_labels"]] == [
+        ("Vessel Closing", "review_needed")
+    ]
+    queued = [json.loads(line) for line in review_queue_file.read_text().splitlines()]
+    assert [(q["raw_label"], q["source"], q["carrier"]) for q in queued] == [
+        ("Vessel Closing", "api:/extract/cutoffs", "msc")
+    ]
 
 
 @pytest.mark.parametrize(
@@ -237,6 +297,7 @@ def test_extract_cutoffs_matches_expected(jev):
     [
         ("no port of loading anywhere\n" * 10, "POL_NOT_FOUND"),
         ("Port of Loading: Rotterdam (NLRTM)\n" * 5, "UNKNOWN_PORT"),
+        ("Port of Loading: ROTTERDAM, NL\n" * 5, "UNKNOWN_PORT"),
     ],
 )
 def test_extract_cutoffs_pol_errors_skip_jev(monkeypatch, jev, text, code):
@@ -250,10 +311,10 @@ def test_extract_cutoffs_pol_errors_skip_jev(monkeypatch, jev, text, code):
 
 
 def test_unhandled_error_uses_envelope(monkeypatch):
-    def boom(_):
+    def boom(*_):
         raise RuntimeError("secret internals")
 
-    monkeypatch.setattr(app_module, "find_candidates", boom)
+    monkeypatch.setattr(app_module, "scan_cutoff_labels", boom)
     safe_client = TestClient(app, raise_server_exceptions=False)
     response = safe_client.post("/jev/resolve", json={"text": TEXT})
     assert response.status_code == 500
