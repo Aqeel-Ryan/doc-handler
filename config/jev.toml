@@ -1,0 +1,12 @@
+# Jev (TypeSafe System One) calling config. Loaded by marsa.extract.jev_config.
+[jev]
+model = "jev-latest"
+# Global requests-per-minute cap across the whole process. TypeSafe publishes
+# 1,200 RPM for Jev (docs.typesafe.ai/models, Sep 2026) and warns it can
+# change without notice. Fractions allowed (0.5 = one call every 2 min).
+rpm = 1200
+# Longest a caller blocks waiting for a slot before JEV_RATE_LIMITED.
+max_wait_seconds = 30
+# Per-call HTTP timeout, and SDK retries on 408/429/5xx (honours retry-after).
+timeout_seconds = 30
+max_retries = 2

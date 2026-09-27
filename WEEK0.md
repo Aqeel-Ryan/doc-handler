@@ -10,7 +10,8 @@ pyenv install 3.12.7          # if not already installed
 pyenv local 3.12.7
 curl -sSL https://install.python-poetry.org | python3 -
 poetry install
-export AI_GATEWAY_API_KEY=...   # Vercel AI Gateway key, for Jev (typesafe-ai/jev)
+export JEV_KEY=...   # TypeSafe API key, for Jev (or put it in .env)
+# Jev rate limit / model / retries: config/jev.toml (rpm = 1200 by default)
 ```
 
 No `ANTHROPIC_API_KEY` is needed for this gate. The Week 0 pipeline does not
@@ -51,9 +52,10 @@ The pipeline, with no general-purpose LLM call anywhere in it:
    cut-off"`, `"VGM submission required by"`, `"gate-in deadline"`, etc.).
    A field with zero nearby candidates is `null` — decided in code, before
    any network call.
-3. **Jev (`typesafe-ai/jev`, via Vercel AI Gateway)** resolves what the
-   regex couldn't decide on its own, one bundled HTTP call per case:
-   - one candidate for a field → a `boolean` question for a confidence
+3. **Jev (`jev-latest`, direct via the TypeSafe API / `typesafe-sdk`)** resolves what the
+   regex couldn't decide on its own, one bundled call per case, paced by
+   the global `rpm` in `config/jev.toml`:
+   - one candidate for a field → a `noul` (yes/no) question for a confidence
      score on that candidate (Jev isn't picking, just grading);
    - more than one candidate → a `choice` question over the literal
      candidate strings, so Jev picks which one, with a probability.

@@ -33,13 +33,16 @@ class ErrorCode(StrEnum):
     UNKNOWN_FIELD = "UNKNOWN_FIELD"
     """422 — `candidates` has a key that isn't a cutoff field."""
     JEV_UPSTREAM_ERROR = "JEV_UPSTREAM_ERROR"
-    """502 — the AI Gateway returned a non-2xx status."""
+    """502 — the TypeSafe API returned a non-2xx status (after SDK retries)."""
     JEV_BAD_RESPONSE = "JEV_BAD_RESPONSE"
-    """502 — the AI Gateway answered 2xx but not in the expected shape."""
+    """502 — the TypeSafe API answered 2xx but not in the expected shape."""
     JEV_NOT_CONFIGURED = "JEV_NOT_CONFIGURED"
-    """503 — AI_GATEWAY_API_KEY is in neither the environment nor .env."""
+    """503 — JEV_KEY is in neither the environment nor .env."""
     JEV_UNREACHABLE = "JEV_UNREACHABLE"
-    """504 — network error or timeout reaching the AI Gateway."""
+    """504 — network error or timeout reaching the TypeSafe API."""
+    JEV_RATE_LIMITED = "JEV_RATE_LIMITED"
+    """429 — no slot under the configured rpm (config/jev.toml) within
+    max_wait_seconds, or TypeSafe still returned 429 after SDK retries."""
     INTERNAL_ERROR = "INTERNAL_ERROR"
     """500 — anything unhandled."""
 
@@ -57,6 +60,7 @@ STATUS: dict[ErrorCode, int] = {
     ErrorCode.JEV_BAD_RESPONSE: 502,
     ErrorCode.JEV_NOT_CONFIGURED: 503,
     ErrorCode.JEV_UNREACHABLE: 504,
+    ErrorCode.JEV_RATE_LIMITED: 429,
     ErrorCode.INTERNAL_ERROR: 500,
 }
 

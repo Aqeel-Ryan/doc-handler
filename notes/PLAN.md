@@ -308,6 +308,8 @@ The guard is the cheapest available mitigation for risk #1 (false positives) —
 
 ### 2.1 Model choice for `classify` and `replies` — Jev via Vercel AI Gateway (design note, v1.2, not yet built)
 
+> **v1.3 (26 Sep 2026):** Jev is now called direct via the TypeSafe API (`typesafe-sdk`, key `JEV_KEY`) after Vercel free-tier 429s; rate limit and model live in `config/jev.toml`. The Vercel-specific details below are historical.
+
 `classify` and `replies` are the two modules in the table above that are structurally different from `extract`: they're **closed-set decisions**, not open-ended field extraction.
 
 - `classify(artifact) -> list[DocTypeGuess]` — which of a fixed set of document types is this (booking confirmation / commercial invoice / packing list / SLI / VGM declaration / ...)?

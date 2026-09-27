@@ -11,7 +11,9 @@ from marsa.extract.cutoffs import (
     normalise_local_datetime,
     resolve_fields,
 )
-from marsa.extract.jev import MODEL_ID, get_api_key, jev_evaluate
+from marsa.extract.jev import get_api_key, jev_evaluate
+from marsa.extract.jev_config import JevConfig, load_jev_config
+from marsa.extract.ratelimit import RateLimitExceeded
 from marsa.extract.textlayer import (
     ExtractedText,
     ScannedDocumentError,
@@ -22,9 +24,10 @@ from marsa.extract.textlayer import (
 __all__ = [
     "ExtractedText",
     "FIELD_KEYWORDS",
-    "MODEL_ID",
+    "JevConfig",
     "PORT_UTC_OFFSET_HOURS",
     "PolNotFoundError",
+    "RateLimitExceeded",
     "ScannedDocumentError",
     "UnknownPortError",
     "apply_answers",
@@ -36,6 +39,7 @@ __all__ = [
     "find_pol_offset_hours",
     "get_api_key",
     "jev_evaluate",
+    "load_jev_config",
     "normalise_local_datetime",
     "resolve_fields",
 ]

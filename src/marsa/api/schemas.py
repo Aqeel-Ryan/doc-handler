@@ -15,10 +15,10 @@ _CANDIDATES_EXAMPLE = {
     "booking_cutoff_utc": [],
 }
 _ANSWERS_EXAMPLE = {
-    "si_cutoff_utc": {"type": "boolean", "probability": 0.98},
-    "vgm_cutoff_utc": {"type": "boolean", "probability": 0.97},
-    "cy_cutoff_utc": {"type": "boolean", "probability": 0.95},
-    "dg_cutoff_utc": {"type": "boolean", "probability": 0.96},
+    "si_cutoff_utc": {"type": "noul", "noul": 0.98},
+    "vgm_cutoff_utc": {"type": "noul", "noul": 0.97},
+    "cy_cutoff_utc": {"type": "noul", "noul": 0.95},
+    "dg_cutoff_utc": {"type": "noul", "noul": 0.96},
 }
 _RESOLVED_EXAMPLE = {
     "si_cutoff_utc": _SI,
@@ -78,10 +78,10 @@ class JevResponse(BaseModel):
     resolved: Resolved = Field(description="Picked value per field, in document-local time.")
 
     model_config = ConfigDict(json_schema_extra={"example": {
-        "model": "typesafe-ai/jev",
+        "model": "jev-latest",
         "candidates": _CANDIDATES_EXAMPLE,
         "questions": {"si_cutoff_utc": {
-            "type": "boolean",
+            "type": "noul",
             "instructions": f"Does this text correctly state that '{_SI}' is the Shipping "
                             "Instruction (SI) cut-off time (not a different cutoff, and not "
                             "the vessel's ETD)?",

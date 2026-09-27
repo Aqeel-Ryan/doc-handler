@@ -2,7 +2,7 @@
 Week 0 gate: can we extract the cutoff set reliably from real booking confirmations?
 
 Usage:
-    export AI_GATEWAY_API_KEY=...
+    export JEV_KEY=...   # TypeSafe API key (or put it in .env)
     poetry run python scripts/phase0_accuracy.py \
         --corpus fixtures/booking_confirmations \
         --top-carriers maersk,msc,cma_cgm,hapag_lloyd
@@ -56,7 +56,7 @@ def load_api_key() -> str:
     key = get_api_key()
     if key:
         return key
-    print(f"error: AI_GATEWAY_API_KEY not set (checked env and {ENV_FILE})", file=sys.stderr)
+    print(f"error: JEV_KEY not set (checked env and {ENV_FILE})", file=sys.stderr)
     sys.exit(1)
 
 

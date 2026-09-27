@@ -24,7 +24,7 @@ poetry run uvicorn marsa.api.app:app --reload    # docs at http://127.0.0.1:8000
 
 | Endpoint | What it does |
 |---|---|
-| `GET /health` | liveness + whether `AI_GATEWAY_API_KEY` is configured |
+| `GET /health` | liveness + whether `JEV_KEY` is configured |
 | `POST /extract/text` | multipart `file` (PDF) → raw text layer; no Jev call |
 | `POST /jev/resolve` | JSON `{text, candidates?}` → Jev's pick per cutoff field (document-local time) |
 | `POST /extract/cutoffs` | multipart `file` (PDF) → full workflow → UTC `CutoffSet` |

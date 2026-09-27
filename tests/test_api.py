@@ -2,21 +2,30 @@
 
 import io
 import json
-import urllib.error
 from pathlib import Path
 
+import httpx2
 import pytest
 from fastapi.testclient import TestClient
+from typesafe_sdk import (
+    TypeSafeAPIConnectionError,
+    TypeSafeAPIResponseValidationError,
+    TypeSafeAPITimeoutError,
+    TypeSafeAuthenticationError,
+    TypeSafeInternalServerError,
+    TypeSafeRateLimitError,
+)
 
 from marsa.api import app as app_module
 from marsa.api.app import MAX_UPLOAD_BYTES, app
 from marsa.extract import jev as jev_module
+from marsa.extract.ratelimit import RateLimitExceeded
 
 CASE_01 = Path(__file__).parent.parent / "fixtures" / "booking_confirmations" / "synthetic_test" / "case_01"
 CUTOFF_FIELDS = ["si_cutoff_utc", "vgm_cutoff_utc", "cy_cutoff_utc", "dg_cutoff_utc", "booking_cutoff_utc"]
 
 ALL_YES = {
-    f: {"type": "boolean", "probability": 0.97}
+    f: {"type": "noul", "noul": 0.97}
     for f in ["si_cutoff_utc", "vgm_cutoff_utc", "cy_cutoff_utc", "dg_cutoff_utc"]
 }
 TEXT = (
@@ -24,6 +33,8 @@ TEXT = (
     "Shipping Instruction (SI) Cut-off: 13 Oct 2026, 06:00\n"
     "VGM Cut-off: 12 Oct 2026, 10:00\n"
 )
+
+NO_HEADERS = httpx2.Headers()
 
 client = TestClient(app)
 
@@ -128,6 +139,14 @@ def test_jev_resolve_builds_candidates(jev):
     assert body["resolved"]["vgm_cutoff_utc"] == "12 Oct 2026, 10:00"
     assert body["resolved"]["booking_cutoff_utc"] is None
     assert set(body["questions"]) == {"si_cutoff_utc", "vgm_cutoff_utc"}
+    assert {q["type"] for q in body["questions"].values()} == {"noul"}
+    assert body["model"] == "jev-latest"  # fake response has no model; falls back to config
+
+
+def test_jev_resolve_reports_answering_model(jev):
+    jev.response = {"model": "jev-1.13", "answers": ALL_YES}
+    response = client.post("/jev/resolve", json={"text": TEXT})
+    assert response.json()["model"] == "jev-1.13"
 
 
 def test_jev_resolve_explicit_candidates_choice(jev):
@@ -161,7 +180,7 @@ def test_jev_resolve_empty_text():
 
 
 def test_jev_not_configured(monkeypatch):
-    monkeypatch.delenv("AI_GATEWAY_API_KEY", raising=False)
+    monkeypatch.delenv("JEV_KEY", raising=False)
     monkeypatch.setattr(jev_module, "ENV_FILE", Path("/nonexistent/.env"))
     response = client.post("/jev/resolve", json={"text": TEXT})
     assert response.status_code == 503
@@ -171,12 +190,14 @@ def test_jev_not_configured(monkeypatch):
 @pytest.mark.parametrize(
     ("raises", "response", "status", "code"),
     [
-        (urllib.error.HTTPError("u", 429, "Too Many Requests", {}, None), None, 502, "JEV_UPSTREAM_ERROR"),
-        (urllib.error.URLError("connection refused"), None, 504, "JEV_UNREACHABLE"),
-        (TimeoutError("timed out"), None, 504, "JEV_UNREACHABLE"),
-        (json.JSONDecodeError("bad", "", 0), None, 502, "JEV_BAD_RESPONSE"),
+        (RateLimitExceeded(5.0), None, 429, "JEV_RATE_LIMITED"),
+        (TypeSafeRateLimitError(429, None, NO_HEADERS), None, 429, "JEV_RATE_LIMITED"),
+        (TypeSafeInternalServerError(529, None, NO_HEADERS), None, 502, "JEV_UPSTREAM_ERROR"),
+        (TypeSafeAPIConnectionError("connection refused"), None, 504, "JEV_UNREACHABLE"),
+        (TypeSafeAPITimeoutError(30.0), None, 504, "JEV_UNREACHABLE"),
+        (TypeSafeAPIResponseValidationError(200, {}, NO_HEADERS, "answers"), None, 502, "JEV_BAD_RESPONSE"),
         (None, {}, 502, "JEV_BAD_RESPONSE"),
-        (None, {"answers": {"si_cutoff_utc": {"type": "boolean"}}}, 502, "JEV_BAD_RESPONSE"),
+        (None, {"answers": {"si_cutoff_utc": {"type": "noul"}}}, 502, "JEV_BAD_RESPONSE"),
     ],
 )
 def test_jev_failures(jev, raises, response, status, code):
@@ -188,9 +209,15 @@ def test_jev_failures(jev, raises, response, status, code):
 
 
 def test_jev_upstream_status_in_detail(jev):
-    jev.raises = urllib.error.HTTPError("u", 401, "Unauthorized", {}, None)
+    jev.raises = TypeSafeAuthenticationError(401, None, NO_HEADERS)
     response = client.post("/jev/resolve", json={"text": TEXT})
     assert response.json()["error"]["detail"] == {"upstream_status": 401}
+
+
+def test_jev_local_rate_limit_detail(jev):
+    jev.raises = RateLimitExceeded(12.34)
+    response = client.post("/jev/resolve", json={"text": TEXT})
+    assert response.json()["error"]["detail"] == {"retry_after_seconds": 12.3}
 
 
 # --- /extract/cutoffs ---

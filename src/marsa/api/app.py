@@ -4,9 +4,14 @@ Run:  poetry run uvicorn marsa.api.app:app --reload   (docs at /docs)
 """
 
 import io
-import urllib.error
 
 from fastapi import FastAPI, File, UploadFile
+from typesafe_sdk import (
+    TypeSafeAPIConnectionError,
+    TypeSafeAPIError,
+    TypeSafeAPIResponseValidationError,
+    TypeSafeRateLimitError,
+)
 
 from marsa.api.errors import ApiError, ErrorCode, error_responses, install_error_handlers
 from marsa.api.schemas import (
@@ -18,9 +23,9 @@ from marsa.api.schemas import (
 )
 from marsa.extract import (
     FIELD_KEYWORDS,
-    MODEL_ID,
     ExtractedText,
     PolNotFoundError,
+    RateLimitExceeded,
     ScannedDocumentError,
     UnknownPortError,
     apply_answers,
@@ -31,6 +36,7 @@ from marsa.extract import (
     find_pol_offset_hours,
     get_api_key,
     jev_evaluate,
+    load_jev_config,
     normalise_local_datetime,
 )
 from marsa.models import CutoffSet
@@ -50,6 +56,7 @@ JEV_ERRORS = (
     ErrorCode.JEV_BAD_RESPONSE,
     ErrorCode.JEV_NOT_CONFIGURED,
     ErrorCode.JEV_UNREACHABLE,
+    ErrorCode.JEV_RATE_LIMITED,
 )
 
 app = FastAPI(
@@ -81,28 +88,43 @@ def _read_pdf(file: UploadFile) -> ExtractedText:
         )
 
 
-def _call_jev(text: str, questions: dict) -> dict:
-    """One bundled gateway call; returns the `answers` mapping."""
+def _call_jev(text: str, questions: dict) -> tuple[str, dict]:
+    """One bundled Jev call; returns (model that answered, `answers` mapping)."""
     api_key = get_api_key()
     if not api_key:
-        raise ApiError(ErrorCode.JEV_NOT_CONFIGURED, "AI_GATEWAY_API_KEY not configured")
+        raise ApiError(ErrorCode.JEV_NOT_CONFIGURED, "JEV_KEY not configured")
     try:
         response = jev_evaluate(text, questions, api_key)
-    except urllib.error.HTTPError as exc:
+    except RateLimitExceeded as exc:
+        raise ApiError(
+            ErrorCode.JEV_RATE_LIMITED,
+            "Jev rate limit reached (config/jev.toml rpm); retry later",
+            {"retry_after_seconds": round(exc.wait_seconds, 1)},
+        )
+    except TypeSafeRateLimitError as exc:
+        raise ApiError(
+            ErrorCode.JEV_RATE_LIMITED,
+            "TypeSafe API is rate limiting this key; retry later",
+            {"upstream_status": exc.status},
+        )
+    except TypeSafeAPIResponseValidationError as exc:
+        raise ApiError(
+            ErrorCode.JEV_BAD_RESPONSE,
+            "TypeSafe API response was not the documented shape",
+            {"field_path": exc.field_path},
+        )
+    except TypeSafeAPIError as exc:
         raise ApiError(
             ErrorCode.JEV_UPSTREAM_ERROR,
-            f"AI Gateway returned HTTP {exc.code}",
-            {"upstream_status": exc.code},
+            f"TypeSafe API returned HTTP {exc.status}",
+            {"upstream_status": exc.status},
         )
-    except (urllib.error.URLError, TimeoutError) as exc:
-        reason = getattr(exc, "reason", exc)
-        raise ApiError(ErrorCode.JEV_UNREACHABLE, "could not reach the AI Gateway", {"reason": str(reason)})
-    except ValueError:  # json.JSONDecodeError
-        raise ApiError(ErrorCode.JEV_BAD_RESPONSE, "AI Gateway response was not JSON")
+    except TypeSafeAPIConnectionError as exc:
+        raise ApiError(ErrorCode.JEV_UNREACHABLE, "could not reach the TypeSafe API", {"reason": str(exc)})
     answers = response.get("answers") if isinstance(response, dict) else None
     if not isinstance(answers, dict):
-        raise ApiError(ErrorCode.JEV_BAD_RESPONSE, "AI Gateway response has no `answers` object")
-    return answers
+        raise ApiError(ErrorCode.JEV_BAD_RESPONSE, "TypeSafe API response has no `answers` object")
+    return response.get("model") or load_jev_config().model, answers
 
 
 def _resolve(candidates: dict[str, list[str]], answers: dict) -> dict[str, str | None]:
@@ -116,13 +138,16 @@ def _resolve(candidates: dict[str, list[str]], answers: dict) -> dict[str, str |
         )
 
 
-def _arbitrate(text: str, candidates: dict[str, list[str]]) -> tuple[dict, dict, dict[str, str | None]]:
-    """questions, raw answers, resolved values. Skips Jev when nothing needs arbitrating."""
+def _arbitrate(
+    text: str, candidates: dict[str, list[str]]
+) -> tuple[str, dict, dict, dict[str, str | None]]:
+    """model, questions, raw answers, resolved values. Skips Jev when nothing
+    needs arbitrating (model is then the configured one)."""
     questions = build_questions(candidates)
     if not questions:
-        return questions, {}, {f: None for f in candidates}
-    answers = _call_jev(text, questions)
-    return questions, answers, _resolve(candidates, answers)
+        return load_jev_config().model, questions, {}, {f: None for f in candidates}
+    model, answers = _call_jev(text, questions)
+    return model, questions, answers, _resolve(candidates, answers)
 
 
 @app.get("/health", response_model=HealthResponse)
@@ -164,9 +189,9 @@ def jev_resolve(body: JevRequest) -> JevResponse:
                 {"unknown": unknown, "allowed": list(FIELD_KEYWORDS)},
             )
         candidates = {f: body.candidates.get(f, []) for f in FIELD_KEYWORDS}
-    questions, answers, resolved = _arbitrate(body.text, candidates)
+    model, questions, answers, resolved = _arbitrate(body.text, candidates)
     return JevResponse(
-        model=MODEL_ID,
+        model=model,
         candidates=candidates,
         questions=questions,
         answers=answers,
@@ -184,7 +209,7 @@ def jev_resolve(body: JevRequest) -> JevResponse:
 )
 def extract_cutoffs(file: UploadFile = File(description="PDF with a text layer, max 20 MB")) -> WorkflowResponse:
     text = _read_pdf(file).text
-    # POL before Jev, so a document we can't convert to UTC never costs a gateway call.
+    # POL before Jev, so a document we can't convert to UTC never costs a Jev call.
     try:
         locode = find_pol_locode(text)
         offset_hours = find_pol_offset_hours(text)
@@ -197,7 +222,7 @@ def extract_cutoffs(file: UploadFile = File(description="PDF with a text layer, 
             {"locode": exc.locode},
         )
     candidates = find_candidates(text)
-    _, answers, resolved = _arbitrate(text, candidates)
+    _, _, answers, resolved = _arbitrate(text, candidates)
     cutoffs = CutoffSet.model_validate({
         field_name: normalise_local_datetime(date_str, offset_hours)
         for field_name, date_str in resolved.items()

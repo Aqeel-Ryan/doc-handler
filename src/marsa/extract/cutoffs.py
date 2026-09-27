@@ -93,7 +93,7 @@ def find_candidates(raw_text: str) -> dict[str, list[str]]:
 
 
 def build_questions(candidates: dict[str, list[str]]) -> dict[str, dict]:
-    """One boolean question to grade a lone candidate, one choice question to
+    """One noul (yes/no) question to grade a lone candidate, one choice question to
     pick between several. A field with zero candidates gets no question —
     it's already null."""
     questions: dict[str, dict] = {}
@@ -103,7 +103,7 @@ def build_questions(candidates: dict[str, list[str]]) -> dict[str, dict]:
         label, _ = FIELD_KEYWORDS[field_name]
         if len(values) == 1:
             questions[field_name] = {
-                "type": "boolean",
+                "type": "noul",
                 "instructions": (
                     f"Does this text correctly state that '{values[0]}' is "
                     f"the {label} time (not a different cutoff, and not the "
@@ -131,8 +131,8 @@ def apply_answers(
         answer = answers.get(field_name)
         if answer is None or not values:  # ignore answers to questions never asked
             continue
-        if answer["type"] == "boolean":
-            if answer["probability"] >= 0.5:
+        if answer["type"] == "noul":
+            if answer["noul"] >= 0.5:
                 resolved[field_name] = values[0]
         elif answer["type"] == "choice":
             choice_key = answer["choice"]
@@ -145,7 +145,7 @@ def resolve_fields(
     raw_text: str, candidates: dict[str, list[str]], api_key: str
 ) -> dict[str, str | None]:
     """Jev arbitrates only where the deterministic step couldn't decide. All
-    questions for a case are bundled into one gateway call."""
+    questions for a case are bundled into one Jev call."""
     questions = build_questions(candidates)
     if not questions:
         return {f: None for f in candidates}
