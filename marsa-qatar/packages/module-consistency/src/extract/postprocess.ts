@@ -1,0 +1,141 @@
+import {
+  DOC_FIELDS, FIELD_CATALOGUE, inferDateOrder, isCriticalPath, normaliseValue, collapseWhitespace,
+  type BBox, type DocType, type FieldDef, type FieldType, type LayoutBlock, type LayoutDoc, type LlmFieldValue,
+  type LlmStructuredOutput, type NormalisedValue,
+} from '@marsa/kernel';
+
+/**
+ * Turns model output into candidate extracted_field rows. Confidence is assigned by code, not
+ * taken from the model: a value must be grounded in the blocks it cites and must parse for its
+ * field type, or its confidence is 0 (SPEC §5.2: deterministic validation failures zero the field).
+ */
+
+export interface FieldCandidate {
+  path: string;
+  type: FieldType;
+  raw: string;
+  norm: NormalisedValue | null;
+  confidence: number;
+  reasons: string[];
+  page: number | null;
+  bbox: BBox | null;
+  blockIds: string[];
+  critical: boolean;
+}
+
+const MODEL_CONFIDENCE = { certain: 0.99, likely: 0.85, unsure: 0.5 } as const;
+/** OCR engine confidence below this on any cited block keeps the field out of auto-apply. */
+export const OCR_LOW_CONFIDENCE = 0.8;
+
+/** Whitespace- and case-insensitive containment. */
+function squash(s: string): string {
+  return collapseWhitespace(s).replace(/\s/g, '').toUpperCase();
+}
+
+function union(boxes: BBox[]): BBox | null {
+  if (boxes.length === 0) return null;
+  return {
+    x0: Math.min(...boxes.map((b) => b.x0)),
+    y0: Math.min(...boxes.map((b) => b.y0)),
+    x1: Math.max(...boxes.map((b) => b.x1)),
+    y1: Math.max(...boxes.map((b) => b.y1)),
+  };
+}
+
+interface Flat {
+  path: string;
+  type: FieldType;
+  v: LlmFieldValue;
+}
+
+function flatten(docType: DocType, output: LlmStructuredOutput): Flat[] {
+  const out: Flat[] = [];
+  for (const path of DOC_FIELDS[docType]) {
+    const def = (FIELD_CATALOGUE as Record<string, FieldDef>)[path]!;
+    const val = output[path];
+    if (val === undefined) continue;
+    if (def.kind === 'scalar') {
+      out.push({ path, type: def.type, v: val as LlmFieldValue });
+    } else if (typeof def.item === 'string') {
+      (val as LlmFieldValue[]).forEach((v, i) => out.push({ path: `${path}[${i}]`, type: def.item as FieldType, v }));
+    } else {
+      const sub = def.item;
+      (val as Array<Record<string, LlmFieldValue>>).forEach((rec, i) => {
+        for (const [k, v] of Object.entries(rec)) out.push({ path: `${path}[${i}].${k}`, type: sub[k]!.type, v });
+      });
+    }
+  }
+  return out.filter((f) => f.v.value !== null && f.v.value.trim() !== '');
+}
+
+export function postprocess(docType: DocType, layout: LayoutDoc, output: LlmStructuredOutput): FieldCandidate[] {
+  const blocks = new Map<string, LayoutBlock>();
+  for (const p of layout.pages) for (const b of p.blocks) blocks.set(b.id, b);
+
+  const flat = flatten(docType, output);
+  const dateRaws = flat.filter((f) => f.type === 'date' || f.type === 'datetime').map((f) => f.v.value!);
+  const { order, proven } = inferDateOrder(dateRaws, 'DMY');
+
+  return flat.map((f): FieldCandidate => {
+    const raw = collapseWhitespace(f.v.value!);
+    const reasons: string[] = [];
+    let confidence: number = MODEL_CONFIDENCE[f.v.confidence];
+    if (f.v.confidence !== 'certain') reasons.push(`model: ${f.v.confidence}`);
+
+    const cited = f.v.block_ids.map((id) => blocks.get(id)).filter((b): b is LayoutBlock => !!b);
+    if (cited.length === 0) {
+      confidence = 0;
+      reasons.push('no valid source block cited');
+    } else if (cited.length !== f.v.block_ids.length) {
+      confidence = 0;
+      reasons.push('cited a block id that does not exist');
+    } else if (!squash(cited.map((b) => b.text).join(' ')).includes(squash(raw))) {
+      confidence = 0;
+      reasons.push('value not found verbatim in the cited blocks');
+    }
+
+    const lowOcr = cited.filter((b) => b.conf !== undefined && b.conf < OCR_LOW_CONFIDENCE);
+    if (lowOcr.length) {
+      confidence = Math.min(confidence, 0.9);
+      reasons.push(`OCR confidence ${Math.min(...lowOcr.map((b) => b.conf!)).toFixed(2)} on the source text`);
+    }
+
+    const parsed = normaliseValue(f.type, raw, { dateOrder: order });
+    let norm: NormalisedValue | null = null;
+    if (parsed.ok) {
+      norm = parsed.value;
+      if ((f.type === 'date' || f.type === 'datetime') && !proven && isDayMonthAmbiguous(raw)) {
+        confidence = Math.min(confidence, 0.9);
+        reasons.push('day/month order not provable from this document');
+      }
+    } else {
+      confidence = 0;
+      reasons.push(`parse: ${parsed.error}`);
+    }
+
+    return {
+      path: f.path,
+      type: f.type,
+      raw,
+      norm,
+      confidence: Math.round(confidence * 1000) / 1000,
+      reasons,
+      page: cited[0]?.page ?? null,
+      bbox: union(cited.map((b) => b.bbox)),
+      blockIds: f.v.block_ids,
+      critical: isCriticalPath(f.path),
+    };
+  });
+}
+
+function isDayMonthAmbiguous(raw: string): boolean {
+  const m = raw.match(/\b(\d{1,2})[-/.](\d{1,2})[-/.]\d{2,4}\b/);
+  return !!m && Number(m[1]) <= 12 && Number(m[2]) <= 12 && m[1] !== m[2];
+}
+
+export const AUTO_APPLY_THRESHOLD = 0.95; // SPEC §5.2: all critical fields ≥ 0.95 -> auto-apply
+
+export function gate<T extends Pick<FieldCandidate, 'path' | 'confidence' | 'critical' | 'reasons'>>(cands: T[]): { autoApply: boolean; blocking: T[] } {
+  const blocking = cands.filter((c) => c.critical && c.confidence < AUTO_APPLY_THRESHOLD);
+  return { autoApply: blocking.length === 0, blocking };
+}

@@ -1,0 +1,15 @@
+{
+  "name": "@marsa/scripts",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@marsa/db": "workspace:*",
+    "@marsa/kernel": "workspace:*",
+    "@marsa/module-consistency": "workspace:*",
+    "pg": "8.13.1",
+    "sharp": "0.33.5"
+  },
+  "devDependencies": {
+    "@types/pg": "8.11.10"
+  }
+}

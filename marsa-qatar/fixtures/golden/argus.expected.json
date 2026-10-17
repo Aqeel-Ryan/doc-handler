@@ -1,0 +1,34 @@
+{
+  "corpus": "test-corpus/documents",
+  "description": "Phase 1 acceptance (SPEC §11). Exactly these open findings; anything else is a regression. Changing this file requires review.",
+  "documents": {
+    "01_quotation.pdf": "quotation",
+    "02_booking_confirmation.pdf": "booking_confirmation",
+    "03_commercial_invoice.pdf": "commercial_invoice",
+    "04_shipping_instruction.pdf": "shipping_instruction",
+    "05_packing_list.pdf": "packing_list",
+    "06_cfs_cargo_receipt.pdf": "cfs_cargo_receipt",
+    "07_draft_bill_of_lading.pdf": "draft_bill_of_lading",
+    "08_final_bill_of_lading.pdf": "final_bill_of_lading",
+    "09_certificate_of_origin.pdf": "certificate_of_origin",
+    "10_arrival_notice.pdf": "arrival_notice",
+    "11_qatar_customs_declaration.pdf": "customs_declaration",
+    "12_delivery_order.pdf": "delivery_order",
+    "13_forwarder_invoice.pdf": "forwarder_invoice",
+    "14_proof_of_delivery.pdf": "proof_of_delivery"
+  },
+  "findings": [
+    { "rule_id": "R4.hs_code", "subject_key": "commercial_invoice", "field_path": "cargo.hs_codes[*]" },
+    { "rule_id": "R6.gross_weight", "subject_key": "packing_list", "field_path": "cargo.gross_weight_kg" },
+    { "rule_id": "R7.container_check_digit", "subject_key": "arrival_notice:cargo.containers[0].number", "field_path": "cargo.containers[0].number" },
+    { "rule_id": "R8.volume_cbm", "subject_key": "packing_list", "field_path": "cargo.volume_cbm" }
+  ],
+  "must_agree": [
+    { "rule_id": "R1.consignee_name", "subject_key": "certificate_of_origin", "why": "ARGUS MIDDLE EAST WLL vs W.L.L is a legal-form punctuation variant" }
+  ],
+  "deadlines": {
+    "si_cutoff": "2026-01-15T03:00:00.000Z",
+    "vgm_cutoff": "2026-01-15T05:00:00.000Z",
+    "cfs_cutoff": "2026-01-15T08:00:00.000Z"
+  }
+}

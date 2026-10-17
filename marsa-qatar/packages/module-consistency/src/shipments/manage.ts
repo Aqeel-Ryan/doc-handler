@@ -1,0 +1,74 @@
+import { withTenant } from '@marsa/db';
+import { audit } from '@marsa/kernel';
+import type { Deps } from '../deps.ts';
+
+/** Shipment edit / archive / delete. Every change is audited; nothing here touches documents. */
+
+export class ShipmentError extends Error {
+  constructor(readonly code: 'not_found' | 'conflict' | 'not_empty', message: string) {
+    super(message);
+  }
+}
+
+export interface ShipmentPatch {
+  reference?: string;
+  direction?: 'import' | 'export' | 'transit' | null;
+  mode?: 'LCL' | 'FCL' | null;
+  origin_country?: string | null;
+  destination_country?: string | null;
+  booking_no?: string | null;
+  bl_no?: string | null;
+  is_retrospective?: boolean;
+}
+
+const EDITABLE = ['reference', 'direction', 'mode', 'origin_country', 'destination_country', 'booking_no', 'bl_no', 'is_retrospective'] as const;
+// Changing these changes which documents are required, so the shipment is re-checked.
+const RECHECK = new Set(['direction', 'mode', 'origin_country', 'destination_country', 'is_retrospective']);
+
+export async function updateShipment(deps: Deps, tenantId: string, id: string, patch: ShipmentPatch, actor: string) {
+  const r = await withTenant(deps.db, tenantId, async (tx) => {
+    const before = (await tx.query(`SELECT * FROM shipment WHERE id = $1 FOR UPDATE`, [id])).rows[0];
+    if (!before) throw new ShipmentError('not_found', 'shipment not found');
+    const keys = EDITABLE.filter((k) => k in patch && patch[k] !== before[k]);
+    if (!keys.length) return { shipment: before, recheck: false };
+    if (keys.includes('reference')) {
+      const clash = (await tx.query(`SELECT 1 FROM shipment WHERE reference = $1 AND id <> $2`, [patch.reference, id])).rows[0];
+      if (clash) throw new ShipmentError('conflict', `shipment ${patch.reference} already exists`);
+    }
+    const sets = keys.map((k, i) => `${k} = $${i + 2}`).join(', ');
+    const after = (await tx.query(`UPDATE shipment SET ${sets} WHERE id = $1 RETURNING *`, [id, ...keys.map((k) => patch[k])])).rows[0];
+    const changes = Object.fromEntries(keys.map((k) => [k, { from: before[k], to: after[k] }]));
+    await audit(tx, { actor, action: 'shipment.updated', entity: 'shipment', entityId: id, data: changes });
+    return { shipment: after, recheck: keys.some((k) => RECHECK.has(k)) };
+  });
+  if (r.recheck) await deps.queue.enqueue({ type: 'reconcile', tenantId, shipmentId: id });
+  return r.shipment;
+}
+
+export async function setShipmentArchived(deps: Deps, tenantId: string, id: string, archived: boolean, actor: string) {
+  return withTenant(deps.db, tenantId, async (tx) => {
+    const s = (await tx.query(
+      `UPDATE shipment SET archived_at = CASE WHEN $2 THEN now() END, archived_by = CASE WHEN $2 THEN $3 END
+       WHERE id = $1 RETURNING id, reference, archived_at`, [id, archived, actor])).rows[0];
+    if (!s) throw new ShipmentError('not_found', 'shipment not found');
+    await audit(tx, { actor, action: archived ? 'shipment.archived' : 'shipment.unarchived', entity: 'shipment', entityId: id, data: { reference: s.reference } });
+    return s;
+  });
+}
+
+/** Hard delete, only for a shipment with no documents and no findings (a mistake or a test). */
+export async function deleteShipment(deps: Deps, tenantId: string, id: string, actor: string) {
+  return withTenant(deps.db, tenantId, async (tx) => {
+    const s = (await tx.query(
+      `SELECT reference, (SELECT count(*)::int FROM document WHERE shipment_id = $1) AS docs,
+              (SELECT count(*)::int FROM finding WHERE shipment_id = $1) AS findings
+       FROM shipment WHERE id = $1 FOR UPDATE`, [id])).rows[0];
+    if (!s) throw new ShipmentError('not_found', 'shipment not found');
+    if (s.docs || s.findings) {
+      throw new ShipmentError('not_empty', `${s.reference} has ${s.docs} document(s) and ${s.findings} finding(s); archive it instead`);
+    }
+    await tx.query(`DELETE FROM shipment WHERE id = $1`, [id]); // deadlines cascade
+    await audit(tx, { actor, action: 'shipment.deleted', entity: 'shipment', entityId: id, data: { reference: s.reference } });
+    return { id, deleted: true };
+  });
+}

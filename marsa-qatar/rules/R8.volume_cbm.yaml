@@ -1,0 +1,20 @@
+id: R8.volume_cbm
+version: "1.0.0"
+title: Measurement (CBM) consistent across documents
+type: tolerance_band
+severity: blocking
+compare:
+  field: cargo.volume_cbm
+  documents: [booking_confirmation, commercial_invoice, packing_list, shipping_instruction, cfs_cargo_receipt,
+              draft_bill_of_lading, final_bill_of_lading, arrival_notice, delivery_order]
+  reference_priority: [cfs_cargo_receipt, final_bill_of_lading, draft_bill_of_lading, booking_confirmation]
+normalise: numeric
+# 1%: CFS re-measurement legitimately moves volume slightly; a transposition (2.141 -> 2.410) is 12%.
+tolerance: { type: relative, value: 0.01 }
+confidence: { min_field_confidence: 0.95, combine: min }
+owner: { party_role: subject_document_issuer, contact_role: docs }
+deadline: { anchor: subject_document_stage, lead_hours: 6 }
+cost_if_unresolved:
+  amount_qar: 700
+  note: "On LCL, freight is charged on volume: a wrong CBM is billed wrong as well as declared wrong."
+message: { template_key: mismatch_volume_v1 }

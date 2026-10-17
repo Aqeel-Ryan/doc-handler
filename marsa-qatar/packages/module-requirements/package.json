@@ -1,0 +1,9 @@
+{
+  "name": "@marsa/module-requirements",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": { "typecheck": "tsc -p . --noEmit" },
+  "dependencies": { "@marsa/kernel": "workspace:*" }
+}

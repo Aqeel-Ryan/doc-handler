@@ -1,0 +1,2 @@
+base,quote,rate,valid_from,source
+USD,QAR,3.64,2001-07-09,Qatar Central Bank USD peg (seed value; confirm against QCB before production)

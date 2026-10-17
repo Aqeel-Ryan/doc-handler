@@ -1,0 +1,921 @@
+{
+ "engine": "paddle-server",
+ "preprocess": {
+  "width": 1124,
+  "height": 1650,
+  "oriented": {
+   "width": 1124,
+   "height": 1650
+  },
+  "scaled": {
+   "width": 1124,
+   "height": 1650
+  },
+  "deskewDegrees": 0,
+  "steps": [
+   "exif-orient",
+   "grayscale",
+   "normalise"
+  ]
+ },
+ "response": {
+  "engine": "paddle-server",
+  "engine_version": "3.7.0",
+  "width": 1124,
+  "height": 1650,
+  "rotated": 0,
+  "ms": 30663,
+  "lines": [
+   {
+    "text": "Snipoer",
+    "bbox": [
+     35,
+     50,
+     92,
+     68
+    ],
+    "conf": 0.678
+   },
+   {
+    "text": "BL",
+    "bbox": [
+     637,
+     53,
+     688,
+     92
+    ],
+    "conf": 0.994
+   },
+   {
+    "text": "LUSAN OHLAUINTERNATIONAL CO.LTD.",
+    "bbox": [
+     36,
+     64,
+     365,
+     87
+    ],
+    "conf": 0.9
+   },
+   {
+    "text": "TPEIC023930390",
+    "bbox": [
+     726,
+     63,
+     874,
+     88
+    ],
+    "conf": 0.987
+   },
+   {
+    "text": "5F.LNO.9.WUOUAN1STRO.XINZHUANG DIST.",
+    "bbox": [
+     37,
+     88,
+     440,
+     108
+    ],
+    "conf": 0.897
+   },
+   {
+    "text": "NEWTAIPEICTTY2ABOZZTANWAN(R.O.C)",
+    "bbox": [
+     37,
+     111,
+     382,
+     132
+    ],
+    "conf": 0.815
+   },
+   {
+    "text": "Consigrme",
+    "bbox": [
+     34,
+     196,
+     112,
+     218
+    ],
+    "conf": 0.608
+   },
+   {
+    "text": "NEENTERPRISES75.STREETNOL.JAFRABADDEUHI-1I0O69",
+    "bbox": [
+     35,
+     214,
+     543,
+     238
+    ],
+    "conf": 0.896
+   },
+   {
+    "text": "TEL91975009182.GSTN0.08AOZPA1145F1Z614PORTERS1EC",
+    "bbox": [
+     37,
+     239,
+     557,
+     260
+    ],
+    "conf": 0.879
+   },
+   {
+    "text": "AOF",
+    "bbox": [
+     602,
+     250,
+     672,
+     279
+    ],
+    "conf": 0.986
+   },
+   {
+    "text": "SONOM029",
+    "bbox": [
+     831,
+     244,
+     937,
+     270
+    ],
+    "conf": 0.883
+   },
+   {
+    "text": "AOZPKG045F",
+    "bbox": [
+     36,
+     260,
+     149,
+     282
+    ],
+    "conf": 0.946
+   },
+   {
+    "text": "AOF CARGO LOGISTICS CO., LTD.",
+    "bbox": [
+     570,
+     290,
+     1000,
+     320
+    ],
+    "conf": 0.928
+   },
+   {
+    "text": "Notey pany",
+    "bbox": [
+     30,
+     333,
+     117,
+     361
+    ],
+    "conf": 0.825
+   },
+   {
+    "text": ".Ho-1,c.HgE.SognDu.C610.Tm",
+    "bbox": [
+     570,
+     326,
+     1049,
+     346
+    ],
+    "conf": 0.547
+   },
+   {
+    "text": "TE NTEANATICNAL MURTMODAL TRAUSPCRT OPERATOR",
+    "bbox": [
+     569,
+     355,
+     1049,
+     372
+    ],
+    "conf": 0.876
+   },
+   {
+    "text": "SAMEASCONSIGNEE",
+    "bbox": [
+     32,
+     373,
+     214,
+     400
+    ],
+    "conf": 0.962
+   },
+   {
+    "text": "6 CARRUER LCOIOCO BY AIONSTRY CP COAMUNOCATONS.",
+    "bbox": [
+     568,
+     378,
+     1047,
+     396
+    ],
+    "conf": 0.822
+   },
+   {
+    "text": "LCENSENO2010",
+    "bbox": [
+     568,
+     401,
+     714,
+     419
+    ],
+    "conf": 0.84
+   },
+   {
+    "text": "OACOEDEO TRAPORTSIPENTORPOAI TOPONTIOPIT",
+    "bbox": [
+     567,
+     420,
+     1051,
+     441
+    ],
+    "conf": 0.651
+   },
+   {
+    "text": "Do not reloase D/Owithout origlnal FBL",
+    "bbox": [
+     584,
+     458,
+     1034,
+     483
+    ],
+    "conf": 0.904
+   },
+   {
+    "text": "Piate al recept",
+    "bbox": [
+     303,
+     474,
+     415,
+     498
+    ],
+    "conf": 0.771
+   },
+   {
+    "text": "KEELUNG,TAIWAN",
+    "bbox": [
+     309,
+     495,
+     466,
+     517
+    ],
+    "conf": 0.936
+   },
+   {
+    "text": "unloss tolox rolensed.",
+    "bbox": [
+     585,
+     486,
+     811,
+     507
+    ],
+    "conf": 0.868
+   },
+   {
+    "text": "Fallure to comply shall be held responsible",
+    "bbox": [
+     583,
+     508,
+     1034,
+     535
+    ],
+    "conf": 0.95
+   },
+   {
+    "text": "Oeon votenl",
+    "bbox": [
+     33,
+     522,
+     131,
+     543
+    ],
+    "conf": 0.631
+   },
+   {
+    "text": "Por ol oeding",
+    "bbox": [
+     301,
+     520,
+     409,
+     547
+    ],
+    "conf": 0.715
+   },
+   {
+    "text": "LORRAINEV-01AS",
+    "bbox": [
+     35,
+     541,
+     188,
+     566
+    ],
+    "conf": 0.818
+   },
+   {
+    "text": "KEELUNG, TADWAN",
+    "bbox": [
+     308,
+     541,
+     467,
+     566
+    ],
+    "conf": 0.901
+   },
+   {
+    "text": "for damago and loss.",
+    "bbox": [
+     582,
+     534,
+     806,
+     563
+    ],
+    "conf": 0.928
+   },
+   {
+    "text": "Pon ct dcharge",
+    "bbox": [
+     35,
+     569,
+     154,
+     591
+    ],
+    "conf": 0.695
+   },
+   {
+    "text": "Pisco ot dalinery",
+    "bbox": [
+     302,
+     566,
+     422,
+     593
+    ],
+    "conf": 0.646
+   },
+   {
+    "text": "PIPAVAV.NOIA",
+    "bbox": [
+     36,
+     590,
+     175,
+     612
+    ],
+    "conf": 0.912
+   },
+   {
+    "text": "NEWDEUI",
+    "bbox": [
+     313,
+     589,
+     412,
+     614
+    ],
+    "conf": 0.925
+   },
+   {
+    "text": "Munes ano Sues",
+    "bbox": [
+     34,
+     621,
+     173,
+     641
+    ],
+    "conf": 0.628
+   },
+   {
+    "text": "roumse end and of ceckages",
+    "bbox": [
+     272,
+     621,
+     478,
+     641
+    ],
+    "conf": 0.648
+   },
+   {
+    "text": "Omeroren of goots",
+    "bbox": [
+     574,
+     619,
+     719,
+     643
+    ],
+    "conf": 0.793
+   },
+   {
+    "text": "GIDAN wign",
+    "bbox": [
+     817,
+     622,
+     908,
+     640
+    ],
+    "conf": 0.516
+   },
+   {
+    "text": "Mobsuranan",
+    "bbox": [
+     974,
+     622,
+     1068,
+     640
+    ],
+    "conf": 0.54
+   },
+   {
+    "text": "SHIPPERS LOAD  COUNT",
+    "bbox": [
+     37,
+     650,
+     273,
+     671
+    ],
+    "conf": 0.873
+   },
+   {
+    "text": "17PALLETS",
+    "bbox": [
+     347,
+     652,
+     456,
+     676
+    ],
+    "conf": 0.985
+   },
+   {
+    "text": "24.914.00KGS",
+    "bbox": [
+     803,
+     650,
+     922,
+     671
+    ],
+    "conf": 0.878
+   },
+   {
+    "text": "25.000CBM",
+    "bbox": [
+     992,
+     649,
+     1089,
+     673
+    ],
+    "conf": 0.93
+   },
+   {
+    "text": "S.Y.CPALIETNO.1-17",
+    "bbox": [
+     37,
+     672,
+     213,
+     694
+    ],
+    "conf": 0.879
+   },
+   {
+    "text": "w",
+    "bbox": [
+     347,
+     674,
+     450,
+     699
+    ],
+    "conf": 0.55
+   },
+   {
+    "text": "WNW",
+    "bbox": [
+     991,
+     680,
+     1101,
+     701
+    ],
+    "conf": 0.387
+   },
+   {
+    "text": "GW:",
+    "bbox": [
+     36,
+     698,
+     84,
+     722
+    ],
+    "conf": 0.942
+   },
+   {
+    "text": "COPPER CLADLAMINATES OFFCUT",
+    "bbox": [
+     320,
+     703,
+     599,
+     731
+    ],
+    "conf": 0.927
+   },
+   {
+    "text": "NW:",
+    "bbox": [
+     35,
+     721,
+     85,
+     744
+    ],
+    "conf": 0.938
+   },
+   {
+    "text": "\"TELEXRELEASE\"",
+    "bbox": [
+     777,
+     716,
+     1061,
+     751
+    ],
+    "conf": 0.962
+   },
+   {
+    "text": "MADE INTAJWAN",
+    "bbox": [
+     35,
+     746,
+     184,
+     767
+    ],
+    "conf": 0.88
+   },
+   {
+    "text": "HSN74102100",
+    "bbox": [
+     320,
+     756,
+     446,
+     778
+    ],
+    "conf": 0.961
+   },
+   {
+    "text": "SUCTYPE CYICY",
+    "bbox": [
+     850,
+     833,
+     977,
+     859
+    ],
+    "conf": 0.911
+   },
+   {
+    "text": "\"FREIGHT COLLECT",
+    "bbox": [
+     298,
+     954,
+     462,
+     979
+    ],
+    "conf": 0.916
+   },
+   {
+    "text": "ONBOARD:",
+    "bbox": [
+     300,
+     981,
+     399,
+     1002
+    ],
+    "conf": 0.967
+   },
+   {
+    "text": "AUG.14.2023",
+    "bbox": [
+     427,
+     979,
+     538,
+     1003
+    ],
+    "conf": 0.943
+   },
+   {
+    "text": "SAY TOTAL:",
+    "bbox": [
+     295,
+     1000,
+     396,
+     1027
+    ],
+    "conf": 0.896
+   },
+   {
+    "text": "ONE(3)20GENEAALPURPOSECONTAINER",
+    "bbox": [
+     436,
+     1002,
+     807,
+     1027
+    ],
+    "conf": 0.91
+   },
+   {
+    "text": "ONLY.",
+    "bbox": [
+     835,
+     1002,
+     895,
+     1028
+    ],
+    "conf": 0.914
+   },
+   {
+    "text": "CONT:TEMU5140122/20GP/TW354114A/CY/CY/17PALLETS/20914KGS/25CBM",
+    "bbox": [
+     298,
+     1026,
+     931,
+     1050
+    ],
+    "conf": 0.974
+   },
+   {
+    "text": "COPY",
+    "bbox": [
+     888,
+     1156,
+     999,
+     1196
+    ],
+    "conf": 0.984
+   },
+   {
+    "text": "anonrding to the dotiurston ol ine shipcet",
+    "bbox": [
+     405,
+     1167,
+     697,
+     1188
+    ],
+    "conf": 0.682
+   },
+   {
+    "text": "Dnalratin ef wiaaut ot She ahpge",
+    "bbox": [
+     42,
+     1212,
+     292,
+     1232
+    ],
+    "conf": 0.584
+   },
+   {
+    "text": "Dotlared vahe lor ad valsre at socardng to",
+    "bbox": [
+     732,
+     1212,
+     1056,
+     1233
+    ],
+    "conf": 0.628
+   },
+   {
+    "text": "Sntey doy (Cawte0.2)",
+    "bbox": [
+     41,
+     1230,
+     249,
+     1251
+    ],
+    "conf": 0.616
+   },
+   {
+    "text": "m0 02r0nMp(Cts7t0.",
+    "bbox": [
+     731,
+     1229,
+     1058,
+     1251
+    ],
+    "conf": 0.372
+   },
+   {
+    "text": "Tho ooods and inttuctons are atoegtod asd deall alh aibloct tc he Sisndord Condiens prieted ovarieat",
+    "bbox": [
+     42,
+     1323,
+     764,
+     1344
+    ],
+    "conf": 0.718
+   },
+   {
+    "text": "Telen in charoe in acoarene pooe crdr and otin. uniss cehrelse nced narein,a e olsce of recigtoe tanot and otivry a meond atove",
+    "bbox": [
+     41,
+     1358,
+     1074,
+     1379
+    ],
+    "conf": 0.622
+   },
+   {
+    "text": "On o Shne Mutmodal Tranipant Bite of Lsdng mat bo uondered doly andeud in encange to tro oods in Wen mfcoo e origral",
+    "bbox": [
+     42,
+     1385,
+     1075,
+     1402
+    ],
+    "conf": 0.625
+   },
+   {
+    "text": "Mtrmoasl Trentpon Bete of Ldfng t ot Den tovor ane dae hre boen bigned in the mumber solte betm, one ef enith bat betogthod he atterioo",
+    "bbox": [
+     39,
+     1399,
+     1078,
+     1422
+    ],
+    "conf": 0.622
+   },
+   {
+    "text": "0 0e vg",
+    "bbox": [
+     39,
+     1417,
+     115,
+     1436
+    ],
+    "conf": 0.539
+   },
+   {
+    "text": "FvoghanDM",
+    "bbox": [
+     52,
+     1458,
+     157,
+     1479
+    ],
+    "conf": 0.446
+   },
+   {
+    "text": "Fognt paotte a",
+    "bbox": [
+     448,
+     1458,
+     572,
+     1479
+    ],
+    "conf": 0.641
+   },
+   {
+    "text": "Puce N O  u",
+    "bbox": [
+     700,
+     1459,
+     861,
+     1477
+    ],
+    "conf": 0.517
+   },
+   {
+    "text": "\"ASARRANGED",
+    "bbox": [
+     62,
+     1479,
+     195,
+     1500
+    ],
+    "conf": 0.934
+   },
+   {
+    "text": "DESTINATION",
+    "bbox": [
+     452,
+     1479,
+     569,
+     1500
+    ],
+    "conf": 0.992
+   },
+   {
+    "text": "TAIPEITAONIAN",
+    "bbox": [
+     700,
+     1477,
+     820,
+     1497
+    ],
+    "conf": 0.782
+   },
+   {
+    "text": "AUG.14.2023",
+    "bbox": [
+     877,
+     1477,
+     989,
+     1501
+    ],
+    "conf": 0.958
+   },
+   {
+    "text": "Cazonuenc Deoegh Se ursigd",
+    "bbox": [
+     53,
+     1508,
+     338,
+     1528
+    ],
+    "conf": 0.534
+   },
+   {
+    "text": "Mee cl Cngnal ey",
+    "bbox": [
+     447,
+     1507,
+     620,
+     1529
+    ],
+    "conf": 0.641
+   },
+   {
+    "text": "Sn n gta",
+    "bbox": [
+     701,
+     1510,
+     843,
+     1527
+    ],
+    "conf": 0.476
+   },
+   {
+    "text": "rotcorerodCevored accondsg to atnchd Potey",
+    "bbox": [
+     49,
+     1521,
+     434,
+     1547
+    ],
+    "conf": 0.629
+   },
+   {
+    "text": "THREE3",
+    "bbox": [
+     451,
+     1526,
+     526,
+     1549
+    ],
+    "conf": 0.94
+   },
+   {
+    "text": "AOFCARGOLOGISTICSCO.LTO.",
+    "bbox": [
+     700,
+     1532,
+     1005,
+     1556
+    ],
+    "conf": 0.923
+   },
+   {
+    "text": "Fot dalver e goodt clease apoi o.",
+    "bbox": [
+     57,
+     1559,
+     307,
+     1577
+    ],
+    "conf": 0.542
+   },
+   {
+    "text": "uUAGTC.LO",
+    "bbox": [
+     56,
+     1574,
+     279,
+     1591
+    ],
+    "conf": 0.57
+   },
+   {
+    "text": "S7.FRST00RSC0O-.NOIDA-J00LNOGST:0SACS957O01Z",
+    "bbox": [
+     51,
+     1589,
+     548,
+     1610
+    ],
+    "conf": 0.647
+   },
+   {
+    "text": "PAIE AOECSP5N0AMAID.DOCSBSLLPL0OO",
+    "bbox": [
+     49,
+     1610,
+     354,
+     1630
+    ],
+    "conf": 0.726
+   },
+   {
+    "text": "C0NTAN0.71251",
+    "bbox": [
+     381,
+     1611,
+     561,
+     1628
+    ],
+    "conf": 0.614
+   }
+  ]
+ }
+}

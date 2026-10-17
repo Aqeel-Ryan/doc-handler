@@ -1,0 +1,952 @@
+{
+ "engine": "paddle-server",
+ "preprocess": {
+  "width": 1194,
+  "height": 1600,
+  "oriented": {
+   "width": 1150,
+   "height": 1541
+  },
+  "scaled": {
+   "width": 1194,
+   "height": 1600
+  },
+  "deskewDegrees": 0,
+  "steps": [
+   "exif-orient",
+   "grayscale",
+   "normalise",
+   "upscale 1.04"
+  ]
+ },
+ "response": {
+  "engine": "paddle-server",
+  "engine_version": "3.7.0",
+  "width": 1194,
+  "height": 1600,
+  "rotated": 0,
+  "ms": 59968,
+  "lines": [
+   {
+    "text": "ARJES SPORT",
+    "bbox": [
+     456,
+     95,
+     598,
+     119
+    ],
+    "conf": 0.95
+   },
+   {
+    "text": "BILL OF LADING FOR PORT",
+    "bbox": [
+     775,
+     96,
+     1089,
+     124
+    ],
+    "conf": 0.94
+   },
+   {
+    "text": "ISLIFE",
+    "bbox": [
+     456,
+     117,
+     538,
+     145
+    ],
+    "conf": 0.939
+   },
+   {
+    "text": "Arics",
+    "bbox": [
+     76,
+     135,
+     307,
+     176
+    ],
+    "conf": 0.731
+   },
+   {
+    "text": "TO PORT SHIPMENT",
+    "bbox": [
+     772,
+     131,
+     1015,
+     161
+    ],
+    "conf": 0.936
+   },
+   {
+    "text": "RFCGHB092502ASIL",
+    "bbox": [
+     404,
+     156,
+     601,
+     183
+    ],
+    "conf": 0.903
+   },
+   {
+    "text": "SPORT IS LIFE",
+    "bbox": [
+     68,
+     174,
+     315,
+     203
+    ],
+    "conf": 0.938
+   },
+   {
+    "text": "Shpper (Complete Name And Address)",
+    "bbox": [
+     52,
+     230,
+     378,
+     253
+    ],
+    "conf": 0.924
+   },
+   {
+    "text": "PackingUist No:29637562-1",
+    "bbox": [
+     594,
+     228,
+     855,
+     257
+    ],
+    "conf": 0.949
+   },
+   {
+    "text": "Bill of Lading No:",
+    "bbox": [
+     918,
+     228,
+     1079,
+     258
+    ],
+    "conf": 0.909
+   },
+   {
+    "text": "ARIES SPORT IS LIFE",
+    "bbox": [
+     53,
+     272,
+     225,
+     292
+    ],
+    "conf": 0.907
+   },
+   {
+    "text": "Freight And Charges Payable By:",
+    "bbox": [
+     594,
+     279,
+     890,
+     306
+    ],
+    "conf": 0.892
+   },
+   {
+    "text": "SSOF090406718",
+    "bbox": [
+     920,
+     275,
+     1088,
+     299
+    ],
+    "conf": 0.992
+   },
+   {
+    "text": "Av.AndresAvelino Ciceres Nro 147 Cc",
+    "bbox": [
+     52,
+     311,
+     382,
+     334
+    ],
+    "conf": 0.837
+   },
+   {
+    "text": "shipper",
+    "bbox": [
+     592,
+     317,
+     676,
+     352
+    ],
+    "conf": 0.941
+   },
+   {
+    "text": "Teams Of sale:",
+    "bbox": [
+     917,
+     309,
+     1061,
+     336
+    ],
+    "conf": 0.898
+   },
+   {
+    "text": "Piura-Peru",
+    "bbox": [
+     53,
+     352,
+     147,
+     373
+    ],
+    "conf": 0.899
+   },
+   {
+    "text": "FOB (2021)",
+    "bbox": [
+     917,
+     350,
+     1032,
+     382
+    ],
+    "conf": 0.916
+   },
+   {
+    "text": "At Piura/Perü",
+    "bbox": [
+     595,
+     366,
+     727,
+     390
+    ],
+    "conf": 0.933
+   },
+   {
+    "text": "Telephone:(074)317120",
+    "bbox": [
+     52,
+     390,
+     267,
+     416
+    ],
+    "conf": 0.955
+   },
+   {
+    "text": "Consigne (Complete Name And Address)",
+    "bbox": [
+     55,
+     428,
+     388,
+     448
+    ],
+    "conf": 0.931
+   },
+   {
+    "text": "Number of Original Bill of Lading Issued: Three (3)",
+    "bbox": [
+     599,
+     428,
+     1055,
+     452
+    ],
+    "conf": 0.923
+   },
+   {
+    "text": "HIGH IMPACT",
+    "bbox": [
+     53,
+     468,
+     172,
+     488
+    ],
+    "conf": 0.955
+   },
+   {
+    "text": "Placeand dateofissue: 28-May-2021",
+    "bbox": [
+     594,
+     481,
+     965,
+     506
+    ],
+    "conf": 0.947
+   },
+   {
+    "text": "Aw. Sur de Los 1oo Motros B7s, Nuuva Industrial Valleio.",
+    "bbox": [
+     54,
+     508,
+     524,
+     528
+    ],
+    "conf": 0.85
+   },
+   {
+    "text": "Piura/Perd",
+    "bbox": [
+     591,
+     520,
+     702,
+     551
+    ],
+    "conf": 0.852
+   },
+   {
+    "text": "Gustavo A. Madero,o7roo Ciudad de Mixico, CoMx, Mexico",
+    "bbox": [
+     54,
+     531,
+     569,
+     554
+    ],
+    "conf": 0.813
+   },
+   {
+    "text": "Guadalaiara-Midico",
+    "bbox": [
+     54,
+     573,
+     227,
+     593
+    ],
+    "conf": 0.828
+   },
+   {
+    "text": "For Release Ofshipment, Please Contact:",
+    "bbox": [
+     594,
+     574,
+     969,
+     599
+    ],
+    "conf": 0.924
+   },
+   {
+    "text": "Telephone:+52953261 2868",
+    "bbox": [
+     52,
+     610,
+     304,
+     635
+    ],
+    "conf": 0.905
+   },
+   {
+    "text": "Agencia de Aduanas Grupo Ei Manranillo-Mexico",
+    "bbox": [
+     595,
+     619,
+     1054,
+     643
+    ],
+    "conf": 0.959
+   },
+   {
+    "text": "Nohfy Party (CompleteNameAnd Address)",
+    "bbox": [
+     53,
+     658,
+     448,
+     682
+    ],
+    "conf": 0.893
+   },
+   {
+    "text": "Calle Costero Miguel de Ia Madrid No.78",
+    "bbox": [
+     596,
+     660,
+     971,
+     683
+    ],
+    "conf": 0.932
+   },
+   {
+    "text": "Same as consignee",
+    "bbox": [
+     52,
+     702,
+     231,
+     726
+    ],
+    "conf": 0.963
+   },
+   {
+    "text": "Fax:comercialerupoei.com.mx",
+    "bbox": [
+     594,
+     703,
+     901,
+     726
+    ],
+    "conf": 0.942
+   },
+   {
+    "text": "Place of Receipt:",
+    "bbox": [
+     53,
+     748,
+     208,
+     772
+    ],
+    "conf": 0.925
+   },
+   {
+    "text": "Port OfLoading:",
+    "bbox": [
+     316,
+     748,
+     468,
+     772
+    ],
+    "conf": 0.944
+   },
+   {
+    "text": "Total N.Of Container/Package Received By The Carier:",
+    "bbox": [
+     594,
+     765,
+     1103,
+     790
+    ],
+    "conf": 0.922
+   },
+   {
+    "text": "Piura/Peru",
+    "bbox": [
+     52,
+     788,
+     159,
+     813
+    ],
+    "conf": 0.89
+   },
+   {
+    "text": "Paita/Peri",
+    "bbox": [
+     316,
+     786,
+     423,
+     814
+    ],
+    "conf": 0.926
+   },
+   {
+    "text": "1/0",
+    "bbox": [
+     591,
+     806,
+     646,
+     837
+    ],
+    "conf": 0.921
+   },
+   {
+    "text": "Place of Delvery.",
+    "bbox": [
+     51,
+     829,
+     216,
+     859
+    ],
+    "conf": 0.925
+   },
+   {
+    "text": "Port OfDischarge:",
+    "bbox": [
+     316,
+     832,
+     486,
+     856
+    ],
+    "conf": 0.912
+   },
+   {
+    "text": "For Transshipment To:",
+    "bbox": [
+     594,
+     845,
+     802,
+     871
+    ],
+    "conf": 0.938
+   },
+   {
+    "text": "Vessel/Voyage:",
+    "bbox": [
+     874,
+     846,
+     1022,
+     873
+    ],
+    "conf": 0.919
+   },
+   {
+    "text": "Guadalajara/Mexico",
+    "bbox": [
+     53,
+     875,
+     247,
+     899
+    ],
+    "conf": 0.975
+   },
+   {
+    "text": "Manzanilo Colima/Mexico",
+    "bbox": [
+     316,
+     875,
+     569,
+     898
+    ],
+    "conf": 0.936
+   },
+   {
+    "text": "Arjes group company",
+    "bbox": [
+     597,
+     888,
+     803,
+     918
+    ],
+    "conf": 0.976
+   },
+   {
+    "text": "CSCLLE HAVRE/0O25W",
+    "bbox": [
+     876,
+     889,
+     1095,
+     913
+    ],
+    "conf": 0.931
+   },
+   {
+    "text": "Marks And Numbers",
+    "bbox": [
+     53,
+     929,
+     244,
+     950
+    ],
+    "conf": 0.97
+   },
+   {
+    "text": "N°,of PKGS",
+    "bbox": [
+     284,
+     927,
+     395,
+     952
+    ],
+    "conf": 0.774
+   },
+   {
+    "text": "Description ofPackages And Goods",
+    "bbox": [
+     467,
+     929,
+     788,
+     949
+    ],
+    "conf": 0.96
+   },
+   {
+    "text": "Gross",
+    "bbox": [
+     886,
+     925,
+     951,
+     954
+    ],
+    "conf": 0.949
+   },
+   {
+    "text": "Measurement",
+    "bbox": [
+     1002,
+     928,
+     1136,
+     952
+    ],
+    "conf": 0.986
+   },
+   {
+    "text": "Weight",
+    "bbox": [
+     879,
+     952,
+     961,
+     985
+    ],
+    "conf": 0.905
+   },
+   {
+    "text": "Conjuntos de ropa deportiva a base de",
+    "bbox": [
+     436,
+     968,
+     797,
+     993
+    ],
+    "conf": 0.962
+   },
+   {
+    "text": "tela sintetica con tecnologia resistente a",
+    "bbox": [
+     436,
+     995,
+     814,
+     1018
+    ],
+    "conf": 0.973
+   },
+   {
+    "text": "20°Steel Dry Cargo",
+    "bbox": [
+     51,
+     1011,
+     235,
+     1041
+    ],
+    "conf": 0.841
+   },
+   {
+    "text": "10000",
+    "bbox": [
+     307,
+     1010,
+     376,
+     1039
+    ],
+    "conf": 0.993
+   },
+   {
+    "text": "105cmx",
+    "bbox": [
+     1018,
+     1009,
+     1109,
+     1040
+    ],
+    "conf": 0.938
+   },
+   {
+    "text": "la humedad y rayos Uv, la apariencia del",
+    "bbox": [
+     436,
+     1022,
+     815,
+     1045
+    ],
+    "conf": 0.927
+   },
+   {
+    "text": "Container N':",
+    "bbox": [
+     53,
+     1040,
+     183,
+     1064
+    ],
+    "conf": 0.902
+   },
+   {
+    "text": "packages",
+    "bbox": [
+     295,
+     1039,
+     389,
+     1068
+    ],
+    "conf": 0.985
+   },
+   {
+    "text": "p/caja",
+    "bbox": [
+     879,
+     1035,
+     953,
+     1069
+    ],
+    "conf": 0.943
+   },
+   {
+    "text": "tejido es de poros abiertos peso neto gkg",
+    "bbox": [
+     435,
+     1046,
+     820,
+     1071
+    ],
+    "conf": 0.966
+   },
+   {
+    "text": "105cmx",
+    "bbox": [
+     1023,
+     1039,
+     1110,
+     1064
+    ],
+    "conf": 0.927
+   },
+   {
+    "text": "154kg",
+    "bbox": [
+     881,
+     1065,
+     952,
+     1098
+    ],
+    "conf": 0.989
+   },
+   {
+    "text": "125cm",
+    "bbox": [
+     1021,
+     1062,
+     1095,
+     1090
+    ],
+    "conf": 0.989
+   },
+   {
+    "text": "CSQU3043286",
+    "bbox": [
+     52,
+     1080,
+     191,
+     1109
+    ],
+    "conf": 0.977
+   },
+   {
+    "text": "cfu empacadas en cajas de madera pfcaja",
+    "bbox": [
+     437,
+     1073,
+     826,
+     1096
+    ],
+    "conf": 0.949
+   },
+   {
+    "text": "conmedidas105emx105cmx125cmy",
+    "bbox": [
+     436,
+     1098,
+     802,
+     1123
+    ],
+    "conf": 0.914
+   },
+   {
+    "text": "peso bruto p/caja 1s4kg",
+    "bbox": [
+     436,
+     1124,
+     665,
+     1148
+    ],
+    "conf": 0.908
+   },
+   {
+    "text": "The above datais in accordance wth the sender's dedaraton The carrier received the above goods in good order and conditon",
+    "bbox": [
+     52,
+     1167,
+     1111,
+     1190
+    ],
+    "conf": 0.882
+   },
+   {
+    "text": "unless otherwise speciffed, for transportation to the previeusly agrted locatien, subject to the terms ef this bil ef ladine including",
+    "bbox": [
+     52,
+     1193,
+     1125,
+     1216
+    ],
+    "conf": 0.901
+   },
+   {
+    "text": "shese found on the last pages Ifreouired bythe Carrer,the orignal use ef this Bil ef Lading myst be delvered duty supported in",
+    "bbox": [
+     52,
+     1217,
+     1113,
+     1240
+    ],
+    "conf": 0.81
+   },
+   {
+    "text": "exdhangefor the merchandise or the delvery order. Where the orignal bil of lading has been signed is at the number sted below.",
+    "bbox": [
+     55,
+     1244,
+     1129,
+     1264
+    ],
+    "conf": 0.873
+   },
+   {
+    "text": "one of which has been met and the other will bevolded. BY ACCEPTING THIs BlLL OF LADING.the Sender,Censignee, Holder here",
+    "bbox": [
+     55,
+     1269,
+     1117,
+     1289
+    ],
+    "conf": 0.868
+   },
+   {
+    "text": "and Owner of the goods, agree te be bound by all s stipulations, exceptions, and conditiens, whether written, pninted or stamped",
+    "bbox": [
+     55,
+     1293,
+     1126,
+     1316
+    ],
+    "conf": 0.922
+   },
+   {
+    "text": "on the front or badk ofthe same, also accordngto the above prosicns ofthe Rate Rules and Reguabions peblished by Carrie.",
+    "bbox": [
+     55,
+     1320,
+     1093,
+     1343
+    ],
+    "conf": 0.852
+   },
+   {
+    "text": "Prepaid",
+    "bbox": [
+     401,
+     1367,
+     486,
+     1399
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "Colledt",
+    "bbox": [
+     543,
+     1368,
+     615,
+     1397
+    ],
+    "conf": 0.89
+   },
+   {
+    "text": "Shipped cnBoard:04-Junio-2021",
+    "bbox": [
+     661,
+     1371,
+     934,
+     1391
+    ],
+    "conf": 0.865
+   },
+   {
+    "text": "Occean freight",
+    "bbox": [
+     122,
+     1412,
+     262,
+     1443
+    ],
+    "conf": 0.962
+   },
+   {
+    "text": "Place Pana",
+    "bbox": [
+     660,
+     1406,
+     753,
+     1431
+    ],
+    "conf": 0.765
+   },
+   {
+    "text": "USD2,860",
+    "bbox": [
+     384,
+     1421,
+     489,
+     1449
+    ],
+    "conf": 0.947
+   },
+   {
+    "text": "itness Whereof",
+    "bbox": [
+     95,
+     1488,
+     236,
+     1509
+    ],
+    "conf": 0.907
+   },
+   {
+    "text": "Sgreture",
+    "bbox": [
+     656,
+     1479,
+     743,
+     1508
+    ],
+    "conf": 0.695
+   },
+   {
+    "text": "orcnalsiot uding vebeentend",
+    "bbox": [
+     333,
+     1492,
+     595,
+     1512
+    ],
+    "conf": 0.655
+   },
+   {
+    "text": "ree oheroe sated above, cr of vteh",
+    "bbox": [
+     334,
+     1520,
+     612,
+     1540
+    ],
+    "conf": 0.567
+   },
+   {
+    "text": "B/N:S50F090406a",
+    "bbox": [
+     660,
+     1519,
+     829,
+     1543
+    ],
+    "conf": 0.875
+   },
+   {
+    "text": "being accomplabed the othe m sha be",
+    "bbox": [
+     334,
+     1540,
+     593,
+     1563
+    ],
+    "conf": 0.812
+   },
+   {
+    "text": "Terms ofLading conpinuedroverse sde",
+    "bbox": [
+     658,
+     1557,
+     955,
+     1582
+    ],
+    "conf": 0.88
+   }
+  ]
+ }
+}

@@ -1,0 +1,23 @@
+id: R4.hs_code
+version: "1.0.0"
+title: HS codes consistent across documents
+# Consistency only: the same goods must carry the same code on every document. This rule never
+# judges whether a code is the right classification for the goods (SPEC §13) — no plausibility,
+# density or benchmarking logic belongs here.
+type: set_compare
+severity: blocking
+compare:
+  field: cargo.hs_codes[*]
+  documents: [commercial_invoice, packing_list, shipping_instruction, draft_bill_of_lading, final_bill_of_lading,
+              certificate_of_origin, customs_declaration]
+  reference_priority: [customs_declaration, final_bill_of_lading, shipping_instruction]
+# Compared at the 6-digit international level; national 8/12-digit extensions legitimately differ by document.
+normalise: hs_prefix
+exclude_values_failing: [hs_format]
+confidence: { min_field_confidence: 0.95, combine: min }
+owner: { party_role: subject_document_issuer, contact_role: docs }
+deadline: { anchor: subject_document_stage, lead_hours: 6 }
+cost_if_unresolved:
+  amount_qar: 1500
+  note: "Declaration amendment or customs query at clearance; possible duty reassessment."
+message: { template_key: mismatch_hs_code_v1 }

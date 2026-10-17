@@ -1,0 +1,18 @@
+id: P1.required_documents
+version: "1.0.0"
+title: Required document received
+type: presence
+severity: blocking
+source: requirements
+# Raised only once the document is due within lead_hours of its milestone; before that it is not a finding.
+due:
+  commercial_invoice:    { anchor: si_cutoff, lead_hours: 24 }
+  packing_list:          { anchor: si_cutoff, lead_hours: 24 }
+  certificate_of_origin: { anchor: eta_pod,   lead_hours: 72 }
+  bill_of_lading:        { anchor: eta_pod,   lead_hours: 48 }
+confidence: { min_field_confidence: 0.95, combine: min }
+owner: { party_role: shipper, contact_role: docs }
+cost_if_unresolved:
+  amount_qar: 2500
+  note: "Clearance cannot be filed without it: storage and demurrage accrue from the last free day."
+message: { template_key: missing_document_v1 }

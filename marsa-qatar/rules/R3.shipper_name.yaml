@@ -1,0 +1,18 @@
+id: R3.shipper_name
+version: "1.0.0"
+title: Shipper name consistent across documents
+type: field_compare
+severity: warning
+compare:
+  field: parties.shipper_name
+  documents: [booking_confirmation, commercial_invoice, shipping_instruction, cfs_cargo_receipt, draft_bill_of_lading,
+              final_bill_of_lading, certificate_of_origin, vgm_declaration]
+  reference_priority: [final_bill_of_lading, draft_bill_of_lading, shipping_instruction, booking_confirmation]
+normalise: commercial
+confidence: { min_field_confidence: 0.95, combine: min }
+owner: { party_role: subject_document_issuer, contact_role: docs }
+deadline: { anchor: subject_document_stage, lead_hours: 6 }
+cost_if_unresolved:
+  amount_qar: 600
+  note: "Shipper mismatch between invoice/CO and B/L invites customs and bank queries."
+message: { template_key: mismatch_shipper_v1 }

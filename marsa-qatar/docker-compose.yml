@@ -1,0 +1,48 @@
+# Local development only. Production deploys in-region (see docs/DECISIONS.md, D-08).
+services:
+  postgres:
+    image: postgres:16.6
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: marsa
+    ports: ["5432:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./packages/db/bootstrap/roles.sql:/docker-entrypoint-initdb.d/00-roles.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d marsa"]
+      interval: 2s
+      retries: 30
+  redis:
+    image: redis:7.4.1
+    ports: ["6379:6379"]
+  s3:
+    # S3-compatible store for local dev (versioning supported). The app creates the bucket
+    # and enables versioning at startup (ObjectStore.ensureReady).
+    image: localstack/localstack:3.8.1
+    environment:
+      SERVICES: s3
+    ports: ["4566:4566"]
+  # Self-hosted OCR sidecars (services/ocr/README.md). Opt-in: docker compose --profile ocr up -d
+  ocr-tesseract:
+    profiles: ["ocr"]
+    build: ./services/ocr/tesseract
+    ports: ["8701:8000"]
+  ocr-paddle:
+    profiles: ["ocr"]
+    build: ./services/ocr/paddle
+    ports: ["8702:8000"]
+    environment:
+      PADDLE_TIER: server
+    mem_limit: 3g
+  # Bake-off only: same image, mobile detection tier (one Paddle pipeline per process).
+  ocr-paddle-mobile:
+    profiles: ["ocr-bakeoff"]
+    build: ./services/ocr/paddle
+    ports: ["8704:8000"]
+    environment:
+      PADDLE_TIER: mobile
+    mem_limit: 3g
+volumes:
+  pgdata: {}

@@ -1,0 +1,21 @@
+id: R1.consignee_name
+version: "1.0.0"
+title: Consignee name consistent across documents
+type: field_compare
+severity: blocking
+compare:
+  field: parties.consignee_name
+  documents: [booking_confirmation, commercial_invoice, packing_list, shipping_instruction, draft_bill_of_lading,
+              final_bill_of_lading, certificate_of_origin, arrival_notice, delivery_order, customs_declaration]
+  reference_priority: [final_bill_of_lading, draft_bill_of_lading, shipping_instruction, booking_confirmation]
+# commercial: W.L.L = WLL = ذ.م.م, CO., LTD = CO LTD. This profile is what keeps the certificate of
+# origin's "ARGUS MIDDLE EAST WLL" from flagging against "ARGUS MIDDLE EAST W.L.L".
+normalise: commercial
+confidence: { min_field_confidence: 0.95, combine: min }
+owner: { party_role: subject_document_issuer, contact_role: docs }
+deadline: { anchor: subject_document_stage, lead_hours: 6 }
+cost_if_unresolved:
+  amount_qar: 1800
+  note: "Wrong consignee blocks release: B/L amendment, manifest correction, storage while it is fixed."
+message: { template_key: mismatch_consignee_v1 }
+notes: Forwarder invoice and POD are excluded — their addressee can legitimately be the payer or a site, not the consignee.

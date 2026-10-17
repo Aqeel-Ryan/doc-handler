@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MARSA — shipment file</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#122232;
+  --ink-2:#3d5163;
+  --ink-3:#6b7f90;
+  --line:#d7dee4;
+  --line-soft:#e8edf1;
+  --bg:#eef1f4;
+  --panel:#ffffff;
+  --rail:#122232;
+  --signal:#b4690e;
+  --signal-bg:#fdf4e6;
+  --clear:#0e7c7b;
+  --clear-bg:#e9f4f4;
+  --pending:#5b6f80;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:var(--bg);
+  font-family:"IBM Plex Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  color:var(--ink);
+  font-size:13px;
+  line-height:1.45;
+  -webkit-font-smoothing:antialiased;
+  display:flex;align-items:center;justify-content:center;
+  min-height:100vh;padding:24px;
+}
+.mono{font-family:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;letter-spacing:-.1px}
+
+/* ---------- app shell ---------- */
+.app{
+  width:1280px;height:720px;max-width:100%;
+  background:var(--panel);
+  border:1px solid var(--line);
+  border-radius:6px;
+  display:grid;grid-template-columns:232px 1fr;
+  overflow:hidden;position:relative;
+  box-shadow:0 1px 3px rgba(18,34,50,.08),0 12px 40px rgba(18,34,50,.10);
+}
+
+/* ---------- left rail ---------- */
+.rail{background:var(--rail);color:#cbd7e1;display:flex;flex-direction:column;min-width:0}
+.brand{padding:16px 16px 14px;border-bottom:1px solid rgba(255,255,255,.09);display:flex;align-items:baseline;gap:8px}
+.brand b{color:#fff;font-weight:600;font-size:14px;letter-spacing:.4px}
+.brand span{color:#7f95a8;font-size:11px}
+.rail-head{padding:14px 16px 8px;color:#7f95a8;font-size:11px;display:flex;justify-content:space-between}
+.jobs{flex:1;overflow:hidden}
+.job{padding:9px 16px;border-left:2px solid transparent;display:flex;gap:9px;align-items:flex-start;cursor:default}
+.job.active{background:rgba(255,255,255,.07);border-left-color:#4e9fd1}
+.dot{width:6px;height:6px;border-radius:50%;margin-top:6px;flex:none;background:#4b6072}
+.dot.sig{background:#e0a44a}
+.dot.ok{background:#3fa3a1}
+.job-ref{color:#fff;font-size:12px;font-weight:500}
+.job-ref.dim{color:#a9bbc9;font-weight:400}
+.job-meta{color:#7f95a8;font-size:11px}
+.rail-foot{padding:12px 16px;border-top:1px solid rgba(255,255,255,.09);color:#7f95a8;font-size:11px}
+
+/* ---------- main ---------- */
+.main{display:flex;flex-direction:column;min-width:0;background:var(--bg)}
+.jobbar{background:var(--panel);border-bottom:1px solid var(--line);padding:13px 22px;display:flex;align-items:center;gap:22px}
+.jobbar h1{margin:0;font-size:16px;font-weight:600;letter-spacing:-.2px}
+.route{color:var(--ink-2);font-size:12.5px}
+.vessel{color:var(--ink-3);font-size:12px;margin-left:auto;text-align:right}
+
+.cutoffs{background:var(--panel);border-bottom:1px solid var(--line);padding:9px 22px;display:flex;gap:26px;align-items:center}
+.cut{display:flex;align-items:baseline;gap:7px}
+.cut-l{color:var(--ink-3);font-size:11px}
+.cut-v{font-size:12px}
+.cut.near .cut-v{color:var(--signal);font-weight:500}
+
+.cols{flex:1;display:grid;grid-template-columns:400px 1fr;min-height:0}
+.col{padding:16px 18px;overflow:hidden;min-width:0}
+.col.left{border-right:1px solid var(--line)}
+.col-title{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:11px}
+.col-title h2{margin:0;font-size:12.5px;font-weight:600;color:var(--ink-2)}
+.col-title em{font-style:normal;color:var(--ink-3);font-size:11px}
+
+/* ---------- document stream ---------- */
+.doc{
+  background:var(--panel);border:1px solid var(--line);border-radius:4px;
+  padding:10px 12px;margin-bottom:8px;
+  display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;
+  opacity:0;transform:translateY(-6px);
+  transition:opacity .45s ease,transform .45s ease,border-color .3s ease;
+}
+.doc.in{opacity:1;transform:none}
+.doc-name{font-size:12.5px;font-weight:500}
+.doc-src{color:var(--ink-3);font-size:11px;grid-column:1}
+.doc-state{font-size:11px;color:var(--ink-3);grid-row:1/3;align-self:center;text-align:right;min-width:92px}
+.doc-state.scanning{color:#2f6f9e}
+.doc-state.clear{color:var(--clear)}
+.doc-state.flag{color:var(--signal);font-weight:500}
+.doc.flagged{border-color:#e3c48d;background:var(--signal-bg)}
+.scanbar{grid-column:1/-1;height:2px;background:var(--line-soft);border-radius:2px;overflow:hidden;margin-top:6px;display:none}
+.doc.scanning .scanbar{display:block}
+.scanbar i{display:block;height:100%;width:0;background:#4e9fd1;transition:width 1.1s linear}
+.doc.scanning .scanbar i{width:100%}
+
+/* ---------- reference summary ---------- */
+.summary{background:var(--panel);border:1px solid var(--line);border-radius:4px;overflow:hidden}
+.summary-head{padding:10px 13px;border-bottom:1px solid var(--line-soft);display:flex;align-items:baseline;justify-content:space-between}
+.summary-head b{font-size:12.5px;font-weight:600}
+.summary-head span{color:var(--ink-3);font-size:11px}
+.fields{padding:4px 0}
+.f{display:grid;grid-template-columns:150px 1fr auto;gap:10px;padding:5px 13px;align-items:baseline;
+   opacity:0;transition:opacity .3s ease}
+.f.in{opacity:1}
+.f-l{color:var(--ink-3);font-size:11.5px}
+.f-v{font-size:12.5px}
+.f-c{font-size:10.5px;color:var(--clear)}
+.f.checked{background:var(--clear-bg)}
+.f.conflict{background:var(--signal-bg)}
+.f.conflict .f-c{color:var(--signal)}
+
+/* ---------- finding ---------- */
+.finding{
+  border:1px solid #e3c48d;background:var(--signal-bg);border-radius:4px;
+  margin-top:14px;overflow:hidden;
+  max-height:0;opacity:0;transition:max-height .5s ease,opacity .4s ease;
+}
+.finding.in{max-height:340px;opacity:1}
+.finding-head{padding:11px 13px 9px;display:flex;align-items:baseline;gap:10px;border-bottom:1px solid #eedfc4}
+.finding-head b{font-size:13px;font-weight:600}
+.tag{font-size:10.5px;color:#8a5209;border:1px solid #e0c48f;border-radius:3px;padding:1px 6px;background:#fbedd6}
+.finding-body{padding:11px 13px}
+.cmp{display:grid;grid-template-columns:1fr auto;gap:3px 14px;margin-bottom:11px}
+.cmp-d{font-size:11.5px;color:var(--ink-2)}
+.cmp-v{text-align:right}
+.cmp-v.bad{color:var(--signal);font-weight:500}
+.meta{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:11.5px;color:var(--ink-2);padding-top:9px;border-top:1px solid #eedfc4}
+.meta dt{color:var(--ink-3)}
+.meta dd{margin:0}
+
+/* ---------- chase draft ---------- */
+.chase{
+  border:1px solid var(--line);background:var(--panel);border-radius:4px;margin-top:12px;
+  max-height:0;opacity:0;overflow:hidden;transition:max-height .5s ease,opacity .4s ease;
+}
+.chase.in{max-height:260px;opacity:1}
+.chase-head{padding:9px 13px;border-bottom:1px solid var(--line-soft);display:flex;justify-content:space-between;align-items:baseline}
+.chase-head b{font-size:12px;font-weight:600}
+.chase-head span{font-size:11px;color:var(--ink-3)}
+.chase-body{padding:11px 13px;font-size:12.5px;color:var(--ink-2);white-space:pre-line}
+.chase-foot{padding:9px 13px;border-top:1px solid var(--line-soft);display:flex;gap:8px;align-items:center}
+.btn{font:inherit;font-size:12px;border-radius:3px;padding:5px 12px;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:default}
+.btn.primary{background:var(--ink);border-color:var(--ink);color:#fff}
+.btn.primary.pressed{background:var(--clear);border-color:var(--clear)}
+.chase-note{margin-left:auto;font-size:11px;color:var(--ink-3)}
+
+.sent{margin-top:10px;font-size:12px;color:var(--clear);opacity:0;transition:opacity .4s ease}
+.sent.in{opacity:1}
+
+/* ---------- controls ---------- */
+.controls{
+  position:fixed;left:50%;bottom:22px;transform:translateX(-50%);
+  display:flex;gap:9px;align-items:center;
+  background:var(--panel);border:1px solid var(--line);border-radius:5px;
+  padding:7px 9px;transition:opacity .4s ease;z-index:20;
+  box-shadow:0 2px 10px rgba(18,34,50,.12);
+}
+.controls.hidden{opacity:0;pointer-events:none}
+.controls button{font:inherit;font-size:12px;padding:6px 14px;border-radius:3px;border:1px solid var(--ink);background:var(--ink);color:#fff;cursor:pointer}
+.controls button.ghost{background:#fff;color:var(--ink)}
+.controls button:focus-visible{outline:2px solid #4e9fd1;outline-offset:2px}
+.controls small{color:var(--ink-3);font-size:11px;padding:0 4px}
+
+.progress{position:absolute;left:0;bottom:0;height:2px;background:#4e9fd1;width:0;z-index:15}
+
+@media (prefers-reduced-motion:reduce){
+  .doc,.f,.finding,.chase,.sent,.scanbar i{transition:none}
+}
+</style>
+</head>
+<body>
+
+<div class="app" id="app">
+  <div class="progress" id="progress"></div>
+
+  <!-- rail -->
+  <aside class="rail">
+    <div class="brand"><b>MARSA</b><span>Gulf Line Shipping LLC</span></div>
+    <div class="rail-head"><span>Open files</span><span>38</span></div>
+    <div class="jobs">
+      <div class="job active"><span class="dot sig"></span><div><div class="job-ref mono">MRS-4471</div><div class="job-meta">ABC Trading · ETD 18 Sep</div></div></div>
+      <div class="job"><span class="dot ok"></span><div><div class="job-ref dim mono">MRS-4468</div><div class="job-meta">Gulf Metals · ETD 19 Sep</div></div></div>
+      <div class="job"><span class="dot"></span><div><div class="job-ref dim mono">MRS-4465</div><div class="job-meta">Emirates Foods · sailed</div></div></div>
+      <div class="job"><span class="dot sig"></span><div><div class="job-ref dim mono">MRS-4462</div><div class="job-meta">Al Noor Trading · at Nhava</div></div></div>
+      <div class="job"><span class="dot ok"></span><div><div class="job-ref dim mono">MRS-4459</div><div class="job-meta">Hassan Bros · ETD 21 Sep</div></div></div>
+      <div class="job"><span class="dot"></span><div><div class="job-ref dim mono">MRS-4457</div><div class="job-meta">Delta Polymers · in transit</div></div></div>
+    </div>
+    <div class="rail-foot">Mailbox connected · synced 14:02</div>
+  </aside>
+
+  <!-- main -->
+  <div class="main">
+    <div class="jobbar">
+      <h1 class="mono" style="font-size:15px">MRS-4471</h1>
+      <div class="route">Jebel Ali <span style="color:var(--ink-3)">AEJEA</span> → Nhava Sheva <span style="color:var(--ink-3)">INNSA</span> · FCL · 2 × 40HC</div>
+      <div class="vessel">MAERSK KOWLOON 441W · ETD 18 Sep</div>
+    </div>
+
+    <div class="cutoffs">
+      <div class="cut near"><span class="cut-l">SI cut-off</span><span class="cut-v mono">16 Sep 10:00</span></div>
+      <div class="cut"><span class="cut-l">VGM</span><span class="cut-v mono">15 Sep 14:00</span></div>
+      <div class="cut"><span class="cut-l">CY gate-in</span><span class="cut-v mono">17 Sep 08:00</span></div>
+      <div class="cut"><span class="cut-l">Customs</span><span class="cut-v mono">16 Sep 18:00</span></div>
+      <div style="margin-left:auto;color:var(--ink-3);font-size:11.5px" id="riskline">No open findings</div>
+    </div>
+
+    <div class="cols">
+      <!-- documents -->
+      <section class="col left">
+        <div class="col-title"><h2>Documents received</h2><em id="doccount">1 of 6 expected</em></div>
+
+        <div class="doc in" id="d1">
+          <div class="doc-name">Booking confirmation</div>
+          <div class="doc-src">Maersk · booking 249871553 · 14 Sep 09:12</div>
+          <div class="doc-state clear" id="d1s">Summary built</div>
+          <div class="scanbar"><i></i></div>
+        </div>
+
+        <div class="doc" id="d2">
+          <div class="doc-name">Commercial invoice</div>
+          <div class="doc-src">ABC Trading · INV-8842 · 14 Sep 14:03</div>
+          <div class="doc-state" id="d2s">Received</div>
+          <div class="scanbar"><i></i></div>
+        </div>
+
+        <div class="doc" id="d3">
+          <div class="doc-name">Packing list</div>
+          <div class="doc-src">ABC Trading · PL-8842 · 14 Sep 14:03</div>
+          <div class="doc-state" id="d3s">Received</div>
+          <div class="scanbar"><i></i></div>
+        </div>
+      </section>
+
+      <!-- summary + finding -->
+      <section class="col">
+        <div class="col-title"><h2>Shipment reference</h2><em id="refsrc">derived from booking confirmation</em></div>
+
+        <div class="summary">
+          <div class="summary-head"><b>Every later document is checked against this</b><span id="checkcount">3 fields</span></div>
+          <div class="fields">
+            <div class="f" id="f1"><span class="f-l">Shipper</span><span class="f-v">ABC Trading LLC, Dubai</span><span class="f-c" id="f1c"></span></div>
+            <div class="f" id="f2"><span class="f-l">Consignee</span><span class="f-v">Shree Metals Pvt Ltd, Mumbai</span><span class="f-c" id="f2c"></span></div>
+            <div class="f" id="f3"><span class="f-l">Goods description</span><span class="f-v">Aluminium extrusion profiles</span><span class="f-c" id="f3c"></span></div>
+            <div class="f" id="f4"><span class="f-l">HS code</span><span class="f-v mono">7604.21.00.00.00</span><span class="f-c" id="f4c"></span></div>
+            <div class="f" id="f5"><span class="f-l">Packages</span><span class="f-v">460 cartons</span><span class="f-c" id="f5c"></span></div>
+            <div class="f" id="f6"><span class="f-l">Gross weight</span><span class="f-v">18,240 kg</span><span class="f-c" id="f6c"></span></div>
+            <div class="f" id="f7"><span class="f-l">Containers</span><span class="f-v mono">MSKU 447188-2 · TGHU 620441-5</span><span class="f-c" id="f7c"></span></div>
+          </div>
+        </div>
+
+        <!-- finding -->
+        <div class="finding" id="finding">
+          <div class="finding-head">
+            <b>Package count does not match</b>
+            <span class="tag">Blocking</span>
+            <span class="tag">Confidence 0.97</span>
+          </div>
+          <div class="finding-body">
+            <div class="cmp">
+              <span class="cmp-d">Booking confirmation · reference</span><span class="cmp-v mono">460 cartons</span>
+              <span class="cmp-d">Commercial invoice INV-8842 · page 1</span><span class="cmp-v mono">460 cartons</span>
+              <span class="cmp-d">Packing list PL-8842 · page 2 total</span><span class="cmp-v mono bad">480 cartons</span>
+            </div>
+            <dl class="meta">
+              <dt>Owner</dt><dd>Rahul Menon — ABC Trading, documentation</dd>
+              <dt>Fix by</dt><dd>16 Sep 04:00 — six hours before the SI cut-off</dd>
+              <dt>If unresolved</dt><dd>B/L amendment USD 75 · manifest correction USD 40 · quantity discrepancy at Nhava Sheva</dd>
+            </dl>
+          </div>
+        </div>
+
+        <!-- chase -->
+        <div class="chase" id="chase">
+          <div class="chase-head"><b>Draft message to Rahul Menon</b><span>WhatsApp · mirrored to email</span></div>
+          <div class="chase-body">Hi Rahul — Gulf Line here on MRS-4471, Jebel Ali to Nhava Sheva, ETD 18 Sep.
+
+Invoice INV-8842 shows 460 cartons but packing list PL-8842 shows 480. Could you confirm which is correct before the SI cut-off on 16 Sep, 10:00?</div>
+          <div class="chase-foot">
+            <button class="btn primary" id="sendbtn">Send</button>
+            <button class="btn">Edit</button>
+            <span class="chase-note" id="chasenote">Sending is always yours to approve</span>
+          </div>
+        </div>
+
+        <div class="sent" id="sent">Sent 14:04 · following up every 24 h until closed</div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<div class="controls" id="controls">
+  <button id="play">Play demo</button>
+  <button class="ghost" id="reset">Reset</button>
+  <small>20 seconds · controls hide while playing</small>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const DURATION = 20000;
+let timers = [];
+
+function at(ms, fn){ timers.push(setTimeout(fn, ms)); }
+
+function reset(){
+  timers.forEach(clearTimeout); timers = [];
+  ['d2','d3'].forEach(i => $(i).className = 'doc');
+  $('d1').className = 'doc in';
+  $('d1s').className = 'doc-state clear'; $('d1s').textContent = 'Summary built';
+  $('d2s').className = 'doc-state'; $('d2s').textContent = 'Received';
+  $('d3s').className = 'doc-state'; $('d3s').textContent = 'Received';
+  for (let i=1;i<=7;i++){ $('f'+i).className='f'; $('f'+i+'c').textContent=''; }
+  $('finding').className='finding';
+  $('chase').className='chase';
+  $('sent').className='sent';
+  $('sendbtn').className='btn primary'; $('sendbtn').textContent='Send';
+  $('riskline').textContent='No open findings';
+  $('riskline').style.color='var(--ink-3)';
+  $('doccount').textContent='1 of 6 expected';
+  $('checkcount').textContent='3 fields';
+  $('progress').style.transition='none';
+  $('progress').style.width='0%';
+  $('controls').className='controls';
+}
+
+function play(){
+  reset();
+  $('controls').className='controls hidden';
+  requestAnimationFrame(()=>{
+    $('progress').style.transition = 'width '+DURATION+'ms linear';
+    $('progress').style.width='100%';
+  });
+
+  // 0–4s: reference summary builds from the booking confirmation
+  const fieldTimes = [400,900,1400,1900,2400,2900,3400];
+  fieldTimes.forEach((t,i)=> at(t, ()=> $('f'+(i+1)).classList.add('in')));
+  at(3600, ()=> $('checkcount').textContent = '7 fields');
+
+  // 5.5s: commercial invoice arrives
+  at(5200, ()=>{ $('d2').classList.add('in'); $('doccount').textContent='2 of 6 expected'; });
+  at(5900, ()=>{ $('d2').classList.add('scanning'); $('d2s').className='doc-state scanning'; $('d2s').textContent='Checking…'; });
+  at(7300, ()=>{
+    $('d2').classList.remove('scanning');
+    $('d2s').className='doc-state clear'; $('d2s').textContent='7 of 7 match';
+    [1,2,3,4,5,6,7].forEach(i=>{ $('f'+i).classList.add('checked'); $('f'+i+'c').textContent='✓'; });
+  });
+
+  // 9s: packing list arrives
+  at(8900, ()=>{ $('d3').classList.add('in'); $('doccount').textContent='3 of 6 expected'; });
+  at(9600, ()=>{ $('d3').classList.add('scanning'); $('d3s').className='doc-state scanning'; $('d3s').textContent='Checking…'; });
+  at(11000, ()=>{
+    $('d3').classList.remove('scanning'); $('d3').classList.add('flagged');
+    $('d3s').className='doc-state flag'; $('d3s').textContent='1 mismatch';
+    $('f5').classList.remove('checked'); $('f5').classList.add('conflict');
+    $('f5c').textContent='480 on packing list';
+    $('riskline').textContent='1 blocking finding · SI cut-off in 43 h';
+    $('riskline').style.color='var(--signal)';
+  });
+
+  // 12s: finding opens
+  at(11800, ()=> $('finding').classList.add('in'));
+
+  // 15.5s: chase draft
+  at(15200, ()=> $('chase').classList.add('in'));
+
+  // 18s: sent
+  at(17800, ()=>{ $('sendbtn').classList.add('pressed'); $('sendbtn').textContent='Sent'; });
+  at(18300, ()=> $('sent').classList.add('in'));
+
+  at(DURATION + 600, ()=>{ $('controls').className='controls'; });
+}
+
+$('play').addEventListener('click', play);
+$('reset').addEventListener('click', reset);
+reset();
+</script>
+</body>
+</html>

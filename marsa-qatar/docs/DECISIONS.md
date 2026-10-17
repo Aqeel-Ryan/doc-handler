@@ -1,0 +1,121 @@
+# Decisions log — Phase 1
+
+Every place this build departs from `SPEC.md`, interprets something the spec leaves open, or makes a call that a documentation coordinator or the product owner should be able to overrule. Each entry says what to change if you disagree.
+
+| # | Decision | Status |
+|---|---|---|
+| D-01 | Rule catalogue R1–R8 defined here | Agreed with product owner |
+| D-02 | Dedupe and extraction cache are per tenant, not global | **Deviation from §5.2 / §8** |
+| D-03 | R4 is cross-document HS consistency only | Agreed |
+| D-04 | Extraction confidence and validity are separate signals | **Resolves a spec conflict** |
+| D-05 | Findings close only on a positive "now agrees" | Interpretation |
+| D-06 | Phase 1 OCR = PDF text layer | Recommendation |
+| D-07 | No `temperature: 0` — determinism by other means | **Spec cannot be met literally** |
+| D-08 | Data residency for the LLM is unresolved | **Open — needs a decision** |
+| D-09–D-23 | Smaller calls | See below |
+
+---
+
+### D-01 — Rule catalogue
+
+The spec refers to R1–R15 but never defines them, and its acceptance test needs R4, R6, R7 and R8. Phase 1 ships:
+
+| Rule | Type | Field | Notes |
+|---|---|---|---|
+| R1.consignee_name | field_compare, `commercial` | `parties.consignee_name` | Forwarder invoice and POD excluded (addressee may legitimately be a payer or site) |
+| R2.package_count | field_compare, numeric, ±0 | `cargo.package_count` | |
+| R3.shipper_name | field_compare, `commercial` | `parties.shipper_name` | warning severity |
+| R4.hs_code | set_compare, `hs_prefix` | `cargo.hs_codes[*]` | see D-03 |
+| R5.container_numbers | set_compare | `cargo.containers[*].number` | excludes values failing ISO 6346 (D-04) |
+| R6.gross_weight | tolerance_band, ±0.5% | `cargo.gross_weight_kg` | tolerance from `ground-truth.json` |
+| R7.container_check_digit | format, verifier `iso6346` | `cargo.containers[*].number` | |
+| R8.volume_cbm | tolerance_band, ±1% | `cargo.volume_cbm` | **1% is my choice** — CFS re-measurement moves volume slightly; a transposition is ~12%. Coordinator to confirm. |
+| P1.required_documents | presence | from `module-requirements` or lane checklist | raised only when due (D-12) |
+
+Rules are YAML in `rules/`, validated by `RuleSchema` in `kernel`. A rule file that does not validate fails the load. It is never silently skipped.
+
+### D-02 — Per-tenant dedupe and extraction cache (deviation)
+
+§8 asks for a **globally** unique index on `document_version.content_sha256`. That conflicts with C7. If tenant B uploads bytes tenant A already holds, a global constraint either rejects B's insert or serves B a cache row derived from A's document. Either way B learns that A holds that document, and the cached values are A's data.
+
+Built instead: `UNIQUE (tenant_id, content_sha256)` on `document_version`, and the extraction cache keyed `(tenant_id, content_sha256, doc_type, schema_version)`. The "same booking confirmation forwarded three times" case happens inside one tenant's mailbox, so nearly all of the cost saving remains.
+
+**To revert:** a global cache needs an explicit cross-tenant data-sharing policy, and C7 says that is a company-ending risk.
+
+### D-03 — R4 is consistency, not classification
+
+The planted R4 case is invoice `8708.29` against `8708.99` everywhere else. Both are well-formed, so a format-only rule cannot catch it. R4 therefore compares the **set** of HS codes on each document, at the 6-digit international level. National 8/12-digit extensions legitimately differ. It never judges whether a code is right for the goods. The UI says so wherever an HS finding appears. The HS plausibility work (density bands, Comtrade benchmarking) is not in Phase 1.
+
+### D-04 — Confidence ≠ validity (spec conflict)
+
+§5.2 says a deterministic validation failure drives the field's confidence to 0, and C4 suppresses anything below threshold. Taken literally, the arrival notice's `KOCU4905697` (which fails ISO 6346) would be suppressed, and the acceptance test requires it to be **detected**.
+
+Resolution:
+- A **parse** failure (unreadable date, number without a unit, not container-shaped) means the extraction is wrong. Confidence goes to 0.
+- A **semantic verifier** failure on a cleanly-read value means the document is wrong. Confidence is untouched, the result is recorded in `verification_result`, and a `format` rule (R7) turns it into a finding.
+- One root cause yields one finding. R5 (cross-document container compare) excludes values that failed `iso6346`, so the typo is not reported twice.
+
+### D-05 — When a finding closes
+
+An open finding is resolved only when its rule re-evaluates the **same subject** (`finding.subject_key`) as `satisfied`, or the subject's values change (a superseding fingerprint). A subject that becomes `skipped` (document removed) or `suppressed` (confidence dropped) leaves the finding open. Otherwise a blurry re-scan would silently "fix" a real discrepancy. Resolution and cadence cancellation happen in the same transaction.
+
+### D-06 — OCR
+
+- **Phase 1:** `PdfTextLayerOcr` (pdf.js). Both corpora are digital PDFs, and the text layer gives exact characters and positions at zero cost. Documents with no text layer route to review ("no OCR provider for images is configured yet"). They are never guessed.
+- **Recommended next:** Azure AI Document Intelligence (layout model) behind the same `OcrProvider` port. It handles skewed scans and phone photos, Arabic and bilingual pages, and returns RTL-aware line and word geometry. If Azure Qatar Central becomes the deployment region, it is the natural fit. **Not yet confirmed:** that Document Intelligence is offered in Qatar Central. Check before committing.
+- Google Document AI is the alternative if the Doha GCP region is chosen. The same caveat applies.
+
+### D-07 — `temperature: 0`
+
+Current Claude models reject sampling parameters, so §5.2's "temperature 0" cannot be set. Determinism and auditability come from three things instead:
+1. Strict structured output (JSON Schema generated from the field catalogue) plus our own zod validation, with one repair retry and then the human queue.
+2. The model is a **locator**: it copies values verbatim and cites block ids. Code checks that each value appears verbatim in the cited blocks, parses it deterministically, and assigns confidence. The model's self-reported certainty can only lower confidence, never raise it.
+3. The extraction cache. In CI, recorded model output ("cassettes", `fixtures/llm-cassettes/`) is replayed, so the golden corpus tests our code deterministically.
+
+Models: extraction on `claude-opus-5-5`, effort `medium`. Classification fallback on `claude-haiku-5-5`, effort `low`, because §5.2 asks for a cheap model there. In practice the title heuristics classify all 127 corpus documents, so the fallback is rarely needed. A refusal falls back server-side to `claude-opus-4-8`; SDK 0.110's types support only the array form of `fallbacks`.
+
+### D-08 — Data residency for the LLM (open)
+
+C8 requires Qatar or Gulf residency. The Anthropic API is not hosted in-region. **Phase 1 sends document text to the Anthropic API and must be used with synthetic or test documents only.** Before any real tenant data, choose one of:
+- A Claude deployment in a Gulf region, if one exists on Azure (Foundry), Google Cloud, or AWS `me-central-1` / `me-south-1`. **Availability not confirmed. Check current regional model availability.**
+- Fanar (QCRI/HBKU) on-premise behind `LlmProvider`, at least for the Arabic surface (§6).
+- A per-tenant written residency waiver for the extraction step only.
+
+The `LlmProvider` port makes this a configuration change, not a rewrite.
+
+### D-09 to D-23 — smaller calls
+
+- **D-09 Confidence scale.** The model reports `certain | likely | unsure`, mapped to 0.99 / 0.85 / 0.5. Grounding failure or parse failure → 0. Ambiguous day/month order that the document cannot prove is capped at 0.9, which forces review.
+- **D-10 Agreed value.** For multi-document compares, the agreed value is the consensus (most confident supporting documents), with ties broken by `reference_priority`. A single wrong "reference" document is outvoted, not trusted. The Shipment file shows the booking confirmation's value as the reference, as in `marsa-demo.html`.
+- **D-11 Deadlines.** A finding's deadline is `lead_hours` before the milestone of the disagreeing document's stage (pre-shipment docs → SI cut-off; B/L → ETD/ETA; arrival-side docs → final ETA / last free day). Cut-off times are interpreted in the zone the document states ("Busan local time"), falling back to the port of loading. If neither resolves, no deadline is set and a manual verification task is opened.
+- **D-12 Presence timing.** A missing document is a finding only once it is due within `lead_hours` of its milestone. VGM is not required on LCL shipments, where the consolidator declares it (the Argus corpus has no VGM document by design).
+- **D-13 Calibration window.** The spec fixes the 15% ceiling. The window (last 50 closed findings per rule per tenant) and the minimum sample (10) are mine. Without a minimum, one false positive out of one would disable a rule. `resolved` (fixed by a corrected document) counts as a true positive; `accepted` and `waived` count as not-false.
+- **D-14 Local object store.** LocalStack S3 in docker-compose, because MinIO's public images are no longer pullable. Production uses any versioned, in-region S3-compatible store; the app enables versioning at startup.
+- **D-15 Auth.** Static bearer tokens mapped to a tenant (`API_TOKENS`), single tenant per the Phase 1 brief. The token determines tenant scope; nothing in a request body can. OIDC (Entra ID) comes in Phase 3.
+- **D-16 Reference data.** The UN/LOCODE, SCAC and ISO 4217 seeds are partial and flagged incomplete in `ref_dataset`, so a lookup miss is `cannot_verify`, never `failed`. The full SCAC register is NMFTA-licensed. A full UNECE UN/LOCODE import is a Phase 1 follow-up.
+- **D-17 USD/QAR.** Stored in `ref_fx_rate` (3.64, QCB peg), not hardcoded. The seed row says to confirm against QCB.
+- **D-18 Durable timers.** `scheduled_action` exists with its unique and partial indexes, and resolution cancels its rows transactionally. The 60-second `FOR UPDATE SKIP LOCKED` claimer ships with the cadence engine in Phase 2. It needs a dedicated scheduler role whose only cross-tenant privilege is on that table, which is a design decision worth making deliberately.
+- **D-19 Classification.** Title-phrase heuristics run first and must match the whole leading segment of a phrase, so body text like "Delivery order fee" never classifies a document. Below 0.80 the model is asked; below 0.80 after that, the document goes to triage. A user-declared type that the title clearly contradicts also goes to triage.
+- **D-20 Quotation.** It is extracted but never reconciled. Its weights and volumes are estimates by design.
+- **D-21 Unimplemented rule types.** `computed` and `temporal` are rejected at load with an explicit error.
+- **D-22 Match guard.** A document whose booking or B/L number contradicts the shipment's is marked `match_conflict` and excluded from reconciliation. Without this, one mis-filed document would generate a page of false findings.
+- **D-23 Toolchain.** Node 22 was installed from the nodejs.org tarball because Homebrew could not build on this machine's Command Line Tools. This is an environment note, not a product decision.
+
+### D-24 — Settings and purge have no access control yet (open, blocks a second user)
+
+Phase 1 has one static API token per tenant, and the web app uses a single token for every browser (D-15). So the Settings page (rule tolerance overrides) and purge of archived shipments are available to anyone who can reach the API or the web app. That is acceptable only while there is one user. **Before a second user is added, both must be restricted to an admin role**, through OIDC roles (Phase 3) or an interim admin token. Owner decision, Oct 2026: do not add an interim mechanism now.
+
+Related choices made with the owner at the same time:
+- **Scope of Settings.** Only rule tolerances are editable per tenant (`rule_override`; the YAML stays the default). The auto-apply confidence gate (0.95), the classification threshold, the page-confirmation limit and the calibration ceiling stay fixed in code.
+- **Purge.** Archived shipments older than `PURGE_RETENTION_DAYS` (default 365, counted from archiving) can be purged from Settings or with `pnpm purge` (dry run unless `--execute`). Purge deletes every version of the stored files and the shipment's document, extraction, field, verification, review, finding and deadline rows, then the shipment row. A `purge_record` row keeps reference, dates, counts and who purged it. If a file delete fails, its key stays on the record and every later purge retries it.
+- **Audit trail on purge.** Left unchanged. `audit_entry` is append-only and stays that way, so earlier entries for a purged shipment keep what they recorded (filenames, comments, closing notes, approved draft text). A purge therefore does not remove every trace of document content. Revisit together with access control.
+- **Dev reset.** `pnpm db:reset --yes` drops and rebuilds the schema, reseeds the dev tenant and empties the job queues. It refuses unless `NODE_ENV` is not production and the database host is localhost. Object storage is not touched.
+
+### D-25 — Bill of lading: family first, then draft vs final
+
+Phone photos of B/Ls often have no clean title, so a single type guess landed at "likely" (0.7) and went to triage, even when the model's first and second candidates were final and draft B/L. Classification is now two-step for the B/L family:
+- **Family** is certain (≥ 0.80) from a printed B/L title (OCR-tolerant, including the common "BILL OF LANDING" misprint), from the B/L form itself (a B/L mention plus at least 6 B/L form labels and no other document title, 0.85), or from the model ranking B/L types first and second (their scores added, capped at 0.95).
+- **Draft vs final** comes only from markings: a DRAFT marking decides draft on its own (a draft is a proof of the final and carries the same printed on-board date, carrier clause and surrender wording); otherwise two or more of signed by carrier/agent, a shipped-on-board date, the number of originals, a telex release/surrender decide final. NON-NEGOTIABLE alone, one final cue, or nothing leaves it undecided.
+- **Family certain, member undecided:** draft and final share one field catalogue, so the document is extracted under the family (`doc_family = 'bill_of_lading'`, `doc_type` NULL), kept out of reconciliation and off the shipment, and a `subtype_choice` task offers a one-click Draft/Final choice on the review screen with the cues shown. Choosing sets the type and applies the document without re-reading it.
+- **Everything else** keeps the 0.80 threshold and the existing triage (D-19).
+The model now returns up to three ranked candidates with the phrases it relied on; both are stored on the `document.classified` audit entry and on triage and choice tasks.

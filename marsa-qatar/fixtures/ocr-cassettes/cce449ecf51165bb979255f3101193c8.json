@@ -1,0 +1,942 @@
+{
+ "engine": "paddle-server",
+ "preprocess": {
+  "width": 1360,
+  "height": 1600,
+  "oriented": {
+   "width": 1284,
+   "height": 1511
+  },
+  "scaled": {
+   "width": 1360,
+   "height": 1600
+  },
+  "deskewDegrees": 0,
+  "steps": [
+   "exif-orient",
+   "grayscale",
+   "normalise",
+   "upscale 1.06"
+  ]
+ },
+ "response": {
+  "engine": "paddle-server",
+  "engine_version": "3.7.0",
+  "width": 1360,
+  "height": 1600,
+  "rotated": 0,
+  "ms": 50769,
+  "lines": [
+   {
+    "text": "MAERSK",
+    "bbox": [
+     510,
+     69,
+     650,
+     97
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "BILLOFLANDING",
+    "bbox": [
+     864,
+     71,
+     1133,
+     104
+    ],
+    "conf": 0.994
+   },
+   {
+    "text": "LINE",
+    "bbox": [
+     509,
+     95,
+     574,
+     120
+    ],
+    "conf": 0.988
+   },
+   {
+    "text": "FOR PORT TO PORT",
+    "bbox": [
+     865,
+     105,
+     1161,
+     135
+    ],
+    "conf": 0.918
+   },
+   {
+    "text": "RFCGHE092502HKS",
+    "bbox": [
+     460,
+     131,
+     639,
+     158
+    ],
+    "conf": 0.945
+   },
+   {
+    "text": "SHIPMENT",
+    "bbox": [
+     865,
+     141,
+     1028,
+     169
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "MAERSK",
+    "bbox": [
+     202,
+     160,
+     333,
+     188
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "Bill of Landing No..",
+    "bbox": [
+     1043,
+     209,
+     1239,
+     239
+    ],
+    "conf": 0.906
+   },
+   {
+    "text": "Shipper (Complete Name And Address)",
+    "bbox": [
+     141,
+     231,
+     515,
+     258
+    ],
+    "conf": 0.969
+   },
+   {
+    "text": "Packing ListNo.: 219618043-1",
+    "bbox": [
+     701,
+     230,
+     1001,
+     260
+    ],
+    "conf": 0.954
+   },
+   {
+    "text": "SSOF090406718",
+    "bbox": [
+     1044,
+     239,
+     1213,
+     263
+    ],
+    "conf": 0.969
+   },
+   {
+    "text": "Shenzhen Ailisheng Trade Ce., Ltd.",
+    "bbox": [
+     144,
+     260,
+     500,
+     284
+    ],
+    "conf": 0.928
+   },
+   {
+    "text": "Phoenix RoadLmobu district, Guangdong",
+    "bbox": [
+     139,
+     282,
+     558,
+     312
+    ],
+    "conf": 0.885
+   },
+   {
+    "text": "Freight And Charges Payable By:",
+    "bbox": [
+     698,
+     273,
+     1019,
+     307
+    ],
+    "conf": 0.96
+   },
+   {
+    "text": "Terms Of Sale:",
+    "bbox": [
+     1043,
+     277,
+     1192,
+     301
+    ],
+    "conf": 0.954
+   },
+   {
+    "text": "Shipper",
+    "bbox": [
+     698,
+     301,
+     792,
+     334
+    ],
+    "conf": 0.993
+   },
+   {
+    "text": "FOB (2010)",
+    "bbox": [
+     1041,
+     301,
+     1166,
+     332
+    ],
+    "conf": 0.945
+   },
+   {
+    "text": "Shenzhen city.China",
+    "bbox": [
+     139,
+     311,
+     347,
+     337
+    ],
+    "conf": 0.92
+   },
+   {
+    "text": "Telephone and fax:086-755-36922075",
+    "bbox": [
+     139,
+     337,
+     515,
+     361
+    ],
+    "conf": 0.932
+   },
+   {
+    "text": "at shen zhen AGuangdong",
+    "bbox": [
+     700,
+     329,
+     962,
+     359
+    ],
+    "conf": 0.916
+   },
+   {
+    "text": "Consipnee (Complete Name And Address)",
+    "bbox": [
+     140,
+     384,
+     539,
+     408
+    ],
+    "conf": 0.928
+   },
+   {
+    "text": "Number of Original Bill of LandingIssued:Three (3)",
+    "bbox": [
+     700,
+     381,
+     1206,
+     409
+    ],
+    "conf": 0.94
+   },
+   {
+    "text": "Alejead Pe S.A.S- AptdoPostal 28059",
+    "bbox": [
+     141,
+     408,
+     519,
+     433
+    ],
+    "conf": 0.896
+   },
+   {
+    "text": "Carrera 1005-39–Cali-Valle-Calombia",
+    "bbox": [
+     144,
+     436,
+     573,
+     460
+    ],
+    "conf": 0.901
+   },
+   {
+    "text": "Place aad date ofissue: 15-August-2010",
+    "bbox": [
+     701,
+     442,
+     1115,
+     467
+    ],
+    "conf": 0.896
+   },
+   {
+    "text": "Telephoneandemail:059-032-4491451.",
+    "bbox": [
+     139,
+     462,
+     537,
+     486
+    ],
+    "conf": 0.955
+   },
+   {
+    "text": "Shenxhen/China",
+    "bbox": [
+     702,
+     469,
+     886,
+     493
+    ],
+    "conf": 0.957
+   },
+   {
+    "text": "alejead@botmail.com",
+    "bbox": [
+     140,
+     490,
+     358,
+     514
+    ],
+    "conf": 0.895
+   },
+   {
+    "text": "PorReleaseOf Shipment, PleaseCoetact:",
+    "bbox": [
+     702,
+     512,
+     1094,
+     538
+    ],
+    "conf": 0.895
+   },
+   {
+    "text": "Notify Party (Complete Name And Address)",
+    "bbox": [
+     140,
+     534,
+     556,
+     562
+    ],
+    "conf": 0.942
+   },
+   {
+    "text": "Agencia de Aduanas Siacomex Ltda-Buenaventara",
+    "bbox": [
+     704,
+     541,
+     1221,
+     565
+    ],
+    "conf": 0.94
+   },
+   {
+    "text": "Same as consignee",
+    "bbox": [
+     138,
+     564,
+     325,
+     591
+    ],
+    "conf": 0.898
+   },
+   {
+    "text": "Calle2No.2-58-PBX:(052)2422798",
+    "bbox": [
+     703,
+     568,
+     1095,
+     591
+    ],
+    "conf": 0.916
+   },
+   {
+    "text": "Fax:(052)242 4823. buenaventurasiacomex.com",
+    "bbox": [
+     702,
+     593,
+     1212,
+     618
+    ],
+    "conf": 0.886
+   },
+   {
+    "text": "Place of Receipt:",
+    "bbox": [
+     137,
+     619,
+     303,
+     649
+    ],
+    "conf": 0.919
+   },
+   {
+    "text": "Pon Of Loading:",
+    "bbox": [
+     411,
+     618,
+     577,
+     651
+    ],
+    "conf": 0.879
+   },
+   {
+    "text": "Shen Zhen /China",
+    "bbox": [
+     138,
+     645,
+     330,
+     674
+    ],
+    "conf": 0.93
+   },
+   {
+    "text": "Shangai/ China",
+    "bbox": [
+     412,
+     647,
+     578,
+     674
+    ],
+    "conf": 0.92
+   },
+   {
+    "text": "Total No. Of Cantainer/Package Received By The",
+    "bbox": [
+     700,
+     649,
+     1171,
+     677
+    ],
+    "conf": 0.911
+   },
+   {
+    "text": "Carier 1/0",
+    "bbox": [
+     702,
+     677,
+     827,
+     702
+    ],
+    "conf": 0.917
+   },
+   {
+    "text": "Place ofDelivery:",
+    "bbox": [
+     138,
+     688,
+     311,
+     718
+    ],
+    "conf": 0.962
+   },
+   {
+    "text": "Pont Of Discharge:",
+    "bbox": [
+     410,
+     688,
+     593,
+     717
+    ],
+    "conf": 0.943
+   },
+   {
+    "text": "Cali / Colombia",
+    "bbox": [
+     140,
+     716,
+     302,
+     743
+    ],
+    "conf": 0.904
+   },
+   {
+    "text": "Buenaventura /Colombia",
+    "bbox": [
+     414,
+     717,
+     671,
+     741
+    ],
+    "conf": 0.939
+   },
+   {
+    "text": "For Transshipment",
+    "bbox": [
+     701,
+     722,
+     885,
+     753
+    ],
+    "conf": 0.986
+   },
+   {
+    "text": "VesselVoyage:",
+    "bbox": [
+     930,
+     723,
+     1081,
+     753
+    ],
+    "conf": 0.965
+   },
+   {
+    "text": "To:Maersk Line",
+    "bbox": [
+     702,
+     748,
+     873,
+     775
+    ],
+    "conf": 0.954
+   },
+   {
+    "text": "CSCLLEHAVRE/0029W",
+    "bbox": [
+     931,
+     753,
+     1207,
+     776
+    ],
+    "conf": 0.983
+   },
+   {
+    "text": "Marks And",
+    "bbox": [
+     182,
+     795,
+     295,
+     823
+    ],
+    "conf": 0.935
+   },
+   {
+    "text": "No.ofPKGS",
+    "bbox": [
+     356,
+     793,
+     489,
+     821
+    ],
+    "conf": 0.975
+   },
+   {
+    "text": "Description of Packages And",
+    "bbox": [
+     554,
+     796,
+     828,
+     820
+    ],
+    "conf": 0.951
+   },
+   {
+    "text": "Gross Weight",
+    "bbox": [
+     881,
+     793,
+     1017,
+     823
+    ],
+    "conf": 0.969
+   },
+   {
+    "text": "Measurement",
+    "bbox": [
+     1096,
+     796,
+     1228,
+     820
+    ],
+    "conf": 0.994
+   },
+   {
+    "text": "Numbers",
+    "bbox": [
+     190,
+     820,
+     286,
+     848
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "Goods",
+    "bbox": [
+     656,
+     822,
+     725,
+     847
+    ],
+    "conf": 0.962
+   },
+   {
+    "text": "500 units of 15.6 inch laptop with",
+    "bbox": [
+     524,
+     847,
+     855,
+     876
+    ],
+    "conf": 0.907
+   },
+   {
+    "text": "1650Kg",
+    "bbox": [
+     932,
+     847,
+     1023,
+     878
+    ],
+    "conf": 0.969
+   },
+   {
+    "text": "10.2MP",
+    "bbox": [
+     1121,
+     844,
+     1205,
+     872
+    ],
+    "conf": 0.968
+   },
+   {
+    "text": "20'steel Dry Cargo",
+    "bbox": [
+     139,
+     872,
+     336,
+     903
+    ],
+    "conf": 0.934
+   },
+   {
+    "text": "500 packages",
+    "bbox": [
+     354,
+     871,
+     495,
+     905
+    ],
+    "conf": 0.955
+   },
+   {
+    "text": "corei78GBRAM,In6pallets",
+    "bbox": [
+     524,
+     876,
+     828,
+     900
+    ],
+    "conf": 0.976
+   },
+   {
+    "text": "Container No:",
+    "bbox": [
+     140,
+     901,
+     286,
+     928
+    ],
+    "conf": 0.938
+   },
+   {
+    "text": "with s0 packages each one with a",
+    "bbox": [
+     526,
+     902,
+     855,
+     926
+    ],
+    "conf": 0.907
+   },
+   {
+    "text": "volumeof 1.63M²and 1 pallet",
+    "bbox": [
+     526,
+     932,
+     832,
+     956
+    ],
+    "conf": 0.925
+   },
+   {
+    "text": "CSOU3054383",
+    "bbox": [
+     140,
+     954,
+     290,
+     981
+    ],
+    "conf": 0.936
+   },
+   {
+    "text": "with 20 paekages with a volume",
+    "bbox": [
+     526,
+     960,
+     841,
+     983
+    ],
+    "conf": 0.932
+   },
+   {
+    "text": "of0.41M2",
+    "bbox": [
+     522,
+     985,
+     635,
+     1016
+    ],
+    "conf": 0.915
+   },
+   {
+    "text": "Tbe above particulars are according so the declaration of the shipper. The carrier received tbe abeve goods in apparent good oeder",
+    "bbox": [
+     139,
+     1056,
+     1229,
+     1082
+    ],
+    "conf": 0.91
+   },
+   {
+    "text": "and coeditom. unless otherwise specifed. for carriage to the place as agreed above subject to the terms of this Bill of Landing",
+    "bbox": [
+     140,
+     1080,
+     1196,
+     1106
+    ],
+    "conf": 0.926
+   },
+   {
+    "text": "incleding those on te back pages. If required by the Carner, one original of this Billof Landing must be surrendered duly",
+    "bbox": [
+     141,
+     1105,
+     1166,
+     1130
+    ],
+    "conf": 0.928
+   },
+   {
+    "text": "endorsed in exchange for he goods or delbivery order. In witness whereof original Bill of Landing has been signed in the member",
+    "bbox": [
+     140,
+     1130,
+     1219,
+     1154
+    ],
+    "conf": 0.919
+   },
+   {
+    "text": "stated below. one ofwhich being aocomplished (he otherfs) to be void.",
+    "bbox": [
+     142,
+     1153,
+     735,
+     1176
+    ],
+    "conf": 0.905
+   },
+   {
+    "text": "IN ACCEPTNG THIS BILL. OF LANDNG, theShipper, Coesigoee, Holder hereof, and Oener of the good, agree to be boand",
+    "bbox": [
+     140,
+     1177,
+     1225,
+     1203
+    ],
+    "conf": 0.798
+   },
+   {
+    "text": "by all or its stipulations, exceptions and conditions, whether wzimen, printed ar stamped on the frot or back hereof, as well as the",
+    "bbox": [
+     141,
+     1202,
+     1227,
+     1228
+    ],
+    "conf": 0.905
+   },
+   {
+    "text": "prov isdots above Camie's pablished Tarifr Rules and Regulations.",
+    "bbox": [
+     142,
+     1228,
+     702,
+     1251
+    ],
+    "conf": 0.868
+   },
+   {
+    "text": "Prepaid",
+    "bbox": [
+     496,
+     1273,
+     577,
+     1305
+    ],
+    "conf": 0.987
+   },
+   {
+    "text": "Collect",
+    "bbox": [
+     662,
+     1271,
+     744,
+     1306
+    ],
+    "conf": 0.92
+   },
+   {
+    "text": "Shipped on Board: 20-August-2010",
+    "bbox": [
+     837,
+     1277,
+     1205,
+     1302
+    ],
+    "conf": 0.916
+   },
+   {
+    "text": "Place:Shangai",
+    "bbox": [
+     835,
+     1301,
+     984,
+     1329
+    ],
+    "conf": 0.97
+   },
+   {
+    "text": "Occean freigha",
+    "bbox": [
+     231,
+     1320,
+     380,
+     1351
+    ],
+    "conf": 0.935
+   },
+   {
+    "text": "USD3.300",
+    "bbox": [
+     496,
+     1331,
+     608,
+     1361
+    ],
+    "conf": 0.993
+   },
+   {
+    "text": "Sigmalure:",
+    "bbox": [
+     835,
+     1405,
+     939,
+     1437
+    ],
+    "conf": 0.882
+   },
+   {
+    "text": "In Witness Whereof",
+    "bbox": [
+     141,
+     1439,
+     332,
+     1466
+    ],
+    "conf": 0.901
+   },
+   {
+    "text": "3",
+    "bbox": [
+     363,
+     1438,
+     386,
+     1463
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "origina Bills of Lading have been signed.",
+    "bbox": [
+     421,
+     1442,
+     773,
+     1465
+    ],
+    "conf": 0.938
+   },
+   {
+    "text": "not otherwise stated above. one of wtich",
+    "bbox": [
+     419,
+     1466,
+     766,
+     1489
+    ],
+    "conf": 0.903
+   },
+   {
+    "text": "B/No:SS0F090406718",
+    "bbox": [
+     837,
+     1461,
+     1064,
+     1485
+    ],
+    "conf": 0.93
+   },
+   {
+    "text": "being aocomplished the others shall be void",
+    "bbox": [
+     420,
+     1489,
+     788,
+     1515
+    ],
+    "conf": 0.94
+   },
+   {
+    "text": "Terms of landing contimued on reverse side",
+    "bbox": [
+     836,
+     1488,
+     1240,
+     1516
+    ],
+    "conf": 0.918
+   },
+   {
+    "text": "The contract evidenced by Bill of Landing is govermed by the laas of the Hong Kong Special Adninistrative Region. Aay",
+    "bbox": [
+     127,
+     1538,
+     1155,
+     1568
+    ],
+    "conf": 0.936
+   },
+   {
+    "text": "proceeding agains the carrier mast be hreught in the courts of the Hong Kong Special Administrative Region and mo other court.",
+    "bbox": [
+     129,
+     1564,
+     1212,
+     1592
+    ],
+    "conf": 0.94
+   }
+  ]
+ }
+}

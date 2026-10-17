@@ -1,0 +1,117 @@
+/**
+ * Ports. Infrastructure adapters implement these; domain code depends only on the interfaces.
+ */
+
+export interface BBox {
+  /** Page-normalised coordinates in [0,1], origin top-left. */
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+export interface LayoutBlock {
+  id: string; // stable within a LayoutDoc, e.g. "p1.b17"
+  page: number;
+  text: string;
+  bbox: BBox;
+  dir: 'ltr' | 'rtl';
+  line: number; // reading-order line index within the page
+  /** OCR engine confidence in [0,1]. Absent for text-layer blocks, which are exact. */
+  conf?: number;
+}
+
+export interface LayoutDoc {
+  source: 'text_layer' | 'ocr';
+  provider: string;
+  pageCount: number;
+  pages: Array<{ page: number; width: number; height: number; blocks: LayoutBlock[] }>;
+  /** True when the document needs OCR this provider cannot do (e.g. scanned image, no text layer). */
+  needsOcr: boolean;
+  /** Milliseconds spent on image cleanup (rasterise + preprocess) and on the OCR engine. Image OCR only. */
+  timings?: { cleanupMs: number; ocrMs: number };
+}
+
+export interface OcrProvider {
+  readonly id: string;
+  extract(bytes: Uint8Array, mimeType: string, opts: { languages: Array<'en' | 'ar'> }): Promise<LayoutDoc>;
+  pageCount(bytes: Uint8Array, mimeType: string): Promise<number>;
+}
+
+export type LlmConfidence = 'certain' | 'likely' | 'unsure';
+
+export interface LlmClassification {
+  docType: string | null;
+  confidence: LlmConfidence;
+  candidates: Array<{ docType: string; confidence: LlmConfidence }>;
+  cues: string[];
+}
+
+export interface LlmFieldValue {
+  value: string | null;
+  block_ids: string[];
+  confidence: LlmConfidence;
+}
+
+/** Shape returned by structure(): field path -> value, or a list of values / records. */
+export type LlmStructuredOutput = Record<
+  string,
+  LlmFieldValue | LlmFieldValue[] | Array<Record<string, LlmFieldValue>>
+>;
+
+export interface LlmCallMeta {
+  provider: string;
+  model: string;
+  promptVersion: string;
+  inputTokens?: number;
+  outputTokens?: number;
+  repairAttempted: boolean;
+}
+
+export type LlmResult<T> =
+  | { status: 'ok'; output: T; meta: LlmCallMeta }
+  | { status: 'schema_failed' | 'refused' | 'error'; error: string; meta: LlmCallMeta };
+
+export interface LlmProvider {
+  readonly id: string;
+  /** Structured extraction against the fields declared for docType. Must cite block ids for every value. */
+  structure(layout: LayoutDoc, docType: string, schemaVersion: string): Promise<LlmResult<LlmStructuredOutput>>;
+  /** Closed-set classification of a document's type. */
+  /**
+   * docType/confidence are the top choice. candidates ranks up to three types, best first; cues are
+   * short phrases copied from the document that the choice rests on.
+   */
+  classify(layout: LayoutDoc, allowed: readonly string[]): Promise<LlmResult<LlmClassification>>;
+}
+
+/**
+ * Independent second read of a scanned page, straight from the pixels (docs/NEXT-OCR-AND-UI.md,
+ * fault checking layer 2). A cross-check only: it has no block ids and no provenance, so its
+ * values are compared against the OCR-derived ones and never stored as field values.
+ */
+export interface VisionImage {
+  bytes: Uint8Array;
+  mimeType: 'image/png' | 'image/jpeg';
+}
+
+/** Field path -> value as printed (null when not on the document); list fields -> values. */
+export type VisionReadOutput = Record<string, string | null | string[]>;
+
+export interface VisionReader {
+  readonly id: string;
+  /** Reads `paths` (critical field paths for docType, list paths without an index) from the page images. */
+  read(images: VisionImage[], docType: string, paths: readonly string[]): Promise<LlmResult<VisionReadOutput>>;
+}
+
+export interface ObjectStore {
+  ensureReady(): Promise<void>;
+  put(key: string, bytes: Uint8Array, contentType: string): Promise<{ versionId: string | null }>;
+  get(key: string, versionId?: string | null): Promise<Uint8Array>;
+  /** Permanently removes every version (and delete marker) of a key. Returns how many were removed. */
+  purge(key: string): Promise<number>;
+}
+
+export interface MalwareScanner {
+  readonly id: string;
+  scan(bytes: Uint8Array): Promise<{ clean: boolean; result: 'clean' | 'skipped_dev'; signature?: string }>;
+}

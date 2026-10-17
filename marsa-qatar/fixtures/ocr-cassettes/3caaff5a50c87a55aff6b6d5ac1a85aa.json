@@ -1,0 +1,1031 @@
+{
+ "engine": "paddle-server",
+ "preprocess": {
+  "width": 1284,
+  "height": 1798,
+  "oriented": {
+   "width": 1284,
+   "height": 1798
+  },
+  "scaled": {
+   "width": 1284,
+   "height": 1798
+  },
+  "deskewDegrees": 0,
+  "steps": [
+   "exif-orient",
+   "grayscale",
+   "normalise"
+  ]
+ },
+ "response": {
+  "engine": "paddle-server",
+  "engine_version": "3.7.0",
+  "width": 1284,
+  "height": 1798,
+  "rotated": 0,
+  "ms": 75679,
+  "lines": [
+   {
+    "text": "Shipper",
+    "bbox": [
+     80,
+     45,
+     154,
+     73
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "B/L No",
+    "bbox": [
+     942,
+     45,
+     1009,
+     69
+    ],
+    "conf": 0.956
+   },
+   {
+    "text": "KAPAS CO,. LTD.",
+    "bbox": [
+     79,
+     69,
+     240,
+     91
+    ],
+    "conf": 0.947
+   },
+   {
+    "text": "99-1,DONGEULSAN-RO,TONJIN-EUP,",
+    "bbox": [
+     81,
+     97,
+     426,
+     116
+    ],
+    "conf": 0.973
+   },
+   {
+    "text": "GPUSHMDA2600191",
+    "bbox": [
+     947,
+     89,
+     1132,
+     108
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "GIMPO-SI,SYEONGGIDO,KOREA.",
+    "bbox": [
+     80,
+     119,
+     385,
+     142
+    ],
+    "conf": 0.986
+   },
+   {
+    "text": "GLOBELINKOCEANLINE",
+    "bbox": [
+     856,
+     127,
+     1047,
+     143
+    ],
+    "conf": 0.993
+   },
+   {
+    "text": "TEL.82-31-987-3153,",
+    "bbox": [
+     80,
+     143,
+     266,
+     165
+    ],
+    "conf": 0.993
+   },
+   {
+    "text": "11 Keppel Road, #12-01/02, ABI Plaza, Singapore 089057",
+    "bbox": [
+     738,
+     154,
+     1183,
+     170
+    ],
+    "conf": 0.944
+   },
+   {
+    "text": "EAX.82-31-987-3154",
+    "bbox": [
+     81,
+     169,
+     263,
+     188
+    ],
+    "conf": 0.991
+   },
+   {
+    "text": "TEL: (65) 6225 1833 (24Lines)FAX: (65) 6225 8742",
+    "bbox": [
+     750,
+     175,
+     1161,
+     194
+    ],
+    "conf": 0.964
+   },
+   {
+    "text": "Consignee or Order",
+    "bbox": [
+     84,
+     187,
+     249,
+     209
+    ],
+    "conf": 0.983
+   },
+   {
+    "text": "ARGUS MIDDLE EAST W.L.L",
+    "bbox": [
+     86,
+     209,
+     347,
+     228
+    ],
+    "conf": 0.971
+   },
+   {
+    "text": "P.OBOX:936425,DOHA-QATAR",
+    "bbox": [
+     85,
+     236,
+     373,
+     255
+    ],
+    "conf": 0.969
+   },
+   {
+    "text": "EMAIL:ARGUSAUTOQTR@GMAIL.COM",
+    "bbox": [
+     84,
+     258,
+     440,
+     281
+    ],
+    "conf": 0.99
+   },
+   {
+    "text": "BILL OF LADING",
+    "bbox": [
+     855,
+     262,
+     1058,
+     284
+    ],
+    "conf": 0.966
+   },
+   {
+    "text": "PHONE:+97470993587",
+    "bbox": [
+     85,
+     283,
+     295,
+     302
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "RECEIVED by the Carrier the Goods as specified above in apparent",
+    "bbox": [
+     714,
+     294,
+     1186,
+     310
+    ],
+    "conf": 0.984
+   },
+   {
+    "text": "good order and condition unless otherwise stated, to be transported",
+    "bbox": [
+     714,
+     312,
+     1193,
+     328
+    ],
+    "conf": 0.987
+   },
+   {
+    "text": "so such place as agreed, authorised or permitted herein and subject",
+    "bbox": [
+     713,
+     329,
+     1194,
+     345
+    ],
+    "conf": 0.982
+   },
+   {
+    "text": "Notify Party",
+    "bbox": [
+     81,
+     347,
+     183,
+     373
+    ],
+    "conf": 0.97
+   },
+   {
+    "text": "to all the terms and conditions appearing on the front and reverse of",
+    "bbox": [
+     713,
+     346,
+     1194,
+     362
+    ],
+    "conf": 0.974
+   },
+   {
+    "text": "SAME AS CONSIGNEE",
+    "bbox": [
+     86,
+     372,
+     292,
+     391
+    ],
+    "conf": 0.98
+   },
+   {
+    "text": "this Bill of Lading to which the Merchant agrees by accepting this Bill",
+    "bbox": [
+     712,
+     363,
+     1198,
+     379
+    ],
+    "conf": 0.964
+   },
+   {
+    "text": "of Lading, any local privileges and customs notwithstanding.",
+    "bbox": [
+     714,
+     382,
+     1139,
+     398
+    ],
+    "conf": 0.978
+   },
+   {
+    "text": "The particulars given below as stated by the shipper and the weight,",
+    "bbox": [
+     714,
+     417,
+     1189,
+     433
+    ],
+    "conf": 0.976
+   },
+   {
+    "text": "measure, quantity, condition, contents an value of the Goods are",
+    "bbox": [
+     712,
+     434,
+     1167,
+     451
+    ],
+    "conf": 0.973
+   },
+   {
+    "text": "unknown to the Carrier",
+    "bbox": [
+     713,
+     452,
+     879,
+     467
+    ],
+    "conf": 0.988
+   },
+   {
+    "text": "Pre-carriage by",
+    "bbox": [
+     82,
+     481,
+     212,
+     507
+    ],
+    "conf": 0.97
+   },
+   {
+    "text": "Place of receipt by pre-carrier",
+    "bbox": [
+     378,
+     485,
+     622,
+     505
+    ],
+    "conf": 0.993
+   },
+   {
+    "text": "In WITNESS whereof one (1) original Bill of Lading has been signed if",
+    "bbox": [
+     713,
+     487,
+     1200,
+     502
+    ],
+    "conf": 0.964
+   },
+   {
+    "text": "BUSAN, KOREA",
+    "bbox": [
+     377,
+     511,
+     526,
+     534
+    ],
+    "conf": 0.974
+   },
+   {
+    "text": "not otherwise stated below, the same being accomplished and",
+    "bbox": [
+     713,
+     505,
+     1151,
+     520
+    ],
+    "conf": 0.976
+   },
+   {
+    "text": "other(s). If any, to be void. If required by the Carrier one (1) original",
+    "bbox": [
+     714,
+     521,
+     1181,
+     537
+    ],
+    "conf": 0.972
+   },
+   {
+    "text": "Ocean Vessel",
+    "bbox": [
+     85,
+     545,
+     198,
+     564
+    ],
+    "conf": 0.982
+   },
+   {
+    "text": "Voy. No.",
+    "bbox": [
+     439,
+     544,
+     514,
+     567
+    ],
+    "conf": 0.97
+   },
+   {
+    "text": "Bill of Lading must be surrendered duly endorsed in exchange for the",
+    "bbox": [
+     714,
+     539,
+     1200,
+     555
+    ],
+    "conf": 0.983
+   },
+   {
+    "text": "Goods or delievery order.",
+    "bbox": [
+     714,
+     556,
+     894,
+     572
+    ],
+    "conf": 0.978
+   },
+   {
+    "text": "TS SHANGHAI",
+    "bbox": [
+     84,
+     573,
+     217,
+     596
+    ],
+    "conf": 0.966
+   },
+   {
+    "text": "2518W",
+    "bbox": [
+     440,
+     572,
+     509,
+     596
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "Port of Loading",
+    "bbox": [
+     82,
+     604,
+     214,
+     631
+    ],
+    "conf": 0.984
+   },
+   {
+    "text": "Port of Discharge",
+    "bbox": [
+     438,
+     606,
+     588,
+     631
+    ],
+    "conf": 0.976
+   },
+   {
+    "text": "Final Destination (on-carriage)",
+    "bbox": [
+     841,
+     606,
+     1092,
+     630
+    ],
+    "conf": 0.989
+   },
+   {
+    "text": "BUSAN, KOREA",
+    "bbox": [
+     86,
+     636,
+     232,
+     655
+    ],
+    "conf": 0.965
+   },
+   {
+    "text": "DUBAI (JEBEL ALI)",
+    "bbox": [
+     438,
+     635,
+     611,
+     659
+    ],
+    "conf": 0.991
+   },
+   {
+    "text": "Place of Delivery HAMAD",
+    "bbox": [
+     536,
+     660,
+     779,
+     682
+    ],
+    "conf": 0.968
+   },
+   {
+    "text": "Marks and Numbers",
+    "bbox": [
+     85,
+     685,
+     251,
+     705
+    ],
+    "conf": 0.994
+   },
+   {
+    "text": "No.of pkgs",
+    "bbox": [
+     356,
+     683,
+     456,
+     709
+    ],
+    "conf": 0.952
+   },
+   {
+    "text": "Kind of packages; description of goods",
+    "bbox": [
+     503,
+     683,
+     829,
+     707
+    ],
+    "conf": 0.983
+   },
+   {
+    "text": "Gross Weight",
+    "bbox": [
+     913,
+     689,
+     1031,
+     715
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "Measurement",
+    "bbox": [
+     1072,
+     693,
+     1187,
+     712
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "or units",
+    "bbox": [
+     358,
+     707,
+     426,
+     727
+    ],
+    "conf": 0.966
+   },
+   {
+    "text": "(said to contain)",
+    "bbox": [
+     505,
+     706,
+     641,
+     728
+    ],
+    "conf": 0.976
+   },
+   {
+    "text": "1PALLET",
+    "bbox": [
+     389,
+     732,
+     480,
+     751
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "SAID TO CONTAIN",
+    "bbox": [
+     509,
+     732,
+     682,
+     754
+    ],
+    "conf": 0.971
+   },
+   {
+    "text": "171.000 KGS",
+    "bbox": [
+     926,
+     730,
+     1045,
+     753
+    ],
+    "conf": 0.963
+   },
+   {
+    "text": "2.141 CBM",
+    "bbox": [
+     1097,
+     732,
+     1197,
+     752
+    ],
+    "conf": 0.969
+   },
+   {
+    "text": "DOHA",
+    "bbox": [
+     91,
+     766,
+     152,
+     787
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "PARTS FOR MOTOR VEHICLES",
+    "bbox": [
+     442,
+     769,
+     731,
+     791
+    ],
+    "conf": 0.966
+   },
+   {
+    "text": "QATAR",
+    "bbox": [
+     91,
+     790,
+     162,
+     810
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "KAPAS-5004",
+    "bbox": [
+     441,
+     793,
+     560,
+     812
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "W/NO:",
+    "bbox": [
+     90,
+     815,
+     154,
+     835
+    ],
+    "conf": 0.99
+   },
+   {
+    "text": "HS CODE:8708.99",
+    "bbox": [
+     441,
+     817,
+     609,
+     839
+    ],
+    "conf": 0.959
+   },
+   {
+    "text": "KW260109 01",
+    "bbox": [
+     91,
+     837,
+     218,
+     860
+    ],
+    "conf": 0.971
+   },
+   {
+    "text": "MADEINKOREA",
+    "bbox": [
+     91,
+     863,
+     246,
+     882
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "CONTR",
+    "bbox": [
+     94,
+     1006,
+     164,
+     1021
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "KOCU4905694/25H0346971/40HC",
+    "bbox": [
+     93,
+     1033,
+     395,
+     1052
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "ORIGINAL B/L",
+    "bbox": [
+     944,
+     1043,
+     1074,
+     1066
+    ],
+    "conf": 0.984
+   },
+   {
+    "text": "1PALLET/171.000KGS/2.141CBM",
+    "bbox": [
+     95,
+     1059,
+     392,
+     1074
+    ],
+    "conf": 0.993
+   },
+   {
+    "text": "SURRENDERED IN",
+    "bbox": [
+     943,
+     1068,
+     1120,
+     1090
+    ],
+    "conf": 0.977
+   },
+   {
+    "text": "CFS/CFS",
+    "bbox": [
+     547,
+     1086,
+     632,
+     1106
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "SEOUL, KOREA",
+    "bbox": [
+     944,
+     1093,
+     1090,
+     1113
+    ],
+    "conf": 0.961
+   },
+   {
+    "text": "FREIGHT COLLECT",
+    "bbox": [
+     547,
+     1107,
+     730,
+     1129
+    ],
+    "conf": 0.974
+   },
+   {
+    "text": "SHIPPED ON BOARD17/01/2026",
+    "bbox": [
+     548,
+     1132,
+     844,
+     1151
+    ],
+    "conf": 0.969
+   },
+   {
+    "text": "Total number of packages or",
+    "bbox": [
+     87,
+     1164,
+     293,
+     1186
+    ],
+    "conf": 0.984
+   },
+   {
+    "text": "units (in words)",
+    "bbox": [
+     86,
+     1181,
+     202,
+     1204
+    ],
+    "conf": 0.99
+   },
+   {
+    "text": "SAY:ONE (1 ) PALLET ONLY",
+    "bbox": [
+     313,
+     1177,
+     571,
+     1199
+    ],
+    "conf": 0.942
+   },
+   {
+    "text": "Freight and charges",
+    "bbox": [
+     80,
+     1217,
+     247,
+     1238
+    ],
+    "conf": 0.957
+   },
+   {
+    "text": "Revenue tons",
+    "bbox": [
+     342,
+     1216,
+     463,
+     1235
+    ],
+    "conf": 0.969
+   },
+   {
+    "text": "Rate",
+    "bbox": [
+     510,
+     1217,
+     555,
+     1238
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "Per",
+    "bbox": [
+     628,
+     1215,
+     669,
+     1241
+    ],
+    "conf": 0.993
+   },
+   {
+    "text": "Prepaid",
+    "bbox": [
+     860,
+     1215,
+     931,
+     1239
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "Collect",
+    "bbox": [
+     1012,
+     1213,
+     1080,
+     1241
+    ],
+    "conf": 0.977
+   },
+   {
+    "text": "GLOBELINK WESTSTARSHIPPING LLC",
+    "bbox": [
+     82,
+     1242,
+     325,
+     1256
+    ],
+    "conf": 0.966
+   },
+   {
+    "text": "2ND FLOOR RED TAG BUILDING OPP.QATARAIRWAYS DOHA INTL",
+    "bbox": [
+     81,
+     1264,
+     494,
+     1279
+    ],
+    "conf": 0.95
+   },
+   {
+    "text": "AIRPORT ROAD P.O BOX35233,QATAR",
+    "bbox": [
+     81,
+     1280,
+     328,
+     1295
+    ],
+    "conf": 0.935
+   },
+   {
+    "text": "Exchange Rate",
+    "bbox": [
+     86,
+     1459,
+     211,
+     1478
+    ],
+    "conf": 0.995
+   },
+   {
+    "text": "Prepaid at",
+    "bbox": [
+     222,
+     1456,
+     313,
+     1480
+    ],
+    "conf": 0.969
+   },
+   {
+    "text": "Payable at",
+    "bbox": [
+     506,
+     1453,
+     600,
+     1477
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "Place and date of issue",
+    "bbox": [
+     769,
+     1455,
+     965,
+     1479
+    ],
+    "conf": 0.981
+   },
+   {
+    "text": "DESTINATION",
+    "bbox": [
+     516,
+     1477,
+     651,
+     1500
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "SEOUL, KOREA",
+    "bbox": [
+     766,
+     1480,
+     913,
+     1504
+    ],
+    "conf": 0.949
+   },
+   {
+    "text": "17/01/2026",
+    "bbox": [
+     1060,
+     1480,
+     1160,
+     1504
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "Total prepaid in local currency",
+    "bbox": [
+     223,
+     1514,
+     476,
+     1536
+    ],
+    "conf": 0.962
+   },
+   {
+    "text": "No. of Original B(s)/L",
+    "bbox": [
+     510,
+     1511,
+     688,
+     1537
+    ],
+    "conf": 0.981
+   },
+   {
+    "text": "Signed on behalf of the Carrier",
+    "bbox": [
+     777,
+     1523,
+     1030,
+     1542
+    ],
+    "conf": 0.976
+   },
+   {
+    "text": "(0) ZERO",
+    "bbox": [
+     542,
+     1540,
+     632,
+     1568
+    ],
+    "conf": 0.898
+   },
+   {
+    "text": "\"NVD\" (NO VALUE DECLARED)",
+    "bbox": [
+     86,
+     1577,
+     367,
+     1599
+    ],
+    "conf": 0.956
+   },
+   {
+    "text": "GLOBELINK KOREA CO. LTD AS AGENT",
+    "bbox": [
+     781,
+     1617,
+     1147,
+     1640
+    ],
+    "conf": 0.954
+   },
+   {
+    "text": "Excess Value Declaration: Refer to Clause 6(3)(B) + (C) on reverse side",
+    "bbox": [
+     85,
+     1665,
+     663,
+     1689
+    ],
+    "conf": 0.988
+   }
+  ]
+ }
+}

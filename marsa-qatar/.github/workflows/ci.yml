@@ -1,0 +1,54 @@
+name: ci
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16.6
+        env: { POSTGRES_USER: postgres, POSTGRES_PASSWORD: postgres, POSTGRES_DB: marsa }
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d marsa" --health-interval 2s --health-retries 30
+      redis:
+        image: redis:7.4.1
+        ports: ['6379:6379']
+    env:
+      DATABASE_OWNER_URL: postgres://marsa_owner:marsa_owner@localhost:5432/marsa
+      DATABASE_URL: postgres://marsa_app:marsa_app@localhost:5432/marsa
+      LLM_MODE: cassette           # CI never calls a model; golden tests replay recorded output
+      MALWARE_SCANNER: noop
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 9.15.0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+
+      - name: Module boundaries (SPEC §2)
+        run: node tooling/check-boundaries.mjs
+      - name: Lint
+        run: pnpm exec eslint .
+      - name: Typecheck
+        run: pnpm -r typecheck
+
+      - name: Database roles and migrations
+        run: |
+          psql -h localhost -U postgres -d marsa -v ON_ERROR_STOP=1 -f packages/db/bootstrap/roles.sql
+          pnpm db:migrate
+
+      - name: Unit (normalisation, verifiers, engine, classification, policy gate)
+        run: pnpm exec vitest run --project unit
+      - name: Tenant isolation, RLS, audit, retrospective isolation, delta, calibration (every commit)
+        run: pnpm exec vitest run --project db
+      - name: Golden corpus gate — Argus lifecycle (a rule change that alters output fails here)
+        run: pnpm exec vitest run --project golden
+
+      - name: Web build
+        run: pnpm --filter @marsa/web build
+        env: { NEXT_TELEMETRY_DISABLED: '1' }

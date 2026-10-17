@@ -1,0 +1,20 @@
+id: R2.package_count
+version: "1.0.0"
+title: Package count consistent across documents
+type: field_compare
+severity: blocking
+compare:
+  field: cargo.package_count
+  documents: [booking_confirmation, commercial_invoice, packing_list, shipping_instruction, cfs_cargo_receipt,
+              draft_bill_of_lading, final_bill_of_lading, certificate_of_origin, arrival_notice, delivery_order,
+              customs_declaration, proof_of_delivery]
+  reference_priority: [final_bill_of_lading, cfs_cargo_receipt, draft_bill_of_lading, booking_confirmation]
+normalise: numeric
+tolerance: { type: absolute, value: 0 }
+confidence: { min_field_confidence: 0.95, combine: min }
+owner: { party_role: subject_document_issuer, contact_role: docs }
+deadline: { anchor: subject_document_stage, lead_hours: 6 }
+cost_if_unresolved:
+  amount_qar: 1100
+  note: "B/L amendment ~USD 75 plus manifest correction ~USD 40 plus internal handling."
+message: { template_key: mismatch_package_count_v1 }

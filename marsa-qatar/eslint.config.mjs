@@ -1,0 +1,44 @@
+import js from '@eslint/js';
+import tseslint from 'typescript-eslint';
+
+/**
+ * Module boundaries (SPEC §2). A module may import kernel/db and the *published entry point* of
+ * another module — never its internals. tooling/check-boundaries.mjs enforces the same in CI
+ * independently of lint configuration.
+ */
+const deepImport = (mod) => ({
+  group: [`@marsa/${mod}/*`, `**/packages/${mod}/src/**`, `../../${mod}/src/**`, `../${mod}/src/**`],
+  message: `Import @marsa/${mod} through its public entry point only.`,
+});
+
+export default tseslint.config(
+  { ignores: ['**/node_modules/**', '**/.next/**', '**/dist/**', 'apps/web/next-env.d.ts'] },
+  js.configs.recommended,
+  ...tseslint.configs.recommended,
+  {
+    rules: {
+      '@typescript-eslint/no-explicit-any': 'off',
+      '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
+      'no-restricted-imports': ['error', {
+        patterns: [deepImport('module-consistency'), deepImport('module-requirements'), deepImport('module-tracking')],
+      }],
+    },
+  },
+  {
+    files: ['packages/kernel/**'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        patterns: [{ group: ['@marsa/module-*', '**/module-*/**'], message: 'kernel must not depend on any module.' }],
+      }],
+    },
+  },
+  {
+    files: ['**/*.mjs', 'scripts/**'],
+    languageOptions: { globals: { console: 'readonly', process: 'readonly', URL: 'readonly' } },
+  },
+  {
+    // Tests of a module may reach its own internals.
+    files: ['packages/*/test/**'],
+    rules: { 'no-restricted-imports': 'off' },
+  },
+);

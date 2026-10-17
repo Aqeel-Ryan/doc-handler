@@ -1,0 +1,722 @@
+{
+ "engine": "paddle-server",
+ "preprocess": {
+  "width": 1382,
+  "height": 1600,
+  "oriented": {
+   "width": 1284,
+   "height": 1487
+  },
+  "scaled": {
+   "width": 1382,
+   "height": 1600
+  },
+  "deskewDegrees": 0,
+  "steps": [
+   "exif-orient",
+   "grayscale",
+   "normalise",
+   "upscale 1.08"
+  ]
+ },
+ "response": {
+  "engine": "paddle-server",
+  "engine_version": "3.7.0",
+  "width": 1382,
+  "height": 1600,
+  "rotated": 0,
+  "ms": 35701,
+  "lines": [
+   {
+    "text": "Bill of Lading for port to port or multimodal shipment",
+    "bbox": [
+     148,
+     56,
+     890,
+     89
+    ],
+    "conf": 0.954
+   },
+   {
+    "text": "B/L CASE",
+    "bbox": [
+     938,
+     58,
+     1083,
+     86
+    ],
+    "conf": 0.904
+   },
+   {
+    "text": "No.1",
+    "bbox": [
+     1069,
+     58,
+     1161,
+     86
+    ],
+    "conf": 0.971
+   },
+   {
+    "text": "Shipper:",
+    "bbox": [
+     133,
+     87,
+     233,
+     122
+    ],
+    "conf": 0.954
+   },
+   {
+    "text": "B/LNo.",
+    "bbox": [
+     621,
+     91,
+     711,
+     116
+    ],
+    "conf": 0.944
+   },
+   {
+    "text": "45545789WD",
+    "bbox": [
+     711,
+     92,
+     857,
+     116
+    ],
+    "conf": 0.937
+   },
+   {
+    "text": "First Company Limited",
+    "bbox": [
+     157,
+     135,
+     398,
+     165
+    ],
+    "conf": 0.97
+   },
+   {
+    "text": "Shipper'sreerence:",
+    "bbox": [
+     621,
+     144,
+     828,
+     172
+    ],
+    "conf": 0.852
+   },
+   {
+    "text": "EDA-HG12165",
+    "bbox": [
+     860,
+     144,
+     1016,
+     168
+    ],
+    "conf": 0.95
+   },
+   {
+    "text": "3-3,Manunouchi 1-chome.",
+    "bbox": [
+     156,
+     162,
+     436,
+     190
+    ],
+    "conf": 0.897
+   },
+   {
+    "text": "Chiyoda-ku,Tokeyo100-8210",
+    "bbox": [
+     158,
+     190,
+     464,
+     217
+    ],
+    "conf": 0.909
+   },
+   {
+    "text": "Corsigme:",
+    "bbox": [
+     135,
+     215,
+     255,
+     250
+    ],
+    "conf": 0.871
+   },
+   {
+    "text": "EAST WEST LLNES",
+    "bbox": [
+     715,
+     250,
+     1088,
+     301
+    ],
+    "conf": 0.87
+   },
+   {
+    "text": "To order of Shipper and blank endorsed",
+    "bbox": [
+     142,
+     268,
+     566,
+     299
+    ],
+    "conf": 0.959
+   },
+   {
+    "text": "The Shipping Line",
+    "bbox": [
+     782,
+     304,
+     993,
+     337
+    ],
+    "conf": 0.987
+   },
+   {
+    "text": "Notify Address:",
+    "bbox": [
+     136,
+     333,
+     303,
+     363
+    ],
+    "conf": 0.947
+   },
+   {
+    "text": "GOOD COMPANY LTD.",
+    "bbox": [
+     138,
+     360,
+     398,
+     389
+    ],
+    "conf": 0.945
+   },
+   {
+    "text": "SVETA NEDELYA SQ.54",
+    "bbox": [
+     139,
+     390,
+     415,
+     414
+    ],
+    "conf": 0.904
+   },
+   {
+    "text": "SOFIA1000,BULGARA",
+    "bbox": [
+     137,
+     415,
+     404,
+     442
+    ],
+    "conf": 0.936
+   },
+   {
+    "text": "TEL/FAX: +359 2923 8568",
+    "bbox": [
+     140,
+     444,
+     434,
+     468
+    ],
+    "conf": 0.907
+   },
+   {
+    "text": "Prve carriage by:",
+    "bbox": [
+     136,
+     498,
+     306,
+     528
+    ],
+    "conf": 0.947
+   },
+   {
+    "text": "Pace of Receipt:",
+    "bbox": [
+     380,
+     499,
+     552,
+     527
+    ],
+    "conf": 0.964
+   },
+   {
+    "text": "ORIGINAL",
+    "bbox": [
+     782,
+     505,
+     1019,
+     554
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "CFS YOKOHAMA,",
+    "bbox": [
+     380,
+     524,
+     585,
+     551
+    ],
+    "conf": 0.939
+   },
+   {
+    "text": "Ocean Vessel:",
+    "bbox": [
+     136,
+     578,
+     284,
+     607
+    ],
+    "conf": 0.92
+   },
+   {
+    "text": "Port of Loading:",
+    "bbox": [
+     381,
+     581,
+     549,
+     608
+    ],
+    "conf": 0.941
+   },
+   {
+    "text": "VICTORIAV-052",
+    "bbox": [
+     139,
+     633,
+     329,
+     657
+    ],
+    "conf": 0.978
+   },
+   {
+    "text": "YOKOHAMA PORT",
+    "bbox": [
+     381,
+     633,
+     592,
+     657
+    ],
+    "conf": 0.965
+   },
+   {
+    "text": "Port of Discharge:",
+    "bbox": [
+     136,
+     660,
+     327,
+     689
+    ],
+    "conf": 0.943
+   },
+   {
+    "text": "Port of",
+    "bbox": [
+     378,
+     660,
+     456,
+     688
+    ],
+    "conf": 0.886
+   },
+   {
+    "text": "Transhipment:",
+    "bbox": [
+     379,
+     689,
+     535,
+     716
+    ],
+    "conf": 0.979
+   },
+   {
+    "text": "BURGAS",
+    "bbox": [
+     140,
+     714,
+     243,
+     739
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "SINGAPORE PORT",
+    "bbox": [
+     381,
+     714,
+     595,
+     738
+    ],
+    "conf": 0.953
+   },
+   {
+    "text": "Container Nes, Seal N4os,",
+    "bbox": [
+     137,
+     768,
+     349,
+     794
+    ],
+    "conf": 0.842
+   },
+   {
+    "text": "Number and tyge ef pacxage, deseription",
+    "bbox": [
+     380,
+     770,
+     698,
+     794
+    ],
+    "conf": 0.865
+   },
+   {
+    "text": "Cress Weigh!",
+    "bbox": [
+     854,
+     769,
+     968,
+     794
+    ],
+    "conf": 0.806
+   },
+   {
+    "text": "Meaurenem (cbm)",
+    "bbox": [
+     999,
+     767,
+     1164,
+     794
+    ],
+    "conf": 0.82
+   },
+   {
+    "text": "Mark asd N4os.",
+    "bbox": [
+     139,
+     792,
+     258,
+     812
+    ],
+    "conf": 0.851
+   },
+   {
+    "text": "(kg)",
+    "bbox": [
+     890,
+     789,
+     935,
+     817
+    ],
+    "conf": 0.769
+   },
+   {
+    "text": "1Container",
+    "bbox": [
+     159,
+     845,
+     297,
+     873
+    ],
+    "conf": 0.984
+   },
+   {
+    "text": "MULTIPURPOSE COPYING MACHINES MODEL 2011",
+    "bbox": [
+     363,
+     847,
+     941,
+     871
+    ],
+    "conf": 0.97
+   },
+   {
+    "text": "GW2,500KGS",
+    "bbox": [
+     984,
+     845,
+     1152,
+     873
+    ],
+    "conf": 0.969
+   },
+   {
+    "text": "10AANDSPAREPARTSASPRO·FORMAINVOICEDATED",
+    "bbox": [
+     355,
+     872,
+     1009,
+     899
+    ],
+    "conf": 0.977
+   },
+   {
+    "text": "10.07.2011",
+    "bbox": [
+     354,
+     899,
+     474,
+     927
+    ],
+    "conf": 0.944
+   },
+   {
+    "text": "EWLU4586323",
+    "bbox": [
+     153,
+     928,
+     338,
+     955
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "SHIPPED ON BOARD",
+    "bbox": [
+     489,
+     956,
+     835,
+     993
+    ],
+    "conf": 0.986
+   },
+   {
+    "text": "PARTICULARS FURNISHED BY THE MERCHANT",
+    "bbox": [
+     397,
+     1023,
+     924,
+     1048
+    ],
+    "conf": 0.97
+   },
+   {
+    "text": "Received by the Carrier from tihe Shipper in agpasem good erder and condiden (anless otherwise seted berein) tie total",
+    "bbox": [
+     138,
+     1053,
+     1183,
+     1082
+    ],
+    "conf": 0.883
+   },
+   {
+    "text": "member or qantiyof Consinersor cher peckaget or anitsemameraed sbee and id bye Shipperto comain the Coodtpecied",
+    "bbox": [
+     138,
+     1080,
+     1182,
+     1103
+    ],
+    "conf": 0.705
+   },
+   {
+    "text": "aboee weigit, quntity, coests, oeditien, quaity and waloe unkcsewn) for Cariat, subject so adli the terms and condkions heseef",
+    "bbox": [
+     137,
+     1101,
+     1184,
+     1127
+    ],
+    "conf": 0.815
+   },
+   {
+    "text": "(INCUUDNC THE TERMIS AND CONDITONSON THE REVERSE HEREOF AND THE TERNIS AND CONDITIONS OF THE",
+    "bbox": [
+     138,
+     1122,
+     1184,
+     1147
+    ],
+    "conf": 0.907
+   },
+   {
+    "text": "CAFRIERS APPLICABLETARIFF) from the Pace cf Receipt or the Pon of Lceding.wicheveris appicable to the Pert of",
+    "bbox": [
+     138,
+     1145,
+     1184,
+     1168
+    ],
+    "conf": 0.832
+   },
+   {
+    "text": "DEscharge er the Place ef Delivery. wtichever is applicable. Eefore the Carrier arranges delivery ef te Coods one original Bil ef",
+    "bbox": [
+     137,
+     1167,
+     1184,
+     1192
+    ],
+    "conf": 0.893
+   },
+   {
+    "text": "Lading, daly endorsed, mus be surendered by tte Merchant to the Carier at the Pon of Discharge or at somie ether locankon",
+    "bbox": [
+     137,
+     1188,
+     1182,
+     1213
+    ],
+    "conf": 0.825
+   },
+   {
+    "text": "acoeptable to the Carrier. In accepeing this Bit of Lading the mercham expmestly accepts and agnees So al its terms and conditions",
+    "bbox": [
+     137,
+     1211,
+     1183,
+     1237
+    ],
+    "conf": 0.853
+   },
+   {
+    "text": "whether prirted,sanged or writes,or ctherwite incorporaed, seesithstanding te sen-signitg df this Bil ef Lading by the",
+    "bbox": [
+     137,
+     1233,
+     1184,
+     1258
+    ],
+    "conf": 0.77
+   },
+   {
+    "text": "Merchaet",
+    "bbox": [
+     135,
+     1254,
+     222,
+     1280
+    ],
+    "conf": 0.832
+   },
+   {
+    "text": "FOR OTHER TERMS AND CONDITIONS SEE REVERSE SIDE",
+    "bbox": [
+     399,
+     1300,
+     922,
+     1320
+    ],
+    "conf": 0.964
+   },
+   {
+    "text": "Freight details, charges etc:",
+    "bbox": [
+     137,
+     1322,
+     406,
+     1352
+    ],
+    "conf": 0.934
+   },
+   {
+    "text": "N WITNESS WHEREOF Ihe Mau or Ae oT uIdss a sTImed 1e",
+    "bbox": [
+     630,
+     1334,
+     1183,
+     1354
+    ],
+    "conf": 0.647
+   },
+   {
+    "text": "3",
+    "bbox": [
+     668,
+     1354,
+     685,
+     1376
+    ],
+    "conf": 0.995
+   },
+   {
+    "text": "Bith ef Ladng. dit of ites erer and de,ore ef wtkeh being",
+    "bbox": [
+     741,
+     1356,
+     1181,
+     1378
+    ],
+    "conf": 0.683
+   },
+   {
+    "text": "FREIGHT PAID",
+    "bbox": [
+     191,
+     1373,
+     401,
+     1401
+    ],
+    "conf": 0.973
+   },
+   {
+    "text": "aocompshed. he ehelsesnd woid",
+    "bbox": [
+     631,
+     1379,
+     909,
+     1399
+    ],
+    "conf": 0.679
+   },
+   {
+    "text": "At..Yokohama, Japan..On 9September2011",
+    "bbox": [
+     632,
+     1439,
+     1123,
+     1463
+    ],
+    "conf": 0.897
+   },
+   {
+    "text": "BY…",
+    "bbox": [
+     628,
+     1491,
+     697,
+     1519
+    ],
+    "conf": 0.857
+   },
+   {
+    "text": "xYZCompany asAgents",
+    "bbox": [
+     717,
+     1490,
+     1026,
+     1520
+    ],
+    "conf": 0.919
+   },
+   {
+    "text": "tor the Carrier",
+    "bbox": [
+     784,
+     1521,
+     950,
+     1548
+    ],
+    "conf": 0.896
+   },
+   {
+    "text": "Kimsu Takamaea",
+    "bbox": [
+     740,
+     1548,
+     978,
+     1582
+    ],
+    "conf": 0.892
+   }
+  ]
+ }
+}

@@ -1,0 +1,166 @@
+import { withTenant, type Tx } from '@marsa/db';
+import { audit, dbEntitlements, DOC_TYPE_LABEL, normaliseCommercial, type AliasResolver, type DeadlineKind, type DocType, type Requirement, type RequirementContext } from '@marsa/kernel';
+import { resolveRequirements } from '@marsa/module-requirements';
+import type { Deps } from '../deps.ts';
+import { effectiveRules } from '../settings/settings.ts';
+import { evaluate, type Candidate, type Outcome, type Snapshot, type SnapshotDocument, type SnapshotField } from './engine.ts';
+
+export interface ReconcileSummary {
+  opened: string[];
+  reopened: string[];
+  resolved: string[];
+  unchanged: number;
+  suppressed: number;
+}
+
+/**
+ * reconcile(shipmentId) — SPEC §5.4 execution loop. One transaction: the snapshot read, the
+ * delta against stored findings, and the cadence cancellation for resolved findings all commit
+ * together or not at all. The shipment row is locked so concurrent reconciles serialise.
+ */
+export async function reconcileShipment(deps: Deps, tenantId: string, shipmentId: string): Promise<ReconcileSummary> {
+  return withTenant(deps.db, tenantId, async (tx) => {
+    const ship = (await tx.query(`SELECT * FROM shipment WHERE id = $1 FOR UPDATE`, [shipmentId])).rows[0];
+    if (!ship) throw new Error(`shipment ${shipmentId} not found`);
+    const snap = await loadSnapshot(tx, deps, tenantId, ship);
+    const outcomes = evaluate(await effectiveRules(tx, deps.rules), snap);
+    return applyDelta(tx, shipmentId, ship.is_retrospective, outcomes);
+  });
+}
+
+export async function loadSnapshot(tx: Tx, deps: Deps, tenantId: string, ship: Record<string, any>): Promise<Snapshot> {
+  // Newest document per type; only documents whose extraction has run (applied or in review).
+  const docs = (await tx.query(
+    `SELECT DISTINCT ON (d.doc_type) d.id, d.doc_type, v.id AS version_id
+     FROM document d
+     JOIN LATERAL (SELECT id, created_at FROM document_version WHERE document_id = d.id ORDER BY version_no DESC LIMIT 1) v ON true
+     WHERE d.shipment_id = $1 AND d.doc_type IS NOT NULL AND d.status IN ('applied', 'review')
+     ORDER BY d.doc_type, v.created_at DESC`, [ship.id])).rows;
+  const documents: SnapshotDocument[] = docs.map((d) => ({ id: d.id, docType: d.doc_type, versionId: d.version_id }));
+  const byVersion = new Map(docs.map((d) => [d.version_id, d]));
+
+  const fieldRows = documents.length === 0 ? [] : (await tx.query(
+    `SELECT f.id, f.document_version_id, f.path, f.value_raw, f.value_norm, f.confidence, f.page, f.bbox,
+            COALESCE(json_object_agg(vr.verifier_id, json_build_object('s', vr.status, 'd', vr.detail))
+                     FILTER (WHERE vr.verifier_id IS NOT NULL), '{}') AS ver
+     FROM extracted_field f LEFT JOIN verification_result vr ON vr.extracted_field_id = f.id
+     WHERE f.document_version_id = ANY($1) AND f.superseded_at IS NULL
+     GROUP BY f.id`, [documents.map((d) => d.versionId)])).rows;
+  const fields: SnapshotField[] = fieldRows.map((f) => {
+    const d = byVersion.get(f.document_version_id)!;
+    const ver = f.ver as Record<string, { s: SnapshotField['verifications'][string]; d: string | null }>;
+    return {
+      id: f.id, documentId: d.id, docType: d.doc_type as DocType, path: f.path, raw: f.value_raw, norm: f.value_norm,
+      confidence: f.confidence, page: f.page, bbox: f.bbox,
+      verifications: Object.fromEntries(Object.entries(ver).map(([k, v]) => [k, v.s])),
+      verificationDetail: Object.fromEntries(Object.entries(ver).map(([k, v]) => [k, v.d ?? undefined])),
+    };
+  });
+
+  const deadlines: Snapshot['deadlines'] = {};
+  for (const r of (await tx.query(`SELECT kind, due_at, timezone FROM deadline WHERE shipment_id = $1`, [ship.id])).rows) {
+    deadlines[r.kind as DeadlineKind] = { dueAt: r.due_at, timezone: r.timezone };
+  }
+
+  const disabledRules = new Set((await tx.query<{ rule_id: string }>(
+    `SELECT rule_id FROM rule_tenant_state WHERE disabled`)).rows.map((r) => r.rule_id));
+
+  return {
+    shipmentId: ship.id, documents, fields, deadlines, disabledRules, now: deps.now(),
+    requirements: await requirementsFor(tx, tenantId, ship),
+    aliases: await aliasResolver(tx),
+  };
+}
+
+/** Module 1 when licensed; otherwise the tenant's static lane checklist (SPEC §2 — both paths). */
+export async function requirementsFor(tx: Tx, tenantId: string, ship: Record<string, any>): Promise<Requirement[] | null> {
+  if (!ship.direction) return null;
+  const ctx: RequirementContext = {
+    tenantId, direction: ship.direction, mode: ship.mode, originCountry: ship.origin_country,
+    destinationCountry: ship.destination_country, isFreeZone: ship.is_free_zone,
+  };
+  if (await dbEntitlements(tx).has('requirements')) return resolveRequirements(ctx);
+  const r = await tx.query<{ doc_types: string[] }>(
+    `SELECT doc_types FROM lane_checklist
+     WHERE direction = $1 AND (origin_country IS NULL OR origin_country = $2)
+       AND (destination_country IS NULL OR destination_country = $3) AND (mode IS NULL OR mode = $4)
+     ORDER BY (origin_country IS NOT NULL)::int + (destination_country IS NOT NULL)::int + (mode IS NOT NULL)::int DESC
+     LIMIT 1`, [ship.direction, ship.origin_country, ship.destination_country, ship.mode]);
+  if (!r.rows[0]) return [];
+  return r.rows[0].doc_types.map((t) => ({
+    key: t, label: DOC_TYPE_LABEL[t as DocType] ?? t, satisfiedBy: [t as DocType],
+    basis: 'tenant trade-lane checklist', source: 'lane_checklist' as const,
+  }));
+}
+
+async function aliasResolver(tx: Tx): Promise<AliasResolver> {
+  const rows = (await tx.query<{ normalised: string; party_id: string }>(
+    `SELECT normalised, party_id FROM entity_alias WHERE confirmed_at IS NOT NULL`)).rows;
+  const map = new Map<string, string[]>();
+  for (const r of rows) (map.get(r.normalised) ?? map.set(r.normalised, []).get(r.normalised)!).push(r.party_id);
+  return { partiesFor: (n) => map.get(normaliseCommercial(n)) ?? [] };
+}
+
+async function applyDelta(tx: Tx, shipmentId: string, retrospective: boolean, outcomes: Outcome[]): Promise<ReconcileSummary> {
+  const summary: ReconcileSummary = { opened: [], reopened: [], resolved: [], unchanged: 0, suppressed: 0 };
+  const existing = (await tx.query(`SELECT id, rule_id, subject_key, fingerprint, state FROM finding WHERE shipment_id = $1`, [shipmentId])).rows;
+  const byFp = new Map(existing.map((f) => [f.fingerprint, f]));
+  const outcomeBySubject = new Map(outcomes.map((o) => [`${o.ruleId}\u0000${o.subjectKey}`, o]));
+
+  // 1. close open findings whose subject now evaluates as satisfied, or whose values changed
+  for (const f of existing.filter((x) => x.state === 'open')) {
+    const o = outcomeBySubject.get(`${f.rule_id}\u0000${f.subject_key}`);
+    const satisfied = o?.status === 'satisfied';
+    const superseded = o?.status === 'finding' && o.candidate.fingerprint !== f.fingerprint;
+    if (!satisfied && !superseded) continue; // skipped / suppressed / rule disabled: leave it open
+    await tx.query(
+      `UPDATE finding SET state = 'resolved', closed_at = now(), state_changed_by = 'system:reconcile', state_note = $2 WHERE id = $1`,
+      [f.id, satisfied ? 'documents now agree' : 'superseded: the values changed']);
+    // Same transaction: no chase may fire for a finding that no longer exists (SPEC §5.4).
+    await tx.query(`UPDATE scheduled_action SET state = 'cancelled' WHERE state = 'scheduled' AND payload->>'finding_id' = $1`, [f.id]);
+    await audit(tx, { actor: 'system:reconcile', action: 'finding.resolved', entity: 'finding', entityId: f.id, data: { reason: satisfied ? 'satisfied' : 'superseded' } });
+    summary.resolved.push(f.id);
+  }
+
+  // 2. insert new candidates; reopen ones the system had closed; leave human verdicts alone
+  for (const o of outcomes) {
+    if (o.status === 'suppressed') {
+      summary.suppressed++;
+      await tx.query(
+        `INSERT INTO suppressed_candidate (tenant_id, shipment_id, rule_id, fingerprint, reason, min_confidence, detail)
+         VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6)
+         ON CONFLICT (shipment_id, fingerprint) DO UPDATE SET last_seen_at = now(), min_confidence = EXCLUDED.min_confidence`,
+        [shipmentId, o.ruleId, o.fingerprint, o.reason, o.minConfidence, JSON.stringify(o.detail)]);
+      continue;
+    }
+    if (o.status !== 'finding') continue;
+    const c = o.candidate;
+    const prior = byFp.get(c.fingerprint);
+    if (!prior) {
+      const id = await insertFinding(tx, shipmentId, retrospective, c);
+      summary.opened.push(id);
+    } else if (prior.state === 'resolved' && summary.resolved.includes(prior.id) === false) {
+      await tx.query(`UPDATE finding SET state = 'open', closed_at = NULL, state_changed_by = 'system:reconcile', state_note = 'discrepancy returned' WHERE id = $1`, [prior.id]);
+      await audit(tx, { actor: 'system:reconcile', action: 'finding.reopened', entity: 'finding', entityId: prior.id });
+      summary.reopened.push(prior.id);
+    } else {
+      summary.unchanged++; // open: do not re-notify. accepted/waived/false_positive: a human decided.
+    }
+  }
+  await audit(tx, { actor: 'system:reconcile', action: 'shipment.reconciled', entity: 'shipment', entityId: shipmentId, data: { ...summary } });
+  return summary;
+}
+
+async function insertFinding(tx: Tx, shipmentId: string, retrospective: boolean, c: Candidate): Promise<string> {
+  const r = await tx.query<{ id: string }>(
+    `INSERT INTO finding (tenant_id, shipment_id, rule_id, rule_version, fingerprint, severity, mode, field_path, subject_key,
+       subject_document_id, title, detail, owner_party_role, owner_contact_role, deadline_at, deadline_basis, cost_qar, evidence)
+     VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+     RETURNING id`,
+    [shipmentId, c.ruleId, c.ruleVersion, c.fingerprint, c.severity, retrospective ? 'retrospective' : 'live', c.fieldPath,
+      c.subjectKey, c.subjectDocumentId, c.title, c.detail, c.ownerPartyRole, c.ownerContactRole, c.deadlineAt,
+      c.deadlineBasis, c.costQar, JSON.stringify(c.evidence)]);
+  const id = r.rows[0]!.id;
+  await audit(tx, { actor: 'system:reconcile', action: 'finding.opened', entity: 'finding', entityId: id, data: { rule: c.ruleId, subject: c.subjectKey, title: c.title } });
+  return id;
+}

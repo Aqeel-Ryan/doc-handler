@@ -1,0 +1,140 @@
+import { withTenant, type Tx } from '@marsa/db';
+import { audit, DocType, familyOf, fieldTypeOf, inferDateOrder, isCriticalPath, normaliseValue } from '@marsa/kernel';
+import type { Deps } from '../deps.ts';
+import { applyToShipment } from './apply.ts';
+import { currentFields, runVerifiers, shipmentContext } from './run.ts';
+import { gate } from './postprocess.ts';
+
+export class ReviewError extends Error {}
+
+export interface FieldDecision {
+  path: string;
+  /** Omit to confirm the extracted value as-is; provide to correct it. null removes the field. */
+  value?: string | null;
+}
+
+/**
+ * A reviewer confirms or corrects fields. Each decision writes a new human-sourced row at
+ * confidence 1.0 and supersedes the old one (history kept). Then verify, apply, gate and
+ * reconcile again — a human-confirmed field is what lets a suppressed rule speak.
+ */
+export async function submitFieldReview(deps: Deps, tenantId: string, documentId: string, decisions: FieldDecision[], actor: string) {
+  const shipmentId = await withTenant(deps.db, tenantId, async (tx) => {
+    const doc = (await tx.query(
+      `SELECT d.id, d.doc_type, d.shipment_id, v.id AS version_id FROM document d
+       JOIN LATERAL (SELECT id FROM document_version WHERE document_id = d.id ORDER BY version_no DESC LIMIT 1) v ON true
+       WHERE d.id = $1 FOR UPDATE OF d`, [documentId])).rows[0];
+    if (!doc) throw new ReviewError('document not found');
+    if (!doc.doc_type) throw new ReviewError('document type must be set before fields can be reviewed');
+
+    const existing = await currentFields(tx, doc.version_id);
+    const dateRaws = existing.filter((f) => f.type === 'date' || f.type === 'datetime').map((f) => f.raw ?? '');
+
+    for (const d of decisions) {
+      const type = fieldTypeOf(d.path);
+      if (!type) throw new ReviewError(`unknown field ${d.path}`);
+      const old = existing.find((f) => f.path === d.path);
+      const raw = d.value === undefined ? old?.raw ?? null : d.value;
+      let norm = null;
+      if (raw !== null) {
+        const order = inferDateOrder([...dateRaws, raw], 'DMY').order;
+        const parsed = normaliseValue(type, raw, { dateOrder: order });
+        if (!parsed.ok) throw new ReviewError(`${d.path}: ${parsed.error}`);
+        norm = parsed.value;
+      }
+      const prev = old ? (await tx.query(`SELECT page, bbox, block_ids FROM extracted_field WHERE id = $1`, [old.id])).rows[0] : null;
+      if (old) await tx.query(`UPDATE extracted_field SET superseded_at = now() WHERE id = $1`, [old.id]);
+      if (raw === null) {
+        await audit(tx, { actor, action: 'field.removed', entity: 'extracted_field', entityId: old?.id ?? null, data: { path: d.path } });
+        continue;
+      }
+      const ins = await tx.query<{ id: string }>(
+        `INSERT INTO extracted_field (tenant_id, document_version_id, extraction_id, path, value_raw, value_norm, value_type,
+           confidence, confidence_reasons, page, bbox, block_ids, source, is_critical)
+         VALUES (app_current_tenant(), $1, NULL, $2, $3, $4, $5, 1, $6, $7, $8, $9, 'human', $10) RETURNING id`,
+        [doc.version_id, d.path, raw, JSON.stringify(norm), type,
+          JSON.stringify([d.value === undefined ? `confirmed by ${actor}` : `corrected by ${actor}`]),
+          d.value === undefined ? prev?.page ?? null : null,
+          d.value === undefined && prev?.bbox ? JSON.stringify(prev.bbox) : null,
+          d.value === undefined ? prev?.block_ids ?? [] : [], isCriticalPath(d.path)]);
+      if (old) await tx.query(`UPDATE extracted_field SET superseded_by = $2 WHERE id = $1`, [old.id, ins.rows[0]!.id]);
+      await audit(tx, {
+        actor, action: d.value === undefined ? 'field.confirmed' : 'field.corrected', entity: 'extracted_field', entityId: ins.rows[0]!.id,
+        data: { path: d.path, from: old?.raw ?? null, to: raw },
+      });
+    }
+
+    await reapply(tx, deps, tenantId, { id: documentId, docType: doc.doc_type, shipmentId: doc.shipment_id, versionId: doc.version_id }, actor);
+    return doc.shipment_id as string;
+  });
+  await deps.queue.enqueue({ type: 'reconcile', tenantId, shipmentId });
+  return { shipmentId };
+}
+
+/**
+ * After a person acts on a document: re-verify, apply to the shipment, and re-gate on the current
+ * rows. Applied only when no subtype choice is still open.
+ */
+async function reapply(tx: Tx, deps: Deps, tenantId: string, doc: { id: string; docType: DocType; shipmentId: string; versionId: string }, actor: string) {
+  const ctx = await shipmentContext(tx, tenantId, doc.shipmentId, deps.now());
+  await runVerifiers(tx, deps, doc.docType, doc.versionId, ctx);
+  const current = await currentFields(tx, doc.versionId);
+  await applyToShipment(tx, deps.ref, { shipmentId: doc.shipmentId, docType: doc.docType, documentId: doc.id, fields: current, layout: null });
+  const g = gate(current.map((f) => ({ path: f.path, confidence: f.confidence, critical: f.critical, reasons: [] })));
+  if (g.autoApply) {
+    await tx.query(
+      `UPDATE review_task SET state = 'done', completed_at = now(), completed_by = $2
+       WHERE document_id = $1 AND kind = 'extraction_review' AND state = 'open'`, [doc.id, actor]);
+    await tx.query(
+      `UPDATE document SET status = 'applied', status_detail = NULL WHERE id = $1
+         AND NOT EXISTS (SELECT 1 FROM review_task WHERE document_id = $1 AND kind = 'subtype_choice' AND state = 'open')`, [doc.id]);
+  }
+}
+
+/**
+ * One-click draft vs final (DECISIONS.md D-25). The document was already extracted under its
+ * family's shared field catalogue, so nothing is re-read: the type is set, the choice closed, and
+ * the document applied to the shipment and reconciled like any other.
+ */
+export async function chooseDocumentSubtype(deps: Deps, tenantId: string, documentId: string, docType: string, actor: string) {
+  const dt = DocType.parse(docType);
+  const shipmentId = await withTenant(deps.db, tenantId, async (tx) => {
+    const doc = (await tx.query(
+      `SELECT d.id, d.doc_type, d.doc_family, d.shipment_id, v.id AS version_id FROM document d
+       JOIN LATERAL (SELECT id FROM document_version WHERE document_id = d.id ORDER BY version_no DESC LIMIT 1) v ON true
+       WHERE d.id = $1 FOR UPDATE OF d`, [documentId])).rows[0];
+    if (!doc) throw new ReviewError('document not found');
+    if (!doc.doc_family || familyOf(dt) !== doc.doc_family) throw new ReviewError(`${dt} is not a choice for this document`);
+    await tx.query(`UPDATE document SET doc_type = $2, doc_type_source = 'human_triage', doc_type_confidence = 1 WHERE id = $1`, [documentId, dt]);
+    await tx.query(
+      `UPDATE review_task SET state = 'done', completed_at = now(), completed_by = $2
+       WHERE document_id = $1 AND kind = 'subtype_choice' AND state = 'open'`, [documentId, actor]);
+    await audit(tx, { actor, action: 'document.subtype_chosen', entity: 'document', entityId: documentId, data: { family: doc.doc_family, from: doc.doc_type, to: dt } });
+    await reapply(tx, deps, tenantId, { id: documentId, docType: dt, shipmentId: doc.shipment_id, versionId: doc.version_id }, actor);
+    return doc.shipment_id as string;
+  });
+  await deps.queue.enqueue({ type: 'reconcile', tenantId, shipmentId });
+  return { shipmentId, docType: dt };
+}
+
+/** Human triage of the document type; re-runs extraction on the latest version. */
+export async function setDocumentType(deps: Deps, tenantId: string, documentId: string, docType: string, actor: string) {
+  const dt = DocType.parse(docType);
+  const versionId = await withTenant(deps.db, tenantId, async (tx) => {
+    const d = (await tx.query(`SELECT id, doc_type FROM document WHERE id = $1 FOR UPDATE`, [documentId])).rows[0];
+    if (!d) throw new ReviewError('document not found');
+    await tx.query(`UPDATE document SET doc_type = $2, doc_type_source = 'human_triage', doc_type_confidence = 1, status = 'received' WHERE id = $1`, [documentId, dt]);
+    await tx.query(`UPDATE review_task SET state = 'done', completed_at = now(), completed_by = $2 WHERE document_id = $1 AND kind = 'classification_triage' AND state = 'open'`, [documentId, actor]);
+    await audit(tx, { actor, action: 'document.type_set', entity: 'document', entityId: documentId, data: { from: d.doc_type, to: dt } });
+    return (await tx.query(`SELECT id FROM document_version WHERE document_id = $1 ORDER BY version_no DESC LIMIT 1`, [documentId])).rows[0].id as string;
+  });
+  await deps.queue.enqueue({ type: 'extract', tenantId, documentVersionId: versionId });
+}
+
+export async function completeTask(deps: Deps, tenantId: string, taskId: string, actor: string, note?: string) {
+  return withTenant(deps.db, tenantId, async (tx) => {
+    const r = await tx.query(`UPDATE review_task SET state = 'done', completed_at = now(), completed_by = $2 WHERE id = $1 AND state = 'open' RETURNING document_id, kind`, [taskId, actor]);
+    if (r.rows[0]) await audit(tx, { actor, action: 'review_task.completed', entity: 'review_task', entityId: taskId, data: { note, kind: r.rows[0].kind } });
+    return r.rowCount === 1;
+  });
+}

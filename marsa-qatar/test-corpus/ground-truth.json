@@ -1,0 +1,113 @@
+{
+  "source": "Reconstructed around a REAL bill of lading supplied by the user (Globelink GPUSHMDA2600191). The B/L fields below are transcribed from that document; all other documents were generated to match it.",
+  "bl_no": "GPUSHMDA2600191",
+  "nvocc": "GLOBELINK OCEAN LINE",
+  "shipper_name": "KAPAS CO., LTD.",
+  "consignee_name": "ARGUS MIDDLE EAST W.L.L",
+  "notify": "SAME AS CONSIGNEE",
+  "vessel": "TS SHANGHAI",
+  "voyage": "2518W",
+  "place_of_receipt": "BUSAN, KOREA",
+  "pol": "BUSAN, KOREA",
+  "pol_code": "KRPUS",
+  "pod": "DUBAI (JEBEL ALI)",
+  "pod_code": "AEJEA",
+  "place_of_delivery": "HAMAD",
+  "service": "CFS/CFS",
+  "freight_terms": "FREIGHT COLLECT",
+  "container_no": "KOCU4905694",
+  "seal_no": "25H0346971",
+  "container_type": "40HC",
+  "package_count": 1,
+  "package_type": "PALLET",
+  "gross_weight_kg": 171.0,
+  "net_weight_kg": 158.4,
+  "volume_cbm": 2.141,
+  "goods_description": "PARTS FOR MOTOR VEHICLES",
+  "part_reference": "KAPAS-5004",
+  "hs_code": "8708.99",
+  "marks_and_numbers": [
+    "DOHA",
+    "QATAR",
+    "W/NO:",
+    "KW260109 01",
+    "MADE IN KOREA"
+  ],
+  "country_of_origin": "REPUBLIC OF KOREA",
+  "shipped_on_board": "2026-01-17",
+  "place_of_issue": "SEOUL, KOREA",
+  "date_of_issue": "2026-01-17",
+  "number_of_originals": 0,
+  "surrender_note": "ORIGINAL B/L SURRENDERED IN SEOUL, KOREA",
+  "booking_no": "GLKPUS2600191",
+  "si_cutoff": "2026-01-15 12:00",
+  "cfs_cutoff": "2026-01-15 17:00",
+  "vgm_cutoff": "2026-01-15 14:00",
+  "etd": "2026-01-17",
+  "eta_pod": "2026-02-04",
+  "eta_final": "2026-02-10",
+  "last_free_day": "2026-02-17",
+  "invoice_no": "KPS-2600191",
+  "invoice_value_usd": 4850.0,
+  "invoice_currency": "USD",
+  "invoice_lines": [
+    {
+      "ref": "KAPAS-5004",
+      "desc": "BLOWER MOTOR ASSEMBLY, HVAC, 12V",
+      "qty": 40,
+      "unit": "PCS",
+      "price": 62.0,
+      "amount": 2480.0
+    },
+    {
+      "ref": "KAPAS-5011",
+      "desc": "EVAPORATOR CORE, A/C UNIT",
+      "qty": 25,
+      "unit": "PCS",
+      "price": 48.0,
+      "amount": 1200.0
+    },
+    {
+      "ref": "KAPAS-5023",
+      "desc": "EXPANSION VALVE, BLOCK TYPE",
+      "qty": 60,
+      "unit": "PCS",
+      "price": 19.5,
+      "amount": 1170.0
+    }
+  ],
+  "coo_no": "KCCI-2026-0110847",
+  "expected_findings": [
+    {
+      "rule": "R6 gross_weight",
+      "document": "05_packing_list",
+      "detail": "Packing list gross 176.500 KGS against 171.000 KGS on the B/L, CFS receipt, invoice and SI. 3.2% \u2014 outside the 0.5% tolerance.",
+      "severity": "blocking"
+    },
+    {
+      "rule": "R8 volume_cbm",
+      "document": "05_packing_list",
+      "detail": "Packing list measurement 2.410 CBM against 2.141 CBM everywhere else. A digit transposition. On an LCL shipment freight is charged on volume, so this one is billed wrong as well as declared wrong.",
+      "severity": "blocking"
+    },
+    {
+      "rule": "R4 hs_code",
+      "document": "03_commercial_invoice",
+      "detail": "Commercial invoice shows HS 8708.29 against 8708.99 on the B/L, SI and customs declaration.",
+      "severity": "blocking"
+    },
+    {
+      "rule": "R7 container_check_digit",
+      "document": "10_arrival_notice",
+      "detail": "Arrival notice shows KOCU4905697. The correct ISO 6346 check digit for KOCU490569 is 4, as on the B/L. A 7 is invalid.",
+      "severity": "blocking"
+    }
+  ],
+  "deliberate_non_findings": [
+    {
+      "field": "consignee_name",
+      "document": "09_certificate_of_origin",
+      "detail": "Certificate of origin reads 'ARGUS MIDDLE EAST WLL' against 'ARGUS MIDDLE EAST W.L.L' on the B/L. This is a legal-form punctuation variant and must NOT be raised as a finding. If your system flags it, your name normalisation is too strict and it will generate false positives on every file."
+    }
+  ]
+}
