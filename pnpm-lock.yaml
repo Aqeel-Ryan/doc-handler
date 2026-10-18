@@ -41,6 +41,9 @@ importers:
       '@marsa/module-consistency':
         specifier: workspace:*
         version: link:../../packages/module-consistency
+      '@marsa/module-requirements':
+        specifier: workspace:*
+        version: link:../../packages/module-requirements
       '@nestjs/common':
         specifier: 10.4.15
         version: 10.4.15(reflect-metadata@0.2.2)(rxjs@7.8.1)

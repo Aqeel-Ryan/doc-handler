@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { api, lang, t } from '@/lib/api';
 import { DEADLINE_LABEL, DEADLINE_LABEL_AR, DOC_LABEL, ROLE_LABEL, fmtInZone, relHours } from '@/lib/format';
 import { fill, type Dict } from '@/lib/i18n';
-import type { ShipmentFile, ShipmentFinding } from '@/lib/types';
+import type { ShipmentFile, ShipmentFinding, TariffLookupResult } from '@/lib/types';
 import { ProvenanceProvider } from '@/components/Provenance';
 import { SummaryValue } from '@/components/SummaryValue';
 import { Upload } from '@/components/Upload';
@@ -11,6 +11,8 @@ import { AutoRefresh } from '@/components/shipment/AutoRefresh';
 import { DraftMessage } from '@/components/shipment/DraftMessage';
 import { FindingPanel } from '@/components/shipment/FindingPanel';
 import { ShipmentActions } from '@/components/shipment/ShipmentActions';
+import { TariffLine } from '@/components/shipment/TariffLine';
+import { TariffLookupAny } from '@/components/shipment/TariffLookupAny';
 
 /** Shipment view, arranged as marsa-demo.html: header, cut-off strip, documents | reference + findings. */
 export default async function ShipmentPage({ params }: { params: Promise<{ id: string }> }) {
@@ -144,6 +146,8 @@ export default async function ShipmentPage({ params }: { params: Promise<{ id: s
               </div>
             </div>
 
+            <TariffSection data={data} d={d} />
+
             {open.map((f) => (
               <div key={f.id}>
                 <FindingPanel f={f} d={d} />
@@ -164,6 +168,50 @@ export default async function ShipmentPage({ params }: { params: Promise<{ id: s
 }
 
 type Doc = ShipmentFile['documents'][number];
+
+/** Every HS code read from the shipment's documents, looked up in the tariff as printed. */
+async function TariffSection({ data, d }: { data: ShipmentFile; d: Dict }) {
+  const sources = new Map<string, Set<string>>();
+  for (const doc of data.documents) {
+    for (const f of doc.fields) {
+      if (!f.path.startsWith('cargo.hs_codes') || !f.value_raw?.trim()) continue;
+      const raw = f.value_raw.trim();
+      if (!sources.has(raw)) sources.set(raw, new Set());
+      sources.get(raw)!.add(doc.doc_type ? DOC_LABEL[doc.doc_type] ?? doc.label : doc.filename);
+    }
+  }
+  const looked = await Promise.all([...sources].map(async ([raw, docs]) => ({
+    raw, docs,
+    r: await api<TariffLookupResult>(`/customs-lookup/${encodeURIComponent(raw)}`).catch(() => null),
+  })));
+  // Codes printed differently (dots, spaces) that resolve to the same line are shown once.
+  const lines = new Map<string, { raws: Set<string>; docs: Set<string>; r: TariffLookupResult | null }>();
+  for (const x of looked) {
+    const key = x.r?.code12 ?? `raw:${x.raw}`;
+    const cur = lines.get(key) ?? { raws: new Set<string>(), docs: new Set<string>(), r: x.r };
+    cur.raws.add(x.raw);
+    x.docs.forEach((doc) => cur.docs.add(doc));
+    lines.set(key, cur);
+  }
+
+  return (
+    <div className="summary tariff">
+      <div className="summary-head"><b>{d.tariffLookup}</b><span>{d.tariffSource}</span></div>
+      {lines.size === 0 && <div className="empty" style={{ padding: 16 }}>{d.tariffNoCodes}</div>}
+      {[...lines.values()].map((x) => (
+        <div key={[...x.raws].join('|')} className="tariff-line">
+          <div className="tariff-code">
+            <b className="mono">{[...x.raws].join(' · ')}</b>
+            {x.r && <span className={`pill ${x.r.status === 'found' ? 'ok' : 'flag'}`}>{x.r.status === 'found' ? d.tariffFound : d.tariffNotFound}</span>}
+            <span className="src">{fill(d.tariffOn, { docs: [...x.docs].join(', ').toLowerCase() })}</span>
+          </div>
+          {x.r ? <TariffLine r={x.r} d={d} /> : <div className="tariff-nf" style={{ color: 'var(--danger)' }}>{d.tariffError}</div>}
+        </div>
+      ))}
+      <TariffLookupAny d={d} />
+    </div>
+  );
+}
 
 function DocCard({ doc, data, d }: { doc: Doc; data: ShipmentFile; d: Dict }) {
   const flagged = data.findings.filter((f) => f.state === 'open' && f.subject_document_id === doc.id).length;

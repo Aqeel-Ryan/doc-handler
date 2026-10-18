@@ -29,6 +29,11 @@ const en = {
   blNo: 'B/L no.', retrospective: 'Retrospective audit (never messages anyone)', showArchived: 'Show archived', showActive: 'Show active',
   enterReference: 'Enter a reference first.', none: '—', newShort: '+ New', documentFindings: 'Findings on this document',
   hsDisclaimer: 'Checks that HS codes are well-formed and consistent across documents. It does not determine whether a code is the right classification for the goods.',
+  tariffLookup: 'Tariff lookup', tariffSource: 'As printed in the GCC tariff', tariffNoCodes: 'No HS codes read from this shipment\'s documents yet.',
+  tariffOn: 'on {docs}', tariffFound: 'found', tariffNotFound: 'not found', tariffDescription: 'Description', tariffHierarchy: 'Hierarchy',
+  tariffDutyPrinted: 'Duty (printed)', tariffDutyPercent: 'Duty %', tariffProhibited: 'Prohibited', tariffSpecial: 'Special goods',
+  tariffUnitAmount: 'Unit amount', tariffPage: 'Tariff page', tariffLookupAny: 'Look up another code',
+  tariffCodePlaceholder: '12-digit code', tariffLookupBtn: 'Look up', tariffError: 'Lookup failed',
 };
 const ar: typeof en = {
   today: 'اليوم', shipments: 'الشحنات', settings: 'الإعدادات', review: 'المراجعة', language: 'English',
@@ -59,6 +64,11 @@ const ar: typeof en = {
   blNo: 'رقم بوليصة الشحن', retrospective: 'تدقيق بأثر رجعي (لا يراسل أحداً)', showArchived: 'عرض المؤرشفة', showActive: 'عرض النشطة',
   enterReference: 'أدخل المرجع أولاً.', none: '—', newShort: '+ جديد', documentFindings: 'ملاحظات هذا المستند',
   hsDisclaimer: 'يتحقق من صحة صيغة رموز النظام المنسق وتطابقها بين المستندات، ولا يحدد ما إذا كان الرمز هو التصنيف الصحيح للبضاعة.',
+  tariffLookup: 'البحث في التعرفة', tariffSource: 'كما ورد في التعرفة الجمركية الخليجية', tariffNoCodes: 'لم تُقرأ رموز النظام المنسق من مستندات هذه الشحنة بعد.',
+  tariffOn: 'في {docs}', tariffFound: 'موجود', tariffNotFound: 'غير موجود', tariffDescription: 'الوصف', tariffHierarchy: 'التسلسل',
+  tariffDutyPrinted: 'الرسم (كما ورد)', tariffDutyPercent: 'نسبة الرسم', tariffProhibited: 'ممنوع', tariffSpecial: 'سلع خاصة',
+  tariffUnitAmount: 'مبلغ الوحدة', tariffPage: 'صفحة التعرفة', tariffLookupAny: 'البحث عن رمز آخر',
+  tariffCodePlaceholder: 'رمز من ١٢ رقماً', tariffLookupBtn: 'بحث', tariffError: 'تعذّر البحث',
 };
 export const dict = { en, ar };
 export type Dict = typeof en;

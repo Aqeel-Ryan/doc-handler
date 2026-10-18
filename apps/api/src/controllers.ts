@@ -11,6 +11,7 @@ import {
   SettingsError, toleranceView, queries, reconcileShipment, ReviewError, setDocumentType,
   setFindingState, setShipmentArchived, ShipmentError, submitFieldReview, updateShipment, UploadRejected, type Deps,
 } from '@marsa/module-consistency';
+import { lookupTariffLine } from '@marsa/module-requirements';
 import type { ZodTypeAny, z } from 'zod';
 import type { AuthedRequest } from './auth.ts';
 import { openApiDocument } from './openapi.ts';
@@ -48,6 +49,15 @@ export class SystemController {
   }
   @Get('openapi.json') openapi() {
     return openApiDocument();
+  }
+}
+
+@Controller()
+export class RequirementsController {
+  // "not found" is an answer from the tariff, not an error: always 200.
+  @Get('customs-lookup/:code')
+  customsLookup(@Param('code') code: string) {
+    return lookupTariffLine(code);
   }
 }
 

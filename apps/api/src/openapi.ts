@@ -58,6 +58,7 @@ export function openApiDocument() {
       '/shipments/{id}/archive': { post: { summary: 'Archive or restore a shipment', ...body(S.ArchiveShipment), ...ok } },
       '/findings/{id}/draft/approve': { post: { summary: 'Approve the draft chase message (recorded only; Phase 1 sends nothing)', ...body(S.DraftApprove), ...ok } },
       '/fields/{id}/provenance': { get: { summary: 'Where a value came from and why it is believed', ...ok } },
+      '/customs-lookup/{code}': { get: { summary: 'GCC tariff line for a 12-digit code as printed (spaces and dots ignored); not_found reads "not found in this edition, check"', ...ok } },
     },
   };
 }

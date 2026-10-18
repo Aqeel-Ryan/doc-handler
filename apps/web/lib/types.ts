@@ -65,3 +65,15 @@ export interface ShipmentFile {
 }
 
 export interface FindingActivity { at: string; actor: string; action: string; text: string | null }
+
+/** GET /customs-lookup/:code (module-requirements). Values as printed in the GCC tariff. */
+export type TariffLookupResult =
+  | {
+      status: 'found'; code12: string;
+      description_en: string | null; description_ar: string | null;
+      hierarchy_en: string | null; hierarchy_ar: string | null;
+      duty_printed: string | null; duty_percent: number | null;
+      is_prohibited: boolean; is_special_goods: boolean;
+      unit_amount: number | null; page: number;
+    }
+  | { status: 'not_found'; code12: string; message: string };
