@@ -1,23 +1,27 @@
-__pycache__/
-*.pyc
-.venv/
+# Node / build
+node_modules/
+.next/
 dist/
-.pytest_cache/
-.env
+coverage/
+.turbo/
+.cache/
+*.log
+.DS_Store
 
+# Secrets
+.env
+.env.local
+
+# Real carrier documents: never commit
 fixtures/booking_confirmations/
 
-node_modules/
+# Local tooling
 graphify-out/
-
-package-lock.json
-package.json
 .opencode/
-
-ai-gateway-demo/evaluate.ts
-ai-gateway-demo/index.ts
-
 CLAUDE.md
+.claude/
 
-.gitignore
-var/
+marsa-test-corpus/
+notes/
+test-corpus/
+test-corpus-synthetic/
