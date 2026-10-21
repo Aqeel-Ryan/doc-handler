@@ -3,7 +3,7 @@
 Self-hosted OCR engines behind one HTTP contract, so the `ImageOcr` adapter and the bake-off
 (`scripts/ocr-bakeoff.ts`) talk to all of them the same way. Nothing leaves the host (D-08).
 
-Started with the `ocr` compose profile so `pnpm dev:infra` stays light:
+Started by `pnpm dev` (via `pnpm dev:infra`). To start only these:
 
     docker compose --profile ocr up -d --build ocr-tesseract ocr-paddle
 

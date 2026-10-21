@@ -36,12 +36,12 @@ Requirements: Node 22, pnpm 9, Docker.
 ```bash
 cp .env.example .env              # add ANTHROPIC_API_KEY to call the model (synthetic data only — D-08)
 pnpm install
-pnpm dev:infra                    # postgres 16, redis, S3 (MinIO)
-pnpm db:migrate && pnpm db:seed   # schema, reference data, dev tenant, dev accounts (passwords in .local-credentials)
-pnpm dev:api                      # :4000
-pnpm dev:worker
-pnpm dev:web                      # :3000 → sign in with an account from .local-credentials
+pnpm dev                          # infra + OCR sidecars, migrate, seed, then api :4000, worker, web :3000
 ```
+
+`pnpm dev` runs `pnpm setup:dev` (`dev:infra` with the `ocr` profile: postgres 16, redis, S3/MinIO, Tesseract, PaddleOCR; then `db:migrate` and `db:seed`) and starts the api, worker and web together with prefixed logs. Every step is safe to re-run. The first run builds the OCR images, which takes a while. Sign in with an account from `.local-credentials`. To run the pieces separately: `pnpm dev:infra`, `pnpm db:migrate && pnpm db:seed`, then `pnpm dev:api`, `pnpm dev:worker`, `pnpm dev:web`. The sidecars are only called when `OCR_MODE=live` in `.env`.
+
+Detached, like `docker compose up`: `pnpm stack:up` starts everything in the background (app processes under pm2), `pnpm stack:status` shows containers and app processes, `pnpm stack:logs` tails the app logs, `pnpm stack:down` stops it all.
 
 Dev servers listen on 127.0.0.1 (`HOST=0.0.0.0` to open them to your network). Sign-in, roles, shipment visibility, email and sending: `docs/BUILD-PROGRESS.md`. Google mailboxes: `docs/GOOGLE-SETUP.md`. Before customers: `docs/PRE-DEPLOY-CHECKLIST.md`.
 

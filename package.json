@@ -7,7 +7,13 @@
     "node": ">=22"
   },
   "scripts": {
-    "dev:infra": "docker compose up -d",
+    "dev": "pnpm setup:dev && concurrently -k -n api,worker,web -c blue,magenta,green \"pnpm dev:api\" \"pnpm dev:worker\" \"pnpm dev:web\"",
+    "stack:up": "pnpm setup:dev && pm2 start ecosystem.config.cjs && pnpm stack:status",
+    "stack:down": "pm2 delete ecosystem.config.cjs; docker compose --profile ocr down",
+    "stack:status": "docker compose --profile ocr ps && pm2 status",
+    "stack:logs": "pm2 logs",
+    "setup:dev": "pnpm dev:infra && pnpm db:migrate && pnpm db:seed",
+    "dev:infra": "docker compose --profile ocr up -d --build --wait",
     "db:migrate": "tsx packages/db/src/migrate.ts",
     "db:seed": "tsx scripts/seed.ts",
     "db:reset": "tsx scripts/db-reset.ts",
@@ -29,8 +35,10 @@
   "devDependencies": {
     "@eslint/js": "9.17.0",
     "@types/node": "22.10.2",
+    "concurrently": "10.0.6",
     "eslint": "9.17.0",
     "playwright-core": "1.63.0",
+    "pm2": "7.1.0",
     "tsx": "4.19.2",
     "typescript": "5.7.2",
     "typescript-eslint": "8.18.1",
