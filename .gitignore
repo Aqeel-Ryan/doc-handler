@@ -29,4 +29,9 @@ marsa-test-corpus/
 notes/
 test-corpus/
 test-corpus-synthetic/
-marsa-test-corpus
+
+# Python (OCR sidecars)
+__pycache__/
+*.pyc
+.pytest_cache/
+.import_linter_cache/
