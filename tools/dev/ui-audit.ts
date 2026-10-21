@@ -1,6 +1,6 @@
 // Dev tool: screenshots every main page at the given widths and reports sideways scrolling and console errors.
 // Read-only: it signs in and opens pages, nothing else. Not part of the test run.
-//   pnpm exec tsx tooling/ui-audit.ts <outDir> [width...]
+//   pnpm exec tsx tools/dev/ui-audit.ts <outDir> [width...]
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright-core';

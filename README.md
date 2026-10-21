@@ -27,7 +27,7 @@ test-corpus/            primary acceptance corpus (Argus, 14 documents)
 test-corpus-synthetic/  secondary corpus (8 shipments)
 ```
 
-Module boundaries are enforced by ESLint `no-restricted-imports` and by `tooling/check-boundaries.mjs` in CI.
+Module boundaries are enforced by ESLint `no-restricted-imports` and by `tools/dev/check-boundaries.mjs` in CI.
 
 ## Run it
 
@@ -62,7 +62,7 @@ LLM_MODE=record pnpm corpus:argus     # calls Claude and records new cassettes
 | `pnpm test:db` | RLS fails closed, tenant isolation on every query path, append-only audit, constraint-level dedupe, delta reconciliation, cadence cancellation in the same transaction, retrospective isolation, calibration auto-disable |
 | `pnpm test:golden` | Argus lifecycle through the real pipeline: exactly the four planted findings, the WLL variant evaluated as *agreeing*, cut-offs in Busan time |
 | `pnpm lint` | module boundaries + ESLint |
-| `pnpm exec tsx tooling/e2e.ts` | in Chrome against the running app: screenshots at 1360/390 px, design tokens, keyboard-only sign-in and add-a-shipment, Finance sees "Open" only |
+| `pnpm exec tsx tools/dev/e2e.ts` | in Chrome against the running app: screenshots at 1360/390 px, design tokens, keyboard-only sign-in and add-a-shipment, Finance sees "Open" only |
 
 The DB and golden suites need the docker-compose Postgres, migrated.
 

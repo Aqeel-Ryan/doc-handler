@@ -1,7 +1,7 @@
 // Processes a directory of shipment documents end to end through the real pipeline and prints the result.
 //   pnpm corpus:argus                       (cassette mode: replays recorded model output)
 //   LLM_MODE=record pnpm corpus:argus       (calls Claude once and records)
-//   tsx scripts/run-corpus.ts <dir> [reference] [--fresh-tenant]
+//   tsx tools/scripts/run-corpus.ts <dir> [reference] [--fresh-tenant]
 //     PDFs and images (png/jpg/tif). --fresh-tenant processes into a new throwaway tenant, so files
 //     already uploaded elsewhere are not de-duplicated and nothing comes from the extraction cache
 //     (use it for timing runs). Prints seconds per pipeline stage per document.
@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createPool, withTenant } from '@marsa/db';
 import { createDeps, handleJob, ingestUpload, InlineQueue, reconcileShipment } from '@marsa/module-consistency';
-import { loadEnv } from '../packages/db/src/env.ts';
+import { loadEnv } from '../../packages/db/src/env.ts';
 import { randomUUID } from 'node:crypto';
 import { DEV_TENANT_ID, seedReferenceTables, seedTenant } from './seed.ts';
 

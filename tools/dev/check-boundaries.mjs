@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
 const MODULES = ['module-consistency', 'module-requirements', 'module-tracking'];
 const violations = [];
 
@@ -41,7 +41,7 @@ function check(file) {
   }
 }
 
-for (const d of ['packages', 'apps', 'scripts']) if (fs.existsSync(path.join(root, d))) walk(path.join(root, d));
+for (const d of ['packages', 'apps', 'tools']) if (fs.existsSync(path.join(root, d))) walk(path.join(root, d));
 if (violations.length) {
   console.error(`Module boundary violations (${violations.length}):\n  ${violations.join('\n  ')}`);
   process.exit(1);

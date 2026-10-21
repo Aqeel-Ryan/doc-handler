@@ -4,7 +4,7 @@
 //    (TEST_DATABASE_URL / TEST_DATABASE_OWNER_URL override). A database name not ending in _test is refused.
 // 2. Tests never call a live model, OCR sidecar or mailbox unless MARSA_RECORD=1: model and OCR modes are
 //    forced to cassette, and fetch to any non-local host throws.
-import { loadEnv } from '../packages/db/src/env.ts';
+import { loadEnv } from '../../packages/db/src/env.ts';
 
 loadEnv();
 

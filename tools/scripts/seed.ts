@@ -5,7 +5,7 @@ import { randomBytes } from 'node:crypto';
 import pg from 'pg';
 import { createUser, hashPassword, type Role } from '@marsa/access';
 import { createPool, withTenant } from '@marsa/db';
-import { loadEnv } from '../packages/db/src/env.ts';
+import { loadEnv } from '../../packages/db/src/env.ts';
 import { readCsv } from '@marsa/kernel';
 
 loadEnv();
@@ -56,7 +56,7 @@ export const DEV_ACCOUNTS: Array<{ key: string; email: string; name: string; rol
   { key: 'sales.a', email: 'sales.a@marsa.local', name: 'Sales A (dev)', role: 'sales_manager' },
   { key: 'sales.b', email: 'sales.b@marsa.local', name: 'Sales B (dev)', role: 'sales_manager' },
 ];
-export const CREDENTIALS_FILE = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', '.local-credentials');
+export const CREDENTIALS_FILE = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', '..', '.local-credentials');
 
 /**
  * DEVELOPMENT ONLY. Creates the dev accounts with random passwords and writes them to .local-credentials

@@ -1,7 +1,7 @@
 import { defineWorkspace } from 'vitest/config';
 
-// tooling/vitest.setup.ts points every project at the marsa_test database and refuses live calls.
-const setupFiles = ['tooling/vitest.setup.ts'];
+// tools/dev/vitest.setup.ts points every project at the marsa_test database and refuses live calls.
+const setupFiles = ['tools/dev/vitest.setup.ts'];
 
 export default defineWorkspace([
   { test: { name: 'unit', include: ['packages/*/test/**/*.unit.test.ts', 'apps/*/test/**/*.unit.test.ts'], environment: 'node', setupFiles } },

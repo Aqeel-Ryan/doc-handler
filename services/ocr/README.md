@@ -1,7 +1,7 @@
 # OCR sidecars
 
 Self-hosted OCR engines behind one HTTP contract, so the `ImageOcr` adapter and the bake-off
-(`scripts/ocr-bakeoff.ts`) talk to all of them the same way. Nothing leaves the host (D-08).
+(`tools/scripts/ocr-bakeoff.ts`) talk to all of them the same way. Nothing leaves the host (D-08).
 
 Started by `pnpm dev` (via `pnpm dev:infra`). To start only these:
 

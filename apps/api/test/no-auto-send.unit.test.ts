@@ -22,7 +22,7 @@ function sources(dir: string, out: string[] = []): string[] {
   }
   return out;
 }
-const all = ['packages', 'apps', 'scripts'].flatMap((d) => sources(path.join(root, d)));
+const all = ['packages', 'apps', 'tools'].flatMap((d) => sources(path.join(root, d)));
 const text = new Map(all.map((f) => [f, fs.readFileSync(f, 'utf8')]));
 
 const PKG: Record<string, string> = {

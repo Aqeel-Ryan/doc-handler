@@ -17,7 +17,7 @@ coverage/
 *.dump
 *.sql.gz
 backups/
-# generated dev credentials (scripts/seed.ts)
+# generated dev credentials (tools/scripts/seed.ts)
 .local-credentials
 
 # From doc-handler (kept when the MARSA phase-1 work was brought in)

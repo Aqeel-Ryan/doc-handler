@@ -263,20 +263,20 @@ importers:
         specifier: workspace:*
         version: link:../kernel
 
-  scripts:
+  tools/scripts:
     dependencies:
       '@marsa/access':
         specifier: workspace:^
-        version: link:../packages/access
+        version: link:../../packages/access
       '@marsa/db':
         specifier: workspace:*
-        version: link:../packages/db
+        version: link:../../packages/db
       '@marsa/kernel':
         specifier: workspace:*
-        version: link:../packages/kernel
+        version: link:../../packages/kernel
       '@marsa/module-consistency':
         specifier: workspace:*
-        version: link:../packages/module-consistency
+        version: link:../../packages/module-consistency
       pg:
         specifier: 8.13.1
         version: 8.13.1

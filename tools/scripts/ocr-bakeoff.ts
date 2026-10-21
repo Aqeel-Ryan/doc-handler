@@ -24,7 +24,7 @@ import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { preprocessImage } from '@marsa/module-consistency';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const scanDir = path.join(root, 'fixtures/scans');
 const cacheDir = path.join(root, '.cache/ocr-bakeoff');
 const reportPath = path.join(root, 'docs/OCR-BAKEOFF.md');

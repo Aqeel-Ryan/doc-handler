@@ -10,7 +10,7 @@ import { MemoryObjectStore } from '../src/infra/s3.ts';
 import { NoopScanner } from '../src/infra/malware.ts';
 import { PdfTextLayerOcr } from '../src/infra/pdf-text-layer.ts';
 import { loadRules } from '../src/reconcile/rules-loader.ts';
-import { seedReferenceTables, seedTenant } from '../../../scripts/seed.ts';
+import { seedReferenceTables, seedTenant } from '../../../tools/scripts/seed.ts';
 
 loadEnv();
 

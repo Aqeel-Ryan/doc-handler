@@ -1,5 +1,5 @@
 // Dev tool: end-to-end checks in the installed Chrome against the running dev app.
-//   pnpm exec tsx tooling/e2e.ts            (needs pnpm db:seed accounts in .local-credentials)
+//   pnpm exec tsx tools/dev/e2e.ts            (needs pnpm db:seed accounts in .local-credentials)
 // 1. Screenshots: Sign in, Today, Review, Guided, Team at 1360 and 390 px → docs/design/built/
 // 2. The live page against the design tokens (font, colours, radii, 44 px controls)
 // 3. Keyboard only: sign in and add a shipment (Sales A), no mouse
@@ -174,7 +174,7 @@ for (const w of [1360, 390]) {
 }
 
 await browser.close();
-const md = ['# Browser checks (tooling/e2e.ts)', '', `Run ${new Date().toISOString()} against the dev app in Chrome (headless).`, '', '| Check | Result | Detail |', '|---|---|---|',
+const md = ['# Browser checks (tools/dev/e2e.ts)', '', `Run ${new Date().toISOString()} against the dev app in Chrome (headless).`, '', '| Check | Result | Detail |', '|---|---|---|',
   ...results.map(([n, ok, d]) => `| ${n} | ${ok ? 'pass' : '**FAIL**'} | ${d.replace(/\|/g, '/')} |`)].join('\n');
 fs.writeFileSync(path.join(out, 'checks.md'), `${md}\n`);
 console.log(`${results.filter((r) => !r[1]).length} failed of ${results.length}`);

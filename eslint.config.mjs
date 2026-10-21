@@ -3,7 +3,7 @@ import tseslint from 'typescript-eslint';
 
 /**
  * Module boundaries (SPEC §2). A module may import kernel/db and the *published entry point* of
- * another module — never its internals. tooling/check-boundaries.mjs enforces the same in CI
+ * another module — never its internals. tools/dev/check-boundaries.mjs enforces the same in CI
  * independently of lint configuration.
  */
 const deepImport = (mod) => ({
@@ -33,8 +33,12 @@ export default tseslint.config(
     },
   },
   {
-    files: ['**/*.mjs', 'scripts/**'],
+    files: ['**/*.mjs', 'tools/**'],
     languageOptions: { globals: { console: 'readonly', process: 'readonly', URL: 'readonly' } },
+  },
+  {
+    files: ['**/*.cjs'],
+    languageOptions: { sourceType: 'commonjs', globals: { module: 'readonly', __dirname: 'readonly' } },
   },
   {
     // Tests of a module may reach its own internals.

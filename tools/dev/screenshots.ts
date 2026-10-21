@@ -1,5 +1,5 @@
 // Dev tool: screenshots of the running app at desktop and phone width, using the installed Chrome.
-//   pnpm exec tsx tooling/screenshots.ts --out docs/design/built --pages today,review [--login owner]
+//   pnpm exec tsx tools/dev/screenshots.ts --out docs/design/built --pages today,review [--login owner]
 // --login reads the account from .local-credentials (git-ignored; written by pnpm db:seed). Nothing is printed from it.
 import fs from 'node:fs';
 import path from 'node:path';

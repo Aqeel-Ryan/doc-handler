@@ -5,7 +5,7 @@ import { createPool, withTenant, type Db } from '@marsa/db';
 import { seedReferenceData } from '@marsa/kernel';
 import { handleJob, InlineQueue, loadRules, MemoryObjectStore, NoopScanner, PdfTextLayerOcr, RULES_DIR, type Deps } from '@marsa/module-consistency';
 import { migrate } from '../../../packages/db/src/migrate.ts';
-import { seedReferenceTables, seedTenant } from '../../../scripts/seed.ts';
+import { seedReferenceTables, seedTenant } from '../../../tools/scripts/seed.ts';
 import { createApp } from '../src/app.ts';
 
 export const PASSWORD = 'correct horse battery';
