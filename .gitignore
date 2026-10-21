@@ -12,6 +12,8 @@ coverage/
 # local databases and dumps (never committed)
 *.sqlite
 *.sqlite3
+# except the read-only GCC tariff lookup the app ships with
+!packages/module-requirements/data/*.sqlite
 *.dump
 *.sql.gz
 backups/

@@ -111,10 +111,10 @@ Running `db:seed` again keeps existing passwords. It only creates any missing ac
 
 ## 6. Customs tariff lookup file
 
-The tariff lookup reads a local file that is built from the two PDFs in `customs lookup/`. The file is not stored in git. Build it once:
+The tariff lookup reads a local file that is built from the two PDFs in `tools/customs-lookup/source/`. The file is not stored in git. Build it once:
 
 ```sh
-python3 "customs lookup/build/build_db.py" "customs lookup/marsa_customs_lookup.sqlite"
+python3 tools/customs-lookup/build/build_db.py packages/module-requirements/data/marsa_customs_lookup.sqlite
 ```
 
 It takes a few seconds. Without this file the rest of MARSA works, but every tariff lookup shows an error.
