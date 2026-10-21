@@ -1,24 +1,40 @@
 import 'reflect-metadata';
 import { Module, type DynamicModule } from '@nestjs/common';
-import { APP_GUARD, NestFactory } from '@nestjs/core';
+import { APP_GUARD, APP_INTERCEPTOR, NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { assertSafeAuthConfig } from '@marsa/access';
 import type { Deps } from '@marsa/module-consistency';
-import { TokenGuard } from './auth.ts';
-import { ConsistencyController, DEPS, RequirementsController, SystemController } from './controllers.ts';
+import { AuthGuard, DEPS } from './auth.ts';
+import { AuthController } from './auth-controller.ts';
+import { PermissionGuard } from './permissions.ts';
+import { MailDropController } from './mail.ts';
+import { MailboxController } from './mailbox.ts';
+import { PeopleController } from './people.ts';
+import { SendController } from './send.ts';
+import { TeamController } from './team.ts';
+import { ViewerInterceptor } from './visibility.ts';
+import { ConsistencyController, RequirementsController, SystemController } from './controllers.ts';
+
+/** Every controller; apps/api/test/routes.unit.test.ts checks each route declares its permission. */
+export const CONTROLLERS = [SystemController, AuthController, ConsistencyController, RequirementsController, TeamController, PeopleController, MailDropController, MailboxController, SendController];
 
 @Module({})
 class ApiModule {
   static with(deps: Deps): DynamicModule {
     return {
       module: ApiModule,
-      controllers: [SystemController, ConsistencyController, RequirementsController],
-      providers: [{ provide: DEPS, useValue: deps }, { provide: APP_GUARD, useClass: TokenGuard }],
+      controllers: CONTROLLERS,
+      providers: [{ provide: DEPS, useValue: deps }, { provide: APP_GUARD, useClass: AuthGuard }, { provide: APP_GUARD, useClass: PermissionGuard }, { provide: APP_INTERCEPTOR, useClass: ViewerInterceptor }],
     };
   }
 }
 
 export async function createApp(deps: Deps) {
-  const app = await NestFactory.create(ApiModule.with(deps), { logger: ['error', 'warn', 'log'] });
-  app.enableCors({ origin: process.env.WEB_ORIGIN ?? 'http://localhost:3000' });
+  assertSafeAuthConfig();
+  const app = await NestFactory.create<NestExpressApplication>(ApiModule.with(deps), { logger: ['error', 'warn', 'log'] });
+  // The web server proxies browser calls; trust its X-Forwarded-For only from loopback (rate limits per client).
+  app.set('trust proxy', 'loopback');
+  app.enableCors({ origin: process.env.WEB_ORIGIN ?? 'http://localhost:3000', credentials: true });
   app.enableShutdownHooks();
   return app;
 }

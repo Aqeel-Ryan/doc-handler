@@ -4,6 +4,15 @@ import {
 } from '@aws-sdk/client-s3';
 import type { ObjectStore } from '@marsa/kernel';
 
+/** The stored object (or the recorded version of it) no longer exists. Re-running will not bring it back. */
+export class ObjectMissing extends Error {}
+
+/** S3 reports a missing key or version by name; an unknown version id format comes back as InvalidArgument. */
+function isMissing(err: unknown): boolean {
+  const e = err as { name?: string; message?: string };
+  return e.name === 'NoSuchKey' || e.name === 'NoSuchVersion' || (e.name === 'InvalidArgument' && /version/i.test(e.message ?? ''));
+}
+
 /** S3-compatible, versioned object store for raw documents and evidence (SPEC §4). */
 export class S3ObjectStore implements ObjectStore {
   private readonly s3: S3Client;
@@ -46,8 +55,13 @@ export class S3ObjectStore implements ObjectStore {
   }
 
   async get(key: string, versionId?: string | null): Promise<Uint8Array> {
-    const r = await this.s3.send(new GetObjectCommand({ Bucket: this.bucket, Key: key, VersionId: versionId ?? undefined }));
-    return new Uint8Array(await r.Body!.transformToByteArray());
+    try {
+      const r = await this.s3.send(new GetObjectCommand({ Bucket: this.bucket, Key: key, VersionId: versionId ?? undefined }));
+      return new Uint8Array(await r.Body!.transformToByteArray());
+    } catch (err) {
+      if (isMissing(err)) throw new ObjectMissing(`${key}${versionId ? ` (version ${versionId})` : ''}: ${(err as Error).message}`);
+      throw err;
+    }
   }
 
   async purge(key: string): Promise<number> {
@@ -76,7 +90,7 @@ export class MemoryObjectStore implements ObjectStore {
   }
   async get(key: string) {
     const v = this.objects.get(key);
-    if (!v) throw new Error(`no object ${key}`);
+    if (!v) throw new ObjectMissing(`no object ${key}`);
     return v;
   }
   async purge(key: string) {

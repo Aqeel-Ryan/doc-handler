@@ -1,0 +1,14 @@
+Authentication-Results: mx.example.test; spf=fail smtp.mailfrom=marsa.local; dkim=none; dmarc=fail header.from=marsa.local
+Message-ID: <spoof-4@example.test>
+Date: Tue, 20 Oct 2026 09:15:00 +0300
+From: owner@marsa.local
+To: ops@agent.example.test
+Subject: Invoice for {{REF}}
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="BOUNDARY-MARSA-TEST"
+
+--BOUNDARY-MARSA-TEST
+Content-Type: text/plain; charset=utf-8
+
+x
+--BOUNDARY-MARSA-TEST--

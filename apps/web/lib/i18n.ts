@@ -1,23 +1,23 @@
 export type Lang = 'en' | 'ar';
 
 const en = {
-  today: 'Today', shipments: 'Shipments', settings: 'Settings', review: 'Review', language: 'العربية',
-  todayTitle: 'Due in the next 72 hours', nothingDue: 'Nothing due in the next 72 hours.',
+  today: 'Today', shipments: 'All shipments', settings: 'Settings', review: 'Review', language: 'العربية',
+  todayTitle: 'Today', nothingDue: 'Nothing due in the next 72 hours.',
   overdue: 'Overdue', dueIn: 'due in', noDeadline: 'deadline not yet known', owner: 'Owner', cost: 'Est. cost if unresolved',
   open: 'Open', accept: 'Proceed anyway', waive: 'Waive', falsePositive: 'Not a discrepancy', reopen: 'Reopen',
-  referenceSummary: 'Reference summary', derivedFrom: 'Reference value', documents: 'Documents', findings: 'Findings',
+  referenceSummary: 'Reference summary', derivedFrom: 'Reference value', documents: 'Documents', findings: 'Problems',
   timeline: 'Timeline', deadlines: 'Deadlines', upload: 'Upload document', documentType: 'Document type', autoDetect: 'Detect automatically',
-  noFindings: 'No open findings', newShipment: 'New shipment', reference: 'Reference', create: 'Create',
-  reviewQueue: 'Review queue', queueEmpty: 'Nothing waiting for review.', confirm: 'Confirm', correct: 'Correct',
-  submit: 'Submit review', confidence: 'Confidence', provenance: 'Provenance', why: 'Why',
+  noFindings: 'No open problems', newShipment: 'New shipment', reference: 'Reference', create: 'Create',
+  reviewQueue: 'Review', queueEmpty: 'Nothing waiting for review.', confirm: 'Confirm', correct: 'Correct',
+  submit: 'Save my checks', confidence: 'Certainty', provenance: 'Where this came from', why: 'Why',
   openFiles: 'Open files', manualUpload: 'Manual upload', docsReceived: 'Documents received', ofExpected: '{n} of {m} expected',
   docsCount: '{n} documents', shipmentRef: 'Shipment reference', checkedAgainst: 'Every later document is checked against this',
-  fieldsN: '{n} fields', summaryBuilt: 'Summary built', checking: 'Checking…', matchN: '{n} of {m} match', mismatchN: '{n} mismatch',
-  needsReview: 'Needs review', received: 'Received', failed: 'Failed', notReceived: 'not received', unclassified: 'Unclassified',
-  blockingLine: '{n} blocking finding(s) · {deadline} in {h}', openFindingsN: '{n} open finding(s)', onDoc: '{v} on {doc}',
+  fieldsN: '{n} fields', summaryBuilt: 'Summary built', checking: 'Being read…', matchN: 'Matches ({n} of {m})', mismatchN: "Documents don't agree ({n})",
+  needsReview: 'Needs a person to check', received: 'Received', failed: 'Could not be read', notReceived: 'not received', unclassified: 'Not sure what it is yet',
+  blockingLine: '{n} blocking problem(s) · {deadline} in {h}', openFindingsN: '{n} open problem(s)', onDoc: '{v} on {doc}',
   fixBy: 'Fix by', ifUnresolved: 'If unresolved', blocking: 'Blocking', warning: 'Warning', info: 'Info',
-  draftTo: 'Draft message to {name}', draftToParty: 'the {role}', edit: 'Edit', approve: 'Approve', save: 'Save', cancel: 'Cancel',
-  approved: 'Approved {at} · not sent', copy: 'Copy text', copied: 'Copied', nothingSends: 'Nothing sends itself',
+  draftTo: 'Message ready for your OK: to {name}', draftToParty: 'the {role}', edit: 'Edit', approve: 'Approve', save: 'Save', cancel: 'Cancel',
+  approved: 'Approved {at} · not sent through MARSA', copy: 'Copy text', copied: 'Copied', nothingSends: 'MARSA never sends a message by itself',
   closedN: '{n} closed', noReference: 'Upload the booking confirmation to build the reference.', page: 'page', reference_: 'reference',
   noDeadlines: 'No cut-offs yet: they are read from the booking confirmation and arrival notice.', beforeCutoff: '{h} before the {cutoff}',
   sailed: 'sailed', noDocs: 'no documents', pending: '{n} in progress',
@@ -27,13 +27,14 @@ const en = {
   confirmArchive: 'Archive {ref}? It leaves every list but nothing is deleted.', yes: 'Yes', no: 'No', archivedOn: 'Archived {at}',
   direction: 'Direction', mode: 'Mode', origin: 'Origin country', destination: 'Destination country', bookingNo: 'Booking no.',
   blNo: 'B/L no.', retrospective: 'Retrospective audit (never messages anyone)', showArchived: 'Show archived', showActive: 'Show active',
-  enterReference: 'Enter a reference first.', none: '—', newShort: '+ New', documentFindings: 'Findings on this document',
+  enterReference: 'Enter a reference first.', none: '—', newShort: '+ New', documentFindings: 'Problems on this document',
   hsDisclaimer: 'Checks that HS codes are well-formed and consistent across documents. It does not determine whether a code is the right classification for the goods.',
   tariffLookup: 'Tariff lookup', tariffSource: 'As printed in the GCC tariff', tariffNoCodes: 'No HS codes read from this shipment\'s documents yet.',
   tariffOn: 'on {docs}', tariffFound: 'found', tariffNotFound: 'not found', tariffDescription: 'Description', tariffHierarchy: 'Hierarchy',
   tariffDutyPrinted: 'Duty (printed)', tariffDutyPercent: 'Duty %', tariffProhibited: 'Prohibited', tariffSpecial: 'Special goods',
   tariffUnitAmount: 'Unit amount', tariffPage: 'Tariff page', tariffLookupAny: 'Look up another code',
   tariffCodePlaceholder: '12-digit code', tariffLookupBtn: 'Look up', tariffError: 'Lookup failed',
+  retryExtraction: 'Try reading again', retryAll: 'Try reading again ({n})', retryFailed: 'Could not try again', slowRead: 'This is taking longer than it should.',
 };
 const ar: typeof en = {
   today: 'اليوم', shipments: 'الشحنات', settings: 'الإعدادات', review: 'المراجعة', language: 'English',
@@ -69,6 +70,7 @@ const ar: typeof en = {
   tariffDutyPrinted: 'الرسم (كما ورد)', tariffDutyPercent: 'نسبة الرسم', tariffProhibited: 'ممنوع', tariffSpecial: 'سلع خاصة',
   tariffUnitAmount: 'مبلغ الوحدة', tariffPage: 'صفحة التعرفة', tariffLookupAny: 'البحث عن رمز آخر',
   tariffCodePlaceholder: 'رمز من ١٢ رقماً', tariffLookupBtn: 'بحث', tariffError: 'تعذّر البحث',
+  retryExtraction: 'إعادة الاستخراج', retryAll: 'إعادة الاستخراج ({n})', retryFailed: 'تعذّرت إعادة المحاولة', slowRead: 'يستغرق هذا وقتًا أطول من المعتاد.',
 };
 export const dict = { en, ar };
 export type Dict = typeof en;

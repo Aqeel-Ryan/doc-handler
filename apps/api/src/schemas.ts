@@ -47,3 +47,6 @@ export const FindingStateChange = z.object({
 export const DraftApprove = z.object({ text: z.string().min(1).max(4000) }).strict();
 
 export const TaskComplete = z.object({ note: z.string().max(2000).optional() }).strict();
+
+/** Purge retention in days. 1825 = 5 years (default); 365 = the old default. */
+export const Retention = z.object({ days: z.number().int().min(1).max(36500), confirm_shorter: z.boolean().optional() }).strict();

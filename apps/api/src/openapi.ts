@@ -58,6 +58,9 @@ export function openApiDocument() {
       '/shipments/{id}/archive': { post: { summary: 'Archive or restore a shipment', ...body(S.ArchiveShipment), ...ok } },
       '/findings/{id}/draft/approve': { post: { summary: 'Approve the draft chase message (recorded only; Phase 1 sends nothing)', ...body(S.DraftApprove), ...ok } },
       '/fields/{id}/provenance': { get: { summary: 'Where a value came from and why it is believed', ...ok } },
+      '/documents/{id}/retry-extraction': { post: { summary: 'Re-run extraction on a document whose extraction could not run or failed', ...ok } },
+      '/documents/{id}/read-again': { post: { summary: 'Queue a document stuck being read (its reading job was lost) again', ...ok } },
+      '/shipments/{id}/retry-extraction': { post: { summary: 'Re-run extraction on every such document in the shipment; returns the number queued', ...ok } },
       '/customs-lookup/{code}': { get: { summary: 'GCC tariff line for a 12-digit code as printed (spaces and dots ignored); not_found reads "not found in this edition, check"', ...ok } },
     },
   };

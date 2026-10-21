@@ -7,7 +7,7 @@ import { createPool } from '@marsa/db';
 import { obliterateQueues } from '@marsa/module-consistency';
 import { migrate } from '../packages/db/src/migrate.ts';
 import { loadEnv } from '../packages/db/src/env.ts';
-import { DEV_TENANT_ID, seedReferenceTables, seedTenant } from './seed.ts';
+import { DEV_TENANT_ID, seedDevUsers, seedReferenceTables, seedTenant } from './seed.ts';
 
 loadEnv();
 const url = process.env.DATABASE_OWNER_URL;
@@ -29,6 +29,7 @@ console.log(`migrations: ${(await migrate(url)).join(', ')}`);
 await seedReferenceTables(url);
 const db = createPool();
 await seedTenant(db, DEV_TENANT_ID, 'Demo Forwarder W.L.L');
+await seedDevUsers(db);
 await db.end();
 console.log(`seeded reference data and tenant ${DEV_TENANT_ID}`);
 

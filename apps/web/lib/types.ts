@@ -53,7 +53,7 @@ export interface ShipmentFile {
   deadlines: Array<{ kind: string; due_at: string; timezone: string }>;
   documents: Array<{
     id: string; doc_type: string | null; doc_family: string | null; label: string; status: string; status_detail: string | null; filename: string; version_no: number;
-    version_created_at: string; open_tasks: number; fields: Array<{ id: string; path: string; value_raw: string | null; confidence: number; page: number | null }>;
+    version_created_at: string; open_tasks: number; can_retry_extraction: boolean; fields: Array<{ id: string; path: string; value_raw: string | null; confidence: number; page: number | null }>;
   }>;
   summary: Array<{
     path: string; label: string; flagged: boolean;
@@ -61,10 +61,10 @@ export interface ShipmentFile {
     values: Array<{ fieldId: string; documentId: string; docType: string; raw: string; confidence: number; flagged: boolean }>;
   }>;
   findings: ShipmentFinding[];
-  timeline: Array<{ at: string; actor: string; action: string; data: Record<string, unknown> }>;
+  timeline: Array<{ at: string; actor: string; actor_name?: string | null; actor_unverified?: boolean; action: string; data: Record<string, unknown> }>;
 }
 
-export interface FindingActivity { at: string; actor: string; action: string; text: string | null }
+export interface FindingActivity { at: string; actor: string; actor_name?: string; actor_unverified?: boolean; action: string; text: string | null }
 
 /** GET /customs-lookup/:code (module-requirements). Values as printed in the GCC tariff. */
 export type TariffLookupResult =
@@ -77,3 +77,36 @@ export type TariffLookupResult =
       unit_amount: number | null; page: number;
     }
   | { status: 'not_found'; code12: string; message: string };
+
+/** GET /me: who is signed in and what they may do (the server enforces the same list). */
+export interface Me {
+  user: { id: string; email: string; display_name: string; role: string; shipment_scope: 'all' | 'assigned'; onboarding_done_at: string | null; email_verified_at: string | null } | null;
+  service: string | null;
+  tenant: { id: string; name: string };
+  permissions: string[];
+  settings_scope?: 'all' | 'templates' | null;
+  sandbox: boolean;
+  dev_reset: boolean;
+}
+
+/** GET /home: the three groups on Today. */
+export interface HomeData {
+  problems: Array<{ finding_id: string; shipment_id: string; shipment_reference: string; title: string; text: string; deadline_at: string | null; owner_party_role: string; severity: string; subject_doc_type: string | null; rank?: { score: number; urgency: number; severity: number; cost: number } }>;
+  later: number;
+  documents: Array<{ document_id: string; shipment_id: string; shipment_reference: string; doc_type: string | null; filename: string; kinds: string[]; since: string; message: string | null; title: string }>;
+  waiting: Array<{ finding_id: string; shipment_id: string; shipment_reference: string; title: string; text: string; kind: 'approved' | 'sent'; at: string }>;
+  noProblems: Array<{ id: string; reference: string; documents: number; note: string | null }>;
+  counts: { needYou: number; waiting: number; noProblems: number; review: number };
+}
+
+/** GET /mail/status */
+export interface MailStatus {
+  configured: boolean;
+  missing: string[];
+  notice: string;
+  mailbox: null | {
+    id: string; address: string; status: 'connected' | 'reconnect_needed' | 'disconnected'; sync_state: 'preview' | 'active'; paused: boolean;
+    window_start: string | null; last_sync_at: string | null; last_error: string | null; daily_cap: number; daily_count: number;
+    send_allowed: boolean; send_paused: boolean; hourly_send_cap: number;
+  };
+}

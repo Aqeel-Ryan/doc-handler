@@ -5,6 +5,18 @@ export const DOC_LABEL: Record<string, string> = {
   vgm_declaration: 'VGM declaration', arrival_notice: 'Arrival notice', delivery_order: 'Delivery order',
   customs_declaration: 'Customs declaration', forwarder_invoice: 'Forwarder invoice', proof_of_delivery: 'Proof of delivery',
 };
+/**
+ * Display wording for the reading pipeline's low-certainty message. The pipeline still stores
+ * "Could not tell what kind of document this is." (packages/module-consistency/src/extract/run.ts);
+ * when it did make a guess, the person sees the guess and is asked to confirm it.
+ */
+const LOW_CERTAINTY = 'Could not tell what kind of document this is.';
+export function reasonText(message: string | null | undefined, docType: string | null | undefined): string {
+  const label = docType ? DOC_LABEL[docType] : undefined;
+  if (message !== LOW_CERTAINTY || !label) return message ?? '';
+  return `We think this is ${/^[aeiou]/i.test(label) ? 'an' : 'a'} ${label}. Please confirm.`;
+}
+
 export const DEADLINE_LABEL_AR: Record<string, string> = {
   si_cutoff: 'موعد تعليمات الشحن', vgm_cutoff: 'موعد الوزن المعتمد', cfs_cutoff: 'موعد محطة الحاويات', cy_cutoff: 'موعد ساحة الحاويات',
   doc_cutoff: 'موعد المستندات', etd: 'موعد المغادرة', eta_pod: 'الوصول لميناء التفريغ', eta_final: 'الوصول النهائي', last_free_day: 'آخر يوم مجاني',

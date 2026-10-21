@@ -123,12 +123,45 @@ export async function setDocumentType(deps: Deps, tenantId: string, documentId: 
   const versionId = await withTenant(deps.db, tenantId, async (tx) => {
     const d = (await tx.query(`SELECT id, doc_type FROM document WHERE id = $1 FOR UPDATE`, [documentId])).rows[0];
     if (!d) throw new ReviewError('document not found');
-    await tx.query(`UPDATE document SET doc_type = $2, doc_type_source = 'human_triage', doc_type_confidence = 1, status = 'received' WHERE id = $1`, [documentId, dt]);
+    await tx.query(`UPDATE document SET doc_type = $2, doc_type_source = 'human_triage', doc_type_confidence = 1, status = 'received', status_detail = NULL WHERE id = $1`, [documentId, dt]);
     await tx.query(`UPDATE review_task SET state = 'done', completed_at = now(), completed_by = $2 WHERE document_id = $1 AND kind = 'classification_triage' AND state = 'open'`, [documentId, actor]);
     await audit(tx, { actor, action: 'document.type_set', entity: 'document', entityId: documentId, data: { from: d.doc_type, to: dt } });
     return (await tx.query(`SELECT id FROM document_version WHERE document_id = $1 ORDER BY version_no DESC LIMIT 1`, [documentId])).rows[0].id as string;
   });
   await deps.queue.enqueue({ type: 'extract', tenantId, documentVersionId: versionId });
+}
+
+/**
+ * An open review task (alias t) that exists because extraction could not run or failed, not because
+ * the result needs a person. Re-running can help these; low-confidence reviews would only repeat.
+ */
+export const RETRYABLE_EXTRACTION_TASK = `t.state = 'open' AND t.kind = 'extraction_review'
+  AND (t.reason->>'reason' LIKE 'extraction\\_%' OR t.reason->>'reason' = 'ocr_unavailable')`;
+
+/**
+ * Re-runs extraction on the latest version of each document whose extraction could not run or failed
+ * (one document, or every such document on a shipment). Values a person already keyed in are kept.
+ * Returns the number of documents queued.
+ */
+export async function retryExtraction(deps: Deps, tenantId: string, target: { documentId: string } | { shipmentId: string }, actor: string): Promise<number> {
+  const versionIds = await withTenant(deps.db, tenantId, async (tx) => {
+    const byDoc = 'documentId' in target;
+    const docs = (await tx.query<{ id: string; version_id: string }>(
+      `SELECT d.id, (SELECT v.id FROM document_version v WHERE v.document_id = d.id ORDER BY v.version_no DESC LIMIT 1) AS version_id
+       FROM document d
+       WHERE ${byDoc ? 'd.id' : 'd.shipment_id'} = $1
+         AND EXISTS (SELECT 1 FROM review_task t WHERE t.document_id = d.id AND ${RETRYABLE_EXTRACTION_TASK})
+       FOR UPDATE OF d`, [byDoc ? target.documentId : target.shipmentId])).rows;
+    if (byDoc && !docs.length) throw new ReviewError('extraction did not fail on this document; review it instead');
+    for (const d of docs) {
+      await tx.query(`UPDATE review_task t SET state = 'cancelled', completed_at = now(), completed_by = $2 WHERE t.document_id = $1 AND ${RETRYABLE_EXTRACTION_TASK}`, [d.id, actor]);
+      await tx.query(`UPDATE document SET status = 'received', status_detail = NULL WHERE id = $1`, [d.id]);
+      await audit(tx, { actor, action: 'document.extraction_retried', entity: 'document', entityId: d.id, data: { versionId: d.version_id } });
+    }
+    return docs.map((d) => d.version_id);
+  });
+  for (const v of versionIds) await deps.queue.enqueue({ type: 'extract', tenantId, documentVersionId: v });
+  return versionIds.length;
 }
 
 export async function completeTask(deps: Deps, tenantId: string, taskId: string, actor: string, note?: string) {

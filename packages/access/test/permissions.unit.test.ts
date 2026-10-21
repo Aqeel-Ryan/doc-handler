@@ -1,0 +1,92 @@
+import { describe, expect, it } from 'vitest';
+import { can, isCustomerRecipient, permissionsFor, ROLES, type Permission, type Principal, type Role } from '../src/index.ts';
+
+/**
+ * The permission table from the build brief, copied here as text so the test is independent of the
+ * MATRIX constant it checks. Columns: Owner | Manager | Documentation | Sales manager | Finance | Viewer.
+ */
+const BRIEF = `
+shipment.view            | all | all | all | assigned only | all | all
+shipment.create          | yes | yes | yes | yes | no | no
+document.upload          | yes | yes | yes | yes | no | no
+finding.resolve          | yes | yes | yes | no | no | no
+message.draft            | yes | yes | yes | yes | no | no
+message.approve_send     | yes | yes | yes | yes (customer messages on shipments they are on) | no | no
+data.export              | yes | yes | no | no | yes | no
+audit.view               | yes | yes | no | no | no | yes
+settings.templates_rules | yes | templates only | no | no | no | no
+assignment.manage        | yes | yes | yes | add people only, on shipments they are on | no | no
+team.manage              | yes | no | no | no | no | no
+records.purge            | yes | no | no | no | no | no
+`;
+const COLS: Role[] = ['owner', 'manager', 'documentation', 'sales_manager', 'finance', 'viewer'];
+const rows = BRIEF.trim().split('\n').map((l) => l.split('|').map((c) => c.trim()));
+const user = (role: Role): Principal => ({ kind: 'user', userId: 'u', tenantId: 't', role });
+
+// Every resource situation that matters to a conditional grant.
+const SITUATIONS = [
+  {}, { isParticipant: true }, { recipientIsCustomer: true }, { isParticipant: true, recipientIsCustomer: true },
+  { action: 'add' as const }, { action: 'add' as const, isParticipant: true }, { action: 'remove' as const, isParticipant: true },
+  { part: 'templates' as const }, { part: 'rules' as const },
+];
+
+describe('can() matches the brief table, cell by cell', () => {
+  const cases = rows.flatMap(([perm, ...cells]) => COLS.map((role, i) => [perm as Permission, role, cells[i]!] as const));
+  it.each(cases)('%s for %s: %s', (perm, role, cell) => {
+    const results = SITUATIONS.map((r) => can(user(role), perm, r));
+    if (cell === 'yes' || cell === 'all') expect(results.every(Boolean)).toBe(true);
+    else if (cell === 'assigned only') expect(results.every(Boolean)).toBe(true); // scope is enforced by row-level security, not can()
+    else if (cell === 'no') expect(results.some(Boolean)).toBe(false);
+    else if (cell.startsWith('yes (customer messages')) {
+      expect(can(user(role), perm, { isParticipant: true, recipientIsCustomer: true })).toBe(true);
+      expect(can(user(role), perm, { isParticipant: true, recipientIsCustomer: false })).toBe(false);
+      expect(can(user(role), perm, { isParticipant: false, recipientIsCustomer: true })).toBe(false);
+      expect(can(user(role), perm, {})).toBe(false);
+    } else if (cell === 'templates only') {
+      expect(can(user(role), perm, { part: 'templates' })).toBe(true);
+      expect(can(user(role), perm, { part: 'rules' })).toBe(false);
+      expect(can(user(role), perm, {})).toBe(false);
+    } else if (cell.startsWith('add people only')) {
+      expect(can(user(role), perm, { action: 'add', isParticipant: true })).toBe(true);
+      expect(can(user(role), perm, { action: 'add', isParticipant: false })).toBe(false);
+      expect(can(user(role), perm, { action: 'remove', isParticipant: true })).toBe(false);
+    } else throw new Error(`unhandled cell "${cell}"`);
+  });
+
+  it('the table covers every role and permission (amounts.view is defined but unenforced)', () => {
+    expect(rows.map((r) => r[0]).sort()).toEqual(['assignment.manage', 'audit.view', 'data.export', 'document.upload', 'finding.resolve', 'message.approve_send',
+      'message.draft', 'records.purge', 'settings.templates_rules', 'shipment.create', 'shipment.view', 'team.manage']);
+    expect(ROLES).toEqual(COLS);
+    for (const r of ROLES) expect(can(user(r), 'amounts.view')).toBe(true);
+  });
+
+  it('denies by default: no principal, unknown permission, unknown role', () => {
+    expect(can(null, 'shipment.view')).toBe(false);
+    expect(can(user('owner'), 'made.up' as Permission)).toBe(false);
+    expect(can({ kind: 'user', userId: 'u', tenantId: 't', role: 'intruder' as Role }, 'shipment.view')).toBe(false);
+  });
+
+  it('service logins get only what they were given, and never sending, people or purge', () => {
+    const svc: Principal = { kind: 'service', name: 'x', tenantId: 't', permissions: ['shipment.view', 'document.upload', 'message.approve_send', 'team.manage', 'records.purge'] };
+    expect(can(svc, 'shipment.view')).toBe(true);
+    expect(can(svc, 'document.upload')).toBe(true);
+    expect(can(svc, 'shipment.create')).toBe(false);
+    expect(can(svc, 'message.approve_send', { isParticipant: true, recipientIsCustomer: true })).toBe(false);
+    expect(can(svc, 'team.manage')).toBe(false);
+    expect(can(svc, 'records.purge')).toBe(false);
+  });
+
+  it('finance and viewer get no changing permission', () => {
+    for (const r of ['finance', 'viewer'] as const) {
+      expect(permissionsFor(user(r)).filter((p) => !['shipment.view', 'amounts.view', 'data.export', 'audit.view'].includes(p))).toEqual([]);
+    }
+  });
+
+  it('a customer message is to the consignee on an import or the shipper on an export', () => {
+    expect(isCustomerRecipient('import', 'consignee')).toBe(true);
+    expect(isCustomerRecipient('export', 'shipper')).toBe(true);
+    expect(isCustomerRecipient('import', 'shipper')).toBe(false);
+    expect(isCustomerRecipient(null, 'consignee')).toBe(false);
+    expect(isCustomerRecipient('transit', 'consignee')).toBe(false);
+  });
+});

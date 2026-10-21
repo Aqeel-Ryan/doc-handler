@@ -11,6 +11,7 @@ import { documentVerifiers, fieldVerifiers } from '../verify/tier-a.ts';
 import { CassetteMissing } from '../infra/cassette.ts';
 import { OcrCassetteMissing } from '../infra/image-ocr.ts';
 import { visionImages } from '../infra/vision-images.ts';
+import { ObjectMissing } from '../infra/s3.ts';
 import { applyDualRead, dualReadPaths, type DualReadOutcome } from './dual-read.ts';
 
 /**
@@ -53,45 +54,18 @@ export class StageClock {
   }
 }
 
-/**
- * finalAttempt: the queue will not retry this job if it throws. The document is then marked failed
- * so it does not sit in 'received' / 'extracting' (and the UI does not wait on it) forever.
- */
-export async function processDocumentVersion(deps: Deps, tenantId: string, documentVersionId: string, opts: { finalAttempt?: boolean } = {}): Promise<void> {
+export async function processDocumentVersion(deps: Deps, tenantId: string, documentVersionId: string): Promise<void> {
   const clock = new StageClock();
   let ended = 'error';
   try {
     await runPipeline(deps, tenantId, documentVersionId, clock);
     ended = (await withTenant(deps.db, tenantId, async (tx) => (await tx.query(
       `SELECT d.status FROM document_version v JOIN document d ON d.id = v.document_id WHERE v.id = $1`, [documentVersionId])).rows[0]?.status)) ?? 'unknown';
-  } catch (err) {
-    if (opts.finalAttempt ?? true) {
-      await markExtractionFailed(deps, tenantId, documentVersionId, (err as Error).message)
-        .catch(() => {}); // the queue still records the original error; never mask it
-    }
-    throw err;
   } finally {
     await withTenant(deps.db, tenantId, (tx) => tx.query(
       `UPDATE document_version SET stage_timings = $2 WHERE id = $1`, [documentVersionId, JSON.stringify(clock.toJSON(ended))]))
       .catch(() => {}); // timing is diagnostics; never mask the pipeline's own outcome
   }
-}
-
-/**
- * Only the latest version of a document still in progress is marked: a newer upload being
- * processed, or a status a person has already moved on, is left alone.
- */
-async function markExtractionFailed(deps: Deps, tenantId: string, documentVersionId: string, error: string) {
-  await withTenant(deps.db, tenantId, async (tx) => {
-    const d = (await tx.query<{ id: string }>(
-      `UPDATE document d SET status = 'failed', status_detail = $2
-       FROM document_version v
-       WHERE v.id = $1 AND d.id = v.document_id AND d.status IN ('received', 'extracting')
-         AND v.version_no = (SELECT MAX(version_no) FROM document_version WHERE document_id = d.id)
-       RETURNING d.id`,
-      [documentVersionId, `Processing failed: ${error}. Upload the file again to retry.`])).rows[0];
-    if (d) await audit(tx, { actor: 'system:extract', action: 'document.failed', entity: 'document', entityId: d.id, data: { versionId: documentVersionId, error } });
-  });
 }
 
 async function runPipeline(deps: Deps, tenantId: string, documentVersionId: string, clock: StageClock): Promise<void> {
@@ -103,7 +77,17 @@ async function runPipeline(deps: Deps, tenantId: string, documentVersionId: stri
   });
   if (!loaded) throw new Error(`document version ${documentVersionId} not found`);
 
-  const bytes = await deps.store.get(loaded.object_key, loaded.object_version_id);
+  let bytes: Uint8Array;
+  try {
+    bytes = await deps.store.get(loaded.object_key, loaded.object_version_id);
+  } catch (err) {
+    // Permanent: queue retries cannot bring a deleted file back. Not offered for retry either.
+    if (!(err instanceof ObjectMissing)) throw err;
+    await toReview(deps, tenantId, loaded.doc_id, 'extraction_review', {
+      reason: 'file_missing', message: 'The stored file for this document is missing from file storage, so it cannot be read.', detail: err.message,
+    });
+    return;
+  }
   let layout: LayoutDoc;
   try {
     layout = await clock.time('ocr_s', () => deps.ocr.extract(bytes, loaded.mime_type, { languages: ['en', 'ar'] }));
@@ -284,6 +268,20 @@ async function dualRead(deps: Deps, bytes: Uint8Array, mimeType: string, docType
     // Fail safe: an unavailable cross-check keeps scanned values out of auto-apply, never lets them through.
     return applyDualRead(docType, candidates, { status: 'error', error: (err as Error).message });
   }
+}
+
+/**
+ * Called when the queue has used every attempt on an extraction job. Without this the document would
+ * stay "Checking…" forever; instead it goes to review with the error and can be retried.
+ * Leaves a document alone if something else already moved it on.
+ */
+export async function markExtractionFailed(deps: Deps, tenantId: string, documentVersionId: string, error: string): Promise<void> {
+  const doc = await withTenant(deps.db, tenantId, async (tx) => (await tx.query(
+    `SELECT d.id, d.status FROM document_version v JOIN document d ON d.id = v.document_id WHERE v.id = $1`, [documentVersionId])).rows[0]);
+  if (!doc || !['received', 'extracting'].includes(doc.status)) return;
+  await toReview(deps, tenantId, doc.id, 'extraction_review', {
+    reason: 'extraction_error', message: `Automatic extraction stopped after repeated errors: ${error}`,
+  });
 }
 
 async function toReview(deps: Deps, tenantId: string, documentId: string, kind: 'classification_triage' | 'extraction_review', reason: Record<string, unknown>, status: 'triage' | 'review' = 'review') {

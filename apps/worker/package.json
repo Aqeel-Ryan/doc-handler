@@ -9,7 +9,9 @@
     "typecheck": "tsc -p . --noEmit"
   },
   "dependencies": {
+    "@marsa/access": "workspace:^",
     "@marsa/db": "workspace:*",
+    "@marsa/mail": "workspace:^",
     "@marsa/module-consistency": "workspace:*",
     "bullmq": "5.34.4"
   }

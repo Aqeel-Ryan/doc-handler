@@ -1,7 +1,9 @@
 'use client';
+import { apiFetch } from '@/lib/client';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { fmtInZone } from '@/lib/format';
+import { RetentionControl } from './RetentionControl';
 
 export interface PurgePreview {
   retentionDays: number;
@@ -23,7 +25,7 @@ export function PurgePanel({ p }: { p: PurgePreview }) {
   async function post(path: string, body?: unknown, key = path) {
     setBusy(key);
     setMsg(null);
-    const r = await fetch(`/api/proxy/purge/${path}`, {
+    const r = await apiFetch(`/purge/${path}`, {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body ?? {}),
     });
     setBusy(null);
@@ -39,10 +41,11 @@ export function PurgePanel({ p }: { p: PurgePreview }) {
   return (
     <>
       <div className="body">
-        <p className="small" style={{ marginBlockStart: 0 }}>
-          Archived shipments older than <b>{p.retentionDays} days</b> (PURGE_RETENTION_DAYS). Purging deletes the stored files and all
-          document, extraction and finding data. A record of the reference, dates, document count and who purged it is kept.
-          The audit trail is not changed, so earlier entries for the shipment keep what they recorded.
+        <RetentionControl days={p.retentionDays} />
+        <p className="small" style={{ marginBlockEnd: 0 }}>
+          Deleting removes the stored files and all document, reading and problem data. A record of the reference, dates,
+          document count and who deleted it is kept. The audit trail is not changed, so earlier entries keep what they recorded.
+          A file also attached to another shipment is kept for that shipment.
         </p>
         {p.archivedNotDue.count > 0 && (
           <p className="muted small">{p.archivedNotDue.count} more archived shipment(s) are not yet past retention.</p>

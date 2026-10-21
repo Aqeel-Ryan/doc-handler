@@ -1,0 +1,118 @@
+import { createServer, type IncomingMessage, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { randomUUID } from 'node:crypto';
+
+/**
+ * A local stand-in for Google's OAuth and Gmail endpoints, for tests. It records every request so a test
+ * can prove which calls were made (and that no mailbox write other than send ever was).
+ */
+export interface FakeMessage { id: string; threadId: string; raw: string; internalDate: number; historyId: number; labelIds: string[] }
+
+export class FakeGoogle {
+  server!: Server;
+  base = '';
+  requests: Array<{ method: string; path: string }> = [];
+  messages: FakeMessage[] = [];
+  sent: Array<{ raw: string; threadId?: string; id: string; messageId: string }> = [];
+  history = 1000;
+  minHistory = 0;
+  address = 'person@example.test';
+  accessToken = 'at-1';
+  revoked = false;
+  grantedScope = 'openid email https://www.googleapis.com/auth/gmail.readonly';
+  failNext = 0;
+
+  async start() {
+    this.server = createServer((req, res) => this.handle(req).then(([status, body]) => {
+      res.writeHead(status, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(body));
+    }));
+    await new Promise<void>((r) => this.server.listen(0, '127.0.0.1', r));
+    this.base = `http://127.0.0.1:${(this.server.address() as AddressInfo).port}`;
+    return this;
+  }
+
+  stop() { return new Promise<void>((r) => this.server.close(() => r())); }
+
+  env(): Record<string, string> {
+    return {
+      GOOGLE_CLIENT_ID: 'fake-client', GOOGLE_CLIENT_SECRET: 'fake-secret', GOOGLE_AUTH_URL: `${this.base}/auth`, GOOGLE_TOKEN_URL: `${this.base}/token`,
+      GOOGLE_REVOKE_URL: `${this.base}/revoke`, GOOGLE_API_BASE: this.base, GOOGLE_REDIRECT_URI: 'http://localhost:3000/mail/google/callback',
+    };
+  }
+
+  /** Adds a mail to the mailbox (newest last). */
+  add(raw: string, o: { threadId?: string; labelIds?: string[]; at?: number } = {}): FakeMessage {
+    const m = { id: randomUUID().slice(0, 12), threadId: o.threadId ?? randomUUID().slice(0, 12), raw: Buffer.from(raw).toString('base64url'),
+      internalDate: o.at ?? Date.now(), historyId: ++this.history, labelIds: o.labelIds ?? ['INBOX'] };
+    this.messages.push(m);
+    return m;
+  }
+
+  /** Gmail write attempts other than messages/send (should always be empty). */
+  forbiddenWrites() {
+    return this.requests.filter((r) => r.method !== 'GET' && !['/token', '/revoke'].includes(r.path) && r.path !== '/gmail/v1/users/me/messages/send');
+  }
+
+  private async body(req: IncomingMessage): Promise<string> {
+    const chunks: Buffer[] = [];
+    for await (const c of req) chunks.push(c as Buffer);
+    return Buffer.concat(chunks).toString('utf8');
+  }
+
+  private async handle(req: IncomingMessage): Promise<[number, unknown]> {
+    const url = new URL(req.url ?? '/', this.base);
+    this.requests.push({ method: req.method ?? '', path: url.pathname });
+    const raw = await this.body(req);
+    if (url.pathname === '/token') {
+      const p = new URLSearchParams(raw);
+      if (p.get('grant_type') === 'authorization_code') {
+        if (p.get('code') !== 'good-code') return [400, { error: 'invalid_grant' }];
+        return [200, { access_token: this.accessToken, refresh_token: 'rt-1', expires_in: 3600, scope: this.grantedScope }];
+      }
+      if (this.revoked) return [400, { error: 'invalid_grant', error_description: 'Token has been expired or revoked.' }];
+      this.accessToken = `at-${randomUUID().slice(0, 6)}`;
+      return [200, { access_token: this.accessToken, expires_in: 3600, scope: this.grantedScope }];
+    }
+    if (url.pathname === '/revoke') return [200, {}];
+    if (req.headers.authorization !== `Bearer ${this.accessToken}`) return [401, { error: 'unauthorized' }];
+    if (this.failNext > 0) { this.failNext--; return [503, { error: 'backend' }]; }
+    const me = '/gmail/v1/users/me';
+    if (req.method === 'GET' && url.pathname === `${me}/profile`) return [200, { emailAddress: this.address, historyId: String(this.history) }];
+    if (req.method === 'GET' && url.pathname === `${me}/messages`) {
+      const after = Number(url.searchParams.get('q')?.match(/after:(\d+)/)?.[1] ?? 0) * 1000;
+      const list = this.messages.filter((m) => m.internalDate > after && !m.labelIds.includes('DRAFT')).reverse();
+      return [200, { messages: list.map((m) => ({ id: m.id, threadId: m.threadId })), resultSizeEstimate: list.length }];
+    }
+    if (req.method === 'GET' && url.pathname === `${me}/history`) {
+      const start = Number(url.searchParams.get('startHistoryId'));
+      if (start < this.minHistory) return [404, { error: 'notFound' }];
+      const added = this.messages.filter((m) => m.historyId > start);
+      return [200, { history: added.map((m) => ({ id: String(m.historyId), messagesAdded: [{ message: { id: m.id, threadId: m.threadId, labelIds: m.labelIds } }] })), historyId: String(this.history) }];
+    }
+    const one = url.pathname.match(/^\/gmail\/v1\/users\/me\/messages\/([^/]+)$/);
+    if (req.method === 'GET' && one) {
+      const m = this.messages.find((x) => x.id === one[1]) ?? this.sentAsMessage(one[1]!);
+      if (!m) return [404, {}];
+      if (url.searchParams.get('format') === 'metadata') {
+        const id = Buffer.from(m.raw, 'base64url').toString('utf8').match(/^Message-ID:\s*(.+)$/im)?.[1]?.trim();
+        return [200, { id: m.id, payload: { headers: id ? [{ name: 'Message-ID', value: id }] : [] } }];
+      }
+      return [200, { id: m.id, threadId: m.threadId, raw: m.raw, internalDate: String(m.internalDate), historyId: String(m.historyId) }];
+    }
+    if (req.method === 'POST' && url.pathname === `${me}/messages/send`) {
+      const b = JSON.parse(raw) as { raw: string; threadId?: string };
+      const id = `sent-${randomUUID().slice(0, 8)}`;
+      const text = Buffer.from(b.raw, 'base64url').toString('utf8');
+      const messageId = text.match(/^Message-ID:\s*(.+)$/im)?.[1]?.trim() ?? `<${id}@mail.example.test>`;
+      this.sent.push({ raw: text, threadId: b.threadId, id, messageId });
+      return [200, { id, threadId: b.threadId ?? `thread-${id}`, labelIds: ['SENT'] }];
+    }
+    return [405, { error: `not implemented in fake: ${req.method} ${url.pathname}` }];
+  }
+
+  private sentAsMessage(id: string): FakeMessage | undefined {
+    const s = this.sent.find((x) => x.id === id);
+    return s ? { id, threadId: s.threadId ?? `thread-${id}`, raw: Buffer.from(s.raw).toString('base64url'), internalDate: Date.now(), historyId: this.history, labelIds: ['SENT'] } : undefined;
+  }
+}

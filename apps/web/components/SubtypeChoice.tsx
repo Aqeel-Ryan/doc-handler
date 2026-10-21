@@ -1,4 +1,5 @@
 'use client';
+import { apiFetch } from '@/lib/client';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { DOC_LABEL } from '@/lib/format';
@@ -28,7 +29,7 @@ export function SubtypeChoice({ documentId, task }: { documentId: string; task: 
   async function choose(docType: string) {
     setBusy(docType);
     setErr(null);
-    const res = await fetch(`/api/proxy/documents/${documentId}/subtype`, {
+    const res = await apiFetch(`/documents/${documentId}/subtype`, {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ doc_type: docType }),
     });
     setBusy(null);

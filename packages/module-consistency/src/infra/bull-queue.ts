@@ -23,24 +23,15 @@ export class BullJobQueue implements JobQueue {
     const opts = { attempts: 5, backoff: { type: 'exponential' as const, delay: 2000 }, removeOnComplete: 1000, removeOnFail: 5000 };
     if (job.type === 'extract') {
       const jobId = `extract-${job.documentVersionId}`;
-      await this.clearFinished(this.queues.extract, jobId);
+      // BullMQ ignores an add whose jobId is still retained, finished or not. Drop a finished one so a
+      // deliberate re-run (retry, type change) happens; a waiting or active one still dedupes.
+      const prev = await this.queues.extract.getJob(jobId);
+      if (prev && ((await prev.isCompleted()) || (await prev.isFailed()))) await prev.remove();
       await this.queues.extract.add('extract', job, { ...opts, jobId });
     } else {
       // Debounce: a burst of uploads on one shipment collapses into one reconcile.
-      const jobId = `reconcile-${job.shipmentId}`;
-      await this.clearFinished(this.queues.reconcile, jobId);
-      await this.queues.reconcile.add('reconcile', job, { ...opts, jobId, delay: 1500 });
+      await this.queues.reconcile.add('reconcile', job, { ...opts, jobId: `reconcile-${job.shipmentId}`, delay: 1500 });
     }
-  }
-
-  /**
-   * add() with a job id that still exists is ignored, and finished jobs are kept (removeOnComplete,
-   * removeOnFail). Without this a re-extract or a later reconcile with the same id never runs.
-   * A waiting, delayed or active job is left in place: that is the debounce.
-   */
-  private async clearFinished(queue: Queue, jobId: string) {
-    const prior = await queue.getJob(jobId);
-    if (prior && ((await prior.isCompleted()) || (await prior.isFailed()))) await prior.remove();
   }
 
   async close() {

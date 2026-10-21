@@ -1,4 +1,5 @@
 'use client';
+import { apiFetch } from '@/lib/client';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { fmtInZone } from '@/lib/format';
@@ -21,7 +22,7 @@ export function ShipmentActions({ s, empty, d }: { s: S; empty: boolean; d: Dict
   async function call(method: string, path: string, body?: unknown) {
     setBusy(true);
     setErr(null);
-    const r = await fetch(`/api/proxy/shipments/${s.id}${path}`, {
+    const r = await apiFetch(`/shipments/${s.id}${path}`, {
       method, headers: body ? { 'content-type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined,
     });
     setBusy(false);

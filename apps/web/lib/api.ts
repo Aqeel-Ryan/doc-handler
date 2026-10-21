@@ -1,16 +1,39 @@
 import 'server-only';
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
+import { redirect } from 'next/navigation';
 import { dict, type Lang } from './i18n';
+import type { Me } from './types';
 
-/** Server-side API access. The bearer token never reaches the browser. */
-export async function api<T>(path: string): Promise<T> {
-  const res = await fetch(`${process.env.API_URL ?? 'http://localhost:4000'}${path}`, {
-    headers: { Authorization: `Bearer ${process.env.API_TOKEN ?? 'dev-token'}` },
+/** Server-side API call as the signed-in person: their session cookie is forwarded, nothing else. */
+async function call(path: string): Promise<Response> {
+  const h = await headers();
+  return fetch(`${process.env.API_URL ?? 'http://localhost:4000'}${path}`, {
+    headers: { cookie: h.get('cookie') ?? '', 'user-agent': h.get('user-agent') ?? '' },
     cache: 'no-store',
   });
+}
+
+export async function api<T>(path: string): Promise<T> {
+  const res = await call(path);
+  if (res.status === 401) redirect('/sign-in');
   if (res.status === 404) throw Object.assign(new Error('not found'), { status: 404 });
+  if (res.status === 403) throw Object.assign(new Error('forbidden'), { status: 403 });
   if (!res.ok) throw new Error(`API ${path}: ${res.status} ${await res.text()}`);
   return res.json() as Promise<T>;
+}
+
+/** Public API calls (sign-in page, invite page). */
+export async function publicApi<T>(path: string): Promise<{ status: number; body: T }> {
+  const res = await call(path);
+  return { status: res.status, body: (await res.json().catch(() => null)) as T };
+}
+
+/** Who is signed in. Redirects to sign-in when the session is gone. */
+export async function me(): Promise<Me | null> {
+  const res = await call('/me').catch(() => null);
+  if (!res) return null;
+  if (res.status === 401) redirect('/sign-in');
+  return res.ok ? ((await res.json()) as Me) : null;
 }
 
 export async function lang(): Promise<Lang> {

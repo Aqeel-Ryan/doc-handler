@@ -1,7 +1,8 @@
 'use client';
+import { apiFetch } from '@/lib/client';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { DOC_LABEL } from '@/lib/format';
+import { DOC_LABEL, reasonText } from '@/lib/format';
 import type { Dict } from '@/lib/i18n';
 import { PdfViewer } from './PdfViewer';
 import { SubtypeChoice, type SubtypeTask } from './SubtypeChoice';
@@ -21,13 +22,18 @@ interface Data {
 }
 type Decision = { confirmed: boolean; value?: string | null };
 
+const STATUS_WORD: Record<string, string> = {
+  received: 'received', triage: 'type unknown', extracting: 'being read', review: 'needs a person to check', applied: 'checked', match_conflict: 'wrong shipment?', rejected: 'rejected', failed: 'could not be read',
+};
 const THRESHOLD = 0.95;
 const LIST_PATHS = new Set(['cargo.hs_codes', 'cargo.containers', 'commercial.lines', 'charges.lines']);
 
-export function Workbench({ data, d, focusField }: { data: Data; d: Dict; focusField?: string }) {
+/** `aside`: what to do about this document (its problems), shown above the values in the right-hand column. */
+export function Workbench({ data, d, focusField, aside }: { data: Data; d: Dict; focusField?: string; aside?: React.ReactNode }) {
   const router = useRouter();
   const started = useRef(Date.now());
   const [elapsed, setElapsed] = useState(0);
+  const [showDetails, setShowDetails] = useState(false);
   const fields = useMemo<Field[]>(() => {
     const present = new Set(data.fields.map((f) => f.path.replace(/\[\d+\].*$/, '')));
     // Expected scalar fields with no value yet: shown empty so a reviewer can key them in.
@@ -55,7 +61,15 @@ export function Workbench({ data, d, focusField }: { data: Data; d: Dict; focusF
   }, []);
   // Block body: newer Chrome returns a Promise from scrollIntoView, and React would treat it as the cleanup.
   useEffect(() => {
-    rows.current[active]?.scrollIntoView({ block: 'nearest' });
+    // Scroll only the field list, never the page: scrollIntoView also scrolled the window, so the
+    // screen opened halfway down with the document out of view.
+    const row = rows.current[active];
+    const box = row?.closest<HTMLElement>('.fields');
+    if (row && box) {
+      const r = row.getBoundingClientRect(), b = box.getBoundingClientRect();
+      if (r.top < b.top) box.scrollTop -= b.top - r.top;
+      else if (r.bottom > b.bottom) box.scrollTop += r.bottom - b.bottom;
+    }
   }, [active]);
 
   const cur = fields[active];
@@ -65,7 +79,7 @@ export function Workbench({ data, d, focusField }: { data: Data; d: Dict; focusF
     const list = Object.entries(decisions).map(([path, dec]) => (dec.value === undefined ? { path } : { path, value: dec.value }));
     if (list.length === 0) return setMsg('Nothing confirmed or corrected yet.');
     setBusy(true);
-    const r = await fetch(`/api/proxy/documents/${data.document.id}/review`, {
+    const r = await apiFetch(`/documents/${data.document.id}/review`, {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ decisions: list }),
     });
     setBusy(false);
@@ -110,7 +124,7 @@ export function Workbench({ data, d, focusField }: { data: Data; d: Dict; focusF
 
   async function saveType() {
     setBusy(true);
-    const r = await fetch(`/api/proxy/documents/${data.document.id}/type`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ doc_type: docType }) });
+    const r = await apiFetch(`/documents/${data.document.id}/type`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ doc_type: docType }) });
     setBusy(false);
     if (r.ok) { setMsg('Type set; extracting…'); router.refresh(); } else setMsg((await r.json()).message);
   }
@@ -124,21 +138,27 @@ export function Workbench({ data, d, focusField }: { data: Data; d: Dict; focusF
         <h1>{data.document.doc_type ? DOC_LABEL[data.document.doc_type] : data.document.doc_family === 'bill_of_lading' ? 'Bill of lading (draft or final?)' : 'Unclassified document'}</h1>
         <a className="muted" href={`/shipments/${data.document.shipment_id}`}>{data.document.shipment_reference}</a>
         <span className="mono small muted">{data.document.filename}</span>
-        <span className={`pill ${data.document.status}`}>{data.document.status}</span>
-        {data.document.stage_timings?.total_s != null && (
-          <span className="mono small muted" title={stageTitle(data.document.stage_timings)}>
-            processed in {data.document.stage_timings.total_s.toFixed(1)} s
-          </span>
-        )}
-        <span className="mono small" title="your review time; target under 40 s per document">⏱ {elapsed}s</span>
+        <span className={`pill ${data.document.status}`}>{STATUS_WORD[data.document.status] ?? data.document.status}</span>
+        <label className="small" style={{ display: 'inline-flex', gap: 8, alignItems: 'center', minBlockSize: 44, marginInlineStart: 'auto' }}>
+          <input type="checkbox" checked={showDetails} onChange={(e) => setShowDetails(e.target.checked)} style={{ inlineSize: 20, blockSize: 20 }} />
+          Show details
+        </label>
       </div>
+      {showDetails && (
+        <p className="mono small muted" style={{ marginBlockStart: -8 }}>
+          {data.document.stage_timings?.total_s != null && (
+            <span title={stageTitle(data.document.stage_timings)}>processed in {data.document.stage_timings.total_s.toFixed(1)} s · {stageTitle(data.document.stage_timings)} · </span>
+          )}
+          <span title="your review time; target under 40 s per document">your time {elapsed}s</span>
+        </p>
+      )}
       {subtype && <SubtypeChoice documentId={data.document.id} task={subtype} />}
       {data.tasks.filter((t) => t.kind !== 'classification_triage' && t.kind !== 'subtype_choice').map((t) => (
         <div key={t.id} className="notice">{t.reason.message}</div>
       ))}
       {triage && (
         <div className="notice info">
-          <div style={{ marginBlockEnd: 8 }}>{triage.reason.message}</div>
+          <div style={{ marginBlockEnd: 8 }}>{reasonText(triage.reason.message, data.document.doc_type)}</div>
           <form className="inline" onSubmit={(e) => { e.preventDefault(); saveType(); }}>
             <select value={docType} onChange={(e) => setDocType(e.target.value)} aria-label={d.documentType}>
               <option value="" disabled>{d.documentType}</option>
@@ -150,60 +170,63 @@ export function Workbench({ data, d, focusField }: { data: Data; d: Dict; focusF
       )}
       <div className="workbench">
         <PdfViewer url={fileUrl} page={cur?.page ?? 1} bbox={cur?.bbox ?? null} />
-        <div className="panel fields">
-          <div className="hint">
-            <span><span className="kbd">j</span>/<span className="kbd">k</span> move</span>
-            <span><span className="kbd">↵</span> {d.confirm}</span>
-            <span><span className="kbd">e</span> edit</span>
-            <span><span className="kbd">x</span> clear</span>
-            <span><span className="kbd">⇧A</span> confirm all ≥ {THRESHOLD}</span>
-            <span><span className="kbd">⌘↵</span> {d.submit}</span>
-          </div>
-          {fields.map((f, i) => {
-            const dec = decisions[f.path];
-            const shown = dec?.value !== undefined ? dec.value : f.value_raw;
-            const low = f.confidence < THRESHOLD && !dec;
-            const failed = f.verifications.filter((v) => v.status === 'failed');
-            return (
-              <div
-                key={f.path}
-                ref={(el) => { rows.current[i] = el; }}
-                className={`frow ${i === active ? 'active' : ''} ${low ? 'low' : ''} ${dec ? 'done' : ''}`}
-                onClick={() => setActive(i)}
-              >
-                <div>
-                  <div className="label">{f.label} {f.is_critical && <span className="pill small">critical</span>} <span className="mono muted">{f.path}</span></div>
-                  {editing && i === active ? (
-                    <input
-                      autoFocus
-                      value={draft}
-                      onChange={(e) => setDraft(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          decide(f.path, { confirmed: true, value: draft.trim() === '' ? null : draft });
-                          setEditing(false);
-                          setActive((a) => Math.min(a + 1, fields.length - 1));
-                          e.preventDefault();
-                        }
-                      }}
-                    />
-                  ) : (
-                    <div className="value">{shown ?? <span className="muted">—</span>}</div>
-                  )}
+        <div className="workbench-side">
+          {aside}
+          <div className="panel fields">
+            <div className="hint">
+              <span><span className="kbd">j</span>/<span className="kbd">k</span> move</span>
+              <span><span className="kbd">↵</span> {d.confirm}</span>
+              <span><span className="kbd">e</span> edit</span>
+              <span><span className="kbd">x</span> clear</span>
+              <span><span className="kbd">⇧A</span> confirm all ≥ {THRESHOLD}</span>
+              <span><span className="kbd">⌘↵</span> {d.submit}</span>
+            </div>
+            {fields.map((f, i) => {
+              const dec = decisions[f.path];
+              const shown = dec?.value !== undefined ? dec.value : f.value_raw;
+              const low = f.confidence < THRESHOLD && !dec;
+              const failed = f.verifications.filter((v) => v.status === 'failed');
+              return (
+                <div
+                  key={f.path}
+                  ref={(el) => { rows.current[i] = el; }}
+                  className={`frow ${i === active ? 'active' : ''} ${low ? 'low' : ''} ${dec ? 'done' : ''}`}
+                  onClick={() => setActive(i)}
+                >
+                  <div>
+                    <div className="label">{f.label} {f.is_critical && <span className="pill small">important</span>} {showDetails && <span className="mono muted">{f.path}</span>}</div>
+                    {editing && i === active ? (
+                      <input
+                        autoFocus
+                        value={draft}
+                        onChange={(e) => setDraft(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            decide(f.path, { confirmed: true, value: draft.trim() === '' ? null : draft });
+                            setEditing(false);
+                            setActive((a) => Math.min(a + 1, fields.length - 1));
+                            e.preventDefault();
+                          }
+                        }}
+                      />
+                    ) : (
+                      <div className="value">{shown ?? <span className="muted">—</span>}</div>
+                    )}
+                  </div>
+                  <div style={{ textAlign: 'end' }}>
+                    <span className={`pill ${dec ? 'ok' : low ? 'flag' : 'tick'}`}>{dec ? (dec.value !== undefined ? 'corrected' : 'confirmed') : showDetails ? f.confidence.toFixed(2) : low ? 'check this' : 'looks right'}</span>
+                    {failed.length > 0 && <div className="small" style={{ color: 'var(--danger)' }}>{showDetails ? `${failed.map((v) => v.verifier).join(', ')} failed` : 'a check failed'}</div>}
+                  </div>
+                  {low && f.confidence_reasons?.length > 0 && <div className="reasons">{f.confidence_reasons.join(' · ')}</div>}
+                  {failed.length > 0 && i === active && <div className="reasons" style={{ color: 'var(--danger)' }}>{failed.map((v) => v.detail).join(' · ')}</div>}
                 </div>
-                <div style={{ textAlign: 'end' }}>
-                  <span className={`pill ${dec ? 'ok' : low ? 'flag' : 'tick'}`}>{dec ? (dec.value !== undefined ? 'corrected' : 'confirmed') : f.confidence.toFixed(2)}</span>
-                  {failed.length > 0 && <div className="small" style={{ color: 'var(--danger)' }}>{failed.map((v) => v.verifier).join(', ')} failed</div>}
-                </div>
-                {low && f.confidence_reasons?.length > 0 && <div className="reasons">{f.confidence_reasons.join(' · ')}</div>}
-                {failed.length > 0 && i === active && <div className="reasons" style={{ color: 'var(--danger)' }}>{failed.map((v) => v.detail).join(' · ')}</div>}
-              </div>
-            );
-          })}
-          <div className="body" style={{ display: 'flex', gap: 10, alignItems: 'center', position: 'sticky', bottom: 0, background: 'var(--panel)', borderBlockStart: '1px solid var(--line)' }}>
-            <button className="btn primary" disabled={busy || triage !== undefined || subtype !== undefined} title={subtype ? 'Choose draft or final first' : undefined} onClick={submit}>{d.submit}</button>
-            <span className="small muted">{Object.keys(decisions).length} decided · {pending} below {THRESHOLD}</span>
-            {msg && <span className="small">{msg}</span>}
+              );
+            })}
+            <div className="body" style={{ display: 'flex', gap: 10, alignItems: 'center', position: 'sticky', bottom: 0, background: 'var(--panel)', borderBlockStart: '1px solid var(--line)' }}>
+              <button className="btn primary" disabled={busy || triage !== undefined || subtype !== undefined} title={subtype ? 'Choose draft or final first' : undefined} onClick={submit}>{d.submit}</button>
+              <span className="small muted">{Object.keys(decisions).length} decided · {pending} below {THRESHOLD}</span>
+              {msg && <span className="small">{msg}</span>}
+            </div>
           </div>
         </div>
       </div>

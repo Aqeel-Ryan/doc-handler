@@ -1,4 +1,4 @@
-// Purge archived shipments older than PURGE_RETENTION_DAYS (default 365) for one tenant.
+// Purge archived shipments past the company's retention (Settings; default 5 years from archiving) for one tenant.
 //   pnpm purge                      dry run: lists what would be deleted, changes nothing
 //   pnpm purge --execute            deletes files and document data, keeps a purge_record per shipment
 //   pnpm purge --tenant <uuid>      another tenant (default: the dev tenant)

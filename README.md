@@ -8,10 +8,12 @@ Reads every document on a sea-freight shipment, builds one canonical record, cro
 
 ```
 apps/
-  api/          NestJS REST API (bearer token -> tenant), OpenAPI at /openapi.json
-  worker/       BullMQ consumers; WORKER_QUEUES=extract,reconcile selects work
-  web/          Next.js: Today · Shipment file · Review queue (Arabic/RTL toggle)
+  api/          NestJS REST API: sign-in sessions (people) or service tokens; every route declares its permission
+  worker/       BullMQ consumers (extract, reconcile) + mailbox reading on a timer when Google is set up
+  web/          Next.js: Today · Review · All shipments · shipment file · Guided first shipment · Team · Account
 packages/
+  access/               roles, can(), Argon2id sign-in, sessions, invites, service logins, participants
+  mail/                 .eml/.msg parsing, mail→shipment linking, Gmail (read-only + Send), Sandbox-safe sending helpers
   kernel/               domain model, field catalogue, normalisation profiles, rule schema,
                         ports, reference data, audit, entitlements, outbound policy gate
   db/                   SQL migrations (RLS, grants, append-only audit), withTenant()
@@ -34,12 +36,14 @@ Requirements: Node 22, pnpm 9, Docker.
 ```bash
 cp .env.example .env              # add ANTHROPIC_API_KEY to call the model (synthetic data only — D-08)
 pnpm install
-pnpm dev:infra                    # postgres 16, redis, S3 (LocalStack)
-pnpm db:migrate && pnpm db:seed   # schema, reference data, dev tenant
+pnpm dev:infra                    # postgres 16, redis, S3 (MinIO)
+pnpm db:migrate && pnpm db:seed   # schema, reference data, dev tenant, dev accounts (passwords in .local-credentials)
 pnpm dev:api                      # :4000
 pnpm dev:worker
-pnpm dev:web                      # :3000
+pnpm dev:web                      # :3000 → sign in with an account from .local-credentials
 ```
+
+Dev servers listen on 127.0.0.1 (`HOST=0.0.0.0` to open them to your network). Sign-in, roles, shipment visibility, email and sending: `docs/BUILD-PROGRESS.md`. Google mailboxes: `docs/GOOGLE-SETUP.md`. Before customers: `docs/PRE-DEPLOY-CHECKLIST.md`.
 
 Process the Argus corpus end to end from the command line:
 
@@ -50,12 +54,15 @@ LLM_MODE=record pnpm corpus:argus     # calls Claude and records new cassettes
 
 ## Tests
 
+`pnpm test` = lint + typecheck + unit + db, against the separate `marsa_test` database (`pnpm test:db:create` once). Tests refuse live network calls unless `MARSA_RECORD=1`. `pnpm test:golden` runs only on request.
+
 | Command | What it proves |
 |---|---|
 | `pnpm test:unit` | normalisation profiles (W.L.L = WLL = ذ.م.م), Arabic-Indic numerals, date order, check digits (ISO 6346, IMO, IBAN), reference-table honesty, engine semantics, fingerprint stability, classification of all 127 corpus documents, outbound policy gate |
 | `pnpm test:db` | RLS fails closed, tenant isolation on every query path, append-only audit, constraint-level dedupe, delta reconciliation, cadence cancellation in the same transaction, retrospective isolation, calibration auto-disable |
 | `pnpm test:golden` | Argus lifecycle through the real pipeline: exactly the four planted findings, the WLL variant evaluated as *agreeing*, cut-offs in Busan time |
 | `pnpm lint` | module boundaries + ESLint |
+| `pnpm exec tsx tooling/e2e.ts` | in Chrome against the running app: screenshots at 1360/390 px, design tokens, keyboard-only sign-in and add-a-shipment, Finance sees "Open" only |
 
 The DB and golden suites need the docker-compose Postgres, migrated.
 

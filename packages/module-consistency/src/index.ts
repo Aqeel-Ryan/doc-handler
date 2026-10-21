@@ -4,9 +4,10 @@
 export * from './deps.ts';
 export * from './factory.ts';
 export { ingestUpload, UploadRejected, type UploadInput, type UploadResult } from './ingest/upload.ts';
-export { processDocumentVersion } from './extract/run.ts';
-export { submitFieldReview, setDocumentType, chooseDocumentSubtype, completeTask, ReviewError, type FieldDecision } from './extract/review.ts';
-export { reconcileShipment, type ReconcileSummary } from './reconcile/run.ts';
+export { markExtractionFailed, processDocumentVersion } from './extract/run.ts';
+export { DEFAULT_MAX_READ_ATTEMPTS, readAgain, requeueWaitingDocuments } from './extract/requeue.ts';
+export { submitFieldReview, setDocumentType, chooseDocumentSubtype, completeTask, retryExtraction, ReviewError, type FieldDecision } from './extract/review.ts';
+export { reconcileShipment, requirementsFor, type ReconcileSummary } from './reconcile/run.ts';
 export { evaluate, type Snapshot, type Outcome, type Candidate } from './reconcile/engine.ts';
 export { loadRules } from './reconcile/rules-loader.ts';
 export { setFindingState, recalibrate, addFindingComment, type HumanState } from './findings/state.ts';

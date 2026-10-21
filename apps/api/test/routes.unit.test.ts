@@ -1,0 +1,26 @@
+import 'reflect-metadata';
+import { describe, expect, it } from 'vitest';
+import { CONTROLLERS } from '../src/app.ts';
+import { NEED_KEY } from '../src/permissions.ts';
+
+// Nest's own metadata keys (@nestjs/common/constants).
+const PATH_METADATA = 'path';
+const METHOD_METADATA = 'method';
+
+describe('every API route declares what it needs', () => {
+  const routes = CONTROLLERS.flatMap((C) => {
+    const base = Reflect.getMetadata(PATH_METADATA, C) ?? '';
+    const classNeed = Reflect.getMetadata(NEED_KEY, C);
+    return Object.getOwnPropertyNames(C.prototype).filter((k) => k !== 'constructor').flatMap((k) => {
+      const h = (C.prototype as unknown as Record<string, object>)[k]!;
+      const path = Reflect.getMetadata(PATH_METADATA, h);
+      if (path === undefined || Reflect.getMetadata(METHOD_METADATA, h) === undefined) return [];
+      return [{ route: `${C.name}.${k} ${base}/${path}`, need: Reflect.getMetadata(NEED_KEY, h) ?? classNeed }];
+    });
+  });
+
+  it('found the routes', () => expect(routes.length).toBeGreaterThan(30));
+  it.each(routes.map((r) => [r.route, r.need]))('%s', (_route, need) => {
+    expect(need === 'any' || need === 'public' || (Array.isArray(need) && need.length > 0)).toBe(true);
+  });
+});

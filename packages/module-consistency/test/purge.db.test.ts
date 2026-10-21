@@ -8,6 +8,8 @@ let T: string;
 beforeAll(async () => {
   db = await setupDb();
   T = await newTenant(db);
+  // These tests describe the 365-day rule. Since migration 0008 that is an explicit Owner choice (default: 5 years).
+  await withTenant(db, T, (tx) => tx.query(`INSERT INTO company_setting (tenant_id, purge_retention_days) VALUES (app_current_tenant(), 365)`));
 });
 afterAll(async () => db.end());
 

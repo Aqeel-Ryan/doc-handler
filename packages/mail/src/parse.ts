@@ -1,0 +1,138 @@
+import { createHash } from 'node:crypto';
+import MsgReaderModule, { type FieldsData } from '@kenjiuno/msgreader';
+import PostalMime, { type Address } from 'postal-mime';
+
+/**
+ * One parsed email, the same shape whatever it came from (.eml, .msg, Gmail raw). The body text is
+ * kept in memory only, to look for shipment references; it is never stored.
+ */
+export interface ParsedMail {
+  messageId: string | null;
+  inReplyTo: string[];
+  references: string[];
+  from: string | null;
+  to: string[];
+  cc: string[];
+  date: Date | null;
+  subject: string;
+  bodyText: string;
+  authenticationResults: string | null;
+  attachments: MailAttachment[];
+}
+
+export interface MailAttachment {
+  filename: string;
+  mimeType: string;
+  bytes: Uint8Array;
+  inline: boolean;
+  contentId: string | null;
+}
+
+/**
+ * Address normalisation for matching people: trim, lowercase, drop the display name. Plus-tags and dots
+ * are kept (sara+ops@x and s.ara@x are different addresses). null when it is not an address.
+ */
+export function normaliseAddress(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const angle = raw.match(/<([^<>]+)>\s*$/);
+  const a = (angle ? angle[1]! : raw).trim().toLowerCase().replace(/^mailto:/, '');
+  return /^[^@\s<>"]+@[^@\s<>"]+\.[^@\s<>"]+$/.test(a) ? a : null;
+}
+
+const ids = (v: string | null | undefined) => (v ? [...v.matchAll(/<[^<>\s]+>/g)].map((m) => m[0]) : []);
+export const hashMessageId = (id: string) => createHash('sha256').update(id.trim().toLowerCase()).digest('hex');
+
+function flatten(list: Address[] | undefined): string[] {
+  const out: string[] = [];
+  for (const a of list ?? []) {
+    if (a.group) for (const m of a.group) { const n = normaliseAddress(m.address); if (n) out.push(n); }
+    else { const n = normaliseAddress(a.address); if (n) out.push(n); }
+  }
+  return [...new Set(out)];
+}
+
+export async function parseEml(raw: Uint8Array): Promise<ParsedMail> {
+  const m = await PostalMime.parse(raw, { attachmentEncoding: 'arraybuffer' });
+  const header = (k: string) => m.headers.filter((h) => h.key === k).map((h) => h.value).join('; ') || null;
+  return {
+    messageId: ids(m.messageId)[0] ?? (m.messageId ? `<${m.messageId.replace(/[<>]/g, '')}>` : null),
+    inReplyTo: ids(m.inReplyTo),
+    references: ids(m.references),
+    from: flatten(m.from ? [m.from] : [])[0] ?? null,
+    to: flatten(m.to),
+    cc: flatten(m.cc),
+    date: m.date ? new Date(m.date) : null,
+    subject: m.subject ?? '',
+    bodyText: m.text ?? (m.html ? m.html.replace(/<[^>]+>/g, ' ') : ''),
+    authenticationResults: header('authentication-results'),
+    attachments: m.attachments.map((a) => ({
+      filename: a.filename ?? 'attachment',
+      mimeType: a.mimeType,
+      bytes: a.content instanceof ArrayBuffer ? new Uint8Array(a.content) : typeof a.content === 'string' ? new TextEncoder().encode(a.content) : a.content,
+      inline: a.disposition === 'inline' || (!!a.contentId && a.disposition !== 'attachment' && a.mimeType.startsWith('image/')),
+      contentId: a.contentId ?? null,
+    })),
+  };
+}
+
+// The package ships CommonJS with a default export; under ESM interop it may arrive wrapped.
+interface MsgReaderInstance { getFileData(): FieldsData; getAttachment(a: FieldsData): { fileName: string; content: Uint8Array } }
+type MsgReaderClass = new (buf: ArrayBuffer) => MsgReaderInstance;
+const MsgReader: MsgReaderClass = ((MsgReaderModule as unknown as { default?: MsgReaderClass }).default ?? (MsgReaderModule as unknown as MsgReaderClass));
+
+/** Outlook .msg. Message-ID, In-Reply-To and Authentication-Results come from the transport headers when present. */
+export function parseMsg(raw: Uint8Array): ParsedMail {
+  const reader = new MsgReader(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength) as ArrayBuffer);
+  const d = reader.getFileData();
+  if (d.error) throw new Error(`not a readable .msg file: ${d.error}`);
+  const headers = d.headers ?? '';
+  const header = (k: string) => {
+    const re = new RegExp(`^${k}:[ \\t]*((?:.*)(?:\\r?\\n[ \\t].*)*)`, 'im');
+    return headers.match(re)?.[1]?.replace(/\r?\n[ \t]+/g, ' ').trim() ?? null;
+  };
+  const recips = (type: 'to' | 'cc') => [...new Set((d.recipients ?? []).filter((r: FieldsData) => r.recipType === type)
+    .map((r: FieldsData) => normaliseAddress(r.smtpAddress ?? r.email)).filter(Boolean) as string[])];
+  return {
+    messageId: ids(header('message-id'))[0] ?? null,
+    inReplyTo: ids(header('in-reply-to')),
+    references: ids(header('references')),
+    from: normaliseAddress(d.senderSmtpAddress ?? d.senderEmail ?? null),
+    to: recips('to'),
+    cc: recips('cc'),
+    date: header('date') ? new Date(header('date')!) : d.messageDeliveryTime ? new Date(d.messageDeliveryTime) : null,
+    subject: d.subject ?? '',
+    bodyText: d.body ?? '',
+    authenticationResults: header('authentication-results'),
+    attachments: (d.attachments ?? []).filter((a: FieldsData) => !a.innerMsgContent).map((a: FieldsData) => {
+      const data = reader.getAttachment(a);
+      return {
+        filename: data.fileName || a.fileName || 'attachment',
+        mimeType: a.attachMimeTag ?? 'application/octet-stream',
+        bytes: data.content,
+        inline: !!(a as { attachmentHidden?: boolean }).attachmentHidden || !!(a as { pidContentId?: string }).pidContentId,
+        contentId: (a as { pidContentId?: string }).pidContentId ?? null,
+      };
+    }),
+  };
+}
+
+/**
+ * Did the sender's authentication fail? Only when an Authentication-Results header exists and says so:
+ * DMARC fail, or (with no DMARC verdict) SPF and DKIM both not passing with at least one fail.
+ */
+export function fromAuthenticationFailed(header: string | null): boolean {
+  if (!header) return false;
+  const h = header.toLowerCase();
+  const verdict = (k: string) => h.match(new RegExp(`\\b${k}=(\\w+)`))?.[1] ?? null;
+  const dmarc = verdict('dmarc');
+  if (dmarc) return dmarc === 'fail';
+  const spf = verdict('spf');
+  const dkim = verdict('dkim');
+  return (spf === 'fail' || dkim === 'fail') && spf !== 'pass' && dkim !== 'pass';
+}
+
+export async function parseMailFile(filename: string, raw: Uint8Array): Promise<ParsedMail> {
+  // .msg files are OLE compound documents (D0 CF 11 E0).
+  if (/\.msg$/i.test(filename) || (raw[0] === 0xd0 && raw[1] === 0xcf && raw[2] === 0x11 && raw[3] === 0xe0)) return parseMsg(raw);
+  return parseEml(raw);
+}

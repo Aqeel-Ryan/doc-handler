@@ -2,6 +2,7 @@ import { withTenant, type Db } from '@marsa/db';
 import { DOC_FAMILIES, DOC_FIELDS, DOC_TYPE_LABEL, fieldLabel, normaliseCommercial, pathMatches, type DocType, type Rule } from '@marsa/kernel';
 import { draftMessage } from './findings/draft.ts';
 import { requirementsFor } from './reconcile/run.ts';
+import { RETRYABLE_EXTRACTION_TASK } from './extract/review.ts';
 
 /** Read models for the three Phase 1 surfaces. All run under the tenant's RLS scope. */
 
@@ -38,7 +39,11 @@ export async function today(db: Db, tenantId: string, now: Date) {
   });
 }
 
-export async function listShipments(db: Db, tenantId: string, opts: { archived?: boolean } = {}) {
+// Search: reference, booking and B/L numbers, and values read from documents (party names, container numbers).
+const SEARCH_PATHS = ['parties.shipper_name', 'parties.consignee_name', 'parties.notify_name', 'refs.booking_no', 'refs.bl_no', 'refs.invoice_no'];
+
+export async function listShipments(db: Db, tenantId: string, opts: { archived?: boolean; q?: string | null; unassigned?: boolean } = {}) {
+  const q = opts.q?.trim() ? `%${opts.q.trim().replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null;
   return withTenant(db, tenantId, async (tx) => (await tx.query(
     `SELECT s.id, s.reference, s.booking_no, s.bl_no, s.direction, s.mode, s.origin_country, s.destination_country, s.created_at,
             (SELECT count(*)::int FROM document d WHERE d.shipment_id = s.id) AS documents,
@@ -52,7 +57,13 @@ export async function listShipments(db: Db, tenantId: string, opts: { archived?:
              WHERE d.shipment_id = s.id AND f.superseded_at IS NULL
                AND f.path = CASE WHEN s.direction = 'export' THEN 'parties.shipper_name' ELSE 'parties.consignee_name' END
              ORDER BY f.confidence DESC LIMIT 1) AS party
-     FROM shipment s WHERE (s.archived_at IS NOT NULL) = $1 ORDER BY s.created_at DESC`, [opts.archived ?? false])).rows);
+     FROM shipment s WHERE (s.archived_at IS NOT NULL) = $1
+       AND ($2::text IS NULL OR s.reference ILIKE $2 OR s.booking_no ILIKE $2 OR s.bl_no ILIKE $2
+            OR EXISTS (SELECT 1 FROM extracted_field f JOIN document_version v ON v.id = f.document_version_id JOIN document d ON d.id = v.document_id
+                       WHERE d.shipment_id = s.id AND f.superseded_at IS NULL AND f.value_raw ILIKE $2
+                         AND (f.path = ANY($3) OR f.path LIKE 'cargo.containers[%].number')))
+       AND (NOT $4 OR NOT EXISTS (SELECT 1 FROM shipment_participant p WHERE p.shipment_id = s.id AND p.removed_at IS NULL))
+     ORDER BY s.created_at DESC`, [opts.archived ?? false, q, SEARCH_PATHS, opts.unassigned ?? false])).rows);
 }
 
 // The shipment reference, in the order the shipment view shows it (marsa-demo.html).
@@ -80,7 +91,8 @@ export async function shipmentFile(db: Db, tenantId: string, shipmentId: string,
     const documents = (await tx.query(
       `SELECT d.id, d.doc_type, d.doc_family, d.doc_type_source, d.doc_type_confidence, d.status, d.status_detail, d.created_at,
               v.id AS version_id, v.version_no, v.filename, v.page_count, v.content_sha256, v.created_at AS version_created_at,
-              (SELECT count(*)::int FROM review_task t WHERE t.document_id = d.id AND t.state = 'open') AS open_tasks
+              (SELECT count(*)::int FROM review_task t WHERE t.document_id = d.id AND t.state = 'open') AS open_tasks,
+              EXISTS (SELECT 1 FROM review_task t WHERE t.document_id = d.id AND ${RETRYABLE_EXTRACTION_TASK}) AS can_retry_extraction
        FROM document d
        JOIN LATERAL (SELECT * FROM document_version WHERE document_id = d.id ORDER BY version_no DESC LIMIT 1) v ON true
        WHERE d.shipment_id = $1 ORDER BY v.created_at`, [shipmentId])).rows;

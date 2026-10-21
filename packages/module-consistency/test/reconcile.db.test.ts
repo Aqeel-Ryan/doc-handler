@@ -142,34 +142,6 @@ describe('ingest', () => {
     expect(deps.store.objects.size).toBeGreaterThan(0); // raw persisted
   });
 
-  it('stores nothing for a duplicate upload', async () => {
-    const deps = makeDeps(db);
-    deps.queue.handler = async (job) => { deps.jobs.push(job.type); };
-    const s = await newShipment(db, T);
-    await ingestUpload(deps, { tenantId: T, shipmentId: s, filename: 'pl.pdf', bytes: pdf, actor: 'user:t' });
-    const stored = deps.store.objects.size;
-    const b = await ingestUpload(deps, { tenantId: T, shipmentId: s, filename: 'pl-again.pdf', bytes: pdf, actor: 'user:t' });
-    expect(b.duplicate).toBe(true);
-    expect(deps.store.objects.size).toBe(stored);
-  });
-
-  it('marks the document failed when extraction fails for good, and an upload of the same file retries it', async () => {
-    const tenant = await newTenant(db, 'Failing OCR');
-    const deps = makeDeps(db);
-    const text = deps.ocr;
-    deps.ocr = { id: 'down', pageCount: (b, m) => text.pageCount(b, m), extract: async () => { throw new Error('fetch failed'); } };
-    const s = await newShipment(db, tenant);
-    await expect(ingestUpload(deps, { tenantId: tenant, shipmentId: s, filename: 'pl.pdf', bytes: pdf, actor: 'user:t' })).rejects.toThrow(/fetch failed/);
-    const status = () => withTenant(db, tenant, async (tx) => (await tx.query(`SELECT status, status_detail FROM document WHERE shipment_id = $1`, [s])).rows[0]);
-    expect(await status()).toMatchObject({ status: 'failed', status_detail: expect.stringMatching(/fetch failed/) });
-
-    deps.queue.handler = async (job) => { deps.jobs.push(job.type); };
-    const r = await ingestUpload(deps, { tenantId: tenant, shipmentId: s, filename: 'pl.pdf', bytes: pdf, actor: 'user:t' });
-    expect(r).toMatchObject({ duplicate: true, retried: true });
-    expect(deps.jobs).toEqual(['extract', 'extract']);
-    expect(await status()).toMatchObject({ status: 'received', status_detail: null });
-  });
-
   it('the database itself rejects a second version with the same bytes', async () => {
     await expect(withTenant(db, T, (tx) => tx.query(
       `INSERT INTO document_version (tenant_id, document_id, version_no, content_sha256, object_key, filename, mime_type, size_bytes, envelope_id, malware_scan)
@@ -187,8 +159,7 @@ describe('ingest', () => {
   it('refuses beyond the page guard without confirmation', async () => {
     const deps = makeDeps(db);
     deps.maxPagesWithoutConfirmation = 0;
-    const tenant = await newTenant(db, 'Page guard'); // T already holds these bytes, which would return the existing document
-    const s = await newShipment(db, tenant);
-    await expect(ingestUpload(deps, { tenantId: tenant, shipmentId: s, filename: 'pl.pdf', bytes: pdf, actor: 'u' })).rejects.toThrow(/exceeds/);
+    const s = await newShipment(db, T);
+    await expect(ingestUpload(deps, { tenantId: T, shipmentId: s, filename: 'pl.pdf', bytes: pdf, actor: 'u' })).rejects.toThrow(/exceeds/);
   });
 });

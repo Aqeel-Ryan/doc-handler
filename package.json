@@ -17,18 +17,20 @@
     "dev:web": "pnpm --filter @marsa/web dev",
     "lint": "node tooling/check-boundaries.mjs && eslint .",
     "typecheck": "pnpm -r typecheck",
-    "test": "vitest run",
+    "test": "pnpm lint && pnpm typecheck && vitest run --project unit && vitest run --project db",
     "test:unit": "vitest run --project unit",
     "test:db": "vitest run --project db",
     "test:golden": "vitest run --project golden",
     "corpus:argus": "tsx scripts/run-corpus.ts test-corpus/documents",
     "llm:record": "tsx scripts/record-cassettes.ts",
-    "ocr:bakeoff": "tsx scripts/ocr-bakeoff.ts"
+    "ocr:bakeoff": "tsx scripts/ocr-bakeoff.ts",
+    "test:db:create": "docker compose exec -T postgres psql -U postgres -c 'CREATE DATABASE marsa_test OWNER marsa_owner'"
   },
   "devDependencies": {
     "@eslint/js": "9.17.0",
     "@types/node": "22.10.2",
     "eslint": "9.17.0",
+    "playwright-core": "1.63.0",
     "tsx": "4.19.2",
     "typescript": "5.7.2",
     "typescript-eslint": "8.18.1",

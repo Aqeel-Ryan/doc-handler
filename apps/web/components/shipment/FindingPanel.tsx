@@ -6,7 +6,7 @@ import { FindingActions } from '../FindingActions';
 import { useProvenance } from '../Provenance';
 
 /** Finding card under the shipment reference (marsa-demo.html): one row per document, then owner, fix-by, cost. */
-export function FindingPanel({ f, d }: { f: ShipmentFinding; d: Dict }) {
+export function FindingPanel({ f, d, canResolve = true, canComment = true }: { f: ShipmentFinding; d: Dict; canResolve?: boolean; canComment?: boolean }) {
   const open = useProvenance();
   const isOpen = f.state === 'open';
   const evidence = f.evidence ?? [];
@@ -19,11 +19,10 @@ export function FindingPanel({ f, d }: { f: ShipmentFinding; d: Dict }) {
   const cost = [f.cost_qar != null ? qar(f.cost_qar) : null, f.cost_note].filter(Boolean).join(' · ');
 
   return (
-    <article className={`sfinding ${isOpen ? '' : 'closed'} ${f.severity}`}>
+    <article id={`finding-${f.id}`} className={`sfinding ${isOpen ? '' : 'closed'} ${f.severity}`}>
       <div className="sfinding-head">
         <b>{f.title}</b>
         <span className="tag">{isOpen ? d[f.severity] : f.state.replace('_', ' ')}</span>
-        {confidence != null && <span className="tag">{d.confidence} {confidence.toFixed(2)}</span>}
       </div>
       <div className="sfinding-body">
         {evidence.length > 0 ? (
@@ -49,7 +48,14 @@ export function FindingPanel({ f, d }: { f: ShipmentFinding; d: Dict }) {
           <dt>{d.fixBy}</dt><dd>{f.deadline_at ? `${fmtInZone(f.deadline_at)}${f.deadline_basis ? ` — ${f.deadline_basis}` : ''}` : d.noDeadline}</dd>
           <dt>{d.ifUnresolved}</dt><dd>{cost || '—'}</dd>
         </dl>
-        <FindingActions f={f} d={d} activity={f.activity} />
+        <details className="disclosure">
+          <summary>Details</summary>
+          <dl className="meta" style={{ borderBlockStart: 0 }}>
+            <dt>Rule</dt><dd className="mono">{f.rule_id}</dd>
+            {confidence != null && <><dt>{d.confidence}</dt><dd className="mono">{confidence.toFixed(2)}</dd></>}
+          </dl>
+        </details>
+        <FindingActions f={f} d={d} activity={f.activity} canDecide={canResolve} canComment={canComment} />
       </div>
     </article>
   );

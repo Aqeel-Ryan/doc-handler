@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@marsa/access": "workspace:^",
     "@marsa/db": "workspace:*",
     "@marsa/kernel": "workspace:*",
     "@marsa/module-consistency": "workspace:*",

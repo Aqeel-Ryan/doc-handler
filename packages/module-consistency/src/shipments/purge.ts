@@ -11,7 +11,12 @@ import { ShipmentError } from './manage.ts';
  * evidence quotes values), deadlines, suppressed candidates and the shipment itself. What stays is
  * one purge_record row and one audit entry: reference, dates, counts and who purged it.
  *
- * Retention: PURGE_RETENTION_DAYS (default 365), counted from when the shipment was archived.
+ * Retention: the company's purge_retention_days (company_setting; default 1825 = 5 years, GCC guide
+ * control 5), counted from when the shipment was archived. Only the Owner changes it (API). Until
+ * Oct 2026 it was PURGE_RETENTION_DAYS from the environment, default 365; 365 remains an explicit choice.
+ *
+ * Stored files may be shared by documents on several shipments (a duplicate upload reuses the stored
+ * object): a file, or a cached extraction, still used by another document is left in place.
  *
  * Not touched (owner decision, Oct 2026): the append-only audit trail. Earlier audit entries for
  * the shipment keep whatever they recorded (filenames, comments, approved draft text).
@@ -20,10 +25,11 @@ import { ShipmentError } from './manage.ts';
  * kept on the purge record and retried by the next purge, so nothing is left unreferenced silently.
  */
 
-export function retentionDays(): number {
-  const n = Number(process.env.PURGE_RETENTION_DAYS ?? 365);
-  if (!Number.isInteger(n) || n < 1) throw new Error(`PURGE_RETENTION_DAYS must be a whole number of days >= 1, got ${process.env.PURGE_RETENTION_DAYS}`);
-  return n;
+export const DEFAULT_RETENTION_DAYS = 1825;
+
+/** The company's retention in days (inside its tenant transaction). */
+export async function retentionDays(tx: Tx): Promise<number> {
+  return (await tx.query(`SELECT purge_retention_days FROM company_setting LIMIT 1`)).rows[0]?.purge_retention_days ?? DEFAULT_RETENTION_DAYS;
 }
 
 export interface PurgeCandidate {
@@ -38,7 +44,7 @@ export interface PurgeCandidate {
 
 export async function purgeCandidates(deps: Deps, tenantId: string) {
   return withTenant(deps.db, tenantId, async (tx) => {
-    const retention_days = retentionDays();
+    const retention_days = await retentionDays(tx);
     const rows = (await tx.query<PurgeCandidate>(
       `SELECT s.id, s.reference, s.created_at, s.archived_at, s.archived_by,
               (SELECT count(*)::int FROM document d WHERE d.shipment_id = s.id) AS documents,
@@ -84,7 +90,7 @@ export async function purgeAllDue(deps: Deps, tenantId: string, actor: string) {
 async function purgeRows(tx: Tx, shipmentId: string, actor: string) {
   const ship = (await tx.query(`SELECT * FROM shipment WHERE id = $1 FOR UPDATE`, [shipmentId])).rows[0];
   if (!ship) throw new ShipmentError('not_found', 'shipment not found');
-  const retention_days = retentionDays();
+  const retention_days = await retentionDays(tx);
   const due = ship.archived_at && new Date(ship.archived_at).getTime() < Date.now() - retention_days * 86_400_000;
   if (!due) throw new ShipmentError('conflict', `${ship.reference} is not archived for more than ${retention_days} days`);
 
@@ -97,7 +103,10 @@ async function purgeRows(tx: Tx, shipmentId: string, actor: string) {
 
   await tx.query(`DELETE FROM verification_result WHERE extracted_field_id IN (SELECT id FROM extracted_field WHERE document_version_id = ANY($1))`, [versionIds]);
   await tx.query(`DELETE FROM extracted_field WHERE document_version_id = ANY($1)`, [versionIds]);
-  await tx.query(`DELETE FROM extraction WHERE content_sha256 = ANY($1)`, [versions.map((v) => v.content_sha256)]);
+  // The extraction cache is per content: keep it while another document still has the same bytes.
+  await tx.query(`DELETE FROM extraction e WHERE e.content_sha256 = ANY($1)
+    AND NOT EXISTS (SELECT 1 FROM document_version v WHERE v.content_sha256 = e.content_sha256 AND NOT (v.id = ANY($2)))`,
+    [versions.map((v) => v.content_sha256), versionIds]);
   await tx.query(`DELETE FROM review_task WHERE document_id = ANY($1)`, [docIds]);
   await tx.query(`DELETE FROM calibration_event WHERE finding_id = ANY($1)`, [findingIds]);
   await tx.query(`DELETE FROM scheduled_action WHERE payload->>'finding_id' = ANY($1) OR payload->>'shipment_id' = $2`, [findingIds, shipmentId]);
@@ -110,7 +119,10 @@ async function purgeRows(tx: Tx, shipmentId: string, actor: string) {
   await tx.query(`DELETE FROM ingest_envelope e WHERE e.id = ANY($1) AND NOT EXISTS (SELECT 1 FROM document_version v WHERE v.envelope_id = e.id)`, [envelopeIds]);
   await tx.query(`DELETE FROM shipment WHERE id = $1`, [shipmentId]);
 
-  const keys = [...new Set(versions.flatMap((v) => [v.object_key, v.raw_object_key]))];
+  // A stored file still used by a document on another shipment (duplicate upload) is not deleted.
+  const stillUsed = new Set((await tx.query(`SELECT DISTINCT object_key FROM document_version WHERE object_key = ANY($1)`,
+    [versions.map((v) => v.object_key)])).rows.map((r) => r.object_key));
+  const keys = [...new Set(versions.flatMap((v) => [v.object_key, v.raw_object_key]))].filter((k) => !stillUsed.has(k));
   const record = (await tx.query(
     `INSERT INTO purge_record (tenant_id, shipment_id, reference, shipment_created_at, archived_at, archived_by, purged_by,
                                retention_days, documents, files_deleted, pending_object_keys)
@@ -138,8 +150,13 @@ async function deleteObjects(deps: Deps, keys: string[]) {
 
 /** Retries storage deletes left over from earlier purges. */
 async function retryPending(deps: Deps, tenantId: string) {
-  const pending = await withTenant(deps.db, tenantId, async (tx) =>
-    (await tx.query(`SELECT id, pending_object_keys FROM purge_record WHERE cardinality(pending_object_keys) > 0`)).rows);
+  const pending = await withTenant(deps.db, tenantId, async (tx) => {
+    const rows = (await tx.query(`SELECT id, pending_object_keys FROM purge_record WHERE cardinality(pending_object_keys) > 0`)).rows;
+    // A key uploaded again since (duplicate upload) is in use: drop it from the list, do not delete it.
+    const used = new Set((await tx.query(`SELECT DISTINCT object_key FROM document_version WHERE object_key = ANY($1)`,
+      [rows.flatMap((r) => r.pending_object_keys)])).rows.map((r) => r.object_key));
+    return rows.map((r) => ({ id: r.id, pending_object_keys: (r.pending_object_keys as string[]).filter((k) => !used.has(k)) }));
+  });
   for (const p of pending) {
     const { deleted, failed } = await deleteObjects(deps, p.pending_object_keys);
     await withTenant(deps.db, tenantId, (tx) => tx.query(

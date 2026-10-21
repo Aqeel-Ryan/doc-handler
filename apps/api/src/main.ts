@@ -6,5 +6,7 @@ loadEnv();
 const deps = await createDeps({ queue: new BullJobQueue() });
 const app = await createApp(deps);
 const port = Number(process.env.PORT ?? 4000);
-await app.listen(port);
-console.log(`api listening on :${port}`);
+// Loopback by default; HOST=0.0.0.0 exposes it on the network (docs/PRE-DEPLOY-CHECKLIST.md).
+const host = process.env.HOST ?? '127.0.0.1';
+await app.listen(port, host);
+console.log(`api listening on ${host}:${port}`);

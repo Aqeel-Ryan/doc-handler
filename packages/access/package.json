@@ -1,0 +1,17 @@
+{
+  "name": "@marsa/access",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p . --noEmit"
+  },
+  "dependencies": {
+    "@marsa/db": "workspace:*",
+    "@marsa/kernel": "workspace:*",
+    "@node-rs/argon2": "2.2.1"
+  }
+}

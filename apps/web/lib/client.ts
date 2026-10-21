@@ -1,0 +1,34 @@
+'use client';
+
+/**
+ * The CSRF token from the page's cookies. The API names the cookie __Host-marsa_csrf in production
+ * and marsa_csrf in development (apps/api/src/auth.ts CSRF_COOKIE); either is read.
+ */
+export function csrfToken(cookies: string): string | null {
+  for (const name of ['__Host-marsa_csrf', 'marsa_csrf']) {
+    const raw = cookies.split('; ').find((c) => c.startsWith(`${name}=`))?.slice(name.length + 1);
+    if (raw) return decodeURIComponent(raw);
+  }
+  return null;
+}
+
+/**
+ * Browser → API through the Next proxy. Every non-GET call carries the CSRF token from its cookie.
+ * Every request from the browser goes through here (test/csrf.unit.test.ts fails on any other fetch).
+ */
+export function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  const headers = new Headers(init.headers);
+  const method = (init.method ?? 'GET').toUpperCase();
+  if (method !== 'GET' && method !== 'HEAD') {
+    const token = csrfToken(document.cookie);
+    if (token) headers.set('x-csrf-token', token);
+  }
+  return fetch(`/api/proxy${path}`, { ...init, headers });
+}
+
+/** Error text from an API response body, in plain words. */
+export async function errorText(r: Response): Promise<string> {
+  const b = await r.json().catch(() => null);
+  const m = b?.message;
+  return Array.isArray(m) ? m.join('; ') : m ?? `Something went wrong (${r.status}).`;
+}

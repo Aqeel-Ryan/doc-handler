@@ -1,4 +1,5 @@
 'use client';
+import { apiFetch } from '@/lib/client';
 import { useState } from 'react';
 import type { Dict } from '@/lib/i18n';
 import type { TariffLookupResult } from '@/lib/types';
@@ -17,7 +18,7 @@ export function TariffLookupAny({ d }: { d: Dict }) {
         if (!code.trim()) return;
         setBusy(true);
         setErr(null);
-        const r = await fetch(`/api/proxy/customs-lookup/${encodeURIComponent(code.trim())}`).catch(() => null);
+        const r = await apiFetch(`/customs-lookup/${encodeURIComponent(code.trim())}`).catch(() => null);
         setBusy(false);
         if (!r?.ok) { setRes(null); return setErr(`${d.tariffError}${r ? ` (HTTP ${r.status})` : ''}`); }
         setRes(await r.json());

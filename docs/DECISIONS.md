@@ -119,3 +119,15 @@ Phone photos of B/Ls often have no clean title, so a single type guess landed at
 - **Family certain, member undecided:** draft and final share one field catalogue, so the document is extracted under the family (`doc_family = 'bill_of_lading'`, `doc_type` NULL), kept out of reconciliation and off the shipment, and a `subtype_choice` task offers a one-click Draft/Final choice on the review screen with the cues shown. Choosing sets the type and applies the document without re-reading it.
 - **Everything else** keeps the 0.80 threshold and the existing triage (D-19).
 The model now returns up to three ranked candidates with the phrases it relied on; both are stored on the `document.classified` audit entry and on triage and choice tasks.
+
+### D-26 — People, sign-in and roles (Oct 2026)
+Self-hosted email + password (Argon2id), session cookies with CSRF, lockout, single-use invite links the Owner copies (nothing is emailed). Six roles; one permission table and `can()` in `@marsa/access`, checked on every API route (deny by default, refusals audited). Supersedes D-24: Settings and purge are now Owner-only. Static API tokens became service logins with explicit permissions.
+
+### D-27 — Per-person shipment visibility in Postgres
+`users.shipment_scope` (all | assigned; Sales managers default to assigned). People on a shipment are `shipment_participant` rows (creator, manual, email, mailbox). Restrictive row-level policies layered on tenant isolation; every API read runs as the person; an invisible id is 404. Existing shipments were not backfilled (unassigned).
+
+### D-28 — Duplicate uploads and purge retention
+The same bytes may be on several shipments (stored once, extraction cache reused); never twice on one document or shipment. Purge retention is a company setting, default 5 years from archiving (GCC guide control 5), Owner-only, shortening audited; 365 days stays an explicit choice. The env variable is gone.
+
+### D-29 — Email: read-only by default, MARSA never sends by itself
+Google first, behind one interface. Linking only by reply chain, a reference we hold, or a person. Bodies are never stored. Sending is a separate consent and a separate code path a person triggers per message, with exact-content hashing, idempotency, caps and Sandbox (default for every company; Live only by the Owner with a typed confirmation).

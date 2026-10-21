@@ -1,4 +1,5 @@
 'use client';
+import { apiFetch } from '@/lib/client';
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { DOC_LABEL } from '@/lib/format';
 
@@ -21,7 +22,7 @@ export function ProvenanceProvider({ children }: { children: React.ReactNode }) 
   useEffect(() => {
     if (!id) return;
     setData(null);
-    fetch(`/api/proxy/fields/${id}/provenance`).then((r) => r.json()).then(setData);
+    apiFetch(`/fields/${id}/provenance`).then((r) => r.json()).then(setData);
   }, [id]);
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === 'Escape' && setId(null);

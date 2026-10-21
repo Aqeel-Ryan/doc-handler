@@ -1,30 +1,36 @@
 'use client';
+import { apiFetch, errorText } from '@/lib/client';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import type { Dict } from '@/lib/i18n';
 
-export function NewShipment({ d, autoFocus = false }: { d: Dict; autoFocus?: boolean }) {
+export function NewShipment({ d, autoFocus = false, onCreated }: { d: Dict; autoFocus?: boolean; onCreated?: (s: { id: string; reference: string }) => void }) {
   const router = useRouter();
   const [ref, setRef] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   return (
-    <form className="inline" noValidate onSubmit={async (e) => {
+    <form className="form-stack" noValidate onSubmit={async (e) => {
       e.preventDefault();
       // Explicit message instead of the browser's easy-to-miss "required" bubble.
       if (!ref.trim()) return setErr(d.enterReference);
       setBusy(true);
       setErr(null);
-      const r = await fetch('/api/proxy/shipments', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ reference: ref.trim() }) });
+      const r = await apiFetch('/shipments', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ reference: ref.trim() }) });
       setBusy(false);
-      if (!r.ok) return setErr((await r.json().catch(() => null))?.message ?? `HTTP ${r.status}`);
-      const { id } = await r.json();
-      router.push(`/shipments/${id}`);
-      router.refresh(); // the rail lists the new file
+      if (!r.ok) return setErr(await errorText(r));
+      const s = await r.json();
+      if (onCreated) return onCreated(s);
+      router.push(`/shipments/${s.id}`);
+      router.refresh();
     }}>
-      <input placeholder={d.reference} value={ref} onChange={(e) => { setRef(e.target.value); setErr(null); }} aria-label={d.reference} autoFocus={autoFocus} maxLength={64} />
-      <button className="btn primary" type="submit" disabled={busy}>{busy ? '…' : d.newShipment}</button>
-      {err && <span className="small" role="alert" style={{ color: 'var(--danger)' }}>{err}</span>}
+      <label className="field">
+        <span>Shipment reference</span>
+        <input value={ref} onChange={(e) => { setRef(e.target.value); setErr(null); }} autoFocus={autoFocus} maxLength={64} placeholder="For example SH-2041"
+          aria-invalid={!!err} aria-describedby={err ? 'new-shipment-error' : undefined} />
+      </label>
+      {err && <span id="new-shipment-error" className="form-error" role="alert">{err}</span>}
+      <div><button className="button primary" type="submit" disabled={busy}>{busy ? 'Adding…' : 'Add the shipment'}</button></div>
     </form>
   );
 }

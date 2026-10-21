@@ -75,8 +75,7 @@ export async function createDeps(opts: { db?: Db; queue: JobQueue; llm?: LlmProv
   };
 }
 
-/** finalAttempt defaults to true: queues without retries (InlineQueue) never run a job twice. */
-export async function handleJob(deps: Deps, job: Job, opts: { finalAttempt?: boolean } = {}): Promise<void> {
-  if (job.type === 'extract') await processDocumentVersion(deps, job.tenantId, job.documentVersionId, opts);
+export async function handleJob(deps: Deps, job: Job): Promise<void> {
+  if (job.type === 'extract') await processDocumentVersion(deps, job.tenantId, job.documentVersionId);
   else await reconcileShipment(deps, job.tenantId, job.shipmentId);
 }
