@@ -1,7 +1,7 @@
 # Build progress: UI, login, roles, visibility, email, sending
 
 Unattended run started 21 Oct 2026 on branch `phase-1`. Updated after every slice so the work can resume after a context reset.
-Inputs: the build brief (this run), `docs/UI-AND-ACCESS-FINDINGS.md`, `docs/UI-AND-ACCESS-PLAN.md`. Where they conflict, the brief wins.
+Inputs: the build brief (this run), `docs/archive/UI-AND-ACCESS-FINDINGS.md`, `docs/archive/UI-AND-ACCESS-PLAN.md`. Where they conflict, the brief wins.
 
 ## Status
 
@@ -123,7 +123,7 @@ pnpm test:golden               # golden corpus; only when asked
 - Worker: reads every 120 s (`MAIL_SYNC_SECONDS`) when Google is configured, otherwise logs "mail reading off".
 - API (`apps/api/src/mailbox.ts`): `/mail/status`, `/mail/google/connect`, `/mail/google/callback`, `/mail/preview`, `/mail/start`, `/mailboxes` (Owner: all), `/mailboxes/:id/pause|send-pause|limits|disconnect` (own, or any for the Owner), `/mail/unmatched`, `/mail/unmatched/link`.
 - Web: Account → Your email (Not set up yet / Connect Google / connected-not-reading / Reading / Paused / Reconnect needed; the "visible to everyone who can see that shipment" notice), Google callback page, dry-run page with "From now on (recommended)" / "Also the last 14 days" and Start, Unmatched mail page, Settings → Connected mailboxes for the Owner.
-- `docs/GOOGLE-SETUP.md`, `docs/WHAT-I-NEED-FROM-YOU.md`.
+- `docs/GOOGLE-SETUP.md`, `docs/archive/WHAT-I-NEED-FROM-YOU.md`.
 - Found and fixed by the tests: a corrupt PDF attachment threw from the existing page counter and would have stopped a mailbox forever (now that attachment alone is recorded as unreadable); the daily cap reset on every run (date column compared as text).
 - Tests: `apps/api/test/google.db.test.ts` (13) against `packages/mail/test/fake-google.ts`: Not set up yet; read-only consent, session-bound state, encrypted token, email verified; dry run stores nothing; window from Start; drafts skipped; resume from cursor; expired cursor without duplicates; daily cap and next day; back-off; pause (Owner can, others 404); Unmatched list and manual link; no write request ever reached the mailbox; modify/trash/delete/labels/drafts/filters/batchDelete refused before the network; Reconnect needed and reconnect. **Nothing was verified against real Google.**
 

@@ -1,7 +1,7 @@
 # MODULE 3 — Document Consistency & Chase Engine
 ## Production build specification for Claude Code
 
-**Paste this entire file as your first message in Claude Code, or save it as `SPEC.md` in the repo root and open with: `claude "Read SPEC.md and build Phase 1. Ask me anything ambiguous before you start writing code."`**
+**Paste this entire file as your first message in Claude Code, or save it as `docs/SPEC.md` in the repo root and open with: `claude "Read SPEC.md and build Phase 1. Ask me anything ambiguous before you start writing code."`**
 
 ---
 
@@ -11,7 +11,7 @@ A production SaaS module for sea freight forwarding companies in Qatar. It inges
 
 This is commercial software sold to companies. It is not a prototype. Every decision below assumes paying tenants, real cargo, and real money at stake when it gets something wrong.
 
-**Read `marsa-demo.html` in the repo before writing any code.** It is a 20-second animated mock of the core flow and it defines the product's intent: booking confirmation arrives → reference summary derived from it → every later document checked against that reference → mismatch becomes a finding with a named owner and a deadline → chase drafted → human approves. Build the real thing to that shape.
+**Read `docs/design/marsa-demo.html` in the repo before writing any code.** It is a 20-second animated mock of the core flow and it defines the product's intent: booking confirmation arrives → reference summary derived from it → every later document checked against that reference → mismatch becomes a finding with a named owner and a deadline → chase drafted → human approves. Build the real thing to that shape.
 
 ---
 

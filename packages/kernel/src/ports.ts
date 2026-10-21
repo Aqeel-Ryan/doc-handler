@@ -85,7 +85,7 @@ export interface LlmProvider {
 }
 
 /**
- * Independent second read of a scanned page, straight from the pixels (docs/NEXT-OCR-AND-UI.md,
+ * Independent second read of a scanned page, straight from the pixels (docs/archive/NEXT-OCR-AND-UI.md,
  * fault checking layer 2). A cross-check only: it has no block ids and no provenance, so its
  * values are compared against the OCR-derived ones and never stored as field values.
  */

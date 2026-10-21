@@ -1,7 +1,7 @@
 import sharp from 'sharp';
 
 /**
- * Image clean-up before OCR (docs/NEXT-OCR-AND-UI.md, decision 4). Phone photos and screenshots
+ * Image clean-up before OCR (docs/archive/NEXT-OCR-AND-UI.md, decision 4). Phone photos and screenshots
  * arrive sideways, tilted, low-contrast or far larger than OCR needs; fixing that here moves
  * accuracy more than the engine choice does. Perspective correction is deliberately absent until
  * the bake-off shows it matters.

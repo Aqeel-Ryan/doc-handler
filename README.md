@@ -2,7 +2,7 @@
 
 Reads every document on a sea-freight shipment, builds one canonical record, cross-checks each document against the others and against offline validators, and turns each confirmed discrepancy into a finding with an owner, a deadline and an estimated cost. It never issues, releases or files anything (SPEC C1).
 
-**Status: Phase 1** (vertical slice, single tenant). See `SPEC.md` §11 and `docs/DECISIONS.md` for every deviation and judgment call.
+**Status: Phase 1** (vertical slice, single tenant). See `docs/SPEC.md` §11 and `docs/DECISIONS.md` for every deviation and judgment call.
 
 ## Layout
 
@@ -43,7 +43,7 @@ pnpm dev                          # infra + OCR sidecars, migrate, seed, then ap
 
 Detached, like `docker compose up`: `pnpm stack:up` starts everything in the background (app processes under pm2), `pnpm stack:status` shows containers and app processes, `pnpm stack:logs` tails the app logs, `pnpm stack:down` stops it all.
 
-Dev servers listen on 127.0.0.1 (`HOST=0.0.0.0` to open them to your network). Sign-in, roles, shipment visibility, email and sending: `docs/BUILD-PROGRESS.md`. Google mailboxes: `docs/GOOGLE-SETUP.md`. Before customers: `docs/PRE-DEPLOY-CHECKLIST.md`.
+Dev servers listen on 127.0.0.1 (`HOST=0.0.0.0` to open them to your network). Sign-in, roles, shipment visibility, email and sending: `docs/archive/BUILD-PROGRESS.md`. Google mailboxes: `docs/GOOGLE-SETUP.md`. Before customers: `docs/PRE-DEPLOY-CHECKLIST.md`.
 
 Process the Argus corpus end to end from the command line:
 

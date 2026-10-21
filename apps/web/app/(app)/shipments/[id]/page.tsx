@@ -18,7 +18,7 @@ import { TariffLookupAny } from '@/components/shipment/TariffLookupAny';
 import { StatusPill, type Tone } from '@/components/ui';
 import { actionLabel, actorLabel } from '@/lib/audit-labels';
 
-/** Shipment view, arranged as marsa-demo.html: header, cut-off strip, documents | reference + findings. */
+/** Shipment view, arranged as docs/design/marsa-demo.html: header, cut-off strip, documents | reference + findings. */
 export default async function ShipmentPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const d = await t();

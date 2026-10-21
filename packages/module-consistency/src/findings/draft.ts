@@ -1,7 +1,7 @@
 import { DOC_TYPE_LABEL, type DocType } from '@marsa/kernel';
 
 /**
- * Draft chase message for an open finding (docs/NEXT-OCR-AND-UI.md, slice 3). Deterministic
+ * Draft chase message for an open finding (docs/archive/NEXT-OCR-AND-UI.md, slice 3). Deterministic
  * template, no LLM: the text quotes only values already shown as evidence. Nothing sends itself;
  * until Phase 2 a human approves the draft and copies it.
  */

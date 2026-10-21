@@ -60,9 +60,9 @@ so its expected values already exist in `test-corpus/ground-truth.json`.
 - Record cassettes for the scan fixtures so CI replays them. The golden Argus test must stay green.
 - Review screen: show the image with the cited bbox highlighted (generalise `PdfViewer.tsx`).
 
-## Slice 3: UI to match `marsa-demo.html`
+## Slice 3: UI to match `docs/design/marsa-demo.html`
 
-The owner's screen recording is of `marsa-demo.html`. Open it and match the arrangement.
+The owner's screen recording is of `docs/design/marsa-demo.html`. Open it and match the arrangement.
 Current `apps/web/app/shipments/[id]/page.tsx` is a different layout. Target:
 
 - **Left rail (dark):** brand and tenant name, "Open files" with a count, a list of shipments

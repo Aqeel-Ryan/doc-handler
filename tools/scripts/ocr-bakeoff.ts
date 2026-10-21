@@ -1,5 +1,5 @@
 /**
- * OCR bake-off (docs/NEXT-OCR-AND-UI.md, slice 1).
+ * OCR bake-off (docs/archive/NEXT-OCR-AND-UI.md, slice 1).
  *
  *   docker compose --profile ocr up -d --build ocr-tesseract ocr-paddle
  *   pnpm ocr:bakeoff --engines tesseract,paddle-server

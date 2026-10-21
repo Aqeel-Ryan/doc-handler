@@ -365,7 +365,7 @@ export class ConsistencyController {
     return r;
   }
 
-  /** Phase 1: approving a draft records it in the audit trail. Nothing is sent (docs/NEXT-OCR-AND-UI.md). */
+  /** Phase 1: approving a draft records it in the audit trail. Nothing is sent (docs/archive/NEXT-OCR-AND-UI.md). */
   @Need('message.approve_send')
   @Post('findings/:id/draft/approve')
   @HttpCode(200)

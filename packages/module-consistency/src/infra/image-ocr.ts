@@ -6,7 +6,7 @@ import { preprocessImage, type PreprocessResult } from './image-preprocess.ts';
 import { rasterisePdf } from './pdf-raster.ts';
 
 /**
- * OcrProvider for scans and photos (docs/NEXT-OCR-AND-UI.md, slice 2). Each page is cleaned up
+ * OcrProvider for scans and photos (docs/archive/NEXT-OCR-AND-UI.md, slice 2). Each page is cleaned up
  * (preprocessImage), read by a self-hosted OCR sidecar (services/ocr/README.md), and the engine's
  * boxes are mapped back onto the page as the viewer displays it, so a cited block highlights the
  * right region of the original upload.

@@ -5,7 +5,7 @@ import {
 } from '@marsa/kernel';
 
 /**
- * Dual read for scan-sourced documents (docs/NEXT-OCR-AND-UI.md, fault checking layer 2): a
+ * Dual read for scan-sourced documents (docs/archive/NEXT-OCR-AND-UI.md, fault checking layer 2): a
  * second, independent Claude Haiku vision call over the page images for the critical fields
  * only. Its values are compared against the OCR-derived ones and are never stored — they have no
  * block ids and no provenance.

@@ -4,7 +4,7 @@ import { queries, requirementsFor, type Deps } from '@marsa/module-consistency';
 import { actorNames } from './visibility.ts';
 
 /**
- * Read model for Today (docs/UI-AND-ACCESS-FINDINGS.md §3). Built only from data that exists; nothing
+ * Read model for Today (docs/archive/UI-AND-ACCESS-FINDINGS.md §3). Built only from data that exists; nothing
  * here changes how problems are found. Every query runs under the caller's RLS scope (tenant, and
  * from S4 the visible-shipments policy), so a user only ever counts what they can open.
  *

@@ -66,7 +66,7 @@ export async function listShipments(db: Db, tenantId: string, opts: { archived?:
      ORDER BY s.created_at DESC`, [opts.archived ?? false, q, SEARCH_PATHS, opts.unassigned ?? false])).rows);
 }
 
-// The shipment reference, in the order the shipment view shows it (marsa-demo.html).
+// The shipment reference, in the order the shipment view shows it (docs/design/marsa-demo.html).
 const SUMMARY_FIELDS = [
   'parties.shipper_name', 'parties.consignee_name', 'cargo.goods_description', 'cargo.hs_codes[*]', 'cargo.package_count',
   'cargo.gross_weight_kg', 'cargo.volume_cbm', 'cargo.containers[*].number',

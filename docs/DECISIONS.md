@@ -1,6 +1,6 @@
 # Decisions log — Phase 1
 
-Every place this build departs from `SPEC.md`, interprets something the spec leaves open, or makes a call that a documentation coordinator or the product owner should be able to overrule. Each entry says what to change if you disagree.
+Every place this build departs from `docs/SPEC.md`, interprets something the spec leaves open, or makes a call that a documentation coordinator or the product owner should be able to overrule. Each entry says what to change if you disagree.
 
 | # | Decision | Status |
 |---|---|---|
@@ -86,7 +86,7 @@ The `LlmProvider` port makes this a configuration change, not a rewrite.
 ### D-09 to D-23 — smaller calls
 
 - **D-09 Confidence scale.** The model reports `certain | likely | unsure`, mapped to 0.99 / 0.85 / 0.5. Grounding failure or parse failure → 0. Ambiguous day/month order that the document cannot prove is capped at 0.9, which forces review.
-- **D-10 Agreed value.** For multi-document compares, the agreed value is the consensus (most confident supporting documents), with ties broken by `reference_priority`. A single wrong "reference" document is outvoted, not trusted. The Shipment file shows the booking confirmation's value as the reference, as in `marsa-demo.html`.
+- **D-10 Agreed value.** For multi-document compares, the agreed value is the consensus (most confident supporting documents), with ties broken by `reference_priority`. A single wrong "reference" document is outvoted, not trusted. The Shipment file shows the booking confirmation's value as the reference, as in `docs/design/marsa-demo.html`.
 - **D-11 Deadlines.** A finding's deadline is `lead_hours` before the milestone of the disagreeing document's stage (pre-shipment docs → SI cut-off; B/L → ETD/ETA; arrival-side docs → final ETA / last free day). Cut-off times are interpreted in the zone the document states ("Busan local time"), falling back to the port of loading. If neither resolves, no deadline is set and a manual verification task is opened.
 - **D-12 Presence timing.** A missing document is a finding only once it is due within `lead_hours` of its milestone. VGM is not required on LCL shipments, where the consolidator declares it (the Argus corpus has no VGM document by design).
 - **D-13 Calibration window.** The spec fixes the 15% ceiling. The window (last 50 closed findings per rule per tenant) and the minimum sample (10) are mine. Without a minimum, one false positive out of one would disable a rule. `resolved` (fixed by a corrected document) counts as a true positive; `accepted` and `waived` count as not-false.

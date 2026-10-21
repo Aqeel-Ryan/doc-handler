@@ -27,7 +27,7 @@ Date: 21 Oct 2026. Branch `phase-1`. Read-only pass: no code, schema or data was
 | Migrations | Forward-only runner, plain SQL files `0001`–`0005`, all applied locally. No down migrations. | `packages/db/src/migrate.ts` |
 | Tests | Vitest workspace with three projects: `unit`, `db` (real Postgres from docker-compose, files run serially), `golden` (Argus corpus through the real pipeline with recorded model output). Lint = module-boundary script + ESLint. CI runs all of these plus `next build`. | `vitest.workspace.ts`, `.github/workflows/ci.yml` |
 | Start the app (zsh) | `open -a Docker` · `pnpm dev:infra` · `pnpm db:migrate && pnpm db:seed` · `pnpm dev:api` · `pnpm dev:worker` · `pnpm dev:web` → http://localhost:3000. On this machine Node 22 is at `~/.local/node/bin` (add it to `PATH`). The OCR sidecar is opt-in: `docker compose --profile ocr up -d`. | `package.json` scripts |
-| `marsa-demo.html` | A static, self-contained animated mock (390 lines). It is **not** part of the app and the app does not load it. The current tokens and the dark left rail were copied from it (`globals.css:1`), and the shipment file is laid out to match it (`shipments/[id]/page.tsx:18`). | repo root |
+| `docs/design/marsa-demo.html` | A static, self-contained animated mock (390 lines). It is **not** part of the app and the app does not load it. The current tokens and the dark left rail were copied from it (`globals.css:1`), and the shipment file is laid out to match it (`shipments/[id]/page.tsx:18`). | repo root |
 
 **Consequence for the new UI:** I will keep the single global stylesheet. New tokens go in as CSS variables, and components are small React components using plain class names. I will not introduce a second styling system.
 
@@ -41,7 +41,7 @@ Date: 21 Oct 2026. Branch `phase-1`. Read-only pass: no code, schema or data was
 
 | Screen / control | What it does | Why it exists | Proposed treatment |
 |---|---|---|---|
-| Dark left rail: brand + tenant name | Shows the company name | Matches `marsa-demo.html` (`Rail.tsx:21`) | **Restyle** → white sidebar per the new design |
+| Dark left rail: brand + tenant name | Shows the company name | Matches `docs/design/marsa-demo.html` (`Rail.tsx:21`) | **Restyle** → white sidebar per the new design |
 | Rail nav: Today (count), Review (count), Shipments, Settings | Navigation | — | **Restyle/rename**: Today, All shipments, Customers and team, Help. Review and Settings need a home (Q4) |
 | Rail "Open files N" list with a coloured dot and a status per shipment, plus "+ New" | Quick switch between shipments; dot = open problems / all applied | `Rail.tsx:21`, `NEXT-OCR-AND-UI.md` slice 3 | **Move**: replaced by search + All shipments (Q4). Keep "New shipment" as the sidebar button |
 | Rail footer "Manual upload" + العربية toggle | States the ingestion source; switches EN/AR + RTL | No email ingestion yet ("Manual upload until Phase 2"); RTL support is SPEC §10 | **Keep** the Arabic toggle (moved into the user chip menu, Q4). Drop the "Manual upload" label or keep it in Details |
@@ -60,7 +60,7 @@ Date: 21 Oct 2026. Branch `phase-1`. Read-only pass: no code, schema or data was
 | "Show archived" toggle | Lists archived shipments | Archive keeps data out of lists (`0002_shipment_archive.sql`) | **Keep** |
 | New shipment (reference field + button) | Creates a shipment from a reference only | Manual upload is the first source (SPEC §5.1) | **Keep**; becomes Guided step 1 |
 | Inline **Delete** on empty shipments | Hard delete when there are 0 documents and 0 findings | "mistakes, tests" (`DeleteEmptyShipment.tsx:6`, `manage.ts:62`) | **Keep**; needs a permission (Q-plan: `shipment.create` holders) |
-| Shipment header: reference, port pair with UN/LOCODE, mode/equipment, vessel/voyage, ETD, booking/B/L | Summary of the shipment | `marsa-demo.html` / NEXT-OCR-AND-UI slice 3 | **Restyle**; show only values that exist (rule: never invent) |
+| Shipment header: reference, port pair with UN/LOCODE, mode/equipment, vessel/voyage, ETD, booking/B/L | Summary of the shipment | `docs/design/marsa-demo.html` / NEXT-OCR-AND-UI slice 3 | **Restyle**; show only values that exist (rule: never invent) |
 | Edit / Archive / Restore / Delete | Edit reference, direction, mode, countries, booking, B/L, **retrospective flag**; archive with confirm | `manage.ts` | **Keep**. The retrospective flag must stay (SPEC §9 safety) |
 | Cut-off strip (VGM, SI, CFS, ETD, ETA, last free day; past struck through, next highlighted) + risk line | Deadlines read from documents, in the port's zone | D-11; `shipments/[id]/page.tsx:75-87` | **Keep**, restyle |
 | Documents received: "N of M expected", one card per document with its state (Checking… with progress bar, N of N match, 1 mismatch, Needs review, Draft or final?), missing expected docs greyed with the reason | Document tray against the required set | Required set comes from `module-requirements` or the tenant lane checklist (`reconcile/run.ts:76-94`) | **Restyle**; plain words: "Being read…", "Matches", "Documents don't agree", "Needs a person to check" |
