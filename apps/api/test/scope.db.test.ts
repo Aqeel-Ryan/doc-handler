@@ -11,7 +11,7 @@ import { Client, newTenant, newUser, setupDb, startApi, testDeps } from './helpe
  * Review, Today, the audit log, an export, people, or the create-clash message.
  */
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
-const pdf = fs.readFileSync(path.join(root, 'test-corpus/documents/05_packing_list.pdf'));
+const pdf = fs.readFileSync(path.join(root, 'fixtures/pdf/05_packing_list.pdf'));
 
 let db: Db;
 let T: string;

@@ -23,8 +23,10 @@ packages/
 rules/                  R1–R8 + P1 as versioned YAML
 fixtures/golden/        expected findings for the golden-corpus gate
 fixtures/llm-cassettes/ recorded model output replayed in CI
-test-corpus/            primary acceptance corpus (Argus, 14 documents)
-test-corpus-synthetic/  secondary corpus (8 shipments)
+fixtures/pdf/            packing list the DB tests upload (not in git; see docs/running-locally.md)
+fixtures/corpora/argus/  primary acceptance corpus (Argus, 14 documents; not in git)
+fixtures/corpora/synthetic/ secondary corpus (8 shipments; not in git)
+fixtures/corpora/qa/     scoring copy of the synthetic corpus + KAPAS B/L (not in git)
 ```
 
 Module boundaries are enforced by ESLint `no-restricted-imports` and by `tools/dev/check-boundaries.mjs` in CI.
@@ -68,11 +70,11 @@ The DB and golden suites need the docker-compose Postgres, migrated.
 
 ## About the two corpora
 
-**`test-corpus/` is the one that matters.** It is a complete lifecycle reconstructed around a genuine Globelink bill of lading — KAPAS Korea to Argus Middle East, Doha. LCL, CFS/CFS, freight collect, telex released. Every document agrees with that real B/L: same vessel, container, seal, marks, weights, routing.
+**`fixtures/corpora/argus/` is the one that matters.** It is a complete lifecycle reconstructed around a genuine Globelink bill of lading — KAPAS Korea to Argus Middle East, Doha. LCL, CFS/CFS, freight collect, telex released. Every document agrees with that real B/L: same vessel, container, seal, marks, weights, routing.
 
 Four planted discrepancies, plus one deliberate trap. **Phase 1 is not done until the trap is correctly suppressed** — the certificate of origin reads `ARGUS MIDDLE EAST WLL` where the B/L reads `ARGUS MIDDLE EAST W.L.L`. That must not raise a finding. It is a legal-form punctuation variant, it appears constantly in real Gulf documents, and a system that flags it will drown coordinators in false positives.
 
-**`test-corpus-synthetic/` is for rule fixture regression.** Eight shipments across three layout families and three date formats, including export FCL, reefer, dangerous goods, a letter-of-credit shipment and an import. Ten planted errors and one fully clean control shipment (MRS-4468) where any finding is a false positive. Use it for the golden-corpus CI gate in SPEC §12.
+**`fixtures/corpora/synthetic/` is for rule fixture regression.** Eight shipments across three layout families and three date formats, including export FCL, reefer, dangerous goods, a letter-of-credit shipment and an import. Ten planted errors and one fully clean control shipment (MRS-4468) where any finding is a false positive. Use it for the golden-corpus CI gate in SPEC §12.
 
 ## Caveat on both
 

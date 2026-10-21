@@ -20,9 +20,9 @@ const EXPECTED: Record<string, string | null> = {
 };
 
 const files = [
-  ...fs.readdirSync(path.join(root, 'test-corpus/documents')).map((f) => path.join(root, 'test-corpus/documents', f)),
-  ...fs.readdirSync(path.join(root, 'test-corpus-synthetic/shipments')).flatMap((d) =>
-    fs.readdirSync(path.join(root, 'test-corpus-synthetic/shipments', d)).map((f) => path.join(root, 'test-corpus-synthetic/shipments', d, f))),
+  ...fs.readdirSync(path.join(root, 'fixtures/corpora/argus/documents')).map((f) => path.join(root, 'fixtures/corpora/argus/documents', f)),
+  ...fs.readdirSync(path.join(root, 'fixtures/corpora/synthetic/shipments')).flatMap((d) =>
+    fs.readdirSync(path.join(root, 'fixtures/corpora/synthetic/shipments', d)).map((f) => path.join(root, 'fixtures/corpora/synthetic/shipments', d, f))),
 ].filter((f) => f.endsWith('.pdf'));
 
 describe('heuristic classification over both corpora', () => {

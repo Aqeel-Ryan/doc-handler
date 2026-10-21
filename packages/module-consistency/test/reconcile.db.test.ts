@@ -129,7 +129,7 @@ describe('calibration (SPEC §5.4)', () => {
 
 describe('ingest', () => {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
-  const pdf = new Uint8Array(fs.readFileSync(path.join(root, 'test-corpus/documents/05_packing_list.pdf')));
+  const pdf = new Uint8Array(fs.readFileSync(path.join(root, 'fixtures/pdf/05_packing_list.pdf')));
 
   it('dedupes identical bytes by constraint and extracts once', async () => {
     const deps = makeDeps(db);

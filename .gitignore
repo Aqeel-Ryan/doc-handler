@@ -12,8 +12,6 @@ coverage/
 # local databases and dumps (never committed)
 *.sqlite
 *.sqlite3
-# except the read-only GCC tariff lookup the app ships with
-!packages/module-requirements/data/*.sqlite
 *.dump
 *.sql.gz
 backups/
@@ -27,10 +25,15 @@ graphify-out/
 .opencode/
 CLAUDE.md
 .claude/
-marsa-test-corpus/
 notes/
-test-corpus/
-test-corpus-synthetic/
+fixtures/corpora/
+
+# Sample and reference data: needed locally to run the app and tests, never committed.
+# Get them from a teammate (see docs/running-locally.md).
+packages/module-requirements/data/
+tools/customs-lookup/source/
+fixtures/pdf/
+fixtures/scans/*.jpeg
 
 # Python (OCR sidecars)
 __pycache__/

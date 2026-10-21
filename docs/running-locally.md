@@ -23,6 +23,18 @@ cp .env.example .env
 pnpm install
 ```
 
+### Data files (not in git)
+
+Sample documents and reference data are kept out of the repository. Get them from a teammate and put them at these paths (all gitignored):
+
+| Path | What it is | Needed for |
+|---|---|---|
+| `fixtures/corpora/argus/`, `fixtures/corpora/synthetic/`, `fixtures/corpora/qa/` | Test corpora (sample shipments) | `pnpm corpus:argus`, golden and classification tests |
+| `fixtures/pdf/05_packing_list.pdf` | The packing list the DB tests upload (a copy of `fixtures/corpora/argus/documents/05_packing_list.pdf`) | `pnpm test:db` |
+| `packages/module-requirements/data/marsa_customs_lookup.sqlite` | GCC tariff lookup | The tariff panel and its tests. Or rebuild it: `python3 tools/customs-lookup/build/build_db.py packages/module-requirements/data/marsa_customs_lookup.sqlite` |
+| `tools/customs-lookup/source/*.pdf` | The GCC tariff and customs guide the lookup was built from | Reference only |
+| `fixtures/scans/*.jpeg` | Scanned bills of lading | `pnpm ocr:bakeoff` |
+
 Run `cp .env.example .env` once. The defaults work on a laptop, including the S3 credentials (`marsa-dev` / `marsa-dev-secret`). If you have an older `.env` that says `S3_ACCESS_KEY=test`, change both S3 keys to match `.env.example`, or the API and worker crash at startup with `InvalidAccessKeyId`.
 
 Optional: for MARSA to read documents automatically, set these in `.env`. This calls Anthropic and is paid, so use synthetic data only:

@@ -16,7 +16,7 @@ import { DEV_TENANT_ID, seedReferenceTables, seedTenant } from './seed.ts';
 loadEnv();
 const flags = new Set(process.argv.slice(2).filter((a) => a.startsWith('--')));
 const positional = process.argv.slice(2).filter((a) => !a.startsWith('--'));
-const dir = positional[0] ?? 'test-corpus/documents';
+const dir = positional[0] ?? 'fixtures/corpora/argus/documents';
 const reference = positional[1] ?? `CORPUS-${path.basename(path.dirname(path.resolve(dir)))}-${Date.now()}`;
 const TENANT = flags.has('--fresh-tenant') ? randomUUID() : DEV_TENANT_ID;
 
