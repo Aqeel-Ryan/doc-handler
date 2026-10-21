@@ -1,5 +1,6 @@
 import { loadEnv } from '@marsa/db/env';
-import { BullJobQueue, createDeps } from '@marsa/module-consistency';
+import { createDeps } from '@marsa/module-consistency';
+import { BullJobQueue } from '@marsa/platform';
 import { createApp } from './app.ts';
 
 loadEnv();

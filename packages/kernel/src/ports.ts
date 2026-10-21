@@ -115,3 +115,12 @@ export interface MalwareScanner {
   readonly id: string;
   scan(bytes: Uint8Array): Promise<{ clean: boolean; result: 'clean' | 'skipped_dev'; signature?: string }>;
 }
+
+/** Background work. Transport is Redis/BullMQ in production (@marsa/platform), in-process in tests. */
+export type Job =
+  | { type: 'extract'; tenantId: string; documentVersionId: string }
+  | { type: 'reconcile'; tenantId: string; shipmentId: string };
+
+export interface JobQueue {
+  enqueue(job: Job): Promise<void>;
+}

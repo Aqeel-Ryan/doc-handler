@@ -1,6 +1,6 @@
 import sharp from 'sharp';
 import type { VisionImage } from '@marsa/kernel';
-import { rasterisePdf } from './pdf-raster.ts';
+import { rasterisePdf } from '../ocr/pdf-raster.ts';
 
 /**
  * Page images for the vision dual read: the original upload (EXIF-oriented, not the OCR-cleaned

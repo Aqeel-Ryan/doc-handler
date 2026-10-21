@@ -19,8 +19,8 @@ packages/
   db/                   SQL migrations (RLS, grants, append-only audit), withTenant()
   module-requirements/  Module 1 public API (Qatar import rules; pluggable jurisdictions)
   module-tracking/      Module 2 public API (interface only in Phase 1)
-  module-consistency/   ingest -> extract -> verify -> reconcile -> findings (this build)
-rules/                  R1–R8 + P1 as versioned YAML
+  platform/             adapters behind the kernel ports: S3, BullMQ, LLM (+ cassettes), OCR, malware scan
+  module-consistency/   ingest -> extract -> verify -> reconcile -> findings (this build); rules/ holds R1–R8 + P1 as versioned YAML
 fixtures/golden/        expected findings for the golden-corpus gate
 fixtures/llm-cassettes/ recorded model output replayed in CI
 fixtures/pdf/            packing list the DB tests upload (not in git; see docs/running-locally.md)

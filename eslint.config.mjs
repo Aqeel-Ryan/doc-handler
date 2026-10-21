@@ -20,15 +20,15 @@ export default tseslint.config(
       '@typescript-eslint/no-explicit-any': 'off',
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
       'no-restricted-imports': ['error', {
-        patterns: [deepImport('module-consistency'), deepImport('module-requirements'), deepImport('module-tracking')],
+        patterns: [deepImport('module-consistency'), deepImport('module-requirements'), deepImport('module-tracking'), deepImport('platform')],
       }],
     },
   },
   {
-    files: ['packages/kernel/**'],
+    files: ['packages/kernel/**', 'packages/platform/**'],
     rules: {
       'no-restricted-imports': ['error', {
-        patterns: [{ group: ['@marsa/module-*', '**/module-*/**'], message: 'kernel must not depend on any module.' }],
+        patterns: [{ group: ['@marsa/module-*', '**/module-*/**'], message: 'kernel and platform must not depend on any module.' }],
       }],
     },
   },

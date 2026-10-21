@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { DOC_TYPE_LABEL, type DocType, type LayoutDoc, type LlmCallMeta, type LlmClassification, type LlmProvider, type LlmResult, type LlmStructuredOutput } from '@marsa/kernel';
 import { z } from 'zod';
-import { renderLayoutForModel } from './pdf-text-layer.ts';
+import { renderLayoutForModel } from '../ocr/pdf-text-layer.ts';
 import { emptyToNull, extractionJsonSchema, extractionValidator, fieldGuide } from './llm-schema.ts';
 
 /**

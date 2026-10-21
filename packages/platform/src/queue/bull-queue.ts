@@ -1,5 +1,5 @@
 import { Queue } from 'bullmq';
-import type { Job, JobQueue } from '../deps.ts';
+import type { Job, JobQueue } from '@marsa/kernel';
 
 /**
  * Redis is transport only (SPEC §4). One BullMQ queue per job type so a worker image selects its

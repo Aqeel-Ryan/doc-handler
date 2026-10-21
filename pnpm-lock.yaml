@@ -59,6 +59,9 @@ importers:
       '@marsa/module-requirements':
         specifier: workspace:*
         version: link:../../packages/module-requirements
+      '@marsa/platform':
+        specifier: workspace:*
+        version: link:../../packages/platform
       '@nestjs/common':
         specifier: 10.4.15
         version: 10.4.15(reflect-metadata@0.2.2)(rxjs@7.8.1)
@@ -133,6 +136,9 @@ importers:
       '@marsa/module-consistency':
         specifier: workspace:*
         version: link:../../packages/module-consistency
+      '@marsa/platform':
+        specifier: workspace:*
+        version: link:../../packages/platform
       bullmq:
         specifier: 5.34.4
         version: 5.34.4
@@ -201,12 +207,6 @@ importers:
 
   packages/module-consistency:
     dependencies:
-      '@anthropic-ai/sdk':
-        specifier: 0.110.0
-        version: 0.110.0(zod@3.24.1)
-      '@aws-sdk/client-s3':
-        specifier: 3.716.0
-        version: 3.716.0
       '@marsa/db':
         specifier: workspace:*
         version: link:../db
@@ -219,27 +219,15 @@ importers:
       '@marsa/module-tracking':
         specifier: workspace:*
         version: link:../module-tracking
-      '@napi-rs/canvas':
-        specifier: 0.1.100
-        version: 0.1.100
-      bullmq:
-        specifier: 5.34.4
-        version: 5.34.4
+      '@marsa/platform':
+        specifier: workspace:*
+        version: link:../platform
       luxon:
         specifier: 3.5.0
         version: 3.5.0
-      pdfjs-dist:
-        specifier: 4.10.38
-        version: 4.10.38
-      sharp:
-        specifier: 0.33.5
-        version: 0.33.5
       yaml:
         specifier: 2.6.1
         version: 2.6.1
-      zod:
-        specifier: 3.24.1
-        version: 3.24.1
     devDependencies:
       '@types/luxon':
         specifier: 3.4.2
@@ -263,6 +251,36 @@ importers:
         specifier: workspace:*
         version: link:../kernel
 
+  packages/platform:
+    dependencies:
+      '@anthropic-ai/sdk':
+        specifier: 0.110.0
+        version: 0.110.0(zod@3.24.1)
+      '@aws-sdk/client-s3':
+        specifier: 3.716.0
+        version: 3.716.0
+      '@marsa/db':
+        specifier: workspace:*
+        version: link:../db
+      '@marsa/kernel':
+        specifier: workspace:*
+        version: link:../kernel
+      '@napi-rs/canvas':
+        specifier: 0.1.100
+        version: 0.1.100
+      bullmq:
+        specifier: 5.34.4
+        version: 5.34.4
+      pdfjs-dist:
+        specifier: 4.10.38
+        version: 4.10.38
+      sharp:
+        specifier: 0.33.5
+        version: 0.33.5
+      zod:
+        specifier: 3.24.1
+        version: 3.24.1
+
   tools/scripts:
     dependencies:
       '@marsa/access':
@@ -277,6 +295,9 @@ importers:
       '@marsa/module-consistency':
         specifier: workspace:*
         version: link:../../packages/module-consistency
+      '@marsa/platform':
+        specifier: workspace:*
+        version: link:../../packages/platform
       pg:
         specifier: 8.13.1
         version: 8.13.1

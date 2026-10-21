@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { classifyHeuristic } from '../src/extract/classify.ts';
-import { PdfTextLayerOcr } from '../src/infra/pdf-text-layer.ts';
+import { PdfTextLayerOcr } from '@marsa/platform';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const ocr = new PdfTextLayerOcr();

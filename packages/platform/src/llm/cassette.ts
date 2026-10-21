@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { LayoutDoc, LlmProvider, LlmResult, LlmStructuredOutput, VisionImage, VisionReadOutput, VisionReader } from '@marsa/kernel';
-import { renderLayoutForModel } from './pdf-text-layer.ts';
+import { renderLayoutForModel } from '../ocr/pdf-text-layer.ts';
 import { CLASSIFY_PROMPT_VERSION, PROMPT_VERSION } from './claude.ts';
 import { VISION_PROMPT_VERSION } from './claude-vision.ts';
 

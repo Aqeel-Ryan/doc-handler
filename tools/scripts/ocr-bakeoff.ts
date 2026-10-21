@@ -22,7 +22,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
-import { preprocessImage } from '@marsa/module-consistency';
+import { preprocessImage } from '@marsa/platform';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const scanDir = path.join(root, 'fixtures/scans');

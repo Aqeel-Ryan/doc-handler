@@ -4,7 +4,7 @@
 //   pnpm db:reset --yes
 import pg from 'pg';
 import { createPool } from '@marsa/db';
-import { obliterateQueues } from '@marsa/module-consistency';
+import { obliterateQueues } from '@marsa/platform';
 import { migrate } from '../../packages/db/src/migrate.ts';
 import { loadEnv } from '../../packages/db/src/env.ts';
 import { DEV_TENANT_ID, seedDevUsers, seedReferenceTables, seedTenant } from './seed.ts';

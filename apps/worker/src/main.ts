@@ -1,6 +1,7 @@
 import { Worker } from 'bullmq';
 import { loadEnv } from '@marsa/db/env';
-import { BullJobQueue, createDeps, handleJob, markExtractionFailed, QUEUE_NAMES, redisConnection, requeueWaitingDocuments, type Job } from '@marsa/module-consistency';
+import { createDeps, handleJob, markExtractionFailed, requeueWaitingDocuments, type Job } from '@marsa/module-consistency';
+import { BullJobQueue, QUEUE_NAMES, redisConnection } from '@marsa/platform';
 import { googleConfig, replyDetector, syncAll } from '@marsa/mail';
 
 

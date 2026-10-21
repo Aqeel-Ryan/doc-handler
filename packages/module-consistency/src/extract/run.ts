@@ -8,10 +8,7 @@ import { classifyDocument, classifyHeuristic, type ClassificationReport } from '
 import { gate, postprocess, type FieldCandidate } from './postprocess.ts';
 import { applyToShipment, type AppliedField } from './apply.ts';
 import { documentVerifiers, fieldVerifiers } from '../verify/tier-a.ts';
-import { CassetteMissing } from '../infra/cassette.ts';
-import { OcrCassetteMissing } from '../infra/image-ocr.ts';
-import { visionImages } from '../infra/vision-images.ts';
-import { ObjectMissing } from '../infra/s3.ts';
+import { CassetteMissing, ObjectMissing, OcrCassetteMissing, visionImages } from '@marsa/platform';
 import { applyDualRead, dualReadPaths, type DualReadOutcome } from './dual-read.ts';
 
 /**

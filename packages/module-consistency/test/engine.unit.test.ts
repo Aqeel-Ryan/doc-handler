@@ -5,7 +5,7 @@ import { normaliseValue, type DocType, type FieldType, type Requirement } from '
 import { evaluate, type Snapshot, type SnapshotField } from '../src/reconcile/engine.ts';
 import { loadRules } from '../src/reconcile/rules-loader.ts';
 
-const rules = loadRules(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../rules'));
+const rules = loadRules(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../rules'));
 const rule = (id: string) => rules.filter((r) => r.id === id);
 
 let seq = 0;

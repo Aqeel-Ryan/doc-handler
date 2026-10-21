@@ -1,0 +1,23 @@
+{
+  "name": "@marsa/platform",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p . --noEmit"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "0.110.0",
+    "@aws-sdk/client-s3": "3.716.0",
+    "@marsa/db": "workspace:*",
+    "@marsa/kernel": "workspace:*",
+    "@napi-rs/canvas": "0.1.100",
+    "bullmq": "5.34.4",
+    "pdfjs-dist": "4.10.38",
+    "sharp": "0.33.5",
+    "zod": "3.24.1"
+  }
+}
