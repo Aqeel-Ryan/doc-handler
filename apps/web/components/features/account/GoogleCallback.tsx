@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { apiFetch, errorText } from '@/lib/client';
-import { Card } from '../ui';
+import { Card } from '@/components/ui';
 
 export function GoogleCallback({ code, state, error }: { code: string | null; state: string | null; error: string | null }) {
   const router = useRouter();

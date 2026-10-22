@@ -4,8 +4,8 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DOC_LABEL, reasonText } from '@/lib/format';
 import type { Dict } from '@/lib/i18n';
-import { PdfViewer } from './PdfViewer';
-import { SubtypeChoice, type SubtypeTask } from './SubtypeChoice';
+import { PdfViewer } from '@/components/features/shipment/PdfViewer';
+import { SubtypeChoice, type SubtypeTask } from '@/components/features/shipment/SubtypeChoice';
 
 type BBox = { x0: number; y0: number; x1: number; y1: number };
 interface Field {

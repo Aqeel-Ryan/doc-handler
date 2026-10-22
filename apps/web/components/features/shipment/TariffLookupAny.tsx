@@ -3,7 +3,7 @@ import { apiFetch } from '@/lib/client';
 import { useState } from 'react';
 import type { Dict } from '@/lib/i18n';
 import type { TariffLookupResult } from '@/lib/types';
-import { TariffLine } from './TariffLine';
+import { TariffLine } from '@/components/features/shipment/TariffLine';
 
 /** Free lookup of any code, for checking a value the documents did not provide. */
 export function TariffLookupAny({ d }: { d: Dict }) {

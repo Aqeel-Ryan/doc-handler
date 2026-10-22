@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { apiFetch, errorText } from '@/lib/client';
-import { PasswordInput } from './PasswordInput';
+import { PasswordInput } from '@/components/features/auth/PasswordInput';
 
 export function SignInForm({ next, devReset }: { next: string | null; devReset: boolean }) {
   const router = useRouter();

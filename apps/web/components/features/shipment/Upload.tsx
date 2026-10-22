@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { DOC_LABEL } from '@/lib/format';
 import type { Dict } from '@/lib/i18n';
-import { Icon } from './ui';
+import { Icon } from '@/components/ui';
 
 interface Line { name: string; text: string; tone: 'ok' | 'need' | 'wait'; link?: { href: string; label: string } }
 

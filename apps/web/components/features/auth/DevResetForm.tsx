@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { apiFetch, errorText } from '@/lib/client';
-import { PasswordInput } from './PasswordInput';
+import { PasswordInput } from '@/components/features/auth/PasswordInput';
 
 export function DevResetForm() {
   const [err, setErr] = useState<string | null>(null);

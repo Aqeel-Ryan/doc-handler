@@ -3,7 +3,7 @@ import { apiFetch } from '@/lib/client';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { fmtInZone } from '@/lib/format';
-import { RetentionControl } from './RetentionControl';
+import { RetentionControl } from '@/components/features/settings/RetentionControl';
 
 export interface PurgePreview {
   retentionDays: number;

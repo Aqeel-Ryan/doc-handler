@@ -2,8 +2,8 @@
 import { DOC_LABEL, ROLE_LABEL, fmtInZone, qar, relHours } from '@/lib/format';
 import type { Dict } from '@/lib/i18n';
 import type { Finding } from '@/lib/types';
-import { FindingActions } from './FindingActions';
-import { useProvenance } from './Provenance';
+import { FindingActions } from '@/components/features/findings/FindingActions';
+import { useProvenance } from '@/components/features/findings/Provenance';
 
 export function FindingCard({ f, d, showShipment = false }: { f: Finding; d: Dict; showShipment?: boolean }) {
   const open = useProvenance();

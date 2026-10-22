@@ -6,9 +6,9 @@ import { apiFetch } from '@/lib/client';
 import { DOC_LABEL } from '@/lib/format';
 import type { Dict } from '@/lib/i18n';
 import type { ShipmentFile } from '@/lib/types';
-import { NewShipment } from '../NewShipment';
-import { Upload } from '../Upload';
-import { Icon, StatusPill, type Tone } from '../ui';
+import { NewShipment } from '@/components/features/shipment/NewShipment';
+import { Upload } from '@/components/features/shipment/Upload';
+import { Icon, StatusPill, type Tone } from '@/components/ui';
 
 const STEPS = [
   { title: 'Add the shipment', hint: 'Your reference' },

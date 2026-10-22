@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
 import { api } from '@/lib/api';
-import { Compose, type ComposeData } from '@/components/send/Compose';
+import { Compose, type ComposeData } from '@/components/features/send/Compose';
 import { Card, Icon } from '@/components/ui';
 
 /** Read and send one message. Nothing goes out until you press Send now. */

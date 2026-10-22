@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { t } from '@/lib/api';
-import { NewShipment } from '@/components/NewShipment';
+import { NewShipment } from '@/components/features/shipment/NewShipment';
 import { Card } from '@/components/ui';
 
 export default async function NewShipmentPage() {

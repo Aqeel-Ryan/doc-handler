@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { apiFetch } from '@/lib/client';
 import { ROLE_NAME } from '@/lib/roles';
 import type { Me } from '@/lib/types';
-import { Icon, type IconName } from './ui';
+import { Icon, type IconName } from '@/components/ui';
 
 
 /** White sidebar: brand, New shipment, Today, Review, All shipments, Help, the tour box and the user menu. */

@@ -2,8 +2,8 @@
 import { DOC_LABEL, ROLE_LABEL, fmtInZone, qar } from '@/lib/format';
 import type { Dict } from '@/lib/i18n';
 import type { ShipmentFinding } from '@/lib/types';
-import { FindingActions } from '../FindingActions';
-import { useProvenance } from '../Provenance';
+import { FindingActions } from '@/components/features/findings/FindingActions';
+import { useProvenance } from '@/components/features/findings/Provenance';
 
 /** Finding card under the shipment reference (docs/design/marsa-demo.html): one row per document, then owner, fix-by, cost. */
 export function FindingPanel({ f, d, canResolve = true, canComment = true }: { f: ShipmentFinding; d: Dict; canResolve?: boolean; canComment?: boolean }) {

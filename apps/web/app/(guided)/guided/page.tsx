@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
 import { me as getMe, t } from '@/lib/api';
-import { Guided } from '@/components/guided/Guided';
+import { Guided } from '@/components/features/guided/Guided';
 
 /** Guided first shipment: add the shipment, add the documents, MARSA checks them, read and send. */
 export default async function GuidedPage({ searchParams }: { searchParams: Promise<{ step?: string; shipment?: string }> }) {

@@ -2,7 +2,7 @@
 import { useRouter } from 'next/navigation';
 import { apiFetch } from '@/lib/client';
 import { fmtInZone } from '@/lib/format';
-import { StatusPill } from './ui';
+import { StatusPill } from '@/components/ui';
 
 export interface MailboxRow { id: string; display_name: string; address: string; status: string; sync_state: string; paused: boolean; last_sync_at: string | null; send_allowed: boolean; send_paused: boolean }
 

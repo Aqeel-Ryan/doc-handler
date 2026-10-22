@@ -2,7 +2,7 @@
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { apiFetch, errorText } from '@/lib/client';
-import { PasswordInput } from './PasswordInput';
+import { PasswordInput } from '@/components/features/auth/PasswordInput';
 
 export function AcceptInviteForm({ token }: { token: string }) {
   const router = useRouter();

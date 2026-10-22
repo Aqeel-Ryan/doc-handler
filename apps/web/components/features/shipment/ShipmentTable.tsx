@@ -5,8 +5,8 @@ import { useState } from 'react';
 import { apiFetch, errorText } from '@/lib/client';
 import { fmtInZone } from '@/lib/format';
 import type { Dict } from '@/lib/i18n';
-import { DeleteEmptyShipment } from './DeleteEmptyShipment';
-import { StatusPill } from './ui';
+import { DeleteEmptyShipment } from '@/components/features/shipment/DeleteEmptyShipment';
+import { StatusPill } from '@/components/ui';
 
 export interface ShipmentRow { id: string; reference: string; booking_no: string | null; bl_no: string | null; direction: string | null; mode: string | null; origin_country: string | null; destination_country: string | null; documents: number; open_findings: number; next_deadline: string | null; archived_at: string | null; party: string | null }
 

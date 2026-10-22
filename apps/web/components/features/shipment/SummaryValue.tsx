@@ -1,5 +1,5 @@
 'use client';
-import { useProvenance } from './Provenance';
+import { useProvenance } from '@/components/features/findings/Provenance';
 
 export function SummaryValue({ fieldId, raw, mono = true }: { fieldId: string; raw: string; mono?: boolean }) {
   const open = useProvenance();

@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { apiFetch, errorText } from '@/lib/client';
 import { fmtInZone } from '@/lib/format';
 import type { MailStatus } from '@/lib/types';
-import { Icon, StatusPill } from '../ui';
+import { Icon, StatusPill } from '@/components/ui';
 
 async function connect(purpose: 'read' | 'send', setErr: (s: string) => void) {
   const r = await apiFetch('/mail/google/connect', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ purpose }) });

@@ -1,5 +1,5 @@
 import { api } from '@/lib/api';
-import { UnmatchedRow } from '@/components/account/Unmatched';
+import { UnmatchedRow } from '@/components/features/account/Unmatched';
 import { Card, EmptyState } from '@/components/ui';
 
 /** Your recent mail that matched no shipment, read live from your mailbox (MARSA keeps only a fingerprint of each). */

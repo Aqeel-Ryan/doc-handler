@@ -2,7 +2,7 @@
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { apiFetch, errorText } from '@/lib/client';
-import { StatusPill } from '../ui';
+import { StatusPill } from '@/components/ui';
 
 export interface TeamData {
   users: Array<{ id: string; email: string; display_name: string; role: string; shipment_scope: 'all' | 'assigned'; status: string; email_verified_at: string | null; last_seen_at: string | null }>;

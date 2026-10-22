@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useRef, useState } from 'react';
 import { apiFetch, errorText } from '@/lib/client';
-import { Icon } from '../ui';
+import { Icon } from '@/components/ui';
 
 export interface ComposeData {
   finding_id: string; shipment_id: string; reference: string; title: string; to: string[]; to_name: string | null; subject: string; body: string;

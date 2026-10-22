@@ -1,9 +1,9 @@
 import { api, me as getMe } from '@/lib/api';
-import { PurgePanel, type PurgePreview } from '@/components/PurgePanel';
-import { ToleranceRow, type ToleranceRule } from '@/components/ToleranceRow';
+import { PurgePanel, type PurgePreview } from '@/components/features/settings/PurgePanel';
+import { ToleranceRow, type ToleranceRule } from '@/components/features/settings/ToleranceRow';
 import { Card, EmptyState } from '@/components/ui';
-import { MailboxAdmin, type MailboxRow } from '@/components/MailboxAdmin';
-import { SandboxControl } from '@/components/SandboxControl';
+import { MailboxAdmin, type MailboxRow } from '@/components/features/settings/MailboxAdmin';
+import { SandboxControl } from '@/components/features/settings/SandboxControl';
 
 /** Settings by role: rule tolerances (Owner changes, Manager sees), message templates (none yet), purge (Owner). */
 export default async function SettingsPage() {

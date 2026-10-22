@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { apiFetch, errorText } from '@/lib/client';
 import { fmtInZone } from '@/lib/format';
 import { ROLE_NAME } from '@/lib/roles';
-import { Icon } from '../ui';
+import { Icon } from '@/components/ui';
 
 interface PeopleData {
   people: Array<{ user_id: string; display_name: string; email: string; role: string; source: string; added_by_name: string; added_at: string; evidence: { header?: string; date?: string } }>;

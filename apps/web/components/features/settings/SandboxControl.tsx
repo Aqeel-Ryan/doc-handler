@@ -2,7 +2,7 @@
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { apiFetch, errorText } from '@/lib/client';
-import { StatusPill } from './ui';
+import { StatusPill } from '@/components/ui';
 
 const PHRASE = 'SEND TO CUSTOMERS';
 
