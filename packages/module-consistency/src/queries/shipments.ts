@@ -1,43 +1,10 @@
 import { withTenant, type Db } from '@marsa/db';
-import { DOC_FAMILIES, DOC_FIELDS, DOC_TYPE_LABEL, fieldLabel, normaliseCommercial, pathMatches, type DocType, type Rule } from '@marsa/kernel';
-import { draftMessage } from './findings/draft.ts';
-import { requirementsFor } from './reconcile/run.ts';
-import { RETRYABLE_EXTRACTION_TASK } from './extract/review.ts';
+import { DOC_FAMILIES, DOC_TYPE_LABEL, fieldLabel, normaliseCommercial, pathMatches, type DocType, type Rule } from '@marsa/kernel';
+import { draftMessage } from '../findings/draft.ts';
+import { requirementsFor } from '../reconcile/run.ts';
+import { RETRYABLE_EXTRACTION_TASK } from '../extract/review.ts';
 
-/** Read models for the three Phase 1 surfaces. All run under the tenant's RLS scope. */
-
-const SEVERITY_WEIGHT = { blocking: 3, warning: 2, info: 1 } as const;
-
-/**
- * Today ranking: deadline proximity × severity × estimated cost (SPEC §10). Deterministic and
- * explainable: every component is returned so the UI can show why something is at the top.
- */
-export function rankScore(f: { severity: keyof typeof SEVERITY_WEIGHT; deadline_at: Date | null; cost_qar: number | null }, now: Date) {
-  const hoursLeft = f.deadline_at ? (f.deadline_at.getTime() - now.getTime()) / 3600_000 : null;
-  const urgency = hoursLeft === null ? 0.5 : hoursLeft <= 0 ? 100 : Math.min(72, 72 / Math.max(hoursLeft, 1));
-  const severity = SEVERITY_WEIGHT[f.severity];
-  const cost = 1 + Math.log10(1 + (f.cost_qar ?? 0) / 100);
-  return { score: Math.round(urgency * severity * cost * 100) / 100, urgency, severity, cost, hoursLeft };
-}
-
-export async function today(db: Db, tenantId: string, now: Date) {
-  return withTenant(db, tenantId, async (tx) => {
-    const rows = (await tx.query(
-      `SELECT f.id, f.shipment_id, s.reference AS shipment_reference, f.rule_id, f.severity, f.state, f.mode, f.title, f.detail, f.field_path, f.evidence,
-              f.owner_party_role, f.deadline_at, f.deadline_basis, f.cost_qar, f.opened_at, d.doc_type AS subject_doc_type,
-              (SELECT COALESCE(json_agg(json_build_object('at', a.at, 'actor', a.actor, 'action', regexp_replace(a.action, '^(finding|draft)\\.', ''),
-                                                          'text', COALESCE(a.data->>'text', a.data->>'note')) ORDER BY a.at), '[]')
-               FROM audit_entry a WHERE a.entity = 'finding' AND a.entity_id = f.id::text
-                 AND a.action IN ('finding.commented', 'finding.accepted', 'finding.waived', 'finding.false_positive', 'finding.open')) AS activity
-       FROM finding f JOIN shipment s ON s.id = f.shipment_id
-       LEFT JOIN document d ON d.id = f.subject_document_id
-       WHERE f.state = 'open' AND f.mode = 'live' AND NOT s.is_retrospective AND s.archived_at IS NULL
-         AND (f.deadline_at IS NULL OR f.deadline_at <= $1::timestamptz + interval '72 hours')`, [now])).rows;
-    return rows
-      .map((r) => ({ ...r, rank: rankScore(r, now) }))
-      .sort((a, b) => b.rank.score - a.rank.score);
-  });
-}
+/** All shipments and the shipment file. Run under the tenant's RLS scope. */
 
 // Search: reference, booking and B/L numbers, and values read from documents (party names, container numbers).
 const SEARCH_PATHS = ['parties.shipper_name', 'parties.consignee_name', 'parties.notify_name', 'refs.booking_no', 'refs.bl_no', 'refs.invoice_no'];
@@ -237,61 +204,4 @@ export async function shipmentFile(db: Db, tenantId: string, shipmentId: string,
       })),
     };
   });
-}
-
-export async function reviewQueue(db: Db, tenantId: string) {
-  return withTenant(db, tenantId, async (tx) => (await tx.query(
-    `SELECT t.id, t.kind, t.reason, t.created_at, d.id AS document_id, d.doc_type, d.status, s.id AS shipment_id, s.reference AS shipment_reference,
-            v.filename
-     FROM review_task t JOIN document d ON d.id = t.document_id JOIN shipment s ON s.id = d.shipment_id
-     JOIN LATERAL (SELECT filename FROM document_version WHERE document_id = d.id ORDER BY version_no DESC LIMIT 1) v ON true
-     WHERE t.state = 'open' AND s.archived_at IS NULL ORDER BY t.created_at`)).rows);
-}
-
-export async function documentForReview(db: Db, tenantId: string, documentId: string) {
-  return withTenant(db, tenantId, async (tx) => {
-    const doc = (await tx.query(
-      `SELECT d.*, v.id AS version_id, v.filename, v.page_count, v.stage_timings, s.reference AS shipment_reference FROM document d
-       JOIN LATERAL (SELECT * FROM document_version WHERE document_id = d.id ORDER BY version_no DESC LIMIT 1) v ON true
-       JOIN shipment s ON s.id = d.shipment_id WHERE d.id = $1`, [documentId])).rows[0];
-    if (!doc) return null;
-    const fields = (await tx.query(
-      `SELECT f.id, f.path, f.value_raw, f.value_type, f.confidence, f.confidence_reasons, f.source, f.page, f.bbox, f.is_critical,
-              COALESCE(json_agg(json_build_object('verifier', vr.verifier_id, 'status', vr.status, 'detail', vr.detail))
-                       FILTER (WHERE vr.id IS NOT NULL), '[]') AS verifications
-       FROM extracted_field f LEFT JOIN verification_result vr ON vr.extracted_field_id = f.id
-       WHERE f.document_version_id = $1 AND f.superseded_at IS NULL GROUP BY f.id`, [doc.version_id])).rows;
-    // Undecided draft/final: the family's shared catalogue (D-25)
-    const catalogueType = (doc.doc_type ?? (doc.doc_family ? DOC_FAMILIES[doc.doc_family as keyof typeof DOC_FAMILIES]?.schemaType : null)) as DocType | null;
-    const order = catalogueType ? DOC_FIELDS[catalogueType] : [];
-    const idx = (p: string) => {
-      const i = order.findIndex((o) => p === o || p.startsWith(`${o}[`));
-      return i === -1 ? 999 : i;
-    };
-    fields.sort((a, b) => idx(a.path) - idx(b.path) || a.path.localeCompare(b.path, undefined, { numeric: true }));
-    const tasks = (await tx.query(`SELECT id, kind, reason, created_at FROM review_task WHERE document_id = $1 AND state = 'open'`, [documentId])).rows;
-    return { document: doc, fields: fields.map((f) => ({ ...f, label: fieldLabel(f.path) })), tasks, expected: order };
-  });
-}
-
-export async function fieldProvenance(db: Db, tenantId: string, fieldId: string) {
-  return withTenant(db, tenantId, async (tx) => {
-    const f = (await tx.query(
-      `SELECT f.*, v.filename, v.version_no, v.content_sha256, d.id AS document_id, d.doc_type,
-              e.provider, e.model, e.prompt_version, e.created_at AS extracted_at
-       FROM extracted_field f JOIN document_version v ON v.id = f.document_version_id JOIN document d ON d.id = v.document_id
-       LEFT JOIN extraction e ON e.id = f.extraction_id WHERE f.id = $1`, [fieldId])).rows[0];
-    if (!f) return null;
-    const verifications = (await tx.query(`SELECT verifier_id, status, detail, source, checked_at, evidence FROM verification_result WHERE extracted_field_id = $1`, [fieldId])).rows;
-    const history = (await tx.query(
-      `SELECT id, value_raw, confidence, source, created_at, superseded_at FROM extracted_field
-       WHERE document_version_id = $1 AND path = $2 ORDER BY created_at`, [f.document_version_id, f.path])).rows;
-    return { field: { ...f, label: fieldLabel(f.path) }, verifications, history };
-  });
-}
-
-export async function documentFile(db: Db, tenantId: string, documentId: string) {
-  return withTenant(db, tenantId, async (tx) => (await tx.query(
-    `SELECT v.object_key, v.object_version_id, v.mime_type, v.filename FROM document_version v
-     WHERE v.document_id = $1 ORDER BY version_no DESC LIMIT 1`, [documentId])).rows[0] ?? null);
 }

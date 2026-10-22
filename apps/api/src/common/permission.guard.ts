@@ -4,7 +4,7 @@ import { can, MATRIX, type Permission, type Principal, type Resource } from '@ma
 import { withTenant } from '@marsa/db';
 import { audit } from '@marsa/kernel';
 import type { Deps } from '@marsa/module-consistency';
-import { DEPS, type AuthedRequest } from './auth.ts';
+import { DEPS, type AuthedRequest } from './auth.guard.ts';
 
 /**
  * Every route declares what it needs: @Need('perm'), @Need(['a', 'b']) (any of them), @AnyUser() (any

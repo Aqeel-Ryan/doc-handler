@@ -1,7 +1,8 @@
 import { withTenant, type Tx } from '@marsa/db';
-import { DOC_TYPE_LABEL, type DocType } from '@marsa/kernel';
-import { queries, requirementsFor, type Deps } from '@marsa/module-consistency';
-import { actorNames } from './visibility.ts';
+import { actorNames, DOC_TYPE_LABEL, type DocType } from '@marsa/kernel';
+import type { Deps } from '../deps.ts';
+import { requirementsFor } from '../reconcile/run.ts';
+import { today } from './today.ts';
 
 /**
  * Read model for Today (docs/archive/UI-AND-ACCESS-FINDINGS.md §3). Built only from data that exists; nothing
@@ -56,7 +57,7 @@ function taskWords(kind: string, reason: string | null, message: string | null):
 export interface Activity { kind: 'approved' | 'sent'; at: Date; actor: string }
 
 export async function homeData(deps: Deps, tenantId: string, now: Date, actor: string | null) {
-  const due = await queries.today(deps.db, tenantId, now);
+  const due = await today(deps.db, tenantId, now);
   return withTenant(deps.db, tenantId, async (tx) => {
     const open = (await tx.query<FindingRow>(
       `SELECT f.id, f.shipment_id, s.reference AS shipment_reference, f.rule_id, f.title, f.detail, f.deadline_at, f.owner_party_role, f.severity, f.evidence

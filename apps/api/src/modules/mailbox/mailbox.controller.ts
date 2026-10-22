@@ -2,15 +2,16 @@ import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCod
 import { z } from 'zod';
 import { can } from '@marsa/access';
 import { withTenant } from '@marsa/db';
-import { audit } from '@marsa/kernel';
 import {
-  authorizeUrl, checkState, connectMailbox, disconnectMailbox, exchangeCode, googleConfig, googleMissing, linkUnmatched, previewMailbox, READ_SCOPES,
-  ReconnectNeeded, SEND_SCOPE, signState, startMailbox, unmatchedMail,
+  authorizeUrl, checkState, connectMailbox, disconnectMailbox, exchangeCode, googleConfig, googleMissing, linkUnmatched, listMailboxes, mailboxById,
+  ownMailbox, previewMailbox, READ_SCOPES, ReconnectNeeded, SEND_SCOPE, setMailboxLimits, setMailboxPaused, setSendPaused, signState, startMailbox,
+  unmatchedMail,
 } from '@marsa/mail';
 import type { Deps } from '@marsa/module-consistency';
-import { DEPS, type AuthedRequest } from './auth.ts';
-import { AnyUser, Need, recordDenial } from './permissions.ts';
-import { visibleShipment } from './visibility.ts';
+import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
+import { parse as parseBody } from '../../common/http.ts';
+import { AnyUser, Need, recordDenial } from '../../common/permission.guard.ts';
+import { visibleShipment } from '../../common/visibility.ts';
 
 const Connect = z.object({ purpose: z.enum(['read', 'send']) }).strict();
 const Callback = z.object({ code: z.string().min(1).max(2000), state: z.string().min(1).max(500) }).strict();
@@ -19,14 +20,7 @@ const Pause = z.object({ paused: z.boolean() }).strict();
 const Cap = z.object({ daily_cap: z.number().int().min(1).max(10000).optional(), hourly_send_cap: z.number().int().min(1).max(1000).optional() }).strict();
 const LinkOne = z.object({ provider_id: z.string().min(1).max(200), shipment_id: z.string().uuid() }).strict();
 
-const parse = <T extends z.ZodTypeAny>(s: T, b: unknown): z.infer<T> => {
-  const r = s.safeParse(b ?? {});
-  if (!r.success) throw new BadRequestException('Please check the form.');
-  return r.data;
-};
-
-const PUBLIC_FIELDS = `id, user_id, address, status, sync_state, paused, window_start, last_sync_at, last_error, daily_cap, daily_count, daily_date,
-  send_allowed, send_paused, hourly_send_cap, connected_at, backoff_until`;
+const parse = <T extends z.ZodTypeAny>(s: T, b: unknown): z.infer<T> => parseBody(s, b, 'Please check the form.');
 
 /**
  * Connect a Google mailbox (read-only), preview, start, pause, disconnect, Unmatched mail. Any person
@@ -50,15 +44,13 @@ export class MailboxController {
 
   private async own(req: AuthedRequest) {
     const u = this.user(req);
-    const mb = await withTenant(this.deps.db, req.tenantId, async (tx) => (await tx.query(
-      `SELECT ${PUBLIC_FIELDS} FROM mailbox WHERE user_id = $1 AND status <> 'disconnected' ORDER BY connected_at DESC LIMIT 1`, [u.userId])).rows[0]);
-    return mb ?? null;
+    return withTenant(this.deps.db, req.tenantId, (tx) => ownMailbox(tx, u.userId));
   }
 
   /** A mailbox the caller may manage: their own, or any if they are the Owner. */
   private async manageable(req: AuthedRequest, id: string) {
     const u = this.user(req);
-    const mb = await withTenant(this.deps.db, req.tenantId, async (tx) => (await tx.query(`SELECT ${PUBLIC_FIELDS} FROM mailbox WHERE id = $1`, [id])).rows[0]);
+    const mb = await withTenant(this.deps.db, req.tenantId, (tx) => mailboxById(tx, id));
     if (!mb) throw new NotFoundException();
     if (mb.user_id !== u.userId && !can(req.principal, 'team.manage')) {
       await recordDenial(this.deps, req, 'mailbox.manage', { mailbox: id });
@@ -130,11 +122,7 @@ export class MailboxController {
   @Get('mailboxes')
   async list(@Req() req: AuthedRequest) {
     const all = can(req.principal, 'team.manage');
-    return withTenant(this.deps.db, req.tenantId, async (tx) => (await tx.query(
-      `SELECT m.id, m.user_id, u.display_name, m.address, m.status, m.sync_state, m.paused, m.last_sync_at, m.last_error, m.daily_cap, m.daily_count,
-              m.send_allowed, m.send_paused, m.hourly_send_cap
-       FROM mailbox m JOIN app_user u ON u.id = m.user_id WHERE m.status <> 'disconnected' AND ($1 OR m.user_id = $2) ORDER BY u.display_name`,
-      [all, req.session?.userId ?? null])).rows);
+    return withTenant(this.deps.db, req.tenantId, (tx) => listMailboxes(tx, all, req.session?.userId ?? null));
   }
 
   @Post('mailboxes/:id/pause')
@@ -142,11 +130,8 @@ export class MailboxController {
   async pause(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
     const b = parse(Pause, body);
     await this.manageable(req, id);
-    return withTenant(this.deps.db, req.tenantId, async (tx) => {
-      await tx.query(`UPDATE mailbox SET paused = $2, paused_by = CASE WHEN $2 THEN $3 END, updated_at = now() WHERE id = $1`, [id, b.paused, req.actor]);
-      await audit(tx, { actor: req.actor, action: b.paused ? 'mailbox.paused' : 'mailbox.resumed', entity: 'mailbox', entityId: id });
-      return { paused: b.paused };
-    });
+    await withTenant(this.deps.db, req.tenantId, (tx) => setMailboxPaused(tx, id, b.paused, req.actor));
+    return { paused: b.paused };
   }
 
   @Post('mailboxes/:id/send-pause')
@@ -154,11 +139,8 @@ export class MailboxController {
   async sendPause(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
     const b = parse(Pause, body);
     await this.manageable(req, id);
-    return withTenant(this.deps.db, req.tenantId, async (tx) => {
-      await tx.query(`UPDATE mailbox SET send_paused = $2, send_paused_by = CASE WHEN $2 THEN $3 END, updated_at = now() WHERE id = $1`, [id, b.paused, req.actor]);
-      await audit(tx, { actor: req.actor, action: b.paused ? 'mailbox.sending_paused' : 'mailbox.sending_resumed', entity: 'mailbox', entityId: id });
-      return { send_paused: b.paused };
-    });
+    await withTenant(this.deps.db, req.tenantId, (tx) => setSendPaused(tx, id, b.paused, req.actor));
+    return { send_paused: b.paused };
   }
 
   @Post('mailboxes/:id/limits')
@@ -166,13 +148,8 @@ export class MailboxController {
   async limits(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
     const b = parse(Cap, body);
     const before = await this.manageable(req, id);
-    return withTenant(this.deps.db, req.tenantId, async (tx) => {
-      await tx.query(`UPDATE mailbox SET daily_cap = COALESCE($2, daily_cap), hourly_send_cap = COALESCE($3, hourly_send_cap), updated_at = now() WHERE id = $1`,
-        [id, b.daily_cap ?? null, b.hourly_send_cap ?? null]);
-      await audit(tx, { actor: req.actor, action: 'mailbox.limits_changed', entity: 'mailbox', entityId: id,
-        data: { daily_cap: { from: before.daily_cap, to: b.daily_cap ?? before.daily_cap }, hourly_send_cap: { from: before.hourly_send_cap, to: b.hourly_send_cap ?? before.hourly_send_cap } } });
-      return { ok: true };
-    });
+    await withTenant(this.deps.db, req.tenantId, (tx) => setMailboxLimits(tx, before, b, req.actor));
+    return { ok: true };
   }
 
   @Post('mailboxes/:id/disconnect')

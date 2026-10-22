@@ -7,7 +7,7 @@ import { handleJob, InlineQueue, loadRules, RULES_DIR, type Deps } from '@marsa/
 import { MemoryObjectStore, NoopScanner, PdfTextLayerOcr } from '@marsa/platform';
 import { migrate } from '../../../packages/db/src/migrate.ts';
 import { seedReferenceTables, seedTenant } from '../../../tools/scripts/seed.ts';
-import { createApp } from '../src/app.ts';
+import { createApp } from '../src/app.module.ts';
 
 export const PASSWORD = 'correct horse battery';
 

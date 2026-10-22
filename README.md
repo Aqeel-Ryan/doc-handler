@@ -9,6 +9,8 @@ Reads every document on a sea-freight shipment, builds one canonical record, cro
 ```
 apps/
   api/          NestJS REST API: sign-in sessions (people) or service tokens; every route declares its permission
+                src/common/ guards, visibility, HTTP helpers · src/modules/<area>/ one thin controller per area
+                (SQL lives in the packages, except modules/send/outbound.ts, kept next to the only Send route)
   worker/       BullMQ consumers (extract, reconcile) + mailbox reading on a timer when Google is set up
   web/          Next.js: Today · Review · All shipments · shipment file · Guided first shipment · Team · Account
 packages/

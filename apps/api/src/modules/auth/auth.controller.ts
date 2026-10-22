@@ -1,14 +1,16 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, HttpException, Inject, NotFoundException, Param, Post, Req, Res, UnauthorizedException } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpException, Inject, NotFoundException, Param, Post, Req, Res, UnauthorizedException } from '@nestjs/common';
 import type { Response } from 'express';
 import { z } from 'zod';
 import {
-  acceptInvite, AuthError, changePassword, devResetAllowed, devResetPassword, inviteInfo, permissionsFor, ROLE_DESCRIPTION, ROLE_LABEL,
-  signIn, signOut, signOutEverywhere,
+  acceptInvite, changePassword, devResetAllowed, devResetPassword, inviteInfo, permissionsFor, ROLE_DESCRIPTION, ROLE_LABEL,
+  setOnboardingDone, signIn, signOut, signOutEverywhere,
 } from '@marsa/access';
 import { withTenant } from '@marsa/db';
-import type { Deps } from '@marsa/module-consistency';
-import { AnyUser } from './permissions.ts';
-import { clearSessionCookies, DEPS, RateLimiter, setSessionCookies, type AuthedRequest } from './auth.ts';
+import { audit } from '@marsa/kernel';
+import { sandboxOn, tenantInfo, type Deps } from '@marsa/module-consistency';
+import { clearSessionCookies, DEPS, RateLimiter, setSessionCookies, type AuthedRequest } from '../../common/auth.guard.ts';
+import { authHttpError, parse as parseBody } from '../../common/http.ts';
+import { AnyUser } from '../../common/permission.guard.ts';
 
 const SignIn = z.object({ email: z.string().max(200), password: z.string().max(200) }).strict();
 const AcceptInvite = z.object({ display_name: z.string().trim().min(1).max(120), password: z.string().max(200) }).strict();
@@ -16,22 +18,7 @@ const ChangePassword = z.object({ current: z.string().max(200), next: z.string()
 const Onboarding = z.object({ done: z.boolean() }).strict();
 const DevReset = z.object({ email: z.string().max(200), password: z.string().max(200) }).strict();
 
-function parse<T extends z.ZodTypeAny>(schema: T, body: unknown): z.infer<T> {
-  const r = schema.safeParse(body ?? {});
-  if (!r.success) throw new BadRequestException('Please fill in every field.');
-  return r.data;
-}
-
-export function authHttpError(e: unknown): never {
-  if (e instanceof AuthError) {
-    if (e.code === 'invalid' || e.code === 'weak_password' || e.code === 'exists') throw new BadRequestException(e.message);
-    if (e.code === 'locked') throw new HttpException(e.message, 429);
-    if (e.code === 'not_found') throw new NotFoundException(e.message);
-    if (e.code === 'expired' || e.code === 'used') throw new HttpException(e.message, 410);
-    if (e.code === 'forbidden' || e.code === 'last_owner') throw new ForbiddenException(e.message);
-  }
-  throw e;
-}
+const parse = <T extends z.ZodTypeAny>(schema: T, body: unknown): z.infer<T> => parseBody(schema, body, 'Please fill in every field.');
 
 const signInLimit = new RateLimiter(20, 10 * 60_000);
 const resetLimit = new RateLimiter(10, 10 * 60_000);
@@ -75,9 +62,7 @@ export class AuthController {
   async signOutEverywhere(@Req() req: AuthedRequest, @Res({ passthrough: true }) res: Response) {
     if (!req.session) throw new UnauthorizedException();
     const n = await signOutEverywhere(this.deps.db, req.session.userId);
-    await withTenant(this.deps.db, req.tenantId, (tx) => tx.query(
-      `INSERT INTO audit_entry (tenant_id, actor, action, entity, entity_id, data) VALUES (app_current_tenant(), $1, 'auth.signed_out_everywhere', 'user', $2, $3)`,
-      [req.actor, req.session!.userId, JSON.stringify({ sessions: n })]));
+    await withTenant(this.deps.db, req.tenantId, (tx) => audit(tx, { actor: req.actor, action: 'auth.signed_out_everywhere', entity: 'user', entityId: req.session!.userId, data: { sessions: n } }));
     clearSessionCookies(res);
     return { ok: true, sessions: n };
   }
@@ -101,8 +86,7 @@ export class AuthController {
   async onboarding(@Req() req: AuthedRequest, @Body() body: unknown) {
     if (!req.session) throw new UnauthorizedException();
     const b = parse(Onboarding, body);
-    await withTenant(this.deps.db, req.tenantId, (tx) => tx.query(
-      `UPDATE app_user SET onboarding_done_at = CASE WHEN $2 THEN coalesce(onboarding_done_at, now()) END WHERE id = $1`, [req.session!.userId, b.done]));
+    await withTenant(this.deps.db, req.tenantId, (tx) => setOnboardingDone(tx, req.session!.userId, b.done));
     return { done: b.done };
   }
 
@@ -149,10 +133,10 @@ export class AuthController {
 
 /** Who is calling and what they may do. The UI hides what is not listed; the server checks every use. */
 export async function meFor(deps: Deps, req: AuthedRequest) {
-  const tenant = await withTenant(deps.db, req.tenantId, async (tx) => ({
-    tenant: (await tx.query(`SELECT id, name FROM tenant LIMIT 1`)).rows[0],
-    sandbox: (await tx.query(`SELECT sandbox_mode FROM company_setting LIMIT 1`)).rows[0]?.sandbox_mode ?? true,
-  }));
+  const tenant = await withTenant(deps.db, req.tenantId, async (tx) => {
+    const t = await tenantInfo(tx);
+    return { tenant: t ? { id: t.id, name: t.name } : undefined, sandbox: await sandboxOn(tx) };
+  });
   const s = req.session;
   return {
     user: s ? {

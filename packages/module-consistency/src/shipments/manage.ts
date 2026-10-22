@@ -25,6 +25,27 @@ const EDITABLE = ['reference', 'direction', 'mode', 'origin_country', 'destinati
 // Changing these changes which documents are required, so the shipment is re-checked.
 const RECHECK = new Set(['direction', 'mode', 'origin_country', 'destination_country', 'is_retrospective']);
 
+/**
+ * A new shipment, unique by reference across the whole company (run it outside the viewer scope).
+ * Null when the reference is taken. The person who creates it is put on it.
+ */
+export async function createShipment(deps: Deps, tenantId: string, input: { reference: string; is_retrospective?: boolean }, actor: string, creatorUserId: string | null) {
+  return withTenant(deps.db, tenantId, async (tx) => {
+    const r = await tx.query(
+      `INSERT INTO shipment (tenant_id, reference, is_retrospective) VALUES (app_current_tenant(), $1, $2)
+       ON CONFLICT (tenant_id, reference) DO NOTHING RETURNING *`, [input.reference, input.is_retrospective ?? false]);
+    if (!r.rows[0]) return null;
+    await audit(tx, { actor, action: 'shipment.created', entity: 'shipment', entityId: r.rows[0].id, data: input });
+    if (creatorUserId) {
+      await tx.query(
+        `INSERT INTO shipment_participant (tenant_id, shipment_id, user_id, source, added_by) VALUES (app_current_tenant(), $1, $2, 'creator', $3)`,
+        [r.rows[0].id, creatorUserId, actor]);
+      await audit(tx, { actor, action: 'shipment.participant_added', entity: 'shipment', entityId: r.rows[0].id, data: { user_id: creatorUserId, source: 'creator' } });
+    }
+    return r.rows[0];
+  });
+}
+
 export async function updateShipment(deps: Deps, tenantId: string, id: string, patch: ShipmentPatch, actor: string) {
   const r = await withTenant(deps.db, tenantId, async (tx) => {
     const before = (await tx.query(`SELECT * FROM shipment WHERE id = $1 FOR UPDATE`, [id])).rows[0];

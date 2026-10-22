@@ -2,7 +2,7 @@
 
 /**
  * The CSRF token from the page's cookies. The API names the cookie __Host-marsa_csrf in production
- * and marsa_csrf in development (apps/api/src/auth.ts CSRF_COOKIE); either is read.
+ * and marsa_csrf in development (apps/api/src/common/auth.guard.ts CSRF_COOKIE); either is read.
  */
 export function csrfToken(cookies: string): string | null {
   for (const name of ['__Host-marsa_csrf', 'marsa_csrf']) {

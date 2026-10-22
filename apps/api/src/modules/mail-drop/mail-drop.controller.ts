@@ -1,11 +1,11 @@
 import { BadRequestException, Controller, Get, Inject, Param, ParseUUIDPipe, Post, Req, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { withoutViewer, withTenant } from '@marsa/db';
-import { ingestMail, parseMailFile } from '@marsa/mail';
+import { ingestMail, linkedMail, parseMailFile } from '@marsa/mail';
 import type { Deps } from '@marsa/module-consistency';
-import { DEPS, type AuthedRequest } from './auth.ts';
-import { Need } from './permissions.ts';
-import { visibleShipment } from './visibility.ts';
+import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
+import { Need } from '../../common/permission.guard.ts';
+import { visibleShipment } from '../../common/visibility.ts';
 
 /**
  * The manual route: drop an .eml or .msg on a shipment. Same rules as a connected mailbox: headers and
@@ -44,8 +44,6 @@ export class MailDropController {
   @Get('shipments/:id/mail')
   async list(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
     await visibleShipment(this.deps, req, id);
-    return withTenant(this.deps.db, req.tenantId, async (tx) => (await tx.query(
-      `SELECT m.id, m.from_addr, m.to_addrs, m.cc_addrs, m.sent_at, m.subject, m.attachments, m.source, l.rule, l.matched_ref, l.linked_at
-       FROM mail_link l JOIN mail_message m ON m.id = l.mail_id WHERE l.shipment_id = $1 ORDER BY coalesce(m.sent_at, l.linked_at) DESC`, [id])).rows);
+    return withTenant(this.deps.db, req.tenantId, (tx) => linkedMail(tx, id));
   }
 }

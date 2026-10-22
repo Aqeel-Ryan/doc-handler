@@ -26,3 +26,33 @@ export async function addParticipant(tx: Tx, a: { shipmentId: string; userId: st
   return { added: true, reason: null };
 }
 
+
+export async function isParticipant(tx: Tx, shipmentId: string, userId: string | null | undefined): Promise<boolean> {
+  if (!userId) return false;
+  return !!(await tx.query(`SELECT 1 FROM shipment_participant WHERE shipment_id = $1 AND user_id = $2 AND removed_at IS NULL`, [shipmentId, userId])).rows[0];
+}
+
+/** The people on a shipment, oldest first. */
+export async function listParticipants(tx: Tx, shipmentId: string) {
+  return (await tx.query(
+    `SELECT p.user_id, u.display_name, u.email, u.role, p.source, p.added_by, p.added_at, p.evidence
+     FROM shipment_participant p JOIN app_user u ON u.id = p.user_id
+     WHERE p.shipment_id = $1 AND p.removed_at IS NULL ORDER BY p.added_at`, [shipmentId])).rows;
+}
+
+/** Active team members not (or no longer) on the shipment: who "Add person" can offer. */
+export async function teamNotOnShipment(tx: Tx, shipmentId: string) {
+  return (await tx.query(
+    `SELECT id, display_name, email, role FROM app_user WHERE status = 'active'
+       AND id NOT IN (SELECT user_id FROM shipment_participant WHERE shipment_id = $1 AND removed_at IS NULL) ORDER BY display_name`, [shipmentId])).rows;
+}
+
+/** Takes a person off a shipment. False when they were not on it. */
+export async function removeParticipant(tx: Tx, shipmentId: string, userId: string, actor: string): Promise<boolean> {
+  const r = await tx.query(
+    `UPDATE shipment_participant SET removed_at = now(), removed_by = $3 WHERE shipment_id = $1 AND user_id = $2 AND removed_at IS NULL RETURNING source`,
+    [shipmentId, userId, actor]);
+  if (!r.rowCount) return false;
+  await audit(tx, { actor, action: 'shipment.participant_removed', entity: 'shipment', entityId: shipmentId, data: { user_id: userId, source: r.rows[0].source } });
+  return true;
+}

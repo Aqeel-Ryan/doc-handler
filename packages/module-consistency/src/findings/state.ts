@@ -71,3 +71,13 @@ export async function addFindingComment(deps: Deps, tenantId: string, findingId:
     return { id: findingId, ok: true };
   });
 }
+
+/** Approving a draft records it in the audit trail. Nothing is sent. Null when the finding is not open. */
+export async function approveDraft(deps: Deps, tenantId: string, findingId: string, text: string | undefined, actor: string) {
+  return withTenant(deps.db, tenantId, async (tx) => {
+    const f = (await tx.query(`SELECT id FROM finding WHERE id = $1 AND state = 'open'`, [findingId])).rows[0];
+    if (!f) return null;
+    await audit(tx, { actor, action: 'draft.approved', entity: 'finding', entityId: findingId, data: { text } });
+    return { ok: true };
+  });
+}
