@@ -25,7 +25,9 @@ pnpm install
 
 ### Data files (not in git)
 
-Sample documents and reference data are kept out of the repository. Get them from a teammate and put them at these paths (all gitignored):
+Sample documents and reference data are kept out of the repository. Git never ships them: a fresh clone does not have them, and you send them to each other outside git (shared drive, zip, etc.). Get them from a teammate and put them at these paths (all gitignored):
+
+> **Pulling the commit that stopped tracking them deletes your copies.** The tariff database and the tariff PDFs used to be in git. The first `git pull` that includes the change removes them from your working copy. Before that pull, copy the `customs lookup/` folder somewhere safe. After it, put `marsa_customs_lookup.sqlite` in `packages/module-requirements/data/` and the two PDFs in `tools/customs-lookup/source/`. Pulls after that leave them alone.
 
 | Path | What it is | Needed for |
 |---|---|---|

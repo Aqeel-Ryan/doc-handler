@@ -35,6 +35,8 @@ Module boundaries are enforced by ESLint `no-restricted-imports` and by `tools/d
 
 Requirements: Node 22, pnpm 9, Docker.
 
+> **Data files are not in git.** After a fresh clone (or a pull that removed them), copy the sample and reference data in by hand from a teammate: the test corpora, the packing list the DB tests upload, the GCC tariff database, the tariff source PDFs and the scanned B/Ls. Without them the tariff panel errors and the DB, tariff and classification tests fail. The full list and where each file goes: [docs/running-locally.md → Data files](docs/running-locally.md#data-files-not-in-git).
+
 ```bash
 cp .env.example .env              # add ANTHROPIC_API_KEY to call the model (synthetic data only — D-08)
 pnpm install
