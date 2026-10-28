@@ -1,0 +1,73 @@
+# MARSA local mail test server. Removable module: nothing outside tooling/mailtest/ reads this file.
+# Run through `pnpm mailtest:up` (it makes the certificates, passwords and accounts first).
+# Every published port is bound to 127.0.0.1 only.
+name: marsa-mailtest
+services:
+  mailserver:
+    # Postfix + Dovecot in one container. Image is multi-arch (linux/amd64 and linux/arm64).
+    image: docker.io/mailserver/docker-mailserver:15.1.0
+    container_name: marsa-mailtest-server
+    hostname: mail.marsa.local
+    networks:
+      default:
+        aliases: [mailserver]
+    ports:
+      - "127.0.0.1:993:993"   # IMAP, TLS from the first byte
+      - "127.0.0.1:143:143"   # IMAP, STARTTLS
+      - "127.0.0.1:465:465"   # SMTP submission, TLS from the first byte
+      - "127.0.0.1:587:587"   # SMTP submission, STARTTLS
+    environment:
+      OVERRIDE_HOSTNAME: mail.marsa.local
+      SSL_TYPE: manual
+      SSL_CERT_PATH: /tmp/mailtest-certs/server.crt
+      SSL_KEY_PATH: /tmp/mailtest-certs/server.key
+      ENABLE_IMAP: "1"
+      ENABLE_POP3: "0"
+      ENABLE_CLAMAV: "0"
+      ENABLE_SPAMASSASSIN: "0"
+      ENABLE_RSPAMD: "0"
+      ENABLE_AMAVIS: "0"
+      ENABLE_FAIL2BAN: "0"
+      ENABLE_POSTGREY: "0"
+      ENABLE_OPENDKIM: "0"
+      ENABLE_OPENDMARC: "0"
+      ENABLE_POLICYD_SPF: "0"
+      ENABLE_UPDATE_CHECK: "0"
+      SPOOF_PROTECTION: "0"
+      ONE_DIR: "1"
+      POSTFIX_MESSAGE_SIZE_LIMIT: "26214400"
+      LOG_LEVEL: info
+    volumes:
+      - mail-data:/var/mail
+      - mail-state:/var/mail-state
+      - mail-logs:/var/log/mail
+      - ./.generated/dms-config:/tmp/docker-mailserver
+      - ./.generated/certs:/tmp/mailtest-certs:ro
+    restart: "no"
+    stop_grace_period: 20s
+
+  webmail:
+    image: docker.io/roundcube/roundcubemail:1.6.11-apache
+    container_name: marsa-mailtest-webmail
+    depends_on: [mailserver]
+    ports:
+      - "127.0.0.1:8025:80"
+    environment:
+      # Roundcube checks the server's certificate against the test CA (see config/roundcube.inc.php).
+      ROUNDCUBEMAIL_DEFAULT_HOST: ssl://mailserver
+      ROUNDCUBEMAIL_DEFAULT_PORT: "993"
+      ROUNDCUBEMAIL_SMTP_SERVER: ssl://mailserver
+      ROUNDCUBEMAIL_SMTP_PORT: "465"
+      ROUNDCUBEMAIL_DB_TYPE: sqlite
+      ROUNDCUBEMAIL_UPLOAD_MAX_FILESIZE: 20M
+    volumes:
+      - webmail-db:/var/roundcube/db
+      - ./config/roundcube.inc.php:/var/roundcube/config/mailtest.inc.php:ro
+      - ./.generated/certs/ca.crt:/certs/ca.crt:ro
+    restart: "no"
+
+volumes:
+  mail-data: {}
+  mail-state: {}
+  mail-logs: {}
+  webmail-db: {}

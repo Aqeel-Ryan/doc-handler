@@ -1,7 +1,10 @@
 import Link from 'next/link';
+import { me as getMe } from '@/lib/api';
+import { ShowTourBox } from '@/components/TourBoxControl';
 import { Card, Icon } from '@/components/ui';
 
-export default function HelpPage() {
+export default async function HelpPage() {
+  const me = await getMe();
   return (
     <>
       <div className="page-head"><h1>Help</h1></div>
@@ -12,17 +15,21 @@ export default function HelpPage() {
             <li><b>Add the shipment.</b> Give it your reference.</li>
             <li><b>Add the documents.</b> PDFs and phone photos both work. You can add more later.</li>
             <li><b>MARSA checks them.</b> It reads every document and compares the values: quantities, weights, names, numbers.</li>
-            <li><b>Read and send.</b> When documents don&apos;t agree, MARSA writes a message for your OK. It never sends anything by itself.</li>
+            <li><b>Review and send.</b> When documents don&apos;t agree, MARSA writes a draft message. You edit it, then send or copy it. MARSA never sends anything by itself.</li>
           </ol>
-          <Link className="button" href="/guided">Take the 2-minute tour</Link>
+          <div className="actions">
+            <Link className="button" href="/guided">Take the 2-minute tour</Link>
+            {me?.permissions.includes('shipment.create') && <ShowTourBox hidden={!!me.user?.tour_hidden_at} />}
+          </div>
         </Card>
         <Card className="card-pad">
           <h2 className="card-title">What the words mean</h2>
           <dl className="confirm-grid" style={{ gridTemplateColumns: '200px 1fr', marginBlockStart: 12 }}>
-            <dt>Needs you</dt><dd>A problem due soon, or a document a person has to check.</dd>
-            <dt>Waiting on others</dt><dd>You approved or sent a message and the problem is not fixed yet.</dd>
+            <dt>Needs you</dt><dd>A problem due soon, or a document with values to confirm.</dd>
+            <dt>Waiting on others</dt><dd>A message was copied or sent and the problem is not fixed yet.</dd>
+            <dt>Clear today</dt><dd>Shipments updated today that have no open problems.</dd>
             <dt>Documents don&apos;t agree</dt><dd>Two documents show different values for the same thing.</dd>
-            <dt>Message ready for your OK</dt><dd>A message MARSA wrote. Nothing goes out until you press Send.</dd>
+            <dt>Message ready to send</dt><dd>A draft MARSA wrote. Nothing goes out until you press Send.</dd>
           </dl>
         </Card>
         <Card className="card-pad">

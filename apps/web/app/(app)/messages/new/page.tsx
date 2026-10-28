@@ -1,22 +1,26 @@
 import { notFound } from 'next/navigation';
 import { api } from '@/lib/api';
+import { safeFrom } from '@/lib/words';
 import { Compose, type ComposeData } from '@/components/send/Compose';
 import { Card, Icon } from '@/components/ui';
+import Link from 'next/link';
 
-/** Read and send one message. Nothing goes out until you press Send now. */
-export default async function NewMessage({ searchParams }: { searchParams: Promise<{ finding?: string }> }) {
-  const { finding } = await searchParams;
+/** Edit and send one message. Nothing goes out until Send is pressed in the confirmation dialog. */
+export default async function NewMessage({ searchParams }: { searchParams: Promise<{ finding?: string; from?: string }> }) {
+  const { finding, from } = await searchParams;
   if (!finding) notFound();
   let c: ComposeData;
   try { c = await api<ComposeData>(`/findings/${encodeURIComponent(finding)}/compose`); } catch (e) {
     if ((e as { status?: number }).status === 404) notFound();
     throw e;
   }
+  const back = safeFrom(from, `/shipments/${c.shipment_id}#draft-${c.finding_id}`);
   return (
     <>
-      <div className="page-head"><h1>Read and send</h1></div>
+      <p><Link href={back}>← Back to {c.reference}</Link></p>
+      <div className="page-head"><h1>Message</h1></div>
       <p className="secondary">{c.reference} · {c.title}</p>
-      <Card className="card-pad" style={{ maxInlineSize: 760 }}><Compose c={c} /></Card>
+      <Card className="card-pad" style={{ maxInlineSize: 760 }}><Compose c={c} back={back} /></Card>
       <p className="footnote"><Icon name="lock" size={18} />MARSA never sends a message by itself. You always press Send.</p>
     </>
   );

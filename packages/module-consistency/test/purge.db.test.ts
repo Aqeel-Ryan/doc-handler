@@ -40,7 +40,7 @@ describe('purge of archived shipments past retention', () => {
     expect(rec.pending_object_keys).toEqual([]);
     const audit = await withTenant(db, T, async (tx) => (await tx.query(
       `SELECT data FROM audit_entry WHERE action = 'shipment.purged' AND entity_id = $1`, [shipmentId])).rows);
-    expect(Object.keys(audit[0].data).sort()).toEqual(['archived_at', 'documents', 'reference', 'retention_days']);
+    expect(Object.keys(audit[0].data).sort()).toEqual(['archived_at', 'documents', 'file_hashes', 'reference', 'retention_days']);
   });
 
   it('refuses a shipment that is not archived, or archived too recently', async () => {

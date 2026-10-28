@@ -11,7 +11,7 @@ export default async function UnmatchedPage() {
   return (
     <>
       <div className="page-head"><h1>Unmatched mail</h1></div>
-      <p className="secondary">Mail from the last 14 days that MARSA could not link to a shipment. Link one by hand and its attachments are added.</p>
+      <p className="secondary">Mail from the last 14 days with no shipment reference. Link one by hand and its attachments are added.</p>
       <Card className="card-pad">
         {mails.length === 0 ? <EmptyState title="Nothing unmatched." icon="mail" /> : (
           <ul className="people-list">{mails.map((m) => <UnmatchedRow key={m.provider_id} m={m} shipments={shipments} />)}</ul>

@@ -1,0 +1,10 @@
+{
+  "name": "marsa-mailtest",
+  "private": true,
+  "type": "module",
+  "description": "Removable local mail test server for MARSA. Not part of the app, the workspace or the default tests.",
+  "dependencies": {
+    "nodemailer": "10.0.16",
+    "playwright-core": "1.63.0"
+  }
+}

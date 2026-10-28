@@ -80,7 +80,11 @@ describe('A never gets B\'s shipment', () => {
     expect((await A.get(`/shipments/${ids.b}`)).status).toBe(404);
     expect((await A.get(`/shipments/${ids.b}/people`)).status).toBe(404);
     expect((await A.req('PATCH', `/shipments/${ids.b}`, { booking_no: 'X' })).status).toBe(404);
-    expect((await A.post(`/shipments/${ids.b}/archive`, { archived: true })).status).toBe(404);
+    // A sales manager may not archive at all: 403 for every id, so nothing is revealed about B's shipment.
+    expect((await A.post(`/shipments/${ids.b}/archive`, { archived: true })).status).toBe(403);
+    expect((await A.post(`/shipments/00000000-0000-4000-8000-000000000000/archive`, { archived: true })).status).toBe(403);
+    // Delete is open to everyone, and an invisible shipment is 404 (see lifecycle.db.test.ts).
+    expect((await A.post(`/shipments/${ids.b}/delete`, { reason: 'Trying to delete it', reference: refs.b })).status).toBe(404);
     expect((await A.post(`/shipments/${ids.b}/people`, { user_id: userA.id })).status).toBe(404);
     const fd = new FormData();
     fd.append('file', new Blob([pdf], { type: 'application/pdf' }), 'pl.pdf');

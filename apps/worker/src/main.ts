@@ -1,7 +1,7 @@
 import { Worker } from 'bullmq';
 import { loadEnv } from '@marsa/db/env';
-import { BullJobQueue, createDeps, handleJob, markExtractionFailed, QUEUE_NAMES, redisConnection, requeueWaitingDocuments, type Job } from '@marsa/module-consistency';
-import { googleConfig, replyDetector, syncAll } from '@marsa/mail';
+import { BullJobQueue, createDeps, handleJob, markExtractionFailed, purgeDeletedDueEverywhere, QUEUE_NAMES, redisConnection, requeueWaitingDocuments, type Job } from '@marsa/module-consistency';
+import { googleConfig, mailKey, replyDetector, syncAllMailboxes } from '@marsa/mail';
 
 
 loadEnv();
@@ -39,26 +39,38 @@ const sweep = () => requeueWaitingDocuments(deps, Number(process.env.READ_SWEEP_
   .catch((e) => console.error(`[extract] sweep failed: ${(e as Error).message}`));
 const sweepTimer = selected.includes('extract') ? (void sweep(), setInterval(sweep, sweepEvery)) : null;
 
-// Mail reading (read-only): every connected, started, unpaused mailbox, on a timer. Off until Google is set up.
+// Deleted shipments are removed 30 days after they were deleted (the existing purge: summary record and audit
+// trail kept, files shared with another shipment kept). Checked on start and then every few hours.
+const purgeEvery = Number(process.env.DELETED_PURGE_SECONDS ?? 6 * 3600) * 1000;
+const purgeDeleted = () => purgeDeletedDueEverywhere(deps)
+  .then((rs) => { for (const r of rs) console.log(r.ok ? `[purge] removed deleted shipment ${r.reference}` : `[purge] could not remove ${r.reference}: ${r.error}`); })
+  .catch((e) => console.error(`[purge] deleted-shipment pass failed: ${(e as Error).message}`));
+const purgeTimer = selected.includes('extract') ? (void purgeDeleted(), setInterval(purgeDeleted, purgeEvery)) : null;
+
+// Mail reading (read-only): every connected, started, unpaused mailbox (Google and IMAP), on a timer.
+// Polling with back-off; IMAP IDLE is not used (one short connection per mailbox per round is enough at
+// this interval, and survives restarts). Off until MAIL_TOKEN_KEY is set; Google mailboxes also need Google set up.
 const mailCfg = googleConfig();
+const mailOn = !!mailKey();
 const mailEvery = Number(process.env.MAIL_SYNC_SECONDS ?? 120) * 1000;
 let mailBusy = false;
-const mailTimer = mailCfg ? setInterval(async () => {
+const mailTimer = mailOn ? setInterval(async () => {
   if (mailBusy) return;
   mailBusy = true;
   try {
-    for (const r of await syncAll(deps, mailCfg, replyDetector(deps))) if (r.processed || r.stoppedBy === 'error' || r.stoppedBy === 'reconnect') console.log(`[mail] ${r.mailbox}: ${r.processed} read, ${r.attachmentsAdded} attachments${r.stoppedBy ? `, stopped: ${r.stoppedBy}` : ''}`);
+    for (const r of await syncAllMailboxes(deps, mailCfg, replyDetector(deps))) if (r.processed || r.stoppedBy === 'error' || r.stoppedBy === 'reconnect') console.log(`[mail] ${r.mailbox} (${r.provider}): ${r.processed} read, ${r.attachmentsAdded} attachments${r.stoppedBy ? `, stopped: ${r.stoppedBy}` : ''}`);
   } catch (e) {
     console.error(`[mail] sync failed: ${(e as Error).message}`);
   } finally {
     mailBusy = false;
   }
 }, mailEvery) : null;
-console.log(mailCfg ? `mail reading every ${mailEvery / 1000}s` : 'mail reading off: Google is not set up yet');
+console.log(!mailOn ? 'mail reading off: MAIL_TOKEN_KEY is not set' : `mail reading every ${mailEvery / 1000}s${mailCfg ? '' : ' (IMAP only: Google is not set up yet)'}`);
 
 const shutdown = async () => {
   if (mailTimer) clearInterval(mailTimer);
   if (sweepTimer) clearInterval(sweepTimer);
+  if (purgeTimer) clearInterval(purgeTimer);
   await Promise.all(workers.map((w) => w.close()));
   await queue.close();
   await deps.db.end();

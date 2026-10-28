@@ -7,7 +7,9 @@ import type { Deps } from '@marsa/module-consistency';
 import { AuthGuard, DEPS } from './auth.ts';
 import { AuthController } from './auth-controller.ts';
 import { PermissionGuard } from './permissions.ts';
+import { LifecycleController } from './lifecycle.ts';
 import { MailDropController } from './mail.ts';
+import { ImapMailboxController } from './imap-mailbox.ts';
 import { MailboxController } from './mailbox.ts';
 import { PeopleController } from './people.ts';
 import { SendController } from './send.ts';
@@ -16,7 +18,7 @@ import { ViewerInterceptor } from './visibility.ts';
 import { ConsistencyController, RequirementsController, SystemController } from './controllers.ts';
 
 /** Every controller; apps/api/test/routes.unit.test.ts checks each route declares its permission. */
-export const CONTROLLERS = [SystemController, AuthController, ConsistencyController, RequirementsController, TeamController, PeopleController, MailDropController, MailboxController, SendController];
+export const CONTROLLERS = [SystemController, AuthController, ConsistencyController, RequirementsController, TeamController, PeopleController, MailDropController, MailboxController, ImapMailboxController, SendController, LifecycleController];
 
 @Module({})
 class ApiModule {

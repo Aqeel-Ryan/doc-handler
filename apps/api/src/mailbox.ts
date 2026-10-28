@@ -4,8 +4,8 @@ import { can } from '@marsa/access';
 import { withTenant } from '@marsa/db';
 import { audit } from '@marsa/kernel';
 import {
-  authorizeUrl, checkState, connectMailbox, disconnectMailbox, exchangeCode, googleConfig, googleMissing, linkUnmatched, previewMailbox, READ_SCOPES,
-  ReconnectNeeded, SEND_SCOPE, signState, startMailbox, unmatchedMail,
+  authorizeUrl, checkState, connectMailbox, connectorFor, exchangeCode, googleConfig, googleMissing, IMAP_PRESETS, MailProblem, mailKey, pauseMailbox,
+  PUBLIC_MAILBOX_FIELDS, READ_SCOPES, ReconnectNeeded, SEND_SCOPE, signState, startMailbox,
 } from '@marsa/mail';
 import type { Deps } from '@marsa/module-consistency';
 import { DEPS, type AuthedRequest } from './auth.ts';
@@ -25,12 +25,13 @@ const parse = <T extends z.ZodTypeAny>(s: T, b: unknown): z.infer<T> => {
   return r.data;
 };
 
-const PUBLIC_FIELDS = `id, user_id, address, status, sync_state, paused, window_start, last_sync_at, last_error, daily_cap, daily_count, daily_date,
-  send_allowed, send_paused, hourly_send_cap, connected_at, backoff_until`;
+const PUBLIC_FIELDS = PUBLIC_MAILBOX_FIELDS;
 
 /**
  * Connect a Google mailbox (read-only), preview, start, pause, disconnect, Unmatched mail. Any person
  * connects their own mailbox; the Owner can pause or disconnect any mailbox in the company.
+ * IMAP mailboxes (Zoho and others) connect through imap-mailbox.ts; everything after connecting runs
+ * here, through the mailbox's connector (packages/mail/src/connector.ts).
  */
 @Controller()
 @AnyUser()
@@ -67,10 +68,17 @@ export class MailboxController {
     return mb;
   }
 
+  /** The connector for the caller's mailbox; Google needs its configuration. */
+  private connector(provider: string) {
+    if (provider !== 'imap') this.cfg();
+    return connectorFor(this.deps, provider, googleConfig());
+  }
+
   @Get('mail/status')
   async status(@Req() req: AuthedRequest) {
     return {
       configured: !!googleConfig(), missing: googleMissing(), mailbox: req.session ? await this.own(req) : null,
+      imap_available: !!mailKey(), imap_presets: IMAP_PRESETS,
       notice: 'Mails that link to a shipment are visible to everyone who can see that shipment.',
     };
   }
@@ -110,9 +118,10 @@ export class MailboxController {
     const mb = await this.own(req);
     if (!mb) throw new NotFoundException('Connect a mailbox first.');
     try {
-      return await previewMailbox(this.deps, this.cfg(), req.tenantId, mb.id, days === '0' ? 1 : 14);
+      return await this.connector(mb.provider).preview(req.tenantId, mb.id, days === '0' ? 1 : 14);
     } catch (e) {
       if (e instanceof ReconnectNeeded) throw new BadRequestException('Reconnect needed: Google asked you to sign in again.');
+      if (e instanceof MailProblem) throw new BadRequestException(`Reconnect needed: ${e.message}`);
       throw e;
     }
   }
@@ -131,7 +140,7 @@ export class MailboxController {
   async list(@Req() req: AuthedRequest) {
     const all = can(req.principal, 'team.manage');
     return withTenant(this.deps.db, req.tenantId, async (tx) => (await tx.query(
-      `SELECT m.id, m.user_id, u.display_name, m.address, m.status, m.sync_state, m.paused, m.last_sync_at, m.last_error, m.daily_cap, m.daily_count,
+      `SELECT m.id, m.user_id, u.display_name, m.provider, m.address, m.status, m.sync_state, m.paused, m.last_sync_at, m.last_error, m.daily_cap, m.daily_count,
               m.send_allowed, m.send_paused, m.hourly_send_cap
        FROM mailbox m JOIN app_user u ON u.id = m.user_id WHERE m.status <> 'disconnected' AND ($1 OR m.user_id = $2) ORDER BY u.display_name`,
       [all, req.session?.userId ?? null])).rows);
@@ -142,11 +151,8 @@ export class MailboxController {
   async pause(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
     const b = parse(Pause, body);
     await this.manageable(req, id);
-    return withTenant(this.deps.db, req.tenantId, async (tx) => {
-      await tx.query(`UPDATE mailbox SET paused = $2, paused_by = CASE WHEN $2 THEN $3 END, updated_at = now() WHERE id = $1`, [id, b.paused, req.actor]);
-      await audit(tx, { actor: req.actor, action: b.paused ? 'mailbox.paused' : 'mailbox.resumed', entity: 'mailbox', entityId: id });
-      return { paused: b.paused };
-    });
+    await pauseMailbox(this.deps, req.tenantId, id, b.paused, req.actor);
+    return { paused: b.paused };
   }
 
   @Post('mailboxes/:id/send-pause')
@@ -178,8 +184,8 @@ export class MailboxController {
   @Post('mailboxes/:id/disconnect')
   @HttpCode(200)
   async disconnect(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
-    await this.manageable(req, id);
-    return { disconnected: await disconnectMailbox(this.deps, googleConfig(), req.tenantId, id, req.actor) };
+    const mb = await this.manageable(req, id);
+    return { disconnected: await connectorFor(this.deps, mb.provider, googleConfig()).disconnect(req.tenantId, id, req.actor) };
   }
 
   /** Recent mail in your own mailbox that matched no shipment. Read live from Google; nothing stored. */
@@ -188,9 +194,10 @@ export class MailboxController {
     const mb = await this.own(req);
     if (!mb || mb.sync_state !== 'active') return [];
     try {
-      return await unmatchedMail(this.deps, this.cfg(), req.tenantId, mb.id);
+      return await this.connector(mb.provider).unmatched(req.tenantId, mb.id);
     } catch (e) {
       if (e instanceof ReconnectNeeded) throw new BadRequestException('Reconnect needed: Google asked you to sign in again.');
+      if (e instanceof MailProblem) throw new BadRequestException(`Reconnect needed: ${e.message}`);
       throw e;
     }
   }
@@ -203,7 +210,7 @@ export class MailboxController {
     await visibleShipment(this.deps, req, b.shipment_id);
     const mb = await this.own(req);
     if (!mb) throw new NotFoundException('Connect a mailbox first.');
-    const r = await linkUnmatched(this.deps, this.cfg(), req.tenantId, mb.id, b.provider_id, b.shipment_id, req.actor);
+    const r = await this.connector(mb.provider).linkUnmatched(req.tenantId, mb.id, b.provider_id, b.shipment_id, req.actor);
     return { linked: r.linked.length, attachments: r.attachments.map((a) => ({ filename: a.filename, outcome: a.outcome })) };
   }
 }

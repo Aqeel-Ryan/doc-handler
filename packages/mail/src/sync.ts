@@ -5,6 +5,7 @@ import {
   decryptTokens, encryptTokens, Gmail, HistoryExpired, ReconnectNeeded, revokeToken, type GoogleConfig, type Tokens,
 } from './google.ts';
 import { attachmentFilter, findLinks, ingestMail, messageKey } from './ingest.ts';
+import { backoffMinutes, readGate } from './mailbox-core.ts';
 import { hashMessageId, normaliseAddress, parseEml } from './parse.ts';
 
 /**
@@ -13,7 +14,7 @@ import { hashMessageId, normaliseAddress, parseEml } from './parse.ts';
  */
 
 export const WORKER_ACTOR = 'service:mail-worker';
-export const MAX_BACKOFF_MINUTES = 60;
+export { MAX_BACKOFF_MINUTES } from './mailbox-core.ts';
 const SKIP_LABELS = new Set(['DRAFT', 'SPAM', 'TRASH', 'CHAT']);
 
 export interface MailboxRow {
@@ -134,9 +135,8 @@ export async function syncMailbox(deps: Deps, cfg: GoogleConfig, tenantId: strin
   const db = deps.db;
   const update = (sql: string, args: unknown[]) => withTenant(db, tenantId, (tx) => tx.query(sql, [mailboxId, ...args]));
   const mb = await withTenant(db, tenantId, (tx) => loadMailbox(tx, mailboxId));
-  if (!mb || mb.status !== 'connected' || mb.sync_state !== 'active') return { ...res, stoppedBy: 'not_active' };
-  if (mb.paused) return { ...res, stoppedBy: 'paused' };
-  if (mb.backoff_until && new Date(mb.backoff_until) > now) return { ...res, stoppedBy: 'backoff' };
+  const gate = readGate(mb, now);
+  if (gate || !mb) return { ...res, stoppedBy: gate ?? 'not_active' };
   const today = now.toISOString().slice(0, 10);
   let used = mb.daily_day === today ? mb.daily_count : 0;
 
@@ -194,7 +194,7 @@ export async function syncMailbox(deps: Deps, cfg: GoogleConfig, tenantId: strin
     }
     if (process.env.MAIL_DEBUG === '1') console.error(`[mail] ${mailboxId}: ${(e as Error).stack}`);
     const failures = mb.failures + 1;
-    const minutes = Math.min(2 ** (failures - 1), MAX_BACKOFF_MINUTES);
+    const minutes = backoffMinutes(failures);
     // The message is generic on purpose: provider errors can echo request details.
     await update(`UPDATE mailbox SET failures = $2, backoff_until = $3::timestamptz + make_interval(mins => $4), last_error = $5, updated_at = now() WHERE id = $1`,
       [failures, now, minutes, `Could not read mail (attempt ${failures}); trying again in ${minutes} min.`]);
@@ -213,7 +213,7 @@ export async function syncAll(deps: Deps, cfg: GoogleConfig, hooks: SyncHooks = 
 
 /** Reply detection (sending) plugs in here without the read path knowing about sending. */
 export interface SyncHooks {
-  beforeIngest?: (tenantId: string, mb: MailboxRow, mail: Awaited<ReturnType<typeof parseEml>>, threadId: string) => Promise<void>;
+  beforeIngest?: (tenantId: string, mb: MailboxRow, mail: Awaited<ReturnType<typeof parseEml>>, threadId: string | null) => Promise<void>;
 }
 
 /** Recent mail in the person's own mailbox that matched nothing: shown live, never stored (only hashes are kept). */

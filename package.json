@@ -24,7 +24,17 @@
     "corpus:argus": "tsx scripts/run-corpus.ts test-corpus/documents",
     "llm:record": "tsx scripts/record-cassettes.ts",
     "ocr:bakeoff": "tsx scripts/ocr-bakeoff.ts",
-    "test:db:create": "docker compose exec -T postgres psql -U postgres -c 'CREATE DATABASE marsa_test OWNER marsa_owner'"
+    "test:db:create": "docker compose exec -T postgres psql -U postgres -c 'CREATE DATABASE marsa_test OWNER marsa_owner'",
+    "mailtest:up": "node tooling/mailtest/scripts/up.mjs",
+    "mailtest:down": "node tooling/mailtest/scripts/down.mjs",
+    "mailtest:status": "node tooling/mailtest/scripts/status.mjs",
+    "mailtest:reset": "node tooling/mailtest/scripts/reset.mjs",
+    "mailtest:credentials": "node tooling/mailtest/scripts/credentials.mjs",
+    "mailtest:dev": "node tooling/mailtest/scripts/dev.mjs",
+    "mailtest:send": "node tooling/mailtest/scripts/send.mjs",
+    "mailtest:seed": "node tooling/mailtest/scripts/seed.mjs",
+    "mailtest:recreate-mailbox": "node tooling/mailtest/scripts/recreate-mailbox.mjs",
+    "mailtest:check": "node tooling/mailtest/scripts/check-server.mjs"
   },
   "devDependencies": {
     "@eslint/js": "9.17.0",

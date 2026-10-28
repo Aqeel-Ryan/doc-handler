@@ -1,12 +1,12 @@
 # Browser checks (tooling/e2e.ts)
 
-Run 2026-10-21T14:13:42.330Z against the dev app in Chrome (headless).
+Run 2026-10-27T02:54:07.752Z against the dev app in Chrome (headless).
 
 | Check | Result | Detail |
 |---|---|---|
 | keyboard: sign in | pass | /today |
 | first visit opens the guided first shipment | **FAIL** | /today |
-| keyboard: add a shipment | pass | KB-MVI6Z2MZ |
+| keyboard: add a shipment | pass | KB-MVQ3C8R1 |
 | keyboard: focus ring visible (3px) | pass | 3px |
 | font: Figtree, self-hosted and loaded | pass | Figtree, system-ui, -apple-system, "Segoe UI", sans-serif |
 | ground #F5F6F4 | pass | rgb(245, 246, 244) |

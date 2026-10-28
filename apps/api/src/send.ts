@@ -1,15 +1,17 @@
 import {
   BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, HttpException, Inject, NotFoundException, Param, ParseUUIDPipe, Post, Req,
 } from '@nestjs/common';
+import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { can, isCustomerRecipient } from '@marsa/access';
 import { withoutViewer, withTenant, type Tx } from '@marsa/db';
 import { assertMayMessage, audit, OutboundBlocked } from '@marsa/kernel';
-import { buildRfc822, contentHash, decryptTokens, Gmail, googleConfig, hashMessageId, normaliseAddress, ReconnectNeeded, SEND_SCOPE, encryptTokens } from '@marsa/mail';
+import { buildRfc822, contentHash, decryptTokens, Gmail, googleConfig, hashMessageId, MailProblem, normaliseAddress, ReconnectNeeded, SEND_SCOPE, encryptTokens, type ImapMailboxRow } from '@marsa/mail';
+import { ImapSender } from '@marsa/mail/send';
 import { queries, type Deps } from '@marsa/module-consistency';
 import { DEPS, type AuthedRequest } from './auth.ts';
 import { Need, recordDenial, requireCan } from './permissions.ts';
-import { isParticipant, visibleFinding } from './visibility.ts';
+import { isParticipant, visibleFinding, visibleShipment } from './visibility.ts';
 
 /**
  * Sending. THE ONLY CODE PATH THAT SENDS: POST /messages/:id/send, by a signed-in person, for one message
@@ -23,16 +25,34 @@ import { isParticipant, visibleFinding } from './visibility.ts';
  *              within the hourly cap, unless sending is paused. Every send is recorded.
  * Sandbox (default ON; only the Owner switches it off, with a typed confirmation) delivers to the
  * Owner's own address with "[SANDBOX]" in the subject.
+ * Google mailboxes send through Gmail; IMAP mailboxes (Zoho and others) through their SMTP server, then
+ * save a copy in their Sent folder if that setting is on. Everything before delivery is the same.
  */
 
 const Prepare = z.object({
   finding_id: z.string().uuid(),
+  mailbox_id: z.string().uuid().optional(),
   to: z.array(z.string().max(200)).min(1).max(20),
   cc: z.array(z.string().max(200)).max(20).default([]),
+  bcc: z.array(z.string().max(200)).max(20).default([]),
   subject: z.string().trim().min(1).max(300),
   body: z.string().min(1).max(20_000),
+  attachment_ids: z.array(z.string().uuid()).max(10).default([]),
   idempotency_key: z.string().uuid(),
 }).strict();
+const SaveDraft = z.object({
+  mailbox_id: z.string().uuid().nullable().optional(),
+  to: z.array(z.string().max(200)).max(20).default([]),
+  cc: z.array(z.string().max(200)).max(20).default([]),
+  bcc: z.array(z.string().max(200)).max(20).default([]),
+  subject: z.string().max(300).default(''),
+  body: z.string().max(20_000).default(''),
+  attachment_ids: z.array(z.string().uuid()).max(10).default([]),
+}).strict();
+const CopyBody = z.object({ text: z.string().min(1).max(20_000) }).strict();
+/** Raw size of all attachments on one message. Mail servers commonly refuse more than 25 MB once encoded (about a third bigger). */
+export const MAX_ATTACHMENT_BYTES = 18 * 1024 * 1024;
+const MB = (n: number) => `${(n / 1048576).toFixed(1)} MB`;
 const Send = z.object({ content_hash: z.string().length(64), acknowledge_new_recipients: z.boolean().optional() }).strict();
 const LIVE_PHRASE = 'SEND TO CUSTOMERS';
 const Sandbox = z.object({ sandbox: z.boolean(), confirm: z.string().optional() }).strict();
@@ -65,6 +85,24 @@ async function knownAddresses(tx: Tx, shipmentId: string): Promise<Set<string>> 
   return new Set(rows.map((r) => String(r.a ?? '').toLowerCase()).filter(Boolean));
 }
 
+interface AttachmentRef { document_id: string; version_id: string; filename: string; size_bytes: number; sha256: string }
+
+/** The current file of each chosen document, on this shipment only. Refuses anything else and anything over the size limit. */
+async function attachmentRefs(tx: Tx, shipmentId: string, ids: string[]): Promise<AttachmentRef[]> {
+  if (!ids.length) return [];
+  const rows = (await tx.query(
+    `SELECT d.id AS document_id, v.id AS version_id, v.filename, v.size_bytes::int AS size_bytes, v.content_sha256 AS sha256
+     FROM document d JOIN LATERAL (SELECT * FROM document_version WHERE document_id = d.id ORDER BY version_no DESC LIMIT 1) v ON true
+     WHERE d.shipment_id = $1 AND d.id = ANY($2)`, [shipmentId, ids])).rows as AttachmentRef[];
+  if (rows.length !== new Set(ids).size) throw new BadRequestException('An attachment is not a document of this shipment.');
+  const total = rows.reduce((n, r) => n + r.size_bytes, 0);
+  if (total > MAX_ATTACHMENT_BYTES) throw new BadRequestException(`The attachments are ${MB(total)} in total; the limit is ${MB(MAX_ATTACHMENT_BYTES)}. Remove one.`);
+  return ids.map((id) => rows.find((r) => r.document_id === id)!);
+}
+const attachmentKey = (a: AttachmentRef) => `${a.document_id}:${a.version_id}:${a.sha256}`;
+const MIME_BY_EXT: Record<string, string> = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', tif: 'image/tiff', tiff: 'image/tiff', msg: 'application/vnd.ms-outlook', eml: 'message/rfc822' };
+const mimeOf = (name: string) => MIME_BY_EXT[name.split('.').pop()?.toLowerCase() ?? ''] ?? 'application/octet-stream';
+
 @Controller()
 export class SendController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}
@@ -89,17 +127,19 @@ export class SendController {
     return f;
   }
 
-  private async mailbox(req: AuthedRequest) {
+  private async mailbox(req: AuthedRequest, mailboxId?: string | null) {
     const u = this.person(req);
     const mb = await withTenant(this.deps.db, req.tenantId, async (tx) => (await tx.query(
-      `SELECT * FROM mailbox WHERE user_id = $1 AND status <> 'disconnected' ORDER BY connected_at DESC LIMIT 1`, [u.userId])).rows[0]);
+      `SELECT * FROM mailbox WHERE user_id = $1 AND status <> 'disconnected' AND ($2::uuid IS NULL OR id = $2) ORDER BY connected_at DESC LIMIT 1`, [u.userId, mailboxId ?? null])).rows[0]);
     if (!mb || mb.status !== 'connected') throw new ConflictException('Connect your mailbox first (Account → Your email).');
-    if (!mb.send_allowed || !(mb.scopes as string[]).includes(SEND_SCOPE)) throw new ConflictException('Allow MARSA to send from your mailbox first (Account → Your email).');
+    // Google: the separate Google consent (send scope). IMAP: MARSA's own "Allow MARSA to send" consent.
+    const allowed = mb.provider === 'imap' ? mb.send_allowed : mb.send_allowed && (mb.scopes as string[]).includes(SEND_SCOPE);
+    if (!allowed) throw new ConflictException('Allow MARSA to send from your mailbox first (Account → Your email).');
     if (mb.send_paused) throw new ConflictException('Sending is paused for this mailbox.');
     return mb;
   }
 
-  /** What the compose screen starts from: the draft MARSA wrote, the suggested recipient, the sending mailbox. */
+  /** What the compose form starts from: the draft MARSA wrote (or the person's saved one), the person's mailboxes, this shipment's documents. */
   @Need('message.draft')
   @Get('findings/:id/compose')
   async compose(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
@@ -109,15 +149,78 @@ export class SendController {
     if (!file || !finding) throw new NotFoundException();
     const status = await withTenant(this.deps.db, req.tenantId, async (tx) => ({
       sandbox: await sandboxOn(tx), owner: await ownerAddress(tx),
-      mailbox: req.session ? (await tx.query(`SELECT address, status, send_allowed, send_paused FROM mailbox WHERE user_id = $1 AND status <> 'disconnected' LIMIT 1`, [req.session.userId])).rows[0] ?? null : null,
+      mailboxes: req.session ? (await tx.query(
+        `SELECT id, address, provider, status, send_allowed, send_paused FROM mailbox WHERE user_id = $1 AND status <> 'disconnected' ORDER BY connected_at DESC`, [req.session.userId])).rows : [],
+      saved: req.session ? (await tx.query(`SELECT * FROM message_draft WHERE finding_id = $1 AND user_id = $2`, [id, req.session.userId])).rows[0] ?? null : null,
+      documents: (await tx.query(
+        `SELECT d.id, d.doc_type, v.filename, v.size_bytes::int AS size_bytes FROM document d
+         JOIN LATERAL (SELECT * FROM document_version WHERE document_id = d.id ORDER BY version_no DESC LIMIT 1) v ON true
+         WHERE d.shipment_id = $1 ORDER BY d.created_at`, [f.shipment_id])).rows,
     }));
+    const sendable = (m: { status: string; send_allowed: boolean; send_paused: boolean }) => m.status === 'connected' && m.send_allowed && !m.send_paused;
+    const saved = status.saved;
     return {
       finding_id: id, shipment_id: f.shipment_id, reference: file.shipment.reference, title: finding.title,
-      to: finding.owner_contact.email ? [finding.owner_contact.email] : [], to_name: finding.draft.to,
-      subject: `${file.shipment.reference}: ${finding.title}`, body: finding.draft.text,
-      sandbox: status.sandbox, sandbox_to: status.owner, mailbox: status.mailbox,
+      to: saved ? saved.to_addrs : finding.owner_contact.email ? [finding.owner_contact.email] : [], to_name: finding.draft.to,
+      cc: saved?.cc_addrs ?? [], bcc: saved?.bcc_addrs ?? [],
+      subject: saved ? saved.subject : `${file.shipment.reference}: ${finding.title}`, body: saved ? saved.body : finding.draft.text,
+      attachment_ids: saved?.attachment_ids ?? [], saved: !!saved, saved_at: saved?.updated_at ?? null, mailbox_id: saved?.mailbox_id ?? null,
+      sandbox: status.sandbox, sandbox_to: status.owner,
+      mailboxes: status.mailboxes.map((m) => ({ id: m.id, address: m.address, provider: m.provider, status: m.status, can_send: sendable(m) })),
+      // kept for the earlier single-mailbox shape
+      mailbox: status.mailboxes[0] ? { address: status.mailboxes[0].address, status: status.mailboxes[0].status, send_allowed: status.mailboxes[0].send_allowed, send_paused: status.mailboxes[0].send_paused } : null,
+      documents: status.documents, max_attachment_bytes: MAX_ATTACHMENT_BYTES,
       can_send: can(req.principal, 'message.approve_send', { isParticipant: true, recipientIsCustomer: true }),
     };
+  }
+
+  /** Save keeps the draft (one per person and problem). Addresses are only normalised here; they are checked when the message is prepared. */
+  @Need('message.draft')
+  @Post('findings/:id/message-draft')
+  @HttpCode(200)
+  async saveDraft(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    const u = this.person(req);
+    const b = parse(SaveDraft, body);
+    const f = await visibleFinding(this.deps, req, id);
+    const addr = (list: string[]) => list.map((a) => normaliseAddress(a) ?? a.trim().toLowerCase()).filter(Boolean);
+    return withTenant(this.deps.db, req.tenantId, async (tx) => {
+      const files = await attachmentRefs(tx, f.shipment_id, b.attachment_ids);
+      const mb = b.mailbox_id ? (await tx.query(`SELECT id FROM mailbox WHERE id = $1 AND user_id = $2 AND status <> 'disconnected'`, [b.mailbox_id, u.userId])).rows[0] : null;
+      if (b.mailbox_id && !mb) throw new BadRequestException('That mailbox is not yours.');
+      const r = (await tx.query(
+        `INSERT INTO message_draft (tenant_id, finding_id, user_id, mailbox_id, to_addrs, cc_addrs, bcc_addrs, subject, body, attachment_ids)
+         VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9)
+         ON CONFLICT (finding_id, user_id) DO UPDATE SET mailbox_id = EXCLUDED.mailbox_id, to_addrs = EXCLUDED.to_addrs, cc_addrs = EXCLUDED.cc_addrs,
+           bcc_addrs = EXCLUDED.bcc_addrs, subject = EXCLUDED.subject, body = EXCLUDED.body, attachment_ids = EXCLUDED.attachment_ids, updated_at = now()
+         RETURNING updated_at`, [id, u.userId, b.mailbox_id ?? null, addr(b.to), addr(b.cc), addr(b.bcc), b.subject, b.body, files.map((x) => x.document_id)])).rows[0];
+      return { ok: true, saved_at: r.updated_at };
+    });
+  }
+
+  /** The signed-in person's saved drafts on a shipment's problems, so the shipment page shows what they saved. */
+  @Need('message.draft')
+  @Get('shipments/:id/message-drafts')
+  async savedDrafts(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    const u = this.person(req);
+    await visibleShipment(this.deps, req, id);
+    return withTenant(this.deps.db, req.tenantId, async (tx) => (await tx.query(
+      `SELECT d.finding_id, d.subject, d.body, d.to_addrs AS to, d.updated_at FROM message_draft d JOIN finding f ON f.id = d.finding_id
+       WHERE f.shipment_id = $1 AND d.user_id = $2`, [id, u.userId])).rows);
+  }
+
+  /** "Copy": the person copied the message to send it themselves. Recorded on the problem; it then waits on others. */
+  @Need('message.draft')
+  @Post('findings/:id/draft/copy')
+  @HttpCode(200)
+  async copied(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    this.person(req);
+    const b = parse(CopyBody, body);
+    await visibleFinding(this.deps, req, id);
+    return withTenant(this.deps.db, req.tenantId, async (tx) => {
+      if (!(await tx.query(`SELECT 1 FROM finding WHERE id = $1 AND state = 'open'`, [id])).rowCount) throw new NotFoundException('Not found.');
+      await audit(tx, { actor: req.actor, action: 'draft.copied', entity: 'finding', entityId: id, data: { text: b.text } });
+      return { ok: true };
+    });
   }
 
   @Need('message.approve_send')
@@ -127,10 +230,11 @@ export class SendController {
     const u = this.person(req);
     const b = parse(Prepare, body);
     const f = await this.gate(req, b.finding_id);
-    const mb = await this.mailbox(req);
+    const mb = await this.mailbox(req, b.mailbox_id);
     const to = b.to.map(normaliseAddress);
     const cc = b.cc.map(normaliseAddress);
-    if (to.some((a) => !a) || cc.some((a) => !a)) throw new BadRequestException('One of the addresses is not an email address.');
+    const bcc = b.bcc.map(normaliseAddress);
+    if ([...to, ...cc, ...bcc].some((a) => !a)) throw new BadRequestException('One of the addresses is not an email address.');
     return withoutViewer(() => withTenant(this.deps.db, req.tenantId, async (tx) => {
       const prior = (await tx.query(`SELECT id, status FROM outbound_message WHERE idempotency_key = $1`, [b.idempotency_key])).rows[0];
       if (prior) throw new ConflictException('This confirmation was already used. Start again from the message.');
@@ -138,19 +242,24 @@ export class SendController {
       const owner = await ownerAddress(tx);
       if (sandbox && !owner) throw new ConflictException('Sandbox needs an Owner address to deliver to.');
       const known = await knownAddresses(tx, f.shipment_id);
-      const newRecipients = [...to, ...cc].filter((a) => !known.has(a!)) as string[];
+      const newRecipients = [...to, ...cc, ...bcc].filter((a) => !known.has(a!)) as string[];
+      const files = await attachmentRefs(tx, f.shipment_id, b.attachment_ids);
       const view = {
-        from: mb.address as string, to: to as string[], cc: cc as string[], subject: b.subject, body: b.body, attachments: [] as string[], sandbox,
+        from: mb.address as string, to: to as string[], cc: cc as string[], bcc: bcc as string[], subject: b.subject, body: b.body,
+        attachments: files.map(attachmentKey), sandbox,
         delivered_to: sandbox ? [owner!] : (to as string[]), delivered_subject: sandbox ? `[SANDBOX] ${b.subject}` : b.subject,
       };
       const hash = contentHash(view);
       const id = (await tx.query(
-        `INSERT INTO outbound_message (tenant_id, shipment_id, finding_id, mailbox_id, created_by, idempotency_key, from_addr, to_addrs, cc_addrs, subject, body,
+        `INSERT INTO outbound_message (tenant_id, shipment_id, finding_id, mailbox_id, created_by, idempotency_key, from_addr, to_addrs, cc_addrs, bcc_addrs, attachments, subject, body,
            content_hash, new_recipients, sandbox, delivered_to, delivered_subject)
-         VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING id`,
-        [f.shipment_id, f.id, mb.id, `user:${u.userId}`, b.idempotency_key, view.from, view.to, view.cc, view.subject, view.body, hash, newRecipients, sandbox,
+         VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) RETURNING id`,
+        [f.shipment_id, f.id, mb.id, `user:${u.userId}`, b.idempotency_key, view.from, view.to, view.cc, view.bcc, JSON.stringify(files), view.subject, view.body, hash, newRecipients, sandbox,
           view.delivered_to, view.delivered_subject])).rows[0].id;
-      return { id, content_hash: hash, ...view, delivered_cc: sandbox ? [] : view.cc, new_recipients: newRecipients };
+      return {
+        id, content_hash: hash, ...view, attachments: files.map((a) => ({ document_id: a.document_id, filename: a.filename, size_bytes: a.size_bytes })),
+        delivered_cc: sandbox ? [] : view.cc, new_recipients: newRecipients,
+      };
     }));
   }
 
@@ -166,7 +275,8 @@ export class SendController {
     if (row.status === 'sent' || row.status === 'sending') return { id, status: row.status, sent_at: row.sent_at, sandbox: row.sandbox, delivered_to: row.delivered_to };
     if (row.status !== 'prepared') throw new ConflictException('This message could not be sent. Start again from the message.');
     if (Date.now() - new Date(row.prepared_at).getTime() > PREPARED_MINUTES * 60_000) throw new ConflictException('This confirmation is too old. Review the message again.');
-    const recomputed = contentHash({ from: row.from_addr, to: row.to_addrs, cc: row.cc_addrs, subject: row.subject, body: row.body, attachments: [], sandbox: row.sandbox, delivered_to: row.delivered_to, delivered_subject: row.delivered_subject });
+    const files = (row.attachments ?? []) as AttachmentRef[];
+    const recomputed = contentHash({ from: row.from_addr, to: row.to_addrs, cc: row.cc_addrs, bcc: row.bcc_addrs, subject: row.subject, body: row.body, attachments: files.map(attachmentKey), sandbox: row.sandbox, delivered_to: row.delivered_to, delivered_subject: row.delivered_subject });
     if (b.content_hash !== row.content_hash || recomputed !== row.content_hash) {
       await recordDenial(this.deps, req, 'message.approve_send', { reason: 'content_hash_mismatch', outbound: id });
       throw new ConflictException('The message changed after you reviewed it. Review it again before sending.');
@@ -179,8 +289,19 @@ export class SendController {
     const mb = await this.mailbox(req);
     const sandboxNow = await withTenant(this.deps.db, req.tenantId, sandboxOn);
     if (sandboxNow !== row.sandbox) throw new ConflictException('Sandbox mode changed. Review the message again.');
-    const cfg = googleConfig();
-    if (!cfg) throw new ConflictException('Google is not set up yet.');
+    const cfg = mb.provider === 'imap' ? null : googleConfig();
+    if (mb.provider !== 'imap' && !cfg) throw new ConflictException('Google is not set up yet.');
+
+    // The files exactly as they were when the person confirmed: the same stored version, byte for byte (checked by hash).
+    const attached: Array<{ filename: string; contentType: string; bytes: Uint8Array }> = [];
+    for (const a of files) {
+      const v = await withTenant(this.deps.db, req.tenantId, async (tx) => (await tx.query(
+        `SELECT object_key, object_version_id, content_sha256 FROM document_version WHERE id = $1`, [a.version_id])).rows[0]);
+      if (!v || v.content_sha256 !== a.sha256) throw new ConflictException(`${a.filename} changed after you reviewed it. Review the message again.`);
+      const bytes = await this.deps.store.get(v.object_key, v.object_version_id);
+      if (createHash('sha256').update(bytes).digest('hex') !== a.sha256) throw new ConflictException(`${a.filename} could not be read exactly as reviewed. Nothing was sent.`);
+      attached.push({ filename: a.filename, contentType: mimeOf(a.filename), bytes });
+    }
 
     // Atomic claim: of two clicks or retries, exactly one moves prepared → sending.
     const claimed = await withoutViewer(() => withTenant(this.deps.db, req.tenantId, async (tx) => {
@@ -196,9 +317,10 @@ export class SendController {
       return { id, status: now.status, sent_at: now.sent_at, sandbox: row.sandbox, delivered_to: row.delivered_to };
     }
 
-    const mime = buildRfc822({ from: row.from_addr, to: row.delivered_to, cc: row.sandbox ? [] : row.cc_addrs, subject: row.delivered_subject, body: row.body });
+    if (mb.provider === 'imap') return this.sendImap(req, row, mb as ImapMailboxRow, attached);
+    const mime = buildRfc822({ from: row.from_addr, to: row.delivered_to, cc: row.sandbox ? [] : row.cc_addrs, bcc: row.sandbox ? [] : row.bcc_addrs, bccHeader: true, subject: row.delivered_subject, body: row.body, attachments: attached });
     try {
-      const gmail = new Gmail(cfg, decryptTokens(mb.token_ciphertext), async (t) => {
+      const gmail = new Gmail(cfg!, decryptTokens(mb.token_ciphertext), async (t) => {
         await withTenant(this.deps.db, req.tenantId, (tx) => tx.query(`UPDATE mailbox SET token_ciphertext = $2 WHERE id = $1`, [mb.id, encryptTokens(t)]));
       });
       const sent = await gmail.sendRaw(mime.bytes);
@@ -207,10 +329,11 @@ export class SendController {
         await tx.query(
           `UPDATE outbound_message SET status = 'sent', provider_message_id = $2, thread_id = $3, rfc_message_id = $4, rfc_message_id_hash = $5 WHERE id = $1`,
           [id, sent.id, sent.threadId, rfcId, hashMessageId(rfcId)]);
+        await tx.query(`DELETE FROM message_draft WHERE finding_id = $1 AND user_id = $2`, [row.finding_id, String(row.created_by).replace(/^user:/, '')]);
         await audit(tx, {
           actor: req.actor, action: 'message.sent', entity: 'finding', entityId: row.finding_id,
-          data: { outbound_id: id, shipment_id: row.shipment_id, mailbox: row.from_addr, to: row.to_addrs, cc: row.cc_addrs, delivered_to: row.delivered_to,
-            subject: row.subject, content_hash: row.content_hash, sandbox: row.sandbox, provider_message_id: sent.id, thread_id: sent.threadId },
+          data: { outbound_id: id, shipment_id: row.shipment_id, mailbox: row.from_addr, to: row.to_addrs, cc: row.cc_addrs, bcc: row.bcc_addrs, delivered_to: row.delivered_to,
+            attachments: (row.attachments ?? []).map((a: AttachmentRef) => ({ filename: a.filename, sha256: a.sha256 })), subject: row.subject, content_hash: row.content_hash, sandbox: row.sandbox, provider_message_id: sent.id, thread_id: sent.threadId },
         });
       }));
       return { id, status: 'sent', sandbox: row.sandbox, delivered_to: row.delivered_to, provider_message_id: sent.id };
@@ -223,6 +346,53 @@ export class SendController {
       }
       throw new HttpException('The message was not sent: Google did not accept it. Nothing was sent twice.', 502);
     }
+  }
+
+  /**
+   * IMAP delivery, after every check above passed and the row was claimed (prepared → sending). Our own
+   * Message-ID; From is the mailbox address; a follow-up on the same finding answers the conversation
+   * (In-Reply-To / References: earlier sends and the replies to them, in the order MARSA saw them; a
+   * reply's own Date header comes from the sender's clock). Then a copy in Sent, if on.
+   */
+  private async sendImap(req: AuthedRequest, row: Record<string, any>, mb: ImapMailboxRow, attached: Array<{ filename: string; contentType: string; bytes: Uint8Array }>) {
+    const id = row.id as string;
+    const chain = await withoutViewer(() => withTenant(this.deps.db, req.tenantId, async (tx) => (await tx.query(
+      `SELECT x.mid FROM (
+         SELECT o.rfc_message_id AS mid, o.sent_at AS at FROM outbound_message o
+          WHERE o.finding_id = $1 AND o.mailbox_id = $2 AND o.status = 'sent' AND o.id <> $3 AND o.rfc_message_id IS NOT NULL
+         UNION ALL
+         SELECT m.message_id, m.created_at FROM outbound_message o JOIN mail_message m ON m.message_id_hash = o.reply_message_id_hash
+          WHERE o.finding_id = $1 AND o.mailbox_id = $2 AND o.status = 'sent' AND o.id <> $3 AND m.message_id IS NOT NULL
+       ) x ORDER BY x.at`, [row.finding_id, mb.id, id])).rows.map((r) => r.mid as string)));
+    const references = chain.slice(-20);
+    const inReplyTo = references.at(-1) ?? null;
+    const mime = buildRfc822({ from: mb.address, to: row.delivered_to, cc: row.sandbox ? [] : row.cc_addrs, subject: row.delivered_subject, body: row.body, inReplyTo, references, attachments: attached });
+    const sender = new ImapSender(mb);
+    try {
+      // Blind copies go in the envelope only, never in the headers.
+      await sender.sendRaw(mime.bytes, { from: mb.address, to: [...row.delivered_to, ...(row.sandbox ? [] : [...row.cc_addrs, ...row.bcc_addrs])] });
+    } catch (e) {
+      await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => tx.query(
+        `UPDATE outbound_message SET status = 'failed', error = $2 WHERE id = $1`, [id, e instanceof MailProblem && e.kind === 'auth' ? 'reconnect needed' : 'send failed'])));
+      if (e instanceof MailProblem && e.kind === 'auth') {
+        await withTenant(this.deps.db, req.tenantId, (tx) => tx.query(`UPDATE mailbox SET status = 'reconnect_needed', status_reason = 'auth', last_error = $2 WHERE id = $1`, [mb.id, e.message]));
+        throw new ConflictException('Your mail server did not accept the app password. Check it on your Account page, then send.');
+      }
+      throw new HttpException('The message was not sent: your mail server did not accept it. Nothing was sent twice.', 502);
+    }
+    const sentCopy = await sender.saveSentCopy(mime.bytes);
+    await withoutViewer(() => withTenant(this.deps.db, req.tenantId, async (tx) => {
+      await tx.query(
+        `UPDATE outbound_message SET status = 'sent', provider_message_id = $2, rfc_message_id = $2, rfc_message_id_hash = $3, sent_copy = $4, in_reply_to = $5 WHERE id = $1`,
+        [id, mime.messageId, hashMessageId(mime.messageId), sentCopy, inReplyTo]);
+      await tx.query(`DELETE FROM message_draft WHERE finding_id = $1 AND user_id = $2`, [row.finding_id, String(row.created_by).replace(/^user:/, '')]); // the saved draft became the message
+      await audit(tx, {
+        actor: req.actor, action: 'message.sent', entity: 'finding', entityId: row.finding_id,
+        data: { outbound_id: id, shipment_id: row.shipment_id, mailbox: row.from_addr, to: row.to_addrs, cc: row.cc_addrs, bcc: row.bcc_addrs, delivered_to: row.delivered_to,
+          attachments: (row.attachments ?? []).map((a: AttachmentRef) => ({ filename: a.filename, sha256: a.sha256 })), subject: row.subject, content_hash: row.content_hash, sandbox: row.sandbox, provider: 'imap', message_id: mime.messageId, sent_copy: sentCopy, in_reply_to: inReplyTo },
+      });
+    }));
+    return { id, status: 'sent', sandbox: row.sandbox, delivered_to: row.delivered_to, provider_message_id: mime.messageId, sent_copy: sentCopy };
   }
 
   /** Messages sent through MARSA on a shipment (timeline and Waiting on others use the same rows). */

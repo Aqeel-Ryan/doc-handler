@@ -1,5 +1,5 @@
 import { withTenant, type Db } from '@marsa/db';
-import { DOC_FAMILIES, DOC_FIELDS, DOC_TYPE_LABEL, fieldLabel, normaliseCommercial, pathMatches, type DocType, type Rule } from '@marsa/kernel';
+import { DOC_FAMILIES, DOC_FIELDS, DOC_TYPE_LABEL, fieldLabel, isCriticalPath, normaliseCommercial, pathMatches, type DocType, type Rule } from '@marsa/kernel';
 import { draftMessage } from './findings/draft.ts';
 import { requirementsFor } from './reconcile/run.ts';
 import { RETRYABLE_EXTRACTION_TASK } from './extract/review.ts';
@@ -57,7 +57,7 @@ export async function listShipments(db: Db, tenantId: string, opts: { archived?:
              WHERE d.shipment_id = s.id AND f.superseded_at IS NULL
                AND f.path = CASE WHEN s.direction = 'export' THEN 'parties.shipper_name' ELSE 'parties.consignee_name' END
              ORDER BY f.confidence DESC LIMIT 1) AS party
-     FROM shipment s WHERE (s.archived_at IS NOT NULL) = $1
+     FROM shipment s WHERE s.deleted_at IS NULL AND (s.archived_at IS NOT NULL) = $1
        AND ($2::text IS NULL OR s.reference ILIKE $2 OR s.booking_no ILIKE $2 OR s.bl_no ILIKE $2
             OR EXISTS (SELECT 1 FROM extracted_field f JOIN document_version v ON v.id = f.document_version_id JOIN document d ON d.id = v.document_id
                        WHERE d.shipment_id = s.id AND f.superseded_at IS NULL AND f.value_raw ILIKE $2
@@ -84,7 +84,7 @@ const fmtShort = (at: Date | string, tz: string, time: boolean) => new Intl.Date
 
 export async function shipmentFile(db: Db, tenantId: string, shipmentId: string, rules: Rule[] = []) {
   return withTenant(db, tenantId, async (tx) => {
-    const shipment = (await tx.query(`SELECT * FROM shipment WHERE id = $1`, [shipmentId])).rows[0];
+    const shipment = (await tx.query(`SELECT * FROM shipment WHERE id = $1 AND deleted_at IS NULL`, [shipmentId])).rows[0];
     if (!shipment) return null;
     const tenantName: string = (await tx.query(`SELECT name FROM tenant LIMIT 1`)).rows[0]?.name ?? '';
     const deadlines = (await tx.query(`SELECT kind, due_at, timezone, source_field_id FROM deadline WHERE shipment_id = $1 ORDER BY due_at`, [shipmentId])).rows;
@@ -179,7 +179,7 @@ export async function shipmentFile(db: Db, tenantId: string, shipmentId: string,
     const ruleById = new Map(rules.map((r) => [r.id, r]));
     const approvals = new Map((await tx.query(
       `SELECT DISTINCT ON (entity_id) entity_id, at, actor, data FROM audit_entry
-       WHERE entity = 'finding' AND action = 'draft.approved' AND entity_id = ANY($1) ORDER BY entity_id, at DESC`,
+       WHERE entity = 'finding' AND action IN ('draft.approved', 'draft.copied') AND entity_id = ANY($1) ORDER BY entity_id, at DESC`,
       [findings.map((f) => f.id)])).rows.map((r) => [r.entity_id, r]));
     // Same choice as the cut-off strip: the earliest upcoming cut-off, ETD/ETA only if none is left.
     const upcoming = deadlines.filter((x) => new Date(x.due_at).getTime() > Date.now());
@@ -196,7 +196,7 @@ export async function shipmentFile(db: Db, tenantId: string, shipmentId: string,
     const activity = (await tx.query(
       `SELECT entity_id, at, actor, action, data FROM audit_entry
        WHERE entity = 'finding' AND entity_id = ANY($1)
-         AND action IN ('finding.commented', 'finding.accepted', 'finding.waived', 'finding.false_positive', 'finding.open', 'draft.approved')
+         AND action IN ('finding.commented', 'finding.accepted', 'finding.waived', 'finding.false_positive', 'finding.open', 'draft.approved', 'draft.copied')
        ORDER BY at`, [findings.map((f) => f.id)])).rows;
     const enriched = [];
     for (const f of findings) {
@@ -253,7 +253,7 @@ export async function documentForReview(db: Db, tenantId: string, documentId: st
     const doc = (await tx.query(
       `SELECT d.*, v.id AS version_id, v.filename, v.page_count, v.stage_timings, s.reference AS shipment_reference FROM document d
        JOIN LATERAL (SELECT * FROM document_version WHERE document_id = d.id ORDER BY version_no DESC LIMIT 1) v ON true
-       JOIN shipment s ON s.id = d.shipment_id WHERE d.id = $1`, [documentId])).rows[0];
+       JOIN shipment s ON s.id = d.shipment_id WHERE d.id = $1 AND s.deleted_at IS NULL`, [documentId])).rows[0];
     if (!doc) return null;
     const fields = (await tx.query(
       `SELECT f.id, f.path, f.value_raw, f.value_type, f.confidence, f.confidence_reasons, f.source, f.page, f.bbox, f.is_critical,
@@ -294,4 +294,73 @@ export async function documentFile(db: Db, tenantId: string, documentId: string)
   return withTenant(db, tenantId, async (tx) => (await tx.query(
     `SELECT v.object_key, v.object_version_id, v.mime_type, v.filename FROM document_version v
      WHERE v.document_id = $1 ORDER BY version_no DESC LIMIT 1`, [documentId])).rows[0] ?? null);
+}
+
+// ───────────────────────── guided review ─────────────────────────
+
+export interface ReviewValue { path: string; label: string; page: number | null; value_raw: string | null; confidence: number }
+export interface ReviewItem {
+  document_id: string; shipment_id: string; shipment_reference: string;
+  doc_type: string | null; doc_family: string | null; document_no: string | null; filename: string; since: Date;
+  tasks: Array<{ id: string; kind: string; reason: Record<string, unknown> }>;
+  /** Values on the document that need a decision (below the certainty threshold). */
+  values: ReviewValue[];
+  /** Nothing was read from the document: the critical values to type in. */
+  to_enter: Array<{ path: string; label: string }>;
+  /** The closest document type, when one was recorded (type not identified). */
+  closest: string | null;
+}
+
+const REVIEW_THRESHOLD = 0.95;
+const LIST_PATHS = new Set(['cargo.hs_codes', 'cargo.containers', 'commercial.lines', 'charges.lines']);
+const NUMBER_PATHS: Partial<Record<string, string[]>> = {
+  final_bill_of_lading: ['refs.bl_no', 'refs.document_no'], draft_bill_of_lading: ['refs.bl_no', 'refs.document_no'],
+  commercial_invoice: ['refs.invoice_no', 'refs.document_no'], booking_confirmation: ['refs.booking_no', 'refs.document_no'],
+};
+
+/**
+ * The documents with something open for a person, one item each, in the order they have waited.
+ * `scope`: one shipment, one document, or everything the caller may see. A document that has been
+ * saved and has nothing left open is not an item: it never comes back.
+ */
+export async function reviewItems(db: Db, tenantId: string, scope: { shipmentId?: string; documentId?: string } = {}): Promise<ReviewItem[]> {
+  return withTenant(db, tenantId, async (tx) => {
+    const docs = (await tx.query(
+      `SELECT d.id AS document_id, d.shipment_id, s.reference AS shipment_reference, d.doc_type, d.doc_family, v.id AS version_id, v.filename,
+              min(t.created_at) AS since,
+              json_agg(json_build_object('id', t.id, 'kind', t.kind, 'reason', t.reason) ORDER BY t.created_at) AS tasks
+       FROM review_task t JOIN document d ON d.id = t.document_id JOIN shipment s ON s.id = d.shipment_id
+       JOIN LATERAL (SELECT id, filename FROM document_version WHERE document_id = d.id ORDER BY version_no DESC LIMIT 1) v ON true
+       WHERE t.state = 'open' AND s.archived_at IS NULL
+         AND ($1::uuid IS NULL OR d.shipment_id = $1) AND ($2::uuid IS NULL OR d.id = $2)
+       GROUP BY d.id, s.reference, v.id, v.filename ORDER BY min(t.created_at), d.id`, [scope.shipmentId ?? null, scope.documentId ?? null])).rows;
+    if (!docs.length) return [];
+    const fields = (await tx.query(
+      `SELECT document_version_id, path, value_raw, confidence, page FROM extracted_field
+       WHERE document_version_id = ANY($1) AND superseded_at IS NULL`, [docs.map((d) => d.version_id)])).rows;
+    return docs.map((d): ReviewItem => {
+      const mine = fields.filter((f) => f.document_version_id === d.version_id);
+      const numberPath = (NUMBER_PATHS[d.doc_type as string] ?? ['refs.document_no']).find((p) => mine.some((f) => f.path === p && f.value_raw));
+      // A value that could not be checked against a reference is raised as its own task: it is on the list even when certain.
+      const forced = new Set<string>(d.tasks.flatMap((t: { kind: string; reason: { kind?: string; message?: string } }) =>
+        t.kind === 'manual_verification' && t.reason?.kind === 'cannot_verify' ? [String(t.reason.message ?? '').split(': ')[0]!] : []));
+      const values = mine
+        .filter((f) => f.value_raw !== null && (f.confidence < REVIEW_THRESHOLD || forced.has(f.path)))
+        .map((f): ReviewValue => ({ path: f.path, label: fieldLabel(f.path), page: f.page, value_raw: f.value_raw, confidence: f.confidence }));
+      const order = d.doc_type ? DOC_FIELDS[d.doc_type as DocType] ?? [] : [];
+      const idx = (p: string) => { const i = order.findIndex((o) => p === o || p.startsWith(`${o}[`)); return i === -1 ? 999 : i; };
+      values.sort((a, b) => idx(a.path) - idx(b.path) || a.path.localeCompare(b.path, undefined, { numeric: true }));
+      const needsValues = d.tasks.some((t: { kind: string }) => t.kind === 'extraction_review');
+      const to_enter = needsValues && !mine.length && d.doc_type
+        ? order.filter((p) => isCriticalPath(p) && !LIST_PATHS.has(p)).map((p) => ({ path: p, label: fieldLabel(p) }))
+        : [];
+      const triage = d.tasks.find((t: { kind: string }) => t.kind === 'classification_triage');
+      return {
+        document_id: d.document_id, shipment_id: d.shipment_id, shipment_reference: d.shipment_reference,
+        doc_type: d.doc_type, doc_family: d.doc_family, document_no: numberPath ? mine.find((f) => f.path === numberPath)!.value_raw : null,
+        filename: d.filename, since: d.since, tasks: d.tasks, values, to_enter,
+        closest: triage ? ((triage.reason?.detected as string | undefined) ?? d.doc_type ?? null) : null,
+      };
+    });
+  });
 }

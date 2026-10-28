@@ -26,6 +26,8 @@ import { ShipmentError } from './manage.ts';
  */
 
 export const DEFAULT_RETENTION_DAYS = 1825;
+/** A deleted shipment stays recoverable this long, then the purge below removes it (deleting overrides the retention period). */
+export const DELETED_RETENTION_DAYS = 30;
 
 /** The company's retention in days (inside its tenant transaction). */
 export async function retentionDays(tx: Tx): Promise<number> {
@@ -50,11 +52,11 @@ export async function purgeCandidates(deps: Deps, tenantId: string) {
               (SELECT count(*)::int FROM document d WHERE d.shipment_id = s.id) AS documents,
               (SELECT count(*)::int FROM finding f WHERE f.shipment_id = s.id) AS findings
        FROM shipment s
-       WHERE s.archived_at IS NOT NULL AND s.archived_at < now() - make_interval(days => $1)
+       WHERE s.archived_at IS NOT NULL AND s.deleted_at IS NULL AND s.archived_at < now() - make_interval(days => $1)
        ORDER BY s.archived_at`, [retention_days])).rows;
     const archivedNotDue = (await tx.query(
       `SELECT count(*)::int AS n, min(archived_at) AS oldest FROM shipment
-       WHERE archived_at IS NOT NULL AND archived_at >= now() - make_interval(days => $1)`, [retention_days])).rows[0];
+       WHERE archived_at IS NOT NULL AND deleted_at IS NULL AND archived_at >= now() - make_interval(days => $1)`, [retention_days])).rows[0];
     const history = (await tx.query(
       `SELECT reference, shipment_created_at, archived_at, archived_by, purged_at, purged_by, retention_days, documents,
               files_deleted, files_failed, cardinality(pending_object_keys) AS pending
@@ -91,8 +93,15 @@ async function purgeRows(tx: Tx, shipmentId: string, actor: string) {
   const ship = (await tx.query(`SELECT * FROM shipment WHERE id = $1 FOR UPDATE`, [shipmentId])).rows[0];
   if (!ship) throw new ShipmentError('not_found', 'shipment not found');
   const retention_days = await retentionDays(tx);
-  const due = ship.archived_at && new Date(ship.archived_at).getTime() < Date.now() - retention_days * 86_400_000;
-  if (!due) throw new ShipmentError('conflict', `${ship.reference} is not archived for more than ${retention_days} days`);
+  // A deleted shipment waits DELETED_RETENTION_DAYS; an archived one waits the company's retention period.
+  const due = ship.deleted_at
+    ? new Date(ship.deleted_at).getTime() < Date.now() - DELETED_RETENTION_DAYS * 86_400_000
+    : ship.archived_at && new Date(ship.archived_at).getTime() < Date.now() - retention_days * 86_400_000;
+  if (!due) {
+    throw new ShipmentError('conflict', ship.deleted_at
+      ? `${ship.reference} was deleted less than ${DELETED_RETENTION_DAYS} days ago`
+      : `${ship.reference} is not archived for more than ${retention_days} days`);
+  }
 
   const docIds: string[] = (await tx.query(`SELECT id FROM document WHERE shipment_id = $1`, [shipmentId])).rows.map((r) => r.id);
   const versions = (await tx.query(
@@ -125,12 +134,17 @@ async function purgeRows(tx: Tx, shipmentId: string, actor: string) {
   const keys = [...new Set(versions.flatMap((v) => [v.object_key, v.raw_object_key]))].filter((k) => !stillUsed.has(k));
   const record = (await tx.query(
     `INSERT INTO purge_record (tenant_id, shipment_id, reference, shipment_created_at, archived_at, archived_by, purged_by,
-                               retention_days, documents, files_deleted, pending_object_keys)
-     VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, 0, $9) RETURNING id, reference, documents`,
-    [shipmentId, ship.reference, ship.created_at, ship.archived_at, ship.archived_by, actor, retention_days, docIds.length, keys])).rows[0];
+                               retention_days, documents, files_deleted, pending_object_keys, deleted_at, deleted_by, deletion_reason)
+     VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, 0, $9, $10, $11, $12) RETURNING id, reference, documents`,
+    [shipmentId, ship.reference, ship.created_at, ship.archived_at, ship.archived_by, actor, retention_days, docIds.length, keys,
+      ship.deleted_at, ship.deleted_by, ship.deletion_reason])).rows[0];
   await audit(tx, {
     actor, action: 'shipment.purged', entity: 'shipment', entityId: shipmentId,
-    data: { reference: ship.reference, documents: docIds.length, archived_at: ship.archived_at, retention_days },
+    data: {
+      reference: ship.reference, documents: docIds.length, archived_at: ship.archived_at, retention_days,
+      file_hashes: versions.map((v) => v.content_sha256),
+      ...(ship.deleted_at ? { deleted_at: ship.deleted_at, deleted_by: ship.deleted_by, reason: ship.deletion_reason } : {}),
+    },
   });
   return { record, keys };
 }
@@ -163,4 +177,33 @@ async function retryPending(deps: Deps, tenantId: string) {
       `UPDATE purge_record SET files_deleted = files_deleted + $2, files_failed = $3, pending_object_keys = $4 WHERE id = $1`,
       [p.id, deleted, failed.length, failed]));
   }
+}
+
+/** Deleted shipments past their 30 days, in this company. */
+export async function deletedDue(deps: Deps, tenantId: string): Promise<Array<{ id: string; reference: string }>> {
+  return withTenant(deps.db, tenantId, async (tx) => (await tx.query(
+    `SELECT id, reference FROM shipment WHERE deleted_at IS NOT NULL AND deleted_at < now() - make_interval(days => $1) ORDER BY deleted_at`,
+    [DELETED_RETENTION_DAYS])).rows);
+}
+
+/** Removes every deleted shipment past its 30 days (summary record and audit kept; shared files kept). One failure does not stop the rest. */
+export async function purgeDeletedDue(deps: Deps, tenantId: string, actor = 'system:purge-deleted') {
+  const out: Array<{ ok: boolean; reference: string; error?: string }> = [];
+  for (const c of await deletedDue(deps, tenantId)) {
+    try {
+      await purgeShipment(deps, tenantId, c.id, actor);
+      out.push({ ok: true, reference: c.reference });
+    } catch (e) {
+      out.push({ ok: false, reference: c.reference, error: (e as Error).message });
+    }
+  }
+  return out;
+}
+
+/** Every company (the worker's daily pass). */
+export async function purgeDeletedDueEverywhere(deps: Deps) {
+  const tenants = (await deps.db.query<{ tenant_id: string }>(`SELECT tenant_id FROM tenant_directory`)).rows;
+  const all: Array<{ ok: boolean; reference: string; error?: string }> = [];
+  for (const { tenant_id } of tenants) all.push(...(await purgeDeletedDue(deps, tenant_id)));
+  return all;
 }

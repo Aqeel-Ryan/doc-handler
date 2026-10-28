@@ -12,7 +12,7 @@ export { evaluate, type Snapshot, type Outcome, type Candidate } from './reconci
 export { loadRules } from './reconcile/rules-loader.ts';
 export { setFindingState, recalibrate, addFindingComment, type HumanState } from './findings/state.ts';
 export { updateShipment, setShipmentArchived, deleteShipment, ShipmentError, type ShipmentPatch } from './shipments/manage.ts';
-export { purgeCandidates, purgeShipment, purgeAllDue, retentionDays } from './shipments/purge.ts';
+export { purgeCandidates, purgeShipment, purgeAllDue, retentionDays, purgeDeletedDue, purgeDeletedDueEverywhere, deletedDue, DELETED_RETENTION_DAYS } from './shipments/purge.ts';
 export { toleranceView, setTolerance, SettingsError } from './settings/settings.ts';
 export * as queries from './queries.ts';
 export { CassetteLlmProvider, CassetteMissing } from './infra/cassette.ts';

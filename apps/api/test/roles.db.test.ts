@@ -60,7 +60,7 @@ describe('server-side enforcement', () => {
 
   it('/me lists exactly the permissions the UI may offer', async () => {
     const v = await as('viewer');
-    expect((await v.get('/me')).body.permissions.sort()).toEqual(['amounts.view', 'audit.view', 'shipment.view']);
+    expect((await v.get('/me')).body.permissions.sort()).toEqual(['amounts.view', 'audit.view', 'shipment.delete', 'shipment.view']); // any person may delete a shipment they can see, with a reason
   });
 });
 

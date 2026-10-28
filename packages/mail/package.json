@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./send": "./src/send-door.ts"
   },
   "scripts": {
     "typecheck": "tsc -p . --noEmit"
@@ -15,6 +16,13 @@
     "@marsa/db": "workspace:*",
     "@marsa/kernel": "workspace:*",
     "@marsa/module-consistency": "workspace:*",
+    "nodemailer": "10.0.16",
     "postal-mime": "3.0.1"
+  },
+  "devDependencies": {
+    "@types/nodemailer": "8.0.2",
+    "@types/smtp-server": "3.5.13",
+    "selfsigned": "5.5.0",
+    "smtp-server": "3.19.17"
   }
 }

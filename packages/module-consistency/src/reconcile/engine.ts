@@ -181,6 +181,19 @@ function pickCenter<T extends { docType: DocType }>(
   return { center: best.c, tie: !!runnerUp && runnerUp.support === best.support && runnerUp.rank === best.rank };
 }
 
+/** "HS code 12345 on Commercial invoice has 5 digits; expected 4, 6, 8 or 12" (the verifier's detail names the counts). */
+function hsFormatWords(f: SnapshotField, doc: string, detail: string): { title: string; detail: string } {
+  const code = f.raw ?? '';
+  const m = detail.match(/^(\d+) digits; \w+ accepts ([\d/]+)$/);
+  const where = `${doc}${f.page ? `, page ${f.page}` : ''}`;
+  if (m) {
+    const expected = m[2]!.split('/');
+    const list = expected.length > 1 ? `${expected.slice(0, -1).join(', ')} or ${expected[expected.length - 1]}` : expected[0]!;
+    return { title: `HS code ${code} on ${doc} has ${m[1]} digits; expected ${list}`, detail: `${where}: the code is printed as ${code}.` };
+  }
+  return { title: `HS code ${code} on ${doc} is not valid`, detail: `${where}: ${detail}.` };
+}
+
 function display(f: SnapshotField): string {
   return f.raw ?? '∅';
 }
@@ -387,8 +400,10 @@ function evalFormat(rule: FormatRule, snap: Snapshot): Outcome[] {
         candidate: {
           ruleId: rule.id, ruleVersion: rule.version, severity: rule.severity, subjectKey, fingerprint,
           fieldPath: f.path, subjectDocumentId: f.documentId,
-          title: `${fieldLabel(f.path)} on the ${DOC_TYPE_LABEL[dt]} is invalid`,
-          detail: `${DOC_TYPE_LABEL[dt]} shows ${display(f)}: ${detail}.`,
+          ...(rule.verifier === 'hs_format' ? hsFormatWords(f, DOC_TYPE_LABEL[dt], detail) : {
+            title: `${fieldLabel(f.path)} on the ${DOC_TYPE_LABEL[dt]} is invalid`,
+            detail: `${DOC_TYPE_LABEL[dt]} shows ${display(f)}: ${detail}.`,
+          }),
           ...ownership(rule, dt, snap),
           evidence: [evidenceOf(f, 'subject')],
           minConfidence: f.confidence,

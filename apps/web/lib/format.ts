@@ -6,15 +6,19 @@ export const DOC_LABEL: Record<string, string> = {
   customs_declaration: 'Customs declaration', forwarder_invoice: 'Forwarder invoice', proof_of_delivery: 'Proof of delivery',
 };
 /**
- * Display wording for the reading pipeline's low-certainty message. The pipeline still stores
- * "Could not tell what kind of document this is." (packages/module-consistency/src/extract/run.ts);
- * when it did make a guess, the person sees the guess and is asked to confirm it.
+ * Display wording for the reasons the reading pipeline stores (docs/WORDING.md). The stored text stays as it is
+ * (packages/module-consistency/src/extract/run.ts, requeue.ts); the screen describes the document and the next step.
  */
 const LOW_CERTAINTY = 'Could not tell what kind of document this is.';
 export function reasonText(message: string | null | undefined, docType: string | null | undefined): string {
+  const m = message ?? '';
   const label = docType ? DOC_LABEL[docType] : undefined;
-  if (message !== LOW_CERTAINTY || !label) return message ?? '';
-  return `We think this is ${/^[aeiou]/i.test(label) ? 'an' : 'a'} ${label}. Please confirm.`;
+  if (m === LOW_CERTAINTY) return `Document type not identified. ${label ? `Closest match: ${label}.` : 'Select the type to continue.'}`;
+  if (/^Automatic extraction is not configured/.test(m)) return 'No values recorded yet. Enter them from the document.';
+  if (/^Automatic extraction (failed|stopped)/.test(m)) return 'No values recorded. Enter them from the document.';
+  if (/^The stored file for this document is missing/.test(m)) return 'The file is missing from storage. Upload it again.';
+  if (/^MARSA tried to read this document several times/.test(m)) return 'No values recorded after several tries. Enter them from the document, or upload the file again.';
+  return m;
 }
 
 export const DEADLINE_LABEL_AR: Record<string, string> = {
@@ -33,6 +37,10 @@ export const ROLE_LABEL: Record<string, string> = {
 /** Formats an instant in the zone it was expressed in (cut-offs are local to the port). */
 export function fmtInZone(iso: string | Date, tz = 'Asia/Qatar'): string {
   return new Intl.DateTimeFormat('en-GB', { timeZone: tz, day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso));
+}
+/** "14 Oct 2026" in the person's own time zone. */
+export function fmtDay(iso: string | Date, tz = 'Asia/Qatar'): string {
+  return new Intl.DateTimeFormat('en-GB', { timeZone: tz, day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(iso));
 }
 export function zoneAbbr(tz: string): string {
   return tz.split('/').pop()!.replace('_', ' ');

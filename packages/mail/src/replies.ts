@@ -12,9 +12,20 @@ import type { MailboxRow, SyncHooks } from './sync.ts';
  */
 export function replyDetector(deps: Deps): SyncHooks {
   return {
-    async beforeIngest(tenantId: string, mb: MailboxRow, mail: ParsedMail, threadId: string) {
-      if (mail.from && mail.from === mb.address) return; // our own copy, not a reply
+    async beforeIngest(tenantId: string, mb: MailboxRow, mail: ParsedMail, threadId: string | null) {
       const chain = [...mail.inReplyTo, ...mail.references].map(hashMessageId);
+      const fromSelf = !!mail.from && mail.from === mb.address;
+      // IMAP only: in Sandbox the message comes back to the sender's own inbox, so a person may answer it
+      // from the same address. That counts as a reply, unless it is our own copy (its Message-ID is one we
+      // sent) or names no message we sent. Google mailboxes keep the original rule (any mail from self is ours).
+      if (fromSelf && (mb as MailboxRow & { provider?: string }).provider !== 'imap') return; // our own copy, not a reply
+      if (fromSelf) {
+        const own = mail.messageId ? hashMessageId(mail.messageId) : null;
+        const ours = await withTenant(deps.db, tenantId, async (tx) => (await tx.query(
+          `SELECT bool_or(rfc_message_id_hash = $2) AS own, bool_or(rfc_message_id_hash = ANY($1)) AS answers FROM outbound_message WHERE mailbox_id = $3 AND status = 'sent'`,
+          [chain, own, mb.id])).rows[0]);
+        if (ours?.own || !ours?.answers) return;
+      }
       await withTenant(deps.db, tenantId, async (tx) => {
         const hits = (await tx.query(
           `UPDATE outbound_message SET replied_at = now(), reply_message_id_hash = $3

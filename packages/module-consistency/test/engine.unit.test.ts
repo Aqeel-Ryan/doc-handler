@@ -25,10 +25,10 @@ function snap(fields: SnapshotField[], extra: Partial<Snapshot> = {}): Snapshot 
 const findings = (o: ReturnType<typeof evaluate>) => o.filter((x) => x.status === 'finding');
 
 describe('rule files', () => {
-  it('load and validate: R1–R8 plus P1', () => {
+  it('load and validate: R1–R9 plus P1', () => {
     expect(rules.map((r) => r.id)).toEqual([
       'P1.required_documents', 'R1.consignee_name', 'R2.package_count', 'R3.shipper_name', 'R4.hs_code',
-      'R5.container_numbers', 'R6.gross_weight', 'R7.container_check_digit', 'R8.volume_cbm',
+      'R5.container_numbers', 'R6.gross_weight', 'R7.container_check_digit', 'R8.volume_cbm', 'R9.hs_code_format',
     ]);
   });
 });

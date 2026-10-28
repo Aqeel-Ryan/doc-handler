@@ -14,6 +14,8 @@ const SignIn = z.object({ email: z.string().max(200), password: z.string().max(2
 const AcceptInvite = z.object({ display_name: z.string().trim().min(1).max(120), password: z.string().max(200) }).strict();
 const ChangePassword = z.object({ current: z.string().max(200), next: z.string().max(200) }).strict();
 const Onboarding = z.object({ done: z.boolean() }).strict();
+const Timezone = z.object({ timezone: z.string().min(1).max(64).refine((tz) => { try { new Intl.DateTimeFormat('en', { timeZone: tz }); return true; } catch { return false; } }, 'Not a time zone') }).strict();
+const Tour = z.object({ hidden: z.boolean() }).strict();
 const DevReset = z.object({ email: z.string().max(200), password: z.string().max(200) }).strict();
 
 function parse<T extends z.ZodTypeAny>(schema: T, body: unknown): z.infer<T> {
@@ -106,6 +108,27 @@ export class AuthController {
     return { done: b.done };
   }
 
+  /** The person's own time zone, taken from their browser: "today" and the greeting follow it. */
+  @Post('timezone')
+  @HttpCode(200)
+  async timezone(@Req() req: AuthedRequest, @Body() body: unknown) {
+    if (!req.session) throw new UnauthorizedException();
+    const b = parse(Timezone, body);
+    await withTenant(this.deps.db, req.tenantId, (tx) => tx.query(`UPDATE app_user SET timezone = $2 WHERE id = $1`, [req.session!.userId, b.timezone]));
+    return { timezone: b.timezone };
+  }
+
+  /** Close (or show again) the "New here?" box. Saved per person on the server. */
+  @Post('tour')
+  @HttpCode(200)
+  async tour(@Req() req: AuthedRequest, @Body() body: unknown) {
+    if (!req.session) throw new UnauthorizedException();
+    const b = parse(Tour, body);
+    await withTenant(this.deps.db, req.tenantId, (tx) => tx.query(
+      `UPDATE app_user SET tour_hidden_at = CASE WHEN $2 THEN now() END WHERE id = $1`, [req.session!.userId, b.hidden]));
+    return { hidden: b.hidden };
+  }
+
   /** Public: the accept-invite page shows the company and the role in plain words. */
   @Get('invite/:token')
   async invite(@Param('token') token: string) {
@@ -158,6 +181,7 @@ export async function meFor(deps: Deps, req: AuthedRequest) {
     user: s ? {
       id: s.userId, email: s.email, display_name: s.displayName, role: s.role, shipment_scope: s.scope,
       onboarding_done_at: s.onboardingDoneAt, email_verified_at: s.emailVerifiedAt,
+      timezone: s.timezone, tour_hidden_at: s.tourHiddenAt,
     } : null,
     service: req.service?.name ?? null,
     tenant: tenant.tenant,

@@ -1,0 +1,15 @@
+ALTER TABLE outbound_message DROP COLUMN IF EXISTS attachments;
+ALTER TABLE outbound_message DROP COLUMN IF EXISTS bcc_addrs;
+DROP TABLE IF EXISTS message_draft;
+DROP TABLE IF EXISTS user_notice;
+ALTER TABLE purge_record DROP COLUMN IF EXISTS deletion_reason;
+ALTER TABLE purge_record DROP COLUMN IF EXISTS deleted_by;
+ALTER TABLE purge_record DROP COLUMN IF EXISTS deleted_at;
+ALTER TABLE shipment DROP CONSTRAINT IF EXISTS shipment_deleted_has_reason;
+ALTER TABLE shipment DROP COLUMN IF EXISTS deletion_reason;
+ALTER TABLE shipment DROP COLUMN IF EXISTS deleted_by_role;
+ALTER TABLE shipment DROP COLUMN IF EXISTS deleted_by_user;
+ALTER TABLE shipment DROP COLUMN IF EXISTS deleted_by;
+ALTER TABLE shipment DROP COLUMN IF EXISTS deleted_at;
+ALTER TABLE app_user DROP COLUMN IF EXISTS tour_hidden_at;
+ALTER TABLE app_user DROP COLUMN IF EXISTS timezone;

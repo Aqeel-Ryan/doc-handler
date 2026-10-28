@@ -14,7 +14,7 @@ const STEPS = [
   { title: 'Add the shipment', hint: 'Your reference' },
   { title: 'Add the documents', hint: 'PDFs or photos' },
   { title: 'MARSA checks them', hint: 'Compares every document' },
-  { title: 'Read and send', hint: 'You approve every message' },
+  { title: 'Review and send', hint: 'You decide what is sent' },
 ];
 
 async function finish() {
@@ -32,7 +32,7 @@ function docState(doc: ShipmentFile['documents'][number], flagged: boolean): { t
   if (doc.status === 'failed' || doc.can_retry_extraction) return { tone: 'need', text: 'Try again', help: 'MARSA could not read this one. A clearer photo or the PDF usually works.' };
   if (flagged) return { tone: 'need', text: "Doesn't agree" };
   if (doc.status === 'applied') return { tone: 'ok', text: 'Read' };
-  return { tone: 'need', text: 'Needs a person to check' };
+  return { tone: 'need', text: 'To review' };
 }
 
 export function Guided({ d, step, shipmentId, canSend }: { d: Dict; step: number; shipmentId: string | null; canSend: boolean }) {
@@ -137,15 +137,15 @@ export function Guided({ d, step, shipmentId, canSend }: { d: Dict; step: number
         )}
         {step === 4 && shipmentId && (
           <>
-            <h1 id="step-title" style={{ marginBlock: '6px 8px' }}>Read and send</h1>
+            <h1 id="step-title" style={{ marginBlock: '6px 8px' }}>Review and send</h1>
             <p className="secondary">For each problem MARSA wrote a message. Read it, change it if you like, and press Send. Nothing is sent until you do.</p>
             {open.length === 0 ? <div className="card card-pad"><p style={{ margin: 0 }}>No messages needed right now.</p></div> : (
               <ul className="task-list" style={{ listStyle: 'none', padding: 0, margin: 0 }}>
                 {open.map((f) => (
                   <li key={f.id} className="card waiting-row">
                     <span className="icon-disc need"><Icon name="mail" /></span>
-                    <div><b>A message is ready for your OK</b><p>{f.title}. To {f.draft.to ?? 'the party responsible'}.</p></div>
-                    {canSend ? <Link href={`/messages/new?finding=${f.id}`}>Read and send</Link> : <Link href={`/shipments/${shipmentId}#draft-${f.id}`}>Read it</Link>}
+                    <div><b>Message ready to send</b><p>{f.title}. To {f.draft.to ?? 'the party responsible'}.</p></div>
+                    {canSend ? <Link href={`/messages/new?finding=${f.id}`}>Send</Link> : <Link href={`/shipments/${shipmentId}#draft-${f.id}`}>Open the draft</Link>}
                   </li>
                 ))}
               </ul>
@@ -160,7 +160,7 @@ export function Guided({ d, step, shipmentId, canSend }: { d: Dict; step: number
       </section>
 
       <aside className="card card-pad doc-help" aria-labelledby="doc-help-title">
-        <h2 id="doc-help-title" className="card-title" style={{ marginBlockEnd: 12 }}>Not sure what a document is?</h2>
+        <h2 id="doc-help-title" className="card-title" style={{ marginBlockEnd: 12 }}>Which document is this?</h2>
         <dl>
           <div><dt>Commercial invoice</dt><dd>The seller&apos;s bill for the goods.</dd></div>
           <div><dt>Packing list</dt><dd>What is in each box, and how many boxes.</dd></div>

@@ -39,12 +39,13 @@ export default async function ShipmentsPage({ searchParams }: { searchParams: Pr
         <SearchInput defaultValue={q ?? ''} placeholder="Find a shipment, customer, B/L or container" hidden={hidden} />
         <Link className="task-link" href={link({ archived: showArchived ? null : '1' })}>{showArchived ? d.showActive : d.showArchived}</Link>
         {seesAll && <Link className="task-link" href={link({ unassigned: onlyUnassigned ? null : '1' })}>{onlyUnassigned ? 'Show everyone’s' : 'Unassigned'}</Link>}
+        <Link className="task-link" href="/shipments/deleted">Recently deleted</Link>
         {can('data.export') && <a className="task-link" href="/api/proxy/export/shipments.csv" download>Export (CSV)</a>}
       </div>
       {q && <p className="secondary">{rows.length} result{rows.length === 1 ? '' : 's'} for “{q}”. <Link href={link({ q: null })}>Clear search</Link></p>}
       {rows.length === 0
         ? <Card><EmptyState title={q ? 'No shipment matches that search.' : onlyUnassigned ? 'Every shipment has someone on it.' : 'No shipments yet.'} icon="box" /></Card>
-        : <ShipmentTable rows={rows} d={d} canDelete={can('shipment.create')} team={team} />}
+        : <ShipmentTable rows={rows} d={d} canMenu={{ archive: can('shipment.archive'), del: can('shipment.delete') }} team={team} />}
     </>
   );
 }

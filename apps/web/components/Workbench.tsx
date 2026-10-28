@@ -2,8 +2,13 @@
 import { apiFetch } from '@/lib/client';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { DOC_LABEL, reasonText } from '@/lib/format';
+import Link from 'next/link';
+import { DOC_LABEL } from '@/lib/format';
 import type { Dict } from '@/lib/i18n';
+import type { ReviewItemData } from '@/lib/types';
+import { doneHref, itemHref, scopeQuery, type Walk } from '@/lib/walk';
+import { withMsg } from '@/lib/flash';
+import { SegmentedBar, ValuesBar, segmentStates } from './ReviewProgress';
 import { PdfViewer } from './PdfViewer';
 import { SubtypeChoice, type SubtypeTask } from './SubtypeChoice';
 
@@ -23,13 +28,28 @@ interface Data {
 type Decision = { confirmed: boolean; value?: string | null };
 
 const STATUS_WORD: Record<string, string> = {
-  received: 'received', triage: 'type unknown', extracting: 'being read', review: 'needs a person to check', applied: 'checked', match_conflict: 'wrong shipment?', rejected: 'rejected', failed: 'could not be read',
+  received: 'Received', triage: 'Type not identified', extracting: 'Being read', review: 'To review', applied: 'Values confirmed', match_conflict: 'Check the shipment', rejected: 'Rejected', failed: 'Enter values by hand',
 };
+
+/** Causes the system recorded, in words about the document. Anything else stays under "Show details". */
+function causeText(reasons: string[]): string | null {
+  const out: string[] = [];
+  for (const r of reasons) {
+    if (/^OCR confidence/.test(r)) out.push('Low scan quality around this value');
+    else if (/day\/month order/.test(r)) out.push('Day and month order is not clear on this document');
+  }
+  return out.length ? out.join(' · ') : null;
+}
+
+/** Segments of the progress bar go back to a visited item without a page reload. */
+const SegLink: NonNullable<React.ComponentProps<typeof SegmentedBar>['Link']> = ({ children, ...p }) => <Link {...p}>{children}</Link>;
+
+export interface WalkProps { walk: Walk; index: number; total: number; back: { href: string; label: string }; item: ReviewItemData | null }
 const THRESHOLD = 0.95;
 const LIST_PATHS = new Set(['cargo.hs_codes', 'cargo.containers', 'commercial.lines', 'charges.lines']);
 
 /** `aside`: what to do about this document (its problems), shown above the values in the right-hand column. */
-export function Workbench({ data, d, focusField, aside }: { data: Data; d: Dict; focusField?: string; aside?: React.ReactNode }) {
+export function Workbench({ data, d, focusField, aside, review }: { data: Data; d: Dict; focusField?: string; aside?: React.ReactNode; review?: WalkProps }) {
   const router = useRouter();
   const started = useRef(Date.now());
   const [elapsed, setElapsed] = useState(0);
@@ -43,11 +63,17 @@ export function Workbench({ data, d, focusField, aside }: { data: Data; d: Dict;
     }));
     return [...data.fields, ...missing];
   }, [data]);
-  const firstAttention = Math.max(0, fields.findIndex((f) => f.id === focusField || (f.id && f.confidence < THRESHOLD)));
+  const item = review?.item ?? null;
+  // The values that need a decision: from the review item when walking, else anything below the threshold.
+  const attention = useMemo(() => new Set<string>(item
+    ? [...item.values.map((v) => v.path), ...item.to_enter.map((v) => v.path)]
+    : fields.filter((f) => f.id && f.confidence < THRESHOLD).map((f) => f.path)), [item, fields]);
+  const firstAttention = Math.max(0, fields.findIndex((f) => f.id === focusField || attention.has(f.path)));
   const [active, setActive] = useState(firstAttention);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
   const [decisions, setDecisions] = useState<Record<string, Decision>>({});
+  const [skipped, setSkipped] = useState<Record<string, true>>({});
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const triage = data.tasks.find((t) => t.kind === 'classification_triage');
@@ -73,39 +99,74 @@ export function Workbench({ data, d, focusField, aside }: { data: Data; d: Dict;
   }, [active]);
 
   const cur = fields[active];
-  const decide = useCallback((path: string, dec: Decision) => setDecisions((m) => ({ ...m, [path]: dec })), []);
+  const decide = useCallback((path: string, dec: Decision) => {
+    setDecisions((m) => ({ ...m, [path]: dec }));
+    setSkipped((m) => { if (!m[path]) return m; const n = { ...m }; delete n[path]; return n; });
+  }, []);
+  const skip = useCallback((path: string) => setSkipped((m) => ({ ...m, [path]: true })), []);
+  const moveOn = useCallback((from: number) => {
+    // Next value that still needs a decision (not confirmed, corrected or skipped), after this one, then from the top.
+    // The value just handled counts as handled even though its state has not landed yet. Stay put when nothing is left.
+    const handled = fields[from]?.path;
+    const open = fields.map((f, i) => ({ f, i })).filter(({ f, i }) => i !== from && f.path !== handled && attention.has(f.path) && !decisions[f.path] && !skipped[f.path]);
+    const target = open.find(({ i }) => i > from) ?? open[0];
+    if (target) setActive(target.i);
+  }, [fields, attention, decisions, skipped]);
 
-  const submit = useCallback(async () => {
+  /** Saves the decisions made so far. Returns false when the server refused (the message says why). */
+  const save = useCallback(async (): Promise<boolean> => {
     const list = Object.entries(decisions).map(([path, dec]) => (dec.value === undefined ? { path } : { path, value: dec.value }));
-    if (list.length === 0) return setMsg('Nothing confirmed or corrected yet.');
+    if (list.length === 0) return true;
     setBusy(true);
     const r = await apiFetch(`/documents/${data.document.id}/review`, {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ decisions: list }),
     });
     setBusy(false);
-    if (!r.ok) return setMsg((await r.json()).message ?? 'Failed');
-    setMsg(`Saved ${list.length} field(s) in ${elapsed}s.`);
-    router.refresh();
+    if (!r.ok) { setMsg((await r.json().catch(() => null))?.message ?? 'The values could not be saved. Try again.'); return false; }
     setDecisions({});
-  }, [decisions, data.document.id, elapsed, router]);
+    return true;
+  }, [decisions, data.document.id]);
+
+  /** Save, then go to the next item of the walk (or the summary). Nothing here reloads the page. */
+  const next = useCallback(async (leaveOpen: boolean) => {
+    if (!review) { if (await save()) { setMsg(`Saved ${Object.keys(decisions).length} value(s).`); router.refresh(); } return; }
+    if (!leaveOpen && !(await save())) return;
+    setBusy(true);
+    const here = data.document.id;
+    const r = await apiFetch(`/review-items${scopeQuery(review.walk, here)}`);
+    const open: ReviewItemData[] = r.ok ? await r.json() : [];
+    setBusy(false);
+    const stillOpen = open.some((i) => i.document_id === here);
+    const left = leaveOpen || stillOpen;
+    const w: Walk = { ...review.walk, seen: [...review.walk.seen.filter((x) => x !== here), here], skip: left ? [...review.walk.skip.filter((x) => x !== here), here] : review.walk.skip.filter((x) => x !== here) };
+    const upcoming = review.walk.scope === 'doc' ? undefined : open.find((i) => !w.seen.includes(i.document_id));
+    const said = left ? 'Skipped for now. It stays in Review.' : 'Saved.';
+    router.push(withMsg(upcoming ? itemHref(upcoming.document_id, w) : doneHref(w), said));
+  }, [review, save, decisions, data.document.id, router]);
+
+  const submit = useCallback(() => { void next(false); }, [next]);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (triage) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
       if (editing) {
         if (e.key === 'Escape') { setEditing(false); e.preventDefault(); }
         return;
       }
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
       if (!cur) return;
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); submit(); return; }
       switch (e.key) {
         case 'j': case 'ArrowDown': setActive((a) => Math.min(a + 1, fields.length - 1)); e.preventDefault(); break;
         case 'k': case 'ArrowUp': setActive((a) => Math.max(a - 1, 0)); e.preventDefault(); break;
         case 'Enter':
-          if (cur.value_raw !== null) { decide(cur.path, { confirmed: true }); setActive((a) => Math.min(a + 1, fields.length - 1)); }
+          if (tag === 'BUTTON' || tag === 'A') break; // a focused button does its own thing
+          if (cur.value_raw !== null) { decide(cur.path, { confirmed: true }); moveOn(active); }
           else { setDraft(''); setEditing(true); }
           e.preventDefault(); break;
         case 'e': setDraft(decisions[cur.path]?.value ?? cur.value_raw ?? ''); setEditing(true); e.preventDefault(); break;
+        case 's': if (attention.has(cur.path)) { skip(cur.path); moveOn(active); } break;
         case 'x': if (cur.id) decide(cur.path, { confirmed: true, value: null }); break;
         case 'A':
           if (e.shiftKey) {
@@ -120,22 +181,41 @@ export function Workbench({ data, d, focusField, aside }: { data: Data; d: Dict;
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [cur, editing, fields, decide, submit, decisions, triage]);
+  }, [cur, editing, fields, decide, skip, moveOn, active, submit, decisions, triage, attention]);
 
   async function saveType() {
     setBusy(true);
     const r = await apiFetch(`/documents/${data.document.id}/type`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ doc_type: docType }) });
     setBusy(false);
-    if (r.ok) { setMsg('Type set; extracting…'); router.refresh(); } else setMsg((await r.json()).message);
+    if (r.ok) { setMsg('Type saved. Reading the document…'); router.refresh(); } else setMsg((await r.json()).message);
+  }
+  async function markChecked(taskId: string) {
+    setBusy(true);
+    const r = await apiFetch(`/review-tasks/${taskId}/complete`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({}) });
+    setBusy(false);
+    if (r.ok) { setMsg('Marked as checked.'); router.refresh(); } else setMsg((await r.json().catch(() => null))?.message ?? 'Try again.');
   }
 
-  const pending = fields.filter((f) => f.id && f.confidence < THRESHOLD && !decisions[f.path]).length;
+  const total = attention.size;
+  const done = [...attention].filter((p) => decisions[p] || (item && !item.values.some((v) => v.path === p) && !item.to_enter.some((v) => v.path === p))).length;
+  const skippedN = [...attention].filter((p) => skipped[p] && !decisions[p]).length;
   const fileUrl = `/api/proxy/documents/${data.document.id}/file`;
+  const docTitle = data.document.doc_type ? DOC_LABEL[data.document.doc_type] : data.document.doc_family === 'bill_of_lading' ? 'Bill of lading' : 'Document type not identified';
+  const docNo = item?.document_no;
 
   return (
     <>
+      {review && (
+        <div className="review-head">
+          <Link className="back-link" href={review.back.href}>{`← ${review.back.label === 'Back to Review' ? 'Review' : review.back.label}`}</Link>
+          <SegmentedBar
+            states={segmentStates(review.walk.seen, review.walk.skip, review.index, review.total)} index={review.index} Link={SegLink}
+            hrefs={review.walk.seen.slice(0, review.index - 1).map((id, i) => itemHref(id, { ...review.walk, seen: review.walk.seen.slice(0, i), skip: review.walk.skip.filter((x) => x !== id) }))}
+          />
+        </div>
+      )}
       <div className="page-head">
-        <h1>{data.document.doc_type ? DOC_LABEL[data.document.doc_type] : data.document.doc_family === 'bill_of_lading' ? 'Bill of lading (draft or final?)' : 'Unclassified document'}</h1>
+        <h1>{docTitle}{docNo ? ` ${docNo}` : ''}</h1>
         <a className="muted" href={`/shipments/${data.document.shipment_id}`}>{data.document.shipment_reference}</a>
         <span className="mono small muted">{data.document.filename}</span>
         <span className={`pill ${data.document.status}`}>{STATUS_WORD[data.document.status] ?? data.document.status}</span>
@@ -153,18 +233,22 @@ export function Workbench({ data, d, focusField, aside }: { data: Data; d: Dict;
         </p>
       )}
       {subtype && <SubtypeChoice documentId={data.document.id} task={subtype} />}
-      {data.tasks.filter((t) => t.kind !== 'classification_triage' && t.kind !== 'subtype_choice').map((t) => (
-        <div key={t.id} className="notice">{t.reason.message}</div>
+      {data.tasks.filter((t) => t.kind !== 'classification_triage' && t.kind !== 'subtype_choice' && t.kind !== 'extraction_review').map((t) => (
+        <div key={t.id} className="notice" style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+          <span style={{ flex: 1, minInlineSize: 200 }}>{t.reason.message}</span>
+          {t.kind === 'manual_verification' && !(t.reason as { kind?: string }).kind?.startsWith('cannot') && <button className="button" disabled={busy} onClick={() => markChecked(t.id)}>Mark as checked</button>}
+          {t.kind === 'match_conflict' && <button className="button" disabled={busy} onClick={() => markChecked(t.id)}>Keep on this shipment</button>}
+        </div>
       ))}
       {triage && (
         <div className="notice info">
-          <div style={{ marginBlockEnd: 8 }}>{reasonText(triage.reason.message, data.document.doc_type)}</div>
+          <div style={{ marginBlockEnd: 8 }}><b>Document type not identified.</b> Select the type to continue.{item?.closest && DOC_LABEL[item.closest] ? ` Closest match: ${DOC_LABEL[item.closest]}.` : ''}</div>
           <form className="inline" onSubmit={(e) => { e.preventDefault(); saveType(); }}>
             <select value={docType} onChange={(e) => setDocType(e.target.value)} aria-label={d.documentType}>
               <option value="" disabled>{d.documentType}</option>
               {Object.entries(DOC_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
-            <button className="btn primary" disabled={!docType || busy}>{d.confirm}</button>
+            <button className="btn primary" disabled={!docType || busy}>Save type</button>
           </form>
         </div>
       )}
@@ -173,38 +257,51 @@ export function Workbench({ data, d, focusField, aside }: { data: Data; d: Dict;
         <div className="workbench-side">
           {aside}
           <div className="panel fields">
+            {total > 0 && (
+              <div className="values-head">
+                <div className="values-title">
+                  <b>{item?.to_enter.length ? 'Values to enter' : 'Values to confirm'} · {done} of {total}</b>
+                  {skippedN > 0 && <span className="small muted">{skippedN} skipped</span>}
+                </div>
+                <ValuesBar done={done} total={total} label="Values confirmed in this item" />
+              </div>
+            )}
             <div className="hint">
-              <span><span className="kbd">j</span>/<span className="kbd">k</span> move</span>
               <span><span className="kbd">↵</span> {d.confirm}</span>
-              <span><span className="kbd">e</span> edit</span>
-              <span><span className="kbd">x</span> clear</span>
-              <span><span className="kbd">⇧A</span> confirm all ≥ {THRESHOLD}</span>
-              <span><span className="kbd">⌘↵</span> {d.submit}</span>
+              <span><span className="kbd">Tab</span> next value</span>
+              <span><span className="kbd">e</span> correct</span>
+              <span><span className="kbd">s</span> skip for now</span>
+              <span><span className="kbd">⌘↵</span> save and next</span>
             </div>
             {fields.map((f, i) => {
               const dec = decisions[f.path];
               const shown = dec?.value !== undefined ? dec.value : f.value_raw;
-              const low = f.confidence < THRESHOLD && !dec;
+              const isAttn = attention.has(f.path);
+              const low = isAttn && !dec && !skipped[f.path];
               const failed = f.verifications.filter((v) => v.status === 'failed');
+              const cause = low ? causeText(f.confidence_reasons ?? []) : null;
               return (
                 <div
                   key={f.path}
                   ref={(el) => { rows.current[i] = el; }}
-                  className={`frow ${i === active ? 'active' : ''} ${low ? 'low' : ''} ${dec ? 'done' : ''}`}
+                  tabIndex={isAttn ? 0 : -1}
+                  onFocus={() => { if (isAttn) setActive(i); }}
+                  className={`frow ${i === active ? 'active' : ''} ${low ? 'low' : ''} ${dec ? 'done' : ''} ${skipped[f.path] && !dec ? 'skipped' : ''}`}
                   onClick={() => setActive(i)}
                 >
                   <div>
-                    <div className="label">{f.label} {f.is_critical && <span className="pill small">important</span>} {showDetails && <span className="mono muted">{f.path}</span>}</div>
+                    <div className="label">{f.label} {f.is_critical && <span className="pill small">important</span>} {f.page ? <span className="muted">· page {f.page}</span> : null} {showDetails && <span className="mono muted">{f.path}</span>}</div>
                     {editing && i === active ? (
                       <input
                         autoFocus
                         value={draft}
+                        aria-label={`${f.label}: correct value`}
                         onChange={(e) => setDraft(e.target.value)}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter') {
                             decide(f.path, { confirmed: true, value: draft.trim() === '' ? null : draft });
                             setEditing(false);
-                            setActive((a) => Math.min(a + 1, fields.length - 1));
+                            moveOn(i);
                             e.preventDefault();
                           }
                         }}
@@ -214,18 +311,28 @@ export function Workbench({ data, d, focusField, aside }: { data: Data; d: Dict;
                     )}
                   </div>
                   <div style={{ textAlign: 'end' }}>
-                    <span className={`pill ${dec ? 'ok' : low ? 'flag' : 'tick'}`}>{dec ? (dec.value !== undefined ? 'corrected' : 'confirmed') : showDetails ? f.confidence.toFixed(2) : low ? 'check this' : 'looks right'}</span>
-                    {failed.length > 0 && <div className="small" style={{ color: 'var(--danger)' }}>{showDetails ? `${failed.map((v) => v.verifier).join(', ')} failed` : 'a check failed'}</div>}
+                    {isAttn && <span className={`pill ${dec ? 'ok' : skipped[f.path] ? '' : 'flag'}`}>{dec ? (dec.value !== undefined ? 'Corrected' : 'Confirmed') : skipped[f.path] ? 'Skipped' : 'To confirm'}</span>}
+                    {showDetails && !isAttn && <span className="pill tick">{f.confidence.toFixed(2)}</span>}
+                    {failed.length > 0 && <div className="small" style={{ color: 'var(--danger)' }}>{showDetails ? `${failed.map((v) => v.verifier).join(', ')} failed` : 'Reported under Problems after you confirm'}</div>}
                   </div>
-                  {low && f.confidence_reasons?.length > 0 && <div className="reasons">{f.confidence_reasons.join(' · ')}</div>}
-                  {failed.length > 0 && i === active && <div className="reasons" style={{ color: 'var(--danger)' }}>{failed.map((v) => v.detail).join(' · ')}</div>}
+                  {isAttn && !dec && (
+                    <div className="value-actions">
+                      {f.value_raw !== null && <button type="button" tabIndex={-1} className="btn small primary" onClick={(e) => { e.stopPropagation(); decide(f.path, { confirmed: true }); moveOn(i); }}>Confirm</button>}
+                      <button type="button" tabIndex={-1} className="btn small" onClick={(e) => { e.stopPropagation(); setActive(i); setDraft(f.value_raw ?? ''); setEditing(true); }}>Correct</button>
+                      {!skipped[f.path] && <button type="button" tabIndex={-1} className="btn small" onClick={(e) => { e.stopPropagation(); skip(f.path); moveOn(i); }}>Skip for now</button>}
+                    </div>
+                  )}
+                  {cause && <div className="reasons">{cause}</div>}
+                  {showDetails && low && f.confidence_reasons?.length > 0 && <div className="reasons mono">{f.confidence_reasons.join(' · ')}</div>}
+                  {failed.length > 0 && i === active && showDetails && <div className="reasons" style={{ color: 'var(--danger)' }}>{failed.map((v) => v.detail).join(' · ')}</div>}
                 </div>
               );
             })}
-            <div className="body" style={{ display: 'flex', gap: 10, alignItems: 'center', position: 'sticky', bottom: 0, background: 'var(--panel)', borderBlockStart: '1px solid var(--line)' }}>
-              <button className="btn primary" disabled={busy || triage !== undefined || subtype !== undefined} title={subtype ? 'Choose draft or final first' : undefined} onClick={submit}>{d.submit}</button>
-              <span className="small muted">{Object.keys(decisions).length} decided · {pending} below {THRESHOLD}</span>
-              {msg && <span className="small">{msg}</span>}
+            <div className="body" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', position: 'sticky', bottom: 0, background: 'var(--panel)', borderBlockStart: '1px solid var(--line)' }}>
+              <button className="btn primary" disabled={busy || triage !== undefined || subtype !== undefined} title={subtype ? 'Choose draft or final first' : undefined} onClick={submit}>{review ? 'Save and next' : 'Save'}</button>
+              {review && <button className="btn" disabled={busy} onClick={() => { void next(true); }}>Skip item</button>}
+              <span className="small muted">{Object.keys(decisions).length} decided{total ? ` · ${total - done - skippedN} to confirm` : ''}</span>
+              {msg && <span className="small" role="status">{msg}</span>}
             </div>
           </div>
         </div>

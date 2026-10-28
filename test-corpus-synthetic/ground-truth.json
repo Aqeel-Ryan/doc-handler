@@ -1,0 +1,439 @@
+[
+  {
+    "job_no": "MRS-4471",
+    "customer": "ABC Trading LLC",
+    "direction": "export",
+    "mode": "FCL",
+    "carrier": "Maersk A/S",
+    "scac": "MAEU",
+    "booking_no": "249871553",
+    "vessel": "MAERSK KOWLOON",
+    "voyage": "441W",
+    "pol": "Jebel Ali",
+    "pol_code": "AEJEA",
+    "pod": "Nhava Sheva",
+    "pod_code": "INNSA",
+    "etd": "2026-10-11",
+    "eta": "2026-10-17",
+    "si_cutoff": "2026-10-09 10:00",
+    "vgm_cutoff": "2026-10-08 14:00",
+    "cy_cutoff": "2026-10-10 08:00",
+    "incoterm": "FOB",
+    "currency": "USD",
+    "shipper_name": "ABC Trading LLC",
+    "consignee_name": "Shree Metals Private Limited",
+    "goods_description": "Aluminium extrusion profiles, mill finish",
+    "hs_code": "7604.21.00.00.00",
+    "country_of_origin": "United Arab Emirates",
+    "package_count": 460,
+    "package_type": "Cartons",
+    "gross_weight_kg": 18240.0,
+    "net_weight_kg": 17560.0,
+    "volume_cbm": 52.4,
+    "container_numbers": [
+      "MSKU4471880",
+      "TGHU6204415"
+    ],
+    "seal_numbers": [
+      "AE4471882",
+      "AE4471883"
+    ],
+    "owner_contact": {
+      "name": "Rahul Menon",
+      "role": "Documentation",
+      "email": "rahul.menon@abctrading.ae",
+      "phone": "+971 50 447 1882"
+    },
+    "expected_findings": [
+      {
+        "rule": "R5 package_count",
+        "document": "packing_list",
+        "description": "Packing list total says 480 cartons; invoice, booking and SI all say 460."
+      }
+    ],
+    "is_control_clean": false
+  },
+  {
+    "job_no": "MRS-4468",
+    "customer": "Gulf Metals FZE",
+    "direction": "export",
+    "mode": "FCL",
+    "carrier": "Hapag-Lloyd AG",
+    "scac": "HLCU",
+    "booking_no": "HLCUDXB2609441",
+    "vessel": "AL JASRAH",
+    "voyage": "0241E",
+    "pol": "Jebel Ali",
+    "pol_code": "AEJEA",
+    "pod": "Hamburg",
+    "pod_code": "DEHAM",
+    "etd": "2026-10-12",
+    "eta": "2026-11-03",
+    "si_cutoff": "2026-10-10 12:00",
+    "vgm_cutoff": "2026-10-09 16:00",
+    "cy_cutoff": "2026-10-11 09:00",
+    "incoterm": "CIF",
+    "currency": "EUR",
+    "shipper_name": "Gulf Metals FZE",
+    "consignee_name": "Hamburg Stahlhandel GmbH",
+    "goods_description": "Stainless steel coils, cold rolled, grade 304",
+    "hs_code": "7219.34.00.00.00",
+    "country_of_origin": "United Arab Emirates",
+    "package_count": 84,
+    "package_type": "Coils",
+    "gross_weight_kg": 24680.0,
+    "net_weight_kg": 24380.0,
+    "volume_cbm": 38.9,
+    "container_numbers": [
+      "HLXU2804416",
+      "HLBU3910272"
+    ],
+    "seal_numbers": [
+      "HL0446801",
+      "HL0446802"
+    ],
+    "owner_contact": {
+      "name": "Fatima Al Suwaidi",
+      "role": "Export documentation",
+      "email": "fatima@gulfmetals.ae",
+      "phone": "+971 55 512 0447"
+    },
+    "expected_findings": [],
+    "is_control_clean": true
+  },
+  {
+    "job_no": "MRS-4465",
+    "customer": "Emirates Foods Trading LLC",
+    "direction": "export",
+    "mode": "FCL",
+    "carrier": "CMA CGM",
+    "scac": "CMDU",
+    "booking_no": "DXB0446512",
+    "vessel": "CMA CGM TENERE",
+    "voyage": "0FA2W",
+    "pol": "Jebel Ali",
+    "pol_code": "AEJEA",
+    "pod": "Hamad Port",
+    "pod_code": "QAHMD",
+    "etd": "2026-10-05",
+    "eta": "2026-10-08",
+    "si_cutoff": "2026-10-03 11:00",
+    "vgm_cutoff": "2026-10-02 15:00",
+    "cy_cutoff": "2026-10-04 07:00",
+    "incoterm": "CFR",
+    "currency": "USD",
+    "shipper_name": "Emirates Foods Trading LLC",
+    "consignee_name": "Al Noor Foodstuff Company W.L.L.",
+    "goods_description": "Frozen boneless beef cuts, -18C",
+    "hs_code": "0202.30.00.00.00",
+    "country_of_origin": "Brazil",
+    "package_count": 1240,
+    "package_type": "Cartons",
+    "gross_weight_kg": 26100.0,
+    "net_weight_kg": 24800.0,
+    "volume_cbm": 54.0,
+    "container_numbers": [
+      "MNBU0446510",
+      "CGMU7712041"
+    ],
+    "seal_numbers": [
+      "QA4465011",
+      "QA4465012"
+    ],
+    "owner_contact": {
+      "name": "Suresh Nair",
+      "role": "Logistics",
+      "email": "suresh@emiratesfoods.ae",
+      "phone": "+971 52 377 4126"
+    },
+    "expected_findings": [
+      {
+        "rule": "R1 consignee_name",
+        "document": "draft_bl",
+        "description": "Draft B/L shows 'Al Noor Foodstuffs Co. WLL' \u2014 consignee legal name differs from invoice and SI."
+      },
+      {
+        "rule": "R6 gross_weight",
+        "document": "draft_bl",
+        "description": "Draft B/L gross weight 26,910 kg vs 26,100 kg everywhere else \u2014 3.1%, outside the 0.5% tolerance."
+      }
+    ],
+    "is_control_clean": false
+  },
+  {
+    "job_no": "MRS-4462",
+    "customer": "Delta Polymers FZC",
+    "direction": "export",
+    "mode": "FCL",
+    "carrier": "Mediterranean Shipping Company",
+    "scac": "MSCU",
+    "booking_no": "MEDUDX446211",
+    "vessel": "MSC POSITANO",
+    "voyage": "FA539A",
+    "pol": "Jebel Ali",
+    "pol_code": "AEJEA",
+    "pod": "Karachi",
+    "pod_code": "PKKHI",
+    "etd": "2026-10-02",
+    "eta": "2026-10-06",
+    "si_cutoff": "2026-09-30 14:00",
+    "vgm_cutoff": "2026-09-29 12:00",
+    "cy_cutoff": "2026-10-01 10:00",
+    "incoterm": "FOB",
+    "currency": "USD",
+    "shipper_name": "Delta Polymers FZC",
+    "consignee_name": "Karachi Plastics Industries (Pvt) Ltd",
+    "goods_description": "Polypropylene granules, injection moulding grade",
+    "hs_code": "3902.10.00.00.00",
+    "country_of_origin": "Saudi Arabia",
+    "package_count": 1000,
+    "package_type": "Bags",
+    "gross_weight_kg": 25400.0,
+    "net_weight_kg": 25000.0,
+    "volume_cbm": 46.2,
+    "container_numbers": [
+      "MSCU4462019",
+      "MEDU8812045"
+    ],
+    "seal_numbers": [
+      "PK4462001",
+      "PK4462002"
+    ],
+    "owner_contact": {
+      "name": "Imran Sheikh",
+      "role": "Shipping",
+      "email": "imran@deltapolymers.ae",
+      "phone": "+971 50 612 0447"
+    },
+    "expected_findings": [
+      {
+        "rule": "R4 hs_code",
+        "document": "customs_declaration",
+        "description": "Customs declaration carries HS 3902.30.00.00.00 (copolymers) against 3902.10.00.00.00 on the invoice."
+      }
+    ],
+    "is_control_clean": false
+  },
+  {
+    "job_no": "MRS-4459",
+    "customer": "Hassan Brothers Trading",
+    "direction": "export",
+    "mode": "FCL",
+    "carrier": "Ocean Network Express",
+    "scac": "ONEY",
+    "booking_no": "ONEDXB445901",
+    "vessel": "ONE CYGNUS",
+    "voyage": "022E",
+    "pol": "Jebel Ali",
+    "pol_code": "AEJEA",
+    "pod": "Mombasa",
+    "pod_code": "KEMBA",
+    "etd": "2026-10-14",
+    "eta": "2026-10-26",
+    "si_cutoff": "2026-10-12 10:00",
+    "vgm_cutoff": "2026-10-11 14:00",
+    "cy_cutoff": "2026-10-13 08:00",
+    "incoterm": "CIF",
+    "currency": "USD",
+    "shipper_name": "Hassan Brothers Trading LLC",
+    "consignee_name": "Mombasa General Supplies Ltd",
+    "goods_description": "Household plastic articles, assorted",
+    "hs_code": "3924.90.00.00.00",
+    "country_of_origin": "China",
+    "package_count": 720,
+    "package_type": "Cartons",
+    "gross_weight_kg": 12800.0,
+    "net_weight_kg": 12100.0,
+    "volume_cbm": 64.8,
+    "container_numbers": [
+      "ONEU4459013"
+    ],
+    "seal_numbers": [
+      "KE4459001"
+    ],
+    "owner_contact": {
+      "name": "Yusuf Hassan",
+      "role": "Owner",
+      "email": "yusuf@hassanbros.ae",
+      "phone": "+971 55 904 4718"
+    },
+    "expected_findings": [
+      {
+        "rule": "R7 container_check_digit",
+        "document": "draft_bl",
+        "description": "Container ONEU4459013 fails the ISO 6346 check digit. The correct check digit is 5, not 3. A forwarder will not catch this by eye."
+      }
+    ],
+    "is_control_clean": false
+  },
+  {
+    "job_no": "MRS-4457",
+    "customer": "Arabian Chemical Supplies LLC",
+    "direction": "export",
+    "mode": "FCL",
+    "carrier": "Maersk A/S",
+    "scac": "MAEU",
+    "booking_no": "249904457",
+    "vessel": "MAERSK JALAN",
+    "voyage": "618S",
+    "pol": "Jebel Ali",
+    "pol_code": "AEJEA",
+    "pod": "Jeddah Islamic Port",
+    "pod_code": "SAJED",
+    "etd": "2026-10-07",
+    "eta": "2026-10-13",
+    "si_cutoff": "2026-10-05 09:00",
+    "vgm_cutoff": "2026-10-04 13:00",
+    "cy_cutoff": "2026-10-06 07:00",
+    "incoterm": "DAP",
+    "currency": "USD",
+    "shipper_name": "Arabian Chemical Supplies LLC",
+    "consignee_name": "Jeddah Industrial Chemicals Est.",
+    "goods_description": "Sodium hydroxide solution, 48% aqueous",
+    "hs_code": "2815.12.00.00.00",
+    "country_of_origin": "United Arab Emirates",
+    "package_count": 80,
+    "package_type": "IBC Totes",
+    "gross_weight_kg": 21600.0,
+    "net_weight_kg": 20800.0,
+    "volume_cbm": 48.0,
+    "container_numbers": [
+      "MSKU4457011",
+      "MRKU6044571"
+    ],
+    "seal_numbers": [
+      "SA4457001",
+      "SA4457002"
+    ],
+    "owner_contact": {
+      "name": "Khalid Rahman",
+      "role": "HSE & Documentation",
+      "email": "khalid@arabianchem.ae",
+      "phone": "+971 50 118 8447"
+    },
+    "expected_findings": [
+      {
+        "rule": "R3 goods_description",
+        "document": "draft_bl",
+        "description": "Draft B/L description reads 'Caustic soda liquid' \u2014 a paraphrase, not the invoice wording. Under a letter of credit this alone is a discrepancy."
+      }
+    ],
+    "is_control_clean": false
+  },
+  {
+    "job_no": "MRS-4453",
+    "customer": "Sharjah Textile Mills LLC",
+    "direction": "export",
+    "mode": "FCL",
+    "carrier": "CMA CGM",
+    "scac": "CMDU",
+    "booking_no": "DXB0445307",
+    "vessel": "CMA CGM MUSCA",
+    "voyage": "0TX4W",
+    "pol": "Jebel Ali",
+    "pol_code": "AEJEA",
+    "pod": "Colombo",
+    "pod_code": "LKCMB",
+    "etd": "2026-09-29",
+    "eta": "2026-10-05",
+    "si_cutoff": "2026-09-27 11:00",
+    "vgm_cutoff": "2026-09-26 15:00",
+    "cy_cutoff": "2026-09-28 08:00",
+    "incoterm": "CIF",
+    "currency": "USD",
+    "shipper_name": "Sharjah Textile Mills LLC",
+    "consignee_name": "TO ORDER OF EMIRATES NBD BANK PJSC",
+    "goods_description": "Woven cotton fabric, unbleached, 180 GSM",
+    "hs_code": "5208.11.00.00.00",
+    "country_of_origin": "United Arab Emirates",
+    "package_count": 310,
+    "package_type": "Rolls",
+    "gross_weight_kg": 15500.0,
+    "net_weight_kg": 15190.0,
+    "volume_cbm": 58.0,
+    "container_numbers": [
+      "CMAU4453015"
+    ],
+    "seal_numbers": [
+      "LK4453001"
+    ],
+    "owner_contact": {
+      "name": "Deepa Krishnan",
+      "role": "Export documentation",
+      "email": "deepa@sharjahtextile.ae",
+      "phone": "+971 52 445 3120"
+    },
+    "expected_findings": [
+      {
+        "rule": "R-LC latest_shipment_date",
+        "document": "draft_bl",
+        "description": "Shipped-on-board date is after the letter of credit's latest shipment date. This is the single most common LC discrepancy."
+      },
+      {
+        "rule": "R2 shipper_name",
+        "document": "certificate_of_origin",
+        "description": "Certificate of origin names 'Sharjah Textile Mill LLC' (singular Mill)."
+      }
+    ],
+    "is_control_clean": false
+  },
+  {
+    "job_no": "MRS-4448",
+    "customer": "Al Futtaim Building Materials LLC",
+    "direction": "import",
+    "mode": "FCL",
+    "carrier": "COSCO Shipping Lines",
+    "scac": "COSU",
+    "booking_no": "COSU6244801",
+    "vessel": "COSCO SHIPPING ARIES",
+    "voyage": "047W",
+    "pol": "Ningbo",
+    "pol_code": "CNNGB",
+    "pod": "Jebel Ali",
+    "pod_code": "AEJEA",
+    "etd": "2026-09-01",
+    "eta": "2026-09-21",
+    "si_cutoff": "2026-08-30 10:00",
+    "vgm_cutoff": "2026-08-29 14:00",
+    "cy_cutoff": "2026-08-31 08:00",
+    "incoterm": "FOB",
+    "currency": "USD",
+    "shipper_name": "Ningbo Hardware Export Co., Ltd",
+    "consignee_name": "Al Futtaim Building Materials LLC",
+    "goods_description": "Galvanised steel scaffolding couplers",
+    "hs_code": "7308.40.00.00.00",
+    "country_of_origin": "China",
+    "package_count": 640,
+    "package_type": "Pallets",
+    "gross_weight_kg": 27800.0,
+    "net_weight_kg": 27200.0,
+    "volume_cbm": 62.0,
+    "container_numbers": [
+      "CSNU4448014",
+      "COSU7120441"
+    ],
+    "seal_numbers": [
+      "CN4448001",
+      "CN4448002"
+    ],
+    "owner_contact": {
+      "name": "Anand Pillai",
+      "role": "Import coordinator",
+      "email": "anand.pillai@afbm.ae",
+      "phone": "+971 50 444 8120"
+    },
+    "expected_findings": [
+      {
+        "rule": "R5 package_count",
+        "document": "arrival_notice",
+        "description": "Arrival notice states 604 pallets against 640 on the B/L \u2014 a transposition."
+      },
+      {
+        "rule": "R6 gross_weight",
+        "document": "packing_list",
+        "description": "Packing list gross 27,240 kg vs 27,800 kg on invoice and B/L \u2014 2.0%, outside tolerance."
+      }
+    ],
+    "is_control_clean": false
+  }
+]

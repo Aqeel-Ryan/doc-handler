@@ -1,6 +1,6 @@
 import { withTenant, type Tx } from '@marsa/db';
 import { DOC_TYPE_LABEL, type DocType } from '@marsa/kernel';
-import { queries, requirementsFor, type Deps } from '@marsa/module-consistency';
+import { queries, type Deps } from '@marsa/module-consistency';
 import { actorNames } from './visibility.ts';
 
 /**
@@ -10,8 +10,9 @@ import { actorNames } from './visibility.ts';
  *
  *   Needs you          open live problems due within 72 hours (or with no deadline) whose message has not
  *                      been approved or sent, plus documents waiting for a person to check them.
- *   Waiting on others  open problems whose message was approved (copy-and-send) or sent through MARSA.
- *   No open problems   active shipments with no open problem, nothing to check and nothing being read.
+ *   Waiting on others  open problems whose message was copied (to send it yourself) or sent through MARSA.
+ *   Clear today        shipments updated today (in the person's own time zone) that have no open problem,
+ *                      nothing to review and nothing being read. Older quiet shipments are not listed.
  */
 
 const docName = (t: string | null | undefined) => (t ? DOC_TYPE_LABEL[t as DocType] ?? t.replace(/_/g, ' ') : 'document').toLowerCase();
@@ -22,40 +23,36 @@ interface FindingRow {
   deadline_at: Date | null; owner_party_role: string; severity: string; evidence: Evidence[] | null;
 }
 
-/** "The invoice and the packing list don't agree" when the evidence names two documents; the rule title otherwise. */
+const list = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+
+/** The rule's own title (what differs) and, when the evidence names the documents, what each one says: "The commercial
+ *  invoice says 171 kg. The packing list says 176 kg." Every other document that shows a value is named, grouped by what it says. */
 export function plainProblem(f: Pick<FindingRow, 'title' | 'detail' | 'evidence' | 'rule_id'>): { title: string; text: string } {
   const ev = f.evidence ?? [];
   const subject = ev.find((e) => e.role === 'subject');
-  const other = ev.find((e) => e.role !== 'subject' && e.raw && e.docType !== subject?.docType);
-  if (subject?.raw && other?.raw) {
-    const a = docName(other.docType);
+  const others = ev.filter((e) => e.role !== 'subject' && e.raw && e.docType !== subject?.docType);
+  if (subject?.raw && others.length) {
     const b = docName(subject.docType);
-    return { title: `The ${a} and the ${b} don't agree`, text: `The ${a} says ${other.raw}. The ${b} says ${subject.raw}.` };
+    const byValue = new Map<string, string[]>();
+    for (const e of others) byValue.set(e.raw!, [...new Set([...(byValue.get(e.raw!) ?? []), docName(e.docType)])]);
+    const said = [...byValue].map(([raw, docs]) => `The ${list(docs)} ${docs.length > 1 ? 'say' : 'says'} ${raw}.`).join(' ');
+    return { title: f.title, text: `${said} The ${b} says ${subject.raw}.` };
   }
   return { title: f.title, text: f.detail };
 }
 
-const TASK_TITLE: Record<string, string> = {
-  classification_triage: 'What kind of document is this?',
-  extraction_review: 'Some values need a person to check them',
-  subtype_choice: 'Draft or final bill of lading?',
-  match_conflict: 'This document may be on the wrong shipment',
-  manual_verification: 'Please check this document',
-};
+export interface Activity { kind: 'copied' | 'sent'; at: Date; actor: string }
 
-/** Plain words for a review task. Stored technical reasons stay on the review screen behind "Show details". */
-function taskWords(kind: string, reason: string | null, message: string | null): { title: string; message: string } {
-  if (kind === 'extraction_review' && reason && (reason.startsWith('extraction_') || reason === 'ocr_unavailable')) {
-    return { title: "We couldn't read one document", message: 'MARSA could not read it. You can type the values in, or try reading it again.' };
-  }
-  if (kind === 'extraction_review') return { title: TASK_TITLE[kind]!, message: 'MARSA was not sure about some values. A person needs to confirm them.' };
-  if (kind === 'classification_triage') return { title: TASK_TITLE[kind]!, message: 'MARSA could not tell what kind of document this is.' };
-  return { title: TASK_TITLE[kind] ?? 'Please check this document', message: message ?? 'A person needs to look at this document.' };
+export const DEFAULT_TZ = 'Asia/Qatar';
+
+/** The zone is the person's own, saved from their browser; anything unknown falls back to Qatar time. */
+export function validZone(tz: string | null | undefined): string {
+  if (!tz) return DEFAULT_TZ;
+  try { new Intl.DateTimeFormat('en', { timeZone: tz }); return tz; } catch { return DEFAULT_TZ; }
 }
 
-export interface Activity { kind: 'approved' | 'sent'; at: Date; actor: string }
-
-export async function homeData(deps: Deps, tenantId: string, now: Date, actor: string | null) {
+export async function homeData(deps: Deps, tenantId: string, now: Date, actor: string | null, timezone?: string | null) {
+  const tz = validZone(timezone);
   const due = await queries.today(deps.db, tenantId, now);
   return withTenant(deps.db, tenantId, async (tx) => {
     const open = (await tx.query<FindingRow>(
@@ -69,13 +66,13 @@ export async function homeData(deps: Deps, tenantId: string, now: Date, actor: s
       const a = latest.get(f.id)!;
       const n = names.get(a.actor);
       const who = a.actor === actor ? 'You' : n && !n.unverified ? n.name : 'Someone on your team';
-      const when = fmtDate(a.at);
+      const when = fmtDate(a.at, tz);
       return {
         finding_id: f.id, shipment_id: f.shipment_id, shipment_reference: f.shipment_reference,
         title: `${plainProblem(f).title} · ${f.shipment_reference}`,
         text: a.kind === 'sent'
-          ? `${who} sent a message on ${when}. No reply yet.`
-          : `${who} approved a message on ${when}. The problem is still open.`,
+          ? `Sent on ${when}. No reply yet.`
+          : `${who === 'You' ? 'You' : who} copied this message on ${when}. The problem is still open.`,
         kind: a.kind, at: a.at,
       };
     });
@@ -88,38 +85,37 @@ export async function homeData(deps: Deps, tenantId: string, now: Date, actor: s
     const dueIds = new Set(due.map((f) => f.id));
     const later = open.filter((f) => !waitingIds.has(f.id) && !dueIds.has(f.id)).length;
 
-    const docs = (await tx.query(
-      `SELECT d.id AS document_id, d.shipment_id, s.reference AS shipment_reference, d.doc_type, v.filename,
-              array_agg(t.kind ORDER BY t.created_at) AS kinds, min(t.created_at) AS since,
-              (array_agg(t.reason->>'message' ORDER BY t.created_at))[1] AS message,
-              (array_agg(t.reason->>'reason' ORDER BY t.created_at))[1] AS reason
-       FROM review_task t JOIN document d ON d.id = t.document_id JOIN shipment s ON s.id = d.shipment_id
-       JOIN LATERAL (SELECT filename FROM document_version WHERE document_id = d.id ORDER BY version_no DESC LIMIT 1) v ON true
-       WHERE t.state = 'open' AND s.archived_at IS NULL
-       GROUP BY d.id, s.reference, v.filename ORDER BY min(t.created_at) DESC`)).rows.map((r) => ({
-      document_id: r.document_id, shipment_id: r.shipment_id, shipment_reference: r.shipment_reference, doc_type: r.doc_type,
-      filename: r.filename, kinds: r.kinds, since: r.since, ...taskWords(r.kinds[0], r.reason, r.message),
-    }));
+    // Review items: the document, what is unresolved and where, from what is stored (see lib/words.ts in the web app).
+    const docs = (await queries.reviewItems(deps.db, tenantId)).map((i) => ({ ...i, filename: i.filename, since: i.since }));
 
+    // Updated today = any activity on the shipment since local midnight: created, a document added, a problem
+    // closed or commented, a message sent or copied, mail linked, details edited, restored.
     const ships = (await tx.query(
-      `SELECT s.id, s.reference, s.direction, s.mode, s.origin_country, s.destination_country, s.is_free_zone, s.created_at,
+      `SELECT s.id, s.reference, s.created_at,
               (SELECT count(*)::int FROM document d WHERE d.shipment_id = s.id) AS documents,
               (SELECT count(*)::int FROM finding f WHERE f.shipment_id = s.id AND f.state = 'open' AND f.mode = 'live') AS open_findings,
               (SELECT count(*)::int FROM review_task t JOIN document d ON d.id = t.document_id WHERE d.shipment_id = s.id AND t.state = 'open') AS open_tasks,
-              (SELECT count(*)::int FROM document d WHERE d.shipment_id = s.id AND d.status IN ('received', 'extracting')) AS reading
+              (SELECT count(*)::int FROM document d WHERE d.shipment_id = s.id AND d.status IN ('received', 'extracting')) AS reading,
+              GREATEST(
+                s.created_at,
+                (SELECT max(v.created_at) FROM document d JOIN document_version v ON v.document_id = d.id WHERE d.shipment_id = s.id),
+                (SELECT max(f.closed_at) FROM finding f WHERE f.shipment_id = s.id),
+                (SELECT max(o.sent_at) FROM outbound_message o WHERE o.shipment_id = s.id AND o.status = 'sent'),
+                (SELECT max(l.linked_at) FROM mail_link l WHERE l.shipment_id = s.id),
+                (SELECT max(a.at) FROM audit_entry a WHERE a.entity = 'shipment' AND a.entity_id = s.id::text
+                   AND a.action IN ('shipment.updated', 'shipment.created', 'shipment.unarchived', 'shipment.restored_after_delete')),
+                (SELECT max(a.at) FROM audit_entry a JOIN finding f ON a.entity = 'finding' AND a.entity_id = f.id::text WHERE f.shipment_id = s.id)
+              ) AS last_activity
        FROM shipment s WHERE s.archived_at IS NULL AND NOT s.is_retrospective ORDER BY s.created_at DESC`)).rows;
-    const noProblems = [];
-    for (const s of ships.filter((x) => !x.open_findings && !x.open_tasks && !x.reading)) {
-      const reqs = await requirementsFor(tx, tenantId, s);
-      noProblems.push({
-        id: s.id, reference: s.reference, documents: s.documents,
-        note: !s.documents ? 'No documents yet' : reqs && reqs.length ? null : 'Required documents not checked',
-      });
+    const dayStart = (await tx.query(`SELECT (date_trunc('day', $1::timestamptz AT TIME ZONE $2) AT TIME ZONE $2) AS t`, [now, tz])).rows[0].t as Date;
+    const clearToday = [];
+    for (const s of ships.filter((x) => !x.open_findings && !x.open_tasks && !x.reading && new Date(x.last_activity) >= dayStart)) {
+      clearToday.push({ id: s.id, reference: s.reference, documents: s.documents, updated_at: s.last_activity });
     }
 
     return {
-      problems, later, documents: docs, waiting, noProblems,
-      counts: { needYou: problems.length + docs.length, waiting: waiting.length, noProblems: noProblems.length, review: docs.length },
+      problems, later, documents: docs, waiting, clearToday, timezone: tz,
+      counts: { needYou: problems.length + docs.length, waiting: waiting.length, clearToday: clearToday.length, review: docs.length },
     };
   });
 }
@@ -130,18 +126,20 @@ async function latestMessageActivity(tx: Tx, findingIds: string[]): Promise<Map<
   if (!findingIds.length) return out;
   const approvals = (await tx.query(
     `SELECT DISTINCT ON (entity_id) entity_id, at, actor FROM audit_entry
-     WHERE entity = 'finding' AND action = 'draft.approved' AND entity_id = ANY($1) ORDER BY entity_id, at DESC`, [findingIds])).rows;
-  for (const a of approvals) out.set(a.entity_id, { kind: 'approved', at: a.at, actor: a.actor });
+     WHERE entity = 'finding' AND action IN ('draft.approved', 'draft.copied') AND entity_id = ANY($1) ORDER BY entity_id, at DESC`, [findingIds])).rows;
+  for (const a of approvals) out.set(a.entity_id, { kind: 'copied', at: a.at, actor: a.actor });
   {
     const sends = (await tx.query(
       `SELECT DISTINCT ON (finding_id) finding_id::text, sent_at AS at, created_by AS actor FROM outbound_message
        WHERE status = 'sent' AND replied_at IS NULL AND finding_id::text = ANY($1) ORDER BY finding_id, sent_at DESC`, [findingIds])).rows;
     for (const s of sends) {
       const prev = out.get(s.finding_id);
-      if (!prev || prev.at < s.at || prev.kind === 'approved') out.set(s.finding_id, { kind: 'sent', at: s.at, actor: s.actor });
+      // the later of a copy and a send wins
+      if (!prev || prev.at < s.at) out.set(s.finding_id, { kind: 'sent', at: s.at, actor: s.actor });
     }
   }
   return out;
 }
 
-const fmtDate = (d: Date) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'Asia/Qatar' }).format(new Date(d));
+/** "14 Oct 2026", in the person's own time zone. */
+const fmtDate = (d: Date, tz: string) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: tz }).format(new Date(d));

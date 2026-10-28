@@ -26,6 +26,7 @@ export const ROLE_DESCRIPTION: Record<Role, string> = {
 export const PERMISSIONS = [
   'shipment.view', 'shipment.create', 'document.upload', 'finding.resolve', 'message.draft', 'message.approve_send',
   'amounts.view', 'data.export', 'audit.view', 'settings.templates_rules', 'assignment.manage', 'team.manage', 'records.purge',
+  'shipment.archive', 'shipment.delete',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -54,7 +55,34 @@ export const MATRIX: Record<Permission, Record<Role, Grant>> = {
   'assignment.manage':        { owner: 'yes', manager: 'yes', documentation: 'yes', sales_manager: 'add_on_shipment', finance: 'no', viewer: 'no' },
   'team.manage':              { owner: 'yes', manager: 'no', documentation: 'no', sales_manager: 'no', finance: 'no', viewer: 'no' },
   'records.purge':            { owner: 'yes', manager: 'no', documentation: 'no', sales_manager: 'no', finance: 'no', viewer: 'no' },
+  // Archive and restore: Owner, Manager, Documentation. Delete: any signed-in person, on a shipment they can see,
+  // with a written reason (the route enforces the reason and the typed reference; every deletion tells the seniors).
+  'shipment.archive':         { owner: 'yes', manager: 'yes', documentation: 'yes', sales_manager: 'no', finance: 'no', viewer: 'no' },
+  'shipment.delete':          { owner: 'yes', manager: 'yes', documentation: 'yes', sales_manager: 'yes', finance: 'yes', viewer: 'yes' },
 };
+
+/**
+ * Seniority, used for who is told about a deletion and who may restore it: the Owner is above the Manager;
+ * the Manager is above Documentation, Sales manager, Finance and Viewer (which are level with each other).
+ */
+export const ROLE_RANK: Record<Role, number> = { owner: 3, manager: 2, documentation: 1, sales_manager: 1, finance: 1, viewer: 1 };
+
+export const isSeniorTo = (a: Role, b: Role): boolean => (ROLE_RANK[a] ?? 0) > (ROLE_RANK[b] ?? 0);
+
+/** Roles told when someone with `role` deletes a shipment: every role above it; when an Owner deletes, the other Owners. */
+export function rolesToNotify(role: Role): Role[] {
+  return ROLES.filter((r) => isSeniorTo(r, role) || (role === 'owner' && r === 'owner'));
+}
+
+/**
+ * May this person restore a deleted shipment? The person who deleted it, anyone senior to them, and (an Owner's
+ * deletion having no one above) the other Owners.
+ */
+export function canRestoreDeleted(restorer: { userId: string; role: Role }, deleted: { byUserId: string | null; byRole: Role | null }): boolean {
+  if (deleted.byUserId && restorer.userId === deleted.byUserId) return true;
+  if (!deleted.byRole) return restorer.role === 'owner';
+  return isSeniorTo(restorer.role, deleted.byRole) || (deleted.byRole === 'owner' && restorer.role === 'owner');
+}
 
 /** Default shipment scope by role: Sales managers see shipments they are on; everyone else sees all. */
 export const DEFAULT_SCOPE: Record<Role, 'all' | 'assigned'> = {

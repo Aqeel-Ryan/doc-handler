@@ -1,13 +1,15 @@
 import { notFound } from 'next/navigation';
 import { api, me as getMe, t } from '@/lib/api';
-import type { ShipmentFile } from '@/lib/types';
+import type { ReviewItemData, ShipmentFile } from '@/lib/types';
 import { ProvenanceProvider } from '@/components/Provenance';
 import { Workbench } from '@/components/Workbench';
 import { FindingPanel } from '@/components/shipment/FindingPanel';
+import { backLabel, safeFrom } from '@/lib/words';
+import { itemHref, parseWalk, scopeQuery } from '@/lib/walk';
 
-export default async function ReviewDocument({ params, searchParams }: { params: Promise<{ documentId: string }>; searchParams: Promise<{ field?: string }> }) {
+export default async function ReviewDocument({ params, searchParams }: { params: Promise<{ documentId: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   const { documentId } = await params;
-  const { field } = await searchParams;
+  const sp = await searchParams;
   const d = await t();
   const me = await getMe();
   const can = (p: string) => !!me?.permissions.includes(p);
@@ -18,8 +20,19 @@ export default async function ReviewDocument({ params, searchParams }: { params:
     if ((e as { status?: number }).status === 404) notFound();
     throw e;
   }
-  // Findings this document is part of: the one it disagrees on, or as evidence for another.
   const shipmentId = (data.document as unknown as { shipment_id: string }).shipment_id;
+  // Where this screen was reached from. A direct link behaves as a walk of just this document, back to its shipment.
+  const walk = parseWalk(sp.scope ? sp : { ...sp, scope: 'doc', from: `/shipments/${shipmentId}` }, (s) => safeFrom(s, `/shipments/${shipmentId}`));
+  const open = await api<ReviewItemData[]>(`/review-items${scopeQuery(walk, documentId)}`);
+  const item = open.find((i) => i.document_id === documentId) ?? null;
+  const here = walk.seen.filter((x) => x !== documentId);
+  const others = open.filter((i) => i.document_id !== documentId && !here.includes(i.document_id));
+  const prev = here[here.length - 1];
+  const back = prev
+    ? { href: itemHref(prev, { ...walk, seen: here.slice(0, -1), skip: walk.skip.filter((x) => x !== prev) }), label: 'Back' }
+    : { href: walk.from, label: backLabel(walk.from) };
+
+  // Findings this document is part of: the one it disagrees on, or as evidence for another.
   const file = await api<ShipmentFile>(`/shipments/${shipmentId}`);
   const findings = file.findings.filter((f) =>
     f.subject_document_id === documentId || (f.evidence ?? []).some((e) => e.documentId === documentId));
@@ -33,5 +46,11 @@ export default async function ReviewDocument({ params, searchParams }: { params:
     </ProvenanceProvider>
   );
 
-  return <Workbench key={JSON.stringify(data.fields.map((f) => f.id))} data={data} d={d} focusField={field} aside={problems} />;
+  return (
+    <Workbench
+      key={JSON.stringify([documentId, data.fields.map((f) => f.id), item?.tasks.map((t) => t.id)])}
+      data={data} d={d} focusField={sp.field} aside={problems}
+      review={{ walk: { ...walk, seen: here }, index: here.length + 1, total: here.length + 1 + others.length, back, item }}
+    />
+  );
 }

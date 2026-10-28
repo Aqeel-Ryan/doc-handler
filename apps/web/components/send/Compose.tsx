@@ -1,127 +1,111 @@
 'use client';
 import Link from 'next/link';
-import { useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useMemo, useState } from 'react';
+import { fmtBytes } from '@/lib/addresses';
 import { apiFetch, errorText } from '@/lib/client';
+import { withMsg } from '@/lib/flash';
+import { DOC_LABEL } from '@/lib/format';
+import { AddressChips } from './AddressChips';
+import { SendDialog } from './SendDialog';
 import { Icon } from '../ui';
 
 export interface ComposeData {
-  finding_id: string; shipment_id: string; reference: string; title: string; to: string[]; to_name: string | null; subject: string; body: string;
-  sandbox: boolean; sandbox_to: string | null; mailbox: { address: string; status: string; send_allowed: boolean; send_paused: boolean } | null;
+  finding_id: string; shipment_id: string; reference: string; title: string; to: string[]; cc: string[]; bcc: string[]; to_name: string | null;
+  subject: string; body: string; attachment_ids: string[]; saved: boolean; saved_at: string | null; mailbox_id: string | null;
+  sandbox: boolean; sandbox_to: string | null; can_send: boolean;
+  mailboxes: Array<{ id: string; address: string; provider: string; status: string; can_send: boolean }>;
+  documents: Array<{ id: string; doc_type: string | null; filename: string; size_bytes: number }>;
+  max_attachment_bytes: number;
 }
-interface Prepared {
-  id: string; content_hash: string; from: string; to: string[]; cc: string[]; subject: string; body: string; attachments: string[];
-  sandbox: boolean; delivered_to: string[]; delivered_cc: string[]; delivered_subject: string; new_recipients: string[];
-}
-
-const split = (s: string) => s.split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean);
 
 /**
- * Write → review (exactly what will be sent) → Send now. One message at a time; editing goes back to
- * writing and the confirmation starts again. MARSA never sends by itself.
+ * The compose form: From (the person's connected mailbox; a picker when there is more than one), To, Cc, Bcc,
+ * Subject, Body and Attachments from this shipment's documents. Save keeps the draft. Send opens the one
+ * confirmation dialog. Nothing goes out until the person presses Send in that dialog.
  */
-export function Compose({ c }: { c: ComposeData }) {
-  const [to, setTo] = useState(c.to.join(', '));
-  const [cc, setCc] = useState('');
+export function Compose({ c, back }: { c: ComposeData; back: string }) {
+  const router = useRouter();
+  const sendable = c.mailboxes.filter((m) => m.can_send);
+  const [mailboxId, setMailboxId] = useState(c.mailbox_id && sendable.some((m) => m.id === c.mailbox_id) ? c.mailbox_id : sendable[0]?.id ?? '');
+  const [to, setTo] = useState(c.to);
+  const [cc, setCc] = useState(c.cc);
+  const [bcc, setBcc] = useState(c.bcc);
   const [subject, setSubject] = useState(c.subject);
   const [body, setBody] = useState(c.body);
-  const [prepared, setPrepared] = useState<Prepared | null>(null);
-  const [ack, setAck] = useState(false);
+  const [picked, setPicked] = useState<string[]>(c.attachment_ids);
+  const [dialog, setDialog] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const [done, setDone] = useState<{ delivered_to: string[]; sandbox: boolean } | null>(null);
-  const key = useRef<string | null>(null);
+  const [savedAt, setSavedAt] = useState<string | null>(c.saved_at);
 
-  if (!c.mailbox || c.mailbox.status !== 'connected' || !c.mailbox.send_allowed) {
-    return (
-      <div className="form-stack">
-        <p style={{ margin: 0 }}>To send from MARSA, connect your mailbox and allow MARSA to send from it.</p>
-        <div><Link className="button primary" href="/account#mailbox">Go to Your email</Link></div>
-        <p className="secondary" style={{ margin: 0 }}>Or copy the message and send it yourself: approve it on the shipment, then press Copy text.</p>
-      </div>
-    );
-  }
-  if (done) {
-    return (
-      <div className="notice ok" role="status">
-        Sent{done.sandbox ? ` (Sandbox): delivered to ${done.delivered_to.join(', ')} only, not to the customer` : ` to ${done.delivered_to.join(', ')}`}.{' '}
-        <Link href={`/shipments/${c.shipment_id}`}>Back to {c.reference}</Link>
-      </div>
-    );
-  }
+  const total = useMemo(() => c.documents.filter((d) => picked.includes(d.id)).reduce((n, d) => n + d.size_bytes, 0), [c.documents, picked]);
+  const over = total > c.max_attachment_bytes;
+  const noMailbox = sendable.length === 0;
 
-  async function review() {
-    setErr(null);
-    if (!split(to).length) return setErr('Add at least one recipient.');
-    setBusy(true);
-    key.current = crypto.randomUUID();
-    const r = await apiFetch('/messages/prepare', {
-      method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ finding_id: c.finding_id, to: split(to), cc: split(cc), subject, body, idempotency_key: key.current }),
-    });
-    setBusy(false);
-    if (!r.ok) return setErr(await errorText(r));
-    setPrepared(await r.json());
-    setAck(false);
-  }
-
-  async function send() {
-    if (!prepared) return;
+  const payload = () => ({ mailbox_id: mailboxId || null, to, cc, bcc, subject, body, attachment_ids: picked });
+  async function save(): Promise<boolean> {
     setBusy(true);
     setErr(null);
-    const r = await apiFetch(`/messages/${prepared.id}/send`, {
-      method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ content_hash: prepared.content_hash, acknowledge_new_recipients: ack }),
-    });
+    const r = await apiFetch(`/findings/${c.finding_id}/message-draft`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload()) });
     setBusy(false);
-    if (!r.ok) return setErr(await errorText(r));
-    const b = await r.json();
-    setDone({ delivered_to: b.delivered_to, sandbox: b.sandbox });
+    if (!r.ok) { setErr(await errorText(r)); return false; }
+    setSavedAt((await r.json()).saved_at);
+    return true;
   }
-
-  if (prepared) {
-    return (
-      <div className="form-stack">
-        <h2 className="card-title">Check before sending</h2>
-        <dl className="confirm-grid">
-          <dt>From</dt><dd>{prepared.from}</dd>
-          <dt>To</dt><dd>{prepared.to.join(', ')}</dd>
-          {prepared.cc.length > 0 && <><dt>Cc</dt><dd>{prepared.cc.join(', ')}</dd></>}
-          <dt>Subject</dt><dd>{prepared.subject}</dd>
-          <dt>Attachments</dt><dd>None</dd>
-        </dl>
-        <pre className="mail-preview">{prepared.body}</pre>
-        {prepared.sandbox && (
-          <p className="banner sandbox" style={{ margin: 0, borderRadius: 12 }}><Icon name="alert" />Sandbox: this goes to {prepared.delivered_to.join(', ')} only, as “{prepared.delivered_subject}”. The customer gets nothing.</p>
-        )}
-        {prepared.new_recipients.length > 0 && (
-          <div className="notice" role="alert">
-            <p style={{ margin: '0 0 6px' }}><b>New recipient{prepared.new_recipients.length > 1 ? 's' : ''}:</b> {prepared.new_recipients.join(', ')} {prepared.new_recipients.length > 1 ? 'have' : 'has'} never appeared on this shipment.</p>
-            <label className="check-row"><input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} />Yes, send to {prepared.new_recipients.length > 1 ? 'them' : 'this address'}.</label>
-          </div>
-        )}
-        {err && <p className="form-error" role="alert">{err}</p>}
-        <div className="actions">
-          <button className="button primary" disabled={busy || (prepared.new_recipients.length > 0 && !ack)} onClick={send}><Icon name="send" />{busy ? 'Sending…' : 'Send now'}</button>
-          <button className="button" disabled={busy} onClick={() => { setPrepared(null); setErr(null); }}>Edit</button>
-        </div>
-      </div>
-    );
+  function openSend() {
+    setErr(null);
+    if (!to.length) return setErr('Add at least one recipient in To.');
+    if (!subject.trim()) return setErr('Add a subject.');
+    if (!body.trim()) return setErr('Write the message.');
+    if (over) return setErr(`The attachments are ${fmtBytes(total)}; the limit is ${fmtBytes(c.max_attachment_bytes)}. Remove one.`);
+    setDialog(true);
   }
 
   return (
-    <form className="form-stack" onSubmit={(e) => { e.preventDefault(); review(); }}>
+    <form className="form-stack" noValidate onSubmit={(e) => { e.preventDefault(); openSend(); }}>
       {c.sandbox && <p className="banner sandbox" style={{ margin: 0, borderRadius: 12 }}><Icon name="alert" />Sandbox: messages go to you, not to customers.</p>}
-      <p className="secondary" style={{ margin: 0 }}>From <b>{c.mailbox.address}</b>{c.to_name ? ` · to ${c.to_name}` : ''}</p>
-      <label className="field"><span>To</span><input className="input" value={to} onChange={(e) => setTo(e.target.value)} placeholder="name@company.com" />
-        {!c.to.length && <span className="hint-text">No email address on file for {c.to_name ?? 'this party'}. Type it in.</span>}</label>
-      <label className="field"><span>Cc (optional)</span><input className="input" value={cc} onChange={(e) => setCc(e.target.value)} /></label>
-      <label className="field"><span>Subject</span><input className="input" value={subject} onChange={(e) => setSubject(e.target.value)} /></label>
+      <div className="field">
+        <span className="field-label" id="from-label">From</span>
+        {sendable.length > 1 ? (
+          <select className="input" aria-labelledby="from-label" value={mailboxId} onChange={(e) => setMailboxId(e.target.value)}>
+            {sendable.map((m) => <option key={m.id} value={m.id}>{m.address}</option>)}
+          </select>
+        ) : sendable[0] ? <div className="input static" aria-labelledby="from-label">{sendable[0].address}</div> : (
+          <p className="notice" style={{ margin: 0 }}>Connect a mailbox in Account to send from MARSA. <Link href="/account#mailbox">Go to Account</Link></p>
+        )}
+      </div>
+      <AddressChips label="To" value={to} onChange={setTo} required />
+      {c.to.length === 0 && to.length === 0 && <span className="hint-text">No email address on file for {c.to_name ?? 'this party'}. Type it in.</span>}
+      <AddressChips label="Cc" value={cc} onChange={setCc} />
+      <AddressChips label="Bcc" value={bcc} onChange={setBcc} />
+      <label className="field"><span>Subject</span><input className="input" value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={300} /></label>
       <label className="field"><span>Message</span><textarea value={body} onChange={(e) => setBody(e.target.value)} rows={10} dir="auto" /></label>
+
+      <fieldset className="field" style={{ border: 0, padding: 0, margin: 0 }}>
+        <legend className="field-label" style={{ marginBlockEnd: 6 }}>Attachments</legend>
+        {c.documents.length === 0 ? <p className="secondary" style={{ margin: 0 }}>This shipment has no documents yet.</p> : (
+          <div className="attach-list">
+            {c.documents.map((d) => (
+              <label key={d.id} className="check-row">
+                <input type="checkbox" checked={picked.includes(d.id)} onChange={(e) => setPicked(e.target.checked ? [...picked, d.id] : picked.filter((x) => x !== d.id))} />
+                <span>{d.doc_type ? `${DOC_LABEL[d.doc_type] ?? d.doc_type} · ` : ''}{d.filename} <span className="muted">({fmtBytes(d.size_bytes)})</span></span>
+              </label>
+            ))}
+          </div>
+        )}
+        <span className={`attach-meter ${over ? 'over' : ''}`} aria-live="polite">{picked.length ? `${picked.length} attached, ${fmtBytes(total)} of ${fmtBytes(c.max_attachment_bytes)}` : `Up to ${fmtBytes(c.max_attachment_bytes)} in total`}</span>
+      </fieldset>
+
       {err && <p className="form-error" role="alert">{err}</p>}
       <div className="actions">
-        <button className="button primary" type="submit" disabled={busy}>Review before sending</button>
-        <Link className="button" href={`/shipments/${c.shipment_id}#draft-${c.finding_id}`}>Cancel</Link>
+        <button className="button primary" type="submit" disabled={busy || noMailbox || !c.can_send} title={noMailbox ? 'Connect a mailbox in Account to send from MARSA' : undefined}><Icon name="send" />Send</button>
+        <button className="button" type="button" disabled={busy} onClick={async () => { if (await save()) router.push(withMsg(back, 'Draft saved.')); }}>Save</button>
+        <Link className="button" href={back}>Cancel</Link>
+        {savedAt && <span className="small muted" role="status">Draft saved</span>}
       </div>
+      {noMailbox && <p className="small muted" style={{ margin: 0 }}>Connect a mailbox in Account to send from MARSA. Save and Copy still work.</p>}
+      {dialog && <SendDialog findingId={c.finding_id} shipmentId={c.shipment_id} form={payload()} backTo={back} onClose={() => setDialog(false)} />}
     </form>
   );
 }

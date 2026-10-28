@@ -9,8 +9,9 @@ import { Icon, type IconName } from './ui';
 
 
 /** White sidebar: brand, New shipment, Today, Review, All shipments, Help, the tour box and the user menu. */
-export function Sidebar({ me, counts, lang }: { me: Me | null; counts: { today: number; review: number }; lang: 'en' | 'ar' }) {
+export function Sidebar({ me, counts, lang }: { me: Me | null; counts: { today: number; review: number; alerts: number }; lang: 'en' | 'ar' }) {
   const path = usePathname();
+  const router = useRouter();
   const can = (p: string) => !!me?.permissions.includes(p);
   const link = (href: string, label: string, icon: IconName, count?: number) => {
     const current = href === '/shipments' ? path === '/shipments' || path.startsWith('/shipments/') : path.startsWith(href);
@@ -18,7 +19,7 @@ export function Sidebar({ me, counts, lang }: { me: Me | null; counts: { today: 
       <Link href={href} className="side-link" aria-current={current ? 'page' : undefined}>
         <Icon name={icon} />
         <span>{label}</span>
-        {count ? <span className="badge" aria-label={`${count} waiting`}>{count}</span> : null}
+        {count ? <span className="badge" aria-label={`${count} ${label === 'Alerts' ? 'unread' : 'waiting'}`}>{count}</span> : null}
       </Link>
     );
   };
@@ -31,11 +32,16 @@ export function Sidebar({ me, counts, lang }: { me: Me | null; counts: { today: 
       <div className="side-nav">
         {link('/today', 'Today', 'today', counts.today)}
         {link('/review', 'Review', 'eye', counts.review)}
+        {link('/alerts', 'Alerts', 'bell', counts.alerts)}
         {link('/shipments', 'All shipments', 'box')}
         {link('/help', 'Help', 'help')}
       </div>
-      {can('shipment.create') && (
+      {can('shipment.create') && !me?.user?.tour_hidden_at && (
         <div className="tour-box">
+          <button className="tour-close" aria-label="Close this box" onClick={async () => {
+            await apiFetch('/auth/tour', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ hidden: true }) });
+            router.refresh();
+          }}><Icon name="x" size={18} /></button>
           <b>New here?</b>
           <span>A short walk-through shows you how to add a shipment and what MARSA checks.</span>
           <Link href="/guided" className="button" onClick={() => apiFetch('/auth/onboarding', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ done: false }) })}>Take the 2-minute tour</Link>

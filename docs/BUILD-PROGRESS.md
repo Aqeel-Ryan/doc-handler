@@ -196,3 +196,99 @@ pnpm test:golden               # golden corpus; only when asked
 - Stuck documents: at most 3 automatic tries (`READ_SWEEP_MAX_ATTEMPTS`), 10 minutes apart, then "Needs a person to check" with a review item (migration 0013, additive).
 - `docs/SETUP.md`, followed end to end in a fresh clone with its own Docker volumes.
 - `next build` passes. `tooling/e2e.ts`: 25 of 26 passed. "First visit opens the guided first shipment" fails only because Sales A finished the walkthrough in an earlier run (the redirect works for a new account). The e2e Finance account was deactivated.
+
+## Zoho Mail and other IMAP/SMTP hosts (run started 25 Oct 2026)
+
+Branch `phase-1`, local commits only. Scope: Zoho first, then any host with IMAP/SMTP and a password or app password. Nothing for Outlook/Microsoft, forwarding addresses, AI suggestions or Google (the Google connector's behaviour is unchanged; its 13 + 14 tests pass as before).
+
+| Slice | State |
+|---|---|
+| Z1 IMAP/SMTP connector | done (local; live Zoho at Gate Z) |
+| Z2 Sending | done (local; live Zoho at Gate Z) |
+| Z3 Tests | done |
+| Z4 Docs | done |
+| Gate Z live Zoho check | waiting for the live run |
+
+### Z1 (backend)
+
+- `MAIL_TOKEN_KEY` was missing from `.env`: generated (32 random bytes) and written there without printing it. Tests never use it: `tooling/vitest.setup.ts` blanks it and each test makes its own.
+- Migration `0014_imap_mailbox.sql` (backup `backups/marsa-before-0014-*.dump`): mailbox gets IMAP/SMTP host, port, security (`tls`/`starttls`), username, `password_ciphertext` (AES-256-GCM, MAIL_TOKEN_KEY, same format as Google tokens), preset, `save_sent_copy` (default on), `sent_folder`, `status_reason`; the provider and mail source checks widened to include `imap`; `outbound_message.sent_copy` and `in_reply_to`. Rollback `packages/db/rollback/0014_imap_mailbox.down.sql`.
+- Shared modules, moved out of the Google code without changing it: `secret.ts` (the encryption Google already used), `mailbox-core.ts` (read gate, back-off, pause, browser-safe fields). `connector.ts`: one `MailConnector` interface (connect, preview/dry run, start, sync, pause, disconnect, status, Unmatched), implemented by `googleConnector` (wraps the existing functions) and `imapConnector`. Sending is deliberately outside it (see Z2).
+- `imap.ts`: a small IMAP client written for MARSA so every command passes one door, `assertImapCommandAllowed()`, before anything is sent: CAPABILITY, NOOP, LOGIN, LIST, EXAMINE, STATUS, UID SEARCH, UID FETCH (only UID, FLAGS, INTERNALDATE, RFC822.SIZE, BODY.PEEK[…]), LOGOUT, STARTTLS before login, and APPEND only to the Sent folder from the send path of a mailbox that allowed sending. TLS required (implicit or STARTTLS; a server without STARTTLS is refused), TLS 1.2+, certificate always checked against the typed name; no option to turn checks off (`MAIL_EXTRA_CA` adds a trusted CA outside production, for local servers and tests).
+- `net-guard.ts`: in production every resolved address of a host is checked; private, loopback, link-local, CGNAT, multicast, reserved, documentation, IPv4-in-IPv6 and cloud-metadata (169.254.169.254, fd00:ec2::254, 100.100.100.200, metadata.google.internal) are refused, and the connection is pinned to the checked address. Applies to IMAP, SMTP and the autoconfig lookups. In production the form also accepts only ports 993, 143, 465, 587, 2525. Test connection is limited to 10 per person per 10 minutes.
+- `imap-sync.ts`: connect (tests the sign-in, then saves; the person's email becomes verified), dry run (INBOX, last 14 days, stores nothing), Start (shared), sync (INBOX only; cursor = last UID, `cursor_validity` = UIDVALIDITY; a change re-reads from the window start, de-duplicated by Message-ID hash and the upload path's content hash; window compared at INTERNALDATE's one-second precision; daily attachment cap; back-off 1→60 min; wrong password / IMAP off / certificate → "Reconnect needed" at once; 5 failures in a row → "Reconnect needed"), Unmatched list (live, hashes only), manual link, disconnect (deletes the stored password).
+- `autoconfig.ts`: presets (Zoho personal/free org `imap.zoho.com:993`, `smtp.zoho.com:465|587`; Zoho paid org `imappro.zoho.com:993`, `smtppro.zoho.com:465|587`; other Zoho region; other host). Provider detection by MX, prefill by draft-ietf-mailmaint-autoconfig-06 and RFC 6186/8314 SRV (lookups and sources listed in the file and in Assumptions below).
+- API `apps/api/src/imap-mailbox.ts`: `POST /mail/imap/detect`, `POST /mail/imap/connect` (Test connection), `POST /mailboxes/:id/retest` (Try again), `POST /mailboxes/:id/allow-send`, `POST /mailboxes/:id/sent-copy`. Problems come back as 400 with a plain message and a `reason` (auth, imap_disabled, certificate, unreachable, tls_required, blocked), never an error page. Existing routes (preview, unmatched, link, pause, disconnect) now go through the mailbox's connector.
+- Worker: reads Google and IMAP mailboxes every `MAIL_SYNC_SECONDS` (120) when MAIL_TOKEN_KEY is set; Google ones only when Google is set up. Polling, not IDLE (see Assumptions).
+- Libraries (all permissive, all versions published at least two weeks before use): `nodemailer` 10.0.16 (MIT-0, SMTP client); test only: `smtp-server` 3.19.17 (MIT-0, fake SMTP), `selfsigned` 5.5.0 (MIT, test certificates), `@types/nodemailer` 8.0.2, `@types/smtp-server` 3.5.13 (MIT). No maintained in-process IMAP server library exists (hoodiecrow is unmaintained, WildDuck needs MongoDB), so `packages/mail/test/fake-imap.ts` is our own; it behaves like a real server where it matters (SELECT + BODY[] marks \Seen).
+
+### Z2 (backend)
+
+- "Allow MARSA to send from this mailbox" for IMAP is MARSA's own consent: it tests the SMTP sign-in (nothing sent), finds the Sent folder, audits `mailbox.send_allowed`. Owner of the mailbox only.
+- `send.ts`: everything before delivery is the existing flow (confirm screen, content hash, idempotency, 20 per hour, pause, Sandbox to the Owner with "[SANDBOX]", new-recipient tick, timeline record). Delivery for IMAP: our own MIME and Message-ID (on the mailbox's domain), From = the mailbox address, In-Reply-To/References on a follow-up for the same finding (earlier sends and their replies, in the order MARSA received them), SMTP through `@marsa/mail/send` (`send-door.ts`, not exported from the package index; only the Send route imports it), then "Save a copy in Sent" (per mailbox, default on: APPEND to the SPECIAL-USE \Sent folder, else Sent / Sent Items / Sent Mail / Sent Messages / INBOX.Sent, marked \Seen; a failed copy never fails the send; recorded as `sent_copy`).
+- Reply detection: the existing hook, fed by the IMAP read path; In-Reply-To/References matched against our recorded Message-IDs.
+
+### Z3 (tests so far)
+
+- `packages/mail/test/imap.unit.test.ts` (79): every whitelisted command allowed, 28 forbidden ones refused (SELECT, STORE, EXPUNGE, COPY, MOVE, IDLE, ID, ENABLE, AUTHENTICATE, FETCH BODY[]/RFC822…), APPEND only to the named Sent folder; SSRF addresses (17 blocked, 3 public allowed), production-only refusal including mixed DNS answers and metadata names; autoconfig parsing (plain servers ignored, placeholders); MX patterns; detection for Microsoft 365, Google (set up or not), Zoho personal/org/EU, autoconfig, well-known, ISPDB, MX domain, SRV; the client against the fake: EXAMINE + BODY.PEEK leave flags unchanged, a forbidden command never reaches the server, STARTTLS order and refusal, certificate from an untrusted CA or for another name refused before LOGIN, wrong password vs IMAP off, unreachable, non-ASCII password by literal.
+- `apps/api/test/imap.db.test.ts` (27): presets; Zoho detected from MX; Microsoft 365 refused; wrong password, IMAP off, bad certificate: plain states and nothing saved; SSRF guard in production (private, loopback, metadata; autoconfig fetch too); password encrypted and never returned; dry run stores nothing; window from Start; linked mail keeps only addresses, date, subject, Message-ID, matched reference, attachment list; PDF through the upload path as source=email; owner on the shipment; body never stored; only whitelisted commands used and no flag changed; UIDVALIDITY change without duplicates; daily cap; pause; Unmatched; changed password → Reconnect needed → Try again; server down → back-off → Reconnect needed after 5; allow-send sends nothing; Sandbox send (To the Owner, [SANDBOX], From the mailbox, our Message-ID, one copy in Sent marked \Seen); double click sends once; hash mismatch refused and audited; hourly cap; pause sending; reply detected, chase replied, attachment filed, follow-up answers the conversation; Save a copy off; APPEND only to Sent; disconnect deletes the password; a log capture over the whole file (with MAIL_DEBUG on) never contains the password.
+- `apps/api/test/connector-contract.ts` + `.db.test.ts`: the one contract suite, passed by both the IMAP and the Google connector (11 checks each).
+- `apps/api/test/no-auto-send.unit.test.ts`: SMTP `sendMail`, `appendTo` and `mayAppend: true` occur only in `send-door.ts`, imported only by the Send route, unreachable from the worker.
+- Found by the tests: `localhost` resolves to ::1 first on macOS (now IPv4 first); a mail arriving in the same second as Start was skipped (INTERNALDATE has whole seconds); the Google test relied on `.env` having no MAIL_TOKEN_KEY (testkit re-loads `.env`), now blanked in the test setup.
+
+### Z1/Z2 screens
+
+- `/mail/connect` (Connect a mailbox, or Mailbox settings when one is connected): email address first; on leaving the field MARSA looks up the domain's MX and either shows the Microsoft 365 / Google wording instead of the form, or picks the Zoho preset (personal for zoho.com/zohomail.com, paid organisation for a custom domain on mx.zoho.com, "another region" with a note naming the data centre otherwise) or fills the servers from autoconfig/SRV with where they came from and any server domain to check. Presets always editable; server, port, encryption (SSL/TLS or STARTTLS) for IMAP and SMTP; username follows the address until edited; app password masked with Show, never filled back (settings: "Leave empty to keep the saved one"). Zoho steps beside the form (below it on a phone): turn on IMAP Access, app password (Zoho Accounts → Security → App Passwords → Generate New Password, shown once, no spaces), organisation policy, Server Configuration Details for other regions; and what MARSA does and does not do. Test connection → the existing dry-run page → Start.
+- Account → Your email: "Connect Zoho or another mailbox" next to Connect Google (also when Google is not set up). For an IMAP mailbox: Reconnect needed shows the plain reason with **Try again** and **Change settings or app password**; "Allow MARSA to send from this mailbox" runs the SMTP check; **Save a copy in Sent** switch (with the folder name); Mailbox settings; after Disconnect, how to revoke the app password in Zoho. Settings → Connected mailboxes shows the provider.
+- Browser check `tooling/connect-check.ts` at 1360 and 390 px: 16 of 16 (no sideways scrolling, every control ≥ 44 px, password masked, four presets, zoho.com prefill, steps shown). Results `docs/design/built/connect-checks.md`, screenshots `connect-mailbox-1360.png`, `connect-mailbox-390.png`. It never presses Test connection.
+
+### Z4 (done)
+
+- `docs/ZOHO-AND-IMAP-SETUP.md`: turning on IMAP Access, the organisation policy, the app password (Zoho Accounts → Security → App Passwords → Generate New Password, shown once, no spaces; checked against Zoho's help pages on 25 Oct 2026), the presets and regions, what each error means, sending and Save a copy in Sent, what MARSA can and cannot see, pause / disconnect / revoking the app password, and technical details for an IT person.
+- `docs/WHAT-I-NEED-FROM-YOU.md` (2b: Zoho), `docs/PRE-DEPLOY-CHECKLIST.md` (14: MAIL_TOKEN_KEY now also encrypts app passwords, with a key rotation plan; 16: SSRF guard in production, no MAIL_EXTRA_CA; 17: Zoho region per customer; 18: Save a copy in Sent default; 19: autoconfig lookups send the domain to Mozilla's ISPDB; 20: test-connection rate limit per process).
+
+### Preparing the live Zoho check
+
+- Sandbox delivers to the Owner's address, and the seeded Owner is `owner@marsa.local` (cannot receive mail). `scripts/dev-set-email.ts` (development only, audited, keeps the password) gives the Owner the real Zoho address.
+- In Sandbox the message comes back to the sender's own inbox and the reply comes from the same address, which the reply hook ignored (it treated all mail from the mailbox itself as our own copy). For IMAP mailboxes only, a mail from the mailbox's own address now counts as a reply when it names a message we sent and is not that message itself (test added; Google keeps its rule).
+- `.env` has `LLM_MODE=live` and `OCR_MODE=live`. To keep this run free of calls to Anthropic or an OCR service, the dev servers for the live check run with `LLM_MODE=cassette OCR_MODE=cassette` (environment override; `.env` unchanged). The test PDF therefore goes to "enter the values by hand", so the shipment has no problem to write about: `scripts/dev-test-finding.ts` adds one problem titled "Test only: live mailbox check" (development only, audited) so a message can be drafted.
+- Tests after these changes: unit 498/498, db 179/179, lint and typecheck clean.
+
+## Local mail test server (27 Oct 2026)
+
+Branch `phase-1`, one local commit "Add removable local mail test module". Everything is in `tooling/mailtest/` (compose file, scripts, certificates, webmail config, own `package.json`, `GUIDE.md`, `RESULTS.md`, `REMOVE.md`). Outside it only the `mailtest:*` lines in the root `package.json` and this entry changed. Nothing under `apps/` or `packages/`, no `.env`, no main compose file.
+
+| Slice | State |
+|---|---|
+| L1 Server (docker-mailserver 15.1.0: Postfix + Dovecot; amd64 and arm64 images) | done |
+| L2 Local CA, server certificate (localhost, 127.0.0.1), `pnpm mailtest:dev` wrapper (NODE_EXTRA_CA_CERTS) | done |
+| L3 Roundcube webmail at http://127.0.0.1:8025 (certificate checked against the test CA) | done |
+| L4 Scripts: up, down, status, reset, credentials, dev, send, seed, recreate-mailbox, check | done |
+| L5 Self-check through Chrome + database: 51 of 51; server checks 18 of 18 | done (`tooling/mailtest/RESULTS.md`) |
+| L6 Guide | done (`tooling/mailtest/GUIDE.md`) |
+
+- Nothing needed from the user was skipped, so `docs/WHAT-I-NEED-FROM-YOU.md` is unchanged (it is outside the module).
+- No bug found in the connector or send flow. Oddities in existing code (not changed): the web sign-in answers 403 when opened as `127.0.0.1:3000` (use `localhost`); `classify.unit.test.ts` first PDF test times out at the default 5 s on this slow Intel Mac (passes with `--testTimeout=30000`); inline images are linked but not filed as documents.
+- This Mac is Intel (x86_64), not Apple Silicon. Both images are multi-arch, so Apple Silicon also works.
+- Tests before: lint and typecheck clean, unit 498/498 (with the longer timeout), db 179/179. After: see the isolation proof in the final report.
+
+## UI clean-up (27 Oct 2026)
+
+Branch `phase-1`, local commits. Design language unchanged (docs/design/). Before screenshots: `docs/design/built/before/`; after: `docs/design/built/after/`. Wording guide and every changed string: `docs/WORDING.md`.
+
+| Slice | State |
+|---|---|
+| U6 + U4 backend: confirming never blocks; HS format is problem R9; review items close properly | done (commit 8edddff) |
+| U8 backend: delete with reason, senior notices, restore, Recently deleted, 30-day removal, archive rights | done |
+| U3 + U5 backend: Clear today, saved time zone, tour box on the server; Bcc, attachments, saved draft, Copy | done |
+| Web: guided review, Today, compose and one send dialog, New shipment + inline edit, More menu, Recently deleted, wording | done |
+| Browser check (`tooling/ui-clean-check.ts`): 73 of 73 | done (`docs/design/built/ui-clean-checks.md`) |
+
+- **Root cause of the review loop:** saving re-parsed every confirmed value, and an HS code (or container number) the document prints in a form the parser refuses ("123", a typo'd container) made the whole save fail with a 400. Nothing was saved, the screen stayed, and the same item showed again. Confirming now records what the document says (value and a lenient normal form); the HS-code format check (digits, accepted lengths, existing chapter) runs after confirmation as rule R9 and creates a normal problem "HS code <code> on <document> has <n> digits; expected <m>". Also: "could not be checked" tasks for a confirmed value now close, and the screen advances to the next item instead of re-rendering the same one.
+- Migrations 0015 (time zone, tour box, deletion columns, notices, saved drafts, Bcc/attachments on sent messages) and 0016; rollbacks in `packages/db/rollback/`. Backup `backups/marsa-before-0015-*.dump`.
+- Rule R9.hs_code_format added (R4's content unchanged). `is_free_zone` (an existing column nobody could set) is now settable on New shipment and Edit.
+
+### Alerts (27 Oct 2026, replaces the Today notices)
+- Migration 0017: `user_notice` became `user_alert` (`dismissed_at` → `read_at`). Sidebar item **Alerts** below Review with an unread badge; page lists alerts newest first with who, what, when and reason, Unread/All filter, Mark as read, Mark all as read, and Restore while still possible. Read state is per person on the server. General list (`kind`), only deletion alerts exist. Alerts never appear on Today.
+- API: `GET /alerts?filter=unread|all`, `GET /alerts/count`, `POST /alerts/:id/read`, `POST /alerts/read-all`. Audit action for creating them: `shipment.deletion_alerted` (recipients recorded).
+- Tests: `apps/api/test/lifecycle.db.test.ts` 34 (alert hierarchy per role, ordering, counts, per-person read state, restore clears Unread); browser check 77 of 77.

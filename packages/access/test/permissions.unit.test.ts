@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { can, isCustomerRecipient, permissionsFor, ROLES, type Permission, type Principal, type Role } from '../src/index.ts';
+import { can, canRestoreDeleted, isCustomerRecipient, isSeniorTo, permissionsFor, rolesToNotify, ROLES, type Permission, type Principal, type Role } from '../src/index.ts';
 
 /**
  * The permission table from the build brief, copied here as text so the test is independent of the
@@ -18,6 +18,8 @@ settings.templates_rules | yes | templates only | no | no | no | no
 assignment.manage        | yes | yes | yes | add people only, on shipments they are on | no | no
 team.manage              | yes | no | no | no | no | no
 records.purge            | yes | no | no | no | no | no
+shipment.archive         | yes | yes | yes | no | no | no
+shipment.delete          | yes | yes | yes | yes | yes | yes
 `;
 const COLS: Role[] = ['owner', 'manager', 'documentation', 'sales_manager', 'finance', 'viewer'];
 const rows = BRIEF.trim().split('\n').map((l) => l.split('|').map((c) => c.trim()));
@@ -55,7 +57,7 @@ describe('can() matches the brief table, cell by cell', () => {
 
   it('the table covers every role and permission (amounts.view is defined but unenforced)', () => {
     expect(rows.map((r) => r[0]).sort()).toEqual(['assignment.manage', 'audit.view', 'data.export', 'document.upload', 'finding.resolve', 'message.approve_send',
-      'message.draft', 'records.purge', 'settings.templates_rules', 'shipment.create', 'shipment.view', 'team.manage']);
+      'message.draft', 'records.purge', 'settings.templates_rules', 'shipment.archive', 'shipment.create', 'shipment.delete', 'shipment.view', 'team.manage']);
     expect(ROLES).toEqual(COLS);
     for (const r of ROLES) expect(can(user(r), 'amounts.view')).toBe(true);
   });
@@ -76,9 +78,10 @@ describe('can() matches the brief table, cell by cell', () => {
     expect(can(svc, 'records.purge')).toBe(false);
   });
 
-  it('finance and viewer get no changing permission', () => {
+  // Deleting is the one change any person may make (with a written reason; seniors are told). Nothing else.
+  it('finance and viewer get no changing permission except deleting a shipment they can see', () => {
     for (const r of ['finance', 'viewer'] as const) {
-      expect(permissionsFor(user(r)).filter((p) => !['shipment.view', 'amounts.view', 'data.export', 'audit.view'].includes(p))).toEqual([]);
+      expect(permissionsFor(user(r)).filter((p) => !['shipment.view', 'amounts.view', 'data.export', 'audit.view', 'shipment.delete'].includes(p))).toEqual([]);
     }
   });
 
@@ -88,5 +91,36 @@ describe('can() matches the brief table, cell by cell', () => {
     expect(isCustomerRecipient('import', 'shipper')).toBe(false);
     expect(isCustomerRecipient(null, 'consignee')).toBe(false);
     expect(isCustomerRecipient('transit', 'consignee')).toBe(false);
+  });
+});
+
+describe('deletion hierarchy', () => {
+  it('Owner is above Manager; Manager is above the four others; those four are level', () => {
+    expect(isSeniorTo('owner', 'manager')).toBe(true);
+    for (const r of ['documentation', 'sales_manager', 'finance', 'viewer'] as const) {
+      expect(isSeniorTo('manager', r)).toBe(true);
+      expect(isSeniorTo('owner', r)).toBe(true);
+      expect(isSeniorTo(r, 'manager')).toBe(false);
+    }
+    expect(isSeniorTo('documentation', 'finance')).toBe(false);
+    expect(isSeniorTo('manager', 'manager')).toBe(false);
+  });
+
+  it('who is told when each role deletes', () => {
+    expect(rolesToNotify('owner')).toEqual(['owner']); // the other Owners (the route leaves the deleter out)
+    expect(rolesToNotify('manager')).toEqual(['owner']);
+    for (const r of ['documentation', 'sales_manager', 'finance', 'viewer'] as const) expect(rolesToNotify(r)).toEqual(['owner', 'manager']);
+  });
+
+  it('restore: the person who deleted it and anyone senior; Owners restore an Owner deletion', () => {
+    const del = (byRole: Role) => ({ byUserId: 'deleter', byRole });
+    expect(canRestoreDeleted({ userId: 'deleter', role: 'viewer' }, del('viewer'))).toBe(true);
+    expect(canRestoreDeleted({ userId: 'other', role: 'viewer' }, del('viewer'))).toBe(false);
+    expect(canRestoreDeleted({ userId: 'm', role: 'manager' }, del('finance'))).toBe(true);
+    expect(canRestoreDeleted({ userId: 'm', role: 'manager' }, del('manager'))).toBe(false);
+    expect(canRestoreDeleted({ userId: 'm', role: 'manager' }, del('owner'))).toBe(false);
+    expect(canRestoreDeleted({ userId: 'o', role: 'owner' }, del('manager'))).toBe(true);
+    expect(canRestoreDeleted({ userId: 'o2', role: 'owner' }, del('owner'))).toBe(true);
+    expect(canRestoreDeleted({ userId: 'x', role: 'documentation' }, del('finance'))).toBe(false);
   });
 });

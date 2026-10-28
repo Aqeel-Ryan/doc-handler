@@ -25,13 +25,13 @@ const notFound = () => new NotFoundException('Not found.');
 
 export async function visibleShipment(deps: Deps, req: AuthedRequest, id: string) {
   const s = await withTenant(deps.db, req.tenantId, async (tx) => (await tx.query(
-    `SELECT id, reference, direction, is_retrospective, archived_at FROM shipment WHERE id = $1`, [id])).rows[0]);
+    `SELECT id, reference, direction, is_retrospective, archived_at FROM shipment WHERE id = $1 AND deleted_at IS NULL`, [id])).rows[0]);
   if (!s) throw notFound();
   return s as { id: string; reference: string; direction: string | null; is_retrospective: boolean; archived_at: Date | null };
 }
 
 export async function visibleDocument(deps: Deps, req: AuthedRequest, id: string) {
-  const d = await withTenant(deps.db, req.tenantId, async (tx) => (await tx.query(`SELECT id, shipment_id FROM document WHERE id = $1`, [id])).rows[0]);
+  const d = await withTenant(deps.db, req.tenantId, async (tx) => (await tx.query(`SELECT d.id, d.shipment_id FROM document d JOIN shipment s ON s.id = d.shipment_id WHERE d.id = $1 AND s.deleted_at IS NULL`, [id])).rows[0]);
   if (!d) throw notFound();
   return d as { id: string; shipment_id: string };
 }
@@ -39,13 +39,13 @@ export async function visibleDocument(deps: Deps, req: AuthedRequest, id: string
 export async function visibleFinding(deps: Deps, req: AuthedRequest, id: string) {
   const f = await withTenant(deps.db, req.tenantId, async (tx) => (await tx.query(
     `SELECT f.id, f.shipment_id, f.owner_party_role, f.state, f.mode, s.direction, s.is_retrospective
-     FROM finding f JOIN shipment s ON s.id = f.shipment_id WHERE f.id = $1`, [id])).rows[0]);
+     FROM finding f JOIN shipment s ON s.id = f.shipment_id WHERE f.id = $1 AND s.deleted_at IS NULL`, [id])).rows[0]);
   if (!f) throw notFound();
   return f as { id: string; shipment_id: string; owner_party_role: string; state: string; mode: string; direction: string | null; is_retrospective: boolean };
 }
 
 export async function visibleTask(deps: Deps, req: AuthedRequest, id: string) {
-  const t = await withTenant(deps.db, req.tenantId, async (tx) => (await tx.query(`SELECT id, document_id FROM review_task WHERE id = $1`, [id])).rows[0]);
+  const t = await withTenant(deps.db, req.tenantId, async (tx) => (await tx.query(`SELECT t.id, t.document_id FROM review_task t JOIN document d ON d.id = t.document_id JOIN shipment s ON s.id = d.shipment_id WHERE t.id = $1 AND s.deleted_at IS NULL`, [id])).rows[0]);
   if (!t) throw notFound();
   return t as { id: string; document_id: string };
 }

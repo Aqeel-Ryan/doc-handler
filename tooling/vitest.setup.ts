@@ -28,6 +28,10 @@ if (process.env.MARSA_RECORD !== '1') {
   process.env.ANTHROPIC_API_KEY = '';
   delete process.env.GOOGLE_CLIENT_ID;
   delete process.env.GOOGLE_CLIENT_SECRET;
+  // Tests make their own mailbox key; the real one in .env is never used (or exposed) by a test.
+  // Blank rather than deleted: a later loadEnv() (testkit) never overwrites a variable that is set.
+  process.env.MAIL_TOKEN_KEY = '';
+  process.env.MAIL_EXTRA_CA = '';
   const realFetch = globalThis.fetch;
   const LOCAL = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
   globalThis.fetch = (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {

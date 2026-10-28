@@ -8,7 +8,9 @@ import { describe, expect, it } from 'vitest';
  *   - Gmail's send is called in exactly one place, the "Send now" route (apps/api/src/send.ts);
  *   - nothing reachable from the worker (which runs every scheduled and background job) or from the
  *     draft generator can reach that route or call send;
- *   - only the Send route ever creates an outgoing message.
+ *   - only the Send route ever creates an outgoing message;
+ *   - for IMAP mailboxes, SMTP delivery and the copy saved in Sent live behind '@marsa/mail/send', which
+ *     only the Send route imports (the worker cannot reach it).
  */
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const rel = (f: string) => path.relative(root, f);
@@ -71,6 +73,17 @@ describe('no code path from the draft generator or any scheduler can send', () =
       const r = [...reachable(entry)].map(rel);
       expect(r.some((f) => f.startsWith('packages/mail/') || f.startsWith('apps/'))).toBe(false);
     }
+  });
+
+  it('IMAP/SMTP: SMTP delivery and the Sent-folder copy exist only in the send door, which only the Send route imports', () => {
+    expect(all.filter((f) => /\.sendMail\(/.test(text.get(f)!)).map(rel)).toEqual(['packages/mail/src/send-door.ts']);
+    expect(all.filter((f) => /\.appendTo\(/.test(text.get(f)!)).map(rel)).toEqual(['packages/mail/src/send-door.ts']);
+    expect(all.filter((f) => /mayAppend:\s*true/.test(text.get(f)!)).map(rel)).toEqual(['packages/mail/src/send-door.ts']);
+    expect(all.filter((f) => /from\s+['"](?:@marsa\/mail\/send|[^'"]*send-door\.ts)['"]/.test(text.get(f)!)).map(rel)).toEqual(['apps/api/src/send.ts']);
+    expect(text.get(path.join(root, 'packages/mail/src/index.ts'))).not.toMatch(/from\s+['"]\.\/send-door/);
+    const r = [...reachable('apps/worker/src/main.ts')].map(rel);
+    expect(r).toContain('packages/mail/src/imap-sync.ts');
+    expect(r).not.toContain('packages/mail/src/send-door.ts');
   });
 
   it('only the Send route creates outgoing messages; nothing schedules one', () => {

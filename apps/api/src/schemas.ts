@@ -2,12 +2,20 @@ import { z } from 'zod';
 import { DocType } from '@marsa/kernel';
 
 /** Request bodies. One zod definition drives validation and the OpenAPI document. */
+const Country = z.string().regex(/^[A-Z]{2}$/, 'two-letter ISO country code');
+/** Every field the shipment record has, all optional except the reference. */
 export const CreateShipment = z.object({
-  reference: z.string().min(1).max(64),
+  reference: z.string().trim().min(1).max(64),
+  direction: z.enum(['import', 'export', 'transit']).nullable().optional(),
+  mode: z.enum(['LCL', 'FCL']).nullable().optional(),
+  origin_country: Country.nullable().optional(),
+  destination_country: Country.nullable().optional(),
+  booking_no: z.string().trim().max(64).nullable().optional(),
+  bl_no: z.string().trim().max(64).nullable().optional(),
+  is_free_zone: z.boolean().optional(),
   is_retrospective: z.boolean().optional(),
 }).strict();
 
-const Country = z.string().regex(/^[A-Z]{2}$/, 'two-letter ISO country code');
 export const UpdateShipment = z.object({
   reference: z.string().trim().min(1).max(64).optional(),
   direction: z.enum(['import', 'export', 'transit']).nullable().optional(),
@@ -16,6 +24,7 @@ export const UpdateShipment = z.object({
   destination_country: Country.nullable().optional(),
   booking_no: z.string().trim().max(64).nullable().optional(),
   bl_no: z.string().trim().max(64).nullable().optional(),
+  is_free_zone: z.boolean().optional(),
   is_retrospective: z.boolean().optional(),
 }).strict();
 export const ArchiveShipment = z.object({ archived: z.boolean() }).strict();

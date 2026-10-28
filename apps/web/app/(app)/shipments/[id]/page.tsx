@@ -3,12 +3,12 @@ import { notFound } from 'next/navigation';
 import { api, lang, me as getMe, t } from '@/lib/api';
 import { DEADLINE_LABEL, DEADLINE_LABEL_AR, DOC_LABEL, ROLE_LABEL, fmtInZone, reasonText, relHours } from '@/lib/format';
 import { fill, type Dict } from '@/lib/i18n';
-import type { ShipmentFile, ShipmentFinding, TariffLookupResult } from '@/lib/types';
+import type { MailStatus, ShipmentFile, ShipmentFinding, TariffLookupResult } from '@/lib/types';
 import { ProvenanceProvider } from '@/components/Provenance';
 import { SummaryValue } from '@/components/SummaryValue';
 import { Upload } from '@/components/Upload';
 import { AutoRefresh } from '@/components/shipment/AutoRefresh';
-import { DraftMessage } from '@/components/shipment/DraftMessage';
+import { DraftMessage, type SavedDraft } from '@/components/shipment/DraftMessage';
 import { FindingPanel } from '@/components/shipment/FindingPanel';
 import { RetryExtraction } from '@/components/shipment/RetryExtraction';
 import { ShipmentActions } from '@/components/shipment/ShipmentActions';
@@ -17,6 +17,7 @@ import { People } from '@/components/shipment/People';
 import { TariffLookupAny } from '@/components/shipment/TariffLookupAny';
 import { StatusPill, type Tone } from '@/components/ui';
 import { actionLabel, actorLabel } from '@/lib/audit-labels';
+import { BackLink } from '@/components/BackLink';
 
 /** Shipment view, arranged as marsa-demo.html: header, cut-off strip, documents | reference + findings. */
 export default async function ShipmentPage({ params }: { params: Promise<{ id: string }> }) {
@@ -33,6 +34,10 @@ export default async function ShipmentPage({ params }: { params: Promise<{ id: s
     throw e;
   }
   const { shipment: s, header: h } = data;
+  const mailStatus = can('message.draft') ? await api<MailStatus>('/mail/status').catch(() => null) : null;
+  const savedDrafts = can('message.draft') ? await api<SavedDraft[]>(`/shipments/${id}/message-drafts`).catch(() => [] as SavedDraft[]) : [];
+  const mb = mailStatus?.mailbox ?? null;
+  const sendReady = !!mb && mb.status === 'connected' && mb.send_allowed && !mb.send_paused;
   const now = Date.now();
   const open = data.findings.filter((f) => f.state === 'open');
   const closed = data.findings.filter((f) => f.state !== 'open');
@@ -62,6 +67,7 @@ export default async function ShipmentPage({ params }: { params: Promise<{ id: s
     <ProvenanceProvider>
       <AutoRefresh active={processing} />
       <div className="sview">
+        <BackLink fallback="/shipments">Back</BackLink>
         <header className="jobbar">
           <h1 className="mono">{s.reference}</h1>
           <div className="route">
@@ -75,9 +81,9 @@ export default async function ShipmentPage({ params }: { params: Promise<{ id: s
             {(s.booking_no || s.bl_no) && <div className="mono small">{[s.booking_no, s.bl_no && `B/L ${s.bl_no}`].filter(Boolean).join(' · ')}</div>}
           </div>
         </header>
-        {can('shipment.create') && (
+        {(can('shipment.create') || can('shipment.archive') || can('shipment.delete')) && (
           <div className="sactions-row">
-            <ShipmentActions key={JSON.stringify(s)} s={s} empty={!data.documents.length && !data.findings.length} d={d} />
+            <ShipmentActions key={JSON.stringify(s)} s={s} documents={data.documents.length} canEdit={can('shipment.create')} can={{ archive: can('shipment.archive'), del: can('shipment.delete') }} d={d} />
           </div>
         )}
 
@@ -172,7 +178,10 @@ export default async function ShipmentPage({ params }: { params: Promise<{ id: s
               <div key={f.id}>
                 <FindingPanel f={f} d={d} canResolve={can('finding.resolve')} canComment={can('finding.resolve') || can('message.draft')} />
                 {!s.is_retrospective && can('message.draft') && (
-                  <DraftMessage findingId={f.id} draft={f.draft} toLabel={ownerLabel(f, d)} d={d} canApprove={can('message.approve_send')} />
+                  <DraftMessage
+                    findingId={f.id} draft={f.draft} toLabel={ownerLabel(f, d)} d={d}
+                    ctx={{ shipmentId: s.id, reference: s.reference, title: f.title, to: f.owner_contact.email ? [f.owner_contact.email] : [], mailboxId: mb?.id ?? null,
+                      sendReady, canSend: can('message.approve_send'), canDraft: can('message.draft'), saved: savedDrafts.find((x) => x.finding_id === f.id) ?? null }} />
                 )}
               </div>
             ))}
@@ -239,6 +248,7 @@ async function TariffSection({ data, d }: { data: ShipmentFile; d: Dict }) {
 const SLOW_READ_MS = 3 * 60_000;
 
 function DocCard({ doc, data, d, canReview, canUpload, now }: { doc: Doc; data: ShipmentFile; d: Dict; canReview: boolean; canUpload: boolean; now: number }) {
+  const reviewHref = `/review/${doc.id}?scope=doc&from=${encodeURIComponent(`/shipments/${data.shipment.id}`)}`;
   const flagged = data.findings.filter((f) => f.state === 'open' && f.subject_document_id === doc.id).length;
   const compared = data.summary.flatMap((r) => r.values).filter((v) => v.documentId === doc.id);
   const docNo = ['refs.booking_no', 'refs.invoice_no', 'refs.bl_no', 'refs.document_no']
@@ -260,14 +270,14 @@ function DocCard({ doc, data, d, canReview, canUpload, now }: { doc: Doc; data: 
   return (
     <div className={`doc ${state.scanning ? 'scanning' : ''}`}>
       <div className="doc-name">
-        <Link href={`/review/${doc.id}`}>{doc.doc_type ? DOC_LABEL[doc.doc_type] ?? doc.label : doc.doc_family ? doc.label : d.unclassified}</Link>
+        <Link href={reviewHref}>{doc.doc_type ? DOC_LABEL[doc.doc_type] ?? doc.label : doc.doc_family ? doc.label : d.unclassified}{docNo ? ` ${docNo}` : ''}</Link>
       </div>
       <div className="doc-src">
-        {[docNo, doc.filename + (doc.version_no > 1 ? ` · v${doc.version_no}` : ''), fmtShort(doc.version_created_at, undefined, true)].filter(Boolean).join(' · ')}
+        {[doc.filename + (doc.version_no > 1 ? ` · v${doc.version_no}` : ''), fmtShort(doc.version_created_at, undefined, true)].filter(Boolean).join(' · ')}
       </div>
       <div className="doc-state">
         <StatusPill tone={state.tone}>{state.text}</StatusPill>
-        {canReview && doc.open_tasks > 0 && <Link className="small" href={`/review/${doc.id}`}>Check it →</Link>}
+        {canReview && doc.open_tasks > 0 && <Link className="small" href={reviewHref}>Review →</Link>}
         {canReview && doc.can_retry_extraction && <RetryExtraction target={{ documentId: doc.id }} label={d.retryExtraction} d={d} />}
         {canUpload && slow && <RetryExtraction target={{ readAgain: doc.id }} label={d.retryExtraction} d={d} />}
       </div>

@@ -18,12 +18,13 @@ export interface ShipmentPatch {
   destination_country?: string | null;
   booking_no?: string | null;
   bl_no?: string | null;
+  is_free_zone?: boolean;
   is_retrospective?: boolean;
 }
 
-const EDITABLE = ['reference', 'direction', 'mode', 'origin_country', 'destination_country', 'booking_no', 'bl_no', 'is_retrospective'] as const;
+const EDITABLE = ['reference', 'direction', 'mode', 'origin_country', 'destination_country', 'booking_no', 'bl_no', 'is_free_zone', 'is_retrospective'] as const;
 // Changing these changes which documents are required, so the shipment is re-checked.
-const RECHECK = new Set(['direction', 'mode', 'origin_country', 'destination_country', 'is_retrospective']);
+const RECHECK = new Set(['direction', 'mode', 'origin_country', 'destination_country', 'is_free_zone', 'is_retrospective']);
 
 export async function updateShipment(deps: Deps, tenantId: string, id: string, patch: ShipmentPatch, actor: string) {
   const r = await withTenant(deps.db, tenantId, async (tx) => {
@@ -49,9 +50,15 @@ export async function setShipmentArchived(deps: Deps, tenantId: string, id: stri
   return withTenant(deps.db, tenantId, async (tx) => {
     const s = (await tx.query(
       `UPDATE shipment SET archived_at = CASE WHEN $2 THEN now() END, archived_by = CASE WHEN $2 THEN $3 END
-       WHERE id = $1 RETURNING id, reference, archived_at`, [id, archived, actor])).rows[0];
+       WHERE id = $1 AND deleted_at IS NULL RETURNING id, reference, archived_at`, [id, archived, actor])).rows[0];
     if (!s) throw new ShipmentError('not_found', 'shipment not found');
-    await audit(tx, { actor, action: archived ? 'shipment.archived' : 'shipment.unarchived', entity: 'shipment', entityId: id, data: { reference: s.reference } });
+    const files = (await tx.query(
+      `SELECT count(DISTINCT d.id)::int AS documents, COALESCE(array_agg(v.content_sha256) FILTER (WHERE v.id IS NOT NULL), '{}') AS hashes
+       FROM document d LEFT JOIN document_version v ON v.document_id = d.id WHERE d.shipment_id = $1`, [id])).rows[0];
+    await audit(tx, {
+      actor, action: archived ? 'shipment.archived' : 'shipment.unarchived', entity: 'shipment', entityId: id,
+      data: { reference: s.reference, documents: files.documents, file_hashes: files.hashes },
+    });
     return s;
   });
 }

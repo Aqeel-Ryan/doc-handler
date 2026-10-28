@@ -98,6 +98,7 @@ export async function createSession(db: Db | Tx, userId: string, tenantId: strin
 export interface SessionUser {
   sessionId: string; csrfHash: string; userId: string; tenantId: string; role: Role; scope: 'all' | 'assigned';
   email: string; displayName: string; emailVerifiedAt: Date | null; onboardingDoneAt: Date | null;
+  timezone: string | null; tourHiddenAt: Date | null;
 }
 
 /** A live session for an active user, or null. Touches last_seen; idle sessions expire. */
@@ -108,11 +109,12 @@ export async function sessionUser(db: Db, token: string, now = new Date()): Prom
      RETURNING id, csrf_hash, user_id, tenant_id`, [sha256(token), now, SESSION_IDLE_HOURS])).rows[0];
   if (!s) return null;
   const u = await withTenant(db, s.tenant_id, async (tx) => (await tx.query(
-    `SELECT id, role, shipment_scope, email, display_name, email_verified_at, onboarding_done_at, status FROM app_user WHERE id = $1`, [s.user_id])).rows[0]);
+    `SELECT id, role, shipment_scope, email, display_name, email_verified_at, onboarding_done_at, timezone, tour_hidden_at, status FROM app_user WHERE id = $1`, [s.user_id])).rows[0]);
   if (!u || u.status !== 'active') return null;
   return {
     sessionId: s.id, csrfHash: s.csrf_hash, userId: u.id, tenantId: s.tenant_id, role: u.role, scope: u.shipment_scope,
     email: u.email, displayName: u.display_name, emailVerifiedAt: u.email_verified_at, onboardingDoneAt: u.onboarding_done_at,
+    timezone: u.timezone ?? null, tourHiddenAt: u.tour_hidden_at ?? null,
   };
 }
 

@@ -106,9 +106,9 @@ describe('Sandbox (on by default)', () => {
     expect(recorded[0]).toMatchObject({ subject: 'Packing list count', sandbox: true });
   });
 
-  it('Today shows it under Waiting on others: "You sent a message on <date>. No reply yet."', async () => {
+  it('Today shows it under Waiting on others: "Sent on <date>. No reply yet."', async () => {
     const w = (await D.get('/home')).body.waiting as Array<{ text: string }>;
-    expect(w.some((x) => /^You sent a message on \d{1,2} \w{3}\. No reply yet\.$/.test(x.text))).toBe(true);
+    expect(w.some((x) => /^Sent on \d{1,2} \w{3} \d{4}\. No reply yet\.$/.test(x.text))).toBe(true);
   });
 });
 

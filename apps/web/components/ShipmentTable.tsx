@@ -5,13 +5,13 @@ import { useState } from 'react';
 import { apiFetch, errorText } from '@/lib/client';
 import { fmtInZone } from '@/lib/format';
 import type { Dict } from '@/lib/i18n';
-import { DeleteEmptyShipment } from './DeleteEmptyShipment';
+import { ShipmentMenu, type MenuCan } from './shipment/ShipmentMenu';
 import { StatusPill } from './ui';
 
 export interface ShipmentRow { id: string; reference: string; booking_no: string | null; bl_no: string | null; direction: string | null; mode: string | null; origin_country: string | null; destination_country: string | null; documents: number; open_findings: number; next_deadline: string | null; archived_at: string | null; party: string | null }
 
 /** All shipments table. The Owner can tick shipments and "Assign to…" one person. */
-export function ShipmentTable({ rows, d, canDelete, team }: { rows: ShipmentRow[]; d: Dict; canDelete: boolean; team: Array<{ id: string; display_name: string; email: string }> | null }) {
+export function ShipmentTable({ rows, canMenu, team }: { rows: ShipmentRow[]; d?: Dict; canMenu: MenuCan; team: Array<{ id: string; display_name: string; email: string }> | null }) {
   const router = useRouter();
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [person, setPerson] = useState('');
@@ -51,7 +51,7 @@ export function ShipmentTable({ rows, d, canDelete, team }: { rows: ShipmentRow[
                     : r.documents ? <StatusPill tone="ok">No open problems</StatusPill> : <StatusPill tone="neutral">No documents yet</StatusPill>}
                 </td>
                 <td className="small">{r.next_deadline ? fmtInZone(r.next_deadline) : '—'}</td>
-                <td style={{ textAlign: 'end' }}>{canDelete && r.documents === 0 && r.open_findings === 0 && <DeleteEmptyShipment id={r.id} reference={r.reference} d={d} />}</td>
+                <td style={{ textAlign: 'end' }}><ShipmentMenu s={{ id: r.id, reference: r.reference, archived: !!r.archived_at, documents: r.documents }} can={canMenu} after="list" label="Actions" /></td>
               </tr>
             ))}
           </tbody>

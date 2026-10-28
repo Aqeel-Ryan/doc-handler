@@ -10,7 +10,12 @@ interface Preview { examined: number; matched: number; days: number; shipments: 
 export default async function MailPreview() {
   let p: Preview | null = null;
   let problem: string | null = null;
-  try { p = await api<Preview>('/mail/preview'); } catch (e) { problem = (e as Error).message.includes('Reconnect') ? 'Reconnect needed: Google asked you to sign in again.' : 'MARSA could not read the mailbox right now.'; }
+  try { p = await api<Preview>('/mail/preview'); } catch (e) {
+    const m = (e as Error).message;
+    problem = m.includes('Google asked') ? 'Reconnect needed: Google asked you to sign in again.'
+      : m.includes('Reconnect') ? 'Reconnect needed: the mail server did not accept the sign-in. Check it on your Account page.'
+      : 'The mailbox did not respond. Try again in a moment.';
+  }
   return (
     <>
       <div className="page-head"><h1>Before MARSA starts reading</h1></div>

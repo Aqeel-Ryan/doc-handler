@@ -7,7 +7,7 @@ import type { Response } from 'express';
 import { withoutViewer, withTenant } from '@marsa/db';
 import { audit } from '@marsa/kernel';
 import {
-  addFindingComment, chooseDocumentSubtype, completeTask, deleteShipment, retryExtraction, ingestUpload, purgeAllDue, purgeCandidates, purgeShipment, setTolerance,
+  addFindingComment, chooseDocumentSubtype, completeTask, retryExtraction, ingestUpload, purgeAllDue, purgeCandidates, purgeShipment, setTolerance,
   SettingsError, toleranceView, queries, reconcileShipment, ReviewError, setDocumentType, readAgain,
   setFindingState, setShipmentArchived, ShipmentError, submitFieldReview, updateShipment, UploadRejected, type Deps,
 } from '@marsa/module-consistency';
@@ -82,13 +82,13 @@ export class ConsistencyController {
   @Need('shipment.view')
   @Get('home')
   home(@Req() req: AuthedRequest) {
-    return homeData(this.deps, req.tenantId, this.deps.now(), req.actor);
+    return homeData(this.deps, req.tenantId, this.deps.now(), req.actor, req.session?.timezone);
   }
 
   @Need('shipment.view')
   @Get('home/counts')
   async homeCounts(@Req() req: AuthedRequest) {
-    const h = await homeData(this.deps, req.tenantId, this.deps.now(), req.actor);
+    const h = await homeData(this.deps, req.tenantId, this.deps.now(), req.actor, req.session?.timezone);
     return { today: h.counts.needYou, review: h.counts.review };
   }
 
@@ -119,8 +119,11 @@ export class ConsistencyController {
     // Tenant-wide: the reference must be unique across the company, including shipments the person cannot see.
     return withoutViewer(() => withTenant(this.deps.db, req.tenantId, async (tx) => {
       const r = await tx.query(
-        `INSERT INTO shipment (tenant_id, reference, is_retrospective) VALUES (app_current_tenant(), $1, $2)
-         ON CONFLICT (tenant_id, reference) DO NOTHING RETURNING *`, [b.reference, b.is_retrospective ?? false]);
+        `INSERT INTO shipment (tenant_id, reference, is_retrospective, direction, mode, origin_country, destination_country, booking_no, bl_no, is_free_zone)
+         VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9)
+         ON CONFLICT (tenant_id, reference) DO NOTHING RETURNING *`,
+        [b.reference, b.is_retrospective ?? false, b.direction ?? null, b.mode ?? null, b.origin_country ?? null, b.destination_country ?? null,
+          b.booking_no || null, b.bl_no || null, b.is_free_zone ?? false]);
       // Generic on purpose: says the reference is taken, nothing about a shipment the person may not see.
       if (!r.rows[0]) throw new ConflictException('That reference is already in use. Choose another one.');
       await audit(tx, { actor: req.actor, action: 'shipment.created', entity: 'shipment', entityId: r.rows[0].id, data: b });
@@ -162,7 +165,7 @@ export class ConsistencyController {
     }
   }
 
-  @Need('shipment.create')
+  @Need('shipment.archive')
   @Post('shipments/:id/archive')
   @HttpCode(200)
   async archiveShipment(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
@@ -170,17 +173,6 @@ export class ConsistencyController {
     try {
       await visibleShipment(this.deps, req, id);
       return await withoutViewer(() => setShipmentArchived(this.deps, req.tenantId, id, b.archived, req.actor));
-    } catch (e) {
-      mapErrors(e);
-    }
-  }
-
-  @Need('shipment.create')
-  @Delete('shipments/:id')
-  async removeShipment(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
-    try {
-      await visibleShipment(this.deps, req, id);
-      return await withoutViewer(() => deleteShipment(this.deps, req.tenantId, id, req.actor));
     } catch (e) {
       mapErrors(e);
     }
@@ -330,6 +322,15 @@ export class ConsistencyController {
   @Get('review-tasks')
   tasks(@Req() req: AuthedRequest) {
     return queries.reviewQueue(this.deps.db, req.tenantId);
+  }
+
+  /** Guided review: the documents with something open, one item each; optionally one shipment or one document. */
+  @Need('shipment.view')
+  @Get('review-items')
+  items(@Req() req: AuthedRequest, @Query('shipment') shipment?: string, @Query('document') document?: string) {
+    const ok = (v?: string) => (v && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v) ? v : undefined);
+    if ((shipment && !ok(shipment)) || (document && !ok(document))) throw new BadRequestException('Not a valid id.');
+    return queries.reviewItems(this.deps.db, req.tenantId, { shipmentId: ok(shipment), documentId: ok(document) });
   }
 
   @Need('finding.resolve')

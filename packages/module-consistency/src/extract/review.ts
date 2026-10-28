@@ -39,8 +39,12 @@ export async function submitFieldReview(deps: Deps, tenantId: string, documentId
       if (raw !== null) {
         const order = inferDateOrder([...dateRaws, raw], 'DMY').order;
         const parsed = normaliseValue(type, raw, { dateOrder: order });
-        if (!parsed.ok) throw new ReviewError(`${d.path}: ${parsed.error}`);
-        norm = parsed.value;
+        if (parsed.ok) norm = parsed.value;
+        else if (type === 'hs_code' || type === 'container_no') {
+          // Confirming records what the document says. Whether an HS code or container number is well-formed is a
+          // business check (verifiers, rule R9 / R7): it reports a problem on the shipment, it never blocks a confirmation.
+          norm = { t: 'code', v: raw.replace(/\s+/g, '').toUpperCase() };
+        } else throw new ReviewError(`${d.path}: ${parsed.error}`);
       }
       const prev = old ? (await tx.query(`SELECT page, bbox, block_ids FROM extracted_field WHERE id = $1`, [old.id])).rows[0] : null;
       if (old) await tx.query(`UPDATE extracted_field SET superseded_at = now() WHERE id = $1`, [old.id]);
@@ -65,10 +69,20 @@ export async function submitFieldReview(deps: Deps, tenantId: string, documentId
     }
 
     await reapply(tx, deps, tenantId, { id: documentId, docType: doc.doc_type, shipmentId: doc.shipment_id, versionId: doc.version_id }, actor);
+    // A value a person has now confirmed or corrected satisfies the "could not be checked" task raised for it.
+    for (const d of decisions) {
+      await tx.query(
+        `UPDATE review_task SET state = 'done', completed_at = now(), completed_by = $3
+         WHERE document_id = $1 AND kind = 'manual_verification' AND state = 'open'
+           AND reason->>'kind' = 'cannot_verify' AND reason->>'message' LIKE $2`, [documentId, `${d.path.replace(/[%_\\]/g, '\\$&')}:%`, actor]);
+    }
     return doc.shipment_id as string;
   });
   await deps.queue.enqueue({ type: 'reconcile', tenantId, shipmentId });
-  return { shipmentId };
+  const open = await withTenant(deps.db, tenantId, async (tx) => Number((await tx.query(
+    `SELECT count(*) FROM review_task WHERE document_id = $1 AND state = 'open'`, [documentId])).rows[0].count));
+  // closed: nothing is left open on this document, so it leaves every review list.
+  return { shipmentId, closed: open === 0, openTasks: open };
 }
 
 /**

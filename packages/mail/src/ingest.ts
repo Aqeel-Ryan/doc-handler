@@ -84,7 +84,7 @@ export async function findLinks(tx: Tx, m: ParsedMail): Promise<Link[]> {
 export interface IngestOptions {
   tenantId: string;
   actor: string;                         // user:<id> for a manual drop, service:mail-worker for a mailbox
-  source: 'google' | 'eml' | 'msg';
+  source: 'google' | 'imap' | 'eml' | 'msg';
   mailboxId?: string | null;
   mailboxOwnerId?: string | null;
   providerId?: string | null;

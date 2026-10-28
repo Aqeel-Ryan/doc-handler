@@ -24,6 +24,7 @@ export function FindingActions({ f, d, activity = [], canDecide = true, canComme
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
   const isOpen = f.state === 'open';
 
   async function post(path: string, body: unknown) {
@@ -35,14 +36,17 @@ export function FindingActions({ f, d, activity = [], canDecide = true, canComme
     setBusy(false);
     if (!r.ok) {
       const b = await r.json().catch(() => null);
-      setErr(b?.message ?? `HTTP ${r.status}`);
-      return;
+      setErr(b?.message ?? `Something went wrong (${r.status}).`);
+      return false;
     }
     setText('');
     router.refresh();
+    return true;
   }
-  const comment = () => (text.trim() ? post('comments', { text: text.trim() }) : setErr(d.needComment));
-  const setState = (state: string) => post('state', { state, note: text.trim() || undefined });
+  const comment = async () => { if (!text.trim()) return setErr(d.needComment); if (await post('comments', { text: text.trim() })) setDone('Comment added.'); };
+  const setState = async (state: string) => {
+    if (await post('state', { state, note: text.trim() || undefined })) setDone(state === 'open' ? 'Problem reopened.' : 'Problem closed.');
+  };
 
   return (
     <div className="factions">
@@ -80,6 +84,7 @@ export function FindingActions({ f, d, activity = [], canDecide = true, canComme
         </div>
       )}
       {err && <div className="notice">{err}</div>}
+      {done && !err && <p className="small" role="status" style={{ margin: 0, color: 'var(--ok-text)' }}>{done}</p>}
     </div>
   );
 }
