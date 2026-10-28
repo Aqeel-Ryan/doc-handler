@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { withTenant, type Db } from '@marsa/db';
-import { homeData } from '../src/home.ts';
+import { queries } from '@marsa/module-consistency';
+
+const { homeData } = queries;
 import { Client, newTenant, newUser, setupDb, startApi, testDeps } from './helpers.ts';
 
 /** Today: "Clear today" is only what was updated today in the person's own time zone; saved zone; tour box. */

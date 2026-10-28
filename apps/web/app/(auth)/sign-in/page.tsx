@@ -1,5 +1,5 @@
 import { publicApi } from '@/lib/api';
-import { SignInForm } from '@/components/auth/SignInForm';
+import { SignInForm } from '@/components/features/auth/SignInForm';
 import { Card } from '@/components/ui';
 
 export default async function SignInPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {

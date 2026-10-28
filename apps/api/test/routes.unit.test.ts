@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { describe, expect, it } from 'vitest';
-import { CONTROLLERS } from '../src/app.ts';
-import { NEED_KEY } from '../src/permissions.ts';
+import { CONTROLLERS } from '../src/app.module.ts';
+import { NEED_KEY } from '../src/common/permission.guard.ts';
 
 // Nest's own metadata keys (@nestjs/common/constants).
 const PATH_METADATA = 'path';

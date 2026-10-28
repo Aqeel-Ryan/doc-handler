@@ -1,9 +1,9 @@
 import { notFound } from 'next/navigation';
 import { api, me as getMe, t } from '@/lib/api';
 import type { ReviewItemData, ShipmentFile } from '@/lib/types';
-import { ProvenanceProvider } from '@/components/Provenance';
-import { Workbench } from '@/components/Workbench';
-import { FindingPanel } from '@/components/shipment/FindingPanel';
+import { ProvenanceProvider } from '@/components/features/findings/Provenance';
+import { Workbench } from '@/components/features/shipment/Workbench';
+import { FindingPanel } from '@/components/features/findings/FindingPanel';
 import { backLabel, safeFrom } from '@/lib/words';
 import { itemHref, parseWalk, scopeQuery } from '@/lib/walk';
 

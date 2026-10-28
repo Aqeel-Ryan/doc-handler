@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ShipmentCreate } from '@/components/shipment/ShipmentCreate';
+import { ShipmentCreate } from '@/components/features/shipment/ShipmentCreate';
 import { Card } from '@/components/ui';
 
 export default function NewShipmentPage() {

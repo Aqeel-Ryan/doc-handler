@@ -1,0 +1,17 @@
+/**
+ * Shared infrastructure: concrete adapters behind the ports in @marsa/kernel (storage, queue, LLM,
+ * OCR, malware scanning, reference data). Imports kernel and db only, never a module.
+ */
+export { MemoryObjectStore, ObjectMissing, S3ObjectStore } from './storage/s3.ts';
+export { BullJobQueue, QUEUE_NAMES, redisConnection, obliterateQueues } from './queue/bull-queue.ts';
+export { ClaudeLlmProvider, PROMPT_VERSION, CLASSIFY_PROMPT_VERSION, type ClaudeOptions } from './llm/claude.ts';
+export { ClaudeVisionReader, VISION_PROMPT_VERSION, type ClaudeVisionOptions } from './llm/claude-vision.ts';
+export { CassetteLlmProvider, CassetteMissing, CassetteVisionReader, type LlmMode } from './llm/cassette.ts';
+export { visionImages } from './llm/vision-images.ts';
+export { ImageOcr, OcrCassetteMissing, type OcrMode } from './ocr/image-ocr.ts';
+export { RoutingOcr } from './ocr/routing-ocr.ts';
+export { PdfTextLayerOcr, renderLayoutForModel } from './ocr/pdf-text-layer.ts';
+export { preprocessImage, estimateSkew, type PreprocessResult } from './ocr/image-preprocess.ts';
+export { rasterisePdf } from './ocr/pdf-raster.ts';
+export { ClamAvScanner, NoopScanner, scannerFromEnv } from './malware.ts';
+export { loadReferenceData } from './reference-db.ts';

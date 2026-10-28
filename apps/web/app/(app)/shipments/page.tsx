@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { api, me as getMe, t } from '@/lib/api';
-import { ShipmentTable, type ShipmentRow } from '@/components/ShipmentTable';
+import { ShipmentTable, type ShipmentRow } from '@/components/features/shipment/ShipmentTable';
 import { ButtonLink, Card, EmptyState, SearchInput } from '@/components/ui';
 
 /** All shipments the user can see, with search. Search replaces the old list of open files in the rail. */

@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { api } from '@/lib/api';
 import type { MailStatus } from '@/lib/types';
-import { ConnectImap } from '@/components/account/ConnectImap';
+import { ConnectImap } from '@/components/features/account/ConnectImap';
 import { Card } from '@/components/ui';
 
 /** Connect a mailbox with an app password (Zoho, or another IMAP/SMTP host). */

@@ -6,7 +6,7 @@ import { withTenant, type Db } from '@marsa/db';
 import { Client, newTenant, newUser, setupDb, startApi, testDeps } from './helpers.ts';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
-const base = fs.readFileSync(path.join(root, 'test-corpus/documents/05_packing_list.pdf'));
+const base = fs.readFileSync(path.join(root, 'fixtures/pdf/05_packing_list.pdf'));
 
 let db: Db;
 let T: string;

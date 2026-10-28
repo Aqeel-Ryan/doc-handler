@@ -7,7 +7,7 @@ import type * as Sqlite from 'node:sqlite';
 const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite') as typeof Sqlite;
 
 /**
- * Read-only lookup of one 12-digit code in the GCC tariff (customs lookup/marsa_customs_lookup.sqlite).
+ * Read-only lookup of one 12-digit code in the GCC tariff (packages/module-requirements/data/marsa_customs_lookup.sqlite).
  * Returns only what the database holds for that code. It does not calculate duty, apply exemptions,
  * compare descriptions or search by text; a code that is not an exact match is "not found", never "invalid".
  */
@@ -53,7 +53,7 @@ interface Row {
   page: number;
 }
 
-const DEFAULT_DB = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../customs lookup/marsa_customs_lookup.sqlite');
+const DEFAULT_DB = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../data/marsa_customs_lookup.sqlite');
 
 /** Spaces and dots are the only characters removed; everything else is matched as given. */
 export function normaliseTariffCode(input: string): string {

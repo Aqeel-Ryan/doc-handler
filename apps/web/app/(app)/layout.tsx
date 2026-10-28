@@ -1,6 +1,6 @@
-import { Flash } from '@/components/Flash';
-import { ZoneSync } from '@/components/ZoneSync';
-import { Sidebar } from '@/components/Sidebar';
+import { Flash } from '@/components/layout/Flash';
+import { ZoneSync } from '@/components/layout/ZoneSync';
+import { Sidebar } from '@/components/layout/Sidebar';
 import { api, lang, me as getMe } from '@/lib/api';
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {

@@ -7,7 +7,7 @@ import { DEFAULT_MAX_READ_ATTEMPTS, ingestUpload, readAgain, requeueWaitingDocum
 import { makeDeps, newShipment, newTenant, setupDb } from './testkit.ts';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
-const pdf = new Uint8Array(fs.readFileSync(path.join(root, 'test-corpus/documents/05_packing_list.pdf')));
+const pdf = new Uint8Array(fs.readFileSync(path.join(root, 'fixtures/pdf/05_packing_list.pdf')));
 
 let db: Db;
 let T: string;

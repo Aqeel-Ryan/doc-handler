@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { publicApi } from '@/lib/api';
-import { AcceptInviteForm } from '@/components/auth/AcceptInviteForm';
+import { AcceptInviteForm } from '@/components/features/auth/AcceptInviteForm';
 import { Card, Icon } from '@/components/ui';
 
 interface Invite { email: string; role: string; role_label: string; role_description: string; tenant: string; message?: string }

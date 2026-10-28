@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { MAX_SEGMENTS, SegmentedBar, ValuesBar, segmentStates } from '../components/ReviewProgress';
+import { MAX_SEGMENTS, SegmentedBar, ValuesBar, segmentStates } from '../components/features/shipment/ReviewProgress';
 
 describe('segmentStates', () => {
   it('marks seen items done or skipped, the current one, and the rest not started', () => {

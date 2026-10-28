@@ -5,10 +5,10 @@ import { describe, expect, it } from 'vitest';
 
 /**
  * MARSA never sends a message by itself. Proven structurally:
- *   - Gmail's send is called in exactly one place, the "Send now" route (apps/api/src/send.ts);
+ *   - Gmail's send is called in exactly one place, the "Send now" route (apps/api/src/modules/send/send.controller.ts);
  *   - nothing reachable from the worker (which runs every scheduled and background job) or from the
  *     draft generator can reach that route or call send;
- *   - only the Send route ever creates an outgoing message;
+ *   - only the Send route ever creates an outgoing message (through apps/api/src/modules/send/outbound.ts, which nothing else imports);
  *   - for IMAP mailboxes, SMTP delivery and the copy saved in Sent live behind '@marsa/mail/send', which
  *     only the Send route imports (the worker cannot reach it).
  */
@@ -24,13 +24,14 @@ function sources(dir: string, out: string[] = []): string[] {
   }
   return out;
 }
-const all = ['packages', 'apps', 'scripts'].flatMap((d) => sources(path.join(root, d)));
+const all = ['packages', 'apps', 'tools'].flatMap((d) => sources(path.join(root, d)));
 const text = new Map(all.map((f) => [f, fs.readFileSync(f, 'utf8')]));
 
 const PKG: Record<string, string> = {
   '@marsa/mail': 'packages/mail/src/index.ts', '@marsa/access': 'packages/access/src/index.ts', '@marsa/db': 'packages/db/src/index.ts',
   '@marsa/kernel': 'packages/kernel/src/index.ts', '@marsa/module-consistency': 'packages/module-consistency/src/index.ts',
   '@marsa/module-requirements': 'packages/module-requirements/src/index.ts', '@marsa/module-tracking': 'packages/module-tracking/src/index.ts',
+  '@marsa/platform': 'packages/platform/src/index.ts',
 };
 
 /** Every repo file reachable by imports from an entry point. */
@@ -53,18 +54,21 @@ function reachable(entry: string): Set<string> {
 describe('no code path from the draft generator or any scheduler can send', () => {
   it('Gmail send is called only by the Send route', () => {
     const callers = all.filter((f) => /\.sendRaw\(/.test(text.get(f)!)).map(rel);
-    expect(callers).toEqual(['apps/api/src/send.ts']);
+    expect(callers).toEqual(['apps/api/src/modules/send/send.controller.ts']);
   });
 
   it('the Send route is wired only into the API app, never imported elsewhere', () => {
-    const importers = all.filter((f) => /from\s+['"]\.\/send\.ts['"]/.test(text.get(f)!)).map(rel);
-    expect(importers).toEqual(['apps/api/src/app.ts']);
+    const importers = all.filter((f) => /from\s+['"][./]*(?:modules\/send\/)?send\.controller\.ts['"]/.test(text.get(f)!)).map(rel);
+    expect(importers).toEqual(['apps/api/src/app.module.ts']);
+    const outboundImporters = all.filter((f) => /from\s+['"][./]*(?:modules\/send\/)?outbound\.ts['"]/.test(text.get(f)!)).map(rel);
+    expect(outboundImporters).toEqual(['apps/api/src/modules/send/send.controller.ts']);
   });
 
   it('the worker (background and scheduled jobs) cannot reach the Send route or call send', () => {
     const r = reachable('apps/worker/src/main.ts');
     expect(r.size).toBeGreaterThan(20);
-    expect([...r].map(rel)).not.toContain('apps/api/src/send.ts');
+    expect([...r].map(rel)).not.toContain('apps/api/src/modules/send/send.controller.ts');
+    expect([...r].map(rel)).not.toContain('apps/api/src/modules/send/outbound.ts');
     expect([...r].filter((f) => /\.sendRaw\(/.test(text.get(f)!)).map(rel)).toEqual([]);
   });
 
@@ -79,7 +83,7 @@ describe('no code path from the draft generator or any scheduler can send', () =
     expect(all.filter((f) => /\.sendMail\(/.test(text.get(f)!)).map(rel)).toEqual(['packages/mail/src/send-door.ts']);
     expect(all.filter((f) => /\.appendTo\(/.test(text.get(f)!)).map(rel)).toEqual(['packages/mail/src/send-door.ts']);
     expect(all.filter((f) => /mayAppend:\s*true/.test(text.get(f)!)).map(rel)).toEqual(['packages/mail/src/send-door.ts']);
-    expect(all.filter((f) => /from\s+['"](?:@marsa\/mail\/send|[^'"]*send-door\.ts)['"]/.test(text.get(f)!)).map(rel)).toEqual(['apps/api/src/send.ts']);
+    expect(all.filter((f) => /from\s+['"](?:@marsa\/mail\/send|[^'"]*send-door\.ts)['"]/.test(text.get(f)!)).map(rel)).toEqual(['apps/api/src/modules/send/send.controller.ts']);
     expect(text.get(path.join(root, 'packages/mail/src/index.ts'))).not.toMatch(/from\s+['"]\.\/send-door/);
     const r = [...reachable('apps/worker/src/main.ts')].map(rel);
     expect(r).toContain('packages/mail/src/imap-sync.ts');
@@ -88,7 +92,7 @@ describe('no code path from the draft generator or any scheduler can send', () =
 
   it('only the Send route creates outgoing messages; nothing schedules one', () => {
     const inserts = all.filter((f) => /INSERT INTO outbound_message/i.test(text.get(f)!)).map(rel);
-    expect(inserts).toEqual(['apps/api/src/send.ts']);
+    expect(inserts).toEqual(['apps/api/src/modules/send/outbound.ts']);
     const schedulers = all.filter((f) => /INSERT INTO scheduled_action/i.test(text.get(f)!)).map(rel);
     expect(schedulers).toEqual([]);
   });

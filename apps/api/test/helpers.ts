@@ -3,10 +3,11 @@ import type { AddressInfo } from 'node:net';
 import { createUser, type Role } from '@marsa/access';
 import { createPool, withTenant, type Db } from '@marsa/db';
 import { seedReferenceData } from '@marsa/kernel';
-import { handleJob, InlineQueue, loadRules, MemoryObjectStore, NoopScanner, PdfTextLayerOcr, RULES_DIR, type Deps } from '@marsa/module-consistency';
+import { handleJob, InlineQueue, loadRules, RULES_DIR, type Deps } from '@marsa/module-consistency';
+import { MemoryObjectStore, NoopScanner, PdfTextLayerOcr } from '@marsa/platform';
 import { migrate } from '../../../packages/db/src/migrate.ts';
-import { seedReferenceTables, seedTenant } from '../../../scripts/seed.ts';
-import { createApp } from '../src/app.ts';
+import { seedReferenceTables, seedTenant } from '../../../tools/scripts/seed.ts';
+import { createApp } from '../src/app.module.ts';
 
 export const PASSWORD = 'correct horse battery';
 

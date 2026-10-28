@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { classifyHeuristic } from '../src/extract/classify.ts';
-import { PdfTextLayerOcr } from '../src/infra/pdf-text-layer.ts';
+import { PdfTextLayerOcr } from '@marsa/platform';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const ocr = new PdfTextLayerOcr();
@@ -20,9 +20,9 @@ const EXPECTED: Record<string, string | null> = {
 };
 
 const files = [
-  ...fs.readdirSync(path.join(root, 'test-corpus/documents')).map((f) => path.join(root, 'test-corpus/documents', f)),
-  ...fs.readdirSync(path.join(root, 'test-corpus-synthetic/shipments')).flatMap((d) =>
-    fs.readdirSync(path.join(root, 'test-corpus-synthetic/shipments', d)).map((f) => path.join(root, 'test-corpus-synthetic/shipments', d, f))),
+  ...fs.readdirSync(path.join(root, 'fixtures/corpora/argus/documents')).map((f) => path.join(root, 'fixtures/corpora/argus/documents', f)),
+  ...fs.readdirSync(path.join(root, 'fixtures/corpora/synthetic/shipments')).flatMap((d) =>
+    fs.readdirSync(path.join(root, 'fixtures/corpora/synthetic/shipments', d)).map((f) => path.join(root, 'fixtures/corpora/synthetic/shipments', d, f))),
 ].filter((f) => f.endsWith('.pdf'));
 
 describe('heuristic classification over both corpora', () => {

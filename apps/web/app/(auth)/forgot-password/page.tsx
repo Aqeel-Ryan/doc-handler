@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { publicApi } from '@/lib/api';
-import { DevResetForm } from '@/components/auth/DevResetForm';
+import { DevResetForm } from '@/components/features/auth/DevResetForm';
 import { Card, Icon } from '@/components/ui';
 
 /**

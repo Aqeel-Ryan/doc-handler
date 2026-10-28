@@ -15,5 +15,28 @@ coverage/
 *.dump
 *.sql.gz
 backups/
-# generated dev credentials (scripts/seed.ts)
+# generated dev credentials (tools/scripts/seed.ts)
 .local-credentials
+
+# From doc-handler (kept when the MARSA phase-1 work was brought in)
+# Real carrier documents: never commit
+fixtures/booking_confirmations/
+graphify-out/
+.opencode/
+CLAUDE.md
+.claude/
+notes/
+fixtures/corpora/
+
+# Sample and reference data: needed locally to run the app and tests, never committed.
+# Get them from a teammate (see docs/running-locally.md).
+packages/module-requirements/data/
+tools/customs-lookup/source/
+fixtures/pdf/
+fixtures/scans/*.jpeg
+
+# Python (OCR sidecars)
+__pycache__/
+*.pyc
+.pytest_cache/
+.import_linter_cache/

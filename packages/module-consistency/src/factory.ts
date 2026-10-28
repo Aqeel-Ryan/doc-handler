@@ -3,21 +3,17 @@ import { fileURLToPath } from 'node:url';
 import { createPool, type Db } from '@marsa/db';
 import type { LlmProvider, OcrProvider, ReferenceData, VisionReader } from '@marsa/kernel';
 import type { Deps, Job, JobQueue } from './deps.ts';
-import { CassetteLlmProvider, CassetteVisionReader, type LlmMode } from './infra/cassette.ts';
-import { ClaudeLlmProvider } from './infra/claude.ts';
-import { ClaudeVisionReader } from './infra/claude-vision.ts';
-import { ImageOcr, type OcrMode } from './infra/image-ocr.ts';
-import { RoutingOcr } from './infra/routing-ocr.ts';
-import { scannerFromEnv } from './infra/malware.ts';
-import { PdfTextLayerOcr } from './infra/pdf-text-layer.ts';
-import { loadReferenceData } from './infra/reference-db.ts';
-import { S3ObjectStore } from './infra/s3.ts';
+import {
+  CassetteLlmProvider, CassetteVisionReader, ClaudeLlmProvider, ClaudeVisionReader, ImageOcr, loadReferenceData, PdfTextLayerOcr,
+  RoutingOcr, S3ObjectStore, scannerFromEnv, type LlmMode, type OcrMode,
+} from '@marsa/platform';
 import { loadRules } from './reconcile/rules-loader.ts';
 import { processDocumentVersion } from './extract/run.ts';
 import { reconcileShipment } from './reconcile/run.ts';
 
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
-export const RULES_DIR = path.join(repoRoot, 'rules');
+const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const repoRoot = path.resolve(packageRoot, '../..');
+export const RULES_DIR = path.join(packageRoot, 'rules');
 export const CASSETTE_DIR = path.join(repoRoot, 'fixtures', 'llm-cassettes');
 export const OCR_CASSETTE_DIR = path.join(repoRoot, 'fixtures', 'ocr-cassettes');
 

@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { api } from '@/lib/api';
 import { fmtInZone } from '@/lib/format';
-import { StartReading } from '@/components/account/StartReading';
+import { StartReading } from '@/components/features/account/StartReading';
 import { Card, EmptyState } from '@/components/ui';
 
 interface Preview { examined: number; matched: number; days: number; shipments: Array<{ id: string; reference: string; mails: number }>; examples: Array<{ subject: string; from: string | null; date: string | null; reference: string | null; rule: string }> }

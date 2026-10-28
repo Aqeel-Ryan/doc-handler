@@ -4,22 +4,22 @@ import { api, lang, me as getMe, t } from '@/lib/api';
 import { DEADLINE_LABEL, DEADLINE_LABEL_AR, DOC_LABEL, ROLE_LABEL, fmtInZone, reasonText, relHours } from '@/lib/format';
 import { fill, type Dict } from '@/lib/i18n';
 import type { MailStatus, ShipmentFile, ShipmentFinding, TariffLookupResult } from '@/lib/types';
-import { ProvenanceProvider } from '@/components/Provenance';
-import { SummaryValue } from '@/components/SummaryValue';
-import { Upload } from '@/components/Upload';
-import { AutoRefresh } from '@/components/shipment/AutoRefresh';
-import { DraftMessage, type SavedDraft } from '@/components/shipment/DraftMessage';
-import { FindingPanel } from '@/components/shipment/FindingPanel';
-import { RetryExtraction } from '@/components/shipment/RetryExtraction';
-import { ShipmentActions } from '@/components/shipment/ShipmentActions';
-import { TariffLine } from '@/components/shipment/TariffLine';
-import { People } from '@/components/shipment/People';
-import { TariffLookupAny } from '@/components/shipment/TariffLookupAny';
+import { ProvenanceProvider } from '@/components/features/findings/Provenance';
+import { SummaryValue } from '@/components/features/shipment/SummaryValue';
+import { Upload } from '@/components/features/shipment/Upload';
+import { AutoRefresh } from '@/components/features/shipment/AutoRefresh';
+import { DraftMessage, type SavedDraft } from '@/components/features/shipment/DraftMessage';
+import { FindingPanel } from '@/components/features/findings/FindingPanel';
+import { RetryExtraction } from '@/components/features/shipment/RetryExtraction';
+import { ShipmentActions } from '@/components/features/shipment/ShipmentActions';
+import { TariffLine } from '@/components/features/shipment/TariffLine';
+import { People } from '@/components/features/shipment/People';
+import { TariffLookupAny } from '@/components/features/shipment/TariffLookupAny';
 import { StatusPill, type Tone } from '@/components/ui';
 import { actionLabel, actorLabel } from '@/lib/audit-labels';
-import { BackLink } from '@/components/BackLink';
+import { BackLink } from '@/components/layout/BackLink';
 
-/** Shipment view, arranged as marsa-demo.html: header, cut-off strip, documents | reference + findings. */
+/** Shipment view, arranged as docs/design/marsa-demo.html: header, cut-off strip, documents | reference + findings. */
 export default async function ShipmentPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const d = await t();

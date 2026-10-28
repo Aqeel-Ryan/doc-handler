@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { withTenant, type Db } from '@marsa/db';
 import { CASSETTE_DIR } from '../src/factory.ts';
-import { CassetteLlmProvider } from '../src/infra/cassette.ts';
+import { CassetteLlmProvider } from '@marsa/platform';
 import { evaluate, ingestUpload, reconcileShipment } from '../src/index.ts';
 import { loadSnapshot } from '../src/reconcile/run.ts';
 import { makeDeps, newTenant, setupDb } from './testkit.ts';

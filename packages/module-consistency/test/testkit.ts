@@ -6,11 +6,9 @@ import { migrate } from '../../db/src/migrate.ts';
 import { normaliseValue, seedReferenceData, type DocType, type FieldType, type LlmProvider } from '@marsa/kernel';
 import { InlineQueue, type Deps } from '../src/deps.ts';
 import { handleJob, RULES_DIR } from '../src/factory.ts';
-import { MemoryObjectStore } from '../src/infra/s3.ts';
-import { NoopScanner } from '../src/infra/malware.ts';
-import { PdfTextLayerOcr } from '../src/infra/pdf-text-layer.ts';
+import { MemoryObjectStore, NoopScanner, PdfTextLayerOcr } from '@marsa/platform';
 import { loadRules } from '../src/reconcile/rules-loader.ts';
-import { seedReferenceTables, seedTenant } from '../../../scripts/seed.ts';
+import { seedReferenceTables, seedTenant } from '../../../tools/scripts/seed.ts';
 
 loadEnv();
 

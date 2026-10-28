@@ -1,6 +1,7 @@
 import { loadEnv } from '@marsa/db/env';
-import { BullJobQueue, createDeps } from '@marsa/module-consistency';
-import { createApp } from './app.ts';
+import { createDeps } from '@marsa/module-consistency';
+import { BullJobQueue } from '@marsa/platform';
+import { createApp } from './app.module.ts';
 
 loadEnv();
 const deps = await createDeps({ queue: new BullJobQueue() });

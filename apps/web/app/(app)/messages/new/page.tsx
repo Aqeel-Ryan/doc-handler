@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { api } from '@/lib/api';
 import { safeFrom } from '@/lib/words';
-import { Compose, type ComposeData } from '@/components/send/Compose';
+import { Compose, type ComposeData } from '@/components/features/send/Compose';
 import { Card, Icon } from '@/components/ui';
 import Link from 'next/link';
 
