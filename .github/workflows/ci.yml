@@ -41,6 +41,8 @@ jobs:
         run: |
           psql -h localhost -U postgres -d marsa -v ON_ERROR_STOP=1 -f packages/db/bootstrap/roles.sql
           pnpm db:migrate
+          # Tests only ever touch marsa_test (tools/dev/vitest.setup.ts) and migrate it themselves.
+          psql -h localhost -U postgres -d marsa -v ON_ERROR_STOP=1 -c 'CREATE DATABASE marsa_test OWNER marsa_owner'
 
       - name: Unit (normalisation, verifiers, engine, classification, policy gate)
         run: pnpm exec vitest run --project unit
