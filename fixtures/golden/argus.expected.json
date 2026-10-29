@@ -1,5 +1,5 @@
 {
-  "corpus": "test-corpus/documents",
+  "corpus": "fixtures/corpora/argus/documents",
   "description": "Phase 1 acceptance (SPEC §11). Exactly these open findings; anything else is a regression. Changing this file requires review.",
   "documents": {
     "01_quotation.pdf": "quotation",

@@ -1,7 +1,7 @@
 import { api, me as getMe } from '@/lib/api';
-import { Mailbox } from '@/components/account/Mailbox';
+import { Mailbox } from '@/components/features/account/Mailbox';
 import type { MailStatus } from '@/lib/types';
-import { PasswordChange, SignOutEverywhere } from '@/components/account/PasswordChange';
+import { PasswordChange, SignOutEverywhere } from '@/components/features/account/PasswordChange';
 import { ROLE_NAME } from '@/lib/roles';
 import { Card } from '@/components/ui';
 

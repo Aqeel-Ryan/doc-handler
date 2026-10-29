@@ -2,7 +2,9 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { withTenant, type Db } from '@marsa/db';
 import { FakeGoogle } from '../../../packages/mail/test/fake-google.ts';
-import { homeData } from '../src/home.ts';
+import { queries } from '@marsa/module-consistency';
+
+const { homeData } = queries;
 import { Client, newTenant, newUser, setupDb, startApi, testDeps } from './helpers.ts';
 
 /**

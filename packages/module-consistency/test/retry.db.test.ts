@@ -16,7 +16,7 @@ beforeAll(async () => {
 afterAll(async () => db.end());
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
-const pdf = (name: string) => new Uint8Array(fs.readFileSync(path.join(root, 'test-corpus/documents', name)));
+const pdf = (name: string) => new Uint8Array(fs.readFileSync(path.join(root, 'fixtures/corpora/argus/documents', name)));
 
 // What an environment with a missing or rejected API key looks like to the pipeline.
 const rejectedKey: LlmProvider = {

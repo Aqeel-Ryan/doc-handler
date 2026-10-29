@@ -5,7 +5,7 @@ import {
 import type { FieldCandidate } from './postprocess.ts';
 
 /**
- * Fault checking layer 2 for scan-sourced documents (docs/NEXT-OCR-AND-UI.md). The OCR-derived
+ * Fault checking layer 2 for scan-sourced documents (docs/archive/NEXT-OCR-AND-UI.md). The OCR-derived
  * value stays the stored value — it has block ids and provenance. The independent vision read
  * only moves confidence:
  *

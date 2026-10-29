@@ -18,7 +18,7 @@
   },
   "scans": {
     "scan-9492-globelink-bl.jpeg": {
-      "_source": "Same B/L as test-corpus/documents/08_final_bill_of_lading.pdf; agrees with test-corpus/ground-truth.json.",
+      "_source": "Same B/L as fixtures/corpora/argus/documents/08_final_bill_of_lading.pdf; agrees with fixtures/corpora/argus/ground-truth.json.",
       "bl_no": "GPUSHMDA2600191",
       "container_no": "KOCU4905694",
       "seal_no": "25H0346971",

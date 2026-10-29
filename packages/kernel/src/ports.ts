@@ -72,12 +72,19 @@ export type LlmResult<T> =
   | { status: 'ok'; output: T; meta: LlmCallMeta }
   | { status: 'schema_failed' | 'refused' | 'error'; error: string; meta: LlmCallMeta };
 
+/** What extraction v2 asks for: the JSON schema sent to the model, the validator for its answer, and the field guide in the prompt. Built by the module that owns the catalogue. */
+export interface StructureSpec {
+  schema: Record<string, unknown>;
+  validator: { safeParse(x: unknown): { success: true; data: LlmStructuredOutput } | { success: false; error: { issues: Array<{ path: Array<string | number>; message: string }> } } };
+  guide: string;
+}
+
 export interface LlmProvider {
   readonly id: string;
   /** Structured extraction against the fields declared for docType. Must cite block ids for every value. */
   structure(layout: LayoutDoc, docType: string, schemaVersion: string): Promise<LlmResult<LlmStructuredOutput>>;
   /** Extraction v2: the same, against the document catalogue (only the fields this document type can carry, groups as lists). Optional: a provider without it keeps v1. */
-  structureV2?(layout: LayoutDoc, docType: string, schemaVersion: string, variant?: 'master' | 'house' | null): Promise<LlmResult<LlmStructuredOutput>>;
+  structureV2?(layout: LayoutDoc, docType: string, schemaVersion: string, spec: StructureSpec): Promise<LlmResult<LlmStructuredOutput>>;
   /** Closed-set classification of a document's type. */
   /**
    * docType/confidence are the top choice. candidates ranks up to three types, best first; cues are
@@ -87,7 +94,7 @@ export interface LlmProvider {
 }
 
 /**
- * Independent second read of a scanned page, straight from the pixels (docs/NEXT-OCR-AND-UI.md,
+ * Independent second read of a scanned page, straight from the pixels (docs/archive/NEXT-OCR-AND-UI.md,
  * fault checking layer 2). A cross-check only: it has no block ids and no provenance, so its
  * values are compared against the OCR-derived ones and never stored as field values.
  */
@@ -116,4 +123,13 @@ export interface ObjectStore {
 export interface MalwareScanner {
   readonly id: string;
   scan(bytes: Uint8Array): Promise<{ clean: boolean; result: 'clean' | 'skipped_dev'; signature?: string }>;
+}
+
+/** Background work. Transport is Redis/BullMQ in production (@marsa/platform), in-process in tests. */
+export type Job =
+  | { type: 'extract'; tenantId: string; documentVersionId: string }
+  | { type: 'reconcile'; tenantId: string; shipmentId: string };
+
+export interface JobQueue {
+  enqueue(job: Job): Promise<void>;
 }

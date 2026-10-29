@@ -5,7 +5,7 @@ import { DOC_LABEL, ROLE_LABEL, fmtDay } from '@/lib/format';
 import { docName, itemWords } from '@/lib/words';
 import { startHref } from '@/lib/walk';
 import type { HomeData } from '@/lib/types';
-import { Greeting } from '@/components/Greeting';
+import { Greeting } from '@/components/layout/Greeting';
 import { ButtonLink, Card, Chip, Details, EmptyState, Icon, IconDisc, SearchInput, SectionHeader, StatusPill, WaitingRow } from '@/components/ui';
 
 const DOCS_SHOWN = 5;

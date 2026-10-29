@@ -1,13 +1,7 @@
 import type { Db } from '@marsa/db';
-import type { LlmProvider, MalwareScanner, ObjectStore, OcrProvider, ReferenceData, Rule, VisionReader } from '@marsa/kernel';
+import type { Job, JobQueue, LlmProvider, MalwareScanner, ObjectStore, OcrProvider, ReferenceData, Rule, VisionReader } from '@marsa/kernel';
 
-export type Job =
-  | { type: 'extract'; tenantId: string; documentVersionId: string }
-  | { type: 'reconcile'; tenantId: string; shipmentId: string };
-
-export interface JobQueue {
-  enqueue(job: Job): Promise<void>;
-}
+export type { Job, JobQueue };
 
 export interface Deps {
   db: Db;

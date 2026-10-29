@@ -26,7 +26,7 @@ let mailboxId: string;
 const ref = `GG-${run.toUpperCase()}`;
 let shipmentId: string;
 
-const corpus = fs.readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../test-corpus/documents/05_packing_list.pdf'));
+const corpus = fs.readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../fixtures/pdf/05_packing_list.pdf'));
 // A valid PDF with a unique trailing comment, so every attachment has different bytes.
 const pdf = (_n: number) => Buffer.concat([corpus, Buffer.from(`\n%${randomBytes(8).toString('hex')}\n`)]).toString('base64');
 function mail(o: { id: string; subject: string; to?: string; attachments?: number; inReplyTo?: string }) {

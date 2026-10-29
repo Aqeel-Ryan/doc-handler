@@ -1,4 +1,4 @@
-import { withTenant, type Tx } from '@marsa/db';
+import { withTenant, type Db, type Tx } from '@marsa/db';
 import { audit, DOC_TYPE_LABEL, type DocType } from '@marsa/kernel';
 import type { Deps } from '../deps.ts';
 
@@ -80,6 +80,11 @@ export async function refreshReplacementProposal(tx: Tx, documentId: string): Pr
      VALUES (app_current_tenant(), $1, $2, $3, $4, $5)
      ON CONFLICT (incoming_document_id) WHERE state = 'proposed' DO UPDATE SET target_document_id = EXCLUDED.target_document_id, reason = EXCLUDED.reason, finding_id = EXCLUDED.finding_id`,
     [inc.shipment_id, documentId, target, reason, findingId]);
+}
+
+/** The incoming document a proposal is about, or null when there is no such proposal. */
+export async function replacementIncomingDocument(db: Db, tenantId: string, proposalId: string): Promise<string | null> {
+  return withTenant(db, tenantId, async (tx) => (await tx.query(`SELECT incoming_document_id FROM replacement_proposal WHERE id = $1`, [proposalId])).rows[0]?.incoming_document_id ?? null);
 }
 
 /** A person's answer to a proposal. Replace moves the file in as the next version; nothing is deleted. */

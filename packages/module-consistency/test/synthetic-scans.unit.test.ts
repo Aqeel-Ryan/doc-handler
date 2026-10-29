@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
-import { estimateSkew } from '../src/infra/image-preprocess.ts';
+import { estimateSkew } from '@marsa/platform';
 import { ALL_STUBS } from './v2/synthetic.ts';
 
 const dir = 'fixtures/synthetic-v2'; // tests run from the repository root

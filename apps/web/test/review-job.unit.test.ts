@@ -1,8 +1,8 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { JOB_STEPS, JobSteps } from '../components/review/JobSteps';
-import { GroupTable, type GroupBlock } from '../components/review/GroupTable';
+import { JOB_STEPS, JobSteps } from '../components/features/review/JobSteps';
+import { GroupTable, type GroupBlock } from '../components/features/review/GroupTable';
 
 describe('JobSteps', () => {
   it('names the four steps, marks the current one, the finished ones, and the ones not needed', () => {

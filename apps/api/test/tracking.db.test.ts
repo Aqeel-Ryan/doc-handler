@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { withTenant, type Db } from '@marsa/db';
 import { FakeProvider, ManualProvider, arrivingWithin, listLegs, refreshShipment, saveLeg, setTrackingSettings, timeHistory, trackingSettings, track } from '@marsa/module-tracking';
-import { arrivesIn, homeData } from '../src/home.ts';
+import { queries } from '@marsa/module-consistency';
+const { arrivesIn, homeData } = queries;
 import { newTenant, newUser, setupDb, testDeps } from './helpers.ts';
 
 let db: Db, T: string, deps: ReturnType<typeof testDeps>, user: { id: string };

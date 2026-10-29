@@ -1,0 +1,54 @@
+import 'reflect-metadata';
+import { Module, type DynamicModule } from '@nestjs/common';
+import { APP_GUARD, APP_INTERCEPTOR, NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { assertSafeAuthConfig } from '@marsa/access';
+import type { Deps } from '@marsa/module-consistency';
+import { AuthGuard, DEPS } from './common/auth.guard.ts';
+import { PermissionGuard } from './common/permission.guard.ts';
+import { ViewerInterceptor } from './common/visibility.ts';
+import { AuditController } from './modules/audit/audit.controller.ts';
+import { AuthController } from './modules/auth/auth.controller.ts';
+import { DocumentsController } from './modules/documents/documents.controller.ts';
+import { FindingsController } from './modules/findings/findings.controller.ts';
+import { HomeController } from './modules/home/home.controller.ts';
+import { MailDropController } from './modules/mail-drop/mail-drop.controller.ts';
+import { LifecycleController } from './modules/lifecycle/lifecycle.controller.ts';
+import { ImapMailboxController } from './modules/mailbox/imap-mailbox.controller.ts';
+import { MailboxController } from './modules/mailbox/mailbox.controller.ts';
+import { PeopleController } from './modules/people/people.controller.ts';
+import { RequirementsController } from './modules/requirements/requirements.controller.ts';
+import { SendController } from './modules/send/send.controller.ts';
+import { SettingsController } from './modules/settings/settings.controller.ts';
+import { ShipmentsController } from './modules/shipments/shipments.controller.ts';
+import { SystemController } from './modules/system/system.controller.ts';
+import { TeamController } from './modules/team/team.controller.ts';
+import { TrackingController } from './modules/tracking/tracking.controller.ts';
+
+/** Every controller; apps/api/test/routes.unit.test.ts checks each route declares its permission. */
+export const CONTROLLERS = [
+  SystemController, AuthController, HomeController, ShipmentsController, DocumentsController, FindingsController, SettingsController, AuditController,
+  RequirementsController, TeamController, PeopleController, MailDropController, MailboxController, ImapMailboxController, SendController, LifecycleController,
+  TrackingController,
+];
+
+@Module({})
+class ApiModule {
+  static with(deps: Deps): DynamicModule {
+    return {
+      module: ApiModule,
+      controllers: CONTROLLERS,
+      providers: [{ provide: DEPS, useValue: deps }, { provide: APP_GUARD, useClass: AuthGuard }, { provide: APP_GUARD, useClass: PermissionGuard }, { provide: APP_INTERCEPTOR, useClass: ViewerInterceptor }],
+    };
+  }
+}
+
+export async function createApp(deps: Deps) {
+  assertSafeAuthConfig();
+  const app = await NestFactory.create<NestExpressApplication>(ApiModule.with(deps), { logger: ['error', 'warn', 'log'] });
+  // The web server proxies browser calls; trust its X-Forwarded-For only from loopback (rate limits per client).
+  app.set('trust proxy', 'loopback');
+  app.enableCors({ origin: process.env.WEB_ORIGIN ?? 'http://localhost:3000', credentials: true });
+  app.enableShutdownHooks();
+  return app;
+}

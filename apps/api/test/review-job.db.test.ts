@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { withTenant, type Db } from '@marsa/db';
 import { normaliseValue, type DocType, type FieldType } from '@marsa/kernel';
 import { documentProblems, queries, reconcileShipment, requestDrafts, saveShipmentContact, setHandling, submitFieldReview, JobError } from '@marsa/module-consistency';
-import { homeData } from '../src/home.ts';
+const { homeData } = queries;
 import { newTenant, newUser, setupDb, testDeps } from './helpers.ts';
 
 let db: Db, T: string, deps: ReturnType<typeof testDeps>;

@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { me as getMe } from '@/lib/api';
-import { ShowTourBox } from '@/components/TourBoxControl';
+import { ShowTourBox } from '@/components/features/guided/TourBoxControl';
 import { Card, Icon } from '@/components/ui';
 
 export default async function HelpPage() {

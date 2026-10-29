@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { api, me as getMe } from '@/lib/api';
 import { fmtDay } from '@/lib/format';
-import { RestoreButton } from '@/components/shipment/RestoreButton';
+import { RestoreButton } from '@/components/features/shipment/RestoreButton';
 import { Card, EmptyState } from '@/components/ui';
 
 interface Deleted { id: string; reference: string; deleted_at: string; deleted_by_name: string; reason: string; documents: number; removed_on: string; can_restore: boolean }

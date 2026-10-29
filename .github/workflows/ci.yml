@@ -31,7 +31,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - name: Module boundaries (SPEC §2)
-        run: node tooling/check-boundaries.mjs
+        run: node tools/dev/check-boundaries.mjs
       - name: Lint
         run: pnpm exec eslint .
       - name: Typecheck

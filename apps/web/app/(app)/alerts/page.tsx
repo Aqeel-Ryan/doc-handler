@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { api, me as getMe } from '@/lib/api';
-import { AlertRow, MarkAllRead, type AlertData } from '@/components/alerts/Alerts';
+import { AlertRow, MarkAllRead, type AlertData } from '@/components/features/alerts/Alerts';
 import { Card, EmptyState } from '@/components/ui';
 
 /**

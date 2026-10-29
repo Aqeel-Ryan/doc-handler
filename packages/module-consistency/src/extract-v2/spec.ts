@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import {
-  FIELD_CATALOGUE, GROUPS_V2, SCALARS_V2, shownPaths, type FieldDef, type LlmStructuredOutput,
+  FIELD_CATALOGUE, GROUPS_V2, SCALARS_V2, shownPaths, type FieldDef, type LlmStructuredOutput, type StructureSpec,
 } from '@marsa/kernel';
-import { FieldValueZ } from '../infra/llm-schema.ts';
+import { FieldValueZ } from '@marsa/platform';
 import type { FieldSpec } from '../extract/postprocess.ts';
 
 /**
@@ -67,4 +67,9 @@ export function fieldGuideV2(docType: string, variant: Variant = null): string {
     if (d.kind === 'list' && typeof d.item !== 'string') return `- ${p}: ${d.hint} Each item: ${Object.entries(d.item).map(([k, v]) => `${k} (${v.hint})`).join('; ')}`;
     return `- ${p}: ${d.hint}`;
   }).join('\n');
+}
+
+/** Everything the LLM provider needs for a v2 read of this document type. */
+export function v2StructureSpec(docType: string, variant: Variant = null): StructureSpec {
+  return { schema: extractionJsonSchemaV2(docType, variant), validator: extractionValidatorV2(docType, variant), guide: fieldGuideV2(docType, variant) };
 }

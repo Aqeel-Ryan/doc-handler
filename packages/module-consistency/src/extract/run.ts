@@ -6,13 +6,10 @@ import {
 import type { Deps } from '../deps.ts';
 import { classifyDocument, classifyHeuristic, type ClassificationReport } from './classify.ts';
 import { gate, postprocess, postprocessWith, type FieldCandidate } from './postprocess.ts';
-import { EXTRACTION_SCHEMA_VERSION_V2, v2Spec } from '../extract-v2/spec.ts';
+import { EXTRACTION_SCHEMA_VERSION_V2, v2Spec, v2StructureSpec } from '../extract-v2/spec.ts';
 import { applyToShipment, type AppliedField } from './apply.ts';
 import { documentVerifiers, fieldVerifiers } from '../verify/tier-a.ts';
-import { CassetteMissing } from '../infra/cassette.ts';
-import { OcrCassetteMissing } from '../infra/image-ocr.ts';
-import { visionImages } from '../infra/vision-images.ts';
-import { ObjectMissing } from '../infra/s3.ts';
+import { CassetteMissing, ObjectMissing, OcrCassetteMissing, visionImages } from '@marsa/platform';
 import { refreshReplacementProposal } from '../versions/replace.ts';
 import { applyDualRead, dualReadPaths, type DualReadOutcome } from './dual-read.ts';
 
@@ -171,7 +168,7 @@ async function runPipeline(deps: Deps, tenantId: string, documentVersionId: stri
   } else {
     let r;
     try {
-      r = await clock.time('extract_s', () => useV2 ? deps.llm.structureV2!(layout, dt, schemaVersion) : deps.llm.structure(layout, dt, schemaVersion));
+      r = await clock.time('extract_s', () => useV2 ? deps.llm.structureV2!(layout, dt, schemaVersion, v2StructureSpec(dt)) : deps.llm.structure(layout, dt, schemaVersion));
     } catch (err) {
       // No model configured (no recorded output, no credentials): a person keys the fields in.
       // Transient failures (network, rate limits) rethrow so the queue retries.

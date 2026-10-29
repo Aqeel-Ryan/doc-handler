@@ -10,23 +10,20 @@
     "typecheck": "tsc -p . --noEmit"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "0.110.0",
-    "@aws-sdk/client-s3": "3.716.0",
     "@marsa/db": "workspace:*",
     "@marsa/kernel": "workspace:*",
     "@marsa/module-requirements": "workspace:*",
     "@marsa/module-tracking": "workspace:*",
-    "@napi-rs/canvas": "0.1.100",
-    "bullmq": "5.34.4",
+    "@marsa/platform": "workspace:*",
     "luxon": "3.5.0",
-    "pdfjs-dist": "4.10.38",
-    "sharp": "0.33.5",
     "yaml": "2.6.1",
     "zod": "3.24.1"
   },
   "devDependencies": {
+    "@napi-rs/canvas": "0.1.100",
     "@types/luxon": "3.4.2",
     "@types/pg": "8.11.10",
-    "pg": "8.13.1"
+    "pg": "8.13.1",
+    "sharp": "0.33.5"
   }
 }

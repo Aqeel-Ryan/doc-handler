@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { api, me as getMe } from '@/lib/api';
 import { fmtInZone } from '@/lib/format';
-import { InviteForm, RevokeInvite, ServiceLogins, UserRow, type TeamData } from '@/components/team/Team';
+import { InviteForm, RevokeInvite, ServiceLogins, UserRow, type TeamData } from '@/components/features/team/Team';
 import { Card } from '@/components/ui';
 
 const GRANT_WORD: Record<string, string> = { yes: 'Yes', no: '—', customer_on_shipment: 'Own customers', templates_only: 'Templates', add_on_shipment: 'Add only' };

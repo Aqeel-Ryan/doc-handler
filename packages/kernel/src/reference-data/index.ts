@@ -6,7 +6,7 @@ import { normaliseCommercial } from '../normalise/text.ts';
 /**
  * Reference data (SPEC §5.3 Tier A). The seed CSVs here are deliberately partial and are
  * marked incomplete: a lookup miss against an incomplete table is `cannot_verify`, never `failed`.
- * Load the full UNECE UN/LOCODE release with scripts/import-unlocode.ts to make it authoritative.
+ * Load the full UNECE UN/LOCODE release with tools/scripts/import-unlocode.ts to make it authoritative.
  */
 export interface Place {
   code: string;

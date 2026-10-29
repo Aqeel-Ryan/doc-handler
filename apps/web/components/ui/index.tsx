@@ -1,8 +1,8 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { Icon, type IconName } from './Icon';
+import { Icon, type IconName } from '@/components/ui/Icon';
 
-export { Icon, type IconName } from './Icon';
+export { Icon, type IconName } from '@/components/ui/Icon';
 
 /** Status is always icon + word + colour, never colour alone. */
 export type Tone = 'need' | 'wait' | 'ok' | 'neutral';

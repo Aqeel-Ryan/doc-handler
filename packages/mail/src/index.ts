@@ -4,6 +4,7 @@ export * from './google.ts';
 export * from './sync.ts';
 export * from './mime.ts';
 export * from './replies.ts';
+export * from './mailboxes.ts';
 export * from './secret.ts';
 export * from './net-guard.ts';
 export * from './imap.ts';

@@ -2,13 +2,15 @@
 
 Reads every document on a sea-freight shipment, builds one canonical record, cross-checks each document against the others and against offline validators, and turns each confirmed discrepancy into a finding with an owner, a deadline and an estimated cost. It never issues, releases or files anything (SPEC C1).
 
-**Status: Phase 1** (vertical slice, single tenant). See `SPEC.md` §11 and `docs/DECISIONS.md` for every deviation and judgment call.
+**Status: Phase 1** (vertical slice, single tenant). See `docs/SPEC.md` §11 and `docs/DECISIONS.md` for every deviation and judgment call.
 
 ## Layout
 
 ```
 apps/
   api/          NestJS REST API: sign-in sessions (people) or service tokens; every route declares its permission
+                src/common/ guards, visibility, HTTP helpers · src/modules/<area>/ one thin controller per area
+                (SQL lives in the packages, except modules/send/outbound.ts, kept next to the only Send route)
   worker/       BullMQ consumers (extract, reconcile) + mailbox reading on a timer when Google is set up
   web/          Next.js: Today · Review · All shipments · shipment file · Guided first shipment · Team · Account
 packages/
@@ -19,31 +21,35 @@ packages/
   db/                   SQL migrations (RLS, grants, append-only audit), withTenant()
   module-requirements/  Module 1 public API (Qatar import rules; pluggable jurisdictions)
   module-tracking/      Module 2 public API (interface only in Phase 1)
-  module-consistency/   ingest -> extract -> verify -> reconcile -> findings (this build)
-rules/                  R1–R8 + P1 as versioned YAML
+  platform/             adapters behind the kernel ports: S3, BullMQ, LLM (+ cassettes), OCR, malware scan
+  module-consistency/   ingest -> extract -> verify -> reconcile -> findings (this build); rules/ holds R1–R8 + P1 as versioned YAML
 fixtures/golden/        expected findings for the golden-corpus gate
 fixtures/llm-cassettes/ recorded model output replayed in CI
-test-corpus/            primary acceptance corpus (Argus, 14 documents)
-test-corpus-synthetic/  secondary corpus (8 shipments)
+fixtures/pdf/            packing list the DB tests upload (not in git; see docs/running-locally.md)
+fixtures/corpora/argus/  primary acceptance corpus (Argus, 14 documents; not in git)
+fixtures/corpora/synthetic/ secondary corpus (8 shipments; not in git)
+fixtures/corpora/qa/     scoring copy of the synthetic corpus + KAPAS B/L (not in git)
 ```
 
-Module boundaries are enforced by ESLint `no-restricted-imports` and by `tooling/check-boundaries.mjs` in CI.
+Module boundaries are enforced by ESLint `no-restricted-imports` and by `tools/dev/check-boundaries.mjs` in CI.
 
 ## Run it
 
 Requirements: Node 22, pnpm 9, Docker.
 
+> **Data files are not in git.** After a fresh clone (or a pull that removed them), copy the sample and reference data in by hand from a teammate: the test corpora, the packing list the DB tests upload, the GCC tariff database, the tariff source PDFs and the scanned B/Ls. Without them the tariff panel errors and the DB, tariff and classification tests fail. The full list and where each file goes: [docs/running-locally.md → Data files](docs/running-locally.md#data-files-not-in-git).
+
 ```bash
 cp .env.example .env              # add ANTHROPIC_API_KEY to call the model (synthetic data only — D-08)
 pnpm install
-pnpm dev:infra                    # postgres 16, redis, S3 (MinIO)
-pnpm db:migrate && pnpm db:seed   # schema, reference data, dev tenant, dev accounts (passwords in .local-credentials)
-pnpm dev:api                      # :4000
-pnpm dev:worker
-pnpm dev:web                      # :3000 → sign in with an account from .local-credentials
+pnpm dev                          # infra + OCR sidecars, migrate, seed, then api :4000, worker, web :3000
 ```
 
-Dev servers listen on 127.0.0.1 (`HOST=0.0.0.0` to open them to your network). Sign-in, roles, shipment visibility, email and sending: `docs/BUILD-PROGRESS.md`. Google mailboxes: `docs/GOOGLE-SETUP.md`. Before customers: `docs/PRE-DEPLOY-CHECKLIST.md`.
+`pnpm dev` runs `pnpm setup:dev` (`dev:infra` with the `ocr` profile: postgres 16, redis, S3/MinIO, Tesseract, PaddleOCR; then `db:migrate` and `db:seed`) and starts the api, worker and web together with prefixed logs. Every step is safe to re-run. The first run builds the OCR images, which takes a while. Sign in with an account from `.local-credentials`. To run the pieces separately: `pnpm dev:infra`, `pnpm db:migrate && pnpm db:seed`, then `pnpm dev:api`, `pnpm dev:worker`, `pnpm dev:web`. The sidecars are only called when `OCR_MODE=live` in `.env`.
+
+Detached, like `docker compose up`: `pnpm stack:up` starts everything in the background (app processes under pm2), `pnpm stack:status` shows containers and app processes, `pnpm stack:logs` tails the app logs, `pnpm stack:down` stops it all.
+
+Dev servers listen on 127.0.0.1 (`HOST=0.0.0.0` to open them to your network). Sign-in, roles, shipment visibility, email and sending: `docs/archive/BUILD-PROGRESS.md`. Google mailboxes: `docs/GOOGLE-SETUP.md`. Before customers: `docs/PRE-DEPLOY-CHECKLIST.md`.
 
 Process the Argus corpus end to end from the command line:
 
@@ -62,17 +68,17 @@ LLM_MODE=record pnpm corpus:argus     # calls Claude and records new cassettes
 | `pnpm test:db` | RLS fails closed, tenant isolation on every query path, append-only audit, constraint-level dedupe, delta reconciliation, cadence cancellation in the same transaction, retrospective isolation, calibration auto-disable |
 | `pnpm test:golden` | Argus lifecycle through the real pipeline: exactly the four planted findings, the WLL variant evaluated as *agreeing*, cut-offs in Busan time |
 | `pnpm lint` | module boundaries + ESLint |
-| `pnpm exec tsx tooling/e2e.ts` | in Chrome against the running app: screenshots at 1360/390 px, design tokens, keyboard-only sign-in and add-a-shipment, Finance sees "Open" only |
+| `pnpm exec tsx tools/dev/e2e.ts` | in Chrome against the running app: screenshots at 1360/390 px, design tokens, keyboard-only sign-in and add-a-shipment, Finance sees "Open" only |
 
 The DB and golden suites need the docker-compose Postgres, migrated.
 
 ## About the two corpora
 
-**`test-corpus/` is the one that matters.** It is a complete lifecycle reconstructed around a genuine Globelink bill of lading — KAPAS Korea to Argus Middle East, Doha. LCL, CFS/CFS, freight collect, telex released. Every document agrees with that real B/L: same vessel, container, seal, marks, weights, routing.
+**`fixtures/corpora/argus/` is the one that matters.** It is a complete lifecycle reconstructed around a genuine Globelink bill of lading — KAPAS Korea to Argus Middle East, Doha. LCL, CFS/CFS, freight collect, telex released. Every document agrees with that real B/L: same vessel, container, seal, marks, weights, routing.
 
 Four planted discrepancies, plus one deliberate trap. **Phase 1 is not done until the trap is correctly suppressed** — the certificate of origin reads `ARGUS MIDDLE EAST WLL` where the B/L reads `ARGUS MIDDLE EAST W.L.L`. That must not raise a finding. It is a legal-form punctuation variant, it appears constantly in real Gulf documents, and a system that flags it will drown coordinators in false positives.
 
-**`test-corpus-synthetic/` is for rule fixture regression.** Eight shipments across three layout families and three date formats, including export FCL, reefer, dangerous goods, a letter-of-credit shipment and an import. Ten planted errors and one fully clean control shipment (MRS-4468) where any finding is a false positive. Use it for the golden-corpus CI gate in SPEC §12.
+**`fixtures/corpora/synthetic/` is for rule fixture regression.** Eight shipments across three layout families and three date formats, including export FCL, reefer, dangerous goods, a letter-of-credit shipment and an import. Ten planted errors and one fully clean control shipment (MRS-4468) where any finding is a false positive. Use it for the golden-corpus CI gate in SPEC §12.
 
 ## Caveat on both
 

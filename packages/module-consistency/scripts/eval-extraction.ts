@@ -8,11 +8,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DOC_TYPES, type DocType, type LayoutDoc } from '@marsa/kernel';
-import { ClaudeLlmProvider } from '../src/infra/claude.ts';
+import { ClaudeLlmProvider } from '@marsa/platform';
 import { ocrFromEnv } from '../src/factory.ts';
 import { classifyHeuristic } from '../src/extract/classify.ts';
 import { postprocess, postprocessWith, type FieldCandidate } from '../src/extract/postprocess.ts';
-import { EXTRACTION_SCHEMA_VERSION_V2, v2Spec } from '../src/extract-v2/spec.ts';
+import { EXTRACTION_SCHEMA_VERSION_V2, v2Spec, v2StructureSpec } from '../src/extract-v2/spec.ts';
 
 const args = process.argv.slice(2);
 const arg = (k: string, d?: string) => (args.includes(`--${k}`) ? args[args.indexOf(`--${k}`) + 1] : d);
@@ -46,7 +46,7 @@ for (const file of fs.readdirSync(dir).filter((f) => mimeOf[path.extname(f).toLo
   const dt = (truth[file]?.docType ?? classifyHeuristic(layout).docType) as DocType | null;
   if (!dt || !(DOC_TYPES as readonly string[]).includes(dt)) { console.log(`skip ${file}: document type not known (give it in truth.json)`); continue; }
   const r1 = await llm.structure(layout, dt, 'v1.0.0');
-  const r2 = await llm.structureV2(layout, dt, EXTRACTION_SCHEMA_VERSION_V2);
+  const r2 = await llm.structureV2(layout, dt, EXTRACTION_SCHEMA_VERSION_V2, v2StructureSpec(dt));
   spent += cost(r1.meta) + cost(r2.meta);
   docs++;
   const c1 = r1.status === 'ok' ? new Map(postprocess(dt, layout, r1.output).map((c) => [c.path, c])) : new Map<string, FieldCandidate>();

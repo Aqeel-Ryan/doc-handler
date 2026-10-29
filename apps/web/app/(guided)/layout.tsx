@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { FinishLater } from '@/components/guided/Guided';
+import { FinishLater } from '@/components/features/guided/Guided';
 import { Icon } from '@/components/ui';
 
 /** The guided first shipment has its own simple top bar (no sidebar), as in the reference design. */

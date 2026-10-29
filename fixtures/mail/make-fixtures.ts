@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
-const pdf = fs.readFileSync(path.join(dir, '../../test-corpus/documents/05_packing_list.pdf')).toString('base64').replace(/.{76}/g, '$&\r\n');
+const pdf = fs.readFileSync(path.join(dir, '../pdf/05_packing_list.pdf')).toString('base64').replace(/.{76}/g, '$&\r\n');
 // 1x1 PNG (a "logo"): an image under the small-image limit.
 const tinyPng = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 
