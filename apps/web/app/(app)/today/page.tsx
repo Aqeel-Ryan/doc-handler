@@ -21,13 +21,13 @@ export default async function TodayPage() {
   const tz = h.timezone || me?.user?.timezone || FALLBACK_TZ;
   const first = me?.user?.display_name.split(' ')[0];
   const docsShown = h.documents.slice(0, DOCS_SHOWN);
-  const needYou = h.problems.length + h.documents.length;
+  const needYou = h.problems.length + h.documents.length + h.arrivals.length;
 
   return (
     <>
       <div className="today-head">
         <div className="greeting">
-          <Greeting name={first} serverZone={tz} />
+          <Greeting name={first} serverZone={tz} serverNow={now.toISOString()} />
           <p className="secondary" style={{ margin: '6px 0 0' }}>Here is what needs you today.</p>
         </div>
         <SearchInput />
@@ -44,6 +44,16 @@ export default async function TodayPage() {
         <Card><EmptyState title="Nothing needs you right now.">Problems due in the next 72 hours show up here.</EmptyState></Card>
       ) : (
         <ul className="task-list" aria-labelledby="needs-you" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+          {h.arrivals.map((a) => (
+            <Card as="li" key={`arr-${a.shipment_id}`} className="task">
+              <IconDisc tone="need" icon="clock" />
+              <div className="task-body">
+                <h3 className="card-title">{a.text}</h3>
+                <div className="chips"><Chip>{a.shipment_reference}</Chip></div>
+              </div>
+              <div className="task-actions"><ButtonLink variant="primary" href={`/shipments/${a.shipment_id}`}>Open</ButtonLink></div>
+            </Card>
+          ))}
           {h.problems.map((p) => (
             <Card as="li" key={p.finding_id} className="task">
               <IconDisc tone="need" icon="alert" />

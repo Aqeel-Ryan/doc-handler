@@ -26,7 +26,7 @@ const en = {
   editShipment: 'Edit', archive: 'Archive', restore: 'Restore', delete_: 'Delete', confirmDelete: 'Delete {ref} permanently?',
   confirmArchive: 'Archive {ref}? It leaves every list but nothing is deleted.', yes: 'Yes', no: 'No', archivedOn: 'Archived {at}',
   direction: 'Direction', mode: 'Mode', origin: 'Origin country', destination: 'Destination country', bookingNo: 'Booking no.',
-  blNo: 'B/L no.', retrospective: 'Retrospective audit (never messages anyone)', showArchived: 'Show archived', showActive: 'Show active',
+  blNo: 'Bill of lading no.', retrospective: 'Retrospective audit (never messages anyone)', showArchived: 'Show archived', showActive: 'Show active',
   enterReference: 'Enter a reference first.', none: '—', newShort: '+ New', documentFindings: 'Problems on this document',
   hsDisclaimer: 'Checks that HS codes are well-formed and consistent across documents. It does not determine whether a code is the right classification for the goods.',
   tariffLookup: 'Tariff lookup', tariffSource: 'As printed in the GCC tariff', tariffNoCodes: 'No HS codes read from this shipment\'s documents yet.',

@@ -1,0 +1,328 @@
+{
+  "docType": "commercial_invoice",
+  "name": "INV-SYN-001",
+  "response": {
+    "refs.invoice_no": {
+      "value": "INV-SYN-001",
+      "block_ids": [
+        "b1"
+      ],
+      "confidence": "certain"
+    },
+    "dates.issue_date": {
+      "value": "12-Sep-2026",
+      "block_ids": [
+        "b2"
+      ],
+      "confidence": "certain"
+    },
+    "parties.shipper_name": {
+      "value": "NOVA GEAR TRADING CO LTD",
+      "block_ids": [
+        "b3"
+      ],
+      "confidence": "certain"
+    },
+    "parties.consignee_name": {
+      "value": "QATAR SAMPLE IMPORTS WLL",
+      "block_ids": [
+        "b4"
+      ],
+      "confidence": "certain"
+    },
+    "commercial.currency": {
+      "value": "USD",
+      "block_ids": [
+        "b5"
+      ],
+      "confidence": "certain"
+    },
+    "commercial.total_amount": {
+      "value": "15,400.00",
+      "block_ids": [
+        "b6"
+      ],
+      "confidence": "certain"
+    },
+    "commercial.lines": [
+      {
+        "line_no": {
+          "value": "1",
+          "block_ids": [
+            "b10"
+          ],
+          "confidence": "certain"
+        },
+        "description": {
+          "value": "BRAKE PAD SET",
+          "block_ids": [
+            "b11"
+          ],
+          "confidence": "certain"
+        },
+        "hs_code": {
+          "value": "8708.30",
+          "block_ids": [
+            "b12"
+          ],
+          "confidence": "certain"
+        },
+        "quantity": {
+          "value": "100",
+          "block_ids": [
+            "b13"
+          ],
+          "confidence": "certain"
+        },
+        "unit": {
+          "value": "SETS",
+          "block_ids": [
+            "b14"
+          ],
+          "confidence": "certain"
+        },
+        "unit_price": {
+          "value": "50.00",
+          "block_ids": [
+            "b15"
+          ],
+          "confidence": "certain"
+        },
+        "amount": {
+          "value": "5,000.00",
+          "block_ids": [
+            "b16"
+          ],
+          "confidence": "certain"
+        },
+        "net_weight_kg": {
+          "value": "110 KGS",
+          "block_ids": [
+            "b17"
+          ],
+          "confidence": "certain"
+        },
+        "gross_weight_kg": {
+          "value": "120 KGS",
+          "block_ids": [
+            "b18"
+          ],
+          "confidence": "certain"
+        },
+        "marks": {
+          "value": "NG-BP-01",
+          "block_ids": [
+            "b19"
+          ],
+          "confidence": "certain"
+        }
+      },
+      {
+        "line_no": {
+          "value": "2",
+          "block_ids": [
+            "b20"
+          ],
+          "confidence": "certain"
+        },
+        "description": {
+          "value": "OIL FILTER",
+          "block_ids": [
+            "b21"
+          ],
+          "confidence": "certain"
+        },
+        "hs_code": {
+          "value": "8421.23",
+          "block_ids": [
+            "b22"
+          ],
+          "confidence": "certain"
+        },
+        "quantity": {
+          "value": "200",
+          "block_ids": [
+            "b23"
+          ],
+          "confidence": "certain"
+        },
+        "unit": {
+          "value": "PCS",
+          "block_ids": [
+            "b24"
+          ],
+          "confidence": "certain"
+        },
+        "unit_price": {
+          "value": "12.00",
+          "block_ids": [
+            "b25"
+          ],
+          "confidence": "certain"
+        },
+        "amount": {
+          "value": "2,400.00",
+          "block_ids": [
+            "b26"
+          ],
+          "confidence": "certain"
+        },
+        "net_weight_kg": {
+          "value": "72 KGS",
+          "block_ids": [
+            "b27"
+          ],
+          "confidence": "certain"
+        },
+        "gross_weight_kg": {
+          "value": "80 KGS",
+          "block_ids": [
+            "b28"
+          ],
+          "confidence": "certain"
+        },
+        "marks": {
+          "value": "NG-OF-02",
+          "block_ids": [
+            "b29"
+          ],
+          "confidence": "certain"
+        }
+      },
+      {
+        "line_no": {
+          "value": "3",
+          "block_ids": [
+            "b30"
+          ],
+          "confidence": "certain"
+        },
+        "description": {
+          "value": "ALLOY WHEEL 17IN",
+          "block_ids": [
+            "b31"
+          ],
+          "confidence": "certain"
+        },
+        "hs_code": {
+          "value": "8708.70",
+          "block_ids": [
+            "b32"
+          ],
+          "confidence": "certain"
+        },
+        "quantity": {
+          "value": "40",
+          "block_ids": [
+            "b33"
+          ],
+          "confidence": "certain"
+        },
+        "unit": {
+          "value": "PCS",
+          "block_ids": [
+            "b34"
+          ],
+          "confidence": "certain"
+        },
+        "unit_price": {
+          "value": "200.00",
+          "block_ids": [
+            "b35"
+          ],
+          "confidence": "certain"
+        },
+        "amount": {
+          "value": "8,000.00",
+          "block_ids": [
+            "b36"
+          ],
+          "confidence": "certain"
+        },
+        "net_weight_kg": {
+          "value": "380 KGS",
+          "block_ids": [
+            "b37"
+          ],
+          "confidence": "certain"
+        },
+        "gross_weight_kg": {
+          "value": "400 KGS",
+          "block_ids": [
+            "b38"
+          ],
+          "confidence": "certain"
+        },
+        "marks": {
+          "value": "NG-AW-03",
+          "block_ids": [
+            "b39"
+          ],
+          "confidence": "certain"
+        }
+      }
+    ],
+    "commercial.incoterm": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    },
+    "commercial.country_of_origin": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    },
+    "cargo.package_count": {
+      "value": "50 CARTONS",
+      "block_ids": [
+        "b8"
+      ],
+      "confidence": "certain"
+    },
+    "cargo.gross_weight_kg": {
+      "value": "600 KGS",
+      "block_ids": [
+        "b7"
+      ],
+      "confidence": "certain"
+    },
+    "cargo.net_weight_kg": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    },
+    "cargo.hs_codes": [],
+    "routing.pol": {
+      "value": "BUSAN",
+      "block_ids": [
+        "b9"
+      ],
+      "confidence": "certain"
+    },
+    "routing.place_of_delivery": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    },
+    "routing.vessel": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    },
+    "routing.voyage": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    },
+    "cargo.package_type": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    },
+    "cargo.volume_cbm": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    }
+  }
+}

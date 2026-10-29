@@ -55,7 +55,7 @@ export function ShipmentFields({ v, onChange, autoFocus }: { v: ShipmentValues; 
         <input value={v.destination_country} onChange={(e) => set('destination_country', e.target.value.toUpperCase().slice(0, 2))} placeholder="QA" className="mono" title="Two-letter ISO code, for example AE, QA, IN" maxLength={2} />
       </label>
       <label className="field"><span>Booking no.</span><input value={v.booking_no} onChange={(e) => set('booking_no', e.target.value)} className="mono" maxLength={64} /></label>
-      <label className="field"><span>B/L no.</span><input value={v.bl_no} onChange={(e) => set('bl_no', e.target.value)} className="mono" maxLength={64} /></label>
+      <label className="field"><span>Bill of lading no.</span><input value={v.bl_no} onChange={(e) => set('bl_no', e.target.value)} className="mono" maxLength={64} /></label>
       <label className="check-row wide"><input type="checkbox" checked={v.is_free_zone} onChange={(e) => set('is_free_zone', e.target.checked)} /><span>Free zone shipment</span></label>
       <label className="check-row wide"><input type="checkbox" checked={v.is_retrospective} onChange={(e) => set('is_retrospective', e.target.checked)} /><span>Retrospective audit (never messages anyone)</span></label>
     </div>
@@ -75,7 +75,7 @@ export function ShipmentSummary({ v }: { v: ShipmentValues }) {
       {row('Origin country', v.origin_country || dash)}
       {row('Destination country', v.destination_country || dash)}
       {row('Booking no.', v.booking_no ? <span className="mono">{v.booking_no}</span> : dash)}
-      {row('B/L no.', v.bl_no ? <span className="mono">{v.bl_no}</span> : dash)}
+      {row('Bill of lading no.', v.bl_no ? <span className="mono">{v.bl_no}</span> : dash)}
       {row('Free zone', v.is_free_zone ? 'Yes' : 'No')}
       {row('Retrospective audit', v.is_retrospective ? 'Yes' : 'No')}
     </dl>

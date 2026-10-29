@@ -1,6 +1,7 @@
 import { withTenant, type Tx } from '@marsa/db';
-import { audit, DocType, familyOf, fieldTypeOf, inferDateOrder, isCriticalPath, normaliseValue } from '@marsa/kernel';
+import { audit, DocType, familyOf, fieldTypeOf, inferDateOrder, isCriticalPath, normaliseValue, typeOfPath, type FieldType } from '@marsa/kernel';
 import type { Deps } from '../deps.ts';
+import { markWrongOnDocument } from '../review/job.ts';
 import { applyToShipment } from './apply.ts';
 import { currentFields, runVerifiers, shipmentContext } from './run.ts';
 import { gate } from './postprocess.ts';
@@ -11,6 +12,8 @@ export interface FieldDecision {
   path: string;
   /** Omit to confirm the extracted value as-is; provide to correct it. null removes the field. */
   value?: string | null;
+  /** "Wrong on document": the value is confirmed as read, the document itself is wrong. It becomes a problem its issuer must fix. */
+  wrong?: boolean;
 }
 
 /**
@@ -31,9 +34,10 @@ export async function submitFieldReview(deps: Deps, tenantId: string, documentId
     const dateRaws = existing.filter((f) => f.type === 'date' || f.type === 'datetime').map((f) => f.raw ?? '');
 
     for (const d of decisions) {
-      const type = fieldTypeOf(d.path);
-      if (!type) throw new ReviewError(`unknown field ${d.path}`);
       const old = existing.find((f) => f.path === d.path);
+      // the stored type first (v1 and v2 values both carry it), then the catalogues
+      const type = (old?.type as FieldType | undefined) ?? fieldTypeOf(d.path) ?? typeOfPath(d.path);
+      if (!type) throw new ReviewError(`unknown field ${d.path}`);
       const raw = d.value === undefined ? old?.raw ?? null : d.value;
       let norm = null;
       if (raw !== null) {
@@ -76,6 +80,8 @@ export async function submitFieldReview(deps: Deps, tenantId: string, documentId
          WHERE document_id = $1 AND kind = 'manual_verification' AND state = 'open'
            AND reason->>'kind' = 'cannot_verify' AND reason->>'message' LIKE $2`, [documentId, `${d.path.replace(/[%_\\]/g, '\\$&')}:%`, actor]);
     }
+    // "Wrong on document": a confirmed value whose document is wrong becomes a problem on that document
+    for (const d of decisions) if (d.wrong && d.value === undefined) await markWrongOnDocument(tx, documentId, d.path, actor);
     return doc.shipment_id as string;
   });
   await deps.queue.enqueue({ type: 'reconcile', tenantId, shipmentId });

@@ -31,6 +31,8 @@ import { isParticipant, visibleFinding, visibleShipment } from './visibility.ts'
 
 const Prepare = z.object({
   finding_id: z.string().uuid(),
+  /** A request that names several problems: the others, on the same shipment (they all show as waiting on the reply). */
+  also_finding_ids: z.array(z.string().uuid()).max(20).default([]),
   mailbox_id: z.string().uuid().optional(),
   to: z.array(z.string().max(200)).min(1).max(20),
   cc: z.array(z.string().max(200)).max(20).default([]),
@@ -244,6 +246,10 @@ export class SendController {
       const known = await knownAddresses(tx, f.shipment_id);
       const newRecipients = [...to, ...cc, ...bcc].filter((a) => !known.has(a!)) as string[];
       const files = await attachmentRefs(tx, f.shipment_id, b.attachment_ids);
+      const also = b.also_finding_ids.filter((x) => x !== f.id);
+      if (also.length && (await tx.query(`SELECT count(*)::int AS n FROM finding WHERE id = ANY($1) AND shipment_id = $2 AND state = 'open'`, [also, f.shipment_id])).rows[0].n !== also.length) {
+        throw new ConflictException('One of the problems in this request is not open on this shipment any more.');
+      }
       const view = {
         from: mb.address as string, to: to as string[], cc: cc as string[], bcc: bcc as string[], subject: b.subject, body: b.body,
         attachments: files.map(attachmentKey), sandbox,
@@ -252,10 +258,10 @@ export class SendController {
       const hash = contentHash(view);
       const id = (await tx.query(
         `INSERT INTO outbound_message (tenant_id, shipment_id, finding_id, mailbox_id, created_by, idempotency_key, from_addr, to_addrs, cc_addrs, bcc_addrs, attachments, subject, body,
-           content_hash, new_recipients, sandbox, delivered_to, delivered_subject)
-         VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) RETURNING id`,
+           content_hash, new_recipients, sandbox, delivered_to, delivered_subject, also_finding_ids)
+         VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18) RETURNING id`,
         [f.shipment_id, f.id, mb.id, `user:${u.userId}`, b.idempotency_key, view.from, view.to, view.cc, view.bcc, JSON.stringify(files), view.subject, view.body, hash, newRecipients, sandbox,
-          view.delivered_to, view.delivered_subject])).rows[0].id;
+          view.delivered_to, view.delivered_subject, also])).rows[0].id;
       return {
         id, content_hash: hash, ...view, attachments: files.map((a) => ({ document_id: a.document_id, filename: a.filename, size_bytes: a.size_bytes })),
         delivered_cc: sandbox ? [] : view.cc, new_recipients: newRecipients,

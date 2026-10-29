@@ -1,0 +1,247 @@
+{
+  "docType": "booking_confirmation",
+  "name": "BKG-SYN-77",
+  "response": {
+    "refs.booking_no": {
+      "value": "BKG-SYN-77",
+      "block_ids": [
+        "b1"
+      ],
+      "confidence": "certain"
+    },
+    "parties.shipper_name": {
+      "value": "NOVA GEAR TRADING CO LTD",
+      "block_ids": [
+        "b2"
+      ],
+      "confidence": "certain"
+    },
+    "routing.vessel": {
+      "value": "FEEDER ONE",
+      "block_ids": [
+        "b3"
+      ],
+      "confidence": "certain"
+    },
+    "routing.voyage": {
+      "value": "FD101",
+      "block_ids": [
+        "b4"
+      ],
+      "confidence": "certain"
+    },
+    "routing.pol": {
+      "value": "BUSAN",
+      "block_ids": [
+        "b5"
+      ],
+      "confidence": "certain"
+    },
+    "routing.pod": {
+      "value": "HAMAD PORT",
+      "block_ids": [
+        "b6"
+      ],
+      "confidence": "certain"
+    },
+    "routing.etd": {
+      "value": "16-Sep-2026",
+      "block_ids": [
+        "b7"
+      ],
+      "confidence": "certain"
+    },
+    "routing.legs": [
+      {
+        "sequence": {
+          "value": "1",
+          "block_ids": [
+            "b8"
+          ],
+          "confidence": "certain"
+        },
+        "vessel": {
+          "value": "FEEDER ONE",
+          "block_ids": [
+            "b9"
+          ],
+          "confidence": "certain"
+        },
+        "imo": {
+          "value": "",
+          "block_ids": [],
+          "confidence": "certain"
+        },
+        "voyage": {
+          "value": "FD101",
+          "block_ids": [
+            "b10"
+          ],
+          "confidence": "certain"
+        },
+        "load_port": {
+          "value": "BUSAN",
+          "block_ids": [
+            "b11"
+          ],
+          "confidence": "certain"
+        },
+        "discharge_port": {
+          "value": "SINGAPORE",
+          "block_ids": [
+            "b12"
+          ],
+          "confidence": "certain"
+        },
+        "departure": {
+          "value": "16-Sep-2026",
+          "block_ids": [
+            "b13"
+          ],
+          "confidence": "certain"
+        },
+        "arrival": {
+          "value": "24-Sep-2026",
+          "block_ids": [
+            "b14"
+          ],
+          "confidence": "certain"
+        }
+      },
+      {
+        "sequence": {
+          "value": "2",
+          "block_ids": [
+            "b15"
+          ],
+          "confidence": "certain"
+        },
+        "vessel": {
+          "value": "MSC AURORA",
+          "block_ids": [
+            "b16"
+          ],
+          "confidence": "certain"
+        },
+        "imo": {
+          "value": "9234567",
+          "block_ids": [
+            "b17"
+          ],
+          "confidence": "certain"
+        },
+        "voyage": {
+          "value": "FA441W",
+          "block_ids": [
+            "b18"
+          ],
+          "confidence": "certain"
+        },
+        "load_port": {
+          "value": "SINGAPORE",
+          "block_ids": [
+            "b19"
+          ],
+          "confidence": "certain"
+        },
+        "discharge_port": {
+          "value": "HAMAD PORT",
+          "block_ids": [
+            "b20"
+          ],
+          "confidence": "certain"
+        },
+        "departure": {
+          "value": "27-Sep-2026",
+          "block_ids": [
+            "b21"
+          ],
+          "confidence": "certain"
+        },
+        "arrival": {
+          "value": "10-Oct-2026",
+          "block_ids": [
+            "b22"
+          ],
+          "confidence": "certain"
+        }
+      }
+    ],
+    "parties.consignee_name": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    },
+    "parties.notify_name": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    },
+    "routing.imo": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    },
+    "routing.scac": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    },
+    "routing.place_of_receipt": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    },
+    "routing.eta_pod": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    },
+    "cutoffs.si": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    },
+    "cutoffs.vgm": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    },
+    "cutoffs.cargo": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    },
+    "cutoffs.timezone_note": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    },
+    "cargo.package_count": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    },
+    "cargo.gross_weight_kg": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    },
+    "cargo.package_type": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    },
+    "cargo.volume_cbm": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    },
+    "cargo.goods_description": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    },
+    "cargo.containers": []
+  }
+}

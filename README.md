@@ -83,3 +83,5 @@ They measure whether your rules, field mapping and normalisation are right. They
 ## Not yet in the spec
 
 The HS plausibility rule type we discussed — density bands, unit-value benchmarking against UN Comtrade, chapter-level semantic matching, equipment consistency — is **not** in SPEC.md §5.3 yet. Ask me to fold it in if you want it in Phase 1 rather than bolted on later.
+
+Migrations: applied migrations are never edited, only added to (`docs/MIGRATIONS-RULE.md`); the runner checks a checksum per migration. Dev database state: `docs/DEV-DB-RESET.md`.

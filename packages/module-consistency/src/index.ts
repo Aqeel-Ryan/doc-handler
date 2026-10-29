@@ -26,3 +26,11 @@ export { fieldVerifiers, documentVerifiers, iso6346CheckDigit, ibanMod97 } from 
 export { classifyHeuristic } from './extract/classify.ts';
 export { postprocess, gate } from './extract/postprocess.ts';
 export { BullJobQueue, QUEUE_NAMES, redisConnection, obliterateQueues } from './infra/bull-queue.ts';
+export { extractionV2Enabled, setExtractionV2, reextractShipment, reextractPreview, reextractNote } from './extract-v2/admin.ts';
+export { answerPairing, PairingError } from './extract-v2/pairing.ts';
+export { evaluateV2, DEFAULT_WEIGHT_TOLERANCE } from './extract-v2/checks.ts';
+export { EXTRACTION_SCHEMA_VERSION_V2, v2Spec, extractionJsonSchemaV2, extractionValidatorV2 } from './extract-v2/spec.ts';
+export { decideReplacement, refreshReplacementProposal, documentNumberOf, ReplacementError, type ReplacementDecision } from './versions/replace.ts';
+export { markWrongOnDocument, documentProblems, setHandling, requestDrafts, requestText, shipmentContacts, saveShipmentContact, JobError, WRONG_RULE, type RequestDraft, type DocumentProblem } from './review/job.ts';
+export { buildChecklist, documentState, type Checklist, type ChecklistRow, type ChecklistState } from './checklist.ts';
+export { shipmentDocumentLegs } from './extract-v2/doc-legs.ts';

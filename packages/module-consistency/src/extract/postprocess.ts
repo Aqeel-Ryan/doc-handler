@@ -48,10 +48,14 @@ interface Flat {
   v: LlmFieldValue;
 }
 
-function flatten(docType: DocType, output: LlmStructuredOutput): Flat[] {
+/** Which fields to read from the output and how each is defined. v1: DOC_FIELDS + FIELD_CATALOGUE. v2: the catalogue (extract-v2/spec.ts). */
+export interface FieldSpec { paths: readonly string[]; def(path: string): FieldDef }
+export const v1Spec = (docType: DocType): FieldSpec => ({ paths: DOC_FIELDS[docType], def: (p) => (FIELD_CATALOGUE as Record<string, FieldDef>)[p]! });
+
+function flatten(spec: FieldSpec, output: LlmStructuredOutput): Flat[] {
   const out: Flat[] = [];
-  for (const path of DOC_FIELDS[docType]) {
-    const def = (FIELD_CATALOGUE as Record<string, FieldDef>)[path]!;
+  for (const path of spec.paths) {
+    const def = spec.def(path);
     const val = output[path];
     if (val === undefined) continue;
     if (def.kind === 'scalar') {
@@ -69,10 +73,14 @@ function flatten(docType: DocType, output: LlmStructuredOutput): Flat[] {
 }
 
 export function postprocess(docType: DocType, layout: LayoutDoc, output: LlmStructuredOutput): FieldCandidate[] {
+  return postprocessWith(v1Spec(docType), layout, output);
+}
+
+export function postprocessWith(spec: FieldSpec, layout: LayoutDoc, output: LlmStructuredOutput): FieldCandidate[] {
   const blocks = new Map<string, LayoutBlock>();
   for (const p of layout.pages) for (const b of p.blocks) blocks.set(b.id, b);
 
-  const flat = flatten(docType, output);
+  const flat = flatten(spec, output);
   const dateRaws = flat.filter((f) => f.type === 'date' || f.type === 'datetime').map((f) => f.v.value!);
   const { order, proven } = inferDateOrder(dateRaws, 'DMY');
 

@@ -292,3 +292,82 @@ Branch `phase-1`, local commits. Design language unchanged (docs/design/). Befor
 - Migration 0017: `user_notice` became `user_alert` (`dismissed_at` → `read_at`). Sidebar item **Alerts** below Review with an unread badge; page lists alerts newest first with who, what, when and reason, Unread/All filter, Mark as read, Mark all as read, and Restore while still possible. Read state is per person on the server. General list (`kind`), only deletion alerts exist. Alerts never appear on Today.
 - API: `GET /alerts?filter=unread|all`, `GET /alerts/count`, `POST /alerts/:id/read`, `POST /alerts/read-all`. Audit action for creating them: `shipment.deletion_alerted` (recipients recorded).
 - Tests: `apps/api/test/lifecycle.db.test.ts` 34 (alert hierarchy per role, ordering, counts, per-person read state, restore clears Unread); browser check 77 of 77.
+
+## Documents, versions, review that finishes the job, checklist, tracking (Oct 2026 build)
+Baseline before this build: unit 538 passed; db 237 passed, 3 failed (`requeue.db.test.ts`, "documents stuck being read": these time out at about 60 s on this machine and failed before any change).
+
+### S1 State of documents (done)
+`docs/STATE-OF-DOCUMENTS.md`: how documents, values, problems, requirements, chases and vessel data are modelled today. Findings: versions already exist in storage (`document_version`) but a same-type upload silently becomes the next version; invoice lines and containers exist as lists, packing lines and journey legs do not; no keyed matching or totals; requirements exist for Qatar mainland imports only.
+
+### S2 Catalogue and data model (done)
+- `packages/kernel/src/catalogue.ts`: per document type EXPECTED / OPTIONAL / not on the document (everything else); groups `commercial.lines`, `packing.lines`, `routing.legs`, `cargo.containers` with a key each; master and house B/L variants. `docs/DOCUMENT-FIELDS.md` is generated from it (`pnpm docs:fields`) and a test fails when it is stale. The seven types the owner named are written out and marked for review; the others keep their v1 list as optional.
+- ISO 6346 check digit moved to the kernel (`iso6346.ts`); the verifier uses it unchanged.
+- Migration 0018 (+ rollback): `company_setting.extraction_v2` (default false), review task kind `pairing`, table `pairing_decision`. Nothing is moved: groups are stored like containers already were (indexed paths), so old extraction results stay as they are and v2 results sit beside them (`extraction.schema_version` v2.0.0).
+
+### S3 Extraction v2, OFF by default (done, never run against a model)
+- `packages/module-consistency/src/extract-v2/`: `spec.ts` (schema, validator, guide from the catalogue), `model.ts` (lines, legs, containers from stored values; a document with only single vessel/port values gives one synthetic leg), `match.ts` (lines by line no., then HS code + description, then quantity; legs by sequence then ports; containers by number, one-character-off reported as near; totals), `checks.ts` (V2.* checks: line weights, packages and amounts add up; invoice line against packing line; per-container packages and weight across B/L, packing list and arrival notice; B/L vessel against the booking's legs; arrival notice against the final leg), `pairing.ts` (questions become one open `pairing` task per packing list; answers stored in `pairing_decision`), `admin.ts` (switch, re-read on request with a cost note).
+- Wiring: `extract/run.ts` uses v2 only when the company switch is on and the provider has `structureV2`; otherwise the v1 path is unchanged. `reconcile/run.ts` runs the V2 checks only when the switch is on. API: `GET/POST /settings/extraction-v2` (Owner), `GET/POST /shipments/:id/reextract` (Owner, never automatic), `POST /documents/:id/pairing`.
+- Tests: `packages/kernel/test/catalogue.unit.test.ts`, `packages/module-consistency/test/extract-v2.unit.test.ts` (29), `extract-v2.db.test.ts` (6), `synthetic-scans.unit.test.ts` (3). Fixtures: `fixtures/synthetic-v2/` (made-up documents, hand-written model responses, noisy / skewed / blurred scans; `pnpm fixtures:v2`).
+- Evaluation kit: `pnpm eval:extraction` (refuses without `MARSA_RECORD=1`; spend cap). Plan: `docs/EXTRACTION-V2-EVAL-PLAN.md`; added to the pre-deploy checklist (item 25) and WHAT-I-NEED-FROM-YOU.
+- Dev servers for browser checks run with `LLM_MODE=cassette OCR_MODE=cassette ANTHROPIC_API_KEY=` (the `.env` has `LLM_MODE=live`; no live call is made in this build).
+
+### S4 Versions and one-click replacement (done)
+- Migration 0019 (+ rollback): `document_version.replaced_at / replaced_by_version_id / replaced_by`, `document.merged_into_document_id`, table `replacement_proposal`. Nothing is deleted: "Replace" moves the incoming file in as the next version of the slot and marks the version it replaces; the incoming document keeps a shell row (status rejected, pointing at the slot).
+- A same-type upload used to silently become the next version. It no longer does: it is always a document of its own and, if the shipment already has one of that type, is **proposed** as its replacement (`versions/replace.ts`): `chase_thread` (it arrived as the reply to a message sent for a problem on that document), `same_number` (same document number), else `same_type` ("Does this replace…?"). Proposals are refreshed after upload and again after reading.
+- One click on the shipment page: Replace / Keep both / Not related (`POST /replacements/:id/decide`, audited, answered once). Earlier versions show read-only under the document: "v1 · file · Replaced by v2 on <date> · upload/email".
+- Checks run again after Replace. A problem that now agrees closes "Resolved by v2"; one that is still wrong stays the same problem (same id, same thread) and shows the new value.
+- Each problem already records the document (`subject_document_id`), the field (`field_path`), the disagreeing values (`evidence`) and the responsible party (`owner_party_role`, the issuer of the document).
+- Tests: `apps/api/test/versions.db.test.ts` (8). Known limit: a mail attachment list that points at a folded document id opens nothing (the shell has no file of its own).
+
+### S5 Review that finishes the job (done; browser check in S8)
+- **Catalogue in Review:** only fields the catalogue allows for the document type are listed (others are dropped from the list and from "to confirm"). An expected field that was asked for and not found reads "Not on document" (never a bare dash); optional ones that are absent are not shown; a document nothing was read from keeps "Not read: type it in". "Not on document" is only claimed for fields the extraction actually asked for (v2: every catalogue field; the current extraction: its own list), so documents read by the current extraction never get false claims.
+- **Groups as tables:** invoice and packing lines, legs and containers are one compact table each; a cell is a value (select it to confirm, correct, skip or mark wrong).
+- **Per value:** Confirm, Correct (we misread it), Skip for now, **Wrong on document** (key `w`): the value is confirmed as read and becomes a problem on that document (`MANUAL.wrong_on_document`, owner = the issuer, same value never makes two).
+- **Pairing step:** "Which packing list line matches invoice line 3?" with the candidate lines and "None of these" (`POST /documents/:id/pairing`).
+- **The job:** steps shown in the progress header (segmented item bar unchanged): 1 Confirm values, 2 Decide on problems (Ask for correction / Accept with note / We will fix it; `POST /findings/:id/handling`), 3 Send request, 4 Summary. Steps 2-4 appear only when the document has open problems after the save; otherwise Save and next goes straight on as before. Step 3 drafts ONE message per responsible party listing every problem marked for correction (`GET /documents/:id/request-drafts`); To comes from the shipment's contacts (`shipment_contact`, saved with `POST /shipments/:id/contacts/:role`); with none known you pick one or type an address and it is saved to the shipment. Send / Edit / Copy are the existing compose, one-confirmation dialog and copy; a request naming several problems carries `also_finding_ids` so each shows as waiting on the same reply. Anything skipped returns to Today.
+- Migration 0020 (+ rollback): `finding.handling*`, `outbound_message.also_finding_ids`, `shipment_contact`.
+- Tests: `apps/api/test/review-job.db.test.ts` (8), `apps/web/test/review-job.unit.test.ts` (5), additions to `packages/kernel/test/catalogue.unit.test.ts`.
+
+### S6 Documents checklist on the shipment page (done; browser check in S8)
+- `packages/module-consistency/src/checklist.ts` (pure): required documents from the existing requirement rules (or the company's lane checklist) plus what a person added; each row Missing · Received · To review · Problem · Complete, with version and source (email or upload). No rules for the shipment (for example an export): the received documents are listed, nothing is called missing, and the panel says "Required documents not set for this shipment type". Nothing is invented.
+- Panel near the top of the shipment page: "5 of 7 received", a thin bar, rows that need attention by default and "Show all". "Add expected document" (a manual entry for this shipment; `POST/DELETE /shipments/:id/expected-documents`; migration 0021 + rollback). The old "not received" placeholders under Documents were removed (the panel shows them).
+- Live: the shipment page refreshes every 5 s while documents are being read and every 20 s otherwise (paused while the tab is hidden), so mail, reviews and closed problems show up on their own.
+- Tests: `packages/module-consistency/test/checklist.unit.test.ts` (8) and a checklist case in `apps/api/test/versions.db.test.ts`.
+
+### S7 Vessel tracking (done; browser check in S8)
+- `packages/module-tracking` (own module; depends only on the db and kernel packages), behind a company setting (`tracking_enabled`, default off; Owner switches it in Settings > Optional features). Migration 0022 (+ rollback): `shipment_leg`, `leg_time_history`, settings columns, alert kind `arrival_moved`.
+- Providers: **Manual** (a person enters or updates the dates) and **Fake** (tests); a `TrackingProvider` interface for a live one later. **No live provider.** Research, three kinds compared, recommendation and the setup list: `docs/TRACKING-OPTIONS.md` and WHAT-I-NEED-FROM-YOU. Prices are mostly unpublished and Hamad Port coverage could not be confirmed: stated there.
+- Voyage panel on the shipment page (vessel, IMO when known, voyage, ports, scheduled and latest times, last update and source; legs come from the documents until dates are entered; "Update dates"; history of time changes). API: `GET /shipments/:id/voyage`, `POST /shipments/:id/voyage/legs/:n`, `POST /shipments/:id/voyage/refresh`, `GET/POST /settings/tracking`.
+- Alerts: an arrival that moves by more than the threshold (12 hours, configurable) alerts the people on the shipment (the Owners when nobody is assigned) in the Alerts tab; every departure and arrival change is kept in the history. Today: "Arrives in 3 days · 2 documents missing" when the final leg arrives within 72 hours and the Documents checklist has missing documents.
+- Tests: `apps/api/test/tracking.db.test.ts` (11).
+
+### S8 Tests and checks (done)
+- Unit: 616 passed (20 files). Database suites: 274 passed (23 files), including all the earlier requeue tests that had timed out under load at the start. `pnpm lint`, typecheck of every package and `next build`: clean. Unit test timeout raised from 5 s to 20 s in `vitest.workspace.ts` (the first PDF load in `classify.unit.test.ts` takes about 5 s on this machine under load; no assertion changed).
+- Browser check `tooling/v2-check.ts` (Owner and Sales A, 1360 and 390 px, extraction v2 off and on with stubbed stored results, nothing extracted, nothing sent): 107 of 108 passed; the one failure is an intermittent React hydration warning on the shipment page and Today in dev mode that I could not reproduce in isolation (see the report). Results: `docs/design/built/v2-checks.md`; screenshots: `docs/design/built/after-v2/`.
+- End of run: dev servers stopped, `next build` run, servers restarted (model and OCR forced to cassette mode; the `.env` has `LLM_MODE=live`), `tooling/e2e.ts` run once: 25 of 26 passed (the one failure, "first visit opens the guided first shipment", was already failing before this build because the dev owner has finished the tour); its Finance test account was deactivated again (cleanup check passes).
+- `tooling/ui-clean-check.ts` (earlier build): the review-walk checks pass; the same three checks fail as before this build (HS problem needs the worker, "From is the connected mailbox" needs the mail test server), then it stops in the send flow.
+- Test shipments created by these checks (V2CHK-*, MARSA-UI-*) were purged from the dev database afterwards.
+
+## Follow-up fixes (29 Oct 2026)
+Baseline before the fixes: unit 616 passed; db suite re-run (see the final report).
+
+### F1 Migrations edited after they were applied (done)
+- Rule: `docs/MIGRATIONS-RULE.md` (applied migrations are never edited, only added to). Dev database comparison and the safe reset steps: `docs/DEV-DB-RESET.md` (0018-0022 match; older drift from an early 0003 is described there).
+- The runner stores a SHA-256 per migration (`schema_migration.checksum`) and refuses to run when an applied migration's text changed (`packages/db/src/migrate.ts`); tests: `packages/db/test/migrate-checksum.unit.test.ts` and `.db.test.ts`.
+
+### F2 Hydration warning (done)
+- Could not be reproduced in isolation (3 attempts at 1360 and 390 px, Owner and Sales A). Every place the server and the browser can print differently was made the same: dates, times and weekday and month names no longer come from `Intl` text (Node and Chrome ship different ICU data: "Sept", "Thursday, 29 October"); they come from fixed tables over numeric parts (`apps/web/lib/format.ts`: `fmtInZone`, `fmtDay`, `fmtShort`, `fmtWeekdayDate`); the Today greeting starts from the moment the server rendered instead of a second `new Date()`; the Voyage panel uses the shared formatters. Test: `apps/web/test/format.unit.test.ts`.
+- Browser check that fails on any hydration warning: `tooling/hydration-check.ts` (Today, Review, Alerts and two shipment pages, 1360 and 390 px, Owner and Sales A, several loads each, tracking on).
+
+### F3 e2e "first visit opens the guided first shipment" (done)
+- The test was wrong, not the app: "first visit" is a state of the Sales A account, and other checks (and people) had already finished the tour for it. `tooling/e2e.ts` now reopens the tour for Sales A through the app's own call before it signs in with the keyboard. 26 of 26 pass.
+
+### F4 Review: preview and labels (done)
+- Empty preview causes: images were handed to the PDF reader (an error and nothing shown); a missing stored file showed a raw reader message; a second render on the same canvas (React's double effect in development, a page change) drew nothing and the error was swallowed; the page was drawn once at the width it first measured and never again. The viewer now shows PDFs and images, follows its box, renders one at a time, and when it cannot show a file it says why in plain words with **Open original** (`apps/web/components/PdfViewer.tsx`, `lib/preview.ts`). Browser check `tooling/preview-check.ts`.
+- Field labels: one style (sentence case, "no." with the full stop, "Bill of lading no.", fixed abbreviations), in `docs/WORDING.md`; tests `packages/kernel/test/labels.unit.test.ts`, `apps/web/test/preview.unit.test.ts`.
+
+### F5 Decisions for the owner (done): WHAT-I-NEED-FROM-YOU section 8.
+
+### F6 Purge of a shipment with sent messages (done)
+- Still broken before: the purge did not remove sent-message records, which point at the shipment, so the shipment could not be deleted. Now (migration 0023 + rollback) the purge removes the shipment's sent-message records and saved drafts, and the purge record keeps who, when, why (`purge_reason`) and counts (documents, findings, messages). `purgeShipment`, `purgeAllDue`, `purgeDeletedDue` take an optional `at` so tests judge "due" without touching the database by hand. Test: `apps/api/test/purge-messages.db.test.ts` (archive then purge; delete with a reason then purge; not-due stays).
+

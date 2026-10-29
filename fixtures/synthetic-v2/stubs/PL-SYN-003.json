@@ -1,0 +1,248 @@
+{
+  "docType": "packing_list",
+  "name": "PL-SYN-003",
+  "response": {
+    "refs.invoice_no": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    },
+    "parties.consignee_name": {
+      "value": "QATAR SAMPLE IMPORTS WLL",
+      "block_ids": [
+        "b1"
+      ],
+      "confidence": "certain"
+    },
+    "cargo.package_count": {
+      "value": "50 CARTONS",
+      "block_ids": [
+        "b2"
+      ],
+      "confidence": "certain"
+    },
+    "cargo.gross_weight_kg": {
+      "value": "600 KGS",
+      "block_ids": [
+        "b3"
+      ],
+      "confidence": "certain"
+    },
+    "packing.lines": [
+      {
+        "line_no": {
+          "value": "",
+          "block_ids": [],
+          "confidence": "certain"
+        },
+        "description": {
+          "value": "ALLOY WHEEL 17IN",
+          "block_ids": [
+            "b4"
+          ],
+          "confidence": "certain"
+        },
+        "hs_code": {
+          "value": "8708.70",
+          "block_ids": [
+            "b5"
+          ],
+          "confidence": "certain"
+        },
+        "quantity": {
+          "value": "40",
+          "block_ids": [
+            "b6"
+          ],
+          "confidence": "certain"
+        },
+        "unit": {
+          "value": "PCS",
+          "block_ids": [
+            "b7"
+          ],
+          "confidence": "certain"
+        },
+        "packages": {
+          "value": "30 CARTONS",
+          "block_ids": [
+            "b8"
+          ],
+          "confidence": "certain"
+        },
+        "net_weight_kg": {
+          "value": "",
+          "block_ids": [],
+          "confidence": "certain"
+        },
+        "gross_weight_kg": {
+          "value": "400 KGS",
+          "block_ids": [
+            "b9"
+          ],
+          "confidence": "certain"
+        },
+        "marks": {
+          "value": "",
+          "block_ids": [],
+          "confidence": "certain"
+        }
+      },
+      {
+        "line_no": {
+          "value": "",
+          "block_ids": [],
+          "confidence": "certain"
+        },
+        "description": {
+          "value": "BRAKE PAD SET",
+          "block_ids": [
+            "b10"
+          ],
+          "confidence": "certain"
+        },
+        "hs_code": {
+          "value": "8708.30",
+          "block_ids": [
+            "b11"
+          ],
+          "confidence": "certain"
+        },
+        "quantity": {
+          "value": "100",
+          "block_ids": [
+            "b12"
+          ],
+          "confidence": "certain"
+        },
+        "unit": {
+          "value": "SETS",
+          "block_ids": [
+            "b13"
+          ],
+          "confidence": "certain"
+        },
+        "packages": {
+          "value": "10 CARTONS",
+          "block_ids": [
+            "b14"
+          ],
+          "confidence": "certain"
+        },
+        "net_weight_kg": {
+          "value": "",
+          "block_ids": [],
+          "confidence": "certain"
+        },
+        "gross_weight_kg": {
+          "value": "120 KGS",
+          "block_ids": [
+            "b15"
+          ],
+          "confidence": "certain"
+        },
+        "marks": {
+          "value": "",
+          "block_ids": [],
+          "confidence": "certain"
+        }
+      },
+      {
+        "line_no": {
+          "value": "",
+          "block_ids": [],
+          "confidence": "certain"
+        },
+        "description": {
+          "value": "OIL FILTER",
+          "block_ids": [
+            "b16"
+          ],
+          "confidence": "certain"
+        },
+        "hs_code": {
+          "value": "8421.23",
+          "block_ids": [
+            "b17"
+          ],
+          "confidence": "certain"
+        },
+        "quantity": {
+          "value": "200",
+          "block_ids": [
+            "b18"
+          ],
+          "confidence": "certain"
+        },
+        "unit": {
+          "value": "PCS",
+          "block_ids": [
+            "b19"
+          ],
+          "confidence": "certain"
+        },
+        "packages": {
+          "value": "10 CARTONS",
+          "block_ids": [
+            "b20"
+          ],
+          "confidence": "certain"
+        },
+        "net_weight_kg": {
+          "value": "",
+          "block_ids": [],
+          "confidence": "certain"
+        },
+        "gross_weight_kg": {
+          "value": "80 KGS",
+          "block_ids": [
+            "b21"
+          ],
+          "confidence": "certain"
+        },
+        "marks": {
+          "value": "",
+          "block_ids": [],
+          "confidence": "certain"
+        }
+      }
+    ],
+    "refs.document_no": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    },
+    "dates.issue_date": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    },
+    "parties.shipper_name": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    },
+    "cargo.net_weight_kg": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    },
+    "cargo.volume_cbm": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    },
+    "cargo.package_type": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    },
+    "cargo.hs_codes": [],
+    "cargo.containers": [],
+    "routing.place_of_delivery": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    }
+  }
+}

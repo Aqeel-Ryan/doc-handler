@@ -3,6 +3,8 @@ import { audit, dbEntitlements, DOC_TYPE_LABEL, normaliseCommercial, type AliasR
 import { resolveRequirements } from '@marsa/module-requirements';
 import type { Deps } from '../deps.ts';
 import { effectiveRules } from '../settings/settings.ts';
+import { evaluateV2 } from '../extract-v2/checks.ts';
+import { pairingDecisions, syncPairingTasks } from '../extract-v2/pairing.ts';
 import { evaluate, type Candidate, type Outcome, type Snapshot, type SnapshotDocument, type SnapshotField } from './engine.ts';
 
 export interface ReconcileSummary {
@@ -23,7 +25,16 @@ export async function reconcileShipment(deps: Deps, tenantId: string, shipmentId
     const ship = (await tx.query(`SELECT * FROM shipment WHERE id = $1 FOR UPDATE`, [shipmentId])).rows[0];
     if (!ship) throw new Error(`shipment ${shipmentId} not found`);
     const snap = await loadSnapshot(tx, deps, tenantId, ship);
-    const outcomes = evaluate(await effectiveRules(tx, deps.rules), snap);
+    const rules = await effectiveRules(tx, deps.rules);
+    const outcomes = evaluate(rules, snap);
+    // Extraction v2 (company switch, default off): checks that compare like with like, and questions for a person.
+    if ((await tx.query(`SELECT extraction_v2 FROM company_setting`)).rows[0]?.extraction_v2) {
+      const decisions = await pairingDecisions(tx, snap.documents.find((d) => d.docType === 'packing_list')?.id);
+      const tol = rules.find((r) => r.id === 'R6.gross_weight');
+      const v2 = evaluateV2(snap, decisions, tol && 'tolerance' in tol && tol.tolerance?.type === 'relative' ? tol.tolerance.value : undefined);
+      outcomes.push(...v2.outcomes);
+      await syncPairingTasks(tx, snap.documents.filter((d) => d.docType === 'packing_list').map((d) => d.id), v2.questions);
+    }
     return applyDelta(tx, shipmentId, ship.is_retrospective, outcomes);
   });
 }
@@ -103,7 +114,11 @@ async function aliasResolver(tx: Tx): Promise<AliasResolver> {
 
 async function applyDelta(tx: Tx, shipmentId: string, retrospective: boolean, outcomes: Outcome[]): Promise<ReconcileSummary> {
   const summary: ReconcileSummary = { opened: [], reopened: [], resolved: [], unchanged: 0, suppressed: 0 };
-  const existing = (await tx.query(`SELECT id, rule_id, subject_key, fingerprint, state FROM finding WHERE shipment_id = $1`, [shipmentId])).rows;
+  const existing = (await tx.query(`SELECT id, rule_id, subject_key, fingerprint, state, subject_document_id, opened_at FROM finding WHERE shipment_id = $1`, [shipmentId])).rows;
+  const inPlace = new Set<string>();
+  /** The version number of the subject document when a newer version arrived after the problem was opened (a replacement), else null. */
+  const replacedSince = async (f: { subject_document_id: string | null; opened_at: Date }) => !f.subject_document_id ? null : (await tx.query(
+    `SELECT version_no FROM document_version WHERE document_id = $1 AND version_no > 1 AND created_at > $2 ORDER BY version_no DESC LIMIT 1`, [f.subject_document_id, f.opened_at])).rows[0]?.version_no as number | null ?? null;
   const byFp = new Map(existing.map((f) => [f.fingerprint, f]));
   const outcomeBySubject = new Map(outcomes.map((o) => [`${o.ruleId}\u0000${o.subjectKey}`, o]));
 
@@ -113,12 +128,25 @@ async function applyDelta(tx: Tx, shipmentId: string, retrospective: boolean, ou
     const satisfied = o?.status === 'satisfied';
     const superseded = o?.status === 'finding' && o.candidate.fingerprint !== f.fingerprint;
     if (!satisfied && !superseded) continue; // skipped / suppressed / rule disabled: leave it open
+    const v = await replacedSince(f);
+    if (superseded && v) {
+      // The document was replaced and the problem is still there with a different value: it stays open (same problem, same thread), now showing the new value.
+      const c = (o as Extract<Outcome, { status: 'finding' }>).candidate;
+      await tx.query(
+        `UPDATE finding SET fingerprint = $2, evidence = $3, detail = $4, title = $5, field_path = $6 WHERE id = $1`,
+        [f.id, c.fingerprint, JSON.stringify(c.evidence), c.detail, c.title, c.fieldPath]);
+      await audit(tx, { actor: 'system:reconcile', action: 'finding.updated_by_new_version', entity: 'finding', entityId: f.id, data: { version: v } });
+      inPlace.add(c.fingerprint);
+      summary.unchanged++;
+      continue;
+    }
+    const note = satisfied ? (v ? `Resolved by v${v}` : 'documents now agree') : 'superseded: the values changed';
     await tx.query(
       `UPDATE finding SET state = 'resolved', closed_at = now(), state_changed_by = 'system:reconcile', state_note = $2 WHERE id = $1`,
-      [f.id, satisfied ? 'documents now agree' : 'superseded: the values changed']);
+      [f.id, note]);
     // Same transaction: no chase may fire for a finding that no longer exists (SPEC §5.4).
     await tx.query(`UPDATE scheduled_action SET state = 'cancelled' WHERE state = 'scheduled' AND payload->>'finding_id' = $1`, [f.id]);
-    await audit(tx, { actor: 'system:reconcile', action: 'finding.resolved', entity: 'finding', entityId: f.id, data: { reason: satisfied ? 'satisfied' : 'superseded' } });
+    await audit(tx, { actor: 'system:reconcile', action: 'finding.resolved', entity: 'finding', entityId: f.id, data: { reason: satisfied ? 'satisfied' : 'superseded', ...(v ? { by_version: v } : {}) } });
     summary.resolved.push(f.id);
   }
 
@@ -135,6 +163,7 @@ async function applyDelta(tx: Tx, shipmentId: string, retrospective: boolean, ou
     }
     if (o.status !== 'finding') continue;
     const c = o.candidate;
+    if (inPlace.has(c.fingerprint)) continue;
     const prior = byFp.get(c.fingerprint);
     if (!prior) {
       const id = await insertFinding(tx, shipmentId, retrospective, c);

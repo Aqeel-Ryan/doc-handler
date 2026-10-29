@@ -5,13 +5,15 @@ import {
 } from '@marsa/kernel';
 import type { Deps } from '../deps.ts';
 import { classifyDocument, classifyHeuristic, type ClassificationReport } from './classify.ts';
-import { gate, postprocess, type FieldCandidate } from './postprocess.ts';
+import { gate, postprocess, postprocessWith, type FieldCandidate } from './postprocess.ts';
+import { EXTRACTION_SCHEMA_VERSION_V2, v2Spec } from '../extract-v2/spec.ts';
 import { applyToShipment, type AppliedField } from './apply.ts';
 import { documentVerifiers, fieldVerifiers } from '../verify/tier-a.ts';
 import { CassetteMissing } from '../infra/cassette.ts';
 import { OcrCassetteMissing } from '../infra/image-ocr.ts';
 import { visionImages } from '../infra/vision-images.ts';
 import { ObjectMissing } from '../infra/s3.ts';
+import { refreshReplacementProposal } from '../versions/replace.ts';
 import { applyDualRead, dualReadPaths, type DualReadOutcome } from './dual-read.ts';
 
 /**
@@ -153,9 +155,12 @@ async function runPipeline(deps: Deps, tenantId: string, documentVersionId: stri
 
   // ── structure (cache on content hash) ──
   await withTenant(deps.db, tenantId, (tx) => tx.query(`UPDATE document SET status = 'extracting' WHERE id = $1`, [loaded.doc_id]));
+  // Extraction v2 only when the company switched it on (default off) and the provider can do it; otherwise v1, unchanged.
+  const useV2 = !!deps.llm.structureV2 && await withTenant(deps.db, tenantId, async (tx) => !!(await tx.query(`SELECT extraction_v2 FROM company_setting`)).rows[0]?.extraction_v2);
+  const schemaVersion = useV2 ? EXTRACTION_SCHEMA_VERSION_V2 : EXTRACTION_SCHEMA_VERSION;
   const cached = await withTenant(deps.db, tenantId, async (tx) => (await tx.query(
     `SELECT id, raw_output FROM extraction WHERE content_sha256 = $1 AND doc_type = $2 AND schema_version = $3 AND status = 'succeeded'`,
-    [loaded.content_sha256, dt, EXTRACTION_SCHEMA_VERSION])).rows[0]);
+    [loaded.content_sha256, dt, schemaVersion])).rows[0]);
 
   let extractionId: string;
   let output: LlmStructuredOutput;
@@ -166,7 +171,7 @@ async function runPipeline(deps: Deps, tenantId: string, documentVersionId: stri
   } else {
     let r;
     try {
-      r = await clock.time('extract_s', () => deps.llm.structure(layout, dt, EXTRACTION_SCHEMA_VERSION));
+      r = await clock.time('extract_s', () => useV2 ? deps.llm.structureV2!(layout, dt, schemaVersion) : deps.llm.structure(layout, dt, schemaVersion));
     } catch (err) {
       // No model configured (no recorded output, no credentials): a person keys the fields in.
       // Transient failures (network, rate limits) rethrow so the queue retries.
@@ -187,7 +192,7 @@ async function runPipeline(deps: Deps, tenantId: string, documentVersionId: stri
        ON CONFLICT (tenant_id, content_sha256, doc_type, schema_version) DO UPDATE SET
          status = EXCLUDED.status, raw_output = EXCLUDED.raw_output, model = EXCLUDED.model, repair_attempted = EXCLUDED.repair_attempted
        RETURNING id`,
-      [loaded.content_sha256, dt, EXTRACTION_SCHEMA_VERSION, r.meta.provider, r.meta.model, r.meta.promptVersion, status,
+      [loaded.content_sha256, dt, schemaVersion, r.meta.provider, r.meta.model, r.meta.promptVersion, status,
         r.meta.repairAttempted, r.status === 'ok' ? JSON.stringify(r.output) : JSON.stringify({ error: r.error }),
         r.meta.inputTokens ?? null, r.meta.outputTokens ?? null])).rows[0].id);
     if (r.status !== 'ok') {
@@ -199,7 +204,7 @@ async function runPipeline(deps: Deps, tenantId: string, documentVersionId: stri
     output = r.output;
   }
 
-  const candidates = postprocess(dt, layout, output);
+  const candidates = useV2 ? postprocessWith(v2Spec(dt), layout, output) : postprocess(dt, layout, output);
   const dual = layout.source === 'ocr' ? await clock.time('vision_s', () => dualRead(deps, bytes, loaded.mime_type, dt, candidates)) : null;
 
   await withTenant(deps.db, tenantId, async (tx) => {
@@ -249,6 +254,7 @@ async function runPipeline(deps: Deps, tenantId: string, documentVersionId: stri
         fields: g.blocking.map((b) => ({ path: b.path, confidence: b.confidence, reasons: b.reasons })),
       });
     }
+    await refreshReplacementProposal(tx, loaded.doc_id); // the number and type are known now
     await audit(tx, {
       actor: 'system:extract', action: 'document.extracted', entity: 'document', entityId: loaded.doc_id,
       data: { docType: pendingSubtype ? null : dt, family: pendingSubtype?.family ?? null, versionId: documentVersionId, fields: fieldIds.size, cached: !!cached, status, source: layout.source, provider: layout.provider, dualRead: dual },
@@ -347,7 +353,7 @@ export async function runVerifiers(tx: Tx, deps: Deps, docType: DocType, version
   };
   for (const f of fields) {
     if (!f.raw) continue;
-    const type = fieldTypeOf(f.path);
+    const type = f.type ?? fieldTypeOf(f.path);
     for (const v of verifiers.filter((v) => v.field === type)) {
       const o = await v.verify(f.raw, ctx);
       await save(f.id, v.id, o);

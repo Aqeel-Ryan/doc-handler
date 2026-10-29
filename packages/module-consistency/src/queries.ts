@@ -1,5 +1,7 @@
+import { buildChecklist } from './checklist.ts';
+import { versionsAndProposals } from './versions/replace.ts';
 import { withTenant, type Db } from '@marsa/db';
-import { DOC_FAMILIES, DOC_FIELDS, DOC_TYPE_LABEL, fieldLabel, isCriticalPath, normaliseCommercial, pathMatches, type DocType, type Rule } from '@marsa/kernel';
+import { CATALOGUE, GROUPS_V2, DOC_FAMILIES, DOC_FIELDS, DOC_TYPE_LABEL, catalogueKey, fieldLabel, isCriticalPath, labelOfPath, missingExpected, v2Label, normaliseCommercial, pathMatches, presenceOf, reviewOrder, wasAsked, type DocType, type Rule } from '@marsa/kernel';
 import { draftMessage } from './findings/draft.ts';
 import { requirementsFor } from './reconcile/run.ts';
 import { RETRYABLE_EXTRACTION_TASK } from './extract/review.ts';
@@ -175,6 +177,16 @@ export async function shipmentFile(db: Db, tenantId: string, shipmentId: string,
       received: documents.some((d) => (r.satisfiedBy as string[]).includes(d.doc_type)),
     }));
 
+    // The Documents checklist: required documents (rules only) plus any a person added, with where each stands.
+    const manualTypes = (await tx.query<{ doc_type: string }>(`SELECT doc_type FROM shipment_expected_document WHERE shipment_id = $1 ORDER BY added_at`, [shipmentId])).rows.map((r) => r.doc_type);
+    const srcByVersion = new Map((await tx.query<{ id: string; source: string | null }>(
+      `SELECT v.id, e.source FROM document_version v LEFT JOIN ingest_envelope e ON e.id = v.envelope_id WHERE v.id = ANY($1)`, [documents.map((d) => d.version_id)])).rows.map((r) => [r.id, r.source]));
+    const openByDoc = new Map<string, number>();
+    for (const f of findings) if (f.state === 'open' && f.mode === 'live' && f.subject_document_id) openByDoc.set(f.subject_document_id, (openByDoc.get(f.subject_document_id) ?? 0) + 1);
+    const checklist = buildChecklist(
+      reqs.map((r) => ({ key: r.key, label: r.label, satisfiedBy: r.satisfiedBy as readonly string[], basis: r.basis ?? null })), manualTypes,
+      documents.map((d) => ({ id: d.id, doc_type: d.doc_type, status: d.status, version_no: d.version_no, source: srcByVersion.get(d.version_id) ?? null, open_tasks: d.open_tasks, open_problems: openByDoc.get(d.id) ?? 0, created_at: d.created_at })));
+
     // Finding enrichment: owner contact, rule cost note, draft chase message and its approval.
     const ruleById = new Map(rules.map((r) => [r.id, r]));
     const approvals = new Map((await tx.query(
@@ -227,13 +239,15 @@ export async function shipmentFile(db: Db, tenantId: string, shipmentId: string,
       });
     }
 
+    const vp = await versionsAndProposals(tx, shipmentId, documents.map((d) => d.id));
     return {
-      tenant: { name: tenantName }, header, expected,
+      tenant: { name: tenantName }, header, expected, checklist, replacements: vp.proposals,
       shipment, deadlines, findings: enriched, timeline, summary,
       documents: documents.map((d) => ({
         ...d,
         label: d.doc_type ? DOC_TYPE_LABEL[d.doc_type as DocType] : d.doc_family ? `${DOC_FAMILIES[d.doc_family as keyof typeof DOC_FAMILIES]?.label ?? d.doc_family} (draft or final?)` : 'Unclassified',
         fields: fields.filter((f) => f.document_version_id === d.version_id),
+        versions: vp.versions.filter((v) => v.document_id === d.id).map(({ document_id: _d, ...v }) => v),
       })),
     };
   });
@@ -251,7 +265,7 @@ export async function reviewQueue(db: Db, tenantId: string) {
 export async function documentForReview(db: Db, tenantId: string, documentId: string) {
   return withTenant(db, tenantId, async (tx) => {
     const doc = (await tx.query(
-      `SELECT d.*, v.id AS version_id, v.filename, v.page_count, v.stage_timings, s.reference AS shipment_reference FROM document d
+      `SELECT d.*, v.id AS version_id, v.filename, v.mime_type, v.page_count, v.stage_timings, s.reference AS shipment_reference FROM document d
        JOIN LATERAL (SELECT * FROM document_version WHERE document_id = d.id ORDER BY version_no DESC LIMIT 1) v ON true
        JOIN shipment s ON s.id = d.shipment_id WHERE d.id = $1 AND s.deleted_at IS NULL`, [documentId])).rows[0];
     if (!doc) return null;
@@ -263,14 +277,26 @@ export async function documentForReview(db: Db, tenantId: string, documentId: st
        WHERE f.document_version_id = $1 AND f.superseded_at IS NULL GROUP BY f.id`, [doc.version_id])).rows;
     // Undecided draft/final: the family's shared catalogue (D-25)
     const catalogueType = (doc.doc_type ?? (doc.doc_family ? DOC_FAMILIES[doc.doc_family as keyof typeof DOC_FAMILIES]?.schemaType : null)) as DocType | null;
-    const order = catalogueType ? DOC_FIELDS[catalogueType] : [];
+    const order = catalogueType ? reviewOrder(catalogueType) : [];
     const idx = (p: string) => {
       const i = order.findIndex((o) => p === o || p.startsWith(`${o}[`));
       return i === -1 ? 999 : i;
     };
     fields.sort((a, b) => idx(a.path) - idx(b.path) || a.path.localeCompare(b.path, undefined, { numeric: true }));
     const tasks = (await tx.query(`SELECT id, kind, reason, created_at FROM review_task WHERE document_id = $1 AND state = 'open'`, [documentId])).rows;
-    return { document: doc, fields: fields.map((f) => ({ ...f, label: fieldLabel(f.path) })), tasks, expected: order };
+    // Which extraction read this version: v2 asked every catalogue field, v1 only its own list. "Not on document" is only claimed for fields that were asked.
+    const schema = (await tx.query(`SELECT e.schema_version FROM extracted_field f JOIN extraction e ON e.id = f.extraction_id WHERE f.document_version_id = $1 AND f.superseded_at IS NULL LIMIT 1`, [doc.version_id])).rows[0]?.schema_version as string | undefined;
+    const version: 'v1' | 'v2' = schema?.startsWith('v2') ? 'v2' : 'v1';
+    const shown = fields.filter((f) => presenceOf(catalogueType, f.path) !== 'not_on_document');
+    const key = catalogueKey(catalogueType);
+    const missing = key && CATALOGUE[key].reviewed && fields.length
+      ? missingExpected(catalogueType, fields.map((f) => f.path)).filter((p) => wasAsked(catalogueType, p, version))
+      : [];
+    return {
+      document: doc, fields: shown.map((f) => ({ ...f, label: labelOfPath(f.path), presence: presenceOf(catalogueType, f.path) })),
+      tasks, expected: order.filter((p) => !key || presenceOf(catalogueType, p) !== 'not_on_document'),
+      catalogue: { version, missing, labels: Object.fromEntries(missing.map((p) => [p, v2Label(p) ?? labelOfPath(p)])), read: fields.length > 0, groups: Object.fromEntries(Object.entries(GROUPS_V2).map(([k, g]) => [k, { label: g.label, key: g.key, fields: Object.fromEntries(Object.entries(g.fields).map(([n, f]) => [n, f.label])) }])) },
+    };
   });
 }
 
@@ -345,14 +371,14 @@ export async function reviewItems(db: Db, tenantId: string, scope: { shipmentId?
       const forced = new Set<string>(d.tasks.flatMap((t: { kind: string; reason: { kind?: string; message?: string } }) =>
         t.kind === 'manual_verification' && t.reason?.kind === 'cannot_verify' ? [String(t.reason.message ?? '').split(': ')[0]!] : []));
       const values = mine
-        .filter((f) => f.value_raw !== null && (f.confidence < REVIEW_THRESHOLD || forced.has(f.path)))
-        .map((f): ReviewValue => ({ path: f.path, label: fieldLabel(f.path), page: f.page, value_raw: f.value_raw, confidence: f.confidence }));
-      const order = d.doc_type ? DOC_FIELDS[d.doc_type as DocType] ?? [] : [];
+        .filter((f) => f.value_raw !== null && (f.confidence < REVIEW_THRESHOLD || forced.has(f.path)) && presenceOf(d.doc_type, f.path) !== 'not_on_document')
+        .map((f): ReviewValue => ({ path: f.path, label: labelOfPath(f.path), page: f.page, value_raw: f.value_raw, confidence: f.confidence }));
+      const order = d.doc_type ? reviewOrder(d.doc_type) : [];
       const idx = (p: string) => { const i = order.findIndex((o) => p === o || p.startsWith(`${o}[`)); return i === -1 ? 999 : i; };
       values.sort((a, b) => idx(a.path) - idx(b.path) || a.path.localeCompare(b.path, undefined, { numeric: true }));
       const needsValues = d.tasks.some((t: { kind: string }) => t.kind === 'extraction_review');
       const to_enter = needsValues && !mine.length && d.doc_type
-        ? order.filter((p) => isCriticalPath(p) && !LIST_PATHS.has(p)).map((p) => ({ path: p, label: fieldLabel(p) }))
+        ? (DOC_FIELDS[d.doc_type as DocType] ?? []).filter((p) => isCriticalPath(p) && !LIST_PATHS.has(p)).map((p) => ({ path: p, label: fieldLabel(p) }))
         : [];
       const triage = d.tasks.find((t: { kind: string }) => t.kind === 'classification_triage');
       return {

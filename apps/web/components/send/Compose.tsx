@@ -24,7 +24,7 @@ export interface ComposeData {
  * Subject, Body and Attachments from this shipment's documents. Save keeps the draft. Send opens the one
  * confirmation dialog. Nothing goes out until the person presses Send in that dialog.
  */
-export function Compose({ c, back }: { c: ComposeData; back: string }) {
+export function Compose({ c, back, alsoFindingIds = [], embedded }: { c: ComposeData; back: string; alsoFindingIds?: string[]; embedded?: { onSent: (said: string) => void } }) {
   const router = useRouter();
   const sendable = c.mailboxes.filter((m) => m.can_send);
   const [mailboxId, setMailboxId] = useState(c.mailbox_id && sendable.some((m) => m.id === c.mailbox_id) ? c.mailbox_id : sendable[0]?.id ?? '');
@@ -100,12 +100,12 @@ export function Compose({ c, back }: { c: ComposeData; back: string }) {
       {err && <p className="form-error" role="alert">{err}</p>}
       <div className="actions">
         <button className="button primary" type="submit" disabled={busy || noMailbox || !c.can_send} title={noMailbox ? 'Connect a mailbox in Account to send from MARSA' : undefined}><Icon name="send" />Send</button>
-        <button className="button" type="button" disabled={busy} onClick={async () => { if (await save()) router.push(withMsg(back, 'Draft saved.')); }}>Save</button>
-        <Link className="button" href={back}>Cancel</Link>
+        <button className="button" type="button" disabled={busy} onClick={async () => { if (await save() && !embedded) router.push(withMsg(back, 'Draft saved.')); }}>Save</button>
+        {!embedded && <Link className="button" href={back}>Cancel</Link>}
         {savedAt && <span className="small muted" role="status">Draft saved</span>}
       </div>
       {noMailbox && <p className="small muted" style={{ margin: 0 }}>Connect a mailbox in Account to send from MARSA. Save and Copy still work.</p>}
-      {dialog && <SendDialog findingId={c.finding_id} shipmentId={c.shipment_id} form={payload()} backTo={back} onClose={() => setDialog(false)} />}
+      {dialog && <SendDialog findingId={c.finding_id} alsoFindingIds={alsoFindingIds} shipmentId={c.shipment_id} form={payload()} backTo={back} onClose={() => setDialog(false)} onSent={embedded?.onSent} />}
     </form>
   );
 }

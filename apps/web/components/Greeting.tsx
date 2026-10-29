@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { fmtWeekdayDate } from '@/lib/format';
 import { greetingAt, msToNextBoundary } from '@/lib/greeting';
 
 /**
@@ -7,7 +8,7 @@ import { greetingAt, msToNextBoundary } from '@/lib/greeting';
  * the page is live, and it changes by itself when the page stays open across 05:00, 12:00 or 17:00.
  * The elements are keyed on "live" so React swaps the text instead of keeping the server's when both render alike.
  */
-export function Greeting({ name, serverZone }: { name?: string; serverZone: string }) {
+export function Greeting({ name, serverZone, serverNow }: { name?: string; serverZone: string; serverNow: string }) {
   const [now, setNow] = useState<Date | null>(null);
   const [zone, setZone] = useState(serverZone);
   useEffect(() => {
@@ -17,11 +18,12 @@ export function Greeting({ name, serverZone }: { name?: string; serverZone: stri
     tick();
     return () => clearTimeout(timer);
   }, [serverZone]);
-  const at = now ?? new Date();
+  // Until the page is live, show the moment the server rendered: server and browser then print the same text.
+  const at = now ?? new Date(serverNow);
   const live = now !== null;
   return (
     <>
-      <div key={`d-${live}`} className="today-date" suppressHydrationWarning>{new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: zone }).format(at)}</div>
+      <div key={`d-${live}`} className="today-date" suppressHydrationWarning>{fmtWeekdayDate(at, zone)}</div>
       <h1 key={`h-${live}`} suppressHydrationWarning>Good {greetingAt(at, zone)}{name ? `, ${name}` : ''}</h1>
     </>
   );

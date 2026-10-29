@@ -26,21 +26,49 @@ export const DEADLINE_LABEL_AR: Record<string, string> = {
   doc_cutoff: 'موعد المستندات', etd: 'موعد المغادرة', eta_pod: 'الوصول لميناء التفريغ', eta_final: 'الوصول النهائي', last_free_day: 'آخر يوم مجاني',
 };
 export const DEADLINE_LABEL: Record<string, string> = {
-  si_cutoff: 'SI cut-off', vgm_cutoff: 'VGM cut-off', cfs_cutoff: 'CFS cut-off', cy_cutoff: 'CY cut-off', doc_cutoff: 'Doc cut-off',
-  etd: 'ETD', eta_pod: 'ETA POD', eta_final: 'ETA final', last_free_day: 'Last free day',
+  si_cutoff: 'SI cut-off', vgm_cutoff: 'VGM cut-off', cfs_cutoff: 'CFS cut-off', cy_cutoff: 'CY cut-off', doc_cutoff: 'Documentation cut-off',
+  etd: 'ETD', eta_pod: 'ETA at port of discharge', eta_final: 'ETA at final destination', last_free_day: 'Last free day',
 };
 export const ROLE_LABEL: Record<string, string> = {
   shipper: 'Shipper', consignee: 'Consignee', carrier: 'Carrier', origin_agent: 'Origin agent', forwarder: 'Our ops team',
   chamber: 'Chamber', cfs_operator: 'CFS operator', clearing_agent: 'Clearing agent', haulier: 'Haulier',
 };
 
-/** Formats an instant in the zone it was expressed in (cut-offs are local to the port). */
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/**
+ * Date parts in a zone, as numbers. Names of months and weekdays come from the tables above, never from Intl: the server (Node) and the
+ * browser (Chrome) ship different ICU data and join or spell names differently ("Sept", "Thursday, 29 October"), which React reports as a
+ * hydration mismatch. Numeric parts agree everywhere.
+ */
+function zoned(iso: string | Date, tz: string) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: tz, year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' })
+    .formatToParts(new Date(iso)).map((x) => [x.type, x.value]));
+  const n = (k: string) => Number(p[k] ?? 0);
+  const [y, m, d] = [n('year'), n('month'), n('day')];
+  return { y, m, d, hh: String(n('hour') % 24).padStart(2, '0'), mm: String(n('minute')).padStart(2, '0'), weekday: new Date(Date.UTC(y, m - 1, d)).getUTCDay() };
+}
+/** "14 Oct 2026, 09:30" in the zone it was expressed in (cut-offs are local to the port). */
 export function fmtInZone(iso: string | Date, tz = 'Asia/Qatar'): string {
-  return new Intl.DateTimeFormat('en-GB', { timeZone: tz, day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso));
+  const z = zoned(iso, tz);
+  return `${String(z.d).padStart(2, '0')} ${MONTHS[z.m - 1]} ${z.y}, ${z.hh}:${z.mm}`;
 }
 /** "14 Oct 2026" in the person's own time zone. */
 export function fmtDay(iso: string | Date, tz = 'Asia/Qatar'): string {
-  return new Intl.DateTimeFormat('en-GB', { timeZone: tz, day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(iso));
+  const z = zoned(iso, tz);
+  return `${z.d} ${MONTHS[z.m - 1]} ${z.y}`;
+}
+/** "14 Oct" or, with time, "14 Oct, 09:30". */
+export function fmtShort(iso: string | Date, tz = 'Asia/Qatar', time = false): string {
+  const z = zoned(iso, tz);
+  return `${z.d} ${MONTHS[z.m - 1]}${time ? `, ${z.hh}:${z.mm}` : ''}`;
+}
+/** "Thursday 29 October" in a zone. */
+export function fmtWeekdayDate(at: Date, tz: string): string {
+  const z = zoned(at, tz);
+  return `${WEEKDAYS[z.weekday]} ${z.d} ${MONTHS_LONG[z.m - 1]}`;
 }
 export function zoneAbbr(tz: string): string {
   return tz.split('/').pop()!.replace('_', ' ');

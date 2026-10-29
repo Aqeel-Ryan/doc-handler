@@ -1,12 +1,12 @@
 # Browser checks (tooling/e2e.ts)
 
-Run 2026-10-27T02:54:07.752Z against the dev app in Chrome (headless).
+Run 2026-10-29T14:02:29.606Z against the dev app in Chrome (headless).
 
 | Check | Result | Detail |
 |---|---|---|
-| keyboard: sign in | pass | /today |
-| first visit opens the guided first shipment | **FAIL** | /today |
-| keyboard: add a shipment | pass | KB-MVQ3C8R1 |
+| keyboard: sign in | pass | /guided |
+| first visit opens the guided first shipment | pass | /guided |
+| keyboard: add a shipment | pass | KB-MVTM39Y9 |
 | keyboard: focus ring visible (3px) | pass | 3px |
 | font: Figtree, self-hosted and loaded | pass | Figtree, system-ui, -apple-system, "Segoe UI", sans-serif |
 | ground #F5F6F4 | pass | rgb(245, 246, 244) |
@@ -26,7 +26,7 @@ Run 2026-10-27T02:54:07.752Z against the dev app in Chrome (headless).
 | phone width: no sideways scrolling on Team | pass | 0px |
 | phone width: no sideways scrolling on Today | pass | 0px |
 | invite page names the role in plain words | pass |  |
-| Finance: no "Look at it", "Check it" or "Ask … to fix it" | pass | Open / Open / Open / Open / Open / Open |
+| Finance: no "Look at it", "Check it" or "Ask … to fix it" | pass | Open / Open / Open / Open / Open |
 | Finance: "Open" offered | pass |  |
 | Finance: no New shipment button | pass |  |
 | cleanup: e2e Finance account deactivated | pass |  |

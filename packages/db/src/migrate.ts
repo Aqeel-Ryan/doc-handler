@@ -1,12 +1,34 @@
 // Minimal forward-only migration runner. Runs as the schema owner (DATABASE_OWNER_URL).
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 
-const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'migrations');
+const defaultDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'migrations');
 
-export async function migrate(connectionString = process.env.DATABASE_OWNER_URL): Promise<string[]> {
+/** SHA-256 of a migration file's exact text. */
+export const checksumOf = (sql: string) => createHash('sha256').update(sql).digest('hex');
+
+export class MigrationChanged extends Error {}
+
+/**
+ * Applied migrations are never edited (docs/MIGRATIONS-RULE.md). `recorded` is what the runner stored when it applied each one;
+ * `files` is what is on disk now. A recorded checksum that no longer matches is an error; a migration applied before checksums
+ * existed (null) is adopted with the file's current checksum, which cannot prove it was never edited.
+ */
+export function verifyChecksums(recorded: Map<string, string | null>, files: Map<string, string>): { changed: string[]; adopt: string[] } {
+  const changed: string[] = [], adopt: string[] = [];
+  for (const [name, sum] of recorded) {
+    const sql = files.get(name);
+    if (sql === undefined) continue; // a file removed or renamed is for a human to look at, not for this check
+    if (sum === null) adopt.push(name);
+    else if (sum !== checksumOf(sql)) changed.push(name);
+  }
+  return { changed, adopt };
+}
+
+export async function migrate(connectionString = process.env.DATABASE_OWNER_URL, dir = defaultDir): Promise<string[]> {
   if (!connectionString) throw new Error('DATABASE_OWNER_URL is not set');
   const client = new pg.Client({ connectionString });
   await client.connect();
@@ -14,14 +36,24 @@ export async function migrate(connectionString = process.env.DATABASE_OWNER_URL)
   try {
     await client.query(`CREATE TABLE IF NOT EXISTS schema_migration (
       name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`);
+    await client.query(`ALTER TABLE schema_migration ADD COLUMN IF NOT EXISTS checksum text`);
     await client.query(`SELECT pg_advisory_lock(727274)`);
-    const done = new Set((await client.query('SELECT name FROM schema_migration')).rows.map((r) => r.name));
-    for (const file of fs.readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) {
+    const names = fs.readdirSync(dir).filter((f) => f.endsWith('.sql')).sort();
+    const files = new Map(names.map((f) => [f, fs.readFileSync(path.join(dir, f), 'utf8')]));
+    const recorded = new Map<string, string | null>((await client.query('SELECT name, checksum FROM schema_migration')).rows.map((r) => [r.name, r.checksum]));
+    const { changed, adopt } = verifyChecksums(recorded, files);
+    if (changed.length) {
+      throw new MigrationChanged(`An applied migration was edited: ${changed.join(', ')}. Applied migrations are never edited; undo the edit and fix the mistake with a new migration (docs/MIGRATIONS-RULE.md).`);
+    }
+    for (const name of adopt) await client.query('UPDATE schema_migration SET checksum = $2 WHERE name = $1 AND checksum IS NULL', [name, checksumOf(files.get(name)!)]);
+    const done = new Set(recorded.keys());
+    for (const file of names) {
       if (done.has(file)) continue;
       await client.query('BEGIN');
       try {
-        await client.query(fs.readFileSync(path.join(dir, file), 'utf8'));
-        await client.query('INSERT INTO schema_migration (name) VALUES ($1)', [file]);
+        const sql = files.get(file)!;
+        await client.query(sql);
+        await client.query('INSERT INTO schema_migration (name, checksum) VALUES ($1, $2)', [file, checksumOf(sql)]);
         await client.query('COMMIT');
         applied.push(file);
       } catch (err) {

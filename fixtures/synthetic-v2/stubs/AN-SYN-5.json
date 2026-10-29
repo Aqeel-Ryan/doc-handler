@@ -1,0 +1,210 @@
+{
+  "docType": "arrival_notice",
+  "name": "AN-SYN-5",
+  "response": {
+    "refs.bl_no": {
+      "value": "HBL-SYN-9001",
+      "block_ids": [
+        "b1"
+      ],
+      "confidence": "certain"
+    },
+    "parties.consignee_name": {
+      "value": "QATAR SAMPLE IMPORTS WLL",
+      "block_ids": [
+        "b2"
+      ],
+      "confidence": "certain"
+    },
+    "routing.vessel": {
+      "value": "MSC AURORA",
+      "block_ids": [
+        "b3"
+      ],
+      "confidence": "certain"
+    },
+    "routing.voyage": {
+      "value": "FA441W",
+      "block_ids": [
+        "b4"
+      ],
+      "confidence": "certain"
+    },
+    "routing.pod": {
+      "value": "HAMAD PORT",
+      "block_ids": [
+        "b5"
+      ],
+      "confidence": "certain"
+    },
+    "routing.eta_pod": {
+      "value": "10-Oct-2026",
+      "block_ids": [
+        "b6"
+      ],
+      "confidence": "certain"
+    },
+    "cargo.containers": [
+      {
+        "number": {
+          "value": "MSKU1234565",
+          "block_ids": [
+            "b9"
+          ],
+          "confidence": "certain"
+        },
+        "seal": {
+          "value": "",
+          "block_ids": [],
+          "confidence": "certain"
+        },
+        "size_type": {
+          "value": "",
+          "block_ids": [],
+          "confidence": "certain"
+        },
+        "packages": {
+          "value": "20 CARTONS",
+          "block_ids": [
+            "b10"
+          ],
+          "confidence": "certain"
+        },
+        "weight_kg": {
+          "value": "300 KGS",
+          "block_ids": [
+            "b11"
+          ],
+          "confidence": "certain"
+        }
+      },
+      {
+        "number": {
+          "value": "MSKU2345671",
+          "block_ids": [
+            "b12"
+          ],
+          "confidence": "certain"
+        },
+        "seal": {
+          "value": "",
+          "block_ids": [],
+          "confidence": "certain"
+        },
+        "size_type": {
+          "value": "",
+          "block_ids": [],
+          "confidence": "certain"
+        },
+        "packages": {
+          "value": "20 CARTONS",
+          "block_ids": [
+            "b13"
+          ],
+          "confidence": "certain"
+        },
+        "weight_kg": {
+          "value": "200 KGS",
+          "block_ids": [
+            "b14"
+          ],
+          "confidence": "certain"
+        }
+      },
+      {
+        "number": {
+          "value": "TGHU3456780",
+          "block_ids": [
+            "b15"
+          ],
+          "confidence": "certain"
+        },
+        "seal": {
+          "value": "",
+          "block_ids": [],
+          "confidence": "certain"
+        },
+        "size_type": {
+          "value": "",
+          "block_ids": [],
+          "confidence": "certain"
+        },
+        "packages": {
+          "value": "10 CARTONS",
+          "block_ids": [
+            "b16"
+          ],
+          "confidence": "certain"
+        },
+        "weight_kg": {
+          "value": "100 KGS",
+          "block_ids": [
+            "b17"
+          ],
+          "confidence": "certain"
+        }
+      }
+    ],
+    "cargo.package_count": {
+      "value": "50 CARTONS",
+      "block_ids": [
+        "b7"
+      ],
+      "confidence": "certain"
+    },
+    "cargo.gross_weight_kg": {
+      "value": "600 KGS",
+      "block_ids": [
+        "b8"
+      ],
+      "confidence": "certain"
+    },
+    "dates.issue_date": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    },
+    "routing.eta_final": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    },
+    "routing.last_free_day": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    },
+    "routing.place_of_delivery": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    },
+    "routing.legs": [],
+    "cargo.package_type": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    },
+    "cargo.volume_cbm": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    },
+    "cargo.goods_description": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    },
+    "charges.currency": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    },
+    "charges.total_amount": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    },
+    "charges.lines": []
+  }
+}

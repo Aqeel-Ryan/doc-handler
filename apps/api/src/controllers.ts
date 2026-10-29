@@ -9,9 +9,12 @@ import { audit } from '@marsa/kernel';
 import {
   addFindingComment, chooseDocumentSubtype, completeTask, retryExtraction, ingestUpload, purgeAllDue, purgeCandidates, purgeShipment, setTolerance,
   SettingsError, toleranceView, queries, reconcileShipment, ReviewError, setDocumentType, readAgain,
+  shipmentDocumentLegs, documentProblems, setHandling, requestDrafts, shipmentContacts, saveShipmentContact, JobError,
+  answerPairing, decideReplacement, ReplacementError, extractionV2Enabled, setExtractionV2, reextractShipment, reextractPreview, PairingError,
   setFindingState, setShipmentArchived, ShipmentError, submitFieldReview, updateShipment, UploadRejected, type Deps,
 } from '@marsa/module-consistency';
 import { lookupTariffLine } from '@marsa/module-requirements';
+import { ManualProvider, listLegs, refreshShipment, saveLeg, setTrackingSettings, timeHistory, trackingSettings, TrackingError } from '@marsa/module-tracking';
 import type { ZodTypeAny, z } from 'zod';
 import { DEPS, type AuthedRequest } from './auth.ts';
 import { AnyUser, Need, Public, requireCan } from './permissions.ts';
@@ -253,6 +256,215 @@ export class ConsistencyController {
     } catch (e) {
       mapErrors(e);
     }
+  }
+
+  /** Answers to "which packing list line matches invoice line 3?" (extraction v2). */
+  @Need('finding.resolve')
+  @Post('documents/:id/pairing')
+  @HttpCode(200)
+  async pairing(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    const b = parse(S.PairingAnswers, body);
+    try {
+      await visibleDocument(this.deps, req, id);
+      return await withoutViewer(() => answerPairing(this.deps, req.tenantId, id, b.answers.map((a) => ({ invoiceLine: a.invoice_line, packingLine: a.packing_line })), req.actor));
+    } catch (e) {
+      if (e instanceof PairingError) throw new BadRequestException(e.message);
+      throw e;
+    }
+  }
+
+  // ── vessel tracking (module-tracking; a company setting, off by default) ──
+  @Need('team.manage')
+  @Get('settings/tracking')
+  async trackingSettingsGet(@Req() req: AuthedRequest) {
+    const t = await trackingSettings(this.deps.db, req.tenantId);
+    return { enabled: t.enabled, alert_hours: t.alertHours, provider: 'manual' };
+  }
+
+  @Need('team.manage')
+  @Post('settings/tracking')
+  @HttpCode(200)
+  async trackingSettingsSet(@Req() req: AuthedRequest, @Body() body: unknown) {
+    const b = parse(S.TrackingSettings, body);
+    try {
+      const t = await setTrackingSettings(this.deps.db, req.tenantId, { enabled: b.enabled, alertHours: b.alert_hours }, req.actor);
+      return { enabled: t.enabled, alert_hours: t.alertHours };
+    } catch (e) {
+      if (e instanceof TrackingError) throw new BadRequestException(e.message);
+      throw e;
+    }
+  }
+
+  /** The Voyage panel: saved legs with their times, else the legs the documents describe (no dates yet), plus the history of every change. */
+  @Need('shipment.view')
+  @Get('shipments/:id/voyage')
+  async voyage(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    await visibleShipment(this.deps, req, id);
+    const t = await trackingSettings(this.deps.db, req.tenantId);
+    if (!t.enabled) return { enabled: false, legs: [], history: [], alert_hours: t.alertHours, provider: 'manual' };
+    const saved = await listLegs(this.deps.db, req.tenantId, id);
+    // Legs a person has saved win; legs the documents describe and nobody has dated yet are listed beside them.
+    const docs = await shipmentDocumentLegs(this.deps.db, req.tenantId, id);
+    const fromDocs = docs.legs.filter((l) => !saved.some((s) => s.sequence === l.sequence)).map((l) => ({
+      id: null, sequence: l.sequence, vessel: l.vessel, imo: l.imo, voyage: l.voyage, loadPort: l.loadPort, dischargePort: l.dischargePort,
+      scheduledDeparture: null, latestDeparture: null, scheduledArrival: null, latestArrival: null, lastUpdateAt: null, updateSource: null, fromDocuments: true,
+    }));
+    const legs = [...saved, ...fromDocs].sort((a, b) => a.sequence - b.sequence);
+    return { enabled: true, legs, history: await timeHistory(this.deps.db, req.tenantId, id), alert_hours: t.alertHours, provider: 'manual', from_documents: docs.from };
+  }
+
+  /** A person enters or updates a leg's dates (the Manual provider). Every change is kept; a large arrival move alerts the people on the shipment. */
+  @Need('document.upload')
+  @Post('shipments/:id/voyage/legs/:sequence')
+  @HttpCode(200)
+  async saveVoyageLeg(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Param('sequence') sequence: string, @Body() body: unknown) {
+    const b = parse(S.LegBody, body);
+    await visibleShipment(this.deps, req, id);
+    if (!(await trackingSettings(this.deps.db, req.tenantId)).enabled) throw new ConflictException('Vessel tracking is not switched on for this company.');
+    const d = (v: string | null | undefined) => (v === undefined ? undefined : v === null ? null : new Date(v));
+    try {
+      return await withoutViewer(() => saveLeg(this.deps.db, req.tenantId, id, {
+        sequence: Number(sequence), vessel: b.vessel, imo: b.imo, voyage: b.voyage, loadPort: b.load_port, dischargePort: b.discharge_port,
+        scheduledDeparture: d(b.scheduled_departure), latestDeparture: d(b.latest_departure), scheduledArrival: d(b.scheduled_arrival), latestArrival: d(b.latest_arrival),
+      }, 'manual', req.actor, this.deps.now()));
+    } catch (e) {
+      if (e instanceof TrackingError) throw new BadRequestException(e.message);
+      throw e;
+    }
+  }
+
+  /** Ask the provider again. With the Manual provider (the only one shipped) nothing is asked of anyone. */
+  @Need('document.upload')
+  @Post('shipments/:id/voyage/refresh')
+  @HttpCode(200)
+  async refreshVoyage(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    await visibleShipment(this.deps, req, id);
+    if (!(await trackingSettings(this.deps.db, req.tenantId)).enabled) throw new ConflictException('Vessel tracking is not switched on for this company.');
+    const r = await withoutViewer(() => refreshShipment(this.deps.db, req.tenantId, id, new ManualProvider(), req.actor, this.deps.now()));
+    return { ...r, note: 'No live tracking provider is connected: dates are entered by hand.' };
+  }
+
+  /** "Add expected document": a manual entry for this shipment's Documents checklist. Requirements themselves still come only from the rules. */
+  @Need('document.upload')
+  @Post('shipments/:id/expected-documents')
+  @HttpCode(200)
+  async addExpected(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    const b = parse(S.ExpectedDocument, body);
+    await visibleShipment(this.deps, req, id);
+    return withoutViewer(() => withTenant(this.deps.db, req.tenantId, async (tx) => {
+      await tx.query(`INSERT INTO shipment_expected_document (tenant_id, shipment_id, doc_type, added_by) VALUES (app_current_tenant(), $1, $2, $3) ON CONFLICT (shipment_id, doc_type) DO NOTHING`, [id, b.doc_type, req.actor]);
+      await audit(tx, { actor: req.actor, action: 'shipment.expected_document_added', entity: 'shipment', entityId: id, data: { doc_type: b.doc_type } });
+      return { ok: true };
+    }));
+  }
+
+  @Need('document.upload')
+  @Delete('shipments/:id/expected-documents/:docType')
+  async removeExpected(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Param('docType') docType: string) {
+    await visibleShipment(this.deps, req, id);
+    return withoutViewer(() => withTenant(this.deps.db, req.tenantId, async (tx) => {
+      await tx.query(`DELETE FROM shipment_expected_document WHERE shipment_id = $1 AND doc_type = $2`, [id, docType]);
+      await audit(tx, { actor: req.actor, action: 'shipment.expected_document_removed', entity: 'shipment', entityId: id, data: { doc_type: docType } });
+      return { ok: true };
+    }));
+  }
+
+  // ── the review job: problems on this document, how each is handled, the request to send, who the parties are ──
+  @Need('shipment.view')
+  @Get('documents/:id/problems')
+  async problemsOnDocument(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    await visibleDocument(this.deps, req, id);
+    return documentProblems(this.deps, req.tenantId, id);
+  }
+
+  @Need('finding.resolve')
+  @Post('findings/:id/handling')
+  @HttpCode(200)
+  async handling(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    const b = parse(S.FindingHandling, body);
+    await visibleFinding(this.deps, req, id);
+    try {
+      return await withoutViewer(() => setHandling(this.deps, req.tenantId, id, b.handling, b.note ?? null, req.actor));
+    } catch (e) {
+      if (e instanceof JobError) throw new BadRequestException(e.message);
+      throw e;
+    }
+  }
+
+  @Need('message.draft')
+  @Get('documents/:id/request-drafts')
+  async requestDraftsFor(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    await visibleDocument(this.deps, req, id);
+    return requestDrafts(this.deps, req.tenantId, id);
+  }
+
+  @Need('shipment.view')
+  @Get('shipments/:id/contacts')
+  async contacts(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    await visibleShipment(this.deps, req, id);
+    return shipmentContacts(this.deps, req.tenantId, id);
+  }
+
+  @Need('message.draft')
+  @Post('shipments/:id/contacts/:role')
+  @HttpCode(200)
+  async saveContact(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Param('role') role: string, @Body() body: unknown) {
+    const b = parse(S.ShipmentContactBody, body);
+    await visibleShipment(this.deps, req, id);
+    if (!/^[a-z_]{3,30}$/.test(role)) throw new BadRequestException('unknown party role');
+    try {
+      return await withoutViewer(() => saveShipmentContact(this.deps, req.tenantId, id, role, { name: b.name, email: b.email }, req.actor));
+    } catch (e) {
+      if (e instanceof JobError) throw new BadRequestException(e.message);
+      throw e;
+    }
+  }
+
+  /** One click: Replace (the new file becomes the next version), Keep both, or Not related. Never automatic. */
+  @Need('finding.resolve')
+  @Post('replacements/:id/decide')
+  @HttpCode(200)
+  async decideReplacementProposal(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    const b = parse(S.ReplacementDecisionBody, body);
+    const p = await withTenant(this.deps.db, req.tenantId, async (tx) => (await tx.query(`SELECT incoming_document_id FROM replacement_proposal WHERE id = $1`, [id])).rows[0]);
+    if (!p) throw new NotFoundException();
+    await visibleDocument(this.deps, req, p.incoming_document_id);
+    try {
+      return await withoutViewer(() => decideReplacement(this.deps, req.tenantId, id, b.decision, req.actor));
+    } catch (e) {
+      if (e instanceof ReplacementError) throw new ConflictException(e.message);
+      throw e;
+    }
+  }
+
+  @Need('team.manage')
+  @Get('settings/extraction-v2')
+  async extractionV2(@Req() req: AuthedRequest) {
+    return { enabled: await extractionV2Enabled(this.deps.db, req.tenantId) };
+  }
+
+  /** Owner only. Off by default. Only changes how documents are read from now on; nothing is read again by itself. */
+  @Need('team.manage')
+  @Post('settings/extraction-v2')
+  @HttpCode(200)
+  async setV2(@Req() req: AuthedRequest, @Body() body: unknown) {
+    return setExtractionV2(this.deps.db, req.tenantId, parse(S.ExtractionV2, body).enabled, req.actor);
+  }
+
+  @Need('team.manage')
+  @Get('shipments/:id/reextract')
+  async reextractInfo(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    await visibleShipment(this.deps, req, id);
+    return { enabled: await extractionV2Enabled(this.deps.db, req.tenantId), ...(await reextractPreview(this.deps.db, req.tenantId, id)) };
+  }
+
+  /** Owner only: read this shipment's documents again with the extraction that is on. Never automatic. */
+  @Need('team.manage')
+  @Post('shipments/:id/reextract')
+  @HttpCode(200)
+  async reextract(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    await visibleShipment(this.deps, req, id);
+    return withoutViewer(() => reextractShipment(this.deps, req.tenantId, id, req.actor));
   }
 
   @Need('finding.resolve')

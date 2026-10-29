@@ -85,3 +85,28 @@ Wording for review items lives in `apps/web/lib/words.ts` (`itemWords`, `docName
 | app/(app)/shipments/[id]/page.tsx | <Link className="small" href={`/review/${doc.id}`}>Check it →</Link> | <Link className="small" href={`/review/${doc.id}?scope=doc&from=${encodeURIComponent(`/shipments/${doc.shipment_id}`)}`}>Review →</Link> |
 
 Arabic strings were not changed in this pass; they keep their previous wording and need a review by an Arabic speaker (see docs/WHAT-I-NEED-FROM-YOU.md).
+
+## Field labels (the names of values on a document)
+
+One style everywhere (Review, the shipment page, the summary, messages): **sentence case**. First word capital, the rest lower case, except the fixed abbreviations below. Tests: `packages/kernel/test/labels.unit.test.ts`.
+
+| Rule | Write | Never |
+|---|---|---|
+| Numbers | **no.** with the full stop: Invoice no., Booking no., Container no., Seal no., IMO no., Consignee CR no. | number, No, Nr |
+| Bill of lading | spelled out in a field label: **Bill of lading no.**, Master bill of lading no., House bill of lading no. (a document's name may still say B/L, for example "Final B/L") | B/L no. |
+| Quantity | Quantity | Qty |
+| Ports | Port of loading, Port of discharge, Place of receipt, Place of delivery | Load port, POL, POD |
+| Dates and times | ETD, ETA at port of discharge, ETA at final destination, Last free day, SI cut-off, VGM cut-off, Cargo cut-off, Documentation cut-off, Issue date | ETA POD, ETA final, Doc cut-off |
+| Weights and counts | Gross weight, Net weight, Tare weight, Verified gross mass (VGM), Packages, Package type | Weight (alone, in a container: Gross weight) |
+| Containers | Container no., Seal no., Size and type | Size/type |
+| A list and its items | the list in the plural (HS codes, Containers, Invoice lines); one item in the singular (HS code) | |
+| Slashes | none in a label (write "and") | Size/type |
+
+**Fixed abbreviations** (always capitals): HS, IMO, ETD, ETA, SI, VGM, IBAN, CR, SCAC, CFS, CY. Everything else is spelled out.
+
+Before and after: B/L no. → Bill of lading no.; Carrier SCAC → Carrier SCAC code; ETA port of discharge → ETA at port of discharge; ETA final → ETA at final destination; Qty → Quantity; Size/type → Size and type; Line → Line no.; Leg → Leg no.; Load port → Port of loading; Discharge port → Port of discharge; IMO → IMO no.; VGM → Verified gross mass (VGM); Tare → Tare weight; the HS code under a list of HS codes → HS code.
+
+## The document preview
+
+When the document cannot be shown, the area says why in plain words and always offers **Open original**; it is never left empty. Words (apps/web/lib/preview.ts): "The stored file for this document could not be found, so there is nothing to show." / "This file is not a valid PDF, or it is damaged." / "This PDF is password protected, so it cannot be shown here." / "TIFF files cannot be shown in the browser."
+

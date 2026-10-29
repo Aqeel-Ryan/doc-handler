@@ -47,6 +47,15 @@ const browser = await chromium.launch({ channel: 'chrome', headless: true });
 fs.mkdirSync(out, { recursive: true });
 
 // ── keyboard only (Sales A, first visit → guided) ──
+// "First visit" is a state of the account, and other checks (and people) finish the tour for Sales A. So the test puts the account back
+// into "has not started the tour" through the app's own call (reopen the tour) before it signs in again with the keyboard.
+{
+  const ctx0 = await context(browser, 1360);
+  const p0 = await ctx0.newPage();
+  await signIn(p0, 'sales.a');
+  await api(p0, 'POST', '/auth/onboarding', { done: false });
+  await ctx0.close();
+}
 {
   const ctx = await context(browser, 1360);
   const page = await ctx.newPage();

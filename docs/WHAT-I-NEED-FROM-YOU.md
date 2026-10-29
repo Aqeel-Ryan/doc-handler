@@ -29,3 +29,33 @@ Work through **docs/PRE-DEPLOY-CHECKLIST.md**.
 - **Arabic wording.** The English strings were rewritten (docs/WORDING.md); the Arabic ones were not. Have an Arabic speaker review the keys changed in `apps/web/lib/i18n.ts`.
 - **Deletion by every role** (as asked) and **restore by "the deleter and anyone senior"**: Owners restore an Owner's deletion; a Manager cannot restore another Manager's. Say if Managers should be able to restore each other's.
 - **Page numbers on Today cards** come from where each value was found on the document. A value a person typed in has no page, so its card shows the names without a page.
+
+## 7. Document versions, extraction v2, vessel tracking (Oct 2026)
+- **Run the v2 extraction evaluation on real documents before switching it on.** A folder of documents you choose (digital, scans, phone photos), ideally with a `truth.json`; your OK to spend up to the cap (default USD 10) on the model service; the two token prices if they differ from the defaults. Steps: `docs/EXTRACTION-V2-EVAL-PLAN.md`.
+- **Review the field catalogue** (`docs/DOCUMENT-FIELDS.md`): for each document type, which fields are expected, optional or not on the document. Seven types are written out; the others keep their old list as optional until you review them.
+- **Vessel tracking provider** (`docs/TRACKING-OPTIONS.md`): nothing is connected; dates are entered by hand. To connect one: which carriers and monthly volume, 10 real B/L numbers into Hamad Port for a coverage test, your OK to open trial accounts and who holds the key, and the price per container you accept. Hamad Port coverage is unconfirmed for every option I found.
+- **Tracking is off** until an Owner switches it on in Settings (Optional features). The arrival-moved threshold is 12 hours unless changed there.
+- **Review the "Documents" checklist wording** and the new Review steps (Confirm values, Decide on problems, Send request, Summary) with someone who does the daily work.
+
+## 8. Decisions for you (follow-up, 29 Oct 2026)
+
+### (a) Which roles may resolve problems and answer replacements
+**Today:** only Owner, Manager and Documentation can close a problem or answer "Replace / Keep both / Not related" (the permission is `finding.resolve`). **Sales manager** (what Sales A is) cannot, so for them the Review steps that decide on problems and the replacement card are hidden; they can still see everything on their shipments and add documents and shipments, and they can send messages to their own customers.
+**What it means in practice:** when a customer sends a corrected document, a Sales manager sees it arrive but someone in Documentation has to press Replace.
+**My recommendation:** let Sales manager **answer replacements** (low risk: nothing is deleted, the old version is kept, and the click is audited) on shipments they are on, but keep **closing problems** (accept with note, mark wrong on document) with Owner, Manager and Documentation. That gives sales people the one click they most often need without letting them wave problems away. It is a small change to the permission table (a new permission, `document.replace`).
+
+### (b) What "main leg" means for the bill of lading vessel check
+**What the check does:** a booking can have several legs (for example a feeder from Busan to Singapore, then the ocean vessel to Hamad). The bill of lading names one vessel. Today MARSA calls it a match if the B/L's vessel appears on **any** booking leg, and a problem if it appears on none, or on the right leg with a different voyage.
+**The choices:** (1) **First ocean leg**: the B/L vessel must be the first leg that is not a feeder; simple, but "feeder" is not printed anywhere, so we would have to guess. (2) **Longest leg**: needs dates or distances on every leg; unreliable when dates are missing. (3) **The leg the B/L names**: what we do now, only tightened: the B/L's vessel must be on a leg, and that leg must connect the B/L's port of loading and port of discharge.
+**My recommendation:** keep (3) and tighten it with the port pair. It is the only one that uses what the documents actually say. It also needs no guess about which leg is "main".
+
+### (c) Review the document field catalogue
+`docs/DOCUMENT-FIELDS.md` lists, for each document type, which values are **expected** (the screen says "Not on document" if the reader did not find it), **optional** (shown when found) and **not on this document** (never asked for, never shown). Seven types are written out and marked for your review: commercial invoice, packing list, bill of lading (house and master), arrival notice, delivery order, certificate of origin and booking confirmation. The other types keep their old list as optional only until you review them.
+**What I need:** read those seven and tell me what to change. It is general document knowledge, not customs rules, so a forwarder's day-to-day knowledge is the right test. The labels were also made consistent (sentence case, "Bill of lading no."); the wording is in `docs/WORDING.md`.
+
+### (d) A proper GitHub remote for Marsa-Qatar, or keep copying files into doc-handler
+**Today:** Marsa-Qatar has **no remote**. Its history (local commits on `phase-1`) lives only on this computer. To publish, files are copied into the `doc-handler` repository and committed there as one commit (that is how branch `marsa-phase-1` was updated).
+**Keep copying:** nothing to set up, but every push is **one big squashed commit**: GitHub shows no per-change history, the diff of each push is the whole difference since the last copy, you cannot see who changed what or revert one change, and the two repositories can drift apart without anyone noticing (the pushed branch was months behind this one).
+**A real remote for Marsa-Qatar:** its own repository (private), `git push` sends every commit with its message, `git revert` works per change, and pull requests and reviews become possible. The one-time cost is creating the repository and deciding what to do with the existing `doc-handler` branch (keep it as an archive, or retire it).
+**My recommendation:** create a private GitHub repository for Marsa-Qatar and push `phase-1` to it, keep `doc-handler` as it is for now as an archive, and stop copying. Tell me the repository URL (or ask me to create one under the signed-in account) and I will push when you say so. I have not pushed anything.
+

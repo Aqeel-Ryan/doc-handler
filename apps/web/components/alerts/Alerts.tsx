@@ -8,7 +8,7 @@ import { Card, Icon, IconDisc } from '../ui';
 
 export interface AlertData {
   id: string; kind: string; shipment_id: string | null; created_at: string; read_at: string | null; can_restore: boolean;
-  data: { reference: string; by_name: string; reason: string; deleted_at: string };
+  data: { reference: string; by_name: string; reason: string; deleted_at: string } & { vessel?: string | null; from?: string; to?: string; delta_hours?: number };
 }
 
 /** One alert. Deletion is the only kind so far: "<Name> deleted <reference> on <date>. Reason: <reason>." */
@@ -27,12 +27,22 @@ export function AlertRow({ a, zone }: { a: AlertData; zone: string }) {
     if (what === 'restore') router.push(withMsg('/alerts', `${a.data.reference} restored.`));
     router.refresh();
   }
+  const moved = a.kind === 'arrival_moved';
   return (
     <Card as="li" className={`waiting-row alert-row ${a.read_at ? 'is-read' : ''}`}>
-      <IconDisc tone={a.read_at ? 'neutral' : 'need'} icon="trash" />
+      <IconDisc tone={a.read_at ? 'neutral' : 'need'} icon={moved ? 'clock' : 'trash'} />
       <div>
-        <b>{a.data.by_name} deleted {a.data.reference} on {fmtDay(a.data.deleted_at, zone)}.</b>
-        <p>Reason: {a.data.reason}</p>
+        {moved ? (
+          <>
+            <b>Arrival of {a.data.reference} moved {Math.abs(a.data.delta_hours ?? 0)} hours {((a.data.delta_hours ?? 0) > 0) ? 'later' : 'earlier'}.</b>
+            <p>{a.data.vessel ? `${a.data.vessel}: ` : ''}{a.data.from ? fmtDay(a.data.from, zone) : '?'} → {a.data.to ? fmtDay(a.data.to, zone) : '?'}. <a href={`/shipments/${a.shipment_id}`}>Open the shipment</a></p>
+          </>
+        ) : (
+          <>
+            <b>{a.data.by_name} deleted {a.data.reference} on {fmtDay(a.data.deleted_at, zone)}.</b>
+            <p>Reason: {a.data.reason}</p>
+          </>
+        )}
         {err && <p className="form-error" role="alert">{err}</p>}
       </div>
       <span className="actions">

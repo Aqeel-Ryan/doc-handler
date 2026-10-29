@@ -76,6 +76,8 @@ export interface LlmProvider {
   readonly id: string;
   /** Structured extraction against the fields declared for docType. Must cite block ids for every value. */
   structure(layout: LayoutDoc, docType: string, schemaVersion: string): Promise<LlmResult<LlmStructuredOutput>>;
+  /** Extraction v2: the same, against the document catalogue (only the fields this document type can carry, groups as lists). Optional: a provider without it keeps v1. */
+  structureV2?(layout: LayoutDoc, docType: string, schemaVersion: string, variant?: 'master' | 'house' | null): Promise<LlmResult<LlmStructuredOutput>>;
   /** Closed-set classification of a document's type. */
   /**
    * docType/confidence are the top choice. candidates ranks up to three types, best first; cues are

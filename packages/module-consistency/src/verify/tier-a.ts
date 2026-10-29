@@ -1,3 +1,4 @@
+import { iso6346CheckDigit } from '@marsa/kernel';
 import type {
   DocumentFieldView, DocumentVerifier, DocumentVerifierResult, ReferenceData, ShipmentContext,
   VerificationOutcome, Verifier,
@@ -14,27 +15,7 @@ const out = (status: VerificationOutcome['status'], source: VerificationOutcome[
 
 // ── ISO 6346 ──────────────────────────────────────────────────────────────
 
-const ISO6346_LETTERS: Record<string, number> = (() => {
-  // A=10, skipping multiples of 11 (11, 22, 33)
-  const map: Record<string, number> = {};
-  let v = 10;
-  for (const ch of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') {
-    if (v % 11 === 0) v++;
-    map[ch] = v++;
-  }
-  return map;
-})();
-
-export function iso6346CheckDigit(first10: string): number | null {
-  if (!/^[A-Z]{4}\d{6}$/.test(first10)) return null;
-  let sum = 0;
-  for (let i = 0; i < 10; i++) {
-    const c = first10[i]!;
-    const v = i < 4 ? ISO6346_LETTERS[c]! : Number(c);
-    sum += v * 2 ** i;
-  }
-  return (sum % 11) % 10;
-}
+export { iso6346CheckDigit };
 
 export const containerNumberVerifier: Verifier = {
   id: 'iso6346',

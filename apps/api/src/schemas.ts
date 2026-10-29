@@ -43,7 +43,7 @@ export const UploadFields = z.object({
 }).strict();
 
 export const ReviewSubmission = z.object({
-  decisions: z.array(z.object({ path: z.string(), value: z.string().nullable().optional() }).strict()).min(1),
+  decisions: z.array(z.object({ path: z.string(), value: z.string().nullable().optional(), wrong: z.boolean().optional() }).strict()).min(1),
 }).strict();
 
 export const SetType = z.object({ doc_type: DocType }).strict();
@@ -59,3 +59,17 @@ export const TaskComplete = z.object({ note: z.string().max(2000).optional() }).
 
 /** Purge retention in days. 1825 = 5 years (default); 365 = the old default. */
 export const Retention = z.object({ days: z.number().int().min(1).max(36500), confirm_shorter: z.boolean().optional() }).strict();
+
+export const ExtractionV2 = z.object({ enabled: z.boolean() }).strict();
+export const PairingAnswers = z.object({ answers: z.array(z.object({ invoice_line: z.number().int().min(0), packing_line: z.number().int().min(0).nullable() }).strict()).min(1).max(200) }).strict();
+export const ReplacementDecisionBody = z.object({ decision: z.enum(['replace', 'keep_both', 'not_related']) }).strict();
+export const FindingHandling = z.object({ handling: z.enum(['ask', 'internal', 'accept']), note: z.string().max(2000).nullable().optional() }).strict();
+export const ShipmentContactBody = z.object({ name: z.string().max(200).nullable().optional(), email: z.string().max(200) }).strict();
+export const ExpectedDocument = z.object({ doc_type: DocType }).strict();
+const When = z.string().datetime({ offset: true }).nullable().optional();
+export const TrackingSettings = z.object({ enabled: z.boolean().optional(), alert_hours: z.number().int().min(1).max(720).optional() }).strict();
+export const LegBody = z.object({
+  vessel: z.string().max(100).nullable().optional(), imo: z.string().max(20).nullable().optional(), voyage: z.string().max(40).nullable().optional(),
+  load_port: z.string().max(100).nullable().optional(), discharge_port: z.string().max(100).nullable().optional(),
+  scheduled_departure: When, latest_departure: When, scheduled_arrival: When, latest_arrival: When,
+}).strict();

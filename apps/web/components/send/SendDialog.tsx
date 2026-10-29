@@ -17,7 +17,7 @@ interface Prepared {
  * tick when it applies, then Send. What is listed here is exactly what the server recorded and will send
  * (it checks the content hash), so an edit after this point means a new confirmation.
  */
-export function SendDialog({ findingId, shipmentId, form, backTo, onClose }: { findingId: string; shipmentId: string; form: SendForm; backTo: string; onClose: () => void }) {
+export function SendDialog({ findingId, alsoFindingIds = [], shipmentId, form, backTo, onClose, onSent }: { findingId: string; alsoFindingIds?: string[]; shipmentId: string; form: SendForm; backTo: string; onClose: () => void; onSent?: (said: string) => void }) {
   const router = useRouter();
   const ref = useRef<HTMLDialogElement>(null);
   const [p, setP] = useState<Prepared | null>(null);
@@ -34,7 +34,7 @@ export function SendDialog({ findingId, shipmentId, form, backTo, onClose }: { f
     (async () => {
       const r = await apiFetch('/messages/prepare', {
         method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ finding_id: findingId, ...(form.mailbox_id ? { mailbox_id: form.mailbox_id } : {}), to: form.to, cc: form.cc, bcc: form.bcc, subject: form.subject, body: form.body, attachment_ids: form.attachment_ids, idempotency_key: key }),
+        body: JSON.stringify({ finding_id: findingId, ...(alsoFindingIds.length ? { also_finding_ids: alsoFindingIds } : {}), ...(form.mailbox_id ? { mailbox_id: form.mailbox_id } : {}), to: form.to, cc: form.cc, bcc: form.bcc, subject: form.subject, body: form.body, attachment_ids: form.attachment_ids, idempotency_key: key }),
       });
       if (!live) return;
       if (!r.ok) return setErr(await errorText(r));
@@ -55,6 +55,7 @@ export function SendDialog({ findingId, shipmentId, form, backTo, onClose }: { f
     if (!r.ok) return setErr(await errorText(r));
     const b = await r.json();
     const said = b.sandbox ? `Sent in Sandbox: delivered to ${(b.delivered_to as string[]).join(', ')} only. The customer received nothing.` : `Sent to ${(b.delivered_to as string[]).join(', ')}.`;
+    if (onSent) { onSent(said); return; }
     router.push(withMsg(backTo || `/shipments/${shipmentId}`, said));
     router.refresh();
   }

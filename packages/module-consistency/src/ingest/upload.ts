@@ -3,6 +3,7 @@ import path from 'node:path';
 import { withTenant } from '@marsa/db';
 import { audit, type DocType } from '@marsa/kernel';
 import type { Deps } from '../deps.ts';
+import { refreshReplacementProposal } from '../versions/replace.ts';
 
 /**
  * Manual upload (SPEC §5.1, build first). Order matters:
@@ -129,23 +130,13 @@ export async function ingestUpload(deps: Deps, input: UploadInput): Promise<Uplo
       throw new Error('idempotency key reused for a different upload');
     }
 
-    // A document of a user-declared type already on the shipment -> this is its next version.
-    let documentId: string | null = null;
-    if (input.docType) {
-      const d = await tx.query<{ id: string }>(
-        `SELECT id FROM document WHERE shipment_id = $1 AND doc_type = $2 AND status NOT IN ('rejected')
-         ORDER BY created_at DESC LIMIT 1`, [input.shipmentId, input.docType]);
-      documentId = d.rows[0]?.id ?? null;
-    }
-    if (!documentId) {
-      const d = await tx.query<{ id: string }>(
-        `INSERT INTO document (tenant_id, shipment_id, doc_type, doc_type_confidence, doc_type_source)
-         VALUES (app_current_tenant(), $1, $2, $3, $4) RETURNING id`,
-        [input.shipmentId, input.docType ?? null, input.docType ? 1 : null, input.docType ? 'user' : null]);
-      documentId = d.rows[0]!.id;
-    } else {
-      await tx.query(`UPDATE document SET status = 'received', status_detail = NULL WHERE id = $1`, [documentId]);
-    }
+    // Always a document of its own. If the shipment already has one of this type, the new one is PROPOSED as its replacement
+    // (a person confirms with one click); nothing is replaced automatically.
+    const d = await tx.query<{ id: string }>(
+      `INSERT INTO document (tenant_id, shipment_id, doc_type, doc_type_confidence, doc_type_source)
+       VALUES (app_current_tenant(), $1, $2, $3, $4) RETURNING id`,
+      [input.shipmentId, input.docType ?? null, input.docType ? 1 : null, input.docType ? 'user' : null]);
+    const documentId = d.rows[0]!.id;
     const v = await tx.query<{ id: string }>(
       `INSERT INTO document_version (tenant_id, document_id, version_no, content_sha256, object_key, object_version_id,
          filename, mime_type, size_bytes, page_count, envelope_id, malware_scan)
@@ -159,6 +150,7 @@ export async function ingestUpload(deps: Deps, input: UploadInput): Promise<Uplo
       data: { filename: input.filename, sha256: sha, versionId: v.rows[0]!.id, declaredType: input.docType ?? null, source,
         ...(existing ? { duplicate_of: existing.document_id } : {}) },
     });
+    await refreshReplacementProposal(tx, documentId);
     if (existing) {
       await audit(tx, { actor: input.actor, action: 'document.duplicate_upload', entity: 'document', entityId: documentId, data: { filename: input.filename, earlier_document: existing.document_id } });
     }

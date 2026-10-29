@@ -1,7 +1,7 @@
 'use client';
 import { apiFetch } from '@/lib/client';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { DOC_LABEL } from '@/lib/format';
 import type { Dict } from '@/lib/i18n';
@@ -9,6 +9,11 @@ import type { ReviewItemData } from '@/lib/types';
 import { doneHref, itemHref, scopeQuery, type Walk } from '@/lib/walk';
 import { withMsg } from '@/lib/flash';
 import { SegmentedBar, ValuesBar, segmentStates } from './ReviewProgress';
+import { GroupTable, type GroupBlock, type GroupDef } from './review/GroupTable';
+import { JobSteps, type JobStep } from './review/JobSteps';
+import { ProblemsStep, type DocProblem } from './review/ProblemsStep';
+import { RequestStep } from './review/RequestStep';
+import { PairingCard, type PairingItem } from './review/PairingCard';
 import { PdfViewer } from './PdfViewer';
 import { SubtypeChoice, type SubtypeTask } from './SubtypeChoice';
 
@@ -17,15 +22,21 @@ interface Field {
   id: string | null; path: string; label: string; value_raw: string | null; confidence: number; confidence_reasons: string[];
   source: string; page: number | null; bbox: BBox | null; is_critical: boolean;
   verifications: Array<{ verifier: string; status: string; detail: string | null }>;
+  /** From the document catalogue: a value the document type may carry. */
+  presence?: 'expected' | 'optional';
+  /** Expected, asked for and not found. Shown as "Not on document". */
+  notOnDocument?: boolean;
 }
 interface Data {
-  document: { id: string; doc_type: string | null; doc_family: string | null; status: string; filename: string; shipment_id: string; shipment_reference: string; page_count: number | null;
+  document: { id: string; mime_type?: string | null; doc_type: string | null; doc_family: string | null; status: string; filename: string; shipment_id: string; shipment_reference: string; page_count: number | null;
     stage_timings: (Record<string, number | null> & { extract_cached?: boolean | null; ocr_source?: string | null }) | null };
   fields: Field[];
   tasks: Array<{ id: string; kind: string; reason: { message?: string; fields?: Array<{ path: string }>; detected?: string; declared?: string } & SubtypeTask['reason'] }>;
   expected: string[];
+  catalogue?: { version: 'v1' | 'v2'; missing: string[]; labels?: Record<string, string>; read: boolean; groups: Record<string, GroupDef> };
 }
-type Decision = { confirmed: boolean; value?: string | null };
+type Decision = { confirmed: boolean; value?: string | null; wrong?: boolean };
+const GROUP_RE = /^(commercial\.lines|packing\.lines|routing\.legs|cargo\.containers)\[(\d+)\]\.([a-z_]+)$/;
 
 const STATUS_WORD: Record<string, string> = {
   received: 'Received', triage: 'Type not identified', extracting: 'Being read', review: 'To review', applied: 'Values confirmed', match_conflict: 'Check the shipment', rejected: 'Rejected', failed: 'Enter values by hand',
@@ -56,10 +67,13 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
   const [showDetails, setShowDetails] = useState(false);
   const fields = useMemo<Field[]>(() => {
     const present = new Set(data.fields.map((f) => f.path.replace(/\[\d+\].*$/, '')));
-    // Expected scalar fields with no value yet: shown empty so a reviewer can key them in.
-    const missing = data.expected.filter((p) => !present.has(p) && !LIST_PATHS.has(p)).map<Field>((p) => ({
-      id: null, path: p, label: p.split('.').pop()!.replace(/_/g, ' '), value_raw: null, confidence: 0, confidence_reasons: ['not found on the document'],
-      source: 'none', page: null, bbox: null, is_critical: false, verifications: [],
+    const cat = data.catalogue;
+    // A document that was read: only expected values that were asked for and not found ("Not on document"). Optional ones that are absent are not shown.
+    // A document nothing was read from: the values to type in, as before.
+    const wanted = cat?.read ? cat.missing.filter((p) => !present.has(p)) : data.expected.filter((p) => !present.has(p) && !LIST_PATHS.has(p));
+    const missing = wanted.map<Field>((p) => ({
+      id: null, path: p, label: cat?.labels?.[p] ?? data.fields.find((f) => f.path === p)?.label ?? p.split('.').pop()!.replace(/_/g, ' '), value_raw: null, confidence: 0, confidence_reasons: ['not found on the document'],
+      source: 'none', page: null, bbox: null, is_critical: false, verifications: [], notOnDocument: !!cat?.read,
     }));
     return [...data.fields, ...missing];
   }, [data]);
@@ -76,6 +90,12 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
   const [skipped, setSkipped] = useState<Record<string, true>>({});
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  // The review is a job: values, then problems on this document, then ONE request per responsible party, then a summary.
+  const [phase, setPhase] = useState<JobStep>('values');
+  const [problems, setProblems] = useState<DocProblem[]>([]);
+  const [outcome, setOutcome] = useState<{ asked: number; accepted: number; internal: number; sent: number; copied: number }>({ asked: 0, accepted: 0, internal: 0, sent: 0, copied: 0 });
+  const [skippedSteps, setSkippedSteps] = useState<JobStep[]>([]);
+  const goNext = useRef<(() => void) | null>(null);
   const triage = data.tasks.find((t) => t.kind === 'classification_triage');
   const subtype = data.tasks.find((t) => t.kind === 'subtype_choice');
   const [docType, setDocType] = useState(triage?.reason.detected ?? data.document.doc_type ?? '');
@@ -115,7 +135,7 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
 
   /** Saves the decisions made so far. Returns false when the server refused (the message says why). */
   const save = useCallback(async (): Promise<boolean> => {
-    const list = Object.entries(decisions).map(([path, dec]) => (dec.value === undefined ? { path } : { path, value: dec.value }));
+    const list = Object.entries(decisions).map(([path, dec]) => ({ path, ...(dec.value === undefined ? {} : { value: dec.value }), ...(dec.wrong ? { wrong: true } : {}) }));
     if (list.length === 0) return true;
     setBusy(true);
     const r = await apiFetch(`/documents/${data.document.id}/review`, {
@@ -128,9 +148,9 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
   }, [decisions, data.document.id]);
 
   /** Save, then go to the next item of the walk (or the summary). Nothing here reloads the page. */
-  const next = useCallback(async (leaveOpen: boolean) => {
-    if (!review) { if (await save()) { setMsg(`Saved ${Object.keys(decisions).length} value(s).`); router.refresh(); } return; }
-    if (!leaveOpen && !(await save())) return;
+  /** Go on to the next item of the walk (or the summary of the walk). Nothing here reloads the page. */
+  const advance = useCallback(async (leaveOpen: boolean) => {
+    if (!review) return;
     setBusy(true);
     const here = data.document.id;
     const r = await apiFetch(`/review-items${scopeQuery(review.walk, here)}`);
@@ -142,13 +162,34 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
     const upcoming = review.walk.scope === 'doc' ? undefined : open.find((i) => !w.seen.includes(i.document_id));
     const said = left ? 'Skipped for now. It stays in Review.' : 'Saved.';
     router.push(withMsg(upcoming ? itemHref(upcoming.document_id, w) : doneHref(w), said));
-  }, [review, save, decisions, data.document.id, router]);
+  }, [review, data.document.id, router]);
+  goNext.current = () => { void advance(false); };
+
+  /** Save the values, then the problems on this document (step 2), else straight on. */
+  const next = useCallback(async (leaveOpen: boolean) => {
+    if (!review) { if (await save()) { setMsg(`Saved ${Object.keys(decisions).length} value(s).`); router.refresh(); } return; }
+    if (leaveOpen) return advance(true);
+    const saved = Object.keys(decisions).length;
+    if (!(await save())) return;
+    setBusy(true);
+    // The checks run after the save; give a problem they find a moment to appear before deciding there is none.
+    let list: DocProblem[] = [];
+    for (let i = 0; i < (saved ? 3 : 1); i++) {
+      const pr = await apiFetch(`/documents/${data.document.id}/problems`);
+      list = pr.ok ? await pr.json() : [];
+      if (list.length || !saved) break;
+      await new Promise((r) => setTimeout(r, 600));
+    }
+    setBusy(false);
+    if (list.length) { setProblems(list); setPhase('problems'); return; }
+    await advance(false);
+  }, [review, save, decisions, data.document.id, router, advance]);
 
   const submit = useCallback(() => { void next(false); }, [next]);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (triage) return;
+      if (triage || phase !== 'values') return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (editing) {
         if (e.key === 'Escape') { setEditing(false); e.preventDefault(); }
@@ -168,6 +209,7 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
         case 'e': setDraft(decisions[cur.path]?.value ?? cur.value_raw ?? ''); setEditing(true); e.preventDefault(); break;
         case 's': if (attention.has(cur.path)) { skip(cur.path); moveOn(active); } break;
         case 'x': if (cur.id) decide(cur.path, { confirmed: true, value: null }); break;
+        case 'w': if (cur.id && attention.has(cur.path)) { decide(cur.path, { confirmed: true, wrong: true }); moveOn(active); } break;
         case 'A':
           if (e.shiftKey) {
             setDecisions((m) => {
@@ -181,7 +223,7 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [cur, editing, fields, decide, skip, moveOn, active, submit, decisions, triage, attention]);
+  }, [cur, editing, fields, decide, skip, moveOn, active, submit, decisions, triage, attention, phase]);
 
   async function saveType() {
     setBusy(true);
@@ -196,12 +238,96 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
     if (r.ok) { setMsg('Marked as checked.'); router.refresh(); } else setMsg((await r.json().catch(() => null))?.message ?? 'Try again.');
   }
 
+  // Repeating groups (lines, legs, containers) are shown as compact tables; a cell is one value.
+  const blocks = useMemo(() => {
+    const out: Array<{ kind: 'row'; i: number } | ({ kind: 'group' } & GroupBlock)> = [];
+    const seen = new Set<string>();
+    fields.forEach((f, i) => {
+      const m = GROUP_RE.exec(f.path);
+      if (!m || !data.catalogue?.groups[m[1]!]) { out.push({ kind: 'row', i }); return; }
+      const g = m[1]!;
+      if (seen.has(g)) return;
+      seen.add(g);
+      const rows = new Map<number, Record<string, number>>();
+      fields.forEach((x, xi) => { const mm = GROUP_RE.exec(x.path); if (mm && mm[1] === g) (rows.get(Number(mm[2])) ?? rows.set(Number(mm[2]), {}).get(Number(mm[2]))!)[mm[3]!] = xi; });
+      const defCols = Object.keys(data.catalogue.groups[g]!.fields);
+      const cols = defCols.filter((c) => [...rows.values()].some((r) => c in r));
+      out.push({ kind: 'group', group: g, cols, rows: [...rows].sort((a, b) => a[0] - b[0]).map(([index, cells]) => ({ index, cells: Object.fromEntries(Object.entries(cells).map(([c, fi]) => [c, { fieldIndex: fi, value: null, state: 'plain' as const }])) })) });
+    });
+    return out;
+  }, [fields, data.catalogue]);
+  const cellState = (path: string): 'todo' | 'done' | 'skipped' | 'plain' | 'wrong' => {
+    if (!attention.has(path)) return 'plain';
+    const dec = decisions[path];
+    return dec?.wrong ? 'wrong' : dec ? 'done' : skipped[path] ? 'skipped' : 'todo';
+  };
+  const pairing = data.tasks.find((t) => t.kind === 'pairing');
+  const plLine = (n: number) => `${fields.find((f) => f.path === `packing.lines[${n}].line_no`)?.value_raw ?? n + 1}: ${fields.find((f) => f.path === `packing.lines[${n}].description`)?.value_raw ?? 'line'}`;
+
   const total = attention.size;
   const done = [...attention].filter((p) => decisions[p] || (item && !item.values.some((v) => v.path === p) && !item.to_enter.some((v) => v.path === p))).length;
   const skippedN = [...attention].filter((p) => skipped[p] && !decisions[p]).length;
   const fileUrl = `/api/proxy/documents/${data.document.id}/file`;
   const docTitle = data.document.doc_type ? DOC_LABEL[data.document.doc_type] : data.document.doc_family === 'bill_of_lading' ? 'Bill of lading' : 'Document type not identified';
   const docNo = item?.document_no;
+
+  /** One value: its label, what the document says, its state, and what can be done about it. Used for single values and for the active cell of a table. */
+  const valueRow = (f: Field, i: number, compact?: boolean) => {
+    const dec = decisions[f.path];
+    const shown = dec?.value !== undefined ? dec.value : f.value_raw;
+    const isAttn = attention.has(f.path);
+    const low = isAttn && !dec && !skipped[f.path];
+    const failed = f.verifications.filter((v) => v.status === 'failed');
+    const cause = low ? causeText(f.confidence_reasons ?? []) : null;
+    const empty = f.notOnDocument ? <span className="muted">Not on document</span> : data.catalogue?.read === false ? <span className="muted">Not read: type it in</span> : <span className="muted">Not on document</span>;
+    return (
+      <div
+        ref={(el) => { rows.current[i] = el; }}
+        tabIndex={isAttn && !compact ? 0 : -1}
+        onFocus={() => { if (isAttn) setActive(i); }}
+        className={`frow ${i === active ? 'active' : ''} ${low ? 'low' : ''} ${dec ? 'done' : ''} ${skipped[f.path] && !dec ? 'skipped' : ''} ${f.notOnDocument ? 'absent' : ''}`}
+        onClick={() => setActive(i)}
+      >
+        <div>
+          <div className="label">{f.label} {f.is_critical && <span className="pill small">important</span>} {f.page ? <span className="muted">· page {f.page}</span> : null} {showDetails && <span className="mono muted">{f.path}</span>}</div>
+          {editing && i === active ? (
+            <input
+              autoFocus
+              value={draft}
+              aria-label={`${f.label}: correct value`}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  decide(f.path, { confirmed: true, value: draft.trim() === '' ? null : draft });
+                  setEditing(false);
+                  moveOn(i);
+                  e.preventDefault();
+                }
+              }}
+            />
+          ) : (
+            <div className="value">{shown ?? empty}</div>
+          )}
+        </div>
+        <div style={{ textAlign: 'end' }}>
+          {isAttn && <span className={`pill ${dec ? (dec.wrong ? 'flag' : 'ok') : skipped[f.path] ? '' : 'flag'}`}>{dec ? (dec.wrong ? 'Wrong on document' : dec.value !== undefined ? 'Corrected' : 'Confirmed') : skipped[f.path] ? 'Skipped' : 'To confirm'}</span>}
+          {showDetails && !isAttn && f.id && <span className="pill tick">{f.confidence.toFixed(2)}</span>}
+          {failed.length > 0 && <div className="small" style={{ color: 'var(--danger)' }}>{showDetails ? `${failed.map((v) => v.verifier).join(', ')} failed` : 'Reported under Problems after you confirm'}</div>}
+        </div>
+        {isAttn && !dec && (
+          <div className="value-actions">
+            {f.value_raw !== null && <button type="button" tabIndex={-1} className="btn small primary" onClick={(e) => { e.stopPropagation(); decide(f.path, { confirmed: true }); moveOn(i); }}>Confirm</button>}
+            <button type="button" tabIndex={-1} className="btn small" title="We misread it" onClick={(e) => { e.stopPropagation(); setActive(i); setDraft(f.value_raw ?? ''); setEditing(true); }}>Correct</button>
+            {!skipped[f.path] && <button type="button" tabIndex={-1} className="btn small" onClick={(e) => { e.stopPropagation(); skip(f.path); moveOn(i); }}>Skip for now</button>}
+            {f.value_raw !== null && f.id && <button type="button" tabIndex={-1} className="btn small" title="We read it right; the document itself is wrong and its issuer must fix it" onClick={(e) => { e.stopPropagation(); decide(f.path, { confirmed: true, wrong: true }); moveOn(i); }}>Wrong on document</button>}
+          </div>
+        )}
+        {cause && <div className="reasons">{cause}</div>}
+        {showDetails && low && f.confidence_reasons?.length > 0 && <div className="reasons mono">{f.confidence_reasons.join(' · ')}</div>}
+        {failed.length > 0 && i === active && showDetails && <div className="reasons" style={{ color: 'var(--danger)' }}>{failed.map((v) => v.detail).join(' · ')}</div>}
+      </div>
+    );
+  };
 
   return (
     <>
@@ -212,6 +338,7 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
             states={segmentStates(review.walk.seen, review.walk.skip, review.index, review.total)} index={review.index} Link={SegLink}
             hrefs={review.walk.seen.slice(0, review.index - 1).map((id, i) => itemHref(id, { ...review.walk, seen: review.walk.seen.slice(0, i), skip: review.walk.skip.filter((x) => x !== id) }))}
           />
+          <JobSteps current={phase} skipped={skippedSteps} />
         </div>
       )}
       <div className="page-head">
@@ -253,9 +380,36 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
         </div>
       )}
       <div className="workbench">
-        <PdfViewer url={fileUrl} page={cur?.page ?? 1} bbox={cur?.bbox ?? null} />
+        <PdfViewer url={fileUrl} page={cur?.page ?? 1} bbox={cur?.bbox ?? null} mime={data.document.mime_type} filename={data.document.filename} />
         <div className="workbench-side">
           {aside}
+          {phase === 'problems' && (
+            <ProblemsStep problems={problems} onDone={(r) => {
+              setOutcome((o) => ({ ...o, asked: r.asked, accepted: r.accepted, internal: r.internal }));
+              if (r.asked > 0) setPhase('request'); else { setSkippedSteps(['request']); setPhase('summary'); }
+            }} />
+          )}
+          {phase === 'request' && (
+            <RequestStep documentId={data.document.id} shipmentId={data.document.shipment_id} onDone={(r) => { setOutcome((o) => ({ ...o, sent: r.sent, copied: r.copied })); setPhase('summary'); }} />
+          )}
+          {phase === 'summary' && (
+            <section className="panel job-panel" aria-labelledby="sum-h">
+              <h2 id="sum-h">Summary</h2>
+              <div className="body">
+                <ul className="summary-list">
+                  <li>{Object.values(decisions).filter((x) => !x.wrong).length} value{Object.values(decisions).filter((x) => !x.wrong).length === 1 ? '' : 's'} confirmed or corrected{Object.values(decisions).some((x) => x.wrong) ? `, ${Object.values(decisions).filter((x) => x.wrong).length} marked wrong on the document` : ''}.</li>
+                  {outcome.accepted > 0 && <li>{outcome.accepted} problem{outcome.accepted === 1 ? '' : 's'} accepted with a note.</li>}
+                  {outcome.internal > 0 && <li>{outcome.internal} problem{outcome.internal === 1 ? '' : 's'} we will fix ourselves. {outcome.internal === 1 ? 'It stays' : 'They stay'} open on the shipment.</li>}
+                  {outcome.asked > 0 && <li>{outcome.sent > 0 ? `${outcome.sent} request${outcome.sent === 1 ? '' : 's'} sent.` : outcome.copied > 0 ? `${outcome.copied} request${outcome.copied === 1 ? '' : 's'} copied; waiting on the reply.` : 'The correction request is not sent yet. It stays on the shipment.'}</li>}
+                </ul>
+                <div className="actions"><button className="btn primary" disabled={busy} onClick={() => goNext.current?.()}>Next item</button></div>
+              </div>
+            </section>
+          )}
+          {phase === 'values' && pairing && (
+            <PairingCard documentId={data.document.id} items={(pairing.reason as { items?: PairingItem[] }).items ?? []} describe={plLine} />
+          )}
+          {phase === 'values' && (
           <div className="panel fields">
             {total > 0 && (
               <div className="values-head">
@@ -271,62 +425,25 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
               <span><span className="kbd">Tab</span> next value</span>
               <span><span className="kbd">e</span> correct</span>
               <span><span className="kbd">s</span> skip for now</span>
+              <span><span className="kbd">w</span> wrong on document</span>
               <span><span className="kbd">⌘↵</span> save and next</span>
             </div>
-            {fields.map((f, i) => {
-              const dec = decisions[f.path];
-              const shown = dec?.value !== undefined ? dec.value : f.value_raw;
-              const isAttn = attention.has(f.path);
-              const low = isAttn && !dec && !skipped[f.path];
-              const failed = f.verifications.filter((v) => v.status === 'failed');
-              const cause = low ? causeText(f.confidence_reasons ?? []) : null;
-              return (
-                <div
-                  key={f.path}
-                  ref={(el) => { rows.current[i] = el; }}
-                  tabIndex={isAttn ? 0 : -1}
-                  onFocus={() => { if (isAttn) setActive(i); }}
-                  className={`frow ${i === active ? 'active' : ''} ${low ? 'low' : ''} ${dec ? 'done' : ''} ${skipped[f.path] && !dec ? 'skipped' : ''}`}
-                  onClick={() => setActive(i)}
-                >
-                  <div>
-                    <div className="label">{f.label} {f.is_critical && <span className="pill small">important</span>} {f.page ? <span className="muted">· page {f.page}</span> : null} {showDetails && <span className="mono muted">{f.path}</span>}</div>
-                    {editing && i === active ? (
-                      <input
-                        autoFocus
-                        value={draft}
-                        aria-label={`${f.label}: correct value`}
-                        onChange={(e) => setDraft(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            decide(f.path, { confirmed: true, value: draft.trim() === '' ? null : draft });
-                            setEditing(false);
-                            moveOn(i);
-                            e.preventDefault();
-                          }
-                        }}
-                      />
-                    ) : (
-                      <div className="value">{shown ?? <span className="muted">—</span>}</div>
-                    )}
+            {blocks.map((blk) => {
+              if (blk.kind === 'group') {
+                const def = data.catalogue!.groups[blk.group]!;
+                const filled: GroupBlock = { ...blk, rows: blk.rows.map((r) => ({ ...r, cells: Object.fromEntries(Object.entries(r.cells).map(([c, cell]) => {
+                  const f = fields[cell.fieldIndex]!; const dec = decisions[f.path];
+                  return [c, { ...cell, value: dec?.value !== undefined ? dec.value : f.value_raw, state: cellState(f.path) }];
+                })) })) };
+                const activeIn = filled.rows.some((r) => Object.values(r.cells).some((c) => c.fieldIndex === active));
+                return (
+                  <div key={blk.group} className="group-block">
+                    <GroupTable block={filled} def={def} active={active} onSelect={(fi) => { setActive(fi); setEditing(false); }} />
+                    {activeIn && cur && valueRow(cur, active, true)}
                   </div>
-                  <div style={{ textAlign: 'end' }}>
-                    {isAttn && <span className={`pill ${dec ? 'ok' : skipped[f.path] ? '' : 'flag'}`}>{dec ? (dec.value !== undefined ? 'Corrected' : 'Confirmed') : skipped[f.path] ? 'Skipped' : 'To confirm'}</span>}
-                    {showDetails && !isAttn && <span className="pill tick">{f.confidence.toFixed(2)}</span>}
-                    {failed.length > 0 && <div className="small" style={{ color: 'var(--danger)' }}>{showDetails ? `${failed.map((v) => v.verifier).join(', ')} failed` : 'Reported under Problems after you confirm'}</div>}
-                  </div>
-                  {isAttn && !dec && (
-                    <div className="value-actions">
-                      {f.value_raw !== null && <button type="button" tabIndex={-1} className="btn small primary" onClick={(e) => { e.stopPropagation(); decide(f.path, { confirmed: true }); moveOn(i); }}>Confirm</button>}
-                      <button type="button" tabIndex={-1} className="btn small" onClick={(e) => { e.stopPropagation(); setActive(i); setDraft(f.value_raw ?? ''); setEditing(true); }}>Correct</button>
-                      {!skipped[f.path] && <button type="button" tabIndex={-1} className="btn small" onClick={(e) => { e.stopPropagation(); skip(f.path); moveOn(i); }}>Skip for now</button>}
-                    </div>
-                  )}
-                  {cause && <div className="reasons">{cause}</div>}
-                  {showDetails && low && f.confidence_reasons?.length > 0 && <div className="reasons mono">{f.confidence_reasons.join(' · ')}</div>}
-                  {failed.length > 0 && i === active && showDetails && <div className="reasons" style={{ color: 'var(--danger)' }}>{failed.map((v) => v.detail).join(' · ')}</div>}
-                </div>
-              );
+                );
+              }
+              return <Fragment key={fields[blk.i]!.path}>{valueRow(fields[blk.i]!, blk.i)}</Fragment>;
             })}
             <div className="body" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', position: 'sticky', bottom: 0, background: 'var(--panel)', borderBlockStart: '1px solid var(--line)' }}>
               <button className="btn primary" disabled={busy || triage !== undefined || subtype !== undefined} title={subtype ? 'Choose draft or final first' : undefined} onClick={submit}>{review ? 'Save and next' : 'Save'}</button>
@@ -335,6 +452,7 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
               {msg && <span className="small" role="status">{msg}</span>}
             </div>
           </div>
+          )}
         </div>
       </div>
     </>

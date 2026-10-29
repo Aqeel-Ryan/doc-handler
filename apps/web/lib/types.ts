@@ -42,6 +42,16 @@ export interface ShipmentFinding extends Finding {
   activity: FindingActivity[];
 }
 export interface Port { name: string; code: string | null }
+export type ChecklistState = 'missing' | 'received' | 'to_review' | 'problem' | 'complete';
+export interface ChecklistRow { key: string; label: string; state: ChecklistState; version: number | null; source: 'email' | 'upload' | null; document_id: string | null; basis: string | null; manual: boolean }
+export interface Checklist { required_known: boolean; rows: ChecklistRow[]; received: number; total: number }
+/** A newer document of the same type, offered as the replacement of one already on the shipment. One click answers it. */
+export interface ReplacementProposal {
+  id: string; reason: 'chase_thread' | 'same_number' | 'same_type'; finding_id: string | null; doc_type: string;
+  incoming_document_id: string; target_document_id: string; incoming_filename: string; target_filename: string; target_version: number;
+  incoming_number: string | null; target_number: string | null;
+}
+export interface DocVersion { version_no: number; filename: string; created_at: string; source: string | null; replaced_at: string | null; replaced_by: string | null; replaced_by_version_no: number | null }
 export interface ShipmentFile {
   tenant: { name: string };
   header: {
@@ -49,11 +59,13 @@ export interface ShipmentFile {
     etd: { at: string | null; timezone: string | null; raw: string | null };
   };
   expected: Array<{ key: string; label: string; basis: string; received: boolean }>;
+  replacements: ReplacementProposal[];
+  checklist: Checklist;
   shipment: { id: string; reference: string; booking_no: string | null; bl_no: string | null; direction: string | null; mode: string | null; origin_country: string | null; destination_country: string | null; is_free_zone?: boolean; is_retrospective: boolean; archived_at: string | null; deleted_at?: string | null };
   deadlines: Array<{ kind: string; due_at: string; timezone: string }>;
   documents: Array<{
     id: string; doc_type: string | null; doc_family: string | null; label: string; status: string; status_detail: string | null; filename: string; version_no: number;
-    version_created_at: string; open_tasks: number; can_retry_extraction: boolean; fields: Array<{ id: string; path: string; value_raw: string | null; confidence: number; page: number | null }>;
+    version_created_at: string; open_tasks: number; can_retry_extraction: boolean; versions: DocVersion[]; fields: Array<{ id: string; path: string; value_raw: string | null; confidence: number; page: number | null }>;
   }>;
   summary: Array<{
     path: string; label: string; flagged: boolean;
@@ -92,6 +104,7 @@ export interface Me {
 /** GET /home: the three groups on Today. */
 export interface HomeData {
   problems: Array<{ finding_id: string; shipment_id: string; shipment_reference: string; title: string; text: string; deadline_at: string | null; owner_party_role: string; severity: string; subject_doc_type: string | null; rank?: { score: number; urgency: number; severity: number; cost: number } }>;
+  arrivals: Array<{ shipment_id: string; shipment_reference: string; text: string; arrival_at: string; missing: number }>;
   later: number;
   documents: ReviewItemData[];
   waiting: Array<{ finding_id: string; shipment_id: string; shipment_reference: string; title: string; text: string; kind: 'copied' | 'sent'; at: string }>;

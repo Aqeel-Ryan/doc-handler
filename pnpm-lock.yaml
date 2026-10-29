@@ -53,6 +53,9 @@ importers:
       '@marsa/module-requirements':
         specifier: workspace:*
         version: link:../../packages/module-requirements
+      '@marsa/module-tracking':
+        specifier: workspace:*
+        version: link:../../packages/module-tracking
       '@nestjs/common':
         specifier: 10.4.15
         version: 10.4.15(reflect-metadata@0.2.2)(rxjs@7.8.1)
@@ -269,9 +272,16 @@ importers:
 
   packages/module-tracking:
     dependencies:
+      '@marsa/db':
+        specifier: workspace:*
+        version: link:../db
       '@marsa/kernel':
         specifier: workspace:*
         version: link:../kernel
+    devDependencies:
+      '@types/pg':
+        specifier: 8.11.10
+        version: 8.11.10
 
   scripts:
     dependencies:

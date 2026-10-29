@@ -1,6 +1,7 @@
 import { withTenant, type Tx } from '@marsa/db';
 import { DOC_TYPE_LABEL, type DocType } from '@marsa/kernel';
 import { queries, type Deps } from '@marsa/module-consistency';
+import { arrivingWithin, trackingSettings } from '@marsa/module-tracking';
 import { actorNames } from './visibility.ts';
 
 /**
@@ -39,6 +40,14 @@ export function plainProblem(f: Pick<FindingRow, 'title' | 'detail' | 'evidence'
     return { title: f.title, text: `${said} The ${b} says ${subject.raw}.` };
   }
   return { title: f.title, text: f.detail };
+}
+
+/** "Arrives in 3 days": in hours up to a day, then whole days. */
+export function arrivesIn(hoursLeft: number): string {
+  if (hoursLeft < 1) return 'Arrives within the hour';
+  if (hoursLeft < 24) return `Arrives in ${Math.round(hoursLeft)} hour${Math.round(hoursLeft) === 1 ? '' : 's'}`;
+  const d = Math.round(hoursLeft / 24);
+  return `Arrives in ${d} day${d === 1 ? '' : 's'}`;
 }
 
 export interface Activity { kind: 'copied' | 'sent'; at: Date; actor: string }
@@ -113,9 +122,21 @@ export async function homeData(deps: Deps, tenantId: string, now: Date, actor: s
       clearToday.push({ id: s.id, reference: s.reference, documents: s.documents, updated_at: s.last_activity });
     }
 
+    // Vessel tracking (company setting): a shipment arriving within 72 hours whose Documents checklist is not complete.
+    const arrivals: Array<{ shipment_id: string; shipment_reference: string; text: string; arrival_at: Date; missing: number }> = [];
+    if ((await trackingSettings(deps.db, tenantId)).enabled) {
+      for (const a of await arrivingWithin(deps.db, tenantId, now, 72)) {
+        const file = await queries.shipmentFile(deps.db, tenantId, a.shipmentId, deps.rules);
+        const missing = file?.checklist.rows.filter((r: { state: string }) => r.state === 'missing').length ?? 0;
+        if (!missing) continue;
+        arrivals.push({ shipment_id: a.shipmentId, shipment_reference: a.reference, arrival_at: a.arrival, missing,
+          text: `${arrivesIn((a.arrival.getTime() - now.getTime()) / 3_600_000)} · ${missing} document${missing === 1 ? '' : 's'} missing` });
+      }
+    }
+
     return {
-      problems, later, documents: docs, waiting, clearToday, timezone: tz,
-      counts: { needYou: problems.length + docs.length, waiting: waiting.length, clearToday: clearToday.length, review: docs.length },
+      problems, arrivals, later, documents: docs, waiting, clearToday, timezone: tz,
+      counts: { needYou: problems.length + docs.length + arrivals.length, waiting: waiting.length, clearToday: clearToday.length, review: docs.length },
     };
   });
 }
@@ -130,8 +151,11 @@ async function latestMessageActivity(tx: Tx, findingIds: string[]): Promise<Map<
   for (const a of approvals) out.set(a.entity_id, { kind: 'copied', at: a.at, actor: a.actor });
   {
     const sends = (await tx.query(
-      `SELECT DISTINCT ON (finding_id) finding_id::text, sent_at AS at, created_by AS actor FROM outbound_message
-       WHERE status = 'sent' AND replied_at IS NULL AND finding_id::text = ANY($1) ORDER BY finding_id, sent_at DESC`, [findingIds])).rows;
+      `SELECT DISTINCT ON (fid) fid AS finding_id, sent_at AS at, created_by AS actor FROM (
+         SELECT finding_id::text AS fid, sent_at, created_by FROM outbound_message WHERE status = 'sent' AND replied_at IS NULL AND finding_id::text = ANY($1)
+         UNION ALL
+         SELECT x::text AS fid, sent_at, created_by FROM outbound_message, unnest(also_finding_ids) AS x WHERE status = 'sent' AND replied_at IS NULL AND x::text = ANY($1)
+       ) m ORDER BY fid, sent_at DESC`, [findingIds])).rows;
     for (const s of sends) {
       const prev = out.get(s.finding_id);
       // the later of a copy and a send wins

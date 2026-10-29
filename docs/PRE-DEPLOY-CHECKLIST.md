@@ -28,3 +28,7 @@ Every test-only shortcut and open item that must be changed or confirmed first. 
 | 22 | **Archive and restore** | Owner, Manager and Documentation only | Review the roles if more people should archive |
 | 23 | **Person's time zone** | Saved from the browser to the profile and used for "today" and dates on Today | Nothing to configure; people who travel get the zone of the browser they last used |
 | 24 | **Send dialog attachments** | Up to 18 MB of this shipment's documents per message (raw size), checked by hash again at send | Match the limit to the customers' mail servers (commonly 25 MB once encoded) |
+| 25 | **Run the v2 extraction evaluation on real documents before switching it on** | Extraction v2 is OFF (company setting `extraction_v2`). Never run against real documents | Follow `docs/EXTRACTION-V2-EVAL-PLAN.md` (`pnpm eval:extraction`, spend cap): v2 must be no worse than the current extraction on scans and photos. Only then turn it on |
+| 26 | **Vessel tracking provider** | Tracking is OFF (company setting) and only the Manual provider exists; no live source is connected | Choose and connect a provider after a Hamad Port coverage trial (`docs/TRACKING-OPTIONS.md`); then switch tracking on |
+| 27 | **Replacement and request flows** | A same-type upload is proposed as a replacement, never swapped automatically; correction requests are drafted per party and only sent by a person | Have the people who do the daily work try Replace / Keep both / Not related and the Send request step once on test shipments |
+

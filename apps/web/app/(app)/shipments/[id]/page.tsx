@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { api, lang, me as getMe, t } from '@/lib/api';
-import { DEADLINE_LABEL, DEADLINE_LABEL_AR, DOC_LABEL, ROLE_LABEL, fmtInZone, reasonText, relHours } from '@/lib/format';
+import { DEADLINE_LABEL, DEADLINE_LABEL_AR, DOC_LABEL, ROLE_LABEL, fmtInZone, fmtShort, reasonText, relHours } from '@/lib/format';
 import { fill, type Dict } from '@/lib/i18n';
 import type { MailStatus, ShipmentFile, ShipmentFinding, TariffLookupResult } from '@/lib/types';
 import { ProvenanceProvider } from '@/components/Provenance';
@@ -13,6 +13,10 @@ import { FindingPanel } from '@/components/shipment/FindingPanel';
 import { RetryExtraction } from '@/components/shipment/RetryExtraction';
 import { ShipmentActions } from '@/components/shipment/ShipmentActions';
 import { TariffLine } from '@/components/shipment/TariffLine';
+import { VoyagePanel, type Voyage } from '@/components/shipment/VoyagePanel';
+import { ReadAgain } from '@/components/shipment/ReadAgain';
+import { DocumentsChecklist } from '@/components/shipment/DocumentsChecklist';
+import { ReplacementCard } from '@/components/shipment/ReplacementCard';
 import { People } from '@/components/shipment/People';
 import { TariffLookupAny } from '@/components/shipment/TariffLookupAny';
 import { StatusPill, type Tone } from '@/components/ui';
@@ -36,6 +40,8 @@ export default async function ShipmentPage({ params }: { params: Promise<{ id: s
   const { shipment: s, header: h } = data;
   const mailStatus = can('message.draft') ? await api<MailStatus>('/mail/status').catch(() => null) : null;
   const savedDrafts = can('message.draft') ? await api<SavedDraft[]>(`/shipments/${id}/message-drafts`).catch(() => [] as SavedDraft[]) : [];
+  const voyage = await api<Voyage>(`/shipments/${id}/voyage`).catch(() => null);
+  const reread = can('team.manage') ? await api<{ enabled: boolean; documents: number; note: string }>(`/shipments/${id}/reextract`).catch(() => null) : null;
   const mb = mailStatus?.mailbox ?? null;
   const sendReady = !!mb && mb.status === 'connected' && mb.send_allowed && !mb.send_paused;
   const now = Date.now();
@@ -45,8 +51,6 @@ export default async function ShipmentPage({ params }: { params: Promise<{ id: s
   const upcoming = data.deadlines.filter((x) => new Date(x.due_at).getTime() > now);
   const next = upcoming.find((x) => x.kind !== 'etd' && !x.kind.startsWith('eta')) ?? upcoming[0];
   const processing = data.documents.some((doc) => doc.status === 'received' || doc.status === 'extracting');
-  const missing = data.expected.filter((x) => !x.received);
-  const receivedExpected = data.expected.length - missing.length;
   const retryable = data.documents.filter((doc) => doc.can_retry_extraction).length;
 
   const lane = h.pol || h.pod
@@ -65,7 +69,7 @@ export default async function ShipmentPage({ params }: { params: Promise<{ id: s
 
   return (
     <ProvenanceProvider>
-      <AutoRefresh active={processing} />
+      <AutoRefresh active everyMs={processing ? 5000 : 20000} />
       <div className="sview">
         <BackLink fallback="/shipments">Back</BackLink>
         <header className="jobbar">
@@ -101,24 +105,25 @@ export default async function ShipmentPage({ params }: { params: Promise<{ id: s
           {risk}
         </div>
 
+        <DocumentsChecklist checklist={data.checklist} shipmentId={s.id} canAdd={can('document.upload') && !s.archived_at} from={`/shipments/${s.id}`} docTypes={Object.entries(DOC_LABEL).map(([id, label]) => ({ id, label }))} />
+
+        {voyage?.enabled && <VoyagePanel shipmentId={s.id} voyage={voyage} canEdit={can('document.upload') && !s.archived_at} />}
+
         <div className="cols">
           <section className="col left">
             <div className="col-title">
               <h2>{d.docsReceived}</h2>
-              <em>{data.expected.length ? fill(d.ofExpected, { n: receivedExpected, m: data.expected.length }) : fill(d.docsCount, { n: data.documents.length })}</em>
+              <em>{fill(d.docsCount, { n: data.documents.length })}</em>
             </div>
             {can('document.upload') && !s.archived_at && <div style={{ marginBlockEnd: 10 }}><Upload shipmentId={s.id} d={d} /></div>}
             {can('finding.resolve') && retryable > 1 && (
               <div style={{ marginBlockEnd: 10 }}><RetryExtraction target={{ shipmentId: s.id }} label={fill(d.retryAll, { n: retryable })} d={d} /></div>
             )}
-            {data.documents.map((doc) => <DocCard key={doc.id} doc={doc} data={data} d={d} canReview={can('finding.resolve')} canUpload={can('document.upload')} now={now} />)}
-            {missing.map((x) => (
-              <div key={x.key} className="doc missing" title={x.basis}>
-                <div className="doc-name">{x.label}</div>
-                <div className="doc-src">{x.basis}</div>
-                <div className="doc-state">{d.notReceived}</div>
-              </div>
+            {reread?.enabled && !s.archived_at && <ReadAgain shipmentId={s.id} documents={reread.documents} note={reread.note} />}
+            {can('finding.resolve') && data.replacements.map((r) => (
+              <ReplacementCard key={r.id} p={r} shipmentId={s.id} problem={data.findings.find((f) => f.id === r.finding_id)?.title ?? null} />
             ))}
+            {data.documents.map((doc) => <DocCard key={doc.id} doc={doc} data={data} d={d} canReview={can('finding.resolve')} canUpload={can('document.upload')} now={now} />)}
             {data.timeline.length > 0 && (
               <details className="timeline">
                 <summary>{d.timeline}</summary>
@@ -275,6 +280,17 @@ function DocCard({ doc, data, d, canReview, canUpload, now }: { doc: Doc; data: 
       <div className="doc-src">
         {[doc.filename + (doc.version_no > 1 ? ` · v${doc.version_no}` : ''), fmtShort(doc.version_created_at, undefined, true)].filter(Boolean).join(' · ')}
       </div>
+      {doc.versions.length > 1 && (
+        <details className="versions">
+          <summary>{doc.versions.length - 1} earlier version{doc.versions.length > 2 ? 's' : ''}</summary>
+          {doc.versions.slice(1).map((v) => (
+            <div key={v.version_no} className="version-row">
+              <span>v{v.version_no} · {v.filename}</span>
+              <span className="muted small">{v.replaced_at ? `Replaced by v${v.replaced_by_version_no ?? doc.version_no} on ${fmtShort(v.replaced_at, undefined, false)}` : 'Not replaced'} · {v.source === 'email' ? 'email' : 'upload'}</span>
+            </div>
+          ))}
+        </details>
+      )}
       <div className="doc-state">
         <StatusPill tone={state.tone}>{state.text}</StatusPill>
         {canReview && doc.open_tasks > 0 && <Link className="small" href={reviewHref}>Review →</Link>}
@@ -303,8 +319,3 @@ function port(p: { name: string; code: string | null } | null) {
   return <>{p.name}{p.code && <span className="muted mono"> {p.code}</span>}</>;
 }
 
-function fmtShort(iso: string, tz = 'Asia/Qatar', time = false): string {
-  return new Intl.DateTimeFormat('en-GB', {
-    timeZone: tz, day: 'numeric', month: 'short', ...(time ? { hour: '2-digit', minute: '2-digit', hour12: false } : {}),
-  }).format(new Date(iso));
-}

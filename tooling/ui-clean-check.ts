@@ -101,7 +101,7 @@ const browser = await chromium.launch({ channel: 'chrome', headless: true });
   const { ctx, page } = await open(browser, 'owner');
   await page.goto(`${base}/review?shipment=${s.sid}`, { waitUntil: 'networkidle' });
   const listText = await page.locator('main').innerText();
-  check('U3/U4 review list names the document, the unresolved values and the pages', /Confirm 2 values on Commercial invoice INV-/.test(listText) && /Gross weight, HS codes · pages 1, 2/.test(listText), listText.match(/Confirm 2 values[^\n]*/)?.[0] ?? '');
+  check('U3/U4 review list names the document, the unresolved values and the pages', /Confirm 2 values on Commercial invoice INV-/.test(listText) && /Gross weight, HS code · pages 1, 2/.test(listText), listText.match(/Confirm 2 values[^\n]*/)?.[0] ?? '');
   await page.getByRole('link', { name: 'Review', exact: true }).first().click();
   await page.waitForURL(/\/review\/[0-9a-f-]{36}/);
   await settle(page);

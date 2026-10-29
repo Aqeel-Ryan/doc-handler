@@ -3,6 +3,7 @@ import { DOC_TYPE_LABEL, type DocType, type LayoutDoc, type LlmCallMeta, type Ll
 import { z } from 'zod';
 import { renderLayoutForModel } from './pdf-text-layer.ts';
 import { emptyToNull, extractionJsonSchema, extractionValidator, fieldGuide } from './llm-schema.ts';
+import { extractionJsonSchemaV2, extractionValidatorV2, fieldGuideV2 } from '../extract-v2/spec.ts';
 
 /**
  * LlmProvider backed by Claude.
@@ -50,12 +51,21 @@ export class ClaudeLlmProvider implements LlmProvider {
 
   async structure(layout: LayoutDoc, docType: string, schemaVersion: string): Promise<LlmResult<LlmStructuredOutput>> {
     const dt = docType as DocType;
-    const schema = extractionJsonSchema(dt);
-    const validator = extractionValidator(dt);
+    return this.structureWith(layout, dt, schemaVersion, extractionJsonSchema(dt), extractionValidator(dt), fieldGuide(dt));
+  }
+
+  /** v2: schema, validator and guide from the document catalogue. Never called unless the company's v2 switch is on. */
+  async structureV2(layout: LayoutDoc, docType: string, schemaVersion: string, variant: 'master' | 'house' | null = null): Promise<LlmResult<LlmStructuredOutput>> {
+    return this.structureWith(layout, docType as DocType, schemaVersion, extractionJsonSchemaV2(docType, variant), extractionValidatorV2(docType, variant), fieldGuideV2(docType, variant));
+  }
+
+  private async structureWith(
+    layout: LayoutDoc, dt: DocType, schemaVersion: string, schema: Record<string, unknown>, validator: { safeParse(x: unknown): { success: true; data: LlmStructuredOutput } | { success: false; error: { issues: Array<{ path: Array<string | number>; message: string }> } } }, guide: string,
+  ): Promise<LlmResult<LlmStructuredOutput>> {
     const user = `Document type: ${DOC_TYPE_LABEL[dt]} (schema ${schemaVersion}).
 
 Fields to locate:
-${fieldGuide(dt)}
+${guide}
 
 Document:
 ${renderLayoutForModel(layout)}`;

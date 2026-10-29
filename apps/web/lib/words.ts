@@ -29,7 +29,7 @@ export function nameList(labels: string[]): string {
   return u.length <= 4 ? u.join(', ') : `${u.slice(0, 4).join(', ')} and ${u.length - 4} more`;
 }
 
-export interface ItemWords { title: string; detail: string; kind: 'type' | 'subtype' | 'conflict' | 'values' | 'enter' | 'check' }
+export interface ItemWords { title: string; detail: string; kind: 'type' | 'subtype' | 'conflict' | 'pairing' | 'values' | 'enter' | 'check' }
 
 export function itemWords(i: ReviewItemData): ItemWords {
   const name = docName(i);
@@ -44,6 +44,7 @@ export function itemWords(i: ReviewItemData): ItemWords {
     const issues = (t?.reason.issues ?? []).map((x) => x.detail).join('; ');
     return { kind: 'conflict', title: `Check which shipment ${name} belongs to`, detail: issues || 'Its details differ from this shipment.' };
   }
+  if (kinds.has('pairing') && !i.values.length) return { kind: 'pairing', title: `Match the lines on ${name}`, detail: 'Which packing list line matches an invoice line?' };
   if (i.values.length) {
     const pages = pagesText(i.values.map((v) => v.page));
     return { kind: 'values', title: `Confirm ${plural(i.values.length, 'value')} on ${name}`, detail: [nameList(i.values.map((v) => v.label)), pages].filter(Boolean).join(' · ') };
