@@ -1,6 +1,7 @@
 'use client';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { apiFetch, errorText } from '@/lib/client';
 import { withMsg } from '@/lib/flash';
 import { Icon } from '@/components/ui';
@@ -15,14 +16,35 @@ export function ShipmentMenu({ s, can, after, label = 'More' }: { s: MenuShipmen
   const [dialog, setDialog] = useState<'archive' | 'delete' | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [pos, setPos] = useState<{ top: number; right: number } | null>(null);
   const wrap = useRef<HTMLDivElement>(null);
+  const btn = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+
+  // The list is portalled to <body> (tables clip overflow), so place it from the button's rect; flip above when short of room below.
+  useLayoutEffect(() => {
+    if (!open || !btn.current || !list.current) return setPos(null);
+    const r = btn.current.getBoundingClientRect();
+    const h = list.current.offsetHeight;
+    const below = r.bottom + 6;
+    setPos({ top: below + h > window.innerHeight && r.top - 6 - h >= 0 ? r.top - 6 - h : below, right: window.innerWidth - r.right });
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
-    const close = (e: MouseEvent | KeyboardEvent) => { if (e instanceof KeyboardEvent ? e.key === 'Escape' : !wrap.current?.contains(e.target as Node)) setOpen(false); };
+    const inside = (t: Node) => wrap.current?.contains(t) || list.current?.contains(t);
+    const close = (e: MouseEvent | KeyboardEvent) => { if (e instanceof KeyboardEvent ? e.key === 'Escape' : !inside(e.target as Node)) setOpen(false); };
+    const dismiss = () => setOpen(false);
     document.addEventListener('mousedown', close);
     document.addEventListener('keydown', close);
-    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', close); };
+    window.addEventListener('scroll', dismiss, true);
+    window.addEventListener('resize', dismiss);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', close);
+      window.removeEventListener('scroll', dismiss, true);
+      window.removeEventListener('resize', dismiss);
+    };
   }, [open]);
 
   if (!can.archive && !can.del) return null;
@@ -41,13 +63,14 @@ export function ShipmentMenu({ s, can, after, label = 'More' }: { s: MenuShipmen
 
   return (
     <div className="menu-wrap" ref={wrap}>
-      <button className="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}><Icon name="more" />{label}</button>
-      {open && (
-        <div className="menu-list" role="menu">
+      <button ref={btn} className="button" aria-haspopup="menu" aria-expanded={open} onClick={() => { setPos(null); setOpen(!open); }}><Icon name="more" />{label}</button>
+      {open && createPortal(
+        <div className="menu-list" role="menu" ref={list} style={pos ? { top: pos.top, right: pos.right } : { visibility: 'hidden', top: 0, right: 0 }}>
           {can.archive && !s.archived && <button role="menuitem" onClick={() => { setOpen(false); setDialog('archive'); }}><Icon name="archive" />Archive</button>}
           {can.archive && s.archived && <button role="menuitem" onClick={() => { setOpen(false); void archive(false); }}><Icon name="undo" />Restore</button>}
           {can.del && <button role="menuitem" className="danger" onClick={() => { setOpen(false); setDialog('delete'); }}><Icon name="trash" />Delete</button>}
-        </div>
+        </div>,
+        document.body,
       )}
       {err && !dialog && <p className="form-error" role="alert" style={{ position: 'absolute', margin: 0 }}>{err}</p>}
       {dialog === 'archive' && (

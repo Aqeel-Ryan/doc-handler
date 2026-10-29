@@ -34,7 +34,7 @@ export async function documentForReview(db: Db, tenantId: string, documentId: st
     };
     fields.sort((a, b) => idx(a.path) - idx(b.path) || a.path.localeCompare(b.path, undefined, { numeric: true }));
     const tasks = (await tx.query(`SELECT id, kind, reason, created_at FROM review_task WHERE document_id = $1 AND state = 'open'`, [documentId])).rows;
-    return { document: doc, fields: fields.map((f) => ({ ...f, label: fieldLabel(f.path) })), tasks, expected: order };
+    return { document: doc, fields: fields.map((f) => ({ ...f, label: fieldLabel(f.path) })), tasks, expected: order, labels: Object.fromEntries(order.map((p) => [p, fieldLabel(p)])) };
   });
 }
 

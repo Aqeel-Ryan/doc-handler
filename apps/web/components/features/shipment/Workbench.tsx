@@ -24,6 +24,8 @@ interface Data {
   fields: Field[];
   tasks: Array<{ id: string; kind: string; reason: { message?: string; fields?: Array<{ path: string }>; detected?: string; declared?: string } & SubtypeTask['reason'] }>;
   expected: string[];
+  /** Display label for each expected path. */
+  labels?: Record<string, string>;
 }
 type Decision = { confirmed: boolean; value?: string | null };
 
@@ -58,7 +60,7 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
     const present = new Set(data.fields.map((f) => f.path.replace(/\[\d+\].*$/, '')));
     // Expected scalar fields with no value yet: shown empty so a reviewer can key them in.
     const missing = data.expected.filter((p) => !present.has(p) && !LIST_PATHS.has(p)).map<Field>((p) => ({
-      id: null, path: p, label: p.split('.').pop()!.replace(/_/g, ' '), value_raw: null, confidence: 0, confidence_reasons: ['not found on the document'],
+      id: null, path: p, label: data.labels?.[p] ?? p.split('.').pop()!.replace(/_/g, ' '), value_raw: null, confidence: 0, confidence_reasons: ['not found on the document'],
       source: 'none', page: null, bbox: null, is_critical: false, verifications: [],
     }));
     return [...data.fields, ...missing];
@@ -70,7 +72,13 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
     : fields.filter((f) => f.id && f.confidence < THRESHOLD).map((f) => f.path)), [item, fields]);
   const firstAttention = Math.max(0, fields.findIndex((f) => f.id === focusField || attention.has(f.path)));
   const [active, setActive] = useState(firstAttention);
-  const [editing, setEditing] = useState(false);
+  // Expected values the document does not have and nobody has to enter: folded away under one line.
+  const notFound = (f: Field) => f.id === null && !attention.has(f.path);
+  const notFoundCount = fields.filter(notFound).length;
+  const firstNotFound = fields.findIndex(notFound); // the padded rows come last
+  const [showNotFound, setShowNotFound] = useState(false);
+  // The value being corrected, by path: moving to another row (Tab, click, j/k) leaves the edit instead of carrying its text along.
+  const [editingPath, setEditingPath] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [decisions, setDecisions] = useState<Record<string, Decision>>({});
   const [skipped, setSkipped] = useState<Record<string, true>>({});
@@ -99,6 +107,10 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
   }, [active]);
 
   const cur = fields[active];
+  // Moving onto a folded value (j/k) opens the section, so the active row is never hidden.
+  const curNotFound = !!cur && cur.id === null && !attention.has(cur.path);
+  useEffect(() => { if (curNotFound) setShowNotFound(true); }, [curNotFound]);
+  const editing = editingPath !== null && editingPath === cur?.path;
   const decide = useCallback((path: string, dec: Decision) => {
     setDecisions((m) => ({ ...m, [path]: dec }));
     setSkipped((m) => { if (!m[path]) return m; const n = { ...m }; delete n[path]; return n; });
@@ -151,7 +163,7 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
       if (triage) return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (editing) {
-        if (e.key === 'Escape') { setEditing(false); e.preventDefault(); }
+        if (e.key === 'Escape') { setEditingPath(null); e.preventDefault(); }
         return;
       }
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
@@ -163,9 +175,9 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
         case 'Enter':
           if (tag === 'BUTTON' || tag === 'A') break; // a focused button does its own thing
           if (cur.value_raw !== null) { decide(cur.path, { confirmed: true }); moveOn(active); }
-          else { setDraft(''); setEditing(true); }
+          else { setDraft(''); setEditingPath(cur.path); }
           e.preventDefault(); break;
-        case 'e': setDraft(decisions[cur.path]?.value ?? cur.value_raw ?? ''); setEditing(true); e.preventDefault(); break;
+        case 'e': setDraft(decisions[cur.path]?.value ?? cur.value_raw ?? ''); setEditingPath(cur.path); e.preventDefault(); break;
         case 's': if (attention.has(cur.path)) { skip(cur.path); moveOn(active); } break;
         case 'x': if (cur.id) decide(cur.path, { confirmed: true, value: null }); break;
         case 'A':
@@ -274,15 +286,23 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
               <span><span className="kbd">⌘↵</span> save and next</span>
             </div>
             {fields.map((f, i) => {
+              const toggle = i === firstNotFound && (
+                <button key="not-found" type="button" className="not-found-toggle" aria-expanded={showNotFound} onClick={() => setShowNotFound((v) => !v)}>
+                  <span aria-hidden>{showNotFound ? '▾' : '▸'}</span> Not found in the document ({notFoundCount})
+                  <span className="small muted">{showNotFound ? 'Hide' : 'Show to add a value'}</span>
+                </button>
+              );
+              if (notFound(f) && !showNotFound) return toggle || null;
               const dec = decisions[f.path];
               const shown = dec?.value !== undefined ? dec.value : f.value_raw;
               const isAttn = attention.has(f.path);
               const low = isAttn && !dec && !skipped[f.path];
               const failed = f.verifications.filter((v) => v.status === 'failed');
               const cause = low ? causeText(f.confidence_reasons ?? []) : null;
-              return (
+              const row = (
                 <div
                   key={f.path}
+                  data-not-found={notFound(f) || undefined}
                   ref={(el) => { rows.current[i] = el; }}
                   tabIndex={isAttn ? 0 : -1}
                   onFocus={() => { if (isAttn) setActive(i); }}
@@ -291,7 +311,7 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
                 >
                   <div>
                     <div className="label">{f.label} {f.is_critical && <span className="pill small">important</span>} {f.page ? <span className="muted">· page {f.page}</span> : null} {showDetails && <span className="mono muted">{f.path}</span>}</div>
-                    {editing && i === active ? (
+                    {editingPath === f.path && i === active ? (
                       <input
                         autoFocus
                         value={draft}
@@ -300,7 +320,7 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
                         onKeyDown={(e) => {
                           if (e.key === 'Enter') {
                             decide(f.path, { confirmed: true, value: draft.trim() === '' ? null : draft });
-                            setEditing(false);
+                            setEditingPath(null);
                             moveOn(i);
                             e.preventDefault();
                           }
@@ -309,6 +329,7 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
                     ) : (
                       <div className="value">{shown ?? <span className="muted">—</span>}</div>
                     )}
+                    {notFound(f) && shown == null && <div className="small muted">Not found in the document</div>}
                   </div>
                   <div style={{ textAlign: 'end' }}>
                     {isAttn && <span className={`pill ${dec ? 'ok' : skipped[f.path] ? '' : 'flag'}`}>{dec ? (dec.value !== undefined ? 'Corrected' : 'Confirmed') : skipped[f.path] ? 'Skipped' : 'To confirm'}</span>}
@@ -318,7 +339,7 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
                   {isAttn && !dec && (
                     <div className="value-actions">
                       {f.value_raw !== null && <button type="button" tabIndex={-1} className="btn small primary" onClick={(e) => { e.stopPropagation(); decide(f.path, { confirmed: true }); moveOn(i); }}>Confirm</button>}
-                      <button type="button" tabIndex={-1} className="btn small" onClick={(e) => { e.stopPropagation(); setActive(i); setDraft(f.value_raw ?? ''); setEditing(true); }}>Correct</button>
+                      <button type="button" tabIndex={-1} className="btn small" onClick={(e) => { e.stopPropagation(); setActive(i); setDraft(f.value_raw ?? ''); setEditingPath(f.path); }}>Correct</button>
                       {!skipped[f.path] && <button type="button" tabIndex={-1} className="btn small" onClick={(e) => { e.stopPropagation(); skip(f.path); moveOn(i); }}>Skip for now</button>}
                     </div>
                   )}
@@ -327,6 +348,7 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
                   {failed.length > 0 && i === active && showDetails && <div className="reasons" style={{ color: 'var(--danger)' }}>{failed.map((v) => v.detail).join(' · ')}</div>}
                 </div>
               );
+              return toggle ? [toggle, row] : row;
             })}
             <div className="body" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', position: 'sticky', bottom: 0, background: 'var(--panel)', borderBlockStart: '1px solid var(--line)' }}>
               <button className="btn primary" disabled={busy || triage !== undefined || subtype !== undefined} title={subtype ? 'Choose draft or final first' : undefined} onClick={submit}>{review ? 'Save and next' : 'Save'}</button>
