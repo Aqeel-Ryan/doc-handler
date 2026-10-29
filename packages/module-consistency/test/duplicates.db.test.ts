@@ -7,7 +7,10 @@ import { ingestUpload, purgeCandidates, purgeShipment } from '../src/index.ts';
 import { makeDeps, newShipment, newTenant, setupDb } from './testkit.ts';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
-const pdf = new Uint8Array(fs.readFileSync(path.join(root, 'fixtures/pdf/05_packing_list.pdf')));
+// Sample PDFs are local data, kept out of git (CI has none): tests that need them are skipped without them.
+const PDF = path.join(root, 'fixtures/pdf/05_packing_list.pdf');
+const havePdf = fs.existsSync(PDF);
+const pdf = havePdf ? new Uint8Array(fs.readFileSync(PDF)) : new Uint8Array();
 
 let db: Db;
 let T: string;
@@ -24,7 +27,7 @@ const captureOnly = () => {
 };
 const q = (sql: string, args: unknown[] = []) => withTenant(db, T, async (tx) => (await tx.query(sql, args)).rows);
 
-describe('a file uploaded before', () => {
+describe.skipIf(!havePdf)('a file uploaded before', () => {
   it('to another shipment: attached there too, bytes stored once, the earlier upload reported', async () => {
     const deps = captureOnly();
     const puts: string[] = [];

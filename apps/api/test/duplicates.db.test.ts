@@ -6,7 +6,10 @@ import { withTenant, type Db } from '@marsa/db';
 import { Client, newTenant, newUser, setupDb, startApi, testDeps } from './helpers.ts';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
-const base = fs.readFileSync(path.join(root, 'fixtures/pdf/05_packing_list.pdf'));
+// Sample PDFs are local data, kept out of git (CI has none): tests that need them are skipped without them.
+const PDF = path.join(root, 'fixtures/pdf/05_packing_list.pdf');
+const havePdf = fs.existsSync(PDF);
+const base = havePdf ? fs.readFileSync(PDF) : Buffer.alloc(0);
 
 let db: Db;
 let T: string;
@@ -31,7 +34,7 @@ const upload = (c: Client, shipmentId: string, bytes: Uint8Array, name = 'pl.pdf
   return c.req('POST', `/shipments/${shipmentId}/documents`, fd);
 };
 
-describe('duplicate upload warning', () => {
+describe.skipIf(!havePdf)('duplicate upload warning', () => {
   it('never blocks; names the earlier shipment only when the person can see it', async () => {
     const bytes = new Uint8Array([...base, 0x0a, 0x25, 0x41]);
     const sB = (await B.post('/shipments', { reference: `DUP-B-${Date.now()}` })).body.id;
@@ -73,9 +76,11 @@ describe('a file that cannot be opened', () => {
     expect(r.status).toBe(422);
     expect(r.body.message).toBe('This file could not be opened. Try uploading it again or take a new photo.');
     // A PDF cut short part-way through
-    const cut = await upload(A, s, new Uint8Array(base.subarray(0, Math.floor(base.length / 3))), 'cut.pdf');
-    expect([201, 422]).toContain(cut.status);
-    if (cut.status === 422) expect(cut.body.message).toMatch(/could not be opened/);
+    if (havePdf) {
+      const cut = await upload(A, s, new Uint8Array(base.subarray(0, Math.floor(base.length / 3))), 'cut.pdf');
+      expect([201, 422]).toContain(cut.status);
+      if (cut.status === 422) expect(cut.body.message).toMatch(/could not be opened/);
+    }
     expect((await A.get(`/shipments/${s}`)).body.documents.filter((d: { filename?: string }) => d.filename === 'scan.pdf')).toHaveLength(0);
   });
 });

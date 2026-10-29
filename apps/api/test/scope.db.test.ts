@@ -11,7 +11,9 @@ import { Client, newTenant, newUser, setupDb, startApi, testDeps } from './helpe
  * Review, Today, the audit log, an export, people, or the create-clash message.
  */
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
-const pdf = fs.readFileSync(path.join(root, 'fixtures/pdf/05_packing_list.pdf'));
+// The sample PDF is local data, kept out of git (CI has none). The upload here is refused before the file is read, so any PDF-looking bytes do.
+const PDF = path.join(root, 'fixtures/pdf/05_packing_list.pdf');
+const pdf = fs.existsSync(PDF) ? fs.readFileSync(PDF) : Buffer.from('%PDF-1.4\n%%EOF\n');
 
 let db: Db;
 let T: string;

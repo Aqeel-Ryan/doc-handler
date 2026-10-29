@@ -9,6 +9,9 @@ import type { Deps } from '@marsa/module-consistency';
 import { FakeGoogle } from '../../../packages/mail/test/fake-google.ts';
 import { Client, newTenant, newUser, setupDb, startApi, testDeps } from './helpers.ts';
 
+// Sample PDFs are local data, kept out of git (CI has none): tests that need them are skipped without them.
+const havePdf = fs.existsSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../fixtures/pdf/05_packing_list.pdf'));
+
 /**
  * Sending: nothing sends without a person pressing Send; Sandbox redirects to the Owner; idempotency;
  * a changed message is refused; new recipients need a tick; hourly cap; pause; Live needs the Owner and
@@ -180,7 +183,7 @@ describe('Live', () => {
   });
 });
 
-describe('reply detection', () => {
+describe.skipIf(!havePdf)('reply detection', () => {
   it('a reply to a message sent through MARSA marks it replied and files its attachments on the shipment', async () => {
     const sent = await withTenant(db, T, async (tx) => (await tx.query(`SELECT * FROM outbound_message WHERE status = 'sent' ORDER BY sent_at LIMIT 1`)).rows[0]);
     expect(sent.rfc_message_id).toMatch(/^<.+@.+>$/);

@@ -18,6 +18,8 @@ import { makeDeps, newTenant, setupDb } from './testkit.ts';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const expected = JSON.parse(fs.readFileSync(path.join(root, 'fixtures/golden/argus.expected.json'), 'utf8'));
 const dir = path.join(root, expected.corpus);
+// The Argus corpus is local data, kept out of git (CI has none): without it the gate is skipped.
+const haveCorpus = fs.existsSync(dir);
 
 let db: Db;
 let tenant: string;
@@ -25,6 +27,7 @@ let shipmentId: string;
 const deps = () => makeDeps(db, { llm: new CassetteLlmProvider(null, CASSETTE_DIR, 'cassette'), now: new Date('2026-01-10T00:00:00Z') });
 
 beforeAll(async () => {
+  if (!haveCorpus) return;
   db = await setupDb();
   tenant = await newTenant(db, 'Golden');
   const d = deps();
@@ -39,7 +42,7 @@ afterAll(async () => db?.end());
 
 const q = (sql: string) => withTenant(db, tenant, async (tx) => (await tx.query(sql, [shipmentId])).rows);
 
-describe('Argus lifecycle — Phase 1 acceptance', () => {
+describe.skipIf(!haveCorpus)('Argus lifecycle — Phase 1 acceptance', () => {
   it('classifies and extracts all 14 documents without human review', async () => {
     const docs = await q(`SELECT v.filename, d.doc_type, d.status, d.status_detail FROM document d JOIN document_version v ON v.document_id = d.id WHERE d.shipment_id = $1`);
     expect(Object.fromEntries(docs.map((d) => [d.filename, d.doc_type]))).toEqual(expected.documents);

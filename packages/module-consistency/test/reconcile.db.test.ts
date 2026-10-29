@@ -7,6 +7,9 @@ import { assertMayMessage, OutboundBlocked } from '@marsa/kernel';
 import { ingestUpload, queries, reconcileShipment, setFindingState, submitFieldReview } from '../src/index.ts';
 import { addDocument, makeDeps, newShipment, newTenant, setupDb, weightMismatchShipment } from './testkit.ts';
 
+// Sample PDFs are local data, kept out of git (CI has none): tests that need them are skipped without them.
+const havePdf = fs.existsSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../fixtures/pdf/05_packing_list.pdf'));
+
 let db: Db;
 let T: string;
 beforeAll(async () => {
@@ -127,9 +130,9 @@ describe('calibration (SPEC §5.4)', () => {
   });
 });
 
-describe('ingest', () => {
+describe.skipIf(!havePdf)('ingest', () => {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
-  const pdf = new Uint8Array(fs.readFileSync(path.join(root, 'fixtures/pdf/05_packing_list.pdf')));
+  const pdf = havePdf ? new Uint8Array(fs.readFileSync(path.join(root, 'fixtures/pdf/05_packing_list.pdf'))) : new Uint8Array();
 
   it('dedupes identical bytes by constraint and extracts once', async () => {
     const deps = makeDeps(db);

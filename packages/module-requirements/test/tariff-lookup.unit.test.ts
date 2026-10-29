@@ -1,15 +1,24 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 import { TariffLookup, TARIFF_NOT_FOUND_MESSAGE, normaliseTariffCode } from '../src/tariff-lookup.ts';
 
-const t = new TariffLookup();
-afterAll(() => t.close());
+// The tariff sqlite is local data, kept out of git (CI has none): without it the lookup tests are skipped.
+const DB = process.env.CUSTOMS_LOOKUP_DB ?? path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../data/marsa_customs_lookup.sqlite');
+const haveDb = fs.existsSync(DB);
 
-describe('tariff lookup', () => {
+describe('tariff code normalisation', () => {
   it('strips spaces and dots only', () => {
     expect(normaliseTariffCode(' 02 01 10 00 00 01 ')).toBe('020110000001');
     expect(normaliseTariffCode('0201.10.00.00.01')).toBe('020110000001');
     expect(normaliseTariffCode('0201-10-00-00-01')).toBe('0201-10-00-00-01');
   });
+});
+
+describe.skipIf(!haveDb)('tariff lookup', () => {
+  const t = haveDb ? new TariffLookup(DB) : (null as unknown as TariffLookup);
+  afterAll(() => t?.close());
 
   it('returns the printed line as stored', () => {
     expect(t.lookup('0201.10.00.00.01')).toEqual({

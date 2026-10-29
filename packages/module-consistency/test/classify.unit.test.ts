@@ -19,13 +19,16 @@ const EXPECTED: Record<string, string | null> = {
   shippers_letter_of_instruction: null, dg_declaration: null,
 };
 
-const files = [
-  ...fs.readdirSync(path.join(root, 'fixtures/corpora/argus/documents')).map((f) => path.join(root, 'fixtures/corpora/argus/documents', f)),
-  ...fs.readdirSync(path.join(root, 'fixtures/corpora/synthetic/shipments')).flatMap((d) =>
-    fs.readdirSync(path.join(root, 'fixtures/corpora/synthetic/shipments', d)).map((f) => path.join(root, 'fixtures/corpora/synthetic/shipments', d, f))),
+// The corpora are local data, kept out of git (CI has none): without them this block is skipped.
+const ARGUS = path.join(root, 'fixtures/corpora/argus/documents');
+const SYNTHETIC = path.join(root, 'fixtures/corpora/synthetic/shipments');
+const haveCorpora = fs.existsSync(ARGUS) && fs.existsSync(SYNTHETIC);
+const files = !haveCorpora ? [] : [
+  ...fs.readdirSync(ARGUS).map((f) => path.join(ARGUS, f)),
+  ...fs.readdirSync(SYNTHETIC).flatMap((d) => fs.readdirSync(path.join(SYNTHETIC, d)).map((f) => path.join(SYNTHETIC, d, f))),
 ].filter((f) => f.endsWith('.pdf'));
 
-describe('heuristic classification over both corpora', () => {
+describe.skipIf(!haveCorpora)('heuristic classification over both corpora', () => {
   it('covers all 127 documents', () => expect(files).toHaveLength(127));
   it.each(files.map((f) => [path.basename(f), f]))('%s', async (_name, file) => {
     const stem = path.basename(file, '.pdf').replace(/^(MRS-\d+_)?\d+_/, '');

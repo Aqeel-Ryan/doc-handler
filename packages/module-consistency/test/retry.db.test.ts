@@ -16,7 +16,10 @@ beforeAll(async () => {
 afterAll(async () => db.end());
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
-const pdf = (name: string) => new Uint8Array(fs.readFileSync(path.join(root, 'fixtures/corpora/argus/documents', name)));
+// Sample PDFs are local data, kept out of git (CI has none): tests that need them are skipped without them.
+const ARGUS = path.join(root, 'fixtures/corpora/argus/documents');
+const havePdf = fs.existsSync(ARGUS);
+const pdf = (name: string) => new Uint8Array(fs.readFileSync(path.join(ARGUS, name)));
 
 // What an environment with a missing or rejected API key looks like to the pipeline.
 const rejectedKey: LlmProvider = {
@@ -28,7 +31,7 @@ const rejectedKey: LlmProvider = {
 const tasks = (documentId: string) => withTenant(db, T, async (tx) => (await tx.query(
   `SELECT kind, state, reason->>'reason' AS reason, completed_by FROM review_task WHERE document_id = $1 ORDER BY created_at`, [documentId])).rows);
 
-describe('retry extraction', () => {
+describe.skipIf(!havePdf)('retry extraction', () => {
   it('re-runs a document whose extraction could not run, and offers it again if it fails again', async () => {
     const deps = makeDeps(db, { llm: rejectedKey });
     const s = await newShipment(db, T);
