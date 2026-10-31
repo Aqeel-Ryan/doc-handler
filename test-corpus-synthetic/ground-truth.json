@@ -435,5 +435,64 @@
       }
     ],
     "is_control_clean": false
+  },
+  {
+    "job_no": "MRS-4476",
+    "customer": "Hajar Ceramics Trading LLC",
+    "direction": "export",
+    "mode": "FCL",
+    "carrier": "CMA CGM",
+    "scac": "CMDU",
+    "booking_no": "DXB0447609",
+    "vessel": "CMA CGM FIDELIO",
+    "voyage": "0MK3RW1MA",
+    "pol": "Jebel Ali",
+    "pol_code": "AEJEA",
+    "pod": "Dammam",
+    "pod_code": "SADMM",
+    "etd": "2026-11-09",
+    "eta": "2026-11-12",
+    "si_cutoff": "2026-11-06 12:00",
+    "vgm_cutoff": "2026-11-06 18:00",
+    "cy_cutoff": "2026-11-08 06:00",
+    "incoterm": "CFR",
+    "currency": "USD",
+    "shipper_name": "Hajar Ceramics Trading LLC",
+    "consignee_name": "Al Masah Building Supplies Co.",
+    "goods_description": "Glazed porcelain floor tiles, 60 x 60 cm",
+    "hs_code": "6907.21.00.00.00",
+    "country_of_origin": "United Arab Emirates",
+    "package_count": 40,
+    "package_type": "Pallets",
+    "gross_weight_kg": 44200.0,
+    "net_weight_kg": 42600.0,
+    "volume_cbm": 38.4,
+    "container_numbers": [
+      "CMAU4476010",
+      "TCLU8029478"
+    ],
+    "seal_numbers": [
+      "CM0447601",
+      "CM0447602"
+    ],
+    "owner_contact": {
+      "name": "Omar Haddad",
+      "role": "Logistics coordinator",
+      "email": "omar.haddad@hajarceramics.ae",
+      "phone": "+971 50 447 6021"
+    },
+    "expected_findings": [
+      {
+        "rule": "R4 hs_code",
+        "document": "certificate_of_origin",
+        "description": "Certificate of origin carries HS 6907.22.00.00.00 against 6907.21.00.00.00 on the invoice, SI, B/L and customs sheet."
+      },
+      {
+        "rule": "R6 gross_weight",
+        "document": "vgm_declaration",
+        "description": "VGM declaration cargo weight for TCLU8029478 is 22,880 kg vs 22,100 kg on the packing list and SI \u2014 3.5%, outside the 0.5% tolerance."
+      }
+    ],
+    "is_control_clean": false
   }
 ]

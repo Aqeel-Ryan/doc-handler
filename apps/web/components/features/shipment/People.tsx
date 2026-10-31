@@ -33,7 +33,9 @@ export function People({ shipmentId }: { shipmentId: string }) {
 
   if (!data) return null;
   const q = query.trim().toLowerCase();
-  const matches = data.team.filter((u) => !q || u.display_name.toLowerCase().includes(q) || u.email.includes(q));
+  const matches = data.team.filter((u) => !q || u.display_name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q));
+  // One match is the person meant; no need to also click them in the list.
+  const chosen = pick || (q && matches.length === 1 ? matches[0]!.id : '');
   async function act(path: string, body?: unknown) {
     setErr(null);
     const r = await apiFetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body ?? {}) });
@@ -63,13 +65,13 @@ export function People({ shipmentId }: { shipmentId: string }) {
           </ul>
         )}
         {data.can_add && (
-          <form className="form-stack" style={{ marginBlockStart: 14 }} onSubmit={(e) => { e.preventDefault(); if (pick) act(`/shipments/${shipmentId}/people`, { user_id: pick }); }}>
+          <form className="form-stack" style={{ marginBlockStart: 14 }} onSubmit={(e) => { e.preventDefault(); if (chosen) act(`/shipments/${shipmentId}/people`, { user_id: chosen }); }}>
             <label className="field"><span>Add someone from your team</span>
               <input className="input" placeholder="Type a name or email" value={query} onChange={(e) => { setQuery(e.target.value); setPick(''); }} />
             </label>
             {q && (
               matches.length ? (
-                <select className="input" aria-label="Choose the person" value={pick} onChange={(e) => setPick(e.target.value)} size={Math.min(5, matches.length + 1)}>
+                <select className="input" aria-label="Choose the person" value={chosen} onChange={(e) => setPick(e.target.value)} size={Math.min(5, matches.length + 1)}>
                   {matches.map((u) => <option key={u.id} value={u.id}>{u.display_name} · {u.email}</option>)}
                 </select>
               ) : (
@@ -77,7 +79,7 @@ export function People({ shipmentId }: { shipmentId: string }) {
                   {data.can_invite ? <Link href="/team">Invite them first</Link> : 'Ask your Owner to invite them first.'}</p>
               )
             )}
-            <div><button className="button" type="submit" disabled={!pick}><Icon name="plus" />Add to this shipment</button></div>
+            <div><button className="button" type="submit" disabled={!chosen}><Icon name="plus" />Add to this shipment</button></div>
           </form>
         )}
         {err && <p className="form-error" role="alert">{err}</p>}

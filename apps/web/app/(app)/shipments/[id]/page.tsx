@@ -231,8 +231,8 @@ async function TariffSection({ data, d }: { data: ShipmentFile; d: Dict }) {
   }
 
   return (
-    <div className="summary tariff">
-      <div className="summary-head"><b>{d.tariffLookup}</b><span>{d.tariffSource}</span></div>
+    <details className="summary tariff" open>
+      <summary className="summary-head"><b>{d.tariffLookup}</b><span>{d.tariffSource}</span></summary>
       {lines.size === 0 && <div className="empty" style={{ padding: 16 }}>{d.tariffNoCodes}</div>}
       {[...lines.values()].map((x) => (
         <div key={[...x.raws].join('|')} className="tariff-line">
@@ -245,7 +245,7 @@ async function TariffSection({ data, d }: { data: ShipmentFile; d: Dict }) {
         </div>
       ))}
       <TariffLookupAny d={d} />
-    </div>
+    </details>
   );
 }
 

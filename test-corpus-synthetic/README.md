@@ -1,6 +1,6 @@
 # MARSA test corpus
 
-113 PDFs across 8 complete shipment lifecycles, with 10 deliberately planted discrepancies and 1 clean control shipment. Built for measuring extraction accuracy and reconciliation precision, not for demos.
+127 PDFs across 9 complete shipment lifecycles, with 12 deliberately planted discrepancies and 1 clean control shipment. Built for measuring extraction accuracy and reconciliation precision, not for demos.
 
 ## What's here
 
@@ -14,10 +14,11 @@ shipments/
   MRS-4457_Arabian/      Export FCL · DANGEROUS GOODS class 8 → Jeddah
   MRS-4453_Sharjah/      Export FCL · textiles under LETTER OF CREDIT → Colombo
   MRS-4448_Al/           IMPORT FCL · scaffolding · Ningbo → Jebel Ali
+  MRS-4476_Hajar/        Export FCL · ceramic tiles · Jebel Ali → Dammam
 
 ground-truth.json            correct value of every field, per shipment
 ANSWER-KEY.md                what is planted where — do not read before testing
-extraction-scoring-sheet.csv 184 rows, one per field per shipment
+extraction-scoring-sheet.csv 207 rows, one per field per shipment
 findings-scoring-sheet.csv   one row per expected finding
 ```
 
@@ -64,7 +65,7 @@ Target to be useful: **≥ 97% on the critical fields** — consignee name, pack
 **2. Reconciliation precision.** With all documents loaded, record every finding your system raises. Score against `findings-scoring-sheet.csv`:
 
 - **True positive** — it found a planted discrepancy and named the right field
-- **False negative** — it missed one (10 planted in total)
+- **False negative** — it missed one (12 planted in total)
 - **False positive** — it raised anything on MRS-4468, or anything not in the answer key
 
 **Precision matters more than recall here.** Missing one of ten is recoverable. Raising three false alarms on a clean file means a coordinator stops reading the feed within a week, and then catching the tenth one is worth nothing.
@@ -75,10 +76,10 @@ Target to be useful: **≥ 97% on the critical fields** — consignee name, pack
 
 | Metric | Formula | Pass |
 |---|---|---|
-| Field accuracy | correct fields / 184 | ≥ 95% |
-| Critical field accuracy | correct / 64 critical fields | ≥ 97% |
-| Cut-off accuracy | correct cut-offs / 24 | 100% |
-| Finding recall | found / 10 | ≥ 80% |
+| Field accuracy | correct fields / 207 | ≥ 95% |
+| Critical field accuracy | correct / 72 critical fields | ≥ 97% |
+| Cut-off accuracy | correct cut-offs / 27 | 100% |
+| Finding recall | found / 12 | ≥ 80% |
 | Finding precision | true positives / all findings raised | ≥ 90% |
 | Control false positives | findings raised on MRS-4468 | 0 |
 

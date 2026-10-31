@@ -48,29 +48,25 @@ export default async function TodayPage() {
             <Card as="li" key={`arr-${a.shipment_id}`} className="task">
               <IconDisc tone="need" icon="clock" />
               <div className="task-body">
-                <h3 className="card-title">{a.text}</h3>
-                <div className="chips"><Chip>{a.shipment_reference}</Chip></div>
+                <h3 className="card-title task-title"><b>{a.shipment_reference}</b>: {a.text}</h3>
               </div>
-              <div className="task-actions"><ButtonLink variant="primary" href={`/shipments/${a.shipment_id}`}>Open</ButtonLink></div>
+              <div className="task-actions stacked"><ButtonLink variant="primary" href={`/shipments/${a.shipment_id}`}>Open</ButtonLink></div>
             </Card>
           ))}
           {h.problems.map((p) => (
             <Card as="li" key={p.finding_id} className="task">
               <IconDisc tone="need" icon="alert" />
               <div className="task-body">
-                <h3 className="card-title">{p.title}</h3>
-                <p>{p.text}</p>
-                <div className="chips">
-                  <Chip>{p.shipment_reference}</Chip>
-                  <Chip>{dueText(p.deadline_at, now, tz)}</Chip>
+                <div className="task-head">
+                  <h3 className="card-title task-title"><b>{p.shipment_reference}</b>: {p.title}</h3>
+                  <span className="task-due" data-overdue={!!p.deadline_at && new Date(p.deadline_at).getTime() < now.getTime() || undefined}>{dueText(p.deadline_at, now, tz)}</span>
                 </div>
-                {p.rank && (
-                  <Details>
-                    <p className="score">Ranked by urgency × severity × cost: {p.rank.urgency.toFixed(1)} × {p.rank.severity} × {p.rank.cost.toFixed(2)} = {p.rank.score}</p>
-                  </Details>
-                )}
+                <Details>
+                  <p>{p.text}</p>
+                  {p.rank && <p className="score">Ranked by urgency × severity × cost: {p.rank.urgency.toFixed(1)} × {p.rank.severity} × {p.rank.cost.toFixed(2)} = {p.rank.score}</p>}
+                </Details>
               </div>
-              <div className="task-actions">
+              <div className="task-actions stacked">
                 {can('finding.resolve') || can('message.draft') ? (
                   <>
                     <ButtonLink variant="primary" href={`/shipments/${p.shipment_id}#finding-${p.finding_id}`}>Open</ButtonLink>
@@ -92,15 +88,12 @@ export default async function TodayPage() {
               <Card as="li" key={d.document_id} className="task">
                 <IconDisc tone="need" icon="file" />
                 <div className="task-body">
-                  <h3 className="card-title">{w.title}</h3>
+                  <h3 className="card-title task-title"><b>{d.shipment_reference}</b>: {w.title}</h3>
                   <p>{w.detail}</p>
                   <p className="small"><b>{docName(d)}</b> <span className="muted mono">{d.filename}</span></p>
-                  <div className="chips">
-                    <Chip>{d.shipment_reference}</Chip>
-                    {d.doc_type && <Chip>{DOC_LABEL[d.doc_type] ?? d.doc_type}</Chip>}
-                  </div>
+                  {d.doc_type && <div className="chips"><Chip>{DOC_LABEL[d.doc_type] ?? d.doc_type}</Chip></div>}
                 </div>
-                <div className="task-actions">
+                <div className="task-actions stacked">
                   {can('finding.resolve')
                     ? <ButtonLink variant="primary" href={startHref(d.document_id, 'doc', '/today')}>Review</ButtonLink>
                     : <ButtonLink href={`/shipments/${d.shipment_id}`}>Open</ButtonLink>}

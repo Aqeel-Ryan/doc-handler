@@ -2,7 +2,7 @@
 
 Do not show this to anyone testing the system. Score against it afterwards.
 
-8 shipments · 113 documents · 10 planted discrepancies · 1 clean control shipments
+9 shipments · 127 documents · 12 planted discrepancies · 1 clean control shipments
 
 ## Summary
 
@@ -16,6 +16,7 @@ Do not show this to anyone testing the system. Score against it afterwards.
 | MRS-4457 | Arabian Chemical Supplies LLC | AEJEA→SAJED | Export FCL, dangerous goods class 8 to Jeddah. Description paraphrased. | 1 |
 | MRS-4453 | Sharjah Textile Mills LLC | AEJEA→LKCMB | Export FCL under letter of credit, textiles to Colombo. LC discrepancies. | 2 |
 | MRS-4448 | Al Futtaim Building Materials LLC | CNNGB→AEJEA | IMPORT FCL from Ningbo. Errors on arrival notice and packing list. | 2 |
+| MRS-4476 | Hajar Ceramics Trading LLC | AEJEA→SADMM | Export FCL, porcelain tiles to Dammam. Neighbouring HS subheading on the CoO; VGM weight drift. | 2 |
 
 ## Detail
 
@@ -71,3 +72,11 @@ Reference values: 310 Rolls · 15,500.0 kg · HS 5208.11.00.00.00 · containers 
   Packing list gross 27,240 kg vs 27,800 kg on invoice and B/L — 2.0%, outside tolerance.
 
 Reference values: 640 Pallets · 27,800.0 kg · HS 7308.40.00.00.00 · containers CSNU4448014, COSU7120441
+
+### MRS-4476 — Hajar Ceramics Trading LLC
+- **R4 hs_code** — flagged on `certificate_of_origin`  
+  Certificate of origin carries HS 6907.22.00.00.00 against 6907.21.00.00.00 on the invoice, SI, B/L and customs sheet. One digit, neighbouring subheading.
+- **R6 gross_weight** — flagged on `vgm_declaration`  
+  VGM declaration cargo weight for TCLU8029478 is 22,880 kg vs 22,100 kg on the packing list and SI — 3.5%, outside the 0.5% tolerance. Container 1 is correct, so a totals-only check misses it.
+
+Reference values: 40 Pallets · 44,200.0 kg · HS 6907.21.00.00.00 · containers CMAU4476010, TCLU8029478

@@ -172,7 +172,14 @@ main { padding: 32px 40px 64px; min-inline-size: 0; }
 .task { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 16px; align-items: center; padding: 20px 24px; }
 .task-body { display: grid; gap: 6px; min-inline-size: 0; }
 .task-body p { margin: 0; font-size: 15px; color: var(--ink-secondary); }
+.task-head { display: flex; justify-content: space-between; align-items: baseline; gap: 4px 12px; flex-wrap: wrap; }
+.task-head .card-title { flex: 1 1 240px; min-inline-size: 0; }
+.task-due { flex: none; font-size: 14px; color: var(--ink-secondary); white-space: nowrap; }
+.task-due[data-overdue] { color: var(--need-text); font-weight: 600; }
 .task-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+.task-title { font-weight: 400; }
+.task-title b { font-weight: 700; }
+.task-actions.stacked { flex-direction: column; flex-wrap: nowrap; align-items: stretch; }
 .waiting-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 14px 20px; }
 .waiting-row b { font-size: 16px; }
 .waiting-row p { margin: 0; font-size: 15px; color: var(--ink-secondary); }
@@ -589,6 +596,7 @@ th.action-col, td.action-col { text-align: end; inline-size: 1%; white-space: no
 
 .back-link { text-decoration: none; display: inline-flex; gap: 6px; align-items: center; min-block-size: var(--control); margin-block-end: 4px; }
 .back-link:hover { text-decoration: underline; }
+.back-link { align-self: flex-start; justify-self: start; justify-content: flex-start; }
 
 .alert-row.is-read { opacity: .72; }
 .alert-row p { margin: 2px 0 0; }
@@ -664,3 +672,10 @@ th.action-col, td.action-col { text-align: end; inline-size: 1%; white-space: no
 .preview-problem { padding: 16px; display: grid; gap: 6px; align-content: start; background: var(--need-bg); color: var(--need-text); }
 .preview-problem p { margin: 0; } .preview-problem .muted { color: var(--need-text); opacity: .85; }
 .img-page img { max-inline-size: 100%; }
+
+/* Collapsible summary card (e.g. tariff lookup) */
+details.summary > summary.summary-head { cursor: pointer; list-style: none; }
+details.summary > summary.summary-head::-webkit-details-marker { display: none; }
+details.summary > summary.summary-head b::before { content: '▾'; display: inline-block; margin-inline-end: 8px; color: var(--ink-secondary); transition: transform .15s; }
+details.summary:not([open]) > summary.summary-head b::before { transform: rotate(-90deg); }
+details.summary:not([open]) > summary.summary-head { border-block-end: 0; }

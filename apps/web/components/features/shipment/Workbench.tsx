@@ -323,16 +323,16 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
           )}
         </div>
         <div style={{ textAlign: 'end' }}>
-          {isAttn && <span className={`pill ${dec ? (dec.wrong ? 'flag' : 'ok') : skipped[f.path] ? '' : 'flag'}`}>{dec ? (dec.wrong ? 'Wrong on document' : dec.value !== undefined ? 'Corrected' : 'Confirmed') : skipped[f.path] ? 'Skipped' : 'To confirm'}</span>}
+          {isAttn && <span className={`pill ${dec ? (dec.wrong ? 'flag' : 'ok') : skipped[f.path] ? '' : 'flag'}`}>{dec ? (dec.wrong ? 'Overwritten' : dec.value !== undefined ? 'Edited' : 'Confirmed') : skipped[f.path] ? 'Skipped' : 'To confirm'}</span>}
           {showDetails && !isAttn && f.id && <span className="pill tick">{f.confidence.toFixed(2)}</span>}
           {failed.length > 0 && <div className="small" style={{ color: 'var(--danger)' }}>{showDetails ? `${failed.map((v) => v.verifier).join(', ')} failed` : 'Reported under Problems after you confirm'}</div>}
         </div>
         {isAttn && !dec && (
           <div className="value-actions">
             {f.value_raw !== null && <button type="button" tabIndex={-1} className="btn small primary" onClick={(e) => { e.stopPropagation(); decide(f.path, { confirmed: true }); moveOn(i); }}>Confirm</button>}
-            <button type="button" tabIndex={-1} className="btn small" title="We misread it" onClick={(e) => { e.stopPropagation(); setActive(i); setDraft(f.value_raw ?? ''); setEditingPath(f.path); }}>Correct</button>
+            <button type="button" tabIndex={-1} className="btn small" title="We misread it — edit the value" onClick={(e) => { e.stopPropagation(); setActive(i); setDraft(f.value_raw ?? ''); setEditingPath(f.path); }}>Edit</button>
             {!skipped[f.path] && <button type="button" tabIndex={-1} className="btn small" onClick={(e) => { e.stopPropagation(); skip(f.path); moveOn(i); }}>Skip for now</button>}
-            {f.value_raw !== null && f.id && <button type="button" tabIndex={-1} className="btn small" title="We read it right; the document itself is wrong and its issuer must fix it" onClick={(e) => { e.stopPropagation(); decide(f.path, { confirmed: true, wrong: true }); moveOn(i); }}>Wrong on document</button>}
+            {f.value_raw !== null && f.id && <button type="button" tabIndex={-1} className="btn small" title="We read it right; the document itself is wrong and its issuer must fix it" onClick={(e) => { e.stopPropagation(); decide(f.path, { confirmed: true, wrong: true }); moveOn(i); }}>Overwrite</button>}
           </div>
         )}
         {cause && <div className="reasons">{cause}</div>}
@@ -433,14 +433,6 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
                 <ValuesBar done={done} total={total} label="Values confirmed in this item" />
               </div>
             )}
-            <div className="hint">
-              <span><span className="kbd">↵</span> {d.confirm}</span>
-              <span><span className="kbd">Tab</span> next value</span>
-              <span><span className="kbd">e</span> correct</span>
-              <span><span className="kbd">s</span> skip for now</span>
-              <span><span className="kbd">w</span> wrong on document</span>
-              <span><span className="kbd">⌘↵</span> save and next</span>
-            </div>
             {blocks.map((blk) => {
               if (blk.kind === 'group') {
                 const def = data.catalogue!.groups[blk.group]!;
