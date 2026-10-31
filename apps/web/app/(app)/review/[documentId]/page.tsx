@@ -21,8 +21,12 @@ export default async function ReviewDocument({ params, searchParams }: { params:
     throw e;
   }
   const shipmentId = (data.document as unknown as { shipment_id: string }).shipment_id;
-  // Where this screen was reached from. A direct link behaves as a walk of just this document, back to its shipment.
-  const walk = parseWalk(sp.scope ? sp : { ...sp, scope: 'doc', from: `/shipments/${shipmentId}` }, (s) => safeFrom(s, `/shipments/${shipmentId}`));
+  // Where this screen was reached from. Starting on one document (a direct link, the shipment page, Today) walks
+  // every document of its shipment that still needs review, this one first, and ends on the shipment page.
+  const parsed = parseWalk(sp, (s) => safeFrom(s, `/shipments/${shipmentId}`));
+  const walk = !sp.scope || parsed.scope === 'doc'
+    ? { ...parsed, scope: 'shipment' as const, sid: shipmentId, from: `/shipments/${shipmentId}` }
+    : parsed;
   const open = await api<ReviewItemData[]>(`/review-items${scopeQuery(walk, documentId)}`);
   const item = open.find((i) => i.document_id === documentId) ?? null;
   const here = walk.seen.filter((x) => x !== documentId);

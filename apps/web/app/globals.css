@@ -150,6 +150,7 @@ main { padding: 32px 40px 64px; min-inline-size: 0; }
 .chip { display: inline-flex; align-items: center; gap: 6px; background: var(--chip-bg); border-radius: var(--r-chip); padding: 3px 9px; font-size: 14px; font-weight: 500; }
 .status-pill { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 4px 12px; font-size: 14px; font-weight: 600; white-space: nowrap; }
 .status-pill.need { background: var(--need-bg); color: var(--need-text); }
+.checklist-row.problem .status-pill.need { background: var(--danger-bg); color: var(--danger); }
 .status-pill.wait { background: var(--wait-bg); color: var(--wait-text); }
 .status-pill.ok { background: var(--ok-bg); color: var(--ok-text); }
 .status-pill.neutral { background: var(--chip-bg); color: var(--ink); }
@@ -315,6 +316,14 @@ select.input { max-inline-size: 100%; }
 @media (max-width: 1200px) { .workbench > .pdf-wrap { position: relative; } }
 @media (max-width: 1200px) { .workbench { grid-template-columns: minmax(0, 1fr); } }
 .pdf-wrap { position: relative; background: #fff; border: 1px solid var(--hairline); border-radius: var(--r-card); overflow: auto; max-block-size: calc(100vh - 120px); }
+.pdf-wrap:has(> .pdf-scroll) { display: flex; flex-direction: column; overflow: hidden; }
+.pdf-scroll { position: relative; flex: 1; min-block-size: 0; overflow: auto; }
+/* Zoom bar along the bottom of the document */
+.zoom-bar { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-block-start: 1px solid var(--hairline); background: var(--surface); flex-wrap: wrap; }
+.zoom-bar input[type=range] { flex: 1; min-inline-size: 90px; max-inline-size: 220px; accent-color: var(--accent); }
+.zoom-bar .icon-btn { font-size: 20px; font-weight: 600; inline-size: 36px; block-size: 36px; }
+.zoom-pct { inline-size: 4.5ch; text-align: end; font-size: 13px; color: var(--ink-secondary); }
+.zoom-open { margin-inline-start: auto; }
 .pdf-page { position: relative; margin: 0 auto; }
 .pdf-page canvas { display: block; }
 .hl { position: absolute; border: 2px solid var(--need-icon); background: rgba(138,63,0,.12); border-radius: 2px; pointer-events: none; transition: all .12s; }
@@ -732,3 +741,23 @@ details.summary:not([open]) > summary.summary-head { border-block-end: 0; }
 @keyframes up-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.4s; } }
 .sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Shipment page: tabs across the top (Documents, People, Timeline, Tariff lookup); the row stays pinned while scrolling. */
+.stabs { display: grid; gap: 14px; }
+.stab-nav { position: sticky; inset-block-start: 0; z-index: 20; display: flex; gap: 4px; overflow-x: auto; background: var(--ground); border-block-end: 1px solid var(--hairline); padding-block-start: 6px; }
+.stab { display: flex; align-items: center; gap: 8px; min-block-size: var(--control); padding: 0 14px; color: var(--ink-secondary); font-weight: 600; text-decoration: none; white-space: nowrap; border-block-end: 3px solid transparent; margin-block-end: -1px; }
+.stab:hover { color: var(--ink); }
+.stab.on { color: var(--ink); border-block-end-color: var(--accent); }
+.stab:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
+.stab-n { font-size: 12px; font-weight: 600; background: var(--chip-bg); border-radius: 999px; padding: 1px 8px; }
+.stab-panel { display: grid; gap: 14px; min-inline-size: 0; }
+.stab-panel > .cols { margin: 0; }
+.timeline-list { padding: 4px 18px 12px; }
+
+/* Review: a value the server refused on save */
+.frow.error, .frow.error.active { border-inline-start-color: var(--danger); background: var(--danger-bg); opacity: 1; }
+.frow.error input { border-color: var(--danger); }
+.field-error { grid-column: 1 / -1; display: flex; gap: 6px; align-items: center; color: var(--danger); font-size: 14px; font-weight: 600; }
+
+/* Important field marker in review */
+.frow .label .req { color: var(--danger); font-weight: 700; margin-inline-start: -2px; }

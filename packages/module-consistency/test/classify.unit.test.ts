@@ -8,7 +8,7 @@ import { PdfTextLayerOcr } from '@marsa/platform';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const ocr = new PdfTextLayerOcr();
 
-// Expected type by file-name stem, both corpora. null = recognised as outside the Qatar v1 set.
+// Expected type by file-name stem, both corpora. null = recognised as outside the Qatar v1 set. A shipper's letter of instruction is read as a shipping instruction.
 const EXPECTED: Record<string, string | null> = {
   quotation: 'quotation', booking_confirmation: 'booking_confirmation', commercial_invoice: 'commercial_invoice',
   shipping_instruction: 'shipping_instruction', packing_list: 'packing_list', cfs_cargo_receipt: 'cfs_cargo_receipt',
@@ -16,7 +16,7 @@ const EXPECTED: Record<string, string | null> = {
   certificate_of_origin: 'certificate_of_origin', arrival_notice: 'arrival_notice', qatar_customs_declaration: 'customs_declaration',
   customs_declaration: 'customs_declaration', delivery_order: 'delivery_order', forwarder_invoice: 'forwarder_invoice',
   tax_invoice: 'forwarder_invoice', proof_of_delivery: 'proof_of_delivery', vgm_declaration: 'vgm_declaration',
-  shippers_letter_of_instruction: null, dg_declaration: null,
+  shippers_letter_of_instruction: 'shipping_instruction', dg_declaration: null,
 };
 
 // The corpora are local data, kept out of git (CI has none): without them this block is skipped.

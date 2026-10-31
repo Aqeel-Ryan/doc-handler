@@ -6,6 +6,7 @@
  */
 export * from './provider.ts';
 export * from './legs.ts';
+export * from './aisstream.ts';
 
 export interface VesselRef { kind: 'vessel'; imo?: string; name?: string }
 export interface ContainerRef { kind: 'container'; number: string }

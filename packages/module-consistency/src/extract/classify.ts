@@ -18,13 +18,14 @@ const TITLES: Array<[RegExp, DocType]> = [
   [/^(?:(?:IMPORT|EXPORT) )?CUSTOMS DECLARATION(?: DATA SHEET)?$|^(?:IMPORT|EXPORT) DECLARATION$|^BILL OF ENTRY$/, 'customs_declaration'],
   [/^PROOF OF DELIVERY$/, 'proof_of_delivery'],
   [/^QUOTATION$/, 'quotation'],
-  [/^SHIPPING INSTRUCTIONS?$/, 'shipping_instruction'],
+  // A shipper's letter of instruction (SLI) is the shipper's shipping instruction to the forwarder: read it as one.
+  [/^SHIPPING INSTRUCTIONS?$|^(?:SHIPPER['’]?S )?LETTER OF INSTRUCTIONS?$|^SLI$/, 'shipping_instruction'],
   [/^(?:DRAFT ?)?BILLS? ?OF ?LA(?:N)?DING$/, 'final_bill_of_lading'], // family only; draft vs final from billOfLadingCues
   [/^(?:TAX )?INVOICE$/, 'forwarder_invoice'],
 ];
 
 /** Types recognised as a title but outside the Qatar v1 set. */
-const KNOWN_UNSUPPORTED = /^(?:SHIPPER'?S )?LETTER OF INSTRUCTIONS?$|^(?:DANGEROUS GOODS|DG)(?: DECLARATION| NOTE)?$|^(?:MULTIMODAL )?DANGEROUS GOODS FORM$/;
+const KNOWN_UNSUPPORTED = /^(?:DANGEROUS GOODS|DG)(?: DECLARATION| NOTE)?$|^(?:MULTIMODAL )?DANGEROUS GOODS FORM$/;
 
 export interface Classification {
   docType: DocType | null;
@@ -132,7 +133,7 @@ const BL_LABELS: Array<[string, RegExp]> = [
   ['freight terms', /FREIGHT\s*(?:PAYABLE|COLLECT|PREPAID)/],
   ['originals', /ORIGINAL/],
 ];
-const OTHER_TITLE = /^(?:COMMERCIAL |TAX )?INVOICE$|^PACKING LIST$|^(?:\w+ ){0,2}BOOKING CONFIRMATION$|^(?:CARGO )?ARRIVAL NOTICE$|^DELIVERY ORDER$|^SHIPPING INSTRUCTIONS?$/;
+const OTHER_TITLE = /^(?:COMMERCIAL |TAX )?INVOICE$|^PACKING LIST$|^(?:\w+ ){0,2}BOOKING CONFIRMATION$|^(?:CARGO )?ARRIVAL NOTICE$|^DELIVERY ORDER$|^SHIPPING INSTRUCTIONS?$|^(?:SHIPPER['’]?S )?LETTER OF INSTRUCTIONS?$/;
 
 const DATE = /(?<!\d)\d{1,2}[./\- ](?:\d{1,2}|[A-Z]{3,9})[./\- ]\d{2,4}(?!\d)|\b[A-Z]{3}\.?\s?\d{1,2}[.,]\s?\d{4}(?!\d)|(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)|(?<!\d)\d{1,2}\s*[–-]\s*[A-Z]+\s*[–-]\s*\d{4}(?!\d)/;
 

@@ -1,7 +1,8 @@
-import { BadRequestException, Body, ConflictException, Controller, Get, HttpCode, Inject, Param, ParseUUIDPipe, Post, Req } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Get, HttpCode, Inject, Param, ParseUUIDPipe, Post, Query, Req, Res, ServiceUnavailableException } from '@nestjs/common';
+import type { Response } from 'express';
 import { withoutViewer } from '@marsa/db';
 import { shipmentDocumentLegs, type Deps } from '@marsa/module-consistency';
-import { ManualProvider, listLegs, refreshShipment, saveLeg, setTrackingSettings, timeHistory, trackingSettings, TrackingError } from '@marsa/module-tracking';
+import { ManualProvider, isMmsi, listLegs, refreshShipment, saveLeg, watchVessels, setTrackingSettings, timeHistory, trackingSettings, TrackingError } from '@marsa/module-tracking';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { parse } from '../../common/http.ts';
 import { Need } from '../../common/permission.guard.ts';
@@ -83,5 +84,32 @@ export class TrackingController {
     if (!(await trackingSettings(this.deps.db, req.tenantId)).enabled) throw new ConflictException(NOT_ON);
     const r = await withoutViewer(() => refreshShipment(this.deps.db, req.tenantId, id, new ManualProvider(), req.actor, this.deps.now()));
     return { ...r, note: 'No live tracking provider is connected: dates are entered by hand.' };
+  }
+
+  /**
+   * Tracking page (prototype): live AIS for up to 50 vessels by MMSI, relayed from aisstream.io as server-sent events. The key stays
+   * here (AISSTREAM_API_KEY); the stream ends when the person leaves the page. Events: `ais` (one aisstream message), `end` (why it stopped).
+   */
+  @Need('shipment.view')
+  @Get('tracking/live')
+  live(@Req() req: AuthedRequest & { on(e: 'close', f: () => void): void }, @Query('mmsi') raw: string | undefined, @Res() res: Response) {
+    const apiKey = process.env.AISSTREAM_API_KEY;
+    if (!apiKey) throw new ServiceUnavailableException('Live tracking is not set up: AISSTREAM_API_KEY is empty.');
+    const mmsi = [...new Set((raw ?? '').split(',').map((s) => s.trim()).filter(Boolean))];
+    if (!mmsi.length || mmsi.length > 50 || !mmsi.every(isMmsi)) throw new BadRequestException('Give 1 to 50 MMSI numbers (9 digits each), separated by commas.');
+    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
+    res.write(': connected\n\n');
+    const stop = new AbortController();
+    const ping = setInterval(() => res.write(': ping\n\n'), 20_000);
+    req.on('close', () => { clearInterval(ping); stop.abort(); });
+    watchVessels({
+      apiKey, mmsi, signal: stop.signal,
+      onMessage: (m) => res.write(`event: ais\ndata: ${JSON.stringify(m)}\n\n`),
+      onClose: (reason) => {
+        clearInterval(ping);
+        if (reason) res.write(`event: end\ndata: ${JSON.stringify({ reason })}\n\n`);
+        res.end();
+      },
+    });
   }
 }

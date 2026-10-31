@@ -7,6 +7,7 @@ import type { MailStatus, ShipmentFile, ShipmentFinding, TariffLookupResult } fr
 import { ProvenanceProvider } from '@/components/features/findings/Provenance';
 import { SummaryValue } from '@/components/features/shipment/SummaryValue';
 import { Upload } from '@/components/features/shipment/Upload';
+import { Icon } from '@/components/ui';
 import { AutoRefresh } from '@/components/features/shipment/AutoRefresh';
 import { DraftMessage, type SavedDraft } from '@/components/features/shipment/DraftMessage';
 import { FindingPanel } from '@/components/features/findings/FindingPanel';
@@ -24,8 +25,18 @@ import { actionLabel, actorLabel } from '@/lib/audit-labels';
 import { BackLink } from '@/components/layout/BackLink';
 
 /** Shipment view, arranged as docs/design/marsa-demo.html: header, cut-off strip, documents | reference + findings. */
-export default async function ShipmentPage({ params }: { params: Promise<{ id: string }> }) {
+const TABS = [
+  { id: 'documents', label: 'Documents', icon: 'file' },
+  { id: 'people', label: 'People', icon: 'users' },
+  { id: 'timeline', label: 'Timeline', icon: 'clock' },
+  { id: 'tariff', label: 'Tariff lookup', icon: 'search' },
+] as const;
+type Tab = (typeof TABS)[number]['id'];
+
+export default async function ShipmentPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string }> }) {
   const { id } = await params;
+  const asked = (await searchParams).tab;
+  const tab: Tab = TABS.some((t) => t.id === asked) ? (asked as Tab) : 'documents';
   const d = await t();
   const me = await getMe();
   const can = (p: string) => !!me?.permissions.includes(p);
@@ -74,7 +85,6 @@ export default async function ShipmentPage({ params }: { params: Promise<{ id: s
         <BackLink fallback="/shipments">Back</BackLink>
         <header className="jobbar">
           <h1 className="mono">{s.reference}</h1>
-          <People shipmentId={s.id} compact />
           <div className="route">
             {lane}
             {[s.mode, h.equipment].filter(Boolean).length > 0 && <> · {[s.mode, h.equipment].filter(Boolean).join(' · ')}</>}
@@ -104,6 +114,39 @@ export default async function ShipmentPage({ params }: { params: Promise<{ id: s
           {risk}
         </div>
 
+        <div className="stabs">
+          <nav className="stab-nav" aria-label="Shipment sections">
+            {TABS.map((t) => (
+              <Link key={t.id} href={t.id === 'documents' ? `/shipments/${s.id}` : `/shipments/${s.id}?tab=${t.id}`} scroll={false}
+                className={`stab ${tab === t.id ? 'on' : ''}`} aria-current={tab === t.id ? 'page' : undefined}>
+                <Icon name={t.icon} size={18} />{t.label}
+                {t.id === 'timeline' && data.timeline.length > 0 && <span className="stab-n">{data.timeline.length}</span>}
+              </Link>
+            ))}
+          </nav>
+          <div className="stab-panel">
+        {tab === 'people' && <People shipmentId={s.id} />}
+        {tab === 'tariff' && <TariffSection data={data} d={d} />}
+        {tab === 'timeline' && (
+          <section className="summary">
+            <div className="summary-head"><b>{d.timeline}</b><span>{data.timeline.length} event{data.timeline.length === 1 ? '' : 's'}</span></div>
+            {data.timeline.length === 0 ? <div className="empty" style={{ padding: 16 }}>Nothing recorded yet.</div> : (
+              <div className="timeline-list">
+                {data.timeline.map((e, i) => {
+                  const who = actorLabel(e.actor, e.actor_name, e.actor_unverified);
+                  return (
+                    <div key={i} className="tl-row">
+                      <span className="muted">{fmtInZone(e.at)}</span>
+                      <span>{actionLabel(e.action, e.data)}</span>
+                      <span className="muted">{who.name}{who.unverified && <span className="unverified" title="Recorded before sign-in existed: the name was not checked">unverified</span>}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        )}
+        {tab === 'documents' && <>
         <DocumentsChecklist checklist={data.checklist} shipmentId={s.id} canAdd={can('document.upload') && !s.archived_at} from={`/shipments/${s.id}`} docTypes={Object.entries(DOC_LABEL).map(([id, label]) => ({ id, label }))} />
 
         {voyage?.enabled && <VoyagePanel shipmentId={s.id} voyage={voyage} canEdit={can('document.upload') && !s.archived_at} />}
@@ -123,21 +166,6 @@ export default async function ShipmentPage({ params }: { params: Promise<{ id: s
               <ReplacementCard key={r.id} p={r} shipmentId={s.id} problem={data.findings.find((f) => f.id === r.finding_id)?.title ?? null} />
             ))}
             {data.documents.map((doc) => <DocCard key={doc.id} doc={doc} data={data} d={d} canReview={can('finding.resolve')} canUpload={can('document.upload')} now={now} />)}
-            {data.timeline.length > 0 && (
-              <details className="timeline">
-                <summary>{d.timeline}<span className="muted small">{data.timeline.length} event{data.timeline.length === 1 ? "" : "s"}</span></summary>
-                {data.timeline.map((e, i) => {
-                  const who = actorLabel(e.actor, e.actor_name, e.actor_unverified);
-                  return (
-                    <div key={i} className="tl-row">
-                      <span className="muted">{fmtInZone(e.at)}</span>
-                      <span>{actionLabel(e.action, e.data)}</span>
-                      <span className="muted">{who.name}{who.unverified && <span className="unverified" title="Recorded before sign-in existed: the name was not checked">unverified</span>}</span>
-                    </div>
-                  );
-                })}
-              </details>
-            )}
           </section>
 
           <section className="col">
@@ -190,8 +218,6 @@ export default async function ShipmentPage({ params }: { params: Promise<{ id: s
               </div>
             </div>
 
-            <TariffSection data={data} d={d} />
-
             {closed.length > 0 && (
               <details className="closed-findings">
                 <summary>{fill(d.closedN, { n: closed.length })}</summary>
@@ -199,6 +225,9 @@ export default async function ShipmentPage({ params }: { params: Promise<{ id: s
               </details>
             )}
           </section>
+        </div>
+        </>}
+          </div>
         </div>
       </div>
     </ProvenanceProvider>
@@ -233,8 +262,8 @@ async function TariffSection({ data, d }: { data: ShipmentFile; d: Dict }) {
   }
 
   return (
-    <details className="summary tariff">
-      <summary className="summary-head"><b>{d.tariffLookup}</b><span>{tariffCount([...lines.values()])}</span></summary>
+    <section className="summary tariff">
+      <div className="summary-head"><b>{d.tariffLookup}</b><span>{tariffCount([...lines.values()])}</span></div>
       <p className="tariff-src muted small">{d.tariffSource}</p>
       {lines.size === 0 && <div className="empty" style={{ padding: 16 }}>{d.tariffNoCodes}</div>}
       {[...lines.values()].map((x) => (
@@ -248,7 +277,7 @@ async function TariffSection({ data, d }: { data: ShipmentFile; d: Dict }) {
         </div>
       ))}
       <TariffLookupAny d={d} />
-    </details>
+    </section>
   );
 }
 

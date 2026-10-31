@@ -74,8 +74,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
                 <div className="chips" style={{ marginBlockStart: 6 }}>{r.items.slice(0, 3).map((x) => <Chip key={x.document_id}>{itemWords(x).title}</Chip>)}{r.items.length > 3 && <Chip>+{r.items.length - 3} more</Chip>}</div>
               </div>
               <span className="actions">
-                <Link href={`/review?shipment=${r.id}`}>See items</Link>
-                <Link className="button primary" href={startHref(r.items[0]!.document_id, 'shipment', '/review', r.id)}>Review</Link>
+                <Link className="button primary" href={startHref(r.items[0]!.document_id, 'shipment', `/shipments/${r.id}`, r.id)}>Review</Link>
               </span>
             </Card>
           ))}

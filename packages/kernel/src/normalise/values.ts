@@ -83,9 +83,14 @@ function validYmd(y: number, m: number, d: number): boolean {
   return d <= new Date(Date.UTC(y, m, 0)).getUTCDate();
 }
 
+/** OCR often drops the space between date and time: "2026-11-0612:00" -> "2026-11-06 12:00". Only a 4-digit-year date with a 2-digit day. */
+function unglue(s: string): string {
+  return s.replace(/\b(\d{4}[-/.]\d{1,2}[-/.]\d{2})(\d{1,2}[:.h]\d{2})(?!\d)/g, '$1 $2');
+}
+
 /** Numeric date parts as printed, before day/month order is decided. */
 function dateParts(raw: string): { a: number; b: number; y: number; named: boolean } | { iso: [number, number, number] } | null {
-  const s = asciiDigits(raw).toUpperCase();
+  const s = unglue(asciiDigits(raw)).toUpperCase();
   let m = s.match(/\b(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})\b/);
   if (m) return { iso: [Number(m[1]), Number(m[2]), Number(m[3])] };
   m = s.match(/\b(\d{1,2})[-\s/.]([A-Z]{3,9})[-\s/.,]*(\d{2,4})\b/);
@@ -139,7 +144,7 @@ export function parseDate(raw: string, order: DateOrder): ParseResult<string> {
 export function parseDateTime(raw: string, order: DateOrder): ParseResult<LocalDateTime> {
   const d = parseDate(raw, order);
   if (!d.ok) return d;
-  const s = asciiDigits(raw);
+  const s = unglue(asciiDigits(raw));
   const t = s.match(/\b(\d{1,2})[:.h](\d{2})\s*(AM|PM)?\b(?![-/.]\d)/i);
   let time: string | null = null;
   if (t) {

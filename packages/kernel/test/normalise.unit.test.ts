@@ -106,6 +106,10 @@ describe('dates', () => {
     expect(parseDateTime('15/01/2026 12:00', 'DMY')).toEqual({ ok: true, value: { date: '2026-01-15', time: '12:00' } });
     expect(parseDateTime('15-Jan-2026 2:30 PM', 'DMY')).toEqual({ ok: true, value: { date: '2026-01-15', time: '14:30' } });
     expect(parseDateTime('15/01/2026', 'DMY')).toEqual({ ok: true, value: { date: '2026-01-15', time: null } });
+    // OCR ran date and time together
+    expect(parseDateTime('2026-11-0612:00', 'DMY')).toEqual({ ok: true, value: { date: '2026-11-06', time: '12:00' } });
+    expect(parseDateTime('2026-11-0806:00', 'DMY')).toEqual({ ok: true, value: { date: '2026-11-08', time: '06:00' } });
+    expect(parseDate('2026-11-0618:00', 'DMY')).toEqual({ ok: true, value: '2026-11-06' });
   });
 });
 

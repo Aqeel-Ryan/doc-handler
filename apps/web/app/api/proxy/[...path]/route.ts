@@ -24,6 +24,7 @@ async function forward(req: NextRequest, ctx: { params: Promise<{ path: string[]
     headers,
     body: req.method === 'GET' || req.method === 'HEAD' ? undefined : await req.arrayBuffer(),
     cache: 'no-store',
+    signal: req.signal,
     redirect: 'manual',
   });
   const out = new Headers({ 'content-type': res.headers.get('content-type') ?? 'application/json', 'cache-control': 'no-store' });

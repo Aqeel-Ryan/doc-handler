@@ -1,4 +1,6 @@
 'use client';
+import { Icon } from '@/components/ui';
+import { AutoRefresh } from './AutoRefresh';
 import { apiFetch } from '@/lib/client';
 import { useRouter } from 'next/navigation';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -6,7 +8,7 @@ import Link from 'next/link';
 import { DOC_LABEL } from '@/lib/format';
 import type { Dict } from '@/lib/i18n';
 import type { ReviewItemData } from '@/lib/types';
-import { doneHref, itemHref, scopeQuery, type Walk } from '@/lib/walk';
+import { itemHref, scopeQuery, type Walk } from '@/lib/walk';
 import { withMsg } from '@/lib/flash';
 import { SegmentedBar, ValuesBar, segmentStates } from './ReviewProgress';
 import { GroupTable, type GroupBlock, type GroupDef } from '../review/GroupTable';
@@ -95,9 +97,15 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
   const [editingPath, setEditingPath] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [decisions, setDecisions] = useState<Record<string, Decision>>({});
+  /** A value the server refused on save ("cargo.gross_weight_kg: no weight unit in …"), shown on its own row. */
+  const [fieldErr, setFieldErr] = useState<{ path: string; text: string } | null>(null);
   const [skipped, setSkipped] = useState<Record<string, true>>({});
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  /** What Save and next is doing, shown on the button: the step takes a moment and the screen must not look frozen. */
+  const [stage, setStage] = useState<'checking' | 'leaving' | null>(null);
+  /** Queued or being read: the empty values mean "not yet", not "could not be read". */
+  const reading = data.document.status === 'received' || data.document.status === 'extracting';
   // The review is a job: values, then problems on this document, then ONE request per responsible party, then a summary.
   const [phase, setPhase] = useState<JobStep>('values');
   const [problems, setProblems] = useState<DocProblem[]>([]);
@@ -133,6 +141,7 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
   const editing = editingPath !== null && editingPath === cur?.path;
   const decide = useCallback((path: string, dec: Decision) => {
     setDecisions((m) => ({ ...m, [path]: dec }));
+    setFieldErr((e) => (e?.path === path ? null : e));
     setSkipped((m) => { if (!m[path]) return m; const n = { ...m }; delete n[path]; return n; });
   }, []);
   const skip = useCallback((path: string) => setSkipped((m) => ({ ...m, [path]: true })), []);
@@ -146,18 +155,39 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
   }, [fields, attention, decisions, skipped]);
 
   /** Saves the decisions made so far. Returns false when the server refused (the message says why). */
-  const save = useCallback(async (): Promise<boolean> => {
-    const list = Object.entries(decisions).map(([path, dec]) => ({ path, ...(dec.value === undefined ? {} : { value: dec.value }), ...(dec.wrong ? { wrong: true } : {}) }));
+  const save = useCallback(async (clear = true): Promise<boolean> => {
+    // An edit box still open counts as a correction: Save never drops what was typed.
+    const all: Record<string, Decision> = editingPath ? { ...decisions, [editingPath]: { confirmed: true, value: draft.trim() === '' ? null : draft } } : decisions;
+    const list = Object.entries(all).map(([path, dec]) => ({ path, ...(dec.value === undefined ? {} : { value: dec.value }), ...(dec.wrong ? { wrong: true } : {}) }));
     if (list.length === 0) return true;
     setBusy(true);
     const r = await apiFetch(`/documents/${data.document.id}/review`, {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ decisions: list }),
     });
     setBusy(false);
-    if (!r.ok) { setMsg((await r.json().catch(() => null))?.message ?? 'The values could not be saved. Try again.'); return false; }
-    setDecisions({});
+    if (!r.ok) {
+      const text: string = (await r.json().catch(() => null))?.message ?? 'The values could not be saved. Try again.';
+      // "path: reason" names the value at fault: open it for editing on its own row instead of reporting it down here.
+      const m = /^([\w.[\]*]+): (.+)$/.exec(text);
+      const i = m ? fields.findIndex((f) => f.path === m[1]) : -1;
+      if (m && i >= 0) {
+        const f = fields[i]!;
+        const dec = decisions[f.path];
+        setFieldErr({ path: f.path, text: m[2]! });
+        setDecisions((all) => { const n = { ...all }; delete n[f.path]; return n; });
+        setActive(i);
+        setDraft(typeof dec?.value === 'string' ? dec.value : f.value_raw ?? '');
+        setEditingPath(f.path);
+        setMsg(`Not saved: fix ${f.label} (highlighted above).`);
+        requestAnimationFrame(() => rows.current[i]?.scrollIntoView({ block: 'center', behavior: 'smooth' }));
+      } else setMsg(text);
+      return false;
+    }
+    setFieldErr(null);
+    // Moving on to another page: keep the decisions on screen until it loads, so the values never flash back to "To confirm".
+    if (clear) { setEditingPath(null); setDecisions({}); }
     return true;
-  }, [decisions, data.document.id]);
+  }, [decisions, data.document.id, fields, editingPath, draft]);
 
   /** Save, then go to the next item of the walk (or the summary). Nothing here reloads the page. */
   /** Go on to the next item of the walk (or the summary of the walk). Nothing here reloads the page. */
@@ -167,13 +197,16 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
     const here = data.document.id;
     const r = await apiFetch(`/review-items${scopeQuery(review.walk, here)}`);
     const open: ReviewItemData[] = r.ok ? await r.json() : [];
-    setBusy(false);
+    // busy stays on until the next page replaces this one.
     const stillOpen = open.some((i) => i.document_id === here);
     const left = leaveOpen || stillOpen;
     const w: Walk = { ...review.walk, seen: [...review.walk.seen.filter((x) => x !== here), here], skip: left ? [...review.walk.skip.filter((x) => x !== here), here] : review.walk.skip.filter((x) => x !== here) };
     const upcoming = review.walk.scope === 'doc' ? undefined : open.find((i) => !w.seen.includes(i.document_id));
     const said = left ? 'Skipped for now. It stays in Review.' : 'Saved.';
-    router.push(withMsg(upcoming ? itemHref(upcoming.document_id, w) : doneHref(w), said));
+    if (upcoming) return router.push(withMsg(itemHref(upcoming.document_id, w), said));
+    // Last one: straight back to where the walk started (no stop at /review/done).
+    const reviewed = Math.max(0, w.seen.length - w.skip.length);
+    router.push(withMsg(w.from, `Review finished: ${reviewed} ${reviewed === 1 ? 'item' : 'items'} reviewed${w.skip.length ? `, ${w.skip.length} skipped (still in Review)` : ''}.`));
   }, [review, data.document.id, router]);
   goNext.current = () => { void advance(false); };
 
@@ -181,21 +214,22 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
   const next = useCallback(async (leaveOpen: boolean) => {
     if (!review) { if (await save()) { setMsg(`Saved ${Object.keys(decisions).length} value(s).`); router.refresh(); } return; }
     if (leaveOpen) return advance(true);
-    const saved = Object.keys(decisions).length;
-    if (!(await save())) return;
+    const saved = Object.keys(decisions).length || editingPath ? 1 : 0;
+    if (!(await save(false))) return;
     setBusy(true);
+    setStage('checking');
     // The checks run after the save; give a problem they find a moment to appear before deciding there is none.
     let list: DocProblem[] = [];
-    for (let i = 0; i < (saved ? 3 : 1); i++) {
+    for (let i = 0; i < (saved ? 2 : 1); i++) {
       const pr = await apiFetch(`/documents/${data.document.id}/problems`);
       list = pr.ok ? await pr.json() : [];
-      if (list.length || !saved) break;
-      await new Promise((r) => setTimeout(r, 600));
+      if (list.length || !saved || i === 1) break;
+      await new Promise((r) => setTimeout(r, 400));
     }
-    setBusy(false);
-    if (list.length) { setProblems(list); setPhase('problems'); return; }
+    if (list.length) { setBusy(false); setStage(null); setDecisions({}); setEditingPath(null); setProblems(list); setPhase('problems'); return; }
+    setStage('leaving');
     await advance(false);
-  }, [review, save, decisions, data.document.id, router, advance]);
+  }, [review, save, decisions, editingPath, data.document.id, router, advance]);
 
   const submit = useCallback(() => { void next(false); }, [next]);
 
@@ -288,22 +322,23 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
     const dec = decisions[f.path];
     const shown = dec?.value !== undefined ? dec.value : f.value_raw;
     const isAttn = attention.has(f.path);
+    const editingRow = editingPath === f.path && i === active;
     const low = isAttn && !dec && !skipped[f.path];
     const failed = f.verifications.filter((v) => v.status === 'failed');
     const cause = low ? causeText(f.confidence_reasons ?? []) : null;
-    const empty = f.notOnDocument ? <span className="muted">Not on document</span> : data.catalogue?.read === false ? <span className="muted">Not read: type it in</span> : <span className="muted">Not on document</span>;
+    const empty = f.notOnDocument ? <span className="muted">Not on document</span> : reading ? <span className="muted">Being read…</span> : data.catalogue?.read === false ? <span className="muted">Not read: type it in</span> : <span className="muted">Not on document</span>;
     return (
       <div
         data-not-found={notFound(f) || undefined}
         ref={(el) => { rows.current[i] = el; }}
         tabIndex={isAttn && !compact ? 0 : -1}
         onFocus={() => { if (isAttn) setActive(i); }}
-        className={`frow ${i === active ? 'active' : ''} ${low ? 'low' : ''} ${dec ? 'done' : ''} ${skipped[f.path] && !dec ? 'skipped' : ''} ${f.notOnDocument ? 'absent' : ''}`}
+        className={`frow ${i === active ? 'active' : ''} ${low ? 'low' : ''} ${dec ? 'done' : ''} ${skipped[f.path] && !dec ? 'skipped' : ''} ${f.notOnDocument ? 'absent' : ''} ${fieldErr?.path === f.path ? 'error' : ''}`}
         onClick={() => setActive(i)}
       >
         <div>
-          <div className="label">{f.label} {f.is_critical && <span className="pill small">important</span>} {f.page ? <span className="muted">· page {f.page}</span> : null} {showDetails && <span className="mono muted">{f.path}</span>}</div>
-          {editingPath === f.path && i === active ? (
+          <div className="label">{f.label} {f.is_critical && <span className="req" title="Important: checked against the other documents" aria-label="important">*</span>} {f.page ? <span className="muted">· page {f.page}</span> : null} {showDetails && <span className="mono muted">{f.path}</span>}</div>
+          {editingRow ? (
             <input
               autoFocus
               value={draft}
@@ -327,14 +362,31 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
           {showDetails && !isAttn && f.id && <span className="pill tick">{f.confidence.toFixed(2)}</span>}
           {failed.length > 0 && <div className="small" style={{ color: 'var(--danger)' }}>{showDetails ? `${failed.map((v) => v.verifier).join(', ')} failed` : 'Reported under Problems after you confirm'}</div>}
         </div>
+        {isAttn && dec && !editingRow && (
+          <div className="value-actions">
+            {/* Change a value already decided: the decision is undone and the value opens for editing with what was decided. */}
+            <button type="button" tabIndex={-1} className="btn small" title="Change this value" onClick={(e) => {
+              e.stopPropagation();
+              setDecisions((m) => { const n = { ...m }; delete n[f.path]; return n; });
+              setActive(i); setDraft(shown ?? ''); setEditingPath(f.path);
+            }}>Edit</button>
+          </div>
+        )}
         {isAttn && !dec && (
           <div className="value-actions">
-            {f.value_raw !== null && <button type="button" tabIndex={-1} className="btn small primary" onClick={(e) => { e.stopPropagation(); decide(f.path, { confirmed: true }); moveOn(i); }}>Confirm</button>}
-            <button type="button" tabIndex={-1} className="btn small" title="We misread it — edit the value" onClick={(e) => { e.stopPropagation(); setActive(i); setDraft(f.value_raw ?? ''); setEditingPath(f.path); }}>Edit</button>
+            {(editingRow || f.value_raw !== null) && <button type="button" tabIndex={-1} className="btn small primary" onClick={(e) => {
+              e.stopPropagation();
+              // With the edit box open, Confirm saves what was typed (same as Enter), not the value as first read.
+              if (editingRow) { decide(f.path, { confirmed: true, value: draft.trim() === '' ? null : draft }); setEditingPath(null); }
+              else decide(f.path, { confirmed: true });
+              moveOn(i);
+            }}>Confirm</button>}
+            {!editingRow && <button type="button" tabIndex={-1} className="btn small" title="We misread it — edit the value" onClick={(e) => { e.stopPropagation(); setActive(i); setDraft(f.value_raw ?? ''); setEditingPath(f.path); }}>Edit</button>}
             {!skipped[f.path] && <button type="button" tabIndex={-1} className="btn small" onClick={(e) => { e.stopPropagation(); skip(f.path); moveOn(i); }}>Skip for now</button>}
             {f.value_raw !== null && f.id && <button type="button" tabIndex={-1} className="btn small" title="We read it right; the document itself is wrong and its issuer must fix it" onClick={(e) => { e.stopPropagation(); decide(f.path, { confirmed: true, wrong: true }); moveOn(i); }}>Overwrite</button>}
           </div>
         )}
+        {fieldErr?.path === f.path && <div className="field-error" role="alert"><Icon name="alert" size={16} />{fieldErr.text}. Fix the value and press Enter.</div>}
         {cause && <div className="reasons">{cause}</div>}
         {showDetails && low && f.confidence_reasons?.length > 0 && <div className="reasons mono">{f.confidence_reasons.join(' · ')}</div>}
         {failed.length > 0 && i === active && showDetails && <div className="reasons" style={{ color: 'var(--danger)' }}>{failed.map((v) => v.detail).join(' · ')}</div>}
@@ -354,6 +406,8 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
           <JobSteps current={phase} skipped={skippedSteps} />
         </div>
       )}
+      <AutoRefresh active={reading} everyMs={3000} />
+      {reading && <p className="notice info" role="status">MARSA is still reading this document. Its values appear here in a moment; no need to type them in.</p>}
       <div className="page-head">
         <h1>{docTitle}{docNo ? ` ${docNo}` : ''}</h1>
         <a className="muted" href={`/shipments/${data.document.shipment_id}`}>{data.document.shipment_reference}</a>
@@ -459,7 +513,7 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
               return <Fragment key={f.path}>{toggle}{valueRow(f, blk.i)}</Fragment>;
             })}
             <div className="body" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', position: 'sticky', bottom: 0, background: 'var(--panel)', borderBlockStart: '1px solid var(--line)' }}>
-              <button className="btn primary" disabled={busy || triage !== undefined || subtype !== undefined} title={subtype ? 'Choose draft or final first' : undefined} onClick={submit}>{review ? 'Save and next' : 'Save'}</button>
+              <button className="btn primary" disabled={busy || triage !== undefined || subtype !== undefined} title={subtype ? 'Choose draft or final first' : undefined} onClick={submit}>{stage === 'checking' ? 'Checking…' : stage === 'leaving' ? 'Opening next…' : busy ? 'Saving…' : review ? 'Save and next' : 'Save'}</button>
               {review && <button className="btn" disabled={busy} onClick={() => { void next(true); }}>Skip item</button>}
               <span className="small muted">{Object.keys(decisions).length} decided{total ? ` · ${total - done - skippedN} to confirm` : ''}</span>
               {msg && <span className="small" role="status">{msg}</span>}

@@ -31,9 +31,10 @@ export function Sidebar({ me, counts, lang }: { me: Me | null; counts: { today: 
       )}
       <div className="side-nav">
         {link('/today', 'Today', 'today', counts.today)}
+        {link('/shipments', 'All shipments', 'box')}
         {link('/review', 'Review', 'eye', counts.review)}
         {link('/alerts', 'Alerts', 'bell', counts.alerts)}
-        {link('/shipments', 'All shipments', 'box')}
+        {link('/tracking', 'Tracking', 'ship')}
         {link('/help', 'Help', 'help')}
       </div>
       {can('shipment.create') && !me?.user?.tour_hidden_at && (

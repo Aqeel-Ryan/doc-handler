@@ -42,7 +42,13 @@ export async function submitFieldReview(deps: Deps, tenantId: string, documentId
       let norm = null;
       if (raw !== null) {
         const order = inferDateOrder([...dateRaws, raw], 'DMY').order;
-        const parsed = normaliseValue(type, raw, { dateOrder: order });
+        let parsed = normaliseValue(type, raw, { dateOrder: order });
+        // A bare number confirmed by a person for a field kept in kg or CBM: the unit is often only in the column
+        // heading ("Gross kg"), which the person has just looked at. Automatic reads stay strict (a bare "171.000"
+        // is ambiguous); a confirmation takes the field's own unit. A different unit written in the value still wins.
+        if (!parsed.ok && (type === 'weight_kg' || type === 'volume_cbm') && /^no (weight|volume) unit/.test(parsed.error)) {
+          parsed = normaliseValue(type, `${raw} ${type === 'weight_kg' ? 'KG' : 'CBM'}`, { dateOrder: order });
+        }
         if (parsed.ok) norm = parsed.value;
         else if (type === 'hs_code' || type === 'container_no') {
           // Confirming records what the document says. Whether an HS code or container number is well-formed is a

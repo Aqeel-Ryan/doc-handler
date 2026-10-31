@@ -6,8 +6,11 @@ type BBox = { x0: number; y0: number; x1: number; y1: number };
 
 /**
  * The document beside the values. PDFs are drawn with pdf.js, images are shown as images. When a preview cannot be shown the page says why in
- * plain words and offers "Open original": the area is never left empty.
+ * plain words and offers "Open original": the area is never left empty. A bar at the bottom zooms (−, slider, +, Fit);
+ * Ctrl/⌘ + scroll wheel zooms too. PDFs are redrawn at the new size so small print stays sharp.
  */
+const ZMIN = 0.5, ZMAX = 3, ZSTEP = 0.1;
+const clampZ = (z: number) => Math.round(Math.min(ZMAX, Math.max(ZMIN, z)) * 10) / 10;
 export function PdfViewer({ url, page, bbox, mime, filename }: { url: string; page: number; bbox: BBox | null; mime?: string | null; filename?: string | null }) {
   const kind: PreviewKind = previewKind(mime, filename);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -15,6 +18,8 @@ export function PdfViewer({ url, page, bbox, mime, filename }: { url: string; pa
   const [doc, setDoc] = useState<import('pdfjs-dist').PDFDocumentProxy | null>(null);
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   const [width, setWidth] = useState(0);
+  const [zoom, setZoom] = useState(1);
+  const [ratio, setRatio] = useState<number | null>(null); // image height / width, from the file itself
   const [problem, setProblem] = useState<string | null>(kind === 'unsupported' ? previewProblem(kind, null, null, mime) : null);
   const current = useRef<{ cancel(): void; promise: Promise<unknown> } | null>(null);
 
@@ -59,7 +64,7 @@ export function PdfViewer({ url, page, bbox, mime, filename }: { url: string; pa
         const p = await doc.getPage(Math.min(Math.max(page, 1), doc.numPages));
         if (cancelled) return;
         const base = p.getViewport({ scale: 1 });
-        const vp = p.getViewport({ scale: (width - 2) / base.width });
+        const vp = p.getViewport({ scale: ((width - 2) * zoom) / base.width });
         const c = canvas.current!;
         const ratio = window.devicePixelRatio || 1;
         c.width = vp.width * ratio;
@@ -75,10 +80,32 @@ export function PdfViewer({ url, page, bbox, mime, filename }: { url: string; pa
       }
     })();
     return () => { cancelled = true; current.current?.cancel(); };
-  }, [doc, page, width]);
+  }, [doc, page, width, zoom]);
+
+  // Images: drawn at the fitted width times the zoom.
+  useEffect(() => {
+    if (kind === 'image' && ratio && width >= 50) { const w = (width - 2) * zoom; setSize({ w, h: w * ratio }); }
+  }, [kind, ratio, width, zoom]);
+
+  // Ctrl/⌘ + wheel over the document zooms it (instead of the whole browser page).
+  useEffect(() => {
+    const el = wrap.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      setZoom((z) => clampZ(z + (e.deltaY < 0 ? ZSTEP : -ZSTEP)));
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [problem]);
 
   useEffect(() => {
-    if (bbox && size && wrap.current) wrap.current.scrollTo({ top: Math.max(0, bbox.y0 * size.h - 160), behavior: 'smooth' });
+    // Bring the highlighted value into view, across as well as down once zoomed in.
+    if (bbox && size && wrap.current) {
+      const el = wrap.current;
+      el.scrollTo({ top: Math.max(0, bbox.y0 * size.h - 160), left: Math.max(0, ((bbox.x0 + bbox.x1) / 2) * size.w - el.clientWidth / 2), behavior: 'smooth' });
+    }
   }, [bbox, size]);
 
   const open = <a className="button small" href={url} target="_blank" rel="noopener noreferrer">Open original</a>;
@@ -93,27 +120,43 @@ export function PdfViewer({ url, page, bbox, mime, filename }: { url: string; pa
   const hl = bbox && size && (
     <div className="hl" style={{ left: bbox.x0 * size.w - 3, top: bbox.y0 * size.h - 3, width: (bbox.x1 - bbox.x0) * size.w + 6, height: (bbox.y1 - bbox.y0) * size.h + 6 }} />
   );
+  const pct = Math.round(zoom * 100);
+  const bar = (
+    <div className="zoom-bar" role="group" aria-label="Zoom">
+      <button type="button" className="icon-btn" aria-label="Zoom out" disabled={zoom <= ZMIN} onClick={() => setZoom((z) => clampZ(z - ZSTEP))}>−</button>
+      <input type="range" min={ZMIN * 100} max={ZMAX * 100} step={ZSTEP * 100} value={pct} aria-label="Zoom level" aria-valuetext={`${pct}%`}
+        onChange={(e) => setZoom(clampZ(Number(e.target.value) / 100))} />
+      <button type="button" className="icon-btn" aria-label="Zoom in" disabled={zoom >= ZMAX} onClick={() => setZoom((z) => clampZ(z + ZSTEP))}>+</button>
+      <span className="zoom-pct mono" aria-hidden>{pct}%</span>
+      <button type="button" className="button small" disabled={zoom === 1} onClick={() => setZoom(1)} title="Fit the page to the width">Fit</button>
+      <span className="zoom-open">{open}</span>
+    </div>
+  );
   if (kind === 'image') {
     return (
-      <div className="pdf-wrap" ref={wrap}>
-        <div className="pdf-page img-page" style={size ? { width: size.w, height: size.h } : undefined}>
-          <img src={url} alt={filename ? `Scan: ${filename}` : 'The uploaded document'} style={{ display: 'block', width: '100%', height: 'auto' }}
-            onLoad={(e) => setSize({ w: e.currentTarget.clientWidth, h: e.currentTarget.clientHeight })}
-            onError={() => setProblem(previewProblem('image', '404', null))} />
-          {hl}
+      <div className="pdf-wrap">
+        <div className="pdf-scroll" ref={wrap}>
+          <div className="pdf-page img-page" style={size ? { width: size.w, height: size.h } : undefined}>
+            <img src={url} alt={filename ? `Scan: ${filename}` : 'The uploaded document'} style={{ display: 'block', width: '100%', height: 'auto' }}
+              onLoad={(e) => { const i = e.currentTarget; if (i.naturalWidth) setRatio(i.naturalHeight / i.naturalWidth); }}
+              onError={() => setProblem(previewProblem('image', '404', null))} />
+            {hl}
+          </div>
         </div>
-        <p className="small muted" style={{ margin: 8 }}>{open}</p>
+        {bar}
       </div>
     );
   }
   return (
-    <div className="pdf-wrap" ref={wrap}>
-      {!doc && <p className="small muted" style={{ margin: 12 }} role="status">Loading the document…</p>}
-      <div className="pdf-page" style={size ? { width: size.w, height: size.h } : undefined}>
-        <canvas ref={canvas} />
-        {hl}
+    <div className="pdf-wrap">
+      <div className="pdf-scroll" ref={wrap}>
+        {!doc && <p className="small muted" style={{ margin: 12 }} role="status">Loading the document…</p>}
+        <div className="pdf-page" style={size ? { width: size.w, height: size.h } : undefined}>
+          <canvas ref={canvas} />
+          {hl}
+        </div>
       </div>
-      {doc && <p className="small muted" style={{ margin: 8 }}>{open}</p>}
+      {doc && bar}
     </div>
   );
 }
