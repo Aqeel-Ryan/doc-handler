@@ -375,6 +375,10 @@ form.inline input, form.inline select { border: 1px solid var(--border-input); b
 @media (prefers-reduced-motion: reduce) { .scanbar i { animation: none; } }
 .timeline { margin-block-start: 14px; font-size: 15px; }
 .timeline summary, .closed-findings summary { cursor: pointer; color: var(--ink-secondary); font-weight: 600; min-block-size: var(--control); display: flex; align-items: center; }
+.timeline > summary::before, .closed-findings > summary::before { content: "▸"; display: inline-block; inline-size: 1em; margin-inline-end: 6px; transition: transform .15s; }
+.timeline[open] > summary::before, .closed-findings[open] > summary::before { transform: rotate(90deg); }
+.timeline > summary::-webkit-details-marker, .closed-findings > summary::-webkit-details-marker { display: none; }
+.timeline > summary .muted { font-weight: 400; margin-inline-start: 6px; }
 .tl-row { display: grid; grid-template-columns: 150px 1fr auto; gap: 8px; padding-block: 6px; border-block-end: 1px solid var(--hairline); font-size: 14px; }
 .unverified { font-size: 12px; font-weight: 600; color: var(--need-text); background: var(--need-bg); border-radius: 6px; padding: 1px 6px; margin-inline-start: 6px; }
 
@@ -679,3 +683,52 @@ details.summary > summary.summary-head::-webkit-details-marker { display: none; 
 details.summary > summary.summary-head b::before { content: '▾'; display: inline-block; margin-inline-end: 8px; color: var(--ink-secondary); transition: transform .15s; }
 details.summary:not([open]) > summary.summary-head b::before { transform: rotate(-90deg); }
 details.summary:not([open]) > summary.summary-head { border-block-end: 0; }
+
+/* Shipment header: people avatars open a popover; ⋯ holds Edit, Archive, Delete. */
+.jobbar .sactions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.jobbar .sactions:has(form) { flex-basis: 100%; }
+.people-pop { position: relative; }
+.people-pop > summary { list-style: none; display: flex; align-items: center; cursor: pointer; min-block-size: var(--control); border-radius: 999px; padding-inline: 2px; }
+.people-pop > summary::-webkit-details-marker { display: none; }
+.people-pop > summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.people-pop > summary .avatar { inline-size: 30px; block-size: 30px; font-size: 13px; border: 2px solid var(--surface); }
+.people-pop > summary .avatar + .avatar { margin-inline-start: -8px; }
+.people-pop > summary .avatar.empty { border: 1px dashed var(--border-strong); background: none; color: var(--ink-secondary); }
+.people-pop > summary:hover .avatar { border-color: var(--hairline); }
+.people-panel { position: absolute; inset-block-start: calc(100% + 6px); inset-inline-start: 0; z-index: 30; inline-size: min(440px, calc(100vw - 32px)); background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--r-card); box-shadow: 0 10px 30px rgb(0 0 0 / .12); }
+.people-panel .summary-head span { font-size: 13px; }
+
+/* Right column: nothing open */
+.all-checked { background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--r-card); padding: 14px 18px; margin-block-end: 14px; color: var(--ink-secondary); font-weight: 600; }
+.tariff-src { margin: 0; padding: 10px 18px 0; }
+
+/* Add document: button + menu in the Documents column title; uploads panel at the bottom right. */
+.col-title:has(.add-doc) { align-items: center; }
+.col-title:has(.add-doc) em { margin-inline-end: auto; }
+.add-doc { position: relative; }
+.add-doc > summary { list-style: none; }
+.add-doc > summary::-webkit-details-marker { display: none; }
+.add-doc > summary.small-btn { min-block-size: 40px; padding: 0 16px; gap: 6px; }
+.add-doc-menu { position: absolute; inset-block-start: calc(100% + 6px); inset-inline-end: 0; z-index: 30; inline-size: min(320px, calc(100vw - 32px)); display: grid; gap: 10px; padding: 14px; background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--r-card); box-shadow: 0 10px 30px rgb(0 0 0 / .12); }
+.drop-overlay { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: rgb(0 0 0 / .18); pointer-events: none; }
+.drop-overlay > div { display: grid; justify-items: center; gap: 10px; padding: 28px 40px; border: 2px dashed var(--focus); border-radius: var(--r-card); background: var(--surface); color: var(--ink); }
+.upload-panel { position: fixed; inset-block-end: 16px; inset-inline-end: 16px; z-index: 40; inline-size: min(380px, calc(100vw - 32px)); background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--r-card); box-shadow: 0 12px 36px rgb(0 0 0 / .18); overflow: hidden; }
+.upload-panel-head { display: flex; align-items: center; gap: 4px; padding: 8px 8px 8px 16px; background: var(--ink); color: var(--surface); }
+.upload-panel-head b { flex: 1; font-size: 15px; }
+.upload-panel-head .icon-btn { color: inherit; }
+.upload-panel-list { list-style: none; margin: 0; padding: 4px 0; max-block-size: 300px; overflow-y: auto; }
+.upload-panel-list li { display: grid; grid-template-columns: 1fr auto; column-gap: 10px; align-items: center; padding: 8px 16px; border-block-end: 1px solid var(--hairline); }
+.upload-panel-list li:last-child { border-block-end: 0; }
+.up-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.up-msg { grid-column: 1 / -1; color: var(--ink-secondary); margin-block-start: 2px; }
+.up-state { display: inline-flex; }
+.up-state.ok { color: var(--accent); }
+.up-state.need { color: var(--danger); }
+.icon-btn { display: inline-grid; place-items: center; inline-size: 36px; block-size: 36px; border: 0; border-radius: 50%; background: none; color: var(--ink-secondary); cursor: pointer; }
+.icon-btn:hover:not(:disabled) { background: rgb(127 127 127 / .2); }
+.icon-btn:disabled { opacity: .4; cursor: not-allowed; }
+.icon-btn:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+.spinner { inline-size: 16px; block-size: 16px; border-radius: 50%; border: 2px solid var(--hairline); border-block-start-color: var(--accent); animation: up-spin .8s linear infinite; }
+@keyframes up-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.4s; } }
+.sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

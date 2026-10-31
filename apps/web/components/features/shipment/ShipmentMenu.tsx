@@ -10,7 +10,7 @@ export interface MenuShipment { id: string; reference: string; archived: boolean
 export interface MenuCan { archive: boolean; del: boolean }
 
 /** "More": Archive, Restore (an archived shipment) and Delete. Used in the shipment header and as a row action on All shipments. */
-export function ShipmentMenu({ s, can, after, label = 'More' }: { s: MenuShipment; can: MenuCan; after: 'list' | 'stay'; label?: string }) {
+export function ShipmentMenu({ s, can, after, label = 'More', onEdit }: { s: MenuShipment; can: MenuCan; after: 'list' | 'stay'; label?: string; onEdit?: () => void }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [dialog, setDialog] = useState<'archive' | 'delete' | null>(null);
@@ -47,7 +47,7 @@ export function ShipmentMenu({ s, can, after, label = 'More' }: { s: MenuShipmen
     };
   }, [open]);
 
-  if (!can.archive && !can.del) return null;
+  if (!can.archive && !can.del && !onEdit) return null;
 
   async function archive(archived: boolean) {
     setBusy(true);
@@ -63,9 +63,10 @@ export function ShipmentMenu({ s, can, after, label = 'More' }: { s: MenuShipmen
 
   return (
     <div className="menu-wrap" ref={wrap}>
-      <button ref={btn} className="button" aria-haspopup="menu" aria-expanded={open} onClick={() => { setPos(null); setOpen(!open); }}><Icon name="more" />{label}</button>
+      <button ref={btn} className="button" aria-haspopup="menu" aria-expanded={open} aria-label={label || 'Shipment actions'} title={label ? undefined : 'Edit, archive or delete'} onClick={() => { setPos(null); setOpen(!open); }}><Icon name="more" />{label}</button>
       {open && createPortal(
         <div className="menu-list" role="menu" ref={list} style={pos ? { top: pos.top, right: pos.right } : { visibility: 'hidden', top: 0, right: 0 }}>
+          {onEdit && <button role="menuitem" onClick={() => { setOpen(false); onEdit(); }}><Icon name="edit" />Edit details</button>}
           {can.archive && !s.archived && <button role="menuitem" onClick={() => { setOpen(false); setDialog('archive'); }}><Icon name="archive" />Archive</button>}
           {can.archive && s.archived && <button role="menuitem" onClick={() => { setOpen(false); void archive(false); }}><Icon name="undo" />Restore</button>}
           {can.del && <button role="menuitem" className="danger" onClick={() => { setOpen(false); setDialog('delete'); }}><Icon name="trash" />Delete</button>}

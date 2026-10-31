@@ -2,7 +2,7 @@
 import { apiFetch, errorText } from '@/lib/client';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { DOC_LABEL } from '@/lib/format';
 import type { Dict } from '@/lib/i18n';
 import { Icon } from '@/components/ui';
@@ -10,10 +10,12 @@ import { Icon } from '@/components/ui';
 interface Line { name: string; text: string; tone: 'ok' | 'need' | 'wait'; link?: { href: string; label: string } }
 
 /**
- * Drop zone with "Choose files" and "Take a photo" (phone camera). The page-count guard asks inline
+ * variant "zone" (default): drop zone with "Choose files" and "Take a photo" (phone camera). The page-count guard asks inline
  * instead of a browser dialog. A file uploaded before is still attached, with a plain warning.
+ * variant "button": an "Add document" button with a small menu; files dropped anywhere on the page are
+ * uploaded too, and progress shows in a panel at the bottom right (like Drive's upload panel).
  */
-export function Upload({ shipmentId, d, onUploaded }: { shipmentId: string; d: Dict; onUploaded?: (r: { name: string; documentId: string }) => void }) {
+export function Upload({ shipmentId, d, onUploaded, variant = 'zone' }: { shipmentId: string; d: Dict; onUploaded?: (r: { name: string; documentId: string }) => void; variant?: 'zone' | 'button' }) {
   const router = useRouter();
   const files = useRef<HTMLInputElement>(null);
   const camera = useRef<HTMLInputElement>(null);
@@ -22,7 +24,41 @@ export function Upload({ shipmentId, d, onUploaded }: { shipmentId: string; d: D
   const [drag, setDrag] = useState(false);
   const [large, setLarge] = useState<{ file: File; message: string } | null>(null);
 
-  const add = (l: Line) => setLines((prev) => [...prev.filter((x) => x.name !== l.name), l]);
+  const [folded, setFolded] = useState(false);
+  const [closed, setClosed] = useState(false);
+  const menu = useRef<HTMLDetailsElement>(null);
+  const closeMenu = () => { if (menu.current) menu.current.open = false; };
+
+  // Button variant: the whole page takes dropped files, and the menu closes on an outside click or Escape.
+  useEffect(() => {
+    if (variant !== 'button') return;
+    let depth = 0;
+    const hasFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes('Files');
+    const enter = (e: DragEvent) => { if (hasFiles(e)) { depth++; setDrag(true); } };
+    const leave = (e: DragEvent) => { if (hasFiles(e) && --depth <= 0) { depth = 0; setDrag(false); } };
+    const over = (e: DragEvent) => { if (hasFiles(e)) e.preventDefault(); };
+    const drop = (e: DragEvent) => { if (!hasFiles(e)) return; e.preventDefault(); depth = 0; setDrag(false); void send(e.dataTransfer!.files); };
+    const outside = (e: MouseEvent | KeyboardEvent) => {
+      const m = menu.current;
+      if (m?.open && (e instanceof KeyboardEvent ? e.key === 'Escape' : !m.contains(e.target as Node))) m.open = false;
+    };
+    window.addEventListener('dragenter', enter);
+    window.addEventListener('dragleave', leave);
+    window.addEventListener('dragover', over);
+    window.addEventListener('drop', drop);
+    document.addEventListener('mousedown', outside);
+    document.addEventListener('keydown', outside);
+    return () => {
+      window.removeEventListener('dragenter', enter);
+      window.removeEventListener('dragleave', leave);
+      window.removeEventListener('dragover', over);
+      window.removeEventListener('drop', drop);
+      document.removeEventListener('mousedown', outside);
+      document.removeEventListener('keydown', outside);
+    };
+  });
+
+  const add = (l: Line) => { setClosed(false); setFolded(false); setLines((prev) => [...prev.filter((x) => x.name !== l.name), l]); };
 
   async function sendMail(file: File) {
     add({ name: file.name, text: 'Reading the email…', tone: 'wait' });
@@ -75,6 +111,78 @@ export function Upload({ shipmentId, d, onUploaded }: { shipmentId: string; d: D
     router.refresh();
   }
 
+  const typeSelect = (
+    <label className="small" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', justifyContent: variant === 'zone' ? 'center' : 'flex-start' }}>
+      {d.documentType}
+      <select className="input" style={{ inlineSize: 'auto' }} value={type} onChange={(e) => setType(e.target.value)}>
+        <option value="">{d.autoDetect}</option>
+        {Object.entries(DOC_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+      </select>
+    </label>
+  );
+  const inputs = (
+    <>
+      <input ref={files} type="file" multiple hidden accept=".pdf,.png,.jpg,.jpeg,.tif,.tiff,.eml,.msg" onChange={(e) => { send(e.target.files); e.target.value = ''; }} />
+      <input ref={camera} type="file" hidden accept="image/*" capture="environment" onChange={(e) => { send(e.target.files); e.target.value = ''; }} />
+    </>
+  );
+  const largeAsk = large && (
+    <div className="notice" role="alert" style={variant === 'button' ? { margin: 0, borderRadius: 0 } : undefined}>
+      <p style={{ margin: '0 0 8px' }}><b>{large.file.name}</b> is long: {large.message}. Read it anyway?</p>
+      <div className="actions">
+        <button className="button primary" type="button" onClick={async () => { const f = large.file; setLarge(null); await sendOne(f, true); router.refresh(); }}>Read it anyway</button>
+        <button className="button" type="button" onClick={() => { add({ name: large.file.name, text: 'Not uploaded.', tone: 'need' }); setLarge(null); }}>Not now</button>
+      </div>
+    </div>
+  );
+
+  if (variant === 'button') {
+    const waiting = lines.filter((l) => l.tone === 'wait').length;
+    const problems = lines.filter((l) => l.tone === 'need').length;
+    const title = waiting ? `Uploading ${waiting} item${waiting === 1 ? '' : 's'}`
+      : `${lines.length} upload${lines.length === 1 ? '' : 's'} done${problems ? ` · ${problems} need${problems === 1 ? 's' : ''} a look` : ''}`;
+    return (
+      <>
+        <details className="add-doc" ref={menu}>
+          <summary className="button primary small-btn"><Icon name="plus" size={18} />Add document</summary>
+          <div className="add-doc-menu">
+            <button className="button primary" type="button" onClick={() => { closeMenu(); files.current?.click(); }}>Choose files</button>
+            <button className="button" type="button" onClick={() => { closeMenu(); camera.current?.click(); }}><Icon name="camera" />Take a photo</button>
+            {typeSelect}
+            <span className="small muted">PDFs, photos (JPG, PNG, TIFF) or a saved email (.eml, .msg). You can also drop files anywhere on this page.</span>
+          </div>
+        </details>
+        {inputs}
+        {drag && <div className="drop-overlay" aria-hidden><div><Icon name="upload" size={32} /><b>Drop to add to this shipment</b></div></div>}
+        {(lines.length > 0 || large) && !closed && (
+          <div className="upload-panel" role="region" aria-label="Uploads">
+            <div className="upload-panel-head">
+              <b aria-live="polite">{large && !waiting ? 'One file needs your answer' : title}</b>
+              <button type="button" className="icon-btn" aria-label={folded ? 'Show uploads' : 'Hide uploads'} aria-expanded={!folded} onClick={() => setFolded(!folded)}>
+                <span style={{ display: 'inline-flex', transform: folded ? 'rotate(180deg)' : undefined }}><Icon name="chevronDown" /></span>
+              </button>
+              <button type="button" className="icon-btn" aria-label="Close" disabled={waiting > 0 || !!large} title={waiting ? 'Wait for uploads to finish' : undefined} onClick={() => { setClosed(true); setLines([]); }}><Icon name="x" /></button>
+            </div>
+            {!folded && (
+              <>
+                {largeAsk}
+                <ul className="upload-panel-list">
+                  {lines.map((l) => (
+                    <li key={l.name}>
+                      <span className="up-name" title={l.name}>{l.name}</span>
+                      <span className={`up-state ${l.tone}`} aria-hidden>{l.tone === 'wait' ? <span className="spinner" /> : l.tone === 'ok' ? <Icon name="check" size={18} /> : <Icon name="alert" size={18} />}</span>
+                      {l.tone !== 'ok' || l.link ? <span className="up-msg small">{l.text}{l.link && <> <Link href={l.link.href}>{l.link.label}</Link></>}</span> : <span className="sr-only">{l.text}</span>}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
+        )}
+      </>
+    );
+  }
+
   return (
     <div className="stack" style={{ gap: 10 }}>
       <div
@@ -90,25 +198,10 @@ export function Upload({ shipmentId, d, onUploaded }: { shipmentId: string; d: D
           <button className="button" type="button" onClick={() => camera.current?.click()}><Icon name="camera" />Take a photo</button>
         </div>
         <span className="small muted">PDFs and photos (JPG, PNG or TIFF) both work. You can also drop a saved email (.eml or .msg): its attachments are added and the email is linked, without its text being kept.</span>
-        <label className="small" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'center' }}>
-          {d.documentType}
-          <select className="input" style={{ inlineSize: 'auto' }} value={type} onChange={(e) => setType(e.target.value)}>
-            <option value="">{d.autoDetect}</option>
-            {Object.entries(DOC_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-          </select>
-        </label>
-        <input ref={files} type="file" multiple hidden accept=".pdf,.png,.jpg,.jpeg,.tif,.tiff,.eml,.msg" onChange={(e) => { send(e.target.files); e.target.value = ''; }} />
-        <input ref={camera} type="file" hidden accept="image/*" capture="environment" onChange={(e) => { send(e.target.files); e.target.value = ''; }} />
+        {typeSelect}
+        {inputs}
       </div>
-      {large && (
-        <div className="notice" role="alert">
-          <p style={{ margin: '0 0 8px' }}><b>{large.file.name}</b> is long: {large.message}. Read it anyway?</p>
-          <div className="actions">
-            <button className="button primary" type="button" onClick={async () => { const f = large.file; setLarge(null); await sendOne(f, true); router.refresh(); }}>Read it anyway</button>
-            <button className="button" type="button" onClick={() => { add({ name: large.file.name, text: 'Not uploaded.', tone: 'need' }); setLarge(null); }}>Not now</button>
-          </div>
-        </div>
-      )}
+      {largeAsk}
       {lines.length > 0 && (
         <ul className="upload-msg" aria-live="polite" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
           {lines.map((l) => (

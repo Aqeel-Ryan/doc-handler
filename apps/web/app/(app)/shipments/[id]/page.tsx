@@ -74,6 +74,7 @@ export default async function ShipmentPage({ params }: { params: Promise<{ id: s
         <BackLink fallback="/shipments">Back</BackLink>
         <header className="jobbar">
           <h1 className="mono">{s.reference}</h1>
+          <People shipmentId={s.id} compact />
           <div className="route">
             {lane}
             {[s.mode, h.equipment].filter(Boolean).length > 0 && <> · {[s.mode, h.equipment].filter(Boolean).join(' · ')}</>}
@@ -84,12 +85,10 @@ export default async function ShipmentPage({ params }: { params: Promise<{ id: s
             {[[h.vessel, h.voyage].filter(Boolean).join(' '), etd ? `ETD ${etd}` : null].filter(Boolean).join(' · ')}
             {(s.booking_no || s.bl_no) && <div className="mono small">{[s.booking_no, s.bl_no && `B/L ${s.bl_no}`].filter(Boolean).join(' · ')}</div>}
           </div>
-        </header>
-        {(can('shipment.create') || can('shipment.archive') || can('shipment.delete')) && (
-          <div className="sactions-row">
+          {(can('shipment.create') || can('shipment.archive') || can('shipment.delete')) && (
             <ShipmentActions key={JSON.stringify(s)} s={s} documents={data.documents.length} canEdit={can('shipment.create')} can={{ archive: can('shipment.archive'), del: can('shipment.delete') }} d={d} />
-          </div>
-        )}
+          )}
+        </header>
 
         <div className="cutstrip" aria-label={d.deadlines}>
           {data.deadlines.length === 0 && <span className="muted small">{d.noDeadlines}</span>}
@@ -114,8 +113,8 @@ export default async function ShipmentPage({ params }: { params: Promise<{ id: s
             <div className="col-title">
               <h2>{d.docsReceived}</h2>
               <em>{fill(d.docsCount, { n: data.documents.length })}</em>
+              {can('document.upload') && !s.archived_at && <Upload shipmentId={s.id} d={d} variant="button" />}
             </div>
-            {can('document.upload') && !s.archived_at && <div style={{ marginBlockEnd: 10 }}><Upload shipmentId={s.id} d={d} /></div>}
             {can('finding.resolve') && retryable > 1 && (
               <div style={{ marginBlockEnd: 10 }}><RetryExtraction target={{ shipmentId: s.id }} label={fill(d.retryAll, { n: retryable })} d={d} /></div>
             )}
@@ -126,7 +125,7 @@ export default async function ShipmentPage({ params }: { params: Promise<{ id: s
             {data.documents.map((doc) => <DocCard key={doc.id} doc={doc} data={data} d={d} canReview={can('finding.resolve')} canUpload={can('document.upload')} now={now} />)}
             {data.timeline.length > 0 && (
               <details className="timeline">
-                <summary>{d.timeline}</summary>
+                <summary>{d.timeline}<span className="muted small">{data.timeline.length} event{data.timeline.length === 1 ? "" : "s"}</span></summary>
                 {data.timeline.map((e, i) => {
                   const who = actorLabel(e.actor, e.actor_name, e.actor_unverified);
                   return (
@@ -142,7 +141,21 @@ export default async function ShipmentPage({ params }: { params: Promise<{ id: s
           </section>
 
           <section className="col">
-            <People shipmentId={s.id} />
+            {open.length === 0 ? (processing ? null :
+              <div className="all-checked" role="status">No open problems: everything checked ✓</div>
+            ) : (<>
+            {open.map((f) => (
+              <div key={f.id}>
+                <FindingPanel f={f} d={d} canResolve={can('finding.resolve')} canComment={can('finding.resolve') || can('message.draft')} />
+                {!s.is_retrospective && can('message.draft') && (
+                  <DraftMessage
+                    findingId={f.id} draft={f.draft} toLabel={ownerLabel(f, d)} d={d}
+                    ctx={{ shipmentId: s.id, reference: s.reference, title: f.title, to: f.owner_contact.email ? [f.owner_contact.email] : [], mailboxId: mb?.id ?? null,
+                      sendReady, canSend: can('message.approve_send'), canDraft: can('message.draft'), saved: savedDrafts.find((x) => x.finding_id === f.id) ?? null }} />
+                )}
+              </div>
+            ))}
+            </>)}
             <div className="col-title">
               <h2>{d.shipmentRef}</h2>
               <em>{refSource(data)}</em>
@@ -179,17 +192,6 @@ export default async function ShipmentPage({ params }: { params: Promise<{ id: s
 
             <TariffSection data={data} d={d} />
 
-            {open.map((f) => (
-              <div key={f.id}>
-                <FindingPanel f={f} d={d} canResolve={can('finding.resolve')} canComment={can('finding.resolve') || can('message.draft')} />
-                {!s.is_retrospective && can('message.draft') && (
-                  <DraftMessage
-                    findingId={f.id} draft={f.draft} toLabel={ownerLabel(f, d)} d={d}
-                    ctx={{ shipmentId: s.id, reference: s.reference, title: f.title, to: f.owner_contact.email ? [f.owner_contact.email] : [], mailboxId: mb?.id ?? null,
-                      sendReady, canSend: can('message.approve_send'), canDraft: can('message.draft'), saved: savedDrafts.find((x) => x.finding_id === f.id) ?? null }} />
-                )}
-              </div>
-            ))}
             {closed.length > 0 && (
               <details className="closed-findings">
                 <summary>{fill(d.closedN, { n: closed.length })}</summary>
@@ -231,8 +233,9 @@ async function TariffSection({ data, d }: { data: ShipmentFile; d: Dict }) {
   }
 
   return (
-    <details className="summary tariff" open>
-      <summary className="summary-head"><b>{d.tariffLookup}</b><span>{d.tariffSource}</span></summary>
+    <details className="summary tariff">
+      <summary className="summary-head"><b>{d.tariffLookup}</b><span>{tariffCount([...lines.values()])}</span></summary>
+      <p className="tariff-src muted small">{d.tariffSource}</p>
       {lines.size === 0 && <div className="empty" style={{ padding: 16 }}>{d.tariffNoCodes}</div>}
       {[...lines.values()].map((x) => (
         <div key={[...x.raws].join('|')} className="tariff-line">
@@ -247,6 +250,14 @@ async function TariffSection({ data, d }: { data: ShipmentFile; d: Dict }) {
       <TariffLookupAny d={d} />
     </details>
   );
+}
+
+/** "1 code found", "2 codes · 1 not found"; shown on the closed Tariff lookup bar. */
+function tariffCount(lines: Array<{ r: TariffLookupResult | null }>): string {
+  if (!lines.length) return 'No codes yet';
+  const bad = lines.filter((x) => x.r?.status !== 'found').length;
+  const n = `${lines.length} code${lines.length === 1 ? '' : 's'}`;
+  return bad ? `${n} · ${bad} not found` : `${n} found`;
 }
 
 /** Longer than this "being read" and the reading job was probably lost; the worker also re-queues on its own. */

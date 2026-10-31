@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { apiFetch, errorText } from '@/lib/client';
 import { fmtInZone } from '@/lib/format';
 import { ROLE_NAME } from '@/lib/roles';
@@ -22,12 +22,25 @@ function how(p: PeopleData['people'][number]): string {
 }
 
 /** People on this shipment. Owner, Manager and Documentation add or remove; a Sales manager on the shipment may add. */
-export function People({ shipmentId }: { shipmentId: string }) {
+export function People({ shipmentId, compact = false }: { shipmentId: string; compact?: boolean }) {
   const router = useRouter();
   const [data, setData] = useState<PeopleData | null>(null);
   const [pick, setPick] = useState('');
   const [query, setQuery] = useState('');
   const [err, setErr] = useState<string | null>(null);
+  const pop = useRef<HTMLDetailsElement>(null);
+  // The header popover closes on a click outside it or Escape.
+  useEffect(() => {
+    if (!compact) return;
+    const close = (e: MouseEvent | KeyboardEvent) => {
+      const d = pop.current;
+      if (!d?.open) return;
+      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !d.contains(e.target as Node)) d.open = false;
+    };
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', close);
+    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', close); };
+  }, [compact]);
   const load = () => apiFetch(`/shipments/${shipmentId}/people`).then((r) => (r.ok ? r.json() : null)).then(setData);
   useEffect(() => { load(); }, [shipmentId]);
 
@@ -45,9 +58,7 @@ export function People({ shipmentId }: { shipmentId: string }) {
     await load();
     router.refresh();
   }
-  return (
-    <section className="summary" aria-labelledby="people-title" style={{ marginBlockEnd: 14 }}>
-      <div className="summary-head"><b id="people-title">People on this shipment</b><span>Everyone here can see the whole shipment</span></div>
+  const body = (
       <div className="card-pad" style={{ paddingBlock: 12 }}>
         {data.people.length === 0 ? (
           <p className="secondary" style={{ margin: 0 }}>Nobody yet. Only people who see every shipment can see this one.</p>
@@ -84,6 +95,27 @@ export function People({ shipmentId }: { shipmentId: string }) {
         )}
         {err && <p className="form-error" role="alert">{err}</p>}
       </div>
+  );
+  if (compact) {
+    const shown = data.people.slice(0, 3);
+    return (
+      <details className="people-pop" ref={pop}>
+        <summary aria-label={`People on this shipment: ${data.people.length}`} title="People on this shipment">
+          {shown.length === 0 ? <span className="avatar empty" aria-hidden><Icon name="plus" size={14} /></span>
+            : shown.map((p) => <span key={p.user_id} className="avatar" aria-hidden>{p.display_name.slice(0, 1).toUpperCase()}</span>)}
+          {data.people.length > 3 && <span className="avatar more" aria-hidden>+{data.people.length - 3}</span>}
+        </summary>
+        <div className="people-panel">
+          <div className="summary-head"><b>People on this shipment</b><span>Everyone here can see the whole shipment</span></div>
+          {body}
+        </div>
+      </details>
+    );
+  }
+  return (
+    <section className="summary" aria-labelledby="people-title" style={{ marginBlockEnd: 14 }}>
+      <div className="summary-head"><b id="people-title">People on this shipment</b><span>Everyone here can see the whole shipment</span></div>
+      {body}
     </section>
   );
 }

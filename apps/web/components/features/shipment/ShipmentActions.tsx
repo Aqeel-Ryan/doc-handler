@@ -11,7 +11,7 @@ import { ShipmentMenu, type MenuCan } from './ShipmentMenu';
 
 type S = ShipmentFile['shipment'] & { archived_at?: string | null };
 
-/** Edit (every value in place, Save and Cancel) and the "More" menu (Archive, Restore, Delete) for one shipment. */
+/** One ⋯ menu (Edit details, Archive, Restore, Delete); Edit opens every value in place with Save and Cancel. */
 export function ShipmentActions({ s, documents, canEdit, can, d }: { s: S; documents: number; canEdit: boolean; can: MenuCan; d: Dict }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
@@ -36,8 +36,8 @@ export function ShipmentActions({ s, documents, canEdit, can, d }: { s: S; docum
   return (
     <div className="sactions">
       {s.archived_at && <span className="pill">{fill(d.archivedOn, { at: fmtInZone(s.archived_at) })}</span>}
-      {!editing && canEdit && <button className="button" onClick={() => { setForm(valuesOf(s)); setEditing(true); }}>Edit</button>}
-      {!editing && <ShipmentMenu s={{ id: s.id, reference: s.reference, archived: !!s.archived_at, documents }} can={can} after="stay" />}
+      {!editing && <ShipmentMenu s={{ id: s.id, reference: s.reference, archived: !!s.archived_at, documents }} can={can} after="stay" label=""
+        onEdit={canEdit ? () => { setForm(valuesOf(s)); setEditing(true); } : undefined} />}
       {editing && (
         <form className="form-stack" style={{ inlineSize: '100%', maxInlineSize: 720 }} noValidate onSubmit={save}>
           <ShipmentFields v={form} onChange={setForm} autoFocus />
