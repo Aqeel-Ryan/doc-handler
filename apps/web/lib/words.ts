@@ -54,11 +54,16 @@ export function itemWords(i: ReviewItemData): ItemWords {
   return { kind: 'check', title: `Check ${name}`, detail: msg ?? 'Open it to see what is unresolved.' };
 }
 
-/** Where a walk started: the label of the "back" button when it ends. */
-export function backLabel(from: string | null | undefined): string {
-  if (!from || from.startsWith('/review')) return 'Back to Review';
-  if (from.startsWith('/today')) return 'Back to Today';
-  if (from.startsWith('/shipments/')) return 'Back to the shipment';
+/**
+ * The name of the page a review's Back returns to (where the review started). Only the destination: the
+ * arrow already says "back". `shipment` is the shipment of the document on screen, named by its reference.
+ */
+export function backLabel(from: string | null | undefined, shipment?: { id: string; reference: string | null | undefined }): string {
+  const path = (from ?? '').split(/[?#]/)[0]!;
+  if (!from || path.startsWith('/review')) return 'Review';
+  if (path === '/today') return 'Today';
+  if (path === '/shipments') return 'All shipments';
+  if (path.startsWith('/shipments/')) return shipment?.reference && path === `/shipments/${shipment.id}` ? shipment.reference : 'the shipment';
   return 'Back';
 }
 

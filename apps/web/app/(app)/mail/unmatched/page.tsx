@@ -1,6 +1,7 @@
 import { api } from '@/lib/api';
 import { UnmatchedRow } from '@/components/features/account/Unmatched';
 import { Card, EmptyState } from '@/components/ui';
+import { BackLink } from '@/components/layout/BackLink';
 
 /** Your recent mail that matched no shipment, read live from your mailbox (MARSA keeps only a fingerprint of each). */
 export default async function UnmatchedPage() {
@@ -10,6 +11,7 @@ export default async function UnmatchedPage() {
   ]);
   return (
     <>
+      <BackLink href="/account#mailbox">Account</BackLink>
       <div className="page-head"><h1>Unmatched mail</h1></div>
       <p className="secondary">Mail from the last 14 days with no shipment reference. Link one by hand and its attachments are added.</p>
       <Card className="card-pad">

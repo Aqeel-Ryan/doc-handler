@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import {
-  FIELD_CATALOGUE, GROUPS_V2, SCALARS_V2, shownPaths, type FieldDef, type LlmStructuredOutput, type StructureSpec,
+  FIELD_CATALOGUE, GROUPS_V2, OTHER_DETAILS_KEY, SCALARS_V2, shownPaths, type FieldDef, type LlmStructuredOutput, type StructureSpec,
 } from '@marsa/kernel';
-import { FieldValueZ } from '@marsa/platform';
+import { FieldValueZ, OTHER_DETAILS_GUIDE, OTHER_DETAILS_JSON, OtherDetailsZ } from '@marsa/platform';
 import type { FieldSpec } from '../extract/postprocess.ts';
 
 /**
@@ -10,7 +10,8 @@ import type { FieldSpec } from '../extract/postprocess.ts';
  * so a document type is only ever asked for the fields it can carry. Groups (lines, legs, containers) are lists of records.
  * Switched off by default (company_setting.extraction_v2); the v1 path in extract/run.ts is unchanged.
  */
-export const EXTRACTION_SCHEMA_VERSION_V2 = 'v2.0.0';
+// v2.1.0: every output also carries other_details (OTHER_DETAILS_KEY).
+export const EXTRACTION_SCHEMA_VERSION_V2 = 'v2.1.0';
 
 export type Variant = 'master' | 'house' | null;
 
@@ -45,6 +46,7 @@ export function extractionJsonSchemaV2(docType: string, variant: Variant = null)
       properties[path] = { type: 'array', description: def.hint, items: { type: 'object', properties: sub, required: Object.keys(sub), additionalProperties: false } };
     }
   }
+  properties[OTHER_DETAILS_KEY] = OTHER_DETAILS_JSON;
   return { type: 'object', properties, required: Object.keys(properties), additionalProperties: false };
 }
 
@@ -57,6 +59,7 @@ export function extractionValidatorV2(docType: string, variant: Variant = null):
     else if (typeof def.item === 'string') shape[path] = z.array(FieldValueZ);
     else shape[path] = z.array(z.object(Object.fromEntries(Object.keys(def.item).map((k) => [k, FieldValueZ]))).strict());
   }
+  shape[OTHER_DETAILS_KEY] = OtherDetailsZ;
   return z.object(shape).strict() as unknown as z.ZodType<LlmStructuredOutput>;
 }
 
@@ -66,7 +69,7 @@ export function fieldGuideV2(docType: string, variant: Variant = null): string {
     const d = spec.def(p);
     if (d.kind === 'list' && typeof d.item !== 'string') return `- ${p}: ${d.hint} Each item: ${Object.entries(d.item).map(([k, v]) => `${k} (${v.hint})`).join('; ')}`;
     return `- ${p}: ${d.hint}`;
-  }).join('\n');
+  }).concat(OTHER_DETAILS_GUIDE).join('\n');
 }
 
 /** Everything the LLM provider needs for a v2 read of this document type. */

@@ -8,7 +8,7 @@ export { ClaudeLlmProvider, PROMPT_VERSION, CLASSIFY_PROMPT_VERSION, type Claude
 export { ClaudeVisionReader, VISION_PROMPT_VERSION, type ClaudeVisionOptions } from './llm/claude-vision.ts';
 export { CassetteLlmProvider, CassetteMissing, CassetteVisionReader, type LlmMode } from './llm/cassette.ts';
 export { visionImages } from './llm/vision-images.ts';
-export { FieldValueZ } from './llm/llm-schema.ts';
+export { FieldValueZ, OTHER_DETAILS_GUIDE, OTHER_DETAILS_JSON, OtherDetailsZ, extractionJsonSchema, extractionValidator, fieldGuide } from './llm/llm-schema.ts';
 export { ImageOcr, OcrCassetteMissing, type OcrMode } from './ocr/image-ocr.ts';
 export { RoutingOcr } from './ocr/routing-ocr.ts';
 export { PdfTextLayerOcr, renderLayoutForModel } from './ocr/pdf-text-layer.ts';

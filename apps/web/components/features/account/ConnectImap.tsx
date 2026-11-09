@@ -201,7 +201,7 @@ function AppPassword({ optional }: { optional: boolean }) {
       <div style={{ position: 'relative' }}>
         <input id="app_password" className="input" name="app_password" type={show ? 'text' : 'password'} autoComplete="off" spellCheck={false}
           placeholder={optional ? 'Leave empty to keep the saved one' : undefined} aria-describedby="app-password-hint" style={{ paddingInlineEnd: 84 }} />
-        <button type="button" className="button link" onClick={() => setShow(!show)} aria-pressed={show}
+        <button type="button" className="button field-toggle" onClick={() => setShow(!show)} aria-pressed={show}
           style={{ position: 'absolute', insetInlineEnd: 6, insetBlockStart: 0, minBlockSize: 44 }}>{show ? 'Hide' : 'Show'}</button>
       </div>
       <span id="app-password-hint" className="hint-text">Stored encrypted. MARSA never shows it again.</span>

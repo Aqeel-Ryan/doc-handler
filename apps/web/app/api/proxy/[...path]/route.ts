@@ -1,4 +1,5 @@
 import { type NextRequest } from 'next/server';
+import { publicOrigin } from '../../../../lib/public-origin';
 
 /**
  * Browser -> API proxy. Forwards the session cookie and the CSRF header; passes Set-Cookie back.
@@ -9,7 +10,9 @@ async function forward(req: NextRequest, ctx: { params: Promise<{ path: string[]
   const { path } = await ctx.params;
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     const origin = req.headers.get('origin');
-    if (origin && origin !== req.nextUrl.origin) return Response.json({ message: 'Cross-site request refused.' }, { status: 403 });
+    // TRUSTED_ORIGINS: extra comma-separated origins allowed to make changes (e.g. a dev tunnel URL).
+    const trusted = (process.env.TRUSTED_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+    if (origin && origin !== req.nextUrl.origin && origin !== publicOrigin(req) && !trusted.includes(origin)) return Response.json({ message: 'Cross-site request refused.' }, { status: 403 });
   }
   const url = `${process.env.API_URL ?? 'http://localhost:4000'}/${path.map(encodeURIComponent).join('/')}${req.nextUrl.search}`;
   const headers: Record<string, string> = {};

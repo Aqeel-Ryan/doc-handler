@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { DOC_FIELDS, FIELD_CATALOGUE, type DocType, type FieldDef, type LlmStructuredOutput } from '@marsa/kernel';
+import { DOC_FIELDS, FIELD_CATALOGUE, OTHER_DETAILS_KEY, type DocType, type FieldDef, type LlmStructuredOutput } from '@marsa/kernel';
 
 /**
  * Builds the strict JSON Schema for one document type from the field catalogue, plus the
@@ -25,6 +25,27 @@ export const FieldValueZ = z.object({
   block_ids: z.array(z.string()),
   confidence: z.enum(['certain', 'likely', 'unsure']),
 }).strict();
+
+/**
+ * The catch-all list every extraction also returns (OTHER_DETAILS_KEY): whatever else is printed on the
+ * document, so no information is lost because the catalogue has no field for it yet. Shared by v1 and v2.
+ * No model confidence: these values are shown, never gated, and grounding is checked in code.
+ */
+export const OTHER_DETAILS_GUIDE = `- ${OTHER_DETAILS_KEY}: every other piece of information printed on this document that none of the fields above holds, so nothing on the document is lost. One entry per value. label: the document's own label for the value, copied verbatim; for an unlabelled value, two to four words saying what it is. value: copied verbatim, the same rules as every field. block_ids: the blocks the value is copied from. Include references, dates, parties and their contact details, places, cargo facts, rates, charges, totals, payment terms, validity and service terms. Leave out: values already returned in a field above, long legal or general terms-and-conditions text, page numbers, and text that repeats on every page (give it once). At most 80 entries.`;
+
+export const OTHER_DETAILS_JSON = {
+  type: 'array',
+  description: 'Every other value printed on the document that no field above holds.',
+  items: {
+    type: 'object',
+    properties: { label: { type: 'string' }, value: { type: 'string' }, block_ids: { type: 'array', items: { type: 'string' } } },
+    required: ['label', 'value', 'block_ids'],
+    additionalProperties: false,
+  },
+} as const;
+
+/** Optional in the validator: a response without the list still validates (it simply has no other details). */
+export const OtherDetailsZ = z.array(z.object({ label: z.string(), value: z.string().nullable(), block_ids: z.array(z.string()) }).strict()).optional();
 
 /** Maps every `value: ""` in a structured-output response back to `value: null`. */
 export function emptyToNull(x: unknown): unknown {
@@ -57,6 +78,7 @@ export function extractionJsonSchema(docType: DocType): Record<string, unknown> 
       };
     }
   }
+  properties[OTHER_DETAILS_KEY] = OTHER_DETAILS_JSON;
   return { type: 'object', properties, required: Object.keys(properties), additionalProperties: false };
 }
 
@@ -68,6 +90,7 @@ export function extractionValidator(docType: DocType): z.ZodType<LlmStructuredOu
     else if (typeof def.item === 'string') shape[path] = z.array(FieldValueZ);
     else shape[path] = z.array(z.object(Object.fromEntries(Object.keys(def.item).map((k) => [k, FieldValueZ]))).strict());
   }
+  shape[OTHER_DETAILS_KEY] = OtherDetailsZ;
   return z.object(shape).strict() as unknown as z.ZodType<LlmStructuredOutput>;
 }
 
@@ -80,5 +103,6 @@ export function fieldGuide(docType: DocType): string {
       }
       return `- ${p}: ${d.hint}`;
     })
+    .concat(OTHER_DETAILS_GUIDE)
     .join('\n');
 }

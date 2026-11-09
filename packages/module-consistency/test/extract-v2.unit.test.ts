@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CATALOGUE, GROUPS_V2, missingExpected, presenceOf } from '@marsa/kernel';
+import { CATALOGUE, GROUPS_V2, OTHER_DETAILS_KEY, missingExpected, presenceOf } from '@marsa/kernel';
 import { postprocessWith } from '../src/extract/postprocess.ts';
 import { extractionJsonSchemaV2, extractionValidatorV2, fieldGuideV2, v2Spec } from '../src/extract-v2/spec.ts';
 import { containersOf, legsOf, linesOf, parseNumber } from '../src/extract-v2/model.ts';
@@ -14,7 +14,9 @@ describe('catalogue filtering: a document is only asked for what it can carry', 
   it('the model schema has exactly the catalogue fields of that document type', () => {
     for (const t of ['commercial_invoice', 'packing_list', 'final_bill_of_lading', 'arrival_notice', 'delivery_order', 'certificate_of_origin', 'booking_confirmation'] as const) {
       const props = Object.keys((extractionJsonSchemaV2(t) as { properties: object }).properties);
-      expect(props.sort()).toEqual([...CATALOGUE[t].expected, ...CATALOGUE[t].optional].sort());
+      // plus the catch-all list every extraction returns, which is never a field
+      expect(props.filter((p) => p !== OTHER_DETAILS_KEY).sort()).toEqual([...CATALOGUE[t].expected, ...CATALOGUE[t].optional].sort());
+      expect(props).toContain(OTHER_DETAILS_KEY);
     }
   });
   it('a field of another document type never reaches the schema, the guide or the validator', () => {

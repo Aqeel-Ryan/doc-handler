@@ -132,19 +132,22 @@ const browser = await chromium.launch({ channel: 'chrome', headless: true });
   check('U4 Save and next moves to the next item ("Item 2 of 2"), the same item does not restart', /Item 2 of 2/.test(bar3) && page.url() !== firstUrl, bar3.replace(/\n+/g, ' | '));
   check('U9 a short confirmation is shown, no full reload page', true);
   check('the finished item has nothing open (never comes back)', one(`select count(*) from review_task where document_id = '${s.inv}' and state = 'open'`) === '0');
-  // Back returns to the previous item
-  await page.getByRole('link', { name: /Back$/ }).click();
+  // Back leaves the review for where it started (never the previous item); earlier items are in the progress bar
+  const back = page.locator('.review-head .back-link');
+  const backText = (await back.innerText()).trim();
+  check('U4 Back names where the review started ("Review")', backText === 'Review', backText);
+  check('U4 Back goes to where the review started, not the previous item', (await back.getAttribute('href')) === `/review?shipment=${s.sid}`, (await back.getAttribute('href')) ?? '');
+  await page.locator('.review-head a.seg.go').first().click();
   await page.waitForURL(/\/review\/[0-9a-f-]{36}/);
-  check('U4 Back returns to the previous item', page.url().includes(s.inv));
-  await page.goBack().catch(() => {});
+  check('U4 the progress bar returns to the previous item', page.url().includes(s.inv));
   await page.goto(`${base}/review/${s.pl}?scope=shipment&sid=${s.sid}&seen=${s.inv}&from=${encodeURIComponent(`/review?shipment=${s.sid}`)}`);
   await settle(page);
   await page.getByRole('button', { name: 'Skip item' }).click();
-  await page.waitForURL(/\/review\/done/, { timeout: 30_000 });
-  const done = await page.locator('main').innerText();
-  check('U4 summary: "1 items reviewed, 1 skipped"', /1 item reviewed, 1 skipped/.test(done), done.replace(/\n+/g, ' | ').slice(0, 120));
+  await page.waitForURL((u) => u.pathname === '/review' && u.searchParams.get('shipment') === s.sid, { timeout: 30_000 });
+  const done = await flash(page);
+  check('U4 summary: "1 item reviewed, 1 skipped"', /1 item reviewed, 1 skipped/.test(done), done.replace(/\n+/g, ' | ').slice(0, 120));
   await shot(page, 'review-done', 1360);
-  check('U4 summary has a button back to where the user came from', await page.getByRole('link', { name: /Back to Review/ }).count() === 1);
+  check('U4 finishing returns to where the review started', new URL(page.url()).pathname === '/review');
   // U6: the HS code of 3 digits was confirmed and is now a problem on the shipment
   let title = '';
   for (let i = 0; i < 30 && !title; i++) { title = one(`select title from finding where shipment_id = '${s.sid}' and rule_id = 'R9.hs_code_format' and state = 'open'`); if (!title) await page.waitForTimeout(2000); }
@@ -155,7 +158,8 @@ const browser = await chromium.launch({ channel: 'chrome', headless: true });
   // Today card for the skipped item
   await page.goto(`${base}/today`, { waitUntil: 'networkidle' });
   const today = await page.locator('main').innerText();
-  check('U3 Today card: document, what is unresolved, one primary action "Review"', /Confirm 1 value on Packing list/.test(today) && /Gross weight/.test(today));
+  const todayRow = page.locator('ul[aria-labelledby="needs-you"] .waiting-row', { hasText: refR });
+  check('U3 Today row: one row per shipment, naming what is unresolved, with "Review"', (await todayRow.count()) === 1 && /Confirm 1 value on Packing list/.test(today) && (await todayRow.getByRole('link', { name: 'Review', exact: true }).count()) === 1);
   await ctx.close();
 }
 
@@ -182,7 +186,7 @@ for (const [when, expect_, label] of [['11:59:50', ['Good morning', 'Good aftern
   const zone = await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
   check('U3 the browser time zone is saved to the profile', one(`select timezone from app_user where email = 'sales.a@marsa.local'`) === zone, zone);
   const t = await page.locator('main').innerText();
-  check('U3 third group is "Clear today" with its subtitle and pill', /Clear today/.test(t) && /Shipments updated today with no open problems/.test(t) && /\d+ clear today/.test(t));
+  check('U3 third group is "Completed" with its subtitle and pill', /Completed/.test(t) && /Shipments updated today with no open problems/.test(t) && /\d+ completed/.test(t));
   // a quiet shipment updated today appears; an old one does not
   const quiet = `MARSA-UI-${stamp}-Q`;
   const old = `MARSA-UI-${stamp}-OLD`;
@@ -191,7 +195,7 @@ for (const [when, expect_, label] of [['11:59:50', ['Good morning', 'Good aftern
   pg(`insert into shipment_participant (tenant_id, shipment_id, user_id, source, added_by) values ('${TENANT}', '${oldId}', (select id from app_user where email = 'sales.a@marsa.local'), 'creator', 'system:ui-check')`);
   await page.goto(`${base}/today`, { waitUntil: 'networkidle' });
   const t2 = await page.locator('main').innerText();
-  check('U3 Clear today lists a shipment updated today with no problems, not an older quiet one', t2.includes(quiet) && !t2.includes(old));
+  check('U3 Completed lists a shipment updated today with no problems, not an older quiet one', t2.includes(quiet) && !t2.includes(old));
   // tour box
   check('U3 the tour box shows with a close button', (await page.locator('.tour-box').count()) === 1 && (await page.getByRole('button', { name: 'Close this box' }).count()) === 1);
   await page.getByRole('button', { name: 'Close this box' }).click();
@@ -327,7 +331,7 @@ for (const [when, expect_, label] of [['11:59:50', ['Good morning', 'Good aftern
   check('U5 Copy puts the text on the clipboard', /Weights differ|packing list|176/i.test(await page.evaluate(() => navigator.clipboard.readText()).catch(() => '')));
   check('U5 Copy records "Copied" in the timeline', one(`select count(*) from audit_entry where action = 'draft.copied' and entity_id = '${fid2}'`) === '1');
   await page.goto(`${base}/today`, { waitUntil: 'networkidle' });
-  check('U1/U5 Copy moves it to Waiting on others: "You copied this message on <date>. The problem is still open."', /You copied this message on \d{1,2} \w{3} \d{4}\. The problem is still open\./.test(await page.locator('main').innerText()));
+  check('U1/U5 Copy moves it to Pending: "You copied this message on <date>. The problem is still open."', /You copied this message on \d{1,2} \w{3} \d{4}\. The problem is still open\./.test(await page.locator('main').innerText()));
   await ctx.close();
 }
 

@@ -1,5 +1,5 @@
-import Link from 'next/link';
 import { api, me as getMe } from '@/lib/api';
+import { ShipmentListTabs } from '@/components/features/shipment/ShipmentListTabs';
 import { fmtDay } from '@/lib/format';
 import { RestoreButton } from '@/components/features/shipment/RestoreButton';
 import { Card, EmptyState } from '@/components/ui';
@@ -11,10 +11,11 @@ export default async function RecentlyDeleted() {
   const [rows, me] = await Promise.all([api<Deleted[]>('/shipments-deleted'), getMe()]);
   const tz = me?.user?.timezone ?? 'Asia/Qatar';
   const seesAll = me?.user?.role === 'owner' || me?.user?.role === 'manager';
+  const seesAllShipments = !me?.user || me.user.shipment_scope === 'all';
   return (
     <>
-      <p><Link href="/shipments">← All shipments</Link></p>
       <div className="page-head"><h1>Recently deleted</h1></div>
+      <ShipmentListTabs current="deleted" seesAll={seesAllShipments} />
       <p className="secondary">Deleted shipments stay here for 30 days, then they are removed for good. {seesAll ? 'You see every deleted shipment.' : 'You see the shipments you deleted.'} Deleting overrides the retention period.</p>
       {rows.length === 0 ? (
         <Card><EmptyState title="Nothing was deleted in the last 30 days." icon="trash" /></Card>

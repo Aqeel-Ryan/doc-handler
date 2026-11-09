@@ -5,7 +5,7 @@ import {
 } from '@marsa/kernel';
 import type { Deps } from '../deps.ts';
 import { classifyDocument, classifyHeuristic, type ClassificationReport } from './classify.ts';
-import { gate, postprocess, postprocessWith, type FieldCandidate } from './postprocess.ts';
+import { gate, otherDetails, postprocess, postprocessWith, type FieldCandidate } from './postprocess.ts';
 import { EXTRACTION_SCHEMA_VERSION_V2, v2Spec, v2StructureSpec } from '../extract-v2/spec.ts';
 import { applyToShipment, type AppliedField } from './apply.ts';
 import { documentVerifiers, fieldVerifiers } from '../verify/tier-a.ts';
@@ -202,10 +202,13 @@ async function runPipeline(deps: Deps, tenantId: string, documentVersionId: stri
   }
 
   const candidates = useV2 ? postprocessWith(v2Spec(dt), layout, output) : postprocess(dt, layout, output);
+  // Everything else printed on the document, for people to read: never a field, never reconciled.
+  const other = otherDetails(layout, output, candidates);
   const dual = layout.source === 'ocr' ? await clock.time('vision_s', () => dualRead(deps, bytes, loaded.mime_type, dt, candidates)) : null;
 
   await withTenant(deps.db, tenantId, async (tx) => {
     const fieldIds = await persistFields(tx, documentVersionId, extractionId, candidates);
+    await tx.query(`UPDATE document_version SET other_details = $2 WHERE id = $1`, [documentVersionId, JSON.stringify(other.details)]);
     const ctx = await shipmentContext(tx, tenantId, loaded.shipment_id, deps.now());
     const cannotVerifyCritical = await clock.time('validators_s', () => runVerifiers(tx, deps, dt, documentVersionId, ctx));
 
@@ -254,7 +257,8 @@ async function runPipeline(deps: Deps, tenantId: string, documentVersionId: stri
     await refreshReplacementProposal(tx, loaded.doc_id); // the number and type are known now
     await audit(tx, {
       actor: 'system:extract', action: 'document.extracted', entity: 'document', entityId: loaded.doc_id,
-      data: { docType: pendingSubtype ? null : dt, family: pendingSubtype?.family ?? null, versionId: documentVersionId, fields: fieldIds.size, cached: !!cached, status, source: layout.source, provider: layout.provider, dualRead: dual },
+      data: { docType: pendingSubtype ? null : dt, family: pendingSubtype?.family ?? null, versionId: documentVersionId, fields: fieldIds.size, cached: !!cached, status, source: layout.source, provider: layout.provider, dualRead: dual,
+        otherDetails: { kept: other.details.length, dropped: other.dropped } },
     });
   });
 

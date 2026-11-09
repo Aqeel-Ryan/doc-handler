@@ -9,7 +9,7 @@ How MARSA's screens talk. Every user-facing string follows these rules; the tabl
 3. **The document is the label.** Type and number first; the file name is small and muted.
 4. **Freight words are fine** (B/L, HS code, consignee, POL, POD). Internal words stay out of the UI: OCR, extraction, confidence, tenant, finding. (Where an internal value is useful to an expert it sits behind "Show details".)
 5. **Sentence case, no exclamation marks, dates as 14 Oct 2026, buttons are verbs.**
-6. **Same place every time.** The primary action is first in a row of actions on a page and last (right) in a dialog; "Back" is top left; every action ends with a short confirmation on the next screen, not a reload.
+6. **Same place every time.** The primary action is first in a row of actions on a page and last (right) in a dialog; "Back" is top left, names where it goes, and goes up to the page's parent (or to where a review started), never back through browser history; every action ends with a short confirmation on the next screen, not a reload.
 
 Wording for review items lives in `apps/web/lib/words.ts` (`itemWords`, `docName`); for stored reasons in `apps/web/lib/format.ts` (`reasonText`); for audit actions in `apps/web/lib/audit-labels.ts`. The stored text in the database is unchanged.
 
@@ -24,7 +24,7 @@ Wording for review items lives in `apps/web/lib/words.ts` (`itemWords`, `docName
 | Today | Message ready for your OK | Message ready to send |
 | Today (home.ts) | <You> sent a message on 14 Oct. No reply yet. | Sent on 14 Oct 2026. No reply yet. |
 | Today (home.ts) | <You> approved a message on 14 Oct. The problem is still open. | You copied this message on 14 Oct 2026. The problem is still open. |
-| Today | No open problems (third group, every quiet shipment) / N with no open problems | Clear today · Shipments updated today with no open problems · N clear today |
+| Today | No open problems (third group, every quiet shipment) / N with no open problems | Completed · Shipments updated today with no open problems · N completed |
 | Today | Look at it | Open |
 | Today | Ask the <role> to fix it | Message the <role> |
 | Today | Check it | Review |

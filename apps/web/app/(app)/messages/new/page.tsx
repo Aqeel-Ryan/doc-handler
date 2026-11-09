@@ -3,7 +3,7 @@ import { api } from '@/lib/api';
 import { safeFrom } from '@/lib/words';
 import { Compose, type ComposeData } from '@/components/features/send/Compose';
 import { Card, Icon } from '@/components/ui';
-import Link from 'next/link';
+import { BackLink } from '@/components/layout/BackLink';
 
 /** Edit and send one message. Nothing goes out until Send is pressed in the confirmation dialog. */
 export default async function NewMessage({ searchParams }: { searchParams: Promise<{ finding?: string; from?: string }> }) {
@@ -17,7 +17,7 @@ export default async function NewMessage({ searchParams }: { searchParams: Promi
   const back = safeFrom(from, `/shipments/${c.shipment_id}#draft-${c.finding_id}`);
   return (
     <>
-      <p><Link href={back}>← Back to {c.reference}</Link></p>
+      <BackLink href={back}>{c.reference}</BackLink>
       <div className="page-head"><h1>Message</h1></div>
       <p className="secondary">{c.reference} · {c.title}</p>
       <Card className="card-pad" style={{ maxInlineSize: 760 }}><Compose c={c} back={back} /></Card>

@@ -93,5 +93,5 @@ Types marked *not reviewed* keep their current field list as Optional only; noth
 ## Quotation (not reviewed)
 
 - Expected: none set
-- Optional: Document no., Issue date, Consignee, HS codes
+- Optional: Document no., Issue date, Consignee, Place of receipt, Port of loading, Port of discharge, Place of delivery, Incoterm, Packages, Package type, Gross weight, Measurement, Goods description, HS codes, Charges currency, Charges total, Charge lines
 

@@ -9,7 +9,7 @@ export function PasswordInput({ name, label, autoComplete, placeholder, describe
       <div style={{ position: 'relative' }}>
         <input id={name} className="input" name={name} type={show ? 'text' : 'password'} autoComplete={autoComplete} placeholder={placeholder} required
           aria-describedby={describedBy} style={{ paddingInlineEnd: 84 }} />
-        <button type="button" className="button link" onClick={() => setShow(!show)} aria-pressed={show}
+        <button type="button" className="button field-toggle" onClick={() => setShow(!show)} aria-pressed={show}
           style={{ position: 'absolute', insetInlineEnd: 6, insetBlockStart: 0, minBlockSize: 44 }}>{show ? 'Hide' : 'Show'}</button>
       </div>
     </div>

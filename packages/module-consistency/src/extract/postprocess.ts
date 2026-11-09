@@ -1,7 +1,7 @@
 import {
-  DOC_FIELDS, FIELD_CATALOGUE, inferDateOrder, isCriticalPath, normaliseValue, collapseWhitespace,
+  DOC_FIELDS, FIELD_CATALOGUE, OTHER_DETAILS_KEY, inferDateOrder, isCriticalPath, normaliseValue, collapseWhitespace,
   type BBox, type DocType, type FieldDef, type FieldType, type LayoutBlock, type LayoutDoc, type LlmFieldValue,
-  type LlmStructuredOutput, type NormalisedValue,
+  type LlmOtherDetail, type LlmStructuredOutput, type NormalisedValue,
 } from '@marsa/kernel';
 
 /**
@@ -134,6 +134,71 @@ export function postprocessWith(spec: FieldSpec, layout: LayoutDoc, output: LlmS
       critical: isCriticalPath(f.path),
     };
   });
+}
+
+/**
+ * A fact printed on the document that no catalogue field holds, as stored on document_version.other_details and
+ * shown in Review. Display-only: never reconciled, verified or gated, so there is no confidence to carry.
+ */
+export interface OtherDetail {
+  label: string;
+  value: string;
+  page: number | null;
+  bbox: BBox | null;
+  block_ids: string[];
+  /** OCR engine confidence was low on a cited block (scans only). */
+  low_ocr?: true;
+}
+
+export interface OtherDetailsResult {
+  details: OtherDetail[];
+  /** What was left out and why, for the audit trail: a high `ungrounded` count means the model is inventing. */
+  dropped: { ungrounded: number; duplicate: number; over_cap: number };
+}
+
+export const MAX_OTHER_DETAILS = 80;
+
+/**
+ * The model's other_details, kept only when grounded the same way a field is (every cited block exists and the
+ * value is in them verbatim); an ungrounded value is dropped, not shown at confidence 0, because nothing
+ * downstream would ever check it. Also dropped: a detail that only repeats the blocks of a grounded field
+ * (the same fact twice), and a repeat of a label and value already kept (headers printed on every page).
+ */
+export function otherDetails(layout: LayoutDoc, output: LlmStructuredOutput, fields: Array<Pick<FieldCandidate, 'blockIds' | 'confidence'>>): OtherDetailsResult {
+  const dropped = { ungrounded: 0, duplicate: 0, over_cap: 0 };
+  const list = output[OTHER_DETAILS_KEY];
+  if (!Array.isArray(list)) return { details: [], dropped };
+  const blocks = new Map<string, LayoutBlock>();
+  for (const p of layout.pages) for (const b of p.blocks) blocks.set(b.id, b);
+  const taken = new Set(fields.filter((f) => f.confidence > 0).flatMap((f) => f.blockIds));
+  const seen = new Set<string>();
+  const details: OtherDetail[] = [];
+  for (const d of list as LlmOtherDetail[]) {
+    const value = collapseWhitespace(d.value ?? '');
+    if (!value) continue;
+    const cited = (d.block_ids ?? []).map((id) => blocks.get(id));
+    if (cited.length === 0 || cited.some((b) => !b) || !squash(cited.map((b) => b!.text).join(' ')).includes(squash(value))) {
+      dropped.ungrounded++;
+      continue;
+    }
+    const label = collapseWhitespace(d.label ?? '').replace(/[\s:]+$/, '').slice(0, 80) || 'Detail';
+    const key = `${squash(label)}\u241e${squash(value)}`;
+    if (d.block_ids.every((id) => taken.has(id)) || seen.has(key)) {
+      dropped.duplicate++;
+      continue;
+    }
+    if (details.length >= MAX_OTHER_DETAILS) {
+      dropped.over_cap++;
+      continue;
+    }
+    seen.add(key);
+    const src = cited as LayoutBlock[];
+    details.push({
+      label, value, page: src[0]!.page, bbox: union(src.map((b) => b.bbox)), block_ids: d.block_ids,
+      ...(src.some((b) => b.conf !== undefined && b.conf < OCR_LOW_CONFIDENCE) ? { low_ocr: true as const } : {}),
+    });
+  }
+  return { details, dropped };
 }
 
 function isDayMonthAmbiguous(raw: string): boolean {

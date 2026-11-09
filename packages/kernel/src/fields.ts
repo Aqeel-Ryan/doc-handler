@@ -89,7 +89,7 @@ export const FIELD_CATALOGUE = {
     'TOTAL gross weight of the cargo, verbatim with unit, e.g. "171.000 KGS".', true),
   'cargo.net_weight_kg': s('cargo.net_weight_kg', 'weight_kg', 'Net weight', 'TOTAL net weight, verbatim with unit.'),
   'cargo.volume_cbm': s('cargo.volume_cbm', 'volume_cbm', 'Measurement',
-    'TOTAL measurement / volume, verbatim with unit, e.g. "2.141 CBM". Not an estimate from a quotation.'),
+    'TOTAL measurement / volume, verbatim with unit, e.g. "2.141 CBM". Not a chargeable or volumetric weight.'),
   'cargo.goods_description': s('cargo.goods_description', 'text', 'Goods description', 'Summary description of goods as declared.'),
   'cargo.hs_codes': {
     kind: 'list', path: 'cargo.hs_codes', label: 'HS codes', critical: true,
@@ -143,7 +143,13 @@ const VOYAGE: FieldPath[] = ['routing.vessel', 'routing.voyage', 'routing.imo', 
 
 /** Which fields each document type carries. Bump EXTRACTION_SCHEMA_VERSION when this changes. */
 export const DOC_FIELDS: Record<DocType, FieldPath[]> = {
-  quotation: ['refs.document_no', 'dates.issue_date', 'parties.consignee_name', 'cargo.hs_codes'],
+  // A quotation is never reconciled (no rule lists it): its cargo figures are the customer's estimate, read so the
+  // quote can be checked and compared by a person, not to raise findings.
+  quotation: [
+    'refs.document_no', 'dates.issue_date', 'parties.consignee_name', 'routing.place_of_receipt', 'routing.pol', 'routing.pod',
+    'routing.place_of_delivery', 'commercial.incoterm', ...CARGO_TOTALS, 'cargo.goods_description', 'cargo.hs_codes',
+    'charges.currency', 'charges.total_amount', 'charges.lines',
+  ],
   booking_confirmation: [
     'refs.booking_no', ...PARTIES, 'parties.notify_name', ...VOYAGE, 'routing.scac', 'routing.place_of_receipt',
     'routing.etd', 'routing.eta_pod', 'cutoffs.si', 'cutoffs.vgm', 'cutoffs.cargo', 'cutoffs.timezone_note',
@@ -200,7 +206,8 @@ export const DOC_FIELDS: Record<DocType, FieldPath[]> = {
   proof_of_delivery: ['refs.document_no', 'dates.issue_date', 'parties.consignee_name', 'cargo.package_count', 'cargo.package_type', 'cargo.gross_weight_kg'],
 };
 
-export const EXTRACTION_SCHEMA_VERSION = 'v1.0.0';
+// v1.1.0: every output also carries other_details (OTHER_DETAILS_KEY); quotation reads routing, cargo and charges.
+export const EXTRACTION_SCHEMA_VERSION = 'v1.1.0';
 
 /** Critical fields gate auto-apply (SPEC §5.2): all must reach 0.95 or the document goes to review. */
 export function isCriticalPath(path: string): boolean {

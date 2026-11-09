@@ -11,6 +11,7 @@ import type { ReviewItemData } from '@/lib/types';
 import { itemHref, scopeQuery, type Walk } from '@/lib/walk';
 import { withMsg } from '@/lib/flash';
 import { SegmentedBar, ValuesBar, segmentStates } from './ReviewProgress';
+import { BackLink } from '@/components/layout/BackLink';
 import { GroupTable, type GroupBlock, type GroupDef } from '../review/GroupTable';
 import { JobSteps, type JobStep } from '../review/JobSteps';
 import { ProblemsStep, type DocProblem } from '../review/ProblemsStep';
@@ -33,6 +34,8 @@ interface Data {
   document: { id: string; mime_type?: string | null; doc_type: string | null; doc_family: string | null; status: string; filename: string; shipment_id: string; shipment_reference: string; page_count: number | null;
     stage_timings: (Record<string, number | null> & { extract_cached?: boolean | null; ocr_source?: string | null }) | null };
   fields: Field[];
+  /** Everything else printed on the document that no field holds: read-only, never checked against other documents. */
+  details?: OtherDetail[];
   tasks: Array<{ id: string; kind: string; reason: { message?: string; fields?: Array<{ path: string }>; detected?: string; declared?: string } & SubtypeTask['reason'] }>;
   expected: string[];
   catalogue?: { version: 'v1' | 'v2'; missing: string[]; labels?: Record<string, string>; read: boolean; groups: Record<string, GroupDef> };
@@ -40,6 +43,7 @@ interface Data {
   labels?: Record<string, string>;
 }
 type Decision = { confirmed: boolean; value?: string | null; wrong?: boolean };
+interface OtherDetail { label: string; value: string; page: number | null; bbox: BBox | null; low_ocr?: true }
 const GROUP_RE = /^(commercial\.lines|packing\.lines|routing\.legs|cargo\.containers)\[(\d+)\]\.([a-z_]+)$/;
 
 const STATUS_WORD: Record<string, string> = {
@@ -88,6 +92,13 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
     : fields.filter((f) => f.id && f.confidence < THRESHOLD).map((f) => f.path)), [item, fields]);
   const firstAttention = Math.max(0, fields.findIndex((f) => f.id === focusField || attention.has(f.path)));
   const [active, setActive] = useState(firstAttention);
+  // Other details: open from the start when nothing needs a decision (then they are what there is to read).
+  const details = data.details ?? [];
+  const [showOther, setShowOther] = useState(() => attention.size === 0);
+  /** The other detail shown on the document, until a value row is chosen again. */
+  const [detailAt, setDetailAt] = useState<number | null>(null);
+  useEffect(() => { setDetailAt(null); }, [active]);
+  const detail = detailAt === null ? null : details[detailAt] ?? null;
   // Expected values the document does not have and nobody has to enter: folded away under one line.
   const notFound = (f: Field) => f.id === null && !attention.has(f.path);
   const notFoundCount = fields.filter(notFound).length;
@@ -333,8 +344,8 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
         ref={(el) => { rows.current[i] = el; }}
         tabIndex={isAttn && !compact ? 0 : -1}
         onFocus={() => { if (isAttn) setActive(i); }}
-        className={`frow ${i === active ? 'active' : ''} ${low ? 'low' : ''} ${dec ? 'done' : ''} ${skipped[f.path] && !dec ? 'skipped' : ''} ${f.notOnDocument ? 'absent' : ''} ${fieldErr?.path === f.path ? 'error' : ''}`}
-        onClick={() => setActive(i)}
+        className={`frow ${i === active && !detail ? 'active' : ''} ${low ? 'low' : ''} ${dec ? 'done' : ''} ${skipped[f.path] && !dec ? 'skipped' : ''} ${f.notOnDocument ? 'absent' : ''} ${fieldErr?.path === f.path ? 'error' : ''}`}
+        onClick={() => { setActive(i); setDetailAt(null); }}
       >
         <div>
           <div className="label">{f.label} {f.is_critical && <span className="req" title="Important: checked against the other documents" aria-label="important">*</span>} {f.page ? <span className="muted">· page {f.page}</span> : null} {showDetails && <span className="mono muted">{f.path}</span>}</div>
@@ -398,7 +409,7 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
     <>
       {review && (
         <div className="review-head">
-          <Link className="back-link" href={review.back.href}>{`← ${review.back.label === 'Back to Review' ? 'Review' : review.back.label}`}</Link>
+          <BackLink href={review.back.href}>{review.back.label}</BackLink>
           <SegmentedBar
             states={segmentStates(review.walk.seen, review.walk.skip, review.index, review.total)} index={review.index} Link={SegLink}
             hrefs={review.walk.seen.slice(0, review.index - 1).map((id, i) => itemHref(id, { ...review.walk, seen: review.walk.seen.slice(0, i), skip: review.walk.skip.filter((x) => x !== id) }))}
@@ -410,7 +421,7 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
       {reading && <p className="notice info" role="status">MARSA is still reading this document. Its values appear here in a moment; no need to type them in.</p>}
       <div className="page-head">
         <h1>{docTitle}{docNo ? ` ${docNo}` : ''}</h1>
-        <a className="muted" href={`/shipments/${data.document.shipment_id}`}>{data.document.shipment_reference}</a>
+        <Link className="muted" href={`/shipments/${data.document.shipment_id}`}>{data.document.shipment_reference}</Link>
         <span className="mono small muted">{data.document.filename}</span>
         <span className={`pill ${data.document.status}`}>{STATUS_WORD[data.document.status] ?? data.document.status}</span>
         <label className="small" style={{ display: 'inline-flex', gap: 8, alignItems: 'center', minBlockSize: 44, marginInlineStart: 'auto' }}>
@@ -447,7 +458,7 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
         </div>
       )}
       <div className="workbench">
-        <PdfViewer url={fileUrl} page={cur?.page ?? 1} bbox={cur?.bbox ?? null} mime={data.document.mime_type} filename={data.document.filename} />
+        <PdfViewer url={fileUrl} page={detail?.page ?? cur?.page ?? 1} bbox={detail ? detail.bbox : cur?.bbox ?? null} mime={data.document.mime_type} filename={data.document.filename} />
         <div className="workbench-side">
           {aside}
           {phase === 'problems' && (
@@ -512,6 +523,23 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
               if (notFound(f) && !showNotFound) return toggle || null;
               return <Fragment key={f.path}>{toggle}{valueRow(f, blk.i)}</Fragment>;
             })}
+            {details.length > 0 && (
+              <>
+                <button type="button" className="not-found-toggle" aria-expanded={showOther} onClick={() => setShowOther((v) => !v)}>
+                  <span aria-hidden>{showOther ? '▾' : '▸'}</span> Other details on this document ({details.length})
+                  <span className="small muted">{showOther ? 'Hide' : 'Show'}</span>
+                </button>
+                {showOther && details.map((x, k) => (
+                  <button key={k} type="button" className={`frow detail ${detailAt === k ? 'active' : ''}`} title="Show on the document" onClick={() => setDetailAt(k)}>
+                    <span>
+                      <span className="label">{x.label}{x.page ? <span className="muted"> · page {x.page}</span> : null}</span>
+                      <span className="value">{x.value}</span>
+                    </span>
+                    {x.low_ocr && <span className="reasons">Low scan quality around this value</span>}
+                  </button>
+                ))}
+              </>
+            )}
             <div className="body" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', position: 'sticky', bottom: 0, background: 'var(--panel)', borderBlockStart: '1px solid var(--line)' }}>
               <button className="btn primary" disabled={busy || triage !== undefined || subtype !== undefined} title={subtype ? 'Choose draft or final first' : undefined} onClick={submit}>{stage === 'checking' ? 'Checking…' : stage === 'leaving' ? 'Opening next…' : busy ? 'Saving…' : review ? 'Save and next' : 'Save'}</button>
               {review && <button className="btn" disabled={busy} onClick={() => { void next(true); }}>Skip item</button>}

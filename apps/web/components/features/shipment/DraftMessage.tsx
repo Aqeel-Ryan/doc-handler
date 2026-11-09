@@ -35,7 +35,7 @@ export function DraftMessage({ findingId, draft, toLabel, d, ctx }: { findingId:
     const r = await apiFetch(`/findings/${findingId}/draft/copy`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: `${subject}\n\n${body}` }) });
     setBusy(false);
     if (!r.ok) return setErr(await errorText(r));
-    router.push(withMsg(`/shipments/${ctx.shipmentId}`, 'Copied. The problem now waits on others.'));
+    router.replace(withMsg(`/shipments/${ctx.shipmentId}`, 'Copied. The problem now waits on others.'));
     router.refresh();
   }
   const canSendNow = ctx.canSend && ctx.sendReady && to.length > 0;

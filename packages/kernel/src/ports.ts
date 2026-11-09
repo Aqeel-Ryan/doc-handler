@@ -53,10 +53,24 @@ export interface LlmFieldValue {
   confidence: LlmConfidence;
 }
 
-/** Shape returned by structure(): field path -> value, or a list of values / records. */
+/**
+ * One fact printed on the document that no catalogue field holds (a rate, a validity date, a contact,
+ * a term). Display-only: never reconciled, verified or gated. Same grounding as a field: the value is
+ * copied verbatim and cites the blocks it came from; `label` is the document's own label where it has one.
+ */
+export interface LlmOtherDetail {
+  label: string;
+  value: string | null;
+  block_ids: string[];
+}
+
+/** Key of the catch-all list in every structure() output. Field paths always contain a dot, so it never collides. */
+export const OTHER_DETAILS_KEY = 'other_details';
+
+/** Shape returned by structure(): field path -> value, or a list of values / records; plus OTHER_DETAILS_KEY -> LlmOtherDetail[]. */
 export type LlmStructuredOutput = Record<
   string,
-  LlmFieldValue | LlmFieldValue[] | Array<Record<string, LlmFieldValue>>
+  LlmFieldValue | LlmFieldValue[] | Array<Record<string, LlmFieldValue>> | LlmOtherDetail[]
 >;
 
 export interface LlmCallMeta {

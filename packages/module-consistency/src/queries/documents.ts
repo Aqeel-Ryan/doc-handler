@@ -1,4 +1,5 @@
 import { withTenant, type Db } from '@marsa/db';
+import type { OtherDetail } from '../extract/postprocess.ts';
 import { CATALOGUE, GROUPS_V2, DOC_FAMILIES, DOC_FIELDS, catalogueKey, fieldLabel, isCriticalPath, labelOfPath, missingExpected, presenceOf, reviewOrder, v2Label, wasAsked, type DocType } from '@marsa/kernel';
 
 /** Review queue, review screen, field provenance and stored files. Run under the tenant's RLS scope. */
@@ -15,10 +16,12 @@ export async function reviewQueue(db: Db, tenantId: string) {
 export async function documentForReview(db: Db, tenantId: string, documentId: string) {
   return withTenant(db, tenantId, async (tx) => {
     const doc = (await tx.query(
-      `SELECT d.*, v.id AS version_id, v.filename, v.mime_type, v.page_count, v.stage_timings, s.reference AS shipment_reference FROM document d
+      `SELECT d.*, v.id AS version_id, v.filename, v.mime_type, v.page_count, v.stage_timings, v.other_details, s.reference AS shipment_reference FROM document d
        JOIN LATERAL (SELECT * FROM document_version WHERE document_id = d.id ORDER BY version_no DESC LIMIT 1) v ON true
        JOIN shipment s ON s.id = d.shipment_id WHERE d.id = $1 AND s.deleted_at IS NULL`, [documentId])).rows[0];
     if (!doc) return null;
+    // Everything else printed on the document (display-only, never a field): [] when read before other details existed.
+    const { other_details: details, ...document } = doc;
     const fields = (await tx.query(
       `SELECT f.id, f.path, f.value_raw, f.value_type, f.confidence, f.confidence_reasons, f.source, f.page, f.bbox, f.is_critical,
               COALESCE(json_agg(json_build_object('verifier', vr.verifier_id, 'status', vr.status, 'detail', vr.detail))
@@ -43,7 +46,7 @@ export async function documentForReview(db: Db, tenantId: string, documentId: st
       ? missingExpected(catalogueType, fields.map((f) => f.path)).filter((p) => wasAsked(catalogueType, p, version))
       : [];
     return {
-      document: doc, fields: shown.map((f) => ({ ...f, label: labelOfPath(f.path), presence: presenceOf(catalogueType, f.path) })),
+      document, details: (details ?? []) as OtherDetail[], fields: shown.map((f) => ({ ...f, label: labelOfPath(f.path), presence: presenceOf(catalogueType, f.path) })),
       tasks, expected: order.filter((p) => !key || presenceOf(catalogueType, p) !== 'not_on_document'),
       labels: Object.fromEntries(order.map((p) => [p, labelOfPath(p)])),
       catalogue: { version, missing, labels: Object.fromEntries(missing.map((p) => [p, v2Label(p) ?? labelOfPath(p)])), read: fields.length > 0, groups: Object.fromEntries(Object.entries(GROUPS_V2).map(([k, g]) => [k, { label: g.label, key: g.key, fields: Object.fromEntries(Object.entries(g.fields).map(([n, f]) => [n, f.label])) }])) },

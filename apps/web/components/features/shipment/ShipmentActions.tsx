@@ -29,7 +29,7 @@ export function ShipmentActions({ s, documents, canEdit, can, d }: { s: S; docum
     setBusy(false);
     if (!r.ok) return setErr((await r.json().catch(() => null))?.message ?? `Something went wrong (${r.status}).`);
     setEditing(false);
-    router.push(withMsg(`/shipments/${s.id}`, 'Changes saved.'));
+    router.replace(withMsg(`/shipments/${s.id}`, 'Changes saved.'));
     router.refresh();
   }
 

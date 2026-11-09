@@ -5,6 +5,7 @@ import { itemWords, docName } from '@/lib/words';
 import { startHref } from '@/lib/walk';
 import type { ReviewItemData } from '@/lib/types';
 import { ButtonLink, Card, Chip, EmptyState, StatusPill } from '@/components/ui';
+import { BackLink } from '@/components/layout/BackLink';
 
 /**
  * Review: the shipments with something to confirm, and a count each. "Review" walks through one shipment's
@@ -19,7 +20,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
     const ref = mine[0]?.shipment_reference;
     return (
       <>
-        <p><Link href="/review">← All shipments to review</Link></p>
+        <BackLink href="/review">Review</BackLink>
         <div className="page-head">
           <h1>{ref ?? 'Review'}</h1><StatusPill tone="need">{mine.length} to review</StatusPill>
           {mine[0] && <ButtonLink variant="primary" href={startHref(mine[0].document_id, 'shipment', `/review?shipment=${shipment}`, shipment)}>Review</ButtonLink>}
@@ -74,7 +75,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
                 <div className="chips" style={{ marginBlockStart: 6 }}>{r.items.slice(0, 3).map((x) => <Chip key={x.document_id}>{itemWords(x).title}</Chip>)}{r.items.length > 3 && <Chip>+{r.items.length - 3} more</Chip>}</div>
               </div>
               <span className="actions">
-                <Link className="button primary" href={startHref(r.items[0]!.document_id, 'shipment', `/shipments/${r.id}`, r.id)}>Review</Link>
+                <Link className="button primary" href={startHref(r.items[0]!.document_id, 'shipment', '/review', r.id)}>Review</Link>
               </span>
             </Card>
           ))}

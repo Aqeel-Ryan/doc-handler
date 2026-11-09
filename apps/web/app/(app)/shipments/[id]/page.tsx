@@ -82,7 +82,7 @@ export default async function ShipmentPage({ params, searchParams }: { params: P
     <ProvenanceProvider>
       <AutoRefresh active everyMs={processing ? 5000 : 20000} />
       <div className="sview">
-        <BackLink fallback="/shipments">Back</BackLink>
+        <BackLink href={s.archived_at ? '/shipments?archived=1' : '/shipments'}>All shipments</BackLink>
         <header className="jobbar">
           <h1 className="mono">{s.reference}</h1>
           <div className="route">
@@ -117,7 +117,7 @@ export default async function ShipmentPage({ params, searchParams }: { params: P
         <div className="stabs">
           <nav className="stab-nav" aria-label="Shipment sections">
             {TABS.map((t) => (
-              <Link key={t.id} href={t.id === 'documents' ? `/shipments/${s.id}` : `/shipments/${s.id}?tab=${t.id}`} scroll={false}
+              <Link key={t.id} href={t.id === 'documents' ? `/shipments/${s.id}` : `/shipments/${s.id}?tab=${t.id}`} scroll={false} replace
                 className={`stab ${tab === t.id ? 'on' : ''}`} aria-current={tab === t.id ? 'page' : undefined}>
                 <Icon name={t.icon} size={18} />{t.label}
                 {t.id === 'timeline' && data.timeline.length > 0 && <span className="stab-n">{data.timeline.length}</span>}

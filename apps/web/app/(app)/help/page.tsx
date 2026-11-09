@@ -25,9 +25,9 @@ export default async function HelpPage() {
         <Card className="card-pad">
           <h2 className="card-title">What the words mean</h2>
           <dl className="confirm-grid" style={{ gridTemplateColumns: '200px 1fr', marginBlockStart: 12 }}>
-            <dt>Needs you</dt><dd>A problem due soon, or a document with values to confirm.</dd>
-            <dt>Waiting on others</dt><dd>A message was copied or sent and the problem is not fixed yet.</dd>
-            <dt>Clear today</dt><dd>Shipments updated today that have no open problems.</dd>
+            <dt>Action required</dt><dd>A problem due soon, or a document with values to confirm.</dd>
+            <dt>Pending</dt><dd>A message was copied or sent and the problem is not fixed yet.</dd>
+            <dt>Completed</dt><dd>Shipments updated today that have no open problems.</dd>
             <dt>Documents don&apos;t agree</dt><dd>Two documents show different values for the same thing.</dd>
             <dt>Message ready to send</dt><dd>A draft MARSA wrote. Nothing goes out until you press Send.</dd>
           </dl>

@@ -14,7 +14,7 @@ import { emptyToNull, extractionJsonSchema, extractionValidator, fieldGuide } fr
  * Residency: this adapter sends document text to Anthropic's API. Synthetic/test data only
  * until an in-region deployment is chosen (D-08).
  */
-export const PROMPT_VERSION = 'extract-2026-10-15.1';
+export const PROMPT_VERSION = 'extract-2026-11-04.1'; // + other_details (see llm-schema.ts)
 export const CLASSIFY_PROMPT_VERSION = 'classify-2026-10-15.1';
 
 const SYSTEM = `You read freight and trade documents and locate field values in them.

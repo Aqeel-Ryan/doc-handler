@@ -5,7 +5,7 @@ import { ProvenanceProvider } from '@/components/features/findings/Provenance';
 import { Workbench } from '@/components/features/shipment/Workbench';
 import { FindingPanel } from '@/components/features/findings/FindingPanel';
 import { backLabel, safeFrom } from '@/lib/words';
-import { itemHref, parseWalk, scopeQuery } from '@/lib/walk';
+import { parseWalk, scopeQuery } from '@/lib/walk';
 
 export default async function ReviewDocument({ params, searchParams }: { params: Promise<{ documentId: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   const { documentId } = await params;
@@ -21,20 +21,19 @@ export default async function ReviewDocument({ params, searchParams }: { params:
     throw e;
   }
   const shipmentId = (data.document as unknown as { shipment_id: string }).shipment_id;
-  // Where this screen was reached from. Starting on one document (a direct link, the shipment page, Today) walks
-  // every document of its shipment that still needs review, this one first, and ends on the shipment page.
+  // Starting on one document (a direct link, the shipment page, Today) walks every document of its shipment
+  // that still needs review, this one first. `from` is where the review started (the shipment page when the
+  // link carries none): Back always returns there, and so does finishing.
   const parsed = parseWalk(sp, (s) => safeFrom(s, `/shipments/${shipmentId}`));
   const walk = !sp.scope || parsed.scope === 'doc'
-    ? { ...parsed, scope: 'shipment' as const, sid: shipmentId, from: `/shipments/${shipmentId}` }
+    ? { ...parsed, scope: 'shipment' as const, sid: shipmentId }
     : parsed;
   const open = await api<ReviewItemData[]>(`/review-items${scopeQuery(walk, documentId)}`);
   const item = open.find((i) => i.document_id === documentId) ?? null;
   const here = walk.seen.filter((x) => x !== documentId);
   const others = open.filter((i) => i.document_id !== documentId && !here.includes(i.document_id));
-  const prev = here[here.length - 1];
-  const back = prev
-    ? { href: itemHref(prev, { ...walk, seen: here.slice(0, -1), skip: walk.skip.filter((x) => x !== prev) }), label: 'Back' }
-    : { href: walk.from, label: backLabel(walk.from) };
+  // Back leaves the review for where it started; earlier documents are reached from the progress bar.
+  const back = { href: walk.from, label: backLabel(walk.from, { id: shipmentId, reference: data.document.shipment_reference }) };
 
   // Findings this document is part of: the one it disagrees on, or as evidence for another.
   const file = await api<ShipmentFile>(`/shipments/${shipmentId}`);

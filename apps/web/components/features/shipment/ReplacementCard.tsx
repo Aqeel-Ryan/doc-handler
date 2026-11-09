@@ -23,7 +23,7 @@ export function ReplacementCard({ p, problem, shipmentId }: { p: ReplacementProp
     const r = await apiFetch(`/replacements/${p.id}/decide`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ decision }) });
     setBusy(null);
     if (!r.ok) return setErr(await errorText(r));
-    router.push(withMsg(`/shipments/${shipmentId}`, decision === 'replace' ? 'Replaced. The old version is kept below it.' : decision === 'keep_both' ? 'Both kept.' : 'Left as it is.'));
+    router.replace(withMsg(`/shipments/${shipmentId}`, decision === 'replace' ? 'Replaced. The old version is kept below it.' : decision === 'keep_both' ? 'Both kept.' : 'Left as it is.'));
     router.refresh();
   }
   return (

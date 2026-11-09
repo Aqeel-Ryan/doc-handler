@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { api, me as getMe, t } from '@/lib/api';
 import { ShipmentTable, type ShipmentRow } from '@/components/features/shipment/ShipmentTable';
+import { ShipmentListTabs } from '@/components/features/shipment/ShipmentListTabs';
 import { ButtonLink, Card, EmptyState, SearchInput } from '@/components/ui';
 
 /** All shipments the user can see, with search. Search replaces the old list of open files in the rail. */
@@ -11,7 +12,7 @@ export default async function ShipmentsPage({ searchParams }: { searchParams: Pr
   const me = await getMe();
   const can = (p: string) => !!me?.permissions.includes(p);
   const seesAll = !me?.user || me.user.shipment_scope === 'all';
-  const onlyUnassigned = unassigned === '1' && seesAll;
+  const onlyUnassigned = !showArchived && unassigned === '1' && seesAll;
   const params = new URLSearchParams();
   if (showArchived) params.set('archived', '1');
   if (q) params.set('q', q);
@@ -33,14 +34,12 @@ export default async function ShipmentsPage({ searchParams }: { searchParams: Pr
     <>
       <div className="page-head">
         <h1>{showArchived ? 'Archived shipments' : onlyUnassigned ? 'Unassigned shipments' : 'All shipments'}</h1>
-        {can('shipment.create') && <ButtonLink variant="primary" icon="plus" href="/shipments/new">New shipment</ButtonLink>}
+        {can('shipment.create') && <ButtonLink variant="primary" icon="plus" href="/shipments/new" style={{ marginInlineStart: 'auto' }}>New shipment</ButtonLink>}
       </div>
+      <ShipmentListTabs current={showArchived ? 'archived' : onlyUnassigned ? 'unassigned' : 'active'} seesAll={seesAll} q={q} />
       <div className="actions toolbar" style={{ marginBlockEnd: 16 }}>
         <SearchInput defaultValue={q ?? ''} placeholder="Find a shipment, customer, B/L or container" hidden={hidden} />
-        <Link className="task-link" href={link({ archived: showArchived ? null : '1' })}>{showArchived ? d.showActive : d.showArchived}</Link>
-        {seesAll && <Link className="task-link" href={link({ unassigned: onlyUnassigned ? null : '1' })}>{onlyUnassigned ? 'Show everyone’s' : 'Unassigned'}</Link>}
-        <Link className="task-link" href="/shipments/deleted">Recently deleted</Link>
-        {can('data.export') && <a className="task-link" href="/api/proxy/export/shipments.csv" download>Export (CSV)</a>}
+        {can('data.export') && <a className="button" href="/api/proxy/export/shipments.csv" download>Export (CSV)</a>}
       </div>
       {q && <p className="secondary">{rows.length} result{rows.length === 1 ? '' : 's'} for “{q}”. <Link href={link({ q: null })}>Clear search</Link></p>}
       {rows.length === 0

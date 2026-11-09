@@ -131,3 +131,17 @@ The same bytes may be on several shipments (stored once, extraction cache reused
 
 ### D-29 — Email: read-only by default, MARSA never sends by itself
 Google first, behind one interface. Linking only by reply chain, a reference we hold, or a person. Bodies are never stored. Sending is a separate consent and a separate code path a person triggers per message, with exact-content hashing, idempotency, caps and Sandbox (default for every company; Live only by the Owner with a typed confirmation).
+
+### D-30 — Nothing printed on a document is lost: other details beside the catalogue (Nov 2026)
+A document type used to give up everything its field list did not name: a quotation read its number, date, consignee and HS codes, and nothing else, so the whole quote on page 2 was never shown. Every extraction (v1 and v2) now also returns `other_details`: every other value printed on the document, each with its label and the blocks it was copied from, in the same model call.
+- **Grounded like a field.** A detail is kept only if every cited block exists and the value is in them verbatim. Ungrounded ones are dropped, not shown at confidence 0. Repeats of a field's blocks, repeated label/value pairs and anything past 80 are dropped too. The `document.extracted` audit entry counts what was dropped and why.
+- **Display only.** Stored on `document_version.other_details`, never as `extracted_field` rows, so no rule, verifier, gate or shipment update ever sees them. Review shows them read-only under "Other details on this document"; choosing one shows it on the page.
+- **The catalogue stays the contract.** Cross-document checks need one name and one normalised form per fact, so typed fields stay. `pnpm details:labels` counts labels per document type; one printed on most documents of a type is a missing field, and gets added to the catalogue (with a schema version bump).
+- **Quotation** now reads routing, incoterm, cargo totals and charges. No rule lists it, so its cargo figures (estimates) never raise a finding.
+- Schema versions v1.1.0 / v2.1.0, prompt `extract-2026-11-04.1`: every document is read again (one model call) the next time it is processed. Output is several times larger (one quotation: 418 → 3,304 output tokens).
+
+### D-31 — "Back" goes up a level, never back through browser history (Nov 2026)
+Back used `router.back()`, and history on a shipment page fills up with tab clicks, saves that reload the same page and the end of a review. So Back stepped through tabs, came back to the same shipment, or opened the last reviewed document. Now the top-left Back (`components/layout/BackLink`) is a plain link that names where it goes:
+- **Pages go up to their parent.** Shipment → All shipments (the archived list for an archived shipment); Recently deleted → All shipments; one shipment's review list → Review; Unmatched mail → Account; a message → its shipment.
+- **A review returns to where it started.** Today, Review or the shipment (named by its reference), carried in `?from=`. Finishing lands there too, with the count as a notice. Starting on one document still walks the rest of its shipment, but it no longer swaps `from` for the shipment page. Earlier documents in the review are reached from the progress bar, not from Back.
+- Shipment tabs and same-page saves use `replace`, so the browser's own back button also skips them.
