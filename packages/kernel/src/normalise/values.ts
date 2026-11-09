@@ -44,10 +44,12 @@ export function parseNumber(raw: string): ParseResult<number> {
   return Number.isFinite(v) ? { ok: true, value: v } : { ok: false, error: `unparseable number "${raw}"` };
 }
 
+// A unit may sit straight after the digits ("44,200.00kg", "58.5CBM"): \b does not fire between a digit and
+// a letter, so the start is "no letter before" instead. A unit inside a word ("SMT") still does not match.
 const WEIGHT_UNITS: Array<[RegExp, number]> = [
-  [/\b(KGS?|K\.G\.S?|KILOS?|KILOGRAMS?|KG\.)\b|كغ|كجم/i, 1],
-  [/\b(LBS?|POUNDS?)\b/i, 0.45359237],
-  [/\b(MT|MTS|TNE|TONNES?|METRIC TONS?)\b/i, 1000],
+  [/(?<![A-Z])(KGS?|K\.G\.S?|KILOS?|KILOGRAMS?|KG\.)\b|كغ|كجم/i, 1],
+  [/(?<![A-Z])(LBS?|POUNDS?)\b/i, 0.45359237],
+  [/(?<![A-Z])(MT|MTS|TNE|TONNES?|METRIC TONS?)\b/i, 1000],
 ];
 
 export function parseWeightKg(raw: string): ParseResult<number> {
@@ -60,8 +62,8 @@ export function parseWeightKg(raw: string): ParseResult<number> {
 export function parseVolumeCbm(raw: string): ParseResult<number> {
   const n = parseNumber(raw);
   if (!n.ok) return n;
-  if (/\b(CBM|M3|CUM|CU\.?\s?M)\b|M³|م3/i.test(raw)) return { ok: true, value: round(n.value, 4) };
-  if (/\b(CFT|CU\.?\s?FT)\b/i.test(raw)) return { ok: true, value: round(n.value * 0.0283168466, 4) };
+  if (/(?<![A-Z])(CBM|M3|CUM|CU\.?\s?M)\b|M³|م3/i.test(raw)) return { ok: true, value: round(n.value, 4) };
+  if (/(?<![A-Z])(CFT|CU\.?\s?FT)\b/i.test(raw)) return { ok: true, value: round(n.value * 0.0283168466, 4) };
   return { ok: false, error: `no volume unit in "${raw}"` };
 }
 

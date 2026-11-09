@@ -72,6 +72,17 @@ describe('numbers', () => {
     expect(parseVolumeCbm('2.141 CBM')).toEqual({ ok: true, value: 2.141 });
     expect(parseVolumeCbm('Measurement: 2.410 CBM')).toEqual({ ok: true, value: 2.41 });
   });
+  it('a unit written straight after the digits still counts', () => {
+    expect(parseWeightKg('44,200.00kg')).toEqual({ ok: true, value: 44200 });
+    expect(parseWeightKg('44200KGS')).toEqual({ ok: true, value: 44200 });
+    expect(parseWeightKg('12.5MT')).toEqual({ ok: true, value: 12500 });
+    expect(parseWeightKg('100lbs')).toEqual({ ok: true, value: 45.359 });
+    expect(parseVolumeCbm('58.5CBM')).toEqual({ ok: true, value: 58.5 });
+    expect(parseVolumeCbm('58.5m3')).toEqual({ ok: true, value: 58.5 });
+    // a unit inside a word is not a unit
+    expect(parseWeightKg('171 SMT').ok).toBe(false);
+    expect(parseVolumeCbm('2.4 XCBM').ok).toBe(false);
+  });
   it('integers', () => {
     expect(parseInteger('1 PALLET')).toEqual({ ok: true, value: 1 });
     expect(parseInteger('SAY: ONE (1) PALLET ONLY')).toEqual({ ok: true, value: 1 });

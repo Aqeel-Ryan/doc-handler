@@ -12,6 +12,7 @@ import { documentVerifiers, fieldVerifiers } from '../verify/tier-a.ts';
 import { CassetteMissing, ObjectMissing, OcrCassetteMissing, visionImages } from '@marsa/platform';
 import { refreshReplacementProposal } from '../versions/replace.ts';
 import { applyDualRead, dualReadPaths, type DualReadOutcome } from './dual-read.ts';
+import { corroborateShipment, regateDocument } from './corroborate.ts';
 
 /**
  * EXTRACT stage for one document version:
@@ -230,9 +231,14 @@ async function runPipeline(deps: Deps, tenantId: string, documentVersionId: stri
       await openTask(tx, loaded.doc_id, 'manual_verification', { message: `${c.path}: ${c.detail}`, kind: 'cannot_verify' });
     }
 
+    // Model-rated fields backed by other documents or the dual read are raised (corroborate.ts), here and on
+    // documents of this shipment that were extracted earlier.
+    const corroborated = pendingSubtype ? new Set<string>() : await corroborateShipment(tx, loaded.shipment_id, loaded.doc_id, 'system:extract');
+    const gated = corroborated.has(loaded.doc_id) ? await currentFields(tx, documentVersionId) : current;
+
     // gate on the current rows (human corrections included)
     const reasons = new Map(candidates.map((c) => [c.path, c.reasons]));
-    const g = gate(current.map((f) => ({ path: f.path, confidence: f.confidence, critical: f.critical, reasons: reasons.get(f.path) ?? [] })));
+    const g = gate(gated.map((f) => ({ path: f.path, confidence: f.confidence, critical: f.critical, reasons: reasons.get(f.path) ?? [] })));
     // A value the dual read saw that OCR extraction lacks is a critical field we may have missed.
     for (const m of dual?.missing ?? []) {
       g.blocking.push({ path: m.path, confidence: 0, critical: true, reasons: [`dual read found "${m.value}" but OCR extraction has no matching value`] });
@@ -247,13 +253,19 @@ async function runPipeline(deps: Deps, tenantId: string, documentVersionId: stri
         family: pendingSubtype.family, options: fam.members, ...pendingSubtype.report,
       });
     }
-    if (!g.autoApply) {
+    if (g.autoApply) {
+      // A re-read that now passes the gate settles the gate task an earlier read left open.
+      await tx.query(
+        `UPDATE review_task SET state = 'done', completed_at = now(), completed_by = 'system:extract'
+         WHERE document_id = $1 AND kind = 'extraction_review' AND state = 'open' AND reason->>'reason' = 'critical_fields_below_threshold'`, [loaded.doc_id]);
+    } else {
       await openTask(tx, loaded.doc_id, 'extraction_review', {
         reason: 'critical_fields_below_threshold',
         message: 'Some critical fields need confirmation.',
         fields: g.blocking.map((b) => ({ path: b.path, confidence: b.confidence, reasons: b.reasons })),
       });
     }
+    for (const id of corroborated) if (id !== loaded.doc_id) await regateDocument(tx, id, 'system:extract');
     await refreshReplacementProposal(tx, loaded.doc_id); // the number and type are known now
     await audit(tx, {
       actor: 'system:extract', action: 'document.extracted', entity: 'document', entityId: loaded.doc_id,

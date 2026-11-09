@@ -10,12 +10,15 @@ import type { FieldCandidate } from './postprocess.ts';
  * only moves confidence:
  *
  *   agrees                      unchanged
+ *   differs only by OCR misreads  unchanged; the vision spelling replaces the OCR one (ocrMisread)
  *   disagrees                   0, so the field goes to review with both readings
  *   vision could not read it    capped below the auto-apply threshold
  *   vision read unavailable     every critical field capped below the threshold
  *   vision saw a value OCR missed  reported as missing; blocks auto-apply
  */
 export const UNCONFIRMED_CAP = 0.9;
+/** Recorded on a field the vision read confirmed: independent evidence for corroborate.ts. */
+export const DUAL_READ_AGREES = 'dual read agrees';
 
 /** Critical paths of a document type in the shape the vision reader is asked for: scalars and whole lists. */
 export function dualReadPaths(docType: DocType): string[] {
@@ -67,12 +70,20 @@ export function applyDualRead(docType: DocType, candidates: FieldCandidate[], re
     for (const c of items) {
       if (!c.norm) continue; // already 0 from parsing
       const hit = visionNorms.find((v) => v.norm && sameValue(c.norm!, v.norm));
-      if (hit) continue;
+      if (hit) {
+        c.reasons.push(DUAL_READ_AGREES);
+        continue;
+      }
+      const near = visionNorms.find((v) => v.norm && ocrMisread(c.norm!, v.norm));
+      if (near) {
+        adoptVision(c, near.raw, near.norm!);
+        continue;
+      }
       if (visionNorms.length === 0) cap(c, UNCONFIRMED_CAP, 'dual read found no value to confirm this');
       else cap(c, 0, `dual read disagrees: vision read ${visionItems.map((s) => `"${s}"`).join(', ')}`);
     }
     for (const v of visionNorms) {
-      if (!v.norm || !items.some((c) => c.norm && sameValue(c.norm, v.norm!))) missing.push({ path, value: v.raw });
+      if (!v.norm || !items.some((c) => c.norm && (sameValue(c.norm, v.norm!) || ocrMisread(c.norm, v.norm!)))) missing.push({ path, value: v.raw });
     }
   }
   return { status: 'compared', missing };
@@ -85,8 +96,55 @@ function compareOne(c: FieldCandidate, vision: string | null, type: FieldType, o
     return;
   }
   const v = norm(type, vision, order);
-  if (v && sameValue(c.norm, v)) return;
+  if (v && sameValue(c.norm, v)) {
+    c.reasons.push(DUAL_READ_AGREES);
+    return;
+  }
+  if (v && ocrMisread(c.norm, v)) {
+    adoptVision(c, vision, v);
+    return;
+  }
   cap(c, 0, `dual read disagrees: vision read "${vision}"`);
+}
+
+/**
+ * Text the two reads agree on except for what OCR typically gets wrong: look-alike glyphs (l/I/1, O/0)
+ * and the odd dropped or swapped letter ("AI Masah", "A Masah", "Bullding" for "Al Masah Building").
+ * Text only: codes and numbers stay exact (container numbers have their own check digit).
+ */
+export function ocrMisread(a: NormalisedValue, b: NormalisedValue): boolean {
+  if (a.t !== 'text' || b.t !== 'text') return false;
+  const x = foldGlyphs(a.commercial);
+  const y = foldGlyphs(b.commercial);
+  if (x === y) return true;
+  // one stray letter per 15 characters, at most 2; short names must match after folding
+  const allowed = Math.min(2, Math.floor(Math.max(x.length, y.length) / 15));
+  return allowed > 0 && editDistance(x, y, allowed) <= allowed;
+}
+
+/** The vision read is the better reading of the same text: keep it, with its provenance in the reasons. */
+export const CORRECTED_BY_DUAL_READ = 'corrected to the dual read';
+function adoptVision(c: FieldCandidate, vision: string, v: NormalisedValue) {
+  c.reasons.push(`OCR read "${c.raw}"; ${CORRECTED_BY_DUAL_READ} "${vision}"`);
+  c.raw = vision;
+  c.norm = v;
+}
+
+function foldGlyphs(s: string): string {
+  return s.replace(/[I1|]/g, 'L').replace(/0/g, 'O');
+}
+
+/** Levenshtein distance, stopping early once every path exceeds max. */
+function editDistance(a: string, b: string, max: number): number {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j]! + 1, cur[j - 1]! + 1, prev[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1));
+    if (Math.min(...cur) > max) return max + 1;
+    prev = cur;
+  }
+  return prev[b.length]!;
 }
 
 function cap(c: FieldCandidate, ceiling: number, reason: string) {
