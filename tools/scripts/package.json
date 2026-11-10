@@ -4,6 +4,7 @@
   "type": "module",
   "dependencies": {
     "@marsa/access": "workspace:^",
+    "@marsa/agent": "workspace:*",
     "@marsa/db": "workspace:*",
     "@marsa/kernel": "workspace:*",
     "@marsa/module-consistency": "workspace:*",

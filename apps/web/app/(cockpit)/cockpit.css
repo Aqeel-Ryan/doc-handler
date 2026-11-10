@@ -1,0 +1,49 @@
+/* Cockpit and WhatsApp simulator (agent prototype). Dark by default; a light theme only when asked for (data-theme="light"). */
+.ck {
+  --ck-bg: #0d1014; --ck-panel: #151a21; --ck-line: #252c36; --ck-ink: #e8ecf1; --ck-muted: #8b95a3;
+  --ck-accent: #5fb3a1; --ck-accent-ink: #06231d; --ck-warn: #e0a458; --ck-focus: #8fd3c3;
+  min-block-size: 100vh; background: var(--ck-bg); color: var(--ck-ink);
+  font: 15px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif;
+  display: grid; grid-template-rows: auto 1fr auto; padding: 16px;
+}
+.ck[data-theme='light'] { --ck-bg: #f4f5f7; --ck-panel: #fff; --ck-line: #dde1e6; --ck-ink: #14181d; --ck-muted: #5b6470; --ck-accent: #1f7a68; --ck-accent-ink: #fff; --ck-focus: #1f7a68; }
+.ck a { color: inherit; }
+.ck-top, .ck-bottom { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; color: var(--ck-muted); font-size: 13px; }
+.ck-count b { color: var(--ck-ink); font-variant-numeric: tabular-nums; font-weight: 600; margin-inline-end: 4px; }
+.ck-centre { display: grid; align-content: center; justify-items: center; gap: 16px; padding: 24px 0; }
+.ck-quiet { color: var(--ck-muted); font-size: 18px; text-align: center; }
+.ck-card { inline-size: min(640px, 100%); background: var(--ck-panel); border: 1px solid var(--ck-line); border-radius: 10px; padding: 16px 18px; }
+.ck-card[aria-current='true'] { border-color: var(--ck-focus); }
+.ck-card p { margin: 0 0 4px; }
+.ck-card p + p { color: var(--ck-muted); }
+.ck-opts { display: flex; gap: 8px; flex-wrap: wrap; margin-block-start: 12px; }
+.ck-opt { border: 1px solid var(--ck-line); background: transparent; color: var(--ck-ink); border-radius: 8px; padding: 8px 12px; min-block-size: 40px; cursor: pointer; font: inherit; }
+.ck-opt[data-rec='true'] { background: var(--ck-accent); color: var(--ck-accent-ink); border-color: var(--ck-accent); }
+.ck-opt kbd { font: 12px ui-monospace, monospace; opacity: 0.7; margin-inline-end: 6px; }
+.ck-opt:focus-visible, .ck-link:focus-visible { outline: 2px solid var(--ck-focus); outline-offset: 2px; }
+.ck-meta { display: flex; justify-content: space-between; gap: 12px; margin-block-start: 10px; font-size: 13px; color: var(--ck-muted); }
+.ck-link { background: none; border: 0; color: var(--ck-muted); text-decoration: underline; cursor: pointer; font: inherit; padding: 0; }
+.ck-error { color: var(--ck-warn); }
+.ck-timeline { inline-size: min(640px, 100%); border-inline-start: 2px solid var(--ck-line); padding-inline-start: 14px; font-size: 14px; }
+.ck-timeline li { list-style: none; margin-block-end: 8px; }
+.ck-timeline time { color: var(--ck-muted); font-variant-numeric: tabular-nums; margin-inline-end: 8px; }
+.ck-draft { white-space: pre-wrap; background: var(--ck-bg); border: 1px solid var(--ck-line); border-radius: 8px; padding: 12px; font-size: 14px; }
+
+/* WhatsApp simulator: a phone-sized chat for one person. Development only. */
+.sim { --sim-bg: #0b141a; --sim-head: #1f2c34; --sim-in: #1f2c34; --sim-out: #005c4b; --sim-ink: #e9edef; --sim-muted: #8696a0; --sim-btn: #53bdeb;
+  min-block-size: 100vh; background: #111; display: grid; place-items: center; padding: 16px; font: 15px/1.4 system-ui, sans-serif; }
+.sim-phone { inline-size: min(390px, 100%); block-size: min(780px, calc(100vh - 32px)); background: var(--sim-bg); color: var(--sim-ink);
+  border-radius: 28px; overflow: hidden; display: grid; grid-template-rows: auto 1fr auto; border: 1px solid #2a3942; }
+.sim-head { background: var(--sim-head); padding: 14px 16px; }
+.sim-head small { display: block; color: var(--sim-muted); }
+.sim-chat { overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.sim-msg { max-inline-size: 85%; background: var(--sim-in); border-radius: 8px; padding: 8px 10px; align-self: flex-start; white-space: pre-wrap; }
+.sim-msg.out { background: var(--sim-out); align-self: flex-end; }
+.sim-msg time { display: block; text-align: end; font-size: 11px; color: var(--sim-muted); }
+.sim-btns { display: grid; gap: 1px; margin: 6px -10px -8px; border-block-start: 1px solid #2a3942; }
+.sim-btn { background: none; border: 0; color: var(--sim-btn); padding: 10px; font: inherit; cursor: pointer; }
+.sim-btn:disabled { color: var(--sim-muted); cursor: default; }
+.sim-btn:focus-visible { outline: 2px solid var(--sim-btn); outline-offset: -2px; }
+.sim-msg a { color: var(--sim-btn); }
+.sim-input { display: flex; gap: 8px; padding: 10px; background: var(--sim-head); }
+.sim-input input { flex: 1; border-radius: 20px; border: 0; padding: 10px 14px; background: #2a3942; color: var(--sim-ink); font: inherit; }

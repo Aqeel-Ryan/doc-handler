@@ -61,6 +61,12 @@ export const TaskComplete = z.object({ note: z.string().max(2000).optional() }).
 export const Retention = z.object({ days: z.number().int().min(1).max(36500), confirm_shorter: z.boolean().optional() }).strict();
 
 export const ExtractionV2 = z.object({ enabled: z.boolean() }).strict();
+export const AgentPrototype = z.object({ enabled: z.boolean() }).strict();
+export const ChooseOption = z.object({
+  option: z.string().min(1).max(40),
+  via: z.enum(['cockpit', 'whatsapp_sim', 'web']),
+  content_hash: z.string().regex(/^[0-9a-f]{64}$/).nullable().optional(),
+}).strict();
 export const PairingAnswers = z.object({ answers: z.array(z.object({ invoice_line: z.number().int().min(0), packing_line: z.number().int().min(0).nullable() }).strict()).min(1).max(200) }).strict();
 export const ReplacementDecisionBody = z.object({ decision: z.enum(['replace', 'keep_both', 'not_related']) }).strict();
 export const FindingHandling = z.object({ handling: z.enum(['ask', 'internal', 'accept']), note: z.string().max(2000).nullable().optional() }).strict();
