@@ -47,6 +47,9 @@ export async function findingFacts(tx: Tx, findingIds: string[]): Promise<Findin
     const tz = deadlineZone(r.deadline_basis) ?? 'Asia/Qatar';
     const deadline = r.deadline_at ? { at: new Date(r.deadline_at), tz } : null;
     if (!subject?.raw || !r.field_path) return { findingId: r.id, facts: null, deadline };
+    // A format problem (bad check digit, bad HS format): every document shows the same value, so there is no
+    // "this one vs the others" to state; the finding's own title says it.
+    if (others.length && others.every((o) => o.raw === subject.raw)) return { findingId: r.id, facts: null, deadline };
     const subjectDoc = subject.documentId ?? r.subject_document_id;
     return {
       findingId: r.id,

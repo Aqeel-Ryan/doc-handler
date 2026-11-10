@@ -126,7 +126,24 @@ describe('R5 + R7 — one root cause, one finding', () => {
     const fs = findings(o);
     expect(fs).toHaveLength(1);
     expect(fs[0]!.ruleId).toBe('R7.container_check_digit');
-    expect(fs[0]!.subjectKey).toBe('arrival_notice:cargo.containers[0].number');
+    expect(fs[0]!.subjectKey).toBe('slot:cargo.containers[0].number');
+    expect(fs[0]!.status === 'finding' && fs[0]!.candidate.evidence.map((e) => e.docType)).toEqual(['arrival_notice']);
+  });
+  it('one bad number on several documents is one finding: on the first issuer, with every document as evidence', () => {
+    const bad = (dt: DocType) => f(dt, 'cargo.containers[0].number', 'container_no', 'ONEU4459013', 0.99, { iso6346: 'failed' });
+    const o = evaluate(rule('R7.container_check_digit'), snap([bad('draft_bill_of_lading'), bad('packing_list'), bad('arrival_notice')]));
+    const fs = findings(o);
+    expect(fs).toHaveLength(1);
+    const c = fs[0]!.status === 'finding' ? fs[0]!.candidate : null;
+    expect(c!.evidence.map((e) => e.docType)).toEqual(['packing_list', 'draft_bill_of_lading', 'arrival_notice']);
+    expect(c!.ownerPartyRole).toBe('shipper'); // the packing list's issuer: the first document in issuing order
+    expect(c!.title).toMatch(/ONEU4459013 is invalid on 3 documents/);
+  });
+  it('the slot is satisfied (and its finding resolves) once every document carries a valid number', () => {
+    const good = (dt: DocType) => f(dt, 'cargo.containers[0].number', 'container_no', 'ONEU4459015', 0.99, { iso6346: 'verified' });
+    const o = evaluate(rule('R7.container_check_digit'), snap([good('draft_bill_of_lading'), good('packing_list')]));
+    expect(findings(o)).toHaveLength(0);
+    expect(o.some((x) => x.status === 'satisfied' && x.subjectKey === 'slot:cargo.containers[0].number')).toBe(true);
   });
   it('R5 still catches a valid-but-different container', () => {
     const o = evaluate(rule('R5.container_numbers'), snap([

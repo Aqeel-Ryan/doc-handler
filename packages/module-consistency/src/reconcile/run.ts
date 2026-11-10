@@ -173,6 +173,15 @@ async function applyDelta(tx: Tx, shipmentId: string, retrospective: boolean, ou
       await audit(tx, { actor: 'system:reconcile', action: 'finding.reopened', entity: 'finding', entityId: prior.id });
       summary.reopened.push(prior.id);
     } else {
+      // Open and the same problem: keep its evidence current as documents arrive (the list of documents that agree,
+      // every document carrying a bad value). No state change, no new notice; subject and owner stay as opened.
+      if (prior.state === 'open') {
+        const r = await tx.query(
+          `UPDATE finding SET evidence = $2, title = $3, detail = $4
+           WHERE id = $1 AND (evidence IS DISTINCT FROM $2::jsonb OR title IS DISTINCT FROM $3 OR detail IS DISTINCT FROM $4)`,
+          [prior.id, JSON.stringify(c.evidence), c.title, c.detail]);
+        if (r.rowCount) await audit(tx, { actor: 'system:reconcile', action: 'finding.evidence_refreshed', entity: 'finding', entityId: prior.id });
+      }
       summary.unchanged++; // open: do not re-notify. accepted/waived/false_positive: a human decided.
     }
   }

@@ -1,5 +1,5 @@
 id: R7.container_check_digit
-version: "1.0.0"
+version: "1.1.0"
 title: Container number passes ISO 6346
 type: format
 severity: blocking

@@ -1,5 +1,5 @@
 id: R9.hs_code_format
-version: "1.0.0"
+version: "1.1.0"
 title: HS code has an accepted number of digits
 # Format only: whether the code is well-formed for the jurisdiction (digit count, digits only, a chapter that
 # exists). It never judges whether the code is the right classification for the goods (SPEC §13).

@@ -200,7 +200,7 @@ function display(f: SnapshotField): string {
 
 // ───────────────────────── field_compare / tolerance_band / strict_text ─────────────────────────
 
-function compareSpec(rule: CompareRule): { field: string; documents: DocType[]; priority: DocType[] } {
+export function compareSpec(rule: CompareRule): { field: string; documents: DocType[]; priority: DocType[] } {
   const c = rule.compare;
   if ('left' in c) {
     if (c.left.field !== c.right.field) throw new Error(`${rule.id}: pairwise compare across different field paths is not supported`);
@@ -373,9 +373,17 @@ function evalSetCompare(rule: SetCompareRule, snap: Snapshot): Outcome[] {
 
 // ───────────────────────── format ─────────────────────────
 
+/**
+ * Format rules (R7 container check digit, R9 HS format). One root cause, one finding: a bad value carried on several
+ * documents is one finding per field slot (e.g. the first container), not one per document. It sits on the first
+ * document in the rule's issuing order that carries it (that document's issuer owns it), its evidence lists every
+ * document with the bad value, and it resolves when the slot verifies on every document that carries it (D-05).
+ * Low-confidence values are still suppressed per document (C4).
+ */
 function evalFormat(rule: FormatRule, snap: Snapshot): Outcome[] {
   const minConf = rule.confidence.min_field_confidence;
   const out: Outcome[] = [];
+  const slots = new Map<string, Array<{ dt: DocType; f: SnapshotField; status: string }>>();
   for (const dt of rule.documents) {
     if (!present(snap, dt)) continue;
     for (const f of fieldsFor(snap, dt, rule.field)) {
@@ -387,29 +395,42 @@ function evalFormat(rule: FormatRule, snap: Snapshot): Outcome[] {
       }
       if (status === 'verified') {
         out.push({ ruleId: rule.id, subjectKey, status: 'satisfied' });
-        continue;
-      }
-      const fingerprint = findingFingerprint({ ruleId: rule.id, fieldPaths: [rule.field], subject: dt, values: [String(scalarKey(f.norm!))] });
-      if (f.confidence < minConf) {
+      } else if (f.confidence < minConf) {
+        const fingerprint = findingFingerprint({ ruleId: rule.id, fieldPaths: [rule.field], subject: dt, values: [String(scalarKey(f.norm!))] });
         out.push({ ruleId: rule.id, subjectKey, status: 'suppressed', fingerprint, minConfidence: f.confidence, reason: 'below confidence threshold', detail: { value: f.raw } });
         continue;
       }
-      const detail = f.verificationDetail[rule.verifier] ?? 'failed validation';
-      out.push({
-        ruleId: rule.id, subjectKey, status: 'finding',
-        candidate: {
-          ruleId: rule.id, ruleVersion: rule.version, severity: rule.severity, subjectKey, fingerprint,
-          fieldPath: f.path, subjectDocumentId: f.documentId,
-          ...(rule.verifier === 'hs_format' ? hsFormatWords(f, DOC_TYPE_LABEL[dt], detail) : {
-            title: `${fieldLabel(f.path)} on the ${DOC_TYPE_LABEL[dt]} is invalid`,
-            detail: `${DOC_TYPE_LABEL[dt]} shows ${display(f)}: ${detail}.`,
-          }),
-          ...ownership(rule, dt, snap),
-          evidence: [evidenceOf(f, 'subject')],
-          minConfidence: f.confidence,
-        },
-      });
+      (slots.get(f.path) ?? slots.set(f.path, []).get(f.path)!).push({ dt, f, status });
     }
+  }
+  for (const [slot, entries] of slots) {
+    const subjectKey = `slot:${slot}`;
+    const failing = entries.filter((e) => e.status !== 'verified');
+    if (!failing.length) {
+      out.push({ ruleId: rule.id, subjectKey, status: 'satisfied' });
+      continue;
+    }
+    const origin = failing[0]!; // rule.documents is in issuing order
+    const values = [...new Set(failing.map((e) => String(scalarKey(e.f.norm!))))].sort();
+    const fingerprint = findingFingerprint({ ruleId: rule.id, fieldPaths: [rule.field], subject: subjectKey, values });
+    const detail = origin.f.verificationDetail[rule.verifier] ?? 'failed validation';
+    const docs = [...new Set(failing.map((e) => DOC_TYPE_LABEL[e.dt]))];
+    const where = docs.length === 1 ? `the ${docs[0]}` : docs.length === 2 ? `the ${docs[0]} and the ${docs[1]}` : `${docs.length} documents (${docs.slice(0, 2).join(', ')} and ${docs.length - 2} more)`;
+    const words = rule.verifier === 'hs_format' ? hsFormatWords(origin.f, DOC_TYPE_LABEL[origin.dt], detail) : {
+      title: `${fieldLabel(origin.f.path)} ${display(origin.f)} is invalid on ${where}`,
+      detail: `${display(origin.f)}: ${detail}. It appears on ${where}.`,
+    };
+    out.push({
+      ruleId: rule.id, subjectKey, status: 'finding',
+      candidate: {
+        ruleId: rule.id, ruleVersion: rule.version, severity: rule.severity, subjectKey, fingerprint,
+        fieldPath: origin.f.path, subjectDocumentId: origin.f.documentId,
+        ...words,
+        ...ownership(rule, origin.dt, snap),
+        evidence: failing.map((e, i) => evidenceOf(e.f, i === 0 ? 'subject' : 'reference')),
+        minConfidence: Math.min(...failing.map((e) => e.f.confidence)),
+      },
+    });
   }
   return out;
 }
