@@ -13,6 +13,7 @@ export default async function MailPreview() {
   try { p = await api<Preview>('/mail/preview'); } catch (e) {
     const m = (e as Error).message;
     problem = m.includes('Google asked') ? 'Reconnect needed: Google asked you to sign in again.'
+      : m.includes('Microsoft asked') ? 'Reconnect needed: Microsoft asked you to sign in again.'
       : m.includes('Reconnect') ? 'Reconnect needed: the mail server did not accept the sign-in. Check it on your Account page.'
       : 'The mailbox did not respond. Try again in a moment.';
   }

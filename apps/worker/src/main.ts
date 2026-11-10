@@ -2,7 +2,7 @@ import { Worker } from 'bullmq';
 import { loadEnv } from '@marsa/db/env';
 import { createDeps, handleJob, markExtractionFailed, purgeDeletedDueEverywhere, requeueWaitingDocuments, type Job } from '@marsa/module-consistency';
 import { BullJobQueue, QUEUE_NAMES, redisConnection } from '@marsa/platform';
-import { googleConfig, mailKey, replyDetector, syncAllMailboxes } from '@marsa/mail';
+import { googleConfig, mailKey, microsoftConfig, replyDetector, syncAllMailboxes } from '@marsa/mail';
 
 
 loadEnv();
@@ -48,10 +48,11 @@ const purgeDeleted = () => purgeDeletedDueEverywhere(deps)
   .catch((e) => console.error(`[purge] deleted-shipment pass failed: ${(e as Error).message}`));
 const purgeTimer = selected.includes('extract') ? (void purgeDeleted(), setInterval(purgeDeleted, purgeEvery)) : null;
 
-// Mail reading (read-only): every connected, started, unpaused mailbox (Google and IMAP), on a timer.
+// Mail reading (read-only): every connected, started, unpaused mailbox (Google, Outlook and IMAP), on a timer.
 // Polling with back-off; IMAP IDLE is not used (one short connection per mailbox per round is enough at
-// this interval, and survives restarts). Off until MAIL_TOKEN_KEY is set; Google mailboxes also need Google set up.
-const mailCfg = googleConfig();
+// this interval, and survives restarts). Off until MAIL_TOKEN_KEY is set; Google and Outlook mailboxes also need
+// their provider set up.
+const mailCfg = { google: googleConfig(), microsoft: microsoftConfig() };
 const mailOn = !!mailKey();
 const mailEvery = Number(process.env.MAIL_SYNC_SECONDS ?? 120) * 1000;
 let mailBusy = false;
@@ -66,7 +67,8 @@ const mailTimer = mailOn ? setInterval(async () => {
     mailBusy = false;
   }
 }, mailEvery) : null;
-console.log(!mailOn ? 'mail reading off: MAIL_TOKEN_KEY is not set' : `mail reading every ${mailEvery / 1000}s${mailCfg ? '' : ' (IMAP only: Google is not set up yet)'}`);
+const notSetUp = [!mailCfg.google && 'Google', !mailCfg.microsoft && 'Microsoft'].filter(Boolean).join(' and ');
+console.log(!mailOn ? 'mail reading off: MAIL_TOKEN_KEY is not set' : `mail reading every ${mailEvery / 1000}s${notSetUp ? ` (${notSetUp} not set up yet)` : ''}`);
 
 const shutdown = async () => {
   if (mailTimer) clearInterval(mailTimer);

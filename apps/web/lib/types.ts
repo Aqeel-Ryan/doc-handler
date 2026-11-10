@@ -125,8 +125,10 @@ export interface MailStatus {
   notice: string;
   imap_available: boolean;
   imap_presets: ImapPreset[];
+  microsoft_configured: boolean;
+  microsoft_missing: string[];
   mailbox: null | {
-    id: string; provider: 'google' | 'imap'; address: string; status: 'connected' | 'reconnect_needed' | 'disconnected'; sync_state: 'preview' | 'active'; paused: boolean;
+    id: string; provider: 'google' | 'imap' | 'microsoft'; address: string; status: 'connected' | 'reconnect_needed' | 'disconnected'; sync_state: 'preview' | 'active'; paused: boolean;
     window_start: string | null; last_sync_at: string | null; last_error: string | null; daily_cap: number; daily_count: number;
     send_allowed: boolean; send_paused: boolean; hourly_send_cap: number;
     imap_host: string | null; imap_port: number | null; imap_security: 'tls' | 'starttls' | null;

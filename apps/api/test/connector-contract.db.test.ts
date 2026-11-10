@@ -1,13 +1,14 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, describe } from 'vitest';
 import { withTenant } from '@marsa/db';
-import { googleConfig, googleConnector, imapConnector, mailNet, systemDns } from '@marsa/mail';
+import { googleConfig, googleConnector, imapConnector, mailNet, microsoftConfig, microsoftConnector, systemDns } from '@marsa/mail';
 import { FakeGoogle } from '../../../packages/mail/test/fake-google.ts';
+import { FakeGraph } from '../../../packages/mail/test/fake-graph.ts';
 import { FakeImap, makeCert } from '../../../packages/mail/test/fake-imap.ts';
 import { connectorContract, type ContractHarness } from './connector-contract.ts';
 import { newTenant, newUser, setupDb, testDeps } from './helpers.ts';
 
-/** The one connector contract, run for every connector that exists: IMAP (Zoho and others) and Google. */
+/** The one connector contract, run for every connector that exists: IMAP (Zoho and others), Google and Outlook. */
 
 const stops: Array<() => Promise<unknown>> = [];
 // Test files can share a process: leave the environment exactly as it was found.
@@ -89,6 +90,34 @@ describe('Google connector', () => {
         const mb = await connector.connect({
           tenantId: b.tenantId, userId: user.id, actor: `user:${user.id}`, purpose: 'read',
           tokens: { access_token: fake.accessToken, refresh_token: 'rt-1', expires_at: Date.now() + 3_600_000, scope: fake.grantedScope },
+        });
+        return { tenantId: b.tenantId, userId: user.id, userEmail: user.email, mailboxId: mb.id, reference, shipmentId };
+      },
+      async addMail(raw, at) { fake.add(raw, { at: at?.getTime() }); },
+      mailboxWrites() { return fake.forbiddenWrites().length; },
+      async failNextRead() { fake.failNext = 1; },
+      async recover() {},
+    };
+  });
+});
+
+describe('Outlook connector', () => {
+  connectorContract(async (): Promise<ContractHarness> => {
+    const b = await base('microsoft');
+    const fake = await new FakeGraph().start();
+    stops.push(() => fake.stop());
+    Object.assign(process.env, fake.env());
+    const connector = microsoftConnector(b.deps, microsoftConfig());
+    return {
+      name: 'microsoft', db: b.db, deps: b.deps, connector: connector as never,
+      async setup() {
+        const user = await newUser(b.db, b.tenantId, 'documentation', { email: `o.${b.run}@example.test` });
+        fake.address = user.email;
+        const reference = `CT-M-${b.run.toUpperCase()}`;
+        const shipmentId = await shipment(b.db, b.tenantId, reference);
+        const mb = await connector.connect({
+          tenantId: b.tenantId, userId: user.id, actor: `user:${user.id}`,
+          tokens: { access_token: fake.accessToken, refresh_token: 'ms-rt-1', expires_at: Date.now() + 3_600_000, scope: fake.grantedScope },
         });
         return { tenantId: b.tenantId, userId: user.id, userEmail: user.email, mailboxId: mb.id, reference, shipmentId };
       },

@@ -19,7 +19,7 @@ export function MailboxAdmin({ rows }: { rows: MailboxRow[] }) {
       <thead><tr><th>Person</th><th>Reading</th><th>Sending</th><th><span className="visually-hidden">Actions</span></th></tr></thead>
       <tbody>{rows.map((m) => (
         <tr key={m.id}>
-          <td><b>{m.display_name}</b><div className="small muted">{m.address} · {m.provider === 'imap' ? 'IMAP (app password)' : 'Google'}</div></td>
+          <td><b>{m.display_name}</b><div className="small muted">{m.address} · {m.provider === 'imap' ? 'IMAP (app password)' : m.provider === 'microsoft' ? 'Outlook' : 'Google'}</div></td>
           <td>{m.status === 'reconnect_needed' ? <StatusPill tone="need">Reconnect needed</StatusPill> : m.paused ? <StatusPill tone="neutral" icon="pause">Paused</StatusPill>
             : m.sync_state === 'active' ? <StatusPill tone="ok">Reading</StatusPill> : <StatusPill tone="wait">Not started</StatusPill>}
             <div className="small muted">{m.last_sync_at ? `checked ${fmtInZone(m.last_sync_at)}` : ''}</div></td>

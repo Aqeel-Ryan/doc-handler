@@ -13,13 +13,20 @@ async function connect(purpose: 'read' | 'send', setErr: (s: string) => void) {
   window.location.href = (await r.json()).url; // Google's own sign-in page: MARSA never sees your Google password
 }
 
-/** Account → Email. Read-only by default; sending is a separate step with its own consent. */
+async function connectMicrosoft(setErr: (s: string) => void) {
+  const r = await apiFetch('/mail/microsoft/connect', { method: 'POST' });
+  if (!r.ok) return setErr(await errorText(r));
+  window.location.href = (await r.json()).url; // Microsoft's own sign-in page: MARSA never sees your Microsoft password
+}
+
+/** Account → Email. Read-only by default; sending is a separate step with its own consent (Google and IMAP only). */
 export function Mailbox({ s }: { s: MailStatus }) {
   const router = useRouter();
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const mb = s.mailbox;
   const imap = mb?.provider === 'imap';
+  const microsoft = mb?.provider === 'microsoft';
   async function post(path: string, body: unknown) {
     setErr(null);
     setBusy(true);
@@ -29,7 +36,7 @@ export function Mailbox({ s }: { s: MailStatus }) {
     router.refresh();
   }
 
-  // Zoho and other hosts with an app password: offered next to Google whenever no mailbox is connected.
+  // Zoho and other hosts with an app password: offered next to Google and Outlook whenever no mailbox is connected.
   const imapOption = s.imap_available && (
     <div className="form-stack" style={{ borderBlockStart: '1px solid var(--hairline)', paddingBlockStart: 14 }}>
       <p className="secondary" style={{ margin: 0 }}>Mail on Zoho, or another provider that gives you an app password (IMAP)? Connect it with that app password instead.</p>
@@ -37,31 +44,35 @@ export function Mailbox({ s }: { s: MailStatus }) {
     </div>
   );
 
-  if (!s.configured && !imap && !mb) {
-    return (
-      <div className="form-stack">
-        <div className="actions"><button className="button" disabled aria-describedby="google-not-set-up"><Icon name="mail" />Connect Google</button><StatusPill tone="neutral">Not set up yet</StatusPill></div>
-        <p id="google-not-set-up" className="secondary" style={{ margin: 0 }}>Google sign-in has not been set up for MARSA yet (missing: {s.missing.join(', ')}). You can still drop saved emails (.eml or .msg) on a shipment.</p>
-        {imapOption}
-      </div>
-    );
-  }
-  if (!s.configured && !imap) {
-    return (
-      <div className="form-stack">
-        <div className="actions"><button className="button" disabled aria-describedby="google-not-set-up"><Icon name="mail" />Connect Google</button><StatusPill tone="neutral">Not set up yet</StatusPill></div>
-        <p id="google-not-set-up" className="secondary" style={{ margin: 0 }}>Google sign-in has not been set up for MARSA yet (missing: {s.missing.join(', ')}). You can still drop saved emails (.eml or .msg) on a shipment.</p>
-      </div>
-    );
-  }
   if (!mb) {
+    const anyOAuth = s.configured || s.microsoft_configured;
     return (
       <div className="form-stack">
-        <p className="secondary" style={{ margin: 0 }}>Connect your Google mailbox so MARSA can find mail about your shipments and add the attachments. You sign in on Google&apos;s own page; MARSA never sees your password. MARSA only reads; it never deletes, moves or marks your mail.</p>
-        <p className="notice info" style={{ margin: 0 }}>{s.notice}</p>
-        <div><button className="button primary" onClick={() => connect('read', setErr)}><Icon name="mail" />Connect Google</button></div>
+        <p className="secondary" style={{ margin: 0 }}>Connect your Google or Outlook mailbox so MARSA can find mail about your shipments and add the attachments. You sign in on Google&apos;s or Microsoft&apos;s own page; MARSA never sees your password. MARSA only reads; it never deletes, moves or marks your mail.</p>
+        {anyOAuth && <p className="notice info" style={{ margin: 0 }}>{s.notice}</p>}
+        <div className="actions">
+          {s.configured
+            ? <button className="button primary" onClick={() => connect('read', setErr)}><Icon name="mail" />Connect Google</button>
+            : <><button className="button" disabled aria-describedby="google-not-set-up"><Icon name="mail" />Connect Google</button><StatusPill tone="neutral">Not set up yet</StatusPill></>}
+          {s.microsoft_configured
+            ? <button className="button primary" onClick={() => connectMicrosoft(setErr)}><Icon name="mail" />Connect Outlook</button>
+            : <><button className="button" disabled aria-describedby="microsoft-not-set-up"><Icon name="mail" />Connect Outlook</button><StatusPill tone="neutral">Not set up yet</StatusPill></>}
+        </div>
+        {!s.configured && <p id="google-not-set-up" className="secondary" style={{ margin: 0 }}>Google sign-in has not been set up for MARSA yet (missing: {s.missing.join(', ')}).</p>}
+        {!s.microsoft_configured && <p id="microsoft-not-set-up" className="secondary" style={{ margin: 0 }}>Microsoft sign-in has not been set up for MARSA yet (missing: {s.microsoft_missing.join(', ')}).</p>}
+        {!anyOAuth && <p className="secondary" style={{ margin: 0 }}>You can still drop saved emails (.eml or .msg) on a shipment.</p>}
         {imapOption}
         {err && <p className="form-error" role="alert">{err}</p>}
+      </div>
+    );
+  }
+  if ((mb.provider === 'google' && !s.configured) || (microsoft && !s.microsoft_configured)) {
+    const name = microsoft ? 'Microsoft' : 'Google';
+    const missing = microsoft ? s.microsoft_missing : s.missing;
+    return (
+      <div className="form-stack">
+        <div className="actions"><b>{mb.address}</b><StatusPill tone="neutral">Not set up yet</StatusPill></div>
+        <p className="secondary" style={{ margin: 0 }}>{name} sign-in is not set up for MARSA right now (missing: {missing.join(', ')}), so this mailbox is not read. You can still drop saved emails (.eml or .msg) on a shipment.</p>
       </div>
     );
   }
@@ -83,7 +94,13 @@ export function Mailbox({ s }: { s: MailStatus }) {
           </div>
         </div>
       )}
-      {mb.status === 'reconnect_needed' && !imap && (
+      {mb.status === 'reconnect_needed' && microsoft && (
+        <div className="notice" role="alert" style={{ margin: 0 }}>
+          Microsoft asked you to sign in again (for example after a password change, or if access was withdrawn in your Microsoft account). Nothing is read until you reconnect.
+          <div style={{ marginBlockStart: 8 }}><button className="button primary" onClick={() => connectMicrosoft(setErr)}>Reconnect</button></div>
+        </div>
+      )}
+      {mb.status === 'reconnect_needed' && mb.provider === 'google' && (
         <div className="notice" role="alert" style={{ margin: 0 }}>
           Google asked you to sign in again (while MARSA&apos;s Google app is in testing, this happens about once a week). Nothing is read until you reconnect.
           <div style={{ marginBlockStart: 8 }}><button className="button primary" onClick={() => connect('read', setErr)}>Reconnect</button></div>
@@ -101,7 +118,13 @@ export function Mailbox({ s }: { s: MailStatus }) {
         </dl>
       )}
       <p className="notice info" style={{ margin: 0 }}>{s.notice}</p>
-      {mb.status === 'connected' && (
+      {mb.status === 'connected' && microsoft && (
+        <div className="form-stack" style={{ borderBlockStart: '1px solid var(--hairline)', paddingBlockStart: 14 }}>
+          <b>Sending</b>
+          <p className="secondary" style={{ margin: 0 }}>MARSA only reads Outlook mailboxes; it cannot send from them. Copy a message MARSA wrote into Outlook to send it.</p>
+        </div>
+      )}
+      {mb.status === 'connected' && !microsoft && (
         <div className="form-stack" style={{ borderBlockStart: '1px solid var(--hairline)', paddingBlockStart: 14 }}>
           <b>Sending</b>
           {!mb.send_allowed ? (
@@ -141,10 +164,11 @@ export function Mailbox({ s }: { s: MailStatus }) {
         {imap && <Link className="button" href="/mail/connect">Mailbox settings</Link>}
         <button className="button danger" onClick={() => post(`/mailboxes/${mb.id}/disconnect`, {})}>Disconnect</button>
       </div>
+      {microsoft && <p className="small muted" style={{ margin: 0 }}>Disconnecting deletes MARSA&apos;s sign-in for this mailbox. To remove MARSA&apos;s access in Microsoft as well: work or school accounts at myapps.microsoft.com (app permissions), personal accounts at account.live.com/consent/Manage.</p>}
       {imap && <p className="small muted" style={{ margin: 0 }}>Disconnecting deletes the app password from MARSA. To revoke it as well, delete it in your mail provider (Zoho: Zoho Accounts → Security → App passwords).</p>}
       {err && <p className="form-error" role="alert">{err}</p>}
     </div>
   );
 }
 
-export { connect as connectGoogle };
+export { connect as connectGoogle, connectMicrosoft };

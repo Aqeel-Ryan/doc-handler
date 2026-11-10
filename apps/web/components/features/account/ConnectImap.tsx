@@ -89,7 +89,7 @@ export function ConnectImap({ s }: { s: MailStatus }) {
         {blocked ? (
           <div className="notice" role="alert" style={{ margin: 0 }}>
             {found!.message}
-            {found!.kind === 'google' && <div style={{ marginBlockStart: 8 }}><Link href="/account#mailbox">Back to your account</Link></div>}
+            {(found!.kind === 'google' || found!.kind === 'microsoft') && <div style={{ marginBlockStart: 8 }}><Link href="/account#mailbox">Back to your account</Link></div>}
           </div>
         ) : (
           <>

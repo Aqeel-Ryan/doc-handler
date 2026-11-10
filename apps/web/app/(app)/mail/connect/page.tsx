@@ -14,7 +14,7 @@ export default async function ConnectMailbox() {
       {!s.imap_available ? (
         <Card className="card-pad"><p style={{ margin: 0 }}>Mailbox connections are not set up for MARSA yet (MAIL_TOKEN_KEY is missing). You can still drop saved emails (.eml or .msg) on a shipment.</p></Card>
       ) : other ? (
-        <Card className="card-pad"><p style={{ margin: 0 }}>You already have a Google mailbox connected. Disconnect it on <Link href="/account#mailbox">your account</Link> first.</p></Card>
+        <Card className="card-pad"><p style={{ margin: 0 }}>You already have a {s.mailbox?.provider === 'microsoft' ? 'Microsoft' : 'Google'} mailbox connected. Disconnect it on <Link href="/account#mailbox">your account</Link> first.</p></Card>
       ) : (
         <ConnectImap s={s} />
       )}

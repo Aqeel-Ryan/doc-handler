@@ -1,10 +1,11 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Post, Query, Req } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Post, Query, Req } from '@nestjs/common';
 import { z } from 'zod';
 import { can } from '@marsa/access';
 import { withTenant } from '@marsa/db';
 import {
-  authorizeUrl, checkState, connectMailbox, connectorFor, exchangeCode, googleConfig, googleMissing, IMAP_PRESETS, listMailboxes, mailboxById, MailProblem, mailKey,
-  ownMailbox, pauseMailbox, READ_SCOPES, ReconnectNeeded, SEND_SCOPE, setMailboxLimits, setSendPaused, signState, startMailbox,
+  authorizeUrl, checkState, connectMailbox, connectorFor, exchangeCode, exchangeMicrosoftCode, googleConfig, googleMissing, IMAP_PRESETS, listMailboxes, mailboxById,
+  MailboxConflict, MailProblem, mailKey, microsoftAuthorizeUrl, microsoftConfig, microsoftConnector, microsoftMissing, ownMailbox, pauseMailbox, READ_SCOPES,
+  ReconnectNeeded, SEND_SCOPE, setMailboxLimits, setSendPaused, signState, startMailbox,
 } from '@marsa/mail';
 import type { Deps } from '@marsa/module-consistency';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
@@ -21,8 +22,11 @@ const LinkOne = z.object({ provider_id: z.string().min(1).max(200), shipment_id:
 
 const parse = <T extends z.ZodTypeAny>(s: T, b: unknown): z.infer<T> => parseBody(s, b, 'Please check the form.');
 
+const PROVIDER_NAME: Record<string, string> = { google: 'Google', microsoft: 'Microsoft', imap: 'Your mail server' };
+const reconnectText = (provider: string) => `Reconnect needed: ${PROVIDER_NAME[provider] ?? 'Your mail provider'} asked you to sign in again.`;
+
 /**
- * Connect a Google mailbox (read-only), preview, start, pause, disconnect, Unmatched mail. Any person
+ * Connect a Google or Outlook mailbox (read-only), preview, start, pause, disconnect, Unmatched mail. Any person
  * connects their own mailbox; the Owner can pause or disconnect any mailbox in the company.
  * IMAP mailboxes (Zoho and others) connect through imap-mailbox.ts; everything after connecting runs
  * here, through the mailbox's connector (packages/mail/src/connector.ts).
@@ -60,16 +64,28 @@ export class MailboxController {
     return mb;
   }
 
-  /** The connector for the caller's mailbox; Google needs its configuration. */
+  private msCfg() {
+    const c = microsoftConfig();
+    if (!c) throw new BadRequestException('Microsoft is not set up yet.');
+    return c;
+  }
+
+  private cfgs() {
+    return { google: googleConfig(), microsoft: microsoftConfig() };
+  }
+
+  /** The connector for the caller's mailbox; Google and Outlook need their provider's configuration. */
   private connector(provider: string) {
-    if (provider !== 'imap') this.cfg();
-    return connectorFor(this.deps, provider, googleConfig());
+    if (provider === 'google') this.cfg();
+    if (provider === 'microsoft') this.msCfg();
+    return connectorFor(this.deps, provider, this.cfgs());
   }
 
   @Get('mail/status')
   async status(@Req() req: AuthedRequest) {
     return {
       configured: !!googleConfig(), missing: googleMissing(), mailbox: req.session ? await this.own(req) : null,
+      microsoft_configured: !!microsoftConfig(), microsoft_missing: microsoftMissing(),
       imap_available: !!mailKey(), imap_presets: IMAP_PRESETS,
       notice: 'Mails that link to a shipment are visible to everyone who can see that shipment.',
     };
@@ -104,6 +120,32 @@ export class MailboxController {
     }
   }
 
+  /** Returns Microsoft's sign-in URL (Outlook / Microsoft 365). Read access only: Outlook mailboxes never send. */
+  @Post('mail/microsoft/connect')
+  @HttpCode(200)
+  async connectMicrosoft(@Req() req: AuthedRequest) {
+    const u = this.user(req);
+    return { url: microsoftAuthorizeUrl(this.msCfg(), signState(u.sessionId, 'read'), u.email) };
+  }
+
+  @Post('mail/microsoft/callback')
+  @HttpCode(200)
+  async callbackMicrosoft(@Req() req: AuthedRequest, @Body() body: unknown) {
+    const u = this.user(req);
+    const b = parse(Callback, body);
+    const cfg = this.msCfg();
+    if (checkState(b.state, u.sessionId) !== 'read') throw new BadRequestException('That sign-in link expired. Start again from your Account page.');
+    try {
+      const tokens = await exchangeMicrosoftCode(cfg, b.code);
+      const mb = await microsoftConnector(this.deps, cfg).connect({ tenantId: req.tenantId, userId: u.userId, actor: req.actor, tokens });
+      return { ok: true, purpose: 'read', address: mb.address };
+    } catch (e) {
+      if (e instanceof ReconnectNeeded) throw new BadRequestException('Microsoft did not accept the sign-in. Please try again.');
+      if (e instanceof MailboxConflict) throw new ConflictException(e.message);
+      throw e;
+    }
+  }
+
   /** Dry run: how many mails of the last 14 days would link to which shipments. Stores nothing. */
   @Get('mail/preview')
   async preview(@Req() req: AuthedRequest, @Query('days') days?: string) {
@@ -112,7 +154,7 @@ export class MailboxController {
     try {
       return await this.connector(mb.provider).preview(req.tenantId, mb.id, days === '0' ? 1 : 14);
     } catch (e) {
-      if (e instanceof ReconnectNeeded) throw new BadRequestException('Reconnect needed: Google asked you to sign in again.');
+      if (e instanceof ReconnectNeeded) throw new BadRequestException(reconnectText(mb.provider));
       if (e instanceof MailProblem) throw new BadRequestException(`Reconnect needed: ${e.message}`);
       throw e;
     }
@@ -165,10 +207,10 @@ export class MailboxController {
   @HttpCode(200)
   async disconnect(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
     const mb = await this.manageable(req, id);
-    return { disconnected: await connectorFor(this.deps, mb.provider, googleConfig()).disconnect(req.tenantId, id, req.actor) };
+    return { disconnected: await connectorFor(this.deps, mb.provider, this.cfgs()).disconnect(req.tenantId, id, req.actor) };
   }
 
-  /** Recent mail in your own mailbox that matched no shipment. Read live from Google; nothing stored. */
+  /** Recent mail in your own mailbox that matched no shipment. Read live from the provider; nothing stored. */
   @Get('mail/unmatched')
   async unmatched(@Req() req: AuthedRequest) {
     const mb = await this.own(req);
@@ -176,7 +218,7 @@ export class MailboxController {
     try {
       return await this.connector(mb.provider).unmatched(req.tenantId, mb.id);
     } catch (e) {
-      if (e instanceof ReconnectNeeded) throw new BadRequestException('Reconnect needed: Google asked you to sign in again.');
+      if (e instanceof ReconnectNeeded) throw new BadRequestException(reconnectText(mb.provider));
       if (e instanceof MailProblem) throw new BadRequestException(`Reconnect needed: ${e.message}`);
       throw e;
     }

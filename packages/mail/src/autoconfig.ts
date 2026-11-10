@@ -72,7 +72,7 @@ export function classifyMx(host: string): HostKind {
   return 'other';
 }
 
-export const microsoftMessage = 'This mailbox is on Microsoft 365. Outlook support is being added; for now drop the emails onto the shipment as files.';
+export const microsoftMessage = 'This mailbox is on Microsoft 365. Connect it with “Connect Outlook” on your Account page instead: you sign in on Microsoft’s own page, no app password needed.';
 export function googleMessage(googleSetUp: boolean) {
   return googleSetUp
     ? 'This mailbox is on Google. Use "Connect Google" on your Account page instead: you sign in on Google\'s own page.'

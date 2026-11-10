@@ -89,7 +89,7 @@ describe('autoconfig and provider detection', () => {
 
   it('Microsoft 365: the password route is not offered', async () => {
     const { result } = await withNet(fakeDns({ 'contoso.example': ['contoso-example.mail.protection.outlook.com'] }), {}, () => detectMailHost('a@contoso.example', { googleSetUp: false }));
-    expect(result).toMatchObject({ kind: 'microsoft', settings: null, message: 'This mailbox is on Microsoft 365. Outlook support is being added; for now drop the emails onto the shipment as files.' });
+    expect(result).toMatchObject({ kind: 'microsoft', settings: null, message: 'This mailbox is on Microsoft 365. Connect it with “Connect Outlook” on your Account page instead: you sign in on Microsoft’s own page, no app password needed.' });
   });
 
   it('Google: points to Connect Google when it is set up, otherwise to dropping files', async () => {
