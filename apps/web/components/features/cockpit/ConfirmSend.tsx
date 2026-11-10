@@ -2,14 +2,14 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { apiFetch, errorText } from '@/lib/client';
-import type { DecisionCard } from './types';
+import { dueText, type DecisionCard } from './types';
 
 /**
  * The signed-in confirm page: the only place a Send choice is accepted (D-35). It shows the exact message,
  * and sends the content hash it showed; if the draft changed since, the API refuses.
  * Until Slice 2 wires the send through the Send route, the choice is recorded and nothing leaves.
  */
-export function ConfirmSend({ card }: { card: DecisionCard }) {
+export function ConfirmSend({ card, tz }: { card: DecisionCard; tz: string }) {
   const [state, setState] = useState<'idle' | 'busy' | 'done'>(card.status === 'open' ? 'idle' : 'done');
   const [err, setErr] = useState<string | null>(null);
   const draft = card.evidence.draft;
@@ -36,6 +36,7 @@ export function ConfirmSend({ card }: { card: DecisionCard }) {
       <section className="ck-centre">
         <article className="ck-card">
           <p>{card.question.split('\n')[0]}</p>
+          {dueText(card.deadline_at, tz) && <p>{dueText(card.deadline_at, tz)}</p>}
           {draft ? (
             <>
               <p>To {draft.to_name ? `${draft.to_name} <${draft.to}>` : draft.to} · {draft.subject}</p>
@@ -44,7 +45,7 @@ export function ConfirmSend({ card }: { card: DecisionCard }) {
           ) : <p>This decision has no message to send.</p>}
           {state === 'done' ? (
             <p style={{ marginBlockStart: 12 }} role="status">
-              {card.status === 'chosen' && card.chosen_option !== send?.id ? 'This decision was already made.' : 'Recorded. Nothing was sent: sending from your mailbox is connected in the next step.'}
+              {card.status === 'chosen' && card.chosen_option !== send?.id ? 'This decision was already made.' : 'Recorded. Nothing was sent: sending from your own mailbox is not connected yet.'}
             </p>
           ) : (
             <div className="ck-opts">

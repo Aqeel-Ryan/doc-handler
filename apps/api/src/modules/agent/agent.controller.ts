@@ -1,8 +1,9 @@
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, GoneException, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Post, Req } from '@nestjs/common';
 import {
-  AgentError, agentPrototypeEnabled, caseTimeline, chooseOption, cockpitCounts, getCard, setAgentPrototype, waitingCards, type Channel,
+  AgentError, agentPrototypeEnabled, caseTimeline, chooseOption, cockpitCounts, getCard, raiseCards, setAgentPrototype, waitingCards, type Channel,
 } from '@marsa/agent';
-import type { Deps } from '@marsa/module-consistency';
+import { withoutViewer } from '@marsa/db';
+import { setFindingState, type Deps } from '@marsa/module-consistency';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { parse } from '../../common/http.ts';
 import { Need, requireCan } from '../../common/permission.guard.ts';
@@ -81,8 +82,9 @@ export class AgentController {
   }
 
   /**
-   * A person picks an option on a card. From the cockpit or a chat, Send only answers "confirm": the person is
-   * taken to the signed-in confirm page, which sends via "web" with the content hash it showed.
+   * A person picks an option on a card. From the cockpit or a chat, Send answers "confirm" and Not an error answers
+   * "reason": the person is taken to a signed-in page, which chooses via "web" (with the content hash it showed, or
+   * the reason given).
    */
   @Need('shipment.view')
   @Post('cockpit/cards/:id/choose')
@@ -98,7 +100,17 @@ export class AgentController {
       await visibleShipment(this.deps, req, card.shipment_id);
       const option = card.options.find((o) => o.id === b.option);
       if (option?.kind === 'send' && via === 'web') await requireCan(this.deps, req, 'message.approve_send');
-      return await chooseOption(this.deps.db, req.tenantId, { decisionId: id, optionId: b.option, userId, via, contentHash: b.content_hash ?? null, now });
+      if (option?.kind === 'dismiss' && via === 'web') await requireCan(this.deps, req, 'finding.resolve');
+      const r = await chooseOption(this.deps.db, req.tenantId, {
+        decisionId: id, optionId: b.option, userId, via, contentHash: b.content_hash ?? null, reason: b.reason ?? null, now,
+      });
+      // "Not an error" is the person's verdict on each problem: a false positive with their reason (SPEC §8).
+      // The card then leaves because its problems are closed; the agent itself can never do this (D-05).
+      if (r.status === 'chosen' && option?.kind === 'dismiss') {
+        for (const fid of r.findingIds) await withoutViewer(() => setFindingState(this.deps, req.tenantId, fid, 'false_positive', req.actor, b.reason ?? undefined));
+        await raiseCards(this.deps.db, req.tenantId, card.shipment_id, req.actor, now);
+      }
+      return r;
     } catch (e) { mapError(e); }
   }
 }

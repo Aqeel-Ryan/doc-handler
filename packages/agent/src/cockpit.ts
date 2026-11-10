@@ -2,13 +2,18 @@
  * Cases and decision cards in Postgres: raise, list, choose. Every read and write runs under the tenant's RLS
  * scope (and, from the API, the viewer's shipment visibility). Every change writes an audit entry.
  *
- * Nothing here sends. A chosen send is recorded only; the send itself runs in the API, in the request of the
- * person who chose it, from the signed-in confirm page (D-35), and is wired in Slice 2.
+ * Nothing here sends. A Send choice is accepted only from the signed-in confirm page; the send itself runs in the
+ * API, in the request of the person who chose it, and is wired in Slice 2 (D-35).
+ *
+ * A card's life: open → chosen. It leaves the cockpit only when reconciliation closes its problems (the card is
+ * withdrawn) or a person marks them not an error. "I'll call them" and a sent chase park the problem as waiting on
+ * others; after CALL_BACK_HOURS a call is raised again if the problem is still open. An expired card is raised
+ * again, never hidden. All clocks here are code's (SPEC C5).
  */
 import { withTenant, type Db, type Tx } from '@marsa/db';
 import { audit } from '@marsa/kernel';
-import { queries } from '@marsa/module-consistency';
-import { cardsForShipment, type ContactRow, type FindingRow } from './build.ts';
+import { correctionFor, findingFacts, queries, shipmentRefs } from '@marsa/module-consistency';
+import { CALL_BACK_HOURS, cardsForShipment, type ContactRow, type Draft, type FindingRow } from './build.ts';
 import { validateCard, type CardEvidence, type CardOption } from './cards.ts';
 
 export class AgentError extends Error {
@@ -33,8 +38,12 @@ export interface Card {
   chosen_at: Date | null;
   expires_at: Date;
   created_at: Date;
+  /** The earliest deadline code holds for the card's open problems, or null. */
+  deadline_at: Date | null;
   rank: number;
 }
+
+const OFF = () => new AgentError('off', 'the agent prototype is off for this company');
 
 // ---- the company switch (OFF by default) ----
 
@@ -63,7 +72,7 @@ export async function setAgentPrototype(db: Db, tenantId: string, on: boolean, a
 
 /** The shipment's case, created on first use. Owner: the shipment's creator (D-38). Never for a retrospective shipment (SPEC §9). */
 export async function ensureCase(tx: Tx, shipmentId: string, actor: string): Promise<{ id: string; owner_user_id: string | null }> {
-  const ship = (await tx.query(`SELECT id, is_retrospective, archived_at FROM shipment WHERE id = $1`, [shipmentId])).rows[0];
+  const ship = (await tx.query(`SELECT id, is_retrospective FROM shipment WHERE id = $1`, [shipmentId])).rows[0];
   if (!ship) throw new AgentError('not_found', 'shipment not found');
   if (ship.is_retrospective) throw new AgentError('refused', 'a retrospective shipment never gets a case');
   const existing = (await tx.query(`SELECT id, owner_user_id FROM agent_case WHERE shipment_id = $1`, [shipmentId])).rows[0];
@@ -78,64 +87,110 @@ export async function ensureCase(tx: Tx, shipmentId: string, actor: string): Pro
   return r;
 }
 
-// ---- raising cards ----
+// ---- keeping a case's cards in line with its problems ----
 
 async function openFindings(tx: Tx, shipmentId: string): Promise<FindingRow[]> {
-  return (await tx.query(
-    `SELECT f.id, f.title, f.detail, f.field_path, f.owner_party_role, f.subject_document_id, d.doc_type AS subject_doc_type,
-            f.severity, f.deadline_at, f.cost_qar::float AS cost_qar, f.evidence
+  const rows = (await tx.query(
+    `SELECT f.id, f.title, f.field_path, f.owner_party_role, f.subject_document_id, d.doc_type AS subject_doc_type,
+            f.severity, f.deadline_at, f.cost_qar::float AS cost_qar
      FROM finding f LEFT JOIN document d ON d.id = f.subject_document_id
      WHERE f.shipment_id = $1 AND f.state = 'open' AND f.mode = 'live' ORDER BY f.opened_at, f.id`, [shipmentId])).rows;
+  const facts = new Map((await findingFacts(tx, rows.map((r) => r.id))).map((f) => [f.findingId, f.facts]));
+  return rows.map((r) => ({ ...r, facts: facts.get(r.id) ?? null }));
 }
 
+/** A problem someone is already chasing: the latest decision on the subject is a send, or a call within CALL_BACK_HOURS. */
+function parked(latest: { status: string; chosen_option: string | null; chosen_at: Date | null } | undefined, now: Date): boolean {
+  if (!latest || latest.status !== 'chosen') return false;
+  if (latest.chosen_option === 'send') return true;
+  return latest.chosen_option === 'call' && !!latest.chosen_at && new Date(latest.chosen_at).getTime() + CALL_BACK_HOURS * 3600_000 > now.getTime();
+}
+
+const sameFindings = (a: CardEvidence, b: CardEvidence) =>
+  JSON.stringify([...(a.finding_ids ?? [])].sort()) === JSON.stringify([...(b.finding_ids ?? [])].sort());
+
 /**
- * Brings a shipment's cards in line with its open findings, idempotently:
- *   - a card that would be the same as the open one (same findings, same draft hash) is left alone;
+ * Brings one case's cards in line with its open problems, idempotently. Runs inside the caller's transaction.
+ *   - an expired open card is marked expired, then raised again below (never hidden);
+ *   - a subject someone is chasing (parked) gets no card, unless a new problem joined it;
+ *   - a card the same as the open one (same problems, same draft hash) is left alone;
  *   - a changed one withdraws the open card and raises a new one (a send stays bound to the draft it showed);
- *   - an open card whose problems are all gone is withdrawn.
- * Returns what changed. Running it again with nothing new changes nothing.
+ *   - an open card whose problems are all closed is withdrawn.
  */
+async function syncCase(tx: Tx, shipmentId: string, actor: string, now: Date) {
+  await tx.query(`SELECT id FROM shipment WHERE id = $1 FOR UPDATE`, [shipmentId]);
+  const c = await ensureCase(tx, shipmentId, actor);
+  const raised: string[] = [];
+  const withdrawn: string[] = [];
+
+  for (const e of (await tx.query(`SELECT id FROM agent_decision WHERE case_id = $1 AND status = 'open' AND expires_at <= $2`, [c.id, now])).rows) {
+    await tx.query(`UPDATE agent_decision SET status = 'expired' WHERE id = $1`, [e.id]);
+    await audit(tx, { actor, action: 'agent.decision_expired', entity: 'agent_decision', entityId: e.id, data: { raised_again: true } });
+  }
+
+  const ship = (await tx.query(`SELECT reference FROM shipment WHERE id = $1`, [shipmentId])).rows[0];
+  const findings = await openFindings(tx, shipmentId);
+  const contacts: ContactRow[] = (await tx.query(`SELECT party_role, name, email FROM shipment_contact WHERE shipment_id = $1`, [shipmentId])).rows;
+  const sender = (c.owner_user_id ? (await tx.query(`SELECT display_name FROM app_user WHERE id = $1`, [c.owner_user_id])).rows[0]?.display_name : null)
+    ?? (await tx.query(`SELECT name FROM tenant LIMIT 1`)).rows[0]?.name ?? '';
+  const refs = await shipmentRefs(tx, shipmentId);
+  const drafts = new Map<string, Draft>();
+  for (const role of new Set(findings.map((f) => f.owner_party_role))) {
+    if (!contacts.some((x) => x.party_role === role)) continue;
+    drafts.set(role, await correctionFor(tx, { findings: findings.filter((f) => f.owner_party_role === role), role, reference: ship.reference, senderName: sender, refs, now }));
+  }
+  const built = cardsForShipment({ shipmentId, reference: ship.reference, findings, contacts, drafts, now });
+
+  const decisions = (await tx.query(
+    `SELECT DISTINCT ON (subject_key) id, subject_key, status, chosen_option, chosen_at, content_hash, evidence FROM agent_decision
+     WHERE case_id = $1 ORDER BY subject_key, created_at DESC, id DESC`, [c.id])).rows;
+  const latest = new Map(decisions.map((d) => [d.subject_key as string, d]));
+
+  const withdraw = async (id: string, reason: string) => {
+    await tx.query(`UPDATE agent_decision SET status = 'withdrawn' WHERE id = $1 AND status = 'open'`, [id]);
+    await audit(tx, { actor, action: 'agent.decision_withdrawn', entity: 'agent_decision', entityId: id, data: { reason } });
+    withdrawn.push(id);
+  };
+
+  for (const card of built) {
+    const problems = validateCard(card);
+    if (problems.length) throw new AgentError('refused', `card ${card.subjectKey} fails its checks: ${problems.join('; ')}`);
+    const last = latest.get(card.subjectKey);
+    if (last?.status === 'open') {
+      if (last.content_hash === card.contentHash && sameFindings(last.evidence, card.evidence)) continue;
+      await withdraw(last.id, 'replaced: the problems or the draft changed');
+    } else if (parked(last, now) && (card.evidence.finding_ids ?? []).every((id) => (last.evidence.finding_ids ?? []).includes(id))) {
+      continue; // waiting on others
+    }
+    const r = (await tx.query(
+      `INSERT INTO agent_decision (tenant_id, case_id, shipment_id, subject_key, assignee_user_id, question, options, recommended,
+         evidence, content_hash, expires_at, created_by)
+       VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
+      [c.id, shipmentId, card.subjectKey, c.owner_user_id, card.question, JSON.stringify(card.options), card.recommended,
+        JSON.stringify(card.evidence), card.contentHash, card.expiresAt, actor])).rows[0];
+    await audit(tx, { actor, action: 'agent.decision_raised', entity: 'agent_decision', entityId: r.id, data: { shipment_id: shipmentId, subject: card.subjectKey } });
+    raised.push(r.id);
+  }
+  for (const d of decisions) if (d.status === 'open' && !built.some((b) => b.subjectKey === d.subject_key)) await withdraw(d.id, 'the problems are closed');
+  return { caseId: c.id, raised, withdrawn };
+}
+
+/** Brings a shipment's cards in line with its open problems. Running it again with nothing new changes nothing. */
 export async function raiseCards(db: Db, tenantId: string, shipmentId: string, actor: string, now: Date) {
   return withTenant(db, tenantId, async (tx) => {
-    if (!(await agentPrototypeOn(tx))) throw new AgentError('off', 'the agent prototype is off for this company');
-    await tx.query(`SELECT id FROM shipment WHERE id = $1 FOR UPDATE`, [shipmentId]);
-    const c = await ensureCase(tx, shipmentId, actor);
-    const ship = (await tx.query(`SELECT reference FROM shipment WHERE id = $1`, [shipmentId])).rows[0];
-    const tenantName: string = (await tx.query(`SELECT name FROM tenant LIMIT 1`)).rows[0]?.name ?? '';
-    const contacts: ContactRow[] = (await tx.query(`SELECT party_role, name, email FROM shipment_contact WHERE shipment_id = $1`, [shipmentId])).rows;
-    const built = cardsForShipment({ shipmentId, reference: ship.reference, tenantName, findings: await openFindings(tx, shipmentId), contacts, now });
-
-    const open = (await tx.query(
-      `SELECT id, subject_key, content_hash, evidence FROM agent_decision WHERE case_id = $1 AND status = 'open'`, [c.id])).rows;
-    const sameFindings = (a: CardEvidence, b: CardEvidence) =>
-      JSON.stringify([...(a.finding_ids ?? [])].sort()) === JSON.stringify([...(b.finding_ids ?? [])].sort());
-    const raised: string[] = [];
-    const withdrawn: string[] = [];
-
-    const withdraw = async (id: string, reason: string) => {
-      await tx.query(`UPDATE agent_decision SET status = 'withdrawn' WHERE id = $1 AND status = 'open'`, [id]);
-      await audit(tx, { actor, action: 'agent.decision_withdrawn', entity: 'agent_decision', entityId: id, data: { reason } });
-      withdrawn.push(id);
-    };
-
-    for (const card of built) {
-      const problems = validateCard(card);
-      if (problems.length) throw new AgentError('refused', `card ${card.subjectKey} fails its checks: ${problems.join('; ')}`);
-      const current = open.find((o) => o.subject_key === card.subjectKey);
-      if (current && current.content_hash === card.contentHash && sameFindings(current.evidence, card.evidence)) continue;
-      if (current) await withdraw(current.id, 'replaced: the problems or the draft changed');
-      const r = (await tx.query(
-        `INSERT INTO agent_decision (tenant_id, case_id, shipment_id, subject_key, assignee_user_id, question, options, recommended,
-           evidence, content_hash, expires_at, created_by)
-         VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
-        [c.id, shipmentId, card.subjectKey, c.owner_user_id, card.question, JSON.stringify(card.options), card.recommended,
-          JSON.stringify(card.evidence), card.contentHash, card.expiresAt, actor])).rows[0];
-      await audit(tx, { actor, action: 'agent.decision_raised', entity: 'agent_decision', entityId: r.id, data: { shipment_id: shipmentId, subject: card.subjectKey } });
-      raised.push(r.id);
-    }
-    for (const o of open) if (!built.some((b) => b.subjectKey === o.subject_key)) await withdraw(o.id, 'the problems are resolved');
-    return { caseId: c.id, raised, withdrawn };
+    if (!(await agentPrototypeOn(tx))) throw OFF();
+    return syncCase(tx, shipmentId, actor, now);
   });
+}
+
+/** Cases with a card past its expiry, or a call-back that is due: these are brought up to date before anything is shown. */
+async function dueCases(tx: Tx, now: Date): Promise<string[]> {
+  return (await tx.query(
+    `SELECT DISTINCT d.shipment_id FROM agent_decision d
+     WHERE (d.status = 'open' AND d.expires_at <= $1)
+        OR (d.status = 'chosen' AND d.chosen_option = 'call' AND d.chosen_at <= $1::timestamptz - make_interval(hours => $2)
+            AND NOT EXISTS (SELECT 1 FROM agent_decision n WHERE n.case_id = d.case_id AND n.subject_key = d.subject_key AND n.created_at > d.created_at))`,
+    [now, CALL_BACK_HOURS])).rows.map((r) => r.shipment_id);
 }
 
 // ---- reading ----
@@ -143,45 +198,55 @@ export async function raiseCards(db: Db, tenantId: string, shipmentId: string, a
 const CARD_COLUMNS = `d.id, d.shipment_id, s.reference AS shipment_reference, d.subject_key, d.question, d.options, d.recommended, d.evidence,
   d.content_hash, d.status, d.chosen_option, d.chosen_via, d.chosen_at, d.expires_at, d.created_at`;
 
-/** A card ranks as its most urgent problem, with the Today ranking (deadline × severity × cost). */
-async function rankCards(tx: Tx, rows: Omit<Card, 'rank'>[], now: Date): Promise<Card[]> {
+/** A card ranks as its most urgent open problem, with the Today ranking (deadline × severity × cost), and shows the earliest deadline. */
+async function rankCards(tx: Tx, rows: Omit<Card, 'rank' | 'deadline_at'>[], now: Date): Promise<Card[]> {
   const ids = [...new Set(rows.flatMap((r) => r.evidence.finding_ids ?? []))];
   const fs = ids.length
-    ? (await tx.query(`SELECT id, severity, deadline_at, cost_qar::float AS cost_qar FROM finding WHERE id = ANY($1)`, [ids])).rows
+    ? (await tx.query(`SELECT id, severity, deadline_at, cost_qar::float AS cost_qar FROM finding WHERE id = ANY($1) AND state = 'open'`, [ids])).rows
     : [];
-  const score = new Map(fs.map((f) => [f.id as string, queries.rankScore(f, now).score]));
+  const byId = new Map(fs.map((f) => [f.id as string, f]));
   return rows
-    .map((r) => ({ ...r, rank: Math.max(0, ...(r.evidence.finding_ids ?? []).map((id) => score.get(id) ?? 0)) }))
+    .map((r) => {
+      const mine = (r.evidence.finding_ids ?? []).map((id) => byId.get(id)).filter(Boolean);
+      const deadlines = mine.map((f) => f.deadline_at as Date | null).filter((x): x is Date => !!x).sort((a, b) => a.getTime() - b.getTime());
+      return { ...r, deadline_at: deadlines[0] ?? null, rank: Math.max(0, ...mine.map((f) => queries.rankScore(f, now).score)) };
+    })
     .sort((a, b) => b.rank - a.rank || a.created_at.getTime() - b.created_at.getTime());
 }
 
-/** The cockpit centre: at most three cards waiting for this person, plus how many more there are. */
+/** The cockpit centre: at most three cards waiting for this person, plus how many more there are. Due cases are brought up to date first. */
 export async function waitingCards(db: Db, tenantId: string, userId: string, now: Date, limit = 3) {
   return withTenant(db, tenantId, async (tx) => {
-    if (!(await agentPrototypeOn(tx))) throw new AgentError('off', 'the agent prototype is off for this company');
+    if (!(await agentPrototypeOn(tx))) throw OFF();
+    for (const shipmentId of await dueCases(tx, now)) await syncCase(tx, shipmentId, 'system:agent-clock', now);
     const rows = (await tx.query(
       `SELECT ${CARD_COLUMNS} FROM agent_decision d JOIN shipment s ON s.id = d.shipment_id
-       WHERE d.status = 'open' AND d.expires_at > $2 AND d.assignee_user_id = $1 AND s.archived_at IS NULL`, [userId, now])).rows;
+       WHERE d.status = 'open' AND d.assignee_user_id = $1 AND s.archived_at IS NULL`, [userId])).rows;
     const ranked = await rankCards(tx, rows, now);
     return { cards: ranked.slice(0, limit), more: Math.max(0, ranked.length - limit) };
   });
 }
 
-/** The cockpit edges: counts only. */
+/** The cockpit corners: counts only. */
 export async function cockpitCounts(db: Db, tenantId: string, now: Date) {
   return withTenant(db, tenantId, async (tx) => {
     const dayStart = new Date(now); dayStart.setUTCHours(0, 0, 0, 0);
     const r = (await tx.query(
-      `SELECT
-         (SELECT count(*)::int FROM agent_case c JOIN shipment s ON s.id = c.shipment_id WHERE c.status = 'running' AND s.archived_at IS NULL) AS running,
-         (SELECT count(*)::int FROM agent_decision WHERE status = 'chosen' AND chosen_option = 'send'
-            AND EXISTS (SELECT 1 FROM finding f WHERE f.id::text IN (SELECT jsonb_array_elements_text(evidence->'finding_ids')) AND f.state = 'open')) AS waiting,
-         (SELECT min(chosen_at) FROM agent_decision WHERE status = 'chosen' AND chosen_option = 'send'
-            AND EXISTS (SELECT 1 FROM finding f WHERE f.id::text IN (SELECT jsonb_array_elements_text(evidence->'finding_ids')) AND f.state = 'open')) AS oldest_wait,
+      `WITH latest AS (
+         SELECT DISTINCT ON (d.case_id, d.subject_key) d.* FROM agent_decision d ORDER BY d.case_id, d.subject_key, d.created_at DESC, d.id DESC
+       ), waiting AS (
+         SELECT l.chosen_at FROM latest l
+         WHERE l.status = 'chosen' AND (l.chosen_option = 'send' OR (l.chosen_option = 'call' AND l.chosen_at > $2::timestamptz - make_interval(hours => $3)))
+           AND EXISTS (SELECT 1 FROM finding f WHERE f.id::text IN (SELECT jsonb_array_elements_text(l.evidence->'finding_ids')) AND f.state = 'open')
+       )
+       SELECT
+         (SELECT count(*)::int FROM agent_case c JOIN shipment s ON s.id = c.shipment_id WHERE c.status = 'running' AND s.archived_at IS NULL) AS shipments,
+         (SELECT count(*)::int FROM waiting) AS waiting,
+         (SELECT min(chosen_at) FROM waiting) AS oldest_wait,
          (SELECT count(*)::int FROM outbound_message o JOIN agent_case c ON c.shipment_id = o.shipment_id WHERE o.status = 'sent' AND o.sent_at >= $1) AS sent_today,
-         (SELECT count(*)::int FROM finding f JOIN agent_case c ON c.shipment_id = f.shipment_id WHERE f.state <> 'open' AND f.closed_at >= $1) AS closed_today`,
-      [dayStart])).rows[0];
-    return { running: r.running, waiting: r.waiting, oldestWait: r.oldest_wait as Date | null, sentToday: r.sent_today, closedToday: r.closed_today };
+         (SELECT count(*)::int FROM finding f JOIN agent_case c ON c.shipment_id = f.shipment_id WHERE f.state = 'resolved' AND f.closed_at >= $1) AS fixed_today`,
+      [dayStart, now, CALL_BACK_HOURS])).rows[0];
+    return { shipments: r.shipments, waiting: r.waiting, oldestWait: r.oldest_wait as Date | null, sentToday: r.sent_today, fixedToday: r.fixed_today };
   });
 }
 
@@ -211,34 +276,50 @@ export async function caseTimeline(db: Db, tenantId: string, shipmentId: string)
 
 // ---- choosing ----
 
+export type Next = 'none' | 'open' | 'confirm' | 'reason';
+
 /**
- * Records a person's choice. A send option is accepted only from the signed-in confirm page (via 'web'), and only
- * with the content hash the page showed: a chat tap on Send never sends (D-35). Returns what the caller must do next.
+ * Records a person's choice and says what the caller does next.
+ *   open     audited, the card stays; the caller opens the page
+ *   send     from the cockpit or a chat: nothing recorded, next 'confirm'. From the confirm page (via 'web'):
+ *            recorded only with the content hash the page showed; the problem then waits on others
+ *   record   "I'll call them": recorded; the problem waits on others, and the card returns after CALL_BACK_HOURS
+ *   dismiss  from the cockpit or a chat: next 'reason'. From the reason page (via 'web') with a reason: recorded.
+ *            The caller marks the problems false positive (a person's verdict, SPEC §8; never the agent's: D-05)
  */
 export async function chooseOption(db: Db, tenantId: string, input: {
-  decisionId: string; optionId: string; userId: string; via: Channel; contentHash?: string | null; now: Date;
-}): Promise<{ status: 'chosen'; option: CardOption; next: 'none' | 'open' | 'confirm' | 'send' }> {
+  decisionId: string; optionId: string; userId: string; via: Channel; contentHash?: string | null; reason?: string | null; now: Date;
+}): Promise<{ status: 'open' | 'chosen'; option: CardOption; next: Next; findingIds: string[] }> {
   return withTenant(db, tenantId, async (tx) => {
-    if (!(await agentPrototypeOn(tx))) throw new AgentError('off', 'the agent prototype is off for this company');
+    if (!(await agentPrototypeOn(tx))) throw OFF();
     const d = (await tx.query(`SELECT * FROM agent_decision WHERE id = $1 FOR UPDATE`, [input.decisionId])).rows[0];
     if (!d) throw new AgentError('not_found', 'card not found');
     if (d.status !== 'open') throw new AgentError('closed', 'this card is no longer open');
-    if (new Date(d.expires_at) <= input.now) throw new AgentError('expired', 'this card has expired');
     const option = (d.options as CardOption[]).find((o) => o.id === input.optionId);
     if (!option) throw new AgentError('not_found', 'no such option on this card');
+    const findingIds: string[] = d.evidence?.finding_ids ?? [];
+    const actor = `user:${input.userId}`;
 
-    if (option.kind === 'send') {
-      // From a chat: nothing is recorded; the person is sent to the confirm page.
-      if (input.via !== 'web') return { status: 'chosen' as const, option, next: 'confirm' as const };
-      if (!d.content_hash || input.contentHash !== d.content_hash) throw new AgentError('stale', 'the draft changed since this card was raised');
+    if (option.kind === 'open') {
+      await audit(tx, { actor, action: 'agent.option_opened', entity: 'agent_decision', entityId: d.id, data: { option: option.id, via: input.via } });
+      return { status: 'open' as const, option, next: 'open' as const, findingIds };
     }
+    if (option.kind === 'send' && input.via !== 'web') return { status: 'open' as const, option, next: 'confirm' as const, findingIds };
+    if (option.kind === 'dismiss' && input.via !== 'web') return { status: 'open' as const, option, next: 'reason' as const, findingIds };
+    if (option.kind === 'send' && (!d.content_hash || input.contentHash !== d.content_hash)) throw new AgentError('stale', 'the draft changed since this card was raised');
+    const reason = input.reason?.trim() ?? '';
+    if (option.kind === 'dismiss' && reason.length < 3) throw new AgentError('refused', 'say why this is not an error');
+
     await tx.query(
       `UPDATE agent_decision SET status = 'chosen', chosen_option = $2, chosen_by = $3, chosen_via = $4, chosen_at = $5 WHERE id = $1`,
       [d.id, option.id, input.userId, input.via, input.now]);
     await audit(tx, {
-      actor: `user:${input.userId}`, action: 'agent.decision_chosen', entity: 'agent_decision', entityId: d.id,
-      data: { option: option.id, kind: option.kind, via: input.via, shipment_id: d.shipment_id, content_hash: option.kind === 'send' ? d.content_hash : undefined },
+      actor, action: 'agent.decision_chosen', entity: 'agent_decision', entityId: d.id,
+      data: {
+        option: option.id, kind: option.kind, via: input.via, shipment_id: d.shipment_id,
+        ...(option.kind === 'send' ? { content_hash: d.content_hash } : {}), ...(option.kind === 'dismiss' ? { reason } : {}),
+      },
     });
-    return { status: 'chosen' as const, option, next: option.kind === 'open' ? 'open' as const : option.kind === 'send' ? 'send' as const : 'none' as const };
+    return { status: 'chosen' as const, option, next: 'none' as const, findingIds };
   });
 }

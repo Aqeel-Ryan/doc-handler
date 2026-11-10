@@ -66,6 +66,7 @@ export const ChooseOption = z.object({
   option: z.string().min(1).max(40),
   via: z.enum(['cockpit', 'whatsapp_sim', 'web']),
   content_hash: z.string().regex(/^[0-9a-f]{64}$/).nullable().optional(),
+  reason: z.string().trim().max(500).nullable().optional(),
 }).strict();
 export const PairingAnswers = z.object({ answers: z.array(z.object({ invoice_line: z.number().int().min(0), packing_line: z.number().int().min(0).nullable() }).strict()).min(1).max(200) }).strict();
 export const ReplacementDecisionBody = z.object({ decision: z.enum(['replace', 'keep_both', 'not_related']) }).strict();

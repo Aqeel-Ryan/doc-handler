@@ -4,7 +4,7 @@ import { createUser } from '@marsa/access';
 import { createPool, withTenant, type Db } from '@marsa/db';
 import { migrate } from '../../db/src/migrate.ts';
 import { seedReferenceTables, seedTenant } from '../../../tools/scripts/seed.ts';
-import { chooseOption, raiseCards, setAgentPrototype, waitingCards, getCard, caseTimeline } from '../src/index.ts';
+import { chooseOption, cockpitCounts, raiseCards, setAgentPrototype, waitingCards, getCard, caseTimeline } from '../src/index.ts';
 
 const now = new Date('2026-11-10T08:00:00Z');
 let db: Db;
@@ -118,23 +118,59 @@ describe('agent prototype cards', () => {
     await expect(chooseOption(db, tenantId, { decisionId: id!, optionId: 'send', userId, via: 'web', contentHash: 'other', now })).rejects.toThrow(/changed/);
     const card = await getCard(db, tenantId, id!, now);
     const r = await chooseOption(db, tenantId, { decisionId: id!, optionId: 'send', userId, via: 'web', contentHash: card.content_hash, now });
-    expect(r.next).toBe('send');
+    expect(r).toMatchObject({ status: 'chosen', next: 'none' }); // recorded; the send itself is wired in Slice 2
     expect((await getCard(db, tenantId, id!, now))).toMatchObject({ status: 'chosen', chosen_option: 'send', chosen_via: 'web' });
     await expect(chooseOption(db, tenantId, { decisionId: id!, optionId: 'call', userId, via: 'cockpit', now })).rejects.toThrow(/no longer open/);
+    // a sent chase waits on others; no new card is raised while the problem is open
+    expect((await waitingCards(db, tenantId, userId, now)).cards).toEqual([]);
+    expect((await cockpitCounts(db, tenantId, now)).waiting).toBe(1);
 
     const t = await caseTimeline(db, tenantId, s);
     expect(t.entries.map((e) => e.action)).toEqual(['agent.case_opened', 'agent.decision_raised', 'agent.decision_chosen']);
   });
 
-  it('an expired card cannot be chosen', async () => {
+  it('an expired card is raised again, never hidden', async () => {
     const { tenantId, userId } = await tenantWithOwner('Expired');
     await setAgentPrototype(db, tenantId, true, 'system:test');
     const s = await shipment(tenantId, userId);
     await addFinding(tenantId, s, 'forwarder');
-    const { raised: [id] } = await raiseCards(db, tenantId, s, 'system:test', now);
+    const { raised: [first] } = await raiseCards(db, tenantId, s, 'system:test', now);
     const later = new Date(now.getTime() + 73 * 3600_000);
-    await expect(chooseOption(db, tenantId, { decisionId: id!, optionId: 'done', userId, via: 'cockpit', now: later })).rejects.toThrow(/expired/);
-    expect((await waitingCards(db, tenantId, userId, later)).cards).toEqual([]);
+    const w = await waitingCards(db, tenantId, userId, later);
+    expect(w.cards).toHaveLength(1);
+    expect(w.cards[0]!.id).not.toBe(first);
+    expect((await getCard(db, tenantId, first!, later)).status).toBe('expired');
+  });
+
+  it('opening a page leaves the card; only closing the problem or "Not an error" (with a reason) takes it away', async () => {
+    const { tenantId, userId } = await tenantWithOwner('Stay');
+    await setAgentPrototype(db, tenantId, true, 'system:test');
+    const s = await shipment(tenantId, userId);
+    const f = await addFinding(tenantId, s, 'forwarder');
+    const { raised: [id] } = await raiseCards(db, tenantId, s, 'system:test', now);
+    expect((await chooseOption(db, tenantId, { decisionId: id!, optionId: 'upload', userId, via: 'cockpit', now })).next).toBe('open');
+    expect((await getCard(db, tenantId, id!, now)).status).toBe('open');
+    expect((await chooseOption(db, tenantId, { decisionId: id!, optionId: 'dismiss', userId, via: 'whatsapp_sim', now })).next).toBe('reason');
+    await expect(chooseOption(db, tenantId, { decisionId: id!, optionId: 'dismiss', userId, via: 'web', reason: ' ', now })).rejects.toThrow(/say why/);
+    const r = await chooseOption(db, tenantId, { decisionId: id!, optionId: 'dismiss', userId, via: 'web', reason: 'Pallets were re-counted at the CFS', now });
+    expect(r).toMatchObject({ status: 'chosen', findingIds: [f] });
+  });
+
+  it('"I’ll call them" waits on others, then returns after 48 hours if the problem is still open', async () => {
+    const { tenantId, userId } = await tenantWithOwner('Call');
+    await setAgentPrototype(db, tenantId, true, 'system:test');
+    const s = await shipment(tenantId, userId);
+    await addFinding(tenantId, s, 'shipper');
+    const { raised: [id] } = await raiseCards(db, tenantId, s, 'system:test', now);
+    await chooseOption(db, tenantId, { decisionId: id!, optionId: 'call', userId, via: 'cockpit', now });
+    expect((await waitingCards(db, tenantId, userId, now)).cards).toEqual([]);
+    expect(await raiseCards(db, tenantId, s, 'system:test', now)).toMatchObject({ raised: [], withdrawn: [] });
+    expect((await cockpitCounts(db, tenantId, now)).waiting).toBe(1);
+    const soon = new Date(now.getTime() + 47 * 3600_000);
+    expect((await waitingCards(db, tenantId, userId, soon)).cards).toEqual([]);
+    const after = new Date(now.getTime() + 49 * 3600_000);
+    expect((await waitingCards(db, tenantId, userId, after)).cards.map((c) => c.subject_key)).toEqual(['chase:shipper']);
+    expect((await cockpitCounts(db, tenantId, after)).waiting).toBe(0);
   });
 
   it('another company never sees or chooses these cards', async () => {
@@ -146,6 +182,6 @@ describe('agent prototype cards', () => {
     await addFinding(a.tenantId, s, 'forwarder');
     const { raised: [id] } = await raiseCards(db, a.tenantId, s, 'system:test', now);
     await expect(getCard(db, b.tenantId, id!, now)).rejects.toThrow(/not found/);
-    await expect(chooseOption(db, b.tenantId, { decisionId: id!, optionId: 'done', userId: b.userId, via: 'cockpit', now })).rejects.toThrow(/not found/);
+    await expect(chooseOption(db, b.tenantId, { decisionId: id!, optionId: 'call', userId: b.userId, via: 'cockpit', now })).rejects.toThrow(/not found/);
   });
 });

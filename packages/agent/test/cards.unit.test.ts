@@ -1,26 +1,26 @@
 import { describe, expect, it } from 'vitest';
-import { cardsForShipment, contentHash, docList, factLine, type FindingRow } from '../src/build.ts';
+import type { ProblemFacts } from '@marsa/module-consistency';
+import { cardsForShipment, contentHash, factLine, type Draft, type FindingRow } from '../src/build.ts';
 import { optionForKey, validateCard, wordingProblems, type NewCard } from '../src/cards.ts';
 
 const now = new Date('2026-11-10T08:00:00Z');
 
+const weightFacts: ProblemFacts = {
+  fieldPath: 'cargo.gross_weight_kg',
+  subject: { docType: 'packing_list', docNo: 'PL-44482', raw: '27,240.00', num: 27240 },
+  others: ['commercial_invoice', 'booking_confirmation', 'shipping_instruction', 'draft_bill_of_lading', 'arrival_notice', 'customs_declaration']
+    .map((docType) => ({ docType, raw: '27,800.00 kg', num: 27800 })),
+};
+
 const finding = (over: Partial<FindingRow> = {}): FindingRow => ({
-  id: over.id ?? 'f1', title: 'Gross weight on the Packing list does not match', detail: 'Packing list shows 27,240.00 against 27,800.00 kg.',
-  field_path: 'cargo.gross_weight_kg', owner_party_role: 'shipper', subject_document_id: 'doc-pl', subject_doc_type: 'packing_list',
-  severity: 'blocking', deadline_at: null, cost_qar: null,
-  evidence: [
-    { role: 'subject', raw: '27,240.00', docType: 'packing_list' },
-    { role: 'agreeing', raw: '27,800.00 kg', docType: 'commercial_invoice' },
-    { role: 'agreeing', raw: '27,800.00 kg', docType: 'booking_confirmation' },
-    { role: 'reference', raw: '27,800.00 kg', docType: 'draft_bill_of_lading' },
-    { role: 'agreeing', raw: '27,800.00 kg', docType: 'certificate_of_origin' },
-  ],
+  id: 'f1', title: 'Gross weight on the Packing list does not match', field_path: 'cargo.gross_weight_kg', owner_party_role: 'shipper',
+  subject_document_id: 'doc-pl', subject_doc_type: 'packing_list', severity: 'blocking', deadline_at: null, cost_qar: null, facts: weightFacts,
   ...over,
 });
 
 const card = (over: Partial<NewCard> = {}): NewCard => ({
-  subjectKey: 'chase:shipper', question: 'MRS-4448 · Gross weight on the packing list: 27,240.00 kg.\nDraft to the shipper is ready.',
-  options: [{ id: 'send', label: 'Send', kind: 'send' }, { id: 'call', label: 'I’ll call them', kind: 'record' }],
+  subjectKey: 'chase:shipper', question: 'MRS-4448 · Packing list gross weight is 560 kg below the other 6 documents (27,240.00 vs 27,800.00 kg).\nDraft to the shipper is ready.',
+  options: [{ id: 'send', label: 'Check and send', kind: 'send' }, { id: 'call', label: 'I’ll call them', kind: 'record' }, { id: 'dismiss', label: 'Not an error', kind: 'dismiss' }],
   recommended: 'send', evidence: { draft: { to: 'a@b.example', to_name: null, subject: 's', body: 'b' } }, contentHash: 'h', expiresAt: now,
   ...over,
 });
@@ -58,61 +58,80 @@ describe('card checks (WhatsApp limits, WORDING.md)', () => {
     expect(wordingProblems('Due 14 Oct 2026')).toEqual([]);
     expect(wordingProblems('send now')).toContain('not sentence case');
     expect(wordingProblems('Send now!')).toContain('exclamation mark');
-    // freight words are fine
-    expect(wordingProblems('Draft to the clearing agent is ready.')).toEqual([]);
-  });
-
-  it('options are the person’s own words, so first person is allowed there only', () => {
-    expect(validateCard(card())).toEqual([]); // "I’ll call them"
+    expect(wordingProblems('Draft to the clearing agent is ready.')).toEqual([]); // freight words are fine
   });
 
   it('keys 1, 2, 3 pick an option by position', () => {
     const o = card().options;
     expect(optionForKey(o, '1')?.id).toBe('send');
-    expect(optionForKey(o, '2')?.id).toBe('call');
-    expect(optionForKey(o, '3')).toBeNull();
+    expect(optionForKey(o, '3')?.id).toBe('dismiss');
+    expect(optionForKey(o, '4')).toBeNull();
     expect(optionForKey(o, 'x')).toBeNull();
   });
 });
 
-describe('card text comes from stored evidence', () => {
-  it('names the documents a forwarder checks first, and adds the field unit only when none is printed', () => {
-    expect(factLine(finding())).toBe('Gross weight on the packing list: 27,240.00 kg. Commercial invoice, draft B/L and 2 others: 27,800.00 kg.');
+describe('card text: the odd document, the difference and the count, computed in code', () => {
+  it('a weight below the others, with the unit the field is kept in', () => {
+    expect(factLine(finding())).toBe('Packing list gross weight is 560 kg below the other 6 documents (27,240.00 vs 27,800.00 kg).');
   });
 
-  it('two documents are both named', () => {
-    expect(docList(['commercial_invoice', 'draft_bill_of_lading'])).toBe('Commercial invoice and draft B/L');
-    expect(docList(['arrival_notice', 'commercial_invoice', 'packing_list'])).toBe('Commercial invoice, packing list and 1 other');
+  it('a count states the package type', () => {
+    const facts: ProblemFacts = {
+      fieldPath: 'cargo.package_count', subject: { docType: 'arrival_notice', docNo: null, raw: '604 Pallets', num: 604 },
+      others: Array.from({ length: 7 }, (_, i) => ({ docType: `doc_${i}`, raw: '640 Pallets', num: 640 })),
+    };
+    expect(factLine(finding({ field_path: 'cargo.package_count', facts }))).toBe('Arrival notice package count is 36 pallets below the other 7 documents (604 vs 640 Pallets).');
   });
 
-  it('without evidence on both sides, says what needs correcting and invents nothing', () => {
-    expect(factLine(finding({ evidence: [] }))).toBe('Gross weight on the packing list needs correcting.');
+  it('a value above the others says above', () => {
+    const facts = { ...weightFacts, subject: { ...weightFacts.subject, raw: '26,910 kg', num: 26910 }, others: weightFacts.others.map((o) => ({ ...o, raw: '26,100.00 kg', num: 26100 })) };
+    expect(factLine(finding({ facts }))).toMatch(/is 810 kg above the other 6 documents \(26,910 vs 26,100\.00 kg\)\.$/);
+  });
+
+  it('a name differs, quoted both ways', () => {
+    const facts: ProblemFacts = {
+      fieldPath: 'parties.shipper_name', subject: { docType: 'certificate_of_origin', docNo: null, raw: 'Sharjah Textile Mill LLC', num: null },
+      others: [{ docType: 'commercial_invoice', raw: 'Sharjah Textile Mills LLC', num: null }, { docType: 'packing_list', raw: 'Sharjah Textile Mills LLC', num: null }],
+    };
+    expect(factLine(finding({ field_path: 'parties.shipper_name', facts }))).toBe('Certificate of origin shipper differs from the other 2 documents (Sharjah Textile Mill LLC vs Sharjah Textile Mills LLC).');
+  });
+
+  it('when not every other document agrees, it does not say "the other"', () => {
+    const facts = { ...weightFacts, others: [...weightFacts.others, { docType: 'vgm_declaration', raw: '27,900 kg', num: 27900 }] };
+    expect(factLine(finding({ facts }))).toContain('below 6 documents');
+  });
+
+  it('without value evidence, the stored title and nothing invented', () => {
+    expect(factLine(finding({ facts: null, title: 'Packing list not received' }))).toBe('Packing list not received.');
   });
 });
 
 describe('cards per responsible party', () => {
-  const base = { shipmentId: 's1', reference: 'MRS-4448', tenantName: 'Demo Forwarder W.L.L', now };
   const shipper = { party_role: 'shipper', name: 'Ningbo Hardware Export Co., Ltd', email: 'docs@ningbo-hardware.example' };
+  const drafts = new Map<string, Draft>([['shipper', { subject: 'Packing list PL-44482: gross weight to correct', body: 'Hello,' }]]);
+  const base = { shipmentId: 's1', reference: 'MRS-4448', now, drafts };
 
   it('bundles every open problem one party owns into one card with one draft', () => {
-    const cards = cardsForShipment({ ...base, contacts: [shipper], findings: [finding({ id: 'f1' }), finding({ id: 'f2', field_path: 'cargo.package_count', title: 'Packages differ' })] });
+    const cards = cardsForShipment({ ...base, contacts: [shipper], findings: [finding({ id: 'f1' }), finding({ id: 'f2', facts: { ...weightFacts, fieldPath: 'cargo.package_count' } })] });
     expect(cards).toHaveLength(1);
     expect(cards[0]!.evidence.finding_ids).toEqual(['f1', 'f2']);
-    expect(cards[0]!.question.split('\n')[0]).toBe('MRS-4448 · 2 problems from the shipper: gross weight, packages.');
-    expect(cards[0]!.evidence.draft?.to).toBe('docs@ningbo-hardware.example');
+    expect(cards[0]!.question.split('\n')[0]).toBe('MRS-4448 · 2 problems on shipper documents: gross weight, package count.');
+    expect(cards[0]!.evidence.draft).toMatchObject({ to: 'docs@ningbo-hardware.example', subject: 'Packing list PL-44482: gross weight to correct' });
     expect(cards[0]!.contentHash).toBe(contentHash(cards[0]!.evidence.draft!));
+    expect(cards[0]!.options.map((o) => o.label)).toEqual(['Check and send', 'I’ll call them', 'Not an error']);
   });
 
-  it('a problem on our own document is corrected in-house: no draft, no send', () => {
+  it('a problem on our own document: upload the corrected one, open it, or not an error; never a send', () => {
     const [c] = cardsForShipment({ ...base, contacts: [shipper], findings: [finding({ owner_party_role: 'forwarder', subject_doc_type: 'arrival_notice' })] });
     expect(c!.subjectKey).toBe('fix:forwarder');
+    expect(c!.options.map((o) => o.label)).toEqual(['Upload corrected', 'Open document', 'Not an error']);
     expect(c!.options.some((o) => o.kind === 'send')).toBe(false);
     expect(c!.question.split('\n')[1]).toBe('The arrival notice is yours to correct.');
   });
 
   it('a party with no known contact gets no draft; adding a contact is left to the person', () => {
     const [c] = cardsForShipment({ ...base, contacts: [], findings: [finding()] });
-    expect(c!.options.map((o) => o.id)).toEqual(['add', 'call']);
+    expect(c!.options.map((o) => o.id)).toEqual(['add', 'call', 'dismiss']);
     expect(c!.contentHash).toBeNull();
   });
 

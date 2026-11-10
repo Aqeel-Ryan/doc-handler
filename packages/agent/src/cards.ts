@@ -11,11 +11,12 @@ export const QUESTION_LINE_MAX = 160;
 
 /**
  * What choosing an option does.
- *   send    sends a message: never from a chat; opens the signed-in confirm page (D-35)
- *   open    opens a page in MARSA (a document, the draft)
- *   record  records the choice and nothing else
+ *   send     sends a message: never from a chat or the cockpit; opens the signed-in confirm page (D-35)
+ *   open     opens a page in MARSA (a document, the upload); the card stays
+ *   record   records the choice ("I'll call them": the problem waits on others)
+ *   dismiss  "Not an error": opens the signed-in page that records a false positive with a reason
  */
-export type OptionKind = 'send' | 'open' | 'record';
+export type OptionKind = 'send' | 'open' | 'record' | 'dismiss';
 
 export interface CardOption {
   id: string;
