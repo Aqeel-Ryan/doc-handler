@@ -26,6 +26,9 @@ describe('a bare weight takes its unit from the page, never a guess (D-43)', () 
   it('from the label to its left on the same line', () => {
     expect(unitFromContext(table, [b('b9')], 'weight_kg')).toEqual({ unit: 'kg', where: 'label', text: 'Gross weight kg' });
   });
+  it('from a cited label: the model cited the heading with the value', () => {
+    expect(unitFromContext(table, [b('b2'), b('b6')], 'weight_kg')).toEqual({ unit: 'kg', where: 'label', text: 'Gross kg' });
+  });
   it('none when the page prints no unit for it', () => {
     const noHeading: LayoutDoc = { ...table, pages: [{ ...table.pages[0]!, blocks: [b('b10'), b('b11')] }] };
     expect(unitFromContext(noHeading, [b('b11')], 'weight_kg')).toBeNull();
@@ -63,12 +66,13 @@ describe('second read of held critical fields (D-43)', () => {
   });
 
   it('keeps the hold when the reads differ, when the value is not found, or not verbatim', async () => {
-    for (const [fields, reason] of [
+    const cases: Array<[Array<{ path: string; value: string; block_ids: string[] }>, RegExp]> = [
       [[{ path: 'cargo.gross_weight_kg', value: '1,234.00', block_ids: ['b11'] }], /second read disagrees/],
       [[{ path: 'cargo.gross_weight_kg', value: '', block_ids: [] }], /second read: not found/],
       [[{ path: 'cargo.gross_weight_kg', value: '27,240.00', block_ids: ['b9'] }], /not verbatim/],
-    ] as const) {
-      const r = await secondRead(stub([...fields]), 'claude-opus-5-5', table, 'packing_list', [held()]);
+    ];
+    for (const [fields, reason] of cases) {
+      const r = await secondRead(stub(fields), 'claude-opus-5-5', table, 'packing_list', [held()]);
       expect(r.accepted).toBe(0);
       expect(r.candidates[0]!.confidence).toBe(0.85);
       expect(r.candidates[0]!.reasons.at(-1)).toMatch(reason);

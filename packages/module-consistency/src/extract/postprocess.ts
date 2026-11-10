@@ -168,6 +168,12 @@ export function unitFromContext(layout: LayoutDoc, cited: LayoutBlock[], type: '
   const cx = (box.x0 + box.x1) / 2;
   const ids = new Set(cited.map((b) => b.id));
   const token = UNIT_TOKEN[type];
+  // The model sometimes cites the label with the value ("Gross weight kg" + "24,680.00"): a cited block that names
+  // the unit is the label.
+  for (const c of cited) {
+    const m = c.text.match(token);
+    if (m) return { unit: m[0], where: 'label', text: c.text };
+  }
   const label = page.blocks
     .filter((b) => !ids.has(b.id) && b.line === first.line && b.bbox.x1 <= box.x0 + 0.005)
     .sort((a, b) => b.bbox.x1 - a.bbox.x1)[0];

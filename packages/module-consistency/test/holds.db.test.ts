@@ -61,6 +61,17 @@ describe('held values and reconciliation (D-43)', () => {
     expect(t.agrees).toEqual([]);
   });
 
+  it('a document no rule compares is checked directly against the confident values on the others', async () => {
+    const s = await newShipment(db, T);
+    await addDocument(db, T, s, 'commercial_invoice', { 'cargo.gross_weight_kg': ['24,680.00 kg', 'weight_kg'] });
+    await addDocument(db, T, s, 'packing_list', { 'cargo.gross_weight_kg': ['24,680.00 kg', 'weight_kg'] });
+    const q = await addDocument(db, T, s, 'quotation', { 'cargo.gross_weight_kg': ['24,680.00 kg', 'weight_kg', 0.85] }, 'review');
+    await hold(q.documentId, 'cargo.gross_weight_kg');
+    const t = await withTenant(db, T, (tx) => triageHolds(tx, rules, now, T, s));
+    expect(t.agrees.map((a) => a.docType)).toEqual(['quotation']);
+    expect(t.check).toEqual([]);
+  });
+
   it('a held value no other document carries asks for a reading check', async () => {
     const s = await newShipment(db, T);
     const bc = await addDocument(db, T, s, 'booking_confirmation', { 'cutoffs.vgm': ['09/10/2026 16:00', 'datetime', 0.9] }, 'review');

@@ -13,6 +13,7 @@ import type { Tx } from '@marsa/db';
 import { audit, type Rule } from '@marsa/kernel';
 import { compareSpec, evaluate } from '../reconcile/engine.ts';
 import { loadSnapshot } from '../reconcile/run.ts';
+import { AUTO_APPLY_THRESHOLD as AUTO_APPLY } from '../extract/postprocess.ts';
 
 export interface HeldValue {
   documentId: string;
@@ -64,7 +65,22 @@ export async function triageHolds(tx: Tx, rules: Rule[], now: Date, tenantId: st
     } else if (mine.some((o) => o.status === 'satisfied')) {
       out.agrees.push({ ...v, ruleIds });
     } else {
-      out.check.push({ ...v, why: 'only_document', ruleId: null, detail: null });
+      // No rule compares this document for this field. Compare it directly with the confident values the other
+      // documents carry (normalised, exact); only when none carries the field is it the only document.
+      const mineField = snap.fields.find((f) => f.documentId === h.document_id && f.path === h.path);
+      const others = snap.fields.filter((f) => f.documentId !== h.document_id && base(f.path) === base(h.path) && f.confidence >= AUTO_APPLY && f.norm);
+      if (!others.length || !mineField?.norm) {
+        out.check.push({ ...v, why: 'only_document', ruleId: null, detail: null });
+      } else {
+        const counts = new Map<string, { n: number; raw: string | null }>();
+        for (const o of others) {
+          const k = JSON.stringify(o.norm);
+          counts.set(k, { n: (counts.get(k)?.n ?? 0) + 1, raw: o.raw });
+        }
+        const [top, agreedAt] = [...counts.entries()].sort((a, b) => b[1].n - a[1].n)[0]!;
+        if (top === JSON.stringify(mineField.norm)) out.agrees.push({ ...v, ruleIds: [] });
+        else out.check.push({ ...v, why: 'disagrees', ruleId: null, detail: { subject: mineField.raw, agreed: agreedAt.raw } });
+      }
     }
   }
   return out;
