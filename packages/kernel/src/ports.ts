@@ -93,8 +93,27 @@ export interface StructureSpec {
   guide: string;
 }
 
+/**
+ * A generic structured call: one system prompt, one user message, a JSON Schema the answer must match, and a
+ * validator for it. Used by the second read (D-43) and, later, the agent planner. The model and prompt version are
+ * part of the request so a recording can never be replayed for another model or prompt.
+ */
+export interface GenerateRequest<T> {
+  purpose: string;
+  promptVersion: string;
+  model: string;
+  effort: 'low' | 'medium' | 'high';
+  system: string;
+  user: string;
+  schema: Record<string, unknown>;
+  validate: (x: unknown) => { success: true; data: T } | { success: false; error: string };
+  maxTokens?: number;
+}
+
 export interface LlmProvider {
   readonly id: string;
+  /** Generic structured call (see GenerateRequest). Optional: a provider without it cannot do second reads or plan. */
+  generate?<T>(req: GenerateRequest<T>): Promise<LlmResult<T>>;
   /** Structured extraction against the fields declared for docType. Must cite block ids for every value. */
   structure(layout: LayoutDoc, docType: string, schemaVersion: string): Promise<LlmResult<LlmStructuredOutput>>;
   /** Extraction v2: the same, against the document catalogue (only the fields this document type can carry, groups as lists). Optional: a provider without it keeps v1. */

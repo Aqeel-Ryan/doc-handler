@@ -6,6 +6,7 @@ import {
 import type { Deps } from '../deps.ts';
 import { classifyDocument, classifyHeuristic, type ClassificationReport } from './classify.ts';
 import { gate, otherDetails, postprocess, postprocessWith, type FieldCandidate } from './postprocess.ts';
+import { secondRead, secondReadable, secondReadModel } from './second-read.ts';
 import { EXTRACTION_SCHEMA_VERSION_V2, v2Spec, v2StructureSpec } from '../extract-v2/spec.ts';
 import { applyToShipment, type AppliedField } from './apply.ts';
 import { documentVerifiers, fieldVerifiers } from '../verify/tier-a.ts';
@@ -201,13 +202,28 @@ async function runPipeline(deps: Deps, tenantId: string, documentVersionId: stri
     output = r.output;
   }
 
-  const candidates = useV2 ? postprocessWith(v2Spec(dt), layout, output) : postprocess(dt, layout, output);
+  let candidates = useV2 ? postprocessWith(v2Spec(dt), layout, output) : postprocess(dt, layout, output);
+  // Second read of held critical fields by a stronger model, when switched on (D-43). Accepts only agreement.
+  const srModel = secondReadModel();
+  let second: Awaited<ReturnType<typeof secondRead>> | null = null;
+  if (srModel && candidates.some(secondReadable)) {
+    try {
+      second = await secondRead(deps.llm, srModel, layout, dt, candidates);
+      candidates = second.candidates;
+    } catch (err) {
+      if (!(err instanceof CassetteMissing)) throw err;
+    }
+  }
   // Everything else printed on the document, for people to read: never a field, never reconciled.
   const other = otherDetails(layout, output, candidates);
   const dual = layout.source === 'ocr' ? await clock.time('vision_s', () => dualRead(deps, bytes, loaded.mime_type, dt, candidates)) : null;
 
   await withTenant(deps.db, tenantId, async (tx) => {
     const fieldIds = await persistFields(tx, documentVersionId, extractionId, candidates);
+    if (second?.asked) {
+      await audit(tx, { actor: 'system:extract', action: 'document.second_read', entity: 'document', entityId: loaded.doc_id,
+        data: { asked: second.asked, accepted: second.accepted, ...second.usage } });
+    }
     await tx.query(`UPDATE document_version SET other_details = $2 WHERE id = $1`, [documentVersionId, JSON.stringify(other.details)]);
     const ctx = await shipmentContext(tx, tenantId, loaded.shipment_id, deps.now());
     const cannotVerifyCritical = await clock.time('validators_s', () => runVerifiers(tx, deps, dt, documentVersionId, ctx));

@@ -1,0 +1,26 @@
+{
+  "label": "generate second_read",
+  "recordedAt": "2026-11-10T20:39:08.797Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "cargo.gross_weight_kg",
+          "value": "27,800.00 kg",
+          "block_ids": [
+            "b71"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-opus-5-5",
+      "promptVersion": "second-read-2026-11-10.1",
+      "repairAttempted": false,
+      "inputTokens": 1587,
+      "outputTokens": 51
+    }
+  }
+}

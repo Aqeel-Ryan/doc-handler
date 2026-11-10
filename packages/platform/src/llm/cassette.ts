@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { LayoutDoc, LlmProvider, LlmResult, LlmStructuredOutput, VisionImage, VisionReadOutput, VisionReader } from '@marsa/kernel';
+import type { GenerateRequest, LayoutDoc, LlmProvider, LlmResult, LlmStructuredOutput, VisionImage, VisionReadOutput, VisionReader } from '@marsa/kernel';
 import { renderLayoutForModel } from '../ocr/pdf-text-layer.ts';
 import { CLASSIFY_PROMPT_VERSION, PROMPT_VERSION } from './claude.ts';
 import { VISION_PROMPT_VERSION } from './claude-vision.ts';
@@ -12,6 +12,8 @@ import { VISION_PROMPT_VERSION } from './claude-vision.ts';
  *   live      call the provider, record nothing
  *   record    call the provider and write the response to the cassette directory
  *   cassette  replay only; a missing cassette is an error (CI never calls a model)
+ *   fill      replay what is recorded; call the provider and record only what is missing (adds recordings
+ *             without re-recording, so existing cassettes never change)
  *
  * The key covers the operation, the model id, document type, schema version, prompt version and
  * the exact text the model sees, so any change to model, prompt, schema or layout invalidates the
@@ -19,7 +21,7 @@ import { VISION_PROMPT_VERSION } from './claude-vision.ts';
  * Golden-corpus tests run in cassette mode: they test our rules, normalisation and gating
  * against fixed model output. Extraction accuracy is measured separately (nightly, live).
  */
-export type LlmMode = 'live' | 'record' | 'cassette';
+export type LlmMode = 'live' | 'record' | 'cassette' | 'fill';
 
 export class CassetteMissing extends Error {}
 
@@ -40,6 +42,17 @@ export class CassetteLlmProvider implements LlmProvider {
   ) {
     this.id = inner?.id ?? 'cassette';
     if (mode !== 'live') fs.mkdirSync(dir, { recursive: true });
+  }
+
+  /** Generic structured call, keyed on purpose, model, prompt version and the exact text and schema sent. */
+  async generate<T>(req: GenerateRequest<T>): Promise<LlmResult<T>> {
+    const body = createHash('sha256').update(JSON.stringify([req.system, req.user, req.schema, req.effort])).digest('hex');
+    const key = CassetteLlmProvider.key(['generate', req.purpose, `model:${req.model}`, req.promptVersion, body]);
+    return this.through(key, `generate ${req.purpose}`, () => {
+      const inner = this.need();
+      if (!inner.generate) throw new Error(`provider ${inner.id} cannot do structured calls`);
+      return inner.generate(req);
+    });
   }
 
   static key(parts: string[]): string {
@@ -69,6 +82,7 @@ export class CassetteLlmProvider implements LlmProvider {
 
   private async through<T>(key: string, label: string, call: () => Promise<T>): Promise<T> {
     const file = path.join(this.dir, `${key}.json`);
+    if (this.mode === 'fill' && fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf8')).response as T;
     if (this.mode === 'cassette') {
       if (!fs.existsSync(file)) {
         throw new CassetteMissing(`no recorded LLM response for ${label} (${key}); run "pnpm llm:record" with ANTHROPIC_API_KEY set`);
@@ -76,7 +90,7 @@ export class CassetteLlmProvider implements LlmProvider {
       return JSON.parse(fs.readFileSync(file, 'utf8')).response as T;
     }
     const response = await call();
-    if (this.mode === 'record' && (response as { status?: string }).status === 'ok') {
+    if ((this.mode === 'record' || this.mode === 'fill') && (response as { status?: string }).status === 'ok') {
       fs.writeFileSync(file, JSON.stringify({ label, recordedAt: new Date().toISOString(), response }, null, 2) + '\n');
     }
     return response;
