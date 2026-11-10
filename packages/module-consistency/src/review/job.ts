@@ -3,6 +3,8 @@ import { withTenant, type Tx } from '@marsa/db';
 import { audit, DOC_ISSUER, DOC_TYPE_LABEL, findingFingerprint, labelOfPath, type DocType } from '@marsa/kernel';
 import type { Deps } from '../deps.ts';
 import { setFindingState } from '../findings/state.ts';
+import { correctionMessage, type ProblemFacts } from '../findings/correction.ts';
+import { findingFacts, shipmentRefs } from '../findings/correction-data.ts';
 
 /**
  * The review as a job: confirm values, decide on problems, send ONE request per responsible party, summary.
@@ -90,22 +92,11 @@ export interface RequestDraft {
   subject: string; body: string;
 }
 
-export function requestText(tenantName: string, reference: string, partyName: string | null, problems: Array<{ title: string; detail: string }>): { subject: string; body: string } {
-  const lines = problems.map((p, i) => `${i + 1}. ${p.title}\n   ${p.detail}`);
-  return {
-    subject: `${reference}: ${problems.length === 1 ? 'correction needed' : `${problems.length} corrections needed`}`,
-    body: [
-      `Hello${partyName ? ` ${partyName}` : ''},`, '',
-      `On shipment ${reference} we found ${problems.length === 1 ? 'a problem' : 'problems'} on the documents you issued:`, '',
-      ...lines, '',
-      `Please send us ${problems.length === 1 ? 'a corrected document' : 'corrected documents'} when you can.`, '',
-      'Thank you,', tenantName,
-    ].join('\n'),
-  };
-}
-
-/** The drafts for every problem on this document marked "ask for a correction": ONE per responsible party, listing all of them. */
-export async function requestDrafts(deps: Deps, tenantId: string, documentId: string): Promise<RequestDraft[]> {
+/**
+ * The drafts for every problem on this document marked "ask for a correction": ONE per responsible party, listing all of them.
+ * The text follows the correction-request rules (findings/correction.ts). senderName signs it; the company name when not given.
+ */
+export async function requestDrafts(deps: Deps, tenantId: string, documentId: string, senderName?: string | null): Promise<RequestDraft[]> {
   return withTenant(deps.db, tenantId, async (tx) => {
     const d = (await tx.query(`SELECT d.shipment_id, s.reference FROM document d JOIN shipment s ON s.id = d.shipment_id WHERE d.id = $1`, [documentId])).rows[0];
     if (!d) return [];
@@ -115,6 +106,7 @@ export async function requestDrafts(deps: Deps, tenantId: string, documentId: st
          AND (subject_document_id = $2) ORDER BY opened_at`, [d.shipment_id, documentId])).rows;
     const byRole = new Map<string, typeof rows>();
     for (const r of rows) (byRole.get(r.owner_party_role) ?? byRole.set(r.owner_party_role, []).get(r.owner_party_role)!).push(r);
+    const refs = await shipmentRefs(tx, d.shipment_id);
     const out: RequestDraft[] = [];
     for (const [role, problems] of byRole) {
       const known = (await tx.query(`SELECT name, email FROM shipment_contact WHERE shipment_id = $1 AND party_role = $2`, [d.shipment_id, role])).rows[0];
@@ -123,11 +115,27 @@ export async function requestDrafts(deps: Deps, tenantId: string, documentId: st
          WHERE dd.shipment_id = $1 AND f.path = $2 AND f.superseded_at IS NULL ORDER BY f.confidence DESC LIMIT 1`, [d.shipment_id, `parties.${role}_name`])).rows[0]?.value_raw ?? null;
       const suggestions = known ? [] : (await tx.query(
         `SELECT DISTINCT ON (email) name, email FROM shipment_contact WHERE party_role = $1 ORDER BY email, updated_at DESC LIMIT 5`, [role])).rows;
-      const text = requestText(tenantName, d.reference, known?.name ?? partyName, problems);
+      const text = await correctionFor(tx, { findings: problems, role, reference: d.reference, senderName: senderName || tenantName, refs, now: deps.now() });
       out.push({ party_role: role, party_name: partyName, finding_ids: problems.map((p) => p.id), problems: problems.map((p) => ({ id: p.id, title: p.title, detail: p.detail })),
         to: known?.email ?? null, to_name: known?.name ?? partyName, suggestions, ...text });
     }
     return out;
+  });
+}
+
+/** One party's correction request for a set of findings: facts from the evidence, the earliest deadline code has. */
+export async function correctionFor(tx: Tx, a: {
+  findings: Array<{ id: string; title: string }>; role: string; reference: string; senderName: string;
+  refs: { invoiceNo: string | null; bookingNo: string | null; blNo: string | null }; now: Date;
+}): Promise<{ subject: string; body: string }> {
+  const facts = await findingFacts(tx, a.findings.map((f) => f.id));
+  const byId = new Map(facts.map((f) => [f.findingId, f]));
+  const deadlines = facts.map((f) => f.deadline).filter((x): x is { at: Date; tz: string } => !!x).sort((x, y) => x.at.getTime() - y.at.getTime());
+  return correctionMessage({
+    recipientRole: a.role, reference: a.reference, senderName: a.senderName, refs: a.refs, now: a.now,
+    deadline: deadlines.find((x) => x.at.getTime() > a.now.getTime()) ?? null,
+    problems: a.findings.map((f) => byId.get(f.id)?.facts).filter((x): x is ProblemFacts => !!x),
+    extra: a.findings.filter((f) => !byId.get(f.id)?.facts).map((f) => f.title),
   });
 }
 

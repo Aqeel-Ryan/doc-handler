@@ -95,10 +95,12 @@ describe('"Wrong on document" through to a drafted message', () => {
     expect(draft!.party_role).toBe('shipper');
     expect(draft!.party_name).toBe('NOVA GEAR TRADING CO LTD');
     expect(draft!.problems).toHaveLength(2);
-    expect(draft!.subject).toMatch(/2 corrections needed/);
-    expect(draft!.body).toContain('1. ');
-    expect(draft!.body).toContain('2. ');
-    expect(draft!.body).toContain('Invoice total on the commercial invoice is wrong');
+    expect(draft!.subject).toBe('2 corrections to your documents (invoice INV-9)');
+    expect(draft!.body).toContain('For invoice INV-9: there are 2 items on your documents to correct:');
+    expect(draft!.body).toContain('- The commercial invoice shows the invoice no. as INV-9.');
+    expect(draft!.body).toMatch(/- The commercial invoice shows the invoice total as 15,900\.00( [A-Z]{3})?\./);
+    expect(draft!.body).not.toMatch(/%|tolerance/);
+    expect(draft!.body.trim().split('\n').at(-1)).toMatch(/^Our ref: /);
     expect(draft!.to).toBeNull(); // the shipment has no contact for the shipper yet
     // step 3: pick a contact once and it is saved to the shipment
     await saveShipmentContact(deps, T, s, 'shipper', { name: 'Docs desk', email: 'Docs@Nova.example.test' }, 'user:test');
