@@ -1,0 +1,192 @@
+{
+  "label": "structure packing_list",
+  "recordedAt": "2026-11-10T19:49:03.038Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.document_no": {
+        "value": "PL-44622",
+        "block_ids": [
+          "b8"
+        ],
+        "confidence": "certain"
+      },
+      "refs.invoice_no": {
+        "value": "INV-44622",
+        "block_ids": [
+          "b8"
+        ],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": "2026-09-17",
+        "block_ids": [
+          "b8"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": "Karachi Plastics Industries (Pvt) Ltd",
+        "block_ids": [
+          "b9"
+        ],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": "Karachi (PKKHI)",
+        "block_ids": [
+          "b10"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "1000 Bags",
+        "block_ids": [
+          "b32"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "Bags",
+        "block_ids": [
+          "b32"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "25,400.00",
+        "block_ids": [
+          "b33"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.volume_cbm": {
+        "value": "46.200",
+        "block_ids": [
+          "b35"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.net_weight_kg": {
+        "value": "25,000.00",
+        "block_ids": [
+          "b34"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.hs_codes": [],
+      "cargo.containers": [
+        {
+          "number": {
+            "value": "MSCU4462019",
+            "block_ids": [
+              "b17"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": "PK4462001",
+            "block_ids": [
+              "b18"
+            ],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        },
+        {
+          "number": {
+            "value": "MEDU8812045",
+            "block_ids": [
+              "b24"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": "PK4462002",
+            "block_ids": [
+              "b25"
+            ],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "other_details": [
+        {
+          "label": "Shipper",
+          "value": "DELTA POLYMERS FZC",
+          "block_ids": [
+            "b1",
+            "b2"
+          ]
+        },
+        {
+          "label": "Warehouse",
+          "value": "Warehouse Q4-18",
+          "block_ids": [
+            "b3",
+            "b4"
+          ]
+        },
+        {
+          "label": "Address and TRN",
+          "value": "Hamriyah Free Zone · Sharjah, United Arab Emirates · TRN 100612044700003",
+          "block_ids": [
+            "b5"
+          ]
+        },
+        {
+          "label": "Description of goods",
+          "value": "Polypropylene granules, injection moulding grade",
+          "block_ids": [
+            "b37"
+          ]
+        },
+        {
+          "label": "Marks and numbers",
+          "value": "DP/KPI/4462",
+          "block_ids": [
+            "b39"
+          ]
+        },
+        {
+          "label": "Marks and numbers",
+          "value": "KARACHI",
+          "block_ids": [
+            "b40"
+          ]
+        },
+        {
+          "label": "Marks and numbers",
+          "value": "BAG 1-1000",
+          "block_ids": [
+            "b41"
+          ]
+        },
+        {
+          "label": "Prepared by",
+          "value": "Imran Sheikh",
+          "block_ids": [
+            "b42"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-04.1",
+      "repairAttempted": false,
+      "inputTokens": 4044,
+      "outputTokens": 1785
+    }
+  }
+}

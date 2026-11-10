@@ -1,6 +1,7 @@
 // Processes a directory of shipment documents end to end through the real pipeline and prints the result.
 //   pnpm corpus:argus                       (cassette mode: replays recorded model output)
-//   LLM_MODE=record pnpm corpus:argus       (calls Claude once and records)
+//   LLM_MODE=record tsx tools/scripts/run-corpus.ts <synthetic dir>   (calls Claude once and records;
+//                                           refused outside the synthetic corpora, D-33)
 //   tsx tools/scripts/run-corpus.ts <dir> [reference] [--fresh-tenant]
 //     PDFs and images (png/jpg/tif). --fresh-tenant processes into a new throwaway tenant, so files
 //     already uploaded elsewhere are not de-duplicated and nothing comes from the extraction cache
@@ -14,6 +15,17 @@ import { randomUUID } from 'node:crypto';
 import { DEV_TENANT_ID, seedReferenceTables, seedTenant } from './seed.ts';
 
 loadEnv();
+// D-08 / D-33: only synthetic documents may reach a model. Outside cassette mode, refuse any directory
+// that is not under a synthetic corpus (Argus and qa hold a real bill of lading; test-corpus holds real documents).
+const MODEL_ALLOWED = ['fixtures/corpora/synthetic', 'test-corpus-synthetic', 'fixtures/synthetic-v2'].map((d) => path.resolve(d) + path.sep);
+const llmMode = process.env.LLM_MODE ?? 'cassette';
+{
+  const target = path.resolve(process.argv.slice(2).find((a) => !a.startsWith('--')) ?? 'fixtures/corpora/argus/documents') + path.sep;
+  if (llmMode !== 'cassette' && !MODEL_ALLOWED.some((d) => target.startsWith(d))) {
+    console.error(`refused: LLM_MODE=${llmMode} on ${target} — only synthetic corpora may be sent to a model (docs/DECISIONS.md D-08, D-33)`);
+    process.exit(2);
+  }
+}
 const flags = new Set(process.argv.slice(2).filter((a) => a.startsWith('--')));
 const positional = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const dir = positional[0] ?? 'fixtures/corpora/argus/documents';

@@ -1,0 +1,225 @@
+{
+  "label": "structure shipping_instruction",
+  "recordedAt": "2026-11-10T19:43:46.962Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.booking_no": {
+        "value": "DXB0445307",
+        "block_ids": [
+          "b9"
+        ],
+        "confidence": "certain"
+      },
+      "parties.shipper_name": {
+        "value": "Sharjah Textile Mills LLC",
+        "block_ids": [
+          "b1",
+          "b11"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": "TO ORDER OF EMIRATES NBD BANK PJSC",
+        "block_ids": [
+          "b13"
+        ],
+        "confidence": "certain"
+      },
+      "parties.notify_name": {
+        "value": "Colombo Apparel Imports (Pvt) Ltd",
+        "block_ids": [
+          "b15"
+        ],
+        "confidence": "certain"
+      },
+      "routing.vessel": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.voyage": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.imo": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.pol": {
+        "value": "Jebel Ali (AEJEA)",
+        "block_ids": [
+          "b17"
+        ],
+        "confidence": "certain"
+      },
+      "routing.pod": {
+        "value": "Colombo (LKCMB)",
+        "block_ids": [
+          "b19"
+        ],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.place_of_receipt": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "310 Rolls",
+        "block_ids": [
+          "b27"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "Rolls",
+        "block_ids": [
+          "b27"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "15,500.00 kg",
+        "block_ids": [
+          "b29"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.volume_cbm": {
+        "value": "58.000 CBM",
+        "block_ids": [
+          "b31"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.goods_description": {
+        "value": "Woven cotton fabric, unbleached, 180 GSM",
+        "block_ids": [
+          "b23"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.hs_codes": [
+        {
+          "value": "5208.11.00.00.00",
+          "block_ids": [
+            "b25"
+          ],
+          "confidence": "certain"
+        }
+      ],
+      "cargo.containers": [],
+      "other_details": [
+        {
+          "label": "Our ref",
+          "value": "SLI/4453",
+          "block_ids": [
+            "b4"
+          ]
+        },
+        {
+          "label": "Date",
+          "value": "15-Sep-2026",
+          "block_ids": [
+            "b4"
+          ]
+        },
+        {
+          "label": "Document title",
+          "value": "SHIPPER'S LETTER OF INSTRUCTION",
+          "block_ids": [
+            "b3"
+          ]
+        },
+        {
+          "label": "To",
+          "value": "Gulf Line Shipping LLC",
+          "block_ids": [
+            "b5"
+          ]
+        },
+        {
+          "label": "Shipper TRN",
+          "value": "100445312000003",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Shipper address",
+          "value": "Industrial Area 12, Street 7 · Sharjah, United Arab Emirates",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Notify party address",
+          "value": "118 Galle Road, Colombo 03, Sri Lanka",
+          "block_ids": [
+            "b15"
+          ]
+        },
+        {
+          "label": "Incoterm",
+          "value": "CIF",
+          "block_ids": [
+            "b21"
+          ]
+        },
+        {
+          "label": "Freight terms",
+          "value": "Prepaid",
+          "block_ids": [
+            "b33"
+          ]
+        },
+        {
+          "label": "B/L type required",
+          "value": "3 original bills of lading",
+          "block_ids": [
+            "b35"
+          ]
+        },
+        {
+          "label": "Marks and numbers",
+          "value": "STM/CAI/4453 / COLOMBO / ROLL 1-310",
+          "block_ids": [
+            "b37",
+            "b38",
+            "b39"
+          ]
+        },
+        {
+          "label": "Authorised by",
+          "value": "Deepa Krishnan, Export documentation",
+          "block_ids": [
+            "b40"
+          ]
+        },
+        {
+          "label": "Contact",
+          "value": "deepa@sharjahtextile.ae · +971 52 445 3120",
+          "block_ids": [
+            "b41"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-04.1",
+      "repairAttempted": false,
+      "inputTokens": 5053,
+      "outputTokens": 1285
+    }
+  }
+}

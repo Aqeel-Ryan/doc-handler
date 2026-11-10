@@ -1,0 +1,232 @@
+{
+  "label": "structure booking_confirmation",
+  "recordedAt": "2026-11-10T19:43:42.446Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.booking_no": {
+        "value": "DXB0445307",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "parties.shipper_name": {
+        "value": "Sharjah Textile Mills LLC",
+        "block_ids": [
+          "b8"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "parties.notify_name": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.vessel": {
+        "value": "CMA CGM MUSCA",
+        "block_ids": [
+          "b15"
+        ],
+        "confidence": "certain"
+      },
+      "routing.voyage": {
+        "value": "0TX4W",
+        "block_ids": [
+          "b16"
+        ],
+        "confidence": "certain"
+      },
+      "routing.imo": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.pol": {
+        "value": "Jebel Ali (AEJEA)",
+        "block_ids": [
+          "b17"
+        ],
+        "confidence": "certain"
+      },
+      "routing.pod": {
+        "value": "Colombo (LKCMB)",
+        "block_ids": [
+          "b18"
+        ],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.scac": {
+        "value": "CMDU",
+        "block_ids": [
+          "b2"
+        ],
+        "confidence": "certain"
+      },
+      "routing.place_of_receipt": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.etd": {
+        "value": "29-Sep-2026",
+        "block_ids": [
+          "b22"
+        ],
+        "confidence": "certain"
+      },
+      "routing.eta_pod": {
+        "value": "05-Oct-2026",
+        "block_ids": [
+          "b23"
+        ],
+        "confidence": "certain"
+      },
+      "cutoffs.si": {
+        "value": "27-Sep-2026 1100 hrs",
+        "block_ids": [
+          "b29"
+        ],
+        "confidence": "certain"
+      },
+      "cutoffs.vgm": {
+        "value": "26-Sep-2026 1500 hrs",
+        "block_ids": [
+          "b31"
+        ],
+        "confidence": "certain"
+      },
+      "cutoffs.cargo": {
+        "value": "28-Sep-2026 0800 hrs",
+        "block_ids": [
+          "b33"
+        ],
+        "confidence": "certain"
+      },
+      "cutoffs.timezone_note": {
+        "value": "all times local at port of loading",
+        "block_ids": [
+          "b25"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "310 Rolls",
+        "block_ids": [
+          "b44"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.package_type": {
+        "value": "Rolls",
+        "block_ids": [
+          "b44"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "15,500.00 kg",
+        "block_ids": [
+          "b44"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.volume_cbm": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.goods_description": {
+        "value": "Woven cotton fabric, unbleached, 180 GSM",
+        "block_ids": [
+          "b43"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.containers": [],
+      "other_details": [
+        {
+          "label": "Booking party",
+          "value": "Gulf Line Shipping LLC",
+          "block_ids": [
+            "b7"
+          ]
+        },
+        {
+          "label": "Booking party address",
+          "value": "Jebel Ali Free Zone, Dubai, UAE",
+          "block_ids": [
+            "b9"
+          ]
+        },
+        {
+          "label": "Shipper address",
+          "value": "Industrial Area 12, Street 7",
+          "block_ids": [
+            "b10"
+          ]
+        },
+        {
+          "label": "Booking desk",
+          "value": "dxb.booking@cmdu.com",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "SERVICE CONTRACT",
+          "value": "SC-CMDU-2026-053",
+          "block_ids": [
+            "b24"
+          ]
+        },
+        {
+          "label": "Equipment type",
+          "value": "45G1",
+          "block_ids": [
+            "b40"
+          ]
+        },
+        {
+          "label": "Pick-up location",
+          "value": "Empty depot: DP World Jebel Ali T2",
+          "block_ids": [
+            "b41"
+          ]
+        },
+        {
+          "label": "Release from",
+          "value": "24-Sep-2026",
+          "block_ids": [
+            "b42"
+          ]
+        },
+        {
+          "label": "Late SI and amendment fee note",
+          "value": "Late shipping instructions are subject to a late SI fee per bill of lading. Amendments after cut-off attract a USD 75 amendment fee.",
+          "block_ids": [
+            "b45"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-04.1",
+      "repairAttempted": false,
+      "inputTokens": 6167,
+      "outputTokens": 2461
+    }
+  }
+}

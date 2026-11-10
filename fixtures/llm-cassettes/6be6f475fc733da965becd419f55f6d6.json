@@ -1,0 +1,274 @@
+{
+  "label": "structure forwarder_invoice",
+  "recordedAt": "2026-11-10T19:53:43.183Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.document_no": {
+        "value": "GLS/TI/2026/4471",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "refs.bl_no": {
+        "value": "GLS4471HBL01",
+        "block_ids": [
+          "b7"
+        ],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": "13-Oct-2026",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": "ABC Trading LLC",
+        "block_ids": [
+          "b5"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_cr_no": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "charges.currency": {
+        "value": "AED",
+        "block_ids": [
+          "b49"
+        ],
+        "confidence": "certain"
+      },
+      "charges.total_amount": {
+        "value": "7,389.35",
+        "block_ids": [
+          "b50"
+        ],
+        "confidence": "certain"
+      },
+      "charges.lines": [
+        {
+          "description": {
+            "value": "Ocean freight",
+            "block_ids": [
+              "b15"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "5,330.00",
+            "block_ids": [
+              "b18"
+            ],
+            "confidence": "certain"
+          }
+        },
+        {
+          "description": {
+            "value": "Terminal handling, origin",
+            "block_ids": [
+              "b21"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "1,212.00",
+            "block_ids": [
+              "b24"
+            ],
+            "confidence": "certain"
+          }
+        },
+        {
+          "description": {
+            "value": "Documentation fee",
+            "block_ids": [
+              "b27"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "275.00",
+            "block_ids": [
+              "b30"
+            ],
+            "confidence": "certain"
+          }
+        },
+        {
+          "description": {
+            "value": "Customs declaration",
+            "block_ids": [
+              "b33"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "440.00",
+            "block_ids": [
+              "b36"
+            ],
+            "confidence": "certain"
+          }
+        },
+        {
+          "description": {
+            "value": "VGM submission",
+            "block_ids": [
+              "b39"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "92.00",
+            "block_ids": [
+              "b42"
+            ],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "finance.iban": {
+        "value": "AE07 0260 0010 1447 1882 01",
+        "block_ids": [
+          "b52"
+        ],
+        "confidence": "certain"
+      },
+      "other_details": [
+        {
+          "label": "Company name",
+          "value": "Gulf Line Shipping LLC",
+          "block_ids": [
+            "b1"
+          ]
+        },
+        {
+          "label": "Company address and contact",
+          "value": "Freight Forwarding & Customs Clearance · Office 1204, Jebel Ali Free Zone, Dubai, UAE · TRN 100447188200003 · +971 4 881 4471",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Document title",
+          "value": "TAX INVOICE",
+          "block_ids": [
+            "b3"
+          ]
+        },
+        {
+          "label": "Supplier TRN",
+          "value": "100447188200003",
+          "block_ids": [
+            "b6"
+          ]
+        },
+        {
+          "label": "Job reference",
+          "value": "MRS-4471",
+          "block_ids": [
+            "b7"
+          ]
+        },
+        {
+          "label": "Payment terms",
+          "value": "30 days",
+          "block_ids": [
+            "b8"
+          ]
+        },
+        {
+          "label": "Ocean freight basis",
+          "value": "AEJEA to INNSA",
+          "block_ids": [
+            "b16"
+          ]
+        },
+        {
+          "label": "Terminal handling basis",
+          "value": "2 containers",
+          "block_ids": [
+            "b22"
+          ]
+        },
+        {
+          "label": "Documentation fee basis",
+          "value": "Per B/L",
+          "block_ids": [
+            "b28"
+          ]
+        },
+        {
+          "label": "Customs declaration basis",
+          "value": "Per declaration",
+          "block_ids": [
+            "b34"
+          ]
+        },
+        {
+          "label": "VGM submission basis",
+          "value": "2 containers",
+          "block_ids": [
+            "b40"
+          ]
+        },
+        {
+          "label": "Net total",
+          "value": "7,349.00",
+          "block_ids": [
+            "b46"
+          ]
+        },
+        {
+          "label": "VAT 5%",
+          "value": "40.35",
+          "block_ids": [
+            "b48"
+          ]
+        },
+        {
+          "label": "Zero-rated note",
+          "value": "Zero-rated lines relate to international transport of goods and directly related services.",
+          "block_ids": [
+            "b51"
+          ]
+        },
+        {
+          "label": "Bank name",
+          "value": "Emirates NBD",
+          "block_ids": [
+            "b52"
+          ]
+        },
+        {
+          "label": "Bank account",
+          "value": "101-4471882-01",
+          "block_ids": [
+            "b52"
+          ]
+        },
+        {
+          "label": "SWIFT",
+          "value": "EBILAEAD",
+          "block_ids": [
+            "b52"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-04.1",
+      "repairAttempted": false,
+      "inputTokens": 4245,
+      "outputTokens": 1967
+    }
+  }
+}

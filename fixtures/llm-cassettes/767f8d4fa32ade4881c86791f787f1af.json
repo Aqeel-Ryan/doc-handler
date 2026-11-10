@@ -1,0 +1,278 @@
+{
+  "label": "structure shipping_instruction",
+  "recordedAt": "2026-11-10T19:49:23.133Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.booking_no": {
+        "value": "MEDUDX446211",
+        "block_ids": [
+          "b11"
+        ],
+        "confidence": "certain"
+      },
+      "parties.shipper_name": {
+        "value": "Delta Polymers FZC",
+        "block_ids": [
+          "b14"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": "Karachi Plastics Industries (Pvt) Ltd",
+        "block_ids": [
+          "b15"
+        ],
+        "confidence": "certain"
+      },
+      "parties.notify_name": {
+        "value": "SAME AS CONSIGNEE",
+        "block_ids": [
+          "b23"
+        ],
+        "confidence": "certain"
+      },
+      "routing.vessel": {
+        "value": "MSC POSITANO",
+        "block_ids": [
+          "b30"
+        ],
+        "confidence": "certain"
+      },
+      "routing.voyage": {
+        "value": "FA539A",
+        "block_ids": [
+          "b31"
+        ],
+        "confidence": "certain"
+      },
+      "routing.imo": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.pol": {
+        "value": "AEJEA",
+        "block_ids": [
+          "b32"
+        ],
+        "confidence": "certain"
+      },
+      "routing.pod": {
+        "value": "PKKHI",
+        "block_ids": [
+          "b33"
+        ],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.place_of_receipt": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "1000 Bags",
+        "block_ids": [
+          "b57"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "Bags",
+        "block_ids": [
+          "b57"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "25,400.00 kg",
+        "block_ids": [
+          "b57"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.volume_cbm": {
+        "value": "46.200 CBM",
+        "block_ids": [
+          "b57"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.goods_description": {
+        "value": "Polypropylene granules, injection moulding grade",
+        "block_ids": [
+          "b55"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.hs_codes": [
+        {
+          "value": "3902.10.00.00.00",
+          "block_ids": [
+            "b56"
+          ],
+          "confidence": "certain"
+        }
+      ],
+      "cargo.containers": [
+        {
+          "number": {
+            "value": "MSCU4462019",
+            "block_ids": [
+              "b40"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": "PK4462001",
+            "block_ids": [
+              "b41"
+            ],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": "22G1",
+            "block_ids": [
+              "b42"
+            ],
+            "confidence": "certain"
+          }
+        },
+        {
+          "number": {
+            "value": "MEDU8812045",
+            "block_ids": [
+              "b47"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": "PK4462002",
+            "block_ids": [
+              "b48"
+            ],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": "22G1",
+            "block_ids": [
+              "b49"
+            ],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "other_details": [
+        {
+          "label": "Forwarder",
+          "value": "GULF LINE SHIPPING LLC",
+          "block_ids": [
+            "b1",
+            "b2",
+            "b3"
+          ]
+        },
+        {
+          "label": "Forwarder services and address",
+          "value": "Freight Forwarding & Customs Clearance · Office 1204, Jebel Ali Free Zone, Dubai, UAE · TRN 100447188200003 · +971",
+          "block_ids": [
+            "b4",
+            "b5"
+          ]
+        },
+        {
+          "label": "Shipper address",
+          "value": "Warehouse Q4-18, Hamriyah Free Zone, Sharjah, United Arab Emirates",
+          "block_ids": [
+            "b16",
+            "b18"
+          ]
+        },
+        {
+          "label": "Consignee address",
+          "value": "Plot 88, S.I.T.E. Area, Karachi 75700, Pakistan",
+          "block_ids": [
+            "b17",
+            "b19"
+          ]
+        },
+        {
+          "label": "Freight terms",
+          "value": "Collect",
+          "block_ids": [
+            "b24"
+          ]
+        },
+        {
+          "label": "B/L type",
+          "value": "Express release",
+          "block_ids": [
+            "b25"
+          ]
+        },
+        {
+          "label": "Packages per container (MSCU4462019)",
+          "value": "500 Bags",
+          "block_ids": [
+            "b43"
+          ]
+        },
+        {
+          "label": "Gross kg per container (MSCU4462019)",
+          "value": "12,700.00",
+          "block_ids": [
+            "b45"
+          ]
+        },
+        {
+          "label": "CBM per container (MSCU4462019)",
+          "value": "23.100",
+          "block_ids": [
+            "b46"
+          ]
+        },
+        {
+          "label": "Packages per container (MEDU8812045)",
+          "value": "500 Bags",
+          "block_ids": [
+            "b50"
+          ]
+        },
+        {
+          "label": "Gross kg per container (MEDU8812045)",
+          "value": "12,700.00",
+          "block_ids": [
+            "b52"
+          ]
+        },
+        {
+          "label": "CBM per container (MEDU8812045)",
+          "value": "23.100",
+          "block_ids": [
+            "b53"
+          ]
+        },
+        {
+          "label": "SI submission",
+          "value": "SI submitted 2026-09-30 00:00 against cut-off 2026-09-30 14:00",
+          "block_ids": [
+            "b58"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-04.1",
+      "repairAttempted": false,
+      "inputTokens": 5208,
+      "outputTokens": 2723
+    }
+  }
+}

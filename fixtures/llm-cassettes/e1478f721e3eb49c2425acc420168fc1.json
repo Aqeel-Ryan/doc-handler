@@ -1,0 +1,189 @@
+{
+  "label": "structure certificate_of_origin",
+  "recordedAt": "2026-11-10T19:51:29.626Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.document_no": {
+        "value": "COO/DXB/2026/4465",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "refs.invoice_no": {
+        "value": "INV-44652",
+        "block_ids": [
+          "b29"
+        ],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": "19-Sep-2026",
+        "block_ids": [
+          "b32"
+        ],
+        "confidence": "likely"
+      },
+      "parties.shipper_name": {
+        "value": "Emirates Foods Trading LLC",
+        "block_ids": [
+          "b7"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": "Al Noor Foodstuff Company W.L.L.",
+        "block_ids": [
+          "b8"
+        ],
+        "confidence": "certain"
+      },
+      "routing.vessel": {
+        "value": "CMA CGM TENERE",
+        "block_ids": [
+          "b17"
+        ],
+        "confidence": "likely"
+      },
+      "routing.voyage": {
+        "value": "0FA2W",
+        "block_ids": [
+          "b17"
+        ],
+        "confidence": "likely"
+      },
+      "commercial.country_of_origin": {
+        "value": "Brazil",
+        "block_ids": [
+          "b16"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "1240 Cartons",
+        "block_ids": [
+          "b27"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "Cartons",
+        "block_ids": [
+          "b27"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "26,100.00",
+        "block_ids": [
+          "b28"
+        ],
+        "confidence": "unsure"
+      },
+      "cargo.hs_codes": [
+        {
+          "value": "0202.30.00.00.00",
+          "block_ids": [
+            "b26"
+          ],
+          "confidence": "certain"
+        }
+      ],
+      "other_details": [
+        {
+          "label": "Chamber",
+          "value": "Dubai Chamber of Commerce",
+          "block_ids": [
+            "b1"
+          ]
+        },
+        {
+          "label": "Certificate type",
+          "value": "Certificate of Origin · Non-Preferential · certificate services",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Exporter address",
+          "value": "Unit 7, Al Quoz Industrial 3",
+          "block_ids": [
+            "b9"
+          ]
+        },
+        {
+          "label": "Exporter location",
+          "value": "Dubai, United Arab Emirates",
+          "block_ids": [
+            "b11"
+          ]
+        },
+        {
+          "label": "Consignee address",
+          "value": "Street 210, Industrial Area",
+          "block_ids": [
+            "b10"
+          ]
+        },
+        {
+          "label": "Consignee location",
+          "value": "Doha, Qatar",
+          "block_ids": [
+            "b12"
+          ]
+        },
+        {
+          "label": "Transport mode",
+          "value": "Sea",
+          "block_ids": [
+            "b17"
+          ]
+        },
+        {
+          "label": "Destination",
+          "value": "Hamad Port, QA",
+          "block_ids": [
+            "b18"
+          ]
+        },
+        {
+          "label": "Description of goods",
+          "value": "Frozen boneless beef cuts, -18C",
+          "block_ids": [
+            "b25"
+          ]
+        },
+        {
+          "label": "Marks and numbers",
+          "value": "EFT/ANF/4465 / DOHA / KEEP FROZEN -18C",
+          "block_ids": [
+            "b30"
+          ]
+        },
+        {
+          "label": "Certification statement",
+          "value": "The Chamber certifies that the goods described above originate in the country stated.",
+          "block_ids": [
+            "b31"
+          ]
+        },
+        {
+          "label": "Place of certification",
+          "value": "Dubai",
+          "block_ids": [
+            "b32"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-04.1",
+      "repairAttempted": false,
+      "inputTokens": 3604,
+      "outputTokens": 1815
+    }
+  }
+}

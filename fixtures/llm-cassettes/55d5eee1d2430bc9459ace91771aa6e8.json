@@ -1,0 +1,195 @@
+{
+  "label": "structure vgm_declaration",
+  "recordedAt": "2026-11-10T19:49:13.712Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.booking_no": {
+        "value": "MEDUDX446211",
+        "block_ids": [
+          "b10"
+        ],
+        "confidence": "certain"
+      },
+      "parties.shipper_name": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "unsure"
+      },
+      "cargo.containers": [
+        {
+          "number": {
+            "value": "MSCU4462019",
+            "block_ids": [
+              "b17"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": "22G1",
+            "block_ids": [
+              "b18"
+            ],
+            "confidence": "certain"
+          }
+        },
+        {
+          "number": {
+            "value": "MEDU8812045",
+            "block_ids": [
+              "b24"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": "22G1",
+            "block_ids": [
+              "b25"
+            ],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "cargo.vgm_kg": {
+        "value": "14,950.00",
+        "block_ids": [
+          "b21",
+          "b28"
+        ],
+        "confidence": "unsure"
+      },
+      "cargo.tare_kg": {
+        "value": "2,250.00",
+        "block_ids": [
+          "b19",
+          "b26"
+        ],
+        "confidence": "unsure"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "12,700.00",
+        "block_ids": [
+          "b20",
+          "b27"
+        ],
+        "confidence": "unsure"
+      },
+      "other_details": [
+        {
+          "label": "Company name",
+          "value": "DELTA POLYMERS FZC",
+          "block_ids": [
+            "b1",
+            "b2"
+          ]
+        },
+        {
+          "label": "Warehouse",
+          "value": "Q4-18",
+          "block_ids": [
+            "b3",
+            "b4"
+          ]
+        },
+        {
+          "label": "Address and TRN",
+          "value": "Hamriyah Free Zone · Sharjah, United Arab Emirates · TRN 100612044700003",
+          "block_ids": [
+            "b5"
+          ]
+        },
+        {
+          "label": "Document title",
+          "value": "VERIFIED GROSS MASS DECLARATION (SOLAS VI/2)",
+          "block_ids": [
+            "b6",
+            "b7",
+            "b8",
+            "b9"
+          ]
+        },
+        {
+          "label": "Method",
+          "value": "2",
+          "block_ids": [
+            "b23"
+          ]
+        },
+        {
+          "label": "Method",
+          "value": "2",
+          "block_ids": [
+            "b30"
+          ]
+        },
+        {
+          "label": "Weighing party",
+          "value": "Delta Polymers FZC",
+          "block_ids": [
+            "b31"
+          ]
+        },
+        {
+          "label": "Weighbridge reference",
+          "value": "WB/4462/2026",
+          "block_ids": [
+            "b32"
+          ]
+        },
+        {
+          "label": "Declaration date and time",
+          "value": "2026-09-28 16:00",
+          "block_ids": [
+            "b33"
+          ]
+        },
+        {
+          "label": "VGM cut-off",
+          "value": "2026-09-29 12:00",
+          "block_ids": [
+            "b34"
+          ]
+        },
+        {
+          "label": "Authorised person",
+          "value": "Imran Sheikh",
+          "block_ids": [
+            "b37"
+          ]
+        },
+        {
+          "label": "Position",
+          "value": "Shipping",
+          "block_ids": [
+            "b38"
+          ]
+        },
+        {
+          "label": "Notice",
+          "value": "A container without a submitted VGM will not be loaded.",
+          "block_ids": [
+            "b40"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-04.1",
+      "repairAttempted": false,
+      "inputTokens": 3622,
+      "outputTokens": 2405
+    }
+  }
+}

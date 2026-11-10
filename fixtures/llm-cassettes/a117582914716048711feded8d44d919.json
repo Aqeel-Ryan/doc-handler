@@ -1,0 +1,245 @@
+{
+  "label": "structure shipping_instruction",
+  "recordedAt": "2026-11-10T19:41:52.645Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.booking_no": {
+        "value": "COSU6244801",
+        "block_ids": [
+          "b16"
+        ],
+        "confidence": "certain"
+      },
+      "parties.shipper_name": {
+        "value": "Ningbo Hardware Export Co., Ltd",
+        "block_ids": [
+          "b18",
+          "b19",
+          "b20",
+          "b21",
+          "b22"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": "Al Futtaim Building Materials LLC",
+        "block_ids": [
+          "b24",
+          "b25",
+          "b26",
+          "b27",
+          "b28"
+        ],
+        "confidence": "certain"
+      },
+      "parties.notify_name": {
+        "value": "SAME AS CONSIGNEE",
+        "block_ids": [
+          "b31",
+          "b32",
+          "b33"
+        ],
+        "confidence": "certain"
+      },
+      "routing.vessel": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.voyage": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.imo": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.pol": {
+        "value": "Ningbo (CNNGB)",
+        "block_ids": [
+          "b37",
+          "b38"
+        ],
+        "confidence": "certain"
+      },
+      "routing.pod": {
+        "value": "Jebel Ali (AEJEA)",
+        "block_ids": [
+          "b42",
+          "b43",
+          "b44"
+        ],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.place_of_receipt": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "640 Pallets",
+        "block_ids": [
+          "b60",
+          "b61"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "Pallets",
+        "block_ids": [
+          "b61"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "27,800.00 kg",
+        "block_ids": [
+          "b64"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.volume_cbm": {
+        "value": "62.000 CBM",
+        "block_ids": [
+          "b66"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.goods_description": {
+        "value": "Galvanised steel scaffolding couplers",
+        "block_ids": [
+          "b50",
+          "b51",
+          "b52",
+          "b53"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.hs_codes": [
+        {
+          "value": "7308.40.00.00.00",
+          "block_ids": [
+            "b56"
+          ],
+          "confidence": "certain"
+        }
+      ],
+      "cargo.containers": [],
+      "other_details": [
+        {
+          "label": "Shipper address",
+          "value": "No. 288 Zhongshan East Road · Ningbo 315000, Zhejiang, China",
+          "block_ids": [
+            "b3",
+            "b4",
+            "b5"
+          ]
+        },
+        {
+          "label": "Our ref",
+          "value": "SLI/4448 · 2026-09-15",
+          "block_ids": [
+            "b10"
+          ]
+        },
+        {
+          "label": "To",
+          "value": "Gulf Line Shipping LLC",
+          "block_ids": [
+            "b11"
+          ]
+        },
+        {
+          "label": "Incoterm",
+          "value": "FOB",
+          "block_ids": [
+            "b45",
+            "b46"
+          ]
+        },
+        {
+          "label": "Freight terms",
+          "value": "Collect",
+          "block_ids": [
+            "b67",
+            "b68",
+            "b69"
+          ]
+        },
+        {
+          "label": "B/L type required",
+          "value": "Express release / seaway bill",
+          "block_ids": [
+            "b70",
+            "b71",
+            "b72",
+            "b73",
+            "b74",
+            "b75",
+            "b76",
+            "b77"
+          ]
+        },
+        {
+          "label": "Marks and numbers",
+          "value": "NHE/AFBM/4448",
+          "block_ids": [
+            "b78",
+            "b79"
+          ]
+        },
+        {
+          "label": "Marks (port)",
+          "value": "JEBEL ALI",
+          "block_ids": [
+            "b80"
+          ]
+        },
+        {
+          "label": "Marks (packages)",
+          "value": "PLT 1-640",
+          "block_ids": [
+            "b81"
+          ]
+        },
+        {
+          "label": "Authorised by",
+          "value": "Anand Pillai, Import coordinator",
+          "block_ids": [
+            "b82"
+          ]
+        },
+        {
+          "label": "Contact",
+          "value": "anand.pillai@afbm.ae · +971 50 444 8120",
+          "block_ids": [
+            "b83"
+          ]
+        },
+        {
+          "label": "Document note",
+          "value": "Shipper's letter of instruction — please issue documents strictly as above.",
+          "block_ids": [
+            "b84"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-04.1",
+      "repairAttempted": false,
+      "inputTokens": 5218,
+      "outputTokens": 2100
+    }
+  }
+}

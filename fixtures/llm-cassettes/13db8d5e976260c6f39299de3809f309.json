@@ -1,0 +1,239 @@
+{
+  "label": "structure booking_confirmation",
+  "recordedAt": "2026-11-10T19:52:23.419Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.booking_no": {
+        "value": "249871553",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "parties.shipper_name": {
+        "value": "ABC Trading LLC",
+        "block_ids": [
+          "b8"
+        ],
+        "confidence": "likely"
+      },
+      "parties.consignee_name": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "parties.notify_name": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.vessel": {
+        "value": "MAERSK KOWLOON",
+        "block_ids": [
+          "b15"
+        ],
+        "confidence": "certain"
+      },
+      "routing.voyage": {
+        "value": "441W",
+        "block_ids": [
+          "b16"
+        ],
+        "confidence": "certain"
+      },
+      "routing.imo": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.pol": {
+        "value": "Jebel Ali (AEJEA)",
+        "block_ids": [
+          "b17"
+        ],
+        "confidence": "certain"
+      },
+      "routing.pod": {
+        "value": "Nhava Sheva (INNSA)",
+        "block_ids": [
+          "b18"
+        ],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.scac": {
+        "value": "MAEU",
+        "block_ids": [
+          "b2"
+        ],
+        "confidence": "certain"
+      },
+      "routing.place_of_receipt": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.etd": {
+        "value": "11-Oct-2026",
+        "block_ids": [
+          "b22"
+        ],
+        "confidence": "likely"
+      },
+      "routing.eta_pod": {
+        "value": "17-Oct-2026",
+        "block_ids": [
+          "b23"
+        ],
+        "confidence": "likely"
+      },
+      "cutoffs.si": {
+        "value": "09-Oct-2026 1000 hrs",
+        "block_ids": [
+          "b29"
+        ],
+        "confidence": "certain"
+      },
+      "cutoffs.vgm": {
+        "value": "08-Oct-2026 1400 hrs",
+        "block_ids": [
+          "b31"
+        ],
+        "confidence": "certain"
+      },
+      "cutoffs.cargo": {
+        "value": "10-Oct-2026 0800 hrs",
+        "block_ids": [
+          "b33"
+        ],
+        "confidence": "certain"
+      },
+      "cutoffs.timezone_note": {
+        "value": "all times local at port of loading",
+        "block_ids": [
+          "b25"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "460 Cartons",
+        "block_ids": [
+          "b48"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "Cartons",
+        "block_ids": [
+          "b48"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "18,240.00 kg",
+        "block_ids": [
+          "b48"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.volume_cbm": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.goods_description": {
+        "value": "Aluminium extrusion profiles, mill finish",
+        "block_ids": [
+          "b47"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.containers": [],
+      "other_details": [
+        {
+          "label": "Carrier",
+          "value": "Maersk A/S",
+          "block_ids": [
+            "b1"
+          ]
+        },
+        {
+          "label": "Booking desk",
+          "value": "dxb.booking@maeu.com",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "BOOKING PARTY",
+          "value": "Gulf Line Shipping LLC",
+          "block_ids": [
+            "b5",
+            "b7"
+          ]
+        },
+        {
+          "label": "SHIPPER address",
+          "value": "Jebel Ali Free Zone, Dubai, UAE",
+          "block_ids": [
+            "b9"
+          ]
+        },
+        {
+          "label": "SHIPPER address",
+          "value": "Warehouse 14, Ras Al Khor Industrial 2",
+          "block_ids": [
+            "b10"
+          ]
+        },
+        {
+          "label": "SERVICE CONTRACT",
+          "value": "SC-MAEU-2026-071",
+          "block_ids": [
+            "b24"
+          ]
+        },
+        {
+          "label": "Equipment release line 1",
+          "value": "45G1, Empty depot: DP World Jebel Ali T2, release from 06-Oct-2026",
+          "block_ids": [
+            "b39",
+            "b40",
+            "b41",
+            "b42"
+          ]
+        },
+        {
+          "label": "Equipment release line 2",
+          "value": "45G1, Empty depot: DP World Jebel Ali T2, release from 06-Oct-2026",
+          "block_ids": [
+            "b43",
+            "b44",
+            "b45",
+            "b46"
+          ]
+        },
+        {
+          "label": "Estimated cargo weight note",
+          "value": "Late shipping instructions are subject to a late SI fee per bill of lading. Amendments after cut-off attract a USD 75 amendment fee.",
+          "block_ids": [
+            "b49"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-04.1",
+      "repairAttempted": false,
+      "inputTokens": 6219,
+      "outputTokens": 2505
+    }
+  }
+}

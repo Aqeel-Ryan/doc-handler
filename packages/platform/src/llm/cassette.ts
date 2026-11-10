@@ -13,14 +13,21 @@ import { VISION_PROMPT_VERSION } from './claude-vision.ts';
  *   record    call the provider and write the response to the cassette directory
  *   cassette  replay only; a missing cassette is an error (CI never calls a model)
  *
- * The key covers the operation, document type, schema version, prompt version and the exact
- * text the model sees, so any change to prompt, schema or layout invalidates the recording.
+ * The key covers the operation, the model id, document type, schema version, prompt version and
+ * the exact text the model sees, so any change to model, prompt, schema or layout invalidates the
+ * recording. The model ids are passed in (not read from the inner provider) because replay has none.
  * Golden-corpus tests run in cassette mode: they test our rules, normalisation and gating
  * against fixed model output. Extraction accuracy is measured separately (nightly, live).
  */
 export type LlmMode = 'live' | 'record' | 'cassette';
 
 export class CassetteMissing extends Error {}
+
+/** The model each operation runs on; part of every cassette key. */
+export interface CassetteModels {
+  extract: string;
+  classify: string;
+}
 
 export class CassetteLlmProvider implements LlmProvider {
   readonly id: string;
@@ -29,6 +36,7 @@ export class CassetteLlmProvider implements LlmProvider {
     private readonly inner: LlmProvider | null,
     private readonly dir: string,
     private readonly mode: LlmMode,
+    private readonly models: CassetteModels,
   ) {
     this.id = inner?.id ?? 'cassette';
     if (mode !== 'live') fs.mkdirSync(dir, { recursive: true });
@@ -39,13 +47,13 @@ export class CassetteLlmProvider implements LlmProvider {
   }
 
   async structure(layout: LayoutDoc, docType: string, schemaVersion: string): Promise<LlmResult<LlmStructuredOutput>> {
-    const key = CassetteLlmProvider.key(['structure', docType, schemaVersion, PROMPT_VERSION, renderLayoutForModel(layout)]);
+    const key = CassetteLlmProvider.key(['structure', `model:${this.models.extract}`, docType, schemaVersion, PROMPT_VERSION, renderLayoutForModel(layout)]);
     return this.through(key, `structure ${docType}`, () => this.need().structure(layout, docType, schemaVersion));
   }
 
   async classify(layout: LayoutDoc, allowed: readonly string[]) {
     const first = { ...layout, pages: layout.pages.slice(0, 1) };
-    const key = CassetteLlmProvider.key(['classify', CLASSIFY_PROMPT_VERSION, allowed.join(','), renderLayoutForModel(first)]);
+    const key = CassetteLlmProvider.key(['classify', `model:${this.models.classify}`, CLASSIFY_PROMPT_VERSION, allowed.join(','), renderLayoutForModel(first)]);
     return this.through(key, 'classify', () => this.need().classify(layout, allowed));
   }
 
@@ -75,7 +83,7 @@ export class CassetteLlmProvider implements LlmProvider {
   }
 }
 
-/** Record/replay for the vision dual read. Keyed on the page images, document type, paths and prompt version. */
+/** Record/replay for the vision dual read. Keyed on the model, page images, document type, paths and prompt version. */
 export class CassetteVisionReader implements VisionReader {
   readonly id: string;
   private readonly llm: CassetteLlmProvider;
@@ -84,14 +92,15 @@ export class CassetteVisionReader implements VisionReader {
     private readonly inner: VisionReader | null,
     dir: string,
     mode: LlmMode,
+    private readonly model: string,
   ) {
     this.id = inner?.id ?? 'cassette-vision';
-    this.llm = new CassetteLlmProvider(null, dir, mode);
+    this.llm = new CassetteLlmProvider(null, dir, mode, { extract: model, classify: model });
   }
 
   read(images: VisionImage[], docType: string, paths: readonly string[]): Promise<LlmResult<VisionReadOutput>> {
     const key = CassetteLlmProvider.key([
-      'vision', docType, [...paths].join(','), VISION_PROMPT_VERSION,
+      'vision', `model:${this.model}`, docType, [...paths].join(','), VISION_PROMPT_VERSION,
       ...images.map((im) => createHash('sha256').update(im.bytes).digest('hex')),
     ]);
     return this.llm.replayOrCall(key, `vision ${docType}`, () => {

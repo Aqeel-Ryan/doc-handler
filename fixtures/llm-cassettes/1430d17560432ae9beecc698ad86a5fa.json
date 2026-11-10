@@ -1,0 +1,307 @@
+{
+  "label": "structure quotation",
+  "recordedAt": "2026-11-10T19:41:34.649Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.document_no": {
+        "value": "QT-4448",
+        "block_ids": [
+          "b10"
+        ],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": "2026-08-24",
+        "block_ids": [
+          "b10"
+        ],
+        "confidence": "likely"
+      },
+      "parties.consignee_name": {
+        "value": "Al Futtaim Building Materials LLC",
+        "block_ids": [
+          "b12"
+        ],
+        "confidence": "certain"
+      },
+      "routing.place_of_receipt": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.pol": {
+        "value": "Ningbo (CNNGB)",
+        "block_ids": [
+          "b22",
+          "b23"
+        ],
+        "confidence": "certain"
+      },
+      "routing.pod": {
+        "value": "Jebel Ali (AEJEA)",
+        "block_ids": [
+          "b25",
+          "b26",
+          "b27"
+        ],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "commercial.incoterm": {
+        "value": "FOB",
+        "block_ids": [
+          "b18"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "27,800.00 kg",
+        "block_ids": [
+          "b47"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.volume_cbm": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.goods_description": {
+        "value": "Galvanised steel scaffolding couplers",
+        "block_ids": [
+          "b37",
+          "b38",
+          "b39",
+          "b40"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.hs_codes": [
+        {
+          "value": "7308.40.00.00.00",
+          "block_ids": [
+            "b43"
+          ],
+          "confidence": "certain"
+        }
+      ],
+      "charges.currency": {
+        "value": "USD",
+        "block_ids": [
+          "b62",
+          "b69",
+          "b77",
+          "b83",
+          "b89"
+        ],
+        "confidence": "likely"
+      },
+      "charges.total_amount": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "charges.lines": [
+        {
+          "description": {
+            "value": "Ocean freight",
+            "block_ids": [
+              "b57",
+              "b58"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "1,450.00",
+            "block_ids": [
+              "b63"
+            ],
+            "confidence": "certain"
+          }
+        },
+        {
+          "description": {
+            "value": "Terminal handling, origin",
+            "block_ids": [
+              "b64",
+              "b65",
+              "b66"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "165.00",
+            "block_ids": [
+              "b70"
+            ],
+            "confidence": "certain"
+          }
+        },
+        {
+          "description": {
+            "value": "Documentation fee",
+            "block_ids": [
+              "b71",
+              "b72"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "75.00",
+            "block_ids": [
+              "b78"
+            ],
+            "confidence": "certain"
+          }
+        },
+        {
+          "description": {
+            "value": "Customs declaration",
+            "block_ids": [
+              "b79",
+              "b80"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "120.00",
+            "block_ids": [
+              "b84"
+            ],
+            "confidence": "certain"
+          }
+        },
+        {
+          "description": {
+            "value": "VGM submission",
+            "block_ids": [
+              "b85",
+              "b86"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "25.00",
+            "block_ids": [
+              "b90"
+            ],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "other_details": [
+        {
+          "label": "Company",
+          "value": "GULF LINE SHIPPING LLC",
+          "block_ids": [
+            "b1",
+            "b2",
+            "b3"
+          ]
+        },
+        {
+          "label": "Business line",
+          "value": "Freight Forwarding & Customs Clearance",
+          "block_ids": [
+            "b4",
+            "b5"
+          ]
+        },
+        {
+          "label": "Address",
+          "value": "Office 1204, Jebel Ali Free Zone, Dubai, UAE",
+          "block_ids": [
+            "b5"
+          ]
+        },
+        {
+          "label": "TRN",
+          "value": "100447188200003",
+          "block_ids": [
+            "b5"
+          ]
+        },
+        {
+          "label": "Telephone",
+          "value": "+971 4 881 4471",
+          "block_ids": [
+            "b5",
+            "b6",
+            "b7",
+            "b8"
+          ]
+        },
+        {
+          "label": "Validity",
+          "value": "2026-09-23",
+          "block_ids": [
+            "b14"
+          ]
+        },
+        {
+          "label": "Attn",
+          "value": "Anand Pillai, Import coordinator",
+          "block_ids": [
+            "b16"
+          ]
+        },
+        {
+          "label": "Mode / equipment",
+          "value": "FCL · 2 x 45G1",
+          "block_ids": [
+            "b31",
+            "b32",
+            "b33",
+            "b34",
+            "b35"
+          ]
+        },
+        {
+          "label": "Transit time",
+          "value": "20 days",
+          "block_ids": [
+            "b50",
+            "b51"
+          ]
+        },
+        {
+          "label": "Charges note",
+          "value": "Excludes duties, taxes, demurrage, detention and any charge arising from incorrect or late documentation.",
+          "block_ids": [
+            "b91"
+          ]
+        },
+        {
+          "label": "Service terms",
+          "value": "subject to space and equipment availability",
+          "block_ids": [
+            "b92"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-04.1",
+      "repairAttempted": false,
+      "inputTokens": 4924,
+      "outputTokens": 2506
+    }
+  }
+}

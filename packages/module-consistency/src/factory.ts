@@ -27,19 +27,27 @@ export const ocrEngines = (): Record<string, string> => ({
   'paddle-mobile': `http://localhost:${process.env.OCR_PADDLE_MOBILE_PORT ?? 8704}/ocr?model=mobile`,
 });
 
+/** Model per operation (D-32: Haiku 5.5 for v1 extraction). Live calls and cassette keys both use these. */
+export function llmModels() {
+  return {
+    extract: process.env.LLM_EXTRACT_MODEL ?? 'claude-haiku-5-5',
+    classify: process.env.LLM_CLASSIFY_MODEL ?? 'claude-haiku-5-5',
+    vision: process.env.LLM_VISION_MODEL ?? 'claude-haiku-5-5',
+  };
+}
+
 export function llmFromEnv(): LlmProvider {
   const mode = (process.env.LLM_MODE ?? 'cassette') as LlmMode;
-  const inner = mode === 'cassette' ? null : new ClaudeLlmProvider({
-    extractModel: process.env.LLM_EXTRACT_MODEL ?? 'claude-haiku-5-5',
-    classifyModel: process.env.LLM_CLASSIFY_MODEL ?? 'claude-haiku-5-5',
-  });
-  return new CassetteLlmProvider(inner, CASSETTE_DIR, mode);
+  const m = llmModels();
+  const inner = mode === 'cassette' ? null : new ClaudeLlmProvider({ extractModel: m.extract, classifyModel: m.classify });
+  return new CassetteLlmProvider(inner, CASSETTE_DIR, mode, { extract: m.extract, classify: m.classify });
 }
 
 export function visionFromEnv(): VisionReader {
   const mode = (process.env.LLM_MODE ?? 'cassette') as LlmMode;
-  const inner = mode === 'cassette' ? null : new ClaudeVisionReader({ model: process.env.LLM_VISION_MODEL ?? 'claude-haiku-5-5' });
-  return new CassetteVisionReader(inner, CASSETTE_DIR, mode);
+  const m = llmModels();
+  const inner = mode === 'cassette' ? null : new ClaudeVisionReader({ model: m.vision });
+  return new CassetteVisionReader(inner, CASSETTE_DIR, mode, m.vision);
 }
 
 /**

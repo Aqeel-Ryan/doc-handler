@@ -1,0 +1,278 @@
+{
+  "label": "structure draft_bill_of_lading",
+  "recordedAt": "2026-11-10T19:53:09.186Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.bl_no": {
+        "value": "GLS4471HBL01",
+        "block_ids": [
+          "b4",
+          "b8",
+          "b50"
+        ],
+        "confidence": "certain"
+      },
+      "parties.shipper_name": {
+        "value": "ABC Trading LLC",
+        "block_ids": [
+          "b7"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": "Shree Metals Private Limited",
+        "block_ids": [
+          "b15"
+        ],
+        "confidence": "certain"
+      },
+      "parties.notify_name": {
+        "value": "SAME AS CONSIGNEE",
+        "block_ids": [
+          "b16"
+        ],
+        "confidence": "certain"
+      },
+      "routing.vessel": {
+        "value": "MAERSK KOWLOON",
+        "block_ids": [
+          "b22"
+        ],
+        "confidence": "certain"
+      },
+      "routing.voyage": {
+        "value": "441W",
+        "block_ids": [
+          "b23"
+        ],
+        "confidence": "certain"
+      },
+      "routing.imo": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.pol": {
+        "value": "Jebel Ali AEJEA",
+        "block_ids": [
+          "b24"
+        ],
+        "confidence": "certain"
+      },
+      "routing.pod": {
+        "value": "Nhava Sheva INNSA",
+        "block_ids": [
+          "b25"
+        ],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": "NHAVA SHEVA",
+        "block_ids": [
+          "b37"
+        ],
+        "confidence": "likely"
+      },
+      "routing.place_of_receipt": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.etd": {
+        "value": "11-Oct-2026",
+        "block_ids": [
+          "b44"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.package_count": {
+        "value": "460 Cartons",
+        "block_ids": [
+          "b33"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "Cartons",
+        "block_ids": [
+          "b33"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "18,240.00 kg",
+        "block_ids": [
+          "b29",
+          "b34"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.volume_cbm": {
+        "value": "52.400",
+        "block_ids": [
+          "b30",
+          "b35"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.goods_description": {
+        "value": "Aluminium extrusion profiles, mill finish",
+        "block_ids": [
+          "b39"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.hs_codes": [],
+      "cargo.containers": [
+        {
+          "number": {
+            "value": "MSKU4471880",
+            "block_ids": [
+              "b31"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        },
+        {
+          "number": {
+            "value": "TGHU6204415",
+            "block_ids": [
+              "b36"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "dates.issue_date": {
+        "value": "12-Oct-2026",
+        "block_ids": [
+          "b12"
+        ],
+        "confidence": "certain"
+      },
+      "other_details": [
+        {
+          "label": "Carrier",
+          "value": "Gulf Line Shipping LLC",
+          "block_ids": [
+            "b1"
+          ]
+        },
+        {
+          "label": "Carrier services",
+          "value": "Issued as carrier (NVOCC) · Freight Forwarding & Customs Clearance",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Carrier office address",
+          "value": "Office 1204, Jebel Ali Free Zone, Dubai, UAE",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Carrier TRN",
+          "value": "100447188200003",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Carrier phone",
+          "value": "+971 4 881 4471",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Document status",
+          "value": "DRAFT BILL OF LADING — NOT NEGOTIABLE UNTIL APPROVED",
+          "block_ids": [
+            "b3"
+          ]
+        },
+        {
+          "label": "Service type",
+          "value": "Express release",
+          "block_ids": [
+            "b10"
+          ]
+        },
+        {
+          "label": "Shipper address",
+          "value": "Warehouse 14, Ras Al Khor Industrial 2, Dubai, United Arab Emirates",
+          "block_ids": [
+            "b9",
+            "b11"
+          ]
+        },
+        {
+          "label": "Place and date",
+          "value": "Dubai, 12-Oct-2026",
+          "block_ids": [
+            "b12"
+          ]
+        },
+        {
+          "label": "Consignee address",
+          "value": "Plot 44, MIDC Industrial Area, Taloja",
+          "block_ids": [
+            "b17"
+          ]
+        },
+        {
+          "label": "Marks and numbers",
+          "value": "ABC/SM/2026-88",
+          "block_ids": [
+            "b32"
+          ]
+        },
+        {
+          "label": "Freight and charges",
+          "value": "Collect",
+          "block_ids": [
+            "b43"
+          ]
+        },
+        {
+          "label": "Number of originals",
+          "value": "NIL — EXPRESS",
+          "block_ids": [
+            "b45"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-04.1",
+      "repairAttempted": false,
+      "inputTokens": 5639,
+      "outputTokens": 2789
+    }
+  }
+}

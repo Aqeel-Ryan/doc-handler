@@ -1,0 +1,230 @@
+{
+  "label": "structure packing_list",
+  "recordedAt": "2026-11-10T19:42:05.738Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.document_no": {
+        "value": "PL-44482",
+        "block_ids": [
+          "b8"
+        ],
+        "confidence": "certain"
+      },
+      "refs.invoice_no": {
+        "value": "INV-44482",
+        "block_ids": [
+          "b8"
+        ],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": "2026-09-17",
+        "block_ids": [
+          "b8"
+        ],
+        "confidence": "likely"
+      },
+      "parties.consignee_name": {
+        "value": "Al Futtaim Building Materials LLC",
+        "block_ids": [
+          "b9"
+        ],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": "Jebel Ali (AEJEA)",
+        "block_ids": [
+          "b10"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "640 Pallets",
+        "block_ids": [
+          "b32"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "Pallets",
+        "block_ids": [
+          "b32"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "27,240.00",
+        "block_ids": [
+          "b33"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.volume_cbm": {
+        "value": "62.000",
+        "block_ids": [
+          "b35"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.net_weight_kg": {
+        "value": "27,200.00",
+        "block_ids": [
+          "b34"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.hs_codes": [],
+      "cargo.containers": [
+        {
+          "number": {
+            "value": "CSNU4448014",
+            "block_ids": [
+              "b17"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": "CN4448001",
+            "block_ids": [
+              "b18"
+            ],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        },
+        {
+          "number": {
+            "value": "COSU7120441",
+            "block_ids": [
+              "b24"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": "CN4448002",
+            "block_ids": [
+              "b25"
+            ],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "other_details": [
+        {
+          "label": "Exporter",
+          "value": "NINGBO HARDWARE EXPORT CO., LTD",
+          "block_ids": [
+            "b1",
+            "b2"
+          ]
+        },
+        {
+          "label": "Exporter address",
+          "value": "No. 288 Zhongshan East Road · Ningbo 315000, Zhejiang, China",
+          "block_ids": [
+            "b3",
+            "b4",
+            "b5"
+          ]
+        },
+        {
+          "label": "Document title",
+          "value": "PACKING LIST",
+          "block_ids": [
+            "b6",
+            "b7"
+          ]
+        },
+        {
+          "label": "Packages per container",
+          "value": "320 Pallets",
+          "block_ids": [
+            "b19",
+            "b20",
+            "b26",
+            "b27"
+          ]
+        },
+        {
+          "label": "Gross weight per container",
+          "value": "13,620.00",
+          "block_ids": [
+            "b21",
+            "b28"
+          ]
+        },
+        {
+          "label": "Net weight per container",
+          "value": "13,600.00",
+          "block_ids": [
+            "b22",
+            "b29"
+          ]
+        },
+        {
+          "label": "CBM per container",
+          "value": "31.000",
+          "block_ids": [
+            "b23",
+            "b30"
+          ]
+        },
+        {
+          "label": "Description of goods",
+          "value": "Galvanised steel scaffolding couplers",
+          "block_ids": [
+            "b36",
+            "b37"
+          ]
+        },
+        {
+          "label": "Marks and numbers",
+          "value": "NHE/AFBM/4448",
+          "block_ids": [
+            "b38",
+            "b39"
+          ]
+        },
+        {
+          "label": "Marks and numbers",
+          "value": "JEBEL ALI",
+          "block_ids": [
+            "b40"
+          ]
+        },
+        {
+          "label": "Pallet numbering",
+          "value": "PLT 1-640",
+          "block_ids": [
+            "b41"
+          ]
+        },
+        {
+          "label": "Prepared by",
+          "value": "Anand Pillai",
+          "block_ids": [
+            "b42"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-04.1",
+      "repairAttempted": false,
+      "inputTokens": 4037,
+      "outputTokens": 1693
+    }
+  }
+}

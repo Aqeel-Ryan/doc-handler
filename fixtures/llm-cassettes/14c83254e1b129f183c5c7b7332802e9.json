@@ -1,0 +1,250 @@
+{
+  "label": "structure arrival_notice",
+  "recordedAt": "2026-11-10T19:44:45.171Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.bl_no": {
+        "value": "GLS4453HBL01",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": "30-Sep-2026",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "likely"
+      },
+      "parties.consignee_name": {
+        "value": "EMIRATES NBD BANK PJSC",
+        "block_ids": [
+          "b5"
+        ],
+        "confidence": "likely"
+      },
+      "routing.vessel": {
+        "value": "CMA CGM MUSCA",
+        "block_ids": [
+          "b10"
+        ],
+        "confidence": "certain"
+      },
+      "routing.voyage": {
+        "value": "0TX4W",
+        "block_ids": [
+          "b10"
+        ],
+        "confidence": "certain"
+      },
+      "routing.pod": {
+        "value": "Colombo (LKCMB)",
+        "block_ids": [
+          "b12"
+        ],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.eta_pod": {
+        "value": "05-Oct-2026",
+        "block_ids": [
+          "b14"
+        ],
+        "confidence": "certain"
+      },
+      "routing.eta_final": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.last_free_day": {
+        "value": "10-Oct-2026",
+        "block_ids": [
+          "b26"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "310 Rolls",
+        "block_ids": [
+          "b20"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "Rolls",
+        "block_ids": [
+          "b20"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "15,500.00 kg",
+        "block_ids": [
+          "b22"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.volume_cbm": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.goods_description": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.containers": [
+        {
+          "number": {
+            "value": "CMAU4453015",
+            "block_ids": [
+              "b18"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "charges.currency": {
+        "value": "AED",
+        "block_ids": [
+          "b29",
+          "b32"
+        ],
+        "confidence": "certain"
+      },
+      "charges.total_amount": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "charges.lines": [
+        {
+          "description": {
+            "value": "Destination terminal handling",
+            "block_ids": [
+              "b31"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "1,450.00",
+            "block_ids": [
+              "b33"
+            ],
+            "confidence": "certain"
+          }
+        },
+        {
+          "description": {
+            "value": "Documentation and delivery order",
+            "block_ids": [
+              "b34"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "275.00",
+            "block_ids": [
+              "b36"
+            ],
+            "confidence": "certain"
+          }
+        },
+        {
+          "description": {
+            "value": "Customs clearance",
+            "block_ids": [
+              "b37"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "450.00",
+            "block_ids": [
+              "b39"
+            ],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "other_details": [
+        {
+          "label": "Company",
+          "value": "Gulf Line Shipping LLC",
+          "block_ids": [
+            "b1"
+          ]
+        },
+        {
+          "label": "Office address and TRN",
+          "value": "Office 1204, Jebel Ali Free Zone, Dubai, UAE · TRN 100447188200003",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Phone",
+          "value": "+971 4 881 4471",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Consignee address",
+          "value": "Baniyas Road, Deira",
+          "block_ids": [
+            "b6"
+          ]
+        },
+        {
+          "label": "Terminal",
+          "value": "Colombo Container Terminal",
+          "block_ids": [
+            "b16"
+          ]
+        },
+        {
+          "label": "Free time granted",
+          "value": "5 days from discharge",
+          "block_ids": [
+            "b23",
+            "b24"
+          ]
+        },
+        {
+          "label": "Charges note",
+          "value": "Charges due before release",
+          "block_ids": [
+            "b27"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-04.1",
+      "repairAttempted": false,
+      "inputTokens": 5300,
+      "outputTokens": 2158
+    }
+  }
+}

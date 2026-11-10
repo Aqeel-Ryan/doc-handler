@@ -1,0 +1,204 @@
+{
+  "label": "structure vgm_declaration",
+  "recordedAt": "2026-11-10T19:52:50.040Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.booking_no": {
+        "value": "249871553",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "parties.shipper_name": {
+        "value": "ABC Trading LLC",
+        "block_ids": [
+          "b1"
+        ],
+        "confidence": "unsure"
+      },
+      "cargo.containers": [
+        {
+          "number": {
+            "value": "MSKU4471880",
+            "block_ids": [
+              "b11"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": "45G1",
+            "block_ids": [
+              "b12"
+            ],
+            "confidence": "certain"
+          }
+        },
+        {
+          "number": {
+            "value": "TGHU6204415",
+            "block_ids": [
+              "b17"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": "45G1",
+            "block_ids": [
+              "b18"
+            ],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "cargo.vgm_kg": {
+        "value": "12,870.00",
+        "block_ids": [
+          "b15",
+          "b21"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.tare_kg": {
+        "value": "3,750.00",
+        "block_ids": [
+          "b13",
+          "b19"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.gross_weight_kg": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "other_details": [
+        {
+          "label": "Document title",
+          "value": "VERIFIED GROSS MASS DECLARATION (SOLAS VI/2)",
+          "block_ids": [
+            "b3"
+          ]
+        },
+        {
+          "label": "Address",
+          "value": "Warehouse 14, Ras Al Khor Industrial 2 · Dubai, United Arab Emirates",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "TRN",
+          "value": "TRN 100288471900003",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Cargo kg (MSKU4471880)",
+          "value": "9,120.00",
+          "block_ids": [
+            "b14"
+          ]
+        },
+        {
+          "label": "Cargo kg (TGHU6204415)",
+          "value": "9,120.00",
+          "block_ids": [
+            "b20"
+          ]
+        },
+        {
+          "label": "Method (MSKU4471880)",
+          "value": "Method 2",
+          "block_ids": [
+            "b16"
+          ]
+        },
+        {
+          "label": "Method (TGHU6204415)",
+          "value": "Method 2",
+          "block_ids": [
+            "b22"
+          ]
+        },
+        {
+          "label": "Weighing party",
+          "value": "ABC Trading LLC",
+          "block_ids": [
+            "b23"
+          ]
+        },
+        {
+          "label": "Weighbridge reference",
+          "value": "WB/4471/2026",
+          "block_ids": [
+            "b24"
+          ]
+        },
+        {
+          "label": "Declaration date and time",
+          "value": "07-Oct-2026 1800 hrs",
+          "block_ids": [
+            "b25"
+          ]
+        },
+        {
+          "label": "VGM cut-off",
+          "value": "08-Oct-2026 1400 hrs",
+          "block_ids": [
+            "b26"
+          ]
+        },
+        {
+          "label": "Declaration",
+          "value": "I declare that the verified gross mass stated above has been determined in accordance with SOLAS Chapter VI Regulation 2 and is accurate to the best of my knowledge.",
+          "block_ids": [
+            "b27",
+            "b28"
+          ]
+        },
+        {
+          "label": "Authorised person",
+          "value": "Rahul Menon",
+          "block_ids": [
+            "b29"
+          ]
+        },
+        {
+          "label": "Position",
+          "value": "Documentation",
+          "block_ids": [
+            "b30"
+          ]
+        },
+        {
+          "label": "Notice",
+          "value": "A container without a submitted VGM will not be loaded.",
+          "block_ids": [
+            "b32"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-04.1",
+      "repairAttempted": false,
+      "inputTokens": 3582,
+      "outputTokens": 2504
+    }
+  }
+}

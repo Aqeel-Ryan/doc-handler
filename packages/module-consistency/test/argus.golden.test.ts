@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { withTenant, type Db } from '@marsa/db';
-import { CASSETTE_DIR } from '../src/factory.ts';
+import { CASSETTE_DIR, llmModels } from '../src/factory.ts';
 import { CassetteLlmProvider } from '@marsa/platform';
 import { evaluate, ingestUpload, reconcileShipment } from '../src/index.ts';
 import { loadSnapshot } from '../src/reconcile/run.ts';
@@ -24,7 +24,7 @@ const haveCorpus = fs.existsSync(dir);
 let db: Db;
 let tenant: string;
 let shipmentId: string;
-const deps = () => makeDeps(db, { llm: new CassetteLlmProvider(null, CASSETTE_DIR, 'cassette'), now: new Date('2026-01-10T00:00:00Z') });
+const deps = () => makeDeps(db, { llm: new CassetteLlmProvider(null, CASSETTE_DIR, 'cassette', llmModels()), now: new Date('2026-01-10T00:00:00Z') });
 
 beforeAll(async () => {
   if (!haveCorpus) return;

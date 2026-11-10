@@ -1,0 +1,239 @@
+{
+  "label": "structure commercial_invoice",
+  "recordedAt": "2026-11-10T19:52:33.793Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.invoice_no": {
+        "value": "INV-44712",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": "17-Sep-2026",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "likely"
+      },
+      "parties.shipper_name": {
+        "value": "ABC Trading LLC",
+        "block_ids": [
+          "b1",
+          "b7"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": "Shree Metals Private Limited",
+        "block_ids": [
+          "b8"
+        ],
+        "confidence": "certain"
+      },
+      "routing.vessel": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.voyage": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.pol": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "460 Cartons",
+        "block_ids": [
+          "b30"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "Cartons",
+        "block_ids": [
+          "b30"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "18,240.00 kg",
+        "block_ids": [
+          "b41"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.volume_cbm": {
+        "value": "52.400 CBM",
+        "block_ids": [
+          "b43"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.net_weight_kg": {
+        "value": "17,560.00 kg",
+        "block_ids": [
+          "b42"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.hs_codes": [
+        {
+          "value": "7604.21.00.00.00",
+          "block_ids": [
+            "b29"
+          ],
+          "confidence": "certain"
+        }
+      ],
+      "commercial.currency": {
+        "value": "USD",
+        "block_ids": [
+          "b18",
+          "b39"
+        ],
+        "confidence": "certain"
+      },
+      "commercial.total_amount": {
+        "value": "65,550.00",
+        "block_ids": [
+          "b40"
+        ],
+        "confidence": "certain"
+      },
+      "commercial.incoterm": {
+        "value": "FOB",
+        "block_ids": [
+          "b13",
+          "b17"
+        ],
+        "confidence": "certain"
+      },
+      "commercial.country_of_origin": {
+        "value": "United Arab Emirates",
+        "block_ids": [
+          "b19"
+        ],
+        "confidence": "certain"
+      },
+      "commercial.lines": [
+        {
+          "description": {
+            "value": "Aluminium extrusion profiles, mill finish",
+            "block_ids": [
+              "b28"
+            ],
+            "confidence": "certain"
+          },
+          "quantity": {
+            "value": "460 Cartons",
+            "block_ids": [
+              "b30"
+            ],
+            "confidence": "certain"
+          },
+          "unit_price": {
+            "value": "142.50",
+            "block_ids": [
+              "b31"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "65,550.00",
+            "block_ids": [
+              "b32"
+            ],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "other_details": [
+        {
+          "label": "Address",
+          "value": "Warehouse 14, Ras Al Khor Industrial 2 · Dubai, United Arab Emirates",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "TRN",
+          "value": "100288471900003",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Booking / B/L ref",
+          "value": "249871553",
+          "block_ids": [
+            "b16",
+            "b20"
+          ]
+        },
+        {
+          "label": "Subtotal",
+          "value": "65,550.00",
+          "block_ids": [
+            "b34"
+          ]
+        },
+        {
+          "label": "Freight",
+          "value": "0.00",
+          "block_ids": [
+            "b36"
+          ]
+        },
+        {
+          "label": "Insurance",
+          "value": "0.00",
+          "block_ids": [
+            "b38"
+          ]
+        },
+        {
+          "label": "Marks and numbers",
+          "value": "ABC/SM/2026-88 / NHAVA SHEVA / C/NO. 1-460",
+          "block_ids": [
+            "b44"
+          ]
+        },
+        {
+          "label": "Consignee address",
+          "value": "Plot 44, MIDC Industrial Area, Taloja, Navi Mumbai 410208, India",
+          "block_ids": [
+            "b10",
+            "b12"
+          ]
+        },
+        {
+          "label": "Declaration",
+          "value": "We certify that the above particulars are true and correct.",
+          "block_ids": [
+            "b45"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-04.1",
+      "repairAttempted": false,
+      "inputTokens": 5378,
+      "outputTokens": 1295
+    }
+  }
+}
