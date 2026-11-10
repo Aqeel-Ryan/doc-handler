@@ -17,12 +17,15 @@ export const RULES_DIR = path.join(packageRoot, 'rules');
 export const CASSETTE_DIR = path.join(repoRoot, 'fixtures', 'llm-cassettes');
 export const OCR_CASSETTE_DIR = path.join(repoRoot, 'fixtures', 'ocr-cassettes');
 
-/** Sidecar endpoints by engine id (services/ocr/README.md); OCR_URL overrides. */
-export const OCR_ENGINES: Record<string, string> = {
-  tesseract: 'http://localhost:8701/ocr',
-  'paddle-server': 'http://localhost:8702/ocr?model=server',
-  'paddle-mobile': 'http://localhost:8704/ocr?model=mobile',
-};
+/**
+ * Sidecar endpoints by engine id (services/ocr/README.md); OCR_URL overrides. Read at call time:
+ * scripts call loadEnv() after their imports, and .env.local (pnpm worktree:init) may move the ports.
+ */
+export const ocrEngines = (): Record<string, string> => ({
+  tesseract: `http://localhost:${process.env.OCR_TESSERACT_PORT ?? 8701}/ocr`,
+  'paddle-server': `http://localhost:${process.env.OCR_PADDLE_PORT ?? 8702}/ocr?model=server`,
+  'paddle-mobile': `http://localhost:${process.env.OCR_PADDLE_MOBILE_PORT ?? 8704}/ocr?model=mobile`,
+});
 
 export function llmFromEnv(): LlmProvider {
   const mode = (process.env.LLM_MODE ?? 'cassette') as LlmMode;
@@ -48,7 +51,7 @@ export function ocrFromEnv(): OcrProvider {
   const engine = process.env.OCR_ENGINE ?? 'paddle-server';
   if (engine === 'none') return new RoutingOcr(new PdfTextLayerOcr(), null);
   const mode = (process.env.OCR_MODE ?? 'cassette') as OcrMode;
-  const url = process.env.OCR_URL ?? OCR_ENGINES[engine] ?? null;
+  const url = process.env.OCR_URL ?? ocrEngines()[engine] ?? null;
   return new RoutingOcr(new PdfTextLayerOcr(), new ImageOcr({ engine, url, mode, cassetteDir: OCR_CASSETTE_DIR }));
 }
 
