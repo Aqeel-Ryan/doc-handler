@@ -34,7 +34,9 @@ export function WhatsAppSim({ initial, name }: { initial: CockpitData; name: str
     }
     setLog((l) => [...l,
       { key: `${card.id}:${o.id}:out`, out: true, text: o.label, at: new Date() },
-      { key: `${card.id}:${o.id}:in`, out: false, text: `${card.shipment_reference}: waiting on them. This comes back in 48 hours if it is still open.`, at: new Date() },
+      { key: `${card.id}:${o.id}:in`, out: false, at: new Date(), text: o.kind === 'confirm'
+        ? `${card.shipment_reference}: ${o.id === 'absent' ? 'noted as not on the document' : 'reading confirmed'}.`
+        : `${card.shipment_reference}: waiting on them. This comes back in 48 hours if it is still open.` },
     ]);
   }
 

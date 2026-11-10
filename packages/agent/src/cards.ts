@@ -15,8 +15,9 @@ export const QUESTION_LINE_MAX = 160;
  *   open     opens a page in MARSA (a document, the upload); the card stays
  *   record   records the choice ("I'll call them": the problem waits on others)
  *   dismiss  "Not an error": opens the signed-in page that records a false positive with a reason
+ *   confirm  "Reading is right": the person confirms a held reading as printed (the same step as Review)
  */
-export type OptionKind = 'send' | 'open' | 'record' | 'dismiss';
+export type OptionKind = 'send' | 'open' | 'record' | 'dismiss' | 'confirm';
 
 export interface CardOption {
   id: string;
@@ -32,6 +33,9 @@ export interface CardEvidence {
   field_ids?: string[];
   /** The party a chase goes to, and the draft the send option is bound to. */
   party_role?: string;
+  /** A reading check: the held value's field and the reason it was held. */
+  field_path?: string;
+  hold_reasons?: string[];
   draft?: { to: string; to_name: string | null; subject: string; body: string };
 }
 
@@ -55,6 +59,8 @@ const SLASH_DATE = /\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/;
 /** Problems with a piece of card text against WORDING.md. Empty means it passes. */
 export function wordingProblems(text: string, opts: { allowFirstPerson?: boolean } = {}): string[] {
   const out: string[] = [];
+  // A value quoted from the document (“09/10/2026 16:00”) is shown as printed; only the card's own words are checked.
+  text = text.replace(/“[^”]*”/g, '“…”');
   const sw = text.match(SOFTWARE_WORDS);
   if (sw) out.push(`software word "${sw[0]}"`);
   if (!opts.allowFirstPerson) {

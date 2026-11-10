@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ProblemFacts } from '@marsa/module-consistency';
-import { cardsForShipment, contentHash, factLine, type Draft, type FindingRow } from '../src/build.ts';
+import { cardsForShipment, contentHash, factLine, holdWords, readingCards, type Draft, type FindingRow } from '../src/build.ts';
 import { optionForKey, validateCard, wordingProblems, type NewCard } from '../src/cards.ts';
 
 const now = new Date('2026-11-10T08:00:00Z');
@@ -59,6 +59,7 @@ describe('card checks (WhatsApp limits, WORDING.md)', () => {
     expect(wordingProblems('send now')).toContain('not sentence case');
     expect(wordingProblems('Send now!')).toContain('exclamation mark');
     expect(wordingProblems('Draft to the clearing agent is ready.')).toEqual([]); // freight words are fine
+    expect(wordingProblems('Check the booking confirmation VGM cut-off: it reads “09/10/2026 16:00”.')).toEqual([]); // quoted as printed
   });
 
   it('keys 1, 2, 3 pick an option by position', () => {
@@ -112,7 +113,7 @@ describe('cards per responsible party', () => {
   const base = { shipmentId: 's1', reference: 'MRS-4448', now, drafts };
 
   it('bundles every open problem one party owns into one card with one draft', () => {
-    const cards = cardsForShipment({ ...base, contacts: [shipper], findings: [finding({ id: 'f1' }), finding({ id: 'f2', facts: { ...weightFacts, fieldPath: 'cargo.package_count' } })] });
+    const cards = cardsForShipment({ ...base, contacts: [shipper], findings: [finding({ id: 'f1' }), finding({ id: 'f2', field_path: 'cargo.package_count', facts: { ...weightFacts, fieldPath: 'cargo.package_count' } })] });
     expect(cards).toHaveLength(1);
     expect(cards[0]!.evidence.finding_ids).toEqual(['f1', 'f2']);
     expect(cards[0]!.question.split('\n')[0]).toBe('MRS-4448 · 2 problems on shipper documents: gross weight, package count.');
@@ -147,5 +148,36 @@ describe('cards per responsible party', () => {
   it('a different draft has a different hash', () => {
     const d = { to: 'a@b.example', subject: 's', body: 'b' };
     expect(contentHash(d)).not.toBe(contentHash({ ...d, body: 'b2' }));
+  });
+});
+
+describe('"check this reading" cards (D-43)', () => {
+  const base = { documentId: 'doc-q', docType: 'quotation', taskId: 't', fieldId: 'f', detail: null };
+
+  it('a reading that disagrees quotes both values as printed, says why it was held, and passes the card checks', () => {
+    const [c] = readingCards({
+      reference: 'MRS-4468', now,
+      check: [{ ...base, path: 'parties.consignee_name', raw: 'Gulf Metals FZE', reasons: ['model: likely', 'second read: not found'], why: 'disagrees', ruleId: 'R1.consignee_name', detail: { agreed: 'Hamburg Stahlhandel GmbH' } }],
+    });
+    expect(c!.question).toBe('MRS-4468 · Check the quotation consignee: it reads “Gulf Metals FZE”; the other documents show “Hamburg Stahlhandel GmbH”.\nA second reading did not find it on the document.');
+    expect(c!.options.map((o) => o.label)).toEqual(['Reading is right', 'Not on document', 'Open document']);
+    expect(c!.recommended).toBe('absent');
+    expect(validateCard(c!)).toEqual([]);
+  });
+
+  it('a reading no other document carries, with a date quoted as printed', () => {
+    const [c] = readingCards({
+      reference: 'MRS-4468', now,
+      check: [{ ...base, docType: 'booking_confirmation', path: 'cutoffs.vgm', raw: '09/10/2026 16:00', reasons: ['day/month order not provable from this document'], why: 'only_document', ruleId: null }],
+    });
+    expect(c!.question).toBe('MRS-4468 · Check the booking confirmation VGM cut-off: it reads “09/10/2026 16:00”; no other document carries it.\nThe day and month order is not clear on the document.');
+    expect(c!.recommended).toBe('open');
+    expect(validateCard(c!)).toEqual([]);
+  });
+
+  it('hold reasons in words about the document, never the software', () => {
+    for (const r of [['model: likely'], ['model: likely', 'second read disagrees: "x"'], ['value not found verbatim in the cited blocks'], ['parse: no weight unit in "1"']]) {
+      expect(wordingProblems(holdWords(r))).toEqual([]);
+    }
   });
 });

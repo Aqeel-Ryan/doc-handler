@@ -52,7 +52,9 @@ const FIELD_NOUN: Record<string, string> = {
 const catalogue = FIELD_CATALOGUE as Record<string, { label?: string; type?: string }>;
 const basePath = (p: string) => p.replace(/\[\d+\]/g, '[*]');
 export function fieldNoun(path: string): string {
-  return FIELD_NOUN[path] ?? (catalogue[basePath(path)]?.label ?? catalogue[path]?.label ?? 'value').replace(/^./, (c) => c.toLowerCase());
+  const label = catalogue[basePath(path)]?.label ?? catalogue[path]?.label ?? 'value';
+  // "Gross weight" → "gross weight" mid-sentence; "VGM cut-off", "HS code", "B/L" keep their initialisms.
+  return FIELD_NOUN[path] ?? (/^[A-Z]{2}|^[A-Z]\//.test(label) ? label : label.replace(/^./, (c) => c.toLowerCase()));
 }
 export const fieldType = (path: string) => catalogue[path]?.type ?? catalogue[basePath(path)]?.type;
 

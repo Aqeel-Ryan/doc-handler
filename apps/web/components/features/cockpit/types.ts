@@ -1,5 +1,5 @@
 /** Decision cards as the API returns them (packages/agent Card; dates as ISO strings). */
-export interface CardOption { id: string; label: string; kind: 'send' | 'open' | 'record' | 'dismiss'; href?: string }
+export interface CardOption { id: string; label: string; kind: 'send' | 'open' | 'record' | 'dismiss' | 'confirm'; href?: string }
 
 export interface DecisionCard {
   id: string;

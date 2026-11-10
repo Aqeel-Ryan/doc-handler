@@ -3,7 +3,7 @@ import {
   AgentError, agentPrototypeEnabled, caseTimeline, chooseOption, cockpitCounts, getCard, raiseCards, setAgentPrototype, waitingCards, type Channel,
 } from '@marsa/agent';
 import { withoutViewer } from '@marsa/db';
-import { setFindingState, type Deps } from '@marsa/module-consistency';
+import { setFindingState, submitFieldReview, type Deps } from '@marsa/module-consistency';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { parse } from '../../common/http.ts';
 import { Need, requireCan } from '../../common/permission.guard.ts';
@@ -100,7 +100,7 @@ export class AgentController {
       await visibleShipment(this.deps, req, card.shipment_id);
       const option = card.options.find((o) => o.id === b.option);
       if (option?.kind === 'send' && via === 'web') await requireCan(this.deps, req, 'message.approve_send');
-      if (option?.kind === 'dismiss' && via === 'web') await requireCan(this.deps, req, 'finding.resolve');
+      if ((option?.kind === 'dismiss' && via === 'web') || option?.kind === 'confirm') await requireCan(this.deps, req, 'finding.resolve');
       const r = await chooseOption(this.deps.db, req.tenantId, {
         decisionId: id, optionId: b.option, userId, via, contentHash: b.content_hash ?? null, reason: b.reason ?? null, now,
       });
@@ -108,6 +108,14 @@ export class AgentController {
       // The card then leaves because its problems are closed; the agent itself can never do this (D-05).
       if (r.status === 'chosen' && option?.kind === 'dismiss') {
         for (const fid of r.findingIds) await withoutViewer(() => setFindingState(this.deps, req.tenantId, fid, 'false_positive', req.actor, b.reason ?? undefined));
+        await raiseCards(this.deps.db, req.tenantId, card.shipment_id, req.actor, now);
+      }
+      // A reading check: the person confirms the held value as printed, or says the document does not print it (Review's step). Reconciliation
+      // then judges it like any confirmed value (C4: the held value raised nothing by itself).
+      if (r.status === 'chosen' && option?.kind === 'confirm' && r.reading?.documentId && r.reading.path) {
+        // "Not on document" removes the reading (value null), as Review does; "Reading is right" confirms it as read.
+        const decision = r.reading.absent ? { path: r.reading.path, value: null } : { path: r.reading.path };
+        await withoutViewer(() => submitFieldReview(this.deps, req.tenantId, r.reading!.documentId, [decision], req.actor));
         await raiseCards(this.deps.db, req.tenantId, card.shipment_id, req.actor, now);
       }
       return r;

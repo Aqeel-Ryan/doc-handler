@@ -7,7 +7,7 @@
  */
 import { createHash } from 'node:crypto';
 import { DOC_TYPE_LABEL, type DocType } from '@marsa/kernel';
-import { agreed, fieldNoun, withUnit, type ProblemFacts } from '@marsa/module-consistency';
+import { agreed, fieldNoun, withUnit, type HeldTriage, type ProblemFacts } from '@marsa/module-consistency';
 import type { CardOption, NewCard } from './cards.ts';
 
 export interface FindingRow {
@@ -106,7 +106,7 @@ export function cardsForShipment(input: {
   for (const [role, fs] of [...byRole.entries()].sort(([a], [b]) => a.localeCompare(b))) {
     const facts = fs.length === 1
       ? factLine(fs[0]!)
-      : `${fs.length} problems on ${roleLabel(role)} documents: ${[...new Set(fs.map((f) => (f.facts ? fieldNoun(f.facts.fieldPath) : f.title.toLowerCase())))].join(', ')}.`;
+      : `${fs.length} problems on ${roleLabel(role)} documents: ${[...new Set(fs.map((f) => (f.field_path ? fieldNoun(f.field_path) : f.title.toLowerCase())))].join(', ')}.`;
     const line1 = `${input.reference} · ${facts}`;
     const evidence = {
       finding_ids: fs.map((f) => f.id),
@@ -148,4 +148,44 @@ export function cardsForShipment(input: {
     });
   }
   return out;
+}
+
+/** Why a value was held, in words about the document (WORDING.md: describe the document, never the software). */
+export function holdWords(reasons: string[]): string {
+  const r = reasons.join(' | ');
+  if (/second read disagrees/.test(r)) return 'Two readings of it differ.';
+  if (/second read: not found/.test(r)) return 'A second reading did not find it on the document.';
+  if (/day\/month order/.test(r)) return 'The day and month order is not clear on the document.';
+  if (/not found verbatim/.test(r)) return 'The value was not found as printed.';
+  if (/no (weight|volume) unit/.test(r)) return 'No unit is printed beside it.';
+  return 'The reading is uncertain.';
+}
+
+/**
+ * "Check this reading" cards (D-43): a held value that disagrees with the other documents, or that no other document
+ * carries. Not a problem card: it asks for the reading, and confirming it lets reconciliation judge it (C4).
+ */
+export function readingCards(input: { reference: string; check: HeldTriage['check']; now: Date }): NewCard[] {
+  const expiresAt = new Date(input.now.getTime() + CARD_TTL_HOURS * 3600_000);
+  return input.check.map((h) => {
+    const noun = fieldNoun(h.path);
+    const value = h.raw ? `“${withUnit(h.raw, h.path)}”` : 'nothing readable';
+    const agreedValue = (h.detail as { agreed?: unknown } | null)?.agreed;
+    const others = h.why === 'disagrees'
+      ? (typeof agreedValue === 'string' && agreedValue ? `; the other documents show “${withUnit(agreedValue, h.path)}”` : '; the other documents are not clear either')
+      : '; no other document carries it';
+    return {
+      subjectKey: `read:${h.documentId}:${h.path}`,
+      question: `${input.reference} · Check the ${docLabel(h.docType)} ${noun}: it reads ${value}${others}.\n${holdWords(h.reasons)}`,
+      options: [
+        { id: 'right', label: 'Reading is right', kind: 'confirm' },
+        { id: 'absent', label: 'Not on document', kind: 'confirm' },
+        { id: 'open', label: 'Open document', kind: 'open', href: `/review/${h.documentId}` },
+      ],
+      // A second reading that found nothing points at a value the document does not print.
+      recommended: h.reasons.some((r) => r.startsWith('second read: not found')) ? 'absent' : 'open',
+      evidence: { document_ids: [h.documentId], field_path: h.path, hold_reasons: h.reasons },
+      contentHash: null, expiresAt,
+    };
+  });
 }

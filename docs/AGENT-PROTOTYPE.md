@@ -64,6 +64,14 @@ What Slice 0 found, and how the plan changed. Details are in D-32 to D-41.
 - **Reused:** `assertMayMessage`, `audit()`, `company_setting`, the Today ranking `rankScore`, replacement proposals, `scheduled_action` for timers (D-40), the tenant RLS helpers and isolation suites.
 - **Product bugs logged outside the prototype:** finding deadlines never refresh, and v2 extraction cannot run through the cassette wrapper (PRE-DEPLOY items 28, 29).
 
+## Golden shipment (planned, replaces the Argus golden test)
+
+Argus can never be recorded (D-33), so `pnpm test:golden` is skipped. The golden gate moves to one synthetic shipment, generated like the synthetic corpus (ReportLab, no real party), that carries the Argus lessons:
+- the four Argus planted problems: packing-list gross weight 3.2% high (R6), packing-list measurement transposed (R8), invoice HS code 8708.29 against 8708.99 (R4), and an invalid check digit on the arrival notice (R7);
+- the WLL trap: the certificate of origin reads `… WLL` where the B/L reads `… W.L.L`, which must not be a finding;
+- bare weights under a "Gross kg" heading, so the unit rule (D-43) is exercised.
+Recorded once on the D-32 model, committed, and run in CI with the same scoring as `tools/scripts/holds-report.ts` (planted found, problems on the WLL line: 0).
+
 ## Order of work
 
 1. **Unblock.** A stack per worktree, the model id in the cassette key, the synthetic recording.
