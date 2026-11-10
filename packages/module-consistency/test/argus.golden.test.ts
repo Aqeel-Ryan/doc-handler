@@ -42,7 +42,11 @@ afterAll(async () => db?.end());
 
 const q = (sql: string) => withTenant(db, tenant, async (tx) => (await tx.query(sql, [shipmentId])).rows);
 
-describe.skipIf(!haveCorpus)('Argus lifecycle — Phase 1 acceptance', () => {
+// Skipped: Argus is built on a real bill of lading, so it is never sent to a model and its cassettes cannot be
+// recorded (docs/DECISIONS.md D-33). The golden gate moves to a synthetic shipment that carries the Argus planted
+// problems and the WLL trap (planned in docs/AGENT-PROTOTYPE.md, "Golden shipment"). Until then this suite is skipped.
+describe.skip('Argus lifecycle — Phase 1 acceptance (skipped: D-33)', () => {
+  void haveCorpus;
   it('classifies and extracts all 14 documents without human review', async () => {
     const docs = await q(`SELECT v.filename, d.doc_type, d.status, d.status_detail FROM document d JOIN document_version v ON v.document_id = d.id WHERE d.shipment_id = $1`);
     expect(Object.fromEntries(docs.map((d) => [d.filename, d.doc_type]))).toEqual(expected.documents);
