@@ -23,6 +23,17 @@ cp .env.example .env
 pnpm install
 ```
 
+### Several worktrees at once
+
+Each extra checkout (git worktree) can have its own Docker stack, so branches never share a database:
+
+```bash
+pnpm worktree:init 1          # slot 1-9; writes .env.local (gitignored)
+pnpm setup:dev && pnpm test:db:create
+```
+
+Slot N moves every port by N×100 (Postgres 5532 for slot 1) and the web and API by N×10 (web 3010, API 4010). The compose project is `marsa-wt<N>`, with its own `marsa` and `marsa_test` databases. Use a different slot per worktree. The main checkout has no `.env.local` and keeps the default ports. For Google sign-in on a moved web port, add the `GOOGLE_REDIRECT_URI` from `.env.local` to the OAuth client (docs/GOOGLE-SETUP.md).
+
 ### Data files (not in git)
 
 Sample documents and reference data are kept out of the repository. Git never ships them: a fresh clone does not have them, and you send them to each other outside git (shared drive, zip, etc.). Get them from a teammate and put them at these paths (all gitignored):
