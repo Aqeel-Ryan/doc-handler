@@ -206,8 +206,16 @@ export async function shipmentFile(db: Db, tenantId: string, shipmentId: string,
       });
     }
 
+    // The best value per path for the facts a workflow (a customs declaration, an invoice) is made from.
+    const FACT_PATHS = ['parties.consignee_name', 'parties.consignee_cr_no', 'parties.shipper_name', 'parties.notify_name', 'refs.bl_no', 'refs.booking_no', 'refs.invoice_no', 'routing.vessel', 'routing.voyage',
+      'routing.pol', 'routing.pod', 'cargo.goods_description', 'cargo.gross_weight_kg', 'cargo.net_weight_kg', 'cargo.package_count', 'cargo.package_type', 'cargo.volume_cbm', 'commercial.total_amount',
+      'commercial.currency', 'commercial.incoterm', 'commercial.country_of_origin', 'cargo.hs_codes'];
+    const facts = Object.fromEntries(FACT_PATHS.map((p) => [p, pick(p)])) as Record<string, string | null>;
+    const containers = [...new Set(fields.filter((f) => /^cargo\.containers\[\d+\]\.number$/.test(f.path) && f.value_raw).map((f) => String(f.value_raw)))];
+
     const vp = await versionsAndProposals(tx, shipmentId, documents.map((d) => d.id));
     return {
+      facts, containers,
       tenant: { name: tenantName }, header, expected, checklist, replacements: vp.proposals,
       shipment, deadlines, findings: enriched, timeline, summary,
       documents: documents.map((d) => ({

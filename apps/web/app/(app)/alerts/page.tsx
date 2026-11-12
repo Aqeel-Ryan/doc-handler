@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { api, me as getMe } from '@/lib/api';
+import { api, me as getMe, requireDepartmentFor } from '@/lib/api';
 import { AlertRow, MarkAllRead, type AlertData } from '@/components/features/alerts/Alerts';
 import { Card, EmptyState } from '@/components/ui';
 
@@ -8,6 +8,7 @@ import { Card, EmptyState } from '@/components/ui';
  * can be added by giving them a `kind` and a row component. Read state is stored per person on the server.
  */
 export default async function AlertsPage({ searchParams }: { searchParams: Promise<{ filter?: string }> }) {
+  await requireDepartmentFor('files');
   const { filter } = await searchParams;
   const all = filter === 'all';
   const [rows, me] = await Promise.all([api<AlertData[]>(`/alerts?filter=${all ? 'all' : 'unread'}`), getMe()]);

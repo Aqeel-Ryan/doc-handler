@@ -5,8 +5,9 @@ import { apiFetch, errorText } from '@/lib/client';
 import { StatusPill } from '@/components/ui';
 
 export interface TeamData {
-  users: Array<{ id: string; email: string; display_name: string; role: string; shipment_scope: 'all' | 'assigned'; status: string; email_verified_at: string | null; last_seen_at: string | null }>;
-  invites: Array<{ id: string; email: string; role: string; expires_at: string }>;
+  users: Array<{ id: string; email: string; display_name: string; role: string; department: string | null; shipment_scope: 'all' | 'assigned'; status: string; email_verified_at: string | null; last_seen_at: string | null }>;
+  invites: Array<{ id: string; email: string; role: string; department: string | null; expires_at: string }>;
+  departments: Array<{ department: string; label: string; owns: string }>;
   services: Array<{ id: string; name: string; permissions: string[]; created_at: string; rotated_at: string | null; revoked_at: string | null }>;
   roles: Array<{ role: string; label: string; description: string }>;
   matrix: Array<{ permission: string; grants: Record<string, string> }>;
@@ -24,9 +25,10 @@ function CopyLink({ label, value }: { label: string; value: string }) {
   );
 }
 
-export function InviteForm({ roles }: { roles: TeamData['roles'] }) {
+export function InviteForm({ roles, departments }: { roles: TeamData['roles']; departments: TeamData['departments'] }) {
   const router = useRouter();
-  const [role, setRole] = useState('documentation');
+  const [role, setRole] = useState('staff');
+  const [department, setDepartment] = useState('sales');
   const [err, setErr] = useState<string | null>(null);
   const [link, setLink] = useState<{ url: string; email: string } | null>(null);
   const desc = roles.find((r) => r.role === role)?.description;
@@ -36,7 +38,7 @@ export function InviteForm({ roles }: { roles: TeamData['roles'] }) {
       const email = String(new FormData(e.currentTarget).get('email') ?? '').trim();
       if (!email) return setErr('Enter their email.');
       setErr(null);
-      const r = await apiFetch('/team/invites', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, role }) });
+      const r = await apiFetch('/team/invites', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, role, department: role === 'staff' ? department : null }) });
       if (!r.ok) return setErr(await errorText(r));
       const b = await r.json();
       setLink({ url: `${window.location.origin}/invite/${b.token}`, email: b.email });
@@ -51,6 +53,14 @@ export function InviteForm({ roles }: { roles: TeamData['roles'] }) {
         </label>
       </div>
       {desc && <p className="secondary" style={{ margin: 0 }}>{desc}</p>}
+      {role === 'staff' && (
+        <label className="field"><span>Department</span>
+          <select className="input" value={department} onChange={(e) => setDepartment(e.target.value)}>
+            {departments.map((d) => <option key={d.department} value={d.department}>{d.label}</option>)}
+          </select>
+          <span className="small muted">{departments.find((d) => d.department === department)?.owns}. They see only this department&apos;s jobs.</span>
+        </label>
+      )}
       {err && <p className="form-error" role="alert" style={{ margin: 0 }}>{err}</p>}
       <div><button className="button primary" type="submit">Make an invite link</button></div>
       {link && (
@@ -63,10 +73,10 @@ export function InviteForm({ roles }: { roles: TeamData['roles'] }) {
   );
 }
 
-export function UserRow({ u, roles, isSelf }: { u: TeamData['users'][number]; roles: TeamData['roles']; isSelf: boolean }) {
+export function UserRow({ u, roles, departments, isSelf }: { u: TeamData['users'][number]; roles: TeamData['roles']; departments: TeamData['departments']; isSelf: boolean }) {
   const router = useRouter();
   const [err, setErr] = useState<string | null>(null);
-  async function patch(body: Record<string, string>) {
+  async function patch(body: Record<string, string | null>) {
     setErr(null);
     const r = await apiFetch(`/team/users/${u.id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     if (!r.ok) setErr(await errorText(r));
@@ -82,6 +92,13 @@ export function UserRow({ u, roles, isSelf }: { u: TeamData['users'][number]; ro
         <label className="visually-hidden" htmlFor={`role-${u.id}`}>Role for {u.display_name}</label>
         <select id={`role-${u.id}`} className="input" value={u.role} disabled={!active} onChange={(e) => patch({ role: e.target.value })}>
           {roles.map((r) => <option key={r.role} value={r.role}>{r.label}</option>)}
+        </select>
+      </td>
+      <td>
+        <label className="visually-hidden" htmlFor={`dept-${u.id}`}>Department for {u.display_name}</label>
+        <select id={`dept-${u.id}`} className="input" value={u.department ?? ''} disabled={!active} onChange={(e) => patch({ department: e.target.value || null })}>
+          <option value="">{['owner', 'manager', 'viewer'].includes(u.role) ? 'All departments' : 'Not assigned'}</option>
+          {departments.map((d) => <option key={d.department} value={d.department}>{d.label}</option>)}
         </select>
       </td>
       <td>

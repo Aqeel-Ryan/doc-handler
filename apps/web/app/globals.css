@@ -764,3 +764,17 @@ details.summary:not([open]) > summary.summary-head { border-block-end: 0; }
 
 /* Important field marker in review */
 .frow .label .req { color: var(--danger); font-weight: 700; margin-inline-start: -2px; }
+
+/* Jobs: the steps of a department and the timeline. Same tokens as the rest. */
+.job-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.job-steps li { display: flex; gap: 12px; align-items: center; color: var(--ink-secondary); }
+.job-step-dot { inline-size: 28px; block-size: 28px; border-radius: 50%; display: inline-grid; place-items: center; background: var(--chip-bg); color: var(--ink); font-size: 14px; font-weight: 700; flex: none; }
+.job-steps li.done .job-step-dot { background: var(--ok-bg); color: var(--ok-text); }
+.job-steps li.now { color: var(--ink); }
+.job-steps li.now .job-step-dot { background: var(--accent); color: #fff; }
+.job-timeline { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.job-timeline li { padding-inline-start: 14px; border-inline-start: 3px solid var(--hairline); }
+.job-timeline li.auto { border-inline-start-color: var(--accent); }
+.job-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px 24px; margin: 0; }
+.job-facts dt { font-size: 13px; color: var(--ink-secondary); font-weight: 600; }
+.job-facts dd { margin: 2px 0 0; font-size: 16px; }

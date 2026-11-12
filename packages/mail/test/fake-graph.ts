@@ -24,6 +24,9 @@ export class FakeGraph {
   mailForbidden = false;
   grantedScope = 'openid email offline_access https://graph.microsoft.com/User.Read https://graph.microsoft.com/Mail.Read';
   failNext = 0;
+  /** Messages created through POST /me/messages and then sent (what a person sent from this mailbox). */
+  created: Array<{ id: string; raw: string; internetMessageId: string; conversationId: string }> = [];
+  sent: Array<{ id: string; raw: string; internetMessageId: string; conversationId: string }> = [];
   /** Small pages so paging is exercised. */
   pageSize = 2;
   /** A paging link to another host (the client must refuse it). */
@@ -87,6 +90,22 @@ export class FakeGraph {
     }
     if (req.headers.authorization !== `Bearer ${this.accessToken}`) return [401, { error: { code: 'InvalidAuthenticationToken' } }];
     if (this.failNext > 0) { this.failNext--; return [503, { error: { code: 'ServiceUnavailable' } }]; }
+    // Sending (only when the person granted Mail.Send): create a message from MIME, then send it.
+    if (req.method === 'POST' && url.pathname === '/v1.0/me/messages') {
+      if (!this.grantedScope.includes('Mail.Send')) return [403, { error: { code: 'ErrorAccessDenied' } }];
+      const text = Buffer.from(raw, 'base64').toString('utf8');
+      const m = { id: `AAMk${randomUUID().replace(/-/g, '').slice(0, 16)}`, raw: text, internetMessageId: text.match(/^Message-ID:\s*(.+)$/im)?.[1]?.trim() ?? `<${randomUUID()}@graph.example>`, conversationId: `conv-${randomUUID().slice(0, 8)}` };
+      this.created.push(m);
+      return [201, { id: m.id, internetMessageId: m.internetMessageId, conversationId: m.conversationId }];
+    }
+    const send = url.pathname.match(/^\/v1\.0\/me\/messages\/([^/]+)\/send$/);
+    if (req.method === 'POST' && send) {
+      if (!this.grantedScope.includes('Mail.Send')) return [403, { error: { code: 'ErrorAccessDenied' } }];
+      const m = this.created.find((x) => x.id === decodeURIComponent(send[1]!));
+      if (!m) return [404, { error: { code: 'ErrorItemNotFound' } }];
+      this.sent.push(m);
+      return [202, ''];
+    }
     if (req.method !== 'GET') return [405, { error: { code: 'MethodNotAllowed' } }];
 
     if (url.pathname === '/v1.0/me') return [200, { mail: this.address, userPrincipalName: this.address }];

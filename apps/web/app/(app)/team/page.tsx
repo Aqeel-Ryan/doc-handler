@@ -9,6 +9,7 @@ const PERM_WORD: Record<string, string> = {
   'shipment.view': 'See shipments', 'shipment.create': 'Add shipments and documents', 'document.upload': 'Upload documents', 'finding.resolve': 'Close problems',
   'message.draft': 'Write messages', 'message.approve_send': 'Approve and send messages', 'data.export': 'Export data', 'audit.view': 'See the audit log',
   'settings.templates_rules': 'Change templates and rules', 'assignment.manage': 'Add or remove people on a shipment', 'team.manage': 'Manage the team', 'records.purge': 'Delete old records',
+  'job.view': 'See jobs in their department', 'job.create': 'Start a job', 'job.work': 'Work a job', 'job.handoff': 'Hand a job to the next department', 'partner.manage': 'Manage freight partners',
 };
 
 /** Team and roles (Owner only). */
@@ -22,13 +23,13 @@ export default async function TeamPage() {
       <div className="stack">
         <Card className="card-pad">
           <h2 className="card-title" style={{ marginBlockEnd: 12 }}>Invite someone</h2>
-          <InviteForm roles={t.roles} />
+          <InviteForm roles={t.roles} departments={t.departments} />
           {t.invites.length > 0 && (
             <>
               <h3 style={{ marginBlock: '20px 8px', fontSize: 17 }}>Invites not used yet</h3>
               <ul className="people-list">
                 {t.invites.map((i) => (
-                  <li key={i.id}><span>{i.email} · {t.roles.find((r) => r.role === i.role)?.label} · expires {fmtInZone(i.expires_at)}</span><RevokeInvite id={i.id} /></li>
+                  <li key={i.id}><span>{i.email} · {t.roles.find((r) => r.role === i.role)?.label}{i.department ? ` · ${t.departments.find((d) => d.department === i.department)?.label}` : ''} · expires {fmtInZone(i.expires_at)}</span><RevokeInvite id={i.id} /></li>
                 ))}
               </ul>
             </>
@@ -38,8 +39,8 @@ export default async function TeamPage() {
           <div className="card-pad" style={{ paddingBlockEnd: 0 }}><h2 className="card-title">People</h2>
             <p className="secondary">Customers are never users. The last Owner cannot be removed or changed.</p></div>
           <div className="table-wrap"><table>
-            <thead><tr><th>Person</th><th>Role</th><th>Shipments</th><th>Status</th><th><span className="visually-hidden">Actions</span></th></tr></thead>
-            <tbody>{t.users.map((u) => <UserRow key={u.id} u={u} roles={t.roles} isSelf={u.id === me.user?.id} />)}</tbody>
+            <thead><tr><th>Person</th><th>Role</th><th>Department</th><th>Shipments</th><th>Status</th><th><span className="visually-hidden">Actions</span></th></tr></thead>
+            <tbody>{t.users.map((u) => <UserRow key={u.id} u={u} roles={t.roles} departments={t.departments} isSelf={u.id === me.user?.id} />)}</tbody>
           </table></div>
         </Card>
         <Card className="card-pad">
@@ -55,7 +56,7 @@ export default async function TeamPage() {
               <tr key={m.permission}><td>{PERM_WORD[m.permission] ?? m.permission}</td>{t.roles.map((r) => <td key={r.role}>{GRANT_WORD[m.grants[r.role] ?? 'no']}</td>)}</tr>
             ))}</tbody>
           </table></div>
-          <p className="small muted card-pad" style={{ margin: 0 }}>Sales managers see only the shipments they are on; everyone else sees every shipment. The Owner can change this per person above.</p>
+          <p className="small muted card-pad" style={{ margin: 0 }}>A team member sees only the jobs in their own department; Owners and Managers see every department. Sales managers see only the shipments they are on; everyone else sees every shipment. The Owner can change this per person above.</p>
         </Card>
       </div>
     </>

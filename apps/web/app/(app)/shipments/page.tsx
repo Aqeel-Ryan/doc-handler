@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { api, me as getMe, t } from '@/lib/api';
+import { api, requireDepartmentFor, t } from '@/lib/api';
 import { ShipmentTable, type ShipmentRow } from '@/components/features/shipment/ShipmentTable';
 import { ShipmentListTabs } from '@/components/features/shipment/ShipmentListTabs';
 import { ButtonLink, Card, EmptyState, SearchInput } from '@/components/ui';
@@ -9,7 +9,7 @@ export default async function ShipmentsPage({ searchParams }: { searchParams: Pr
   const { archived, q, unassigned } = await searchParams;
   const showArchived = archived === '1';
   const d = await t();
-  const me = await getMe();
+  const me = await requireDepartmentFor('files');
   const can = (p: string) => !!me?.permissions.includes(p);
   const seesAll = !me?.user || me.user.shipment_scope === 'all';
   const onlyUnassigned = !showArchived && unassigned === '1' && seesAll;

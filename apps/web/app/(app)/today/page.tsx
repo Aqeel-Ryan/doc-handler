@@ -19,7 +19,11 @@ type WaitRow = { id: string; reference: string; count: number; latest: HomeData[
 
 /** Today: a high-level overview. One row per shipment that needs you or is waiting on others; detail lives on the shipment. */
 export default async function TodayPage() {
-  const [h, me] = await Promise.all([api<HomeData>('/home'), getMe()]);
+  const me = await getMe();
+  // Today is the shipment-file overview: Operations and Customs (and Owners / Managers). Other departments work from their jobs.
+  const depts = me?.departments ?? [];
+  if (me?.user && depts.length <= 1 && !depts.some((d) => d === 'operations' || d === 'customs')) redirect('/jobs');
+  const h = await api<HomeData>('/home');
   const can = (p: string) => !!me?.permissions.includes(p);
   // First visit: people who can create shipments get the guided first shipment (skippable, reopenable).
   if (me?.user && !me.user.onboarding_done_at && can('shipment.create')) redirect('/guided');

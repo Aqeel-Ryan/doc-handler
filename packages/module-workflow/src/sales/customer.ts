@@ -1,0 +1,237 @@
+import type { Tx } from '@marsa/db';
+import { audit } from '@marsa/kernel';
+import { z } from 'zod';
+import { addCharge } from '../charges.ts';
+import { onInvoiceSent } from '../accounts.ts';
+import { onTruckBookingSent } from '../transport.ts';
+import { addEvent, lockJob, WorkflowError, type Actor, type JobRow } from '../jobs.ts';
+import type { JsonReader } from './ports.ts';
+import { stripQuoted } from './quotes.ts';
+import { companyName, fxRates, loadLine, salesSettings } from './sourcing.ts';
+import { convert } from './quotes.ts';
+import { dateOnly, money, round2 } from './text.ts';
+
+/**
+ * From the chosen partner quote to a booking: the quotation for the customer (cost + the company's margin), what the
+ * customer's reply means, and the booking confirmation to the partner with the customer's details. Everything that
+ * leaves is a draft until a person approves it.
+ */
+
+const place = (country: string | null, port: string | null) => [port, country].filter(Boolean).join(', ');
+const fmtDay = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+const day = dateOnly;
+
+export function customerQuoteMessage(job: JobRow, q: { currency: string; sell_amount: number; valid_until: string | null }, company: string, customerName: string | null, dutyNote: string | null = null): { subject: string; body: string } {
+  const route = `${place(job.origin_country, job.origin_port)} → ${place(job.destination_country, job.destination_port)}`;
+  return {
+    subject: `[${job.reference}] Quotation: ${route}`,
+    body: [
+      `Dear ${customerName ?? 'Sir/Madam'},`, '',
+      'Thank you for your enquiry. Our quotation:', '',
+      `Route: ${route}`,
+      `Load: ${loadLine(job)}`,
+      `Cargo: ${job.commodity ?? 'General cargo'}`,
+      ...(job.incoterm ? [`Incoterm: ${job.incoterm}`] : []),
+      `Total freight charge: ${money(q.sell_amount, q.currency)}`,
+      ...(q.valid_until ? [`This quotation is valid until ${fmtDay(q.valid_until)}.`] : []), '',
+      'The rate is subject to space and equipment at the time of booking, and excludes duties, taxes and any charges not listed above.',
+      ...(dutyNote ? [dutyNote] : []), '',
+      `To confirm, reply to this email with “confirmed”, keeping ${job.reference} in the subject line, and we will make the booking straight away.`, '',
+      'Best regards,', company,
+    ].join('\n'),
+  };
+}
+
+export function bookingMessage(job: JobRow, partnerName: string, company: string, customer: { name: string | null; email: string | null }, quote: { currency: string; unit_amount: number; unit: string; carrier: string | null; etd: string | null }): { subject: string; body: string } {
+  const route = `${place(job.origin_country, job.origin_port)} → ${place(job.destination_country, job.destination_port)}`;
+  const rate = `${money(quote.unit_amount, quote.currency)} ${quote.unit === 'per_container' ? 'per container' : quote.unit === 'per_cbm' ? 'per cbm' : 'all-in'}`;
+  return {
+    subject: `[${job.reference}] Booking confirmation: ${route}`,
+    body: [
+      `Dear ${partnerName} team,`, '',
+      `Thank you for your rate. Our customer has confirmed. Please book the shipment below at ${rate}${quote.carrier ? ` with ${quote.carrier}` : ''}${quote.etd ? `, sailing from ${fmtDay(quote.etd)}` : ''}.`, '',
+      `Our reference: ${job.reference}`,
+      `Route: ${route}`,
+      `Load: ${loadLine(job)}`,
+      `Cargo: ${job.commodity ?? 'General cargo'}`,
+      ...(job.weight_kg || job.volume_cbm ? [`Weight / volume: ${[job.weight_kg ? `${Number(job.weight_kg).toLocaleString('en-US')} kg` : null, job.volume_cbm ? `${job.volume_cbm} cbm` : null].filter(Boolean).join(' · ')}`] : []),
+      ...(job.incoterm ? [`Incoterm: ${job.incoterm}`] : []),
+      ...(job.ready_date ? [`Cargo ready: ${fmtDay(day(job.ready_date)!)}`] : []),
+      `Consignee / customer: ${customer.name ?? 'to follow'}${customer.email ? ` (${customer.email})` : ''}`, '',
+      'Please confirm the booking and send us the booking number, vessel and sailing date, the cut-off times, and the documents you need from the shipper.', '',
+      'Best regards,', company,
+    ].join('\n'),
+  };
+}
+
+export interface CustomerQuoteRow { id: string; version: number; currency: string; cost_amount: number; margin_pct: number; sell_amount: number; valid_until: string | null; status: string; message_id: string | null; accepted_at: Date | null }
+
+export async function latestCustomerQuote(tx: Tx, jobId: string): Promise<CustomerQuoteRow | null> {
+  const r = (await tx.query(
+    `SELECT id, version, currency, cost_amount, margin_pct, sell_amount, to_char(valid_until, 'YYYY-MM-DD') AS valid_until, status, message_id, accepted_at
+     FROM customer_quote WHERE job_id = $1 AND status <> 'superseded' ORDER BY version DESC LIMIT 1`, [jobId])).rows[0];
+  return r ? { ...r, currency: r.currency.trim(), cost_amount: Number(r.cost_amount), margin_pct: Number(r.margin_pct), sell_amount: Number(r.sell_amount) } : null;
+}
+
+/** Drafts the quotation for the customer from the chosen partner quote. A new one replaces any earlier draft. */
+export async function draftCustomerQuote(tx: Tx, actor: Actor, jobId: string, opts: { marginPct?: number; now?: Date; dutyNote?: string | null } = {}): Promise<CustomerQuoteRow> {
+  const now = opts.now ?? new Date();
+  const job = await lockJob(tx, actor, jobId);
+  if (job.current_department !== 'sales' || job.status !== 'open') throw new WorkflowError('conflict', 'This job is not in Sales.');
+  if (!job.selected_quote_id) throw new WorkflowError('invalid', 'Choose a partner quote first.');
+  const prior = await latestCustomerQuote(tx, jobId);
+  if (prior && ['sent', 'accepted'].includes(prior.status) && !opts.marginPct) throw new WorkflowError('conflict', `A quotation has already been ${prior.status === 'sent' ? 'sent' : 'accepted'}.`);
+  const sq = (await tx.query(`SELECT q.*, to_char(q.valid_until, 'YYYY-MM-DD') AS valid_str FROM partner_quote q WHERE q.id = $1`, [job.selected_quote_id])).rows[0];
+  if (!sq) throw new WorkflowError('invalid', 'The chosen quote no longer exists.');
+  const settings = await salesSettings(tx);
+  const margin = opts.marginPct ?? settings.default_margin_pct;
+  if (!(margin >= 0 && margin < 100)) throw new WorkflowError('invalid', 'The margin must be between 0 and 100%.');
+  const cost = convert(Number(sq.total_amount), sq.currency.trim(), settings.quote_currency, await fxRates(tx));
+  if (cost == null) throw new WorkflowError('invalid', `There is no exchange rate from ${sq.currency.trim()} to ${settings.quote_currency}.`);
+  const sell = round2(cost * (1 + margin / 100));
+  const standard = new Date(now.getTime() + settings.quote_valid_days * 86_400_000).toISOString().slice(0, 10);
+  const validUntil = sq.valid_str && sq.valid_str < standard ? sq.valid_str : standard; // never promise a price beyond the partner's own validity
+  if (validUntil < now.toISOString().slice(0, 10)) throw new WorkflowError('invalid', 'The chosen quote has expired. Choose another, or ask the partner for a new rate.');
+
+  await tx.query(`UPDATE customer_quote SET status = 'superseded' WHERE job_id = $1 AND status IN ('draft', 'sent')`, [jobId]);
+  await tx.query(`UPDATE job_message SET status = 'cancelled' WHERE job_id = $1 AND kind = 'customer_quote' AND status = 'draft'`, [jobId]);
+  const version = ((await tx.query(`SELECT coalesce(max(version), 0) + 1 AS v FROM customer_quote WHERE job_id = $1`, [jobId])).rows[0].v as number);
+  const company = await companyName(tx);
+  const msg = customerQuoteMessage(job, { currency: settings.quote_currency, sell_amount: sell, valid_until: validUntil }, company, job.customer_name, opts.dutyNote ?? null);
+  const mid = (await tx.query(
+    `INSERT INTO job_message (tenant_id, job_id, kind, to_addrs, subject, body, created_by) VALUES (app_current_tenant(), $1, 'customer_quote', $2, $3, $4, $5) RETURNING id`,
+    [jobId, job.customer_email ? [job.customer_email] : [], msg.subject, msg.body, actor.label])).rows[0].id as string;
+  const row = (await tx.query(
+    `INSERT INTO customer_quote (tenant_id, job_id, partner_quote_id, version, currency, cost_amount, margin_pct, sell_amount, valid_until, message_id)
+     VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`, [jobId, job.selected_quote_id, version, settings.quote_currency, round2(cost), margin, sell, validUntil, mid])).rows[0];
+  await tx.query(`UPDATE job SET stage = 'quote', updated_at = now() WHERE id = $1`, [jobId]);
+  await addEvent(tx, jobId, { department: 'sales', kind: 'quote.drafted', actor: actor.label, summary: `Quotation drafted: ${money(sell, settings.quote_currency)} (cost ${money(round2(cost), settings.quote_currency)} + ${margin}% margin). Review it and send it to the customer.`, data: { version, margin_pct: margin } });
+  await audit(tx, { actor: actor.label, action: 'quote.drafted', entity: 'job', entityId: jobId, data: { quote_id: row.id, version, margin_pct: margin, sell_amount: sell } });
+  return (await latestCustomerQuote(tx, jobId))!;
+}
+
+export type Reply = 'accepted' | 'declined' | 'question';
+
+const ReplyZ = z.object({ outcome: z.enum(['accepted', 'declined', 'question', 'other']) }).strict();
+const REPLY_SCHEMA = { type: 'object', properties: { outcome: { type: 'string', enum: ['accepted', 'declined', 'question', 'other'], description: 'accepted: clearly agrees to the quotation and wants it booked. declined: refuses or walks away. question: asks something or negotiates the price. other: anything else (out-of-office, thanks, unclear).' } }, required: ['outcome'], additionalProperties: false };
+const NEGATED = /\b(not|n['’]t|never|no)\b[^.\n]{0,20}\b(accept|confirm|approve|proceed|agree|book)/i;
+const DECLINED = /\b(not interested|too (?:high|expensive|much)|decline|cancel(?:led|ed)?|no longer (?:need|require|interested)|found (?:a )?(?:cheaper|better|another)|reject|pass on this|will not proceed)\b/i;
+const ACCEPTED = /\b(accept(?:ed)?|approved?|confirm(?:ed)?|go(?:ing)? ahead|proceed|please book|book (?:it|this|the shipment)|we agree|agreed|happy to proceed|ok(?:ay)? to book|looks good|deal)\b/i;
+const QUESTION = /\?|\b(can you|could you|any discount|best price|negotiat|reduce|lower|improve)\b/i;
+
+/** What the customer's reply to a quotation means. Null when it says nothing about the quotation. */
+export async function readReply(mail: { subject: string; body: string }, reader: JsonReader | null): Promise<Reply | null> {
+  const body = stripQuoted(mail.body).slice(0, 4000);
+  if (reader) {
+    const raw = await reader.readJson({
+      name: 'customer_reply', schema: REPLY_SCHEMA, text: `Subject: ${mail.subject}\n\n${body}`,
+      instructions: 'You read a customer\'s reply to a freight quotation from a forwarder. Decide whether they accepted it, declined it, asked a question or negotiated, or neither. Only "accepted" when they clearly agree and want the shipment booked.',
+    }).catch(() => null);
+    const p = ReplyZ.safeParse(raw);
+    if (p.success) return p.data.outcome === 'other' ? null : p.data.outcome;
+  }
+  if (NEGATED.test(body) || DECLINED.test(body)) return 'declined';
+  if (QUESTION.test(body) && !/\bconfirm/i.test(body)) return 'question';
+  if (ACCEPTED.test(body)) return QUESTION.test(body) && !/\b(confirm|accept|proceed|go ahead|book)/i.test(body) ? 'question' : 'accepted';
+  return null;
+}
+
+/**
+ * The customer said yes (by email, or a person records a phone call): mark the quotation accepted and prepare the
+ * booking confirmation to the chosen partner, with the customer's details. The job moves to "Booking confirmed" when a
+ * person sends that confirmation.
+ */
+export async function acceptCustomerQuote(tx: Tx, actor: Actor, jobId: string, via: 'email' | 'person'): Promise<{ messageId: string | null }> {
+  const job = await lockJob(tx, actor, jobId);
+  if (job.current_department !== 'sales' || job.status !== 'open') throw new WorkflowError('conflict', 'This job is not in Sales.');
+  const cq = await latestCustomerQuote(tx, jobId);
+  if (!cq || cq.status === 'draft' && via === 'email') throw new WorkflowError('conflict', 'No quotation has been sent for this job.');
+  if (cq.status === 'accepted') return { messageId: null };
+  if (!job.selected_quote_id) throw new WorkflowError('invalid', 'No partner quote is chosen for this job.');
+  await tx.query(`UPDATE customer_quote SET status = 'accepted', accepted_at = now() WHERE id = $1`, [cq.id]);
+  const sq = (await tx.query(`SELECT q.currency, q.unit_amount, q.unit, q.total_amount, q.carrier, to_char(q.etd, 'YYYY-MM-DD') AS etd, p.id AS partner_id, p.name, p.emails FROM partner_quote q JOIN freight_partner p ON p.id = q.partner_id WHERE q.id = $1`, [job.selected_quote_id])).rows[0];
+  // The money this sale commits, for Accounts: what the customer will pay for the freight and what the partner will charge us.
+  await addCharge(tx, jobId, { kind: 'freight', direction: 'receivable', description: 'Freight as quoted', counterparty: job.customer_name, amount: cq.sell_amount, currency: cq.currency, dept: 'sales', sourceRef: `customer_quote:${cq.id}`, by: actor.label });
+  await addCharge(tx, jobId, { kind: 'freight', direction: 'payable', description: 'Freight as quoted by the partner', counterparty: sq.name, amount: Number(sq.total_amount), currency: sq.currency.trim(), dept: 'sales', sourceRef: `partner_quote:${job.selected_quote_id}`, by: actor.label });
+  await addEvent(tx, jobId, { department: 'sales', kind: 'quote.accepted', actor: actor.label, summary: via === 'email' ? 'The customer accepted the quotation by email.' : 'Recorded: the customer accepted the quotation.' });
+  const open = (await tx.query(`SELECT id FROM job_message WHERE job_id = $1 AND kind = 'booking_confirmation' AND status IN ('draft', 'sending', 'sent') LIMIT 1`, [jobId])).rows[0];
+  if (open) return { messageId: open.id as string };
+  const m = bookingMessage(job, sq.name, await companyName(tx), { name: job.customer_name, email: job.customer_email }, { ...sq, currency: sq.currency.trim(), unit_amount: Number(sq.unit_amount) });
+  const mid = (await tx.query(
+    `INSERT INTO job_message (tenant_id, job_id, kind, partner_id, to_addrs, subject, body, created_by) VALUES (app_current_tenant(), $1, 'booking_confirmation', $2, $3, $4, $5, $6) RETURNING id`,
+    [jobId, sq.partner_id, sq.emails, m.subject, m.body, actor.label])).rows[0].id as string;
+  await addEvent(tx, jobId, { department: 'sales', kind: 'booking.drafted', actor: actor.label, summary: `Booking confirmation to ${sq.name} drafted with the customer's details. Review it and send it.` });
+  await audit(tx, { actor: actor.label, action: 'quote.accepted', entity: 'job', entityId: jobId, data: { via, customer_quote: cq.id } });
+  return { messageId: mid };
+}
+
+export async function rejectCustomerQuote(tx: Tx, actor: Actor, jobId: string): Promise<void> {
+  const job = await lockJob(tx, actor, jobId);
+  const cq = await latestCustomerQuote(tx, jobId);
+  if (cq && ['sent', 'draft'].includes(cq.status)) await tx.query(`UPDATE customer_quote SET status = 'rejected' WHERE id = $1`, [cq.id]);
+  await addEvent(tx, job.id, { department: 'sales', kind: 'quote.declined', actor: actor.label, summary: 'The customer declined the quotation. Close the job, or revise the quotation.' });
+}
+
+export interface JobMessageRow {
+  id: string; job_id: string; kind: 'rfq' | 'customer_quote' | 'booking_confirmation' | 'document_request' | 'arrival_notice' | 'delivery_request' | 'truck_request' | 'truck_booking' | 'invoice' | 'payment_reminder'; status: string; partner_id: string | null; partner_name: string | null;
+  to_addrs: string[]; cc_addrs: string[]; subject: string; body: string; created_by: string; created_at: Date; sent_at: Date | null; replied_at: Date | null; error: string | null; sandbox: boolean | null;
+}
+
+export async function jobMessages(tx: Tx, jobId: string): Promise<JobMessageRow[]> {
+  return (await tx.query(
+    `SELECT m.id, m.job_id, m.kind, m.status, m.partner_id, p.name AS partner_name, m.to_addrs, m.cc_addrs, m.subject, m.body, m.created_by, m.created_at, m.sent_at, m.replied_at, m.error, m.sandbox
+     FROM job_message m LEFT JOIN freight_partner p ON p.id = m.partner_id WHERE m.job_id = $1 AND m.status <> 'cancelled' ORDER BY m.created_at, p.name`, [jobId])).rows;
+}
+
+export async function editDraft(tx: Tx, actor: Actor, messageId: string, patch: { to?: string[]; cc?: string[]; subject?: string; body?: string }): Promise<JobMessageRow> {
+  const m = (await tx.query(`SELECT id, job_id, status FROM job_message WHERE id = $1 FOR UPDATE`, [messageId])).rows[0];
+  if (!m) throw new WorkflowError('not_found', 'Not found.');
+  await lockJob(tx, actor, m.job_id);
+  if (m.status !== 'draft') throw new WorkflowError('conflict', 'Only a draft can be edited.');
+  const sets: string[] = [];
+  const vals: unknown[] = [messageId];
+  const map: Record<string, unknown> = { to_addrs: patch.to, cc_addrs: patch.cc, subject: patch.subject, body: patch.body };
+  for (const [k, v] of Object.entries(map)) if (v !== undefined) { vals.push(v); sets.push(`${k} = $${vals.length}`); }
+  if (sets.length) await tx.query(`UPDATE job_message SET ${sets.join(', ')} WHERE id = $1`, vals);
+  return (await jobMessages(tx, m.job_id)).find((x) => x.id === messageId)!;
+}
+
+export async function cancelDraft(tx: Tx, actor: Actor, messageId: string): Promise<void> {
+  const m = (await tx.query(`SELECT id, job_id, kind, status FROM job_message WHERE id = $1 FOR UPDATE`, [messageId])).rows[0];
+  if (!m) throw new WorkflowError('not_found', 'Not found.');
+  await lockJob(tx, actor, m.job_id);
+  if (m.status !== 'draft') throw new WorkflowError('conflict', 'Only a draft can be discarded.');
+  await tx.query(`UPDATE job_message SET status = 'cancelled' WHERE id = $1`, [messageId]);
+  const dept = (await tx.query(`SELECT current_department FROM job WHERE id = $1`, [m.job_id])).rows[0]?.current_department ?? 'sales';
+  const what: Record<string, string> = { rfq: 'rate request', customer_quote: 'quotation', booking_confirmation: 'booking confirmation', document_request: 'request for documents', arrival_notice: 'arrival notice', delivery_request: 'request for delivery details', truck_request: 'truck request', truck_booking: 'truck booking', invoice: 'invoice', payment_reminder: 'payment reminder' };
+  await addEvent(tx, m.job_id, { department: dept, kind: 'message.cancelled', actor: actor.label, summary: `A ${what[m.kind] ?? 'message'} draft was discarded.` });
+}
+
+/**
+ * Called by the send route right after a person's message went out: records what that means for the job.
+ * Sent quotation -> awaiting the customer. Sent booking confirmation -> "Booking confirmed".
+ */
+export async function afterSent(tx: Tx, actor: Actor, message: { id: string; job_id: string; kind: string; partner_name?: string | null }, now = new Date()): Promise<void> {
+  const dept = ((await tx.query(`SELECT current_department FROM job WHERE id = $1`, [message.job_id])).rows[0]?.current_department ?? 'sales') as 'sales' | 'operations' | 'transport' | 'accounts';
+  const labels: Record<string, string> = {
+    rfq: `Rate request sent to ${message.partner_name ?? 'a partner'}.`, customer_quote: 'Quotation sent to the customer. Waiting for their answer.',
+    booking_confirmation: `Booking confirmation sent to ${message.partner_name ?? 'the partner'}.`, document_request: 'Request for the missing documents sent to the customer.',
+    arrival_notice: 'Arrival notice sent to the customer.', delivery_request: 'Request for the delivery details sent to the customer.',
+    truck_request: `Truck request sent to ${message.partner_name ?? 'a haulier'}.`, truck_booking: `Truck booked with ${message.partner_name ?? 'the haulier'}.`,
+    invoice: 'Invoice sent to the customer.', payment_reminder: 'Payment reminder sent to the customer.',
+  };
+  await addEvent(tx, message.job_id, { department: dept, kind: `message.sent.${message.kind}`, actor: actor.label, summary: labels[message.kind] ?? 'Message sent.' });
+  if (message.kind === 'customer_quote') {
+    await tx.query(`UPDATE customer_quote SET status = 'sent' WHERE message_id = $1 AND status = 'draft'`, [message.id]);
+    await tx.query(`UPDATE job SET stage = 'awaiting', updated_at = now() WHERE id = $1 AND stage = 'quote'`, [message.job_id]);
+  } else if (message.kind === 'invoice') {
+    await onInvoiceSent(tx, actor, message.id, message.job_id, now);
+  } else if (message.kind === 'truck_booking') {
+    await onTruckBookingSent(tx, actor, message.job_id);
+  } else if (message.kind === 'arrival_notice') {
+    await tx.query(`UPDATE job SET stage = 'arrival_notice', updated_at = now() WHERE id = $1 AND current_department = 'operations' AND stage = 'in_transit'`, [message.job_id]);
+  } else if (message.kind === 'booking_confirmation') {
+    await tx.query(`UPDATE job SET stage = 'booked', updated_at = now() WHERE id = $1 AND current_department = 'sales' AND status = 'open'`, [message.job_id]);
+  }
+}
+

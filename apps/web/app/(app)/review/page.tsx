@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { api } from '@/lib/api';
+import { api, requireDepartmentFor } from '@/lib/api';
 import { fmtInZone } from '@/lib/format';
 import { itemWords, docName } from '@/lib/words';
 import { startHref } from '@/lib/walk';
@@ -12,6 +12,7 @@ import { BackLink } from '@/components/layout/BackLink';
  * items one at a time; "Review all" walks through every item. The review screen itself keeps its layout.
  */
 export default async function ReviewPage({ searchParams }: { searchParams: Promise<{ shipment?: string }> }) {
+  await requireDepartmentFor('files');
   const { shipment } = await searchParams;
   const items = await api<ReviewItemData[]>('/review-items');
 

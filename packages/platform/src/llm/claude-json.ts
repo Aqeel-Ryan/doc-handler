@@ -1,0 +1,46 @@
+import Anthropic from '@anthropic-ai/sdk';
+
+/**
+ * Reads free text into JSON against a schema, with Claude. Used by the Sales automation (customer enquiries, partner quote
+ * replies, customer answers). It never throws for a bad answer: a refusal, an error or text that is not JSON gives null and the
+ * caller falls back to its rule-based reader.
+ *
+ * Residency: this sends the email text to Anthropic's API. Synthetic/test data only until an in-region deployment is
+ * chosen (docs/DECISIONS.md D-08); the reader is off unless LLM_MODE=live and a key is set (see jsonReaderFromEnv).
+ */
+export interface JsonTask { name: string; instructions: string; schema: Record<string, unknown>; text: string }
+export interface JsonReaderPort { readonly id: string; readJson(task: JsonTask): Promise<unknown | null> }
+
+export class ClaudeJsonReader implements JsonReaderPort {
+  readonly id: string;
+  private readonly client: Anthropic;
+
+  constructor(private readonly opts: { model: string; client?: Anthropic }) {
+    this.id = `anthropic:${opts.model}`;
+    this.client = opts.client ?? new Anthropic();
+  }
+
+  async readJson(task: JsonTask): Promise<unknown | null> {
+    try {
+      const res = await this.client.beta.messages.create({
+        model: this.opts.model,
+        max_tokens: 1500,
+        system: task.instructions,
+        messages: [{ role: 'user', content: task.text }],
+        output_config: { effort: 'low', format: { type: 'json_schema', schema: task.schema } },
+      });
+      if (res.stop_reason === 'refusal') return null;
+      const text = res.content.filter((b) => b.type === 'text').map((b) => (b as { text: string }).text).join('');
+      return JSON.parse(text.trim().replace(/^```(?:json)?\s*|\s*```$/g, ''));
+    } catch {
+      return null;
+    }
+  }
+}
+
+/** A live reader only when LLM_MODE=live (or record) and a key exists. Otherwise null: the rules read everything. */
+export function jsonReaderFromEnv(env: NodeJS.ProcessEnv = process.env): JsonReaderPort | null {
+  const mode = env.LLM_MODE ?? 'cassette';
+  if (mode === 'cassette' || !env.ANTHROPIC_API_KEY) return null;
+  return new ClaudeJsonReader({ model: env.LLM_SALES_MODEL ?? env.LLM_CLASSIFY_MODEL ?? 'claude-haiku-5-5' });
+}

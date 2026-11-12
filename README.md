@@ -21,6 +21,7 @@ packages/
   db/                   SQL migrations (RLS, grants, append-only audit), withTenant()
   module-requirements/  Module 1 public API (Qatar import rules; pluggable jurisdictions)
   module-tracking/      Module 2 public API (interface only in Phase 1)
+  module-workflow/      departments, jobs, hand-off between departments, and the Sales workflow (docs/DEPARTMENTS-AND-SALES.md)
   platform/             adapters behind the kernel ports: S3, BullMQ, LLM (+ cassettes), OCR, malware scan
   module-consistency/   ingest -> extract -> verify -> reconcile -> findings (this build); rules/ holds R1–R8 + P1 as versioned YAML
 fixtures/golden/        expected findings for the golden-corpus gate

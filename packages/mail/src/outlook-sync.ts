@@ -41,7 +41,7 @@ export function outlookFor(db: Db, cfg: MicrosoftConfig, mb: MailboxRow): Outloo
   });
 }
 
-export interface MicrosoftConnectInput { tenantId: string; userId: string; actor: string; tokens: Tokens }
+export interface MicrosoftConnectInput { tenantId: string; userId: string; actor: string; tokens: Tokens; purpose?: 'read' | 'send' }
 
 /**
  * After Microsoft's sign-in page. One mailbox per person; a reconnect of the same address replaces the
@@ -51,6 +51,8 @@ export async function connectOutlookMailbox(deps: Deps, cfg: MicrosoftConfig, a:
   const address = normaliseAddress(await new Outlook(cfg, a.tokens, async () => {}).address());
   if (!address) throw new Error('Microsoft did not return a mailbox address');
   const scopes = a.tokens.scope.split(/\s+/).filter(Boolean);
+  // Sending is allowed exactly when the token we hold carries Mail.Send (a later read-only reconnect takes it away again).
+  const sendGranted = scopes.includes('https://graph.microsoft.com/Mail.Send');
   return withoutViewer(() => withTenant(deps.db, a.tenantId, async (tx) => {
     const existing = (await tx.query(
       `SELECT id, provider, address FROM mailbox WHERE user_id = $1 AND status <> 'disconnected' ORDER BY connected_at DESC LIMIT 1`, [a.userId])).rows[0];
@@ -59,17 +61,17 @@ export async function connectOutlookMailbox(deps: Deps, cfg: MicrosoftConfig, a:
     if (existing && existing.address === address) {
       id = existing.id;
       await tx.query(
-        `UPDATE mailbox SET status = 'connected', token_ciphertext = $2, scopes = $3, failures = 0, backoff_until = NULL, last_error = NULL, updated_at = now() WHERE id = $1`,
-        [id, encryptTokens(a.tokens), scopes]);
+        `UPDATE mailbox SET status = 'connected', token_ciphertext = $2, scopes = $3, send_allowed = $4, failures = 0, backoff_until = NULL, last_error = NULL, updated_at = now() WHERE id = $1`,
+        [id, encryptTokens(a.tokens), scopes, sendGranted]);
     } else {
       if (existing) await tx.query(`UPDATE mailbox SET status = 'disconnected', token_ciphertext = NULL, updated_at = now() WHERE id = $1`, [existing.id]);
       id = (await tx.query(
-        `INSERT INTO mailbox (tenant_id, user_id, provider, address, token_ciphertext, scopes) VALUES (app_current_tenant(), $1, 'microsoft', $2, $3, $4) RETURNING id`,
-        [a.userId, address, encryptTokens(a.tokens), scopes])).rows[0].id;
+        `INSERT INTO mailbox (tenant_id, user_id, provider, address, token_ciphertext, scopes, send_allowed) VALUES (app_current_tenant(), $1, 'microsoft', $2, $3, $4, $5) RETURNING id`,
+        [a.userId, address, encryptTokens(a.tokens), scopes, sendGranted])).rows[0].id;
       await tx.query(`INSERT INTO mailbox_registry (mailbox_id, tenant_id) VALUES ($1, app_current_tenant())`, [id]);
     }
     const verified = await tx.query(`UPDATE app_user SET email_verified_at = now() WHERE id = $1 AND email = $2 AND email_verified_at IS NULL RETURNING id`, [a.userId, address]);
-    await audit(tx, { actor: a.actor, action: 'mailbox.connected', entity: 'mailbox', entityId: id, data: { address, provider: 'microsoft', email_verified: !!verified.rowCount } });
+    await audit(tx, { actor: a.actor, action: a.purpose === 'send' && sendGranted ? 'mailbox.send_allowed' : 'mailbox.connected', entity: 'mailbox', entityId: id, data: { address, provider: 'microsoft', email_verified: !!verified.rowCount } });
     return { id, address };
   }));
 }

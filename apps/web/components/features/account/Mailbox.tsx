@@ -13,13 +13,13 @@ async function connect(purpose: 'read' | 'send', setErr: (s: string) => void) {
   window.location.href = (await r.json()).url; // Google's own sign-in page: MARSA never sees your Google password
 }
 
-async function connectMicrosoft(setErr: (s: string) => void) {
-  const r = await apiFetch('/mail/microsoft/connect', { method: 'POST' });
+async function connectMicrosoft(setErr: (s: string) => void, purpose: 'read' | 'send' = 'read') {
+  const r = await apiFetch('/mail/microsoft/connect', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ purpose }) });
   if (!r.ok) return setErr(await errorText(r));
   window.location.href = (await r.json()).url; // Microsoft's own sign-in page: MARSA never sees your Microsoft password
 }
 
-/** Account → Email. Read-only by default; sending is a separate step with its own consent (Google and IMAP only). */
+/** Account → Email. Read-only by default; sending is a separate step with its own consent (Google, Outlook and IMAP). */
 export function Mailbox({ s }: { s: MailStatus }) {
   const router = useRouter();
   const [err, setErr] = useState<string | null>(null);
@@ -118,13 +118,7 @@ export function Mailbox({ s }: { s: MailStatus }) {
         </dl>
       )}
       <p className="notice info" style={{ margin: 0 }}>{s.notice}</p>
-      {mb.status === 'connected' && microsoft && (
-        <div className="form-stack" style={{ borderBlockStart: '1px solid var(--hairline)', paddingBlockStart: 14 }}>
-          <b>Sending</b>
-          <p className="secondary" style={{ margin: 0 }}>MARSA only reads Outlook mailboxes; it cannot send from them. Copy a message MARSA wrote into Outlook to send it.</p>
-        </div>
-      )}
-      {mb.status === 'connected' && !microsoft && (
+      {mb.status === 'connected' && (
         <div className="form-stack" style={{ borderBlockStart: '1px solid var(--hairline)', paddingBlockStart: 14 }}>
           <b>Sending</b>
           {!mb.send_allowed ? (
@@ -132,7 +126,7 @@ export function Mailbox({ s }: { s: MailStatus }) {
               <p className="secondary" style={{ margin: 0 }}>MARSA can only read this mailbox. If you allow it, you can send a message MARSA wrote from this mailbox, one at a time, after you read it and press Send. MARSA never sends by itself.</p>
               <div>{imap
                 ? <button className="button" disabled={busy} onClick={() => post(`/mailboxes/${mb.id}/allow-send`, {})}><Icon name="send" />{busy ? 'Checking the sending server…' : 'Allow MARSA to send from this mailbox'}</button>
-                : <button className="button" onClick={() => connect('send', setErr)}><Icon name="send" />Allow MARSA to send from this mailbox</button>}</div>
+                : <button className="button" onClick={() => (microsoft ? connectMicrosoft(setErr, 'send') : connect('send', setErr))}><Icon name="send" />Allow MARSA to send from this mailbox</button>}</div>
             </>
           ) : (
             <>

@@ -13,6 +13,11 @@ import { DocumentsController } from './modules/documents/documents.controller.ts
 import { FindingsController } from './modules/findings/findings.controller.ts';
 import { HomeController } from './modules/home/home.controller.ts';
 import { MailDropController } from './modules/mail-drop/mail-drop.controller.ts';
+import { JobsController } from './modules/jobs/jobs.controller.ts';
+import { DepartmentController } from './modules/jobs/department.controller.ts';
+import { SalesController } from './modules/jobs/sales.controller.ts';
+import { AccountsController } from './modules/jobs/accounts.controller.ts';
+import { TransportController } from './modules/jobs/transport.controller.ts';
 import { LifecycleController } from './modules/lifecycle/lifecycle.controller.ts';
 import { ImapMailboxController } from './modules/mailbox/imap-mailbox.controller.ts';
 import { MailboxController } from './modules/mailbox/mailbox.controller.ts';
@@ -29,7 +34,7 @@ import { TrackingController } from './modules/tracking/tracking.controller.ts';
 export const CONTROLLERS = [
   SystemController, AuthController, HomeController, ShipmentsController, DocumentsController, FindingsController, SettingsController, AuditController,
   RequirementsController, TeamController, PeopleController, MailDropController, MailboxController, ImapMailboxController, SendController, LifecycleController,
-  TrackingController,
+  TrackingController, JobsController, SalesController, DepartmentController, TransportController, AccountsController,
 ];
 
 @Module({})

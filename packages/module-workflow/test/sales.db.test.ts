@@ -1,0 +1,299 @@
+import { randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createUser, registerCompany, type Role } from '@marsa/access';
+import { createPool, withTenant, type Db } from '@marsa/db';
+import { loadEnv } from '@marsa/db/env';
+import { migrate } from '../../db/src/migrate.ts';
+import { seedReferenceTables } from '../../../tools/scripts/seed.ts';
+import {
+  acceptCustomerQuote, afterSent, AUTOMATION, cancelDraft, closeSourcing, compareDueJobs, draftCustomerQuote, editDraft, getJob, handleInboundMail, handOff, hashId, importPartners,
+  jobMessages, jobRow, latestCustomerQuote, listJobs, matchPartners, parsePartnerCsv, rankFor, selectQuote, setStage, startSourcing, WorkflowError, type Actor, type MailText,
+} from '../src/index.ts';
+
+loadEnv();
+let db: Db;
+let T: string;
+let salesPerson: Actor;
+let salesMailbox: { address: string; userId: string };
+let opsPerson: Actor;
+
+const NOW = new Date('2026-11-12T08:00:00Z');
+const tx = <R>(fn: Parameters<typeof withTenant<R>>[2]) => withTenant(db, T, fn);
+const mail = (o: Partial<MailText> & { subject: string; body: string }): MailText => ({ messageId: `<${randomUUID()}@customer.test>`, from: 'sara@argus.example', fromName: 'Sara Khan', to: ['sales@noor.test'], date: NOW, inReplyTo: [], references: [], ...o });
+
+const PARTNERS = `partner,email,kind,country,origin_country,origin_port,destination_country,destination_port,mode
+Han River,rates@hanriver.example,overseas_agent,KR,KR,Busan,QA,Hamad,LCL
+Pacific Cargo,quote@pacific.example,overseas_agent,KR,KR,,QA,,
+Seoul Express,rates@seoulexp.example,overseas_agent,KR,KR,Busan,QA,,LCL
+Gulf Only FCL,fcl@gulf.example,overseas_agent,KR,KR,Busan,QA,Hamad,FCL
+Wrong Lane,rates@wrong.example,overseas_agent,IN,IN,Mundra,QA,,
+`;
+
+beforeAll(async () => {
+  await migrate();
+  await seedReferenceTables();
+  db = createPool();
+  const s = await registerCompany(db, { companyName: 'Noor Freight', country: 'QA', ownerName: 'Noor', email: `${randomUUID()}@noor.test`, password: 'a-long-password-1' });
+  T = s.tenantId;
+  const mk = async (role: Role, department: 'sales' | 'operations') => {
+    const email = `${department}.${randomUUID().slice(0, 6)}@noor.test`;
+    const id: string = await tx((t) => createUser(t, { email, displayName: `${department} person`, role, department, password: 'a-long-password-1' }, 'test'));
+    return { actor: { label: `user:${id}`, userId: id, role, department } as Actor, email, id };
+  };
+  const s1 = await mk('staff', 'sales');
+  salesPerson = s1.actor;
+  salesMailbox = { address: s1.email, userId: s1.id };
+  opsPerson = (await mk('staff', 'operations')).actor;
+  const parsed = parsePartnerCsv(PARTNERS);
+  expect(parsed.problems).toEqual([]);
+  await tx((t) => importPartners(t, parsed.rows, 'test'));
+});
+afterAll(async () => db.end());
+
+const inbound = (m: MailText) => handleInboundMail(db, T, m, { reader: null, now: NOW, mailbox: salesMailbox });
+/** What the send route does, minus the network: marks the draft sent with a message id the reply can answer. */
+async function markSent(id: string): Promise<string> {
+  const mid = `<sent-${id}@noor.test>`;
+  const m = await tx(async (t) => (await t.query(`UPDATE job_message SET status = 'sent', sent_at = $2, rfc_message_id = $3, rfc_message_id_hash = $4, approved_by = 'user:test' WHERE id = $1 RETURNING id, job_id, kind, partner_id`, [id, NOW, mid, hashId(mid)])).rows[0]);
+  await tx((t) => afterSent(t, salesPerson, { id: m.id, job_id: m.job_id, kind: m.kind }));
+  return mid;
+}
+const reply = (to: string, from: string, subject: string, body: string) => mail({ from, fromName: null, subject: `RE: ${subject}`, body, inReplyTo: [to], references: [to] });
+
+describe('partner database', () => {
+  it('imports lanes, merges the same partner, and is safe to run twice', async () => {
+    const again = await tx((t) => importPartners(t, parsePartnerCsv(PARTNERS).rows, 'test'));
+    expect(again).toMatchObject({ partners_added: 0, lanes_added: 0 });
+    expect(await tx(async (t) => (await t.query(`SELECT count(*)::int AS n FROM freight_partner`)).rows[0].n)).toBe(5);
+  });
+  it('matches by country, port and mode; a job with no mode is offered to all modes', async () => {
+    const names = async (j: Parameters<typeof matchPartners>[1]) => (await tx((t) => matchPartners(t, j))).map((p) => p.name);
+    const base = { origin_country: 'KR', origin_port: 'Busan', destination_country: 'QA', destination_port: 'Hamad', mode: 'LCL' as const };
+    expect(await names(base)).toEqual(['Han River', 'Pacific Cargo', 'Seoul Express']);
+    expect(await names({ ...base, mode: 'FCL' })).toEqual(['Gulf Only FCL', 'Pacific Cargo']);
+    expect(await names({ ...base, origin_port: 'Incheon' })).toEqual(['Pacific Cargo']);
+    expect(await names({ ...base, destination_port: null, origin_port: null, mode: null })).toEqual(['Gulf Only FCL', 'Han River', 'Pacific Cargo', 'Seoul Express']);
+    expect(await names({ ...base, origin_country: 'IN', origin_port: 'Mundra' })).toEqual(['Wrong Lane']);
+    expect(await names({ ...base, origin_country: null as unknown as string })).toEqual([]);
+  });
+  it('an inactive partner is not asked', async () => {
+    await tx((t) => t.query(`UPDATE freight_partner SET active = false WHERE name = 'Seoul Express'`));
+    expect((await tx((t) => matchPartners(t, { origin_country: 'KR', origin_port: 'Busan', destination_country: 'QA', destination_port: 'Hamad', mode: 'LCL' }))).map((p) => p.name)).not.toContain('Seoul Express');
+    await tx((t) => t.query(`UPDATE freight_partner SET active = true WHERE name = 'Seoul Express'`));
+  });
+});
+
+describe('the whole Sales flow, from the enquiry email to the hand-off', () => {
+  let jobId: string;
+  let reference: string;
+  const rfq: Record<string, { id: string; mid: string }> = {};
+
+  it('an enquiry email becomes a job and the rate requests are drafted, not sent', async () => {
+    const out = await inbound(mail({ subject: 'Rate request Busan to Doha', body: 'Hi, please quote LCL from Busan to Hamad port. Cargo: auto parts, 6.5 cbm, 1,200 kgs. Cargo ready 20th Nov. Needed by 31 Dec. Incoterm FOB. Thanks, Sara' }));
+    expect(out).toMatchObject({ kind: 'enquiry', drafted: 3 });
+    jobId = (out as { jobId: string }).jobId;
+    reference = (out as { reference: string }).reference;
+    const job = (await tx((t) => getJob(t, salesPerson, jobId)))!;
+    expect(job).toMatchObject({ source: 'email', stage: 'sourcing', current_department: 'sales', origin_country: 'KR', destination_country: 'QA', mode: 'LCL', direction: 'import', ready_date: '2026-11-20', customer_email: 'sara@argus.example' });
+    expect(job.rfq_deadline).toBeTruthy();
+    const msgs = await tx((t) => jobMessages(t, jobId));
+    expect(msgs.map((m) => [m.partner_name, m.status]).sort()).toEqual([['Han River', 'draft'], ['Pacific Cargo', 'draft'], ['Seoul Express', 'draft']]);
+    expect(msgs[0]!.subject).toContain(`[${reference}]`);
+    expect(msgs[0]!.body).toMatch(/Route: Busan, KR → Hamad, QA/);
+    expect(msgs.every((m) => m.sent_at === null)).toBe(true);
+    for (const m of msgs) rfq[m.partner_name!] = { id: m.id, mid: '' };
+    // The timeline says what the automation did.
+    expect(job.events.some((e) => e.actor === 'service:sales-automation' && /Prepared 3 rate requests/.test(e.summary))).toBe(true);
+  });
+
+  it('the same email read again makes no second job; running "get quotes" again does not double the drafts', async () => {
+    const jobs = (await tx((t) => listJobs(t, salesPerson))).length;
+    const dup = mail({ subject: 'Rate request', body: 'please quote LCL from Busan to Hamad port 3 cbm' });
+    const first = await inbound(dup);
+    const second = await inbound(dup);
+    expect(first.kind).toBe('enquiry');
+    expect(second.kind).toBe('ignored');
+    expect((await tx((t) => listJobs(t, salesPerson))).length).toBe(jobs + 1);
+    const again = await tx((t) => startSourcing(t, AUTOMATION, jobId, NOW));
+    expect(again).toMatchObject({ drafted: 0, alreadyDrafted: 3 });
+  });
+
+  it('a person can fix a draft before it goes; once sent, replies are read from the partners', async () => {
+    await tx((t) => editDraft(t, salesPerson, rfq['Han River']!.id, { body: 'Dear Han River, please quote. Thanks.' }));
+    expect((await tx((t) => jobMessages(t, jobId))).find((m) => m.partner_name === 'Han River')!.body).toBe('Dear Han River, please quote. Thanks.');
+    for (const name of Object.keys(rfq)) rfq[name]!.mid = await markSent(rfq[name]!.id);
+    await expect(tx((t) => editDraft(t, salesPerson, rfq['Han River']!.id, { body: 'too late' }))).rejects.toMatchObject({ code: 'conflict' });
+
+    // Han River: $85/cbm. 6.5 cbm = $552.50, sails before the cargo is ready, so it is cheaper but does not fit.
+    const a = await inbound(reply(rfq['Han River']!.mid, 'rates@hanriver.example', `[${reference}] Rate request`, 'Our rate is USD 85 per cbm. Transit 26 days. ETD 15 Nov. Valid until 30/11/2026. Carrier: ONE'));
+    expect(a).toMatchObject({ kind: 'partner_reply', result: 'quote', compared: false });
+    // Pacific: $95/cbm = $617.50, fits.
+    await inbound(reply(rfq['Pacific Cargo']!.mid, 'quote@pacific.example', `[${reference}] Rate request`, 'Rate USD 95/cbm, transit 28 days, ETD 25 Nov, valid until 15 Dec 2026. Carrier: MSC\n\nOn Tue, Noor wrote:\n> please send USD 50 per cbm'));
+    const view = (await tx(async (t) => rankFor(t, jobRow((await t.query(`SELECT * FROM job WHERE id = $1`, [jobId])).rows[0]), NOW)));
+    expect(view.ranked.map((r) => [r.stored.partner_name, r.converted, r.eligible])).toEqual([['Pacific Cargo', 617.5, true], ['Han River', 552.5, false]]);
+    expect(view.ranked[1]!.reasons.join()).toMatch(/before the cargo is ready/);
+  });
+
+  it('a reply with no threading headers is still matched by the job reference and the sender', async () => {
+    const out = await inbound(mail({ from: 'rates@seoulexp.example', fromName: null, subject: `Re: [${reference}] Rate request`, body: 'Sorry, we have no space on this lane in November.' }));
+    expect(out).toMatchObject({ kind: 'partner_reply', result: 'declined', compared: true }); // everyone has now answered, so it compared by itself
+    const job = (await tx((t) => getJob(t, salesPerson, jobId)))!;
+    expect(job.stage).toBe('compare');
+  });
+
+  it('the cheapest option that fits is chosen, with the reasons on the timeline; a person can overrule', async () => {
+    const job = (await tx((t) => getJob(t, salesPerson, jobId)))!;
+    const text = job.events.map((e) => e.summary).join('\n');
+    expect(text).toMatch(/Every partner has answered\. 2 quotes compared\. Cheapest that fits the dates: Pacific Cargo, USD 617\.50, 28 days/);
+    expect(text).toMatch(/Seoul Express cannot offer this/);
+    const sel = await tx(async (t) => (await t.query(`SELECT p.name, q.status FROM partner_quote q JOIN freight_partner p ON p.id = q.partner_id WHERE q.job_id = $1 ORDER BY p.name`, [jobId])).rows);
+    expect(sel).toEqual([{ name: 'Han River', status: 'received' }, { name: 'Pacific Cargo', status: 'selected' }]);
+  });
+
+  it('the customer quotation is cost + margin, valid no longer than the partner’s own rate, and still a draft', async () => {
+    const cq = await tx((t) => draftCustomerQuote(t, salesPerson, jobId, { now: NOW }));
+    expect(cq).toMatchObject({ currency: 'USD', cost_amount: 617.5, margin_pct: 12, sell_amount: 691.6, status: 'draft', valid_until: '2026-11-19' });
+    const msg = (await tx((t) => jobMessages(t, jobId))).find((m) => m.kind === 'customer_quote')!;
+    expect(msg).toMatchObject({ status: 'draft', to_addrs: ['sara@argus.example'] });
+    expect(msg.body).toMatch(/Total freight charge: USD 691\.60/);
+    expect(msg.body).not.toMatch(/Pacific|617|margin/i); // the customer never sees the partner or our cost
+    expect((await tx((t) => getJob(t, salesPerson, jobId)))!.stage).toBe('quote');
+    // A revised margin replaces the draft rather than adding a second one.
+    const cq2 = await tx((t) => draftCustomerQuote(t, salesPerson, jobId, { marginPct: 20, now: NOW }));
+    expect(cq2).toMatchObject({ version: 2, sell_amount: 741, status: 'draft' });
+    expect((await tx((t) => jobMessages(t, jobId))).filter((m) => m.kind === 'customer_quote')).toHaveLength(1);
+  });
+
+  it('a question from the customer waits for a person; a clear yes books it', async () => {
+    const q = (await tx((t) => jobMessages(t, jobId))).find((m) => m.kind === 'customer_quote')!;
+    const mid = await markSent(q.id);
+    expect((await tx((t) => getJob(t, salesPerson, jobId)))!.stage).toBe('awaiting');
+    const asked = await inbound(reply(mid, 'sara@argus.example', `[${reference}] Quotation`, 'Can you do a better price? Maybe USD 650?'));
+    expect(asked).toMatchObject({ kind: 'customer_reply', reply: 'question' });
+    expect((await tx((t) => latestCustomerQuote(t, jobId)))!.status).toBe('sent');
+    const yes = await inbound(reply(mid, 'sara@argus.example', `[${reference}] Quotation`, 'OK, confirmed. Please book it.\n\n> Total freight charge: USD 741'));
+    expect(yes).toMatchObject({ kind: 'customer_reply', reply: 'accepted' });
+    expect((await tx((t) => latestCustomerQuote(t, jobId)))!.status).toBe('accepted');
+    const booking = (await tx((t) => jobMessages(t, jobId))).find((m) => m.kind === 'booking_confirmation')!;
+    expect(booking).toMatchObject({ status: 'draft', partner_name: 'Pacific Cargo', to_addrs: ['quote@pacific.example'] });
+    expect(booking.body).toMatch(/Consignee \/ customer: Sara Khan \(sara@argus\.example\)/);
+    expect(booking.body).toMatch(/USD 95 per cbm with MSC/);
+    expect(booking.body).toMatch(/6\.5 cbm/);
+    // Accepting twice does not draft twice.
+    await inbound(reply(mid, 'sara@argus.example', `[${reference}] Quotation`, 'Confirmed again, thanks'));
+    expect((await tx((t) => jobMessages(t, jobId))).filter((m) => m.kind === 'booking_confirmation')).toHaveLength(1);
+  });
+
+  it('sending the booking confirmation makes the job "Booking confirmed"; Sales hands it to Operations', async () => {
+    const booking = (await tx((t) => jobMessages(t, jobId))).find((m) => m.kind === 'booking_confirmation')!;
+    await markSent(booking.id);
+    expect((await tx((t) => getJob(t, salesPerson, jobId)))!.stage).toBe('booked');
+    const r = await tx((t) => handOff(t, salesPerson, jobId, 'operations', 'Booked with Pacific Cargo'));
+    expect(r.job).toMatchObject({ current_department: 'operations', stage: 'file_opened', status: 'open' });
+    expect(r.shipmentId).toBeTruthy();
+    expect((await tx((t) => listJobs(t, opsPerson))).map((j) => j.id)).toContain(jobId);
+    // Operations sees its own timeline, not Sales' cost and margin.
+    const opsView = (await tx((t) => getJob(t, opsPerson, jobId)))!;
+    expect(opsView.events.map((e) => e.summary).join('\n')).not.toMatch(/margin|Pacific Cargo, USD|cost/i);
+  });
+});
+
+describe('what the automation will not do', () => {
+  it('ignores mail that is not an enquiry, not from outsiders, or not in a Sales mailbox', async () => {
+    expect((await inbound(mail({ subject: 'Lunch on Friday?', body: 'Are you free?' }))).kind).toBe('ignored');
+    expect((await inbound(mail({ from: 'rates@hanriver.example', subject: 'Rates update', body: 'new rates LCL from Busan to Hamad' }))).kind).toBe('ignored'); // a partner's own mail
+    expect((await inbound(mail({ from: salesMailbox.address, subject: 'x', body: 'quote LCL from Busan to Hamad' }))).kind).toBe('ignored'); // our own mail
+    const other = await tx(async (t) => (await t.query(`SELECT id FROM app_user WHERE department = 'operations' LIMIT 1`)).rows[0].id as string);
+    const out = await handleInboundMail(db, T, mail({ subject: 'Rate request', body: 'please quote LCL from Busan to Hamad' }), { reader: null, now: NOW, mailbox: { address: 'ops@noor.test', userId: other } });
+    expect(out.kind).toBe('ignored'); // an Operations mailbox does not open Sales jobs
+  });
+
+  it('an enquiry on a route no partner covers is still a job, with a clear note and nothing drafted', async () => {
+    const out = await inbound(mail({ subject: 'Quote please', body: 'LCL from Shanghai to Jebel Ali, 2 cbm, goods: toys' }));
+    expect(out).toMatchObject({ kind: 'enquiry', drafted: 0, note: 'no partner on this route' });
+    const job = (await tx((t) => getJob(t, salesPerson, (out as { jobId: string }).jobId)))!;
+    expect(job.events.map((e) => e.summary).join()).toMatch(/No freight partner covers/);
+  });
+
+  it('an enquiry missing the load type waits for a person instead of guessing', async () => {
+    const out = await inbound(mail({ subject: 'Freight enquiry', body: 'We need shipping from Busan to Doha next month. Cargo: spare parts' }));
+    expect(out).toMatchObject({ kind: 'enquiry', drafted: 0 });
+    const job = (await tx((t) => getJob(t, salesPerson, (out as { jobId: string }).jobId)))!;
+    expect(job.stage).toBe('enquiry');
+    expect(job.events.map((e) => e.summary).join()).toMatch(/Add the FCL or LCL/);
+  });
+
+  it('cannot compare a job that is not collecting quotes, or send a job to Operations before it is booked', async () => {
+    const job = await tx(async (t) => (await t.query(`SELECT id FROM job WHERE stage = 'enquiry' LIMIT 1`)).rows[0].id as string);
+    await expect(tx((t) => draftCustomerQuote(t, salesPerson, job))).rejects.toMatchObject({ code: 'invalid' });
+    await expect(tx((t) => handOff(t, salesPerson, job, 'operations'))).rejects.toMatchObject({ code: 'conflict' });
+    await expect(tx((t) => selectQuote(t, salesPerson, job, randomUUID()))).rejects.toBeInstanceOf(WorkflowError);
+  });
+});
+
+describe('deadlines', () => {
+  it('when the wait is over, the worker compares what came in and flags who did not reply', async () => {
+    const out = await inbound(mail({ subject: 'Rates please', body: 'Hello, quote LCL from Busan to Hamad, 4 cbm, goods: tyres. Ready 25 Nov.' }));
+    const id = (out as { jobId: string }).jobId;
+    const msgs = await tx((t) => jobMessages(t, id));
+    const mids: Record<string, string> = {};
+    for (const m of msgs) mids[m.partner_name!] = await markSent(m.id);
+    await inbound(reply(mids['Han River']!, 'rates@hanriver.example', 'Rate request', 'Rate: USD 90 per cbm. Transit 25 days. ETD 28 Nov.'));
+    expect(await compareDueJobs(db, T, NOW)).not.toContain(id); // the deadline is still ahead
+    expect((await tx((t) => getJob(t, salesPerson, id)))!.stage).toBe('sourcing');
+    const later = new Date(NOW.getTime() + 49 * 3_600_000);
+    expect(await compareDueJobs(db, T, later)).toContain(id);
+    const job = (await tx((t) => getJob(t, salesPerson, id)))!;
+    expect(job.stage).toBe('compare');
+    const text = job.events.map((e) => e.summary).join('\n');
+    expect(text).toMatch(/The deadline passed\. 1 quote compared\. Cheapest that fits the dates: Han River, USD 360/);
+    expect(text).toMatch(/No reply from Pacific Cargo, Seoul Express/);
+    await tx((t) => cancelDraft(t, salesPerson, msgs[0]!.id).catch(() => undefined));
+  });
+
+  it('with no usable quote the job waits for a person and says why', async () => {
+    const out = await inbound(mail({ subject: 'Rates please', body: 'quote LCL from Busan to Hamad, 1 cbm, goods: books' }));
+    const id = (out as { jobId: string }).jobId;
+    const r = await tx((t) => closeSourcing(t, salesPerson, id, 'manual', NOW));
+    expect(r.best).toBeNull();
+    const job = (await tx((t) => getJob(t, salesPerson, id)))!;
+    expect(job.events.map((e) => e.summary).join()).toMatch(/No quote has come in/);
+    await expect(tx((t) => draftCustomerQuote(t, salesPerson, id))).rejects.toMatchObject({ code: 'invalid' });
+  });
+});
+
+describe('only Sales sees prices and margins', () => {
+  it('the sales tables are not readable by another company', async () => {
+    const other = await registerCompany(db, { companyName: 'Rival', country: 'QA', ownerName: 'R', email: `${randomUUID()}@rival.test`, password: 'a-long-password-1' });
+    const n = await withTenant(db, other.tenantId, async (t) => {
+      const q = async (table: string) => (await t.query(`SELECT count(*)::int AS n FROM ${table}`)).rows[0].n as number;
+      return [await q('freight_partner'), await q('partner_lane'), await q('job_message'), await q('partner_quote'), await q('customer_quote'), await q('job')];
+    });
+    expect(n).toEqual([0, 0, 0, 0, 0, 0]);
+  });
+  it('setStage still works inside Sales and refuses a step of another department', async () => {
+    const out = await inbound(mail({ subject: 'Quote', body: 'LCL from Busan to Hamad 2 cbm goods: pens' }));
+    const id = (out as { jobId: string }).jobId;
+    await expect(tx((t) => setStage(t, salesPerson, id, 'paid'))).rejects.toMatchObject({ code: 'invalid' });
+    expect((await tx((t) => acceptCustomerQuote(t, salesPerson, id, 'person')).catch((e) => e)) instanceof WorkflowError).toBe(true);
+  });
+});
+
+describe('a partner replies with only a rate sheet', () => {
+  it('the price comes from the attachment, is flagged to be checked, and a failing attachment never loses the mail', async () => {
+    const out = await inbound(mail({ subject: 'Rates please', body: 'Hello, quote LCL from Busan to Hamad, 5 cbm, goods: fans. Ready 30 Nov.' }));
+    const id = (out as { jobId: string }).jobId;
+    const msgs = await tx((t) => jobMessages(t, id));
+    const mids: Record<string, string> = {};
+    for (const m of msgs) mids[m.partner_name!] = await markSent(m.id);
+    const sheet = 'HAN RIVER OCEAN RATES\nAll rates in USD\n20GP 1,350\nLCL per cbm 88\nTransit 27 days ETD 5 Dec';
+    const r = await inbound({ ...reply(mids['Han River']!, 'rates@hanriver.example', 'Rate request', 'Please see the attached rate sheet.'), attachmentsText: async () => `[rates.pdf]\n${sheet}` });
+    expect(r).toMatchObject({ kind: 'partner_reply', result: 'quote' });
+    const q = (await tx(async (t) => (await t.query(`SELECT unit_amount, unit, currency, confidence, transit_days, notes FROM partner_quote WHERE job_id = $1`, [id])).rows))[0];
+    expect(q).toMatchObject({ unit_amount: 88, unit: 'per_cbm', currency: 'USD', confidence: 'unsure', transit_days: 27 });
+    expect(q.notes).toMatch(/check the price against the attachment/);
+    // An attachment that cannot be read leaves the mail readable from its body.
+    const bad = await inbound({ ...reply(mids['Pacific Cargo']!, 'quote@pacific.example', 'Rate request', 'Our rate is USD 90 per cbm.'), attachmentsText: async () => { throw new Error('corrupt pdf'); } });
+    expect(bad).toMatchObject({ kind: 'partner_reply', result: 'quote' });
+  });
+});

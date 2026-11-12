@@ -30,7 +30,7 @@ const text = new Map(all.map((f) => [f, fs.readFileSync(f, 'utf8')]));
 const PKG: Record<string, string> = {
   '@marsa/mail': 'packages/mail/src/index.ts', '@marsa/access': 'packages/access/src/index.ts', '@marsa/db': 'packages/db/src/index.ts',
   '@marsa/kernel': 'packages/kernel/src/index.ts', '@marsa/module-consistency': 'packages/module-consistency/src/index.ts',
-  '@marsa/module-requirements': 'packages/module-requirements/src/index.ts', '@marsa/module-tracking': 'packages/module-tracking/src/index.ts',
+  '@marsa/module-requirements': 'packages/module-requirements/src/index.ts', '@marsa/module-tracking': 'packages/module-tracking/src/index.ts', '@marsa/module-workflow': 'packages/module-workflow/src/index.ts',
   '@marsa/platform': 'packages/platform/src/index.ts',
 };
 
@@ -95,5 +95,33 @@ describe('no code path from the draft generator or any scheduler can send', () =
     expect(inserts).toEqual(['apps/api/src/modules/send/outbound.ts']);
     const schedulers = all.filter((f) => /INSERT INTO scheduled_action/i.test(text.get(f)!)).map(rel);
     expect(schedulers).toEqual([]);
+  });
+
+  // The Sales flow writes drafts (rate requests, quotations, booking confirmations). A draft only becomes a sent message
+  // when a person presses Send: claiming it, and recording it as sent, live in one file that only the Send route calls.
+  it('Sales drafts: claiming and sending a job message is reachable only from the Send route', () => {
+    const claimers = all.filter((f) => /\b(claimJobMessage|markJobMessageSent)\(/.test(text.get(f)!)).map(rel).sort();
+    expect(claimers).toEqual(['apps/api/src/modules/send/send.controller.ts', 'packages/module-workflow/src/sales/send-state.ts']);
+    const movers = all.filter((f) => /UPDATE job_message SET status = '(sending|sent)'/i.test(text.get(f)!)).map(rel);
+    expect(movers).toEqual(['packages/module-workflow/src/sales/send-state.ts']);
+    // The mail worker (which runs the automation: reading enquiries, drafting requests, comparing quotes) never calls them.
+    const fromWorker = [...reachable('apps/worker/src/main.ts')].filter((f) => rel(f) !== 'packages/module-workflow/src/sales/send-state.ts');
+    expect(fromWorker.filter((f) => /\b(claimJobMessage|markJobMessageSent|markJobMessageFailed)\(/.test(text.get(f)!)).map(rel)).toEqual([]);
+    expect(fromWorker.map(rel)).not.toContain('apps/api/src/modules/send/send.controller.ts');
+  });
+
+  it('the automation itself only ever inserts drafts', () => {
+    // Every INSERT INTO job_message in the code lets the status default to 'draft'; none names a status.
+    for (const f of all) {
+      for (const m of text.get(f)!.matchAll(/INSERT INTO job_message \(([^)]*)\)/gi)) expect(m[1], rel(f)).not.toMatch(/\bstatus\b/);
+    }
+  });
+
+  it('Outlook: the Graph calls that send exist only in the send door, built only by the Send route; reading Outlook stays GET-only', () => {
+    expect(all.filter((f) => /\/me\/messages\/\$\{[^}]*\}\/send/.test(text.get(f)!)).map(rel)).toEqual(['packages/mail/src/send-door.ts']);
+    expect(all.filter((f) => /new OutlookSender\(/.test(text.get(f)!)).map(rel)).toEqual(['apps/api/src/modules/send/send.controller.ts']);
+    expect([...reachable('apps/worker/src/main.ts')].map(rel)).not.toContain('packages/mail/src/send-door.ts');
+    const reading = text.get(path.join(root, 'packages/mail/src/microsoft.ts'))!;
+    expect(reading.match(/method: '(POST|PATCH|PUT|DELETE)'/g)).toEqual(["method: 'POST'"]); // the OAuth token call, nothing else
   });
 });

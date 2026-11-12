@@ -60,7 +60,7 @@ describe('server-side enforcement', () => {
 
   it('/me lists exactly the permissions the UI may offer', async () => {
     const v = await as('viewer');
-    expect((await v.get('/me')).body.permissions.sort()).toEqual(['amounts.view', 'audit.view', 'shipment.delete', 'shipment.view']); // any person may delete a shipment they can see, with a reason
+    expect((await v.get('/me')).body.permissions.sort()).toEqual(['amounts.view', 'audit.view', 'job.view', 'shipment.delete', 'shipment.view']); // any person may delete a shipment they can see, with a reason
   });
 });
 
@@ -84,9 +84,9 @@ describe('role-aware Today', () => {
 });
 
 describe('Team and roles', () => {
-  it('invites list all six roles and produce a one-time link; the invite is audited', async () => {
+  it('invites list every role and produce a one-time link; the invite is audited', async () => {
     const team = (await owner.get('/team')).body;
-    expect(team.roles.map((r: { role: string }) => r.role)).toEqual(['owner', 'manager', 'documentation', 'sales_manager', 'finance', 'viewer']);
+    expect(team.roles.map((r: { role: string }) => r.role)).toEqual(['owner', 'manager', 'documentation', 'sales_manager', 'finance', 'viewer', 'staff']);
     const r = await owner.post('/team/invites', { email: `Invitee.${Date.now()}@Test.local`, role: 'finance' });
     expect(r.status).toBe(201);
     expect(r.body.token).toMatch(/^[A-Za-z0-9_-]{40,}$/);

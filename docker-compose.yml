@@ -41,7 +41,11 @@ services:
     ports: ["8702:8000"]
     environment:
       PADDLE_TIER: server
+      # Default is one thread per visible core; MKLDNN scratch memory grows per thread, and on a
+      # many-core Docker VM (18 here) that blew past mem_limit and the container was OOM-killed.
+      PADDLE_CPU_THREADS: "4"
     mem_limit: 3g
+    restart: unless-stopped
   # Bake-off only: same image, mobile detection tier (one Paddle pipeline per process).
   ocr-paddle-mobile:
     profiles: ["ocr-bakeoff"]

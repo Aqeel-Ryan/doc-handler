@@ -172,7 +172,7 @@ describe('read only', () => {
     expect(fake.requests.length).toBe(n);
   });
 
-  it('an Outlook mailbox cannot be allowed to send', async () => {
+  it('reading alone never allows sending: sending is a separate consent (outlook-send.db.test.ts)', async () => {
     expect((await mbox()).send_allowed).toBe(false);
     expect((await c.get('/mail/status')).body.mailbox.send_allowed).toBe(false);
   });

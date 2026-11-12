@@ -2,6 +2,7 @@ import 'server-only';
 import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { dict, type Lang } from './i18n';
+import { worksShipmentFiles, worksTracking } from './roles';
 import type { Me } from './types';
 
 /** Server-side API call as the signed-in person: their session cookie is forwarded, nothing else. */
@@ -42,4 +43,11 @@ export async function lang(): Promise<Lang> {
 
 export async function t() {
   return dict[await lang()];
+}
+
+/** Pages of the shipment file (shipments, review, alerts) and of tracking belong to some departments. Others are sent to their jobs. */
+export async function requireDepartmentFor(area: 'files' | 'tracking'): Promise<Me | null> {
+  const m = await me();
+  if (!(area === 'files' ? worksShipmentFiles(m) : worksTracking(m))) redirect('/jobs');
+  return m;
 }

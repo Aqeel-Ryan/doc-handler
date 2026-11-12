@@ -14,6 +14,7 @@ import { AnyUser, Need, recordDenial } from '../../common/permission.guard.ts';
 import { visibleShipment } from '../../common/visibility.ts';
 
 const Connect = z.object({ purpose: z.enum(['read', 'send']) }).strict();
+const ConnectMs = z.object({ purpose: z.enum(['read', 'send']).default('read') }).strict();
 const Callback = z.object({ code: z.string().min(1).max(2000), state: z.string().min(1).max(500) }).strict();
 const Start = z.object({ include_days: z.union([z.literal(0), z.literal(14)]) }).strict();
 const Pause = z.object({ paused: z.boolean() }).strict();
@@ -120,12 +121,13 @@ export class MailboxController {
     }
   }
 
-  /** Returns Microsoft's sign-in URL (Outlook / Microsoft 365). Read access only: Outlook mailboxes never send. */
+  /** Returns Microsoft's sign-in URL (Outlook / Microsoft 365). Read access; sending is a separate consent (purpose "send"). */
   @Post('mail/microsoft/connect')
   @HttpCode(200)
-  async connectMicrosoft(@Req() req: AuthedRequest) {
+  async connectMicrosoft(@Req() req: AuthedRequest, @Body() body: unknown) {
     const u = this.user(req);
-    return { url: microsoftAuthorizeUrl(this.msCfg(), signState(u.sessionId, 'read'), u.email) };
+    const b = parse(ConnectMs, body);
+    return { url: microsoftAuthorizeUrl(this.msCfg(), signState(u.sessionId, b.purpose), u.email, b.purpose) };
   }
 
   @Post('mail/microsoft/callback')
@@ -134,11 +136,12 @@ export class MailboxController {
     const u = this.user(req);
     const b = parse(Callback, body);
     const cfg = this.msCfg();
-    if (checkState(b.state, u.sessionId) !== 'read') throw new BadRequestException('That sign-in link expired. Start again from your Account page.');
+    const purpose = checkState(b.state, u.sessionId);
+    if (!purpose) throw new BadRequestException('That sign-in link expired. Start again from your Account page.');
     try {
-      const tokens = await exchangeMicrosoftCode(cfg, b.code);
-      const mb = await microsoftConnector(this.deps, cfg).connect({ tenantId: req.tenantId, userId: u.userId, actor: req.actor, tokens });
-      return { ok: true, purpose: 'read', address: mb.address };
+      const tokens = await exchangeMicrosoftCode(cfg, b.code, purpose);
+      const mb = await microsoftConnector(this.deps, cfg).connect({ tenantId: req.tenantId, userId: u.userId, actor: req.actor, tokens, purpose });
+      return { ok: true, purpose, address: mb.address };
     } catch (e) {
       if (e instanceof ReconnectNeeded) throw new BadRequestException('Microsoft did not accept the sign-in. Please try again.');
       if (e instanceof MailboxConflict) throw new ConflictException(e.message);

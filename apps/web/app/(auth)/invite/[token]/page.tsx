@@ -3,7 +3,7 @@ import { publicApi } from '@/lib/api';
 import { AcceptInviteForm } from '@/components/features/auth/AcceptInviteForm';
 import { Card, Icon } from '@/components/ui';
 
-interface Invite { email: string; role: string; role_label: string; role_description: string; tenant: string; message?: string }
+interface Invite { email: string; role: string; role_label: string; role_description: string; tenant: string; department: string | null; department_label: string | null; department_owns: string | null; message?: string }
 
 export default async function InvitePage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
@@ -29,6 +29,7 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
         <span className="small">Your role</span>
         <b style={{ fontSize: 17 }}>{i.role_label}</b>
         <span className="small">{i.role_description}</span>
+        {i.department_label && <><span className="small" style={{ marginBlockStart: 8 }}>Your department</span><b style={{ fontSize: 17 }}>{i.department_label}</b><span className="small">{i.department_owns}</span></>}
       </div>
       <AcceptInviteForm token={token} />
       <p className="small muted" style={{ margin: 0, display: 'flex', gap: 8 }}><Icon name="help" size={18} />A 2-minute tour starts on your first visit. You can skip it.</p>

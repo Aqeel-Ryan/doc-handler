@@ -6,14 +6,20 @@ import { mailKey } from './secret.ts';
  * page (OAuth 2.0, Microsoft identity platform v2); MARSA never sees the Microsoft password. Endpoints are
  * configurable so tests run against a local fake server (packages/mail/test/fake-graph.ts).
  *
- * READ ONLY: every request to Graph is a GET. Mail.Send is never asked for, and anything that is not a GET
- * is refused here before a request is made. OAuth token calls are not mailbox writes.
+ * READING IS READ ONLY: every request this file makes to Graph is a GET, and anything that is not a GET is refused
+ * here before a request is made. OAuth token calls are not mailbox writes. Mail.Send is asked for only when a person
+ * chooses "Allow MARSA to send" (a separate consent), and the two POSTs that send a message live in send-door.ts,
+ * which only the Send route imports; nothing the worker reaches can send.
  *
  * Tokens are stored in the same shape (Tokens) and encryption as Google's (secret.ts, MAIL_TOKEN_KEY).
  */
 
 /** Read-only. offline_access gives the refresh token; User.Read the address; Mail.Read the mail. */
 export const MICROSOFT_READ_SCOPES = ['openid', 'email', 'offline_access', 'https://graph.microsoft.com/User.Read', 'https://graph.microsoft.com/Mail.Read'];
+
+/** Asked for only by "Allow MARSA to send from this mailbox". */
+export const MICROSOFT_SEND_SCOPE = 'https://graph.microsoft.com/Mail.Send';
+export const MICROSOFT_SEND_SCOPES = [...MICROSOFT_READ_SCOPES, MICROSOFT_SEND_SCOPE];
 
 export interface MicrosoftConfig {
   clientId: string;
@@ -51,19 +57,19 @@ export function microsoftMissing(env: NodeJS.ProcessEnv = process.env): string[]
   return out;
 }
 
-export function microsoftAuthorizeUrl(cfg: MicrosoftConfig, state: string, loginHint?: string): string {
+export function microsoftAuthorizeUrl(cfg: MicrosoftConfig, state: string, loginHint?: string, purpose: 'read' | 'send' = 'read'): string {
   const u = new URL(cfg.authUrl);
   u.search = new URLSearchParams({
     client_id: cfg.clientId, redirect_uri: cfg.redirectUri, response_type: 'code', response_mode: 'query',
-    scope: MICROSOFT_READ_SCOPES.join(' '), prompt: 'select_account', state, ...(loginHint ? { login_hint: loginHint } : {}),
+    scope: (purpose === 'send' ? MICROSOFT_SEND_SCOPES : MICROSOFT_READ_SCOPES).join(' '), prompt: 'select_account', state, ...(loginHint ? { login_hint: loginHint } : {}),
   }).toString();
   return u.toString();
 }
 
-async function tokenCall(cfg: MicrosoftConfig, params: Record<string, string>): Promise<Tokens> {
+async function tokenCall(cfg: MicrosoftConfig, params: Record<string, string>, scope: string = MICROSOFT_READ_SCOPES.join(' ')): Promise<Tokens> {
   const r = await fetch(cfg.tokenUrl, {
     method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ client_id: cfg.clientId, client_secret: cfg.clientSecret, scope: MICROSOFT_READ_SCOPES.join(' '), ...params }).toString(),
+    body: new URLSearchParams({ client_id: cfg.clientId, client_secret: cfg.clientSecret, scope, ...params }).toString(),
   });
   const b = await r.json().catch(() => ({})) as Record<string, string | number>;
   if (!r.ok) {
@@ -78,8 +84,17 @@ async function tokenCall(cfg: MicrosoftConfig, params: Record<string, string>): 
   };
 }
 
-export const exchangeMicrosoftCode = (cfg: MicrosoftConfig, code: string) =>
-  tokenCall(cfg, { code, grant_type: 'authorization_code', redirect_uri: cfg.redirectUri });
+export const exchangeMicrosoftCode = (cfg: MicrosoftConfig, code: string, purpose: 'read' | 'send' = 'read') =>
+  tokenCall(cfg, { code, grant_type: 'authorization_code', redirect_uri: cfg.redirectUri }, (purpose === 'send' ? MICROSOFT_SEND_SCOPES : MICROSOFT_READ_SCOPES).join(' '));
+
+/** A usable access token, refreshing (and reporting the new tokens) when it is about to expire. Keeps the scopes the person granted. */
+export async function freshMicrosoftTokens(cfg: MicrosoftConfig, tokens: Tokens, onTokens: (t: Tokens) => Promise<void>): Promise<Tokens> {
+  if (tokens.expires_at - 60_000 > Date.now()) return tokens;
+  if (!tokens.refresh_token) throw new ReconnectNeeded('no refresh token');
+  const next = await tokenCall(cfg, { refresh_token: tokens.refresh_token, grant_type: 'refresh_token' }, tokens.scope || MICROSOFT_READ_SCOPES.join(' '));
+  await onTokens(next);
+  return next;
+}
 
 export interface OutlookMessageRef { id: string; conversationId: string | null; receivedAt: Date }
 
@@ -94,10 +109,7 @@ export class Outlook {
   constructor(private readonly cfg: MicrosoftConfig, private tokens: Tokens, private readonly onTokens: (t: Tokens) => Promise<void>) {}
 
   private async access(): Promise<string> {
-    if (this.tokens.expires_at - 60_000 > Date.now()) return this.tokens.access_token;
-    if (!this.tokens.refresh_token) throw new ReconnectNeeded('no refresh token');
-    this.tokens = await tokenCall(this.cfg, { refresh_token: this.tokens.refresh_token, grant_type: 'refresh_token' });
-    await this.onTokens(this.tokens);
+    this.tokens = await freshMicrosoftTokens(this.cfg, this.tokens, this.onTokens);
     return this.tokens.access_token;
   }
 

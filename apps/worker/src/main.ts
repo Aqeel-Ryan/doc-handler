@@ -1,8 +1,9 @@
 import { Worker } from 'bullmq';
 import { loadEnv } from '@marsa/db/env';
 import { createDeps, handleJob, markExtractionFailed, purgeDeletedDueEverywhere, requeueWaitingDocuments, type Job } from '@marsa/module-consistency';
-import { BullJobQueue, QUEUE_NAMES, redisConnection } from '@marsa/platform';
-import { googleConfig, mailKey, microsoftConfig, replyDetector, syncAllMailboxes } from '@marsa/mail';
+import { BullJobQueue, jsonReaderFromEnv, QUEUE_NAMES, redisConnection } from '@marsa/platform';
+import { googleConfig, mailKey, microsoftConfig, syncAllMailboxes } from '@marsa/mail';
+import { accountsEverywhere, compareDueEverywhere, customsEverywhere, mailHooks, operationsEverywhere, transportEverywhere } from './sales.ts';
 
 
 loadEnv();
@@ -13,7 +14,7 @@ const deps = await createDeps({ queue });
 const workers = selected.map((name) => {
   const w = new Worker<Job>(QUEUE_NAMES[name], async (job) => handleJob(deps, job.data), {
     connection: redisConnection(),
-    concurrency: name === 'extract' ? 4 : 2,
+    concurrency: name === 'extract' ? Number(process.env.EXTRACT_CONCURRENCY ?? 4) : 2,
   });
   w.on('failed', (job, err) => {
     console.error(`[${name}] job ${job?.id} failed: ${err.message}`);
@@ -55,12 +56,15 @@ const purgeTimer = selected.includes('extract') ? (void purgeDeleted(), setInter
 const mailCfg = { google: googleConfig(), microsoft: microsoftConfig() };
 const mailOn = !!mailKey();
 const mailEvery = Number(process.env.MAIL_SYNC_SECONDS ?? 120) * 1000;
+// The Sales flow reads each mail with the model when LLM_MODE=live (and a key is set), otherwise with rules. Either way it only drafts.
+const salesReader = jsonReaderFromEnv();
+const hooks = mailHooks(deps, salesReader);
 let mailBusy = false;
 const mailTimer = mailOn ? setInterval(async () => {
   if (mailBusy) return;
   mailBusy = true;
   try {
-    for (const r of await syncAllMailboxes(deps, mailCfg, replyDetector(deps))) if (r.processed || r.stoppedBy === 'error' || r.stoppedBy === 'reconnect') console.log(`[mail] ${r.mailbox} (${r.provider}): ${r.processed} read, ${r.attachmentsAdded} attachments${r.stoppedBy ? `, stopped: ${r.stoppedBy}` : ''}`);
+    for (const r of await syncAllMailboxes(deps, mailCfg, hooks)) if (r.processed || r.stoppedBy === 'error' || r.stoppedBy === 'reconnect') console.log(`[mail] ${r.mailbox} (${r.provider}): ${r.processed} read, ${r.attachmentsAdded} attachments${r.stoppedBy ? `, stopped: ${r.stoppedBy}` : ''}`);
   } catch (e) {
     console.error(`[mail] sync failed: ${(e as Error).message}`);
   } finally {
@@ -70,7 +74,30 @@ const mailTimer = mailOn ? setInterval(async () => {
 const notSetUp = [!mailCfg.google && 'Google', !mailCfg.microsoft && 'Microsoft'].filter(Boolean).join(' and ');
 console.log(!mailOn ? 'mail reading off: MAIL_TOKEN_KEY is not set' : `mail reading every ${mailEvery / 1000}s${notSetUp ? ` (${notSetUp} not set up yet)` : ''}`);
 
+// Sales and Operations: compare the jobs whose wait for partner quotes is over, and look at every shipment file in Operations
+// (every minute). Drafts, stage moves and timeline entries only: a person sends every message.
+const salesEvery = Number(process.env.SALES_TICK_SECONDS ?? 60) * 1000;
+let salesBusy = false;
+const salesTimer = setInterval(async () => {
+  if (salesBusy) return;
+  salesBusy = true;
+  try {
+    const n = await compareDueEverywhere(deps);
+    if (n) console.log(`[sales] compared quotes on ${n} job(s) whose wait is over`);
+    for (const line of await operationsEverywhere(deps)) console.log(`[operations] ${line}`);
+    for (const line of await customsEverywhere(deps)) console.log(`[customs] ${line}`);
+    for (const line of await transportEverywhere(deps)) console.log(`[transport] ${line}`);
+    for (const line of await accountsEverywhere(deps)) console.log(`[accounts] ${line}`);
+  } catch (e) {
+    console.error(`[sales] comparison pass failed: ${(e as Error).message}`);
+  } finally {
+    salesBusy = false;
+  }
+}, salesEvery);
+console.log(`sales automation: reading mail with ${salesReader ? salesReader.id : 'rules (no live model)'}; comparing due jobs every ${salesEvery / 1000}s`);
+
 const shutdown = async () => {
+  clearInterval(salesTimer);
   if (mailTimer) clearInterval(mailTimer);
   if (sweepTimer) clearInterval(sweepTimer);
   if (purgeTimer) clearInterval(purgeTimer);
