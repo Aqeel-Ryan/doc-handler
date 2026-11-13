@@ -1,0 +1,5 @@
+haulier,email,country,port,area,equipment
+Al Safa Trucking,dispatch@alsafa.example,QA,Hamad,Doha,
+Al Safa Trucking,dispatch@alsafa.example,QA,Hamad,Industrial Area,40HC
+Gulf Haulage,ops@gulfhaul.example;rates@gulfhaul.example,QA,Hamad,,
+Qatar Road Freight,booking@qrf.example,QA,Hamad,Al Khor,

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import pg from 'pg';
-import { createUser, hashPassword, type Role } from '@marsa/access';
+import { createUser, hashPassword, type Department, type Role } from '@marsa/access';
 import { createPool, withTenant } from '@marsa/db';
 import { loadEnv } from '../../packages/db/src/env.ts';
 import { readCsv } from '@marsa/kernel';
@@ -51,10 +51,16 @@ export async function seedTenant(db: pg.Pool, tenantId: string, name: string, op
 }
 
 /** Development accounts. Existing shipments are NOT assigned to anyone (they stay unassigned). */
-export const DEV_ACCOUNTS: Array<{ key: string; email: string; name: string; role: Role }> = [
+export const DEV_ACCOUNTS: Array<{ key: string; email: string; name: string; role: Role; department?: Department }> = [
   { key: 'owner', email: 'owner@marsa.local', name: 'Owner (dev)', role: 'owner' },
   { key: 'sales.a', email: 'sales.a@marsa.local', name: 'Sales A (dev)', role: 'sales_manager' },
   { key: 'sales.b', email: 'sales.b@marsa.local', name: 'Sales B (dev)', role: 'sales_manager' },
+  // One team member per department, for walking a job through the whole workflow.
+  { key: 'dept.sales', email: 'sales@marsa.local', name: 'Sales (dev)', role: 'staff', department: 'sales' },
+  { key: 'dept.operations', email: 'operations@marsa.local', name: 'Operations (dev)', role: 'staff', department: 'operations' },
+  { key: 'dept.customs', email: 'customs@marsa.local', name: 'Customs (dev)', role: 'staff', department: 'customs' },
+  { key: 'dept.transport', email: 'transport@marsa.local', name: 'Transport (dev)', role: 'staff', department: 'transport' },
+  { key: 'dept.accounts', email: 'accounts@marsa.local', name: 'Accounts (dev)', role: 'staff', department: 'accounts' },
 ];
 export const CREDENTIALS_FILE = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', '..', '.local-credentials');
 
@@ -81,7 +87,7 @@ export async function seedDevUsers(db: pg.Pool, tenantId = DEV_TENANT_ID, file =
       let password = known.get(a.email);
       if (!existing) {
         password = randomBytes(15).toString('base64url');
-        await createUser(tx, { email: a.email, displayName: a.name, role: a.role, password, verified: true }, 'system:seed');
+        await createUser(tx, { email: a.email, displayName: a.name, role: a.role, password, verified: true, department: a.department }, 'system:seed');
         changed.push(a.email);
       } else if (!password) {
         password = randomBytes(15).toString('base64url');

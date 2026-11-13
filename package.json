@@ -16,6 +16,7 @@
     "dev:infra": "docker compose --profile ocr up -d --build --wait",
     "db:migrate": "tsx packages/db/src/migrate.ts",
     "db:seed": "tsx tools/scripts/seed.ts",
+    "db:seed:demo": "tsx tools/scripts/seed-demo.ts",
     "db:reset": "tsx tools/scripts/db-reset.ts",
     "purge": "tsx tools/scripts/purge.ts",
     "docs:fields": "tsx tools/scripts/gen-document-fields.ts",
