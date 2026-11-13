@@ -54,7 +54,6 @@ export function FilePanel({ jobId, f }: { jobId: string; f: FileViewData }) {
   const canSend = f.mailbox.connected && f.mailbox.can_send;
   return (
     <div className="stack">
-      {f.sandbox && f.can_work && f.messages.some((m) => m.status === 'draft') && <p className="notice" role="note" style={{ margin: 0 }}>Sandbox is on: messages are delivered to the Owner, not to the customer.</p>}
       {f.can_work && !canSend && f.messages.some((m) => m.status === 'draft') && <p className="notice" role="note" style={{ margin: 0 }}>{f.mailbox.connected ? 'Allow MARSA to send from your mailbox first.' : 'Connect your mailbox to send.'} <Link href="/account">Account → Your email</Link></p>}
       {err && <p className="form-error" role="alert" style={{ margin: 0 }}>{err}</p>}
       <Card className="card-pad">

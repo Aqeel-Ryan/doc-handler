@@ -39,7 +39,6 @@ export function SalesPanel({ jobId, v }: { jobId: string; v: SalesViewData }) {
 
   return (
     <div className="stack">
-      {v.sandbox && v.can_work && <p className="notice" role="note" style={{ margin: 0 }}>Sandbox is on: nothing goes to partners or customers. Messages are delivered to the Owner so you can check them. The Owner turns Sandbox off in Settings.</p>}
       {v.can_work && !v.mailbox.connected && <p className="notice" role="note" style={{ margin: 0 }}>Connect your mailbox to send. <Link href="/account">Account → Your email</Link></p>}
       {v.can_work && v.mailbox.connected && !v.mailbox.can_send && <p className="notice" role="note" style={{ margin: 0 }}>Allow MARSA to send from your mailbox first. <Link href="/account">Account → Your email</Link></p>}
       {err && <p className="form-error" role="alert" style={{ margin: 0 }}>{err}</p>}

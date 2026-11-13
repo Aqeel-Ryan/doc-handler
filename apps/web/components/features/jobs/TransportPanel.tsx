@@ -35,7 +35,6 @@ export function TransportPanel({ jobId, v }: { jobId: string; v: TransportViewDa
   const early = o && ['planning', 'haulier_requested', 'compared'].includes(o.status);
   return (
     <div className="stack">
-      {v.sandbox && v.can_work && v.messages.some((m) => m.status === 'draft') && <p className="notice" role="note" style={{ margin: 0 }}>Sandbox is on: nothing goes to the customer or the hauliers; messages are delivered to the Owner.</p>}
       {v.can_work && !canSend && v.messages.some((m) => m.status === 'draft') && <p className="notice" role="note" style={{ margin: 0 }}>{v.mailbox.connected ? 'Allow MARSA to send from your mailbox first.' : 'Connect your mailbox to send.'} <Link href="/account">Account → Your email</Link></p>}
       {err && <p className="form-error" role="alert" style={{ margin: 0 }}>{err}</p>}
       <Card className="card-pad">

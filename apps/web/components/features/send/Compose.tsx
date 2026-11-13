@@ -64,7 +64,6 @@ export function Compose({ c, back, alsoFindingIds = [], embedded }: { c: Compose
 
   return (
     <form className="form-stack" noValidate onSubmit={(e) => { e.preventDefault(); openSend(); }}>
-      {c.sandbox && <p className="banner sandbox" style={{ margin: 0, borderRadius: 12 }}><Icon name="alert" />Sandbox: messages go to you, not to customers.</p>}
       <div className="field">
         <span className="field-label" id="from-label">From</span>
         {sendable.length > 1 ? (
