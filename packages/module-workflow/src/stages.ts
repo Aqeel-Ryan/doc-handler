@@ -1,7 +1,7 @@
 import type { Department } from '@marsa/access';
 
 /**
- * The stages a job moves through inside each department. A department's first stage is where a job lands when
+ * The stages a job moves through inside each function (company departments group functions; see @marsa/access company-departments). A department's first stage is where a job lands when
  * it arrives; its last stage means "my part is done": the job can be handed on (forward) from there.
  *
  * `auto` marks a stage the system moves the job through by itself (the person only reviews the outcome).
@@ -17,9 +17,12 @@ export const STAGES: Record<Department, readonly Stage[]> = {
     { key: 'awaiting', label: 'Awaiting customer', hint: 'Waiting for the customer to accept.', auto: true },
     { key: 'booked', label: 'Booking confirmed', hint: 'Customer accepted and the booking confirmation is out. Hand the job to Operations.' },
   ],
-  operations: [
+  documentation: [
     { key: 'file_opened', label: 'Shipment file opened', hint: 'Booking is with the carrier. Collect the shipping documents.' },
-    { key: 'documents', label: 'Documents in order', hint: 'Bill of lading, invoice, packing list and certificate of origin collected and checked.' },
+    { key: 'documents', label: 'Documents in order', hint: 'Bill of lading, invoice, packing list and certificate of origin collected and checked. The job passes to Operations by itself.', auto: true },
+  ],
+  operations: [
+    { key: 'awaiting_departure', label: 'Awaiting departure', hint: 'Documents are in order. Waiting for the vessel to sail.', auto: true },
     { key: 'in_transit', label: 'In transit', hint: 'Vessel has sailed. Track it and send the pre-alert.' },
     { key: 'arrival_notice', label: 'Arrival notice issued', hint: 'Vessel arriving. Arrival notice sent to the consignee.' },
     { key: 'delivery_order', label: 'Delivery order released', hint: 'Delivery order issued. Hand on to Customs and Transport.' },

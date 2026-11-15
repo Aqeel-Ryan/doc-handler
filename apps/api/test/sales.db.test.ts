@@ -218,7 +218,7 @@ describe('replies come back and the flow carries on', () => {
     expect(booking.body).toMatch(/Consignee \/ customer: Sara/);
     expect((await send(S, booking)).body.status).toBe('sent');
     expect((await salesView()).stage).toBe('booked');
-    const r = await S.post(`/jobs/${jobId}/handoff`, { to: 'operations', note: 'Booked' });
+    const r = await S.post(`/jobs/${jobId}/handoff`, { to: 'documentation', note: 'Booked' });
     expect(r.status).toBe(200);
     expect((await P.get('/jobs')).body.map((j: { id: string }) => j.id)).toContain(jobId);
     expect((await P.get(`/jobs/${jobId}/sales`)).status).toBe(404); // Operations never sees the costs

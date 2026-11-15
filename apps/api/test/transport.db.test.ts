@@ -18,8 +18,8 @@ beforeAll(async () => {
   O = await mk('owner'); S = await mk('staff', 'sales'); P = await mk('staff', 'operations'); C = await mk('staff', 'customs'); R = await mk('staff', 'transport'); A = await mk('staff', 'accounts');
   jobId = (await S.post('/jobs', { customer_name: 'Argus', customer_email: 'sara@argus.example', direction: 'import', mode: 'FCL', container_count: 1, container_type: '40HC', origin_country: 'KR', destination_country: 'QA', destination_port: 'Hamad' })).body.id;
   await S.post(`/jobs/${jobId}/stage`, { stage: 'booked' });
-  await S.post(`/jobs/${jobId}/handoff`, { to: 'operations' });
-  await P.post(`/jobs/${jobId}/stage`, { stage: 'delivery_order' });
+  await S.post(`/jobs/${jobId}/handoff`, { to: 'documentation' });
+  await P.post(`/jobs/${jobId}/stage`, { stage: 'documents' }); await P.post(`/jobs/${jobId}/handoff`, { to: 'operations' }); await P.post(`/jobs/${jobId}/stage`, { stage: 'delivery_order' });
   await P.post(`/jobs/${jobId}/handoff`, { to: 'customs' });
   await C.post(`/jobs/${jobId}/stage`, { stage: 'released' });
   await C.post(`/jobs/${jobId}/handoff`, { to: 'transport' });

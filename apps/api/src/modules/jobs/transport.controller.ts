@@ -31,7 +31,7 @@ export class TransportController {
 
   private async transportOnly(req: AuthedRequest) {
     const s = req.session;
-    if (!s || !(s.department === 'transport' || s.role === 'owner' || s.role === 'manager')) {
+    if (!s || !(s.functions.includes('transport') || s.role === 'owner' || s.role === 'manager')) {
       await recordDenial(this.deps, req, 'partner.manage', { reason: 'not_transport' });
       throw new ForbiddenException('The hauliers are managed by Transport.');
     }
@@ -63,7 +63,7 @@ export class TransportController {
 
   private async view(req: AuthedRequest, id: string) {
     const actor = workflowActor(req);
-    const seen = visibleDepartments({ role: actor.role, department: actor.department });
+    const seen = visibleDepartments({ role: actor.role, functions: actor.functions });
     const job = await withTenant(this.deps.db, req.tenantId, (tx) => getJob(tx, actor, id));
     if (!job || !seen.includes('transport')) throw new NotFoundException('Not found.');
     const now = this.deps.now();

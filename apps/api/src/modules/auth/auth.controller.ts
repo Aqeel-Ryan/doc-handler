@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, Get, HttpCode, HttpException, Inject, NotFoundException, Param, Post, Req, Res, UnauthorizedException } from '@nestjs/common';
 import type { Response } from 'express';
 import { z } from 'zod';
-import {
+import { departmentsConfirmed,
   acceptInvite, changePassword, DEPARTMENT_INFO, devResetAllowed, devResetPassword, inviteInfo, permissionsFor, registerCompany, ROLE_DESCRIPTION, ROLE_LABEL,
   setOnboardingDone, signIn, signOut, signOutEverywhere, visibleDepartments,
 } from '@marsa/access';
@@ -147,7 +147,9 @@ export class AuthController {
       const i = await inviteInfo(this.deps.db, token, this.deps.now());
       return {
         email: i.email, role: i.role, role_label: ROLE_LABEL[i.role], role_description: ROLE_DESCRIPTION[i.role], tenant: i.tenantName,
-        department: i.department, department_label: i.department ? DEPARTMENT_INFO[i.department].label : null, department_owns: i.department ? DEPARTMENT_INFO[i.department].owns : null,
+        department: i.department, department_id: i.departmentId,
+        department_label: i.departmentName ?? (i.department ? DEPARTMENT_INFO[i.department].label : null),
+        department_owns: i.department ? DEPARTMENT_INFO[i.department].owns : null,
       };
     } catch (e) {
       authHttpError(e);
@@ -188,18 +190,21 @@ export class AuthController {
 export async function meFor(deps: Deps, req: AuthedRequest) {
   const tenant = await withTenant(deps.db, req.tenantId, async (tx) => {
     const t = await tenantInfo(tx);
-    return { tenant: t ? { id: t.id, name: t.name } : undefined, sandbox: await sandboxOn(tx) };
+    return { tenant: t ? { id: t.id, name: t.name } : undefined, sandbox: await sandboxOn(tx), departmentsConfirmed: await departmentsConfirmed(tx) };
   });
   const s = req.session;
   return {
     user: s ? {
       id: s.userId, email: s.email, display_name: s.displayName, role: s.role, department: s.department, shipment_scope: s.scope,
+      department_id: s.departmentId, department_name: s.departmentName, functions: s.functions,
       onboarding_done_at: s.onboardingDoneAt, email_verified_at: s.emailVerifiedAt,
       timezone: s.timezone, tour_hidden_at: s.tourHiddenAt,
     } : null,
     service: req.service?.name ?? null,
     tenant: tenant.tenant,
-    departments: s ? visibleDepartments({ role: s.role, department: s.department }) : [],
+    departments: s ? visibleDepartments({ role: s.role, functions: s.functions }) : [],
+    // An Owner of a company that has not yet confirmed how its departments are set up is taken through the setup wizard.
+    setup: { departments_confirmed: tenant.departmentsConfirmed, needs_setup: s?.role === 'owner' && !tenant.departmentsConfirmed },
     permissions: permissionsFor(req.principal),
     settings_scope: s?.role === 'owner' ? 'all' : s?.role === 'manager' ? 'templates' : null,
     sandbox: tenant.sandbox,

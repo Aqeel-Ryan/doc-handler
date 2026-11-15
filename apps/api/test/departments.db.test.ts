@@ -41,7 +41,8 @@ describe('a company registers itself', () => {
     expect(me.user).toMatchObject({ role: 'owner', display_name: 'Noor' });
     expect(me.tenant.name).toBe('Al Noor Freight');
     expect(me.sandbox).toBe(true);
-    expect(me.departments).toEqual(['sales', 'operations', 'customs', 'transport', 'accounts']);
+    expect(me.departments).toEqual(['sales', 'documentation', 'operations', 'customs', 'transport', 'accounts']);
+    expect(me.setup).toEqual({ departments_confirmed: false, needs_setup: true });
     tenantId = me.tenant.id;
     const audit = await withTenant(db, tenantId, async (tx) => (await tx.query(`SELECT action FROM audit_entry WHERE action IN ('company.registered', 'user.created')`)).rows);
     expect(audit.map((a) => a.action).sort()).toEqual(['company.registered', 'user.created']);
@@ -75,14 +76,14 @@ describe('people get a department when invited', () => {
     const info = (await new Client(api.base).get(`/auth/invite/${ok.body.token}`)).body;
     expect(info).toMatchObject({ department: 'customs', department_label: 'Customs clearance' });
     const a = await withTenant(db, tenantId, async (tx) => (await tx.query(`SELECT data FROM audit_entry WHERE action = 'user.invited' ORDER BY id DESC LIMIT 1`)).rows[0]);
-    expect(a.data.department).toBe('customs');
+    expect(a.data.department).toBe('Customs clearance');
   });
 
   it('/me tells a department member only their own department', async () => {
     const ops = await joinAs(owner, 'operations');
     const me = (await ops.get('/me')).body;
     expect(me.user.department).toBe('operations');
-    expect(me.departments).toEqual(['operations']);
+    expect(me.departments).toEqual(['documentation', 'operations']);
     expect(me.permissions).toEqual(expect.arrayContaining(['job.view', 'job.work', 'job.handoff']));
     expect(me.permissions).not.toContain('team.manage');
     expect((await ops.get('/team')).status).toBe(403);
@@ -125,10 +126,10 @@ describe('each department sees only its own workflow, through the real routes', 
   });
 
   it('hand-off: not before the last step, never to a department that is not next; then Operations has it and Sales follows it', async () => {
-    expect((await sales.post(`/jobs/${jobId}/handoff`, { to: 'operations' })).status).toBe(409);
+    expect((await sales.post(`/jobs/${jobId}/handoff`, { to: 'documentation' })).status).toBe(409);
     expect((await sales.post(`/jobs/${jobId}/stage`, { stage: 'booked' })).status).toBe(200);
     expect((await sales.post(`/jobs/${jobId}/handoff`, { to: 'accounts' })).status).toBe(400);
-    const h = await sales.post(`/jobs/${jobId}/handoff`, { to: 'operations', note: 'Booked with MSC' });
+    const h = await sales.post(`/jobs/${jobId}/handoff`, { to: 'documentation', note: 'Booked with MSC' });
     expect(h.status, JSON.stringify(h.body)).toBe(200);
     expect(h.body.shipmentId).toBeTruthy();
 
@@ -145,7 +146,7 @@ describe('each department sees only its own workflow, through the real routes', 
     expect(await refs(accounts)).not.toContain(h.body.shipmentId);
     expect((await accounts.get(`/shipments/${h.body.shipmentId}`)).status).toBe(404);
     const d = (await ops.get(`/jobs/${jobId}`)).body;
-    expect(d.handoffs[0]).toMatchObject({ from_department: 'sales', to_department: 'operations', note: 'Booked with MSC' });
+    expect(d.handoffs[0]).toMatchObject({ from_department: 'sales', to_department: 'documentation', note: 'Booked with MSC' });
     expect(d.shipment_id).toBe(h.body.shipmentId);
   });
 
@@ -159,7 +160,7 @@ describe('each department sees only its own workflow, through the real routes', 
     expect((await ops.get('/me')).body.user.shipment_scope).toBe('assigned');
     expect(((await ops.get('/shipments')).body as unknown[]).length).toBe(0);
     const a = await withTenant(db, tenantId, async (tx) => (await tx.query(`SELECT data FROM audit_entry WHERE action = 'user.department_changed' ORDER BY id DESC LIMIT 1`)).rows[0]);
-    expect(a.data).toEqual({ from: 'operations', to: 'transport' });
+    expect(a.data).toEqual({ from: 'Operations and documentation', to: 'Transport' });
     // A team member can never be left without a department.
     expect((await owner.req('PATCH', `/team/users/${opsPerson.id}`, { department: null })).status).toBe(400);
   });

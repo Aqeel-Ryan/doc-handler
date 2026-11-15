@@ -45,14 +45,16 @@ beforeAll(async () => {
   T = (await registerCompany(db, { companyName: 'Noor Freight', country: 'QA', ownerName: 'Noor', email: `${randomUUID()}@noor.test`, password: 'a-long-password-1' })).tenantId;
   for (const d of ['sales', 'operations', 'customs', 'transport', 'accounts'] as Department[]) {
     const id: string = await tx((t) => createUser(t, { email: `${d}.${randomUUID().slice(0, 6)}@noor.test`, displayName: d, role: 'staff', department: d, password: 'a-long-password-1' }, 'test'));
-    people[d] = { label: `user:${id}`, userId: id, role: 'staff', department: d };
+    people[d] = { label: `user:${id}`, userId: id, role: 'staff', functions: d === 'operations' ? ['documentation', 'operations'] : [d] };
   }
   const parsed = parseHaulierCsv(HAULIERS);
   expect(parsed.problems).toEqual([{ line: 6, message: expect.stringMatching(/not an email/) }]);
   await tx((t) => importHauliers(t, parsed.rows, 'test', 1));
   jobId = (await tx((t) => createJob(t, people.sales!, { customer_name: 'Argus', customer_email: 'sara@argus.example', direction: 'import', mode: 'FCL', container_count: 1, container_type: '40HC', origin_country: 'KR', destination_country: 'QA', destination_port: 'Hamad', commodity: 'Brake pads', weight_kg: 12000 }))).id;
   await tx((t) => setStage(t, people.sales!, jobId, 'booked'));
-  await tx((t) => handOff(t, people.sales!, jobId, 'operations'));
+  await tx((t) => handOff(t, people.sales!, jobId, 'documentation'));
+  await tx((t) => setStage(t, people.operations!, jobId, 'documents'));
+  await tx((t) => handOff(t, people.operations!, jobId, 'operations'));
   await tx((t) => setStage(t, people.operations!, jobId, 'delivery_order'));
   await tx((t) => handOff(t, people.operations!, jobId, 'customs'));
   await tx((t) => setStage(t, people.customs!, jobId, 'released'));
@@ -164,7 +166,9 @@ describe('a released job reaches Transport', () => {
   it('no haulier on file for the place: it says so and nothing is drafted; a haulier asked twice is not asked twice', async () => {
     const j = (await tx((t) => createJob(t, people.sales!, { customer_name: 'B', direction: 'import', mode: 'LCL', origin_country: 'KR', destination_country: 'QA', destination_port: 'Hamad' }))).id;
     await tx((t) => setStage(t, people.sales!, j, 'booked'));
-    await tx((t) => handOff(t, people.sales!, j, 'operations'));
+    await tx((t) => handOff(t, people.sales!, j, 'documentation'));
+    await tx((t) => setStage(t, people.operations!, j, 'documents'));
+    await tx((t) => handOff(t, people.operations!, j, 'operations'));
     await tx((t) => setStage(t, people.operations!, j, 'delivery_order'));
     await tx((t) => handOff(t, people.operations!, j, 'customs'));
     await tx((t) => setStage(t, people.customs!, j, 'released'));

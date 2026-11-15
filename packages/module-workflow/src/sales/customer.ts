@@ -212,7 +212,7 @@ export async function cancelDraft(tx: Tx, actor: Actor, messageId: string): Prom
  * Sent quotation -> awaiting the customer. Sent booking confirmation -> "Booking confirmed".
  */
 export async function afterSent(tx: Tx, actor: Actor, message: { id: string; job_id: string; kind: string; partner_name?: string | null }, now = new Date()): Promise<void> {
-  const dept = ((await tx.query(`SELECT current_department FROM job WHERE id = $1`, [message.job_id])).rows[0]?.current_department ?? 'sales') as 'sales' | 'operations' | 'transport' | 'accounts';
+  const dept = ((await tx.query(`SELECT current_department FROM job WHERE id = $1`, [message.job_id])).rows[0]?.current_department ?? 'sales') as 'sales' | 'documentation' | 'operations' | 'transport' | 'accounts';
   const labels: Record<string, string> = {
     rfq: `Rate request sent to ${message.partner_name ?? 'a partner'}.`, customer_quote: 'Quotation sent to the customer. Waiting for their answer.',
     booking_confirmation: `Booking confirmation sent to ${message.partner_name ?? 'the partner'}.`, document_request: 'Request for the missing documents sent to the customer.',

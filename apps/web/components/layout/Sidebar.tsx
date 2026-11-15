@@ -16,9 +16,10 @@ export function Sidebar({ me, counts, lang }: { me: Me | null; counts: { today: 
   // Each department sees its own workflow. The shipment file (documents, review, alerts) belongs to Operations and Customs;
   // tracking to Operations and Transport. Owners and Managers see every department.
   const depts = me?.departments ?? [];
-  const seesAllDepartments = depts.length > 1;
+  // Everything is shown only to someone who sees all six functions (Owner, Manager, Viewer, or a department that covers every function).
+  const seesAllDepartments = depts.length >= 6;
   const inDept = (...d: string[]) => seesAllDepartments || d.some((x) => depts.includes(x));
-  const fileWork = inDept('operations', 'customs');
+  const fileWork = inDept('documentation', 'operations', 'customs');
   const link = (href: string, label: string, icon: IconName, count?: number) => {
     const current = href === '/shipments' ? path === '/shipments' || path.startsWith('/shipments/') : path.startsWith(href);
     return (
@@ -37,7 +38,7 @@ export function Sidebar({ me, counts, lang }: { me: Me | null; counts: { today: 
       ) : can('shipment.create') && fileWork ? (
         <Link href="/shipments/new" className="button primary block"><Icon name="plus" />New shipment</Link>
       ) : null}
-      {me?.user && depts.length === 1 && <div className="small muted" style={{ paddingInline: 12 }}>{DEPARTMENT_NAME[depts[0]!]}</div>}
+      {me?.user && !seesAllDepartments && depts.length > 0 && <div className="small muted" style={{ paddingInline: 12 }}>{me.user.department_name ?? DEPARTMENT_NAME[depts[0]!]}</div>}
       <div className="side-nav">
         {can('job.view') && link('/jobs', seesAllDepartments ? 'All jobs' : 'My jobs', 'users', counts.jobs)}
         {fileWork && link('/today', 'Today', 'today', counts.today)}

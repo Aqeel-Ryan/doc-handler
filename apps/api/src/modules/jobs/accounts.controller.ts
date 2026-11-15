@@ -27,7 +27,7 @@ export class AccountsController {
 
   private async accountsOnly(req: AuthedRequest) {
     const s = req.session;
-    if (!s || !(s.department === 'accounts' || s.role === 'owner' || s.role === 'manager')) {
+    if (!s || !(s.functions.includes('accounts') || s.role === 'owner' || s.role === 'manager')) {
       await recordDenial(this.deps, req, 'job.view', { reason: 'not_accounts' });
       throw new ForbiddenException('Accounts handles the money of a job.');
     }
@@ -35,7 +35,7 @@ export class AccountsController {
 
   private async view(req: AuthedRequest, id: string) {
     const actor = workflowActor(req);
-    const seen = visibleDepartments({ role: actor.role, department: actor.department });
+    const seen = visibleDepartments({ role: actor.role, functions: actor.functions });
     const job = await withTenant(this.deps.db, req.tenantId, (tx) => getJob(tx, actor, id));
     if (!job || !seen.includes('accounts')) throw new NotFoundException('Not found.');
     const data = await withTenant(this.deps.db, req.tenantId, async (tx) => ({

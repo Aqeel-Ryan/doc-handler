@@ -28,12 +28,13 @@ import { SettingsController } from './modules/settings/settings.controller.ts';
 import { ShipmentsController } from './modules/shipments/shipments.controller.ts';
 import { SystemController } from './modules/system/system.controller.ts';
 import { TeamController } from './modules/team/team.controller.ts';
+import { CompanyDepartmentsController } from './modules/team/company-departments.controller.ts';
 import { TrackingController } from './modules/tracking/tracking.controller.ts';
 
 /** Every controller; apps/api/test/routes.unit.test.ts checks each route declares its permission. */
 export const CONTROLLERS = [
   SystemController, AuthController, HomeController, ShipmentsController, DocumentsController, FindingsController, SettingsController, AuditController,
-  RequirementsController, TeamController, PeopleController, MailDropController, MailboxController, ImapMailboxController, SendController, LifecycleController,
+  RequirementsController, TeamController, CompanyDepartmentsController, PeopleController, MailDropController, MailboxController, ImapMailboxController, SendController, LifecycleController,
   TrackingController, JobsController, SalesController, DepartmentController, TransportController, AccountsController,
 ];
 

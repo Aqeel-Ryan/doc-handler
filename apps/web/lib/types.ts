@@ -92,11 +92,13 @@ export type TariffLookupResult =
 
 /** GET /me: who is signed in and what they may do (the server enforces the same list). */
 export interface Me {
-  user: { id: string; email: string; display_name: string; role: string; department: string | null; shipment_scope: 'all' | 'assigned'; onboarding_done_at: string | null; email_verified_at: string | null; timezone: string | null; tour_hidden_at: string | null } | null;
+  user: { id: string; email: string; display_name: string; role: string; department: string | null; department_id?: string | null; department_name?: string | null; functions?: string[]; shipment_scope: 'all' | 'assigned'; onboarding_done_at: string | null; email_verified_at: string | null; timezone: string | null; tour_hidden_at: string | null } | null;
   service: string | null;
   tenant: { id: string; name: string };
-  /** The departments whose jobs this person may see. */
+  /** The functions (sales, documentation, operations, customs, transport, accounts) whose jobs this person may see. */
   departments: string[];
+  /** An Owner whose company has not yet confirmed its departments is taken through the setup wizard. */
+  setup?: { departments_confirmed: boolean; needs_setup: boolean };
   permissions: string[];
   settings_scope?: 'all' | 'templates' | null;
   sandbox: boolean;

@@ -71,7 +71,7 @@ export class AuthGuard implements CanActivate {
       }
       Object.assign(req, {
         session: s, service: null, sessionToken: cookie, tenantId: s.tenantId, actor: `user:${s.userId}`,
-        principal: { kind: 'user', userId: s.userId, tenantId: s.tenantId, role: s.role, department: s.department } satisfies Principal,
+        principal: { kind: 'user', userId: s.userId, tenantId: s.tenantId, role: s.role, department: s.department, functions: s.functions } satisfies Principal,
       });
       return true;
     }

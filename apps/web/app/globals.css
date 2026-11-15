@@ -781,3 +781,15 @@ details.summary:not([open]) > summary.summary-head { border-block-end: 0; }
 .job-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px 24px; margin: 0; }
 .job-facts dt { font-size: 13px; color: var(--ink-secondary); font-weight: 600; }
 .job-facts dd { margin: 2px 0 0; font-size: 16px; }
+
+/* Company setup: departments as cards, the starting-layout picker, the wizard steps */
+.dept-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 16px; }
+.dept-card { border: 1px solid var(--line, #d9dee5); border-radius: var(--r-card, 12px); padding: 16px; margin: 0; min-inline-size: 0; display: grid; gap: 4px; align-content: start; }
+.dept-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-block-start: 8px; }
+.template-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 12px; }
+.template-card { text-align: start; display: grid; gap: 6px; align-content: start; padding: 16px; border: 2px solid var(--line, #d9dee5); border-radius: var(--r-card, 12px); background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.template-card.on { border-color: var(--accent, #1f5fbf); }
+.template-card ul { margin: 0; padding-inline-start: 18px; }
+.setup-steps { display: flex; flex-wrap: wrap; gap: 8px 20px; list-style: none; padding: 0; margin: 0 0 16px; color: var(--muted, #5b6573); }
+.setup-steps .on { font-weight: 700; color: inherit; }
+.setup-steps .past { opacity: .8; }

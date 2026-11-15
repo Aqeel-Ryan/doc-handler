@@ -44,7 +44,7 @@ export async function compareDueEverywhere(deps: Deps, now = new Date()): Promis
 }
 
 /**
- * One pass over every company's Operations jobs: each shipment file is looked at once (missing documents, documents in order,
+ * One pass over every company's Documentation and Operations jobs: each shipment file is looked at once (missing documents, documents in order,
  * vessel sailed, arrival near) and the job moves or a draft is written. Returns what was done, for the log. Drafts only.
  */
 export async function operationsEverywhere(deps: Deps, now = new Date()): Promise<string[]> {
@@ -52,7 +52,7 @@ export async function operationsEverywhere(deps: Deps, now = new Date()): Promis
   const out: string[] = [];
   for (const t of tenants) {
     const jobs = await withTenant(deps.db, t, async (tx) => (await tx.query(
-      `SELECT id, reference, shipment_id FROM job WHERE status = 'open' AND current_department = 'operations' AND shipment_id IS NOT NULL`)).rows as Array<{ id: string; reference: string; shipment_id: string }>);
+      `SELECT id, reference, shipment_id FROM job WHERE status = 'open' AND current_department IN ('documentation', 'operations') AND shipment_id IS NOT NULL`)).rows as Array<{ id: string; reference: string; shipment_id: string }>);
     for (const j of jobs) {
       try {
         const signals = await queries.fileSignals(deps.db, t, j.shipment_id, deps.rules);

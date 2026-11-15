@@ -25,10 +25,11 @@ export interface Actor {
   label: string;
   userId: string | null;
   role: Role;
-  department: Department | null;
+  /** The functions the person's company department covers (empty for a service login). */
+  functions: readonly Department[];
 }
 
-const asActor = (a: Actor) => ({ role: a.role, department: a.department });
+const asActor = (a: Actor) => ({ role: a.role, functions: a.functions });
 
 /** A job as read from the database: calendar dates as 'YYYY-MM-DD' text (see dateOnly). */
 export function jobRow<T extends { ready_date?: unknown; required_by?: unknown }>(r: T): T {
@@ -234,13 +235,13 @@ export async function handOff(tx: Tx, actor: Actor, id: string, to: Department, 
     throw new WorkflowError('conflict', `Finish “${stageLabel(row.current_department, lastStage(row.current_department))}” before handing this job on.`);
   }
   let shipmentId = row.shipment_id;
-  if (row.current_department === 'sales' && to === 'operations' && !shipmentId) shipmentId = await openShipmentFile(tx, row, actor);
+  if (row.current_department === 'sales' && to === 'documentation' && !shipmentId) shipmentId = await openShipmentFile(tx, row, actor);
   await tx.query(`INSERT INTO job_handoff (tenant_id, job_id, from_department, to_department, handed_by, note) VALUES (app_current_tenant(), $1, $2, $3, $4, $5)`,
     [id, row.current_department, to, actor.label, note?.trim() || null]);
   const job = (await tx.query(
     `UPDATE job SET current_department = $2, stage = $3, shipment_id = $4, assignee_user_id = NULL, updated_at = now() WHERE id = $1 RETURNING *`,
     [id, to, firstStage(to), shipmentId])).rows.map(jobRow)[0] as JobRow;
-  if (row.current_department === 'sales' && to === 'operations') {
+  if (row.current_department === 'sales' && to === 'documentation') {
     await addEvent(tx, id, { department: 'sales', kind: 'job.won', actor: actor.label, summary: 'Job won: the customer confirmed the booking.' });
   }
   const label = `${DEPARTMENT_INFO[row.current_department].short} → ${DEPARTMENT_INFO[to].short}`;

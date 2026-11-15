@@ -36,7 +36,7 @@ beforeAll(async () => {
   T = (await registerCompany(db, { companyName: 'Noor Freight', country: 'QA', ownerName: 'Noor', email: `${randomUUID()}@noor.test`, password: 'a-long-password-1' })).tenantId;
   for (const d of ['sales', 'operations', 'customs', 'transport', 'accounts'] as Department[]) {
     const id: string = await tx((t) => createUser(t, { email: `${d}.${randomUUID().slice(0, 6)}@noor.test`, displayName: d, role: 'staff', department: d, password: 'a-long-password-1' }, 'test'));
-    people[d] = { label: `user:${id}`, userId: id, role: 'staff', department: d };
+    people[d] = { label: `user:${id}`, userId: id, role: 'staff', functions: d === 'operations' ? ['documentation', 'operations'] : [d] };
   }
   await tx((t) => t.query(`UPDATE company_setting SET payment_instructions = 'Bank: QNB, IBAN QA00 TEST'`));
   jobId = (await tx((t) => createJob(t, people.sales!, { customer_name: 'Argus', customer_email: 'sara@argus.example', direction: 'import', mode: 'LCL', origin_country: 'KR', destination_country: 'QA', commodity: 'Brake pads' }))).id;
@@ -48,7 +48,9 @@ beforeAll(async () => {
   await charge('transport', 'receivable', 1008, 'QAR', 'Argus', 't1');
   await charge('transport', 'payable', 900, 'QAR', 'Al Safa Trucking', 't2');
   await tx((t) => setStage(t, people.sales!, jobId, 'booked'));
-  await tx((t) => handOff(t, people.sales!, jobId, 'operations'));
+  await tx((t) => handOff(t, people.sales!, jobId, 'documentation'));
+  await tx((t) => setStage(t, people.operations!, jobId, 'documents'));
+  await tx((t) => handOff(t, people.operations!, jobId, 'operations'));
   await tx((t) => setStage(t, people.operations!, jobId, 'delivery_order'));
   await tx((t) => handOff(t, people.operations!, jobId, 'customs'));
   await tx((t) => setStage(t, people.customs!, jobId, 'released'));

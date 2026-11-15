@@ -41,7 +41,7 @@ beforeAll(async () => {
   T = (await registerCompany(db, { companyName: 'Noor Freight', country: 'QA', ownerName: 'Noor', email: `${randomUUID()}@noor.test`, password: 'a-long-password-1' })).tenantId;
   for (const d of ['sales', 'operations', 'customs', 'transport', 'accounts'] as Department[]) {
     const id: string = await tx((t) => createUser(t, { email: `${d}.${randomUUID().slice(0, 6)}@noor.test`, displayName: d, role: 'staff', department: d, password: 'a-long-password-1' }, 'test'));
-    people[d === 'operations' ? 'ops' : d] = { label: `user:${id}`, userId: id, role: 'staff', department: d };
+    people[d === 'operations' ? 'ops' : d] = { label: `user:${id}`, userId: id, role: 'staff', functions: d === 'operations' ? ['documentation', 'operations'] : [d] };
   }
   jobId = (await tx((t) => createJob(t, people.sales!, { customer_name: 'Argus', customer_email: 'sara@argus.example', direction: 'import', mode: 'LCL', origin_country: 'KR', destination_country: 'QA', commodity: 'Auto parts' }))).id;
   await tx((t) => setStage(t, people.sales!, jobId, 'booked'));
@@ -68,8 +68,8 @@ describe('HS code and duty: Customs owns it', () => {
     expect(await tx((t) => getJob(t, people.accounts!, jobId))).toBeNull();
   });
   it('after the hand-off to Operations: Operations flags a doubtful description; it cannot set the code; Sales sees the flag but cannot change a thing', async () => {
-    await tx((t) => handOff(t, people.sales!, jobId, 'operations'));
-    await expect(tx((t) => setHsCode(t, people.ops!, jobId, { code: '870899000000' }, null))).rejects.toMatchObject({ code: 'invalid', message: expect.stringMatching(/Operations flags/) });
+    await tx((t) => handOff(t, people.sales!, jobId, 'documentation'));
+    await expect(tx((t) => setHsCode(t, people.ops!, jobId, { code: '870899000000' }, null))).rejects.toMatchObject({ code: 'invalid', message: expect.stringMatching(/flag a doubtful/) });
     await expect(tx((t) => flagHs(t, people.ops!, jobId, '  '))).rejects.toMatchObject({ code: 'invalid' });
     const j = await tx((t) => flagHs(t, people.ops!, jobId, 'Invoice says "spare parts" only: which vehicle?'));
     expect(j.hs_flag).toMatch(/which vehicle/);
@@ -127,10 +127,14 @@ describe('Operations: the shipment file watches itself', () => {
     expect((await state()).stage).toBe('file_opened');
   });
 
-  it('every required document in and consistent: the job moves to "Documents in order" by itself', async () => {
-    expect(await tx((t) => operationsTick(t, jobId, COMPLETE, day(11)))).toEqual(['documents in order']);
-    expect((await state()).stage).toBe('documents');
+  it('every required document in and consistent: "Documents in order", and the job passes to Operations by itself', async () => {
+    expect(await tx((t) => operationsTick(t, jobId, COMPLETE, day(11)))).toEqual(['documents in order', 'passed to operations']);
+    expect(await state()).toMatchObject({ current_department: 'operations', stage: 'awaiting_departure' });
     expect((await events('job.stage')).at(-1)!.summary).toMatch(/every required document is in and consistent/);
+    const hand = await tx(async (t) => (await t.query(`SELECT from_department, to_department, handed_by FROM job_handoff WHERE job_id = $1 ORDER BY created_at DESC LIMIT 1`, [jobId])).rows[0]);
+    expect(hand).toMatchObject({ from_department: 'documentation', to_department: 'operations', handed_by: 'service:operations-automation' });
+    // Nothing more to do until the vessel sails.
+    expect(await tx((t) => operationsTick(t, jobId, COMPLETE, day(11)))).toEqual([]);
   });
 
   it('the vessel sails: in transit; arrival near: the arrival notice is drafted; sending it moves the job on', async () => {

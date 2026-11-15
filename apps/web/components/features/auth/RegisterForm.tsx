@@ -27,7 +27,7 @@ export function RegisterForm() {
       const r = await apiFetch('/auth/register', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
       setBusy(false);
       if (!r.ok) return setErr(await errorText(r));
-      router.replace('/team');
+      router.replace('/setup');
       router.refresh();
     }}>
       <label className="field"><span>Company name</span><input className="input" name="company" autoComplete="organization" placeholder="Al Noor Freight WLL" required autoFocus /></label>

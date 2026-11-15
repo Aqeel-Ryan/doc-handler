@@ -38,7 +38,7 @@ beforeAll(async () => {
   const mk = async (role: Role, department: 'sales' | 'operations') => {
     const email = `${department}.${randomUUID().slice(0, 6)}@noor.test`;
     const id: string = await tx((t) => createUser(t, { email, displayName: `${department} person`, role, department, password: 'a-long-password-1' }, 'test'));
-    return { actor: { label: `user:${id}`, userId: id, role, department } as Actor, email, id };
+    return { actor: { label: `user:${id}`, userId: id, role, functions: department === 'operations' ? ['documentation', 'operations'] : [department] } as Actor, email, id };
   };
   const s1 = await mk('staff', 'sales');
   salesPerson = s1.actor;
@@ -188,8 +188,8 @@ describe('the whole Sales flow, from the enquiry email to the hand-off', () => {
     const booking = (await tx((t) => jobMessages(t, jobId))).find((m) => m.kind === 'booking_confirmation')!;
     await markSent(booking.id);
     expect((await tx((t) => getJob(t, salesPerson, jobId)))!.stage).toBe('booked');
-    const r = await tx((t) => handOff(t, salesPerson, jobId, 'operations', 'Booked with Pacific Cargo'));
-    expect(r.job).toMatchObject({ current_department: 'operations', stage: 'file_opened', status: 'open' });
+    const r = await tx((t) => handOff(t, salesPerson, jobId, 'documentation', 'Booked with Pacific Cargo'));
+    expect(r.job).toMatchObject({ current_department: 'documentation', stage: 'file_opened', status: 'open' });
     expect(r.shipmentId).toBeTruthy();
     expect((await tx((t) => listJobs(t, opsPerson))).map((j) => j.id)).toContain(jobId);
     // Operations sees its own timeline, not Sales' cost and margin.
@@ -226,7 +226,7 @@ describe('what the automation will not do', () => {
   it('cannot compare a job that is not collecting quotes, or send a job to Operations before it is booked', async () => {
     const job = await tx(async (t) => (await t.query(`SELECT id FROM job WHERE stage = 'enquiry' LIMIT 1`)).rows[0].id as string);
     await expect(tx((t) => draftCustomerQuote(t, salesPerson, job))).rejects.toMatchObject({ code: 'invalid' });
-    await expect(tx((t) => handOff(t, salesPerson, job, 'operations'))).rejects.toMatchObject({ code: 'conflict' });
+    await expect(tx((t) => handOff(t, salesPerson, job, 'documentation'))).rejects.toMatchObject({ code: 'conflict' });
     await expect(tx((t) => selectQuote(t, salesPerson, job, randomUUID()))).rejects.toBeInstanceOf(WorkflowError);
   });
 });

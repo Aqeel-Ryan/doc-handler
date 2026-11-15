@@ -12,7 +12,7 @@ import { dateOnly, money } from './text.ts';
  */
 
 /** The Sales automation acting on a job; always visible as "service:sales-automation" in the timeline and audit log. */
-export const AUTOMATION: Actor = { label: 'service:sales-automation', userId: null, role: 'staff', department: 'sales' };
+export const AUTOMATION: Actor = { label: 'service:sales-automation', userId: null, role: 'staff', functions: ['sales'] };
 
 export interface SalesSettings { default_margin_pct: number; rfq_wait_hours: number; quote_currency: string; quote_valid_days: number }
 

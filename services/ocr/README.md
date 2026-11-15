@@ -32,4 +32,4 @@ Started by `pnpm dev` (via `pnpm dev:infra`). To start only these:
 | Service         | Port | Engine                                        |
 | --------------- | ---- | --------------------------------------------- |
 | `ocr-tesseract` | 8701 | Tesseract 5 (Debian bookworm) with OSD + ara  |
-| `ocr-paddle`    | 8702 | PaddleOCR 3.7 (PP-OCRv5 det + mobile rec), CPU |
+| `ocr-paddle`    | 8702 | PaddleOCR 3.7 (PP-OCRv5 server det + mobile rec), CPU |

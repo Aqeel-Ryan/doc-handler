@@ -3,10 +3,27 @@
 How a freight forwarder's work is split between departments in MARSA, and how a customer enquiry becomes a booking with as
 little typing as possible. Built on migrations 0026 (departments, jobs), 0027 (Sales), 0028 (HS code, Operations messages), 0029 (customs declaration, charges ledger), 0030 (Transport) and 0031 (Accounts). Package: `@marsa/module-workflow`.
 
+## Company departments (migration 0032)
+
+Every shipment passes through six **functions**: Sales, Documentation, Operations, Customs, Transport, Accounts. A company decides how its
+people are grouped into **departments**: each department covers one or more functions, and every function belongs to exactly one department
+(otherwise jobs would get stuck). Operations, Customs and Documentation can be one team in one company and three in another.
+
+- **New company:** registering sends the Owner to `/setup`: pick a starting layout (every function on its own / five departments with Operations and documentation together / one team for the whole shipment file / one team for everything), adjust names and functions, then invite people (bulk add). Until the Owner confirms, `GET /me` says `setup.needs_setup` and Today redirects to the wizard. The five usual departments exist meanwhile.
+- **Existing company:** migration 0032 gave each its five departments (Operations and documentation = Documentation + Operations), marked them confirmed (no wizard), and put every person in their department. Nothing changes for them; the Owner can edit in Settings > Departments (`/settings/departments`).
+- **People:** one department each (`app_user.company_department_id`). They see and work the jobs of every function it covers (`Principal.functions`). Moving a person, or changing what a department covers, changes what they see at once and resets their shipment scope to the default for those functions. A department with people or open invites cannot be removed.
+- **Adding people:** invite link per person (Team page) or bulk add: lines of `email, department` or a CSV, up to 200; each row succeeds or fails alone. Links are copied by the Owner, never emailed.
+- **API:** `GET/PUT /company/departments` (Owner), `POST /team/invites/bulk`, invites and `PATCH /team/users/:id` take `department_id`. Code: `packages/access/src/company-departments.ts`.
+- **In code, `Department` means a function** (the unit of the job chain). A company's grouping is a "company department" and is never called `Department`.
+
+The chain is now `Sales -> Documentation -> Operations -> Customs / Transport -> Accounts`. Documentation owns the shipment file until the documents are in order
+(steps: Shipment file opened, Documents in order); the automation then passes the job to Operations by itself (steps: Awaiting departure, In transit, Arrival notice issued,
+Delivery order released). The old Review queue is shared by Documentation, Operations and Customs.
+
 ## Who sees what
 
-A company registers itself at `/register` (the person becomes its **Owner**), then invites people on the Team page. A
-**Team member** (role `staff`) must have one **department**; the five come from the reference table:
+A company registers itself at `/register` (the person becomes its **Owner**), sets up its departments, then invites people. A
+**Team member** (role `staff`) must have one **department**. The table shows the usual five (each covers the function of the same name; the default "Operations and documentation" covers Documentation and Operations):
 
 | Department | Owns | Sees by default |
 |---|---|---|
@@ -24,9 +41,9 @@ The older roles (Documentation, Sales manager, Finance, Viewer) keep working; mi
 
 ## The job
 
-One job per customer enquiry, moving `Sales → Operations → Customs / Transport → Accounts`. Each department has its own steps
+One job per customer enquiry, moving `Sales → Documentation → Operations → Customs / Transport → Accounts`. Each department has its own steps
 (`stages.ts`). A person finishes their last step and presses **Hand to …**; going back to the department that passed it on is
-always allowed. Sales → Operations opens the shipment file. Every step, automatic or human, is on the job's timeline
+always allowed. Sales → Documentation opens the shipment file. Every step, automatic or human, is on the job's timeline
 (automatic ones say "Automatic") and in the audit log as `service:sales-automation`.
 
 ## The Sales flow
@@ -69,7 +86,7 @@ The duty estimate is cargo value x the rate the tariff prints, before exemptions
 When Sales hands a booked job over, the shipment file opens. Every minute (and on "Check now") each Operations job is looked at once:
 
 - **Required documents missing** -> a request to the customer is drafted; a reminder 2 days after the last send or reply, up to 3 times, then a note to call.
-- **Everything in and consistent** (no missing, nothing to review, no blocking problem) -> the job moves to "Documents in order" by itself.
+- **Everything in and consistent** (no missing, nothing to review, no blocking problem) -> "Documents in order", and the job passes to Operations ("Awaiting departure") by itself.
 - **Vessel has sailed** -> "In transit". **Arrival within 3 days** -> the arrival notice is drafted; sending it moves the job on.
 - Customers' replies with attachments are filed on the shipment by the ordinary mail path (the job reference is the shipment reference), read and checked.
 

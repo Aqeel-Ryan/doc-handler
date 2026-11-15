@@ -65,8 +65,8 @@ export async function handleInboundMail(db: Db, tenantId: string, mail: MailText
     if (REF.test(mail.subject) || chain.length) return { kind: 'ignored' }; // part of some other conversation: not a new enquiry
 
     // 2. A fresh enquiry? Only from outsiders, only into a mailbox that belongs to Sales (or an Owner / Manager).
-    const owner = (await tx.query(`SELECT role, department FROM app_user WHERE id = $1 AND status = 'active'`, [ctx.mailbox.userId])).rows[0];
-    if (!owner || !(owner.department === 'sales' || ['owner', 'manager'].includes(owner.role))) return { kind: 'ignored' };
+    const owner = (await tx.query(`SELECT u.role, u.department, d.functions FROM app_user u LEFT JOIN company_department d ON d.tenant_id = u.tenant_id AND d.id = u.company_department_id WHERE u.id = $1 AND u.status = 'active'`, [ctx.mailbox.userId])).rows[0];
+    if (!owner || !((owner.functions ?? [owner.department]).includes('sales') || ['owner', 'manager'].includes(owner.role))) return { kind: 'ignored' };
     const insider = (await tx.query(
       `SELECT 1 FROM app_user WHERE email = $1 UNION SELECT 1 FROM freight_partner WHERE $1 = ANY (emails) LIMIT 1`, [from])).rows[0];
     if (insider) return { kind: 'ignored' };
@@ -137,7 +137,7 @@ async function handleReply(
   }
   if (msg.kind === 'document_request' || msg.kind === 'arrival_notice') {
     // The reply's attachments are filed on the shipment by the ordinary mail path (the job reference is the shipment reference).
-    await addEvent(tx, job.id, { department: 'operations', kind: `${msg.kind}.reply`, actor: AUTOMATION.label, summary: msg.kind === 'document_request' ? 'The customer replied to the request for documents. Anything attached is filed on the shipment and read.' : 'The customer replied to the arrival notice. Please read their email.' });
+    await addEvent(tx, job.id, { department: msg.kind === 'document_request' ? 'documentation' : 'operations', kind: `${msg.kind}.reply`, actor: AUTOMATION.label, summary: msg.kind === 'document_request' ? 'The customer replied to the request for documents. Anything attached is filed on the shipment and read.' : 'The customer replied to the arrival notice. Please read their email.' });
     return { kind: 'booking_reply', jobId: job.id };
   }
   await addEvent(tx, job.id, { department: 'sales', kind: 'booking.reply', actor: AUTOMATION.label, summary: `${msg.partner_name ?? 'The partner'} replied to the booking confirmation. Please read their email.` });

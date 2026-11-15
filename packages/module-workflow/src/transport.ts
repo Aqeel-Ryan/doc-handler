@@ -16,7 +16,7 @@ import { companyName, companyZone, fmtDeadline, loadLine, rankFor, salesSettings
  * Nothing here sends: a person sends every message.
  */
 
-export const TRANSPORT_AUTOMATION: Actor = { label: 'service:transport-automation', userId: null, role: 'staff', department: 'transport' };
+export const TRANSPORT_AUTOMATION: Actor = { label: 'service:transport-automation', userId: null, role: 'staff', functions: ['transport'] };
 export const HAULAGE_WAIT_HOURS = 24;
 export const DELIVERY_CHASE_DAYS = 2;
 export const MAX_DELIVERY_CHASES = 3;

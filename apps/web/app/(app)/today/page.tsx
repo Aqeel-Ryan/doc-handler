@@ -22,7 +22,9 @@ export default async function TodayPage() {
   const me = await getMe();
   // Today is the shipment-file overview: Operations and Customs (and Owners / Managers). Other departments work from their jobs.
   const depts = me?.departments ?? [];
-  if (me?.user && depts.length <= 1 && !depts.some((d) => d === 'operations' || d === 'customs')) redirect('/jobs');
+  // A new company's Owner first says how the company is organised.
+  if (me?.setup?.needs_setup) redirect('/setup');
+  if (me?.user && depts.length < 6 && !depts.some((d) => d === 'documentation' || d === 'operations' || d === 'customs')) redirect('/jobs');
   const h = await api<HomeData>('/home');
   const can = (p: string) => !!me?.permissions.includes(p);
   // First visit: people who can create shipments get the guided first shipment (skippable, reopenable).

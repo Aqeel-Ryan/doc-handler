@@ -45,7 +45,7 @@ export class SalesController {
   /** The partner database belongs to Sales (and the Owner and Managers, who see every department). */
   private async salesOnly(req: AuthedRequest) {
     const s = req.session;
-    if (!s || !(s.department === 'sales' || s.role === 'owner' || s.role === 'manager')) {
+    if (!s || !(s.functions.includes('sales') || s.role === 'owner' || s.role === 'manager')) {
       await recordDenial(this.deps, req, 'partner.manage', { reason: 'not_sales' });
       throw new ForbiddenException('The freight partners are managed by Sales.');
     }

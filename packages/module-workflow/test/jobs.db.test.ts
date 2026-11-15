@@ -12,7 +12,7 @@ let db: Db;
 let A: string;
 let B: string;
 
-const actor = (role: Role, department: Department | null, id: string = randomUUID()): Actor => ({ label: `user:${id}`, userId: id, role, department });
+const actor = (role: Role, department: Department | null, id: string = randomUUID()): Actor => ({ label: `user:${id}`, userId: id, role, functions: department === "operations" ? ["documentation", "operations"] : department ? [department] : [] });
 const tx = <T>(tenant: string, fn: Parameters<typeof withTenant<T>>[2]) => withTenant(db, tenant, fn);
 
 async function tenantOf(email: string): Promise<string> {
@@ -92,12 +92,12 @@ describe('each department sees only its own workflow', () => {
     expect(await tx(A, (t) => listJobs(t, actor('staff', null)))).toEqual([]);
   });
 
-  it('cannot hand on before the department’s last step; then hands to Operations and opens the shipment file', async () => {
-    await expect(tx(A, (t) => handOff(t, sales, jobId, 'operations'))).rejects.toMatchObject({ code: 'conflict' });
+  it('cannot hand on before the department’s last step; then hands to Documentation and opens the shipment file', async () => {
+    await expect(tx(A, (t) => handOff(t, sales, jobId, 'documentation'))).rejects.toMatchObject({ code: 'conflict' });
     await expect(tx(A, (t) => handOff(t, sales, jobId, 'accounts'))).rejects.toMatchObject({ code: 'invalid' });
     await tx(A, (t) => setStage(t, sales, jobId, 'booked'));
-    const r = await tx(A, (t) => handOff(t, sales, jobId, 'operations', 'Booked with MSC, sailing 20 Nov'));
-    expect(r.job.current_department).toBe('operations');
+    const r = await tx(A, (t) => handOff(t, sales, jobId, 'documentation', 'Booked with MSC, sailing 20 Nov'));
+    expect(r.job.current_department).toBe('documentation');
     expect(r.job.stage).toBe('file_opened');
     expect(r.job.status).toBe('open'); // Sales' win is on the timeline; the job stays open until Accounts closes it
     expect(r.shipmentId).toBeTruthy();
@@ -118,9 +118,9 @@ describe('each department sees only its own workflow', () => {
     expect(await tx(A, (t) => getJob(t, accounts, jobId))).toBeNull();
   });
 
-  it('Operations works it and can return it to Sales; forward targets are limited', async () => {
+  it('Documentation works it and can return it to Sales; forward targets are limited', async () => {
     const d = await tx(A, (t) => getJob(t, ops, jobId));
-    expect(d?.can_hand_to.sort()).toEqual(['customs', 'sales', 'transport']);
+    expect(d?.can_hand_to.sort()).toEqual(['operations', 'sales']);
     await expect(tx(A, (t) => handOff(t, ops, jobId, 'accounts'))).rejects.toMatchObject({ code: 'invalid' });
     await tx(A, (t) => setStage(t, ops, jobId, 'documents'));
     const back = await tx(A, (t) => handOff(t, ops, jobId, 'sales', 'Customer changed the consignee'));
@@ -129,7 +129,7 @@ describe('each department sees only its own workflow', () => {
 
   it('one email makes one job, however often it is read', async () => {
     const mailId = randomUUID();
-    const bot: Actor = { label: 'service:mail-worker', userId: null, role: 'staff', department: 'sales' };
+    const bot: Actor = { label: 'service:mail-worker', userId: null, role: 'staff', functions: ['sales'] };
     await tx(A, (t) => createJob(t, bot, enquiry, { source: 'email', sourceMailId: mailId }));
     await expect(tx(A, (t) => createJob(t, bot, enquiry, { source: 'email', sourceMailId: mailId }))).rejects.toMatchObject({ code: 'conflict' });
   });

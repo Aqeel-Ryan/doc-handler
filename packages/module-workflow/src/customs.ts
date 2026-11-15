@@ -34,7 +34,7 @@ export async function setHsCode(
   if (a.cargoCurrency && !/^[A-Za-z]{3}$/.test(a.cargoCurrency)) throw new WorkflowError('invalid', 'The currency is a 3-letter code such as USD.');
   const job = jobRow(await lockJob(tx, actor, jobId));
   const dept = job.current_department;
-  if (dept !== 'sales' && dept !== 'customs') throw new WorkflowError('invalid', dept === 'operations' ? 'Operations flags a doubtful description; Customs sets the code.' : 'The HS code is set by Customs (Sales may enter a provisional one).');
+  if (dept !== 'sales' && dept !== 'customs') throw new WorkflowError('invalid', dept === 'operations' || dept === 'documentation' ? 'Documentation and Operations flag a doubtful description; Customs sets the code.' : 'The HS code is set by Customs (Sales may enter a provisional one).');
   if (job.status !== 'open') throw new WorkflowError('conflict', 'This job is closed.');
   if (dept === 'sales' && job.hs_status === 'confirmed') throw new WorkflowError('conflict', 'Customs has already confirmed this code.');
   const status = dept === 'customs' ? 'confirmed' : 'provisional';
@@ -47,12 +47,12 @@ export async function setHsCode(
   return row;
 }
 
-/** Operations tells Customs the cargo description is missing or doubtful. Everyone who can see the job sees the flag. */
+/** Documentation or Operations tells Customs the cargo description is missing or doubtful. Everyone who can see the job sees the flag. */
 export async function flagHs(tx: Tx, actor: Actor, jobId: string, note: string): Promise<JobRow> {
   const text = note.trim();
   if (!text) throw new WorkflowError('invalid', 'Say what is missing or doubtful.');
   const job = jobRow(await lockJob(tx, actor, jobId));
-  if (job.current_department !== 'operations') throw new WorkflowError('invalid', 'Only Operations flags the cargo description, while it has the job.');
+  if (job.current_department !== 'operations' && job.current_department !== 'documentation') throw new WorkflowError('invalid', 'Only Documentation and Operations flag the cargo description, while they have the job.');
   const row = jobRow((await tx.query(`UPDATE job SET hs_flag = $2, updated_at = now() WHERE id = $1 RETURNING *`, [jobId, text.slice(0, 500)])).rows[0] as JobRow);
   await addEvent(tx, jobId, { department: null, kind: 'hs.flagged', actor: actor.label, summary: `Flagged for Customs: ${text.slice(0, 200)}` });
   await audit(tx, { actor: actor.label, action: 'job.hs_flagged', entity: 'job', entityId: jobId, data: { note: text.slice(0, 200) } });

@@ -28,14 +28,14 @@ export interface SalesView {
 
 export async function salesView(tx: Tx, actor: Actor, jobId: string, now = new Date()): Promise<SalesView> {
   const found = (await tx.query(`SELECT * FROM job WHERE id = $1`, [jobId])).rows[0] as JobRow | undefined;
-  if (!found || !visibleDepartments({ role: actor.role, department: actor.department }).includes('sales')) throw new WorkflowError('not_found', 'Not found.');
+  if (!found || !visibleDepartments({ role: actor.role, functions: actor.functions }).includes('sales')) throw new WorkflowError('not_found', 'Not found.');
   const job = jobRow(found);
   const [settings, allMessages, customerQuote, rank] = [await salesSettings(tx), await jobMessages(tx, jobId), await latestCustomerQuote(tx, jobId), await rankFor(tx, job, now)];
   const messages = allMessages.filter((m) => m.kind === 'rfq' || m.kind === 'customer_quote' || m.kind === 'booking_confirmation'); // the Operations messages are Operations'
   const drafted = new Set(messages.filter((m) => m.kind === 'rfq').map((m) => m.partner_id));
   const onRoute = job.current_department === 'sales' && !job.selected_quote_id ? (await matchPartners(tx, job)).filter((p) => !drafted.has(p.id)).map((p) => p.name) : [];
   return {
-    stage: job.stage, can_work: job.status === 'open' && mayWorkIn({ role: actor.role, department: actor.department }, 'sales') && job.current_department === 'sales',
+    stage: job.stage, can_work: job.status === 'open' && mayWorkIn({ role: actor.role, functions: actor.functions }, 'sales') && job.current_department === 'sales',
     deadline: job.rfq_deadline, settings, partners_on_route: onRoute,
     messages: messages.map((m) => ({ ...m, content_hash: jobMessageHash(m) })),
     quotes: rank.ranked.map((r) => ({
