@@ -107,7 +107,7 @@ export function connectorFor(deps: Deps, provider: string, cfgs: ProviderConfigs
  * provider's connector. Google and Outlook mailboxes are skipped while their provider is not set up.
  */
 export async function syncAllMailboxes(deps: Deps, cfgs: ProviderConfigs, hooks: SyncHooks = {}) {
-  const rows = (await deps.db.query(`SELECT mailbox_id, tenant_id FROM mailbox_registry`)).rows;
+  const rows = (await deps.db.query(`SELECT r.mailbox_id, r.tenant_id FROM mailbox_registry r JOIN tenant_directory d ON d.tenant_id = r.tenant_id WHERE d.status = 'active'`)).rows;
   const out = [];
   for (const r of rows) {
     const provider = await withoutViewer(() => withTenant(deps.db, r.tenant_id, async (tx) =>

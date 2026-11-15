@@ -70,6 +70,8 @@ export async function signIn(db: Db, email: string, password: string, meta: { ip
     throw new AuthError('locked', `Too many attempts. Try again in ${LOCK_MINUTES} minutes.`);
   }
   const ok = await verify(c.password_hash, password).catch(() => false);
+  const co = (await db.query(`SELECT status FROM tenant_directory WHERE tenant_id = $1`, [c.tenant_id])).rows[0]?.status ?? 'active';
+  if (ok && co !== 'active') throw new AuthError('forbidden', co === 'suspended' ? 'This company account is suspended. Contact the MARSA team.' : 'This company account has been closed. Contact the MARSA team if that is a mistake.');
   if (!ok || c.status !== 'active') {
     const failed = c.failed_count + 1;
     const lock = failed >= LOCK_AFTER_FAILURES;
@@ -112,6 +114,7 @@ export async function sessionUser(db: Db, token: string, now = new Date()): Prom
      WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > $2 AND last_seen_at > $2::timestamptz - make_interval(hours => $3)
      RETURNING id, csrf_hash, user_id, tenant_id`, [sha256(token), now, SESSION_IDLE_HOURS])).rows[0];
   if (!s) return null;
+  if (((await db.query(`SELECT status FROM tenant_directory WHERE tenant_id = $1`, [s.tenant_id])).rows[0]?.status ?? 'active') !== 'active') return null;
   const u = await withTenant(db, s.tenant_id, async (tx) => (await tx.query(
     `SELECT u.id, u.role, u.department, u.shipment_scope, u.email, u.display_name, u.email_verified_at, u.onboarding_done_at, u.timezone, u.tour_hidden_at, u.status,
             u.company_department_id, d.name AS department_name, d.functions AS department_functions
@@ -257,6 +260,7 @@ export async function inviteInfo(db: Db, token: string, now = new Date()) {
   if (!t || t.revoked_at) throw new AuthError('not_found', 'This invite link is not valid.');
   if (t.used_at) throw new AuthError('used', 'This invite link was already used.');
   if (new Date(t.expires_at) <= now) throw new AuthError('expired', 'This invite link has expired. Ask your Owner for a new one.');
+  if (((await db.query(`SELECT status FROM tenant_directory WHERE tenant_id = $1`, [t.tenant_id])).rows[0]?.status ?? 'active') !== 'active') throw new AuthError('not_found', 'This invite link is not valid.');
   const tenant = await withTenant(db, t.tenant_id, async (tx) => (await tx.query(`SELECT name FROM tenant LIMIT 1`)).rows[0]?.name ?? '');
   return { email: t.email as string, role: t.role as Role, department: (isDepartment(t.department) ? t.department : null) as Department | null, departmentId: (t.company_department_id ?? null) as string | null, departmentName: (t.department_name ?? null) as string | null, tenantId: t.tenant_id as string, tenantName: tenant as string };
 }
@@ -284,7 +288,7 @@ export interface ServicePrincipal { id: string | null; name: string; tenantId: s
 /** A bearer token: a service_account row (rotatable by the Owner) or a legacy API_TOKENS entry. */
 export async function serviceFromToken(db: Db, token: string, env: NodeJS.ProcessEnv = process.env): Promise<ServicePrincipal | null> {
   if (!token) return null;
-  const row = (await db.query(`SELECT id, name, tenant_id, permissions FROM service_account WHERE token_hash = $1 AND revoked_at IS NULL`, [sha256(token)])).rows[0];
+  const row = (await db.query(`SELECT s.id, s.name, s.tenant_id, s.permissions FROM service_account s LEFT JOIN tenant_directory d ON d.tenant_id = s.tenant_id WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND coalesce(d.status, 'active') = 'active'`, [sha256(token)])).rows[0];
   if (row) return { id: row.id, name: row.name, tenantId: row.tenant_id, permissions: row.permissions };
   const presented = sha256(token);
   const legacy = (env.API_TOKENS ?? '').split(',').filter(Boolean);

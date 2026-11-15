@@ -23,7 +23,7 @@ export const GAVE_UP_MESSAGE = 'MARSA tried to read this document several times 
  * twice). Still waiting after that: it moves to "Needs a person to check" with a review item, and is audited.
  */
 export async function requeueWaitingDocuments(deps: Deps, olderThanMinutes = 10, maxAttempts = DEFAULT_MAX_READ_ATTEMPTS): Promise<{ queued: number; toPerson: number }> {
-  const tenants = (await deps.db.query<{ tenant_id: string }>(`SELECT tenant_id FROM tenant_directory`)).rows;
+  const tenants = (await deps.db.query<{ tenant_id: string }>(`SELECT tenant_id FROM tenant_directory WHERE status = 'active'`)).rows;
   let queued = 0;
   let toPerson = 0;
   for (const { tenant_id: tenantId } of tenants) {

@@ -63,3 +63,4 @@ export async function withoutTenant<T>(db: Db, fn: (tx: Tx) => Promise<T>): Prom
     client.release();
   }
 }
+export { purgeTenantData } from './purge-tenant.ts';

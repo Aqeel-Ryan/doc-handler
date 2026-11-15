@@ -18,6 +18,8 @@
     "db:seed": "tsx tools/scripts/seed.ts",
     "db:seed:demo": "tsx tools/scripts/seed-demo.ts",
     "db:reset": "tsx tools/scripts/db-reset.ts",
+    "operator:create": "tsx tools/scripts/operator-create.ts",
+    "companies:purge": "tsx tools/scripts/purge-closed.ts",
     "purge": "tsx tools/scripts/purge.ts",
     "docs:fields": "tsx tools/scripts/gen-document-fields.ts",
     "details:labels": "tsx tools/scripts/other-detail-labels.ts",

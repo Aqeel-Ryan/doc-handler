@@ -66,7 +66,8 @@ export async function updateUser(tx: Tx, id: string, patch: UserPatch, actor: st
   const vals: unknown[] = [id];
   const want: Record<string, unknown> = { role: patch.role, shipment_scope: scope, status: patch.status };
   if (changesDept) { want.company_department_id = finalDeptId; want.department = picked?.functions[0] ?? null; }
-  for (const k of ['role', 'department', 'company_department_id', 'shipment_scope', 'status']) {
+  if (patch.status && patch.status !== before.status) want.deactivated_reason = patch.status === 'deactivated' ? 'owner' : null;
+  for (const k of ['role', 'department', 'company_department_id', 'shipment_scope', 'status', 'deactivated_reason']) {
     if (want[k] !== undefined && want[k] !== before[k]) { vals.push(want[k]); sets.push(`${k} = $${vals.length}`); }
   }
   if (!sets.length) return before;

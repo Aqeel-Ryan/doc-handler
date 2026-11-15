@@ -1,0 +1,128 @@
+import { Body, Controller, ForbiddenException, Get, HttpCode, HttpException, Inject, NotFoundException, Param, ParseUUIDPipe, Post, Req, Res, UnauthorizedException } from '@nestjs/common';
+import type { Response } from 'express';
+import { z } from 'zod';
+import {
+  AuthError, companyDetail, listCompanies, operatorSession, operatorSetCompany, operatorSetUserStatus, operatorSignIn, operatorSignOut, RETENTION_DAYS, sameHash, sha256,
+  type OperatorSession,
+} from '@marsa/access';
+import type { Deps } from '@marsa/module-consistency';
+import { DEPS, RateLimiter, readCookie } from '../../common/auth.guard.ts';
+import { authHttpError, messagesOnly, parse } from '../../common/http.ts';
+import { Public } from '../../common/permission.guard.ts';
+
+/**
+ * The platform operator (the app owner) is not a person of any company: own sign-in, own session cookie, own audit trail. The company
+ * guard lets /operator/* through (auth.guard.ts PUBLIC) and this controller checks the operator session itself on every call, with
+ * the CSRF token on every change. Operators are created from the command line (pnpm operator:create), never here.
+ */
+const PROD = () => process.env.NODE_ENV === 'production';
+export const OPERATOR_COOKIE = () => (PROD() ? '__Host-marsa_operator' : 'marsa_operator');
+export const OPERATOR_CSRF_COOKIE = () => (PROD() ? '__Host-marsa_operator_csrf' : 'marsa_operator_csrf');
+const signInLimit = new RateLimiter(10, 10 * 60_000);
+
+const SignIn = z.object({ email: z.string().trim().max(200), password: z.string().max(200) }).strict();
+const Reason = z.object({ reason: z.string().max(500) }).strict();
+
+type Rq = { headers: Record<string, string | string[] | undefined>; method: string; ip?: string };
+
+@Public()
+@Controller('operator')
+export class OperatorController {
+  constructor(@Inject(DEPS) private readonly deps: Deps) {}
+
+  private async operator(req: Rq, change: boolean): Promise<OperatorSession> {
+    const token = readCookie(req, OPERATOR_COOKIE());
+    const op = token ? await operatorSession(this.deps.db, token, this.deps.now()) : null;
+    if (!op) throw new UnauthorizedException('Please sign in.');
+    if (change && !sameHash(sha256(String(req.headers['x-csrf-token'] ?? '')), op.csrfHash)) throw new ForbiddenException('Your page is out of date. Reload it and try again.');
+    return op;
+  }
+
+  @Post('sign-in')
+  @HttpCode(200)
+  async signIn(@Req() req: Rq, @Res({ passthrough: true }) res: Response, @Body() body: unknown) {
+    if (!signInLimit.allow(`ip:${req.ip}`)) throw new HttpException('Too many attempts from here. Wait a few minutes and try again.', 429);
+    const b = parse(SignIn, body, messagesOnly);
+    try {
+      const s = await operatorSignIn(this.deps.db, b.email, b.password, { ip: req.ip ?? null, now: this.deps.now() });
+      const secure = PROD() || process.env.COOKIE_INSECURE_DEV !== '1';
+      const base = { secure, sameSite: 'lax' as const, path: '/', expires: s.expiresAt };
+      res.cookie(OPERATOR_COOKIE(), s.sessionToken, { ...base, httpOnly: true });
+      res.cookie(OPERATOR_CSRF_COOKIE(), s.csrfToken, { ...base, httpOnly: false });
+      return { ok: true };
+    } catch (e) {
+      authHttpError(e);
+    }
+  }
+
+  @Post('sign-out')
+  @HttpCode(200)
+  async signOut(@Req() req: Rq, @Res({ passthrough: true }) res: Response) {
+    const token = readCookie(req, OPERATOR_COOKIE());
+    if (token) await operatorSignOut(this.deps.db, token);
+    const secure = PROD() || process.env.COOKIE_INSECURE_DEV !== '1';
+    for (const n of [OPERATOR_COOKIE(), OPERATOR_CSRF_COOKIE()]) res.clearCookie(n, { path: '/', secure, sameSite: 'lax' });
+    return { ok: true };
+  }
+
+  @Get('me')
+  async me(@Req() req: Rq) {
+    const op = await this.operator(req, false);
+    return { email: op.email, display_name: op.displayName, retention_days: RETENTION_DAYS };
+  }
+
+  @Get('companies')
+  async companies(@Req() req: Rq) {
+    await this.operator(req, false);
+    return (await listCompanies(this.deps.db)).map((c) => ({
+      id: c.tenantId, name: c.name, status: c.status, status_reason: c.statusReason, purge_after: c.purgeAfter, created_at: c.createdAt, people: c.people, owners: c.owners,
+    }));
+  }
+
+  @Get('companies/:id')
+  async company(@Req() req: Rq, @Param('id', ParseUUIDPipe) id: string) {
+    await this.operator(req, false);
+    const d = await companyDetail(this.deps.db, id);
+    if (!d) throw new NotFoundException();
+    return { company: d.company, users: d.users, trail: d.trail, retention_days: RETENTION_DAYS };
+  }
+
+  private async companyAction(req: Rq, id: string, action: 'suspend' | 'close' | 'reopen', body: unknown) {
+    const op = await this.operator(req, true);
+    const b = parse(Reason, body, messagesOnly);
+    try {
+      await operatorSetCompany(this.deps.db, op, id, action, b.reason);
+      return { ok: true };
+    } catch (e) {
+      if (e instanceof AuthError && e.code === 'not_found') throw new NotFoundException(e.message);
+      authHttpError(e);
+    }
+  }
+
+  @Post('companies/:id/suspend') @HttpCode(200)
+  suspend(@Req() req: Rq, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) { return this.companyAction(req, id, 'suspend', body); }
+
+  @Post('companies/:id/close') @HttpCode(200)
+  close(@Req() req: Rq, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) { return this.companyAction(req, id, 'close', body); }
+
+  @Post('companies/:id/reopen') @HttpCode(200)
+  reopen(@Req() req: Rq, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) { return this.companyAction(req, id, 'reopen', body); }
+
+  private async userAction(req: Rq, id: string, userId: string, active: boolean, body: unknown) {
+    const op = await this.operator(req, true);
+    const b = parse(Reason, body, messagesOnly);
+    try {
+      await operatorSetUserStatus(this.deps.db, op, id, userId, active, b.reason);
+      return { ok: true };
+    } catch (e) {
+      if (e instanceof AuthError && e.code === 'not_found') throw new NotFoundException(e.message);
+      authHttpError(e);
+    }
+  }
+
+  @Post('companies/:id/users/:userId/deactivate') @HttpCode(200)
+  deactivate(@Req() req: Rq, @Param('id', ParseUUIDPipe) id: string, @Param('userId', ParseUUIDPipe) userId: string, @Body() body: unknown) { return this.userAction(req, id, userId, false, body); }
+
+  @Post('companies/:id/users/:userId/reactivate') @HttpCode(200)
+  reactivate(@Req() req: Rq, @Param('id', ParseUUIDPipe) id: string, @Param('userId', ParseUUIDPipe) userId: string, @Body() body: unknown) { return this.userAction(req, id, userId, true, body); }
+}

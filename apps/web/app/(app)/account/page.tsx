@@ -4,6 +4,7 @@ import type { MailStatus } from '@/lib/types';
 import { PasswordChange, SignOutEverywhere } from '@/components/features/account/PasswordChange';
 import { ROLE_NAME } from '@/lib/roles';
 import { Card } from '@/components/ui';
+import { CloseCompany, LeaveCompany } from '@/components/features/account/LeaveCompany';
 
 export default async function AccountPage() {
   const me = await getMe();
@@ -39,6 +40,20 @@ export default async function AccountPage() {
           <p className="secondary">Signs you out on every phone and computer, including this one.</p>
           <SignOutEverywhere />
         </Card>
+        {u && (
+          <Card className="card-pad" id="leave">
+            <h2 className="card-title">Delete my account</h2>
+            <p className="secondary">Closes your account and signs you out everywhere. What you did stays in the company&apos;s records, and an Owner can bring you back.</p>
+            <LeaveCompany onlyOwnerHint={u.role === 'owner'} />
+          </Card>
+        )}
+        {u?.role === 'owner' && (
+          <Card className="card-pad" id="close">
+            <h2 className="card-title">Close the company</h2>
+            <p className="secondary">Closes {me?.tenant.name} for everyone: all accounts are deactivated and nobody can sign in. The data is kept for 30 days in case this was a mistake, then permanently deleted. Contact the MARSA team within 30 days to reopen it.</p>
+            <CloseCompany company={me!.tenant.name} />
+          </Card>
+        )}
       </div>
     </>
   );

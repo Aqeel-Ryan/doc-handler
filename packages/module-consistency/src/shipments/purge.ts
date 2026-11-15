@@ -211,7 +211,7 @@ export async function purgeDeletedDue(deps: Deps, tenantId: string, actor = 'sys
 
 /** Every company (the worker's daily pass). */
 export async function purgeDeletedDueEverywhere(deps: Deps) {
-  const tenants = (await deps.db.query<{ tenant_id: string }>(`SELECT tenant_id FROM tenant_directory`)).rows;
+  const tenants = (await deps.db.query<{ tenant_id: string }>(`SELECT tenant_id FROM tenant_directory WHERE status = 'active'`)).rows;
   const all: Array<{ ok: boolean; reference: string; error?: string }> = [];
   for (const { tenant_id } of tenants) all.push(...(await purgeDeletedDue(deps, tenant_id)));
   return all;

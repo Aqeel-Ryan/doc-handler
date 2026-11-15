@@ -37,7 +37,7 @@ export function mailHooks(deps: Deps, reader: JsonReader | null, log: (m: string
 
 /** One pass over every company: compare the jobs whose deadline has passed. Returns how many were compared. */
 export async function compareDueEverywhere(deps: Deps, now = new Date()): Promise<number> {
-  const tenants = await withoutTenant(deps.db, async (tx) => (await tx.query(`SELECT tenant_id FROM tenant_directory`)).rows.map((r) => r.tenant_id as string));
+  const tenants = await withoutTenant(deps.db, async (tx) => (await tx.query(`SELECT tenant_id FROM tenant_directory WHERE status = 'active'`)).rows.map((r) => r.tenant_id as string));
   let n = 0;
   for (const t of tenants) n += (await compareDueJobs(deps.db, t, now)).length;
   return n;
@@ -48,7 +48,7 @@ export async function compareDueEverywhere(deps: Deps, now = new Date()): Promis
  * vessel sailed, arrival near) and the job moves or a draft is written. Returns what was done, for the log. Drafts only.
  */
 export async function operationsEverywhere(deps: Deps, now = new Date()): Promise<string[]> {
-  const tenants = await withoutTenant(deps.db, async (tx) => (await tx.query(`SELECT tenant_id FROM tenant_directory`)).rows.map((r) => r.tenant_id as string));
+  const tenants = await withoutTenant(deps.db, async (tx) => (await tx.query(`SELECT tenant_id FROM tenant_directory WHERE status = 'active'`)).rows.map((r) => r.tenant_id as string));
   const out: string[] = [];
   for (const t of tenants) {
     const jobs = await withTenant(deps.db, t, async (tx) => (await tx.query(
@@ -69,7 +69,7 @@ export async function operationsEverywhere(deps: Deps, now = new Date()): Promis
 
 /** The same for Customs jobs: the declaration worksheet is refreshed and checked, and the last free day watched. Prepares and warns; never files. */
 export async function customsEverywhere(deps: Deps, now = new Date()): Promise<string[]> {
-  const tenants = await withoutTenant(deps.db, async (tx) => (await tx.query(`SELECT tenant_id FROM tenant_directory`)).rows.map((r) => r.tenant_id as string));
+  const tenants = await withoutTenant(deps.db, async (tx) => (await tx.query(`SELECT tenant_id FROM tenant_directory WHERE status = 'active'`)).rows.map((r) => r.tenant_id as string));
   const out: string[] = [];
   for (const t of tenants) {
     const jobs = await withTenant(deps.db, t, async (tx) => (await tx.query(
@@ -92,7 +92,7 @@ export async function customsEverywhere(deps: Deps, now = new Date()): Promise<s
 
 /** And Transport: ask for the delivery address, ask the hauliers, compare their prices, watch the appointment and the empty container's return. Drafts only. */
 export async function transportEverywhere(deps: Deps, now = new Date()): Promise<string[]> {
-  const tenants = await withoutTenant(deps.db, async (tx) => (await tx.query(`SELECT tenant_id FROM tenant_directory`)).rows.map((r) => r.tenant_id as string));
+  const tenants = await withoutTenant(deps.db, async (tx) => (await tx.query(`SELECT tenant_id FROM tenant_directory WHERE status = 'active'`)).rows.map((r) => r.tenant_id as string));
   const out: string[] = [];
   for (const t of tenants) {
     const jobs = await withTenant(deps.db, t, async (tx) => (await tx.query(`SELECT id, reference FROM job WHERE status = 'open' AND current_department = 'transport'`)).rows as Array<{ id: string; reference: string }>);
@@ -110,7 +110,7 @@ export async function transportEverywhere(deps: Deps, now = new Date()): Promise
 
 /** And Accounts: draft the invoice from the ledger, watch it, draft payment reminders after the due date, and close a job that is paid and settled. Drafts only. */
 export async function accountsEverywhere(deps: Deps, now = new Date()): Promise<string[]> {
-  const tenants = await withoutTenant(deps.db, async (tx) => (await tx.query(`SELECT tenant_id FROM tenant_directory`)).rows.map((r) => r.tenant_id as string));
+  const tenants = await withoutTenant(deps.db, async (tx) => (await tx.query(`SELECT tenant_id FROM tenant_directory WHERE status = 'active'`)).rows.map((r) => r.tenant_id as string));
   const out: string[] = [];
   for (const t of tenants) {
     const jobs = await withTenant(deps.db, t, async (tx) => (await tx.query(`SELECT id, reference FROM job WHERE status = 'open' AND current_department = 'accounts'`)).rows as Array<{ id: string; reference: string }>);
