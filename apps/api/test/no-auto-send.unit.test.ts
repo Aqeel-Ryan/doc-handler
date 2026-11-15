@@ -118,7 +118,7 @@ describe('no code path from the draft generator or any scheduler can send', () =
   });
 
   it('Outlook: the Graph calls that send exist only in the send door, built only by the Send route; reading Outlook stays GET-only', () => {
-    expect(all.filter((f) => /\/me\/messages\/\$\{[^}]*\}\/send/.test(text.get(f)!)).map(rel)).toEqual(['packages/mail/src/send-door.ts']);
+    expect(all.filter((f) => /\/me\/sendMail/.test(text.get(f)!)).map(rel)).toEqual(['packages/mail/src/send-door.ts']);
     expect(all.filter((f) => /new OutlookSender\(/.test(text.get(f)!)).map(rel)).toEqual(['apps/api/src/modules/send/send.controller.ts']);
     expect([...reachable('apps/worker/src/main.ts')].map(rel)).not.toContain('packages/mail/src/send-door.ts');
     const reading = text.get(path.join(root, 'packages/mail/src/microsoft.ts'))!;

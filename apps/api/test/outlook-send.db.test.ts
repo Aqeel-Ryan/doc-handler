@@ -60,8 +60,8 @@ describe('Outlook sending', () => {
     expect(fake.sent[0]!.raw).toMatch(new RegExp(`^To: ${owner.email}$`, 'm'));
     expect(fake.sent[0]!.raw).not.toContain(`hanriver${run}`);
     expect(fake.sent[0]!.raw).toMatch(/^From: /m);
-    // Only the two sending calls ever wrote to the mailbox.
-    expect(fake.forbiddenWrites().map((x) => x.path.replace(/\/[^/]+\/send$/, '/:id/send'))).toEqual(['/v1.0/me/messages', '/v1.0/me/messages/:id/send']);
+    // Only one call ever wrote to the mailbox: sendMail, which needs just the Mail.Send consent (creating a message would need Mail.ReadWrite).
+    expect(fake.forbiddenWrites().map((x) => x.path)).toEqual(['/v1.0/me/sendMail']);
     const row = await withTenant(db, T, async (tx) => (await tx.query(`SELECT status, rfc_message_id, thread_id FROM job_message WHERE id = $1`, [m.id])).rows[0]);
     expect(row).toMatchObject({ status: 'sent', rfc_message_id: fake.sent[0]!.internetMessageId, thread_id: fake.sent[0]!.conversationId });
     expect((await send(m)).status).toBe(409); // never twice

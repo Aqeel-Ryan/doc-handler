@@ -293,7 +293,7 @@ export class SendController {
       } catch (e) {
         await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => outbound.markFailed(tx, id, e instanceof ReconnectNeeded ? 'reconnect needed' : 'send failed')));
         if (e instanceof ReconnectNeeded) {
-          await withTenant(this.deps.db, req.tenantId, (tx) => outbound.markReconnectNeeded(tx, mb.id));
+          await withTenant(this.deps.db, req.tenantId, (tx) => outbound.markReconnectNeeded(tx, mb.id, e instanceof Error ? e.message.slice(0, 300) : undefined));
           throw new ConflictException('Microsoft asked you to sign in again. Reconnect your mailbox, then send.');
         }
         throw new HttpException('The message was not sent: Microsoft did not accept it. Nothing was sent twice.', 502);
@@ -313,7 +313,7 @@ export class SendController {
     } catch (e) {
       await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => outbound.markFailed(tx, id, e instanceof ReconnectNeeded ? 'reconnect needed' : 'send failed')));
       if (e instanceof ReconnectNeeded) {
-        await withTenant(this.deps.db, req.tenantId, (tx) => outbound.markReconnectNeeded(tx, mb.id));
+        await withTenant(this.deps.db, req.tenantId, (tx) => outbound.markReconnectNeeded(tx, mb.id, e instanceof Error ? e.message.slice(0, 300) : undefined));
         throw new ConflictException('Google asked you to sign in again. Reconnect your mailbox, then send.');
       }
       throw new HttpException('The message was not sent: Google did not accept it. Nothing was sent twice.', 502);
@@ -418,7 +418,7 @@ export class SendController {
       const auth = e instanceof ReconnectNeeded || (e instanceof MailProblem && e.kind === 'auth');
       await fail(auth ? 'reconnect needed' : 'send failed');
       if (auth) {
-        await withTenant(this.deps.db, req.tenantId, (tx) => (e instanceof MailProblem ? outbound.markReconnectNeeded(tx, mb.id, e.message) : outbound.markReconnectNeeded(tx, mb.id)));
+        await withTenant(this.deps.db, req.tenantId, (tx) => (e instanceof MailProblem ? outbound.markReconnectNeeded(tx, mb.id, e.message) : outbound.markReconnectNeeded(tx, mb.id, e instanceof Error ? e.message.slice(0, 300) : undefined)));
         throw new ConflictException('Your mail provider asked you to sign in again. Reconnect your mailbox, then send.');
       }
       throw new HttpException('The message was not sent: your mail provider did not accept it. Nothing was sent twice.', 502);
