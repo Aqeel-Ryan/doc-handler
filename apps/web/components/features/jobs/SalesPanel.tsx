@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { apiFetch, errorText } from '@/lib/client';
 import type { SalesMessage, SalesViewData } from '@/lib/types';
 import { fmtInZone } from '@/lib/format';
@@ -21,6 +21,10 @@ export function SalesPanel({ jobId, v }: { jobId: string; v: SalesViewData }) {
   const [err, setErr] = useState<string | null>(null);
   const [margin, setMargin] = useState(String(v.customer_quote?.margin_pct ?? v.settings.default_margin_pct));
   const [open, setOpen] = useState<string | null>(null);
+  // An editor on a message that is no longer a draft (it was just sent, or discarded elsewhere) can do nothing: close it.
+  useEffect(() => {
+    if (open && !v.messages.some((m) => m.id === open && (m.status === 'draft' || m.status === 'failed'))) setOpen(null);
+  }, [v.messages, open]);
 
   async function call(key: string, path: string, body?: unknown, method = 'POST') {
     setBusy(key);
@@ -134,6 +138,8 @@ export function MessageList({ messages, canWork, open, setOpen, call, busy, canS
   messages: SalesMessage[]; canWork: boolean; open: string | null; setOpen: (id: string | null) => void;
   call: (key: string, path: string, body?: unknown, method?: string) => Promise<unknown>; busy: string | null; canSend: boolean;
 }) {
+  // The editor holds edits that are not saved yet. Send sends what is SAVED, so it waits until they are saved or closed.
+  const [dirty, setDirty] = useState<string | null>(null);
   return (
     <ul className="people-list" style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: 12 }}>
       {messages.map((m) => (
@@ -146,13 +152,14 @@ export function MessageList({ messages, canWork, open, setOpen, call, busy, canS
               {m.status === 'sending' && <StatusPill tone="wait">Sending…</StatusPill>}
               {(m.status === 'draft' || m.status === 'failed') && canWork && (
                 <>
-                  <button className="button" onClick={() => setOpen(open === m.id ? null : m.id)}>{open === m.id ? 'Close' : 'Read and edit'}</button>
-                  <button className="button primary" disabled={!!busy || !canSend} onClick={() => call(`send-${m.id}`, `/job-messages/${m.id}/send`, { content_hash: m.content_hash })}>{busy === `send-${m.id}` ? 'Sending…' : 'Send'}</button>
+                  <button className="button" onClick={() => { if (open === m.id) setDirty(null); setOpen(open === m.id ? null : m.id); }}>{open === m.id ? 'Close' : 'Read and edit'}</button>
+                  <button className="button primary" disabled={!!busy || !canSend || dirty === m.id} title={dirty === m.id ? 'You have changes that are not saved. Save them first, or close without saving.' : undefined} onClick={() => call(`send-${m.id}`, `/job-messages/${m.id}/send`, { content_hash: m.content_hash })}>{busy === `send-${m.id}` ? 'Sending…' : 'Send'}</button>
                 </>
               )}
             </span>
           </div>
-          {open === m.id && <DraftEditor m={m} onDone={() => setOpen(null)} call={call} busy={busy} />}
+          {dirty === m.id && open === m.id && <p className="small muted" style={{ margin: '8px 0 0' }}>You have changes that are not saved. Save them to send the edited version.</p>}
+          {open === m.id && (m.status === 'draft' || m.status === 'failed') && <DraftEditor m={m} onDone={() => { setDirty(null); setOpen(null); }} onDirty={(d) => setDirty(d ? m.id : null)} call={call} busy={busy} />}
           {open !== m.id && m.status === 'draft' && <pre className="small" style={{ whiteSpace: 'pre-wrap', margin: '8px 0 0', color: 'var(--ink-secondary)', fontFamily: 'inherit', maxBlockSize: 120, overflow: 'hidden' }}>{m.subject}</pre>}
         </li>
       ))}
@@ -160,10 +167,12 @@ export function MessageList({ messages, canWork, open, setOpen, call, busy, canS
   );
 }
 
-export function DraftEditor({ m, onDone, call, busy }: { m: SalesMessage; onDone: () => void; call: (key: string, path: string, body?: unknown, method?: string) => Promise<unknown>; busy: string | null }) {
+export function DraftEditor({ m, onDone, onDirty, call, busy }: { m: SalesMessage; onDone: () => void; onDirty?: (dirty: boolean) => void; call: (key: string, path: string, body?: unknown, method?: string) => Promise<unknown>; busy: string | null }) {
   const [to, setTo] = useState(m.to_addrs.join(', '));
   const [subject, setSubject] = useState(m.subject);
   const [body, setBody] = useState(m.body);
+  const changed = to !== m.to_addrs.join(', ') || subject !== m.subject || body !== m.body;
+  useEffect(() => { onDirty?.(changed); return () => onDirty?.(false); }, [changed]);
   return (
     <div className="form-stack" style={{ marginBlockStart: 12, maxInlineSize: 'none' }}>
       <label className="field"><span>To</span><input className="input" value={to} onChange={(e) => setTo(e.target.value)} /></label>
