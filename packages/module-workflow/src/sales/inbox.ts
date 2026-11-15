@@ -1,14 +1,16 @@
 import { createHash } from 'node:crypto';
 import { withTenant, type Db } from '@marsa/db';
-import { addEvent, createJob, jobRow, WorkflowError, type JobRow } from '../jobs.ts';
+import { addEvent, createJob, jobRow, WorkflowError, type Actor, type JobRow } from '../jobs.ts';
 import { closeHaulage, TRANSPORT_AUTOMATION } from '../transport.ts';
 import { acceptCustomerQuote, readReply, rejectCustomerQuote, type Reply } from './customer.ts';
 import { readEnquiry, type EnquiryContext, type ReadEnquiry } from './enquiry.ts';
-import { applyAnswers, assessAndAsk, draftStatusReply, proposeAmendment } from './followups.ts';
+import { applyAnswers, assessAndAsk, draftStatusReply, proposeAmendment, proposeFromRead } from './followups.ts';
 import { classifyInbound, documentNames, findJobLinks, type InboundKind, type JobLink } from './inbound.ts';
 import { extractIds } from './identifiers.ts';
 import { loadPortIndex, type JsonReader, type MailText } from './ports.ts';
 import { isForwardSubject, isReplySubject, readQuote, stripQuoted } from './quotes.ts';
+import { parseForward } from './forward.ts';
+import { closeTriage, createTriage, loadOpenTriage, mightBeEnquiry } from './triage.ts';
 import { pauseForCancellation } from './pause.ts';
 import { AUTOMATION, closeSourcing, recordPartnerReply, startSourcing } from './sourcing.ts';
 
@@ -33,7 +35,8 @@ export type InboundOutcome =
   | { kind: 'customer_reply'; jobId: string; reply: Reply | null }
   | { kind: 'booking_reply'; jobId: string }
   | { kind: 'answers'; jobId: string; set: string[]; stillOpen: number; drafted: number }
-  | { kind: 'linked'; jobId: string; as: InboundKind | 'needs_review'; detail: string; also?: InboundKind[] };
+  | { kind: 'linked'; jobId: string; as: InboundKind | 'needs_review'; detail: string; also?: InboundKind[] }
+  | { kind: 'triage'; triageId: string | null; why: string };
 
 export interface InboundContext {
   reader: JsonReader | null;
@@ -62,14 +65,26 @@ function freshOf(mail: MailText): MailText {
 /** What to read for details: the new text, and the subject only when it is not a reply's (a reply repeats the first mail's subject, with its old route). */
 const readable = (fresh: MailText): MailText => (isReplySubject(fresh.subject) ? { ...fresh, subject: '' } : fresh);
 
+const FORWARD_PREFIX = /^\s*(?:fwd?|wg|tr|إعادة توجيه)\s*:\s*/i;
+
+/** Who a sender is to us: our own staff (who forward enquiries), a freight partner (never an enquiry), or an outsider. */
+async function senderKind(tx: Tx, addr: string): Promise<'staff' | 'partner' | null> {
+  if ((await tx.query(`SELECT 1 FROM freight_partner WHERE $1 = ANY (emails) LIMIT 1`, [addr])).rows[0]) return 'partner';
+  if ((await tx.query(`SELECT 1 FROM app_user WHERE lower(email) = $1 AND status = 'active' LIMIT 1`, [addr])).rows[0]) return 'staff';
+  return null;
+}
+
 export async function handleInboundMail(db: Db, tenantId: string, mail: MailText, ctx: InboundContext): Promise<InboundOutcome> {
   const from = mail.from?.toLowerCase() ?? null;
-  if (!from || from === ctx.mailbox.address.toLowerCase()) return { kind: 'ignored' };
+  const me = ctx.mailbox.address.toLowerCase();
+  const forwardish = isForwardSubject(mail.subject) || parseForward(mail.body) !== null;
+  // A salesperson forwarding an enquiry to their OWN inbox (from and to are the same mailbox) is not "our own mail".
+  const selfForward = from === me && forwardish && mail.to.length > 0 && mail.to.every((a) => a.toLowerCase() === me);
+  if (!from || (from === me && !selfForward)) return { kind: 'ignored' };
   return withTenant(db, tenantId, async (tx) => {
     // The mail's ancestry, nearest parent first (In-Reply-To, then References newest to oldest).
     const chain = [...new Set([...mail.inReplyTo, ...[...mail.references].reverse()].map(hashId))];
     const mailHash = hashId(mailKey(mail));
-    const fresh = freshOf(mail);
 
     // 1. Is it the answer to something we sent? By the reply chain first, then by the job reference and who sent it.
     let msg = chain.length ? (await tx.query(
@@ -87,49 +102,89 @@ export async function handleInboundMail(db: Db, tenantId: string, mail: MailText
     }
     if (msg) return handleReply(tx, msg, mail, mailHash, from, ctx);
 
-    // 2. Does it belong to a job we already have? Then it is never a second job (unless it is plainly a NEW shipment on an old thread).
-    if ((await tx.query(`SELECT 1 FROM job_mail WHERE message_id_hash = $1`, [mailHash])).rows[0]) return { kind: 'ignored' }; // already read
-    const ids = extractIds(`${mail.subject}\n${fresh.body}`); // the quoted history is not searched: an old job's numbers would link the wrong job
-    const links = await findJobLinks(tx, from, chain, ids);
-    if (links.length) return handleLinked(tx, links, mail, fresh, mailHash, from, ctx);
-    if (REF.test(mail.subject) || chain.length) return { kind: 'ignored' }; // part of some other conversation: not a new enquiry
+    // Read once already (linked to a job, or put in front of a person)?
+    if ((await tx.query(`SELECT 1 FROM job_mail WHERE message_id_hash = $1 UNION SELECT 1 FROM inbound_triage WHERE mail_hash = $1`, [mailHash])).rows[0]) return { kind: 'ignored' };
 
-    // 3. A fresh enquiry? Only from outsiders, only into a mailbox that belongs to Sales (or an Owner / Manager), and only when it is addressed to us.
-    const owner = (await tx.query(`SELECT u.role, u.department, d.functions FROM app_user u LEFT JOIN company_department d ON d.tenant_id = u.tenant_id AND d.id = u.company_department_id WHERE u.id = $1 AND u.status = 'active'`, [ctx.mailbox.userId])).rows[0];
-    if (!owner || !((owner.functions ?? [owner.department]).includes('sales') || ['owner', 'manager'].includes(owner.role))) return { kind: 'ignored' };
-    // A thread between other people that merely COPIES this mailbox is not an enquiry to us. (Mail to a shared alias that delivers here has the alias in To, not us: that is fine.)
-    const me = ctx.mailbox.address.toLowerCase();
-    if ((mail.cc ?? []).some((a) => a.toLowerCase() === me) && !mail.to.some((a) => a.toLowerCase() === me)) return { kind: 'ignored' };
-    const insider = (await tx.query(
-      `SELECT 1 FROM app_user WHERE email = $1 UNION SELECT 1 FROM freight_partner WHERE $1 = ANY (emails) LIMIT 1`, [from])).rows[0];
-    if (insider) return { kind: 'ignored' };
-    const ectx = await enquiryContext(tx, ctx);
-    const enquiry = await readEnquiry(readable(fresh), ectx);
-    if (!enquiry) return { kind: 'ignored' };
-    return openEnquiry(tx, mail, mailHash, from, enquiry, ctx, null);
+    // 2. Our own people. A freight partner's mail is never an enquiry. A staff member forwarding something to the Sales mailbox is passing on a CUSTOMER's mail:
+    //    it is read as the original customer's, not the forwarder's. Anything else from staff is internal and not for this flow.
+    const inside = selfForward ? 'staff' : await senderKind(tx, from);
+    if (inside === 'partner') return { kind: 'ignored' };
+    if (inside === 'staff') return forwardish ? handleStaffForward(tx, mail, mailHash, from, ctx) : { kind: 'ignored' };
+
+    return customerMail(tx, mail, mailHash, from, chain, ctx);
   });
 }
 
-/** A new job from an enquiry. `related` is the old job whose thread it arrived on, when it did. */
-async function openEnquiry(tx: Tx, mail: MailText, mailHash: string, from: string, enquiry: ReadEnquiry, ctx: InboundContext, related: JobRow | null): Promise<InboundOutcome> {
+/** The steps for a mail from an outsider (or, for a forward, the original customer's mail): link it, or make it a new enquiry, or put it in front of a person. */
+async function customerMail(tx: Tx, mail: MailText, mailHash: string, from: string | null, chain: string[], ctx: InboundContext, forwardedBy: string | null = null): Promise<InboundOutcome> {
+  const fresh = freshOf(mail);
+  // 2. Does it belong to a job we already have? Then it is never a second job (unless it is plainly a NEW shipment on an old thread).
+  const ids = extractIds(`${mail.subject}\n${fresh.body}`); // the quoted history is not searched: an old job's numbers would link the wrong job
+  const links = await findJobLinks(tx, from, chain, ids, extractIds(fresh.body));
+  if (links.length) return handleLinked(tx, links, mail, fresh, mailHash, from ?? '', ctx);
+  if (!forwardedBy && (REF.test(mail.subject) || chain.length)) return { kind: 'ignored' }; // part of some other conversation: not a new enquiry
+
+  // 3. A fresh enquiry? Only into a mailbox that belongs to Sales (or an Owner / Manager), and only when addressed to it.
+  const owner = (await tx.query(`SELECT u.role, u.department, d.functions FROM app_user u LEFT JOIN company_department d ON d.tenant_id = u.tenant_id AND d.id = u.company_department_id WHERE u.id = $1 AND u.status = 'active'`, [ctx.mailbox.userId])).rows[0];
+  if (!owner || !((owner.functions ?? [owner.department]).includes('sales') || ['owner', 'manager'].includes(owner.role))) return { kind: 'ignored' };
+  // A thread between other people that merely COPIES this mailbox is not an enquiry to us. (Mail to a shared alias that delivers here has the alias in To, not us: that is fine.)
+  const me = ctx.mailbox.address.toLowerCase();
+  if (!forwardedBy && (mail.cc ?? []).some((a) => a.toLowerCase() === me) && !mail.to.some((a) => a.toLowerCase() === me)) return { kind: 'ignored' };
+  const ectx = await enquiryContext(tx, ctx);
+  const enquiry = await readEnquiry(readable(fresh), ectx);
+  if (enquiry) return openEnquiry(tx, sourceOf(mail, mailHash, from), enquiry, ctx, null, forwardedBy);
+
+  // Nothing the rules could read. With a language model its "not an enquiry" stands; without one (Arabic, say) this could be a real enquiry that would
+  // otherwise vanish, so a person looks at it. A staff forward always lands in front of a person.
+  const why = forwardedBy ? `Forwarded by ${forwardedBy}, but it could not be read as an enquiry.` : ctx.reader ? null : mightBeEnquiry(readable(fresh), ectx.ports);
+  if (!why) return { kind: 'ignored' };
+  const id = await createTriage(tx, { kind: forwardedBy ? 'forwarded' : 'unreadable', mailHash, from, subject: mail.subject, receivedAt: mail.date, reason: why, data: { from_name: mail.fromName ?? null, uuid: mailUuid(mail), forwarded_by: forwardedBy } });
+  return { kind: 'triage', triageId: id, why };
+}
+
+/** What a mail needs to become a job later: who it is from, its subject, a stable id (never its text). */
+interface MailSource { uuid: string; hash: string; subject: string; from: string | null; fromName?: string | null; unverified?: boolean; note?: string | null }
+const sourceOf = (mail: MailText, hash: string, from: string | null): MailSource => ({ uuid: mailUuid(mail), hash, subject: mail.subject, from, fromName: mail.fromName, unverified: mail.senderUnverified, note: mail.senderNote });
+
+/**
+ * A salesperson forwarding a mail to the Sales mailbox. The original sender, subject and text are taken from inside the forward, and the mail is
+ * handled as the CUSTOMER's, flagged as unverified (the forward hides whether it was genuine). When the original cannot be read it goes to a person.
+ */
+async function handleStaffForward(tx: Tx, mail: MailText, mailHash: string, staff: string, ctx: InboundContext): Promise<InboundOutcome> {
+  const fwd = parseForward(mail.body);
+  const original: MailText = fwd
+    ? { ...mail, from: fwd.from, fromName: fwd.fromName, subject: fwd.subject ?? mail.subject.replace(FORWARD_PREFIX, ''), body: fwd.body || mail.body, inReplyTo: [], references: [] }
+    // No header block (a forward from WhatsApp, or pasted text): the forwarder's text is all there is, and the customer is not known.
+    : { ...mail, from: null, fromName: null, subject: mail.subject.replace(FORWARD_PREFIX, ''), inReplyTo: [], references: [] };
+  const me = ctx.mailbox.address.toLowerCase();
+  if (original.from && (original.from === me || original.from === staff || (await senderKind(tx, original.from)))) return { kind: 'ignored' }; // our own or a partner's mail, passed along
+  original.senderUnverified = true;
+  original.senderNote = `it was forwarded by ${staff}, so the customer's address could not be checked`;
+  return customerMail(tx, original, mailHash, original.from, [], ctx, staff);
+}
+
+/** A new job from an enquiry. `related` is the old job whose thread it arrived on, when it did; `forwardedBy` the colleague who passed it on. */
+async function openEnquiry(tx: Tx, src: MailSource, enquiry: ReadEnquiry, ctx: InboundContext, related: JobRow | null, forwardedBy: string | null = null): Promise<InboundOutcome> {
   const { confidence, read_by, ambiguities, assumptions, customer_ref, ids: quoted, ...fields } = enquiry;
   let job: JobRow;
   try {
     job = await createJob(tx, AUTOMATION, {
       ...fields,
-      details: { from, subject: mail.subject.slice(0, 200), read_by, confidence, ids: quoted, customer_ref, open_questions: { ambiguities, assumptions }, ...(related ? { related_job: related.reference } : {}) },
-    }, { source: 'email', sourceMailId: mailUuid(mail), now: ctx.now });
+      details: { from: src.from, subject: src.subject.slice(0, 200), read_by, confidence, ids: quoted, customer_ref, open_questions: { ambiguities, assumptions }, ...(related ? { related_job: related.reference } : {}), ...(forwardedBy ? { forwarded_by: forwardedBy } : {}) },
+    }, { source: 'email', sourceMailId: src.uuid, now: ctx.now });
   } catch (e) {
     if (e instanceof WorkflowError && e.code === 'conflict') return { kind: 'ignored' }; // this mail already made its job
     throw e;
   }
-  await recordMail(tx, job.id, mailHash, 'enquiry', 'new_enquiry', from, related ? 'new shipment on an old thread' : 'new enquiry');
+  await recordMail(tx, job.id, src.hash, 'enquiry', 'new_enquiry', src.from, related ? 'new shipment on an old thread' : forwardedBy ? 'forwarded by staff' : 'new enquiry');
   if (related) {
     await addEvent(tx, job.id, { department: 'sales', kind: 'enquiry.on_old_thread', actor: AUTOMATION.label, summary: `This enquiry arrived on the conversation of ${related.reference}, but it asks for a new shipment, so it is a new job. ${related.reference} was not changed.` });
     await addEvent(tx, related.id, { department: related.current_department, kind: 'enquiry.on_old_thread', actor: AUTOMATION.label, summary: `A new enquiry arrived on this job's conversation and was opened as ${job.reference}. Nothing on this job was changed.` });
   }
-  if (mail.senderUnverified) {
-    await addEvent(tx, job.id, { department: 'sales', kind: 'inbound.sender_unverified', actor: AUTOMATION.label, summary: `Check the sender before you send anything to ${from}: ${mail.senderNote ?? 'the sender could not be verified'}.` });
+  if (forwardedBy) {
+    await addEvent(tx, job.id, { department: 'sales', kind: 'inbound.forwarded', actor: AUTOMATION.label, summary: `Opened from a mail forwarded by ${forwardedBy}. The customer (${src.from ?? 'address not found in the forward'}) was read from the forwarded message: check the address before you send anything to them.` });
+  } else if (src.unverified) {
+    await addEvent(tx, job.id, { department: 'sales', kind: 'inbound.sender_unverified', actor: AUTOMATION.label, summary: `Check the sender before you send anything to ${src.from ?? 'them'}: ${src.note ?? 'the sender could not be verified'}.` });
   }
   // The same customer sending the same shipment again: keep the enquiry (never lose one) but hold the partners, who must not be asked twice.
   const twin = await likelyDuplicate(tx, job, customer_ref, ctx.now);
@@ -187,14 +242,30 @@ async function recordMail(tx: Tx, jobId: string, mailHash: string, role: 'enquir
     [mailHash, jobId, role, classified, from, linkedBy]);
 }
 
-/** Does this mail, on the conversation of an existing job, really ask for a NEW shipment? Then it opens a new job instead of amending the old one. */
-async function asksForNewShipment(job: JobRow, fresh: MailText, ectx: EnquiryContext): Promise<ReadEnquiry | null> {
-  const e = await readEnquiry(readable(fresh), ectx);
-  if (!e || !e.origin_country || !e.destination_country) return null; // a change names one thing; a new shipment states a whole route
-  const closed = job.status !== 'open';
-  const handledElsewhere = job.current_department !== 'sales' || job.stage === 'booked'; // already booked or in motion: another full enquiry is another shipment
-  const routeDiffers = e.origin_country !== job.origin_country || e.destination_country !== job.destination_country;
-  return closed || handledElsewhere || routeDiffers ? e : null;
+const CHANGE_CUE = /\b(chang(?:e|ed|ing)|amend(?:ed|ment)?|revis(?:e|ed)|correct(?:ion|ed)?|instead of|rather than|not .{1,30} but|switch(?:ed)? (?:to|the)|move(?:d)? (?:it )?to|update(?:d)? (?:the )?(?:destination|port|route|pod|pol))\b|تغيير|تعديل|بدلاً من/i;
+const NEW_CUE = /\b(new (?:order|shipment|enquiry|inquiry|booking|job|consignment)|another (?:order|shipment|container|consignment)|(?:a )?second (?:order|shipment)|additional (?:order|shipment)|separate (?:order|shipment)|one more (?:shipment|order)|also (?:need|require|want|looking for) (?:a )?(?:quote|quotation|rates?)|next (?:shipment|order))\b|شحنة جديدة|طلب جديد|شحنة أخرى/i;
+const same = (a: unknown, b: unknown) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase();
+
+/**
+ * "Change the discharge port to Jebel Ali" and "please also quote Busan to Jebel Ali" can both state a route, and they are not the same thing.
+ * A mail on a job's thread that reads as a whole enquiry is judged by what it SAYS about itself, never by the route alone:
+ *   - it says it is new ("new order", "another shipment") and not a change      -> a NEW shipment
+ *   - it says it is a change ("change", "instead of", "amend") and not new       -> a change to THIS job (even a full route, even on a booked job)
+ *   - neither word, or both: the same route is a change; a different route with different goods is new; a different route with the same or no
+ *     goods named could be either (a reroute, or a second shipment): a PERSON decides, nothing is guessed.
+ * A closed job cannot be changed, so a full enquiry on its thread is new unless it says it is a change.
+ */
+export function newOrChange(job: JobRow, text: string, e: ReadEnquiry): 'new' | 'change' | 'unclear' {
+  const change = CHANGE_CUE.test(text);
+  const fresh = NEW_CUE.test(text);
+  if (fresh && !change) return 'new';
+  if (change && !fresh) return job.status === 'open' ? 'change' : 'new';
+  const routeDiffers = !same(e.origin_country, job.origin_country) || !same(e.destination_country, job.destination_country);
+  if (!routeDiffers) return job.status === 'open' ? 'change' : 'new';
+  if (job.status !== 'open') return 'new';
+  const cargoDiffers = !!(e.commodity && job.commodity && !same(e.commodity, job.commodity));
+  if (cargoDiffers) return 'new';
+  return 'unclear';
 }
 
 /**
@@ -223,12 +294,25 @@ async function handleLinked(tx: Tx, links: JobLink[], mail: MailText, fresh: Mai
   const dept = job.current_department;
   const ectx = await enquiryContext(tx, ctx);
 
-  // A new shipment on an old thread (or on a job that is already closed, booked or in motion) is a new job, not an amendment.
-  const fullEnquiry = await asksForNewShipment(job, fresh, ectx);
-  if (fullEnquiry) {
-    const out = await openEnquiry(tx, mail, mailHash, from, fullEnquiry, ctx, job);
-    if (out.kind === 'enquiry') return { kind: 'linked', jobId: out.jobId, as: 'other', detail: `new job ${out.reference} opened (it asks for a new shipment)` };
-    return out;
+  // A whole enquiry on a job's thread is either a NEW shipment or a CHANGE to this job (a reroute states a route too): told apart by what it says,
+  // and a person decides when it is unclear.
+  const asEnquiry = await readEnquiry(readable(fresh), ectx);
+  if (asEnquiry && asEnquiry.origin_country && asEnquiry.destination_country) {
+    const verdict = newOrChange(job, `${readable(fresh).subject}\n${readable(fresh).body}`, asEnquiry);
+    if (verdict === 'new') {
+      const out = await openEnquiry(tx, sourceOf(mail, mailHash, from), asEnquiry, ctx, job);
+      if (out.kind === 'enquiry') return { kind: 'linked', jobId: out.jobId, as: 'other', detail: `new job ${out.reference} opened (it asks for a new shipment)` };
+      return out;
+    }
+    if (verdict === 'unclear') {
+      const id = await createTriage(tx, {
+        kind: 'new_or_change', mailHash, from, subject: mail.subject, receivedAt: mail.date, jobId: job.id,
+        reason: `A mail from ${from} on the conversation of ${job.reference} states the route ${asEnquiry.origin_port ?? asEnquiry.origin_country} → ${asEnquiry.destination_port ?? asEnquiry.destination_country}, which differs from the job's. It could be a change of route or a second shipment.`,
+        data: { enquiry: asEnquiry, from_name: mail.fromName ?? null, uuid: mailUuid(mail), via: top.via },
+      });
+      return { kind: 'triage', triageId: id, why: 'new shipment or change of route: a person decides' };
+    }
+    // 'change': carried on below as an amendment.
   }
 
   const intents = await classifyInbound(readable(fresh), ctx.reader);
@@ -355,4 +439,42 @@ export async function compareDueJobs(db: Db, tenantId: string, now = new Date())
     });
   }
   return done;
+}
+
+// ── a person decides what to do with a mail the automation put in front of them ──
+
+/** The fields of an enquiry reading that can change a job (never the customer's own name or address). */
+const jobFieldsOf = (e: Record<string, unknown>) => Object.fromEntries(Object.entries(e).filter(([k, v]) => v != null && (TRACKED_FIELDS as readonly string[]).includes(k)));
+const TRACKED_FIELDS = ['mode', 'origin_country', 'origin_port', 'destination_country', 'destination_port', 'commodity', 'container_type', 'container_count', 'weight_kg', 'volume_cbm', 'incoterm', 'ready_date', 'required_by'] as const;
+
+/**
+ * Sales's answer to a triage item. dismiss: not for us. make_job: a job from the sender, to fill in by hand (nothing of the mail's text is kept).
+ * as_new / as_change (a mail on a job's thread that could be either): open a new job from what was read, or propose it as a change to the job.
+ */
+export async function resolveTriage(tx: Tx, actor: Actor, id: string, action: 'dismiss' | 'make_job' | 'as_new' | 'as_change', now = new Date()): Promise<{ jobId: string | null }> {
+  const t = await loadOpenTriage(tx, actor, id);
+  const data = t.data as Record<string, unknown>;
+  if (action === 'dismiss') { await closeTriage(tx, actor, id, 'dismissed'); return { jobId: null }; }
+  if (action === 'make_job') {
+    if (t.kind === 'new_or_change') throw new WorkflowError('invalid', 'Say whether it is a new shipment or a change.');
+    const job = await createJob(tx, actor, { customer_email: t.from_addr, customer_name: (data.from_name as string | null) ?? undefined, details: { from: t.from_addr, subject: (t.subject ?? '').slice(0, 200), from_triage: t.kind, ...(data.forwarded_by ? { forwarded_by: data.forwarded_by } : {}) } }, { source: 'email', sourceMailId: data.uuid as string, now });
+    await recordMail(tx, job.id, t.mail_hash, 'enquiry', 'triaged', t.from_addr, 'a person made a job from it');
+    await addEvent(tx, job.id, { department: 'sales', kind: 'inbound.from_triage', actor: actor.label, summary: `Opened by ${actor.label.replace(/^user:/, 'a person')} from a mail MARSA could not read (“${t.subject ?? ''}” from ${t.from_addr ?? 'an unknown sender'}). Fill in the details from the mail, then prepare the rate requests.` });
+    await closeTriage(tx, actor, id, 'resolved', job.id);
+    return { jobId: job.id };
+  }
+  if (t.kind !== 'new_or_change' || !t.job_id) throw new WorkflowError('invalid', 'This is not a question of new shipment or change.');
+  const enquiry = data.enquiry as ReadEnquiry;
+  const job = jobRow((await tx.query(`SELECT * FROM job WHERE id = $1`, [t.job_id])).rows[0] as JobRow);
+  if (action === 'as_new') {
+    const out = await openEnquiry(tx, { uuid: data.uuid as string, hash: t.mail_hash, subject: t.subject ?? '', from: t.from_addr, fromName: data.from_name as string | null }, enquiry, { reader: null, now, mailbox: { address: '', userId: '' } }, job);
+    const jobId = out.kind === 'enquiry' ? out.jobId : null;
+    await closeTriage(tx, actor, id, 'resolved', jobId);
+    return { jobId };
+  }
+  const r = await proposeFromRead(tx, job, { fields: jobFieldsOf(enquiry as unknown as Record<string, unknown>), ambiguities: enquiry.ambiguities ?? [], assumptions: enquiry.assumptions ?? [] }, t.mail_hash, t.from_addr ?? '', 'a person said it is a change', now);
+  await recordMail(tx, job.id, t.mail_hash, 'follow_up', 'amendment', t.from_addr, 'a person said it is a change');
+  await addEvent(tx, job.id, { department: job.current_department, kind: 'inbound.decided', actor: actor.label, summary: `A person decided the mail from ${t.from_addr ?? 'the customer'} is a change to this job, not a new shipment${r === 'no_change' ? ' (nothing in it differs from what we have)' : ': the changes are proposed below'}.` });
+  await closeTriage(tx, actor, id, 'resolved', job.id);
+  return { jobId: job.id };
 }

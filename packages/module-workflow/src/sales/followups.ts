@@ -1,6 +1,6 @@
 import type { Tx } from '@marsa/db';
 import { audit } from '@marsa/kernel';
-import { addEvent, JOB_FIELDS, jobRow, lockJob, WorkflowError, type Actor, type JobRow } from '../jobs.ts';
+import { addEvent, JOB_FIELDS, jobRow, lockJob, WorkflowError, type Actor, type JobInput, type JobRow } from '../jobs.ts';
 import { STAGES } from '../stages.ts';
 import { blocks, FIELD_LABEL, missingFor, type Ambiguity, type Assumption, type Missing } from './ambiguity.ts';
 import { readFields, type EnquiryContext } from './enquiry.ts';
@@ -210,6 +210,11 @@ const TRACKED = JOB_FIELDS.filter((f) => !['customer_name', 'customer_email', 'd
 export async function proposeAmendment(tx: Tx, job: JobRow, mail: MailText, ctx: EnquiryContext, mailHash: string, from: string, reason: string, now: Date, linkNote = '', quiet = false): Promise<'proposed' | 'no_change'> {
   // Only what they wrote NEW: not the quoted history, and not the subject of a reply (it repeats the first mail's route).
   const read = await readFields({ ...mail, subject: isReplySubject(mail.subject) ? '' : mail.subject, body: stripQuoted(mail.body) }, ctx);
+  return proposeFromRead(tx, job, read, mailHash, from, reason, now, linkNote, quiet);
+}
+
+/** The changes a reading of the customer's mail asks for, held for one click. (Also used when a person has said "it is a change" about a mail we kept.) */
+export async function proposeFromRead(tx: Tx, job: JobRow, read: { fields: JobInput; ambiguities: Ambiguity[]; assumptions: Assumption[] } | null, mailHash: string, from: string, reason: string, now: Date, linkNote = '', quiet = false): Promise<'proposed' | 'no_change'> {
   const changes: PendingAmendment['changes'] = {};
   for (const f of TRACKED) {
     const to = (read?.fields as Record<string, unknown> | undefined)?.[f];

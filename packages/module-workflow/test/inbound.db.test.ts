@@ -6,7 +6,7 @@ import { loadEnv } from '@marsa/db/env';
 import { migrate } from '../../db/src/migrate.ts';
 import { seedReferenceTables } from '../../../tools/scripts/seed.ts';
 import {
-  afterSent, applyAmendment, cancelJob, closeSourcing, compareDueJobs, dismissAmendment, handleInboundMail, hashId, importPartners, jobMessages, jobRow, latestQuotes, parsePartnerCsv, pendingAmendment, openQuestions, resumeJob, startSourcing,
+  afterSent, applyAmendment, cancelJob, closeSourcing, compareDueJobs, dismissAmendment, handleInboundMail, handOff, hashId, importPartners, jobMessages, jobRow, latestQuotes, listTriage, parsePartnerCsv, pendingAmendment, openQuestions, resolveTriage, resumeJob, setStage, startSourcing,
   type Actor, type InboundOutcome, type MailText,
 } from '../src/index.ts';
 
@@ -479,5 +479,171 @@ describe('real-mailbox shapes', () => {
   it('a customer forwarding an enquiry keeps its content (a forward is not quoted history)', async () => {
     const out = await inbound(mail({ subject: 'Fwd: need rates', from: 'fwd@shape.example', body: 'Please see below.\n\n---------- Forwarded message ---------\nFrom: buyer@x.example\nPlease quote LCL from Busan to Hamad port. Cargo: forwarded goods. 200 kg, 1 cbm. Ready 16 Dec 2026. FOB.' }));
     expect(out.kind).toBe('enquiry');
+  });
+});
+
+describe('forwards from our own staff are the customer’s mail, never silently dropped', () => {
+  let colleague: string;
+  beforeAll(async () => {
+    colleague = `colleague.${randomUUID().slice(0, 6)}@noor.test`;
+    await tx((t) => createUser(t, { email: colleague, displayName: 'Colleague', role: 'staff', department: 'sales', password: 'a-long-password-1' }, 'test'));
+  });
+  const ENQ = (cargo: string) => `Please quote LCL from Busan to Hamad port. Cargo: ${cargo}. 500 kg, 2 cbm. Ready 18 Jan 2027. FOB.`;
+  const gmail = (cargo: string, who = 'Nadia Ali <nadia@forwarded-customer.example>') => `FYI, can you handle?\n\n---------- Forwarded message ---------\nFrom: ${who}\nDate: Mon, 9 Nov 2026 at 10:15\nSubject: Rates please\nTo: Sam <sam@noor.test>\n\n${ENQ(cargo)}`;
+
+  it('a Gmail-style forward: the job is the ORIGINAL customer’s, with a warning to check the address', async () => {
+    const out = enquired(await inbound(mail({ from: colleague, subject: 'Fwd: Rates please', body: gmail('forwarded gears'), to: [mailbox.address] })));
+    const j = await job(out.jobId);
+    expect(j).toMatchObject({ customer_email: 'nadia@forwarded-customer.example', customer_name: 'Nadia Ali', origin_country: 'KR', commodity: 'forwarded gears' });
+    expect(j.details).toMatchObject({ forwarded_by: colleague });
+    expect((await events(out.jobId, 'inbound.forwarded'))[0]!.summary).toMatch(/nadia@forwarded-customer.example.*check the address before you send/);
+    expect(out.drafted).toBeGreaterThan(0);
+  });
+  it('an Outlook-style forward (a header block, no separator line)', async () => {
+    const body = `See below.\n\nFrom: Omar Said <omar@outlookcustomer.example>\nSent: Monday, 9 November 2026 10:15\nTo: Sam\nSubject: Quote\n\n${ENQ('outlook valves')}`;
+    const out = enquired(await inbound(mail({ from: colleague, subject: 'FW: Quote', body, to: [mailbox.address] })));
+    expect(await job(out.jobId)).toMatchObject({ customer_email: 'omar@outlookcustomer.example', commodity: 'outlook valves' });
+  });
+  it('a pasted WhatsApp message (no header block): the job is made, the customer is unknown and says so', async () => {
+    const out = enquired(await inbound(mail({ from: colleague, subject: 'Fwd: whatsapp enquiry', body: `Customer asked on WhatsApp: ${ENQ('whatsapp pipes')}`, to: [mailbox.address] })));
+    const j = await job(out.jobId);
+    expect(j.customer_email).toBeNull();
+    expect((await events(out.jobId, 'inbound.forwarded'))[0]!.summary).toMatch(/address not found in the forward/);
+  });
+  it('a salesperson forwarding to their OWN inbox is not "our own mail"', async () => {
+    const out = await inbound(mail({ from: mailbox.address, to: [mailbox.address], subject: 'Fwd: self forward', body: gmail('self forwarded coils', 'Lina <lina@self-customer.example>') }));
+    expect(out.kind).toBe('enquiry');
+  });
+  it('a forward that cannot be read as an enquiry lands in front of a person, not nowhere', async () => {
+    const out = await inbound(mail({ from: colleague, subject: 'Fwd: ???', body: 'Can you look at this?\n\n---------- Forwarded message ---------\nFrom: Zed <zed@x.example>\nSubject: hi\n\nSee my last mail.', to: [mailbox.address] }));
+    expect(out).toMatchObject({ kind: 'triage', why: expect.stringMatching(/Forwarded by .*could not be read as an enquiry/) });
+    const row = await tx(async (t) => (await t.query(`SELECT kind, status, from_addr FROM inbound_triage WHERE id = $1`, [(out as { triageId: string }).triageId])).rows[0]);
+    expect(row).toMatchObject({ kind: 'forwarded', status: 'open', from_addr: 'zed@x.example' });
+  });
+  it('our own sent mail, a partner’s mail and a colleague’s plain internal mail are still not enquiries', async () => {
+    expect((await inbound(mail({ from: mailbox.address, to: ['rates@hanriver.example'], subject: '[JOB-2026-0001] Rate request', body: ENQ('own rfq') }))).kind).toBe('ignored');
+    expect((await inbound(mail({ from: 'rates@hanriver.example', subject: 'Rates update', body: ENQ('partner') }))).kind).toBe('ignored');
+    expect((await inbound(mail({ from: colleague, subject: 'Lunch', body: 'Are we still on for the meeting? ' + ENQ('internal chatter') }))).kind).toBe('ignored');
+  });
+  it('a forward of a customer’s change to an EXISTING job goes to a person (the forward cannot prove who wrote it) and changes nothing', async () => {
+    const c = await clearEnquiry('Fwd target', ENQ('fwd target goods'), 'real.customer@fwdtarget.example');
+    const ref = (await job(c.id)).reference;
+    const out = await inbound(mail({ from: colleague, subject: 'Fwd: change', body: `Please deal.\n\n---------- Forwarded message ---------\nFrom: real.customer@fwdtarget.example\nSubject: ${ref}\n\nPlease change the weight to 900 kg for ${ref}.`, to: [mailbox.address] }));
+    expect(out).toMatchObject({ kind: 'linked', jobId: c.id, as: 'needs_review' });
+    expect(pendingAmendment(await job(c.id))).toBeNull();
+    expect((await events(c.id, 'inbound.needs_review'))[0]!.summary).toMatch(/forwarded by/);
+  });
+});
+
+describe('mail the rules cannot read is put in front of a person', () => {
+  const arabic = 'مرحباً، نرغب بعرض سعر لشحن حاوية 40 قدم من بوسان إلى ميناء حمد. شكراً.';
+  it('an Arabic enquiry with no language model goes to triage, and a person can make a job from it (nothing of its text is kept)', async () => {
+    const am = mail({ from: 'ahmad@arabic-customer.example', fromName: 'Ahmad', subject: 'طلب عرض سعر', body: arabic });
+    const out = await inbound(am);
+    expect(out).toMatchObject({ kind: 'triage', why: expect.stringMatching(/Arabic/) });
+    const t = await tx(async (x) => (await x.query(`SELECT id, kind, subject, data::text AS data FROM inbound_triage WHERE id = $1`, [(out as { triageId: string }).triageId])).rows[0]);
+    expect(t).toMatchObject({ kind: 'unreadable', subject: 'طلب عرض سعر' });
+    expect(t.data).not.toContain('حاوية'); // what the mail said is never stored
+    expect(await inbound(am)).toMatchObject({ kind: 'ignored' }); // the same mail read again adds nothing
+    expect((await tx((x) => listTriage(x, salesPerson))).filter((r) => r.from_addr === 'ahmad@arabic-customer.example')).toHaveLength(1);
+    const made = await tx((x) => resolveTriage(x, salesPerson, t.id, 'make_job', NOW));
+    expect(await job(made.jobId!)).toMatchObject({ customer_email: 'ahmad@arabic-customer.example', customer_name: 'Ahmad', stage: 'enquiry' });
+    await expect(tx((x) => resolveTriage(x, salesPerson, t.id, 'dismiss', NOW))).rejects.toMatchObject({ code: 'conflict' }); // dealt with once
+  });
+  it('with a language model, its "not an enquiry" stands; newsletters and no-reply senders never reach a person', async () => {
+    const no = { id: 'stub', readJson: async () => ({ is_enquiry: false }) };
+    const withModel = (m: MailText) => handleInboundMail(db, T, m, { reader: no, now: NOW, mailbox });
+    expect((await withModel(mail({ from: 'x@arabic-customer.example', subject: 'مرحبا', body: arabic }))).kind).toBe('ignored');
+    expect((await inbound(mail({ from: 'no-reply@shop.example', subject: 'عرض سعر', body: arabic }))).kind).toBe('ignored');
+    expect((await inbound(mail({ from: 'promo@shop.example', subject: 'Newsletter', body: arabic + ' إلغاء الاشتراك' }))).kind).toBe('ignored');
+    expect((await inbound(mail({ from: 'friend@x.example', subject: 'Hello', body: 'Are you coming to the wedding on Friday?' }))).kind).toBe('ignored');
+  });
+  it('English that names a place and cargo but is not read as an enquiry is shown to a person; dismissing it is one click', async () => {
+    const out = await inbound(mail({ from: 'odd@x.example', subject: 'Cargo', body: 'busan hamad 40hc fob' }));
+    expect(out).toMatchObject({ kind: 'triage', why: expect.stringMatching(/names a place and cargo/) });
+    await tx((x) => resolveTriage(x, salesPerson, (out as { triageId: string }).triageId, 'dismiss', NOW));
+    expect((await tx((x) => listTriage(x, salesPerson))).some((r) => r.id === (out as { triageId: string }).triageId)).toBe(false);
+  });
+});
+
+describe('a reroute is not a new job, and a second shipment is not an amendment', () => {
+  const who = 'reroute@thread.example';
+  const open = async (cargo: string, who2 = who) => clearEnquiry('Reroute test', `Please quote LCL from Busan to Hamad port. Cargo: ${cargo}. 500 kg, 2 cbm. Ready 19 Jan 2027. FOB.`, who2);
+  it('"change the discharge port to Jebel Ali" is a one-field change', async () => {
+    const c = await open('reroute one');
+    const before = await jobCount();
+    const out = await inbound(reply(c.m.messageId!, 'Reroute test', 'Please change the discharge port to Jebel Ali.', who));
+    expect(out).toMatchObject({ kind: 'linked', as: 'amendment' });
+    expect(await jobCount()).toBe(before);
+    expect(pendingAmendment(await job(c.id))!.changes).toMatchObject({ destination_country: { from: 'QA', to: 'AE' } });
+  });
+  it('a whole route restated WITH "change"/"instead of" is still a change to this job', async () => {
+    const c = await open('reroute full');
+    const before = await jobCount();
+    const out = await inbound(reply(c.m.messageId!, 'Reroute test', 'Please quote LCL from Busan to Jebel Ali instead of Hamad.', who));
+    expect(out).toMatchObject({ kind: 'linked', as: 'amendment' });
+    expect(await jobCount()).toBe(before);
+  });
+  it('a different route with NO cue about being new or a change is unclear: a person decides, and either answer works', async () => {
+    const c = await open('reroute unclear');
+    const before = await jobCount();
+    const m = reply(c.m.messageId!, 'Reroute test', 'Please quote LCL from Shanghai to Jebel Ali, 2 cbm.', who);
+    const out = await inbound(m);
+    expect(out).toMatchObject({ kind: 'triage', why: expect.stringMatching(/new shipment or change of route/) });
+    expect(await jobCount()).toBe(before); // nothing was created or changed on a guess
+    expect(pendingAmendment(await job(c.id))).toBeNull();
+    expect((await events(c.id, 'inbound.needs_decision')).length).toBe(1);
+    const triageId = (out as { triageId: string }).triageId;
+    expect((await tx((x) => listTriage(x, salesPerson))).find((r) => r.id === triageId)).toMatchObject({ kind: 'new_or_change', job_reference: (await job(c.id)).reference });
+    // "It is a change": the route change is proposed on THIS job.
+    await tx((x) => resolveTriage(x, salesPerson, triageId, 'as_change', NOW));
+    expect(pendingAmendment(await job(c.id))!.changes).toMatchObject({ origin_country: { from: 'KR', to: 'CN' }, destination_country: { from: 'QA', to: 'AE' } });
+    expect(await jobCount()).toBe(before);
+    // Another unclear one, decided the other way: "it is a new shipment".
+    const c2 = await open('reroute unclear two', 'reroute2@thread.example');
+    const o2 = await inbound(reply(c2.m.messageId!, 'Reroute test', 'Please quote LCL from Mundra to Jebel Ali, 3 cbm.', 'reroute2@thread.example'));
+    const made = await tx((x) => resolveTriage(x, salesPerson, (o2 as { triageId: string }).triageId, 'as_new', NOW));
+    expect(await job(made.jobId!)).toMatchObject({ origin_country: 'IN', destination_country: 'AE' });
+    expect((await job(made.jobId!)).details).toMatchObject({ related_job: (await job(c2.id)).reference });
+    expect(pendingAmendment(await job(c2.id))).toBeNull();
+  });
+  it('different route AND different goods, or "new order", is a new shipment', async () => {
+    const c = await open('reroute goods');
+    const before = await jobCount();
+    const diff = await inbound(reply(c.m.messageId!, 'Reroute test', 'Please quote LCL from Mundra to Jebel Ali. Cargo: marble tiles. 2 cbm.', who));
+    expect(diff).toMatchObject({ kind: 'linked', detail: expect.stringMatching(/new job/) });
+    const c3 = await open('reroute cue', 'cue@thread.example');
+    const cue = await inbound(reply(c3.m.messageId!, 'Reroute test', 'New order: please quote LCL from Busan to Jebel Ali, 2 cbm.', 'cue@thread.example'));
+    expect(cue).toMatchObject({ kind: 'linked', detail: expect.stringMatching(/new job/) });
+    expect(await jobCount()).toBe(before + 3); // c3's own job plus the two new ones
+  });
+  it('on a BOOKED job a full-route "change" is a late amendment, not a new job', async () => {
+    const c = await open('reroute booked', 'booked@thread.example');
+    await tx((t) => setStage(t, salesPerson, c.id, 'booked'));
+    await tx((t) => handOff(t, salesPerson, c.id, 'documentation'));
+    const before = await jobCount();
+    const out = await inbound(reply(c.m.messageId!, 'Reroute test', 'Please change it: LCL from Busan to Jebel Ali, not Hamad.', 'booked@thread.example'));
+    expect(out).toMatchObject({ kind: 'linked', as: 'amendment' });
+    expect(await jobCount()).toBe(before);
+  });
+});
+
+describe('what the mail names overrides the thread', () => {
+  it('a job reference or a held number in the NEW text wins over the conversation; one only in the inherited subject does not', async () => {
+    const a = await clearEnquiry('Thread A', 'Please quote LCL from Busan to Hamad port. Cargo: override a. 500 kg, 2 cbm. Ready 21 Jan 2027. FOB. Booking ref BK900001.', 'ovr@thread.example');
+    await tx((t) => cancelJob(t, salesPerson, a.id, 'test'));
+    const bMail = reply(a.m.messageId!, 'Thread A', 'New order: please quote LCL from Shanghai to Jebel Ali, 3 cbm. Cargo: override b. Ready 22 Jan 2027. FOB.', 'ovr@thread.example');
+    await inbound(bMail);
+    const b = await tx(async (t) => jobRow((await t.query(`SELECT * FROM job WHERE commodity = 'override b'`)).rows[0]));
+    const refA = (await job(a.id)).reference;
+    const onThread = (subject: string, body: string) => ({ ...reply(bMail.messageId!, 'Thread A', body, 'ovr@thread.example'), subject, references: [a.m.messageId!, bMail.messageId!] });
+    // No mention of A: the thread's current job (B).
+    expect(await inbound(onThread('RE: Thread A', 'Please change the weight to 450 kg.'))).toMatchObject({ jobId: b.id });
+    // The text names A: that is the job (A is closed, so a person is shown it; the point is WHICH job).
+    expect(await inbound(onThread('RE: Thread A', `About ${refA}: where is the cargo? Any update?`))).toMatchObject({ jobId: a.id });
+    // A held booking number of A in the text also overrides.
+    expect(await inbound(onThread('RE: Thread A', 'Booking BK900001: any update on it?'))).toMatchObject({ jobId: a.id });
+    // The reference only in the inherited subject does NOT pull a reply about B back to A.
+    expect(await inbound(onThread(`RE: [${refA}] Thread A`, 'Where is my cargo? Any update?'))).toMatchObject({ jobId: b.id });
   });
 });

@@ -240,3 +240,9 @@ export interface AccountsViewData {
   messages: SalesMessage[]; mailbox: SalesViewData['mailbox']; sandbox: boolean;
 }
 export interface ReceivableData { job_id: string; reference: string; customer_name: string | null; invoice_no: string; currency: string; total: number; paid_amount: number; outstanding: number; due_date: string | null; days_overdue: number }
+
+/** Mail MARSA put in front of a person instead of acting on it (GET /inbound-triage). */
+export interface TriageItem {
+  id: string; kind: 'unreadable' | 'forwarded' | 'new_or_change'; from_addr: string | null; subject: string | null; received_at: string | null; reason: string;
+  job_id: string | null; job_reference: string | null; data: { enquiry?: { origin_country?: string; origin_port?: string; destination_country?: string; destination_port?: string; commodity?: string }; forwarded_by?: string | null }; created_at: string;
+}

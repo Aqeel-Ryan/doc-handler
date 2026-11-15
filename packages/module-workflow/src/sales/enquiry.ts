@@ -240,8 +240,8 @@ function findSinglePlaces(text: string, ports: PortIndex, loose = false): { from
     }
     return undefined;
   };
-  const to = get(new RegExp(String.raw`(?:destination|deliver(?:y|ed)?\s+to|ship(?:ping)?\s+to|port\s+of\s+discharge|\bPOD\b|consignee\s+in|going\s+to${loose ? "|\\bto" : ""})\s*(?:is|will\s+be|:|to|=)?\s*` + PLACE, 'i'));
-  const from = get(new RegExp(String.raw`(?:origin|ship(?:ping)?\s+from|port\s+of\s+loading|\bPOL\b|pick-?up\s+(?:from|in|at)|loading\s+(?:at|in)|coming\s+from${loose ? "|\\bfrom" : ""})\s*(?:is|will\s+be|:|=)?\s*` + PLACE, 'i'));
+  const to = get(new RegExp(String.raw`(?:destination|deliver(?:y|ed)?\s+to|ship(?:ping)?\s+to|port\s+of\s+discharge|discharge\s+port|\bPOD\b|consignee\s+in|going\s+to${loose ? "|\\bto" : ""})\s*(?:is|will\s+be|:|to|=)?\s*` + PLACE, 'i'));
+  const from = get(new RegExp(String.raw`(?:origin|ship(?:ping)?\s+from|port\s+of\s+loading|(?:loading|load)\s+port|\bPOL\b|pick-?up\s+(?:from|in|at)|loading\s+(?:at|in)|coming\s+from${loose ? "|\\bfrom" : ""})\s*(?:is|will\s+be|:|=)?\s*` + PLACE, 'i'));
   return from || to ? { from, to } : null;
 }
 

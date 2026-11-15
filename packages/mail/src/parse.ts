@@ -17,6 +17,8 @@ export interface ParsedMail {
   subject: string;
   bodyText: string;
   authenticationResults: string | null;
+  /** EVERY Authentication-Results header, top (the last hop, ours) first. A sender can add their own, so which one to believe is decided by who stamped it (trustedAuthentication). */
+  authenticationResultsAll?: string[];
   /** The Reply-To address, when it differs from From it is a sign of a forged or redirected sender. */
   replyTo?: string | null;
   attachments: MailAttachment[];
@@ -57,6 +59,7 @@ export async function parseEml(raw: Uint8Array): Promise<ParsedMail> {
   const m = await PostalMime.parse(raw, { attachmentEncoding: 'arraybuffer' });
   const header = (k: string) => m.headers.filter((h) => h.key === k).map((h) => h.value).join('; ') || null;
   return {
+    authenticationResultsAll: m.headers.filter((h) => h.key === 'authentication-results').map((h) => h.value),
     messageId: ids(m.messageId)[0] ?? (m.messageId ? `<${m.messageId.replace(/[<>]/g, '')}>` : null),
     inReplyTo: ids(m.inReplyTo),
     references: ids(m.references),
@@ -106,6 +109,7 @@ export function parseMsg(raw: Uint8Array): ParsedMail {
     subject: d.subject ?? '',
     bodyText: d.body ?? '',
     authenticationResults: header('authentication-results'),
+    authenticationResultsAll: header('authentication-results') ? [header('authentication-results')!] : [],
     replyTo: normaliseAddress(header('reply-to')?.match(/<([^>]+)>/)?.[1] ?? header('reply-to')),
     attachments: (d.attachments ?? []).filter((a: FieldsData) => !a.innerMsgContent).map((a: FieldsData) => {
       const data = reader.getAttachment(a);
@@ -133,6 +137,38 @@ export function fromAuthenticationFailed(header: string | null): boolean {
   const spf = verdict('spf');
   const dkim = verdict('dkim');
   return (spf === 'fail' || dkim === 'fail') && spf !== 'pass' && dkim !== 'pass';
+}
+
+/** Servers whose Authentication-Results we believe, per mailbox provider (the authserv-id the provider stamps). More from TRUSTED_AUTH_SERVERS (comma separated; "*.example.com" allowed). */
+const TRUSTED_BY_PROVIDER: Record<string, string[]> = {
+  google: ['mx.google.com'],
+  microsoft: ['*.protection.outlook.com', '*.outlook.com', 'mx.microsoft.com'],
+};
+const matchesServer = (id: string, pattern: string) => (pattern.startsWith('*.') ? id.endsWith(pattern.slice(1)) : id === pattern);
+
+/**
+ * Did the mail pass authentication, according to the one header OUR mail provider stamped? Anyone can add an Authentication-Results header of their
+ * own saying "dmarc=pass", so a header counts only when its authserv-id (the server name before the first ";") is one of the provider's. A mail with
+ * no such header is UNVERIFIED, not passed: there is nothing to believe. (Exchange Online sometimes stamps no server name: for a Microsoft mailbox
+ * the topmost header, which our own provider added last, is accepted in that form.) Returns why when not verified.
+ */
+export function trustedAuthentication(headers: string[] | undefined, provider: string, extraTrusted = (process.env.TRUSTED_AUTH_SERVERS ?? '')): { verified: boolean; note: string | null } {
+  const trusted = [...(TRUSTED_BY_PROVIDER[provider] ?? []), ...extraTrusted.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean)];
+  const all = headers ?? [];
+  const ours = all.map((h, i) => {
+    const head = h.split(';')[0]!.trim().toLowerCase();
+    const id = /^[a-z0-9.-]+(?:\s+\d+)?$/.test(head) && !head.includes('=') ? head.split(/\s+/)[0]! : null;
+    return { h, i, id };
+  }).find((x) => (x.id ? trusted.some((p) => matchesServer(x.id!, p)) : provider === 'microsoft' && x.i === 0));
+  if (!ours) return { verified: false, note: all.length ? 'its authentication results were not stamped by our mail provider' : 'it carries no authentication result from our mail provider' };
+  const low = ours.h.toLowerCase();
+  const verdict = (k: string) => low.match(new RegExp(`\\b${k}=(\\w+)`))?.[1] ?? null;
+  const [dmarc, spf, dkim, compauth] = [verdict('dmarc'), verdict('spf'), verdict('dkim'), verdict('compauth')];
+  if (dmarc === 'fail' || compauth === 'fail') return { verified: false, note: 'its DMARC check failed' };
+  if (dmarc === 'pass' || compauth === 'pass') return { verified: true, note: null };
+  if ((spf === 'fail' || dkim === 'fail') && spf !== 'pass' && dkim !== 'pass') return { verified: false, note: 'its SPF / DKIM check failed' };
+  if (spf === 'pass' || dkim === 'pass') return { verified: true, note: null };
+  return { verified: false, note: `its authentication did not pass (${[spf && `spf=${spf}`, dkim && `dkim=${dkim}`, dmarc && `dmarc=${dmarc}`].filter(Boolean).join(', ') || 'no verdict'})` };
 }
 
 export async function parseMailFile(filename: string, raw: Uint8Array): Promise<ParsedMail> {

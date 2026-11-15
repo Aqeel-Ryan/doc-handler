@@ -1,6 +1,6 @@
 import { withoutTenant, withTenant } from '@marsa/db';
 import { attachmentsToText } from '@marsa/platform';
-import { fromAuthenticationFailed, replyDetector, type MailboxRow, type ParsedMail, type SyncHooks } from '@marsa/mail';
+import { replyDetector, trustedAuthentication, type MailboxRow, type ParsedMail, type SyncHooks } from '@marsa/mail';
 import { queries, type Deps } from '@marsa/module-consistency';
 import { lookupTariffLine } from '@marsa/module-requirements';
 import { compareDueJobs, accountsTick, customsTick, handleInboundMail, operationsTick, tariffInfoOf, transportTick, type JsonReader } from '@marsa/module-workflow';
@@ -13,9 +13,13 @@ import { compareDueJobs, accountsTick, customsTick, handleInboundMail, operation
  * It writes drafts and timeline entries only. A person presses Send (apps/api/test/no-auto-send.unit.test.ts proves it).
  */
 
-/** Is the sender who they say they are? Authentication results from our own mail provider, and a Reply-To that points to another address (the usual sign of a spoofed or redirected mail). */
-export function senderCheck(mail: Pick<ParsedMail, 'from' | 'replyTo' | 'authenticationResults'>): { senderUnverified: boolean; senderNote: string | null } {
-  if (fromAuthenticationFailed(mail.authenticationResults)) return { senderUnverified: true, senderNote: 'its SPF / DKIM / DMARC check failed' };
+/**
+ * Is the sender who they say they are? Only the Authentication-Results our OWN mail provider stamped count (a sender can write their own header),
+ * a mail with none is unverified, and so is one whose Reply-To points to another address (the usual sign of a spoofed or redirected mail).
+ */
+export function senderCheck(mail: Pick<ParsedMail, 'from' | 'replyTo' | 'authenticationResultsAll'>, provider = 'imap', extraTrusted?: string): { senderUnverified: boolean; senderNote: string | null } {
+  const auth = trustedAuthentication(mail.authenticationResultsAll, provider, extraTrusted);
+  if (!auth.verified) return { senderUnverified: true, senderNote: auth.note };
   const [f, r] = [mail.from?.toLowerCase(), mail.replyTo?.toLowerCase()];
   if (f && r && f !== r) return { senderUnverified: true, senderNote: `its Reply-To (${r}) is a different address from the sender (${f})` };
   return { senderUnverified: false, senderNote: null };
@@ -33,10 +37,11 @@ export function mailHooks(deps: Deps, reader: JsonReader | null, log: (m: string
           // Read only when needed: a partner's rate sheet (PDF, CSV, photo), or an enquiry form attached to a short email.
           attachmentsText: () => attachmentsToText(deps.ocr, mail.attachments),
           attachmentNames: mail.attachments.map((a) => a.filename),
-          ...senderCheck(mail),
+          ...senderCheck(mail, mb.provider),
         }, { reader, now: deps.now(), mailbox: { address: mb.address, userId: mb.user_id } });
         if (out.kind === 'enquiry') log(`[sales] enquiry -> ${out.reference}: ${out.drafted} rate request(s) drafted${out.asked ? ', questions drafted for the customer' : ''}${out.note ? ` (${out.note})` : ''}`);
         else if (out.kind === 'linked') log(`[sales] mail linked to job ${out.jobId}: ${out.as} (${out.detail})`);
+        else if (out.kind === 'triage') log(`[sales] mail put in front of a person: ${out.why}`);
         else if (out.kind === 'answers') log(`[sales] customer answered on job ${out.jobId}: ${out.set.length} filled in${out.drafted ? `, ${out.drafted} rate request(s) drafted` : ''}`);
         else if (out.kind === 'partner_reply') log(`[sales] partner reply on job ${out.jobId}: ${out.result}${out.compared ? ', quotes compared' : ''}`);
         else if (out.kind === 'customer_reply') log(`[sales] customer reply on job ${out.jobId}: ${out.reply ?? 'noted'}`);

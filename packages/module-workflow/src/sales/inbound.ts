@@ -26,18 +26,10 @@ export interface JobLink {
 const STRENGTH = { thread: 0, reference: 1, identifier: 2 } as const;
 
 /** The jobs this mail belongs to, strongest link first. Several different jobs is possible (and is handled as "needs a person"). */
-export async function findJobLinks(tx: Tx, from: string | null, chain: string[], ids: MailIds): Promise<JobLink[]> {
-  // `chain` is the mail's ancestry, nearest parent first. The conversation belongs to the job of the NEAREST mail we linked: when a customer starts a new
-  // shipment on an old thread, the new job takes over the thread from that mail on, and the old job keeps its own history.
-  const hits = new Map<string, { via: JobLink['via']; matched: string }>();
-  const add = (jobId: string, via: JobLink['via'], matched: string) => {
-    const had = hits.get(jobId);
-    if (!had || STRENGTH[via] < STRENGTH[had.via]) hits.set(jobId, { via, matched });
-  };
-  if (chain.length) {
-    const hit = (await tx.query(`SELECT job_id FROM job_mail WHERE message_id_hash = ANY($1) ORDER BY array_position($1::text[], message_id_hash::text) LIMIT 1`, [chain])).rows[0];
-    if (hit) add(hit.job_id, 'thread', 'the conversation');
-  }
+/** Jobs named by our reference or by a number the customer quotes that we hold (not the conversation). */
+async function explicitHits(tx: Tx, ids: MailIds): Promise<Map<string, { via: 'reference' | 'identifier'; matched: string }>> {
+  const hits = new Map<string, { via: 'reference' | 'identifier'; matched: string }>();
+  const add = (jobId: string, via: 'reference' | 'identifier', matched: string) => { if (!hits.has(jobId) || via === 'reference') hits.set(jobId, { via, matched }); };
   if (ids.jobRefs.length) for (const r of (await tx.query(`SELECT id, reference FROM job WHERE upper(reference) = ANY($1)`, [ids.jobRefs])).rows) add(r.id, 'reference', r.reference);
   const ext = externalIds(ids);
   if (ext.length) {
@@ -53,6 +45,30 @@ export async function findJobLinks(tx: Tx, from: string | null, chain: string[],
        FROM extracted_field f JOIN document_version v ON v.id = f.document_version_id JOIN document d ON d.id = v.document_id JOIN job j ON j.shipment_id = d.shipment_id
        WHERE f.superseded_at IS NULL AND f.value_raw IS NOT NULL AND upper(regexp_replace(f.value_raw, '\\s', '', 'g')) = ANY($1)
          AND (f.path IN ('refs.booking_no', 'refs.bl_no', 'refs.house_bl_no', 'refs.master_bl_no') OR f.path LIKE 'cargo.containers[%].number')`, [ext])).rows) add(r.id, 'identifier', r.matched);
+  }
+  return hits;
+}
+
+/**
+ * The jobs this mail belongs to, strongest link first. Several different jobs is possible (and is handled as "needs a person").
+ * `chain` is the mail's ancestry, nearest parent first: the conversation belongs to the job of the NEAREST mail we linked, so when a customer starts
+ * a new shipment on an old thread the new job takes the thread over. What the customer WRITES overrides the thread: a job reference or a held
+ * number in the new text (`strongIds`, which excludes the subject, because a reply's subject carries the first mail's tag) says which job this is
+ * about, even on a thread that has moved to another job.
+ */
+export async function findJobLinks(tx: Tx, from: string | null, chain: string[], ids: MailIds, strongIds: MailIds = ids): Promise<JobLink[]> {
+  const hits = new Map<string, { via: JobLink['via']; matched: string }>();
+  const thread = chain.length ? (await tx.query(`SELECT job_id FROM job_mail WHERE message_id_hash = ANY($1) ORDER BY array_position($1::text[], message_id_hash::text) LIMIT 1`, [chain])).rows[0] : undefined;
+  const explicit = await explicitHits(tx, ids);
+  const strong = strongIds === ids ? explicit : await explicitHits(tx, strongIds);
+  if (strong.size) {
+    // The text names a job: that wins over the conversation.
+    for (const [id, h] of strong) hits.set(id, h);
+  } else if (thread) {
+    hits.set(thread.job_id, { via: 'thread', matched: 'the conversation' });
+    // A reference only in the subject is inherited from the first mail of the thread: it does not override the thread. It still counts for the same job.
+  } else {
+    for (const [id, h] of explicit) hits.set(id, h);
   }
   if (!hits.size) return [];
   const jobs = (await tx.query(`SELECT * FROM job WHERE id = ANY($1)`, [[...hits.keys()]])).rows.map((r) => jobRow(r as JobRow));
