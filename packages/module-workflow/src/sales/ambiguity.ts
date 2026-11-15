@@ -20,6 +20,7 @@ export const FIELD_LABEL: Record<string, string> = {
   origin_port: 'port of loading', destination_port: 'port of discharge', origin_country: 'origin country', destination_country: 'destination country', mode: 'FCL or LCL',
   commodity: 'cargo', container_type: 'container type', container_count: 'number of containers', weight_kg: 'weight', volume_cbm: 'volume', incoterm: 'Incoterm',
   ready_date: 'cargo ready date', required_by: 'date needed at destination',
+  consignee_name: 'consignee', notify_party: 'notify party', shipper_name: 'shipper', vgm_kg: 'VGM',
 };
 
 /** What decides the partners' price: while any of these is in doubt, no rate request goes out. */

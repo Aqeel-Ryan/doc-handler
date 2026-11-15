@@ -22,6 +22,8 @@ export interface ReadEnquiry extends JobInput {
   assumptions: Assumption[];
   /** The customer's own reference for this shipment (PO, our ref), to tell a repeat from a duplicate. */
   customer_ref: string | null;
+  /** Not job columns, but what a LATE change is usually about: the consignee, notify party or shipper on the documents, and the VGM weight. */
+  extra: Record<string, string | number>;
   /** Container, booking and B/L numbers the mail quotes, kept on the job so later mail can be linked to it. */
   ids: string[];
 }
@@ -58,6 +60,10 @@ const EnquiryZ = z.object({
   required_by: nullable(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)),
   confidence: z.enum(['certain', 'likely', 'unsure']),
   unsure_fields: z.array(z.string().max(40)).max(20).optional(),
+  consignee_name: nullable(z.string().max(200)),
+  notify_party: nullable(z.string().max(200)),
+  shipper_name: nullable(z.string().max(200)),
+  vgm_kg: nullable(z.number().positive().max(1e9)),
 }).strict();
 
 const field = (type: unknown) => ({ anyOf: [type, { type: 'null' }] });
@@ -81,9 +87,13 @@ export const ENQUIRY_SCHEMA = {
     ready_date: field({ type: 'string', description: 'YYYY-MM-DD' }),
     required_by: field({ type: 'string', description: 'YYYY-MM-DD' }),
     confidence: { type: 'string', enum: ['certain', 'likely', 'unsure'] },
+    consignee_name: field({ type: 'string', description: 'the consignee the sender names or wants on the bill of lading' }),
+    notify_party: field({ type: 'string' }),
+    shipper_name: field({ type: 'string' }),
+    vgm_kg: field({ type: 'number', description: 'verified gross mass (VGM) in kilograms, only when the sender states one' }),
     unsure_fields: { type: 'array', items: { type: 'string' }, description: 'names of the fields above whose value you are not sure the sender meant (for example a place that could be two ports, a date such as 03/04 that reads two ways)' },
   },
-  required: ['is_enquiry', 'customer_name', 'direction', 'mode', 'origin_country', 'origin_port', 'destination_country', 'destination_port', 'commodity', 'container_type', 'container_count', 'weight_kg', 'volume_cbm', 'incoterm', 'ready_date', 'required_by', 'confidence', 'unsure_fields'],
+  required: ['is_enquiry', 'customer_name', 'direction', 'mode', 'origin_country', 'origin_port', 'destination_country', 'destination_port', 'commodity', 'container_type', 'container_count', 'weight_kg', 'volume_cbm', 'incoterm', 'ready_date', 'required_by', 'confidence', 'unsure_fields', 'consignee_name', 'notify_party', 'shipper_name', 'vgm_kg'],
   additionalProperties: false,
 };
 
@@ -100,12 +110,12 @@ When a value could mean two things, still give your best reading but list its fi
 export interface EnquiryContext { reader: JsonReader | null; ports: PortIndex; tenantCountry: string; today: Date }
 
 /** Details a customer states in a mail that is not a fresh enquiry (an amendment, or the answer to our questions). Null when it states none. */
-export async function readFields(mail: MailText, ctx: EnquiryContext): Promise<{ fields: JobInput; ambiguities: Ambiguity[]; assumptions: Assumption[]; read_by: string } | null> {
+export async function readFields(mail: MailText, ctx: EnquiryContext): Promise<{ fields: JobInput; extra: Record<string, string | number>; ambiguities: Ambiguity[]; assumptions: Assumption[]; read_by: string } | null> {
   const attempt = async (m: MailText) => {
     const r = await readEnquiryFrom(m, ctx, 'fields');
     if (!r) return null;
-    const { confidence: _c, read_by, ambiguities, assumptions, ids: _i, customer_ref: _r, customer_email: _e, customer_name: _n, direction: _d, ...fields } = r;
-    return Object.keys(fields).length || ambiguities.length ? { fields: fields as JobInput, ambiguities, assumptions, read_by } : null;
+    const { confidence: _c, read_by, ambiguities, assumptions, extra, ids: _i, customer_ref: _r, customer_email: _e, customer_name: _n, direction: _d, ...fields } = r;
+    return Object.keys(fields).length || Object.keys(extra).length || ambiguities.length ? { fields: fields as JobInput, extra, ambiguities, assumptions, read_by } : null;
   };
   const first = await attempt(mail);
   if (first || !mail.attachmentsText) return first;
@@ -131,8 +141,9 @@ async function readEnquiryFrom(mail: MailText, ctx: EnquiryContext, purpose: 'en
     const parsed = EnquiryZ.safeParse(raw);
     if (parsed.success) {
       if (purpose === 'enquiry' && !parsed.data.is_enquiry) return null;
-      const { is_enquiry: _is, confidence, unsure_fields, ...rest } = parsed.data;
-      return finish(mail, { ...clean(rest), confidence, read_by: ctx.reader.id, ambiguities: [], assumptions: [], customer_ref: null, ids: [] }, ctx, {}, unsure_fields ?? []);
+      const { is_enquiry: _is, confidence, unsure_fields, consignee_name, notify_party, shipper_name, vgm_kg, ...rest } = parsed.data;
+      const extra = Object.fromEntries(Object.entries({ consignee_name, notify_party, shipper_name, vgm_kg }).filter(([, v]) => v != null && v !== ''));
+      return finish(mail, { ...clean(rest), confidence, read_by: ctx.reader.id, ambiguities: [], assumptions: [], customer_ref: null, extra: extra as Record<string, string | number>, ids: [] }, ctx, {}, unsure_fields ?? []);
     }
   }
   return heuristicRead(mail, ctx, purpose);
@@ -185,7 +196,7 @@ function heuristicRead(mail: MailText, ctx: EnquiryContext, purpose: 'enquiry' |
   const text = `${mail.subject}\n${mail.body.slice(0, 8000)}`;
   const route = findRoute(text, ctx.ports);
   const places = route ? null : findSinglePlaces(text, ctx.ports, purpose === "fields");
-  const e: ReadEnquiry = { confidence: route ? 'likely' : 'unsure', read_by: 'rules', ambiguities: [], assumptions: [], customer_ref: null, ids: [] };
+  const e: ReadEnquiry = { confidence: route ? 'likely' : 'unsure', read_by: 'rules', ambiguities: [], assumptions: [], customer_ref: null, extra: {}, ids: [] };
   if (route) Object.assign(e, { origin_country: route.from.country, origin_port: route.from.port ?? undefined, destination_country: route.to.country, destination_port: route.to.port ?? undefined });
   if (places?.from) Object.assign(e, { origin_country: places.from.place.country, origin_port: places.from.place.port ?? undefined });
   if (places?.to) Object.assign(e, { destination_country: places.to.place.country, destination_port: places.to.place.port ?? undefined });
@@ -213,6 +224,14 @@ function heuristicRead(mail: MailText, ctx: EnquiryContext, purpose: 'enquiry' |
   e.required_by = date(new RegExp(String.raw`(?:required|needed|deliver(?:y)?|arrive|arrival)[^.\n]{0,20}?(?:by|before|on|latest|:)\s*${D}`, 'i'));
   const c = /(?:cargo|commodity|goods|product|shipment of|description)\s*(?:is|are|:|-|–)\s*([^\n.;]{3,80})/i.exec(text);
   if (c) e.commodity = c[1]!.trim();
+  // What a late change is usually about: the parties on the documents, and the VGM.
+  const party = (re: RegExp) => { const v = re.exec(text)?.[1]?.trim().replace(/[,\s]*\s(?:and|but|please|thanks|thank you)\b.*$/i, '').replace(/[,\s]+$/, ''); return v && v.length >= 3 ? v : undefined; };
+  const [cn, np, sh] = [party(/\b[Cc]onsignee\b[^\n.]{0,60}?\b(?:to|as|is|be|:)\s+([A-Z][^\n.;]{2,70})/), party(/\b[Nn]otify(?:\s+[Pp]arty)?\b[^\n.]{0,60}?\b(?:to|as|is|be|:)\s+([A-Z][^\n.;]{2,70})/), party(/\b[Ss]hipper\b[^\n.]{0,60}?\b(?:to|as|is|be|:)\s+([A-Z][^\n.;]{2,70})/)];
+  if (cn) e.extra.consignee_name = cn;
+  if (np) e.extra.notify_party = np;
+  if (sh) e.extra.shipper_name = sh;
+  const vgm = /\bVGM\b[^\n.]{0,30}?(\d[\d,.]*)\s*(kgs?|tons?|tonnes?|mt)\b/i.exec(text);
+  if (vgm) { const n = parseAmount(vgm[1]!); if (n) e.extra.vgm_kg = /^k/i.test(vgm[2]!) ? n : n * 1000; }
 
   const said = { origin: route?.said.from ?? places?.from?.said ?? null, destination: route?.said.to ?? places?.to?.said ?? null };
   if (purpose === 'enquiry' && !route) {
@@ -220,7 +239,7 @@ function heuristicRead(mail: MailText, ctx: EnquiryContext, purpose: 'enquiry' |
     const cargo = [e.container_type, e.weight_kg, e.volume_cbm, e.incoterm, e.mode, e.commodity].filter(Boolean).length;
     if (!(e.origin_country || e.destination_country) || !cargo) return null;
   }
-  if (purpose === 'fields' && !Object.keys(e).some((k) => !['confidence', 'read_by', 'ambiguities', 'assumptions', 'customer_ref', 'ids'].includes(k))) return null;
+  if (purpose === 'fields' && !Object.keys(e.extra).length && !Object.keys(e).some((k) => !['confidence', 'read_by', 'ambiguities', 'assumptions', 'customer_ref', 'extra', 'ids'].includes(k))) return null;
   return finish(mail, { ...e, direction: undefined }, ctx, said);
 }
 

@@ -172,7 +172,7 @@ export interface JobDetailData extends JobItem {
 }
 
 export interface SalesMessage {
-  id: string; kind: 'rfq' | 'customer_quote' | 'booking_confirmation' | 'document_request' | 'arrival_notice' | 'delivery_request' | 'truck_request' | 'truck_booking' | 'invoice' | 'payment_reminder' | 'enquiry_clarification' | 'status_update'; status: 'draft' | 'sending' | 'sent' | 'failed'; partner_name: string | null;
+  id: string; kind: 'rfq' | 'customer_quote' | 'booking_confirmation' | 'document_request' | 'arrival_notice' | 'delivery_request' | 'truck_request' | 'truck_booking' | 'invoice' | 'payment_reminder' | 'enquiry_clarification' | 'status_update' | 'amendment_request'; status: 'draft' | 'sending' | 'sent' | 'failed'; partner_name: string | null;
   to_addrs: string[]; cc_addrs: string[]; subject: string; body: string; sent_at: string | null; replied_at: string | null; error: string | null; content_hash: string;
 }
 export interface SalesQuote {
@@ -245,4 +245,18 @@ export interface ReceivableData { job_id: string; reference: string; customer_na
 export interface TriageItem {
   id: string; kind: 'unreadable' | 'forwarded' | 'new_or_change'; from_addr: string | null; subject: string | null; received_at: string | null; reason: string;
   job_id: string | null; job_reference: string | null; data: { enquiry?: { origin_country?: string; origin_port?: string; destination_country?: string; destination_port?: string; commodity?: string }; forwarded_by?: string | null }; created_at: string;
+}
+
+/** A change the customer asked for after the job left Sales (GET /jobs/:id/late-amendment). */
+export interface LateProposal {
+  level: 'before_si' | 'after_cutoff' | 'bl_issued' | 'declaration_filed'; label: string; consequence: string; cost: string; why: string[];
+  changes: Record<string, { from: unknown; to: unknown }>;
+  documents: Array<{ type: string; label: string; on_file: boolean; action: string }>;
+  cutoffs: { si: string | null; vgm: string | null; cargo: string | null; source: 'booking confirmation' | 'entered by hand' | 'none'; note: string | null };
+  next_cutoff: { name: string; at: string } | null; cutoff_list: Array<{ key: string; name: string; at: string; passed: boolean }>;
+  carrier: { id: string; name: string; emails: string[] } | null; from: string; at: string;
+}
+export interface LateAmendmentData {
+  proposal: LateProposal | null; messages?: SalesMessage[]; can_work?: boolean;
+  mailbox?: { connected: boolean; can_send?: boolean }; sandbox?: boolean;
 }

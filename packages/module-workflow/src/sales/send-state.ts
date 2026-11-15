@@ -14,7 +14,7 @@ import { EMAIL_RE } from './text.ts';
  */
 
 export interface JobMessageToSend {
-  id: string; job_id: string; kind: 'rfq' | 'customer_quote' | 'booking_confirmation' | 'document_request' | 'arrival_notice' | 'delivery_request' | 'truck_request' | 'truck_booking' | 'invoice' | 'payment_reminder' | 'enquiry_clarification' | 'status_update'; partner_id: string | null; partner_name: string | null;
+  id: string; job_id: string; kind: 'rfq' | 'customer_quote' | 'booking_confirmation' | 'document_request' | 'arrival_notice' | 'delivery_request' | 'truck_request' | 'truck_booking' | 'invoice' | 'payment_reminder' | 'enquiry_clarification' | 'status_update' | 'amendment_request'; partner_id: string | null; partner_name: string | null;
   to_addrs: string[]; cc_addrs: string[]; subject: string; body: string;
 }
 

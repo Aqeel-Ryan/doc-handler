@@ -9,7 +9,7 @@ import { Card, StatusPill } from '@/components/ui';
 
 const KIND: Record<SalesMessage['kind'], string> = {
   rfq: 'Rate request', customer_quote: 'Quotation to the customer', booking_confirmation: 'Booking confirmation', document_request: 'Request for documents', arrival_notice: 'Arrival notice',
-  delivery_request: 'Request for delivery details', truck_request: 'Truck request', truck_booking: 'Truck booking', invoice: 'Invoice', payment_reminder: 'Payment reminder', enquiry_clarification: 'Questions for the customer', status_update: 'Status update to the customer',
+  delivery_request: 'Request for delivery details', truck_request: 'Truck request', truck_booking: 'Truck booking', invoice: 'Invoice', payment_reminder: 'Payment reminder', enquiry_clarification: 'Questions for the customer', status_update: 'Status update to the customer', amendment_request: 'Request to the carrier for a late change',
 };
 const FIELD: Record<string, string> = {
   origin_port: 'Port of loading', destination_port: 'Port of discharge', origin_country: 'Origin country', destination_country: 'Destination country', mode: 'FCL or LCL', commodity: 'Cargo', container_type: 'Container type',

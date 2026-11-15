@@ -6,7 +6,7 @@ import { loadEnv } from '@marsa/db/env';
 import { migrate } from '../../db/src/migrate.ts';
 import { seedReferenceTables } from '../../../tools/scripts/seed.ts';
 import {
-  afterSent, applyAmendment, cancelJob, closeSourcing, compareDueJobs, dismissAmendment, handleInboundMail, handOff, hashId, importPartners, jobMessages, jobRow, latestQuotes, listTriage, parsePartnerCsv, pendingAmendment, openQuestions, resolveTriage, resumeJob, setStage, startSourcing,
+  afterSent, applyAmendment, cancelJob, closeSourcing, lateAmendmentView, setCutoffs, compareDueJobs, dismissAmendment, handleInboundMail, handOff, hashId, importPartners, jobMessages, jobRow, latestQuotes, listTriage, parsePartnerCsv, pendingAmendment, openQuestions, resolveTriage, resumeJob, setStage, startSourcing,
   type Actor, type InboundOutcome, type MailText,
 } from '../src/index.ts';
 
@@ -645,5 +645,149 @@ describe('what the mail names overrides the thread', () => {
     expect(await inbound(onThread('RE: Thread A', 'Booking BK900001: any update on it?'))).toMatchObject({ jobId: a.id });
     // The reference only in the inherited subject does NOT pull a reply about B back to A.
     expect(await inbound(onThread(`RE: [${refA}] Thread A`, 'Where is my cargo? Any update?'))).toMatchObject({ jobId: b.id });
+  });
+});
+
+describe('late changes: what it touches, the next cut-off, the carrier’s message; never applied on its own', () => {
+  const docsPerson: Actor = { label: 'user:docs-person', userId: randomUUID(), role: 'staff', functions: ['documentation', 'operations'] };
+  const ENQ = (cargo: string) => `Please quote LCL from Busan to Hamad port. Cargo: ${cargo}. 600 kg, 2 cbm. Ready 25 Nov 2026. FOB.`;
+
+  /** A booked job in Documentation, booked with Han River. */
+  async function lateJob(customer: string, cargo: string) {
+    const c = await clearEnquiry('Late job', ENQ(cargo), customer);
+    await tx((t) => setStage(t, salesPerson, c.id, 'booked'));
+    await tx((t) => handOff(t, salesPerson, c.id, 'documentation'));
+    await tx(async (t) => {
+      const p = (await t.query(`SELECT id, emails FROM freight_partner WHERE name = 'Han River'`)).rows[0];
+      await t.query(`INSERT INTO job_message (tenant_id, job_id, kind, partner_id, to_addrs, subject, body, created_by, status) VALUES (app_current_tenant(), $1, 'booking_confirmation', $2, $3, 'booking', 'body', 'user:test', 'sent')`, [c.id, p.id, p.emails]);
+    });
+    return { ...c, shipmentId: (await job(c.id)).shipment_id! };
+  }
+  async function addDoc(shipmentId: string, docType: string, fields: Record<string, { raw: string; norm?: unknown }> = {}) {
+    await tx(async (t) => {
+      const env = (await t.query(`INSERT INTO ingest_envelope (tenant_id, source, provider_message_id, raw_object_key) VALUES (app_current_tenant(), 'manual_upload', $1, 'k') RETURNING id`, [randomUUID()])).rows[0].id;
+      const doc = (await t.query(`INSERT INTO document (tenant_id, shipment_id, doc_type, doc_type_source, status) VALUES (app_current_tenant(), $1, $2, 'user', 'applied') RETURNING id`, [shipmentId, docType])).rows[0].id;
+      const ver = (await t.query(`INSERT INTO document_version (tenant_id, document_id, version_no, content_sha256, object_key, filename, mime_type, size_bytes, envelope_id, malware_scan) VALUES (app_current_tenant(), $1, 1, $2, 'k', 'f.pdf', 'application/pdf', 1, $3, 'clean') RETURNING id`, [doc, randomUUID().replace(/-/g, '').padEnd(64, '0'), env])).rows[0].id;
+      for (const [path, f] of Object.entries(fields)) await t.query(`INSERT INTO extracted_field (tenant_id, document_version_id, path, value_raw, value_norm, value_type, confidence, source) VALUES (app_current_tenant(), $1, $2, $3, $4, 'text', 0.99, 'llm')`, [ver, path, f.raw, f.norm ? JSON.stringify(f.norm) : null]);
+    });
+  }
+  const view = (id: string) => tx((t) => lateAmendmentView(t, docsPerson, id, NOW));
+  const ask = (c: { m: MailText }, customer: string, body: string) => inbound(reply(c.m.messageId!, 'Late job', body, customer));
+  const carrierDraft = async (id: string) => (await messages(id, 'amendment_request'))[0];
+
+  it('BEFORE the SI cut-off: update the instructions, no cost; the draft to the carrier, the documents and the next cut-off are shown; applying changes our record only', async () => {
+    const who = 'late1@late.example';
+    const c = await lateJob(who, 'late one');
+    await tx((t) => setCutoffs(t, docsPerson, c.id, { si: '2026-11-20T12:00', vgm: '2026-11-20T18:00', cargo: '2026-11-21T10:00' }));
+    await addDoc(c.shipmentId, 'draft_bill_of_lading', { 'parties.consignee_name': { raw: 'Old Consignee LLC' } });
+    const out = await ask(c, who, 'The consignee on the bill of lading must be changed to Gulf Home Trading WLL.');
+    expect(out).toMatchObject({ kind: 'linked', as: 'amendment', detail: 'changes proposed' });
+    expect((await events(c.id, 'amendment.late'))[0]!.summary).toMatch(/LATE CHANGE \(before the shipping-instruction cut-off\).*No cost.*Next cut-off: shipping-instruction cut-off 2026-11-20 12:00\..*A request to Han River is drafted/s);
+    const v = (await view(c.id))!;
+    expect(v).toMatchObject({ level: 'before_si', cost: 'No cost', next_cutoff: { name: 'Shipping-instruction cut-off', at: '2026-11-20T12:00' }, carrier: { name: 'Han River' }, can_apply: true });
+    expect(v.cutoffs.source).toBe('entered by hand');
+    expect(v.changes).toEqual({ consignee_name: { from: 'Old Consignee LLC', to: 'Gulf Home Trading WLL' } });
+    expect(v.documents.map((d) => d.label)).toEqual(expect.arrayContaining(['Shipping instruction', 'Draft B/L', 'Cargo manifest', 'Customs declaration']));
+    expect(v.documents.find((d) => d.type === 'draft_bill_of_lading')).toMatchObject({ on_file: true, action: 'Update it' });
+    const m = (await carrierDraft(c.id))!;
+    expect(m).toMatchObject({ status: 'draft', to_addrs: ['rates@hanriver.example'] });
+    expect(m.body).toMatch(/consignee: Old Consignee LLC → Gulf Home Trading WLL/);
+    expect(m.body).toMatch(/Please update the shipping instructions as above/);
+    // Nothing happened on its own.
+    expect((await job(c.id)).details).not.toHaveProperty('parties');
+    expect(pendingAmendment(await job(c.id))).not.toBeNull();
+    // A person applies it: our record only, the carrier's request is still a draft.
+    await tx((t) => applyAmendment(t, docsPerson, c.id));
+    expect((await job(c.id)).details).toMatchObject({ parties: { consignee_name: 'Gulf Home Trading WLL' } });
+    expect((await events(c.id, 'amendment.applied_late'))[0]!.summary).toMatch(/This does NOT change the documents/);
+    expect((await carrierDraft(c.id))!.status).toBe('draft');
+    expect(pendingAmendment(await job(c.id))).toBeNull();
+  });
+
+  it('AFTER the VGM/cargo cut-off: it may miss the vessel and needs the carrier’s agreement', async () => {
+    const who = 'late2@late.example';
+    const c = await lateJob(who, 'late two');
+    await tx((t) => setCutoffs(t, docsPerson, c.id, { si: '2026-11-09T12:00', vgm: '2026-11-10T18:00', cargo: '2026-11-11T10:00' }));
+    await ask(c, who, 'Please change the notify party to Al Noor Logistics.');
+    const v = (await view(c.id))!;
+    expect(v).toMatchObject({ level: 'after_cutoff', next_cutoff: null });
+    expect(v.why[0]).toMatch(/cut-off.*passed/);
+    expect(v.documents.find((d) => d.type === 'shipping_instruction')!.action).toBe('Needs the carrier’s agreement');
+    expect((await carrierDraft(c.id))!.body).toMatch(/a cut-off for this booking has passed.*tell us whether the vessel can still be made, and advise any charge/s);
+    expect((await events(c.id, 'amendment.late'))[0]!.summary).toMatch(/may miss the vessel.*Every recorded cut-off has passed/s);
+  });
+
+  it('AFTER the B/L is issued: a B/L amendment (usually a fee) and the manifest; a weight and a VGM together', async () => {
+    const who = 'late3@late.example';
+    const c = await lateJob(who, 'late three');
+    await addDoc(c.shipmentId, 'final_bill_of_lading', { 'parties.consignee_name': { raw: 'Gulf Home' } });
+    await ask(c, who, 'Please change: the weight is now 700 kg and the VGM is 760 kg.');
+    const v = (await view(c.id))!;
+    expect(v.level).toBe('bl_issued');
+    expect(v.changes).toMatchObject({ weight_kg: { from: 600, to: 700 }, vgm_kg: { to: 760 } });
+    expect(v.documents.find((d) => d.type === 'final_bill_of_lading')).toMatchObject({ on_file: true, action: 'Amend the B/L with the carrier (usually a fee)' });
+    expect(v.documents.find((d) => d.type === 'manifest')!.action).toBe('The carrier corrects the manifest');
+    expect(v.documents.map((d) => d.type)).toEqual(expect.arrayContaining(['vgm_declaration', 'packing_list']));
+    expect((await carrierDraft(c.id))!.body).toMatch(/The bill of lading has already been issued\. Please tell us how to amend it, the amendment fee, and confirm that the manifest will be corrected/);
+    expect((await job(c.id)).weight_kg).toBe(600); // untouched
+    await tx((t) => applyAmendment(t, docsPerson, c.id));
+    expect(await job(c.id)).toMatchObject({ weight_kg: 700 });
+    expect((await job(c.id)).details).toMatchObject({ parties: { vgm_kg: 760 } });
+  });
+
+  it('AFTER the declaration is filed: a customs amendment with a possible penalty', async () => {
+    const who = 'late4@late.example';
+    const c = await lateJob(who, 'late four');
+    await tx((t) => t.query(`INSERT INTO customs_declaration (tenant_id, job_id, status) VALUES (app_current_tenant(), $1, 'submitted')`, [c.id]));
+    await ask(c, who, 'Please change the shipper to Busan Parts Co Ltd.');
+    const v = (await view(c.id))!;
+    expect(v).toMatchObject({ level: 'declaration_filed', cost: expect.stringMatching(/penalty/) });
+    expect(v.documents.find((d) => d.type === 'customs_declaration')!.action).toBe('Amend the declaration with customs');
+    expect((await carrierDraft(c.id))!.body).toMatch(/customs declaration filed/);
+    expect((await events(c.id, 'amendment.late'))[0]!.summary).toMatch(/customs penalty is possible/i);
+  });
+
+  it('cut-offs are read from the carrier’s booking confirmation when it is on the file', async () => {
+    const who = 'late5@late.example';
+    const c = await lateJob(who, 'late five');
+    const dt = (date: string, time: string) => ({ raw: `${date} ${time}`, norm: { t: 'datetime', v: { date, time } } });
+    await addDoc(c.shipmentId, 'booking_confirmation', { 'cutoffs.si': dt('2026-11-18', '10:00'), 'cutoffs.vgm': dt('2026-11-17', '14:00'), 'cutoffs.cargo': dt('2026-11-19', '08:00'), 'cutoffs.timezone_note': { raw: 'all times local at port of loading' } });
+    await ask(c, who, 'Please change the consignee to Gulf Home Trading WLL.');
+    const v = (await view(c.id))!;
+    expect(v.cutoffs).toMatchObject({ source: 'booking confirmation', si: '2026-11-18T10:00', vgm: '2026-11-17T14:00', cargo: '2026-11-19T08:00', note: 'all times local at port of loading' });
+    expect(v.next_cutoff).toMatchObject({ name: 'VGM cut-off', at: '2026-11-17T14:00' }); // the earliest still ahead
+    expect(v.level).toBe('before_si');
+  });
+
+  it('no cut-off recorded says so and asks to confirm them with the carrier', async () => {
+    const who = 'late6@late.example';
+    const c = await lateJob(who, 'late six');
+    await ask(c, who, 'Please change the consignee to Gulf Home Trading WLL.');
+    expect((await view(c.id))!.cutoffs.source).toBe('none');
+    expect((await events(c.id, 'amendment.late'))[0]!.summary).toMatch(/no cut-off is recorded.*confirm them with the carrier.*No cut-off is recorded\./s);
+  });
+
+  it('dismissing withdraws the carrier’s draft; Sales cannot see another department’s late change; a closed job cannot be amended', async () => {
+    const who = 'late7@late.example';
+    const c = await lateJob(who, 'late seven');
+    await ask(c, who, 'Please change the notify party to Al Noor Logistics.');
+    expect(await carrierDraft(c.id)).toBeDefined();
+    await expect(tx((t) => lateAmendmentView(t, salesPerson, c.id, NOW))).rejects.toMatchObject({ code: 'not_found' });
+    await tx((t) => dismissAmendment(t, docsPerson, c.id));
+    expect(await carrierDraft(c.id)).toBeUndefined();
+    expect(pendingAmendment(await job(c.id))).toBeNull();
+    await ask(c, who, 'Please change the notify party to Al Noor Logistics.');
+    await tx((t) => cancelJob(t, docsPerson, c.id, 'closed'));
+    await expect(tx((t) => applyAmendment(t, docsPerson, c.id))).rejects.toMatchObject({ code: 'conflict' });
+  });
+
+  it('a later proposal replaces the carrier’s draft rather than adding a second one', async () => {
+    const who = 'late8@late.example';
+    const c = await lateJob(who, 'late eight');
+    await ask(c, who, 'Please change the notify party to Al Noor Logistics.');
+    await ask(c, who, 'Sorry, also the consignee must be changed to Gulf Home Trading WLL.');
+    expect(await messages(c.id, 'amendment_request')).toHaveLength(1);
+    expect(Object.keys(pendingAmendment(await job(c.id))!.changes)).toEqual(['consignee_name']); // the newer request replaces the earlier
+    expect((await carrierDraft(c.id))!.body).toMatch(/consignee/);
   });
 });

@@ -5,7 +5,7 @@ import { withoutViewer, withTenant } from '@marsa/db';
 import { queries, type Deps } from '@marsa/module-consistency';
 import { lookupTariffLine, type TariffLookupResult } from '@marsa/module-requirements';
 import {
-  customsTick, dutyEstimate, flagHs, followUp, getDeclaration, getJob, jobMessages, OPS_AUTOMATION, OPS_KINDS, operationsTick, recordDutyPaid, recordInspection, recordReleased, recordSubmitted,
+  customsTick, dutyEstimate, flagHs, lateAmendmentView, setCutoffs, followUp, getDeclaration, getJob, jobMessages, OPS_AUTOMATION, OPS_KINDS, operationsTick, recordDutyPaid, recordInspection, recordReleased, recordSubmitted,
   setHsCode, tariffInfoOf, worksheetText, WorkflowError, type FileSignalsLike, type JobDetail,
 } from '@marsa/module-workflow';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
@@ -21,6 +21,7 @@ const Hs = z.object({
   cargo_currency: z.string().trim().length(3).nullable().optional(),
 }).strict();
 const Flag = z.object({ note: z.string().trim().min(1).max(500) }).strict();
+const Cutoffs = z.object({ si: z.string().max(20).nullable().optional(), vgm: z.string().max(20).nullable().optional(), cargo: z.string().max(20).nullable().optional() }).strict();
 const Filed = z.object({ declaration_no: z.string().trim().min(1).max(60), acknowledge_missing: z.boolean().optional() }).strict();
 const Inspection = z.object({ note: z.string().trim().min(1).max(1000) }).strict();
 const Duty = z.object({ amount: z.number().min(0).max(1e12), currency: z.string().trim().length(3), receipt_ref: z.string().trim().max(80).nullable().optional() }).strict();
@@ -91,6 +92,39 @@ export class DepartmentController {
       if (!signals) throw new NotFoundException('Not found.');
       const did = await withTenant(this.deps.db, req.tenantId, (tx) => operationsTick(tx, id, signals, this.deps.now()));
       return { did, by: OPS_AUTOMATION.label };
+    } catch (e) {
+      workflowHttpError(e);
+    }
+  }
+
+  // ── a change the customer asks for after the job has left Sales ──
+
+  /** What the change touches at this point (level, documents, cut-offs) and the drafted message to the carrier. Null when there is nothing proposed. */
+  @Need('job.view')
+  @Get('jobs/:id/late-amendment')
+  async lateAmendment(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    const actor = workflowActor(req);
+    try {
+      const v = await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => lateAmendmentView(tx, actor, id, this.deps.now())));
+      if (!v) return { proposal: null };
+      const messages = (await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => jobMessages(tx, id)))).filter((m) => m.kind === 'amendment_request');
+      const job = await withTenant(this.deps.db, req.tenantId, (tx) => getJob(tx, actor, id));
+      return { proposal: v, messages: messages.map(jobMessageView), can_work: job?.access === 'work' && job.status === 'open', ...(await sendingInfo(this.deps.db, req.tenantId, actor.userId)) };
+    } catch (e) {
+      workflowHttpError(e);
+    }
+  }
+
+  /** The carrier's cut-offs, when the booking confirmation was not read: local times at the port of loading. */
+  @Need('job.work')
+  @Post('jobs/:id/cutoffs')
+  @HttpCode(200)
+  async cutoffs(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    const actor = workflowActor(req);
+    const b = parse(Cutoffs, body, messagesOnly);
+    try {
+      await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => setCutoffs(tx, actor, id, b)));
+      return { ok: true };
     } catch (e) {
       workflowHttpError(e);
     }

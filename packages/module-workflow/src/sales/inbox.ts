@@ -96,7 +96,7 @@ export async function handleInboundMail(db: Db, tenantId: string, mail: MailText
         msg = (await tx.query(
           `SELECT m.id, m.job_id, m.kind, m.status, m.partner_id, p.name AS partner_name FROM job_message m JOIN job j ON j.id = m.job_id LEFT JOIN freight_partner p ON p.id = m.partner_id
            WHERE j.reference = $1 AND m.status IN ('sent', 'superseded') AND (
-             (m.kind IN ('customer_quote', 'document_request', 'arrival_notice', 'delivery_request', 'invoice', 'payment_reminder', 'enquiry_clarification', 'status_update') AND lower(j.customer_email) = $2) OR (m.kind IN ('rfq', 'booking_confirmation', 'truck_request', 'truck_booking') AND $2 = ANY (p.emails)))
+             (m.kind IN ('customer_quote', 'document_request', 'arrival_notice', 'delivery_request', 'invoice', 'payment_reminder', 'enquiry_clarification', 'status_update') AND lower(j.customer_email) = $2) OR (m.kind IN ('rfq', 'booking_confirmation', 'truck_request', 'truck_booking', 'amendment_request') AND $2 = ANY (p.emails)))
            ORDER BY m.sent_at DESC LIMIT 1`, [ref, from])).rows[0];
       }
     }
@@ -165,7 +165,7 @@ async function handleStaffForward(tx: Tx, mail: MailText, mailHash: string, staf
 
 /** A new job from an enquiry. `related` is the old job whose thread it arrived on, when it did; `forwardedBy` the colleague who passed it on. */
 async function openEnquiry(tx: Tx, src: MailSource, enquiry: ReadEnquiry, ctx: InboundContext, related: JobRow | null, forwardedBy: string | null = null): Promise<InboundOutcome> {
-  const { confidence, read_by, ambiguities, assumptions, customer_ref, ids: quoted, ...fields } = enquiry;
+  const { confidence, read_by, ambiguities, assumptions, customer_ref, extra: _extra, ids: quoted, ...fields } = enquiry;
   let job: JobRow;
   try {
     job = await createJob(tx, AUTOMATION, {
@@ -409,6 +409,11 @@ async function handleReply(
     return { kind: 'customer_reply', jobId: job.id, reply };
   }
   await tx.query(`UPDATE job_message SET replied_at = coalesce(replied_at, $2), reply_message_id_hash = coalesce(reply_message_id_hash, $3) WHERE id = $1`, [msg.id, ctx.now, mailHash]);
+  if (msg.kind === 'amendment_request') {
+    // The carrier's answer to a late change: their words (the fee, whether the vessel can still be made) are for a person; nothing is read into the job.
+    await addEvent(tx, job.id, { department: job.current_department, kind: 'amendment_request.reply', actor: AUTOMATION.label, summary: `${msg.partner_name ?? 'The carrier'} answered the request for a late change. Read their email for any fee and whether the vessel can still be made, then update the documents with them.` });
+    return { kind: 'booking_reply', jobId: job.id };
+  }
   if (msg.kind === 'delivery_request' || msg.kind === 'truck_booking') {
     await addEvent(tx, job.id, { department: 'transport', kind: `${msg.kind}.reply`, actor: AUTOMATION.label, summary: msg.kind === 'delivery_request' ? 'The customer replied to the request for delivery details. Enter them on the job and the hauliers are asked for prices.' : `${msg.partner_name ?? 'The haulier'} replied to the truck booking. Please read their email.` });
     return { kind: 'booking_reply', jobId: job.id };
@@ -472,7 +477,7 @@ export async function resolveTriage(tx: Tx, actor: Actor, id: string, action: 'd
     await closeTriage(tx, actor, id, 'resolved', jobId);
     return { jobId };
   }
-  const r = await proposeFromRead(tx, job, { fields: jobFieldsOf(enquiry as unknown as Record<string, unknown>), ambiguities: enquiry.ambiguities ?? [], assumptions: enquiry.assumptions ?? [] }, t.mail_hash, t.from_addr ?? '', 'a person said it is a change', now);
+  const r = await proposeFromRead(tx, job, { fields: jobFieldsOf(enquiry as unknown as Record<string, unknown>), extra: enquiry.extra ?? {}, ambiguities: enquiry.ambiguities ?? [], assumptions: enquiry.assumptions ?? [] }, t.mail_hash, t.from_addr ?? '', 'a person said it is a change', now);
   await recordMail(tx, job.id, t.mail_hash, 'follow_up', 'amendment', t.from_addr, 'a person said it is a change');
   await addEvent(tx, job.id, { department: job.current_department, kind: 'inbound.decided', actor: actor.label, summary: `A person decided the mail from ${t.from_addr ?? 'the customer'} is a change to this job, not a new shipment${r === 'no_change' ? ' (nothing in it differs from what we have)' : ': the changes are proposed below'}.` });
   await closeTriage(tx, actor, id, 'resolved', job.id);

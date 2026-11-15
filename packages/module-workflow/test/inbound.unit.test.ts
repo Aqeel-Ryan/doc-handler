@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { blocks, classifyByRules, conventionsFor, documentNames, extractIds, findAmbiguities, heuristicEnquiry, isReplySubject, missingFor, readEnquiry, parseCsv, pickOption, PortIndex, sameParty, stripQuoted, validContainerNumber, type MailText } from '../src/index.ts';
+import { affectedDocuments, blocks, classifyByRules, conventionsFor, cutoffStatus, LEVELS, levelFrom, readFields, type Facts, documentNames, extractIds, findAmbiguities, heuristicEnquiry, isReplySubject, missingFor, readEnquiry, parseCsv, pickOption, PortIndex, sameParty, stripQuoted, validContainerNumber, type MailText } from '../src/index.ts';
 
 const csv = fs.readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../kernel/src/reference-data/unlocode.csv'), 'utf8');
 const ports = new PortIndex(parseCsv(csv).slice(1).map(([code, country, , name]) => ({ code: code!, country: country!, name: name! })));
@@ -242,4 +242,62 @@ describe('what the model returns is normalised and its over-caution is not passe
     expect((await heuristicOrModel(model({ unsure_fields: ['mode'] }))).ambiguities[0]).toMatchObject({ field: 'mode', options: [] });
   });
   const heuristicOrModel = async (reader: ReturnType<typeof model>) => (await readEnquiry(mail('Quote', 'Please quote LCL from Busan to Hamad port, cargo parts. 500 kg.'), { ...ctx, reader }))!;
+});
+
+describe('late changes: what a change touches depends on how far the job has gone', () => {
+  const cut = (o: Partial<{ si: string; vgm: string; cargo: string }> = {}, source: 'booking confirmation' | 'entered by hand' | 'none' = 'entered by hand') => ({ si: null, vgm: null, cargo: null, source, note: null, ...o });
+  const facts = (o: Partial<Facts> = {}): Facts => ({ cutoffs: cut({ si: '2026-12-10T12:00', vgm: '2026-12-10T18:00', cargo: '2026-12-11T10:00' }), blIssued: false, draftBl: false, vgmOnFile: false, declarationFiled: false, docs: [], blNo: null, bookingNo: null, ...o });
+  const NOW = new Date('2026-12-05T08:00:00Z');
+
+  it('the level follows the data: cut-offs, the B/L, the declaration (the furthest wins)', () => {
+    expect(levelFrom(facts(), NOW).level).toBe('before_si');
+    expect(levelFrom(facts(), new Date('2026-12-10T13:00:00Z')).level).toBe('after_cutoff'); // the SI cut-off has passed
+    expect(levelFrom(facts({ cutoffs: cut({ vgm: '2026-12-05T07:00' }) }), NOW)).toMatchObject({ level: 'after_cutoff', why: [expect.stringMatching(/vgm cut-off has passed/)] });
+    expect(levelFrom(facts({ blIssued: true }), NOW).level).toBe('bl_issued');
+    expect(levelFrom(facts({ blIssued: true, declarationFiled: true }), NOW).level).toBe('declaration_filed');
+    expect(levelFrom(facts({ cutoffs: cut({}, 'none') }), NOW)).toMatchObject({ level: 'before_si', why: [expect.stringMatching(/no cut-off is recorded/)] });
+    expect(levelFrom(facts({ vgmOnFile: true, draftBl: true }), NOW).why).toEqual(['a VGM declaration is already on file', 'a draft B/L is already on file']);
+  });
+  it('each level says what it costs, from nothing to a customs penalty', () => {
+    expect(LEVELS.before_si).toMatchObject({ cost: 'No cost' });
+    expect(LEVELS.after_cutoff).toMatchObject({ consequence: expect.stringMatching(/miss the vessel.*carrier’s agreement/), cost: expect.stringMatching(/late fee/) });
+    expect(LEVELS.bl_issued).toMatchObject({ consequence: expect.stringMatching(/B\/L has to be amended.*manifest/), cost: expect.stringMatching(/fee/) });
+    expect(LEVELS.declaration_filed).toMatchObject({ consequence: expect.stringMatching(/amended with customs/), cost: expect.stringMatching(/penalty/) });
+  });
+  it('the next cut-off is the earliest one still ahead', () => {
+    const c = cut({ si: '2026-12-10T12:00', vgm: '2026-12-09T18:00', cargo: '2026-12-11T10:00' });
+    expect(cutoffStatus(c, NOW).next).toMatchObject({ key: 'vgm', at: '2026-12-09T18:00' });
+    expect(cutoffStatus(c, new Date('2026-12-10T00:00:00Z')).next).toMatchObject({ key: 'si' });
+    expect(cutoffStatus(c, new Date('2026-12-20T00:00:00Z')).next).toBeNull();
+    expect(cutoffStatus(cut({}, 'none'), NOW)).toMatchObject({ next: null, all: [] });
+  });
+  it('the documents touched depend on the field and the level, with what to do to each', () => {
+    const docs = (fields: string[], level: Parameters<typeof affectedDocuments>[1], on: string[] = []) => Object.fromEntries(affectedDocuments(fields, level, on).map((d) => [d.type, d.action]));
+    expect(docs(['consignee_name'], 'before_si', ['shipping_instruction'])).toMatchObject({ shipping_instruction: 'Update it', final_bill_of_lading: 'Issue with the new details', customs_declaration: 'Prepare with the new details' });
+    expect(docs(['consignee_name'], 'after_cutoff', ['shipping_instruction']).shipping_instruction).toBe('Needs the carrier’s agreement');
+    expect(docs(['consignee_name'], 'bl_issued', ['final_bill_of_lading'])).toMatchObject({ final_bill_of_lading: 'Amend the B/L with the carrier (usually a fee)', manifest: 'The carrier corrects the manifest' });
+    expect(docs(['weight_kg'], 'declaration_filed', ['customs_declaration']).customs_declaration).toBe('Amend the declaration with customs');
+    expect(Object.keys(docs(['vgm_kg'], 'after_cutoff'))).toEqual(['shipping_instruction', 'vgm_declaration', 'final_bill_of_lading']);
+    expect(Object.keys(docs(['ready_date'], 'before_si'))).toEqual(['booking_confirmation']);
+    const bl = affectedDocuments(['consignee_name'], 'bl_issued', []).find((d) => d.type === 'manifest')!;
+    expect(bl.label).toBe('Cargo manifest');
+  });
+});
+
+describe('what a late change is about: the parties on the documents and the VGM', () => {
+  const read = (body: string) => heuristicEnquiry(mail('Re', body), ctx)?.extra;
+  it('reads a consignee, notify party, shipper and VGM change in plain words', () => {
+    // These are read as the details of a change (the "fields" reader), not as an enquiry.
+    const ex = async (body: string) => (await readFields(mail('RE: JOB-2026-0007', body), ctx))?.extra;
+    return Promise.all([
+      ex('The consignee on the bill of lading must be changed to Gulf Home Trading WLL.').then((e) => expect(e).toEqual({ consignee_name: 'Gulf Home Trading WLL' })),
+      ex('Please change the notify party to Al Noor Logistics, thanks.').then((e) => expect(e).toEqual({ notify_party: 'Al Noor Logistics' })),
+      ex('The shipper should be Busan Parts Co Ltd.').then((e) => expect(e).toEqual({ shipper_name: 'Busan Parts Co Ltd' })),
+      ex('Our VGM is 4,200 kg, please update.').then((e) => expect(e).toEqual({ vgm_kg: 4200 })),
+      ex('VGM is 4.2 tonnes').then((e) => expect(e).toEqual({ vgm_kg: 4200 })),
+    ]);
+  });
+  it('nothing is read into a mail that names none', () => {
+    expect(read('Thanks, see you.')).toBeUndefined();
+  });
 });

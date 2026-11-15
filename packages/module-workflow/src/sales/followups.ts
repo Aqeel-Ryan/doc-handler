@@ -6,6 +6,8 @@ import { blocks, FIELD_LABEL, missingFor, type Ambiguity, type Assumption, type 
 import { readFields, type EnquiryContext } from './enquiry.ts';
 import type { MailText } from './ports.ts';
 import { isReplySubject, stripQuoted } from './quotes.ts';
+import { pendingAmendment, type PendingAmendment } from './amendment-types.ts';
+import { computeLate, currentLate, proposeLate } from './late.ts';
 import { AUTOMATION, companyName, startSourcing } from './sourcing.ts';
 import { countryName, parseLooseDate } from './text.ts';
 
@@ -19,17 +21,13 @@ import { countryName, parseLooseDate } from './text.ts';
  */
 
 export interface OpenQuestions { ambiguities: Ambiguity[]; assumptions: Assumption[] }
-export interface PendingAmendment {
-  mail_hash: string; from: string; at: string; reason: string;
-  changes: Record<string, { from: unknown; to: unknown }>; ambiguities: Ambiguity[]; assumptions: Assumption[]; replaces_earlier?: boolean;
-}
+export { pendingAmendment, type PendingAmendment } from './amendment-types.ts';
 
 const asObj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' ? (v as Record<string, unknown>) : {});
 export const openQuestions = (job: Pick<JobRow, 'details'>): OpenQuestions => {
   const q = asObj(job.details).open_questions as Partial<OpenQuestions> | undefined;
   return { ambiguities: q?.ambiguities ?? [], assumptions: q?.assumptions ?? [] };
 };
-export const pendingAmendment = (job: Pick<JobRow, 'details'>): PendingAmendment | null => (asObj(job.details).pending_amendment as PendingAmendment | undefined) ?? null;
 
 async function setDetails(tx: Tx, jobId: string, patch: Record<string, unknown>): Promise<void> {
   await tx.query(`UPDATE job SET details = (details || $2::jsonb) - $3::text[], updated_at = now() WHERE id = $1`,
@@ -214,13 +212,16 @@ export async function proposeAmendment(tx: Tx, job: JobRow, mail: MailText, ctx:
 }
 
 /** The changes a reading of the customer's mail asks for, held for one click. (Also used when a person has said "it is a change" about a mail we kept.) */
-export async function proposeFromRead(tx: Tx, job: JobRow, read: { fields: JobInput; ambiguities: Ambiguity[]; assumptions: Assumption[] } | null, mailHash: string, from: string, reason: string, now: Date, linkNote = '', quiet = false): Promise<'proposed' | 'no_change'> {
+export async function proposeFromRead(tx: Tx, job: JobRow, read: { fields: JobInput; extra?: Record<string, string | number>; ambiguities: Ambiguity[]; assumptions: Assumption[] } | null, mailHash: string, from: string, reason: string, now: Date, linkNote = '', quiet = false): Promise<'proposed' | 'no_change'> {
   const changes: PendingAmendment['changes'] = {};
   for (const f of TRACKED) {
     const to = (read?.fields as Record<string, unknown> | undefined)?.[f];
     const was = (job as unknown as Record<string, unknown>)[f];
     if (to != null && !same(was, to)) changes[f] = { from: was ?? null, to };
   }
+  // What late changes are usually about, and are not job columns: the parties on the documents and the VGM, compared with what we hold.
+  const current = await currentLate(tx, job);
+  for (const [k, to] of Object.entries(read?.extra ?? {})) if (to != null && !same(current[k], to)) changes[k] = { from: current[k] ?? null, to };
   const ambiguities = read?.ambiguities ?? [];
   const assumptions = read?.assumptions ?? [];
   const dept = job.current_department;
@@ -237,6 +238,8 @@ export async function proposeFromRead(tx: Tx, job: JobRow, read: { fields: JobIn
     summary: `The customer asks for changes${list.length ? ` (${list.join('; ')})` : ''}${ambiguities.length ? `; ${ambiguities.length} point${ambiguities.length === 1 ? ' is' : 's are'} unclear` : ''}. Nothing is changed yet: review and apply or dismiss.${earlier ? ' This replaces their earlier request.' : ''}${linkNote}`,
     data: { changes, ambiguous: ambiguities.map((a) => a.field) },
   });
+  // Past Sales the same change costs differently (a fee, a missed vessel, a penalty): show what it touches and draft the carrier's message.
+  if (dept !== 'sales') await proposeLate(tx, job, pending, now);
   return 'proposed';
 }
 
@@ -274,12 +277,35 @@ export async function reviseRequests(tx: Tx, actor: Actor, jobId: string, change
   return { stale, superseded, drafted: r?.drafted ?? 0, quotationSent };
 }
 
+/**
+ * Applying a late change (the job is past Sales) updates OUR record only: the job's details, and what we hold for the parties and the VGM. It does
+ * not change a bill of lading, a manifest or a declaration: those are amended with the carrier and customs, and the documents to amend are listed
+ * on the timeline. Never revises the partner requests (the cargo has been booked); the carrier's request stays a draft for a person to send.
+ */
+async function applyLate(tx: Tx, actor: Actor, job: JobRow, p: PendingAmendment): Promise<JobRow> {
+  const columns = Object.fromEntries(Object.entries(p.changes).filter(([k]) => (JOB_FIELDS as readonly string[]).includes(k)).map(([k, c]) => [k, c.to]));
+  const parties = Object.fromEntries(Object.entries(p.changes).filter(([k]) => !(JOB_FIELDS as readonly string[]).includes(k)).map(([k, c]) => [k, c.to]));
+  await setFields(tx, job.id, columns);
+  if (Object.keys(parties).length) await tx.query(`UPDATE job SET details = jsonb_set(details, '{parties}', coalesce(details -> 'parties', '{}'::jsonb) || $2::jsonb), updated_at = now() WHERE id = $1`, [job.id, JSON.stringify(parties)]);
+  await setDetails(tx, job.id, { pending_amendment: undefined });
+  const fresh = jobRow((await tx.query(`SELECT * FROM job WHERE id = $1`, [job.id])).rows[0] as JobRow);
+  const v = await computeLate(tx, fresh, p, new Date());
+  await addEvent(tx, job.id, {
+    department: job.current_department, kind: 'amendment.applied_late', actor: actor.label,
+    summary: `Our record now has the customer's change: ${Object.entries(p.changes).map(([f, c]) => `${FIELD_LABEL[f] ?? f.replace(/_/g, ' ')} ${show(f, c.from)} → ${show(f, c.to)}`).join('; ')}. This does NOT change the documents: ${v.documents.length ? v.documents.map((d) => `${d.label} (${d.action.toLowerCase()})`).join('; ') : 'none identified'}. ${v.label}: ${v.consequence} ${v.cost}. The request to the carrier is a draft until you send it.`,
+    data: { changes: p.changes, level: v.level },
+  });
+  await audit(tx, { actor: actor.label, action: 'job.late_amendment_applied', entity: 'job', entityId: job.id, data: { changes: p.changes, level: v.level } });
+  return fresh;
+}
+
 /** One click: the proposed changes become the job's details. Only while the job is still in Sales; after that the file is changed by hand. */
 export async function applyAmendment(tx: Tx, actor: Actor, jobId: string): Promise<JobRow> {
   const job = await lockJob(tx, actor, jobId);
   const p = pendingAmendment(job);
   if (!p) throw new WorkflowError('conflict', 'There is nothing to apply.');
-  if (job.current_department !== 'sales' || job.status !== 'open') throw new WorkflowError('conflict', 'This job has moved on from Sales. Change the details by hand where it is now, then dismiss this.');
+  if (job.status !== 'open') throw new WorkflowError('conflict', 'This job is closed.');
+  if (job.current_department !== 'sales') return applyLate(tx, actor, job, p);
   await setFields(tx, jobId, Object.fromEntries(Object.entries(p.changes).map(([k, c]) => [k, c.to])));
   const q = openQuestions(job);
   const stillAmbiguous = [...q.ambiguities.filter((a) => !(a.field in p.changes)), ...p.ambiguities.filter((a) => !(a.field in p.changes))];
@@ -304,6 +330,7 @@ export async function dismissAmendment(tx: Tx, actor: Actor, jobId: string): Pro
   const job = await lockJob(tx, actor, jobId);
   if (!pendingAmendment(job)) throw new WorkflowError('conflict', 'There is nothing to dismiss.');
   await setDetails(tx, jobId, { pending_amendment: undefined });
+  await tx.query(`UPDATE job_message SET status = 'cancelled' WHERE job_id = $1 AND kind = 'amendment_request' AND status = 'draft'`, [jobId]); // the drafted request to the carrier is withdrawn with it
   await addEvent(tx, jobId, { department: job.current_department, kind: 'amendment.dismissed', actor: actor.label, summary: 'The customer’s requested changes were dismissed. Nothing was changed.' });
 }
 

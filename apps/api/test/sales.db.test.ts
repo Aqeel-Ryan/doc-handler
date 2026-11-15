@@ -277,3 +277,45 @@ describe('a customer’s cancellation pauses the job, and only a person decides'
     expect((await S.post(`/jobs/${id}/cancel`, {})).status).toBe(409); // already closed
   });
 });
+
+describe('late changes and mail that needs a person, through the real routes', () => {
+  const cust = `late.${run}@client.example`;
+  it('the department that holds the job sees the late change, may enter cut-offs and apply it; Sales does not', async () => {
+    const m = mail({ subject: 'Late goods', body: 'Please quote LCL from Busan to Hamad port. Cargo: late api goods. 900 kg, 3 cbm. Ready 24 Dec 2026. FOB.', from: cust });
+    const id = ((await inbound(m)) as { jobId: string }).jobId;
+    await S.post(`/jobs/${id}/stage`, { stage: 'booked' });
+    expect((await S.post(`/jobs/${id}/handoff`, { to: 'documentation' })).status).toBe(200);
+    expect((await P.get(`/jobs/${id}/late-amendment`)).body).toEqual({ proposal: null });
+    expect((await inbound(mail({ subject: 'Re: Late goods', body: 'Please change the consignee on the bill of lading to Gulf Home Trading WLL.', from: cust, inReplyTo: [m.messageId!], references: [m.messageId!] })))).toMatchObject({ as: 'amendment' });
+    const v = (await P.get(`/jobs/${id}/late-amendment`)).body;
+    expect(v.proposal).toMatchObject({ level: 'before_si', changes: { consignee_name: { to: 'Gulf Home Trading WLL' } } });
+    expect(v.can_work).toBe(true);
+    expect(v.messages).toEqual([expect.objectContaining({ kind: 'amendment_request', status: 'draft' })]);
+    expect((await S.get(`/jobs/${id}/late-amendment`)).status).toBe(404); // not Sales' job any more
+    // Cut-offs: the right shape, the right people.
+    expect((await P.post(`/jobs/${id}/cutoffs`, { si: 'tomorrow' })).status).toBe(400);
+    expect((await S.post(`/jobs/${id}/cutoffs`, { si: '2027-01-02T10:00' })).status).toBe(404);
+    expect((await P.post(`/jobs/${id}/cutoffs`, { si: '2020-01-02T10:00', vgm: '2020-01-02T14:00' })).status).toBe(200);
+    expect((await P.get(`/jobs/${id}/late-amendment`)).body.proposal).toMatchObject({ level: 'after_cutoff', cutoffs: { source: 'entered by hand', si: '2020-01-02T10:00' } });
+    // Apply: our record only.
+    expect((await P.post(`/jobs/${id}/amendment/apply`)).status).toBe(200);
+    expect((await P.get(`/jobs/${id}`)).body.details.parties).toEqual({ consignee_name: 'Gulf Home Trading WLL' });
+    expect((await P.get(`/jobs/${id}/late-amendment`)).body).toEqual({ proposal: null });
+  });
+
+  it('mail MARSA could not read is listed for Sales only; Sales decides, once', async () => {
+    const out = await inbound(mail({ subject: 'طلب عرض سعر', body: 'مرحباً، نرغب بعرض سعر لشحن حاوية من بوسان إلى ميناء حمد.', from: `ar.${run}@client.example`, fromName: 'Ahmad' }));
+    expect(out).toMatchObject({ kind: 'triage' });
+    const mine = ((await S.get('/inbound-triage')).body as Array<{ id: string; kind: string; from_addr: string }>).find((t) => t.from_addr === `ar.${run}@client.example`)!;
+    expect(mine).toMatchObject({ kind: 'unreadable' });
+    expect((await P.get('/inbound-triage')).body).toEqual([]); // Operations is not shown Sales's mail
+    expect((await P.post(`/inbound-triage/${mine.id}/make-job`, {})).status).toBe(403);
+    expect((await S.post(`/inbound-triage/${mine.id}/nonsense`, {})).status).toBe(400);
+    expect((await S.post(`/inbound-triage/${mine.id}/as-new`, {})).status).toBe(400); // this one is not a new-or-change question
+    const made = await S.post(`/inbound-triage/${mine.id}/make-job`, {});
+    expect(made.status).toBe(200);
+    expect((await S.get(`/jobs/${made.body.jobId}`)).body).toMatchObject({ customer_email: `ar.${run}@client.example`, customer_name: 'Ahmad' });
+    expect((await S.post(`/inbound-triage/${mine.id}/dismiss`, {})).status).toBe(409);
+    expect(((await S.get('/inbound-triage')).body as Array<{ id: string }>).some((t) => t.id === mine.id)).toBe(false);
+  });
+});
