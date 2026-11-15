@@ -65,7 +65,7 @@ export interface JobRow extends Required<Omit<JobInput, 'details'>> {
   created_by: string; created_at: Date; updated_at: Date;
 }
 
-const FIELDS = [
+export const JOB_FIELDS = [
   'customer_name', 'customer_email', 'direction', 'mode', 'origin_country', 'origin_port', 'destination_country', 'destination_port',
   'commodity', 'container_type', 'container_count', 'weight_kg', 'volume_cbm', 'incoterm', 'ready_date', 'required_by',
 ] as const;
@@ -93,10 +93,10 @@ export async function createJob(tx: Tx, actor: Actor, input: JobInput, opts: { s
   const source = opts.source ?? 'manual';
   if (source === 'manual' && !mayWorkIn(asActor(actor), 'sales')) throw new WorkflowError('forbidden', 'New jobs are started by Sales.');
   const reference = await nextReference(tx, opts.now);
-  const cols = ['reference', 'current_department', 'stage', 'source', 'source_mail_id', 'created_by', 'details', 'assignee_user_id', ...FIELDS];
+  const cols = ['reference', 'current_department', 'stage', 'source', 'source_mail_id', 'created_by', 'details', 'assignee_user_id', ...JOB_FIELDS];
   const vals: unknown[] = [
     reference, 'sales', firstStage('sales'), source, opts.sourceMailId ?? null, actor.label, JSON.stringify(input.details ?? {}),
-    source === 'manual' ? actor.userId : null, ...FIELDS.map((f) => input[f] ?? null),
+    source === 'manual' ? actor.userId : null, ...JOB_FIELDS.map((f) => input[f] ?? null),
   ];
   const sql = `INSERT INTO job (tenant_id, ${cols.join(', ')}) VALUES (app_current_tenant(), ${vals.map((_, i) => `$${i + 1}`).join(', ')})
     ON CONFLICT (tenant_id, source_mail_id) WHERE source_mail_id IS NOT NULL DO NOTHING RETURNING *`;
@@ -193,7 +193,7 @@ export async function updateJobDetails(tx: Tx, actor: Actor, id: string, patch: 
   const before = await lockJob(tx, actor, id);
   const sets: string[] = [];
   const vals: unknown[] = [id];
-  for (const f of FIELDS) {
+  for (const f of JOB_FIELDS) {
     if (patch[f] !== undefined && patch[f] !== before[f]) { vals.push(patch[f]); sets.push(`${f} = $${vals.length}`); }
   }
   if (!sets.length) return before;

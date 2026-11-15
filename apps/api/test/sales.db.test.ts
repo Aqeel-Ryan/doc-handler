@@ -225,3 +225,34 @@ describe('replies come back and the flow carries on', () => {
     expect((await audits('message.sent')).map((x) => x.data.kind)).toEqual(expect.arrayContaining(['rfq', 'customer_quote', 'booking_confirmation']));
   });
 });
+
+describe('mail around an enquiry, through the real routes', () => {
+  const from = `ask.${run}@client.example`;
+  const body = 'Please quote LCL from Busan to Doha. Cargo: spare parts. 900 kg, 3 cbm. Ready 20 Dec 2026. FOB.';
+  let id: string; let enquiryMail: MailText;
+
+  it('an ambiguous port is not guessed: the Sales view shows the question and the drafted reply, and no rate request exists', async () => {
+    enquiryMail = mail({ subject: 'Spare parts to Doha', body, from });
+    const out = await inbound(enquiryMail);
+    expect(out).toMatchObject({ kind: 'enquiry', drafted: 0, asked: true });
+    id = (out as { jobId: string }).jobId;
+    const v = await salesView(id);
+    expect(v.open_questions).toEqual([expect.objectContaining({ field: 'destination_port', said: 'Doha', options: [expect.objectContaining({ label: 'Doha (QADOH)' }), expect.objectContaining({ label: 'Hamad (QAHMD)' })] })]);
+    expect(v.messages.filter((m: { kind: string }) => m.kind === 'rfq')).toHaveLength(0);
+    expect(v.messages.find((m: { kind: string }) => m.kind === 'enquiry_clarification')).toMatchObject({ status: 'draft', to_addrs: [from] });
+  });
+
+  it('an amendment waits in the view; only Sales can apply it, once, and the job then holds the new detail', async () => {
+    const out = await inbound(mail({ subject: 'Re: Spare parts to Doha', body: 'Sorry, the weight is now 1,200 kg.', from, inReplyTo: [enquiryMail.messageId!], references: [enquiryMail.messageId!] }));
+    expect(out).toMatchObject({ kind: 'linked', as: 'amendment' });
+    const v = await salesView(id);
+    expect(v.pending_amendment.changes).toEqual({ weight_kg: { from: 900, to: 1200 } });
+    expect((await P.get(`/jobs/${id}/sales`)).status).toBe(404); // Operations never sees it
+    expect((await P.post(`/jobs/${id}/amendment/apply`)).status).toBe(404);
+    expect((await S.post(`/jobs/${id}/amendment/apply`)).status).toBe(200);
+    expect((await salesView(id)).pending_amendment).toBeNull();
+    expect((await S.get(`/jobs/${id}`)).body.weight_kg).toBe(1200);
+    expect((await S.post(`/jobs/${id}/amendment/apply`)).status).toBe(409); // nothing left to apply
+    expect((await S.post(`/jobs/${id}/amendment/dismiss`)).status).toBe(409);
+  });
+});

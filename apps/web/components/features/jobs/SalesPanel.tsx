@@ -9,8 +9,13 @@ import { Card, StatusPill } from '@/components/ui';
 
 const KIND: Record<SalesMessage['kind'], string> = {
   rfq: 'Rate request', customer_quote: 'Quotation to the customer', booking_confirmation: 'Booking confirmation', document_request: 'Request for documents', arrival_notice: 'Arrival notice',
-  delivery_request: 'Request for delivery details', truck_request: 'Truck request', truck_booking: 'Truck booking', invoice: 'Invoice', payment_reminder: 'Payment reminder',
+  delivery_request: 'Request for delivery details', truck_request: 'Truck request', truck_booking: 'Truck booking', invoice: 'Invoice', payment_reminder: 'Payment reminder', enquiry_clarification: 'Questions for the customer', status_update: 'Status update to the customer',
 };
+const FIELD: Record<string, string> = {
+  origin_port: 'Port of loading', destination_port: 'Port of discharge', origin_country: 'Origin country', destination_country: 'Destination country', mode: 'FCL or LCL', commodity: 'Cargo', container_type: 'Container type',
+  container_count: 'Containers', weight_kg: 'Weight', volume_cbm: 'Volume', incoterm: 'Incoterm', ready_date: 'Cargo ready', required_by: 'Needed by',
+};
+const shown = (f: string, v: unknown) => (v == null || v === '' ? 'not set' : f === 'weight_kg' ? `${Number(v).toLocaleString('en-US')} kg` : f === 'volume_cbm' ? `${v} cbm` : String(v));
 const UNIT: Record<string, string> = { per_container: 'per container', per_cbm: 'per cbm', lump_sum: 'in total' };
 const fmt = (n: number, c: string) => `${c} ${n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
 
@@ -46,6 +51,41 @@ export function SalesPanel({ jobId, v }: { jobId: string; v: SalesViewData }) {
       {v.can_work && !v.mailbox.connected && <p className="notice" role="note" style={{ margin: 0 }}>Connect your mailbox to send. <Link href="/account">Account → Your email</Link></p>}
       {v.can_work && v.mailbox.connected && !v.mailbox.can_send && <p className="notice" role="note" style={{ margin: 0 }}>Allow MARSA to send from your mailbox first. <Link href="/account">Account → Your email</Link></p>}
       {err && <p className="form-error" role="alert" style={{ margin: 0 }}>{err}</p>}
+
+      {v.pending_amendment && (
+        <Card className="card-pad" id="amendment">
+          <h2 className="card-title" style={{ marginBlockEnd: 8 }}>The customer asks for changes</h2>
+          <p className="secondary" style={{ marginBlockStart: 0 }}>From {v.pending_amendment.from}. Nothing has been changed yet.{v.pending_amendment.replaces_earlier ? ' This replaces their earlier request.' : ''}</p>
+          {Object.keys(v.pending_amendment.changes).length > 0 && (
+            <div className="table-wrap"><table>
+              <thead><tr><th>Detail</th><th>Now</th><th>They want</th></tr></thead>
+              <tbody>{Object.entries(v.pending_amendment.changes).map(([f, c]) => <tr key={f}><td>{FIELD[f] ?? f}</td><td>{shown(f, c.from)}</td><td><b>{shown(f, c.to)}</b></td></tr>)}</tbody>
+            </table></div>
+          )}
+          {v.pending_amendment.ambiguities.length > 0 && <p className="notice" role="note" style={{ marginBlockEnd: 0 }}>Unclear in their mail: {v.pending_amendment.ambiguities.map((a) => `${FIELD[a.field] ?? a.field} (“${a.said}”)`).join(', ')}. They will be asked.</p>}
+          {v.can_work && (
+            <div className="actions" style={{ marginBlockStart: 12 }}>
+              <button className="button primary" disabled={!!busy || !Object.keys(v.pending_amendment.changes).length} onClick={() => call('amend', `/jobs/${jobId}/amendment/apply`)}>Apply these changes</button>
+              <button className="button" disabled={!!busy} onClick={() => call('amend-no', `/jobs/${jobId}/amendment/dismiss`)}>Dismiss</button>
+            </div>
+          )}
+          {v.can_work && Object.keys(v.pending_amendment.changes).length > 0 && v.messages.some((m) => m.kind === 'rfq' && m.status === 'sent') && <p className="small muted" style={{ marginBlockEnd: 0 }}>Partners were already asked with the old details; check whether to ask them again after applying.</p>}
+        </Card>
+      )}
+
+      {(v.open_questions.length > 0 || v.missing.length > 0 || v.messages.some((m) => m.kind === 'enquiry_clarification' || m.kind === 'status_update')) && (
+        <Card className="card-pad" id="questions">
+          <h2 className="card-title" style={{ marginBlockEnd: 8 }}>Waiting on the customer</h2>
+          {v.open_questions.length > 0 && (
+            <>
+              <p className="secondary" style={{ marginBlockStart: 0 }}>These could mean more than one thing, so MARSA left them blank rather than guess.{v.stage === 'enquiry' ? ' The rate requests wait for any that affect the route.' : ''}</p>
+              <ul className="small" style={{ marginBlockStart: 0 }}>{v.open_questions.map((q) => <li key={q.field}><b>{FIELD[q.field] ?? q.field}</b>: they wrote “{q.said}”{q.options.length ? ` (${q.options.map((o) => o.label).join(' or ')})` : ''}</li>)}</ul>
+            </>
+          )}
+          {v.missing.length > 0 && <p className="small muted" style={{ marginBlockStart: 0 }}>Still missing: {v.missing.map((m) => m.label).join(', ')}.</p>}
+          <MessageList messages={v.messages.filter((m) => m.kind === 'enquiry_clarification' || m.kind === 'status_update')} canWork={v.can_work} open={open} setOpen={setOpen} call={call} busy={busy} canSend={canSend} />
+        </Card>
+      )}
 
       <Card className="card-pad">
         <h2 className="card-title" style={{ marginBlockEnd: 8 }}>1. Partner quotes</h2>
@@ -127,7 +167,7 @@ export function SalesPanel({ jobId, v }: { jobId: string; v: SalesViewData }) {
       {v.messages.some((m) => m.kind !== 'rfq') && (
         <Card className="card-pad">
           <h2 className="card-title" style={{ marginBlockEnd: 8 }}>{v.messages.some((m) => m.kind === 'booking_confirmation') ? '4. Quotation and booking' : 'Quotation'}</h2>
-          <MessageList messages={v.messages.filter((m) => m.kind !== 'rfq')} canWork={v.can_work} open={open} setOpen={setOpen} call={call} busy={busy} canSend={canSend} />
+          <MessageList messages={v.messages.filter((m) => m.kind !== 'rfq' && m.kind !== 'enquiry_clarification' && m.kind !== 'status_update')} canWork={v.can_work} open={open} setOpen={setOpen} call={call} busy={busy} canSend={canSend} />
         </Card>
       )}
     </div>

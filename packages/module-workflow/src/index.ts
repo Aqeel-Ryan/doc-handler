@@ -16,3 +16,7 @@ export * from './charges.ts';
 export * from './declaration.ts';
 export * from './transport.ts';
 export * from './accounts.ts';
+export * from './sales/identifiers.ts';
+export * from './sales/ambiguity.ts';
+export * from './sales/inbound.ts';
+export * from './sales/followups.ts';

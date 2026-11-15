@@ -24,8 +24,11 @@ export function mailHooks(deps: Deps, reader: JsonReader | null, log: (m: string
           messageId: mail.messageId, from: mail.from, to: mail.to, subject: mail.subject, body: mail.bodyText, date: mail.date, inReplyTo: mail.inReplyTo, references: mail.references,
           // Read only when needed: a partner's rate sheet (PDF, CSV, photo), or an enquiry form attached to a short email.
           attachmentsText: () => attachmentsToText(deps.ocr, mail.attachments),
+          attachmentNames: mail.attachments.map((a) => a.filename),
         }, { reader, now: deps.now(), mailbox: { address: mb.address, userId: mb.user_id } });
-        if (out.kind === 'enquiry') log(`[sales] enquiry -> ${out.reference}: ${out.drafted} rate request(s) drafted${out.note ? ` (${out.note})` : ''}`);
+        if (out.kind === 'enquiry') log(`[sales] enquiry -> ${out.reference}: ${out.drafted} rate request(s) drafted${out.asked ? ', questions drafted for the customer' : ''}${out.note ? ` (${out.note})` : ''}`);
+        else if (out.kind === 'linked') log(`[sales] mail linked to job ${out.jobId}: ${out.as} (${out.detail})`);
+        else if (out.kind === 'answers') log(`[sales] customer answered on job ${out.jobId}: ${out.set.length} filled in${out.drafted ? `, ${out.drafted} rate request(s) drafted` : ''}`);
         else if (out.kind === 'partner_reply') log(`[sales] partner reply on job ${out.jobId}: ${out.result}${out.compared ? ', quotes compared' : ''}`);
         else if (out.kind === 'customer_reply') log(`[sales] customer reply on job ${out.jobId}: ${out.reply ?? 'noted'}`);
       } catch (e) {

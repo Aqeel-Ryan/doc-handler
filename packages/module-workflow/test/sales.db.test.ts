@@ -220,7 +220,9 @@ describe('what the automation will not do', () => {
     expect(out).toMatchObject({ kind: 'enquiry', drafted: 0 });
     const job = (await tx((t) => getJob(t, salesPerson, (out as { jobId: string }).jobId)))!;
     expect(job.stage).toBe('enquiry');
-    expect(job.events.map((e) => e.summary).join()).toMatch(/Add the FCL or LCL/);
+    // Nothing is guessed: the rate requests are held and the customer is asked (FCL or LCL is the one thing that blocks).
+    expect(job.events.map((e) => e.summary).join()).toMatch(/Rate requests are held until the route is clear/);
+    expect((await tx((t) => jobMessages(t, (out as { jobId: string }).jobId))).find((m) => m.kind === 'enquiry_clarification')!.body).toMatch(/full container \(FCL\) or a part load \(LCL\)/);
   });
 
   it('cannot compare a job that is not collecting quotes, or send a job to Operations before it is booked', async () => {

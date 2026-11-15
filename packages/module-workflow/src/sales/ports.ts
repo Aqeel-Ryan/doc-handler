@@ -24,6 +24,8 @@ export interface MailText {
   references: string[];
   /** The text of the attachments (PDF, CSV, a photo), read only when a reader needs it. */
   attachmentsText?: () => Promise<string>;
+  /** The file names of the attachments (cheap: no reading), to tell a document submission from a question. */
+  attachmentNames?: string[];
 }
 
 export interface Place { country: string; port: string | null; code: string | null }
@@ -55,6 +57,20 @@ export class PortIndex {
     }
     if (port) return { ...port, country: port.country };
     return country ? { country, port: null, code: null } : null;
+  }
+
+  /**
+   * Every distinct port that answers to this name: it is one of the port's names, or a whole-word part of one ("Doha" is in
+   * "Hamad Port Doha" as well as being Doha port itself). More than one means the customer's word does not say which port.
+   */
+  candidates(text: string): Place[] {
+    const q = norm(text.replace(/^port( of)? /i, ''));
+    if (!q) return [];
+    const found = new Map<string, Place>();
+    for (const [alias, place] of this.byName) {
+      if (alias === q || ` ${alias} `.includes(` ${q} `)) found.set(place.code ?? alias, place);
+    }
+    return [...found.values()];
   }
 
   /** Every alias, longest first (for finding places inside a sentence). */

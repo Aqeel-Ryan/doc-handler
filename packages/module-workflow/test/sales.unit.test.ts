@@ -48,8 +48,11 @@ describe('reading an enquiry from an email', () => {
     const e = heuristicEnquiry(mail('Rate request Busan to Doha', 'Hi,\n\nPlease quote for 2 x 40HC from Busan to Hamad port. Cargo: auto parts. Cargo ready 20th Nov. Incoterm FOB.\nTotal weight 18 tons.\n\nRegards\nSara'), ctx)!;
     expect(e).toMatchObject({
       origin_country: 'KR', origin_port: 'Busan', destination_country: 'QA', destination_port: 'Hamad', mode: 'FCL', container_count: 2, container_type: '40HC',
-      commodity: 'auto parts', ready_date: '2026-11-20', incoterm: 'FOB', weight_kg: 18000, direction: 'import', customer_name: 'Sara Khan', customer_email: 'sara@argus.example',
+      commodity: 'auto parts', ready_date: '2026-11-20', incoterm: 'FOB', direction: 'import', customer_name: 'Sara Khan', customer_email: 'sara@argus.example',
     });
+    // "18 tons" is not guessed (metric or US?): the weight is left blank and the question is kept.
+    expect(e.weight_kg).toBeUndefined();
+    expect(e.ambiguities).toEqual([expect.objectContaining({ field: 'weight_kg', options: [expect.objectContaining({ value: '18000' }), expect.objectContaining({ value: '16329' })] })]);
   });
   it('LCL by volume, country names, and an export is recognised from our own country', () => {
     const e = heuristicEnquiry(mail('Enquiry', 'Dear team, we need a quotation for LCL shipment from Qatar to India, 6.5 cbm, 1,200 kgs. Goods: dates and sweets.'), ctx)!;

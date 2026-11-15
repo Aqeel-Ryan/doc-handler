@@ -170,7 +170,7 @@ export interface JobDetailData extends JobItem {
 }
 
 export interface SalesMessage {
-  id: string; kind: 'rfq' | 'customer_quote' | 'booking_confirmation' | 'document_request' | 'arrival_notice' | 'delivery_request' | 'truck_request' | 'truck_booking' | 'invoice' | 'payment_reminder'; status: 'draft' | 'sending' | 'sent' | 'failed'; partner_name: string | null;
+  id: string; kind: 'rfq' | 'customer_quote' | 'booking_confirmation' | 'document_request' | 'arrival_notice' | 'delivery_request' | 'truck_request' | 'truck_booking' | 'invoice' | 'payment_reminder' | 'enquiry_clarification' | 'status_update'; status: 'draft' | 'sending' | 'sent' | 'failed'; partner_name: string | null;
   to_addrs: string[]; cc_addrs: string[]; subject: string; body: string; sent_at: string | null; replied_at: string | null; error: string | null; content_hash: string;
 }
 export interface SalesQuote {
@@ -184,6 +184,10 @@ export interface SalesViewData {
   customer_quote: { id: string; version: number; currency: string; cost_amount: number; margin_pct: number; sell_amount: number; valid_until: string | null; status: string } | null;
   mailbox: { connected: false } | { connected: true; id: string; address: string; provider: string; can_send: boolean };
   sandbox: boolean;
+  /** What could mean two things in the enquiry (left blank, asked of the customer), what is still missing, and changes the customer asked for. */
+  open_questions: Array<{ field: string; said: string; options: Array<{ value: string; label: string }>; note?: string }>;
+  missing: Array<{ field: string; label: string; question: string; blocking: boolean }>;
+  pending_amendment: { at: string; from: string; reason: string; changes: Record<string, { from: unknown; to: unknown }>; ambiguities: Array<{ field: string; said: string; options: Array<{ value: string; label: string }> }>; replaces_earlier?: boolean } | null;
 }
 export interface PartnerData {
   id: string; name: string; kind: string; country: string | null; emails: string[]; notes: string | null; active: boolean;

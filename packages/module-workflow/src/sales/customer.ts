@@ -173,7 +173,7 @@ export async function rejectCustomerQuote(tx: Tx, actor: Actor, jobId: string): 
 }
 
 export interface JobMessageRow {
-  id: string; job_id: string; kind: 'rfq' | 'customer_quote' | 'booking_confirmation' | 'document_request' | 'arrival_notice' | 'delivery_request' | 'truck_request' | 'truck_booking' | 'invoice' | 'payment_reminder'; status: string; partner_id: string | null; partner_name: string | null;
+  id: string; job_id: string; kind: 'rfq' | 'customer_quote' | 'booking_confirmation' | 'document_request' | 'arrival_notice' | 'delivery_request' | 'truck_request' | 'truck_booking' | 'invoice' | 'payment_reminder' | 'enquiry_clarification' | 'status_update'; status: string; partner_id: string | null; partner_name: string | null;
   to_addrs: string[]; cc_addrs: string[]; subject: string; body: string; created_by: string; created_at: Date; sent_at: Date | null; replied_at: Date | null; error: string | null; sandbox: boolean | null;
 }
 
@@ -203,7 +203,7 @@ export async function cancelDraft(tx: Tx, actor: Actor, messageId: string): Prom
   if (m.status !== 'draft') throw new WorkflowError('conflict', 'Only a draft can be discarded.');
   await tx.query(`UPDATE job_message SET status = 'cancelled' WHERE id = $1`, [messageId]);
   const dept = (await tx.query(`SELECT current_department FROM job WHERE id = $1`, [m.job_id])).rows[0]?.current_department ?? 'sales';
-  const what: Record<string, string> = { rfq: 'rate request', customer_quote: 'quotation', booking_confirmation: 'booking confirmation', document_request: 'request for documents', arrival_notice: 'arrival notice', delivery_request: 'request for delivery details', truck_request: 'truck request', truck_booking: 'truck booking', invoice: 'invoice', payment_reminder: 'payment reminder' };
+  const what: Record<string, string> = { rfq: 'rate request', customer_quote: 'quotation', booking_confirmation: 'booking confirmation', document_request: 'request for documents', arrival_notice: 'arrival notice', delivery_request: 'request for delivery details', truck_request: 'truck request', truck_booking: 'truck booking', invoice: 'invoice', payment_reminder: 'payment reminder', enquiry_clarification: 'set of questions for the customer', status_update: 'status update' };
   await addEvent(tx, m.job_id, { department: dept, kind: 'message.cancelled', actor: actor.label, summary: `A ${what[m.kind] ?? 'message'} draft was discarded.` });
 }
 
@@ -219,6 +219,7 @@ export async function afterSent(tx: Tx, actor: Actor, message: { id: string; job
     arrival_notice: 'Arrival notice sent to the customer.', delivery_request: 'Request for the delivery details sent to the customer.',
     truck_request: `Truck request sent to ${message.partner_name ?? 'a haulier'}.`, truck_booking: `Truck booked with ${message.partner_name ?? 'the haulier'}.`,
     invoice: 'Invoice sent to the customer.', payment_reminder: 'Payment reminder sent to the customer.',
+    enquiry_clarification: 'Questions about the enquiry sent to the customer. Waiting for their answers.', status_update: 'Status update sent to the customer.',
   };
   await addEvent(tx, message.job_id, { department: dept, kind: `message.sent.${message.kind}`, actor: actor.label, summary: labels[message.kind] ?? 'Message sent.' });
   if (message.kind === 'customer_quote') {

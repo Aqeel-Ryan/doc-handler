@@ -5,6 +5,8 @@ import { jobMessages, latestCustomerQuote, type CustomerQuoteRow, type JobMessag
 import { jobMessageHash } from './send-state.ts';
 import { matchPartners } from './partners.ts';
 import { rankFor, salesSettings, type SalesSettings } from './sourcing.ts';
+import { missingFor, type Ambiguity, type Missing } from './ambiguity.ts';
+import { openQuestions, pendingAmendment, type PendingAmendment } from './followups.ts';
 
 /**
  * Everything the Sales panel of a job shows: the requests and their answers, the quotes compared with the reasons, the
@@ -24,6 +26,8 @@ export interface SalesView {
   /** Partners on the route that have no request yet (shown before the requests are drafted). */
   partners_on_route: string[];
   messages: MessageView[]; quotes: QuoteView[]; suggested_id: string | null; selected_id: string | null; customer_quote: CustomerQuoteRow | null;
+  /** What could mean two things in the enquiry (left blank, asked of the customer), what is still missing, and changes the customer asked for that wait for a click. */
+  open_questions: Ambiguity[]; missing: Missing[]; pending_amendment: PendingAmendment | null;
 }
 
 export async function salesView(tx: Tx, actor: Actor, jobId: string, now = new Date()): Promise<SalesView> {
@@ -31,7 +35,7 @@ export async function salesView(tx: Tx, actor: Actor, jobId: string, now = new D
   if (!found || !visibleDepartments({ role: actor.role, functions: actor.functions }).includes('sales')) throw new WorkflowError('not_found', 'Not found.');
   const job = jobRow(found);
   const [settings, allMessages, customerQuote, rank] = [await salesSettings(tx), await jobMessages(tx, jobId), await latestCustomerQuote(tx, jobId), await rankFor(tx, job, now)];
-  const messages = allMessages.filter((m) => m.kind === 'rfq' || m.kind === 'customer_quote' || m.kind === 'booking_confirmation'); // the Operations messages are Operations'
+  const messages = allMessages.filter((m) => ['rfq', 'customer_quote', 'booking_confirmation', 'enquiry_clarification', 'status_update'].includes(m.kind)); // the Operations messages are Operations'
   const drafted = new Set(messages.filter((m) => m.kind === 'rfq').map((m) => m.partner_id));
   const onRoute = job.current_department === 'sales' && !job.selected_quote_id ? (await matchPartners(tx, job)).filter((p) => !drafted.has(p.id)).map((p) => p.name) : [];
   return {
@@ -44,5 +48,6 @@ export async function salesView(tx: Tx, actor: Actor, jobId: string, now = new D
       eligible: r.eligible, reasons: r.reasons, flags: r.notes, selected: r.stored.id === job.selected_quote_id, confidence: r.stored.confidence,
     })),
     suggested_id: rank.best?.stored.id ?? null, selected_id: job.selected_quote_id, customer_quote: customerQuote,
+    open_questions: openQuestions(job).ambiguities, missing: job.stage === 'enquiry' ? missingFor(job, openQuestions(job).ambiguities.map((a) => a.field)) : [], pending_amendment: pendingAmendment(job),
   };
 }

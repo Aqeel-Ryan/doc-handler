@@ -65,7 +65,9 @@ export async function findLinks(tx: Tx, m: ParsedMail): Promise<Link[]> {
     const viaMail = (await tx.query(
       `SELECT DISTINCT l.shipment_id FROM mail_message mm JOIN mail_link l ON l.mail_id = mm.id WHERE mm.message_id_hash = ANY($1)`, [chain])).rows;
     const viaSent = (await tx.query(`SELECT DISTINCT shipment_id FROM outbound_message WHERE rfc_message_id_hash = ANY($1)`, [chain])).rows;
-    const ids = [...new Set([...viaMail, ...viaSent].map((r) => r.shipment_id as string))];
+    // A conversation the Sales flow linked to a job: its shipment file, once there is one.
+    const viaJob = (await tx.query(`SELECT DISTINCT j.shipment_id FROM job_mail jm JOIN job j ON j.tenant_id = jm.tenant_id AND j.id = jm.job_id WHERE jm.message_id_hash = ANY($1) AND j.shipment_id IS NOT NULL`, [chain])).rows;
+    const ids = [...new Set([...viaMail, ...viaSent, ...viaJob].map((r) => r.shipment_id as string))];
     if (ids.length) return ids.map((shipmentId) => ({ shipmentId, rule: 'reply' as const, ref: null }));
   }
   const text = [m.subject, m.bodyText, ...m.attachments.map((a) => a.filename),

@@ -61,6 +61,20 @@ always allowed. Sales → Documentation opens the shipment file. Every step, aut
 7. **Customer says yes** (email, or recorded by hand): the **booking confirmation** to the chosen partner is drafted with the
    customer's details. Sending it makes the job "Booking confirmed". Sales hands it to Operations.
 
+## Mail from customers: link first, classify, never guess
+
+Every mail that reaches a Sales mailbox is handled in this order (`packages/module-workflow/src/sales/inbox.ts`):
+
+1. **A reply to something MARSA sent** (matched by the reply chain, or the job reference plus who sent it): a partner's price, the customer's answer to a quotation, or their answer to our questions (below).
+2. **Does it belong to a job we already have?** By a conversation we already linked (`job_mail`), by our `JOB-` reference, or by a container, booking or B/L number the customer quotes (container numbers must pass the ISO 6346 check digit, so a typo never links). A mail that belongs to a job **never makes a second job**.
+   - Only the customer, or a colleague at the same company (never a shared free-mail domain), can change anything. Anyone else, or a mail naming several jobs, is shown to a person on the job's timeline (`inbound.needs_review`) and nothing is touched.
+   - It is then classified (rules; the language model too when one is set up): **amendment** (the changes are held as a proposal beside the current values, applied or dismissed with one click, only while the job is in Sales; partners already asked are flagged), **status question** (a reply is drafted in the customer's words), **document submission** (noted; the attachments file onto the shipment through the ingest, which also follows the linked conversation), **cancellation** (surfaced, never acted on), or other. A mail that states details differing from the job counts as an amendment even without change-words.
+3. **Otherwise a new enquiry** (only from outsiders, only into a Sales mailbox): a job is made, including an enquiry that names no route.
+   - **What could mean two things is not guessed.** A place that answers to more than one port ("Doha" is Doha port and Hamad Port), a numeric date that reads two ways (03/04/2026), "tons" (metric or US), LCL with containers, and anything the model says it is unsure of are left **blank** and kept as questions with the choices.
+   - **What is missing** is listed (route and FCL/LCL block the rate requests; cargo, size, ready date, Incoterm do not).
+   - One **drafted reply** asks the customer all of it (a person sends it). Rate requests are held while the route is unclear; the customer's answer ("Hamad Port please") is read, applied, and the rate requests start. A later round asks only about what still blocks, never for optional details again.
+   - The same customer sending the same lane **and cargo** again within 14 days is kept as a job but flagged as a possible duplicate, and the partners are held so they are not asked twice.
+
 ## What never happens by itself
 
 Nothing is sent without a person pressing Send. The automation writes drafts and timeline entries only. Sending a draft is

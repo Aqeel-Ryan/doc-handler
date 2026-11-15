@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import type { JobInput } from '../jobs.ts';
 import type { JsonReader, MailText, PortIndex } from './ports.ts';
+import { findAmbiguities, type Ambiguity } from './ambiguity.ts';
+import { externalIds, extractIds } from './identifiers.ts';
 import { COUNTRY_CODES, EMAIL_RE, parseAmount, parseLooseDate } from './text.ts';
 
 /**
@@ -14,6 +16,10 @@ import { COUNTRY_CODES, EMAIL_RE, parseAmount, parseLooseDate } from './text.ts'
 export interface ReadEnquiry extends JobInput {
   confidence: 'certain' | 'likely' | 'unsure';
   read_by: string;
+  /** What could mean two things. The doubtful values are left blank (never guessed) and these become questions for the customer. */
+  ambiguities: Ambiguity[];
+  /** Container, booking and B/L numbers the mail quotes, kept on the job so later mail can be linked to it. */
+  ids: string[];
 }
 
 const KEYWORDS = /\b(quote|quotation|quoting|rate|rates|enquiry|inquiry|price|pricing|freight|shipment|shipping|fcl|lcl|container|cbm|teu|feu|booking)\b/i;
@@ -47,6 +53,7 @@ const EnquiryZ = z.object({
   ready_date: nullable(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)),
   required_by: nullable(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)),
   confidence: z.enum(['certain', 'likely', 'unsure']),
+  unsure_fields: z.array(z.string().max(40)).max(20).optional(),
 }).strict();
 
 const field = (type: unknown) => ({ anyOf: [type, { type: 'null' }] });
@@ -70,17 +77,37 @@ export const ENQUIRY_SCHEMA = {
     ready_date: field({ type: 'string', description: 'YYYY-MM-DD' }),
     required_by: field({ type: 'string', description: 'YYYY-MM-DD' }),
     confidence: { type: 'string', enum: ['certain', 'likely', 'unsure'] },
+    unsure_fields: { type: 'array', items: { type: 'string' }, description: 'names of the fields above whose value you are not sure the sender meant (for example a place that could be two ports, a date such as 03/04 that reads two ways)' },
   },
-  required: ['is_enquiry', 'customer_name', 'direction', 'mode', 'origin_country', 'origin_port', 'destination_country', 'destination_port', 'commodity', 'container_type', 'container_count', 'weight_kg', 'volume_cbm', 'incoterm', 'ready_date', 'required_by', 'confidence'],
+  required: ['is_enquiry', 'customer_name', 'direction', 'mode', 'origin_country', 'origin_port', 'destination_country', 'destination_port', 'commodity', 'container_type', 'container_count', 'weight_kg', 'volume_cbm', 'incoterm', 'ready_date', 'required_by', 'confidence', 'unsure_fields'],
   additionalProperties: false,
 };
 
 const INSTRUCTIONS = `You read an email received by a freight forwarder and decide whether the sender is asking for a quote for moving cargo.
 Copy only what the email actually says. Never guess a value: use null when it is not stated. Weights in kilograms (convert tonnes), volumes in cubic metres.
 Countries are ISO 3166 alpha-2 codes. Dates are YYYY-MM-DD; a day and month with no year means the next time that date comes.
+When a value could mean two things, still give your best reading but list its field in unsure_fields.
 Set is_enquiry to false for newsletters, invoices, receipts, automatic replies, replies to a quote already sent, and anything that is not a request to move cargo.`;
 
+const FIELDS_INSTRUCTIONS = `You read an email from a customer about a shipment that is already being handled. Copy only the shipment details the email states, whether new or changed: route, mode, cargo, containers, weight, volume, Incoterm, dates.
+Never guess a value: use null when it is not stated. Weights in kilograms (convert tonnes), volumes in cubic metres. Countries are ISO 3166 alpha-2 codes. Dates are YYYY-MM-DD.
+When a value could mean two things, still give your best reading but list its field in unsure_fields. Always set is_enquiry to true.`;
+
 export interface EnquiryContext { reader: JsonReader | null; ports: PortIndex; tenantCountry: string; today: Date }
+
+/** Details a customer states in a mail that is not a fresh enquiry (an amendment, or the answer to our questions). Null when it states none. */
+export async function readFields(mail: MailText, ctx: EnquiryContext): Promise<{ fields: JobInput; ambiguities: Ambiguity[]; read_by: string } | null> {
+  const attempt = async (m: MailText) => {
+    const r = await readEnquiryFrom(m, ctx, 'fields');
+    if (!r) return null;
+    const { confidence: _c, read_by, ambiguities, ids: _i, customer_email: _e, customer_name: _n, direction: _d, ...fields } = r;
+    return Object.keys(fields).length || ambiguities.length ? { fields: fields as JobInput, ambiguities, read_by } : null;
+  };
+  const first = await attempt(mail);
+  if (first || !mail.attachmentsText) return first;
+  const extra = await mail.attachmentsText().catch(() => '');
+  return extra ? attempt({ ...mail, body: `${mail.body}\n\n${extra}`.slice(0, 20000) }) : null;
+}
 
 export async function readEnquiry(mail: MailText, ctx: EnquiryContext): Promise<ReadEnquiry | null> {
   if (!looksLikeEnquiry(mail)) return null;
@@ -91,26 +118,26 @@ export async function readEnquiry(mail: MailText, ctx: EnquiryContext): Promise<
   return extra ? readEnquiryFrom({ ...mail, body: `${mail.body}\n\n${extra}`.slice(0, 20000) }, ctx) : null;
 }
 
-async function readEnquiryFrom(mail: MailText, ctx: EnquiryContext): Promise<ReadEnquiry | null> {
+async function readEnquiryFrom(mail: MailText, ctx: EnquiryContext, purpose: 'enquiry' | 'fields' = 'enquiry'): Promise<ReadEnquiry | null> {
   if (ctx.reader) {
     const raw = await ctx.reader.readJson({
-      name: 'enquiry', instructions: INSTRUCTIONS, schema: ENQUIRY_SCHEMA,
+      name: purpose === 'fields' ? 'enquiry_fields' : 'enquiry', instructions: purpose === 'fields' ? FIELDS_INSTRUCTIONS : INSTRUCTIONS, schema: ENQUIRY_SCHEMA,
       text: `Received ${ctx.today.toISOString().slice(0, 10)}\nFrom: ${mail.fromName ?? ''} <${mail.from ?? ''}>\nSubject: ${mail.subject}\n\n${mail.body.slice(0, 8000)}`,
     }).catch(() => null);
     const parsed = EnquiryZ.safeParse(raw);
     if (parsed.success) {
-      if (!parsed.data.is_enquiry) return null;
-      const { is_enquiry: _is, confidence, ...rest } = parsed.data;
-      return finish(mail, { ...clean(rest), confidence, read_by: ctx.reader.id }, ctx);
+      if (purpose === 'enquiry' && !parsed.data.is_enquiry) return null;
+      const { is_enquiry: _is, confidence, unsure_fields, ...rest } = parsed.data;
+      return finish(mail, { ...clean(rest), confidence, read_by: ctx.reader.id, ambiguities: [], ids: [] }, ctx, {}, unsure_fields ?? []);
     }
   }
-  return heuristicEnquiry(mail, ctx);
+  return heuristicRead(mail, ctx, purpose);
 }
 
 const clean = (o: Record<string, unknown>): JobInput => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== '')) as JobInput;
 
 /** Fill what the sender's address and our own country imply, and normalise. */
-function finish(mail: MailText, e: ReadEnquiry, ctx: EnquiryContext): ReadEnquiry {
+function finish(mail: MailText, e: ReadEnquiry, ctx: EnquiryContext, said: { origin?: string | null; destination?: string | null } = {}, unsure: string[] = []): ReadEnquiry {
   const out = { ...e };
   if (out.origin_country) out.origin_country = out.origin_country.toUpperCase();
   if (out.destination_country) out.destination_country = out.destination_country.toUpperCase();
@@ -118,6 +145,10 @@ function finish(mail: MailText, e: ReadEnquiry, ctx: EnquiryContext): ReadEnquir
   if (!out.direction && out.origin_country && out.destination_country) {
     out.direction = out.destination_country === ctx.tenantCountry ? 'import' : out.origin_country === ctx.tenantCountry ? 'export' : 'transit';
   }
+  // Whatever could mean two things is blanked and kept as a question; nothing is silently guessed.
+  const text = `${mail.subject}\n${mail.body.slice(0, 8000)}`;
+  out.ambiguities = findAmbiguities(text, out, ctx.ports, said, unsure);
+  out.ids = externalIds(extractIds(text));
   if (mail.from && EMAIL_RE.test(mail.from)) out.customer_email = mail.from.toLowerCase();
   if (!out.customer_name) out.customer_name = mail.fromName?.trim() || (mail.from ? domainName(mail.from) : undefined);
   return out;
@@ -128,12 +159,20 @@ const domainName = (addr: string): string | undefined => {
   return d ? d.replace(/[-_]/g, ' ').replace(/\b[a-z]/g, (c) => c.toUpperCase()) : undefined;
 };
 
-/** The deterministic reader. Requires a found route: an enquiry with no origin or destination is not worth a job. */
-export function heuristicEnquiry(mail: MailText, ctx: EnquiryContext): ReadEnquiry | null {
+export const heuristicEnquiry = (mail: MailText, ctx: EnquiryContext): ReadEnquiry | null => heuristicRead(mail, ctx, 'enquiry');
+
+/**
+ * The deterministic reader. For a fresh enquiry it wants a place and some sign of cargo (an enquiry that names no route at all is still
+ * kept, with what it does say, so the follow-up can ask for the rest); for the details in a later mail it takes whatever is stated.
+ */
+function heuristicRead(mail: MailText, ctx: EnquiryContext, purpose: 'enquiry' | 'fields'): ReadEnquiry | null {
   const text = `${mail.subject}\n${mail.body.slice(0, 8000)}`;
   const route = findRoute(text, ctx.ports);
-  if (!route) return null;
-  const e: ReadEnquiry = { confidence: 'likely', read_by: 'rules', origin_country: route.from.country, origin_port: route.from.port ?? undefined, destination_country: route.to.country, destination_port: route.to.port ?? undefined };
+  const places = route ? null : findSinglePlaces(text, ctx.ports, purpose === "fields");
+  const e: ReadEnquiry = { confidence: route ? 'likely' : 'unsure', read_by: 'rules', ambiguities: [], ids: [] };
+  if (route) Object.assign(e, { origin_country: route.from.country, origin_port: route.from.port ?? undefined, destination_country: route.to.country, destination_port: route.to.port ?? undefined });
+  if (places?.from) Object.assign(e, { origin_country: places.from.place.country, origin_port: places.from.place.port ?? undefined });
+  if (places?.to) Object.assign(e, { destination_country: places.to.place.country, destination_port: places.to.place.port ?? undefined });
 
   if (/\bFCL\b|full container/i.test(text)) e.mode = 'FCL';
   else if (/\bLCL\b|less than (a )?container|part ?load|consol/i.test(text)) e.mode = 'LCL';
@@ -143,7 +182,7 @@ export function heuristicEnquiry(mail: MailText, ctx: EnquiryContext): ReadEnqui
   if (cont) { e.container_count = +cont[1]!; e.container_type = `${cont[2]}${(cont[3] ?? 'GP').toUpperCase().replace('HQ', 'HC')}`; e.mode ??= 'FCL'; }
   else if (single) { e.container_count = 1; e.container_type = `${single[1]}${single[2]!.toUpperCase().replace('HQ', 'HC')}`; e.mode ??= 'FCL'; }
 
-  const w = /(\d[\d,.]*)\s*(kgs?|kilograms?|tons?|tonnes?|mts?)\b/i.exec(text);
+  const w = /(\d[\d,.]*)\s*(?:metric\s+)?(kgs?|kilograms?|tons?|tonnes?|mts?)\b/i.exec(text);
   if (w) {
     const n = parseAmount(w[1]!);
     if (n) e.weight_kg = /^k/i.test(w[2]!) ? n : n * 1000;
@@ -159,17 +198,47 @@ export function heuristicEnquiry(mail: MailText, ctx: EnquiryContext): ReadEnqui
   const c = /(?:cargo|commodity|goods|product|shipment of|description)\s*(?:is|are|:|-|–)\s*([^\n.;]{3,80})/i.exec(text);
   if (c) e.commodity = c[1]!.trim();
 
-  return finish(mail, { ...e, direction: undefined }, ctx);
+  const said = { origin: route?.said.from ?? places?.from?.said ?? null, destination: route?.said.to ?? places?.to?.said ?? null };
+  if (purpose === 'enquiry' && !route) {
+    // No "from X to Y": worth a job only with a named place and some sign of the cargo; the rest is asked of the customer.
+    const cargo = [e.container_type, e.weight_kg, e.volume_cbm, e.incoterm, e.mode, e.commodity].filter(Boolean).length;
+    if (!(e.origin_country || e.destination_country) || !cargo) return null;
+  }
+  if (purpose === 'fields' && !Object.keys(e).some((k) => !['confidence', 'read_by', 'ambiguities', 'ids'].includes(k))) return null;
+  return finish(mail, { ...e, direction: undefined }, ctx, said);
 }
 
+const PLACE = String.raw`([A-Za-z][A-Za-z .'-]{1,40}(?:,\s*[A-Za-z .]{2,20})?)`;
+/** One place named on its own: "destination Jebel Ali", "port of loading: Busan", "deliver to Doha". */
+function findSinglePlaces(text: string, ports: PortIndex, loose = false): { from?: { place: NonNullable<ReturnType<PortIndex['resolve']>>; said: string }; to?: { place: NonNullable<ReturnType<PortIndex['resolve']>>; said: string } } | null {
+  const flat = text.replace(/\s+/g, ' ');
+  // The place is the longest run of words after the cue that is a known place ("Jebel Ali instead" -> "Jebel Ali").
+  const get = (re: RegExp) => {
+    const m = re.exec(flat);
+    if (!m) return undefined;
+    const words = m[1]!.trim().split(/\s+/);
+    for (let k = Math.min(words.length, 4); k >= 1; k--) {
+      const said = words.slice(0, k).join(' ').replace(/[.,;:]+$/, '');
+      const place = ports.resolve(said);
+      if (place) return { place, said };
+    }
+    return undefined;
+  };
+  const to = get(new RegExp(String.raw`(?:destination|deliver(?:y|ed)?\s+to|ship(?:ping)?\s+to|port\s+of\s+discharge|\bPOD\b|consignee\s+in|going\s+to${loose ? "|\\bto" : ""})\s*(?:is|will\s+be|:|to|=)?\s*` + PLACE, 'i'));
+  const from = get(new RegExp(String.raw`(?:origin|ship(?:ping)?\s+from|port\s+of\s+loading|\bPOL\b|pick-?up\s+(?:from|in|at)|loading\s+(?:at|in)|coming\s+from${loose ? "|\\bfrom" : ""})\s*(?:is|will\s+be|:|=)?\s*` + PLACE, 'i'));
+  return from || to ? { from, to } : null;
+}
+
+
+
 /** "from Busan to Doha", "Busan to Hamad", "ex Shanghai - Jebel Ali" -> the two places. */
-function findRoute(text: string, ports: PortIndex): { from: NonNullable<ReturnType<PortIndex['resolve']>>; to: NonNullable<ReturnType<PortIndex['resolve']>> } | null {
+function findRoute(text: string, ports: PortIndex): { from: NonNullable<ReturnType<PortIndex['resolve']>>; to: NonNullable<ReturnType<PortIndex['resolve']>>; said: { from: string; to: string } } | null {
   const flat = text.replace(/\s+/g, ' ');
   const twoPlaces = /(?:\bfrom|\bex)\s+([A-Za-z][A-Za-z .'-]{1,40}?(?:,\s*[A-Za-z .]{2,25}?)?)\s+(?:to|->|→|–|-)\s+([A-Za-z][A-Za-z .'-]{1,40}?(?:,\s*[A-Za-z .]{2,25}?)?)(?=[\s,.;:!?)]|$)/gi;
   for (const m of flat.matchAll(twoPlaces)) {
     const a = ports.resolve(m[1]!.trim());
     const b = ports.resolve(m[2]!.trim());
-    if (a && b) return { from: a, to: b };
+    if (a && b) return { from: a, to: b, said: { from: m[1]!.trim(), to: m[2]!.trim() } };
   }
   // No "from … to": two known ports or countries joined by "to", "-" or an arrow, anywhere in the text.
   const names = [...ports.names, ...Object.keys(COUNTRY_CODES).sort((x, y) => y.length - x.length)].map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+'));
@@ -178,7 +247,7 @@ function findRoute(text: string, ports: PortIndex): { from: NonNullable<ReturnTy
   if (pair) {
     const a = ports.resolve(pair[1]!);
     const b = ports.resolve(pair[2]!);
-    if (a && b) return { from: a, to: b };
+    if (a && b) return { from: a, to: b, said: { from: pair[1]!, to: pair[2]! } };
   }
   return null;
 }

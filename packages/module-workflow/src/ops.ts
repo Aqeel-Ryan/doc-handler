@@ -167,5 +167,5 @@ export async function followUp(tx: Tx, job: Pick<JobRow, 'id' | 'stage'>, s: Fil
   };
 }
 
-export const OPS_KINDS = ['document_request', 'arrival_notice'] as const;
+export const OPS_KINDS = ['document_request', 'arrival_notice', 'status_update'] as const;
 export { dateOnly };

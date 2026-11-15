@@ -5,7 +5,7 @@ import { audit } from '@marsa/kernel';
 import { normaliseAddress } from '@marsa/mail';
 import type { Deps } from '@marsa/module-consistency';
 import {
-  acceptCustomerQuote, cancelDraft, dutyEstimate, dutyNote, closeSourcing, draftCustomerQuote, editDraft, extendSourcing, importPartners, listPartners, parsePartnerCsv, PARTNER_TEMPLATE_CSV,
+  acceptCustomerQuote, applyAmendment, cancelDraft, dismissAmendment, dutyEstimate, dutyNote, closeSourcing, draftCustomerQuote, editDraft, extendSourcing, importPartners, listPartners, parsePartnerCsv, PARTNER_TEMPLATE_CSV,
   rejectCustomerQuote, removeLane, salesSettings, salesView, selectQuote, startSourcing, updatePartner, WorkflowError,
 } from '@marsa/module-workflow';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
@@ -200,6 +200,25 @@ export class SalesController {
   async accepted(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
     const actor = workflowActor(req);
     return this.run(req, (tx) => acceptCustomerQuote(tx, actor, id, 'person'));
+  }
+
+  /** The changes a customer's email asked for are applied (only while the job is in Sales) or dismissed. Never automatic. */
+  @Need('job.work')
+  @Post('jobs/:id/amendment/apply')
+  @HttpCode(200)
+  async applyAmendment(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    const actor = workflowActor(req);
+    await this.run(req, (tx) => applyAmendment(tx, actor, id));
+    return { ok: true };
+  }
+
+  @Need('job.work')
+  @Post('jobs/:id/amendment/dismiss')
+  @HttpCode(200)
+  async dismissAmendment(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    const actor = workflowActor(req);
+    await this.run(req, (tx) => dismissAmendment(tx, actor, id));
+    return { ok: true };
   }
 
   @Need('job.work')
