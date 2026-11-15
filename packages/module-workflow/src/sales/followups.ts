@@ -2,10 +2,10 @@ import type { Tx } from '@marsa/db';
 import { audit } from '@marsa/kernel';
 import { addEvent, JOB_FIELDS, jobRow, lockJob, WorkflowError, type Actor, type JobRow } from '../jobs.ts';
 import { STAGES } from '../stages.ts';
-import { blocks, FIELD_LABEL, missingFor, type Ambiguity, type Missing } from './ambiguity.ts';
+import { blocks, FIELD_LABEL, missingFor, type Ambiguity, type Assumption, type Missing } from './ambiguity.ts';
 import { readFields, type EnquiryContext } from './enquiry.ts';
 import type { MailText } from './ports.ts';
-import { stripQuoted } from './quotes.ts';
+import { isReplySubject, stripQuoted } from './quotes.ts';
 import { AUTOMATION, companyName, startSourcing } from './sourcing.ts';
 import { countryName, parseLooseDate } from './text.ts';
 
@@ -18,14 +18,17 @@ import { countryName, parseLooseDate } from './text.ts';
  *   - a status question: a drafted answer from where the job stands.
  */
 
-export interface OpenQuestions { ambiguities: Ambiguity[] }
+export interface OpenQuestions { ambiguities: Ambiguity[]; assumptions: Assumption[] }
 export interface PendingAmendment {
   mail_hash: string; from: string; at: string; reason: string;
-  changes: Record<string, { from: unknown; to: unknown }>; ambiguities: Ambiguity[]; replaces_earlier?: boolean;
+  changes: Record<string, { from: unknown; to: unknown }>; ambiguities: Ambiguity[]; assumptions: Assumption[]; replaces_earlier?: boolean;
 }
 
 const asObj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' ? (v as Record<string, unknown>) : {});
-export const openQuestions = (job: Pick<JobRow, 'details'>): OpenQuestions => ({ ambiguities: (asObj(job.details).open_questions as OpenQuestions | undefined)?.ambiguities ?? [] });
+export const openQuestions = (job: Pick<JobRow, 'details'>): OpenQuestions => {
+  const q = asObj(job.details).open_questions as Partial<OpenQuestions> | undefined;
+  return { ambiguities: q?.ambiguities ?? [], assumptions: q?.assumptions ?? [] };
+};
 export const pendingAmendment = (job: Pick<JobRow, 'details'>): PendingAmendment | null => (asObj(job.details).pending_amendment as PendingAmendment | undefined) ?? null;
 
 async function setDetails(tx: Tx, jobId: string, patch: Record<string, unknown>): Promise<void> {
@@ -44,7 +47,7 @@ const place = (c: string | null, p: string | null) => [p, countryName(c) ?? c].f
 
 // ── the questions ──
 
-export function clarificationMessage(job: JobRow, company: string, missing: Missing[], amb: Ambiguity[]): { subject: string; body: string } {
+export function clarificationMessage(job: JobRow, company: string, missing: Missing[], amb: Ambiguity[], assumed: Assumption[] = []): { subject: string; body: string } {
   const lines: string[] = [];
   for (const a of amb) {
     const what = FIELD_LABEL[a.field] ?? a.field;
@@ -57,21 +60,27 @@ export function clarificationMessage(job: JobRow, company: string, missing: Miss
     subject: `[${job.reference}] A few questions about your enquiry`,
     body: [
       `Dear ${job.customer_name ?? 'Sir/Madam'},`, '',
-      `Thank you for your enquiry (${job.reference}). So that we can ask our partners for the right rates, please help us with ${lines.length === 1 ? 'one point' : 'a few points'}:`, '',
-      ...lines.map((l, i) => `${i + 1}. ${l}`), '',
-      `You can answer in a line each. Please reply to this email and keep ${job.reference} in the subject.`, '',
+      lines.length
+        ? `Thank you for your enquiry (${job.reference}). So that we can ask our partners for the right rates, please help us with ${lines.length === 1 ? 'one point' : 'a few points'}:`
+        : `Thank you for your enquiry (${job.reference}). We are asking our partners for rates now.`,
+      '',
+      ...lines.map((l, i) => `${i + 1}. ${l}`), ...(lines.length ? [''] : []),
+      ...(assumed.length ? ['So that we do not hold you up, we have taken the following as written below. Please tell us only if it is wrong:', ...assumed.map((a) => `   - ${assumptionLine(a)}`), ''] : []),
+      lines.length ? `You can answer in a line each. Please reply to this email and keep ${job.reference} in the subject.` : `Reply to this email (keeping ${job.reference} in the subject) only if something above is wrong.`, '',
       'Best regards,', company,
     ].join('\n'),
   };
 }
 
+const assumptionLine = (a: Assumption) => `${FIELD_LABEL[a.field] ?? a.field}: ${a.taken.label}${a.note && /^“/.test(a.note) ? ` (you wrote “${a.said}”)` : ''}`;
+
 /** Writes (or refreshes) the one open clarification draft for the job; withdraws it when nothing is left to ask. */
-export async function refreshClarification(tx: Tx, actor: Actor, job: JobRow, missing: Missing[], amb: Ambiguity[]): Promise<'drafted' | 'updated' | 'withdrawn' | 'none'> {
-  if (!missing.length && !amb.length) {
+export async function refreshClarification(tx: Tx, actor: Actor, job: JobRow, missing: Missing[], amb: Ambiguity[], assumed: Assumption[] = []): Promise<'drafted' | 'updated' | 'withdrawn' | 'none'> {
+  if (!missing.length && !amb.length && !assumed.length) {
     const w = await tx.query(`UPDATE job_message SET status = 'cancelled' WHERE job_id = $1 AND kind = 'enquiry_clarification' AND status = 'draft'`, [job.id]);
     return w.rowCount ? 'withdrawn' : 'none';
   }
-  const m = clarificationMessage(job, await companyName(tx), missing, amb);
+  const m = clarificationMessage(job, await companyName(tx), missing, amb, assumed);
   const updated = await tx.query(`UPDATE job_message SET subject = $2, body = $3 WHERE job_id = $1 AND kind = 'enquiry_clarification' AND status = 'draft' RETURNING id`, [job.id, m.subject, m.body]);
   if (updated.rowCount) return 'updated';
   const r = await tx.query(
@@ -80,7 +89,7 @@ export async function refreshClarification(tx: Tx, actor: Actor, job: JobRow, mi
   if (!r.rowCount) return 'none';
   await addEvent(tx, job.id, {
     department: 'sales', kind: 'enquiry.clarification_drafted', actor: actor.label,
-    summary: `${amb.length ? `${amb.length} thing${amb.length === 1 ? ' is' : 's are'} unclear` : ''}${amb.length && missing.length ? ' and ' : ''}${missing.length ? `${missing.length} detail${missing.length === 1 ? ' is' : 's are'} missing` : ''}. A reply asking the customer is drafted${job.customer_email ? '' : ' (no customer email on the job: add one)'}. Review it and send it.`,
+    summary: `${[amb.length ? `${amb.length} thing${amb.length === 1 ? ' is' : 's are'} unclear` : '', missing.length ? `${missing.length} detail${missing.length === 1 ? ' is' : 's are'} missing` : '', assumed.length ? `${assumed.length} reading${assumed.length === 1 ? ' was' : 's were'} assumed (${assumed.map((a) => a.note ?? a.field).join('; ')})` : ''].filter(Boolean).join(', ')}. A reply to the customer is drafted${assumed.length ? ', stating what was assumed' : ''}${job.customer_email ? '' : ' (no customer email on the job: add one)'}. Review it and send it.`,
     data: { ambiguous: amb.map((a) => a.field), missing: missing.map((x) => x.field) },
   });
   return 'drafted';
@@ -89,12 +98,12 @@ export async function refreshClarification(tx: Tx, actor: Actor, job: JobRow, mi
 /** After an enquiry (or an answer or an amendment): what is unclear, what is missing, and whether the rate requests may start. */
 export async function assessAndAsk(tx: Tx, actor: Actor, jobId: string, now: Date, opts: { startWhenReady?: boolean; round?: 'first' | 'again' } = {}): Promise<{ missing: Missing[]; ambiguities: Ambiguity[]; blocked: boolean; drafted: number; note: string | null; clarification: string }> {
   const job = jobRow((await tx.query(`SELECT * FROM job WHERE id = $1`, [jobId])).rows[0] as JobRow);
-  const ambiguities = openQuestions(job).ambiguities;
+  const { ambiguities, assumptions } = openQuestions(job);
   const missing = missingFor(job, ambiguities.map((a) => a.field));
   const blocked = blocks(missing, ambiguities);
   // The first questions ask for everything missing; later rounds ask again only about what still blocks the job (no nagging for optional details).
   const toAsk = opts.round === 'again' ? missing.filter((m) => m.blocking) : missing;
-  const clarification = await refreshClarification(tx, actor, job, toAsk, ambiguities);
+  const clarification = await refreshClarification(tx, actor, job, toAsk, ambiguities, assumptions);
   let drafted = 0;
   let note: string | null = null;
   if (!blocked && opts.startWhenReady !== false && job.current_department === 'sales' && job.status === 'open' && job.stage === 'enquiry') {
@@ -151,28 +160,41 @@ export async function applyAnswers(tx: Tx, jobId: string, mail: MailText, ctx: E
   const reply = stripQuoted(mail.body);
   const set: Record<string, unknown> = {};
   const open: Ambiguity[] = [];
-  for (const a of openQuestions(job).ambiguities) {
+  const q = openQuestions(job);
+  for (const a of q.ambiguities) {
     const pick = a.options.length ? pickOption(a, reply, ctx.today) : null;
     if (!pick) { open.push(a); continue; }
     set[a.field] = a.field === 'weight_kg' ? Number(pick.value) : pick.value;
   }
-  // Whatever else they stated that we were missing (not what we already have, and not what is still in doubt).
-  const read = await readFields({ ...mail, body: reply }, ctx);
-  if (read) {
-    const doubtful = new Set(open.map((a) => a.field));
-    for (const [k, v] of Object.entries(read.fields)) {
-      if (v != null && (job as unknown as Record<string, unknown>)[k] == null && !(k in set) && !doubtful.has(k)) set[k] = v;
-    }
-    for (const a of read.ambiguities) if (!open.some((x) => x.field === a.field) && !(a.field in set)) open.push(a);
+  // A reading we took: they confirm it, or name the other one (or a different value), and it is corrected. Silence leaves it as stated.
+  const stillAssumed: Assumption[] = [];
+  const corrected: string[] = [];
+  const fresh = await readFields({ ...mail, subject: '', body: reply }, ctx);
+  for (const a of q.assumptions) {
+    const pick = a.alternatives.length ? pickOption({ field: a.field, said: a.said, options: [a.taken, ...a.alternatives] }, reply, ctx.today) : null;
+    const stated = (fresh?.fields as Record<string, unknown> | undefined)?.[a.field];
+    if (pick && pick.value !== a.taken.value) { set[a.field] = a.field === 'weight_kg' ? Number(pick.value) : pick.value; corrected.push(a.field); }
+    else if (!pick && stated != null && String(stated) !== a.taken.value && !(a.field in set)) { set[a.field] = stated; corrected.push(a.field); }
+    else if (!pick && stated == null) stillAssumed.push(a);
+    // picked the reading we took: confirmed, no longer an assumption
   }
-  // A port named for a country we did not have yet brings the country with it.
+  // Whatever else they stated that we were missing (not what we already have, and not what is still in doubt).
+  const doubtful = new Set(open.map((a) => a.field));
+  const assumedFields = new Set(q.assumptions.map((a) => a.field));
+  if (fresh) {
+    for (const [k, v] of Object.entries(fresh.fields)) {
+      if (v != null && (job as unknown as Record<string, unknown>)[k] == null && !(k in set) && !doubtful.has(k) && !assumedFields.has(k)) set[k] = v;
+    }
+    for (const a of fresh.ambiguities) if (!open.some((x) => x.field === a.field) && !(a.field in set)) open.push(a);
+    for (const a of fresh.assumptions) if (!stillAssumed.some((x) => x.field === a.field) && !(a.field in set) && (job as unknown as Record<string, unknown>)[a.field] == null) stillAssumed.push(a);
+  }
   if (Object.keys(set).length) await setFields(tx, jobId, set);
-  await setDetails(tx, jobId, { open_questions: { ambiguities: open } });
+  await setDetails(tx, jobId, { open_questions: { ambiguities: open, assumptions: stillAssumed } });
   const names = Object.keys(set).map((k) => FIELD_LABEL[k] ?? k);
   await addEvent(tx, jobId, {
     department: 'sales', kind: 'enquiry.answered', actor: AUTOMATION.label,
-    summary: names.length ? `The customer answered: ${names.join(', ')} ${names.length === 1 ? 'is' : 'are'} now filled in.${open.length ? ` Still unclear: ${open.map((a) => FIELD_LABEL[a.field] ?? a.field).join(', ')}.` : ''}` : 'The customer replied, but nothing we asked about could be read from it. Please read their email.',
-    data: { set: Object.keys(set), still_open: open.map((a) => a.field) },
+    summary: names.length ? `The customer answered: ${names.join(', ')} ${names.length === 1 ? 'is' : 'are'} now filled in${corrected.length ? ` (${corrected.map((f) => FIELD_LABEL[f] ?? f).join(', ')} corrected from what we had assumed)` : ''}.${open.length ? ` Still unclear: ${open.map((a) => FIELD_LABEL[a.field] ?? a.field).join(', ')}.` : ''}` : 'The customer replied, but nothing we asked about could be read from it. Please read their email.',
+    data: { set: Object.keys(set), corrected, still_open: open.map((a) => a.field) },
   });
   await audit(tx, { actor: AUTOMATION.label, action: 'enquiry.answered', entity: 'job', entityId: jobId, data: { set: Object.keys(set) } });
   const r = await assessAndAsk(tx, AUTOMATION, jobId, now, { round: 'again' });
@@ -185,8 +207,9 @@ const same = (a: unknown, b: unknown) => (a == null || b == null ? a == b : type
 const TRACKED = JOB_FIELDS.filter((f) => !['customer_name', 'customer_email', 'direction'].includes(f));
 
 /** The changes a customer's mail asks for, held for one click. Never applied silently: the partners may already have priced the old details. */
-export async function proposeAmendment(tx: Tx, job: JobRow, mail: MailText, ctx: EnquiryContext, mailHash: string, from: string, reason: string, now: Date): Promise<'proposed' | 'no_change'> {
-  const read = await readFields({ ...mail, body: stripQuoted(mail.body) }, ctx);
+export async function proposeAmendment(tx: Tx, job: JobRow, mail: MailText, ctx: EnquiryContext, mailHash: string, from: string, reason: string, now: Date, linkNote = '', quiet = false): Promise<'proposed' | 'no_change'> {
+  // Only what they wrote NEW: not the quoted history, and not the subject of a reply (it repeats the first mail's route).
+  const read = await readFields({ ...mail, subject: isReplySubject(mail.subject) ? '' : mail.subject, body: stripQuoted(mail.body) }, ctx);
   const changes: PendingAmendment['changes'] = {};
   for (const f of TRACKED) {
     const to = (read?.fields as Record<string, unknown> | undefined)?.[f];
@@ -194,18 +217,19 @@ export async function proposeAmendment(tx: Tx, job: JobRow, mail: MailText, ctx:
     if (to != null && !same(was, to)) changes[f] = { from: was ?? null, to };
   }
   const ambiguities = read?.ambiguities ?? [];
+  const assumptions = read?.assumptions ?? [];
   const dept = job.current_department;
   if (!Object.keys(changes).length && !ambiguities.length) {
-    await addEvent(tx, job.id, { department: dept, kind: 'amendment.no_change', actor: AUTOMATION.label, summary: `The customer wrote about this job (${reason}), but nothing in it differs from the details we have. Please read their email.` });
+    if (!quiet) await addEvent(tx, job.id, { department: dept, kind: 'amendment.no_change', actor: AUTOMATION.label, summary: `The customer wrote about this job (${reason}), but nothing in it differs from the details we have. Please read their email.` });
     return 'no_change';
   }
   const earlier = pendingAmendment(job);
-  const pending: PendingAmendment = { mail_hash: mailHash, from, at: now.toISOString(), reason, changes, ambiguities, ...(earlier ? { replaces_earlier: true } : {}) };
+  const pending: PendingAmendment = { mail_hash: mailHash, from, at: now.toISOString(), reason, changes, ambiguities, assumptions, ...(earlier ? { replaces_earlier: true } : {}) };
   await setDetails(tx, job.id, { pending_amendment: pending });
   const list = Object.entries(changes).map(([f, c]) => `${FIELD_LABEL[f] ?? f}: ${show(f, c.from)} → ${show(f, c.to)}`);
   await addEvent(tx, job.id, {
     department: dept, kind: 'amendment.proposed', actor: AUTOMATION.label,
-    summary: `The customer asks for changes${list.length ? ` (${list.join('; ')})` : ''}${ambiguities.length ? `; ${ambiguities.length} point${ambiguities.length === 1 ? ' is' : 's are'} unclear` : ''}. Nothing is changed yet: review and apply or dismiss.${earlier ? ' This replaces their earlier request.' : ''}`,
+    summary: `The customer asks for changes${list.length ? ` (${list.join('; ')})` : ''}${ambiguities.length ? `; ${ambiguities.length} point${ambiguities.length === 1 ? ' is' : 's are'} unclear` : ''}. Nothing is changed yet: review and apply or dismiss.${earlier ? ' This replaces their earlier request.' : ''}${linkNote}`,
     data: { changes, ambiguous: ambiguities.map((a) => a.field) },
   });
   return 'proposed';
@@ -219,6 +243,32 @@ function show(field: string, v: unknown): string {
   return String(v);
 }
 
+/** What partners price. A change to any of these makes the quotes already received worthless (dates alone do not: the comparison re-checks them). */
+export const PRICED_FIELDS = ['origin_country', 'origin_port', 'destination_country', 'destination_port', 'mode', 'container_type', 'container_count', 'weight_kg', 'volume_cbm', 'commodity', 'incoterm'] as const;
+
+/**
+ * The partners priced the OLD details. Quotes received on them are set aside (they stay on record, but never take part in a comparison), the
+ * requests they answered are superseded, an unsent or unaccepted quotation is withdrawn, and REVISED requests are drafted for every partner
+ * on the route, saying the details changed. A person still sends them.
+ */
+export async function reviseRequests(tx: Tx, actor: Actor, jobId: string, changed: string[], now: Date): Promise<{ stale: number; superseded: number; drafted: number; quotationSent: boolean }> {
+  const why = `Received on the earlier details; ${changed.map((f) => FIELD_LABEL[f] ?? f).join(', ')} changed.`;
+  const stale = (await tx.query(`UPDATE partner_quote SET status = 'stale', stale_reason = $2 WHERE job_id = $1 AND purpose = 'freight' AND status <> 'stale'`, [jobId, why])).rowCount ?? 0;
+  const superseded = (await tx.query(`UPDATE job_message SET status = 'superseded' WHERE job_id = $1 AND kind = 'rfq' AND status = 'sent'`, [jobId])).rowCount ?? 0;
+  await tx.query(`UPDATE job_message SET status = 'cancelled' WHERE job_id = $1 AND kind = 'rfq' AND status = 'draft'`, [jobId]);
+  const quotationSent = !!(await tx.query(`SELECT 1 FROM customer_quote WHERE job_id = $1 AND status IN ('sent', 'accepted') LIMIT 1`, [jobId])).rows[0];
+  await tx.query(`UPDATE customer_quote SET status = 'superseded' WHERE job_id = $1 AND status IN ('draft', 'sent')`, [jobId]);
+  await tx.query(`UPDATE job_message SET status = 'cancelled' WHERE job_id = $1 AND kind = 'customer_quote' AND status = 'draft'`, [jobId]);
+  await tx.query(`UPDATE job SET selected_quote_id = NULL, rfq_deadline = NULL, stage = CASE WHEN stage IN ('sourcing', 'compare', 'quote', 'awaiting') THEN 'enquiry' ELSE stage END, updated_at = now() WHERE id = $1`, [jobId]);
+  const r = await startSourcing(tx, actor, jobId, now, { revised: true }).catch((e) => { if (e instanceof WorkflowError) return null; throw e; });
+  await addEvent(tx, jobId, {
+    department: 'sales', kind: 'sourcing.revised', actor: actor.label,
+    summary: `The details the partners priced have changed (${changed.map((f) => FIELD_LABEL[f] ?? f).join(', ')}). ${stale ? `${stale} quote${stale === 1 ? '' : 's'} received on the old details ${stale === 1 ? 'was' : 'were'} set aside and no longer count. ` : ''}${r?.drafted ? `${r.drafted} revised request${r.drafted === 1 ? '' : 's'} drafted for the partners: review and send ${r.drafted === 1 ? 'it' : 'them'}.` : 'No revised request could be drafted (check that a partner covers the route).'}${quotationSent ? ' A quotation had already gone to the customer on the old details: it is withdrawn here, so tell them a revised one is coming.' : ''}`,
+    data: { changed, stale, superseded, drafted: r?.drafted ?? 0 },
+  });
+  return { stale, superseded, drafted: r?.drafted ?? 0, quotationSent };
+}
+
 /** One click: the proposed changes become the job's details. Only while the job is still in Sales; after that the file is changed by hand. */
 export async function applyAmendment(tx: Tx, actor: Actor, jobId: string): Promise<JobRow> {
   const job = await lockJob(tx, actor, jobId);
@@ -226,17 +276,21 @@ export async function applyAmendment(tx: Tx, actor: Actor, jobId: string): Promi
   if (!p) throw new WorkflowError('conflict', 'There is nothing to apply.');
   if (job.current_department !== 'sales' || job.status !== 'open') throw new WorkflowError('conflict', 'This job has moved on from Sales. Change the details by hand where it is now, then dismiss this.');
   await setFields(tx, jobId, Object.fromEntries(Object.entries(p.changes).map(([k, c]) => [k, c.to])));
-  const stillAmbiguous = [...openQuestions(job).ambiguities.filter((a) => !(a.field in p.changes)), ...p.ambiguities.filter((a) => !(a.field in p.changes))];
-  await setDetails(tx, jobId, { pending_amendment: undefined, open_questions: { ambiguities: stillAmbiguous } });
-  const warn: string[] = [];
-  if ((await tx.query(`SELECT 1 FROM job_message WHERE job_id = $1 AND kind = 'rfq' AND status = 'sent' LIMIT 1`, [jobId])).rows[0]) warn.push('partners were already asked for rates with the old details: check whether to ask them again');
-  if ((await tx.query(`SELECT 1 FROM job_message WHERE job_id = $1 AND kind = 'customer_quote' AND status = 'sent' LIMIT 1`, [jobId])).rows[0]) warn.push('a quotation was already sent: it may need redrafting');
+  const q = openQuestions(job);
+  const stillAmbiguous = [...q.ambiguities.filter((a) => !(a.field in p.changes)), ...p.ambiguities.filter((a) => !(a.field in p.changes))];
+  const assumptions = [...q.assumptions.filter((a) => !(a.field in p.changes)), ...(p.assumptions ?? []).filter((a) => !(a.field in p.changes))];
+  await setDetails(tx, jobId, { pending_amendment: undefined, open_questions: { ambiguities: stillAmbiguous, assumptions } });
   await addEvent(tx, jobId, {
     department: 'sales', kind: 'amendment.applied', actor: actor.label,
-    summary: `Applied the customer's changes: ${Object.entries(p.changes).map(([f, c]) => `${FIELD_LABEL[f] ?? f} ${show(f, c.from)} → ${show(f, c.to)}`).join('; ')}.${warn.length ? ` Note: ${warn.join('; ')}.` : ''}`,
+    summary: `Applied the customer's changes: ${Object.entries(p.changes).map(([f, c]) => `${FIELD_LABEL[f] ?? f} ${show(f, c.from)} → ${show(f, c.to)}`).join('; ')}.`,
     data: { changes: p.changes },
   });
   await audit(tx, { actor: actor.label, action: 'job.amendment_applied', entity: 'job', entityId: jobId, data: { changes: p.changes } });
+  const priced = Object.keys(p.changes).filter((f) => (PRICED_FIELDS as readonly string[]).includes(f));
+  const asked = !!(await tx.query(`SELECT 1 FROM job_message WHERE job_id = $1 AND kind = 'rfq' AND status IN ('sent', 'draft', 'sending') UNION ALL SELECT 1 FROM partner_quote WHERE job_id = $1 AND status <> 'stale' LIMIT 1`, [jobId])).rows[0];
+  if (priced.length && asked && job.stage !== 'booked') await reviseRequests(tx, actor, jobId, priced, new Date());
+  else if (job.stage === 'booked' && priced.length) await addEvent(tx, jobId, { department: 'sales', kind: 'amendment.after_booking', actor: actor.label, summary: 'The booking confirmation had already gone out on the old details: the carrier booking needs to be changed by hand.' });
+  else if (Object.keys(p.changes).some((f) => f === 'ready_date' || f === 'required_by')) await addEvent(tx, jobId, { department: 'sales', kind: 'amendment.dates', actor: actor.label, summary: 'The dates changed: the comparison re-checks every quote against them.' });
   if (stillAmbiguous.length) await assessAndAsk(tx, actor, jobId, new Date(), { startWhenReady: false, round: 'again' });
   return jobRow((await tx.query(`SELECT * FROM job WHERE id = $1`, [jobId])).rows[0] as JobRow);
 }

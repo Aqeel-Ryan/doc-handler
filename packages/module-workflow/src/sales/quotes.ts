@@ -127,12 +127,47 @@ export function heuristicQuote(mail: { subject: string; body: string; attachment
   };
 }
 
-/** Drops the quoted original ("> …", "On … wrote:") so our own request's numbers are not read as the partner's price. */
+// Where the quoted history starts. Each is a whole line (Gmail wraps "On … wrote:" over two lines, handled below).
+const QUOTE_START = [
+  /^\s*on\s.{4,120}\swrote:?\s*$/i,                                   // Gmail, Apple Mail
+  /^\s*on\s.{4,120},?\s*$/i,                                           // first half of a wrapped "On … <name>\nwrote:" (checked with the next line)
+  /^\s*-{2,}\s*(?:original message|forwarded message|reply message)\s*-{0,}\s*$/i,
+  /^\s*_{8,}\s*$/,                                                     // Outlook's separator
+  /^\s*(?:في\s.{3,160}(?:كتب|كتبت|أرسل).{0,80}|-{2,}\s*الرسالة الأصلية\s*-{0,})\s*:?\s*$/,  // Arabic clients
+  /^\s*(?:le\s.{4,120}a écrit|am\s.{4,120}schrieb.{0,80})\s*:?\s*$/i,  // French, German
+  /^\s*>/,                                                              // quoted lines
+];
+// The end of what the customer wrote: a signature delimiter, a phone footer, a confidentiality notice.
+const SIGNATURE_START = [
+  /^\s*--\s*$/, /^\s*sent from my (?:iphone|ipad|android|samsung|mobile|blackberry|galaxy)/i, /^\s*get outlook for (?:ios|android)/i,
+  /^\s*(?:this (?:e-?mail|message)(?: and any (?:attachments|files))?|the information (?:contained )?in this).{0,100}(?:confidential|privileged|intended (?:only )?for)/i,
+  /^\s*(?:confidentiality notice|disclaimer)\s*:/i, /^\s*please consider the environment/i,
+];
+const HEADER_BLOCK = /^\s*(?:from|de|von|من)\s*:\s.+$/i;
+const HEADER_FOLLOWUP = /^\s*(?:sent|date|to|cc|subject|envoy|objet|an|betreff|إلى|التاريخ|الموضوع)\s*:/i;
+
+/**
+ * What the sender wrote NEW in this mail: the quoted history below it, an Outlook header block ("From: … Sent: … To: … Subject: …"),
+ * the signature and the legal footer are dropped, so values from earlier mails are never read as if they were stated now.
+ * A line that merely begins "From:" is kept (a customer may list "From: Busan / To: Doha"): a header block needs two more header lines after it.
+ */
 export function stripQuoted(body: string): string {
   const lines = body.split(/\r?\n/);
-  const cut = lines.findIndex((l) => /^\s*(on .{5,80} wrote:|-{2,}\s*original message|from:\s.+|_{5,})\s*$/i.test(l) || /^\s*>/.test(l));
-  return (cut >= 0 ? lines.slice(0, cut) : lines).join('\n');
+  let end = lines.length;
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i]!;
+    const next = lines[i + 1] ?? '';
+    const wrapped = /^\s*on\s.{4,120},?\s*$/i.test(l) && /^\s*.{0,80}wrote:?\s*$/i.test(next);
+    const header = HEADER_BLOCK.test(l) && HEADER_FOLLOWUP.test(next) && lines.slice(i + 1, i + 5).filter((x) => HEADER_FOLLOWUP.test(x)).length >= 2;
+    const start = QUOTE_START.some((re, k) => k !== 1 && re.test(l)) || wrapped || header;
+    if (start || SIGNATURE_START.some((re) => re.test(l))) { end = i; break; }
+  }
+  return lines.slice(0, end).join('\n').trim();
 }
+
+/** "RE:", "AW:", "SV:", "رد:" : the subject of a reply repeats the first mail's subject, with its old route and values. */
+export const isReplySubject = (subject: string) => /^\s*(?:re|aw|sv|rv|رد)\s*(?:\[\d+\])?\s*:/i.test(subject);
+export const isForwardSubject = (subject: string) => /^\s*(?:fwd?|wg|tr|إعادة توجيه)\s*:/i.test(subject);
 
 /** What the partner's price comes to for this job. */
 export function totalFor(unit: QuoteUnit, unitAmount: number, job: { container_count: number | null; volume_cbm: number | null; mode: string | null }): number {

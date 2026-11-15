@@ -73,7 +73,7 @@ export function SalesPanel({ jobId, v }: { jobId: string; v: SalesViewData }) {
         </Card>
       )}
 
-      {(v.open_questions.length > 0 || v.missing.length > 0 || v.messages.some((m) => m.kind === 'enquiry_clarification' || m.kind === 'status_update')) && (
+      {(v.open_questions.length > 0 || v.assumptions.length > 0 || v.missing.length > 0 || v.messages.some((m) => m.kind === 'enquiry_clarification' || m.kind === 'status_update')) && (
         <Card className="card-pad" id="questions">
           <h2 className="card-title" style={{ marginBlockEnd: 8 }}>Waiting on the customer</h2>
           {v.open_questions.length > 0 && (
@@ -82,7 +82,13 @@ export function SalesPanel({ jobId, v }: { jobId: string; v: SalesViewData }) {
               <ul className="small" style={{ marginBlockStart: 0 }}>{v.open_questions.map((q) => <li key={q.field}><b>{FIELD[q.field] ?? q.field}</b>: they wrote “{q.said}”{q.options.length ? ` (${q.options.map((o) => o.label).join(' or ')})` : ''}</li>)}</ul>
             </>
           )}
-          {v.missing.length > 0 && <p className="small muted" style={{ marginBlockStart: 0 }}>Still missing: {v.missing.map((m) => m.label).join(', ')}.</p>}
+          {v.assumptions.length > 0 && (
+            <>
+              <p className="secondary" style={{ marginBlockStart: 0 }}>MARSA took these readings so nothing waits. The reply to the customer states them; they are corrected if the customer says otherwise.</p>
+              <ul className="small" style={{ marginBlockStart: 0 }}>{v.assumptions.map((a) => <li key={a.field}><b>{FIELD[a.field] ?? a.field}</b>: taken as {a.taken.label}{a.alternatives.length ? ` (could also be ${a.alternatives.map((o) => o.label).join(' or ')})` : ''}, from “{a.said}”</li>)}</ul>
+            </>
+          )}
+          {v.missing.length > 0 && <p className="small muted" style={{ marginBlockStart: 0 }}>Still missing: {v.missing.map((m) => `${m.label}${m.blocking ? ' (needed before the partners are asked)' : ''}`).join(', ')}.</p>}
           <MessageList messages={v.messages.filter((m) => m.kind === 'enquiry_clarification' || m.kind === 'status_update')} canWork={v.can_work} open={open} setOpen={setOpen} call={call} busy={busy} canSend={canSend} />
         </Card>
       )}

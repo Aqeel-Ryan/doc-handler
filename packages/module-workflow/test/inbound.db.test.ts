@@ -6,7 +6,8 @@ import { loadEnv } from '@marsa/db/env';
 import { migrate } from '../../db/src/migrate.ts';
 import { seedReferenceTables } from '../../../tools/scripts/seed.ts';
 import {
-  afterSent, applyAmendment, dismissAmendment, handleInboundMail, hashId, importPartners, jobMessages, jobRow, parsePartnerCsv, pendingAmendment, openQuestions, type Actor, type InboundOutcome, type MailText,
+  afterSent, applyAmendment, cancelJob, closeSourcing, compareDueJobs, dismissAmendment, handleInboundMail, hashId, importPartners, jobMessages, jobRow, latestQuotes, parsePartnerCsv, pendingAmendment, openQuestions, resumeJob, startSourcing,
+  type Actor, type InboundOutcome, type MailText,
 } from '../src/index.ts';
 
 /**
@@ -109,16 +110,24 @@ describe('never guess: what could mean two things is asked', () => {
     expect(await messages(jid, 'enquiry_clarification')).toHaveLength(2); // the first (sent) and a fresh draft
   });
 
-  it('a date that reads two ways (03/04/2026) and "5 tons" are asked, not picked', async () => {
-    const { id: jid } = await clearEnquiry('Enquiry', 'Quote FCL from Busan to Hamad port, 1 x 40HC, cargo: tiles, 5 tons, ready 03/04/2026, FOB.');
+  it('"03/04/2026" and "5 tons" are ASSUMED the Gulf way (day/month, metric), nothing waits, and the reply to the customer states it; their correction is applied', async () => {
+    const { out, id: jid } = await clearEnquiry('Enquiry', 'Quote FCL from Busan to Hamad port, 1 x 40HC, cargo: tiles, 5 tons, ready 03/04/2026, FOB.');
     const j = await job(jid);
-    expect(j).toMatchObject({ ready_date: null, weight_kg: null, container_count: 1 });
-    expect(openQuestions(j).ambiguities.map((a) => a.field).sort()).toEqual(['ready_date', 'weight_kg']);
-    const q = openQuestions(j).ambiguities.find((a) => a.field === 'ready_date')!;
-    expect(q.options.map((o) => o.value)).toEqual(['2026-04-03', '2026-03-04']);
-    // They are not route questions: the partners are asked now, and the customer is asked in parallel.
-    expect((await messages(jid, 'rfq')).length).toBeGreaterThan(0);
-    expect(await messages(jid, 'enquiry_clarification')).toHaveLength(1);
+    expect(j).toMatchObject({ ready_date: '2026-04-03', weight_kg: 5000, container_count: 1 });
+    expect(openQuestions(j).ambiguities).toEqual([]); // no question: neither decides the price
+    expect(openQuestions(j).assumptions.map((a) => a.field).sort()).toEqual(['ready_date', 'weight_kg']);
+    expect(out.drafted).toBeGreaterThan(0); // the partners are asked at once
+    const [q] = await messages(jid, 'enquiry_clarification');
+    expect(q!.body).toMatch(/we have taken the following as written below\. Please tell us only if it is wrong/);
+    expect(q!.body).toMatch(/cargo ready date: 3 April 2026/);
+    expect(q!.body).toMatch(/weight: 5,000 kg \(metric tonnes\)/);
+    expect(q!.body).not.toMatch(/Did you mean/); // not a question
+    const mid = await markSent(q!.id);
+    const r = await inbound(reply(mid, 'Re: questions', 'The date is 4 March, sorry.'));
+    expect(r).toMatchObject({ kind: 'answers', set: ['ready_date'] });
+    expect(await job(jid)).toMatchObject({ ready_date: '2026-03-04', weight_kg: 5000 });
+    expect((await events(jid, 'enquiry.answered'))[0]!.summary).toMatch(/ready date corrected from what we had assumed/);
+    expect(openQuestions(await job(jid)).assumptions.map((a) => a.field)).toEqual(['weight_kg']); // the weight stays as stated
   });
 });
 
@@ -165,13 +174,31 @@ describe('link to the existing job: an amendment updates it, it never makes a du
     expect((await events(id, 'amendment.proposed'))[0]!.summary).toMatch(/weight: 3,200 kg → 4,000 kg/);
   });
 
-  it('applying it is one click; the partners already asked are flagged', async () => {
-    const [rfq] = await messages(id, 'rfq');
-    await markSent(rfq!.id);
+  it('applying it is one click, and the requests the partners priced are REVISED: old quote set aside, old request superseded, new drafts sent out for review', async () => {
+    const rfq = await messages(id, 'rfq');
+    const mids: Record<string, string> = {};
+    for (const m of rfq) mids[m.partner_name!] = await markSent(m.id);
+    await inbound(reply(mids['Han River']!, 'Rate request', 'Rate: USD 90 per cbm. Transit 25 days. ETD 28 Nov.', 'rates@hanriver.example'));
+    expect((await tx((t) => latestQuotes(t, id))).map((q) => q.partner_name)).toEqual(['Han River']);
     const j = await tx((t) => applyAmendment(t, salesPerson, id));
     expect(j.weight_kg).toBe(4000);
     expect(pendingAmendment(j)).toBeNull();
-    expect((await events(id, 'amendment.applied'))[0]!.summary).toMatch(/partners were already asked for rates with the old details/);
+    // The price Han River gave was for 3,200 kg: it no longer takes part in any comparison.
+    expect(await tx((t) => latestQuotes(t, id))).toEqual([]);
+    expect(await tx(async (t) => (await t.query(`SELECT status, stale_reason FROM partner_quote WHERE job_id = $1`, [id])).rows)).toEqual([{ status: 'stale', stale_reason: expect.stringMatching(/weight changed/) }]);
+    const all = await tx((t) => jobMessages(t, id));
+    expect(all.filter((m) => m.kind === 'rfq' && m.status === 'superseded')).toHaveLength(2);
+    const revised = all.filter((m) => m.kind === 'rfq' && m.status === 'draft');
+    expect(revised.map((m) => m.partner_name).sort()).toEqual(['Han River', 'Pacific Cargo']);
+    expect(revised.every((m) => /REVISED rate request/.test(m.subject) && /details of this shipment have CHANGED/.test(m.body) && m.body.includes('4,000 kg'))).toBe(true);
+    expect((await events(id, 'sourcing.revised'))[0]!.summary).toMatch(/1 quote received on the old details was set aside.*2 revised requests drafted/);
+    expect((await job(id)).stage).toBe('sourcing');
+    // A partner who answers the OLD request later is not used either.
+    const late = await inbound(reply(mids['Pacific Cargo']!, 'Rate request', 'Rate: USD 80 per cbm. Transit 20 days.', 'quote@pacific.example'));
+    expect(late).toMatchObject({ kind: 'partner_reply', result: 'stale' });
+    expect(await tx((t) => latestQuotes(t, id))).toEqual([]);
+    // Comparing now finds nothing to compare: the only quote on record is stale.
+    expect((await tx((t) => closeSourcing(t, salesPerson, id, 'manual', NOW))).received).toBe(0);
   });
 
   it('a mail with no thread, found by the customer’s own container number, is linked too (and can be dismissed)', async () => {
@@ -234,10 +261,26 @@ describe('what kind of mail it is', () => {
     expect((await events(id, 'customer.documents'))[0]!.summary).toMatch(/2 documents \(INV-2231.pdf, PL-2231.pdf\)/); // the signature image is not a document
   });
 
-  it('a cancellation is surfaced, never acted on', async () => {
+  it('a cancellation is surfaced, never acted on, but it PAUSES the job: drafts withdrawn, no timer, no partner chasing; a person resumes or confirms', async () => {
+    const [rfq] = await messages(id, 'rfq');
+    expect(rfq!.status).toBe('draft'); // the partners were about to be asked
     expect(await inbound(from('Sorry, we need to cancel this shipment, the order was called off.'))).toMatchObject({ kind: 'linked', as: 'cancellation' });
-    expect((await events(id, 'customer.cancel_requested')).length).toBe(1);
-    expect(await job(id)).toMatchObject({ status: 'open' });
+    expect(await job(id)).toMatchObject({ status: 'open' }); // never cancelled by a mail
+    expect((await job(id)).details).toMatchObject({ paused: { reason: 'cancel_requested', from: 'buyer@gulfhome.example' } });
+    expect(await messages(id, 'rfq')).toHaveLength(0); // the drafts were withdrawn: nothing is waiting to go to the partners
+    expect((await events(id, 'job.paused'))[0]!.summary).toMatch(/PAUSED/);
+    await expect(tx((t) => startSourcing(t, salesPerson, id, NOW))).rejects.toMatchObject({ code: 'conflict', message: expect.stringMatching(/asked to cancel/) });
+    expect(await compareDueJobs(db, T, new Date('2027-06-01T00:00:00Z'))).not.toContain(id);
+    // They did not mean it: resume, and the partners can be asked again.
+    await tx((t) => resumeJob(t, salesPerson, id));
+    expect((await job(id)).details).not.toHaveProperty('paused');
+    expect((await tx((t) => startSourcing(t, salesPerson, id, NOW))).drafted).toBeGreaterThan(0);
+    // Then they do cancel: a person confirms, and who still holds a request is listed.
+    await inbound(from('Actually please cancel it for good.'));
+    const done = await tx((t) => cancelJob(t, salesPerson, id, 'Order cancelled by the buyer'));
+    expect(done.stillOut).toEqual([]);
+    expect(await job(id)).toMatchObject({ status: 'cancelled' });
+    expect((await events(id, 'job.cancelled')).length).toBe(1);
   });
 
   it('a colleague at the customer’s company may amend; a stranger quoting the job is shown to a person and changes nothing', async () => {
@@ -276,5 +319,165 @@ describe('the same customer writing the same enquiry again', () => {
     expect(await messages(second.jobId, 'rfq')).toHaveLength(0);
     expect((await events(second.jobId, 'enquiry.possible_duplicate'))[0]!.summary).toMatch(/Rate requests are held so partners are not asked twice/);
     expect((await events(first.id, 'enquiry.possible_duplicate')).length).toBe(1);
+  });
+});
+
+describe('one mail, several intents', () => {
+  it('"change the weight … and can we still make Thursday?" is both: the change is proposed AND a status reply is drafted', async () => {
+    const c = await clearEnquiry('Multi intent', 'Please quote LCL from Busan to Hamad port. Cargo: gears. 800 kg, 2 cbm. Ready 14 Dec 2026. FOB.', 'multi@twoask.example');
+    const out = await inbound(reply(c.m.messageId!, 'Multi intent', 'Please change the weight to 1,100 kg. Can we still make the Thursday sailing?', 'multi@twoask.example'));
+    expect(out).toMatchObject({ kind: 'linked', as: 'amendment', also: ['status_question'] });
+    expect(pendingAmendment(await job(c.id))!.changes).toEqual({ weight_kg: { from: 800, to: 1100 } });
+    expect(await messages(c.id, 'status_update')).toHaveLength(1);
+    expect((await events(c.id, 'customer.status_question'))[0]!.summary).toMatch(/and asks for a change, shown above/);
+  });
+  it('an amendment with a file attached is an amendment AND a document submission', async () => {
+    const c = await clearEnquiry('Multi docs', 'Please quote LCL from Busan to Hamad port. Cargo: valves. 600 kg, 2 cbm. Ready 15 Dec 2026. FOB.', 'multi2@twoask.example');
+    const out = await inbound({ ...reply(c.m.messageId!, 'Multi docs', 'The weight has changed to 650 kg, updated packing list attached.', 'multi2@twoask.example'), attachmentNames: ['PL-updated.pdf'] });
+    expect(out).toMatchObject({ as: 'amendment', also: ['document_submission'] });
+    expect((await events(c.id, 'customer.documents')).length).toBe(1);
+    expect(pendingAmendment(await job(c.id))).not.toBeNull();
+  });
+});
+
+describe('a new shipment on an old thread is a new job, not an amendment', () => {
+  const who = 'repeat@oldthread.example';
+  it('a closed job’s thread: the customer writes a whole new enquiry on it', async () => {
+    const first = await clearEnquiry('Shipment one', 'Please quote LCL from Busan to Hamad port. Cargo: fans. 400 kg, 2 cbm. Ready 2 Dec 2026. FOB.', who);
+    await tx((t) => cancelJob(t, salesPerson, first.id, 'test'));
+    const before = await jobCount();
+    const out = await inbound(reply(first.m.messageId!, 'Shipment one', 'Hi again, new order: please quote LCL from Shanghai to Jebel Ali, 5 cbm. Cargo: toys. Ready 20 Jan 2027. FOB.', who));
+    expect(out).toMatchObject({ kind: 'linked', as: 'other', detail: expect.stringMatching(/new job JOB-\d{4}-\d{4} opened/) });
+    expect(await jobCount()).toBe(before + 1);
+    const created = await tx(async (t) => jobRow((await t.query(`SELECT * FROM job ORDER BY created_at DESC LIMIT 1`)).rows[0]));
+    expect(created).toMatchObject({ origin_country: 'CN', destination_country: 'AE', commodity: 'toys' }); // the route of the NEW text, not the old thread's subject
+    expect(created.details).toMatchObject({ related_job: (await job(first.id)).reference });
+    expect(await job(first.id)).toMatchObject({ status: 'cancelled', origin_country: 'KR' }); // untouched
+    expect(pendingAmendment(await job(first.id))).toBeNull();
+    expect((await events(first.id, 'enquiry.on_old_thread')).length).toBe(1);
+  });
+  it('the next mail on that thread belongs to the NEW job (the nearest parent we linked), not the old one', async () => {
+    const first = await clearEnquiry('Shipment A', 'Please quote LCL from Busan to Hamad port. Cargo: lamps. 300 kg, 2 cbm. Ready 3 Dec 2026. FOB.', 'thread@oldthread.example');
+    await tx((t) => cancelJob(t, salesPerson, first.id, 'test'));
+    const newMail = reply(first.m.messageId!, 'Shipment A', 'New order: please quote LCL from Shanghai to Jebel Ali, 4 cbm. Cargo: rugs. Ready 25 Jan 2027. FOB.', 'thread@oldthread.example');
+    await inbound(newMail);
+    const second = await tx(async (t) => jobRow((await t.query(`SELECT * FROM job WHERE commodity = 'rugs'`)).rows[0]));
+    const follow = await inbound({ ...reply(newMail.messageId!, 'Shipment A', 'Please change the volume to 6 cbm.', 'thread@oldthread.example'), references: [first.m.messageId!, newMail.messageId!] });
+    expect(follow).toMatchObject({ kind: 'linked', jobId: second.id, as: 'amendment' });
+    expect(pendingAmendment(await job(first.id))).toBeNull();
+  });
+  it('the same route restated on an OPEN job is an amendment, a different route is a new shipment', async () => {
+    const c = await clearEnquiry('Open job', 'Please quote LCL from Busan to Hamad port. Cargo: chairs. 500 kg, 2 cbm. Ready 6 Dec 2026. FOB.', 'open@oldthread.example');
+    const before = await jobCount();
+    const same = await inbound(reply(c.m.messageId!, 'Open job', 'Sorry, to be clear: please quote LCL from Busan to Hamad port, now 700 kg.', 'open@oldthread.example'));
+    expect(same).toMatchObject({ as: 'amendment' });
+    expect(await jobCount()).toBe(before);
+    const other = await inbound(reply(c.m.messageId!, 'Open job', 'Also, a second order: please quote LCL from Mundra to Hamad port, 3 cbm. Cargo: tables. Ready 9 Jan 2027. FOB.', 'open@oldthread.example'));
+    expect(other).toMatchObject({ kind: 'linked', detail: expect.stringMatching(/new job/) });
+    expect(await jobCount()).toBe(before + 1);
+  });
+});
+
+describe('quoted history is not read as new', () => {
+  it('a status question that quotes the old values proposes no change; old numbers in the quote link nothing', async () => {
+    const c = await clearEnquiry('Quoted', 'Please quote LCL from Busan to Hamad port. Cargo: pumps. 800 kg, 2 cbm. Ready 7 Dec 2026. FOB. Container TEMU6543210.', 'quote@history.example');
+    const body = `Any update on this?\n\nRegards,\nSara\n\nOn Mon, 9 Nov 2026 at 10:15, Noor Freight <sales@noor.test> wrote:\n> Weight 9,999 kg, 20 cbm, cargo: rubies, from Mundra to Jebel Ali`;
+    const out = await inbound(reply(c.m.messageId!, 'Quoted', body, 'quote@history.example'));
+    expect(out).toMatchObject({ kind: 'linked', as: 'status_question' });
+    expect(pendingAmendment(await job(c.id))).toBeNull();
+    // A mail with no thread whose ONLY mention of an existing job is inside the quoted part does not link to it (and is no enquiry).
+    const ref = (await job(c.id)).reference;
+    const before = await jobCount();
+    const stray = await inbound(mail({ from: 'quote@history.example', subject: 'Thanks', body: `Thanks, noted.\n\n> [${ref}] container TEMU6543210\n> please change the weight` }));
+    expect(stray.kind).toBe('ignored');
+    expect(await jobCount()).toBe(before);
+  });
+});
+
+describe('who a mail comes from', () => {
+  it('a mail whose sender authentication failed, or whose Reply-To is another address, is shown to a person and changes nothing', async () => {
+    const c = await clearEnquiry('Spoof', 'Please quote LCL from Busan to Hamad port. Cargo: motors. 800 kg, 2 cbm. Ready 8 Dec 2026. FOB.', 'real@spoofed.example');
+    for (const note of ['its SPF / DKIM / DMARC check failed', 'its Reply-To (attacker@evil.example) is a different address from the sender (real@spoofed.example)']) {
+      const out = await inbound({ ...reply(c.m.messageId!, 'Spoof', 'Please change the weight to 90,000 kg and send the rates to me.', 'real@spoofed.example'), senderUnverified: true, senderNote: note });
+      expect(out).toMatchObject({ kind: 'linked', as: 'needs_review' });
+    }
+    expect(pendingAmendment(await job(c.id))).toBeNull();
+    expect((await events(c.id, 'inbound.needs_review'))[0]!.summary).toMatch(/the sender could not be verified: its SPF/);
+  });
+  it('a NEW enquiry from an unverified sender is still kept, with a warning to check the sender before sending anything', async () => {
+    const out = await inbound({ ...mail({ subject: 'Rates', body: 'Please quote LCL from Busan to Hamad port. Cargo: coils. 100 kg, 1 cbm. Ready 9 Dec 2026. FOB.', from: 'who@unverified.example' }), senderUnverified: true, senderNote: 'its Reply-To (x@y.example) is a different address from the sender (who@unverified.example)' });
+    expect(out.kind).toBe('enquiry');
+    expect((await events((out as { jobId: string }).jobId, 'inbound.sender_unverified'))[0]!.summary).toMatch(/Check the sender before you send anything/);
+  });
+  it('on a free-mail address only the exact address is the customer, however many people use the same provider', async () => {
+    const c = await clearEnquiry('Freemail', 'Please quote LCL from Busan to Hamad port. Cargo: bolts. 100 kg, 1 cbm. Ready 10 Dec 2026. FOB.', 'sara.k@hotmail.com');
+    const out = await inbound(reply(c.m.messageId!, 'Freemail', 'Please change the weight to 5 tons.', 'someone.else@hotmail.com'));
+    expect(out).toMatchObject({ as: 'needs_review' });
+    expect(pendingAmendment(await job(c.id))).toBeNull();
+  });
+  it('a booking number has no check digit: another customer quoting it (a typo, or a guess) reaches a person, never the job', async () => {
+    const c = await clearEnquiry('Booking holder', 'Please quote LCL from Busan to Hamad port. Cargo: nuts. 100 kg, 1 cbm. Ready 11 Dec 2026. FOB. Booking ref BK445566.', 'holder@booking.example');
+    const out = await inbound(mail({ from: 'other@another-customer.example', subject: 'Booking BK445566', body: 'Please change the weight to 9,000 kg.' }));
+    expect(out).toMatchObject({ kind: 'linked', jobId: c.id, as: 'needs_review' });
+    expect(pendingAmendment(await job(c.id))).toBeNull();
+    // The true customer quoting it is linked, with the caution that this number cannot be verified.
+    const real = await inbound(mail({ from: 'holder@booking.example', subject: 'Booking BK445566', body: 'Please change the weight to 120 kg.' }));
+    expect(real).toMatchObject({ as: 'amendment' });
+    expect((await events(c.id, 'amendment.proposed'))[0]!.summary).toMatch(/Linked by booking number BK445566, which has no check digit/);
+  });
+  it('a shipper-owned container with a non-standard prefix links once we hold the number (no check digit required)', async () => {
+    const c = await clearEnquiry('Own box', 'Please quote FCL from Busan to Hamad port, 1 x 40HC, cargo: pipes, ready 12 Dec 2026, FOB. Our box ABCD1234567.', 'own@box.example');
+    const out = await inbound(mail({ from: 'own@box.example', subject: 'About box ABCD1234567', body: 'Where is it? Any update?' }));
+    expect(out).toMatchObject({ jobId: c.id, as: 'status_question' });
+  });
+});
+
+describe('a regular shipper is not a duplicate', () => {
+  it('the same lane, cargo and size every week, with another ready date, is a new job and the partners are asked', async () => {
+    const week = (date: string) => `Please quote LCL from Busan to Hamad port. Cargo: weekly spare parts. 1,000 kg, 3 cbm. Ready ${date}. FOB.`;
+    await clearEnquiry('Weekly 1', week('1 Dec 2026'), 'regular@weekly.example');
+    const second = enquired(await inbound(mail({ subject: 'Weekly 2', body: week('8 Dec 2026'), from: 'regular@weekly.example' })));
+    expect(second.duplicateOf).toBeUndefined();
+    expect(second.drafted).toBeGreaterThan(0);
+    // The same ready date: the same shipment sent again.
+    const again = enquired(await inbound(mail({ subject: 'Weekly 2 again', body: week('8 Dec 2026'), from: 'regular@weekly.example' })));
+    expect(again).toMatchObject({ drafted: 0, duplicateOf: expect.stringMatching(/^JOB-/) });
+    expect((await events(again.jobId, 'enquiry.possible_duplicate'))[0]!.summary).toMatch(/goods, ready date, size/);
+  });
+  it('a different customer reference means a different shipment even when everything else is the same', async () => {
+    const t = (ref: string) => `Please quote LCL from Busan to Hamad port. Cargo: refs parts. 1,000 kg, 3 cbm. Ready 20 Dec 2026. FOB. Our ref ${ref}.`;
+    await clearEnquiry('Ref 1', t('PO-1001'), 'refs@weekly.example');
+    expect(enquired(await inbound(mail({ subject: 'Ref 2', body: t('PO-1002'), from: 'refs@weekly.example' }))).duplicateOf).toBeUndefined();
+    expect(enquired(await inbound(mail({ subject: 'Ref 2 again', body: t('PO-1002'), from: 'refs@weekly.example' }))).duplicateOf).toMatch(/^JOB-/);
+  });
+});
+
+describe('real-mailbox shapes', () => {
+  it('a mail that only COPIES our mailbox is not an enquiry to us; one sent to a shared alias that delivers here is', async () => {
+    const body = 'Please quote LCL from Busan to Hamad port. Cargo: cc test. 100 kg, 1 cbm. Ready 13 Dec 2026. FOB.';
+    expect((await inbound(mail({ subject: 'CC only', body, from: 'cc@shape.example', to: ['someone.else@noor.test'], cc: [mailbox.address] }))).kind).toBe('ignored');
+    expect((await inbound(mail({ subject: 'Alias', body: body.replace('cc test', 'alias test'), from: 'alias@shape.example', to: ['sales@noor.test'] }))).kind).toBe('enquiry');
+  });
+  it('an attachment-only mail on the thread is a document submission, not an enquiry or a change', async () => {
+    const c = await clearEnquiry('Attach only', 'Please quote LCL from Busan to Hamad port. Cargo: files. 100 kg, 1 cbm. Ready 14 Dec 2026. FOB.', 'attach@shape.example');
+    const before = await jobCount();
+    const out = await inbound({ ...reply(c.m.messageId!, 'Attach only', '', 'attach@shape.example'), attachmentNames: ['BL-draft.pdf', 'INV-1.pdf'] });
+    expect(out).toMatchObject({ kind: 'linked', as: 'document_submission' });
+    expect(await jobCount()).toBe(before);
+    expect(pendingAmendment(await job(c.id))).toBeNull();
+  });
+  it('Arabic with no model: the rules see that it is a change but cannot read the value, so a person reads it; nothing is changed or invented', async () => {
+    const c = await clearEnquiry('Arabic', 'Please quote LCL from Busan to Hamad port. Cargo: carpets. 100 kg, 1 cbm. Ready 15 Dec 2026. FOB.', 'ar@shape.example');
+    const before = await jobCount();
+    const out = await inbound(reply(c.m.messageId!, 'Arabic', 'مرحباً، نود تغيير الوزن إلى 500 كيلوغرام. شكراً.', 'ar@shape.example'));
+    // The rules know "change" in Arabic, so it is an amendment, but without a model they cannot read the new value: it says so and a person reads it.
+    expect(out).toMatchObject({ kind: 'linked', as: 'amendment', detail: 'nothing differs' });
+    expect((await events(c.id, 'amendment.no_change'))[0]!.summary).toMatch(/nothing in it differs.*Please read their email/);
+    expect(pendingAmendment(await job(c.id))).toBeNull();
+    expect(await jobCount()).toBe(before);
+  });
+  it('a customer forwarding an enquiry keeps its content (a forward is not quoted history)', async () => {
+    const out = await inbound(mail({ subject: 'Fwd: need rates', from: 'fwd@shape.example', body: 'Please see below.\n\n---------- Forwarded message ---------\nFrom: buyer@x.example\nPlease quote LCL from Busan to Hamad port. Cargo: forwarded goods. 200 kg, 1 cbm. Ready 16 Dec 2026. FOB.' }));
+    expect(out.kind).toBe('enquiry');
   });
 });

@@ -50,9 +50,9 @@ describe('reading an enquiry from an email', () => {
       origin_country: 'KR', origin_port: 'Busan', destination_country: 'QA', destination_port: 'Hamad', mode: 'FCL', container_count: 2, container_type: '40HC',
       commodity: 'auto parts', ready_date: '2026-11-20', incoterm: 'FOB', direction: 'import', customer_name: 'Sara Khan', customer_email: 'sara@argus.example',
     });
-    // "18 tons" is not guessed (metric or US?): the weight is left blank and the question is kept.
-    expect(e.weight_kg).toBeUndefined();
-    expect(e.ambiguities).toEqual([expect.objectContaining({ field: 'weight_kg', options: [expect.objectContaining({ value: '18000' }), expect.objectContaining({ value: '16329' })] })]);
+    // "18 tons" is taken as metric tonnes for a Qatar company, and that is recorded (to be stated to the customer), with the other reading kept.
+    expect(e.weight_kg).toBe(18000);
+    expect(e.assumptions).toEqual([expect.objectContaining({ field: 'weight_kg', taken: expect.objectContaining({ value: '18000' }), alternatives: [expect.objectContaining({ value: '16329' })] })]);
   });
   it('LCL by volume, country names, and an export is recognised from our own country', () => {
     const e = heuristicEnquiry(mail('Enquiry', 'Dear team, we need a quotation for LCL shipment from Qatar to India, 6.5 cbm, 1,200 kgs. Goods: dates and sweets.'), ctx)!;
@@ -101,7 +101,7 @@ describe('reading a partner quote', () => {
   });
   it('does not read our own quoted request as the partner’s price', () => {
     const body = 'Will revert tomorrow.\n\nOn Tue, 10 Nov 2026 at 10:00, Noor Freight wrote:\n> We expect around USD 900 per 40HC';
-    expect(stripQuoted(body)).toBe('Will revert tomorrow.\n');
+    expect(stripQuoted(body)).toBe('Will revert tomorrow.');
     expect(q(body)).toBeNull();
   });
   it('the model’s answer is used when valid; an invalid one falls back to the rules', async () => {

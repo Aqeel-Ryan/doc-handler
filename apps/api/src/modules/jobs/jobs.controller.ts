@@ -3,12 +3,13 @@ import { z } from 'zod';
 import { DEPARTMENT_INFO, DEPARTMENTS, type Department } from '@marsa/access';
 import { withoutViewer, withTenant } from '@marsa/db';
 import type { Deps } from '@marsa/module-consistency';
-import { createJob, getJob, handOff, listJobs, queueCounts, setStage, STAGES, updateJobDetails, type JobInput } from '@marsa/module-workflow';
+import { cancelJob, createJob, getJob, handOff, resumeJob, listJobs, queueCounts, setStage, STAGES, updateJobDetails, type JobInput } from '@marsa/module-workflow';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { workflowActor } from '../../common/workflow-actor.ts';
 import { messagesOnly, parse, workflowHttpError } from '../../common/http.ts';
 import { AnyUser, Need } from '../../common/permission.guard.ts';
 
+const CancelBody = z.object({ reason: z.string().trim().max(300).optional() }).strict();
 const text = z.string().trim().max(300).nullable().optional();
 const country = z.string().trim().length(2).transform((s) => s.toUpperCase()).nullable().optional();
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Dates look like 2026-12-31').nullable().optional();
@@ -115,6 +116,34 @@ export class JobsController {
     const b = parse(HandBody, body, messagesOnly);
     try {
       return await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => handOff(tx, actor, id, b.to, b.note)));
+    } catch (e) {
+      workflowHttpError(e);
+    }
+  }
+
+  /** The customer asked to cancel and the job was paused (nothing is sent, no timer runs): they did not mean it. */
+  @Need('job.work')
+  @Post('jobs/:id/resume')
+  @HttpCode(200)
+  async resume(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    const actor = workflowActor(req);
+    try {
+      await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => resumeJob(tx, actor, id)));
+      return { ok: true };
+    } catch (e) {
+      workflowHttpError(e);
+    }
+  }
+
+  /** A person confirms the cancellation: the job is closed. Says who still holds a request that cannot be recalled. */
+  @Need('job.work')
+  @Post('jobs/:id/cancel')
+  @HttpCode(200)
+  async cancel(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    const actor = workflowActor(req);
+    const b = parse(CancelBody, body, messagesOnly);
+    try {
+      return await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => cancelJob(tx, actor, id, b.reason)));
     } catch (e) {
       workflowHttpError(e);
     }

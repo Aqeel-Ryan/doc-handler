@@ -17,6 +17,8 @@ export interface MailText {
   from: string | null;
   fromName?: string | null;
   to: string[];
+  /** Copied recipients. A mail that only copies our mailbox (not addressed to it) is not an enquiry to us. */
+  cc?: string[];
   subject: string;
   body: string;
   date: Date | null;
@@ -26,6 +28,10 @@ export interface MailText {
   attachmentsText?: () => Promise<string>;
   /** The file names of the attachments (cheap: no reading), to tell a document submission from a question. */
   attachmentNames?: string[];
+  /** The sender's address failed SPF / DKIM / DMARC, or a Reply-To points somewhere else: not trusted to change a job. */
+  senderUnverified?: boolean;
+  /** Why: "authentication failed" or "Reply-To is another address". */
+  senderNote?: string | null;
 }
 
 export interface Place { country: string; port: string | null; code: string | null }

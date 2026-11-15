@@ -3,12 +3,13 @@ import { withTenant, type Db } from '@marsa/db';
 import { addEvent, createJob, jobRow, WorkflowError, type JobRow } from '../jobs.ts';
 import { closeHaulage, TRANSPORT_AUTOMATION } from '../transport.ts';
 import { acceptCustomerQuote, readReply, rejectCustomerQuote, type Reply } from './customer.ts';
-import { readEnquiry, type EnquiryContext } from './enquiry.ts';
+import { readEnquiry, type EnquiryContext, type ReadEnquiry } from './enquiry.ts';
 import { applyAnswers, assessAndAsk, draftStatusReply, proposeAmendment } from './followups.ts';
 import { classifyInbound, documentNames, findJobLinks, type InboundKind, type JobLink } from './inbound.ts';
 import { extractIds } from './identifiers.ts';
 import { loadPortIndex, type JsonReader, type MailText } from './ports.ts';
-import { readQuote } from './quotes.ts';
+import { isForwardSubject, isReplySubject, readQuote, stripQuoted } from './quotes.ts';
+import { pauseForCancellation } from './pause.ts';
 import { AUTOMATION, closeSourcing, recordPartnerReply, startSourcing } from './sourcing.ts';
 
 /**
@@ -28,11 +29,11 @@ import { AUTOMATION, closeSourcing, recordPartnerReply, startSourcing } from './
 export type InboundOutcome =
   | { kind: 'ignored' }
   | { kind: 'enquiry'; jobId: string; reference: string; drafted: number; note: string | null; asked?: boolean; duplicateOf?: string | null }
-  | { kind: 'partner_reply'; jobId: string; result: 'quote' | 'declined' | 'unreadable'; compared: boolean }
+  | { kind: 'partner_reply'; jobId: string; result: 'quote' | 'declined' | 'unreadable' | 'stale'; compared: boolean }
   | { kind: 'customer_reply'; jobId: string; reply: Reply | null }
   | { kind: 'booking_reply'; jobId: string }
   | { kind: 'answers'; jobId: string; set: string[]; stillOpen: number; drafted: number }
-  | { kind: 'linked'; jobId: string; as: InboundKind | 'needs_review'; detail: string };
+  | { kind: 'linked'; jobId: string; as: InboundKind | 'needs_review'; detail: string; also?: InboundKind[] };
 
 export interface InboundContext {
   reader: JsonReader | null;
@@ -49,82 +50,127 @@ export const mailUuid = (m: MailText) => { const h = hashId(mailKey(m)); return 
 
 const REF = /\bJOB-\d{4}-\d{4,}\b/i;
 
+/** What the sender wrote NEW in this mail: the quoted history, signature and footers are cut, so earlier values are never read as stated now. A forward keeps its content. */
+function freshOf(mail: MailText): MailText {
+  if (isForwardSubject(mail.subject)) return mail;
+  const stripped = stripQuoted(mail.body);
+  // Nothing above the quote at all (the customer typed inline, or only sent an attachment): fall back to the whole body for a fresh mail, never for a reply.
+  const body = stripped.length < 12 && !mail.inReplyTo.length && !mail.references.length ? mail.body : stripped;
+  return { ...mail, body };
+}
+
+/** What to read for details: the new text, and the subject only when it is not a reply's (a reply repeats the first mail's subject, with its old route). */
+const readable = (fresh: MailText): MailText => (isReplySubject(fresh.subject) ? { ...fresh, subject: '' } : fresh);
+
 export async function handleInboundMail(db: Db, tenantId: string, mail: MailText, ctx: InboundContext): Promise<InboundOutcome> {
   const from = mail.from?.toLowerCase() ?? null;
   if (!from || from === ctx.mailbox.address.toLowerCase()) return { kind: 'ignored' };
   return withTenant(db, tenantId, async (tx) => {
-    const chain = [...mail.inReplyTo, ...mail.references].map(hashId);
+    // The mail's ancestry, nearest parent first (In-Reply-To, then References newest to oldest).
+    const chain = [...new Set([...mail.inReplyTo, ...[...mail.references].reverse()].map(hashId))];
     const mailHash = hashId(mailKey(mail));
+    const fresh = freshOf(mail);
 
     // 1. Is it the answer to something we sent? By the reply chain first, then by the job reference and who sent it.
     let msg = chain.length ? (await tx.query(
-      `SELECT m.id, m.job_id, m.kind, m.partner_id, p.name AS partner_name FROM job_message m LEFT JOIN freight_partner p ON p.id = m.partner_id
-       WHERE m.rfc_message_id_hash = ANY($1) AND m.status = 'sent' ORDER BY m.sent_at DESC LIMIT 1`, [chain])).rows[0] : undefined;
+      `SELECT m.id, m.job_id, m.kind, m.status, m.partner_id, p.name AS partner_name FROM job_message m LEFT JOIN freight_partner p ON p.id = m.partner_id
+       WHERE m.rfc_message_id_hash = ANY($1) AND m.status IN ('sent', 'superseded') ORDER BY m.sent_at DESC LIMIT 1`, [chain])).rows[0] : undefined;
     if (!msg) {
       const ref = REF.exec(mail.subject)?.[0]?.toUpperCase();
       if (ref) {
         msg = (await tx.query(
-          `SELECT m.id, m.job_id, m.kind, m.partner_id, p.name AS partner_name FROM job_message m JOIN job j ON j.id = m.job_id LEFT JOIN freight_partner p ON p.id = m.partner_id
-           WHERE j.reference = $1 AND m.status = 'sent' AND (
+          `SELECT m.id, m.job_id, m.kind, m.status, m.partner_id, p.name AS partner_name FROM job_message m JOIN job j ON j.id = m.job_id LEFT JOIN freight_partner p ON p.id = m.partner_id
+           WHERE j.reference = $1 AND m.status IN ('sent', 'superseded') AND (
              (m.kind IN ('customer_quote', 'document_request', 'arrival_notice', 'delivery_request', 'invoice', 'payment_reminder', 'enquiry_clarification', 'status_update') AND lower(j.customer_email) = $2) OR (m.kind IN ('rfq', 'booking_confirmation', 'truck_request', 'truck_booking') AND $2 = ANY (p.emails)))
            ORDER BY m.sent_at DESC LIMIT 1`, [ref, from])).rows[0];
       }
     }
     if (msg) return handleReply(tx, msg, mail, mailHash, from, ctx);
 
-    // 2. Does it belong to a job we already have? Then it is never a second job.
+    // 2. Does it belong to a job we already have? Then it is never a second job (unless it is plainly a NEW shipment on an old thread).
     if ((await tx.query(`SELECT 1 FROM job_mail WHERE message_id_hash = $1`, [mailHash])).rows[0]) return { kind: 'ignored' }; // already read
-    const ids = extractIds(`${mail.subject}\n${mail.body}`);
+    const ids = extractIds(`${mail.subject}\n${fresh.body}`); // the quoted history is not searched: an old job's numbers would link the wrong job
     const links = await findJobLinks(tx, from, chain, ids);
-    if (links.length) return handleLinked(tx, links, mail, mailHash, from, ctx);
+    if (links.length) return handleLinked(tx, links, mail, fresh, mailHash, from, ctx);
     if (REF.test(mail.subject) || chain.length) return { kind: 'ignored' }; // part of some other conversation: not a new enquiry
 
-    // 3. A fresh enquiry? Only from outsiders, only into a mailbox that belongs to Sales (or an Owner / Manager).
+    // 3. A fresh enquiry? Only from outsiders, only into a mailbox that belongs to Sales (or an Owner / Manager), and only when it is addressed to us.
     const owner = (await tx.query(`SELECT u.role, u.department, d.functions FROM app_user u LEFT JOIN company_department d ON d.tenant_id = u.tenant_id AND d.id = u.company_department_id WHERE u.id = $1 AND u.status = 'active'`, [ctx.mailbox.userId])).rows[0];
     if (!owner || !((owner.functions ?? [owner.department]).includes('sales') || ['owner', 'manager'].includes(owner.role))) return { kind: 'ignored' };
+    // A thread between other people that merely COPIES this mailbox is not an enquiry to us. (Mail to a shared alias that delivers here has the alias in To, not us: that is fine.)
+    const me = ctx.mailbox.address.toLowerCase();
+    if ((mail.cc ?? []).some((a) => a.toLowerCase() === me) && !mail.to.some((a) => a.toLowerCase() === me)) return { kind: 'ignored' };
     const insider = (await tx.query(
       `SELECT 1 FROM app_user WHERE email = $1 UNION SELECT 1 FROM freight_partner WHERE $1 = ANY (emails) LIMIT 1`, [from])).rows[0];
     if (insider) return { kind: 'ignored' };
-    const tenantCountry = ((await tx.query(`SELECT country FROM tenant LIMIT 1`)).rows[0]?.country ?? 'QA').trim() as string;
-    const enquiry = await readEnquiry(mail, { reader: ctx.reader, ports: await loadPortIndex(tx), tenantCountry, today: ctx.now });
+    const ectx = await enquiryContext(tx, ctx);
+    const enquiry = await readEnquiry(readable(fresh), ectx);
     if (!enquiry) return { kind: 'ignored' };
-    const { confidence, read_by, ambiguities, ids: quoted, ...fields } = enquiry;
-    let job: JobRow;
-    try {
-      job = await createJob(tx, AUTOMATION, { ...fields, details: { from, subject: mail.subject.slice(0, 200), read_by, confidence, ids: quoted, open_questions: { ambiguities } } }, { source: 'email', sourceMailId: mailUuid(mail), now: ctx.now });
-    } catch (e) {
-      if (e instanceof WorkflowError && e.code === 'conflict') return { kind: 'ignored' }; // this mail already made its job
-      throw e;
-    }
-    await recordMail(tx, job.id, mailHash, 'enquiry', 'new_enquiry', from, 'new enquiry');
-    // The same customer sending the same lane again: keep the enquiry (never lose one) but hold the partners, who must not be asked twice.
-    const twin = await likelyDuplicate(tx, job, ctx.now);
-    if (twin) {
-      await addEvent(tx, job.id, { department: 'sales', kind: 'enquiry.possible_duplicate', actor: AUTOMATION.label, summary: `This looks like ${twin.reference}: the same customer asked for the same route and cargo ${twin.days === 0 ? 'today' : `${twin.days} day${twin.days === 1 ? '' : 's'} ago`}. Rate requests are held so partners are not asked twice. If it is a different shipment, press “Prepare the rate requests”.` });
-      await addEvent(tx, twin.id, { department: 'sales', kind: 'enquiry.possible_duplicate', actor: AUTOMATION.label, summary: `The customer wrote again with the same route; a new job (${job.reference}) was made from it. Check whether it is the same shipment.` });
-      const r = await assessAndAsk(tx, AUTOMATION, job.id, ctx.now, { startWhenReady: false });
-      return { kind: 'enquiry', jobId: job.id, reference: job.reference, drafted: 0, note: `possible duplicate of ${twin.reference}`, asked: r.clarification === 'drafted', duplicateOf: twin.reference };
-    }
-    // Ask the partners straight away when the route is clear. Otherwise ask the customer what is missing or unclear, and wait.
-    const r = await assessAndAsk(tx, AUTOMATION, job.id, ctx.now);
-    return { kind: 'enquiry', jobId: job.id, reference: job.reference, drafted: r.drafted, note: r.note, asked: r.clarification === 'drafted' };
+    return openEnquiry(tx, mail, mailHash, from, enquiry, ctx, null);
   });
 }
 
+/** A new job from an enquiry. `related` is the old job whose thread it arrived on, when it did. */
+async function openEnquiry(tx: Tx, mail: MailText, mailHash: string, from: string, enquiry: ReadEnquiry, ctx: InboundContext, related: JobRow | null): Promise<InboundOutcome> {
+  const { confidence, read_by, ambiguities, assumptions, customer_ref, ids: quoted, ...fields } = enquiry;
+  let job: JobRow;
+  try {
+    job = await createJob(tx, AUTOMATION, {
+      ...fields,
+      details: { from, subject: mail.subject.slice(0, 200), read_by, confidence, ids: quoted, customer_ref, open_questions: { ambiguities, assumptions }, ...(related ? { related_job: related.reference } : {}) },
+    }, { source: 'email', sourceMailId: mailUuid(mail), now: ctx.now });
+  } catch (e) {
+    if (e instanceof WorkflowError && e.code === 'conflict') return { kind: 'ignored' }; // this mail already made its job
+    throw e;
+  }
+  await recordMail(tx, job.id, mailHash, 'enquiry', 'new_enquiry', from, related ? 'new shipment on an old thread' : 'new enquiry');
+  if (related) {
+    await addEvent(tx, job.id, { department: 'sales', kind: 'enquiry.on_old_thread', actor: AUTOMATION.label, summary: `This enquiry arrived on the conversation of ${related.reference}, but it asks for a new shipment, so it is a new job. ${related.reference} was not changed.` });
+    await addEvent(tx, related.id, { department: related.current_department, kind: 'enquiry.on_old_thread', actor: AUTOMATION.label, summary: `A new enquiry arrived on this job's conversation and was opened as ${job.reference}. Nothing on this job was changed.` });
+  }
+  if (mail.senderUnverified) {
+    await addEvent(tx, job.id, { department: 'sales', kind: 'inbound.sender_unverified', actor: AUTOMATION.label, summary: `Check the sender before you send anything to ${from}: ${mail.senderNote ?? 'the sender could not be verified'}.` });
+  }
+  // The same customer sending the same shipment again: keep the enquiry (never lose one) but hold the partners, who must not be asked twice.
+  const twin = await likelyDuplicate(tx, job, customer_ref, ctx.now);
+  if (twin) {
+    await addEvent(tx, job.id, { department: 'sales', kind: 'enquiry.possible_duplicate', actor: AUTOMATION.label, summary: `This looks like ${twin.reference}: the same customer, route, cargo, ${twin.matched.join(', ')} ${twin.days === 0 ? 'today' : `${twin.days} day${twin.days === 1 ? '' : 's'} ago`}. Rate requests are held so partners are not asked twice. If it is a different shipment, press “Prepare the rate requests”.` });
+    await addEvent(tx, twin.id, { department: 'sales', kind: 'enquiry.possible_duplicate', actor: AUTOMATION.label, summary: `The customer wrote again with the same shipment; a new job (${job.reference}) was made from it. Check whether it is the same one.` });
+    const r = await assessAndAsk(tx, AUTOMATION, job.id, ctx.now, { startWhenReady: false });
+    return { kind: 'enquiry', jobId: job.id, reference: job.reference, drafted: 0, note: `possible duplicate of ${twin.reference}`, asked: r.clarification === 'drafted', duplicateOf: twin.reference };
+  }
+  // Ask the partners straight away when the route and equipment are clear. Otherwise ask the customer what is missing or unclear, and wait.
+  const r = await assessAndAsk(tx, AUTOMATION, job.id, ctx.now);
+  return { kind: 'enquiry', jobId: job.id, reference: job.reference, drafted: r.drafted, note: r.note, asked: r.clarification === 'drafted' };
+}
+
 /**
- * Another open Sales job for the same customer, lane AND cargo (same goods, or the same size when neither names goods) in the last 14 days.
- * Route alone is not enough: a regular customer ships the same lane every week.
+ * Another open Sales job for the same customer and lane that is the SAME SHIPMENT: nothing that identifies a shipment differs (ready date, size,
+ * customer reference, goods) and at least three of them agree. A regular shipper sends the same lane and cargo every week, with another ready
+ * date or reference: that is not a duplicate. Missing information never counts as agreement.
  */
-async function likelyDuplicate(tx: Tx, job: JobRow, now: Date): Promise<{ id: string; reference: string; days: number } | null> {
+async function likelyDuplicate(tx: Tx, job: JobRow, customerRef: string | null, now: Date): Promise<{ id: string; reference: string; days: number; matched: string[] } | null> {
   if (!job.customer_email || !job.origin_country || !job.destination_country) return null;
   const rows = (await tx.query(
-    `SELECT id, reference, created_at, commodity, weight_kg, volume_cbm FROM job WHERE id <> $1 AND status = 'open' AND current_department = 'sales' AND lower(customer_email) = lower($2)
-       AND origin_country = $3 AND destination_country = $4 AND coalesce(mode, '') = coalesce($5, '') AND created_at > $6::timestamptz - interval '14 days' ORDER BY created_at DESC LIMIT 5`,
+    `SELECT id, reference, created_at, commodity, ready_date, container_type, container_count, weight_kg, volume_cbm, details ->> 'customer_ref' AS ref FROM job
+      WHERE id <> $1 AND status = 'open' AND current_department = 'sales' AND stage <> 'booked' AND lower(customer_email) = lower($2)
+        AND origin_country = $3 AND destination_country = $4 AND coalesce(mode, '') = coalesce($5, '') AND created_at > $6::timestamptz - interval '14 days' ORDER BY created_at DESC LIMIT 8`,
     [job.id, job.customer_email, job.origin_country, job.destination_country, job.mode, now])).rows;
   const norm = (v: unknown) => String(v ?? '').trim().toLowerCase();
-  const twin = rows.find((r) => (job.commodity && r.commodity ? norm(r.commodity) === norm(job.commodity)
-    : !job.commodity && !r.commodity && ((job.volume_cbm != null && Number(r.volume_cbm) === Number(job.volume_cbm)) || (job.weight_kg != null && Number(r.weight_kg) === Number(job.weight_kg)))));
-  return twin ? { id: twin.id, reference: twin.reference, days: Math.max(0, Math.floor((now.getTime() - new Date(twin.created_at).getTime()) / 86_400_000)) } : null;
+  const day = (v: unknown) => (v instanceof Date ? `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, '0')}-${String(v.getDate()).padStart(2, '0')}` : v ? String(v).slice(0, 10) : null);
+  for (const r of rows) {
+    const matched: string[] = [];
+    let differs = false;
+    const cmp = (name: string, a: unknown, b: unknown) => { if (a == null || a === '' || b == null || b === '') return; if (norm(a) === norm(b)) matched.push(name); else differs = true; };
+    cmp('goods', job.commodity, r.commodity);
+    cmp('ready date', job.ready_date, day(r.ready_date));
+    cmp('reference', customerRef, r.ref);
+    const mine = job.container_count ? `${job.container_count}x${job.container_type ?? ''}` : job.weight_kg ? `${Number(job.weight_kg)}kg${job.volume_cbm ? `/${Number(job.volume_cbm)}cbm` : ''}` : job.volume_cbm ? `${Number(job.volume_cbm)}cbm` : null;
+    const theirs = r.container_count ? `${r.container_count}x${r.container_type ?? ''}` : r.weight_kg ? `${Number(r.weight_kg)}kg${r.volume_cbm ? `/${Number(r.volume_cbm)}cbm` : ''}` : r.volume_cbm ? `${Number(r.volume_cbm)}cbm` : null;
+    cmp('size', mine, theirs);
+    if (!differs && matched.length >= 3) return { id: r.id, reference: r.reference, days: Math.max(0, Math.floor((now.getTime() - new Date(r.created_at).getTime()) / 86_400_000)), matched };
+  }
+  return null;
 }
 
 type Tx = Parameters<Parameters<typeof withTenant>[2]>[0];
@@ -141,55 +187,91 @@ async function recordMail(tx: Tx, jobId: string, mailHash: string, role: 'enquir
     [mailHash, jobId, role, classified, from, linkedBy]);
 }
 
+/** Does this mail, on the conversation of an existing job, really ask for a NEW shipment? Then it opens a new job instead of amending the old one. */
+async function asksForNewShipment(job: JobRow, fresh: MailText, ectx: EnquiryContext): Promise<ReadEnquiry | null> {
+  const e = await readEnquiry(readable(fresh), ectx);
+  if (!e || !e.origin_country || !e.destination_country) return null; // a change names one thing; a new shipment states a whole route
+  const closed = job.status !== 'open';
+  const handledElsewhere = job.current_department !== 'sales' || job.stage === 'booked'; // already booked or in motion: another full enquiry is another shipment
+  const routeDiffers = e.origin_country !== job.origin_country || e.destination_country !== job.destination_country;
+  return closed || handledElsewhere || routeDiffers ? e : null;
+}
+
 /**
- * A mail that belongs to a job we already have. Only the customer (or a colleague at their company) can change anything; anyone else, or a
- * mail that names several jobs, is put in front of a person with the reason and nothing is touched.
+ * A mail that belongs to a job we already have. Only the customer (or a colleague at their company, on a verified mail) can change anything;
+ * anyone else, an unverified sender, or a mail that names several jobs is put in front of a person with the reason and nothing is touched.
+ * A mail may do several things at once; every intent is acted on.
  */
-async function handleLinked(tx: Tx, links: JobLink[], mail: MailText, mailHash: string, from: string, ctx: InboundContext): Promise<InboundOutcome> {
+async function handleLinked(tx: Tx, links: JobLink[], mail: MailText, fresh: MailText, mailHash: string, from: string, ctx: InboundContext): Promise<InboundOutcome> {
   const top = links[0]!;
-  const flag = async (detail: string, as: 'needs_review' = 'needs_review'): Promise<InboundOutcome> => {
+  const flag = async (detail: string): Promise<InboundOutcome> => {
     for (const l of links.slice(0, 3)) await addEvent(tx, l.job.id, { department: l.job.current_department, kind: 'inbound.needs_review', actor: AUTOMATION.label, summary: detail });
     await recordMail(tx, top.job.id, mailHash, 'follow_up', 'needs_review', from, top.via);
-    return { kind: 'linked', jobId: top.job.id, as, detail };
+    return { kind: 'linked', jobId: top.job.id, as: 'needs_review', detail };
   };
   if (new Set(links.map((l) => l.job.id)).size > 1 && links.every((l) => l.via === top.via)) {
     return flag(`An email from ${from} could belong to several jobs (${links.slice(0, 4).map((l) => l.job.reference).join(', ')}). Nothing was changed. Please read it and deal with it on the right job.`);
   }
+  const quoted = top.via === 'thread' ? 'it continues a conversation we have' : `it quotes ${top.matched}`;
   if (!top.sameParty) {
-    return flag(`An email from ${from} mentions this job (${top.via === 'thread' ? 'it continues a conversation we have' : top.via === 'reference' ? `it quotes ${top.matched}` : `it quotes ${top.matched}`}), but ${from} is not the customer on file${top.job.customer_email ? ` (${top.job.customer_email})` : ''}. Nothing was changed. Please read it.`);
+    return flag(`An email from ${from} mentions this job (${quoted}), but ${from} is not the customer on file${top.job.customer_email ? ` (${top.job.customer_email})` : ''}. Nothing was changed. Please read it.`);
+  }
+  if (mail.senderUnverified) {
+    return flag(`An email that looks like it is from the customer (${from}) mentions this job, but the sender could not be verified: ${mail.senderNote ?? 'authentication failed'}. Nothing was changed. Check with the customer before acting on it.`);
   }
   const job = top.job;
   const dept = job.current_department;
-  const kind = await classifyInbound(mail, ctx.reader);
-  let final: InboundKind = kind.kind;
-  let detail = kind.reason;
-  if (kind.kind === 'cancellation') {
-    await addEvent(tx, job.id, { department: dept, kind: 'customer.cancel_requested', actor: AUTOMATION.label, summary: 'The customer asks to cancel. Nothing is cancelled automatically: please confirm with them, and close the job if that is what they want.' });
-  } else if (kind.kind === 'document_submission') {
+  const ectx = await enquiryContext(tx, ctx);
+
+  // A new shipment on an old thread (or on a job that is already closed, booked or in motion) is a new job, not an amendment.
+  const fullEnquiry = await asksForNewShipment(job, fresh, ectx);
+  if (fullEnquiry) {
+    const out = await openEnquiry(tx, mail, mailHash, from, fullEnquiry, ctx, job);
+    if (out.kind === 'enquiry') return { kind: 'linked', jobId: out.jobId, as: 'other', detail: `new job ${out.reference} opened (it asks for a new shipment)` };
+    return out;
+  }
+
+  const intents = await classifyInbound(readable(fresh), ctx.reader);
+  const details: string[] = [];
+  let proposed = false;
+  if (intents.kinds.includes('cancellation')) {
+    const r = await pauseForCancellation(tx, job, from, ctx.now);
+    details.push(`paused${r.stillOut.length ? `; ${r.stillOut.length} request(s) already out` : ''}`);
+  }
+  if (intents.kinds.includes('document_submission')) {
     const names = documentNames(mail.attachmentNames);
     await addEvent(tx, job.id, { department: dept === 'sales' ? 'sales' : 'documentation', kind: 'customer.documents', actor: AUTOMATION.label, summary: `The customer sent ${names.length} document${names.length === 1 ? '' : 's'} (${names.slice(0, 5).join(', ')}). ${job.shipment_id ? 'They are filed on the shipment file and read; anything that could not be matched is on the Unmatched list.' : 'The shipment file is not open yet; the documents are kept with the mail until it is.'}` });
-  } else if (kind.kind === 'status_question') {
+    details.push('documents noted');
+  }
+  // A change in the words, or details that differ from the job even without change-words ("cargo is ready on 20 Nov now").
+  const wantsChange = intents.kinds.includes('amendment');
+  const textual = readable(fresh).body.trim().length >= 15;
+  if (wantsChange || (textual && !intents.kinds.includes('cancellation'))) {
+    const note = top.via === 'identifier' && top.idKind && top.idKind !== 'container' ? ` Linked by ${top.idKind === 'bl' ? 'B/L' : 'booking'} number ${top.matched}, which has no check digit: make sure it is the right job.` : '';
+    const r = await proposeAmendment(tx, job, mail, ectx, mailHash, from, wantsChange ? intents.reason : 'states different details', ctx.now, note, !wantsChange);
+    if (r === 'proposed') { proposed = true; details.push('changes proposed'); } else if (wantsChange) details.push('nothing differs');
+  }
+  if (intents.kinds.includes('status_question')) {
     // A reply is drafted where someone can send it: Sales, and the shipment-file team. Later stages are told to answer by hand.
     if (['sales', 'documentation', 'operations'].includes(dept)) {
       const made = await draftStatusReply(tx, job);
-      await addEvent(tx, job.id, { department: dept, kind: 'customer.status_question', actor: AUTOMATION.label, summary: made ? 'The customer asks where things stand. A reply is drafted from the job’s current step. Review it and send it.' : 'The customer asks where things stand again. A reply is already drafted and waiting for you to send.' });
+      await addEvent(tx, job.id, { department: dept, kind: 'customer.status_question', actor: AUTOMATION.label, summary: made ? `The customer asks where things stand${proposed ? ' (and asks for a change, shown above)' : ''}. A reply is drafted from the job’s current step; add what they asked about specifically, then review and send it.` : 'The customer asks where things stand again. A reply is already drafted and waiting for you to send.' });
     } else {
       await addEvent(tx, job.id, { department: dept, kind: 'customer.status_question', actor: AUTOMATION.label, summary: 'The customer asks where things stand. Please answer them directly.' });
     }
-  } else if (kind.kind === 'amendment') {
-    const r = await proposeAmendment(tx, job, mail, await enquiryContext(tx, ctx), mailHash, from, kind.reason, ctx.now);
-    detail = r === 'proposed' ? 'changes proposed' : 'nothing differs';
-  } else {
-    // No request recognised in the words. A mail that states details that differ from the job is still a change ("cargo is ready on 20 Nov now").
-    const r = await proposeAmendment(tx, job, mail, await enquiryContext(tx, ctx), mailHash, from, 'states different details', ctx.now);
-    if (r === 'proposed') { final = 'amendment'; detail = 'changes proposed'; } else detail = 'nothing differs';
+    details.push('status reply drafted');
   }
-  await recordMail(tx, job.id, mailHash, 'follow_up', final, from, top.via);
-  return { kind: 'linked', jobId: job.id, as: final, detail };
+  if (!details.length) {
+    await addEvent(tx, job.id, { department: dept, kind: 'customer.wrote', actor: AUTOMATION.label, summary: 'The customer wrote about this job. No change, question or documents were recognised: please read their email.' });
+  }
+  const final: InboundKind = proposed && intents.kind === 'other' ? 'amendment' : intents.kind;
+  await recordMail(tx, job.id, mailHash, 'follow_up', [...new Set([final, ...intents.kinds])].join('+'), from, top.via);
+  const also = intents.kinds.filter((k) => k !== final);
+  return { kind: 'linked', jobId: job.id, as: final, detail: details.join('; ') || 'nothing recognised', ...(also.length ? { also } : {}) };
 }
 
 async function handleReply(
-  tx: Tx, msg: { id: string; job_id: string; kind: string; partner_id: string | null; partner_name: string | null }, mail: MailText, mailHash: string, from: string, ctx: InboundContext,
+  tx: Tx, msg: { id: string; job_id: string; kind: string; status?: string; partner_id: string | null; partner_name: string | null }, mail: MailText, mailHash: string, from: string, ctx: InboundContext,
 ): Promise<InboundOutcome> {
   const found = (await tx.query(`SELECT * FROM job WHERE id = $1`, [msg.job_id])).rows[0] as JobRow | undefined;
   if (!found) return { kind: 'ignored' };
@@ -210,6 +292,12 @@ async function handleReply(
     await tx.query(`UPDATE job_message SET replied_at = coalesce(replied_at, $2), reply_message_id_hash = coalesce(reply_message_id_hash, $3) WHERE id = $1`, [msg.id, ctx.now, mailHash]);
     await addEvent(tx, job.id, { department: job.current_department, kind: 'status_update.reply', actor: AUTOMATION.label, summary: 'The customer replied to our status update. Please read their email.' });
     return { kind: 'booking_reply', jobId: job.id };
+  }
+  if (msg.kind === 'rfq' && msg.status === 'superseded') {
+    // They answered the request we have since replaced: the price is for the OLD details, so it takes no part in any comparison.
+    await tx.query(`UPDATE job_message SET replied_at = coalesce(replied_at, $2), reply_message_id_hash = coalesce(reply_message_id_hash, $3) WHERE id = $1`, [msg.id, ctx.now, mailHash]);
+    await addEvent(tx, job.id, { department: 'sales', kind: 'sourcing.reply_stale', actor: AUTOMATION.label, summary: `${msg.partner_name ?? 'A partner'} answered our earlier request, which was replaced because the details changed. Their price is for the old details and is not used; they are being asked again.` });
+    return { kind: 'partner_reply', jobId: job.id, result: 'stale', compared: false };
   }
   if ((msg.kind === 'rfq' || msg.kind === 'truck_request') && msg.partner_id) {
     const haulage = msg.kind === 'truck_request';
@@ -258,7 +346,7 @@ async function handleReply(
  * The worker's timer: for one company, compare every job whose wait for quotes is over. Returns the references compared.
  */
 export async function compareDueJobs(db: Db, tenantId: string, now = new Date()): Promise<string[]> {
-  const ids = await withTenant(db, tenantId, async (tx) => (await tx.query(`SELECT id FROM job WHERE status = 'open' AND current_department = 'sales' AND stage = 'sourcing' AND rfq_deadline IS NOT NULL AND rfq_deadline <= $1`, [now])).rows.map((r) => r.id as string));
+  const ids = await withTenant(db, tenantId, async (tx) => (await tx.query(`SELECT id FROM job WHERE status = 'open' AND current_department = 'sales' AND stage = 'sourcing' AND rfq_deadline IS NOT NULL AND rfq_deadline <= $1 AND NOT (details ? 'paused')`, [now])).rows.map((r) => r.id as string));
   const done: string[] = [];
   for (const id of ids) {
     await withTenant(db, tenantId, async (tx) => {

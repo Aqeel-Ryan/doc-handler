@@ -256,3 +256,24 @@ describe('mail around an enquiry, through the real routes', () => {
     expect((await S.post(`/jobs/${id}/amendment/dismiss`)).status).toBe(409);
   });
 });
+
+describe('a customer’s cancellation pauses the job, and only a person decides', () => {
+  const from = `cancel.${run}@client.example`;
+  it('the mail pauses it (visible on the job); Operations cannot resume or cancel it; Sales resumes, then confirms', async () => {
+    const m = mail({ subject: 'Spare parts to Hamad', body: 'Please quote LCL from Busan to Hamad port. Cargo: cancel test. 900 kg, 3 cbm. Ready 22 Dec 2026. FOB.', from });
+    const id = ((await inbound(m)) as { jobId: string }).jobId;
+    expect((await inbound(mail({ subject: 'Re: Spare parts to Hamad', body: 'We are cancelling this order.', from, inReplyTo: [m.messageId!], references: [m.messageId!] })))).toMatchObject({ as: 'cancellation' });
+    const j = (await S.get(`/jobs/${id}`)).body;
+    expect(j.status).toBe('open');
+    expect(j.details.paused).toMatchObject({ reason: 'cancel_requested', from });
+    expect((await P.post(`/jobs/${id}/resume`)).status).toBe(404);
+    expect((await P.post(`/jobs/${id}/cancel`, {})).status).toBe(404);
+    expect((await S.post(`/jobs/${id}/sourcing/start`)).status).toBe(409); // nothing goes to partners while paused
+    expect((await S.post(`/jobs/${id}/resume`)).status).toBe(200);
+    expect((await S.get(`/jobs/${id}`)).body.details.paused).toBeUndefined();
+    expect((await S.post(`/jobs/${id}/resume`)).status).toBe(409); // not paused any more
+    expect((await S.post(`/jobs/${id}/cancel`, { reason: 'Buyer confirmed by phone' })).status).toBe(200);
+    expect((await S.get(`/jobs/${id}`)).body.status).toBe('cancelled');
+    expect((await S.post(`/jobs/${id}/cancel`, {})).status).toBe(409); // already closed
+  });
+});

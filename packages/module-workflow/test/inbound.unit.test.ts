@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { blocks, classifyByRules, documentNames, extractIds, findAmbiguities, heuristicEnquiry, missingFor, parseCsv, pickOption, PortIndex, sameParty, validContainerNumber, type MailText } from '../src/index.ts';
+import { blocks, classifyByRules, conventionsFor, documentNames, extractIds, findAmbiguities, heuristicEnquiry, isReplySubject, missingFor, readEnquiry, parseCsv, pickOption, PortIndex, sameParty, stripQuoted, validContainerNumber, type MailText } from '../src/index.ts';
 
 const csv = fs.readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../kernel/src/reference-data/unlocode.csv'), 'utf8');
 const ports = new PortIndex(parseCsv(csv).slice(1).map(([code, country, , name]) => ({ code: code!, country: country!, name: name! })));
@@ -17,9 +17,13 @@ describe('the numbers a customer quotes', () => {
     expect(validContainerNumber('CSQU3054384')).toBe(false);
     expect(validContainerNumber('CSQX3054383')).toBe(false); // not a U, J or Z category letter
   });
+  it('a shipper-owned box with a non-standard prefix is still found (the check digit is not required to link: only a number we hold can match)', () => {
+    expect(extractIds('our box ABCD1234567 is ready').containers).toEqual(['ABCD1234567']);
+  });
   it('finds job references, containers (spaced or dashed), bookings and bills of lading', () => {
     const ids = extractIds('Re JOB-2026-0007: container CSQU 305438-3, Booking No: BK-778899/A and B/L number MEDU1234567. Booking confirmation attached.');
-    expect(ids).toEqual({ jobRefs: ['JOB-2026-0007'], containers: ['CSQU3054383'], bookings: ['BK-778899/A'], bls: ['MEDU1234567'] });
+    // MEDU1234567 is also container-shaped: harmless, because a number only links to a job that holds that exact number.
+    expect(ids).toEqual({ jobRefs: ['JOB-2026-0007'], containers: ['CSQU3054383', 'MEDU1234567'], bookings: ['BK-778899/A'], bls: ['MEDU1234567'] });
   });
   it('plain words after "booking" are not numbers', () => {
     expect(extractIds('Please send the booking confirmation and the booking request form').bookings).toEqual([]);
@@ -32,6 +36,7 @@ describe('who may change a job by mail', () => {
     expect(sameParty('ali@argus.example', 'sara@argus.example')).toBe(true);
     expect(sameParty('ali@other.example', 'sara@argus.example')).toBe(false);
     expect(sameParty('a@gmail.com', 'b@gmail.com')).toBe(false);
+    for (const d of ['outlook.com', 'hotmail.com', 'yahoo.com', 'icloud.com', 'qq.com', 'yandex.ru', 'rediffmail.com', 'proton.me']) expect(sameParty(`x@${d}`, `y@${d}`), d).toBe(false);
     expect(sameParty('a@gmail.com', 'a@gmail.com')).toBe(true);
     expect(sameParty(null, 'a@b.com')).toBe(false);
     expect(sameParty('a@b.com', null)).toBe(false);
@@ -48,14 +53,18 @@ describe('what kind of mail it is (the rules)', () => {
     expect(k('x', 'Please find the documents attached.', ['BL.pdf'])).toBe('document_submission');
     expect(k('x', 'Thanks.')).toBe('other');
   });
-  it('a change outranks a question, and a cancellation outranks both', () => {
-    expect(k('x', 'Please change the destination to Jebel Ali. When will it sail?')).toBe('amendment');
-    expect(k('x', 'We need to cancel. Where do we stand on the deposit?')).toBe('cancellation');
+  it('a mail can do SEVERAL things: every intent is returned, most important first', () => {
+    const r = classifyByRules({ subject: 'x', body: 'Please change the weight to 4,000 kg. Can we still make Thursday?' });
+    expect(r.kinds).toEqual(['amendment', 'status_question']);
+    expect(r.kind).toBe('amendment');
+    expect(classifyByRules({ subject: 'x', body: 'We need to cancel. Where do we stand on the deposit?' }).kinds).toEqual(['cancellation', 'status_question']);
+    expect(classifyByRules({ subject: 'x', body: 'Updated packing list attached, and the weight has changed to 5,000 kg.', attachmentNames: ['PL.pdf'] }).kinds).toEqual(['amendment', 'document_submission']);
+    expect(classifyByRules({ subject: 'x', body: 'Thanks.' }).kinds).toEqual(['other']);
   });
   it('documents are real attachments only: a signature image is not a document, and an amendment with a file is still an amendment', () => {
     expect(documentNames(['image001.png', 'logo.jpg', 'INV.pdf'])).toEqual(['INV.pdf']);
     expect(k('x', 'Hello', ['image001.png'])).not.toBe('document_submission');
-    expect(k('x', 'Please change the weight to 5,000 kg, updated packing list attached.', ['PL.xlsx'])).toBe('amendment');
+    expect(k('x', 'Please change the weight to 5,000 kg, updated packing list attached.', ['PL.xlsx'])).toBe('amendment'); // and it is also a document submission
   });
 });
 
@@ -74,35 +83,50 @@ describe('never guess', () => {
     expect(e.ambiguities).toEqual([expect.objectContaining({ field: 'destination_port', said: 'Doha' })]);
   });
 
-  it('a numeric date that reads two ways is blanked; one that cannot is kept', () => {
+  it('a numeric date that reads two ways is TAKEN the way the company’s country writes it, and stated: day/month in the Gulf', () => {
     const two = heuristicEnquiry(mail('Quote', 'Quote LCL from Busan to Hamad, ready 03/04/2026.'), ctx)!;
-    expect(two.ready_date).toBeUndefined();
-    expect(two.ambiguities[0]).toMatchObject({ field: 'ready_date', options: [{ value: '2026-04-03' }, { value: '2026-03-04' }] });
+    expect(two.ready_date).toBe('2026-04-03');
+    expect(two.ambiguities).toEqual([]); // not a question: nothing waits on it
+    expect(two.assumptions[0]).toMatchObject({ field: 'ready_date', taken: { value: '2026-04-03', label: '3 April 2026' }, alternatives: [{ value: '2026-03-04', label: '4 March 2026' }] });
+    const us = heuristicEnquiry(mail('Quote', 'Quote LCL from Busan to Hamad, ready 03/04/2026.'), { ...ctx, tenantCountry: 'US' })!;
+    expect(us.ready_date).toBe('2026-03-04'); // month first in the US
     const one = heuristicEnquiry(mail('Quote', 'Quote LCL from Busan to Hamad, ready 25/11/2026.'), ctx)!;
     expect(one.ready_date).toBe('2026-11-25');
-    expect(one.ambiguities).toEqual([]);
-    const same = heuristicEnquiry(mail('Quote', 'Quote LCL from Busan to Hamad, ready 05/05/2026.'), ctx)!;
-    expect(same.ambiguities).toEqual([]); // 5 May either way
+    expect(one.assumptions).toEqual([]);
+    expect(heuristicEnquiry(mail('Quote', 'Quote LCL from Busan to Hamad, ready 05/05/2026.'), ctx)!.assumptions).toEqual([]); // 5 May either way
   });
 
-  it('"tons" is asked about; "tonnes" and "MT" are metric and are not', () => {
-    expect(heuristicEnquiry(mail('Quote', 'Quote LCL from Busan to Hamad, 5 tons.'), ctx)!.ambiguities[0]).toMatchObject({ field: 'weight_kg', options: [{ value: '5000' }, { value: '4536' }] });
+  it('"tons" is taken as metric (short tons only in the US) and stated; "tonnes", "MT" and "metric tons" need no assumption', () => {
+    const e = heuristicEnquiry(mail('Quote', 'Quote LCL from Busan to Hamad, 5 tons.'), ctx)!;
+    expect(e.weight_kg).toBe(5000);
+    expect(e.assumptions[0]).toMatchObject({ field: 'weight_kg', taken: { value: '5000' }, alternatives: [{ value: '4536' }] });
+    expect(heuristicEnquiry(mail('Quote', 'Quote LCL from Busan to Hamad, 5 tons.'), { ...ctx, tenantCountry: 'US' })!.weight_kg).toBe(4536);
     for (const unit of ['tonnes', 'MT', 'metric tons']) {
-      const e = heuristicEnquiry(mail('Quote', `Quote LCL from Busan to Hamad, 5 ${unit}.`), ctx)!;
-      expect(e.weight_kg).toBe(5000);
-      expect(e.ambiguities).toEqual([]);
+      const m = heuristicEnquiry(mail('Quote', `Quote LCL from Busan to Hamad, 5 ${unit}.`), ctx)!;
+      expect(m.weight_kg).toBe(5000);
+      expect(m.assumptions).toEqual([]);
     }
+  });
+
+  it('country conventions', () => {
+    expect(conventionsFor('QA')).toEqual({ monthFirst: false, shortTons: false });
+    expect(conventionsFor('us')).toEqual({ monthFirst: true, shortTons: true });
+    expect(conventionsFor('PH').monthFirst).toBe(true);
   });
 
   it('what the model says it is unsure of becomes a question too', () => {
     const e = { origin_country: 'KR', commodity: 'parts', weight_kg: 900 };
-    expect(findAmbiguities('x', e, ports, {}, ['weight_kg'])).toEqual([expect.objectContaining({ field: 'weight_kg', said: '900', options: [] })]);
-    expect(e).not.toHaveProperty('weight_kg');
+    // A field that does not decide the price is taken as stated, flagged to check; one that does is a question and is blanked.
+    const d = findAmbiguities('x', e, ports, {}, ['weight_kg', 'origin_country']);
+    expect(d.assumptions).toEqual([expect.objectContaining({ field: 'weight_kg', alternatives: [] })]);
+    expect(d.questions).toEqual([expect.objectContaining({ field: 'origin_country', said: 'KR', options: [] })]);
+    expect(e).toHaveProperty('weight_kg');
+    expect(e).not.toHaveProperty('origin_country');
   });
 
   it('LCL with containers is a contradiction, asked rather than picked', () => {
     const e = { mode: 'LCL' as const, container_count: 2 };
-    expect(findAmbiguities('LCL 2 x 40HC', e, ports)[0]).toMatchObject({ field: 'mode' });
+    expect(findAmbiguities('LCL 2 x 40HC', e, ports).questions[0]).toMatchObject({ field: 'mode' });
   });
 });
 
@@ -114,17 +138,22 @@ describe('what is missing', () => {
     const full = missingFor({ origin_country: 'KR', origin_port: 'Busan', destination_country: 'QA', destination_port: 'Hamad', mode: 'LCL', commodity: 'x', weight_kg: 10, volume_cbm: 1, ready_date: '2026-12-01', incoterm: 'FOB' });
     expect(full).toEqual([]);
   });
-  it('FCL asks for the container size; LCL for weight and volume; an unknown mode for the size of the shipment', () => {
+  it('only the ROUTE and the EQUIPMENT block: FCL needs the container, LCL needs a size; goods, dates and Incoterm never hold the job', () => {
     const base = { origin_country: 'KR', destination_country: 'QA', origin_port: 'Busan', destination_port: 'Hamad', commodity: 'x', ready_date: '2026-12-01', incoterm: 'FOB' };
-    expect(missingFor({ ...base, mode: 'FCL' }).map((x) => x.field)).toEqual(['container_type']);
-    expect(missingFor({ ...base, mode: 'LCL', weight_kg: 5 }).map((x) => x.field)).toEqual(['weight_kg']);
-    expect(missingFor({ ...base }).map((x) => x.field)).toEqual(['mode', 'weight_kg']);
+    expect(missingFor({ ...base, mode: 'FCL' })).toEqual([expect.objectContaining({ field: 'container_type', blocking: true })]);
+    expect(missingFor({ ...base, mode: 'LCL' })).toEqual([expect.objectContaining({ field: 'volume_cbm', blocking: true })]);
+    expect(missingFor({ ...base, mode: 'LCL', weight_kg: 5 }).map((x) => [x.field, x.blocking])).toEqual([['volume_cbm', false]]); // a size is known: the other half is only asked
+    expect(missingFor({ ...base }).map((x) => [x.field, x.blocking])).toEqual([['mode', true], ['weight_kg', false]]);
+    const nothingElse = missingFor({ origin_country: 'KR', destination_country: 'QA', mode: 'FCL', container_type: '40HC', container_count: 1 });
+    expect(nothingElse.some((m) => m.blocking)).toBe(false);
+    expect(nothingElse.map((m) => m.field)).toEqual(expect.arrayContaining(['commodity', 'ready_date', 'incoterm']));
   });
   it('a field in doubt is not also "missing", and a route doubt blocks', () => {
     expect(missingFor({ origin_country: 'KR', destination_country: 'QA', mode: 'LCL' }, ['destination_port']).map((x) => x.field)).not.toContain('destination_port');
     const amb = [{ field: 'destination_port', said: 'Doha', options: [] }];
     expect(blocks([], amb)).toBe(true);
     expect(blocks([], [{ field: 'ready_date', said: '03/04', options: [] }])).toBe(false);
+    expect(blocks([], [{ field: 'container_type', said: '40', options: [] }])).toBe(true); // equipment
   });
 });
 
@@ -145,4 +174,72 @@ describe('reading the customer’s answer', () => {
     expect(pickOption(ports2, 'Doha or Hamad, either', today)).toBeNull();
     expect(pickOption(dates, 'next week', today)).toBeNull();
   });
+});
+
+describe('quoted history, signatures and footers are not what the customer wrote now', () => {
+  const REPLY = `Hi, the weight is now 4,000 kg.
+
+Regards,
+Sara
+
+On Mon, 9 Nov 2026 at 10:15, Noor Freight <sales@noor.test> wrote:
+> Please quote LCL from Busan to Hamad, 3,200 kg, 7.5 cbm.
+> Container CSQU3054383`;
+  it('cuts at "On … wrote:" (also when the client wraps it over two lines), quoted lines, and the Outlook header block', () => {
+    expect(stripQuoted(REPLY)).toBe('Hi, the weight is now 4,000 kg.\n\nRegards,\nSara');
+    expect(stripQuoted('New text.\n\nOn Mon, 9 Nov 2026 at 10:15, Noor Freight <sales@noor.test>\nwrote:\n> old')).toBe('New text.');
+    expect(stripQuoted('New text.\n\nFrom: Noor <s@noor.test>\nSent: Monday, 9 November 2026 10:15\nTo: Sara\nSubject: RE: quote\n\nold values 3,200 kg')).toBe('New text.');
+    expect(stripQuoted('New text.\n-----Original Message-----\nFrom: x\nold')).toBe('New text.');
+    expect(stripQuoted('New text.\n________________________________\nFrom: x')).toBe('New text.');
+  });
+  it('a customer’s own "From:" and "To:" lines are NOT mistaken for a quoted header (it used to cut there)', () => {
+    const structured = 'Please quote:\nFrom: Busan\nTo: Doha\nCargo: tiles';
+    expect(stripQuoted(structured)).toBe(structured);
+  });
+  it('cuts the signature and the confidentiality footer, and Arabic and other languages’ reply markers', () => {
+    expect(stripQuoted('Thanks, done.\n-- \nSara Khan\n+974 5555 5555')).toBe('Thanks, done.');
+    expect(stripQuoted('Ok.\n\nSent from my iPhone\n\nOn Mon wrote:\n> x')).toBe('Ok.');
+    expect(stripQuoted('Ok.\n\nThis email and any attachments are confidential and intended only for the addressee.')).toBe('Ok.');
+    expect(stripQuoted('شكراً، تم.\n\nفي الاثنين، 9 نوفمبر 2026 كتب Noor Freight:\n> قديم')).toBe('شكراً، تم.');
+    expect(stripQuoted('Danke.\n\nAm 09.11.2026 um 10:15 schrieb Noor:\n> alt')).toBe('Danke.');
+  });
+  it('the subject of a reply repeats the first mail’s, with its route', () => {
+    for (const s of ['RE: Rate request Busan to Doha', 'Re: x', 'AW: x', 'SV: x', 'رد: عرض سعر']) expect(isReplySubject(s), s).toBe(true);
+    expect(isReplySubject('Rate request')).toBe(false);
+  });
+  it('old values in the quoted history are not read as new ones: no false amendment', () => {
+    const e = heuristicEnquiry(mail('Quote', stripQuoted(REPLY).replace('the weight is now 4,000 kg', 'please quote LCL from Busan to Hamad, 4,000 kg')), ctx)!;
+    expect(e.weight_kg).toBe(4000);
+    expect(extractIds(stripQuoted(REPLY)).containers).toEqual([]); // the container number was only in the quoted text
+  });
+});
+
+describe('the rules cover the obvious phrases, Arabic included, for when no model is set up', () => {
+  const k = (body: string) => classifyByRules({ subject: 'x', body }).kinds;
+  it('cancellation, change and status in English and Arabic', () => {
+    expect(k('The buyer pulled out. We will not be shipping this one.')).toEqual(['cancellation']);
+    expect(k('نرجو إلغاء هذه الشحنة.')).toEqual(['cancellation']);
+    expect(k('مرحباً، نود تغيير الوزن إلى 500 كيلوغرام.')).toEqual(['amendment']);
+    expect(k('أين شحنتي؟ متى ستصل؟')).toEqual(['status_question']);
+    expect(k('Weight is now 5,000 kg.')).toEqual(['amendment']);
+    expect(k('The consignee on the bill of lading must be changed to Gulf Home.')).toEqual(['amendment']);
+    expect(k('Could you confirm the cut-off for this booking?')).toEqual(['status_question']);
+  });
+});
+
+describe('what the model returns is normalised and its over-caution is not passed on', () => {
+  const model = (answer: Record<string, unknown>) => ({ id: 'stub', readJson: async () => ({ is_enquiry: true, customer_name: null, direction: null, mode: 'LCL', origin_country: 'KR', origin_port: 'Busan', destination_country: 'QA', destination_port: 'Hamad port', commodity: 'parts', container_type: null, container_count: null, weight_kg: 500, volume_cbm: 2, incoterm: 'FOB', ready_date: '2026-12-20', required_by: null, confidence: 'certain', unsure_fields: [], ...answer }) });
+  it('"Hamad port" becomes the one canonical port name, so partner lanes and requests match', async () => {
+    const e = await heuristicOrModel(model({}));
+    expect(e).toMatchObject({ origin_port: 'Busan', destination_port: 'Hamad' });
+  });
+  it('a port our table names once is not turned into a question just because the model hedged; a real doubt still is', async () => {
+    expect((await heuristicOrModel(model({ unsure_fields: ['destination_port'] }))).ambiguities).toEqual([]);
+    const doha = await heuristicOrModel(model({ destination_port: 'Doha', unsure_fields: [] }));
+    expect(doha.ambiguities[0]).toMatchObject({ field: 'destination_port' });
+    expect(doha.destination_port).toBeUndefined();
+    // Something that decides the price and is not a port: the model's doubt stands.
+    expect((await heuristicOrModel(model({ unsure_fields: ['mode'] }))).ambiguities[0]).toMatchObject({ field: 'mode', options: [] });
+  });
+  const heuristicOrModel = async (reader: ReturnType<typeof model>) => (await readEnquiry(mail('Quote', 'Please quote LCL from Busan to Hamad port, cargo parts. 500 kg.'), { ...ctx, reader }))!;
 });

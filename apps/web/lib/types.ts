@@ -161,6 +161,8 @@ export interface JobItem {
   incoterm: string | null; ready_date: string | null; required_by: string | null;
   current_department: string; stage: string; stage_label: string; status: string; source: 'manual' | 'email'; shipment_id: string | null;
   access: 'work' | 'view'; created_at: string; updated_at: string;
+  /** Set while a customer's request to cancel has paused the job. */
+  details?: { paused?: { reason: string; at: string; from: string } } & Record<string, unknown>;
 }
 export interface JobDetailData extends JobItem {
   handoffs: Array<{ id: string; from_department: string; to_department: string; handed_by: string; note: string | null; created_at: string }>;
@@ -186,6 +188,8 @@ export interface SalesViewData {
   sandbox: boolean;
   /** What could mean two things in the enquiry (left blank, asked of the customer), what is still missing, and changes the customer asked for. */
   open_questions: Array<{ field: string; said: string; options: Array<{ value: string; label: string }>; note?: string }>;
+  /** Readings taken (numeric dates, "tons"): stated to the customer and corrected when they say otherwise. */
+  assumptions: Array<{ field: string; said: string; taken: { value: string; label: string }; alternatives: Array<{ value: string; label: string }>; note?: string }>;
   missing: Array<{ field: string; label: string; question: string; blocking: boolean }>;
   pending_amendment: { at: string; from: string; reason: string; changes: Record<string, { from: unknown; to: unknown }>; ambiguities: Array<{ field: string; said: string; options: Array<{ value: string; label: string }> }>; replaces_earlier?: boolean } | null;
 }

@@ -1,6 +1,6 @@
 import { withoutTenant, withTenant } from '@marsa/db';
 import { attachmentsToText } from '@marsa/platform';
-import { replyDetector, type MailboxRow, type ParsedMail, type SyncHooks } from '@marsa/mail';
+import { fromAuthenticationFailed, replyDetector, type MailboxRow, type ParsedMail, type SyncHooks } from '@marsa/mail';
 import { queries, type Deps } from '@marsa/module-consistency';
 import { lookupTariffLine } from '@marsa/module-requirements';
 import { compareDueJobs, accountsTick, customsTick, handleInboundMail, operationsTick, tariffInfoOf, transportTick, type JsonReader } from '@marsa/module-workflow';
@@ -13,6 +13,14 @@ import { compareDueJobs, accountsTick, customsTick, handleInboundMail, operation
  * It writes drafts and timeline entries only. A person presses Send (apps/api/test/no-auto-send.unit.test.ts proves it).
  */
 
+/** Is the sender who they say they are? Authentication results from our own mail provider, and a Reply-To that points to another address (the usual sign of a spoofed or redirected mail). */
+export function senderCheck(mail: Pick<ParsedMail, 'from' | 'replyTo' | 'authenticationResults'>): { senderUnverified: boolean; senderNote: string | null } {
+  if (fromAuthenticationFailed(mail.authenticationResults)) return { senderUnverified: true, senderNote: 'its SPF / DKIM / DMARC check failed' };
+  const [f, r] = [mail.from?.toLowerCase(), mail.replyTo?.toLowerCase()];
+  if (f && r && f !== r) return { senderUnverified: true, senderNote: `its Reply-To (${r}) is a different address from the sender (${f})` };
+  return { senderUnverified: false, senderNote: null };
+}
+
 /** Mail hooks: reply detection for findings (as before), then the Sales flow. A failure in Sales never stops mail from being read. */
 export function mailHooks(deps: Deps, reader: JsonReader | null, log: (m: string) => void = console.log): SyncHooks {
   const replies = replyDetector(deps);
@@ -21,10 +29,11 @@ export function mailHooks(deps: Deps, reader: JsonReader | null, log: (m: string
       await replies.beforeIngest?.(tenantId, mb, mail, threadId);
       try {
         const out = await handleInboundMail(deps.db, tenantId, {
-          messageId: mail.messageId, from: mail.from, to: mail.to, subject: mail.subject, body: mail.bodyText, date: mail.date, inReplyTo: mail.inReplyTo, references: mail.references,
+          messageId: mail.messageId, from: mail.from, to: mail.to, cc: mail.cc, subject: mail.subject, body: mail.bodyText, date: mail.date, inReplyTo: mail.inReplyTo, references: mail.references,
           // Read only when needed: a partner's rate sheet (PDF, CSV, photo), or an enquiry form attached to a short email.
           attachmentsText: () => attachmentsToText(deps.ocr, mail.attachments),
           attachmentNames: mail.attachments.map((a) => a.filename),
+          ...senderCheck(mail),
         }, { reader, now: deps.now(), mailbox: { address: mb.address, userId: mb.user_id } });
         if (out.kind === 'enquiry') log(`[sales] enquiry -> ${out.reference}: ${out.drafted} rate request(s) drafted${out.asked ? ', questions drafted for the customer' : ''}${out.note ? ` (${out.note})` : ''}`);
         else if (out.kind === 'linked') log(`[sales] mail linked to job ${out.jobId}: ${out.as} (${out.detail})`);
@@ -55,7 +64,7 @@ export async function operationsEverywhere(deps: Deps, now = new Date()): Promis
   const out: string[] = [];
   for (const t of tenants) {
     const jobs = await withTenant(deps.db, t, async (tx) => (await tx.query(
-      `SELECT id, reference, shipment_id FROM job WHERE status = 'open' AND current_department IN ('documentation', 'operations') AND shipment_id IS NOT NULL`)).rows as Array<{ id: string; reference: string; shipment_id: string }>);
+      `SELECT id, reference, shipment_id FROM job WHERE status = 'open' AND current_department IN ('documentation', 'operations') AND shipment_id IS NOT NULL AND NOT (details ? 'paused')`)).rows as Array<{ id: string; reference: string; shipment_id: string }>);
     for (const j of jobs) {
       try {
         const signals = await queries.fileSignals(deps.db, t, j.shipment_id, deps.rules);
@@ -76,7 +85,7 @@ export async function customsEverywhere(deps: Deps, now = new Date()): Promise<s
   const out: string[] = [];
   for (const t of tenants) {
     const jobs = await withTenant(deps.db, t, async (tx) => (await tx.query(
-      `SELECT id, reference, shipment_id, hs_code FROM job WHERE status = 'open' AND current_department = 'customs' AND shipment_id IS NOT NULL`)).rows as Array<{ id: string; reference: string; shipment_id: string; hs_code: string | null }>);
+      `SELECT id, reference, shipment_id, hs_code FROM job WHERE status = 'open' AND current_department = 'customs' AND shipment_id IS NOT NULL AND NOT (details ? 'paused')`)).rows as Array<{ id: string; reference: string; shipment_id: string; hs_code: string | null }>);
     for (const j of jobs) {
       try {
         const signals = await queries.fileSignals(deps.db, t, j.shipment_id, deps.rules);
@@ -98,7 +107,7 @@ export async function transportEverywhere(deps: Deps, now = new Date()): Promise
   const tenants = await withoutTenant(deps.db, async (tx) => (await tx.query(`SELECT tenant_id FROM tenant_directory WHERE status = 'active'`)).rows.map((r) => r.tenant_id as string));
   const out: string[] = [];
   for (const t of tenants) {
-    const jobs = await withTenant(deps.db, t, async (tx) => (await tx.query(`SELECT id, reference FROM job WHERE status = 'open' AND current_department = 'transport'`)).rows as Array<{ id: string; reference: string }>);
+    const jobs = await withTenant(deps.db, t, async (tx) => (await tx.query(`SELECT id, reference FROM job WHERE status = 'open' AND current_department = 'transport' AND NOT (details ? 'paused')`)).rows as Array<{ id: string; reference: string }>);
     for (const j of jobs) {
       try {
         const did = await withTenant(deps.db, t, (tx) => transportTick(tx, j.id, now));
@@ -116,7 +125,7 @@ export async function accountsEverywhere(deps: Deps, now = new Date()): Promise<
   const tenants = await withoutTenant(deps.db, async (tx) => (await tx.query(`SELECT tenant_id FROM tenant_directory WHERE status = 'active'`)).rows.map((r) => r.tenant_id as string));
   const out: string[] = [];
   for (const t of tenants) {
-    const jobs = await withTenant(deps.db, t, async (tx) => (await tx.query(`SELECT id, reference FROM job WHERE status = 'open' AND current_department = 'accounts'`)).rows as Array<{ id: string; reference: string }>);
+    const jobs = await withTenant(deps.db, t, async (tx) => (await tx.query(`SELECT id, reference FROM job WHERE status = 'open' AND current_department = 'accounts' AND NOT (details ? 'paused')`)).rows as Array<{ id: string; reference: string }>);
     for (const j of jobs) {
       try {
         const did = await withTenant(deps.db, t, (tx) => accountsTick(tx, j.id, now));

@@ -15,6 +15,8 @@ import type { JsonReader, MailText } from './ports.ts';
 export interface JobLink {
   job: JobRow;
   via: 'thread' | 'reference' | 'identifier';
+  /** For an identifier link: which number matched. A booking or B/L number has no check digit, so a typo can match another job's. */
+  idKind?: 'container' | 'booking' | 'bl';
   /** What matched: the job reference, or the container / booking / B/L number. */
   matched: string;
   /** The sender is the customer on the job (the same address, or a colleague at the same company). */
@@ -25,12 +27,17 @@ const STRENGTH = { thread: 0, reference: 1, identifier: 2 } as const;
 
 /** The jobs this mail belongs to, strongest link first. Several different jobs is possible (and is handled as "needs a person"). */
 export async function findJobLinks(tx: Tx, from: string | null, chain: string[], ids: MailIds): Promise<JobLink[]> {
+  // `chain` is the mail's ancestry, nearest parent first. The conversation belongs to the job of the NEAREST mail we linked: when a customer starts a new
+  // shipment on an old thread, the new job takes over the thread from that mail on, and the old job keeps its own history.
   const hits = new Map<string, { via: JobLink['via']; matched: string }>();
   const add = (jobId: string, via: JobLink['via'], matched: string) => {
     const had = hits.get(jobId);
     if (!had || STRENGTH[via] < STRENGTH[had.via]) hits.set(jobId, { via, matched });
   };
-  if (chain.length) for (const r of (await tx.query(`SELECT DISTINCT job_id FROM job_mail WHERE message_id_hash = ANY($1)`, [chain])).rows) add(r.job_id, 'thread', 'the conversation');
+  if (chain.length) {
+    const hit = (await tx.query(`SELECT job_id FROM job_mail WHERE message_id_hash = ANY($1) ORDER BY array_position($1::text[], message_id_hash::text) LIMIT 1`, [chain])).rows[0];
+    if (hit) add(hit.job_id, 'thread', 'the conversation');
+  }
   if (ids.jobRefs.length) for (const r of (await tx.query(`SELECT id, reference FROM job WHERE upper(reference) = ANY($1)`, [ids.jobRefs])).rows) add(r.id, 'reference', r.reference);
   const ext = externalIds(ids);
   if (ext.length) {
@@ -50,44 +57,60 @@ export async function findJobLinks(tx: Tx, from: string | null, chain: string[],
   if (!hits.size) return [];
   const jobs = (await tx.query(`SELECT * FROM job WHERE id = ANY($1)`, [[...hits.keys()]])).rows.map((r) => jobRow(r as JobRow));
   return jobs
-    .map((job) => ({ job, ...hits.get(job.id)!, sameParty: sameParty(from, job.customer_email) }) as JobLink)
+    .map((job) => {
+      const h = hits.get(job.id)!;
+      // A number given after "booking" or "B/L" is that, even if it is also shaped like a container number: those have no check digit.
+      const idKind = h.via === 'identifier' ? (ids.bookings.includes(h.matched) ? 'booking' : ids.bls.includes(h.matched) ? 'bl' : ids.containers.includes(h.matched) ? 'container' : undefined) : undefined;
+      return { job, ...h, idKind, sameParty: sameParty(from, job.customer_email) } as JobLink;
+    })
     .sort((a, b) => STRENGTH[a.via] - STRENGTH[b.via] || +b.job.created_at - +a.job.created_at);
 }
 
 export type InboundKind = 'amendment' | 'cancellation' | 'status_question' | 'document_submission' | 'other';
 
-const CANCEL = /\b(cancel(?:led|ling|lation)?|call(?:ing)? (?:it )?off|no longer (?:need|require|want|going)|withdraw(?:n|ing)?|not (?:going ahead|proceeding)|drop (?:the|this) (?:shipment|booking|enquiry|inquiry))\b/i;
-const CHANGE = /\b(chang(?:e|ed|ing)|amend(?:ed|ment|ing)?|revis(?:e|ed|ion)|correct(?:ion|ed|ing)?|instead of|rather than|increas(?:e|ed|ing)|reduc(?:e|ed|ing)|additional|an extra|postpone[sd]?|delay(?:ed)?|bring (?:it )?forward|push(?:ed)? back|will now|has changed|have changed|different (?:port|date|weight|size|container|destination|cargo)|update(?:d)? (?:the )?(?:details|weight|volume|date|port|destination|quantity|cargo))\b/i;
-const STATUS = /\b(status|any update|update on|an update|where is|where's|where are|when (?:will|does|do|is|are)|eta|etd|track(?:ing)?|has (?:it|the \w+) (?:sailed|shipped|left|arrived|been)|any news|progress|how(?:'s| is) (?:it|the) (?:going|shipment)|what(?:'s| is) happening)\b/i;
+const CANCEL = /\b(cancel(?:led|ling|lation)?|call(?:ing)? (?:it )?off|no longer (?:need|require|want|going)|withdraw(?:n|ing)?|not (?:going ahead|proceeding)|drop (?:the|this) (?:shipment|booking|enquiry|inquiry)|pulled out|(?:will|won'?t|would) not (?:be )?ship(?:ping)?|won'?t be shipping|scrap(?:ped)?|abandon(?:ed)?)\b|إلغاء|الغاء|نلغي|ألغي|نلغى/i;
+const CHANGE = /\b(chang(?:e|ed|ing)|amend(?:ed|ment|ing)?|revis(?:e|ed|ion)|correct(?:ion|ed|ing)?|instead of|rather than|increas(?:e|ed|ing)|reduc(?:e|ed|ing)|additional|an extra|postpone[sd]?|delay(?:ed)?|bring (?:it )?forward|push(?:ed)? back|will now|has changed|have changed|different (?:port|date|weight|size|container|destination|cargo)|update(?:d)? (?:the )?(?:details|weight|volume|date|port|destination|quantity|cargo)|(?:is|are) now|must be changed|needs? to be (?:changed|corrected|updated))\b|تغيير|تعديل|نود تحديث/i;
+const STATUS = /\b(status|any update|update on|an update|where is|where's|where are|when (?:will|does|do|is|are)|eta|etd|track(?:ing)?|has (?:it|the \w+) (?:sailed|shipped|left|arrived|been)|any news|progress|how(?:'s| is) (?:it|the) (?:going|shipment)|what(?:'s| is) happening|cut-?off)\b|أين|متى|وضع الشحنة|حالة الشحنة/i;
 const DOC_FILE = /\.(pdf|png|jpe?g|tiff?|xlsx?|docx?|csv)$/i;
 const NOT_A_DOCUMENT = /^(image\d*|logo|signature|outlook-|~wrd)/i;
 
 /** The documents attached, by name (signature images and logos do not count). */
 export const documentNames = (names: string[] | undefined) => (names ?? []).filter((n) => DOC_FILE.test(n) && !NOT_A_DOCUMENT.test(n));
 
-/** The rules. A cancellation or a change outranks a question asked in the same mail, because it changes what we must do. */
-export function classifyByRules(m: Pick<MailText, 'subject' | 'body' | 'attachmentNames'>): { kind: InboundKind; reason: string } {
+export interface Intents { kind: InboundKind; kinds: InboundKind[]; reason: string }
+const PRIORITY: InboundKind[] = ['cancellation', 'amendment', 'document_submission', 'status_question', 'other'];
+const ordered = (k: InboundKind[]): InboundKind[] => PRIORITY.filter((p) => k.includes(p));
+
+/**
+ * The rules. A mail can do SEVERAL things ("change the weight to 4,000 kg, and can we still make Thursday?"), so every intent that is present is
+ * returned, and each is acted on. `kind` is the one that matters most: a cancellation, then a change, then documents, then a question.
+ */
+export function classifyByRules(m: Pick<MailText, 'subject' | 'body' | 'attachmentNames'>): Intents {
   const text = `${m.subject}\n${m.body.slice(0, 4000)}`;
   const docs = documentNames(m.attachmentNames);
-  if (CANCEL.test(text)) return { kind: 'cancellation', reason: 'asks to cancel' };
-  if (docs.length && !CHANGE.test(m.body.slice(0, 1500))) return { kind: 'document_submission', reason: `${docs.length} document${docs.length === 1 ? '' : 's'} attached` };
-  if (CHANGE.test(text)) return { kind: 'amendment', reason: 'asks for a change' };
-  if (STATUS.test(text) || /\?\s*$/m.test(m.body.slice(0, 600))) return { kind: 'status_question', reason: 'asks where things stand' };
-  return { kind: 'other', reason: 'no clear request' };
+  const found: InboundKind[] = [];
+  if (CANCEL.test(text)) found.push('cancellation');
+  if (CHANGE.test(text)) found.push('amendment');
+  if (docs.length) found.push('document_submission');
+  if (STATUS.test(text) || /\?/.test(m.body.slice(0, 1500))) found.push('status_question');
+  const kinds = found.length ? ordered(found) : (['other'] as InboundKind[]);
+  const reason = kinds.map((k) => ({ cancellation: 'asks to cancel', amendment: 'asks for a change', document_submission: `${docs.length} document${docs.length === 1 ? '' : 's'} attached`, status_question: 'asks where things stand', other: 'no clear request' })[k]).join('; ');
+  return { kind: kinds[0]!, kinds, reason };
 }
 
-const KindZ = z.object({ kind: z.enum(['amendment', 'cancellation', 'status_question', 'document_submission', 'other']), reason: z.string().max(200) }).strict();
+const KindZ = z.object({ intents: z.array(z.enum(['amendment', 'cancellation', 'status_question', 'document_submission', 'other'])).min(1).max(5), reason: z.string() }).strict(); // the model explains itself at length: kept, cut to fit, never a reason to discard a valid answer
 const KIND_SCHEMA = {
   type: 'object',
-  properties: { kind: { type: 'string', enum: ['amendment', 'cancellation', 'status_question', 'document_submission', 'other'] }, reason: { type: 'string' } },
-  required: ['kind', 'reason'], additionalProperties: false,
+  properties: { intents: { type: 'array', items: { type: 'string', enum: ['amendment', 'cancellation', 'status_question', 'document_submission', 'other'] } }, reason: { type: 'string' } },
+  required: ['intents', 'reason'], additionalProperties: false,
 };
-const KIND_INSTRUCTIONS = `You read an email from a customer about a shipment a freight forwarder already has. Say what the customer is doing:
-amendment (changes a detail: route, date, weight, cargo, containers), cancellation (wants to cancel), status_question (asks where the shipment is or what happens next),
-document_submission (sends documents such as a bill of lading, invoice or packing list), or other. If it changes something AND asks a question, choose amendment. Choose other when unsure.`;
+const KIND_INSTRUCTIONS = `You read an email from a customer about a shipment a freight forwarder already has. List EVERYTHING the customer is doing; a mail often does more than one thing:
+amendment (changes a detail: route, date, weight, cargo, containers), cancellation (wants to cancel), status_question (asks where the shipment is, whether a date can still be met, or what happens next),
+document_submission (sends documents such as a bill of lading, invoice or packing list), other (none of these). Ignore quoted earlier messages and signatures. The email may be in any language, including Arabic.
+Use other only when none of the others applies.`;
 
 /** The model reads it when one is set up; its answer must fit the schema or the rules decide. */
-export async function classifyInbound(m: MailText, reader: JsonReader | null): Promise<{ kind: InboundKind; reason: string; by: string }> {
+export async function classifyInbound(m: MailText, reader: JsonReader | null): Promise<Intents & { by: string }> {
   const rules = classifyByRules(m);
   if (!reader) return { ...rules, by: 'rules' };
   const raw = await reader.readJson({
@@ -95,7 +118,13 @@ export async function classifyInbound(m: MailText, reader: JsonReader | null): P
     text: `Subject: ${m.subject}\nAttachments: ${(m.attachmentNames ?? []).join(', ') || 'none'}\n\n${m.body.slice(0, 4000)}`,
   }).catch(() => null);
   const parsed = KindZ.safeParse(raw);
-  // Documents attached are a fact, not an opinion: the model cannot turn a mail with no documents into a document submission.
-  if (parsed.success && !(parsed.data.kind === 'document_submission' && !documentNames(m.attachmentNames).length)) return { ...parsed.data, by: reader.id };
+  if (parsed.success) {
+    // Documents attached are a fact, not an opinion: the model can neither invent a document submission nor miss one.
+    let kinds = [...new Set(parsed.data.intents)].filter((k) => !(k === 'document_submission' && !documentNames(m.attachmentNames).length));
+    if (documentNames(m.attachmentNames).length && !kinds.includes('document_submission')) kinds.push('document_submission');
+    if (kinds.length > 1) kinds = kinds.filter((k) => k !== 'other');
+    kinds = kinds.length ? ordered(kinds) : ['other'];
+    return { kind: kinds[0]!, kinds, reason: parsed.data.reason.slice(0, 200), by: reader.id };
+  }
   return { ...rules, by: 'rules' };
 }

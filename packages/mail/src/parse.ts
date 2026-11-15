@@ -17,6 +17,8 @@ export interface ParsedMail {
   subject: string;
   bodyText: string;
   authenticationResults: string | null;
+  /** The Reply-To address, when it differs from From it is a sign of a forged or redirected sender. */
+  replyTo?: string | null;
   attachments: MailAttachment[];
 }
 
@@ -65,6 +67,7 @@ export async function parseEml(raw: Uint8Array): Promise<ParsedMail> {
     subject: m.subject ?? '',
     bodyText: m.text ?? (m.html ? m.html.replace(/<[^>]+>/g, ' ') : ''),
     authenticationResults: header('authentication-results'),
+    replyTo: flatten(m.replyTo)[0] ?? null,
     attachments: m.attachments.map((a) => ({
       filename: a.filename ?? 'attachment',
       mimeType: a.mimeType,
@@ -103,6 +106,7 @@ export function parseMsg(raw: Uint8Array): ParsedMail {
     subject: d.subject ?? '',
     bodyText: d.body ?? '',
     authenticationResults: header('authentication-results'),
+    replyTo: normaliseAddress(header('reply-to')?.match(/<([^>]+)>/)?.[1] ?? header('reply-to')),
     attachments: (d.attachments ?? []).filter((a: FieldsData) => !a.innerMsgContent).map((a: FieldsData) => {
       const data = reader.getAttachment(a);
       return {

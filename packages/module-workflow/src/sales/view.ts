@@ -5,7 +5,7 @@ import { jobMessages, latestCustomerQuote, type CustomerQuoteRow, type JobMessag
 import { jobMessageHash } from './send-state.ts';
 import { matchPartners } from './partners.ts';
 import { rankFor, salesSettings, type SalesSettings } from './sourcing.ts';
-import { missingFor, type Ambiguity, type Missing } from './ambiguity.ts';
+import { missingFor, type Ambiguity, type Assumption, type Missing } from './ambiguity.ts';
 import { openQuestions, pendingAmendment, type PendingAmendment } from './followups.ts';
 
 /**
@@ -27,7 +27,7 @@ export interface SalesView {
   partners_on_route: string[];
   messages: MessageView[]; quotes: QuoteView[]; suggested_id: string | null; selected_id: string | null; customer_quote: CustomerQuoteRow | null;
   /** What could mean two things in the enquiry (left blank, asked of the customer), what is still missing, and changes the customer asked for that wait for a click. */
-  open_questions: Ambiguity[]; missing: Missing[]; pending_amendment: PendingAmendment | null;
+  open_questions: Ambiguity[]; assumptions: Assumption[]; missing: Missing[]; pending_amendment: PendingAmendment | null;
 }
 
 export async function salesView(tx: Tx, actor: Actor, jobId: string, now = new Date()): Promise<SalesView> {
@@ -48,6 +48,6 @@ export async function salesView(tx: Tx, actor: Actor, jobId: string, now = new D
       eligible: r.eligible, reasons: r.reasons, flags: r.notes, selected: r.stored.id === job.selected_quote_id, confidence: r.stored.confidence,
     })),
     suggested_id: rank.best?.stored.id ?? null, selected_id: job.selected_quote_id, customer_quote: customerQuote,
-    open_questions: openQuestions(job).ambiguities, missing: job.stage === 'enquiry' ? missingFor(job, openQuestions(job).ambiguities.map((a) => a.field)) : [], pending_amendment: pendingAmendment(job),
+    open_questions: openQuestions(job).ambiguities, assumptions: openQuestions(job).assumptions, missing: job.stage === 'enquiry' ? missingFor(job, openQuestions(job).ambiguities.map((a) => a.field)) : [], pending_amendment: pendingAmendment(job),
   };
 }

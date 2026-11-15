@@ -20,3 +20,4 @@ export * from './sales/identifiers.ts';
 export * from './sales/ambiguity.ts';
 export * from './sales/inbound.ts';
 export * from './sales/followups.ts';
+export * from './sales/pause.ts';

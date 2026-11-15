@@ -10,6 +10,7 @@ import { JobForm } from '@/components/features/jobs/JobForm';
 import { JobStepper } from '@/components/features/jobs/JobParts';
 import { AccountsPanel } from '@/components/features/jobs/AccountsPanel';
 import { TransportPanel } from '@/components/features/jobs/TransportPanel';
+import { PausedBanner } from '@/components/features/jobs/PausedBanner';
 import { SalesPanel } from '@/components/features/jobs/SalesPanel';
 import { Card, Details, StatusPill } from '@/components/ui';
 
@@ -42,6 +43,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
         <StatusPill tone={job.access === 'view' ? 'neutral' : 'need'}>{dept(job.current_department)} · {job.stage_label}</StatusPill>
         {job.shipment_id && worksShipmentFiles(me) && <Link className="button" style={{ marginInlineStart: 'auto' }} href={`/shipments/${job.shipment_id}`}>Open the shipment file</Link>}
       </div>
+      {job.details?.paused && job.status === 'open' && <PausedBanner jobId={job.id} paused={job.details.paused} canWork={job.access === 'work'} />}
       <div className="grid-2">
         <div className="stack">
           {sales && <SalesPanel jobId={job.id} v={sales} />}

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { JobInput } from '../jobs.ts';
 import type { JsonReader, MailText, PortIndex } from './ports.ts';
-import { findAmbiguities, type Ambiguity } from './ambiguity.ts';
+import { findAmbiguities, type Ambiguity, type Assumption } from './ambiguity.ts';
 import { externalIds, extractIds } from './identifiers.ts';
 import { COUNTRY_CODES, EMAIL_RE, parseAmount, parseLooseDate } from './text.ts';
 
@@ -18,6 +18,10 @@ export interface ReadEnquiry extends JobInput {
   read_by: string;
   /** What could mean two things. The doubtful values are left blank (never guessed) and these become questions for the customer. */
   ambiguities: Ambiguity[];
+  /** Readings taken (numeric dates, "tons"): on the job, stated to the customer, corrected when they say otherwise. */
+  assumptions: Assumption[];
+  /** The customer's own reference for this shipment (PO, our ref), to tell a repeat from a duplicate. */
+  customer_ref: string | null;
   /** Container, booking and B/L numbers the mail quotes, kept on the job so later mail can be linked to it. */
   ids: string[];
 }
@@ -96,12 +100,12 @@ When a value could mean two things, still give your best reading but list its fi
 export interface EnquiryContext { reader: JsonReader | null; ports: PortIndex; tenantCountry: string; today: Date }
 
 /** Details a customer states in a mail that is not a fresh enquiry (an amendment, or the answer to our questions). Null when it states none. */
-export async function readFields(mail: MailText, ctx: EnquiryContext): Promise<{ fields: JobInput; ambiguities: Ambiguity[]; read_by: string } | null> {
+export async function readFields(mail: MailText, ctx: EnquiryContext): Promise<{ fields: JobInput; ambiguities: Ambiguity[]; assumptions: Assumption[]; read_by: string } | null> {
   const attempt = async (m: MailText) => {
     const r = await readEnquiryFrom(m, ctx, 'fields');
     if (!r) return null;
-    const { confidence: _c, read_by, ambiguities, ids: _i, customer_email: _e, customer_name: _n, direction: _d, ...fields } = r;
-    return Object.keys(fields).length || ambiguities.length ? { fields: fields as JobInput, ambiguities, read_by } : null;
+    const { confidence: _c, read_by, ambiguities, assumptions, ids: _i, customer_ref: _r, customer_email: _e, customer_name: _n, direction: _d, ...fields } = r;
+    return Object.keys(fields).length || ambiguities.length ? { fields: fields as JobInput, ambiguities, assumptions, read_by } : null;
   };
   const first = await attempt(mail);
   if (first || !mail.attachmentsText) return first;
@@ -128,7 +132,7 @@ async function readEnquiryFrom(mail: MailText, ctx: EnquiryContext, purpose: 'en
     if (parsed.success) {
       if (purpose === 'enquiry' && !parsed.data.is_enquiry) return null;
       const { is_enquiry: _is, confidence, unsure_fields, ...rest } = parsed.data;
-      return finish(mail, { ...clean(rest), confidence, read_by: ctx.reader.id, ambiguities: [], ids: [] }, ctx, {}, unsure_fields ?? []);
+      return finish(mail, { ...clean(rest), confidence, read_by: ctx.reader.id, ambiguities: [], assumptions: [], customer_ref: null, ids: [] }, ctx, {}, unsure_fields ?? []);
     }
   }
   return heuristicRead(mail, ctx, purpose);
@@ -142,13 +146,25 @@ function finish(mail: MailText, e: ReadEnquiry, ctx: EnquiryContext, said: { ori
   if (out.origin_country) out.origin_country = out.origin_country.toUpperCase();
   if (out.destination_country) out.destination_country = out.destination_country.toUpperCase();
   if (out.container_type) out.container_type = out.container_type.toUpperCase().replace(/\s+/g, '');
+  // Ports by their canonical name ("Hamad port", "Port of Hamad", "KRPUS" -> "Hamad", "Busan"), so partner lanes and the quote requests use one spelling.
+  for (const f of ['origin_port', 'destination_port'] as const) {
+    const raw = out[f];
+    const hits = raw ? ctx.ports.candidates(raw.split(',')[0]!) : [];
+    const place = raw && hits.length === 1 ? hits[0]! : raw ? ctx.ports.resolve(raw) : null;
+    if (place?.port) { out[f] = place.port; const c = f === 'origin_port' ? 'origin_country' : 'destination_country'; if (!out[c]) out[c] = place.country; }
+  }
   if (!out.direction && out.origin_country && out.destination_country) {
     out.direction = out.destination_country === ctx.tenantCountry ? 'import' : out.origin_country === ctx.tenantCountry ? 'export' : 'transit';
   }
   // Whatever could mean two things is blanked and kept as a question; nothing is silently guessed.
   const text = `${mail.subject}\n${mail.body.slice(0, 8000)}`;
-  out.ambiguities = findAmbiguities(text, out, ctx.ports, said, unsure);
+  // The model over-flags: a port our table names once is not in doubt, whatever it says.
+  const sure = (f: string) => (f === 'origin_port' || f === 'destination_port') && !!(out as Record<string, unknown>)[f] && ctx.ports.candidates(String((out as Record<string, unknown>)[f]).split(',')[0]!).length === 1;
+  const doubts = findAmbiguities(text, out, ctx.ports, said, unsure.filter((f) => !sure(f)), ctx.tenantCountry);
+  out.ambiguities = doubts.questions;
+  out.assumptions = doubts.assumptions;
   out.ids = externalIds(extractIds(text));
+  out.customer_ref = /\b(?:our\s+ref(?:erence)?|your\s+ref(?:erence)?|customer\s+ref(?:erence)?|P\.?O\.?|purchase\s+order|order\s+(?:no|number))\s*(?:no\.?|number|#)?\s*[:#-]?\s*([A-Z0-9][A-Z0-9/-]{3,24})/i.exec(text)?.[1]?.toUpperCase() ?? null;
   if (mail.from && EMAIL_RE.test(mail.from)) out.customer_email = mail.from.toLowerCase();
   if (!out.customer_name) out.customer_name = mail.fromName?.trim() || (mail.from ? domainName(mail.from) : undefined);
   return out;
@@ -169,7 +185,7 @@ function heuristicRead(mail: MailText, ctx: EnquiryContext, purpose: 'enquiry' |
   const text = `${mail.subject}\n${mail.body.slice(0, 8000)}`;
   const route = findRoute(text, ctx.ports);
   const places = route ? null : findSinglePlaces(text, ctx.ports, purpose === "fields");
-  const e: ReadEnquiry = { confidence: route ? 'likely' : 'unsure', read_by: 'rules', ambiguities: [], ids: [] };
+  const e: ReadEnquiry = { confidence: route ? 'likely' : 'unsure', read_by: 'rules', ambiguities: [], assumptions: [], customer_ref: null, ids: [] };
   if (route) Object.assign(e, { origin_country: route.from.country, origin_port: route.from.port ?? undefined, destination_country: route.to.country, destination_port: route.to.port ?? undefined });
   if (places?.from) Object.assign(e, { origin_country: places.from.place.country, origin_port: places.from.place.port ?? undefined });
   if (places?.to) Object.assign(e, { destination_country: places.to.place.country, destination_port: places.to.place.port ?? undefined });
@@ -204,7 +220,7 @@ function heuristicRead(mail: MailText, ctx: EnquiryContext, purpose: 'enquiry' |
     const cargo = [e.container_type, e.weight_kg, e.volume_cbm, e.incoterm, e.mode, e.commodity].filter(Boolean).length;
     if (!(e.origin_country || e.destination_country) || !cargo) return null;
   }
-  if (purpose === 'fields' && !Object.keys(e).some((k) => !['confidence', 'read_by', 'ambiguities', 'ids'].includes(k))) return null;
+  if (purpose === 'fields' && !Object.keys(e).some((k) => !['confidence', 'read_by', 'ambiguities', 'assumptions', 'customer_ref', 'ids'].includes(k))) return null;
   return finish(mail, { ...e, direction: undefined }, ctx, said);
 }
 

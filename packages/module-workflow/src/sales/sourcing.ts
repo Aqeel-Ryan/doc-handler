@@ -43,7 +43,7 @@ export function loadLine(j: Pick<JobRow, 'mode' | 'container_count' | 'container
 }
 
 /** The request to a partner. Pure. */
-export function rfqMessage(job: JobRow, partnerName: string, company: string, deadline: Date, zone: { zone: string; label: string }): { subject: string; body: string } {
+export function rfqMessage(job: JobRow, partnerName: string, company: string, deadline: Date, zone: { zone: string; label: string }, revised = false): { subject: string; body: string } {
   const route = `${place(job.origin_country, job.origin_port)} → ${place(job.destination_country, job.destination_port)}`;
   const lines = [
     `Route: ${route}`,
@@ -55,9 +55,10 @@ export function rfqMessage(job: JobRow, partnerName: string, company: string, de
     ...(job.required_by ? [`Needed at destination by: ${fmtDay(day(job.required_by)!)}`] : []),
   ];
   return {
-    subject: `[${job.reference}] Rate request: ${route}${job.container_count ? `, ${job.container_count} × ${job.container_type ?? 'container'}` : job.mode ? `, ${job.mode}` : ''}`,
+    subject: `[${job.reference}] ${revised ? 'REVISED rate request' : 'Rate request'}: ${route}${job.container_count ? `, ${job.container_count} × ${job.container_type ?? 'container'}` : job.mode ? `, ${job.mode}` : ''}`,
     body: [
       `Dear ${partnerName} team,`, '',
+      ...(revised ? ['The details of this shipment have CHANGED. Please disregard any rate you gave on the earlier request and quote again on the details below.', ''] : []),
       'Please send us your best rate for this shipment:', '', ...lines, '',
       'In your reply please give: the all-in ocean freight rate and its currency, whether it is per container, per cbm or a total, the transit time, the earliest sailing date, the carrier, and how long the rate is valid.', '',
       `We would be grateful for your reply by ${fmtDeadline(deadline, zone)}, so that we can include your offer. Please keep ${job.reference} in the subject line.`, '',
@@ -74,8 +75,9 @@ export interface SourcingResult { drafted: number; alreadyDrafted: number; partn
  * Prepares one rate-request draft per partner that covers the job's route, and starts the clock. Safe to run again:
  * a partner that already has an open request is not asked twice, and a later run picks up partners added since.
  */
-export async function startSourcing(tx: Tx, actor: Actor, jobId: string, now = new Date()): Promise<SourcingResult> {
+export async function startSourcing(tx: Tx, actor: Actor, jobId: string, now = new Date(), opts: { revised?: boolean } = {}): Promise<SourcingResult> {
   const job = await lockJob(tx, actor, jobId);
+  if ((job.details as Record<string, unknown> | null)?.paused) throw new WorkflowError('conflict', 'The customer asked to cancel this job, so nothing is being sent to partners. Resume the job first if they did not mean it.');
   if (job.current_department !== 'sales' || job.status !== 'open') throw new WorkflowError('conflict', 'This job is not in Sales.');
   const missing = MISSING.filter(([k]) => !job[k]).map(([, l]) => l);
   if (missing.length) throw new WorkflowError('invalid', `Add the ${missing.join(' and ')} before asking partners for rates.`);
@@ -90,7 +92,7 @@ export async function startSourcing(tx: Tx, actor: Actor, jobId: string, now = n
   let drafted = 0;
   const names: string[] = [];
   for (const p of partners) {
-    const m = rfqMessage(job, p.name, company, deadline, zone);
+    const m = rfqMessage(job, p.name, company, deadline, zone, opts.revised);
     const r = await tx.query(
       `INSERT INTO job_message (tenant_id, job_id, kind, partner_id, to_addrs, subject, body, created_by)
        VALUES (app_current_tenant(), $1, 'rfq', $2, $3, $4, $5, $6)
@@ -124,7 +126,7 @@ export async function latestQuotes(tx: Tx, jobId: string, purpose: 'freight' | '
   return (await tx.query(
     `SELECT DISTINCT ON (q.partner_id) q.id, q.partner_id, p.name AS partner_name, q.currency, q.unit_amount, q.unit, q.total_amount, q.transit_days,
             to_char(q.etd, 'YYYY-MM-DD') AS etd, to_char(q.valid_until, 'YYYY-MM-DD') AS valid_until, q.carrier, q.notes, q.status, q.confidence, q.received_at
-     FROM partner_quote q JOIN freight_partner p ON p.id = q.partner_id WHERE q.job_id = $1 AND q.purpose = $2 ORDER BY q.partner_id, q.received_at DESC`, [jobId, purpose])).rows.map((r) => ({ ...r, currency: r.currency.trim() })) as StoredQuote[];
+     FROM partner_quote q JOIN freight_partner p ON p.id = q.partner_id WHERE q.job_id = $1 AND q.purpose = $2 AND q.status <> 'stale' ORDER BY q.partner_id, q.received_at DESC`, [jobId, purpose])).rows.map((r) => ({ ...r, currency: r.currency.trim() })) as StoredQuote[];
 }
 
 export async function rankFor(tx: Tx, job: JobRow, now: Date, purpose: 'freight' | 'haulage' = 'freight'): Promise<{ ranked: Array<RankedQuote & { stored: StoredQuote }>; best: (RankedQuote & { stored: StoredQuote }) | null; currency: string }> {

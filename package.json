@@ -23,6 +23,7 @@
     "purge": "tsx tools/scripts/purge.ts",
     "docs:fields": "tsx tools/scripts/gen-document-fields.ts",
     "details:labels": "tsx tools/scripts/other-detail-labels.ts",
+    "eval:inbound": "pnpm --filter @marsa/worker exec tsx scripts/eval-inbound.ts",
     "eval:extraction": "pnpm --filter @marsa/module-consistency exec tsx scripts/eval-extraction.ts",
     "fixtures:v2": "pnpm --filter @marsa/module-consistency exec tsx scripts/make-synthetic-v2-fixtures.ts",
     "dev:api": "pnpm --filter @marsa/api dev",

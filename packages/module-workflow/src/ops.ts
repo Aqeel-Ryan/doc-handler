@@ -102,7 +102,7 @@ async function chaseIfDue(tx: Tx, job: JobRow, s: FileSignalsLike, now: Date): P
 export async function operationsTick(tx: Tx, jobId: string, s: FileSignalsLike, now = new Date()): Promise<string[]> {
   const did: string[] = [];
   const job = await lockJob(tx, OPS_AUTOMATION, jobId).then(jobRow).catch(() => null);
-  if (!job || job.status !== 'open' || (job.current_department !== 'documentation' && job.current_department !== 'operations')) return did;
+  if (!job || job.status !== 'open' || (job.details as Record<string, unknown> | null)?.paused || (job.current_department !== 'documentation' && job.current_department !== 'operations')) return did;
 
   if (job.current_department === 'documentation') {
     const c = await chaseIfDue(tx, job, s, now);
