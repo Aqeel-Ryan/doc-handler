@@ -5,3 +5,4 @@ export {
   AgentError, agentPrototypeOn, agentPrototypeEnabled, setAgentPrototype, ensureCase, raiseCards, waitingCards, decisionCounts, getCard,
   caseTimeline, chooseOption, type Card, type Channel, type Next,
 } from './cockpit.ts';
+export { applyChoice, buttonId, cardMessage, deliverWaiting, handleInbound, replyFor, type ChatOptions } from './chat.ts';

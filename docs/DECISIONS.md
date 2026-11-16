@@ -227,3 +227,13 @@ On Haiku 5.5, extraction held 76 critical values on 59 of 113 synthetic document
 - **The signed-in decision pages move** to `/decisions/confirm/:id` and `/decisions/not-an-error/:id` (D-35 unchanged: a Send or Not an error tap opens them; they link back to the shipment). The API moves from `/cockpit*` to `/decisions*`.
 - **Channels:** nothing writes `chosen_via = 'cockpit'` now; the database still accepts it for old rows, so no migration. The case timeline stays in the API (`GET /decisions/cases/:shipmentId`) with no page yet.
 - If you disagree: restore the page and `CockpitView` from the commit before this one; the API only needs the paths renamed back.
+
+### D-46 — Chat channels: one handler for the simulator and WhatsApp (prototype, Nov 2026)
+- **One port, two adapters.** `packages/channels` holds the `PersonChannel` port, the simulator adapter and the WhatsApp Cloud API adapter, the webhook's signature check and parser, and the tables. What a message means lives in `packages/agent/src/chat.ts`. The simulator posts to `/sim/whatsapp/inbound`, which runs the same `handleInbound` as the webhook, so a flow that works in the simulator works on a phone.
+- **Cards as reply buttons, links for the signed-in steps.** A card goes out once per channel with one reply button per option (at most three, 20 characters each). Send and Not an error answer with a link to `/decisions/...` (D-35 unchanged); every other option is recorded from the chat with `chosen_via` = `whatsapp_sim` or `whatsapp`. A typed 1, 2 or 3 picks an option on the latest card. Other text and voice notes get one line saying they are not read yet.
+- **Allowlist and tenancy.** Only verified, opted-in `person_channel` rows are heard; anything else is dropped without a reply. A webhook finds the company through `channel_registry`, which sits outside row-level security and holds only a hash of the number. One number belongs to one company. A tapped card is looked up with the person's own shipment visibility, and confirming a reading needs `finding.resolve`, as on the web.
+- **24-hour window.** Outside it, only the pre-approved template goes (at most once a day); the cards follow when the person writes.
+- **Idempotency.** A message Meta delivers twice is handled once (unique provider id). Card delivery holds an advisory lock per channel, so a poll and a webhook never send the same card twice.
+- **Not yet:** adding a number from the web (a script comes next), questions in your own words, voice notes, moving webhook handling onto the job queue.
+- If you disagree: the simulator can go back to reading cards directly (the commit before this one); the tables and the webhook are unused without WhatsApp settings.
+

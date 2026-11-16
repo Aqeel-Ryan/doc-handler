@@ -25,13 +25,14 @@ import { SystemController } from './modules/system/system.controller.ts';
 import { TeamController } from './modules/team/team.controller.ts';
 import { TrackingController } from './modules/tracking/tracking.controller.ts';
 import { AgentController } from './modules/agent/agent.controller.ts';
+import { WhatsAppController } from './modules/whatsapp/whatsapp.controller.ts';
 
 /** Every controller; apps/api/test/routes.unit.test.ts checks each route declares its permission. */
 export const CONTROLLERS = [
   SystemController, AuthController, HomeController, ShipmentsController, DocumentsController, FindingsController, SettingsController, AuditController,
   RequirementsController, TeamController, PeopleController, MailDropController, MailboxController, ImapMailboxController, SendController, LifecycleController,
   TrackingController,
-  AgentController,
+  AgentController, WhatsAppController,
 ];
 
 @Module({})
@@ -47,7 +48,7 @@ class ApiModule {
 
 export async function createApp(deps: Deps) {
   assertSafeAuthConfig();
-  const app = await NestFactory.create<NestExpressApplication>(ApiModule.with(deps), { logger: ['error', 'warn', 'log'] });
+  const app = await NestFactory.create<NestExpressApplication>(ApiModule.with(deps), { logger: ['error', 'warn', 'log'], rawBody: true }); // rawBody: the WhatsApp webhook's signature is over the exact bytes
   // The web server proxies browser calls; trust its X-Forwarded-For only from loopback (rate limits per client).
   app.set('trust proxy', 'loopback');
   app.enableCors({ origin: process.env.WEB_ORIGIN ?? 'http://localhost:3000', credentials: true });

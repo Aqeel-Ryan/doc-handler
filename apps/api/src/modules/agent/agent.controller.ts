@@ -1,9 +1,11 @@
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, GoneException, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Post, Req } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import {
-  AgentError, agentPrototypeEnabled, caseTimeline, chooseOption, decisionCounts, getCard, raiseCards, setAgentPrototype, waitingCards, type Channel,
+  AgentError, agentPrototypeEnabled, applyChoice, caseTimeline, decisionCounts, deliverWaiting, getCard, handleInbound, setAgentPrototype, waitingCards,
 } from '@marsa/agent';
-import { withoutViewer } from '@marsa/db';
-import { setFindingState, submitFieldReview, type Deps } from '@marsa/module-consistency';
+import { channelForUser, conversation, SimChannel, simAddress, upsertPersonChannel } from '@marsa/channels';
+import { withTenant } from '@marsa/db';
+import type { Deps } from '@marsa/module-consistency';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { parse } from '../../common/http.ts';
 import { Need, requireCan } from '../../common/permission.guard.ts';
@@ -82,9 +84,8 @@ export class AgentController {
   }
 
   /**
-   * A person picks an option on a card. From a chat, Send answers "confirm" and Not an error answers
-   * "reason": the person is taken to a signed-in page, which chooses via "web" (with the content hash it showed, or
-   * the reason given).
+   * A person picks an option on a signed-in decision page (via "web"): Send with the content hash the page showed,
+   * Not an error with the reason. Chats answer through the simulator route or the WhatsApp webhook instead.
    */
   @Need('shipment.view')
   @Post('decisions/cards/:id/choose')
@@ -92,33 +93,53 @@ export class AgentController {
   async choose(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
     const userId = personId(req);
     const b = parse(S.ChooseOption, body);
-    const via = b.via as Channel;
-    if (via === 'whatsapp_sim' && process.env.NODE_ENV === 'production') throw new NotFoundException();
     const now = this.deps.now();
     try {
       const card = await getCard(this.deps.db, req.tenantId, id, now);
       await visibleShipment(this.deps, req, card.shipment_id);
       const option = card.options.find((o) => o.id === b.option);
-      if (option?.kind === 'send' && via === 'web') await requireCan(this.deps, req, 'message.approve_send');
-      if ((option?.kind === 'dismiss' && via === 'web') || option?.kind === 'confirm') await requireCan(this.deps, req, 'finding.resolve');
-      const r = await chooseOption(this.deps.db, req.tenantId, {
-        decisionId: id, optionId: b.option, userId, via, contentHash: b.content_hash ?? null, reason: b.reason ?? null, now,
+      if (option?.kind === 'send') await requireCan(this.deps, req, 'message.approve_send');
+      if (option?.kind === 'dismiss' || option?.kind === 'confirm') await requireCan(this.deps, req, 'finding.resolve');
+      return await applyChoice(this.deps, req.tenantId, card, {
+        optionId: b.option, userId, via: b.via, contentHash: b.content_hash ?? null, reason: b.reason ?? null, actor: req.actor, now,
       });
-      // "Not an error" is the person's verdict on each problem: a false positive with their reason (SPEC §8).
-      // The card then leaves because its problems are closed; the agent itself can never do this (D-05).
-      if (r.status === 'chosen' && option?.kind === 'dismiss') {
-        for (const fid of r.findingIds) await withoutViewer(() => setFindingState(this.deps, req.tenantId, fid, 'false_positive', req.actor, b.reason ?? undefined));
-        await raiseCards(this.deps.db, req.tenantId, card.shipment_id, req.actor, now);
-      }
-      // A reading check: the person confirms the held value as printed, or says the document does not print it (Review's step). Reconciliation
-      // then judges it like any confirmed value (C4: the held value raised nothing by itself).
-      if (r.status === 'chosen' && option?.kind === 'confirm' && r.reading?.documentId && r.reading.path) {
-        // "Not on document" removes the reading (value null), as Review does; "Reading is right" confirms it as read.
-        const decision = r.reading.absent ? { path: r.reading.path, value: null } : { path: r.reading.path };
-        await withoutViewer(() => submitFieldReview(this.deps, req.tenantId, r.reading!.documentId, [decision], req.actor));
-        await raiseCards(this.deps.db, req.tenantId, card.shipment_id, req.actor, now);
-      }
-      return r;
     } catch (e) { mapError(e); }
   }
+
+  /** Development only: the signed-in person's simulator conversation, after delivering any cards waiting for them. */
+  @Need('shipment.view')
+  @Get('sim/whatsapp/messages')
+  async simMessages(@Req() req: AuthedRequest) {
+    const userId = personId(req);
+    if (!this.simAllowed()) throw new NotFoundException();
+    if (!(await agentPrototypeEnabled(this.deps.db, req.tenantId))) return { enabled: false, messages: [] };
+    const ch = await this.simChannel(req, userId);
+    try { await deliverWaiting(this.deps, req.tenantId, userId, new SimChannel(), { webOrigin: webOrigin() }); } catch (e) { mapError(e); }
+    return { enabled: true, messages: await conversation(this.deps.db, req.tenantId, ch.id) };
+  }
+
+  /** Development only: a tap or a typed message in the simulator, handled exactly as the WhatsApp webhook handles one. */
+  @Need('shipment.view')
+  @Post('sim/whatsapp/inbound')
+  @HttpCode(200)
+  async simInbound(@Req() req: AuthedRequest, @Body() body: unknown) {
+    const userId = personId(req);
+    if (!this.simAllowed()) throw new NotFoundException();
+    const content = parse(S.SimInbound, body);
+    const ch = await this.simChannel(req, userId);
+    const now = this.deps.now();
+    const r = await handleInbound(this.deps, new SimChannel(), { kind: 'whatsapp_sim', from: ch.address, providerMessageId: `sim:${randomUUID()}`, at: now, content }, { webOrigin: webOrigin(), now });
+    return { outcome: r, messages: await conversation(this.deps.db, req.tenantId, ch.id) };
+  }
+
+  private simAllowed() { return process.env.NODE_ENV !== 'production'; }
+
+  /** The person's simulator address: created verified on first use (it is their own signed-in session). */
+  private async simChannel(req: AuthedRequest, userId: string) {
+    return withTenant(this.deps.db, req.tenantId, async (tx) => (await channelForUser(tx, userId, 'whatsapp_sim'))
+      ?? upsertPersonChannel(tx, { userId, kind: 'whatsapp_sim', address: simAddress(userId), verified: true, actor: req.actor, now: this.deps.now() }));
+  }
 }
+
+/** Where links in chat replies point: the web app. */
+export const webOrigin = () => process.env.WEB_ORIGIN ?? 'http://localhost:3000';

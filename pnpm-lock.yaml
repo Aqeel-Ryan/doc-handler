@@ -47,6 +47,9 @@ importers:
       '@marsa/agent':
         specifier: workspace:*
         version: link:../../packages/agent
+      '@marsa/channels':
+        specifier: workspace:*
+        version: link:../../packages/channels
       '@marsa/db':
         specifier: workspace:*
         version: link:../../packages/db
@@ -172,6 +175,9 @@ importers:
       '@marsa/access':
         specifier: workspace:*
         version: link:../access
+      '@marsa/channels':
+        specifier: workspace:*
+        version: link:../channels
       '@marsa/db':
         specifier: workspace:*
         version: link:../db
@@ -181,6 +187,16 @@ importers:
       '@marsa/module-consistency':
         specifier: workspace:*
         version: link:../module-consistency
+    devDependencies:
+      '@types/pg':
+        specifier: 8.11.10
+        version: 8.11.10
+
+  packages/channels:
+    dependencies:
+      '@marsa/db':
+        specifier: workspace:*
+        version: link:../db
     devDependencies:
       '@types/pg':
         specifier: 8.11.10

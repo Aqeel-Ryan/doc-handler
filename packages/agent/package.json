@@ -3,8 +3,20 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "exports": { ".": "./src/index.ts" },
-  "scripts": { "typecheck": "tsc -p . --noEmit" },
-  "dependencies": { "@marsa/access": "workspace:*", "@marsa/db": "workspace:*", "@marsa/kernel": "workspace:*", "@marsa/module-consistency": "workspace:*" },
-  "devDependencies": { "@types/pg": "8.11.10" }
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p . --noEmit"
+  },
+  "dependencies": {
+    "@marsa/access": "workspace:*",
+    "@marsa/channels": "workspace:*",
+    "@marsa/db": "workspace:*",
+    "@marsa/kernel": "workspace:*",
+    "@marsa/module-consistency": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/pg": "8.11.10"
+  }
 }

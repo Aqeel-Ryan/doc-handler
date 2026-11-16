@@ -62,9 +62,14 @@ export const Retention = z.object({ days: z.number().int().min(1).max(36500), co
 
 export const ExtractionV2 = z.object({ enabled: z.boolean() }).strict();
 export const AgentPrototype = z.object({ enabled: z.boolean() }).strict();
+/** A message typed or tapped in the development WhatsApp simulator. */
+export const SimInbound = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('button'), id: z.string().min(1).max(256), title: z.string().max(40) }).strict(),
+  z.object({ type: z.literal('text'), text: z.string().trim().min(1).max(1000) }).strict(),
+]);
 export const ChooseOption = z.object({
   option: z.string().min(1).max(40),
-  via: z.enum(['whatsapp_sim', 'web']),
+  via: z.enum(['web']), // a chat answers through /sim/whatsapp/inbound or the WhatsApp webhook
   content_hash: z.string().regex(/^[0-9a-f]{64}$/).nullable().optional(),
   reason: z.string().trim().max(500).nullable().optional(),
 }).strict();

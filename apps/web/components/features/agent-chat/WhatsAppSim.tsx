@@ -1,70 +1,103 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
-import { optionPage, type CardOption, type DecisionsData, type DecisionCard } from './types';
-import { useDecisions } from './useDecisions';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { apiFetch, errorText } from '@/lib/client';
+import type { ChatMessage, ChatOutbound, SimConversation } from './types';
 
-interface Line { key: string; out: boolean; text: string; at: Date }
+/** How often the simulator looks for new messages (cards raised elsewhere, choices made on a decision page). */
+const POLL_MS = 3000;
 
-const clock = (d: Date) => d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+
+/** Text with its links made clickable (replies carry links to the signed-in decision pages). */
+function Linked({ text }: { text: string }) {
+  return <>{text.split(/(https?:\/\/\S+)/g).map((part, i) => (/^https?:\/\//.test(part)
+    ? <a key={i} href={part} target="_blank" rel="noopener noreferrer">{part}</a>
+    : <span key={i}>{part}</span>))}</>;
+}
+
+function outboundText(b: ChatOutbound): string {
+  if (b.type === 'template') return `[template ${b.name}] ${b.params.join(', ')} decisions are waiting. Reply to see them.`;
+  return b.text;
+}
 
 /**
- * A phone-style chat for one person, showing the decision cards waiting for them (development only).
- * Check and send and Not an error open their signed-in pages directly, as URL buttons will on WhatsApp (D-35);
- * other taps are recorded as via "whatsapp_sim".
+ * A phone-style chat for one person (development only). It shows the same conversation a WhatsApp number would
+ * get: the API logs every message, and a tap or a typed message goes through the same handler as the webhook.
  */
-export function WhatsAppSim({ initial, name }: { initial: DecisionsData; name: string }) {
-  const { data, err, choose } = useDecisions(initial);
-  const [log, setLog] = useState<Line[]>([]);
+export function WhatsAppSim({ name }: { name: string }) {
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [err, setErr] = useState<string | null>(null);
+  const [draft, setDraft] = useState('');
+  const [busy, setBusy] = useState(false);
   const end = useRef<HTMLDivElement>(null);
-  const cards = data?.cards ?? [];
 
-  useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [log.length, cards.length]);
+  const refresh = useCallback(async () => {
+    const r = await apiFetch('/sim/whatsapp/messages').catch(() => null);
+    if (!r) return setErr('No connection. Trying again.');
+    if (!r.ok) return setErr(await errorText(r));
+    setErr(null);
+    setMessages(((await r.json()) as SimConversation).messages);
+  }, []);
 
-  async function tap(card: DecisionCard, o: CardOption) {
-    const page = optionPage(card.id, o);
-    if (o.kind === 'send' || o.kind === 'dismiss') {
-      window.open(page!, '_blank', 'noopener');
-      return;
+  useEffect(() => {
+    void refresh();
+    const t = setInterval(() => void refresh(), POLL_MS);
+    return () => clearInterval(t);
+  }, [refresh]);
+
+  useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [messages.length]);
+
+  async function sendInbound(content: { type: 'button'; id: string; title: string } | { type: 'text'; text: string }) {
+    setBusy(true);
+    setErr(null);
+    try {
+      const r = await apiFetch('/sim/whatsapp/inbound', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(content) });
+      if (!r.ok) return setErr(await errorText(r));
+      setMessages(((await r.json()) as SimConversation).messages);
+    } finally {
+      setBusy(false);
     }
-    const r = await choose(card.id, o.id, 'whatsapp_sim');
-    if (!r) return;
-    if (r.next === 'open' && page) {
-      window.open(page, '_blank', 'noopener');
-      return;
-    }
-    setLog((l) => [...l,
-      { key: `${card.id}:${o.id}:out`, out: true, text: o.label, at: new Date() },
-      { key: `${card.id}:${o.id}:in`, out: false, at: new Date(), text: o.kind === 'confirm'
-        ? `${card.shipment_reference}: ${o.id === 'absent' ? 'noted as not on the document' : 'reading confirmed'}.`
-        : `${card.shipment_reference}: waiting on them. This comes back in 48 hours if it is still open.` },
-    ]);
+  }
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    const text = draft.trim();
+    if (!text) return;
+    setDraft('');
+    await sendInbound({ type: 'text', text });
   }
 
   return (
     <div className="sim">
-      <div className="sim-phone sim-phone-noinput" role="region" aria-label="WhatsApp simulator">
+      <div className="sim-phone" role="region" aria-label="WhatsApp simulator">
         <header className="sim-head"><b>MARSA</b><small>to {name} · simulator</small></header>
         <div className="sim-chat">
-          {!cards.length && !log.length && <div className="sim-msg">Nothing needs you right now.</div>}
-          {cards.map((card) => (
-            <div key={card.id} className="sim-msg">
-              {card.question}
-              <time>{clock(new Date(card.created_at))}</time>
-              <div className="sim-btns">
-                {card.options.map((o) => (
-                  <button key={o.id} type="button" className="sim-btn" onClick={() => void tap(card, o)}>
-                    {o.kind === 'send' || o.kind === 'dismiss' || o.kind === 'open' ? '↗ ' : ''}{o.label}
-                  </button>
-                ))}
-              </div>
+          {!messages.length && <div className="sim-msg">Nothing needs you right now.</div>}
+          {messages.map((m) => m.direction === 'out' ? (
+            <div key={m.id} className="sim-msg" data-failed={m.status === 'failed' || undefined}>
+              <Linked text={outboundText(m.body)} />
+              <time>{clock(m.created_at)}{m.status === 'failed' ? ' · not delivered' : ''}</time>
+              {m.body.type === 'card' && (
+                <div className="sim-btns">
+                  {m.body.buttons.map((b) => (
+                    <button key={b.id} type="button" className="sim-btn" disabled={busy} onClick={() => void sendInbound({ type: 'button', id: b.id, title: b.title })}>{b.title}</button>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : (
+            <div key={m.id} className="sim-msg out">
+              {m.body.type === 'button' ? m.body.title : m.body.type === 'text' ? m.body.text : m.body.type === 'audio' ? 'Voice note' : '…'}
+              <time>{clock(m.created_at)}</time>
             </div>
           ))}
-          {log.map((l) => (
-            <div key={l.key} className={`sim-msg${l.out ? ' out' : ''}`}>{l.text}<time>{clock(l.at)}</time></div>
-          ))}
-          {err && <div className="sim-msg">{err}</div>}
+          {err && <div className="sim-msg" role="alert">{err}</div>}
           <div ref={end} />
         </div>
+        <form className="sim-input" onSubmit={(e) => void submit(e)}>
+          <input aria-label="Message" placeholder="Message" value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={1000} />
+          <button type="submit" disabled={busy || !draft.trim()}>Send</button>
+        </form>
       </div>
     </div>
   );

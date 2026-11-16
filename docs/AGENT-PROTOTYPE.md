@@ -206,6 +206,9 @@ Every channel shows the same decision cards and accepts the same three inputs: a
 
 **WhatsApp, step one: a simulator.** A development-only page (`/sim/whatsapp`) looks like a phone chat for one person: notifications, cards with buttons, free text and recorded voice. It uses the same `PersonChannel` port as the real adapter, so demos need no Meta account.
 
+> [!info] Built (D-46)
+> `packages/channels` (port, simulator and Cloud API adapters, webhook, tables) and `packages/agent/src/chat.ts` (cards out, taps and typed 1/2/3 in). The simulator runs the webhook's own handler. Free-text questions and voice notes are not read yet.
+
 **A tap that sends** (Send on a chase card) never sends from the chat. It opens a signed-in confirm page showing the exact message, and the send happens there (D-35). Every other option is recorded straight from the chat.
 
 **WhatsApp, step two: the Cloud API.** A `whatsapp-cloud` adapter for the same port:

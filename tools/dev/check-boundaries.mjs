@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
-const MODULES = ['module-consistency', 'module-requirements', 'module-tracking', 'platform', 'agent'];
+const MODULES = ['module-consistency', 'module-requirements', 'module-tracking', 'platform', 'agent', 'channels'];
 const violations = [];
 
 function walk(dir) {

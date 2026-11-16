@@ -34,7 +34,6 @@ export interface DecisionsData {
   counts?: { shipments: number; waiting: number; oldestWait: string | null; sentToday: number; fixedToday: number };
 }
 
-export interface ChooseResult { status: 'open' | 'chosen'; option: CardOption; next: 'none' | 'open' | 'confirm' | 'reason' }
 
 export interface TimelineEntry { at: string; actor: string; action: string; entity_id: string; data: Record<string, unknown>; question: string | null; options: CardOption[] | null; chosen_option: string | null }
 
@@ -51,11 +50,13 @@ export function dueText(iso: string | null, tz: string, now = Date.now()): strin
   return new Date(iso).getTime() < now ? `Overdue since ${fmtWhen(iso, tz)}` : `Due ${fmtWhen(iso, tz)}`;
 }
 
-/** Where a card option takes the person: the confirm page, the reason page, or its own page. */
-export function optionPage(cardId: string, o: CardOption): string | null {
-  if (o.kind === 'send') return `/decisions/confirm/${cardId}`;
-  if (o.kind === 'dismiss') return `/decisions/not-an-error/${cardId}`;
-  return o.kind === 'open' ? o.href ?? null : null;
-}
-
-export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+/** A chat message as the simulator API returns it (packages/channels channel_message). */
+export type ChatOutbound =
+  | { type: 'card'; text: string; buttons: Array<{ id: string; title: string }> }
+  | { type: 'text'; text: string }
+  | { type: 'template'; name: string; language: string; params: string[] };
+export type ChatInbound = { type: 'button'; id: string; title: string } | { type: 'text'; text: string } | { type: 'audio'; mediaId: string } | { type: 'other' };
+export type ChatMessage =
+  | { id: string; direction: 'out'; body: ChatOutbound; status: string; created_at: string }
+  | { id: string; direction: 'in'; body: ChatInbound; status: string; created_at: string };
+export interface SimConversation { enabled?: boolean; messages: ChatMessage[] }
