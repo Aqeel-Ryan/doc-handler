@@ -1,10 +1,14 @@
+---
+aliases: [Agent prototype brief]
+tags: [marsa/agent, marsa/plan]
+---
 # MARSA agentic prototype: build brief for Claude Code
 
-Nov 10, 2026 · Aqeel Ryan · **This file is the master copy.** Slice 0 is done; the owner's decisions are D-32 to D-41 in `docs/DECISIONS.md`.
+Nov 10, 2026 · Aqeel Ryan · **This file is the master copy.** Slice 0 is done; the owner's decisions are D-32 to D-41 in [[docs/DECISIONS]].
 
 ## How to use this brief
 
-1. Read this file end to end, then `docs/SPEC.md`, `docs/DECISIONS.md` (D-29 and D-32 to D-41 above all), `docs/PRE-DEPLOY-CHECKLIST.md`, `docs/WORDING.md` and the code they point to.
+1. Read this file end to end, then [[docs/SPEC]], [[docs/DECISIONS]] (D-29 and D-32 to D-41 above all), [[docs/PRE-DEPLOY-CHECKLIST]], [[docs/WORDING]] and the code they point to.
 2. You are the judge of what is doable. Where this brief is wrong about the repo, say so and propose the cheaper path. Where a slice is not worth building, say that too.
 3. Work in the order under “Order of work”. After each step or slice, report back in the format under “How to report back”, then wait for a go before the next one.
 
@@ -20,7 +24,7 @@ The loop to demo, on synthetic shipment MRS-4448, with MRS-4468 as the clean con
 2. The existing engine extracts, verifies and reconciles, and findings open.
 3. A case agent for the shipment wakes on each event and proposes next steps from a closed list of actions.
 4. A policy gate in code sorts each action into do, tell, ask or never.
-5. Ask items become decision cards, shown on a dark-cockpit page and in a WhatsApp-style chat: a local simulator first, Meta’s Cloud API later.
+5. Ask items become decision cards, shown in a WhatsApp chat: a local simulator first, Meta’s Cloud API later.
 6. The person taps an option or sends a voice note. Voice is read back as text before anything happens.
 7. The chosen action runs: a chase email from the person’s own mailbox, in Sandbox, sent inside that person’s signed-in request (D-35). The reply is classified on arrival and the person is told (D-36). The corrected document is proposed as a replacement, with a dry-run reconciliation shown on its card; after the tap, the real reconciliation closes the finding (D-39).
 
@@ -34,7 +38,7 @@ The phase rules are relaxed; the eight rules below are not. Stop and ask the own
 
 Relaxed for this prototype:
 
-- The web app need not be the main surface; a cockpit page and a chat surface are the point.
+- The web app stays the main tool for detailed work; the chat is its front door (the cockpit page was dropped, D-45).
 - The phase order in SPEC §11 does not apply; build what the slices say.
 - New packages are fine (suggested: `packages/agent`, `packages/channels`), inside the existing module-boundary checks.
 
@@ -47,7 +51,7 @@ Not relaxed:
 5. **Code owns the clock.** Deadlines, timers and “is this overdue” come from the rules engine and code, never the model (SPEC C5).
 6. **Findings close only through reconciliation** (D-05). The agent cannot mark anything resolved.
 7. **Every step is recorded and replayable.** Each planner call, gate result and executed action is stored and audited. Tests replay recorded model output, and no test makes a live network call.
-8. **Migrations are added, never edited** (`docs/MIGRATIONS-RULE.md`), numbered from 0026 (D-34), and every new table has tenant RLS that fails closed and is listed in the tenant-isolation suite.
+8. **Migrations are added, never edited** ([[docs/MIGRATIONS-RULE]]), numbered from 0026 (D-34), and every new table has tenant RLS that fails closed and is listed in the tenant-isolation suite.
 
 Also standing, from Slice 0: **the agent never sends** (D-35). The worker cannot reach a send path (`apps/api/test/no-auto-send.unit.test.ts`); an approved send runs in the API, in the request of the person who chose it.
 
@@ -75,7 +79,7 @@ Recorded once on the D-32 model, committed, and run in CI with the same scoring 
 ## Order of work
 
 1. **Unblock.** A stack per worktree, the model id in the cassette key, the synthetic recording.
-2. **Surfaces first.** The `agent_case` and `agent_decision` migration, then `/cockpit` and `/sim/whatsapp` reading decision cards seeded from MRS-4448, with no agent behind them yet. The owner shows these to a forwarder. Report back here. Seed with `pnpm seed:agent-demo --reset`; check with `pnpm exec tsx tools/dev/cockpit-check.ts`.
+2. **Surfaces first.** The `agent_case` and `agent_decision` migration, then `/cockpit` (dropped since, D-45) and `/sim/whatsapp` reading decision cards seeded from MRS-4448, with no agent behind them yet. The owner shows these to a forwarder. Report back here. Seed with `pnpm seed:agent-demo --reset`; check with `pnpm exec tsx tools/dev/decisions-check.ts`.
 3. **Slices 1 to 3**, wired to the real agent. Before Slice 2, a test for the reconcile job's fixed job id; if repeat requests are dropped, fix it in the product. Stop after Slice 3: Slices 4 and 5 wait for the forwarder's reaction.
 
 ## Architecture
@@ -197,12 +201,8 @@ Every channel shows the same decision cards and accepts the same three inputs: a
 
 > MRS-4448 · Gross weight differs: packing list 27,240 kg, invoice and B/L 27,800 kg. Draft to the shipper is ready. \[Send\] (recommended) · \[Edit first\] · \[I’ll call them\]
 
-**The cockpit** (`/cockpit` in `apps/web`) is dark by default:
-
-- The centre shows only the cards waiting for this person, at most three, ranked with the Today ranking. With none waiting, it shows one line: “Nothing needs you. N shipments running.”
-- The edges show counts only: shipments running, waiting on others (with the oldest wait), sent today, closed today. No animation and no live log.
-- Each card opens its case timeline: every step’s summary, the gate’s class for each action and what ran, in WORDING.md style.
-- Keys 1, 2 and 3 pick an option.
+> [!note] The cockpit page is dropped (D-45)
+> Cards reach a person in a chat only. The signed-in decision pages (`/decisions/confirm/:id`, `/decisions/not-an-error/:id`) remain, and a case's timeline is in the API (`GET /decisions/cases/:shipmentId`) with no page yet. A typed 1, 2 or 3 in a chat picks an option, as the cockpit's keys did.
 
 **WhatsApp, step one: a simulator.** A development-only page (`/sim/whatsapp`) looks like a phone chat for one person: notifications, cards with buttons, free text and recorded voice. It uses the same `PersonChannel` port as the real adapter, so demos need no Meta account.
 
@@ -244,9 +244,9 @@ Reuse settled in Slice 0: timers are `scheduled_action` rows of kind `agent.time
 Six slices follow Slice 0, each ending in a demo and a stop for review. Acceptance means tests or a scripted demo, not impressions.
 
 1. **Case agent, gate and timeline, no channels.**
-   - Scope: the tables, outbox writes, the `agent` queue, the snapshot builder, the planner prompt and schema, the gate with YAML and code floors, tools for note, recheck, draft and notify, and a bare `/cockpit` with cards and the timeline.
-   - Accept: replaying MRS-4448 from cassettes with the flag on creates one case and cards for its two planted discrepancies, bundled per contact, with zero sends. Running it again adds nothing. MRS-4468 creates no card, and the cockpit stays dark for it. Gate and executor unit tests use hand-written `PlannerOutput` fixtures and cover every action type, every floor and the taint rule; only a few end-to-end tests replay recorded planner calls, keyed on a versioned, canonical snapshot.
-   - Demo: drop the MRS-4448 documents in, and the cockpit goes from dark to showing cards.
+   - Scope: the tables, outbox writes, the `agent` queue, the snapshot builder, the planner prompt and schema, the gate with YAML and code floors, tools for note, recheck, draft and notify, and the cards in the simulator (the timeline through the API).
+   - Accept: replaying MRS-4448 from cassettes with the flag on creates one case and cards for its two planted discrepancies, bundled per contact, with zero sends. Running it again adds nothing. MRS-4468 creates no card, and nothing reaches the chat for it. Gate and executor unit tests use hand-written `PlannerOutput` fixtures and cover every action type, every floor and the taint rule; only a few end-to-end tests replay recorded planner calls, keyed on a versioned, canonical snapshot.
+   - Demo: drop the MRS-4448 documents in, and the cards arrive in the simulator.
 2. **Close the loop in Sandbox.**
    - Scope: `send_chase` through the existing send path, run in the chooser's API request; a reply fixture fed through the mail pipeline; the reply classifier in the sync hook (the SPEC §5.5 labels plus suspicions, a one-line summary, `unclear` on failure); tell notifications and the digest; a corrected document proposed as a replacement with a dry-run on its card, closing the finding after the tap.
    - First: a test for the reconcile job's fixed job id. If repeat reconcile requests are dropped, fix it in the product.
@@ -255,13 +255,13 @@ Six slices follow Slice 0, each ending in a demo and a stop for review. Acceptan
 3. **WhatsApp simulator.**
    - Scope: the `PersonChannel` port, the simulator page, cards with buttons, free-text questions, and the 24-hour window logic, with a simulated clock in tests.
    - Accept: the Slice 2 loop runs with every tap made in the simulator; the Send tap opens the signed-in confirm page. “What’s happening with MRS-4448?” returns three lines with no number missing from the snapshot. An off-topic question is declined in one line.
-   - Demo: the cockpit and the simulator side by side; a tap in one updates the other.
+   - Demo: the simulator next to the shipment in the web app; a choice in the chat shows on the shipment.
 4. **Voice notes.** Waits for the forwarder's reaction to step 2.
    - Scope: recording in the simulator, the `SpeechToText` port with one adapter, the readback, and the number and reference checks.
    - Accept: on 10 recorded fixtures (English, Arabic and mixed, each with a number and a name), report how many readbacks were right. Every wrong readback must stop at the tap; none may run.
    - Demo: “Remind the carrier about the container number”, then the readback, a tap and a Sandbox email.
 5. **Meta Cloud API.** Waits for the forwarder's reaction. This needs a Meta business account (decided later) and a test number.
-   - Scope: the `whatsapp-cloud` adapter, webhook, signature check, media download, one utility template and the allowlist, plus a setup guide like `docs/GOOGLE-SETUP.md`.
+   - Scope: the `whatsapp-cloud` adapter, webhook, signature check, media download, one utility template and the allowlist, plus a setup guide like [[docs/GOOGLE-SETUP]].
    - Accept: Slices 3 and 4 work on a real phone with the Meta test number.
 6. **Demo script and measurements.**
    - Scope: a seeded demo shipment, a 10-minute script and a short report.
@@ -285,7 +285,7 @@ Every mistake the agent makes in review becomes a fixture, so the same mistake f
 - **Gate tests**: table-driven, every action type × class × origin, plus each floor and override, from hand-written fixtures.
 - **Idempotency tests**: every event delivered twice produces one effect.
 - **Isolation**: the new tables join the existing tenant-isolation and retrospective-isolation suites, and a retrospective shipment never gets a case (SPEC §9).
-- **Wording**: card and notification text is checked against the WORDING.md rules: no software words, sentence case, dates as 14 Oct 2026.
+- **Wording**: card and notification text is checked against the [[docs/WORDING|WORDING.md]] rules: no software words, sentence case, dates as 14 Oct 2026.
 
 ## Success criteria
 
@@ -307,7 +307,7 @@ The prototype passes when every hard criterion holds and the owner judges the so
 
 ## Decisions and out of scope
 
-Decided by the owner on 10 Nov 2026 (see D-32 to D-41 in `docs/DECISIONS.md`):
+Decided by the owner on 10 Nov 2026 (see D-32 to D-41 in [[docs/DECISIONS]]):
 
 1. **Mail bodies:** classified on arrival in the sync hook; only the label, suspicions and a one-line summary are kept. The summary may contain only numbers and dates from that email. A failed classification records `unclear` and raises a card telling the person to read the mail in their own mailbox. The summary is outside content for the taint rule (D-36).
 2. **Wording:** impersonal: “Waiting for the corrected invoice” (D-37).
@@ -336,4 +336,4 @@ After each slice, reply with these six parts and stop.
 5. **Deviations:** where you departed from this brief, and why.
 6. **Questions:** what you need from the owner before the next slice.
 
-Log each decision as a new entry in `docs/DECISIONS.md`, numbered after the last entry (D-41 at Slice 0) and marked “prototype”, with what to change if the owner disagrees.
+Log each decision as a new entry in [[docs/DECISIONS]], numbered after the last entry (D-41 at Slice 0) and marked “prototype”, with what to change if the owner disagrees.

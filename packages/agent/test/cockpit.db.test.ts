@@ -4,7 +4,7 @@ import { createUser } from '@marsa/access';
 import { createPool, withTenant, type Db } from '@marsa/db';
 import { migrate } from '../../db/src/migrate.ts';
 import { seedReferenceTables, seedTenant } from '../../../tools/scripts/seed.ts';
-import { chooseOption, cockpitCounts, raiseCards, setAgentPrototype, waitingCards, getCard, caseTimeline } from '../src/index.ts';
+import { chooseOption, decisionCounts, raiseCards, setAgentPrototype, waitingCards, getCard, caseTimeline } from '../src/index.ts';
 
 const now = new Date('2026-11-10T08:00:00Z');
 let db: Db;
@@ -109,7 +109,7 @@ describe('agent prototype cards', () => {
     await contact(tenantId, s, 'shipper', 'docs@shipper.example');
     const { raised: [id] } = await raiseCards(db, tenantId, s, 'system:test', now);
 
-    for (const via of ['whatsapp_sim', 'cockpit', 'whatsapp'] as const) {
+    for (const via of ['whatsapp_sim', 'whatsapp'] as const) {
       expect((await chooseOption(db, tenantId, { decisionId: id!, optionId: 'send', userId, via, now })).next).toBe('confirm');
     }
     expect((await getCard(db, tenantId, id!, now)).status).toBe('open');
@@ -120,10 +120,10 @@ describe('agent prototype cards', () => {
     const r = await chooseOption(db, tenantId, { decisionId: id!, optionId: 'send', userId, via: 'web', contentHash: card.content_hash, now });
     expect(r).toMatchObject({ status: 'chosen', next: 'none' }); // recorded; the send itself is wired in Slice 2
     expect((await getCard(db, tenantId, id!, now))).toMatchObject({ status: 'chosen', chosen_option: 'send', chosen_via: 'web' });
-    await expect(chooseOption(db, tenantId, { decisionId: id!, optionId: 'call', userId, via: 'cockpit', now })).rejects.toThrow(/no longer open/);
+    await expect(chooseOption(db, tenantId, { decisionId: id!, optionId: 'call', userId, via: 'whatsapp_sim', now })).rejects.toThrow(/no longer open/);
     // a sent chase waits on others; no new card is raised while the problem is open
     expect((await waitingCards(db, tenantId, userId, now)).cards).toEqual([]);
-    expect((await cockpitCounts(db, tenantId, now)).waiting).toBe(1);
+    expect((await decisionCounts(db, tenantId, now)).waiting).toBe(1);
 
     const t = await caseTimeline(db, tenantId, s);
     expect(t.entries.map((e) => e.action)).toEqual(['agent.case_opened', 'agent.decision_raised', 'agent.decision_chosen']);
@@ -148,7 +148,7 @@ describe('agent prototype cards', () => {
     const s = await shipment(tenantId, userId);
     const f = await addFinding(tenantId, s, 'forwarder');
     const { raised: [id] } = await raiseCards(db, tenantId, s, 'system:test', now);
-    expect((await chooseOption(db, tenantId, { decisionId: id!, optionId: 'upload', userId, via: 'cockpit', now })).next).toBe('open');
+    expect((await chooseOption(db, tenantId, { decisionId: id!, optionId: 'upload', userId, via: 'whatsapp_sim', now })).next).toBe('open');
     expect((await getCard(db, tenantId, id!, now)).status).toBe('open');
     expect((await chooseOption(db, tenantId, { decisionId: id!, optionId: 'dismiss', userId, via: 'whatsapp_sim', now })).next).toBe('reason');
     await expect(chooseOption(db, tenantId, { decisionId: id!, optionId: 'dismiss', userId, via: 'web', reason: ' ', now })).rejects.toThrow(/say why/);
@@ -162,15 +162,15 @@ describe('agent prototype cards', () => {
     const s = await shipment(tenantId, userId);
     await addFinding(tenantId, s, 'shipper');
     const { raised: [id] } = await raiseCards(db, tenantId, s, 'system:test', now);
-    await chooseOption(db, tenantId, { decisionId: id!, optionId: 'call', userId, via: 'cockpit', now });
+    await chooseOption(db, tenantId, { decisionId: id!, optionId: 'call', userId, via: 'whatsapp_sim', now });
     expect((await waitingCards(db, tenantId, userId, now)).cards).toEqual([]);
     expect(await raiseCards(db, tenantId, s, 'system:test', now)).toMatchObject({ raised: [], withdrawn: [] });
-    expect((await cockpitCounts(db, tenantId, now)).waiting).toBe(1);
+    expect((await decisionCounts(db, tenantId, now)).waiting).toBe(1);
     const soon = new Date(now.getTime() + 47 * 3600_000);
     expect((await waitingCards(db, tenantId, userId, soon)).cards).toEqual([]);
     const after = new Date(now.getTime() + 49 * 3600_000);
     expect((await waitingCards(db, tenantId, userId, after)).cards.map((c) => c.subject_key)).toEqual(['chase:shipper']);
-    expect((await cockpitCounts(db, tenantId, after)).waiting).toBe(0);
+    expect((await decisionCounts(db, tenantId, after)).waiting).toBe(0);
   });
 
   it('another company never sees or chooses these cards', async () => {
@@ -182,6 +182,6 @@ describe('agent prototype cards', () => {
     await addFinding(a.tenantId, s, 'forwarder');
     const { raised: [id] } = await raiseCards(db, a.tenantId, s, 'system:test', now);
     await expect(getCard(db, b.tenantId, id!, now)).rejects.toThrow(/not found/);
-    await expect(chooseOption(db, b.tenantId, { decisionId: id!, optionId: 'call', userId: b.userId, via: 'cockpit', now })).rejects.toThrow(/not found/);
+    await expect(chooseOption(db, b.tenantId, { decisionId: id!, optionId: 'call', userId: b.userId, via: 'whatsapp_sim', now })).rejects.toThrow(/not found/);
   });
 });

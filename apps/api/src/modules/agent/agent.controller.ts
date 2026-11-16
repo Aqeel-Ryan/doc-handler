@@ -1,6 +1,6 @@
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, GoneException, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Post, Req } from '@nestjs/common';
 import {
-  AgentError, agentPrototypeEnabled, caseTimeline, chooseOption, cockpitCounts, getCard, raiseCards, setAgentPrototype, waitingCards, type Channel,
+  AgentError, agentPrototypeEnabled, caseTimeline, chooseOption, decisionCounts, getCard, raiseCards, setAgentPrototype, waitingCards, type Channel,
 } from '@marsa/agent';
 import { withoutViewer } from '@marsa/db';
 import { setFindingState, submitFieldReview, type Deps } from '@marsa/module-consistency';
@@ -10,7 +10,7 @@ import { Need, requireCan } from '../../common/permission.guard.ts';
 import { visibleShipment } from '../../common/visibility.ts';
 import * as S from '../../schemas.ts';
 
-/** Cards belong to people: a service login never has a cockpit. */
+/** Cards belong to people: a service login never has decision cards. */
 function personId(req: AuthedRequest): string {
   if (req.principal.kind !== 'user') throw new ForbiddenException('Only a signed-in person has decision cards.');
   return req.principal.userId;
@@ -29,7 +29,7 @@ function mapError(e: unknown): never {
 }
 
 /**
- * Agent prototype (docs/AGENT-PROTOTYPE.md): the cockpit, decision cards and the company switch, OFF by default.
+ * Agent prototype (docs/AGENT-PROTOTYPE.md): decision cards and the company switch, OFF by default.
  * Nothing here sends. A Send choice is accepted only from the signed-in confirm page (via "web"), bound to the
  * draft's content hash; the send itself is wired in Slice 2 through the existing Send route (D-35).
  */
@@ -51,22 +51,22 @@ export class AgentController {
     return setAgentPrototype(this.deps.db, req.tenantId, b.enabled, req.actor);
   }
 
-  /** The cockpit: at most three cards waiting for this person, ranked like Today, and the counts at the edges. */
+  /** The cards waiting for this person (at most three, ranked like Today), and the counts. */
   @Need('shipment.view')
-  @Get('cockpit')
-  async cockpit(@Req() req: AuthedRequest) {
+  @Get('decisions')
+  async waiting(@Req() req: AuthedRequest) {
     const userId = personId(req);
     if (!(await agentPrototypeEnabled(this.deps.db, req.tenantId))) return { enabled: false };
     const now = this.deps.now();
     try {
-      const [w, counts] = await Promise.all([waitingCards(this.deps.db, req.tenantId, userId, now), cockpitCounts(this.deps.db, req.tenantId, now)]);
+      const [w, counts] = await Promise.all([waitingCards(this.deps.db, req.tenantId, userId, now), decisionCounts(this.deps.db, req.tenantId, now)]);
       return { enabled: true, cards: w.cards, more: w.more, counts };
     } catch (e) { mapError(e); }
   }
 
   /** One card, for the confirm page and the simulator. */
   @Need('shipment.view')
-  @Get('cockpit/cards/:id')
+  @Get('decisions/cards/:id')
   async card(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
     personId(req);
     try { return await getCard(this.deps.db, req.tenantId, id, this.deps.now()); } catch (e) { mapError(e); }
@@ -74,7 +74,7 @@ export class AgentController {
 
   /** A case's timeline: every card and what was chosen. */
   @Need('shipment.view')
-  @Get('cockpit/cases/:shipmentId')
+  @Get('decisions/cases/:shipmentId')
   async timeline(@Req() req: AuthedRequest, @Param('shipmentId', ParseUUIDPipe) shipmentId: string) {
     personId(req);
     await visibleShipment(this.deps, req, shipmentId);
@@ -82,12 +82,12 @@ export class AgentController {
   }
 
   /**
-   * A person picks an option on a card. From the cockpit or a chat, Send answers "confirm" and Not an error answers
+   * A person picks an option on a card. From a chat, Send answers "confirm" and Not an error answers
    * "reason": the person is taken to a signed-in page, which chooses via "web" (with the content hash it showed, or
    * the reason given).
    */
   @Need('shipment.view')
-  @Post('cockpit/cards/:id/choose')
+  @Post('decisions/cards/:id/choose')
   @HttpCode(200)
   async choose(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
     const userId = personId(req);

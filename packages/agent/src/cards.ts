@@ -1,5 +1,5 @@
 /**
- * Decision cards: what a person is asked, on every channel (cockpit, WhatsApp simulator, later WhatsApp).
+ * Decision cards: what a person is asked, on every channel (WhatsApp simulator, later WhatsApp).
  * Pure: no database. Every card passes validateCard before it is stored.
  */
 
@@ -11,7 +11,7 @@ export const QUESTION_LINE_MAX = 160;
 
 /**
  * What choosing an option does.
- *   send     sends a message: never from a chat or the cockpit; opens the signed-in confirm page (D-35)
+ *   send     sends a message: never from a chat; opens the signed-in confirm page (D-35)
  *   open     opens a page in MARSA (a document, the upload); the card stays
  *   record   records the choice ("I'll call them": the problem waits on others)
  *   dismiss  "Not an error": opens the signed-in page that records a false positive with a reason
@@ -99,7 +99,7 @@ export function validateCard(c: NewCard): string[] {
   return out;
 }
 
-/** Keys 1, 2, 3 on the cockpit pick an option by position. */
+/** A typed reply of 1, 2 or 3 picks an option by position (for chats where a button tap is not available). */
 export function optionForKey(options: CardOption[], key: string): CardOption | null {
   const i = Number(key) - 1;
   return Number.isInteger(i) && i >= 0 && i < options.length ? options[i]! : null;

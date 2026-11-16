@@ -27,7 +27,7 @@ export interface DecisionCard {
   rank: number;
 }
 
-export interface CockpitData {
+export interface DecisionsData {
   enabled: boolean;
   cards?: DecisionCard[];
   more?: number;
@@ -53,8 +53,8 @@ export function dueText(iso: string | null, tz: string, now = Date.now()): strin
 
 /** Where a card option takes the person: the confirm page, the reason page, or its own page. */
 export function optionPage(cardId: string, o: CardOption): string | null {
-  if (o.kind === 'send') return `/cockpit/confirm/${cardId}`;
-  if (o.kind === 'dismiss') return `/cockpit/not-an-error/${cardId}`;
+  if (o.kind === 'send') return `/decisions/confirm/${cardId}`;
+  if (o.kind === 'dismiss') return `/decisions/not-an-error/${cardId}`;
   return o.kind === 'open' ? o.href ?? null : null;
 }
 

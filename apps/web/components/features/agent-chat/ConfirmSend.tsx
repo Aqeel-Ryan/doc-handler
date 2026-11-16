@@ -19,7 +19,7 @@ export function ConfirmSend({ card, tz }: { card: DecisionCard; tz: string }) {
     if (!send) return;
     setState('busy');
     setErr(null);
-    const r = await apiFetch(`/cockpit/cards/${card.id}/choose`, {
+    const r = await apiFetch(`/decisions/cards/${card.id}/choose`, {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ option: send.id, via: 'web', content_hash: card.content_hash }),
     });
@@ -32,7 +32,7 @@ export function ConfirmSend({ card, tz }: { card: DecisionCard; tz: string }) {
 
   return (
     <div className="ck">
-      <header className="ck-top"><Link className="ck-link" href="/cockpit">Back to cockpit</Link><span>{card.shipment_reference}</span></header>
+      <header className="ck-top"><Link className="ck-link" href={`/shipments/${card.shipment_id}`}>Open shipment</Link><span>{card.shipment_reference}</span></header>
       <section className="ck-centre">
         <article className="ck-card">
           <p>{card.question.split('\n')[0]}</p>

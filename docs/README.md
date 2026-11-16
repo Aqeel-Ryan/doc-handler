@@ -18,6 +18,13 @@ Map of every note in the repo. Open the repo folder as an Obsidian vault; links 
 | [[docs/TRACKING-OPTIONS\|TRACKING-OPTIONS]] | Vessel tracking providers: what to connect |
 | [[docs/JEV-EVALUATION\|JEV-EVALUATION]] | TypeSafe System One (Jev) evaluation |
 
+## Agent prototype
+
+| Note | What it is |
+|---|---|
+| [[docs/AGENT-PROTOTYPE\|AGENT-PROTOTYPE]] | Build brief for the agentic prototype: case agent, decision cards, WhatsApp |
+| [[docs/AGENT-CHAT-RECORD-2026-11-10\|AGENT-CHAT-RECORD]] | 10 Nov 2026 chat record: positioning, and why WhatsApp is the front door |
+
 ## Running & setup
 
 | Note | What it is |

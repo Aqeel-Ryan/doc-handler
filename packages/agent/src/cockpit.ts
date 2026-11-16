@@ -5,7 +5,7 @@
  * Nothing here sends. A Send choice is accepted only from the signed-in confirm page; the send itself runs in the
  * API, in the request of the person who chose it, and is wired in Slice 2 (D-35).
  *
- * A card's life: open → chosen. It leaves the cockpit only when reconciliation closes its problems (the card is
+ * A card's life: open → chosen. It leaves the waiting list only when reconciliation closes its problems (the card is
  * withdrawn) or a person marks them not an error. "I'll call them" and a sent chase park the problem as waiting on
  * others; after CALL_BACK_HOURS a call is raised again if the problem is still open. An expired card is raised
  * again, never hidden. All clocks here are code's (SPEC C5).
@@ -21,7 +21,8 @@ export class AgentError extends Error {
   constructor(readonly code: 'not_found' | 'off' | 'closed' | 'expired' | 'refused' | 'stale', message: string) { super(message); }
 }
 
-export type Channel = 'cockpit' | 'whatsapp_sim' | 'whatsapp' | 'web';
+/** Where a choice is made. 'cockpit' stays readable on old rows (the page was dropped, D-45); nothing writes it now. */
+export type Channel = 'whatsapp_sim' | 'whatsapp' | 'web';
 
 export interface Card {
   id: string;
@@ -35,7 +36,7 @@ export interface Card {
   content_hash: string | null;
   status: 'open' | 'chosen' | 'expired' | 'withdrawn';
   chosen_option: string | null;
-  chosen_via: Channel | null;
+  chosen_via: Channel | 'cockpit' | null;
   chosen_at: Date | null;
   expires_at: Date;
   created_at: Date;
@@ -224,11 +225,11 @@ async function rankCards(tx: Tx, rows: Omit<Card, 'rank' | 'deadline_at'>[], now
     .sort((a, b) => b.rank - a.rank || a.created_at.getTime() - b.created_at.getTime());
 }
 
-/** The cockpit centre: at most three cards waiting for this person, plus how many more there are. Due cases are brought up to date first. */
+/** At most three cards waiting for this person, plus how many more there are. Due cases are brought up to date first. */
 export async function waitingCards(db: Db, tenantId: string, userId: string, now: Date, limit = 3) {
   return withTenant(db, tenantId, async (tx) => {
     if (!(await agentPrototypeOn(tx))) throw OFF();
-    // Prototype: every running case is brought up to date when the cockpit is read (expiry, call-backs, problems and
+    // Prototype: every running case is brought up to date when the waiting cards are read (expiry, call-backs, problems and
     // held values that changed since). Slice 1 replaces this with the agent_event outbox and the agent.timer.
     for (const shipmentId of await runningCases(tx)) await syncCase(tx, shipmentId, 'system:agent-clock', now);
     const rows = (await tx.query(
@@ -239,8 +240,8 @@ export async function waitingCards(db: Db, tenantId: string, userId: string, now
   });
 }
 
-/** The cockpit corners: counts only. */
-export async function cockpitCounts(db: Db, tenantId: string, now: Date) {
+/** Counts only: shipments, waiting on others, oldest wait, sent and fixed today. */
+export async function decisionCounts(db: Db, tenantId: string, now: Date) {
   return withTenant(db, tenantId, async (tx) => {
     const dayStart = new Date(now); dayStart.setUTCHours(0, 0, 0, 0);
     const r = (await tx.query(
@@ -293,10 +294,10 @@ export type Next = 'none' | 'open' | 'confirm' | 'reason';
 /**
  * Records a person's choice and says what the caller does next.
  *   open     audited, the card stays; the caller opens the page
- *   send     from the cockpit or a chat: nothing recorded, next 'confirm'. From the confirm page (via 'web'):
+ *   send     from a chat: nothing recorded, next 'confirm'. From the confirm page (via 'web'):
  *            recorded only with the content hash the page showed; the problem then waits on others
  *   record   "I'll call them": recorded; the problem waits on others, and the card returns after CALL_BACK_HOURS
- *   dismiss  from the cockpit or a chat: next 'reason'. From the reason page (via 'web') with a reason: recorded.
+ *   dismiss  from a chat: next 'reason'. From the reason page (via 'web') with a reason: recorded.
  *            The caller marks the problems false positive (a person's verdict, SPEC §8; never the agent's: D-05)
  */
 export async function chooseOption(db: Db, tenantId: string, input: {

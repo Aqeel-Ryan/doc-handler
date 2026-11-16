@@ -1,4 +1,4 @@
-/* Cockpit and WhatsApp simulator (agent prototype). Dark by default; a light theme only when asked for (data-theme="light"). */
+/* Agent prototype: the decision pages a chat opens, and the WhatsApp simulator. Dark by default; a light theme only when asked for (data-theme="light"). */
 .ck {
   --ck-bg: #0d1014; --ck-panel: #151a21; --ck-line: #252c36; --ck-ink: #e8ecf1; --ck-muted: #8b95a3;
   --ck-accent: #5fb3a1; --ck-accent-ink: #06231d; --ck-warn: #e0a458; --ck-focus: #8fd3c3;
@@ -9,24 +9,16 @@
 .ck[data-theme='light'] { --ck-bg: #f4f5f7; --ck-panel: #fff; --ck-line: #dde1e6; --ck-ink: #14181d; --ck-muted: #5b6470; --ck-accent: #1f7a68; --ck-accent-ink: #fff; --ck-focus: #1f7a68; }
 .ck a { color: inherit; }
 .ck-top, .ck-bottom { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; color: var(--ck-muted); font-size: 13px; }
-.ck-count b { color: var(--ck-ink); font-variant-numeric: tabular-nums; font-weight: 600; margin-inline-end: 4px; }
 .ck-centre { display: grid; align-content: center; justify-items: center; gap: 16px; padding: 24px 0; }
-.ck-quiet { color: var(--ck-muted); font-size: 18px; text-align: center; }
 .ck-card { inline-size: min(640px, 100%); background: var(--ck-panel); border: 1px solid var(--ck-line); border-radius: 10px; padding: 16px 18px; }
-.ck-card[aria-current='true'] { border-color: var(--ck-focus); }
 .ck-card p { margin: 0 0 4px; }
 .ck-card p + p { color: var(--ck-muted); }
 .ck-opts { display: flex; gap: 8px; flex-wrap: wrap; margin-block-start: 12px; }
 .ck-opt { border: 1px solid var(--ck-line); background: transparent; color: var(--ck-ink); border-radius: 8px; padding: 8px 12px; min-block-size: 40px; cursor: pointer; font: inherit; }
 .ck-opt[data-rec='true'] { background: var(--ck-accent); color: var(--ck-accent-ink); border-color: var(--ck-accent); }
-.ck-opt kbd { font: 12px ui-monospace, monospace; opacity: 0.7; margin-inline-end: 6px; }
 .ck-opt:focus-visible, .ck-link:focus-visible { outline: 2px solid var(--ck-focus); outline-offset: 2px; }
-.ck-meta { display: flex; justify-content: space-between; gap: 12px; margin-block-start: 10px; font-size: 13px; color: var(--ck-muted); }
 .ck-link { background: none; border: 0; color: var(--ck-muted); text-decoration: underline; cursor: pointer; font: inherit; padding: 0; }
 .ck-error { color: var(--ck-warn); }
-.ck-timeline { inline-size: min(640px, 100%); border-inline-start: 2px solid var(--ck-line); padding-inline-start: 14px; font-size: 14px; }
-.ck-timeline li { list-style: none; margin-block-end: 8px; }
-.ck-timeline time { color: var(--ck-muted); font-variant-numeric: tabular-nums; margin-inline-end: 8px; }
 .ck-draft { white-space: pre-wrap; background: var(--ck-bg); border: 1px solid var(--ck-line); border-radius: 8px; padding: 12px; font-size: 14px; }
 
 /* WhatsApp simulator: a phone-sized chat for one person. Development only. */

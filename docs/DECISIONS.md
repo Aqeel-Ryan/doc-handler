@@ -151,7 +151,7 @@ Back used `router.back()`, and history on a shipment page fills up with tab clic
 - Shipment tabs and same-page saves use `replace`, so the browser's own back button also skips them.
 
 ### D-32 — v1 extraction runs on Haiku 5.5 (Nov 2026; amends D-07)
-D-07 says extraction runs on `claude-opus-5-5`. The code has defaulted to `claude-haiku-5-5` since the phase-1 work (`.env.example`, `factory.ts`), deliberately: `docs/archive/NEXT-OCR-AND-UI.md` item 1 moved extraction to Haiku-class and kept Opus off the hot path, as an opt-in escalation only if a bake-off shows Haiku is not enough. This entry makes the log match the code: v1 extraction, classification and the vision dual read all default to `claude-haiku-5-5`; `LLM_EXTRACT_MODEL` overrides. The recorded cassettes (D-33) are Haiku 5.5 output.
+D-07 says extraction runs on `claude-opus-5-5`. The code has defaulted to `claude-haiku-5-5` since the phase-1 work (`.env.example`, `factory.ts`), deliberately: [[docs/archive/NEXT-OCR-AND-UI]] item 1 moved extraction to Haiku-class and kept Opus off the hot path, as an opt-in escalation only if a bake-off shows Haiku is not enough. This entry makes the log match the code: v1 extraction, classification and the vision dual read all default to `claude-haiku-5-5`; `LLM_EXTRACT_MODEL` overrides. The recorded cassettes (D-33) are Haiku 5.5 output.
 - **If the owner disagrees:** set `LLM_EXTRACT_MODEL=claude-opus-5-5` and re-record (the model is in the cassette key, so old recordings simply stop matching).
 
 ### D-33 — Only synthetic documents reach a model; the model is in the cassette key (prototype, Nov 2026)
@@ -220,3 +220,10 @@ On Haiku 5.5, extraction held 76 critical values on 59 of 113 synthetic document
 ### D-44 — One root cause, one finding; open findings keep current evidence (Nov 2026)
 - **Format rules (R7 check digit, R9 HS format; version 1.1.0)** raise one finding per field slot (e.g. the first container), not one per document: on the first document in the rule's issuing order (its issuer owns it), with every document carrying the bad value as evidence. It resolves when the slot verifies on every document. One bad container number on 7 documents was 7 findings and 4 cards; it is now 1 and 1. Findings opened per document before 1.1.0 are not migrated (development data only).
 - **An open finding's evidence, title and detail are refreshed** on each reconciliation when they change (more documents agree, or carry the bad value), with a `finding.evidence_refreshed` audit entry. No state change and no new notice; subject and owner stay as opened.
+
+### D-45 — The cockpit page is dropped; the WhatsApp simulator stays (prototype, Nov 2026; amends the brief's surfaces)
+- **The dark cockpit (`/cockpit`) is removed.** Decision cards reach a person in a chat: the WhatsApp simulator now, the Cloud API next. The detailed work stays in the existing web app.
+- **The simulator (`/sim/whatsapp`) stays**, development only, as the stand-in for WhatsApp until a real number is connected, and as the demo surface after.
+- **The signed-in decision pages move** to `/decisions/confirm/:id` and `/decisions/not-an-error/:id` (D-35 unchanged: a Send or Not an error tap opens them; they link back to the shipment). The API moves from `/cockpit*` to `/decisions*`.
+- **Channels:** nothing writes `chosen_via = 'cockpit'` now; the database still accepts it for old rows, so no migration. The case timeline stays in the API (`GET /decisions/cases/:shipmentId`) with no page yet.
+- If you disagree: restore the page and `CockpitView` from the commit before this one; the API only needs the paths renamed back.

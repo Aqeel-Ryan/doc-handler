@@ -1,19 +1,19 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { optionPage, type CardOption, type CockpitData, type DecisionCard } from './types';
-import { useCockpit } from './useCockpit';
+import { optionPage, type CardOption, type DecisionsData, type DecisionCard } from './types';
+import { useDecisions } from './useDecisions';
 
 interface Line { key: string; out: boolean; text: string; at: Date }
 
 const clock = (d: Date) => d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 
 /**
- * A phone-style chat for one person, reading the same decision cards as the cockpit (development only).
+ * A phone-style chat for one person, showing the decision cards waiting for them (development only).
  * Check and send and Not an error open their signed-in pages directly, as URL buttons will on WhatsApp (D-35);
  * other taps are recorded as via "whatsapp_sim".
  */
-export function WhatsAppSim({ initial, name }: { initial: CockpitData; name: string }) {
-  const { data, err, choose } = useCockpit(initial);
+export function WhatsAppSim({ initial, name }: { initial: DecisionsData; name: string }) {
+  const { data, err, choose } = useDecisions(initial);
   const [log, setLog] = useState<Line[]>([]);
   const end = useRef<HTMLDivElement>(null);
   const cards = data?.cards ?? [];

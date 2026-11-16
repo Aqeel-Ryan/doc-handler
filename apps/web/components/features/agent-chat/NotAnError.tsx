@@ -19,7 +19,7 @@ export function NotAnError({ card }: { card: DecisionCard }) {
     if (!option) return;
     setState('busy');
     setErr(null);
-    const r = await apiFetch(`/cockpit/cards/${card.id}/choose`, {
+    const r = await apiFetch(`/decisions/cards/${card.id}/choose`, {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ option: option.id, via: 'web', reason }),
     });
     if (!r.ok) {
@@ -31,7 +31,7 @@ export function NotAnError({ card }: { card: DecisionCard }) {
 
   return (
     <div className="ck">
-      <header className="ck-top"><Link className="ck-link" href="/cockpit">Back to cockpit</Link><span>{card.shipment_reference}</span></header>
+      <header className="ck-top"><Link className="ck-link" href={`/shipments/${card.shipment_id}`}>Open shipment</Link><span>{card.shipment_reference}</span></header>
       <section className="ck-centre">
         <form className="ck-card" onSubmit={(e) => void submit(e)}>
           <p>{card.question.split('\n')[0]}</p>
@@ -45,7 +45,7 @@ export function NotAnError({ card }: { card: DecisionCard }) {
               </label>
               <div className="ck-opts">
                 <button type="submit" className="ck-opt" data-rec="true" disabled={state === 'busy' || reason.trim().length < 3}>Mark as not an error</button>
-                <Link className="ck-opt" href="/cockpit">Cancel</Link>
+                <Link className="ck-opt" href={`/shipments/${card.shipment_id}`}>Cancel</Link>
               </div>
             </>
           )}

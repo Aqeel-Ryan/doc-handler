@@ -1,8 +1,8 @@
 /**
  * Cards built in code from a shipment's open findings, bundled per responsible party.
  *
- * There is no planner yet (prototype step 2): this deterministic builder raises the cards the cockpit and the
- * simulator show, and Slice 1 keeps it as the reference the planner's proposals are compared with. Every fact on
+ * There is no planner yet (prototype step 2): this deterministic builder raises the cards the
+ * chat shows, and Slice 1 keeps it as the reference the planner's proposals are compared with. Every fact on
  * a card is computed in code from stored evidence; nothing is invented (WORDING.md).
  */
 import { createHash } from 'node:crypto';

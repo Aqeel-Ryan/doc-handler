@@ -64,7 +64,7 @@ export const ExtractionV2 = z.object({ enabled: z.boolean() }).strict();
 export const AgentPrototype = z.object({ enabled: z.boolean() }).strict();
 export const ChooseOption = z.object({
   option: z.string().min(1).max(40),
-  via: z.enum(['cockpit', 'whatsapp_sim', 'web']),
+  via: z.enum(['whatsapp_sim', 'web']),
   content_hash: z.string().regex(/^[0-9a-f]{64}$/).nullable().optional(),
   reason: z.string().trim().max(500).nullable().optional(),
 }).strict();
