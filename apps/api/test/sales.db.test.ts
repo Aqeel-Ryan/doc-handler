@@ -184,13 +184,13 @@ describe('replies come back and the flow carries on', () => {
     const pac = await draft('rfq', 'Pacific Cargo');
     const hanId = await rfcOf(han.id);
     const pacId = await rfcOf(pac.id);
-    const a = await inbound(mail({ from: `rates@hanriver${run}.example`, fromName: null, subject: `Re: [${reference}] Rate request`, inReplyTo: [hanId], references: [hanId], body: 'USD 85 per cbm, transit 26 days, ETD 28 Dec, valid until 31/01/2027. Carrier: ONE' }));
+    const a = await inbound(mail({ from: `rates@hanriver${run}.example`, fromName: null, subject: `Re: [${reference}] Rate request`, inReplyTo: [hanId], references: [hanId], body: 'USD 85 per cbm, transit 26 days, ETD 28 Dec, valid until 31/01/2027.\nDestination charges: USD 100 / shipment\n Carrier: ONE' }));
     expect(a).toMatchObject({ kind: 'partner_reply', result: 'quote', compared: false });
-    const b = await inbound(mail({ from: `quote@pacific${run}.example`, fromName: null, subject: `Re: [${reference}] Rate request`, inReplyTo: [pacId], references: [pacId], body: 'We offer USD 95/cbm. Transit 28 days. ETD 25 Dec. Valid until 31 Jan 2027. Carrier: MSC' }));
+    const b = await inbound(mail({ from: `quote@pacific${run}.example`, fromName: null, subject: `Re: [${reference}] Rate request`, inReplyTo: [pacId], references: [pacId], body: 'Destination charges: USD 100 / shipment\nWe offer USD 95/cbm. Transit 28 days. ETD 25 Dec. Valid until 31 Jan 2027. Carrier: MSC' }));
     expect(b).toMatchObject({ kind: 'partner_reply', result: 'quote', compared: true });
     const v = await salesView();
     expect(v.stage).toBe('compare');
-    expect(v.quotes.map((q: { partner_name: string; converted: number; selected: boolean }) => [q.partner_name, q.converted, q.selected])).toEqual([['Han River', 552.5, true], ['Pacific Cargo', 617.5, false]]);
+    expect(v.quotes.map((q: { partner_name: string; converted: number; selected: boolean }) => [q.partner_name, q.converted, q.selected])).toEqual([['Han River', 652.5, true], ['Pacific Cargo', 717.5, false]] /* FOB: freight + destination (100) */);
     expect(v.suggested_id).toBe(v.quotes[0].id);
   });
 

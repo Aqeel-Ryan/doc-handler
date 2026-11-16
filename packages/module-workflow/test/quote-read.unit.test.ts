@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { heuristicQuote, stripQuoted } from '../src/sales/quotes.ts';
 import { readCarrierReply } from '../src/sales/late-ops.ts';
-import { priceCharges, readCharges, sectionTotals } from '../src/sales/quote-charges.ts';
+import { comparedPrice, neededComponents, priceCharges, readCharges, sectionTotals } from '../src/sales/quote-charges.ts';
+import { rankQuotes } from '../src/sales/quotes.ts';
 import { readReply } from '../src/sales/customer.ts';
 import { classifyByRules } from '../src/sales/inbound.ts';
 import { parseAmount, parseLooseDate } from '../src/sales/text.ts';
@@ -52,7 +53,7 @@ describe('a partner quote that lists the freight in parts and then a total', () 
   });
   it('parts with no total are added up and marked uncertain; unrelated different prices are flagged, never silently taken', () => {
     expect(read('O/F USD 46/cbm\nBAF USD 9/cbm')).toMatchObject({ unit_amount: 55, confidence: 'unsure', notes: expect.stringMatching(/Added up the parts/) });
-    expect(read('Option A USD 90/cbm\nOption B USD 80/cbm')).toMatchObject({ confidence: 'unsure', notes: expect.stringMatching(/several prices/) });
+    expect(read('Option A USD 90/cbm\nOption B USD 80/cbm')).toMatchObject({ kind: 'options', options: [{ unit_amount: 90, label: 'Option A USD 90/cbm' }, { unit_amount: 80 }] }); // none taken
   });
   it('a header block at the top of the body is the mail’s heading, not quoted history', () => {
     expect(stripQuoted(HEADER + PACIFIC)).toMatch(/best rate as below/);
@@ -219,7 +220,7 @@ describe('messy real-world quotes: what is and is not the price', () => {
     expect(pss.notes).toMatch(/PSS USD 300 on top of the rate/);
   });
   it('several options are flagged, never silently reduced to one; a dotted "3.700" is not guessed', () => {
-    expect(rq('Option 1: MSC direct USD 2100/40HC 22 days\nOption 2: CMA via JEA USD 1850/40HC 30 days', { container_type: '40HC', mode: 'FCL' })).toMatchObject({ confidence: 'unsure', notes: expect.stringMatching(/several prices/) });
+    expect(rq('Option 1: MSC direct USD 2100/40HC 22 days\nOption 2: CMA via JEA USD 1850/40HC 30 days', { container_type: '40HC', mode: 'FCL' })).toMatchObject({ kind: 'options', options: [{ currency: 'USD', unit_amount: 2100, unit: 'per_container', unit_said: '40HC' }, { unit_amount: 1850, unit_said: '40HC' }] }); // the first is NOT taken
     expect(rq('All-in USD 3.700 per 40HC', { container_type: '40HC', mode: 'FCL' })).toMatchObject({ confidence: 'unsure', notes: expect.stringMatching(/could be 3.7 or 3700/) });
   });
   it('European decimals, and mails that are not a quote at all', () => {
@@ -315,5 +316,50 @@ describe('enquiries as customers write them (rules, no model)', () => {
     expect(m('RFQ: 500 cartons, 12 kg each, Mumbai - Nhava Sheva to Santos')).toMatch(/names no port in our table|could not be read/);
     expect(m('Thanks for the update, have a nice weekend.')).toBeNull();
     expect(m('Our newsletter: container rates are up this week. Unsubscribe here.')).toBeNull();
+  });
+});
+
+describe('the compared price follows the Incoterm; a quote missing a needed part is incomplete, never cheaper', () => {
+  const same = (a: number, c: string) => (c === 'USD' ? a : c === 'KRW' ? Math.round(a / 14) / 100 : null);
+  const han = priceCharges(readCharges(HAN), JOB);
+  const full = priceCharges(readCharges(`All-in ocean freight USD 50.00 / W/M x 7.5 = USD 375.00
+ORIGIN CHARGES
+THC USD 105 / shipment
+DESTINATION CHARGES
+THC and D/O USD 120 / shipment`), JOB);
+  it('which parts each Incoterm needs', () => {
+    expect(neededComponents('EXW').needs).toEqual(['origin', 'freight', 'destination']);
+    expect(neededComponents('fob').needs).toEqual(['freight', 'destination']);
+    expect(neededComponents('FCA').needs).toEqual(['freight', 'destination']);
+    expect(neededComponents('CIF').needs).toEqual(['destination']);
+    expect(neededComponents('CFR').needs).toEqual(['destination']);
+    expect(neededComponents(null)).toMatchObject({ needs: ['freight'], rule: expect.stringMatching(/No Incoterm/) });
+    expect(neededComponents('DAP')).toMatchObject({ needs: ['freight'], rule: expect.stringMatching(/no rule for this Incoterm/) });
+  });
+  it('a complete quote: EXW adds origin + freight + destination, FOB freight + destination, CIF destination only', () => {
+    const f = { amount: 375, currency: 'USD' };
+    expect(comparedPrice('EXW', f, full, same)).toMatchObject({ total: 600, incomplete: [] });
+    expect(comparedPrice('FOB', f, full, same)).toMatchObject({ total: 495, incomplete: [] });
+    expect(comparedPrice('CIF', f, full, same)).toMatchObject({ total: 120, incomplete: [] });
+  });
+  it('Han River under FOB: the destination charges are not quoted, so it is INCOMPLETE (the partner even says so)', () => {
+    const c = comparedPrice('FOB', { amount: 375, currency: 'USD' }, han, same);
+    expect(c).toMatchObject({ total: 375, incomplete: ['Incomplete: no destination charges quoted (the partner says they are not included)'] });
+    expect(c.parts).toEqual([{ component: 'freight', amount: 375 }, { component: 'destination', amount: null }]);
+    expect(comparedPrice('EXW', { amount: 375, currency: 'USD' }, han, same)).toMatchObject({ total: 555, incomplete: [expect.stringMatching(/no destination charges/)] }); // origin 180 + freight 375, still incomplete
+  });
+  it('an incomplete quote is never the suggestion, however low its figure; a price entered by hand is taken as the whole price', () => {
+    const q = (id: string, compared: number, incomplete: string[] = []) => ({ id, partner_id: id, currency: 'USD', total_amount: compared, transit_days: 20, etd: null, valid_until: null, compared, incomplete });
+    const r = rankQuotes([q('cheap-but-incomplete', 375, ['Incomplete: no destination charges quoted']), q('complete', 495)], { ready_date: null, required_by: null }, '2026-11-16', 'USD', new Map());
+    expect(r.best!.quote.id).toBe('complete');
+    expect(r.ranked.map((x) => [x.quote.id, x.eligible])).toEqual([['complete', true], ['cheap-but-incomplete', false]]);
+    expect(rankQuotes([q('a', 375, ['Incomplete: no destination charges quoted'])], { ready_date: null, required_by: null }, '2026-11-16', 'USD', new Map()).best).toBeNull();
+    expect(comparedPrice('FOB', { amount: 520, currency: 'USD' }, { charges: [], charge_notes: [] }, same, true)).toMatchObject({ total: 520, incomplete: [] });
+  });
+  it('the rate basis is kept as the partner wrote it', () => {
+    expect((read(HAN) as { unit_said?: string }).unit_said).toBe('W/M');
+    expect((read('USD 1850 per 40HC all in') as { unit_said?: string }).unit_said).toBe('40HC');
+    expect((heuristicQuote({ subject: '', body: 'QAR 900 per trip' }, new Date('2026-11-16'), { container_type: null, mode: null, purpose: 'haulage' }) as { unit_said?: string }).unit_said).toBe('trip');
+    expect(han.charges.map((c) => c.basis_said)).toEqual(['W/M', 'W/M', 'B/L', 'shipment']);
   });
 });

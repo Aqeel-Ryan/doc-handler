@@ -19,7 +19,7 @@ import { workflowActor } from '../../common/workflow-actor.ts';
 const HandQuoteBody = z.object({
   currency: z.string().trim().length(3), unit_amount: z.number().positive().max(10_000_000), unit: z.enum(['per_container', 'per_cbm', 'lump_sum']),
   transit_days: z.number().int().positive().max(200).nullable().optional(), etd: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
-  valid_until: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(), carrier: z.string().trim().max(120).nullable().optional(), notes: z.string().trim().max(400).nullable().optional(),
+  valid_until: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(), carrier: z.string().trim().max(120).nullable().optional(), notes: z.string().trim().max(400).nullable().optional(), unit_said: z.string().trim().max(30).nullable().optional(),
 }).strict();
 const FollowupBody = z.object({ text: z.string().trim().max(3000).optional() }).strict();
 const Import = z.object({ csv: z.string().min(1).max(2_000_000) }).strict();

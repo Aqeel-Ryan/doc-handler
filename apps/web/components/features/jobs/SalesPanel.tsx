@@ -132,18 +132,19 @@ export function SalesPanel({ jobId, v, replies = [], zone = 'Asia/Qatar' }: { jo
       {v.quotes.length > 0 && (
         <Card className="card-pad">
           <h2 className="card-title" style={{ marginBlockEnd: 8 }}>2. Compare the quotes</h2>
-          <p className="secondary" style={{ marginBlockStart: 0 }}>Cheapest first, in {v.settings.quote_currency}, among the quotes that fit the dates. The tick is the suggestion. Choose one, or open “Received quotes” above to read a partner’s email and reply before you decide.</p>
+          <p className="secondary" style={{ marginBlockStart: 0 }}>Cheapest first, in {v.settings.quote_currency}, among the quotes that fit the dates. The tick is the suggestion.{v.quotes[0]?.compared_rule ? ` Compared by the Incoterm: ${v.quotes[0].compared_rule}. A quote that does not price a needed part is incomplete, never cheaper.` : ''} Choose one, or open “Received quotes” above to read a partner’s email and reply before you decide.</p>
           <div className="table-wrap"><table>
             <thead><tr><th>Partner</th><th>Quoted</th><th>This job ({v.settings.quote_currency})</th><th>Days</th><th>Sails</th><th>Valid until</th><th><span className="visually-hidden">Choose</span></th></tr></thead>
             <tbody>
               {v.quotes.map((q) => (
                 <tr key={q.id}>
                   <td><b>{q.partner_name}</b>{q.carrier && <div className="small muted">{q.carrier}</div>}{q.id === v.suggested_id && <div className="small" style={{ color: 'var(--ok-text)' }}>✓ Suggested</div>}</td>
-                  <td>{fmt(q.unit_amount, q.currency)} {UNIT[q.unit]}</td>
-                  <td>{q.converted != null ? <b>{fmt(q.converted, q.quote_currency)}</b> : '—'}
+                  <td>{fmt(q.unit_amount, q.currency)} {q.unit_said ? `per ${q.unit_said}` : UNIT[q.unit]}</td>
+                  <td>{q.converted != null ? ((q.incomplete ?? []).length ? <span>{fmt(q.converted, q.quote_currency)} <b style={{ color: 'var(--danger)' }}>so far: INCOMPLETE</b></span> : <b>{fmt(q.converted, q.quote_currency)}</b>) : (q.incomplete ?? []).length ? <b style={{ color: 'var(--danger)' }}>INCOMPLETE</b> : '—'}
+                    {(q.compared_parts ?? []).length > 1 && <div className="small muted">{(q.compared_parts ?? []).map((p) => `${p.component} ${p.amount != null ? fmt(p.amount, q.quote_currency) : 'not quoted'}`).join(' + ')}</div>}
                     {q.reasons.map((r) => <div key={r} className="small" style={{ color: 'var(--danger)' }}>{r}</div>)}
                     {q.flags.map((r) => <div key={r} className="small muted">{r}</div>)}
-                    {(q.other_charges ?? []).map((t) => <div key={`${t.section}${t.currency}`} className="small">+ {t.section === 'origin' ? 'origin local charges' : t.section === 'destination' ? 'destination charges' : 'other charges'} {fmt(t.total, t.currency)} (not in the compared price)</div>)}
+                    {(q.other_charges ?? []).filter((t) => !(q.compared_parts ?? []).some((p) => p.component === t.section && p.amount != null)).map((t) => <div key={`${t.section}${t.currency}`} className="small">+ {t.section === 'origin' ? 'origin local charges' : t.section === 'destination' ? 'destination charges' : 'other charges'} {fmt(t.total, t.currency)} (not in the compared price)</div>)}
                     {(q.charge_notes ?? []).map((n) => <div key={n} className="small"><b>{n}</b></div>)}
                     {(q.warnings ?? []).map((w) => <div key={w} className="small" style={{ color: 'var(--danger)' }}>Partner warns: {w}</div>)}
                     {q.notes && <div className="small muted">{q.notes}</div>}</td>

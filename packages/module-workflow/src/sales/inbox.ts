@@ -409,8 +409,8 @@ async function handleReply(
   if ((msg.kind === 'rfq' || msg.kind === 'truck_request' || msg.kind === 'quote_followup') && msg.partner_id) {
     // A reply to our follow-up belongs where the conversation started: a haulier's (Transport) or a freight partner's (Sales).
     const haulage = msg.kind === 'truck_request' || (msg.kind === 'quote_followup' && isHaulageFollowup(msg, (await tx.query(`SELECT kind, partner_id FROM job_message WHERE job_id = $1 AND partner_id = $2`, [job.id, msg.partner_id])).rows));
-    const keep = async (outcome: 'quote' | 'declined' | 'unread') => {
-      const replyId = await recordIncomingPartnerReply(tx, job, { partnerId: msg.partner_id!, messageId: msg.id, purpose: haulage ? 'haulage' : 'freight', mailHash, from, subject: mail.subject, receivedAt: mail.date, body: mail.body, attachments: mail.attachmentNames ?? [], outcome });
+    const keep = async (outcome: 'quote' | 'declined' | 'unread' | 'options', options: unknown[] = []) => {
+      const replyId = await recordIncomingPartnerReply(tx, job, { partnerId: msg.partner_id!, messageId: msg.id, purpose: haulage ? 'haulage' : 'freight', mailHash, from, subject: mail.subject, receivedAt: mail.date, body: mail.body, attachments: mail.attachmentNames ?? [], outcome, options });
       if (replyId && ctx.files && mail.attachmentFiles) {
         const r = await storeReplyAttachments(tx, ctx.files, job, replyId, mail.attachmentFiles());
         if (r.refused.length) await addEvent(tx, job.id, { department: haulage ? 'transport' : 'sales', kind: 'sourcing.attachment_refused', actor: AUTOMATION.label, summary: `${msg.partner_name ?? 'The partner'} attached ${r.refused.map((x) => `${x.filename} (${x.why})`).join(', ')}: not kept. Open the original email if you need it.` });
@@ -424,6 +424,14 @@ async function handleReply(
       await addEvent(tx, job.id, { department: dept, kind: 'sourcing.reply_unread', actor: AUTOMATION.label, summary: `${msg.partner_name} replied, but no price could be read from it. Open it under “Received quotes” to read it, enter the price by hand, or reply to them.` });
       await tx.query(`UPDATE job_message SET replied_at = coalesce(replied_at, $2), reply_message_id_hash = coalesce(reply_message_id_hash, $3) WHERE id = $1`, [msg.id, ctx.now, mailHash]);
       await keep('unread');
+      return { kind: 'partner_reply', jobId: job.id, result: 'unreadable', compared: false };
+    }
+    if (read.kind === 'options') {
+      // Several priced options: none is taken and nothing is suggested. A person opens the reply and chooses.
+      const unit = (o: { unit: string; unit_said?: string }) => (o.unit_said ? `per ${o.unit_said}` : o.unit === 'per_cbm' ? 'per cbm' : o.unit === 'per_container' ? 'per container' : 'in total');
+      await addEvent(tx, job.id, { department: dept, kind: 'sourcing.reply_options', actor: AUTOMATION.label, summary: `${msg.partner_name} replied with ${read.options.length} priced options (${read.options.map((o) => `${o.currency} ${o.unit_amount} ${unit(o)}`).join('; ')}). None was taken. Open it under “Received ${haulage ? 'haulage prices' : 'quotes'}” and choose one.` });
+      await tx.query(`UPDATE job_message SET replied_at = coalesce(replied_at, $2), reply_message_id_hash = coalesce(reply_message_id_hash, $3) WHERE id = $1`, [msg.id, ctx.now, mailHash]);
+      await keep('options', read.options);
       return { kind: 'partner_reply', jobId: job.id, result: 'unreadable', compared: false };
     }
     const { allAnswered } = await recordPartnerReply(tx, job, { id: msg.id, partner_id: msg.partner_id, partner_name: msg.partner_name ?? 'A partner' }, read, mailHash, ctx.now, { purpose: haulage ? 'haulage' : 'freight' });

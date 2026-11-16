@@ -179,6 +179,7 @@ export interface SalesQuote {
   id: string; partner_name: string; currency: string; unit_amount: number; unit: string; total_amount: number; converted: number | null; quote_currency: string;
   transit_days: number | null; etd: string | null; valid_until: string | null; carrier: string | null; notes: string | null; eligible: boolean; reasons: string[]; flags: string[]; selected: boolean;
   warnings?: string[]; charge_notes?: string[]; other_charges?: Array<{ section: string; currency: string; total: number }>;
+  unit_said?: string | null; compared_rule?: string | null; compared_parts?: Array<{ component: string; amount: number | null }>; incomplete?: string[];
 }
 export interface SalesViewData {
   stage: string; can_work: boolean; deadline: string | null;

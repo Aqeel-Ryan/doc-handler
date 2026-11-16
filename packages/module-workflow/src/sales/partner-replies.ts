@@ -5,7 +5,7 @@ import type { MalwareScanner, ObjectStore } from '@marsa/kernel';
 import { addEvent, jobRow, lockJob, WorkflowError, type Actor, type JobRow } from '../jobs.ts';
 import { recordPartnerReply } from './sourcing.ts';
 import { companyName } from './sourcing.ts';
-import { heuristicQuote, stripQuoted, totalFor, type QuoteUnit } from './quotes.ts';
+import { heuristicQuote, stripQuoted, totalFor, type QuoteOption, type QuoteUnit } from './quotes.ts';
 import type { MailText } from './ports.ts';
 import { priceCharges, type QuoteCharge } from './quote-charges.ts';
 
@@ -22,21 +22,21 @@ const sees = (actor: Actor, p: Purpose) => visibleDepartments({ role: actor.role
 
 export interface PartnerReplyRow {
   id: string; partner_id: string; partner_name: string; purpose: 'freight' | 'haulage'; from_addr: string | null; subject: string | null; received_at: string | null;
-  body: string; truncated: boolean; attachments: string[]; files: Array<{ id: string; filename: string; size_bytes: number }>; outcome: 'quote' | 'declined' | 'unread'; entered_by: string | null; message_id: string | null;
-  quote: null | { id: string; currency: string; unit_amount: number; unit: string; total_amount: number; transit_days: number | null; etd: string | null; valid_until: string | null; carrier: string | null; notes: string | null; confidence: string; status: string; charges: QuoteCharge[]; warnings: string[]; charge_notes: string[] };
+  body: string; truncated: boolean; attachments: string[]; files: Array<{ id: string; filename: string; size_bytes: number }>; outcome: 'quote' | 'declined' | 'unread' | 'options'; options: QuoteOption[]; entered_by: string | null; message_id: string | null;
+  quote: null | { id: string; currency: string; unit_amount: number; unit: string; unit_said: string | null; total_amount: number; transit_days: number | null; etd: string | null; valid_until: string | null; carrier: string | null; notes: string | null; confidence: string; status: string; charges: QuoteCharge[]; warnings: string[]; charge_notes: string[] };
   followups: Array<{ id: string; status: string; subject: string; created_at: string }>;
 }
 
 export async function recordIncomingPartnerReply(tx: Tx, job: JobRow, r: {
   partnerId: string; messageId: string; purpose: 'freight' | 'haulage'; mailHash: string; from: string | null; subject: string; receivedAt: Date | null; body: string; attachments: string[];
-  outcome: 'quote' | 'declined' | 'unread';
+  outcome: 'quote' | 'declined' | 'unread' | 'options'; options?: unknown[];
 }): Promise<string | null> {
   const text = stripQuoted(r.body);
   const quote = r.outcome === 'quote' ? (await tx.query(`SELECT id FROM partner_quote WHERE job_id = $1 AND partner_id = $2 AND source_mail_hash = $3`, [job.id, r.partnerId, r.mailHash])).rows[0] : null;
   const ins = await tx.query(
-    `INSERT INTO partner_reply (tenant_id, job_id, partner_id, message_id, purpose, mail_hash, from_addr, subject, received_at, body, attachments, outcome, quote_id, truncated)
-     VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) ON CONFLICT DO NOTHING RETURNING id`,
-    [job.id, r.partnerId, r.messageId, r.purpose, r.mailHash, r.from, (r.subject ?? '').slice(0, 300), r.receivedAt, text.slice(0, BODY_CAP), r.attachments.slice(0, 20), r.outcome, quote?.id ?? null, text.length > BODY_CAP]);
+    `INSERT INTO partner_reply (tenant_id, job_id, partner_id, message_id, purpose, mail_hash, from_addr, subject, received_at, body, attachments, outcome, quote_id, truncated, options)
+     VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) ON CONFLICT DO NOTHING RETURNING id`,
+    [job.id, r.partnerId, r.messageId, r.purpose, r.mailHash, r.from, (r.subject ?? '').slice(0, 300), r.receivedAt, text.slice(0, BODY_CAP), r.attachments.slice(0, 20), r.outcome, quote?.id ?? null, text.length > BODY_CAP, JSON.stringify(r.outcome === 'options' ? r.options ?? [] : [])]);
   return (ins.rows[0]?.id as string | undefined) ?? null;
 }
 
@@ -88,21 +88,21 @@ export async function receivedReplies(tx: Tx, actor: Actor, jobId: string, purpo
   const found = (await tx.query(`SELECT current_department FROM job WHERE id = $1`, [jobId])).rows[0];
   if (!found || !sees(actor, purpose)) throw new WorkflowError('not_found', 'Not found.');
   const rows = (await tx.query(
-    `SELECT r.id, r.partner_id, p.name AS partner_name, r.purpose, r.from_addr, r.subject, r.received_at, r.body, r.truncated, r.attachments, r.outcome, r.entered_by, r.message_id,
-            q.id AS q_id, q.currency, q.unit_amount, q.unit, q.total_amount, q.transit_days, to_char(q.etd, 'YYYY-MM-DD') AS etd, to_char(q.valid_until, 'YYYY-MM-DD') AS valid_until, q.carrier, q.notes, q.confidence, q.status AS q_status, q.charges, q.warnings, q.charge_notes
+    `SELECT r.id, r.partner_id, p.name AS partner_name, r.purpose, r.from_addr, r.subject, r.received_at, r.body, r.truncated, r.attachments, r.outcome, r.options, r.entered_by, r.message_id,
+            q.id AS q_id, q.currency, q.unit_amount, q.unit, q.unit_said, q.total_amount, q.transit_days, to_char(q.etd, 'YYYY-MM-DD') AS etd, to_char(q.valid_until, 'YYYY-MM-DD') AS valid_until, q.carrier, q.notes, q.confidence, q.status AS q_status, q.charges, q.warnings, q.charge_notes
      FROM partner_reply r JOIN freight_partner p ON p.id = r.partner_id LEFT JOIN partner_quote q ON q.id = r.quote_id
      WHERE r.job_id = $1 AND r.purpose = $2 ORDER BY r.received_at DESC NULLS LAST, r.created_at DESC`, [jobId, purpose])).rows;
   const fu = (await tx.query(`SELECT id, partner_id, status, subject, created_at FROM job_message WHERE job_id = $1 AND kind = 'quote_followup' AND status <> 'cancelled' ORDER BY created_at`, [jobId])).rows;
   const files = (await tx.query(`SELECT id, reply_id, filename, size_bytes FROM partner_reply_attachment WHERE job_id = $1 ORDER BY created_at, filename`, [jobId])).rows;
   return rows.map((r) => ({
     files: files.filter((f) => f.reply_id === r.id).map((f) => ({ id: f.id, filename: f.filename, size_bytes: Number(f.size_bytes) })),
-    id: r.id, partner_id: r.partner_id, partner_name: r.partner_name, purpose: r.purpose, from_addr: r.from_addr, subject: r.subject, received_at: r.received_at, body: r.body, truncated: r.truncated, attachments: r.attachments, outcome: r.outcome, entered_by: r.entered_by, message_id: r.message_id,
-    quote: r.q_id ? { id: r.q_id, currency: r.currency.trim(), unit_amount: Number(r.unit_amount), unit: r.unit, total_amount: Number(r.total_amount), transit_days: r.transit_days, etd: r.etd, valid_until: r.valid_until, carrier: r.carrier, notes: r.notes, confidence: r.confidence, status: r.q_status, charges: r.charges ?? [], warnings: r.warnings ?? [], charge_notes: r.charge_notes ?? [] } : null,
+    id: r.id, partner_id: r.partner_id, partner_name: r.partner_name, purpose: r.purpose, from_addr: r.from_addr, subject: r.subject, received_at: r.received_at, body: r.body, truncated: r.truncated, attachments: r.attachments, outcome: r.outcome, options: r.options ?? [], entered_by: r.entered_by, message_id: r.message_id,
+    quote: r.q_id ? { id: r.q_id, currency: r.currency.trim(), unit_amount: Number(r.unit_amount), unit: r.unit, unit_said: r.unit_said ?? null, total_amount: Number(r.total_amount), transit_days: r.transit_days, etd: r.etd, valid_until: r.valid_until, carrier: r.carrier, notes: r.notes, confidence: r.confidence, status: r.q_status, charges: r.charges ?? [], warnings: r.warnings ?? [], charge_notes: r.charge_notes ?? [] } : null,
     followups: fu.filter((f) => f.partner_id === r.partner_id).map((f) => ({ id: f.id, status: f.status, subject: f.subject, created_at: f.created_at })),
   }));
 }
 
-export interface HandQuote { currency: string; unit_amount: number; unit: QuoteUnit; transit_days?: number | null; etd?: string | null; valid_until?: string | null; carrier?: string | null; notes?: string | null }
+export interface HandQuote { unit_said?: string | null; currency: string; unit_amount: number; unit: QuoteUnit; transit_days?: number | null; etd?: string | null; valid_until?: string | null; carrier?: string | null; notes?: string | null }
 
 /** A person reads the partner's email and enters the price: it becomes the partner's quote, marked as entered by hand (certain: a person read it). */
 export async function enterQuoteByHand(tx: Tx, actor: Actor, jobId: string, replyId: string, q: HandQuote): Promise<void> {
@@ -113,7 +113,7 @@ export async function enterQuoteByHand(tx: Tx, actor: Actor, jobId: string, repl
   if (r.outcome === 'quote') throw new WorkflowError('conflict', 'A quote has already been read from this reply.');
   if (!/^[A-Za-z]{3}$/.test(q.currency) || !(q.unit_amount > 0)) throw new WorkflowError('invalid', 'Enter the currency (such as USD) and the price.');
   await recordPartnerReply(tx, job, { id: r.message_id, partner_id: r.partner_id, partner_name: r.partner_name }, {
-    kind: 'quote', currency: q.currency.toUpperCase(), unit_amount: q.unit_amount, unit: q.unit, transit_days: q.transit_days ?? null, etd: q.etd ?? null, valid_until: q.valid_until ?? null,
+    kind: 'quote', currency: q.currency.toUpperCase(), unit_amount: q.unit_amount, unit: q.unit, ...(q.unit_said ? { unit_said: q.unit_said } : {}), transit_days: q.transit_days ?? null, etd: q.etd ?? null, valid_until: q.valid_until ?? null,
     carrier: q.carrier ?? null, notes: [q.notes, `Entered by hand by ${actor.label}.`].filter(Boolean).join(' ').slice(0, 500), confidence: 'certain', read_by: actor.label,
   }, r.mail_hash, new Date(), { purpose: r.purpose });
   const quote = (await tx.query(`SELECT id FROM partner_quote WHERE job_id = $1 AND partner_id = $2 AND source_mail_hash = $3`, [jobId, r.partner_id, r.mail_hash])).rows[0];
@@ -156,25 +156,27 @@ export async function missingPartnerReplies(tx: Tx): Promise<MissingReply[]> {
  * entry). Without it the reply is stored as it was judged then: a quote if one is on file for this mail, "cannot offer" if it reads as a refusal,
  * otherwise "no price read" (a person can enter it by hand).
  */
-export async function backfillPartnerReply(tx: Tx, t: MissingReply, mail: MailText, opts: { files?: AttachmentSink; reread?: boolean; now?: Date } = {}): Promise<{ outcome: 'quote' | 'declined' | 'unread'; reread: boolean; files: number }> {
+export async function backfillPartnerReply(tx: Tx, t: MissingReply, mail: MailText, opts: { files?: AttachmentSink; reread?: boolean; now?: Date } = {}): Promise<{ outcome: 'quote' | 'declined' | 'unread' | 'options'; reread: boolean; files: number }> {
   const job = jobRow((await tx.query(`SELECT * FROM job WHERE id = $1`, [t.job_id])).rows[0] as JobRow);
   const haulage = t.kind === 'truck_request';
   const had = !!(await tx.query(`SELECT 1 FROM partner_quote WHERE job_id = $1 AND partner_id = $2 AND source_mail_hash = $3`, [t.job_id, t.partner_id, t.mail_hash])).rowCount;
-  let outcome: 'quote' | 'declined' | 'unread' = had ? 'quote' : 'unread';
+  let outcome: 'quote' | 'declined' | 'unread' | 'options' = had ? 'quote' : 'unread';
+  let options: QuoteOption[] = [];
   let reread = false;
   if (!had) {
     const attachments = await mail.attachmentsText?.().catch(() => '') ?? '';
     const read = heuristicQuote({ subject: mail.subject, body: mail.body, attachments }, opts.now ?? new Date(), { purpose: haulage ? 'haulage' : 'freight', container_type: haulage ? null : job.container_type, mode: haulage ? null : job.mode });
-    if (read?.kind === 'declined') outcome = 'declined';
+    if (read?.kind === 'options') { options = read.options; }
+    else if (read?.kind === 'declined') outcome = 'declined';
     else if (read?.kind === 'quote' && opts.reread && !haulage && job.status === 'open' && job.current_department === 'sales') {
       await recordPartnerReply(tx, job, { id: t.message_id, partner_id: t.partner_id, partner_name: t.partner_name }, { ...read, notes: [read.notes, 'Read again from the mailbox after the reader was fixed.'].filter(Boolean).join(' ').slice(0, 500) }, t.mail_hash, opts.now ?? new Date());
       outcome = 'quote'; reread = true;
     }
   }
-  const replyId = await recordIncomingPartnerReply(tx, job, { partnerId: t.partner_id, messageId: t.message_id, purpose: haulage ? 'haulage' : 'freight', mailHash: t.mail_hash, from: mail.from, subject: mail.subject, receivedAt: mail.date, body: mail.body, attachments: mail.attachmentNames ?? [], outcome });
+  const replyId = await recordIncomingPartnerReply(tx, job, { partnerId: t.partner_id, messageId: t.message_id, purpose: haulage ? 'haulage' : 'freight', mailHash: t.mail_hash, from: mail.from, subject: mail.subject, receivedAt: mail.date, body: mail.body, attachments: mail.attachmentNames ?? [], outcome: options.length ? 'options' : outcome, options });
   let files = 0;
   if (replyId && opts.files && mail.attachmentFiles) files = (await storeReplyAttachments(tx, opts.files, job, replyId, mail.attachmentFiles())).stored;
-  return { outcome, reread, files };
+  return { outcome: options.length ? 'options' : outcome, reread, files };
 }
 
 /**
@@ -182,7 +184,7 @@ export async function backfillPartnerReply(tx: Tx, t: MissingReply, mail: MailTe
  * rules read earlier (never one a person entered), a different reading CORRECTS it in place, with the old and new values on the timeline; if that
  * quote was the chosen one the timeline says so, because the customer's quotation may have been built on the old figure. Sales, open jobs only.
  */
-export async function rereadReply(tx: Tx, actor: Actor, jobId: string, replyId: string, now = new Date()): Promise<{ result: 'unchanged' | 'quote_added' | 'quote_corrected' | 'details_added' | 'nothing_read' }> {
+export async function rereadReply(tx: Tx, actor: Actor, jobId: string, replyId: string, now = new Date()): Promise<{ result: 'unchanged' | 'quote_added' | 'quote_corrected' | 'details_added' | 'nothing_read' | 'options' }> {
   const job = await lockJob(tx, actor, jobId);
   const r = (await tx.query(`SELECT r.*, p.name AS partner_name FROM partner_reply r JOIN freight_partner p ON p.id = r.partner_id WHERE r.id = $1 AND r.job_id = $2 FOR UPDATE OF r`, [replyId, jobId])).rows[0];
   if (!r || !sees(actor, r.purpose)) throw new WorkflowError('not_found', 'Not found.');
@@ -190,6 +192,12 @@ export async function rereadReply(tx: Tx, actor: Actor, jobId: string, replyId: 
   if (job.current_department !== deptOf(r.purpose) || job.status !== 'open') throw new WorkflowError('conflict', `This job is not with ${haul ? 'Transport' : 'Sales'}.`);
   if (r.entered_by) throw new WorkflowError('conflict', 'This price was entered by a person: it is not read again.');
   const read = heuristicQuote({ subject: r.subject ?? '', body: r.body }, now, { purpose: r.purpose, container_type: haul ? null : job.container_type, mode: haul ? null : job.mode });
+  if (read?.kind === 'options') {
+    // Read today, the mail gives several options. Nothing is taken; a quote the rules took from it earlier is left as it is, and said.
+    if (!r.quote_id) await tx.query(`UPDATE partner_reply SET outcome = 'options', options = $2 WHERE id = $1`, [replyId, JSON.stringify(read.options)]);
+    else await addEvent(tx, jobId, { department: deptOf(r.purpose), kind: 'sourcing.reply_options', actor: actor.label, summary: `${r.partner_name}'s reply gives ${read.options.length} priced options; the quote on file took one of them earlier. Open the reply and check it is the one you want.` });
+    return { result: 'options' };
+  }
   if (read?.kind !== 'quote') return { result: 'nothing_read' };
   if (!r.quote_id) {
     await recordPartnerReply(tx, job, { id: r.message_id, partner_id: r.partner_id, partner_name: r.partner_name }, read, r.mail_hash, now, { purpose: r.purpose });
@@ -200,6 +208,7 @@ export async function rereadReply(tx: Tx, actor: Actor, jobId: string, replyId: 
   const old = (await tx.query(`SELECT currency, unit_amount, unit, total_amount, status, transit_days, charges, warnings, charge_notes FROM partner_quote WHERE id = $1 FOR UPDATE`, [r.quote_id])).rows[0];
   const total = totalFor(read.unit, read.unit_amount, job);
   const x = priceCharges(read.extras ?? { charges: [], warnings: [], charge_notes: [] }, job);
+  if (read.unit_said) await tx.query(`UPDATE partner_quote SET unit_said = $2 WHERE id = $1 AND unit_said IS DISTINCT FROM $2`, [r.quote_id, read.unit_said]);
   const samePrice = old.currency.trim() === read.currency && Number(old.unit_amount) === read.unit_amount && old.unit === read.unit && Number(old.total_amount) === total;
   // Compared with the keys in one order: the database returns stored JSON with its keys rearranged.
   const canon = (v: unknown): string => JSON.stringify(v, (_k, o) => (o && typeof o === 'object' && !Array.isArray(o) ? Object.fromEntries(Object.entries(o as Record<string, unknown>).filter(([, val]) => val !== undefined).sort(([a], [b]) => a.localeCompare(b))) : o));

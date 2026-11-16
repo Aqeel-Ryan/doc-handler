@@ -125,12 +125,12 @@ describe('the whole Sales flow, from the enquiry email to the hand-off', () => {
     await expect(tx((t) => editDraft(t, salesPerson, rfq['Han River']!.id, { body: 'too late' }))).rejects.toMatchObject({ code: 'conflict' });
 
     // Han River: $85/cbm. 6.5 cbm = $552.50, sails before the cargo is ready, so it is cheaper but does not fit.
-    const a = await inbound(reply(rfq['Han River']!.mid, 'rates@hanriver.example', `[${reference}] Rate request`, 'Our rate is USD 85 per cbm. Transit 26 days. ETD 15 Nov. Valid until 30/11/2026. Carrier: ONE'));
+    const a = await inbound(reply(rfq['Han River']!.mid, 'rates@hanriver.example', `[${reference}] Rate request`, 'Our rate is USD 85 per cbm. Transit 26 days. ETD 15 Nov. Valid until 30/11/2026. Carrier: ONE\nDestination charges: USD 100 / shipment'));
     expect(a).toMatchObject({ kind: 'partner_reply', result: 'quote', compared: false });
     // Pacific: $95/cbm = $617.50, fits.
-    await inbound(reply(rfq['Pacific Cargo']!.mid, 'quote@pacific.example', `[${reference}] Rate request`, 'Rate USD 95/cbm, transit 28 days, ETD 25 Nov, valid until 15 Dec 2026. Carrier: MSC\n\nOn Tue, Noor wrote:\n> please send USD 50 per cbm'));
+    await inbound(reply(rfq['Pacific Cargo']!.mid, 'quote@pacific.example', `[${reference}] Rate request`, 'Rate USD 95/cbm, transit 28 days, ETD 25 Nov, valid until 15 Dec 2026. Carrier: MSC\nDestination charges: USD 100 / shipment\n\nOn Tue, Noor wrote:\n> please send USD 50 per cbm'));
     const view = (await tx(async (t) => rankFor(t, jobRow((await t.query(`SELECT * FROM job WHERE id = $1`, [jobId])).rows[0]), NOW)));
-    expect(view.ranked.map((r) => [r.stored.partner_name, r.converted, r.eligible])).toEqual([['Pacific Cargo', 617.5, true], ['Han River', 552.5, false]]);
+    expect(view.ranked.map((r) => [r.stored.partner_name, r.converted, r.eligible])).toEqual([['Pacific Cargo', 717.5, true], ['Han River', 652.5, false]] /* FOB: freight + destination (100) */);
     expect(view.ranked[1]!.reasons.join()).toMatch(/before the cargo is ready/);
   });
 
@@ -144,7 +144,7 @@ describe('the whole Sales flow, from the enquiry email to the hand-off', () => {
   it('the cheapest option that fits is chosen, with the reasons on the timeline; a person can overrule', async () => {
     const job = (await tx((t) => getJob(t, salesPerson, jobId)))!;
     const text = job.events.map((e) => e.summary).join('\n');
-    expect(text).toMatch(/Every partner has answered\. 2 quotes compared\. Cheapest that fits the dates: Pacific Cargo, USD 617\.50, 28 days/);
+    expect(text).toMatch(/Every partner has answered\. 2 quotes compared\. Cheapest that fits the dates: Pacific Cargo, USD 717\.50, 28 days/);
     expect(text).toMatch(/Seoul Express cannot offer this/);
     const sel = await tx(async (t) => (await t.query(`SELECT p.name, q.status FROM partner_quote q JOIN freight_partner p ON p.id = q.partner_id WHERE q.job_id = $1 ORDER BY p.name`, [jobId])).rows);
     expect(sel).toEqual([{ name: 'Han River', status: 'received' }, { name: 'Pacific Cargo', status: 'selected' }]);

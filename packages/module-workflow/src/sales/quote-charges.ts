@@ -13,6 +13,8 @@ export type ChargeSection = 'freight' | 'origin' | 'destination' | 'other';
 export type ChargeBasis = 'per_cbm' | 'per_container' | 'per_bl' | 'per_shipment' | 'flat';
 export interface QuoteCharge {
   section: ChargeSection; label: string; currency: string; amount: number; basis: ChargeBasis;
+  /** The basis in the partner's own words ("W/M", "40HC", "B/L", "trip"), shown as written. */
+  basis_said?: string;
   /** The quantity the partner multiplied by ("x 7.5"), and the total THEY wrote ("= USD 105.00"). */
   qty: number | null; stated_total: number | null;
   /** What it comes to for this job (their total when given, else worked out). Filled by priceCharges. */
@@ -44,6 +46,22 @@ function basisOf(token: string | undefined): ChargeBasis {
   if (/^(b\/l|bl|bill|doc|set)/.test(t)) return 'per_bl';
   if (/^(shipment|shpt|consignment|entry)/.test(t)) return 'per_shipment';
   return 'per_container';
+}
+
+/** A unit token as the partner wrote it, tidied for display: "w / m" -> "W/M", "40hc" -> "40HC", "cntr" -> "container". */
+export function saidBasis(token: string | undefined | null): string | undefined {
+  const t = (token ?? '').trim();
+  if (!t) return undefined;
+  const c = t.toLowerCase().replace(/\s+/g, '');
+  if (/^w\/m$/.test(c)) return 'W/M';
+  if (/^r\/t$/.test(c)) return 'R/T';
+  if (/^(rev|frt)/.test(c)) return 'revenue ton';
+  if (/^(cbm|m3|m³|cubic|cu\.?m)/.test(c)) return 'cbm';
+  if (/^(20|40|45)/.test(c)) return c.replace(/['’]/g, '').toUpperCase().replace('HQ', 'HC').replace(/^(\d\d)$/, "$1'");
+  if (/^(b\/l|bl|bill)/.test(c)) return 'B/L';
+  if (/^(cntr|ctr|container|box)/.test(c)) return 'container';
+  if (/^(shpt|shipment|consignment)/.test(c)) return 'shipment';
+  return t.toLowerCase();
 }
 
 const payerOf = (line: string) => (/\bshipper|seller|supplier|exporter/i.test(line) ? 'the shipper' : /\bconsignee|receiver|buyer|importer/i.test(line) ? 'the consignee' : null);
@@ -85,7 +103,7 @@ export function readCharges(input: string): QuoteExtras {
     }
     if (!amounts.length) continue;
     // The freight line that follows a block of local charges, with no blank line between, is the freight again.
-    if ((section === 'origin' || section === 'destination') && !dest && !origin && /\b(?:o\/f|ocean freight|sea freight|all-?in|freight rate)\b/i.test(l) && !LOCAL_WORDS.test(l)) section = 'none';
+    if ((section === 'origin' || section === 'destination') && !dest && !origin && (/\b(?:o\/f|ocean freight|sea freight|all-?in|freight rate)\b/i.test(l) || (FREIGHT_WORDS.test(l) && /(?:\/|per) ?(?:cbm|w ?\/ ?m|r ?\/ ?t|(?:20|40|45)|container|cntr|teu)/i.test(l))) && !LOCAL_WORDS.test(l)) section = 'none';
     const here: ChargeSection | null = section === 'origin' || section === 'destination' ? section : LOCAL_WORDS.test(l) && !/\ball-?in\b/i.test(l) ? 'other' : FREIGHT_WORDS.test(l) ? 'freight' : /^total\b/i.test(l) ? 'other' : null;
     if (!here) continue;
     if (/^(?:sub-?)?total\b/i.test(l) || /^ttl\b/i.test(l)) {
@@ -112,7 +130,7 @@ export function readCharges(input: string): QuoteExtras {
       // One line can carry the freight AND local charges ("O/F USD 1850/40HC + THC USD 180 + DOC USD 50"): each amount is placed by its own label.
       const sec: ChargeSection = here === 'other' && !LOCAL_WORDS.test(label) && (FREIGHT_WORDS.test(label) || (!label && FREIGHT_WORDS.test(l))) ? 'freight' : here === 'freight' && LOCAL_WORDS.test(label) && !/\ball-?in\b/i.test(label) ? 'other' : here;
       const allIn = sec === 'freight' && (/\ball-?in\b|=>|→|\bnett?\b/i.test(before) || /\ball-?in\b/i.test(l));
-      last = { section: sec, label: (label || (allIn ? 'All-in' : sec === 'freight' ? 'Freight' : 'Charge')).slice(0, 80), currency: iso(m[1] ?? m[4]!), amount: round2(n), basis: basisOf(b?.[1]), qty: q ? parseAmount(q[1]!) : null, stated_total: null, ...(allIn ? { all_in: true } : {}) };
+      last = { section: sec, label: (label || (allIn ? 'All-in' : sec === 'freight' ? 'Freight' : 'Charge')).slice(0, 80), currency: iso(m[1] ?? m[4]!), amount: round2(n), basis: basisOf(b?.[1]), ...(saidBasis(b?.[1]) ? { basis_said: saidBasis(b?.[1]) } : {}), qty: q ? parseAmount(q[1]!) : null, stated_total: null, ...(allIn ? { all_in: true } : {}) };
       charges.push(last);
       prevEnd = end;
     }
@@ -175,4 +193,53 @@ export function sectionTotals(charges: QuoteCharge[]): Array<{ section: ChargeSe
     m.set(k, round2((m.get(k) ?? 0) + c.total));
   }
   return [...m].map(([k, total]) => ({ section: k.split('|')[0] as ChargeSection, currency: k.split('|')[1]!, total }));
+}
+
+// ── the price that is compared follows the Incoterm ──
+
+export type Component = 'origin' | 'freight' | 'destination';
+/** What the buyer's forwarder pays, by Incoterm: EXW everything; FOB/FCA the freight and the destination; CFR/CIF the destination only. */
+export function neededComponents(incoterm: string | null | undefined): { needs: Component[]; rule: string } {
+  const t = (incoterm ?? '').toUpperCase().trim();
+  if (t === 'EXW') return { needs: ['origin', 'freight', 'destination'], rule: 'EXW: origin + freight + destination' };
+  if (['FOB', 'FCA', 'FAS'].includes(t)) return { needs: ['freight', 'destination'], rule: `${t}: freight + destination` };
+  if (['CFR', 'CIF', 'CPT', 'CIP'].includes(t)) return { needs: ['destination'], rule: `${t}: destination only (the seller pays the freight)` };
+  return { needs: ['freight'], rule: t ? `${t}: compared on the freight only (no rule for this Incoterm)` : 'No Incoterm on the job: compared on the freight only' };
+}
+
+export interface Compared {
+  rule: string; needs: Component[];
+  parts: Array<{ component: Component; amount: number | null }>;
+  /** The sum of the parts that are there, in the comparison currency. Null when none could be worked out. */
+  total: number | null;
+  /** Why this quote cannot be compared like the others. An incomplete quote is never "cheaper". */
+  incomplete: string[];
+}
+
+/**
+ * The compared price of one quote. `toCompare` converts an amount to the comparison currency (null: no exchange rate). A component the Incoterm
+ * needs and the quote does not price makes the quote INCOMPLETE. A price a person entered by hand is taken as the whole compared price.
+ */
+export function comparedPrice(incoterm: string | null | undefined, freight: { amount: number; currency: string }, x: { charges: QuoteCharge[]; charge_notes: string[] }, toCompare: (amount: number, currency: string) => number | null, enteredByHand = false): Compared {
+  const { needs, rule } = neededComponents(incoterm);
+  if (enteredByHand) {
+    const v = toCompare(freight.amount, freight.currency);
+    return { rule: `${rule}. Entered by hand: taken as the whole price`, needs, parts: [{ component: 'freight', amount: v }], total: v, incomplete: v == null ? [`No exchange rate from ${freight.currency}`] : [] };
+  }
+  const incomplete: string[] = [];
+  const totals = sectionTotals(x.charges);
+  const parts = needs.map((component) => {
+    if (component === 'freight') { const v = toCompare(freight.amount, freight.currency); if (v == null) incomplete.push(`No exchange rate from ${freight.currency}`); return { component, amount: v }; }
+    const lines = totals.filter((t) => t.section === component);
+    if (!lines.length) {
+      const said = x.charge_notes.find((n) => n.toLowerCase().startsWith(component === 'origin' ? 'origin local charges' : 'destination charges') && /not included/i.test(n));
+      incomplete.push(`Incomplete: no ${component} charges quoted${said ? ' (the partner says they are not included)' : ''}`);
+      return { component, amount: null };
+    }
+    let sum = 0;
+    for (const l of lines) { const v = toCompare(l.total, l.currency); if (v == null) { incomplete.push(`No exchange rate from ${l.currency} (${component} charges)`); return { component, amount: null }; } sum += v; }
+    return { component, amount: round2(sum) };
+  });
+  const have = parts.filter((p) => p.amount != null);
+  return { rule, needs, parts, total: have.length ? round2(have.reduce((t, p) => t + p.amount!, 0)) : null, incomplete };
 }
