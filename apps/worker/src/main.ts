@@ -3,7 +3,7 @@ import { loadEnv } from '@marsa/db/env';
 import { createDeps, handleJob, markExtractionFailed, purgeDeletedDueEverywhere, requeueWaitingDocuments, type Job } from '@marsa/module-consistency';
 import { BullJobQueue, jsonReaderFromEnv, QUEUE_NAMES, redisConnection } from '@marsa/platform';
 import { googleConfig, mailKey, microsoftConfig, syncAllMailboxes } from '@marsa/mail';
-import { accountsEverywhere, compareDueEverywhere, customsEverywhere, mailHooks, operationsEverywhere, transportEverywhere } from './sales.ts';
+import { accountsEverywhere, compareDueEverywhere, customsEverywhere, escalateLateEverywhere, mailHooks, operationsEverywhere, transportEverywhere } from './sales.ts';
 
 
 loadEnv();
@@ -85,6 +85,7 @@ const salesTimer = setInterval(async () => {
     const n = await compareDueEverywhere(deps);
     if (n) console.log(`[sales] compared quotes on ${n} job(s) whose wait is over`);
     for (const line of await operationsEverywhere(deps)) console.log(`[operations] ${line}`);
+    for (const line of await escalateLateEverywhere(deps)) console.log(`[late-change] ${line}`);
     for (const line of await customsEverywhere(deps)) console.log(`[customs] ${line}`);
     for (const line of await transportEverywhere(deps)) console.log(`[transport] ${line}`);
     for (const line of await accountsEverywhere(deps)) console.log(`[accounts] ${line}`);

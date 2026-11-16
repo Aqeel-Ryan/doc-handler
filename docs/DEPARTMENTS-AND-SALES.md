@@ -170,3 +170,15 @@ from our MIME, then send it) in `packages/mail/src/send-door.ts`; reading Outloo
 Excel rate sheets; chasing a partner that has not replied; price negotiation rounds; looking an HS code up by description (the tariff lookup is by exact 12-digit code);
 reading supplier invoices automatically (Accounts records their numbers by hand); several invoices per job or credit notes; taking the delivery address from the
 customer's reply automatically (a person enters it); bank-statement matching. Document-request drafts go to the customer by default (the person can change the address).
+
+### Late changes: routing to the department that holds the job
+
+Operations (not Sales) judges a late change, talks to the carrier, amends the B/L and charges any fee. MARSA only does three things:
+
+1. **Detects broadly.** On any job past Sales, a mail that reads as asking to change or cancel something counts, whatever the field. A false flag costs a glance; a miss can cost a vessel. This also applies when the sender could not be verified (flagged as such) or the mail could belong to several jobs.
+2. **Hands over.** A `late_request` is created for the job with the customer's own new words (quoted history and signature cut, capped at 2,000 characters; this is the one place mail text is kept, because the holding department does not read the Sales mailbox), how far the job had gone, and the next cut-off. Everyone in the holding department, and the job's assignee, gets an in-app alert. The job page shows the request with "I'm on it" and "Mark as handled".
+3. **Escalates.** Until someone says they are on it: a reminder after 30 minutes, the Owners and Managers after 2 hours (1 hour when the level is unknown or a cut-off cannot be placed, or when the next cut-off is within 12 hours), and again if a cut-off passes. Each step happens once. Alerts only; nothing is sent.
+
+**Time.** A cut-off is a wall-clock time at the port of loading and is converted with that port's time zone (`ref_unlocode.timezone`) or a UTC offset stated on the booking confirmation. When the zone is not known the cut-off is shown as unconfirmed, never guessed. **Unknown level:** with no cut-off, no B/L and no declaration on file the level is *unknown* (treated as the dearest case), not "before the SI cut-off".
+
+Not built (operations-side tools): customer fee notice, fee as a charge, a pending-confirmation state, choosing NVOCC vs carrier as addressee, per-reason readers.

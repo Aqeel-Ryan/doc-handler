@@ -5,13 +5,15 @@ import { closeHaulage, TRANSPORT_AUTOMATION } from '../transport.ts';
 import { acceptCustomerQuote, readReply, rejectCustomerQuote, type Reply } from './customer.ts';
 import { readEnquiry, type EnquiryContext, type ReadEnquiry } from './enquiry.ts';
 import { applyAnswers, assessAndAsk, draftStatusReply, proposeAmendment, proposeFromRead } from './followups.ts';
-import { classifyInbound, documentNames, findJobLinks, type InboundKind, type JobLink } from './inbound.ts';
+import { classifyByRules, classifyInbound, documentNames, findJobLinks, type InboundKind, type JobLink } from './inbound.ts';
 import { extractIds } from './identifiers.ts';
 import { loadPortIndex, type JsonReader, type MailText } from './ports.ts';
 import { isForwardSubject, isReplySubject, readQuote, stripQuoted } from './quotes.ts';
 import { parseForward } from './forward.ts';
 import { closeTriage, createTriage, loadOpenTriage, mightBeEnquiry } from './triage.ts';
 import { pauseForCancellation } from './pause.ts';
+import { createLateRequest, excerptOf, looksLikeLateChange } from './late-routing.ts';
+import { pendingAmendment } from './amendment-types.ts';
 import { AUTOMATION, closeSourcing, recordPartnerReply, startSourcing } from './sourcing.ts';
 
 /**
@@ -275,20 +277,30 @@ export function newOrChange(job: JobRow, text: string, e: ReadEnquiry): 'new' | 
  */
 async function handleLinked(tx: Tx, links: JobLink[], mail: MailText, fresh: MailText, mailHash: string, from: string, ctx: InboundContext): Promise<InboundOutcome> {
   const top = links[0]!;
-  const flag = async (detail: string): Promise<InboundOutcome> => {
+  const text = `${readable(fresh).subject}\n${readable(fresh).body}`;
+  /** A request to change something on a job that has left Sales goes to the people who hold it, whoever sent it and whether or not it could be verified. */
+  const routeLate = async (job: JobRow, verified: boolean, note: string | null, parsed: Record<string, unknown> = {}): Promise<string | null> => {
+    if (job.current_department === 'sales' || job.status !== 'open' || !looksLikeLateChange(text)) return null;
+    const cancel = classifyByRulesKinds(readable(fresh)).includes('cancellation');
+    const r = await createLateRequest(tx, job, { mailHash, kind: cancel ? 'cancellation' : 'change', from, subject: mail.subject, receivedAt: mail.date, text: readable(fresh).body, parsed, verified, verifyNote: note }, ctx.now);
+    return r.created ? `routed to ${job.current_department}${verified ? '' : ' (sender not verified)'}` : null;
+  };
+  const flag = async (detail: string, verified = false, note: string | null = detail): Promise<InboundOutcome> => {
     for (const l of links.slice(0, 3)) await addEvent(tx, l.job.id, { department: l.job.current_department, kind: 'inbound.needs_review', actor: AUTOMATION.label, summary: detail });
+    const routed: string[] = [];
+    for (const l of links.slice(0, 3)) { const r = await routeLate(l.job, verified, note); if (r) routed.push(r); }
     await recordMail(tx, top.job.id, mailHash, 'follow_up', 'needs_review', from, top.via);
-    return { kind: 'linked', jobId: top.job.id, as: 'needs_review', detail };
+    return { kind: 'linked', jobId: top.job.id, as: 'needs_review', detail: `${detail}${routed.length ? ` (${routed.join('; ')})` : ''}` };
   };
   if (new Set(links.map((l) => l.job.id)).size > 1 && links.every((l) => l.via === top.via)) {
-    return flag(`An email from ${from} could belong to several jobs (${links.slice(0, 4).map((l) => l.job.reference).join(', ')}). Nothing was changed. Please read it and deal with it on the right job.`);
+    return flag(`An email from ${from} could belong to several jobs (${links.slice(0, 4).map((l) => l.job.reference).join(', ')}). Nothing was changed. Please read it and deal with it on the right job.`, true, null);
   }
   const quoted = top.via === 'thread' ? 'it continues a conversation we have' : `it quotes ${top.matched}`;
   if (!top.sameParty) {
-    return flag(`An email from ${from} mentions this job (${quoted}), but ${from} is not the customer on file${top.job.customer_email ? ` (${top.job.customer_email})` : ''}. Nothing was changed. Please read it.`);
+    return flag(`An email from ${from} mentions this job (${quoted}), but ${from} is not the customer on file${top.job.customer_email ? ` (${top.job.customer_email})` : ''}. Nothing was changed. Please read it.`, false, `${from} is not the customer on file`);
   }
   if (mail.senderUnverified) {
-    return flag(`An email that looks like it is from the customer (${from}) mentions this job, but the sender could not be verified: ${mail.senderNote ?? 'authentication failed'}. Nothing was changed. Check with the customer before acting on it.`);
+    return flag(`An email that looks like it is from the customer (${from}) mentions this job, but the sender could not be verified: ${mail.senderNote ?? 'authentication failed'}. Nothing was changed. Check with the customer before acting on it.`, false, mail.senderNote ?? 'authentication failed');
   }
   const job = top.job;
   const dept = job.current_department;
@@ -347,6 +359,12 @@ async function handleLinked(tx: Tx, links: JobLink[], mail: MailText, fresh: Mai
   }
   if (!details.length) {
     await addEvent(tx, job.id, { department: dept, kind: 'customer.wrote', actor: AUTOMATION.label, summary: 'The customer wrote about this job. No change, question or documents were recognised: please read their email.' });
+  }
+  // Past Sales, ANY request to change something is handed to the people who hold the job (broad on purpose), whatever the field and whether or not it could be read.
+  if (dept !== 'sales' && job.status === 'open' && (intents.kinds.includes('amendment') || intents.kinds.includes('cancellation') || proposed || looksLikeLateChange(text))) {
+    const pa = pendingAmendment(jobRow((await tx.query(`SELECT * FROM job WHERE id = $1`, [job.id])).rows[0] as JobRow));
+    const r = await routeLate(job, true, null, pa ? { changes: pa.changes } : {});
+    if (r) details.push(r);
   }
   const final: InboundKind = proposed && intents.kind === 'other' ? 'amendment' : intents.kind;
   await recordMail(tx, job.id, mailHash, 'follow_up', [...new Set([final, ...intents.kinds])].join('+'), from, top.via);
@@ -483,3 +501,5 @@ export async function resolveTriage(tx: Tx, actor: Actor, id: string, action: 'd
   await closeTriage(tx, actor, id, 'resolved', job.id);
   return { jobId: job.id };
 }
+
+const classifyByRulesKinds = (m: MailText): InboundKind[] => classifyByRules(m).kinds;

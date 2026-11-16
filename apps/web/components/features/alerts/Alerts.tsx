@@ -7,8 +7,8 @@ import { fmtDay } from '@/lib/format';
 import { Card, Icon, IconDisc } from '@/components/ui';
 
 export interface AlertData {
-  id: string; kind: string; shipment_id: string | null; created_at: string; read_at: string | null; can_restore: boolean;
-  data: { reference: string; by_name: string; reason: string; deleted_at: string } & { vessel?: string | null; from?: string; to?: string; delta_hours?: number };
+  id: string; kind: string; shipment_id: string | null; job_id?: string | null; created_at: string; read_at: string | null; can_restore: boolean;
+  data: { reference: string; by_name: string; reason: string; deleted_at: string } & { vessel?: string | null; from?: string; to?: string; delta_hours?: number; level_label?: string; request?: string; why?: string; next_cutoff_at?: string | null; verified?: boolean; department?: string; cutoff_passed?: boolean };
 }
 
 /** One alert. Deletion is the only kind so far: "<Name> deleted <reference> on <date>. Reason: <reason>." */
@@ -28,6 +28,19 @@ export function AlertRow({ a, zone }: { a: AlertData; zone: string }) {
     router.refresh();
   }
   const moved = a.kind === 'arrival_moved';
+  if (a.kind === 'late_change' || a.kind === 'late_change_escalated') {
+    const esc = a.kind === 'late_change_escalated';
+    return (
+      <Card as="li" className={`waiting-row alert-row ${a.read_at ? 'is-read' : ''}`}>
+        <IconDisc tone={a.read_at ? 'neutral' : 'need'} icon="clock" />
+        <div>
+          <b>{esc ? 'ESCALATED: ' : ''}Customer {a.data.request === 'cancellation' ? 'cancellation' : 'change'} request on {a.data.reference}, which has left Sales.</b>
+          <p>{a.data.level_label ?? ''}{a.data.next_cutoff_at ? ` Next cut-off ${fmtDay(a.data.next_cutoff_at, zone)}.` : ' Next cut-off not known.'}{a.data.why ? ` ${a.data.why}.` : ''}{a.data.verified === false ? ' The sender could not be verified.' : ''} <a href={`/jobs/${a.job_id}`}>Open the job</a> and say you are on it.</p>
+        </div>
+        <span className="actions">{!a.read_at && <button className="button" disabled={busy} onClick={() => act('read')}>Mark as read</button>}</span>
+      </Card>
+    );
+  }
   return (
     <Card as="li" className={`waiting-row alert-row ${a.read_at ? 'is-read' : ''}`}>
       <IconDisc tone={a.read_at ? 'neutral' : 'need'} icon={moved ? 'clock' : 'trash'} />

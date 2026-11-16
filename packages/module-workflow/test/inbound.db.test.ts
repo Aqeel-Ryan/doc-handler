@@ -6,7 +6,7 @@ import { loadEnv } from '@marsa/db/env';
 import { migrate } from '../../db/src/migrate.ts';
 import { seedReferenceTables } from '../../../tools/scripts/seed.ts';
 import {
-  afterSent, applyAmendment, cancelJob, closeSourcing, lateAmendmentView, setCutoffs, compareDueJobs, dismissAmendment, handleInboundMail, handOff, hashId, importPartners, jobMessages, jobRow, latestQuotes, listTriage, parsePartnerCsv, pendingAmendment, openQuestions, resolveTriage, resumeJob, setStage, startSourcing,
+  acknowledgeLateRequest, escalateLateRequests, listLateRequests, resolveLateRequest, afterSent, applyAmendment, cancelJob, closeSourcing, lateAmendmentView, setCutoffs, compareDueJobs, dismissAmendment, handleInboundMail, handOff, hashId, importPartners, jobMessages, jobRow, latestQuotes, listTriage, parsePartnerCsv, pendingAmendment, openQuestions, resolveTriage, resumeJob, setStage, startSourcing,
   type Actor, type InboundOutcome, type MailText,
 } from '../src/index.ts';
 
@@ -681,10 +681,10 @@ describe('late changes: what it touches, the next cut-off, the carrier’s messa
     await tx((t) => setCutoffs(t, docsPerson, c.id, { si: '2026-11-20T12:00', vgm: '2026-11-20T18:00', cargo: '2026-11-21T10:00' }));
     await addDoc(c.shipmentId, 'draft_bill_of_lading', { 'parties.consignee_name': { raw: 'Old Consignee LLC' } });
     const out = await ask(c, who, 'The consignee on the bill of lading must be changed to Gulf Home Trading WLL.');
-    expect(out).toMatchObject({ kind: 'linked', as: 'amendment', detail: 'changes proposed' });
-    expect((await events(c.id, 'amendment.late'))[0]!.summary).toMatch(/LATE CHANGE \(before the shipping-instruction cut-off\).*No cost.*Next cut-off: shipping-instruction cut-off 2026-11-20 12:00\..*A request to Han River is drafted/s);
+    expect(out).toMatchObject({ kind: 'linked', as: 'amendment', detail: 'changes proposed; routed to documentation' });
+    expect((await events(c.id, 'amendment.late'))[0]!.summary).toMatch(/LATE CHANGE \(before the shipping-instruction cut-off\).*No cost.*Next cut-off: shipping-instruction cut-off 2026-11-20 12:00 local.*A request to Han River is drafted/s);
     const v = (await view(c.id))!;
-    expect(v).toMatchObject({ level: 'before_si', cost: 'No cost', next_cutoff: { name: 'Shipping-instruction cut-off', at: '2026-11-20T12:00' }, carrier: { name: 'Han River' }, can_apply: true });
+    expect(v).toMatchObject({ level: 'before_si', cost: 'No cost', next_cutoff: { name: 'Shipping-instruction cut-off', local: '2026-11-20T12:00', confirmed: true }, carrier: { name: 'Han River' }, can_apply: true });
     expect(v.cutoffs.source).toBe('entered by hand');
     expect(v.changes).toEqual({ consignee_name: { from: 'Old Consignee LLC', to: 'Gulf Home Trading WLL' } });
     expect(v.documents.map((d) => d.label)).toEqual(expect.arrayContaining(['Shipping instruction', 'Draft B/L', 'Cargo manifest', 'Customs declaration']));
@@ -755,7 +755,7 @@ describe('late changes: what it touches, the next cut-off, the carrier’s messa
     await ask(c, who, 'Please change the consignee to Gulf Home Trading WLL.');
     const v = (await view(c.id))!;
     expect(v.cutoffs).toMatchObject({ source: 'booking confirmation', si: '2026-11-18T10:00', vgm: '2026-11-17T14:00', cargo: '2026-11-19T08:00', note: 'all times local at port of loading' });
-    expect(v.next_cutoff).toMatchObject({ name: 'VGM cut-off', at: '2026-11-17T14:00' }); // the earliest still ahead
+    expect(v.next_cutoff).toMatchObject({ name: 'VGM cut-off', local: '2026-11-17T14:00', confirmed: true }); // the earliest still ahead
     expect(v.level).toBe('before_si');
   });
 
@@ -764,7 +764,40 @@ describe('late changes: what it touches, the next cut-off, the carrier’s messa
     const c = await lateJob(who, 'late six');
     await ask(c, who, 'Please change the consignee to Gulf Home Trading WLL.');
     expect((await view(c.id))!.cutoffs.source).toBe('none');
-    expect((await events(c.id, 'amendment.late'))[0]!.summary).toMatch(/no cut-off is recorded.*confirm them with the carrier.*No cut-off is recorded\./s);
+    expect((await events(c.id, 'amendment.late'))[0]!.summary).toMatch(/not known how far the booking has gone.*No cut-off is recorded\./s);
+  });
+
+  it('ANY change request past Sales is handed to the holding department with an alert, kept visible, and escalated if nobody picks it up', async () => {
+    const who = 'late8@late.example';
+    const c = await lateJob(who, 'late eight');
+    const person = randomUUID();
+    await tx(async (t) => {
+      await t.query(`INSERT INTO app_user (id, tenant_id, email, display_name, role, shipment_scope, department) VALUES ($1, app_current_tenant(), $2, 'Docs Person', 'documentation', 'all', 'documentation')`, [person, `docs-${person}@late.example`]);
+      await t.query(`INSERT INTO app_user (tenant_id, email, display_name, role, shipment_scope) VALUES (app_current_tenant(), $1, 'Boss', 'manager', 'all')`, [`boss-${person}@late.example`]);
+    });
+    const me: Actor = { ...docsPerson, userId: person };
+    // Not a field we parse: broad detection still catches it.
+    const out = await ask(c, who, 'Please correct the HS code and the marks on the documents, they are wrong.');
+    expect(out).toMatchObject({ kind: 'linked' });
+    const reqs = await tx((t) => listLateRequests(t, docsPerson, { jobId: c.id }));
+    expect(reqs).toHaveLength(1);
+    expect(reqs[0]).toMatchObject({ status: 'open', kind: 'change', level: 'unknown', verified: true, department: expect.any(String) });
+    expect(reqs[0]!.request_text).toMatch(/HS code and the marks/);
+    const alerts = await tx(async (t) => (await t.query(`SELECT user_id FROM user_alert WHERE job_id = $1 AND kind = 'late_change'`, [c.id])).rows);
+    expect(alerts.length).toBeGreaterThan(0);
+    // The same mail again is not a second request.
+    expect(await tx(async (t) => (await t.query(`SELECT count(*)::int AS n FROM late_request WHERE job_id = $1`, [c.id])).rows[0].n)).toBe(1);
+    // Nobody picks it up: reminder, then managers (level is unknown, so sooner).
+    const later = (m: number) => new Date(Date.now() + m * 60_000);
+    expect(await tx((t) => escalateLateRequests(t, later(35)))).toContain(`${(await job(c.id)).reference}: step 1`);
+    expect(await tx((t) => escalateLateRequests(t, later(36)))).not.toContain(`${(await job(c.id)).reference}: step 1`); // once
+    expect((await tx((t) => escalateLateRequests(t, later(70)))).join()).toMatch(/step 2/);
+    expect(await tx(async (t) => (await t.query(`SELECT count(*)::int AS n FROM user_alert WHERE job_id = $1 AND kind = 'late_change_escalated'`, [c.id])).rows[0].n)).toBeGreaterThan(0);
+    // Someone takes it: escalation stops, and it can be closed.
+    await tx((t) => acknowledgeLateRequest(t, me, reqs[0]!.id));
+    expect((await tx((t) => escalateLateRequests(t, later(600)))).join()).not.toContain((await job(c.id)).reference);
+    await tx((t) => resolveLateRequest(t, me, reqs[0]!.id, 'handled', 'amended with carrier'));
+    expect((await tx((t) => listLateRequests(t, docsPerson, { jobId: c.id })))).toHaveLength(0);
   });
 
   it('dismissing withdraws the carrier’s draft; Sales cannot see another department’s late change; a closed job cannot be amended', async () => {

@@ -3,7 +3,7 @@ import { attachmentsToText } from '@marsa/platform';
 import { replyDetector, trustedAuthentication, type MailboxRow, type ParsedMail, type SyncHooks } from '@marsa/mail';
 import { queries, type Deps } from '@marsa/module-consistency';
 import { lookupTariffLine } from '@marsa/module-requirements';
-import { compareDueJobs, accountsTick, customsTick, handleInboundMail, operationsTick, tariffInfoOf, transportTick, type JsonReader } from '@marsa/module-workflow';
+import { compareDueJobs, escalateLateRequests, accountsTick, customsTick, handleInboundMail, operationsTick, tariffInfoOf, transportTick, type JsonReader } from '@marsa/module-workflow';
 
 /**
  * The Sales automation in the worker. Two things, neither of which can send a message:
@@ -58,6 +58,23 @@ export async function compareDueEverywhere(deps: Deps, now = new Date()): Promis
   let n = 0;
   for (const t of tenants) n += (await compareDueJobs(deps.db, t, now)).length;
   return n;
+}
+
+/**
+ * One pass over every company: a customer's change request on a job past Sales that nobody has picked up is reminded, then escalated to the Owners
+ * and Managers, then again if a cut-off passes. In-app alerts only. Returns what was done, for the log.
+ */
+export async function escalateLateEverywhere(deps: Deps, now = new Date()): Promise<string[]> {
+  const tenants = await withoutTenant(deps.db, async (tx) => (await tx.query(`SELECT tenant_id FROM tenant_directory WHERE status = 'active'`)).rows.map((r) => r.tenant_id as string));
+  const out: string[] = [];
+  for (const t of tenants) {
+    try {
+      for (const line of await withTenant(deps.db, t, (tx) => escalateLateRequests(tx, now))) out.push(line);
+    } catch (e) {
+      out.push(`could not check late changes for a company: ${(e as Error).message}`);
+    }
+  }
+  return out;
 }
 
 /**

@@ -8,6 +8,7 @@ import type { MailText } from './ports.ts';
 import { isReplySubject, stripQuoted } from './quotes.ts';
 import { pendingAmendment, type PendingAmendment } from './amendment-types.ts';
 import { computeLate, currentLate, proposeLate } from './late.ts';
+import { settleLateRequests } from './late-routing.ts';
 import { AUTOMATION, companyName, startSourcing } from './sourcing.ts';
 import { countryName, parseLooseDate } from './text.ts';
 
@@ -296,6 +297,7 @@ async function applyLate(tx: Tx, actor: Actor, job: JobRow, p: PendingAmendment)
     data: { changes: p.changes, level: v.level },
   });
   await audit(tx, { actor: actor.label, action: 'job.late_amendment_applied', entity: 'job', entityId: job.id, data: { changes: p.changes, level: v.level } });
+  await settleLateRequests(tx, actor, job.id, 'record updated');
   return fresh;
 }
 
@@ -331,6 +333,7 @@ export async function dismissAmendment(tx: Tx, actor: Actor, jobId: string): Pro
   if (!pendingAmendment(job)) throw new WorkflowError('conflict', 'There is nothing to dismiss.');
   await setDetails(tx, jobId, { pending_amendment: undefined });
   await tx.query(`UPDATE job_message SET status = 'cancelled' WHERE job_id = $1 AND kind = 'amendment_request' AND status = 'draft'`, [jobId]); // the drafted request to the carrier is withdrawn with it
+  if (job.current_department !== 'sales') await settleLateRequests(tx, actor, jobId, 'proposal dismissed');
   await addEvent(tx, jobId, { department: job.current_department, kind: 'amendment.dismissed', actor: actor.label, summary: 'The customer’s requested changes were dismissed. Nothing was changed.' });
 }
 

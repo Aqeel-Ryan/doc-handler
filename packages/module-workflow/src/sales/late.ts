@@ -4,6 +4,7 @@ import { DOC_TYPE_LABEL } from '@marsa/kernel';
 import { addEvent, jobRow, lockJob, WorkflowError, type Actor, type JobRow } from '../jobs.ts';
 import { FIELD_LABEL } from './ambiguity.ts';
 import { pendingAmendment, type PendingAmendment } from './amendment-types.ts';
+import { loadPortIndex } from './ports.ts';
 import { AUTOMATION, companyName } from './sourcing.ts';
 
 /**
@@ -15,40 +16,115 @@ import { AUTOMATION, companyName } from './sourcing.ts';
  *   after the VGM or cargo cut-off                 may miss the vessel; needs the carrier's agreement
  *   after the B/L is issued                        a B/L amendment (usually a fee) and the manifest
  *   after the declaration is filed                 a customs amendment, possibly a penalty
+ *   unknown                                        not enough on file to say: treated as the dearest case, never as the cheapest
+ *
+ * TIME. A cut-off is a wall-clock time at the port of loading. It is converted to an instant with that port's time zone (ref_unlocode.timezone)
+ * before it is compared with now. When the zone cannot be found the cut-off is shown as UNCONFIRMED and is not guessed: it counts as passed or
+ * ahead only when that is true in every possible time zone.
  */
-export type Level = 'before_si' | 'after_cutoff' | 'bl_issued' | 'declaration_filed';
+export type Level = 'before_si' | 'after_cutoff' | 'bl_issued' | 'declaration_filed' | 'unknown';
 
 export const LEVELS: Record<Level, { rank: number; label: string; consequence: string; cost: string }> = {
   before_si: { rank: 0, label: 'Before the shipping-instruction cut-off', consequence: 'Update the shipping instructions with the carrier.', cost: 'No cost' },
   after_cutoff: { rank: 1, label: 'After the VGM or cargo cut-off', consequence: 'The change may miss the vessel. It needs the carrier’s agreement.', cost: 'A late fee is possible' },
   bl_issued: { rank: 2, label: 'After the bill of lading is issued', consequence: 'The B/L has to be amended and the manifest corrected.', cost: 'A B/L amendment fee is usual' },
   declaration_filed: { rank: 3, label: 'After the customs declaration is filed', consequence: 'The declaration has to be amended with customs, and the B/L and manifest if they carry the detail.', cost: 'A customs penalty is possible' },
+  unknown: { rank: 4, label: 'Not known how far the booking has gone', consequence: 'There is not enough on file to say whether a cut-off has passed or the B/L is issued. Treat it as the most expensive case until the carrier confirms.', cost: 'A late fee, a B/L fee or a penalty may apply' },
 };
 
+export interface Zone { iana: string | null; offsetMinutes: number | null; label: string; source: 'booking confirmation' | 'port' | 'country' }
 export interface Cutoffs { si: string | null; vgm: string | null; cargo: string | null; source: 'booking confirmation' | 'entered by hand' | 'none'; note: string | null }
-export interface Facts { cutoffs: Cutoffs; blIssued: boolean; draftBl: boolean; vgmOnFile: boolean; declarationFiled: boolean; docs: string[]; blNo: string | null; bookingNo: string | null }
+export interface Facts {
+  cutoffs: Cutoffs; zone: Zone | null; zoneNote: string | null;
+  blIssued: boolean; draftBl: boolean; vgmOnFile: boolean; declarationFiled: boolean; docs: string[]; blNo: string | null; bookingNo: string | null;
+}
+export type Relation = 'past' | 'future' | 'unconfirmed';
+export interface Placed { key: 'si' | 'vgm' | 'cargo'; name: string; local: string; utc: string | null; relation: Relation }
 
 const CUTOFF_NAME = { si: 'Shipping-instruction cut-off', vgm: 'VGM cut-off', cargo: 'Cargo cut-off' } as const;
-const instant = (s: string) => new Date(s.length <= 16 ? `${s.length === 10 ? `${s}T23:59` : s}:00Z` : s);
+const KEYS = ['si', 'vgm', 'cargo'] as const;
 
-/** What decides the level, from the data: the carrier's cut-offs (read from the booking confirmation, or entered by hand), the documents, the declaration. */
-export function levelFrom(f: Facts, now: Date): { level: Level; why: string[] } {
-  const why: string[] = [];
-  if (f.declarationFiled) { why.push('the customs declaration has been filed'); return { level: 'declaration_filed', why }; }
-  if (f.blIssued) { why.push('the bill of lading has been issued, or the cargo has sailed'); return { level: 'bl_issued', why }; }
-  const passed = (['si', 'vgm', 'cargo'] as const).filter((k) => f.cutoffs[k] && instant(f.cutoffs[k]!) <= now);
-  if (passed.length) { why.push(`${passed.map((k) => CUTOFF_NAME[k].toLowerCase()).join(' and ')} ${passed.length === 1 ? 'has' : 'have'} passed`); return { level: 'after_cutoff', why }; }
-  if (f.cutoffs.source === 'none') why.push('no cut-off is recorded for this booking: confirm them with the carrier');
-  if (f.vgmOnFile) why.push('a VGM declaration is already on file');
-  if (f.draftBl) why.push('a draft B/L is already on file');
-  return { level: 'before_si', why };
+// ── time ──
+
+/** The offset of an IANA zone from UTC at an instant, in minutes (Shanghai +480, Houston −360 in winter, −300 in summer). */
+export function zoneOffsetMinutes(iana: string, at: Date): number {
+  const p = new Intl.DateTimeFormat('en-US', { timeZone: iana, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(at);
+  const g = (t: string) => Number(p.find((x) => x.type === t)!.value);
+  return Math.round((Date.UTC(g('year'), g('month') - 1, g('day'), g('hour') % 24, g('minute'), g('second')) - Math.floor(at.getTime() / 1000) * 1000) / 60_000);
 }
 
-/** The earliest cut-off still ahead, and the ones already behind. */
-export function cutoffStatus(c: Cutoffs, now: Date): { next: { key: 'si' | 'vgm' | 'cargo'; name: string; at: string } | null; passed: Array<{ name: string; at: string }>; all: Array<{ key: 'si' | 'vgm' | 'cargo'; name: string; at: string; passed: boolean }> } {
-  const all = (['si', 'vgm', 'cargo'] as const).filter((k) => c[k]).map((k) => ({ key: k, name: CUTOFF_NAME[k], at: c[k]!, passed: instant(c[k]!) <= now }));
-  const ahead = all.filter((x) => !x.passed).sort((a, b) => +instant(a.at) - +instant(b.at));
-  return { next: ahead[0] ?? null, passed: all.filter((x) => x.passed), all };
+const asUtc = (local: string) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/.exec(local);
+  return m ? Date.UTC(+m[1]!, +m[2]! - 1, +m[3]!, m[4] ? +m[4] : 23, m[5] ? +m[5] : 59) : NaN;
+};
+
+/** The instant a wall-clock time ("2026-12-04T12:00", at the port) is, given the port's zone. Handles daylight saving at the boundary. */
+export function localToInstant(local: string, zone: Pick<Zone, 'iana' | 'offsetMinutes'>): Date | null {
+  const naive = asUtc(local);
+  if (Number.isNaN(naive)) return null;
+  if (zone.offsetMinutes != null) return new Date(naive - zone.offsetMinutes * 60_000);
+  if (!zone.iana) return null;
+  let guess = naive - zoneOffsetMinutes(zone.iana, new Date(naive)) * 60_000;
+  guess = naive - zoneOffsetMinutes(zone.iana, new Date(guess)) * 60_000; // the offset at the answer, not at the guess (daylight saving)
+  return new Date(guess);
+}
+
+/** Past / ahead / unconfirmed. With no zone, only a verdict that holds in EVERY zone on earth (UTC−12 to UTC+14) is given. */
+export function relationOf(local: string, zone: Zone | null, now: Date): { relation: Relation; utc: Date | null } {
+  if (zone) { const t = localToInstant(local, zone); if (t) return { relation: t <= now ? 'past' : 'future', utc: t }; }
+  const naive = asUtc(local);
+  if (Number.isNaN(naive)) return { relation: 'unconfirmed', utc: null };
+  if (naive + 12 * 3_600_000 <= now.getTime()) return { relation: 'past', utc: null };
+  if (naive - 14 * 3_600_000 > now.getTime()) return { relation: 'future', utc: null };
+  return { relation: 'unconfirmed', utc: null };
+}
+
+export function placeCutoffs(c: Cutoffs, zone: Zone | null, now: Date): Placed[] {
+  return KEYS.filter((k) => c[k]).map((k) => {
+    const r = relationOf(c[k]!, zone, now);
+    return { key: k, name: CUTOFF_NAME[k], local: c[k]!, utc: r.utc ? r.utc.toISOString() : null, relation: r.relation };
+  });
+}
+
+/** How the booking confirmation says its times are to be read: at the port of loading ("local"), at a stated offset, or in some other way we do not interpret. */
+export function readTimeNote(note: string | null): { kind: 'local' | 'offset' | 'other' | 'none'; offsetMinutes?: number } {
+  const n = (note ?? '').trim();
+  if (!n) return { kind: 'none' };
+  const off = /\b(?:UTC|GMT)\s*([+-])\s*(\d{1,2})(?::?(\d{2}))?\b/i.exec(n);
+  if (off) return { kind: 'offset', offsetMinutes: (off[1] === '-' ? -1 : 1) * (Number(off[2]) * 60 + Number(off[3] ?? 0)) };
+  if (/\b(local|port of loading|pol|loading port|origin|port time)\b/i.test(n)) return { kind: 'local' };
+  return { kind: 'other' };
+}
+
+/** The earliest cut-off still ahead (certain), the ones behind, and whether any cannot be placed. */
+export function cutoffStatus(placed: Placed[]): { next: Placed | null; passed: Placed[]; unconfirmed: Placed[] } {
+  const ahead = placed.filter((p) => p.relation === 'future' && p.utc).sort((a, b) => +new Date(a.utc!) - +new Date(b.utc!));
+  const anyFuture = placed.filter((p) => p.relation === 'future').sort((a, b) => a.local.localeCompare(b.local));
+  return { next: ahead[0] ?? anyFuture[0] ?? null, passed: placed.filter((p) => p.relation === 'past'), unconfirmed: placed.filter((p) => p.relation === 'unconfirmed') };
+}
+
+/**
+ * What decides the level, from the data: the carrier's cut-offs, the documents, the declaration. The furthest certain level wins. When it cannot be
+ * established (no cut-off, a cut-off that cannot be placed in time, no SI cut-off to show we are still before it) the level is UNKNOWN: never the cheapest.
+ */
+export function levelFrom(f: Facts, now: Date): { level: Level; why: string[]; placed: Placed[] } {
+  const placed = placeCutoffs(f.cutoffs, f.zone, now);
+  const why: string[] = [];
+  if (f.declarationFiled) return { level: 'declaration_filed', why: ['the customs declaration has been filed'], placed };
+  if (f.blIssued) return { level: 'bl_issued', why: ['the bill of lading has been issued, or the cargo has sailed'], placed };
+  const passed = placed.filter((p) => p.relation === 'past');
+  if (passed.length) return { level: 'after_cutoff', why: [`${passed.map((p) => p.name.toLowerCase()).join(' and ')} ${passed.length === 1 ? 'has' : 'have'} passed`], placed };
+  const si = placed.find((p) => p.key === 'si');
+  if (si?.relation === 'future') {
+    if (f.vgmOnFile) why.push('a VGM declaration is already on file');
+    if (f.draftBl) why.push('a draft B/L is already on file');
+    return { level: 'before_si', why, placed };
+  }
+  if (!placed.length) why.push('no cut-off is recorded for this booking');
+  else if (!si) why.push('the shipping-instruction cut-off is not recorded, so we cannot say we are still before it');
+  else why.push(f.zoneNote ?? 'the cut-off cannot be placed in time because the port’s time zone is not known');
+  why.push('no final B/L and no filed declaration are on file');
+  return { level: 'unknown', why, placed };
 }
 
 // ── what a change touches ──
@@ -84,7 +160,8 @@ export function affectedDocuments(changed: string[], level: Level, onFile: strin
   return types.sort((a, b) => order.indexOf(a) - order.indexOf(b)).map((type) => {
     const on = onFile.includes(type);
     let action: string;
-    if (type === 'customs_declaration') action = rank >= 3 ? 'Amend the declaration with customs' : 'Prepare with the new details';
+    if (level === 'unknown') action = on ? 'Amend or re-issue (confirm with the carrier how far it has gone)' : 'Check whether it has been issued';
+    else if (type === 'customs_declaration') action = rank >= 3 ? 'Amend the declaration with customs' : 'Prepare with the new details';
     else if (type === 'final_bill_of_lading') action = rank >= 2 ? 'Amend the B/L with the carrier (usually a fee)' : on ? 'Will be issued with the new details' : 'Issue with the new details';
     else if (type === 'manifest') action = rank >= 2 ? 'The carrier corrects the manifest' : 'Issued from the B/L';
     else if (SI_STAGE.includes(type)) action = rank >= 1 ? 'Needs the carrier’s agreement' : on ? 'Update it' : 'Prepare with the new details';
@@ -93,7 +170,6 @@ export function affectedDocuments(changed: string[], level: Level, onFile: strin
   });
 }
 
-/** The fields of a pending change that count (the job columns and the documents' parties). */
 export const changedFields = (p: PendingAmendment) => Object.keys(p.changes);
 
 // ── the data ──
@@ -103,6 +179,23 @@ const toLocal = (v: { v?: { date?: string; time?: string } } | null, raw: string
   if (d) return `${d}T${v?.v?.time ?? '23:59'}`;
   return raw && /^\d{4}-\d{2}-\d{2}/.test(raw) ? raw.replace(' ', 'T').slice(0, 16) : null;
 };
+
+/** The zone cut-offs are written in: a stated offset, else the port of loading's, else the country's when every port we know there shares one. Null when unknown. */
+export async function resolveZone(tx: Tx, job: JobRow, note: string | null): Promise<{ zone: Zone | null; zoneNote: string | null }> {
+  const n = readTimeNote(note);
+  if (n.kind === 'offset') return { zone: { iana: null, offsetMinutes: n.offsetMinutes!, label: `UTC${n.offsetMinutes! >= 0 ? '+' : '−'}${Math.floor(Math.abs(n.offsetMinutes!) / 60)}${n.offsetMinutes! % 60 ? `:${String(Math.abs(n.offsetMinutes!) % 60).padStart(2, '0')}` : ''} (stated on the booking confirmation)`, source: 'booking confirmation' }, zoneNote: null };
+  if (n.kind === 'other') return { zone: null, zoneNote: `the booking confirmation gives its own time basis (“${note!.slice(0, 80)}”), which is not converted` };
+  if (job.origin_port) {
+    const place = (await loadPortIndex(tx)).resolve(job.origin_port);
+    const z = place?.code ? (await tx.query(`SELECT timezone FROM ref_unlocode WHERE code = $1`, [place.code])).rows[0]?.timezone as string | undefined : undefined;
+    if (z) return { zone: { iana: z, offsetMinutes: null, label: `${z} (${job.origin_port})`, source: 'port' }, zoneNote: null };
+  }
+  if (job.origin_country) {
+    const zs = (await tx.query(`SELECT DISTINCT timezone FROM ref_unlocode WHERE country = $1 AND timezone IS NOT NULL`, [job.origin_country])).rows.map((r) => r.timezone as string);
+    if (zs.length === 1) return { zone: { iana: zs[0]!, offsetMinutes: null, label: `${zs[0]} (one zone for every port we know in ${job.origin_country})`, source: 'country' }, zoneNote: null };
+  }
+  return { zone: null, zoneNote: `the time zone of ${job.origin_port ?? job.origin_country ?? 'the port of loading'} is not known, so its cut-off times cannot be placed` };
+}
 
 export async function gatherFacts(tx: Tx, job: JobRow): Promise<Facts> {
   const manual = ((job.details as Record<string, unknown> | null)?.cutoffs ?? null) as { si?: string; vgm?: string; cargo?: string } | null;
@@ -119,13 +212,14 @@ export async function gatherFacts(tx: Tx, job: JobRow): Promise<Facts> {
       cutoffs = { si: read('cutoffs.si'), vgm: read('cutoffs.vgm'), cargo: read('cutoffs.cargo'), source: rows.some((r) => r.path !== 'cutoffs.timezone_note') ? 'booking confirmation' : 'none', note: (get('cutoffs.timezone_note')?.value_raw as string | undefined) ?? null };
     }
   }
+  const { zone, zoneNote } = await resolveZone(tx, job, cutoffs.note);
   const decl = (await tx.query(`SELECT status FROM customs_declaration WHERE job_id = $1`, [job.id])).rows[0]?.status as string | undefined;
   const dept = job.current_department;
   const declarationFiled = ['submitted', 'inspection', 'duty_paid', 'released'].includes(decl ?? '') || ['transport', 'accounts'].includes(dept) || (dept === 'customs' && job.stage !== 'declaration_prep');
   const sailed = dept === 'operations' && ['in_transit', 'arrival_notice', 'delivery_order'].includes(job.stage);
   const blIssued = docs.includes('final_bill_of_lading') || sailed || ['customs', 'transport', 'accounts'].includes(dept);
   const ship = job.shipment_id ? (await tx.query(`SELECT booking_no, bl_no FROM shipment WHERE id = $1`, [job.shipment_id])).rows[0] : null;
-  return { cutoffs, blIssued, draftBl: docs.includes('draft_bill_of_lading'), vgmOnFile: docs.includes('vgm_declaration'), declarationFiled, docs, blNo: ship?.bl_no ?? null, bookingNo: ship?.booking_no ?? null };
+  return { cutoffs, zone, zoneNote, blIssued, draftBl: docs.includes('draft_bill_of_lading'), vgmOnFile: docs.includes('vgm_declaration'), declarationFiled, docs, blNo: ship?.bl_no ?? null, bookingNo: ship?.booking_no ?? null };
 }
 
 /** What we hold now, to show beside what the customer asks for: the parties on the documents (as read, or as an earlier late change was recorded). */
@@ -162,6 +256,7 @@ export function carrierMessage(job: JobRow, company: string, level: Level, p: Pe
     after_cutoff: 'We understand a cut-off for this booking has passed. Can you accept this change, tell us whether the vessel can still be made, and advise any charge?',
     bl_issued: 'The bill of lading has already been issued. Please tell us how to amend it, the amendment fee, and confirm that the manifest will be corrected.',
     declaration_filed: 'The bill of lading has been issued and the customs declaration filed. Please tell us how to amend the bill of lading, the amendment fee, and confirm the manifest will be corrected, so that we can amend the declaration to match.',
+    unknown: 'Please confirm where this booking stands (the cut-offs, and whether the bill of lading has been issued), whether this change can still be accepted, how, and any charge.',
   };
   return { subject: `[${job.reference}] Amendment request${ref ? `: ${ref}` : ''}`, body: `${head}\n${ask[level]}\n\nPlease reply keeping ${job.reference} in the subject.\n\nBest regards,\n${company}` };
 }
@@ -171,21 +266,34 @@ export function carrierMessage(job: JobRow, company: string, level: Level, p: Pe
 export interface LateView {
   level: Level; label: string; consequence: string; cost: string; why: string[];
   changes: PendingAmendment['changes']; documents: AffectedDocument[];
-  cutoffs: Cutoffs; next_cutoff: { name: string; at: string } | null; cutoff_list: Array<{ key: string; name: string; at: string; passed: boolean }>;
+  cutoffs: Cutoffs; zone: { label: string; source: string } | null; zone_note: string | null;
+  next_cutoff: { name: string; local: string; utc: string | null; confirmed: boolean } | null; cutoff_list: Placed[];
   carrier: { id: string; name: string; emails: string[] } | null; message_id: string | null;
   from: string; at: string; can_apply: boolean;
 }
 
 export async function computeLate(tx: Tx, job: JobRow, p: PendingAmendment, now: Date): Promise<Omit<LateView, 'message_id' | 'can_apply'>> {
   const facts = await gatherFacts(tx, job);
-  const { level, why } = levelFrom(facts, now);
-  const st = cutoffStatus(facts.cutoffs, now);
+  const { level, why, placed } = levelFrom(facts, now);
+  const st = cutoffStatus(placed);
   const carrier = await bookingPartner(tx, job);
   return {
     level, ...LEVELS[level], why, changes: p.changes, documents: affectedDocuments(changedFields(p), level, facts.docs), cutoffs: facts.cutoffs,
-    next_cutoff: st.next ? { name: st.next.name, at: st.next.at } : null, cutoff_list: st.all, carrier, from: p.from, at: p.at,
+    zone: facts.zone ? { label: facts.zone.label, source: facts.zone.source } : null, zone_note: facts.zoneNote,
+    next_cutoff: st.next ? { name: st.next.name, local: st.next.local, utc: st.next.utc, confirmed: !!st.next.utc } : null,
+    cutoff_list: placed, carrier, from: p.from, at: p.at,
   };
 }
+
+/** Where a job stands right now: the level, and the next cut-off as an instant when it can be placed. Used for routing and escalation. */
+export async function standing(tx: Tx, job: JobRow, now: Date): Promise<{ level: Level; why: string[]; nextCutoffAt: Date | null; unplaced: boolean }> {
+  const facts = await gatherFacts(tx, job);
+  const { level, why, placed } = levelFrom(facts, now);
+  const st = cutoffStatus(placed);
+  return { level, why, nextCutoffAt: st.next?.utc ? new Date(st.next.utc) : null, unplaced: st.unconfirmed.length > 0 || (st.next != null && !st.next.utc) };
+}
+
+const cut = (c: Placed | null) => (c ? `${c.name.toLowerCase()} ${c.local.replace('T', ' ')} local${c.utc ? ` (${c.utc.slice(0, 16).replace('T', ' ')} UTC)` : ' (time zone unknown: unconfirmed)'}` : '');
 
 /** Called when a proposal is made for a job past Sales: the carrier message is drafted and the timeline says what the change touches. */
 export async function proposeLate(tx: Tx, job: JobRow, p: PendingAmendment, now: Date): Promise<void> {
@@ -196,9 +304,10 @@ export async function proposeLate(tx: Tx, job: JobRow, p: PendingAmendment, now:
   const updated = await tx.query(`UPDATE job_message SET subject = $2, body = $3, to_addrs = $4, partner_id = $5 WHERE job_id = $1 AND kind = 'amendment_request' AND status = 'draft' RETURNING id`, [job.id, m.subject, m.body, carrier?.emails ?? [], carrier?.id ?? null]);
   if (!updated.rowCount) await tx.query(`INSERT INTO job_message (tenant_id, job_id, kind, partner_id, to_addrs, subject, body, created_by) VALUES (app_current_tenant(), $1, 'amendment_request', $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING`, [job.id, carrier?.id ?? null, carrier?.emails ?? [], m.subject, m.body, AUTOMATION.label]);
   const docs = v.documents.map((d) => d.label).join(', ');
+  const nextText = v.next_cutoff ? `Next cut-off: ${cut(cutoffStatus(v.cutoff_list).next)}.` : v.cutoffs.source === 'none' ? 'No cut-off is recorded.' : v.cutoff_list.some((c) => c.relation === 'unconfirmed') ? 'A cut-off is recorded but cannot be placed in time (unconfirmed).' : 'Every recorded cut-off has passed.';
   await addEvent(tx, job.id, {
     department: job.current_department, kind: 'amendment.late', actor: AUTOMATION.label,
-    summary: `LATE CHANGE (${v.label.toLowerCase()}): ${v.consequence} ${v.cost}.${v.why.length ? ` (${v.why.join('; ')}.)` : ''} Documents affected: ${docs || 'none identified'}. ${v.next_cutoff ? `Next cut-off: ${v.next_cutoff.name.toLowerCase()} ${v.next_cutoff.at.replace('T', ' ')}.` : v.cutoffs.source === 'none' ? 'No cut-off is recorded.' : 'Every recorded cut-off has passed.'} ${carrier ? `A request to ${carrier.name} is drafted: review it and send it.` : 'No carrier was found for this job: add the recipient to the drafted request.'} Nothing is changed until a person applies it.`,
+    summary: `LATE CHANGE (${v.label.toLowerCase()}): ${v.consequence} ${v.cost}.${v.why.length ? ` (${v.why.join('; ')}.)` : ''} Documents affected: ${docs || 'none identified'}. ${nextText} ${carrier ? `A request to ${carrier.name} is drafted: review it and send it.` : 'No carrier was found for this job: add the recipient to the drafted request.'} Nothing is changed until a person applies it.`,
     data: { level: v.level, documents: v.documents.map((d) => d.type) },
   });
 }
@@ -217,12 +326,12 @@ export async function lateAmendmentView(tx: Tx, actor: Actor, jobId: string, now
   return { ...v, changes, message_id: msg?.id ?? null, can_apply: true, job: { reference: job.reference, stage: job.stage, department: job.current_department } };
 }
 
-/** The carrier's cut-offs, entered by hand when the booking confirmation was not read (local times at the port of loading). Whoever holds the job. */
+/** The carrier's cut-offs, entered by hand when the booking confirmation was not read: local times at the port of loading. Whoever holds the job. */
 export async function setCutoffs(tx: Tx, actor: Actor, jobId: string, c: { si?: string | null; vgm?: string | null; cargo?: string | null }): Promise<void> {
   const job = await lockJob(tx, actor, jobId);
   const ok = (s: string | null | undefined) => s == null || s === '' || /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/.test(s);
   if (![c.si, c.vgm, c.cargo].every(ok)) throw new WorkflowError('invalid', 'Cut-offs look like 2026-12-04T14:00.');
   const value = { si: c.si || null, vgm: c.vgm || null, cargo: c.cargo || null, entered_by: actor.label, entered_at: new Date().toISOString() };
   await tx.query(`UPDATE job SET details = details || $2::jsonb, updated_at = now() WHERE id = $1`, [jobId, JSON.stringify({ cutoffs: value })]);
-  await addEvent(tx, jobId, { department: job.current_department, kind: 'job.cutoffs', actor: actor.label, summary: `Cut-offs recorded: ${(['si', 'vgm', 'cargo'] as const).filter((k) => value[k]).map((k) => `${CUTOFF_NAME[k].toLowerCase()} ${value[k]!.replace('T', ' ')}`).join('; ') || 'none'}.` });
+  await addEvent(tx, jobId, { department: job.current_department, kind: 'job.cutoffs', actor: actor.label, summary: `Cut-offs recorded (local at the port of loading): ${(['si', 'vgm', 'cargo'] as const).filter((k) => value[k]).map((k) => `${CUTOFF_NAME[k].toLowerCase()} ${value[k]!.replace('T', ' ')}`).join('; ') || 'none'}.` });
 }

@@ -288,7 +288,7 @@ describe('late changes and mail that needs a person, through the real routes', (
     expect((await P.get(`/jobs/${id}/late-amendment`)).body).toEqual({ proposal: null });
     expect((await inbound(mail({ subject: 'Re: Late goods', body: 'Please change the consignee on the bill of lading to Gulf Home Trading WLL.', from: cust, inReplyTo: [m.messageId!], references: [m.messageId!] })))).toMatchObject({ as: 'amendment' });
     const v = (await P.get(`/jobs/${id}/late-amendment`)).body;
-    expect(v.proposal).toMatchObject({ level: 'before_si', changes: { consignee_name: { to: 'Gulf Home Trading WLL' } } });
+    expect(v.proposal).toMatchObject({ level: 'unknown', changes: { consignee_name: { to: 'Gulf Home Trading WLL' } } });
     expect(v.can_work).toBe(true);
     expect(v.messages).toEqual([expect.objectContaining({ kind: 'amendment_request', status: 'draft' })]);
     expect((await S.get(`/jobs/${id}/late-amendment`)).status).toBe(404); // not Sales' job any more

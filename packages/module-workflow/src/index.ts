@@ -25,3 +25,4 @@ export * from './sales/forward.ts';
 export * from './sales/triage.ts';
 export * from './sales/late.ts';
 export * from './sales/amendment-types.ts';
+export * from './sales/late-routing.ts';

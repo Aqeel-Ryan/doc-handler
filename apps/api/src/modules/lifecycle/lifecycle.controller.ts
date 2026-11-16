@@ -126,12 +126,12 @@ export class LifecycleController {
     const me = this.person(req);
     return withTenant(this.deps.db, req.tenantId, async (tx) => {
       const rows = (await tx.query(
-        `SELECT n.id, n.kind, n.shipment_id, n.data, n.created_at, n.read_at,
+        `SELECT n.id, n.kind, n.shipment_id, n.job_id, n.data, n.created_at, n.read_at,
                 s.deleted_at IS NOT NULL AS still_deleted, s.deleted_by_user, s.deleted_by_role
          FROM user_alert n LEFT JOIN shipment s ON s.id = n.shipment_id
          WHERE n.user_id = $1 AND ($2 OR n.read_at IS NULL) ORDER BY n.created_at DESC LIMIT 500`, [me.userId, filter === 'all'])).rows;
       return rows.map((r) => ({
-        id: r.id, kind: r.kind, shipment_id: r.shipment_id, data: r.data, created_at: r.created_at, read_at: r.read_at,
+        id: r.id, kind: r.kind, shipment_id: r.shipment_id, job_id: r.job_id, data: r.data, created_at: r.created_at, read_at: r.read_at,
         can_restore: !!r.still_deleted && canRestoreDeleted({ userId: me.userId, role: me.role }, { byUserId: r.deleted_by_user, byRole: r.deleted_by_role }),
       }));
     });
