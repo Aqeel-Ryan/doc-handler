@@ -12,7 +12,7 @@ import { isForwardSubject, isReplySubject, readQuote, stripQuoted } from './quot
 import { parseForward } from './forward.ts';
 import { closeTriage, createTriage, loadOpenTriage, mightBeEnquiry } from './triage.ts';
 import { pauseForCancellation } from './pause.ts';
-import { recordIncomingPartnerReply, storeReplyAttachments, type AttachmentSink } from './partner-replies.ts';
+import { isHaulageFollowup, recordIncomingPartnerReply, storeReplyAttachments, type AttachmentSink } from './partner-replies.ts';
 import { createLateRequest, excerptOf, looksLikeLateChange } from './late-routing.ts';
 import { pendingAmendment } from './amendment-types.ts';
 import { AUTOMATION, closeSourcing, recordPartnerReply, startSourcing } from './sourcing.ts';
@@ -405,7 +405,8 @@ async function handleReply(
     return { kind: 'partner_reply', jobId: job.id, result: 'stale', compared: false };
   }
   if ((msg.kind === 'rfq' || msg.kind === 'truck_request' || msg.kind === 'quote_followup') && msg.partner_id) {
-    const haulage = msg.kind === 'truck_request';
+    // A reply to our follow-up belongs where the conversation started: a haulier's (Transport) or a freight partner's (Sales).
+    const haulage = msg.kind === 'truck_request' || (msg.kind === 'quote_followup' && isHaulageFollowup(msg, (await tx.query(`SELECT kind, partner_id FROM job_message WHERE job_id = $1 AND partner_id = $2`, [job.id, msg.partner_id])).rows));
     const keep = async (outcome: 'quote' | 'declined' | 'unread') => {
       const replyId = await recordIncomingPartnerReply(tx, job, { partnerId: msg.partner_id!, messageId: msg.id, purpose: haulage ? 'haulage' : 'freight', mailHash, from, subject: mail.subject, receivedAt: mail.date, body: mail.body, attachments: mail.attachmentNames ?? [], outcome });
       if (replyId && ctx.files && mail.attachmentFiles) {

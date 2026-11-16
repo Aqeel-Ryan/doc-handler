@@ -14,6 +14,10 @@ import type { MailText } from './ports.ts';
  * (a draft, sent by a person) when more conversation is needed before there is a quote, and use the quote in the comparison.
  */
 const BODY_CAP = 20_000;
+type Purpose = 'freight' | 'haulage';
+/** Freight replies belong to Sales, haulage replies to Transport: the department that asked is the one that sees and works them. */
+const deptOf = (p: Purpose) => (p === 'haulage' ? 'transport' : 'sales') as 'transport' | 'sales';
+const sees = (actor: Actor, p: Purpose) => visibleDepartments({ role: actor.role, functions: actor.functions }).includes(deptOf(p));
 
 export interface PartnerReplyRow {
   id: string; partner_id: string; partner_name: string; purpose: 'freight' | 'haulage'; from_addr: string | null; subject: string | null; received_at: string | null;
@@ -73,21 +77,20 @@ export async function storeReplyAttachments(tx: Tx, sink: AttachmentSink, job: J
 
 /** One kept attachment, for download: only for people who can see the job's Sales side (the same rule as the reply it came with). */
 export async function replyAttachment(tx: Tx, actor: Actor, jobId: string, replyId: string, attachmentId: string): Promise<{ filename: string; mime_type: string; object_key: string }> {
-  if (!visibleDepartments({ role: actor.role, functions: actor.functions }).includes('sales')) throw new WorkflowError('not_found', 'Not found.');
-  const a = (await tx.query(`SELECT filename, mime_type, object_key FROM partner_reply_attachment WHERE id = $1 AND reply_id = $2 AND job_id = $3`, [attachmentId, replyId, jobId])).rows[0];
-  if (!a) throw new WorkflowError('not_found', 'Not found.');
+  const a = (await tx.query(`SELECT a.filename, a.mime_type, a.object_key, r.purpose FROM partner_reply_attachment a JOIN partner_reply r ON r.id = a.reply_id WHERE a.id = $1 AND a.reply_id = $2 AND a.job_id = $3`, [attachmentId, replyId, jobId])).rows[0];
+  if (!a || !sees(actor, a.purpose)) throw new WorkflowError('not_found', 'Not found.');
   return a;
 }
 
 /** The partner replies on a job, newest first, with the quote read from each and the follow-ups we have drafted or sent. */
-export async function receivedReplies(tx: Tx, actor: Actor, jobId: string): Promise<PartnerReplyRow[]> {
+export async function receivedReplies(tx: Tx, actor: Actor, jobId: string, purpose: Purpose = 'freight'): Promise<PartnerReplyRow[]> {
   const found = (await tx.query(`SELECT current_department FROM job WHERE id = $1`, [jobId])).rows[0];
-  if (!found || !visibleDepartments({ role: actor.role, functions: actor.functions }).includes('sales')) throw new WorkflowError('not_found', 'Not found.');
+  if (!found || !sees(actor, purpose)) throw new WorkflowError('not_found', 'Not found.');
   const rows = (await tx.query(
     `SELECT r.id, r.partner_id, p.name AS partner_name, r.purpose, r.from_addr, r.subject, r.received_at, r.body, r.truncated, r.attachments, r.outcome, r.entered_by, r.message_id,
             q.id AS q_id, q.currency, q.unit_amount, q.unit, q.total_amount, q.transit_days, to_char(q.etd, 'YYYY-MM-DD') AS etd, to_char(q.valid_until, 'YYYY-MM-DD') AS valid_until, q.carrier, q.notes, q.confidence, q.status AS q_status
      FROM partner_reply r JOIN freight_partner p ON p.id = r.partner_id LEFT JOIN partner_quote q ON q.id = r.quote_id
-     WHERE r.job_id = $1 AND r.purpose = 'freight' ORDER BY r.received_at DESC NULLS LAST, r.created_at DESC`, [jobId])).rows;
+     WHERE r.job_id = $1 AND r.purpose = $2 ORDER BY r.received_at DESC NULLS LAST, r.created_at DESC`, [jobId, purpose])).rows;
   const fu = (await tx.query(`SELECT id, partner_id, status, subject, created_at FROM job_message WHERE job_id = $1 AND kind = 'quote_followup' AND status <> 'cancelled' ORDER BY created_at`, [jobId])).rows;
   const files = (await tx.query(`SELECT id, reply_id, filename, size_bytes FROM partner_reply_attachment WHERE job_id = $1 ORDER BY created_at, filename`, [jobId])).rows;
   return rows.map((r) => ({
@@ -103,15 +106,15 @@ export interface HandQuote { currency: string; unit_amount: number; unit: QuoteU
 /** A person reads the partner's email and enters the price: it becomes the partner's quote, marked as entered by hand (certain: a person read it). */
 export async function enterQuoteByHand(tx: Tx, actor: Actor, jobId: string, replyId: string, q: HandQuote): Promise<void> {
   const job = await lockJob(tx, actor, jobId);
-  if (job.current_department !== 'sales' || job.status !== 'open') throw new WorkflowError('conflict', 'This job is not with Sales.');
   const r = (await tx.query(`SELECT r.*, p.name AS partner_name FROM partner_reply r JOIN freight_partner p ON p.id = r.partner_id WHERE r.id = $1 AND r.job_id = $2 FOR UPDATE OF r`, [replyId, jobId])).rows[0];
-  if (!r || r.purpose !== 'freight') throw new WorkflowError('not_found', 'Not found.');
+  if (!r || !sees(actor, r.purpose)) throw new WorkflowError('not_found', 'Not found.');
+  if (job.current_department !== deptOf(r.purpose) || job.status !== 'open') throw new WorkflowError('conflict', `This job is not with ${r.purpose === 'haulage' ? 'Transport' : 'Sales'}.`);
   if (r.outcome === 'quote') throw new WorkflowError('conflict', 'A quote has already been read from this reply.');
   if (!/^[A-Za-z]{3}$/.test(q.currency) || !(q.unit_amount > 0)) throw new WorkflowError('invalid', 'Enter the currency (such as USD) and the price.');
   await recordPartnerReply(tx, job, { id: r.message_id, partner_id: r.partner_id, partner_name: r.partner_name }, {
     kind: 'quote', currency: q.currency.toUpperCase(), unit_amount: q.unit_amount, unit: q.unit, transit_days: q.transit_days ?? null, etd: q.etd ?? null, valid_until: q.valid_until ?? null,
     carrier: q.carrier ?? null, notes: [q.notes, `Entered by hand by ${actor.label}.`].filter(Boolean).join(' ').slice(0, 500), confidence: 'certain', read_by: actor.label,
-  }, r.mail_hash);
+  }, r.mail_hash, new Date(), { purpose: r.purpose });
   const quote = (await tx.query(`SELECT id FROM partner_quote WHERE job_id = $1 AND partner_id = $2 AND source_mail_hash = $3`, [jobId, r.partner_id, r.mail_hash])).rows[0];
   await tx.query(`UPDATE partner_reply SET outcome = 'quote', quote_id = $2, entered_by = $3 WHERE id = $1`, [replyId, quote?.id ?? null, actor.label]);
 }
@@ -119,9 +122,9 @@ export async function enterQuoteByHand(tx: Tx, actor: Actor, jobId: string, repl
 /** Answers a partner from the job: a draft in the same place as every other message (edit, then a person sends it). Their answer comes back and is read like the first reply. */
 export async function draftFollowup(tx: Tx, actor: Actor, jobId: string, replyId: string, text?: string): Promise<{ messageId: string }> {
   const job = await lockJob(tx, actor, jobId);
-  if (job.current_department !== 'sales' || job.status !== 'open') throw new WorkflowError('conflict', 'This job is not with Sales.');
   const r = (await tx.query(`SELECT r.*, p.name AS partner_name, p.emails FROM partner_reply r JOIN freight_partner p ON p.id = r.partner_id WHERE r.id = $1 AND r.job_id = $2`, [replyId, jobId])).rows[0];
-  if (!r || r.purpose !== 'freight') throw new WorkflowError('not_found', 'Not found.');
+  if (!r || !sees(actor, r.purpose)) throw new WorkflowError('not_found', 'Not found.');
+  if (job.current_department !== deptOf(r.purpose) || job.status !== 'open') throw new WorkflowError('conflict', `This job is not with ${r.purpose === 'haulage' ? 'Transport' : 'Sales'}.`);
   const open = (await tx.query(`SELECT id FROM job_message WHERE job_id = $1 AND partner_id = $2 AND kind = 'quote_followup' AND status = 'draft' LIMIT 1`, [jobId, r.partner_id])).rows[0];
   if (open) return { messageId: open.id };
   const company = await companyName(tx);
@@ -129,7 +132,7 @@ export async function draftFollowup(tx: Tx, actor: Actor, jobId: string, replyId
   const body = `Dear ${r.partner_name} team,\n\n${(text ?? '').trim() || 'Thank you for your reply on ' + job.reference + '. '}\n\nBest regards,\n${company}`;
   const to = r.from_addr ? [r.from_addr] : r.emails;
   const ins = await tx.query(`INSERT INTO job_message (tenant_id, job_id, kind, partner_id, to_addrs, subject, body, created_by) VALUES (app_current_tenant(), $1, 'quote_followup', $2, $3, $4, $5, $6) RETURNING id`, [jobId, r.partner_id, to, subject, body, actor.label]);
-  await addEvent(tx, jobId, { department: 'sales', kind: 'sourcing.followup_drafted', actor: actor.label, summary: `A reply to ${r.partner_name} is drafted. Write what you need to ask, review it and send it.` });
+  await addEvent(tx, jobId, { department: deptOf(r.purpose), kind: 'sourcing.followup_drafted', actor: actor.label, summary: `A reply to ${r.partner_name} is drafted. Write what you need to ask, review it and send it.` });
   return { messageId: ins.rows[0].id as string };
 }
 
@@ -180,14 +183,15 @@ export async function backfillPartnerReply(tx: Tx, t: MissingReply, mail: MailTe
  */
 export async function rereadReply(tx: Tx, actor: Actor, jobId: string, replyId: string, now = new Date()): Promise<{ result: 'unchanged' | 'quote_added' | 'quote_corrected' | 'nothing_read' }> {
   const job = await lockJob(tx, actor, jobId);
-  if (job.current_department !== 'sales' || job.status !== 'open') throw new WorkflowError('conflict', 'This job is not with Sales.');
   const r = (await tx.query(`SELECT r.*, p.name AS partner_name FROM partner_reply r JOIN freight_partner p ON p.id = r.partner_id WHERE r.id = $1 AND r.job_id = $2 FOR UPDATE OF r`, [replyId, jobId])).rows[0];
-  if (!r || r.purpose !== 'freight') throw new WorkflowError('not_found', 'Not found.');
+  if (!r || !sees(actor, r.purpose)) throw new WorkflowError('not_found', 'Not found.');
+  const haul = r.purpose === 'haulage';
+  if (job.current_department !== deptOf(r.purpose) || job.status !== 'open') throw new WorkflowError('conflict', `This job is not with ${haul ? 'Transport' : 'Sales'}.`);
   if (r.entered_by) throw new WorkflowError('conflict', 'This price was entered by a person: it is not read again.');
-  const read = heuristicQuote({ subject: r.subject ?? '', body: r.body }, now, { container_type: job.container_type, mode: job.mode });
+  const read = heuristicQuote({ subject: r.subject ?? '', body: r.body }, now, { container_type: haul ? null : job.container_type, mode: haul ? null : job.mode });
   if (read?.kind !== 'quote') return { result: 'nothing_read' };
   if (!r.quote_id) {
-    await recordPartnerReply(tx, job, { id: r.message_id, partner_id: r.partner_id, partner_name: r.partner_name }, read, r.mail_hash, now);
+    await recordPartnerReply(tx, job, { id: r.message_id, partner_id: r.partner_id, partner_name: r.partner_name }, read, r.mail_hash, now, { purpose: r.purpose });
     const q = (await tx.query(`SELECT id FROM partner_quote WHERE job_id = $1 AND partner_id = $2 AND source_mail_hash = $3`, [jobId, r.partner_id, r.mail_hash])).rows[0];
     await tx.query(`UPDATE partner_reply SET outcome = 'quote', quote_id = $2 WHERE id = $1`, [replyId, q?.id ?? null]);
     return { result: 'quote_added' };
@@ -199,8 +203,15 @@ export async function rereadReply(tx: Tx, actor: Actor, jobId: string, replyId: 
     [r.quote_id, read.currency, read.unit_amount, read.unit, total, read.transit_days, read.etd, read.valid_until, read.carrier, read.notes, read.confidence]);
   const unit = (u: string) => (u === 'per_cbm' ? 'per cbm' : u === 'per_container' ? 'per container' : 'in total');
   await addEvent(tx, jobId, {
-    department: 'sales', kind: 'sourcing.quote_corrected', actor: actor.label,
+    department: deptOf(r.purpose), kind: 'sourcing.quote_corrected', actor: actor.label,
     summary: `The quote from ${r.partner_name} was read again and CORRECTED: it was ${old.currency.trim()} ${Number(old.unit_amount)} ${unit(old.unit)} (${Number(old.total_amount)} for this job); it is ${read.currency} ${read.unit_amount} ${unit(read.unit)} (${total} for this job).${old.status === 'selected' ? ' This is the CHOSEN quote: check the quotation to the customer, it may be built on the old figure.' : ''}`,
   });
   return { result: 'quote_corrected' };
+}
+
+/** Is this follow-up part of a HAULAGE conversation (Transport's) rather than a freight one (Sales')? The partner was asked for a truck on this job and not for a freight rate. */
+export function isHaulageFollowup(m: { kind: string; partner_id: string | null }, all: Array<{ kind: string; partner_id: string | null }>): boolean {
+  if (m.kind !== 'quote_followup' || !m.partner_id) return false;
+  const kinds = new Set(all.filter((x) => x.partner_id === m.partner_id).map((x) => x.kind));
+  return kinds.has('truck_request') && !kinds.has('rfq');
 }

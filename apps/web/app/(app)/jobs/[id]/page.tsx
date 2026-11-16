@@ -28,7 +28,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
   // Prices and margins are Sales' alone: the API answers 404 to anyone outside Sales, so the panel simply is not there.
   const sales = await api<SalesViewData>(`/jobs/${id}/sales`).catch(() => null);
   // The shipment file (Operations, Customs; a summary for Sales) and the HS code / duty (whoever can see the job) come from the departments that own them.
-  const [file, customs, declaration, transport, accounts, late, d, lateReqs, replies] = await Promise.all([
+  const [file, customs, declaration, transport, accounts, late, d, lateReqs, replies, haulReplies] = await Promise.all([
     api<FileViewData>(`/jobs/${id}/file`).catch(() => null),
     api<CustomsViewData>(`/jobs/${id}/customs`).catch(() => null),
     api<DeclarationViewData>(`/jobs/${id}/declaration`).catch(() => null),
@@ -38,6 +38,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
     t(),
     api<LateRequestData[]>(`/jobs/${id}/late-requests`).catch(() => [] as LateRequestData[]),
     api<ReceivedReply[]>(`/jobs/${id}/received-quotes`).catch(() => [] as ReceivedReply[]),
+    api<ReceivedReply[]>(`/jobs/${id}/received-quotes?purpose=haulage`).catch(() => [] as ReceivedReply[]),
   ]);
   const me = await getMe();
   const info = catalogue.find((c) => c.department === job.current_department)!;
@@ -57,7 +58,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
           {sales && <SalesPanel jobId={job.id} v={sales} replies={replies} />}
           {declaration && (declaration.declaration || job.current_department === 'customs') && <DeclarationPanel jobId={job.id} v={declaration} />}
           {accounts && (accounts.ledger.charges.length > 0 || job.current_department === 'accounts') && <AccountsPanel jobId={job.id} v={accounts} />}
-          {transport && (transport.order || job.current_department === 'transport') && <TransportPanel jobId={job.id} v={transport} />}
+          {transport && (transport.order || job.current_department === 'transport') && <TransportPanel jobId={job.id} v={transport} replies={haulReplies} />}
           {file && <FilePanel jobId={job.id} f={file} />}
           {customs && (customs.hs_code || customs.hs_flag || customs.can_set || customs.can_flag || ['customs', 'accounts'].includes(job.current_department)) && <CustomsPanel jobId={job.id} c={customs} d={d} />}
           <Card className="card-pad">

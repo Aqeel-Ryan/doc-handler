@@ -1,4 +1,5 @@
 import { mayWorkIn, visibleDepartments } from '@marsa/access';
+import { isHaulageFollowup } from './partner-replies.ts';
 import type { Tx } from '@marsa/db';
 import { jobRow, WorkflowError, type Actor, type JobRow } from '../jobs.ts';
 import { jobMessages, latestCustomerQuote, type CustomerQuoteRow, type JobMessageRow } from './customer.ts';
@@ -35,7 +36,7 @@ export async function salesView(tx: Tx, actor: Actor, jobId: string, now = new D
   if (!found || !visibleDepartments({ role: actor.role, functions: actor.functions }).includes('sales')) throw new WorkflowError('not_found', 'Not found.');
   const job = jobRow(found);
   const [settings, allMessages, customerQuote, rank] = [await salesSettings(tx), await jobMessages(tx, jobId), await latestCustomerQuote(tx, jobId), await rankFor(tx, job, now)];
-  const messages = allMessages.filter((m) => ['rfq', 'customer_quote', 'booking_confirmation', 'enquiry_clarification', 'status_update', 'quote_followup'].includes(m.kind)); // the Operations messages are Operations'
+  const messages = allMessages.filter((m) => ['rfq', 'customer_quote', 'booking_confirmation', 'enquiry_clarification', 'status_update', 'quote_followup'].includes(m.kind) && !isHaulageFollowup(m, allMessages)); // the Operations messages are Operations'
   const drafted = new Set(messages.filter((m) => m.kind === 'rfq').map((m) => m.partner_id));
   const onRoute = job.current_department === 'sales' && !job.selected_quote_id ? (await matchPartners(tx, job)).filter((p) => !drafted.has(p.id)).map((p) => p.name) : [];
   return {

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { Db } from '@marsa/db';
+import { withTenant, type Db } from '@marsa/db';
+import { handleInboundMail, hashId } from '@marsa/module-workflow';
 import { Client, newTenant, newUser, setupDb, startApi, testDeps } from './helpers.ts';
 
 /** Transport through the real routes: the haulier directory, the delivery order, and who may touch them. */
@@ -58,5 +59,27 @@ describe('the delivery order', () => {
     expect((await R.post(`/jobs/${jobId}/transport/left`)).status).toBe(409); // not booked
     expect((await R.post(`/jobs/${jobId}/transport/appointment`, { at: '2026-12-01T06:00:00Z' })).status).toBe(409);
     expect((await R.post(`/jobs/${jobId}/transport/empty-returned`)).status).toBe(409);
+  });
+
+  it('RECEIVED HAULAGE PRICES: a haulier’s reply is kept for Transport (not Sales): read it, enter the price by hand, answer from the job', async () => {
+    const tr = (await R.get(`/jobs/${jobId}/transport`)).body.messages.find((m: { kind: string }) => m.kind === 'truck_request') as { id: string };
+    const rfc = `<truck-${run}@marsa.test>`;
+    await withTenant(db, T, (tx) => tx.query(`UPDATE job_message SET status = 'sent', sent_at = now(), rfc_message_id = $2, rfc_message_id_hash = $3 WHERE id = $1`, [tr.id, rfc, hashId(rfc)]));
+    const user = await withTenant(db, T, async (tx) => (await tx.query(`SELECT id, email FROM app_user WHERE department = 'transport' LIMIT 1`)).rows[0]);
+    const out = await handleInboundMail(db, T, { messageId: `<haul-${run}@alsafa.example>`, from: `dispatch@alsafa${run}.example`, to: [user.email], subject: 'Re: Truck request', body: 'We can do it. Call me for the price.', date: new Date(), inReplyTo: [rfc], references: [rfc] },
+      { reader: null, now: new Date(), mailbox: { address: user.email, userId: user.id } });
+    expect(out).toMatchObject({ kind: 'partner_reply', result: 'unreadable' });
+    const url = `/jobs/${jobId}/received-quotes?purpose=haulage`;
+    const list = (await R.get(url)).body as Array<{ id: string; partner_name: string; outcome: string; body: string }>;
+    expect(list).toEqual([expect.objectContaining({ partner_name: 'Al Safa', outcome: 'unread', body: 'We can do it. Call me for the price.' })]);
+    expect((await S.get(url)).status).toBe(404); // haulage prices are Transport's
+    expect((await S.get(`/jobs/${jobId}/received-quotes`)).body).toEqual([]); // and never listed among the freight quotes
+    expect((await S.post(`/jobs/${jobId}/replies/${list[0]!.id}/quote`, { currency: 'QAR', unit_amount: 900, unit: 'lump_sum' })).status).toBe(404);
+    const fu = (await R.post(`/jobs/${jobId}/replies/${list[0]!.id}/followup`, { text: 'Can you send the price in writing?' })).body as { messageId: string };
+    expect((await R.get(`/jobs/${jobId}/transport`)).body.messages.find((m: { id: string }) => m.id === fu.messageId)).toMatchObject({ kind: 'quote_followup', status: 'draft' });
+    expect((await R.post(`/jobs/${jobId}/replies/${list[0]!.id}/quote`, { currency: 'QAR', unit_amount: 900, unit: 'lump_sum' })).status).toBe(200);
+    const v = (await R.get(`/jobs/${jobId}/transport`)).body;
+    expect(v.quotes).toEqual([expect.objectContaining({ partner_name: 'Al Safa', unit_amount: 900, currency: 'QAR' })]);
+    expect(((await R.get(url)).body as Array<{ outcome: string; quote: { unit_amount: number } }>)[0]).toMatchObject({ outcome: 'quote', quote: { unit_amount: 900 } });
   });
 });

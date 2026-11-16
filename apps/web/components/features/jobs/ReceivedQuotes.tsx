@@ -15,8 +15,9 @@ const fmt = (n: number, c: string) => `${c} ${n.toLocaleString('en-US', { minimu
 type Call = (key: string, path: string, body?: unknown, method?: string) => Promise<unknown>;
 
 /** The partners' answers to our rate requests: what was read from each, their own email to read, a way to enter the price when none was read, and a way to answer them. */
-export function ReceivedQuotes({ jobId, replies, canWork, canChoose, selectedId, call, busy, drafts, zone }: {
+export function ReceivedQuotes({ jobId, replies, canWork, canChoose, selectedId, call, busy, drafts, zone, title = 'Received quotes', who = 'partner', selectPath }: {
   jobId: string; replies: ReceivedReply[]; canWork: boolean; canChoose: boolean; selectedId: string | null; call: Call; busy: string | null; drafts: ReactNode; zone: string;
+  title?: string; who?: string; selectPath?: (quoteId: string) => string;
 }) {
   const [reading, setReading] = useState<string | null>(null);
   const [replying, setReplying] = useState<string | null>(null);
@@ -33,8 +34,8 @@ export function ReceivedQuotes({ jobId, replies, canWork, canChoose, selectedId,
   };
   return (
     <Card className="card-pad" id="received-quotes">
-      <h2 className="card-title" style={{ marginBlockEnd: 8 }}>Received quotes</h2>
-      <p className="secondary" style={{ marginBlockStart: 0 }}>What each partner answered, newest first. Open the email to read it, answer the partner if you need more before you can decide, or use the quote.</p>
+      <h2 className="card-title" style={{ marginBlockEnd: 8 }}>{title}</h2>
+      <p className="secondary" style={{ marginBlockStart: 0 }}>What each {who} answered, newest first. Open the email to read it, answer them if you need more before you can decide, or use the quote.</p>
       <div className="stack">
         {replies.map((r) => (
           <div key={r.id} className="received-reply">
@@ -61,7 +62,7 @@ export function ReceivedQuotes({ jobId, replies, canWork, canChoose, selectedId,
               {canWork && <button className="button" onClick={() => { setReplying(replying === r.id ? null : r.id); setEntering(null); }}>Reply to {r.partner_name}</button>}
               {canWork && !r.entered_by && r.outcome !== 'declined' && <button className="button" disabled={!!busy} onClick={() => call(`rr-${r.id}`, `/jobs/${jobId}/replies/${r.id}/reread`)}>Read again</button>}
               {canWork && r.outcome === 'unread' && <button className="button" onClick={() => { setEntering(entering === r.id ? null : r.id); setReplying(null); }}>Enter the price</button>}
-              {canWork && r.quote && (r.quote.id === selectedId ? <StatusPill tone="ok">Chosen</StatusPill> : canChoose && <button className="button primary" disabled={!!busy} onClick={() => call(`sel-${r.quote!.id}`, `/jobs/${jobId}/quotes/${r.quote!.id}/select`)}>Use this quote</button>)}
+              {canWork && r.quote && (r.quote.id === selectedId ? <StatusPill tone="ok">Chosen</StatusPill> : canChoose && <button className="button primary" disabled={!!busy} onClick={() => call(`sel-${r.quote!.id}`, selectPath ? selectPath(r.quote!.id) : `/jobs/${jobId}/quotes/${r.quote!.id}/select`)}>Use this quote</button>)}
             </div>
             {reading === r.id && (
               <div className="mail-view">

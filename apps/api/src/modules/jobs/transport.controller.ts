@@ -6,6 +6,7 @@ import type { Deps } from '@marsa/module-consistency';
 import {
   bookHaulier, closeHaulage, getJob, getOrder, HAULIER_TEMPLATE_CSV, importHauliers, jobMessages, jobRow, listHauliers, parseHaulierCsv, rankFor, recordAppointment, recordDelivered,
   recordEmptyReturned, recordTruckLeft, selectHaulage, setDeliveryDetails, WorkflowError, type JobRow,
+  isHaulageFollowup,
 } from '@marsa/module-workflow';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { messagesOnly, parse, workflowHttpError } from '../../common/http.ts';
@@ -70,7 +71,8 @@ export class TransportController {
     const data = await withTenant(this.deps.db, req.tenantId, async (tx) => {
       const order = await getOrder(tx, id);
       const rank = order ? await rankFor(tx, jobRow({ ...(job as unknown as JobRow), ready_date: null, required_by: null }), now, 'haulage') : null;
-      const messages = (await jobMessages(tx, id)).filter((m) => TRANSPORT_KINDS.includes(m.kind));
+      const allMessages = await jobMessages(tx, id);
+      const messages = allMessages.filter((m) => TRANSPORT_KINDS.includes(m.kind) || isHaulageFollowup(m, allMessages)); // our replies to a haulier are Transport's
       return { order, rank, messages };
     });
     const sending = await sendingInfo(this.deps.db, req.tenantId, actor.userId);

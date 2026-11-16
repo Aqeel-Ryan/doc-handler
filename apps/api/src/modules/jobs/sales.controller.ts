@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, ForbiddenException, Get, Header, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Req, Res } from '@nestjs/common';
+import { Body, Controller, Delete, ForbiddenException, Get, Header, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query, Req, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { z } from 'zod';
 import { withTenant } from '@marsa/db';
@@ -181,9 +181,9 @@ export class SalesController {
   /** The partners' replies on this job: what was extracted, their own words, and what we have drafted back. */
   @Need('job.view')
   @Get('jobs/:id/received-quotes')
-  async received(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
+  async received(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Query('purpose') purpose?: string) {
     const actor = workflowActor(req);
-    return this.run(req, (tx) => receivedReplies(tx, actor, id));
+    return this.run(req, (tx) => receivedReplies(tx, actor, id, purpose === 'haulage' ? 'haulage' : 'freight'));
   }
 
   /** The partner's own file (their rate sheet), as they sent it. Downloaded, never shown inline: it is a file from outside. */
