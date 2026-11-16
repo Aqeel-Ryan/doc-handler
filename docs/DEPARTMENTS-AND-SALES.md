@@ -235,3 +235,11 @@ Only a plain, unconditional yes is "accepted" (it moves the job on by itself). "
 - A customer's mail on a job: "wrong…", "should be…", "add 2 more pallets", "hold the cargo", "need it earlier" are changes; "Vessel delayed?" is a question, not a change.
 - The carrier's answer to a late change: "we regret…" alone is not a refusal; a condition (LOI, original B/Ls returned, the shipper's written confirmation) makes it "not agreed yet" and is listed.
 - Dates: "4-Dec-2026", "4 Dec 26", "26/11", "end Nov". Amounts: "1'850". "Friday" and "wk 49" are not guessed.
+
+### Comparison by Incoterm, options, rate basis, and the live model (migration 0044)
+
+- **Compared price follows the job's Incoterm**: EXW = origin + freight + destination; FOB/FCA/FAS = freight + destination; CFR/CIF/CPT/CIP = destination only; any other or no Incoterm = freight only (said on screen). A quote that does not price a needed part is **INCOMPLETE**: never eligible, never suggested, shown after the complete ones with what is missing. A price a person entered by hand is taken as the whole compared price. The customer quotation's cost is still the freight total of the chosen quote (not the compared price): a decision still open.
+- **Several priced options in one mail**: none is taken and nothing is suggested. The reply is kept with its options; a person chooses one ("Use this option") or enters the price.
+- **Rate basis** is shown as the partner wrote it ("per W/M", "per 40HC", "per trip").
+- **Live model**: the enquiry schema must stay within the API's limit of 16 optional fields (a unit test counts them). A model call that FAILS is logged and is never treated as "not an enquiry": the mail is judged as if there were no model.
+- `pnpm report:auto-answers` lists quotations accepted or declined by the automation with the customer's words re-fetched from the mailbox. `pnpm eval:unseen <folder>` runs an unseen mail set (rules and live) against fixture jobs and scores it.
