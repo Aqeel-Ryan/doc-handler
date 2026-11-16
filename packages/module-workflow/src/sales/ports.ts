@@ -28,6 +28,8 @@ export interface MailText {
   attachmentsText?: () => Promise<string>;
   /** The file names of the attachments (cheap: no reading), to tell a document submission from a question. */
   attachmentNames?: string[];
+  /** The attached files themselves (not inline images), for the one case they are kept: a partner's reply to a rate request. */
+  attachmentFiles?: () => Array<{ filename: string; mimeType: string; bytes: Uint8Array }>;
   /** The sender's address failed SPF / DKIM / DMARC, or a Reply-To points somewhere else: not trusted to change a job. */
   senderUnverified?: boolean;
   /** Why: "authentication failed" or "Reply-To is another address". */

@@ -12,7 +12,7 @@ import { isForwardSubject, isReplySubject, readQuote, stripQuoted } from './quot
 import { parseForward } from './forward.ts';
 import { closeTriage, createTriage, loadOpenTriage, mightBeEnquiry } from './triage.ts';
 import { pauseForCancellation } from './pause.ts';
-import { recordIncomingPartnerReply } from './partner-replies.ts';
+import { recordIncomingPartnerReply, storeReplyAttachments, type AttachmentSink } from './partner-replies.ts';
 import { createLateRequest, excerptOf, looksLikeLateChange } from './late-routing.ts';
 import { pendingAmendment } from './amendment-types.ts';
 import { AUTOMATION, closeSourcing, recordPartnerReply, startSourcing } from './sourcing.ts';
@@ -46,6 +46,8 @@ export interface InboundContext {
   now: Date;
   /** The address of the mailbox that received it, and the person it belongs to. */
   mailbox: { address: string; userId: string };
+  /** Where a partner's attached rate sheet is kept, and the scanner it passes first. Absent: attachments are not kept (names only). */
+  files?: AttachmentSink;
 }
 
 /** Same as @marsa/mail hashMessageId (a test pins them together). */
@@ -404,7 +406,13 @@ async function handleReply(
   }
   if ((msg.kind === 'rfq' || msg.kind === 'truck_request' || msg.kind === 'quote_followup') && msg.partner_id) {
     const haulage = msg.kind === 'truck_request';
-    const keep = (outcome: 'quote' | 'declined' | 'unread') => recordIncomingPartnerReply(tx, job, { partnerId: msg.partner_id!, messageId: msg.id, purpose: haulage ? 'haulage' : 'freight', mailHash, from, subject: mail.subject, receivedAt: mail.date, body: mail.body, attachments: mail.attachmentNames ?? [], outcome });
+    const keep = async (outcome: 'quote' | 'declined' | 'unread') => {
+      const replyId = await recordIncomingPartnerReply(tx, job, { partnerId: msg.partner_id!, messageId: msg.id, purpose: haulage ? 'haulage' : 'freight', mailHash, from, subject: mail.subject, receivedAt: mail.date, body: mail.body, attachments: mail.attachmentNames ?? [], outcome });
+      if (replyId && ctx.files && mail.attachmentFiles) {
+        const r = await storeReplyAttachments(tx, ctx.files, job, replyId, mail.attachmentFiles());
+        if (r.refused.length) await addEvent(tx, job.id, { department: haulage ? 'transport' : 'sales', kind: 'sourcing.attachment_refused', actor: AUTOMATION.label, summary: `${msg.partner_name ?? 'The partner'} attached ${r.refused.map((x) => `${x.filename} (${x.why})`).join(', ')}: not kept. Open the original email if you need it.` });
+      }
+    };
     const dept = haulage ? 'transport' : 'sales';
     // A partner often sends the rate as a sheet: read the attachment too, for the container type we asked about.
     const attachments = await mail.attachmentsText?.().catch(() => '') ?? '';

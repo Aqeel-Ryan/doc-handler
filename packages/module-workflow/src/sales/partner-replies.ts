@@ -1,5 +1,7 @@
 import { visibleDepartments } from '@marsa/access';
+import { createHash } from 'node:crypto';
 import type { Tx } from '@marsa/db';
+import type { MalwareScanner, ObjectStore } from '@marsa/kernel';
 import { addEvent, jobRow, lockJob, WorkflowError, type Actor, type JobRow } from '../jobs.ts';
 import { recordPartnerReply } from './sourcing.ts';
 import { companyName } from './sourcing.ts';
@@ -14,7 +16,7 @@ const BODY_CAP = 20_000;
 
 export interface PartnerReplyRow {
   id: string; partner_id: string; partner_name: string; purpose: 'freight' | 'haulage'; from_addr: string | null; subject: string | null; received_at: string | null;
-  body: string; truncated: boolean; attachments: string[]; outcome: 'quote' | 'declined' | 'unread'; entered_by: string | null; message_id: string | null;
+  body: string; truncated: boolean; attachments: string[]; files: Array<{ id: string; filename: string; size_bytes: number }>; outcome: 'quote' | 'declined' | 'unread'; entered_by: string | null; message_id: string | null;
   quote: null | { id: string; currency: string; unit_amount: number; unit: string; total_amount: number; transit_days: number | null; etd: string | null; valid_until: string | null; carrier: string | null; notes: string | null; confidence: string; status: string };
   followups: Array<{ id: string; status: string; subject: string; created_at: string }>;
 }
@@ -22,13 +24,58 @@ export interface PartnerReplyRow {
 export async function recordIncomingPartnerReply(tx: Tx, job: JobRow, r: {
   partnerId: string; messageId: string; purpose: 'freight' | 'haulage'; mailHash: string; from: string | null; subject: string; receivedAt: Date | null; body: string; attachments: string[];
   outcome: 'quote' | 'declined' | 'unread';
-}): Promise<void> {
+}): Promise<string | null> {
   const text = stripQuoted(r.body);
   const quote = r.outcome === 'quote' ? (await tx.query(`SELECT id FROM partner_quote WHERE job_id = $1 AND partner_id = $2 AND source_mail_hash = $3`, [job.id, r.partnerId, r.mailHash])).rows[0] : null;
-  await tx.query(
+  const ins = await tx.query(
     `INSERT INTO partner_reply (tenant_id, job_id, partner_id, message_id, purpose, mail_hash, from_addr, subject, received_at, body, attachments, outcome, quote_id, truncated)
-     VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) ON CONFLICT DO NOTHING`,
+     VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) ON CONFLICT DO NOTHING RETURNING id`,
     [job.id, r.partnerId, r.messageId, r.purpose, r.mailHash, r.from, (r.subject ?? '').slice(0, 300), r.receivedAt, text.slice(0, BODY_CAP), r.attachments.slice(0, 20), r.outcome, quote?.id ?? null, text.length > BODY_CAP]);
+  return (ins.rows[0]?.id as string | undefined) ?? null;
+}
+
+// ── the files a partner attaches (their rate sheet) ──
+
+export interface AttachmentSink { store: Pick<ObjectStore, 'put'>; scanner: MalwareScanner }
+export const ATTACHMENT_LIMITS = { files: 10, bytes: 20 * 1024 * 1024 } as const;
+const KEPT_TYPES = /\.(pdf|png|jpe?g|tiff?|xlsx?|docx?|csv)$/i;
+const NOT_A_DOCUMENT = /^(image\d*|logo|signature|outlook-|~wrd)/i;
+
+/** The object key of a kept attachment: under this company and this reply only, so it is never shared and goes when the company's records go. */
+export const attachmentKey = (tenantId: string, replyId: string, id: string) => `partner-replies/${tenantId}/${replyId}/${id}`;
+
+/**
+ * Keeps the ORIGINAL files of a partner's reply (not just the price read from them), after a malware scan. Signature images and logos are not
+ * documents; a file that is too big, of another type, or that fails the scan is refused and named, never stored.
+ */
+export async function storeReplyAttachments(tx: Tx, sink: AttachmentSink, job: JobRow, replyId: string, files: Array<{ filename: string; mimeType: string; bytes: Uint8Array }>): Promise<{ stored: number; refused: Array<{ filename: string; why: string }> }> {
+  const tenantId = (await tx.query(`SELECT app_current_tenant() AS t`)).rows[0].t as string;
+  const refused: Array<{ filename: string; why: string }> = [];
+  let stored = 0;
+  for (const f of files.filter((x) => !NOT_A_DOCUMENT.test(x.filename))) {
+    const name = f.filename.replace(/[\\/\x00-\x1f]/g, '_').slice(0, 300) || 'attachment';
+    if (!KEPT_TYPES.test(name)) { refused.push({ filename: name, why: 'not a document type we keep' }); continue; }
+    if (stored >= ATTACHMENT_LIMITS.files) { refused.push({ filename: name, why: `more than ${ATTACHMENT_LIMITS.files} files` }); continue; }
+    if (f.bytes.byteLength > ATTACHMENT_LIMITS.bytes) { refused.push({ filename: name, why: 'larger than 20 MB' }); continue; }
+    const scan = await sink.scanner.scan(f.bytes);
+    if (!scan.clean) { refused.push({ filename: name, why: 'failed the malware scan' }); continue; }
+    const id = (await tx.query(`SELECT gen_random_uuid() AS id`)).rows[0].id as string;
+    const key = attachmentKey(tenantId, replyId, id);
+    await sink.store.put(key, f.bytes, f.mimeType || 'application/octet-stream');
+    await tx.query(
+      `INSERT INTO partner_reply_attachment (id, tenant_id, reply_id, job_id, filename, mime_type, size_bytes, sha256, object_key, scan) VALUES ($1, app_current_tenant(), $2, $3, $4, $5, $6, $7, $8, $9)`,
+      [id, replyId, job.id, name, f.mimeType || 'application/octet-stream', f.bytes.byteLength, createHash('sha256').update(f.bytes).digest('hex'), key, scan.result]);
+    stored++;
+  }
+  return { stored, refused };
+}
+
+/** One kept attachment, for download: only for people who can see the job's Sales side (the same rule as the reply it came with). */
+export async function replyAttachment(tx: Tx, actor: Actor, jobId: string, replyId: string, attachmentId: string): Promise<{ filename: string; mime_type: string; object_key: string }> {
+  if (!visibleDepartments({ role: actor.role, functions: actor.functions }).includes('sales')) throw new WorkflowError('not_found', 'Not found.');
+  const a = (await tx.query(`SELECT filename, mime_type, object_key FROM partner_reply_attachment WHERE id = $1 AND reply_id = $2 AND job_id = $3`, [attachmentId, replyId, jobId])).rows[0];
+  if (!a) throw new WorkflowError('not_found', 'Not found.');
+  return a;
 }
 
 /** The partner replies on a job, newest first, with the quote read from each and the follow-ups we have drafted or sent. */
@@ -41,7 +88,9 @@ export async function receivedReplies(tx: Tx, actor: Actor, jobId: string): Prom
      FROM partner_reply r JOIN freight_partner p ON p.id = r.partner_id LEFT JOIN partner_quote q ON q.id = r.quote_id
      WHERE r.job_id = $1 AND r.purpose = 'freight' ORDER BY r.received_at DESC NULLS LAST, r.created_at DESC`, [jobId])).rows;
   const fu = (await tx.query(`SELECT id, partner_id, status, subject, created_at FROM job_message WHERE job_id = $1 AND kind = 'quote_followup' AND status <> 'cancelled' ORDER BY created_at`, [jobId])).rows;
+  const files = (await tx.query(`SELECT id, reply_id, filename, size_bytes FROM partner_reply_attachment WHERE job_id = $1 ORDER BY created_at, filename`, [jobId])).rows;
   return rows.map((r) => ({
+    files: files.filter((f) => f.reply_id === r.id).map((f) => ({ id: f.id, filename: f.filename, size_bytes: Number(f.size_bytes) })),
     id: r.id, partner_id: r.partner_id, partner_name: r.partner_name, purpose: r.purpose, from_addr: r.from_addr, subject: r.subject, received_at: r.received_at, body: r.body, truncated: r.truncated, attachments: r.attachments, outcome: r.outcome, entered_by: r.entered_by, message_id: r.message_id,
     quote: r.q_id ? { id: r.q_id, currency: r.currency.trim(), unit_amount: Number(r.unit_amount), unit: r.unit, total_amount: Number(r.total_amount), transit_days: r.transit_days, etd: r.etd, valid_until: r.valid_until, carrier: r.carrier, notes: r.notes, confidence: r.confidence, status: r.q_status } : null,
     followups: fu.filter((f) => f.partner_id === r.partner_id).map((f) => ({ id: f.id, status: f.status, subject: f.subject, created_at: f.created_at })),

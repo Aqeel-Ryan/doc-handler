@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createOperator } from '@marsa/access';
 import { createPool, purgeTenantData, withTenant, type Db } from '@marsa/db';
+import { MemoryObjectStore } from '@marsa/platform';
 import { Client, PASSWORD, setupDb, startApi, testDeps } from './helpers.ts';
 
 /** Leaving a company, an Owner closing it, and the platform operator (the app owner), through the real routes. */
@@ -200,6 +201,17 @@ describe('the retention purge', () => {
     const dept = (await owner.get('/company/departments')).body.departments[0].id as string;
     const staff = await addPerson(owner, 'staff');
     await owner.post('/team/invites', { email: `pending.${uniq()}@life.test`, role: 'staff', department_id: dept });
+    // A partner's reply with its rate sheet kept in object storage: it must go with the company.
+    await owner.post('/partners/import', { csv: `partner,email,origin_country,destination_country\nPurge Partner,rates@purge${uniq()}.example,KR,QA\n` });
+    const jid = (await owner.post('/jobs', { customer_name: 'B', customer_email: 'b@b.co', direction: 'import', mode: 'LCL', origin_country: 'KR', destination_country: 'QA' })).body.id as string;
+    const store = new MemoryObjectStore();
+    const key = `partner-replies/${tenantId}/sheet`;
+    await store.put(key, new Uint8Array([1, 2, 3]));
+    await withTenant(db, tenantId, async (tx) => {
+      const pid = (await tx.query(`SELECT id FROM freight_partner LIMIT 1`)).rows[0].id;
+      const rid = (await tx.query(`INSERT INTO partner_reply (tenant_id, job_id, partner_id, mail_hash, body, outcome) VALUES (app_current_tenant(), $1, $2, $3, 'USD 55/cbm', 'unread') RETURNING id`, [jid, pid, 'a'.repeat(64)])).rows[0].id;
+      await tx.query(`INSERT INTO partner_reply_attachment (tenant_id, reply_id, job_id, filename, mime_type, size_bytes, sha256, object_key, scan) VALUES (app_current_tenant(), $1, $2, 'rates.pdf', 'application/pdf', 3, $3, $4, 'clean')`, [rid, jid, 'b'.repeat(64), key]);
+    });
     const pool = createPool(process.env.DATABASE_OWNER_URL);
     try {
       await expect(purgeTenantData(pool, tenantId)).rejects.toThrow(/not closed/); // an active company is never purged
@@ -208,8 +220,13 @@ describe('the retention purge', () => {
       expect(dry.app_user).toBe(2);
       for (const t of ['partner_reply', 'late_request', 'user_alert']) expect(dry, `${t} is reached by the purge`).toHaveProperty(t); // partner mail and late-change text go with the company
       expect((await db.query(`SELECT status FROM tenant_directory WHERE tenant_id = $1`, [tenantId])).rows[0].status).toBe('closed'); // a dry run changes nothing
-      const done = await purgeTenantData(pool, tenantId);
-      expect(done).toMatchObject({ app_user: 2, company_department: expect.any(Number) });
+      expect(dry).toMatchObject({ partner_reply: 1, partner_reply_attachment: 1, object_storage_files: 1 });
+      expect(store.objects.has(key)).toBe(true); // a dry run deletes no file either
+      await expect(purgeTenantData(pool, tenantId)).rejects.toThrow(/needs the object store/); // never leaves the files behind silently
+      expect((await db.query(`SELECT status FROM tenant_directory WHERE tenant_id = $1`, [tenantId])).rows[0].status).toBe('closed'); // refused: nothing was deleted
+      const done = await purgeTenantData(pool, tenantId, { purgeObject: (k) => store.purge(k) });
+      expect(done).toMatchObject({ app_user: 2, company_department: expect.any(Number), partner_reply: 1, partner_reply_attachment: 1, object_storage_files: 1 });
+      expect(store.objects.has(key)).toBe(false); // the partner's file is gone with the company
       const dir = (await db.query(`SELECT status, name, purged_at FROM tenant_directory WHERE tenant_id = $1`, [tenantId])).rows[0];
       expect(dir).toMatchObject({ status: 'purged', name: expect.stringMatching(/^Closed company /) });
       expect(dir.purged_at).toBeTruthy();

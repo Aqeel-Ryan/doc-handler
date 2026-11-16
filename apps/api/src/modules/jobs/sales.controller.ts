@@ -1,11 +1,12 @@
-import { Body, Controller, Delete, ForbiddenException, Get, Header, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Req } from '@nestjs/common';
+import { Body, Controller, Delete, ForbiddenException, Get, Header, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Req, Res } from '@nestjs/common';
+import type { Response } from 'express';
 import { z } from 'zod';
 import { withTenant } from '@marsa/db';
 import { audit } from '@marsa/kernel';
 import { normaliseAddress } from '@marsa/mail';
 import type { Deps } from '@marsa/module-consistency';
 import {
-  acceptCustomerQuote, applyAmendment, draftFollowup, enterQuoteByHand, receivedReplies, cancelDraft, dismissAmendment, dutyEstimate, dutyNote, closeSourcing, draftCustomerQuote, editDraft, extendSourcing, importPartners, listPartners, parsePartnerCsv, PARTNER_TEMPLATE_CSV,
+  acceptCustomerQuote, applyAmendment, replyAttachment, draftFollowup, enterQuoteByHand, receivedReplies, cancelDraft, dismissAmendment, dutyEstimate, dutyNote, closeSourcing, draftCustomerQuote, editDraft, extendSourcing, importPartners, listPartners, parsePartnerCsv, PARTNER_TEMPLATE_CSV,
   rejectCustomerQuote, removeLane, salesSettings, salesView, selectQuote, startSourcing, updatePartner, WorkflowError,
 } from '@marsa/module-workflow';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
@@ -183,6 +184,25 @@ export class SalesController {
   async received(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
     const actor = workflowActor(req);
     return this.run(req, (tx) => receivedReplies(tx, actor, id));
+  }
+
+  /** The partner's own file (their rate sheet), as they sent it. Downloaded, never shown inline: it is a file from outside. */
+  @Need('job.view')
+  @Get('jobs/:id/replies/:replyId/attachments/:attachmentId')
+  async attachment(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Param('replyId', ParseUUIDPipe) replyId: string, @Param('attachmentId', ParseUUIDPipe) attachmentId: string, @Res() res: Response) {
+    const actor = workflowActor(req);
+    const a = await this.run(req, (tx) => replyAttachment(tx, actor, id, replyId, attachmentId));
+    let bytes: Uint8Array;
+    try {
+      bytes = await this.deps.store.get(a.object_key);
+    } catch {
+      throw new NotFoundException('stored file not found');
+    }
+    res.setHeader('Content-Type', 'application/octet-stream');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(a.filename)}"`);
+    res.setHeader('Cache-Control', 'no-store');
+    res.end(Buffer.from(bytes));
   }
 
   /** The price from a reply that could not be read, entered by a person who read the email. */

@@ -4,7 +4,7 @@ import { fmtInZone } from '@/lib/format';
 import { Card, StatusPill } from '@/components/ui';
 
 export interface ReceivedReply {
-  id: string; partner_id: string; partner_name: string; from_addr: string | null; subject: string | null; received_at: string | null; body: string; truncated?: boolean; attachments: string[];
+  id: string; partner_id: string; partner_name: string; from_addr: string | null; subject: string | null; received_at: string | null; body: string; truncated?: boolean; attachments: string[]; files?: Array<{ id: string; filename: string; size_bytes: number }>;
   outcome: 'quote' | 'declined' | 'unread'; entered_by: string | null;
   quote: null | { id: string; currency: string; unit_amount: number; unit: string; total_amount: number; transit_days: number | null; etd: string | null; valid_until: string | null; carrier: string | null; notes: string | null; confidence: string; status: string };
   followups: Array<{ id: string; status: string; subject: string; created_at: string }>;
@@ -66,7 +66,10 @@ export function ReceivedQuotes({ jobId, replies, canWork, canChoose, selectedId,
               <div className="mail-view">
                 <p className="small muted" style={{ margin: 0 }}>From {r.from_addr ?? 'the partner'} · {r.subject ?? '(no subject)'}{r.attachments.length ? ` · attached: ${r.attachments.join(', ')}` : ''}</p>
                 <pre style={{ whiteSpace: 'pre-wrap', fontFamily: 'inherit', margin: 0 }}>{r.body || '(no text)'}</pre>
-                <p className="small muted" style={{ margin: 0 }}>Shows what they wrote in this mail; the quoted history is cut.{r.truncated ? ' TRUNCATED: this mail is longer than 20,000 characters and only the first 20,000 are kept here. Open the original in your mailbox for the rest.' : ''} Attachments (PDF, Excel) are not stored here: open them in your mailbox.</p>
+                <p className="small muted" style={{ margin: 0 }}>Shows what they wrote in this mail; the quoted history is cut.{r.truncated ? ' TRUNCATED: this mail is longer than 20,000 characters and only the first 20,000 are kept here. Open the original in your mailbox for the rest.' : ''}</p>
+                {(r.files ?? []).length > 0 ? (
+                  <p className="small" style={{ margin: 0 }}>Their files, as sent: {(r.files ?? []).map((x) => <a key={x.id} href={`/api/proxy/jobs/${jobId}/replies/${r.id}/attachments/${x.id}`} style={{ marginInlineEnd: 12 }}>{x.filename} ({Math.max(1, Math.round(x.size_bytes / 1024))} KB)</a>)}</p>
+                ) : r.attachments.length > 0 ? <p className="small muted" style={{ margin: 0 }}>The attached files were not kept (received before files were stored, or refused): open the original email for them.</p> : null}
               </div>
             )}
             {replying === r.id && canWork && (

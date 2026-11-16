@@ -221,6 +221,21 @@ describe('replies come back and the flow carries on', () => {
     expect(after.find((r) => r.id === unread.id)).toMatchObject({ outcome: 'quote', quote: { unit_amount: 80, transit_days: 25 } });
     const v = await salesView();
     expect(v.quotes.find((q: { partner_name: string }) => q.partner_name === 'Han River')).toMatchObject({ unit_amount: 80, converted: 520 }); // the newer quote from the same partner is the one compared
+    // ATTACHMENTS: the partner's own rate sheet is kept as sent (after the scan), listed on the reply, and downloadable only by people who can see the job.
+    const sheet = new TextEncoder().encode('lane,rate\nBusan-Hamad,USD 95/cbm\n');
+    const withFile = mail({ from: `quote@pacific${run}.example`, fromName: null, subject: `Re: [${reference}] Rate request`, inReplyTo: [await rfcOf((await draft('rfq', 'Pacific Cargo')).id)], references: [], body: 'Our rate is USD 95/cbm, see the sheet attached.',
+      attachmentNames: ['rates.csv', 'image001.png', 'run.exe'], attachmentFiles: () => [{ filename: 'rates.csv', mimeType: 'text/csv', bytes: sheet }, { filename: 'image001.png', mimeType: 'image/png', bytes: new Uint8Array(3) }, { filename: 'run.exe', mimeType: 'application/octet-stream', bytes: new Uint8Array(3) }] });
+    withFile.references = withFile.inReplyTo;
+    await handleInboundMail(db, T, withFile, { reader: null, now: NOW, mailbox: { address: sales.email, userId: sales.id }, files: { store: deps.store, scanner: deps.scanner } });
+    const filed = ((await list()) as unknown as Array<{ id: string; body: string; files: Array<{ id: string; filename: string; size_bytes: number }> }>).find((r) => r.body.includes('see the sheet attached'))!;
+    expect(filed.files).toEqual([{ id: expect.any(String), filename: 'rates.csv', size_bytes: sheet.byteLength }]); // the signature image is not a document; the .exe is refused
+    const key = await withTenant(db, T, async (tx) => (await tx.query(`SELECT object_key FROM partner_reply_attachment WHERE id = $1`, [filed.files[0]!.id])).rows[0].object_key as string);
+    expect(key).toBe(`partner-replies/${T}/${filed.id}/${filed.files[0]!.id}`); // under this company and this reply only
+    expect(Buffer.from(await deps.store.get(key)).toString()).toBe(Buffer.from(sheet).toString()); // the original bytes, not an extract
+    const url = `/jobs/${jobId}/replies/${filed.id}/attachments/${filed.files[0]!.id}`;
+    expect((await S.get(url)).status).toBe(200);
+    expect((await P.get(url)).status).toBe(404); // not their job to see
+    expect((await S.get(`/jobs/${jobId}/replies/${filed.id}/attachments/${randomUUID()}`)).status).toBe(404);
     // A very long reply is cut at 20,000 characters and says so; a short one is not marked.
     const pacId2 = await rfcOf((await draft('rfq', 'Pacific Cargo')).id);
     await inbound(mail({ from: `quote@pacific${run}.example`, fromName: null, subject: `Re: [${reference}] Rate request`, inReplyTo: [pacId2], references: [pacId2], body: `We offer USD 95/cbm. Transit 28 days. ETD 25 Dec. Valid until 31 Jan 2027.\n${'terms and conditions '.repeat(1500)}` }));
