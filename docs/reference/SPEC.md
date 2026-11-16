@@ -1,11 +1,17 @@
 ---
-aliases: [Spec, Module 3 spec]
+type: reference
+status: stale
+summary: "Founding Module 3 build spec: constraints C1-C8 (still binding), modules, pipeline, phases, what not to build."
+known-issues:
+  - "Scope predates module-workflow, agent and channels"
+  - "Departures recorded in DECISIONS override it (e.g. D-02, D-07, D-33)"
+aliases: ["Spec", "Module 3 spec"]
 tags: [marsa/spec]
 ---
 # MODULE 3 — Document Consistency & Chase Engine
 ## Production build specification for Claude Code
 
-**Paste this entire file as your first message in Claude Code, or save it as `docs/SPEC.md` in the repo root and open with: `claude "Read SPEC.md and build Phase 1. Ask me anything ambiguous before you start writing code."`**
+**Paste this entire file as your first message in Claude Code, or save it as `docs/reference/SPEC.md` in the repo root and open with: `claude "Read SPEC.md and build Phase 1. Ask me anything ambiguous before you start writing code."`**
 
 ---
 

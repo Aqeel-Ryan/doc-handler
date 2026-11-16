@@ -1,5 +1,8 @@
 ---
-aliases: [Synthetic v2 fixtures]
+type: reference
+status: current
+summary: "What the made-up extraction v2 fixtures are and how to regenerate them (pnpm fixtures:v2)."
+aliases: ["Synthetic v2 fixtures"]
 tags: [marsa/fixtures, marsa/extraction]
 ---
 # Synthetic documents for the extraction v2 tests

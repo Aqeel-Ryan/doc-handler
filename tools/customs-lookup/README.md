@@ -1,5 +1,8 @@
 ---
-aliases: [Customs lookup]
+type: reference
+status: current
+summary: "Tables, example queries and caveats of the GCC tariff lookup database built from two PDFs."
+aliases: ["Customs lookup"]
 tags: [marsa/tools, marsa/customs]
 ---
 # marsa_customs_lookup.sqlite

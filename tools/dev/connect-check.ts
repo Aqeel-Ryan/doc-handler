@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import { chromium, type Page } from 'playwright-core';
 import { credentials } from './credentials.ts';
+import { reportFrontmatter } from './report-frontmatter.ts';
 
 const base = 'http://localhost:3000';
 const out = 'docs/design/built';
@@ -60,5 +61,5 @@ for (const width of [1360, 390]) {
 await browser.close();
 
 const failed = results.filter((r) => !r[1]).length;
-fs.writeFileSync(`${out}/connect-checks.md`, `# Connect a mailbox: browser check\n\nRun ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC with \`pnpm exec tsx tools/dev/connect-check.ts\` against the dev app. ${results.length - failed} of ${results.length} passed.\n\n| Check | Result | Detail |\n|---|---|---|\n${results.map(([n, ok, d]) => `| ${n} | ${ok ? 'PASS' : 'FAIL'} | ${d.replace(/\|/g, '/')} |`).join('\n')}\n\nScreenshots: \`connect-mailbox-1360.png\`, \`connect-mailbox-390.png\`.\n`);
+fs.writeFileSync(`${out}/connect-checks.md`, `${reportFrontmatter('Last run of the Connect-a-mailbox browser check (tools/dev/connect-check.ts).', ['marsa/mail'])}# Connect a mailbox: browser check\n\nRun ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC with \`pnpm exec tsx tools/dev/connect-check.ts\` against the dev app. ${results.length - failed} of ${results.length} passed.\n\n| Check | Result | Detail |\n|---|---|---|\n${results.map(([n, ok, d]) => `| ${n} | ${ok ? 'PASS' : 'FAIL'} | ${d.replace(/\|/g, '/')} |`).join('\n')}\n\nScreenshots: \`connect-mailbox-1360.png\`, \`connect-mailbox-390.png\`.\n`);
 process.exit(failed ? 1 : 0);

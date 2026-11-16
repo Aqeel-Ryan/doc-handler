@@ -1,8 +1,14 @@
 ---
-aliases: [Dev DB reset]
+type: record
+status: archived
+summary: "29 Oct 2026 check of the dev schema against the migrations. Current reset steps are in running-locally section 7."
+aliases: ["Dev DB reset"]
 tags: [marsa/ops]
 ---
 # Is the dev database in line with the migrations? (checked 29 Oct 2026)
+
+> [!note] Record of one check
+> The current backup, reset and test-database steps are in [[docs/guides/running-locally#7. Stop, reset, clean up]]. Option B below is out of date: `pnpm db:reset` now needs `--yes` and reseeds by itself.
 
 **How it was checked (read only):** a throwaway database was built from the migration files alone, and its schema was compared with the dev database's (`pg_dump --schema-only`). The throwaway database was dropped. Nothing in the dev database was changed.
 

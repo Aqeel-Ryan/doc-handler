@@ -32,7 +32,7 @@ describe('guided review: items and closing', () => {
     await withTenant(db, T, (tx) => tx.query(`UPDATE extracted_field SET page = 2 WHERE id = $1`, [d.fieldIds['cargo.gross_weight_kg']]));
     const [item] = await queries.reviewItems(db, T, { shipmentId: s });
     expect(item).toMatchObject({ document_id: d.documentId, document_no: 'INV-77', doc_type: 'commercial_invoice' });
-    expect(item!.values.map((v) => v.label).sort()).toEqual(['Gross weight', 'HS code']); // one value on the document: the singular label (docs/WORDING.md)
+    expect(item!.values.map((v) => v.label).sort()).toEqual(['Gross weight', 'HS code']); // one value on the document: the singular label (docs/reference/WORDING.md)
     expect(item!.values.find((v) => v.label === 'Gross weight')!.page).toBe(2);
   });
 

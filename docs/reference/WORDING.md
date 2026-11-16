@@ -1,5 +1,8 @@
 ---
-aliases: [Wording guide]
+type: reference
+status: current
+summary: "UI writing rules: field-label style, error and preview wording, before/after examples."
+aliases: ["Wording guide"]
 tags: [marsa/ui]
 ---
 # Wording
@@ -88,7 +91,7 @@ Wording for review items lives in `apps/web/lib/words.ts` (`itemWords`, `docName
 | components/account/ConnectImap.tsx | MARSA could not find the settings for this address. | No server settings were found for this address. |
 | app/(app)/shipments/[id]/page.tsx | <Link className="small" href={`/review/${doc.id}`}>Check it →</Link> | <Link className="small" href={`/review/${doc.id}?scope=doc&from=${encodeURIComponent(`/shipments/${doc.shipment_id}`)}`}>Review →</Link> |
 
-Arabic strings were not changed in this pass; they keep their previous wording and need a review by an Arabic speaker (see docs/WHAT-I-NEED-FROM-YOU.md).
+Arabic strings were not changed in this pass; they keep their previous wording and need a review by an Arabic speaker (see docs/plans/WHAT-I-NEED-FROM-YOU.md).
 
 ## Field labels (the names of values on a document)
 

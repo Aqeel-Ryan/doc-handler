@@ -1,3 +1,10 @@
+---
+type: guide
+status: current
+summary: "Connect Outlook / Microsoft 365 mailboxes read-only through an Entra app and Graph, .env keys. Tested only against a fake."
+aliases: ["Microsoft setup", "Outlook setup"]
+tags: [marsa/setup, marsa/mail]
+---
 # Setting up Microsoft sign-in for Outlook mailboxes
 
 MARSA connects an Outlook / Microsoft 365 mailbox through Microsoft's own sign-in page (OAuth) and reads it through Microsoft Graph. MARSA never sees the Microsoft password. It only reads: it never sends from, deletes, moves or marks an Outlook mailbox, and it does not ask for permission to. Until the steps below are done, **Account → Your email** shows "Connect Outlook · Not set up yet", and nothing else changes.
@@ -37,7 +44,7 @@ MICROSOFT_CLIENT_SECRET=<the secret value>
 # only if the web app is not at http://localhost:3000:
 # MICROSOFT_REDIRECT_URI=https://<host>/mail/microsoft/callback
 ```
-`MAIL_TOKEN_KEY` (shared with Google and IMAP, see docs/GOOGLE-SETUP.md step 5) must be set too: it encrypts the stored sign-in.
+`MAIL_TOKEN_KEY` (shared with Google and IMAP, see docs/guides/GOOGLE-SETUP.md step 5) must be set too: it encrypts the stored sign-in.
 
 Restart the API and the worker. The worker log no longer lists Microsoft under "not set up yet".
 
@@ -54,6 +61,6 @@ MARSA shows **Reconnect needed** when Microsoft stops accepting its sign-in: aft
 ## Disconnecting
 **Disconnect** deletes MARSA's stored sign-in. Microsoft has no way for an app to withdraw its own access, so to remove it on Microsoft's side as well: work or school accounts at https://myapps.microsoft.com (the app's permissions), personal accounts at https://account.live.com/consent/Manage.
 
-## Before customers (see docs/PRE-DEPLOY-CHECKLIST.md)
+## Before customers (see docs/reference/PRE-DEPLOY-CHECKLIST.md)
 - Real customer mail goes through the extraction model: see decision D-08 (synthetic data only until an in-region deployment is chosen).
 - For other organisations to connect without warnings, complete **Publisher verification** for the app (Entra → the app → **Branding & properties**).

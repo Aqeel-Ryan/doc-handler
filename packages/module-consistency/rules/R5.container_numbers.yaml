@@ -10,7 +10,7 @@ compare:
   reference_priority: [final_bill_of_lading, cfs_cargo_receipt, vgm_declaration, draft_bill_of_lading]
 normalise: numeric_text
 # A number that fails its ISO 6346 check digit is owned by R7; comparing it here too would report
-# one root cause twice (docs/DECISIONS.md D-04).
+# one root cause twice (docs/reference/DECISIONS.md D-04).
 exclude_values_failing: [iso6346]
 confidence: { min_field_confidence: 0.95, combine: min }
 owner: { party_role: subject_document_issuer, contact_role: docs }

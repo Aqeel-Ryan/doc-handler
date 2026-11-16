@@ -9,7 +9,7 @@ import { emptyToNull, extractionJsonSchema, extractionValidator, fieldGuide } fr
  *
  * Determinism: current Claude models reject sampling parameters, so SPEC's "temperature 0" is
  * met by (a) strict structured output, (b) verbatim-copy + cited-block grounding checked in
- * code, and (c) the content-hash extraction cache. See docs/DECISIONS.md D-07.
+ * code, and (c) the content-hash extraction cache. See docs/reference/DECISIONS.md D-07.
  *
  * Residency: this adapter sends document text to Anthropic's API. Synthetic/test data only
  * until an in-region deployment is chosen (D-08).

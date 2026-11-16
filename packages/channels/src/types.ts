@@ -1,5 +1,5 @@
 /**
- * Chat channels for the agent prototype (docs/AGENT-PROTOTYPE.md, D-46): how a decision card reaches a person and
+ * Chat channels for the agent prototype (docs/plans/AGENT-PROTOTYPE.md, D-46): how a decision card reaches a person and
  * how their answer comes back. One port, two adapters: the development simulator and WhatsApp's Cloud API.
  * Transport only: what a message means is the agent's job (packages/agent/src/chat.ts).
  */

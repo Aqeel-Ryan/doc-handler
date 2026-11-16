@@ -2,7 +2,7 @@
  * Tracking providers. A provider answers "where is this leg now?" with times; MARSA never trusts one silently: every change a
  * provider makes goes through the same history and alert path as a person's edit.
  * Shipped: Manual (a person types the dates; asks nothing of anyone) and Fake (tests). There is NO live provider yet; see
- * docs/TRACKING-OPTIONS.md for the ones worth wiring and what each needs.
+ * docs/records/TRACKING-OPTIONS.md for the ones worth wiring and what each needs.
  */
 export interface LegQuery { vessel: string | null; imo: string | null; voyage: string | null; loadPort: string | null; dischargePort: string | null }
 export interface LegUpdate { latestDeparture?: Date | null; latestArrival?: Date | null; at: Date }

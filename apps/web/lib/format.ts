@@ -6,7 +6,7 @@ export const DOC_LABEL: Record<string, string> = {
   customs_declaration: 'Customs declaration', forwarder_invoice: 'Forwarder invoice', proof_of_delivery: 'Proof of delivery',
 };
 /**
- * Display wording for the reasons the reading pipeline stores (docs/WORDING.md). The stored text stays as it is
+ * Display wording for the reasons the reading pipeline stores (docs/reference/WORDING.md). The stored text stays as it is
  * (packages/module-consistency/src/extract/run.ts, requeue.ts); the screen describes the document and the next step.
  */
 const LOW_CERTAINTY = 'Could not tell what kind of document this is.';

@@ -2,7 +2,7 @@ import { DOC_LABEL } from './format';
 import type { ReviewItemData } from './types';
 
 /**
- * Wording for review items (docs/WORDING.md): say which document, what is open, where, and what to do.
+ * Wording for review items (docs/reference/WORDING.md): say which document, what is open, where, and what to do.
  * Describe the document, never the software's certainty or ability. Only stored facts are used: a page
  * number appears only when one was recorded.
  */

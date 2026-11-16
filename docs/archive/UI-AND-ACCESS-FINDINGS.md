@@ -1,6 +1,8 @@
 ---
-tags: [marsa/archive, marsa/ui]
+type: record
 status: archived
+summary: "21 Oct 2026 audit of UI, login, roles and per-shipment visibility, before any of it was built."
+tags: [marsa/ui]
 ---
 # UI, login, roles and per-shipment visibility: Phase 0 findings
 

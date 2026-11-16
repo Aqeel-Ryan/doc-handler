@@ -1,5 +1,8 @@
 ---
-aliases: [Mail test results]
+type: record
+status: archived
+summary: "27 Oct 2026 mail test self-check run: 51 of 51 passed. Written by hand; selfcheck.mjs does not update it."
+aliases: ["Mail test results"]
 tags: [marsa/tools, marsa/mail]
 ---
 # Self-check results

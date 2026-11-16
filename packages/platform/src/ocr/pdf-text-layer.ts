@@ -6,7 +6,7 @@ import type { LayoutBlock, LayoutDoc, OcrProvider } from '@marsa/kernel';
  * OcrProvider over the PDF's embedded text layer (pdf.js). Exact text and positions for digital
  * PDFs at zero cost. A PDF with no text layer, or any image, returns needsOcr=true so the pipeline
  * routes it to review rather than guessing; the Azure Document Intelligence adapter (scans,
- * photos, Arabic RTL OCR) plugs in behind the same port — see docs/DECISIONS.md D-06.
+ * photos, Arabic RTL OCR) plugs in behind the same port — see docs/reference/DECISIONS.md D-06.
  */
 const require = createRequire(import.meta.url);
 const pdfjsRoot = path.dirname(require.resolve('pdfjs-dist/package.json'));

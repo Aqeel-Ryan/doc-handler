@@ -1,5 +1,8 @@
 ---
-aliases: [Synthetic test corpus]
+type: reference
+status: current
+summary: "Synthetic 9-shipment corpus (127 PDFs, 12 planted errors, 1 control shipment) and how to score a run."
+aliases: ["Synthetic test corpus"]
 tags: [marsa/fixtures]
 ---
 # MARSA test corpus

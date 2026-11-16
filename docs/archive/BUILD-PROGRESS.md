@@ -1,7 +1,8 @@
 ---
-aliases: [Build progress]
-tags: [marsa/archive]
+type: record
 status: archived
+summary: "Log of the Phase-1 build, 21-29 Oct 2026, slice by slice. Paths under tooling/ and scripts/ are now under tools/."
+aliases: ["Build progress"]
 ---
 # Build progress: UI, login, roles, visibility, email, sending
 
@@ -77,7 +78,7 @@ pnpm test:golden               # golden corpus; only when asked
 - API: `AuthGuard` replaces the static-token guard. Session cookie `marsa_session` (httpOnly, Secure, SameSite=Lax; `__Host-` in production) and CSRF cookie `marsa_csrf` sent back as `x-csrf-token` on every changing request; per-IP sign-in rate limit (20 / 10 min). `x-user` is ignored. Routes: `/auth/sign-in`, `/auth/sign-out`, `/auth/sign-out-everywhere`, `/auth/password`, `/auth/invite/:token` (GET/POST), `/auth/dev-reset`, `/auth/config`, `/me`.
 - Web: proxy forwards the cookie and CSRF header (and refuses cross-site Origin), no token held by the web any more; middleware sends visitors with no session to `/sign-in`. Pages: Sign in, Forgot password (development banner), Invite (role in plain words), Account (change password, sign out everywhere).
 - Seed: `pnpm db:seed` creates owner@ / sales.a@ / sales.b@marsa.local with random passwords in `.local-credentials` (git-ignored, mode 600; never printed). No shipment is assigned to them. Refuses in production.
-- [[docs/PRE-DEPLOY-CHECKLIST]] created.
+- [[docs/reference/PRE-DEPLOY-CHECKLIST]] created.
 - Tests: `apps/api/test/login.db.test.ts` (17): same answer for wrong password and unknown email; cookie flags; Argon2id parameters; lockout and its expiry; deactivated user; idle expiry; `x-user` ignored; CSRF missing/forged; sign out everywhere; change password; invite plain-words role, single use, reuse refused, expiry, hash-only storage; dev reset refused in production and startup refusal; dev reset audit; legacy service token permissions.
 
 ## S3 (done)
@@ -128,7 +129,7 @@ pnpm test:golden               # golden corpus; only when asked
 - Worker: reads every 120 s (`MAIL_SYNC_SECONDS`) when Google is configured, otherwise logs "mail reading off".
 - API (`apps/api/src/mailbox.ts`): `/mail/status`, `/mail/google/connect`, `/mail/google/callback`, `/mail/preview`, `/mail/start`, `/mailboxes` (Owner: all), `/mailboxes/:id/pause|send-pause|limits|disconnect` (own, or any for the Owner), `/mail/unmatched`, `/mail/unmatched/link`.
 - Web: Account → Your email (Not set up yet / Connect Google / connected-not-reading / Reading / Paused / Reconnect needed; the "visible to everyone who can see that shipment" notice), Google callback page, dry-run page with "From now on (recommended)" / "Also the last 14 days" and Start, Unmatched mail page, Settings → Connected mailboxes for the Owner.
-- [[docs/GOOGLE-SETUP]], [[docs/archive/WHAT-I-NEED-FROM-YOU]].
+- [[docs/guides/GOOGLE-SETUP]], [[docs/plans/WHAT-I-NEED-FROM-YOU]].
 - Found and fixed by the tests: a corrupt PDF attachment threw from the existing page counter and would have stopped a mailbox forever (now that attachment alone is recorded as unreadable); the daily cap reset on every run (date column compared as text).
 - Tests: `apps/api/test/google.db.test.ts` (13) against `packages/mail/test/fake-google.ts`: Not set up yet; read-only consent, session-bound state, encrypted token, email verified; dry run stores nothing; window from Start; drafts skipped; resume from cursor; expired cursor without duplicates; daily cap and next day; back-off; pause (Owner can, others 404); Unmatched list and manual link; no write request ever reached the mailbox; modify/trash/delete/labels/drafts/filters/batchDelete refused before the network; Reconnect needed and reconnect. **Nothing was verified against real Google.**
 
@@ -148,7 +149,7 @@ pnpm test:golden               # golden corpus; only when asked
 - Guided first shipment (`/guided`, own top bar like the reference): 1 Add the shipment → 2 Add the documents (Choose files, Take a photo, "Added so far" with Read / Reading now / Try again / Doesn't agree, "Don't have every document yet? That's fine.") → 3 MARSA checks them (updates by itself) → 4 Read and send (each message → Read and send). "Not sure what a document is?" panel. Shown automatically on the first visit to Today for people who can create shipments; "Save and finish later" skips it; "Take the 2-minute tour" reopens it. API `POST /auth/onboarding`.
 - Role-aware Today confirmed in the browser and by API tests: Finance and Viewer get the same lists as the Owner with "Open" only; Sales managers see their own shipments.
 - `tooling/e2e.ts` (Chrome, headless, against the running dev app): 26 checks, all pass — keyboard-only sign-in and add-a-shipment, first visit opens the guided flow, 3 px focus ring, every token value on the live page, every visible control ≥ 44 px, no sideways scrolling at 390 px, invite page wording, Finance sees "Open" only. Results in [[docs/design/built/checks]]; screenshots of Sign in, Today, Review, Guided and Team at 1360 and 390 px plus Today as Finance in `docs/design/built/`.
-- `next build` passes. README and [[docs/DECISIONS]] (D-26 to D-29) updated.
+- `next build` passes. README and [[docs/reference/DECISIONS]] (D-26 to D-29) updated.
 - **Dev data created by these checks:** two shipments `KB-…` created by Sales A through the keyboard test, and one `finance.e2e.…@marsa.local` account (deactivated again). Sales A's first-visit flag was reset twice so the first-visit check could run.
 
 ## Final test totals (last run)
@@ -199,7 +200,7 @@ pnpm test:golden               # golden corpus; only when asked
 - Low-certainty type shows "We think this is a <type>. Please confirm." (`reasonText` in `apps/web/lib/format.ts`; the stored pipeline text in `extract/run.ts:141` is unchanged).
 - CSRF: all 36 places in the web app that change data go through `apiFetch`. It now also reads the production cookie name `__Host-marsa_csrf` (before, every change would have been refused once deployed). `apps/web/test/csrf.unit.test.ts` fails on any other way of calling the API.
 - Stuck documents: at most 3 automatic tries (`READ_SWEEP_MAX_ATTEMPTS`), 10 minutes apart, then "Needs a person to check" with a review item (migration 0013, additive).
-- [[docs/SETUP]], followed end to end in a fresh clone with its own Docker volumes.
+- [[docs/guides/running-locally#New Mac: install the tools first|Mac setup]], followed end to end in a fresh clone with its own Docker volumes.
 - `next build` passes. `tooling/e2e.ts`: 25 of 26 passed. "First visit opens the guided first shipment" fails only because Sales A finished the walkthrough in an earlier run (the redirect works for a new account). The e2e Finance account was deactivated.
 
 ## Zoho Mail and other IMAP/SMTP hosts (run started 25 Oct 2026)
@@ -249,8 +250,8 @@ Branch `phase-1`, local commits only. Scope: Zoho first, then any host with IMAP
 
 ### Z4 (done)
 
-- [[docs/ZOHO-AND-IMAP-SETUP]]: turning on IMAP Access, the organisation policy, the app password (Zoho Accounts → Security → App Passwords → Generate New Password, shown once, no spaces; checked against Zoho's help pages on 25 Oct 2026), the presets and regions, what each error means, sending and Save a copy in Sent, what MARSA can and cannot see, pause / disconnect / revoking the app password, and technical details for an IT person.
-- [[docs/archive/WHAT-I-NEED-FROM-YOU]] (2b: Zoho), [[docs/PRE-DEPLOY-CHECKLIST]] (14: MAIL_TOKEN_KEY now also encrypts app passwords, with a key rotation plan; 16: SSRF guard in production, no MAIL_EXTRA_CA; 17: Zoho region per customer; 18: Save a copy in Sent default; 19: autoconfig lookups send the domain to Mozilla's ISPDB; 20: test-connection rate limit per process).
+- [[docs/guides/ZOHO-AND-IMAP-SETUP]]: turning on IMAP Access, the organisation policy, the app password (Zoho Accounts → Security → App Passwords → Generate New Password, shown once, no spaces; checked against Zoho's help pages on 25 Oct 2026), the presets and regions, what each error means, sending and Save a copy in Sent, what MARSA can and cannot see, pause / disconnect / revoking the app password, and technical details for an IT person.
+- [[docs/plans/WHAT-I-NEED-FROM-YOU]] (2b: Zoho), [[docs/reference/PRE-DEPLOY-CHECKLIST]] (14: MAIL_TOKEN_KEY now also encrypts app passwords, with a key rotation plan; 16: SSRF guard in production, no MAIL_EXTRA_CA; 17: Zoho region per customer; 18: Save a copy in Sent default; 19: autoconfig lookups send the domain to Mozilla's ISPDB; 20: test-connection rate limit per process).
 
 ### Preparing the live Zoho check
 
@@ -272,14 +273,14 @@ Branch `phase-1`, one local commit "Add removable local mail test module". Every
 | L5 Self-check through Chrome + database: 51 of 51; server checks 18 of 18 | done ([[tools/dev/mailtest/RESULTS]]) |
 | L6 Guide | done ([[tools/dev/mailtest/GUIDE]]) |
 
-- Nothing needed from the user was skipped, so [[docs/archive/WHAT-I-NEED-FROM-YOU]] is unchanged (it is outside the module).
+- Nothing needed from the user was skipped, so [[docs/plans/WHAT-I-NEED-FROM-YOU]] is unchanged (it is outside the module).
 - No bug found in the connector or send flow. Oddities in existing code (not changed): the web sign-in answers 403 when opened as `127.0.0.1:3000` (use `localhost`); `classify.unit.test.ts` first PDF test times out at the default 5 s on this slow Intel Mac (passes with `--testTimeout=30000`); inline images are linked but not filed as documents.
 - This Mac is Intel (x86_64), not Apple Silicon. Both images are multi-arch, so Apple Silicon also works.
 - Tests before: lint and typecheck clean, unit 498/498 (with the longer timeout), db 179/179. After: see the isolation proof in the final report.
 
 ## UI clean-up (27 Oct 2026)
 
-Branch `phase-1`, local commits. Design language unchanged (docs/design/). Before screenshots: `docs/design/built/before/`; after: `docs/design/built/after/`. Wording guide and every changed string: [[docs/WORDING]].
+Branch `phase-1`, local commits. Design language unchanged (docs/design/). Before screenshots: `docs/design/built/before/`; after: `docs/design/built/after/`. Wording guide and every changed string: [[docs/reference/WORDING]].
 
 | Slice | State |
 |---|---|
@@ -302,10 +303,10 @@ Branch `phase-1`, local commits. Design language unchanged (docs/design/). Befor
 Baseline before this build: unit 538 passed; db 237 passed, 3 failed (`requeue.db.test.ts`, "documents stuck being read": these time out at about 60 s on this machine and failed before any change).
 
 ### S1 State of documents (done)
-[[docs/STATE-OF-DOCUMENTS]]: how documents, values, problems, requirements, chases and vessel data are modelled today. Findings: versions already exist in storage (`document_version`) but a same-type upload silently becomes the next version; invoice lines and containers exist as lists, packing lines and journey legs do not; no keyed matching or totals; requirements exist for Qatar mainland imports only.
+[[docs/archive/STATE-OF-DOCUMENTS]]: how documents, values, problems, requirements, chases and vessel data are modelled today. Findings: versions already exist in storage (`document_version`) but a same-type upload silently becomes the next version; invoice lines and containers exist as lists, packing lines and journey legs do not; no keyed matching or totals; requirements exist for Qatar mainland imports only.
 
 ### S2 Catalogue and data model (done)
-- `packages/kernel/src/catalogue.ts`: per document type EXPECTED / OPTIONAL / not on the document (everything else); groups `commercial.lines`, `packing.lines`, `routing.legs`, `cargo.containers` with a key each; master and house B/L variants. [[docs/DOCUMENT-FIELDS]] is generated from it (`pnpm docs:fields`) and a test fails when it is stale. The seven types the owner named are written out and marked for review; the others keep their v1 list as optional.
+- `packages/kernel/src/catalogue.ts`: per document type EXPECTED / OPTIONAL / not on the document (everything else); groups `commercial.lines`, `packing.lines`, `routing.legs`, `cargo.containers` with a key each; master and house B/L variants. [[docs/reference/DOCUMENT-FIELDS]] is generated from it (`pnpm docs:fields`) and a test fails when it is stale. The seven types the owner named are written out and marked for review; the others keep their v1 list as optional.
 - ISO 6346 check digit moved to the kernel (`iso6346.ts`); the verifier uses it unchanged.
 - Migration 0018 (+ rollback): `company_setting.extraction_v2` (default false), review task kind `pairing`, table `pairing_decision`. Nothing is moved: groups are stored like containers already were (indexed paths), so old extraction results stay as they are and v2 results sit beside them (`extraction.schema_version` v2.0.0).
 
@@ -313,7 +314,7 @@ Baseline before this build: unit 538 passed; db 237 passed, 3 failed (`requeue.d
 - `packages/module-consistency/src/extract-v2/`: `spec.ts` (schema, validator, guide from the catalogue), `model.ts` (lines, legs, containers from stored values; a document with only single vessel/port values gives one synthetic leg), `match.ts` (lines by line no., then HS code + description, then quantity; legs by sequence then ports; containers by number, one-character-off reported as near; totals), `checks.ts` (V2.* checks: line weights, packages and amounts add up; invoice line against packing line; per-container packages and weight across B/L, packing list and arrival notice; B/L vessel against the booking's legs; arrival notice against the final leg), `pairing.ts` (questions become one open `pairing` task per packing list; answers stored in `pairing_decision`), `admin.ts` (switch, re-read on request with a cost note).
 - Wiring: `extract/run.ts` uses v2 only when the company switch is on and the provider has `structureV2`; otherwise the v1 path is unchanged. `reconcile/run.ts` runs the V2 checks only when the switch is on. API: `GET/POST /settings/extraction-v2` (Owner), `GET/POST /shipments/:id/reextract` (Owner, never automatic), `POST /documents/:id/pairing`.
 - Tests: `packages/kernel/test/catalogue.unit.test.ts`, `packages/module-consistency/test/extract-v2.unit.test.ts` (29), `extract-v2.db.test.ts` (6), `synthetic-scans.unit.test.ts` (3). Fixtures: `fixtures/synthetic-v2/` (made-up documents, hand-written model responses, noisy / skewed / blurred scans; `pnpm fixtures:v2`).
-- Evaluation kit: `pnpm eval:extraction` (refuses without `MARSA_RECORD=1`; spend cap). Plan: [[docs/EXTRACTION-V2-EVAL-PLAN]]; added to the pre-deploy checklist (item 25) and WHAT-I-NEED-FROM-YOU.
+- Evaluation kit: `pnpm eval:extraction` (refuses without `MARSA_RECORD=1`; spend cap). Plan: [[docs/plans/EXTRACTION-V2-EVAL-PLAN]]; added to the pre-deploy checklist (item 25) and WHAT-I-NEED-FROM-YOU.
 - Dev servers for browser checks run with `LLM_MODE=cassette OCR_MODE=cassette ANTHROPIC_API_KEY=` (the `.env` has `LLM_MODE=live`; no live call is made in this build).
 
 ### S4 Versions and one-click replacement (done)
@@ -341,7 +342,7 @@ Baseline before this build: unit 538 passed; db 237 passed, 3 failed (`requeue.d
 
 ### S7 Vessel tracking (done; browser check in S8)
 - `packages/module-tracking` (own module; depends only on the db and kernel packages), behind a company setting (`tracking_enabled`, default off; Owner switches it in Settings > Optional features). Migration 0022 (+ rollback): `shipment_leg`, `leg_time_history`, settings columns, alert kind `arrival_moved`.
-- Providers: **Manual** (a person enters or updates the dates) and **Fake** (tests); a `TrackingProvider` interface for a live one later. **No live provider.** Research, three kinds compared, recommendation and the setup list: [[docs/TRACKING-OPTIONS]] and WHAT-I-NEED-FROM-YOU. Prices are mostly unpublished and Hamad Port coverage could not be confirmed: stated there.
+- Providers: **Manual** (a person enters or updates the dates) and **Fake** (tests); a `TrackingProvider` interface for a live one later. **No live provider.** Research, three kinds compared, recommendation and the setup list: [[docs/records/TRACKING-OPTIONS]] and WHAT-I-NEED-FROM-YOU. Prices are mostly unpublished and Hamad Port coverage could not be confirmed: stated there.
 - Voyage panel on the shipment page (vessel, IMO when known, voyage, ports, scheduled and latest times, last update and source; legs come from the documents until dates are entered; "Update dates"; history of time changes). API: `GET /shipments/:id/voyage`, `POST /shipments/:id/voyage/legs/:n`, `POST /shipments/:id/voyage/refresh`, `GET/POST /settings/tracking`.
 - Alerts: an arrival that moves by more than the threshold (12 hours, configurable) alerts the people on the shipment (the Owners when nobody is assigned) in the Alerts tab; every departure and arrival change is kept in the history. Today: "Arrives in 3 days · 2 documents missing" when the final leg arrives within 72 hours and the Documents checklist has missing documents.
 - Tests: `apps/api/test/tracking.db.test.ts` (11).
@@ -357,7 +358,7 @@ Baseline before this build: unit 538 passed; db 237 passed, 3 failed (`requeue.d
 Baseline before the fixes: unit 616 passed; db suite re-run (see the final report).
 
 ### F1 Migrations edited after they were applied (done)
-- Rule: [[docs/MIGRATIONS-RULE]] (applied migrations are never edited, only added to). Dev database comparison and the safe reset steps: [[docs/DEV-DB-RESET]] (0018-0022 match; older drift from an early 0003 is described there).
+- Rule: [[docs/reference/MIGRATIONS-RULE]] (applied migrations are never edited, only added to). Dev database comparison and the safe reset steps: [[docs/archive/DEV-DB-RESET]] (0018-0022 match; older drift from an early 0003 is described there).
 - The runner stores a SHA-256 per migration (`schema_migration.checksum`) and refuses to run when an applied migration's text changed (`packages/db/src/migrate.ts`); tests: `packages/db/test/migrate-checksum.unit.test.ts` and `.db.test.ts`.
 
 ### F2 Hydration warning (done)
@@ -369,7 +370,7 @@ Baseline before the fixes: unit 616 passed; db suite re-run (see the final repor
 
 ### F4 Review: preview and labels (done)
 - Empty preview causes: images were handed to the PDF reader (an error and nothing shown); a missing stored file showed a raw reader message; a second render on the same canvas (React's double effect in development, a page change) drew nothing and the error was swallowed; the page was drawn once at the width it first measured and never again. The viewer now shows PDFs and images, follows its box, renders one at a time, and when it cannot show a file it says why in plain words with **Open original** (`apps/web/components/PdfViewer.tsx`, `lib/preview.ts`). Browser check `tooling/preview-check.ts`.
-- Field labels: one style (sentence case, "no." with the full stop, "Bill of lading no.", fixed abbreviations), in [[docs/WORDING]]; tests `packages/kernel/test/labels.unit.test.ts`, `apps/web/test/preview.unit.test.ts`.
+- Field labels: one style (sentence case, "no." with the full stop, "Bill of lading no.", fixed abbreviations), in [[docs/reference/WORDING]]; tests `packages/kernel/test/labels.unit.test.ts`, `apps/web/test/preview.unit.test.ts`.
 
 ### F5 Decisions for the owner (done): WHAT-I-NEED-FROM-YOU section 8.
 

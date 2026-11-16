@@ -1,5 +1,8 @@
 ---
-aliases: [Jev evaluation]
+type: record
+status: current
+summary: "28 Oct 2026 playground test of TypeSafe System One (Jev) for document classification; recommends not adopting it yet."
+aliases: ["Jev evaluation"]
 tags: [marsa/eval]
 ---
 # TypeSafe System One (Jev) evaluation

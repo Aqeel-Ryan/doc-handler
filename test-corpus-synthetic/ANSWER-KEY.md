@@ -1,5 +1,8 @@
 ---
-aliases: [Synthetic corpus answer key]
+type: reference
+status: current
+summary: "The planted discrepancies in the synthetic corpus, shipment by shipment."
+aliases: ["Synthetic corpus answer key"]
 tags: [marsa/fixtures]
 ---
 # Answer Key — planted discrepancies

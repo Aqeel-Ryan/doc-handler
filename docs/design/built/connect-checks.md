@@ -1,6 +1,10 @@
 ---
+type: record
+status: stale
+summary: "Last run of the Connect-a-mailbox browser check (tools/dev/connect-check.ts), 24 Oct 2026."
+known-issues:
+  - "Old run; re-run the script for a current result"
 tags: [marsa/ui, marsa/mail, marsa/eval]
-status: archived
 ---
 # Connect a mailbox: browser check
 

@@ -4,7 +4,7 @@ import { DOC_TYPE_LABEL, type DocType } from './doc-types.ts';
 /**
  * Document field catalogue (v2). General knowledge of what each kind of document normally carries, NOT customs
  * requirements. For every document type a field is EXPECTED (a normal copy has it), OPTIONAL (may have it) or
- * NOT ON THIS DOCUMENT (anything else: never asked for, never shown). docs/DOCUMENT-FIELDS.md is generated from
+ * NOT ON THIS DOCUMENT (anything else: never asked for, never shown). docs/reference/DOCUMENT-FIELDS.md is generated from
  * this file (pnpm docs:fields); the owner reviews it there.
  *
  * Only the v2 extraction and the Review screen read this. The current (v1) extraction still follows DOC_FIELDS.

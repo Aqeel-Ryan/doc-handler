@@ -1,12 +1,17 @@
 ---
-aliases: [Zoho setup, IMAP setup]
+type: guide
+status: current
+summary: "Connect Zoho or any IMAP mailbox with an app password; what MARSA can see; details for the IT person."
+known-issues:
+  - "Says Microsoft 365 / Outlook is not supported; Outlook now connects through Graph (docs/guides/MICROSOFT-SETUP), just not over IMAP"
+aliases: ["Zoho setup", "IMAP setup"]
 tags: [marsa/setup, marsa/mail]
 ---
 # Connecting a Zoho mailbox (or another IMAP mailbox) to MARSA
 
 For the person connecting their own mailbox, and for a company's IT person who wants to know what MARSA can and cannot do. About 5 minutes.
 
-MARSA connects with an **app password**: a separate password made only for MARSA, which you can delete at any time without changing your normal password. MARSA does not support Microsoft 365 / Outlook this way, because Microsoft does not accept passwords for this; drop those emails onto the shipment as files for now. A Google mailbox uses "Connect Google" instead (see [[docs/GOOGLE-SETUP]]).
+MARSA connects with an **app password**: a separate password made only for MARSA, which you can delete at any time without changing your normal password. MARSA does not support Microsoft 365 / Outlook this way, because Microsoft does not accept passwords for this; drop those emails onto the shipment as files for now. A Google mailbox uses "Connect Google" instead (see [[docs/guides/GOOGLE-SETUP]]).
 
 ## 1. In Zoho: turn on IMAP
 

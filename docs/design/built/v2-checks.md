@@ -1,6 +1,10 @@
 ---
+type: record
+status: stale
+summary: "Last run of the documents, review job, checklist and tracking browser checks (tools/dev/v2-check.ts), 29 Oct 2026."
+known-issues:
+  - "Old run; re-run the script for a current result"
 tags: [marsa/ui, marsa/extraction, marsa/eval]
-status: archived
 ---
 # Browser checks: documents, review job, checklist, tracking
 

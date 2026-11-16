@@ -1,6 +1,10 @@
 ---
+type: record
+status: stale
+summary: "Last run of the UI clean-up browser checks (tools/dev/ui-clean-check.ts), 27 Oct 2026."
+known-issues:
+  - "Old run; BUILD-PROGRESS S8 reports later runs failing three checks"
 tags: [marsa/ui, marsa/eval]
-status: archived
 ---
 # UI clean-up: browser checks
 

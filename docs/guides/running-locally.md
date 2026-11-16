@@ -1,12 +1,17 @@
 ---
-aliases: [Running locally]
+type: guide
+status: current
+summary: "Install (including a new Mac), run, sign in, first walkthrough, tests, reset and troubleshooting on your own machine."
+known-issues:
+  - "\"LLM_MODE=record pnpm corpus:argus\" conflicts with D-33 (only synthetic documents may reach a model)"
+aliases: ["Running locally", "Mac setup"]
 tags: [marsa/setup]
 ---
 # MARSA: how to run and use it locally
 
 MARSA reads every document on a sea-freight shipment, compares them against each other, and turns each disagreement into a problem with an owner, a deadline and a drafted message. It never sends or files anything by itself.
 
-This guide covers setup, passwords, running the app on your own machine, and a first walkthrough. For the architecture see [[README]]; for the Mac-from-scratch install see [[docs/SETUP]].
+This guide covers setup, passwords, running the app on your own machine, and a first walkthrough. For the architecture see [[README]]. On a Mac with nothing installed, start with [[#New Mac: install the tools first]].
 
 ## 1. What you need
 
@@ -17,6 +22,29 @@ This guide covers setup, passwords, running the app on your own machine, and a f
 | Docker with Compose | any recent | `docker compose version` |
 
 Free ports: `5432` (Postgres), `6379` (Redis), `4566` (MinIO file storage), `8701` and `8702` (OCR), `4000` (API), `3000` (web).
+
+### New Mac: install the tools first
+
+Allow about 20 minutes, most of it downloads. Open **Terminal** (Applications → Utilities) and run each block in turn.
+
+```sh
+xcode-select --install   # Apple's command-line tools (git, python3); click Install in the window that opens
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"   # Homebrew, https://brew.sh
+```
+
+Homebrew ends by printing two "Next steps" commands that put `brew` on your PATH. Run them. Then:
+
+```sh
+brew install node@22
+echo 'export PATH="$(brew --prefix node@22)/bin:$PATH"' >> ~/.zprofile
+source ~/.zprofile
+brew install --cask docker
+corepack enable          # fetches the pinned pnpm (9.15.0)
+node -v                  # v22.x
+pnpm -v                  # 9.15.0 (the first run may ask to download it: answer Y)
+```
+
+Open **Docker** from Applications once and accept its terms. Wait until the whale icon in the menu bar stops animating. Docker must be running whenever you use MARSA. If you have a Postgres installed with Homebrew, stop it so port 5432 is free: `brew services stop postgresql`.
 
 ## 2. First-time setup
 
@@ -36,7 +64,7 @@ pnpm worktree:init 1          # slot 1-9; writes .env.local (gitignored)
 pnpm setup:dev && pnpm test:db:create
 ```
 
-Slot N moves every port by N×100 (Postgres 5532 for slot 1) and the web and API by N×10 (web 3010, API 4010). The compose project is `marsa-wt<N>`, with its own `marsa` and `marsa_test` databases. Use a different slot per worktree. The main checkout has no `.env.local` and keeps the default ports. For Google sign-in on a moved web port, add the `GOOGLE_REDIRECT_URI` from `.env.local` to the OAuth client (docs/GOOGLE-SETUP.md).
+Slot N moves every port by N×100 (Postgres 5532 for slot 1) and the web and API by N×10 (web 3010, API 4010). The compose project is `marsa-wt<N>`, with its own `marsa` and `marsa_test` databases. Use a different slot per worktree. The main checkout has no `.env.local` and keeps the default ports. For Google sign-in on a moved web port, add the `GOOGLE_REDIRECT_URI` from `.env.local` to the OAuth client (docs/guides/GOOGLE-SETUP.md).
 
 ### Data files (not in git)
 
@@ -175,7 +203,7 @@ Main pages:
 
 Words used in the app: **Needs you** (a problem due soon, or a document to check), **Waiting on others** (you approved or sent something and it is not fixed yet), **Documents don't agree** (two documents show different values for the same thing), **Message ready for your OK** (a draft; nothing sends itself).
 
-By default **Sandbox** mode is on, so messages are not delivered to real recipients. Google mailboxes stay "Not set up yet" until you follow [[docs/GOOGLE-SETUP]].
+By default **Sandbox** mode is on, so messages are not delivered to real recipients. Google mailboxes stay "Not set up yet" until you follow [[docs/guides/GOOGLE-SETUP]].
 
 ### OCR
 
@@ -216,8 +244,10 @@ The tests do not touch your dev data and refuse live network calls.
 | Stop only the containers | `docker compose --profile ocr stop` |
 | Wipe the local database and files | `docker compose --profile ocr down -v` (**erases everything**), then `pnpm stack:up` |
 | Wipe the database, keep the containers | `pnpm db:reset --yes` (**deletes every row**; re-runs migrations, reseeds the dev tenant and empties the job queues; refuses non-local databases and production) |
+| Back up the dev database first | `mkdir -p backups && docker compose exec -T postgres pg_dump -U postgres -d marsa -Fc > backups/marsa-$(date +%Y%m%d).dump`; restore with `docker compose exec -T postgres pg_restore -U postgres -d marsa --clean < backups/<file>.dump` |
+| Reset the test database | `docker compose exec -T postgres psql -U postgres -c "DROP DATABASE marsa_test" -c "CREATE DATABASE marsa_test OWNER marsa_owner"`; the next test run applies every migration |
 
-After a wipe, `pnpm db:seed` creates new random passwords, or keeps the ones in `.local-credentials` for accounts that still match.
+Mail accounts connected in the app must be connected again after a wipe. After a wipe, `pnpm db:seed` creates new random passwords, or keeps the ones in `.local-credentials` for accounts that still match.
 
 ## 8. Troubleshooting
 
@@ -226,6 +256,9 @@ After a wipe, `pnpm db:seed` creates new random passwords, or keeps the ones in 
 | `port is already allocated` for 5432, 6379 or 4566 | Another container or service uses the port. Find it with `docker ps` or `ss -ltnp`, stop it, then re-run `pnpm stack:up`. If Postgres was created during the failed run it has no port mapping: `docker compose up -d --force-recreate --wait postgres`. |
 | `ECONNREFUSED ... 5432` during `db:migrate` | Postgres is not published on the port. Same fix as above. |
 | `Cannot find package '@marsa/access'` | Your `node_modules` is stale. Run `pnpm install`. |
+| `pnpm: command not found` | Run `corepack enable` again, then open a new terminal. |
+| `Cannot connect to the Docker daemon` | Start Docker (Docker Desktop on a Mac) and wait for it to finish starting. |
+| `password authentication failed for user "marsa_owner"` | The Postgres volume was created before this setup. If nothing in it matters: `docker compose --profile ocr down -v`, then `pnpm stack:up`. **This erases the local database.** |
 | Web app shows **error 500** | The API is down. Run `pnpm stack:status` and `pnpm exec pm2 logs marsa-api --nostream`. |
 | API or worker crashes with `InvalidAccessKeyId` | `S3_ACCESS_KEY` and `S3_SECRET_KEY` in `.env` do not match MinIO. Set them to `marsa-dev` and `marsa-dev-secret`, then `pnpm exec pm2 restart ecosystem.config.cjs`. |
 | Sign-in says the email or password is wrong | Copy them again from `.local-credentials` (case-sensitive), or use "I forgot my password". After 5 failures wait 15 minutes. |
@@ -237,4 +270,4 @@ After a wipe, `pnpm db:seed` creates new random passwords, or keeps the ones in 
 
 ## 9. Before real customers
 
-Local defaults are for development only. Before anyone real uses MARSA, work through [[docs/PRE-DEPLOY-CHECKLIST]]. At minimum: turn off `ALLOW_DEV_PASSWORD_RESET`, replace every dev secret in `.env`, and never reuse the `marsa-dev` storage credentials or the seeded accounts.
+Local defaults are for development only. Before anyone real uses MARSA, work through [[docs/reference/PRE-DEPLOY-CHECKLIST]]. At minimum: turn off `ALLOW_DEV_PASSWORD_RESET`, replace every dev secret in `.env`, and never reuse the `marsa-dev` storage credentials or the seeded accounts.

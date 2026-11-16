@@ -1,5 +1,11 @@
 ---
-aliases: [Extraction v2 eval plan]
+type: plan
+status: current
+summary: "How to compare extraction v1 and v2 on real documents under a spend cap, and when to switch v2 on. Not run yet."
+known-issues:
+  - "May be blocked by PRE-DEPLOY item 29 (the cassette client has no structureV2); not checked whether the script calls structureV2 directly"
+  - "MARSA_RECORD, MARSA_PRICE_IN and MARSA_PRICE_OUT are not in .env.example"
+aliases: ["Extraction v2 eval plan"]
 tags: [marsa/extraction, marsa/eval]
 ---
 # Extraction v2: how to evaluate it on real documents, and when to switch it on
@@ -8,7 +14,7 @@ Extraction v2 (document catalogue, line items, journey legs, containers with fig
 
 ## What you need
 
-- A folder of documents you choose. Real documents are fine **only on a deployment where sending them to the model service is allowed** (docs/DECISIONS.md D-08; until an in-region option is chosen, use test documents). Mix digital PDFs with **scans and phone photos**; the rule below is decided on those.
+- A folder of documents you choose. Real documents are fine **only on a deployment where sending them to the model service is allowed** (docs/reference/DECISIONS.md D-08; until an in-region option is chosen, use test documents). Mix digital PDFs with **scans and phone photos**; the rule below is decided on those.
 - Optionally a `truth.json` with what each document really says, so the report can say who is right:
 
   ```json
