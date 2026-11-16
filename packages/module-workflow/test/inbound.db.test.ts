@@ -6,7 +6,7 @@ import { loadEnv } from '@marsa/db/env';
 import { migrate } from '../../db/src/migrate.ts';
 import { seedReferenceTables } from '../../../tools/scripts/seed.ts';
 import {
-  acknowledgeLateRequest, escalateLateRequests, listLateRequests, resolveLateRequest, afterSent, applyAmendment, cancelJob, closeSourcing, lateAmendmentView, setCutoffs, compareDueJobs, dismissAmendment, handleInboundMail, handOff, hashId, importPartners, jobMessages, jobRow, latestQuotes, listTriage, parsePartnerCsv, pendingAmendment, openQuestions, resolveTriage, resumeJob, setStage, startSourcing,
+  acknowledgeLateRequest, draftFeeNotice, updateLateHandling, escalateLateRequests, listLateRequests, resolveLateRequest, afterSent, applyAmendment, cancelJob, closeSourcing, lateAmendmentView, setCutoffs, compareDueJobs, dismissAmendment, handleInboundMail, handOff, hashId, importPartners, jobMessages, jobRow, latestQuotes, listTriage, parsePartnerCsv, pendingAmendment, openQuestions, resolveTriage, resumeJob, setStage, startSourcing,
   type Actor, type InboundOutcome, type MailText,
 } from '../src/index.ts';
 
@@ -798,6 +798,35 @@ describe('late changes: what it touches, the next cut-off, the carrier’s messa
     expect((await tx((t) => escalateLateRequests(t, later(600)))).join()).not.toContain((await job(c.id)).reference);
     await tx((t) => resolveLateRequest(t, me, reqs[0]!.id, 'handled', 'amended with carrier'));
     expect((await tx((t) => listLateRequests(t, docsPerson, { jobId: c.id })))).toHaveLength(0);
+  });
+
+  it('operations: who issued the document, the pending state, the fee as a charge, and the customer notice (a draft, once)', async () => {
+    const who = 'late9@late.example';
+    const c = await lateJob(who, 'late nine');
+    const person = randomUUID();
+    await tx((t) => t.query(`INSERT INTO app_user (id, tenant_id, email, display_name, role, shipment_scope, department) VALUES ($1, app_current_tenant(), $2, 'Ops', 'documentation', 'all', 'operations')`, [person, `ops-${person}@late.example`]));
+    const me: Actor = { ...docsPerson, userId: person };
+    await ask(c, who, 'The port of discharge must be changed to Dammam, and the HS code is wrong.');
+    const [req] = await tx((t) => listLateRequests(t, me, { jobId: c.id }));
+    expect(req).toMatchObject({ reason: 'cargo description or HS code', reason_rank: 1 }); // the dearest reason found wins the order
+    // A house B/L on the file means we issued it.
+    await addDoc(c.shipmentId, 'final_bill_of_lading', { 'refs.house_bl_no': { raw: 'HBL-77' } });
+    await tx((t) => updateLateHandling(t, me, req!.id, { carrier_state: 'asked', fee: { amount: 150, currency: 'usd', payer: 'customer' } }));
+    await tx((t) => updateLateHandling(t, me, req!.id, { fee: { amount: 150, currency: 'USD', payer: 'customer' } })); // saved twice: still one charge each way
+    const row = (await tx(async (t) => (await t.query(`SELECT issuer, carrier_state, fee_amount FROM late_request WHERE id = $1`, [req!.id])).rows[0]));
+    expect(row).toMatchObject({ issuer: 'nvocc', carrier_state: 'asked', fee_amount: 150 });
+    expect((await job(c.id)).details).toHaveProperty('pending_confirmation');
+    const charges = await tx(async (t) => (await t.query(`SELECT direction, amount::float AS amount FROM job_charge WHERE job_id = $1 AND source_ref LIKE 'late_fee%' ORDER BY direction`, [c.id])).rows);
+    expect(charges).toEqual([{ direction: 'payable', amount: 150 }, { direction: 'receivable', amount: 150 }]);
+    const n1 = await tx((t) => draftFeeNotice(t, me, req!.id));
+    const n2 = await tx((t) => draftFeeNotice(t, me, req!.id));
+    expect(n1.existed).toBe(false);
+    expect(n2).toMatchObject({ existed: true, messageId: n1.messageId });
+    const notice = (await messages(c.id, 'late_fee_notice'))[0]!;
+    expect(notice).toMatchObject({ status: 'draft', to_addrs: [who] });
+    expect(notice.body).toMatch(/150\.00 USD.*invoiced to you at cost.*not start the amendment until you do/s);
+    await tx((t) => updateLateHandling(t, me, req!.id, { carrier_state: 'confirmed' }));
+    expect((await job(c.id)).details).not.toHaveProperty('pending_confirmation'); // confirmed: no longer pending
   });
 
   it('dismissing withdraws the carrier’s draft; Sales cannot see another department’s late change; a closed job cannot be amended', async () => {

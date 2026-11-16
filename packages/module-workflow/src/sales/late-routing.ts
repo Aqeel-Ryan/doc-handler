@@ -3,6 +3,7 @@ import type { Tx } from '@marsa/db';
 import { audit } from '@marsa/kernel';
 import { addEvent, jobRow, WorkflowError, type Actor, type JobRow } from '../jobs.ts';
 import { LEVELS, standing, type Level } from './late.ts';
+import { reasonOf } from './late-ops.ts';
 import { AUTOMATION } from './sourcing.ts';
 
 /**
@@ -68,10 +69,11 @@ export async function createLateRequest(tx: Tx, job: JobRow, r: {
   parsed?: Record<string, unknown>; verified: boolean; verifyNote?: string | null;
 }, now = new Date()): Promise<{ id: string; created: boolean; level: Level }> {
   const st = await standing(tx, job, now);
+  const tag = reasonOf(r.text);
   const ins = await tx.query(
-    `INSERT INTO late_request (tenant_id, job_id, mail_hash, kind, from_addr, subject, received_at, verified, verify_note, department, level, request_text, parsed, next_cutoff_at)
-     VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) ON CONFLICT (tenant_id, mail_hash) DO NOTHING RETURNING id`,
-    [job.id, r.mailHash, r.kind, r.from, (r.subject ?? '').slice(0, 300), r.receivedAt, r.verified, r.verifyNote ?? null, job.current_department, st.level, excerptOf(r.text), JSON.stringify(r.parsed ?? {}), st.nextCutoffAt]);
+    `INSERT INTO late_request (tenant_id, job_id, mail_hash, kind, from_addr, subject, received_at, verified, verify_note, department, level, request_text, parsed, next_cutoff_at, reason, reason_rank)
+     VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) ON CONFLICT (tenant_id, mail_hash) DO NOTHING RETURNING id`,
+    [job.id, r.mailHash, r.kind, r.from, (r.subject ?? '').slice(0, 300), r.receivedAt, r.verified, r.verifyNote ?? null, job.current_department, st.level, excerptOf(r.text), JSON.stringify(r.parsed ?? {}), st.nextCutoffAt, tag.reason, tag.rank]);
   if (!ins.rowCount) return { id: '', created: false, level: st.level };
   const id = ins.rows[0].id as string;
   await addEvent(tx, job.id, {
@@ -95,7 +97,7 @@ export async function listLateRequests(tx: Tx, actor: Actor, opts: { jobId?: str
   if (!depts.length) return [];
   const rows = (await tx.query(
     `${SELECT} WHERE j.current_department = ANY($1) AND ($2::uuid IS NULL OR r.job_id = $2) AND ($3 OR r.status IN ('open', 'acknowledged'))
-     ORDER BY (r.status = 'open') DESC, r.next_cutoff_at NULLS FIRST, r.created_at DESC LIMIT 200`, [depts, opts.jobId ?? null, !!opts.includeClosed])).rows;
+     ORDER BY (r.status = 'open') DESC, r.next_cutoff_at NULLS FIRST, r.reason_rank, r.created_at DESC LIMIT 200`, [depts, opts.jobId ?? null, !!opts.includeClosed])).rows;
   return rows as LateRequestRow[];
 }
 
@@ -125,6 +127,7 @@ export async function resolveLateRequest(tx: Tx, actor: Actor, id: string, resol
   if (!['open', 'acknowledged'].includes(r.status)) throw new WorkflowError('conflict', 'This has already been dealt with.');
   await tx.query(`UPDATE late_request SET status = $2, resolved_by = $3, resolved_at = now(), resolution = $4, acknowledged_by = coalesce(acknowledged_by, $3), acknowledged_at = coalesce(acknowledged_at, now()) WHERE id = $1`,
     [id, resolution === 'handled' ? 'resolved' : 'dismissed', actor.label, (note ?? '').trim().slice(0, 300) || resolution]);
+  await tx.query(`UPDATE job SET details = details - 'pending_confirmation' WHERE id = $1`, [job.id]);
   await addEvent(tx, job.id, { department: job.current_department, kind: 'late_change.resolved', actor: actor.label, summary: `The customer's ${r.kind} request was ${resolution === 'handled' ? 'handled' : 'judged not to be a change'}${note?.trim() ? `: ${note.trim().slice(0, 200)}` : ''}.` });
 }
 
