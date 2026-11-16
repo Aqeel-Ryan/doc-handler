@@ -42,9 +42,13 @@ async function load(tenantId: string): Promise<{ jobs: Map<string, string>; user
     const actor: Actor = { label: `user:${userId}`, userId, role: 'staff', functions: ['sales'] } as Actor;
     const jobs = new Map<string, string>();
     const partner = async (name: string, email: string) => (await tx.query(`INSERT INTO freight_partner (tenant_id, name, emails, country) VALUES (app_current_tenant(), $1, $2, 'CN') ON CONFLICT (tenant_id, lower(btrim(name))) DO UPDATE SET emails = EXCLUDED.emails RETURNING id`, [name, [email]])).rows[0].id as string;
-    const sent = async (jobId: string, kind: string, rfc: string, to: string[], partnerId: string | null = null) => (await tx.query(
-      `INSERT INTO job_message (tenant_id, job_id, kind, status, partner_id, to_addrs, subject, body, created_by, sent_at, rfc_message_id, rfc_message_id_hash)
-       VALUES (app_current_tenant(), $1, $2, 'sent', $3, $4, $5, 'fixture', 'eval', $6, $7, $8) RETURNING id`, [jobId, kind, partnerId, to, `[fixture] ${kind}`, NOW, rfc, hashId(rfc)])).rows[0].id as string;
+    // A fixture message "we sent earlier". Nothing is sent: the row is made as a draft (the only way code may create a message) and then marked as the
+    // set's starting state, in a throwaway company, exactly as the tests do. The send door is never touched.
+    const sent = async (jobId: string, kind: string, rfc: string, to: string[], partnerId: string | null = null) => {
+      const id = (await tx.query(`INSERT INTO job_message (tenant_id, job_id, kind, partner_id, to_addrs, subject, body, created_by) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, 'fixture', 'eval') RETURNING id`, [jobId, kind, partnerId, to, `[fixture] ${kind}`])).rows[0].id as string;
+      await tx.query(`UPDATE job_message SET status = 'sent', sent_at = $2, rfc_message_id = $3, rfc_message_id_hash = $4 WHERE id = $1`, [id, NOW, rfc, hashId(rfc)]);
+      return id;
+    };
     for (const j of fixture.jobs) {
       const eq = /^(\d+)\s*x\s*(20|40|45)\s*(GP|HC|DC|RF)?$/i.exec(j.equipment ?? '');
       const job = await createJob(tx, actor, {
