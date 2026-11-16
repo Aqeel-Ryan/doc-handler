@@ -206,6 +206,7 @@ describe('the retention purge', () => {
       await owner.post('/company/close', { company_name: 'Purge Me Freight', password: PASSWORD });
       const dry = await purgeTenantData(pool, tenantId, { dryRun: true });
       expect(dry.app_user).toBe(2);
+      for (const t of ['partner_reply', 'late_request', 'user_alert']) expect(dry, `${t} is reached by the purge`).toHaveProperty(t); // partner mail and late-change text go with the company
       expect((await db.query(`SELECT status FROM tenant_directory WHERE tenant_id = $1`, [tenantId])).rows[0].status).toBe('closed'); // a dry run changes nothing
       const done = await purgeTenantData(pool, tenantId);
       expect(done).toMatchObject({ app_user: 2, company_department: expect.any(Number) });

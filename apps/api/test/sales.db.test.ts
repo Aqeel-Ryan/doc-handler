@@ -221,6 +221,13 @@ describe('replies come back and the flow carries on', () => {
     expect(after.find((r) => r.id === unread.id)).toMatchObject({ outcome: 'quote', quote: { unit_amount: 80, transit_days: 25 } });
     const v = await salesView();
     expect(v.quotes.find((q: { partner_name: string }) => q.partner_name === 'Han River')).toMatchObject({ unit_amount: 80, converted: 520 }); // the newer quote from the same partner is the one compared
+    // A very long reply is cut at 20,000 characters and says so; a short one is not marked.
+    const pacId2 = await rfcOf((await draft('rfq', 'Pacific Cargo')).id);
+    await inbound(mail({ from: `quote@pacific${run}.example`, fromName: null, subject: `Re: [${reference}] Rate request`, inReplyTo: [pacId2], references: [pacId2], body: `We offer USD 95/cbm. Transit 28 days. ETD 25 Dec. Valid until 31 Jan 2027.\n${'terms and conditions '.repeat(1500)}` }));
+    const all = (await list()) as unknown as Array<{ partner_name: string; body: string; truncated: boolean }>;
+    const long = all.find((r) => r.body.length === 20_000)!;
+    expect(long).toMatchObject({ partner_name: 'Pacific Cargo', truncated: true });
+    expect(all.filter((r) => r.body.length < 20_000).every((r) => r.truncated === false)).toBe(true);
   });
 
   it('a person can pick another quote; the customer quotation is a draft until they send it', async () => {

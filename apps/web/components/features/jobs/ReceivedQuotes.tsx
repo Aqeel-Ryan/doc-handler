@@ -4,7 +4,7 @@ import { fmtInZone } from '@/lib/format';
 import { Card, StatusPill } from '@/components/ui';
 
 export interface ReceivedReply {
-  id: string; partner_id: string; partner_name: string; from_addr: string | null; subject: string | null; received_at: string | null; body: string; attachments: string[];
+  id: string; partner_id: string; partner_name: string; from_addr: string | null; subject: string | null; received_at: string | null; body: string; truncated?: boolean; attachments: string[];
   outcome: 'quote' | 'declined' | 'unread'; entered_by: string | null;
   quote: null | { id: string; currency: string; unit_amount: number; unit: string; total_amount: number; transit_days: number | null; etd: string | null; valid_until: string | null; carrier: string | null; notes: string | null; confidence: string; status: string };
   followups: Array<{ id: string; status: string; subject: string; created_at: string }>;
@@ -66,7 +66,7 @@ export function ReceivedQuotes({ jobId, replies, canWork, canChoose, selectedId,
               <div className="mail-view">
                 <p className="small muted" style={{ margin: 0 }}>From {r.from_addr ?? 'the partner'} · {r.subject ?? '(no subject)'}{r.attachments.length ? ` · attached: ${r.attachments.join(', ')}` : ''}</p>
                 <pre style={{ whiteSpace: 'pre-wrap', fontFamily: 'inherit', margin: 0 }}>{r.body || '(no text)'}</pre>
-                <p className="small muted" style={{ margin: 0 }}>Shows what they wrote in this mail; the quoted history is cut.</p>
+                <p className="small muted" style={{ margin: 0 }}>Shows what they wrote in this mail; the quoted history is cut.{r.truncated ? ' TRUNCATED: this mail is longer than 20,000 characters and only the first 20,000 are kept here. Open the original in your mailbox for the rest.' : ''} Attachments (PDF, Excel) are not stored here: open them in your mailbox.</p>
               </div>
             )}
             {replying === r.id && canWork && (

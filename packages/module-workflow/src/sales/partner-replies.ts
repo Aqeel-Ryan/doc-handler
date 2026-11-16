@@ -14,7 +14,7 @@ const BODY_CAP = 20_000;
 
 export interface PartnerReplyRow {
   id: string; partner_id: string; partner_name: string; purpose: 'freight' | 'haulage'; from_addr: string | null; subject: string | null; received_at: string | null;
-  body: string; attachments: string[]; outcome: 'quote' | 'declined' | 'unread'; entered_by: string | null; message_id: string | null;
+  body: string; truncated: boolean; attachments: string[]; outcome: 'quote' | 'declined' | 'unread'; entered_by: string | null; message_id: string | null;
   quote: null | { id: string; currency: string; unit_amount: number; unit: string; total_amount: number; transit_days: number | null; etd: string | null; valid_until: string | null; carrier: string | null; notes: string | null; confidence: string; status: string };
   followups: Array<{ id: string; status: string; subject: string; created_at: string }>;
 }
@@ -23,11 +23,12 @@ export async function recordIncomingPartnerReply(tx: Tx, job: JobRow, r: {
   partnerId: string; messageId: string; purpose: 'freight' | 'haulage'; mailHash: string; from: string | null; subject: string; receivedAt: Date | null; body: string; attachments: string[];
   outcome: 'quote' | 'declined' | 'unread';
 }): Promise<void> {
+  const text = stripQuoted(r.body);
   const quote = r.outcome === 'quote' ? (await tx.query(`SELECT id FROM partner_quote WHERE job_id = $1 AND partner_id = $2 AND source_mail_hash = $3`, [job.id, r.partnerId, r.mailHash])).rows[0] : null;
   await tx.query(
-    `INSERT INTO partner_reply (tenant_id, job_id, partner_id, message_id, purpose, mail_hash, from_addr, subject, received_at, body, attachments, outcome, quote_id)
-     VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) ON CONFLICT DO NOTHING`,
-    [job.id, r.partnerId, r.messageId, r.purpose, r.mailHash, r.from, (r.subject ?? '').slice(0, 300), r.receivedAt, stripQuoted(r.body).slice(0, BODY_CAP), r.attachments.slice(0, 20), r.outcome, quote?.id ?? null]);
+    `INSERT INTO partner_reply (tenant_id, job_id, partner_id, message_id, purpose, mail_hash, from_addr, subject, received_at, body, attachments, outcome, quote_id, truncated)
+     VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) ON CONFLICT DO NOTHING`,
+    [job.id, r.partnerId, r.messageId, r.purpose, r.mailHash, r.from, (r.subject ?? '').slice(0, 300), r.receivedAt, text.slice(0, BODY_CAP), r.attachments.slice(0, 20), r.outcome, quote?.id ?? null, text.length > BODY_CAP]);
 }
 
 /** The partner replies on a job, newest first, with the quote read from each and the follow-ups we have drafted or sent. */
@@ -35,13 +36,13 @@ export async function receivedReplies(tx: Tx, actor: Actor, jobId: string): Prom
   const found = (await tx.query(`SELECT current_department FROM job WHERE id = $1`, [jobId])).rows[0];
   if (!found || !visibleDepartments({ role: actor.role, functions: actor.functions }).includes('sales')) throw new WorkflowError('not_found', 'Not found.');
   const rows = (await tx.query(
-    `SELECT r.id, r.partner_id, p.name AS partner_name, r.purpose, r.from_addr, r.subject, r.received_at, r.body, r.attachments, r.outcome, r.entered_by, r.message_id,
+    `SELECT r.id, r.partner_id, p.name AS partner_name, r.purpose, r.from_addr, r.subject, r.received_at, r.body, r.truncated, r.attachments, r.outcome, r.entered_by, r.message_id,
             q.id AS q_id, q.currency, q.unit_amount, q.unit, q.total_amount, q.transit_days, to_char(q.etd, 'YYYY-MM-DD') AS etd, to_char(q.valid_until, 'YYYY-MM-DD') AS valid_until, q.carrier, q.notes, q.confidence, q.status AS q_status
      FROM partner_reply r JOIN freight_partner p ON p.id = r.partner_id LEFT JOIN partner_quote q ON q.id = r.quote_id
      WHERE r.job_id = $1 AND r.purpose = 'freight' ORDER BY r.received_at DESC NULLS LAST, r.created_at DESC`, [jobId])).rows;
   const fu = (await tx.query(`SELECT id, partner_id, status, subject, created_at FROM job_message WHERE job_id = $1 AND kind = 'quote_followup' AND status <> 'cancelled' ORDER BY created_at`, [jobId])).rows;
   return rows.map((r) => ({
-    id: r.id, partner_id: r.partner_id, partner_name: r.partner_name, purpose: r.purpose, from_addr: r.from_addr, subject: r.subject, received_at: r.received_at, body: r.body, attachments: r.attachments, outcome: r.outcome, entered_by: r.entered_by, message_id: r.message_id,
+    id: r.id, partner_id: r.partner_id, partner_name: r.partner_name, purpose: r.purpose, from_addr: r.from_addr, subject: r.subject, received_at: r.received_at, body: r.body, truncated: r.truncated, attachments: r.attachments, outcome: r.outcome, entered_by: r.entered_by, message_id: r.message_id,
     quote: r.q_id ? { id: r.q_id, currency: r.currency.trim(), unit_amount: Number(r.unit_amount), unit: r.unit, total_amount: Number(r.total_amount), transit_days: r.transit_days, etd: r.etd, valid_until: r.valid_until, carrier: r.carrier, notes: r.notes, confidence: r.confidence, status: r.q_status } : null,
     followups: fu.filter((f) => f.partner_id === r.partner_id).map((f) => ({ id: f.id, status: f.status, subject: f.subject, created_at: f.created_at })),
   }));
