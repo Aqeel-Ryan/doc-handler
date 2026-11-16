@@ -9,10 +9,17 @@ import Anthropic from '@anthropic-ai/sdk';
  * chosen (docs/DECISIONS.md D-08); the reader is off unless LLM_MODE=live and a key is set (see jsonReaderFromEnv).
  */
 export interface JsonTask { name: string; instructions: string; schema: Record<string, unknown>; text: string }
-export interface JsonReaderPort { readonly id: string; readJson(task: JsonTask): Promise<unknown | null> }
+export interface JsonReaderPort {
+  readonly id: string;
+  readJson(task: JsonTask): Promise<unknown | null>;
+  /** How many calls FAILED (an API error, not a refusal or an answer). A failed call is not the model's opinion: callers must not treat it as one. */
+  failures?: number;
+}
 
 export class ClaudeJsonReader implements JsonReaderPort {
   readonly id: string;
+  failures = 0;
+  private lastLogged = '';
   private readonly client: Anthropic;
 
   constructor(private readonly opts: { model: string; client?: Anthropic }) {
@@ -32,7 +39,11 @@ export class ClaudeJsonReader implements JsonReaderPort {
       if (res.stop_reason === 'refusal') return null;
       const text = res.content.filter((b) => b.type === 'text').map((b) => (b as { text: string }).text).join('');
       return JSON.parse(text.trim().replace(/^```(?:json)?\s*|\s*```$/g, ''));
-    } catch {
+    } catch (e) {
+      // Not silent: a schema the API rejects, a wrong model name or a missing key would otherwise look like "the model had nothing to say".
+      this.failures++;
+      const msg = `${(e as { status?: number }).status ?? ''} ${String((e as Error).message ?? e).slice(0, 300)}`.trim();
+      if (msg !== this.lastLogged) { this.lastLogged = msg; console.error(`[llm] ${task.name} failed (${this.id}): ${msg}. Falling back to the rules.`); }
       return null;
     }
   }

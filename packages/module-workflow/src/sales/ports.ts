@@ -9,6 +9,8 @@ export interface JsonReader {
   readonly id: string;
   /** Free text -> an object matching `schema`, or null when the model declined or answered badly. Never throws for a bad answer. */
   readJson(task: { name: string; instructions: string; schema: Record<string, unknown>; text: string }): Promise<unknown | null>;
+  /** Calls that FAILED (an API error). A failure is not the model's opinion; see inbox.ts. */
+  failures?: number;
 }
 
 /** The parts of an inbound mail the automation reads. The body is read in memory and never stored. */

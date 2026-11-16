@@ -65,7 +65,7 @@ const EnquiryZ = z.object({
   consignee_name: nullable(z.string().max(200)),
   notify_party: nullable(z.string().max(200)),
   shipper_name: nullable(z.string().max(200)),
-  vgm_kg: nullable(z.number().positive().max(1e9)),
+  vgm_kg: nullable(z.number().min(0).max(1e9)),
 }).strict();
 
 const field = (type: unknown) => ({ anyOf: [type, { type: 'null' }] });
@@ -89,10 +89,11 @@ export const ENQUIRY_SCHEMA = {
     ready_date: field({ type: 'string', description: 'YYYY-MM-DD' }),
     required_by: field({ type: 'string', description: 'YYYY-MM-DD' }),
     confidence: { type: 'string', enum: ['certain', 'likely', 'unsure'] },
-    consignee_name: field({ type: 'string', description: 'the consignee the sender names or wants on the bill of lading' }),
-    notify_party: field({ type: 'string' }),
-    shipper_name: field({ type: 'string' }),
-    vgm_kg: field({ type: 'number', description: 'verified gross mass (VGM) in kilograms, only when the sender states one' }),
+    // Plain (not nullable) on purpose: the API refuses a schema with more than 16 optional fields. Empty string / 0 means "not stated".
+    consignee_name: { type: 'string', description: 'the consignee the sender names or wants on the bill of lading; empty string when not stated' },
+    notify_party: { type: 'string', description: 'empty string when not stated' },
+    shipper_name: { type: 'string', description: 'empty string when not stated' },
+    vgm_kg: { type: 'number', description: 'verified gross mass (VGM) in kilograms; 0 when the sender states none' },
     unsure_fields: { type: 'array', items: { type: 'string' }, description: 'names of the fields above whose value you are not sure the sender meant (for example a place that could be two ports, a date such as 03/04 that reads two ways)' },
   },
   required: ['is_enquiry', 'customer_name', 'direction', 'mode', 'origin_country', 'origin_port', 'destination_country', 'destination_port', 'commodity', 'container_type', 'container_count', 'weight_kg', 'volume_cbm', 'incoterm', 'ready_date', 'required_by', 'confidence', 'unsure_fields', 'consignee_name', 'notify_party', 'shipper_name', 'vgm_kg'],
@@ -144,7 +145,7 @@ async function readEnquiryFrom(mail: MailText, ctx: EnquiryContext, purpose: 'en
     if (parsed.success) {
       if (purpose === 'enquiry' && !parsed.data.is_enquiry) return null;
       const { is_enquiry: _is, confidence, unsure_fields, consignee_name, notify_party, shipper_name, vgm_kg, ...rest } = parsed.data;
-      const extra = Object.fromEntries(Object.entries({ consignee_name, notify_party, shipper_name, vgm_kg }).filter(([, v]) => v != null && v !== ''));
+      const extra = Object.fromEntries(Object.entries({ consignee_name, notify_party, shipper_name, vgm_kg }).filter(([, v]) => v != null && v !== '' && v !== 0));
       return finish(mail, { ...clean(rest), confidence, read_by: ctx.reader.id, ambiguities: [], assumptions: [], customer_ref: null, extra: extra as Record<string, string | number>, ids: [] }, ctx, {}, unsure_fields ?? []);
     }
   }

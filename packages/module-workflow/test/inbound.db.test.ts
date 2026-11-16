@@ -537,6 +537,19 @@ describe('forwards from our own staff are the customer’s mail, never silently 
 
 describe('mail the rules cannot read is put in front of a person', () => {
   const arabic = 'مرحباً، نرغب بعرض سعر لشحن حاوية 40 قدم من بوسان إلى ميناء حمد. شكراً.';
+  it('LIVE MODEL: a call that FAILS is not "the model says it is not an enquiry": the mail goes to a person; only a real answer may set it aside', async () => {
+    const body = 'We have 15 tons of steel coils at Busan. Kindly advise your best rates to Hamad.';
+    // The API refused the call (as it did when the schema had too many optional fields): readJson gives null and counts a failure.
+    const failing = { id: 'test:failing', failures: 0, async readJson() { this.failures++; return null; } };
+    const a = await handleInboundMail(db, T, mail({ subject: 'Steel coils', body, from: 'fail1@steel.example' }), { reader: failing, now: NOW, mailbox });
+    expect(a).toMatchObject({ kind: 'triage' }); // not dropped
+    expect(failing.failures).toBeGreaterThan(0);
+    // The model answered, and says it is not an enquiry: that stands.
+    const answering = { id: 'test:answering', failures: 0, async readJson(t: { name: string }) { return t.name === 'enquiry' ? { is_enquiry: false, customer_name: null, direction: null, mode: null, origin_country: null, origin_port: null, destination_country: null, destination_port: null, commodity: null, container_type: null, container_count: null, weight_kg: null, volume_cbm: null, incoterm: null, ready_date: null, required_by: null, confidence: 'certain', consignee_name: '', notify_party: '', shipper_name: '', vgm_kg: 0 } : null; } };
+    const b = await handleInboundMail(db, T, mail({ subject: 'Steel coils', body, from: 'fail2@steel.example' }), { reader: answering, now: NOW, mailbox });
+    expect(b).toEqual({ kind: 'ignored' });
+  });
+
   it('an Arabic enquiry with no language model goes to triage, and a person can make a job from it (nothing of its text is kept)', async () => {
     const am = mail({ from: 'ahmad@arabic-customer.example', fromName: 'Ahmad', subject: 'طلب عرض سعر', body: arabic });
     const out = await inbound(am);

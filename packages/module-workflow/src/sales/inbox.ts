@@ -136,12 +136,15 @@ async function customerMail(tx: Tx, mail: MailText, mailHash: string, from: stri
   const me = ctx.mailbox.address.toLowerCase();
   if (!forwardedBy && (mail.cc ?? []).some((a) => a.toLowerCase() === me) && !mail.to.some((a) => a.toLowerCase() === me)) return { kind: 'ignored' };
   const ectx = await enquiryContext(tx, ctx);
+  const failuresBefore = ctx.reader?.failures ?? 0;
   const enquiry = await readEnquiry(readable(fresh), ectx);
   if (enquiry) return openEnquiry(tx, sourceOf(mail, mailHash, from), enquiry, ctx, null, forwardedBy);
 
   // Nothing the rules could read. With a language model its "not an enquiry" stands; without one (Arabic, say) this could be a real enquiry that would
   // otherwise vanish, so a person looks at it. A staff forward always lands in front of a person.
-  const why = forwardedBy ? `Forwarded by ${forwardedBy}, but it could not be read as an enquiry.` : ctx.reader ? null : mightBeEnquiry(readable(fresh), ectx.ports);
+  // The model's "not an enquiry" stands only when the model actually answered. A call that FAILED is not an opinion: the mail is judged as if there were no model.
+  const modelAnswered = !!ctx.reader && (ctx.reader.failures ?? 0) === failuresBefore;
+  const why = forwardedBy ? `Forwarded by ${forwardedBy}, but it could not be read as an enquiry.` : modelAnswered ? null : mightBeEnquiry(readable(fresh), ectx.ports);
   if (!why) return { kind: 'ignored' };
   const id = await createTriage(tx, { kind: forwardedBy ? 'forwarded' : 'unreadable', mailHash, from, subject: mail.subject, receivedAt: mail.date, reason: why, data: { from_name: mail.fromName ?? null, uuid: mailUuid(mail), forwarded_by: forwardedBy } });
   return { kind: 'triage', triageId: id, why };

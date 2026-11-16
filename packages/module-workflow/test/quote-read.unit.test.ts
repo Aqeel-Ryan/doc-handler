@@ -7,7 +7,7 @@ import { readReply } from '../src/sales/customer.ts';
 import { classifyByRules } from '../src/sales/inbound.ts';
 import { parseAmount, parseLooseDate } from '../src/sales/text.ts';
 import { readFileSync } from 'node:fs';
-import { enquiryFlags, mightBeEnquiry, parseCsv, PortIndex, readEnquiry, type MailText } from '../src/index.ts';
+import { ENQUIRY_SCHEMA, enquiryFlags, mightBeEnquiry, parseCsv, PortIndex, QUOTE_SCHEMA, readEnquiry, type MailText } from '../src/index.ts';
 
 const PACIFIC = `Hi,
 
@@ -361,5 +361,20 @@ THC and D/O USD 120 / shipment`), JOB);
     expect((read('USD 1850 per 40HC all in') as { unit_said?: string }).unit_said).toBe('40HC');
     expect((heuristicQuote({ subject: '', body: 'QAR 900 per trip' }, new Date('2026-11-16'), { container_type: null, mode: null, purpose: 'haulage' }) as { unit_said?: string }).unit_said).toBe('trip');
     expect(han.charges.map((c) => c.basis_said)).toEqual(['W/M', 'W/M', 'B/L', 'shipment']);
+  });
+});
+
+describe('schemas sent to the model stay inside what the API accepts', () => {
+  // The API refuses a schema with more than 16 optional (union-typed) fields. The enquiry schema once had 19: every live read failed, silently.
+  const unions = (schema: unknown): number => {
+    let n = 0;
+    const walk = (o: unknown) => { if (!o || typeof o !== 'object') return; const r = o as Record<string, unknown>; if (Array.isArray(r.anyOf) || Array.isArray(r.oneOf) || Array.isArray(r.type)) n++; for (const v of Object.values(r)) (Array.isArray(v) ? v : [v]).forEach(walk); };
+    walk(schema);
+    return n;
+  };
+  it('enquiry and partner-quote schemas have at most 16 optional fields', () => {
+    expect(unions(ENQUIRY_SCHEMA)).toBeLessThanOrEqual(16);
+    expect(unions(QUOTE_SCHEMA)).toBeLessThanOrEqual(16);
+    expect(unions(ENQUIRY_SCHEMA)).toBeGreaterThan(10); // the counter really counts
   });
 });
