@@ -77,7 +77,7 @@ describe('an arrival that moves by more than the threshold alerts the people on 
     expect(await alerts(s)).toHaveLength(0);
     expect((await saveLeg(db, T, s, { sequence: 1, latestArrival: at(55) }, 'manual', 'user:a', NOW)).alerted).toBe(1); // 17 h earlier
     await setTrackingSettings(db, T, { alertHours: 3 }, 'user:test');
-    expect((await saveLeg(db, T, s, { sequence: 1, latestArrival: at(59) }, 'manual', 'user:a', NOW)).alerted).toBe(1); // 4 h
+    expect((await saveLeg(db, T, s, { sequence: 1, latestArrival: at(59) }, 'manual', 'user:a', at(1))).alerted).toBe(1); // 4 h. An hour later: two alerts written at the very same instant have no order, which made this test fail now and then
     await setTrackingSettings(db, T, { alertHours: 12 }, 'user:test');
     expect((await alerts(s)).map((x) => x.data.delta_hours)).toEqual([-17, 4]);
   });
