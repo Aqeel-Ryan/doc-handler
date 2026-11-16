@@ -6,10 +6,11 @@ import { apiFetch, errorText } from '@/lib/client';
 import type { SalesMessage, SalesViewData } from '@/lib/types';
 import { fmtInZone } from '@/lib/format';
 import { Card, StatusPill } from '@/components/ui';
+import { ReceivedQuotes, type ReceivedReply } from './ReceivedQuotes';
 
 const KIND: Record<SalesMessage['kind'], string> = {
   rfq: 'Rate request', customer_quote: 'Quotation to the customer', booking_confirmation: 'Booking confirmation', document_request: 'Request for documents', arrival_notice: 'Arrival notice',
-  late_fee_notice: 'Amendment fee notice', delivery_request: 'Request for delivery details', truck_request: 'Truck request', truck_booking: 'Truck booking', invoice: 'Invoice', payment_reminder: 'Payment reminder', enquiry_clarification: 'Questions for the customer', status_update: 'Status update to the customer', amendment_request: 'Request to the carrier for a late change',
+  late_fee_notice: 'Amendment fee notice', quote_followup: 'Reply to a partner', delivery_request: 'Request for delivery details', truck_request: 'Truck request', truck_booking: 'Truck booking', invoice: 'Invoice', payment_reminder: 'Payment reminder', enquiry_clarification: 'Questions for the customer', status_update: 'Status update to the customer', amendment_request: 'Request to the carrier for a late change',
 };
 const FIELD: Record<string, string> = {
   origin_port: 'Port of loading', destination_port: 'Port of discharge', origin_country: 'Origin country', destination_country: 'Destination country', mode: 'FCL or LCL', commodity: 'Cargo', container_type: 'Container type',
@@ -20,7 +21,7 @@ const UNIT: Record<string, string> = { per_container: 'per container', per_cbm: 
 const fmt = (n: number, c: string) => `${c} ${n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
 
 /** What Sales does with a job: get partner quotes, compare, quote the customer, book. Everything that leaves is a draft until a person sends it. */
-export function SalesPanel({ jobId, v }: { jobId: string; v: SalesViewData }) {
+export function SalesPanel({ jobId, v, replies = [], zone = 'Asia/Qatar' }: { jobId: string; v: SalesViewData; replies?: ReceivedReply[]; zone?: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -123,10 +124,15 @@ export function SalesPanel({ jobId, v }: { jobId: string; v: SalesViewData }) {
         )}
       </Card>
 
+      <ReceivedQuotes
+        jobId={jobId} replies={replies} canWork={v.can_work} canChoose={['compare', 'quote'].includes(v.stage)} selectedId={v.selected_id} call={call} busy={busy} zone={zone}
+        drafts={<MessageList messages={v.messages.filter((m) => m.kind === 'quote_followup')} canWork={v.can_work} open={open} setOpen={setOpen} call={call} busy={busy} canSend={canSend} />}
+      />
+
       {v.quotes.length > 0 && (
         <Card className="card-pad">
           <h2 className="card-title" style={{ marginBlockEnd: 8 }}>2. Compare the quotes</h2>
-          <p className="secondary" style={{ marginBlockStart: 0 }}>Cheapest first, in {v.settings.quote_currency}, among the quotes that fit the dates. The tick is the suggestion.</p>
+          <p className="secondary" style={{ marginBlockStart: 0 }}>Cheapest first, in {v.settings.quote_currency}, among the quotes that fit the dates. The tick is the suggestion. Choose one, or open “Received quotes” above to read a partner’s email and reply before you decide.</p>
           <div className="table-wrap"><table>
             <thead><tr><th>Partner</th><th>Quoted</th><th>This job ({v.settings.quote_currency})</th><th>Days</th><th>Sails</th><th>Valid until</th><th><span className="visually-hidden">Choose</span></th></tr></thead>
             <tbody>
@@ -173,7 +179,7 @@ export function SalesPanel({ jobId, v }: { jobId: string; v: SalesViewData }) {
       {v.messages.some((m) => m.kind !== 'rfq') && (
         <Card className="card-pad">
           <h2 className="card-title" style={{ marginBlockEnd: 8 }}>{v.messages.some((m) => m.kind === 'booking_confirmation') ? '4. Quotation and booking' : 'Quotation'}</h2>
-          <MessageList messages={v.messages.filter((m) => m.kind !== 'rfq' && m.kind !== 'enquiry_clarification' && m.kind !== 'status_update')} canWork={v.can_work} open={open} setOpen={setOpen} call={call} busy={busy} canSend={canSend} />
+          <MessageList messages={v.messages.filter((m) => m.kind !== 'rfq' && m.kind !== 'enquiry_clarification' && m.kind !== 'status_update' && m.kind !== 'quote_followup')} canWork={v.can_work} open={open} setOpen={setOpen} call={call} busy={busy} canSend={canSend} />
         </Card>
       )}
     </div>

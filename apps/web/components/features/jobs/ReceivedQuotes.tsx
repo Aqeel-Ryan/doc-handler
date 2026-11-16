@@ -1,0 +1,102 @@
+'use client';
+import { useState, type ReactNode } from 'react';
+import { fmtInZone } from '@/lib/format';
+import { Card, StatusPill } from '@/components/ui';
+
+export interface ReceivedReply {
+  id: string; partner_id: string; partner_name: string; from_addr: string | null; subject: string | null; received_at: string | null; body: string; attachments: string[];
+  outcome: 'quote' | 'declined' | 'unread'; entered_by: string | null;
+  quote: null | { id: string; currency: string; unit_amount: number; unit: string; total_amount: number; transit_days: number | null; etd: string | null; valid_until: string | null; carrier: string | null; notes: string | null; confidence: string; status: string };
+  followups: Array<{ id: string; status: string; subject: string; created_at: string }>;
+}
+
+const UNIT: Record<string, string> = { per_container: 'per container', per_cbm: 'per cbm', lump_sum: 'in total' };
+const fmt = (n: number, c: string) => `${c} ${n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
+type Call = (key: string, path: string, body?: unknown, method?: string) => Promise<unknown>;
+
+/** The partners' answers to our rate requests: what was read from each, their own email to read, a way to enter the price when none was read, and a way to answer them. */
+export function ReceivedQuotes({ jobId, replies, canWork, canChoose, selectedId, call, busy, drafts, zone }: {
+  jobId: string; replies: ReceivedReply[]; canWork: boolean; canChoose: boolean; selectedId: string | null; call: Call; busy: string | null; drafts: ReactNode; zone: string;
+}) {
+  const [reading, setReading] = useState<string | null>(null);
+  const [replying, setReplying] = useState<string | null>(null);
+  const [entering, setEntering] = useState<string | null>(null);
+  const [text, setText] = useState('');
+  const [f, setF] = useState({ currency: 'USD', unit_amount: '', unit: 'per_cbm', transit_days: '', etd: '', valid_until: '', carrier: '', notes: '' });
+  if (!replies.length) return null;
+  const draft = async (r: ReceivedReply) => { const ok = await call(`fu-${r.id}`, `/jobs/${jobId}/replies/${r.id}/followup`, { text: text.trim() || undefined }); if (ok) { setReplying(null); setText(''); } };
+  const enter = async (r: ReceivedReply) => {
+    const ok = await call(`hand-${r.id}`, `/jobs/${jobId}/replies/${r.id}/quote`, {
+      currency: f.currency, unit_amount: Number(f.unit_amount), unit: f.unit, transit_days: f.transit_days ? Number(f.transit_days) : null, etd: f.etd || null, valid_until: f.valid_until || null, carrier: f.carrier || null, notes: f.notes || null,
+    });
+    if (ok) setEntering(null);
+  };
+  return (
+    <Card className="card-pad" id="received-quotes">
+      <h2 className="card-title" style={{ marginBlockEnd: 8 }}>Received quotes</h2>
+      <p className="secondary" style={{ marginBlockStart: 0 }}>What each partner answered, newest first. Open the email to read it, answer the partner if you need more before you can decide, or use the quote.</p>
+      <div className="stack">
+        {replies.map((r) => (
+          <div key={r.id} className="received-reply">
+            <p style={{ margin: 0 }}>
+              <b>{r.partner_name}</b>{' '}
+              {r.outcome === 'quote' ? <StatusPill tone="ok">Quote read{r.entered_by ? ' (entered by hand)' : ''}</StatusPill> : r.outcome === 'declined' ? <StatusPill tone="neutral">Cannot offer</StatusPill> : <StatusPill tone="need">No price could be read</StatusPill>}
+              {r.received_at && <span className="small muted"> · {fmtInZone(r.received_at, zone)}</span>}
+            </p>
+            {r.quote && (
+              <dl className="facts">
+                <div><dt>Rate</dt><dd>{fmt(r.quote.unit_amount, r.quote.currency)} {UNIT[r.quote.unit]}</dd></div>
+                <div><dt>For this job</dt><dd><b>{fmt(r.quote.total_amount, r.quote.currency)}</b></dd></div>
+                <div><dt>Carrier</dt><dd>{r.quote.carrier ?? '—'}</dd></div>
+                <div><dt>Sails</dt><dd>{r.quote.etd ?? '—'}</dd></div>
+                <div><dt>Transit</dt><dd>{r.quote.transit_days ? `${r.quote.transit_days} days` : '—'}</dd></div>
+                <div><dt>Valid until</dt><dd>{r.quote.valid_until ?? '—'}</dd></div>
+              </dl>
+            )}
+            {r.quote?.notes && <p className="small muted" style={{ margin: 0 }}>Conditions: {r.quote.notes}</p>}
+            {r.quote?.confidence === 'unsure' && <p className="small" style={{ margin: 0, color: 'var(--danger)' }}>Read with low certainty: check it against the email.</p>}
+            {r.outcome === 'declined' && <p className="small muted" style={{ margin: 0 }}>The partner cannot offer this. Open the email to see why.</p>}
+            <div className="actions">
+              <button className="button" onClick={() => setReading(reading === r.id ? null : r.id)}>{reading === r.id ? 'Close the email' : 'Read the email'}</button>
+              {canWork && <button className="button" onClick={() => { setReplying(replying === r.id ? null : r.id); setEntering(null); }}>Reply to {r.partner_name}</button>}
+              {canWork && r.outcome === 'unread' && <button className="button" onClick={() => { setEntering(entering === r.id ? null : r.id); setReplying(null); }}>Enter the price</button>}
+              {canWork && r.quote && (r.quote.id === selectedId ? <StatusPill tone="ok">Chosen</StatusPill> : canChoose && <button className="button primary" disabled={!!busy} onClick={() => call(`sel-${r.quote!.id}`, `/jobs/${jobId}/quotes/${r.quote!.id}/select`)}>Use this quote</button>)}
+            </div>
+            {reading === r.id && (
+              <div className="mail-view">
+                <p className="small muted" style={{ margin: 0 }}>From {r.from_addr ?? 'the partner'} · {r.subject ?? '(no subject)'}{r.attachments.length ? ` · attached: ${r.attachments.join(', ')}` : ''}</p>
+                <pre style={{ whiteSpace: 'pre-wrap', fontFamily: 'inherit', margin: 0 }}>{r.body || '(no text)'}</pre>
+                <p className="small muted" style={{ margin: 0 }}>Shows what they wrote in this mail; the quoted history is cut.</p>
+              </div>
+            )}
+            {replying === r.id && canWork && (
+              <div className="stack">
+                <label className="field"><span>What do you want to ask or say? (optional; you can edit the draft)</span>
+                  <textarea className="input" rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder="For example: can you confirm space on the 1 Dec sailing, and the rate valid to 20 Dec?" /></label>
+                <div className="actions"><button className="button primary" disabled={!!busy} onClick={() => draft(r)}>Create the draft</button></div>
+                <p className="small muted" style={{ margin: 0 }}>A draft is made below. Nothing is sent until you review it and send it.</p>
+              </div>
+            )}
+            {entering === r.id && canWork && (
+              <div className="stack">
+                <div className="grid-2">
+                  <label className="field"><span>Currency</span><input className="input" maxLength={3} value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value.toUpperCase() })} /></label>
+                  <label className="field"><span>Price as quoted</span><input className="input" inputMode="decimal" value={f.unit_amount} onChange={(e) => setF({ ...f, unit_amount: e.target.value })} /></label>
+                  <label className="field"><span>Per</span><select className="input" value={f.unit} onChange={(e) => setF({ ...f, unit: e.target.value })}><option value="per_cbm">cbm</option><option value="per_container">container</option><option value="lump_sum">whole shipment</option></select></label>
+                  <label className="field"><span>Transit days</span><input className="input" inputMode="numeric" value={f.transit_days} onChange={(e) => setF({ ...f, transit_days: e.target.value })} /></label>
+                  <label className="field"><span>Sails (YYYY-MM-DD)</span><input className="input" value={f.etd} onChange={(e) => setF({ ...f, etd: e.target.value })} /></label>
+                  <label className="field"><span>Valid until (YYYY-MM-DD)</span><input className="input" value={f.valid_until} onChange={(e) => setF({ ...f, valid_until: e.target.value })} /></label>
+                  <label className="field"><span>Carrier</span><input className="input" value={f.carrier} onChange={(e) => setF({ ...f, carrier: e.target.value })} /></label>
+                  <label className="field"><span>Conditions</span><input className="input" value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></label>
+                </div>
+                <div className="actions"><button className="button primary" disabled={!!busy || !Number(f.unit_amount)} onClick={() => enter(r)}>Save as {r.partner_name}’s quote</button></div>
+              </div>
+            )}
+            {r.followups.length > 0 && <p className="small muted" style={{ margin: 0 }}>{r.followups.map((x) => `${x.status === 'sent' ? 'Replied' : x.status === 'draft' ? 'Reply drafted' : x.status}`).join(' · ')}</p>}
+          </div>
+        ))}
+      </div>
+      {drafts}
+    </Card>
+  );
+}

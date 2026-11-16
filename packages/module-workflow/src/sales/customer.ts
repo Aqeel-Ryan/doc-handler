@@ -173,7 +173,7 @@ export async function rejectCustomerQuote(tx: Tx, actor: Actor, jobId: string): 
 }
 
 export interface JobMessageRow {
-  id: string; job_id: string; kind: 'rfq' | 'customer_quote' | 'booking_confirmation' | 'document_request' | 'arrival_notice' | 'delivery_request' | 'truck_request' | 'truck_booking' | 'invoice' | 'payment_reminder' | 'enquiry_clarification' | 'status_update' | 'amendment_request' | 'late_fee_notice'; status: string; partner_id: string | null; partner_name: string | null;
+  id: string; job_id: string; kind: 'rfq' | 'customer_quote' | 'booking_confirmation' | 'document_request' | 'arrival_notice' | 'delivery_request' | 'truck_request' | 'truck_booking' | 'invoice' | 'payment_reminder' | 'enquiry_clarification' | 'status_update' | 'amendment_request' | 'late_fee_notice' | 'quote_followup'; status: string; partner_id: string | null; partner_name: string | null;
   to_addrs: string[]; cc_addrs: string[]; subject: string; body: string; created_by: string; created_at: Date; sent_at: Date | null; replied_at: Date | null; error: string | null; sandbox: boolean | null;
 }
 

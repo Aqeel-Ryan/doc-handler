@@ -172,7 +172,7 @@ export interface JobDetailData extends JobItem {
 }
 
 export interface SalesMessage {
-  id: string; kind: 'rfq' | 'customer_quote' | 'booking_confirmation' | 'document_request' | 'arrival_notice' | 'delivery_request' | 'truck_request' | 'truck_booking' | 'invoice' | 'payment_reminder' | 'enquiry_clarification' | 'status_update' | 'amendment_request' | 'late_fee_notice'; status: 'draft' | 'sending' | 'sent' | 'failed'; partner_name: string | null;
+  id: string; kind: 'rfq' | 'customer_quote' | 'booking_confirmation' | 'document_request' | 'arrival_notice' | 'delivery_request' | 'truck_request' | 'truck_booking' | 'invoice' | 'payment_reminder' | 'enquiry_clarification' | 'status_update' | 'amendment_request' | 'late_fee_notice' | 'quote_followup'; status: 'draft' | 'sending' | 'sent' | 'failed'; partner_name: string | null;
   to_addrs: string[]; cc_addrs: string[]; subject: string; body: string; sent_at: string | null; replied_at: string | null; error: string | null; content_hash: string;
 }
 export interface SalesQuote {

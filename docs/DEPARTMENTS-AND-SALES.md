@@ -184,3 +184,15 @@ Operations (not Sales) judges a late change, talks to the carrier, amends the B/
 Not built (operations-side tools): customer fee notice, fee as a charge, a pending-confirmation state, choosing NVOCC vs carrier as addressee, per-reason readers.
 
 **Operations tools on a late-change request** (job page, migration 0038). *Who issued it:* a house B/L number on the shipment file means we issued the B/L (the amendment is ours; the carrier is only told about the master), otherwise the carrier did. *Carrier state:* asked, then confirmed or refused; while asked the change is **pending**: the delivery order follows the B/L, not our record. *Fee:* recorded once as a payable on the job (the carrier's charge) and, when the customer pays, a receivable at cost. *Notice:* a draft to the customer with the fee and the risk, asking them to accept it before anything is started; one per request, never sent by itself. The queue lists the costliest looking reason first (cargo description or HS code, port of discharge, package count or marks, prepaid or collect, consignee or notify). The reason is only a tag from the customer's words; nothing is read or changed from it.
+
+### Received quotes (Sales)
+
+Every partner reply to a rate request is kept (`partner_reply`, migration 0039) and shown under **Received quotes**, above the comparison: what was read (rate, total for this job, carrier, sailing, transit, validity, the conditions as the partner wrote them), the partner's own email to read in the app (what they wrote new; quoted history cut; attachment names), and three actions:
+
+- **Use this quote** (when the job is at Compare quotes): the same choice as in the comparison table.
+- **Reply to the partner**: a draft (`quote_followup`) made on the job, edited and sent by a person like any other message. Their answer comes back through the same thread and is read like the first reply; a newer quote from the same partner replaces the older one in the comparison.
+- **Enter the price**: for a reply where no price could be read, a person reads the email and types the price; it becomes the partner's quote (certain, "entered by hand").
+
+Reading fixes (same release): a `From/To/Date/Subject` block at the very top of a mail is its heading, not quoted history (it used to blank the whole mail, so nothing was read); when a partner lists the freight in parts (O/F, BAF) and then a total, the total is the price, not the first part; origin/destination local charges (THC, documents, CFS) are never taken as the freight; transit ("T/T") and "Validity: till" are read; conditions ("subj to space", "must be palletized", "dest chgs not incl") are kept in the notes. Parts with no total are added up and marked low certainty; several unrelated prices are flagged, never silently taken.
+
+Storage: partner replies are stored (capped at 20,000 characters, new text only). Customer mail is still not stored (the one exception is a late-change request).

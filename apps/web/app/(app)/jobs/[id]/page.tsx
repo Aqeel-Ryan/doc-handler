@@ -13,6 +13,7 @@ import { TransportPanel } from '@/components/features/jobs/TransportPanel';
 import { PausedBanner } from '@/components/features/jobs/PausedBanner';
 import { LateRequestsPanel, type LateRequestData } from '@/components/features/jobs/LateRequestsPanel';
 import { LateAmendmentPanel } from '@/components/features/jobs/LateAmendmentPanel';
+import type { ReceivedReply } from '@/components/features/jobs/ReceivedQuotes';
 import { SalesPanel } from '@/components/features/jobs/SalesPanel';
 import { Card, Details, StatusPill } from '@/components/ui';
 
@@ -27,7 +28,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
   // Prices and margins are Sales' alone: the API answers 404 to anyone outside Sales, so the panel simply is not there.
   const sales = await api<SalesViewData>(`/jobs/${id}/sales`).catch(() => null);
   // The shipment file (Operations, Customs; a summary for Sales) and the HS code / duty (whoever can see the job) come from the departments that own them.
-  const [file, customs, declaration, transport, accounts, late, d, lateReqs] = await Promise.all([
+  const [file, customs, declaration, transport, accounts, late, d, lateReqs, replies] = await Promise.all([
     api<FileViewData>(`/jobs/${id}/file`).catch(() => null),
     api<CustomsViewData>(`/jobs/${id}/customs`).catch(() => null),
     api<DeclarationViewData>(`/jobs/${id}/declaration`).catch(() => null),
@@ -36,6 +37,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
     api<LateAmendmentData>(`/jobs/${id}/late-amendment`).catch(() => null),
     t(),
     api<LateRequestData[]>(`/jobs/${id}/late-requests`).catch(() => [] as LateRequestData[]),
+    api<ReceivedReply[]>(`/jobs/${id}/received-quotes`).catch(() => [] as ReceivedReply[]),
   ]);
   const me = await getMe();
   const info = catalogue.find((c) => c.department === job.current_department)!;
@@ -52,7 +54,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
         <div className="stack">
           <LateRequestsPanel requests={lateReqs} canWork={job.access === 'work'} />
           {late?.proposal && <LateAmendmentPanel jobId={job.id} d={late} />}
-          {sales && <SalesPanel jobId={job.id} v={sales} />}
+          {sales && <SalesPanel jobId={job.id} v={sales} replies={replies} />}
           {declaration && (declaration.declaration || job.current_department === 'customs') && <DeclarationPanel jobId={job.id} v={declaration} />}
           {accounts && (accounts.ledger.charges.length > 0 || job.current_department === 'accounts') && <AccountsPanel jobId={job.id} v={accounts} />}
           {transport && (transport.order || job.current_department === 'transport') && <TransportPanel jobId={job.id} v={transport} />}

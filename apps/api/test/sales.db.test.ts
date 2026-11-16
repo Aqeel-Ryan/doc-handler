@@ -194,6 +194,35 @@ describe('replies come back and the flow carries on', () => {
     expect(v.suggested_id).toBe(v.quotes[0].id);
   });
 
+  it('RECEIVED QUOTES: each reply is kept with what was read; unreadable ones are entered by hand; a partner can be answered from the job and their answer is read', async () => {
+    const list = async () => (await S.get(`/jobs/${jobId}/received-quotes`)).body as Array<{ id: string; partner_name: string; outcome: string; body: string; quote: null | { unit_amount: number; unit: string; transit_days: number | null; valid_until: string | null }; followups: Array<{ status: string }> }>;
+    const first = await list();
+    expect(first.map((r) => [r.partner_name, r.outcome]).sort()).toEqual([['Han River', 'quote'], ['Pacific Cargo', 'quote']]);
+    const han = first.find((r) => r.partner_name === 'Han River')!;
+    expect(han.quote).toMatchObject({ unit_amount: 85, unit: 'per_cbm', transit_days: 26 });
+    expect(han.body).toMatch(/USD 85 per cbm/); // the partner's own words, to read in the app
+    // Answer Han River from the job: a draft in the usual place, never sent by itself.
+    const fu = (await S.post(`/jobs/${jobId}/replies/${han.id}/followup`, { text: 'Can you hold space on the 28 Dec sailing?' })).body as { messageId: string };
+    const m = (await salesView()).messages.find((x: { id: string }) => x.id === fu.messageId);
+    expect(m).toMatchObject({ kind: 'quote_followup', status: 'draft', partner_name: 'Han River' });
+    expect(m.body).toMatch(/hold space on the 28 Dec sailing/);
+    expect((await S.post(`/jobs/${jobId}/replies/${han.id}/followup`, {})).body.messageId).toBe(fu.messageId); // one open draft per partner
+    expect((await send(S, m)).status).toBe(200);
+    const fuId = await rfcOf(fu.messageId);
+    // Their answer carries no price we can read: it is kept, shown as unread, and a person enters the price.
+    const out = await inbound(mail({ from: `rates@hanriver${run}.example`, fromName: null, subject: `Re: [${reference}] Rate request`, inReplyTo: [fuId], references: [fuId], body: 'Space is OK. Pls call me to discuss the rate.' }));
+    expect(out).toMatchObject({ kind: 'partner_reply', result: 'unreadable' });
+    const unread = (await list()).find((r) => r.outcome === 'unread')!;
+    expect(unread).toMatchObject({ partner_name: 'Han River', body: 'Space is OK. Pls call me to discuss the rate.' });
+    expect((await P.post(`/jobs/${jobId}/replies/${unread.id}/quote`, { currency: 'USD', unit_amount: 80, unit: 'per_cbm' })).status).toBe(404); // not their job to enter prices
+    expect((await S.post(`/jobs/${jobId}/replies/${unread.id}/quote`, { currency: 'USD', unit_amount: 80, unit: 'per_cbm', transit_days: 25, valid_until: '2027-01-31' })).status).toBe(200);
+    expect((await S.post(`/jobs/${jobId}/replies/${unread.id}/quote`, { currency: 'USD', unit_amount: 70, unit: 'per_cbm' })).status).toBe(409); // already has a quote
+    const after = await list();
+    expect(after.find((r) => r.id === unread.id)).toMatchObject({ outcome: 'quote', quote: { unit_amount: 80, transit_days: 25 } });
+    const v = await salesView();
+    expect(v.quotes.find((q: { partner_name: string }) => q.partner_name === 'Han River')).toMatchObject({ unit_amount: 80, converted: 520 }); // the newer quote from the same partner is the one compared
+  });
+
   it('a person can pick another quote; the customer quotation is a draft until they send it', async () => {
     const v0 = await salesView();
     expect((await S.post(`/jobs/${jobId}/quotes/${v0.quotes[1].id}/select`)).status).toBe(200);

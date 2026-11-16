@@ -5,7 +5,7 @@ import { audit } from '@marsa/kernel';
 import { normaliseAddress } from '@marsa/mail';
 import type { Deps } from '@marsa/module-consistency';
 import {
-  acceptCustomerQuote, applyAmendment, cancelDraft, dismissAmendment, dutyEstimate, dutyNote, closeSourcing, draftCustomerQuote, editDraft, extendSourcing, importPartners, listPartners, parsePartnerCsv, PARTNER_TEMPLATE_CSV,
+  acceptCustomerQuote, applyAmendment, draftFollowup, enterQuoteByHand, receivedReplies, cancelDraft, dismissAmendment, dutyEstimate, dutyNote, closeSourcing, draftCustomerQuote, editDraft, extendSourcing, importPartners, listPartners, parsePartnerCsv, PARTNER_TEMPLATE_CSV,
   rejectCustomerQuote, removeLane, salesSettings, salesView, selectQuote, startSourcing, updatePartner, WorkflowError,
 } from '@marsa/module-workflow';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
@@ -15,6 +15,12 @@ import { messagesOnly, parse, workflowHttpError } from '../../common/http.ts';
 import { Need, recordDenial } from '../../common/permission.guard.ts';
 import { workflowActor } from '../../common/workflow-actor.ts';
 
+const HandQuoteBody = z.object({
+  currency: z.string().trim().length(3), unit_amount: z.number().positive().max(10_000_000), unit: z.enum(['per_container', 'per_cbm', 'lump_sum']),
+  transit_days: z.number().int().positive().max(200).nullable().optional(), etd: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  valid_until: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(), carrier: z.string().trim().max(120).nullable().optional(), notes: z.string().trim().max(400).nullable().optional(),
+}).strict();
+const FollowupBody = z.object({ text: z.string().trim().max(3000).optional() }).strict();
 const Import = z.object({ csv: z.string().min(1).max(2_000_000) }).strict();
 const PartnerPatch = z.object({
   active: z.boolean().optional(),
@@ -169,6 +175,35 @@ export class SalesController {
     const actor = workflowActor(req);
     const r = await this.run(req, (tx) => closeSourcing(tx, actor, id, 'manual', this.deps.now()));
     return { received: r.received, best: r.best?.quote.id ?? null, no_reply: r.noReply };
+  }
+
+  /** The partners' replies on this job: what was extracted, their own words, and what we have drafted back. */
+  @Need('job.view')
+  @Get('jobs/:id/received-quotes')
+  async received(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    const actor = workflowActor(req);
+    return this.run(req, (tx) => receivedReplies(tx, actor, id));
+  }
+
+  /** The price from a reply that could not be read, entered by a person who read the email. */
+  @Need('job.work')
+  @Post('jobs/:id/replies/:replyId/quote')
+  @HttpCode(200)
+  async handQuote(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Param('replyId', ParseUUIDPipe) replyId: string, @Body() body: unknown) {
+    const actor = workflowActor(req);
+    const b = parse(HandQuoteBody, body, messagesOnly);
+    await this.run(req, (tx) => enterQuoteByHand(tx, actor, id, replyId, b));
+    return { ok: true };
+  }
+
+  /** A draft answer to the partner (a person edits and sends it). Their next reply is read like the first. */
+  @Need('job.work')
+  @Post('jobs/:id/replies/:replyId/followup')
+  @HttpCode(200)
+  async followup(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Param('replyId', ParseUUIDPipe) replyId: string, @Body() body: unknown) {
+    const actor = workflowActor(req);
+    const b = parse(FollowupBody, body ?? {}, messagesOnly);
+    return this.run(req, (tx) => draftFollowup(tx, actor, id, replyId, b.text));
   }
 
   @Need('job.work')

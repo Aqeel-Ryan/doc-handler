@@ -12,6 +12,7 @@ import { isForwardSubject, isReplySubject, readQuote, stripQuoted } from './quot
 import { parseForward } from './forward.ts';
 import { closeTriage, createTriage, loadOpenTriage, mightBeEnquiry } from './triage.ts';
 import { pauseForCancellation } from './pause.ts';
+import { recordIncomingPartnerReply } from './partner-replies.ts';
 import { createLateRequest, excerptOf, looksLikeLateChange } from './late-routing.ts';
 import { pendingAmendment } from './amendment-types.ts';
 import { AUTOMATION, closeSourcing, recordPartnerReply, startSourcing } from './sourcing.ts';
@@ -401,18 +402,21 @@ async function handleReply(
     await addEvent(tx, job.id, { department: 'sales', kind: 'sourcing.reply_stale', actor: AUTOMATION.label, summary: `${msg.partner_name ?? 'A partner'} answered our earlier request, which was replaced because the details changed. Their price is for the old details and is not used; they are being asked again.` });
     return { kind: 'partner_reply', jobId: job.id, result: 'stale', compared: false };
   }
-  if ((msg.kind === 'rfq' || msg.kind === 'truck_request') && msg.partner_id) {
+  if ((msg.kind === 'rfq' || msg.kind === 'truck_request' || msg.kind === 'quote_followup') && msg.partner_id) {
     const haulage = msg.kind === 'truck_request';
+    const keep = (outcome: 'quote' | 'declined' | 'unread') => recordIncomingPartnerReply(tx, job, { partnerId: msg.partner_id!, messageId: msg.id, purpose: haulage ? 'haulage' : 'freight', mailHash, from, subject: mail.subject, receivedAt: mail.date, body: mail.body, attachments: mail.attachmentNames ?? [], outcome });
     const dept = haulage ? 'transport' : 'sales';
     // A partner often sends the rate as a sheet: read the attachment too, for the container type we asked about.
     const attachments = await mail.attachmentsText?.().catch(() => '') ?? '';
     const read = await readQuote({ subject: mail.subject, body: mail.body, attachments }, { reader: ctx.reader, today: ctx.now, hint: { container_type: haulage ? null : job.container_type, mode: haulage ? null : job.mode } });
     if (!read) {
-      await addEvent(tx, job.id, { department: dept, kind: 'sourcing.reply_unread', actor: AUTOMATION.label, summary: `${msg.partner_name} replied, but no price could be read from it. Please look at their email.` });
+      await addEvent(tx, job.id, { department: dept, kind: 'sourcing.reply_unread', actor: AUTOMATION.label, summary: `${msg.partner_name} replied, but no price could be read from it. Open it under “Received quotes” to read it, enter the price by hand, or reply to them.` });
       await tx.query(`UPDATE job_message SET replied_at = coalesce(replied_at, $2), reply_message_id_hash = coalesce(reply_message_id_hash, $3) WHERE id = $1`, [msg.id, ctx.now, mailHash]);
+      await keep('unread');
       return { kind: 'partner_reply', jobId: job.id, result: 'unreadable', compared: false };
     }
     const { allAnswered } = await recordPartnerReply(tx, job, { id: msg.id, partner_id: msg.partner_id, partner_name: msg.partner_name ?? 'A partner' }, read, mailHash, ctx.now, { purpose: haulage ? 'haulage' : 'freight' });
+    await keep(read.kind === 'quote' ? 'quote' : 'declined');
     let compared = false;
     if (!haulage && allAnswered && job.current_department === 'sales' && job.stage === 'sourcing') { await closeSourcing(tx, AUTOMATION, job.id, 'all_answered', ctx.now); compared = true; }
     if (haulage && allAnswered && job.current_department === 'transport') { await closeHaulage(tx, TRANSPORT_AUTOMATION, job.id, 'all_answered', ctx.now).catch((e) => { if (!(e instanceof WorkflowError)) throw e; }); compared = true; }

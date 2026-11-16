@@ -91,11 +91,33 @@ export function heuristicQuote(mail: { subject: string; body: string; attachment
   const unitOf = (u: string): QuoteUnit => (/cbm|cubic|m3|m³|cu\.?m/i.test(u) ? 'per_cbm' : 'per_container');
   const perUnit = String.raw`\s*(?:/|per|a|each|\bx)\s*(20\s*['’]?\s*(?:gp|dc|ft|hc)?|40\s*['’]?\s*(?:gp|dc|ft|hc|hq)?|45\s*['’]?\s*(?:hc|hq)?|container|cntr|ctr|box|teu|feu|cbm|cubic\s+met(?:er|re)|m3|m³|cu\.?m)`;
   let found: { currency: string; amount: number; unit: QuoteUnit } | null = null;
-  // "USD 1,850 per 40HC", "$1850/cbm", "1,850 USD per container"
-  const a = new RegExp(`${cur}[ \\t]*${num}${perUnit}`, 'i').exec(text);
-  const b = new RegExp(`${num}[ \\t]*${cur}${perUnit}`, 'i').exec(text);
-  if (a) { const n = parseAmount(a[2]!); if (n) found = { currency: iso(a[1]!), amount: n, unit: unitOf(a[3]!) }; }
-  else if (b) { const n = parseAmount(b[1]!); if (n) found = { currency: iso(b[2]!), amount: n, unit: unitOf(b[3]!) }; }
+  let priceNote: string | null = null;
+  let priceUncertain = false;
+  // "USD 1,850 per 40HC", "$1850/cbm", "1,850 USD per container": line by line. Origin/destination local charges are not the freight and are left out;
+  // when the mail gives the freight as parts (O/F, BAF) and then a total ("=> USD 55/cbm"), the total is the price, not the first part.
+  const reA = new RegExp(`${cur}[ \\t]*${num}${perUnit}`, 'i');
+  const reB = new RegExp(`${num}[ \\t]*${cur}${perUnit}`, 'i');
+  const LOCAL = /\b(local|origin chg|dest(?:ination)?\s*(?:chg|charges?)|thc|d\/o|cfs|handling|customs clearance|documentation|doc fee|doc\s+usd|dthc|othc)\b/i;
+  const TOTALISH = /=>|→|\ball-?in\b|\btotal\b|\bttl\b|\bnett?\b|\bsum\b|\bgrand\b/i;
+  const PART = /\b(o\/f|ocean freight|freight|baf|caf|lss|pss|ebs|surcharge|bunker)\b/i;
+  const cands: Array<{ currency: string; amount: number; unit: QuoteUnit; line: string }> = [];
+  for (const line of text.split('\n')) {
+    if (LOCAL.test(line)) continue;
+    const ma = reA.exec(line);
+    const mb = ma ? null : reB.exec(line);
+    if (ma) { const n = parseAmount(ma[2]!); if (n) cands.push({ currency: iso(ma[1]!), amount: n, unit: unitOf(ma[3]!), line }); }
+    else if (mb) { const n = parseAmount(mb[1]!); if (n) cands.push({ currency: iso(mb[2]!), amount: n, unit: unitOf(mb[3]!), line }); }
+  }
+  if (cands.length) {
+    const totalish = cands.find((c) => TOTALISH.test(c.line));
+    const distinct = new Set(cands.map((c) => `${c.currency}${c.amount}${c.unit}`));
+    if (totalish) found = totalish;
+    else if (distinct.size === 1) found = cands[0]!;
+    else if (cands.every((c) => c.currency === cands[0]!.currency && c.unit === cands[0]!.unit && PART.test(c.line))) {
+      found = { currency: cands[0]!.currency, unit: cands[0]!.unit, amount: round2(cands.reduce((t, c) => t + c.amount, 0)) };
+      priceNote = `Added up the parts the mail lists (${cands.map((c) => c.amount).join(' + ')}): check the total.`; priceUncertain = true;
+    } else { found = cands[0]!; priceNote = `The mail gives several prices (${[...distinct].length}); the first was taken: check it.`; priceUncertain = true; }
+  }
   if (!found) {
     // A lump sum: "total USD 3,700", "all-in 3700 USD", "rate: USD 3,700"
     const l = new RegExp(String.raw`(?:total|all-?in|lump\s*sum|rate|offer|quote)[^\d\n$€£]{0,20}${cur}[ \t]*${num}`, 'i').exec(text)
@@ -108,13 +130,14 @@ export function heuristicQuote(mail: { subject: string; body: string; attachment
   }
   // A rate sheet: a table with one row per container size (or an LCL rate per cbm), the currency in a heading.
   let confidence: ReadQuote['confidence'] = 'likely';
+  if (found && priceUncertain) confidence = 'unsure';
   if (!found) {
     const t = tableRate(text, hint);
     if (t) { found = t; confidence = 'unsure'; }
   }
   if (!found) return DECLINE.test(text) ? { kind: 'declined', reason: DECLINE.exec(text)?.[0] ?? null, read_by: 'rules' } : null;
 
-  const transit = /(?:transit(?:\s*time)?|tt)[^\d\n]{0,15}(\d{1,3})\s*(?:-\s*\d+\s*)?days?/i.exec(text) ?? /(\d{1,3})\s*days?\s*transit/i.exec(text);
+  const transit = /(?:transit(?:\s*time)?|t\/t|tt)[^\d\n]{0,15}(\d{1,3})\s*(?:-\s*\d+\s*)?days?/i.exec(text) ?? /(\d{1,3})\s*days?\s*transit/i.exec(text);
   const D = String.raw`(\d{4}-\d{2}-\d{2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9}(?:,?\s+\d{4})?|[A-Za-z]{3,9}\.?\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{4})?)`;
   const dt = (re: RegExp) => { const m = re.exec(text); return m ? parseLooseDate(m[1]!, today) : null; };
   const carrier = /(?:carrier|line|vessel|service)\s*[:-]\s*([A-Za-z0-9 &./-]{2,40})/i.exec(text);
@@ -122,9 +145,17 @@ export function heuristicQuote(mail: { subject: string; body: string; attachment
     kind: 'quote', currency: found.currency, unit_amount: found.amount, unit: found.unit,
     transit_days: transit ? +transit[1]! : null,
     etd: dt(new RegExp(String.raw`(?:etd|sailing|sails|departure|departs|vessel departs)[^.\n\d]{0,25}${D}`, 'i')),
-    valid_until: dt(new RegExp(String.raw`(?:valid(?:ity)?|good)\s*(?:until|till|through|to|thru|:)?\s*${D}`, 'i')),
-    carrier: carrier ? carrier[1]!.trim().replace(/\s+/g, ' ') : null, notes: confidence === 'unsure' ? 'Read from a rate sheet: check the price against the attachment.' : null, confidence, read_by: 'rules',
+    valid_until: dt(new RegExp(String.raw`(?:valid(?:ity)?|good)\s*[:-]?\s*(?:until|till|through|to|thru)?\s*${D}`, 'i')),
+    carrier: carrier ? carrier[1]!.trim().replace(/\s+/g, ' ') : null, notes: conditionsOf(text, priceNote ?? (confidence === 'unsure' ? 'Read from a rate sheet: check the price against the attachment.' : null)), confidence, read_by: 'rules',
   };
+}
+
+/** The conditions a rate comes with (what is not included, subject-to clauses, packing limits), kept as the partner wrote them, for a person to read. */
+function conditionsOf(text: string, lead: string | null): string | null {
+  const COND = /\b(subj(?:ect)? to|not incl|excl|origin local|local chg|dest(?:ination)? chg|palleti[sz]ed|max(?:imum)? \d|must be|min(?:imum)? \d|non[- ]?dg|dg\b|space|surcharge)/i;
+  const lines = text.split('\n').map((l) => l.trim()).filter((l) => l.length > 3 && l.length < 200 && COND.test(l) && !/^cargo\b/i.test(l) && !/=>|→/.test(l));
+  const out = [lead, ...lines].filter(Boolean).join(' · ');
+  return out ? out.slice(0, 500) : null;
 }
 
 // Where the quoted history starts. Each is a whole line (Gmail wraps "On … wrote:" over two lines, handled below).
@@ -152,7 +183,15 @@ const HEADER_FOLLOWUP = /^\s*(?:sent|date|to|cc|subject|envoy|objet|an|betreff|�
  * A line that merely begins "From:" is kept (a customer may list "From: Busan / To: Doha"): a header block needs two more header lines after it.
  */
 export function stripQuoted(body: string): string {
-  const lines = body.split(/\r?\n/);
+  const all = body.split(/\r?\n/);
+  // A header block ("From: … To: … Date: … Subject: …") at the very top is the mail's own heading (a forwarded copy, or a client that puts it in the body), not quoted history: skip it.
+  let first = 0;
+  while (first < all.length && !all[first]!.trim()) first++;
+  if (HEADER_BLOCK.test(all[first] ?? '') && all.slice(first + 1, first + 5).filter((x) => HEADER_FOLLOWUP.test(x)).length >= 2) {
+    first++;
+    while (first < all.length && all[first]!.trim() && /^\s*[\w\u0600-\u06FF ]{2,20}\s*:/.test(all[first]!)) first++;
+  }
+  const lines = all.slice(first);
   let end = lines.length;
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i]!;
