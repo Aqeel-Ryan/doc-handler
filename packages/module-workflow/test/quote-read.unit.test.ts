@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { heuristicQuote, stripQuoted } from '../src/sales/quotes.ts';
+import { readCarrierReply } from '../src/sales/late-ops.ts';
 
 const PACIFIC = `Hi,
 
@@ -66,5 +67,25 @@ TRANSIT : approx. 30-32 days -> ETA Hamad approx. 03-05 Jan 2027
 VALIDITY : until 30 Nov 2026`;
     expect(read(han)).toMatchObject({ kind: 'quote', currency: 'USD', unit_amount: 50, unit: 'per_cbm', transit_days: 30, etd: '2026-12-04', valid_until: '2026-11-30' });
     expect(read('Rate: USD 60 per R/T')).toMatchObject({ unit_amount: 60, unit: 'per_cbm' });
+  });
+});
+
+describe('the carrier’s answer to a late change: only what is plainly there', () => {
+  it('accepted, refused, and unclear when it says both or neither', () => {
+    expect(readCarrierReply('Confirmed, B/L will be revised.').verdict).toBe('accepted');
+    expect(readCarrierReply('Sorry, it is too late, we cannot amend after sailing.').verdict).toBe('refused');
+    expect(readCarrierReply('We can amend the consignee but cannot change the POD.').verdict).toBe('unclear');
+    expect(readCarrierReply('Please send the LOI first.').verdict).toBe('unclear');
+  });
+  it('the fee is read from a line about a fee, and "no charge" means none', () => {
+    expect(readCarrierReply('OK. Amendment fee USD 75 applies.').fee).toEqual({ amount: 75, currency: 'USD' });
+    expect(readCarrierReply('Accepted. A correction charge of 50 EUR will be billed.').fee).toEqual({ amount: 50, currency: 'EUR' });
+    expect(readCarrierReply('Accepted, booking 1234 for 2 x 40HC.').fee).toBeNull(); // numbers that are not a fee
+    expect(readCarrierReply('Confirmed, no charge this time (normally USD 75).').fee).toBeNull();
+  });
+  it('whether the vessel can still be made', () => {
+    expect(readCarrierReply('Accepted but cargo will be rolled to the next vessel.').vessel).toBe('at_risk');
+    expect(readCarrierReply('Accepted, cargo can still make the vessel.').vessel).toBe('ok');
+    expect(readCarrierReply('Accepted.').vessel).toBeNull();
   });
 });

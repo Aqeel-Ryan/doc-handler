@@ -54,7 +54,7 @@ Copy only what the email says; use null for anything not stated. Report the pric
 Dates are YYYY-MM-DD; a day and month with no year means the next time that date comes. If the reply gives several prices (several options), report the cheapest all-in one and mention the others in notes.`;
 
 const DECLINE = /\b(unable to (?:offer|quote|assist|support)|cannot (?:offer|quote|assist|support)|can'?t (?:offer|quote)|not able to (?:offer|quote)|no (?:space|capacity|service|equipment)|fully booked|regret to|do not (?:cover|serve|handle) this)\b/i;
-const CURRENCIES = ['USD', 'EUR', 'GBP', 'AED', 'QAR', 'SAR', 'KWD', 'BHD', 'OMR', 'INR', 'CNY', 'SGD', 'JPY', 'KRW'];
+export const CURRENCIES = ['USD', 'EUR', 'GBP', 'AED', 'QAR', 'SAR', 'KWD', 'BHD', 'OMR', 'INR', 'CNY', 'SGD', 'JPY', 'KRW'];
 
 /** Reads a reply: the model first (when set up), then rules. Null when the mail is neither a quote nor a refusal. */
 export interface QuoteHint { container_type: string | null; mode: string | null }

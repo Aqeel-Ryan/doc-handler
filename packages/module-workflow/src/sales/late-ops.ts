@@ -4,7 +4,8 @@ import { addCharge } from '../charges.ts';
 import { addEvent, jobRow, WorkflowError, type Actor, type JobRow } from '../jobs.ts';
 import { bookingPartner, LEVELS, type Level } from './late.ts';
 import { AUTOMATION, companyName } from './sourcing.ts';
-import { round2 } from './text.ts';
+import { CURRENCIES, stripQuoted } from './quotes.ts';
+import { parseAmount, round2 } from './text.ts';
 
 /**
  * What operations does with a late-change request, once someone is on it. MARSA keeps the record and drafts the words; the judging, the carrier
@@ -114,4 +115,39 @@ export async function draftFeeNotice(tx: Tx, actor: Actor, id: string): Promise<
     [job.id, job.customer_email ? [job.customer_email] : [], `[${job.reference}] Amendment fee and risk [${id.slice(0, 8)}]`, body, AUTOMATION.label]);
   await addEvent(tx, job.id, { department: job.current_department, kind: 'late_change.fee_notice', actor: actor.label, summary: `A notice to the customer about the ${amount} fee and the risk is drafted. Review it and send it.` });
   return { messageId: ins.rows[0].id as string, existed: false };
+}
+
+// ── the carrier's answer ──
+
+export interface CarrierReading {
+  verdict: 'accepted' | 'refused' | 'unclear';
+  fee: { amount: number; currency: string } | null;
+  vessel: 'ok' | 'at_risk' | null;
+  excerpt: string; from: string | null; at: string;
+}
+
+const REFUSED = /\b(cannot|can ?not|can'?t|unable to|not possible|no longer possible|too late|reject(?:ed)?|declin(?:e|ed)|not (?:be )?accept(?:ed|able)?|regret)\b/i;
+const ACCEPTED = /\b(confirm(?:ed)?|accept(?:ed)?|approved|well noted|ok(?:ay)?\b|can (?:be )?(?:amend(?:ed)?|accept(?:ed)?|done|arrange[d]?)|will (?:amend|revise|update|correct|arrange)|(?:has|have) been (?:amended|revised|updated|corrected)|amended as|revised (?:b\/?l|draft))/i;
+const AT_RISK = /\b(miss(?:ed)? the vessel|will miss|roll(?:ed|ing)? (?:over|to)|next (?:vessel|sailing|voyage)|cannot make|will not make|won'?t make|shut ?out)\b/i;
+const VESSEL_OK = /\b(still make|can make|will make|in time for|no impact on|same vessel|as scheduled)\b/i;
+
+/** What the carrier's reply says about the change: only what is plainly there. Both "yes" and "no" words (or neither) is "unclear": a person reads it. */
+export function readCarrierReply(body: string): Omit<CarrierReading, 'from' | 'at'> {
+  const text = stripQuoted(body).replace(/[ \t]+/g, ' ');
+  const [no, yes] = [REFUSED.test(text), ACCEPTED.test(text)];
+  const verdict = no && !yes ? 'refused' : yes && !no ? 'accepted' : 'unclear';
+  // The fee: an amount on a line that speaks of a fee or charge ("amendment fee USD 75", "charge of 50 USD applies").
+  const cur = `(${CURRENCIES.join('|')}|US\\$|\\$|€|£)`;
+  const num = String.raw`(\d[\d,.]*\d|\d)`;
+  const iso = (c: string) => ({ '$': 'USD', 'US$': 'USD', '€': 'EUR', '£': 'GBP' } as Record<string, string>)[c] ?? c.toUpperCase();
+  let fee: CarrierReading['fee'] = null;
+  for (const line of text.split('\n')) {
+    if (!/\b(fee|charge[sd]?|cost|amendment|correction|surcharge)\b/i.test(line)) continue;
+    const a = new RegExp(`${cur} ?${num}`, 'i').exec(line);
+    const b = a ? null : new RegExp(`${num} ?${cur}(?![A-Za-z])`, 'i').exec(line);
+    const amount = a ? parseAmount(a[2]!) : b ? parseAmount(b[1]!) : null;
+    if (amount && amount > 0) { fee = { amount: round2(amount), currency: iso(a ? a[1]! : b![2]!) }; break; }
+  }
+  if (/\b(no (?:fee|charge|cost)|free of charge|without (?:any )?(?:fee|charge)|waive[d]?)\b/i.test(text)) fee = null;
+  return { verdict, fee, vessel: AT_RISK.test(text) ? 'at_risk' : VESSEL_OK.test(text) ? 'ok' : null, excerpt: text.trim().slice(0, 2000) };
 }

@@ -829,6 +829,27 @@ describe('late changes: what it touches, the next cut-off, the carrier’s messa
     expect((await job(c.id)).details).not.toHaveProperty('pending_confirmation'); // confirmed: no longer pending
   });
 
+  it('THE CARRIER’S ANSWER is read and put on the request as a suggestion; nothing is recorded until a person confirms', async () => {
+    const who = 'late10@late.example';
+    const c = await lateJob(who, 'late ten');
+    const person = randomUUID();
+    await tx((t) => t.query(`INSERT INTO app_user (id, tenant_id, email, display_name, role, shipment_scope, department) VALUES ($1, app_current_tenant(), $2, 'Docs', 'documentation', 'all', 'documentation')`, [person, `docs10-${person}@late.example`]));
+    await ask(c, who, 'Please change the consignee to Gulf Home Trading WLL.');
+    const draft = (await carrierDraft(c.id))!;
+    const rfc = `<amend-${randomUUID()}@marsa.test>`;
+    await tx((t) => t.query(`UPDATE job_message SET status = 'sent', sent_at = now(), rfc_message_id = $2, rfc_message_id_hash = $3 WHERE id = $1`, [draft.id, rfc, hashId(rfc)]));
+    const m: MailText = { messageId: `<carrier-${randomUUID()}@han.example>`, from: 'ops@hanriver.example', to: ['docs@marsa.test'], subject: 'RE: Amendment request', date: NOW, inReplyTo: [rfc], references: [rfc],
+      body: 'Dear team,\n\nWell noted, we can amend the B/L. Amendment fee USD 75 applies.\nCargo can still make the vessel.\n\nOn Mon, MARSA wrote:\n> cannot accept' };
+    expect(await inbound(m)).toMatchObject({ kind: 'booking_reply' });
+    const row = await tx(async (t) => (await t.query(`SELECT carrier_reply, carrier_state, fee_amount FROM late_request WHERE job_id = $1`, [c.id])).rows[0]);
+    expect(row.carrier_reply).toMatchObject({ verdict: 'accepted', fee: { amount: 75, currency: 'USD' }, vessel: 'ok', from: 'ops@hanriver.example' });
+    expect(row.carrier_reply.excerpt).not.toMatch(/cannot accept/); // the quoted history is not their answer
+    expect(row).toMatchObject({ carrier_state: 'not_asked', fee_amount: null }); // a reading, not a record
+    expect(await tx(async (t) => (await t.query(`SELECT count(*)::int AS n FROM job_charge WHERE job_id = $1 AND source_ref LIKE 'late_fee%'`, [c.id])).rows[0].n)).toBe(0);
+    expect((await events(c.id, 'amendment_request.reply'))[0]!.summary).toMatch(/reads as ACCEPTED, fee 75 USD; they say the vessel can still be made.*not a record/s);
+    expect(await tx(async (t) => (await t.query(`SELECT count(*)::int AS n FROM user_alert WHERE job_id = $1 AND data ->> 'carrier_replied' = 'true'`, [c.id])).rows[0].n)).toBeGreaterThan(0);
+  });
+
   it('dismissing withdraws the carrier’s draft; Sales cannot see another department’s late change; a closed job cannot be amended', async () => {
     const who = 'late7@late.example';
     const c = await lateJob(who, 'late seven');

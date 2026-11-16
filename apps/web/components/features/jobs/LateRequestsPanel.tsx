@@ -8,6 +8,7 @@ export interface LateRequestData {
   id: string; kind: 'change' | 'cancellation'; from_addr: string | null; subject: string | null; level: string; request_text: string;
   verified: boolean; verify_note: string | null; status: 'open' | 'acknowledged' | 'resolved' | 'dismissed'; acknowledged_by: string | null; created_at: string; next_cutoff_at: string | null; escalation: number;
   issuer?: 'carrier' | 'nvocc' | null; carrier_state?: 'not_asked' | 'asked' | 'confirmed' | 'refused'; fee_amount?: number | null; fee_currency?: string | null; fee_payer?: string | null; reason?: string | null;
+  carrier_reply?: null | { verdict: 'accepted' | 'refused' | 'unclear'; fee: { amount: number; currency: string } | null; vessel: 'ok' | 'at_risk' | null; excerpt: string; from: string | null };
 }
 
 /** A customer's change or cancel request on a job that has left Sales: what they wrote, who is on it, and the way to say "I'm on it" or close it. */
@@ -43,6 +44,16 @@ export function LateRequestsPanel({ requests, canWork }: { requests: LateRequest
           {r.reason && <p>Looks like: {r.reason}.</p>}
           {r.issuer && <p>Issued by: {r.issuer === 'nvocc' ? 'us (house B/L): the amendment is ours' : 'the carrier'}.</p>}
           {r.carrier_state && r.carrier_state !== 'not_asked' && <p>Carrier: {r.carrier_state}{r.carrier_state === 'asked' ? '. PENDING: the delivery order follows the B/L, not our record.' : '.'}</p>}
+          {r.carrier_reply && (
+            <div className="carrier-reply">
+              <p><b>The carrier answered{r.carrier_reply.from ? ` (${r.carrier_reply.from})` : ''}.</b> Read automatically, so check it: {r.carrier_reply.verdict === 'accepted' ? 'it reads as accepted' : r.carrier_reply.verdict === 'refused' ? 'it reads as refused' : 'it is not clear either way'}{r.carrier_reply.fee ? `, fee ${r.carrier_reply.fee.amount} ${r.carrier_reply.fee.currency}` : ''}{r.carrier_reply.vessel === 'at_risk' ? '; the vessel may be MISSED' : r.carrier_reply.vessel === 'ok' ? '; the vessel can still be made' : ''}. Nothing has been recorded from it.</p>
+              <blockquote>{r.carrier_reply.excerpt}</blockquote>
+              {canWork && r.carrier_state !== 'confirmed' && r.carrier_state !== 'refused' && <span className="actions">
+                {r.carrier_reply.verdict !== 'refused' && <button className="button" disabled={busy} onClick={() => post(`/late-requests/${r.id}/handling`, { carrier_state: 'confirmed', ...(r.carrier_reply!.fee ? { fee: { amount: r.carrier_reply!.fee.amount, currency: r.carrier_reply!.fee.currency, payer: fee.payer } } : {}) })}>Record: carrier confirmed{r.carrier_reply.fee ? ` and the fee (${fee.payer === 'customer' ? 'customer pays' : 'we absorb it'})` : ''}</button>}
+                {r.carrier_reply.verdict !== 'accepted' && <button className="button" disabled={busy} onClick={() => post(`/late-requests/${r.id}/handling`, { carrier_state: 'refused' })}>Record: carrier refused</button>}
+              </span>}
+            </div>
+          )}
           {canWork && <span className="actions">
             {r.carrier_state !== 'asked' && <button className="button" disabled={busy} onClick={() => post(`/late-requests/${r.id}/handling`, { carrier_state: 'asked' })}>Carrier asked</button>}
             {r.carrier_state === 'asked' && <button className="button" disabled={busy} onClick={() => post(`/late-requests/${r.id}/handling`, { carrier_state: 'confirmed' })}>Carrier confirmed</button>}

@@ -13,7 +13,7 @@ import { parseForward } from './forward.ts';
 import { closeTriage, createTriage, loadOpenTriage, mightBeEnquiry } from './triage.ts';
 import { pauseForCancellation } from './pause.ts';
 import { isHaulageFollowup, recordIncomingPartnerReply, storeReplyAttachments, type AttachmentSink } from './partner-replies.ts';
-import { createLateRequest, excerptOf, looksLikeLateChange } from './late-routing.ts';
+import { createLateRequest, excerptOf, looksLikeLateChange, noteCarrierReply } from './late-routing.ts';
 import { pendingAmendment } from './amendment-types.ts';
 import { AUTOMATION, closeSourcing, recordPartnerReply, startSourcing } from './sourcing.ts';
 
@@ -441,8 +441,8 @@ async function handleReply(
   }
   await tx.query(`UPDATE job_message SET replied_at = coalesce(replied_at, $2), reply_message_id_hash = coalesce(reply_message_id_hash, $3) WHERE id = $1`, [msg.id, ctx.now, mailHash]);
   if (msg.kind === 'amendment_request') {
-    // The carrier's answer to a late change: their words (the fee, whether the vessel can still be made) are for a person; nothing is read into the job.
-    await addEvent(tx, job.id, { department: job.current_department, kind: 'amendment_request.reply', actor: AUTOMATION.label, summary: `${msg.partner_name ?? 'The carrier'} answered the request for a late change. Read their email for any fee and whether the vessel can still be made, then update the documents with them.` });
+    // The carrier's answer to a late change is READ (accepted / refused, the fee, the vessel) and put in front of the people who hold the job as a suggestion. Nothing is recorded from it.
+    await noteCarrierReply(tx, job, from, msg.partner_name ?? 'The carrier', mail.body, ctx.now);
     return { kind: 'booking_reply', jobId: job.id };
   }
   if (msg.kind === 'delivery_request' || msg.kind === 'truck_booking') {
