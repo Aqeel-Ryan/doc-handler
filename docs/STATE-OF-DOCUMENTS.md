@@ -26,7 +26,7 @@ Written at the start of the "versions, real-world extraction, review that finish
 | Document versions | Exist at storage level (v1, v2…). Missing: replacement proposals and confirmation, "Replaced by v2" display, re-check after replacement, source shown. |
 | Line items | **Invoice lines exist** as a list (`commercial.lines`: description, quantity, unit price, amount). No HS code, weight, unit or marks per line. The packing list has **no lines**. |
 | Journey legs | Do **not** exist. Only one vessel/voyage/POL/POD per document. |
-| Containers | Exist as a list (`cargo.containers`: number, seal, size/type). No packages or weight per container. The check digit is verified (rule R7, `tier-a.ts`). |
+| Containers | v1 (default): a list (`cargo.containers`: number, seal, size/type), no figures per container. v2 (`GROUPS_V2`, company switch): one item per container printed, each with packages, gross weight, measurement, goods and HS code. Compared per container across B/L, packing list and arrival notice, and summed against a total **only when the document prints one** (`V2.totals.container_*`). The review page shows one section per container; a reviewer can add a value, add a missed container or remove an invented one. The check digit is verified (rule R7, `tier-a.ts`); its finding names the container. |
 | Totals checks | Gross weight (tolerance) and package count compare **document totals** only. Nothing sums lines. |
 | Pairing across documents | Set comparison by value (HS codes, container numbers). No keyed pairing and no "a person decides" step. |
 

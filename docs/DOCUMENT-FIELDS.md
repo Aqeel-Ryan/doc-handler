@@ -18,7 +18,7 @@ Types marked *not reviewed* keep their current field list as Optional only; noth
 
 **Journey legs** (`routing.legs`, matched by `sequence`): Leg no., Vessel, IMO no., Voyage, Port of loading, Port of discharge, Departure, Arrival
 
-**Containers** (`cargo.containers`, matched by `number`): Container no., Seal no., Size and type, Packages, Gross weight
+**Containers** (`cargo.containers`, matched by `number`): Container no., Seal no., Size and type, Packages, Gross weight, Measurement, Goods, HS code
 
 ## Commercial invoice
 

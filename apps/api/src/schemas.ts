@@ -43,7 +43,7 @@ export const UploadFields = z.object({
 }).strict();
 
 export const ReviewSubmission = z.object({
-  decisions: z.array(z.object({ path: z.string(), value: z.string().nullable().optional(), wrong: z.boolean().optional() }).strict()).min(1),
+  decisions: z.array(z.object({ path: z.string(), value: z.string().nullable().optional(), wrong: z.boolean().optional(), removeItem: z.boolean().optional() }).strict()).min(1),
 }).strict();
 
 export const SetType = z.object({ doc_type: DocType }).strict();

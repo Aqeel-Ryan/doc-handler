@@ -58,8 +58,9 @@ describe('with v2 ON', () => {
     expect(first.opened.length).toBeGreaterThanOrEqual(3);
     const again = await reconcileShipment(deps, T, shipmentId);
     expect(again.opened).toEqual([]);
-    // the shipper's corrected copy: fix the wrong quantity and weight, as a person confirming the right value would
-    await submitFieldReview(deps, T, docs[1]!.documentId, [{ path: 'packing.lines[0].quantity', value: '100' }, { path: 'packing.lines[2].gross_weight_kg', value: '400 KGS' }, { path: 'cargo.gross_weight_kg', value: '600 KGS' }], 'user:test');
+    // the shipper's corrected copy: fix the wrong quantity and weight, as a person confirming the right value would.
+    // Container 2 (210 kg) is wrong too: with the total corrected to 600 kg the containers would add up to 610 kg.
+    await submitFieldReview(deps, T, docs[1]!.documentId, [{ path: 'packing.lines[0].quantity', value: '100' }, { path: 'packing.lines[2].gross_weight_kg', value: '400 KGS' }, { path: 'cargo.gross_weight_kg', value: '600 KGS' }, { path: 'cargo.containers[1].weight_kg', value: '200 KGS' }], 'user:test');
     expect((await open(shipmentId)).filter((f) => f.rule_id.startsWith('V2.'))).toEqual([]);
   });
 

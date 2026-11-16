@@ -401,7 +401,8 @@ function evalFormat(rule: FormatRule, snap: Snapshot): Outcome[] {
           ruleId: rule.id, ruleVersion: rule.version, severity: rule.severity, subjectKey, fingerprint,
           fieldPath: f.path, subjectDocumentId: f.documentId,
           ...(rule.verifier === 'hs_format' ? hsFormatWords(f, DOC_TYPE_LABEL[dt], detail) : {
-            title: `${fieldLabel(f.path)} on the ${DOC_TYPE_LABEL[dt]} is invalid`,
+            // A document can list several containers: name the one at fault, or two findings read as one repeated.
+            title: rule.verifier === 'iso6346' ? `Container ${display(f)} on the ${DOC_TYPE_LABEL[dt]} is invalid` : `${fieldLabel(f.path)} on the ${DOC_TYPE_LABEL[dt]} is invalid`,
             detail: `${DOC_TYPE_LABEL[dt]} shows ${display(f)}: ${detail}.`,
           }),
           ...ownership(rule, dt, snap),

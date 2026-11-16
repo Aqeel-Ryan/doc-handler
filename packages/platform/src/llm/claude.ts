@@ -14,7 +14,7 @@ import { emptyToNull, extractionJsonSchema, extractionValidator, fieldGuide } fr
  * Residency: this adapter sends document text to Anthropic's API. Synthetic/test data only
  * until an in-region deployment is chosen (D-08).
  */
-export const PROMPT_VERSION = 'extract-2026-11-04.1'; // + other_details (see llm-schema.ts)
+export const PROMPT_VERSION = 'extract-2026-11-13.1'; // rule 5: totals only as printed, never calculated; per-container figures stay per container
 export const CLASSIFY_PROMPT_VERSION = 'classify-2026-10-15.1';
 
 const SYSTEM = `You read freight and trade documents and locate field values in them.
@@ -26,7 +26,7 @@ Rules — follow them exactly:
 2. For every value, list the id(s) of the block(s) you copied it from in block_ids. A value that spans blocks lists all of them.
 3. If a field is not printed on this document, return value "" (empty string) and block_ids []. Never infer a value from other fields, from general knowledge, or from what the document "should" say.
 4. confidence: "certain" when exactly one printed value clearly answers the field; "likely" when you had to choose between candidates; "unsure" when the text is garbled or the label is ambiguous.
-5. Weights, measurements and package counts: take the document's TOTAL for the shipment, including the unit as printed.
+5. Weights, measurements and package counts: a total field takes the TOTAL printed on the document, including the unit as printed. Figures printed per container or per line belong in that container's or line's fields. If the document prints no total, leave the total field empty. Never add, subtract, convert or otherwise calculate a value.
 6. Party names: the company name only, without address lines.`;
 
 const ClassifyZ = z.object({

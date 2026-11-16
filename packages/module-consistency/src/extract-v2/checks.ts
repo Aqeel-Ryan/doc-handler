@@ -16,6 +16,7 @@ export interface V2Result { outcomes: Outcome[]; questions: Array<{ documentId: 
 export type PairingDecisions = Record<number, number | null>;
 
 const BL: DocType[] = ['final_bill_of_lading', 'draft_bill_of_lading'];
+const CONTAINER_ATTR_LABEL = { packages: 'Packages', weight: 'Weights', volume: 'Measurements' } as const;
 const label = (t: DocType) => DOC_TYPE_LABEL[t].toLowerCase();
 
 export function evaluateV2(snap: Pick<Snapshot, 'documents' | 'fields'>, decisions: PairingDecisions = {}, tolerance = DEFAULT_WEIGHT_TOLERANCE): V2Result {
@@ -70,6 +71,26 @@ export function evaluateV2(snap: Pick<Snapshot, 'documents' | 'fields'>, decisio
     }
   }
 
+  // ── containers add up to the document's own printed total (never to a total nobody printed) ──
+  for (const d of snap.documents) {
+    const rows = rowsOf(d.id);
+    const cs = containersOf(rows);
+    if (cs.length < 2) continue;
+    for (const [attr, total, pick, unit, rel, noun] of [
+      ['weight', 'cargo.gross_weight_kg', (c: (typeof cs)[number]) => c.weightKg, ' kg', tolerance, 'Container weights'],
+      ['packages', 'cargo.package_count', (c: (typeof cs)[number]) => c.packages, '', 0, 'Container package counts'],
+      ['volume', 'cargo.volume_cbm', (c: (typeof cs)[number]) => c.volumeCbm, ' cbm', tolerance, 'Container measurements'],
+    ] as const) {
+      const s = sumOf(cs.map(pick)), t = numOf(rows.find((r) => r.path === total));
+      if (!s.complete || t == null) continue;
+      // The same printed total already reported as not matching the lines: one problem, said once.
+      if (out.some((o) => o.status === 'finding' && o.candidate.fieldPath === total && o.candidate.subjectDocumentId === d.id)) continue;
+      const subject = `${d.docType}:containers_${attr}`;
+      if (rel ? withinTolerance(s.sum, t, rel) : s.sum === t) { ok(`V2.totals.container_${attr}`, subject); continue; }
+      emit({ rule: `V2.totals.container_${attr}`, subject, title: `${noun} do not add up to the total on the ${label(d.docType)}`, detail: `The ${cs.length} containers on the ${label(d.docType)} add up to ${num(s.sum)}${unit}; the total on the same document is ${num(t)}${unit}.`, path: total, subjectDoc: d, evidence: [ev('subject', d.id, d.docType, total)], values: [num(s.sum), num(t)] });
+    }
+  }
+
   // ── invoice lines against packing-list lines ──
   const inv = doc('commercial_invoice'), pl = doc('packing_list');
   if (inv && pl) {
@@ -114,11 +135,11 @@ export function evaluateV2(snap: Pick<Snapshot, 'documents' | 'fields'>, decisio
         emit({ rule: 'V2.container.near', subject, title: `Container number on the ${label(type)} is one character off the bill of lading`, detail: `The ${label(bl.docType)} lists ${a.number}; the ${label(type)} lists ${b.number}. They look like the same container.`, path: 'cargo.containers', subjectDoc: d, evidence: [ev('subject', d.id, type, 'cargo.containers'), ev('reference', bl.id, bl.docType, 'cargo.containers')], values: [a.number, b.number] });
       }
       for (const { a, b } of m.both) {
-        for (const [attr, x, y, unit, rel] of [['packages', a.packages, b.packages, '', 0], ['weight', a.weightKg, b.weightKg, ' kg', tolerance]] as const) {
+        for (const [attr, x, y, unit, rel] of [['packages', a.packages, b.packages, '', 0], ['weight', a.weightKg, b.weightKg, ' kg', tolerance], ['volume', a.volumeCbm, b.volumeCbm, ' cbm', tolerance]] as const) {
           if (x == null || y == null) continue;
           const subject = `${type}:${a.number}:${attr}`;
           if (rel ? withinTolerance(y, x, rel) : x === y) { ok(`V2.container.${attr}`, subject); continue; }
-          emit({ rule: `V2.container.${attr}`, subject, title: `${attr === 'packages' ? 'Packages' : 'Weight'} in container ${a.number} differ between the ${label(bl.docType)} and the ${label(type)}`, detail: `${a.number}: ${num(x)}${unit} on the ${label(bl.docType)}, ${num(y)}${unit} on the ${label(type)}.`, path: 'cargo.containers', subjectDoc: d, evidence: [ev('subject', d.id, type, 'cargo.containers'), ev('reference', bl.id, bl.docType, 'cargo.containers')], values: [num(x), num(y)] });
+          emit({ rule: `V2.container.${attr}`, subject, title: `${CONTAINER_ATTR_LABEL[attr]} in container ${a.number} differ between the ${label(bl.docType)} and the ${label(type)}`, detail: `${a.number}: ${num(x)}${unit} on the ${label(bl.docType)}, ${num(y)}${unit} on the ${label(type)}.`, path: 'cargo.containers', subjectDoc: d, evidence: [ev('subject', d.id, type, 'cargo.containers'), ev('reference', bl.id, bl.docType, 'cargo.containers')], values: [num(x), num(y)] });
         }
       }
     }

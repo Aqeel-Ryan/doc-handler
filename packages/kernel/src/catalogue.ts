@@ -65,6 +65,9 @@ export const GROUPS_V2: Record<string, GroupDef> = {
       size_type: { type: 'text', label: 'Size and type', hint: 'Size/type code, e.g. 40HC.' },
       packages: { type: 'text', label: 'Packages', hint: 'Number of packages in this container, with the package type as printed.' },
       weight_kg: { type: 'weight_kg', label: 'Gross weight', hint: 'Gross weight of this container\'s cargo with unit, empty if not printed.' },
+      volume_cbm: { type: 'volume_cbm', label: 'Measurement', hint: 'Measurement / volume of this container\'s cargo with unit, e.g. "28.00 CBM"; empty if not printed.' },
+      goods_description: { type: 'text', label: 'Goods', hint: 'Description of the goods in this container as printed.' },
+      hs_code: { type: 'hs_code', label: 'HS code', hint: 'HS / tariff code printed for this container\'s goods; empty if none is printed for it.' },
     },
   },
 };
