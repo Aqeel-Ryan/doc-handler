@@ -453,9 +453,10 @@ describe('a regular shipper is not a duplicate', () => {
 });
 
 describe('real-mailbox shapes', () => {
-  it('a mail that only COPIES our mailbox is not an enquiry to us; one sent to a shared alias that delivers here is', async () => {
+  it('a mail that only COPIES our mailbox is not made a job; if it reads like an enquiry a person decides, if not it is noise with the reason; one sent to a shared alias that delivers here is an enquiry', async () => {
     const body = 'Please quote LCL from Busan to Hamad port. Cargo: cc test. 100 kg, 1 cbm. Ready 13 Dec 2026. FOB.';
-    expect((await inbound(mail({ subject: 'CC only', body, from: 'cc@shape.example', to: ['someone.else@noor.test'], cc: [mailbox.address] }))).kind).toBe('ignored');
+    expect(await inbound(mail({ subject: 'CC only', body, from: 'cc@shape.example', to: ['someone.else@noor.test'], cc: [mailbox.address] }))).toMatchObject({ kind: 'triage', why: expect.stringMatching(/only copied \(Cc\).*reads like an enquiry/) });
+    expect(await inbound(mail({ subject: 'Lunch', body: 'See you all on Thursday, thanks.', from: 'cc2@shape.example', to: ['someone.else@noor.test'], cc: [mailbox.address] }))).toMatchObject({ kind: 'ignored', reason: expect.stringMatching(/only copied \(Cc\)/) });
     expect((await inbound(mail({ subject: 'Alias', body: body.replace('cc test', 'alias test'), from: 'alias@shape.example', to: ['sales@noor.test'] }))).kind).toBe('enquiry');
   });
   it('an attachment-only mail on the thread is a document submission, not an enquiry or a change', async () => {
@@ -523,7 +524,9 @@ describe('forwards from our own staff are the customer’s mail, never silently 
   it('our own sent mail, a partner’s mail and a colleague’s plain internal mail are still not enquiries', async () => {
     expect((await inbound(mail({ from: mailbox.address, to: ['rates@hanriver.example'], subject: '[JOB-2026-0001] Rate request', body: ENQ('own rfq') }))).kind).toBe('ignored');
     expect((await inbound(mail({ from: 'rates@hanriver.example', subject: 'Rates update', body: ENQ('partner') }))).kind).toBe('ignored');
-    expect((await inbound(mail({ from: colleague, subject: 'Lunch', body: 'Are we still on for the meeting? ' + ENQ('internal chatter') }))).kind).toBe('ignored');
+    // A colleague's plain mail is not read as an enquiry, but it is not dropped either: a person dismisses or uses it. Only automatic mail is noise.
+    expect(await inbound(mail({ from: colleague, subject: 'Lunch', body: 'Are we still on for the meeting? ' + ENQ('internal chatter') }))).toMatchObject({ kind: 'triage', why: expect.stringMatching(/colleague/) });
+    expect(await inbound(mail({ from: colleague, subject: 'Out of office', body: 'I am out of office until Monday. This is an automatic reply.' }))).toMatchObject({ kind: 'ignored', reason: expect.stringMatching(/automatic/) });
   });
   it('a forward of a customer’s change to an EXISTING job goes to a person (the forward cannot prove who wrote it) and changes nothing', async () => {
     const c = await clearEnquiry('Fwd target', ENQ('fwd target goods'), 'real.customer@fwdtarget.example');
@@ -547,7 +550,7 @@ describe('mail the rules cannot read is put in front of a person', () => {
     // The model answered, and says it is not an enquiry: that stands.
     const answering = { id: 'test:answering', failures: 0, async readJson(t: { name: string }) { return t.name === 'enquiry' ? { is_enquiry: false, customer_name: null, direction: null, mode: null, origin_country: null, origin_port: null, destination_country: null, destination_port: null, commodity: null, container_type: null, container_count: null, weight_kg: null, volume_cbm: null, incoterm: null, ready_date: null, required_by: null, confidence: 'certain', consignee_name: '', notify_party: '', shipper_name: '', vgm_kg: 0 } : null; } };
     const b = await handleInboundMail(db, T, mail({ subject: 'Steel coils', body, from: 'fail2@steel.example' }), { reader: answering, now: NOW, mailbox });
-    expect(b).toEqual({ kind: 'ignored' });
+    expect(b).toMatchObject({ kind: 'ignored', reason: expect.stringMatching(/reader judged it is not an enquiry/) });
   });
 
   it('an Arabic enquiry with no language model goes to triage, and a person can make a job from it (nothing of its text is kept)', async () => {
@@ -885,5 +888,103 @@ describe('late changes: what it touches, the next cut-off, the carrier’s messa
     expect(await messages(c.id, 'amendment_request')).toHaveLength(1);
     expect(Object.keys(pendingAmendment(await job(c.id))!.changes)).toEqual(['consignee_name']); // the newer request replaces the earlier
     expect((await carrierDraft(c.id))!.body).toMatch(/consignee/);
+  });
+});
+
+describe('NO MAIL IS DROPPED: every inbound mail ends as handled, a job, a person, or noise, with a reason', () => {
+  const OUTCOMES = ['handled', 'job', 'person', 'noise'];
+  const ENQ = (cargo: string) => `Please quote LCL from Busan to Hamad port. Cargo: ${cargo}. 700 kg, 2 cbm. Ready 20 Jan 2027. FOB.`;
+  const ledger = (m: MailText) => tx(async (t) => (await t.query(`SELECT outcome, reason FROM inbound_mail WHERE mail_hash = $1`, [hashId(m.messageId!)])).rows);
+  async function pastSales(customer: string, cargo: string) {
+    const c = await clearEnquiry('Past sales', ENQ(cargo), customer);
+    await tx((t) => setStage(t, salesPerson, c.id, 'booked'));
+    await tx((t) => handOff(t, salesPerson, c.id, 'documentation'));
+    return c;
+  }
+  /** A message of ours that has been sent, so a reply to it is found by its id. */
+  async function sentMessage(jobId: string, kind: string): Promise<string> {
+    const rfc = `<ours-${randomUUID()}@marsa.test>`;
+    await tx((t) => t.query(`INSERT INTO job_message (tenant_id, job_id, kind, to_addrs, subject, body, created_by, status, sent_at, rfc_message_id, rfc_message_id_hash) VALUES (app_current_tenant(), $1, $2, '{}', 'ours', 'body', 'user:test', 'sent', $3, $4, $5)`, [jobId, kind, NOW, rfc, hashId(rfc)]));
+    return rfc;
+  }
+  const staff = `colleague.${randomUUID().slice(0, 6)}@noor.test`;
+  beforeAll(async () => { await tx((t) => createUser(t, { email: staff, displayName: 'Colleague', role: 'staff', department: 'sales', password: 'a-long-password-1' }, 'test')); });
+
+  it('THE INVARIANT: a matrix of every shape of mail; each one leaves a row with an allowed outcome and a reason (none ends in "none")', async () => {
+    const base = await clearEnquiry('Matrix base', ENQ('matrix base'), 'matrix@base.example');
+    const ref = (await job(base.id)).reference;
+    const cases: Array<[string, MailText, string[]]> = [
+      ['a fresh enquiry', mail({ subject: 'Rate request', body: ENQ('matrix one'), from: 'matrix1@new.example' }), ['job']],
+      ['our own mail', mail({ subject: 'Rate request', body: ENQ('own'), from: mailbox.address }), ['noise']],
+      ['no sender', { ...mail({ subject: 'Hello', body: 'Hi' }), from: null }, ['noise']],
+      ['a no-reply sender', mail({ subject: 'Your statement', body: 'Your statement is ready.', from: 'no-reply@bank.example' }), ['noise']],
+      ['a newsletter', mail({ subject: 'News', body: 'Container rates are up. Unsubscribe here.', from: 'news@list.example' }), ['noise']],
+      ['small talk', mail({ subject: 'Hello', body: 'Thanks for the lunch, see you soon.', from: 'friend@x.example' }), ['noise']],
+      ['a job reference we do not have', mail({ subject: 'RE: JOB-2099-9999', body: 'Please update me.', from: 'someone@x.example' }), ['person']],
+      ['a reply to a mail we never sent', mail({ subject: 'RE: something', body: 'Following up on my request.', from: 'someone2@x.example', inReplyTo: ['<unknown@x.example>'], references: ['<unknown@x.example>'] }), ['person']],
+      ['a partner circular', mail({ subject: 'Rates update', body: 'Our new service starts in January.', from: 'rates@hanriver.example' }), ['noise']],
+      ['a partner with a price, unprompted', mail({ subject: 'Rate', body: 'Our rate is USD 55 per cbm for Busan to Hamad.', from: 'rates@hanriver.example' }), ['person']],
+      ['a colleague writing plainly', mail({ subject: 'Lunch', body: 'Are we still on?', from: staff }), ['person']],
+      ['only copied, reads like an enquiry', mail({ subject: 'Quote', body: ENQ('cc matrix'), from: 'cc@matrix.example', to: ['other@x.example'], cc: [mailbox.address] }), ['person']],
+      ['only copied, chatter', mail({ subject: 'Hi', body: 'See you.', from: 'cc2@matrix.example', to: ['other@x.example'], cc: [mailbox.address] }), ['noise']],
+      ['documents and no text', { ...mail({ subject: 'Files', body: 'see attached', from: 'docs@matrix.example' }), attachmentNames: ['enquiry-form.pdf'] }, ['person']],
+      ['an Arabic enquiry with no model', mail({ subject: 'عرض سعر', body: 'نريد عرض سعر لشحن حاوية من بوسان إلى الدوحة', from: 'arabic@matrix.example' }), ['person']],
+      ['a status question on a job', mail({ subject: `${ref} status`, body: `Where is my cargo ${ref}?`, from: 'matrix@base.example' }), ['handled']],
+      ['a forward from our own staff that could not be verified', { ...mail({ subject: 'Fwd: enquiry', body: `---------- Forwarded message ---------\nFrom: real@x.example\nSubject: enquiry\n\n${ENQ('forged')}`, from: staff, to: [mailbox.address] }), senderUnverified: true, senderNote: 'spf=fail' }, ['person']],
+    ];
+    for (const [name, m] of cases) await inbound(m);
+    for (const [name, m, want] of cases) {
+      const rows = await ledger(m);
+      expect(rows, `${name}: no ledger row: the mail ended in none`).toHaveLength(1);
+      expect(OUTCOMES, name).toContain(rows[0]!.outcome);
+      expect(rows[0]!.reason.trim().length, `${name}: no reason`).toBeGreaterThan(3);
+      expect(want, `${name}: ended as ${rows[0]!.outcome} (${rows[0]!.reason})`).toContain(rows[0]!.outcome);
+    }
+    // The same mail again is not a second row, and it keeps what it first ended as.
+    await inbound(cases[0]![1]);
+    expect(await ledger(cases[0]![1])).toHaveLength(1);
+  });
+
+  it('a failure while processing is not a loss: the mail goes to a person with the error', async () => {
+    const m = mail({ subject: 'Rate request', body: ENQ('boom'), from: 'boom@new.example' });
+    const out = await handleInboundMail(db, T, m, { reader: null, now: NOW, mailbox: { address: mailbox.address, userId: 'not-a-uuid' } });
+    expect(out).toMatchObject({ kind: 'triage', why: expect.stringMatching(/could not be processed.*Nothing was lost/) });
+    expect(await ledger(m)).toEqual([{ outcome: 'person', reason: expect.stringMatching(/could not be processed/) }]);
+  });
+
+  it('REPLIES TO OUR OWN MESSAGES are classified like any other mail: a late change replying to our status message is routed to the department that holds the job', async () => {
+    const who = 'replies1@reply.example';
+    const c = await pastSales(who, 'reply goods one');
+    const rfc = await sentMessage(c.id, 'status_update');
+    const out = await inbound(reply(rfc, 'Status', 'Thanks for the update. Please change the consignee on the bill of lading to Gulf Home Trading WLL.', who));
+    expect(out).toMatchObject({ kind: 'linked', jobId: c.id, as: 'amendment' });
+    expect(await tx(async (t) => (await t.query(`SELECT count(*)::int AS n FROM late_request WHERE job_id = $1 AND verified`, [c.id])).rows[0].n)).toBe(1);
+    expect(await tx(async (t) => (await t.query(`SELECT replied_at IS NOT NULL AS done FROM job_message WHERE rfc_message_id = $1`, [rfc])).rows[0].done)).toBe(true); // the message answered is marked answered
+  });
+  it('a cancellation or a question in a reply to our document request is acted on, not just noted', async () => {
+    const who = 'replies2@reply.example';
+    const a = await clearEnquiry('Reply cancel', ENQ('reply goods two'), who);
+    expect(await inbound(reply(await sentMessage(a.id, 'document_request'), 'Documents', 'We will not ship this any more, please cancel.', who))).toMatchObject({ kind: 'linked', jobId: a.id, as: 'cancellation' });
+    expect((await job(a.id)).details).toHaveProperty('paused');
+    const b = await clearEnquiry('Reply ask', ENQ('reply goods three'), 'replies3@reply.example');
+    expect(await inbound(reply(await sentMessage(b.id, 'status_update'), 'Status', 'Where is the shipment now?', 'replies3@reply.example'))).toMatchObject({ kind: 'linked', jobId: b.id, as: 'status_question' });
+  });
+  it('a plain reply that says only what it answered keeps its old outcome (a note on the job for a person)', async () => {
+    const who = 'replies4@reply.example';
+    const c = await clearEnquiry('Reply note', ENQ('reply goods four'), who);
+    expect(await inbound(reply(await sentMessage(c.id, 'invoice'), 'Invoice', 'Thanks.', who))).toEqual({ kind: 'booking_reply', jobId: c.id });
+    expect((await events(c.id, 'invoice.reply')).length).toBe(1);
+  });
+  it('THE SENDER CHECK RUNS ON REPLIES TOO: an unverified sender, or someone who is not the customer, changes nothing and goes to a person', async () => {
+    const who = 'replies5@reply.example';
+    const c = await pastSales(who, 'reply goods five');
+    const rfc = await sentMessage(c.id, 'status_update');
+    const bad = await inbound({ ...reply(rfc, 'Status', 'Please change the consignee to Evil Trading LLC.', who), senderUnverified: true, senderNote: 'spf=fail' });
+    expect(bad).toMatchObject({ kind: 'linked', as: 'needs_review', detail: expect.stringMatching(/could not be verified/) });
+    const stranger = await inbound(reply(rfc, 'Status', 'Please change the consignee to Other Trading LLC.', 'stranger@elsewhere.example'));
+    expect(stranger).toMatchObject({ kind: 'linked', as: 'needs_review', detail: expect.stringMatching(/not the customer on file/) });
+    expect(pendingAmendment(await job(c.id))).toBeNull(); // nothing was proposed, nothing changed
+    const late = await tx(async (t) => (await t.query(`SELECT verified FROM late_request WHERE job_id = $1 ORDER BY created_at`, [c.id])).rows);
+    expect(late.map((r) => r.verified)).toEqual([false, false]); // handed to the department, marked as NOT verified
   });
 });

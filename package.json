@@ -26,6 +26,7 @@
     "eval:inbound": "pnpm --filter @marsa/worker exec tsx scripts/eval-inbound.ts",
     "report:auto-answers": "pnpm --filter @marsa/worker exec tsx scripts/report-auto-answers.ts",
     "eval:unseen": "pnpm --filter @marsa/worker exec tsx test/eval-unseen.ts",
+    "reprocess:unseen-mail": "pnpm --filter @marsa/worker exec tsx scripts/reprocess-unseen-mail.ts",
     "backfill:partner-replies": "pnpm --filter @marsa/worker exec tsx scripts/backfill-partner-replies.ts",
     "eval:extraction": "pnpm --filter @marsa/module-consistency exec tsx scripts/eval-extraction.ts",
     "fixtures:v2": "pnpm --filter @marsa/module-consistency exec tsx scripts/make-synthetic-v2-fixtures.ts",

@@ -69,6 +69,14 @@ function nonLatinShare(text: string): number {
  * language model is set up: with one, its answer stands. Cheap and deliberately inclusive about shipping vocabulary and non-Latin script, and
  * strict about noise (newsletters, automatic replies, no-reply senders), so a person is not shown junk.
  */
+/** Automatic or bulk mail that is never a request to us: a no-reply sender, a newsletter, an auto-reply, a bounce. Null when it might be a person writing. */
+export function noiseReason(mail: Pick<MailText, 'from' | 'subject' | 'body'>): string | null {
+  const text = `${mail.subject}\n${mail.body.slice(0, 4000)}`;
+  if (mail.from && NO_REPLY.test(mail.from)) return `automatic mail (a no-reply sender: ${mail.from})`;
+  if (NOISE.test(text)) return 'automatic or bulk mail (unsubscribe link, newsletter, auto-reply or bounce)';
+  return null;
+}
+
 export function mightBeEnquiry(mail: Pick<MailText, 'from' | 'subject' | 'body' | 'attachmentNames'>, ports: PortIndex): string | null {
   const text = `${mail.subject}\n${mail.body.slice(0, 4000)}`;
   if ((mail.from && NO_REPLY.test(mail.from)) || NOISE.test(text)) return null;

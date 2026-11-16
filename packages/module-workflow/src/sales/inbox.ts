@@ -3,14 +3,14 @@ import { withTenant, type Db } from '@marsa/db';
 import { addEvent, createJob, jobRow, WorkflowError, type Actor, type JobRow } from '../jobs.ts';
 import { closeHaulage, TRANSPORT_AUTOMATION } from '../transport.ts';
 import { acceptCustomerQuote, readReply, rejectCustomerQuote, type Reply } from './customer.ts';
-import { readEnquiry, type EnquiryContext, type ReadEnquiry } from './enquiry.ts';
+import { looksLikeEnquiry, readEnquiry, type EnquiryContext, type ReadEnquiry } from './enquiry.ts';
 import { applyAnswers, assessAndAsk, draftStatusReply, proposeAmendment, proposeFromRead } from './followups.ts';
 import { classifyByRules, classifyInbound, documentNames, findJobLinks, type InboundKind, type JobLink } from './inbound.ts';
-import { extractIds } from './identifiers.ts';
+import { extractIds, sameParty } from './identifiers.ts';
 import { loadPortIndex, type JsonReader, type MailText } from './ports.ts';
-import { isForwardSubject, isReplySubject, readQuote, stripQuoted } from './quotes.ts';
+import { heuristicQuote, isForwardSubject, isReplySubject, readQuote, stripQuoted } from './quotes.ts';
 import { parseForward } from './forward.ts';
-import { closeTriage, createTriage, loadOpenTriage, mightBeEnquiry } from './triage.ts';
+import { closeTriage, createTriage, loadOpenTriage, mightBeEnquiry, noiseReason } from './triage.ts';
 import { pauseForCancellation } from './pause.ts';
 import { isHaulageFollowup, recordIncomingPartnerReply, storeReplyAttachments, type AttachmentSink } from './partner-replies.ts';
 import { createLateRequest, excerptOf, looksLikeLateChange, noteCarrierReply } from './late-routing.ts';
@@ -32,7 +32,8 @@ import { AUTOMATION, closeSourcing, recordPartnerReply, startSourcing } from './
  */
 
 export type InboundOutcome =
-  | { kind: 'ignored' }
+  /** Noise only, and always with the reason it is noise. A mail that is not noise is never ignored: it is handled, becomes a job, or is put in front of a person. */
+  | { kind: 'ignored'; reason: string }
   | { kind: 'enquiry'; jobId: string; reference: string; drafted: number; note: string | null; asked?: boolean; duplicateOf?: string | null }
   | { kind: 'partner_reply'; jobId: string; result: 'quote' | 'declined' | 'unreadable' | 'stale'; compared: boolean }
   | { kind: 'customer_reply'; jobId: string; reply: Reply | null }
@@ -79,13 +80,53 @@ async function senderKind(tx: Tx, addr: string): Promise<'staff' | 'partner' | n
   return null;
 }
 
+/** What a mail ended as, for the ledger. */
+export function ledgerOf(o: InboundOutcome): { outcome: 'handled' | 'job' | 'person' | 'noise'; reason: string; jobId: string | null } {
+  const text = (v: unknown, d: string) => (typeof v === 'string' && v.trim() ? v.trim() : d).slice(0, 400);
+  switch (o.kind) {
+    case 'ignored': return o.reason.startsWith('already handled') ? { outcome: 'handled', reason: o.reason, jobId: null } : { outcome: 'noise', reason: text(o.reason, 'not for this flow'), jobId: null };
+    case 'enquiry': return { outcome: 'job', reason: `opened ${o.reference}${o.asked ? ' (questions drafted for the customer)' : ''}`, jobId: o.jobId };
+    case 'triage': return { outcome: 'person', reason: text(o.why, 'a person decides'), jobId: null };
+    case 'linked': return o.as === 'needs_review' ? { outcome: 'person', reason: text(o.detail, 'a person reads it'), jobId: o.jobId } : { outcome: 'handled', reason: text(`${o.as}: ${o.detail}`, o.as), jobId: o.jobId };
+    case 'partner_reply': return o.result === 'unreadable' ? { outcome: 'person', reason: 'a partner replied but no price was read: open it under Received quotes', jobId: o.jobId } : { outcome: 'handled', reason: `partner reply: ${o.result}`, jobId: o.jobId };
+    case 'customer_reply': return o.reply === 'accepted' || o.reply === 'declined' ? { outcome: 'handled', reason: `answer to the quotation: ${o.reply}`, jobId: o.jobId } : { outcome: 'person', reason: 'the customer replied to the quotation with a question or something unclear: a person reads it', jobId: o.jobId };
+    case 'booking_reply': return { outcome: 'handled', reason: 'a reply to one of our messages, noted on the job for a person to read', jobId: o.jobId };
+    case 'answers': return { outcome: 'handled', reason: `the customer's answers: ${o.set.length ? `${o.set.join(', ')} filled in` : 'none could be applied'}${o.stillOpen ? `; ${o.stillOpen} question(s) still open` : ''}`, jobId: o.jobId };
+  }
+}
+
+/**
+ * Every inbound mail goes through here, and every one leaves a row in the ledger saying what it ended as and why. A failure while processing is never a
+ * silent loss: the mail is put in front of a person with the error. (A mail that could not even be written down is the worker's error log, and
+ * `pnpm reprocess:unseen-mail` finds it again because it has no row.)
+ */
 export async function handleInboundMail(db: Db, tenantId: string, mail: MailText, ctx: InboundContext): Promise<InboundOutcome> {
+  const hash = hashId(mailKey(mail));
+  let outcome: InboundOutcome;
+  try {
+    outcome = await processInbound(db, tenantId, mail, ctx);
+  } catch (e) {
+    const why = `The mail could not be processed (${String((e as Error).message).slice(0, 160)}). Nothing was lost: a person should read it.`;
+    outcome = await withTenant(db, tenantId, async (tx) => {
+      const id = await createTriage(tx, { kind: 'unreadable', mailHash: hash, from: mail.from?.toLowerCase() ?? null, subject: mail.subject, receivedAt: mail.date, reason: why, data: { error: true } });
+      return { kind: 'triage', triageId: id, why } as InboundOutcome;
+    });
+  }
+  const l = ledgerOf(outcome);
+  await withTenant(db, tenantId, (tx) => tx.query(
+    `INSERT INTO inbound_mail (tenant_id, mail_hash, from_addr, subject, received_at, mailbox, outcome, reason, job_id) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT DO NOTHING`,
+    [hash, mail.from?.toLowerCase() ?? null, mail.subject.slice(0, 300), mail.date, ctx.mailbox.address.toLowerCase(), l.outcome, l.reason, l.jobId]));
+  return outcome;
+}
+
+async function processInbound(db: Db, tenantId: string, mail: MailText, ctx: InboundContext): Promise<InboundOutcome> {
   const from = mail.from?.toLowerCase() ?? null;
   const me = ctx.mailbox.address.toLowerCase();
   const forwardish = isForwardSubject(mail.subject) || parseForward(mail.body) !== null;
   // A salesperson forwarding an enquiry to their OWN inbox (from and to are the same mailbox) is not "our own mail".
   const selfForward = from === me && forwardish && mail.to.length > 0 && mail.to.every((a) => a.toLowerCase() === me);
-  if (!from || (from === me && !selfForward)) return { kind: 'ignored' };
+  if (!from) return { kind: 'ignored', reason: 'the mail has no sender address' };
+  if (from === me && !selfForward) return { kind: 'ignored', reason: 'sent from our own mailbox' };
   return withTenant(db, tenantId, async (tx) => {
     // The mail's ancestry, nearest parent first (In-Reply-To, then References newest to oldest).
     const chain = [...new Set([...mail.inReplyTo, ...[...mail.references].reverse()].map(hashId))];
@@ -105,16 +146,38 @@ export async function handleInboundMail(db: Db, tenantId: string, mail: MailText
            ORDER BY m.sent_at DESC LIMIT 1`, [ref, from])).rows[0];
       }
     }
-    if (msg) return handleReply(tx, msg, mail, mailHash, from, ctx);
+    if (msg) {
+      // WHO answered decides the path, not what they answered: a partner or haulier (the request had a partner) is read for the price or the answer;
+      // anyone else is a customer, and a customer's reply is classified like any other mail. The message answered only adds context.
+      const partnerSide = !!msg.partner_id || ['rfq', 'truck_request', 'quote_followup', 'amendment_request', 'booking_confirmation', 'truck_booking'].includes(msg.kind);
+      return partnerSide ? handleReply(tx, msg, mail, mailHash, from, ctx) : handleCustomerReply(tx, msg, mail, mailHash, from, ctx);
+    }
 
     // Read once already (linked to a job, or put in front of a person)?
-    if ((await tx.query(`SELECT 1 FROM job_mail WHERE message_id_hash = $1 UNION SELECT 1 FROM inbound_triage WHERE mail_hash = $1`, [mailHash])).rows[0]) return { kind: 'ignored' };
+    if ((await tx.query(`SELECT 1 FROM job_mail WHERE message_id_hash = $1 UNION SELECT 1 FROM inbound_triage WHERE mail_hash = $1`, [mailHash])).rows[0]) return { kind: 'ignored', reason: 'already handled: it was recorded on a job or put in front of a person earlier' };
 
     // 2. Our own people. A freight partner's mail is never an enquiry. A staff member forwarding something to the Sales mailbox is passing on a CUSTOMER's mail:
     //    it is read as the original customer's, not the forwarder's. Anything else from staff is internal and not for this flow.
     const inside = selfForward ? 'staff' : await senderKind(tx, from);
-    if (inside === 'partner') return { kind: 'ignored' };
-    if (inside === 'staff') return forwardish ? handleStaffForward(tx, mail, mailHash, from, ctx) : { kind: 'ignored' };
+    const noise = noiseReason(readable(freshOf(mail)));
+    if (inside === 'partner') {
+      // A partner writing to us NOT in answer to a request: a price or a job reference in it is for a person; a rate circular or a chat is noise.
+      const named = REF.test(`${mail.subject}\n${mail.body}`) || heuristicQuote({ subject: mail.subject, body: mail.body }, ctx.now) !== null;
+      if (noise || !named) return { kind: 'ignored', reason: noise ?? 'from a freight partner, not an answer to a request we sent (no price and no job reference in it)' };
+      const why = `A freight partner (${from}) wrote to the Sales mailbox, not in answer to a request we sent, and it mentions a price or a job. A person should read it.`;
+      return { kind: 'triage', triageId: await createTriage(tx, { kind: 'unreadable', mailHash, from, subject: mail.subject, receivedAt: mail.date, reason: why, data: { from_name: mail.fromName ?? null, uuid: mailUuid(mail) } }), why };
+    }
+    if (inside === 'staff') {
+      if (mail.senderUnverified) {
+        // The sender check applies to our own people too: a forged "colleague" must not be able to open jobs or change them.
+        const why = `A mail that claims to be from ${from} (our own staff) could not be verified: ${mail.senderNote ?? 'authentication failed'}. It was not read. A person should check it.`;
+        return { kind: 'triage', triageId: await createTriage(tx, { kind: forwardish ? 'forwarded' : 'unreadable', mailHash, from, subject: mail.subject, receivedAt: mail.date, reason: why, data: { from_name: mail.fromName ?? null, uuid: mailUuid(mail), unverified: true } }), why };
+      }
+      if (forwardish) return handleStaffForward(tx, mail, mailHash, from, ctx);
+      if (noise) return { kind: 'ignored', reason: noise };
+      const why = `A colleague (${from}) wrote to the Sales mailbox. It is not a forward of a customer's mail, so it was not read as an enquiry. A person decides: make a job from it, or dismiss it.`;
+      return { kind: 'triage', triageId: await createTriage(tx, { kind: 'unreadable', mailHash, from, subject: mail.subject, receivedAt: mail.date, reason: why, data: { from_name: mail.fromName ?? null, uuid: mailUuid(mail) } }), why };
+    }
 
     return customerMail(tx, mail, mailHash, from, chain, ctx);
   });
@@ -127,14 +190,26 @@ async function customerMail(tx: Tx, mail: MailText, mailHash: string, from: stri
   const ids = extractIds(`${mail.subject}\n${fresh.body}`); // the quoted history is not searched: an old job's numbers would link the wrong job
   const links = await findJobLinks(tx, from, chain, ids, extractIds(fresh.body));
   if (links.length) return handleLinked(tx, links, mail, fresh, mailHash, from ?? '', ctx);
-  if (!forwardedBy && (REF.test(mail.subject) || chain.length)) return { kind: 'ignored' }; // part of some other conversation: not a new enquiry
+  if (!forwardedBy && (REF.test(mail.subject) || chain.length)) {
+    // It continues a conversation, or names a job reference, that we do not know: not a new enquiry, but not for the bin either.
+    const noise = noiseReason(readable(fresh));
+    if (noise) return { kind: 'ignored', reason: noise };
+    const why = `A mail from ${from ?? 'an unknown sender'} continues a conversation, or names a job reference, that this system does not recognise (${REF.test(mail.subject) ? `“${REF.exec(mail.subject)![0]}”` : 'a reply to a mail it did not send'}). A person should read it.`;
+    return { kind: 'triage', triageId: await createTriage(tx, { kind: 'unreadable', mailHash, from, subject: mail.subject, receivedAt: mail.date, reason: why, data: { from_name: mail.fromName ?? null, uuid: mailUuid(mail) } }), why };
+  }
 
   // 3. A fresh enquiry? Only into a mailbox that belongs to Sales (or an Owner / Manager), and only when addressed to it.
   const owner = (await tx.query(`SELECT u.role, u.department, d.functions FROM app_user u LEFT JOIN company_department d ON d.tenant_id = u.tenant_id AND d.id = u.company_department_id WHERE u.id = $1 AND u.status = 'active'`, [ctx.mailbox.userId])).rows[0];
-  if (!owner || !((owner.functions ?? [owner.department]).includes('sales') || ['owner', 'manager'].includes(owner.role))) return { kind: 'ignored' };
+  if (!owner || !((owner.functions ?? [owner.department]).includes('sales') || ['owner', 'manager'].includes(owner.role))) return { kind: 'ignored', reason: 'this mailbox does not belong to Sales: customer enquiries are read only in a Sales, Owner or Manager mailbox' };
   // A thread between other people that merely COPIES this mailbox is not an enquiry to us. (Mail to a shared alias that delivers here has the alias in To, not us: that is fine.)
   const me = ctx.mailbox.address.toLowerCase();
-  if (!forwardedBy && (mail.cc ?? []).some((a) => a.toLowerCase() === me) && !mail.to.some((a) => a.toLowerCase() === me)) return { kind: 'ignored' };
+  if (!forwardedBy && (mail.cc ?? []).some((a) => a.toLowerCase() === me) && !mail.to.some((a) => a.toLowerCase() === me)) {
+    // Only copied. A thread between other people is noise; a mail that reads like an enquiry is not dropped just because of where we are in the header.
+    const noise = noiseReason(readable(fresh));
+    if (noise || !looksLikeEnquiry({ from, subject: mail.subject, body: fresh.body })) return { kind: 'ignored', reason: noise ?? 'this mailbox is only copied (Cc), and it does not read like an enquiry' };
+    const why = `This mailbox is only copied (Cc) on a mail from ${from} that reads like an enquiry. A person decides whether it is for us.`;
+    return { kind: 'triage', triageId: await createTriage(tx, { kind: 'unreadable', mailHash, from, subject: mail.subject, receivedAt: mail.date, reason: why, data: { from_name: mail.fromName ?? null, uuid: mailUuid(mail) } }), why };
+  }
   const ectx = await enquiryContext(tx, ctx);
   const failuresBefore = ctx.reader?.failures ?? 0;
   const enquiry = await readEnquiry(readable(fresh), ectx);
@@ -145,7 +220,15 @@ async function customerMail(tx: Tx, mail: MailText, mailHash: string, from: stri
   // The model's "not an enquiry" stands only when the model actually answered. A call that FAILED is not an opinion: the mail is judged as if there were no model.
   const modelAnswered = !!ctx.reader && (ctx.reader.failures ?? 0) === failuresBefore;
   const why = forwardedBy ? `Forwarded by ${forwardedBy}, but it could not be read as an enquiry.` : modelAnswered ? null : mightBeEnquiry(readable(fresh), ectx.ports);
-  if (!why) return { kind: 'ignored' };
+  if (!why) {
+    const docs = documentNames(mail.attachmentNames);
+    if (docs.length && !noiseReason(readable(fresh))) {
+      // Documents with no request in the text (a rate sheet, an enquiry form): a person looks, the files are not lost.
+      const w = `A mail from ${from} has ${docs.length} document${docs.length === 1 ? '' : 's'} attached (${docs.slice(0, 3).join(', ')}) and no request in its text. It may be an enquiry form. A person should read it.`;
+      return { kind: 'triage', triageId: await createTriage(tx, { kind: 'unreadable', mailHash, from, subject: mail.subject, receivedAt: mail.date, reason: w, data: { from_name: mail.fromName ?? null, uuid: mailUuid(mail) } }), why: w };
+    }
+    return { kind: 'ignored', reason: noiseReason(readable(fresh)) ?? (modelAnswered ? 'the reader judged it is not an enquiry or any other request to us' : 'no request for a price recognised (no enquiry words, and no place and cargo)') };
+  }
   const id = await createTriage(tx, { kind: forwardedBy ? 'forwarded' : 'unreadable', mailHash, from, subject: mail.subject, receivedAt: mail.date, reason: why, data: { from_name: mail.fromName ?? null, uuid: mailUuid(mail), forwarded_by: forwardedBy } });
   return { kind: 'triage', triageId: id, why };
 }
@@ -165,7 +248,7 @@ async function handleStaffForward(tx: Tx, mail: MailText, mailHash: string, staf
     // No header block (a forward from WhatsApp, or pasted text): the forwarder's text is all there is, and the customer is not known.
     : { ...mail, from: null, fromName: null, subject: mail.subject.replace(FORWARD_PREFIX, ''), inReplyTo: [], references: [] };
   const me = ctx.mailbox.address.toLowerCase();
-  if (original.from && (original.from === me || original.from === staff || (await senderKind(tx, original.from)))) return { kind: 'ignored' }; // our own or a partner's mail, passed along
+  if (original.from && (original.from === me || original.from === staff || (await senderKind(tx, original.from)))) return { kind: 'ignored', reason: 'a forward of our own mail or of a freight partner’s mail, passed along' };
   original.senderUnverified = true;
   original.senderNote = `it was forwarded by ${staff}, so the customer's address could not be checked`;
   return customerMail(tx, original, mailHash, original.from, [], ctx, staff);
@@ -181,7 +264,7 @@ async function openEnquiry(tx: Tx, src: MailSource, enquiry: ReadEnquiry, ctx: I
       details: { from: src.from, subject: src.subject.slice(0, 200), read_by, confidence, ids: quoted, customer_ref, open_questions: { ambiguities, assumptions }, ...(flags.length ? { flags } : {}), ...(related ? { related_job: related.reference } : {}), ...(forwardedBy ? { forwarded_by: forwardedBy } : {}) },
     }, { source: 'email', sourceMailId: src.uuid, now: ctx.now });
   } catch (e) {
-    if (e instanceof WorkflowError && e.code === 'conflict') return { kind: 'ignored' }; // this mail already made its job
+    if (e instanceof WorkflowError && e.code === 'conflict') return { kind: 'ignored', reason: 'already handled: this mail already made its job' };
     throw e;
   }
   await recordMail(tx, job.id, src.hash, 'enquiry', 'new_enquiry', src.from, related ? 'new shipment on an old thread' : forwardedBy ? 'forwarded by staff' : 'new enquiry');
@@ -283,7 +366,10 @@ export function newOrChange(job: JobRow, text: string, e: ReadEnquiry): 'new' | 
  * anyone else, an unverified sender, or a mail that names several jobs is put in front of a person with the reason and nothing is touched.
  * A mail may do several things at once; every intent is acted on.
  */
-async function handleLinked(tx: Tx, links: JobLink[], mail: MailText, fresh: MailText, mailHash: string, from: string, ctx: InboundContext): Promise<InboundOutcome> {
+/** The message of ours that the customer answered. It adds context to the mail; it never decides what the mail is. */
+interface Answered { id: string; kind: string; status?: string; partner_name: string | null }
+
+async function handleLinked(tx: Tx, links: JobLink[], mail: MailText, fresh: MailText, mailHash: string, from: string, ctx: InboundContext, answered?: Answered): Promise<InboundOutcome> {
   const top = links[0]!;
   const text = `${readable(fresh).subject}\n${readable(fresh).body}`;
   /** A request to change something on a job that has left Sales goes to the people who hold it, whoever sent it and whether or not it could be verified. */
@@ -338,7 +424,54 @@ async function handleLinked(tx: Tx, links: JobLink[], mail: MailText, fresh: Mai
   const intents = await classifyInbound(readable(fresh), ctx.reader);
   const details: string[] = [];
   let proposed = false;
-  if (intents.kinds.includes('cancellation')) {
+  // What the message answered adds context: a reply to the quotation is read for accept / decline / question, a reply to our questions is applied, and so on.
+  // Whatever ELSE the mail says (a change, a cancellation, a question, documents) is classified and acted on as for any mail.
+  const consumed = new Set<InboundKind>();
+  let legacy: InboundOutcome | null = null;
+  let answeredFields = false;
+  if (answered) {
+    const body = readable(fresh).body;
+    const explicitAsk = /\b(when|where|status|eta|etd|sail|sailing|track|update on|how long)\b/i.test(body);
+    if (answered.kind === 'customer_quote') {
+      const rr = await readReply(readable(fresh), ctx.reader);
+      const blockers = intents.kinds.filter((k) => k === 'amendment' || k === 'cancellation');
+      if (rr === 'accepted' && !blockers.length && dept === 'sales' && job.status === 'open') { await acceptCustomerQuote(tx, AUTOMATION, job.id, 'email'); details.push('quotation accepted'); }
+      else if (rr === 'declined' && dept === 'sales' && job.status === 'open') { await rejectCustomerQuote(tx, AUTOMATION, job.id); details.push('quotation declined'); consumed.add('cancellation'); }
+      else {
+        await addEvent(tx, job.id, { department: 'sales', kind: 'quote.reply', actor: AUTOMATION.label, summary: rr === 'accepted' ? 'The customer says yes to the quotation but also asks for something else (shown on this job). A person confirms before it is booked.' : rr === 'question' ? 'The customer replied with a question or asked for a better price. Please read their email.' : 'The customer replied. Please read their email.' });
+        details.push('reply to the quotation needs a person');
+      }
+      if (rr) { consumed.add('status_question'); if (explicitAsk) consumed.delete('status_question'); }
+      legacy = { kind: 'customer_reply', jobId: job.id, reply: rr };
+    } else if (answered.kind === 'enquiry_clarification') {
+      if (dept !== 'sales' || job.status !== 'open') {
+        await addEvent(tx, job.id, { department: dept, kind: 'enquiry.reply_late', actor: AUTOMATION.label, summary: 'The customer answered our questions after the job had moved on. Please read their email.' });
+        details.push('late answers noted');
+        legacy = { kind: 'booking_reply', jobId: job.id };
+      } else {
+        const r = await applyAnswers(tx, job.id, mail, ectx, ctx.now);
+        answeredFields = r.set.length > 0;
+        if (answeredFields && !explicitAsk) consumed.add('status_question');
+        details.push(`answers applied: ${r.set.join(', ') || 'none'}`);
+        legacy = { kind: 'answers', jobId: job.id, ...r };
+      }
+    } else {
+      const noted: Record<string, [string, string]> = {
+        status_update: [dept, 'The customer replied to our status update. Please read their email.'],
+        delivery_request: ['transport', 'The customer replied to the request for delivery details. Enter them on the job and the hauliers are asked for prices.'],
+        invoice: ['accounts', 'The customer replied to the invoice. Please read their email.'],
+        payment_reminder: ['accounts', 'The customer replied to the payment reminder. Please read their email.'],
+        document_request: ['documentation', 'The customer replied to the request for documents. Anything attached is filed on the shipment and read.'],
+        arrival_notice: ['operations', 'The customer replied to the arrival notice. Please read their email.'],
+        late_fee_notice: [dept, 'The customer replied to the amendment fee notice. Please read their email: it says whether they accept the fee.'],
+      };
+      const [d, summary] = noted[answered.kind] ?? [dept, `The customer replied to our ${answered.kind.replace(/_/g, ' ')}. Please read their email.`];
+      await addEvent(tx, job.id, { department: d as never, kind: `${answered.kind}.reply`, actor: AUTOMATION.label, summary });
+      details.push(`noted: reply to our ${answered.kind.replace(/_/g, ' ')}`);
+      legacy = { kind: 'booking_reply', jobId: job.id };
+    }
+  }
+  if (intents.kinds.includes('cancellation') && !consumed.has('cancellation')) {
     const r = await pauseForCancellation(tx, job, from, ctx.now);
     details.push(`paused${r.stillOut.length ? `; ${r.stillOut.length} request(s) already out` : ''}`);
   }
@@ -350,12 +483,12 @@ async function handleLinked(tx: Tx, links: JobLink[], mail: MailText, fresh: Mai
   // A change in the words, or details that differ from the job even without change-words ("cargo is ready on 20 Nov now").
   const wantsChange = intents.kinds.includes('amendment');
   const textual = readable(fresh).body.trim().length >= 15;
-  if (wantsChange || (textual && !intents.kinds.includes('cancellation'))) {
+  if (wantsChange || (textual && !intents.kinds.includes('cancellation') && !answeredFields && !answered)) {
     const note = top.via === 'identifier' && top.idKind && top.idKind !== 'container' ? ` Linked by ${top.idKind === 'bl' ? 'B/L' : 'booking'} number ${top.matched}, which has no check digit: make sure it is the right job.` : '';
     const r = await proposeAmendment(tx, job, mail, ectx, mailHash, from, wantsChange ? intents.reason : 'states different details', ctx.now, note, !wantsChange);
     if (r === 'proposed') { proposed = true; details.push('changes proposed'); } else if (wantsChange) details.push('nothing differs');
   }
-  if (intents.kinds.includes('status_question')) {
+  if (intents.kinds.includes('status_question') && !consumed.has('status_question')) {
     // A reply is drafted where someone can send it: Sales, and the shipment-file team. Later stages are told to answer by hand.
     if (['sales', 'documentation', 'operations'].includes(dept)) {
       const made = await draftStatusReply(tx, job);
@@ -365,7 +498,7 @@ async function handleLinked(tx: Tx, links: JobLink[], mail: MailText, fresh: Mai
     }
     details.push('status reply drafted');
   }
-  if (!details.length) {
+  if (!details.length && !answered) {
     await addEvent(tx, job.id, { department: dept, kind: 'customer.wrote', actor: AUTOMATION.label, summary: 'The customer wrote about this job. No change, question or documents were recognised: please read their email.' });
   }
   // Past Sales, ANY request to change something is handed to the people who hold the job (broad on purpose), whatever the field and whether or not it could be read.
@@ -376,33 +509,34 @@ async function handleLinked(tx: Tx, links: JobLink[], mail: MailText, fresh: Mai
   }
   const final: InboundKind = proposed && intents.kind === 'other' ? 'amendment' : intents.kind;
   await recordMail(tx, job.id, mailHash, 'follow_up', [...new Set([final, ...intents.kinds])].join('+'), from, top.via);
+  // A reply that said nothing beyond what it answered keeps the outcome it always had.
+  const beyond = intents.kinds.filter((k) => k !== 'other' && !consumed.has(k));
+  if (legacy && !beyond.length && !proposed) return legacy;
   const also = intents.kinds.filter((k) => k !== final);
   return { kind: 'linked', jobId: job.id, as: final, detail: details.join('; ') || 'nothing recognised', ...(also.length ? { also } : {}) };
+}
+
+/** A customer (or anyone who is not a partner) answered one of our messages. It is classified like any other mail; the message only adds context. */
+async function handleCustomerReply(tx: Tx, msg: Answered & { job_id: string }, mail: MailText, mailHash: string, from: string, ctx: InboundContext): Promise<InboundOutcome> {
+  const found = (await tx.query(`SELECT * FROM job WHERE id = $1`, [msg.job_id])).rows[0] as JobRow | undefined;
+  if (!found) return { kind: 'ignored', reason: 'the job this reply belongs to no longer exists' };
+  const job = jobRow(found);
+  await tx.query(`UPDATE job_message SET replied_at = coalesce(replied_at, $2), reply_message_id_hash = coalesce(reply_message_id_hash, $3) WHERE id = $1`, [msg.id, ctx.now, mailHash]);
+  const link: JobLink = { job, via: 'thread', matched: 'the conversation', sameParty: sameParty(from, job.customer_email) };
+  return handleLinked(tx, [link], mail, freshOf(mail), mailHash, from, ctx, msg);
 }
 
 async function handleReply(
   tx: Tx, msg: { id: string; job_id: string; kind: string; status?: string; partner_id: string | null; partner_name: string | null }, mail: MailText, mailHash: string, from: string, ctx: InboundContext,
 ): Promise<InboundOutcome> {
   const found = (await tx.query(`SELECT * FROM job WHERE id = $1`, [msg.job_id])).rows[0] as JobRow | undefined;
-  if (!found) return { kind: 'ignored' };
+  if (!found) return { kind: 'ignored', reason: 'the job this reply belongs to no longer exists' };
   const job = jobRow(found);
   // Later mail in this conversation (the customer writing again on the same thread) finds its job through this.
   await recordMail(tx, job.id, mailHash, 'reply', msg.kind, from, 'reply to ours');
-  if (msg.kind === 'enquiry_clarification') {
-    // The customer's answers to our questions: apply what they chose, fill what was missing, then start the rate requests if the route is clear.
-    await tx.query(`UPDATE job_message SET replied_at = coalesce(replied_at, $2), reply_message_id_hash = coalesce(reply_message_id_hash, $3) WHERE id = $1`, [msg.id, ctx.now, mailHash]);
-    if (job.current_department !== 'sales' || job.status !== 'open') {
-      await addEvent(tx, job.id, { department: job.current_department, kind: 'enquiry.reply_late', actor: AUTOMATION.label, summary: 'The customer answered our questions after the job had moved on. Please read their email.' });
-      return { kind: 'booking_reply', jobId: job.id };
-    }
-    const r = await applyAnswers(tx, job.id, mail, await enquiryContext(tx, ctx), ctx.now);
-    return { kind: 'answers', jobId: job.id, ...r };
-  }
-  if (msg.kind === 'status_update') {
-    await tx.query(`UPDATE job_message SET replied_at = coalesce(replied_at, $2), reply_message_id_hash = coalesce(reply_message_id_hash, $3) WHERE id = $1`, [msg.id, ctx.now, mailHash]);
-    await addEvent(tx, job.id, { department: job.current_department, kind: 'status_update.reply', actor: AUTOMATION.label, summary: 'The customer replied to our status update. Please read their email.' });
-    return { kind: 'booking_reply', jobId: job.id };
-  }
+  // The sender check applies to a partner's reply too: a forged "quote" must not enter the comparison, and a forged "carrier answer" must not look like one.
+  const unverified = mail.senderUnverified ? `the sender could not be verified (${mail.senderNote ?? 'authentication failed'})` : null;
+  const markReplied = () => tx.query(`UPDATE job_message SET replied_at = coalesce(replied_at, $2), reply_message_id_hash = coalesce(reply_message_id_hash, $3) WHERE id = $1`, [msg.id, ctx.now, mailHash]);
   if (msg.kind === 'rfq' && msg.status === 'superseded') {
     // They answered the request we have since replaced: the price is for the OLD details, so it takes no part in any comparison.
     await tx.query(`UPDATE job_message SET replied_at = coalesce(replied_at, $2), reply_message_id_hash = coalesce(reply_message_id_hash, $3) WHERE id = $1`, [msg.id, ctx.now, mailHash]);
@@ -420,6 +554,12 @@ async function handleReply(
       }
     };
     const dept = haulage ? 'transport' : 'sales';
+    if (unverified) {
+      await addEvent(tx, job.id, { department: dept, kind: 'sourcing.reply_unverified', actor: AUTOMATION.label, summary: `${msg.partner_name} replied, but ${unverified}: the price was NOT read. Open it under “Received ${haulage ? 'haulage prices' : 'quotes'}”, check with the partner, and enter the price by hand.` });
+      await markReplied();
+      await keep('unread');
+      return { kind: 'partner_reply', jobId: job.id, result: 'unreadable', compared: false };
+    }
     // A partner often sends the rate as a sheet: read the attachment too, for the container type we asked about.
     const attachments = await mail.attachmentsText?.().catch(() => '') ?? '';
     const read = await readQuote({ subject: mail.subject, body: mail.body, attachments }, { reader: ctx.reader, today: ctx.now, hint: { purpose: haulage ? 'haulage' : 'freight', container_type: haulage ? null : job.container_type, mode: haulage ? null : job.mode } });
@@ -444,31 +584,18 @@ async function handleReply(
     if (haulage && allAnswered && job.current_department === 'transport') { await closeHaulage(tx, TRANSPORT_AUTOMATION, job.id, 'all_answered', ctx.now).catch((e) => { if (!(e instanceof WorkflowError)) throw e; }); compared = true; }
     return { kind: 'partner_reply', jobId: job.id, result: read.kind === 'quote' ? 'quote' : 'declined', compared };
   }
-  if (msg.kind === 'customer_quote') {
-    const reply = await readReply(mail, ctx.reader);
-    await tx.query(`UPDATE job_message SET replied_at = coalesce(replied_at, $2), reply_message_id_hash = coalesce(reply_message_id_hash, $3) WHERE id = $1`, [msg.id, ctx.now, mailHash]);
-    if (reply === 'accepted' && job.current_department === 'sales' && job.status === 'open') await acceptCustomerQuote(tx, AUTOMATION, job.id, 'email');
-    else if (reply === 'declined' && job.current_department === 'sales') await rejectCustomerQuote(tx, AUTOMATION, job.id);
-    else await addEvent(tx, job.id, { department: 'sales', kind: 'quote.reply', actor: AUTOMATION.label, summary: reply === 'question' ? 'The customer replied with a question or asked for a better price. Please read their email.' : 'The customer replied. Please read their email.' });
-    return { kind: 'customer_reply', jobId: job.id, reply };
-  }
   await tx.query(`UPDATE job_message SET replied_at = coalesce(replied_at, $2), reply_message_id_hash = coalesce(reply_message_id_hash, $3) WHERE id = $1`, [msg.id, ctx.now, mailHash]);
+  if (unverified) {
+    await addEvent(tx, job.id, { department: job.current_department, kind: 'inbound.reply_unverified', actor: AUTOMATION.label, summary: `${msg.partner_name ?? 'A partner'} replied to our ${msg.kind.replace(/_/g, ' ')}, but ${unverified}: it was not read. Please check it with them before acting on it.` });
+    return { kind: 'booking_reply', jobId: job.id };
+  }
   if (msg.kind === 'amendment_request') {
     // The carrier's answer to a late change is READ (accepted / refused, the fee, the vessel) and put in front of the people who hold the job as a suggestion. Nothing is recorded from it.
     await noteCarrierReply(tx, job, from, msg.partner_name ?? 'The carrier', mail.body, ctx.now);
     return { kind: 'booking_reply', jobId: job.id };
   }
-  if (msg.kind === 'delivery_request' || msg.kind === 'truck_booking') {
-    await addEvent(tx, job.id, { department: 'transport', kind: `${msg.kind}.reply`, actor: AUTOMATION.label, summary: msg.kind === 'delivery_request' ? 'The customer replied to the request for delivery details. Enter them on the job and the hauliers are asked for prices.' : `${msg.partner_name ?? 'The haulier'} replied to the truck booking. Please read their email.` });
-    return { kind: 'booking_reply', jobId: job.id };
-  }
-  if (msg.kind === 'invoice' || msg.kind === 'payment_reminder') {
-    await addEvent(tx, job.id, { department: 'accounts', kind: `${msg.kind}.reply`, actor: AUTOMATION.label, summary: 'The customer replied to the invoice. Please read their email.' });
-    return { kind: 'booking_reply', jobId: job.id };
-  }
-  if (msg.kind === 'document_request' || msg.kind === 'arrival_notice') {
-    // The reply's attachments are filed on the shipment by the ordinary mail path (the job reference is the shipment reference).
-    await addEvent(tx, job.id, { department: msg.kind === 'document_request' ? 'documentation' : 'operations', kind: `${msg.kind}.reply`, actor: AUTOMATION.label, summary: msg.kind === 'document_request' ? 'The customer replied to the request for documents. Anything attached is filed on the shipment and read.' : 'The customer replied to the arrival notice. Please read their email.' });
+  if (msg.kind === 'truck_booking') {
+    await addEvent(tx, job.id, { department: 'transport', kind: 'truck_booking.reply', actor: AUTOMATION.label, summary: `${msg.partner_name ?? 'The haulier'} replied to the truck booking. Please read their email.` });
     return { kind: 'booking_reply', jobId: job.id };
   }
   await addEvent(tx, job.id, { department: 'sales', kind: 'booking.reply', actor: AUTOMATION.label, summary: `${msg.partner_name ?? 'The partner'} replied to the booking confirmation. Please read their email.` });

@@ -159,7 +159,7 @@ async function runCase(c: Record<string, any>, mode: 'rules' | 'live') {
         attachmentFiles: () => mail.attachments.filter((a) => !a.inline).map((a) => ({ filename: a.filename, mimeType: a.mimeType, bytes: a.bytes })),
         ...senderCheck(mail, 'imap', fixture.trusted_authserv_id),
       }, { reader: mode === 'live' ? liveReader : null, now: NOW, mailbox: { address: fixture.own_mailbox, userId }, files: { store: deps.store, scanner: deps.scanner } });
-    } catch (e) { outcome = { kind: 'ignored' }; error = (e as Error).message; }
+    } catch (e) { outcome = { kind: 'ignored', reason: 'the runner failed' }; error = (e as Error).message; }
     const after = await snapshot(tenantId);
     const refOf = new Map(after.jobs.map((j) => [j.id, j.reference as string]));
     const created = after.jobs.filter((j) => !before.jobs.some((b) => b.id === j.id));

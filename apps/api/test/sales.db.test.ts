@@ -276,6 +276,19 @@ describe('replies come back and the flow carries on', () => {
     expect((await P.post(`/jobs/${id}/replies/${quoted.id}/reread`)).status).toBe(404);
   });
 
+  it('THE SENDER CHECK RUNS ON A PARTNER’S REPLY TOO: an unverified "quote" is kept for a person but never enters the comparison', async () => {
+    const id = ((await enquiry(5, 'forged quote goods')) as { jobId: string }).jobId;
+    const rfqs = (await S.get(`/jobs/${id}/sales`)).body.messages.filter((m: { kind: string }) => m.kind === 'rfq') as Array<{ id: string }>;
+    const rfc = `<forged-${run}@marsa.test>`;
+    await withTenant(db, T, async (tx) => { for (const m of rfqs) await tx.query(`UPDATE job_message SET status = CASE WHEN id = $1 THEN 'sent' ELSE 'cancelled' END, rfc_message_id = CASE WHEN id = $1 THEN $2 END, rfc_message_id_hash = CASE WHEN id = $1 THEN $3 END WHERE id = $4`, [rfqs[0]!.id, rfc, hashId(rfc), m.id]); });
+    const out = await inbound({ ...mail({ from: 'x@partner.example', fromName: null, subject: 'RE: Rate request', inReplyTo: [rfc], references: [rfc], body: 'Our rate is USD 1 per cbm all in.' }), senderUnverified: true, senderNote: 'spf=fail' });
+    expect(out).toMatchObject({ kind: 'partner_reply', result: 'unreadable' });
+    const replies = (await S.get(`/jobs/${id}/received-quotes`)).body as Array<{ outcome: string; body: string; quote: unknown }>;
+    expect(replies).toEqual([expect.objectContaining({ outcome: 'unread', quote: null, body: expect.stringMatching(/USD 1 per cbm/) })]); // kept to read, never priced
+    expect((await S.get(`/jobs/${id}/sales`)).body.quotes).toEqual([]);
+    expect((await S.get(`/jobs/${id}`)).body.events.some((e: { kind: string; summary: string }) => e.kind === 'sourcing.reply_unverified' && /could not be verified.*NOT read/.test(e.summary))).toBe(true);
+  });
+
   it('CHARGES AND WARNINGS: every charge line is kept, the origin charges are shown beside the compared price, and a quote its own sender warns about is never the suggestion', async () => {
     const id = ((await enquiry(7.5, 'charge goods')) as { jobId: string }).jobId;
     const rfqs = (await S.get(`/jobs/${id}/sales`)).body.messages.filter((m: { kind: string }) => m.kind === 'rfq') as Array<{ id: string; partner_name: string }>;
