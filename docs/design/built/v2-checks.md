@@ -1,3 +1,7 @@
+---
+tags: [marsa/ui, marsa/extraction, marsa/eval]
+status: archived
+---
 # Browser checks: documents, review job, checklist, tracking
 
 Run 2026-10-29T14:16:25.600Z against the dev app in Chrome (headless), Owner and Sales A, 1360 and 390 px, extraction v2 off and on (stubbed results; no model or OCR call, nothing sent).

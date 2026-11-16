@@ -1,3 +1,7 @@
+---
+aliases: [Pre-deploy checklist]
+tags: [marsa/ops]
+---
 # Before customers use MARSA
 
 Every test-only shortcut and open item that must be changed or confirmed first. Added to as the build goes.
@@ -7,7 +11,7 @@ Every test-only shortcut and open item that must be changed or confirmed first. 
 | 1 | **Development password reset** (`/forgot-password`) | On by default outside production (`ALLOW_DEV_PASSWORD_RESET` unset or `=1`); sets a password with no identity check; audited as `auth.dev_password_reset` | Set `NODE_ENV=production` (the API refuses to start if the flag is `1` there). Decide the real recovery route (Owner-issued reset link, or email once a mailer exists) |
 | 2 | **Seeded accounts** `owner@marsa.local`, `sales.a@marsa.local`, `sales.b@marsa.local` | Created by `pnpm db:seed` with random passwords in `.local-credentials`; their emails are marked verified by the seed | Do not run the seed against a customer database (it refuses in production). Deactivate them if they ever reached a shared environment. Delete `.local-credentials` |
 | 3 | **Sandbox mode** | ON for every company (database default); sends go only to the Owner's own address | The Owner switches to Live (typed confirmation, audited) only after sending has been tried end to end |
-| 4 | **Google OAuth app status and verification** | Not created yet (see `docs/GOOGLE-SETUP.md`). While the consent screen is "Testing", tokens expire about every 7 days and only listed test users can connect | Publish the app and complete Google's verification for the Gmail scopes (restricted scopes need a security assessment) |
+| 4 | **Google OAuth app status and verification** | Not created yet (see [[docs/GOOGLE-SETUP]]). While the consent screen is "Testing", tokens expire about every 7 days and only listed test users can connect | Publish the app and complete Google's verification for the Gmail scopes (restricted scopes need a security assessment) |
 | 5 | **Anthropic API key rotation and spend limit** | `.env` has a key and `LLM_MODE=live` | Rotate the key, set a monthly spend limit in the Anthropic console, keep it out of shared files |
 | 6 | **Golden cassettes recorded** | `fixtures/llm-cassettes/` is empty, so `pnpm test:golden` fails (5/5) | Record once (`LLM_MODE=record pnpm corpus:argus`) and commit, so the golden gate guards extraction changes |
 | 7 | **Purge retention confirmed with a broker** | Default 5 years from archive date (GCC guide control 5) | Confirm Qatar's own retention period for forwarders with a licensed broker |
@@ -28,7 +32,7 @@ Every test-only shortcut and open item that must be changed or confirmed first. 
 | 22 | **Archive and restore** | Owner, Manager and Documentation only | Review the roles if more people should archive |
 | 23 | **Person's time zone** | Saved from the browser to the profile and used for "today" and dates on Today | Nothing to configure; people who travel get the zone of the browser they last used |
 | 24 | **Send dialog attachments** | Up to 18 MB of this shipment's documents per message (raw size), checked by hash again at send | Match the limit to the customers' mail servers (commonly 25 MB once encoded) |
-| 25 | **Run the v2 extraction evaluation on real documents before switching it on** | Extraction v2 is OFF (company setting `extraction_v2`). Never run against real documents | Follow `docs/EXTRACTION-V2-EVAL-PLAN.md` (`pnpm eval:extraction`, spend cap): v2 must be no worse than the current extraction on scans and photos. Only then turn it on |
-| 26 | **Vessel tracking provider** | Tracking is OFF (company setting) and only the Manual provider exists; no live source is connected | Choose and connect a provider after a Hamad Port coverage trial (`docs/TRACKING-OPTIONS.md`); then switch tracking on |
+| 25 | **Run the v2 extraction evaluation on real documents before switching it on** | Extraction v2 is OFF (company setting `extraction_v2`). Never run against real documents | Follow [[docs/EXTRACTION-V2-EVAL-PLAN]] (`pnpm eval:extraction`, spend cap): v2 must be no worse than the current extraction on scans and photos. Only then turn it on |
+| 26 | **Vessel tracking provider** | Tracking is OFF (company setting) and only the Manual provider exists; no live source is connected | Choose and connect a provider after a Hamad Port coverage trial ([[docs/TRACKING-OPTIONS]]); then switch tracking on |
 | 27 | **Replacement and request flows** | A same-type upload is proposed as a replacement, never swapped automatically; correction requests are drafted per party and only sent by a person | Have the people who do the daily work try Replace / Keep both / Not related and the Send request step once on test shipments |
 

@@ -1,8 +1,12 @@
+---
+aliases: [Running locally]
+tags: [marsa/setup]
+---
 # MARSA: how to run and use it locally
 
 MARSA reads every document on a sea-freight shipment, compares them against each other, and turns each disagreement into a problem with an owner, a deadline and a drafted message. It never sends or files anything by itself.
 
-This guide covers setup, passwords, running the app on your own machine, and a first walkthrough. For the architecture see `README.md`; for the Mac-from-scratch install see `docs/SETUP.md`.
+This guide covers setup, passwords, running the app on your own machine, and a first walkthrough. For the architecture see [[README]]; for the Mac-from-scratch install see [[docs/SETUP]].
 
 ## 1. What you need
 
@@ -27,7 +31,8 @@ pnpm install
 
 Sample documents and reference data are kept out of the repository. Git never ships them: a fresh clone does not have them, and you send them to each other outside git (shared drive, zip, etc.). Get them from a teammate and put them at these paths (all gitignored):
 
-> **Pulling the commit that stopped tracking them deletes your copies.** The tariff database and the tariff PDFs used to be in git. The first `git pull` that includes the change removes them from your working copy. Before that pull, copy the `customs lookup/` folder somewhere safe. After it, put `marsa_customs_lookup.sqlite` in `packages/module-requirements/data/` and the two PDFs in `tools/customs-lookup/source/`. Pulls after that leave them alone.
+> [!warning] Pulling the commit that stopped tracking them deletes your copies
+> The tariff database and the tariff PDFs used to be in git. The first `git pull` that includes the change removes them from your working copy. Before that pull, copy the `customs lookup/` folder somewhere safe. After it, put `marsa_customs_lookup.sqlite` in `packages/module-requirements/data/` and the two PDFs in `tools/customs-lookup/source/`. Pulls after that leave them alone.
 
 | Path | What it is | Needed for |
 |---|---|---|
@@ -159,7 +164,7 @@ Main pages:
 
 Words used in the app: **Needs you** (a problem due soon, or a document to check), **Waiting on others** (you approved or sent something and it is not fixed yet), **Documents don't agree** (two documents show different values for the same thing), **Message ready for your OK** (a draft; nothing sends itself).
 
-By default **Sandbox** mode is on, so messages are not delivered to real recipients. Google mailboxes stay "Not set up yet" until you follow `docs/GOOGLE-SETUP.md`.
+By default **Sandbox** mode is on, so messages are not delivered to real recipients. Google mailboxes stay "Not set up yet" until you follow [[docs/GOOGLE-SETUP]].
 
 ### OCR
 
@@ -221,4 +226,4 @@ After a wipe, `pnpm db:seed` creates new random passwords, or keeps the ones in 
 
 ## 9. Before real customers
 
-Local defaults are for development only. Before anyone real uses MARSA, work through `docs/PRE-DEPLOY-CHECKLIST.md`. At minimum: turn off `ALLOW_DEV_PASSWORD_RESET`, replace every dev secret in `.env`, and never reuse the `marsa-dev` storage credentials or the seeded accounts.
+Local defaults are for development only. Before anyone real uses MARSA, work through [[docs/PRE-DEPLOY-CHECKLIST]]. At minimum: turn off `ALLOW_DEV_PASSWORD_RESET`, replace every dev secret in `.env`, and never reuse the `marsa-dev` storage credentials or the seeded accounts.

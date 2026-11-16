@@ -1,3 +1,7 @@
+---
+aliases: [Field catalogue]
+tags: [marsa/extraction, marsa/spec]
+---
 # Document field catalogue
 
 **For the owner to review.** Generated from `packages/kernel/src/catalogue.ts` (`pnpm docs:fields`); do not edit by hand. Edit the catalogue, then regenerate.

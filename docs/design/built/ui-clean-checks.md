@@ -1,3 +1,7 @@
+---
+tags: [marsa/ui, marsa/eval]
+status: archived
+---
 # UI clean-up: browser checks
 
 Run 2026-10-27 against the dev app (cassette mode), Chrome.

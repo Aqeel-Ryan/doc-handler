@@ -1,3 +1,7 @@
+---
+aliases: [State of documents]
+tags: [marsa/extraction, marsa/spec]
+---
 # State of documents (read before the document-versions build)
 
 Written at the start of the "versions, real-world extraction, review that finishes the job" build. It describes what the repo does today; the build only adds what is missing.
@@ -43,4 +47,4 @@ Every type returns its listed scalars (value, page, box, confidence) and lists. 
 
 ## What this build adds (slices)
 
-S2 catalogue with expected / optional / not-on-document, plus line, leg and container structures. S3 extraction v2 (OFF by default) with keyed matching, totals and pairing tasks. S4 replacement proposals. S5 review that finishes the job. S6 documents checklist. S7 tracking module. See `docs/BUILD-PROGRESS.md`.
+S2 catalogue with expected / optional / not-on-document, plus line, leg and container structures. S3 extraction v2 (OFF by default) with keyed matching, totals and pairing tasks. S4 replacement proposals. S5 review that finishes the job. S6 documents checklist. S7 tracking module. See [[docs/archive/BUILD-PROGRESS]].

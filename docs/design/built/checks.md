@@ -1,3 +1,7 @@
+---
+tags: [marsa/ui, marsa/eval]
+status: archived
+---
 # Browser checks (tooling/e2e.ts)
 
 Run 2026-10-29T14:02:29.606Z against the dev app in Chrome (headless).

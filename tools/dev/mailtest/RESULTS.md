@@ -1,3 +1,7 @@
+---
+aliases: [Mail test results]
+tags: [marsa/tools, marsa/mail]
+---
 # Self-check results
 
 Run 27 Oct 2026 on the dev stack (`LLM_MODE=cassette OCR_MODE=cassette MAIL_SYNC_SECONDS=15 pnpm mailtest:dev`, so no live model or OCR calls), from a wiped mail server (`pnpm mailtest:reset`), by `node tools/dev/mailtest/scripts/selfcheck.mjs` (Chrome driven by Playwright, database and `doveadm` reads). Screenshots of the run are in `.generated/selfcheck-shots/` (git-ignored).

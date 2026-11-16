@@ -1,8 +1,12 @@
+---
+aliases: [Mail test guide]
+tags: [marsa/tools, marsa/mail]
+---
 # Test the mail workflow by hand, with no internet mailbox
 
 A mail server and a webmail run on your Mac (Docker). MARSA connects to one of its mailboxes through the normal "Connect a mailbox" form. You play the customer, the shipper and the agent in the webmail. Nothing leaves your Mac: every port is bound to 127.0.0.1.
 
-This module is separate from MARSA. To remove it, see `REMOVE.md`.
+This module is separate from MARSA. To remove it, see [[tools/dev/mailtest/REMOVE]].
 
 ## The addresses
 
@@ -87,7 +91,7 @@ The MARSA sign-ins for Owner, Sales A and Sales B are the ones in `.local-creden
 
 `pnpm mailtest:up` · `down` · `status` · `reset` · `credentials` · `dev` · `check` (checks the server itself) · `send` · `seed` · `recreate-mailbox <user>`
 
-`node tools/dev/mailtest/scripts/selfcheck.mjs` is the automated version of this walkthrough (it drives Chrome); the results of its last run are in `RESULTS.md`.
+`node tools/dev/mailtest/scripts/selfcheck.mjs` is the automated version of this walkthrough (it drives Chrome); the results of its last run are in [[tools/dev/mailtest/RESULTS]].
 
 ## What this proves, and what it does not
 

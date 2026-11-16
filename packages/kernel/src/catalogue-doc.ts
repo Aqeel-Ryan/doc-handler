@@ -10,6 +10,10 @@ const name = (k: CatalogueKey) => k === 'bill_of_lading_house' ? 'Bill of lading
 /** The text of docs/DOCUMENT-FIELDS.md, generated from the catalogue. */
 export function documentFieldsMarkdown(): string {
   const out = [
+    '---',
+    'aliases: [Field catalogue]',
+    'tags: [marsa/extraction, marsa/spec]',
+    '---',
     '# Document field catalogue',
     '',
     '**For the owner to review.** Generated from `packages/kernel/src/catalogue.ts` (`pnpm docs:fields`); do not edit by hand. Edit the catalogue, then regenerate.',

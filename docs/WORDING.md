@@ -1,3 +1,7 @@
+---
+aliases: [Wording guide]
+tags: [marsa/ui]
+---
 # Wording
 
 How MARSA's screens talk. Every user-facing string follows these rules; the table below lists what changed in the UI clean-up (Oct 2026).

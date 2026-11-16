@@ -1,3 +1,7 @@
+---
+aliases: [Jev evaluation]
+tags: [marsa/eval]
+---
 # TypeSafe System One (Jev) evaluation
 
 Status: first-pass playground benchmark, 2026-10-28. Classification only. Nothing is wired into the app.

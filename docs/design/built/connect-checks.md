@@ -1,3 +1,7 @@
+---
+tags: [marsa/ui, marsa/mail, marsa/eval]
+status: archived
+---
 # Connect a mailbox: browser check
 
 Run 2026-10-24 23:17 UTC with `pnpm exec tsx tooling/connect-check.ts` against the dev app. 16 of 16 passed.

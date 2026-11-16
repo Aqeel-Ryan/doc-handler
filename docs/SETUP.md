@@ -1,3 +1,7 @@
+---
+aliases: [Mac setup]
+tags: [marsa/setup]
+---
 # Setting up MARSA on a new Mac
 
 This guide takes a Mac with nothing installed to MARSA running in your browser. Allow about 20 minutes, most of it downloads.
@@ -72,9 +76,9 @@ LLM_MODE=live
 ANTHROPIC_API_KEY=<your key>
 ```
 
-This calls Anthropic for each document read, which is paid. Scanned pages and photos also need the OCR sidecar: see `services/ocr/README.md`.
+This calls Anthropic for each document read, which is paid. Scanned pages and photos also need the OCR sidecar: see [[services/ocr/README]].
 
-Google mailboxes stay "Not set up yet" until you follow `docs/GOOGLE-SETUP.md`.
+Google mailboxes stay "Not set up yet" until you follow [[docs/GOOGLE-SETUP]].
 
 Never commit `.env`. It is git-ignored.
 
