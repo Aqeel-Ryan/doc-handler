@@ -645,6 +645,14 @@ th.action-col, td.action-col { text-align: end; inline-size: 1%; white-space: no
 .choice.on { border-color: var(--accent); background: var(--accent-12); font-weight: 700; }
 .summary-list { margin: 0 0 14px; padding-inline-start: 18px; display: grid; gap: 6px; }
 .group-block { border-block-end: 1px solid var(--hairline); }
+.container-card { margin: 6px 14px 12px; border: 1px solid var(--hairline); border-radius: 8px; overflow: hidden; }
+.container-card.removed { opacity: .6; border-style: dashed; }
+.container-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 8px 12px; background: var(--surface-2, var(--surface)); border-block-end: 1px solid var(--hairline); font-size: 14px; }
+.container-head .pill { margin-inline-start: 8px; }
+.container-note { padding: 8px 12px; margin: 0; }
+.container-missing { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 12px; }
+.container-add-value { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; padding: 8px 12px; }
+.container-add-value label { display: grid; gap: 4px; flex: 1; min-inline-size: 160px; }
 .group-title { padding: 10px 14px 4px; font-size: 14px; font-weight: 700; color: var(--ink-secondary); }
 .group-scroll { overflow-x: auto; padding: 0 14px 8px; }
 .group-table { border-collapse: collapse; inline-size: 100%; font-size: 14px; }

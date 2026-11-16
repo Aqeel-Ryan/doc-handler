@@ -1,0 +1,18 @@
+{
+  "useMarkdownLinks": false,
+  "newLinkFormat": "absolute",
+  "alwaysUpdateLinks": true,
+  "showUnsupportedFiles": false,
+  "userIgnoreFilters": [
+    "node_modules/",
+    "graphify-out/",
+    "apps/",
+    "packages/",
+    ".next/",
+    "dist/",
+    "coverage/",
+    "fixtures/corpora/",
+    ".opencode/",
+    ".claude/"
+  ]
+}

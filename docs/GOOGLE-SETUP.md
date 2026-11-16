@@ -1,3 +1,7 @@
+---
+aliases: [Google setup]
+tags: [marsa/setup, marsa/mail]
+---
 # Setting up Google sign-in for mailboxes
 
 MARSA connects a Gmail / Google Workspace mailbox through Google's own sign-in page (OAuth). MARSA never sees the Google password. Until the steps below are done, **Account → Your email** shows "Connect Google · Not set up yet", and nothing else changes (saved emails can still be dropped on a shipment).

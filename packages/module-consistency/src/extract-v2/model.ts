@@ -66,12 +66,16 @@ export function legsOf(rows: FieldRow[]): Leg[] {
   return leg.vessel || leg.voyage || leg.loadPort || leg.dischargePort ? [leg] : [];
 }
 
-export interface Container { number: string; seal: string | null; sizeType: string | null; packages: number | null; weightKg: number | null; fields: Record<string, FieldRow> }
+export interface Container {
+  index: number; number: string; seal: string | null; sizeType: string | null; packages: number | null; weightKg: number | null;
+  volumeCbm: number | null; goods: string | null; hs: string | null; fields: Record<string, FieldRow>;
+}
 export function containersOf(rows: FieldRow[]): Container[] {
   const grouped = groupItems(rows, 'cargo.containers');
   if (grouped.length) {
-    return grouped.filter(({ f }) => f.number?.raw).map(({ f }) => ({
-      number: f.number!.raw!.toUpperCase().replace(/[\s\-./]/g, ''), seal: textOf(f.seal), sizeType: textOf(f.size_type), packages: numOf(f.packages), weightKg: numOf(f.weight_kg), fields: f,
+    return grouped.filter(({ f }) => f.number?.raw).map(({ index, f }) => ({
+      index, number: f.number!.raw!.toUpperCase().replace(/[\s\-./]/g, ''), seal: textOf(f.seal), sizeType: textOf(f.size_type),
+      packages: numOf(f.packages), weightKg: numOf(f.weight_kg), volumeCbm: numOf(f.volume_cbm), goods: textOf(f.goods_description), hs: codeOf(f.hs_code), fields: f,
     }));
   }
   return [];

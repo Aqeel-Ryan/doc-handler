@@ -1,6 +1,10 @@
+---
+aliases: [Decision log]
+tags: [marsa/decisions]
+---
 # Decisions log — Phase 1
 
-Every place this build departs from `docs/SPEC.md`, interprets something the spec leaves open, or makes a call that a documentation coordinator or the product owner should be able to overrule. Each entry says what to change if you disagree.
+Every place this build departs from [[docs/SPEC]], interprets something the spec leaves open, or makes a call that a documentation coordinator or the product owner should be able to overrule. Each entry says what to change if you disagree.
 
 | # | Decision | Status |
 |---|---|---|

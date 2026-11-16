@@ -1,3 +1,7 @@
+---
+tags: [marsa/archive, marsa/ui]
+status: archived
+---
 # UI, login, roles and per-shipment visibility: Phase 0 findings
 
 Date: 21 Oct 2026. Branch `phase-1`. Read-only pass: no code, schema or data was changed.
@@ -43,7 +47,7 @@ Date: 21 Oct 2026. Branch `phase-1`. Read-only pass: no code, schema or data was
 |---|---|---|---|
 | Dark left rail: brand + tenant name | Shows the company name | Matches `docs/design/marsa-demo.html` (`Rail.tsx:21`) | **Restyle** → white sidebar per the new design |
 | Rail nav: Today (count), Review (count), Shipments, Settings | Navigation | — | **Restyle/rename**: Today, All shipments, Customers and team, Help. Review and Settings need a home (Q4) |
-| Rail "Open files N" list with a coloured dot and a status per shipment, plus "+ New" | Quick switch between shipments; dot = open problems / all applied | `Rail.tsx:21`, `NEXT-OCR-AND-UI.md` slice 3 | **Move**: replaced by search + All shipments (Q4). Keep "New shipment" as the sidebar button |
+| Rail "Open files N" list with a coloured dot and a status per shipment, plus "+ New" | Quick switch between shipments; dot = open problems / all applied | `Rail.tsx:21`, [[docs/archive/NEXT-OCR-AND-UI]] slice 3 | **Move**: replaced by search + All shipments (Q4). Keep "New shipment" as the sidebar button |
 | Rail footer "Manual upload" + العربية toggle | States the ingestion source; switches EN/AR + RTL | No email ingestion yet ("Manual upload until Phase 2"); RTL support is SPEC §10 | **Keep** the Arabic toggle (moved into the user chip menu, Q4). Drop the "Manual upload" label or keep it in Details |
 | Today page title "Due in the next 72 hours" | Open live findings due within 72 h (or with no deadline), excluding retrospective/archived | SPEC §10; query `queries.ts:23-40` | **Restyle** into Needs you (§3); window question in Q8 |
 | Ranking + the "score = urgency × severity × cost" line under each card | Deterministic ranking with its explanation | "every component is returned so the UI can show why" (`queries.ts:11-14`) | **Keep the ranking**; move the score line into **Details** |

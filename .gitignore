@@ -40,3 +40,10 @@ __pycache__/
 *.pyc
 .pytest_cache/
 .import_linter_cache/
+
+# Obsidian vault: commit shared settings (.obsidian/app.json) only
+.obsidian/workspace*.json
+.obsidian/cache
+.obsidian/plugins/
+.obsidian/themes/
+.trash/

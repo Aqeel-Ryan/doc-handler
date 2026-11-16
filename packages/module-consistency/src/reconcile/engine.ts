@@ -417,7 +417,8 @@ function evalFormat(rule: FormatRule, snap: Snapshot): Outcome[] {
     const docs = [...new Set(failing.map((e) => DOC_TYPE_LABEL[e.dt]))];
     const where = docs.length === 1 ? `the ${docs[0]}` : docs.length === 2 ? `the ${docs[0]} and the ${docs[1]}` : `${docs.length} documents (${docs.slice(0, 2).join(', ')} and ${docs.length - 2} more)`;
     const words = rule.verifier === 'hs_format' ? hsFormatWords(origin.f, DOC_TYPE_LABEL[origin.dt], detail) : {
-      title: `${fieldLabel(origin.f.path)} ${display(origin.f)} is invalid on ${where}`,
+      // A document can list several containers: name the one at fault, or two findings read as one repeated.
+      title: rule.verifier === 'iso6346' ? `Container ${display(origin.f)} is invalid on ${where}` : `${fieldLabel(origin.f.path)} ${display(origin.f)} is invalid on ${where}`,
       detail: `${display(origin.f)}: ${detail}. It appears on ${where}.`,
     };
     out.push({

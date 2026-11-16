@@ -1,3 +1,7 @@
+---
+aliases: [Spec, Module 3 spec]
+tags: [marsa/spec]
+---
 # MODULE 3 — Document Consistency & Chase Engine
 ## Production build specification for Claude Code
 

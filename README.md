@@ -1,8 +1,12 @@
+---
+aliases: [MARSA, Project README]
+tags: [marsa/spec, marsa/setup]
+---
 # MARSA — Module 3: Document Consistency & Chase Engine
 
 Reads every document on a sea-freight shipment, builds one canonical record, cross-checks each document against the others and against offline validators, and turns each confirmed discrepancy into a finding with an owner, a deadline and an estimated cost. It never issues, releases or files anything (SPEC C1).
 
-**Status: Phase 1** (vertical slice, single tenant). See `docs/SPEC.md` §11 and `docs/DECISIONS.md` for every deviation and judgment call.
+**Status: Phase 1** (vertical slice, single tenant). See [[docs/SPEC]] §11 and [[docs/DECISIONS]] for every deviation and judgment call. All docs: [[docs/README|Docs index]].
 
 ## Layout
 
@@ -37,7 +41,8 @@ Module boundaries are enforced by ESLint `no-restricted-imports` and by `tools/d
 
 Requirements: Node 22, pnpm 9, Docker.
 
-> **Data files are not in git.** After a fresh clone (or a pull that removed them), copy the sample and reference data in by hand from a teammate: the test corpora, the packing list the DB tests upload, the GCC tariff database, the tariff source PDFs and the scanned B/Ls. Without them the tariff panel errors and the DB, tariff and classification tests fail. The full list and where each file goes: [docs/running-locally.md → Data files](docs/running-locally.md#data-files-not-in-git).
+> [!warning] Data files are not in git
+> After a fresh clone (or a pull that removed them), copy the sample and reference data in by hand from a teammate: the test corpora, the packing list the DB tests upload, the GCC tariff database, the tariff source PDFs and the scanned B/Ls. Without them the tariff panel errors and the DB, tariff and classification tests fail. The full list and where each file goes: [[docs/running-locally#Data files (not in git)|docs/running-locally.md → Data files]].
 
 ```bash
 cp .env.example .env              # add ANTHROPIC_API_KEY to call the model (synthetic data only — D-08)
@@ -49,7 +54,7 @@ pnpm dev                          # infra + OCR sidecars, migrate, seed, then ap
 
 Detached, like `docker compose up`: `pnpm stack:up` starts everything in the background (app processes under pm2), `pnpm stack:status` shows containers and app processes, `pnpm stack:logs` tails the app logs, `pnpm stack:down` stops it all.
 
-Dev servers listen on 127.0.0.1 (`HOST=0.0.0.0` to open them to your network). Sign-in, roles, shipment visibility, email and sending: `docs/archive/BUILD-PROGRESS.md`. Google mailboxes: `docs/GOOGLE-SETUP.md`. Before customers: `docs/PRE-DEPLOY-CHECKLIST.md`.
+Dev servers listen on 127.0.0.1 (`HOST=0.0.0.0` to open them to your network). Sign-in, roles, shipment visibility, email and sending: [[docs/archive/BUILD-PROGRESS]]. Google mailboxes: [[docs/GOOGLE-SETUP]]. Before customers: [[docs/PRE-DEPLOY-CHECKLIST]].
 
 Process the Argus corpus end to end from the command line:
 
@@ -90,4 +95,4 @@ They measure whether your rules, field mapping and normalisation are right. They
 
 The HS plausibility rule type we discussed — density bands, unit-value benchmarking against UN Comtrade, chapter-level semantic matching, equipment consistency — is **not** in SPEC.md §5.3 yet. Ask me to fold it in if you want it in Phase 1 rather than bolted on later.
 
-Migrations: applied migrations are never edited, only added to (`docs/MIGRATIONS-RULE.md`); the runner checks a checksum per migration. Dev database state: `docs/DEV-DB-RESET.md`.
+Migrations: applied migrations are never edited, only added to ([[docs/MIGRATIONS-RULE]]); the runner checks a checksum per migration. Dev database state: [[docs/DEV-DB-RESET]].

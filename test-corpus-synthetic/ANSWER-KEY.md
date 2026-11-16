@@ -1,3 +1,7 @@
+---
+aliases: [Synthetic corpus answer key]
+tags: [marsa/fixtures]
+---
 # Answer Key — planted discrepancies
 
 Do not show this to anyone testing the system. Score against it afterwards.

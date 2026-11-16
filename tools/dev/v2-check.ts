@@ -118,7 +118,9 @@ for (const v2 of [false, true]) {
     const body = await page.locator('main').innerText();
     check(`${t}: review header has the four steps`, /Confirm values/.test(body) && /Decide on problems/.test(body) && /Send request/.test(body) && /Summary/.test(body));
     if (v2) {
-      check(`${t}: v2 document shows lines and containers as tables`, (await page.locator('.group-table').count()) === 2, `${await page.locator('.group-table').count()} tables`);
+      check(`${t}: v2 document shows lines as a table`, (await page.locator('.group-table').count()) === 1, `${await page.locator('.group-table').count()} tables`);
+      check(`${t}: each container is its own section`, (await page.locator('.container-card').count()) === 2 && /Container 1 of 2[\s\S]{0,40}MSKU1234560/.test(body) && /Container 2 of 2[\s\S]{0,40}MSKU2345670/.test(body), `${await page.locator('.container-card').count()} sections`);
+      check(`${t}: a container value the reading did not find can be added`, /Not read for this container/.test(body));
       check(`${t}: an expected value that was asked for and not found reads "Not on document"`, /Invoice no\.[\s\S]{0,80}Not on document/.test(body));
     } else {
       check(`${t}: v1 document: nothing is called "Not on document" that the extraction never asked for`, !/Packing list lines[\s\S]{0,60}Not on document/.test(body) && (await page.locator('.group-table').count()) === 0);

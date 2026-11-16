@@ -11,13 +11,18 @@ import type { FieldSpec } from '../extract/postprocess.ts';
  * Switched off by default (company_setting.extraction_v2); the v1 path in extract/run.ts is unchanged.
  */
 // v2.1.0: every output also carries other_details (OTHER_DETAILS_KEY).
-export const EXTRACTION_SCHEMA_VERSION_V2 = 'v2.1.0';
+// v2.2.0: containers carry measurement, goods and HS code; the group hint says a document may list several.
+export const EXTRACTION_SCHEMA_VERSION_V2 = 'v2.2.0';
 
 export type Variant = 'master' | 'house' | null;
 
+const GROUP_HINTS: Record<string, string> = {
+  'cargo.containers': 'Containers: one item per container printed, in the order printed. A bill of lading, packing list or arrival notice often lists several containers; return every one, each with the figures printed for that container. Never merge containers or add their figures together.',
+};
+
 function defOf(path: string): FieldDef {
   const g = GROUPS_V2[path];
-  if (g) return { kind: 'list', path, label: g.label, hint: `${g.label}: one item per line/leg/container, in the order printed.`, item: g.fields };
+  if (g) return { kind: 'list', path, label: g.label, hint: GROUP_HINTS[path] ?? `${g.label}: one item per line/leg/container, in the order printed.`, item: g.fields };
   const s = SCALARS_V2[path];
   if (s) return { kind: 'scalar', path, type: s.type, label: s.label, hint: s.hint };
   return (FIELD_CATALOGUE as Record<string, FieldDef>)[path]!;

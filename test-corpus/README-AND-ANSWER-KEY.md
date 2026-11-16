@@ -1,3 +1,7 @@
+---
+aliases: [Argus corpus]
+tags: [marsa/fixtures]
+---
 # Argus Middle East lifecycle — reconstructed from a real bill of lading
 
 14 documents covering one complete LCL import, built outward from a genuine bill of lading you supplied.

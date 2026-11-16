@@ -1,5 +1,5 @@
 import { withTenant, type Tx } from '@marsa/db';
-import { audit, DocType, familyOf, fieldTypeOf, inferDateOrder, isCriticalPath, normaliseValue, typeOfPath, type FieldType } from '@marsa/kernel';
+import { audit, DocType, familyOf, fieldTypeOf, GROUPS_V2, inferDateOrder, isCriticalPath, normaliseValue, typeOfPath, type FieldType } from '@marsa/kernel';
 import type { Deps } from '../deps.ts';
 import { markWrongOnDocument } from '../review/job.ts';
 import { applyToShipment } from './apply.ts';
@@ -14,7 +14,12 @@ export interface FieldDecision {
   value?: string | null;
   /** "Wrong on document": the value is confirmed as read, the document itself is wrong. It becomes a problem its issuer must fix. */
   wrong?: boolean;
+  /** With `path` naming one item of a group (e.g. "cargo.containers[1]"): removes every value of that item at once. */
+  removeItem?: boolean;
 }
+
+const ITEM_RE = /^([a-z_.]+)\[(\d+)\]$/;
+const ITEM_FIELD_RE = /^([a-z_.]+)\[(\d+)\]\.[a-z_]+$/;
 
 /**
  * A reviewer confirms or corrects fields. Each decision writes a new human-sourced row at
@@ -33,7 +38,31 @@ export async function submitFieldReview(deps: Deps, tenantId: string, documentId
     const existing = await currentFields(tx, doc.version_id);
     const dateRaws = existing.filter((f) => f.type === 'date' || f.type === 'datetime').map((f) => f.raw ?? '');
 
+    // A group item that has no value yet (a container the reading missed) starts with its key, e.g. the container number.
     for (const d of decisions) {
+      const m = ITEM_FIELD_RE.exec(d.path);
+      const g = m && GROUPS_V2[m[1]!];
+      if (!g || d.removeItem) continue;
+      const item = `${m![1]}[${m![2]}]`;
+      if (existing.some((f) => f.path.startsWith(`${item}.`))) continue;
+      const keyPath = `${item}.${g.key}`;
+      if (!decisions.some((x) => x.path === keyPath && typeof x.value === 'string' && x.value.trim())) {
+        throw new ReviewError(`${item}: enter the ${g.fields[g.key]?.label ?? g.key} first`);
+      }
+    }
+
+    for (const d of decisions) {
+      if (d.removeItem) {
+        const m = ITEM_RE.exec(d.path);
+        if (!m || !GROUPS_V2[m[1]!]) throw new ReviewError(`${d.path}: only an item of a group (e.g. cargo.containers[1]) can be removed`);
+        const rows = existing.filter((f) => f.path.startsWith(`${d.path}.`));
+        if (!rows.length) throw new ReviewError(`${d.path}: nothing to remove`);
+        await tx.query(`UPDATE extracted_field SET superseded_at = now() WHERE id = ANY($1::uuid[])`, [rows.map((r) => r.id)]);
+        await audit(tx, { actor, action: 'review.item_removed', entity: 'document', entityId: documentId, data: { item: d.path, removed: rows.map((r) => ({ path: r.path, raw: r.raw })) } });
+        continue;
+      }
+      // A value of an item removed in the same save goes with it (it is not written back).
+      if (decisions.some((x) => x.removeItem && d.path.startsWith(`${x.path}.`))) continue;
       const old = existing.find((f) => f.path === d.path);
       // the stored type first (v1 and v2 values both carry it), then the catalogues
       const type = (old?.type as FieldType | undefined) ?? fieldTypeOf(d.path) ?? typeOfPath(d.path);

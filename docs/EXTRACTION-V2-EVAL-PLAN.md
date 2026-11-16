@@ -1,3 +1,7 @@
+---
+aliases: [Extraction v2 eval plan]
+tags: [marsa/extraction, marsa/eval]
+---
 # Extraction v2: how to evaluate it on real documents, and when to switch it on
 
 Extraction v2 (document catalogue, line items, journey legs, containers with figures) ships **switched off**. This is how you decide whether to switch it on. Nothing here has been run: this build made no live calls.

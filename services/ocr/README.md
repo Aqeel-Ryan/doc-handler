@@ -1,3 +1,7 @@
+---
+aliases: [OCR sidecars]
+tags: [marsa/ocr, marsa/tools]
+---
 # OCR sidecars
 
 Self-hosted OCR engines behind one HTTP contract, so the `ImageOcr` adapter and the bake-off

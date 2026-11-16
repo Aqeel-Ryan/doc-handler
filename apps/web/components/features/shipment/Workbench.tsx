@@ -13,6 +13,7 @@ import { withMsg } from '@/lib/flash';
 import { SegmentedBar, ValuesBar, segmentStates } from './ReviewProgress';
 import { BackLink } from '@/components/layout/BackLink';
 import { GroupTable, type GroupBlock, type GroupDef } from '../review/GroupTable';
+import { ContainerSections } from '../review/ContainerSections';
 import { JobSteps, type JobStep } from '../review/JobSteps';
 import { ProblemsStep, type DocProblem } from '../review/ProblemsStep';
 import { RequestStep } from '../review/RequestStep';
@@ -42,7 +43,9 @@ interface Data {
   /** Display label for each expected path. */
   labels?: Record<string, string>;
 }
-type Decision = { confirmed: boolean; value?: string | null; wrong?: boolean };
+type Decision = { confirmed: boolean; value?: string | null; wrong?: boolean; removeItem?: boolean };
+const CONTAINER_FIELD_RE = /^cargo\.containers\[(\d+)\]\.([a-z_]+)$/;
+const CONTAINER_ITEM_RE = /^cargo\.containers\[(\d+)\]$/;
 interface OtherDetail { label: string; value: string; page: number | null; bbox: BBox | null; low_ocr?: true }
 const GROUP_RE = /^(commercial\.lines|packing\.lines|routing\.legs|cargo\.containers)\[(\d+)\]\.([a-z_]+)$/;
 
@@ -169,7 +172,7 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
   const save = useCallback(async (clear = true): Promise<boolean> => {
     // An edit box still open counts as a correction: Save never drops what was typed.
     const all: Record<string, Decision> = editingPath ? { ...decisions, [editingPath]: { confirmed: true, value: draft.trim() === '' ? null : draft } } : decisions;
-    const list = Object.entries(all).map(([path, dec]) => ({ path, ...(dec.value === undefined ? {} : { value: dec.value }), ...(dec.wrong ? { wrong: true } : {}) }));
+    const list = Object.entries(all).map(([path, dec]) => (dec.removeItem ? { path, removeItem: true } : { path, ...(dec.value === undefined ? {} : { value: dec.value }), ...(dec.wrong ? { wrong: true } : {}) }));
     if (list.length === 0) return true;
     setBusy(true);
     const r = await apiFetch(`/documents/${data.document.id}/review`, {
@@ -318,6 +321,32 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
     const dec = decisions[path];
     return dec?.wrong ? 'wrong' : dec ? 'done' : skipped[path] ? 'skipped' : 'todo';
   };
+  // Containers: values typed for container fields that have no stored row yet (a value or a whole container the reading missed),
+  // and containers marked for removal. Both are decisions like any other and are saved with Save.
+  const containerEdits = useMemo(() => {
+    const stored = new Set(fields.map((f) => f.path));
+    const added: Record<number, Record<string, string>> = {};
+    const removed = new Set<number>();
+    for (const [path, dec] of Object.entries(decisions)) {
+      const item = CONTAINER_ITEM_RE.exec(path);
+      if (item && dec.removeItem) { removed.add(Number(item[1])); continue; }
+      const m = CONTAINER_FIELD_RE.exec(path);
+      if (m && !stored.has(path) && typeof dec.value === 'string') (added[Number(m[1])] ??= {})[m[2]!] = dec.value;
+    }
+    return { added, removed };
+  }, [decisions, fields]);
+  const removeContainer = useCallback((index: number) => {
+    setDecisions((m) => {
+      // Decisions already made on this container's values go with it.
+      const n = Object.fromEntries(Object.entries(m).filter(([p]) => !p.startsWith(`cargo.containers[${index}].`)));
+      n[`cargo.containers[${index}]`] = { confirmed: true, removeItem: true };
+      return n;
+    });
+    setEditingPath(null);
+  }, []);
+  const undoRemoveContainer = useCallback((index: number) => {
+    setDecisions((m) => { const n = { ...m }; delete n[`cargo.containers[${index}]`]; return n; });
+  }, []);
   const pairing = data.tasks.find((t) => t.kind === 'pairing');
   const plLine = (n: number) => `${fields.find((f) => f.path === `packing.lines[${n}].line_no`)?.value_raw ?? n + 1}: ${fields.find((f) => f.path === `packing.lines[${n}].description`)?.value_raw ?? 'line'}`;
 
@@ -505,6 +534,17 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
                   const f = fields[cell.fieldIndex]!; const dec = decisions[f.path];
                   return [c, { ...cell, value: dec?.value !== undefined ? dec.value : f.value_raw, state: cellState(f.path) }];
                 })) })) };
+                if (blk.group === 'cargo.containers') {
+                  return (
+                    <ContainerSections key={blk.group} block={filled} def={def}
+                      renderRow={(fi) => valueRow(fields[fi]!, fi)}
+                      valueOf={(fi) => { const f = fields[fi]!; const dec = decisions[f.path]; return dec?.value !== undefined ? dec.value : f.value_raw; }}
+                      added={containerEdits.added} removed={containerEdits.removed}
+                      onAddValue={(index, sub, value) => decide(`cargo.containers[${index}].${sub}`, { confirmed: true, value })}
+                      onAddContainer={(index, number) => decide(`cargo.containers[${index}].number`, { confirmed: true, value: number })}
+                      onRemove={removeContainer} onUndoRemove={undoRemoveContainer} />
+                  );
+                }
                 const activeIn = filled.rows.some((r) => Object.values(r.cells).some((c) => c.fieldIndex === active));
                 return (
                   <div key={blk.group} className="group-block">

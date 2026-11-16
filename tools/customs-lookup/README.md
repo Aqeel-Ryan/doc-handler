@@ -1,3 +1,7 @@
+---
+aliases: [Customs lookup]
+tags: [marsa/tools, marsa/customs]
+---
 # marsa_customs_lookup.sqlite
 
 Built only from the two PDFs in this folder. Nothing was added from outside.

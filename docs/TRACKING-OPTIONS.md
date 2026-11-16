@@ -1,3 +1,7 @@
+---
+aliases: [Tracking options]
+tags: [marsa/tracking]
+---
 # Vessel tracking: what to connect
 
 MARSA's tracking module (`packages/module-tracking`) keeps legs, the history of every departure and arrival change, and arrival alerts. It ships with **Manual** (a person types the dates) and a **Fake** provider for tests. **No live provider is connected.** This note compares three kinds of real source. I searched the web on 29 Oct 2026; **prices are mostly not published**, so where a figure is missing it says so. Nothing here was bought or called.

@@ -1,6 +1,9 @@
+---
+tags: [marsa/ocr, marsa/eval]
+---
 # OCR bake-off
 
-Slice 1 of [NEXT-OCR-AND-UI.md](NEXT-OCR-AND-UI.md). Picks the self-hosted engine for `ImageOcr`.
+Slice 1 of [[docs/archive/NEXT-OCR-AND-UI|NEXT-OCR-AND-UI.md]]. Picks the self-hosted engine for `ImageOcr`.
 
 ## Recommendation
 

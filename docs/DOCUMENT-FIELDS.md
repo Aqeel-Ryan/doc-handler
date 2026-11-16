@@ -1,3 +1,7 @@
+---
+aliases: [Field catalogue]
+tags: [marsa/extraction, marsa/spec]
+---
 # Document field catalogue
 
 **For the owner to review.** Generated from `packages/kernel/src/catalogue.ts` (`pnpm docs:fields`); do not edit by hand. Edit the catalogue, then regenerate.
@@ -18,7 +22,7 @@ Types marked *not reviewed* keep their current field list as Optional only; noth
 
 **Journey legs** (`routing.legs`, matched by `sequence`): Leg no., Vessel, IMO no., Voyage, Port of loading, Port of discharge, Departure, Arrival
 
-**Containers** (`cargo.containers`, matched by `number`): Container no., Seal no., Size and type, Packages, Gross weight
+**Containers** (`cargo.containers`, matched by `number`): Container no., Seal no., Size and type, Packages, Gross weight, Measurement, Goods, HS code
 
 ## Commercial invoice
 

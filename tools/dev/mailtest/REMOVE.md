@@ -1,3 +1,7 @@
+---
+aliases: [Remove mail test]
+tags: [marsa/tools, marsa/mail]
+---
 # Removing the mail test module
 
 1. Delete the folder `tools/dev/mailtest/`.
@@ -5,7 +9,7 @@
 
 Nothing else. The module changes nothing in `apps/`, `packages/`, the main `docker-compose.yml`, `.env` or `.env.example`.
 
-Or revert the commit "Add removable local mail test module" (`git revert <hash>`). It also contains the `docs/BUILD-PROGRESS.md` entry, which the revert removes as well.
+Or revert the commit "Add removable local mail test module" (`git revert <hash>`). It also contains the [[docs/archive/BUILD-PROGRESS]] entry, which the revert removes as well.
 
 Optional clean-up of Docker leftovers (the module's containers and data). Run this **before** step 1:
 

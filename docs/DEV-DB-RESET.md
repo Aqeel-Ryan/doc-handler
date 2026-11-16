@@ -1,3 +1,7 @@
+---
+aliases: [Dev DB reset]
+tags: [marsa/ops]
+---
 # Is the dev database in line with the migrations? (checked 29 Oct 2026)
 
 **How it was checked (read only):** a throwaway database was built from the migration files alone, and its schema was compared with the dev database's (`pg_dump --schema-only`). The throwaway database was dropped. Nothing in the dev database was changed.
