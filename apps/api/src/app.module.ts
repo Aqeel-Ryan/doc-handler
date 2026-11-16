@@ -32,13 +32,14 @@ import { CompanyDepartmentsController } from './modules/team/company-departments
 import { CompanyAccountController } from './modules/team/company-account.controller.ts';
 import { TriageController } from './modules/jobs/triage.controller.ts';
 import { LateController } from './modules/jobs/late.controller.ts';
+import { TariffController } from './modules/jobs/tariff.controller.ts';
 import { OperatorController } from './modules/operator/operator.controller.ts';
 import { TrackingController } from './modules/tracking/tracking.controller.ts';
 
 /** Every controller; apps/api/test/routes.unit.test.ts checks each route declares its permission. */
 export const CONTROLLERS = [
   SystemController, AuthController, HomeController, ShipmentsController, DocumentsController, FindingsController, SettingsController, AuditController,
-  RequirementsController, TeamController, CompanyDepartmentsController, CompanyAccountController, OperatorController, TriageController, LateController, PeopleController, MailDropController, MailboxController, ImapMailboxController, SendController, LifecycleController,
+  RequirementsController, TeamController, CompanyDepartmentsController, CompanyAccountController, OperatorController, TriageController, LateController, TariffController, PeopleController, MailDropController, MailboxController, ImapMailboxController, SendController, LifecycleController,
   TrackingController, JobsController, SalesController, DepartmentController, TransportController, AccountsController,
 ];
 

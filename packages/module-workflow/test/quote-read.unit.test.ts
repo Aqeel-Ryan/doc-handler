@@ -344,7 +344,7 @@ THC and D/O USD 120 / shipment`), JOB);
   });
   it('Han River under FOB: the destination charges are not quoted, so it is INCOMPLETE (the partner even says so)', () => {
     const c = comparedPrice('FOB', { amount: 375, currency: 'USD' }, han, same);
-    expect(c).toMatchObject({ total: 375, incomplete: ['Incomplete: no destination charges quoted (the partner says they are not included)'] });
+    expect(c).toMatchObject({ total: 375, incomplete: ['Incomplete: no destination charges quoted (the partner says they are not included) and none in our destination tariff'] });
     expect(c.parts).toEqual([{ component: 'freight', amount: 375 }, { component: 'destination', amount: null }]);
     expect(comparedPrice('EXW', { amount: 375, currency: 'USD' }, han, same)).toMatchObject({ total: 555, incomplete: [expect.stringMatching(/no destination charges/)] }); // origin 180 + freight 375, still incomplete
   });

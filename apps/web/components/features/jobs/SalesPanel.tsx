@@ -141,7 +141,8 @@ export function SalesPanel({ jobId, v, replies = [], zone = 'Asia/Qatar' }: { jo
                   <td><b>{q.partner_name}</b>{q.carrier && <div className="small muted">{q.carrier}</div>}{q.id === v.suggested_id && <div className="small" style={{ color: 'var(--ok-text)' }}>✓ Suggested</div>}</td>
                   <td>{fmt(q.unit_amount, q.currency)} {q.unit_said ? `per ${q.unit_said}` : UNIT[q.unit]}</td>
                   <td>{q.converted != null ? ((q.incomplete ?? []).length ? <span>{fmt(q.converted, q.quote_currency)} <b style={{ color: 'var(--danger)' }}>so far: INCOMPLETE</b></span> : <b>{fmt(q.converted, q.quote_currency)}</b>) : (q.incomplete ?? []).length ? <b style={{ color: 'var(--danger)' }}>INCOMPLETE</b> : '—'}
-                    {(q.compared_parts ?? []).length > 1 && <div className="small muted">{(q.compared_parts ?? []).map((p) => `${p.component} ${p.amount != null ? fmt(p.amount, q.quote_currency) : 'not quoted'}`).join(' + ')}</div>}
+                    {(q.compared_parts ?? []).length > 1 && <div className="small muted">{(q.compared_parts ?? []).map((p) => `${p.component} ${p.amount != null ? fmt(p.amount, q.quote_currency) : 'not quoted'}${p.source === 'our tariff' ? ' (our tariff)' : ''}`).join(' + ')}</div>}
+                    {(q.incomplete ?? []).map((m) => <div key={m} className="small" style={{ color: 'var(--danger)' }}>{m}</div>)}
                     {q.reasons.map((r) => <div key={r} className="small" style={{ color: 'var(--danger)' }}>{r}</div>)}
                     {q.flags.map((r) => <div key={r} className="small muted">{r}</div>)}
                     {(q.other_charges ?? []).filter((t) => !(q.compared_parts ?? []).some((p) => p.component === t.section && p.amount != null)).map((t) => <div key={`${t.section}${t.currency}`} className="small">+ {t.section === 'origin' ? 'origin local charges' : t.section === 'destination' ? 'destination charges' : 'other charges'} {fmt(t.total, t.currency)} (not in the compared price)</div>)}
@@ -165,6 +166,7 @@ export function SalesPanel({ jobId, v, replies = [], zone = 'Asia/Qatar' }: { jo
               Quotation v{v.customer_quote.version}: <b>{fmt(v.customer_quote.sell_amount, v.customer_quote.currency)}</b> (cost {fmt(v.customer_quote.cost_amount, v.customer_quote.currency)} + {v.customer_quote.margin_pct}% margin){v.customer_quote.valid_until ? `, valid until ${v.customer_quote.valid_until}` : ''}. <StatusPill tone={v.customer_quote.status === 'accepted' ? 'ok' : 'neutral'}>{v.customer_quote.status}</StatusPill>
             </p>
           )}
+          {v.customer_quote?.cost_basis && <p className="small" style={{ marginBlockStart: 0, color: v.customer_quote.cost_basis.startsWith('FREIGHT ONLY') ? 'var(--danger)' : undefined }}><b>Cost basis:</b> {v.customer_quote.cost_basis}</p>}
           {(!v.customer_quote || v.customer_quote.status === 'draft' || v.stage === 'compare') && (
             <div className="actions">
               <label className="field" style={{ inlineSize: 140 }}><span>Margin %</span><input className="input" type="number" min={0} max={99} step="0.5" value={margin} onChange={(e) => setMargin(e.target.value)} /></label>

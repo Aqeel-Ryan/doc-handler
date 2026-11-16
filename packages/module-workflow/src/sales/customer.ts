@@ -7,7 +7,7 @@ import { onTruckBookingSent } from '../transport.ts';
 import { addEvent, lockJob, WorkflowError, type Actor, type JobRow } from '../jobs.ts';
 import type { JsonReader } from './ports.ts';
 import { stripQuoted } from './quotes.ts';
-import { companyName, fxRates, loadLine, salesSettings } from './sourcing.ts';
+import { companyName, fxRates, loadLine, rankFor, salesSettings } from './sourcing.ts';
 import { convert } from './quotes.ts';
 import { dateOnly, money, round2 } from './text.ts';
 
@@ -64,11 +64,11 @@ export function bookingMessage(job: JobRow, partnerName: string, company: string
   };
 }
 
-export interface CustomerQuoteRow { id: string; version: number; currency: string; cost_amount: number; margin_pct: number; sell_amount: number; valid_until: string | null; status: string; message_id: string | null; accepted_at: Date | null }
+export interface CustomerQuoteRow { cost_basis?: string | null; id: string; version: number; currency: string; cost_amount: number; margin_pct: number; sell_amount: number; valid_until: string | null; status: string; message_id: string | null; accepted_at: Date | null }
 
 export async function latestCustomerQuote(tx: Tx, jobId: string): Promise<CustomerQuoteRow | null> {
   const r = (await tx.query(
-    `SELECT id, version, currency, cost_amount, margin_pct, sell_amount, to_char(valid_until, 'YYYY-MM-DD') AS valid_until, status, message_id, accepted_at
+    `SELECT id, version, cost_basis, currency, cost_amount, margin_pct, sell_amount, to_char(valid_until, 'YYYY-MM-DD') AS valid_until, status, message_id, accepted_at
      FROM customer_quote WHERE job_id = $1 AND status <> 'superseded' ORDER BY version DESC LIMIT 1`, [jobId])).rows[0];
   return r ? { ...r, currency: r.currency.trim(), cost_amount: Number(r.cost_amount), margin_pct: Number(r.margin_pct), sell_amount: Number(r.sell_amount) } : null;
 }
@@ -86,8 +86,19 @@ export async function draftCustomerQuote(tx: Tx, actor: Actor, jobId: string, op
   const settings = await salesSettings(tx);
   const margin = opts.marginPct ?? settings.default_margin_pct;
   if (!(margin >= 0 && margin < 100)) throw new WorkflowError('invalid', 'The margin must be between 0 and 100%.');
-  const cost = convert(Number(sq.total_amount), sq.currency.trim(), settings.quote_currency, await fxRates(tx));
-  if (cost == null) throw new WorkflowError('invalid', `There is no exchange rate from ${sq.currency.trim()} to ${settings.quote_currency}.`);
+  const freightCost = convert(Number(sq.total_amount), sq.currency.trim(), settings.quote_currency, await fxRates(tx));
+  if (freightCost == null) throw new WorkflowError('invalid', `There is no exchange rate from ${sq.currency.trim()} to ${settings.quote_currency}.`);
+  // The cost follows the COMPARED price (by the job's Incoterm) when every part of it is known. When a part is missing (no destination charges
+  // quoted, none in our tariff) the freight total is kept, and what is missing is said on the quotation and the timeline: never a guess.
+  const rank = await rankFor(tx, job, now);
+  const comp = rank.ranked.find((r) => r.stored.id === job.selected_quote_id)?.compared ?? null;
+  const complete = !!comp && comp.total != null && comp.incomplete.length === 0;
+  const cost = complete ? comp!.total! : freightCost;
+  const costBasis = complete
+    ? `Compared price by the Incoterm (${comp!.rule}): ${comp!.parts.map((p) => `${p.component} ${p.amount}${p.source === 'our tariff' ? ' (our tariff)' : ''}`).join(' + ')} = ${comp!.total} ${settings.quote_currency}`
+    : comp && comp.incomplete.length
+      ? `FREIGHT ONLY (${round2(freightCost)} ${settings.quote_currency}). Not in the cost: ${comp.incomplete.map((x) => x.replace(/^Incomplete: /, '')).join('; ')}. Add the missing charges to the destination tariff, or enter them by hand, and draft the quotation again.`
+      : `Freight total of the chosen quote (${round2(freightCost)} ${settings.quote_currency}).`;
   const sell = round2(cost * (1 + margin / 100));
   const standard = new Date(now.getTime() + settings.quote_valid_days * 86_400_000).toISOString().slice(0, 10);
   const validUntil = sq.valid_str && sq.valid_str < standard ? sq.valid_str : standard; // never promise a price beyond the partner's own validity
@@ -102,10 +113,10 @@ export async function draftCustomerQuote(tx: Tx, actor: Actor, jobId: string, op
     `INSERT INTO job_message (tenant_id, job_id, kind, to_addrs, subject, body, created_by) VALUES (app_current_tenant(), $1, 'customer_quote', $2, $3, $4, $5) RETURNING id`,
     [jobId, job.customer_email ? [job.customer_email] : [], msg.subject, msg.body, actor.label])).rows[0].id as string;
   const row = (await tx.query(
-    `INSERT INTO customer_quote (tenant_id, job_id, partner_quote_id, version, currency, cost_amount, margin_pct, sell_amount, valid_until, message_id)
-     VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`, [jobId, job.selected_quote_id, version, settings.quote_currency, round2(cost), margin, sell, validUntil, mid])).rows[0];
+    `INSERT INTO customer_quote (tenant_id, job_id, partner_quote_id, version, currency, cost_amount, margin_pct, sell_amount, valid_until, message_id, cost_basis)
+     VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`, [jobId, job.selected_quote_id, version, settings.quote_currency, round2(cost), margin, sell, validUntil, mid, costBasis])).rows[0];
   await tx.query(`UPDATE job SET stage = 'quote', updated_at = now() WHERE id = $1`, [jobId]);
-  await addEvent(tx, jobId, { department: 'sales', kind: 'quote.drafted', actor: actor.label, summary: `Quotation drafted: ${money(sell, settings.quote_currency)} (cost ${money(round2(cost), settings.quote_currency)} + ${margin}% margin). Review it and send it to the customer.`, data: { version, margin_pct: margin } });
+  await addEvent(tx, jobId, { department: 'sales', kind: 'quote.drafted', actor: actor.label, summary: `Quotation drafted: ${money(sell, settings.quote_currency)} (cost ${money(round2(cost), settings.quote_currency)} + ${margin}% margin). ${complete ? '' : `${costBasis} `}Review it and send it to the customer.`, data: { version, margin_pct: margin } });
   await audit(tx, { actor: actor.label, action: 'quote.drafted', entity: 'job', entityId: jobId, data: { quote_id: row.id, version, margin_pct: margin, sell_amount: sell } });
   return (await latestCustomerQuote(tx, jobId))!;
 }

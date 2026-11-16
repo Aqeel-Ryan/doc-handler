@@ -152,15 +152,15 @@ describe('the whole Sales flow, from the enquiry email to the hand-off', () => {
 
   it('the customer quotation is cost + margin, valid no longer than the partner’s own rate, and still a draft', async () => {
     const cq = await tx((t) => draftCustomerQuote(t, salesPerson, jobId, { now: NOW }));
-    expect(cq).toMatchObject({ currency: 'USD', cost_amount: 617.5, margin_pct: 12, sell_amount: 691.6, status: 'draft', valid_until: '2026-11-19' });
+    expect(cq).toMatchObject({ currency: 'USD', cost_amount: 717.5, margin_pct: 12, sell_amount: 803.6, status: 'draft', valid_until: '2026-11-19', cost_basis: expect.stringMatching(/FOB: freight \+ destination.*freight 617\.5 \+ destination 100 = 717\.5/) }); // the cost follows the compared price (freight + the destination charges the partner quoted)
     const msg = (await tx((t) => jobMessages(t, jobId))).find((m) => m.kind === 'customer_quote')!;
     expect(msg).toMatchObject({ status: 'draft', to_addrs: ['sara@argus.example'] });
-    expect(msg.body).toMatch(/Total freight charge: USD 691\.60/);
+    expect(msg.body).toMatch(/Total freight charge: USD 803\.60/);
     expect(msg.body).not.toMatch(/Pacific|617|margin/i); // the customer never sees the partner or our cost
     expect((await tx((t) => getJob(t, salesPerson, jobId)))!.stage).toBe('quote');
     // A revised margin replaces the draft rather than adding a second one.
     const cq2 = await tx((t) => draftCustomerQuote(t, salesPerson, jobId, { marginPct: 20, now: NOW }));
-    expect(cq2).toMatchObject({ version: 2, sell_amount: 741, status: 'draft' });
+    expect(cq2).toMatchObject({ version: 2, sell_amount: 861, status: 'draft' }); // 717.5 (freight + destination the partner quoted) + 20%
     expect((await tx((t) => jobMessages(t, jobId))).filter((m) => m.kind === 'customer_quote')).toHaveLength(1);
   });
 

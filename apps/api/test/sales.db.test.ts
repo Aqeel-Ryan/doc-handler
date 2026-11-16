@@ -20,6 +20,8 @@ let jobId: string, reference: string;
 const NOW = new Date();
 const mail = (o: Partial<MailText> & { subject: string; body: string }): MailText => ({ messageId: `<${randomUUID()}@x.test>`, from: 'sara@argus.example', fromName: 'Sara', to: [sales.email], date: NOW, inReplyTo: [], references: [], ...o });
 const inbound = (m: MailText) => handleInboundMail(db, T, m, { reader: null, now: NOW, mailbox: { address: sales.email, userId: sales.id } });
+/** A mail that arrives `min` minutes after the others: two replies from one partner at the very same instant have no order (in production they never do). */
+const inboundLater = (min: number, m: MailText) => handleInboundMail(db, T, m, { reader: null, now: new Date(NOW.getTime() + min * 60_000), mailbox: { address: sales.email, userId: sales.id } });
 const audits = (action: string) => withTenant(db, T, async (tx) => (await tx.query(`SELECT * FROM audit_entry WHERE action = $1 ORDER BY id`, [action])).rows);
 const salesView = async (id = jobId) => (await S.get(`/jobs/${id}/sales`)).body;
 const draft = async (kind: string, partner?: string) => (await salesView()).messages.find((m: { kind: string; partner_name: string }) => m.kind === kind && (!partner || m.partner_name === partner));
@@ -226,7 +228,7 @@ describe('replies come back and the flow carries on', () => {
     const withFile = mail({ from: `quote@pacific${run}.example`, fromName: null, subject: `Re: [${reference}] Rate request`, inReplyTo: [await rfcOf((await draft('rfq', 'Pacific Cargo')).id)], references: [], body: 'Our rate is USD 95/cbm, see the sheet attached.',
       attachmentNames: ['rates.csv', 'image001.png', 'run.exe'], attachmentFiles: () => [{ filename: 'rates.csv', mimeType: 'text/csv', bytes: sheet }, { filename: 'image001.png', mimeType: 'image/png', bytes: new Uint8Array(3) }, { filename: 'run.exe', mimeType: 'application/octet-stream', bytes: new Uint8Array(3) }] });
     withFile.references = withFile.inReplyTo;
-    await handleInboundMail(db, T, withFile, { reader: null, now: NOW, mailbox: { address: sales.email, userId: sales.id }, files: { store: deps.store, scanner: deps.scanner } });
+    await handleInboundMail(db, T, withFile, { reader: null, now: new Date(NOW.getTime() + 5 * 60_000), mailbox: { address: sales.email, userId: sales.id }, files: { store: deps.store, scanner: deps.scanner } });
     const filed = ((await list()) as unknown as Array<{ id: string; body: string; files: Array<{ id: string; filename: string; size_bytes: number }> }>).find((r) => r.body.includes('see the sheet attached'))!;
     expect(filed.files).toEqual([{ id: expect.any(String), filename: 'rates.csv', size_bytes: sheet.byteLength }]); // the signature image is not a document; the .exe is refused
     const key = await withTenant(db, T, async (tx) => (await tx.query(`SELECT object_key FROM partner_reply_attachment WHERE id = $1`, [filed.files[0]!.id])).rows[0].object_key as string);
@@ -238,7 +240,7 @@ describe('replies come back and the flow carries on', () => {
     expect((await S.get(`/jobs/${jobId}/replies/${filed.id}/attachments/${randomUUID()}`)).status).toBe(404);
     // A very long reply is cut at 20,000 characters and says so; a short one is not marked.
     const pacId2 = await rfcOf((await draft('rfq', 'Pacific Cargo')).id);
-    await inbound(mail({ from: `quote@pacific${run}.example`, fromName: null, subject: `Re: [${reference}] Rate request`, inReplyTo: [pacId2], references: [pacId2], body: `We offer USD 95/cbm. Transit 28 days. ETD 25 Dec. Valid until 31 Jan 2027.\n${'terms and conditions '.repeat(1500)}` }));
+    await inboundLater(10, mail({ from: `quote@pacific${run}.example`, fromName: null, subject: `Re: [${reference}] Rate request`, inReplyTo: [pacId2], references: [pacId2], body: `We offer USD 95/cbm. Transit 28 days. ETD 25 Dec. Valid until 31 Jan 2027.\n${'terms and conditions '.repeat(1500)}` }));
     const all = (await list()) as unknown as Array<{ partner_name: string; body: string; truncated: boolean }>;
     const long = all.find((r) => r.body.length === 20_000)!;
     expect(long).toMatchObject({ partner_name: 'Pacific Cargo', truncated: true });
@@ -289,6 +291,41 @@ describe('replies come back and the flow carries on', () => {
     expect((await S.get(`/jobs/${id}`)).body.events.some((e: { kind: string; summary: string }) => e.kind === 'sourcing.reply_unverified' && /could not be verified.*NOT read/.test(e.summary))).toBe(true);
   });
 
+  it('DESTINATION TARIFF: a FOB quote without destination charges is incomplete; with our tariff for the port it is complete and the quotation cost follows it; without, the freight total is kept and what is missing is said', async () => {
+    const mkJob = async (cargo: string) => {
+      const id = ((await inbound(mail({ subject: 'Rate request', body: `Please quote LCL from Busan to Hamad port, 4 cbm. Cargo: ${cargo}. FOB.` }))) as { jobId: string }).jobId;
+      const rfqs = (await S.get(`/jobs/${id}/sales`)).body.messages.filter((m: { kind: string }) => m.kind === 'rfq') as Array<{ id: string }>;
+      const rfc = `<tariff-${randomUUID()}@marsa.test>`;
+      await withTenant(db, T, async (tx) => { for (const m of rfqs) await tx.query(`UPDATE job_message SET status = CASE WHEN id = $1 THEN 'sent' ELSE 'cancelled' END, rfc_message_id = CASE WHEN id = $1 THEN $2 END, rfc_message_id_hash = CASE WHEN id = $1 THEN $3 END WHERE id = $4`, [rfqs[0]!.id, rfc, hashId(rfc), m.id]); });
+      await inbound(mail({ from: 'x@partner.example', fromName: null, subject: 'RE: Rate request', inReplyTo: [rfc], references: [rfc], body: 'Our rate is USD 80 per cbm all in. Transit 25 days. ETD 28 Dec. Valid until 31 Jan 2027. Carrier: ONE' }));
+      return id;
+    };
+    const first = await mkJob('tariff goods one');
+    let v = (await S.get(`/jobs/${first}/sales`)).body;
+    expect(v.quotes[0]).toMatchObject({ converted: 320, incomplete: [expect.stringMatching(/no destination charges quoted and none in our destination tariff for Hamad \(the port is not in the tariff\)/)] });
+    expect(v.suggested_id).toBeNull(); // incomplete: never suggested
+    await S.post(`/jobs/${first}/stage`, { stage: 'compare' }); await S.post(`/jobs/${first}/quotes/${v.quotes[0].id}/select`);
+    const noTariff = (await S.post(`/jobs/${first}/customer-quote`, { margin_pct: 10 })).body;
+    expect(noTariff).toMatchObject({ cost_amount: 320, cost_basis: expect.stringMatching(/^FREIGHT ONLY \(320 USD\)\. Not in the cost: no destination charges quoted and none in our destination tariff for Hamad/) });
+    // Permissions: only people who manage partners; anyone who sees jobs may read it.
+    expect((await P.post('/destination-tariff', { port: 'Hamad', label: 'THC', basis: 'per_container', currency: 'USD', amount: 100 })).status).toBe(403);
+    expect((await S.post('/destination-tariff', { port: 'Hamad', label: 'THC', basis: 'per_cbm', currency: 'USD', amount: 12 })).status).toBe(200);
+    expect((await S.post('/destination-tariff', { port: 'Hamad Port', label: 'Delivery order', basis: 'per_bl', currency: 'USD', amount: 40, mode: 'LCL' })).status).toBe(200);
+    expect((await S.post('/destination-tariff', { port: 'Hamad', label: 'FCL only', basis: 'per_container', currency: 'USD', amount: 999, mode: 'FCL' })).status).toBe(200); // does not apply to an LCL job
+    expect((await S.post('/destination-tariff', { port: 'Hamad', label: 'THC', basis: 'per_cbm', currency: 'USD', amount: 14 })).status).toBe(200); // same line: replaced, not duplicated
+    expect(((await S.get('/destination-tariff')).body as Array<{ label: string }>).filter((l) => l.label === 'THC')).toHaveLength(1);
+    expect((await S.post('/destination-tariff/import', { csv: 'port,mode,container,charge,basis,currency,amount\nDoha,,,Handling,per shipment,USD,55\nDoha,XX,,Bad,per shipment,USD,1\n' })).body).toMatchObject({ saved: 1, problems: [{ line: 3 }] });
+    // The same quote, now compared complete: freight 320 + THC 14 x 4 cbm (56) + D/O 40 = 416, FROM OUR TARIFF.
+    const second = await mkJob('tariff goods two');
+    v = (await S.get(`/jobs/${second}/sales`)).body;
+    expect(v.quotes[0]).toMatchObject({ converted: 416, incomplete: [], compared_parts: [{ component: 'freight', amount: 320 }, { component: 'destination', amount: 96, source: 'our tariff' }] });
+    expect(v.suggested_id).toBe(v.quotes[0].id);
+    await S.post(`/jobs/${second}/stage`, { stage: 'compare' }); await S.post(`/jobs/${second}/quotes/${v.quotes[0].id}/select`);
+    expect((await S.post(`/jobs/${second}/customer-quote`, { margin_pct: 10 })).body).toMatchObject({ cost_amount: 416, sell_amount: 457.6, cost_basis: expect.stringMatching(/destination 96 \(our tariff\)/) });
+    const id = ((await S.get('/destination-tariff')).body as Array<{ id: string; label: string }>).find((l) => l.label === 'FCL only')!.id;
+    expect((await S.req('DELETE', `/destination-tariff/${id}`)).status).toBe(200);
+  });
+
   it('CHARGES AND WARNINGS: every charge line is kept, the origin charges are shown beside the compared price, and a quote its own sender warns about is never the suggestion', async () => {
     const id = ((await enquiry(7.5, 'charge goods')) as { jobId: string }).jobId;
     const rfqs = (await S.get(`/jobs/${id}/sales`)).body.messages.filter((m: { kind: string }) => m.kind === 'rfq') as Array<{ id: string; partner_name: string }>;
@@ -325,7 +362,7 @@ and are for consignee's account per local tariff.`;
     const v0 = await salesView();
     expect((await S.post(`/jobs/${jobId}/quotes/${v0.quotes[1].id}/select`)).status).toBe(200);
     expect((await salesView()).selected_id).toBe(v0.quotes[1].id);
-    expect((await S.post(`/jobs/${jobId}/customer-quote`, { margin_pct: 20 })).body).toMatchObject({ cost_amount: 617.5, sell_amount: 741, status: 'draft' });
+    expect((await S.post(`/jobs/${jobId}/customer-quote`, { margin_pct: 20 })).body).toMatchObject({ cost_amount: 748.5, sell_amount: 898.2, status: 'draft', cost_basis: expect.stringMatching(/freight 617\.5 \+ destination 131 \(our tariff\) = 748\.5/) }); // this partner's newest reply prices no destination charges: OUR tariff for Hamad (THC 14 x 6.5 cbm + delivery order 40) completes it, and the quotation says so
     expect((await salesView()).stage).toBe('quote');
     const m = await draft('customer_quote');
     expect(m).toMatchObject({ status: 'draft', to_addrs: ['sara@argus.example'] });

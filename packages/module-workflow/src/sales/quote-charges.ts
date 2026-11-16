@@ -209,7 +209,7 @@ export function neededComponents(incoterm: string | null | undefined): { needs: 
 
 export interface Compared {
   rule: string; needs: Component[];
-  parts: Array<{ component: Component; amount: number | null }>;
+  parts: Array<{ component: Component; amount: number | null; source?: 'partner' | 'our tariff' }>;
   /** The sum of the parts that are there, in the comparison currency. Null when none could be worked out. */
   total: number | null;
   /** Why this quote cannot be compared like the others. An incomplete quote is never "cheaper". */
@@ -220,7 +220,7 @@ export interface Compared {
  * The compared price of one quote. `toCompare` converts an amount to the comparison currency (null: no exchange rate). A component the Incoterm
  * needs and the quote does not price makes the quote INCOMPLETE. A price a person entered by hand is taken as the whole compared price.
  */
-export function comparedPrice(incoterm: string | null | undefined, freight: { amount: number; currency: string }, x: { charges: QuoteCharge[]; charge_notes: string[] }, toCompare: (amount: number, currency: string) => number | null, enteredByHand = false): Compared {
+export function comparedPrice(incoterm: string | null | undefined, freight: { amount: number; currency: string }, x: { charges: QuoteCharge[]; charge_notes: string[] }, toCompare: (amount: number, currency: string) => number | null, enteredByHand = false, ours: { lines: Array<{ currency: string; total: number }>; portKnown: boolean; port: string | null } | null = null): Compared {
   const { needs, rule } = neededComponents(incoterm);
   if (enteredByHand) {
     const v = toCompare(freight.amount, freight.currency);
@@ -230,15 +230,23 @@ export function comparedPrice(incoterm: string | null | undefined, freight: { am
   const totals = sectionTotals(x.charges);
   const parts = needs.map((component) => {
     if (component === 'freight') { const v = toCompare(freight.amount, freight.currency); if (v == null) incomplete.push(`No exchange rate from ${freight.currency}`); return { component, amount: v }; }
-    const lines = totals.filter((t) => t.section === component);
+    let lines = totals.filter((t) => t.section === component);
+    let source: 'partner' | 'our tariff' = 'partner';
+    // The partner did not price the destination: OUR OWN destination charges for this port stand in for it, said as such. Nothing is guessed: no tariff, no total.
+    if (!lines.length && component === 'destination' && ours?.lines.length) {
+      const byCur = new Map<string, number>();
+      for (const l of ours.lines) byCur.set(l.currency, round2((byCur.get(l.currency) ?? 0) + l.total));
+      lines = [...byCur].map(([currency, total]) => ({ section: 'destination' as const, currency, total }));
+      source = 'our tariff';
+    }
     if (!lines.length) {
       const said = x.charge_notes.find((n) => n.toLowerCase().startsWith(component === 'origin' ? 'origin local charges' : 'destination charges') && /not included/i.test(n));
-      incomplete.push(`Incomplete: no ${component} charges quoted${said ? ' (the partner says they are not included)' : ''}`);
+      incomplete.push(`Incomplete: no ${component} charges quoted${said ? ' (the partner says they are not included)' : ''}${component === 'destination' ? ` and none in our destination tariff${ours?.port ? ` for ${ours.port}` : ''}${ours && !ours.portKnown ? ' (the port is not in the tariff)' : ours?.portKnown ? ' (the port is there, but no line fits this mode and container size)' : ''}` : ''}`);
       return { component, amount: null };
     }
     let sum = 0;
     for (const l of lines) { const v = toCompare(l.total, l.currency); if (v == null) { incomplete.push(`No exchange rate from ${l.currency} (${component} charges)`); return { component, amount: null }; } sum += v; }
-    return { component, amount: round2(sum) };
+    return { component, amount: round2(sum), ...(component === 'destination' ? { source } : {}) };
   });
   const have = parts.filter((p) => p.amount != null);
   return { rule, needs, parts, total: have.length ? round2(have.reduce((t, p) => t + p.amount!, 0)) : null, incomplete };

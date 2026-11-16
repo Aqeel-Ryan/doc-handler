@@ -179,13 +179,13 @@ export interface SalesQuote {
   id: string; partner_name: string; currency: string; unit_amount: number; unit: string; total_amount: number; converted: number | null; quote_currency: string;
   transit_days: number | null; etd: string | null; valid_until: string | null; carrier: string | null; notes: string | null; eligible: boolean; reasons: string[]; flags: string[]; selected: boolean;
   warnings?: string[]; charge_notes?: string[]; other_charges?: Array<{ section: string; currency: string; total: number }>;
-  unit_said?: string | null; compared_rule?: string | null; compared_parts?: Array<{ component: string; amount: number | null }>; incomplete?: string[];
+  unit_said?: string | null; compared_rule?: string | null; compared_parts?: Array<{ component: string; amount: number | null; source?: string }>; incomplete?: string[];
 }
 export interface SalesViewData {
   stage: string; can_work: boolean; deadline: string | null;
   settings: { default_margin_pct: number; rfq_wait_hours: number; quote_currency: string; quote_valid_days: number };
   partners_on_route: string[]; messages: SalesMessage[]; quotes: SalesQuote[]; suggested_id: string | null; selected_id: string | null;
-  customer_quote: { id: string; version: number; currency: string; cost_amount: number; margin_pct: number; sell_amount: number; valid_until: string | null; status: string } | null;
+  customer_quote: { cost_basis?: string | null; id: string; version: number; currency: string; cost_amount: number; margin_pct: number; sell_amount: number; valid_until: string | null; status: string } | null;
   mailbox: { connected: false } | { connected: true; id: string; address: string; provider: string; can_send: boolean };
   sandbox: boolean;
   /** What could mean two things in the enquiry (left blank, asked of the customer), what is still missing, and changes the customer asked for. */
