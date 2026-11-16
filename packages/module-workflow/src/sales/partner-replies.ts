@@ -5,7 +5,8 @@ import type { MalwareScanner, ObjectStore } from '@marsa/kernel';
 import { addEvent, jobRow, lockJob, WorkflowError, type Actor, type JobRow } from '../jobs.ts';
 import { recordPartnerReply } from './sourcing.ts';
 import { companyName } from './sourcing.ts';
-import { stripQuoted, type QuoteUnit } from './quotes.ts';
+import { heuristicQuote, stripQuoted, totalFor, type QuoteUnit } from './quotes.ts';
+import type { MailText } from './ports.ts';
 
 /**
  * The partners' answers to our rate requests, kept where Sales can read them. Each reply shows what was extracted (or that nothing could be),
@@ -130,4 +131,76 @@ export async function draftFollowup(tx: Tx, actor: Actor, jobId: string, replyId
   const ins = await tx.query(`INSERT INTO job_message (tenant_id, job_id, kind, partner_id, to_addrs, subject, body, created_by) VALUES (app_current_tenant(), $1, 'quote_followup', $2, $3, $4, $5, $6) RETURNING id`, [jobId, r.partner_id, to, subject, body, actor.label]);
   await addEvent(tx, jobId, { department: 'sales', kind: 'sourcing.followup_drafted', actor: actor.label, summary: `A reply to ${r.partner_name} is drafted. Write what you need to ask, review it and send it.` });
   return { messageId: ins.rows[0].id as string };
+}
+
+// ── backfill: replies that arrived before they were kept ──
+
+export interface MissingReply { mail_hash: string; message_id: string; job_id: string; partner_id: string; partner_name: string; kind: string }
+
+/** Partner replies we know arrived (the request is marked answered, with the mail's hash) but whose text was never kept. */
+export async function missingPartnerReplies(tx: Tx): Promise<MissingReply[]> {
+  return (await tx.query(
+    `SELECT m.reply_message_id_hash AS mail_hash, m.id AS message_id, m.job_id, m.partner_id, p.name AS partner_name, m.kind
+     FROM job_message m JOIN freight_partner p ON p.id = m.partner_id
+     WHERE m.kind IN ('rfq', 'truck_request', 'quote_followup') AND m.reply_message_id_hash IS NOT NULL AND m.partner_id IS NOT NULL
+       AND NOT EXISTS (SELECT 1 FROM partner_reply r WHERE r.job_id = m.job_id AND r.mail_hash = m.reply_message_id_hash)`)).rows as MissingReply[];
+}
+
+/**
+ * Keeps one such reply, from the mail as it is in the mailbox now. Nothing about the job changes unless `reread` is set: then, for a job still open
+ * in Sales whose reply had no price read, the mail is read again with today's rules and a price found becomes the partner's quote (with a timeline
+ * entry). Without it the reply is stored as it was judged then: a quote if one is on file for this mail, "cannot offer" if it reads as a refusal,
+ * otherwise "no price read" (a person can enter it by hand).
+ */
+export async function backfillPartnerReply(tx: Tx, t: MissingReply, mail: MailText, opts: { files?: AttachmentSink; reread?: boolean; now?: Date } = {}): Promise<{ outcome: 'quote' | 'declined' | 'unread'; reread: boolean; files: number }> {
+  const job = jobRow((await tx.query(`SELECT * FROM job WHERE id = $1`, [t.job_id])).rows[0] as JobRow);
+  const haulage = t.kind === 'truck_request';
+  const had = !!(await tx.query(`SELECT 1 FROM partner_quote WHERE job_id = $1 AND partner_id = $2 AND source_mail_hash = $3`, [t.job_id, t.partner_id, t.mail_hash])).rowCount;
+  let outcome: 'quote' | 'declined' | 'unread' = had ? 'quote' : 'unread';
+  let reread = false;
+  if (!had) {
+    const attachments = await mail.attachmentsText?.().catch(() => '') ?? '';
+    const read = heuristicQuote({ subject: mail.subject, body: mail.body, attachments }, opts.now ?? new Date(), { container_type: haulage ? null : job.container_type, mode: haulage ? null : job.mode });
+    if (read?.kind === 'declined') outcome = 'declined';
+    else if (read?.kind === 'quote' && opts.reread && !haulage && job.status === 'open' && job.current_department === 'sales') {
+      await recordPartnerReply(tx, job, { id: t.message_id, partner_id: t.partner_id, partner_name: t.partner_name }, { ...read, notes: [read.notes, 'Read again from the mailbox after the reader was fixed.'].filter(Boolean).join(' ').slice(0, 500) }, t.mail_hash, opts.now ?? new Date());
+      outcome = 'quote'; reread = true;
+    }
+  }
+  const replyId = await recordIncomingPartnerReply(tx, job, { partnerId: t.partner_id, messageId: t.message_id, purpose: haulage ? 'haulage' : 'freight', mailHash: t.mail_hash, from: mail.from, subject: mail.subject, receivedAt: mail.date, body: mail.body, attachments: mail.attachmentNames ?? [], outcome });
+  let files = 0;
+  if (replyId && opts.files && mail.attachmentFiles) files = (await storeReplyAttachments(tx, opts.files, job, replyId, mail.attachmentFiles())).stored;
+  return { outcome, reread, files };
+}
+
+/**
+ * "Read again": the stored reply is read with today's rules. For a reply with no quote, a price found becomes the partner's quote. For a quote the
+ * rules read earlier (never one a person entered), a different reading CORRECTS it in place, with the old and new values on the timeline; if that
+ * quote was the chosen one the timeline says so, because the customer's quotation may have been built on the old figure. Sales, open jobs only.
+ */
+export async function rereadReply(tx: Tx, actor: Actor, jobId: string, replyId: string, now = new Date()): Promise<{ result: 'unchanged' | 'quote_added' | 'quote_corrected' | 'nothing_read' }> {
+  const job = await lockJob(tx, actor, jobId);
+  if (job.current_department !== 'sales' || job.status !== 'open') throw new WorkflowError('conflict', 'This job is not with Sales.');
+  const r = (await tx.query(`SELECT r.*, p.name AS partner_name FROM partner_reply r JOIN freight_partner p ON p.id = r.partner_id WHERE r.id = $1 AND r.job_id = $2 FOR UPDATE OF r`, [replyId, jobId])).rows[0];
+  if (!r || r.purpose !== 'freight') throw new WorkflowError('not_found', 'Not found.');
+  if (r.entered_by) throw new WorkflowError('conflict', 'This price was entered by a person: it is not read again.');
+  const read = heuristicQuote({ subject: r.subject ?? '', body: r.body }, now, { container_type: job.container_type, mode: job.mode });
+  if (read?.kind !== 'quote') return { result: 'nothing_read' };
+  if (!r.quote_id) {
+    await recordPartnerReply(tx, job, { id: r.message_id, partner_id: r.partner_id, partner_name: r.partner_name }, read, r.mail_hash, now);
+    const q = (await tx.query(`SELECT id FROM partner_quote WHERE job_id = $1 AND partner_id = $2 AND source_mail_hash = $3`, [jobId, r.partner_id, r.mail_hash])).rows[0];
+    await tx.query(`UPDATE partner_reply SET outcome = 'quote', quote_id = $2 WHERE id = $1`, [replyId, q?.id ?? null]);
+    return { result: 'quote_added' };
+  }
+  const old = (await tx.query(`SELECT currency, unit_amount, unit, total_amount, status FROM partner_quote WHERE id = $1 FOR UPDATE`, [r.quote_id])).rows[0];
+  const total = totalFor(read.unit, read.unit_amount, job);
+  if (old.currency.trim() === read.currency && Number(old.unit_amount) === read.unit_amount && old.unit === read.unit && Number(old.total_amount) === total) return { result: 'unchanged' };
+  await tx.query(`UPDATE partner_quote SET currency = $2, unit_amount = $3, unit = $4, total_amount = $5, transit_days = $6, etd = $7, valid_until = $8, carrier = $9, notes = $10, confidence = $11 WHERE id = $1`,
+    [r.quote_id, read.currency, read.unit_amount, read.unit, total, read.transit_days, read.etd, read.valid_until, read.carrier, read.notes, read.confidence]);
+  const unit = (u: string) => (u === 'per_cbm' ? 'per cbm' : u === 'per_container' ? 'per container' : 'in total');
+  await addEvent(tx, jobId, {
+    department: 'sales', kind: 'sourcing.quote_corrected', actor: actor.label,
+    summary: `The quote from ${r.partner_name} was read again and CORRECTED: it was ${old.currency.trim()} ${Number(old.unit_amount)} ${unit(old.unit)} (${Number(old.total_amount)} for this job); it is ${read.currency} ${read.unit_amount} ${unit(read.unit)} (${total} for this job).${old.status === 'selected' ? ' This is the CHOSEN quote: check the quotation to the customer, it may be built on the old figure.' : ''}`,
+  });
+  return { result: 'quote_corrected' };
 }

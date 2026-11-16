@@ -16,3 +16,4 @@ export * from './microsoft.ts';
 export * from './outlook-sync.ts';
 export * from './connector.ts';
 // Sending is not exported here: '@marsa/mail/send' (send-door.ts), imported only by the Send route.
+export * from './recent.ts';

@@ -53,4 +53,18 @@ describe('a partner quote that lists the freight in parts and then a total', () 
     // But real quoted history below the new text is still cut.
     expect(stripQuoted('Thanks, rate is USD 55/cbm.\n\nFrom: A <a@x.example>\nSent: Mon\nTo: B\nSubject: Rate\n\nUSD 99/cbm')).toBe('Thanks, rate is USD 55/cbm.');
   });
+  it('W/M (weight or measure) and R/T are the LCL per-cbm unit: an all-in W/M rate is never read as a lump sum', () => {
+    const han = `All-in ocean freight USD 50.00 / W/M x 7.5 = USD 375.00
+ORIGIN LOCAL CHARGES (Busan, for shipper's account under FOB)
+CFS / THC USD 14.00 / W/M x 7.5 = USD 105.00
+B/L fee USD 45.00 / B/L
+Export customs clearance USD 30.00 / shipment
+Total = USD 180.00
+CARRIER : ONE (our consol), T/S Jebel Ali
+EARLIEST : ETD 04 Dec 2026 (CFS cut-off Tue 01 Dec 12:00)
+TRANSIT : approx. 30-32 days -> ETA Hamad approx. 03-05 Jan 2027
+VALIDITY : until 30 Nov 2026`;
+    expect(read(han)).toMatchObject({ kind: 'quote', currency: 'USD', unit_amount: 50, unit: 'per_cbm', transit_days: 30, etd: '2026-12-04', valid_until: '2026-11-30' });
+    expect(read('Rate: USD 60 per R/T')).toMatchObject({ unit_amount: 60, unit: 'per_cbm' });
+  });
 });

@@ -88,8 +88,8 @@ export function heuristicQuote(mail: { subject: string; body: string; attachment
   const num = String.raw`(\d[\d,.]*\d|\d)`;
   const sym: Record<string, string> = { '$': 'USD', 'US$': 'USD', '€': 'EUR', '£': 'GBP' };
   const iso = (c: string) => sym[c] ?? c.toUpperCase();
-  const unitOf = (u: string): QuoteUnit => (/cbm|cubic|m3|m³|cu\.?m/i.test(u) ? 'per_cbm' : 'per_container');
-  const perUnit = String.raw`\s*(?:/|per|a|each|\bx)\s*(20\s*['’]?\s*(?:gp|dc|ft|hc)?|40\s*['’]?\s*(?:gp|dc|ft|hc|hq)?|45\s*['’]?\s*(?:hc|hq)?|container|cntr|ctr|box|teu|feu|cbm|cubic\s+met(?:er|re)|m3|m³|cu\.?m)`;
+  const unitOf = (u: string): QuoteUnit => (/cbm|cubic|m3|m³|cu\.?m|w\s*\/\s*m|r\s*\/\s*t|rev(?:enue)?\.?\s*ton|frt\s*ton/i.test(u) ? 'per_cbm' : 'per_container'); // W/M (weight or measure) and R/T (revenue ton): the LCL unit, charged like a cbm
+  const perUnit = String.raw`\s*(?:/|per|a|each|\bx)\s*(20\s*['’]?\s*(?:gp|dc|ft|hc)?|40\s*['’]?\s*(?:gp|dc|ft|hc|hq)?|45\s*['’]?\s*(?:hc|hq)?|container|cntr|ctr|box|teu|feu|cbm|cubic\s+met(?:er|re)|m3|m³|cu\.?m|w\s*\/\s*m|r\s*\/\s*t|rev(?:enue)?\.?\s*ton|frt\s*ton)`;
   let found: { currency: string; amount: number; unit: QuoteUnit } | null = null;
   let priceNote: string | null = null;
   let priceUncertain = false;
@@ -140,7 +140,7 @@ export function heuristicQuote(mail: { subject: string; body: string; attachment
   const transit = /(?:transit(?:\s*time)?|t\/t|tt)[^\d\n]{0,15}(\d{1,3})\s*(?:-\s*\d+\s*)?days?/i.exec(text) ?? /(\d{1,3})\s*days?\s*transit/i.exec(text);
   const D = String.raw`(\d{4}-\d{2}-\d{2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9}(?:,?\s+\d{4})?|[A-Za-z]{3,9}\.?\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{4})?)`;
   const dt = (re: RegExp) => { const m = re.exec(text); return m ? parseLooseDate(m[1]!, today) : null; };
-  const carrier = /(?:carrier|line|vessel|service)\s*[:-]\s*([A-Za-z0-9 &./-]{2,40})/i.exec(text);
+  const carrier = /\bcarrier\s*[:-]\s*([A-Za-z0-9 &./-]{2,40})/i.exec(text) ?? /(?:line|vessel|service)\s*[:-]\s*([A-Za-z0-9 &./-]{2,40})/i.exec(text); // "Carrier:" says it outright; the others are a fallback
   return {
     kind: 'quote', currency: found.currency, unit_amount: found.amount, unit: found.unit,
     transit_days: transit ? +transit[1]! : null,

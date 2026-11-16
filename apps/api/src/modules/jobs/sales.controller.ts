@@ -6,7 +6,7 @@ import { audit } from '@marsa/kernel';
 import { normaliseAddress } from '@marsa/mail';
 import type { Deps } from '@marsa/module-consistency';
 import {
-  acceptCustomerQuote, applyAmendment, replyAttachment, draftFollowup, enterQuoteByHand, receivedReplies, cancelDraft, dismissAmendment, dutyEstimate, dutyNote, closeSourcing, draftCustomerQuote, editDraft, extendSourcing, importPartners, listPartners, parsePartnerCsv, PARTNER_TEMPLATE_CSV,
+  acceptCustomerQuote, applyAmendment, replyAttachment, rereadReply, draftFollowup, enterQuoteByHand, receivedReplies, cancelDraft, dismissAmendment, dutyEstimate, dutyNote, closeSourcing, draftCustomerQuote, editDraft, extendSourcing, importPartners, listPartners, parsePartnerCsv, PARTNER_TEMPLATE_CSV,
   rejectCustomerQuote, removeLane, salesSettings, salesView, selectQuote, startSourcing, updatePartner, WorkflowError,
 } from '@marsa/module-workflow';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
@@ -214,6 +214,15 @@ export class SalesController {
     const b = parse(HandQuoteBody, body, messagesOnly);
     await this.run(req, (tx) => enterQuoteByHand(tx, actor, id, replyId, b));
     return { ok: true };
+  }
+
+  /** Reads the stored reply again with today's rules: adds the quote if none was read, or corrects one the rules read wrongly. */
+  @Need('job.work')
+  @Post('jobs/:id/replies/:replyId/reread')
+  @HttpCode(200)
+  async reread(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Param('replyId', ParseUUIDPipe) replyId: string) {
+    const actor = workflowActor(req);
+    return this.run(req, (tx) => rereadReply(tx, actor, id, replyId, this.deps.now()));
   }
 
   /** A draft answer to the partner (a person edits and sends it). Their next reply is read like the first. */

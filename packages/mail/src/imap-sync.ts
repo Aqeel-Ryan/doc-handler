@@ -5,7 +5,7 @@ import type { ServerSettings } from './autoconfig.ts';
 import { findSentFolder, MailProblem, openImap, PROBLEM_TEXT, type FetchedMessage, type ImapClient, type ImapEndpoint, type ImapLogin, type ImapOptions } from './imap.ts';
 import { attachmentFilter, findLinks, ingestMail, messageKey } from './ingest.ts';
 import { backoffMinutes, readGate } from './mailbox-core.ts';
-import { hashMessageId, normaliseAddress, parseEml } from './parse.ts';
+import { hashMessageId, normaliseAddress, parseEml, type ParsedMail } from './parse.ts';
 import { decryptJson, encryptJson } from './secret.ts';
 import { smtpVerify } from './smtp.ts';
 import { loadMailbox, WORKER_ACTOR, type MailboxRow, type Preview, type SyncHooks, type SyncResult } from './sync.ts';
@@ -275,6 +275,19 @@ export async function unmatchedImap(deps: Deps, tenantId: string, mailboxId: str
       if (hashes.has(hashMessageId(messageKey(mail)))) out.push({ provider_id: `${box.uidValidity}:${m.uid}`, subject: mail.subject, from: mail.from, date: mail.date?.toISOString() ?? null, attachments: mail.attachments.length });
     }
     return out;
+  });
+}
+
+/** Every recent mail in the inbox, parsed, oldest first: for a one-off re-read (a backfill). Read-only: no cursor moves, nothing is stored. */
+export async function recentImap(deps: Deps, tenantId: string, mailboxId: string, days: number, max: number, each: (mail: ParsedMail) => Promise<void>, opts: ImapOptions = {}): Promise<number> {
+  const mb = await loadImap(deps, tenantId, mailboxId);
+  const since = new Date(Date.now() - days * 86_400_000);
+  return withImap(imapEndpoint(mb), imapLogin(mb), opts, async (c) => {
+    await c.examine(INBOX);
+    const recent = (await metas(c, await c.searchUids({ since: new Date(since.getTime() - 86_400_000) }))).filter((m) => m.internalDate && m.internalDate >= since && (m.size ?? 0) <= MAX_MESSAGE_BYTES).slice(-max);
+    let n = 0;
+    for (const m of recent) { const raw = await body(c, m.uid); if (!raw) continue; await each(await parseEml(raw)); n++; }
+    return n;
   });
 }
 

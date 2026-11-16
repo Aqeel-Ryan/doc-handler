@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { withTenant, type Db } from '@marsa/db';
 import { hashMessageId } from '@marsa/mail';
-import { handleInboundMail, hashId, type MailText } from '@marsa/module-workflow';
+import { backfillPartnerReply, handleInboundMail, hashId, missingPartnerReplies, type MailText } from '@marsa/module-workflow';
 import type { Deps } from '@marsa/module-consistency';
 import { FakeGoogle } from '../../../packages/mail/test/fake-google.ts';
 import { Client, newTenant, newUser, setupDb, startApi, testDeps } from './helpers.ts';
@@ -243,6 +243,37 @@ describe('replies come back and the flow carries on', () => {
     const long = all.find((r) => r.body.length === 20_000)!;
     expect(long).toMatchObject({ partner_name: 'Pacific Cargo', truncated: true });
     expect(all.filter((r) => r.body.length < 20_000).every((r) => r.truncated === false)).toBe(true);
+  });
+
+  it('BACKFILL: a reply that arrived before replies were kept is stored from the mailbox; a job only changes when asked to read again', async () => {
+    const id = ((await enquiry(4, 'backfill goods')) as { jobId: string }).jobId;
+    const msgs = (await S.get(`/jobs/${id}/sales`)).body.messages.filter((m: { kind: string }) => m.kind === 'rfq') as Array<{ id: string; partner_name: string }>;
+    const old = (n: number) => `<old-${n}-${run}@partner.example>`;
+    await withTenant(db, T, async (tx) => { for (const [i, m] of msgs.entries()) await tx.query(`UPDATE job_message SET status = 'sent', replied_at = now(), reply_message_id_hash = $2 WHERE id = $1`, [m.id, hashId(old(i))]); });
+    const missing = (await withTenant(db, T, (tx) => missingPartnerReplies(tx))).filter((m) => m.job_id === id);
+    expect(missing).toHaveLength(msgs.length);
+    const body = 'O/F USD 46/cbm\nBAF USD 9/cbm\n=> USD 55/cbm\nT/T abt 22 days';
+    const asMail = (i: number) => mail({ messageId: old(i), from: 'x@partner.example', subject: 'RE: Rate request', body });
+    const first = await withTenant(db, T, (tx) => backfillPartnerReply(tx, missing[0]!, asMail(msgs.findIndex((m) => m.id === missing[0]!.message_id)), { now: NOW }));
+    expect(first).toEqual({ outcome: 'unread', reread: false, files: 0 }); // stored; the job is not touched
+    const second = await withTenant(db, T, (tx) => backfillPartnerReply(tx, missing[1]!, asMail(msgs.findIndex((m) => m.id === missing[1]!.message_id)), { now: NOW, reread: true }));
+    expect(second).toEqual({ outcome: 'quote', reread: true, files: 0 }); // read again with today's rules: the all-in price
+    const got = (await S.get(`/jobs/${id}/received-quotes`)).body as Array<{ outcome: string; body: string; quote: null | { unit_amount: number; transit_days: number } }>;
+    expect(got.map((r) => r.outcome).sort()).toEqual(['quote', 'unread']);
+    expect(got.find((r) => r.outcome === 'quote')!.quote).toMatchObject({ unit_amount: 55, transit_days: 22 });
+    expect((await withTenant(db, T, (tx) => missingPartnerReplies(tx))).filter((m) => m.job_id === id)).toHaveLength(0); // nothing left; running again does nothing
+    // READ AGAIN: the stored reply with no price is read with today's rules; a quote the rules read wrongly is corrected in place, and says so.
+    const rows = (await S.get(`/jobs/${id}/received-quotes`)).body as Array<{ id: string; outcome: string; quote: null | { id: string } }>;
+    const unreadOne = rows.find((r) => r.outcome === 'unread')!;
+    expect((await S.post(`/jobs/${id}/replies/${unreadOne.id}/reread`)).body).toEqual({ result: 'quote_added' });
+    const quoted = rows.find((r) => r.outcome === 'quote')!;
+    expect((await S.post(`/jobs/${id}/replies/${quoted.id}/reread`)).body).toEqual({ result: 'unchanged' });
+    await withTenant(db, T, (tx) => tx.query(`UPDATE partner_quote SET unit = 'lump_sum', unit_amount = 50, total_amount = 50 WHERE id = $1`, [quoted.quote!.id])); // as an older reader got it wrong
+    expect((await S.post(`/jobs/${id}/replies/${quoted.id}/reread`)).body).toEqual({ result: 'quote_corrected' });
+    const fixed = ((await S.get(`/jobs/${id}/received-quotes`)).body as Array<{ id: string; quote: { unit: string; unit_amount: number; total_amount: number } }>).find((r) => r.id === quoted.id)!;
+    expect(fixed.quote).toMatchObject({ unit: 'per_cbm', unit_amount: 55, total_amount: 220 });
+    expect((await S.get(`/jobs/${id}`)).body.events.some((e: { kind: string; summary: string }) => e.kind === 'sourcing.quote_corrected' && /it was USD 50 in total.*it is USD 55 per cbm/.test(e.summary))).toBe(true);
+    expect((await P.post(`/jobs/${id}/replies/${quoted.id}/reread`)).status).toBe(404);
   });
 
   it('a person can pick another quote; the customer quotation is a draft until they send it', async () => {

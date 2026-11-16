@@ -59,6 +59,7 @@ export function ReceivedQuotes({ jobId, replies, canWork, canChoose, selectedId,
             <div className="actions">
               <button className="button" onClick={() => setReading(reading === r.id ? null : r.id)}>{reading === r.id ? 'Close the email' : 'Read the email'}</button>
               {canWork && <button className="button" onClick={() => { setReplying(replying === r.id ? null : r.id); setEntering(null); }}>Reply to {r.partner_name}</button>}
+              {canWork && !r.entered_by && r.outcome !== 'declined' && <button className="button" disabled={!!busy} onClick={() => call(`rr-${r.id}`, `/jobs/${jobId}/replies/${r.id}/reread`)}>Read again</button>}
               {canWork && r.outcome === 'unread' && <button className="button" onClick={() => { setEntering(entering === r.id ? null : r.id); setReplying(null); }}>Enter the price</button>}
               {canWork && r.quote && (r.quote.id === selectedId ? <StatusPill tone="ok">Chosen</StatusPill> : canChoose && <button className="button primary" disabled={!!busy} onClick={() => call(`sel-${r.quote!.id}`, `/jobs/${jobId}/quotes/${r.quote!.id}/select`)}>Use this quote</button>)}
             </div>
