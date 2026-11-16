@@ -18,6 +18,7 @@
     "db:migrate": "tsx packages/db/src/migrate.ts",
     "db:seed": "tsx tools/scripts/seed.ts",
     "seed:agent-demo": "tsx tools/scripts/seed-agent-demo.ts",
+    "db:seed:demo": "tsx tools/scripts/seed-demo.ts",
     "db:reset": "tsx tools/scripts/db-reset.ts",
     "purge": "tsx tools/scripts/purge.ts",
     "docs:fields": "tsx tools/scripts/gen-document-fields.ts",

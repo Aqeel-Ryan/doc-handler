@@ -1,0 +1,201 @@
+import type { Tx } from '@marsa/db';
+import { audit } from '@marsa/kernel';
+import { addCharge } from './charges.ts';
+import { dutyEstimate } from './customs.ts';
+import { addEvent, jobRow, lockJob, setStage, WorkflowError, type Actor, type JobRow } from './jobs.ts';
+import type { FileSignalsLike } from './ops.ts';
+import { parseAmount } from './sales/text.ts';
+
+/**
+ * The Customs automation. MARSA NEVER FILES a declaration. When a job reaches Customs, the worksheet a broker types into the customs
+ * system is assembled from the shipment file and the HS code, and checked for what is still missing. A person files it and records the
+ * declaration number, any inspection, the duty paid and the release here. Duty paid becomes two charges for Accounts: what Customs was
+ * paid and what the customer is re-billed.
+ */
+
+export const CUSTOMS_AUTOMATION: Actor = { label: 'service:customs-automation', userId: null, role: 'staff', department: 'customs' };
+
+/** What the tariff says about the job's HS code (the caller looked it up). */
+export interface TariffInfo { found: boolean; dutyPercent: number | null; prohibited: boolean; special: boolean; description: string | null }
+
+export interface DeclarationData {
+  importer: string | null; importer_cr_no: string | null; exporter: string | null; notify: string | null;
+  bl_no: string | null; booking_no: string | null; invoice_no: string | null;
+  vessel: string | null; voyage: string | null; port_of_loading: string | null; port_of_discharge: string | null;
+  containers: string[]; packages: string | null; package_type: string | null; gross_weight_kg: string | null; net_weight_kg: string | null; volume_cbm: string | null;
+  goods_description: string | null; hs_code: string | null; hs_status: string | null; tariff_description: string | null;
+  country_of_origin: string | null; incoterm: string | null; invoice_value: string | null; invoice_currency: string | null;
+  duty_percent: number | null; duty_estimate: number | null; duty_currency: string | null;
+}
+
+const has = (s: string | null | undefined): s is string => !!s && s.trim() !== '';
+const docState = (s: FileSignalsLike, re: RegExp) => s.documents.find((d) => re.test(d.label))?.state ?? null;
+
+export function buildDeclaration(job: JobRow, s: FileSignalsLike, tariff: TariffInfo | null): { data: DeclarationData; missing: string[]; warnings: string[] } {
+  const f = s.facts ?? {};
+  const value = has(f['commercial.total_amount']) ? f['commercial.total_amount']! : job.cargo_value != null ? String(job.cargo_value) : null;
+  const currency = has(f['commercial.currency']) ? f['commercial.currency']!.trim().toUpperCase().slice(0, 3) : job.cargo_currency ?? null;
+  const numeric = value ? parseAmount(value) : null;
+  const est = tariff?.found && !tariff.prohibited ? dutyEstimate({ dutyPercent: tariff.dutyPercent, cargoValue: numeric, currency }) : null;
+  const data: DeclarationData = {
+    importer: f['parties.consignee_name'] ?? job.customer_name, importer_cr_no: f['parties.consignee_cr_no'] ?? null, exporter: f['parties.shipper_name'] ?? null, notify: f['parties.notify_name'] ?? null,
+    bl_no: f['refs.bl_no'] ?? null, booking_no: f['refs.booking_no'] ?? null, invoice_no: f['refs.invoice_no'] ?? null,
+    vessel: f['routing.vessel'] ?? null, voyage: f['routing.voyage'] ?? null, port_of_loading: f['routing.pol'] ?? null, port_of_discharge: f['routing.pod'] ?? null,
+    containers: s.containers ?? [], packages: f['cargo.package_count'] ?? null, package_type: f['cargo.package_type'] ?? null,
+    gross_weight_kg: f['cargo.gross_weight_kg'] ?? (job.weight_kg ? String(job.weight_kg) : null), net_weight_kg: f['cargo.net_weight_kg'] ?? null, volume_cbm: f['cargo.volume_cbm'] ?? (job.volume_cbm ? String(job.volume_cbm) : null),
+    goods_description: f['cargo.goods_description'] ?? job.commodity, hs_code: job.hs_code, hs_status: job.hs_status, tariff_description: tariff?.description ?? null,
+    country_of_origin: f['commercial.country_of_origin'] ?? job.origin_country, incoterm: f['commercial.incoterm'] ?? job.incoterm, invoice_value: value, invoice_currency: currency,
+    duty_percent: tariff?.found ? tariff.dutyPercent : null, duty_estimate: est?.amount ?? null, duty_currency: est?.currency ?? null,
+  };
+  const missing: string[] = [];
+  const warnings: string[] = [];
+  if (!job.hs_code) missing.push('HS code');
+  else if (job.hs_status !== 'confirmed') missing.push('HS code confirmed by Customs (it is provisional)');
+  if (tariff && !tariff.found) missing.push('HS code not found in the tariff: check it');
+  if (tariff?.prohibited) missing.push('The tariff line is PROHIBITED: do not file without a decision');
+  if (tariff?.special) warnings.push('Special goods: a permit or approval is usually needed. Check before filing.');
+  if (!has(data.importer)) missing.push('Importer name');
+  if (!has(data.bl_no)) missing.push('Bill of lading number');
+  if (!has(data.goods_description)) missing.push('Goods description');
+  if (!has(data.gross_weight_kg)) missing.push('Gross weight');
+  if (!has(data.packages)) missing.push('Number of packages');
+  if (!has(data.invoice_value) || !has(data.invoice_currency)) missing.push('Invoice value and currency');
+  if (!has(data.country_of_origin)) missing.push('Country of origin');
+  for (const [re, label] of [[/invoice/i, 'Commercial invoice'], [/packing/i, 'Packing list'], [/bill of lading|b\/l/i, 'Bill of lading'], [/origin/i, 'Certificate of origin']] as const) {
+    if (docState(s, re) === 'missing') missing.push(`${label} not received`);
+  }
+  if (s.blocking) missing.push(`${s.blocking} blocking problem${s.blocking === 1 ? '' : 's'} on the documents`);
+  if (!has(data.importer_cr_no)) warnings.push('Importer registration number (CR) not found on the documents');
+  if (!data.containers.length && job.mode === 'FCL') warnings.push('No container numbers read yet');
+  if (!has(data.vessel)) warnings.push('Vessel not read yet');
+  if (s.toReview) warnings.push(`${s.toReview} document${s.toReview === 1 ? '' : 's'} still to review`);
+  if (job.hs_flag) warnings.push(`Operations flagged the description: ${job.hs_flag}`);
+  return { data, missing, warnings };
+}
+
+/** The worksheet as plain text a person can paste next to the customs system. */
+export function worksheetText(reference: string, d: DeclarationData): string {
+  const row = (k: string, v: string | number | null | undefined) => `${k.padEnd(26)}${v ?? '-'}`;
+  return [
+    `CUSTOMS DECLARATION WORKSHEET  ${reference}`, '',
+    row('Importer', d.importer), row('Importer CR no.', d.importer_cr_no), row('Exporter / shipper', d.exporter), row('Notify party', d.notify), '',
+    row('Bill of lading no.', d.bl_no), row('Booking no.', d.booking_no), row('Invoice no.', d.invoice_no),
+    row('Vessel / voyage', [d.vessel, d.voyage].filter(Boolean).join(' / ') || null), row('Port of loading', d.port_of_loading), row('Port of discharge', d.port_of_discharge),
+    row('Containers', d.containers.join(', ') || null), '',
+    row('Goods', d.goods_description), row('HS code', d.hs_code ? `${d.hs_code} (${d.hs_status})` : null), row('Tariff line', d.tariff_description),
+    row('Packages', [d.packages, d.package_type].filter(Boolean).join(' ') || null), row('Gross weight (kg)', d.gross_weight_kg), row('Net weight (kg)', d.net_weight_kg), row('Volume (cbm)', d.volume_cbm), '',
+    row('Country of origin', d.country_of_origin), row('Incoterm', d.incoterm), row('Invoice value', d.invoice_value ? `${d.invoice_currency ?? ''} ${d.invoice_value}`.trim() : null),
+    row('Duty rate', d.duty_percent != null ? `${d.duty_percent}%` : null), row('Duty (estimate)', d.duty_estimate != null ? `${d.duty_currency} ${d.duty_estimate}` : null),
+  ].join('\n');
+}
+
+export interface DeclarationRow {
+  id: string; status: 'draft' | 'ready' | 'submitted' | 'inspection' | 'duty_paid' | 'released'; data: DeclarationData; missing: string[]; warnings: string[];
+  declaration_no: string | null; submitted_at: Date | null; submitted_by: string | null; inspection_note: string | null; duty_amount: number | null; duty_currency: string | null;
+  receipt_ref: string | null; duty_paid_at: Date | null; released_at: Date | null; updated_at: Date;
+}
+
+export async function getDeclaration(tx: Tx, jobId: string): Promise<DeclarationRow | null> {
+  const r = (await tx.query(`SELECT * FROM customs_declaration WHERE job_id = $1`, [jobId])).rows[0];
+  return r ? { ...r, duty_amount: r.duty_amount == null ? null : Number(r.duty_amount), duty_currency: r.duty_currency?.trim() ?? null } : null;
+}
+
+async function noteOnce(tx: Tx, jobId: string, kind: string, summary: string): Promise<boolean> {
+  const last = (await tx.query(`SELECT summary FROM job_event WHERE job_id = $1 AND kind = $2 ORDER BY created_at DESC LIMIT 1`, [jobId, kind])).rows[0];
+  if (last?.summary === summary) return false;
+  await addEvent(tx, jobId, { department: 'customs', kind, actor: CUSTOMS_AUTOMATION.label, summary });
+  return true;
+}
+
+const fmtDay = (d: string | Date) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+
+/** One look at one job in Customs: refresh the worksheet and its checklist, say what it waits on, watch the last free day. Returns what it did. */
+export async function customsTick(tx: Tx, jobId: string, s: FileSignalsLike, tariff: TariffInfo | null, now = new Date()): Promise<string[]> {
+  const did: string[] = [];
+  const job = await lockJob(tx, CUSTOMS_AUTOMATION, jobId).then(jobRow).catch(() => null);
+  if (!job || job.current_department !== 'customs' || job.status !== 'open') return did;
+  const { data, missing, warnings } = buildDeclaration(job, s, tariff);
+  const cur = await getDeclaration(tx, jobId);
+  const open = !cur || cur.status === 'draft' || cur.status === 'ready';
+  if (open) {
+    const status = missing.length ? 'draft' : 'ready';
+    await tx.query(
+      `INSERT INTO customs_declaration (tenant_id, job_id, status, data, missing, warnings) VALUES (app_current_tenant(), $1, $2, $3, $4, $5)
+       ON CONFLICT (tenant_id, job_id) DO UPDATE SET status = EXCLUDED.status, data = EXCLUDED.data, missing = EXCLUDED.missing, warnings = EXCLUDED.warnings, updated_at = now()`,
+      [jobId, status, JSON.stringify(data), missing, warnings]);
+    if (!cur) did.push('worksheet started');
+    if (job.stage === 'declaration_prep') {
+      if (missing.length) { if (await noteOnce(tx, jobId, 'customs.waiting', `Declaration worksheet waits on: ${missing.join('; ')}.`)) did.push('noted what the declaration waits on'); }
+      else if (await noteOnce(tx, jobId, 'customs.ready', `The declaration worksheet is complete and ready to file${data.duty_estimate != null ? `. Duty estimate ${data.duty_currency} ${data.duty_estimate}` : ''}${warnings.length ? `. Check first: ${warnings.join('; ')}` : ''}.`)) did.push('worksheet ready');
+    }
+  }
+  if (s.lastFreeDay && ['declaration_prep', 'submitted', 'inspection', 'duty_paid'].includes(job.stage)) {
+    const days = Math.ceil((new Date(s.lastFreeDay).getTime() - now.getTime()) / 86_400_000);
+    if (days <= 3) {
+      const text = days < 0 ? `The last free day (${fmtDay(s.lastFreeDay)}) has passed: port storage charges are running. Get the cargo released.` : `The last free day is ${fmtDay(s.lastFreeDay)} (${days} day${days === 1 ? '' : 's'} left). Port storage charges start after it.`;
+      if (await noteOnce(tx, jobId, 'customs.free_time', text)) did.push('warned about the last free day');
+    }
+  }
+  if (did.length) await audit(tx, { actor: CUSTOMS_AUTOMATION.label, action: 'customs.tick', entity: 'job', entityId: jobId, data: { did } });
+  return did;
+}
+
+async function working(tx: Tx, actor: Actor, jobId: string) {
+  const job = jobRow(await lockJob(tx, actor, jobId));
+  if (job.current_department !== 'customs') throw new WorkflowError('invalid', 'The declaration is worked while the job is in Customs.');
+  if (job.status !== 'open') throw new WorkflowError('conflict', 'This job is closed.');
+  const d = await getDeclaration(tx, jobId);
+  if (!d) throw new WorkflowError('conflict', 'The worksheet is not prepared yet. Give it a minute, or use Check now.');
+  return { job, d };
+}
+
+/** A person filed the declaration in the customs system and records its number. MARSA filed nothing. Refused while the worksheet is incomplete unless the person says they know. */
+export async function recordSubmitted(tx: Tx, actor: Actor, jobId: string, a: { declarationNo: string; acknowledgeMissing?: boolean }) {
+  const { d } = await working(tx, actor, jobId);
+  const no = a.declarationNo.trim();
+  if (!no) throw new WorkflowError('invalid', 'Enter the declaration number the customs system gave you.');
+  if (!['draft', 'ready'].includes(d.status)) throw new WorkflowError('conflict', 'This declaration was already recorded as filed.');
+  if (d.missing.length && !a.acknowledgeMissing) throw new WorkflowError('conflict', `The worksheet still waits on: ${d.missing.join('; ')}. Tick “I know” to record it anyway.`);
+  await tx.query(`UPDATE customs_declaration SET status = 'submitted', declaration_no = $2, submitted_at = now(), submitted_by = $3, updated_at = now() WHERE job_id = $1`, [jobId, no, actor.label]);
+  await setStage(tx, actor, jobId, 'submitted', `declaration ${no} filed by a person${d.missing.length ? ' (with the worksheet incomplete)' : ''}`);
+  await audit(tx, { actor: actor.label, action: 'customs.declaration_recorded', entity: 'job', entityId: jobId, data: { declaration_no: no, missing_at_filing: d.missing } });
+}
+
+export async function recordInspection(tx: Tx, actor: Actor, jobId: string, note: string) {
+  const { d } = await working(tx, actor, jobId);
+  if (!['submitted', 'inspection'].includes(d.status)) throw new WorkflowError('conflict', 'Record the declaration as filed first.');
+  if (!note.trim()) throw new WorkflowError('invalid', 'Say what customs asked for or found.');
+  await tx.query(`UPDATE customs_declaration SET status = 'inspection', inspection_note = $2, updated_at = now() WHERE job_id = $1`, [jobId, note.trim().slice(0, 1000)]);
+  await setStage(tx, actor, jobId, 'inspection', note.trim().slice(0, 200));
+}
+
+/** Duty paid. Becomes two charges for Accounts: the duty paid to customs (we owe it back to whoever paid) and the same amount re-billed to the customer. Zero duty is a valid answer. */
+export async function recordDutyPaid(tx: Tx, actor: Actor, jobId: string, a: { amount: number; currency: string; receiptRef?: string | null }) {
+  const { job, d } = await working(tx, actor, jobId);
+  if (!['submitted', 'inspection'].includes(d.status)) throw new WorkflowError('conflict', 'Record the declaration as filed first.');
+  if (!(a.amount >= 0)) throw new WorkflowError('invalid', 'The duty cannot be negative.');
+  if (!/^[A-Za-z]{3}$/.test(a.currency)) throw new WorkflowError('invalid', 'The currency is a 3-letter code such as QAR.');
+  const cur = a.currency.toUpperCase();
+  await tx.query(`UPDATE customs_declaration SET status = 'duty_paid', duty_amount = $2, duty_currency = $3, receipt_ref = $4, duty_paid_at = now(), updated_at = now() WHERE job_id = $1`, [jobId, a.amount, cur, a.receiptRef?.trim() || null]);
+  if (a.amount > 0) {
+    await addCharge(tx, jobId, { kind: 'duty', direction: 'payable', description: `Customs duty${d.declaration_no ? `, declaration ${d.declaration_no}` : ''}`, counterparty: 'Customs authority', amount: a.amount, currency: cur, dept: 'customs', sourceRef: `duty:${jobId}`, by: actor.label });
+    await addCharge(tx, jobId, { kind: 'duty', direction: 'receivable', description: `Customs duty paid on your behalf${d.declaration_no ? `, declaration ${d.declaration_no}` : ''}`, counterparty: job.customer_name, amount: a.amount, currency: cur, dept: 'customs', sourceRef: `duty-rebill:${jobId}`, by: actor.label });
+  }
+  await setStage(tx, actor, jobId, 'duty_paid', a.amount > 0 ? `duty ${cur} ${a.amount} paid` : 'no duty to pay');
+  await audit(tx, { actor: actor.label, action: 'customs.duty_paid', entity: 'job', entityId: jobId, data: { amount: a.amount, currency: cur, receipt: a.receiptRef ?? null } });
+}
+
+export async function recordReleased(tx: Tx, actor: Actor, jobId: string) {
+  const { d } = await working(tx, actor, jobId);
+  if (d.status !== 'duty_paid') throw new WorkflowError('conflict', 'Record the duty as paid first (or zero if there is none).');
+  await tx.query(`UPDATE customs_declaration SET status = 'released', released_at = now(), updated_at = now() WHERE job_id = $1`, [jobId]);
+  await setStage(tx, actor, jobId, 'released', 'customs released the cargo');
+  await audit(tx, { actor: actor.label, action: 'customs.released', entity: 'job', entityId: jobId });
+}
+
+/** A tariff lookup result (found, not found, or unavailable) as what the declaration needs. Null when the tariff could not be read at all. */
+export function tariffInfoOf(r: { status: string; duty_percent?: number | null; is_prohibited?: boolean; is_special_goods?: boolean; description_en?: string | null } | null): TariffInfo | null {
+  if (!r || r.status === 'unavailable') return null;
+  if (r.status !== 'found') return { found: false, dutyPercent: null, prohibited: false, special: false, description: null };
+  return { found: true, dutyPercent: r.duty_percent ?? null, prohibited: !!r.is_prohibited, special: !!r.is_special_goods, description: r.description_en ?? null };
+}

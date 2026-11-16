@@ -9,5 +9,8 @@ export function publicOrigin(req: NextRequest): string {
   const first = (v: string | null) => v?.split(',')[0]?.trim() || null;
   const host = first(req.headers.get('x-forwarded-host')) ?? first(req.headers.get('host')) ?? req.nextUrl.host;
   const proto = first(req.headers.get('x-forwarded-proto')) ?? req.nextUrl.protocol.replace(':', '');
-  return `${proto}://${host}`;
+  // Next dev sends x-forwarded-host without the port (it goes in x-forwarded-port): keep a non-default one.
+  const port = first(req.headers.get('x-forwarded-port'));
+  const withPort = !host.includes(':') && port && port !== '80' && port !== '443' ? `${host}:${port}` : host;
+  return `${proto}://${withPort}`;
 }

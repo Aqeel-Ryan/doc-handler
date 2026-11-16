@@ -16,3 +16,5 @@ export { preprocessImage, estimateSkew, type PreprocessResult } from './ocr/imag
 export { rasterisePdf } from './ocr/pdf-raster.ts';
 export { ClamAvScanner, NoopScanner, scannerFromEnv } from './malware.ts';
 export { loadReferenceData } from './reference-db.ts';
+export { ClaudeJsonReader, jsonReaderFromEnv, type JsonReaderPort, type JsonTask } from './llm/claude-json.ts';
+export { attachmentsToText, layoutToText, type AttachmentLike } from './ocr/attachment-text.ts';

@@ -92,9 +92,11 @@ export type TariffLookupResult =
 
 /** GET /me: who is signed in and what they may do (the server enforces the same list). */
 export interface Me {
-  user: { id: string; email: string; display_name: string; role: string; shipment_scope: 'all' | 'assigned'; onboarding_done_at: string | null; email_verified_at: string | null; timezone: string | null; tour_hidden_at: string | null } | null;
+  user: { id: string; email: string; display_name: string; role: string; department: string | null; shipment_scope: 'all' | 'assigned'; onboarding_done_at: string | null; email_verified_at: string | null; timezone: string | null; tour_hidden_at: string | null } | null;
   service: string | null;
   tenant: { id: string; name: string };
+  /** The departments whose jobs this person may see. */
+  departments: string[];
   permissions: string[];
   settings_scope?: 'all' | 'templates' | null;
   sandbox: boolean;
@@ -125,8 +127,10 @@ export interface MailStatus {
   notice: string;
   imap_available: boolean;
   imap_presets: ImapPreset[];
+  microsoft_configured: boolean;
+  microsoft_missing: string[];
   mailbox: null | {
-    id: string; provider: 'google' | 'imap'; address: string; status: 'connected' | 'reconnect_needed' | 'disconnected'; sync_state: 'preview' | 'active'; paused: boolean;
+    id: string; provider: 'google' | 'imap' | 'microsoft'; address: string; status: 'connected' | 'reconnect_needed' | 'disconnected'; sync_state: 'preview' | 'active'; paused: boolean;
     window_start: string | null; last_sync_at: string | null; last_error: string | null; daily_cap: number; daily_count: number;
     send_allowed: boolean; send_paused: boolean; hourly_send_cap: number;
     imap_host: string | null; imap_port: number | null; imap_security: 'tls' | 'starttls' | null;
@@ -145,3 +149,84 @@ export interface ReviewItemData {
   to_enter: Array<{ path: string; label: string }>;
   closest: string | null;
 }
+
+export interface DepartmentInfo { department: string; label: string; short: string; owns: string; documents: string[]; next: string[]; workspace: string; stages: Array<{ key: string; label: string; hint: string; auto?: boolean }> }
+
+export interface JobItem {
+  id: string; reference: string; customer_name: string | null; customer_email: string | null; direction: string | null; mode: string | null;
+  origin_country: string | null; origin_port: string | null; destination_country: string | null; destination_port: string | null;
+  commodity: string | null; container_type: string | null; container_count: number | null; weight_kg: number | null; volume_cbm: number | null;
+  incoterm: string | null; ready_date: string | null; required_by: string | null;
+  current_department: string; stage: string; stage_label: string; status: string; source: 'manual' | 'email'; shipment_id: string | null;
+  access: 'work' | 'view'; created_at: string; updated_at: string;
+}
+export interface JobDetailData extends JobItem {
+  handoffs: Array<{ id: string; from_department: string; to_department: string; handed_by: string; note: string | null; created_at: string }>;
+  events: Array<{ id: string; department: string | null; kind: string; summary: string; actor: string; created_at: string }>;
+  can_hand_to: string[];
+  ready_to_hand_on: boolean;
+}
+
+export interface SalesMessage {
+  id: string; kind: 'rfq' | 'customer_quote' | 'booking_confirmation' | 'document_request' | 'arrival_notice' | 'delivery_request' | 'truck_request' | 'truck_booking' | 'invoice' | 'payment_reminder'; status: 'draft' | 'sending' | 'sent' | 'failed'; partner_name: string | null;
+  to_addrs: string[]; cc_addrs: string[]; subject: string; body: string; sent_at: string | null; replied_at: string | null; error: string | null; content_hash: string;
+}
+export interface SalesQuote {
+  id: string; partner_name: string; currency: string; unit_amount: number; unit: string; total_amount: number; converted: number | null; quote_currency: string;
+  transit_days: number | null; etd: string | null; valid_until: string | null; carrier: string | null; notes: string | null; eligible: boolean; reasons: string[]; flags: string[]; selected: boolean;
+}
+export interface SalesViewData {
+  stage: string; can_work: boolean; deadline: string | null;
+  settings: { default_margin_pct: number; rfq_wait_hours: number; quote_currency: string; quote_valid_days: number };
+  partners_on_route: string[]; messages: SalesMessage[]; quotes: SalesQuote[]; suggested_id: string | null; selected_id: string | null;
+  customer_quote: { id: string; version: number; currency: string; cost_amount: number; margin_pct: number; sell_amount: number; valid_until: string | null; status: string } | null;
+  mailbox: { connected: false } | { connected: true; id: string; address: string; provider: string; can_send: boolean };
+  sandbox: boolean;
+}
+export interface PartnerData {
+  id: string; name: string; kind: string; country: string | null; emails: string[]; notes: string | null; active: boolean;
+  lanes: Array<{ id: string; origin_country: string; origin_port: string | null; destination_country: string; destination_port: string | null; mode: string | null }>;
+}
+
+export interface FileSignalsData {
+  requiredKnown: boolean; received: number; total: number; missing: string[]; toReview: number; blocking: number; etd: string | null; eta: string | null;
+  problems: Array<{ id: string; title: string; severity: 'blocking' | 'warning' | 'info'; ownerRole: string; dueAt: string | null }>;
+  documents: Array<{ label: string; state: string }>;
+}
+export type FileViewData =
+  | { level: 'summary'; has_file: boolean; at_risk: boolean; risk_reasons: string[]; chases: { sent: number; open_draft: boolean }; missing: number; open_problems: number; received: number; total: number }
+  | { level: 'full'; shipment_id: string | null; can_work: boolean; at_risk: boolean; risk_reasons: string[]; chases: { sent: number; last_sent_at: string | null; last_replied_at: string | null; open_draft: boolean };
+      signals: FileSignalsData | null; messages: SalesMessage[]; mailbox: SalesViewData['mailbox']; sandbox: boolean };
+
+export interface CustomsViewData {
+  hs_code: string | null; hs_status: 'provisional' | 'confirmed' | null; hs_set_by: string | null; hs_flag: string | null; cargo_value: number | null; cargo_currency: string | null; commodity: string | null;
+  lookup: TariffLookupResult | { status: 'unavailable'; message: string } | null;
+  estimate: { percent: number; amount: number; currency: string; note: string } | null;
+  can_set: 'provisional' | 'confirmed' | null; can_flag: boolean;
+}
+
+export interface DeclarationViewData {
+  stage: string; can_work: boolean; worksheet: string | null;
+  declaration: { status: 'draft' | 'ready' | 'submitted' | 'inspection' | 'duty_paid' | 'released'; missing: string[]; warnings: string[]; declaration_no: string | null; inspection_note: string | null;
+    duty_amount: number | null; duty_currency: string | null; receipt_ref: string | null } | null;
+}
+
+export interface TransportViewData {
+  can_work: boolean; stage: string;
+  order: { status: 'planning' | 'haulier_requested' | 'compared' | 'booked' | 'appointment' | 'in_delivery' | 'delivered' | 'returned'; pickup_port: string | null; delivery_address: string | null; delivery_area: string | null;
+    contact_name: string | null; contact_phone: string | null; delivery_date: string | null; equipment: string | null; haulage_deadline: string | null; appointment_at: string | null; appointment_ref: string | null;
+    gate_pass_ref: string | null; delivered_at: string | null; pod_note: string | null; empty_depot: string | null; empty_return_by: string | null } | null;
+  quotes: Array<{ id: string; partner_name: string; currency: string; unit_amount: number; unit: string; total_amount: number; converted: number | null; quote_currency: string; eligible: boolean; reasons: string[]; notes: string | null; selected: boolean }>;
+  suggested_id: string | null; messages: SalesMessage[]; mailbox: SalesViewData['mailbox']; sandbox: boolean;
+}
+export interface HaulierData { id: string; name: string; emails: string[]; active: boolean; areas: Array<{ id: string; port: string; area: string | null; equipment: string | null }> }
+
+export interface AccountsViewData {
+  can_work: boolean; stage: string;
+  ledger: { currency: string; receivable: number | null; payable: number | null; profit: number | null; margin_pct: number | null; unconverted: string[];
+    charges: Array<{ id: string; kind: string; direction: 'receivable' | 'payable'; description: string; counterparty: string | null; amount: number; currency: string; supplier_invoice_ref: string | null; settled_at: string | null; settled_ref: string | null }> };
+  invoice: { invoice_no: string; status: 'draft' | 'issued' | 'paid' | 'void'; currency: string; total: number; due_date: string | null; paid_amount: number } | null;
+  payments: Array<{ amount: number; received_on: string; reference: string | null }>;
+  messages: SalesMessage[]; mailbox: SalesViewData['mailbox']; sandbox: boolean;
+}
+export interface ReceivableData { job_id: string; reference: string; customer_name: string | null; invoice_no: string; currency: string; total: number; paid_amount: number; outstanding: number; due_date: string | null; days_overdue: number }

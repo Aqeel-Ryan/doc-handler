@@ -1,0 +1,7 @@
+partner,email,kind,country,origin_country,origin_port,destination_country,destination_port,mode
+Han River Logistics,rates@hanriver.example,overseas_agent,KR,KR,Busan,QA,Hamad,LCL
+Seoul Express,rates@seoulexpress.example,overseas_agent,KR,KR,Busan,QA,,
+Pacific Cargo,quote@pacificcargo.example,overseas_agent,KR,KR,,QA,,
+Ningbo Star,sales@ningbostar.example,overseas_agent,CN,CN,Ningbo,QA,Hamad,FCL
+Shanghai Bridge,rates@shbridge.example,overseas_agent,CN,CN,Shanghai,QA,,
+Mundra Gulf Lines,ops@mundragulf.example,overseas_agent,IN,IN,Mundra,QA,Hamad,

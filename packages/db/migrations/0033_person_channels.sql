@@ -1,11 +1,10 @@
--- 0027: chat channels for the agent prototype (docs/AGENT-PROTOTYPE.md; D-46). Behind the agent_prototype setting.
+-- 0033 (was 0027 on agent-prototype, D-47): chat channels for the agent prototype (docs/AGENT-PROTOTYPE.md; D-46). Behind the agent_prototype setting.
 -- person_channel: a person's chat address. Only verified, opted-in rows are reachable: this table is the allowlist
 -- (staff only; no outside parties on WhatsApp in the prototype). 'whatsapp_sim' rows belong to the development simulator.
 -- channel_message: every message in and out, so the simulator can show the conversation and a webhook delivered twice
 -- is handled once (provider_message_id is unique per channel kind).
 -- channel_registry: lets an inbound webhook, which has no tenant, find the company a number belongs to. Like
 -- mailbox_registry it sits outside row-level security, so it holds no address: only a hash of it and the tenant id.
--- Renumber after outlook-connector's migrations when the branches merge (its 0026 to 0031 take these numbers).
 
 CREATE TABLE person_channel (
   id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),

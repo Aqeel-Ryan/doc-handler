@@ -1,0 +1,127 @@
+import { withoutTenant, withTenant } from '@marsa/db';
+import { attachmentsToText } from '@marsa/platform';
+import { replyDetector, type MailboxRow, type ParsedMail, type SyncHooks } from '@marsa/mail';
+import { queries, type Deps } from '@marsa/module-consistency';
+import { lookupTariffLine } from '@marsa/module-requirements';
+import { compareDueJobs, accountsTick, customsTick, handleInboundMail, operationsTick, tariffInfoOf, transportTick, type JsonReader } from '@marsa/module-workflow';
+
+/**
+ * The Sales automation in the worker. Two things, neither of which can send a message:
+ *   - every mail that arrives in a connected mailbox is offered to the Sales flow (an enquiry becomes a job; a partner's
+ *     price or a customer's answer is recorded; replies to what we sent are matched by their ids);
+ *   - on a timer, jobs whose wait for quotes is over are compared.
+ * It writes drafts and timeline entries only. A person presses Send (apps/api/test/no-auto-send.unit.test.ts proves it).
+ */
+
+/** Mail hooks: reply detection for findings (as before), then the Sales flow. A failure in Sales never stops mail from being read. */
+export function mailHooks(deps: Deps, reader: JsonReader | null, log: (m: string) => void = console.log): SyncHooks {
+  const replies = replyDetector(deps);
+  return {
+    async beforeIngest(tenantId: string, mb: MailboxRow, mail: ParsedMail, threadId: string | null) {
+      await replies.beforeIngest?.(tenantId, mb, mail, threadId);
+      try {
+        const out = await handleInboundMail(deps.db, tenantId, {
+          messageId: mail.messageId, from: mail.from, to: mail.to, subject: mail.subject, body: mail.bodyText, date: mail.date, inReplyTo: mail.inReplyTo, references: mail.references,
+          // Read only when needed: a partner's rate sheet (PDF, CSV, photo), or an enquiry form attached to a short email.
+          attachmentsText: () => attachmentsToText(deps.ocr, mail.attachments),
+        }, { reader, now: deps.now(), mailbox: { address: mb.address, userId: mb.user_id } });
+        if (out.kind === 'enquiry') log(`[sales] enquiry -> ${out.reference}: ${out.drafted} rate request(s) drafted${out.note ? ` (${out.note})` : ''}`);
+        else if (out.kind === 'partner_reply') log(`[sales] partner reply on job ${out.jobId}: ${out.result}${out.compared ? ', quotes compared' : ''}`);
+        else if (out.kind === 'customer_reply') log(`[sales] customer reply on job ${out.jobId}: ${out.reply ?? 'noted'}`);
+      } catch (e) {
+        log(`[sales] could not process a mail: ${(e as Error).message}`);
+      }
+    },
+  };
+}
+
+/** One pass over every company: compare the jobs whose deadline has passed. Returns how many were compared. */
+export async function compareDueEverywhere(deps: Deps, now = new Date()): Promise<number> {
+  const tenants = await withoutTenant(deps.db, async (tx) => (await tx.query(`SELECT tenant_id FROM tenant_directory`)).rows.map((r) => r.tenant_id as string));
+  let n = 0;
+  for (const t of tenants) n += (await compareDueJobs(deps.db, t, now)).length;
+  return n;
+}
+
+/**
+ * One pass over every company's Operations jobs: each shipment file is looked at once (missing documents, documents in order,
+ * vessel sailed, arrival near) and the job moves or a draft is written. Returns what was done, for the log. Drafts only.
+ */
+export async function operationsEverywhere(deps: Deps, now = new Date()): Promise<string[]> {
+  const tenants = await withoutTenant(deps.db, async (tx) => (await tx.query(`SELECT tenant_id FROM tenant_directory`)).rows.map((r) => r.tenant_id as string));
+  const out: string[] = [];
+  for (const t of tenants) {
+    const jobs = await withTenant(deps.db, t, async (tx) => (await tx.query(
+      `SELECT id, reference, shipment_id FROM job WHERE status = 'open' AND current_department = 'operations' AND shipment_id IS NOT NULL`)).rows as Array<{ id: string; reference: string; shipment_id: string }>);
+    for (const j of jobs) {
+      try {
+        const signals = await queries.fileSignals(deps.db, t, j.shipment_id, deps.rules);
+        if (!signals) continue;
+        const did = await withTenant(deps.db, t, (tx) => operationsTick(tx, j.id, signals, now));
+        if (did.length) out.push(`${j.reference}: ${did.join(', ')}`);
+      } catch (e) {
+        console.error(`[operations] could not check ${j.reference}: ${(e as Error).message}`);
+      }
+    }
+  }
+  return out;
+}
+
+/** The same for Customs jobs: the declaration worksheet is refreshed and checked, and the last free day watched. Prepares and warns; never files. */
+export async function customsEverywhere(deps: Deps, now = new Date()): Promise<string[]> {
+  const tenants = await withoutTenant(deps.db, async (tx) => (await tx.query(`SELECT tenant_id FROM tenant_directory`)).rows.map((r) => r.tenant_id as string));
+  const out: string[] = [];
+  for (const t of tenants) {
+    const jobs = await withTenant(deps.db, t, async (tx) => (await tx.query(
+      `SELECT id, reference, shipment_id, hs_code FROM job WHERE status = 'open' AND current_department = 'customs' AND shipment_id IS NOT NULL`)).rows as Array<{ id: string; reference: string; shipment_id: string; hs_code: string | null }>);
+    for (const j of jobs) {
+      try {
+        const signals = await queries.fileSignals(deps.db, t, j.shipment_id, deps.rules);
+        if (!signals) continue;
+        let tariff = null;
+        try { tariff = j.hs_code ? tariffInfoOf(lookupTariffLine(j.hs_code)) : null; } catch { /* the tariff file is not installed here */ }
+        const did = await withTenant(deps.db, t, (tx) => customsTick(tx, j.id, signals, tariff, now));
+        if (did.length) out.push(`${j.reference}: ${did.join(', ')}`);
+      } catch (e) {
+        console.error(`[customs] could not check ${j.reference}: ${(e as Error).message}`);
+      }
+    }
+  }
+  return out;
+}
+
+/** And Transport: ask for the delivery address, ask the hauliers, compare their prices, watch the appointment and the empty container's return. Drafts only. */
+export async function transportEverywhere(deps: Deps, now = new Date()): Promise<string[]> {
+  const tenants = await withoutTenant(deps.db, async (tx) => (await tx.query(`SELECT tenant_id FROM tenant_directory`)).rows.map((r) => r.tenant_id as string));
+  const out: string[] = [];
+  for (const t of tenants) {
+    const jobs = await withTenant(deps.db, t, async (tx) => (await tx.query(`SELECT id, reference FROM job WHERE status = 'open' AND current_department = 'transport'`)).rows as Array<{ id: string; reference: string }>);
+    for (const j of jobs) {
+      try {
+        const did = await withTenant(deps.db, t, (tx) => transportTick(tx, j.id, now));
+        if (did.length) out.push(`${j.reference}: ${did.join(', ')}`);
+      } catch (e) {
+        console.error(`[transport] could not check ${j.reference}: ${(e as Error).message}`);
+      }
+    }
+  }
+  return out;
+}
+
+/** And Accounts: draft the invoice from the ledger, watch it, draft payment reminders after the due date, and close a job that is paid and settled. Drafts only. */
+export async function accountsEverywhere(deps: Deps, now = new Date()): Promise<string[]> {
+  const tenants = await withoutTenant(deps.db, async (tx) => (await tx.query(`SELECT tenant_id FROM tenant_directory`)).rows.map((r) => r.tenant_id as string));
+  const out: string[] = [];
+  for (const t of tenants) {
+    const jobs = await withTenant(deps.db, t, async (tx) => (await tx.query(`SELECT id, reference FROM job WHERE status = 'open' AND current_department = 'accounts'`)).rows as Array<{ id: string; reference: string }>);
+    for (const j of jobs) {
+      try {
+        const did = await withTenant(deps.db, t, (tx) => accountsTick(tx, j.id, now));
+        if (did.length) out.push(`${j.reference}: ${did.join(', ')}`);
+      } catch (e) {
+        console.error(`[accounts] could not check ${j.reference}: ${(e as Error).message}`);
+      }
+    }
+  }
+  return out;
+}

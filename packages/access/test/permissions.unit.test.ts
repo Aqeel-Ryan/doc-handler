@@ -1,27 +1,32 @@
 import { describe, expect, it } from 'vitest';
-import { can, canRestoreDeleted, isCustomerRecipient, isSeniorTo, permissionsFor, rolesToNotify, ROLES, type Permission, type Principal, type Role } from '../src/index.ts';
+import { can, canRestoreDeleted, FILE_WORK_PERMISSIONS, mayDoFileWork, isCustomerRecipient, isSeniorTo, permissionsFor, rolesToNotify, ROLES, type Permission, type Principal, type Role } from '../src/index.ts';
 
 /**
  * The permission table from the build brief, copied here as text so the test is independent of the
- * MATRIX constant it checks. Columns: Owner | Manager | Documentation | Sales manager | Finance | Viewer.
+ * MATRIX constant it checks. Columns: Owner | Manager | Documentation | Sales manager | Finance | Viewer | Team member (staff).
  */
 const BRIEF = `
-shipment.view            | all | all | all | assigned only | all | all
-shipment.create          | yes | yes | yes | yes | no | no
-document.upload          | yes | yes | yes | yes | no | no
-finding.resolve          | yes | yes | yes | no | no | no
-message.draft            | yes | yes | yes | yes | no | no
-message.approve_send     | yes | yes | yes | yes (customer messages on shipments they are on) | no | no
-data.export              | yes | yes | no | no | yes | no
-audit.view               | yes | yes | no | no | no | yes
-settings.templates_rules | yes | templates only | no | no | no | no
-assignment.manage        | yes | yes | yes | add people only, on shipments they are on | no | no
-team.manage              | yes | no | no | no | no | no
-records.purge            | yes | no | no | no | no | no
-shipment.archive         | yes | yes | yes | no | no | no
-shipment.delete          | yes | yes | yes | yes | yes | yes
+shipment.view            | all | all | all | assigned only | all | all | all
+shipment.create          | yes | yes | yes | yes | no | no | yes
+document.upload          | yes | yes | yes | yes | no | no | yes
+finding.resolve          | yes | yes | yes | no | no | no | yes
+message.draft            | yes | yes | yes | yes | no | no | yes
+message.approve_send     | yes | yes | yes | yes (customer messages on shipments they are on) | no | no | yes
+data.export              | yes | yes | no | no | yes | no | no
+audit.view               | yes | yes | no | no | no | yes | no
+settings.templates_rules | yes | templates only | no | no | no | no | no
+assignment.manage        | yes | yes | yes | add people only, on shipments they are on | no | no | yes
+team.manage              | yes | no | no | no | no | no | no
+records.purge            | yes | no | no | no | no | no | no
+shipment.archive         | yes | yes | yes | no | no | no | no
+shipment.delete          | yes | yes | yes | yes | yes | yes | yes
+job.view                 | yes | yes | yes | yes | yes | yes | yes
+job.create               | yes | yes | yes | yes | no | no | yes
+job.work                 | yes | yes | yes | yes | no | no | yes
+job.handoff              | yes | yes | yes | yes | no | no | yes
+partner.manage           | yes | yes | no | yes | no | no | yes
 `;
-const COLS: Role[] = ['owner', 'manager', 'documentation', 'sales_manager', 'finance', 'viewer'];
+const COLS: Role[] = ['owner', 'manager', 'documentation', 'sales_manager', 'finance', 'viewer', 'staff'];
 const rows = BRIEF.trim().split('\n').map((l) => l.split('|').map((c) => c.trim()));
 const user = (role: Role): Principal => ({ kind: 'user', userId: 'u', tenantId: 't', role });
 
@@ -56,8 +61,9 @@ describe('can() matches the brief table, cell by cell', () => {
   });
 
   it('the table covers every role and permission (amounts.view is defined but unenforced)', () => {
-    expect(rows.map((r) => r[0]).sort()).toEqual(['assignment.manage', 'audit.view', 'data.export', 'document.upload', 'finding.resolve', 'message.approve_send',
-      'message.draft', 'records.purge', 'settings.templates_rules', 'shipment.archive', 'shipment.create', 'shipment.delete', 'shipment.view', 'team.manage']);
+    expect(rows.map((r) => r[0]).sort()).toEqual(['assignment.manage', 'audit.view', 'data.export', 'document.upload', 'finding.resolve', 'job.create', 'job.handoff', 'job.view', 'job.work',
+      'message.approve_send', 'message.draft', 'partner.manage', 'records.purge', 'settings.templates_rules', 'shipment.archive', 'shipment.create', 'shipment.delete',
+      'shipment.view', 'team.manage']);
     expect(ROLES).toEqual(COLS);
     for (const r of ROLES) expect(can(user(r), 'amounts.view')).toBe(true);
   });
@@ -81,7 +87,7 @@ describe('can() matches the brief table, cell by cell', () => {
   // Deleting is the one change any person may make (with a written reason; seniors are told). Nothing else.
   it('finance and viewer get no changing permission except deleting a shipment they can see', () => {
     for (const r of ['finance', 'viewer'] as const) {
-      expect(permissionsFor(user(r)).filter((p) => !['shipment.view', 'amounts.view', 'data.export', 'audit.view', 'shipment.delete'].includes(p))).toEqual([]);
+      expect(permissionsFor(user(r)).filter((p) => !['shipment.view', 'amounts.view', 'data.export', 'audit.view', 'shipment.delete', 'job.view'].includes(p))).toEqual([]);
     }
   });
 
@@ -122,5 +128,15 @@ describe('deletion hierarchy', () => {
     expect(canRestoreDeleted({ userId: 'o', role: 'owner' }, del('manager'))).toBe(true);
     expect(canRestoreDeleted({ userId: 'o2', role: 'owner' }, del('owner'))).toBe(true);
     expect(canRestoreDeleted({ userId: 'x', role: 'documentation' }, del('finance'))).toBe(false);
+  });
+});
+
+describe('shipment-file work belongs to Operations and Customs', () => {
+  const staff = (department: string | null): Principal => ({ kind: 'user', userId: 'u', tenantId: 't', role: 'staff', department });
+  it('a team member does it only in those two departments; every other role is unchanged', () => {
+    for (const d of ['operations', 'customs']) expect(mayDoFileWork(staff(d))).toBe(true);
+    for (const d of ['sales', 'transport', 'accounts', null]) expect(mayDoFileWork(staff(d))).toBe(false);
+    for (const r of ROLES.filter((x) => x !== 'staff')) expect(mayDoFileWork({ kind: 'user', userId: 'u', tenantId: 't', role: r, department: 'sales' })).toBe(true);
+    expect(FILE_WORK_PERMISSIONS).toContain('finding.resolve');
   });
 });

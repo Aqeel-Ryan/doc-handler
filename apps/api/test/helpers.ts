@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
-import { createUser, type Role } from '@marsa/access';
+import { createUser, type Department, type Role } from '@marsa/access';
 import { createPool, withTenant, type Db } from '@marsa/db';
 import { seedReferenceData } from '@marsa/kernel';
 import { handleJob, InlineQueue, loadRules, RULES_DIR, type Deps } from '@marsa/module-consistency';
@@ -23,9 +23,9 @@ export async function newTenant(db: Db, name = 'API Test'): Promise<string> {
   return id;
 }
 
-export async function newUser(db: Db, tenantId: string, role: Role, opts: { scope?: 'all' | 'assigned'; verified?: boolean; email?: string } = {}) {
+export async function newUser(db: Db, tenantId: string, role: Role, opts: { scope?: 'all' | 'assigned'; verified?: boolean; email?: string; department?: Department } = {}) {
   const email = opts.email ?? `${role}.${randomUUID().slice(0, 8)}@test.local`;
-  const id = await withTenant(db, tenantId, (tx) => createUser(tx, { email, displayName: `${role} user`, role, password: PASSWORD, scope: opts.scope, verified: opts.verified }, 'system:test'));
+  const id = await withTenant(db, tenantId, (tx) => createUser(tx, { email, displayName: `${role} user`, role, password: PASSWORD, scope: opts.scope, verified: opts.verified, department: opts.department }, 'system:test'));
   return { id, email };
 }
 

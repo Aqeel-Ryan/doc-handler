@@ -6,11 +6,12 @@ import { api, lang, me as getMe } from '@/lib/api';
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const l = await lang();
   const me = await getMe();
-  let counts = { today: 0, review: 0, alerts: 0 };
+  let counts = { today: 0, review: 0, alerts: 0, jobs: 0 };
   try {
     const c = await api<{ today: number; review: number }>('/home/counts');
     const a = await api<{ unread: number }>('/alerts/count').catch(() => ({ unread: 0 }));
-    counts = { ...c, alerts: a.unread };
+    const j = await api<Record<string, number>>('/jobs/counts').catch(() => ({}) as Record<string, number>);
+    counts = { ...c, alerts: a.unread, jobs: Object.values(j).reduce((x, y) => x + y, 0) };
   } catch {
     /* API down: render the shell anyway */
   }

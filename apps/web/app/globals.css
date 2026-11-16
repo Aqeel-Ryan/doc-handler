@@ -470,7 +470,7 @@ form.inline input, form.inline select { border: 1px solid var(--border-input); b
 .upload-msg { font-size: 15px; display: grid; gap: 4px; }
 
 /* ── auth pages ── */
-.auth-shell { display: grid; grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); min-block-size: 100vh; }
+.auth-shell { display: grid; min-block-size: 100vh; }
 .auth-aside { background: var(--ink); color: #fff; padding: 36px 32px; display: grid; align-content: start; gap: 24px; }
 .auth-aside h1 { font-size: 30px; }
 .auth-aside p { color: #C9D3D6; margin: 0; }
@@ -481,11 +481,14 @@ form.inline input, form.inline select { border: 1px solid var(--border-input); b
 .auth-points b { display: block; }
 .auth-points span { color: #C9D3D6; font-size: 14px; }
 .auth-points .icon-disc { inline-size: 36px; block-size: 36px; background: rgba(255,255,255,.1); color: #fff; }
-.auth-main { padding: 40px 32px; display: flex; gap: 24px; align-items: flex-start; flex-wrap: wrap; }
+.auth-main { padding: 40px 32px; display: flex; flex-direction: column; gap: 28px; align-items: center; justify-content: center; }
+.auth-brand { display: grid; gap: 10px; justify-items: center; text-align: center; }
+.auth-brand .brand-row { padding: 0; font-size: 34px; gap: 12px; }
+.auth-tagline { margin: 0; color: var(--ink-secondary); font-size: 17px; }
 .auth-card { inline-size: min(100%, 360px); padding: 28px; display: grid; gap: 18px; }
 .eyebrow { font-size: 13px; font-weight: 700; letter-spacing: .8px; text-transform: uppercase; color: var(--ink-secondary); }
 .role-box { background: var(--accent-12); border-radius: var(--r-button); padding: 14px 16px; display: grid; gap: 4px; }
-@media (max-width: 800px) { .auth-shell { grid-template-columns: 1fr; } .auth-main { padding: 20px 16px; } }
+@media (max-width: 800px) { .auth-main { padding: 20px 16px; } }
 
 /* ── guided first shipment ── */
 .guided { display: grid; grid-template-columns: 220px minmax(0, 1fr) 280px; gap: 28px; align-items: start; }
@@ -772,3 +775,17 @@ details.summary:not([open]) > summary.summary-head { border-block-end: 0; }
 
 /* Important field marker in review */
 .frow .label .req { color: var(--danger); font-weight: 700; margin-inline-start: -2px; }
+
+/* Jobs: the steps of a department and the timeline. Same tokens as the rest. */
+.job-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.job-steps li { display: flex; gap: 12px; align-items: center; color: var(--ink-secondary); }
+.job-step-dot { inline-size: 28px; block-size: 28px; border-radius: 50%; display: inline-grid; place-items: center; background: var(--chip-bg); color: var(--ink); font-size: 14px; font-weight: 700; flex: none; }
+.job-steps li.done .job-step-dot { background: var(--ok-bg); color: var(--ok-text); }
+.job-steps li.now { color: var(--ink); }
+.job-steps li.now .job-step-dot { background: var(--accent); color: #fff; }
+.job-timeline { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.job-timeline li { padding-inline-start: 14px; border-inline-start: 3px solid var(--hairline); }
+.job-timeline li.auto { border-inline-start-color: var(--accent); }
+.job-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px 24px; margin: 0; }
+.job-facts dt { font-size: 13px; color: var(--ink-secondary); font-weight: 600; }
+.job-facts dd { margin: 2px 0 0; font-size: 16px; }

@@ -1,9 +1,8 @@
--- 0026: agent prototype, surfaces first (docs/AGENT-PROTOTYPE.md; D-34 to D-41). Behind a company setting, OFF by default.
+-- 0032 (was 0026 on agent-prototype; renumbered after outlook-connector's 0026 to 0031 at the merge, D-47): agent prototype, surfaces first (docs/AGENT-PROTOTYPE.md; D-34 to D-41). Behind a company setting, OFF by default.
 -- agent_case: one per shipment that the case agent looks after (owner = the shipment's creator, D-38).
 -- agent_decision: a decision card waiting for a person: what happened, two or three options, the recommended one,
 -- the evidence and an expiry. A send option is bound to the draft's content hash (D-35). Cards are never deleted;
 -- they end as chosen, expired or withdrawn. Every change is audited by the code that makes it.
--- Numbered after outlook-connector's 0025_microsoft_mailbox.sql (D-34).
 ALTER TABLE company_setting ADD COLUMN agent_prototype boolean NOT NULL DEFAULT false;
 
 CREATE TABLE agent_case (

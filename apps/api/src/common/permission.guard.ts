@@ -1,6 +1,6 @@
 import { CanActivate, ExecutionContext, ForbiddenException, Inject, Injectable, SetMetadata } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { can, MATRIX, type Permission, type Principal, type Resource } from '@marsa/access';
+import { can, FILE_WORK_PERMISSIONS, MATRIX, mayDoFileWork, type Permission, type Principal, type Resource } from '@marsa/access';
 import { withTenant } from '@marsa/db';
 import { audit } from '@marsa/kernel';
 import type { Deps } from '@marsa/module-consistency';
@@ -54,7 +54,9 @@ export class PermissionGuard implements CanActivate {
       await recordDenial(this.deps, req, 'undeclared');
       throw new ForbiddenException('This action is not available.');
     }
-    if (need.some((perm) => mayEver(req.principal, perm))) return true;
+    // Documents, problems and follow-up are the shipment file's work: a team member does them only in Operations or Customs.
+    const allowed = need.filter((perm) => mayEver(req.principal, perm) && (mayDoFileWork(req.principal) || !FILE_WORK_PERMISSIONS.includes(perm)));
+    if (allowed.length) return true;
     await recordDenial(this.deps, req, need.join('|'));
     throw new ForbiddenException('Your role does not allow this.');
   }

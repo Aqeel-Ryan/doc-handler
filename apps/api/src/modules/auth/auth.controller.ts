@@ -1,9 +1,9 @@
-import { Body, Controller, Get, HttpCode, HttpException, Inject, NotFoundException, Param, Post, Req, Res, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, HttpException, Inject, NotFoundException, Param, Post, Req, Res, UnauthorizedException } from '@nestjs/common';
 import type { Response } from 'express';
 import { z } from 'zod';
 import {
-  acceptInvite, changePassword, devResetAllowed, devResetPassword, inviteInfo, permissionsFor, ROLE_DESCRIPTION, ROLE_LABEL,
-  setOnboardingDone, signIn, signOut, signOutEverywhere,
+  acceptInvite, changePassword, DEPARTMENT_INFO, devResetAllowed, devResetPassword, inviteInfo, permissionsFor, registerCompany, ROLE_DESCRIPTION, ROLE_LABEL,
+  setOnboardingDone, signIn, signOut, signOutEverywhere, visibleDepartments,
 } from '@marsa/access';
 import { withTenant } from '@marsa/db';
 import { audit } from '@marsa/kernel';
@@ -12,6 +12,13 @@ import { clearSessionCookies, DEPS, RateLimiter, setSessionCookies, type AuthedR
 import { authHttpError, parse as parseBody } from '../../common/http.ts';
 import { AnyUser } from '../../common/permission.guard.ts';
 
+const Register = z.object({
+  company_name: z.string().trim().min(2).max(120),
+  country: z.string().trim().length(2),
+  owner_name: z.string().trim().min(1).max(120),
+  email: z.string().trim().max(200),
+  password: z.string().max(200),
+}).strict();
 const SignIn = z.object({ email: z.string().max(200), password: z.string().max(200) }).strict();
 const AcceptInvite = z.object({ display_name: z.string().trim().min(1).max(120), password: z.string().max(200) }).strict();
 const ChangePassword = z.object({ current: z.string().max(200), next: z.string().max(200) }).strict();
@@ -24,6 +31,9 @@ const parse = <T extends z.ZodTypeAny>(schema: T, body: unknown): z.infer<T> => 
 
 const signInLimit = new RateLimiter(20, 10 * 60_000);
 const resetLimit = new RateLimiter(10, 10 * 60_000);
+// Sign-ups per client address per hour (REGISTER_LIMIT_PER_HOUR, default 5). Created on first use so a test can raise it.
+let registerLimiter: RateLimiter | null = null;
+const registerLimit = () => (registerLimiter ??= new RateLimiter(Number(process.env.REGISTER_LIMIT_PER_HOUR ?? 5), 60 * 60_000));
 const meta = (req: AuthedRequest) => ({ ip: req.ip ?? null, userAgent: String(req.headers['user-agent'] ?? '') });
 
 @Controller('auth')
@@ -47,6 +57,23 @@ export class AuthController {
       setSessionCookies(res, s);
       return { ok: true };
     } catch (e) {
+      authHttpError(e);
+    }
+  }
+
+  /** Public: a company registers itself. Creates the company and its first Owner and signs them in. */
+  @Post('register')
+  @HttpCode(200)
+  async register(@Req() req: AuthedRequest, @Res({ passthrough: true }) res: Response, @Body() body: unknown) {
+    if (!registerLimit().allow(`ip:${req.ip}`)) throw new HttpException('Too many sign-ups from here. Try again later.', 429);
+    const b = parse(Register, body);
+    try {
+      const s = await registerCompany(this.deps.db, { companyName: b.company_name, country: b.country, ownerName: b.owner_name, email: b.email, password: b.password }, { ...meta(req), now: this.deps.now() });
+      setSessionCookies(res, s);
+      return { ok: true };
+    } catch (e) {
+      // Two sign-ups with the same email at the same moment: the database's unique key decides.
+      if ((e as { code?: string }).code === '23505') throw new BadRequestException('Someone already uses that email.');
       authHttpError(e);
     }
   }
@@ -118,7 +145,10 @@ export class AuthController {
   async invite(@Param('token') token: string) {
     try {
       const i = await inviteInfo(this.deps.db, token, this.deps.now());
-      return { email: i.email, role: i.role, role_label: ROLE_LABEL[i.role], role_description: ROLE_DESCRIPTION[i.role], tenant: i.tenantName };
+      return {
+        email: i.email, role: i.role, role_label: ROLE_LABEL[i.role], role_description: ROLE_DESCRIPTION[i.role], tenant: i.tenantName,
+        department: i.department, department_label: i.department ? DEPARTMENT_INFO[i.department].label : null, department_owns: i.department ? DEPARTMENT_INFO[i.department].owns : null,
+      };
     } catch (e) {
       authHttpError(e);
     }
@@ -163,12 +193,13 @@ export async function meFor(deps: Deps, req: AuthedRequest) {
   const s = req.session;
   return {
     user: s ? {
-      id: s.userId, email: s.email, display_name: s.displayName, role: s.role, shipment_scope: s.scope,
+      id: s.userId, email: s.email, display_name: s.displayName, role: s.role, department: s.department, shipment_scope: s.scope,
       onboarding_done_at: s.onboardingDoneAt, email_verified_at: s.emailVerifiedAt,
       timezone: s.timezone, tour_hidden_at: s.tourHiddenAt,
     } : null,
     service: req.service?.name ?? null,
     tenant: tenant.tenant,
+    departments: s ? visibleDepartments({ role: s.role, department: s.department }) : [],
     permissions: permissionsFor(req.principal),
     settings_scope: s?.role === 'owner' ? 'all' : s?.role === 'manager' ? 'templates' : null,
     sandbox: tenant.sandbox,

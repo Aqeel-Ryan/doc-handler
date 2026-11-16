@@ -1,7 +1,7 @@
 import { Body, ConflictException, Controller, Get, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Req } from '@nestjs/common';
 import { z } from 'zod';
 import {
-  AuthError, createInvite, createServiceAccount, listTeam, MATRIX, PERMISSIONS, revokeInvite, revokeServiceAccount, ROLE_DESCRIPTION, ROLE_LABEL, ROLES,
+  AuthError, createInvite, DEPARTMENT_INFO, DEPARTMENTS, createServiceAccount, listTeam, MATRIX, PERMISSIONS, revokeInvite, revokeServiceAccount, ROLE_DESCRIPTION, ROLE_LABEL, ROLES,
   rotateServiceToken, SERVICE_GRANTABLE, updateUser,
 } from '@marsa/access';
 import { withTenant } from '@marsa/db';
@@ -10,9 +10,10 @@ import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { authHttpError, messagesOnly, parse } from '../../common/http.ts';
 import { Need } from '../../common/permission.guard.ts';
 
-const Invite = z.object({ email: z.string().trim().max(200), role: z.enum(ROLES) }).strict();
+const Invite = z.object({ email: z.string().trim().max(200), role: z.enum(ROLES), department: z.enum(DEPARTMENTS).nullable().optional() }).strict();
 const UserPatch = z.object({
   role: z.enum(ROLES).optional(),
+  department: z.enum(DEPARTMENTS).nullable().optional(),
   shipment_scope: z.enum(['all', 'assigned']).optional(),
   status: z.enum(['active', 'deactivated']).optional(),
 }).strict();
@@ -31,6 +32,7 @@ export class TeamController {
   async team(@Req() req: AuthedRequest) {
     return {
       ...(await withTenant(this.deps.db, req.tenantId, listTeam)),
+      departments: DEPARTMENTS.map((d) => ({ department: d, label: DEPARTMENT_INFO[d].label, owns: DEPARTMENT_INFO[d].owns })),
       roles: ROLES.map((r) => ({ role: r, label: ROLE_LABEL[r], description: ROLE_DESCRIPTION[r] })),
       matrix: PERMISSIONS.filter((p) => p !== 'amounts.view').map((p) => ({ permission: p, grants: MATRIX[p] })),
       service_permissions: SERVICE_GRANTABLE,
@@ -42,8 +44,8 @@ export class TeamController {
   async invite(@Req() req: AuthedRequest, @Body() body: unknown) {
     const b = parse(Invite, body, messagesOnly);
     try {
-      const r = await withTenant(this.deps.db, req.tenantId, (tx) => createInvite(tx, b.email, b.role, req.actor, this.deps.now()));
-      return { token: r.token, expires_at: r.expiresAt, role: b.role, email: b.email.toLowerCase() };
+      const r = await withTenant(this.deps.db, req.tenantId, (tx) => createInvite(tx, b.email, b.role, req.actor, this.deps.now(), b.department ?? null));
+      return { token: r.token, expires_at: r.expiresAt, role: b.role, department: b.department ?? null, email: b.email.toLowerCase() };
     } catch (e) {
       authHttpError(e);
     }

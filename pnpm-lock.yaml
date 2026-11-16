@@ -68,6 +68,9 @@ importers:
       '@marsa/module-tracking':
         specifier: workspace:*
         version: link:../../packages/module-tracking
+      '@marsa/module-workflow':
+        specifier: workspace:*
+        version: link:../../packages/module-workflow
       '@marsa/platform':
         specifier: workspace:*
         version: link:../../packages/platform
@@ -151,6 +154,12 @@ importers:
       '@marsa/module-consistency':
         specifier: workspace:*
         version: link:../../packages/module-consistency
+      '@marsa/module-requirements':
+        specifier: workspace:*
+        version: link:../../packages/module-requirements
+      '@marsa/module-workflow':
+        specifier: workspace:*
+        version: link:../../packages/module-workflow
       '@marsa/platform':
         specifier: workspace:*
         version: link:../../packages/platform
@@ -330,6 +339,25 @@ importers:
         specifier: 8.11.10
         version: 8.11.10
 
+  packages/module-workflow:
+    dependencies:
+      '@marsa/access':
+        specifier: workspace:*
+        version: link:../access
+      '@marsa/db':
+        specifier: workspace:*
+        version: link:../db
+      '@marsa/kernel':
+        specifier: workspace:*
+        version: link:../kernel
+      zod:
+        specifier: 3.24.1
+        version: 3.24.1
+    devDependencies:
+      '@types/pg':
+        specifier: 8.11.10
+        version: 8.11.10
+
   packages/platform:
     dependencies:
       '@anthropic-ai/sdk':
@@ -377,6 +405,9 @@ importers:
       '@marsa/module-consistency':
         specifier: workspace:*
         version: link:../../packages/module-consistency
+      '@marsa/module-workflow':
+        specifier: workspace:*
+        version: link:../../packages/module-workflow
       '@marsa/platform':
         specifier: workspace:*
         version: link:../../packages/platform

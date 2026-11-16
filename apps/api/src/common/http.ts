@@ -4,6 +4,7 @@ import {
 } from '@nestjs/common';
 import type { z } from 'zod';
 import { AuthError } from '@marsa/access';
+import { WorkflowError } from '@marsa/module-workflow';
 import { JobError, PairingError, ReplacementError, ReviewError, SettingsError, ShipmentError, UploadRejected } from '@marsa/module-consistency';
 
 type Issues = z.ZodIssue[];
@@ -48,6 +49,17 @@ export function authHttpError(e: unknown): never {
     if (e.code === 'not_found') throw new NotFoundException(e.message);
     if (e.code === 'expired' || e.code === 'used') throw new HttpException(e.message, 410);
     if (e.code === 'forbidden' || e.code === 'last_owner') throw new ForbiddenException(e.message);
+  }
+  throw e;
+}
+
+/** Job and hand-off errors from @marsa/module-workflow as HTTP errors. Anything else is rethrown. */
+export function workflowHttpError(e: unknown): never {
+  if (e instanceof WorkflowError) {
+    if (e.code === 'not_found') throw new NotFoundException(e.message);
+    if (e.code === 'forbidden') throw new ForbiddenException(e.message);
+    if (e.code === 'conflict') throw new ConflictException(e.message);
+    throw new BadRequestException(e.message);
   }
   throw e;
 }

@@ -1,0 +1,91 @@
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { api, me as getMe, t } from '@/lib/api';
+import { worksShipmentFiles } from '@/lib/roles';
+import type { AccountsViewData, CustomsViewData, DeclarationViewData, DepartmentInfo, TransportViewData, FileViewData, JobDetailData, SalesViewData } from '@/lib/types';
+import { fmtDay, fmtInZone } from '@/lib/format';
+import { CustomsPanel, DeclarationPanel, FilePanel } from '@/components/features/jobs/DepartmentPanels';
+import { JobActions } from '@/components/features/jobs/JobActions';
+import { JobForm } from '@/components/features/jobs/JobForm';
+import { JobStepper } from '@/components/features/jobs/JobParts';
+import { AccountsPanel } from '@/components/features/jobs/AccountsPanel';
+import { TransportPanel } from '@/components/features/jobs/TransportPanel';
+import { SalesPanel } from '@/components/features/jobs/SalesPanel';
+import { Card, Details, StatusPill } from '@/components/ui';
+
+const place = (country: string | null, port: string | null) => [port, country].filter(Boolean).join(', ') || '—';
+
+export default async function JobPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const [job, catalogue] = await Promise.all([
+    api<JobDetailData>(`/jobs/${id}`).catch((e: { status?: number }) => { if (e.status === 404) notFound(); throw e; }),
+    api<DepartmentInfo[]>('/departments'),
+  ]);
+  // Prices and margins are Sales' alone: the API answers 404 to anyone outside Sales, so the panel simply is not there.
+  const sales = await api<SalesViewData>(`/jobs/${id}/sales`).catch(() => null);
+  // The shipment file (Operations, Customs; a summary for Sales) and the HS code / duty (whoever can see the job) come from the departments that own them.
+  const [file, customs, declaration, transport, accounts, d] = await Promise.all([
+    api<FileViewData>(`/jobs/${id}/file`).catch(() => null),
+    api<CustomsViewData>(`/jobs/${id}/customs`).catch(() => null),
+    api<DeclarationViewData>(`/jobs/${id}/declaration`).catch(() => null),
+    api<TransportViewData>(`/jobs/${id}/transport`).catch(() => null),
+    api<AccountsViewData>(`/jobs/${id}/accounts`).catch(() => null),
+    t(),
+  ]);
+  const me = await getMe();
+  const info = catalogue.find((c) => c.department === job.current_department)!;
+  const dept = (d: string | null) => catalogue.find((c) => c.department === d)?.short ?? d ?? '';
+  return (
+    <>
+      <div className="page-head">
+        <h1>{job.reference}</h1>
+        <StatusPill tone={job.access === 'view' ? 'neutral' : 'need'}>{dept(job.current_department)} · {job.stage_label}</StatusPill>
+        {job.shipment_id && worksShipmentFiles(me) && <Link className="button" style={{ marginInlineStart: 'auto' }} href={`/shipments/${job.shipment_id}`}>Open the shipment file</Link>}
+      </div>
+      <div className="grid-2">
+        <div className="stack">
+          {sales && <SalesPanel jobId={job.id} v={sales} />}
+          {declaration && (declaration.declaration || job.current_department === 'customs') && <DeclarationPanel jobId={job.id} v={declaration} />}
+          {accounts && (accounts.ledger.charges.length > 0 || job.current_department === 'accounts') && <AccountsPanel jobId={job.id} v={accounts} />}
+          {transport && (transport.order || job.current_department === 'transport') && <TransportPanel jobId={job.id} v={transport} />}
+          {file && <FilePanel jobId={job.id} f={file} />}
+          {customs && (customs.hs_code || customs.hs_flag || customs.can_set || customs.can_flag || ['customs', 'accounts'].includes(job.current_department)) && <CustomsPanel jobId={job.id} c={customs} d={d} />}
+          <Card className="card-pad">
+            <h2 className="card-title" style={{ marginBlockEnd: 12 }}>{job.customer_name ?? 'Customer not read yet'}</h2>
+            <dl className="job-facts">
+              <div><dt>Route</dt><dd>{place(job.origin_country, job.origin_port)} → {place(job.destination_country, job.destination_port)}</dd></div>
+              <div><dt>Load</dt><dd>{job.mode ?? '—'}{job.direction ? ` · ${job.direction}` : ''}</dd></div>
+              <div><dt>Cargo</dt><dd>{job.commodity ?? '—'}</dd></div>
+              <div><dt>Containers</dt><dd>{job.container_count ? `${job.container_count} × ${job.container_type ?? 'container'}` : '—'}</dd></div>
+              <div><dt>Weight / volume</dt><dd>{job.weight_kg ? `${job.weight_kg} kg` : '—'} · {job.volume_cbm ? `${job.volume_cbm} cbm` : '—'}</dd></div>
+              <div><dt>Incoterm</dt><dd>{job.incoterm ?? '—'}</dd></div>
+              <div><dt>Cargo ready</dt><dd>{job.ready_date ? fmtDay(job.ready_date) : '—'}</dd></div>
+              <div><dt>Needed by</dt><dd>{job.required_by ? fmtDay(job.required_by) : '—'}</dd></div>
+              <div><dt>Customer email</dt><dd>{job.customer_email ?? '—'}</dd></div>
+            </dl>
+            {job.access === 'work' && <div style={{ marginBlockStart: 16 }}><Details label="Edit details"><JobForm job={job} /></Details></div>}
+          </Card>
+          <Card className="card-pad">
+            <h2 className="card-title" style={{ marginBlockEnd: 12 }}>What happened</h2>
+            <ol className="job-timeline">
+              {[...job.events].reverse().map((e) => (
+                <li key={e.id} className={e.actor.startsWith('service:') ? 'auto' : ''}>
+                  <div>{e.summary}</div>
+                  <div className="small muted">{e.actor.startsWith('service:') ? 'Automatic' : 'By a person'}{e.department ? ` · ${dept(e.department)}` : ''} · {fmtInZone(e.created_at)}</div>
+                </li>
+              ))}
+            </ol>
+          </Card>
+        </div>
+        <div className="stack">
+          <Card className="card-pad">
+            <h2 className="card-title" style={{ marginBlockEnd: 4 }}>{info.label}</h2>
+            <p className="secondary" style={{ margin: '0 0 14px' }}>{info.stages.find((s) => s.key === job.stage)?.hint}</p>
+            <JobStepper info={info} stage={job.stage} />
+          </Card>
+          <Card className="card-pad"><JobActions job={job} catalogue={catalogue} /></Card>
+        </div>
+      </div>
+    </>
+  );
+}

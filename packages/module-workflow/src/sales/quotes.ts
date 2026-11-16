@@ -1,0 +1,228 @@
+import { z } from 'zod';
+import type { JsonReader } from './ports.ts';
+import { parseAmount, parseLooseDate, round2 } from './text.ts';
+
+/**
+ * Reading a partner's reply to a rate request, and comparing the replies.
+ * The reading (model or rules) is separate from the comparison, which is plain arithmetic and is tested to the cent.
+ */
+
+export type QuoteUnit = 'per_container' | 'per_cbm' | 'lump_sum';
+
+export interface ReadQuote {
+  kind: 'quote';
+  currency: string; unit_amount: number; unit: QuoteUnit; transit_days: number | null; etd: string | null; valid_until: string | null;
+  carrier: string | null; notes: string | null; confidence: 'certain' | 'likely' | 'unsure'; read_by: string;
+}
+export interface ReadDecline { kind: 'declined'; reason: string | null; read_by: string }
+
+const nullable = <T extends z.ZodTypeAny>(t: T) => t.nullable().optional();
+const QuoteZ = z.object({
+  outcome: z.enum(['quote', 'declined', 'other']),
+  currency: nullable(z.string().length(3)),
+  unit_amount: nullable(z.number().positive()),
+  unit: nullable(z.enum(['per_container', 'per_cbm', 'lump_sum'])),
+  transit_days: nullable(z.number().int().positive().max(200)),
+  etd: nullable(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)),
+  valid_until: nullable(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)),
+  carrier: nullable(z.string().max(120)),
+  notes: nullable(z.string().max(500)),
+  confidence: z.enum(['certain', 'likely', 'unsure']),
+}).strict();
+
+const field = (type: unknown) => ({ anyOf: [type, { type: 'null' }] });
+export const QUOTE_SCHEMA = {
+  type: 'object',
+  properties: {
+    outcome: { type: 'string', enum: ['quote', 'declined', 'other'], description: 'quote: gives a price. declined: cannot offer (no space, no service). other: anything else (a question, an acknowledgement, an out-of-office)' },
+    currency: field({ type: 'string', description: 'ISO 4217, e.g. USD' }),
+    unit_amount: field({ type: 'number', description: 'the price as quoted: per container, per cbm, or a lump sum for the whole shipment' }),
+    unit: field({ type: 'string', enum: ['per_container', 'per_cbm', 'lump_sum'] }),
+    transit_days: field({ type: 'integer' }),
+    etd: field({ type: 'string', description: 'earliest sailing date, YYYY-MM-DD' }),
+    valid_until: field({ type: 'string', description: 'date the rate is valid until, YYYY-MM-DD' }),
+    carrier: field({ type: 'string' }),
+    notes: field({ type: 'string', description: 'conditions that change the price: surcharges not included, free time, validity, subject-to clauses' }),
+    confidence: { type: 'string', enum: ['certain', 'likely', 'unsure'] },
+  },
+  required: ['outcome', 'currency', 'unit_amount', 'unit', 'transit_days', 'etd', 'valid_until', 'carrier', 'notes', 'confidence'],
+  additionalProperties: false,
+};
+
+const INSTRUCTIONS = `You read a freight partner's email replying to a request for a rate. Decide if it gives a price, declines, or is something else.
+Copy only what the email says; use null for anything not stated. Report the price exactly as quoted (per container, per cbm, or one lump sum) and do not multiply it yourself. Currency is the ISO code.
+Dates are YYYY-MM-DD; a day and month with no year means the next time that date comes. If the reply gives several prices (several options), report the cheapest all-in one and mention the others in notes.`;
+
+const DECLINE = /\b(unable to (?:offer|quote|assist|support)|cannot (?:offer|quote|assist|support)|can'?t (?:offer|quote)|not able to (?:offer|quote)|no (?:space|capacity|service|equipment)|fully booked|regret to|do not (?:cover|serve|handle) this)\b/i;
+const CURRENCIES = ['USD', 'EUR', 'GBP', 'AED', 'QAR', 'SAR', 'KWD', 'BHD', 'OMR', 'INR', 'CNY', 'SGD', 'JPY', 'KRW'];
+
+/** Reads a reply: the model first (when set up), then rules. Null when the mail is neither a quote nor a refusal. */
+export interface QuoteHint { container_type: string | null; mode: string | null }
+
+/**
+ * `attachments` is the text of what the partner attached (a rate sheet as PDF, CSV or a photo). `hint` says what we asked
+ * for, so a sheet that lists several container sizes is read for the one on this job.
+ */
+export async function readQuote(
+  mail: { subject: string; body: string; attachments?: string }, ctx: { reader: JsonReader | null; today: Date; hint?: QuoteHint },
+): Promise<ReadQuote | ReadDecline | null> {
+  if (ctx.reader) {
+    const ask = ctx.hint ? `\nWe asked for: ${[ctx.hint.mode, ctx.hint.container_type].filter(Boolean).join(' ') || 'the shipment'}. If a rate sheet lists several sizes or modes, report the price for that one.\n` : '';
+    const raw = await ctx.reader.readJson({ name: 'partner_quote', instructions: INSTRUCTIONS, schema: QUOTE_SCHEMA, text: `Subject: ${mail.subject}\n${ask}\n${stripQuoted(mail.body).slice(0, 6000)}${mail.attachments ? `\n\n--- Attached rate sheet ---\n${mail.attachments.slice(0, 12000)}` : ''}` }).catch(() => null);
+    const p = QuoteZ.safeParse(raw);
+    if (p.success) {
+      const q = p.data;
+      if (q.outcome === 'other') return null;
+      if (q.outcome === 'declined') return { kind: 'declined', reason: q.notes ?? null, read_by: ctx.reader.id };
+      if (q.currency && q.unit_amount && q.unit) {
+        return { kind: 'quote', currency: q.currency.toUpperCase(), unit_amount: q.unit_amount, unit: q.unit, transit_days: q.transit_days ?? null, etd: q.etd ?? null, valid_until: q.valid_until ?? null, carrier: q.carrier ?? null, notes: q.notes ?? null, confidence: q.confidence, read_by: ctx.reader.id };
+      }
+    }
+  }
+  return heuristicQuote(mail, ctx.today, ctx.hint);
+}
+
+export function heuristicQuote(mail: { subject: string; body: string; attachments?: string }, today: Date, hint?: QuoteHint): ReadQuote | ReadDecline | null {
+  const text = `${mail.subject}\n${stripQuoted(mail.body).slice(0, 8000)}${mail.attachments ? `\n${mail.attachments.slice(0, 20000)}` : ''}`.replace(/[ \t]+/g, ' ');
+  const cur = `(${CURRENCIES.join('|')}|US\\$|\\$|€|£)`;
+  const num = String.raw`(\d[\d,.]*\d|\d)`;
+  const sym: Record<string, string> = { '$': 'USD', 'US$': 'USD', '€': 'EUR', '£': 'GBP' };
+  const iso = (c: string) => sym[c] ?? c.toUpperCase();
+  const unitOf = (u: string): QuoteUnit => (/cbm|cubic|m3|m³|cu\.?m/i.test(u) ? 'per_cbm' : 'per_container');
+  const perUnit = String.raw`\s*(?:/|per|a|each|\bx)\s*(20\s*['’]?\s*(?:gp|dc|ft|hc)?|40\s*['’]?\s*(?:gp|dc|ft|hc|hq)?|45\s*['’]?\s*(?:hc|hq)?|container|cntr|ctr|box|teu|feu|cbm|cubic\s+met(?:er|re)|m3|m³|cu\.?m)`;
+  let found: { currency: string; amount: number; unit: QuoteUnit } | null = null;
+  // "USD 1,850 per 40HC", "$1850/cbm", "1,850 USD per container"
+  const a = new RegExp(`${cur}[ \\t]*${num}${perUnit}`, 'i').exec(text);
+  const b = new RegExp(`${num}[ \\t]*${cur}${perUnit}`, 'i').exec(text);
+  if (a) { const n = parseAmount(a[2]!); if (n) found = { currency: iso(a[1]!), amount: n, unit: unitOf(a[3]!) }; }
+  else if (b) { const n = parseAmount(b[1]!); if (n) found = { currency: iso(b[2]!), amount: n, unit: unitOf(b[3]!) }; }
+  if (!found) {
+    // A lump sum: "total USD 3,700", "all-in 3700 USD", "rate: USD 3,700"
+    const l = new RegExp(String.raw`(?:total|all-?in|lump\s*sum|rate|offer|quote)[^\d\n$€£]{0,20}${cur}[ \t]*${num}`, 'i').exec(text)
+      ?? new RegExp(String.raw`(?:total|all-?in|lump\s*sum|rate|offer|quote)[^\d\n$€£]{0,20}${num}[ \t]*${cur}\b`, 'i').exec(text);
+    if (l) {
+      const [curTok, amtTok] = CURRENCIES.concat(['US$', '$', '€', '£']).some((c) => c.toLowerCase() === l[1]!.toLowerCase()) ? [l[1]!, l[2]!] : [l[2]!, l[1]!];
+      const n = parseAmount(amtTok);
+      if (n && n >= 50) found = { currency: iso(curTok), amount: n, unit: 'lump_sum' }; // a freight total is never under 50
+    }
+  }
+  // A rate sheet: a table with one row per container size (or an LCL rate per cbm), the currency in a heading.
+  let confidence: ReadQuote['confidence'] = 'likely';
+  if (!found) {
+    const t = tableRate(text, hint);
+    if (t) { found = t; confidence = 'unsure'; }
+  }
+  if (!found) return DECLINE.test(text) ? { kind: 'declined', reason: DECLINE.exec(text)?.[0] ?? null, read_by: 'rules' } : null;
+
+  const transit = /(?:transit(?:\s*time)?|tt)[^\d\n]{0,15}(\d{1,3})\s*(?:-\s*\d+\s*)?days?/i.exec(text) ?? /(\d{1,3})\s*days?\s*transit/i.exec(text);
+  const D = String.raw`(\d{4}-\d{2}-\d{2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9}(?:,?\s+\d{4})?|[A-Za-z]{3,9}\.?\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{4})?)`;
+  const dt = (re: RegExp) => { const m = re.exec(text); return m ? parseLooseDate(m[1]!, today) : null; };
+  const carrier = /(?:carrier|line|vessel|service)\s*[:-]\s*([A-Za-z0-9 &./-]{2,40})/i.exec(text);
+  return {
+    kind: 'quote', currency: found.currency, unit_amount: found.amount, unit: found.unit,
+    transit_days: transit ? +transit[1]! : null,
+    etd: dt(new RegExp(String.raw`(?:etd|sailing|sails|departure|departs|vessel departs)[^.\n\d]{0,25}${D}`, 'i')),
+    valid_until: dt(new RegExp(String.raw`(?:valid(?:ity)?|good)\s*(?:until|till|through|to|thru|:)?\s*${D}`, 'i')),
+    carrier: carrier ? carrier[1]!.trim().replace(/\s+/g, ' ') : null, notes: confidence === 'unsure' ? 'Read from a rate sheet: check the price against the attachment.' : null, confidence, read_by: 'rules',
+  };
+}
+
+/** Drops the quoted original ("> …", "On … wrote:") so our own request's numbers are not read as the partner's price. */
+export function stripQuoted(body: string): string {
+  const lines = body.split(/\r?\n/);
+  const cut = lines.findIndex((l) => /^\s*(on .{5,80} wrote:|-{2,}\s*original message|from:\s.+|_{5,})\s*$/i.test(l) || /^\s*>/.test(l));
+  return (cut >= 0 ? lines.slice(0, cut) : lines).join('\n');
+}
+
+/** What the partner's price comes to for this job. */
+export function totalFor(unit: QuoteUnit, unitAmount: number, job: { container_count: number | null; volume_cbm: number | null; mode: string | null }): number {
+  if (unit === 'lump_sum') return round2(unitAmount);
+  if (unit === 'per_cbm') return round2(unitAmount * Math.max(job.volume_cbm ?? 1, 1)); // LCL is charged to a 1 cbm minimum
+  return round2(unitAmount * (job.container_count ?? 1));
+}
+
+export interface QuoteForCompare {
+  id: string; partner_id: string; partner_name?: string; currency: string; total_amount: number; transit_days: number | null; etd: string | null; valid_until: string | null; confidence?: string;
+}
+export interface JobForCompare { ready_date: string | null; required_by: string | null }
+/** Latest rate per currency pair: rates.get('USD>QAR') = 3.64 */
+export type FxRates = Map<string, number>;
+
+export function convert(amount: number, from: string, to: string, rates: FxRates): number | null {
+  if (from === to) return amount;
+  const direct = rates.get(`${from}>${to}`);
+  if (direct) return amount * direct;
+  const inverse = rates.get(`${to}>${from}`);
+  if (inverse) return amount / inverse;
+  // Through USD, the usual common currency.
+  const a = from === 'USD' ? 1 : rates.get(`${from}>USD`) ?? (rates.get(`USD>${from}`) ? 1 / rates.get(`USD>${from}`)! : null);
+  const b = to === 'USD' ? 1 : rates.get(`USD>${to}`) ?? (rates.get(`${to}>USD`) ? 1 / rates.get(`${to}>USD`)! : null);
+  return a != null && b != null ? amount * a * b : null;
+}
+
+export interface RankedQuote {
+  quote: QuoteForCompare; converted: number | null; eligible: boolean; reasons: string[]; notes: string[];
+}
+
+const addDays = (iso: string, n: number) => new Date(Date.parse(iso) + n * 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * Orders quotes cheapest first (in the company's quote currency) among those that fit the job:
+ *   - not expired on `today`;
+ *   - sailing on or after the date the cargo is ready;
+ *   - arriving by the date the customer needs it (when both the sailing date and transit time are known).
+ * A quote with no sailing date is not excluded (partners often give a weekly service), but is noted "dates not confirmed".
+ * Ties go to the shorter transit time. A quote that cannot be converted to the quote currency is not ranked on price.
+ */
+export function rankQuotes(quotes: QuoteForCompare[], job: JobForCompare, today: string, currency: string, rates: FxRates): { ranked: RankedQuote[]; best: RankedQuote | null } {
+  const ranked: RankedQuote[] = quotes.map((q) => {
+    const reasons: string[] = [];
+    const notes: string[] = [];
+    const converted = convert(q.total_amount, q.currency, currency, rates);
+    if (q.valid_until && q.valid_until < today) reasons.push(`Expired on ${q.valid_until}`);
+    if (job.ready_date && q.etd && q.etd < job.ready_date) reasons.push(`Sails ${q.etd}, before the cargo is ready on ${job.ready_date}`);
+    if (job.required_by && q.etd && q.transit_days && addDays(q.etd, q.transit_days) > job.required_by) reasons.push(`Arrives about ${addDays(q.etd, q.transit_days)}, after the ${job.required_by} deadline`);
+    if (converted == null) reasons.push(`No exchange rate from ${q.currency} to ${currency}`);
+    if (!q.etd && (job.ready_date || job.required_by)) notes.push('Sailing date not confirmed');
+    if (q.confidence === 'unsure') notes.push('Price read with low certainty: check the email');
+    return { quote: q, converted: converted == null ? null : round2(converted), eligible: reasons.length === 0, reasons, notes };
+  });
+  ranked.sort((a, b) => Number(b.eligible) - Number(a.eligible) || (a.converted ?? Infinity) - (b.converted ?? Infinity) || (a.quote.transit_days ?? Infinity) - (b.quote.transit_days ?? Infinity));
+  return { ranked, best: ranked[0]?.eligible ? ranked[0] : null };
+}
+
+const norm = (t: string) => t.toUpperCase().replace(/[^A-Z0-9]/g, '').replace('HQ', 'HC');
+
+/**
+ * Reads a rate table: lines such as "40HC   2,200", "40' HC: USD 2200", "LCL per cbm 85". Picks the row for the container type
+ * we asked about; a lump of rows with no hint is not guessed at. The currency is the first one named anywhere on the sheet.
+ */
+function tableRate(text: string, hint?: QuoteHint): { currency: string; amount: number; unit: QuoteUnit } | null {
+  const cur = new RegExp(`\\b(${CURRENCIES.join('|')})\\b|(US\\$|\\$|€|£)`, 'i').exec(text);
+  if (!cur) return null;
+  const currency = ({ '$': 'USD', 'US$': 'USD', '€': 'EUR', '£': 'GBP' } as Record<string, string>)[cur[2] ?? ''] ?? cur[1]!.toUpperCase();
+  const num = /(\d{1,3}(?:[,.]\d{3})+(?:[.,]\d{1,2})?|\d{2,6}(?:[.,]\d{1,2})?)/;
+  if (hint?.mode === 'LCL' || (!hint?.container_type && hint?.mode !== 'FCL')) {
+    for (const line of text.split('\n')) {
+      if (!/\b(lcl|cbm|cubic|w\/m|m3)\b/i.test(line)) continue;
+      const m = num.exec(line.replace(/\b\d+\s*(days?|kg|kgs)\b/gi, ''));
+      const n = m ? parseAmount(m[1]!) : null;
+      if (n && n >= 5 && n < 2000) return { currency, amount: n, unit: 'per_cbm' };
+    }
+  }
+  if (hint?.container_type) {
+    const want = norm(hint.container_type);
+    for (const line of text.split('\n')) {
+      const row = /\b(20|40|45)\s*['’]?\s*(GP|DC|HC|HQ|FT|STD|DRY)?\b/i.exec(line);
+      if (!row) continue;
+      const type = norm(`${row[1]}${row[2] ?? ''}`);
+      const sameSize = type.startsWith(want.slice(0, 2));
+      if (!(type === want || (sameSize && (!row[2] || /^(GP|DC|STD|DRY|FT)$/i.test(row[2]) && /GP|DC/.test(want))))) continue;
+      const rest = line.slice((row.index ?? 0) + row[0].length);
+      const m = num.exec(rest);
+      const n = m ? parseAmount(m[1]!) : null;
+      if (n && n >= 100) return { currency, amount: n, unit: 'per_container' };
+    }
+  }
+  return null;
+}

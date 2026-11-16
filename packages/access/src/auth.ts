@@ -2,7 +2,8 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { hash, verify } from '@node-rs/argon2';
 import { withTenant, type Db, type Tx } from '@marsa/db';
 import { audit } from '@marsa/kernel';
-import { DEFAULT_SCOPE, ROLES, type Role } from './permissions.ts';
+import { defaultScopeFor, isDepartment, needsDepartment, type Department } from './departments.ts';
+import { ROLES, type Role } from './permissions.ts';
 
 /**
  * Sign-in, sessions, invites and service logins. Self-hosted, boring primitives:
@@ -96,7 +97,7 @@ export async function createSession(db: Db | Tx, userId: string, tenantId: strin
 }
 
 export interface SessionUser {
-  sessionId: string; csrfHash: string; userId: string; tenantId: string; role: Role; scope: 'all' | 'assigned';
+  sessionId: string; csrfHash: string; userId: string; tenantId: string; role: Role; department: Department | null; scope: 'all' | 'assigned';
   email: string; displayName: string; emailVerifiedAt: Date | null; onboardingDoneAt: Date | null;
   timezone: string | null; tourHiddenAt: Date | null;
 }
@@ -109,10 +110,10 @@ export async function sessionUser(db: Db, token: string, now = new Date()): Prom
      RETURNING id, csrf_hash, user_id, tenant_id`, [sha256(token), now, SESSION_IDLE_HOURS])).rows[0];
   if (!s) return null;
   const u = await withTenant(db, s.tenant_id, async (tx) => (await tx.query(
-    `SELECT id, role, shipment_scope, email, display_name, email_verified_at, onboarding_done_at, timezone, tour_hidden_at, status FROM app_user WHERE id = $1`, [s.user_id])).rows[0]);
+    `SELECT id, role, department, shipment_scope, email, display_name, email_verified_at, onboarding_done_at, timezone, tour_hidden_at, status FROM app_user WHERE id = $1`, [s.user_id])).rows[0]);
   if (!u || u.status !== 'active') return null;
   return {
-    sessionId: s.id, csrfHash: s.csrf_hash, userId: u.id, tenantId: s.tenant_id, role: u.role, scope: u.shipment_scope,
+    sessionId: s.id, csrfHash: s.csrf_hash, userId: u.id, tenantId: s.tenant_id, role: u.role, department: isDepartment(u.department) ? u.department : null, scope: u.shipment_scope,
     email: u.email, displayName: u.display_name, emailVerifiedAt: u.email_verified_at, onboardingDoneAt: u.onboarding_done_at,
     timezone: u.timezone ?? null, tourHiddenAt: u.tour_hidden_at ?? null,
   };
@@ -167,27 +168,63 @@ export function assertSafeAuthConfig(env: NodeJS.ProcessEnv = process.env): void
 
 // ── people ──
 
-export interface NewUser { email: string; displayName: string; role: Role; password: string; scope?: 'all' | 'assigned'; verified?: boolean }
+export interface NewUser { email: string; displayName: string; role: Role; password: string; scope?: 'all' | 'assigned'; verified?: boolean; department?: Department | null }
 
 export async function createUser(tx: Tx, u: NewUser, createdBy: string): Promise<string> {
   if (!ROLES.includes(u.role)) throw new AuthError('invalid', 'Unknown role.');
   checkPassword(u.password);
+  if (u.department != null && !isDepartment(u.department)) throw new AuthError('invalid', 'Unknown department.');
+  if (needsDepartment(u.role) && !u.department) throw new AuthError('invalid', 'Choose a department for this person.');
   const email = normaliseEmail(u.email);
   const exists = (await tx.query(`SELECT 1 FROM auth_credential WHERE email = $1`, [email])).rows[0];
   if (exists) throw new AuthError('exists', 'Someone already uses that email.');
   const id = (await tx.query(
-    `INSERT INTO app_user (tenant_id, email, email_verified_at, display_name, role, shipment_scope, created_by)
-     VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6) RETURNING id`,
-    [email, u.verified ? new Date() : null, u.displayName.trim(), u.role, u.scope ?? DEFAULT_SCOPE[u.role], createdBy])).rows[0].id as string;
+    `INSERT INTO app_user (tenant_id, email, email_verified_at, display_name, role, shipment_scope, created_by, department)
+     VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+    [email, u.verified ? new Date() : null, u.displayName.trim(), u.role, u.scope ?? defaultScopeFor(u.role, u.department ?? null), createdBy, u.department ?? null])).rows[0].id as string;
   await tx.query(`INSERT INTO auth_credential (user_id, tenant_id, email, password_hash) VALUES ($1, app_current_tenant(), $2, $3)`, [id, email, await hashPassword(u.password)]);
-  await audit(tx, { actor: createdBy, action: 'user.created', entity: 'user', entityId: id, data: { email, role: u.role } });
+  await audit(tx, { actor: createdBy, action: 'user.created', entity: 'user', entityId: id, data: { email, role: u.role, department: u.department ?? null } });
   return id;
+}
+
+// ── company registration ──
+
+export interface NewCompany { companyName: string; country: string; ownerName: string; email: string; password: string }
+
+/**
+ * A company registers itself: creates the tenant (sandbox ON, the same module switches a new company gets from
+ * the seed), its first Owner, and signs that person in. Anyone can call it, so the API rate-limits it. The Owner
+ * then invites the team and gives each person a department. The email must not already have an account.
+ */
+export async function registerCompany(db: Db, c: NewCompany, meta: { ip?: string | null; userAgent?: string | null; now?: Date } = {}): Promise<SignedIn> {
+  const name = c.companyName.trim();
+  if (name.length < 2 || name.length > 120) throw new AuthError('invalid', 'Enter your company name.');
+  if (!/^[A-Za-z]{2}$/.test(c.country)) throw new AuthError('invalid', 'Choose your country.');
+  if (!c.ownerName.trim()) throw new AuthError('invalid', 'Please enter your name.');
+  const email = normaliseEmail(c.email);
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new AuthError('invalid', 'That does not look like an email address.');
+  checkPassword(c.password);
+  if ((await db.query(`SELECT 1 FROM auth_credential WHERE email = $1`, [email])).rows[0]) throw new AuthError('exists', 'Someone already uses that email.');
+  const tenantId = (await db.query(`SELECT gen_random_uuid() AS id`)).rows[0].id as string;
+  const userId = await withTenant(db, tenantId, async (tx) => {
+    await tx.query(`INSERT INTO tenant (id, name, country) VALUES ($1, $2, upper($3))`, [tenantId, name, c.country]);
+    for (const [module, enabled] of [['consistency', true], ['requirements', true], ['tracking', false]] as const) {
+      await tx.query(`INSERT INTO tenant_entitlement (tenant_id, module, enabled) VALUES ($1, $2, $3) ON CONFLICT (tenant_id, module) DO NOTHING`, [tenantId, module, enabled]);
+    }
+    await tx.query(`INSERT INTO company_setting (tenant_id) VALUES ($1) ON CONFLICT DO NOTHING`, [tenantId]);
+    const id = await createUser(tx, { email, displayName: c.ownerName, role: 'owner', password: c.password }, 'system:registration');
+    await audit(tx, { actor: `user:${id}`, action: 'company.registered', entity: 'tenant', entityId: tenantId, data: { name, country: c.country.toUpperCase() } });
+    return id;
+  });
+  return createSession(db, userId, tenantId, meta);
 }
 
 // ── invites (copied by the Owner; never emailed) ──
 
-export async function createInvite(tx: Tx, email: string, role: Role, actor: string, now = new Date()): Promise<{ token: string; expiresAt: Date }> {
+export async function createInvite(tx: Tx, email: string, role: Role, actor: string, now = new Date(), department: Department | null = null): Promise<{ token: string; expiresAt: Date }> {
   if (!ROLES.includes(role)) throw new AuthError('invalid', 'Unknown role.');
+  if (department != null && !isDepartment(department)) throw new AuthError('invalid', 'Unknown department.');
+  if (needsDepartment(role) && !department) throw new AuthError('invalid', 'Choose a department for this person.');
   const e = normaliseEmail(email);
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) throw new AuthError('invalid', 'That does not look like an email address.');
   if ((await tx.query(`SELECT 1 FROM auth_credential WHERE email = $1`, [e])).rows[0]) throw new AuthError('exists', 'Someone already uses that email.');
@@ -196,20 +233,20 @@ export async function createInvite(tx: Tx, email: string, role: Role, actor: str
   const token = newToken();
   const expiresAt = new Date(now.getTime() + INVITE_DAYS * 86_400_000);
   await tx.query(
-    `INSERT INTO auth_token (token_hash, purpose, tenant_id, email, role, created_by, expires_at) VALUES ($1, 'invite', app_current_tenant(), $2, $3, $4, $5)`,
-    [sha256(token), e, role, actor, expiresAt]);
-  await audit(tx, { actor, action: 'user.invited', entity: 'user', entityId: null, data: { email: e, role, expires_at: expiresAt } });
+    `INSERT INTO auth_token (token_hash, purpose, tenant_id, email, role, created_by, expires_at, department) VALUES ($1, 'invite', app_current_tenant(), $2, $3, $4, $5, $6)`,
+    [sha256(token), e, role, actor, expiresAt, department]);
+  await audit(tx, { actor, action: 'user.invited', entity: 'user', entityId: null, data: { email: e, role, department, expires_at: expiresAt } });
   return { token, expiresAt };
 }
 
 export async function inviteInfo(db: Db, token: string, now = new Date()) {
   const t = (await db.query(
-    `SELECT t.email, t.role, t.tenant_id, t.expires_at, t.used_at, t.revoked_at FROM auth_token t WHERE t.token_hash = $1 AND t.purpose = 'invite'`, [sha256(token)])).rows[0];
+    `SELECT t.email, t.role, t.department, t.tenant_id, t.expires_at, t.used_at, t.revoked_at FROM auth_token t WHERE t.token_hash = $1 AND t.purpose = 'invite'`, [sha256(token)])).rows[0];
   if (!t || t.revoked_at) throw new AuthError('not_found', 'This invite link is not valid.');
   if (t.used_at) throw new AuthError('used', 'This invite link was already used.');
   if (new Date(t.expires_at) <= now) throw new AuthError('expired', 'This invite link has expired. Ask your Owner for a new one.');
   const tenant = await withTenant(db, t.tenant_id, async (tx) => (await tx.query(`SELECT name FROM tenant LIMIT 1`)).rows[0]?.name ?? '');
-  return { email: t.email as string, role: t.role as Role, tenantId: t.tenant_id as string, tenantName: tenant as string };
+  return { email: t.email as string, role: t.role as Role, department: (isDepartment(t.department) ? t.department : null) as Department | null, tenantId: t.tenant_id as string, tenantName: tenant as string };
 }
 
 /** Consumes the invite atomically and creates the account. A second use fails. */
@@ -221,8 +258,8 @@ export async function acceptInvite(db: Db, token: string, displayName: string, p
   const userId = await withTenant(db, info.tenantId, async (tx) => {
     const used = await tx.query(`UPDATE auth_token SET used_at = $2 WHERE token_hash = $1 AND used_at IS NULL AND revoked_at IS NULL AND expires_at > $2 RETURNING id`, [sha256(token), now]);
     if (!used.rowCount) throw new AuthError('used', 'This invite link was already used.');
-    const id = await createUser(tx, { email: info.email, displayName, role: info.role, password }, 'system:invite');
-    await audit(tx, { actor: `user:${id}`, action: 'user.invite_accepted', entity: 'user', entityId: id, data: { role: info.role } });
+    const id = await createUser(tx, { email: info.email, displayName, role: info.role, password, department: info.department }, 'system:invite');
+    await audit(tx, { actor: `user:${id}`, action: 'user.invite_accepted', entity: 'user', entityId: id, data: { role: info.role, department: info.department } });
     return id;
   });
   return createSession(db, userId, info.tenantId, meta);

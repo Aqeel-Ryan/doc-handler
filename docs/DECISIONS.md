@@ -237,3 +237,7 @@ On Haiku 5.5, extraction held 76 critical values on 59 of 113 synthetic document
 - **Not yet:** adding a number from the web (a script comes next), questions in your own words, voice notes, moving webhook handling onto the job queue.
 - If you disagree: the simulator can go back to reading cards directly (the commit before this one); the tables and the webhook are unused without WhatsApp settings.
 
+### D-47 — outlook-connector merged into main; agent migrations renumbered (Nov 2026)
+- `outlook-connector` (Outlook, departments and the five-department workflow, demo seed, tariff HS database) merged into `main` after the agent prototype. Every conflict was additive and both sides were kept: API controllers, public routes (`/auth/register` and `/webhooks/whatsapp`), module-boundary lists (`module-workflow`, `agent`, `channels`), scripts and dependencies.
+- **Migrations:** outlook-connector had taken 0026 to 0031 after D-34 was written, so the agent's `0026_agent_cases` and `0027_person_channels` are now **0032** and **0033** (content unchanged apart from the header comment). A database that already applied them under the old names has those names in `schema_migration`: reset it ([[docs/DEV-DB-RESET]]), or rename the two rows by hand, before migrating.
+

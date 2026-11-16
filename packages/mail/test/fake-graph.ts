@@ -1,0 +1,139 @@
+import { createServer, type IncomingMessage, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { randomUUID } from 'node:crypto';
+
+/**
+ * A local stand-in for Microsoft's OAuth and Graph mail endpoints, for tests. It records every request so a
+ * test can prove which calls were made (and that nothing but GET ever reached the mailbox). Like Graph, it
+ * reports arrival times to the second, pages with @odata.nextLink, and serves a message's MIME at /$value.
+ */
+export interface FakeGraphMessage { id: string; conversationId: string; raw: string; received: number; parentFolderId: string; isDraft: boolean }
+
+const FOLDERS = ['inbox', 'sentitems', 'junkemail', 'deleteditems', 'drafts'] as const;
+type Folder = (typeof FOLDERS)[number];
+
+export class FakeGraph {
+  server!: Server;
+  base = '';
+  requests: Array<{ method: string; path: string }> = [];
+  messages: FakeGraphMessage[] = [];
+  address = 'person@example.test';
+  accessToken = 'ms-at-1';
+  revoked = false;
+  /** 403 on mail: the person or their administrator withdrew access. */
+  mailForbidden = false;
+  grantedScope = 'openid email offline_access https://graph.microsoft.com/User.Read https://graph.microsoft.com/Mail.Read';
+  failNext = 0;
+  /** Messages created through POST /me/messages and then sent (what a person sent from this mailbox). */
+  created: Array<{ id: string; raw: string; internetMessageId: string; conversationId: string }> = [];
+  sent: Array<{ id: string; raw: string; internetMessageId: string; conversationId: string }> = [];
+  /** Small pages so paging is exercised. */
+  pageSize = 2;
+  /** A paging link to another host (the client must refuse it). */
+  hostileNextLink = false;
+
+  async start() {
+    this.server = createServer((req, res) => this.handle(req).then(([status, body, type]) => {
+      res.writeHead(status, { 'content-type': type ?? 'application/json' });
+      res.end(typeof body === 'string' || body instanceof Buffer ? body : JSON.stringify(body));
+    }));
+    await new Promise<void>((r) => this.server.listen(0, '127.0.0.1', r));
+    this.base = `http://127.0.0.1:${(this.server.address() as AddressInfo).port}`;
+    return this;
+  }
+
+  stop() { return new Promise<void>((r) => this.server.close(() => r())); }
+
+  env(): Record<string, string> {
+    return {
+      MICROSOFT_CLIENT_ID: 'fake-ms-client', MICROSOFT_CLIENT_SECRET: 'fake-ms-secret', MICROSOFT_AUTH_URL: `${this.base}/authorize`,
+      MICROSOFT_TOKEN_URL: `${this.base}/token`, MICROSOFT_API_BASE: this.base, MICROSOFT_REDIRECT_URI: 'http://localhost:3000/mail/microsoft/callback',
+    };
+  }
+
+  folderId(f: Folder) { return `folder-${f}`; }
+
+  /** Adds a mail to the mailbox (newest last). Arrival time is kept to the second, as Graph reports it. */
+  add(raw: string, o: { at?: number; folder?: Folder; conversationId?: string; isDraft?: boolean } = {}): FakeGraphMessage {
+    const m = {
+      id: `AAMk${randomUUID().replace(/-/g, '').slice(0, 16)}`, conversationId: o.conversationId ?? `conv-${randomUUID().slice(0, 8)}`,
+      raw, received: Math.floor((o.at ?? Date.now()) / 1000) * 1000, parentFolderId: this.folderId(o.folder ?? 'inbox'), isDraft: o.isDraft ?? false,
+    };
+    this.messages.push(m);
+    return m;
+  }
+
+  /** Mailbox requests other than GET (should always be empty). Token calls are not mailbox writes. */
+  forbiddenWrites() {
+    return this.requests.filter((r) => r.method !== 'GET' && r.path !== '/token');
+  }
+
+  private async body(req: IncomingMessage): Promise<string> {
+    const chunks: Buffer[] = [];
+    for await (const c of req) chunks.push(c as Buffer);
+    return Buffer.concat(chunks).toString('utf8');
+  }
+
+  private async handle(req: IncomingMessage): Promise<[number, unknown, string?]> {
+    const url = new URL(req.url ?? '/', this.base);
+    this.requests.push({ method: req.method ?? '', path: url.pathname });
+    const raw = await this.body(req);
+    if (url.pathname === '/token') {
+      const p = new URLSearchParams(raw);
+      if (p.get('grant_type') === 'authorization_code') {
+        if (p.get('code') !== 'good-code') return [400, { error: 'invalid_grant' }];
+        return [200, { access_token: this.accessToken, refresh_token: 'ms-rt-1', expires_in: 3600, scope: this.grantedScope }];
+      }
+      if (this.revoked) return [400, { error: 'invalid_grant', error_description: 'AADSTS70008: The refresh token has expired.' }];
+      this.accessToken = `ms-at-${randomUUID().slice(0, 6)}`;
+      return [200, { access_token: this.accessToken, refresh_token: `ms-rt-${randomUUID().slice(0, 6)}`, expires_in: 3600, scope: this.grantedScope }];
+    }
+    if (req.headers.authorization !== `Bearer ${this.accessToken}`) return [401, { error: { code: 'InvalidAuthenticationToken' } }];
+    if (this.failNext > 0) { this.failNext--; return [503, { error: { code: 'ServiceUnavailable' } }]; }
+    // Sending (only when the person granted Mail.Send): create a message from MIME, then send it.
+    if (req.method === 'POST' && url.pathname === '/v1.0/me/messages') {
+      if (!this.grantedScope.includes('Mail.Send')) return [403, { error: { code: 'ErrorAccessDenied' } }];
+      const text = Buffer.from(raw, 'base64').toString('utf8');
+      const m = { id: `AAMk${randomUUID().replace(/-/g, '').slice(0, 16)}`, raw: text, internetMessageId: text.match(/^Message-ID:\s*(.+)$/im)?.[1]?.trim() ?? `<${randomUUID()}@graph.example>`, conversationId: `conv-${randomUUID().slice(0, 8)}` };
+      this.created.push(m);
+      return [201, { id: m.id, internetMessageId: m.internetMessageId, conversationId: m.conversationId }];
+    }
+    const send = url.pathname.match(/^\/v1\.0\/me\/messages\/([^/]+)\/send$/);
+    if (req.method === 'POST' && send) {
+      if (!this.grantedScope.includes('Mail.Send')) return [403, { error: { code: 'ErrorAccessDenied' } }];
+      const m = this.created.find((x) => x.id === decodeURIComponent(send[1]!));
+      if (!m) return [404, { error: { code: 'ErrorItemNotFound' } }];
+      this.sent.push(m);
+      return [202, ''];
+    }
+    if (req.method !== 'GET') return [405, { error: { code: 'MethodNotAllowed' } }];
+
+    if (url.pathname === '/v1.0/me') return [200, { mail: this.address, userPrincipalName: this.address }];
+    if (this.mailForbidden && url.pathname.startsWith('/v1.0/me/m')) return [403, { error: { code: 'ErrorAccessDenied' } }];
+    const folder = url.pathname.match(/^\/v1\.0\/me\/mailFolders\/([a-z]+)$/);
+    if (folder) return FOLDERS.includes(folder[1] as Folder) ? [200, { id: this.folderId(folder[1] as Folder) }] : [404, {}];
+
+    if (url.pathname === '/v1.0/me/messages') {
+      const since = Date.parse(url.searchParams.get('$filter')?.match(/receivedDateTime ge (\S+)/)?.[1] ?? '1970-01-01T00:00:00Z');
+      const top = Math.min(Number(url.searchParams.get('$top') ?? 10), this.pageSize);
+      const skip = Number(url.searchParams.get('$skip') ?? 0);
+      const all = this.messages.filter((m) => m.received >= since).sort((a, b) => a.received - b.received);
+      const page = all.slice(skip, skip + top);
+      const next = new URL(url);
+      next.searchParams.set('$skip', String(skip + top));
+      const nextLink = skip + top < all.length ? (this.hostileNextLink ? `https://evil.example.test${next.pathname}${next.search}` : next.toString()) : undefined;
+      return [200, {
+        value: page.map((m) => ({ id: m.id, conversationId: m.conversationId, receivedDateTime: new Date(m.received).toISOString().replace('.000Z', 'Z'), parentFolderId: m.parentFolderId, isDraft: m.isDraft })),
+        ...(nextLink ? { '@odata.nextLink': nextLink } : {}),
+      }];
+    }
+    const one = url.pathname.match(/^\/v1\.0\/me\/messages\/([^/]+)(\/\$value)?$/);
+    if (one) {
+      const m = this.messages.find((x) => x.id === decodeURIComponent(one[1]!));
+      if (!m) return [404, { error: { code: 'ErrorItemNotFound' } }];
+      if (one[2]) return [200, Buffer.from(m.raw), 'message/rfc822'];
+      return [200, { id: m.id, conversationId: m.conversationId, receivedDateTime: new Date(m.received).toISOString().replace('.000Z', 'Z') }];
+    }
+    return [404, { error: { code: `not implemented in fake: ${req.method} ${url.pathname}` } }];
+  }
+}

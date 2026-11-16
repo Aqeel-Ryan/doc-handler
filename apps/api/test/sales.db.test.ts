@@ -1,0 +1,227 @@
+import { randomBytes, randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { withTenant, type Db } from '@marsa/db';
+import { hashMessageId } from '@marsa/mail';
+import { handleInboundMail, hashId, type MailText } from '@marsa/module-workflow';
+import type { Deps } from '@marsa/module-consistency';
+import { FakeGoogle } from '../../../packages/mail/test/fake-google.ts';
+import { Client, newTenant, newUser, setupDb, startApi, testDeps } from './helpers.ts';
+
+/**
+ * The Sales flow through the real routes and a fake Gmail: partners, the enquiry, the drafts, the one-click send (Sandbox
+ * redirect, content hash, double click, who may), then the replies coming back through the same matching the worker uses.
+ */
+const run = randomUUID().slice(0, 8);
+let db: Db, T: string, deps: Deps, fake: FakeGoogle;
+let api: Awaited<ReturnType<typeof startApi>>;
+let owner: { id: string; email: string }, sales: { id: string; email: string }, ops: { id: string; email: string };
+let O: Client, S: Client, P: Client;
+let jobId: string, reference: string;
+const NOW = new Date();
+const mail = (o: Partial<MailText> & { subject: string; body: string }): MailText => ({ messageId: `<${randomUUID()}@x.test>`, from: 'sara@argus.example', fromName: 'Sara', to: [sales.email], date: NOW, inReplyTo: [], references: [], ...o });
+const inbound = (m: MailText) => handleInboundMail(db, T, m, { reader: null, now: NOW, mailbox: { address: sales.email, userId: sales.id } });
+const audits = (action: string) => withTenant(db, T, async (tx) => (await tx.query(`SELECT * FROM audit_entry WHERE action = $1 ORDER BY id`, [action])).rows);
+const salesView = async (id = jobId) => (await S.get(`/jobs/${id}/sales`)).body;
+const draft = async (kind: string, partner?: string) => (await salesView()).messages.find((m: { kind: string; partner_name: string }) => m.kind === kind && (!partner || m.partner_name === partner));
+const send = (c: Client, m: { id: string; content_hash: string }) => c.post(`/job-messages/${m.id}/send`, { content_hash: m.content_hash });
+const rfcOf = (id: string) => withTenant(db, T, async (tx) => (await tx.query(`SELECT rfc_message_id FROM job_message WHERE id = $1`, [id])).rows[0].rfc_message_id as string);
+const enquiry = (cbm: number, cargo: string) => inbound(mail({ subject: 'Rate request', body: `Please quote LCL from Busan to Hamad port, ${cbm} cbm. Cargo: ${cargo}.` }));
+
+const CSV = `partner,email,country,origin_country,origin_port,destination_country,destination_port,mode
+Han River,rates@hanriver${run}.example,KR,KR,Busan,QA,Hamad,LCL
+Pacific Cargo,quote@pacific${run}.example,KR,KR,,QA,,
+`;
+
+beforeAll(async () => {
+  process.env.REGISTER_LIMIT_PER_HOUR = '1000';
+  db = await setupDb();
+  T = await newTenant(db, 'Sales');
+  deps = testDeps(db);
+  fake = await new FakeGoogle().start();
+  Object.assign(process.env, fake.env(), { MAIL_TOKEN_KEY: randomBytes(32).toString('base64') });
+  api = await startApi(deps);
+  owner = await newUser(db, T, 'owner', { email: `owner.${run}@example.test` });
+  sales = await newUser(db, T, 'staff', { department: 'sales', email: `sales.${run}@example.test` });
+  ops = await newUser(db, T, 'staff', { department: 'operations', email: `ops.${run}@example.test` });
+  O = await new Client(api.base).signIn(owner.email);
+  S = await new Client(api.base).signIn(sales.email);
+  P = await new Client(api.base).signIn(ops.email);
+  fake.address = sales.email;
+});
+afterAll(async () => { await api.close(); await fake.stop(); await db.end(); });
+
+describe('message ids', () => {
+  it('the id hash used to match replies is the one the mail package uses', () => {
+    for (const id of ['<A@b.c>', ' <x-1@Mail.Example> ']) expect(hashId(id)).toBe(hashMessageId(id));
+  });
+});
+
+describe('the partner database', () => {
+  it('belongs to Sales: Operations is refused, the Owner may; the template and an import with a bad row', async () => {
+    expect((await P.get('/partners')).status).toBe(403);
+    expect((await P.post('/partners/import', { csv: CSV })).status).toBe(403);
+    expect((await S.get('/partners/template.csv')).status).toBe(200);
+    const r = await S.post('/partners/import', { csv: `${CSV}Bad Row,not-an-email,KR,KR,,QA,,\n` });
+    expect(r.body.imported).toMatchObject({ partners_added: 2, lanes_added: 2, rows_skipped: 1 });
+    expect(r.body.problems).toEqual([{ line: 4, message: expect.stringMatching(/not an email/) }]);
+    const list = (await O.get('/partners')).body;
+    expect(list.map((p: { name: string }) => p.name)).toEqual(['Han River', 'Pacific Cargo']);
+    expect(list[0].lanes[0]).toMatchObject({ origin_country: 'KR', origin_port: 'Busan', mode: 'LCL' });
+    expect(await audits('partners.imported')).toHaveLength(1);
+  });
+
+  it('a partner can be switched off; settings are validated', async () => {
+    const list = (await S.get('/partners')).body;
+    expect((await S.req('PATCH', `/partners/${list[1].id}`, { active: false })).body.active).toBe(false);
+    expect((await S.req('PATCH', `/partners/${list[1].id}`, { active: true })).body.active).toBe(true);
+    expect((await S.req('PATCH', `/partners/${list[1].id}`, { emails: ['nope'] })).status).toBe(400);
+    expect((await S.post('/sales/settings', { default_margin_pct: 15, rfq_wait_hours: 24, quote_currency: 'usd', quote_valid_days: 7 })).body).toMatchObject({ default_margin_pct: 15, quote_currency: 'USD' });
+    expect((await S.post('/sales/settings', { default_margin_pct: 120, rfq_wait_hours: 24, quote_currency: 'USD', quote_valid_days: 7 })).status).toBe(400);
+    expect((await S.post('/sales/settings', { default_margin_pct: 15, rfq_wait_hours: 24, quote_currency: 'ZZZ', quote_valid_days: 7 })).status).toBe(400);
+  });
+});
+
+describe('from an enquiry to drafts, and a person’s click to send', () => {
+  it('an enquiry email makes a job whose requests are drafts; other departments cannot see prices or the Sales panel', async () => {
+    const out = await inbound(mail({ subject: 'Rate request', body: 'Please quote LCL from Busan to Hamad port. Cargo: auto parts, 6.5 cbm, 1,200 kgs. Cargo ready 20 Dec. Incoterm FOB.' }));
+    expect(out).toMatchObject({ kind: 'enquiry', drafted: 2 });
+    jobId = (out as { jobId: string }).jobId;
+    reference = (out as { reference: string }).reference;
+    const v = await salesView();
+    expect(v.messages.map((m: { kind: string; status: string }) => [m.kind, m.status])).toEqual([['rfq', 'draft'], ['rfq', 'draft']]);
+    expect(v.can_work).toBe(true);
+    expect(fake.sent).toHaveLength(0); // drafting never sends
+    expect((await P.get(`/jobs/${jobId}/sales`)).status).toBe(404);
+    expect((await P.get(`/jobs/${jobId}`)).status).toBe(404);
+    expect((await O.get(`/jobs/${jobId}/sales`)).status).toBe(200);
+  });
+
+  it('cannot send without a connected mailbox that may send', async () => {
+    const m = await draft('rfq', 'Han River');
+    expect((await send(S, m)).body.message).toMatch(/Connect your mailbox/);
+    expect(fake.sent).toHaveLength(0);
+  });
+
+  it('connect Gmail with sending allowed', async () => {
+    const url = new URL((await S.post('/mail/google/connect', { purpose: 'read' })).body.url);
+    await S.post('/mail/google/callback', { code: 'good-code', state: url.searchParams.get('state') });
+    const sendUrl = new URL((await S.post('/mail/google/connect', { purpose: 'send' })).body.url);
+    fake.grantedScope = 'openid email https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send';
+    await S.post('/mail/google/callback', { code: 'good-code', state: sendUrl.searchParams.get('state') });
+    const v = await salesView();
+    expect(v.mailbox).toMatchObject({ connected: true, can_send: true, address: sales.email });
+    expect(v.sandbox).toBe(true);
+  });
+
+  it('Operations cannot send Sales mail even with a mailbox of their own: the job is not theirs', async () => {
+    const m = await draft('rfq', 'Han River');
+    expect((await send(P, m)).status).toBeGreaterThanOrEqual(400);
+    expect(fake.sent).toHaveLength(0);
+  });
+
+  it('one click sends exactly what is stored, redirected to the Owner while Sandbox is on', async () => {
+    const m = await draft('rfq', 'Han River');
+    const r = await send(S, m);
+    expect(r.body).toMatchObject({ status: 'sent', sandbox: true, delivered_to: [owner.email] });
+    expect(fake.sent).toHaveLength(1);
+    expect(fake.sent[0]!.raw).toMatch(new RegExp(`^To: ${owner.email}$`, 'm'));
+    // The subject carries the route (→), so it is MIME-encoded in the raw mail; the stored record shows what was delivered.
+    const rec = await withTenant(db, T, async (tx) => (await tx.query(`SELECT subject, delivered_subject, delivered_to, sandbox FROM job_message WHERE id = $1`, [m.id])).rows[0]);
+    expect(rec).toMatchObject({ delivered_subject: `[SANDBOX] ${rec.subject}`, delivered_to: [owner.email], sandbox: true });
+    expect(fake.sent[0]!.raw).not.toContain(`hanriver${run}`);
+    const [a] = await audits('message.sent');
+    expect(a).toMatchObject({ actor: `user:${sales.id}` });
+    expect(a!.data).toMatchObject({ kind: 'rfq', sandbox: true, to: [`rates@hanriver${run}.example`] });
+    expect(await draft('rfq', 'Han River')).toMatchObject({ status: 'sent' });
+  });
+
+  it('a double click sends once; a sent message cannot be sent or edited again', async () => {
+    const m = await draft('rfq', 'Pacific Cargo');
+    const before = fake.sent.length;
+    const [a, b] = await Promise.all([send(S, m), send(S, m)]);
+    expect([a.status, b.status].sort()).toEqual([200, 409]);
+    expect(fake.sent.length - before).toBe(1);
+    expect((await send(S, m)).status).toBe(409);
+    expect((await S.req('PATCH', `/job-messages/${m.id}`, { body: 'late edit' })).status).toBe(409);
+  });
+
+  it('a draft edited after it was opened is refused until it is read again', async () => {
+    const id = ((await enquiry(2, 'books')) as { jobId: string }).jobId;
+    const m = (await salesView(id)).messages[0];
+    expect((await S.req('PATCH', `/job-messages/${m.id}`, { subject: 'Edited subject' })).status).toBe(200);
+    const before = fake.sent.length;
+    const r = await send(S, m); // the hash the person saw is now stale
+    expect(r.status).toBe(409);
+    expect(r.body.message).toMatch(/changed after you opened it/);
+    expect(fake.sent.length).toBe(before);
+    expect((await S.post(`/job-messages/${m.id}/discard`)).status).toBe(200);
+    expect((await salesView(id)).messages.find((x: { id: string }) => x.id === m.id)).toBeUndefined();
+  });
+
+  it('an address that is not an address is refused before anything is sent', async () => {
+    const id = ((await enquiry(3, 'tiles')) as { jobId: string }).jobId;
+    const m = (await salesView(id)).messages[0];
+    await S.req('PATCH', `/job-messages/${m.id}`, { to: ['not-an-address'] });
+    const fresh = (await salesView(id)).messages.find((x: { id: string }) => x.id === m.id);
+    const before = fake.sent.length;
+    expect((await send(S, fresh)).status).toBe(400);
+    expect(fake.sent.length).toBe(before);
+  });
+
+  it('a pause on the mailbox stops it', async () => {
+    const id = ((await enquiry(5, 'pipes')) as { jobId: string }).jobId;
+    const m = (await salesView(id)).messages[0];
+    const mailboxId = (await S.get('/mail/status')).body.mailbox.id;
+    await S.post(`/mailboxes/${mailboxId}/send-pause`, { paused: true });
+    expect((await send(S, m)).body.message).toMatch(/paused/);
+    await S.post(`/mailboxes/${mailboxId}/send-pause`, { paused: false });
+  });
+});
+
+describe('replies come back and the flow carries on', () => {
+  it('the sent requests are answered: matched by the id of what was sent, then compared by itself', async () => {
+    const han = await draft('rfq', 'Han River');
+    const pac = await draft('rfq', 'Pacific Cargo');
+    const hanId = await rfcOf(han.id);
+    const pacId = await rfcOf(pac.id);
+    const a = await inbound(mail({ from: `rates@hanriver${run}.example`, fromName: null, subject: `Re: [${reference}] Rate request`, inReplyTo: [hanId], references: [hanId], body: 'USD 85 per cbm, transit 26 days, ETD 28 Dec, valid until 31/01/2027. Carrier: ONE' }));
+    expect(a).toMatchObject({ kind: 'partner_reply', result: 'quote', compared: false });
+    const b = await inbound(mail({ from: `quote@pacific${run}.example`, fromName: null, subject: `Re: [${reference}] Rate request`, inReplyTo: [pacId], references: [pacId], body: 'We offer USD 95/cbm. Transit 28 days. ETD 25 Dec. Valid until 31 Jan 2027. Carrier: MSC' }));
+    expect(b).toMatchObject({ kind: 'partner_reply', result: 'quote', compared: true });
+    const v = await salesView();
+    expect(v.stage).toBe('compare');
+    expect(v.quotes.map((q: { partner_name: string; converted: number; selected: boolean }) => [q.partner_name, q.converted, q.selected])).toEqual([['Han River', 552.5, true], ['Pacific Cargo', 617.5, false]]);
+    expect(v.suggested_id).toBe(v.quotes[0].id);
+  });
+
+  it('a person can pick another quote; the customer quotation is a draft until they send it', async () => {
+    const v0 = await salesView();
+    expect((await S.post(`/jobs/${jobId}/quotes/${v0.quotes[1].id}/select`)).status).toBe(200);
+    expect((await salesView()).selected_id).toBe(v0.quotes[1].id);
+    expect((await S.post(`/jobs/${jobId}/customer-quote`, { margin_pct: 20 })).body).toMatchObject({ cost_amount: 617.5, sell_amount: 741, status: 'draft' });
+    expect((await salesView()).stage).toBe('quote');
+    const m = await draft('customer_quote');
+    expect(m).toMatchObject({ status: 'draft', to_addrs: ['sara@argus.example'] });
+    expect(m.body).not.toMatch(/Pacific|617|margin|hanriver/i);
+    expect((await P.post(`/jobs/${jobId}/customer-quote`, {})).status).toBe(404);
+  });
+
+  it('sending the quotation, then the customer’s "confirmed", drafts the booking confirmation; sending that books the job', async () => {
+    const q = await draft('customer_quote');
+    expect((await send(S, q)).body.status).toBe('sent');
+    expect((await salesView()).stage).toBe('awaiting');
+    const qid = await rfcOf(q.id);
+    const yes = await inbound(mail({ subject: `Re: [${reference}] Quotation`, inReplyTo: [qid], references: [qid], body: 'Confirmed, please go ahead and book.' }));
+    expect(yes).toMatchObject({ kind: 'customer_reply', reply: 'accepted' });
+    const booking = await draft('booking_confirmation');
+    expect(booking).toMatchObject({ status: 'draft', partner_name: 'Pacific Cargo' });
+    expect(booking.body).toMatch(/Consignee \/ customer: Sara/);
+    expect((await send(S, booking)).body.status).toBe('sent');
+    expect((await salesView()).stage).toBe('booked');
+    const r = await S.post(`/jobs/${jobId}/handoff`, { to: 'operations', note: 'Booked' });
+    expect(r.status).toBe(200);
+    expect((await P.get('/jobs')).body.map((j: { id: string }) => j.id)).toContain(jobId);
+    expect((await P.get(`/jobs/${jobId}/sales`)).status).toBe(404); // Operations never sees the costs
+    expect((await audits('message.sent')).map((x) => x.data.kind)).toEqual(expect.arrayContaining(['rfq', 'customer_quote', 'booking_confirmation']));
+  });
+});

@@ -20,7 +20,7 @@ export default tseslint.config(
       '@typescript-eslint/no-explicit-any': 'off',
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
       'no-restricted-imports': ['error', {
-        patterns: [deepImport('module-consistency'), deepImport('module-requirements'), deepImport('module-tracking'), deepImport('platform'), deepImport('agent')],
+        patterns: [deepImport('module-consistency'), deepImport('module-requirements'), deepImport('module-tracking'), deepImport('module-workflow'), deepImport('platform'), deepImport('agent'), deepImport('channels')],
       }],
     },
   },

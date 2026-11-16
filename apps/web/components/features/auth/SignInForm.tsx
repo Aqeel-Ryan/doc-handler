@@ -34,6 +34,7 @@ export function SignInForm({ next, devReset }: { next: string | null; devReset: 
       {devReset
         ? <p style={{ margin: 0, textAlign: 'center' }}><Link href="/forgot-password" className="task-link">I forgot my password</Link></p>
         : null}
+      <p className="small muted" style={{ margin: 0, textAlign: 'center' }}>New company? <Link href="/register" className="task-link">Register it</Link></p>
       <p className="small muted" style={{ margin: 0 }}>Can&apos;t get in? Ask the person who runs your MARSA account. They can reset your access.</p>
     </form>
   );

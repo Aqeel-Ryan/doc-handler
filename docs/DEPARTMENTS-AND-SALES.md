@@ -1,0 +1,116 @@
+# Departments, jobs, Sales, Operations and Customs
+
+How a freight forwarder's work is split between departments in MARSA, and how a customer enquiry becomes a booking with as
+little typing as possible. Built on migrations 0026 (departments, jobs), 0027 (Sales), 0028 (HS code, Operations messages), 0029 (customs declaration, charges ledger), 0030 (Transport) and 0031 (Accounts). Package: `@marsa/module-workflow`.
+
+## Who sees what
+
+A company registers itself at `/register` (the person becomes its **Owner**), then invites people on the Team page. A
+**Team member** (role `staff`) must have one **department**; the five come from the reference table:
+
+| Department | Owns | Sees by default |
+|---|---|---|
+| Sales and customer service | enquiries, quotes, winning the job, client updates | its jobs; shipments it is on |
+| Operations and documentation | the shipment file, documents, arrival notices, tracking | its jobs; every shipment |
+| Customs clearance | declaration, duty, inspections, release | its jobs; every shipment |
+| Transport | trucks, port appointments, delivery, empty return | its jobs; shipments it is on |
+| Accounts | charges, invoices, supplier payments, job profit | its jobs; shipments it is on |
+
+Owners and Managers see every department. A job in another department is **404, never 403** (its existence is not revealed).
+Enforced in `packages/module-workflow/src/jobs.ts` on every query (`visibleDepartments`), and for shipments by the existing
+row-level security: a team member's shipment scope follows their department (`defaultScopeFor`), including when an Owner moves them.
+Prices, costs and margins are in the Sales panel only (`salesView`); no other department can read them.
+The older roles (Documentation, Sales manager, Finance, Viewer) keep working; migration 0026 gave them a department.
+
+## The job
+
+One job per customer enquiry, moving `Sales → Operations → Customs / Transport → Accounts`. Each department has its own steps
+(`stages.ts`). A person finishes their last step and presses **Hand to …**; going back to the department that passed it on is
+always allowed. Sales → Operations opens the shipment file. Every step, automatic or human, is on the job's timeline
+(automatic ones say "Automatic") and in the audit log as `service:sales-automation`.
+
+## The Sales flow
+
+1. **Enquiry**: an email arrives in a Sales person's (or an Owner's) connected mailbox. It is read (model if `LLM_MODE=live`,
+   otherwise rules); if it is a request for a quote, a job is created. One mail makes one job.
+2. **Partners**: the company uploads its freight partners and the routes they serve as CSV (`/partners`). The job's route
+   (country, port, FCL/LCL) picks the partners to ask.
+3. **Rate requests** are **drafted**, one per partner, with a deadline (default 48 h). A person sends them with one click.
+4. **Replies** are matched by the id of what was sent (or the job reference + sender), read, and stored as quotes. When every
+   partner has answered, or the deadline passes, the quotes are compared.
+5. **Comparison**: cheapest in the company's quote currency among quotes that are not expired, sail after the cargo is ready,
+   and arrive in time. Quotes that do not fit are shown with the reason. A person can pick another.
+6. **Customer quotation**: cost + margin (default 12 %), valid no longer than the partner's own rate. Drafted; a person sends it.
+7. **Customer says yes** (email, or recorded by hand): the **booking confirmation** to the chosen partner is drafted with the
+   customer's details. Sending it makes the job "Booking confirmed". Sales hands it to Operations.
+
+## What never happens by itself
+
+Nothing is sent without a person pressing Send. The automation writes drafts and timeline entries only. Sending a draft is
+`POST /job-messages/:id/send`, in the send controller: a person, their own mailbox with sending allowed, Sandbox redirection
+(default on: mail goes to the Owner), the hourly cap, the content hash of what they read, and a claim so a double click sends once.
+`apps/api/test/no-auto-send.unit.test.ts` proves it structurally. Outlook, Google and IMAP/SMTP mailboxes can all send once the person allows it.
+
+## Where the existing features live
+
+| Feature | Owner | Who else touches it |
+|---|---|---|
+| Document validation (invoice vs packing list vs B/L vs certificate of origin) | **Operations and documentation** | **Customs** works on the same file and comments on errors that slip through |
+| Document follow-up (chasing for missing or wrong documents) | **Operations and documentation** | **Sales** sees only whether the customer is at risk (counts and reasons, no document names) |
+| HS code lookup | **Customs** | Operations flags a missing or doubtful description; Sales may enter a *provisional* code early |
+| Tariff and duty lookup | **Customs** | Sales sees a duty estimate (and the customer quotation mentions it); Accounts reads the confirmed code and duty for billing |
+
+The shipment file (documents, problems, follow-up messages) is shipment-file work: a team member does it only in Operations or Customs
+(`FILE_WORK_PERMISSIONS`, enforced in the permission guard and in the Send route). Documentation and Operations are one department.
+The duty estimate is cargo value x the rate the tariff prints, before exemptions, and says so; it is not a customs calculation.
+
+## The Operations automation
+
+When Sales hands a booked job over, the shipment file opens. Every minute (and on "Check now") each Operations job is looked at once:
+
+- **Required documents missing** -> a request to the customer is drafted; a reminder 2 days after the last send or reply, up to 3 times, then a note to call.
+- **Everything in and consistent** (no missing, nothing to review, no blocking problem) -> the job moves to "Documents in order" by itself.
+- **Vessel has sailed** -> "In transit". **Arrival within 3 days** -> the arrival notice is drafted; sending it moves the job on.
+- Customers' replies with attachments are filed on the shipment by the ordinary mail path (the job reference is the shipment reference), read and checked.
+
+Reading and cross-checking documents is the existing consistency engine; Operations only reads its result (`fileSignals`). Drafts only.
+
+## The Customs automation
+
+When the job reaches Customs, the **declaration worksheet** is assembled from the shipment file (importer, B/L, vessel, containers, weights, goods, origin, invoice value) and the HS
+code, with the duty estimate, and checked every minute for what is missing: HS code not confirmed, tariff line not found or PROHIBITED, a missing invoice / packing list /
+B/L / certificate of origin, a blocking problem on the documents. Special goods and a missing importer registration number are warnings. It also watches the last free day.
+**MARSA never files.** A person files in the customs system and records here the declaration number, a customs query, the duty paid and the release. The worksheet is
+frozen once filed. Duty paid becomes two charges for Accounts (what was paid to Customs, and the same re-billed to the customer); zero duty makes none.
+
+## The Transport automation
+
+When Customs releases the job: the delivery order opens; the customer is asked for the delivery address (draft; reminder every 2 days, 3 times, then a note to call).
+Once there is an address, every haulier in the haulier directory (CSV: haulier, email, port, area, equipment) that serves the port and area is asked for a price (drafts); replies
+are read like freight quotes and compared in the invoice currency when all have answered or after 24 hours; a person picks one and sends the booking (draft). Sending the
+booking commits the money: a cost, and the customer re-billed with the company's margin. The port appointment, the truck leaving, proof of delivery and the empty container's
+return are recorded by the person who did them; the empty return date and the appointment are watched.
+
+## The Accounts automation
+
+The ledger the other departments built (freight sold and bought at acceptance, duty, haulage) becomes a **customer invoice drafted from the receivable charges** in the invoice
+currency (rebuilt if a charge is added before it goes; an exchange rate is never guessed), numbered INV-year-nnnn, with the company's payment instructions. A person sends it; it is
+then issued with a due date (credit days, default 30). After the due date a **payment reminder** is drafted (3 days after, then every 7, up to 3, then a note to call).
+Payments (part or full) and supplier invoices / supplier payments are recorded by a person. **Job profit** (receivable less payable) is shown to Accounts and the Owner only.
+When the customer has paid in full and every supplier is paid, the job is closed. The Receivables page is the credit-control list.
+
+## Partner rate sheets
+
+A partner's reply is read from its body and its PDF, CSV or photo attachments (text layer, or OCR when live). A sheet with several container
+sizes is read for the size on the job; a price taken from a sheet is marked "check against the attachment". Excel files are not read yet.
+
+## Sending from Outlook
+
+"Allow MARSA to send" on an Outlook mailbox is a separate Microsoft consent (Mail.Send), like Google's. Sending is two Graph calls (create the message
+from our MIME, then send it) in `packages/mail/src/send-door.ts`; reading Outlook stays GET-only. Replies are matched by the id Graph records.
+
+## Not built yet
+
+Excel rate sheets; chasing a partner that has not replied; price negotiation rounds; looking an HS code up by description (the tariff lookup is by exact 12-digit code);
+reading supplier invoices automatically (Accounts records their numbers by hand); several invoices per job or credit notes; taking the delivery address from the
+customer's reply automatically (a person enters it); bank-statement matching. Document-request drafts go to the customer by default (the person can change the address).

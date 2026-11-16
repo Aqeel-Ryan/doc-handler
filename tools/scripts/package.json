@@ -8,6 +8,7 @@
     "@marsa/db": "workspace:*",
     "@marsa/kernel": "workspace:*",
     "@marsa/module-consistency": "workspace:*",
+    "@marsa/module-workflow": "workspace:*",
     "@marsa/platform": "workspace:*",
     "pg": "8.13.1",
     "sharp": "0.33.5"
