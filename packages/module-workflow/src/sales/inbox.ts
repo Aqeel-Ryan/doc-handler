@@ -8,7 +8,8 @@ import { applyAnswers, assessAndAsk, draftStatusReply, proposeAmendment, propose
 import { classifyByRules, classifyInbound, documentNames, findJobLinks, type InboundKind, type JobLink } from './inbound.ts';
 import { extractIds, sameParty } from './identifiers.ts';
 import { loadPortIndex, type JsonReader, type MailText } from './ports.ts';
-import { heuristicQuote, isForwardSubject, isReplySubject, readQuote, stripQuoted } from './quotes.ts';
+import { heuristicQuote, isForwardSubject, isReplySubject, stripQuoted } from './quotes.ts';
+import { readPartnerQuote } from './quote-model.ts';
 import { parseForward } from './forward.ts';
 import { closeTriage, createTriage, loadOpenTriage, mightBeEnquiry, noiseReason } from './triage.ts';
 import { pauseForCancellation } from './pause.ts';
@@ -47,6 +48,8 @@ export interface InboundContext {
   now: Date;
   /** The address of the mailbox that received it, and the person it belongs to. */
   mailbox: { address: string; userId: string };
+  /** The reader for partner quotes (a stronger model than the one that classifies mail; the rules check what it returns). Absent: the general reader, then the rules. */
+  quoteReader?: JsonReader | null;
   /** Where a partner's attached rate sheet is kept, and the scanner it passes first. Absent: attachments are not kept (names only). */
   files?: AttachmentSink;
 }
@@ -562,7 +565,7 @@ async function handleReply(
     }
     // A partner often sends the rate as a sheet: read the attachment too, for the container type we asked about.
     const attachments = await mail.attachmentsText?.().catch(() => '') ?? '';
-    const read = await readQuote({ subject: mail.subject, body: mail.body, attachments }, { reader: ctx.reader, today: ctx.now, hint: { purpose: haulage ? 'haulage' : 'freight', container_type: haulage ? null : job.container_type, mode: haulage ? null : job.mode } });
+    const { read, by } = await readPartnerQuote({ subject: mail.subject, body: mail.body, attachments }, { reader: ctx.quoteReader ?? ctx.reader, today: ctx.now, hint: { purpose: haulage ? 'haulage' : 'freight', container_type: haulage ? null : job.container_type, mode: haulage ? null : job.mode, volume_cbm: haulage || job.volume_cbm == null ? null : Number(job.volume_cbm), weight_kg: haulage || job.weight_kg == null ? null : Number(job.weight_kg), incoterm: job.incoterm } });
     if (!read) {
       await addEvent(tx, job.id, { department: dept, kind: 'sourcing.reply_unread', actor: AUTOMATION.label, summary: `${msg.partner_name} replied, but no price could be read from it. Open it under “Received quotes” to read it, enter the price by hand, or reply to them.` });
       await tx.query(`UPDATE job_message SET replied_at = coalesce(replied_at, $2), reply_message_id_hash = coalesce(reply_message_id_hash, $3) WHERE id = $1`, [msg.id, ctx.now, mailHash]);
@@ -572,7 +575,7 @@ async function handleReply(
     if (read.kind === 'options') {
       // Several priced options: none is taken and nothing is suggested. A person opens the reply and chooses.
       const unit = (o: { unit: string; unit_said?: string }) => (o.unit_said ? `per ${o.unit_said}` : o.unit === 'per_cbm' ? 'per cbm' : o.unit === 'per_container' ? 'per container' : 'in total');
-      await addEvent(tx, job.id, { department: dept, kind: 'sourcing.reply_options', actor: AUTOMATION.label, summary: `${msg.partner_name} replied with ${read.options.length} priced options (${read.options.map((o) => `${o.currency} ${o.unit_amount} ${unit(o)}`).join('; ')}). None was taken. Open it under “Received ${haulage ? 'haulage prices' : 'quotes'}” and choose one.` });
+      await addEvent(tx, job.id, { department: dept, kind: 'sourcing.reply_options', actor: AUTOMATION.label, summary: `${msg.partner_name} replied with ${read.options.length} priced option${read.options.length === 1 ? '' : 's'} (${read.options.map((o) => `${o.currency} ${o.unit_amount} ${unit(o)}${o.label ? ` — ${o.label.slice(0, 60)}` : ''}`).join('; ')}).${read.why ? ` ${read.why}` : ''} None was taken. Open it under “Received ${haulage ? 'haulage prices' : 'quotes'}” and choose one.` });
       await tx.query(`UPDATE job_message SET replied_at = coalesce(replied_at, $2), reply_message_id_hash = coalesce(reply_message_id_hash, $3) WHERE id = $1`, [msg.id, ctx.now, mailHash]);
       await keep('options', read.options);
       return { kind: 'partner_reply', jobId: job.id, result: 'unreadable', compared: false };

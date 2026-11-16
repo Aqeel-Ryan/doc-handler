@@ -26,7 +26,7 @@ export function senderCheck(mail: Pick<ParsedMail, 'from' | 'replyTo' | 'authent
 }
 
 /** Mail hooks: reply detection for findings (as before), then the Sales flow. A failure in Sales never stops mail from being read. */
-export function mailHooks(deps: Deps, reader: JsonReader | null, log: (m: string) => void = console.log): SyncHooks {
+export function mailHooks(deps: Deps, reader: JsonReader | null, log: (m: string) => void = console.log, quoteReader: JsonReader | null = null): SyncHooks {
   const replies = replyDetector(deps);
   return {
     async beforeIngest(tenantId: string, mb: MailboxRow, mail: ParsedMail, threadId: string | null) {
@@ -39,7 +39,7 @@ export function mailHooks(deps: Deps, reader: JsonReader | null, log: (m: string
           attachmentNames: mail.attachments.map((a) => a.filename),
           attachmentFiles: () => mail.attachments.filter((a) => !a.inline).map((a) => ({ filename: a.filename, mimeType: a.mimeType, bytes: a.bytes })),
           ...senderCheck(mail, mb.provider),
-        }, { reader, now: deps.now(), mailbox: { address: mb.address, userId: mb.user_id }, files: { store: deps.store, scanner: deps.scanner } });
+        }, { reader, quoteReader, now: deps.now(), mailbox: { address: mb.address, userId: mb.user_id }, files: { store: deps.store, scanner: deps.scanner } });
         if (out.kind === 'enquiry') log(`[sales] enquiry -> ${out.reference}: ${out.drafted} rate request(s) drafted${out.asked ? ', questions drafted for the customer' : ''}${out.note ? ` (${out.note})` : ''}`);
         else if (out.kind === 'linked') log(`[sales] mail linked to job ${out.jobId}: ${out.as} (${out.detail})`);
         else if (out.kind === 'triage') log(`[sales] mail put in front of a person: ${out.why}`);

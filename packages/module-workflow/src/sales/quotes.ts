@@ -22,44 +22,7 @@ export interface ReadQuote {
 export interface ReadDecline { kind: 'declined'; reason: string | null; read_by: string }
 /** Several priced options in one mail (two carriers, two routings). None is taken: a person chooses. */
 export interface QuoteOption { currency: string; unit_amount: number; unit: QuoteUnit; unit_said?: string; label: string }
-export interface ReadOptions { kind: 'options'; options: QuoteOption[]; read_by: string }
-
-const nullable = <T extends z.ZodTypeAny>(t: T) => t.nullable().optional();
-const QuoteZ = z.object({
-  outcome: z.enum(['quote', 'declined', 'other']),
-  currency: nullable(z.string().length(3)),
-  unit_amount: nullable(z.number().positive()),
-  unit: nullable(z.enum(['per_container', 'per_cbm', 'lump_sum'])),
-  transit_days: nullable(z.number().int().positive().max(200)),
-  etd: nullable(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)),
-  valid_until: nullable(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)),
-  carrier: nullable(z.string().max(120)),
-  notes: nullable(z.string().max(500)),
-  confidence: z.enum(['certain', 'likely', 'unsure']),
-}).strict();
-
-const field = (type: unknown) => ({ anyOf: [type, { type: 'null' }] });
-export const QUOTE_SCHEMA = {
-  type: 'object',
-  properties: {
-    outcome: { type: 'string', enum: ['quote', 'declined', 'other'], description: 'quote: gives a price. declined: cannot offer (no space, no service). other: anything else (a question, an acknowledgement, an out-of-office)' },
-    currency: field({ type: 'string', description: 'ISO 4217, e.g. USD' }),
-    unit_amount: field({ type: 'number', description: 'the price as quoted: per container, per cbm, or a lump sum for the whole shipment' }),
-    unit: field({ type: 'string', enum: ['per_container', 'per_cbm', 'lump_sum'] }),
-    transit_days: field({ type: 'integer' }),
-    etd: field({ type: 'string', description: 'earliest sailing date, YYYY-MM-DD' }),
-    valid_until: field({ type: 'string', description: 'date the rate is valid until, YYYY-MM-DD' }),
-    carrier: field({ type: 'string' }),
-    notes: field({ type: 'string', description: 'conditions that change the price: surcharges not included, free time, validity, subject-to clauses' }),
-    confidence: { type: 'string', enum: ['certain', 'likely', 'unsure'] },
-  },
-  required: ['outcome', 'currency', 'unit_amount', 'unit', 'transit_days', 'etd', 'valid_until', 'carrier', 'notes', 'confidence'],
-  additionalProperties: false,
-};
-
-const INSTRUCTIONS = `You read a freight partner's email replying to a request for a rate. Decide if it gives a price, declines, or is something else.
-Copy only what the email says; use null for anything not stated. Report the price exactly as quoted (per container, per cbm, or one lump sum) and do not multiply it yourself. Currency is the ISO code.
-Dates are YYYY-MM-DD; a day and month with no year means the next time that date comes. If the reply gives several prices (several options), report the cheapest all-in one and mention the others in notes.`;
+export interface ReadOptions { kind: 'options'; options: QuoteOption[]; read_by: string; /** Why nothing was taken (a check failed, or two readers disagreed). */ why?: string }
 
 const DECLINE = /\b(unable to (?:offer|quote|assist|support)|cannot (?:offer|quote|assist|support)|can'?t (?:offer|quote)|not able to (?:offer|quote)|no (?:space|capacity|service|equipment)|fully booked|regret to|do not (?:cover|serve|handle) this)\b/i;
 export const CURRENCIES = ['USD', 'EUR', 'GBP', 'AED', 'QAR', 'SAR', 'KWD', 'BHD', 'OMR', 'INR', 'CNY', 'SGD', 'JPY', 'KRW'];
@@ -72,24 +35,9 @@ export interface QuoteHint { container_type: string | null; mode: string | null;
  * for, so a sheet that lists several container sizes is read for the one on this job.
  */
 export async function readQuote(
-  mail: { subject: string; body: string; attachments?: string }, ctx: { reader: JsonReader | null; today: Date; hint?: QuoteHint },
+  mail: { subject: string; body: string; attachments?: string }, ctx: { reader?: JsonReader | null; today: Date; hint?: QuoteHint },
 ): Promise<ReadQuote | ReadDecline | ReadOptions | null> {
-  // Several priced options are never reduced to one, whoever reads the mail: the rules look for them first.
-  const byRules = heuristicQuote(mail, ctx.today, ctx.hint);
-  if (byRules?.kind === 'options') return byRules;
-  if (ctx.reader) {
-    const ask = ctx.hint ? `\nWe asked for: ${[ctx.hint.mode, ctx.hint.container_type].filter(Boolean).join(' ') || 'the shipment'}. If a rate sheet lists several sizes or modes, report the price for that one.\n` : '';
-    const raw = await ctx.reader.readJson({ name: 'partner_quote', instructions: INSTRUCTIONS, schema: QUOTE_SCHEMA, text: `Subject: ${mail.subject}\n${ask}\n${stripQuoted(mail.body).slice(0, 6000)}${mail.attachments ? `\n\n--- Attached rate sheet ---\n${mail.attachments.slice(0, 12000)}` : ''}` }).catch(() => null);
-    const p = QuoteZ.safeParse(raw);
-    if (p.success) {
-      const q = p.data;
-      if (q.outcome === 'other') return null;
-      if (q.outcome === 'declined') return { kind: 'declined', reason: q.notes ?? null, read_by: ctx.reader.id };
-      if (q.currency && q.unit_amount && q.unit) {
-        return { ...(byRules?.kind === 'quote' && byRules.unit === q.unit && byRules.unit_said ? { unit_said: byRules.unit_said } : {}), extras: readCharges(`${stripQuoted(mail.body)}${mail.attachments ? `\n\n${mail.attachments.slice(0, 20000)}` : ''}`), kind: 'quote', currency: q.currency.toUpperCase(), unit_amount: q.unit_amount, unit: q.unit, transit_days: q.transit_days ?? null, etd: q.etd ?? null, valid_until: q.valid_until ?? null, carrier: q.carrier ?? null, notes: q.notes ?? null, confidence: q.confidence, read_by: ctx.reader.id };
-      }
-    }
-  }
+  // The rules read. With a live model, quote-model.ts reads instead and the rules only check it (readPartnerQuote); this is the path without one.
   return heuristicQuote(mail, ctx.today, ctx.hint);
 }
 

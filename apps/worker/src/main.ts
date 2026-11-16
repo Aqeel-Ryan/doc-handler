@@ -1,7 +1,7 @@
 import { Worker } from 'bullmq';
 import { loadEnv } from '@marsa/db/env';
 import { createDeps, handleJob, markExtractionFailed, purgeDeletedDueEverywhere, requeueWaitingDocuments, type Job } from '@marsa/module-consistency';
-import { BullJobQueue, jsonReaderFromEnv, QUEUE_NAMES, redisConnection } from '@marsa/platform';
+import { BullJobQueue, jsonReaderFromEnv, quoteReaderFromEnv, QUEUE_NAMES, redisConnection } from '@marsa/platform';
 import { googleConfig, mailKey, microsoftConfig, syncAllMailboxes } from '@marsa/mail';
 import { accountsEverywhere, compareDueEverywhere, customsEverywhere, escalateLateEverywhere, mailHooks, operationsEverywhere, transportEverywhere } from './sales.ts';
 
@@ -58,7 +58,8 @@ const mailOn = !!mailKey();
 const mailEvery = Number(process.env.MAIL_SYNC_SECONDS ?? 120) * 1000;
 // The Sales flow reads each mail with the model when LLM_MODE=live (and a key is set), otherwise with rules. Either way it only drafts.
 const salesReader = jsonReaderFromEnv();
-const hooks = mailHooks(deps, salesReader);
+const quoteReader = quoteReaderFromEnv();
+const hooks = mailHooks(deps, salesReader, console.log, quoteReader);
 let mailBusy = false;
 const mailTimer = mailOn ? setInterval(async () => {
   if (mailBusy) return;
@@ -95,7 +96,7 @@ const salesTimer = setInterval(async () => {
     salesBusy = false;
   }
 }, salesEvery);
-console.log(`sales automation: reading mail with ${salesReader ? salesReader.id : 'rules (no live model)'}; comparing due jobs every ${salesEvery / 1000}s`);
+console.log(`sales automation: reading mail with ${salesReader ? salesReader.id : 'rules (no live model)'}, partner quotes with ${quoteReader ? `${quoteReader.id} (the rules check it)` : 'rules'}; comparing due jobs every ${salesEvery / 1000}s`);
 
 const shutdown = async () => {
   clearInterval(salesTimer);

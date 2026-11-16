@@ -30,3 +30,4 @@ export * from './sales/late-ops.ts';
 export * from './sales/partner-replies.ts';
 export * from './sales/quote-charges.ts';
 export * from './sales/tariff.ts';
+export * from './sales/quote-model.ts';

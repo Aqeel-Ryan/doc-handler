@@ -8,17 +8,20 @@ import Anthropic from '@anthropic-ai/sdk';
  * Residency: this sends the email text to Anthropic's API. Synthetic/test data only until an in-region deployment is
  * chosen (docs/DECISIONS.md D-08); the reader is off unless LLM_MODE=live and a key is set (see jsonReaderFromEnv).
  */
-export interface JsonTask { name: string; instructions: string; schema: Record<string, unknown>; text: string }
+export interface JsonTask { name: string; instructions: string; schema: Record<string, unknown>; text: string; maxTokens?: number }
 export interface JsonReaderPort {
   readonly id: string;
   readJson(task: JsonTask): Promise<unknown | null>;
   /** How many calls FAILED (an API error, not a refusal or an answer). A failed call is not the model's opinion: callers must not treat it as one. */
   failures?: number;
+  usage?: { calls: number; input_tokens: number; output_tokens: number };
 }
 
 export class ClaudeJsonReader implements JsonReaderPort {
   readonly id: string;
   failures = 0;
+  /** What this reader has used so far, from the API's own usage report: lets a run say what it cost. */
+  usage = { calls: 0, input_tokens: 0, output_tokens: 0 };
   private lastLogged = '';
   private readonly client: Anthropic;
 
@@ -31,11 +34,14 @@ export class ClaudeJsonReader implements JsonReaderPort {
     try {
       const res = await this.client.beta.messages.create({
         model: this.opts.model,
-        max_tokens: 1500,
+        max_tokens: task.maxTokens ?? 1500,
         system: task.instructions,
         messages: [{ role: 'user', content: task.text }],
         output_config: { effort: 'low', format: { type: 'json_schema', schema: task.schema } },
       });
+      this.usage.calls++;
+      this.usage.input_tokens += res.usage?.input_tokens ?? 0;
+      this.usage.output_tokens += res.usage?.output_tokens ?? 0;
       if (res.stop_reason === 'refusal') return null;
       const text = res.content.filter((b) => b.type === 'text').map((b) => (b as { text: string }).text).join('');
       return JSON.parse(text.trim().replace(/^```(?:json)?\s*|\s*```$/g, ''));
@@ -54,4 +60,14 @@ export function jsonReaderFromEnv(env: NodeJS.ProcessEnv = process.env): JsonRea
   const mode = env.LLM_MODE ?? 'cassette';
   if (mode === 'cassette' || !env.ANTHROPIC_API_KEY) return null;
   return new ClaudeJsonReader({ model: env.LLM_SALES_MODEL ?? env.LLM_CLASSIFY_MODEL ?? 'claude-haiku-5-5' });
+}
+
+/**
+ * The reader for PARTNER QUOTES. A quote is money, so it gets the stronger model by default (LLM_QUOTE_MODEL, default claude-sonnet-5-5), with the
+ * rules checking what it returns (quote-model.ts). Off in the same cases as jsonReaderFromEnv.
+ */
+export function quoteReaderFromEnv(env: NodeJS.ProcessEnv = process.env): JsonReaderPort | null {
+  const mode = env.LLM_MODE ?? 'cassette';
+  if (mode === 'cassette' || !env.ANTHROPIC_API_KEY) return null;
+  return new ClaudeJsonReader({ model: env.LLM_QUOTE_MODEL ?? 'claude-sonnet-5-5' });
 }

@@ -291,6 +291,41 @@ describe('replies come back and the flow carries on', () => {
     expect((await S.get(`/jobs/${id}`)).body.events.some((e: { kind: string; summary: string }) => e.kind === 'sourcing.reply_unverified' && /could not be verified.*NOT read/.test(e.summary))).toBe(true);
   });
 
+  it('THE MODEL READS A PARTNER QUOTE AND THE RULES CHECK IT: agreement is stored in full; a disagreement about the price goes to a person with both readings', async () => {
+    const PACIFIC = 'O/F USD 46/cbm\nBAF USD 9/cbm\n=> USD 55/cbm, min 1cbm. For 4cbm total USD 220\nT/T abt 22 days\nOrigin local chgs: THC USD 12/cbm.\nDest chgs not incl.';
+    const model = (o: object) => ({ id: 'test:sonnet', failures: 0, async readJson() { return { outcome: 'quote', currency: 'USD', unit_amount: 55, unit: 'per_cbm', unit_said: 'cbm', transit_days: 22, etd: '', valid_until: '', carrier: '', options: [], warnings: [], not_included: ['Dest chgs not incl.'], conditions: '', confidence: 'certain',
+      charges: [{ section: 'freight', label: 'All-in', currency: 'USD', amount: 55, basis: 'per_cbm', basis_said: 'cbm', qty: 0, stated_total: 220, all_in: true, part: false }, { section: 'origin', label: 'THC', currency: 'USD', amount: 12, basis: 'per_cbm', basis_said: 'cbm', qty: 0, stated_total: 0, all_in: false, part: false }], ...o }; } });
+    const mkJob = async (cargo: string) => {
+      const dbgOut = await inbound(mail({ subject: 'Rate request', body: `Please quote LCL from Busan to Hamad port, 4 cbm. Cargo: ${cargo}. FOB.` }));
+      const id = (dbgOut as { jobId: string }).jobId;
+      const rfqs = (await S.get(`/jobs/${id}/sales`)).body.messages.filter((m: { kind: string }) => m.kind === 'rfq') as Array<{ id: string }>;
+      const rfc = `<model-${randomUUID()}@marsa.test>`;
+      await withTenant(db, T, async (tx) => { for (const m of rfqs) await tx.query(`UPDATE job_message SET status = CASE WHEN id = $1 THEN 'sent' ELSE 'cancelled' END, rfc_message_id = CASE WHEN id = $1 THEN $2 END, rfc_message_id_hash = CASE WHEN id = $1 THEN $3 END WHERE id = $4`, [rfqs[0]!.id, rfc, hashId(rfc), m.id]); });
+      return { id, rfc };
+    };
+    const send = (rfc: string, quoteReader: ReturnType<typeof model>, body = PACIFIC) => handleInboundMail(db, T, mail({ from: 'x@partner.example', fromName: null, subject: 'RE: Rate request', inReplyTo: [rfc], references: [rfc], body }), { reader: null, quoteReader, now: NOW, mailbox: { address: sales.email, userId: sales.id } });
+    // Agreement: taken, with the structure the model returned.
+    const a = await mkJob('model goods one');
+    expect(await send(a.rfc, model({}))).toMatchObject({ kind: 'partner_reply', result: 'quote' });
+    const ra = (await S.get(`/jobs/${a.id}/received-quotes`)).body as Array<{ outcome: string; quote: { unit_amount: number; unit_said: string; charges: Array<{ section: string }>; charge_notes: string[] } }>;
+    expect(ra[0]).toMatchObject({ outcome: 'quote', quote: { unit_amount: 55, unit_said: 'cbm', charge_notes: expect.arrayContaining(['Dest chgs not incl.']) } });
+    expect(ra[0]!.quote.charges.map((c) => c.section)).toEqual(['freight', 'origin']);
+    // Disagreement: the model took the first part of the rate (46); the rules read 55. Nothing is taken; both go to a person.
+    const b = await mkJob('model goods two');
+    expect(await send(b.rfc, model({ unit_amount: 46, charges: [] }))).toMatchObject({ kind: 'partner_reply', result: 'unreadable' });
+    expect((await S.get(`/jobs/${b.id}/sales`)).body.quotes).toEqual([]); // no quote in the comparison
+    const rb = (await S.get(`/jobs/${b.id}/received-quotes`)).body as Array<{ id: string; outcome: string; options: Array<{ unit_amount: number; label: string }> }>;
+    expect(rb[0]).toMatchObject({ outcome: 'options' });
+    expect(rb[0]!.options.map((o) => [o.unit_amount, o.label])).toEqual([[46, 'Read by the model'], [55, 'Read by the rules']]);
+    expect((await S.get(`/jobs/${b.id}`)).body.events.some((e: { kind: string; summary: string }) => e.kind === 'sourcing.reply_options' && /model read USD 46 per cbm and the rules read USD 55 per cbm/.test(e.summary))).toBe(true);
+    // The person chooses the one that is right.
+    expect((await S.post(`/jobs/${b.id}/replies/${rb[0]!.id}/quote`, { currency: 'USD', unit_amount: 55, unit: 'per_cbm', unit_said: 'cbm', notes: 'Chosen from 2 options: Read by the rules' })).status).toBe(200);
+    expect((await S.get(`/jobs/${b.id}/sales`)).body.quotes[0]).toMatchObject({ unit_amount: 55, unit_said: 'cbm' });
+    // The model is down: the rules read, as before.
+    const c = await mkJob('model goods three');
+    expect(await send(c.rfc, { id: 'test:down', failures: 0, async readJson() { return null; } } as never)).toMatchObject({ kind: 'partner_reply', result: 'quote' });
+  });
+
   it('DESTINATION TARIFF: a FOB quote without destination charges is incomplete; with our tariff for the port it is complete and the quotation cost follows it; without, the freight total is kept and what is missing is said', async () => {
     const mkJob = async (cargo: string) => {
       const id = ((await inbound(mail({ subject: 'Rate request', body: `Please quote LCL from Busan to Hamad port, 4 cbm. Cargo: ${cargo}. FOB.` }))) as { jobId: string }).jobId;
