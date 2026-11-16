@@ -16,7 +16,7 @@ import { seedTenant } from '../../../tools/scripts/seed.ts';
 import { senderCheck } from '../src/sales.ts';
 
 loadEnv();
-const dir = process.argv[2];
+const dir = process.argv[2] ?? '';
 if (!dir) { console.error('usage: pnpm eval:unseen <folder> [--mode rules|live|both] [--only E01,A09] [--out file]'); process.exit(1); }
 const arg = (n: string) => { const i = process.argv.indexOf(n); return i >= 0 ? process.argv[i + 1] : undefined; };
 const modeArg = arg('--mode') ?? 'both';
