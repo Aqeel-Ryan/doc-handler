@@ -114,10 +114,18 @@ export type Reply = 'accepted' | 'declined' | 'question';
 
 const ReplyZ = z.object({ outcome: z.enum(['accepted', 'declined', 'question', 'other']) }).strict();
 const REPLY_SCHEMA = { type: 'object', properties: { outcome: { type: 'string', enum: ['accepted', 'declined', 'question', 'other'], description: 'accepted: clearly agrees to the quotation and wants it booked. declined: refuses or walks away. question: asks something or negotiates the price. other: anything else (out-of-office, thanks, unclear).' } }, required: ['outcome'], additionalProperties: false };
-const NEGATED = /\b(not|n['’]t|never|no)\b[^.\n]{0,20}\b(accept|confirm|approve|proceed|agree|book)/i;
-const DECLINED = /\b(not interested|too (?:high|expensive|much)|decline|cancel(?:led|ed)?|no longer (?:need|require|interested)|found (?:a )?(?:cheaper|better|another)|reject|pass on this|will not proceed)\b/i;
-const ACCEPTED = /\b(accept(?:ed)?|approved?|confirm(?:ed)?|go(?:ing)? ahead|proceed|please book|book (?:it|this|the shipment)|we agree|agreed|happy to proceed|ok(?:ay)? to book|looks good|deal)\b/i;
-const QUESTION = /\?|\b(can you|could you|any discount|best price|negotiat|reduce|lower|improve)\b/i;
+// "can't accept", "cannot proceed", "not approved", "won't go ahead". A bare "no" is not a refusal ("No problem, please proceed").
+const NEGATED = /(?:\bnot\b|n['’]?t\b|\bnever\b|\bcannot\b|\bunable to\b)[^.\n]{0,25}\b(accept|confirm|approve|proceed|agree|book|go ahead)/i;
+// Walking away. "Too expensive" is NOT here: it is the opening of a negotiation, and a person answers it.
+const DECLINED = /\b(not interested|decline[ds]?|cancel(?:led|ed)?|no longer (?:need|require|interested)|found (?:a )?(?:cheaper|better|another)|went with (?:another|someone)|reject(?:ed)?|pass on this|will not proceed|won['’]?t (?:be )?proceed(?:ing)?|no thanks?|drop (?:it|this))\b|غير موافق|لا نوافق|مرفوض|نعتذر/i;
+const PRICE_PUSHBACK = /\b(too (?:high|expensive|much)|over (?:our )?budget|above (?:our )?(?:budget|target)|cheaper elsewhere|expensive)\b/i;
+const ACCEPTED = /\b(accept(?:ed)?|approved?|confirm(?:ed)?|go(?:ing)? ahead|proceed|please book|book (?:it|this|the shipment)|we agree|agreed|happy to proceed|ok(?:ay)? to book|looks good|deal)\b|موافق|نوافق|تمت الموافقة|يرجى المتابعة/i;
+// Said outright: these stand even when the mail also asks something ("Please proceed. When does it sail?").
+const EXPLICIT = /\b(please (?:proceed|book|go ahead)|pls (?:proceed|book|go ahead)|go ahead|proceed with (?:the )?(?:booking|shipment)|we accept|accepted|approved|we confirm|confirmed|ok(?:ay)? to book)\b|موافق|نوافق/i;
+const NEGOTIATING = /\b(any discount|discount|best price|better (?:price|rate)|do better|negotiat|reduce|lower|improve|cheaper|match)\b/i;
+// A yes with strings attached is not a yes: "agreed subject to delivery by 20 Dec", "we accept but…", "only if…".
+const CONDITIONAL = /\b(subject to|provided(?: that)?|only if|as long as|on condition|conditional|if you can|but|however|unless)\b|بشرط/i;
+const QUESTION = /\?|؟|\b(can you|could you)\b/i;
 
 /** What the customer's reply to a quotation means. Null when it says nothing about the quotation. */
 export async function readReply(mail: { subject: string; body: string }, reader: JsonReader | null): Promise<Reply | null> {
@@ -130,9 +138,16 @@ export async function readReply(mail: { subject: string; body: string }, reader:
     const p = ReplyZ.safeParse(raw);
     if (p.success) return p.data.outcome === 'other' ? null : p.data.outcome;
   }
+  // Only a plain, unconditional yes is "accepted", because that moves the job on by itself. Anything with a condition, a counter-offer or a doubt
+  // is a "question": a person answers it. Only a clear walk-away is "declined".
   if (NEGATED.test(body) || DECLINED.test(body)) return 'declined';
-  if (QUESTION.test(body) && !/\bconfirm/i.test(body)) return 'question';
-  if (ACCEPTED.test(body)) return QUESTION.test(body) && !/\b(confirm|accept|proceed|go ahead|book)/i.test(body) ? 'question' : 'accepted';
+  if (PRICE_PUSHBACK.test(body) || NEGOTIATING.test(body)) return 'question';
+  if (ACCEPTED.test(body)) {
+    if (CONDITIONAL.test(body)) return 'question';
+    if (EXPLICIT.test(body)) return 'accepted';
+    return QUESTION.test(body) ? 'question' : 'accepted';
+  }
+  if (QUESTION.test(body) || /\b(only if|subject to|provided(?: that)?|as long as|on condition|unless)\b/i.test(body)) return 'question';
   return null;
 }
 

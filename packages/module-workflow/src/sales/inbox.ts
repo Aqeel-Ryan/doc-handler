@@ -170,18 +170,20 @@ async function handleStaffForward(tx: Tx, mail: MailText, mailHash: string, staf
 
 /** A new job from an enquiry. `related` is the old job whose thread it arrived on, when it did; `forwardedBy` the colleague who passed it on. */
 async function openEnquiry(tx: Tx, src: MailSource, enquiry: ReadEnquiry, ctx: InboundContext, related: JobRow | null, forwardedBy: string | null = null): Promise<InboundOutcome> {
-  const { confidence, read_by, ambiguities, assumptions, customer_ref, extra: _extra, ids: quoted, ...fields } = enquiry;
+  const { confidence, read_by, ambiguities, assumptions, customer_ref, extra: _extra, ids: quoted, flags = [], ...fields } = enquiry;
   let job: JobRow;
   try {
     job = await createJob(tx, AUTOMATION, {
       ...fields,
-      details: { from: src.from, subject: src.subject.slice(0, 200), read_by, confidence, ids: quoted, customer_ref, open_questions: { ambiguities, assumptions }, ...(related ? { related_job: related.reference } : {}), ...(forwardedBy ? { forwarded_by: forwardedBy } : {}) },
+      details: { from: src.from, subject: src.subject.slice(0, 200), read_by, confidence, ids: quoted, customer_ref, open_questions: { ambiguities, assumptions }, ...(flags.length ? { flags } : {}), ...(related ? { related_job: related.reference } : {}), ...(forwardedBy ? { forwarded_by: forwardedBy } : {}) },
     }, { source: 'email', sourceMailId: src.uuid, now: ctx.now });
   } catch (e) {
     if (e instanceof WorkflowError && e.code === 'conflict') return { kind: 'ignored' }; // this mail already made its job
     throw e;
   }
   await recordMail(tx, job.id, src.hash, 'enquiry', 'new_enquiry', src.from, related ? 'new shipment on an old thread' : forwardedBy ? 'forwarded by staff' : 'new enquiry');
+  // What a person must look at before any rate request goes out. Said on the job; nothing is done about it by itself.
+  for (const f of flags) await addEvent(tx, job.id, { department: 'sales', kind: 'enquiry.check', actor: AUTOMATION.label, summary: `CHECK BEFORE YOU SEND: ${f}` });
   if (related) {
     await addEvent(tx, job.id, { department: 'sales', kind: 'enquiry.on_old_thread', actor: AUTOMATION.label, summary: `This enquiry arrived on the conversation of ${related.reference}, but it asks for a new shipment, so it is a new job. ${related.reference} was not changed.` });
     await addEvent(tx, related.id, { department: related.current_department, kind: 'enquiry.on_old_thread', actor: AUTOMATION.label, summary: `A new enquiry arrived on this job's conversation and was opened as ${job.reference}. Nothing on this job was changed.` });
@@ -417,7 +419,7 @@ async function handleReply(
     const dept = haulage ? 'transport' : 'sales';
     // A partner often sends the rate as a sheet: read the attachment too, for the container type we asked about.
     const attachments = await mail.attachmentsText?.().catch(() => '') ?? '';
-    const read = await readQuote({ subject: mail.subject, body: mail.body, attachments }, { reader: ctx.reader, today: ctx.now, hint: { container_type: haulage ? null : job.container_type, mode: haulage ? null : job.mode } });
+    const read = await readQuote({ subject: mail.subject, body: mail.body, attachments }, { reader: ctx.reader, today: ctx.now, hint: { purpose: haulage ? 'haulage' : 'freight', container_type: haulage ? null : job.container_type, mode: haulage ? null : job.mode } });
     if (!read) {
       await addEvent(tx, job.id, { department: dept, kind: 'sourcing.reply_unread', actor: AUTOMATION.label, summary: `${msg.partner_name} replied, but no price could be read from it. Open it under “Received quotes” to read it, enter the price by hand, or reply to them.` });
       await tx.query(`UPDATE job_message SET replied_at = coalesce(replied_at, $2), reply_message_id_hash = coalesce(reply_message_id_hash, $3) WHERE id = $1`, [msg.id, ctx.now, mailHash]);

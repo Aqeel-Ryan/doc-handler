@@ -1,5 +1,6 @@
 import { mayWorkIn, visibleDepartments } from '@marsa/access';
 import { isHaulageFollowup } from './partner-replies.ts';
+import { sectionTotals } from './quote-charges.ts';
 import type { Tx } from '@marsa/db';
 import { jobRow, WorkflowError, type Actor, type JobRow } from '../jobs.ts';
 import { jobMessages, latestCustomerQuote, type CustomerQuoteRow, type JobMessageRow } from './customer.ts';
@@ -46,7 +47,7 @@ export async function salesView(tx: Tx, actor: Actor, jobId: string, now = new D
     quotes: rank.ranked.map((r) => ({
       id: r.stored.id, partner_name: r.stored.partner_name, currency: r.stored.currency, unit_amount: Number(r.stored.unit_amount), unit: r.stored.unit, total_amount: Number(r.stored.total_amount),
       converted: r.converted, quote_currency: rank.currency, transit_days: r.stored.transit_days, etd: r.stored.etd, valid_until: r.stored.valid_until, carrier: r.stored.carrier, notes: r.stored.notes,
-      eligible: r.eligible, reasons: r.reasons, flags: r.notes, selected: r.stored.id === job.selected_quote_id, confidence: r.stored.confidence,
+      eligible: r.eligible, reasons: r.reasons, flags: r.notes, warnings: r.stored.warnings ?? [], charge_notes: r.stored.charge_notes ?? [], other_charges: sectionTotals(r.stored.charges ?? []).filter((t) => t.section !== 'freight'), selected: r.stored.id === job.selected_quote_id, confidence: r.stored.confidence,
     })),
     suggested_id: rank.best?.stored.id ?? null, selected_id: job.selected_quote_id, customer_quote: customerQuote,
     open_questions: openQuestions(job).ambiguities, assumptions: openQuestions(job).assumptions, missing: job.stage === 'enquiry' ? missingFor(job, openQuestions(job).ambiguities.map((a) => a.field)) : [], pending_amendment: pendingAmendment(job),

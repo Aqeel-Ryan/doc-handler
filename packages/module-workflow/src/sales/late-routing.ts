@@ -198,10 +198,11 @@ export async function noteCarrierReply(tx: Tx, job: JobRow, from: string | null,
   if (req) await tx.query(`UPDATE late_request SET carrier_reply = $2 WHERE id = $1`, [req.id, JSON.stringify(reading)]);
   const says = reading.verdict === 'accepted' ? 'reads as ACCEPTED' : reading.verdict === 'refused' ? 'reads as REFUSED' : 'is not clear either way';
   const fee = reading.fee ? `, fee ${reading.fee.amount} ${reading.fee.currency}` : '';
+  const needs = reading.needs?.length ? `; they ask for ${reading.needs.join(', ')}` : '';
   const vessel = reading.vessel === 'at_risk' ? '; they say the vessel may be MISSED' : reading.vessel === 'ok' ? '; they say the vessel can still be made' : '';
   await addEvent(tx, job.id, {
     department: job.current_department, kind: 'amendment_request.reply', actor: AUTOMATION.label,
-    summary: `${carrierName} answered the request for a late change: it ${says}${fee}${vessel}. This is a reading of their email, not a record: ${req ? 'check it and confirm it on the request' : 'read their email'}. The bill of lading, the manifest and the declaration change only when they do it.`,
+    summary: `${carrierName} answered the request for a late change: it ${says}${fee}${needs}${vessel}. This is a reading of their email, not a record: ${req ? 'check it and confirm it on the request' : 'read their email'}. The bill of lading, the manifest and the declaration change only when they do it.`,
     data: { verdict: reading.verdict, fee: reading.fee, vessel: reading.vessel, request_id: req?.id ?? null },
   });
   if (req) await alertPeople(tx, await holders(tx, job), 'late_change', job, { id: req.id, level: req.level, kindOfRequest: req.kind, from }, { carrier_replied: true, verdict: reading.verdict });

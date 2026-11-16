@@ -207,3 +207,31 @@ Retention and access of stored partner replies: visible only to people who can s
 - **Haulage.** Hauliers' replies are shown to Transport as "Received haulage prices" with the same actions; Sales does not see them, and our replies to a haulier are Transport's messages.
 - **W/M and R/T** (weight or measure, revenue ton) are read as the LCL per-cbm unit.
 - **The carrier's answer to a late-change request** is read (accepted / refused / unclear when it says both or neither; the fee from a line about a fee; whether the vessel can still be made) and put on the request with a capped excerpt and an alert to the people who hold the job. It is a suggestion: carrier state, fee and charge are recorded only when a person presses "Record".
+
+### What is read from a partner's quote, and what is never decided by the reader (migration 0043)
+
+- **Every charge line is itemised**, by section: the freight (parts such as O/F and BAF are shown under an all-in line, never added on top), origin local charges, destination charges, other charges. Each line keeps its basis (per W/M, per container, per B/L, per shipment), the quantity the partner used and the partner's own line total. Section totals are per currency. The compared price is still the freight; origin and other charges are shown beside it as "not in the compared price".
+- **Who pays and what is missing is said outright**: "Origin local charges are for the shipper's account", "Destination charges are NOT included (for the consignee's account)".
+- **The partner's own schedule warnings are kept** ("arrives after your required date", "will not make it", "we miss the 27 Nov sailing"), shown in red on the reply and in the comparison. **A quote its own sender warns about is never the automatic suggestion.** If every fitting quote carries a warning, nothing is suggested.
+- **Checks on the partner's numbers**: their arithmetic (rate x quantity vs their total), their quantity vs the job's (they priced 7.5 cbm, the job says 9), their section total vs their lines. Differences are said, not fixed.
+- **Weight or measure**: an LCL rate is charged on the greater of cbm and tonnes, to a 1 cbm minimum.
+- **Transit "30-32 days"**: the longer end is kept, because it is checked against the customer's deadline.
+- **Not the price**: a minimum ("min USD 55"), an expired earlier rate when a new one is given, local charges on the same line as the freight, an hourly waiting charge. A surcharge "subject to PSS USD 300" is said beside the rate. Several options, or a dotted "3.700", are flagged low-certainty, never silently reduced to one reading.
+- **Haulage**: per trip / truck / load, "QR", "all inclusive", and a lone figure (marked to check). A bare "riyals" is not guessed (Qatari or Saudi).
+- List markers left by mail clients ("1." or "*" alone on a line) are removed before reading.
+
+### The customer's answer to a quotation
+
+Only a plain, unconditional yes is "accepted" (it moves the job on by itself). "We can't accept" is a refusal (it used to be read as a yes). A yes with a condition ("agreed subject to delivery by 20 Dec", "we accept but…", "only if…"), a counter-offer or "too expensive" is a question for a person: never an automatic yes or no. Arabic yes/no words are read.
+
+### New enquiries (rules reader)
+
+- A weight or volume given **per unit** ("18 tons each" for 2 containers, "450 kg per pallet" for 3 pallets) is multiplied by the units and stated as an assumption the customer sees; a volume is worked out from piece dimensions when none is given.
+- **CHECK BEFORE YOU SEND** entries on the job (never acted on): dangerous goods, temperature-controlled cargo, out-of-gauge, air freight, more than one container size, more than one route in one mail.
+- A mail that plainly asks for a price but cannot be placed (a port not in our table, "40ft reefer" with no count) goes to "Mail that needs a person" instead of being dropped.
+
+### Other readers
+
+- A customer's mail on a job: "wrong…", "should be…", "add 2 more pallets", "hold the cargo", "need it earlier" are changes; "Vessel delayed?" is a question, not a change.
+- The carrier's answer to a late change: "we regret…" alone is not a refusal; a condition (LOI, original B/Ls returned, the shipper's written confirmation) makes it "not agreed yet" and is listed.
+- Dates: "4-Dec-2026", "4 Dec 26", "26/11", "end Nov". Amounts: "1'850". "Friday" and "wk 49" are not guessed.

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { JsonReader } from './ports.ts';
 import { parseAmount, parseLooseDate, round2 } from './text.ts';
+import { readCharges, revenueTons, withoutListMarkers, type QuoteExtras } from './quote-charges.ts';
 
 /**
  * Reading a partner's reply to a rate request, and comparing the replies.
@@ -13,6 +14,8 @@ export interface ReadQuote {
   kind: 'quote';
   currency: string; unit_amount: number; unit: QuoteUnit; transit_days: number | null; etd: string | null; valid_until: string | null;
   carrier: string | null; notes: string | null; confidence: 'certain' | 'likely' | 'unsure'; read_by: string;
+  /** Every charge line, what is not included, and the partner's own schedule warnings (rules: the same whoever read the price). */
+  extras?: QuoteExtras;
 }
 export interface ReadDecline { kind: 'declined'; reason: string | null; read_by: string }
 
@@ -57,7 +60,7 @@ const DECLINE = /\b(unable to (?:offer|quote|assist|support)|cannot (?:offer|quo
 export const CURRENCIES = ['USD', 'EUR', 'GBP', 'AED', 'QAR', 'SAR', 'KWD', 'BHD', 'OMR', 'INR', 'CNY', 'SGD', 'JPY', 'KRW'];
 
 /** Reads a reply: the model first (when set up), then rules. Null when the mail is neither a quote nor a refusal. */
-export interface QuoteHint { container_type: string | null; mode: string | null }
+export interface QuoteHint { container_type: string | null; mode: string | null; purpose?: 'freight' | 'haulage' }
 
 /**
  * `attachments` is the text of what the partner attached (a rate sheet as PDF, CSV or a photo). `hint` says what we asked
@@ -75,7 +78,7 @@ export async function readQuote(
       if (q.outcome === 'other') return null;
       if (q.outcome === 'declined') return { kind: 'declined', reason: q.notes ?? null, read_by: ctx.reader.id };
       if (q.currency && q.unit_amount && q.unit) {
-        return { kind: 'quote', currency: q.currency.toUpperCase(), unit_amount: q.unit_amount, unit: q.unit, transit_days: q.transit_days ?? null, etd: q.etd ?? null, valid_until: q.valid_until ?? null, carrier: q.carrier ?? null, notes: q.notes ?? null, confidence: q.confidence, read_by: ctx.reader.id };
+        return { extras: readCharges(`${stripQuoted(mail.body)}${mail.attachments ? `\n\n${mail.attachments.slice(0, 20000)}` : ''}`), kind: 'quote', currency: q.currency.toUpperCase(), unit_amount: q.unit_amount, unit: q.unit, transit_days: q.transit_days ?? null, etd: q.etd ?? null, valid_until: q.valid_until ?? null, carrier: q.carrier ?? null, notes: q.notes ?? null, confidence: q.confidence, read_by: ctx.reader.id };
       }
     }
   }
@@ -83,50 +86,84 @@ export async function readQuote(
 }
 
 export function heuristicQuote(mail: { subject: string; body: string; attachments?: string }, today: Date, hint?: QuoteHint): ReadQuote | ReadDecline | null {
-  const text = `${mail.subject}\n${stripQuoted(mail.body).slice(0, 8000)}${mail.attachments ? `\n${mail.attachments.slice(0, 20000)}` : ''}`.replace(/[ \t]+/g, ' ');
+  const text = withoutListMarkers(`${mail.subject}\n${stripQuoted(mail.body).slice(0, 8000)}${mail.attachments ? `\n${mail.attachments.slice(0, 20000)}` : ''}`).replace(/[ \t]+/g, ' ')
+    // How people write currencies: "QR 900", "Dhs 500", "US dollars". A bare "riyals" is left alone (Qatari or Saudi: not guessed).
+    .replace(/\bQ\.?R\.?S?\.?(?= ?\d)|\bqatari riyals?\b/gi, 'QAR').replace(/\bS\.?R\.?(?= ?\d)|\bsaudi riyals?\b/gi, 'SAR').replace(/\b(?:Dhs?\.?(?= ?\d)|(?:uae )?dirhams?\b)/gi, 'AED').replace(/\bUS ?dollars?\b/gi, 'USD');
   const cur = `(${CURRENCIES.join('|')}|US\\$|\\$|€|£)`;
-  const num = String.raw`(\d[\d,.]*\d|\d)`;
+  const num = String.raw`(\d[\d,.']*\d|\d)`;
   const sym: Record<string, string> = { '$': 'USD', 'US$': 'USD', '€': 'EUR', '£': 'GBP' };
   const iso = (c: string) => sym[c] ?? c.toUpperCase();
-  const unitOf = (u: string): QuoteUnit => (/cbm|cubic|m3|m³|cu\.?m|w\s*\/\s*m|r\s*\/\s*t|rev(?:enue)?\.?\s*ton|frt\s*ton/i.test(u) ? 'per_cbm' : 'per_container'); // W/M (weight or measure) and R/T (revenue ton): the LCL unit, charged like a cbm
-  const perUnit = String.raw`\s*(?:/|per|a|each|\bx)\s*(20\s*['’]?\s*(?:gp|dc|ft|hc)?|40\s*['’]?\s*(?:gp|dc|ft|hc|hq)?|45\s*['’]?\s*(?:hc|hq)?|container|cntr|ctr|box|teu|feu|cbm|cubic\s+met(?:er|re)|m3|m³|cu\.?m|w\s*\/\s*m|r\s*\/\s*t|rev(?:enue)?\.?\s*ton|frt\s*ton)`;
+  const unitOf = (u: string): QuoteUnit => (/cbm|cubic|m3|m³|cu\.?m|w\s*\/\s*m|r\s*\/\s*t|rev(?:enue)?\.?\s*ton|frt\s*ton/i.test(u) ? 'per_cbm' : 'per_container'); // W/M (weight or measure) and R/T (revenue ton): the LCL unit, charged like a cbm. A truck, a trip or a load carries one container.
+  const perUnit = String.raw`(?:\s*(?:/|per|a|each|\bx)\s*(20\s*['’]?\s*(?:gp|dc|ft|hc)?|40\s*['’]?\s*(?:gp|dc|ft|hc|hq)?|45\s*['’]?\s*(?:hc|hq)?|container|cntr|ctr|box|teu|feu|truck|trip|load|trailer|vehicle|move|cbm|cubic\s+met(?:er|re)|m3|m³|cu\.?m|w\s*\/\s*m|r\s*\/\s*t|rev(?:enue)?\.?\s*ton|frt\s*ton)|\s+(w\s*\/\s*m|r\s*\/\s*t)\b)`;
   let found: { currency: string; amount: number; unit: QuoteUnit } | null = null;
   let priceNote: string | null = null;
   let priceUncertain = false;
-  // "USD 1,850 per 40HC", "$1850/cbm", "1,850 USD per container": line by line. Origin/destination local charges are not the freight and are left out;
-  // when the mail gives the freight as parts (O/F, BAF) and then a total ("=> USD 55/cbm"), the total is the price, not the first part.
-  const reA = new RegExp(`${cur}[ \\t]*${num}${perUnit}`, 'i');
-  const reB = new RegExp(`${num}[ \\t]*${cur}${perUnit}`, 'i');
-  const LOCAL = /\b(local|origin chg|dest(?:ination)?\s*(?:chg|charges?)|thc|d\/o|cfs|handling|customs clearance|documentation|doc fee|doc\s+usd|dthc|othc)\b/i;
-  const TOTALISH = /=>|→|\ball-?in\b|\btotal\b|\bttl\b|\bnett?\b|\bsum\b|\bgrand\b/i;
+  const extras = readCharges(`${stripQuoted(mail.body)}${mail.attachments ? `\n\n${mail.attachments.slice(0, 20000)}` : ''}`);
+  // What the charge reader placed under origin, destination or other local charges is not the freight, whatever its line looks like.
+  const notFreight = new Set(extras.charges.filter((c) => c.section !== 'freight').map((c) => `${c.currency}|${c.amount}`));
+  // "USD 1,850 per 40HC", "$1850/cbm", "1,850 USD per container". EVERY price on a line is looked at with the words just before it, so
+  // "O/F USD 1850/40HC + THC USD 180" is the freight and not the THC; a minimum, an expired earlier rate and a local charge are not the price.
+  const reA = new RegExp(`${cur}[ \\t]*${num}${perUnit}`, 'gi');
+  const reB = new RegExp(`${num}[ \\t]*${cur}${perUnit}`, 'gi');
+  const LOCAL = /\b(local|origin chg|dest(?:ination)?\s*(?:chg|charges?)|thc|d\/o|cfs|handling|customs clearance|documentation|doc fee|doc|dthc|othc|waiting|detention|demurrage|storage)\b/i;
+  const TOTALISH = /=>|→|\ball-?in(?:clusive)?\b|\btotal\b|\bttl\b|\bnett?\b|\bsum\b|\bgrand\b/i;
   const PART = /\b(o\/f|ocean freight|freight|baf|caf|lss|pss|ebs|surcharge|bunker)\b/i;
-  const cands: Array<{ currency: string; amount: number; unit: QuoteUnit; line: string }> = [];
+  const STALE = /\b(previous(?:ly)?|old|expired|earlier|former|was|last (?:time|quote|rate|month|week))\b/i;
+  const ON_TOP = /\b(?:subj(?:ect)?\.? to|plus|additional|extra|on top)\b[^\d\n]{0,25}$|\+\s*(?:\w+\s){0,2}$/i;
+  interface Cand { currency: string; amount: number; unit: QuoteUnit; line: string; seg: string; stale: boolean; odd: boolean }
+  const cands: Cand[] = [];
+  const onTop: string[] = [];
   for (const line of text.split('\n')) {
-    if (LOCAL.test(line)) continue;
-    const ma = reA.exec(line);
-    const mb = ma ? null : reB.exec(line);
-    if (ma) { const n = parseAmount(ma[2]!); if (n) cands.push({ currency: iso(ma[1]!), amount: n, unit: unitOf(ma[3]!), line }); }
-    else if (mb) { const n = parseAmount(mb[1]!); if (n) cands.push({ currency: iso(mb[2]!), amount: n, unit: unitOf(mb[3]!), line }); }
+    const ms = [...[...line.matchAll(reA)].map((m) => ({ i: m.index!, len: m[0].length, c: m[1]!, n: m[2]!, u: m[3] ?? m[4]! })), ...[...line.matchAll(reB)].map((m) => ({ i: m.index!, len: m[0].length, c: m[2]!, n: m[1]!, u: m[3] ?? m[4]! }))].sort((a, b) => a.i - b.i);
+    let prevEnd = 0;
+    for (const m of ms) {
+      if (m.i < prevEnd) continue;
+      const seg = line.slice(prevEnd, m.i);
+      prevEnd = m.i + m.len;
+      const amount = parseAmount(m.n);
+      if (!amount) continue;
+      const currency = iso(m.c);
+      const label = (seg.replace(/[\s:;,(=>→\-–@+]+$/g, '').split(/[:;(,+]|\.\s/).pop() ?? '').trim();
+      if (LOCAL.test(label || seg) || notFreight.has(`${currency}|${round2(amount)}`)) continue;
+      if (/\bmin(?:imum)?\.?(?: charge| freight)?\s*:?\s*$/i.test(seg)) continue;
+      if (ON_TOP.test(seg) && /\b(pss|gri|ebs|lss|baf|caf|surcharge|bunker|war risk|congestion)\b/i.test(seg)) { onTop.push(`${label || 'Surcharge'} ${currency} ${amount} on top of the rate`); continue; }
+      cands.push({ currency, amount, unit: unitOf(m.u), line, seg, stale: STALE.test(seg) && !/\b(new|revised|now|same as|still)\b/i.test(seg), odd: /^\d{1,3}\.\d{3}$/.test(m.n) });
+    }
   }
-  if (cands.length) {
-    const totalish = cands.find((c) => TOTALISH.test(c.line));
-    const distinct = new Set(cands.map((c) => `${c.currency}${c.amount}${c.unit}`));
-    if (totalish) found = totalish;
-    else if (distinct.size === 1) found = cands[0]!;
-    else if (cands.every((c) => c.currency === cands[0]!.currency && c.unit === cands[0]!.unit && PART.test(c.line))) {
-      found = { currency: cands[0]!.currency, unit: cands[0]!.unit, amount: round2(cands.reduce((t, c) => t + c.amount, 0)) };
-      priceNote = `Added up the parts the mail lists (${cands.map((c) => c.amount).join(' + ')}): check the total.`; priceUncertain = true;
-    } else { found = cands[0]!; priceNote = `The mail gives several prices (${[...distinct].length}); the first was taken: check it.`; priceUncertain = true; }
+  const live = cands.some((c) => !c.stale) ? cands.filter((c) => !c.stale) : cands;
+  if (live.length) {
+    const totalish = live.find((c) => TOTALISH.test(c.seg)) ?? live.find((c) => TOTALISH.test(c.line));
+    const distinct = new Set(live.map((c) => `${c.currency}${c.amount}${c.unit}`));
+    let pick: Cand | null = null;
+    if (totalish) pick = totalish;
+    else if (distinct.size === 1) pick = live[0]!;
+    else if (live.every((c) => c.currency === live[0]!.currency && c.unit === live[0]!.unit && PART.test(c.seg || c.line))) {
+      found = { currency: live[0]!.currency, unit: live[0]!.unit, amount: round2(live.reduce((t, c) => t + c.amount, 0)) };
+      priceNote = `Added up the parts the mail lists (${live.map((c) => c.amount).join(' + ')}): check the total.`; priceUncertain = true;
+    } else { pick = live[0]!; priceNote = `The mail gives several prices (${[...distinct].length}); the first was taken: check it.`; priceUncertain = true; }
+    if (pick) {
+      found = pick;
+      // "3.700": three thousand seven hundred (as written in much of Europe) or 3.7? Not guessed silently.
+      if (pick.odd) { priceNote = `“${pick.amount}” was written with a dot and three digits: it could be ${pick.amount} or ${round2(pick.amount * 1000)}. Check it.`; priceUncertain = true; }
+    }
   }
+  if (onTop.length) priceNote = [priceNote, `${onTop.join('; ')}.`].filter(Boolean).join(' ');
   if (!found) {
-    // A lump sum: "total USD 3,700", "all-in 3700 USD", "rate: USD 3,700"
-    const l = new RegExp(String.raw`(?:total|all-?in|lump\s*sum|rate|offer|quote)[^\d\n$€£]{0,20}${cur}[ \t]*${num}`, 'i').exec(text)
-      ?? new RegExp(String.raw`(?:total|all-?in|lump\s*sum|rate|offer|quote)[^\d\n$€£]{0,20}${num}[ \t]*${cur}\b`, 'i').exec(text);
+    // A lump sum: "total USD 3,700", "all-in 3700 USD", "rate: USD 3,700", "QAR 850 all inclusive"
+    const l = new RegExp(String.raw`(?:total|all-?in|lump\s*sum|rate|offer|quote|price)[^\d\n$€£]{0,20}${cur}[ \t]*${num}`, 'i').exec(text)
+      ?? new RegExp(String.raw`(?:total|all-?in|lump\s*sum|rate|offer|quote|price)[^\d\n$€£]{0,20}${num}[ \t]*${cur}\b`, 'i').exec(text)
+      ?? new RegExp(String.raw`${cur}[ \t]*${num}[^\d\n]{0,15}(?:all[- ]?in(?:clusive)?|total|lump\s*sum|nett?)\b`, 'i').exec(text)
+      ?? new RegExp(String.raw`${num}[ \t]*${cur}\b[^\d\n]{0,15}(?:all[- ]?in(?:clusive)?|total|lump\s*sum|nett?)\b`, 'i').exec(text);
     if (l) {
       const [curTok, amtTok] = CURRENCIES.concat(['US$', '$', '€', '£']).some((c) => c.toLowerCase() === l[1]!.toLowerCase()) ? [l[1]!, l[2]!] : [l[2]!, l[1]!];
       const n = parseAmount(amtTok);
-      if (n && n >= 50) found = { currency: iso(curTok), amount: n, unit: 'lump_sum' }; // a freight total is never under 50
+      if (n && n >= 50 && !notFreight.has(`${iso(curTok)}|${round2(n)}`)) found = { currency: iso(curTok), amount: n, unit: 'lump_sum' }; // a freight total is never under 50
     }
+  }
+  if (!found && hint?.purpose === 'haulage') {
+    // A haulier often just names a figure ("can do 2 Dec at QAR 1000"). One figure in the whole mail, not an hourly or daily charge: taken as the price for the job, marked to check.
+    const all = [...text.matchAll(new RegExp(`${cur} ?${num}(?! ?(?:/|per) ?(?:hr|hour|day|night|km))|${num} ?(${CURRENCIES.join('|')})\\b(?! ?(?:/|per) ?(?:hr|hour|day|night|km))`, 'gi'))].map((m) => ({ c: iso(m[1] ?? m[4]!), n: parseAmount(m[2] ?? m[3]!) })).filter((x) => x.n && x.n >= 50);
+    if (new Set(all.map((x) => `${x.c}${x.n}`)).size === 1) { found = { currency: all[0]!.c, amount: all[0]!.n!, unit: 'lump_sum' }; priceNote = 'The only figure in the mail was taken as the price for the whole job: check it.'; priceUncertain = true; }
   }
   // A rate sheet: a table with one row per container size (or an LCL rate per cbm), the currency in a heading.
   let confidence: ReadQuote['confidence'] = 'likely';
@@ -137,13 +174,15 @@ export function heuristicQuote(mail: { subject: string; body: string; attachment
   }
   if (!found) return DECLINE.test(text) ? { kind: 'declined', reason: DECLINE.exec(text)?.[0] ?? null, read_by: 'rules' } : null;
 
-  const transit = /(?:transit(?:\s*time)?|t\/t|tt)[^\d\n]{0,15}(\d{1,3})\s*(?:-\s*\d+\s*)?days?/i.exec(text) ?? /(\d{1,3})\s*days?\s*transit/i.exec(text);
-  const D = String.raw`(\d{4}-\d{2}-\d{2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9}(?:,?\s+\d{4})?|[A-Za-z]{3,9}\.?\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{4})?)`;
+  // "30-32 days": the LONGER end is kept, because the transit time is used to check the customer's deadline.
+  const transit = /(?:transit(?:\s*time)?|t\/t|tt)[^\d\n]{0,15}(\d{1,3})\s*(?:(?:-|–|to)\s*(\d{1,3})\s*)?days?/i.exec(text) ?? /(\d{1,3})\s*(?:(?:-|–|to)\s*(\d{1,3})\s*)?days?\s*transit/i.exec(text);
+  const D = String.raw`((?:end|eom)(?: of)?\s+[A-Za-z]{3,9}(?:,?\s+\d{4})?|\d{1,2}[\s/.-]+[A-Za-z]{3,9}\.?[\s/.,-]+(?:\d{4}|\d{2}(?![:\d]))|\d{4}-\d{2}-\d{2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9}(?:,?\s+\d{4})?|[A-Za-z]{3,9}\.?\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{4})?)`;
   const dt = (re: RegExp) => { const m = re.exec(text); return m ? parseLooseDate(m[1]!, today) : null; };
   const carrier = /\bcarrier\s*[:-]\s*([A-Za-z0-9 &./-]{2,40})/i.exec(text) ?? /(?:line|vessel|service)\s*[:-]\s*([A-Za-z0-9 &./-]{2,40})/i.exec(text); // "Carrier:" says it outright; the others are a fallback
   return {
     kind: 'quote', currency: found.currency, unit_amount: found.amount, unit: found.unit,
-    transit_days: transit ? +transit[1]! : null,
+    transit_days: transit ? Math.max(+transit[1]!, +(transit[2] ?? 0)) : null,
+    extras,
     etd: dt(new RegExp(String.raw`(?:etd|sailing|sails|departure|departs|vessel departs)[^.\n\d]{0,25}${D}`, 'i')),
     valid_until: dt(new RegExp(String.raw`(?:valid(?:ity)?|good)\s*[:-]?\s*(?:until|till|through|to|thru)?\s*${D}`, 'i')),
     carrier: carrier ? carrier[1]!.trim().replace(/\s+/g, ' ') : null, notes: conditionsOf(text, priceNote ?? (confidence === 'unsure' ? 'Read from a rate sheet: check the price against the attachment.' : null)), confidence, read_by: 'rules',
@@ -153,7 +192,7 @@ export function heuristicQuote(mail: { subject: string; body: string; attachment
 /** The conditions a rate comes with (what is not included, subject-to clauses, packing limits), kept as the partner wrote them, for a person to read. */
 function conditionsOf(text: string, lead: string | null): string | null {
   const COND = /\b(subj(?:ect)? to|not incl|excl|origin local|local chg|dest(?:ination)? chg|palleti[sz]ed|max(?:imum)? \d|must be|min(?:imum)? \d|non[- ]?dg|dg\b|space|surcharge)/i;
-  const lines = text.split('\n').map((l) => l.trim()).filter((l) => l.length > 3 && l.length < 200 && COND.test(l) && !/^cargo\b/i.test(l) && !/=>|→/.test(l));
+  const lines = text.split('\n').map((l) => l.trim()).filter((l) => l.length > 3 && l.length < 200 && COND.test(l) && !/^cargo\b/i.test(l) && !/=>|→/.test(l) && !/\b(?:USD|EUR|GBP|KRW|QAR|AED|SAR)\b ?\d|\$ ?\d/.test(l) && !/\b(?:charges?|chgs?)\b[^.]{0,60}$/i.test(l.replace(/not incl.*$/i, '')));
   const out = [lead, ...lines].filter(Boolean).join(' · ');
   return out ? out.slice(0, 500) : null;
 }
@@ -209,14 +248,16 @@ export const isReplySubject = (subject: string) => /^\s*(?:re|aw|sv|rv|رد)\s*(
 export const isForwardSubject = (subject: string) => /^\s*(?:fwd?|wg|tr|إعادة توجيه)\s*:/i.test(subject);
 
 /** What the partner's price comes to for this job. */
-export function totalFor(unit: QuoteUnit, unitAmount: number, job: { container_count: number | null; volume_cbm: number | null; mode: string | null }): number {
+export function totalFor(unit: QuoteUnit, unitAmount: number, job: { container_count: number | null; volume_cbm: number | null; weight_kg?: number | null; mode: string | null }): number {
   if (unit === 'lump_sum') return round2(unitAmount);
-  if (unit === 'per_cbm') return round2(unitAmount * Math.max(job.volume_cbm ?? 1, 1)); // LCL is charged to a 1 cbm minimum
+  if (unit === 'per_cbm') return round2(unitAmount * revenueTons(job)); // LCL: weight or measure (the greater of cbm and tonnes), to a 1 cbm minimum
   return round2(unitAmount * (job.container_count ?? 1));
 }
 
 export interface QuoteForCompare {
   id: string; partner_id: string; partner_name?: string; currency: string; total_amount: number; transit_days: number | null; etd: string | null; valid_until: string | null; confidence?: string;
+  /** The partner's own warnings about the schedule. Such a quote is never the automatic suggestion: a person reads it first. */
+  warnings?: string[];
 }
 export interface JobForCompare { ready_date: string | null; required_by: string | null }
 /** Latest rate per currency pair: rates.get('USD>QAR') = 3.64 */
@@ -259,10 +300,12 @@ export function rankQuotes(quotes: QuoteForCompare[], job: JobForCompare, today:
     if (converted == null) reasons.push(`No exchange rate from ${q.currency} to ${currency}`);
     if (!q.etd && (job.ready_date || job.required_by)) notes.push('Sailing date not confirmed');
     if (q.confidence === 'unsure') notes.push('Price read with low certainty: check the email');
+    if (q.warnings?.length) notes.push('The partner warns about the schedule: read their email before choosing this');
     return { quote: q, converted: converted == null ? null : round2(converted), eligible: reasons.length === 0, reasons, notes };
   });
   ranked.sort((a, b) => Number(b.eligible) - Number(a.eligible) || (a.converted ?? Infinity) - (b.converted ?? Infinity) || (a.quote.transit_days ?? Infinity) - (b.quote.transit_days ?? Infinity));
-  return { ranked, best: ranked[0]?.eligible ? ranked[0] : null };
+  // The suggestion is the cheapest quote that fits AND that its own sender does not warn about. If every fitting quote carries a warning, nothing is suggested.
+  return { ranked, best: ranked.find((r) => r.eligible && !r.quote.warnings?.length) ?? null };
 }
 
 const norm = (t: string) => t.toUpperCase().replace(/[^A-Z0-9]/g, '').replace('HQ', 'HC');

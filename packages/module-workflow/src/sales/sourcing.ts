@@ -1,4 +1,5 @@
 import type { Tx } from '@marsa/db';
+import { priceCharges, sectionTotals, type QuoteCharge } from './quote-charges.ts';
 import { audit } from '@marsa/kernel';
 import { addEvent, lockJob, WorkflowError, type Actor, type JobRow } from '../jobs.ts';
 import { matchPartners } from './partners.ts';
@@ -119,13 +120,14 @@ export async function fxRates(tx: Tx): Promise<FxRates> {
 export interface StoredQuote {
   id: string; partner_id: string; partner_name: string; currency: string; unit_amount: number; unit: string; total_amount: number; transit_days: number | null;
   etd: string | null; valid_until: string | null; carrier: string | null; notes: string | null; status: string; confidence: string; received_at: Date;
+  charges: QuoteCharge[]; warnings: string[]; charge_notes: string[];
 }
 
 /** The newest quote from each partner (a partner that sends a revised rate replaces its earlier one). */
 export async function latestQuotes(tx: Tx, jobId: string, purpose: 'freight' | 'haulage' = 'freight'): Promise<StoredQuote[]> {
   return (await tx.query(
     `SELECT DISTINCT ON (q.partner_id) q.id, q.partner_id, p.name AS partner_name, q.currency, q.unit_amount, q.unit, q.total_amount, q.transit_days,
-            to_char(q.etd, 'YYYY-MM-DD') AS etd, to_char(q.valid_until, 'YYYY-MM-DD') AS valid_until, q.carrier, q.notes, q.status, q.confidence, q.received_at
+            to_char(q.etd, 'YYYY-MM-DD') AS etd, to_char(q.valid_until, 'YYYY-MM-DD') AS valid_until, q.carrier, q.notes, q.status, q.confidence, q.received_at, q.charges, q.warnings, q.charge_notes
      FROM partner_quote q JOIN freight_partner p ON p.id = q.partner_id WHERE q.job_id = $1 AND q.purpose = $2 AND q.status <> 'stale' ORDER BY q.partner_id, q.received_at DESC`, [jobId, purpose])).rows.map((r) => ({ ...r, currency: r.currency.trim() })) as StoredQuote[];
 }
 
@@ -133,7 +135,7 @@ export async function rankFor(tx: Tx, job: JobRow, now: Date, purpose: 'freight'
   const [quotes, settings, rates] = [await latestQuotes(tx, job.id, purpose), await salesSettings(tx), await fxRates(tx)];
   const byId = new Map(quotes.map((q) => [q.id, q]));
   const { ranked, best } = rankQuotes(
-    quotes.map((q) => ({ id: q.id, partner_id: q.partner_id, partner_name: q.partner_name, currency: q.currency, total_amount: Number(q.total_amount), transit_days: q.transit_days, etd: q.etd, valid_until: q.valid_until, confidence: q.confidence })),
+    quotes.map((q) => ({ id: q.id, partner_id: q.partner_id, partner_name: q.partner_name, currency: q.currency, total_amount: Number(q.total_amount), transit_days: q.transit_days, etd: q.etd, valid_until: q.valid_until, confidence: q.confidence, warnings: q.warnings ?? [] })),
     { ready_date: day(job.ready_date), required_by: day(job.required_by) }, now.toISOString().slice(0, 10), settings.quote_currency, rates);
   const withStored = ranked.map((r) => ({ ...r, stored: byId.get(r.quote.id)! }));
   return { ranked: withStored, best: best ? withStored.find((r) => r.quote.id === best.quote.id)! : null, currency: settings.quote_currency };
@@ -152,15 +154,16 @@ export async function recordPartnerReply(
     await addEvent(tx, job.id, { department: dept, kind: 'sourcing.declined', actor: AUTOMATION.label, summary: `${message.partner_name} cannot ${purpose === 'haulage' ? 'haul' : 'offer'} this: ${read.reason ?? 'declined'}.` });
   } else {
     const total = totalFor(read.unit, read.unit_amount, job);
+    const x = priceCharges(read.extras ?? { charges: [], warnings: [], charge_notes: [] }, job);
     const ins = await tx.query(
-      `INSERT INTO partner_quote (tenant_id, job_id, partner_id, rfq_message_id, currency, unit_amount, unit, total_amount, transit_days, etd, valid_until, carrier, notes, source_mail_hash, confidence, received_at, purpose)
-       VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) ON CONFLICT DO NOTHING`,
-      [job.id, message.partner_id, message.id, read.currency, read.unit_amount, read.unit, total, read.transit_days, read.etd, read.valid_until, read.carrier, read.notes, mailHash, read.confidence, now, purpose]);
+      `INSERT INTO partner_quote (tenant_id, job_id, partner_id, rfq_message_id, currency, unit_amount, unit, total_amount, transit_days, etd, valid_until, carrier, notes, source_mail_hash, confidence, received_at, purpose, charges, warnings, charge_notes)
+       VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19) ON CONFLICT DO NOTHING`,
+      [job.id, message.partner_id, message.id, read.currency, read.unit_amount, read.unit, total, read.transit_days, read.etd, read.valid_until, read.carrier, read.notes, mailHash, read.confidence, now, purpose, JSON.stringify(x.charges), JSON.stringify(x.warnings), JSON.stringify(x.charge_notes)]);
     if (ins.rowCount) {
       await addEvent(tx, job.id, {
         department: dept, kind: 'sourcing.quote', actor: AUTOMATION.label,
-        summary: `${purpose === 'haulage' ? 'Haulage quote' : 'Quote'} from ${message.partner_name}: ${money(read.unit_amount, read.currency)} ${read.unit === 'per_container' ? 'per container' : read.unit === 'per_cbm' ? 'per cbm' : 'in total'}${read.unit !== 'lump_sum' ? ` (${money(total, read.currency)} for this job)` : ''}${read.transit_days ? `, ${read.transit_days} days` : ''}.`,
-        data: { read_by: read.read_by, confidence: read.confidence },
+        summary: `${purpose === 'haulage' ? 'Haulage quote' : 'Quote'} from ${message.partner_name}: ${money(read.unit_amount, read.currency)} ${read.unit === 'per_container' ? 'per container' : read.unit === 'per_cbm' ? 'per cbm' : 'in total'}${read.unit !== 'lump_sum' ? ` (${money(total, read.currency)} for this job)` : ''}${read.transit_days ? `, ${read.transit_days} days` : ''}.${sectionTotals(x.charges).filter((t) => t.section !== 'freight').map((t) => ` ${t.section === 'origin' ? 'Origin local charges' : t.section === 'destination' ? 'Destination charges' : 'Other charges'}: ${money(t.total, t.currency)}.`).join('')}${x.charge_notes.length ? ` ${x.charge_notes.join(' ')}` : ''}${x.warnings.length ? ` THE PARTNER WARNS: ${x.warnings.join(' ')}` : ''}`,
+        data: { read_by: read.read_by, confidence: read.confidence, warnings: x.warnings.length },
       });
     }
   }

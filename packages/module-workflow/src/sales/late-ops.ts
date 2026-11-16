@@ -123,10 +123,12 @@ export interface CarrierReading {
   verdict: 'accepted' | 'refused' | 'unclear';
   fee: { amount: number; currency: string } | null;
   vessel: 'ok' | 'at_risk' | null;
+  /** What the carrier asks for before they will do it: a letter of indemnity, the original B/Ls back, the shipper's written confirmation. */
+  needs?: string[];
   excerpt: string; from: string | null; at: string;
 }
 
-const REFUSED = /\b(cannot|can ?not|can'?t|unable to|not possible|no longer possible|too late|reject(?:ed)?|declin(?:e|ed)|not (?:be )?accept(?:ed|able)?|regret)\b/i;
+const REFUSED = /\b(cannot|can ?not|can'?t|unable to|not possible|no longer possible|too late|reject(?:ed)?|declin(?:e|ed)|not (?:be )?accept(?:ed|able)?)\b/i; // "we regret…" alone is not a no: it usually introduces a condition
 const ACCEPTED = /\b(confirm(?:ed)?|accept(?:ed)?|approved|well noted|ok(?:ay)?\b|can (?:be )?(?:amend(?:ed)?|accept(?:ed)?|done|arrange[d]?)|will (?:amend|revise|update|correct|arrange)|(?:has|have) been (?:amended|revised|updated|corrected)|amended as|revised (?:b\/?l|draft))/i;
 const AT_RISK = /\b(miss(?:ed)? the vessel|will miss|roll(?:ed|ing)? (?:over|to)|next (?:vessel|sailing|voyage)|cannot make|will not make|won'?t make|shut ?out)\b/i;
 const VESSEL_OK = /\b(still make|can make|will make|in time for|no impact on|same vessel|as scheduled)\b/i;
@@ -149,5 +151,14 @@ export function readCarrierReply(body: string): Omit<CarrierReading, 'from' | 'a
     if (amount && amount > 0) { fee = { amount: round2(amount), currency: iso(a ? a[1]! : b![2]!) }; break; }
   }
   if (/\b(no (?:fee|charge|cost)|free of charge|without (?:any )?(?:fee|charge)|waive[d]?)\b/i.test(text)) fee = null;
-  return { verdict, fee, vessel: AT_RISK.test(text) ? 'at_risk' : VESSEL_OK.test(text) ? 'ok' : null, excerpt: text.trim().slice(0, 2000) };
+  const NEEDS: Array<[RegExp, string]> = [
+    [/\b(?:loi|letter of indemnity|indemnity letter)\b/i, 'a letter of indemnity (LOI)'],
+    [/\b(?:surrender|return|full set)\b[^.\n]{0,30}\b(?:original|obl|b\/?l)|\boriginal (?:b\/?ls?|bills?)\b[^.\n]{0,25}\b(?:back|returned|surrender)/i, 'the original B/Ls returned'],
+    [/\b(?:written|shipper'?s?) (?:confirmation|consent|approval|request)\b|\bconfirmation from (?:the )?shipper\b/i, 'the shipper’s written confirmation'],
+    [/\b(?:as per|per) (?:our |the )?tariff\b|\btariff applies\b/i, 'a fee per their tariff (amount not stated)'],
+  ];
+  const needs = NEEDS.filter(([re]) => re.test(text)).map(([, what]) => what);
+  // A condition turns a plain yes into "not yet": the amendment is not agreed until the carrier has what they asked for.
+  const final = verdict === 'accepted' && needs.some((n) => !n.startsWith('a fee')) ? 'unclear' : verdict;
+  return { verdict: final, fee, vessel: AT_RISK.test(text) ? 'at_risk' : VESSEL_OK.test(text) ? 'ok' : null, needs, excerpt: text.trim().slice(0, 2000) };
 }

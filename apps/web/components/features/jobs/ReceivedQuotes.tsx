@@ -6,8 +6,40 @@ import { Card, StatusPill } from '@/components/ui';
 export interface ReceivedReply {
   id: string; partner_id: string; partner_name: string; from_addr: string | null; subject: string | null; received_at: string | null; body: string; truncated?: boolean; attachments: string[]; files?: Array<{ id: string; filename: string; size_bytes: number }>;
   outcome: 'quote' | 'declined' | 'unread'; entered_by: string | null;
-  quote: null | { id: string; currency: string; unit_amount: number; unit: string; total_amount: number; transit_days: number | null; etd: string | null; valid_until: string | null; carrier: string | null; notes: string | null; confidence: string; status: string };
+  quote: null | { id: string; currency: string; unit_amount: number; unit: string; total_amount: number; transit_days: number | null; etd: string | null; valid_until: string | null; carrier: string | null; notes: string | null; confidence: string; status: string; charges?: Charge[]; warnings?: string[]; charge_notes?: string[] };
   followups: Array<{ id: string; status: string; subject: string; created_at: string }>;
+}
+
+export interface Charge { section: 'freight' | 'origin' | 'destination' | 'other'; label: string; currency: string; amount: number; basis: string; qty: number | null; stated_total: number | null; total?: number | null; all_in?: boolean; part?: boolean }
+const BASIS: Record<string, string> = { per_cbm: 'per cbm (W/M)', per_container: 'per container', per_bl: 'per B/L', per_shipment: 'per shipment', flat: '' };
+const SECTION: Record<string, string> = { freight: 'Freight', origin: 'Origin local charges', destination: 'Destination charges', other: 'Other charges' };
+
+/** Every charge line the partner gave, by section, with a total per section and currency. Parts of an all-in rate are shown but not added on top. */
+export function ChargeTable({ charges }: { charges: Charge[] }) {
+  if (!charges.length) return null;
+  const sections = (['freight', 'origin', 'destination', 'other'] as const).filter((s) => charges.some((c) => c.section === s));
+  return (
+    <div className="table-wrap"><table>
+      <thead><tr><th>Charge</th><th>As quoted</th><th>For this job</th></tr></thead>
+      <tbody>
+        {sections.flatMap((s) => {
+          const rows = charges.filter((c) => c.section === s);
+          const counted = rows.filter((c) => !c.part && c.total != null && !(s === 'freight' && rows.some((o) => o.all_in) && !c.all_in));
+          const totals = [...new Set(counted.map((c) => c.currency))].map((cur) => fmt(counted.filter((c) => c.currency === cur).reduce((t, c) => t + (c.total ?? 0), 0), cur));
+          return [
+            ...rows.map((c, i) => (
+              <tr key={`${s}-${i}`}>
+                <td>{i === 0 && <div className="small muted">{SECTION[s]}</div>}{c.part ? <span className="muted">included in the all-in rate: {c.label}</span> : c.label}</td>
+                <td>{fmt(c.amount, c.currency)} {BASIS[c.basis] ?? ''}{c.qty != null ? ` x ${c.qty}` : ''}</td>
+                <td>{c.total != null ? (c.part ? <span className="muted">{fmt(c.total, c.currency)}</span> : fmt(c.total, c.currency)) : '—'}</td>
+              </tr>
+            )),
+            <tr key={`${s}-total`}><td colSpan={2}><b>{SECTION[s]} total</b></td><td><b>{totals.join(' + ') || '—'}</b></td></tr>,
+          ];
+        })}
+      </tbody>
+    </table></div>
+  );
 }
 
 const UNIT: Record<string, string> = { per_container: 'per container', per_cbm: 'per cbm', lump_sum: 'in total' };
@@ -41,7 +73,7 @@ export function ReceivedQuotes({ jobId, replies, canWork, canChoose, selectedId,
           <div key={r.id} className="received-reply">
             <p style={{ margin: 0 }}>
               <b>{r.partner_name}</b>{' '}
-              {r.outcome === 'quote' ? <StatusPill tone="ok">Quote read{r.entered_by ? ' (entered by hand)' : ''}</StatusPill> : r.outcome === 'declined' ? <StatusPill tone="neutral">Cannot offer</StatusPill> : <StatusPill tone="need">No price could be read</StatusPill>}
+              {r.outcome === 'quote' ? ((r.quote?.warnings ?? []).length ? <StatusPill tone="need">Quote read: the partner warns about the schedule</StatusPill> : <StatusPill tone="ok">Quote read{r.entered_by ? ' (entered by hand)' : ''}</StatusPill>) : r.outcome === 'declined' ? <StatusPill tone="neutral">Cannot offer</StatusPill> : <StatusPill tone="need">No price could be read</StatusPill>}
               {r.received_at && <span className="small muted"> · {fmtInZone(r.received_at, zone)}</span>}
             </p>
             {r.quote && (
@@ -54,6 +86,14 @@ export function ReceivedQuotes({ jobId, replies, canWork, canChoose, selectedId,
                 <div><dt>Valid until</dt><dd>{r.quote.valid_until ?? '—'}</dd></div>
               </dl>
             )}
+            {(r.quote?.warnings ?? []).length > 0 && (
+              <div role="alert" style={{ color: 'var(--danger)' }}>
+                <b>The partner warns:</b>
+                <ul style={{ margin: '4px 0 0', paddingInlineStart: 20 }}>{(r.quote?.warnings ?? []).map((w) => <li key={w}>{w}</li>)}</ul>
+              </div>
+            )}
+            {r.quote && <ChargeTable charges={r.quote.charges ?? []} />}
+            {(r.quote?.charge_notes ?? []).map((n) => <p key={n} className="small" style={{ margin: 0 }}><b>{n}</b></p>)}
             {r.quote?.notes && <p className="small muted" style={{ margin: 0 }}>Conditions: {r.quote.notes}</p>}
             {r.quote?.confidence === 'unsure' && <p className="small" style={{ margin: 0, color: 'var(--danger)' }}>Read with low certainty: check it against the email.</p>}
             {r.outcome === 'declined' && <p className="small muted" style={{ margin: 0 }}>The partner cannot offer this. Open the email to see why.</p>}

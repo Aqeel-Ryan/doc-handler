@@ -276,6 +276,38 @@ describe('replies come back and the flow carries on', () => {
     expect((await P.post(`/jobs/${id}/replies/${quoted.id}/reread`)).status).toBe(404);
   });
 
+  it('CHARGES AND WARNINGS: every charge line is kept, the origin charges are shown beside the compared price, and a quote its own sender warns about is never the suggestion', async () => {
+    const id = ((await enquiry(7.5, 'charge goods')) as { jobId: string }).jobId;
+    const rfqs = (await S.get(`/jobs/${id}/sales`)).body.messages.filter((m: { kind: string }) => m.kind === 'rfq') as Array<{ id: string; partner_name: string }>;
+    const rfc = `<charges-${run}@marsa.test>`;
+    await withTenant(db, T, async (tx) => {
+      for (const m of rfqs) await tx.query(`UPDATE job_message SET status = CASE WHEN id = $1 THEN 'sent' ELSE 'cancelled' END, rfc_message_id = CASE WHEN id = $1 THEN $2 END, rfc_message_id_hash = CASE WHEN id = $1 THEN $3 END WHERE id = $4`, [rfqs[0]!.id, rfc, hashId(rfc), m.id]);
+    });
+    const body = `All-in ocean freight USD 50.00 / W/M x 7.5 = USD 375.00
+ORIGIN LOCAL CHARGES (Busan, for shipper's account under FOB)
+CFS / THC USD 14.00 / W/M x 7.5 = USD 105.00
+B/L fee USD 45.00 / B/L
+Export customs clearance USD 30.00 / shipment
+Total = USD 180.00
+CARRIER : ONE (our consol)
+TRANSIT : approx. 30-32 days
+Please note:
+
+The 04 Dec sailing arrives after your required date of 27 Dec.
+Destination charges at Hamad Port are NOT included
+and are for consignee's account per local tariff.`;
+    expect(await inbound(mail({ from: 'x@partner.example', fromName: null, subject: 'RE: Rate request', inReplyTo: [rfc], references: [rfc], body }))).toMatchObject({ kind: 'partner_reply', result: 'quote' });
+    const [r] = (await S.get(`/jobs/${id}/received-quotes`)).body as Array<{ quote: { total_amount: number; transit_days: number; charges: Array<{ section: string; label: string; total: number }>; warnings: string[]; charge_notes: string[] } }>;
+    expect(r!.quote).toMatchObject({ total_amount: 375, transit_days: 32, warnings: ['The 04 Dec sailing arrives after your required date of 27 Dec.'] });
+    expect(r!.quote.charges.map((c) => [c.section, c.label, c.total])).toEqual([['freight', 'All-in ocean freight', 375], ['origin', 'CFS / THC', 105], ['origin', 'B/L fee', 45], ['origin', 'Export customs clearance', 30]]);
+    expect(r!.quote.charge_notes).toEqual(['Origin local charges are for the shipper’s account.', 'Destination charges are NOT included (for the consignee’s account).']);
+    const v = (await S.get(`/jobs/${id}/sales`)).body;
+    expect(v.quotes[0]).toMatchObject({ other_charges: [{ section: 'origin', currency: 'USD', total: 180 }], warnings: [expect.stringMatching(/arrives after your required date/)] });
+    expect(v.quotes[0].flags).toContain('The partner warns about the schedule: read their email before choosing this');
+    expect(v.suggested_id).toBeNull(); // the only quote carries the partner's own warning: a person decides
+    expect((await S.get(`/jobs/${id}`)).body.events.some((e: { summary: string }) => /Origin local charges: USD 180.*THE PARTNER WARNS: The 04 Dec sailing arrives after/s.test(e.summary))).toBe(true);
+  });
+
   it('a person can pick another quote; the customer quotation is a draft until they send it', async () => {
     const v0 = await salesView();
     expect((await S.post(`/jobs/${jobId}/quotes/${v0.quotes[1].id}/select`)).status).toBe(200);

@@ -20,6 +20,8 @@ export interface ReadEnquiry extends JobInput {
   ambiguities: Ambiguity[];
   /** Readings taken (numeric dates, "tons"): on the job, stated to the customer, corrected when they say otherwise. */
   assumptions: Assumption[];
+  /** Things a person must check before anything is sent: dangerous or reefer cargo, more than one container size or shipment in one mail, air freight. Never acted on by the automation. */
+  flags?: string[];
   /** The customer's own reference for this shipment (PO, our ref), to tell a repeat from a duplicate. */
   customer_ref: string | null;
   /** Not job columns, but what a LATE change is usually about: the consignee, notify party or shipper on the documents, and the VGM weight. */
@@ -114,7 +116,7 @@ export async function readFields(mail: MailText, ctx: EnquiryContext): Promise<{
   const attempt = async (m: MailText) => {
     const r = await readEnquiryFrom(m, ctx, 'fields');
     if (!r) return null;
-    const { confidence: _c, read_by, ambiguities, assumptions, extra, ids: _i, customer_ref: _r, customer_email: _e, customer_name: _n, direction: _d, ...fields } = r;
+    const { confidence: _c, read_by, ambiguities, assumptions, extra, ids: _i, flags: _f, customer_ref: _r, customer_email: _e, customer_name: _n, direction: _d, ...fields } = r;
     return Object.keys(fields).length || Object.keys(extra).length || ambiguities.length ? { fields: fields as JobInput, extra, ambiguities, assumptions, read_by } : null;
   };
   const first = await attempt(mail);
@@ -173,7 +175,8 @@ function finish(mail: MailText, e: ReadEnquiry, ctx: EnquiryContext, said: { ori
   const sure = (f: string) => (f === 'origin_port' || f === 'destination_port') && !!(out as Record<string, unknown>)[f] && ctx.ports.candidates(String((out as Record<string, unknown>)[f]).split(',')[0]!).length === 1;
   const doubts = findAmbiguities(text, out, ctx.ports, said, unsure.filter((f) => !sure(f)), ctx.tenantCountry);
   out.ambiguities = doubts.questions;
-  out.assumptions = doubts.assumptions;
+  out.assumptions = [...(e.assumptions ?? []).filter((a) => !doubts.assumptions.some((d) => d.field === a.field)), ...doubts.assumptions];
+  out.flags = [...new Set([...(out.flags ?? []), ...enquiryFlags(text, ctx.ports)])];
   out.ids = externalIds(extractIds(text));
   out.customer_ref = /\b(?:our\s+ref(?:erence)?|your\s+ref(?:erence)?|customer\s+ref(?:erence)?|P\.?O\.?|purchase\s+order|order\s+(?:no|number))\s*(?:no\.?|number|#)?\s*[:#-]?\s*([A-Z0-9][A-Z0-9/-]{3,24})/i.exec(text)?.[1]?.toUpperCase() ?? null;
   if (mail.from && EMAIL_RE.test(mail.from)) out.customer_email = mail.from.toLowerCase();
@@ -210,16 +213,48 @@ function heuristicRead(mail: MailText, ctx: EnquiryContext, purpose: 'enquiry' |
   else if (single) { e.container_count = 1; e.container_type = `${single[1]}${single[2]!.toUpperCase().replace('HQ', 'HC')}`; e.mode ??= 'FCL'; }
 
   const w = /(\d[\d,.]*)\s*(?:metric\s+)?(kgs?|kilograms?|tons?|tonnes?|mts?)\b/i.exec(text);
+  // "18 tons each", "450 kg per pallet", "0.05 cbm each": a figure for ONE unit is multiplied by the units, and the reading is stated (an assumption the
+  // customer sees and can correct), never taken as the total without saying so.
+  const pieces = /(\d{1,5})\s*(pallets?|plts?|cartons?|ctns?|packages?|pkgs?|pieces|pcs|boxes|crates|drums|bags|bundles|rolls|coils)\b/i.exec(text);
+  const perUnit = (after: string): { n: number; of: string } | null => {
+    const m = /^\s*(?:\/|per|a|each|ea\.?)\s*(pallet|plt|carton|ctn|package|pkg|piece|pc|box|crate|drum|bag|bundle|roll|coil|container|cntr|unit)?/i.exec(after);
+    if (!m || !/^\s*(?:\/|per|a\b|each|ea\b)/i.test(after)) return null;
+    const what = (m[1] ?? '').toLowerCase();
+    if (/^(container|cntr)/.test(what) || (!what && e.container_count && !pieces)) return e.container_count ? { n: e.container_count, of: `${e.container_count} container${e.container_count === 1 ? '' : 's'}` } : null;
+    return pieces ? { n: +pieces[1]!, of: `${pieces[1]} ${pieces[2]!.toLowerCase()}` } : e.container_count ? { n: e.container_count, of: `${e.container_count} container${e.container_count === 1 ? '' : 's'}` } : null;
+  };
   if (w) {
     const n = parseAmount(w[1]!);
-    if (n) e.weight_kg = /^k/i.test(w[2]!) ? n : n * 1000;
+    if (n) {
+      const one = /^k/i.test(w[2]!) ? n : n * 1000;
+      const per = perUnit(text.slice(w.index + w[0].length, w.index + w[0].length + 24));
+      e.weight_kg = per && per.n > 1 ? one * per.n : one;
+      if (per && per.n > 1) e.assumptions.push({ field: 'weight_kg', said: `${w[0].trim()} each`, taken: { value: String(one * per.n), label: `${(one * per.n).toLocaleString('en-US')} kg in total (${per.of})` }, alternatives: [{ value: String(one), label: `${one.toLocaleString('en-US')} kg in total` }], note: `“${w[0].trim()}” is given per unit: multiplied by ${per.of}` });
+    }
   }
   const v = /(\d[\d,.]*)\s*(cbm|m3|m³|cubic met(?:er|re)s?)/i.exec(text);
-  if (v) e.volume_cbm = parseAmount(v[1]!) ?? undefined;
+  if (v) {
+    const one = parseAmount(v[1]!);
+    const per = one ? perUnit(text.slice(v.index + v[0].length, v.index + v[0].length + 24)) : null;
+    if (one) e.volume_cbm = per && per.n > 1 ? Math.round(one * per.n * 1000) / 1000 : one;
+    if (one && per && per.n > 1) e.assumptions.push({ field: 'volume_cbm', said: `${v[0].trim()} each`, taken: { value: String(e.volume_cbm), label: `${e.volume_cbm} cbm in total (${per.of})` }, alternatives: [{ value: String(one), label: `${one} cbm in total` }], note: `“${v[0].trim()}” is given per unit: multiplied by ${per.of}` });
+  } else {
+    // No volume stated, but the size of each piece is: "3 pallets 120x100x150cm".
+    const d = /(\d+(?:[.,]\d+)?)\s*[x×*]\s*(\d+(?:[.,]\d+)?)\s*[x×*]\s*(\d+(?:[.,]\d+)?)\s*(cm|mm|m|in(?:ch(?:es)?)?)\b/i.exec(text);
+    if (d) {
+      const k = /^mm/i.test(d[4]!) ? 0.001 : /^cm/i.test(d[4]!) ? 0.01 : /^in/i.test(d[4]!) ? 0.0254 : 1;
+      const each = [d[1]!, d[2]!, d[3]!].map((x) => (parseAmount(x) ?? 0) * k).reduce((a, b) => a * b, 1);
+      const count = pieces ? +pieces[1]! : 1;
+      if (each > 0 && each * count < 5000) {
+        e.volume_cbm = Math.round(each * count * 1000) / 1000;
+        e.assumptions.push({ field: 'volume_cbm', said: d[0].trim(), taken: { value: String(e.volume_cbm), label: `${e.volume_cbm} cbm (${count} x ${d[0].trim()})` }, alternatives: [], note: `worked out from the dimensions${count > 1 ? ` of ${count} ${pieces![2]!.toLowerCase()}` : ''}` });
+      }
+    }
+  }
   const inc = /\b(EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP)\b/.exec(text.toUpperCase());
   if (inc) e.incoterm = inc[1];
   const date = (re: RegExp) => { const m = re.exec(text); return m ? parseLooseDate(m[1]!, ctx.today) ?? undefined : undefined; };
-  const D = String.raw`(\d{4}-\d{2}-\d{2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9}(?:,?\s+\d{4})?|[A-Za-z]{3,9}\.?\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{4})?)`;
+  const D = String.raw`(\d{4}-\d{2}-\d{2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{1,2}[\s/.-]+[A-Za-z]{3,9}\.?[\s/.,-]+(?:\d{4}|\d{2}(?![:\d]))|\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9}(?:,?\s+\d{4})?|[A-Za-z]{3,9}\.?\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{4})?|\d{1,2}[/.]\d{1,2}(?![/.\d]))`;
   e.ready_date = date(new RegExp(String.raw`(?:cargo\s+)?(?:ready|readiness|available|pick-?up)[^.\n]{0,30}?(?:on|by|from|date|:)?\s*${D}`, 'i'));
   e.required_by = date(new RegExp(String.raw`(?:required|needed|deliver(?:y)?|arrive|arrival)[^.\n]{0,20}?(?:by|before|on|latest|:)\s*${D}`, 'i'));
   const c = /(?:cargo|commodity|goods|product|shipment of|description)\s*(?:is|are|:|-|–)\s*([^\n.;]{3,80})/i.exec(text);
@@ -239,7 +274,7 @@ function heuristicRead(mail: MailText, ctx: EnquiryContext, purpose: 'enquiry' |
     const cargo = [e.container_type, e.weight_kg, e.volume_cbm, e.incoterm, e.mode, e.commodity].filter(Boolean).length;
     if (!(e.origin_country || e.destination_country) || !cargo) return null;
   }
-  if (purpose === 'fields' && !Object.keys(e.extra).length && !Object.keys(e).some((k) => !['confidence', 'read_by', 'ambiguities', 'assumptions', 'customer_ref', 'extra', 'ids'].includes(k))) return null;
+  if (purpose === 'fields' && !Object.keys(e.extra).length && !Object.keys(e).some((k) => !['confidence', 'read_by', 'ambiguities', 'assumptions', 'customer_ref', 'extra', 'ids', 'flags'].includes(k))) return null;
   return finish(mail, { ...e, direction: undefined }, ctx, said);
 }
 
@@ -285,4 +320,32 @@ function findRoute(text: string, ports: PortIndex): { from: NonNullable<ReturnTy
     if (a && b) return { from: a, to: b, said: { from: pair[1]!, to: pair[2]! } };
   }
   return null;
+}
+
+/**
+ * What a person must look at before rate requests go out, whoever read the mail. None of these is acted on: they are said on the job.
+ * A missed "dangerous goods" or a dropped second container size is the kind of error that produces a wrong quote nobody notices.
+ */
+export function enquiryFlags(text: string, ports: PortIndex): string[] {
+  const out: string[] = [];
+  const t = text.replace(/\s+/g, ' ');
+  const dg = /\b(?:dangerous goods?|hazardous|hazmat|haz\b|imdg|imo class|un ?\d{4}|class [1-9](?:\.\d)?\b|msds|flammable|corrosive|lithium batter(?:y|ies))\b|\bDG\b(?! ?free)/i.exec(t);
+  if (dg && !/\bnon[- ]?(?:dg|haz(?:ardous)?|dangerous)\b/i.test(t)) out.push(`Dangerous goods are mentioned (“${dg[0]}”): say so in the rate requests; acceptance, rates and documents differ.`);
+  const reefer = /\b(?:reefer|refrigerated|frozen|chilled|temperature[- ]controlled|cold chain|RF\b|[-+]?\d{1,2} ?°? ?C\b)/i.exec(t);
+  if (reefer) out.push(`Temperature-controlled cargo is mentioned (“${reefer[0].trim()}”): a reefer container and its set temperature must be in the rate requests.`);
+  const oog = /\b(?:out of gauge|oog|over-?siz(?:e|ed)|over-?dimension(?:al|ed)?|flat ?rack|open ?top|break ?bulk|heavy lift|project cargo)\b/i.exec(t);
+  if (oog) out.push(`Out-of-gauge or special equipment is mentioned (“${oog[0]}”): standard container rates will not apply.`);
+  const air = /\b(?:air ?freight|by air|air cargo|airway bill|awb)\b/i.exec(t);
+  if (air) out.push(`Air freight is asked for (“${air[0]}”): this job is set up for sea freight; check what the customer wants.`);
+  // More than one container size: a job holds one.
+  const sizes = [...t.matchAll(/(\d{1,3})\s*[x×*]\s*(20|40|45)\s*['’]?\s*(GP|DC|HC|HQ|FT|RF|OT)?\b/gi)].map((m) => `${m[1]} x ${m[2]}${(m[3] ?? 'GP').toUpperCase().replace('HQ', 'HC')}`);
+  if (new Set(sizes.map((x) => x.split(' x ')[1])).size > 1) out.push(`More than one container size is asked for (${[...new Set(sizes)].join(', ')}): this job holds the first only. Open a second job or ask for rates for each.`);
+  // More than one route: a second shipment in the same mail.
+  const names = ports.names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+'));
+  if (names.length) {
+    const alt = `(${names.join('|')})`;
+    const pairs = new Set([...t.matchAll(new RegExp(String.raw`\b${alt}\b\s*(?:,\s*[A-Za-z ]{2,20}\s*)?(?:to|->|→|–|-)\s*\b${alt}\b`, 'gi'))].map((m) => `${ports.resolve(m[1]!)?.port ?? m[1]} to ${ports.resolve(m[2]!)?.port ?? m[2]}`));
+    if (pairs.size > 1) out.push(`More than one route is asked for (${[...pairs].join('; ')}): this job is for the first only. Open another job for the rest.`);
+  }
+  return out;
 }

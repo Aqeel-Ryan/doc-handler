@@ -44,6 +44,24 @@ export function parseLooseDate(s: string, today: Date): string | null {
   if (m) return iso(+m[1]!, +m[2]!, +m[3]!);
   m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/.exec(t);
   if (m) return iso(m[3]!.length === 2 ? 2000 + +m[3]! : +m[3]!, +m[2]!, +m[1]!);
+  // "26/11": day/month with no year, the next time that day comes.
+  const dm = /^(\d{1,2})[/.](\d{1,2})$/.exec(t);
+  if (dm && +dm[2]! >= 1 && +dm[2]! <= 12) {
+    const y = today.getUTCFullYear();
+    const thisYear = iso(y, +dm[2]!, +dm[1]!);
+    return thisYear && thisYear >= today.toISOString().slice(0, 10) ? thisYear : iso(y + 1, +dm[2]!, +dm[1]!);
+  }
+  // "end Nov", "end of November": the last day of that month.
+  const end = /^(?:end|eom)(?: of)?\s+([A-Za-z]{3,9})\.?(?:,?\s+(\d{4}))?$/i.exec(t);
+  if (end && MONTHS.indexOf(end[1]!.slice(0, 3).toLowerCase()) >= 0) {
+    const mo = MONTHS.indexOf(end[1]!.slice(0, 3).toLowerCase());
+    const y0 = end[2] ? +end[2] : today.getUTCFullYear();
+    const last = (y: number) => new Date(Date.UTC(y, mo + 1, 0)).toISOString().slice(0, 10);
+    return end[2] || last(y0) >= today.toISOString().slice(0, 10) ? last(y0) : last(y0 + 1);
+  }
+  // "4-Dec-2026", "4 Dec 26", "04-Dec-26"
+  const dmy = /^(\d{1,2})[\s/.-]+([A-Za-z]{3,9})\.?[\s/.,-]+(\d{2}|\d{4})$/.exec(t);
+  if (dmy && MONTHS.indexOf(dmy[2]!.slice(0, 3).toLowerCase()) >= 0) return iso(dmy[3]!.length === 2 ? 2000 + +dmy[3]! : +dmy[3]!, MONTHS.indexOf(dmy[2]!.slice(0, 3).toLowerCase()) + 1, +dmy[1]!);
   m = /^(\d{1,2})\s+([A-Za-z]{3,9})\.?(?:,?\s+(\d{4}))?$/.exec(t);
   const mon = m ? MONTHS.indexOf(m[2]!.slice(0, 3).toLowerCase()) : -1;
   if (m && mon >= 0) {
@@ -60,7 +78,7 @@ export function parseLooseDate(s: string, today: Date): string | null {
 
 /** "1,850", "1.850,50", "1850.5" -> number. */
 export function parseAmount(s: string): number | null {
-  let t = s.replace(/\s/g, '');
+  let t = s.replace(/[\s'’]/g, ''); // "1 850" and the Swiss "1'850"
   if (!/\d/.test(t)) return null;
   const lastDot = t.lastIndexOf('.');
   const lastComma = t.lastIndexOf(',');

@@ -143,6 +143,9 @@ export function SalesPanel({ jobId, v, replies = [], zone = 'Asia/Qatar' }: { jo
                   <td>{q.converted != null ? <b>{fmt(q.converted, q.quote_currency)}</b> : '—'}
                     {q.reasons.map((r) => <div key={r} className="small" style={{ color: 'var(--danger)' }}>{r}</div>)}
                     {q.flags.map((r) => <div key={r} className="small muted">{r}</div>)}
+                    {(q.other_charges ?? []).map((t) => <div key={`${t.section}${t.currency}`} className="small">+ {t.section === 'origin' ? 'origin local charges' : t.section === 'destination' ? 'destination charges' : 'other charges'} {fmt(t.total, t.currency)} (not in the compared price)</div>)}
+                    {(q.charge_notes ?? []).map((n) => <div key={n} className="small"><b>{n}</b></div>)}
+                    {(q.warnings ?? []).map((w) => <div key={w} className="small" style={{ color: 'var(--danger)' }}>Partner warns: {w}</div>)}
                     {q.notes && <div className="small muted">{q.notes}</div>}</td>
                   <td>{q.transit_days ?? '—'}</td><td>{q.etd ?? '—'}</td><td>{q.valid_until ?? '—'}</td>
                   <td className="action-col">{q.selected ? <StatusPill tone="ok">Chosen</StatusPill> : v.can_work && ['compare', 'quote'].includes(v.stage) && <button className="button" disabled={!!busy} onClick={() => call('sel', `/jobs/${jobId}/quotes/${q.id}/select`)}>Use this</button>}</td>

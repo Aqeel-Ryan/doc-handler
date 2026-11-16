@@ -7,6 +7,7 @@ import { recordPartnerReply } from './sourcing.ts';
 import { companyName } from './sourcing.ts';
 import { heuristicQuote, stripQuoted, totalFor, type QuoteUnit } from './quotes.ts';
 import type { MailText } from './ports.ts';
+import { priceCharges, type QuoteCharge } from './quote-charges.ts';
 
 /**
  * The partners' answers to our rate requests, kept where Sales can read them. Each reply shows what was extracted (or that nothing could be),
@@ -22,7 +23,7 @@ const sees = (actor: Actor, p: Purpose) => visibleDepartments({ role: actor.role
 export interface PartnerReplyRow {
   id: string; partner_id: string; partner_name: string; purpose: 'freight' | 'haulage'; from_addr: string | null; subject: string | null; received_at: string | null;
   body: string; truncated: boolean; attachments: string[]; files: Array<{ id: string; filename: string; size_bytes: number }>; outcome: 'quote' | 'declined' | 'unread'; entered_by: string | null; message_id: string | null;
-  quote: null | { id: string; currency: string; unit_amount: number; unit: string; total_amount: number; transit_days: number | null; etd: string | null; valid_until: string | null; carrier: string | null; notes: string | null; confidence: string; status: string };
+  quote: null | { id: string; currency: string; unit_amount: number; unit: string; total_amount: number; transit_days: number | null; etd: string | null; valid_until: string | null; carrier: string | null; notes: string | null; confidence: string; status: string; charges: QuoteCharge[]; warnings: string[]; charge_notes: string[] };
   followups: Array<{ id: string; status: string; subject: string; created_at: string }>;
 }
 
@@ -88,7 +89,7 @@ export async function receivedReplies(tx: Tx, actor: Actor, jobId: string, purpo
   if (!found || !sees(actor, purpose)) throw new WorkflowError('not_found', 'Not found.');
   const rows = (await tx.query(
     `SELECT r.id, r.partner_id, p.name AS partner_name, r.purpose, r.from_addr, r.subject, r.received_at, r.body, r.truncated, r.attachments, r.outcome, r.entered_by, r.message_id,
-            q.id AS q_id, q.currency, q.unit_amount, q.unit, q.total_amount, q.transit_days, to_char(q.etd, 'YYYY-MM-DD') AS etd, to_char(q.valid_until, 'YYYY-MM-DD') AS valid_until, q.carrier, q.notes, q.confidence, q.status AS q_status
+            q.id AS q_id, q.currency, q.unit_amount, q.unit, q.total_amount, q.transit_days, to_char(q.etd, 'YYYY-MM-DD') AS etd, to_char(q.valid_until, 'YYYY-MM-DD') AS valid_until, q.carrier, q.notes, q.confidence, q.status AS q_status, q.charges, q.warnings, q.charge_notes
      FROM partner_reply r JOIN freight_partner p ON p.id = r.partner_id LEFT JOIN partner_quote q ON q.id = r.quote_id
      WHERE r.job_id = $1 AND r.purpose = $2 ORDER BY r.received_at DESC NULLS LAST, r.created_at DESC`, [jobId, purpose])).rows;
   const fu = (await tx.query(`SELECT id, partner_id, status, subject, created_at FROM job_message WHERE job_id = $1 AND kind = 'quote_followup' AND status <> 'cancelled' ORDER BY created_at`, [jobId])).rows;
@@ -96,7 +97,7 @@ export async function receivedReplies(tx: Tx, actor: Actor, jobId: string, purpo
   return rows.map((r) => ({
     files: files.filter((f) => f.reply_id === r.id).map((f) => ({ id: f.id, filename: f.filename, size_bytes: Number(f.size_bytes) })),
     id: r.id, partner_id: r.partner_id, partner_name: r.partner_name, purpose: r.purpose, from_addr: r.from_addr, subject: r.subject, received_at: r.received_at, body: r.body, truncated: r.truncated, attachments: r.attachments, outcome: r.outcome, entered_by: r.entered_by, message_id: r.message_id,
-    quote: r.q_id ? { id: r.q_id, currency: r.currency.trim(), unit_amount: Number(r.unit_amount), unit: r.unit, total_amount: Number(r.total_amount), transit_days: r.transit_days, etd: r.etd, valid_until: r.valid_until, carrier: r.carrier, notes: r.notes, confidence: r.confidence, status: r.q_status } : null,
+    quote: r.q_id ? { id: r.q_id, currency: r.currency.trim(), unit_amount: Number(r.unit_amount), unit: r.unit, total_amount: Number(r.total_amount), transit_days: r.transit_days, etd: r.etd, valid_until: r.valid_until, carrier: r.carrier, notes: r.notes, confidence: r.confidence, status: r.q_status, charges: r.charges ?? [], warnings: r.warnings ?? [], charge_notes: r.charge_notes ?? [] } : null,
     followups: fu.filter((f) => f.partner_id === r.partner_id).map((f) => ({ id: f.id, status: f.status, subject: f.subject, created_at: f.created_at })),
   }));
 }
@@ -163,7 +164,7 @@ export async function backfillPartnerReply(tx: Tx, t: MissingReply, mail: MailTe
   let reread = false;
   if (!had) {
     const attachments = await mail.attachmentsText?.().catch(() => '') ?? '';
-    const read = heuristicQuote({ subject: mail.subject, body: mail.body, attachments }, opts.now ?? new Date(), { container_type: haulage ? null : job.container_type, mode: haulage ? null : job.mode });
+    const read = heuristicQuote({ subject: mail.subject, body: mail.body, attachments }, opts.now ?? new Date(), { purpose: haulage ? 'haulage' : 'freight', container_type: haulage ? null : job.container_type, mode: haulage ? null : job.mode });
     if (read?.kind === 'declined') outcome = 'declined';
     else if (read?.kind === 'quote' && opts.reread && !haulage && job.status === 'open' && job.current_department === 'sales') {
       await recordPartnerReply(tx, job, { id: t.message_id, partner_id: t.partner_id, partner_name: t.partner_name }, { ...read, notes: [read.notes, 'Read again from the mailbox after the reader was fixed.'].filter(Boolean).join(' ').slice(0, 500) }, t.mail_hash, opts.now ?? new Date());
@@ -181,14 +182,14 @@ export async function backfillPartnerReply(tx: Tx, t: MissingReply, mail: MailTe
  * rules read earlier (never one a person entered), a different reading CORRECTS it in place, with the old and new values on the timeline; if that
  * quote was the chosen one the timeline says so, because the customer's quotation may have been built on the old figure. Sales, open jobs only.
  */
-export async function rereadReply(tx: Tx, actor: Actor, jobId: string, replyId: string, now = new Date()): Promise<{ result: 'unchanged' | 'quote_added' | 'quote_corrected' | 'nothing_read' }> {
+export async function rereadReply(tx: Tx, actor: Actor, jobId: string, replyId: string, now = new Date()): Promise<{ result: 'unchanged' | 'quote_added' | 'quote_corrected' | 'details_added' | 'nothing_read' }> {
   const job = await lockJob(tx, actor, jobId);
   const r = (await tx.query(`SELECT r.*, p.name AS partner_name FROM partner_reply r JOIN freight_partner p ON p.id = r.partner_id WHERE r.id = $1 AND r.job_id = $2 FOR UPDATE OF r`, [replyId, jobId])).rows[0];
   if (!r || !sees(actor, r.purpose)) throw new WorkflowError('not_found', 'Not found.');
   const haul = r.purpose === 'haulage';
   if (job.current_department !== deptOf(r.purpose) || job.status !== 'open') throw new WorkflowError('conflict', `This job is not with ${haul ? 'Transport' : 'Sales'}.`);
   if (r.entered_by) throw new WorkflowError('conflict', 'This price was entered by a person: it is not read again.');
-  const read = heuristicQuote({ subject: r.subject ?? '', body: r.body }, now, { container_type: haul ? null : job.container_type, mode: haul ? null : job.mode });
+  const read = heuristicQuote({ subject: r.subject ?? '', body: r.body }, now, { purpose: r.purpose, container_type: haul ? null : job.container_type, mode: haul ? null : job.mode });
   if (read?.kind !== 'quote') return { result: 'nothing_read' };
   if (!r.quote_id) {
     await recordPartnerReply(tx, job, { id: r.message_id, partner_id: r.partner_id, partner_name: r.partner_name }, read, r.mail_hash, now, { purpose: r.purpose });
@@ -196,11 +197,22 @@ export async function rereadReply(tx: Tx, actor: Actor, jobId: string, replyId: 
     await tx.query(`UPDATE partner_reply SET outcome = 'quote', quote_id = $2 WHERE id = $1`, [replyId, q?.id ?? null]);
     return { result: 'quote_added' };
   }
-  const old = (await tx.query(`SELECT currency, unit_amount, unit, total_amount, status FROM partner_quote WHERE id = $1 FOR UPDATE`, [r.quote_id])).rows[0];
+  const old = (await tx.query(`SELECT currency, unit_amount, unit, total_amount, status, transit_days, charges, warnings, charge_notes FROM partner_quote WHERE id = $1 FOR UPDATE`, [r.quote_id])).rows[0];
   const total = totalFor(read.unit, read.unit_amount, job);
-  if (old.currency.trim() === read.currency && Number(old.unit_amount) === read.unit_amount && old.unit === read.unit && Number(old.total_amount) === total) return { result: 'unchanged' };
-  await tx.query(`UPDATE partner_quote SET currency = $2, unit_amount = $3, unit = $4, total_amount = $5, transit_days = $6, etd = $7, valid_until = $8, carrier = $9, notes = $10, confidence = $11 WHERE id = $1`,
-    [r.quote_id, read.currency, read.unit_amount, read.unit, total, read.transit_days, read.etd, read.valid_until, read.carrier, read.notes, read.confidence]);
+  const x = priceCharges(read.extras ?? { charges: [], warnings: [], charge_notes: [] }, job);
+  const samePrice = old.currency.trim() === read.currency && Number(old.unit_amount) === read.unit_amount && old.unit === read.unit && Number(old.total_amount) === total;
+  // Compared with the keys in one order: the database returns stored JSON with its keys rearranged.
+  const canon = (v: unknown): string => JSON.stringify(v, (_k, o) => (o && typeof o === 'object' && !Array.isArray(o) ? Object.fromEntries(Object.entries(o as Record<string, unknown>).filter(([, val]) => val !== undefined).sort(([a], [b]) => a.localeCompare(b))) : o));
+  const sameRest = canon([old.charges, old.warnings, old.charge_notes]) === canon([x.charges, x.warnings, x.charge_notes]) && old.transit_days === read.transit_days;
+  if (samePrice && sameRest) return { result: 'unchanged' };
+  if (samePrice) {
+    // The price stands; more is read from the same mail now (the charge lines, the partner's warnings, the longer transit time).
+    await tx.query(`UPDATE partner_quote SET transit_days = $2, notes = $3, charges = $4, warnings = $5, charge_notes = $6 WHERE id = $1`, [r.quote_id, read.transit_days, read.notes, JSON.stringify(x.charges), JSON.stringify(x.warnings), JSON.stringify(x.charge_notes)]);
+    await addEvent(tx, jobId, { department: deptOf(r.purpose), kind: 'sourcing.quote_detail', actor: actor.label, summary: `More was read from ${r.partner_name}'s quote: ${x.charges.length} charge line${x.charges.length === 1 ? '' : 's'}${x.warnings.length ? `. THE PARTNER WARNS: ${x.warnings.join(' ')}` : ''}` });
+    return { result: 'details_added' };
+  }
+  await tx.query(`UPDATE partner_quote SET currency = $2, unit_amount = $3, unit = $4, total_amount = $5, transit_days = $6, etd = $7, valid_until = $8, carrier = $9, notes = $10, confidence = $11, charges = $12, warnings = $13, charge_notes = $14 WHERE id = $1`,
+    [r.quote_id, read.currency, read.unit_amount, read.unit, total, read.transit_days, read.etd, read.valid_until, read.carrier, read.notes, read.confidence, JSON.stringify(x.charges), JSON.stringify(x.warnings), JSON.stringify(x.charge_notes)]);
   const unit = (u: string) => (u === 'per_cbm' ? 'per cbm' : u === 'per_container' ? 'per container' : 'in total');
   await addEvent(tx, jobId, {
     department: deptOf(r.purpose), kind: 'sourcing.quote_corrected', actor: actor.label,

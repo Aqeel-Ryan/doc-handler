@@ -78,5 +78,10 @@ export function mightBeEnquiry(mail: Pick<MailText, 'from' | 'subject' | 'body' 
   const place = ports.names.some((n) => n.length >= 4 && ` ${text.toLowerCase().replace(/[^a-z0-9 ]/g, ' ')} `.includes(` ${n} `));
   const cargo = /\b\d{1,3}\s*[x×*]?\s*(?:20|40|45)\s*['’]?\s*(?:gp|dc|hc|hq|ft|rf|ot)\b|\b\d[\d,.]*\s*(?:kgs?|tons?|tonnes?|cbm|m3|teu|feu)\b|\b(?:fob|cif|exw|cfr|ddp|fcl|lcl)\b/i.test(text);
   if (place && cargo) return 'It names a place and cargo, but could not be read as an enquiry.';
+  // Someone plainly asking for a price is never dropped because the rules could not place it: a port we do not have in our table (Santos, Mumbai),
+  // a "40ft reefer" with no count, air freight. A false alarm costs a glance; a lost enquiry costs the customer.
+  const asks = /\b(?:quot(?:e|es|ation|ing)|rfq|rate request|rates?\b[^.\n]{0,20}\b(?:for|from|to)|pls quote|please quote|can you ship|how much (?:to|for|would)|price for|cost (?:to|of) ship)/i.test(text);
+  const cargoLoose = cargo || /\b(?:20|40|45)\s*['’]?\s*(?:ft|gp|dc|hc|hq|rf|ot|foot|footer)\b|\b(?:reefer|pallets?|cartons?|containers?|air ?freight|sea ?freight|cargo|shipment)\b/i.test(text);
+  if (asks && (place || cargoLoose)) return place ? 'It asks for a price and names a place we know, but could not be read as an enquiry.' : 'It asks for a price, but names no port in our table (or the route could not be read).';
   return null;
 }
