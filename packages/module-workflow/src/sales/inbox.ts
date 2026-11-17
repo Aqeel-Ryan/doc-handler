@@ -56,7 +56,8 @@ export interface InboundContext {
 
 /** Same as @marsa/mail hashMessageId (a test pins them together). */
 export const hashId = (id: string) => createHash('sha256').update(id.trim().toLowerCase()).digest('hex');
-const mailKey = (m: MailText) => m.messageId ?? `<no-id:${m.from ?? ''}:${m.date?.toISOString() ?? ''}:${m.subject}>`;
+export const inboundMailKey = (m: Pick<MailText, 'messageId' | 'from' | 'date' | 'subject'>) => m.messageId ?? `<no-id:${m.from ?? ''}:${m.date?.toISOString() ?? ''}:${m.subject}>`;
+const mailKey = inboundMailKey;
 /** A stable uuid for a mail, used as the job's source so one mail can only ever make one job. */
 export const mailUuid = (m: MailText) => { const h = hashId(mailKey(m)); return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20, 32)}`; };
 
@@ -115,6 +116,12 @@ export async function handleInboundMail(db: Db, tenantId: string, mail: MailText
       return { kind: 'triage', triageId: id, why } as InboundOutcome;
     });
   }
+  // A mail put in front of a person is kept with WHERE it lives (its Message-ID, mailbox and the provider's id), never its text, so "Show mail" and
+  // "Merge" fetch it directly later, however old, instead of searching the mailbox for it.
+  if (outcome.kind === 'triage' && outcome.triageId && (mail.messageId || mail.origin)) {
+    const where = { ...(mail.messageId ? { message_id: mail.messageId } : {}), ...(mail.origin ? { mailbox_id: mail.origin.mailboxId, provider_id: mail.origin.providerId } : {}) };
+    await withTenant(db, tenantId, (tx) => tx.query(`UPDATE inbound_triage SET data = data || $2::jsonb WHERE id = $1`, [outcome.triageId, JSON.stringify(where)]));
+  }
   const l = ledgerOf(outcome);
   await withTenant(db, tenantId, (tx) => tx.query(
     `INSERT INTO inbound_mail (tenant_id, mail_hash, from_addr, subject, received_at, mailbox, outcome, reason, job_id) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT DO NOTHING`,
@@ -168,18 +175,18 @@ async function processInbound(db: Db, tenantId: string, mail: MailText, ctx: Inb
       const named = REF.test(`${mail.subject}\n${mail.body}`) || heuristicQuote({ subject: mail.subject, body: mail.body }, ctx.now) !== null;
       if (noise || !named) return { kind: 'ignored', reason: noise ?? 'from a freight partner, not an answer to a request we sent (no price and no job reference in it)' };
       const why = `A freight partner (${from}) wrote to the Sales mailbox, not in answer to a request we sent, and it mentions a price or a job. A person should read it.`;
-      return { kind: 'triage', triageId: await createTriage(tx, { kind: 'unreadable', mailHash, from, subject: mail.subject, receivedAt: mail.date, reason: why, data: { from_name: mail.fromName ?? null, uuid: mailUuid(mail) } }), why };
+      return { kind: 'triage', triageId: await createTriage(tx, { kind: 'unreadable', mailHash, from, subject: mail.subject, receivedAt: mail.date, reason: why, data: { from_name: mail.fromName ?? null, uuid: mailUuid(mail), cause: 'partner_unsolicited' } }), why };
     }
     if (inside === 'staff') {
       if (mail.senderUnverified) {
         // The sender check applies to our own people too: a forged "colleague" must not be able to open jobs or change them.
         const why = `A mail that claims to be from ${from} (our own staff) could not be verified: ${mail.senderNote ?? 'authentication failed'}. It was not read. A person should check it.`;
-        return { kind: 'triage', triageId: await createTriage(tx, { kind: forwardish ? 'forwarded' : 'unreadable', mailHash, from, subject: mail.subject, receivedAt: mail.date, reason: why, data: { from_name: mail.fromName ?? null, uuid: mailUuid(mail), unverified: true } }), why };
+        return { kind: 'triage', triageId: await createTriage(tx, { kind: forwardish ? 'forwarded' : 'unreadable', mailHash, from, subject: mail.subject, receivedAt: mail.date, reason: why, data: { from_name: mail.fromName ?? null, uuid: mailUuid(mail), unverified: true, cause: 'unverified' } }), why };
       }
       if (forwardish) return handleStaffForward(tx, mail, mailHash, from, ctx);
       if (noise) return { kind: 'ignored', reason: noise };
       const why = `A colleague (${from}) wrote to the Sales mailbox. It is not a forward of a customer's mail, so it was not read as an enquiry. A person decides: make a job from it, or dismiss it.`;
-      return { kind: 'triage', triageId: await createTriage(tx, { kind: 'unreadable', mailHash, from, subject: mail.subject, receivedAt: mail.date, reason: why, data: { from_name: mail.fromName ?? null, uuid: mailUuid(mail) } }), why };
+      return { kind: 'triage', triageId: await createTriage(tx, { kind: 'unreadable', mailHash, from, subject: mail.subject, receivedAt: mail.date, reason: why, data: { from_name: mail.fromName ?? null, uuid: mailUuid(mail), cause: 'staff_note' } }), why };
     }
 
     return customerMail(tx, mail, mailHash, from, chain, ctx);
@@ -197,8 +204,21 @@ async function customerMail(tx: Tx, mail: MailText, mailHash: string, from: stri
     // It continues a conversation, or names a job reference, that we do not know: not a new enquiry, but not for the bin either.
     const noise = noiseReason(readable(fresh));
     if (noise) return { kind: 'ignored', reason: noise };
-    const why = `A mail from ${from ?? 'an unknown sender'} continues a conversation, or names a job reference, that this system does not recognise (${REF.test(mail.subject) ? `“${REF.exec(mail.subject)![0]}”` : 'a reply to a mail it did not send'}). A person should read it.`;
-    return { kind: 'triage', triageId: await createTriage(tx, { kind: 'unreadable', mailHash, from, subject: mail.subject, receivedAt: mail.date, reason: why, data: { from_name: mail.fromName ?? null, uuid: mailUuid(mail) } }), why };
+    const docs = documentNames(mail.attachmentNames);
+    const forward = isForwardSubject(mail.subject);
+    // The conversation may be one WE already hold: an earlier mail of it is waiting in this very list. Say so, instead of "a conversation we do not know".
+    const waiting = chain.length ? (await tx.query(`SELECT subject FROM inbound_triage WHERE status = 'open' AND mail_hash = ANY($1) ORDER BY created_at DESC LIMIT 1`, [chain])).rows[0] as { subject: string | null } | undefined : undefined;
+    const names = docs.slice(0, 3).join(', ');
+    let cause = 'unknown_thread';
+    let why = `A mail from ${from ?? 'an unknown sender'} continues a conversation, or names a job reference, that this system does not recognise (${REF.test(mail.subject) ? `“${REF.exec(mail.subject)![0]}”` : 'a reply to a mail it did not send'}). A person should read it.`;
+    if (waiting) {
+      cause = 'follows_waiting';
+      why = `This ${forward ? 'forwards' : 'answers'} “${waiting.subject ?? '(no subject)'}”, a mail from ${from ?? 'the same sender'} that is already waiting for a person in this list${docs.length ? `, and carries ${docs.length} document${docs.length === 1 ? '' : 's'} (${names})` : ''}. It was not read as a new request: decide it together with that mail.`;
+    } else if (docs.length) {
+      cause = 'documents';
+      why = `A mail from ${from ?? 'an unknown sender'} has ${docs.length} document${docs.length === 1 ? '' : 's'} attached (${names}) and no request in its text, on a conversation this system does not know. It looks like documents for a shipment. A person decides which job they belong to.`;
+    }
+    return { kind: 'triage', triageId: await createTriage(tx, { kind: 'unreadable', mailHash, from, subject: mail.subject, receivedAt: mail.date, reason: why, data: { from_name: mail.fromName ?? null, uuid: mailUuid(mail), cause } }), why };
   }
 
   // 3. A fresh enquiry? Only into a mailbox that belongs to Sales (or an Owner / Manager), and only when addressed to it.
@@ -211,7 +231,7 @@ async function customerMail(tx: Tx, mail: MailText, mailHash: string, from: stri
     const noise = noiseReason(readable(fresh));
     if (noise || !looksLikeEnquiry({ from, subject: mail.subject, body: fresh.body })) return { kind: 'ignored', reason: noise ?? 'this mailbox is only copied (Cc), and it does not read like an enquiry' };
     const why = `This mailbox is only copied (Cc) on a mail from ${from} that reads like an enquiry. A person decides whether it is for us.`;
-    return { kind: 'triage', triageId: await createTriage(tx, { kind: 'unreadable', mailHash, from, subject: mail.subject, receivedAt: mail.date, reason: why, data: { from_name: mail.fromName ?? null, uuid: mailUuid(mail) } }), why };
+    return { kind: 'triage', triageId: await createTriage(tx, { kind: 'unreadable', mailHash, from, subject: mail.subject, receivedAt: mail.date, reason: why, data: { from_name: mail.fromName ?? null, uuid: mailUuid(mail), cause: 'cc_only' } }), why };
   }
   const ectx = await enquiryContext(tx, ctx);
   const failuresBefore = ctx.reader?.failures ?? 0;
@@ -227,12 +247,12 @@ async function customerMail(tx: Tx, mail: MailText, mailHash: string, from: stri
     const docs = documentNames(mail.attachmentNames);
     if (docs.length && !noiseReason(readable(fresh))) {
       // Documents with no request in the text (a rate sheet, an enquiry form): a person looks, the files are not lost.
-      const w = `A mail from ${from} has ${docs.length} document${docs.length === 1 ? '' : 's'} attached (${docs.slice(0, 3).join(', ')}) and no request in its text. It may be an enquiry form. A person should read it.`;
-      return { kind: 'triage', triageId: await createTriage(tx, { kind: 'unreadable', mailHash, from, subject: mail.subject, receivedAt: mail.date, reason: w, data: { from_name: mail.fromName ?? null, uuid: mailUuid(mail) } }), why: w };
+      const w = `A mail from ${from} has ${docs.length} document${docs.length === 1 ? '' : 's'} attached (${docs.slice(0, 3).join(', ')}) and no request in its text. It looks like documents for a shipment (or an enquiry form). A person decides which job they belong to, or whether it is a new one.`;
+      return { kind: 'triage', triageId: await createTriage(tx, { kind: 'unreadable', mailHash, from, subject: mail.subject, receivedAt: mail.date, reason: w, data: { from_name: mail.fromName ?? null, uuid: mailUuid(mail), cause: 'documents' } }), why: w };
     }
     return { kind: 'ignored', reason: noiseReason(readable(fresh)) ?? (modelAnswered ? 'the reader judged it is not an enquiry or any other request to us' : 'no request for a price recognised (no enquiry words, and no place and cargo)') };
   }
-  const id = await createTriage(tx, { kind: forwardedBy ? 'forwarded' : 'unreadable', mailHash, from, subject: mail.subject, receivedAt: mail.date, reason: why, data: { from_name: mail.fromName ?? null, uuid: mailUuid(mail), forwarded_by: forwardedBy } });
+  const id = await createTriage(tx, { kind: forwardedBy ? 'forwarded' : 'unreadable', mailHash, from, subject: mail.subject, receivedAt: mail.date, reason: why, data: { from_name: mail.fromName ?? null, uuid: mailUuid(mail), forwarded_by: forwardedBy, cause: forwardedBy ? 'forwarded_unreadable' : /script|Arabic/.test(why) ? 'language' : 'maybe_enquiry' } });
   return { kind: 'triage', triageId: id, why };
 }
 
@@ -372,7 +392,7 @@ export function newOrChange(job: JobRow, text: string, e: ReadEnquiry): 'new' | 
 /** The message of ours that the customer answered. It adds context to the mail; it never decides what the mail is. */
 interface Answered { id: string; kind: string; status?: string; partner_name: string | null }
 
-async function handleLinked(tx: Tx, links: JobLink[], mail: MailText, fresh: MailText, mailHash: string, from: string, ctx: InboundContext, answered?: Answered): Promise<InboundOutcome> {
+async function handleLinked(tx: Tx, links: JobLink[], mail: MailText, fresh: MailText, mailHash: string, from: string, ctx: InboundContext, answered?: Answered, forced = false): Promise<InboundOutcome> {
   const top = links[0]!;
   const text = `${readable(fresh).subject}\n${readable(fresh).body}`;
   /** A request to change something on a job that has left Sales goes to the people who hold it, whoever sent it and whether or not it could be verified. */
@@ -393,10 +413,10 @@ async function handleLinked(tx: Tx, links: JobLink[], mail: MailText, fresh: Mai
     return flag(`An email from ${from} could belong to several jobs (${links.slice(0, 4).map((l) => l.job.reference).join(', ')}). Nothing was changed. Please read it and deal with it on the right job.`, true, null);
   }
   const quoted = top.via === 'thread' ? 'it continues a conversation we have' : `it quotes ${top.matched}`;
-  if (!top.sameParty) {
+  if (!forced && !top.sameParty) {
     return flag(`An email from ${from} mentions this job (${quoted}), but ${from} is not the customer on file${top.job.customer_email ? ` (${top.job.customer_email})` : ''}. Nothing was changed. Please read it.`, false, `${from} is not the customer on file`);
   }
-  if (mail.senderUnverified) {
+  if (!forced && mail.senderUnverified) {
     return flag(`An email that looks like it is from the customer (${from}) mentions this job, but the sender could not be verified: ${mail.senderNote ?? 'authentication failed'}. Nothing was changed. Check with the customer before acting on it.`, false, mail.senderNote ?? 'authentication failed');
   }
   const job = top.job;
@@ -408,12 +428,12 @@ async function handleLinked(tx: Tx, links: JobLink[], mail: MailText, fresh: Mai
   const asEnquiry = await readEnquiry(readable(fresh), ectx);
   if (asEnquiry && asEnquiry.origin_country && asEnquiry.destination_country) {
     const verdict = newOrChange(job, `${readable(fresh).subject}\n${readable(fresh).body}`, asEnquiry);
-    if (verdict === 'new') {
+    if (verdict === 'new' && !forced) {
       const out = await openEnquiry(tx, sourceOf(mail, mailHash, from), asEnquiry, ctx, job);
       if (out.kind === 'enquiry') return { kind: 'linked', jobId: out.jobId, as: 'other', detail: `new job ${out.reference} opened (it asks for a new shipment)` };
       return out;
     }
-    if (verdict === 'unclear') {
+    if (verdict === 'unclear' && !forced) {
       const id = await createTriage(tx, {
         kind: 'new_or_change', mailHash, from, subject: mail.subject, receivedAt: mail.date, jobId: job.id,
         reason: `A mail from ${from} on the conversation of ${job.reference} states the route ${asEnquiry.origin_port ?? asEnquiry.origin_country} → ${asEnquiry.destination_port ?? asEnquiry.destination_country}, which differs from the job's. It could be a change of route or a second shipment.`,
@@ -659,3 +679,92 @@ export async function resolveTriage(tx: Tx, actor: Actor, id: string, action: 'd
 }
 
 const classifyByRulesKinds = (m: MailText): InboundKind[] => classifyByRules(m).kinds;
+
+// ── merging a mail a person has read into a job that already exists ──
+
+/**
+ * A person says this mail belongs to an existing job. It is then treated EXACTLY as a mail from that job's customer: read against what the job
+ * already holds (route, goods, dates, documents, where it is in the flow), so it is classified (change, documents, question, cancellation) and
+ * acted on the same way: differences become proposed changes the job's people approve, documents are noted (and filed on the shipment by the
+ * caller when there is one), a question gets a drafted reply. The person's decision stands in for the sender checks; nothing is sent.
+ */
+export async function mergeTriage(tx: Tx, actor: Actor, id: string, jobId: string, mail: MailText, ctx: InboundContext): Promise<{ jobId: string; reference: string; detail: string; shipmentId: string | null }> {
+  const t = await loadOpenTriage(tx, actor, id);
+  if (t.kind === 'new_or_change') throw new WorkflowError('invalid', 'Say whether it is a new shipment or a change.');
+  if (hashId(inboundMailKey(mail)) !== String(t.mail_hash).trim()) throw new WorkflowError('invalid', 'The mail found in the mailbox is not the one in this list.');
+  const found = (await tx.query(`SELECT * FROM job WHERE id = $1`, [jobId])).rows[0] as JobRow | undefined;
+  if (!found) throw new WorkflowError('not_found', 'That job was not found.');
+  const job = jobRow(found);
+  if (job.status !== 'open') throw new WorkflowError('invalid', `${job.reference} is closed: a mail cannot be merged into it. Make a new job instead.`);
+  const trusted: MailText = { ...mail, senderUnverified: false, senderNote: null };
+  const from = t.from_addr ?? mail.from ?? '';
+  const link: JobLink = { job, via: 'person', matched: 'chosen by a person', sameParty: true };
+  const out = await handleLinked(tx, [link], trusted, freshOf(trusted), t.mail_hash, from, ctx, undefined, true);
+  const detail = out.kind === 'linked' ? out.detail : 'noted';
+  await addEvent(tx, job.id, { department: job.current_department, kind: 'inbound.merged', actor: actor.label, summary: `${actor.label.replace(/^user:/, 'A person')} merged the mail “${t.subject ?? ''}” from ${from || 'an unknown sender'} into this job. What was done: ${detail}.` });
+  await closeTriage(tx, actor, id, 'resolved', job.id);
+  return { jobId: job.id, reference: job.reference, detail, shipmentId: job.shipment_id };
+}
+
+export interface JobSuggestion { job_id: string; reference: string; customer: string | null; route: string; department: string; stage: string; score: number; why: string[]; best: boolean }
+export interface MergeTargets { suggestions: JobSuggestion[]; jobs: Array<{ job_id: string; reference: string; customer: string | null; route: string }>; by: 'rules' | 'model' }
+
+const MERGE_SCHEMA = { type: 'object', properties: { job_id: { type: ['string', 'null'], description: 'The id of the one job this mail belongs to, copied exactly from the list, or null when none clearly does.' }, reason: { type: 'string', description: 'One sentence: what in the mail matches what the job already holds.' }, confidence: { type: 'string', enum: ['high', 'low'], description: 'high only when something specific ties the mail to this job (its reference, the customer\'s own reference, a number the job holds, the same route and goods). low when it rests on the sender alone or is a guess.' } }, required: ['job_id', 'reason', 'confidence'], additionalProperties: false };
+
+/**
+ * Which open job a mail a person is reading most likely belongs to, with the reasons. Rules score what can be proven (the conversation, a job
+ * reference, the customer's own reference or a number we hold, the sender being the customer, the same ports or goods); when a model is set up it
+ * then chooses among the best candidates with the whole job in front of it. A suggestion only: the person picks.
+ */
+export async function mergeTargets(tx: Tx, actor: Actor, id: string, mail: MailText | null, reader: JsonReader | null): Promise<MergeTargets> {
+  const t = await loadOpenTriage(tx, actor, id);
+  const rows = (await tx.query(
+    `SELECT id, reference, customer_email, customer_name, origin_country, origin_port, destination_country, destination_port, commodity, mode, container_type, container_count, current_department, stage, shipment_id, details
+       FROM job WHERE status = 'open' ORDER BY updated_at DESC LIMIT 200`)).rows;
+  const route = (r: Record<string, unknown>) => `${r.origin_port ?? r.origin_country ?? '?'} → ${r.destination_port ?? r.destination_country ?? '?'}`;
+  const jobs = rows.map((r) => ({ job_id: r.id as string, reference: r.reference as string, customer: ((r.customer_name ?? r.customer_email) as string | null) ?? null, route: route(r) }));
+  const from = (t.from_addr ?? mail?.from ?? '').toLowerCase();
+  const names = mail?.attachmentNames ?? [];
+  const text = `${t.subject ?? ''}\n${mail?.subject ?? ''}\n${names.join(' ')}\n${mail ? stripQuoted(mail.body) : ''}`;
+  const lower = text.toLowerCase();
+  const ids = extractIds(text);
+  const ext = new Set([...ids.containers, ...ids.bookings, ...ids.bls]);
+  const chain = mail ? [...new Set([...mail.inReplyTo, ...mail.references].map(hashId))] : [];
+  const threadJobs = new Set<string>(chain.length ? (await tx.query(`SELECT job_id FROM job_mail WHERE message_id_hash = ANY($1)`, [chain])).rows.map((r) => r.job_id as string) : []);
+  const scored: JobSuggestion[] = [];
+  for (const r of rows) {
+    const why: string[] = []; let score = 0;
+    const d = (r.details ?? {}) as { ids?: string[]; customer_ref?: string | null };
+    if (threadJobs.has(r.id)) { score += 8; why.push('it continues a conversation already on this job'); }
+    if (ids.jobRefs.includes(String(r.reference).toUpperCase())) { score += 10; why.push(`it names ${r.reference}`); }
+    const cref = d.customer_ref?.trim();
+    if (cref && cref.length >= 3 && lower.includes(cref.toLowerCase())) { score += 7; why.push(`it quotes the customer's reference ${cref}`); }
+    const shared = (d.ids ?? []).find((x) => ext.has(String(x).toUpperCase()));
+    if (shared) { score += 6; why.push(`it quotes ${shared}, which the job holds`); }
+    if (from && r.customer_email && String(r.customer_email).toLowerCase() === from) { score += 4; why.push('it is from the customer on this job'); }
+    else if (from && sameParty(from, r.customer_email as string | null)) { score += 2; why.push('it is from the customer’s company'); }
+    for (const [label, v] of [['origin', r.origin_port], ['destination', r.destination_port], ['goods', r.commodity]] as const) {
+      const x = String(v ?? '').trim().toLowerCase();
+      if (x.length >= 4 && lower.includes(x)) { score += 2; why.push(`it mentions the ${label} (${v})`); }
+    }
+    if (score > 0) scored.push({ job_id: r.id, reference: r.reference, customer: (r.customer_name ?? r.customer_email) ?? null, route: route(r), department: r.current_department, stage: r.stage, score, why, best: false });
+  }
+  scored.sort((a, b) => b.score - a.score);
+  const top = scored.slice(0, 5);
+  let by: MergeTargets['by'] = 'rules';
+  if (reader && top.length) {
+    const brief = top.map((s) => { const r = rows.find((x) => x.id === s.job_id)!; return `id: ${s.job_id}\n${s.reference} · ${s.customer ?? 'customer unknown'} · ${s.route} · ${[r.mode, r.container_count ? `${r.container_count}x${r.container_type ?? ''}` : null, r.commodity].filter(Boolean).join(' · ')} · now: ${s.department} / ${s.stage}${r.shipment_id ? ' · shipment file open' : ''}\nmatches found: ${s.why.join('; ')}`; }).join('\n\n');
+    const raw = await reader.readJson({
+      name: 'merge_target', schema: MERGE_SCHEMA,
+      text: `MAIL\nFrom: ${from}\nSubject: ${t.subject ?? ''}\nAttachments: ${names.join(', ') || 'none'}\n\n${mail ? stripQuoted(mail.body).slice(0, 3000) : '(the text of the mail could not be loaded)'}\n\nOPEN JOBS\n${brief}`,
+      instructions: 'You help a freight forwarder file an incoming mail onto the job it belongs to. Choose the ONE job the mail is about, using what each job already holds. Never guess: if no job clearly fits, answer null.',
+    }).catch(() => null) as { job_id?: string | null; reason?: string; confidence?: string } | null;
+    const pick = top.find((s) => s.job_id === raw?.job_id);
+    // The model's pick is a recommendation only when it is sure; a hedged pick keeps its reason (so the person sees the doubt) but is not marked best.
+    if (pick && raw?.confidence === 'high') { pick.best = true; by = 'model'; }
+    if (pick && raw?.reason) pick.why.unshift(raw.reason.slice(0, 240));
+    if (raw) by = 'model';
+  }
+  if (by === 'rules' && !top.some((s) => s.best) && top[0] && top[0].score >= 6 && (!top[1] || top[0].score - top[1].score >= 3)) top[0].best = true;
+  return { suggestions: top, jobs, by };
+}

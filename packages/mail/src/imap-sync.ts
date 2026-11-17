@@ -218,7 +218,7 @@ export async function syncImap(deps: Deps, tenantId: string, mailboxId: string, 
       if (known) { cursor = Math.max(cursor, m.uid); await save(); continue; } // read before (e.g. after a UIDVALIDITY change)
       const wanted = mail.attachments.filter((a) => !attachmentFilter(a)).length;
       if (wanted && used + wanted > mb.daily_cap) { res.stoppedBy = 'cap'; break; }
-      await hooks.beforeIngest?.(tenantId, mb, mail, null);
+      await hooks.beforeIngest?.(tenantId, mb, mail, null, `${validity}:${m.uid}`);
       const r = await withoutViewer(() => ingestMail(deps, mail, {
         tenantId, actor: WORKER_ACTOR, source: 'imap', mailboxId: mb.id, mailboxOwnerId: mb.user_id, providerId: `${validity}:${m.uid}`, threadKey: null,
       }));
@@ -289,6 +289,19 @@ export async function recentImap(deps: Deps, tenantId: string, mailboxId: string
     for (const m of recent) { const raw = await body(c, m.uid); if (!raw) continue; await each(await parseEml(raw)); n++; }
     return n;
   });
+}
+
+/** One mail by its provider id "<UIDVALIDITY>:<UID>", read-only. Null when the id no longer points at a mail (the folder was rebuilt, or the mail was removed). */
+export async function fetchImapByProviderId(deps: Deps, tenantId: string, mailboxId: string, providerId: string, opts: ImapOptions = {}) {
+  const mb = await loadImap(deps, tenantId, mailboxId);
+  const [validity, uidText] = providerId.split(':');
+  const uid = Number(uidText);
+  if (!validity || !Number.isInteger(uid) || uid < 1) return null;
+  const raw = await withImap(imapEndpoint(mb), imapLogin(mb), opts, async (c) => {
+    const box = await c.examine(INBOX);
+    return box.uidValidity === validity ? body(c, uid) : null;
+  });
+  return raw ? parseEml(raw) : null;
 }
 
 /** A person links one unmatched mail to a shipment (rule 3). provider_id is "<UIDVALIDITY>:<UID>". */

@@ -25,7 +25,9 @@ export function SalesPanel({ jobId, v, replies = [], zone = 'Asia/Qatar' }: { jo
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [margin, setMargin] = useState(String(v.customer_quote?.margin_pct ?? v.settings.default_margin_pct));
+  // The company default is only where the field STARTS. Sales confirms the margin for this shipment (the button says which) and Accounts is told.
+  const [margin, setMargin] = useState(String(v.margin.pct ?? v.settings.default_margin_pct));
+  const [marginNote, setMarginNote] = useState(v.margin.note ?? '');
   const [open, setOpen] = useState<string | null>(null);
   // An editor on a message that is no longer a draft (it was just sent, or discarded elsewhere) can do nothing: close it.
   useEffect(() => {
@@ -167,12 +169,38 @@ export function SalesPanel({ jobId, v, replies = [], zone = 'Asia/Qatar' }: { jo
             </p>
           )}
           {v.customer_quote?.cost_basis && <p className="small" style={{ marginBlockStart: 0, color: v.customer_quote.cost_basis.startsWith('FREIGHT ONLY') ? 'var(--danger)' : undefined }}><b>Cost basis:</b> {v.customer_quote.cost_basis}</p>}
-          {(!v.customer_quote || v.customer_quote.status === 'draft' || v.stage === 'compare') && (
-            <div className="actions">
-              <label className="field" style={{ inlineSize: 140 }}><span>Margin %</span><input className="input" type="number" min={0} max={99} step="0.5" value={margin} onChange={(e) => setMargin(e.target.value)} /></label>
-              <button className="button primary" disabled={!!busy} style={{ alignSelf: 'end' }} onClick={() => call('cq', `/jobs/${jobId}/customer-quote`, { margin_pct: Number(margin) })}>{v.customer_quote ? 'Redraft the quotation' : 'Draft the quotation'}</button>
-            </div>
+          {v.margin.confirmed && v.margin.pct != null && (
+            <p className="small" style={{ marginBlockStart: 0 }}><b>Margin for this shipment: {v.margin.pct}%</b> {v.margin.pct === v.margin.default_pct ? '(the company default, confirmed by you)' : `(custom; the company default is ${v.margin.default_pct}%)`}. Accounts can see it.{v.margin.note ? ` Note for Accounts: ${v.margin.note}` : ''}</p>
           )}
+          {(!v.customer_quote || v.customer_quote.status === 'draft' || v.stage === 'compare') && (() => {
+            const m = Number(margin);
+            const valid = margin.trim() !== '' && Number.isFinite(m) && m >= 0 && m < 100;
+            const sel = v.quotes.find((q) => q.id === v.selected_id);
+            const partial = (sel?.incomplete ?? []).length > 0;
+            const price = valid && sel?.converted != null ? sel.converted * (1 + m / 100) : null;
+            const unchanged = v.margin.confirmed && valid && m === v.margin.pct && marginNote.trim() === (v.margin.note ?? '');
+            return (
+              <div className="form-stack" style={{ maxInlineSize: 'none', marginBlockStart: 8 }}>
+                <p className="small" style={{ margin: 0 }}><b>Your margin for this shipment.</b> The company default is {v.margin.default_pct}%; it is only where this starts. You decide the margin for this shipment, and Accounts is told what you chose.</p>
+                {v.margin.pct != null && !v.margin.confirmed && <p className="notice" role="note" style={{ margin: 0 }}>You chose a different partner quote since you confirmed {v.margin.pct}%. That was for the other quote: confirm the margin again for this one.</p>}
+                <div className="actions" style={{ alignItems: 'end' }}>
+                  <label className="field" style={{ inlineSize: 140 }}><span>Margin %</span><input className="input" type="number" min={0} max={99} step="0.5" value={margin} onChange={(e) => setMargin(e.target.value)} aria-invalid={!valid} /></label>
+                  <div className="small" aria-live="polite">
+                    {!valid ? <span style={{ color: 'var(--danger)' }}>Enter a margin from 0 to under 100.</span> : price != null && sel?.converted != null
+                      ? <>Cost {fmt(sel.converted, sel.quote_currency)}{partial ? ' (freight only so far)' : ''} + {m}% = customer price <b>{fmt(price, sel.quote_currency)}</b></>
+                      : <>The customer price is worked out when the quotation is drafted.</>}
+                    {valid && m !== v.margin.default_pct && <div className="muted">Custom: {m > v.margin.default_pct ? 'above' : 'below'} the company default of {v.margin.default_pct}%.</div>}
+                  </div>
+                </div>
+                <label className="field"><span>Note for Accounts (optional)</span><input className="input" maxLength={500} value={marginNote} onChange={(e) => setMarginNote(e.target.value)} placeholder="Why this margin, if it is not the usual one" /></label>
+                <div className="actions">
+                  <button className="button primary" disabled={!!busy || !valid} onClick={() => call('cq', `/jobs/${jobId}/customer-quote`, { margin_pct: m, ...(marginNote.trim() ? { note: marginNote.trim() } : {}) })}>
+                    {unchanged && v.customer_quote ? 'Redraft the quotation' : valid ? `Confirm ${m}% and ${v.customer_quote ? 'redraft' : 'draft'} the quotation` : 'Draft the quotation'}
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
           {v.stage === 'awaiting' && v.customer_quote?.status === 'sent' && (
             <div className="actions" style={{ marginBlockStart: 12 }}>
               <button className="button" disabled={!!busy} onClick={() => call('acc', `/jobs/${jobId}/customer-accepted`)}>The customer accepted (by phone or other)</button>

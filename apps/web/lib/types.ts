@@ -181,7 +181,10 @@ export interface SalesQuote {
   warnings?: string[]; charge_notes?: string[]; other_charges?: Array<{ section: string; currency: string; total: number }>;
   unit_said?: string | null; compared_rule?: string | null; compared_parts?: Array<{ component: string; amount: number | null; source?: string }>; incomplete?: string[];
 }
+/** The margin Sales confirmed for a shipment. `confirmed` is true only for the partner quote that is chosen now. */
+export interface ShipmentMarginData { default_pct: number; pct: number | null; confirmed: boolean; set_by: string | null; set_at: string | null; note: string | null }
 export interface SalesViewData {
+  margin: ShipmentMarginData;
   stage: string; can_work: boolean; deadline: string | null;
   settings: { default_margin_pct: number; rfq_wait_hours: number; quote_currency: string; quote_valid_days: number };
   partners_on_route: string[]; messages: SalesMessage[]; quotes: SalesQuote[]; suggested_id: string | null; selected_id: string | null;
@@ -235,6 +238,8 @@ export interface HaulierData { id: string; name: string; emails: string[]; activ
 
 export interface AccountsViewData {
   can_work: boolean; stage: string;
+  /** What Sales told Accounts: the margin they confirmed for this shipment (null: none confirmed yet). */
+  sales_margin: { pct: number; default_pct: number; custom: boolean; set_by: string | null; set_at: string | null; note: string | null } | null;
   ledger: { currency: string; receivable: number | null; payable: number | null; profit: number | null; margin_pct: number | null; unconverted: string[];
     charges: Array<{ id: string; kind: string; direction: 'receivable' | 'payable'; description: string; counterparty: string | null; amount: number; currency: string; supplier_invoice_ref: string | null; settled_at: string | null; settled_ref: string | null }> };
   invoice: { invoice_no: string; status: 'draft' | 'issued' | 'paid' | 'void'; currency: string; total: number; due_date: string | null; paid_amount: number } | null;
@@ -246,7 +251,7 @@ export interface ReceivableData { job_id: string; reference: string; customer_na
 /** Mail MARSA put in front of a person instead of acting on it (GET /inbound-triage). */
 export interface TriageItem {
   id: string; kind: 'unreadable' | 'forwarded' | 'new_or_change'; from_addr: string | null; subject: string | null; received_at: string | null; reason: string;
-  job_id: string | null; job_reference: string | null; data: { enquiry?: { origin_country?: string; origin_port?: string; destination_country?: string; destination_port?: string; commodity?: string }; forwarded_by?: string | null }; created_at: string;
+  job_id: string | null; job_reference: string | null; data: { cause?: string; enquiry?: { origin_country?: string; origin_port?: string; destination_country?: string; destination_port?: string; commodity?: string }; forwarded_by?: string | null }; created_at: string;
 }
 
 /** A change the customer asked for after the job left Sales (GET /jobs/:id/late-amendment). */

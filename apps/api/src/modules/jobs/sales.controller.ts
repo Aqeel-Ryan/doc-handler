@@ -35,7 +35,8 @@ const Settings = z.object({
   quote_valid_days: z.number().int().min(1).max(90),
 }).strict();
 const Extend = z.object({ hours: z.number().int().min(1).max(720) }).strict();
-const Margin = z.object({ margin_pct: z.number().min(0).lt(100).optional() }).strict();
+// margin_pct IS Sales' confirmation of the margin for this shipment; omitted, the margin confirmed earlier for the chosen quote is reused (or nothing is drafted).
+const Margin = z.object({ margin_pct: z.number().min(0).lt(100).optional(), note: z.string().trim().max(500).optional() }).strict();
 const Draft = z.object({
   to: z.array(z.string().max(200)).max(20).optional(), cc: z.array(z.string().max(200)).max(20).optional(),
   subject: z.string().trim().min(1).max(300).optional(), body: z.string().min(1).max(20_000).optional(),
@@ -254,7 +255,7 @@ export class SalesController {
     const hs = await withTenant(this.deps.db, req.tenantId, async (tx) => (await tx.query(`SELECT hs_code, hs_status, cargo_value, cargo_currency FROM job WHERE id = $1`, [id])).rows[0]);
     const look = hs?.hs_code ? safeLookup(hs.hs_code) : null;
     const note = look?.status === 'found' ? dutyNote(dutyEstimate({ dutyPercent: look.duty_percent, cargoValue: hs.cargo_value, currency: hs.cargo_currency, prohibited: look.is_prohibited }), hs.hs_code, hs.hs_status) : null;
-    return this.run(req, (tx) => draftCustomerQuote(tx, actor, id, { marginPct: b.margin_pct, now: this.deps.now(), dutyNote: note }));
+    return this.run(req, (tx) => draftCustomerQuote(tx, actor, id, { marginPct: b.margin_pct, marginNote: b.note, now: this.deps.now(), dutyNote: note }));
   }
 
   /** The customer said yes some other way (a phone call): record it. The booking confirmation is then drafted. */

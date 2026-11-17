@@ -170,7 +170,7 @@ export async function syncMailbox(deps: Deps, cfg: GoogleConfig, tenantId: strin
       const mail = await parseEml(msg.raw);
       const wanted = mail.attachments.filter((a) => !attachmentFilter(a)).length;
       if (wanted && used + wanted > mb.daily_cap) { res.stoppedBy = 'cap'; break; }
-      await hooks.beforeIngest?.(tenantId, mb, mail, msg.threadId);
+      await hooks.beforeIngest?.(tenantId, mb, mail, msg.threadId, ref.id);
       const r = await withoutViewer(() => ingestMail(deps, mail, {
         tenantId, actor: WORKER_ACTOR, source: 'google', mailboxId: mb.id, mailboxOwnerId: mb.user_id, providerId: ref.id, threadKey: msg.threadId,
       }));
@@ -213,7 +213,8 @@ export async function syncAll(deps: Deps, cfg: GoogleConfig, hooks: SyncHooks = 
 
 /** Reply detection (sending) plugs in here without the read path knowing about sending. */
 export interface SyncHooks {
-  beforeIngest?: (tenantId: string, mb: MailboxRow, mail: Awaited<ReturnType<typeof parseEml>>, threadId: string | null) => Promise<void>;
+  /** `providerId`: the provider's own id for the message, so a later read can fetch it directly. */
+  beforeIngest?: (tenantId: string, mb: MailboxRow, mail: Awaited<ReturnType<typeof parseEml>>, threadId: string | null, providerId?: string | null) => Promise<void>;
 }
 
 /** Recent mail in the person's own mailbox that matched nothing: shown live, never stored (only hashes are kept). */

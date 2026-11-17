@@ -778,6 +778,15 @@ details.summary:not([open]) > summary.summary-head { border-block-end: 0; }
 .job-timeline { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
 .job-timeline li { padding-inline-start: 14px; border-inline-start: 3px solid var(--hairline); }
 .job-timeline li.auto { border-inline-start-color: var(--accent); }
+.job-days { display: grid; gap: 8px; }
+.job-days > details { border: 1px solid var(--hairline); border-radius: var(--r-button); padding: 0 14px; }
+.job-days > details[open] { padding-block-end: 14px; }
+.job-days summary { cursor: pointer; min-block-size: var(--control, 44px); display: flex; align-items: center; gap: 8px; list-style: none; font-weight: 600; }
+.job-days summary::-webkit-details-marker { display: none; }
+.job-days summary::before { content: "▸"; display: inline-block; inline-size: 1em; transition: transform .15s; color: var(--ink-secondary); }
+.job-days details[open] > summary::before { transform: rotate(90deg); }
+.job-days .job-day-count { margin-inline-start: auto; font-weight: 400; font-size: 14px; color: var(--ink-secondary); }
+.job-days .job-timeline { margin-block-start: 4px; }
 .job-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px 24px; margin: 0; }
 .job-facts dt { font-size: 13px; color: var(--ink-secondary); font-weight: 600; }
 .job-facts dd { margin: 2px 0 0; font-size: 16px; }

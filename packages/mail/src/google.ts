@@ -180,6 +180,13 @@ export class Gmail {
     return { raw: new Uint8Array(Buffer.from(String(r.raw), 'base64url')), threadId: r.threadId, internalDate: new Date(Number(r.internalDate)), historyId: r.historyId };
   }
 
+  /** One message by its Message-ID header (any age, any label). */
+  async findByRfcId(messageId: string): Promise<string | null> {
+    const q = new URLSearchParams({ q: `rfc822msgid:${messageId.trim().replace(/^<|>$/g, '')}`, maxResults: '1' });
+    const r = await this.request('GET', `/gmail/v1/users/me/messages?${q}`);
+    return r.messages?.[0]?.id ?? null;
+  }
+
   async messageIdHeader(id: string): Promise<string | null> {
     const r = await this.request('GET', `/gmail/v1/users/me/messages/${encodeURIComponent(id)}?format=metadata&metadataHeaders=Message-ID`);
     return (r.payload?.headers ?? []).find((h: { name: string }) => h.name.toLowerCase() === 'message-id')?.value ?? null;

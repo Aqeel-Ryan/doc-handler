@@ -23,6 +23,15 @@ export async function salesSettings(tx: Tx): Promise<SalesSettings> {
   return { default_margin_pct: Number(r?.default_margin_pct ?? 12), rfq_wait_hours: r?.rfq_wait_hours ?? 48, quote_currency: (r?.quote_currency ?? 'USD').trim(), quote_valid_days: r?.quote_valid_days ?? 7 };
 }
 
+/**
+ * The margin to add on top of a COST for this shipment: the one Sales confirmed, else the company default (a shipment from before margins were
+ * confirmed, or a cost Sales never quoted such as haulage). Never used to draft the customer quotation: that needs a margin Sales confirmed.
+ */
+export async function marginFor(tx: Tx, jobId: string): Promise<number> {
+  const r = (await tx.query(`SELECT margin_pct FROM job WHERE id = $1`, [jobId])).rows[0];
+  return r?.margin_pct != null ? Number(r.margin_pct) : (await salesSettings(tx)).default_margin_pct;
+}
+
 export async function companyName(tx: Tx): Promise<string> {
   return (await tx.query(`SELECT name FROM tenant LIMIT 1`)).rows[0]?.name ?? 'Our company';
 }

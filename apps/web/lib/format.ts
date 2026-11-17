@@ -55,6 +55,16 @@ export function fmtInZone(iso: string | Date, tz = 'Asia/Qatar'): string {
   const z = zoned(iso, tz);
   return `${String(z.d).padStart(2, '0')} ${MONTHS[z.m - 1]} ${z.y}, ${z.hh}:${z.mm}`;
 }
+/** "09:30" in a zone. */
+export function fmtTime(iso: string | Date, tz = 'Asia/Qatar'): string {
+  const z = zoned(iso, tz);
+  return `${z.hh}:${z.mm}`;
+}
+/** "2026-10-14": the calendar day in a zone, to group by. */
+export function dayKey(iso: string | Date, tz = 'Asia/Qatar'): string {
+  const z = zoned(iso, tz);
+  return `${z.y}-${String(z.m).padStart(2, '0')}-${String(z.d).padStart(2, '0')}`;
+}
 /** "14 Oct 2026" in the person's own time zone. */
 export function fmtDay(iso: string | Date, tz = 'Asia/Qatar'): string {
   const z = zoned(iso, tz);

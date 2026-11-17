@@ -14,7 +14,7 @@ import type { JsonReader, MailText } from './ports.ts';
 
 export interface JobLink {
   job: JobRow;
-  via: 'thread' | 'reference' | 'identifier';
+  via: 'thread' | 'reference' | 'identifier' | 'person';
   /** For an identifier link: which number matched. A booking or B/L number has no check digit, so a typo can match another job's. */
   idKind?: 'container' | 'booking' | 'bl';
   /** What matched: the job reference, or the container / booking / B/L number. */
@@ -23,7 +23,7 @@ export interface JobLink {
   sameParty: boolean;
 }
 
-const STRENGTH = { thread: 0, reference: 1, identifier: 2 } as const;
+const STRENGTH = { thread: 0, reference: 1, identifier: 2, person: 3 } as const;
 
 /** The jobs this mail belongs to, strongest link first. Several different jobs is possible (and is handled as "needs a person"). */
 /** Jobs named by our reference or by a number the customer quotes that we hold (not the conversation). */

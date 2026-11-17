@@ -8,6 +8,7 @@ import { CustomsPanel, DeclarationPanel, FilePanel } from '@/components/features
 import { JobActions } from '@/components/features/jobs/JobActions';
 import { JobForm } from '@/components/features/jobs/JobForm';
 import { JobStepper } from '@/components/features/jobs/JobParts';
+import { JobTimeline } from '@/components/features/jobs/JobTimeline';
 import { AccountsPanel } from '@/components/features/jobs/AccountsPanel';
 import { TransportPanel } from '@/components/features/jobs/TransportPanel';
 import { PausedBanner } from '@/components/features/jobs/PausedBanner';
@@ -78,14 +79,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
           </Card>
           <Card className="card-pad">
             <h2 className="card-title" style={{ marginBlockEnd: 12 }}>What happened</h2>
-            <ol className="job-timeline">
-              {[...job.events].reverse().map((e) => (
-                <li key={e.id} className={e.actor.startsWith('service:') ? 'auto' : ''}>
-                  <div>{e.summary}</div>
-                  <div className="small muted">{e.actor.startsWith('service:') ? 'Automatic' : 'By a person'}{e.department ? ` · ${dept(e.department)}` : ''} · {fmtInZone(e.created_at)}</div>
-                </li>
-              ))}
-            </ol>
+            <JobTimeline events={job.events.map((e) => ({ id: e.id, summary: e.summary, auto: e.actor.startsWith('service:'), department: e.department ? dept(e.department) : null, at: e.created_at }))} />
           </Card>
         </div>
         <div className="stack">

@@ -36,6 +36,8 @@ export interface MailText {
   senderUnverified?: boolean;
   /** Why: "authentication failed" or "Reply-To is another address". */
   senderNote?: string | null;
+  /** Where the mail lives, kept with anything put in front of a person so it can be fetched again directly (never its text). */
+  origin?: { mailboxId: string; providerId: string | null };
 }
 
 export interface Place { country: string; port: string | null; code: string | null }

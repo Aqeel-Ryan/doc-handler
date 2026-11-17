@@ -397,8 +397,15 @@ and are for consignee's account per local tariff.`;
     const v0 = await salesView();
     expect((await S.post(`/jobs/${jobId}/quotes/${v0.quotes[1].id}/select`)).status).toBe(200);
     expect((await salesView()).selected_id).toBe(v0.quotes[1].id);
-    expect((await S.post(`/jobs/${jobId}/customer-quote`, { margin_pct: 20 })).body).toMatchObject({ cost_amount: 748.5, sell_amount: 898.2, status: 'draft', cost_basis: expect.stringMatching(/freight 617\.5 \+ destination 131 \(our tariff\) = 748\.5/) }); // this partner's newest reply prices no destination charges: OUR tariff for Hamad (THC 14 x 6.5 cbm + delivery order 40) completes it, and the quotation says so
+    // The company default is never applied silently: with no margin confirmed, nothing is drafted.
+    const none = await S.post(`/jobs/${jobId}/customer-quote`, {});
+    expect(none.status).toBe(400);
+    expect(none.body.message).toMatch(/Confirm the margin for this shipment/);
+    expect((await S.post(`/jobs/${jobId}/customer-quote`, { margin_pct: 100 })).status).toBe(400);
+    expect((await salesView()).margin).toMatchObject({ pct: null, confirmed: false });
+    expect((await S.post(`/jobs/${jobId}/customer-quote`, { margin_pct: 20, note: 'Repeat customer, keep it tight' })).body).toMatchObject({ cost_amount: 748.5, sell_amount: 898.2, status: 'draft', cost_basis: expect.stringMatching(/freight 617\.5 \+ destination 131 \(our tariff\) = 748\.5/) }); // this partner's newest reply prices no destination charges: OUR tariff for Hamad (THC 14 x 6.5 cbm + delivery order 40) completes it, and the quotation says so
     expect((await salesView()).stage).toBe('quote');
+    expect((await salesView()).margin).toMatchObject({ pct: 20, confirmed: true, note: 'Repeat customer, keep it tight' });
     const m = await draft('customer_quote');
     expect(m).toMatchObject({ status: 'draft', to_addrs: ['sara@argus.example'] });
     expect(m.body).not.toMatch(/Pacific|617|margin|hanriver/i);

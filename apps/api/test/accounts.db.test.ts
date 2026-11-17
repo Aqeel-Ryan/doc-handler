@@ -38,6 +38,18 @@ describe('who sees the money', () => {
   });
 });
 
+describe('what Sales told Accounts', () => {
+  it('the margin Sales confirmed (who, when, their note) is shown to Accounts and the Owner only; before that, Accounts is told none was confirmed', async () => {
+    expect((await A.get(`/jobs/${jobId}/accounts`)).body.sales_margin).toBeNull();
+    const user = (await withTenant(db, T, (tx) => tx.query(`SELECT id, display_name FROM app_user WHERE department = 'sales' LIMIT 1`))).rows[0];
+    await withTenant(db, T, (tx) => tx.query(`UPDATE job SET margin_pct = 18, margin_quote_id = gen_random_uuid(), margin_set_by = $2, margin_set_at = now(), margin_note = 'New customer, test the market' WHERE id = $1`, [jobId, `user:${user.id}`]));
+    const v = (await A.get(`/jobs/${jobId}/accounts`)).body;
+    expect(v.sales_margin).toMatchObject({ pct: 18, custom: true, set_by: user.display_name, note: 'New customer, test the market' });
+    expect((await O.get(`/jobs/${jobId}/accounts`)).body.sales_margin.pct).toBe(18);
+    for (const c of [P, C, R]) expect((await c.get(`/jobs/${jobId}/accounts`)).status).toBe(404);
+  });
+});
+
 describe('from charges to a closed job', () => {
   it('invoice: drafted by hand when asked (the timer does it on its own); the number is allocated; nothing is sent', async () => {
     expect((await A.post(`/jobs/${jobId}/accounts/payment`, { amount: 5 })).status).toBe(409); // nothing issued yet

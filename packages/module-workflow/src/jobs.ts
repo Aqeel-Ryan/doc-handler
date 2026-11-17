@@ -61,6 +61,8 @@ export interface JobRow extends Required<Omit<JobInput, 'details'>> {
   current_department: Department; stage: string; status: 'open' | 'won' | 'lost' | 'cancelled' | 'done';
   assignee_user_id: string | null; source: 'manual' | 'email'; source_mail_id: string | null; shipment_id: string | null;
   rfq_deadline: Date | null; selected_quote_id: string | null;
+  /** The margin Sales confirmed for this shipment, and the partner quote it was confirmed for (a different chosen quote means it is confirmed again). */
+  margin_pct: string | number | null; margin_quote_id: string | null; margin_set_by: string | null; margin_set_at: Date | null; margin_note: string | null;
   hs_code: string | null; hs_status: 'provisional' | 'confirmed' | null; hs_set_by: Department | null; hs_flag: string | null; cargo_value: number | null; cargo_currency: string | null;
   created_by: string; created_at: Date; updated_at: Date;
 }

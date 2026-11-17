@@ -4,7 +4,7 @@ import { visibleDepartments } from '@marsa/access';
 import { withTenant } from '@marsa/db';
 import { audit } from '@marsa/kernel';
 import type { Deps } from '@marsa/module-consistency';
-import { addManualCharge, draftInvoice, getJob, jobMessages, ledger, liveInvoice, paySupplier, receivables, recordPayment, recordSupplierInvoice } from '@marsa/module-workflow';
+import { addManualCharge, draftInvoice, getJob, jobMessages, ledger, liveInvoice, paySupplier, receivables, recordPayment, recordSupplierInvoice, salesMarginFor } from '@marsa/module-workflow';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { messagesOnly, parse, workflowHttpError } from '../../common/http.ts';
 import { Need, recordDenial } from '../../common/permission.guard.ts';
@@ -40,6 +40,8 @@ export class AccountsController {
     if (!job || !seen.includes('accounts')) throw new NotFoundException('Not found.');
     const data = await withTenant(this.deps.db, req.tenantId, async (tx) => ({
       ledger: await ledger(tx, id), invoice: await liveInvoice(tx, id),
+      // What Sales told Accounts: the margin they confirmed for this shipment, who and when, and their note. (Costs and the partner's price stay in Sales.)
+      sales_margin: await salesMarginFor(tx, id),
       messages: (await jobMessages(tx, id)).filter((m) => m.kind === 'invoice' || m.kind === 'payment_reminder'),
       payments: (await tx.query(`SELECT p.amount, p.received_on, p.reference FROM invoice_payment p JOIN customer_invoice i ON i.id = p.invoice_id WHERE i.job_id = $1 ORDER BY p.recorded_at`, [id])).rows.map((r) => ({ amount: Number(r.amount), received_on: r.received_on, reference: r.reference })),
     }));
