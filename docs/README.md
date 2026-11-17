@@ -24,6 +24,9 @@ Map of every note in the repo. Open the repo folder as an Obsidian vault; links 
 |---|---|
 | [[docs/AGENT-PROTOTYPE\|AGENT-PROTOTYPE]] | Build brief for the agentic prototype: case agent, decision cards, WhatsApp |
 | [[docs/AGENT-CHAT-RECORD-2026-11-10\|AGENT-CHAT-RECORD]] | 10 Nov 2026 chat record: positioning, and why WhatsApp is the front door |
+| [[docs/WHATSAPP-USE-CASES\|WHATSAPP-USE-CASES]] | What the WhatsApp chat does and doesn't do: the 40-second rules, three must-haves, decisions |
+| [[docs/WHATSAPP-PLAN\|WHATSAPP-PLAN]] | Implementation plan for the WhatsApp must-haves, built by a team of Orca workers with an eval agent |
+| [[docs/TELEGRAM-PLAN\|TELEGRAM-PLAN]] | Implementation plan for Telegram as a second chat channel, built by one agent in order (the WhatsApp phone test is blocked by Meta's business verification) |
 
 ## Running & setup
 
@@ -33,6 +36,7 @@ Map of every note in the repo. Open the repo folder as an Obsidian vault; links 
 | [[docs/SETUP\|SETUP]] | Mac-from-scratch install |
 | [[docs/GOOGLE-SETUP\|GOOGLE-SETUP]] | Connecting Google mailboxes |
 | [[docs/ZOHO-AND-IMAP-SETUP\|ZOHO-AND-IMAP-SETUP]] | Connecting a Zoho or other IMAP mailbox |
+| [[docs/WHATSAPP-SETUP\|WHATSAPP-SETUP]] | Connecting the owner's phone to WhatsApp's Cloud API test number: Meta setup, the tunnel, linking the number |
 
 ## Extraction & OCR
 
