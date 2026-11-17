@@ -52,7 +52,7 @@ function mapError(e: unknown): never {
 }
 
 /**
- * Agent prototype (docs/AGENT-PROTOTYPE.md): decision cards and the company switch, OFF by default.
+ * Agent prototype (docs/plans/AGENT-PROTOTYPE.md): decision cards and the company switch, OFF by default.
  * Nothing here sends. A Send choice is accepted only from the signed-in confirm page (via "web"), bound to the
  * draft's content hash; the send itself is wired in Slice 2 through the existing Send route (D-35).
  */

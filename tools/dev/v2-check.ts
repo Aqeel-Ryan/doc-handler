@@ -8,6 +8,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright-core';
 import { credentials } from './credentials.ts';
+import { reportFrontmatter } from './report-frontmatter.ts';
 
 const base = 'http://localhost:3000';
 const outDir = 'docs/design/built/after-v2';
@@ -252,6 +253,6 @@ await browser.close();
 
 check('no console errors or page errors', errors.length === 0, errors.slice(0, 3).join(' || '));
 const pass = results.filter((r) => r[1]).length;
-fs.writeFileSync('docs/design/built/v2-checks.md', `# Browser checks: documents, review job, checklist, tracking\n\nRun ${new Date().toISOString()} against the dev app in Chrome (headless), Owner and Sales A, 1360 and 390 px, extraction v2 off and on (stubbed results; no model or OCR call, nothing sent).\n\n${pass} of ${results.length} passed.\n\n| Check | Result | Detail |\n|---|---|---|\n${results.map(([n, ok, d]) => `| ${n} | ${ok ? 'pass' : '**FAIL**'} | ${d.replace(/\|/g, '/')} |`).join('\n')}\n`);
+fs.writeFileSync('docs/design/built/v2-checks.md', `${reportFrontmatter('Last run of the documents, review job, checklist and tracking browser checks (tools/dev/v2-check.ts).', ['marsa/extraction'])}# Browser checks: documents, review job, checklist, tracking\n\nRun ${new Date().toISOString()} against the dev app in Chrome (headless), Owner and Sales A, 1360 and 390 px, extraction v2 off and on (stubbed results; no model or OCR call, nothing sent).\n\n${pass} of ${results.length} passed.\n\n| Check | Result | Detail |\n|---|---|---|\n${results.map(([n, ok, d]) => `| ${n} | ${ok ? 'pass' : '**FAIL**'} | ${d.replace(/\|/g, '/')} |`).join('\n')}\n`);
 console.log(`\n${pass} of ${results.length} passed`);
 process.exit(pass === results.length ? 0 : 1);

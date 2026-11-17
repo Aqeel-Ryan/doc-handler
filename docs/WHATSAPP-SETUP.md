@@ -163,4 +163,4 @@ node tools/dev/with-env.mjs docker compose exec -T postgres psql -U postgres -d 
 | `Unsupported post request. Object with ID '…' does not exist` (code 100) | `WHATSAPP_PHONE_NUMBER_ID` is the phone number itself, or another app's | Copy the **Phone number ID** from API Setup (step 2.2) |
 
 ## Before customers
-The test number is for this prototype only. A real deployment needs the company's own number, Meta business verification, approved templates and a stable webhook address (a named tunnel or a public server), not a quick tunnel. See [[docs/PRE-DEPLOY-CHECKLIST]].
+The test number is for this prototype only. A real deployment needs the company's own number, Meta business verification, approved templates and a stable webhook address (a named tunnel or a public server), not a quick tunnel. See [[docs/reference/PRE-DEPLOY-CHECKLIST]].

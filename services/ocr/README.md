@@ -1,5 +1,10 @@
 ---
-aliases: [OCR sidecars]
+type: reference
+status: current
+summary: "HTTP contract and ports of the Tesseract and PaddleOCR sidecar containers."
+known-issues:
+  - "Does not mention the ocr-paddle-mobile service (port 8704, profile ocr-bakeoff)"
+aliases: ["OCR sidecars"]
 tags: [marsa/ocr, marsa/tools]
 ---
 # OCR sidecars

@@ -1,5 +1,10 @@
 ---
-aliases: [Tracking options]
+type: record
+status: current
+summary: "29 Oct 2026 comparison of vessel-tracking sources (AIS, carriers, aggregators) with a recommendation; the owner still has to choose."
+known-issues:
+  - "Does not mention the live AIS feed (packages/module-tracking/src/aisstream.ts) added 31 Oct"
+aliases: ["Tracking options"]
 tags: [marsa/tracking]
 ---
 # Vessel tracking: what to connect

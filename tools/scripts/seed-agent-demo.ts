@@ -1,4 +1,4 @@
-// Seeds the agent prototype's demo (docs/AGENT-PROTOTYPE.md, step 2: surfaces first) into the dev tenant.
+// Seeds the agent prototype's demo (docs/plans/AGENT-PROTOTYPE.md, step 2: surfaces first) into the dev tenant.
 //   pnpm seed:agent-demo            seed (running it again adds nothing)
 //   pnpm seed:agent-demo --reset    purge the two demo shipments first, then seed them again
 // Replays synthetic MRS-4448 (two planted problems) and MRS-4468 (the clean control) from recorded model output,

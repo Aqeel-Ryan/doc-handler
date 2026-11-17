@@ -1,5 +1,8 @@
 ---
-aliases: [Google setup]
+type: guide
+status: current
+summary: "Connect Gmail mailboxes: Google Cloud OAuth client, scopes, test users, .env keys. Not yet tried against real Google."
+aliases: ["Google setup"]
 tags: [marsa/setup, marsa/mail]
 ---
 # Setting up Google sign-in for mailboxes
@@ -53,5 +56,5 @@ Restart the API and the worker (`pnpm dev:api`, `pnpm dev:worker`). The worker l
 3. Send yourself a mail that mentions a shipment reference, with a PDF attached. Within two minutes it shows in the shipment's timeline and the PDF is added.
 4. To try sending: Account → **Allow MARSA to send from this mailbox** (a second Google consent), then open a problem → **Read and send**. Sandbox mode sends only to the Owner's own address, with "[SANDBOX]" in the subject.
 
-## Before customers (see docs/PRE-DEPLOY-CHECKLIST.md)
+## Before customers (see docs/reference/PRE-DEPLOY-CHECKLIST.md)
 Publishing the app and Google's verification of the Gmail scopes (restricted scopes need a third-party security assessment) are required before people outside the test-user list can connect.

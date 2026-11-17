@@ -6,7 +6,7 @@ tags: [marsa/agent, marsa/plan]
 
 > **Status (17 Nov 2026): WhatsApp is at a dead end for now.** The code is implemented and tested in the simulator, but we have no approval to set up the WhatsApp webhook, so the bot cannot receive messages from a real phone. **Telegram is working** and is the live chat channel ([[docs/TELEGRAM-SETUP]]). Nothing below can be run on a phone until the approval comes through.
 
-16 Nov 2026 · Aqeel Ryan · Builds [[docs/WHATSAPP-USE-CASES]] (the spec) on top of [[docs/AGENT-PROTOTYPE]] and D-42 to D-47 in [[docs/DECISIONS]].
+16 Nov 2026 · Aqeel Ryan · Builds [[docs/WHATSAPP-USE-CASES]] (the spec) on top of [[docs/plans/AGENT-PROTOTYPE]] and D-42 to D-47 in [[docs/reference/DECISIONS]].
 
 One team of Orca workers builds the three must-haves, the two delivery fixes and the picture on reading-check cards: four workers, each owning its own files, and one eval agent that writes the tests and decides when a task is done. Everything runs in the simulator first, then on the owner's phone with Meta's test number.
 
@@ -47,7 +47,7 @@ Five teammates and the lead. Teammates share this one checkout and one Docker st
 
 | Teammate | Owns these files | Builds |
 | --- | --- | --- |
-| **lead** (the session you start) | This plan, `docs/DECISIONS.md` | Creates and assigns tasks, answers questions from the spec, asks the owner at each gate. Edits no product code. |
+| **lead** (the session you start) | This plan, `docs/reference/DECISIONS.md` | Creates and assigns tasks, answers questions from the spec, asks the owner at each gate. Edits no product code. |
 | **channels** | `packages/channels/**`, `packages/db/migrations/0034_*` and later, `apps/api/src/modules/whatsapp/**`, `apps/api/test/whatsapp.db.test.ts` (keeping it compiling; eval runs it), `apps/api/src/modules/agent/agent.controller.ts`, the `DOMAIN_TABLES` list in `packages/module-consistency/test/tenancy.db.test.ts` | Message types, the Cloud API adapter, media download, the simulator transport, the held-files table, API routes |
 | **chat** | `packages/agent/src/chat.ts`, new `packages/agent/src/intake.ts`, `snapshot.ts` and `push.ts`, `packages/agent/src/index.ts`, `apps/worker/src/**`, the `source` and `envelopeId` inputs of `ingestUpload` in `packages/module-consistency/src/ingest/upload.ts` (CHAT2 only), their tests in `packages/agent/test/` | One card at a time, reply matching, file intake, the snapshot, the document-type question, the push loop |
 | **corrections** | `packages/module-consistency/src/versions/**`, `packages/agent/src/build.ts`, `cockpit.ts`, `cards.ts`, new `effects.ts`, new `packages/platform/src/ocr/crop.ts`, the export lines for these files in `packages/module-consistency/src/index.ts` and `packages/platform/src/index.ts`, the pending-replacement filter in `loadSnapshot` (`packages/module-consistency/src/reconcile/run.ts`, CORR2 only), `packages/mail/src/replies.ts`, `packages/mail/test/reply-labels.unit.test.ts` and `fixtures/mail/replies/**` (stretch only), their tests | The replacement preview, replacement cards, what Accept does, the reading-check picture, reply labels (stretch) |
@@ -234,7 +234,7 @@ the lead creates the fix task. Ask the lead before any model recording or PDF (g
 | G1 | Before kickoff | Done 16 Nov 2026: the answers above, and Orca workers in place of an agent team |
 | G2 | Before any model recording (CORR4, the PDFs in EV2) | Go, with synthetic documents only; the cost is listed first |
 | G3 | After EV5 | Go for the phone test: you do Meta's setup with `docs/WHATSAPP-SETUP.md`, put the values in `.env.local` yourself, and run `pnpm wa:link` and `pnpm wa:tunnel` |
-| G4 | After the phone test | The commit groups the lead proposes; the lead also writes a D-48 entry in `docs/DECISIONS.md` |
+| G4 | After the phone test | The commit groups the lead proposes; the lead also writes a D-48 entry in `docs/reference/DECISIONS.md` |
 
 ## Known limits that matter here
 

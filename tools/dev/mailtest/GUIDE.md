@@ -1,5 +1,8 @@
 ---
-aliases: [Mail test guide]
+type: guide
+status: current
+summary: "Test the mail workflow by hand against a local mail server and webmail, with no internet mailbox."
+aliases: ["Mail test guide"]
 tags: [marsa/tools, marsa/mail]
 ---
 # Test the mail workflow by hand, with no internet mailbox
@@ -71,7 +74,7 @@ The MARSA sign-ins for Owner, Sales A and Sales B are the ones in `.local-creden
    - In the webmail, `sales.a@marsa.local`'s messages are all still **unread**: MARSA never marks anything read.
 10. **Send a message (Sandbox):**
     - Account → Your email → **Allow MARSA to send from this mailbox**. (Nothing is sent.)
-    - A shipment needs a problem to write about. Make a clearly labelled test one: `pnpm exec tsx scripts/dev-test-finding.ts MARSA-TEST-1` (an existing development helper; it adds "Test only: live mailbox check").
+    - A shipment needs a problem to write about. Make a clearly labelled test one: `pnpm exec tsx tools/scripts/dev-test-finding.ts MARSA-TEST-1` (an existing development helper; it adds "Test only: live mailbox check").
     - Open `MARSA-TEST-1`, find that problem, press **Read and send**. Type `customer@client.test` in *To* if it is empty. **Review before sending** → **Check before sending** shows the Sandbox note → **Send now**.
     - *Should happen:* "Sent (Sandbox)". In the webmail, `owner@marsa.local` has the message with `[SANDBOX]` in the subject. `sales.a@marsa.local` has one copy in **Sent**. The customer got nothing.
 11. **Reply as someone else:** in the webmail sign in as `owner@marsa.local`, open the `[SANDBOX]` message, press **Reply**, write something, **Send**. After the next check, the chase on `MARSA-TEST-1` is marked as replied.

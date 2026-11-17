@@ -2,7 +2,7 @@
 //   pnpm purge                      dry run: lists what would be deleted, changes nothing
 //   pnpm purge --execute            deletes files and document data, keeps a purge_record per shipment
 //   pnpm purge --tenant <uuid>      another tenant (default: the dev tenant)
-// No roles in Phase 1: this must be restricted to admins before a second user exists (docs/DECISIONS.md D-24).
+// No roles in Phase 1: this must be restricted to admins before a second user exists (docs/reference/DECISIONS.md D-24).
 import { createDeps, InlineQueue, purgeAllDue, purgeCandidates } from '@marsa/module-consistency';
 import { loadEnv } from '../../packages/db/src/env.ts';
 import { DEV_TENANT_ID } from './seed.ts';

@@ -9,7 +9,7 @@
  *
  * Runs every engine over fixtures/scans/* and generated variants (rotated 90/180, skewed,
  * downscaled, JPEG q40), each both raw and through preprocessImage(). Scores at field level
- * against fixtures/scans/expected.json and writes the data section of docs/OCR-BAKEOFF.md.
+ * against fixtures/scans/expected.json and writes the data section of docs/plans/OCR-BAKEOFF.md.
  *
  * A field scores as "found" when its printed value appears in the OCR text after normalisation.
  * That is the ceiling for extraction: the LLM is a locator (D-07) and can only copy values the
@@ -27,7 +27,7 @@ import { preprocessImage } from '@marsa/platform';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const scanDir = path.join(root, 'fixtures/scans');
 const cacheDir = path.join(root, '.cache/ocr-bakeoff');
-const reportPath = path.join(root, 'docs/OCR-BAKEOFF.md');
+const reportPath = path.join(root, 'docs/plans/OCR-BAKEOFF.md');
 
 interface Engine {
   id: string;

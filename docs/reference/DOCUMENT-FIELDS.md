@@ -1,4 +1,7 @@
 ---
+type: reference
+status: current
+summary: "Generated field catalogue: expected and optional fields per document type. Edit packages/kernel/src/catalogue.ts, then pnpm docs:fields."
 aliases: [Field catalogue]
 tags: [marsa/extraction, marsa/spec]
 ---

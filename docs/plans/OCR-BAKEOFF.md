@@ -1,4 +1,9 @@
 ---
+type: plan
+status: current
+summary: "Plan for evaluating PaddleOCR as the self-hosted OCR engine; `pnpm ocr:bakeoff` fills the empty results section."
+known-issues:
+  - "DECISIONS D-06 still recommends Azure Document Intelligence; not checked whether a later decision supersedes it"
 tags: [marsa/ocr, marsa/eval]
 ---
 # OCR bake-off
@@ -13,7 +18,7 @@ _Pending the run below._
 
 - **Inputs:** the five images in `fixtures/scans/`, each in six variants (original, rotated 90°,
   rotated 180°, skewed 7°, downscaled 50 %, JPEG quality 40), each sent raw and through
-  `preprocessImage()` (`packages/module-consistency/src/infra/image-preprocess.ts`).
+  `preprocessImage()` (`packages/platform/src/ocr/image-preprocess.ts`).
 - **Score:** for each critical field in `fixtures/scans/expected.json`, is the printed value
   present in the OCR text? The LLM only copies values out of OCR blocks (D-07), so this is the
   ceiling on extraction accuracy for that engine. Codes (B/L, container, seal, HS, voyage) are

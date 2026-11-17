@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FIELD_CATALOGUE, GROUPS_V2, SCALARS_V2, labelOfPath } from '../src/index.ts';
 
-/** docs/WORDING.md, "Field labels": sentence case, spelled-out words, fixed abbreviations. */
+/** docs/reference/WORDING.md, "Field labels": sentence case, spelled-out words, fixed abbreviations. */
 const ABBREVIATIONS = new Set(['HS', 'IMO', 'ETD', 'ETA', 'SI', 'VGM', 'IBAN', 'CR', 'SCAC', 'CFS', 'CY', 'QAR']);
 const FORBIDDEN = [/B\/L/, /\bQty\b/i, /\bnumber\b/i, /\bNo\b(?!\.)/, /\bno\b(?!\.)/, /\//, /\bDoc\b/];
 

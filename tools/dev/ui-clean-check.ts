@@ -7,6 +7,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright-core';
 import { credentials } from './credentials.ts';
+import { reportFrontmatter } from './report-frontmatter.ts';
 
 const base = 'http://localhost:3000';
 const outDir = 'docs/design/built/after';
@@ -443,5 +444,5 @@ for (const [who, w] of [['sales.a', 1360], ['sales.a', 390]] as const) {
 await browser.close();
 
 const md = ['# UI clean-up: browser checks', '', `Run ${new Date().toISOString().slice(0, 10)} against the dev app (cassette mode), Chrome.`, '', ...results.map(([n, ok, d]) => `- ${ok ? 'PASS' : 'FAIL'}: ${n}${d ? ` (${d})` : ''}`), '', `${results.filter((r) => r[1]).length} of ${results.length} passed.`, ...(errors.length ? ['', 'Console errors:', ...errors.map((e) => `- ${e}`)] : [])].join('\n');
-fs.writeFileSync('docs/design/built/ui-clean-checks.md', md);
+fs.writeFileSync('docs/design/built/ui-clean-checks.md', reportFrontmatter('Last run of the UI clean-up browser checks (tools/dev/ui-clean-check.ts).', []) + md);
 console.log(`\n${results.filter((r) => r[1]).length} of ${results.length} passed; test shipments: MARSA-UI-${stamp}-*`);

@@ -1,6 +1,10 @@
 ---
+type: record
+status: stale
+summary: "Last run of the sign-in, roles and add-a-shipment browser checks (tools/dev/e2e.ts), 29 Oct 2026."
+known-issues:
+  - "Old run; re-run the script for a current result"
 tags: [marsa/ui, marsa/eval]
-status: archived
 ---
 # Browser checks (tooling/e2e.ts)
 

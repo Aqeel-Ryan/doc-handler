@@ -1,5 +1,8 @@
 ---
-aliases: [Remove mail test]
+type: guide
+status: current
+summary: "How to remove the local mail test module: folder, package.json lines, Docker volumes."
+aliases: ["Remove mail test"]
 tags: [marsa/tools, marsa/mail]
 ---
 # Removing the mail test module

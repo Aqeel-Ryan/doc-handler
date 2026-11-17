@@ -127,4 +127,4 @@ The first phone test (T-G2) settles these. Each is noted here once it is known.
 | Is there a time limit on editing the bot's own messages? | _not yet settled_ (nothing here edits a message) |
 
 ## Before customers
-Telegram's bot terms ask for data encrypted at rest, deletion on request, breach reports, and explicit, revocable consent before user data goes into an AI product. MARSA reads documents with a model, so a real deployment needs a privacy policy that says so, and Telegram chats are not end-to-end encrypted. For real customers that is a product decision; see [[docs/PRE-DEPLOY-CHECKLIST]].
+Telegram's bot terms ask for data encrypted at rest, deletion on request, breach reports, and explicit, revocable consent before user data goes into an AI product. MARSA reads documents with a model, so a real deployment needs a privacy policy that says so, and Telegram chats are not end-to-end encrypted. For real customers that is a product decision; see [[docs/reference/PRE-DEPLOY-CHECKLIST]].

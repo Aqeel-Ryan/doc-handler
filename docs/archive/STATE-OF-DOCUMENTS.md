@@ -1,5 +1,8 @@
 ---
-aliases: [State of documents]
+type: record
+status: archived
+summary: "How documents, values and tracking were modelled before the document-versions build. Superseded by DOCUMENT-FIELDS and the code."
+aliases: ["State of documents"]
 tags: [marsa/extraction, marsa/spec]
 ---
 # State of documents (read before the document-versions build)

@@ -1,4 +1,4 @@
-// Chat channels for the agent prototype (docs/AGENT-PROTOTYPE.md, D-46): the port, the simulator and WhatsApp Cloud API adapters, the webhook, storage.
+// Chat channels for the agent prototype (docs/plans/AGENT-PROTOTYPE.md, D-46): the port, the simulator and WhatsApp Cloud API adapters, the webhook, storage.
 export * from './types.ts';
 export { WhatsAppCloud, toGraphPayload, graphBase, whatsAppConfigFromEnv, type WhatsAppCloudConfig, type WhatsAppEnvConfig } from './whatsapp-cloud.ts';
 export { WhatsAppMedia, allowedMediaUrl, sha256Matches, MAX_MEDIA_BYTES, type WhatsAppMediaConfig } from './whatsapp-media.ts';

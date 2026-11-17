@@ -22,7 +22,7 @@ const llmMode = process.env.LLM_MODE ?? 'cassette';
 {
   const target = path.resolve(process.argv.slice(2).find((a) => !a.startsWith('--')) ?? 'fixtures/corpora/argus/documents') + path.sep;
   if (llmMode !== 'cassette' && !MODEL_ALLOWED.some((d) => target.startsWith(d))) {
-    console.error(`refused: LLM_MODE=${llmMode} on ${target} — only synthetic corpora may be sent to a model (docs/DECISIONS.md D-08, D-33)`);
+    console.error(`refused: LLM_MODE=${llmMode} on ${target} — only synthetic corpora may be sent to a model (docs/reference/DECISIONS.md D-08, D-33)`);
     process.exit(2);
   }
 }

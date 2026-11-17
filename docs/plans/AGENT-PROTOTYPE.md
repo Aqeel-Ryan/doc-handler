@@ -1,14 +1,21 @@
 ---
-aliases: [Agent prototype brief]
-tags: [marsa/agent, marsa/plan]
+type: plan
+status: current
+summary: "Build brief for the agentic WhatsApp prototype: rules, architecture, policy gate, slices 0-6. Slice 0 done, Slice 1 onward not built."
+known-issues:
+  - "Says agent migrations are numbered from 0026; D-47 renumbered them to 0032 and 0033"
+  - "\"Order of work\" still mentions /cockpit, dropped in D-45"
+  - "docs/guides/WHATSAPP-SETUP.md is cited by code but not written yet"
+aliases: ["Agent prototype brief"]
+tags: [marsa/agent]
 ---
 # MARSA agentic prototype: build brief for Claude Code
 
-Nov 10, 2026 · Aqeel Ryan · **This file is the master copy.** Slice 0 is done; the owner's decisions are D-32 to D-41 in [[docs/DECISIONS]].
+Nov 10, 2026 · Aqeel Ryan · **This file is the master copy.** Slice 0 is done; the owner's decisions are D-32 to D-41 in [[docs/reference/DECISIONS]].
 
 ## How to use this brief
 
-1. Read this file end to end, then [[docs/SPEC]], [[docs/DECISIONS]] (D-29 and D-32 to D-41 above all), [[docs/PRE-DEPLOY-CHECKLIST]], [[docs/WORDING]] and the code they point to.
+1. Read this file end to end, then [[docs/reference/SPEC]], [[docs/reference/DECISIONS]] (D-29 and D-32 to D-41 above all), [[docs/reference/PRE-DEPLOY-CHECKLIST]], [[docs/reference/WORDING]] and the code they point to.
 2. You are the judge of what is doable. Where this brief is wrong about the repo, say so and propose the cheaper path. Where a slice is not worth building, say that too.
 3. Work in the order under “Order of work”. After each step or slice, report back in the format under “How to report back”, then wait for a go before the next one.
 
@@ -51,7 +58,7 @@ Not relaxed:
 5. **Code owns the clock.** Deadlines, timers and “is this overdue” come from the rules engine and code, never the model (SPEC C5).
 6. **Findings close only through reconciliation** (D-05). The agent cannot mark anything resolved.
 7. **Every step is recorded and replayable.** Each planner call, gate result and executed action is stored and audited. Tests replay recorded model output, and no test makes a live network call.
-8. **Migrations are added, never edited** ([[docs/MIGRATIONS-RULE]]), numbered from 0026 (D-34), and every new table has tenant RLS that fails closed and is listed in the tenant-isolation suite.
+8. **Migrations are added, never edited** ([[docs/reference/MIGRATIONS-RULE]]), numbered from 0026 (D-34), and every new table has tenant RLS that fails closed and is listed in the tenant-isolation suite.
 
 Also standing, from Slice 0: **the agent never sends** (D-35). The worker cannot reach a send path (`apps/api/test/no-auto-send.unit.test.ts`); an approved send runs in the API, in the request of the person who chose it.
 
@@ -264,7 +271,7 @@ Six slices follow Slice 0, each ending in a demo and a stop for review. Acceptan
    - Accept: on 10 recorded fixtures (English, Arabic and mixed, each with a number and a name), report how many readbacks were right. Every wrong readback must stop at the tap; none may run.
    - Demo: “Remind the carrier about the container number”, then the readback, a tap and a Sandbox email.
 5. **Meta Cloud API.** Waits for the forwarder's reaction. This needs a Meta business account (decided later) and a test number.
-   - Scope: the `whatsapp-cloud` adapter, webhook, signature check, media download, one utility template and the allowlist, plus a setup guide like [[docs/GOOGLE-SETUP]].
+   - Scope: the `whatsapp-cloud` adapter, webhook, signature check, media download, one utility template and the allowlist, plus a setup guide like [[docs/guides/GOOGLE-SETUP]].
    - Accept: Slices 3 and 4 work on a real phone with the Meta test number.
 6. **Demo script and measurements.**
    - Scope: a seeded demo shipment, a 10-minute script and a short report.
@@ -288,7 +295,7 @@ Every mistake the agent makes in review becomes a fixture, so the same mistake f
 - **Gate tests**: table-driven, every action type × class × origin, plus each floor and override, from hand-written fixtures.
 - **Idempotency tests**: every event delivered twice produces one effect.
 - **Isolation**: the new tables join the existing tenant-isolation and retrospective-isolation suites, and a retrospective shipment never gets a case (SPEC §9).
-- **Wording**: card and notification text is checked against the [[docs/WORDING|WORDING.md]] rules: no software words, sentence case, dates as 14 Oct 2026.
+- **Wording**: card and notification text is checked against the [[docs/reference/WORDING|WORDING.md]] rules: no software words, sentence case, dates as 14 Oct 2026.
 
 ## Success criteria
 
@@ -310,7 +317,7 @@ The prototype passes when every hard criterion holds and the owner judges the so
 
 ## Decisions and out of scope
 
-Decided by the owner on 10 Nov 2026 (see D-32 to D-41 in [[docs/DECISIONS]]):
+Decided by the owner on 10 Nov 2026 (see D-32 to D-41 in [[docs/reference/DECISIONS]]):
 
 1. **Mail bodies:** classified on arrival in the sync hook; only the label, suspicions and a one-line summary are kept. The summary may contain only numbers and dates from that email. A failed classification records `unclear` and raises a card telling the person to read the mail in their own mailbox. The summary is outside content for the taint rule (D-36).
 2. **Wording:** impersonal: “Waiting for the corrected invoice” (D-37).
@@ -339,4 +346,4 @@ After each slice, reply with these six parts and stop.
 5. **Deviations:** where you departed from this brief, and why.
 6. **Questions:** what you need from the owner before the next slice.
 
-Log each decision as a new entry in [[docs/DECISIONS]], numbered after the last entry (D-41 at Slice 0) and marked “prototype”, with what to change if the owner disagrees.
+Log each decision as a new entry in [[docs/reference/DECISIONS]], numbered after the last entry (D-41 at Slice 0) and marked “prototype”, with what to change if the owner disagrees.

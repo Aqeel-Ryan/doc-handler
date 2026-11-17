@@ -1,6 +1,8 @@
 ---
-tags: [marsa/archive, marsa/ui]
+type: plan
 status: archived
+summary: "Phase-1 plan for login, roles and per-shipment visibility (slices S1-S7). Built, with some details changed."
+tags: [marsa/ui]
 ---
 # UI, login, roles and per-shipment visibility: Phase 1 plan
 

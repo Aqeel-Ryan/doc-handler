@@ -1,4 +1,4 @@
-# Local development only. Production deploys in-region (see docs/DECISIONS.md, D-08).
+# Local development only. Production deploys in-region (see docs/reference/DECISIONS.md, D-08).
 # Host ports default to the values below; `pnpm worktree:init <slot>` moves them per worktree (.env.local).
 services:
   postgres:

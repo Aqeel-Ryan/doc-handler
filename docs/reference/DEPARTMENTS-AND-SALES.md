@@ -1,3 +1,10 @@
+---
+type: reference
+status: current
+summary: "Departments, jobs, and the Sales, Operations, Customs, Transport and Accounts flows (module-workflow); what is not built yet."
+aliases: ["Departments and workflow"]
+tags: [marsa/workflow]
+---
 # Departments, jobs, Sales, Operations and Customs
 
 How a freight forwarder's work is split between departments in MARSA, and how a customer enquiry becomes a booking with as

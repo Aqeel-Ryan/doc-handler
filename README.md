@@ -1,12 +1,23 @@
 ---
-aliases: [MARSA, Project README]
+type: reference
+status: stale
+summary: "Project overview: what MARSA does, repo layout, how to run and test."
+known-issues:
+  - "Title and status still say \"Module 3\" and \"Phase 1\""
+  - "Layout leaves out packages/agent and packages/channels; module-tracking and mail/ descriptions predate the Manual provider, live AIS, Outlook and IMAP"
+  - "web/ page list is incomplete (jobs, partners, tracking, messages, settings, /decisions, /sim/whatsapp)"
+  - "Describes test:golden as proving the Argus lifecycle; it is skipped since D-33"
+aliases: ["MARSA", "Project README"]
 tags: [marsa/spec, marsa/setup]
 ---
 # MARSA — Module 3: Document Consistency & Chase Engine
 
+> [!tip] Start with [[docs/README|docs/README.md]]
+> It says which one to three notes to read for your task. This page's layout section is partly out of date; see `known-issues` above.
+
 Reads every document on a sea-freight shipment, builds one canonical record, cross-checks each document against the others and against offline validators, and turns each confirmed discrepancy into a finding with an owner, a deadline and an estimated cost. It never issues, releases or files anything (SPEC C1).
 
-**Status: Phase 1** (vertical slice, single tenant). See [[docs/SPEC]] §11 and [[docs/DECISIONS]] for every deviation and judgment call. All docs: [[docs/README|Docs index]].
+**Status: Phase 1** (vertical slice, single tenant). See [[docs/reference/SPEC]] §11 and [[docs/reference/DECISIONS]] for every deviation and judgment call. All docs: [[docs/README|Docs index]].
 
 ## Layout
 
@@ -25,12 +36,12 @@ packages/
   db/                   SQL migrations (RLS, grants, append-only audit), withTenant()
   module-requirements/  Module 1 public API (Qatar import rules; pluggable jurisdictions)
   module-tracking/      Module 2 public API (interface only in Phase 1)
-  module-workflow/      departments, jobs, hand-off between departments, and the Sales workflow (docs/DEPARTMENTS-AND-SALES.md)
+  module-workflow/      departments, jobs, hand-off between departments, and the Sales workflow (docs/reference/DEPARTMENTS-AND-SALES.md)
   platform/             adapters behind the kernel ports: S3, BullMQ, LLM (+ cassettes), OCR, malware scan
   module-consistency/   ingest -> extract -> verify -> reconcile -> findings (this build); rules/ holds R1–R8 + P1 as versioned YAML
 fixtures/golden/        expected findings for the golden-corpus gate
 fixtures/llm-cassettes/ recorded model output replayed in CI
-fixtures/pdf/            packing list the DB tests upload (not in git; see docs/running-locally.md)
+fixtures/pdf/            packing list the DB tests upload (not in git; see docs/guides/running-locally.md)
 fixtures/corpora/argus/  primary acceptance corpus (Argus, 14 documents; not in git)
 fixtures/corpora/synthetic/ secondary corpus (8 shipments; not in git)
 fixtures/corpora/qa/     scoring copy of the synthetic corpus + KAPAS B/L (not in git)
@@ -43,7 +54,7 @@ Module boundaries are enforced by ESLint `no-restricted-imports` and by `tools/d
 Requirements: Node 22, pnpm 9, Docker.
 
 > [!warning] Data files are not in git
-> After a fresh clone (or a pull that removed them), copy the sample and reference data in by hand from a teammate: the test corpora, the packing list the DB tests upload, the GCC tariff database, the tariff source PDFs and the scanned B/Ls. Without them the tariff panel errors and the DB, tariff and classification tests fail. The full list and where each file goes: [[docs/running-locally#Data files (not in git)|docs/running-locally.md → Data files]].
+> After a fresh clone (or a pull that removed them), copy the sample and reference data in by hand from a teammate: the test corpora, the packing list the DB tests upload, the GCC tariff database, the tariff source PDFs and the scanned B/Ls. Without them the tariff panel errors and the DB, tariff and classification tests fail. The full list and where each file goes: [[docs/guides/running-locally#Data files (not in git)|docs/guides/running-locally.md → Data files]].
 
 ```bash
 cp .env.example .env              # add ANTHROPIC_API_KEY to call the model (synthetic data only — D-08)
@@ -55,7 +66,7 @@ pnpm dev                          # infra + OCR sidecars, migrate, seed, then ap
 
 Detached, like `docker compose up`: `pnpm stack:up` starts everything in the background (app processes under pm2), `pnpm stack:status` shows containers and app processes, `pnpm stack:logs` tails the app logs, `pnpm stack:down` stops it all.
 
-Dev servers listen on 127.0.0.1 (`HOST=0.0.0.0` to open them to your network). Sign-in, roles, shipment visibility, email and sending: [[docs/archive/BUILD-PROGRESS]]. Google mailboxes: [[docs/GOOGLE-SETUP]]. Before customers: [[docs/PRE-DEPLOY-CHECKLIST]].
+Dev servers listen on 127.0.0.1 (`HOST=0.0.0.0` to open them to your network). Sign-in, roles, shipment visibility, email and sending: [[docs/archive/BUILD-PROGRESS]]. Google mailboxes: [[docs/guides/GOOGLE-SETUP]]. Before customers: [[docs/reference/PRE-DEPLOY-CHECKLIST]].
 
 Process the Argus corpus end to end from the command line:
 
@@ -96,4 +107,4 @@ They measure whether your rules, field mapping and normalisation are right. They
 
 The HS plausibility rule type we discussed — density bands, unit-value benchmarking against UN Comtrade, chapter-level semantic matching, equipment consistency — is **not** in SPEC.md §5.3 yet. Ask me to fold it in if you want it in Phase 1 rather than bolted on later.
 
-Migrations: applied migrations are never edited, only added to ([[docs/MIGRATIONS-RULE]]); the runner checks a checksum per migration. Dev database state: [[docs/DEV-DB-RESET]].
+Migrations: applied migrations are never edited, only added to ([[docs/reference/MIGRATIONS-RULE]]); the runner checks a checksum per migration. Dev database state: [[docs/archive/DEV-DB-RESET]].

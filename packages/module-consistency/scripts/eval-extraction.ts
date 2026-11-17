@@ -1,7 +1,7 @@
 // Evaluation kit: the current extraction (v1) against extraction v2 on a folder of documents YOU choose.
 //   MARSA_RECORD=1 pnpm eval:extraction --dir <folder> [--truth <truth.json>] [--cap 10] [--out report.md]
 // It calls the model (and the OCR service for scans), so it refuses to run without MARSA_RECORD=1. It stops before the next
-// document when the spend cap (USD, default 10) would be passed. Nothing is stored in the database. See docs/EXTRACTION-V2-EVAL-PLAN.md.
+// document when the spend cap (USD, default 10) would be passed. Nothing is stored in the database. See docs/plans/EXTRACTION-V2-EVAL-PLAN.md.
 //
 // truth.json (optional): { "<file name>": { "docType": "packing_list", "fields": { "cargo.gross_weight_kg": "171.000 KGS", "commercial.lines[0].hs_code": "8708.30" } } }
 // Without it the report lists where v1 and v2 differ; with it, who is right, and every regression.
@@ -17,7 +17,7 @@ import { EXTRACTION_SCHEMA_VERSION_V2, v2Spec, v2StructureSpec } from '../src/ex
 const args = process.argv.slice(2);
 const arg = (k: string, d?: string) => (args.includes(`--${k}`) ? args[args.indexOf(`--${k}`) + 1] : d);
 if (process.env.MARSA_RECORD !== '1') {
-  console.error('This calls the model service and costs money. Re-run with MARSA_RECORD=1 (see docs/EXTRACTION-V2-EVAL-PLAN.md). Nothing was called.');
+  console.error('This calls the model service and costs money. Re-run with MARSA_RECORD=1 (see docs/plans/EXTRACTION-V2-EVAL-PLAN.md). Nothing was called.');
   process.exit(2);
 }
 const dir = arg('dir');

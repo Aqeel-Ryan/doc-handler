@@ -1,10 +1,17 @@
 ---
-aliases: [Decision log]
+type: decision-log
+status: current
+summary: "Numbered decisions D-01 onwards: every departure from the spec and every judgment call, with \"if you disagree\"."
+known-issues:
+  - "Title still says \"Phase 1\"; entries run to D-47"
+  - "The summary table at the top covers only D-01 to D-23"
+  - "D-14 (LocalStack instead of MinIO) is superseded: docker-compose.yml uses MinIO; not marked"
+aliases: ["Decision log"]
 tags: [marsa/decisions]
 ---
 # Decisions log — Phase 1
 
-Every place this build departs from [[docs/SPEC]], interprets something the spec leaves open, or makes a call that a documentation coordinator or the product owner should be able to overrule. Each entry says what to change if you disagree.
+Every place this build departs from [[docs/reference/SPEC]], interprets something the spec leaves open, or makes a call that a documentation coordinator or the product owner should be able to overrule. Each entry says what to change if you disagree.
 
 | # | Decision | Status |
 |---|---|---|
@@ -239,7 +246,7 @@ On Haiku 5.5, extraction held 76 critical values on 59 of 113 synthetic document
 
 ### D-47 — outlook-connector merged into main; agent migrations renumbered (Nov 2026)
 - `outlook-connector` (Outlook, departments and the five-department workflow, demo seed, tariff HS database) merged into `main` after the agent prototype. Every conflict was additive and both sides were kept: API controllers, public routes (`/auth/register` and `/webhooks/whatsapp`), module-boundary lists (`module-workflow`, `agent`, `channels`), scripts and dependencies.
-- **Migrations:** outlook-connector had taken 0026 to 0031 after D-34 was written, so the agent's `0026_agent_cases` and `0027_person_channels` are now **0032** and **0033** (content unchanged apart from the header comment). A database that already applied them under the old names has those names in `schema_migration`: reset it ([[docs/DEV-DB-RESET]]), or rename the two rows by hand, before migrating.
+- **Migrations:** outlook-connector had taken 0026 to 0031 after D-34 was written, so the agent's `0026_agent_cases` and `0027_person_channels` are now **0032** and **0033** (content unchanged apart from the header comment). A database that already applied them under the old names has those names in `schema_migration`: reset it ([[docs/archive/DEV-DB-RESET]]), or rename the two rows by hand, before migrating.
 
 
 ### D-48 — WhatsApp chat: one card at a time, files from the chat, corrected documents (prototype, Nov 2026)

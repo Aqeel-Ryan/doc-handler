@@ -9,7 +9,7 @@ import { Public } from '../../common/permission.guard.ts';
 import { webOrigin } from '../agent/agent.controller.ts';
 
 /**
- * WhatsApp Cloud API webhook (D-46; setup in docs/WHATSAPP-SETUP.md). Public, because Meta calls it: the GET answers
+ * WhatsApp Cloud API webhook (D-46; setup in docs/guides/WHATSAPP-SETUP.md). Public, because Meta calls it: the GET answers
  * Meta's verification with our verify token, and every POST must carry Meta's signature over the raw body. Unknown
  * or unverified numbers are dropped inside handleInbound (the allowlist). 404 until WhatsApp is configured.
  *

@@ -1,12 +1,14 @@
 ---
-aliases: [MARSA chat record, Positioning and the agentic WhatsApp prototype]
-tags: [marsa/agent, marsa/positioning]
+type: record
 status: archived
+summary: "10 Nov 2026 chat: positioning against CargoWise, why WhatsApp is the front door, Slice 0 reports. Superseded in part (D-45)."
+aliases: ["MARSA chat record", "Positioning and the agentic WhatsApp prototype"]
+tags: [marsa/agent, marsa/positioning]
 ---
 # MARSA chat record: positioning and the agentic WhatsApp prototype
 
 > [!note] Superseded in part
-> This record asks to remove both the cockpit and the simulator. The owner later kept the simulator: see [[docs/DECISIONS|D-45 in the decision log]].
+> This record asks to remove both the cockpit and the simulator. The owner later kept the simulator: see [[docs/reference/DECISIONS|D-45 in the decision log]].
 
 Nov 10, 2026 · @Aqeel Ryan
 
@@ -270,7 +272,7 @@ Claude also left one comment in the brief, on the mail-bodies decision: classify
 
 ## Exchange 4: the Slice 0 feasibility report and the 13 decisions
 
-**You** uploaded the saved brief (`docs/AGENT-PROTOTYPE.md`) and pasted Claude Code’s Slice 0 report. Its terminal tables are shown as tables here; the wording is unchanged.
+**You** uploaded the saved brief (`docs/plans/AGENT-PROTOTYPE.md`) and pasted Claude Code’s Slice 0 report. Its terminal tables are shown as tables here; the wording is unchanged.
 
 *Claude Code’s report:*
 
@@ -370,7 +372,7 @@ New ones from Slice 0:
 12. WhatsApp sends: amend D-29 so a verified WhatsApp tap counts as the person? This can wait until Slice 5, but it decides whether Slice 5 is worth building.
 13. Test database: give each worktree its own compose project or test database, so test:db stops colliding with outlook-connector?
 
-I saved the brief as docs/AGENT-PROTOTYPE.md; it's untracked and the root copy is still there. The replay run left one extra CORPUS-argus-… shipment in the dev tenant. No product code was written. I'll stop here until you say go.
+I saved the brief as docs/plans/AGENT-PROTOTYPE.md; it's untracked and the root copy is still there. The replay run left one extra CORPUS-argus-… shipment in the dev tenant. No product code was written. I'll stop here until you say go.
 
 ## Exchange 5: the first surfaces and the demo fixes
 
@@ -619,7 +621,7 @@ One thing this prototype won’t tell you is how extraction copes with real phon
 Here’s the reply, written as you. Edit decisions 6 and 9 if my defaults are wrong for you.
 
 ```text
-Go, with the decisions and changes below. Log each decision in docs/DECISIONS.md (prototype entries after D-31), update docs/AGENT-PROTOTYPE.md to match (the repo copy is now the master), commit it and delete the root copy.
+Go, with the decisions and changes below. Log each decision in docs/reference/DECISIONS.md (prototype entries after D-31), update docs/plans/AGENT-PROTOTYPE.md to match (the repo copy is now the master), commit it and delete the root copy.
 
 Decisions
 1. Mail bodies: classify on arrival in the sync hook, while the body is in memory. Keep the label, any suspicions and a one-line summary. The summary may contain only numbers and dates that appear in the email. If classification fails, record unclear and raise a card telling the person to read the mail in their own mailbox. Treat the summary as outside content for the taint rule.
@@ -848,7 +850,7 @@ Build: a whatsapp-cloud adapter on Meta's test number
 
 Make it reachable
 - pnpm wa:tunnel: a cloudflared tunnel that exposes only the webhook path, plus the web app so the confirm link opens on my phone (or document LAN mode with COOKIE_INSECURE_DEV). Print the URL I paste into Meta.
-- docs/WHATSAPP-SETUP.md, in the style of GOOGLE-SETUP.md: the Meta steps, the long-lived token and the env variables. Secrets go in .env.local only.
+- docs/guides/WHATSAPP-SETUP.md, in the style of GOOGLE-SETUP.md: the Meta steps, the long-lived token and the env variables. Secrets go in .env.local only.
 
 Rules: synthetic documents only through the bot (D-08; media also sits on Meta's servers). Sandbox stays on.
 

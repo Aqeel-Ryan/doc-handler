@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { chromium, type Browser, type Page } from 'playwright-core';
 import { credentials } from './credentials.ts';
+import { reportFrontmatter } from './report-frontmatter.ts';
 
 const base = 'http://localhost:3000';
 const out = 'docs/design/built';
@@ -185,5 +186,5 @@ for (const w of [1360, 390]) {
 await browser.close();
 const md = ['# Browser checks (tools/dev/e2e.ts)', '', `Run ${new Date().toISOString()} against the dev app in Chrome (headless).`, '', '| Check | Result | Detail |', '|---|---|---|',
   ...results.map(([n, ok, d]) => `| ${n} | ${ok ? 'pass' : '**FAIL**'} | ${d.replace(/\|/g, '/')} |`)].join('\n');
-fs.writeFileSync(path.join(out, 'checks.md'), `${md}\n`);
+fs.writeFileSync(path.join(out, 'checks.md'), `${reportFrontmatter('Last run of the sign-in, roles and add-a-shipment browser checks (tools/dev/e2e.ts).', [])}${md}\n`);
 console.log(`${results.filter((r) => !r[1]).length} failed of ${results.length}`);
