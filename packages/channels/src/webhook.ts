@@ -24,10 +24,16 @@ export function challengeAnswer(query: Record<string, unknown>, verifyToken: str
 interface WaMessage {
   from?: string; id?: string; timestamp?: string; type?: string;
   text?: { body?: string };
-  interactive?: { type?: string; button_reply?: { id?: string; title?: string } };
+  interactive?: { type?: string; button_reply?: { id?: string; title?: string }; list_reply?: { id?: string; title?: string; description?: string } };
   button?: { payload?: string; text?: string };
   audio?: { id?: string; mime_type?: string };
+  document?: { id?: string; filename?: string; mime_type?: string; caption?: string; sha256?: string };
+  image?: { id?: string; mime_type?: string; caption?: string; sha256?: string };
+  /** Set when the person swipe-replied to one of our messages: context.id is that message's wamid. */
+  context?: { from?: string; id?: string; forwarded?: boolean; frequently_forwarded?: boolean };
 }
+
+const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
 
 /**
  * The person's messages in one webhook POST, normalised. Delivery statuses (sent, delivered, read) and anything
@@ -44,9 +50,19 @@ export function parseWebhook(body: unknown): InboundMessage[] {
         const from = m.from ? e164(m.from) : null;
         if (!from || !m.id) continue;
         const at = new Date(Number(m.timestamp ?? 0) * 1000 || Date.now());
-        const head = { kind: 'whatsapp' as const, from, providerMessageId: m.id, at };
+        // A forwarded message also has a context (forwarded: true) but no id; only a reply quotes one of ours.
+        const head = { kind: 'whatsapp' as const, from, providerMessageId: m.id, at, replyTo: str(m.context?.id) };
         if (m.type === 'interactive' && m.interactive?.type === 'button_reply' && m.interactive.button_reply?.id) {
           out.push({ ...head, content: { type: 'button', id: m.interactive.button_reply.id, title: m.interactive.button_reply.title ?? '' } });
+        } else if (m.type === 'interactive' && m.interactive?.type === 'list_reply' && m.interactive.list_reply?.id) {
+          // A list row answers like a button: the chat handles both the same way.
+          out.push({ ...head, content: { type: 'button', id: m.interactive.list_reply.id, title: m.interactive.list_reply.title ?? '' } });
+        } else if (m.type === 'document' && str(m.document?.id)) {
+          const d = m.document!;
+          out.push({ ...head, content: { type: 'file', mediaId: str(d.id)!, filename: str(d.filename), mimeType: str(d.mime_type), caption: str(d.caption) } });
+        } else if (m.type === 'image' && str(m.image?.id)) {
+          const i = m.image!;
+          out.push({ ...head, content: { type: 'file', mediaId: str(i.id)!, filename: null, mimeType: str(i.mime_type), caption: str(i.caption) } });
         } else if (m.type === 'button' && m.button?.payload) {
           out.push({ ...head, content: { type: 'button', id: m.button.payload, title: m.button.text ?? '' } }); // a template's quick reply
         } else if (m.type === 'text' && typeof m.text?.body === 'string') {

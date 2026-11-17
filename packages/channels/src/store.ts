@@ -51,6 +51,14 @@ export async function channelForUser(tx: Tx, userId: string, kind: ChannelKind):
   return (r.rows[0] as PersonChannelRow | undefined) ?? null;
 }
 
+/**
+ * Every address a person has, verified or not (WhatsApp and the simulator): the web uses it to tell whether a held
+ * file is one this person forwarded, even after their number is unlinked.
+ */
+export async function channelsOfUser(tx: Tx, userId: string): Promise<PersonChannelRow[]> {
+  return (await tx.query(`SELECT ${COLS} FROM person_channel WHERE user_id = $1 ORDER BY kind`, [userId])).rows as PersonChannelRow[];
+}
+
 /** Logs an inbound message (log time is the database clock, so a conversation keeps its order; at moves the 24-hour window). False when this provider id was already handled (Meta retries deliveries). */
 export async function recordInbound(tx: Tx, ch: PersonChannelRow, m: { providerMessageId: string; body: unknown; decisionId?: string | null; at: Date }): Promise<boolean> {
   const r = await tx.query(
@@ -84,11 +92,30 @@ export async function lastCardSent(tx: Tx, channelId: string): Promise<{ decisio
   return r.rows[0] ? { decisionId: r.rows[0].decision_id as string, body: r.rows[0].body as OutboundMessage } : null;
 }
 
-export interface ConversationRow { id: string; direction: 'in' | 'out'; body: Record<string, unknown>; status: string; decision_id: string | null; created_at: Date }
+/**
+ * One logged message. provider_message_id is what a reply quotes: the simulator page sends it back as replyTo, as
+ * WhatsApp sends context.id.
+ */
+export interface ConversationRow {
+  id: string; direction: 'in' | 'out'; provider_message_id: string | null; body: Record<string, unknown>; status: string; decision_id: string | null; created_at: Date;
+}
 
 /** The simulator's view: the last messages on one channel, oldest first. */
 export async function conversation(db: Db, tenantId: string, channelId: string, limit = 100): Promise<ConversationRow[]> {
   return withTenant(db, tenantId, async (tx) => (await tx.query(
-    `SELECT * FROM (SELECT id, direction, body, status, decision_id, created_at FROM channel_message WHERE person_channel_id = $1
+    `SELECT * FROM (SELECT id, direction, provider_message_id, body, status, decision_id, created_at FROM channel_message WHERE person_channel_id = $1
      ORDER BY created_at DESC, id DESC LIMIT $2) m ORDER BY created_at, id`, [channelId, limit])).rows as ConversationRow[]);
+}
+
+/**
+ * A card image as it was sent on this channel: the decision it belongs to and the type the card declared. Null when
+ * no message sent on this channel carries that object key, so a person can only fetch pictures they were sent.
+ */
+export async function cardImageOnChannel(tx: Tx, channelId: string, objectKey: string): Promise<{ decisionId: string | null; mimeType: string } | null> {
+  const r = await tx.query(
+    `SELECT decision_id, body->'image'->>'mimeType' AS mime_type FROM channel_message
+     WHERE person_channel_id = $1 AND direction = 'out' AND status = 'sent' AND body->>'type' = 'card' AND body->'image'->>'objectKey' = $2
+     ORDER BY created_at DESC, id DESC LIMIT 1`, [channelId, objectKey]);
+  const row = r.rows[0] as { decision_id: string | null; mime_type: string | null } | undefined;
+  return row?.mime_type ? { decisionId: row.decision_id, mimeType: row.mime_type } : null;
 }

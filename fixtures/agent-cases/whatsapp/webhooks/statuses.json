@@ -1,0 +1,28 @@
+{
+  "object": "whatsapp_business_account",
+  "entry": [
+    {
+      "id": "{{wabaId}}",
+      "changes": [
+        {
+          "field": "messages",
+          "value": {
+            "messaging_product": "whatsapp",
+            "metadata": {
+              "display_phone_number": "{{displayPhoneNumber}}",
+              "phone_number_id": "{{phoneNumberId}}"
+            },
+            "statuses": [
+              {
+                "id": "{{contextId}}",
+                "status": "read",
+                "timestamp": "{{timestamp}}",
+                "recipient_id": "{{waId}}"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

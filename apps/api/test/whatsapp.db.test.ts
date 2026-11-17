@@ -2,7 +2,7 @@ import { createHmac, randomUUID } from 'node:crypto';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { deliverWaiting, getCard, handleInbound, raiseCards, setAgentPrototype } from '@marsa/agent';
+import { deliverWaiting, getCard, handleInbound, HELP, raiseCards, setAgentPrototype } from '@marsa/agent';
 import { conversation, SimChannel, simAddress, upsertPersonChannel, type InboundMessage, type OutboundMessage, type PersonChannel } from '@marsa/channels';
 import { withTenant, type Db } from '@marsa/db';
 import { newTenant, newUser, setupDb, startApi, testDeps } from './helpers.ts';
@@ -38,7 +38,7 @@ const simChannel = (tenantId: string, userId: string) => withTenant(db, tenantId
   upsertPersonChannel(tx, { userId, kind: 'whatsapp_sim', address: simAddress(userId), verified: true, actor: 'system:test', now }));
 
 const simIn = (userId: string, content: InboundMessage['content'], id = `sim:${randomUUID()}`): InboundMessage =>
-  ({ kind: 'whatsapp_sim', from: simAddress(userId), providerMessageId: id, at: now, content });
+  ({ kind: 'whatsapp_sim', from: simAddress(userId), providerMessageId: id, at: now, replyTo: null, content });
 
 /** A WhatsApp adapter that records what it would send. */
 function fakeWhatsApp() {
@@ -96,7 +96,7 @@ describe('chat: the simulator', () => {
     await handleInbound(deps, new SimChannel(), simIn(userId, { type: 'text', text: ' 2 ' }), opts);
     expect(await getCard(db, tenantId, cardId, now)).toMatchObject({ status: 'chosen', chosen_option: 'call' });
     const texts = (await conversation(db, tenantId, ch.id)).filter((m) => m.direction === 'out' && m.body.type === 'text').map((m) => m.body.text as string);
-    expect(texts[0]).toMatch(/^Tap an option on a card/);
+    expect(texts[0]).toBe(HELP);
     expect(texts[1]).toMatch(/waiting on them/);
   });
 });
@@ -105,7 +105,7 @@ describe('chat: WhatsApp', () => {
   it('only verified, opted-in numbers are heard; anything else gets no reply', async () => {
     const { tenantId, userId } = await caseWithChaseCard();
     const wa = fakeWhatsApp();
-    const stranger = { kind: 'whatsapp' as const, from: number(), providerMessageId: `wamid.${randomUUID()}`, at: now, content: { type: 'text' as const, text: 'hi' } };
+    const stranger = { kind: 'whatsapp' as const, from: number(), providerMessageId: `wamid.${randomUUID()}`, at: now, replyTo: null, content: { type: 'text' as const, text: 'hi' } };
     expect(await handleInbound(deps, wa, stranger, opts)).toEqual({ status: 'ignored', reason: 'unknown address' });
     const unverified = number();
     await withTenant(db, tenantId, (tx) => upsertPersonChannel(tx, { userId, kind: 'whatsapp', address: unverified, verified: false, actor: 'system:test', now }));
@@ -132,7 +132,7 @@ describe('chat: WhatsApp', () => {
     expect(await deliverWaiting(deps, tenantId, userId, wa, { ...opts, template })).toEqual({ sent: 0 });
     expect(wa.sent).toEqual([{ type: 'template', name: 'decisions_waiting', language: 'en', params: ['1'] }]);
 
-    await handleInbound(deps, wa, { kind: 'whatsapp', from: n, providerMessageId: `wamid.${randomUUID()}`, at: now, content: { type: 'text', text: 'hi' } }, { ...opts, template });
+    await handleInbound(deps, wa, { kind: 'whatsapp', from: n, providerMessageId: `wamid.${randomUUID()}`, at: now, replyTo: null, content: { type: 'text', text: 'hi' } }, { ...opts, template });
     expect(wa.sent.map((m) => m.type)).toEqual(['template', 'text', 'card']);
   });
 });

@@ -2,15 +2,16 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { apiFetch, errorText } from '@/lib/client';
-import { dueText, type DecisionCard } from './types';
+import { dueText, handledText, type DecisionCard } from './types';
 
 /**
  * The signed-in confirm page: the only place a Send choice is accepted (D-35). It shows the exact message,
  * and sends the content hash it showed; if the draft changed since, the API refuses.
  * Until Slice 2 wires the send through the Send route, the choice is recorded and nothing leaves.
  */
-export function ConfirmSend({ card, tz }: { card: DecisionCard; tz: string }) {
-  const [state, setState] = useState<'idle' | 'busy' | 'done'>(card.status === 'open' ? 'idle' : 'done');
+export function ConfirmSend({ card, tz, viewerId = null }: { card: DecisionCard; tz: string; viewerId?: string | null }) {
+  // 'handled': the card was not open when the page loaded; 'done': this person just confirmed it here.
+  const [state, setState] = useState<'idle' | 'busy' | 'done' | 'handled'>(card.status === 'open' ? 'idle' : 'handled');
   const [err, setErr] = useState<string | null>(null);
   const draft = card.evidence.draft;
   const send = card.options.find((o) => o.kind === 'send');
@@ -39,13 +40,13 @@ export function ConfirmSend({ card, tz }: { card: DecisionCard; tz: string }) {
           {dueText(card.deadline_at, tz) && <p>{dueText(card.deadline_at, tz)}</p>}
           {draft ? (
             <>
-              <p>To {draft.to_name ? `${draft.to_name} <${draft.to}>` : draft.to} · {draft.subject}</p>
+              <p className="ck-to">To {draft.to_name ? `${draft.to_name} <${draft.to}>` : draft.to} · {draft.subject}</p>
               <div className="ck-draft" style={{ marginBlockStart: 10 }}>{draft.body}</div>
             </>
           ) : <p>This decision has no message to send.</p>}
-          {state === 'done' ? (
+          {state === 'done' || state === 'handled' ? (
             <p style={{ marginBlockStart: 12 }} role="status">
-              {card.status === 'chosen' && card.chosen_option !== send?.id ? 'This decision was already made.' : 'Recorded. Nothing was sent: sending from your own mailbox is not connected yet.'}
+              {state === 'handled' ? handledText(card, viewerId, tz) : 'Recorded. Nothing was sent: sending from your own mailbox is not connected yet.'}
             </p>
           ) : (
             <div className="ck-opts">

@@ -1,0 +1,272 @@
+{
+  "id": "intake-duplicate",
+  "title": "The same file forwarded twice, under two names",
+  "covers": [
+    "must-2-duplicate",
+    "CHAT2"
+  ],
+  "now": "2026-11-16T08:00:00Z",
+  "companies": [
+    {
+      "key": "a",
+      "name": "Sample Forwarder",
+      "users": [
+        {
+          "key": "owner",
+          "role": "owner",
+          "displayName": "Owner Sample",
+          "channels": [
+            {
+              "kind": "whatsapp",
+              "address": "auto",
+              "verified": true
+            },
+            {
+              "kind": "whatsapp_sim",
+              "address": "sim",
+              "verified": true
+            }
+          ]
+        },
+        {
+          "key": "colleague",
+          "role": "manager",
+          "displayName": "Manager Sample",
+          "channels": [
+            {
+              "kind": "whatsapp",
+              "address": "auto",
+              "verified": true
+            }
+          ]
+        },
+        {
+          "key": "unverified",
+          "role": "documentation",
+          "displayName": "Docs Sample",
+          "channels": [
+            {
+              "kind": "whatsapp",
+              "address": "auto",
+              "verified": false
+            }
+          ]
+        }
+      ],
+      "shipments": [
+        {
+          "reference": "MRS-4443",
+          "owner": "owner",
+          "documents": [],
+          "contacts": [
+            {
+              "party_role": "shipper",
+              "name": "Ningbo Sample Hardware docs desk",
+              "email": "docs@ningbo-sample-hardware.example"
+            }
+          ],
+          "deadlines": [
+            {
+              "kind": "si_cutoff",
+              "dueAt": "2026-11-18T09:00:00Z"
+            }
+          ],
+          "createdAt": "2026-11-08T06:00:00Z"
+        },
+        {
+          "reference": "MRS-4444",
+          "owner": "owner",
+          "documents": [],
+          "contacts": [
+            {
+              "party_role": "shipper",
+              "name": "Ningbo Sample Hardware docs desk",
+              "email": "docs@ningbo-sample-hardware.example"
+            }
+          ],
+          "deadlines": [
+            {
+              "kind": "si_cutoff",
+              "dueAt": "2026-11-18T09:00:00Z"
+            }
+          ],
+          "createdAt": "2026-11-09T06:00:00Z"
+        },
+        {
+          "reference": "MRS-4445",
+          "owner": "owner",
+          "documents": [],
+          "contacts": [
+            {
+              "party_role": "shipper",
+              "name": "Ningbo Sample Hardware docs desk",
+              "email": "docs@ningbo-sample-hardware.example"
+            }
+          ],
+          "deadlines": [
+            {
+              "kind": "si_cutoff",
+              "dueAt": "2026-11-18T09:00:00Z"
+            }
+          ],
+          "createdAt": "2026-11-10T06:00:00Z"
+        },
+        {
+          "reference": "MRS-4446",
+          "owner": "owner",
+          "documents": [],
+          "contacts": [
+            {
+              "party_role": "shipper",
+              "name": "Ningbo Sample Hardware docs desk",
+              "email": "docs@ningbo-sample-hardware.example"
+            }
+          ],
+          "deadlines": [
+            {
+              "kind": "si_cutoff",
+              "dueAt": "2026-11-18T09:00:00Z"
+            }
+          ],
+          "createdAt": "2026-11-11T06:00:00Z"
+        },
+        {
+          "reference": "MRS-4447",
+          "owner": "owner",
+          "documents": [],
+          "contacts": [
+            {
+              "party_role": "shipper",
+              "name": "Ningbo Sample Hardware docs desk",
+              "email": "docs@ningbo-sample-hardware.example"
+            }
+          ],
+          "deadlines": [
+            {
+              "kind": "si_cutoff",
+              "dueAt": "2026-11-18T09:00:00Z"
+            }
+          ],
+          "createdAt": "2026-11-12T06:00:00Z"
+        },
+        {
+          "reference": "MRS-4448",
+          "owner": "owner",
+          "documents": [],
+          "contacts": [
+            {
+              "party_role": "shipper",
+              "name": "Ningbo Sample Hardware docs desk",
+              "email": "docs@ningbo-sample-hardware.example"
+            }
+          ],
+          "deadlines": [
+            {
+              "kind": "si_cutoff",
+              "dueAt": "2026-11-18T09:00:00Z"
+            }
+          ],
+          "createdAt": "2026-11-13T06:00:00Z"
+        }
+      ]
+    }
+  ],
+  "after": {
+    "reconcile": false,
+    "raiseCards": false
+  },
+  "forwards": [
+    {
+      "name": "MRS-4448_packing_list.png",
+      "spec": {
+        "kind": "png",
+        "width": 620,
+        "height": 877,
+        "boxes": [
+          {
+            "bbox": {
+              "x0": 0.08,
+              "y0": 0.06,
+              "x1": 0.5,
+              "y1": 0.1
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "MRS-4448_packing_list_again.png",
+      "spec": {
+        "kind": "png",
+        "width": 620,
+        "height": 877,
+        "boxes": [
+          {
+            "bbox": {
+              "x0": 0.08,
+              "y0": 0.06,
+              "x1": 0.5,
+              "y1": 0.1
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "inbound": [
+    {
+      "id": "copy-1",
+      "from": "owner",
+      "template": "document",
+      "vars": {
+        "caption": "MRS-4448",
+        "filename": "@file:MRS-4448_packing_list.png|filename",
+        "mimeType": "@file:MRS-4448_packing_list.png|mimeType",
+        "sha256": "@file:MRS-4448_packing_list.png|sha256",
+        "mediaId": "@file:MRS-4448_packing_list.png|mediaId"
+      }
+    },
+    {
+      "id": "copy-2",
+      "from": "owner",
+      "template": "document",
+      "vars": {
+        "caption": "MRS-4448",
+        "filename": "@file:MRS-4448_packing_list_again.png|filename",
+        "mimeType": "@file:MRS-4448_packing_list_again.png|mimeType",
+        "sha256": "@file:MRS-4448_packing_list_again.png|sha256",
+        "mediaId": "@file:MRS-4448_packing_list_again.png|mediaId"
+      }
+    }
+  ],
+  "expect": {
+    "seeded": {
+      "openFindings": [],
+      "waitingCards": [],
+      "delivered": 0,
+      "shipments": [
+        "MRS-4443",
+        "MRS-4444",
+        "MRS-4445",
+        "MRS-4446",
+        "MRS-4447",
+        "MRS-4448"
+      ],
+      "documents": {
+        "MRS-4448": 0
+      },
+      "sameBytes": [
+        "MRS-4448_packing_list.png",
+        "MRS-4448_packing_list_again.png"
+      ]
+    },
+    "acceptance": {
+      "after-both": {
+        "documentsOn": {
+          "MRS-4448": 1
+        },
+        "repliesPerFile": "at most one line"
+      }
+    }
+  }
+}

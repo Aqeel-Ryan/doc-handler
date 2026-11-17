@@ -2,13 +2,13 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { apiFetch, errorText } from '@/lib/client';
-import type { DecisionCard } from './types';
+import { handledText, type DecisionCard } from './types';
 
 /**
  * "Not an error": the person's verdict on a card's problems, recorded as a false positive with their reason
  * (it counts towards the rule's calibration). Signed in; the only place this choice is accepted.
  */
-export function NotAnError({ card }: { card: DecisionCard }) {
+export function NotAnError({ card, tz, viewerId = null }: { card: DecisionCard; tz: string; viewerId?: string | null }) {
   const [reason, setReason] = useState('');
   const [state, setState] = useState<'idle' | 'busy' | 'done'>(card.status === 'open' ? 'idle' : 'done');
   const [err, setErr] = useState<string | null>(null);
@@ -36,7 +36,7 @@ export function NotAnError({ card }: { card: DecisionCard }) {
         <form className="ck-card" onSubmit={(e) => void submit(e)}>
           <p>{card.question.split('\n')[0]}</p>
           {state === 'done' ? (
-            <p role="status" style={{ marginBlockStart: 12 }}>{card.status === 'open' ? 'Marked as not an error. The problem is closed.' : 'This decision was already made.'}</p>
+            <p role="status" style={{ marginBlockStart: 12 }}>{card.status === 'open' ? 'Marked as not an error. The problem is closed.' : handledText(card, viewerId, tz)}</p>
           ) : (
             <>
               <label className="ck-field">

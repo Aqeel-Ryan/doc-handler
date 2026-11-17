@@ -1,0 +1,67 @@
+{
+  "object": "whatsapp_business_account",
+  "entry": [
+    {
+      "id": "{{wabaId}}",
+      "changes": [
+        {
+          "field": "messages",
+          "value": {
+            "messaging_product": "whatsapp",
+            "metadata": {
+              "display_phone_number": "{{displayPhoneNumber}}",
+              "phone_number_id": "{{phoneNumberId}}"
+            },
+            "contacts": [
+              {
+                "profile": {
+                  "name": "{{profileName}}"
+                },
+                "wa_id": "{{waId}}"
+              }
+            ],
+            "messages": [
+              {
+                "from": "{{waId}}",
+                "id": "{{wamid1}}",
+                "timestamp": "{{timestamp}}",
+                "type": "document",
+                "document": {
+                  "caption": "{{caption}}",
+                  "filename": "{{filename1}}",
+                  "mime_type": "{{mimeType1}}",
+                  "sha256": "{{sha2561}}",
+                  "id": "{{mediaId1}}"
+                }
+              },
+              {
+                "from": "{{waId}}",
+                "id": "{{wamid2}}",
+                "timestamp": "{{timestamp}}",
+                "type": "document",
+                "document": {
+                  "filename": "{{filename2}}",
+                  "mime_type": "{{mimeType2}}",
+                  "sha256": "{{sha2562}}",
+                  "id": "{{mediaId2}}"
+                }
+              },
+              {
+                "from": "{{waId}}",
+                "id": "{{wamid3}}",
+                "timestamp": "{{timestamp}}",
+                "type": "document",
+                "document": {
+                  "filename": "{{filename3}}",
+                  "mime_type": "{{mimeType3}}",
+                  "sha256": "{{sha2563}}",
+                  "id": "{{mediaId3}}"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

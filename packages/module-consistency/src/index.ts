@@ -24,6 +24,7 @@ export { answerPairing, PairingError } from './extract-v2/pairing.ts';
 export { evaluateV2, DEFAULT_WEIGHT_TOLERANCE } from './extract-v2/checks.ts';
 export { EXTRACTION_SCHEMA_VERSION_V2, v2Spec, extractionJsonSchemaV2, extractionValidatorV2 } from './extract-v2/spec.ts';
 export { decideReplacement, replacementIncomingDocument, refreshReplacementProposal, documentNumberOf, ReplacementError, type ReplacementDecision } from './versions/replace.ts';
+export { previewReplacement, previewReplacementTx, resolvePartyName, shipmentPartyName, afterReplacement, agreementCount, diffVersions, dryRunReplacement, isSensitivePath, isSensitiveChange, type ReplacementPreview, type ReplacementChange, type StillOpen, type PreviewContext } from './versions/preview.ts';
 export { markWrongOnDocument, documentProblems, setHandling, requestDrafts, correctionFor, shipmentContacts, saveShipmentContact, JobError, WRONG_RULE, type RequestDraft, type DocumentProblem } from './review/job.ts';
 export { buildChecklist, documentState, type Checklist, type ChecklistRow, type ChecklistState } from './checklist.ts';
 export { shipmentDocumentLegs } from './extract-v2/doc-legs.ts';

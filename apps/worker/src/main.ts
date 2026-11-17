@@ -3,6 +3,7 @@ import { loadEnv } from '@marsa/db/env';
 import { createDeps, handleJob, markExtractionFailed, purgeDeletedDueEverywhere, requeueWaitingDocuments, type Job } from '@marsa/module-consistency';
 import { BullJobQueue, jsonReaderFromEnv, QUEUE_NAMES, redisConnection } from '@marsa/platform';
 import { googleConfig, mailKey, microsoftConfig, syncAllMailboxes } from '@marsa/mail';
+import { startChatPush } from './chat-push.ts';
 import { accountsEverywhere, compareDueEverywhere, customsEverywhere, mailHooks, operationsEverywhere, transportEverywhere } from './sales.ts';
 
 
@@ -96,8 +97,12 @@ const salesTimer = setInterval(async () => {
 }, salesEvery);
 console.log(`sales automation: reading mail with ${salesReader ? salesReader.id : 'rules (no live model)'}; comparing due jobs every ${salesEvery / 1000}s`);
 
+// The chat's push loop (WhatsApp and the simulator): next card, batch acknowledgements, snapshots. Staff's own chats only.
+const chatPush = selected.includes('extract') ? startChatPush(deps) : null;
+
 const shutdown = async () => {
   clearInterval(salesTimer);
+  chatPush?.stop();
   if (mailTimer) clearInterval(mailTimer);
   if (sweepTimer) clearInterval(sweepTimer);
   if (purgeTimer) clearInterval(purgeTimer);

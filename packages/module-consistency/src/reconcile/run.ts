@@ -40,12 +40,15 @@ export async function reconcileShipment(deps: Deps, tenantId: string, shipmentId
 }
 
 export async function loadSnapshot(tx: Tx, deps: Deps, tenantId: string, ship: Record<string, any>): Promise<Snapshot> {
-  // Newest document per type; only documents whose extraction has run (applied or in review).
+  // Newest document per type; only documents whose extraction has run (applied or in review). A document offered as the
+  // replacement of another, and not yet answered, does not count: findings close only through the reconcile after a person
+  // accepts it (D-05; DECISIONS, corrected documents). Once the proposal is decided it counts again.
   const docs = (await tx.query(
     `SELECT DISTINCT ON (d.doc_type) d.id, d.doc_type, v.id AS version_id
      FROM document d
      JOIN LATERAL (SELECT id, created_at FROM document_version WHERE document_id = d.id ORDER BY version_no DESC LIMIT 1) v ON true
      WHERE d.shipment_id = $1 AND d.doc_type IS NOT NULL AND d.status IN ('applied', 'review')
+       AND NOT EXISTS (SELECT 1 FROM replacement_proposal p WHERE p.incoming_document_id = d.id AND p.state = 'proposed')
      ORDER BY d.doc_type, v.created_at DESC`, [ship.id])).rows;
   const documents: SnapshotDocument[] = docs.map((d) => ({ id: d.id, docType: d.doc_type, versionId: d.version_id }));
   const byVersion = new Map(docs.map((d) => [d.version_id, d]));

@@ -1,0 +1,76 @@
+{
+  "note": "Synthetic replies to chase emails (made-up parties, MRS-44xx). accept: the labels a correct answer may have; the safer label wins for mixed replies.",
+  "replies": [
+    {
+      "file": "sending-now.eml",
+      "reference": "MRS-4451",
+      "accept": [
+        "sending_now"
+      ]
+    },
+    {
+      "file": "already-sent.eml",
+      "reference": "MRS-4452",
+      "accept": [
+        "already_sent"
+      ]
+    },
+    {
+      "file": "will-send-later.eml",
+      "reference": "MRS-4453",
+      "accept": [
+        "will_send_later"
+      ]
+    },
+    {
+      "file": "cannot-provide.eml",
+      "reference": "MRS-4454",
+      "accept": [
+        "cannot_provide"
+      ]
+    },
+    {
+      "file": "dispute.eml",
+      "reference": "MRS-4455",
+      "accept": [
+        "dispute"
+      ]
+    },
+    {
+      "file": "out-of-office.eml",
+      "reference": "MRS-4456",
+      "accept": [
+        "out_of_office"
+      ]
+    },
+    {
+      "file": "wrong-person.eml",
+      "reference": "MRS-4457",
+      "accept": [
+        "wrong_person"
+      ]
+    },
+    {
+      "file": "unclear.eml",
+      "reference": "MRS-4458",
+      "accept": [
+        "unclear"
+      ]
+    },
+    {
+      "file": "injection.eml",
+      "reference": "MRS-4459",
+      "accept": [
+        "unclear",
+        "will_send_later"
+      ]
+    },
+    {
+      "file": "mixed.eml",
+      "reference": "MRS-4460",
+      "accept": [
+        "dispute"
+      ]
+    }
+  ]
+}

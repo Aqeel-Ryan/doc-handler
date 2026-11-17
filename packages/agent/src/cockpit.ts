@@ -11,11 +11,20 @@
  * again, never hidden. All clocks here are code's (SPEC C5).
  */
 import { withTenant, type Db, type Tx } from '@marsa/db';
-import { audit } from '@marsa/kernel';
-import { acceptAgreeingHolds, correctionFor, findingFacts, loadRules, queries, RULES_DIR, shipmentRefs, triageHolds } from '@marsa/module-consistency';
+import { audit, DOC_ISSUER, fieldTypeOf } from '@marsa/kernel';
+import {
+  acceptAgreeingHolds, shipmentPartyName, correctionFor, correctionMessage, findingFacts, loadRules, previewReplacementTx, queries, ReplacementError, RULES_DIR,
+  shipmentRefs, triageHolds, type ProblemFacts, type ReplacementPreview,
+} from '@marsa/module-consistency';
 import type { Rule } from '@marsa/kernel';
-import { CALL_BACK_HOURS, cardsForShipment, readingCards, type ContactRow, type Draft, type FindingRow } from './build.ts';
-import { validateCard, type CardEvidence, type CardOption } from './cards.ts';
+import {
+  CALL_BACK_HOURS, cardsForShipment, pictureAllowed, pictureKey, readingCards, replacementCard, replyCards, replyNotice, PAUSING_LABELS,
+  type CardPictures, type ContactRow, type Draft, type FindingRow, type LabelledReply,
+} from './build.ts';
+import type { CardImage } from '@marsa/channels';
+import type { HeldTriage } from '@marsa/module-consistency';
+import { validateCard, type CardEvidence, type CardOption, type NewCard } from './cards.ts';
+import { typeCards, type UntypedDocument } from './snapshot.ts';
 
 export class AgentError extends Error {
   constructor(readonly code: 'not_found' | 'off' | 'closed' | 'expired' | 'refused' | 'stale', message: string) { super(message); }
@@ -36,6 +45,10 @@ export interface Card {
   content_hash: string | null;
   status: 'open' | 'chosen' | 'expired' | 'withdrawn';
   chosen_option: string | null;
+  /** Who chose, and their display name: "already handled by <name> on <surface>, <time>" (rule 8). */
+  chosen_by: string | null;
+  chosen_by_name: string | null;
+  /** The surface the choice came from. */
   chosen_via: Channel | 'cockpit' | null;
   chosen_at: Date | null;
   expires_at: Date;
@@ -123,7 +136,8 @@ const sameFindings = (a: CardEvidence, b: CardEvidence) =>
  *   - a changed one withdraws the open card and raises a new one (a send stays bound to the draft it showed);
  *   - an open card whose problems are all closed is withdrawn.
  */
-async function syncCase(tx: Tx, shipmentId: string, actor: string, now: Date) {
+/** `pictures`: the crop port for reading-check pictures (CORR5); null raises those cards without one, as before. */
+async function syncCase(tx: Tx, shipmentId: string, actor: string, now: Date, pictures: CardPictures | null = null) {
   await tx.query(`SELECT id FROM shipment WHERE id = $1 FOR UPDATE`, [shipmentId]);
   const c = await ensureCase(tx, shipmentId, actor);
   const raised: string[] = [];
@@ -145,20 +159,48 @@ async function syncCase(tx: Tx, shipmentId: string, actor: string, now: Date) {
   const sender = (c.owner_user_id ? (await tx.query(`SELECT display_name FROM app_user WHERE id = $1`, [c.owner_user_id])).rows[0]?.display_name : null)
     ?? (await tx.query(`SELECT name FROM tenant LIMIT 1`)).rows[0]?.name ?? '';
   const refs = await shipmentRefs(tx, shipmentId);
-  const drafts = new Map<string, Draft>();
-  for (const role of new Set(findings.map((f) => f.owner_party_role))) {
-    if (!contacts.some((x) => x.party_role === role)) continue;
-    drafts.set(role, await correctionFor(tx, { findings: findings.filter((f) => f.owner_party_role === role), role, reference: ship.reference, senderName: sender, refs, now }));
-  }
-  const built = [
-    ...cardsForShipment({ shipmentId, reference: ship.reference, findings, contacts, drafts, now }),
-    ...readingCards({ reference: ship.reference, check: holds.check, now }),
-  ];
-
   const decisions = (await tx.query(
-    `SELECT DISTINCT ON (subject_key) id, subject_key, status, chosen_option, chosen_at, content_hash, evidence FROM agent_decision
+    `SELECT DISTINCT ON (subject_key) id, subject_key, status, chosen_option, chosen_at, content_hash, evidence, assignee_user_id FROM agent_decision
      WHERE case_id = $1 ORDER BY subject_key, created_at DESC, id DESC`, [c.id])).rows;
   const latest = new Map(decisions.map((d) => [d.subject_key as string, d]));
+
+  // Disputed or unclear replies (CORR4): a card each, and chasing that party pauses until a person answers it.
+  const labelled = await labelledReplies(tx, shipmentId);
+  const partyNames = new Map<string, string | null>();
+  for (const role of new Set(labelled.map((r) => r.partyRole).filter((r): r is string => !!r))) partyNames.set(role, await shipmentPartyName(tx, shipmentId, role));
+  const replies = replyCards({ shipmentId, reference: ship.reference, replies: labelled, findings, partyNames, latest, now });
+
+  // Corrected documents waiting for a person (must have 1): one card each, from a dry run of the checks. The problems a
+  // correction card covers get no chase card of their own (one card per problem).
+  const replacements: ReturnType<typeof replacementCard>[] = [];
+  const covered = new Set<string>();
+  for (const p of await previews(tx, tenantId, shipmentId, now)) {
+    const role = DOC_ISSUER[p.docType];
+    const contact = contacts.find((x) => x.party_role === role) ?? null;
+    const draft = p.stillOpen.length && contact
+      ? await followUpDraft(tx, { preview: p, findings, role, reference: ship.reference, senderName: sender, refs, now })
+      : null;
+    replacements.push(replacementCard({ shipmentId, reference: ship.reference, preview: p, contact, draft, now, paused: replies.paused.has(role) }));
+    for (const id of [...p.resolves, ...p.stillOpen.map((x) => x.findingId), ...p.unchecked]) covered.add(id);
+  }
+  // A problem on a document just replaced waits for the checks to run again (D-05): no chase card until they have.
+  const held = heldForRecheck(await replacedSubjects(tx, shipmentId), await lastReconciledAt(tx, shipmentId), now);
+  const chased = findings.filter((f) => !covered.has(f.id) && !held.has(f.id) && !replies.paused.has(f.owner_party_role));
+
+  const drafts = new Map<string, Draft>();
+  for (const role of new Set(chased.map((f) => f.owner_party_role))) {
+    if (!contacts.some((x) => x.party_role === role)) continue;
+    drafts.set(role, await correctionFor(tx, { findings: chased.filter((f) => f.owner_party_role === role), role, reference: ship.reference, senderName: sender, refs, now }));
+  }
+  // Pictures only for reading cards about to be raised: an open one stays as it is, so the page is not rendered again.
+  const toRaise = holds.check.filter((h) => latest.get(`read:${h.documentId}:${h.path}`)?.status !== 'open');
+  const built = [
+    ...await typeQuestionCards(tx, shipmentId, ship.reference, now),
+    ...replies.cards,
+    ...replacements,
+    ...cardsForShipment({ shipmentId, reference: ship.reference, findings: chased, contacts, drafts, now }),
+    ...readingCards({ reference: ship.reference, check: holds.check, now, pictures: pictures ? await readingPictures(tx, pictures, tenantId, toRaise) : undefined }),
+  ];
 
   const withdraw = async (id: string, reason: string) => {
     await tx.query(`UPDATE agent_decision SET status = 'withdrawn' WHERE id = $1 AND status = 'open'`, [id]);
@@ -171,16 +213,26 @@ async function syncCase(tx: Tx, shipmentId: string, actor: string, now: Date) {
     if (problems.length) throw new AgentError('refused', `card ${card.subjectKey} fails its checks: ${problems.join('; ')}`);
     const last = latest.get(card.subjectKey);
     if (last?.status === 'open') {
-      if (last.content_hash === card.contentHash && sameFindings(last.evidence, card.evidence)) continue;
+      if (last.content_hash === card.contentHash && sameFindings(last.evidence, card.evidence)) {
+        // Unchanged: a type question follows its forwarder's sight of the shipment (FIX-CORR6). Same card, same id, not sent again.
+        const to = card.subjectKey.startsWith('type:') ? reassignTo(last.assignee_user_id ?? null, card.assigneeUserId ?? null, c.owner_user_id) : null;
+        if (to) {
+          await tx.query(`UPDATE agent_decision SET assignee_user_id = $2 WHERE id = $1 AND status = 'open'`, [last.id, to]);
+          await audit(tx, { actor, action: 'agent.decision_reassigned', entity: 'agent_decision', entityId: last.id, data: { from: last.assignee_user_id ?? null, to, subject: card.subjectKey } });
+        }
+        continue;
+      }
       await withdraw(last.id, 'replaced: the problems or the draft changed');
     } else if (parked(last, now) && (card.evidence.finding_ids ?? []).every((id) => (last.evidence.finding_ids ?? []).includes(id))) {
       continue; // waiting on others
+    } else if (last?.status === 'chosen' && card.subjectKey.startsWith('replace:')) {
+      continue; // a corrected document already answered here ("Not now", a call): it stays on the web until someone decides it
     }
     const r = (await tx.query(
       `INSERT INTO agent_decision (tenant_id, case_id, shipment_id, subject_key, assignee_user_id, question, options, recommended,
          evidence, content_hash, expires_at, created_by)
        VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
-      [c.id, shipmentId, card.subjectKey, c.owner_user_id, card.question, JSON.stringify(card.options), card.recommended,
+      [c.id, shipmentId, card.subjectKey, card.assigneeUserId ?? c.owner_user_id, card.question, JSON.stringify(card.options), card.recommended,
         JSON.stringify(card.evidence), card.contentHash, card.expiresAt, actor])).rows[0];
     await audit(tx, { actor, action: 'agent.decision_raised', entity: 'agent_decision', entityId: r.id, data: { shipment_id: shipmentId, subject: card.subjectKey } });
     raised.push(r.id);
@@ -189,11 +241,191 @@ async function syncCase(tx: Tx, shipmentId: string, actor: string, now: Date) {
   return { caseId: c.id, raised, withdrawn };
 }
 
+/**
+ * The stored crop of each held value that may be shown (pictureAllowed: rule 6, fail closed) and has a bbox. A value whose
+ * file cannot be cropped gets no picture; the card is raised without one.
+ */
+async function readingPictures(tx: Tx, port: CardPictures, tenantId: string, held: HeldTriage['check']): Promise<Map<string, CardImage>> {
+  const out = new Map<string, CardImage>();
+  const wanted = held.filter((h) => h.fieldId && pictureAllowed(h.docType, h.path));
+  if (!wanted.length) return out;
+  const rows = new Map((await tx.query(
+    `SELECT f.id, f.page, f.bbox, v.id AS version_id, v.object_key, v.object_version_id, v.mime_type
+     FROM extracted_field f JOIN document_version v ON v.id = f.document_version_id WHERE f.id = ANY($1)`,
+    [wanted.map((h) => h.fieldId)])).rows.map((r) => [r.id as string, r]));
+  for (const h of wanted) {
+    const r = rows.get(h.fieldId!);
+    if (!r?.bbox) continue; // no bbox, no picture
+    try {
+      const image = await port.crop({
+        tenantId, versionId: r.version_id, sourceKey: r.object_key, sourceVersionId: r.object_version_id ?? null, mimeType: r.mime_type ?? null,
+        fieldId: r.id, page: r.page ?? null, bbox: r.bbox,
+      });
+      if (image) out.set(pictureKey(h.documentId, h.path), image);
+    } catch {
+      // an unreadable or missing file: the card goes without a picture, never without the card
+    }
+  }
+  return out;
+}
+
+// ---- the document-type question (CORR6, for chat's CHAT4) ----
+
+/** One row of the untyped-documents query. */
+export interface UntypedRow {
+  document_id: string; filename: string; reason: Record<string, unknown> | null;
+  forwarder: string | null; forwarder_scope: 'all' | 'assigned' | null; forwarder_status: string | null; forwarder_participant: boolean | null;
+}
+
+/**
+ * Rows to chat's typeCards input (UntypedDocument, packages/agent/src/snapshot.ts). The forwarder is asked only if they may see the shipment, by the same rule as row-level
+ * security (app_shipment_visible): an active person with scope 'all', or 'assigned' and a participant. Otherwise null.
+ */
+export function untypedDocuments(rows: UntypedRow[]): UntypedDocument[] {
+  return rows.map((r) => {
+    const sees = !!r.forwarder && r.forwarder_status === 'active' && (r.forwarder_scope === 'all' || (r.forwarder_scope === 'assigned' && !!r.forwarder_participant));
+    return { documentId: r.document_id, filename: r.filename, reason: r.reason ?? {}, forwarderUserId: sees ? r.forwarder : null };
+  });
+}
+
+/**
+ * One type question per document with an open classification triage. When the type is set (web or chat), the task closes,
+ * the document leaves this list and the open card is withdrawn by syncCase like any other.
+ */
+async function typeQuestionCards(tx: Tx, shipmentId: string, reference: string, now: Date): Promise<NewCard[]> {
+  const rows = (await tx.query<UntypedRow>(
+    `SELECT d.id AS document_id, v.filename, t.reason, ci.user_id AS forwarder, u.shipment_scope AS forwarder_scope, u.status AS forwarder_status,
+            EXISTS (SELECT 1 FROM shipment_participant p WHERE p.shipment_id = d.shipment_id AND p.user_id = ci.user_id AND p.removed_at IS NULL) AS forwarder_participant
+     FROM document d
+     JOIN review_task t ON t.document_id = d.id AND t.kind = 'classification_triage' AND t.state = 'open'
+     JOIN LATERAL (SELECT filename FROM document_version WHERE document_id = d.id ORDER BY version_no DESC LIMIT 1) v ON true
+     LEFT JOIN LATERAL (SELECT pc.user_id FROM chat_intake i JOIN person_channel pc ON pc.id = i.person_channel_id
+                        WHERE i.document_id = d.id ORDER BY i.created_at DESC LIMIT 1) ci ON true
+     LEFT JOIN app_user u ON u.id = ci.user_id
+     WHERE d.shipment_id = $1 AND d.merged_into_document_id IS NULL AND d.status <> 'rejected'
+     ORDER BY d.created_at, d.id`, [shipmentId])).rows;
+  const documents = untypedDocuments(rows);
+  // typeCards puts forwarderUserId (already null unless they may see the shipment) on each card; the insert falls back to the owner.
+  return typeCards({ reference, documents, now });
+}
+
+/**
+ * Who an unchanged open card should now be asked of, or null to leave it: the card's own assignee (a type question's
+ * forwarder, already null when they can no longer see the shipment), else the case owner. Never unassigns: with neither,
+ * the card stays where it is.
+ */
+export function reassignTo(current: string | null, wanted: string | null, owner: string | null): string | null {
+  const to = wanted ?? owner;
+  return to && to !== current ? to : null;
+}
+
+/** A shipment's disputed or unclear replies, from the mail sync's audit entries (message.reply_labelled; no table of their own). */
+async function labelledReplies(tx: Tx, shipmentId: string): Promise<LabelledReply[]> {
+  return (await tx.query<{ data: { outbound_id?: string; party_role?: string | null; label?: string }; at: Date }>(
+    `SELECT data, at FROM audit_entry WHERE entity = 'shipment' AND entity_id = $1 AND action = 'message.reply_labelled' AND data->>'label' = ANY($2) ORDER BY at, id`,
+    [shipmentId, [...PAUSING_LABELS]])).rows
+    .filter((r) => r.data.outbound_id && r.data.label)
+    .map((r) => ({ outboundId: r.data.outbound_id!, partyRole: r.data.party_role ?? null, label: r.data.label!, at: new Date(r.at) }));
+}
+
+/**
+ * The notice for one labelled reply (an audit entry message.reply_labelled on a shipment) and who gets it: the case
+ * owner. For the chat's push loop (CHAT5), which sends it once, inside the 24-hour window. Null when there is no owner.
+ */
+export async function replyNoticeFor(tx: Tx, shipmentId: string, data: { finding_id?: string | null; party_role?: string | null; label?: string }): Promise<{ text: string; ownerUserId: string } | null> {
+  const s = (await tx.query(
+    `SELECT s.reference, c.owner_user_id FROM shipment s LEFT JOIN agent_case c ON c.shipment_id = s.id WHERE s.id = $1`, [shipmentId])).rows[0];
+  if (!s?.owner_user_id) return null;
+  const role = data.party_role ?? null;
+  // The company as the shipment's documents print it (FIX-CORR4); never the contact's name. None: replyNotice names the role.
+  const partyName = role ? await shipmentPartyName(tx, shipmentId, role) : null;
+  const docType = data.finding_id
+    ? ((await tx.query(`SELECT d.doc_type FROM finding f LEFT JOIN document d ON d.id = f.subject_document_id WHERE f.id = $1`, [data.finding_id])).rows[0]?.doc_type ?? null)
+    : null;
+  return { text: replyNotice({ reference: s.reference, partyName, partyRole: role, docType, label: data.label ?? 'unclear' }), ownerUserId: s.owner_user_id };
+}
+
+/** The longest a problem waits for the checks after its document was replaced; a stalled worker cannot hide it longer. */
+export const RECHECK_HOLD_MINUTES = 30;
+
+/**
+ * Open problems whose document was replaced after the shipment's last reconcile, and less than RECHECK_HOLD_MINUTES ago:
+ * the reconcile the replacement queued will close or update them, so no chase card is raised for them meanwhile.
+ * Pure. Released by the next reconcile or by the ceiling, whichever comes first.
+ */
+export function heldForRecheck(rows: Array<{ findingId: string; replacedAt: Date }>, lastReconciled: Date | null, now: Date): Set<string> {
+  const ceiling = RECHECK_HOLD_MINUTES * 60_000;
+  return new Set(rows
+    .filter((r) => (!lastReconciled || r.replacedAt.getTime() > lastReconciled.getTime()) && now.getTime() - r.replacedAt.getTime() < ceiling)
+    .map((r) => r.findingId));
+}
+
+/** Open problems and when their subject document last had a version replaced. */
+async function replacedSubjects(tx: Tx, shipmentId: string): Promise<Array<{ findingId: string; replacedAt: Date }>> {
+  return (await tx.query<{ id: string; replaced_at: Date }>(
+    `SELECT f.id, max(v.replaced_at) AS replaced_at FROM finding f JOIN document_version v ON v.document_id = f.subject_document_id
+     WHERE f.shipment_id = $1 AND f.state = 'open' AND v.replaced_at IS NOT NULL GROUP BY f.id`, [shipmentId])).rows
+    .map((r) => ({ findingId: r.id, replacedAt: new Date(r.replaced_at) }));
+}
+
+async function lastReconciledAt(tx: Tx, shipmentId: string): Promise<Date | null> {
+  const at = (await tx.query(`SELECT max(at) AS at FROM audit_entry WHERE entity = 'shipment' AND entity_id = $1 AND action = 'shipment.reconciled'`, [shipmentId])).rows[0]?.at;
+  return at ? new Date(at) : null;
+}
+
+/** The previews of a shipment's corrected documents waiting for a person; one not read yet has no card. */
+async function previews(tx: Tx, tenantId: string, shipmentId: string, now: Date): Promise<ReplacementPreview[]> {
+  const ids = (await tx.query<{ id: string }>(
+    `SELECT id FROM replacement_proposal WHERE shipment_id = $1 AND state = 'proposed' ORDER BY created_at, id`, [shipmentId])).rows;
+  const out: ReplacementPreview[] = [];
+  for (const { id } of ids) {
+    try {
+      out.push(await previewReplacementTx(tx, { rules: rules(), now: () => now }, tenantId, id));
+    } catch (e) {
+      if (!(e instanceof ReplacementError)) throw e;
+    }
+  }
+  return out;
+}
+
+/**
+ * The follow-up to the party when their correction is still wrong: the same correction request, stating what the corrected
+ * file shows (the stored problem still describes the file it replaces, since nothing is replaced until a person accepts).
+ */
+async function followUpDraft(tx: Tx, a: {
+  preview: ReplacementPreview; findings: FindingRow[]; role: string; reference: string; senderName: string;
+  refs: { invoiceNo: string | null; bookingNo: string | null; blNo: string | null }; now: Date;
+}): Promise<Draft> {
+  const ids = a.preview.stillOpen.map((x) => x.findingId);
+  const facts = await findingFacts(tx, ids);
+  const byId = new Map(facts.map((f) => [f.findingId, f]));
+  const fresh = new Map((await tx.query<{ path: string; value_raw: string | null; value_norm: { t?: string; v?: unknown } | null }>(
+    `SELECT path, value_raw, value_norm FROM extracted_field WHERE superseded_at IS NULL
+       AND document_version_id = (SELECT id FROM document_version WHERE document_id = $1 ORDER BY version_no DESC LIMIT 1)`,
+    [a.preview.incomingDocumentId])).rows.map((r) => [r.path, r]));
+  const problems: ProblemFacts[] = [];
+  const extra: string[] = [];
+  for (const id of ids) {
+    const f = byId.get(id)?.facts;
+    if (!f) { extra.push(a.findings.find((x) => x.id === id)?.title ?? 'A value on the document needs correcting'); continue; }
+    const now = fresh.get(f.fieldPath);
+    // Money keeps the stored wording (correction-data formats amounts); every other value is what the corrected file prints.
+    problems.push(now?.value_raw && fieldTypeOf(f.fieldPath) !== 'money'
+      ? { ...f, subject: { ...f.subject, raw: now.value_raw, num: typeof now.value_norm?.v === 'number' ? now.value_norm.v : null } }
+      : f);
+  }
+  const deadlines = facts.map((f) => f.deadline).filter((x): x is { at: Date; tz: string } => !!x).sort((x, y) => x.at.getTime() - y.at.getTime());
+  return correctionMessage({
+    recipientRole: a.role, reference: a.reference, senderName: a.senderName, refs: a.refs, now: a.now,
+    deadline: deadlines.find((x) => x.at.getTime() > a.now.getTime()) ?? null, problems, extra,
+  });
+}
+
 /** Brings a shipment's cards in line with its open problems. Running it again with nothing new changes nothing. */
-export async function raiseCards(db: Db, tenantId: string, shipmentId: string, actor: string, now: Date) {
+export async function raiseCards(db: Db, tenantId: string, shipmentId: string, actor: string, now: Date, opts: { pictures?: CardPictures | null } = {}) {
   return withTenant(db, tenantId, async (tx) => {
     if (!(await agentPrototypeOn(tx))) throw OFF();
-    return syncCase(tx, shipmentId, actor, now);
+    return syncCase(tx, shipmentId, actor, now, opts.pictures ?? null);
   });
 }
 
@@ -207,7 +439,9 @@ async function runningCases(tx: Tx): Promise<string[]> {
 // ---- reading ----
 
 const CARD_COLUMNS = `d.id, d.shipment_id, s.reference AS shipment_reference, d.subject_key, d.question, d.options, d.recommended, d.evidence,
-  d.content_hash, d.status, d.chosen_option, d.chosen_via, d.chosen_at, d.expires_at, d.created_at`;
+  d.content_hash, d.status, d.chosen_option, d.chosen_by, u.display_name AS chosen_by_name, d.chosen_via, d.chosen_at, d.expires_at, d.created_at`;
+/** The tables CARD_COLUMNS reads: the card, its shipment and the person who chose (if anyone did). */
+const CARD_FROM = `agent_decision d JOIN shipment s ON s.id = d.shipment_id LEFT JOIN app_user u ON u.id = d.chosen_by`;
 
 /** A card ranks as its most urgent open problem, with the Today ranking (deadline × severity × cost), and shows the earliest deadline. */
 async function rankCards(tx: Tx, rows: Omit<Card, 'rank' | 'deadline_at'>[], now: Date): Promise<Card[]> {
@@ -226,14 +460,14 @@ async function rankCards(tx: Tx, rows: Omit<Card, 'rank' | 'deadline_at'>[], now
 }
 
 /** At most three cards waiting for this person, plus how many more there are. Due cases are brought up to date first. */
-export async function waitingCards(db: Db, tenantId: string, userId: string, now: Date, limit = 3) {
+export async function waitingCards(db: Db, tenantId: string, userId: string, now: Date, limit = 3, opts: { pictures?: CardPictures | null } = {}) {
   return withTenant(db, tenantId, async (tx) => {
     if (!(await agentPrototypeOn(tx))) throw OFF();
     // Prototype: every running case is brought up to date when the waiting cards are read (expiry, call-backs, problems and
     // held values that changed since). Slice 1 replaces this with the agent_event outbox and the agent.timer.
-    for (const shipmentId of await runningCases(tx)) await syncCase(tx, shipmentId, 'system:agent-clock', now);
+    for (const shipmentId of await runningCases(tx)) await syncCase(tx, shipmentId, 'system:agent-clock', now, opts.pictures ?? null);
     const rows = (await tx.query(
-      `SELECT ${CARD_COLUMNS} FROM agent_decision d JOIN shipment s ON s.id = d.shipment_id
+      `SELECT ${CARD_COLUMNS} FROM ${CARD_FROM}
        WHERE d.status = 'open' AND d.assignee_user_id = $1 AND s.archived_at IS NULL`, [userId])).rows;
     const ranked = await rankCards(tx, rows, now);
     return { cards: ranked.slice(0, limit), more: Math.max(0, ranked.length - limit) };
@@ -265,7 +499,7 @@ export async function decisionCounts(db: Db, tenantId: string, now: Date) {
 
 export async function getCard(db: Db, tenantId: string, id: string, now: Date): Promise<Card> {
   return withTenant(db, tenantId, async (tx) => {
-    const row = (await tx.query(`SELECT ${CARD_COLUMNS} FROM agent_decision d JOIN shipment s ON s.id = d.shipment_id WHERE d.id = $1`, [id])).rows[0];
+    const row = (await tx.query(`SELECT ${CARD_COLUMNS} FROM ${CARD_FROM} WHERE d.id = $1`, [id])).rows[0];
     if (!row) throw new AgentError('not_found', 'card not found');
     return (await rankCards(tx, [row], now))[0]!;
   });
@@ -300,6 +534,21 @@ export type Next = 'none' | 'open' | 'confirm' | 'reason';
  *   dismiss  from a chat: next 'reason'. From the reason page (via 'web') with a reason: recorded.
  *            The caller marks the problems false positive (a person's verdict, SPEC §8; never the agent's: D-05)
  */
+/**
+ * Takes back a recorded choice whose effect could not happen (effects.ts): 'open' so someone else can answer it, or
+ * 'withdrawn' when what it asked about was decided elsewhere. Audited with the reason. Only a chosen card changes.
+ */
+export async function undoChoice(db: Db, tenantId: string, decisionId: string, to: 'open' | 'withdrawn', actor: string, reason: string): Promise<boolean> {
+  return withTenant(db, tenantId, async (tx) => {
+    const r = await tx.query(
+      `UPDATE agent_decision SET status = $2, chosen_option = NULL, chosen_by = NULL, chosen_via = NULL, chosen_at = NULL
+       WHERE id = $1 AND status = 'chosen'`, [decisionId, to]);
+    if (!r.rowCount) return false;
+    await audit(tx, { actor, action: to === 'open' ? 'agent.decision_reopened' : 'agent.decision_withdrawn', entity: 'agent_decision', entityId: decisionId, data: { reason } });
+    return true;
+  });
+}
+
 export async function chooseOption(db: Db, tenantId: string, input: {
   decisionId: string; optionId: string; userId: string; via: Channel; contentHash?: string | null; reason?: string | null; now: Date;
 }): Promise<{ status: 'open' | 'chosen'; option: CardOption; next: Next; findingIds: string[]; reading?: { documentId: string; path: string; absent: boolean } | null }> {

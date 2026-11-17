@@ -3,6 +3,9 @@
  * Pure: no database. Every card passes validateCard before it is stored.
  */
 
+import type { CardImage } from '@marsa/channels';
+import { DOC_TYPES } from '@marsa/kernel';
+
 /** A WhatsApp reply button holds 20 characters (Cloud API interactive reply buttons). */
 export const OPTION_LABEL_MAX = 20;
 /** "What happened, in two lines or fewer." */
@@ -16,8 +19,13 @@ export const QUESTION_LINE_MAX = 160;
  *   record   records the choice ("I'll call them": the problem waits on others)
  *   dismiss  "Not an error": opens the signed-in page that records a false positive with a reason
  *   confirm  "Reading is right": the person confirms a held reading as printed (the same step as Review)
+ *   set_type a document-type answer: the option's doc_type becomes the document's type (the same step as the web's
+ *            POST documents/:id/type, finding.resolve), which closes its classification triage
+ *   accept   "Accept": the corrected document replaces the one in its slot (the proposal in evidence.proposal_id); the
+ *            problem closes only through the reconcile that follows (D-05). Offered only for 1 or 2 changed values,
+ *            none of them a name, an address or bank details, when the dry run closes a problem and judges every other
  */
-export type OptionKind = 'send' | 'open' | 'record' | 'dismiss' | 'confirm';
+export type OptionKind = 'send' | 'open' | 'record' | 'dismiss' | 'confirm' | 'accept' | 'set_type';
 
 export interface CardOption {
   id: string;
@@ -25,6 +33,8 @@ export interface CardOption {
   kind: OptionKind;
   /** For kind open: the page to open, relative to the web app. */
   href?: string;
+  /** For kind set_type: the document type this answer sets (one of DOC_TYPES). */
+  doc_type?: string;
 }
 
 export interface CardEvidence {
@@ -37,6 +47,14 @@ export interface CardEvidence {
   field_path?: string;
   hold_reasons?: string[];
   draft?: { to: string; to_name: string | null; subject: string; body: string };
+  /** A corrected document: the replacement proposal the card is about (Accept answers it). */
+  proposal_id?: string;
+  /** A reading check: the document's type, and the stored crop of the printed value shown as the card's picture (CORR5). */
+  doc_type?: string;
+  image?: CardImage;
+  /** A labelled reply (CORR4): the chase it answers and its label from the closed set. */
+  outbound_id?: string;
+  reply_label?: string;
 }
 
 export interface NewCard {
@@ -47,6 +65,8 @@ export interface NewCard {
   evidence: CardEvidence;
   contentHash: string | null;
   expiresAt: Date;
+  /** Who is asked; null or absent: the case owner (a type question goes to the person who forwarded the file). */
+  assigneeUserId?: string | null;
 }
 
 // WORDING.md rule 2 and 4: describe the document, never the software; internal words stay out.
@@ -96,6 +116,13 @@ export function validateCard(c: NewCard): string[] {
   const sends = c.options.filter((o) => o.kind === 'send');
   if (sends.length && !c.contentHash) out.push('a send option needs the draft content hash');
   if (sends.length && !c.evidence.draft) out.push('a send option needs the draft');
+  if (c.options.some((o) => o.kind === 'accept') && !c.evidence.proposal_id) out.push('an accept option needs the replacement proposal');
+  const types = new Set<string>();
+  for (const o of c.options.filter((x) => x.kind === 'set_type')) {
+    if (!o.doc_type || !(DOC_TYPES as readonly string[]).includes(o.doc_type)) out.push(`option ${o.id} sets no valid document type`);
+    else if (types.has(o.doc_type)) out.push(`two options set ${o.doc_type}`);
+    else types.add(o.doc_type);
+  }
   return out;
 }
 

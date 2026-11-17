@@ -145,6 +145,12 @@ importers:
       '@marsa/access':
         specifier: workspace:^
         version: link:../../packages/access
+      '@marsa/agent':
+        specifier: workspace:*
+        version: link:../../packages/agent
+      '@marsa/channels':
+        specifier: workspace:*
+        version: link:../../packages/channels
       '@marsa/db':
         specifier: workspace:*
         version: link:../../packages/db
@@ -396,6 +402,9 @@ importers:
       '@marsa/agent':
         specifier: workspace:*
         version: link:../../packages/agent
+      '@marsa/channels':
+        specifier: workspace:*
+        version: link:../../packages/channels
       '@marsa/db':
         specifier: workspace:*
         version: link:../../packages/db

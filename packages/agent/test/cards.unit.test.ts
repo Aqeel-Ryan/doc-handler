@@ -157,11 +157,21 @@ describe('"check this reading" cards (D-43)', () => {
   it('a reading that disagrees quotes both values as printed, says why it was held, and passes the card checks', () => {
     const [c] = readingCards({
       reference: 'MRS-4468', now,
-      check: [{ ...base, path: 'parties.consignee_name', raw: 'Gulf Metals FZE', reasons: ['model: likely', 'second read: not found'], why: 'disagrees', ruleId: 'R1.consignee_name', detail: { agreed: 'Hamburg Stahlhandel GmbH' } }],
+      check: [{ ...base, docType: 'packing_list', path: 'cargo.gross_weight_kg', raw: '27,240.00 KGS', reasons: ['model: likely', 'second read: not found'], why: 'disagrees', ruleId: 'R6.gross_weight', detail: { agreed: '27,800.00 KGS' } }],
     });
-    expect(c!.question).toBe('MRS-4468 · Check the quotation consignee: it reads “Gulf Metals FZE”; the other documents show “Hamburg Stahlhandel GmbH”.\nA second reading did not find it on the document.');
+    expect(c!.question).toBe('MRS-4468 · Check the packing list gross weight: it reads “27,240.00 KGS”; the other documents show “27,800.00 KGS”.\nA second reading did not find it on the document.');
     expect(c!.options.map((o) => o.label)).toEqual(['Reading is right', 'Not on document', 'Open document']);
     expect(c!.recommended).toBe('absent');
+    expect(validateCard(c!)).toEqual([]);
+  });
+
+  it('a field outside the picture allowlist (FIX-CORR7): a name, or anything on a quotation, goes to the web with no value', () => {
+    const [c] = readingCards({
+      reference: 'MRS-4468', now,
+      check: [{ ...base, path: 'parties.consignee_name', raw: 'Gulf Metals FZE', reasons: ['model: likely', 'second read: not found'], why: 'disagrees', ruleId: 'R1.consignee_name', detail: { agreed: 'Hamburg Stahlhandel GmbH' } }],
+    });
+    expect(c!.question).toBe('MRS-4468 · The consignee on the quotation needs a check on the web.');
+    expect(c!.options.map((o) => o.label)).toEqual(['Open document', 'Not now']);
     expect(validateCard(c!)).toEqual([]);
   });
 
