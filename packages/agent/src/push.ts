@@ -46,8 +46,8 @@ export function pushDecision(s: { done: boolean; ready: boolean; window: boolean
   return 'send';
 }
 
-/** Free-form messages: the simulator has no window; WhatsApp allows them within 24 hours of the person's last message. */
-export const windowOpen = (ch: Pick<PersonChannelRow, 'kind' | 'last_inbound_at'>, now: Date) => ch.kind === 'whatsapp_sim' || insideWindow(ch.last_inbound_at, now);
+/** Free-form messages: only WhatsApp holds them to 24 hours after the person's last message. The simulator and Telegram have no window. */
+export const windowOpen = (ch: Pick<PersonChannelRow, 'kind' | 'last_inbound_at'>, now: Date) => ch.kind !== 'whatsapp' || insideWindow(ch.last_inbound_at, now);
 
 export interface ReadDoc { documentId: string; docType: string | null; filename: string; mimeType: string | null; status: string; noText: boolean }
 

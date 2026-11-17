@@ -1,0 +1,269 @@
+{
+  "label": "structure customs_declaration",
+  "recordedAt": "2026-11-17T05:03:14.483Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.document_no": {
+        "value": "EX-2026-4468-01",
+        "block_ids": [
+          "b12"
+        ],
+        "confidence": "likely"
+      },
+      "refs.bl_no": {
+        "value": "GLS4468HBL01",
+        "block_ids": [
+          "b84"
+        ],
+        "confidence": "likely"
+      },
+      "refs.invoice_no": {
+        "value": "INV-44682",
+        "block_ids": [
+          "b81"
+        ],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "unsure"
+      },
+      "parties.consignee_name": {
+        "value": "Gulf Metals FZE",
+        "block_ids": [
+          "b32",
+          "b33",
+          "b34"
+        ],
+        "confidence": "likely"
+      },
+      "parties.consignee_cr_no": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "unsure"
+      },
+      "routing.pol": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "unsure"
+      },
+      "routing.pod": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "unsure"
+      },
+      "routing.place_of_delivery": {
+        "value": "Hamburg",
+        "block_ids": [
+          "b47"
+        ],
+        "confidence": "likely"
+      },
+      "commercial.country_of_origin": {
+        "value": "United Arab Emirates",
+        "block_ids": [
+          "b41",
+          "b42",
+          "b43"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.hs_codes": [
+        {
+          "value": "7219.34.00.00.00",
+          "block_ids": [
+            "b52"
+          ],
+          "confidence": "certain"
+        }
+      ],
+      "cargo.goods_description": {
+        "value": "Stainless steel coils, cold rolled, grade 304",
+        "block_ids": [
+          "b55",
+          "b56",
+          "b57",
+          "b58",
+          "b59",
+          "b60",
+          "b61"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "84 Coils",
+        "block_ids": [
+          "b65",
+          "b66"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "Coils",
+        "block_ids": [
+          "b66"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "24,680.00 kg",
+        "block_ids": [
+          "b69"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.net_weight_kg": {
+        "value": "24,380.00 kg",
+        "block_ids": [
+          "b72"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.containers": [
+        {
+          "number": {
+            "value": "HLXU2804416",
+            "block_ids": [
+              "b92"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "unsure"
+          },
+          "size_type": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "unsure"
+          }
+        },
+        {
+          "number": {
+            "value": "HLBU3910272",
+            "block_ids": [
+              "b94"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "unsure"
+          },
+          "size_type": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "unsure"
+          }
+        }
+      ],
+      "commercial.currency": {
+        "value": "EUR",
+        "block_ids": [
+          "b75"
+        ],
+        "confidence": "certain"
+      },
+      "commercial.total_amount": {
+        "value": "183,120.00",
+        "block_ids": [
+          "b76"
+        ],
+        "confidence": "likely"
+      },
+      "other_details": [
+        {
+          "label": "Declaration type",
+          "value": "Export",
+          "block_ids": [
+            "b17"
+          ]
+        },
+        {
+          "label": "Declarant / broker",
+          "value": "Gulf Line Shipping LLC",
+          "block_ids": [
+            "b21",
+            "b22",
+            "b23",
+            "b24"
+          ]
+        },
+        {
+          "label": "Agent code",
+          "value": "44718",
+          "block_ids": [
+            "b28"
+          ]
+        },
+        {
+          "label": "Business code",
+          "value": "BC-4468-DXB",
+          "block_ids": [
+            "b37"
+          ]
+        },
+        {
+          "label": "Incoterm",
+          "value": "CIF",
+          "block_ids": [
+            "b78"
+          ]
+        },
+        {
+          "label": "Vessel / voyage",
+          "value": "AL JASRAH 0241E",
+          "block_ids": [
+            "b88",
+            "b89",
+            "b90"
+          ]
+        },
+        {
+          "label": "Invoice value",
+          "value": "EUR 183,120.00",
+          "block_ids": [
+            "b75",
+            "b76"
+          ]
+        },
+        {
+          "label": "Attached documents",
+          "value": "commercial invoice, packing list, bill of lading, certificate of origin",
+          "block_ids": [
+            "b95",
+            "b96",
+            "b97",
+            "b98",
+            "b99",
+            "b100",
+            "b101",
+            "b102",
+            "b103",
+            "b104",
+            "b105"
+          ]
+        },
+        {
+          "label": "Notice",
+          "value": "Data sheet only — not a filed declaration. Filing is performed by the licensed broker under their own credentials.",
+          "block_ids": [
+            "b106"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 5530,
+      "outputTokens": 2296
+    }
+  }
+}

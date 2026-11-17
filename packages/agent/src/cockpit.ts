@@ -31,7 +31,7 @@ export class AgentError extends Error {
 }
 
 /** Where a choice is made. 'cockpit' stays readable on old rows (the page was dropped, D-45); nothing writes it now. */
-export type Channel = 'whatsapp_sim' | 'whatsapp' | 'web';
+export type Channel = 'whatsapp_sim' | 'whatsapp' | 'telegram' | 'web';
 
 export interface Card {
   id: string;

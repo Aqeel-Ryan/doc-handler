@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 /**
  * Gate (WHATSAPP-PLAN, hard gates): no message to an outside party is sent from the chat. Proven structurally: nothing
  * reachable by imports from a chat entry point (the agent and channel packages, the worker's push loop, the WhatsApp
- * webhook and the agent routes) reaches the Send route, the outgoing-message writer or the mail send door, calls a
+ * webhook and the agent routes, and Telegram's poll loop in the worker) reaches the Send route, the outgoing-message writer or the mail send door, calls a
  * provider's send, or writes outbound_message. Follows @marsa/agent and @marsa/channels too. The worker is an entry
  * point, so the push loop (CHAT5) is covered as soon as the worker imports the chat.
  */
@@ -63,6 +63,7 @@ const ENTRIES = [
   'packages/channels/src/index.ts',
   'apps/worker/src/main.ts',
   'apps/worker/src/chat-push.ts',
+  'apps/worker/src/telegram-poll.ts',
   'apps/api/src/modules/whatsapp/whatsapp.controller.ts',
   'apps/api/src/modules/agent/agent.controller.ts',
 ];
@@ -92,6 +93,13 @@ describe('no chat path can send to an outside party', () => {
     const files = [...reachable('apps/worker/src/main.ts')].map(rel);
     expect(files).toContain('apps/worker/src/chat-push.ts');
     expect(files).toContain('packages/agent/src/push.ts');
+    expect(files).toContain('packages/agent/src/chat.ts');
+  });
+
+  it("the worker reaches Telegram's poll loop and the chat it feeds, so the checks above cover it (TELEGRAM T6)", () => {
+    const files = [...reachable('apps/worker/src/main.ts')].map(rel);
+    expect(files).toContain('apps/worker/src/telegram-poll.ts');
+    expect(files).toContain('packages/channels/src/telegram-bot.ts');
     expect(files).toContain('packages/agent/src/chat.ts');
   });
 });

@@ -1,0 +1,25 @@
+{
+  "update_id": 14,
+  "message": {
+    "message_id": 33,
+    "from": {
+      "id": 555000111,
+      "is_bot": false,
+      "first_name": "Owner",
+      "language_code": "en"
+    },
+    "chat": {
+      "id": 555000111,
+      "first_name": "Owner",
+      "type": "private"
+    },
+    "date": 1794816000,
+    "voice": {
+      "duration": 3,
+      "mime_type": "audio/ogg",
+      "file_id": "AwACvoice",
+      "file_unique_id": "AgADvoice",
+      "file_size": 8000
+    }
+  }
+}

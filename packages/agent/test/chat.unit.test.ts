@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { InboundContent, OutboundMessage } from '@marsa/channels';
 import { wordingProblems } from '../src/cards.ts';
 import {
-  AMBIGUOUS, HELP, NONE_WAITING, NOT_ON_CARD, VOICE, awaitingIds, buttonId, handledText, movedText, nextCard, resolveReply, type SentCard,
+  AMBIGUOUS, HELP, NONE_WAITING, NOT_ON_CARD, VOICE, awaitingIds, buttonId, handledText, movedText, nextCard, resolveReply, viaFor, type SentCard,
 } from '../src/chat.ts';
 
 // CHAT1: one card at a time per channel, a reply answers the card it quotes, a bare number only with one card waiting.
@@ -128,6 +128,14 @@ describe('a card already handled (rule 8)', () => {
       .toBe('MRS-4448: already handled by Sara Ahmed on WhatsApp, 16 Nov 2026, 14:05.');
     expect(handledText(card({ chosen_via: 'whatsapp_sim' }), { name: 'Sara Ahmed', self: true }, null))
       .toBe('MRS-4448: already handled by you on WhatsApp, 16 Nov 2026, 14:05.');
+  });
+
+  it('a Telegram tap is recorded as telegram, and every kind maps to itself', () => {
+    expect(viaFor({ kind: 'telegram' })).toBe('telegram');
+    expect(viaFor({ kind: 'whatsapp' })).toBe('whatsapp');
+    expect(viaFor({ kind: 'whatsapp_sim' })).toBe('whatsapp_sim');
+    expect(handledText(card({ chosen_via: 'telegram' }), { name: 'Sara Ahmed', self: false }, 'Asia/Qatar'))
+      .toBe('MRS-4448: already handled by Sara Ahmed on Telegram, 16 Nov 2026, 14:05.');
   });
 
   it('uses the person’s own time zone, and Qatar time when it is unknown', () => {

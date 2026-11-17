@@ -4,6 +4,8 @@ tags: [marsa/setup, marsa/agent]
 ---
 # Setting up WhatsApp on your own phone
 
+> **Status (17 Nov 2026): WhatsApp is at a dead end for now.** The code is implemented and tested in the simulator, but we have no approval to set up the WhatsApp webhook, so the bot cannot receive messages from a real phone. **Telegram is working** and is the live chat channel ([[docs/TELEGRAM-SETUP]]). Nothing below can be run on a phone until the approval comes through.
+
 MARSA's chat runs on Meta's WhatsApp Cloud API with Meta's free **test number**. Your personal WhatsApp stays as it is: the bot is a new contact you chat with. Until the steps below are done, the webhook (`/webhooks/whatsapp`) answers 404 and only the development simulator (`/sim/whatsapp`) works.
 
 The test number is free. It can message up to 5 phone numbers that you verify, and only within 24 hours of that person's last message (outside that window only a pre-approved template can go out).

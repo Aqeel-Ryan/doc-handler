@@ -45,7 +45,7 @@ export interface Kit {
 export interface SeededDoc { documentId: string; versionId: string; fieldIds: Record<string, string>; objectKey: string | null }
 export interface SeededCompany {
   tenantId: string;
-  users: Record<string, { id: string; email: string; displayName: string; addresses: Partial<Record<'whatsapp' | 'whatsapp_sim', string>> }>;
+  users: Record<string, { id: string; email: string; displayName: string; addresses: Partial<Record<'whatsapp' | 'whatsapp_sim' | 'telegram', string>> }>;
   shipments: Record<string, { id: string; docs: Record<string, SeededDoc> }>;
   corrections: Record<string, { documentId: string; targetDocumentId: string; proposalId: string | null }>;
   /** Cards waiting for each user right after seeding, by alias (subject key with document keys). */
@@ -95,6 +95,12 @@ function aliasFor(subjectKey: string, docs: Map<string, string>): string {
 export interface SeedOptions {
   /** The reading-check crop port (storedCrops from @marsa/platform), given the seed's object store: cards are raised with pictures. */
   pictures?: (store: ReturnType<typeof makeDeps>['store']) => unknown;
+  /**
+   * Which channel the people's phones are: 'whatsapp' (default), or 'telegram', which seeds every WhatsApp channel of the
+   * case as a Telegram account (its address the number's digits, like a Telegram user id) and every delivered card under
+   * a Telegram provider id (<chat id>:<message id>).
+   */
+  channel?: 'whatsapp' | 'telegram';
 }
 
 export async function seedCase(db: Db, kit: Kit, id: string, opts: SeedOptions = {}): Promise<Seeded> {
@@ -104,6 +110,9 @@ export async function seedCase(db: Db, kit: Kit, id: string, opts: SeedOptions =
   // Filing a file queues reading; these cases hold documents already read, so jobs are recorded, never run.
   deps.queue.handler = async (job) => { deps.jobs.push(job.type); };
   const pictures = opts.pictures ? opts.pictures(deps.store) : null;
+  const tg = opts.channel === 'telegram';
+  /** A case's channel kind on this run: its WhatsApp channels are Telegram ones on a Telegram run. */
+  const kindOf = <K extends string>(k: K): K | 'telegram' => (tg && k === 'whatsapp' ? 'telegram' : k);
   const companies: Record<string, SeededCompany> = {};
   const docKeyById = new Map<string, string>();
   const alias = (k: string) => aliasFor(k, docKeyById);
@@ -177,9 +186,11 @@ export async function seedCase(db: Db, kit: Kit, id: string, opts: SeedOptions =
       }, ACTOR));
       const addresses: SeededCompany['users'][string]['addresses'] = {};
       for (const ch of u.channels) {
-        const address = ch.kind === 'whatsapp_sim' ? `sim:${userId}` : ch.address === 'auto' ? fixtureNumber(tenantId, u.key) : ch.address;
-        await withTenant(db, tenantId, (tx) => kit.channels.upsertPersonChannel(tx, { userId, kind: ch.kind, address, verified: ch.verified, actor: ACTOR, now }));
-        addresses[ch.kind] = address;
+        const number = ch.kind === 'whatsapp_sim' ? `sim:${userId}` : ch.address === 'auto' ? fixtureNumber(tenantId, u.key) : ch.address;
+        const kind = kindOf(ch.kind);
+        const address = kind === 'telegram' ? digits(number) : number; // a Telegram user id is digits
+        await withTenant(db, tenantId, (tx) => kit.channels.upsertPersonChannel(tx, { userId, kind, address, verified: ch.verified, actor: ACTOR, now }));
+        addresses[kind] = address;
       }
       out.users[u.key] = { id: userId, email, displayName: u.displayName, addresses };
     }
@@ -251,10 +262,10 @@ export async function seedCase(db: Db, kit: Kit, id: string, opts: SeedOptions =
         const who = out.users[c.after.deliver.user]!;
         const sorted = [...(cards as Array<{ id: string; subject_key: string }>)].sort((a, b) => alias(a.subject_key).localeCompare(alias(b.subject_key)));
         await withTenant(db, tenantId, async (tx) => {
-          const ch = await kit.channels.channelForUser(tx, who.id, c.after.deliver!.kind);
+          const ch = await kit.channels.channelForUser(tx, who.id, kindOf(c.after.deliver!.kind));
           if (!ch) throw new Error(`${c.id}: ${c.after.deliver!.user} has no reachable ${c.after.deliver!.kind} channel`);
           for (const [i, card] of sorted.entries()) {
-            const providerMessageId = `wamid.fixture.${c.id}.card.${i + 1}`;
+            const providerMessageId = tg ? `${who.addresses.telegram}:${1000 + i + 1}` : `wamid.fixture.${c.id}.card.${i + 1}`;
             await kit.channels.recordOutbound(tx, ch, { msg: kit.agent.cardMessage(card), decisionId: card.id, providerMessageId });
             out.delivered.push({ card: alias(card.subject_key), decisionId: card.id, providerMessageId });
           }
@@ -312,9 +323,10 @@ export async function seedCase(db: Db, kit: Kit, id: string, opts: SeedOptions =
     if (!from.startsWith('+')) {
       const [company, userKey] = from.includes(':') ? from.split(':') as [string, string] : [c.companies[0]!.key, from];
       const u = companies[company]?.users[userKey];
-      if (!u?.addresses.whatsapp) throw new Error(`${c.id}: ${from} has no WhatsApp number`);
-      from = u.addresses.whatsapp;
-      profileName = u.displayName;
+      const phone = tg ? u?.addresses.telegram : u?.addresses.whatsapp;
+      if (!phone) throw new Error(`${c.id}: ${from} has no ${tg ? 'Telegram account' : 'WhatsApp number'}`);
+      from = phone;
+      profileName = u!.displayName;
     }
     const vars: Record<string, string> = {
       waId: digits(from), profileName, wamid: `wamid.fixture.${c.id}.${step.id}`, timestamp: String(Math.floor(now.getTime() / 1000)),

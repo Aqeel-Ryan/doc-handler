@@ -1,0 +1,18 @@
+{
+  "update_id": 17,
+  "message": {
+    "message_id": 41,
+    "from": {
+      "id": 777,
+      "is_bot": true,
+      "first_name": "Other"
+    },
+    "chat": {
+      "id": 555000111,
+      "first_name": "Owner",
+      "type": "private"
+    },
+    "date": 1794816000,
+    "text": "hi"
+  }
+}

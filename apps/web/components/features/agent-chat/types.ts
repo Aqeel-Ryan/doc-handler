@@ -24,7 +24,7 @@ export interface DecisionCard {
   /** Who chose, and their display name, for "Already handled by <name> on <surface>, <time>" (rule 8). */
   chosen_by?: string | null;
   chosen_by_name?: string | null;
-  chosen_via: 'web' | 'cockpit' | 'whatsapp' | 'whatsapp_sim' | string | null;
+  chosen_via: 'web' | 'cockpit' | 'whatsapp' | 'whatsapp_sim' | 'telegram' | string | null;
   chosen_at: string | null;
   expires_at: string;
   created_at: string;
@@ -48,7 +48,7 @@ export function dueText(iso: string | null, tz: string, now = Date.now()): strin
   return new Date(iso).getTime() < now ? `Overdue since ${fmtWhen(iso, tz)}` : `Due ${fmtWhen(iso, tz)}`;
 }
 
-const SURFACE: Record<string, string> = { web: 'on the web', cockpit: 'on the web', whatsapp: 'on WhatsApp', whatsapp_sim: 'on WhatsApp' };
+const SURFACE: Record<string, string> = { web: 'on the web', cockpit: 'on the web', whatsapp: 'on WhatsApp', whatsapp_sim: 'on WhatsApp', telegram: 'on Telegram' };
 
 /**
  * What a decision page says when the card was not open when it loaded (rule 8), as the chat says it

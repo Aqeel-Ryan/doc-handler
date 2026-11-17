@@ -4,7 +4,7 @@
  * Transport only: what a message means is the agent's job (packages/agent/src/chat.ts).
  */
 
-export type ChannelKind = 'whatsapp' | 'whatsapp_sim';
+export type ChannelKind = 'whatsapp' | 'whatsapp_sim' | 'telegram';
 
 /** WhatsApp interactive reply buttons: at most three, each title at most 20 characters (Cloud API limits). */
 export const MAX_BUTTONS = 3;
@@ -51,15 +51,17 @@ export type InboundContent =
   | { type: 'file'; mediaId: string; filename: string | null; mimeType: string | null; caption: string | null }
   | { type: 'other'; providerType: string };
 
-/** Where a forwarded file's bytes come from: WhatsApp's media endpoint, or the simulator's store. */
+/** Where a forwarded file's bytes come from: WhatsApp's media endpoint, Telegram's file endpoint, or the simulator's store. */
 export interface MediaSource {
+  /** The largest file this source can deliver, in bytes. Intake refuses a larger one and names this limit. None: the 25 MB web cap. */
+  readonly maxBytes?: number;
   fetch(mediaId: string): Promise<{ bytes: Uint8Array; mimeType: string | null }>;
 }
 
 /** What a person sends, normalised from the webhook (or the simulator). */
 export interface InboundMessage {
   kind: ChannelKind;
-  /** E.164 for WhatsApp (+97455512345); sim:<user id> for the simulator. */
+  /** E.164 for WhatsApp (+97455512345); sim:<user id> for the simulator; the numeric user id for Telegram. */
   from: string;
   providerMessageId: string;
   at: Date;
@@ -77,7 +79,12 @@ export interface PersonChannel {
 }
 
 export class ChannelError extends Error {
-  constructor(message: string, readonly status: number | null = null, readonly providerCode: number | null = null) { super(message); }
+  constructor(message: string, readonly status: number | null = null, readonly providerCode: number | null = null, readonly retryAfter: number | null = null) { super(message); }
+}
+
+/** A media source's own "this file is over my limit" (before or after downloading). Intake answers it with the limit named. */
+export class MediaTooLarge extends ChannelError {
+  constructor(readonly maxBytes: number) { super(`the file is over ${Math.floor(maxBytes / 1024 / 1024)} MB`); }
 }
 
 /** Checks a message against the WhatsApp limits before any adapter sees it. */

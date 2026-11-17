@@ -6,28 +6,41 @@
 import { randomUUID } from 'node:crypto';
 import * as access from '@marsa/access';
 import * as channels from '@marsa/channels';
-import { ChannelError, messageProblems, parseWebhook, type MediaSource, type OutboundMessage, type PersonChannel } from '@marsa/channels';
+import { ChannelError, messageProblems, parseWebhook, telegramProblems, toTelegramRequest, type ChannelKind, type InboundMessage, type MediaSource, type OutboundMessage, type PersonChannel } from '@marsa/channels';
 import { withTenant, type Db } from '@marsa/db';
 import * as consistency from '@marsa/module-consistency';
 import * as agent from '../src/index.ts';
 import { handleInbound, pushChat, settleChatBatch, wordingProblems, type ChatOptions, type IntakeWho } from '../src/index.ts';
 import { seedCase, type Seeded, type SeedOptions } from '../../../fixtures/agent-cases/whatsapp/seed.ts';
 import { webhook } from '../../../fixtures/agent-cases/whatsapp/webhooks.ts';
+import { viaTelegram } from './tg-phone.ts';
 
 export const kit = { access, channels, consistency, agent };
 export const WEB = 'https://marsa.example';
 
 export interface Sent { to: string; msg: OutboundMessage; providerMessageId: string; turn: number }
 
+/**
+ * The channel a walk-through runs on: what a person's messages look like (a parser from the fixtures' Meta webhook
+ * bodies) and the fake phone's kind. WhatsApp reads the bodies as they are; Telegram turns each message into a real
+ * Telegram update and reads that back with the real parser (tg-phone.ts).
+ */
+export interface Driver { kind: Extract<ChannelKind, 'whatsapp' | 'telegram'>; parse(body: unknown): InboundMessage[] }
+export const whatsapp: Driver = { kind: 'whatsapp', parse: parseWebhook };
+export const telegram: Driver = { kind: 'telegram', parse: (body) => viaTelegram(parseWebhook(body)) };
+
 /** A phone: keeps what was sent, with the turn it was sent in (one turn per inbound message or push run). */
 export class Phone implements PersonChannel {
-  readonly kind = 'whatsapp' as const;
   readonly sent: Sent[] = [];
   turn = 0;
+  private next = 5000;
+  constructor(readonly kind: Driver['kind'] = 'whatsapp') {}
   async send(to: string, msg: OutboundMessage) {
-    const p = messageProblems(msg);
+    // The same checks the real adapter makes: WhatsApp's limits, or Telegram's (the request must also build).
+    const p = this.kind === 'telegram' ? telegramProblems(msg) : messageProblems(msg);
     if (p.length) throw new ChannelError(`not sendable: ${p.join('; ')}`);
-    const providerMessageId = `wamid.out.${randomUUID()}`;
+    if (this.kind === 'telegram') toTelegramRequest(to, msg);
+    const providerMessageId = this.kind === 'telegram' ? `${to}:${this.next++}` : `wamid.out.${randomUUID()}`;
     this.sent.push({ to, msg, providerMessageId, turn: this.turn });
     return { providerMessageId };
   }
@@ -37,10 +50,10 @@ export class Phone implements PersonChannel {
 
 export const decisionOf = (m: OutboundMessage) => (m.type === 'card' ? /^d:([0-9a-f-]{36}):/.exec(m.buttons[0]!.id)?.[1] ?? null : null);
 
-export interface Run { db: Db; s: Seeded; phone: Phone; opts: ChatOptions; T: string; owner: string }
+export interface Run { db: Db; s: Seeded; phone: Phone; opts: ChatOptions; T: string; owner: string; driver: Driver }
 
-export async function start(db: Db, id: string, seed: SeedOptions = {}): Promise<Run> {
-  const s = await seedCase(db, kit, id, seed);
+export async function start(db: Db, id: string, seed: SeedOptions = {}, driver: Driver = whatsapp): Promise<Run> {
+  const s = await seedCase(db, kit, id, { ...seed, channel: driver.kind });
   const media: MediaSource = {
     fetch: async (mediaId) => {
       const f = Object.values(s.files).find((x) => x.mediaId === mediaId);
@@ -49,7 +62,7 @@ export async function start(db: Db, id: string, seed: SeedOptions = {}): Promise
     },
   };
   const a = s.companies[s.case.companies[0]!.key]!;
-  return { db, s, phone: new Phone(), T: a.tenantId, owner: a.users.owner!.id, opts: { webOrigin: WEB, now: s.now, media, batchQuietMs: 3000, schedule: () => {} } };
+  return { db, s, phone: new Phone(driver.kind), driver, T: a.tenantId, owner: a.users.owner!.id, opts: { webOrigin: WEB, now: s.now, media, batchQuietMs: 3000, schedule: () => {} } };
 }
 
 export const at = (r: Run, ms: number) => new Date(r.s.now.getTime() + ms);
@@ -58,16 +71,16 @@ export const at = (r: Run, ms: number) => new Date(r.s.now.getTime() + ms);
 export async function step(r: Run, stepId: string, opts: Partial<ChatOptions> = {}) {
   const { body, repeat } = r.s.inbound(stepId);
   const out = [];
-  for (let i = 0; i < repeat; i++) for (const m of parseWebhook(body)) { r.phone.turn++; out.push(await handleInbound(r.s.deps, r.phone, m, { ...r.opts, ...opts })); }
+  for (let i = 0; i < repeat; i++) for (const m of r.driver.parse(body)) { r.phone.turn++; out.push(await handleInbound(r.s.deps, r.phone, m, { ...r.opts, ...opts })); }
   return out;
 }
 
 /** One ad hoc webhook from a person (the owner by default). */
-export async function post(r: Run, template: string, vars: Record<string, string>, opts: Partial<ChatOptions> = {}, from = r.s.companies.a!.users.owner!.addresses.whatsapp!) {
+export async function post(r: Run, template: string, vars: Record<string, string>, opts: Partial<ChatOptions> = {}, from = r.s.companies.a!.users.owner!.addresses[r.driver.kind]!) {
   const now = opts.now ?? r.s.now;
-  const body = webhook(template, { waId: from.slice(1), profileName: 'Sample', wamid: `wamid.adhoc.${randomUUID()}`, timestamp: String(Math.floor(now.getTime() / 1000)), ...vars });
+  const body = webhook(template, { waId: from.replace(/^\+/, ''), profileName: 'Sample', wamid: `wamid.adhoc.${randomUUID()}`, timestamp: String(Math.floor(now.getTime() / 1000)), ...vars });
   const out = [];
-  for (const m of parseWebhook(body)) { r.phone.turn++; out.push(await handleInbound(r.s.deps, r.phone, m, { ...r.opts, ...opts })); }
+  for (const m of r.driver.parse(body)) { r.phone.turn++; out.push(await handleInbound(r.s.deps, r.phone, m, { ...r.opts, ...opts })); }
   return out;
 }
 
@@ -85,7 +98,7 @@ export async function rows(r: Run, sql: string, args: unknown[] = [], T = r.T) {
 export async function whoFor(r: Run, company = 'a', user = 'owner'): Promise<IntakeWho> {
   const c = r.s.companies[company]!;
   const u = c.users[user]!;
-  const ch = await withTenant(r.db, c.tenantId, (tx) => channels.channelForUser(tx, u.id, 'whatsapp'));
+  const ch = await withTenant(r.db, c.tenantId, (tx) => channels.channelForUser(tx, u.id, r.driver.kind));
   return { tenantId: c.tenantId, ch: ch!, userId: u.id, scope: 'all' };
 }
 

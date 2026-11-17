@@ -1,0 +1,81 @@
+[
+  {
+    "update_id": 7,
+    "message": {
+      "message_id": 20,
+      "from": {
+        "id": 555000111,
+        "is_bot": false,
+        "first_name": "Owner",
+        "language_code": "en"
+      },
+      "chat": {
+        "id": 555000111,
+        "first_name": "Owner",
+        "type": "private"
+      },
+      "date": 1794816000,
+      "media_group_id": "13579",
+      "document": {
+        "file_name": "MRS-4448_doc_1.pdf",
+        "mime_type": "application/pdf",
+        "file_id": "BQACalbum0",
+        "file_unique_id": "AgADalb0",
+        "file_size": 5000
+      },
+      "caption": "MRS-4448"
+    }
+  },
+  {
+    "update_id": 8,
+    "message": {
+      "message_id": 21,
+      "from": {
+        "id": 555000111,
+        "is_bot": false,
+        "first_name": "Owner",
+        "language_code": "en"
+      },
+      "chat": {
+        "id": 555000111,
+        "first_name": "Owner",
+        "type": "private"
+      },
+      "date": 1794816000,
+      "media_group_id": "13579",
+      "document": {
+        "file_name": "MRS-4448_doc_2.pdf",
+        "mime_type": "application/pdf",
+        "file_id": "BQACalbum1",
+        "file_unique_id": "AgADalb1",
+        "file_size": 5000
+      }
+    }
+  },
+  {
+    "update_id": 9,
+    "message": {
+      "message_id": 22,
+      "from": {
+        "id": 555000111,
+        "is_bot": false,
+        "first_name": "Owner",
+        "language_code": "en"
+      },
+      "chat": {
+        "id": 555000111,
+        "first_name": "Owner",
+        "type": "private"
+      },
+      "date": 1794816000,
+      "media_group_id": "13579",
+      "document": {
+        "file_name": "MRS-4448_doc_3.pdf",
+        "mime_type": "application/pdf",
+        "file_id": "BQACalbum2",
+        "file_unique_id": "AgADalb2",
+        "file_size": 5000
+      }
+    }
+  }
+]

@@ -6,7 +6,7 @@ export {
   caseTimeline, chooseOption, type Card, type Channel, type Next,
 } from './cockpit.ts';
 export {
-  applyChoice, dbChoicePorts, type ChoicePorts, buttonId, cardMessage, deliverWaiting, handleInbound, settleChatBatch, replyFor, resolveReply, nextCard, handledText,
+  applyChoice, dbChoicePorts, type ChoicePorts, buttonId, cardMessage, deliverWaiting, clearChat, handleInbound, settleChatBatch, replyFor, resolveReply, nextCard, handledText,
   awaitingIds, movedText, HELP, VOICE, AMBIGUOUS, NONE_WAITING, NOT_ON_CARD, type ChatOptions, type SentCard, type ReplyTarget,
 } from './chat.ts';
 export {

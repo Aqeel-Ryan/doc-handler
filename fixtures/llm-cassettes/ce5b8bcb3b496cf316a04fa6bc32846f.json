@@ -1,0 +1,218 @@
+{
+  "label": "structure shipping_instruction",
+  "recordedAt": "2026-11-17T05:02:14.785Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.booking_no": {
+        "value": "HLCUDXB2609441",
+        "block_ids": [
+          "b9"
+        ],
+        "confidence": "certain"
+      },
+      "parties.shipper_name": {
+        "value": "Gulf Metals FZE",
+        "block_ids": [
+          "b1",
+          "b11"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": "Hamburg Stahlhandel GmbH",
+        "block_ids": [
+          "b13"
+        ],
+        "confidence": "certain"
+      },
+      "parties.notify_name": {
+        "value": "Hamburg Stahlhandel GmbH",
+        "block_ids": [
+          "b15"
+        ],
+        "confidence": "certain"
+      },
+      "routing.vessel": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.voyage": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.imo": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.pol": {
+        "value": "Jebel Ali (AEJEA)",
+        "block_ids": [
+          "b17"
+        ],
+        "confidence": "certain"
+      },
+      "routing.pod": {
+        "value": "Hamburg (DEHAM)",
+        "block_ids": [
+          "b19"
+        ],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.place_of_receipt": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "84 Coils",
+        "block_ids": [
+          "b27"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "Coils",
+        "block_ids": [
+          "b27"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "24,680.00 kg",
+        "block_ids": [
+          "b29"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.volume_cbm": {
+        "value": "38.900 CBM",
+        "block_ids": [
+          "b31"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.goods_description": {
+        "value": "Stainless steel coils, cold rolled, grade 304",
+        "block_ids": [
+          "b23"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.hs_codes": [
+        {
+          "value": "7219.34.00.00.00",
+          "block_ids": [
+            "b25"
+          ],
+          "confidence": "certain"
+        }
+      ],
+      "cargo.containers": [],
+      "other_details": [
+        {
+          "label": "Document title",
+          "value": "SHIPPER'S LETTER OF INSTRUCTION",
+          "block_ids": [
+            "b3"
+          ]
+        },
+        {
+          "label": "Our ref",
+          "value": "SLI/4468 · 15/09/2026",
+          "block_ids": [
+            "b4"
+          ]
+        },
+        {
+          "label": "Shipper address",
+          "value": "Plot S30402, Jebel Ali Free Zone South · Dubai, United Arab Emirates",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Shipper TRN",
+          "value": "TRN 100551204700003",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Addressed to",
+          "value": "Gulf Line Shipping LLC",
+          "block_ids": [
+            "b5"
+          ]
+        },
+        {
+          "label": "Notify party address",
+          "value": "Veddeler Damm 12, 20457 Hamburg",
+          "block_ids": [
+            "b15"
+          ]
+        },
+        {
+          "label": "Incoterm",
+          "value": "CIF",
+          "block_ids": [
+            "b21"
+          ]
+        },
+        {
+          "label": "Freight terms",
+          "value": "Prepaid",
+          "block_ids": [
+            "b33"
+          ]
+        },
+        {
+          "label": "B/L type required",
+          "value": "Express release / seaway bill",
+          "block_ids": [
+            "b35"
+          ]
+        },
+        {
+          "label": "Marks and numbers",
+          "value": "GM/HSG/4468 HAMBURG COIL 1-84",
+          "block_ids": [
+            "b37",
+            "b38",
+            "b39"
+          ]
+        },
+        {
+          "label": "Authorised by",
+          "value": "Fatima Al Suwaidi, Export documentation",
+          "block_ids": [
+            "b40"
+          ]
+        },
+        {
+          "label": "Authoriser contact",
+          "value": "fatima@gulfmetals.ae · +971 55 512 0447",
+          "block_ids": [
+            "b41"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 5096,
+      "outputTokens": 1992
+    }
+  }
+}

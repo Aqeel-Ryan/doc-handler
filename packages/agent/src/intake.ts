@@ -18,7 +18,7 @@
 import { createHash } from 'node:crypto';
 import {
   BATCH_WINDOW_MS, batchFiles, batchKeyFor, fileIntake, holdFile, intakeById, latestIntake, markUnfiled, MAX_MEDIA_BYTES, rejectIntake, sameFileOnChannel,
-  type ChatIntakeRow, type InboundContent, type IntakeState, type MediaSource, type OutboundMessage, type PersonChannelRow,
+  MediaTooLarge, type ChannelKind, type ChatIntakeRow, type InboundContent, type IntakeState, type MediaSource, type OutboundMessage, type PersonChannelRow,
 } from '@marsa/channels';
 import { viewer, withTenant, type Tx } from '@marsa/db';
 import { audit } from '@marsa/kernel';
@@ -122,6 +122,10 @@ export function settleStep(b: BatchView): SettleStep {
 export const NOT_A_FILE = 'Only files and photos are read here.';
 export const NO_MEDIA = 'This file could not be fetched. Send it again.';
 export const TOO_LARGE = 'This file is over 25 MB. Upload it on the web instead.';
+/** The same sentence for the limit of the source the file came from (Telegram's is 20 MB). */
+export const tooLarge = (maxBytes: number) => (maxBytes === MAX_MEDIA_BYTES ? TOO_LARGE : `This file is over ${Math.floor(maxBytes / 1024 / 1024)} MB. Upload it on the web instead.`);
+/** The envelope's source and the provider-id prefix follow the channel: the simulator counts as WhatsApp (as before). */
+export const envelopeSource = (kind: ChannelKind): 'whatsapp' | 'telegram' => (kind === 'telegram' ? 'telegram' : 'whatsapp');
 export const notReadLine = (filename: string | null) => (filename ? `“${filename}” is not kept: only PDFs and photos are read.` : 'This file is not kept: only PDFs and photos are read.');
 /** A spreadsheet: stored for the web, not read anywhere yet. Starts with the reference when a caption gave one. */
 export const spreadsheetLine = (filename: string, reference: string | null = null) =>
@@ -219,8 +223,11 @@ Promise<{ reply: OutboundMessage | null; batchKey: string | null }> {
   if (fileKind(c.filename, c.mimeType).kind === 'other') return { reply: text(notReadLine(c.filename)), batchKey: null };
   if (!opts.media) return { reply: text(NO_MEDIA), batchKey: null };
   let got: { bytes: Uint8Array; mimeType: string | null };
-  try { got = await opts.media.fetch(c.mediaId); } catch { return { reply: text(NO_MEDIA), batchKey: null }; }
-  if (got.bytes.length > MAX_MEDIA_BYTES) return { reply: text(TOO_LARGE), batchKey: null };
+  try { got = await opts.media.fetch(c.mediaId); } catch (e) {
+    return { reply: text(e instanceof MediaTooLarge ? tooLarge(e.maxBytes) : NO_MEDIA), batchKey: null };
+  }
+  const limit = opts.media.maxBytes ?? MAX_MEDIA_BYTES;
+  if (got.bytes.length > limit) return { reply: text(tooLarge(limit)), batchKey: null };
   const kind = fileKind(c.filename, c.mimeType ?? got.mimeType);
   if (kind.kind === 'other') return { reply: text(notReadLine(c.filename)), batchKey: null };
 
@@ -236,11 +243,11 @@ Promise<{ reply: OutboundMessage | null; batchKey: string | null }> {
     const { versionId } = await deps.store.put(objectKey, got.bytes, kind.mime);
     let envelopeId: string | null = null;
     if (!dup) {
-      const providerId = `whatsapp:${who.ch.kind}:${msg.providerMessageId}`;
+      const providerId = `${envelopeSource(who.ch.kind)}:${who.ch.kind}:${msg.providerMessageId}`;
       envelopeId = (await tx.query(
         `INSERT INTO ingest_envelope (tenant_id, source, provider_message_id, raw_object_key, received_by)
-         VALUES (app_current_tenant(), 'whatsapp', $1, $2, $3) ON CONFLICT (tenant_id, provider_message_id) DO NOTHING RETURNING id`,
-        [providerId, objectKey, actor])).rows[0]?.id
+         VALUES (app_current_tenant(), $4, $1, $2, $3) ON CONFLICT (tenant_id, provider_message_id) DO NOTHING RETURNING id`,
+        [providerId, objectKey, actor, envelopeSource(who.ch.kind)])).rows[0]?.id
         ?? (await tx.query(`SELECT id FROM ingest_envelope WHERE provider_message_id = $1`, [providerId])).rows[0]?.id ?? null;
     }
     const last = await latestIntake(tx, who.ch.id);
@@ -315,8 +322,8 @@ async function fileRows(deps: Deps, tx: Tx, who: IntakeWho, rows: ChatIntakeRow[
     try {
       const bytes = await deps.store.get(row.object_key, row.object_version_id);
       const r = await ingestUpload(deps, {
-        tenantId: who.tenantId, shipmentId, filename, bytes, actor, source: 'whatsapp',
-        envelopeId: row.envelope_id, envelopeMessageId: row.envelope_id ? null : `whatsapp-file:${row.id}`,
+        tenantId: who.tenantId, shipmentId, filename, bytes, actor, source: envelopeSource(who.ch.kind),
+        envelopeId: row.envelope_id, envelopeMessageId: row.envelope_id ? null : `${envelopeSource(who.ch.kind)}-file:${row.id}`,
       });
       await fileIntake(tx, row.id, { shipmentId, documentId: r.documentId, actor, now });
       documentIds.set(row.id, r.documentId);

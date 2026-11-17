@@ -4,6 +4,8 @@ tags: [marsa/agent, marsa/plan]
 ---
 # WhatsApp chat: implementation plan
 
+> **Status (17 Nov 2026): WhatsApp is at a dead end for now.** The code is implemented and tested in the simulator, but we have no approval to set up the WhatsApp webhook, so the bot cannot receive messages from a real phone. **Telegram is working** and is the live chat channel ([[docs/TELEGRAM-SETUP]]). Nothing below can be run on a phone until the approval comes through.
+
 16 Nov 2026 · Aqeel Ryan · Builds [[docs/WHATSAPP-USE-CASES]] (the spec) on top of [[docs/AGENT-PROTOTYPE]] and D-42 to D-47 in [[docs/DECISIONS]].
 
 One team of Orca workers builds the three must-haves, the two delivery fixes and the picture on reading-check cards: four workers, each owning its own files, and one eval agent that writes the tests and decides when a task is done. Everything runs in the simulator first, then on the owner's phone with Meta's test number.

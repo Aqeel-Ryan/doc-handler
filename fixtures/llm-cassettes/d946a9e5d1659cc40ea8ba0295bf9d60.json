@@ -1,0 +1,247 @@
+{
+  "label": "structure packing_list",
+  "recordedAt": "2026-11-17T05:00:22.502Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.document_no": {
+        "value": "PL-44482",
+        "block_ids": [
+          "b8"
+        ],
+        "confidence": "certain"
+      },
+      "refs.invoice_no": {
+        "value": "INV-44482",
+        "block_ids": [
+          "b8"
+        ],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": "2026-09-17",
+        "block_ids": [
+          "b8"
+        ],
+        "confidence": "likely"
+      },
+      "parties.consignee_name": {
+        "value": "Al Futtaim Building Materials LLC",
+        "block_ids": [
+          "b9"
+        ],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": "Jebel Ali (AEJEA)",
+        "block_ids": [
+          "b10"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "640 Pallets",
+        "block_ids": [
+          "b32"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "Pallets",
+        "block_ids": [
+          "b32"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "27,240.00 kg",
+        "block_ids": [
+          "b33",
+          "b14"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.volume_cbm": {
+        "value": "62.000 CBM",
+        "block_ids": [
+          "b35",
+          "b16"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.net_weight_kg": {
+        "value": "27,200.00 kg",
+        "block_ids": [
+          "b34",
+          "b15"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.hs_codes": [],
+      "cargo.containers": [
+        {
+          "number": {
+            "value": "CSNU4448014",
+            "block_ids": [
+              "b17"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": "CN4448001",
+            "block_ids": [
+              "b18"
+            ],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "unsure"
+          }
+        },
+        {
+          "number": {
+            "value": "COSU7120441",
+            "block_ids": [
+              "b24"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": "CN4448002",
+            "block_ids": [
+              "b25"
+            ],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "unsure"
+          }
+        }
+      ],
+      "other_details": [
+        {
+          "label": "Shipper",
+          "value": "NINGBO HARDWARE EXPORT CO., LTD",
+          "block_ids": [
+            "b1",
+            "b2"
+          ]
+        },
+        {
+          "label": "Shipper address",
+          "value": "No. 288 Zhongshan East Road · Ningbo 315000, Zhejiang, China",
+          "block_ids": [
+            "b3",
+            "b4",
+            "b5"
+          ]
+        },
+        {
+          "label": "Description of goods",
+          "value": "Galvanised steel scaffolding couplers",
+          "block_ids": [
+            "b37"
+          ]
+        },
+        {
+          "label": "Marks and numbers",
+          "value": "NHE/AFBM/4448",
+          "block_ids": [
+            "b39"
+          ]
+        },
+        {
+          "label": "Marks and numbers",
+          "value": "JEBEL ALI",
+          "block_ids": [
+            "b40"
+          ]
+        },
+        {
+          "label": "Marks and numbers",
+          "value": "PLT 1-640",
+          "block_ids": [
+            "b41"
+          ]
+        },
+        {
+          "label": "Packages in container CSNU4448014",
+          "value": "320 Pallets",
+          "block_ids": [
+            "b19",
+            "b20"
+          ]
+        },
+        {
+          "label": "Gross kg in container CSNU4448014",
+          "value": "13,620.00",
+          "block_ids": [
+            "b21"
+          ]
+        },
+        {
+          "label": "Net kg in container CSNU4448014",
+          "value": "13,600.00",
+          "block_ids": [
+            "b22"
+          ]
+        },
+        {
+          "label": "CBM in container CSNU4448014",
+          "value": "31.000",
+          "block_ids": [
+            "b23"
+          ]
+        },
+        {
+          "label": "Packages in container COSU7120441",
+          "value": "320 Pallets",
+          "block_ids": [
+            "b26",
+            "b27"
+          ]
+        },
+        {
+          "label": "Gross kg in container COSU7120441",
+          "value": "13,620.00",
+          "block_ids": [
+            "b28"
+          ]
+        },
+        {
+          "label": "Net kg in container COSU7120441",
+          "value": "13,600.00",
+          "block_ids": [
+            "b29"
+          ]
+        },
+        {
+          "label": "CBM in container COSU7120441",
+          "value": "31.000",
+          "block_ids": [
+            "b30"
+          ]
+        },
+        {
+          "label": "Prepared by",
+          "value": "Anand Pillai",
+          "block_ids": [
+            "b42"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 4098,
+      "outputTokens": 2427
+    }
+  }
+}

@@ -1,0 +1,272 @@
+{
+  "label": "structure booking_confirmation",
+  "recordedAt": "2026-11-17T04:59:59.265Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.booking_no": {
+        "value": "COSU6244801",
+        "block_ids": [
+          "b5"
+        ],
+        "confidence": "certain"
+      },
+      "parties.shipper_name": {
+        "value": "Ningbo Hardware Export Co., Ltd",
+        "block_ids": [
+          "b9"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "parties.notify_name": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.vessel": {
+        "value": "COSCO SHIPPING ARIES",
+        "block_ids": [
+          "b16"
+        ],
+        "confidence": "certain"
+      },
+      "routing.voyage": {
+        "value": "047W",
+        "block_ids": [
+          "b17"
+        ],
+        "confidence": "certain"
+      },
+      "routing.imo": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.pol": {
+        "value": "Ningbo (CNNGB)",
+        "block_ids": [
+          "b18"
+        ],
+        "confidence": "certain"
+      },
+      "routing.pod": {
+        "value": "Jebel Ali (AEJEA)",
+        "block_ids": [
+          "b19"
+        ],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.scac": {
+        "value": "COSU",
+        "block_ids": [
+          "b2"
+        ],
+        "confidence": "likely"
+      },
+      "routing.place_of_receipt": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.etd": {
+        "value": "2026-09-01",
+        "block_ids": [
+          "b23"
+        ],
+        "confidence": "likely"
+      },
+      "routing.eta_pod": {
+        "value": "2026-09-21",
+        "block_ids": [
+          "b24"
+        ],
+        "confidence": "likely"
+      },
+      "cutoffs.si": {
+        "value": "2026-08-30 10:00",
+        "block_ids": [
+          "b33",
+          "b34"
+        ],
+        "confidence": "certain"
+      },
+      "cutoffs.vgm": {
+        "value": "2026-08-29 14:00",
+        "block_ids": [
+          "b37",
+          "b38"
+        ],
+        "confidence": "certain"
+      },
+      "cutoffs.cargo": {
+        "value": "2026-08-31 08:00",
+        "block_ids": [
+          "b43",
+          "b44"
+        ],
+        "confidence": "certain"
+      },
+      "cutoffs.timezone_note": {
+        "value": "all times local at port of loading",
+        "block_ids": [
+          "b26"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "640 Pallets",
+        "block_ids": [
+          "b71"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.package_type": {
+        "value": "Pallets",
+        "block_ids": [
+          "b71"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "27,800.00 kg",
+        "block_ids": [
+          "b71"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.volume_cbm": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.goods_description": {
+        "value": "Galvanised steel scaffolding couplers",
+        "block_ids": [
+          "b70"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.containers": [
+        {
+          "number": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": "45G1",
+            "block_ids": [
+              "b51"
+            ],
+            "confidence": "certain"
+          }
+        },
+        {
+          "number": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": "45G1",
+            "block_ids": [
+              "b61"
+            ],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "other_details": [
+        {
+          "label": "Booking party",
+          "value": "Gulf Line Shipping LLC",
+          "block_ids": [
+            "b8"
+          ]
+        },
+        {
+          "label": "Booking party address",
+          "value": "Jebel Ali Free Zone, Dubai, UAE",
+          "block_ids": [
+            "b10"
+          ]
+        },
+        {
+          "label": "Shipper address",
+          "value": "No. 288 Zhongshan East Road",
+          "block_ids": [
+            "b11"
+          ]
+        },
+        {
+          "label": "Service contract",
+          "value": "SC-COSU-2026-048",
+          "block_ids": [
+            "b25"
+          ]
+        },
+        {
+          "label": "Booking desk",
+          "value": "dxb.booking@cosu.com",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Equipment pick-up depot",
+          "value": "DP World Jebel Ali T2",
+          "block_ids": [
+            "b54",
+            "b55",
+            "b56",
+            "b57",
+            "b58"
+          ]
+        },
+        {
+          "label": "Equipment release date",
+          "value": "2026-08-27",
+          "block_ids": [
+            "b59",
+            "b69"
+          ]
+        },
+        {
+          "label": "Late SI fee note",
+          "value": "Late shipping instructions are subject to a late SI fee per bill of lading. Amendments after cut-off attract a USD 75 amendment fee.",
+          "block_ids": [
+            "b72"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 6380,
+      "outputTokens": 2541
+    }
+  }
+}

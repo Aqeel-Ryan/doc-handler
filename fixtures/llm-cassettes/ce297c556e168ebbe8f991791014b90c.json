@@ -1,0 +1,303 @@
+{
+  "label": "structure shipping_instruction",
+  "recordedAt": "2026-11-17T05:02:47.444Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.booking_no": {
+        "value": "HLCUDXB2609441",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "parties.shipper_name": {
+        "value": "Gulf Metals FZE",
+        "block_ids": [
+          "b7"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": "Hamburg Stahlhandel GmbH",
+        "block_ids": [
+          "b8"
+        ],
+        "confidence": "certain"
+      },
+      "parties.notify_name": {
+        "value": "Hamburg Stahlhandel GmbH",
+        "block_ids": [
+          "b16"
+        ],
+        "confidence": "likely"
+      },
+      "routing.vessel": {
+        "value": "AL JASRAH",
+        "block_ids": [
+          "b24"
+        ],
+        "confidence": "certain"
+      },
+      "routing.voyage": {
+        "value": "0241E",
+        "block_ids": [
+          "b25"
+        ],
+        "confidence": "certain"
+      },
+      "routing.imo": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.pol": {
+        "value": "AEJEA",
+        "block_ids": [
+          "b26"
+        ],
+        "confidence": "certain"
+      },
+      "routing.pod": {
+        "value": "DEHAM",
+        "block_ids": [
+          "b27"
+        ],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.place_of_receipt": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "84 Coils",
+        "block_ids": [
+          "b49"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "Coils",
+        "block_ids": [
+          "b49"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "24,680.00 kg",
+        "block_ids": [
+          "b49"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.volume_cbm": {
+        "value": "38.900 CBM",
+        "block_ids": [
+          "b49"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.goods_description": {
+        "value": "Stainless steel coils, cold rolled, grade 304",
+        "block_ids": [
+          "b47"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.hs_codes": [
+        {
+          "value": "7219.34.00.00.00",
+          "block_ids": [
+            "b48"
+          ],
+          "confidence": "certain"
+        }
+      ],
+      "cargo.containers": [
+        {
+          "number": {
+            "value": "HLXU2804416",
+            "block_ids": [
+              "b34"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": "HL0446801",
+            "block_ids": [
+              "b35"
+            ],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": "22G1",
+            "block_ids": [
+              "b36"
+            ],
+            "confidence": "certain"
+          }
+        },
+        {
+          "number": {
+            "value": "HLBU3910272",
+            "block_ids": [
+              "b40"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": "HL0446802",
+            "block_ids": [
+              "b41"
+            ],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": "22G1",
+            "block_ids": [
+              "b42"
+            ],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "other_details": [
+        {
+          "label": "Forwarder",
+          "value": "Gulf Line Shipping LLC",
+          "block_ids": [
+            "b1"
+          ]
+        },
+        {
+          "label": "Forwarder address and contact",
+          "value": "Freight Forwarding & Customs Clearance · Office 1204, Jebel Ali Free Zone, Dubai, UAE · TRN 100447188200003 · +971 4 881 4471",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Document title",
+          "value": "SHIPPING INSTRUCTION",
+          "block_ids": [
+            "b3"
+          ]
+        },
+        {
+          "label": "Carrier",
+          "value": "Hapag-Lloyd AG",
+          "block_ids": [
+            "b4"
+          ]
+        },
+        {
+          "label": "Shipper address",
+          "value": "Plot S30402, Jebel Ali Free Zone South, Dubai, United Arab Emirates",
+          "block_ids": [
+            "b9",
+            "b11"
+          ]
+        },
+        {
+          "label": "Consignee address",
+          "value": "Veddeler Damm 12, 20457 Hamburg, Germany",
+          "block_ids": [
+            "b10",
+            "b12"
+          ]
+        },
+        {
+          "label": "Freight terms",
+          "value": "Prepaid",
+          "block_ids": [
+            "b17"
+          ]
+        },
+        {
+          "label": "B/L type",
+          "value": "Express release",
+          "block_ids": [
+            "b18"
+          ]
+        },
+        {
+          "label": "Container HLXU2804416 packages",
+          "value": "42 Coils",
+          "block_ids": [
+            "b37"
+          ]
+        },
+        {
+          "label": "Container HLXU2804416 gross kg",
+          "value": "12,340.00",
+          "block_ids": [
+            "b38"
+          ]
+        },
+        {
+          "label": "Container HLXU2804416 CBM",
+          "value": "19.450",
+          "block_ids": [
+            "b39"
+          ]
+        },
+        {
+          "label": "Container HLBU3910272 packages",
+          "value": "42 Coils",
+          "block_ids": [
+            "b43"
+          ]
+        },
+        {
+          "label": "Container HLBU3910272 gross kg",
+          "value": "12,340.00",
+          "block_ids": [
+            "b44"
+          ]
+        },
+        {
+          "label": "Container HLBU3910272 CBM",
+          "value": "19.450",
+          "block_ids": [
+            "b45"
+          ]
+        },
+        {
+          "label": "Goods description heading",
+          "value": "Description of goods (to appear on the bill of lading)",
+          "block_ids": [
+            "b46"
+          ]
+        },
+        {
+          "label": "SI submission",
+          "value": "SI submitted 09/10/2026 22:00 against cut-off 10/10/2026 12:00",
+          "block_ids": [
+            "b50"
+          ]
+        },
+        {
+          "label": "Document reference line",
+          "value": "Shipping instruction for booking HLCUDXB2609441",
+          "block_ids": [
+            "b51"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 5246,
+      "outputTokens": 2472
+    }
+  }
+}

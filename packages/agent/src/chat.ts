@@ -9,7 +9,7 @@
  */
 import { can, type Role } from '@marsa/access';
 import {
-  channelForUser, deliveredDecisions, insideWindow, reachableChannel, recordInbound, recordOutbound, tenantForAddress,
+  channelForUser, clearChannel, deliveredDecisions, insideWindow, SINCE_CLEARED, reachableChannel, recordInbound, recordOutbound, tenantForAddress,
   type InboundContent, type InboundMessage, type MediaSource, type OutboundMessage, type PersonChannel, type PersonChannelRow,
 } from '@marsa/channels';
 import { viewer, withoutViewer, withTenant, type Tx, type Viewer } from '@marsa/db';
@@ -53,7 +53,7 @@ export function cardMessage(card: Card): OutboundMessage {
   };
 }
 
-const viaFor = (ch: PersonChannelRow): Channel => (ch.kind === 'whatsapp' ? 'whatsapp' : 'whatsapp_sim');
+export const viaFor = (ch: Pick<PersonChannelRow, 'kind'>): Channel => ch.kind;
 const link = (origin: string, path: string) => (/^https?:\/\//.test(path) ? path : `${origin.replace(/\/$/, '')}${path}`);
 
 export const HELP = 'Tap an option on the card, or reply to it with 1, 2 or 3. Questions in your own words are not answered yet.';
@@ -141,7 +141,7 @@ export function nextCard<T extends { id: string }>(ranked: T[], delivered: Set<s
   return ranked.find((c) => !delivered.has(c.id)) ?? null;
 }
 
-const WHERE: Record<string, string> = { web: 'on the web', cockpit: 'on the web', whatsapp: 'on WhatsApp', whatsapp_sim: 'on WhatsApp' };
+const WHERE: Record<string, string> = { web: 'on the web', cockpit: 'on the web', whatsapp: 'on WhatsApp', whatsapp_sim: 'on WhatsApp', telegram: 'on Telegram' };
 
 /**
  * What the chat says when the card a person answers is no longer open (rule 8): who handled it, where, and when, in
@@ -178,6 +178,7 @@ async function sentCards(tx: Tx, channelId: string, replyTo: string | null): Pro
        ), false) AS awaiting
      FROM channel_message m LEFT JOIN agent_decision d ON d.id = m.decision_id LEFT JOIN shipment s ON s.id = d.shipment_id
      WHERE m.person_channel_id = $1 AND m.direction = 'out' AND m.status = 'sent' AND m.body->>'type' = 'card'
+       AND m.${SINCE_CLEARED}
        AND (m.provider_message_id = $2::text OR (d.status = 'open' AND s.archived_at IS NULL
          AND d.assignee_user_id = (SELECT pc.user_id FROM person_channel pc WHERE pc.id = m.person_channel_id)
          AND NOT EXISTS (
@@ -360,6 +361,24 @@ export async function deliverWaiting(deps: Deps, tenantId: string, userId: strin
     }
     if (await sendOn(tx, ch, channel, cardMessage(next), next.id)) sent++;
     return { sent };
+  });
+}
+
+/**
+ * /clear from a person's chat: their card state starts over (a waiting card is sent again fresh, held files go to the
+ * web's unfiled list) and the provider ids to delete from the chat come back. Null for an address that is not on the
+ * allowlist, which gets no reply. Decisions already made are untouched.
+ */
+export async function clearChat(deps: Pick<Deps, 'db' | 'now'>, msg: Pick<InboundMessage, 'kind' | 'from'>, now: Date = deps.now()):
+Promise<{ tenantId: string; userId: string; providerMessageIds: string[]; unfiled: number } | null> {
+  const tenantId = await tenantForAddress(deps.db, msg.kind, msg.from);
+  if (!tenantId) return null;
+  return withTenant(deps.db, tenantId, async (tx) => {
+    const ch = await reachableChannel(tx, msg.kind, msg.from);
+    if (!ch) return null;
+    await tx.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`chat:${ch.id}`]);
+    const r = await clearChannel(tx, ch, now);
+    return { tenantId, userId: ch.user_id, ...r };
   });
 }
 

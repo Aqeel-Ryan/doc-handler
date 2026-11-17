@@ -4,6 +4,7 @@ import { createDeps, handleJob, markExtractionFailed, purgeDeletedDueEverywhere,
 import { BullJobQueue, jsonReaderFromEnv, QUEUE_NAMES, redisConnection } from '@marsa/platform';
 import { googleConfig, mailKey, microsoftConfig, syncAllMailboxes } from '@marsa/mail';
 import { startChatPush } from './chat-push.ts';
+import { startTelegramPoll } from './telegram-poll.ts';
 import { accountsEverywhere, compareDueEverywhere, customsEverywhere, mailHooks, operationsEverywhere, transportEverywhere } from './sales.ts';
 
 
@@ -99,10 +100,13 @@ console.log(`sales automation: reading mail with ${salesReader ? salesReader.id 
 
 // The chat's push loop (WhatsApp and the simulator): next card, batch acknowledgements, snapshots. Staff's own chats only.
 const chatPush = selected.includes('extract') ? startChatPush(deps) : null;
+// Telegram's long poll (no public URL): messages and taps from staff's own chats go through the same chat as WhatsApp's.
+const telegramPoll = selected.includes('extract') ? startTelegramPoll(deps) : null;
 
 const shutdown = async () => {
   clearInterval(salesTimer);
   chatPush?.stop();
+  telegramPoll?.stop();
   if (mailTimer) clearInterval(mailTimer);
   if (sweepTimer) clearInterval(sweepTimer);
   if (purgeTimer) clearInterval(purgeTimer);

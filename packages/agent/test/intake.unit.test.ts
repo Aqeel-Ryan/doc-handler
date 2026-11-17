@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { batchKeyFor, messageProblems, type MediaSource } from '@marsa/channels';
+import { MediaTooLarge, batchKeyFor, messageProblems, type MediaSource } from '@marsa/channels';
 import type { Deps } from '@marsa/module-consistency';
 import { wordingProblems } from '../src/cards.ts';
 import { resolveReply } from '../src/chat.ts';
 import {
-  ALREADY_LATER, BATCH_QUIET_MS, LATER_TITLE, NO_MEDIA, NOT_A_FILE, SHIPMENT_GONE, TOO_LARGE, alreadyFiled, fileKind, filedAck, intakeRowId, laterAck, moreAck,
+  ALREADY_LATER, BATCH_QUIET_MS, LATER_TITLE, NO_MEDIA, NOT_A_FILE, SHIPMENT_GONE, TOO_LARGE, alreadyFiled, envelopeSource, tooLarge, fileKind, filedAck, intakeRowId, laterAck, moreAck,
   moreLaterAck, nothingToFileAck, notReadLine, pickedAck, receiveFile, referencesIn, refusedSentence, settleStep, shipmentList, spreadsheetLine, storedName,
   type AckCounts, type BatchView, type IntakeWho,
 } from '../src/intake.ts';
@@ -185,6 +185,25 @@ describe('a file that is not held gets one line', () => {
 
   it('not a PDF, photo or spreadsheet', async () => {
     expect(await receiveFile(deps, who, msg('letter.docx', null), { media: media(new Uint8Array(4)), now })).toEqual({ reply: { type: 'text', text: notReadLine('letter.docx') }, batchKey: null });
+  });
+
+  it('the limit text follows the source: Telegram’s 20 MB, not a fixed 25 MB', async () => {
+    const tg: MediaSource = { maxBytes: 20 * 1024 * 1024, fetch: async () => ({ bytes: new Uint8Array(20 * 1024 * 1024 + 1), mimeType: 'application/pdf' }) };
+    const r = await receiveFile(deps, who, msg('a.pdf', 'application/pdf'), { media: tg, now });
+    expect(r).toEqual({ reply: { type: 'text', text: 'This file is over 20 MB. Upload it on the web instead.' }, batchKey: null });
+    expect(tooLarge(25 * 1024 * 1024)).toBe(TOO_LARGE);
+  });
+
+  it('a source that refuses a too-large file itself (Telegram’s getFile) still gets the limit named', async () => {
+    const tg: MediaSource = { maxBytes: 20 * 1024 * 1024, fetch: async () => { throw new MediaTooLarge(20 * 1024 * 1024); } };
+    expect(await receiveFile(deps, who, msg('a.pdf', 'application/pdf'), { media: tg, now }))
+      .toEqual({ reply: { type: 'text', text: 'This file is over 20 MB. Upload it on the web instead.' }, batchKey: null });
+  });
+
+  it('the envelope source follows the channel kind', () => {
+    expect(envelopeSource('telegram')).toBe('telegram');
+    expect(envelopeSource('whatsapp')).toBe('whatsapp');
+    expect(envelopeSource('whatsapp_sim')).toBe('whatsapp');
   });
 
   it('no media source, or the fetch fails: nothing held', async () => {

@@ -1,0 +1,331 @@
+{
+  "label": "structure arrival_notice",
+  "recordedAt": "2026-11-17T05:01:15.662Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.bl_no": {
+        "value": "GLS4448HBL01",
+        "block_ids": [
+          "b11"
+        ],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": "2026-09-16",
+        "block_ids": [
+          "b11"
+        ],
+        "confidence": "likely"
+      },
+      "parties.consignee_name": {
+        "value": "Al Futtaim Building Materials LLC",
+        "block_ids": [
+          "b12"
+        ],
+        "confidence": "certain"
+      },
+      "routing.vessel": {
+        "value": "COSCO SHIPPING ARIES",
+        "block_ids": [
+          "b19",
+          "b20",
+          "b21"
+        ],
+        "confidence": "certain"
+      },
+      "routing.voyage": {
+        "value": "047W",
+        "block_ids": [
+          "b22"
+        ],
+        "confidence": "certain"
+      },
+      "routing.pod": {
+        "value": "Jebel Ali (AEJEA)",
+        "block_ids": [
+          "b26",
+          "b27",
+          "b28"
+        ],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.eta_pod": {
+        "value": "2026-09-21",
+        "block_ids": [
+          "b33"
+        ],
+        "confidence": "certain"
+      },
+      "routing.eta_final": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.last_free_day": {
+        "value": "2026-09-26",
+        "block_ids": [
+          "b61"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "604 Pallets",
+        "block_ids": [
+          "b46",
+          "b47"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "Pallets",
+        "block_ids": [
+          "b47"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "27,800.00 kg",
+        "block_ids": [
+          "b50"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.volume_cbm": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.goods_description": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.containers": [
+        {
+          "number": {
+            "value": "CSNU4448014",
+            "block_ids": [
+              "b42"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        },
+        {
+          "number": {
+            "value": "COSU7120441",
+            "block_ids": [
+              "b44"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "charges.currency": {
+        "value": "AED",
+        "block_ids": [
+          "b69",
+          "b75",
+          "b79"
+        ],
+        "confidence": "certain"
+      },
+      "charges.total_amount": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "charges.lines": [
+        {
+          "description": {
+            "value": "Destination terminal handling",
+            "block_ids": [
+              "b66",
+              "b67",
+              "b68"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "1,450.00",
+            "block_ids": [
+              "b70"
+            ],
+            "confidence": "certain"
+          }
+        },
+        {
+          "description": {
+            "value": "Documentation and delivery order",
+            "block_ids": [
+              "b71",
+              "b72",
+              "b73",
+              "b74"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "275.00",
+            "block_ids": [
+              "b76"
+            ],
+            "confidence": "certain"
+          }
+        },
+        {
+          "description": {
+            "value": "Customs clearance",
+            "block_ids": [
+              "b77",
+              "b78"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "450.00",
+            "block_ids": [
+              "b80"
+            ],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "other_details": [
+        {
+          "label": "Issuer",
+          "value": "GULF LINE SHIPPING LLC",
+          "block_ids": [
+            "b1",
+            "b2",
+            "b3"
+          ]
+        },
+        {
+          "label": "Issuer services",
+          "value": "Freight Forwarding & Customs Clearance",
+          "block_ids": [
+            "b4",
+            "b5"
+          ]
+        },
+        {
+          "label": "Issuer address",
+          "value": "Office 1204, Jebel Ali Free Zone, Dubai, UAE",
+          "block_ids": [
+            "b5"
+          ]
+        },
+        {
+          "label": "TRN",
+          "value": "100447188200003",
+          "block_ids": [
+            "b5"
+          ]
+        },
+        {
+          "label": "Phone",
+          "value": "+971 4 881 4471",
+          "block_ids": [
+            "b5",
+            "b6",
+            "b7",
+            "b8"
+          ]
+        },
+        {
+          "label": "Address block",
+          "value": "Plot 598, Dubai Investment Park 2",
+          "block_ids": [
+            "b13"
+          ]
+        },
+        {
+          "label": "Terminal",
+          "value": "DP World Jebel Ali Terminal 2",
+          "block_ids": [
+            "b35",
+            "b36",
+            "b37",
+            "b38",
+            "b39",
+            "b40"
+          ]
+        },
+        {
+          "label": "Free time",
+          "value": "5 days from discharge",
+          "block_ids": [
+            "b53",
+            "b54",
+            "b55",
+            "b56",
+            "b57"
+          ]
+        },
+        {
+          "label": "Charges note",
+          "value": "Charges due before release",
+          "block_ids": [
+            "b62"
+          ]
+        },
+        {
+          "label": "Release note",
+          "value": "The delivery order will be released on receipt of payment and customs clearance.",
+          "block_ids": [
+            "b81"
+          ]
+        },
+        {
+          "label": "Demurrage note",
+          "value": "Demurrage and detention accrue from the day after the last free day at the carrier's published tariff.",
+          "block_ids": [
+            "b81",
+            "b82"
+          ]
+        },
+        {
+          "label": "Notice instruction",
+          "value": "Arrival notice — please arrange clearance and payment before the last free day.",
+          "block_ids": [
+            "b83"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 5574,
+      "outputTokens": 2721
+    }
+  }
+}

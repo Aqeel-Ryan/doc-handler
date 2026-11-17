@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { withTenant, type Db, type Tx } from '@marsa/db';
 import type { ChannelKind, OutboundMessage } from './types.ts';
 
@@ -78,9 +78,34 @@ export async function recordOutbound(tx: Tx, ch: PersonChannelRow, m: { msg: Out
     [ch.id, ch.kind, m.providerMessageId, m.decisionId ?? null, JSON.stringify(m.msg), m.error ? 'failed' : 'sent', m.error ?? null]);
 }
 
+/**
+ * A message counts for the chat's card state only when it was logged after the person last cleared the chat (/clear).
+ * SQL over channel_message with person_channel_id = $1; the message log itself is never trimmed.
+ */
+export const SINCE_CLEARED = `created_at > COALESCE((SELECT cleared_at FROM person_channel WHERE id = $1), '-infinity'::timestamptz)`;
+
+/** How far back Telegram lets a bot delete messages in a private chat (48 hours), with an hour to spare. */
+export const CLEAR_WINDOW_MS = 47 * 3_600_000;
+
+/**
+ * Clears a channel (/clear): cards sent before now stop counting, so a waiting card is sent again fresh; files still
+ * held in an unfinished batch go to the web's unfiled list. Returns the provider ids logged on this channel inside the
+ * delete window, oldest first, so the adapter can delete them from the chat. Inside withTenant.
+ */
+export async function clearChannel(tx: Tx, ch: PersonChannelRow, now: Date): Promise<{ providerMessageIds: string[]; unfiled: number }> {
+  const ids = (await tx.query(
+    `SELECT provider_message_id FROM channel_message WHERE person_channel_id = $1 AND provider_message_id IS NOT NULL AND created_at > $2
+     ORDER BY created_at, id`, [ch.id, new Date(now.getTime() - CLEAR_WINDOW_MS)])).rows.map((r) => r.provider_message_id as string);
+  const unfiled = (await tx.query(
+    `UPDATE chat_intake SET state = 'unfiled', updated_at = $2 WHERE person_channel_id = $1 AND state = 'held'`, [ch.id, now])).rowCount ?? 0;
+  await tx.query(`UPDATE person_channel SET cleared_at = clock_timestamp() WHERE id = $1`, [ch.id]);
+  return { providerMessageIds: ids, unfiled };
+}
+
 /** Decisions already delivered on this channel (a card goes out once; a fresh card has a fresh id). */
 export async function deliveredDecisions(tx: Tx, channelId: string): Promise<Set<string>> {
-  const r = await tx.query(`SELECT DISTINCT decision_id FROM channel_message WHERE person_channel_id = $1 AND direction = 'out' AND status = 'sent' AND decision_id IS NOT NULL`, [channelId]);
+  const r = await tx.query(`SELECT DISTINCT decision_id FROM channel_message WHERE person_channel_id = $1 AND direction = 'out' AND status = 'sent' AND decision_id IS NOT NULL
+     AND ${SINCE_CLEARED}`, [channelId]);
   return new Set(r.rows.map((x) => x.decision_id as string));
 }
 
@@ -88,7 +113,7 @@ export async function deliveredDecisions(tx: Tx, channelId: string): Promise<Set
 export async function lastCardSent(tx: Tx, channelId: string): Promise<{ decisionId: string; body: OutboundMessage } | null> {
   const r = await tx.query(
     `SELECT decision_id, body FROM channel_message WHERE person_channel_id = $1 AND direction = 'out' AND status = 'sent' AND decision_id IS NOT NULL AND body->>'type' = 'card'
-     ORDER BY created_at DESC, id DESC LIMIT 1`, [channelId]);
+     AND ${SINCE_CLEARED} ORDER BY created_at DESC, id DESC LIMIT 1`, [channelId]);
   return r.rows[0] ? { decisionId: r.rows[0].decision_id as string, body: r.rows[0].body as OutboundMessage } : null;
 }
 
@@ -118,4 +143,74 @@ export async function cardImageOnChannel(tx: Tx, channelId: string, objectKey: s
      ORDER BY created_at DESC, id DESC LIMIT 1`, [channelId, objectKey]);
   const row = r.rows[0] as { decision_id: string | null; mime_type: string | null } | undefined;
   return row?.mime_type ? { decisionId: row.decision_id, mimeType: row.mime_type } : null;
+}
+
+// ───────────────────────── link tokens (Telegram deep link) ─────────────────────────
+
+/** A link token lives 15 minutes and works once (docs/TELEGRAM-PLAN.md). */
+export const LINK_TOKEN_TTL_MS = 15 * 60_000;
+export const hashLinkToken = (token: string) => createHash('sha256').update(token).digest('hex');
+/** What a token looks like on the way in: 43 base64url characters, well inside the 64 a deep link allows. */
+export const LINK_TOKEN = /^[A-Za-z0-9_-]{43}$/;
+
+/**
+ * Makes a one-time token for a person (inside withTenant) and stores only its hash. The caller prints
+ * t.me/<bot>?start=<token>; the token itself is never kept.
+ */
+export async function issueLinkToken(tx: Tx, input: { userId: string; kind: 'telegram'; now: Date }): Promise<{ token: string; expiresAt: Date }> {
+  const token = randomBytes(32).toString('base64url');
+  const expiresAt = new Date(input.now.getTime() + LINK_TOKEN_TTL_MS);
+  await tx.query(
+    `INSERT INTO channel_link_token (token_hash, tenant_id, user_id, kind, expires_at) VALUES ($1, app_current_tenant(), $2, $3, $4)`,
+    [hashLinkToken(token), input.userId, input.kind, expiresAt]);
+  return { token, expiresAt };
+}
+
+export type ClaimResult =
+  | { status: 'linked'; tenantId: string; userId: string; displayName: string }
+  | { status: 'invalid' }
+  | { status: 'address_registered' };
+
+/**
+ * Links a Telegram account (its user id) to the person a token was made for. No tenant is known yet (this is /start),
+ * so the token's hash finds it. The claim, the link and its audit entry share one transaction: a link that
+ * fails leaves the token unused. Unknown, expired and used tokens are all just 'invalid' (no hint which).
+ * 'address_registered': the account is already linked to someone else here, or registered to another company.
+ */
+export async function claimLinkToken(db: Db, input: { token: string; kind: 'telegram'; address: string; now: Date }): Promise<ClaimResult> {
+  if (!LINK_TOKEN.test(input.token)) return { status: 'invalid' };
+  const hash = hashLinkToken(input.token);
+  const found = (await db.query(`SELECT tenant_id FROM channel_link_token WHERE token_hash = $1 AND kind = $2`, [hash, input.kind])).rows[0] as { tenant_id: string } | undefined;
+  if (!found) return { status: 'invalid' };
+  const tenantId = found.tenant_id;
+  try {
+    return await withTenant(db, tenantId, async (tx): Promise<ClaimResult> => {
+      // One statement claims it: of two taps at once, one gets the row.
+      const claimed = (await tx.query(
+        `UPDATE channel_link_token SET used_at = $2 WHERE token_hash = $1 AND used_at IS NULL AND expires_at > $2 RETURNING user_id`, [hash, input.now])).rows[0] as { user_id: string } | undefined;
+      if (!claimed) return { status: 'invalid' };
+      const name = (await tx.query(`SELECT display_name FROM app_user WHERE id = $1 AND status = 'active'`, [claimed.user_id])).rows[0] as { display_name: string } | undefined;
+      if (!name) throw new LinkFailed('invalid');
+      let row: PersonChannelRow;
+      try {
+        row = await upsertPersonChannel(tx, { userId: claimed.user_id, kind: input.kind, address: input.address, verified: true, actor: 'telegram:link', now: input.now });
+      } catch {
+        // Registered to another company, or already this company's other person: the throw rolls back the claim, so the token stays unused.
+        throw new LinkFailed('address_registered');
+      }
+      // The audit entry names the person and the channel kind, never the Telegram id or the token (same row as kernel's audit()).
+      await tx.query(
+        `INSERT INTO audit_entry (tenant_id, actor, action, entity, entity_id, data) VALUES (app_current_tenant(), 'telegram:link', 'person_channel.linked', 'person_channel', $1, $2)`,
+        [row.id, JSON.stringify({ kind: input.kind, user_id: claimed.user_id })]);
+      return { status: 'linked', tenantId, userId: claimed.user_id, displayName: name.display_name };
+    });
+  } catch (e) {
+    if (e instanceof LinkFailed) return { status: e.status };
+    throw e;
+  }
+}
+
+/** Thrown inside the claim's transaction so that it rolls back (the token stays unused). */
+class LinkFailed extends Error {
+  constructor(readonly status: 'invalid' | 'address_registered') { super(status); }
 }

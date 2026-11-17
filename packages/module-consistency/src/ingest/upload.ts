@@ -47,7 +47,7 @@ export interface UploadInput {
   confirmLargeDocument?: boolean;
   idempotencyKey?: string | null;
   skipIfOnShipment?: boolean;
-  source?: 'manual_upload' | 'email' | 'whatsapp';
+  source?: 'manual_upload' | 'email' | 'whatsapp' | 'telegram';
   /** For email: provider message id of the envelope (dedupes re-deliveries). */
   envelopeMessageId?: string | null;
   /**

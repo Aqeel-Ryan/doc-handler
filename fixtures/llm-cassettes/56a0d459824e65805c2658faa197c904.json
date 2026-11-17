@@ -1,0 +1,154 @@
+{
+  "label": "structure packing_list",
+  "recordedAt": "2026-11-17T20:31:37.817Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.document_no": {
+        "value": "NSH-PL-4448",
+        "block_ids": [
+          "b9"
+        ],
+        "confidence": "certain"
+      },
+      "refs.invoice_no": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": "02 Nov 2026",
+        "block_ids": [
+          "b11"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": "DOHA SAMPLE TRADING W.L.L",
+        "block_ids": [
+          "b6"
+        ],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": "Hamad, Qatar",
+        "block_ids": [
+          "b12"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.package_count": {
+        "value": "1,200 CTNS",
+        "block_ids": [
+          "b18",
+          "b22"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "CTNS",
+        "block_ids": [
+          "b18",
+          "b22"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "27,800.00 KGS",
+        "block_ids": [
+          "b24"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.volume_cbm": {
+        "value": "54.200 CBM",
+        "block_ids": [
+          "b25"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.net_weight_kg": {
+        "value": "26,100.00 KGS",
+        "block_ids": [
+          "b23"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.hs_codes": [],
+      "cargo.containers": [],
+      "other_details": [
+        {
+          "label": "Exporter",
+          "value": "NINGBO SAMPLE HARDWARE CO., LTD.",
+          "block_ids": [
+            "b5"
+          ]
+        },
+        {
+          "label": "Exporter address",
+          "value": "No. 1 Sample Road, Ningbo, China",
+          "block_ids": [
+            "b7"
+          ]
+        },
+        {
+          "label": "Consignee address",
+          "value": "P.O. Box 0000, Doha, Qatar",
+          "block_ids": [
+            "b8"
+          ]
+        },
+        {
+          "label": "Shipment",
+          "value": "MRS-4448",
+          "block_ids": [
+            "b10"
+          ]
+        },
+        {
+          "label": "Document status",
+          "value": "Corrected copy",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Line description",
+          "value": "HARDWARE FITTINGS (SAMPLE GOODS)",
+          "block_ids": [
+            "b18"
+          ]
+        },
+        {
+          "label": "Line net weight",
+          "value": "26,100.00 KGS",
+          "block_ids": [
+            "b19"
+          ]
+        },
+        {
+          "label": "Line gross weight",
+          "value": "27,800.00 KGS",
+          "block_ids": [
+            "b20"
+          ]
+        },
+        {
+          "label": "Line volume",
+          "value": "54.200 CBM",
+          "block_ids": [
+            "b21"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 4020,
+      "outputTokens": 834
+    }
+  }
+}

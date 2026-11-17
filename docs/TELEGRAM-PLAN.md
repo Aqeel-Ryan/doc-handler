@@ -39,6 +39,8 @@ The agent asks the owner these questions, records the answers in this section, a
 | Keep the spec's limits on Telegram (at most 3 buttons, 2-line cards, nothing sensitive on the lock screen), even though Telegram allows more? | Yes |
 | Commit the WhatsApp work first (the open gate G4 in the WhatsApp plan), so the Telegram change is a separate diff? | Yes |
 
+**Recorded 16 Nov 2026 (owner):** all five answers are Yes. On the last one, the WhatsApp code is already in HEAD (`git status` shows only untracked data files and screenshots), so there is nothing to commit first and Telegram stays a separate diff anyway.
+
 ## What Telegram changes, and what it doesn't
 
 | | WhatsApp Cloud API | Telegram Bot API (10.4, Nov 2026) |

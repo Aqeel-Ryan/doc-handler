@@ -19,6 +19,7 @@
     "db:seed": "tsx tools/scripts/seed.ts",
     "seed:agent-demo": "tsx tools/scripts/seed-agent-demo.ts",
     "wa:link": "tsx tools/scripts/wa-link.ts",
+    "tg:link": "tsx tools/scripts/tg-link.ts",
     "wa:tunnel": "tsx tools/scripts/wa-tunnel.ts",
     "db:seed:demo": "tsx tools/scripts/seed-demo.ts",
     "db:reset": "tsx tools/scripts/db-reset.ts",

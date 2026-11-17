@@ -38,6 +38,11 @@ describe('when a batch’s snapshot goes', () => {
     expect(windowOpen({ kind: 'whatsapp', last_inbound_at: null }, now)).toBe(false);
     expect(windowOpen({ kind: 'whatsapp_sim', last_inbound_at: null }, now)).toBe(true);
   });
+
+  it('Telegram has no window: always open, even with no message from the person or an old one', () => {
+    expect(windowOpen({ kind: 'telegram', last_inbound_at: null }, now)).toBe(true);
+    expect(windowOpen({ kind: 'telegram', last_inbound_at: ago(30 * 24 * 3_600_000) }, now)).toBe(true);
+  });
 });
 
 describe('a photo too dark to read', () => {
