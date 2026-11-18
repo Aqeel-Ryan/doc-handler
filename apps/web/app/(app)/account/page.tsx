@@ -4,11 +4,13 @@ import type { MailStatus } from '@/lib/types';
 import { PasswordChange, SignOutEverywhere } from '@/components/features/account/PasswordChange';
 import { ROLE_NAME } from '@/lib/roles';
 import { Card } from '@/components/ui';
+import { Whatsapp, type WhatsappStatus } from '@/components/features/account/Whatsapp';
 import { CloseCompany, LeaveCompany } from '@/components/features/account/LeaveCompany';
 
 export default async function AccountPage() {
   const me = await getMe();
   const u = me?.user;
+  const wa = u ? await api<WhatsappStatus>('/whatsapp').catch(() => null) : null;
   const mail = u ? await api<MailStatus>('/mail/status').catch(() => null) : null;
   return (
     <>
@@ -29,6 +31,12 @@ export default async function AccountPage() {
           <Card className="card-pad" id="mailbox">
             <h2 className="card-title" style={{ marginBlockEnd: 12 }}>Your email</h2>
             <Mailbox s={mail} />
+          </Card>
+        )}
+        {wa && (
+          <Card className="card-pad" id="whatsapp">
+            <h2 className="card-title" style={{ marginBlockEnd: 12 }}>WhatsApp</h2>
+            <Whatsapp s={wa} />
           </Card>
         )}
         <Card className="card-pad">

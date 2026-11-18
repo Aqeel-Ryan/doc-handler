@@ -11,6 +11,7 @@ export function publicOrigin(req: NextRequest): string {
   const proto = first(req.headers.get('x-forwarded-proto')) ?? req.nextUrl.protocol.replace(':', '');
   // Next dev sends x-forwarded-host without the port (it goes in x-forwarded-port): keep a non-default one.
   const port = first(req.headers.get('x-forwarded-port'));
-  const withPort = !host.includes(':') && port && port !== '80' && port !== '443' ? `${host}:${port}` : host;
+  // Behind an https tunnel the port Next reports is the local one (3000), not the one the browser used: never add it to https.
+  const withPort = !host.includes(':') && port && proto !== 'https' && port !== '80' && port !== '443' ? `${host}:${port}` : host;
   return `${proto}://${withPort}`;
 }
