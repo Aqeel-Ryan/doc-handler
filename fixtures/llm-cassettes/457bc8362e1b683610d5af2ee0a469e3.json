@@ -1,0 +1,229 @@
+{
+  "label": "structure commercial_invoice",
+  "recordedAt": "2026-11-10T19:50:47.670Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.invoice_no": {
+        "value": "INV-44652",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": "17-Sep-2026",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "parties.shipper_name": {
+        "value": "Emirates Foods Trading LLC",
+        "block_ids": [
+          "b1",
+          "b7"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": "Al Noor Foodstuff Company W.L.L.",
+        "block_ids": [
+          "b8"
+        ],
+        "confidence": "certain"
+      },
+      "routing.vessel": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.voyage": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.pol": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "1240 Cartons",
+        "block_ids": [
+          "b30"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "Cartons",
+        "block_ids": [
+          "b30"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "26,100.00 kg",
+        "block_ids": [
+          "b41"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.volume_cbm": {
+        "value": "54.000 CBM",
+        "block_ids": [
+          "b43"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.net_weight_kg": {
+        "value": "24,800.00 kg",
+        "block_ids": [
+          "b42"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.hs_codes": [
+        {
+          "value": "0202.30.00.00.00",
+          "block_ids": [
+            "b29"
+          ],
+          "confidence": "certain"
+        }
+      ],
+      "commercial.currency": {
+        "value": "USD",
+        "block_ids": [
+          "b18"
+        ],
+        "confidence": "certain"
+      },
+      "commercial.total_amount": {
+        "value": "7,464.00",
+        "block_ids": [
+          "b40"
+        ],
+        "confidence": "certain"
+      },
+      "commercial.incoterm": {
+        "value": "CFR",
+        "block_ids": [
+          "b17"
+        ],
+        "confidence": "likely"
+      },
+      "commercial.country_of_origin": {
+        "value": "Brazil",
+        "block_ids": [
+          "b19"
+        ],
+        "confidence": "certain"
+      },
+      "commercial.lines": [
+        {
+          "description": {
+            "value": "Frozen boneless beef cuts, -18C",
+            "block_ids": [
+              "b28"
+            ],
+            "confidence": "certain"
+          },
+          "quantity": {
+            "value": "1240 Cartons",
+            "block_ids": [
+              "b30"
+            ],
+            "confidence": "certain"
+          },
+          "unit_price": {
+            "value": "4.85",
+            "block_ids": [
+              "b31"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "6,014.00",
+            "block_ids": [
+              "b32"
+            ],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "other_details": [
+        {
+          "label": "Seller address",
+          "value": "Unit 7, Al Quoz Industrial 3 · Dubai, United Arab Emirates",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Seller TRN",
+          "value": "100377412600003",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Consignee address",
+          "value": "Street 210, Industrial Area, Doha, Qatar",
+          "block_ids": [
+            "b10",
+            "b12"
+          ]
+        },
+        {
+          "label": "Booking / B/L ref",
+          "value": "DXB0446512",
+          "block_ids": [
+            "b20"
+          ]
+        },
+        {
+          "label": "Subtotal",
+          "value": "6,014.00",
+          "block_ids": [
+            "b34"
+          ]
+        },
+        {
+          "label": "Freight",
+          "value": "1,450.00",
+          "block_ids": [
+            "b36"
+          ]
+        },
+        {
+          "label": "Insurance",
+          "value": "0.00",
+          "block_ids": [
+            "b38"
+          ]
+        },
+        {
+          "label": "Marks and numbers",
+          "value": "EFT/ANF/4465 / DOHA / KEEP FROZEN -18C",
+          "block_ids": [
+            "b44"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-04.1",
+      "repairAttempted": false,
+      "inputTokens": 5371,
+      "outputTokens": 1242
+    }
+  }
+}

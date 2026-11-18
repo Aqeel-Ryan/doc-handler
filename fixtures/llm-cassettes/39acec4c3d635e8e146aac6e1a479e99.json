@@ -1,0 +1,157 @@
+{
+  "label": "structure packing_list",
+  "recordedAt": "2026-11-10T19:47:20.596Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.document_no": {
+        "value": "PL-44592",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "refs.invoice_no": {
+        "value": "INV-44592",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": "17-Sep-2026",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": "Mombasa General Supplies Ltd",
+        "block_ids": [
+          "b5"
+        ],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": "Mombasa (KEMBA)",
+        "block_ids": [
+          "b6"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "720 Cartons",
+        "block_ids": [
+          "b20"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "Cartons",
+        "block_ids": [
+          "b20"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "12,800.00",
+        "block_ids": [
+          "b21"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.volume_cbm": {
+        "value": "64.800",
+        "block_ids": [
+          "b23"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.net_weight_kg": {
+        "value": "12,100.00",
+        "block_ids": [
+          "b22"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.hs_codes": [],
+      "cargo.containers": [
+        {
+          "number": {
+            "value": "ONEU4459013",
+            "block_ids": [
+              "b13"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": "KE4459001",
+            "block_ids": [
+              "b14"
+            ],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "unsure"
+          }
+        }
+      ],
+      "other_details": [
+        {
+          "label": "Company address",
+          "value": "Shop 22, Deira Naif Road · Dubai, United Arab Emirates",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "TRN",
+          "value": "100904471800003",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Issuer",
+          "value": "Hassan Brothers Trading LLC",
+          "block_ids": [
+            "b1"
+          ]
+        },
+        {
+          "label": "Description of goods",
+          "value": "Household plastic articles, assorted",
+          "block_ids": [
+            "b25"
+          ]
+        },
+        {
+          "label": "Marks and numbers",
+          "value": "HBT/MGS/4459 MOMBASA C/NO 1-720",
+          "block_ids": [
+            "b27",
+            "b28",
+            "b29"
+          ]
+        },
+        {
+          "label": "Prepared by",
+          "value": "Yusuf Hassan",
+          "block_ids": [
+            "b30"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-04.1",
+      "repairAttempted": false,
+      "inputTokens": 3939,
+      "outputTokens": 1385
+    }
+  }
+}

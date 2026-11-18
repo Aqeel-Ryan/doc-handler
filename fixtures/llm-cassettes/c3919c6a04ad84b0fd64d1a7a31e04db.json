@@ -1,0 +1,245 @@
+{
+  "label": "structure booking_confirmation",
+  "recordedAt": "2026-11-17T05:02:07.442Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.booking_no": {
+        "value": "HLCUDXB2609441",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "parties.shipper_name": {
+        "value": "Gulf Metals FZE",
+        "block_ids": [
+          "b8"
+        ],
+        "confidence": "likely"
+      },
+      "parties.consignee_name": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "parties.notify_name": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.vessel": {
+        "value": "AL JASRAH",
+        "block_ids": [
+          "b15"
+        ],
+        "confidence": "certain"
+      },
+      "routing.voyage": {
+        "value": "0241E",
+        "block_ids": [
+          "b16"
+        ],
+        "confidence": "certain"
+      },
+      "routing.imo": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.pol": {
+        "value": "Jebel Ali (AEJEA)",
+        "block_ids": [
+          "b17"
+        ],
+        "confidence": "certain"
+      },
+      "routing.pod": {
+        "value": "Hamburg (DEHAM)",
+        "block_ids": [
+          "b18"
+        ],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.scac": {
+        "value": "HLCU",
+        "block_ids": [
+          "b2"
+        ],
+        "confidence": "certain"
+      },
+      "routing.place_of_receipt": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.etd": {
+        "value": "12/10/2026",
+        "block_ids": [
+          "b22"
+        ],
+        "confidence": "certain"
+      },
+      "routing.eta_pod": {
+        "value": "03/11/2026",
+        "block_ids": [
+          "b23"
+        ],
+        "confidence": "certain"
+      },
+      "cutoffs.si": {
+        "value": "10/10/2026 12:00",
+        "block_ids": [
+          "b29"
+        ],
+        "confidence": "certain"
+      },
+      "cutoffs.vgm": {
+        "value": "09/10/2026 16:00",
+        "block_ids": [
+          "b31"
+        ],
+        "confidence": "certain"
+      },
+      "cutoffs.cargo": {
+        "value": "11/10/2026 09:00",
+        "block_ids": [
+          "b33"
+        ],
+        "confidence": "certain"
+      },
+      "cutoffs.timezone_note": {
+        "value": "all times local at port of loading",
+        "block_ids": [
+          "b25"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "84 Coils",
+        "block_ids": [
+          "b48"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.package_type": {
+        "value": "Coils",
+        "block_ids": [
+          "b48"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "24,680.00 kg",
+        "block_ids": [
+          "b48"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.volume_cbm": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.goods_description": {
+        "value": "Stainless steel coils, cold rolled, grade 304",
+        "block_ids": [
+          "b47"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.containers": [],
+      "other_details": [
+        {
+          "label": "Booking party",
+          "value": "Gulf Line Shipping LLC",
+          "block_ids": [
+            "b7"
+          ]
+        },
+        {
+          "label": "Shipper address",
+          "value": "Jebel Ali Free Zone, Dubai, UAE",
+          "block_ids": [
+            "b9"
+          ]
+        },
+        {
+          "label": "Shipper address",
+          "value": "Plot S30402, Jebel Ali Free Zone South",
+          "block_ids": [
+            "b10"
+          ]
+        },
+        {
+          "label": "Carrier",
+          "value": "Hapag-Lloyd AG",
+          "block_ids": [
+            "b1"
+          ]
+        },
+        {
+          "label": "Booking desk",
+          "value": "dxb.booking@hlcu.com",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "SERVICE CONTRACT",
+          "value": "SC-HLCU-2026-068",
+          "block_ids": [
+            "b24"
+          ]
+        },
+        {
+          "label": "Equipment release 1",
+          "value": "Type 22G1, pick-up Empty depot: DP World Jebel Ali T2, release from 07/10/2026",
+          "block_ids": [
+            "b39",
+            "b40",
+            "b41",
+            "b42"
+          ]
+        },
+        {
+          "label": "Equipment release 2",
+          "value": "Type 22G1, pick-up Empty depot: DP World Jebel Ali T2, release from 07/10/2026",
+          "block_ids": [
+            "b43",
+            "b44",
+            "b45",
+            "b46"
+          ]
+        },
+        {
+          "label": "Amendment fee",
+          "value": "Amendments after cut-off attract a USD 75 amendment fee.",
+          "block_ids": [
+            "b49"
+          ]
+        },
+        {
+          "label": "Late SI fee",
+          "value": "Late shipping instructions are subject to a late SI fee per bill of lading.",
+          "block_ids": [
+            "b49"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 6269,
+      "outputTokens": 2888
+    }
+  }
+}

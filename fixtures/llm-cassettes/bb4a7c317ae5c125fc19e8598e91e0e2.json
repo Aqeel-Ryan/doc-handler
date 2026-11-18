@@ -1,0 +1,197 @@
+{
+  "label": "structure shipping_instruction",
+  "recordedAt": "2026-11-10T19:50:43.339Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.booking_no": {
+        "value": "DXB0446512",
+        "block_ids": [
+          "b9"
+        ],
+        "confidence": "certain"
+      },
+      "parties.shipper_name": {
+        "value": "Emirates Foods Trading LLC",
+        "block_ids": [
+          "b1",
+          "b11"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": "Al Noor Foodstuff Company W.L.L.",
+        "block_ids": [
+          "b13"
+        ],
+        "confidence": "certain"
+      },
+      "parties.notify_name": {
+        "value": "Al Noor Foodstuff Co WLL, Doha",
+        "block_ids": [
+          "b15"
+        ],
+        "confidence": "certain"
+      },
+      "routing.vessel": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.voyage": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.imo": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.pol": {
+        "value": "Jebel Ali (AEJEA)",
+        "block_ids": [
+          "b17"
+        ],
+        "confidence": "certain"
+      },
+      "routing.pod": {
+        "value": "Hamad Port (QAHMD)",
+        "block_ids": [
+          "b19"
+        ],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.place_of_receipt": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "1240 Cartons",
+        "block_ids": [
+          "b27"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "Cartons",
+        "block_ids": [
+          "b27"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "26,100.00 kg",
+        "block_ids": [
+          "b29"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.volume_cbm": {
+        "value": "54.000 CBM",
+        "block_ids": [
+          "b31"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.goods_description": {
+        "value": "Frozen boneless beef cuts, -18C",
+        "block_ids": [
+          "b23"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.hs_codes": [
+        {
+          "value": "0202.30.00.00.00",
+          "block_ids": [
+            "b25"
+          ],
+          "confidence": "certain"
+        }
+      ],
+      "cargo.containers": [],
+      "other_details": [
+        {
+          "label": "Our ref",
+          "value": "SLI/4465 · 15-Sep-2026",
+          "block_ids": [
+            "b4"
+          ]
+        },
+        {
+          "label": "Addressee",
+          "value": "Gulf Line Shipping LLC",
+          "block_ids": [
+            "b5"
+          ]
+        },
+        {
+          "label": "Shipper address",
+          "value": "Unit 7, Al Quoz Industrial 3 · Dubai, United Arab Emirates · TRN 100377412600003",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Incoterm",
+          "value": "CFR",
+          "block_ids": [
+            "b21"
+          ]
+        },
+        {
+          "label": "Freight terms",
+          "value": "Prepaid",
+          "block_ids": [
+            "b33"
+          ]
+        },
+        {
+          "label": "B/L type required",
+          "value": "Express release / seaway bill",
+          "block_ids": [
+            "b35"
+          ]
+        },
+        {
+          "label": "Marks and numbers",
+          "value": "EFT/ANF/4465 DOHA KEEP FROZEN -18C",
+          "block_ids": [
+            "b37",
+            "b38",
+            "b39"
+          ]
+        },
+        {
+          "label": "Authorised by",
+          "value": "Suresh Nair, Logistics",
+          "block_ids": [
+            "b40"
+          ]
+        },
+        {
+          "label": "Authoriser contact",
+          "value": "suresh@emiratesfoods.ae · +971 52 377 4126",
+          "block_ids": [
+            "b41"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-04.1",
+      "repairAttempted": false,
+      "inputTokens": 5023,
+      "outputTokens": 1149
+    }
+  }
+}

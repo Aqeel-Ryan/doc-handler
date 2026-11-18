@@ -10,11 +10,15 @@
   },
   "dependencies": {
     "@marsa/access": "workspace:^",
+    "@marsa/agent": "workspace:*",
+    "@marsa/channels": "workspace:*",
     "@marsa/db": "workspace:*",
     "@marsa/kernel": "workspace:*",
     "@marsa/mail": "workspace:^",
     "@marsa/module-consistency": "workspace:*",
     "@marsa/module-requirements": "workspace:*",
+    "@marsa/module-tracking": "workspace:*",
+    "@marsa/module-workflow": "workspace:*",
     "@marsa/platform": "workspace:*",
     "@nestjs/common": "10.4.15",
     "@nestjs/core": "10.4.15",
@@ -23,9 +27,7 @@
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.1",
     "zod": "3.24.1",
-    "zod-to-json-schema": "3.24.1",
-    "@marsa/module-tracking": "workspace:*",
-    "@marsa/module-workflow": "workspace:*"
+    "zod-to-json-schema": "3.24.1"
   },
   "devDependencies": {
     "@types/express": "5.0.0",

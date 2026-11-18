@@ -43,7 +43,7 @@ export const UploadFields = z.object({
 }).strict();
 
 export const ReviewSubmission = z.object({
-  decisions: z.array(z.object({ path: z.string(), value: z.string().nullable().optional(), wrong: z.boolean().optional() }).strict()).min(1),
+  decisions: z.array(z.object({ path: z.string(), value: z.string().nullable().optional(), wrong: z.boolean().optional(), removeItem: z.boolean().optional() }).strict()).min(1),
 }).strict();
 
 export const SetType = z.object({ doc_type: DocType }).strict();
@@ -61,6 +61,18 @@ export const TaskComplete = z.object({ note: z.string().max(2000).optional() }).
 export const Retention = z.object({ days: z.number().int().min(1).max(36500), confirm_shorter: z.boolean().optional() }).strict();
 
 export const ExtractionV2 = z.object({ enabled: z.boolean() }).strict();
+export const AgentPrototype = z.object({ enabled: z.boolean() }).strict();
+/** A message typed or tapped in the development WhatsApp simulator. */
+export const SimInbound = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('button'), id: z.string().min(1).max(256), title: z.string().max(40) }).strict(),
+  z.object({ type: z.literal('text'), text: z.string().trim().min(1).max(1000) }).strict(),
+]);
+export const ChooseOption = z.object({
+  option: z.string().min(1).max(40),
+  via: z.enum(['web']), // a chat answers through /sim/whatsapp/inbound or the WhatsApp webhook
+  content_hash: z.string().regex(/^[0-9a-f]{64}$/).nullable().optional(),
+  reason: z.string().trim().max(500).nullable().optional(),
+}).strict();
 export const PairingAnswers = z.object({ answers: z.array(z.object({ invoice_line: z.number().int().min(0), packing_line: z.number().int().min(0).nullable() }).strict()).min(1).max(200) }).strict();
 export const ReplacementDecisionBody = z.object({ decision: z.enum(['replace', 'keep_both', 'not_related']) }).strict();
 export const FindingHandling = z.object({ handling: z.enum(['ask', 'internal', 'accept']), note: z.string().max(2000).nullable().optional() }).strict();

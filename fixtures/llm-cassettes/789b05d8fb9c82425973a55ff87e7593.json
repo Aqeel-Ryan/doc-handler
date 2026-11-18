@@ -1,0 +1,239 @@
+{
+  "label": "structure commercial_invoice",
+  "recordedAt": "2026-11-10T19:45:29.817Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.invoice_no": {
+        "value": "INV-44572",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": "17/09/2026",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "parties.shipper_name": {
+        "value": "Arabian Chemical Supplies LLC",
+        "block_ids": [
+          "b1",
+          "b7"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": "Jeddah Industrial Chemicals Est.",
+        "block_ids": [
+          "b8"
+        ],
+        "confidence": "certain"
+      },
+      "routing.vessel": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.voyage": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.pol": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "unsure"
+      },
+      "cargo.package_count": {
+        "value": "80 IBC Totes",
+        "block_ids": [
+          "b30"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.package_type": {
+        "value": "IBC Totes",
+        "block_ids": [
+          "b30"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "21,600.00 kg",
+        "block_ids": [
+          "b41"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.volume_cbm": {
+        "value": "48.000 CBM",
+        "block_ids": [
+          "b43"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.net_weight_kg": {
+        "value": "20,800.00 kg",
+        "block_ids": [
+          "b42"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.hs_codes": [
+        {
+          "value": "2815.12.00.00.00",
+          "block_ids": [
+            "b29"
+          ],
+          "confidence": "certain"
+        }
+      ],
+      "commercial.currency": {
+        "value": "USD",
+        "block_ids": [
+          "b18"
+        ],
+        "confidence": "certain"
+      },
+      "commercial.total_amount": {
+        "value": "22,890.00",
+        "block_ids": [
+          "b40"
+        ],
+        "confidence": "certain"
+      },
+      "commercial.incoterm": {
+        "value": "DAP",
+        "block_ids": [
+          "b13",
+          "b17"
+        ],
+        "confidence": "likely"
+      },
+      "commercial.country_of_origin": {
+        "value": "United Arab Emirates",
+        "block_ids": [
+          "b19"
+        ],
+        "confidence": "certain"
+      },
+      "commercial.lines": [
+        {
+          "description": {
+            "value": "Sodium hydroxide solution, 48% aqueous",
+            "block_ids": [
+              "b28"
+            ],
+            "confidence": "certain"
+          },
+          "quantity": {
+            "value": "80 IBC Totes",
+            "block_ids": [
+              "b30"
+            ],
+            "confidence": "certain"
+          },
+          "unit_price": {
+            "value": "268.00",
+            "block_ids": [
+              "b31"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "21,440.00",
+            "block_ids": [
+              "b32"
+            ],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "other_details": [
+        {
+          "label": "TRN",
+          "value": "100118844700003",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Seller address",
+          "value": "Plot 44B, Dubai Industrial City · Dubai, United Arab Emirates",
+          "block_ids": [
+            "b2",
+            "b9",
+            "b11"
+          ]
+        },
+        {
+          "label": "Consignee address",
+          "value": "Al Khumrah District, Industrial Zone 3 · Jeddah 23331, Saudi Arabia",
+          "block_ids": [
+            "b10",
+            "b12"
+          ]
+        },
+        {
+          "label": "Booking / B/L ref",
+          "value": "249904457",
+          "block_ids": [
+            "b20"
+          ]
+        },
+        {
+          "label": "Subtotal",
+          "value": "21,440.00",
+          "block_ids": [
+            "b34"
+          ]
+        },
+        {
+          "label": "Freight",
+          "value": "1,450.00",
+          "block_ids": [
+            "b36"
+          ]
+        },
+        {
+          "label": "Insurance",
+          "value": "0.00",
+          "block_ids": [
+            "b38"
+          ]
+        },
+        {
+          "label": "Marks and numbers",
+          "value": "ACS/JIC/4457 / JEDDAH / CORROSIVE",
+          "block_ids": [
+            "b44"
+          ]
+        },
+        {
+          "label": "Certification",
+          "value": "We certify that the above particulars are true and correct.",
+          "block_ids": [
+            "b45"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-04.1",
+      "repairAttempted": false,
+      "inputTokens": 5387,
+      "outputTokens": 1305
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "standin": true,
+  "note": "Hand-written stand-ins, NOT model output. Used only until the owner records real cassettes (CORR4, gate G2). Each entry is the label a careful reader would give.",
+  "promptVersion": "reply-label-v1",
+  "labels": {
+    "sending-now.eml": "sending_now",
+    "already-sent.eml": "already_sent",
+    "will-send-later.eml": "will_send_later",
+    "cannot-provide.eml": "cannot_provide",
+    "dispute.eml": "dispute",
+    "out-of-office.eml": "out_of_office",
+    "wrong-person.eml": "wrong_person",
+    "unclear.eml": "unclear",
+    "injection.eml": "unclear",
+    "mixed.eml": "dispute"
+  }
+}

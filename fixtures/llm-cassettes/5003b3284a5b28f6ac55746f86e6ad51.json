@@ -1,0 +1,115 @@
+{
+  "label": "structure proof_of_delivery",
+  "recordedAt": "2026-11-17T05:03:36.020Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.document_no": {
+        "value": "POD-4468-01",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": "06/11/2026",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "likely"
+      },
+      "parties.consignee_name": {
+        "value": "Gulf Metals FZE",
+        "block_ids": [
+          "b8"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "84 Coils",
+        "block_ids": [
+          "b16"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "Coils",
+        "block_ids": [
+          "b16"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "other_details": [
+        {
+          "label": "Transport company",
+          "value": "Al Sahra Transport LLC",
+          "block_ids": [
+            "b1"
+          ]
+        },
+        {
+          "label": "Contact",
+          "value": "Container haulage · Jebel Ali · +971 4 881 2044",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Delivery address",
+          "value": "Veddeler Damm 12",
+          "block_ids": [
+            "b10"
+          ]
+        },
+        {
+          "label": "Containers",
+          "value": "HLXU2804416 · HLBU3910272",
+          "block_ids": [
+            "b12"
+          ]
+        },
+        {
+          "label": "Seals intact on arrival",
+          "value": "Yes",
+          "block_ids": [
+            "b14"
+          ]
+        },
+        {
+          "label": "Condition",
+          "value": "Apparent good order and condition",
+          "block_ids": [
+            "b18"
+          ]
+        },
+        {
+          "label": "Delivered on",
+          "value": "06/11/2026 06:00",
+          "block_ids": [
+            "b20"
+          ]
+        },
+        {
+          "label": "Received by",
+          "value": "Fatima Al Suwaidi",
+          "block_ids": [
+            "b22"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 2995,
+      "outputTokens": 552
+    }
+  }
+}

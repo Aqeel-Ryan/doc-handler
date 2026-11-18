@@ -5,7 +5,7 @@ import { extractionJsonSchemaV2, extractionValidatorV2, fieldGuideV2, v2Spec } f
 import { containersOf, legsOf, linesOf, parseNumber } from '../src/extract-v2/model.ts';
 import { matchContainers, matchLegs, matchLines, samePlace, sameName, sumOf } from '../src/extract-v2/match.ts';
 import { evaluateV2 } from '../src/extract-v2/checks.ts';
-import { ALL_STUBS, C1, C2, C3, C3_BAD, arrival, arrivalWrong, bill, billWrongVoyage, booking, invoice, layoutAndOutput, packing, packingBad, packingReordered, snapshotOf } from './v2/synthetic.ts';
+import { ALL_STUBS, C1, C2, C3, C3_BAD, arrival, arrivalWrong, bill, billWrongVoyage, booking, invoice, layoutAndOutput, packing, packingBad, packingReordered, snapshotOf, type DocStub } from './v2/synthetic.ts';
 
 const rowsOf = (stub: Parameters<typeof snapshotOf>[0][number]) => snapshotOf([stub]).fields.map((f) => ({ id: f.id, path: f.path, raw: f.raw, norm: f.norm as never }));
 const findings = (r: ReturnType<typeof evaluateV2>) => r.outcomes.filter((o) => o.status === 'finding').map((o) => (o as { candidate: { ruleId: string; subjectKey: string; title: string; detail: string } }).candidate);
@@ -174,7 +174,8 @@ describe('checks (evaluateV2)', () => {
   it('the B/L vessel is checked against the booking legs, the arrival notice against the final leg', () => {
     expect(findings(evaluateV2(snapshotOf([booking, billWrongVoyage]))).map((x) => x.title)).toEqual(['Voyage on the bill of lading differs from the booking']);
     const f = findings(evaluateV2(snapshotOf([booking, bill, arrivalWrong])));
-    expect(f.map((x) => x.ruleId).sort()).toEqual(['V2.container.weight', 'V2.leg.arrival']);
+    // its containers also add up to 660 kg against its own printed 600 kg
+    expect(f.map((x) => x.ruleId).sort()).toEqual(['V2.container.weight', 'V2.leg.arrival', 'V2.totals.container_weight']);
     expect(f.find((x) => x.ruleId === 'V2.leg.arrival')?.detail).toContain('NORTHERN SPIRIT');
   });
   it('lines in another order, with no numbering, are still compared like with like', () => {
@@ -203,6 +204,48 @@ describe('checks (evaluateV2)', () => {
     const b = v1('final_bill_of_lading', 'b', { 'routing.vessel': 'MSC AURORA', 'cargo.containers[0].number': C1 });
     expect(() => evaluateV2({ documents: [a.docs, b.docs], fields: [...a.fields, ...b.fields] })).not.toThrow();
     expect(findings(evaluateV2({ documents: [a.docs, b.docs], fields: [...a.fields, ...b.fields] }))).toEqual([]);
+  });
+});
+
+describe('several containers on one document', () => {
+  // Shaped like bill_of_lading_alt_1: two containers, each with its own figures, and no printed total.
+  const two: DocStub = {
+    name: 'HBL-SYN-MULTI', docType: 'final_bill_of_lading',
+    scalars: { 'refs.bl_no': 'HBL-SYN-MULTI', 'parties.shipper_name': 'NOVA GEAR TRADING CO LTD', 'routing.pol': 'BUSAN', 'routing.pod': 'HAMAD PORT' },
+    groups: { 'cargo.containers': [
+      { number: C1, seal: 'SL2001', packages: '20 PALLETS', weight_kg: '18,500 KGS', volume_cbm: '28.00 CBM', goods_description: 'FRESH APPLES', hs_code: '0808.10' },
+      { number: C2, seal: 'SL2002', packages: '20 PALLETS', weight_kg: '19,200 KGS', volume_cbm: '28.00 CBM', goods_description: 'FRESH PEARS', hs_code: '0808.30' }] },
+  };
+  it('the schema asks for every container with its own figures, and says a document may list several', () => {
+    const schema = extractionJsonSchemaV2('final_bill_of_lading') as { properties: Record<string, { description: string; items: { properties: object } }> };
+    expect(Object.keys(schema.properties['cargo.containers']!.items.properties)).toEqual(expect.arrayContaining(['number', 'packages', 'weight_kg', 'volume_cbm', 'goods_description', 'hs_code']));
+    expect(schema.properties['cargo.containers']!.description).toMatch(/several containers/);
+    expect(schema.properties['cargo.containers']!.description).toMatch(/Never merge containers or add their figures/);
+  });
+  it('each container keeps its own packages, weight, measurement, goods and HS code', () => {
+    const cs = containersOf(rowsOf(two));
+    expect(cs.map((c) => [c.index, c.number, c.packages, c.weightKg, c.volumeCbm, c.goods, c.hs])).toEqual([
+      [0, C1, 20, 18500, 28, 'FRESH APPLES', '080810'],
+      [1, C2, 20, 19200, 28, 'FRESH PEARS', '080830'],
+    ]);
+  });
+  it('no printed total: nothing is added up and nothing is reported', () => {
+    const r = evaluateV2(snapshotOf([two]));
+    expect(findings(r)).toEqual([]);
+    expect(r.outcomes.some((o) => o.ruleId.startsWith('V2.totals.container'))).toBe(false);
+  });
+  it('a printed total the containers do not add up to is reported on that document', () => {
+    const withTotal = { ...two, scalars: { ...two.scalars, 'cargo.gross_weight_kg': '37,000 KGS', 'cargo.package_count': '40 PALLETS', 'cargo.volume_cbm': '56.00 CBM' } };
+    const f = findings(evaluateV2(snapshotOf([withTotal])));
+    expect(f.map((x) => x.ruleId)).toEqual(['V2.totals.container_weight']);
+    expect(f[0]!.detail).toBe('The 2 containers on the final b/l add up to 37700 kg; the total on the same document is 37000 kg.');
+  });
+  it('measurement per container is compared across the B/L and the packing list', () => {
+    const pl: DocStub = { name: 'PL-SYN-MULTI', docType: 'packing_list', groups: { 'cargo.containers': [
+      { number: C1, volume_cbm: '28.00 CBM' }, { number: C2, volume_cbm: '31.50 CBM' }] } };
+    const f = findings(evaluateV2(snapshotOf([two, pl])));
+    expect(f.map((x) => x.ruleId)).toEqual(['V2.container.volume']);
+    expect(f[0]!.title).toBe(`Measurements in container ${C2} differ between the final b/l and the packing list`);
   });
 });
 

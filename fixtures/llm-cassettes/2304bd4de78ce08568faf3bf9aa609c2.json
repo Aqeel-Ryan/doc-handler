@@ -1,0 +1,319 @@
+{
+  "label": "structure quotation",
+  "recordedAt": "2026-11-10T19:48:34.445Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.document_no": {
+        "value": "QT-4462",
+        "block_ids": [
+          "b10"
+        ],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": "2026-08-24",
+        "block_ids": [
+          "b10"
+        ],
+        "confidence": "likely"
+      },
+      "parties.consignee_name": {
+        "value": "Delta Polymers FZC",
+        "block_ids": [
+          "b12"
+        ],
+        "confidence": "certain"
+      },
+      "routing.place_of_receipt": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.pol": {
+        "value": "Jebel Ali (AEJEA)",
+        "block_ids": [
+          "b22",
+          "b23",
+          "b24"
+        ],
+        "confidence": "certain"
+      },
+      "routing.pod": {
+        "value": "Karachi (PKKHI)",
+        "block_ids": [
+          "b26",
+          "b27"
+        ],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "commercial.incoterm": {
+        "value": "FOB",
+        "block_ids": [
+          "b18"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.package_count": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "25,400.00 kg",
+        "block_ids": [
+          "b48"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.volume_cbm": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.goods_description": {
+        "value": "Polypropylene granules, injection moulding grade",
+        "block_ids": [
+          "b37",
+          "b38",
+          "b39",
+          "b40",
+          "b41"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.hs_codes": [
+        {
+          "value": "3902.10.00.00.00",
+          "block_ids": [
+            "b44"
+          ],
+          "confidence": "certain"
+        }
+      ],
+      "charges.currency": {
+        "value": "USD",
+        "block_ids": [
+          "b63",
+          "b70",
+          "b78",
+          "b84",
+          "b90"
+        ],
+        "confidence": "likely"
+      },
+      "charges.total_amount": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "charges.lines": [
+        {
+          "description": {
+            "value": "Ocean freight",
+            "block_ids": [
+              "b58",
+              "b59"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "1,450.00",
+            "block_ids": [
+              "b64"
+            ],
+            "confidence": "certain"
+          }
+        },
+        {
+          "description": {
+            "value": "Terminal handling, origin",
+            "block_ids": [
+              "b65",
+              "b66",
+              "b67"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "165.00",
+            "block_ids": [
+              "b71"
+            ],
+            "confidence": "certain"
+          }
+        },
+        {
+          "description": {
+            "value": "Documentation fee",
+            "block_ids": [
+              "b72",
+              "b73"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "75.00",
+            "block_ids": [
+              "b79"
+            ],
+            "confidence": "certain"
+          }
+        },
+        {
+          "description": {
+            "value": "Customs declaration",
+            "block_ids": [
+              "b80",
+              "b81"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "120.00",
+            "block_ids": [
+              "b85"
+            ],
+            "confidence": "certain"
+          }
+        },
+        {
+          "description": {
+            "value": "VGM submission",
+            "block_ids": [
+              "b86",
+              "b87"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "25.00",
+            "block_ids": [
+              "b91"
+            ],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "other_details": [
+        {
+          "label": "Company",
+          "value": "Gulf Line Shipping LLC",
+          "block_ids": [
+            "b1",
+            "b2",
+            "b3"
+          ]
+        },
+        {
+          "label": "Company services",
+          "value": "Freight Forwarding & Customs Clearance",
+          "block_ids": [
+            "b4",
+            "b5"
+          ]
+        },
+        {
+          "label": "Company address",
+          "value": "Office 1204, Jebel Ali Free Zone, Dubai, UAE",
+          "block_ids": [
+            "b5"
+          ]
+        },
+        {
+          "label": "TRN",
+          "value": "100447188200003",
+          "block_ids": [
+            "b5"
+          ]
+        },
+        {
+          "label": "Phone",
+          "value": "+971 4 881 4471",
+          "block_ids": [
+            "b5",
+            "b6",
+            "b7",
+            "b8"
+          ]
+        },
+        {
+          "label": "Validity",
+          "value": "2026-09-23",
+          "block_ids": [
+            "b13",
+            "b14"
+          ]
+        },
+        {
+          "label": "Attn",
+          "value": "Imran Sheikh, Shipping",
+          "block_ids": [
+            "b15",
+            "b16"
+          ]
+        },
+        {
+          "label": "Mode / equipment",
+          "value": "FCL · 2 x 22G1",
+          "block_ids": [
+            "b31",
+            "b32",
+            "b33",
+            "b34",
+            "b35"
+          ]
+        },
+        {
+          "label": "Charge basis (ocean freight)",
+          "value": "2 x 22G1",
+          "block_ids": [
+            "b61",
+            "b62"
+          ]
+        },
+        {
+          "label": "Transit time",
+          "value": "4 days",
+          "block_ids": [
+            "b50",
+            "b51",
+            "b52"
+          ]
+        },
+        {
+          "label": "Terms",
+          "value": "Excludes duties, taxes, demurrage, detention and any charge arising from incorrect or late documentation.",
+          "block_ids": [
+            "b92"
+          ]
+        },
+        {
+          "label": "Footer",
+          "value": "Gulf Line Shipping LLC · Quotation QT-4462 · subject to space and equipment availability",
+          "block_ids": [
+            "b93"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-04.1",
+      "repairAttempted": false,
+      "inputTokens": 4923,
+      "outputTokens": 2466
+    }
+  }
+}

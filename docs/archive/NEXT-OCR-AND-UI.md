@@ -1,3 +1,9 @@
+---
+type: plan
+status: archived
+summary: "Oct 2026 owner brief: OCR sidecar, Haiku extraction, dual read for scans, demo-shaped UI. Built; code comments still cite it."
+tags: [marsa/ocr, marsa/ui]
+---
 # Next slice: scanned-document OCR, then the demo-shaped UI
 
 Owner decision (Oct 2026): most real documents will be scans and phone photos, so image OCR is
@@ -31,8 +37,9 @@ so its expected values already exist in `test-corpus/ground-truth.json`.
 
 ## Slice 1: bake-off (do first, report before building the adapter)
 
-> **Changed (owner, Oct 2026):** no three-way bake-off. Pick the single best self-hostable engine
-> from public benchmarks (PaddleOCR PP-OCRv5, see `OCR-BAKEOFF.md`), run only that engine, report
+> [!note] Changed (owner, Oct 2026)
+> No three-way bake-off. Pick the single best self-hostable engine
+> from public benchmarks (PaddleOCR PP-OCRv5, see [[docs/plans/OCR-BAKEOFF]]), run only that engine, report
 > field-level results and move on. Evaluate a second engine only if the first one fails on
 > container numbers, B/L numbers or weights.
 
@@ -41,7 +48,7 @@ so its expected values already exist in `test-corpus/ground-truth.json`.
 - Score at **field level** on the critical fields: B/L number, container number, seal, consignee,
   shipper, gross weight, volume, package count, HS code, vessel/voyage, dates.
   Write expected values into `fixtures/scans/expected.json` (the owner confirms them).
-- Output `docs/OCR-BAKEOFF.md`: accuracy per engine per field, seconds per page, image size, and a
+- Output [[docs/plans/OCR-BAKEOFF]]: accuracy per engine per field, seconds per page, image size, and a
   recommendation. Pick the engine on this data. Keep the losers behind the port.
 
 ## Slice 2: image `OcrProvider` plus fault checking

@@ -81,7 +81,7 @@ export class DocumentsController {
   @Get('documents/:id/request-drafts')
   async requestDraftsFor(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
     await visibleDocument(this.deps, req, id);
-    return requestDrafts(this.deps, req.tenantId, id);
+    return requestDrafts(this.deps, req.tenantId, id, req.session?.displayName ?? null);
   }
 
   /** One click: Replace (the new file becomes the next version), Keep both, or Not related. Never automatic. */

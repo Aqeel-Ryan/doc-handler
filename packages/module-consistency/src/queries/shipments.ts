@@ -3,6 +3,8 @@ import { versionsAndProposals } from '../versions/replace.ts';
 import { withTenant, type Db } from '@marsa/db';
 import { DOC_FAMILIES, DOC_TYPE_LABEL, fieldLabel, normaliseCommercial, pathMatches, type DocType, type Rule } from '@marsa/kernel';
 import { draftMessage } from '../findings/draft.ts';
+import { shipmentRefs } from '../findings/correction-data.ts';
+import { correctionFor } from '../review/job.ts';
 import { requirementsFor } from '../reconcile/run.ts';
 import { RETRYABLE_EXTRACTION_TASK } from '../extract/review.ts';
 
@@ -178,10 +180,14 @@ export async function shipmentFile(db: Db, tenantId: string, shipmentId: string,
          AND action IN ('finding.commented', 'finding.accepted', 'finding.waived', 'finding.false_positive', 'finding.open', 'draft.approved', 'draft.copied')
        ORDER BY at`, [findings.map((f) => f.id)])).rows;
     const enriched = [];
+    const refs = await shipmentRefs(tx, shipment.id);
     for (const f of findings) {
       const owner = await ownerContact(f.owner_party_role, f.owner_contact_role);
       const approval = approvals.get(f.id);
-      const text = draftMessage(f, {
+      // A value problem is a correction request (findings/correction.ts rules); a missing document keeps its own wording.
+      const text = !f.rule_id.startsWith('P1') && f.evidence?.some((e: { role?: string; raw?: string | null }) => e.role === 'subject' && e.raw)
+        ? (await correctionFor(tx, { findings: [f], role: f.owner_party_role, reference: shipment.reference, senderName: tenantName, refs, now: new Date() })).body
+        : draftMessage(f, {
         tenantName, reference: shipment.reference,
         pol: header.pol?.name ?? null, pod: header.pod?.name ?? null,
         etd: etdDeadline ? fmtShort(etdDeadline.due_at, etdDeadline.timezone, false) : header.etd.raw,

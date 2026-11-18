@@ -1,5 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk';
-import { DOC_TYPE_LABEL, type DocType, type LayoutDoc, type LlmCallMeta, type LlmClassification, type LlmProvider, type LlmResult, type LlmStructuredOutput, type StructureSpec } from '@marsa/kernel';
+import { DOC_TYPE_LABEL, type DocType, type GenerateRequest, type LayoutDoc, type LlmCallMeta, type LlmClassification, type LlmProvider, type LlmResult, type LlmStructuredOutput, type StructureSpec } from '@marsa/kernel';
 import { z } from 'zod';
 import { renderLayoutForModel } from '../ocr/pdf-text-layer.ts';
 import { emptyToNull, extractionJsonSchema, extractionValidator, fieldGuide } from './llm-schema.ts';
@@ -9,12 +9,12 @@ import { emptyToNull, extractionJsonSchema, extractionValidator, fieldGuide } fr
  *
  * Determinism: current Claude models reject sampling parameters, so SPEC's "temperature 0" is
  * met by (a) strict structured output, (b) verbatim-copy + cited-block grounding checked in
- * code, and (c) the content-hash extraction cache. See docs/DECISIONS.md D-07.
+ * code, and (c) the content-hash extraction cache. See docs/reference/DECISIONS.md D-07.
  *
  * Residency: this adapter sends document text to Anthropic's API. Synthetic/test data only
  * until an in-region deployment is chosen (D-08).
  */
-export const PROMPT_VERSION = 'extract-2026-11-04.1'; // + other_details (see llm-schema.ts)
+export const PROMPT_VERSION = 'extract-2026-11-13.1'; // rule 5: totals only as printed, never calculated; per-container figures stay per container
 export const CLASSIFY_PROMPT_VERSION = 'classify-2026-10-15.1';
 
 const SYSTEM = `You read freight and trade documents and locate field values in them.
@@ -26,7 +26,7 @@ Rules — follow them exactly:
 2. For every value, list the id(s) of the block(s) you copied it from in block_ids. A value that spans blocks lists all of them.
 3. If a field is not printed on this document, return value "" (empty string) and block_ids []. Never infer a value from other fields, from general knowledge, or from what the document "should" say.
 4. confidence: "certain" when exactly one printed value clearly answers the field; "likely" when you had to choose between candidates; "unsure" when the text is garbled or the label is ambiguous.
-5. Weights, measurements and package counts: take the document's TOTAL for the shipment, including the unit as printed.
+5. Weights, measurements and package counts: a total field takes the TOTAL printed on the document, including the unit as printed. Figures printed per container or per line belong in that container's or line's fields. If the document prints no total, leave the total field empty. Never add, subtract, convert or otherwise calculate a value.
 6. Party names: the company name only, without address lines.`;
 
 const ClassifyZ = z.object({
@@ -146,6 +146,36 @@ ${renderLayoutForModel(firstPage)}`,
     } catch (err) {
       return { status: 'schema_failed', error: (err as Error).message, meta };
     }
+  }
+
+  /** Generic structured call: JSON Schema output, our own validation, one repair retry (GenerateRequest). */
+  async generate<T>(req: GenerateRequest<T>): Promise<LlmResult<T>> {
+    const meta: LlmCallMeta = { provider: this.id, model: req.model, promptVersion: req.promptVersion, repairAttempted: false };
+    const messages: Anthropic.Beta.Messages.BetaMessageParam[] = [{ role: 'user', content: req.user }];
+    const send = () => this.client.beta.messages.create({
+      model: req.model, max_tokens: req.maxTokens ?? 16000, system: req.system, messages,
+      output_config: { effort: req.effort, format: { type: 'json_schema', schema: req.schema } },
+      ...(SUPPORTS_FALLBACKS.has(req.model) ? { betas: ['server-side-fallback-2026-06-01'], fallbacks: [{ model: 'claude-opus-4-8' }] } : {}),
+    });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const res = await send();
+      meta.model = res.model ?? meta.model;
+      meta.inputTokens = (meta.inputTokens ?? 0) + (res.usage?.input_tokens ?? 0);
+      meta.outputTokens = (meta.outputTokens ?? 0) + (res.usage?.output_tokens ?? 0);
+      if (res.stop_reason === 'refusal') return { status: 'refused', error: 'model declined the request', meta };
+      const text = res.content.filter((b): b is Anthropic.Beta.Messages.BetaTextBlock => b.type === 'text').map((b) => b.text).join('');
+      let parsed: unknown;
+      try { parsed = JSON.parse(stripFence(text)); } catch { parsed = undefined; }
+      const v = parsed === undefined ? { success: false as const, error: 'not JSON' } : req.validate(parsed);
+      if (v.success) return { status: 'ok', output: v.data, meta };
+      if (attempt === 0) {
+        meta.repairAttempted = true;
+        messages.push({ role: 'assistant', content: text }, { role: 'user', content: `That answer did not match the schema (${v.error}). Return only the corrected JSON.` });
+        continue;
+      }
+      return { status: 'schema_failed', error: v.error, meta };
+    }
+    return { status: 'schema_failed', error: 'no answer', meta };
   }
 
   private async call(

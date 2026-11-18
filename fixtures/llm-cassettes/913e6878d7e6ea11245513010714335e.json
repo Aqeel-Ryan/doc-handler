@@ -1,0 +1,219 @@
+{
+  "label": "structure packing_list",
+  "recordedAt": "2026-11-10T19:50:54.017Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.document_no": {
+        "value": "PL-44652",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "refs.invoice_no": {
+        "value": "INV-44652",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": "17-Sep-2026",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": "Al Noor Foodstuff Company W.L.L.",
+        "block_ids": [
+          "b5"
+        ],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": "Hamad Port (QAHMD)",
+        "block_ids": [
+          "b6"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "1240 Cartons",
+        "block_ids": [
+          "b25",
+          "b26"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "Cartons",
+        "block_ids": [
+          "b26"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "26,100.00 kg",
+        "block_ids": [
+          "b10",
+          "b27"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.volume_cbm": {
+        "value": "54.000 CBM",
+        "block_ids": [
+          "b12",
+          "b29"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.net_weight_kg": {
+        "value": "24,800.00 kg",
+        "block_ids": [
+          "b11",
+          "b28"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.hs_codes": [],
+      "cargo.containers": [
+        {
+          "number": {
+            "value": "MNBU0446510",
+            "block_ids": [
+              "b13"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": "QA4465011",
+            "block_ids": [
+              "b14"
+            ],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        },
+        {
+          "number": {
+            "value": "CGMU7712041",
+            "block_ids": [
+              "b19"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": "QA4465012",
+            "block_ids": [
+              "b20"
+            ],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "other_details": [
+        {
+          "label": "Company",
+          "value": "Emirates Foods Trading LLC",
+          "block_ids": [
+            "b1"
+          ]
+        },
+        {
+          "label": "Address and TRN",
+          "value": "Unit 7, Al Quoz Industrial 3 · Dubai, United Arab Emirates · TRN 100377412600003",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Packages per container",
+          "value": "620 Cartons",
+          "block_ids": [
+            "b15",
+            "b21"
+          ]
+        },
+        {
+          "label": "Container gross kg",
+          "value": "13,050.00",
+          "block_ids": [
+            "b16",
+            "b22"
+          ]
+        },
+        {
+          "label": "Container net kg",
+          "value": "12,400.00",
+          "block_ids": [
+            "b17",
+            "b23"
+          ]
+        },
+        {
+          "label": "Container CBM",
+          "value": "27.000",
+          "block_ids": [
+            "b18",
+            "b24"
+          ]
+        },
+        {
+          "label": "Description of goods",
+          "value": "Frozen boneless beef cuts, -18C",
+          "block_ids": [
+            "b31"
+          ]
+        },
+        {
+          "label": "Marks and numbers",
+          "value": "EFT/ANF/4465",
+          "block_ids": [
+            "b33"
+          ]
+        },
+        {
+          "label": "Marks and numbers",
+          "value": "DOHA",
+          "block_ids": [
+            "b34"
+          ]
+        },
+        {
+          "label": "Handling instruction",
+          "value": "KEEP FROZEN -18C",
+          "block_ids": [
+            "b35"
+          ]
+        },
+        {
+          "label": "Prepared by",
+          "value": "Suresh Nair",
+          "block_ids": [
+            "b36"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-04.1",
+      "repairAttempted": false,
+      "inputTokens": 4020,
+      "outputTokens": 1720
+    }
+  }
+}

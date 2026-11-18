@@ -8,6 +8,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright-core';
 import { credentials } from './credentials.ts';
+import { reportFrontmatter } from './report-frontmatter.ts';
 
 const base = 'http://localhost:3000';
 const outDir = 'docs/design/built/after-v2';
@@ -118,7 +119,9 @@ for (const v2 of [false, true]) {
     const body = await page.locator('main').innerText();
     check(`${t}: review header has the four steps`, /Confirm values/.test(body) && /Decide on problems/.test(body) && /Send request/.test(body) && /Summary/.test(body));
     if (v2) {
-      check(`${t}: v2 document shows lines and containers as tables`, (await page.locator('.group-table').count()) === 2, `${await page.locator('.group-table').count()} tables`);
+      check(`${t}: v2 document shows lines as a table`, (await page.locator('.group-table').count()) === 1, `${await page.locator('.group-table').count()} tables`);
+      check(`${t}: each container is its own section`, (await page.locator('.container-card').count()) === 2 && /Container 1 of 2[\s\S]{0,40}MSKU1234560/.test(body) && /Container 2 of 2[\s\S]{0,40}MSKU2345670/.test(body), `${await page.locator('.container-card').count()} sections`);
+      check(`${t}: a container value the reading did not find can be added`, /Not read for this container/.test(body));
       check(`${t}: an expected value that was asked for and not found reads "Not on document"`, /Invoice no\.[\s\S]{0,80}Not on document/.test(body));
     } else {
       check(`${t}: v1 document: nothing is called "Not on document" that the extraction never asked for`, !/Packing list lines[\s\S]{0,60}Not on document/.test(body) && (await page.locator('.group-table').count()) === 0);
@@ -250,6 +253,6 @@ await browser.close();
 
 check('no console errors or page errors', errors.length === 0, errors.slice(0, 3).join(' || '));
 const pass = results.filter((r) => r[1]).length;
-fs.writeFileSync('docs/design/built/v2-checks.md', `# Browser checks: documents, review job, checklist, tracking\n\nRun ${new Date().toISOString()} against the dev app in Chrome (headless), Owner and Sales A, 1360 and 390 px, extraction v2 off and on (stubbed results; no model or OCR call, nothing sent).\n\n${pass} of ${results.length} passed.\n\n| Check | Result | Detail |\n|---|---|---|\n${results.map(([n, ok, d]) => `| ${n} | ${ok ? 'pass' : '**FAIL**'} | ${d.replace(/\|/g, '/')} |`).join('\n')}\n`);
+fs.writeFileSync('docs/design/built/v2-checks.md', `${reportFrontmatter('Last run of the documents, review job, checklist and tracking browser checks (tools/dev/v2-check.ts).', ['marsa/extraction'])}# Browser checks: documents, review job, checklist, tracking\n\nRun ${new Date().toISOString()} against the dev app in Chrome (headless), Owner and Sales A, 1360 and 390 px, extraction v2 off and on (stubbed results; no model or OCR call, nothing sent).\n\n${pass} of ${results.length} passed.\n\n| Check | Result | Detail |\n|---|---|---|\n${results.map(([n, ok, d]) => `| ${n} | ${ok ? 'pass' : '**FAIL**'} | ${d.replace(/\|/g, '/')} |`).join('\n')}\n`);
 console.log(`\n${pass} of ${results.length} passed`);
 process.exit(pass === results.length ? 0 : 1);

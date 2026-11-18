@@ -28,7 +28,7 @@ const MODEL_CONFIDENCE = { certain: 0.99, likely: 0.85, unsure: 0.5 } as const;
 export const OCR_LOW_CONFIDENCE = 0.8;
 
 /** Whitespace- and case-insensitive containment. */
-function squash(s: string): string {
+export function squash(s: string): string {
   return collapseWhitespace(s).replace(/\s/g, '').toUpperCase();
 }
 
@@ -108,7 +108,19 @@ export function postprocessWith(spec: FieldSpec, layout: LayoutDoc, output: LlmS
       reasons.push(`OCR confidence ${Math.min(...lowOcr.map((b) => b.conf!)).toFixed(2)} on the source text`);
     }
 
-    const parsed = normaliseValue(f.type, raw, { dateOrder: order });
+    let parsed = normaliseValue(f.type, raw, { dateOrder: order });
+    // A bare number in a kg or CBM field: the unit is often only in the column heading ("Gross kg") or the label
+    // beside it. Take it from there when the page prints one; never guess it (D-43).
+    if (!parsed.ok && (f.type === 'weight_kg' || f.type === 'volume_cbm') && /^no (weight|volume) unit/.test(parsed.error) && cited.length) {
+      const ctx = unitFromContext(layout, cited, f.type);
+      if (ctx) {
+        const withUnit = normaliseValue(f.type, `${raw} ${ctx.unit}`, { dateOrder: order });
+        if (withUnit.ok) {
+          parsed = withUnit;
+          reasons.push(`unit from ${ctx.where} "${ctx.text}"`);
+        }
+      }
+    }
     let norm: NormalisedValue | null = null;
     if (parsed.ok) {
       norm = parsed.value;
@@ -134,6 +146,49 @@ export function postprocessWith(spec: FieldSpec, layout: LayoutDoc, output: LlmS
       critical: isCriticalPath(f.path),
     };
   });
+}
+
+const UNIT_TOKEN: Record<'weight_kg' | 'volume_cbm', RegExp> = {
+  weight_kg: /\b(KGS?|KILOS?|KILOGRAMS?)\b/i,
+  volume_cbm: /\b(CBM|M3|CUM)\b|M³/i,
+};
+/** How far (page-normalised) a heading's centre may sit from the value's centre and still head its column. */
+const COLUMN_SLACK = 0.12;
+
+/**
+ * The unit printed for a bare value: in the label on its line, to its left ("Gross weight kg 24,680.00"), or in the
+ * heading of its column ("Gross kg" above a column of numbers). Only blocks on the same page; the nearest heading
+ * above wins. Returns the unit as written, or null when the page prints none.
+ */
+export function unitFromContext(layout: LayoutDoc, cited: LayoutBlock[], type: 'weight_kg' | 'volume_cbm'): { unit: string; where: 'label' | 'column heading'; text: string } | null {
+  const first = cited[0]!;
+  const page = layout.pages.find((p) => p.page === first.page);
+  if (!page) return null;
+  const box = union(cited.map((b) => b.bbox))!;
+  const cx = (box.x0 + box.x1) / 2;
+  const ids = new Set(cited.map((b) => b.id));
+  const token = UNIT_TOKEN[type];
+  // The model sometimes cites the label with the value ("Gross weight kg" + "24,680.00"): a cited block that names
+  // the unit is the label.
+  for (const c of cited) {
+    const m = c.text.match(token);
+    if (m) return { unit: m[0], where: 'label', text: c.text };
+  }
+  const label = page.blocks
+    .filter((b) => !ids.has(b.id) && b.line === first.line && b.bbox.x1 <= box.x0 + 0.005)
+    .sort((a, b) => b.bbox.x1 - a.bbox.x1)[0];
+  const lm = label?.text.match(token);
+  if (label && lm) return { unit: lm[0], where: 'label', text: label.text };
+  const above = page.blocks
+    .filter((b) => !ids.has(b.id) && b.bbox.y1 <= box.y0 + 0.002 && Math.abs((b.bbox.x0 + b.bbox.x1) / 2 - cx) <= COLUMN_SLACK
+      && b.bbox.x0 <= box.x1 && b.bbox.x1 >= box.x0 - COLUMN_SLACK)
+    .sort((a, b) => b.bbox.y1 - a.bbox.y1)
+    .slice(0, 8);
+  for (const h of above) {
+    const m = h.text.match(token);
+    if (m) return { unit: m[0], where: 'column heading', text: h.text };
+  }
+  return null;
 }
 
 /**

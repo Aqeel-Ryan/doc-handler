@@ -13,7 +13,7 @@ export const checksumOf = (sql: string) => createHash('sha256').update(sql).dige
 export class MigrationChanged extends Error {}
 
 /**
- * Applied migrations are never edited (docs/MIGRATIONS-RULE.md). `recorded` is what the runner stored when it applied each one;
+ * Applied migrations are never edited (docs/reference/MIGRATIONS-RULE.md). `recorded` is what the runner stored when it applied each one;
  * `files` is what is on disk now. A recorded checksum that no longer matches is an error; a migration applied before checksums
  * existed (null) is adopted with the file's current checksum, which cannot prove it was never edited.
  */
@@ -43,7 +43,7 @@ export async function migrate(connectionString = process.env.DATABASE_OWNER_URL,
     const recorded = new Map<string, string | null>((await client.query('SELECT name, checksum FROM schema_migration')).rows.map((r) => [r.name, r.checksum]));
     const { changed, adopt } = verifyChecksums(recorded, files);
     if (changed.length) {
-      throw new MigrationChanged(`An applied migration was edited: ${changed.join(', ')}. Applied migrations are never edited; undo the edit and fix the mistake with a new migration (docs/MIGRATIONS-RULE.md).`);
+      throw new MigrationChanged(`An applied migration was edited: ${changed.join(', ')}. Applied migrations are never edited; undo the edit and fix the mistake with a new migration (docs/reference/MIGRATIONS-RULE.md).`);
     }
     for (const name of adopt) await client.query('UPDATE schema_migration SET checksum = $2 WHERE name = $1 AND checksum IS NULL', [name, checksumOf(files.get(name)!)]);
     const done = new Set(recorded.keys());

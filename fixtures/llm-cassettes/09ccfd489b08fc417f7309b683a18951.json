@@ -1,0 +1,270 @@
+{
+  "label": "structure draft_bill_of_lading",
+  "recordedAt": "2026-11-10T19:44:21.493Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.bl_no": {
+        "value": "GLS4453HBL01",
+        "block_ids": [
+          "b4",
+          "b8",
+          "b49"
+        ],
+        "confidence": "certain"
+      },
+      "parties.shipper_name": {
+        "value": "Sharjah Textile Mills LLC",
+        "block_ids": [
+          "b7"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": "TO ORDER OF EMIRATES NBD BANK PJSC",
+        "block_ids": [
+          "b15"
+        ],
+        "confidence": "likely"
+      },
+      "parties.notify_name": {
+        "value": "Colombo Apparel Imports (Pvt) Ltd",
+        "block_ids": [
+          "b16"
+        ],
+        "confidence": "certain"
+      },
+      "routing.vessel": {
+        "value": "CMA CGM MUSCA",
+        "block_ids": [
+          "b23"
+        ],
+        "confidence": "certain"
+      },
+      "routing.voyage": {
+        "value": "0TX4W",
+        "block_ids": [
+          "b24"
+        ],
+        "confidence": "certain"
+      },
+      "routing.imo": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.pol": {
+        "value": "Jebel Ali AEJEA",
+        "block_ids": [
+          "b25"
+        ],
+        "confidence": "certain"
+      },
+      "routing.pod": {
+        "value": "Colombo LKCMB",
+        "block_ids": [
+          "b26"
+        ],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.place_of_receipt": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.etd": {
+        "value": "29-Sep-2026",
+        "block_ids": [
+          "b43"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.package_count": {
+        "value": "310 Rolls",
+        "block_ids": [
+          "b34"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "Rolls",
+        "block_ids": [
+          "b34"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "15,500.00",
+        "block_ids": [
+          "b35"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.volume_cbm": {
+        "value": "58.000",
+        "block_ids": [
+          "b36"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.goods_description": {
+        "value": "Woven cotton fabric, unbleached, 180 GSM",
+        "block_ids": [
+          "b38"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.hs_codes": [],
+      "cargo.containers": [
+        {
+          "number": {
+            "value": "CMAU4453015",
+            "block_ids": [
+              "b32"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "dates.issue_date": {
+        "value": "30-Sep-2026",
+        "block_ids": [
+          "b12"
+        ],
+        "confidence": "certain"
+      },
+      "other_details": [
+        {
+          "label": "Status",
+          "value": "DRAFT BILL OF LADING — NOT NEGOTIABLE UNTIL APPROVED",
+          "block_ids": [
+            "b3"
+          ]
+        },
+        {
+          "label": "Carrier",
+          "value": "Gulf Line Shipping LLC",
+          "block_ids": [
+            "b1"
+          ]
+        },
+        {
+          "label": "Carrier services",
+          "value": "Issued as carrier (NVOCC) · Freight Forwarding & Customs Clearance",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Carrier office address",
+          "value": "Office 1204, Jebel Ali Free Zone, Dubai, UAE",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "TRN",
+          "value": "100447188200003",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Carrier phone",
+          "value": "+971 4 881 4471",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Shipper address",
+          "value": "Industrial Area 12, Street 7, Sharjah, United Arab Emirates",
+          "block_ids": [
+            "b9",
+            "b11"
+          ]
+        },
+        {
+          "label": "Notify party address",
+          "value": "118 Galle Road, Colombo 03, Sri Lanka",
+          "block_ids": [
+            "b16",
+            "b18"
+          ]
+        },
+        {
+          "label": "Consignee address",
+          "value": "Baniyas Road, Deira",
+          "block_ids": [
+            "b17"
+          ]
+        },
+        {
+          "label": "Marks and numbers",
+          "value": "STM/CAI/4453",
+          "block_ids": [
+            "b33"
+          ]
+        },
+        {
+          "label": "Number of originals issued",
+          "value": "3 Originals issued",
+          "block_ids": [
+            "b10"
+          ]
+        },
+        {
+          "label": "Number of originals",
+          "value": "THREE (3)",
+          "block_ids": [
+            "b44"
+          ]
+        },
+        {
+          "label": "Freight and charges",
+          "value": "Prepaid",
+          "block_ids": [
+            "b42"
+          ]
+        },
+        {
+          "label": "Place and date",
+          "value": "Dubai, 30-Sep-2026",
+          "block_ids": [
+            "b12"
+          ]
+        },
+        {
+          "label": "House bill of lading",
+          "value": "House bill of lading GLS4453HBL01 issued by Gulf Line Shipping LLC as contractual carrier",
+          "block_ids": [
+            "b49"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-04.1",
+      "repairAttempted": false,
+      "inputTokens": 5654,
+      "outputTokens": 3006
+    }
+  }
+}

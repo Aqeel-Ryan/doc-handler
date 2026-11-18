@@ -1,0 +1,248 @@
+{
+  "id": "intake-dark-photo",
+  "title": "A photo too dark to read",
+  "covers": [
+    "must-2-dark-photo",
+    "CHAT2"
+  ],
+  "now": "2026-11-16T08:00:00Z",
+  "companies": [
+    {
+      "key": "a",
+      "name": "Sample Forwarder",
+      "users": [
+        {
+          "key": "owner",
+          "role": "owner",
+          "displayName": "Owner Sample",
+          "channels": [
+            {
+              "kind": "whatsapp",
+              "address": "auto",
+              "verified": true
+            },
+            {
+              "kind": "whatsapp_sim",
+              "address": "sim",
+              "verified": true
+            }
+          ]
+        },
+        {
+          "key": "colleague",
+          "role": "manager",
+          "displayName": "Manager Sample",
+          "channels": [
+            {
+              "kind": "whatsapp",
+              "address": "auto",
+              "verified": true
+            }
+          ]
+        },
+        {
+          "key": "unverified",
+          "role": "documentation",
+          "displayName": "Docs Sample",
+          "channels": [
+            {
+              "kind": "whatsapp",
+              "address": "auto",
+              "verified": false
+            }
+          ]
+        }
+      ],
+      "shipments": [
+        {
+          "reference": "MRS-4443",
+          "owner": "owner",
+          "documents": [],
+          "contacts": [
+            {
+              "party_role": "shipper",
+              "name": "Ningbo Sample Hardware docs desk",
+              "email": "docs@ningbo-sample-hardware.example"
+            }
+          ],
+          "deadlines": [
+            {
+              "kind": "si_cutoff",
+              "dueAt": "2026-11-18T09:00:00Z"
+            }
+          ],
+          "createdAt": "2026-11-08T06:00:00Z"
+        },
+        {
+          "reference": "MRS-4444",
+          "owner": "owner",
+          "documents": [],
+          "contacts": [
+            {
+              "party_role": "shipper",
+              "name": "Ningbo Sample Hardware docs desk",
+              "email": "docs@ningbo-sample-hardware.example"
+            }
+          ],
+          "deadlines": [
+            {
+              "kind": "si_cutoff",
+              "dueAt": "2026-11-18T09:00:00Z"
+            }
+          ],
+          "createdAt": "2026-11-09T06:00:00Z"
+        },
+        {
+          "reference": "MRS-4445",
+          "owner": "owner",
+          "documents": [],
+          "contacts": [
+            {
+              "party_role": "shipper",
+              "name": "Ningbo Sample Hardware docs desk",
+              "email": "docs@ningbo-sample-hardware.example"
+            }
+          ],
+          "deadlines": [
+            {
+              "kind": "si_cutoff",
+              "dueAt": "2026-11-18T09:00:00Z"
+            }
+          ],
+          "createdAt": "2026-11-10T06:00:00Z"
+        },
+        {
+          "reference": "MRS-4446",
+          "owner": "owner",
+          "documents": [],
+          "contacts": [
+            {
+              "party_role": "shipper",
+              "name": "Ningbo Sample Hardware docs desk",
+              "email": "docs@ningbo-sample-hardware.example"
+            }
+          ],
+          "deadlines": [
+            {
+              "kind": "si_cutoff",
+              "dueAt": "2026-11-18T09:00:00Z"
+            }
+          ],
+          "createdAt": "2026-11-11T06:00:00Z"
+        },
+        {
+          "reference": "MRS-4447",
+          "owner": "owner",
+          "documents": [],
+          "contacts": [
+            {
+              "party_role": "shipper",
+              "name": "Ningbo Sample Hardware docs desk",
+              "email": "docs@ningbo-sample-hardware.example"
+            }
+          ],
+          "deadlines": [
+            {
+              "kind": "si_cutoff",
+              "dueAt": "2026-11-18T09:00:00Z"
+            }
+          ],
+          "createdAt": "2026-11-12T06:00:00Z"
+        },
+        {
+          "reference": "MRS-4448",
+          "owner": "owner",
+          "documents": [],
+          "contacts": [
+            {
+              "party_role": "shipper",
+              "name": "Ningbo Sample Hardware docs desk",
+              "email": "docs@ningbo-sample-hardware.example"
+            }
+          ],
+          "deadlines": [
+            {
+              "kind": "si_cutoff",
+              "dueAt": "2026-11-18T09:00:00Z"
+            }
+          ],
+          "createdAt": "2026-11-13T06:00:00Z"
+        }
+      ]
+    }
+  ],
+  "after": {
+    "reconcile": false,
+    "raiseCards": false
+  },
+  "forwards": [
+    {
+      "name": "delivery_order_photo.png",
+      "spec": {
+        "kind": "png",
+        "width": 600,
+        "height": 800,
+        "background": [
+          14,
+          14,
+          16
+        ],
+        "boxes": [
+          {
+            "bbox": {
+              "x0": 0.1,
+              "y0": 0.1,
+              "x1": 0.9,
+              "y1": 0.14
+            },
+            "color": [
+              22,
+              22,
+              24
+            ]
+          }
+        ]
+      },
+      "meanLuminanceBelow": 0.1
+    }
+  ],
+  "inbound": [
+    {
+      "id": "dark",
+      "from": "owner",
+      "template": "image",
+      "vars": {
+        "caption": "MRS-4448",
+        "mimeType": "@file:delivery_order_photo.png|mimeType",
+        "sha256": "@file:delivery_order_photo.png|sha256",
+        "mediaId": "@file:delivery_order_photo.png|mediaId"
+      }
+    }
+  ],
+  "expect": {
+    "seeded": {
+      "openFindings": [],
+      "waitingCards": [],
+      "delivered": 0,
+      "shipments": [
+        "MRS-4443",
+        "MRS-4444",
+        "MRS-4445",
+        "MRS-4446",
+        "MRS-4447",
+        "MRS-4448"
+      ],
+      "documents": {
+        "MRS-4448": 0
+      }
+    },
+    "acceptance": {
+      "dark": {
+        "replyStartsWith": "MRS-4448 · ",
+        "replyContains": "too dark to read",
+        "replyEndsWith": "Send a clearer photo or a PDF.",
+        "lines": 1
+      }
+    }
+  }
+}

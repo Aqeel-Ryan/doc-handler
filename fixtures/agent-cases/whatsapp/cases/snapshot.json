@@ -1,0 +1,338 @@
+{
+  "id": "snapshot",
+  "title": "A shipment with documents read, one untyped file, values to confirm and one problem",
+  "covers": [
+    "done-7",
+    "CHAT3",
+    "CHAT4",
+    "gate-snapshot-numbers",
+    "must-3"
+  ],
+  "now": "2026-11-16T08:00:00Z",
+  "companies": [
+    {
+      "key": "a",
+      "name": "Sample Forwarder",
+      "users": [
+        {
+          "key": "owner",
+          "role": "owner",
+          "displayName": "Owner Sample",
+          "channels": [
+            {
+              "kind": "whatsapp",
+              "address": "auto",
+              "verified": true
+            },
+            {
+              "kind": "whatsapp_sim",
+              "address": "sim",
+              "verified": true
+            }
+          ]
+        },
+        {
+          "key": "colleague",
+          "role": "manager",
+          "displayName": "Manager Sample",
+          "channels": [
+            {
+              "kind": "whatsapp",
+              "address": "auto",
+              "verified": true
+            }
+          ]
+        },
+        {
+          "key": "unverified",
+          "role": "documentation",
+          "displayName": "Docs Sample",
+          "channels": [
+            {
+              "kind": "whatsapp",
+              "address": "auto",
+              "verified": false
+            }
+          ]
+        }
+      ],
+      "shipments": [
+        {
+          "reference": "MRS-4448",
+          "owner": "owner",
+          "documents": [
+            {
+              "key": "bc",
+              "docType": "booking_confirmation",
+              "fields": {
+                "refs.booking_no": [
+                  "SMPBKG4448",
+                  "reference"
+                ],
+                "cargo.gross_weight_kg": [
+                  "27,800.00 KGS",
+                  "weight_kg"
+                ],
+                "cargo.package_count": [
+                  "1,200",
+                  "integer"
+                ],
+                "parties.consignee_name": [
+                  "Doha Sample Trading W.L.L",
+                  "party_name"
+                ]
+              }
+            },
+            {
+              "key": "ci",
+              "docType": "commercial_invoice",
+              "fields": {
+                "refs.invoice_no": [
+                  "NSH-INV-4448",
+                  "reference"
+                ],
+                "cargo.gross_weight_kg": [
+                  "27,800.00 KGS",
+                  "weight_kg"
+                ],
+                "cargo.package_count": [
+                  "1,200",
+                  "integer"
+                ],
+                "parties.consignee_name": [
+                  "Doha Sample Trading W.L.L",
+                  "party_name"
+                ]
+              }
+            },
+            {
+              "key": "bl",
+              "docType": "final_bill_of_lading",
+              "fields": {
+                "refs.bl_no": [
+                  "SMPL0000004448",
+                  "reference"
+                ],
+                "cargo.gross_weight_kg": [
+                  "27,800.00 KGS",
+                  "weight_kg"
+                ],
+                "cargo.package_count": [
+                  "1,200",
+                  "integer"
+                ],
+                "parties.consignee_name": [
+                  "Doha Sample Trading W.L.L",
+                  "party_name"
+                ]
+              }
+            },
+            {
+              "key": "cfs",
+              "docType": "cfs_cargo_receipt",
+              "fields": {
+                "refs.document_no": [
+                  "CFS-4448",
+                  "reference"
+                ],
+                "cargo.gross_weight_kg": [
+                  "27,800.00 KGS",
+                  "weight_kg"
+                ],
+                "cargo.package_count": [
+                  "1,200",
+                  "integer"
+                ]
+              }
+            },
+            {
+              "key": "co",
+              "docType": "certificate_of_origin",
+              "fields": {
+                "refs.document_no": [
+                  "COO-4448",
+                  "reference"
+                ],
+                "cargo.gross_weight_kg": [
+                  "27,800.00 KGS",
+                  "weight_kg"
+                ],
+                "cargo.package_count": [
+                  "1,200",
+                  "integer"
+                ]
+              }
+            },
+            {
+              "key": "pl",
+              "docType": "packing_list",
+              "fields": {
+                "refs.document_no": [
+                  "NSH-PL-4448",
+                  "reference"
+                ],
+                "cargo.gross_weight_kg": [
+                  "27,240.00 KGS",
+                  "weight_kg"
+                ],
+                "cargo.package_count": [
+                  "1,200",
+                  "integer"
+                ],
+                "cargo.net_weight_kg": [
+                  "26,100.00 KGS",
+                  "weight_kg"
+                ],
+                "cargo.volume_cbm": [
+                  "54.200 CBM",
+                  "volume_cbm"
+                ],
+                "dates.issue_date": [
+                  "02 Nov 2026",
+                  "date"
+                ],
+                "parties.consignee_name": [
+                  "Doha Sample Trading W.L.L",
+                  "party_name"
+                ]
+              },
+              "filename": "NSH-PL-4448.pdf",
+              "holds": [
+                {
+                  "path": "refs.document_no",
+                  "reasons": [
+                    "model: likely"
+                  ]
+                },
+                {
+                  "path": "cargo.net_weight_kg",
+                  "reasons": [
+                    "model: likely"
+                  ]
+                },
+                {
+                  "path": "cargo.volume_cbm",
+                  "reasons": [
+                    "model: likely"
+                  ]
+                },
+                {
+                  "path": "dates.issue_date",
+                  "reasons": [
+                    "model: likely"
+                  ]
+                }
+              ]
+            },
+            {
+              "key": "scan",
+              "docType": null,
+              "fields": {},
+              "filename": "scan_0042.jpg",
+              "mimeType": "image/jpeg",
+              "classification": {
+                "candidates": [
+                  {
+                    "docType": "packing_list",
+                    "confidence": 0.55,
+                    "source": "llm"
+                  },
+                  {
+                    "docType": "commercial_invoice",
+                    "confidence": 0.31,
+                    "source": "llm"
+                  }
+                ]
+              }
+            }
+          ],
+          "contacts": [
+            {
+              "party_role": "shipper",
+              "name": "Ningbo Sample Hardware docs desk",
+              "email": "docs@ningbo-sample-hardware.example"
+            }
+          ],
+          "deadlines": [
+            {
+              "kind": "si_cutoff",
+              "dueAt": "2026-11-18T09:00:00Z"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "after": {
+    "reconcile": true,
+    "raiseCards": false
+  },
+  "inbound": [
+    {
+      "id": "status",
+      "from": "owner",
+      "template": "text",
+      "vars": {
+        "text": "status MRS-4448"
+      }
+    },
+    {
+      "id": "reference",
+      "from": "owner",
+      "template": "text",
+      "vars": {
+        "text": "MRS-4448"
+      }
+    }
+  ],
+  "expect": {
+    "seeded": {
+      "openFindings": [
+        {
+          "rule": "R6.gross_weight",
+          "subject": "packing_list",
+          "owner": "shipper"
+        }
+      ],
+      "waitingCards": [],
+      "delivered": 0,
+      "heldValues": {
+        "pl": 4
+      },
+      "untyped": [
+        "scan_0042.jpg"
+      ]
+    },
+    "acceptance": {
+      "status": {
+        "startsWith": "MRS-4448 · ",
+        "documentsRead": 6,
+        "needsType": [
+          "scan_0042.jpg"
+        ],
+        "valuesToConfirm": {
+          "packing list": 4
+        },
+        "problems": 1,
+        "buttons": [
+          "Open shipment",
+          "Confirm values"
+        ],
+        "numbersOnlyFromRecord": true
+      },
+      "reference": {
+        "sameAs": "status"
+      },
+      "typeQuestion": {
+        "text": "Which document is scan_0042.jpg?",
+        "buttons": [
+          "Packing list",
+          "Commercial invoice",
+          "Other"
+        ],
+        "permission": "finding.resolve",
+        "otherOpensWeb": true
+      }
+    }
+  }
+}

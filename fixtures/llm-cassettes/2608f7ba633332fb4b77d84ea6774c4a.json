@@ -1,0 +1,292 @@
+{
+  "label": "structure forwarder_invoice",
+  "recordedAt": "2026-11-10T19:43:17.345Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.document_no": {
+        "value": "GLS/TI/2026/4448",
+        "block_ids": [
+          "b11"
+        ],
+        "confidence": "certain"
+      },
+      "refs.bl_no": {
+        "value": "GLS4448HBL01",
+        "block_ids": [
+          "b14"
+        ],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": "2026-09-03",
+        "block_ids": [
+          "b11"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": "Al Futtaim Building Materials LLC",
+        "block_ids": [
+          "b12"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_cr_no": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "charges.currency": {
+        "value": "AED",
+        "block_ids": [
+          "b68"
+        ],
+        "confidence": "certain"
+      },
+      "charges.total_amount": {
+        "value": "7,389.35",
+        "block_ids": [
+          "b69"
+        ],
+        "confidence": "certain"
+      },
+      "charges.lines": [
+        {
+          "description": {
+            "value": "Ocean freight CNNGB to AEJEA",
+            "block_ids": [
+              "b22",
+              "b23",
+              "b24",
+              "b25",
+              "b26"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "5,330.00",
+            "block_ids": [
+              "b28"
+            ],
+            "confidence": "certain"
+          }
+        },
+        {
+          "description": {
+            "value": "Terminal handling, origin 2 containers",
+            "block_ids": [
+              "b31",
+              "b32",
+              "b33",
+              "b34",
+              "b35"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "1,212.00",
+            "block_ids": [
+              "b37"
+            ],
+            "confidence": "certain"
+          }
+        },
+        {
+          "description": {
+            "value": "Documentation fee Per B/L",
+            "block_ids": [
+              "b40",
+              "b41",
+              "b42",
+              "b43"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "275.00",
+            "block_ids": [
+              "b45"
+            ],
+            "confidence": "certain"
+          }
+        },
+        {
+          "description": {
+            "value": "Customs declaration Per declaration",
+            "block_ids": [
+              "b48",
+              "b49",
+              "b50",
+              "b51"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "440.00",
+            "block_ids": [
+              "b53"
+            ],
+            "confidence": "certain"
+          }
+        },
+        {
+          "description": {
+            "value": "VGM submission 2 containers",
+            "block_ids": [
+              "b56",
+              "b57",
+              "b58",
+              "b59"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "92.00",
+            "block_ids": [
+              "b61"
+            ],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "finance.iban": {
+        "value": "AE07 0260 0010 1447 1882 01",
+        "block_ids": [
+          "b71"
+        ],
+        "confidence": "certain"
+      },
+      "other_details": [
+        {
+          "label": "Company name",
+          "value": "GULF LINE SHIPPING LLC",
+          "block_ids": [
+            "b1",
+            "b2",
+            "b3"
+          ]
+        },
+        {
+          "label": "Business type",
+          "value": "Freight Forwarding & Customs Clearance",
+          "block_ids": [
+            "b4",
+            "b5"
+          ]
+        },
+        {
+          "label": "Address",
+          "value": "Office 1204, Jebel Ali Free Zone, Dubai, UAE",
+          "block_ids": [
+            "b5"
+          ]
+        },
+        {
+          "label": "Supplier TRN",
+          "value": "100447188200003",
+          "block_ids": [
+            "b5",
+            "b13"
+          ]
+        },
+        {
+          "label": "Phone",
+          "value": "+971 4 881 4471",
+          "block_ids": [
+            "b5",
+            "b6",
+            "b7",
+            "b8"
+          ]
+        },
+        {
+          "label": "Job reference",
+          "value": "MRS-4448",
+          "block_ids": [
+            "b14"
+          ]
+        },
+        {
+          "label": "Payment terms",
+          "value": "30 days",
+          "block_ids": [
+            "b15"
+          ]
+        },
+        {
+          "label": "Net total",
+          "value": "7,349.00",
+          "block_ids": [
+            "b65"
+          ]
+        },
+        {
+          "label": "VAT 5%",
+          "value": "40.35",
+          "block_ids": [
+            "b66",
+            "b67"
+          ]
+        },
+        {
+          "label": "VAT amt (Documentation fee)",
+          "value": "13.75",
+          "block_ids": [
+            "b47"
+          ]
+        },
+        {
+          "label": "VAT amt (Customs declaration)",
+          "value": "22.00",
+          "block_ids": [
+            "b55"
+          ]
+        },
+        {
+          "label": "VAT amt (VGM submission)",
+          "value": "4.60",
+          "block_ids": [
+            "b63"
+          ]
+        },
+        {
+          "label": "Zero-rated note",
+          "value": "Zero-rated lines relate to international transport of goods and directly related services.",
+          "block_ids": [
+            "b70"
+          ]
+        },
+        {
+          "label": "Bank name",
+          "value": "Emirates NBD",
+          "block_ids": [
+            "b71"
+          ]
+        },
+        {
+          "label": "Bank account (A/C)",
+          "value": "101-4471882-01",
+          "block_ids": [
+            "b71"
+          ]
+        },
+        {
+          "label": "SWIFT",
+          "value": "EBILAEAD",
+          "block_ids": [
+            "b71"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-04.1",
+      "repairAttempted": false,
+      "inputTokens": 4345,
+      "outputTokens": 2424
+    }
+  }
+}

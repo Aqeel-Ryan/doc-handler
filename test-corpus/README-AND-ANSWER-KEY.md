@@ -1,3 +1,10 @@
+---
+type: reference
+status: current
+summary: "Argus 14-document LCL import corpus built around a real B/L, and its answer key (4 planted errors, 1 trap)."
+aliases: ["Argus corpus"]
+tags: [marsa/fixtures]
+---
 # Argus Middle East lifecycle — reconstructed from a real bill of lading
 
 14 documents covering one complete LCL import, built outward from a genuine bill of lading you supplied.

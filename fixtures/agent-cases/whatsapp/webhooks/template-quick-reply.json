@@ -1,0 +1,44 @@
+{
+  "object": "whatsapp_business_account",
+  "entry": [
+    {
+      "id": "{{wabaId}}",
+      "changes": [
+        {
+          "field": "messages",
+          "value": {
+            "messaging_product": "whatsapp",
+            "metadata": {
+              "display_phone_number": "{{displayPhoneNumber}}",
+              "phone_number_id": "{{phoneNumberId}}"
+            },
+            "contacts": [
+              {
+                "profile": {
+                  "name": "{{profileName}}"
+                },
+                "wa_id": "{{waId}}"
+              }
+            ],
+            "messages": [
+              {
+                "from": "{{waId}}",
+                "id": "{{wamid}}",
+                "timestamp": "{{timestamp}}",
+                "type": "button",
+                "context": {
+                  "from": "{{displayPhoneNumber}}",
+                  "id": "{{contextId}}"
+                },
+                "button": {
+                  "payload": "{{buttonId}}",
+                  "text": "{{buttonTitle}}"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

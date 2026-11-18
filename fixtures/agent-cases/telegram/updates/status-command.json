@@ -1,0 +1,26 @@
+{
+  "update_id": 2,
+  "message": {
+    "message_id": 11,
+    "from": {
+      "id": 555000111,
+      "is_bot": false,
+      "first_name": "Owner",
+      "language_code": "en"
+    },
+    "chat": {
+      "id": 555000111,
+      "first_name": "Owner",
+      "type": "private"
+    },
+    "date": 1794816000,
+    "text": "/status@marsa_bot MRS-4448",
+    "entities": [
+      {
+        "type": "bot_command",
+        "offset": 0,
+        "length": 16
+      }
+    ]
+  }
+}

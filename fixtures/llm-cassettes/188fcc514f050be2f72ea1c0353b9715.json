@@ -1,0 +1,322 @@
+{
+  "label": "structure quotation",
+  "recordedAt": "2026-11-17T04:59:50.248Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.document_no": {
+        "value": "QT-4448",
+        "block_ids": [
+          "b10"
+        ],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": "2026-08-24",
+        "block_ids": [
+          "b10"
+        ],
+        "confidence": "likely"
+      },
+      "parties.consignee_name": {
+        "value": "Al Futtaim Building Materials LLC",
+        "block_ids": [
+          "b12"
+        ],
+        "confidence": "certain"
+      },
+      "routing.place_of_receipt": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.pol": {
+        "value": "Ningbo (CNNGB)",
+        "block_ids": [
+          "b22",
+          "b23"
+        ],
+        "confidence": "certain"
+      },
+      "routing.pod": {
+        "value": "Jebel Ali (AEJEA)",
+        "block_ids": [
+          "b25",
+          "b26",
+          "b27"
+        ],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "commercial.incoterm": {
+        "value": "FOB",
+        "block_ids": [
+          "b18"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "27,800.00 kg",
+        "block_ids": [
+          "b47"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.volume_cbm": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.goods_description": {
+        "value": "Galvanised steel scaffolding couplers",
+        "block_ids": [
+          "b37",
+          "b38",
+          "b39",
+          "b40"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.hs_codes": [
+        {
+          "value": "7308.40.00.00.00",
+          "block_ids": [
+            "b43"
+          ],
+          "confidence": "certain"
+        }
+      ],
+      "charges.currency": {
+        "value": "USD",
+        "block_ids": [
+          "b62"
+        ],
+        "confidence": "certain"
+      },
+      "charges.total_amount": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "charges.lines": [
+        {
+          "description": {
+            "value": "Ocean freight",
+            "block_ids": [
+              "b57",
+              "b58"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "1,450.00",
+            "block_ids": [
+              "b63"
+            ],
+            "confidence": "certain"
+          }
+        },
+        {
+          "description": {
+            "value": "Terminal handling, origin",
+            "block_ids": [
+              "b64",
+              "b65",
+              "b66"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "165.00",
+            "block_ids": [
+              "b70"
+            ],
+            "confidence": "certain"
+          }
+        },
+        {
+          "description": {
+            "value": "Documentation fee",
+            "block_ids": [
+              "b71",
+              "b72"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "75.00",
+            "block_ids": [
+              "b78"
+            ],
+            "confidence": "certain"
+          }
+        },
+        {
+          "description": {
+            "value": "Customs declaration",
+            "block_ids": [
+              "b79",
+              "b80"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "120.00",
+            "block_ids": [
+              "b84"
+            ],
+            "confidence": "certain"
+          }
+        },
+        {
+          "description": {
+            "value": "VGM submission",
+            "block_ids": [
+              "b85",
+              "b86"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "25.00",
+            "block_ids": [
+              "b90"
+            ],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "other_details": [
+        {
+          "label": "Issuer",
+          "value": "GULF LINE SHIPPING LLC",
+          "block_ids": [
+            "b1",
+            "b2",
+            "b3"
+          ]
+        },
+        {
+          "label": "Issuer address and TRN",
+          "value": "Forwarding & Customs Clearance · Office 1204, Jebel Ali Free Zone, Dubai, UAE · TRN 100447188200003 · +971",
+          "block_ids": [
+            "b5"
+          ]
+        },
+        {
+          "label": "Issuer phone",
+          "value": "4 881 4471",
+          "block_ids": [
+            "b6",
+            "b7",
+            "b8"
+          ]
+        },
+        {
+          "label": "Validity",
+          "value": "2026-09-23",
+          "block_ids": [
+            "b14"
+          ]
+        },
+        {
+          "label": "Attn",
+          "value": "Anand Pillai, Import coordinator",
+          "block_ids": [
+            "b16"
+          ]
+        },
+        {
+          "label": "Mode / equipment",
+          "value": "FCL · 2 x 45G1",
+          "block_ids": [
+            "b31",
+            "b32",
+            "b33",
+            "b34",
+            "b35"
+          ]
+        },
+        {
+          "label": "Transit time",
+          "value": "20 days",
+          "block_ids": [
+            "b50",
+            "b51"
+          ]
+        },
+        {
+          "label": "Ocean freight basis",
+          "value": "2 x 45G1",
+          "block_ids": [
+            "b59",
+            "b60",
+            "b61"
+          ]
+        },
+        {
+          "label": "Documentation fee basis",
+          "value": "Per bill of lading",
+          "block_ids": [
+            "b73",
+            "b74",
+            "b75",
+            "b76"
+          ]
+        },
+        {
+          "label": "Customs declaration basis",
+          "value": "Per declaration",
+          "block_ids": [
+            "b81",
+            "b82"
+          ]
+        },
+        {
+          "label": "VGM submission basis",
+          "value": "Per container",
+          "block_ids": [
+            "b87",
+            "b88"
+          ]
+        },
+        {
+          "label": "Terms",
+          "value": "Excludes duties, taxes, demurrage, detention and any charge arising from incorrect or late documentation.",
+          "block_ids": [
+            "b91"
+          ]
+        },
+        {
+          "label": "Footer",
+          "value": "Gulf Line Shipping LLC · Quotation QT-4448 · subject to space and equipment availability",
+          "block_ids": [
+            "b92"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 4985,
+      "outputTokens": 2794
+    }
+  }
+}

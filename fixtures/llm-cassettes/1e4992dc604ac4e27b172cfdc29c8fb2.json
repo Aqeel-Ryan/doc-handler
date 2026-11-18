@@ -1,0 +1,222 @@
+{
+  "label": "structure booking_confirmation",
+  "recordedAt": "2026-11-10T19:50:39.263Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.booking_no": {
+        "value": "DXB0446512",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "parties.shipper_name": {
+        "value": "Emirates Foods Trading LLC",
+        "block_ids": [
+          "b8"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "parties.notify_name": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.vessel": {
+        "value": "CMA CGM TENERE",
+        "block_ids": [
+          "b15"
+        ],
+        "confidence": "certain"
+      },
+      "routing.voyage": {
+        "value": "0FA2W",
+        "block_ids": [
+          "b16"
+        ],
+        "confidence": "certain"
+      },
+      "routing.imo": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.pol": {
+        "value": "Jebel Ali (AEJEA)",
+        "block_ids": [
+          "b17"
+        ],
+        "confidence": "certain"
+      },
+      "routing.pod": {
+        "value": "Hamad Port (QAHMD)",
+        "block_ids": [
+          "b18"
+        ],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.scac": {
+        "value": "CMDU",
+        "block_ids": [
+          "b2"
+        ],
+        "confidence": "likely"
+      },
+      "routing.place_of_receipt": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.etd": {
+        "value": "05-Oct-2026",
+        "block_ids": [
+          "b22"
+        ],
+        "confidence": "certain"
+      },
+      "routing.eta_pod": {
+        "value": "08-Oct-2026",
+        "block_ids": [
+          "b23"
+        ],
+        "confidence": "certain"
+      },
+      "cutoffs.si": {
+        "value": "03-Oct-2026 1100 hrs",
+        "block_ids": [
+          "b29"
+        ],
+        "confidence": "certain"
+      },
+      "cutoffs.vgm": {
+        "value": "02-Oct-2026 1500 hrs",
+        "block_ids": [
+          "b31"
+        ],
+        "confidence": "certain"
+      },
+      "cutoffs.cargo": {
+        "value": "04-Oct-2026 0700 hrs",
+        "block_ids": [
+          "b33"
+        ],
+        "confidence": "certain"
+      },
+      "cutoffs.timezone_note": {
+        "value": "all times local at port of loading",
+        "block_ids": [
+          "b25"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "1240 Cartons",
+        "block_ids": [
+          "b48"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "Cartons",
+        "block_ids": [
+          "b48"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "26,100.00 kg",
+        "block_ids": [
+          "b48"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.volume_cbm": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.goods_description": {
+        "value": "Frozen boneless beef cuts, -18C",
+        "block_ids": [
+          "b47"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.containers": [],
+      "other_details": [
+        {
+          "label": "Booking Confirmation",
+          "value": "Booking Confirmation · SCAC CMDU · booking desk: dxb.booking@cmdu.com",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "SERVICE CONTRACT",
+          "value": "SC-CMDU-2026-065",
+          "block_ids": [
+            "b24"
+          ]
+        },
+        {
+          "label": "Shipper address",
+          "value": "Jebel Ali Free Zone, Dubai, UAE",
+          "block_ids": [
+            "b9"
+          ]
+        },
+        {
+          "label": "Shipper address",
+          "value": "Unit 7, Al Quoz Industrial 3",
+          "block_ids": [
+            "b10"
+          ]
+        },
+        {
+          "label": "Equipment release 1",
+          "value": "45R1, Empty depot: DP World Jebel Ali T2, release from 30-Sep-2026",
+          "block_ids": [
+            "b40",
+            "b41",
+            "b42"
+          ]
+        },
+        {
+          "label": "Equipment release 2",
+          "value": "45R1, Empty depot: DP World Jebel Ali T2, release from 30-Sep-2026",
+          "block_ids": [
+            "b44",
+            "b45",
+            "b46"
+          ]
+        },
+        {
+          "label": "Late SI notice",
+          "value": "Late shipping instructions are subject to a late SI fee per bill of lading. Amendments after cut-off attract a USD 75 amendment fee.",
+          "block_ids": [
+            "b49"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-04.1",
+      "repairAttempted": false,
+      "inputTokens": 6221,
+      "outputTokens": 2161
+    }
+  }
+}

@@ -44,8 +44,8 @@ describe('field catalogue v2', () => {
     expect(typeOfPath('cargo.containers[0].weight_kg')).toBe('weight_kg');
     expect(typeOfPath('cargo.gross_weight_kg')).toBe('weight_kg');
   });
-  it('docs/DOCUMENT-FIELDS.md is up to date (run pnpm docs:fields)', () => {
-    expect(fs.readFileSync('docs/DOCUMENT-FIELDS.md', 'utf8').trim()).toBe(documentFieldsMarkdown().trim());
+  it('docs/reference/DOCUMENT-FIELDS.md is up to date (run pnpm docs:fields)', () => {
+    expect(fs.readFileSync('docs/reference/DOCUMENT-FIELDS.md', 'utf8').trim()).toBe(documentFieldsMarkdown().trim());
   });
 });
 

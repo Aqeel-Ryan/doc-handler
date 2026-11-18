@@ -7,9 +7,16 @@ const KEYS: CatalogueKey[] = [
 ];
 const name = (k: CatalogueKey) => k === 'bill_of_lading_house' ? 'Bill of lading (house)' : k === 'bill_of_lading_master' ? 'Bill of lading (master)' : DOC_TYPE_LABEL[k as DocType];
 
-/** The text of docs/DOCUMENT-FIELDS.md, generated from the catalogue. */
+/** The text of docs/reference/DOCUMENT-FIELDS.md, generated from the catalogue. */
 export function documentFieldsMarkdown(): string {
   const out = [
+    '---',
+    'type: reference',
+    'status: current',
+    'summary: "Generated field catalogue: expected and optional fields per document type. Edit packages/kernel/src/catalogue.ts, then pnpm docs:fields."',
+    'aliases: [Field catalogue]',
+    'tags: [marsa/extraction, marsa/spec]',
+    '---',
     '# Document field catalogue',
     '',
     '**For the owner to review.** Generated from `packages/kernel/src/catalogue.ts` (`pnpm docs:fields`); do not edit by hand. Edit the catalogue, then regenerate.',

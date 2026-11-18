@@ -1,0 +1,30 @@
+{
+  "label": "generate second_read",
+  "recordedAt": "2026-11-10T20:40:41.875Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "parties.consignee_name",
+          "value": "Karachi Plastics Industries (Pvt) Ltd",
+          "block_ids": [
+            "b19",
+            "b20",
+            "b21",
+            "b22",
+            "b23"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-opus-5-5",
+      "promptVersion": "second-read-2026-11-10.1",
+      "repairAttempted": false,
+      "inputTokens": 1329,
+      "outputTokens": 72
+    }
+  }
+}

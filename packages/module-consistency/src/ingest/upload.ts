@@ -47,9 +47,14 @@ export interface UploadInput {
   confirmLargeDocument?: boolean;
   idempotencyKey?: string | null;
   skipIfOnShipment?: boolean;
-  source?: 'manual_upload' | 'email';
+  source?: 'manual_upload' | 'email' | 'whatsapp' | 'telegram';
   /** For email: provider message id of the envelope (dedupes re-deliveries). */
   envelopeMessageId?: string | null;
+  /**
+   * An envelope already written for these bytes (a file forwarded to the chat, held before it had a shipment): it is
+   * reused, so no manifest and no second envelope are written. Absent: a new envelope, exactly as before.
+   */
+  envelopeId?: string | null;
 }
 
 export interface UploadResult {
@@ -70,7 +75,8 @@ export async function ingestUpload(deps: Deps, input: UploadInput): Promise<Uplo
   if (input.bytes.length > MAX_BYTES) throw new UploadRejected('too_large', 'file exceeds 25 MB');
 
   const sha = createHash('sha256').update(input.bytes).digest('hex');
-  const envelopeId = randomUUID();
+  const reuseEnvelope = input.envelopeId ?? null;
+  const envelopeId = reuseEnvelope ?? randomUUID();
   const source = input.source ?? 'manual_upload';
   // Bytes already held by this tenant: reuse that stored object instead of storing them again.
   const held = await withTenant(deps.db, input.tenantId, async (tx) => (await tx.query<{ object_key: string; object_version_id: string | null }>(
@@ -79,10 +85,12 @@ export async function ingestUpload(deps: Deps, input: UploadInput): Promise<Uplo
   const objectKey = held?.object_key ?? `tenants/${input.tenantId}/raw/${sha}${ext}`;
   const { versionId } = held ? { versionId: held.object_version_id } : await deps.store.put(objectKey, input.bytes, kind.mime);
   const envelopeKey = `tenants/${input.tenantId}/envelopes/${envelopeId}.json`;
-  await deps.store.put(envelopeKey, new TextEncoder().encode(JSON.stringify({
-    source, filename: input.filename, shipmentId: input.shipmentId, docType: input.docType ?? null,
-    actor: input.actor, receivedAt: deps.now().toISOString(), sha256: sha,
-  })), 'application/json');
+  if (!reuseEnvelope) {
+    await deps.store.put(envelopeKey, new TextEncoder().encode(JSON.stringify({
+      source, filename: input.filename, shipmentId: input.shipmentId, docType: input.docType ?? null,
+      actor: input.actor, receivedAt: deps.now().toISOString(), sha256: sha,
+    })), 'application/json');
+  }
 
   const scan = await deps.scanner.scan(input.bytes);
   if (!scan.clean) {
@@ -117,7 +125,20 @@ export async function ingestUpload(deps: Deps, input: UploadInput): Promise<Uplo
       return { documentId: existing.document_id, documentVersionId: existing.id, duplicate: true, sameShipment: true, earlier: null };
     }
 
-    const env = await tx.query<{ id: string }>(
+    if (reuseEnvelope) {
+      const own = await tx.query(`SELECT 1 FROM ingest_envelope WHERE id = $1`, [reuseEnvelope]);
+      if (own.rowCount === 0) throw new UploadRejected('not_found', 'envelope not found');
+      // The held file was filed already (a retried filing): return that document, as a re-delivered envelope does.
+      const prior = (await tx.query<{ id: string; document_id: string; shipment_id: string }>(
+        `SELECT dv.id, dv.document_id, d.shipment_id FROM document_version dv JOIN document d ON d.id = dv.document_id
+         WHERE dv.envelope_id = $1 ORDER BY dv.created_at LIMIT 1`, [reuseEnvelope])).rows[0];
+      if (prior) {
+        // Nothing new is created (sameShipment true: no second extraction is queued); earlier says where it went.
+        return { documentId: prior.document_id, documentVersionId: prior.id, duplicate: true, sameShipment: true,
+          earlier: prior.shipment_id === input.shipmentId ? null : { documentId: prior.document_id, shipmentId: prior.shipment_id } };
+      }
+    }
+    const env = reuseEnvelope ? { rows: [{ id: reuseEnvelope }] } : await tx.query<{ id: string }>(
       `INSERT INTO ingest_envelope (id, tenant_id, source, provider_message_id, raw_object_key, received_by)
        VALUES ($1, app_current_tenant(), $5, $2, $3, $4)
        ON CONFLICT (tenant_id, provider_message_id) DO NOTHING RETURNING id`,

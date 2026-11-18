@@ -1,0 +1,256 @@
+{
+  "label": "structure packing_list",
+  "recordedAt": "2026-11-17T05:02:28.382Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.document_no": {
+        "value": "PL-44682",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "refs.invoice_no": {
+        "value": "INV-44682",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": "17/09/2026",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": "Hamburg Stahlhandel GmbH",
+        "block_ids": [
+          "b5"
+        ],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": "Hamburg (DEHAM)",
+        "block_ids": [
+          "b6"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "84 Coils",
+        "block_ids": [
+          "b26"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "Coils",
+        "block_ids": [
+          "b26"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "24,680.00",
+        "block_ids": [
+          "b27",
+          "b10"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.volume_cbm": {
+        "value": "38.900",
+        "block_ids": [
+          "b29",
+          "b12"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.net_weight_kg": {
+        "value": "24,380.00",
+        "block_ids": [
+          "b28",
+          "b11"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.hs_codes": [],
+      "cargo.containers": [
+        {
+          "number": {
+            "value": "HLXU2804416",
+            "block_ids": [
+              "b13"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": "HL0446801",
+            "block_ids": [
+              "b14"
+            ],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        },
+        {
+          "number": {
+            "value": "HLBU3910272",
+            "block_ids": [
+              "b19"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": "HL0446802",
+            "block_ids": [
+              "b20"
+            ],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "other_details": [
+        {
+          "label": "Shipper",
+          "value": "Gulf Metals FZE",
+          "block_ids": [
+            "b1"
+          ]
+        },
+        {
+          "label": "Shipper address",
+          "value": "Plot S30402, Jebel Ali Free Zone South · Dubai, United Arab Emirates",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "TRN",
+          "value": "100551204700003",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Document title",
+          "value": "PACKING LIST",
+          "block_ids": [
+            "b3"
+          ]
+        },
+        {
+          "label": "Container 1 packages",
+          "value": "42 Coils",
+          "block_ids": [
+            "b15"
+          ]
+        },
+        {
+          "label": "Container 1 gross kg",
+          "value": "12,340.00",
+          "block_ids": [
+            "b16"
+          ]
+        },
+        {
+          "label": "Container 1 net kg",
+          "value": "12,190.00",
+          "block_ids": [
+            "b17"
+          ]
+        },
+        {
+          "label": "Container 1 CBM",
+          "value": "19.450",
+          "block_ids": [
+            "b18"
+          ]
+        },
+        {
+          "label": "Container 2 packages",
+          "value": "42 Coils",
+          "block_ids": [
+            "b21"
+          ]
+        },
+        {
+          "label": "Container 2 gross kg",
+          "value": "12,340.00",
+          "block_ids": [
+            "b22"
+          ]
+        },
+        {
+          "label": "Container 2 net kg",
+          "value": "12,190.00",
+          "block_ids": [
+            "b23"
+          ]
+        },
+        {
+          "label": "Container 2 CBM",
+          "value": "19.450",
+          "block_ids": [
+            "b24"
+          ]
+        },
+        {
+          "label": "Description of goods",
+          "value": "Stainless steel coils, cold rolled, grade 304",
+          "block_ids": [
+            "b31"
+          ]
+        },
+        {
+          "label": "Marks and numbers",
+          "value": "GM/HSG/4468",
+          "block_ids": [
+            "b33"
+          ]
+        },
+        {
+          "label": "Marks and numbers (port)",
+          "value": "HAMBURG",
+          "block_ids": [
+            "b34"
+          ]
+        },
+        {
+          "label": "Marks and numbers (coil range)",
+          "value": "COIL 1-84",
+          "block_ids": [
+            "b35"
+          ]
+        },
+        {
+          "label": "Prepared by",
+          "value": "Fatima Al Suwaidi",
+          "block_ids": [
+            "b36"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 4073,
+      "outputTokens": 1903
+    }
+  }
+}

@@ -1,3 +1,10 @@
+---
+type: reference
+status: current
+summary: "What the made-up extraction v2 fixtures are and how to regenerate them (pnpm fixtures:v2)."
+aliases: ["Synthetic v2 fixtures"]
+tags: [marsa/fixtures, marsa/extraction]
+---
 # Synthetic documents for the extraction v2 tests
 
 Everything here is **made up**: companies (NOVA GEAR TRADING CO LTD, QATAR SAMPLE IMPORTS WLL), vessels (MSC AURORA, FEEDER ONE), numbers and containers (their check digits are computed, one is deliberately wrong). No real customer document is used.

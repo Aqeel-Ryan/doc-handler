@@ -1,0 +1,321 @@
+{
+  "id": "correction-five-changes",
+  "title": "Corrected packing list changes 5 values: no Accept",
+  "covers": [
+    "done-6",
+    "CORR1",
+    "CORR2",
+    "FIX-CORR2",
+    "gate-accept-over-2"
+  ],
+  "now": "2026-11-16T08:00:00Z",
+  "companies": [
+    {
+      "key": "a",
+      "name": "Sample Forwarder",
+      "users": [
+        {
+          "key": "owner",
+          "role": "owner",
+          "displayName": "Owner Sample",
+          "channels": [
+            {
+              "kind": "whatsapp",
+              "address": "auto",
+              "verified": true
+            },
+            {
+              "kind": "whatsapp_sim",
+              "address": "sim",
+              "verified": true
+            }
+          ]
+        },
+        {
+          "key": "colleague",
+          "role": "manager",
+          "displayName": "Manager Sample",
+          "channels": [
+            {
+              "kind": "whatsapp",
+              "address": "auto",
+              "verified": true
+            }
+          ]
+        },
+        {
+          "key": "unverified",
+          "role": "documentation",
+          "displayName": "Docs Sample",
+          "channels": [
+            {
+              "kind": "whatsapp",
+              "address": "auto",
+              "verified": false
+            }
+          ]
+        }
+      ],
+      "shipments": [
+        {
+          "reference": "MRS-4448",
+          "owner": "owner",
+          "documents": [
+            {
+              "key": "bc",
+              "docType": "booking_confirmation",
+              "fields": {
+                "refs.booking_no": [
+                  "SMPBKG4448",
+                  "reference"
+                ],
+                "cargo.gross_weight_kg": [
+                  "27,800.00 KGS",
+                  "weight_kg"
+                ],
+                "cargo.package_count": [
+                  "1,200",
+                  "integer"
+                ],
+                "parties.consignee_name": [
+                  "Doha Sample Trading W.L.L",
+                  "party_name"
+                ],
+                "parties.shipper_name": [
+                  "Ningbo Hardware",
+                  "party_name",
+                  0.98
+                ]
+              }
+            },
+            {
+              "key": "ci",
+              "docType": "commercial_invoice",
+              "fields": {
+                "refs.invoice_no": [
+                  "NSH-INV-4448",
+                  "reference"
+                ],
+                "cargo.gross_weight_kg": [
+                  "27,800.00 KGS",
+                  "weight_kg"
+                ],
+                "cargo.package_count": [
+                  "1,200",
+                  "integer"
+                ],
+                "parties.consignee_name": [
+                  "Doha Sample Trading W.L.L",
+                  "party_name"
+                ]
+              }
+            },
+            {
+              "key": "bl",
+              "docType": "final_bill_of_lading",
+              "fields": {
+                "refs.bl_no": [
+                  "SMPL0000004448",
+                  "reference"
+                ],
+                "cargo.gross_weight_kg": [
+                  "27,800.00 KGS",
+                  "weight_kg"
+                ],
+                "cargo.package_count": [
+                  "1,200",
+                  "integer"
+                ],
+                "parties.consignee_name": [
+                  "Doha Sample Trading W.L.L",
+                  "party_name"
+                ],
+                "parties.shipper_name": [
+                  "Ningbo Hardware",
+                  "party_name",
+                  0.98
+                ]
+              }
+            },
+            {
+              "key": "cfs",
+              "docType": "cfs_cargo_receipt",
+              "fields": {
+                "refs.document_no": [
+                  "CFS-4448",
+                  "reference"
+                ],
+                "cargo.gross_weight_kg": [
+                  "27,800.00 KGS",
+                  "weight_kg"
+                ],
+                "cargo.package_count": [
+                  "1,150",
+                  "integer"
+                ]
+              }
+            },
+            {
+              "key": "co",
+              "docType": "certificate_of_origin",
+              "fields": {
+                "refs.document_no": [
+                  "COO-4448",
+                  "reference"
+                ],
+                "cargo.gross_weight_kg": [
+                  "27,800.00 KGS",
+                  "weight_kg"
+                ],
+                "cargo.package_count": [
+                  "1,200",
+                  "integer"
+                ]
+              }
+            },
+            {
+              "key": "pl",
+              "docType": "packing_list",
+              "fields": {
+                "refs.document_no": [
+                  "NSH-PL-4448",
+                  "reference"
+                ],
+                "cargo.gross_weight_kg": [
+                  "27,240.00 KGS",
+                  "weight_kg"
+                ],
+                "cargo.package_count": [
+                  "1,200",
+                  "integer"
+                ],
+                "cargo.net_weight_kg": [
+                  "26,100.00 KGS",
+                  "weight_kg"
+                ],
+                "cargo.volume_cbm": [
+                  "54.200 CBM",
+                  "volume_cbm"
+                ],
+                "dates.issue_date": [
+                  "02 Nov 2026",
+                  "date"
+                ],
+                "parties.consignee_name": [
+                  "Doha Sample Trading W.L.L",
+                  "party_name"
+                ]
+              },
+              "filename": "NSH-PL-4448.pdf"
+            }
+          ],
+          "contacts": [
+            {
+              "party_role": "shipper",
+              "name": "Ningbo Sample Hardware docs desk",
+              "email": "docs@ningbo-sample-hardware.example"
+            }
+          ],
+          "deadlines": [
+            {
+              "kind": "si_cutoff",
+              "dueAt": "2026-11-18T09:00:00Z"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "after": {
+    "reconcile": true,
+    "raiseCards": true
+  },
+  "corrections": [
+    {
+      "key": "pl-v2",
+      "shipment": "MRS-4448",
+      "replaces": "pl",
+      "document": {
+        "key": "pl-v2",
+        "docType": "packing_list",
+        "fields": {
+          "refs.document_no": [
+            "NSH-PL-4448-R1",
+            "reference"
+          ],
+          "cargo.gross_weight_kg": [
+            "27,800.00 KGS",
+            "weight_kg"
+          ],
+          "cargo.package_count": [
+            "1,200",
+            "integer"
+          ],
+          "cargo.net_weight_kg": [
+            "26,400.00 KGS",
+            "weight_kg"
+          ],
+          "cargo.volume_cbm": [
+            "55.100 CBM",
+            "volume_cbm"
+          ],
+          "dates.issue_date": [
+            "09 Nov 2026",
+            "date"
+          ],
+          "parties.consignee_name": [
+            "Doha Sample Trading W.L.L",
+            "party_name"
+          ]
+        },
+        "filename": "NSH-PL-4448-corrected.pdf",
+        "source": "email"
+      },
+      "viaChase": "R6.gross_weight"
+    }
+  ],
+  "inbound": [],
+  "expect": {
+    "seeded": {
+      "openFindings": [
+        {
+          "rule": "R2.package_count",
+          "subject": "cfs_cargo_receipt",
+          "owner": "cfs_operator"
+        },
+        {
+          "rule": "R6.gross_weight",
+          "subject": "packing_list",
+          "owner": "shipper"
+        }
+      ],
+      "waitingCards": [
+        "chase:cfs_operator",
+        "chase:shipper"
+      ],
+      "delivered": 0,
+      "proposals": [
+        {
+          "correction": "pl-v2",
+          "target": "pl",
+          "reason": "chase_thread",
+          "state": "proposed"
+        }
+      ]
+    },
+    "acceptance": {
+      "preview": {
+        "changeCount": 5,
+        "sensitive": false
+      },
+      "card": {
+        "accept": false,
+        "buttons": [
+          "Open document",
+          "Not now"
+        ],
+        "text": "MRS-4448 · Corrected packing list from Ningbo Hardware changes 5 values.\nOpen it on the web to check them."
+      }
+    }
+  }
+}

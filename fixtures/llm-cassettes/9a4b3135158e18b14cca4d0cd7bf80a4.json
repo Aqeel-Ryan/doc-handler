@@ -1,0 +1,249 @@
+{
+  "label": "structure commercial_invoice",
+  "recordedAt": "2026-11-10T19:41:59.452Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.invoice_no": {
+        "value": "INV-44482",
+        "block_ids": [
+          "b8"
+        ],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": "2026-09-17",
+        "block_ids": [
+          "b8"
+        ],
+        "confidence": "likely"
+      },
+      "parties.shipper_name": {
+        "value": "Ningbo Hardware Export Co., Ltd",
+        "block_ids": [
+          "b11"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": "Al Futtaim Building Materials LLC",
+        "block_ids": [
+          "b12"
+        ],
+        "confidence": "certain"
+      },
+      "routing.vessel": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.voyage": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.pol": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "640 Pallets",
+        "block_ids": [
+          "b38",
+          "b39"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.package_type": {
+        "value": "Pallets",
+        "block_ids": [
+          "b39"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "27,800.00 kg",
+        "block_ids": [
+          "b50"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.volume_cbm": {
+        "value": "62.000 CBM",
+        "block_ids": [
+          "b52"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.net_weight_kg": {
+        "value": "27,200.00 kg",
+        "block_ids": [
+          "b51"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.hs_codes": [
+        {
+          "value": "7308.40.00.00.00",
+          "block_ids": [
+            "b37"
+          ],
+          "confidence": "certain"
+        }
+      ],
+      "commercial.currency": {
+        "value": "USD",
+        "block_ids": [
+          "b22"
+        ],
+        "confidence": "certain"
+      },
+      "commercial.total_amount": {
+        "value": "4,032.00",
+        "block_ids": [
+          "b49"
+        ],
+        "confidence": "certain"
+      },
+      "commercial.incoterm": {
+        "value": "FOB",
+        "block_ids": [
+          "b21"
+        ],
+        "confidence": "likely"
+      },
+      "commercial.country_of_origin": {
+        "value": "China",
+        "block_ids": [
+          "b23"
+        ],
+        "confidence": "certain"
+      },
+      "commercial.lines": [
+        {
+          "description": {
+            "value": "Galvanised steel scaffolding couplers",
+            "block_ids": [
+              "b33",
+              "b34",
+              "b35",
+              "b36"
+            ],
+            "confidence": "certain"
+          },
+          "quantity": {
+            "value": "640 Pallets",
+            "block_ids": [
+              "b38",
+              "b39"
+            ],
+            "confidence": "certain"
+          },
+          "unit_price": {
+            "value": "6.30",
+            "block_ids": [
+              "b40"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "4,032.00",
+            "block_ids": [
+              "b41"
+            ],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "other_details": [
+        {
+          "label": "Exporter address",
+          "value": "No. 288 Zhongshan East Road, Ningbo 315000, Zhejiang, China",
+          "block_ids": [
+            "b3",
+            "b4",
+            "b5",
+            "b13",
+            "b15"
+          ]
+        },
+        {
+          "label": "Buyer address",
+          "value": "Plot 598, Dubai Investment Park 2, Dubai, United Arab Emirates",
+          "block_ids": [
+            "b14",
+            "b16"
+          ]
+        },
+        {
+          "label": "Booking / B/L ref",
+          "value": "COSU6244801",
+          "block_ids": [
+            "b20",
+            "b24"
+          ]
+        },
+        {
+          "label": "Subtotal",
+          "value": "4,032.00",
+          "block_ids": [
+            "b42",
+            "b43"
+          ]
+        },
+        {
+          "label": "Freight",
+          "value": "0.00",
+          "block_ids": [
+            "b44",
+            "b45"
+          ]
+        },
+        {
+          "label": "Insurance",
+          "value": "0.00",
+          "block_ids": [
+            "b46",
+            "b47"
+          ]
+        },
+        {
+          "label": "Marks and numbers",
+          "value": "NHE/AFBM/4448 / JEBEL ALI / PLT 1-640",
+          "block_ids": [
+            "b53"
+          ]
+        },
+        {
+          "label": "Certification",
+          "value": "We certify that the above particulars are true and correct.",
+          "block_ids": [
+            "b54"
+          ]
+        },
+        {
+          "label": "Signatory",
+          "value": "For Ningbo Hardware Export Co., Ltd / Authorised signatory",
+          "block_ids": [
+            "b55",
+            "b56"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-04.1",
+      "repairAttempted": false,
+      "inputTokens": 5420,
+      "outputTokens": 1990
+    }
+  }
+}

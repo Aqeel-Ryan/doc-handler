@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { withTenant, type Db } from '@marsa/db';
-import { CASSETTE_DIR } from '../src/factory.ts';
+import { CASSETTE_DIR, llmModels } from '../src/factory.ts';
 import { CassetteLlmProvider } from '@marsa/platform';
 import { evaluate, ingestUpload, reconcileShipment } from '../src/index.ts';
 import { loadSnapshot } from '../src/reconcile/run.ts';
@@ -24,7 +24,7 @@ const haveCorpus = fs.existsSync(dir);
 let db: Db;
 let tenant: string;
 let shipmentId: string;
-const deps = () => makeDeps(db, { llm: new CassetteLlmProvider(null, CASSETTE_DIR, 'cassette'), now: new Date('2026-01-10T00:00:00Z') });
+const deps = () => makeDeps(db, { llm: new CassetteLlmProvider(null, CASSETTE_DIR, 'cassette', llmModels()), now: new Date('2026-01-10T00:00:00Z') });
 
 beforeAll(async () => {
   if (!haveCorpus) return;
@@ -42,7 +42,11 @@ afterAll(async () => db?.end());
 
 const q = (sql: string) => withTenant(db, tenant, async (tx) => (await tx.query(sql, [shipmentId])).rows);
 
-describe.skipIf(!haveCorpus)('Argus lifecycle — Phase 1 acceptance', () => {
+// Skipped: Argus is built on a real bill of lading, so it is never sent to a model and its cassettes cannot be
+// recorded (docs/reference/DECISIONS.md D-33). The golden gate moves to a synthetic shipment that carries the Argus planted
+// problems and the WLL trap (planned in docs/plans/AGENT-PROTOTYPE.md, "Golden shipment"). Until then this suite is skipped.
+describe.skip('Argus lifecycle — Phase 1 acceptance (skipped: D-33)', () => {
+  void haveCorpus;
   it('classifies and extracts all 14 documents without human review', async () => {
     const docs = await q(`SELECT v.filename, d.doc_type, d.status, d.status_detail FROM document d JOIN document_version v ON v.document_id = d.id WHERE d.shipment_id = $1`);
     expect(Object.fromEntries(docs.map((d) => [d.filename, d.doc_type]))).toEqual(expected.documents);

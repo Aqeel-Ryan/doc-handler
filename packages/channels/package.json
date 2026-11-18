@@ -1,0 +1,10 @@
+{
+  "name": "@marsa/channels",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": { "typecheck": "tsc -p . --noEmit" },
+  "dependencies": { "@marsa/db": "workspace:*" },
+  "devDependencies": { "@types/pg": "8.11.10" }
+}

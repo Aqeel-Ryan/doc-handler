@@ -1,0 +1,246 @@
+{
+  "label": "structure commercial_invoice",
+  "recordedAt": "2026-11-10T19:39:29.080Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.invoice_no": {
+        "value": "INV-44682",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": "17/09/2026",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "parties.shipper_name": {
+        "value": "Gulf Metals FZE",
+        "block_ids": [
+          "b1",
+          "b7"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": "Hamburg Stahlhandel GmbH",
+        "block_ids": [
+          "b8"
+        ],
+        "confidence": "certain"
+      },
+      "routing.vessel": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.voyage": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.pol": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "84 Coils",
+        "block_ids": [
+          "b30"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.package_type": {
+        "value": "Coils",
+        "block_ids": [
+          "b30"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "24,680.00 kg",
+        "block_ids": [
+          "b41"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.volume_cbm": {
+        "value": "38.900 CBM",
+        "block_ids": [
+          "b43"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.net_weight_kg": {
+        "value": "24,380.00 kg",
+        "block_ids": [
+          "b42"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.hs_codes": [
+        {
+          "value": "7219.34.00.00.00",
+          "block_ids": [
+            "b29"
+          ],
+          "confidence": "certain"
+        }
+      ],
+      "commercial.currency": {
+        "value": "EUR",
+        "block_ids": [
+          "b18"
+        ],
+        "confidence": "certain"
+      },
+      "commercial.total_amount": {
+        "value": "184,771.43",
+        "block_ids": [
+          "b40"
+        ],
+        "confidence": "certain"
+      },
+      "commercial.incoterm": {
+        "value": "CIF",
+        "block_ids": [
+          "b17"
+        ],
+        "confidence": "likely"
+      },
+      "commercial.country_of_origin": {
+        "value": "United Arab Emirates",
+        "block_ids": [
+          "b19"
+        ],
+        "confidence": "certain"
+      },
+      "commercial.lines": [
+        {
+          "description": {
+            "value": "Stainless steel coils, cold rolled, grade 304",
+            "block_ids": [
+              "b28"
+            ],
+            "confidence": "certain"
+          },
+          "quantity": {
+            "value": "84 Coils",
+            "block_ids": [
+              "b30"
+            ],
+            "confidence": "certain"
+          },
+          "unit_price": {
+            "value": "2,180.00",
+            "block_ids": [
+              "b31"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "183,120.00",
+            "block_ids": [
+              "b32"
+            ],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "other_details": [
+        {
+          "label": "Seller address",
+          "value": "Plot S30402, Jebel Ali Free Zone South · Dubai, United Arab Emirates",
+          "block_ids": [
+            "b2",
+            "b9",
+            "b11"
+          ]
+        },
+        {
+          "label": "TRN",
+          "value": "100551204700003",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Buyer address",
+          "value": "Veddeler Damm 12, 20457 Hamburg, Germany",
+          "block_ids": [
+            "b10",
+            "b12"
+          ]
+        },
+        {
+          "label": "Booking / B/L ref",
+          "value": "HLCUDXB2609441",
+          "block_ids": [
+            "b20"
+          ]
+        },
+        {
+          "label": "Subtotal",
+          "value": "183,120.00",
+          "block_ids": [
+            "b34"
+          ]
+        },
+        {
+          "label": "Freight",
+          "value": "1,450.00",
+          "block_ids": [
+            "b36"
+          ]
+        },
+        {
+          "label": "Insurance",
+          "value": "201.43",
+          "block_ids": [
+            "b38"
+          ]
+        },
+        {
+          "label": "Marks and numbers",
+          "value": "GM/HSG/4468 / HAMBURG / COIL 1-84",
+          "block_ids": [
+            "b44"
+          ]
+        },
+        {
+          "label": "Declaration",
+          "value": "We certify that the above particulars are true and correct.",
+          "block_ids": [
+            "b45"
+          ]
+        },
+        {
+          "label": "Signatory",
+          "value": "For Gulf Metals FZE / Authorised signatory",
+          "block_ids": [
+            "b46",
+            "b47"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-04.1",
+      "repairAttempted": false,
+      "inputTokens": 5373,
+      "outputTokens": 1334
+    }
+  }
+}

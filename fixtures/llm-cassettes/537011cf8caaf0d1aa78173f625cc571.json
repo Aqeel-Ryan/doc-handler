@@ -1,0 +1,288 @@
+{
+  "label": "structure draft_bill_of_lading",
+  "recordedAt": "2026-11-10T19:40:03.364Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.bl_no": {
+        "value": "GLS4468HBL01",
+        "block_ids": [
+          "b4",
+          "b8",
+          "b51"
+        ],
+        "confidence": "certain"
+      },
+      "parties.shipper_name": {
+        "value": "Gulf Metals FZE",
+        "block_ids": [
+          "b7"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": "Hamburg Stahlhandel GmbH",
+        "block_ids": [
+          "b15"
+        ],
+        "confidence": "certain"
+      },
+      "parties.notify_name": {
+        "value": "Hamburg Stahlhandel GmbH",
+        "block_ids": [
+          "b14",
+          "b16"
+        ],
+        "confidence": "likely"
+      },
+      "routing.vessel": {
+        "value": "AL JASRAH",
+        "block_ids": [
+          "b23"
+        ],
+        "confidence": "certain"
+      },
+      "routing.voyage": {
+        "value": "0241E",
+        "block_ids": [
+          "b24"
+        ],
+        "confidence": "certain"
+      },
+      "routing.imo": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.pol": {
+        "value": "Jebel Ali AEJEA",
+        "block_ids": [
+          "b25"
+        ],
+        "confidence": "certain"
+      },
+      "routing.pod": {
+        "value": "Hamburg DEHAM",
+        "block_ids": [
+          "b26"
+        ],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": "HAMBURG",
+        "block_ids": [
+          "b38"
+        ],
+        "confidence": "likely"
+      },
+      "routing.place_of_receipt": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.etd": {
+        "value": "12/10/2026",
+        "block_ids": [
+          "b42",
+          "b45"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.package_count": {
+        "value": "84 Coils",
+        "block_ids": [
+          "b34"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "Coils",
+        "block_ids": [
+          "b34"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "24,680.00",
+        "block_ids": [
+          "b30",
+          "b35"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.volume_cbm": {
+        "value": "38.900",
+        "block_ids": [
+          "b31",
+          "b36"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.goods_description": {
+        "value": "Stainless steel coils, cold rolled, grade 304",
+        "block_ids": [
+          "b40"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.hs_codes": [],
+      "cargo.containers": [
+        {
+          "number": {
+            "value": "HLXU2804416",
+            "block_ids": [
+              "b32"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        },
+        {
+          "number": {
+            "value": "HLBU3910272",
+            "block_ids": [
+              "b37"
+            ],
+            "confidence": "likely"
+          },
+          "seal": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "dates.issue_date": {
+        "value": "13/10/2026",
+        "block_ids": [
+          "b12"
+        ],
+        "confidence": "certain"
+      },
+      "other_details": [
+        {
+          "label": "Document title",
+          "value": "DRAFT BILL OF LADING — NOT NEGOTIABLE UNTIL APPROVED",
+          "block_ids": [
+            "b3"
+          ]
+        },
+        {
+          "label": "Carrier",
+          "value": "Gulf Line Shipping LLC",
+          "block_ids": [
+            "b1"
+          ]
+        },
+        {
+          "label": "Carrier description",
+          "value": "Issued as carrier (NVOCC) · Freight Forwarding & Customs Clearance",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Carrier address",
+          "value": "Office 1204, Jebel Ali Free Zone, Dubai, UAE",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "TRN",
+          "value": "100447188200003",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Carrier phone",
+          "value": "+971 4 881 4471",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Shipper address",
+          "value": "Plot S30402, Jebel Ali Free Zone South, Dubai, United Arab Emirates",
+          "block_ids": [
+            "b9",
+            "b11"
+          ]
+        },
+        {
+          "label": "Place and date",
+          "value": "Dubai, 13/10/2026",
+          "block_ids": [
+            "b12"
+          ]
+        },
+        {
+          "label": "Service type",
+          "value": "Express release",
+          "block_ids": [
+            "b10"
+          ]
+        },
+        {
+          "label": "Consignee address",
+          "value": "Veddeler Damm 12, 20457 Hamburg",
+          "block_ids": [
+            "b17",
+            "b18"
+          ]
+        },
+        {
+          "label": "Marks and numbers",
+          "value": "GM/HSG/4468",
+          "block_ids": [
+            "b33"
+          ]
+        },
+        {
+          "label": "Freight and charges",
+          "value": "Prepaid",
+          "block_ids": [
+            "b44"
+          ]
+        },
+        {
+          "label": "Number of originals",
+          "value": "NIL — EXPRESS",
+          "block_ids": [
+            "b46"
+          ]
+        },
+        {
+          "label": "Carrier note",
+          "value": "House bill of lading GLS4468HBL01 issued by Gulf Line Shipping LLC as contractual carrier",
+          "block_ids": [
+            "b51"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-04.1",
+      "repairAttempted": false,
+      "inputTokens": 5649,
+      "outputTokens": 2948
+    }
+  }
+}

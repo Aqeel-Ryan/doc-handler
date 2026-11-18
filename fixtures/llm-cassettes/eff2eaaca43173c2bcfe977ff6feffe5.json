@@ -1,0 +1,286 @@
+{
+  "label": "structure customs_declaration",
+  "recordedAt": "2026-11-10T19:42:51.132Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.document_no": {
+        "value": "IM-2026-4448-01",
+        "block_ids": [
+          "b12"
+        ],
+        "confidence": "certain"
+      },
+      "refs.bl_no": {
+        "value": "GLS4448HBL01",
+        "block_ids": [
+          "b87"
+        ],
+        "confidence": "likely"
+      },
+      "refs.invoice_no": {
+        "value": "INV-44482",
+        "block_ids": [
+          "b84"
+        ],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": "Al Futtaim Building Materials LLC",
+        "block_ids": [
+          "b36",
+          "b37",
+          "b38",
+          "b39",
+          "b40"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_cr_no": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.pol": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.pod": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "commercial.country_of_origin": {
+        "value": "China",
+        "block_ids": [
+          "b47"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.hs_codes": [
+        {
+          "value": "7308.40.00.00.00",
+          "block_ids": [
+            "b58"
+          ],
+          "confidence": "certain"
+        }
+      ],
+      "cargo.goods_description": {
+        "value": "Galvanised steel scaffolding couplers",
+        "block_ids": [
+          "b61",
+          "b62",
+          "b63",
+          "b64"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "640 Pallets",
+        "block_ids": [
+          "b68",
+          "b69"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "Pallets",
+        "block_ids": [
+          "b69"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "27,800.00 kg",
+        "block_ids": [
+          "b72"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.net_weight_kg": {
+        "value": "27,200.00 kg",
+        "block_ids": [
+          "b75"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.containers": [
+        {
+          "number": {
+            "value": "CSNU4448014",
+            "block_ids": [
+              "b96"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        },
+        {
+          "number": {
+            "value": "COSU7120441",
+            "block_ids": [
+              "b98"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "commercial.currency": {
+        "value": "USD",
+        "block_ids": [
+          "b78"
+        ],
+        "confidence": "certain"
+      },
+      "commercial.total_amount": {
+        "value": "4,032.00",
+        "block_ids": [
+          "b79"
+        ],
+        "confidence": "likely"
+      },
+      "other_details": [
+        {
+          "label": "Declaration type",
+          "value": "Import to Local from ROW",
+          "block_ids": [
+            "b15",
+            "b16",
+            "b17",
+            "b18",
+            "b19",
+            "b20",
+            "b21"
+          ]
+        },
+        {
+          "label": "Declarant / broker",
+          "value": "Gulf Line Shipping LLC",
+          "block_ids": [
+            "b22",
+            "b23",
+            "b24",
+            "b25",
+            "b26",
+            "b27",
+            "b28"
+          ]
+        },
+        {
+          "label": "Agent code",
+          "value": "44718",
+          "block_ids": [
+            "b30",
+            "b31",
+            "b32"
+          ]
+        },
+        {
+          "label": "Business code",
+          "value": "BC-4448-DXB",
+          "block_ids": [
+            "b41",
+            "b42",
+            "b43"
+          ]
+        },
+        {
+          "label": "Country of destination",
+          "value": "United Arab Emirates",
+          "block_ids": [
+            "b48",
+            "b49",
+            "b50",
+            "b51",
+            "b52",
+            "b53"
+          ]
+        },
+        {
+          "label": "Incoterm",
+          "value": "FOB",
+          "block_ids": [
+            "b80",
+            "b81"
+          ]
+        },
+        {
+          "label": "Vessel / voyage",
+          "value": "COSCO SHIPPING ARIES 047W",
+          "block_ids": [
+            "b88",
+            "b89",
+            "b90",
+            "b91",
+            "b92",
+            "b93",
+            "b94"
+          ]
+        },
+        {
+          "label": "Attached documents",
+          "value": "commercial invoice, packing list, bill of lading, certificate of origin",
+          "block_ids": [
+            "b99",
+            "b100",
+            "b101",
+            "b102",
+            "b103",
+            "b104",
+            "b105",
+            "b106",
+            "b107",
+            "b108",
+            "b109"
+          ]
+        },
+        {
+          "label": "Notice",
+          "value": "Data sheet only — not a filed declaration. Filing is performed by the licensed broker under their own credentials.",
+          "block_ids": [
+            "b110"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-04.1",
+      "repairAttempted": false,
+      "inputTokens": 5498,
+      "outputTokens": 2297
+    }
+  }
+}

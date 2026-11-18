@@ -1,6 +1,12 @@
+---
+type: plan
+status: archived
+summary: "Phase-1 plan for login, roles and per-shipment visibility (slices S1-S7). Built, with some details changed."
+tags: [marsa/ui]
+---
 # UI, login, roles and per-shipment visibility: Phase 1 plan
 
-Companion to `docs/archive/UI-AND-ACCESS-FINDINGS.md`. Nothing here is built. The defaults assume my recommended answers to Q1–Q8; any answer you change changes the matching part of this plan.
+Companion to [[docs/archive/UI-AND-ACCESS-FINDINGS]]. Nothing here is built. The defaults assume my recommended answers to Q1–Q8; any answer you change changes the matching part of this plan.
 
 Ground rules for every slice: additive migrations only; no changes to OCR, extraction, matching, verification, reconciliation or consistency code; nothing sends itself; no paid services, runtime CDN or telemetry; logical CSS properties throughout.
 

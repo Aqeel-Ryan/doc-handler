@@ -1,0 +1,170 @@
+{
+  "label": "structure certificate_of_origin",
+  "recordedAt": "2026-11-10T19:53:12.697Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.document_no": {
+        "value": "COO/DXB/2026/4471",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "refs.invoice_no": {
+        "value": "INV-44712",
+        "block_ids": [
+          "b29"
+        ],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": "19-Sep-2026",
+        "block_ids": [
+          "b32"
+        ],
+        "confidence": "likely"
+      },
+      "parties.shipper_name": {
+        "value": "ABC Trading LLC",
+        "block_ids": [
+          "b7"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": "Shree Metals Private Limited",
+        "block_ids": [
+          "b8"
+        ],
+        "confidence": "certain"
+      },
+      "routing.vessel": {
+        "value": "MAERSK KOWLOON",
+        "block_ids": [
+          "b17"
+        ],
+        "confidence": "certain"
+      },
+      "routing.voyage": {
+        "value": "441W",
+        "block_ids": [
+          "b17"
+        ],
+        "confidence": "likely"
+      },
+      "commercial.country_of_origin": {
+        "value": "United Arab Emirates",
+        "block_ids": [
+          "b16"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "460 Cartons",
+        "block_ids": [
+          "b27"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "Cartons",
+        "block_ids": [
+          "b27"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "18,240.00",
+        "block_ids": [
+          "b28"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.hs_codes": [
+        {
+          "value": "7604.21.00.00.00",
+          "block_ids": [
+            "b26"
+          ],
+          "confidence": "certain"
+        }
+      ],
+      "other_details": [
+        {
+          "label": "Issuing body",
+          "value": "Dubai Chamber of Commerce",
+          "block_ids": [
+            "b1"
+          ]
+        },
+        {
+          "label": "Certificate type",
+          "value": "Certificate of Origin · Non-Preferential · certificate services",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Exporter address",
+          "value": "Warehouse 14, Ras Al Khor Industrial 2, Dubai, United Arab Emirates",
+          "block_ids": [
+            "b9",
+            "b11"
+          ]
+        },
+        {
+          "label": "Consignee address",
+          "value": "Plot 44, MIDC Industrial Area, Taloja, Navi Mumbai 410208, India",
+          "block_ids": [
+            "b10",
+            "b12"
+          ]
+        },
+        {
+          "label": "Destination",
+          "value": "Nhava Sheva, IN",
+          "block_ids": [
+            "b18"
+          ]
+        },
+        {
+          "label": "Goods description",
+          "value": "Aluminium extrusion profiles, mill finish",
+          "block_ids": [
+            "b25"
+          ]
+        },
+        {
+          "label": "Marks and numbers",
+          "value": "ABC/SM/2026-88 / NHAVA SHEVA / C/NO. 1-460",
+          "block_ids": [
+            "b30"
+          ]
+        },
+        {
+          "label": "Certification statement",
+          "value": "The Chamber certifies that the goods described above originate in the country stated.",
+          "block_ids": [
+            "b31"
+          ]
+        },
+        {
+          "label": "Certified at",
+          "value": "Dubai on 19-Sep-2026",
+          "block_ids": [
+            "b32"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-04.1",
+      "repairAttempted": false,
+      "inputTokens": 3619,
+      "outputTokens": 974
+    }
+  }
+}

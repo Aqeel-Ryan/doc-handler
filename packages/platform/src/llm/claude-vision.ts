@@ -13,11 +13,11 @@ import {
  * Residency: this sends page images to Anthropic's API. Test and sample documents only until
  * D-08 is closed.
  */
-export const VISION_PROMPT_VERSION = 'vision-2026-10-15.2';
+export const VISION_PROMPT_VERSION = 'vision-2026-11-13.1';
 
 const SYSTEM = `You read scanned freight and trade documents directly from the page images.
 
-Copy each requested value exactly as printed: same characters, punctuation and spacing. Do not reformat, convert units, translate or correct typos. Weights, measurements and package counts: the document's TOTAL for the shipment, with the unit as printed. Party names: company name only, no address. If a value is not printed or you cannot read it with confidence, return "" (an empty list for list fields). Never guess.`;
+Copy each requested value exactly as printed: same characters, punctuation and spacing. Do not reformat, convert units, translate or correct typos. Weights, measurements and package counts: a total takes the TOTAL printed on the document, with the unit as printed; figures printed per container or per line belong to that container or line. If no total is printed, leave it empty. Never add, subtract, convert or otherwise calculate a value. Party names: company name only, no address. If a value is not printed or you cannot read it with confidence, return "" (an empty list for list fields). Never guess.`;
 
 export interface ClaudeVisionOptions {
   model: string;

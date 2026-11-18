@@ -6,7 +6,7 @@ import Anthropic from '@anthropic-ai/sdk';
  * caller falls back to its rule-based reader.
  *
  * Residency: this sends the email text to Anthropic's API. Synthetic/test data only until an in-region deployment is
- * chosen (docs/DECISIONS.md D-08); the reader is off unless LLM_MODE=live and a key is set (see jsonReaderFromEnv).
+ * chosen (docs/reference/DECISIONS.md D-08); the reader is off unless LLM_MODE=live and a key is set (see jsonReaderFromEnv).
  */
 export interface JsonTask { name: string; instructions: string; schema: Record<string, unknown>; text: string; maxTokens?: number }
 export interface JsonReaderPort {

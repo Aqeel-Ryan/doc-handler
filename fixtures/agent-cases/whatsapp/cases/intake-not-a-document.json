@@ -1,0 +1,276 @@
+{
+  "id": "intake-not-a-document",
+  "title": "A sticker, a voice note, a contact card and a spreadsheet",
+  "covers": [
+    "must-2-not-a-document",
+    "must-2-file-types",
+    "CHAT2"
+  ],
+  "now": "2026-11-16T08:00:00Z",
+  "companies": [
+    {
+      "key": "a",
+      "name": "Sample Forwarder",
+      "users": [
+        {
+          "key": "owner",
+          "role": "owner",
+          "displayName": "Owner Sample",
+          "channels": [
+            {
+              "kind": "whatsapp",
+              "address": "auto",
+              "verified": true
+            },
+            {
+              "kind": "whatsapp_sim",
+              "address": "sim",
+              "verified": true
+            }
+          ]
+        },
+        {
+          "key": "colleague",
+          "role": "manager",
+          "displayName": "Manager Sample",
+          "channels": [
+            {
+              "kind": "whatsapp",
+              "address": "auto",
+              "verified": true
+            }
+          ]
+        },
+        {
+          "key": "unverified",
+          "role": "documentation",
+          "displayName": "Docs Sample",
+          "channels": [
+            {
+              "kind": "whatsapp",
+              "address": "auto",
+              "verified": false
+            }
+          ]
+        }
+      ],
+      "shipments": [
+        {
+          "reference": "MRS-4443",
+          "owner": "owner",
+          "documents": [],
+          "contacts": [
+            {
+              "party_role": "shipper",
+              "name": "Ningbo Sample Hardware docs desk",
+              "email": "docs@ningbo-sample-hardware.example"
+            }
+          ],
+          "deadlines": [
+            {
+              "kind": "si_cutoff",
+              "dueAt": "2026-11-18T09:00:00Z"
+            }
+          ],
+          "createdAt": "2026-11-08T06:00:00Z"
+        },
+        {
+          "reference": "MRS-4444",
+          "owner": "owner",
+          "documents": [],
+          "contacts": [
+            {
+              "party_role": "shipper",
+              "name": "Ningbo Sample Hardware docs desk",
+              "email": "docs@ningbo-sample-hardware.example"
+            }
+          ],
+          "deadlines": [
+            {
+              "kind": "si_cutoff",
+              "dueAt": "2026-11-18T09:00:00Z"
+            }
+          ],
+          "createdAt": "2026-11-09T06:00:00Z"
+        },
+        {
+          "reference": "MRS-4445",
+          "owner": "owner",
+          "documents": [],
+          "contacts": [
+            {
+              "party_role": "shipper",
+              "name": "Ningbo Sample Hardware docs desk",
+              "email": "docs@ningbo-sample-hardware.example"
+            }
+          ],
+          "deadlines": [
+            {
+              "kind": "si_cutoff",
+              "dueAt": "2026-11-18T09:00:00Z"
+            }
+          ],
+          "createdAt": "2026-11-10T06:00:00Z"
+        },
+        {
+          "reference": "MRS-4446",
+          "owner": "owner",
+          "documents": [],
+          "contacts": [
+            {
+              "party_role": "shipper",
+              "name": "Ningbo Sample Hardware docs desk",
+              "email": "docs@ningbo-sample-hardware.example"
+            }
+          ],
+          "deadlines": [
+            {
+              "kind": "si_cutoff",
+              "dueAt": "2026-11-18T09:00:00Z"
+            }
+          ],
+          "createdAt": "2026-11-11T06:00:00Z"
+        },
+        {
+          "reference": "MRS-4447",
+          "owner": "owner",
+          "documents": [],
+          "contacts": [
+            {
+              "party_role": "shipper",
+              "name": "Ningbo Sample Hardware docs desk",
+              "email": "docs@ningbo-sample-hardware.example"
+            }
+          ],
+          "deadlines": [
+            {
+              "kind": "si_cutoff",
+              "dueAt": "2026-11-18T09:00:00Z"
+            }
+          ],
+          "createdAt": "2026-11-12T06:00:00Z"
+        },
+        {
+          "reference": "MRS-4448",
+          "owner": "owner",
+          "documents": [],
+          "contacts": [
+            {
+              "party_role": "shipper",
+              "name": "Ningbo Sample Hardware docs desk",
+              "email": "docs@ningbo-sample-hardware.example"
+            }
+          ],
+          "deadlines": [
+            {
+              "kind": "si_cutoff",
+              "dueAt": "2026-11-18T09:00:00Z"
+            }
+          ],
+          "createdAt": "2026-11-13T06:00:00Z"
+        }
+      ]
+    }
+  ],
+  "after": {
+    "reconcile": false,
+    "raiseCards": false
+  },
+  "forwards": [
+    {
+      "name": "sticker.webp",
+      "spec": {
+        "kind": "webp",
+        "tag": "sticker"
+      }
+    },
+    {
+      "name": "voice-note.ogg",
+      "spec": {
+        "kind": "ogg",
+        "tag": "voice note"
+      }
+    },
+    {
+      "name": "MRS-4448_manifest.xlsx",
+      "spec": {
+        "kind": "xlsx",
+        "tag": "spreadsheet"
+      }
+    }
+  ],
+  "inbound": [
+    {
+      "id": "sticker",
+      "from": "owner",
+      "template": "sticker",
+      "vars": {
+        "sha256": "@file:sticker.webp|sha256",
+        "mediaId": "@file:sticker.webp|mediaId"
+      }
+    },
+    {
+      "id": "voice",
+      "from": "owner",
+      "template": "audio",
+      "vars": {
+        "sha256": "@file:voice-note.ogg|sha256",
+        "mediaId": "@file:voice-note.ogg|mediaId"
+      }
+    },
+    {
+      "id": "contact",
+      "from": "owner",
+      "template": "contacts",
+      "vars": {}
+    },
+    {
+      "id": "spreadsheet",
+      "from": "owner",
+      "template": "document",
+      "vars": {
+        "caption": "MRS-4448",
+        "filename": "@file:MRS-4448_manifest.xlsx|filename",
+        "mimeType": "@file:MRS-4448_manifest.xlsx|mimeType",
+        "sha256": "@file:MRS-4448_manifest.xlsx|sha256",
+        "mediaId": "@file:MRS-4448_manifest.xlsx|mediaId"
+      }
+    }
+  ],
+  "expect": {
+    "seeded": {
+      "openFindings": [],
+      "waitingCards": [],
+      "delivered": 0,
+      "shipments": [
+        "MRS-4443",
+        "MRS-4444",
+        "MRS-4445",
+        "MRS-4446",
+        "MRS-4447",
+        "MRS-4448"
+      ],
+      "documents": {
+        "MRS-4448": 0
+      }
+    },
+    "acceptance": {
+      "sticker": {
+        "lines": 1,
+        "says": "only files and photos are read"
+      },
+      "voice": {
+        "lines": 1
+      },
+      "contact": {
+        "lines": 1,
+        "says": "only files and photos are read"
+      },
+      "spreadsheet": {
+        "stored": true,
+        "flaggedOnWeb": true,
+        "read": false
+      }
+    }
+  }
+}

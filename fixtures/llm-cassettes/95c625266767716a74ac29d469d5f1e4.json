@@ -1,0 +1,269 @@
+{
+  "label": "structure draft_bill_of_lading",
+  "recordedAt": "2026-11-10T19:46:01.764Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.bl_no": {
+        "value": "GLS4457HBL01",
+        "block_ids": [
+          "b4",
+          "b8",
+          "b51"
+        ],
+        "confidence": "certain"
+      },
+      "parties.shipper_name": {
+        "value": "Arabian Chemical Supplies LLC",
+        "block_ids": [
+          "b7"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": "Jeddah Industrial Chemicals Est.",
+        "block_ids": [
+          "b15"
+        ],
+        "confidence": "certain"
+      },
+      "parties.notify_name": {
+        "value": "SAME AS CONSIGNEE",
+        "block_ids": [
+          "b16"
+        ],
+        "confidence": "certain"
+      },
+      "routing.vessel": {
+        "value": "MAERSK JALAN",
+        "block_ids": [
+          "b22"
+        ],
+        "confidence": "certain"
+      },
+      "routing.voyage": {
+        "value": "618S",
+        "block_ids": [
+          "b23"
+        ],
+        "confidence": "certain"
+      },
+      "routing.imo": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.pol": {
+        "value": "Jebel Ali AEJEA",
+        "block_ids": [
+          "b24"
+        ],
+        "confidence": "certain"
+      },
+      "routing.pod": {
+        "value": "Jeddah Islamic Port SAJED",
+        "block_ids": [
+          "b25"
+        ],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": "JEDDAH",
+        "block_ids": [
+          "b37"
+        ],
+        "confidence": "unsure"
+      },
+      "routing.place_of_receipt": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.etd": {
+        "value": "07/10/2026",
+        "block_ids": [
+          "b45"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.package_count": {
+        "value": "80 IBC Totes",
+        "block_ids": [
+          "b33"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "IBC Totes",
+        "block_ids": [
+          "b33"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "21,600.00",
+        "block_ids": [
+          "b34"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.volume_cbm": {
+        "value": "48.000",
+        "block_ids": [
+          "b35"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.goods_description": {
+        "value": "Caustic soda liquid, bulk in totes",
+        "block_ids": [
+          "b39"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.hs_codes": [],
+      "cargo.containers": [
+        {
+          "number": {
+            "value": "MSKU4457011",
+            "block_ids": [
+              "b31"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        },
+        {
+          "number": {
+            "value": "MRKU6044571",
+            "block_ids": [
+              "b36"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "dates.issue_date": {
+        "value": "08/10/2026",
+        "block_ids": [
+          "b12"
+        ],
+        "confidence": "likely"
+      },
+      "other_details": [
+        {
+          "label": "Carrier",
+          "value": "Gulf Line Shipping LLC",
+          "block_ids": [
+            "b1"
+          ]
+        },
+        {
+          "label": "Carrier details",
+          "value": "Issued as carrier (NVOCC) · Freight Forwarding & Customs Clearance · Office 1204, Jebel Ali Free Zone, Dubai, UAE · TRN 100447188200003 · +971 4 881 4471",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Document status",
+          "value": "DRAFT BILL OF LADING — NOT NEGOTIABLE UNTIL APPROVED",
+          "block_ids": [
+            "b3"
+          ]
+        },
+        {
+          "label": "B/L NUMBER / TYPE",
+          "value": "Express release",
+          "block_ids": [
+            "b10"
+          ]
+        },
+        {
+          "label": "Shipper address",
+          "value": "Plot 44B, Dubai Industrial City, Dubai, United Arab Emirates",
+          "block_ids": [
+            "b9",
+            "b11"
+          ]
+        },
+        {
+          "label": "Place and date",
+          "value": "Dubai, 08/10/2026",
+          "block_ids": [
+            "b12"
+          ]
+        },
+        {
+          "label": "Consignee address",
+          "value": "Al Khumrah District, Industrial Zone 3",
+          "block_ids": [
+            "b17"
+          ]
+        },
+        {
+          "label": "Marks and numbers",
+          "value": "ACS/JIC/4457",
+          "block_ids": [
+            "b32"
+          ]
+        },
+        {
+          "label": "Dangerous goods",
+          "value": "UN 1824 · IMO Class 8 · PG II · EmS F-A, S-B",
+          "block_ids": [
+            "b40"
+          ]
+        },
+        {
+          "label": "Freight and charges",
+          "value": "Prepaid",
+          "block_ids": [
+            "b44"
+          ]
+        },
+        {
+          "label": "Number of originals",
+          "value": "NIL — EXPRESS",
+          "block_ids": [
+            "b46"
+          ]
+        },
+        {
+          "label": "Contractual carrier note",
+          "value": "House bill of lading GLS4457HBL01 issued by Gulf Line Shipping LLC as contractual carrier",
+          "block_ids": [
+            "b51"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-04.1",
+      "repairAttempted": false,
+      "inputTokens": 5672,
+      "outputTokens": 3136
+    }
+  }
+}

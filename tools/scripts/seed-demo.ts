@@ -10,7 +10,7 @@ import { createDeps, handleJob, ingestUpload, InlineQueue, reconcileShipment } f
 import {
   addCharge, createJob, handleInboundMail, handOff, importHauliers, importPartners, parseHaulierCsv, parsePartnerCsv, setStage, lastStage,
   type Actor, type JobRow,
-} from '../../packages/module-workflow/src/index.ts';
+} from '@marsa/module-workflow';
 import { loadEnv } from '../../packages/db/src/env.ts';
 import { DEV_TENANT_ID } from './seed.ts';
 

@@ -1,0 +1,27 @@
+{
+  "update_id": 12,
+  "message": {
+    "message_id": 31,
+    "from": {
+      "id": 555000111,
+      "is_bot": false,
+      "first_name": "Owner",
+      "language_code": "en"
+    },
+    "chat": {
+      "id": 555000111,
+      "first_name": "Owner",
+      "type": "private"
+    },
+    "date": 1794816000,
+    "sticker": {
+      "file_id": "CAACst",
+      "file_unique_id": "AgADst",
+      "type": "regular",
+      "width": 512,
+      "height": 512,
+      "is_animated": false,
+      "is_video": false
+    }
+  }
+}

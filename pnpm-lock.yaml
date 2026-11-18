@@ -44,6 +44,12 @@ importers:
       '@marsa/access':
         specifier: workspace:^
         version: link:../../packages/access
+      '@marsa/agent':
+        specifier: workspace:*
+        version: link:../../packages/agent
+      '@marsa/channels':
+        specifier: workspace:*
+        version: link:../../packages/channels
       '@marsa/db':
         specifier: workspace:*
         version: link:../../packages/db
@@ -139,6 +145,12 @@ importers:
       '@marsa/access':
         specifier: workspace:^
         version: link:../../packages/access
+      '@marsa/agent':
+        specifier: workspace:*
+        version: link:../../packages/agent
+      '@marsa/channels':
+        specifier: workspace:*
+        version: link:../../packages/channels
       '@marsa/db':
         specifier: workspace:*
         version: link:../../packages/db
@@ -172,6 +184,38 @@ importers:
       '@node-rs/argon2':
         specifier: 2.2.1
         version: 2.2.1
+
+  packages/agent:
+    dependencies:
+      '@marsa/access':
+        specifier: workspace:*
+        version: link:../access
+      '@marsa/channels':
+        specifier: workspace:*
+        version: link:../channels
+      '@marsa/db':
+        specifier: workspace:*
+        version: link:../db
+      '@marsa/kernel':
+        specifier: workspace:*
+        version: link:../kernel
+      '@marsa/module-consistency':
+        specifier: workspace:*
+        version: link:../module-consistency
+    devDependencies:
+      '@types/pg':
+        specifier: 8.11.10
+        version: 8.11.10
+
+  packages/channels:
+    dependencies:
+      '@marsa/db':
+        specifier: workspace:*
+        version: link:../db
+    devDependencies:
+      '@types/pg':
+        specifier: 8.11.10
+        version: 8.11.10
 
   packages/db:
     dependencies:
@@ -355,6 +399,12 @@ importers:
       '@marsa/access':
         specifier: workspace:^
         version: link:../../packages/access
+      '@marsa/agent':
+        specifier: workspace:*
+        version: link:../../packages/agent
+      '@marsa/channels':
+        specifier: workspace:*
+        version: link:../../packages/channels
       '@marsa/db':
         specifier: workspace:*
         version: link:../../packages/db
@@ -364,6 +414,9 @@ importers:
       '@marsa/module-consistency':
         specifier: workspace:*
         version: link:../../packages/module-consistency
+      '@marsa/module-workflow':
+        specifier: workspace:*
+        version: link:../../packages/module-workflow
       '@marsa/platform':
         specifier: workspace:*
         version: link:../../packages/platform

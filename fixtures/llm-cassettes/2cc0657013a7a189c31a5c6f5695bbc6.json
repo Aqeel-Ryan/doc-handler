@@ -1,0 +1,120 @@
+{
+  "label": "structure proof_of_delivery",
+  "recordedAt": "2026-11-10T19:52:04.035Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.document_no": {
+        "value": "POD-4465-01",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": "11-Oct-2026",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "likely"
+      },
+      "parties.consignee_name": {
+        "value": "Emirates Foods Trading LLC",
+        "block_ids": [
+          "b8"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "1240 Cartons",
+        "block_ids": [
+          "b16"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "Cartons",
+        "block_ids": [
+          "b16"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "other_details": [
+        {
+          "label": "Company",
+          "value": "Al Sahra Transport LLC",
+          "block_ids": [
+            "b1"
+          ]
+        },
+        {
+          "label": "Contact",
+          "value": "Container haulage · Jebel Ali · +971 4 881 2044",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Delivery address",
+          "value": "Street 210, Industrial Area",
+          "block_ids": [
+            "b9",
+            "b10"
+          ]
+        },
+        {
+          "label": "Containers",
+          "value": "MNBU0446510 · CGMU7712041",
+          "block_ids": [
+            "b12"
+          ]
+        },
+        {
+          "label": "Seals intact on arrival",
+          "value": "Yes",
+          "block_ids": [
+            "b13",
+            "b14"
+          ]
+        },
+        {
+          "label": "Condition",
+          "value": "Apparent good order and condition",
+          "block_ids": [
+            "b17",
+            "b18"
+          ]
+        },
+        {
+          "label": "Delivered on",
+          "value": "11-Oct-2026 0600 hrs",
+          "block_ids": [
+            "b19",
+            "b20"
+          ]
+        },
+        {
+          "label": "Received by",
+          "value": "Suresh Nair",
+          "block_ids": [
+            "b21",
+            "b22"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-04.1",
+      "repairAttempted": false,
+      "inputTokens": 2942,
+      "outputTokens": 574
+    }
+  }
+}

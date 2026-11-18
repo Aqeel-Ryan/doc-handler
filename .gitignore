@@ -23,13 +23,12 @@ backups/
 fixtures/booking_confirmations/
 graphify-out/
 .opencode/
-CLAUDE.md
 .claude/
 notes/
 fixtures/corpora/
 
 # Sample and reference data: needed locally to run the app and tests, never committed.
-# Get them from a teammate (see docs/running-locally.md).
+# Get them from a teammate (see docs/guides/running-locally.md).
 packages/module-requirements/data/
 tools/customs-lookup/source/
 fixtures/pdf/
@@ -40,3 +39,10 @@ __pycache__/
 *.pyc
 .pytest_cache/
 .import_linter_cache/
+
+# Obsidian vault: commit shared settings (.obsidian/app.json) only
+.obsidian/workspace*.json
+.obsidian/cache
+.obsidian/plugins/
+.obsidian/themes/
+.trash/

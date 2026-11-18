@@ -1,3 +1,11 @@
+---
+type: record
+status: stale
+summary: "Last run of the Connect-a-mailbox browser check (tools/dev/connect-check.ts), 24 Oct 2026."
+known-issues:
+  - "Old run; re-run the script for a current result"
+tags: [marsa/ui, marsa/mail, marsa/eval]
+---
 # Connect a mailbox: browser check
 
 Run 2026-10-24 23:17 UTC with `pnpm exec tsx tooling/connect-check.ts` against the dev app. 16 of 16 passed.

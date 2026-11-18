@@ -1,0 +1,194 @@
+{
+  "label": "structure certificate_of_origin",
+  "recordedAt": "2026-11-10T19:49:42.228Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.document_no": {
+        "value": "COO/DXB/2026/4462",
+        "block_ids": [
+          "b6"
+        ],
+        "confidence": "certain"
+      },
+      "refs.invoice_no": {
+        "value": "INV-44622",
+        "block_ids": [
+          "b36"
+        ],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": "2026-09-19",
+        "block_ids": [
+          "b39"
+        ],
+        "confidence": "likely"
+      },
+      "parties.shipper_name": {
+        "value": "Delta Polymers FZC",
+        "block_ids": [
+          "b9"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": "Karachi Plastics Industries (Pvt) Ltd",
+        "block_ids": [
+          "b10"
+        ],
+        "confidence": "certain"
+      },
+      "routing.vessel": {
+        "value": "MSC POSITANO",
+        "block_ids": [
+          "b19"
+        ],
+        "confidence": "likely"
+      },
+      "routing.voyage": {
+        "value": "FA539A",
+        "block_ids": [
+          "b19"
+        ],
+        "confidence": "likely"
+      },
+      "commercial.country_of_origin": {
+        "value": "Saudi Arabia",
+        "block_ids": [
+          "b18"
+        ],
+        "confidence": "unsure"
+      },
+      "cargo.package_count": {
+        "value": "1000 Bags",
+        "block_ids": [
+          "b33",
+          "b34"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.package_type": {
+        "value": "Bags",
+        "block_ids": [
+          "b34"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "25,400.00 kg",
+        "block_ids": [
+          "b26",
+          "b35"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.hs_codes": [
+        {
+          "value": "3902.10.00.00.00",
+          "block_ids": [
+            "b32"
+          ],
+          "confidence": "certain"
+        }
+      ],
+      "other_details": [
+        {
+          "label": "Issuing body",
+          "value": "Dubai Chamber of Commerce",
+          "block_ids": [
+            "b1"
+          ]
+        },
+        {
+          "label": "Certificate type",
+          "value": "Certificate of Origin · Non-Preferential · certificate services",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Exporter address",
+          "value": "Warehouse Q4-18, Hamriyah Free Zone",
+          "block_ids": [
+            "b11"
+          ]
+        },
+        {
+          "label": "Exporter address",
+          "value": "Sharjah, United Arab Emirates",
+          "block_ids": [
+            "b13"
+          ]
+        },
+        {
+          "label": "Consignee address",
+          "value": "Plot 88, S.I.T.E. Area",
+          "block_ids": [
+            "b12"
+          ]
+        },
+        {
+          "label": "Consignee address",
+          "value": "Karachi 75700, Pakistan",
+          "block_ids": [
+            "b14"
+          ]
+        },
+        {
+          "label": "Destination",
+          "value": "Karachi, PK",
+          "block_ids": [
+            "b20"
+          ]
+        },
+        {
+          "label": "Transport mode",
+          "value": "Sea",
+          "block_ids": [
+            "b19"
+          ]
+        },
+        {
+          "label": "Line number",
+          "value": "1",
+          "block_ids": [
+            "b27"
+          ]
+        },
+        {
+          "label": "Goods description",
+          "value": "Polypropylene granules, injection moulding grade",
+          "block_ids": [
+            "b28",
+            "b29",
+            "b30",
+            "b31"
+          ]
+        },
+        {
+          "label": "Marks and numbers",
+          "value": "DP/KPI/4462 / KARACHI / BAG 1-1000",
+          "block_ids": [
+            "b37"
+          ]
+        },
+        {
+          "label": "Signature block",
+          "value": "Authorised signature and Chamber stamp",
+          "block_ids": [
+            "b40"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-04.1",
+      "repairAttempted": false,
+      "inputTokens": 3641,
+      "outputTokens": 2028
+    }
+  }
+}

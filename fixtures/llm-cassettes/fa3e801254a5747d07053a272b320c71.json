@@ -1,0 +1,196 @@
+{
+  "label": "structure certificate_of_origin",
+  "recordedAt": "2026-11-10T19:40:10.130Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.document_no": {
+        "value": "COO/DXB/2026/4468",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "refs.invoice_no": {
+        "value": "INV-44682",
+        "block_ids": [
+          "b29"
+        ],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": "19/09/2026",
+        "block_ids": [
+          "b32"
+        ],
+        "confidence": "likely"
+      },
+      "parties.shipper_name": {
+        "value": "Gulf Metals FZE",
+        "block_ids": [
+          "b7"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": "Hamburg Stahlhandel GmbH",
+        "block_ids": [
+          "b8"
+        ],
+        "confidence": "certain"
+      },
+      "routing.vessel": {
+        "value": "AL JASRAH",
+        "block_ids": [
+          "b17"
+        ],
+        "confidence": "certain"
+      },
+      "routing.voyage": {
+        "value": "0241E",
+        "block_ids": [
+          "b17"
+        ],
+        "confidence": "likely"
+      },
+      "commercial.country_of_origin": {
+        "value": "United Arab Emirates",
+        "block_ids": [
+          "b16"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "84 Coils",
+        "block_ids": [
+          "b27"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "Coils",
+        "block_ids": [
+          "b27"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "24,680.00",
+        "block_ids": [
+          "b28"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.hs_codes": [
+        {
+          "value": "7219.34.00.00.00",
+          "block_ids": [
+            "b26"
+          ],
+          "confidence": "certain"
+        }
+      ],
+      "other_details": [
+        {
+          "label": "Issuing body",
+          "value": "Dubai Chamber of Commerce",
+          "block_ids": [
+            "b1"
+          ]
+        },
+        {
+          "label": "Certificate type",
+          "value": "Certificate of Origin · Non-Preferential · certificate services",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Exporter address",
+          "value": "Plot S30402, Jebel Ali Free Zone South",
+          "block_ids": [
+            "b9"
+          ]
+        },
+        {
+          "label": "Exporter city",
+          "value": "Dubai, United Arab Emirates",
+          "block_ids": [
+            "b11"
+          ]
+        },
+        {
+          "label": "Consignee address",
+          "value": "Veddeler Damm 12",
+          "block_ids": [
+            "b10"
+          ]
+        },
+        {
+          "label": "Consignee city",
+          "value": "20457 Hamburg, Germany",
+          "block_ids": [
+            "b12"
+          ]
+        },
+        {
+          "label": "Destination",
+          "value": "Hamburg, DE",
+          "block_ids": [
+            "b18"
+          ]
+        },
+        {
+          "label": "Goods description",
+          "value": "Stainless steel coils, cold rolled, grade 304",
+          "block_ids": [
+            "b25"
+          ]
+        },
+        {
+          "label": "Invoice reference",
+          "value": "INV-44682 dated 17/09/2026",
+          "block_ids": [
+            "b29"
+          ]
+        },
+        {
+          "label": "Marks and numbers",
+          "value": "GM/HSG/4468 / HAMBURG / COIL 1-84",
+          "block_ids": [
+            "b30"
+          ]
+        },
+        {
+          "label": "Certified at",
+          "value": "Dubai on 19/09/2026",
+          "block_ids": [
+            "b32"
+          ]
+        },
+        {
+          "label": "Certification statement",
+          "value": "The Chamber certifies that the goods described above originate in the country stated.",
+          "block_ids": [
+            "b31"
+          ]
+        },
+        {
+          "label": "Document footer",
+          "value": "Certificate of origin — non-preferential",
+          "block_ids": [
+            "b34"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-04.1",
+      "repairAttempted": false,
+      "inputTokens": 3595,
+      "outputTokens": 1784
+    }
+  }
+}
