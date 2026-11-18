@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { withoutViewer, withTenant } from '@marsa/db';
 import { fileOnShipment, findMail, googleConfig, microsoftConfig, ReconnectNeeded, type FoundMail } from '@marsa/mail';
 import type { Deps } from '@marsa/module-consistency';
-import { hashId, inboundMailKey, listTriage, loadOpenTriage, mergeTargets, mergeTriage, resolveTriage, type MailText } from '@marsa/module-workflow';
+import { getJob, hashId, inboundMailKey, listTriage, loadOpenTriage, mergeTargets, mergeTriage, resolveTriage, type MailText } from '@marsa/module-workflow';
 import { attachmentsToText, jsonReaderFromEnv } from '@marsa/platform';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { messagesOnly, parse, workflowHttpError } from '../../common/http.ts';
@@ -37,7 +37,31 @@ export class TriageController {
   @Need('job.work')
   @Get('inbound-triage/:id/mail')
   async mail(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
-    const found = await this.fetchLive(req, id);
+    return this.present(await this.fetchLive(req, id));
+  }
+
+  /**
+   * The customer's original enquiry for a job, fetched from the mailbox now (never stored), so Sales can check what was asked without going back to mail.
+   * Only jobs opened from now on remember where their mail lives; for older ones the answer says so.
+   */
+  @Need('job.work')
+  @Get('jobs/:id/enquiry-mail')
+  async enquiryMail(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    const actor = workflowActor(req);
+    const t = await withoutViewer(() => withTenant(this.deps.db, req.tenantId, async (tx) => {
+      const job = await getJob(tx, actor, id).catch((e) => workflowHttpError(e));
+      if (!job) throw new NotFoundException('Not found.');
+      const row = (await tx.query(`SELECT message_id_hash FROM job_mail WHERE job_id = $1 AND role = 'enquiry' ORDER BY created_at LIMIT 1`, [id])).rows[0];
+      const w = ((job.details ?? {}) as { mail_where?: { message_id?: string | null; mailbox_id?: string | null; provider_id?: string | null; mailbox?: string | null; received_at?: string | null } }).mail_where;
+      return row && w ? { hash: String(row.message_id_hash).trim(), where: w } : null;
+    }));
+    if (!t) return { found: false, remembered: false, message: 'This job was not opened from an email MARSA can fetch again (it was made by hand, or before MARSA kept where the mail lives).' };
+    const found = await this.locate(req, t.hash, t.where.received_at ? new Date(t.where.received_at) : null, t.where.mailbox ?? null,
+      { messageId: t.where.message_id ?? null, mailboxId: t.where.mailbox_id ?? null, providerId: t.where.provider_id ?? null });
+    return { remembered: true, ...this.present(found) };
+  }
+
+  private present(found: FoundMail | null) {
     if (!found) return { found: false, message: 'MARSA could not find this mail in the connected mailbox any more (it may have been deleted, moved to junk, or the mailbox is disconnected). Find it by sender, subject and date.' };
     const m = found.mail;
     const body = m.bodyText.trim();
@@ -112,19 +136,22 @@ export class TriageController {
       const d = row.data as { message_id?: string; mailbox_id?: string; provider_id?: string | null };
       return { hash: String(row.mail_hash).trim(), receivedAt: row.received_at ? new Date(row.received_at) : null, address: mb ?? null, hint: { messageId: d.message_id ?? null, mailboxId: d.mailbox_id ?? null, providerId: d.provider_id ?? null } };
     }));
-    let found: FoundMail | null;
-    try {
-      found = await findMail(this.deps, { google: googleConfig(), microsoft: microsoftConfig() }, req.tenantId, t.receivedAt,
-        (m) => hashId(inboundMailKey({ messageId: m.messageId, from: m.from, date: m.date, subject: m.subject })) === t.hash, { ...t.hint, preferAddress: t.address });
-    } catch (e) {
-      if (e instanceof ReconnectNeeded) throw new ServiceUnavailableException('The mailbox needs to be reconnected (its sign-in has lapsed). Reconnect it in Settings, then try again.');
-      throw e;
-    }
+    const found = await this.locate(req, t.hash, t.receivedAt, t.address, t.hint);
     if (found && (found.via !== 'provider_id' || found.providerId !== t.hint.providerId)) {
       const where = { ...(found.mail.messageId ? { message_id: found.mail.messageId } : {}), mailbox_id: found.mailbox.id, provider_id: found.providerId };
       await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => tx.query(`UPDATE inbound_triage SET data = data || $2::jsonb WHERE id = $1`, [id, JSON.stringify(where)]))).catch(() => undefined);
     }
     return found;
+  }
+
+  private async locate(req: AuthedRequest, hash: string, receivedAt: Date | null, address: string | null, hint: { messageId: string | null; mailboxId: string | null; providerId: string | null }): Promise<FoundMail | null> {
+    try {
+      return await findMail(this.deps, { google: googleConfig(), microsoft: microsoftConfig() }, req.tenantId, receivedAt,
+        (m) => hashId(inboundMailKey({ messageId: m.messageId, from: m.from, date: m.date, subject: m.subject })) === hash, { ...hint, preferAddress: address });
+    } catch (e) {
+      if (e instanceof ReconnectNeeded) throw new ServiceUnavailableException('The mailbox needs to be reconnected (its sign-in has lapsed). Reconnect it in Settings, then try again.');
+      throw e;
+    }
   }
 
   // Registered LAST: ':action' would otherwise swallow 'merge'.

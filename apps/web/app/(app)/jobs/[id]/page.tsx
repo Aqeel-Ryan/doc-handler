@@ -15,6 +15,7 @@ import { PausedBanner } from '@/components/features/jobs/PausedBanner';
 import { LateRequestsPanel, type LateRequestData } from '@/components/features/jobs/LateRequestsPanel';
 import { LateAmendmentPanel } from '@/components/features/jobs/LateAmendmentPanel';
 import type { ReceivedReply } from '@/components/features/jobs/ReceivedQuotes';
+import { EnquiryMail } from '@/components/features/jobs/EnquiryMail';
 import { SalesPanel } from '@/components/features/jobs/SalesPanel';
 import { Card, Details, StatusPill } from '@/components/ui';
 
@@ -75,6 +76,10 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
               <div><dt>Needed by</dt><dd>{job.required_by ? fmtDay(job.required_by) : '—'}</dd></div>
               <div><dt>Customer email</dt><dd>{job.customer_email ?? '—'}</dd></div>
             </dl>
+            {(() => {
+              const dd = (job.details ?? {}) as { from?: string; subject?: string; mail_where?: { received_at?: string | null } };
+              return dd.mail_where ? <EnquiryMail jobId={job.id} from={dd.from ?? null} subject={dd.subject ?? null} receivedAt={dd.mail_where.received_at ?? null} canRead={job.access === 'work'} /> : null;
+            })()}
             {job.access === 'work' && <div style={{ marginBlockStart: 16 }}><Details label="Edit details"><JobForm job={job} /></Details></div>}
           </Card>
           <Card className="card-pad">

@@ -236,7 +236,7 @@ async function customerMail(tx: Tx, mail: MailText, mailHash: string, from: stri
   const ectx = await enquiryContext(tx, ctx);
   const failuresBefore = ctx.reader?.failures ?? 0;
   const enquiry = await readEnquiry(readable(fresh), ectx);
-  if (enquiry) return openEnquiry(tx, sourceOf(mail, mailHash, from), enquiry, ctx, null, forwardedBy);
+  if (enquiry) return openEnquiry(tx, sourceOf(mail, mailHash, from, ctx.mailbox.address), enquiry, ctx, null, forwardedBy);
 
   // Nothing the rules could read. With a language model its "not an enquiry" stands; without one (Arabic, say) this could be a real enquiry that would
   // otherwise vanish, so a person looks at it. A staff forward always lands in front of a person.
@@ -257,8 +257,13 @@ async function customerMail(tx: Tx, mail: MailText, mailHash: string, from: stri
 }
 
 /** What a mail needs to become a job later: who it is from, its subject, a stable id (never its text). */
-interface MailSource { uuid: string; hash: string; subject: string; from: string | null; fromName?: string | null; unverified?: boolean; note?: string | null }
-const sourceOf = (mail: MailText, hash: string, from: string | null): MailSource => ({ uuid: mailUuid(mail), hash, subject: mail.subject, from, fromName: mail.fromName, unverified: mail.senderUnverified, note: mail.senderNote });
+interface MailSource { uuid: string; hash: string; subject: string; from: string | null; fromName?: string | null; unverified?: boolean; note?: string | null; where?: MailWhere }
+/** Where the enquiry lives, kept on the job so "Show the original mail" can fetch it from the mailbox later (its address and ids, never its text). */
+export interface MailWhere { message_id?: string | null; mailbox_id?: string | null; provider_id?: string | null; mailbox?: string | null; received_at?: string | null }
+const sourceOf = (mail: MailText, hash: string, from: string | null, mailbox?: string): MailSource => ({
+  uuid: mailUuid(mail), hash, subject: mail.subject, from, fromName: mail.fromName, unverified: mail.senderUnverified, note: mail.senderNote,
+  where: { message_id: mail.messageId, mailbox_id: mail.origin?.mailboxId ?? null, provider_id: mail.origin?.providerId ?? null, mailbox: mailbox ?? null, received_at: mail.date ? mail.date.toISOString() : null },
+});
 
 /**
  * A salesperson forwarding a mail to the Sales mailbox. The original sender, subject and text are taken from inside the forward, and the mail is
@@ -284,7 +289,7 @@ async function openEnquiry(tx: Tx, src: MailSource, enquiry: ReadEnquiry, ctx: I
   try {
     job = await createJob(tx, AUTOMATION, {
       ...fields,
-      details: { from: src.from, subject: src.subject.slice(0, 200), read_by, confidence, ids: quoted, customer_ref, open_questions: { ambiguities, assumptions }, ...(flags.length ? { flags } : {}), ...(related ? { related_job: related.reference } : {}), ...(forwardedBy ? { forwarded_by: forwardedBy } : {}) },
+      details: { from: src.from, subject: src.subject.slice(0, 200), ...(src.where ? { mail_where: src.where } : {}), read_by, confidence, ids: quoted, customer_ref, open_questions: { ambiguities, assumptions }, ...(flags.length ? { flags } : {}), ...(related ? { related_job: related.reference } : {}), ...(forwardedBy ? { forwarded_by: forwardedBy } : {}) },
     }, { source: 'email', sourceMailId: src.uuid, now: ctx.now });
   } catch (e) {
     if (e instanceof WorkflowError && e.code === 'conflict') return { kind: 'ignored', reason: 'already handled: this mail already made its job' };
@@ -429,7 +434,7 @@ async function handleLinked(tx: Tx, links: JobLink[], mail: MailText, fresh: Mai
   if (asEnquiry && asEnquiry.origin_country && asEnquiry.destination_country) {
     const verdict = newOrChange(job, `${readable(fresh).subject}\n${readable(fresh).body}`, asEnquiry);
     if (verdict === 'new' && !forced) {
-      const out = await openEnquiry(tx, sourceOf(mail, mailHash, from), asEnquiry, ctx, job);
+      const out = await openEnquiry(tx, sourceOf(mail, mailHash, from, ctx.mailbox.address), asEnquiry, ctx, job);
       if (out.kind === 'enquiry') return { kind: 'linked', jobId: out.jobId, as: 'other', detail: `new job ${out.reference} opened (it asks for a new shipment)` };
       return out;
     }
@@ -642,6 +647,11 @@ export async function compareDueJobs(db: Db, tenantId: string, now = new Date())
 
 // ── a person decides what to do with a mail the automation put in front of them ──
 
+function whereOfTriage(t: { data: unknown; received_at?: Date | string | null }): MailWhere {
+  const d = t.data as { message_id?: string; mailbox_id?: string; provider_id?: string | null };
+  return { message_id: d.message_id ?? null, mailbox_id: d.mailbox_id ?? null, provider_id: d.provider_id ?? null, mailbox: null, received_at: t.received_at ? new Date(t.received_at).toISOString() : null };
+}
+
 /** The fields of an enquiry reading that can change a job (never the customer's own name or address). */
 const jobFieldsOf = (e: Record<string, unknown>) => Object.fromEntries(Object.entries(e).filter(([k, v]) => v != null && (TRACKED_FIELDS as readonly string[]).includes(k)));
 const TRACKED_FIELDS = ['mode', 'origin_country', 'origin_port', 'destination_country', 'destination_port', 'commodity', 'container_type', 'container_count', 'weight_kg', 'volume_cbm', 'incoterm', 'ready_date', 'required_by'] as const;
@@ -656,7 +666,7 @@ export async function resolveTriage(tx: Tx, actor: Actor, id: string, action: 'd
   if (action === 'dismiss') { await closeTriage(tx, actor, id, 'dismissed'); return { jobId: null }; }
   if (action === 'make_job') {
     if (t.kind === 'new_or_change') throw new WorkflowError('invalid', 'Say whether it is a new shipment or a change.');
-    const job = await createJob(tx, actor, { customer_email: t.from_addr, customer_name: (data.from_name as string | null) ?? undefined, details: { from: t.from_addr, subject: (t.subject ?? '').slice(0, 200), from_triage: t.kind, ...(data.forwarded_by ? { forwarded_by: data.forwarded_by } : {}) } }, { source: 'email', sourceMailId: data.uuid as string, now });
+    const job = await createJob(tx, actor, { customer_email: t.from_addr, customer_name: (data.from_name as string | null) ?? undefined, details: { from: t.from_addr, subject: (t.subject ?? '').slice(0, 200), mail_where: whereOfTriage(t), from_triage: t.kind, ...(data.forwarded_by ? { forwarded_by: data.forwarded_by } : {}) } }, { source: 'email', sourceMailId: data.uuid as string, now });
     await recordMail(tx, job.id, t.mail_hash, 'enquiry', 'triaged', t.from_addr, 'a person made a job from it');
     await addEvent(tx, job.id, { department: 'sales', kind: 'inbound.from_triage', actor: actor.label, summary: `Opened by ${actor.label.replace(/^user:/, 'a person')} from a mail MARSA could not read (“${t.subject ?? ''}” from ${t.from_addr ?? 'an unknown sender'}). Fill in the details from the mail, then prepare the rate requests.` });
     await closeTriage(tx, actor, id, 'resolved', job.id);
@@ -666,7 +676,7 @@ export async function resolveTriage(tx: Tx, actor: Actor, id: string, action: 'd
   const enquiry = data.enquiry as ReadEnquiry;
   const job = jobRow((await tx.query(`SELECT * FROM job WHERE id = $1`, [t.job_id])).rows[0] as JobRow);
   if (action === 'as_new') {
-    const out = await openEnquiry(tx, { uuid: data.uuid as string, hash: t.mail_hash, subject: t.subject ?? '', from: t.from_addr, fromName: data.from_name as string | null }, enquiry, { reader: null, now, mailbox: { address: '', userId: '' } }, job);
+    const out = await openEnquiry(tx, { uuid: data.uuid as string, hash: t.mail_hash, subject: t.subject ?? '', from: t.from_addr, fromName: data.from_name as string | null, where: whereOfTriage(t) }, enquiry, { reader: null, now, mailbox: { address: '', userId: '' } }, job);
     const jobId = out.kind === 'enquiry' ? out.jobId : null;
     await closeTriage(tx, actor, id, 'resolved', jobId);
     return { jobId };
