@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { api, me as getMe, t } from '@/lib/api';
 import { worksShipmentFiles } from '@/lib/roles';
 import type { AccountsViewData, CustomsViewData, DeclarationViewData, DepartmentInfo, LateAmendmentData, TransportViewData, FileViewData, JobDetailData, SalesViewData } from '@/lib/types';
-import { fmtDay, fmtInZone } from '@/lib/format';
+import { fmtDay } from '@/lib/format';
 import { CustomsPanel, DeclarationPanel, FilePanel } from '@/components/features/jobs/DepartmentPanels';
 import { JobActions } from '@/components/features/jobs/JobActions';
 import { JobForm } from '@/components/features/jobs/JobForm';
