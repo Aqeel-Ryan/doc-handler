@@ -5,7 +5,7 @@ import { apiFetch, errorText } from '@/lib/client';
 import { StatusPill } from '@/components/ui';
 
 export interface TeamData {
-  users: Array<{ id: string; email: string; display_name: string; role: string; department: string | null; company_department_id: string | null; department_name: string | null; shipment_scope: 'all' | 'assigned'; status: string; email_verified_at: string | null; last_seen_at: string | null }>;
+  users: Array<{ id: string; email: string; display_name: string; role: string; department: string | null; company_department_id: string | null; department_name: string | null; shipment_scope: 'all' | 'assigned'; status: string; email_verified_at: string | null; last_seen_at: string | null; capabilities?: string[] }>;
   invites: Array<{ id: string; email: string; role: string; department: string | null; department_name: string | null; expires_at: string }>;
   /** The company's own departments, and the functions each covers. */
   company_departments: Array<{ id: string; name: string; functions: string[]; people: number; invites: number }>;
@@ -78,7 +78,7 @@ export function InviteForm({ roles, departments, functions }: { roles: TeamData[
 export function UserRow({ u, roles, departments, isSelf }: { u: TeamData['users'][number]; roles: TeamData['roles']; departments: TeamData['company_departments']; isSelf: boolean }) {
   const router = useRouter();
   const [err, setErr] = useState<string | null>(null);
-  async function patch(body: Record<string, string | null>) {
+  async function patch(body: Record<string, string | boolean | null>) {
     setErr(null);
     const r = await apiFetch(`/team/users/${u.id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     if (!r.ok) setErr(await errorText(r));
@@ -95,6 +95,12 @@ export function UserRow({ u, roles, departments, isSelf }: { u: TeamData['users'
         <select id={`role-${u.id}`} className="input" value={u.role} disabled={!active} onChange={(e) => patch({ role: e.target.value })}>
           {roles.map((r) => <option key={r.role} value={r.role}>{r.label}</option>)}
         </select>
+        {u.role !== 'customs_declarant' && (
+          <label className="small" style={{ display: 'flex', gap: 6, alignItems: 'center', marginBlockStart: 6 }}>
+            <input type="checkbox" checked={!!u.capabilities?.includes('declarant')} disabled={!active} onChange={(e) => patch({ can_declare: e.target.checked })} />
+            Can record declarations as filed
+          </label>
+        )}
       </td>
       <td>
         <label className="visually-hidden" htmlFor={`dept-${u.id}`}>Department for {u.display_name}</label>

@@ -7,6 +7,8 @@ tags: [marsa/plan]
 ---
 # Progress
 
+> **Phase 1 is DONE (19 Nov 2026).** 1,904 unit + database tests pass, 0 fail; eslint 0 errors; typecheck, module boundaries and the web build are clean; accuracy gate armed (120/120 on 10 synthetic shipments, 12/12 on the scanned one). Next: Phase 2.
+
 Phase plan and audit: [[docs/records/ARCHITECTURE-AUDIT]]. Updated at the end of each step.
 
 ## Decisions recorded (19 Nov 2026)
@@ -37,7 +39,14 @@ Phase plan and audit: [[docs/records/ARCHITECTURE-AUDIT]]. Updated at the end of
 - **Module home pages** at `/modules/<code>` (own numbers, queue, actions; 403 for a module the company lacks), sidebar lists only the company's modules, **post-login landing** rule (own choice, else role, else the only module, else Tasks; migration 0055; `/` redirects there; "Where you start" on Account). The URL is `/modules/<code>`, not `/app/<code>`: the app has no `/app` prefix and moving every page under one is a separate job.
 - **Tasks** show an owner avatar (initials) for jobs that have an assignee; **Team page** has a Sales coordinators section (tick the managers each works for; margin toggle).
 - **Deletion check:** nothing imports `@marsa/agent` or `@marsa/channels`; the live WhatsApp path (controller registered, `packages/access/src/whatsapp.ts`, `Whatsapp.tsx`, migration 0048, `WA_*`) is intact and its 10 db + unit tests pass.
-- Still open: finding owner avatars for problems (they have no owner field), `insights` module has no pages.
+- **Every task has an owner** (migration 0056). Default order: the person assigned by hand, else the shipment's operations owner (`POST /shipments/:id/ops-owner`), else the assignee of a job on it, else its first participant, else the company Owner; a deactivated person falls through to the next. Problems, review items, mail items and jobs all follow it; reassign with `POST /tasks/:id/assign` (Owner, Manager, Operations, team members) or the owner dropdown on Tasks; avatar always shown.
+- **Customs declarant is a capability as well as a role** (migration 0057): roles are single-choice, so an Owner, Manager or anyone can be *granted* "Can record declarations as filed" on the Team page, keeping their own role. Tested: an Owner granted it records a filing (and is refused again once revoked).
+- Still open: the `insights` module has no pages.
+
+## Recording (19 Nov 2026), for the Anthropic console
+
+- Scanned shipment: 30 calls, 112,046 in / 31,576 out. Other 7 shipments: 98 calls (all text extraction on `claude-haiku-5-5`), 469,804 in / 192,963 out. **Total 128 calls, 581,850 in / 224,539 out.** 327 model + 19 OCR cassettes now committed.
+- Caveat on the 100%: the metric is "is the right value among those read from any document", on clean synthetic documents and one synthetic scan. It guards against regression; it does not predict real phone photos. Real scans: the intake path in Phase 2.
 
 ## Pre-pilot checklist
 

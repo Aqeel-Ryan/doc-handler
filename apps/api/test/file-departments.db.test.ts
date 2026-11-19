@@ -147,6 +147,14 @@ describe('HS code and duty', () => {
     expect(w.declaration.missing.length).toBeGreaterThan(0); // an empty file: nothing is ready
     expect(w.worksheet).toMatch(/CUSTOMS DECLARATION WORKSHEET/);
     expect((await C.post(`/jobs/${j}/declaration/filed`, { declaration_no: 'D-1' })).status).toBe(403); // a Customs team member prepares; only the declarant files
+    // One person can hold the role AND the declarant capability: an Owner granted it can record a filing; revoked, they cannot.
+    const ownerId = (await O.get('/me')).body.user.id as string;
+    expect((await O.post(`/jobs/${j}/declaration/filed`, { declaration_no: 'D-1' })).status).toBe(403);
+    expect((await O.req('PATCH', `/team/users/${ownerId}`, { can_declare: true })).status).toBe(200);
+    expect((await O.get('/me')).body.permissions).toContain('declaration.file');
+    expect((await O.post(`/jobs/${j}/declaration/filed`, { declaration_no: 'D-1' })).status).toBe(409); // allowed; refused only because the worksheet is incomplete
+    expect((await O.req('PATCH', `/team/users/${ownerId}`, { can_declare: false })).status).toBe(200);
+    expect((await O.post(`/jobs/${j}/declaration/filed`, { declaration_no: 'D-1' })).status).toBe(403);
     expect((await D.post(`/jobs/${j}/declaration/filed`, { declaration_no: 'D-1' })).status).toBe(409); // incomplete: needs "I know"
     expect((await D.post(`/jobs/${j}/declaration/filed`, { declaration_no: 'D-1', acknowledge_missing: true })).body.declaration).toMatchObject({ status: 'submitted', declaration_no: 'D-1' });
     expect((await C.post(`/jobs/${j}/declaration/released`)).status).toBe(409); // duty first

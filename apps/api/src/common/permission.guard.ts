@@ -23,6 +23,7 @@ export const Public = () => SetMetadata(NEED_KEY, 'public');
 /** Could this principal hold the permission in some situation? (The handler checks the situation.) */
 export function mayEver(p: Principal, perm: Permission): boolean {
   if (p.kind === 'service') return can(p, perm);
+  if (perm === 'declaration.file' && p.capabilities?.includes('declarant')) return true;
   return (MATRIX[perm]?.[p.role] ?? 'no') !== 'no';
 }
 

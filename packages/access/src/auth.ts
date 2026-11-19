@@ -129,7 +129,7 @@ export interface SessionUser {
   /** The company department the person belongs to, and the functions it covers (what they see and work). */
   departmentId: string | null; departmentName: string | null; functions: Department[];
   email: string; displayName: string; emailVerifiedAt: Date | null; onboardingDoneAt: Date | null;
-  timezone: string | null; tourHiddenAt: Date | null; defaultModule: string | null;
+  timezone: string | null; tourHiddenAt: Date | null; defaultModule: string | null; capabilities: string[];
 }
 
 /** A live session for an active user, or null. Touches last_seen; idle sessions expire. */
@@ -141,7 +141,7 @@ export async function sessionUser(db: Db, token: string, now = new Date()): Prom
   if (!s) return null;
   if (((await db.query(`SELECT status FROM tenant_directory WHERE tenant_id = $1`, [s.tenant_id])).rows[0]?.status ?? 'active') !== 'active') return null;
   const u = await withTenant(db, s.tenant_id, async (tx) => (await tx.query(
-    `SELECT u.id, u.role, u.department, u.shipment_scope, u.email, u.display_name, u.email_verified_at, u.onboarding_done_at, u.timezone, u.tour_hidden_at, u.default_module, u.status,
+    `SELECT u.id, u.role, u.department, u.shipment_scope, u.email, u.display_name, u.email_verified_at, u.onboarding_done_at, u.timezone, u.tour_hidden_at, u.default_module, u.capabilities, u.status,
             u.company_department_id, d.name AS department_name, d.functions AS department_functions
      FROM app_user u LEFT JOIN company_department d ON d.tenant_id = u.tenant_id AND d.id = u.company_department_id WHERE u.id = $1`, [s.user_id])).rows[0]);
   if (!u || u.status !== 'active') return null;
@@ -149,7 +149,7 @@ export async function sessionUser(db: Db, token: string, now = new Date()): Prom
     sessionId: s.id, csrfHash: s.csrf_hash, userId: u.id, tenantId: s.tenant_id, role: u.role, department: isDepartment(u.department) ? u.department : null, scope: u.shipment_scope,
     departmentId: u.company_department_id ?? null, departmentName: u.department_name ?? null, functions: functionsOf(u.department_functions, u.department),
     email: u.email, displayName: u.display_name, emailVerifiedAt: u.email_verified_at, onboardingDoneAt: u.onboarding_done_at,
-    timezone: u.timezone ?? null, tourHiddenAt: u.tour_hidden_at ?? null, defaultModule: u.default_module ?? null,
+    timezone: u.timezone ?? null, tourHiddenAt: u.tour_hidden_at ?? null, defaultModule: u.default_module ?? null, capabilities: u.capabilities ?? [],
   };
 }
 

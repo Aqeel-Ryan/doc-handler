@@ -39,6 +39,18 @@ const SITUATIONS = [
   { part: 'templates' as const }, { part: 'rules' as const }, { companyAllowsCoordinatorMargins: true },
 ];
 
+describe('capabilities on top of the single role', () => {
+  const owner = (capabilities?: string[]): Principal => ({ kind: 'user', userId: 'u', tenantId: 't', role: 'owner', capabilities });
+  it('declarant lets any role record a filing, and only that permission', () => {
+    expect(can(owner(), 'declaration.file')).toBe(false);
+    expect(can(owner(['declarant']), 'declaration.file')).toBe(true);
+    expect(permissionsFor(owner(['declarant']))).toContain('declaration.file');
+    expect(permissionsFor(owner())).not.toContain('declaration.file');
+    expect(can(owner(['declarant']), 'team.manage')).toBe(true); // the Owner keeps being an Owner
+    expect(can({ kind: 'user', userId: 'u', tenantId: 't', role: 'viewer', capabilities: ['declarant'] }, 'shipment.create')).toBe(false); // nothing else is added
+  });
+});
+
 describe('can() matches the brief table, cell by cell', () => {
   const cases = rows.flatMap(([perm, ...cells]) => COLS.map((role, i) => [perm as Permission, role, cells[i]!] as const));
   it.each(cases)('%s for %s: %s', (perm, role, cell) => {

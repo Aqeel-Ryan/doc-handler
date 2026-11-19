@@ -108,7 +108,7 @@ export const DEFAULT_SCOPE: Record<Role, 'all' | 'assigned'> = {
 export const SERVICE_GRANTABLE: Permission[] = ['shipment.view', 'shipment.create', 'document.upload', 'data.export'];
 
 export type Principal =
-  | { kind: 'user'; userId: string; tenantId: string; role: Role; department?: string | null; functions?: readonly string[] }
+  | { kind: 'user'; userId: string; tenantId: string; role: Role; department?: string | null; functions?: readonly string[]; capabilities?: readonly string[] }
   | { kind: 'service'; name: string; tenantId: string; permissions: readonly string[] };
 
 export interface Resource {
@@ -127,6 +127,8 @@ export interface Resource {
 export function can(p: Principal | null | undefined, perm: Permission, r: Resource = {}): boolean {
   if (!p) return false;
   if (p.kind === 'service') return SERVICE_GRANTABLE.includes(perm) && p.permissions.includes(perm);
+  // A capability granted on top of the role (the role is single-choice): 'declarant' may record a declaration as filed.
+  if (perm === 'declaration.file' && p.capabilities?.includes('declarant')) return true;
   const grant = MATRIX[perm]?.[p.role] ?? 'no';
   switch (grant) {
     case 'yes': return true;
@@ -142,7 +144,7 @@ export function can(p: Principal | null | undefined, perm: Permission, r: Resour
 export function permissionsFor(p: Principal | null | undefined): Permission[] {
   if (!p) return [];
   if (p.kind === 'service') return PERMISSIONS.filter((x) => can(p, x));
-  return PERMISSIONS.filter((x) => (MATRIX[x][p.role] ?? 'no') !== 'no');
+  return PERMISSIONS.filter((x) => (MATRIX[x][p.role] ?? 'no') !== 'no' || (x === 'declaration.file' && !!p.capabilities?.includes('declarant')));
 }
 
 /** A customer message: to the consignee on an import, or the shipper on an export. Unknown direction: not a customer message. */
