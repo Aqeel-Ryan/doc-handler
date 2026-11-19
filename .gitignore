@@ -26,6 +26,8 @@ graphify-out/
 .claude/
 notes/
 fixtures/corpora/
+# Real customer scans and photos with their answer keys: private, never committed (docs/guides/real-scan-intake.md)
+fixtures/real-scans/
 
 # Sample and reference data: needed locally to run the app and tests, never committed.
 # Get them from a teammate (see docs/guides/running-locally.md).

@@ -31,3 +31,4 @@ export { shipmentDocumentLegs } from './extract-v2/doc-legs.ts';
 export { correctionMessage, problemSentence, knownTo, fieldNoun, withUnit, agreed, fmtDeadline, deadlineZone, docName, type ProblemFacts, type CorrectionInput } from './findings/correction.ts';
 export { findingFacts, shipmentRefs, type FindingFacts } from './findings/correction-data.ts';
 export { triageHolds, acceptAgreeingHolds, type HeldTriage, type HeldValue } from './review/holds.ts';
+export * as realScans from './eval/real-scans.ts';

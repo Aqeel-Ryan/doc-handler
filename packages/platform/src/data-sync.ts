@@ -11,7 +11,7 @@ export interface ManifestEntry { path: string; sha256: string; bytes: number }
 export interface Manifest { version: 1; files: ManifestEntry[] }
 
 /** Where the data goes, relative to the repository root. Anything else in a manifest is refused. */
-export const DATA_ROOTS = ['fixtures/corpora', 'fixtures/pdf', 'fixtures/scans', 'packages/module-requirements/data', 'tools/customs-lookup/source'] as const;
+export const DATA_ROOTS = ['fixtures/corpora', 'fixtures/real-scans', 'fixtures/pdf', 'fixtures/scans', 'packages/module-requirements/data', 'tools/customs-lookup/source'] as const;
 
 export function sha256File(file: string): string {
   const h = createHash('sha256');

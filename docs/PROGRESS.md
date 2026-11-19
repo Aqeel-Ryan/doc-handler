@@ -30,6 +30,10 @@ Phase plan and audit: [[docs/records/ARCHITECTURE-AUDIT]]. Updated at the end of
 
 - Your five decisions as company settings (migration 0053, `GET/POST /settings/policies`, Owner only): mail text kept (`items_only` default / `on_handover_only` / `never`), AI sorting (`shadow` default / `off` / `active`), shared mailboxes (on). **Stored only**: they take effect when the Inbox work (Phase 3) reads them; the shadow-mode logging and the agreement-rate report are built then. Operations/Documentation merge and the Sales coordinator are done (step 3). The Exchange Online application access policy steps are in [[docs/guides/MICROSOFT-SETUP]] §4b, flagged for the customer's administrator to confirm against Microsoft's current guidance.
 
+## Phase 2 (started 19 Nov 2026)
+
+Design: [[docs/plans/PHASE-2-DESIGN]]. 1. Real-scan intake — **done and run end to end** (`pnpm real:intake | real:check | real:eval`; lossless removal of photo location, redaction checklist, answer-key format, OCR-only scoring on the local sidecar, privacy guard tests). Tried on made-up files (a skewed scan and a photo with fake GPS and a rotation flag): location removed, rotation kept, both read 100% by the local OCR. 2. Channels layer, 3. Telegram internal, 4. scan pre-processing, 5. evidence boxes, 6. review UI — **designed, not built**. Waiting on you: the 0032–0036 table decision (one proposed drop migration, not run), a Telegram bot token, and your ~50 real scans.
+
 ## Phase 1 follow-ups (done 19 Nov 2026)
 
 - **Tests isolated:** db/unit tests read only `.env.test` (or the committed `.env.test.example`), never `.env` (`loadEnv` under vitest). `pnpm test:unit` + `pnpm test:db`: **1891 pass, 0 fail**; eslint 0 errors; typecheck and boundaries clean.
