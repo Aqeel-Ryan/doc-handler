@@ -88,7 +88,7 @@ beforeAll(async () => {
   smtp = await new FakeSmtp(cert).start();
   api = await startApi(deps);
   owner = await newUser(db, T, 'owner', { email: `owner.${run}@example.test` });
-  doc = await newUser(db, T, 'documentation', { email: `doc.${run}@${domain}`, verified: false });
+  doc = await newUser(db, T, 'operations', { email: `doc.${run}@${domain}`, verified: false });
   imap.username = smtp.username = doc.email;
   O = await new Client(api.base).signIn(owner.email);
   D = await new Client(api.base).signIn(doc.email);

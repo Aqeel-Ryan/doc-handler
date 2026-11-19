@@ -3,30 +3,31 @@ import { can, canRestoreDeleted, FILE_WORK_PERMISSIONS, mayDoFileWork, isCustome
 
 /**
  * The permission table from the build brief, copied here as text so the test is independent of the
- * MATRIX constant it checks. Columns: Owner | Manager | Documentation | Sales manager | Finance | Viewer | Team member (staff).
+ * MATRIX constant it checks. Columns: Owner | Manager | Operations | Sales manager | Sales coordinator | Finance | Viewer | Team member (staff).
  */
 const BRIEF = `
-shipment.view            | all | all | all | assigned only | all | all | all
-shipment.create          | yes | yes | yes | yes | no | no | yes
-document.upload          | yes | yes | yes | yes | no | no | yes
-finding.resolve          | yes | yes | yes | no | no | no | yes
-message.draft            | yes | yes | yes | yes | no | no | yes
-message.approve_send     | yes | yes | yes | yes (customer messages on shipments they are on) | no | no | yes
-data.export              | yes | yes | no | no | yes | no | no
-audit.view               | yes | yes | no | no | no | yes | no
-settings.templates_rules | yes | templates only | no | no | no | no | no
-assignment.manage        | yes | yes | yes | add people only, on shipments they are on | no | no | yes
-team.manage              | yes | no | no | no | no | no | no
-records.purge            | yes | no | no | no | no | no | no
-shipment.archive         | yes | yes | yes | no | no | no | no
-shipment.delete          | yes | yes | yes | yes | yes | yes | yes
-job.view                 | yes | yes | yes | yes | yes | yes | yes
-job.create               | yes | yes | yes | yes | no | no | yes
-job.work                 | yes | yes | yes | yes | no | no | yes
-job.handoff              | yes | yes | yes | yes | no | no | yes
-partner.manage           | yes | yes | no | yes | no | no | yes
+shipment.view | all | all | all | assigned only | assigned only | all | all | all
+shipment.create | yes | yes | yes | yes | yes | no | no | yes
+document.upload | yes | yes | yes | yes | yes | no | no | yes
+finding.resolve | yes | yes | yes | no | no | no | no | yes
+message.draft | yes | yes | yes | yes | yes | no | no | yes
+message.approve_send | yes | yes | yes | yes (customer messages on shipments they are on) | yes (customer messages on shipments they are on) | no | no | yes
+data.export | yes | yes | no | no | no | yes | no | no
+audit.view | yes | yes | no | no | no | no | yes | no
+settings.templates_rules | yes | templates only | no | no | no | no | no | no
+assignment.manage | yes | yes | yes | add people only, on shipments they are on | add people only, on shipments they are on | no | no | yes
+team.manage | yes | no | no | no | no | no | no | no
+records.purge | yes | no | no | no | no | no | no | no
+shipment.archive | yes | yes | yes | no | no | no | no | no
+shipment.delete | yes | yes | yes | yes | yes | yes | yes | yes
+job.view | yes | yes | yes | yes | yes | yes | yes | yes
+job.create | yes | yes | yes | yes | yes | no | no | yes
+job.work | yes | yes | yes | yes | yes | no | no | yes
+job.handoff | yes | yes | yes | yes | yes | no | no | yes
+partner.manage | yes | yes | no | yes | yes | no | no | yes
+margin.view              | yes | yes | no | yes | company setting | yes | yes | yes
 `;
-const COLS: Role[] = ['owner', 'manager', 'documentation', 'sales_manager', 'finance', 'viewer', 'staff'];
+const COLS: Role[] = ['owner', 'manager', 'operations', 'sales_manager', 'sales_coordinator', 'finance', 'viewer', 'staff'];
 const rows = BRIEF.trim().split('\n').map((l) => l.split('|').map((c) => c.trim()));
 const user = (role: Role): Principal => ({ kind: 'user', userId: 'u', tenantId: 't', role });
 
@@ -34,7 +35,7 @@ const user = (role: Role): Principal => ({ kind: 'user', userId: 'u', tenantId: 
 const SITUATIONS = [
   {}, { isParticipant: true }, { recipientIsCustomer: true }, { isParticipant: true, recipientIsCustomer: true },
   { action: 'add' as const }, { action: 'add' as const, isParticipant: true }, { action: 'remove' as const, isParticipant: true },
-  { part: 'templates' as const }, { part: 'rules' as const },
+  { part: 'templates' as const }, { part: 'rules' as const }, { companyAllowsCoordinatorMargins: true },
 ];
 
 describe('can() matches the brief table, cell by cell', () => {
@@ -44,6 +45,10 @@ describe('can() matches the brief table, cell by cell', () => {
     if (cell === 'yes' || cell === 'all') expect(results.every(Boolean)).toBe(true);
     else if (cell === 'assigned only') expect(results.every(Boolean)).toBe(true); // scope is enforced by row-level security, not can()
     else if (cell === 'no') expect(results.some(Boolean)).toBe(false);
+    else if (cell === 'company setting') {
+      expect(can(user(role), perm, {})).toBe(false);
+      expect(can(user(role), perm, { companyAllowsCoordinatorMargins: true })).toBe(true);
+    }
     else if (cell.startsWith('yes (customer messages')) {
       expect(can(user(role), perm, { isParticipant: true, recipientIsCustomer: true })).toBe(true);
       expect(can(user(role), perm, { isParticipant: true, recipientIsCustomer: false })).toBe(false);
@@ -62,7 +67,7 @@ describe('can() matches the brief table, cell by cell', () => {
 
   it('the table covers every role and permission (amounts.view is defined but unenforced)', () => {
     expect(rows.map((r) => r[0]).sort()).toEqual(['assignment.manage', 'audit.view', 'data.export', 'document.upload', 'finding.resolve', 'job.create', 'job.handoff', 'job.view', 'job.work',
-      'message.approve_send', 'message.draft', 'partner.manage', 'records.purge', 'settings.templates_rules', 'shipment.archive', 'shipment.create', 'shipment.delete',
+      'margin.view', 'message.approve_send', 'message.draft', 'partner.manage', 'records.purge', 'settings.templates_rules', 'shipment.archive', 'shipment.create', 'shipment.delete',
       'shipment.view', 'team.manage']);
     expect(ROLES).toEqual(COLS);
     for (const r of ROLES) expect(can(user(r), 'amounts.view')).toBe(true);
@@ -87,7 +92,7 @@ describe('can() matches the brief table, cell by cell', () => {
   // Deleting is the one change any person may make (with a written reason; seniors are told). Nothing else.
   it('finance and viewer get no changing permission except deleting a shipment they can see', () => {
     for (const r of ['finance', 'viewer'] as const) {
-      expect(permissionsFor(user(r)).filter((p) => !['shipment.view', 'amounts.view', 'data.export', 'audit.view', 'shipment.delete', 'job.view'].includes(p))).toEqual([]);
+      expect(permissionsFor(user(r)).filter((p) => !['shipment.view', 'amounts.view', 'data.export', 'audit.view', 'shipment.delete', 'job.view', 'margin.view'].includes(p))).toEqual([]);
     }
   });
 
@@ -103,19 +108,19 @@ describe('can() matches the brief table, cell by cell', () => {
 describe('deletion hierarchy', () => {
   it('Owner is above Manager; Manager is above the four others; those four are level', () => {
     expect(isSeniorTo('owner', 'manager')).toBe(true);
-    for (const r of ['documentation', 'sales_manager', 'finance', 'viewer'] as const) {
+    for (const r of ['operations', 'sales_manager', 'finance', 'viewer'] as const) {
       expect(isSeniorTo('manager', r)).toBe(true);
       expect(isSeniorTo('owner', r)).toBe(true);
       expect(isSeniorTo(r, 'manager')).toBe(false);
     }
-    expect(isSeniorTo('documentation', 'finance')).toBe(false);
+    expect(isSeniorTo('operations', 'finance')).toBe(false);
     expect(isSeniorTo('manager', 'manager')).toBe(false);
   });
 
   it('who is told when each role deletes', () => {
     expect(rolesToNotify('owner')).toEqual(['owner']); // the other Owners (the route leaves the deleter out)
     expect(rolesToNotify('manager')).toEqual(['owner']);
-    for (const r of ['documentation', 'sales_manager', 'finance', 'viewer'] as const) expect(rolesToNotify(r)).toEqual(['owner', 'manager']);
+    for (const r of ['operations', 'sales_manager', 'finance', 'viewer'] as const) expect(rolesToNotify(r)).toEqual(['owner', 'manager']);
   });
 
   it('restore: the person who deleted it and anyone senior; Owners restore an Owner deletion', () => {
@@ -127,7 +132,7 @@ describe('deletion hierarchy', () => {
     expect(canRestoreDeleted({ userId: 'm', role: 'manager' }, del('owner'))).toBe(false);
     expect(canRestoreDeleted({ userId: 'o', role: 'owner' }, del('manager'))).toBe(true);
     expect(canRestoreDeleted({ userId: 'o2', role: 'owner' }, del('owner'))).toBe(true);
-    expect(canRestoreDeleted({ userId: 'x', role: 'documentation' }, del('finance'))).toBe(false);
+    expect(canRestoreDeleted({ userId: 'x', role: 'operations' }, del('finance'))).toBe(false);
   });
 });
 

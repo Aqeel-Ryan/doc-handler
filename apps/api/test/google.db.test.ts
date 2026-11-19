@@ -54,7 +54,7 @@ beforeAll(async () => {
   (deps.queue as unknown as { handler: unknown }).handler = async () => {};
   fake = await new FakeGoogle().start();
   api = await startApi(deps);
-  user = await newUser(db, T, 'documentation', { email: `doc.${run}@example.test` });
+  user = await newUser(db, T, 'operations', { email: `doc.${run}@example.test` });
   fake.address = user.email;
   c = await new Client(api.base).signIn(user.email);
   shipmentId = (await c.post('/shipments', { reference: ref })).body.id;

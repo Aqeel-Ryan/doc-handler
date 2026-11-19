@@ -51,9 +51,9 @@ describe('V-CH5 / V-WEB4 / V-CHAT7: the unfiled list and filing one file', () =>
   beforeAll(async () => {
     s = await seedCase(db, kit, 'intake-no-caption');
     const T = A(s).tenantId;
-    // A documentation person who sees only the shipments they are on, with their own number.
+    // An operations person who sees only the shipments they are on, with their own number.
     const email = `assigned.${T.slice(0, 8)}@wa-fixture.test`;
-    assignedUser = await withTenant(db, T, (tx) => access.createUser(tx, { email, displayName: 'Assigned Sample', role: 'documentation', password: PASSWORD, scope: 'assigned' }, 'system:test'));
+    assignedUser = await withTenant(db, T, (tx) => access.createUser(tx, { email, displayName: 'Assigned Sample', role: 'operations', password: PASSWORD, scope: 'assigned' }, 'system:test'));
     await withTenant(db, T, (tx) => channels.upsertPersonChannel(tx, { userId: assignedUser, kind: 'whatsapp', address: fixtureNumber(T, 'assigned'), verified: true, actor: 'system:test', now: s.now }));
 
     const t = (sec: number) => new Date(s.now.getTime() + sec * 1000);

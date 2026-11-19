@@ -47,7 +47,7 @@ describe('IMAP connector', () => {
     return {
       name: 'imap', db: b.db, deps: b.deps, connector: connector as never,
       async setup() {
-        const user = await newUser(b.db, b.tenantId, 'documentation', { email: `c.${b.run}@zoho-contract.example` });
+        const user = await newUser(b.db, b.tenantId, 'operations', { email: `c.${b.run}@zoho-contract.example` });
         imap.username = user.email;
         const reference = `CT-I-${b.run.toUpperCase()}`;
         const shipmentId = await shipment(b.db, b.tenantId, reference);
@@ -83,7 +83,7 @@ describe('Google connector', () => {
     return {
       name: 'google', db: b.db, deps: b.deps, connector: connector as never,
       async setup() {
-        const user = await newUser(b.db, b.tenantId, 'documentation', { email: `g.${b.run}@example.test` });
+        const user = await newUser(b.db, b.tenantId, 'operations', { email: `g.${b.run}@example.test` });
         fake.address = user.email;
         const reference = `CT-G-${b.run.toUpperCase()}`;
         const shipmentId = await shipment(b.db, b.tenantId, reference);
@@ -111,7 +111,7 @@ describe('Outlook connector', () => {
     return {
       name: 'microsoft', db: b.db, deps: b.deps, connector: connector as never,
       async setup() {
-        const user = await newUser(b.db, b.tenantId, 'documentation', { email: `o.${b.run}@example.test` });
+        const user = await newUser(b.db, b.tenantId, 'operations', { email: `o.${b.run}@example.test` });
         fake.address = user.email;
         const reference = `CT-M-${b.run.toUpperCase()}`;
         const shipmentId = await shipment(b.db, b.tenantId, reference);

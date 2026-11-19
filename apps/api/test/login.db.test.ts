@@ -20,7 +20,7 @@ const auditActions = async (entityId: string) => withTenant(db, T, async (tx) =>
 
 describe('sign-in', () => {
   it('wrong password and unknown email give the same answer', async () => {
-    const u = await newUser(db, T, 'documentation');
+    const u = await newUser(db, T, 'operations');
     const wrong = await new Client(api.base).post('/auth/sign-in', { email: u.email, password: 'not the password' });
     const unknown = await new Client(api.base).post('/auth/sign-in', { email: 'nobody@nowhere.test', password: 'whatever12345' });
     expect(wrong.status).toBe(400);
@@ -45,7 +45,7 @@ describe('sign-in', () => {
   });
 
   it(`locks the account after ${LOCK_AFTER_FAILURES} failures, for 15 minutes, even with the right password`, async () => {
-    const u = await newUser(db, T, 'documentation');
+    const u = await newUser(db, T, 'operations');
     const now = new Date('2026-10-21T09:00:00Z');
     for (let i = 0; i < LOCK_AFTER_FAILURES; i++) await expect(signIn(db, u.email, 'wrong-password-x', { now })).rejects.toThrow(/do not match/);
     await expect(signIn(db, u.email, PASSWORD, { now })).rejects.toThrow(/Too many attempts/);
@@ -115,7 +115,7 @@ describe('CSRF and sessions', () => {
 });
 
 describe('invites', () => {
-  const invite = async (role: 'sales_manager' | 'documentation', email: string, now = new Date()) =>
+  const invite = async (role: 'sales_manager' | 'operations', email: string, now = new Date()) =>
     withTenant(db, T, (tx) => createInvite(tx, email, role, 'system:test', now));
 
   it('shows the role in plain words, creates the account once, and refuses reuse', async () => {
@@ -131,13 +131,13 @@ describe('invites', () => {
   });
 
   it('refuses an expired invite', async () => {
-    const { token } = await invite('documentation', `old.${Date.now()}@test.local`, new Date('2026-01-01T00:00:00Z'));
+    const { token } = await invite('operations', `old.${Date.now()}@test.local`, new Date('2026-01-01T00:00:00Z'));
     expect((await new Client(api.base).get(`/auth/invite/${token}`)).status).toBe(410);
     expect((await new Client(api.base).post(`/auth/invite/${token}`, { display_name: 'Late', password: 'long enough password' })).status).toBe(410);
   });
 
   it('stores only the hash of the invite token', async () => {
-    const { token } = await invite('documentation', `hash.${Date.now()}@test.local`);
+    const { token } = await invite('operations', `hash.${Date.now()}@test.local`);
     expect((await db.query(`SELECT count(*)::int AS n FROM auth_token WHERE token_hash = $1`, [token])).rows[0].n).toBe(0);
   });
 });
@@ -153,7 +153,7 @@ describe('development password reset', () => {
   });
 
   it('sets a new password, signs out other sessions and writes an audit entry', async () => {
-    const u = await newUser(db, T, 'documentation');
+    const u = await newUser(db, T, 'operations');
     const before = await new Client(api.base).signIn(u.email);
     expect((await new Client(api.base).post('/auth/dev-reset', { email: u.email, password: 'reset via dev page' })).status).toBe(200);
     expect((await before.get('/me')).status).toBe(401);

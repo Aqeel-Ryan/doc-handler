@@ -33,10 +33,10 @@ describe('server-side enforcement', () => {
     }
   });
 
-  it('Sales manager cannot close a problem; Documentation passes the guard', async () => {
+  it('Sales manager cannot close a problem; Operations passes the guard', async () => {
     const sm = await as('sales_manager');
     expect((await sm.post('/findings/00000000-0000-4000-8000-0000000000aa/state', { state: 'waived' })).status).toBe(403);
-    const doc = await as('documentation');
+    const doc = await as('operations');
     expect((await doc.post('/findings/00000000-0000-4000-8000-0000000000aa/state', { state: 'waived' })).status).toBe(404);
   });
 
@@ -49,7 +49,7 @@ describe('server-side enforcement', () => {
   });
 
   it('purge and team are Owner only', async () => {
-    for (const role of ['manager', 'documentation', 'sales_manager', 'finance', 'viewer'] as const) {
+    for (const role of ['manager', 'operations', 'sales_manager', 'finance', 'viewer'] as const) {
       const c = await as(role);
       expect((await c.get('/purge')).status).toBe(403);
       expect((await c.get('/team')).status).toBe(403);
@@ -74,7 +74,7 @@ describe('role-aware Today', () => {
   });
 
   it('the guided first shipment can be skipped and reopened', async () => {
-    const c = await as('documentation');
+    const c = await as('operations');
     expect((await c.get('/me')).body.user.onboarding_done_at).toBeNull();
     await c.post('/auth/onboarding', { done: true });
     expect((await c.get('/me')).body.user.onboarding_done_at).not.toBeNull();
@@ -86,7 +86,7 @@ describe('role-aware Today', () => {
 describe('Team and roles', () => {
   it('invites list every role and produce a one-time link; the invite is audited', async () => {
     const team = (await owner.get('/team')).body;
-    expect(team.roles.map((r: { role: string }) => r.role)).toEqual(['owner', 'manager', 'documentation', 'sales_manager', 'finance', 'viewer', 'staff']);
+    expect(team.roles.map((r: { role: string }) => r.role)).toEqual(['owner', 'manager', 'operations', 'sales_manager', 'sales_coordinator', 'finance', 'viewer', 'staff']);
     const r = await owner.post('/team/invites', { email: `Invitee.${Date.now()}@Test.local`, role: 'finance' });
     expect(r.status).toBe(201);
     expect(r.body.token).toMatch(/^[A-Za-z0-9_-]{40,}$/);
@@ -94,10 +94,10 @@ describe('Team and roles', () => {
   });
 
   it('role and scope changes are audited; deactivation ends the person\'s sessions', async () => {
-    const u = await newUser(db, T, 'documentation');
+    const u = await newUser(db, T, 'operations');
     const c = await new Client(api.base).signIn(u.email);
     expect((await owner.req('PATCH', `/team/users/${u.id}`, { role: 'sales_manager', shipment_scope: 'assigned' })).status).toBe(200);
-    expect((await lastAudit('user.role_changed')).data).toEqual({ from: 'documentation', to: 'sales_manager' });
+    expect((await lastAudit('user.role_changed')).data).toEqual({ from: 'operations', to: 'sales_manager' });
     expect((await lastAudit('user.scope_changed')).data).toEqual({ from: 'all', to: 'assigned' });
     expect((await owner.req('PATCH', `/team/users/${u.id}`, { status: 'deactivated' })).status).toBe(200);
     expect((await c.get('/me')).status).toBe(401);

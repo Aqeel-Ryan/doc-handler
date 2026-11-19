@@ -38,7 +38,7 @@ describe('Must have 3: a status snapshot', () => {
   it('a shipment the person may not see reads exactly like one that does not exist', async () => {
     const r = await start(db, 'snapshot');
     const T = r.T;
-    const u = await withTenant(db, T, (tx) => access.createUser(tx, { email: `assigned.${T.slice(0, 8)}@wa-fixture.test`, displayName: 'Assigned Sample', role: 'documentation', password: 'synthetic fixture password', scope: 'assigned' }, 'system:test'));
+    const u = await withTenant(db, T, (tx) => access.createUser(tx, { email: `assigned.${T.slice(0, 8)}@wa-fixture.test`, displayName: 'Assigned Sample', role: 'operations', password: 'synthetic fixture password', scope: 'assigned' }, 'system:test'));
     const number = fixtureNumber(T, 'assigned');
     await withTenant(db, T, (tx) => channels.upsertPersonChannel(tx, { userId: u, kind: 'whatsapp', address: number, verified: true, actor: 'system:test', now: r.s.now }));
     await post(r, 'text', { text: 'status MRS-4448' }, {}, number);

@@ -16,6 +16,7 @@ import { messagesOnly, parse, workflowHttpError } from '../../common/http.ts';
 import { Need, recordDenial } from '../../common/permission.guard.ts';
 import { workflowActor } from '../../common/workflow-actor.ts';
 import { InModule } from '../../common/module.guard.ts';
+import { mayViewMargin, withoutMargins } from '../../common/margin.ts';
 
 const HandQuoteBody = z.object({
   currency: z.string().trim().length(3), unit_amount: z.number().positive().max(10_000_000), unit: z.enum(['per_container', 'per_cbm', 'lump_sum']),
@@ -152,7 +153,7 @@ export class SalesController {
     const view = await this.run(req, (tx) => salesView(tx, actor, id, this.deps.now()));
     // What the person's mailbox can do: sending is a person's one click.
     const { mailbox, sandbox } = await sendingInfo(this.deps.db, req.tenantId, actor.userId);
-    return { ...view, mailbox, sandbox };
+    return { ...(await mayViewMargin(this.deps, req) ? view : withoutMargins(view)), mailbox, sandbox };
   }
 
   @Need('job.work')

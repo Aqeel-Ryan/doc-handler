@@ -44,7 +44,7 @@ beforeAll(async () => {
   Object.assign(process.env, fake.env(), { MAIL_TOKEN_KEY: randomBytes(32).toString('base64') });
   api = await startApi(deps);
   owner = await newUser(db, T, 'owner', { email: `owner.${run}@example.test` });
-  doc = await newUser(db, T, 'documentation', { email: `doc.${run}@example.test` });
+  doc = await newUser(db, T, 'operations', { email: `doc.${run}@example.test` });
   O = await new Client(api.base).signIn(owner.email);
   D = await new Client(api.base).signIn(doc.email);
   fake.address = doc.email;

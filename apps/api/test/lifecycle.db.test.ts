@@ -46,13 +46,13 @@ beforeAll(async () => {
   api = await startApi(deps);
   await person('owner', 'owner'); await person('owner2', 'owner');
   await person('manager', 'manager'); await person('manager2', 'manager');
-  await person('documentation', 'documentation'); await person('sales', 'sales_manager'); await person('sales2', 'sales_manager');
+  await person('operations', 'operations'); await person('sales', 'sales_manager'); await person('sales2', 'sales_manager');
   await person('finance', 'finance'); await person('viewer', 'viewer');
 });
 afterAll(async () => { await api.close(); await db.end(); });
 
 describe('archive and restore: Owner, Manager, Documentation', () => {
-  it.each([['owner', 200], ['manager', 200], ['documentation', 200], ['sales', 403], ['finance', 403], ['viewer', 403]] as const)('%s archives: %i', async (role, status) => {
+  it.each([['owner', 200], ['manager', 200], ['operations', 200], ['sales', 403], ['finance', 403], ['viewer', 403]] as const)('%s archives: %i', async (role, status) => {
     const s = await shipment('owner', false);
     const r = await who[role]!.client.post(`/shipments/${s.id}/archive`, { archived: true });
     expect(r.status).toBe(status);
@@ -74,7 +74,7 @@ describe('archive and restore: Owner, Manager, Documentation', () => {
 });
 
 describe('delete: any role, with a written reason and the typed reference', () => {
-  it.each(['owner', 'manager', 'documentation', 'sales', 'finance', 'viewer'] as const)('%s can delete a shipment they can see', async (role) => {
+  it.each(['owner', 'manager', 'operations', 'sales', 'finance', 'viewer'] as const)('%s can delete a shipment they can see', async (role) => {
     const s = await shipment(role === 'finance' || role === 'viewer' ? 'owner' : role, true);
     const r = await del(role, s);
     expect(r.status).toBe(200);
@@ -109,11 +109,11 @@ describe('delete: any role, with a written reason and the typed reference', () =
   });
 
   it('is audited: who, when, reason, reference, document count and file hashes', async () => {
-    const s = await shipment('documentation');
-    await del('documentation', s, 'Duplicate of another shipment, entered twice');
+    const s = await shipment('operations');
+    await del('operations', s, 'Duplicate of another shipment, entered twice');
     const [a] = await audits('shipment.deleted', s.id);
-    expect(a!.actor).toBe(`user:${who.documentation!.id}`);
-    expect(a!.data).toMatchObject({ reference: s.ref, reason: 'Duplicate of another shipment, entered twice', by_role: 'documentation', documents: 1 });
+    expect(a!.actor).toBe(`user:${who.operations!.id}`);
+    expect(a!.data).toMatchObject({ reference: s.ref, reason: 'Duplicate of another shipment, entered twice', by_role: 'operations', documents: 1 });
     expect(a!.data.file_hashes).toHaveLength(1);
   });
 });
@@ -132,14 +132,14 @@ describe('seniors are alerted in the app, by hierarchy', () => {
     const s = await shipment('manager'); await del('manager', s);
     expect(await told(s)).toEqual(['owner', 'owner2']);
   });
-  it.each(['documentation', 'sales', 'finance', 'viewer'] as const)('%s deleting: the Owners and the Managers', async (role) => {
+  it.each(['operations', 'sales', 'finance', 'viewer'] as const)('%s deleting: the Owners and the Managers', async (role) => {
     const s = await shipment(role === 'finance' || role === 'viewer' ? 'owner' : role); await del(role, s);
     expect(await told(s)).toEqual(['manager', 'manager2', 'owner', 'owner2']);
   });
   it('the notice names who, which shipment, the reason and the date; and can be restored or marked read', async () => {
-    const s = await shipment('documentation'); await del('documentation', s, 'Wrong customer, will be re-created');
+    const s = await shipment('operations'); await del('operations', s, 'Wrong customer, will be re-created');
     const nt = (await alertFor('manager', s))!;
-    expect(nt.data).toMatchObject({ reference: s.ref, reason: 'Wrong customer, will be re-created', by_name: 'documentation user' });
+    expect(nt.data).toMatchObject({ reference: s.ref, reason: 'Wrong customer, will be re-created', by_name: 'operations user' });
     expect(nt.can_restore).toBe(true);
     expect((await who.manager!.client.post(`/alerts/${nt.id}/read`)).status).toBe(200);
     expect(await alertFor('manager', s, 'unread')).toBeUndefined(); // gone from Unread
@@ -158,12 +158,12 @@ describe('seniors are alerted in the app, by hierarchy', () => {
 
 describe('the alerts list: newest first, unread count, read state per person', () => {
   it('lists newest first with who, what, when and the reason; Unread and All filters; counts; mark one and mark all', async () => {
-    const a = await shipment('documentation'); await del('documentation', a, 'First reason for deleting');
-    const b = await shipment('documentation'); await del('documentation', b, 'Second reason for deleting');
+    const a = await shipment('operations'); await del('operations', a, 'First reason for deleting');
+    const b = await shipment('operations'); await del('operations', b, 'Second reason for deleting');
     const all = await alerts('owner2');
     const ia = all.findIndex((x) => x.shipment_id === a.id), ib = all.findIndex((x) => x.shipment_id === b.id);
     expect(ib).toBeLessThan(ia); // newest first
-    expect(all[ib]!.data).toMatchObject({ reference: b.ref, reason: 'Second reason for deleting', by_name: 'documentation user' });
+    expect(all[ib]!.data).toMatchObject({ reference: b.ref, reason: 'Second reason for deleting', by_name: 'operations user' });
     expect(new Date(all[ib]!.created_at).getTime()).toBeGreaterThanOrEqual(new Date(all[ia]!.created_at).getTime());
     const count = async (k: string) => (await who[k]!.client.get('/alerts/count')).body.unread as number;
     const before = await count('owner2');
@@ -193,7 +193,7 @@ describe('restore rights and Recently deleted', () => {
   });
   it('a Manager restores what a lower role deleted; a Manager cannot restore a Manager\'s or an Owner\'s deletion; an Owner restores any', async () => {
     const a = await shipment('owner'); await del('finance', a);
-    expect((await who.documentation!.client.post(`/shipments/${a.id}/restore-deleted`)).status).toBe(403);
+    expect((await who.operations!.client.post(`/shipments/${a.id}/restore-deleted`)).status).toBe(403);
     expect((await who.manager!.client.post(`/shipments/${a.id}/restore-deleted`)).status).toBe(200);
     const b = await shipment('manager'); await del('manager', b);
     expect((await who.manager2!.client.post(`/shipments/${b.id}/restore-deleted`)).status).toBe(403);
@@ -221,22 +221,22 @@ describe('restore rights and Recently deleted', () => {
     expect((await who.sales2!.client.post(`/shipments/${s.id}/restore-deleted`)).status).toBe(404);
   });
   it('Recently deleted: Owners and Managers see all; others see only what they deleted', async () => {
-    const mine = await shipment('documentation'); await del('documentation', mine);
+    const mine = await shipment('operations'); await del('operations', mine);
     const theirs = await shipment('owner'); await del('viewer', theirs);
     const ids = async (k: string) => ((await who[k]!.client.get('/shipments-deleted')).body as Array<{ id: string }>).map((x) => x.id);
     for (const k of ['owner', 'manager']) { const l = await ids(k); expect(l).toContain(mine.id); expect(l).toContain(theirs.id); }
-    const docs = await ids('documentation');
+    const docs = await ids('operations');
     expect(docs).toContain(mine.id);
     expect(docs).not.toContain(theirs.id);
     const row = ((await who.owner!.client.get('/shipments-deleted')).body as Array<{ id: string; reason: string; can_restore: boolean; deleted_by_name: string }>).find((x) => x.id === mine.id)!;
-    expect(row).toMatchObject({ reason: 'Created by mistake while testing', can_restore: true, deleted_by_name: 'documentation user' });
+    expect(row).toMatchObject({ reason: 'Created by mistake while testing', can_restore: true, deleted_by_name: 'operations user' });
   });
 });
 
 describe('after 30 days the existing purge removes it', () => {
   it('not before: a shipment deleted 29 days ago stays; at 31 days it is removed, the summary record keeps who, when and why', async () => {
     const s = await shipment('owner');
-    await del('documentation', s, 'Test shipment, no longer needed here');
+    await del('operations', s, 'Test shipment, no longer needed here');
     const age = (days: number) => withTenant(db, T, (tx) => tx.query(`UPDATE shipment SET deleted_at = now() - make_interval(days => $2) WHERE id = $1`, [s.id, days]));
     await age(29);
     expect((await purgeDeletedDue(deps, T)).filter((r) => r.reference === s.ref)).toHaveLength(0);
@@ -248,7 +248,7 @@ describe('after 30 days the existing purge removes it', () => {
       expect((await tx.query(`SELECT 1 FROM document WHERE shipment_id = $1`, [s.id])).rowCount).toBe(0);
       const rec = (await tx.query(`SELECT reference, documents, deleted_by, deletion_reason FROM purge_record WHERE shipment_id = $1`, [s.id])).rows[0];
       expect(rec).toMatchObject({ reference: s.ref, documents: 1, deletion_reason: 'Test shipment, no longer needed here' });
-      expect(rec.deleted_by).toBe(`user:${who.documentation!.id}`);
+      expect(rec.deleted_by).toBe(`user:${who.operations!.id}`);
     });
     const [a] = await audits('shipment.purged', s.id);
     expect(a!.data).toMatchObject({ reference: s.ref, documents: 1, reason: 'Test shipment, no longer needed here' });

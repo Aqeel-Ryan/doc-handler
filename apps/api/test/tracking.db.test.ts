@@ -9,7 +9,7 @@ import { newTenant, newUser, setupDb, testDeps } from './helpers.ts';
 let db: Db, T: string, deps: ReturnType<typeof testDeps>, user: { id: string };
 const NOW = new Date('2026-10-10T08:00:00Z');
 const at = (h: number) => new Date(NOW.getTime() + h * 3_600_000);
-beforeAll(async () => { db = await setupDb(); T = await newTenant(db, 'Tracking'); deps = testDeps(db, () => NOW); user = await newUser(db, T, 'documentation'); });
+beforeAll(async () => { db = await setupDb(); T = await newTenant(db, 'Tracking'); deps = testDeps(db, () => NOW); user = await newUser(db, T, 'operations'); });
 afterAll(async () => db.end());
 
 const shipment = async (people = true) => {

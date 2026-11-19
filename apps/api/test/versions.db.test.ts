@@ -70,7 +70,7 @@ describe('a newer document of the same type is proposed, never swapped in', () =
   it('it arrived in the chase thread for a problem on that document: proposed with the problem named', async () => {
     const { s, pl } = await setup();
     const [f] = await findings(s);
-    const user = await newUser(db, T, 'documentation');
+    const user = await newUser(db, T, 'operations');
     const hash = createHash('sha256').update(`reply-${randomUUID()}`).digest('hex');
     await withTenant(db, T, async (tx) => {
       await tx.query(`UPDATE finding SET subject_document_id = $2 WHERE id = $1`, [f!.id, pl.documentId]);

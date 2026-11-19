@@ -153,11 +153,11 @@ describe('V-CORR3: Accept', () => {
   it('a person with the role who cannot see the shipment is refused, and nothing is replaced', async () => {
     const s = await seedCase(db, kit, 'correction-one-change');
     const T = A(s).tenantId;
-    const docs = await withTenant(db, T, (tx) => access.createUser(tx, { email: `docs.${T.slice(0, 8)}@wa-fixture.test`, displayName: 'Assigned Sample', role: 'documentation', password: 'synthetic fixture password', scope: 'assigned' }, 'system:test'));
+    const docs = await withTenant(db, T, (tx) => access.createUser(tx, { email: `docs.${T.slice(0, 8)}@wa-fixture.test`, displayName: 'Assigned Sample', role: 'operations', password: 'synthetic fixture password', scope: 'assigned' }, 'system:test'));
     const card = await replaceCard(s);
     const accept = card.options.find((o) => o.kind === 'accept')!;
     const r = await agent.chooseOption(db, T, { decisionId: card.id, optionId: accept.id, userId: docs, via: 'web', now: s.now });
-    const out = await applyCardEffect(s.deps, T, card, accept, r, { userId: docs, role: 'documentation', scope: 'assigned', via: 'web', now: s.now });
+    const out = await applyCardEffect(s.deps, T, card, accept, r, { userId: docs, role: 'operations', scope: 'assigned', via: 'web', now: s.now });
     expect(out).toMatchObject({ effect: 'refused', card: 'reopened' });
     expect((await rows(s, `SELECT state FROM replacement_proposal WHERE id = $1`, [proposal(s)]))[0].state).toBe('proposed');
     expect((await rows(s, `SELECT count(*)::int AS n FROM document_version WHERE document_id = $1`, [A(s).shipments['MRS-4448']!.docs.pl!.documentId]))[0].n).toBe(1);

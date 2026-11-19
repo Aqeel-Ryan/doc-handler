@@ -133,7 +133,7 @@ describe('a request that names several problems', () => {
     const inv = await addDoc(s, 'commercial_invoice', { 'commercial.total_amount': ['1.00', 'money'], 'refs.invoice_no': ['X', 'reference'] });
     await submitFieldReview(deps, T, inv.documentId, [{ path: 'commercial.total_amount', wrong: true }, { path: 'refs.invoice_no', wrong: true }], 'user:test');
     const [a, b] = await documentProblems(deps, T, inv.documentId);
-    const user = await newUser(db, T, 'documentation');
+    const user = await newUser(db, T, 'operations');
     await withTenant(db, T, async (tx) => {
       const mb = (await tx.query(`INSERT INTO mailbox (tenant_id, user_id, provider, address) VALUES (app_current_tenant(), $1, 'google', $2) RETURNING id`, [user.id, `box.${randomUUID().slice(0, 6)}@example.test`])).rows[0].id;
       await tx.query(`INSERT INTO outbound_message (tenant_id, shipment_id, finding_id, also_finding_ids, mailbox_id, created_by, idempotency_key, status, from_addr, to_addrs, subject, body, content_hash, sandbox, delivered_to, delivered_subject, sent_at)

@@ -2,7 +2,7 @@ import { Body, ConflictException, Controller, Get, HttpCode, Inject, NotFoundExc
 import { z } from 'zod';
 import {
   AuthError, bulkInvite, createInvite, DEPARTMENT_INFO, DEPARTMENTS, createServiceAccount, departmentUsage, listCompanyDepartments, listTeam, MATRIX, PERMISSIONS, revokeInvite, revokeServiceAccount, ROLE_DESCRIPTION, ROLE_LABEL, ROLES,
-  rotateServiceToken, SERVICE_GRANTABLE, updateUser,
+  rotateServiceToken, SERVICE_GRANTABLE, updateUser, listCoordinatorAssignments, setCoordinatorAssignments, setCoordinatorSeesMargins,
 } from '@marsa/access';
 import { withTenant } from '@marsa/db';
 import type { Deps } from '@marsa/module-consistency';
@@ -23,6 +23,8 @@ const UserPatch = z.object({
   shipment_scope: z.enum(['all', 'assigned']).optional(),
   status: z.enum(['active', 'deactivated']).optional(),
 }).strict();
+const Coordinator = z.object({ sales_manager_ids: z.array(z.string().uuid()).max(50) }).strict();
+const CoordinatorMargins = z.object({ allowed: z.boolean() }).strict();
 const NewService = z.object({
   name: z.string().trim().regex(/^[a-z0-9][a-z0-9-]{1,40}$/, 'lowercase letters, digits and dashes'),
   permissions: z.array(z.enum(SERVICE_GRANTABLE as [string, ...string[]])).min(1),
@@ -46,6 +48,26 @@ export class TeamController {
       matrix: PERMISSIONS.filter((p) => p !== 'amounts.view').map((p) => ({ permission: p, grants: MATRIX[p] })),
       service_permissions: SERVICE_GRANTABLE,
     };
+  }
+
+  /** Which Sales managers each Sales coordinator works for, and whether coordinators may see margins. */
+  @Get('coordinators')
+  coordinators(@Req() req: AuthedRequest) { return withTenant(this.deps.db, req.tenantId, (tx) => listCoordinatorAssignments(tx)); }
+
+  @Post('coordinators/margins')
+  @HttpCode(200)
+  async coordinatorMargins(@Req() req: AuthedRequest, @Body() body: unknown) {
+    const b = parse(CoordinatorMargins, body, messagesOnly);
+    await withTenant(this.deps.db, req.tenantId, (tx) => setCoordinatorSeesMargins(tx, b.allowed, req.actor));
+    return { coordinator_sees_margins: b.allowed };
+  }
+
+  @Post('coordinators/:id')
+  @HttpCode(200)
+  async setCoordinator(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    const b = parse(Coordinator, body, messagesOnly);
+    try { await withTenant(this.deps.db, req.tenantId, (tx) => setCoordinatorAssignments(tx, id, b.sales_manager_ids, req.actor)); } catch (e) { authHttpError(e); }
+    return withTenant(this.deps.db, req.tenantId, (tx) => listCoordinatorAssignments(tx));
   }
 
   /** Returns a one-time link token for the Owner to copy. Nothing is emailed. */

@@ -19,7 +19,7 @@ const card = (over: Partial<Card> = {}): Card => ({
   content_hash: null, status: 'chosen', chosen_option: 'accept', chosen_by: 'u-1', chosen_by_name: 'Aisha', chosen_via: 'whatsapp_sim',
   chosen_at: now, expires_at: now, created_at: now, deadline_at: null, rank: 0, ...over,
 });
-const ctx = (over: Partial<EffectContext> = {}): EffectContext => ({ userId: 'u-1', role: 'documentation', scope: 'all', via: 'whatsapp_sim', now, ...over });
+const ctx = (over: Partial<EffectContext> = {}): EffectContext => ({ userId: 'u-1', role: 'operations', scope: 'all', via: 'whatsapp_sim', now, ...over });
 
 /** Ports that record every call, in order. */
 function fakePorts(over: Partial<{ proposal: { state: string; docType: string | null } | null; decide: () => Promise<{ replaced: boolean; documentId?: string; version?: number }> }> = {}) {

@@ -1,6 +1,6 @@
 /** Role names as people see them. (Shared by server and client components.) */
 export const ROLE_NAME: Record<string, string> = {
-  owner: 'Owner', manager: 'Manager', documentation: 'Documentation', sales_manager: 'Sales manager', finance: 'Finance', viewer: 'Viewer', staff: 'Team member',
+  owner: 'Owner', manager: 'Manager', operations: 'Operations', sales_manager: 'Sales manager', sales_coordinator: 'Sales coordinator', finance: 'Finance', viewer: 'Viewer', staff: 'Team member',
 };
 
 /** Names of the functions a job passes through (a company groups these into its own departments). */
