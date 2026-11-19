@@ -180,7 +180,7 @@ export function assertSafeAuthConfig(env: NodeJS.ProcessEnv = process.env): void
   if (env.ALLOW_DEV_PASSWORD_RESET) problems.push('ALLOW_DEV_PASSWORD_RESET no longer exists; remove it');
   if (env.API_TOKENS) problems.push('API_TOKENS no longer exists; use service logins on the Team page');
   if (env.MALWARE_SCANNER === 'noop') problems.push('MALWARE_SCANNER=noop would skip scanning uploads');
-  if (Buffer.from(env.MFA_KEY ?? '', 'base64').length !== 32) problems.push('MFA_KEY must be 32 random bytes, base64');
+  if (env.MFA_KEY && Buffer.from(env.MFA_KEY, 'base64').length !== 32) problems.push('MFA_KEY, when set, must be 32 random bytes, base64');
   if (!env.SYSTEM_MAIL_URL) problems.push('SYSTEM_MAIL_URL (SMTP) is needed to send confirmation and password-reset emails');
   if (!env.PUBLIC_BASE_URL?.startsWith('https://')) problems.push('PUBLIC_BASE_URL must be the https address people use');
   if (problems.length) throw new Error(`Refusing to start in production:\n - ${problems.join('\n - ')}`);

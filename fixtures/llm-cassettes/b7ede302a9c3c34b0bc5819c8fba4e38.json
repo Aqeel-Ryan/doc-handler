@@ -1,0 +1,25 @@
+{
+  "label": "vision booking_confirmation",
+  "recordedAt": "2026-11-19T13:32:25.014Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "parties.shipper_name": "Hajar Ceramics Trading LLC",
+      "parties.consignee_name": null,
+      "cutoffs.si": "2026-11-06 12:00",
+      "cutoffs.vgm": "2026-11-06 18:00",
+      "cutoffs.cargo": "2026-11-08 06:00",
+      "cargo.package_count": "40 Pallets",
+      "cargo.gross_weight_kg": "44,200.00 kg",
+      "cargo.containers": []
+    },
+    "meta": {
+      "provider": "anthropic-vision",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "vision-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 3298,
+      "outputTokens": 440
+    }
+  }
+}

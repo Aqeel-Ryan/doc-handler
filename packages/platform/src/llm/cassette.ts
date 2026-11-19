@@ -90,6 +90,11 @@ export class CassetteLlmProvider implements LlmProvider {
       return JSON.parse(fs.readFileSync(file, 'utf8')).response as T;
     }
     const response = await call();
+    // MARSA_USAGE_LOG=<file>: one line per paid call (what it was, the model's own token counts), so a recording run can be checked against the Anthropic console.
+    if (process.env.MARSA_USAGE_LOG && (this.mode === 'record' || this.mode === 'fill')) {
+      const m = (response as { meta?: { inputTokens?: number; outputTokens?: number; model?: string } }).meta;
+      fs.appendFileSync(process.env.MARSA_USAGE_LOG, `${JSON.stringify({ label, model: m?.model ?? null, in: m?.inputTokens ?? 0, out: m?.outputTokens ?? 0, status: (response as { status?: string }).status ?? null })}\n`);
+    }
     if ((this.mode === 'record' || this.mode === 'fill') && (response as { status?: string }).status === 'ok') {
       fs.writeFileSync(file, JSON.stringify({ label, recordedAt: new Date().toISOString(), response }, null, 2) + '\n');
     }

@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { withTenant, type Db } from '@marsa/db';
 import { CassetteLlmProvider } from '@marsa/platform';
-import { CASSETTE_DIR, llmModels } from '../src/factory.ts';
+import { CASSETTE_DIR, llmModels, ocrFromEnv, visionFromEnv } from '../src/factory.ts';
 import { ingestUpload, reconcileShipment } from '../src/index.ts';
 import { compareToBaseline, pct, scoreShipment, summarise, type EvalSummary, type Extracted } from '../src/eval/score.ts';
 import { makeDeps, newTenant, setupDb } from './testkit.ts';
@@ -31,7 +31,8 @@ const results: Array<{ dir: string; recorded: boolean; scanned: boolean; control
 beforeAll(async () => {
   db = await setupDb();
   const tenant = await newTenant(db, 'Golden');
-  const deps = makeDeps(db, { llm: new CassetteLlmProvider(null, CASSETTE_DIR, 'cassette', llmModels()), now: new Date('2026-10-01T00:00:00Z') });
+  // Replay everything the pipeline records: text, image OCR (scans) and the vision read. Tests force the modes to cassette (tools/dev/vitest.setup.ts).
+  const deps = makeDeps(db, { llm: new CassetteLlmProvider(null, CASSETTE_DIR, 'cassette', llmModels()), ocr: ocrFromEnv(), vision: visionFromEnv(), now: new Date('2026-10-01T00:00:00Z') });
   const dirs = fs.readdirSync(path.join(corpus, 'shipments')).filter((d) => !d.startsWith('.')).sort();
   for (const dir of dirs) {
     const jobNo = dir.split('_')[0]!;

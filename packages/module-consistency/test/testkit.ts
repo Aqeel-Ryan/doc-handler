@@ -3,7 +3,7 @@ import pg from 'pg';
 import { createPool, withTenant, type Db } from '@marsa/db';
 import { loadEnv } from '@marsa/db/env';
 import { migrate } from '../../db/src/migrate.ts';
-import { normaliseValue, seedReferenceData, type DocType, type FieldType, type LlmProvider } from '@marsa/kernel';
+import { normaliseValue, seedReferenceData, type DocType, type FieldType, type LlmProvider, type OcrProvider, type VisionReader } from '@marsa/kernel';
 import { InlineQueue, type Deps } from '../src/deps.ts';
 import { handleJob, RULES_DIR } from '../src/factory.ts';
 import { MemoryObjectStore, NoopScanner, PdfTextLayerOcr } from '@marsa/platform';
@@ -34,11 +34,11 @@ export async function newTenant(db: Db, name = 'Test Forwarder', opts: { require
   return id;
 }
 
-export function makeDeps(db: Db, opts: { now?: Date; llm?: LlmProvider } = {}): Deps & { queue: InlineQueue; jobs: string[]; store: MemoryObjectStore } {
+export function makeDeps(db: Db, opts: { now?: Date; llm?: LlmProvider; ocr?: OcrProvider; vision?: VisionReader } = {}): Deps & { queue: InlineQueue; jobs: string[]; store: MemoryObjectStore } {
   const queue = new InlineQueue();
   const jobs: string[] = [];
   const deps = {
-    db, store: new MemoryObjectStore(), scanner: new NoopScanner(), ocr: new PdfTextLayerOcr(), llm: opts.llm ?? noLlm,
+    db, store: new MemoryObjectStore(), scanner: new NoopScanner(), ocr: opts.ocr ?? new PdfTextLayerOcr(), llm: opts.llm ?? noLlm, ...(opts.vision ? { vision: opts.vision } : {}),
     ref: seedReferenceData(), rules: loadRules(RULES_DIR), queue, now: () => opts.now ?? new Date('2026-01-10T00:00:00Z'),
     maxPagesWithoutConfirmation: 30, jobs,
   };

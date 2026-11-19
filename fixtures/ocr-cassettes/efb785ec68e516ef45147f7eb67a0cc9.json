@@ -1,0 +1,432 @@
+{
+ "engine": "paddle-server",
+ "preprocess": {
+  "width": 1436,
+  "height": 2015,
+  "oriented": {
+   "width": 1415,
+   "height": 2000
+  },
+  "scaled": {
+   "width": 1415,
+   "height": 2000
+  },
+  "deskewDegrees": -0.6,
+  "steps": [
+   "exif-orient",
+   "grayscale",
+   "normalise",
+   "deskew -0.6°"
+  ]
+ },
+ "response": {
+  "engine": "paddle-server",
+  "engine_version": "3.7.0",
+  "width": 1436,
+  "height": 2015,
+  "rotated": 0,
+  "ms": 10100,
+  "lines": [
+   {
+    "text": "Gulf Line Shipping LLC",
+    "bbox": [
+     143,
+     125,
+     517,
+     159
+    ],
+    "conf": 0.954
+   },
+   {
+    "text": "Freight FonWarding & Customs Clearance. Office 1204, Jebel Ali Free Zone, Dubai, UAE-TRN 100447188200003.+971 4 881 4471",
+    "bbox": [
+     141,
+     150,
+     1131,
+     178
+    ],
+    "conf": 0.934
+   },
+   {
+    "text": "ARRIVAL NOTICE",
+    "bbox": [
+     143,
+     219,
+     369,
+     246
+    ],
+    "conf": 0.977
+   },
+   {
+    "text": "B/L GLS4476HBL01·2026-11-10",
+    "bbox": [
+     984,
+     217,
+     1290,
+     242
+    ],
+    "conf": 0.977
+   },
+   {
+    "text": "To: AI Masah Building Supplies Co.",
+    "bbox": [
+     140,
+     266,
+     464,
+     293
+    ],
+    "conf": 0.946
+   },
+   {
+    "text": "King Saud Street, 2nd Industrial City",
+    "bbox": [
+     142,
+     295,
+     472,
+     320
+    ],
+    "conf": 0.971
+   },
+   {
+    "text": "Dammam 34326, Saudi Arabia",
+    "bbox": [
+     142,
+     322,
+     423,
+     344
+    ],
+    "conf": 0.962
+   },
+   {
+    "text": "Htem",
+    "bbox": [
+     138,
+     363,
+     192,
+     390
+    ],
+    "conf": 0.712
+   },
+   {
+    "text": "Detall",
+    "bbox": [
+     542,
+     359,
+     611,
+     392
+    ],
+    "conf": 0.985
+   },
+   {
+    "text": "Vessel /voyage",
+    "bbox": [
+     140,
+     402,
+     292,
+     432
+    ],
+    "conf": 0.98
+   },
+   {
+    "text": "CMA CGM FIDELIO0MK3RW1MA",
+    "bbox": [
+     546,
+     402,
+     868,
+     427
+    ],
+    "conf": 0.947
+   },
+   {
+    "text": "Port of discharge",
+    "bbox": [
+     138,
+     441,
+     302,
+     474
+    ],
+    "conf": 0.993
+   },
+   {
+    "text": "Dammam (SADMM)",
+    "bbox": [
+     545,
+     442,
+     734,
+     472
+    ],
+    "conf": 0.975
+   },
+   {
+    "text": "Estimated time of arrival",
+    "bbox": [
+     142,
+     484,
+     364,
+     510
+    ],
+    "conf": 0.967
+   },
+   {
+    "text": "2026-11-12",
+    "bbox": [
+     543,
+     481,
+     658,
+     511
+    ],
+    "conf": 1
+   },
+   {
+    "text": "Terminal",
+    "bbox": [
+     140,
+     523,
+     227,
+     550
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "King Abdulaziz Port, Dammam",
+    "bbox": [
+     545,
+     524,
+     825,
+     550
+    ],
+    "conf": 0.965
+   },
+   {
+    "text": "Containers",
+    "bbox": [
+     140,
+     563,
+     247,
+     593
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "CMAU4476010.TCLU8029478",
+    "bbox": [
+     546,
+     564,
+     838,
+     591
+    ],
+    "conf": 0.982
+   },
+   {
+    "text": "Packages",
+    "bbox": [
+     138,
+     600,
+     240,
+     635
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "40 Pallets",
+    "bbox": [
+     541,
+     600,
+     645,
+     635
+    ],
+    "conf": 0.936
+   },
+   {
+    "text": "Gross weight",
+    "bbox": [
+     138,
+     642,
+     268,
+     676
+    ],
+    "conf": 0.99
+   },
+   {
+    "text": "44,200.00 kg",
+    "bbox": [
+     542,
+     641,
+     671,
+     675
+    ],
+    "conf": 0.947
+   },
+   {
+    "text": "Free time granted",
+    "bbox": [
+     138,
+     681,
+     308,
+     714
+    ],
+    "conf": 0.981
+   },
+   {
+    "text": "7 days from discharge",
+    "bbox": [
+     542,
+     681,
+     751,
+     717
+    ],
+    "conf": 0.987
+   },
+   {
+    "text": "Last free day",
+    "bbox": [
+     138,
+     723,
+     266,
+     757
+    ],
+    "conf": 0.986
+   },
+   {
+    "text": "2026-11-19",
+    "bbox": [
+     541,
+     721,
+     658,
+     756
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "Charges due before release",
+    "bbox": [
+     143,
+     777,
+     410,
+     802
+    ],
+    "conf": 0.994
+   },
+   {
+    "text": "Charge",
+    "bbox": [
+     138,
+     807,
+     221,
+     843
+    ],
+    "conf": 0.995
+   },
+   {
+    "text": "Ccy",
+    "bbox": [
+     879,
+     807,
+     931,
+     844
+    ],
+    "conf": 0.959
+   },
+   {
+    "text": "Amount",
+    "bbox": [
+     1042,
+     810,
+     1129,
+     841
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "Destination terminal handling",
+    "bbox": [
+     141,
+     850,
+     406,
+     878
+    ],
+    "conf": 0.992
+   },
+   {
+    "text": "SAR",
+    "bbox": [
+     879,
+     848,
+     935,
+     882
+    ],
+    "conf": 0.991
+   },
+   {
+    "text": "1,380.00",
+    "bbox": [
+     1201,
+     846,
+     1296,
+     884
+    ],
+    "conf": 0.978
+   },
+   {
+    "text": "Documentation and delivery order",
+    "bbox": [
+     143,
+     893,
+     449,
+     918
+    ],
+    "conf": 0.992
+   },
+   {
+    "text": "SAR",
+    "bbox": [
+     880,
+     890,
+     934,
+     921
+    ],
+    "conf": 0.99
+   },
+   {
+    "text": "300.00",
+    "bbox": [
+     1219,
+     889,
+     1295,
+     922
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "The delivery order wil be released on receipt of payment and customs clearance. Demurrage and detention accrue from the day",
+    "bbox": [
+     142,
+     946,
+     1290,
+     971
+    ],
+    "conf": 0.981
+   },
+   {
+    "text": "after the last free day at the carrier's published tariff.",
+    "bbox": [
+     143,
+     972,
+     611,
+     997
+    ],
+    "conf": 0.967
+   },
+   {
+    "text": "Arrival notice—please arrange clearance and payment before the last free day",
+    "bbox": [
+     130,
+     1910,
+     677,
+     1932
+    ],
+    "conf": 0.967
+   }
+  ]
+ }
+}

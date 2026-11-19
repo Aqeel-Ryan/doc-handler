@@ -8,7 +8,10 @@ export const MFA_CHALLENGE_MINUTES = 5;
 export const MFA_MAX_ATTEMPTS = 5;
 export const RECOVERY_CODE_COUNT = 10;
 
-/** MFA_KEY: 32 random bytes, base64. Without it nothing can be enrolled and nobody with MFA can sign in, so a deployment must set it. */
+/**
+ * MFA_KEY: 32 random bytes, base64. Optional while two-step sign-in is off (development, review): nothing reads it. Without it nobody can
+ * enrol and nobody who already enrolled can sign in, so it must be set (in the secret manager) before the company requirement is turned on.
+ */
 export function mfaKey(env: NodeJS.ProcessEnv = process.env): Buffer {
   const k = Buffer.from(env.MFA_KEY ?? '', 'base64');
   if (k.length !== 32) throw new Error('MFA_KEY must be 32 random bytes, base64 (node -e "console.log(require(\'crypto\').randomBytes(32).toString(\'base64\'))")');
@@ -121,6 +124,7 @@ export async function completeMfaSignIn(db: Db, challengeToken: string, code: st
 }
 
 export async function setMfaRequired(db: Db, tenantId: string, required: boolean, actor: string): Promise<void> {
+  if (required) mfaKey(); // refuses (with the reason) when MFA_KEY is not set
   await withTenant(db, tenantId, async (tx) => {
     await tx.query(`INSERT INTO company_setting (tenant_id, mfa_required) VALUES (app_current_tenant(), $1) ON CONFLICT (tenant_id) DO UPDATE SET mfa_required = EXCLUDED.mfa_required`, [required]);
     await audit(tx, { actor, action: 'settings.mfa_required', entity: 'settings', entityId: 'mfa_required', data: { required } });

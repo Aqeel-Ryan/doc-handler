@@ -13,10 +13,16 @@ function loadFile(p: string): void {
  * beside it (per-worktree ports and URLs, written by `pnpm worktree:init`) is read first, so it wins.
  */
 export function loadEnv(start = process.cwd()): void {
+  // Under vitest only .env.test (or its committed example) is read, never the developer's .env, so a local setting cannot change a test.
+  const testing = !!process.env.VITEST;
   let dir = start;
   for (let i = 0; i < 6; i++) {
+    if (testing) {
+      const t = ['.env.test', '.env.test.example'].map((f) => path.join(dir, f)).find((f) => fs.existsSync(f));
+      if (t) { loadFile(t); return; }
+    }
     const p = path.join(dir, '.env');
-    if (fs.existsSync(p)) {
+    if (!testing && fs.existsSync(p)) {
       const local = path.join(dir, '.env.local');
       if (fs.existsSync(local)) loadFile(local);
       loadFile(p);

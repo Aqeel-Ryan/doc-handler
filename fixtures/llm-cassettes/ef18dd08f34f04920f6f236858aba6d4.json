@@ -1,0 +1,254 @@
+{
+  "label": "structure arrival_notice",
+  "recordedAt": "2026-11-19T13:35:46.680Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.bl_no": {
+        "value": "GLS4476HBL01",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": "2026-11-10",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "likely"
+      },
+      "parties.consignee_name": {
+        "value": "AI Masah Building Supplies Co.",
+        "block_ids": [
+          "b5"
+        ],
+        "confidence": "certain"
+      },
+      "routing.vessel": {
+        "value": "CMA CGM FIDELIO",
+        "block_ids": [
+          "b11"
+        ],
+        "confidence": "likely"
+      },
+      "routing.voyage": {
+        "value": "0MK3RW1MA",
+        "block_ids": [
+          "b11"
+        ],
+        "confidence": "likely"
+      },
+      "routing.pod": {
+        "value": "Dammam (SADMM)",
+        "block_ids": [
+          "b13"
+        ],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "unsure"
+      },
+      "routing.eta_pod": {
+        "value": "2026-11-12",
+        "block_ids": [
+          "b15"
+        ],
+        "confidence": "certain"
+      },
+      "routing.eta_final": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "unsure"
+      },
+      "routing.last_free_day": {
+        "value": "2026-11-19",
+        "block_ids": [
+          "b27"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "40 Pallets",
+        "block_ids": [
+          "b21"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "Pallets",
+        "block_ids": [
+          "b21"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "44,200.00 kg",
+        "block_ids": [
+          "b23"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.volume_cbm": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "unsure"
+      },
+      "cargo.goods_description": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "unsure"
+      },
+      "cargo.containers": [
+        {
+          "number": {
+            "value": "CMAU4476010",
+            "block_ids": [
+              "b19"
+            ],
+            "confidence": "likely"
+          },
+          "seal": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "unsure"
+          },
+          "size_type": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "unsure"
+          }
+        },
+        {
+          "number": {
+            "value": "TCLU8029478",
+            "block_ids": [
+              "b19"
+            ],
+            "confidence": "likely"
+          },
+          "seal": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "unsure"
+          },
+          "size_type": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "unsure"
+          }
+        }
+      ],
+      "charges.currency": {
+        "value": "SAR",
+        "block_ids": [
+          "b33",
+          "b36"
+        ],
+        "confidence": "certain"
+      },
+      "charges.total_amount": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "unsure"
+      },
+      "charges.lines": [
+        {
+          "description": {
+            "value": "Destination terminal handling",
+            "block_ids": [
+              "b32"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "1,380.00",
+            "block_ids": [
+              "b34"
+            ],
+            "confidence": "certain"
+          }
+        },
+        {
+          "description": {
+            "value": "Documentation and delivery order",
+            "block_ids": [
+              "b35"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "300.00",
+            "block_ids": [
+              "b37"
+            ],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "other_details": [
+        {
+          "label": "Issuer",
+          "value": "Gulf Line Shipping LLC",
+          "block_ids": [
+            "b1"
+          ]
+        },
+        {
+          "label": "Issuer address and contact",
+          "value": "Freight FonWarding & Customs Clearance. Office 1204, Jebel Ali Free Zone, Dubai, UAE-TRN 100447188200003.+971 4 881 4471",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Consignee address",
+          "value": "King Saud Street, 2nd Industrial City, Dammam 34326, Saudi Arabia",
+          "block_ids": [
+            "b6",
+            "b7"
+          ]
+        },
+        {
+          "label": "Terminal",
+          "value": "King Abdulaziz Port, Dammam",
+          "block_ids": [
+            "b17"
+          ]
+        },
+        {
+          "label": "Free time granted",
+          "value": "7 days from discharge",
+          "block_ids": [
+            "b25"
+          ]
+        },
+        {
+          "label": "Release terms",
+          "value": "The delivery order wil be released on receipt of payment and customs clearance. Demurrage and detention accrue from the day after the last free day at the carrier's published tariff.",
+          "block_ids": [
+            "b38",
+            "b39"
+          ]
+        },
+        {
+          "label": "Notice",
+          "value": "Arrival notice—please arrange clearance and payment before the last free day",
+          "block_ids": [
+            "b40"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 5360,
+      "outputTokens": 2315
+    }
+  }
+}

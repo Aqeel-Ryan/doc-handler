@@ -12,24 +12,24 @@ Measured: is the correct value among the values read from any document of the sh
 
 | | Found | Rate |
 |---|---|---|
-| All documents | 24/24 | 100.0% |
-| Scanned documents | 0/0 | n/a |
+| All documents | 36/36 | 100.0% |
+| Scanned documents | 12/12 | 100.0% |
 
 | Field | Found | Rate |
 |---|---|---|
-| consignee_name | 2/2 | 100.0% |
-| container_numbers | 2/2 | 100.0% |
-| country_of_origin | 2/2 | 100.0% |
-| currency | 2/2 | 100.0% |
-| goods_description | 2/2 | 100.0% |
-| gross_weight_kg | 2/2 | 100.0% |
-| hs_code | 2/2 | 100.0% |
-| incoterm | 2/2 | 100.0% |
-| net_weight_kg | 2/2 | 100.0% |
-| package_count | 2/2 | 100.0% |
-| shipper_name | 2/2 | 100.0% |
-| volume_cbm | 2/2 | 100.0% |
+| consignee_name | 3/3 | 100.0% |
+| container_numbers | 3/3 | 100.0% |
+| country_of_origin | 3/3 | 100.0% |
+| currency | 3/3 | 100.0% |
+| goods_description | 3/3 | 100.0% |
+| gross_weight_kg | 3/3 | 100.0% |
+| hs_code | 3/3 | 100.0% |
+| incoterm | 3/3 | 100.0% |
+| net_weight_kg | 3/3 | 100.0% |
+| package_count | 3/3 | 100.0% |
+| shipper_name | 3/3 | 100.0% |
+| volume_cbm | 3/3 | 100.0% |
 
 Open blocking problems on the clean control shipment: 0.
 
-**Not measured, no recorded model output:** MRS-4453_Sharjah, MRS-4457_Arabian, MRS-4459_Hassan, MRS-4462_Delta, MRS-4465_Emirates, MRS-4471_ABC, MRS-4476_Hajar, MRS-4476_Hajar_scanned. These read nothing when replayed, so they are excluded from the numbers above. Record them with synthetic data only (D-33): `LLM_MODE=record pnpm llm:record`.
+**Not measured, no recorded model output:** MRS-4453_Sharjah, MRS-4457_Arabian, MRS-4459_Hassan, MRS-4462_Delta, MRS-4465_Emirates, MRS-4471_ABC, MRS-4476_Hajar. These read nothing when replayed, so they are excluded from the numbers above. Record them with synthetic data only (D-33): `LLM_MODE=record pnpm llm:record`.

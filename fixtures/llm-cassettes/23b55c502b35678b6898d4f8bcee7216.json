@@ -1,0 +1,248 @@
+{
+  "label": "structure packing_list",
+  "recordedAt": "2026-11-19T13:33:26.909Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.document_no": {
+        "value": "PL-44762",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "likely"
+      },
+      "refs.invoice_no": {
+        "value": "INV-44762",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "unsure"
+      },
+      "dates.issue_date": {
+        "value": "2026-10-27",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "likely"
+      },
+      "parties.consignee_name": {
+        "value": "Al Masah Building Supplies Co.",
+        "block_ids": [
+          "b5"
+        ],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": "Dammam (SADMM)",
+        "block_ids": [
+          "b6"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "40 Pallets",
+        "block_ids": [
+          "b26"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "Pallets",
+        "block_ids": [
+          "b26"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "44,200.00",
+        "block_ids": [
+          "b27"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.volume_cbm": {
+        "value": "38.400",
+        "block_ids": [
+          "b29"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.net_weight_kg": {
+        "value": "42,600.00",
+        "block_ids": [
+          "b28"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.hs_codes": [],
+      "cargo.containers": [
+        {
+          "number": {
+            "value": "CMAU4476010",
+            "block_ids": [
+              "b13"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": "CM0447601",
+            "block_ids": [
+              "b14"
+            ],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        },
+        {
+          "number": {
+            "value": "TCLU8029478",
+            "block_ids": [
+              "b19"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": "CM0447602",
+            "block_ids": [
+              "b20"
+            ],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "other_details": [
+        {
+          "label": "Shipper",
+          "value": "Hajar Ceramics Trading LLC",
+          "block_ids": [
+            "b1"
+          ]
+        },
+        {
+          "label": "Shipper address",
+          "value": "Warenouse 7, Al Hamra Industrial Zone.Ras AlKhaimah, United Arab Emirates.TRN 100662091400003",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "TRN",
+          "value": "100662091400003",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Container CMAU4476010 packages",
+          "value": "20 Pallets",
+          "block_ids": [
+            "b15"
+          ]
+        },
+        {
+          "label": "Container CMAU4476010 gross",
+          "value": "22,100.00",
+          "block_ids": [
+            "b16"
+          ]
+        },
+        {
+          "label": "Container CMAU4476010 net",
+          "value": "21,300.00",
+          "block_ids": [
+            "b17"
+          ]
+        },
+        {
+          "label": "Container CMAU4476010 CBM",
+          "value": "19.200",
+          "block_ids": [
+            "b18"
+          ]
+        },
+        {
+          "label": "Container TCLU8029478 packages",
+          "value": "20 Pallets",
+          "block_ids": [
+            "b21"
+          ]
+        },
+        {
+          "label": "Container TCLU8029478 gross",
+          "value": "22,100.00",
+          "block_ids": [
+            "b22"
+          ]
+        },
+        {
+          "label": "Container TCLU8029478 net",
+          "value": "21,300.00",
+          "block_ids": [
+            "b23"
+          ]
+        },
+        {
+          "label": "Container TCLU8029478 CBM",
+          "value": "19.200",
+          "block_ids": [
+            "b24"
+          ]
+        },
+        {
+          "label": "Description of goods",
+          "value": "Glazed porcelain fioor tiles, 60 x 60 cm",
+          "block_ids": [
+            "b30",
+            "b31"
+          ]
+        },
+        {
+          "label": "Marks and numbers",
+          "value": "HCT/AMB/4476",
+          "block_ids": [
+            "b32",
+            "b33"
+          ]
+        },
+        {
+          "label": "Marks and numbers",
+          "value": "DAMMAM",
+          "block_ids": [
+            "b34"
+          ]
+        },
+        {
+          "label": "Marks and numbers",
+          "value": "PLT1-40",
+          "block_ids": [
+            "b35"
+          ]
+        },
+        {
+          "label": "Prepared by",
+          "value": "Omar Haddad",
+          "block_ids": [
+            "b36"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 4088,
+      "outputTokens": 2084
+    }
+  }
+}

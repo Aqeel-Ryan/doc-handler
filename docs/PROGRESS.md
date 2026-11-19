@@ -28,6 +28,10 @@ Phase plan and audit: [[docs/records/ARCHITECTURE-AUDIT]]. Updated at the end of
 
 - Your five decisions as company settings (migration 0053, `GET/POST /settings/policies`, Owner only): mail text kept (`items_only` default / `on_handover_only` / `never`), AI sorting (`shadow` default / `off` / `active`), shared mailboxes (on). **Stored only**: they take effect when the Inbox work (Phase 3) reads them; the shadow-mode logging and the agreement-rate report are built then. Operations/Documentation merge and the Sales coordinator are done (step 3). The Exchange Online application access policy steps are in [[docs/guides/MICROSOFT-SETUP]] §4b, flagged for the customer's administrator to confirm against Microsoft's current guidance.
 
+## Pre-pilot checklist
+
+- [ ] **Turn on the MFA requirement and set `MFA_KEY` in Secret Manager before any real customer data.** Until then the company-wide requirement stays OFF and `MFA_KEY` is optional, so development and review run without it. The code and tests are kept.
+
 ## Blocked / needs attention
 
 - **Database run done (19 Nov 2026):** migrations 0049–0053 apply; `pnpm test:db` 558 pass, 3 fail. The 3 are local `.env` settings, not code: `google.db` x2 (fails identically on the previous commit; `.env` has `GOOGLE_*`/`MAIL_TOKEN_KEY` set) and `login.db` cookie `Secure` (passes with `COOKIE_INSECURE_DEV` unset). The 1 earlier-named "missing" items are fixed.

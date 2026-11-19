@@ -1,60 +1,60 @@
 {
   "overall": {
-    "hits": 24,
-    "total": 24
+    "hits": 36,
+    "total": 36
   },
   "scanned": {
-    "hits": 0,
-    "total": 0
+    "hits": 12,
+    "total": 12
   },
   "perField": {
     "shipper_name": {
-      "hits": 2,
-      "total": 2
+      "hits": 3,
+      "total": 3
     },
     "consignee_name": {
-      "hits": 2,
-      "total": 2
+      "hits": 3,
+      "total": 3
     },
     "goods_description": {
-      "hits": 2,
-      "total": 2
+      "hits": 3,
+      "total": 3
     },
     "hs_code": {
-      "hits": 2,
-      "total": 2
+      "hits": 3,
+      "total": 3
     },
     "package_count": {
-      "hits": 2,
-      "total": 2
+      "hits": 3,
+      "total": 3
     },
     "gross_weight_kg": {
-      "hits": 2,
-      "total": 2
+      "hits": 3,
+      "total": 3
     },
     "net_weight_kg": {
-      "hits": 2,
-      "total": 2
+      "hits": 3,
+      "total": 3
     },
     "volume_cbm": {
-      "hits": 2,
-      "total": 2
+      "hits": 3,
+      "total": 3
     },
     "incoterm": {
-      "hits": 2,
-      "total": 2
+      "hits": 3,
+      "total": 3
     },
     "currency": {
-      "hits": 2,
-      "total": 2
+      "hits": 3,
+      "total": 3
     },
     "country_of_origin": {
-      "hits": 2,
-      "total": 2
+      "hits": 3,
+      "total": 3
     },
     "container_numbers": {
-      "hits": 2,
-      "total": 2
+      "hits": 3,
+      "total": 3
     }
   },
   "controlOpenFindings": 0,
@@ -65,7 +65,6 @@
     "MRS-4462_Delta",
     "MRS-4465_Emirates",
     "MRS-4471_ABC",
-    "MRS-4476_Hajar",
-    "MRS-4476_Hajar_scanned"
+    "MRS-4476_Hajar"
   ]
 }

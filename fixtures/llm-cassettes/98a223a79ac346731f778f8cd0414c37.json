@@ -1,0 +1,295 @@
+{
+  "label": "structure quotation",
+  "recordedAt": "2026-11-19T13:31:54.847Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.document_no": {
+        "value": "QT-4476",
+        "block_ids": [
+          "b4",
+          "b51"
+        ],
+        "confidence": "likely"
+      },
+      "dates.issue_date": {
+        "value": "2026-09-21",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "likely"
+      },
+      "parties.consignee_name": {
+        "value": "Hajar Ceramics Trading LLC",
+        "block_ids": [
+          "b5"
+        ],
+        "confidence": "certain"
+      },
+      "routing.place_of_receipt": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.pol": {
+        "value": "Jebel Ali (AEJEA)",
+        "block_ids": [
+          "b10"
+        ],
+        "confidence": "certain"
+      },
+      "routing.pod": {
+        "value": "Dammam (SADMM)",
+        "block_ids": [
+          "b10"
+        ],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "commercial.incoterm": {
+        "value": "CFR",
+        "block_ids": [
+          "b6"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "44,200.00 kg",
+        "block_ids": [
+          "b18"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.volume_cbm": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.goods_description": {
+        "value": "Glazed porcelain floor tiles, 60 x 60 cm",
+        "block_ids": [
+          "b14"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.hs_codes": [
+        {
+          "value": "6907.21.00.00.00",
+          "block_ids": [
+            "b16"
+          ],
+          "confidence": "certain"
+        }
+      ],
+      "charges.currency": {
+        "value": "USD",
+        "block_ids": [
+          "b28",
+          "b32",
+          "b36",
+          "b40",
+          "b44",
+          "b48"
+        ],
+        "confidence": "certain"
+      },
+      "charges.total_amount": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "charges.lines": [
+        {
+          "description": {
+            "value": "Ocean freight",
+            "block_ids": [
+              "b26"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "980.00",
+            "block_ids": [
+              "b29"
+            ],
+            "confidence": "certain"
+          }
+        },
+        {
+          "description": {
+            "value": "Terminal handling, origin",
+            "block_ids": [
+              "b30"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "165.00",
+            "block_ids": [
+              "b33"
+            ],
+            "confidence": "certain"
+          }
+        },
+        {
+          "description": {
+            "value": "Documentation fee",
+            "block_ids": [
+              "b34"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "75.00",
+            "block_ids": [
+              "b37"
+            ],
+            "confidence": "certain"
+          }
+        },
+        {
+          "description": {
+            "value": "Customs declaration",
+            "block_ids": [
+              "b38"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "120.00",
+            "block_ids": [
+              "b41"
+            ],
+            "confidence": "certain"
+          }
+        },
+        {
+          "description": {
+            "value": "VGM submission",
+            "block_ids": [
+              "b42"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "25.00",
+            "block_ids": [
+              "b45"
+            ],
+            "confidence": "certain"
+          }
+        },
+        {
+          "description": {
+            "value": "Inland haulage RAK to Jebel Ali",
+            "block_ids": [
+              "b46"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "310.00",
+            "block_ids": [
+              "b49"
+            ],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "other_details": [
+        {
+          "label": "Company",
+          "value": "Gulf Line Shippina LLC",
+          "block_ids": [
+            "b1"
+          ]
+        },
+        {
+          "label": "Office address",
+          "value": "Freight FonWarding & Customs Clearance.Ofice 1204, Jebel Ali Free Zone, Dubai, UAE-TRN 100447188200003.+971 4 881 4471",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Document type",
+          "value": "QUOTATION",
+          "block_ids": [
+            "b3"
+          ]
+        },
+        {
+          "label": "Contact",
+          "value": "Omar Haddad, Logistics coordinator",
+          "block_ids": [
+            "b5"
+          ]
+        },
+        {
+          "label": "Validity",
+          "value": "2026-10-21",
+          "block_ids": [
+            "b6"
+          ]
+        },
+        {
+          "label": "Mode / equipment",
+          "value": "FCL·2×22G1",
+          "block_ids": [
+            "b12"
+          ]
+        },
+        {
+          "label": "Estimated gross weight",
+          "value": "44,200.00 kg",
+          "block_ids": [
+            "b18"
+          ]
+        },
+        {
+          "label": "Transit time",
+          "value": "3 days",
+          "block_ids": [
+            "b20"
+          ]
+        },
+        {
+          "label": "Terms note",
+          "value": "Excludes duties, taxes, demurrage, detention and any charge arising from incorrect or late documentation.",
+          "block_ids": [
+            "b50"
+          ]
+        },
+        {
+          "label": "Footer",
+          "value": "Gulf Line Shipping LLC-Quotation QT-4476·subject to space and equipment availability",
+          "block_ids": [
+            "b51"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 4807,
+      "outputTokens": 1569
+    }
+  }
+}

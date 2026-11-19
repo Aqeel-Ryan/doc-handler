@@ -1,0 +1,27 @@
+{
+  "label": "vision customs_declaration",
+  "recordedAt": "2026-11-19T13:35:27.222Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "parties.consignee_name": "Hajar Ceramics Trading LLC",
+      "cargo.hs_codes": [
+        "6907.21.00.00.00"
+      ],
+      "cargo.package_count": "40 Pallets",
+      "cargo.gross_weight_kg": "44,200.00 kg",
+      "cargo.containers": [
+        "CMAU4476010",
+        "TCLU8029478"
+      ]
+    },
+    "meta": {
+      "provider": "anthropic-vision",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "vision-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 3073,
+      "outputTokens": 119
+    }
+  }
+}
