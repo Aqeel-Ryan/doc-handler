@@ -16,6 +16,10 @@ const SUBJECTS = {
   ar: { take: 'طلب عرض سعر لشحن حاويتين', handPerson: 'أين الحاوية MSKU1234565؟', handTeam: 'طلب حجز من جبل علي إلى حمد', handBack: 'إشعار مسبق للشحنة MRS-4471', closeHandled: 'مستندات الشحنة MRS-4448', closeNotShipment: 'نشرتنا الشهرية', closeDuplicate: 'نرجو الأسعار (أُرسلت مرتين)', closeNotMarsa: 'هل يمكنكم إفادتنا عن الرسوم الجمركية لهدية؟' },
 } as const;
 
+const INTENT: Record<(typeof JOURNEYS)[number], string> = { take: 'rate_request', handPerson: 'status_enquiry', handTeam: 'booking_request', handBack: 'pre_alert', closeHandled: 'document_delivery', closeNotShipment: 'not_shipment', closeDuplicate: 'rate_request', closeNotMarsa: 'status_enquiry' };
+const LABEL: Record<string, string> = { rate_request: 'Rate request', status_enquiry: 'Status enquiry', booking_request: 'Booking request', pre_alert: 'Pre-alert', document_delivery: 'Documents sent', not_shipment: 'Not about a shipment' };
+const ROUTE: Record<string, string | null> = { rate_request: 'sales', status_enquiry: 'sales', booking_request: 'sales', pre_alert: 'operations', document_delivery: 'operations', not_shipment: null };
+
 async function main() {
   const db = createPool();
   await seedReferenceTables();
@@ -38,10 +42,10 @@ async function main() {
         // The hand-back journey starts with Kim, who was handed it by the Owner; the take journey starts with Kim (the Owner takes it from her); the rest start with the Owner.
         const own = j === 'handBack' || j === 'take' ? kim.id : owner.id;
         const r = await t.query(
-          `INSERT INTO inbound_triage (tenant_id, kind, mail_hash, reason, subject, from_addr, assignee_user_id, handed_from_user_id, intent, priority, owner_set_at)
-           VALUES (app_current_tenant(), 'unreadable', $1, 'e2e', $2, $3, $4, $5, $6, 'normal', now()) RETURNING id`,
+          `INSERT INTO inbound_triage (tenant_id, kind, mail_hash, reason, subject, from_addr, assignee_user_id, handed_from_user_id, intent, priority, owner_set_at, summary, route_function)
+           VALUES (app_current_tenant(), 'inbox', $1, 'e2e', $2, $3, $4, $5, $6, 'normal', now(), $7, $8) RETURNING id`,
           [randomUUID().replace(/-/g, '') + randomUUID().replace(/-/g, '').slice(0, 32), SUBJECTS[lang][j], `customer.${lang}@client.example`, own, j === 'handBack' ? owner.id : null,
-            { take: 'rate_request', handPerson: 'status_enquiry', handTeam: 'booking_request', handBack: 'pre_alert', closeHandled: 'document_delivery', closeNotShipment: 'not_shipment', closeDuplicate: 'rate_request', closeNotMarsa: 'status_enquiry' }[j]]);
+            INTENT[j], `${LABEL[INTENT[j]]}: ${SUBJECTS[lang][j]}`, ROUTE[INTENT[j]] ?? null]);
         items[lang]![j] = r.rows[0].id as string;
         await t.query(`INSERT INTO inbox_item_event (tenant_id, item_id, kind, by_actor) VALUES (app_current_tenant(), $1, 'created', 'system:e2e')`, [r.rows[0].id]);
       }

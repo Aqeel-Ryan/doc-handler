@@ -4,7 +4,7 @@ import { attachmentsToText } from '@marsa/platform';
 import { replyDetector, trustedAuthentication, type MailboxRow, type ParsedMail, type SyncHooks } from '@marsa/mail';
 import { queries, type Deps } from '@marsa/module-consistency';
 import { lookupTariffLine } from '@marsa/module-requirements';
-import { compareDueJobs, escalateLateRequests, accountsTick, customsTick, handleInboundMail, operationsTick, tariffInfoOf, transportTick, type inbox, type JsonReader } from '@marsa/module-workflow';
+import { chaseTick, compareDueJobs, escalateLateRequests, accountsTick, customsTick, handleInboundMail, operationsTick, tariffInfoOf, transportTick, type inbox, type JsonReader } from '@marsa/module-workflow';
 
 /**
  * The Sales automation in the worker. Two things, neither of which can send a message:
@@ -69,6 +69,15 @@ export async function compareDueEverywhere(deps: Deps, now = new Date()): Promis
   let n = 0;
   for (const t of tenants) n += (await compareDueJobs(deps.db, t, now)).length;
   return n;
+}
+
+/** One pass over every company: messages we sent that nobody has answered are chased (a draft for a person), then escalated. */
+export async function chaseEverywhere(deps: Deps, now = new Date()): Promise<string[]> {
+  const out: string[] = [];
+  for (const t of await entitledTenants(deps, 'quotes')) {
+    try { out.push(...(await withTenant(deps.db, t, (tx) => chaseTick(tx, now)))); } catch (e) { out.push(`could not check unanswered messages for a company: ${(e as Error).message}`); }
+  }
+  return out;
 }
 
 /**

@@ -2,9 +2,10 @@ import { createHash } from 'node:crypto';
 import { withTenant, type Db } from '@marsa/db';
 import { getPolicies } from '@marsa/access';
 import { dbEntitlements } from '@marsa/kernel';
-import { sortMail, type Sorted } from '../inbox/intent.ts';
+import { INTENT_LABEL, sortMail, type Intent, type Sorted } from '../inbox/intent.ts';
 import { logShadow, type MailSorter } from '../inbox/shadow.ts';
 import { startItem } from '../inbox/items.ts';
+import { anyFacts, extractFacts, ROUTE, summaryOf } from '../inbox/facts.ts';
 import { addEvent, createJob, jobRow, WorkflowError, type Actor, type JobRow } from '../jobs.ts';
 import { closeHaulage, TRANSPORT_AUTOMATION } from '../transport.ts';
 import { acceptCustomerQuote, readReply, rejectCustomerQuote, type Reply } from './customer.ts';
@@ -97,6 +98,9 @@ export async function mayOpenJobs(tx: Tx): Promise<boolean> {
   return (await e.has('quotes')) || (await e.has('bookings'));
 }
 
+/** The kinds of mail that are about a shipment and that the Sales flow does not act on itself: when it sets one aside it is still shown to a person. (A request for a price or a booking that Sales judged not to be one stays set aside: that is Sales' own call.) */
+const ITEM_INTENTS = new Set<Intent>(['pre_alert', 'booking_confirmation', 'bl_instruction', 'status_enquiry', 'complaint', 'document_delivery']);
+
 /** Staff on these addresses are not "our own domain": everyone uses them. */
 const WEBMAIL = new Set(['gmail.com', 'googlemail.com', 'outlook.com', 'hotmail.com', 'live.com', 'yahoo.com', 'icloud.com', 'me.com', 'proton.me', 'protonmail.com', 'aol.com']);
 
@@ -132,6 +136,26 @@ export async function handleInboundMail(db: Db, tenantId: string, mail: MailText
       return { kind: 'triage', triageId: id, why } as InboundOutcome;
     });
   }
+  // Sort it first (rules; a model beside them in shadow mode), because a mail the Sales flow does not act on is still an Inbox item when it is about a shipment.
+  const facts = { from: mail.from?.toLowerCase() ?? null, subject: mail.subject, body: mail.body, attachmentNames: mail.attachmentNames };
+  const sortedAs = await withTenant(db, tenantId, async (tx) => {
+    const policy = await getPolicies(tx);
+    const staff = (await tx.query(`SELECT DISTINCT split_part(lower(email), '@', 2) AS d FROM app_user WHERE status = 'active'`)).rows.map((r) => r.d as string).filter((d) => d && !WEBMAIL.has(d));
+    const rules: Sorted = sortMail({ ...facts, internalDomains: staff });
+    let ai: Awaited<ReturnType<MailSorter>> = null;
+    if (policy.ai_sorting_mode !== 'off' && ctx.sorter) ai = await ctx.sorter(facts).catch(() => null);
+    // 'active' is the owner's switch: only then does the model's kind replace the rules'. Shadow and off never change anything.
+    const useAi = policy.ai_sorting_mode === 'active' && !!ai;
+    return { policy, rules, ai, intent: useAi ? ai!.intent : rules.intent, priority: useAi ? ai!.priority : rules.priority };
+  });
+  const { policy, rules, ai, intent, priority } = sortedAs;
+  // A shipment-kind mail the Sales flow set aside as "not for this flow" (an Operations mailbox, a pre-alert from an agent, a status question) is NOT dropped:
+  // it becomes an item for a person, who hands it to the right team. Our own sent mail, mail with no sender and mail already handled stay out.
+  if (outcome.kind === 'ignored' && ITEM_INTENTS.has(intent) && !/^(already handled|sent from our own mailbox|the mail has no sender)/.test(outcome.reason)) {
+    const why = `Sorted as ${INTENT_LABEL[intent].toLowerCase()}; the Sales flow did not act on it (${outcome.reason.slice(0, 160)}). A person decides.`;
+    const id = await withTenant(db, tenantId, (tx) => createTriage(tx, { kind: 'inbox', mailHash: hash, from: mail.from?.toLowerCase() ?? null, subject: mail.subject, receivedAt: mail.date, reason: why }));
+    if (id) outcome = { kind: 'triage', triageId: id, why };
+  }
   // A mail put in front of a person is kept with WHERE it lives (its Message-ID, mailbox and the provider's id), never its text, so "Show mail" and
   // "Merge" fetch it directly later, however old, instead of searching the mailbox for it.
   if (outcome.kind === 'triage' && outcome.triageId && (mail.messageId || mail.origin)) {
@@ -139,25 +163,24 @@ export async function handleInboundMail(db: Db, tenantId: string, mail: MailText
     await withTenant(db, tenantId, (tx) => tx.query(`UPDATE inbound_triage SET data = data || $2::jsonb WHERE id = $1`, [outcome.triageId, JSON.stringify(where)]));
   }
   const l = ledgerOf(outcome);
-  // Sort it (rules first), keep what the company policy allows of its text, give an item its one owner, and let a model sort it in shadow mode.
-  const facts = { from: mail.from?.toLowerCase() ?? null, subject: mail.subject, body: mail.body, attachmentNames: mail.attachmentNames };
   await withTenant(db, tenantId, async (tx) => {
-    const policy = await getPolicies(tx);
-    const staff = (await tx.query(`SELECT DISTINCT split_part(lower(email), '@', 2) AS d FROM app_user WHERE status = 'active'`)).rows.map((r) => r.d as string).filter((d) => d && !WEBMAIL.has(d));
-    const sorted: Sorted = sortMail({ ...facts, internalDomains: staff });
-    let ai: Awaited<ReturnType<MailSorter>> = null;
-    if (policy.ai_sorting_mode !== 'off' && ctx.sorter) ai = await ctx.sorter(facts).catch(() => null);
-    // 'active' is the owner's switch: only then does the model's kind replace the rules'. Shadow and off never change anything.
-    const intent = policy.ai_sorting_mode === 'active' && ai ? ai.intent : sorted.intent;
-    const priority = policy.ai_sorting_mode === 'active' && ai ? ai.priority : sorted.priority;
     await tx.query(
       `INSERT INTO inbound_mail (tenant_id, mail_hash, from_addr, subject, received_at, mailbox, outcome, reason, job_id, intent, priority) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT DO NOTHING`,
       [hash, mail.from?.toLowerCase() ?? null, mail.subject.slice(0, 300), mail.date, ctx.mailbox.address.toLowerCase(), l.outcome, l.reason, l.jobId, intent, priority]);
-    if (ai) await logShadow(tx, hash, sorted, ai);
+    if (ai) await logShadow(tx, hash, rules, ai);
+    // What the NEW text says (the quoted history is left out, so an old thread's numbers are not read as this mail's).
+    const read = extractFacts(`${mail.subject}\n${freshOf(mail).body}`, ctx.now);
+    const summary = summaryOf(intent, read, mail.subject);
+    if (outcome.kind === 'linked' && (intent === 'pre_alert' || intent === 'booking_confirmation') && anyFacts(read)) {
+      // A pre-alert or booking confirmation on a job we hold: it goes on the job's timeline with what it says, for Operations to see. Nothing is changed on the job by it.
+      await tx.query(
+        `INSERT INTO job_event (tenant_id, job_id, department, kind, summary, data, actor) VALUES (app_current_tenant(), $1, 'operations', $2, $3, $4, 'system:inbox')`,
+        [outcome.jobId, intent, summary, JSON.stringify({ facts: read, from: mail.from?.toLowerCase() ?? null, subject: mail.subject.slice(0, 200) })]);
+    }
     if (outcome.kind === 'triage' && outcome.triageId) {
       // The text of an item's mail is kept only as the policy says, and never for mail that is not about a shipment.
       const body = policy.mail_body_storage === 'items_only' && intent !== 'not_shipment' ? mail.body.slice(0, 20000) : null;
-      await startItem(tx, outcome.triageId, { mailboxUserId: ctx.mailbox.userId, mailboxId: mail.origin?.mailboxId ?? null, intent, priority, body });
+      await startItem(tx, outcome.triageId, { mailboxUserId: ctx.mailbox.userId, mailboxId: mail.origin?.mailboxId ?? null, intent, priority, body, summary, facts: anyFacts(read) ? read : null, route: ROUTE[intent] });
     }
   });
   return outcome;

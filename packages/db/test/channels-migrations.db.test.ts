@@ -54,9 +54,11 @@ it('the kept tables are all still there', async () => {
   for (const t of ['person_channel', 'channel_registry', 'channel_link_token', 'channel_message', 'chat_intake', 'channel_seen']) expect(await exists(t), t).toBe(true);
 });
 
-it('0062 and 0063 roll back and apply again (0063 only adds; the rollback removes what it added)', async () => {
+it('0062 to 0067 roll back and apply again, newest first (each rollback assumes the later ones are already undone)', async () => {
+  const later = ['0067_chase', '0066_inbox_item_kind', '0065_inbox_summary_chase', '0064_inbox_visibility'];
   await c.query('BEGIN');
   try {
+    for (const m of later) await c.query(read(`rollback/${m}.down.sql`));
     await c.query(read('rollback/0063_inbox_items.down.sql'));
     expect(await exists('inbox_item_event')).toBe(false);
     expect(await exists('mail_sort_shadow')).toBe(false);
@@ -66,8 +68,10 @@ it('0062 and 0063 roll back and apply again (0063 only adds; the rollback remove
     expect(await exists('extraction_example')).toBe(false);
     await c.query(read('migrations/0062_evidence.sql'));
     await c.query(read('migrations/0063_inbox_items.sql'));
+    for (const m of [...later].reverse()) await c.query(read(`migrations/${m}.sql`));
     expect(await exists('inbox_item_event')).toBe(true);
     expect(await hasCol('inbound_triage', 'body_text')).toBe(true);
+    expect(await hasCol('job_message', 'chase_of')).toBe(true);
   } finally {
     await c.query('ROLLBACK');
   }

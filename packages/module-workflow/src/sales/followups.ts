@@ -354,7 +354,49 @@ const FOR_CUSTOMER: Record<string, string> = {
   charges: 'Your cargo is delivered and we are preparing the invoice.', invoiced: 'The invoice has been issued.', payment_pending: 'The invoice has been issued and we are waiting for payment.', paid: 'The shipment is complete.',
 };
 
-export function statusMessage(job: JobRow, company: string): { subject: string; body: string } {
+/** What we hold about the shipment's journey, for the answer to "where is it?": only what is there, with how recent it is and where it came from. */
+export interface LiveStatus { legs: Array<{ vessel: string | null; voyage: string | null; from: string | null; to: string | null; departure: string | null; departureMoved: boolean; arrival: string | null; arrivalMoved: boolean }>; updatedAt: string | null; source: string | null; booking: string | null; bl: string | null }
+
+export async function liveStatus(tx: Tx, job: Pick<JobRow, 'shipment_id'>): Promise<LiveStatus | null> {
+  if (!job.shipment_id) return null;
+  const s = (await tx.query(`SELECT booking_no, bl_no FROM shipment WHERE id = $1`, [job.shipment_id])).rows[0];
+  const legs = (await tx.query(`SELECT * FROM shipment_leg WHERE shipment_id = $1 ORDER BY sequence`, [job.shipment_id])).rows;
+  if (!s || !legs.length) return null;
+  const day = (d: Date | null) => (d ? new Date(d).toISOString().slice(0, 10) : null);
+  const stamp = legs.map((l) => l.last_update_at).filter(Boolean).sort().at(-1) ?? null;
+  return {
+    legs: legs.map((l) => ({
+      vessel: l.vessel, voyage: l.voyage, from: l.load_port, to: l.discharge_port, departure: day(l.latest_departure ?? l.scheduled_departure), arrival: day(l.latest_arrival ?? l.scheduled_arrival),
+      departureMoved: !!l.latest_departure && !!l.scheduled_departure && day(l.latest_departure) !== day(l.scheduled_departure),
+      arrivalMoved: !!l.latest_arrival && !!l.scheduled_arrival && day(l.latest_arrival) !== day(l.scheduled_arrival),
+    })),
+    updatedAt: stamp ? day(stamp) : null, source: legs.find((l) => l.update_source)?.update_source ?? null, booking: s.booking_no, bl: s.bl_no,
+  };
+}
+
+const longDay = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+const SOURCE_WORDS: Record<string, string> = { aisstream: 'live vessel tracking', carrier_email: "the carrier's email", manual: 'our own update', documents: 'the shipping documents' };
+
+/** The lines of the answer that come from live data. Empty when nothing is held: the answer then says only where the job stands, and nothing is made up. */
+export function liveStatusLines(live: LiveStatus | null, today: Date): string[] {
+  if (!live) return [];
+  const out = ['What we hold about the journey:'];
+  for (const l of live.legs) {
+    const ship = [l.vessel, l.voyage].filter(Boolean).join(' ');
+    const route = l.from && l.to ? `${l.from} to ${l.to}` : l.to ? `to ${l.to}` : '';
+    const parts: string[] = [];
+    if (l.departure) parts.push(`${l.departure <= today.toISOString().slice(0, 10) ? 'sailed' : 'sails'} ${longDay(l.departure)}${l.departureMoved ? ' (changed from the first schedule)' : ''}`);
+    if (l.arrival) parts.push(`${l.arrival <= today.toISOString().slice(0, 10) ? 'arrived' : 'expected to arrive'} ${longDay(l.arrival)}${l.arrivalMoved ? ' (changed from the first schedule)' : ''}`);
+    const head = [ship, route].filter(Boolean).join(', ');
+    if (head || parts.length) out.push(`- ${[head, parts.join('; ')].filter(Boolean).join(': ')}`);
+  }
+  if (live.bl) out.push(`- Bill of lading ${live.bl}`); else if (live.booking) out.push(`- Booking ${live.booking}`);
+  if (out.length === 1) return [];
+  if (live.updatedAt) out.push(`(Last updated ${longDay(live.updatedAt)}${live.source ? `, from ${SOURCE_WORDS[live.source] ?? live.source}` : ''}. Dates can still move.)`);
+  return out;
+}
+
+export function statusMessage(job: JobRow, company: string, live: LiveStatus | null = null, today = new Date()): { subject: string; body: string } {
   const where = FOR_CUSTOMER[job.stage] ?? (STAGES[job.current_department]?.find((s) => s.key === job.stage)?.label ?? 'being handled');
   return {
     subject: `[${job.reference}] Update on your shipment`,
@@ -362,6 +404,7 @@ export function statusMessage(job: JobRow, company: string): { subject: string; 
       `Dear ${job.customer_name ?? 'Sir/Madam'},`, '',
       `Thank you for your message about ${job.reference} (${place(job.origin_country, job.origin_port)} → ${place(job.destination_country, job.destination_port)}).`, '',
       `Where it stands: ${where}`, '',
+      ...(liveStatusLines(live, today).length ? [...liveStatusLines(live, today), ''] : []),
       'We will write again at the next step. If you need anything sooner, just reply to this email.', '',
       'Best regards,', company,
     ].join('\n'),
@@ -370,7 +413,7 @@ export function statusMessage(job: JobRow, company: string): { subject: string; 
 
 /** A drafted answer to "where is my shipment?". One open draft per job; a person reviews it and sends it. */
 export async function draftStatusReply(tx: Tx, job: JobRow): Promise<boolean> {
-  const m = statusMessage(job, await companyName(tx));
+  const m = statusMessage(job, await companyName(tx), await liveStatus(tx, job));
   const r = await tx.query(
     `INSERT INTO job_message (tenant_id, job_id, kind, to_addrs, subject, body, created_by) VALUES (app_current_tenant(), $1, 'status_update', $2, $3, $4, $5) ON CONFLICT DO NOTHING`,
     [job.id, job.customer_email ? [job.customer_email] : [], m.subject, m.body, AUTOMATION.label]);

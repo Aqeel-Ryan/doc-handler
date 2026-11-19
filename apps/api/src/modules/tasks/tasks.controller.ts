@@ -111,11 +111,11 @@ export async function loadTasks(deps: Deps, req: AuthedRequest) {
     }
     if (modules.includes('inbox')) {
       for (const m of (await tx.query(
-        `SELECT t.id, t.kind, t.from_addr, t.subject, t.reason, t.created_at, t.assignee_user_id AS assignee, (SELECT mb.user_id FROM mailbox mb WHERE mb.id::text = t.data->>'mailbox_id') AS mailbox_user
+        `SELECT t.id, t.kind, t.summary, t.from_addr, t.subject, t.reason, t.created_at, t.assignee_user_id AS assignee, (SELECT mb.user_id FROM mailbox mb WHERE mb.id::text = t.data->>'mailbox_id') AS mailbox_user
          FROM inbound_triage t WHERE t.status = 'open'`)).rows) {
         items.push({ id: `triage:${m.id}`, source: 'triage', module: 'inbox', tab: 'needs_you', reference: m.subject ?? 'Mail', client: m.from_addr,
-          title: m.kind === 'unreadable' ? 'Read this mail yourself' : m.kind === 'forwarded' ? 'Check a forwarded mail' : 'New request or a change to one', explanation: String(m.reason).slice(0, 240),
-          route: null, owner: ownerOf(m.assignee, m.mailbox_user), since: new Date(m.created_at).toISOString(), deadline: null, href: '/jobs' });
+          title: m.kind === 'inbox' ? String(m.summary ?? 'Mail for a person') : m.kind === 'unreadable' ? 'Read this mail yourself' : m.kind === 'forwarded' ? 'Check a forwarded mail' : 'New request or a change to one', explanation: String(m.reason).slice(0, 240),
+          route: null, owner: ownerOf(m.assignee, m.mailbox_user), since: new Date(m.created_at).toISOString(), deadline: null, href: m.kind === 'inbox' ? '/inbox' : '/jobs' });
       }
     }
     const jobModules = depts.filter((d) => modules.includes(DEPT_MODULE[d]!));

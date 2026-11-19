@@ -32,3 +32,4 @@ export * from './sales/quote-charges.ts';
 export * from './sales/tariff.ts';
 export * from './sales/quote-model.ts';
 export * as inbox from './inbox/index.ts';
+export * from './sales/chase.ts';

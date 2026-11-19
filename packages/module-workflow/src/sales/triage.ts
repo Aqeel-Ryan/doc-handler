@@ -8,7 +8,7 @@ import { AUTOMATION } from './sourcing.ts';
  * Mail the automation could not safely act on, put in front of a person instead of being dropped. A person decides; nothing is guessed.
  * It holds what was UNDERSTOOD (fields), never the text of the mail: a person finds the mail itself in the mailbox by sender, subject and date.
  */
-export type TriageKind = 'unreadable' | 'forwarded' | 'new_or_change';
+export type TriageKind = 'unreadable' | 'forwarded' | 'new_or_change' | 'inbox';
 export interface TriageRow {
   id: string; kind: TriageKind; status: 'open' | 'resolved' | 'dismissed'; from_addr: string | null; subject: string | null; received_at: string | null; reason: string;
   job_id: string | null; job_reference: string | null; data: Record<string, unknown>; created_at: string;
@@ -30,7 +30,7 @@ export async function listTriage(tx: Tx, actor: Actor): Promise<TriageRow[]> {
   if (!mayTriage(actor)) return [];
   return (await tx.query(
     `SELECT t.id, t.kind, t.status, t.from_addr, t.subject, t.received_at, t.reason, t.job_id, j.reference AS job_reference, t.data, t.created_at
-     FROM inbound_triage t LEFT JOIN job j ON j.tenant_id = t.tenant_id AND j.id = t.job_id WHERE t.status = 'open' ORDER BY t.created_at DESC LIMIT 100`)).rows;
+     FROM inbound_triage t LEFT JOIN job j ON j.tenant_id = t.tenant_id AND j.id = t.job_id WHERE t.status = 'open' AND t.kind <> 'inbox' ORDER BY t.created_at DESC LIMIT 100`)).rows; // 'inbox' items have their own screen (/inbox)
 }
 
 export async function loadOpenTriage(tx: Tx, actor: Actor, id: string): Promise<TriageRow & { mail_hash: string }> {

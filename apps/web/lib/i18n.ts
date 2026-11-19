@@ -100,6 +100,7 @@ const en = {
   ev_no_place: 'No place on the page was recorded.',
   ev_no_text: 'No surrounding text was kept for this value.',
   ev_boxes: 'Draw a box around everything MARSA read on this page',
+  ib_suggested: 'Suggested for {team}',
 };
 const ar: typeof en = {
   today: 'اليوم', shipments: 'الشحنات', settings: 'الإعدادات', review: 'المراجعة', language: 'English',
@@ -201,6 +202,7 @@ const ar: typeof en = {
   ev_no_place: 'لم يُسجَّل موضع على الصفحة.',
   ev_no_text: 'لم يُحتفظ بنص محيط لهذه القيمة.',
   ev_boxes: 'ارسم مربعاً حول كل ما قرأه مارسا في هذه الصفحة',
+  ib_suggested: 'مقترح لفريق {team}',
 };
 export const dict = { en, ar };
 export type Dict = typeof en;

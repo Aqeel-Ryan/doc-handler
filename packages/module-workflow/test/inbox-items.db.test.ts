@@ -191,3 +191,40 @@ describe('shadow sorting by a model', () => {
     expect(await ledger('failing sorter')).toEqual({ intent: 'rate_request', priority: 'normal' });
   });
 });
+
+describe('summary, facts and routing on an item; pre-alerts', () => {
+  const PRE = 'Dear team, pre-alert for container MSKU1234565, vessel MSC AURORA FA441W, ETD Busan 12 Dec, ETA Hamad 29 Dec. BL copy to follow.';
+  it('an item carries a one-line summary, the facts read from its new text, and the function it is suggested for', async () => {
+    const out = await inbound(mail({ subject: 'Pre-alert: MSKU1234565', body: `${PRE}\n\nOn Mon, 9 Nov 2026 Someone wrote:\n> older mail about container TGHU6204415 on MAERSK KOWLOON 441W`, from: 'agent@busan-agent.example' }));
+    expect(out.kind).toBe('triage');
+    const id = (out as { triageId: string }).triageId;
+    const r = await tx(async (t) => (await t.query(`SELECT summary, facts, route_function FROM inbound_triage WHERE id = $1`, [id])).rows[0]);
+    expect(r.summary).toBe('Pre-alert: MSKU1234565, on MSC AURORA FA441W, sails 12 Dec, ETA 29 Dec');
+    expect(r.facts).toMatchObject({ containers: ['MSKU1234565'], vessel: 'MSC AURORA', voyage: 'FA441W', etd: '2026-12-12', eta: '2026-12-29' });
+    expect(JSON.stringify(r.facts)).not.toContain('TGHU6204415'); // the quoted history is not read as this mail's
+    expect(r.route_function).toBe('operations');
+  });
+  it('the item shows the team suggested for it, when the company has one with that function', async () => {
+    const id = await itemOf(mail({ subject: 'Pre-alert: MSKU2345675 on MSC AURORA FA441W', body: PRE, from: 'agent2@busan-agent.example' }));
+    const team = (await get(id))!.suggested_team!;
+    expect(team).toBeTruthy();
+    expect(await tx(async (t) => (await t.query(`SELECT 'operations' = ANY(functions) AS ok FROM company_department WHERE id = $1`, [team.id])).rows[0].ok)).toBe(true);
+    expect((await get(id))!.summary).toMatch(/^Pre-alert:/);
+  });
+});
+
+describe('a pre-alert on a job we hold goes on its timeline', () => {
+  it('records what it says for Operations; the job itself is not changed by it', async () => {
+    const enq = await inbound(mail({ subject: 'Rate request', body: 'Please quote LCL from Busan to Hamad port, 12 cbm. Cargo: auto parts.', from: 'buyer@prealert-customer.example', fromName: 'Buyer' }));
+    expect(enq.kind).toBe('enquiry');
+    const { jobId, reference } = enq as { jobId: string; reference: string };
+    const before = await tx(async (t) => (await t.query(`SELECT stage, origin_port, destination_port FROM job WHERE id = $1`, [jobId])).rows[0]);
+    await inbound(mail({ subject: `Re: [${reference}] Pre-alert`, from: 'buyer@prealert-customer.example', fromName: 'Buyer', body: `Pre-alert for ${reference}: container MSKU1234565, vessel MSC AURORA FA441W, ETD Busan 12 Dec, ETA Hamad 29 Dec.` }));
+    const ev = await tx(async (t) => (await t.query(`SELECT kind, summary, data, department, actor FROM job_event WHERE job_id = $1 AND kind = 'pre_alert'`, [jobId])).rows);
+    expect(ev).toHaveLength(1);
+    expect(ev[0]).toMatchObject({ department: 'operations', actor: 'system:inbox' });
+    expect(ev[0].summary).toMatch(/^Pre-alert: .*MSKU1234565.*MSC AURORA FA441W.*ETA 29 Dec/);
+    expect(ev[0].data.facts).toMatchObject({ vessel: 'MSC AURORA', eta: '2026-12-29' });
+    expect(await tx(async (t) => (await t.query(`SELECT stage, origin_port, destination_port FROM job WHERE id = $1`, [jobId])).rows[0])).toEqual(before);
+  });
+});

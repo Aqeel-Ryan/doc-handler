@@ -25,14 +25,15 @@ export interface InboxItem {
   id: string; status: 'open' | 'resolved' | 'dismissed'; from_addr: string | null; subject: string | null; received_at: string | null; reason: string; intent: string | null; priority: string | null;
   owner: { user_id: string; name: string } | null; handed_from: { user_id: string; name: string } | null; job_id: string | null; created_at: string; has_body: boolean;
   closed_reason: string | null; closed_category: string | null;
+  summary: string | null; facts: Record<string, unknown> | null; suggested_team: { id: string; name: string } | null;
 }
 
 const NAME = `(SELECT display_name FROM app_user u WHERE u.id = %s)`;
-const sel = `t.id, t.status, t.from_addr, t.subject, t.received_at, t.reason, t.intent, t.priority, t.job_id, t.created_at, t.closed_reason, t.closed_category, (t.body_text IS NOT NULL) AS has_body,
+const sel = `t.summary, t.facts, (SELECT json_build_object('id', d.id, 'name', d.name) FROM company_department d WHERE t.route_function IS NOT NULL AND t.route_function <> 'manager' AND t.route_function = ANY(d.functions) ORDER BY d.position, d.name LIMIT 1) AS suggested_team, t.id, t.status, t.from_addr, t.subject, t.received_at, t.reason, t.intent, t.priority, t.job_id, t.created_at, t.closed_reason, t.closed_category, (t.body_text IS NOT NULL) AS has_body,
   t.assignee_user_id, ${NAME.replace('%s', 't.assignee_user_id')} AS owner_name, t.handed_from_user_id, ${NAME.replace('%s', 't.handed_from_user_id')} AS handed_name`;
 const view = (r: any): InboxItem => ({
   id: r.id, status: r.status, from_addr: r.from_addr, subject: r.subject, received_at: r.received_at, reason: r.reason, intent: r.intent, priority: r.priority, job_id: r.job_id, created_at: r.created_at,
-  has_body: r.has_body, closed_reason: r.closed_reason, closed_category: r.closed_category,
+  has_body: r.has_body, closed_reason: r.closed_reason, closed_category: r.closed_category, summary: r.summary, facts: r.facts ?? null, suggested_team: r.suggested_team ?? null,
   owner: r.assignee_user_id ? { user_id: r.assignee_user_id, name: r.owner_name } : null,
   handed_from: r.handed_from_user_id ? { user_id: r.handed_from_user_id, name: r.handed_name } : null,
 });
@@ -73,13 +74,14 @@ const clean = (s: string | null | undefined) => { const t = (s ?? '').trim(); re
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** The one owner an item starts with: the owner of the mailbox it came in, else the oldest active Owner. Called once, when the item is made. */
-export async function startItem(tx: Tx, id: string, o: { mailboxUserId?: string | null; mailboxId?: string | null; intent?: string | null; priority?: string | null; body?: string | null }): Promise<void> {
+export async function startItem(tx: Tx, id: string, o: { mailboxUserId?: string | null; mailboxId?: string | null; intent?: string | null; priority?: string | null; body?: string | null; summary?: string | null; facts?: unknown; route?: string | null }): Promise<void> {
   const owner = (await tx.query(
     `SELECT COALESCE(
        (SELECT u.id FROM app_user u WHERE $2::uuid IS NOT NULL AND u.id = $2::uuid AND u.status = 'active'),
        (SELECT mb.user_id FROM mailbox mb JOIN app_user u ON u.id = mb.user_id AND u.status = 'active' WHERE $1::text IS NOT NULL AND mb.id::text = $1),
        (SELECT u.id FROM app_user u WHERE u.role = 'owner' AND u.status = 'active' ORDER BY u.created_at LIMIT 1)) AS id`, [o.mailboxId ?? null, UUID.test(o.mailboxUserId ?? '') ? o.mailboxUserId : null])).rows[0]?.id as string | undefined;
-  await tx.query(`UPDATE inbound_triage SET assignee_user_id = $2, owner_set_at = now(), intent = $3, priority = $4, body_text = $5 WHERE id = $1`, [id, owner ?? null, o.intent ?? null, o.priority ?? null, o.body ?? null]);
+  await tx.query(`UPDATE inbound_triage SET assignee_user_id = $2, owner_set_at = now(), intent = $3, priority = $4, body_text = $5, summary = $6, facts = $7, route_function = $8 WHERE id = $1`,
+    [id, owner ?? null, o.intent ?? null, o.priority ?? null, o.body ?? null, o.summary ?? null, o.facts ? JSON.stringify(o.facts) : null, o.route ?? null]);
   await event(tx, id, 'created', 'system:inbox', owner ?? null, null, { intent: o.intent ?? null, priority: o.priority ?? null });
 }
 

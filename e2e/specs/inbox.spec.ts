@@ -66,8 +66,10 @@ test('hand over to a person, with a note: they own it, they are told, and they c
 test('hand over to a team: it goes to a member of the team, not to the person handing it over', async ({ page }, info) => {
   const l = lang(info), s = state(), id = s.items[l].handTeam!;
   await goInbox(page, l);
+  await expect(row(page, id).getByTestId('item-summary')).toContainText(s.subjects[l].handTeam!);
+  await expect(row(page, id).getByTestId('item-suggested')).toContainText('Sales desk'); // the team suggested for a booking request
   await row(page, id).getByTestId('hand-over').click();
-  await row(page, id).locator('select[name=hand-to]').selectOption(`team:${s.teamId}`);
+  await expect(row(page, id).locator('select[name=hand-to]')).toHaveValue(`team:${s.teamId}`); // and it is already chosen
   await row(page, id).getByTestId('confirm-hand-over').click();
   await expect(async () => {
     const owner = (await item(page, id)).item.owner?.name;

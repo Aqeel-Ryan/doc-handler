@@ -7,6 +7,7 @@ import { Card, IconDisc } from '@/components/ui';
 export interface InboxRow {
   id: string; status: string; from_addr: string | null; subject: string | null; reason: string; intent: string | null; priority: string | null;
   owner: { user_id: string; name: string } | null; handed_from: { user_id: string; name: string } | null; created_at: string; has_body: boolean; closed_reason: string | null; closed_category: string | null;
+  summary: string | null; suggested_team: { id: string; name: string } | null;
 }
 export interface Person { id: string; display_name: string; company_department_id: string | null; department_name: string | null }
 
@@ -48,6 +49,8 @@ export function InboxList({ items, people, meId, meRole, closed, t }: { items: I
               <IconDisc tone={i.priority === 'urgent' ? 'need' : 'neutral'} icon="mail" />
               <div>
                 <b>{i.subject ?? t.ib_no_subject}</b>
+                {i.summary && <p data-testid="item-summary" dir="auto">{i.summary}</p>}
+                {i.suggested_team && !closed && <p className="small muted" data-testid="item-suggested">{t.ib_suggested.replace('{team}', i.suggested_team.name)}</p>}
                 <p data-testid="item-line">
                   {i.from_addr ?? t.ib_unknown_sender} · {i.intent ? t[`ic_${i.intent}`] ?? i.intent : t.ib_unsorted}{i.priority === 'urgent' && <strong> · {t.ib_urgent}</strong>} · {t.ib_owner}: <span data-testid="item-owner">{i.owner?.name ?? t.ib_nobody}</span>
                   {i.handed_from && !closed ? ` (${t.ib_from.replace('{name}', i.handed_from.name)})` : ''}
@@ -74,7 +77,7 @@ export function InboxList({ items, people, meId, meRole, closed, t }: { items: I
               {!closed && (
                 <span className="actions">
                   {!mine && <button className="button" data-testid="take" disabled={busy === i.id} onClick={() => run(i.id, 'take')}>{t.ib_take}</button>}
-                  {canAct && <button className="button" data-testid="hand-over" onClick={() => setOpen({ id: i.id, what: 'hand' })}>{t.ib_hand_over}</button>}
+                  {canAct && <button className="button" data-testid="hand-over" onClick={() => { setOpen({ id: i.id, what: 'hand' }); setTo(i.suggested_team ? `team:${i.suggested_team.id}` : ''); }}>{t.ib_hand_over}</button>}
                   {mine && i.handed_from && <button className="button" data-testid="hand-back" disabled={busy === i.id} onClick={() => run(i.id, 'hand-back')}>{t.ib_hand_back}</button>}
                   {canAct && <button className="button" data-testid="close" onClick={() => setOpen({ id: i.id, what: 'close' })}>{t.ib_close}</button>}
                 </span>
