@@ -52,7 +52,7 @@ packages/
   module-consistency/   ingest -> extract -> verify -> reconcile -> findings; rules/ holds R1–R8 + P1 as versioned YAML
   agent/, channels/     main's agentic chat and Telegram adapter: unwired on this branch (docs/plans/STALE-CHAT-CODE)
 deploy/                 Dockerfile (api, worker, web, migrate), cloudbuild.yaml, Cloud Run YAML generator (docs/guides/DEPLOY-GCP.md)
-services/ocr/           Tesseract and PaddleOCR sidecars
+services/ocr/           PaddleOCR sidecar
 tools/                  dev/ (checks, e2e, mail test module), scripts/ (seed, purge, evals), customs-lookup/
 fixtures/golden/        expected findings for the golden-corpus gate
 fixtures/llm-cassettes/ recorded model output replayed in CI
@@ -77,7 +77,7 @@ pnpm install
 pnpm dev                          # infra + OCR sidecars, migrate, seed, then api :4000, worker, web :3000
 ```
 
-`pnpm dev` runs `pnpm setup:dev` (`dev:infra` with the `ocr` profile: postgres 16, redis, S3/MinIO, Tesseract, PaddleOCR; then `db:migrate` and `db:seed`) and starts the api, worker and web together with prefixed logs. Every step is safe to re-run. The first run builds the OCR images, which takes a while. Sign in with an account from `.local-credentials`. To run the pieces separately: `pnpm dev:infra`, `pnpm db:migrate && pnpm db:seed`, then `pnpm dev:api`, `pnpm dev:worker`, `pnpm dev:web`. The sidecars are only called when `OCR_MODE=live` in `.env`.
+`pnpm dev` runs `pnpm setup:dev` (`dev:infra` with the `ocr` profile: postgres 16, redis, S3/MinIO, PaddleOCR; then `db:migrate` and `db:seed`) and starts the api, worker and web together with prefixed logs. Every step is safe to re-run. The first run builds the OCR images, which takes a while. Sign in with an account from `.local-credentials`. To run the pieces separately: `pnpm dev:infra`, `pnpm db:migrate && pnpm db:seed`, then `pnpm dev:api`, `pnpm dev:worker`, `pnpm dev:web`. The sidecars are only called when `OCR_MODE=live` in `.env`.
 
 Detached, like `docker compose up`: `pnpm stack:up` starts everything in the background (app processes under pm2), `pnpm stack:status` shows containers and app processes, `pnpm stack:logs` tails the app logs, `pnpm stack:down` stops it all.
 

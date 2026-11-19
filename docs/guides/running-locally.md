@@ -19,7 +19,7 @@ This guide covers setup, passwords, running the app on your own machine, and a f
 | pnpm | 9.15.0 (pinned in `package.json`) | `pnpm -v` (run `corepack enable` if missing) |
 | Docker with Compose | any recent | `docker compose version` |
 
-Free ports: `5432` (Postgres), `6379` (Redis), `4566` (MinIO file storage), `8701` and `8702` (OCR), `4000` (API), `3000` (web).
+Free ports: `5432` (Postgres), `6379` (Redis), `4566` (MinIO file storage), `8702` (OCR), `4000` (API), `3000` (web).
 
 ### New Mac: install the tools first
 
@@ -138,7 +138,7 @@ Every step is safe to run again.
 | Postgres | `localhost:5432` |
 | Redis | `localhost:6379` |
 | MinIO (S3) | `localhost:4566` |
-| OCR: Tesseract / PaddleOCR | `localhost:8701` / `localhost:8702` (`/health` returns `{"ok": true}`) |
+| OCR: PaddleOCR | `localhost:8702` (`/health` returns `{"ok": true}`) |
 
 All three of `marsa-api`, `marsa-worker` and `marsa-web` should show `online` in `pnpm stack:status`, with their uptime growing and no restarts. The dev servers listen on 127.0.0.1 only. Set `HOST=0.0.0.0` to open them to your network.
 
@@ -266,7 +266,7 @@ Mail accounts connected in the app must be connected again after a wipe. After a
 | Every document says "Automatic extraction is not configured" | Expected with the default settings. See section 2 for `LLM_MODE=live`. |
 | A document stays "being read" | The worker is not running. Check `pnpm stack:status`. Stuck documents are re-queued after 10 minutes. |
 | Tariff lookup shows "(HTTP 500)" | Build the lookup file once: `python3 tools/customs-lookup/build/build_db.py packages/module-requirements/data/marsa_customs_lookup.sqlite` |
-| OCR containers use a lot of memory | PaddleOCR is limited to 3 GB. Stop the OCR sidecars if you do not need them: `docker compose --profile ocr stop ocr-paddle ocr-tesseract`. |
+| OCR containers use a lot of memory | PaddleOCR is limited to 3 GB. Stop the OCR sidecars if you do not need them: `docker compose --profile ocr stop ocr-paddle`. |
 
 ## Optional extras
 

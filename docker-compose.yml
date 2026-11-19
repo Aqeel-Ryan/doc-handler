@@ -32,10 +32,6 @@ services:
     volumes:
       - s3data:/bitnami/minio/data
   # Self-hosted OCR sidecars (services/ocr/README.md). Opt-in: docker compose --profile ocr up -d
-  ocr-tesseract:
-    profiles: ["ocr"]
-    build: ./services/ocr/tesseract
-    ports: ["${OCR_TESSERACT_PORT:-8701}:8000"]
   ocr-paddle:
     profiles: ["ocr"]
     build: ./services/ocr/paddle

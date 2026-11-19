@@ -22,7 +22,6 @@ export const OCR_CASSETTE_DIR = path.join(repoRoot, 'fixtures', 'ocr-cassettes')
  * scripts call loadEnv() after their imports, and .env.local (pnpm worktree:init) may move the ports.
  */
 export const ocrEngines = (): Record<string, string> => ({
-  tesseract: `http://localhost:${process.env.OCR_TESSERACT_PORT ?? 8701}/ocr`,
   'paddle-server': `http://localhost:${process.env.OCR_PADDLE_PORT ?? 8702}/ocr?model=server`,
   'paddle-mobile': `http://localhost:${process.env.OCR_PADDLE_MOBILE_PORT ?? 8704}/ocr?model=mobile`,
 });

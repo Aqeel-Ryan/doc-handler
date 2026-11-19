@@ -61,7 +61,7 @@ There is also a **platform operator** sign-in (`/operator`) that can suspend/clo
 
 ## 4. Architecture and tech
 
-- **Monorepo (pnpm)**, Node 22, TypeScript. Local infra via Docker Compose: **Postgres 16** (row-level security per tenant), **Redis** (BullMQ queues), **MinIO** (S3-compatible, versioned), **Tesseract + PaddleOCR** sidecars.
+- **Monorepo (pnpm)**, Node 22, TypeScript. Local infra via Docker Compose: **Postgres 16** (row-level security per tenant), **Redis** (BullMQ queues), **MinIO** (S3-compatible, versioned), **PaddleOCR** sidecar.
 - `apps/api` NestJS REST API (every route declares a permission; sign-in sessions with CSRF; thin controllers). `apps/worker` BullMQ consumers plus timers (mail reading every 120 s, comparing due jobs every 60 s, department ticks every minute). `apps/web` Next.js.
 - Packages: `access` (roles, sessions, departments), `mail` (Outlook/Gmail/IMAP connectors, parsing, send door), `kernel` (domain model, rules schema, audit), `db` (SQL migrations, `withTenant`), `module-workflow` (jobs, departments, the whole Sales workflow and the other departments' automation), `module-consistency` (document ingest → extract → verify → reconcile → findings), `module-requirements` (Qatar import rules), `module-tracking`, `platform` (S3, queue, LLM, OCR, malware scan adapters).
 - **48 numbered migrations** (0001 to 0048; five more agent-prototype files share the numbers 0032 to 0036 and belong to the unwired chat, see [[docs/plans/STALE-CHAT-CODE]]). **Multi-tenant** by Postgres RLS, failing closed. Module boundaries enforced by lint (one known pre-existing violation in `tools/scripts/seed-demo.ts`).
