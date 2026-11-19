@@ -52,6 +52,40 @@ Design: [[docs/plans/PHASE-2-DESIGN]]. 1. Real-scan intake — **done and run en
 - **Documents:** six new types, `cmr`, `air_waybill`, `sea_waybill`, `dg_declaration`, `phytosanitary_certificate`, `health_certificate`: labels, issuer, deadline anchor, title classification, field lists from existing field paths only, marked not reviewed (nothing is called missing on them until reviewed). Type-specific facts (UN number, class, treatment) are not catalogue paths yet and land in other_details.
 - Not done: a live model sorter is not wired to the API (the port and the shadow logging are tested with fake models); the Inbox does not yet include shared-mailbox application access (needs the customer's Entra app, END-CHECKLIST section G).
 
+### Parity report: brief §2.3 items 1 (Inbox), 4 (Documents), 8 (Client contact)
+
+Status is **done** (built and tested), **partial** (built, with a stated gap) or **not done**. "Test" names the test that shows it; a gap says what is missing and why. Every number below is from synthetic data unless it says otherwise.
+
+| # | Capability | Status | Test or evidence | Gap or note |
+|---|---|---|---|---|
+| **1. Inbox** | | | | |
+| 1.1 | Ten intent classes and a priority, English and Arabic, rules first | done | `packages/module-workflow/test/inbox-intent.unit.test.ts` | Rules score 95% (40/42) against the authors' labels on the 42 synthetic mails ([[docs/records/MAIL-SORTING-EVAL]]). |
+| 1.2 | A model sorts beside the rules (shadow), owner can switch it on, agreement report | done | `apps/api/test/inbox-sorting-cassettes.db.test.ts` (42 recorded Haiku answers, real agreement 95%); `inbox-items.db.test.ts` (shadow / off / active, failures change nothing) | The model scored 100% on mails the authors labelled and wrote: that says the set is easy, not that real mail is. Real numbers come from `GET /inbox/agreement` on real mail. |
+| 1.3 | Numbers quoted in the body: job reference, containers, B/L, booking | done | `inbound.unit.test.ts` ("the numbers a customer quotes"), `inbox-facts.unit.test.ts` | |
+| 1.4 | Vessel, voyage, ETD and ETA from the body | partial | `inbox-facts.unit.test.ts`, `inbox-items.db.test.ts` (facts stored, quoted history not read) | English wording only; an Arabic mail gives its numbers but not vessel or dates. Rules, no model: a value not clearly there is left out. |
+| 1.5 | Pre-alert handling | done | `inbox-items.db.test.ts` ("a pre-alert on a job we hold goes on its timeline", "summary, facts and routing") | A pre-alert on a held job is written on its timeline for Operations and never changes the job (by design: a person confirms a changed date). An unmatched one becomes an item. |
+| 1.6 | Shipment mail the Sales flow sets aside is not dropped | done | `inbox-items.db.test.ts` (an unmatched pre-alert becomes an item) | Found by this audit: it was logged as noise. A request for a price or booking that Sales judged not to be one stays set aside: that is Sales' own call. |
+| 1.7 | Routing: one-line summary, urgency, suggested team | done | `inbox-facts.unit.test.ts`, `inbox-items.db.test.ts`, e2e hand-over to a team (preselected) | The item starts with the mailbox's owner; the team is a suggestion a person confirms (no automatic assignment, by design). |
+| 1.8 | One owner; take, hand over (person or team with the fewest open items), hand back, close with a reason | done | `inbox-items.db.test.ts`; e2e `inbox.spec.ts` in English and Arabic | |
+| 1.9 | Item metadata follows shipment scope (sender, subject, job) | done | `apps/api/test/inbox-visibility.db.test.ts` (list, search, counts, module home, unmet report, by id, older routes) | Mail linked to a shipment through a document upload rather than a job counts as unmatched (Owner, Manager, Operations only). |
+| 1.10 | Mail text kept only as the company policy says | done | `inbox-items.db.test.ts` | `on_handover_only` fetches the text at hand-over through the mailbox (not covered by a test: needs a live mailbox, see END-CHECKLIST). |
+| 1.11 | Unmet-requests monthly report | done | `inbox-items.db.test.ts`, `inbox-visibility.db.test.ts`, e2e | |
+| 1.12 | Forwarded-chain isolation: a forward keeps its content, quoted history is never read as new | done | `inbound.db.test.ts` ("quoted history is not read as new", "a customer forwarding an enquiry keeps its content"), `inbox-items.db.test.ts` (facts ignore the quoted part) | |
+| 1.13 | Shared mailboxes | partial | policy stored; [[docs/guides/MICROSOFT-SETUP]] §4b | The Exchange application access policy and a live test need the customer's Entra app (END-CHECKLIST G). |
+| **4. Documents** | | | | |
+| 4.1 | Types: CMR, air waybill (MAWB/HAWB, airports, flights, pieces, chargeable weight, handling codes), sea waybill, DG declaration (UN no., class, packing group, proper shipping name, flash point), phytosanitary and health certificates, VGM | done | `packages/module-consistency/test/parity-docs.unit.test.ts` (schema, parsing, validators) | Marked reviewed against hand-written synthetic responses. |
+| 4.2 | Cross-checks against the B/L, invoice and packing list: parties, weights, packages, containers, seals | done | `parity-docs.unit.test.ts` (consistent sets raise nothing; planted differences found on the right rule); rule R10 seals new; R1 to R9 widened | |
+| 4.3 | Air pieces against packages, chargeable weight never below gross, DG fields in the standard form | done | `parity-docs.unit.test.ts` | The DG checks are about the form of the entry (four-digit UN number, packing group I to III, class 1 to 9), not about what may be shipped. |
+| 4.4 | A model reading these types | not done | none | There are no real or recorded PDFs of these types, so how well a model reads them is unmeasured; `reviewed` here means the catalogue and checks are covered by synthetic fixtures, nothing more. Record with `LLM_MODE=record` once you have a few synthetic or real examples (END-CHECKLIST F). |
+| 4.5 | Evidence per field and boxes on the page; corrections kept as examples | done | `evidence.unit.test.ts`, `evidence.db.test.ts`; e2e (open a document, click a value, see where it was read, boxes drawn) | |
+| 4.6 | Scans: clean-up before OCR, Arabic | partial | [[docs/records/OCR-PREPROCESS-AB]], [[docs/records/OCR-NOISE-CALIBRATION]], `preprocess-steps.unit.test.ts` | Synthetic pages only. Real phone photos are the open question (END-CHECKLIST F, F2). |
+| **8. Client contact** | | | | |
+| 8.1 | Status question answered with a draft from live data | done | `status-reply.db.test.ts` | Vessel, voyage, ports, dates (and that one moved), last update and its source; nothing made up where nothing is held. |
+| 8.2 | Duplicate-send prevention | done | `send-claim.db.test.ts` (Sales messages), `apps/api/test/sending.db.test.ts` ("a double click or a retry cannot send twice"), `compose.db.test.ts` | |
+| 8.3 | Nothing sends itself | done | `apps/api/test/no-auto-send.unit.test.ts` | |
+| 8.4 | Chase escalation: reminder drafted after 48 hours, a second after 48 more, then the people with the job are told, once | done | `chase.db.test.ts` | Also done earlier: payment reminders then "please call" (`accounts.db.test.ts`), late-change escalation (`inbound.db.test.ts`). |
+| 8.5 | Customer on WhatsApp | partial | `apps/api/test/channels.db.test.ts` | Needs Meta setup (END-CHECKLIST C). |
+
 ## Phase 1 follow-ups (done 19 Nov 2026)
 
 - **Tests isolated:** db/unit tests read only `.env.test` (or the committed `.env.test.example`), never `.env` (`loadEnv` under vitest). `pnpm test:unit` + `pnpm test:db`: **1891 pass, 0 fail**; eslint 0 errors; typecheck and boundaries clean.

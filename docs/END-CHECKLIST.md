@@ -17,7 +17,7 @@ Working rule (19 Nov 2026): everything that does not need you is built; everythi
 
 *Unblocks: the doc-handler copy running the current code on its existing data.*
 
-The doc-handler Postgres (Docker volume `doc-handler_pgdata`) is at migration **0025**. It holds 1 company, 3 users and 3 shipments. **The upgrade 0025 to current was rehearsed on a copy of that volume and works** (re-run after migration 0063: 43 migrations applied, 0025 to 0063, the 1 company, 3 users and 3 shipments kept; the existing users keep signing in, no email confirmation is demanded of them).
+The doc-handler Postgres (Docker volume `doc-handler_pgdata`) is at migration **0025**. It holds 1 company, 3 users and 3 shipments. **The upgrade 0025 to current was rehearsed on a copy of that volume and works** (re-run after migration 0067: 47 migrations applied, 0025 to 0067, the 1 company, 3 users and 3 shipments kept; the existing users keep signing in, no email confirmation is demanded of them).
 
 1. Make the commit set and copy it (nothing is committed or pushed by either script). It covers everything since the Phase 1 starting commit `51a6cb6`:
    ```bash
@@ -108,6 +108,18 @@ Until you have run this, every accuracy number in the repo is labelled **synthet
 
 After the real scans are in: `pnpm real:eval` once as it is, then set `flatten: true, denoise: 'auto'` in `packages/platform/src/ocr/image-ocr.ts` defaults and run it again. Keep it only if real photos read better. Turning it on changes the OCR cache keys (`PREPROCESS_VERSION`), so the recorded OCR and model cassettes must be recorded again (paid). Also recalibrate `NOISY_ABOVE` on the real photos. *Unblocks: knowing whether clean-up helps real phone photos (on synthetic pages it only helped pages made much worse than any we have).*
 
+## F3. Record how a model reads the new document types
+
+The CMR, air waybill, sea waybill, DG declaration, phytosanitary and health certificates and the VGM are covered by hand-written synthetic responses (the checks, schemas and cross-checks are tested), but no model has read a page of these types. When you have a few synthetic or real examples (a PDF each): copy them into a new folder, run the staged recording as for the other types (one first, report the tokens, then the rest) with `LLM_MODE=record`, and add them to the accuracy gate. *Unblocks: knowing how well a model reads these documents; until then "reviewed" for them means the catalogue and checks only.*
+
+## F4. The mail sorter and real mail (decision D-08)
+
+The sorter asks Haiku about each inbound mail when the worker runs with `LLM_MODE=live` and a key, which sends the mail's text to Anthropic: the same rule as the Sales reader (synthetic data only until the in-region decision in section J). In `shadow` mode (the default policy) the answer is only logged next to the rules; `GET /inbox/agreement` shows how often they agree. With `LLM_MODE=cassette` (CI, default) only recorded answers are replayed. To re-record: `LLM_MODE=record pnpm sorter:eval` (42 calls, about 28,000 input tokens). *Unblocks: real agreement numbers on real mail.*
+
+## F5. Browser journeys on your machine and in CI
+
+`pnpm e2e` builds the web app, makes its own database (`marsa_e2e`), starts the API, the worker and the web app on ports 4100 and 3100, and runs the journeys in English and Arabic with your installed Chrome. Needs Postgres, Redis and MinIO from `docker compose up -d`; stop anything listening on 3100 or 4100 first. Screenshots land in `e2e/.results`, the report in `e2e/.report`. CI runs the same as the `e2e` job (it installs Chromium itself). *Unblocks: knowing the screens work, not only the API.*
+
 ## G. Exchange Online (a customer's Microsoft 365 administrator)
 
 *Unblocks: shared mailboxes for a pilot, limited to the mailboxes you name.* Steps in [[docs/guides/MICROSOFT-SETUP]] section 4b. Have the administrator confirm them against Microsoft's current documentation.
@@ -136,5 +148,6 @@ After the real scans are in: `pnpm real:eval` once as it is, then set `flatten: 
 | 2 | Real-scan intake, Phase 2 design | `7a436ac` |
 | 3 | Channels layer (WhatsApp + Telegram), agent tables dropped | `63d64b6` |
 | 4 | Telegram webhook, report labelling, pre-processing switches, evidence and examples (0061, 0062) | `6dc1c3d` |
-| 5 | Phase 3: Inbox items and sorting (0063), six document types | (this commit) |
+| 5 | Phase 3: Inbox items and sorting (0063), six document types | `ad1aec9` |
+| 6 | Inbox visibility (0064), document types to parity, mail sorter on the real model, Playwright journeys, Inbox parity (0065 to 0067) | (this commit) |
 
