@@ -81,6 +81,23 @@ Sample documents and reference data are kept out of the repository. Git never sh
 | `tools/customs-lookup/source/*.pdf` | The GCC tariff and customs guide the lookup was built from | Reference only |
 | `fixtures/scans/*.jpeg` | Scanned bills of lading | `pnpm ocr:bakeoff` |
 
+**Fetching them (from 19 Nov 2026).** They live in a private Google Cloud Storage bucket in `me-central1`. With access to it:
+
+```bash
+gcloud auth application-default login          # once; opens a browser
+export MARSA_DATA_BUCKET=<bucket name>          # or put it in .env
+pnpm data:fetch                                 # downloads what is missing, checks every SHA-256 against tools/data/manifest.json
+```
+
+A fresh clone then passes its tests. Whoever holds files the bucket does not yet have runs `pnpm data:manifest` (lists them with their hashes; commit `tools/data/manifest.json`) and `pnpm data:push` (uploads them; refuses a bucket outside me-central1). One-time bucket setup, for the owner:
+
+```bash
+gcloud storage buckets create gs://<bucket name> --location=me-central1 --uniform-bucket-level-access --public-access-prevention
+gcloud storage buckets add-iam-policy-binding gs://<bucket name> --member=user:<developer email> --role=roles/storage.objectViewer
+```
+
+These can include real customer documents (the Argus corpus), so grant `objectViewer` per person, never public, and never to a build that publishes artefacts.
+
 Run `cp .env.example .env` once. The defaults work on a laptop, including the S3 credentials (`marsa-dev` / `marsa-dev-secret`). If you have an older `.env` that says `S3_ACCESS_KEY=test`, change both S3 keys to match `.env.example`, or the API and worker crash at startup with `InvalidAccessKeyId`.
 
 Optional: for MARSA to read documents automatically, set these in `.env`. This calls Anthropic and is paid, so use synthetic data only:
