@@ -1,23 +1,29 @@
 ---
 type: reference
-status: stale
-summary: "Project overview: what MARSA does, repo layout, how to run and test."
+status: current
+summary: "Project overview: what MARSA does, repo layout, how to run, test and deploy it."
 known-issues:
-  - "Title and status still say \"Module 3\" and \"Phase 1\""
-  - "Layout leaves out packages/agent and packages/channels; module-tracking and mail/ descriptions predate the Manual provider, live AIS, Outlook and IMAP"
-  - "web/ page list is incomplete (jobs, partners, tracking, messages, settings, /decisions, /sim/whatsapp)"
-  - "Describes test:golden as proving the Argus lifecycle; it is skipped since D-33"
+  - "The Argus golden test (test:golden) is skipped since D-33; see docs/reference/DECISIONS"
 aliases: ["MARSA", "Project README"]
 tags: [marsa/spec, marsa/setup]
 ---
-# MARSA — Module 3: Document Consistency & Chase Engine
+# MARSA: reads every shipping document, checks them against each other, and runs the work that follows
 
 > [!tip] Start with [[docs/README|docs/README.md]]
 > It says which one to three notes to read for your task. This page's layout section is partly out of date; see `known-issues` above.
 
-Reads every document on a sea-freight shipment, builds one canonical record, cross-checks each document against the others and against offline validators, and turns each confirmed discrepancy into a finding with an owner, a deadline and an estimated cost. It never issues, releases or files anything (SPEC C1).
+Reads every document on a sea-freight shipment, builds one canonical record, cross-checks each document against the others and against offline validators, and turns each confirmed discrepancy into a finding with an owner, a deadline and an estimated cost. Around that core it runs a freight forwarder's workflow: a customer enquiry arrives by email and is carried through quoting, booking, documents, customs, trucking and invoicing, department by department, with a person approving anything that leaves the building. It never issues, releases or files anything (SPEC C1).
 
-**Status: Phase 1** (vertical slice, single tenant). See [[docs/reference/SPEC]] §11 and [[docs/reference/DECISIONS]] for every deviation and judgment call. All docs: [[docs/README|Docs index]].
+**What is built (19 Nov 2026).**
+
+- **Documents:** extraction (v1, and v2 behind a switch), per-container review, reconciliation rules R1–R8 and P1, findings with owner, deadline and cost, drafted follow-up messages.
+- **Mail:** Outlook / Microsoft 365 (Graph), Gmail and IMAP mailboxes, read-only by default, sending only with a separate consent. A ledger records what became of every mail.
+- **Departments and jobs** (`module-workflow`): Sales, Documentation, Operations, Customs, Transport and Accounts. Partner and haulier rate requests, quote reading by rules and a model, comparison by Incoterm, the customer quotation with a margin Sales confirms, late changes, "Mail that needs a person" (show, merge, make a job, ignore), destination tariff, the job page with the original enquiry and a per-day timeline. See [[docs/reference/DEPARTMENTS-AND-SALES]].
+- **WhatsApp for staff:** link a number with a one-time code, then ask for shipment and job status. See [[docs/reference/WHATSAPP-CHAT]].
+- **Companies:** register, invite people, leave, close, platform operator, purge ([[docs/reference/COMPANY-LIFECYCLE]]).
+- **Deployment:** Docker images, Cloud Build and Cloud Run on Google Cloud with Cloud Storage ([[docs/guides/DEPLOY-GCP]]).
+
+Every deviation and judgment call: [[docs/reference/DECISIONS]]. The founding spec ([[docs/reference/SPEC]]) predates most of this; its constraints C1–C8 still bind. All docs: [[docs/README|Docs index]].
 
 ## Layout
 
@@ -25,26 +31,33 @@ Reads every document on a sea-freight shipment, builds one canonical record, cro
 apps/
   api/          NestJS REST API: sign-in sessions (people) or service tokens; every route declares its permission
                 src/common/ guards, visibility, HTTP helpers · src/modules/<area>/ one thin controller per area
+                (jobs, shipments, documents, findings, mailbox, send, whatsapp, operator, lifecycle, tracking, ...)
                 (SQL lives in the packages, except modules/send/outbound.ts, kept next to the only Send route)
-  worker/       BullMQ consumers (extract, reconcile) + mailbox reading on a timer when Google is set up
-  web/          Next.js: Today · Review · All shipments · shipment file · Guided first shipment · Team · Account
+  worker/       BullMQ consumers (extract, reconcile) and timers: mailbox reading (Google, Outlook, IMAP), comparing quotes,
+                department ticks, the read-again sweep, the deleted-file purge
+  web/          Next.js: Today · Review · All shipments · shipment file · Jobs (job page, triage) · Partners · Hauliers ·
+                Destination tariff · Receivables · Tracking · Alerts · Messages · Team · Settings · Account · Guided first
+                shipment · Help · /operator (platform console)
 packages/
-  access/               roles, can(), Argon2id sign-in, sessions, invites, service logins, participants
-  mail/                 .eml/.msg parsing, mail→shipment linking, Gmail (read-only + Send), Sandbox-safe sending helpers
+  access/               roles, can(), Argon2id sign-in, sessions, invites, service logins, participants, WhatsApp links
+  mail/                 .eml/.msg parsing, mail→shipment linking, Gmail, Outlook (Graph) and IMAP connectors, find-a-mail, send door
   kernel/               domain model, field catalogue, normalisation profiles, rule schema,
                         ports, reference data, audit, entitlements, outbound policy gate
-  db/                   SQL migrations (RLS, grants, append-only audit), withTenant()
+  db/                   SQL migrations (RLS, grants, append-only audit), withTenant(), purge
   module-requirements/  Module 1 public API (Qatar import rules; pluggable jurisdictions)
-  module-tracking/      Module 2 public API (interface only in Phase 1)
-  module-workflow/      departments, jobs, hand-off between departments, and the Sales workflow (docs/reference/DEPARTMENTS-AND-SALES.md)
-  platform/             adapters behind the kernel ports: S3, BullMQ, LLM (+ cassettes), OCR, malware scan
-  module-consistency/   ingest -> extract -> verify -> reconcile -> findings (this build); rules/ holds R1–R8 + P1 as versioned YAML
+  module-tracking/      Module 2: legs, change history, arrival alerts, Manual and Fake providers, an aisstream live-AIS prototype
+  module-workflow/      departments, jobs, hand-off, the Sales workflow and the other departments' automation
+  platform/             adapters behind the kernel ports: S3 and Google Cloud Storage, BullMQ, LLM (+ cassettes), OCR, malware scan
+  module-consistency/   ingest -> extract -> verify -> reconcile -> findings; rules/ holds R1–R8 + P1 as versioned YAML
+deploy/                 Dockerfile (api, worker, web, migrate), cloudbuild.yaml, Cloud Run YAML generator (docs/guides/DEPLOY-GCP.md)
+services/ocr/           PaddleOCR sidecar
+tools/                  dev/ (checks, e2e, mail test module), scripts/ (seed, purge, evals), customs-lookup/
 fixtures/golden/        expected findings for the golden-corpus gate
 fixtures/llm-cassettes/ recorded model output replayed in CI
-fixtures/pdf/            packing list the DB tests upload (not in git; see docs/guides/running-locally.md)
-fixtures/corpora/argus/  primary acceptance corpus (Argus, 14 documents; not in git)
+fixtures/pdf/           packing list the DB tests upload (not in git; see docs/guides/running-locally.md)
+fixtures/corpora/argus/ primary acceptance corpus (Argus, 14 documents; not in git)
 fixtures/corpora/synthetic/ secondary corpus (8 shipments; not in git)
-fixtures/corpora/qa/     scoring copy of the synthetic corpus + KAPAS B/L (not in git)
+fixtures/corpora/qa/    scoring copy of the synthetic corpus + KAPAS B/L (not in git)
 ```
 
 Module boundaries are enforced by ESLint `no-restricted-imports` and by `tools/dev/check-boundaries.mjs` in CI.
@@ -62,17 +75,17 @@ pnpm install
 pnpm dev                          # infra + OCR sidecars, migrate, seed, then api :4000, worker, web :3000
 ```
 
-`pnpm dev` runs `pnpm setup:dev` (`dev:infra` with the `ocr` profile: postgres 16, redis, S3/MinIO, Tesseract, PaddleOCR; then `db:migrate` and `db:seed`) and starts the api, worker and web together with prefixed logs. Every step is safe to re-run. The first run builds the OCR images, which takes a while. Sign in with an account from `.local-credentials`. To run the pieces separately: `pnpm dev:infra`, `pnpm db:migrate && pnpm db:seed`, then `pnpm dev:api`, `pnpm dev:worker`, `pnpm dev:web`. The sidecars are only called when `OCR_MODE=live` in `.env`.
+`pnpm dev` runs `pnpm setup:dev` (`dev:infra` with the `ocr` profile: postgres 16, redis, S3/MinIO, PaddleOCR; then `db:migrate` and `db:seed`) and starts the api, worker and web together with prefixed logs. Every step is safe to re-run. The first run builds the OCR images, which takes a while. Sign in with an account from `.local-credentials`. To run the pieces separately: `pnpm dev:infra`, `pnpm db:migrate && pnpm db:seed`, then `pnpm dev:api`, `pnpm dev:worker`, `pnpm dev:web`. The sidecars are only called when `OCR_MODE=live` in `.env`.
 
 Detached, like `docker compose up`: `pnpm stack:up` starts everything in the background (app processes under pm2), `pnpm stack:status` shows containers and app processes, `pnpm stack:logs` tails the app logs, `pnpm stack:down` stops it all.
 
-Dev servers listen on 127.0.0.1 (`HOST=0.0.0.0` to open them to your network). Sign-in, roles, shipment visibility, email and sending: [[docs/archive/BUILD-PROGRESS]]. Google mailboxes: [[docs/guides/GOOGLE-SETUP]]. Before customers: [[docs/reference/PRE-DEPLOY-CHECKLIST]].
+Dev servers listen on 127.0.0.1 (`HOST=0.0.0.0` to open them to your network). Sign-in, roles, shipment visibility, email and sending: [[docs/archive/BUILD-PROGRESS]]. Mailboxes: [[docs/guides/GOOGLE-SETUP]], [[docs/guides/MICROSOFT-SETUP]], [[docs/guides/ZOHO-AND-IMAP-SETUP]]. WhatsApp: [[docs/reference/WHATSAPP-CHAT]]. Google Cloud: [[docs/guides/DEPLOY-GCP]]. Before customers: [[docs/reference/PRE-DEPLOY-CHECKLIST]].
 
 Process the Argus corpus end to end from the command line:
 
 ```bash
 pnpm corpus:argus                     # replays recorded model output (no API key needed)
-LLM_MODE=record pnpm corpus:argus     # calls Claude and records new cassettes
+pnpm llm:record                       # calls Claude and records new cassettes (synthetic documents only, D-33)
 ```
 
 ## Tests
@@ -83,7 +96,7 @@ LLM_MODE=record pnpm corpus:argus     # calls Claude and records new cassettes
 |---|---|
 | `pnpm test:unit` | normalisation profiles (W.L.L = WLL = ذ.م.م), Arabic-Indic numerals, date order, check digits (ISO 6346, IMO, IBAN), reference-table honesty, engine semantics, fingerprint stability, classification of all 127 corpus documents, outbound policy gate |
 | `pnpm test:db` | RLS fails closed, tenant isolation on every query path, append-only audit, constraint-level dedupe, delta reconciliation, cadence cancellation in the same transaction, retrospective isolation, calibration auto-disable |
-| `pnpm test:golden` | Argus lifecycle through the real pipeline: exactly the four planted findings, the WLL variant evaluated as *agreeing*, cut-offs in Busan time |
+| `pnpm test:golden` | Argus lifecycle through the real pipeline: exactly the four planted findings, the WLL variant evaluated as *agreeing*, cut-offs in Busan time. **Skipped since D-33** (no model output may be recorded from the real Argus documents) |
 | `pnpm lint` | module boundaries + ESLint |
 | `pnpm exec tsx tools/dev/e2e.ts` | in Chrome against the running app: screenshots at 1360/390 px, design tokens, keyboard-only sign-in and add-a-shipment, Finance sees "Open" only |
 

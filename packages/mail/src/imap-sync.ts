@@ -5,7 +5,7 @@ import type { ServerSettings } from './autoconfig.ts';
 import { findSentFolder, MailProblem, openImap, PROBLEM_TEXT, type FetchedMessage, type ImapClient, type ImapEndpoint, type ImapLogin, type ImapOptions } from './imap.ts';
 import { attachmentFilter, findLinks, ingestMail, messageKey } from './ingest.ts';
 import { backoffMinutes, readGate } from './mailbox-core.ts';
-import { hashMessageId, normaliseAddress, parseEml } from './parse.ts';
+import { hashMessageId, normaliseAddress, parseEml, type ParsedMail } from './parse.ts';
 import { decryptJson, encryptJson } from './secret.ts';
 import { smtpVerify } from './smtp.ts';
 import { loadMailbox, WORKER_ACTOR, type MailboxRow, type Preview, type SyncHooks, type SyncResult } from './sync.ts';
@@ -218,7 +218,7 @@ export async function syncImap(deps: Deps, tenantId: string, mailboxId: string, 
       if (known) { cursor = Math.max(cursor, m.uid); await save(); continue; } // read before (e.g. after a UIDVALIDITY change)
       const wanted = mail.attachments.filter((a) => !attachmentFilter(a)).length;
       if (wanted && used + wanted > mb.daily_cap) { res.stoppedBy = 'cap'; break; }
-      await hooks.beforeIngest?.(tenantId, mb, mail, null);
+      await hooks.beforeIngest?.(tenantId, mb, mail, null, `${validity}:${m.uid}`);
       const r = await withoutViewer(() => ingestMail(deps, mail, {
         tenantId, actor: WORKER_ACTOR, source: 'imap', mailboxId: mb.id, mailboxOwnerId: mb.user_id, providerId: `${validity}:${m.uid}`, threadKey: null,
       }));
@@ -276,6 +276,32 @@ export async function unmatchedImap(deps: Deps, tenantId: string, mailboxId: str
     }
     return out;
   });
+}
+
+/** Every recent mail in the inbox, parsed, oldest first: for a one-off re-read (a backfill). Read-only: no cursor moves, nothing is stored. */
+export async function recentImap(deps: Deps, tenantId: string, mailboxId: string, days: number, max: number, each: (mail: ParsedMail) => Promise<void>, opts: ImapOptions = {}): Promise<number> {
+  const mb = await loadImap(deps, tenantId, mailboxId);
+  const since = new Date(Date.now() - days * 86_400_000);
+  return withImap(imapEndpoint(mb), imapLogin(mb), opts, async (c) => {
+    await c.examine(INBOX);
+    const recent = (await metas(c, await c.searchUids({ since: new Date(since.getTime() - 86_400_000) }))).filter((m) => m.internalDate && m.internalDate >= since && (m.size ?? 0) <= MAX_MESSAGE_BYTES).slice(-max);
+    let n = 0;
+    for (const m of recent) { const raw = await body(c, m.uid); if (!raw) continue; await each(await parseEml(raw)); n++; }
+    return n;
+  });
+}
+
+/** One mail by its provider id "<UIDVALIDITY>:<UID>", read-only. Null when the id no longer points at a mail (the folder was rebuilt, or the mail was removed). */
+export async function fetchImapByProviderId(deps: Deps, tenantId: string, mailboxId: string, providerId: string, opts: ImapOptions = {}) {
+  const mb = await loadImap(deps, tenantId, mailboxId);
+  const [validity, uidText] = providerId.split(':');
+  const uid = Number(uidText);
+  if (!validity || !Number.isInteger(uid) || uid < 1) return null;
+  const raw = await withImap(imapEndpoint(mb), imapLogin(mb), opts, async (c) => {
+    const box = await c.examine(INBOX);
+    return box.uidValidity === validity ? body(c, uid) : null;
+  });
+  return raw ? parseEml(raw) : null;
 }
 
 /** A person links one unmatched mail to a shipment (rule 3). provider_id is "<UIDVALIDITY>:<UID>". */

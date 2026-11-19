@@ -16,7 +16,7 @@ import { dateOnly, money, round2 } from './sales/text.ts';
  * A person sends the invoice and each reminder, and records payments and supplier payments. MARSA moves no money.
  */
 
-export const ACCOUNTS_AUTOMATION: Actor = { label: 'service:accounts-automation', userId: null, role: 'staff', department: 'accounts' };
+export const ACCOUNTS_AUTOMATION: Actor = { label: 'service:accounts-automation', userId: null, role: 'staff', functions: ['accounts'] };
 export const REMINDER_AFTER_DAYS = 3;
 export const REMINDER_EVERY_DAYS = 7;
 export const MAX_REMINDERS = 3;

@@ -51,3 +51,13 @@ export async function requireDepartmentFor(area: 'files' | 'tracking'): Promise<
   if (!(area === 'files' ? worksShipmentFiles(m) : worksTracking(m))) redirect('/jobs');
   return m;
 }
+
+/** Server-side API call as the platform operator (not a company person): only the operator's own cookie is forwarded. */
+export async function operatorApi<T>(path: string): Promise<T> {
+  const h = await headers();
+  const res = await fetch(`${process.env.API_URL ?? 'http://localhost:4000'}/operator${path}`, { headers: { cookie: h.get('cookie') ?? '', 'user-agent': h.get('user-agent') ?? '' }, cache: 'no-store' });
+  if (res.status === 401) redirect('/operator/sign-in');
+  if (res.status === 404) throw Object.assign(new Error('not found'), { status: 404 });
+  if (!res.ok) throw new Error(`Operator API ${path}: ${res.status}`);
+  return res.json() as Promise<T>;
+}

@@ -13,7 +13,7 @@ import { parseAmount } from './sales/text.ts';
  * paid and what the customer is re-billed.
  */
 
-export const CUSTOMS_AUTOMATION: Actor = { label: 'service:customs-automation', userId: null, role: 'staff', department: 'customs' };
+export const CUSTOMS_AUTOMATION: Actor = { label: 'service:customs-automation', userId: null, role: 'staff', functions: ['customs'] };
 
 /** What the tariff says about the job's HS code (the caller looked it up). */
 export interface TariffInfo { found: boolean; dutyPercent: number | null; prohibited: boolean; special: boolean; description: string | null }

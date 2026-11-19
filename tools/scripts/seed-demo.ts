@@ -28,10 +28,11 @@ await tx(async (t) => {
   for (const d of ['sales', 'operations', 'customs', 'transport', 'accounts'] as const) {
     const u = (await t.query(`SELECT id FROM app_user WHERE email = $1`, [`${d}@marsa.local`])).rows[0];
     if (!u) throw new Error(`${d}@marsa.local not found: run pnpm db:seed first`);
-    actors.set(d, { label: `user:${u.id}`, userId: u.id, role: 'staff', department: d });
+    actors.set(d, { label: `user:${u.id}`, userId: u.id, role: 'staff', functions: d === 'operations' ? ['documentation', 'operations'] : [d] });
   }
 });
-const A = (d: Department) => actors.get(d)!;
+// The demo Operations login is in the Operations and documentation department, so it also acts for Documentation.
+const A = (d: Department) => actors.get(d === 'documentation' ? 'operations' : d)!;
 
 // Partner and haulier directories.
 const read = (f: string) => fs.readFileSync(path.join(root, 'fixtures', 'demo', f), 'utf8');
@@ -51,7 +52,7 @@ const exists = (key: string) => tx(async (t) => (await t.query(`SELECT id FROM j
 /** Creates a job in Sales and walks it forward, handing it on, until it sits at the first step of `target`. */
 async function jobAt(key: string, target: Department, input: Parameters<typeof createJob>[2], docsFrom?: { folder: string; only?: RegExp }) {
   if (await exists(key)) return console.log(`skip ${key} (already there)`);
-  const path_: Department[] = { sales: [], operations: ['operations'], customs: ['operations', 'customs'], transport: ['operations', 'customs', 'transport'], accounts: ['operations', 'customs', 'transport', 'accounts'] }[target] as Department[];
+  const path_: Department[] = { sales: [], documentation: ['documentation'], operations: ['documentation', 'operations'], customs: ['documentation', 'operations', 'customs'], transport: ['documentation', 'operations', 'customs', 'transport'], accounts: ['documentation', 'operations', 'customs', 'transport', 'accounts'] }[target] as Department[];
   let job: JobRow = await tx((t) => createJob(t, A('sales'), { ...input, details: { demo_key: key } }));
   let shipmentId: string | null = null;
   let from: Department = 'sales';
@@ -85,7 +86,7 @@ if (!(await exists('sales-enquiry'))) {
 }
 
 // 2. OPERATIONS: booked job with a full import document set (MRS-4448 has planted discrepancies for the checks to find).
-await jobAt('ops-import', 'operations', {
+await jobAt('ops-import', 'documentation', {
   customer_name: 'Al Noor Scaffolding Trading', customer_email: 'imports@alnoor.example', direction: 'import', mode: 'FCL',
   origin_country: 'CN', origin_port: 'Ningbo', destination_country: 'QA', destination_port: 'Hamad', commodity: 'Steel scaffolding',
   container_type: '40HC', container_count: 1, weight_kg: 21000, incoterm: 'CIF', ready_date: day(-20), required_by: day(10),

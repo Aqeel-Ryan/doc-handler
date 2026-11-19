@@ -6,6 +6,7 @@ import { apiFetch, errorText } from '@/lib/client';
 import type { TransportViewData } from '@/lib/types';
 import { Card, StatusPill, type Tone } from '@/components/ui';
 import { MessageList } from '@/components/features/jobs/SalesPanel';
+import { ReceivedQuotes, type ReceivedReply } from '@/components/features/jobs/ReceivedQuotes';
 
 const STATUS: Record<string, [Tone, string]> = {
   planning: ['need', 'Planning'], haulier_requested: ['wait', 'Asking hauliers'], compared: ['need', 'Choose a haulier'], booked: ['ok', 'Truck booked'], appointment: ['ok', 'Port appointment set'],
@@ -14,7 +15,7 @@ const STATUS: Record<string, [Tone, string]> = {
 const money = (n: number, c: string) => `${c} ${n.toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
 
 /** Trucks, port appointment, delivery and the empty container's return. Everything MARSA writes is a draft; the person records what they did. */
-export function TransportPanel({ jobId, v }: { jobId: string; v: TransportViewData }) {
+export function TransportPanel({ jobId, v, replies = [] }: { jobId: string; v: TransportViewData; replies?: ReceivedReply[] }) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -66,6 +67,10 @@ export function TransportPanel({ jobId, v }: { jobId: string; v: TransportViewDa
           <MessageList messages={v.messages} canWork={v.can_work} open={open} setOpen={setOpen} call={call} busy={busy} canSend={canSend} />
         </Card>
       )}
+      <ReceivedQuotes
+        jobId={jobId} replies={replies} canWork={v.can_work} canChoose={!!early} selectedId={v.quotes.find((q) => q.selected)?.id ?? null} call={call} busy={busy} zone="Asia/Qatar"
+        title="Received haulage prices" who="haulier" selectPath={(q) => `/jobs/${jobId}/transport/quotes/${q}/select`} drafts={null}
+      />
       {v.quotes.length > 0 && (
         <Card className="card-pad">
           <h2 className="card-title" style={{ marginBlockEnd: 8 }}>Haulage prices</h2>

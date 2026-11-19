@@ -5,7 +5,7 @@ import { withoutViewer, withTenant } from '@marsa/db';
 import { queries, type Deps } from '@marsa/module-consistency';
 import { lookupTariffLine, type TariffLookupResult } from '@marsa/module-requirements';
 import {
-  customsTick, dutyEstimate, flagHs, followUp, getDeclaration, getJob, jobMessages, OPS_AUTOMATION, OPS_KINDS, operationsTick, recordDutyPaid, recordInspection, recordReleased, recordSubmitted,
+  customsTick, dutyEstimate, flagHs, lateAmendmentView, setCutoffs, followUp, getDeclaration, getJob, jobMessages, OPS_AUTOMATION, OPS_KINDS, operationsTick, recordDutyPaid, recordInspection, recordReleased, recordSubmitted,
   setHsCode, tariffInfoOf, worksheetText, WorkflowError, type FileSignalsLike, type JobDetail,
 } from '@marsa/module-workflow';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
@@ -21,6 +21,7 @@ const Hs = z.object({
   cargo_currency: z.string().trim().length(3).nullable().optional(),
 }).strict();
 const Flag = z.object({ note: z.string().trim().min(1).max(500) }).strict();
+const Cutoffs = z.object({ si: z.string().max(20).nullable().optional(), vgm: z.string().max(20).nullable().optional(), cargo: z.string().max(20).nullable().optional() }).strict();
 const Filed = z.object({ declaration_no: z.string().trim().min(1).max(60), acknowledge_missing: z.boolean().optional() }).strict();
 const Inspection = z.object({ note: z.string().trim().min(1).max(1000) }).strict();
 const Duty = z.object({ amount: z.number().min(0).max(1e12), currency: z.string().trim().length(3), receipt_ref: z.string().trim().max(80).nullable().optional() }).strict();
@@ -59,10 +60,10 @@ export class DepartmentController {
   @Get('jobs/:id/file')
   async file(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
     const actor = workflowActor(req);
-    const seen = visibleDepartments({ role: actor.role, department: actor.department });
+    const seen = visibleDepartments({ role: actor.role, functions: actor.functions });
     const job = await withTenant(this.deps.db, req.tenantId, (tx) => getJob(tx, actor, id));
     if (!job) throw new NotFoundException('Not found.');
-    const full = seen.includes('operations') || seen.includes('customs');
+    const full = seen.includes('documentation') || seen.includes('operations') || seen.includes('customs');
     if (!full && !seen.includes('sales')) throw new NotFoundException('Not found.'); // Transport and Accounts work from their own jobs
     const signals = await this.signalsOf(req, job.shipment_id);
     const f = await withTenant(this.deps.db, req.tenantId, (tx) => followUp(tx, job, signals, this.deps.now()));
@@ -73,7 +74,7 @@ export class DepartmentController {
     }
     const messages = (await withTenant(this.deps.db, req.tenantId, (tx) => jobMessages(tx, id))).filter((m) => (OPS_KINDS as readonly string[]).includes(m.kind));
     const sending = await sendingInfo(this.deps.db, req.tenantId, actor.userId);
-    return { level: 'full' as const, shipment_id: job.shipment_id, can_work: job.access === 'work' && job.current_department === 'operations', ...f, signals, messages: messages.map(jobMessageView), ...sending };
+    return { level: 'full' as const, shipment_id: job.shipment_id, can_work: job.access === 'work' && (job.current_department === 'documentation' || job.current_department === 'operations'), ...f, signals, messages: messages.map(jobMessageView), ...sending };
   }
 
   /** "Check now": the same look the timer takes, on this job, when a person asks. */
@@ -86,11 +87,44 @@ export class DepartmentController {
       const job = await withTenant(this.deps.db, req.tenantId, (tx) => getJob(tx, actor, id));
       if (!job) throw new NotFoundException('Not found.');
       if (job.access !== 'work') throw new WorkflowError('forbidden', 'This job is not in your department.');
-      if (job.current_department !== 'operations' || !job.shipment_id) throw new WorkflowError('conflict', 'The file is checked while the job is in Operations.');
+      if ((job.current_department !== 'documentation' && job.current_department !== 'operations') || !job.shipment_id) throw new WorkflowError('conflict', 'The file is checked while the job is in Documentation or Operations.');
       const signals = await this.signalsOf(req, job.shipment_id);
       if (!signals) throw new NotFoundException('Not found.');
       const did = await withTenant(this.deps.db, req.tenantId, (tx) => operationsTick(tx, id, signals, this.deps.now()));
       return { did, by: OPS_AUTOMATION.label };
+    } catch (e) {
+      workflowHttpError(e);
+    }
+  }
+
+  // ── a change the customer asks for after the job has left Sales ──
+
+  /** What the change touches at this point (level, documents, cut-offs) and the drafted message to the carrier. Null when there is nothing proposed. */
+  @Need('job.view')
+  @Get('jobs/:id/late-amendment')
+  async lateAmendment(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    const actor = workflowActor(req);
+    try {
+      const v = await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => lateAmendmentView(tx, actor, id, this.deps.now())));
+      if (!v) return { proposal: null };
+      const messages = (await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => jobMessages(tx, id)))).filter((m) => m.kind === 'amendment_request');
+      const job = await withTenant(this.deps.db, req.tenantId, (tx) => getJob(tx, actor, id));
+      return { proposal: v, messages: messages.map(jobMessageView), can_work: job?.access === 'work' && job.status === 'open', ...(await sendingInfo(this.deps.db, req.tenantId, actor.userId)) };
+    } catch (e) {
+      workflowHttpError(e);
+    }
+  }
+
+  /** The carrier's cut-offs, when the booking confirmation was not read: local times at the port of loading. */
+  @Need('job.work')
+  @Post('jobs/:id/cutoffs')
+  @HttpCode(200)
+  async cutoffs(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    const actor = workflowActor(req);
+    const b = parse(Cutoffs, body, messagesOnly);
+    try {
+      await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => setCutoffs(tx, actor, id, b)));
+      return { ok: true };
     } catch (e) {
       workflowHttpError(e);
     }
@@ -106,7 +140,7 @@ export class DepartmentController {
       hs_code: job.hs_code, hs_status: job.hs_status, hs_set_by: job.hs_set_by, hs_flag: job.hs_flag, cargo_value: job.cargo_value, cargo_currency: job.cargo_currency,
       lookup, estimate, commodity: job.commodity,
       can_set: work && job.status === 'open' ? (job.current_department === 'customs' ? 'confirmed' : job.current_department === 'sales' && job.hs_status !== 'confirmed' ? 'provisional' : null) : null,
-      can_flag: work && job.status === 'open' && job.current_department === 'operations',
+      can_flag: work && job.status === 'open' && (job.current_department === 'documentation' || job.current_department === 'operations'),
     };
   }
 
@@ -146,9 +180,9 @@ export class DepartmentController {
 
   private async declarationView(req: AuthedRequest, id: string) {
     const actor = workflowActor(req);
-    const seen = visibleDepartments({ role: actor.role, department: actor.department });
+    const seen = visibleDepartments({ role: actor.role, functions: actor.functions });
     const job = await withTenant(this.deps.db, req.tenantId, (tx) => getJob(tx, actor, id));
-    if (!job || !(seen.includes('customs') || seen.includes('operations'))) throw new NotFoundException('Not found.');
+    if (!job || !(seen.includes('customs') || seen.includes('documentation') || seen.includes('operations'))) throw new NotFoundException('Not found.');
     const declaration = await withTenant(this.deps.db, req.tenantId, (tx) => getDeclaration(tx, id));
     return { job, declaration, worksheet: declaration ? worksheetText(job.reference, declaration.data) : null, can_work: job.access === 'work' && job.current_department === 'customs' && job.status === 'open', stage: job.stage };
   }

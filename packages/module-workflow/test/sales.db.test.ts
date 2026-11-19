@@ -7,7 +7,7 @@ import { migrate } from '../../db/src/migrate.ts';
 import { seedReferenceTables } from '../../../tools/scripts/seed.ts';
 import {
   acceptCustomerQuote, afterSent, AUTOMATION, cancelDraft, closeSourcing, compareDueJobs, draftCustomerQuote, editDraft, getJob, handleInboundMail, handOff, hashId, importPartners,
-  jobMessages, jobRow, latestCustomerQuote, listJobs, matchPartners, parsePartnerCsv, rankFor, selectQuote, setStage, startSourcing, WorkflowError, type Actor, type MailText,
+  jobMessages, jobRow, latestCustomerQuote, listJobs, marginFor, matchPartners, parsePartnerCsv, rankFor, salesMarginFor, salesView, selectQuote, setStage, startSourcing, WorkflowError, type Actor, type MailText,
 } from '../src/index.ts';
 
 loadEnv();
@@ -38,7 +38,7 @@ beforeAll(async () => {
   const mk = async (role: Role, department: 'sales' | 'operations') => {
     const email = `${department}.${randomUUID().slice(0, 6)}@noor.test`;
     const id: string = await tx((t) => createUser(t, { email, displayName: `${department} person`, role, department, password: 'a-long-password-1' }, 'test'));
-    return { actor: { label: `user:${id}`, userId: id, role, department } as Actor, email, id };
+    return { actor: { label: `user:${id}`, userId: id, role, functions: department === 'operations' ? ['documentation', 'operations'] : [department] } as Actor, email, id };
   };
   const s1 = await mk('staff', 'sales');
   salesPerson = s1.actor;
@@ -125,12 +125,12 @@ describe('the whole Sales flow, from the enquiry email to the hand-off', () => {
     await expect(tx((t) => editDraft(t, salesPerson, rfq['Han River']!.id, { body: 'too late' }))).rejects.toMatchObject({ code: 'conflict' });
 
     // Han River: $85/cbm. 6.5 cbm = $552.50, sails before the cargo is ready, so it is cheaper but does not fit.
-    const a = await inbound(reply(rfq['Han River']!.mid, 'rates@hanriver.example', `[${reference}] Rate request`, 'Our rate is USD 85 per cbm. Transit 26 days. ETD 15 Nov. Valid until 30/11/2026. Carrier: ONE'));
+    const a = await inbound(reply(rfq['Han River']!.mid, 'rates@hanriver.example', `[${reference}] Rate request`, 'Our rate is USD 85 per cbm. Transit 26 days. ETD 15 Nov. Valid until 30/11/2026. Carrier: ONE\nDestination charges: USD 100 / shipment'));
     expect(a).toMatchObject({ kind: 'partner_reply', result: 'quote', compared: false });
     // Pacific: $95/cbm = $617.50, fits.
-    await inbound(reply(rfq['Pacific Cargo']!.mid, 'quote@pacific.example', `[${reference}] Rate request`, 'Rate USD 95/cbm, transit 28 days, ETD 25 Nov, valid until 15 Dec 2026. Carrier: MSC\n\nOn Tue, Noor wrote:\n> please send USD 50 per cbm'));
+    await inbound(reply(rfq['Pacific Cargo']!.mid, 'quote@pacific.example', `[${reference}] Rate request`, 'Rate USD 95/cbm, transit 28 days, ETD 25 Nov, valid until 15 Dec 2026. Carrier: MSC\nDestination charges: USD 100 / shipment\n\nOn Tue, Noor wrote:\n> please send USD 50 per cbm'));
     const view = (await tx(async (t) => rankFor(t, jobRow((await t.query(`SELECT * FROM job WHERE id = $1`, [jobId])).rows[0]), NOW)));
-    expect(view.ranked.map((r) => [r.stored.partner_name, r.converted, r.eligible])).toEqual([['Pacific Cargo', 617.5, true], ['Han River', 552.5, false]]);
+    expect(view.ranked.map((r) => [r.stored.partner_name, r.converted, r.eligible])).toEqual([['Pacific Cargo', 717.5, true], ['Han River', 652.5, false]] /* FOB: freight + destination (100) */);
     expect(view.ranked[1]!.reasons.join()).toMatch(/before the cargo is ready/);
   });
 
@@ -144,24 +144,60 @@ describe('the whole Sales flow, from the enquiry email to the hand-off', () => {
   it('the cheapest option that fits is chosen, with the reasons on the timeline; a person can overrule', async () => {
     const job = (await tx((t) => getJob(t, salesPerson, jobId)))!;
     const text = job.events.map((e) => e.summary).join('\n');
-    expect(text).toMatch(/Every partner has answered\. 2 quotes compared\. Cheapest that fits the dates: Pacific Cargo, USD 617\.50, 28 days/);
+    expect(text).toMatch(/Every partner has answered\. 2 quotes compared\. Cheapest that fits the dates: Pacific Cargo, USD 717\.50, 28 days/);
     expect(text).toMatch(/Seoul Express cannot offer this/);
     const sel = await tx(async (t) => (await t.query(`SELECT p.name, q.status FROM partner_quote q JOIN freight_partner p ON p.id = q.partner_id WHERE q.job_id = $1 ORDER BY p.name`, [jobId])).rows);
     expect(sel).toEqual([{ name: 'Han River', status: 'received' }, { name: 'Pacific Cargo', status: 'selected' }]);
   });
 
+  it('nothing is drafted until Sales has confirmed the margin: the company default is only where the field starts', async () => {
+    await expect(tx((t) => draftCustomerQuote(t, salesPerson, jobId, { now: NOW }))).rejects.toMatchObject({ code: 'invalid', message: expect.stringMatching(/Confirm the margin for this shipment.*company default is 12%/) });
+    expect(await tx((t) => latestCustomerQuote(t, jobId))).toBeNull();
+    const v = await tx((t) => salesView(t, salesPerson, jobId, NOW));
+    expect(v.margin).toMatchObject({ default_pct: 12, pct: null, confirmed: false });
+    await expect(tx((t) => draftCustomerQuote(t, salesPerson, jobId, { marginPct: 100, now: NOW }))).rejects.toMatchObject({ code: 'invalid' });
+    await expect(tx((t) => draftCustomerQuote(t, salesPerson, jobId, { marginPct: -1, now: NOW }))).rejects.toMatchObject({ code: 'invalid' });
+  });
+
   it('the customer quotation is cost + margin, valid no longer than the partner’s own rate, and still a draft', async () => {
-    const cq = await tx((t) => draftCustomerQuote(t, salesPerson, jobId, { now: NOW }));
-    expect(cq).toMatchObject({ currency: 'USD', cost_amount: 617.5, margin_pct: 12, sell_amount: 691.6, status: 'draft', valid_until: '2026-11-19' });
+    const cq = await tx((t) => draftCustomerQuote(t, salesPerson, jobId, { marginPct: 12, now: NOW }));
+    expect(cq).toMatchObject({ currency: 'USD', cost_amount: 717.5, margin_pct: 12, sell_amount: 803.6, status: 'draft', valid_until: '2026-11-19', cost_basis: expect.stringMatching(/FOB: freight \+ destination.*freight 617\.5 \+ destination 100 = 717\.5/) }); // the cost follows the compared price (freight + the destination charges the partner quoted)
     const msg = (await tx((t) => jobMessages(t, jobId))).find((m) => m.kind === 'customer_quote')!;
     expect(msg).toMatchObject({ status: 'draft', to_addrs: ['sara@argus.example'] });
-    expect(msg.body).toMatch(/Total freight charge: USD 691\.60/);
+    expect(msg.body).toMatch(/Total freight charge: USD 803\.60/);
     expect(msg.body).not.toMatch(/Pacific|617|margin/i); // the customer never sees the partner or our cost
     expect((await tx((t) => getJob(t, salesPerson, jobId)))!.stage).toBe('quote');
     // A revised margin replaces the draft rather than adding a second one.
     const cq2 = await tx((t) => draftCustomerQuote(t, salesPerson, jobId, { marginPct: 20, now: NOW }));
-    expect(cq2).toMatchObject({ version: 2, sell_amount: 741, status: 'draft' });
+    expect(cq2).toMatchObject({ version: 2, sell_amount: 861, status: 'draft' }); // 717.5 (freight + destination the partner quoted) + 20%
     expect((await tx((t) => jobMessages(t, jobId))).filter((m) => m.kind === 'customer_quote')).toHaveLength(1);
+  });
+
+  it('the confirmed margin belongs to the shipment: kept with who and when, told to Accounts, and confirmed again when another quote is chosen', async () => {
+    const v = await tx((t) => salesView(t, salesPerson, jobId, NOW));
+    expect(v.margin).toMatchObject({ default_pct: 12, pct: 20, confirmed: true, set_by: salesPerson.label });
+    const told = await tx((t) => salesMarginFor(t, jobId));
+    expect(told).toMatchObject({ pct: 20, default_pct: 12, custom: true, set_by: expect.stringMatching(/^sales person$/i) });
+    const ev = (await tx((t) => getJob(t, salesPerson, jobId)))!.events.filter((e) => e.kind === 'margin.confirmed');
+    expect(ev.map((e) => e.summary).join('\n')).toMatch(/12% added to cost \(the company default\)[\s\S]*20% added to cost \(company default 12%\)/);
+    // Redrafting with the same margin does not repeat the notice.
+    await tx((t) => draftCustomerQuote(t, salesPerson, jobId, { now: NOW }));
+    expect((await tx((t) => getJob(t, salesPerson, jobId)))!.events.filter((e) => e.kind === 'margin.confirmed')).toHaveLength(2);
+    // Another partner quote has another cost: the margin is not carried over silently.
+    const other = await tx(async (t) => (await t.query(`SELECT q.id FROM partner_quote q JOIN freight_partner p ON p.id = q.partner_id WHERE q.job_id = $1 AND p.name = 'Han River'`, [jobId])).rows[0].id as string);
+    const chosen = (await tx((t) => salesView(t, salesPerson, jobId, NOW))).selected_id!;
+    await tx((t) => selectQuote(t, salesPerson, jobId, other));
+    const after = await tx((t) => salesView(t, salesPerson, jobId, NOW));
+    expect(after.margin).toMatchObject({ pct: 20, confirmed: false });
+    await expect(tx((t) => draftCustomerQuote(t, salesPerson, jobId, { now: NOW }))).rejects.toMatchObject({ code: 'invalid', message: expect.stringMatching(/Confirm the margin/) });
+    // Confirm for this quote, with a note for Accounts; then back to the first quote (confirmed for the OTHER one, so confirm again).
+    await tx((t) => draftCustomerQuote(t, salesPerson, jobId, { marginPct: 15, marginNote: 'Repeat customer, keep it tight', now: NOW }));
+    expect(await tx((t) => salesMarginFor(t, jobId))).toMatchObject({ pct: 15, custom: true, note: 'Repeat customer, keep it tight' });
+    expect(await tx((t) => marginFor(t, jobId))).toBe(15); // what the haulage re-bill adds to a cost on this shipment
+    await tx((t) => selectQuote(t, salesPerson, jobId, chosen));
+    expect((await tx((t) => salesView(t, salesPerson, jobId, NOW))).margin.confirmed).toBe(false);
+    await tx((t) => draftCustomerQuote(t, salesPerson, jobId, { marginPct: 20, now: NOW })); // the state the rest of this flow expects
+    expect((await tx((t) => latestCustomerQuote(t, jobId)))).toMatchObject({ margin_pct: 20, sell_amount: 861 });
   });
 
   it('a question from the customer waits for a person; a clear yes books it', async () => {
@@ -179,6 +215,8 @@ describe('the whole Sales flow, from the enquiry email to the hand-off', () => {
     expect(booking.body).toMatch(/Consignee \/ customer: Sara Khan \(sara@argus\.example\)/);
     expect(booking.body).toMatch(/USD 95 per cbm with MSC/);
     expect(booking.body).toMatch(/6\.5 cbm/);
+    // Once accepted the margin is final: Accounts already holds the charges built from it.
+    await expect(tx((t) => draftCustomerQuote(t, salesPerson, jobId, { marginPct: 30, now: NOW }))).rejects.toMatchObject({ code: 'conflict', message: expect.stringMatching(/final/) });
     // Accepting twice does not draft twice.
     await inbound(reply(mid, 'sara@argus.example', `[${reference}] Quotation`, 'Confirmed again, thanks'));
     expect((await tx((t) => jobMessages(t, jobId))).filter((m) => m.kind === 'booking_confirmation')).toHaveLength(1);
@@ -188,8 +226,8 @@ describe('the whole Sales flow, from the enquiry email to the hand-off', () => {
     const booking = (await tx((t) => jobMessages(t, jobId))).find((m) => m.kind === 'booking_confirmation')!;
     await markSent(booking.id);
     expect((await tx((t) => getJob(t, salesPerson, jobId)))!.stage).toBe('booked');
-    const r = await tx((t) => handOff(t, salesPerson, jobId, 'operations', 'Booked with Pacific Cargo'));
-    expect(r.job).toMatchObject({ current_department: 'operations', stage: 'file_opened', status: 'open' });
+    const r = await tx((t) => handOff(t, salesPerson, jobId, 'documentation', 'Booked with Pacific Cargo'));
+    expect(r.job).toMatchObject({ current_department: 'documentation', stage: 'file_opened', status: 'open' });
     expect(r.shipmentId).toBeTruthy();
     expect((await tx((t) => listJobs(t, opsPerson))).map((j) => j.id)).toContain(jobId);
     // Operations sees its own timeline, not Sales' cost and margin.
@@ -220,13 +258,15 @@ describe('what the automation will not do', () => {
     expect(out).toMatchObject({ kind: 'enquiry', drafted: 0 });
     const job = (await tx((t) => getJob(t, salesPerson, (out as { jobId: string }).jobId)))!;
     expect(job.stage).toBe('enquiry');
-    expect(job.events.map((e) => e.summary).join()).toMatch(/Add the FCL or LCL/);
+    // Nothing is guessed: the rate requests are held and the customer is asked (FCL or LCL is the one thing that blocks).
+    expect(job.events.map((e) => e.summary).join()).toMatch(/Rate requests are held until the route is clear/);
+    expect((await tx((t) => jobMessages(t, (out as { jobId: string }).jobId))).find((m) => m.kind === 'enquiry_clarification')!.body).toMatch(/full container \(FCL\) or a part load \(LCL\)/);
   });
 
   it('cannot compare a job that is not collecting quotes, or send a job to Operations before it is booked', async () => {
     const job = await tx(async (t) => (await t.query(`SELECT id FROM job WHERE stage = 'enquiry' LIMIT 1`)).rows[0].id as string);
     await expect(tx((t) => draftCustomerQuote(t, salesPerson, job))).rejects.toMatchObject({ code: 'invalid' });
-    await expect(tx((t) => handOff(t, salesPerson, job, 'operations'))).rejects.toMatchObject({ code: 'conflict' });
+    await expect(tx((t) => handOff(t, salesPerson, job, 'documentation'))).rejects.toMatchObject({ code: 'conflict' });
     await expect(tx((t) => selectQuote(t, salesPerson, job, randomUUID()))).rejects.toBeInstanceOf(WorkflowError);
   });
 });

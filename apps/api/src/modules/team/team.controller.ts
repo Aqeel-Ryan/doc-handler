@@ -1,7 +1,7 @@
 import { Body, ConflictException, Controller, Get, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Req } from '@nestjs/common';
 import { z } from 'zod';
 import {
-  AuthError, createInvite, DEPARTMENT_INFO, DEPARTMENTS, createServiceAccount, listTeam, MATRIX, PERMISSIONS, revokeInvite, revokeServiceAccount, ROLE_DESCRIPTION, ROLE_LABEL, ROLES,
+  AuthError, bulkInvite, createInvite, DEPARTMENT_INFO, DEPARTMENTS, createServiceAccount, departmentUsage, listCompanyDepartments, listTeam, MATRIX, PERMISSIONS, revokeInvite, revokeServiceAccount, ROLE_DESCRIPTION, ROLE_LABEL, ROLES,
   rotateServiceToken, SERVICE_GRANTABLE, updateUser,
 } from '@marsa/access';
 import { withTenant } from '@marsa/db';
@@ -10,10 +10,15 @@ import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { authHttpError, messagesOnly, parse } from '../../common/http.ts';
 import { Need } from '../../common/permission.guard.ts';
 
-const Invite = z.object({ email: z.string().trim().max(200), role: z.enum(ROLES), department: z.enum(DEPARTMENTS).nullable().optional() }).strict();
+const Invite = z.object({ email: z.string().trim().max(200), role: z.enum(ROLES), department: z.enum(DEPARTMENTS).nullable().optional(), department_id: z.string().uuid().nullable().optional() }).strict();
+const Bulk = z.object({
+  people: z.array(z.object({ email: z.string().trim().max(200), name: z.string().trim().max(120).nullish(), department: z.string().trim().max(80).nullish() }).strict()).min(1).max(200),
+  department_id: z.string().uuid().nullish(),
+}).strict();
 const UserPatch = z.object({
   role: z.enum(ROLES).optional(),
   department: z.enum(DEPARTMENTS).nullable().optional(),
+  department_id: z.string().uuid().nullable().optional(),
   shipment_scope: z.enum(['all', 'assigned']).optional(),
   status: z.enum(['active', 'deactivated']).optional(),
 }).strict();
@@ -30,8 +35,10 @@ export class TeamController {
 
   @Get()
   async team(@Req() req: AuthedRequest) {
+    const { team, company, usage } = await withTenant(this.deps.db, req.tenantId, async (tx) => ({ team: await listTeam(tx), company: await listCompanyDepartments(tx), usage: await departmentUsage(tx) }));
     return {
-      ...(await withTenant(this.deps.db, req.tenantId, listTeam)),
+      ...team,
+      company_departments: company.map((d) => ({ ...d, people: usage[d.id]?.people ?? 0, invites: usage[d.id]?.invites ?? 0 })),
       departments: DEPARTMENTS.map((d) => ({ department: d, label: DEPARTMENT_INFO[d].label, owns: DEPARTMENT_INFO[d].owns })),
       roles: ROLES.map((r) => ({ role: r, label: ROLE_LABEL[r], description: ROLE_DESCRIPTION[r] })),
       matrix: PERMISSIONS.filter((p) => p !== 'amounts.view').map((p) => ({ permission: p, grants: MATRIX[p] })),
@@ -44,8 +51,21 @@ export class TeamController {
   async invite(@Req() req: AuthedRequest, @Body() body: unknown) {
     const b = parse(Invite, body, messagesOnly);
     try {
-      const r = await withTenant(this.deps.db, req.tenantId, (tx) => createInvite(tx, b.email, b.role, req.actor, this.deps.now(), b.department ?? null));
-      return { token: r.token, expires_at: r.expiresAt, role: b.role, department: b.department ?? null, email: b.email.toLowerCase() };
+      const r = await withTenant(this.deps.db, req.tenantId, (tx) => createInvite(tx, b.email, b.role, req.actor, this.deps.now(), b.department ?? null, b.department_id ?? null));
+      return { token: r.token, expires_at: r.expiresAt, role: b.role, department: b.department ?? null, department_id: b.department_id ?? null, email: b.email.toLowerCase() };
+    } catch (e) {
+      authHttpError(e);
+    }
+  }
+
+  /** Many invites at once; each row is made or refused on its own and the answer lists them all. Nothing is emailed. */
+  @Post('invites/bulk')
+  @HttpCode(200)
+  async inviteMany(@Req() req: AuthedRequest, @Body() body: unknown) {
+    const b = parse(Bulk, body, messagesOnly);
+    try {
+      const results = await withTenant(this.deps.db, req.tenantId, (tx) => bulkInvite(tx, b.people, req.actor, { fallbackDepartmentId: b.department_id ?? null, now: this.deps.now() }));
+      return { results: results.map((r) => ({ row: r.row, email: r.email, ok: r.ok, department: r.department ?? null, token: r.token ?? null, expires_at: r.expiresAt ?? null, error: r.error ?? null })), made: results.filter((r) => r.ok).length };
     } catch (e) {
       authHttpError(e);
     }
@@ -63,7 +83,7 @@ export class TeamController {
     const b = parse(UserPatch, body, messagesOnly);
     let after;
     try {
-      after = await withTenant(this.deps.db, req.tenantId, (tx) => updateUser(tx, id, b, req.actor));
+      after = await withTenant(this.deps.db, req.tenantId, (tx) => updateUser(tx, id, { ...b, departmentId: b.department_id }, req.actor));
     } catch (e) {
       if ((e as { message?: string }).message?.startsWith('last_owner')) {
         throw new ConflictException('The last Owner cannot be removed or changed. Make someone else an Owner first.');

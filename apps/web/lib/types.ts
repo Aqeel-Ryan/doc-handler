@@ -92,11 +92,13 @@ export type TariffLookupResult =
 
 /** GET /me: who is signed in and what they may do (the server enforces the same list). */
 export interface Me {
-  user: { id: string; email: string; display_name: string; role: string; department: string | null; shipment_scope: 'all' | 'assigned'; onboarding_done_at: string | null; email_verified_at: string | null; timezone: string | null; tour_hidden_at: string | null } | null;
+  user: { id: string; email: string; display_name: string; role: string; department: string | null; department_id?: string | null; department_name?: string | null; functions?: string[]; shipment_scope: 'all' | 'assigned'; onboarding_done_at: string | null; email_verified_at: string | null; timezone: string | null; tour_hidden_at: string | null } | null;
   service: string | null;
   tenant: { id: string; name: string };
-  /** The departments whose jobs this person may see. */
+  /** The functions (sales, documentation, operations, customs, transport, accounts) whose jobs this person may see. */
   departments: string[];
+  /** An Owner whose company has not yet confirmed its departments is taken through the setup wizard. */
+  setup?: { departments_confirmed: boolean; needs_setup: boolean };
   permissions: string[];
   settings_scope?: 'all' | 'templates' | null;
   sandbox: boolean;
@@ -159,6 +161,8 @@ export interface JobItem {
   incoterm: string | null; ready_date: string | null; required_by: string | null;
   current_department: string; stage: string; stage_label: string; status: string; source: 'manual' | 'email'; shipment_id: string | null;
   access: 'work' | 'view'; created_at: string; updated_at: string;
+  /** Set while a customer's request to cancel has paused the job. */
+  details?: { paused?: { reason: string; at: string; from: string } } & Record<string, unknown>;
 }
 export interface JobDetailData extends JobItem {
   handoffs: Array<{ id: string; from_department: string; to_department: string; handed_by: string; note: string | null; created_at: string }>;
@@ -168,20 +172,31 @@ export interface JobDetailData extends JobItem {
 }
 
 export interface SalesMessage {
-  id: string; kind: 'rfq' | 'customer_quote' | 'booking_confirmation' | 'document_request' | 'arrival_notice' | 'delivery_request' | 'truck_request' | 'truck_booking' | 'invoice' | 'payment_reminder'; status: 'draft' | 'sending' | 'sent' | 'failed'; partner_name: string | null;
+  id: string; kind: 'rfq' | 'customer_quote' | 'booking_confirmation' | 'document_request' | 'arrival_notice' | 'delivery_request' | 'truck_request' | 'truck_booking' | 'invoice' | 'payment_reminder' | 'enquiry_clarification' | 'status_update' | 'amendment_request' | 'late_fee_notice' | 'quote_followup'; status: 'draft' | 'sending' | 'sent' | 'failed'; partner_name: string | null;
   to_addrs: string[]; cc_addrs: string[]; subject: string; body: string; sent_at: string | null; replied_at: string | null; error: string | null; content_hash: string;
 }
 export interface SalesQuote {
   id: string; partner_name: string; currency: string; unit_amount: number; unit: string; total_amount: number; converted: number | null; quote_currency: string;
   transit_days: number | null; etd: string | null; valid_until: string | null; carrier: string | null; notes: string | null; eligible: boolean; reasons: string[]; flags: string[]; selected: boolean;
+  warnings?: string[]; charge_notes?: string[]; other_charges?: Array<{ section: string; currency: string; total: number }>;
+  unit_said?: string | null; compared_rule?: string | null; compared_parts?: Array<{ component: string; amount: number | null; source?: string }>; incomplete?: string[];
 }
+/** The margin Sales confirmed for a shipment. `confirmed` is true only for the partner quote that is chosen now. */
+export interface ShipmentMarginData { default_pct: number; pct: number | null; confirmed: boolean; set_by: string | null; set_at: string | null; note: string | null }
 export interface SalesViewData {
+  margin: ShipmentMarginData;
   stage: string; can_work: boolean; deadline: string | null;
   settings: { default_margin_pct: number; rfq_wait_hours: number; quote_currency: string; quote_valid_days: number };
   partners_on_route: string[]; messages: SalesMessage[]; quotes: SalesQuote[]; suggested_id: string | null; selected_id: string | null;
-  customer_quote: { id: string; version: number; currency: string; cost_amount: number; margin_pct: number; sell_amount: number; valid_until: string | null; status: string } | null;
+  customer_quote: { cost_basis?: string | null; id: string; version: number; currency: string; cost_amount: number; margin_pct: number; sell_amount: number; valid_until: string | null; status: string } | null;
   mailbox: { connected: false } | { connected: true; id: string; address: string; provider: string; can_send: boolean };
   sandbox: boolean;
+  /** What could mean two things in the enquiry (left blank, asked of the customer), what is still missing, and changes the customer asked for. */
+  open_questions: Array<{ field: string; said: string; options: Array<{ value: string; label: string }>; note?: string }>;
+  /** Readings taken (numeric dates, "tons"): stated to the customer and corrected when they say otherwise. */
+  assumptions: Array<{ field: string; said: string; taken: { value: string; label: string }; alternatives: Array<{ value: string; label: string }>; note?: string }>;
+  missing: Array<{ field: string; label: string; question: string; blocking: boolean }>;
+  pending_amendment: { at: string; from: string; reason: string; changes: Record<string, { from: unknown; to: unknown }>; ambiguities: Array<{ field: string; said: string; options: Array<{ value: string; label: string }> }>; replaces_earlier?: boolean } | null;
 }
 export interface PartnerData {
   id: string; name: string; kind: string; country: string | null; emails: string[]; notes: string | null; active: boolean;
@@ -223,6 +238,8 @@ export interface HaulierData { id: string; name: string; emails: string[]; activ
 
 export interface AccountsViewData {
   can_work: boolean; stage: string;
+  /** What Sales told Accounts: the margin they confirmed for this shipment (null: none confirmed yet). */
+  sales_margin: { pct: number; default_pct: number; custom: boolean; set_by: string | null; set_at: string | null; note: string | null } | null;
   ledger: { currency: string; receivable: number | null; payable: number | null; profit: number | null; margin_pct: number | null; unconverted: string[];
     charges: Array<{ id: string; kind: string; direction: 'receivable' | 'payable'; description: string; counterparty: string | null; amount: number; currency: string; supplier_invoice_ref: string | null; settled_at: string | null; settled_ref: string | null }> };
   invoice: { invoice_no: string; status: 'draft' | 'issued' | 'paid' | 'void'; currency: string; total: number; due_date: string | null; paid_amount: number } | null;
@@ -230,3 +247,23 @@ export interface AccountsViewData {
   messages: SalesMessage[]; mailbox: SalesViewData['mailbox']; sandbox: boolean;
 }
 export interface ReceivableData { job_id: string; reference: string; customer_name: string | null; invoice_no: string; currency: string; total: number; paid_amount: number; outstanding: number; due_date: string | null; days_overdue: number }
+
+/** Mail MARSA put in front of a person instead of acting on it (GET /inbound-triage). */
+export interface TriageItem {
+  id: string; kind: 'unreadable' | 'forwarded' | 'new_or_change'; from_addr: string | null; subject: string | null; received_at: string | null; reason: string;
+  job_id: string | null; job_reference: string | null; data: { cause?: string; enquiry?: { origin_country?: string; origin_port?: string; destination_country?: string; destination_port?: string; commodity?: string }; forwarded_by?: string | null }; created_at: string;
+}
+
+/** A change the customer asked for after the job left Sales (GET /jobs/:id/late-amendment). */
+export interface LateProposal {
+  level: 'before_si' | 'after_cutoff' | 'bl_issued' | 'declaration_filed'; label: string; consequence: string; cost: string; why: string[];
+  changes: Record<string, { from: unknown; to: unknown }>;
+  documents: Array<{ type: string; label: string; on_file: boolean; action: string }>;
+  cutoffs: { si: string | null; vgm: string | null; cargo: string | null; source: 'booking confirmation' | 'entered by hand' | 'none'; note: string | null };
+  next_cutoff: { name: string; at: string } | null; cutoff_list: Array<{ key: string; name: string; at: string; passed: boolean }>;
+  carrier: { id: string; name: string; emails: string[] } | null; from: string; at: string;
+}
+export interface LateAmendmentData {
+  proposal: LateProposal | null; messages?: SalesMessage[]; can_work?: boolean;
+  mailbox?: { connected: boolean; can_send?: boolean }; sandbox?: boolean;
+}

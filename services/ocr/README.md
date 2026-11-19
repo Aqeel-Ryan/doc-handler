@@ -1,7 +1,7 @@
 ---
 type: reference
 status: current
-summary: "HTTP contract and ports of the Tesseract and PaddleOCR sidecar containers."
+summary: "HTTP contract and ports of the PaddleOCR sidecar container."
 known-issues:
   - "Does not mention the ocr-paddle-mobile service (port 8704, profile ocr-bakeoff)"
 aliases: ["OCR sidecars"]
@@ -14,7 +14,7 @@ Self-hosted OCR engines behind one HTTP contract, so the `ImageOcr` adapter and 
 
 Started by `pnpm dev` (via `pnpm dev:infra`). To start only these:
 
-    docker compose --profile ocr up -d --build ocr-tesseract ocr-paddle
+    docker compose --profile ocr up -d --build ocr-paddle
 
 ## Contract
 
@@ -40,5 +40,4 @@ Started by `pnpm dev` (via `pnpm dev:infra`). To start only these:
 
 | Service         | Port | Engine                                        |
 | --------------- | ---- | --------------------------------------------- |
-| `ocr-tesseract` | 8701 | Tesseract 5 (Debian bookworm) with OSD + ara  |
-| `ocr-paddle`    | 8702 | PaddleOCR 3.7 (PP-OCRv5 det + mobile rec), CPU |
+| `ocr-paddle`    | 8702 | PaddleOCR 3.7 (PP-OCRv5 server det + mobile rec), CPU |

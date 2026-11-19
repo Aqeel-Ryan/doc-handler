@@ -12,6 +12,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "0.110.0",
     "@aws-sdk/client-s3": "3.716.0",
+    "@google-cloud/storage": "7.14.0",
     "@marsa/db": "workspace:*",
     "@marsa/kernel": "workspace:*",
     "@napi-rs/canvas": "0.1.100",

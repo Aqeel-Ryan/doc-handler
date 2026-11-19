@@ -1,8 +1,10 @@
 import type { Tx } from '@marsa/db';
+import { comparedPrice, priceCharges, sectionTotals, type Compared, type QuoteCharge } from './quote-charges.ts';
+import { destinationTariffFor } from './tariff.ts';
 import { audit } from '@marsa/kernel';
 import { addEvent, lockJob, WorkflowError, type Actor, type JobRow } from '../jobs.ts';
 import { matchPartners } from './partners.ts';
-import { rankQuotes, totalFor, type FxRates, type RankedQuote, type ReadDecline, type ReadQuote } from './quotes.ts';
+import { convert, rankQuotes, totalFor, type FxRates, type RankedQuote, type ReadDecline, type ReadQuote } from './quotes.ts';
 import { dateOnly, money } from './text.ts';
 
 /**
@@ -12,13 +14,22 @@ import { dateOnly, money } from './text.ts';
  */
 
 /** The Sales automation acting on a job; always visible as "service:sales-automation" in the timeline and audit log. */
-export const AUTOMATION: Actor = { label: 'service:sales-automation', userId: null, role: 'staff', department: 'sales' };
+export const AUTOMATION: Actor = { label: 'service:sales-automation', userId: null, role: 'staff', functions: ['sales'] };
 
 export interface SalesSettings { default_margin_pct: number; rfq_wait_hours: number; quote_currency: string; quote_valid_days: number }
 
 export async function salesSettings(tx: Tx): Promise<SalesSettings> {
   const r = (await tx.query(`SELECT default_margin_pct, rfq_wait_hours, quote_currency, quote_valid_days FROM company_setting`)).rows[0];
   return { default_margin_pct: Number(r?.default_margin_pct ?? 12), rfq_wait_hours: r?.rfq_wait_hours ?? 48, quote_currency: (r?.quote_currency ?? 'USD').trim(), quote_valid_days: r?.quote_valid_days ?? 7 };
+}
+
+/**
+ * The margin to add on top of a COST for this shipment: the one Sales confirmed, else the company default (a shipment from before margins were
+ * confirmed, or a cost Sales never quoted such as haulage). Never used to draft the customer quotation: that needs a margin Sales confirmed.
+ */
+export async function marginFor(tx: Tx, jobId: string): Promise<number> {
+  const r = (await tx.query(`SELECT margin_pct FROM job WHERE id = $1`, [jobId])).rows[0];
+  return r?.margin_pct != null ? Number(r.margin_pct) : (await salesSettings(tx)).default_margin_pct;
 }
 
 export async function companyName(tx: Tx): Promise<string> {
@@ -43,7 +54,7 @@ export function loadLine(j: Pick<JobRow, 'mode' | 'container_count' | 'container
 }
 
 /** The request to a partner. Pure. */
-export function rfqMessage(job: JobRow, partnerName: string, company: string, deadline: Date, zone: { zone: string; label: string }): { subject: string; body: string } {
+export function rfqMessage(job: JobRow, partnerName: string, company: string, deadline: Date, zone: { zone: string; label: string }, revised = false): { subject: string; body: string } {
   const route = `${place(job.origin_country, job.origin_port)} → ${place(job.destination_country, job.destination_port)}`;
   const lines = [
     `Route: ${route}`,
@@ -55,9 +66,10 @@ export function rfqMessage(job: JobRow, partnerName: string, company: string, de
     ...(job.required_by ? [`Needed at destination by: ${fmtDay(day(job.required_by)!)}`] : []),
   ];
   return {
-    subject: `[${job.reference}] Rate request: ${route}${job.container_count ? `, ${job.container_count} × ${job.container_type ?? 'container'}` : job.mode ? `, ${job.mode}` : ''}`,
+    subject: `[${job.reference}] ${revised ? 'REVISED rate request' : 'Rate request'}: ${route}${job.container_count ? `, ${job.container_count} × ${job.container_type ?? 'container'}` : job.mode ? `, ${job.mode}` : ''}`,
     body: [
       `Dear ${partnerName} team,`, '',
+      ...(revised ? ['The details of this shipment have CHANGED. Please disregard any rate you gave on the earlier request and quote again on the details below.', ''] : []),
       'Please send us your best rate for this shipment:', '', ...lines, '',
       'In your reply please give: the all-in ocean freight rate and its currency, whether it is per container, per cbm or a total, the transit time, the earliest sailing date, the carrier, and how long the rate is valid.', '',
       `We would be grateful for your reply by ${fmtDeadline(deadline, zone)}, so that we can include your offer. Please keep ${job.reference} in the subject line.`, '',
@@ -74,8 +86,9 @@ export interface SourcingResult { drafted: number; alreadyDrafted: number; partn
  * Prepares one rate-request draft per partner that covers the job's route, and starts the clock. Safe to run again:
  * a partner that already has an open request is not asked twice, and a later run picks up partners added since.
  */
-export async function startSourcing(tx: Tx, actor: Actor, jobId: string, now = new Date()): Promise<SourcingResult> {
+export async function startSourcing(tx: Tx, actor: Actor, jobId: string, now = new Date(), opts: { revised?: boolean } = {}): Promise<SourcingResult> {
   const job = await lockJob(tx, actor, jobId);
+  if ((job.details as Record<string, unknown> | null)?.paused) throw new WorkflowError('conflict', 'The customer asked to cancel this job, so nothing is being sent to partners. Resume the job first if they did not mean it.');
   if (job.current_department !== 'sales' || job.status !== 'open') throw new WorkflowError('conflict', 'This job is not in Sales.');
   const missing = MISSING.filter(([k]) => !job[k]).map(([, l]) => l);
   if (missing.length) throw new WorkflowError('invalid', `Add the ${missing.join(' and ')} before asking partners for rates.`);
@@ -90,7 +103,7 @@ export async function startSourcing(tx: Tx, actor: Actor, jobId: string, now = n
   let drafted = 0;
   const names: string[] = [];
   for (const p of partners) {
-    const m = rfqMessage(job, p.name, company, deadline, zone);
+    const m = rfqMessage(job, p.name, company, deadline, zone, opts.revised);
     const r = await tx.query(
       `INSERT INTO job_message (tenant_id, job_id, kind, partner_id, to_addrs, subject, body, created_by)
        VALUES (app_current_tenant(), $1, 'rfq', $2, $3, $4, $5, $6)
@@ -117,24 +130,36 @@ export async function fxRates(tx: Tx): Promise<FxRates> {
 export interface StoredQuote {
   id: string; partner_id: string; partner_name: string; currency: string; unit_amount: number; unit: string; total_amount: number; transit_days: number | null;
   etd: string | null; valid_until: string | null; carrier: string | null; notes: string | null; status: string; confidence: string; received_at: Date;
+  charges: QuoteCharge[]; warnings: string[]; charge_notes: string[]; unit_said: string | null;
 }
 
 /** The newest quote from each partner (a partner that sends a revised rate replaces its earlier one). */
 export async function latestQuotes(tx: Tx, jobId: string, purpose: 'freight' | 'haulage' = 'freight'): Promise<StoredQuote[]> {
   return (await tx.query(
     `SELECT DISTINCT ON (q.partner_id) q.id, q.partner_id, p.name AS partner_name, q.currency, q.unit_amount, q.unit, q.total_amount, q.transit_days,
-            to_char(q.etd, 'YYYY-MM-DD') AS etd, to_char(q.valid_until, 'YYYY-MM-DD') AS valid_until, q.carrier, q.notes, q.status, q.confidence, q.received_at
-     FROM partner_quote q JOIN freight_partner p ON p.id = q.partner_id WHERE q.job_id = $1 AND q.purpose = $2 ORDER BY q.partner_id, q.received_at DESC`, [jobId, purpose])).rows.map((r) => ({ ...r, currency: r.currency.trim() })) as StoredQuote[];
+            to_char(q.etd, 'YYYY-MM-DD') AS etd, to_char(q.valid_until, 'YYYY-MM-DD') AS valid_until, q.carrier, q.notes, q.status, q.confidence, q.received_at, q.charges, q.warnings, q.charge_notes, q.unit_said
+     FROM partner_quote q JOIN freight_partner p ON p.id = q.partner_id WHERE q.job_id = $1 AND q.purpose = $2 AND q.status <> 'stale' ORDER BY q.partner_id, q.received_at DESC`, [jobId, purpose])).rows.map((r) => ({ ...r, currency: r.currency.trim() })) as StoredQuote[];
 }
 
-export async function rankFor(tx: Tx, job: JobRow, now: Date, purpose: 'freight' | 'haulage' = 'freight'): Promise<{ ranked: Array<RankedQuote & { stored: StoredQuote }>; best: (RankedQuote & { stored: StoredQuote }) | null; currency: string }> {
+export async function rankFor(tx: Tx, job: JobRow, now: Date, purpose: 'freight' | 'haulage' = 'freight'): Promise<{ ranked: Array<RankedQuote & { stored: StoredQuote; compared: Compared | null }>; best: (RankedQuote & { stored: StoredQuote; compared: Compared | null }) | null; currency: string; rule: string | null }> {
   const [quotes, settings, rates] = [await latestQuotes(tx, job.id, purpose), await salesSettings(tx), await fxRates(tx)];
   const byId = new Map(quotes.map((q) => [q.id, q]));
+  // Freight quotes are compared on what the Incoterm makes ours to pay (EXW: origin + freight + destination; FOB/FCA: freight + destination;
+  // CFR/CIF: destination). A quote that does not price a needed part is incomplete, never cheaper. Haulage is one price for the job.
+  const compared = new Map<string, Compared>();
+  const ours = purpose === 'freight' ? { ...(await destinationTariffFor(tx, job)), port: job.destination_port } : null;
+  if (purpose === 'freight') for (const q of quotes) {
+    compared.set(q.id, comparedPrice(job.incoterm, { amount: Number(q.total_amount), currency: q.currency }, { charges: q.charges ?? [], charge_notes: q.charge_notes ?? [] },
+      (amount, currency) => convert(amount, currency, settings.quote_currency, rates), /Entered by hand/.test(q.notes ?? ''), ours));
+  }
   const { ranked, best } = rankQuotes(
-    quotes.map((q) => ({ id: q.id, partner_id: q.partner_id, partner_name: q.partner_name, currency: q.currency, total_amount: Number(q.total_amount), transit_days: q.transit_days, etd: q.etd, valid_until: q.valid_until, confidence: q.confidence })),
+    quotes.map((q) => {
+      const c = compared.get(q.id);
+      return { id: q.id, partner_id: q.partner_id, partner_name: q.partner_name, currency: q.currency, total_amount: Number(q.total_amount), transit_days: q.transit_days, etd: q.etd, valid_until: q.valid_until, confidence: q.confidence, warnings: q.warnings ?? [], ...(c ? { compared: c.total, incomplete: c.incomplete } : {}) };
+    }),
     { ready_date: day(job.ready_date), required_by: day(job.required_by) }, now.toISOString().slice(0, 10), settings.quote_currency, rates);
-  const withStored = ranked.map((r) => ({ ...r, stored: byId.get(r.quote.id)! }));
-  return { ranked: withStored, best: best ? withStored.find((r) => r.quote.id === best.quote.id)! : null, currency: settings.quote_currency };
+  const withStored = ranked.map((r) => ({ ...r, stored: byId.get(r.quote.id)!, compared: compared.get(r.quote.id) ?? null }));
+  return { ranked: withStored, best: best ? withStored.find((r) => r.quote.id === best.quote.id)! : null, currency: settings.quote_currency, rule: purpose === 'freight' ? (compared.values().next().value?.rule ?? null) : null };
 }
 
 /** A partner answered: record the price (or the refusal) against its request. Returns true when every request sent has now been answered. */
@@ -150,15 +175,16 @@ export async function recordPartnerReply(
     await addEvent(tx, job.id, { department: dept, kind: 'sourcing.declined', actor: AUTOMATION.label, summary: `${message.partner_name} cannot ${purpose === 'haulage' ? 'haul' : 'offer'} this: ${read.reason ?? 'declined'}.` });
   } else {
     const total = totalFor(read.unit, read.unit_amount, job);
+    const x = priceCharges(read.extras ?? { charges: [], warnings: [], charge_notes: [] }, job);
     const ins = await tx.query(
-      `INSERT INTO partner_quote (tenant_id, job_id, partner_id, rfq_message_id, currency, unit_amount, unit, total_amount, transit_days, etd, valid_until, carrier, notes, source_mail_hash, confidence, received_at, purpose)
-       VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) ON CONFLICT DO NOTHING`,
-      [job.id, message.partner_id, message.id, read.currency, read.unit_amount, read.unit, total, read.transit_days, read.etd, read.valid_until, read.carrier, read.notes, mailHash, read.confidence, now, purpose]);
+      `INSERT INTO partner_quote (tenant_id, job_id, partner_id, rfq_message_id, currency, unit_amount, unit, total_amount, transit_days, etd, valid_until, carrier, notes, source_mail_hash, confidence, received_at, purpose, charges, warnings, charge_notes, unit_said)
+       VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20) ON CONFLICT DO NOTHING`,
+      [job.id, message.partner_id, message.id, read.currency, read.unit_amount, read.unit, total, read.transit_days, read.etd, read.valid_until, read.carrier, read.notes, mailHash, read.confidence, now, purpose, JSON.stringify(x.charges), JSON.stringify(x.warnings), JSON.stringify(x.charge_notes), read.unit_said ?? null]);
     if (ins.rowCount) {
       await addEvent(tx, job.id, {
         department: dept, kind: 'sourcing.quote', actor: AUTOMATION.label,
-        summary: `${purpose === 'haulage' ? 'Haulage quote' : 'Quote'} from ${message.partner_name}: ${money(read.unit_amount, read.currency)} ${read.unit === 'per_container' ? 'per container' : read.unit === 'per_cbm' ? 'per cbm' : 'in total'}${read.unit !== 'lump_sum' ? ` (${money(total, read.currency)} for this job)` : ''}${read.transit_days ? `, ${read.transit_days} days` : ''}.`,
-        data: { read_by: read.read_by, confidence: read.confidence },
+        summary: `${purpose === 'haulage' ? 'Haulage quote' : 'Quote'} from ${message.partner_name}: ${money(read.unit_amount, read.currency)} ${read.unit_said ? `per ${read.unit_said}` : read.unit === 'per_container' ? 'per container' : read.unit === 'per_cbm' ? 'per cbm' : 'in total'}${read.unit !== 'lump_sum' ? ` (${money(total, read.currency)} for this job)` : ''}${read.transit_days ? `, ${read.transit_days} days` : ''}.${sectionTotals(x.charges).filter((t) => t.section !== 'freight').map((t) => ` ${t.section === 'origin' ? 'Origin local charges' : t.section === 'destination' ? 'Destination charges' : 'Other charges'}: ${money(t.total, t.currency)}.`).join('')}${x.charge_notes.length ? ` ${x.charge_notes.join(' ')}` : ''}${x.warnings.length ? ` THE PARTNER WARNS: ${x.warnings.join(' ')}` : ''}`,
+        data: { read_by: read.read_by, confidence: read.confidence, warnings: x.warnings.length },
       });
     }
   }

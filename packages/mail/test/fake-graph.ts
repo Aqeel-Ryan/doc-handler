@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
  * test can prove which calls were made (and that nothing but GET ever reached the mailbox). Like Graph, it
  * reports arrival times to the second, pages with @odata.nextLink, and serves a message's MIME at /$value.
  */
-export interface FakeGraphMessage { id: string; conversationId: string; raw: string; received: number; parentFolderId: string; isDraft: boolean }
+export interface FakeGraphMessage { id: string; conversationId: string; raw: string; received: number; parentFolderId: string; isDraft: boolean; internetMessageId?: string }
 
 const FOLDERS = ['inbox', 'sentitems', 'junkemail', 'deleteditems', 'drafts'] as const;
 type Folder = (typeof FOLDERS)[number];
@@ -90,9 +90,18 @@ export class FakeGraph {
     }
     if (req.headers.authorization !== `Bearer ${this.accessToken}`) return [401, { error: { code: 'InvalidAuthenticationToken' } }];
     if (this.failNext > 0) { this.failNext--; return [503, { error: { code: 'ServiceUnavailable' } }]; }
-    // Sending (only when the person granted Mail.Send): create a message from MIME, then send it.
-    if (req.method === 'POST' && url.pathname === '/v1.0/me/messages') {
+    // Sending with only Mail.Send, as Microsoft allows it: sendMail with the MIME. 202, no body; the copy appears in Sent Items.
+    if (req.method === 'POST' && url.pathname === '/v1.0/me/sendMail') {
       if (!this.grantedScope.includes('Mail.Send')) return [403, { error: { code: 'ErrorAccessDenied' } }];
+      const text = Buffer.from(raw, 'base64').toString('utf8');
+      const m = { id: `AAMk${randomUUID().replace(/-/g, '').slice(0, 16)}`, raw: text, internetMessageId: text.match(/^Message-ID:\s*(.+)$/im)?.[1]?.trim() ?? `<${randomUUID()}@graph.example>`, conversationId: `conv-${randomUUID().slice(0, 8)}` };
+      this.sent.push(m);
+      this.messages.push({ id: m.id, conversationId: m.conversationId, raw: text, received: Math.floor(Date.now() / 1000) * 1000, parentFolderId: this.folderId('sentitems'), isDraft: false, internetMessageId: m.internetMessageId });
+      return [202, ''];
+    }
+    // Creating a message needs Mail.ReadWrite, which MARSA never asks for. With only Mail.Send, Microsoft answers 403 here.
+    if (req.method === 'POST' && url.pathname === '/v1.0/me/messages') {
+      if (!this.grantedScope.includes('Mail.ReadWrite')) return [403, { error: { code: 'ErrorAccessDenied', message: 'Access is denied. Check credentials and try again.' } }];
       const text = Buffer.from(raw, 'base64').toString('utf8');
       const m = { id: `AAMk${randomUUID().replace(/-/g, '').slice(0, 16)}`, raw: text, internetMessageId: text.match(/^Message-ID:\s*(.+)$/im)?.[1]?.trim() ?? `<${randomUUID()}@graph.example>`, conversationId: `conv-${randomUUID().slice(0, 8)}` };
       this.created.push(m);
@@ -113,6 +122,12 @@ export class FakeGraph {
     const folder = url.pathname.match(/^\/v1\.0\/me\/mailFolders\/([a-z]+)$/);
     if (folder) return FOLDERS.includes(folder[1] as Folder) ? [200, { id: this.folderId(folder[1] as Folder) }] : [404, {}];
 
+    if (url.pathname === '/v1.0/me/mailFolders/sentitems/messages') {
+      const f = url.searchParams.get('$filter') ?? '';
+      const id = f.match(/^internetMessageId eq '(.*)'$/)?.[1]?.replace(/''/g, "'");
+      const hits = this.messages.filter((m) => m.parentFolderId === this.folderId('sentitems') && (id ? m.internetMessageId === id : false));
+      return [200, { value: hits.slice(0, 1).map((m) => ({ id: m.id, internetMessageId: m.internetMessageId, conversationId: m.conversationId })) }];
+    }
     if (url.pathname === '/v1.0/me/messages') {
       const since = Date.parse(url.searchParams.get('$filter')?.match(/receivedDateTime ge (\S+)/)?.[1] ?? '1970-01-01T00:00:00Z');
       const top = Math.min(Number(url.searchParams.get('$top') ?? 10), this.pageSize);

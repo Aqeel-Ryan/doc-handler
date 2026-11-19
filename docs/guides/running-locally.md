@@ -2,8 +2,6 @@
 type: guide
 status: current
 summary: "Install (including a new Mac), run, sign in, first walkthrough, tests, reset and troubleshooting on your own machine."
-known-issues:
-  - "\"LLM_MODE=record pnpm corpus:argus\" conflicts with D-33 (only synthetic documents may reach a model)"
 aliases: ["Running locally", "Mac setup"]
 tags: [marsa/setup]
 ---
@@ -21,7 +19,7 @@ This guide covers setup, passwords, running the app on your own machine, and a f
 | pnpm | 9.15.0 (pinned in `package.json`) | `pnpm -v` (run `corepack enable` if missing) |
 | Docker with Compose | any recent | `docker compose version` |
 
-Free ports: `5432` (Postgres), `6379` (Redis), `4566` (MinIO file storage), `8701` and `8702` (OCR), `4000` (API), `3000` (web).
+Free ports: `5432` (Postgres), `6379` (Redis), `4566` (MinIO file storage), `8702` (OCR), `4000` (API), `3000` (web).
 
 ### New Mac: install the tools first
 
@@ -140,7 +138,7 @@ Every step is safe to run again.
 | Postgres | `localhost:5432` |
 | Redis | `localhost:6379` |
 | MinIO (S3) | `localhost:4566` |
-| OCR: Tesseract / PaddleOCR | `localhost:8701` / `localhost:8702` (`/health` returns `{"ok": true}`) |
+| OCR: PaddleOCR | `localhost:8702` (`/health` returns `{"ok": true}`) |
 
 All three of `marsa-api`, `marsa-worker` and `marsa-web` should show `online` in `pnpm stack:status`, with their uptime growing and no restarts. The dev servers listen on 127.0.0.1 only. Set `HOST=0.0.0.0` to open them to your network.
 
@@ -224,8 +222,10 @@ curl -X POST --data-binary @scan.png "localhost:8702/ocr?lang=en,ar"
 
 ```bash
 pnpm corpus:argus                  # runs the 14-document Argus shipment, replaying recorded model output
-LLM_MODE=record pnpm corpus:argus  # calls Claude and records new cassettes
+pnpm llm:record                    # calls Claude on the synthetic shipments and records new cassettes
 ```
+
+`LLM_MODE=record pnpm corpus:argus` is refused: only synthetic documents may reach a model (D-33, [[docs/reference/DECISIONS]]).
 
 ## 6. Tests
 
@@ -266,7 +266,16 @@ Mail accounts connected in the app must be connected again after a wipe. After a
 | Every document says "Automatic extraction is not configured" | Expected with the default settings. See section 2 for `LLM_MODE=live`. |
 | A document stays "being read" | The worker is not running. Check `pnpm stack:status`. Stuck documents are re-queued after 10 minutes. |
 | Tariff lookup shows "(HTTP 500)" | Build the lookup file once: `python3 tools/customs-lookup/build/build_db.py packages/module-requirements/data/marsa_customs_lookup.sqlite` |
-| OCR containers use a lot of memory | PaddleOCR is limited to 3 GB. Stop the OCR sidecars if you do not need them: `docker compose --profile ocr stop ocr-paddle ocr-tesseract`. |
+| OCR containers use a lot of memory | PaddleOCR is limited to 3 GB. Stop the OCR sidecars if you do not need them: `docker compose --profile ocr stop ocr-paddle`. |
+
+## Optional extras
+
+None of these is needed to run MARSA locally; each shows "Not set up yet" on the Account page until its values are in `.env` (every key is listed, commented out, in `.env.example`).
+
+- **Gmail, Outlook, Zoho / IMAP mailboxes:** [[docs/guides/GOOGLE-SETUP]], [[docs/guides/MICROSOFT-SETUP]], [[docs/guides/ZOHO-AND-IMAP-SETUP]]. They need `MAIL_TOKEN_KEY`.
+- **Live vessel positions:** `AISSTREAM_API_KEY` (free key from aisstream.io) for the Tracking page.
+- **WhatsApp chat:** the four `WA_*` values from Meta. Without them the Account page says it is not set up. It needs a public https address and Meta business verification, so it is not for a first run.
+- **Running in the cloud (Cloud Run, Cloud SQL, a GCS bucket):** [[docs/guides/DEPLOY-GCP]]. Locally the documents live in MinIO; `STORAGE_BACKEND=gcs` switches them to Google Cloud Storage.
 
 ## 9. Before real customers
 

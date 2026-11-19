@@ -7,7 +7,7 @@ import { onTruckBookingSent } from '../transport.ts';
 import { addEvent, lockJob, WorkflowError, type Actor, type JobRow } from '../jobs.ts';
 import type { JsonReader } from './ports.ts';
 import { stripQuoted } from './quotes.ts';
-import { companyName, fxRates, loadLine, salesSettings } from './sourcing.ts';
+import { companyName, fxRates, loadLine, rankFor, salesSettings } from './sourcing.ts';
 import { convert } from './quotes.ts';
 import { dateOnly, money, round2 } from './text.ts';
 
@@ -64,30 +64,69 @@ export function bookingMessage(job: JobRow, partnerName: string, company: string
   };
 }
 
-export interface CustomerQuoteRow { id: string; version: number; currency: string; cost_amount: number; margin_pct: number; sell_amount: number; valid_until: string | null; status: string; message_id: string | null; accepted_at: Date | null }
+export interface CustomerQuoteRow { cost_basis?: string | null; id: string; version: number; currency: string; cost_amount: number; margin_pct: number; sell_amount: number; valid_until: string | null; status: string; message_id: string | null; accepted_at: Date | null }
 
 export async function latestCustomerQuote(tx: Tx, jobId: string): Promise<CustomerQuoteRow | null> {
   const r = (await tx.query(
-    `SELECT id, version, currency, cost_amount, margin_pct, sell_amount, to_char(valid_until, 'YYYY-MM-DD') AS valid_until, status, message_id, accepted_at
+    `SELECT id, version, cost_basis, currency, cost_amount, margin_pct, sell_amount, to_char(valid_until, 'YYYY-MM-DD') AS valid_until, status, message_id, accepted_at
      FROM customer_quote WHERE job_id = $1 AND status <> 'superseded' ORDER BY version DESC LIMIT 1`, [jobId])).rows[0];
   return r ? { ...r, currency: r.currency.trim(), cost_amount: Number(r.cost_amount), margin_pct: Number(r.margin_pct), sell_amount: Number(r.sell_amount) } : null;
 }
 
-/** Drafts the quotation for the customer from the chosen partner quote. A new one replaces any earlier draft. */
-export async function draftCustomerQuote(tx: Tx, actor: Actor, jobId: string, opts: { marginPct?: number; now?: Date; dutyNote?: string | null } = {}): Promise<CustomerQuoteRow> {
+/** The margin of a shipment as Sales confirmed it. `confirmed` is true only for the partner quote that is chosen NOW. */
+export interface ShipmentMargin { default_pct: number; pct: number | null; confirmed: boolean; set_by: string | null; set_at: string | null; note: string | null }
+
+export function shipmentMargin(job: Pick<JobRow, 'margin_pct' | 'margin_quote_id' | 'margin_set_by' | 'margin_set_at' | 'margin_note' | 'selected_quote_id'>, defaultPct: number): ShipmentMargin {
+  const pct = job.margin_pct == null ? null : Number(job.margin_pct);
+  return { default_pct: defaultPct, pct, confirmed: pct != null && !!job.selected_quote_id && job.margin_quote_id === job.selected_quote_id, set_by: job.margin_set_by, set_at: job.margin_set_at ? new Date(job.margin_set_at).toISOString() : null, note: job.margin_note };
+}
+
+/** What Accounts is told about the margin: the percentage Sales confirmed, who and when, their note, and the company default for comparison. Null before Sales has confirmed one. */
+export async function salesMarginFor(tx: Tx, jobId: string): Promise<{ pct: number; default_pct: number; custom: boolean; set_by: string | null; set_at: string | null; note: string | null } | null> {
+  const job = (await tx.query(`SELECT margin_pct, margin_quote_id, margin_set_by, margin_set_at, margin_note, selected_quote_id FROM job WHERE id = $1`, [jobId])).rows[0] as JobRow | undefined;
+  if (!job || job.margin_pct == null) return null;
+  const m = shipmentMargin(job, (await salesSettings(tx)).default_margin_pct);
+  // The person's name, not their account id.
+  const id = m.set_by?.startsWith('user:') ? m.set_by.slice(5) : null;
+  const name = id ? (await tx.query(`SELECT display_name FROM app_user WHERE id = $1`, [id])).rows[0]?.display_name as string | undefined : undefined;
+  return { pct: m.pct!, default_pct: m.default_pct, custom: m.pct !== m.default_pct, set_by: name ?? (m.set_by?.startsWith('service:') ? 'Automatic' : 'Sales'), set_at: m.set_at, note: m.note };
+}
+
+/**
+ * Drafts the quotation for the customer from the chosen partner quote. A new one replaces any earlier draft.
+ * The margin is Sales' own decision, confirmed per shipment: `marginPct` IS that confirmation (and is kept on the job, with who and when, for Accounts).
+ * Without it the margin confirmed earlier for THIS chosen quote is used; if there is none, nothing is drafted. The company default is never applied silently.
+ */
+export async function draftCustomerQuote(tx: Tx, actor: Actor, jobId: string, opts: { marginPct?: number; marginNote?: string | null; now?: Date; dutyNote?: string | null } = {}): Promise<CustomerQuoteRow> {
   const now = opts.now ?? new Date();
   const job = await lockJob(tx, actor, jobId);
   if (job.current_department !== 'sales' || job.status !== 'open') throw new WorkflowError('conflict', 'This job is not in Sales.');
   if (!job.selected_quote_id) throw new WorkflowError('invalid', 'Choose a partner quote first.');
   const prior = await latestCustomerQuote(tx, jobId);
-  if (prior && ['sent', 'accepted'].includes(prior.status) && !opts.marginPct) throw new WorkflowError('conflict', `A quotation has already been ${prior.status === 'sent' ? 'sent' : 'accepted'}.`);
+  if (prior?.status === 'accepted') throw new WorkflowError('conflict', `The customer accepted the quotation at a ${prior.margin_pct}% margin. It is final: Accounts already holds the charges built from it.`);
+  if (prior?.status === 'sent' && opts.marginPct == null) throw new WorkflowError('conflict', 'A quotation has already been sent. To replace it, confirm the margin again.');
   const sq = (await tx.query(`SELECT q.*, to_char(q.valid_until, 'YYYY-MM-DD') AS valid_str FROM partner_quote q WHERE q.id = $1`, [job.selected_quote_id])).rows[0];
   if (!sq) throw new WorkflowError('invalid', 'The chosen quote no longer exists.');
   const settings = await salesSettings(tx);
-  const margin = opts.marginPct ?? settings.default_margin_pct;
-  if (!(margin >= 0 && margin < 100)) throw new WorkflowError('invalid', 'The margin must be between 0 and 100%.');
-  const cost = convert(Number(sq.total_amount), sq.currency.trim(), settings.quote_currency, await fxRates(tx));
-  if (cost == null) throw new WorkflowError('invalid', `There is no exchange rate from ${sq.currency.trim()} to ${settings.quote_currency}.`);
+  const held = shipmentMargin(job, settings.default_margin_pct);
+  const margin = opts.marginPct ?? (held.confirmed ? held.pct : null);
+  if (margin == null) throw new WorkflowError('invalid', `Confirm the margin for this shipment before the quotation is drafted (the company default is ${settings.default_margin_pct}%, but you choose).`);
+  if (!Number.isFinite(margin) || !(margin >= 0 && margin < 100)) throw new WorkflowError('invalid', 'The margin must be between 0 and 100%.');
+  const note = opts.marginNote?.trim() || null;
+  if (note && note.length > 500) throw new WorkflowError('invalid', 'The note for Accounts can be at most 500 characters.');
+  const freightCost = convert(Number(sq.total_amount), sq.currency.trim(), settings.quote_currency, await fxRates(tx));
+  if (freightCost == null) throw new WorkflowError('invalid', `There is no exchange rate from ${sq.currency.trim()} to ${settings.quote_currency}.`);
+  // The cost follows the COMPARED price (by the job's Incoterm) when every part of it is known. When a part is missing (no destination charges
+  // quoted, none in our tariff) the freight total is kept, and what is missing is said on the quotation and the timeline: never a guess.
+  const rank = await rankFor(tx, job, now);
+  const comp = rank.ranked.find((r) => r.stored.id === job.selected_quote_id)?.compared ?? null;
+  const complete = !!comp && comp.total != null && comp.incomplete.length === 0;
+  const cost = complete ? comp!.total! : freightCost;
+  const costBasis = complete
+    ? `Compared price by the Incoterm (${comp!.rule}): ${comp!.parts.map((p) => `${p.component} ${p.amount}${p.source === 'our tariff' ? ' (our tariff)' : ''}`).join(' + ')} = ${comp!.total} ${settings.quote_currency}`
+    : comp && comp.incomplete.length
+      ? `FREIGHT ONLY (${round2(freightCost)} ${settings.quote_currency}). Not in the cost: ${comp.incomplete.map((x) => x.replace(/^Incomplete: /, '')).join('; ')}. Add the missing charges to the destination tariff, or enter them by hand, and draft the quotation again.`
+      : `Freight total of the chosen quote (${round2(freightCost)} ${settings.quote_currency}).`;
   const sell = round2(cost * (1 + margin / 100));
   const standard = new Date(now.getTime() + settings.quote_valid_days * 86_400_000).toISOString().slice(0, 10);
   const validUntil = sq.valid_str && sq.valid_str < standard ? sq.valid_str : standard; // never promise a price beyond the partner's own validity
@@ -102,10 +141,19 @@ export async function draftCustomerQuote(tx: Tx, actor: Actor, jobId: string, op
     `INSERT INTO job_message (tenant_id, job_id, kind, to_addrs, subject, body, created_by) VALUES (app_current_tenant(), $1, 'customer_quote', $2, $3, $4, $5) RETURNING id`,
     [jobId, job.customer_email ? [job.customer_email] : [], msg.subject, msg.body, actor.label])).rows[0].id as string;
   const row = (await tx.query(
-    `INSERT INTO customer_quote (tenant_id, job_id, partner_quote_id, version, currency, cost_amount, margin_pct, sell_amount, valid_until, message_id)
-     VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`, [jobId, job.selected_quote_id, version, settings.quote_currency, round2(cost), margin, sell, validUntil, mid])).rows[0];
+    `INSERT INTO customer_quote (tenant_id, job_id, partner_quote_id, version, currency, cost_amount, margin_pct, sell_amount, valid_until, message_id, cost_basis)
+     VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`, [jobId, job.selected_quote_id, version, settings.quote_currency, round2(cost), margin, sell, validUntil, mid, costBasis])).rows[0];
+  if (opts.marginPct != null) {
+    const changed = !held.confirmed || held.pct !== margin || (held.note ?? null) !== (opts.marginNote !== undefined ? note : held.note);
+    await tx.query(`UPDATE job SET margin_pct = $2, margin_quote_id = $3, margin_set_by = $4, margin_set_at = $5, margin_note = $6 WHERE id = $1`,
+      [jobId, margin, job.selected_quote_id, actor.label, now, opts.marginNote !== undefined ? note : held.note]);
+    if (changed) {
+      await addEvent(tx, jobId, { department: 'sales', kind: 'margin.confirmed', actor: actor.label, summary: `Sales confirmed the margin for this shipment: ${margin}% added to cost${margin === settings.default_margin_pct ? ' (the company default)' : ` (company default ${settings.default_margin_pct}%)`}.${note ? ` Note for Accounts: ${note}` : ''}`, data: { margin_pct: margin, default_pct: settings.default_margin_pct } });
+      await audit(tx, { actor: actor.label, action: 'margin.confirmed', entity: 'job', entityId: jobId, data: { margin_pct: margin, default_pct: settings.default_margin_pct, quote_id: job.selected_quote_id } });
+    }
+  }
   await tx.query(`UPDATE job SET stage = 'quote', updated_at = now() WHERE id = $1`, [jobId]);
-  await addEvent(tx, jobId, { department: 'sales', kind: 'quote.drafted', actor: actor.label, summary: `Quotation drafted: ${money(sell, settings.quote_currency)} (cost ${money(round2(cost), settings.quote_currency)} + ${margin}% margin). Review it and send it to the customer.`, data: { version, margin_pct: margin } });
+  await addEvent(tx, jobId, { department: 'sales', kind: 'quote.drafted', actor: actor.label, summary: `Quotation drafted: ${money(sell, settings.quote_currency)} (cost ${money(round2(cost), settings.quote_currency)} + ${margin}% margin). ${complete ? '' : `${costBasis} `}Review it and send it to the customer.`, data: { version, margin_pct: margin } });
   await audit(tx, { actor: actor.label, action: 'quote.drafted', entity: 'job', entityId: jobId, data: { quote_id: row.id, version, margin_pct: margin, sell_amount: sell } });
   return (await latestCustomerQuote(tx, jobId))!;
 }
@@ -114,10 +162,18 @@ export type Reply = 'accepted' | 'declined' | 'question';
 
 const ReplyZ = z.object({ outcome: z.enum(['accepted', 'declined', 'question', 'other']) }).strict();
 const REPLY_SCHEMA = { type: 'object', properties: { outcome: { type: 'string', enum: ['accepted', 'declined', 'question', 'other'], description: 'accepted: clearly agrees to the quotation and wants it booked. declined: refuses or walks away. question: asks something or negotiates the price. other: anything else (out-of-office, thanks, unclear).' } }, required: ['outcome'], additionalProperties: false };
-const NEGATED = /\b(not|n['’]t|never|no)\b[^.\n]{0,20}\b(accept|confirm|approve|proceed|agree|book)/i;
-const DECLINED = /\b(not interested|too (?:high|expensive|much)|decline|cancel(?:led|ed)?|no longer (?:need|require|interested)|found (?:a )?(?:cheaper|better|another)|reject|pass on this|will not proceed)\b/i;
-const ACCEPTED = /\b(accept(?:ed)?|approved?|confirm(?:ed)?|go(?:ing)? ahead|proceed|please book|book (?:it|this|the shipment)|we agree|agreed|happy to proceed|ok(?:ay)? to book|looks good|deal)\b/i;
-const QUESTION = /\?|\b(can you|could you|any discount|best price|negotiat|reduce|lower|improve)\b/i;
+// "can't accept", "cannot proceed", "not approved", "won't go ahead". A bare "no" is not a refusal ("No problem, please proceed").
+const NEGATED = /(?:\bnot\b|n['’]?t\b|\bnever\b|\bcannot\b|\bunable to\b)[^.\n]{0,25}\b(accept|confirm|approve|proceed|agree|book|go ahead)/i;
+// Walking away. "Too expensive" is NOT here: it is the opening of a negotiation, and a person answers it.
+const DECLINED = /\b(not interested|decline[ds]?|cancel(?:led|ed)?|no longer (?:need|require|interested)|found (?:a )?(?:cheaper|better|another)|went with (?:another|someone)|reject(?:ed)?|pass on this|will not proceed|won['’]?t (?:be )?proceed(?:ing)?|no thanks?|drop (?:it|this))\b|غير موافق|لا نوافق|مرفوض|نعتذر/i;
+const PRICE_PUSHBACK = /\b(too (?:high|expensive|much)|over (?:our )?budget|above (?:our )?(?:budget|target)|cheaper elsewhere|expensive)\b/i;
+const ACCEPTED = /\b(accept(?:ed)?|approved?|confirm(?:ed)?|go(?:ing)? ahead|proceed|please book|book (?:it|this|the shipment)|we agree|agreed|happy to proceed|ok(?:ay)? to book|looks good|deal)\b|موافق|نوافق|تمت الموافقة|يرجى المتابعة/i;
+// Said outright: these stand even when the mail also asks something ("Please proceed. When does it sail?").
+const EXPLICIT = /\b(please (?:proceed|book|go ahead)|pls (?:proceed|book|go ahead)|go ahead|proceed with (?:the )?(?:booking|shipment)|we accept|accepted|approved|we confirm|confirmed|ok(?:ay)? to book)\b|موافق|نوافق/i;
+const NEGOTIATING = /\b(any discount|discount|best price|better (?:price|rate)|do better|negotiat|reduce|lower|improve|cheaper|match)\b/i;
+// A yes with strings attached is not a yes: "agreed subject to delivery by 20 Dec", "we accept but…", "only if…".
+const CONDITIONAL = /\b(subject to|provided(?: that)?|only if|as long as|on condition|conditional|if you can|but|however|unless)\b|بشرط/i;
+const QUESTION = /\?|؟|\b(can you|could you)\b/i;
 
 /** What the customer's reply to a quotation means. Null when it says nothing about the quotation. */
 export async function readReply(mail: { subject: string; body: string }, reader: JsonReader | null): Promise<Reply | null> {
@@ -130,9 +186,16 @@ export async function readReply(mail: { subject: string; body: string }, reader:
     const p = ReplyZ.safeParse(raw);
     if (p.success) return p.data.outcome === 'other' ? null : p.data.outcome;
   }
+  // Only a plain, unconditional yes is "accepted", because that moves the job on by itself. Anything with a condition, a counter-offer or a doubt
+  // is a "question": a person answers it. Only a clear walk-away is "declined".
   if (NEGATED.test(body) || DECLINED.test(body)) return 'declined';
-  if (QUESTION.test(body) && !/\bconfirm/i.test(body)) return 'question';
-  if (ACCEPTED.test(body)) return QUESTION.test(body) && !/\b(confirm|accept|proceed|go ahead|book)/i.test(body) ? 'question' : 'accepted';
+  if (PRICE_PUSHBACK.test(body) || NEGOTIATING.test(body)) return 'question';
+  if (ACCEPTED.test(body)) {
+    if (CONDITIONAL.test(body)) return 'question';
+    if (EXPLICIT.test(body)) return 'accepted';
+    return QUESTION.test(body) ? 'question' : 'accepted';
+  }
+  if (QUESTION.test(body) || /\b(only if|subject to|provided(?: that)?|as long as|on condition|unless)\b/i.test(body)) return 'question';
   return null;
 }
 
@@ -173,7 +236,7 @@ export async function rejectCustomerQuote(tx: Tx, actor: Actor, jobId: string): 
 }
 
 export interface JobMessageRow {
-  id: string; job_id: string; kind: 'rfq' | 'customer_quote' | 'booking_confirmation' | 'document_request' | 'arrival_notice' | 'delivery_request' | 'truck_request' | 'truck_booking' | 'invoice' | 'payment_reminder'; status: string; partner_id: string | null; partner_name: string | null;
+  id: string; job_id: string; kind: 'rfq' | 'customer_quote' | 'booking_confirmation' | 'document_request' | 'arrival_notice' | 'delivery_request' | 'truck_request' | 'truck_booking' | 'invoice' | 'payment_reminder' | 'enquiry_clarification' | 'status_update' | 'amendment_request' | 'late_fee_notice' | 'quote_followup'; status: string; partner_id: string | null; partner_name: string | null;
   to_addrs: string[]; cc_addrs: string[]; subject: string; body: string; created_by: string; created_at: Date; sent_at: Date | null; replied_at: Date | null; error: string | null; sandbox: boolean | null;
 }
 
@@ -203,7 +266,7 @@ export async function cancelDraft(tx: Tx, actor: Actor, messageId: string): Prom
   if (m.status !== 'draft') throw new WorkflowError('conflict', 'Only a draft can be discarded.');
   await tx.query(`UPDATE job_message SET status = 'cancelled' WHERE id = $1`, [messageId]);
   const dept = (await tx.query(`SELECT current_department FROM job WHERE id = $1`, [m.job_id])).rows[0]?.current_department ?? 'sales';
-  const what: Record<string, string> = { rfq: 'rate request', customer_quote: 'quotation', booking_confirmation: 'booking confirmation', document_request: 'request for documents', arrival_notice: 'arrival notice', delivery_request: 'request for delivery details', truck_request: 'truck request', truck_booking: 'truck booking', invoice: 'invoice', payment_reminder: 'payment reminder' };
+  const what: Record<string, string> = { late_fee_notice: 'amendment fee notice', rfq: 'rate request', customer_quote: 'quotation', booking_confirmation: 'booking confirmation', document_request: 'request for documents', arrival_notice: 'arrival notice', delivery_request: 'request for delivery details', truck_request: 'truck request', truck_booking: 'truck booking', invoice: 'invoice', payment_reminder: 'payment reminder', enquiry_clarification: 'set of questions for the customer', status_update: 'status update', amendment_request: 'request to the carrier' };
   await addEvent(tx, m.job_id, { department: dept, kind: 'message.cancelled', actor: actor.label, summary: `A ${what[m.kind] ?? 'message'} draft was discarded.` });
 }
 
@@ -212,13 +275,14 @@ export async function cancelDraft(tx: Tx, actor: Actor, messageId: string): Prom
  * Sent quotation -> awaiting the customer. Sent booking confirmation -> "Booking confirmed".
  */
 export async function afterSent(tx: Tx, actor: Actor, message: { id: string; job_id: string; kind: string; partner_name?: string | null }, now = new Date()): Promise<void> {
-  const dept = ((await tx.query(`SELECT current_department FROM job WHERE id = $1`, [message.job_id])).rows[0]?.current_department ?? 'sales') as 'sales' | 'operations' | 'transport' | 'accounts';
+  const dept = ((await tx.query(`SELECT current_department FROM job WHERE id = $1`, [message.job_id])).rows[0]?.current_department ?? 'sales') as 'sales' | 'documentation' | 'operations' | 'transport' | 'accounts';
   const labels: Record<string, string> = {
     rfq: `Rate request sent to ${message.partner_name ?? 'a partner'}.`, customer_quote: 'Quotation sent to the customer. Waiting for their answer.',
     booking_confirmation: `Booking confirmation sent to ${message.partner_name ?? 'the partner'}.`, document_request: 'Request for the missing documents sent to the customer.',
     arrival_notice: 'Arrival notice sent to the customer.', delivery_request: 'Request for the delivery details sent to the customer.',
     truck_request: `Truck request sent to ${message.partner_name ?? 'a haulier'}.`, truck_booking: `Truck booked with ${message.partner_name ?? 'the haulier'}.`,
     invoice: 'Invoice sent to the customer.', payment_reminder: 'Payment reminder sent to the customer.',
+    enquiry_clarification: 'Questions about the enquiry sent to the customer. Waiting for their answers.', status_update: 'Status update sent to the customer.', late_fee_notice: 'Notice to the customer about the amendment fee and risk sent.', amendment_request: 'Request for a late change sent to the carrier. Waiting for their answer, and any fee.',
   };
   await addEvent(tx, message.job_id, { department: dept, kind: `message.sent.${message.kind}`, actor: actor.label, summary: labels[message.kind] ?? 'Message sent.' });
   if (message.kind === 'customer_quote') {

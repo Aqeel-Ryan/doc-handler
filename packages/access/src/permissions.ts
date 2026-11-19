@@ -102,7 +102,7 @@ export const DEFAULT_SCOPE: Record<Role, 'all' | 'assigned'> = {
 export const SERVICE_GRANTABLE: Permission[] = ['shipment.view', 'shipment.create', 'document.upload', 'data.export'];
 
 export type Principal =
-  | { kind: 'user'; userId: string; tenantId: string; role: Role; department?: string | null }
+  | { kind: 'user'; userId: string; tenantId: string; role: Role; department?: string | null; functions?: readonly string[] }
   | { kind: 'service'; name: string; tenantId: string; permissions: readonly string[] };
 
 export interface Resource {
@@ -142,12 +142,13 @@ export function isCustomerRecipient(direction: string | null | undefined, partyR
 }
 
 /**
- * The shipment-file work: documents, problems, follow-up messages. A team member does it only in Operations or Customs (the
- * departments that work the file); the older roles keep their grants. Owners and Managers are not team members, so unaffected.
+ * The shipment-file work: documents, problems, follow-up messages. A team member does it only in Documentation, Operations or Customs (the
+ * functions that work the file); the older roles keep their grants. Owners and Managers are not team members, so unaffected.
  */
 export const FILE_WORK_PERMISSIONS: readonly Permission[] = ['shipment.create', 'document.upload', 'finding.resolve', 'message.draft', 'assignment.manage'];
 
 export function mayDoFileWork(p: Principal | null | undefined): boolean {
   if (!p || p.kind !== 'user' || p.role !== 'staff') return true;
-  return p.department === 'operations' || p.department === 'customs';
+  const fs = p.functions ?? (p.department ? [p.department] : []);
+  return fs.some((f) => f === 'documentation' || f === 'operations' || f === 'customs');
 }

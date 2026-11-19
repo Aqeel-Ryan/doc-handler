@@ -1,58 +1,76 @@
-import { Controller, ForbiddenException, Get, Header, HttpCode, Inject, NotFoundException, Post, Query, Req, UnauthorizedException, type RawBodyRequest } from '@nestjs/common';
-import type { Request } from 'express';
-import { handleInbound } from '@marsa/agent';
-import { challengeAnswer, parseWebhook, validSignature, WhatsAppCloud, whatsAppConfigFromEnv, WhatsAppMedia } from '@marsa/channels';
+import { Controller, ForbiddenException, Get, HttpCode, Inject, Post, Query, Req, Res } from '@nestjs/common';
+import type { Request, Response } from 'express';
+import { createLinkCode, digitsOnly, LINK_CODE_MINUTES, showCode, unlinkWhatsapp, whatsappLinkOf } from '@marsa/access';
 import type { Deps } from '@marsa/module-consistency';
-import { storedCrops } from '@marsa/platform';
-import { DEPS } from '../../common/auth.guard.ts';
-import { Public } from '../../common/permission.guard.ts';
-import { webOrigin } from '../agent/agent.controller.ts';
+import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
+import { AnyUser, Public } from '../../common/permission.guard.ts';
+import { businessNumber, incomingMessages, sendMessage, validSignature, waConfig } from './client.ts';
+import { handleIncoming } from './handle.ts';
 
 /**
- * WhatsApp Cloud API webhook (D-46; setup in docs/guides/WHATSAPP-SETUP.md). Public, because Meta calls it: the GET answers
- * Meta's verification with our verify token, and every POST must carry Meta's signature over the raw body. Unknown
- * or unverified numbers are dropped inside handleInbound (the allowlist). 404 until WhatsApp is configured.
- *
- * Prototype: messages are handled inside the request. Meta wants a 200 within seconds, so a busy deployment moves
- * this onto the job queue (answer 200 first, then handle).
+ * WhatsApp: the webhook Meta calls (public, but every call must carry Meta's signature made with WA_APP_SECRET) and the signed-in
+ * person's own link (make a code, see the linked number, unlink). Nothing here sends to anyone but the person's own linked number.
  */
-@Controller('webhooks/whatsapp')
-export class WhatsAppController {
+@Controller()
+export class WhatsappController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}
 
+  /** Meta's one-time check when the webhook is set up: echo the challenge if the verify token is ours. */
   @Public()
-  @Get()
-  @Header('content-type', 'text/plain')
-  verify(@Query() query: Record<string, unknown>) {
-    const cfg = whatsAppConfigFromEnv();
-    if (!cfg) throw new NotFoundException();
-    const answer = challengeAnswer(query, cfg.verifyToken);
-    if (answer === null) throw new ForbiddenException();
-    return answer;
+  @Get('webhooks/whatsapp')
+  verify(@Query('hub.mode') mode: string | undefined, @Query('hub.verify_token') token: string | undefined, @Query('hub.challenge') challenge: string | undefined, @Res() res: Response) {
+    const cfg = waConfig();
+    if (!cfg || mode !== 'subscribe' || !token || token !== cfg.verifyToken) return res.status(403).type('text/plain').send('Forbidden');
+    return res.status(200).type('text/plain').send(String(challenge ?? ''));
   }
 
   @Public()
-  @Post()
+  @Post('webhooks/whatsapp')
   @HttpCode(200)
-  async receive(@Req() req: RawBodyRequest<Request>) {
-    const cfg = whatsAppConfigFromEnv();
-    if (!cfg) throw new NotFoundException();
-    if (!req.rawBody || !validSignature(req.rawBody, req.headers['x-hub-signature-256'], cfg.appSecret)) throw new UnauthorizedException();
-    const channel = new WhatsAppCloud({ ...cfg, images: this.deps.store });
-    // Forwarded documents and photos are read from Meta's media endpoint with the same token and version.
-    const media = new WhatsAppMedia({ accessToken: cfg.accessToken, graphVersion: cfg.graphVersion, baseUrl: cfg.baseUrl });
-    // Reading-check cards raised while handling a message carry their picture (CORR5).
-    const pictures = storedCrops(this.deps.store);
-    let handled = 0;
-    for (const msg of parseWebhook(req.body)) {
-      try {
-        const r = await handleInbound(this.deps, channel, msg, { webOrigin: webOrigin(), template: cfg.template, media, pictures });
-        if (r.status === 'handled') handled++;
-      } catch (e) {
-        // One bad message must not make Meta retry the whole batch; it is logged and the rest go on.
-        console.error(`whatsapp webhook: message ${msg.providerMessageId} failed: ${e instanceof Error ? e.message : String(e)}`);
-      }
-    }
-    return { ok: true, handled };
+  receive(@Req() req: Request & { rawBody?: Buffer }, @Res() res: Response) {
+    const cfg = waConfig();
+    // Without the app secret nothing can be trusted, so nothing is accepted.
+    if (!cfg) return res.status(503).type('text/plain').send('WhatsApp is not set up');
+    if (!validSignature(req.rawBody, String(req.headers['x-hub-signature-256'] ?? ''), cfg.appSecret)) return res.status(401).type('text/plain').send('Bad signature');
+    // Answer Meta at once (it redelivers a slow call), then do the work.
+    res.status(200).type('text/plain').send('ok');
+    const mine = incomingMessages(req.body).filter((m) => !m.phoneNumberId || m.phoneNumberId === cfg.phoneNumberId);
+    void (async () => { for (const m of mine) await handleIncoming(this.deps, m, (to, o) => sendMessage(cfg, to, o)); })();
+  }
+
+  @AnyUser()
+  @Get('whatsapp')
+  async status(@Req() req: AuthedRequest) {
+    const cfg = waConfig();
+    const link = req.session ? await whatsappLinkOf(this.deps.db, req.session.userId) : null;
+    return {
+      configured: !!cfg,
+      linked: link ? { phone_tail: link.phone.slice(-4), linked_at: link.linkedAt } : null,
+    };
+  }
+
+  @AnyUser()
+  @Post('whatsapp/link-code')
+  @HttpCode(200)
+  async linkCode(@Req() req: AuthedRequest) {
+    if (!req.session) throw new ForbiddenException('Only people link WhatsApp, not service logins.');
+    const cfg = waConfig();
+    if (!cfg) throw new ForbiddenException('WhatsApp is not set up for this installation yet.');
+    const { code, expiresAt } = await createLinkCode(this.deps.db, req.tenantId, req.session.userId, this.deps.now());
+    const number = await businessNumber(cfg);
+    const digits = number ? digitsOnly(number) : null;
+    return {
+      code: showCode(code), expires_at: expiresAt, minutes: LINK_CODE_MINUTES, number,
+      // Opens WhatsApp with the message already typed: the person only taps send.
+      link: digits ? `https://wa.me/${digits}?text=${encodeURIComponent(`link ${showCode(code)}`)}` : null,
+    };
+  }
+
+  @AnyUser()
+  @Post('whatsapp/unlink')
+  @HttpCode(200)
+  async unlink(@Req() req: AuthedRequest) {
+    if (!req.session) throw new ForbiddenException('Only people link WhatsApp, not service logins.');
+    return { ok: await unlinkWhatsapp(this.deps.db, req.tenantId, req.session.userId) };
   }
 }

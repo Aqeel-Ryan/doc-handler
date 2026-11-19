@@ -1,14 +1,14 @@
 import type { Tx } from '@marsa/db';
 import { audit } from '@marsa/kernel';
-import { addEvent, jobRow, lockJob, setStage, type Actor, type JobRow } from './jobs.ts';
+import { addEvent, handOff, jobRow, lockJob, setStage, type Actor, type JobRow } from './jobs.ts';
 import { companyName } from './sales/sourcing.ts';
 import { countryName, dateOnly } from './sales/text.ts';
 
 /**
- * The Operations automation: the shipment file watches itself. When a job reaches Operations its shipment file opens; from then on,
- * on a timer (and on demand), each job in Operations is looked at once and:
+ * The Documentation and Operations automation: the shipment file watches itself. When a job reaches Documentation its shipment file opens;
+ * from then on, on a timer (and on demand), each job in Documentation or Operations is looked at once and:
  *   - missing required documents  -> a request to the customer is DRAFTED (and again every 2 days, up to 3 times);
- *   - everything in and consistent -> the job moves to "Documents in order" by itself;
+ *   - everything in and consistent -> "Documents in order", and the job passes to Operations by itself ("Awaiting departure");
  *   - the vessel has sailed        -> "In transit";
  *   - arrival within 3 days        -> an arrival notice is DRAFTED.
  * Document checking itself (reading, cross-checking, raising problems) is the existing consistency engine; this only reads its result
@@ -23,7 +23,7 @@ export interface FileSignalsLike {
   facts?: Record<string, string | null>; containers?: string[]; lastFreeDay?: string | null;
 }
 
-export const OPS_AUTOMATION: Actor = { label: 'service:operations-automation', userId: null, role: 'staff', department: 'operations' };
+export const OPS_AUTOMATION: Actor = { label: 'service:operations-automation', userId: null, role: 'staff', functions: ['documentation', 'operations'] };
 export const CHASE_AFTER_DAYS = 2;
 export const MAX_CHASES = 3;
 export const ARRIVAL_NOTICE_DAYS = 3;
@@ -66,7 +66,7 @@ export function arrivalNoticeMessage(job: JobRow, company: string, eta: string |
 async function noteOnce(tx: Tx, jobId: string, kind: string, summary: string): Promise<boolean> {
   const last = (await tx.query(`SELECT summary FROM job_event WHERE job_id = $1 AND kind = $2 ORDER BY created_at DESC LIMIT 1`, [jobId, kind])).rows[0];
   if (last?.summary === summary) return false;
-  await addEvent(tx, jobId, { department: 'operations', kind, actor: OPS_AUTOMATION.label, summary });
+  await addEvent(tx, jobId, { department: 'documentation', kind, actor: OPS_AUTOMATION.label, summary });
   return true;
 }
 
@@ -91,7 +91,7 @@ async function chaseIfDue(tx: Tx, job: JobRow, s: FileSignalsLike, now: Date): P
      ON CONFLICT DO NOTHING`, [job.id, job.customer_email ? [job.customer_email] : [], m.subject, m.body, OPS_AUTOMATION.label]);
   if (!r.rowCount) return null;
   await addEvent(tx, job.id, {
-    department: 'operations', kind: 'ops.chase_drafted', actor: OPS_AUTOMATION.label,
+    department: 'documentation', kind: 'ops.chase_drafted', actor: OPS_AUTOMATION.label,
     summary: `Still missing: ${s.missing.join(', ')}. A ${sent.length ? `${ORDINAL[sent.length + 1] ?? 'further'} reminder` : 'request'} to the customer is drafted${job.customer_email ? '' : ' (no customer email on the job: add one)'}. Review it and send it.`,
     data: { round: sent.length + 1, missing: s.missing },
   });
@@ -102,29 +102,33 @@ async function chaseIfDue(tx: Tx, job: JobRow, s: FileSignalsLike, now: Date): P
 export async function operationsTick(tx: Tx, jobId: string, s: FileSignalsLike, now = new Date()): Promise<string[]> {
   const did: string[] = [];
   const job = await lockJob(tx, OPS_AUTOMATION, jobId).then(jobRow).catch(() => null);
-  if (!job || job.current_department !== 'operations' || job.status !== 'open') return did;
+  if (!job || job.status !== 'open' || (job.details as Record<string, unknown> | null)?.paused || (job.current_department !== 'documentation' && job.current_department !== 'operations')) return did;
 
-  if (job.stage === 'file_opened' || job.stage === 'documents') {
+  if (job.current_department === 'documentation') {
     const c = await chaseIfDue(tx, job, s, now);
     if (c) did.push(c);
-  }
-  if (job.stage === 'file_opened') {
     if (complete(s)) {
-      await setStage(tx, OPS_AUTOMATION, jobId, 'documents', 'every required document is in and consistent');
-      did.push('documents in order');
-      job.stage = 'documents';
-    } else {
+      if (job.stage === 'file_opened') {
+        await setStage(tx, OPS_AUTOMATION, jobId, 'documents', 'every required document is in and consistent');
+        did.push('documents in order');
+      }
+      // Documentation's part is done: Operations takes the job. Nothing here needs a person's decision.
+      const moved = await handOff(tx, OPS_AUTOMATION, jobId, 'operations', 'Documents are in order');
+      did.push('passed to operations');
+      job.current_department = moved.job.current_department;
+      job.stage = moved.job.stage;
+    } else if (job.stage === 'file_opened') {
       const bits = [s.missing.length ? `missing: ${s.missing.join(', ')}` : null, s.toReview ? `${s.toReview} document${s.toReview === 1 ? '' : 's'} to review` : null, s.problems.length ? `${s.problems.length} open problem${s.problems.length === 1 ? '' : 's'}${s.blocking ? ` (${s.blocking} blocking)` : ''}` : null].filter(Boolean);
       if (!s.requiredKnown) bits.unshift('no document requirements are set for this lane: a person confirms the file');
       if (bits.length && await noteOnce(tx, jobId, 'ops.waiting', `Waiting on the file: ${bits.join('; ')}.`)) did.push('noted what the file waits on');
     }
   }
-  if (job.stage === 'documents' && s.etd && new Date(s.etd) <= now) {
+  if (job.current_department === 'operations' && job.stage === 'awaiting_departure' && s.etd && new Date(s.etd) <= now) {
     await setStage(tx, OPS_AUTOMATION, jobId, 'in_transit', `the vessel sailed on ${fmtDay(s.etd)}`);
     did.push('in transit');
     job.stage = 'in_transit';
   }
-  if (job.stage === 'in_transit' && s.eta && new Date(s.eta).getTime() - now.getTime() <= ARRIVAL_NOTICE_DAYS * 86_400_000) {
+  if (job.current_department === 'operations' && job.stage === 'in_transit' && s.eta && new Date(s.eta).getTime() - now.getTime() <= ARRIVAL_NOTICE_DAYS * 86_400_000) {
     const exists = (await tx.query(`SELECT 1 FROM job_message WHERE job_id = $1 AND kind = 'arrival_notice' AND status <> 'cancelled'`, [jobId])).rows[0];
     if (!exists) {
       const m = arrivalNoticeMessage(job, await companyName(tx), s.eta);
@@ -163,5 +167,5 @@ export async function followUp(tx: Tx, job: Pick<JobRow, 'id' | 'stage'>, s: Fil
   };
 }
 
-export const OPS_KINDS = ['document_request', 'arrival_notice'] as const;
+export const OPS_KINDS = ['document_request', 'arrival_notice', 'status_update'] as const;
 export { dateOnly };

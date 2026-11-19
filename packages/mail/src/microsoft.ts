@@ -172,6 +172,14 @@ export class Outlook {
   }
 
   /** The message as sent (RFC 822 / MIME), plus its conversation and arrival time. */
+  /** One message by its Message-ID header, wherever it now is (any folder, any age; Outlook's own ids change when a mail is moved, this does not). */
+  async findByInternetId(messageId: string): Promise<OutlookMessageRef | null> {
+    const q = new URLSearchParams({ $filter: `internetMessageId eq '${messageId.trim().replace(/'/g, "''")}'`, $select: 'id,conversationId,receivedDateTime,isDraft', $top: '1' });
+    const page: { value?: Array<Record<string, unknown>> } = await this.get(`/v1.0/me/messages?${q}`);
+    const m = page.value?.[0];
+    return m ? { id: String(m.id), conversationId: m.conversationId ? String(m.conversationId) : null, receivedAt: new Date(String(m.receivedDateTime)) } : null;
+  }
+
   async message(id: string): Promise<{ raw: Uint8Array; conversationId: string | null; receivedAt: Date }> {
     const path = `/v1.0/me/messages/${encodeURIComponent(id)}`;
     const meta = await this.get(`${path}?$select=conversationId,receivedDateTime`);

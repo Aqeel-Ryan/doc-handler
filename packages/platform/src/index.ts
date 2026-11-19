@@ -3,6 +3,7 @@
  * OCR, malware scanning, reference data). Imports kernel and db only, never a module.
  */
 export { MemoryObjectStore, ObjectMissing, S3ObjectStore } from './storage/s3.ts';
+export { GcsObjectStore, objectStoreFromEnv } from './storage/gcs.ts';
 export { BullJobQueue, QUEUE_NAMES, redisConnection, obliterateQueues } from './queue/bull-queue.ts';
 export { ClaudeLlmProvider, PROMPT_VERSION, CLASSIFY_PROMPT_VERSION, type ClaudeOptions } from './llm/claude.ts';
 export { ClaudeVisionReader, VISION_PROMPT_VERSION, type ClaudeVisionOptions } from './llm/claude-vision.ts';
@@ -17,5 +18,5 @@ export { rasterisePdf } from './ocr/pdf-raster.ts';
 export { cropRegion, cropBox, cropKey, storedCrops, CROP_MAX_BYTES, type CropOptions, type CropResult, type CropSource } from './ocr/crop.ts';
 export { ClamAvScanner, NoopScanner, scannerFromEnv } from './malware.ts';
 export { loadReferenceData } from './reference-db.ts';
-export { ClaudeJsonReader, jsonReaderFromEnv, type JsonReaderPort, type JsonTask } from './llm/claude-json.ts';
+export { ClaudeJsonReader, jsonReaderFromEnv, quoteReaderFromEnv, type JsonReaderPort, type JsonTask } from './llm/claude-json.ts';
 export { attachmentsToText, layoutToText, type AttachmentLike } from './ocr/attachment-text.ts';

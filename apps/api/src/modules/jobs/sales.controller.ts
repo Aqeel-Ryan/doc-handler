@@ -1,11 +1,12 @@
-import { Body, Controller, Delete, ForbiddenException, Get, Header, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Req } from '@nestjs/common';
+import { Body, Controller, Delete, ForbiddenException, Get, Header, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query, Req, Res } from '@nestjs/common';
+import type { Response } from 'express';
 import { z } from 'zod';
 import { withTenant } from '@marsa/db';
 import { audit } from '@marsa/kernel';
 import { normaliseAddress } from '@marsa/mail';
 import type { Deps } from '@marsa/module-consistency';
 import {
-  acceptCustomerQuote, cancelDraft, dutyEstimate, dutyNote, closeSourcing, draftCustomerQuote, editDraft, extendSourcing, importPartners, listPartners, parsePartnerCsv, PARTNER_TEMPLATE_CSV,
+  acceptCustomerQuote, applyAmendment, replyAttachment, rereadReply, draftFollowup, enterQuoteByHand, receivedReplies, cancelDraft, dismissAmendment, dutyEstimate, dutyNote, closeSourcing, draftCustomerQuote, editDraft, extendSourcing, importPartners, listPartners, parsePartnerCsv, PARTNER_TEMPLATE_CSV,
   rejectCustomerQuote, removeLane, salesSettings, salesView, selectQuote, startSourcing, updatePartner, WorkflowError,
 } from '@marsa/module-workflow';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
@@ -15,6 +16,12 @@ import { messagesOnly, parse, workflowHttpError } from '../../common/http.ts';
 import { Need, recordDenial } from '../../common/permission.guard.ts';
 import { workflowActor } from '../../common/workflow-actor.ts';
 
+const HandQuoteBody = z.object({
+  currency: z.string().trim().length(3), unit_amount: z.number().positive().max(10_000_000), unit: z.enum(['per_container', 'per_cbm', 'lump_sum']),
+  transit_days: z.number().int().positive().max(200).nullable().optional(), etd: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  valid_until: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(), carrier: z.string().trim().max(120).nullable().optional(), notes: z.string().trim().max(400).nullable().optional(), unit_said: z.string().trim().max(30).nullable().optional(),
+}).strict();
+const FollowupBody = z.object({ text: z.string().trim().max(3000).optional() }).strict();
 const Import = z.object({ csv: z.string().min(1).max(2_000_000) }).strict();
 const PartnerPatch = z.object({
   active: z.boolean().optional(),
@@ -28,7 +35,8 @@ const Settings = z.object({
   quote_valid_days: z.number().int().min(1).max(90),
 }).strict();
 const Extend = z.object({ hours: z.number().int().min(1).max(720) }).strict();
-const Margin = z.object({ margin_pct: z.number().min(0).lt(100).optional() }).strict();
+// margin_pct IS Sales' confirmation of the margin for this shipment; omitted, the margin confirmed earlier for the chosen quote is reused (or nothing is drafted).
+const Margin = z.object({ margin_pct: z.number().min(0).lt(100).optional(), note: z.string().trim().max(500).optional() }).strict();
 const Draft = z.object({
   to: z.array(z.string().max(200)).max(20).optional(), cc: z.array(z.string().max(200)).max(20).optional(),
   subject: z.string().trim().min(1).max(300).optional(), body: z.string().min(1).max(20_000).optional(),
@@ -45,7 +53,7 @@ export class SalesController {
   /** The partner database belongs to Sales (and the Owner and Managers, who see every department). */
   private async salesOnly(req: AuthedRequest) {
     const s = req.session;
-    if (!s || !(s.department === 'sales' || s.role === 'owner' || s.role === 'manager')) {
+    if (!s || !(s.functions.includes('sales') || s.role === 'owner' || s.role === 'manager')) {
       await recordDenial(this.deps, req, 'partner.manage', { reason: 'not_sales' });
       throw new ForbiddenException('The freight partners are managed by Sales.');
     }
@@ -171,6 +179,63 @@ export class SalesController {
     return { received: r.received, best: r.best?.quote.id ?? null, no_reply: r.noReply };
   }
 
+  /** The partners' replies on this job: what was extracted, their own words, and what we have drafted back. */
+  @Need('job.view')
+  @Get('jobs/:id/received-quotes')
+  async received(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Query('purpose') purpose?: string) {
+    const actor = workflowActor(req);
+    return this.run(req, (tx) => receivedReplies(tx, actor, id, purpose === 'haulage' ? 'haulage' : 'freight'));
+  }
+
+  /** The partner's own file (their rate sheet), as they sent it. Downloaded, never shown inline: it is a file from outside. */
+  @Need('job.view')
+  @Get('jobs/:id/replies/:replyId/attachments/:attachmentId')
+  async attachment(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Param('replyId', ParseUUIDPipe) replyId: string, @Param('attachmentId', ParseUUIDPipe) attachmentId: string, @Res() res: Response) {
+    const actor = workflowActor(req);
+    const a = await this.run(req, (tx) => replyAttachment(tx, actor, id, replyId, attachmentId));
+    let bytes: Uint8Array;
+    try {
+      bytes = await this.deps.store.get(a.object_key);
+    } catch {
+      throw new NotFoundException('stored file not found');
+    }
+    res.setHeader('Content-Type', 'application/octet-stream');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(a.filename)}"`);
+    res.setHeader('Cache-Control', 'no-store');
+    res.end(Buffer.from(bytes));
+  }
+
+  /** The price from a reply that could not be read, entered by a person who read the email. */
+  @Need('job.work')
+  @Post('jobs/:id/replies/:replyId/quote')
+  @HttpCode(200)
+  async handQuote(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Param('replyId', ParseUUIDPipe) replyId: string, @Body() body: unknown) {
+    const actor = workflowActor(req);
+    const b = parse(HandQuoteBody, body, messagesOnly);
+    await this.run(req, (tx) => enterQuoteByHand(tx, actor, id, replyId, b));
+    return { ok: true };
+  }
+
+  /** Reads the stored reply again with today's rules: adds the quote if none was read, or corrects one the rules read wrongly. */
+  @Need('job.work')
+  @Post('jobs/:id/replies/:replyId/reread')
+  @HttpCode(200)
+  async reread(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Param('replyId', ParseUUIDPipe) replyId: string) {
+    const actor = workflowActor(req);
+    return this.run(req, (tx) => rereadReply(tx, actor, id, replyId, this.deps.now()));
+  }
+
+  /** A draft answer to the partner (a person edits and sends it). Their next reply is read like the first. */
+  @Need('job.work')
+  @Post('jobs/:id/replies/:replyId/followup')
+  @HttpCode(200)
+  async followup(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Param('replyId', ParseUUIDPipe) replyId: string, @Body() body: unknown) {
+    const actor = workflowActor(req);
+    const b = parse(FollowupBody, body ?? {}, messagesOnly);
+    return this.run(req, (tx) => draftFollowup(tx, actor, id, replyId, b.text));
+  }
+
   @Need('job.work')
   @Post('jobs/:id/quotes/:quoteId/select')
   @HttpCode(200)
@@ -190,7 +255,7 @@ export class SalesController {
     const hs = await withTenant(this.deps.db, req.tenantId, async (tx) => (await tx.query(`SELECT hs_code, hs_status, cargo_value, cargo_currency FROM job WHERE id = $1`, [id])).rows[0]);
     const look = hs?.hs_code ? safeLookup(hs.hs_code) : null;
     const note = look?.status === 'found' ? dutyNote(dutyEstimate({ dutyPercent: look.duty_percent, cargoValue: hs.cargo_value, currency: hs.cargo_currency, prohibited: look.is_prohibited }), hs.hs_code, hs.hs_status) : null;
-    return this.run(req, (tx) => draftCustomerQuote(tx, actor, id, { marginPct: b.margin_pct, now: this.deps.now(), dutyNote: note }));
+    return this.run(req, (tx) => draftCustomerQuote(tx, actor, id, { marginPct: b.margin_pct, marginNote: b.note, now: this.deps.now(), dutyNote: note }));
   }
 
   /** The customer said yes some other way (a phone call): record it. The booking confirmation is then drafted. */
@@ -200,6 +265,25 @@ export class SalesController {
   async accepted(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
     const actor = workflowActor(req);
     return this.run(req, (tx) => acceptCustomerQuote(tx, actor, id, 'person'));
+  }
+
+  /** The changes a customer's email asked for are applied (only while the job is in Sales) or dismissed. Never automatic. */
+  @Need('job.work')
+  @Post('jobs/:id/amendment/apply')
+  @HttpCode(200)
+  async applyAmendment(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    const actor = workflowActor(req);
+    await this.run(req, (tx) => applyAmendment(tx, actor, id));
+    return { ok: true };
+  }
+
+  @Need('job.work')
+  @Post('jobs/:id/amendment/dismiss')
+  @HttpCode(200)
+  async dismissAmendment(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    const actor = workflowActor(req);
+    await this.run(req, (tx) => dismissAmendment(tx, actor, id));
+    return { ok: true };
   }
 
   @Need('job.work')

@@ -1,7 +1,7 @@
 import { api, me as getMe } from '@/lib/api';
 import { PurgePanel, type PurgePreview } from '@/components/features/settings/PurgePanel';
 import { ToleranceRow, type ToleranceRule } from '@/components/features/settings/ToleranceRow';
-import { Card, EmptyState } from '@/components/ui';
+import { ButtonLink, Card, EmptyState } from '@/components/ui';
 import { MailboxAdmin, type MailboxRow } from '@/components/features/settings/MailboxAdmin';
 import { SandboxControl } from '@/components/features/settings/SandboxControl';
 import { FeatureSwitches } from '@/components/features/settings/FeatureSwitches';
@@ -36,6 +36,13 @@ export default async function SettingsPage() {
           <Card className="card-pad">
             <h2 className="card-title">Message templates</h2>
             <p className="secondary" style={{ marginBlockEnd: 0 }}>Messages are written from one fixed template today, so there is nothing to edit yet.</p>
+          </Card>
+        )}
+        {me?.permissions.includes('team.manage') && (
+          <Card className="card-pad">
+            <h2 className="card-title">Departments</h2>
+            <p className="secondary">Choose which kinds of work share a department in your company, for example whether Documentation, Operations and Customs are one team or three.</p>
+            <ButtonLink href="/settings/departments">Set up departments</ButtonLink>
           </Card>
         )}
         {me?.permissions.includes('team.manage') && (

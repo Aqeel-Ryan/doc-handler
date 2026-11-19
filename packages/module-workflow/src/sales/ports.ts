@@ -9,6 +9,8 @@ export interface JsonReader {
   readonly id: string;
   /** Free text -> an object matching `schema`, or null when the model declined or answered badly. Never throws for a bad answer. */
   readJson(task: { name: string; instructions: string; schema: Record<string, unknown>; text: string }): Promise<unknown | null>;
+  /** Calls that FAILED (an API error). A failure is not the model's opinion; see inbox.ts. */
+  failures?: number;
 }
 
 /** The parts of an inbound mail the automation reads. The body is read in memory and never stored. */
@@ -17,6 +19,8 @@ export interface MailText {
   from: string | null;
   fromName?: string | null;
   to: string[];
+  /** Copied recipients. A mail that only copies our mailbox (not addressed to it) is not an enquiry to us. */
+  cc?: string[];
   subject: string;
   body: string;
   date: Date | null;
@@ -24,6 +28,16 @@ export interface MailText {
   references: string[];
   /** The text of the attachments (PDF, CSV, a photo), read only when a reader needs it. */
   attachmentsText?: () => Promise<string>;
+  /** The file names of the attachments (cheap: no reading), to tell a document submission from a question. */
+  attachmentNames?: string[];
+  /** The attached files themselves (not inline images), for the one case they are kept: a partner's reply to a rate request. */
+  attachmentFiles?: () => Array<{ filename: string; mimeType: string; bytes: Uint8Array }>;
+  /** The sender's address failed SPF / DKIM / DMARC, or a Reply-To points somewhere else: not trusted to change a job. */
+  senderUnverified?: boolean;
+  /** Why: "authentication failed" or "Reply-To is another address". */
+  senderNote?: string | null;
+  /** Where the mail lives, kept with anything put in front of a person so it can be fetched again directly (never its text). */
+  origin?: { mailboxId: string; providerId: string | null };
 }
 
 export interface Place { country: string; port: string | null; code: string | null }
@@ -55,6 +69,20 @@ export class PortIndex {
     }
     if (port) return { ...port, country: port.country };
     return country ? { country, port: null, code: null } : null;
+  }
+
+  /**
+   * Every distinct port that answers to this name: it is one of the port's names, or a whole-word part of one ("Doha" is in
+   * "Hamad Port Doha" as well as being Doha port itself). More than one means the customer's word does not say which port.
+   */
+  candidates(text: string): Place[] {
+    const q = norm(text.replace(/^port( of)? /i, ''));
+    if (!q) return [];
+    const found = new Map<string, Place>();
+    for (const [alias, place] of this.byName) {
+      if (alias === q || ` ${alias} `.includes(` ${q} `)) found.set(place.code ?? alias, place);
+    }
+    return [...found.values()];
   }
 
   /** Every alias, longest first (for finding places inside a sentence). */

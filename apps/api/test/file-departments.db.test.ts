@@ -63,7 +63,7 @@ describe('document validation and follow-up belong to Operations and Customs', (
 describe('the job’s shipment file, by department', () => {
   it('Sales hands the booked job to Operations; Sales then sees only whether the customer is at risk', async () => {
     await S.post(`/jobs/${jobId}/stage`, { stage: 'booked' });
-    expect((await S.post(`/jobs/${jobId}/handoff`, { to: 'operations' })).status).toBe(200);
+    expect((await S.post(`/jobs/${jobId}/handoff`, { to: 'documentation' })).status).toBe(200);
     const sales = (await S.get(`/jobs/${jobId}/file`)).body;
     expect(sales).toMatchObject({ level: 'summary', has_file: true, at_risk: false });
     expect(sales.signals).toBeUndefined();
@@ -122,8 +122,8 @@ describe('HS code and duty', () => {
     expect(['found', 'not_found', 'unavailable']).toContain(r.body.lookup.status);
     // Walk it through to Customs.
     await S.post(`/jobs/${j}/stage`, { stage: 'booked' });
-    await S.post(`/jobs/${j}/handoff`, { to: 'operations' });
-    await P.post(`/jobs/${j}/stage`, { stage: 'delivery_order' });
+    await S.post(`/jobs/${j}/handoff`, { to: 'documentation' });
+    await P.post(`/jobs/${j}/stage`, { stage: 'documents' }); await P.post(`/jobs/${j}/handoff`, { to: 'operations' }); await P.post(`/jobs/${j}/stage`, { stage: 'delivery_order' });
     await P.post(`/jobs/${j}/handoff`, { to: 'customs' });
     const c = (await C.get(`/jobs/${j}/customs`)).body;
     expect(c).toMatchObject({ hs_status: 'provisional', can_set: 'confirmed' });

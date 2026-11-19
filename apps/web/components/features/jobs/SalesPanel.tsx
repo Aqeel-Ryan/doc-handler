@@ -1,26 +1,38 @@
 'use client';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { apiFetch, errorText } from '@/lib/client';
 import type { SalesMessage, SalesViewData } from '@/lib/types';
 import { fmtInZone } from '@/lib/format';
 import { Card, StatusPill } from '@/components/ui';
+import { ReceivedQuotes, type ReceivedReply } from './ReceivedQuotes';
 
 const KIND: Record<SalesMessage['kind'], string> = {
   rfq: 'Rate request', customer_quote: 'Quotation to the customer', booking_confirmation: 'Booking confirmation', document_request: 'Request for documents', arrival_notice: 'Arrival notice',
-  delivery_request: 'Request for delivery details', truck_request: 'Truck request', truck_booking: 'Truck booking', invoice: 'Invoice', payment_reminder: 'Payment reminder',
+  late_fee_notice: 'Amendment fee notice', quote_followup: 'Reply to a partner', delivery_request: 'Request for delivery details', truck_request: 'Truck request', truck_booking: 'Truck booking', invoice: 'Invoice', payment_reminder: 'Payment reminder', enquiry_clarification: 'Questions for the customer', status_update: 'Status update to the customer', amendment_request: 'Request to the carrier for a late change',
 };
+const FIELD: Record<string, string> = {
+  origin_port: 'Port of loading', destination_port: 'Port of discharge', origin_country: 'Origin country', destination_country: 'Destination country', mode: 'FCL or LCL', commodity: 'Cargo', container_type: 'Container type',
+  container_count: 'Containers', weight_kg: 'Weight', volume_cbm: 'Volume', incoterm: 'Incoterm', ready_date: 'Cargo ready', required_by: 'Needed by',
+};
+const shown = (f: string, v: unknown) => (v == null || v === '' ? 'not set' : f === 'weight_kg' ? `${Number(v).toLocaleString('en-US')} kg` : f === 'volume_cbm' ? `${v} cbm` : String(v));
 const UNIT: Record<string, string> = { per_container: 'per container', per_cbm: 'per cbm', lump_sum: 'in total' };
 const fmt = (n: number, c: string) => `${c} ${n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
 
 /** What Sales does with a job: get partner quotes, compare, quote the customer, book. Everything that leaves is a draft until a person sends it. */
-export function SalesPanel({ jobId, v }: { jobId: string; v: SalesViewData }) {
+export function SalesPanel({ jobId, v, replies = [], zone = 'Asia/Qatar' }: { jobId: string; v: SalesViewData; replies?: ReceivedReply[]; zone?: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [margin, setMargin] = useState(String(v.customer_quote?.margin_pct ?? v.settings.default_margin_pct));
+  // The company default is only where the field STARTS. Sales confirms the margin for this shipment (the button says which) and Accounts is told.
+  const [margin, setMargin] = useState(String(v.margin.pct ?? v.settings.default_margin_pct));
+  const [marginNote, setMarginNote] = useState(v.margin.note ?? '');
   const [open, setOpen] = useState<string | null>(null);
+  // An editor on a message that is no longer a draft (it was just sent, or discarded elsewhere) can do nothing: close it.
+  useEffect(() => {
+    if (open && !v.messages.some((m) => m.id === open && (m.status === 'draft' || m.status === 'failed'))) setOpen(null);
+  }, [v.messages, open]);
 
   async function call(key: string, path: string, body?: unknown, method = 'POST') {
     setBusy(key);
@@ -42,6 +54,47 @@ export function SalesPanel({ jobId, v }: { jobId: string; v: SalesViewData }) {
       {v.can_work && !v.mailbox.connected && <p className="notice" role="note" style={{ margin: 0 }}>Connect your mailbox to send. <Link href="/account">Account → Your email</Link></p>}
       {v.can_work && v.mailbox.connected && !v.mailbox.can_send && <p className="notice" role="note" style={{ margin: 0 }}>Allow MARSA to send from your mailbox first. <Link href="/account">Account → Your email</Link></p>}
       {err && <p className="form-error" role="alert" style={{ margin: 0 }}>{err}</p>}
+
+      {v.pending_amendment && (
+        <Card className="card-pad" id="amendment">
+          <h2 className="card-title" style={{ marginBlockEnd: 8 }}>The customer asks for changes</h2>
+          <p className="secondary" style={{ marginBlockStart: 0 }}>From {v.pending_amendment.from}. Nothing has been changed yet.{v.pending_amendment.replaces_earlier ? ' This replaces their earlier request.' : ''}</p>
+          {Object.keys(v.pending_amendment.changes).length > 0 && (
+            <div className="table-wrap"><table>
+              <thead><tr><th>Detail</th><th>Now</th><th>They want</th></tr></thead>
+              <tbody>{Object.entries(v.pending_amendment.changes).map(([f, c]) => <tr key={f}><td>{FIELD[f] ?? f}</td><td>{shown(f, c.from)}</td><td><b>{shown(f, c.to)}</b></td></tr>)}</tbody>
+            </table></div>
+          )}
+          {v.pending_amendment.ambiguities.length > 0 && <p className="notice" role="note" style={{ marginBlockEnd: 0 }}>Unclear in their mail: {v.pending_amendment.ambiguities.map((a) => `${FIELD[a.field] ?? a.field} (“${a.said}”)`).join(', ')}. They will be asked.</p>}
+          {v.can_work && (
+            <div className="actions" style={{ marginBlockStart: 12 }}>
+              <button className="button primary" disabled={!!busy || !Object.keys(v.pending_amendment.changes).length} onClick={() => call('amend', `/jobs/${jobId}/amendment/apply`)}>Apply these changes</button>
+              <button className="button" disabled={!!busy} onClick={() => call('amend-no', `/jobs/${jobId}/amendment/dismiss`)}>Dismiss</button>
+            </div>
+          )}
+          {v.can_work && Object.keys(v.pending_amendment.changes).length > 0 && v.messages.some((m) => m.kind === 'rfq' && m.status === 'sent') && <p className="small muted" style={{ marginBlockEnd: 0 }}>Partners were already asked with the old details; check whether to ask them again after applying.</p>}
+        </Card>
+      )}
+
+      {(v.open_questions.length > 0 || v.assumptions.length > 0 || v.missing.length > 0 || v.messages.some((m) => m.kind === 'enquiry_clarification' || m.kind === 'status_update')) && (
+        <Card className="card-pad" id="questions">
+          <h2 className="card-title" style={{ marginBlockEnd: 8 }}>Waiting on the customer</h2>
+          {v.open_questions.length > 0 && (
+            <>
+              <p className="secondary" style={{ marginBlockStart: 0 }}>These could mean more than one thing, so MARSA left them blank rather than guess.{v.stage === 'enquiry' ? ' The rate requests wait for any that affect the route.' : ''}</p>
+              <ul className="small" style={{ marginBlockStart: 0 }}>{v.open_questions.map((q) => <li key={q.field}><b>{FIELD[q.field] ?? q.field}</b>: they wrote “{q.said}”{q.options.length ? ` (${q.options.map((o) => o.label).join(' or ')})` : ''}</li>)}</ul>
+            </>
+          )}
+          {v.assumptions.length > 0 && (
+            <>
+              <p className="secondary" style={{ marginBlockStart: 0 }}>MARSA took these readings so nothing waits. The reply to the customer states them; they are corrected if the customer says otherwise.</p>
+              <ul className="small" style={{ marginBlockStart: 0 }}>{v.assumptions.map((a) => <li key={a.field}><b>{FIELD[a.field] ?? a.field}</b>: taken as {a.taken.label}{a.alternatives.length ? ` (could also be ${a.alternatives.map((o) => o.label).join(' or ')})` : ''}, from “{a.said}”</li>)}</ul>
+            </>
+          )}
+          {v.missing.length > 0 && <p className="small muted" style={{ marginBlockStart: 0 }}>Still missing: {v.missing.map((m) => `${m.label}${m.blocking ? ' (needed before the partners are asked)' : ''}`).join(', ')}.</p>}
+          <MessageList messages={v.messages.filter((m) => m.kind === 'enquiry_clarification' || m.kind === 'status_update')} canWork={v.can_work} open={open} setOpen={setOpen} call={call} busy={busy} canSend={canSend} />
+        </Card>
+      )}
 
       <Card className="card-pad">
         <h2 className="card-title" style={{ marginBlockEnd: 8 }}>1. Partner quotes</h2>
@@ -73,20 +126,30 @@ export function SalesPanel({ jobId, v }: { jobId: string; v: SalesViewData }) {
         )}
       </Card>
 
+      <ReceivedQuotes
+        jobId={jobId} replies={replies} canWork={v.can_work} canChoose={['compare', 'quote'].includes(v.stage)} selectedId={v.selected_id} call={call} busy={busy} zone={zone}
+        drafts={<MessageList messages={v.messages.filter((m) => m.kind === 'quote_followup')} canWork={v.can_work} open={open} setOpen={setOpen} call={call} busy={busy} canSend={canSend} />}
+      />
+
       {v.quotes.length > 0 && (
         <Card className="card-pad">
           <h2 className="card-title" style={{ marginBlockEnd: 8 }}>2. Compare the quotes</h2>
-          <p className="secondary" style={{ marginBlockStart: 0 }}>Cheapest first, in {v.settings.quote_currency}, among the quotes that fit the dates. The tick is the suggestion.</p>
+          <p className="secondary" style={{ marginBlockStart: 0 }}>Cheapest first, in {v.settings.quote_currency}, among the quotes that fit the dates. The tick is the suggestion.{v.quotes[0]?.compared_rule ? ` Compared by the Incoterm: ${v.quotes[0].compared_rule}. A quote that does not price a needed part is incomplete, never cheaper.` : ''} Choose one, or open “Received quotes” above to read a partner’s email and reply before you decide.</p>
           <div className="table-wrap"><table>
             <thead><tr><th>Partner</th><th>Quoted</th><th>This job ({v.settings.quote_currency})</th><th>Days</th><th>Sails</th><th>Valid until</th><th><span className="visually-hidden">Choose</span></th></tr></thead>
             <tbody>
               {v.quotes.map((q) => (
                 <tr key={q.id}>
                   <td><b>{q.partner_name}</b>{q.carrier && <div className="small muted">{q.carrier}</div>}{q.id === v.suggested_id && <div className="small" style={{ color: 'var(--ok-text)' }}>✓ Suggested</div>}</td>
-                  <td>{fmt(q.unit_amount, q.currency)} {UNIT[q.unit]}</td>
-                  <td>{q.converted != null ? <b>{fmt(q.converted, q.quote_currency)}</b> : '—'}
+                  <td>{fmt(q.unit_amount, q.currency)} {q.unit_said ? `per ${q.unit_said}` : UNIT[q.unit]}</td>
+                  <td>{q.converted != null ? ((q.incomplete ?? []).length ? <span>{fmt(q.converted, q.quote_currency)} <b style={{ color: 'var(--danger)' }}>so far: INCOMPLETE</b></span> : <b>{fmt(q.converted, q.quote_currency)}</b>) : (q.incomplete ?? []).length ? <b style={{ color: 'var(--danger)' }}>INCOMPLETE</b> : '—'}
+                    {(q.compared_parts ?? []).length > 1 && <div className="small muted">{(q.compared_parts ?? []).map((p) => `${p.component} ${p.amount != null ? fmt(p.amount, q.quote_currency) : 'not quoted'}${p.source === 'our tariff' ? ' (our tariff)' : ''}`).join(' + ')}</div>}
+                    {(q.incomplete ?? []).map((m) => <div key={m} className="small" style={{ color: 'var(--danger)' }}>{m}</div>)}
                     {q.reasons.map((r) => <div key={r} className="small" style={{ color: 'var(--danger)' }}>{r}</div>)}
                     {q.flags.map((r) => <div key={r} className="small muted">{r}</div>)}
+                    {(q.other_charges ?? []).filter((t) => !(q.compared_parts ?? []).some((p) => p.component === t.section && p.amount != null)).map((t) => <div key={`${t.section}${t.currency}`} className="small">+ {t.section === 'origin' ? 'origin local charges' : t.section === 'destination' ? 'destination charges' : 'other charges'} {fmt(t.total, t.currency)} (not in the compared price)</div>)}
+                    {(q.charge_notes ?? []).map((n) => <div key={n} className="small"><b>{n}</b></div>)}
+                    {(q.warnings ?? []).map((w) => <div key={w} className="small" style={{ color: 'var(--danger)' }}>Partner warns: {w}</div>)}
                     {q.notes && <div className="small muted">{q.notes}</div>}</td>
                   <td>{q.transit_days ?? '—'}</td><td>{q.etd ?? '—'}</td><td>{q.valid_until ?? '—'}</td>
                   <td className="action-col">{q.selected ? <StatusPill tone="ok">Chosen</StatusPill> : v.can_work && ['compare', 'quote'].includes(v.stage) && <button className="button" disabled={!!busy} onClick={() => call('sel', `/jobs/${jobId}/quotes/${q.id}/select`)}>Use this</button>}</td>
@@ -105,12 +168,39 @@ export function SalesPanel({ jobId, v }: { jobId: string; v: SalesViewData }) {
               Quotation v{v.customer_quote.version}: <b>{fmt(v.customer_quote.sell_amount, v.customer_quote.currency)}</b> (cost {fmt(v.customer_quote.cost_amount, v.customer_quote.currency)} + {v.customer_quote.margin_pct}% margin){v.customer_quote.valid_until ? `, valid until ${v.customer_quote.valid_until}` : ''}. <StatusPill tone={v.customer_quote.status === 'accepted' ? 'ok' : 'neutral'}>{v.customer_quote.status}</StatusPill>
             </p>
           )}
-          {(!v.customer_quote || v.customer_quote.status === 'draft' || v.stage === 'compare') && (
-            <div className="actions">
-              <label className="field" style={{ inlineSize: 140 }}><span>Margin %</span><input className="input" type="number" min={0} max={99} step="0.5" value={margin} onChange={(e) => setMargin(e.target.value)} /></label>
-              <button className="button primary" disabled={!!busy} style={{ alignSelf: 'end' }} onClick={() => call('cq', `/jobs/${jobId}/customer-quote`, { margin_pct: Number(margin) })}>{v.customer_quote ? 'Redraft the quotation' : 'Draft the quotation'}</button>
-            </div>
+          {v.customer_quote?.cost_basis && <p className="small" style={{ marginBlockStart: 0, color: v.customer_quote.cost_basis.startsWith('FREIGHT ONLY') ? 'var(--danger)' : undefined }}><b>Cost basis:</b> {v.customer_quote.cost_basis}</p>}
+          {v.margin.confirmed && v.margin.pct != null && (
+            <p className="small" style={{ marginBlockStart: 0 }}><b>Margin for this shipment: {v.margin.pct}%</b> {v.margin.pct === v.margin.default_pct ? '(the company default, confirmed by you)' : `(custom; the company default is ${v.margin.default_pct}%)`}. Accounts can see it.{v.margin.note ? ` Note for Accounts: ${v.margin.note}` : ''}</p>
           )}
+          {(!v.customer_quote || v.customer_quote.status === 'draft' || v.stage === 'compare') && (() => {
+            const m = Number(margin);
+            const valid = margin.trim() !== '' && Number.isFinite(m) && m >= 0 && m < 100;
+            const sel = v.quotes.find((q) => q.id === v.selected_id);
+            const partial = (sel?.incomplete ?? []).length > 0;
+            const price = valid && sel?.converted != null ? sel.converted * (1 + m / 100) : null;
+            const unchanged = v.margin.confirmed && valid && m === v.margin.pct && marginNote.trim() === (v.margin.note ?? '');
+            return (
+              <div className="form-stack" style={{ maxInlineSize: 'none', marginBlockStart: 8 }}>
+                <p className="small" style={{ margin: 0 }}><b>Your margin for this shipment.</b> The company default is {v.margin.default_pct}%; it is only where this starts. You decide the margin for this shipment, and Accounts is told what you chose.</p>
+                {v.margin.pct != null && !v.margin.confirmed && <p className="notice" role="note" style={{ margin: 0 }}>You chose a different partner quote since you confirmed {v.margin.pct}%. That was for the other quote: confirm the margin again for this one.</p>}
+                <div className="actions" style={{ alignItems: 'end' }}>
+                  <label className="field" style={{ inlineSize: 140 }}><span>Margin %</span><input className="input" type="number" min={0} max={99} step="0.5" value={margin} onChange={(e) => setMargin(e.target.value)} aria-invalid={!valid} /></label>
+                  <div className="small" aria-live="polite">
+                    {!valid ? <span style={{ color: 'var(--danger)' }}>Enter a margin from 0 to under 100.</span> : price != null && sel?.converted != null
+                      ? <>Cost {fmt(sel.converted, sel.quote_currency)}{partial ? ' (freight only so far)' : ''} + {m}% = customer price <b>{fmt(price, sel.quote_currency)}</b></>
+                      : <>The customer price is worked out when the quotation is drafted.</>}
+                    {valid && m !== v.margin.default_pct && <div className="muted">Custom: {m > v.margin.default_pct ? 'above' : 'below'} the company default of {v.margin.default_pct}%.</div>}
+                  </div>
+                </div>
+                <label className="field"><span>Note for Accounts (optional)</span><input className="input" maxLength={500} value={marginNote} onChange={(e) => setMarginNote(e.target.value)} placeholder="Why this margin, if it is not the usual one" /></label>
+                <div className="actions">
+                  <button className="button primary" disabled={!!busy || !valid} onClick={() => call('cq', `/jobs/${jobId}/customer-quote`, { margin_pct: m, ...(marginNote.trim() ? { note: marginNote.trim() } : {}) })}>
+                    {unchanged && v.customer_quote ? 'Redraft the quotation' : valid ? `Confirm ${m}% and ${v.customer_quote ? 'redraft' : 'draft'} the quotation` : 'Draft the quotation'}
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
           {v.stage === 'awaiting' && v.customer_quote?.status === 'sent' && (
             <div className="actions" style={{ marginBlockStart: 12 }}>
               <button className="button" disabled={!!busy} onClick={() => call('acc', `/jobs/${jobId}/customer-accepted`)}>The customer accepted (by phone or other)</button>
@@ -123,7 +213,7 @@ export function SalesPanel({ jobId, v }: { jobId: string; v: SalesViewData }) {
       {v.messages.some((m) => m.kind !== 'rfq') && (
         <Card className="card-pad">
           <h2 className="card-title" style={{ marginBlockEnd: 8 }}>{v.messages.some((m) => m.kind === 'booking_confirmation') ? '4. Quotation and booking' : 'Quotation'}</h2>
-          <MessageList messages={v.messages.filter((m) => m.kind !== 'rfq')} canWork={v.can_work} open={open} setOpen={setOpen} call={call} busy={busy} canSend={canSend} />
+          <MessageList messages={v.messages.filter((m) => m.kind !== 'rfq' && m.kind !== 'enquiry_clarification' && m.kind !== 'status_update' && m.kind !== 'quote_followup')} canWork={v.can_work} open={open} setOpen={setOpen} call={call} busy={busy} canSend={canSend} />
         </Card>
       )}
     </div>
@@ -134,6 +224,8 @@ export function MessageList({ messages, canWork, open, setOpen, call, busy, canS
   messages: SalesMessage[]; canWork: boolean; open: string | null; setOpen: (id: string | null) => void;
   call: (key: string, path: string, body?: unknown, method?: string) => Promise<unknown>; busy: string | null; canSend: boolean;
 }) {
+  // The editor holds edits that are not saved yet. Send sends what is SAVED, so it waits until they are saved or closed.
+  const [dirty, setDirty] = useState<string | null>(null);
   return (
     <ul className="people-list" style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: 12 }}>
       {messages.map((m) => (
@@ -146,13 +238,14 @@ export function MessageList({ messages, canWork, open, setOpen, call, busy, canS
               {m.status === 'sending' && <StatusPill tone="wait">Sending…</StatusPill>}
               {(m.status === 'draft' || m.status === 'failed') && canWork && (
                 <>
-                  <button className="button" onClick={() => setOpen(open === m.id ? null : m.id)}>{open === m.id ? 'Close' : 'Read and edit'}</button>
-                  <button className="button primary" disabled={!!busy || !canSend} onClick={() => call(`send-${m.id}`, `/job-messages/${m.id}/send`, { content_hash: m.content_hash })}>{busy === `send-${m.id}` ? 'Sending…' : 'Send'}</button>
+                  <button className="button" onClick={() => { if (open === m.id) setDirty(null); setOpen(open === m.id ? null : m.id); }}>{open === m.id ? 'Close' : 'Read and edit'}</button>
+                  <button className="button primary" disabled={!!busy || !canSend || dirty === m.id} title={dirty === m.id ? 'You have changes that are not saved. Save them first, or close without saving.' : undefined} onClick={() => call(`send-${m.id}`, `/job-messages/${m.id}/send`, { content_hash: m.content_hash })}>{busy === `send-${m.id}` ? 'Sending…' : 'Send'}</button>
                 </>
               )}
             </span>
           </div>
-          {open === m.id && <DraftEditor m={m} onDone={() => setOpen(null)} call={call} busy={busy} />}
+          {dirty === m.id && open === m.id && <p className="small muted" style={{ margin: '8px 0 0' }}>You have changes that are not saved. Save them to send the edited version.</p>}
+          {open === m.id && (m.status === 'draft' || m.status === 'failed') && <DraftEditor m={m} onDone={() => { setDirty(null); setOpen(null); }} onDirty={(d) => setDirty(d ? m.id : null)} call={call} busy={busy} />}
           {open !== m.id && m.status === 'draft' && <pre className="small" style={{ whiteSpace: 'pre-wrap', margin: '8px 0 0', color: 'var(--ink-secondary)', fontFamily: 'inherit', maxBlockSize: 120, overflow: 'hidden' }}>{m.subject}</pre>}
         </li>
       ))}
@@ -160,10 +253,12 @@ export function MessageList({ messages, canWork, open, setOpen, call, busy, canS
   );
 }
 
-export function DraftEditor({ m, onDone, call, busy }: { m: SalesMessage; onDone: () => void; call: (key: string, path: string, body?: unknown, method?: string) => Promise<unknown>; busy: string | null }) {
+export function DraftEditor({ m, onDone, onDirty, call, busy }: { m: SalesMessage; onDone: () => void; onDirty?: (dirty: boolean) => void; call: (key: string, path: string, body?: unknown, method?: string) => Promise<unknown>; busy: string | null }) {
   const [to, setTo] = useState(m.to_addrs.join(', '));
   const [subject, setSubject] = useState(m.subject);
   const [body, setBody] = useState(m.body);
+  const changed = to !== m.to_addrs.join(', ') || subject !== m.subject || body !== m.body;
+  useEffect(() => { onDirty?.(changed); return () => onDirty?.(false); }, [changed]);
   return (
     <div className="form-stack" style={{ marginBlockStart: 12, maxInlineSize: 'none' }}>
       <label className="field"><span>To</span><input className="input" value={to} onChange={(e) => setTo(e.target.value)} /></label>

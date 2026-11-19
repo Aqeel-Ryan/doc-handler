@@ -5,7 +5,7 @@ import type { LlmProvider, OcrProvider, ReferenceData, VisionReader } from '@mar
 import type { Deps, Job, JobQueue } from './deps.ts';
 import {
   CassetteLlmProvider, CassetteVisionReader, ClaudeLlmProvider, ClaudeVisionReader, ImageOcr, loadReferenceData, PdfTextLayerOcr,
-  RoutingOcr, S3ObjectStore, scannerFromEnv, type LlmMode, type OcrMode,
+  RoutingOcr, objectStoreFromEnv, scannerFromEnv, type LlmMode, type OcrMode,
 } from '@marsa/platform';
 import { loadRules } from './reconcile/rules-loader.ts';
 import { processDocumentVersion } from './extract/run.ts';
@@ -22,7 +22,6 @@ export const OCR_CASSETTE_DIR = path.join(repoRoot, 'fixtures', 'ocr-cassettes')
  * scripts call loadEnv() after their imports, and .env.local (pnpm worktree:init) may move the ports.
  */
 export const ocrEngines = (): Record<string, string> => ({
-  tesseract: `http://localhost:${process.env.OCR_TESSERACT_PORT ?? 8701}/ocr`,
   'paddle-server': `http://localhost:${process.env.OCR_PADDLE_PORT ?? 8702}/ocr?model=server`,
   'paddle-mobile': `http://localhost:${process.env.OCR_PADDLE_MOBILE_PORT ?? 8704}/ocr?model=mobile`,
 });
@@ -65,7 +64,7 @@ export function ocrFromEnv(): OcrProvider {
 
 export async function createDeps(opts: { db?: Db; queue: JobQueue; llm?: LlmProvider; vision?: VisionReader | null; ocr?: OcrProvider; ref?: ReferenceData; now?: () => Date }): Promise<Deps> {
   const db = opts.db ?? createPool();
-  const store = S3ObjectStore.fromEnv();
+  const store = objectStoreFromEnv();
   await store.ensureReady();
   return {
     db,

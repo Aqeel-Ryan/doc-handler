@@ -25,10 +25,11 @@ export interface Actor {
   label: string;
   userId: string | null;
   role: Role;
-  department: Department | null;
+  /** The functions the person's company department covers (empty for a service login). */
+  functions: readonly Department[];
 }
 
-const asActor = (a: Actor) => ({ role: a.role, department: a.department });
+const asActor = (a: Actor) => ({ role: a.role, functions: a.functions });
 
 /** A job as read from the database: calendar dates as 'YYYY-MM-DD' text (see dateOnly). */
 export function jobRow<T extends { ready_date?: unknown; required_by?: unknown }>(r: T): T {
@@ -60,11 +61,13 @@ export interface JobRow extends Required<Omit<JobInput, 'details'>> {
   current_department: Department; stage: string; status: 'open' | 'won' | 'lost' | 'cancelled' | 'done';
   assignee_user_id: string | null; source: 'manual' | 'email'; source_mail_id: string | null; shipment_id: string | null;
   rfq_deadline: Date | null; selected_quote_id: string | null;
+  /** The margin Sales confirmed for this shipment, and the partner quote it was confirmed for (a different chosen quote means it is confirmed again). */
+  margin_pct: string | number | null; margin_quote_id: string | null; margin_set_by: string | null; margin_set_at: Date | null; margin_note: string | null;
   hs_code: string | null; hs_status: 'provisional' | 'confirmed' | null; hs_set_by: Department | null; hs_flag: string | null; cargo_value: number | null; cargo_currency: string | null;
   created_by: string; created_at: Date; updated_at: Date;
 }
 
-const FIELDS = [
+export const JOB_FIELDS = [
   'customer_name', 'customer_email', 'direction', 'mode', 'origin_country', 'origin_port', 'destination_country', 'destination_port',
   'commodity', 'container_type', 'container_count', 'weight_kg', 'volume_cbm', 'incoterm', 'ready_date', 'required_by',
 ] as const;
@@ -92,10 +95,10 @@ export async function createJob(tx: Tx, actor: Actor, input: JobInput, opts: { s
   const source = opts.source ?? 'manual';
   if (source === 'manual' && !mayWorkIn(asActor(actor), 'sales')) throw new WorkflowError('forbidden', 'New jobs are started by Sales.');
   const reference = await nextReference(tx, opts.now);
-  const cols = ['reference', 'current_department', 'stage', 'source', 'source_mail_id', 'created_by', 'details', 'assignee_user_id', ...FIELDS];
+  const cols = ['reference', 'current_department', 'stage', 'source', 'source_mail_id', 'created_by', 'details', 'assignee_user_id', ...JOB_FIELDS];
   const vals: unknown[] = [
     reference, 'sales', firstStage('sales'), source, opts.sourceMailId ?? null, actor.label, JSON.stringify(input.details ?? {}),
-    source === 'manual' ? actor.userId : null, ...FIELDS.map((f) => input[f] ?? null),
+    source === 'manual' ? actor.userId : null, ...JOB_FIELDS.map((f) => input[f] ?? null),
   ];
   const sql = `INSERT INTO job (tenant_id, ${cols.join(', ')}) VALUES (app_current_tenant(), ${vals.map((_, i) => `$${i + 1}`).join(', ')})
     ON CONFLICT (tenant_id, source_mail_id) WHERE source_mail_id IS NOT NULL DO NOTHING RETURNING *`;
@@ -192,7 +195,7 @@ export async function updateJobDetails(tx: Tx, actor: Actor, id: string, patch: 
   const before = await lockJob(tx, actor, id);
   const sets: string[] = [];
   const vals: unknown[] = [id];
-  for (const f of FIELDS) {
+  for (const f of JOB_FIELDS) {
     if (patch[f] !== undefined && patch[f] !== before[f]) { vals.push(patch[f]); sets.push(`${f} = $${vals.length}`); }
   }
   if (!sets.length) return before;
@@ -234,13 +237,13 @@ export async function handOff(tx: Tx, actor: Actor, id: string, to: Department, 
     throw new WorkflowError('conflict', `Finish “${stageLabel(row.current_department, lastStage(row.current_department))}” before handing this job on.`);
   }
   let shipmentId = row.shipment_id;
-  if (row.current_department === 'sales' && to === 'operations' && !shipmentId) shipmentId = await openShipmentFile(tx, row, actor);
+  if (row.current_department === 'sales' && to === 'documentation' && !shipmentId) shipmentId = await openShipmentFile(tx, row, actor);
   await tx.query(`INSERT INTO job_handoff (tenant_id, job_id, from_department, to_department, handed_by, note) VALUES (app_current_tenant(), $1, $2, $3, $4, $5)`,
     [id, row.current_department, to, actor.label, note?.trim() || null]);
   const job = (await tx.query(
     `UPDATE job SET current_department = $2, stage = $3, shipment_id = $4, assignee_user_id = NULL, updated_at = now() WHERE id = $1 RETURNING *`,
     [id, to, firstStage(to), shipmentId])).rows.map(jobRow)[0] as JobRow;
-  if (row.current_department === 'sales' && to === 'operations') {
+  if (row.current_department === 'sales' && to === 'documentation') {
     await addEvent(tx, id, { department: 'sales', kind: 'job.won', actor: actor.label, summary: 'Job won: the customer confirmed the booking.' });
   }
   const label = `${DEPARTMENT_INFO[row.current_department].short} → ${DEPARTMENT_INFO[to].short}`;

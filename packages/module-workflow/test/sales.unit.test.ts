@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { heuristicEnquiry, looksLikeEnquiry, parsePartnerCsv, PARTNER_TEMPLATE_CSV, PortIndex, readEnquiry, readQuote, heuristicQuote, rankQuotes, totalFor, convert, stripQuoted, parseCsv, parseLooseDate, parseAmount, dateOnly, type JsonReader, type MailText } from '../src/index.ts';
+import { heuristicEnquiry, looksLikeEnquiry, parsePartnerCsv, PARTNER_TEMPLATE_CSV, PortIndex, readEnquiry, readPartnerQuote, heuristicQuote, rankQuotes, totalFor, convert, stripQuoted, parseCsv, parseLooseDate, parseAmount, dateOnly, type JsonReader, type MailText } from '../src/index.ts';
 
 const csv = fs.readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../kernel/src/reference-data/unlocode.csv'), 'utf8');
 const rows = parseCsv(csv).slice(1).map(([code, country, , name]) => ({ code: code!, country: country!, name: name! }));
@@ -48,8 +48,11 @@ describe('reading an enquiry from an email', () => {
     const e = heuristicEnquiry(mail('Rate request Busan to Doha', 'Hi,\n\nPlease quote for 2 x 40HC from Busan to Hamad port. Cargo: auto parts. Cargo ready 20th Nov. Incoterm FOB.\nTotal weight 18 tons.\n\nRegards\nSara'), ctx)!;
     expect(e).toMatchObject({
       origin_country: 'KR', origin_port: 'Busan', destination_country: 'QA', destination_port: 'Hamad', mode: 'FCL', container_count: 2, container_type: '40HC',
-      commodity: 'auto parts', ready_date: '2026-11-20', incoterm: 'FOB', weight_kg: 18000, direction: 'import', customer_name: 'Sara Khan', customer_email: 'sara@argus.example',
+      commodity: 'auto parts', ready_date: '2026-11-20', incoterm: 'FOB', direction: 'import', customer_name: 'Sara Khan', customer_email: 'sara@argus.example',
     });
+    // "18 tons" is taken as metric tonnes for a Qatar company, and that is recorded (to be stated to the customer), with the other reading kept.
+    expect(e.weight_kg).toBe(18000);
+    expect(e.assumptions).toEqual([expect.objectContaining({ field: 'weight_kg', taken: expect.objectContaining({ value: '18000' }), alternatives: [expect.objectContaining({ value: '16329' })] })]);
   });
   it('LCL by volume, country names, and an export is recognised from our own country', () => {
     const e = heuristicEnquiry(mail('Enquiry', 'Dear team, we need a quotation for LCL shipment from Qatar to India, 6.5 cbm, 1,200 kgs. Goods: dates and sweets.'), ctx)!;
@@ -98,16 +101,18 @@ describe('reading a partner quote', () => {
   });
   it('does not read our own quoted request as the partner’s price', () => {
     const body = 'Will revert tomorrow.\n\nOn Tue, 10 Nov 2026 at 10:00, Noor Freight wrote:\n> We expect around USD 900 per 40HC';
-    expect(stripQuoted(body)).toBe('Will revert tomorrow.\n');
+    expect(stripQuoted(body)).toBe('Will revert tomorrow.');
     expect(q(body)).toBeNull();
   });
-  it('the model’s answer is used when valid; an invalid one falls back to the rules', async () => {
-    const m: JsonReader = { id: 'test-model', readJson: async () => ({ outcome: 'quote', currency: 'usd', unit_amount: 1900, unit: 'per_container', transit_days: 30, etd: null, valid_until: null, carrier: 'ONE', notes: null, confidence: 'certain' }) };
-    expect(await readQuote({ subject: 's', body: 'rate attached' }, { reader: m, today })).toMatchObject({ kind: 'quote', currency: 'USD', unit_amount: 1900, read_by: 'test-model' });
-    const other: JsonReader = { id: 'm', readJson: async () => ({ outcome: 'other', currency: null, unit_amount: null, unit: null, transit_days: null, etd: null, valid_until: null, carrier: null, notes: null, confidence: 'likely' }) };
-    expect(await readQuote({ subject: 's', body: 'USD 5 per cbm' }, { reader: other, today })).toBeNull();
+  it('the model’s answer is used when valid and checked; an invalid one falls back to the rules', async () => {
+    const full = { outcome: 'quote', currency: 'usd', unit_amount: 1900, unit: 'per_container', unit_said: '40HC', transit_days: 30, etd: '', valid_until: '', carrier: 'ONE', charges: [], options: [], warnings: [], not_included: [], conditions: '', confidence: 'certain' };
+    const m: JsonReader = { id: 'test-model', readJson: async () => full };
+    expect((await readPartnerQuote({ subject: 's', body: 'Our rate is USD 1900 per 40HC, transit 30 days, carrier ONE.' }, { reader: m, today })).read).toMatchObject({ kind: 'quote', currency: 'USD', unit_amount: 1900, read_by: 'test-model' });
+    // The model says there is no price but the rules read one: nobody decides.
+    const other: JsonReader = { id: 'm', readJson: async () => ({ ...full, outcome: 'other', currency: '', unit_amount: 0, unit: 'none', unit_said: '', transit_days: 0, carrier: '' }) };
+    expect((await readPartnerQuote({ subject: 's', body: 'USD 5 per cbm' }, { reader: other, today })).read).toMatchObject({ kind: 'options' });
     const bad: JsonReader = { id: 'm', readJson: async () => 'garbage' };
-    expect(await readQuote({ subject: 's', body: 'USD 1,850 per 40HC' }, { reader: bad, today })).toMatchObject({ read_by: 'rules', unit_amount: 1850 });
+    expect(await readPartnerQuote({ subject: 's', body: 'USD 1,850 per 40HC' }, { reader: bad, today })).toMatchObject({ by: 'rules', read: { read_by: 'rules', unit_amount: 1850 } });
   });
 });
 
@@ -138,9 +143,9 @@ Transit time 28 days`;
   it('the model is told what we asked for and shown the sheet', async () => {
     let seen = '';
     const reader: JsonReader = { id: 'm', readJson: async (t) => { seen = t.text; return null; } };
-    await readQuote({ subject: 's', body: 'see attached', attachments: sheet }, { reader, today, hint: { container_type: '40HC', mode: 'FCL' } });
+    await readPartnerQuote({ subject: 's', body: 'see attached', attachments: sheet }, { reader, today, hint: { container_type: '40HC', mode: 'FCL' } });
     expect(seen).toMatch(/We asked for: FCL 40HC/);
-    expect(seen).toMatch(/Attached rate sheet[\s\S]*40HC {5}2,250/);
+    expect(seen).toMatch(/Attachment text[\s\S]*40HC {5}2,250/);
   });
 });
 

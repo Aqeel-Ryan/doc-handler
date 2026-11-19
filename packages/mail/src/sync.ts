@@ -18,7 +18,7 @@ export { MAX_BACKOFF_MINUTES } from './mailbox-core.ts';
 const SKIP_LABELS = new Set(['DRAFT', 'SPAM', 'TRASH', 'CHAT']);
 
 export interface MailboxRow {
-  id: string; tenant_id: string; user_id: string; address: string; status: string; token_ciphertext: string | null; scopes: string[];
+  id: string; tenant_id: string; user_id: string; provider?: string; address: string; status: string; token_ciphertext: string | null; scopes: string[];
   sync_state: 'preview' | 'active'; paused: boolean; window_start: Date | null; cursor: string | null; cursor_validity: string | null;
   daily_cap: number; daily_count: number; daily_day: string | null; backoff_until: Date | null; failures: number;
   send_allowed: boolean; send_paused: boolean; hourly_send_cap: number;
@@ -170,7 +170,7 @@ export async function syncMailbox(deps: Deps, cfg: GoogleConfig, tenantId: strin
       const mail = await parseEml(msg.raw);
       const wanted = mail.attachments.filter((a) => !attachmentFilter(a)).length;
       if (wanted && used + wanted > mb.daily_cap) { res.stoppedBy = 'cap'; break; }
-      await hooks.beforeIngest?.(tenantId, mb, mail, msg.threadId);
+      await hooks.beforeIngest?.(tenantId, mb, mail, msg.threadId, ref.id);
       const r = await withoutViewer(() => ingestMail(deps, mail, {
         tenantId, actor: WORKER_ACTOR, source: 'google', mailboxId: mb.id, mailboxOwnerId: mb.user_id, providerId: ref.id, threadKey: msg.threadId,
       }));
@@ -213,7 +213,8 @@ export async function syncAll(deps: Deps, cfg: GoogleConfig, hooks: SyncHooks = 
 
 /** Reply detection (sending) plugs in here without the read path knowing about sending. */
 export interface SyncHooks {
-  beforeIngest?: (tenantId: string, mb: MailboxRow, mail: Awaited<ReturnType<typeof parseEml>>, threadId: string | null) => Promise<void>;
+  /** `providerId`: the provider's own id for the message, so a later read can fetch it directly. */
+  beforeIngest?: (tenantId: string, mb: MailboxRow, mail: Awaited<ReturnType<typeof parseEml>>, threadId: string | null, providerId?: string | null) => Promise<void>;
 }
 
 /** Recent mail in the person's own mailbox that matched nothing: shown live, never stored (only hashes are kept). */

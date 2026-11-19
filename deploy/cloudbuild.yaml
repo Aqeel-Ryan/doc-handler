@@ -1,0 +1,28 @@
+# gcloud builds submit --config deploy/cloudbuild.yaml --substitutions=_REPO=me-central1-docker.pkg.dev/<project>/marsa .
+# Builds the four targets of deploy/Dockerfile and pushes them. The shared install layer is cached from the first build.
+substitutions:
+  _REPO: me-central1-docker.pkg.dev/PROJECT/marsa
+options:
+  machineType: E2_HIGHCPU_8
+  logging: CLOUD_LOGGING_ONLY
+steps:
+  - id: api
+    name: gcr.io/cloud-builders/docker
+    env: ['DOCKER_BUILDKIT=1']
+    args: ['build', '-f', 'deploy/Dockerfile', '--target', 'api', '--build-arg', 'BUILDKIT_INLINE_CACHE=1', '-t', '${_REPO}/api:latest', '.']
+  - id: others
+    name: gcr.io/cloud-builders/docker
+    env: ['DOCKER_BUILDKIT=1']
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        set -e
+        for t in worker migrate web; do
+          docker build -f deploy/Dockerfile --target $$t -t ${_REPO}/$$t:latest .
+        done
+images:
+  - ${_REPO}/api:latest
+  - ${_REPO}/worker:latest
+  - ${_REPO}/migrate:latest
+  - ${_REPO}/web:latest

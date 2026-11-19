@@ -3,15 +3,15 @@ import { Mailbox } from '@/components/features/account/Mailbox';
 import type { MailStatus } from '@/lib/types';
 import { PasswordChange, SignOutEverywhere } from '@/components/features/account/PasswordChange';
 import { ROLE_NAME } from '@/lib/roles';
-import Link from 'next/link';
 import { Card } from '@/components/ui';
+import { Whatsapp, type WhatsappStatus } from '@/components/features/account/Whatsapp';
+import { CloseCompany, LeaveCompany } from '@/components/features/account/LeaveCompany';
 
 export default async function AccountPage() {
   const me = await getMe();
   const u = me?.user;
+  const wa = u ? await api<WhatsappStatus>('/whatsapp').catch(() => null) : null;
   const mail = u ? await api<MailStatus>('/mail/status').catch(() => null) : null;
-  // Files forwarded to the WhatsApp chat and left for the web: shown only when some are waiting.
-  const unfiled = u ? (await api<{ files: unknown[] }>('/whatsapp/unfiled').catch(() => null))?.files.length ?? 0 : 0;
   return (
     <>
       <div className="page-head"><h1>Account</h1></div>
@@ -33,11 +33,10 @@ export default async function AccountPage() {
             <Mailbox s={mail} />
           </Card>
         )}
-        {unfiled > 0 && (
-          <Card className="card-pad" id="whatsapp-files">
-            <h2 className="card-title">WhatsApp files</h2>
-            <p className="secondary">{unfiled === 1 ? '1 file you forwarded is' : `${unfiled} files you forwarded are`} waiting for a shipment.</p>
-            <div className="actions"><Link className="button" href="/mail/unfiled">Unfiled WhatsApp files</Link></div>
+        {wa && (
+          <Card className="card-pad" id="whatsapp">
+            <h2 className="card-title" style={{ marginBlockEnd: 12 }}>WhatsApp</h2>
+            <Whatsapp s={wa} />
           </Card>
         )}
         <Card className="card-pad">
@@ -49,6 +48,20 @@ export default async function AccountPage() {
           <p className="secondary">Signs you out on every phone and computer, including this one.</p>
           <SignOutEverywhere />
         </Card>
+        {u && (
+          <Card className="card-pad" id="leave">
+            <h2 className="card-title">Delete my account</h2>
+            <p className="secondary">Closes your account and signs you out everywhere. What you did stays in the company&apos;s records, and an Owner can bring you back.</p>
+            <LeaveCompany onlyOwnerHint={u.role === 'owner'} />
+          </Card>
+        )}
+        {u?.role === 'owner' && (
+          <Card className="card-pad" id="close">
+            <h2 className="card-title">Close the company</h2>
+            <p className="secondary">Closes {me?.tenant.name} for everyone: all accounts are deactivated and nobody can sign in. The data is kept for 30 days in case this was a mistake, then permanently deleted. Contact the MARSA team within 30 days to reopen it.</p>
+            <CloseCompany company={me!.tenant.name} />
+          </Card>
+        )}
       </div>
     </>
   );

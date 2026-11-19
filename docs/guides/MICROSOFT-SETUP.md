@@ -32,7 +32,8 @@ Cost: registering the app and reading mail through Graph are free. The mailboxes
    - `User.Read` (the person's address)
    - `offline_access` (keep reading without signing in again)
    - `openid`, `email`
-   Do **not** add `Mail.ReadWrite` or `Mail.Send`: MARSA does not use them.
+   - `Mail.Send` (only needed to send: it is asked for when someone presses **Allow MARSA to send** on their Account page, a separate consent from reading. Add it here too, so an administrator can grant it for the whole organisation.)
+   Do **not** add `Mail.ReadWrite`: MARSA does not use it, and sending works with `Mail.Send` alone (it uses Graph `sendMail` with the finished MIME, then reads the copy from Sent Items with `Mail.Read` to learn the ids replies are matched on).
 2. In a company directory, an administrator may need to press **Grant admin consent for <organisation>**: many organisations do not let people approve mail access for an app themselves. Without it, people see "Need admin approval" on Microsoft's page.
 
 ## 4. Put them in `.env` (never commit `.env`)

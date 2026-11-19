@@ -3,7 +3,7 @@ import { audit } from '@marsa/kernel';
 import { addCharge } from './charges.ts';
 import { addEvent, jobRow, lockJob, setStage, WorkflowError, type Actor, type JobRow } from './jobs.ts';
 import { EMAIL_RE, parseCsv, round2 } from './sales/text.ts';
-import { companyName, companyZone, fmtDeadline, loadLine, rankFor, salesSettings } from './sales/sourcing.ts';
+import { companyName, companyZone, fmtDeadline, loadLine, marginFor, rankFor } from './sales/sourcing.ts';
 
 /**
  * Transport: trucks, port appointments, delivery, the empty container's return. When a released job reaches Transport:
@@ -16,7 +16,7 @@ import { companyName, companyZone, fmtDeadline, loadLine, rankFor, salesSettings
  * Nothing here sends: a person sends every message.
  */
 
-export const TRANSPORT_AUTOMATION: Actor = { label: 'service:transport-automation', userId: null, role: 'staff', department: 'transport' };
+export const TRANSPORT_AUTOMATION: Actor = { label: 'service:transport-automation', userId: null, role: 'staff', functions: ['transport'] };
 export const HAULAGE_WAIT_HOURS = 24;
 export const DELIVERY_CHASE_DAYS = 2;
 export const MAX_DELIVERY_CHASES = 3;
@@ -257,7 +257,7 @@ export async function onTruckBookingSent(tx: Tx, actor: Actor, jobId: string): P
   if (!q) return;
   const cost = Number(q.total_amount);
   const cur = q.currency.trim();
-  const margin = (await salesSettings(tx)).default_margin_pct;
+  const margin = await marginFor(tx, jobId); // the margin Sales confirmed for this shipment, else the company default
   const customer = (await tx.query(`SELECT customer_name FROM job WHERE id = $1`, [jobId])).rows[0]?.customer_name ?? null;
   await addCharge(tx, jobId, { kind: 'transport', direction: 'payable', description: `Haulage, ${q.name}`, counterparty: q.name, amount: cost, currency: cur, dept: 'transport', sourceRef: `haulage:${order.id}`, by: actor.label });
   await addCharge(tx, jobId, { kind: 'transport', direction: 'receivable', description: 'Delivery by truck', counterparty: customer, amount: round2(cost * (1 + margin / 100)), currency: cur, dept: 'transport', sourceRef: `haulage-rebill:${order.id}`, by: actor.label });

@@ -74,7 +74,7 @@ export function SalesSettingsForm({ s }: { s: { default_margin_pct: number; rfq_
       router.refresh();
     }}>
       <div className="grid-2">
-        <label className="field"><span>Margin added to the partner’s price (%)</span><input className="input" name="margin" type="number" min={0} max={99} step="0.5" defaultValue={s.default_margin_pct} /></label>
+        <label className="field"><span>Default margin (%): where each shipment’s margin starts. Sales confirms the real one per shipment</span><input className="input" name="margin" type="number" min={0} max={99} step="0.5" defaultValue={s.default_margin_pct} /></label>
         <label className="field"><span>Wait for partner replies (hours)</span><input className="input" name="wait" type="number" min={1} max={720} defaultValue={s.rfq_wait_hours} /></label>
         <label className="field"><span>Quote currency</span><input className="input" name="currency" maxLength={3} defaultValue={s.quote_currency} /></label>
         <label className="field"><span>Quotation valid for (days)</span><input className="input" name="valid" type="number" min={1} max={90} defaultValue={s.quote_valid_days} /></label>

@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { apiFetch, errorText } from '@/lib/client';
 import type { AccountsViewData } from '@/lib/types';
+import { fmtInZone } from '@/lib/format';
 import { Card, StatusPill } from '@/components/ui';
 import { MessageList } from '@/components/features/jobs/SalesPanel';
 
@@ -34,6 +35,15 @@ export function AccountsPanel({ jobId, v }: { jobId: string; v: AccountsViewData
     <div className="stack">
       {v.can_work && !canSend && v.messages.some((m) => m.status === 'draft') && <p className="notice" role="note" style={{ margin: 0 }}>{v.mailbox.connected ? 'Allow MARSA to send from your mailbox first.' : 'Connect your mailbox to send.'} <Link href="/account">Account → Your email</Link></p>}
       {err && <p className="form-error" role="alert" style={{ margin: 0 }}>{err}</p>}
+      <Card className="card-pad">
+        <h2 className="card-title" style={{ marginBlockEnd: 8 }}>Margin set by Sales</h2>
+        {v.sales_margin ? (
+          <>
+            <p style={{ margin: 0 }}><b>{v.sales_margin.pct}%</b> added to cost {v.sales_margin.custom ? `(custom; the company default is ${v.sales_margin.default_pct}%)` : '(the company default)'}.</p>
+            <p className="small muted" style={{ margin: '4px 0 0' }}>Confirmed by {v.sales_margin.set_by ?? 'Sales'}{v.sales_margin.set_at ? ` on ${fmtInZone(v.sales_margin.set_at)}` : ''}.{v.sales_margin.note ? ` Note: ${v.sales_margin.note}` : ''}</p>
+          </>
+        ) : <p className="secondary" style={{ margin: 0 }}>Sales has not confirmed a margin for this shipment. Costs Sales did not quote (haulage) are billed with the company default.</p>}
+      </Card>
       <Card className="card-pad">
         <h2 className="card-title" style={{ marginBlockEnd: 8 }}>Charges and profit</h2>
         {l.profit != null

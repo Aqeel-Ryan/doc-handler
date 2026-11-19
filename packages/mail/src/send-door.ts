@@ -52,30 +52,58 @@ export class ImapSender {
 
 
 /**
- * Sending from an Outlook / Microsoft 365 mailbox through Graph. Two POSTs, to the configured Graph host only: create the
- * message from the MIME we built (so From, Message-ID and attachments are exactly what the person saw), then send it.
- * The id Graph gives the created message is the one replies will name, so replies are matched. Needs the separate Mail.Send
- * consent; without it nothing is sent. Called only after a person pressed Send.
+ * Sending from an Outlook / Microsoft 365 mailbox through Graph, with only the Mail.Send consent. One POST, to the configured Graph
+ * host only: sendMail with the MIME we built (so From, Message-ID and attachments are exactly what the person saw). Graph answers
+ * 202 with no body. (Creating a message first, POST /me/messages, would need Mail.ReadWrite, which MARSA does not ask for: with
+ * Mail.Send alone that call is refused with 403, and treating that as "reconnect" made sending impossible.) The sent copy is then
+ * looked up in Sent Items with Mail.Read, to learn the ids replies will name; if it cannot be found the message-id we wrote is used,
+ * and the message is still reported as sent. Called only after a person pressed Send.
  */
 export class OutlookSender {
-  constructor(private readonly cfg: MicrosoftConfig, private tokens: Tokens, private readonly onTokens: (t: Tokens) => Promise<void>) {
+  constructor(private readonly cfg: MicrosoftConfig, private tokens: Tokens, private readonly onTokens: (t: Tokens) => Promise<void>, private readonly lookup = { tries: 5, waitMs: 1500 }) {
     if (!tokens.scope.split(/\s+/).includes(MICROSOFT_SEND_SCOPE)) throw new ForbiddenMailboxWrite('this mailbox has not allowed sending');
   }
 
-  private async post(path: string, body: string, contentType: string): Promise<Response> {
+  private async access(): Promise<string> {
     this.tokens = await freshMicrosoftTokens(this.cfg, this.tokens, this.onTokens);
+    return this.tokens.access_token;
+  }
+
+  private async post(path: string, body: string, contentType: string): Promise<Response> {
     const url = `${this.cfg.apiBase}${path}`;
-    const r = await fetch(url, { method: 'POST', headers: { authorization: `Bearer ${this.tokens.access_token}`, 'content-type': contentType }, body });
-    if (r.status === 401 || r.status === 403) throw new ReconnectNeeded(`Graph refused ${r.status}`);
+    const r = await fetch(url, { method: 'POST', headers: { authorization: `Bearer ${await this.access()}`, 'content-type': contentType }, body });
+    // 401: the sign-in is no longer accepted. 403: the consent was withdrawn, or an administrator's policy forbids sending.
+    if (r.status === 401 || r.status === 403) throw new ReconnectNeeded(`Graph refused ${r.status} on ${path}: ${(await r.text().catch(() => '')).slice(0, 200)}`);
     if (!r.ok) throw new Error(`Graph POST ${path} ${r.status}`);
     return r;
   }
 
+  /** Finds the copy in Sent Items (needs Mail.Read, which every connected mailbox has). Never throws: the message is already sent. */
+  private async findSent(messageId: string | null, subject: string | null): Promise<{ id: string; internetMessageId: string | null; conversationId: string | null } | null> {
+    const q = (s: string) => s.replace(/'/g, "''");
+    const filters = [messageId ? `internetMessageId eq '${q(messageId)}'` : null, subject ? `subject eq '${q(subject)}'` : null].filter(Boolean) as string[];
+    for (let attempt = 0; attempt < this.lookup.tries; attempt++) {
+      if (attempt) await new Promise((r) => setTimeout(r, this.lookup.waitMs));
+      for (const f of filters) {
+        try {
+          const url = `${this.cfg.apiBase}/v1.0/me/mailFolders/sentitems/messages?${new URLSearchParams({ $filter: f, $select: 'id,internetMessageId,conversationId', $top: '1', ...(f.startsWith('subject') ? { $orderby: 'sentDateTime desc' } : {}) })}`;
+          const r = await fetch(url, { headers: { authorization: `Bearer ${await this.access()}` } });
+          if (!r.ok) continue;
+          const hit = ((await r.json()) as { value?: Array<{ id: string; internetMessageId?: string; conversationId?: string }> }).value?.[0];
+          if (hit) return { id: hit.id, internetMessageId: hit.internetMessageId ?? null, conversationId: hit.conversationId ?? null };
+        } catch { /* try again, then give up quietly */ }
+      }
+    }
+    return null;
+  }
+
   /** Returns the internet message id and conversation id Graph recorded. Called only after a person pressed Send. */
   async sendRaw(rfc822: Uint8Array): Promise<{ id: string; internetMessageId: string | null; conversationId: string | null }> {
-    const created = await this.post('/v1.0/me/messages', Buffer.from(rfc822).toString('base64'), 'text/plain');
-    const m = await created.json() as { id: string; internetMessageId?: string; conversationId?: string };
-    await this.post(`/v1.0/me/messages/${encodeURIComponent(m.id)}/send`, '', 'application/json');
-    return { id: m.id, internetMessageId: m.internetMessageId ?? null, conversationId: m.conversationId ?? null };
+    const head = Buffer.from(rfc822.subarray(0, 8192)).toString('utf8');
+    const messageId = head.match(/^Message-ID:\s*(.+)$/im)?.[1]?.trim() ?? null;
+    const subject = head.match(/^Subject:\s*(.+)$/im)?.[1]?.trim() ?? null;
+    await this.post('/v1.0/me/sendMail', Buffer.from(rfc822).toString('base64'), 'text/plain');
+    const sent = await this.findSent(messageId, subject && !/[=]\?/.test(subject) ? subject : null);
+    return { id: sent?.id ?? messageId ?? '', internetMessageId: sent?.internetMessageId ?? messageId, conversationId: sent?.conversationId ?? null };
   }
 }

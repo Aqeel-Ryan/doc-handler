@@ -3,6 +3,8 @@ import { api, me as getMe } from '@/lib/api';
 import { fmtInZone } from '@/lib/format';
 import { InviteForm, RevokeInvite, ServiceLogins, UserRow, type TeamData } from '@/components/features/team/Team';
 import { Card } from '@/components/ui';
+import Link from 'next/link';
+import { BulkInvite } from '@/components/features/setup/BulkInvite';
 
 const GRANT_WORD: Record<string, string> = { yes: 'Yes', no: '—', customer_on_shipment: 'Own customers', templates_only: 'Templates', add_on_shipment: 'Add only' };
 const PERM_WORD: Record<string, string> = {
@@ -23,24 +25,29 @@ export default async function TeamPage() {
       <div className="stack">
         <Card className="card-pad">
           <h2 className="card-title" style={{ marginBlockEnd: 12 }}>Invite someone</h2>
-          <InviteForm roles={t.roles} departments={t.departments} />
+          <InviteForm roles={t.roles} departments={t.company_departments} functions={t.departments} />
           {t.invites.length > 0 && (
             <>
               <h3 style={{ marginBlock: '20px 8px', fontSize: 17 }}>Invites not used yet</h3>
               <ul className="people-list">
                 {t.invites.map((i) => (
-                  <li key={i.id}><span>{i.email} · {t.roles.find((r) => r.role === i.role)?.label}{i.department ? ` · ${t.departments.find((d) => d.department === i.department)?.label}` : ''} · expires {fmtInZone(i.expires_at)}</span><RevokeInvite id={i.id} /></li>
+                  <li key={i.id}><span>{i.email} · {t.roles.find((r) => r.role === i.role)?.label}{i.department_name ? ` · ${i.department_name}` : ''} · expires {fmtInZone(i.expires_at)}</span><RevokeInvite id={i.id} /></li>
                 ))}
               </ul>
             </>
           )}
+        </Card>
+        <Card className="card-pad">
+          <h2 className="card-title" style={{ marginBlockEnd: 12 }}>Add many people at once</h2>
+          <BulkInvite departments={t.company_departments} />
+          <p className="small muted" style={{ marginBlockEnd: 0 }}>Departments are set up in <Link href="/settings/departments" className="task-link">Settings &gt; Departments</Link>.</p>
         </Card>
         <Card>
           <div className="card-pad" style={{ paddingBlockEnd: 0 }}><h2 className="card-title">People</h2>
             <p className="secondary">Customers are never users. The last Owner cannot be removed or changed.</p></div>
           <div className="table-wrap"><table>
             <thead><tr><th>Person</th><th>Role</th><th>Department</th><th>Shipments</th><th>Status</th><th><span className="visually-hidden">Actions</span></th></tr></thead>
-            <tbody>{t.users.map((u) => <UserRow key={u.id} u={u} roles={t.roles} departments={t.departments} isSelf={u.id === me.user?.id} />)}</tbody>
+            <tbody>{t.users.map((u) => <UserRow key={u.id} u={u} roles={t.roles} departments={t.company_departments} isSelf={u.id === me.user?.id} />)}</tbody>
           </table></div>
         </Card>
         <Card className="card-pad">

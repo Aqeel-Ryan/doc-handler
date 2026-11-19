@@ -21,8 +21,8 @@ beforeAll(async () => {
   O = await mk('owner'); S = await mk('staff', 'sales'); P = await mk('staff', 'operations'); C = await mk('staff', 'customs'); R = await mk('staff', 'transport'); A = await mk('staff', 'accounts');
   jobId = (await S.post('/jobs', { customer_name: 'Argus', customer_email: 'sara@argus.example', direction: 'import', mode: 'LCL', origin_country: 'KR', destination_country: 'QA' })).body.id;
   await charge('freight', 'receivable', 1000, 'USD', 'Argus', 'q'); await charge('freight', 'payable', 700, 'USD', 'Pacific Cargo', 'p');
-  await S.post(`/jobs/${jobId}/stage`, { stage: 'booked' }); await S.post(`/jobs/${jobId}/handoff`, { to: 'operations' });
-  await P.post(`/jobs/${jobId}/stage`, { stage: 'delivery_order' }); await P.post(`/jobs/${jobId}/handoff`, { to: 'customs' });
+  await S.post(`/jobs/${jobId}/stage`, { stage: 'booked' }); await S.post(`/jobs/${jobId}/handoff`, { to: 'documentation' });
+  await P.post(`/jobs/${jobId}/stage`, { stage: 'documents' }); await P.post(`/jobs/${jobId}/handoff`, { to: 'operations' }); await P.post(`/jobs/${jobId}/stage`, { stage: 'delivery_order' }); await P.post(`/jobs/${jobId}/handoff`, { to: 'customs' });
   await C.post(`/jobs/${jobId}/stage`, { stage: 'released' }); await C.post(`/jobs/${jobId}/handoff`, { to: 'transport' });
   await R.post(`/jobs/${jobId}/stage`, { stage: 'empty_return' }); await R.post(`/jobs/${jobId}/handoff`, { to: 'accounts' });
 });
@@ -35,6 +35,18 @@ describe('who sees the money', () => {
     expect((await O.get(`/jobs/${jobId}/accounts`)).status).toBe(200);
     for (const c of [S, P, C, R]) expect((await c.get(`/jobs/${jobId}/accounts`)).status).toBe(404);
     for (const c of [S, P, C, R]) { expect((await c.get('/accounts/receivables')).status).toBe(403); expect((await c.post(`/jobs/${jobId}/accounts/payment`, { amount: 1 })).status).toBeGreaterThanOrEqual(400); }
+  });
+});
+
+describe('what Sales told Accounts', () => {
+  it('the margin Sales confirmed (who, when, their note) is shown to Accounts and the Owner only; before that, Accounts is told none was confirmed', async () => {
+    expect((await A.get(`/jobs/${jobId}/accounts`)).body.sales_margin).toBeNull();
+    const user = (await withTenant(db, T, (tx) => tx.query(`SELECT id, display_name FROM app_user WHERE department = 'sales' LIMIT 1`))).rows[0];
+    await withTenant(db, T, (tx) => tx.query(`UPDATE job SET margin_pct = 18, margin_quote_id = gen_random_uuid(), margin_set_by = $2, margin_set_at = now(), margin_note = 'New customer, test the market' WHERE id = $1`, [jobId, `user:${user.id}`]));
+    const v = (await A.get(`/jobs/${jobId}/accounts`)).body;
+    expect(v.sales_margin).toMatchObject({ pct: 18, custom: true, set_by: user.display_name, note: 'New customer, test the market' });
+    expect((await O.get(`/jobs/${jobId}/accounts`)).body.sales_margin.pct).toBe(18);
+    for (const c of [P, C, R]) expect((await c.get(`/jobs/${jobId}/accounts`)).status).toBe(404);
   });
 });
 

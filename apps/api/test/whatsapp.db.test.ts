@@ -1,198 +1,124 @@
-import { createHmac, randomUUID } from 'node:crypto';
-import http from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { deliverWaiting, getCard, handleInbound, HELP, raiseCards, setAgentPrototype } from '@marsa/agent';
-import { conversation, SimChannel, simAddress, upsertPersonChannel, type InboundMessage, type OutboundMessage, type PersonChannel } from '@marsa/channels';
-import { withTenant, type Db } from '@marsa/db';
-import { newTenant, newUser, setupDb, startApi, testDeps } from './helpers.ts';
+import type { Db } from '@marsa/db';
+import { Client, newTenant, newUser, setupDb, startApi, testDeps } from './helpers.ts';
+import type { Out } from '../src/modules/whatsapp/client.ts';
+import { handleIncoming } from '../src/modules/whatsapp/handle.ts';
 
-// Agent prototype chat (D-46): the simulator and the WhatsApp webhook share one handler. Nothing reaches an outside party.
-const now = new Date();
-const opts = { webOrigin: 'http://web.test' };
-let db: Db;
+/** WhatsApp through the real routes: link a number with a one-time code, then ask as that person (sales@ or operations@). */
+const run = randomUUID().slice(0, 8);
+let db: Db, T: string;
+let api: Awaited<ReturnType<typeof startApi>>;
 let deps: ReturnType<typeof testDeps>;
-
-const number = () => `+9745${String(Math.floor(Math.random() * 1e7)).padStart(7, '0')}`;
-
-async function caseWithChaseCard() {
-  const tenantId = await newTenant(db, 'Chat');
-  const { id: userId } = await newUser(db, tenantId, 'owner');
-  await setAgentPrototype(db, tenantId, true, 'system:test');
-  const shipmentId = await withTenant(db, tenantId, async (tx) => {
-    const s = (await tx.query(`INSERT INTO shipment (tenant_id, reference) VALUES (app_current_tenant(), $1) RETURNING id`, [`T-${randomUUID().slice(0, 8)}`])).rows[0].id as string;
-    await tx.query(`INSERT INTO shipment_participant (tenant_id, shipment_id, user_id, source, added_by) VALUES (app_current_tenant(), $1, $2, 'creator', 'system:test')`, [s, userId]);
-    await tx.query(
-      `INSERT INTO finding (tenant_id, shipment_id, rule_id, rule_version, fingerprint, severity, mode, field_path, subject_key, title, detail, owner_party_role, evidence)
-       VALUES (app_current_tenant(), $1, 'R6.gross_weight', '1', $2, 'blocking', 'live', 'cargo.gross_weight_kg', $3, 'Gross weight does not match', 'Packing list shows 27,240.00 against 27,800.00 kg.', 'shipper', $4)`,
-      [s, randomUUID().replace(/-/g, '').padEnd(64, '0'), `packing_list:${randomUUID()}`, JSON.stringify([
-        { role: 'subject', raw: '27,240.00', docType: 'packing_list' }, { role: 'agreeing', raw: '27,800.00 kg', docType: 'commercial_invoice' }])]);
-    await tx.query(`INSERT INTO shipment_contact (tenant_id, shipment_id, party_role, name, email, updated_by) VALUES (app_current_tenant(), $1, 'shipper', 'Docs desk', 'docs@shipper.example', 'system:test')`, [s]);
-    return s;
-  });
-  const { raised: [cardId] } = await raiseCards(db, tenantId, shipmentId, 'system:test', now);
-  return { tenantId, userId, shipmentId, cardId: cardId! };
-}
-
-const simChannel = (tenantId: string, userId: string) => withTenant(db, tenantId, (tx) =>
-  upsertPersonChannel(tx, { userId, kind: 'whatsapp_sim', address: simAddress(userId), verified: true, actor: 'system:test', now }));
-
-const simIn = (userId: string, content: InboundMessage['content'], id = `sim:${randomUUID()}`): InboundMessage =>
-  ({ kind: 'whatsapp_sim', from: simAddress(userId), providerMessageId: id, at: now, replyTo: null, content });
-
-/** A WhatsApp adapter that records what it would send. */
-function fakeWhatsApp() {
-  const sent: OutboundMessage[] = [];
-  const ch: PersonChannel & { sent: OutboundMessage[] } = { kind: 'whatsapp', sent, async send(_to, msg) { sent.push(msg); return { providerMessageId: `wamid.${randomUUID()}` }; } };
-  return ch;
-}
+let S: Client, P: Client, O: Client;
+const sent: Array<{ to: string; o: Out }> = [];
+const send = async (to: string, o: Out) => { sent.push({ to, o }); return true; };
+const phone = () => `9745${Math.floor(1e7 + Math.random() * 9e7)}`;
+const say = async (from: string, text?: string, buttonId?: string) => {
+  sent.length = 0;
+  await handleIncoming(deps, { id: `wamid.${randomUUID()}`, from, text, buttonId, phoneNumberId: null }, send);
+  return sent.map((s) => s.o);
+};
+const texts = (outs: Out[]) => outs.map((o) => o.text).join('\n');
+const link = async (c: Client, from: string) => {
+  const r = await c.post('/whatsapp/link-code');
+  expect(r.status).toBe(200);
+  const outs = await say(from, `link ${r.body.code}`);
+  expect(texts(outs)).toContain('Linked to MARSA as');
+};
 
 beforeAll(async () => {
+  Object.assign(process.env, { WA_PHONE_NUMBER_ID: '111', WA_TOKEN: 't', WA_VERIFY_TOKEN: 'verify-me', WA_APP_SECRET: 'secret', WEB_ORIGIN: 'https://marsa.example' });
   db = await setupDb();
-  deps = testDeps(db, () => now);
+  T = await newTenant(db, 'WhatsappApi');
+  deps = testDeps(db);
+  api = await startApi(deps);
+  const mk = async (role: 'owner' | 'staff', department?: 'sales' | 'operations') => new Client(api.base).signIn((await newUser(db, T, role, { department, scope: 'all', email: `${department ?? role}.${run}@example.test` })).email);
+  O = await mk('owner'); S = await mk('staff', 'sales'); P = await mk('staff', 'operations');
+  expect((await O.post('/shipments', { reference: `MRS-${run}`, direction: 'import' })).status).toBeLessThan(300);
 });
-afterAll(async () => db.end());
+afterAll(async () => { await api.close(); await db.end(); });
 
-describe('chat: the simulator', () => {
-  it('a card goes out once; a tap is recorded from the chat; a delivery seen twice is handled once', async () => {
-    const { tenantId, userId, cardId } = await caseWithChaseCard();
-    const ch = await simChannel(tenantId, userId);
-    const sim = new SimChannel();
-
-    expect(await deliverWaiting(deps, tenantId, userId, sim, opts)).toEqual({ sent: 1 });
-    expect(await deliverWaiting(deps, tenantId, userId, sim, opts)).toEqual({ sent: 0 });
-    const [card] = await conversation(db, tenantId, ch.id);
-    expect(card).toMatchObject({ direction: 'out', decision_id: cardId, body: { type: 'card' } });
-    expect((card!.body as { buttons: Array<{ title: string }> }).buttons.map((b) => b.title)).toEqual(['Check and send', 'I’ll call them', 'Not an error']);
-
-    const tap = simIn(userId, { type: 'button', id: `d:${cardId}:call`, title: 'I’ll call them' });
-    expect(await handleInbound(deps, sim, tap, opts)).toEqual({ status: 'handled', replies: 1 });
-    expect(await handleInbound(deps, sim, tap, opts)).toEqual({ status: 'duplicate' });
-    expect(await getCard(db, tenantId, cardId, now)).toMatchObject({ status: 'chosen', chosen_option: 'call', chosen_via: 'whatsapp_sim' });
-    const last = (await conversation(db, tenantId, ch.id)).at(-1)!;
-    expect(last).toMatchObject({ direction: 'out', body: { type: 'text' } });
-    expect((last.body as { text: string }).text).toMatch(/waiting on them\. This comes back in 48 hours/);
+describe('linking', () => {
+  it('a code links a number to the person who made it, once', async () => {
+    const r = await S.post('/whatsapp/link-code');
+    const a = phone(), b = phone();
+    expect(texts(await say(a, r.body.code))).toContain('Linked to MARSA as');
+    expect(texts(await say(b, `link ${r.body.code}`))).toContain('did not work');
+    expect((await S.get('/whatsapp')).body).toMatchObject({ configured: true, linked: { phone_tail: a.slice(-4) } });
+    expect((await S.post('/whatsapp/unlink')).body).toEqual({ ok: true });
+    expect(texts(await say(a, 'hi'))).toContain('not linked');
   });
-
-  it('Send and Not an error answer with a link to the signed-in page, and the card stays open', async () => {
-    const { tenantId, userId, cardId } = await caseWithChaseCard();
-    const ch = await simChannel(tenantId, userId);
-    await handleInbound(deps, new SimChannel(), simIn(userId, { type: 'button', id: `d:${cardId}:send`, title: 'Check and send' }), opts);
-    await handleInbound(deps, new SimChannel(), simIn(userId, { type: 'button', id: `d:${cardId}:dismiss`, title: 'Not an error' }), opts);
-    const texts = (await conversation(db, tenantId, ch.id)).filter((m) => m.direction === 'out' && m.body.type === 'text').map((m) => m.body.text);
-    expect(texts).toEqual([
-      expect.stringContaining(`http://web.test/decisions/confirm/${cardId}`),
-      expect.stringContaining(`http://web.test/decisions/not-an-error/${cardId}`),
-    ]);
-    expect((await getCard(db, tenantId, cardId, now)).status).toBe('open');
+  it('a wrong code, and a stranger, get a pointer and nothing else', async () => {
+    expect(texts(await say(phone(), 'link ABCD-EFGH'))).toContain('did not work');
+    expect(texts(await say(phone(), 'status MRS-1'))).toContain('not linked');
   });
-
-  it('a typed 2 picks the second option of the latest card; other text gets the help line', async () => {
-    const { tenantId, userId, cardId } = await caseWithChaseCard();
-    const ch = await simChannel(tenantId, userId);
-    await deliverWaiting(deps, tenantId, userId, new SimChannel(), opts);
-    await handleInbound(deps, new SimChannel(), simIn(userId, { type: 'text', text: 'what is happening?' }), opts);
-    expect((await getCard(db, tenantId, cardId, now)).status).toBe('open');
-    await handleInbound(deps, new SimChannel(), simIn(userId, { type: 'text', text: ' 2 ' }), opts);
-    expect(await getCard(db, tenantId, cardId, now)).toMatchObject({ status: 'chosen', chosen_option: 'call' });
-    const texts = (await conversation(db, tenantId, ch.id)).filter((m) => m.direction === 'out' && m.body.type === 'text').map((m) => m.body.text as string);
-    expect(texts[0]).toBe(HELP);
-    expect(texts[1]).toMatch(/waiting on them/);
+  it('a new number replaces the old one: one person, one number', async () => {
+    const a = phone(), b = phone();
+    await link(P, a); await link(P, b);
+    expect(texts(await say(a, 'hi'))).toContain('not linked');
+    expect(texts(await say(b, 'hi'))).toContain('Hi ');
+  });
+  it('the same message id is answered once', async () => {
+    const a = phone(); await link(S, a);
+    const id = `wamid.${randomUUID()}`;
+    sent.length = 0;
+    await handleIncoming(deps, { id, from: a, text: 'hi', phoneNumberId: null }, send);
+    await handleIncoming(deps, { id, from: a, text: 'hi', phoneNumberId: null }, send);
+    expect(sent).toHaveLength(1);
   });
 });
 
-describe('chat: WhatsApp', () => {
-  it('only verified, opted-in numbers are heard; anything else gets no reply', async () => {
-    const { tenantId, userId } = await caseWithChaseCard();
-    const wa = fakeWhatsApp();
-    const stranger = { kind: 'whatsapp' as const, from: number(), providerMessageId: `wamid.${randomUUID()}`, at: now, replyTo: null, content: { type: 'text' as const, text: 'hi' } };
-    expect(await handleInbound(deps, wa, stranger, opts)).toEqual({ status: 'ignored', reason: 'unknown address' });
-    const unverified = number();
-    await withTenant(db, tenantId, (tx) => upsertPersonChannel(tx, { userId, kind: 'whatsapp', address: unverified, verified: false, actor: 'system:test', now }));
-    expect(await handleInbound(deps, wa, { ...stranger, from: unverified }, opts)).toEqual({ status: 'ignored', reason: 'not on the allowlist' });
-    expect(wa.sent).toEqual([]);
+describe('asking as operations@ and sales@', () => {
+  let pPhone: string, sPhone: string;
+  beforeAll(async () => { pPhone = phone(); sPhone = phone(); await link(P, pPhone); await link(S, sPhone); });
+
+  it('status of a shipment answers in a sentence and offers the shipment link', async () => {
+    const outs = await say(pPhone, `/status MRS-${run}`);
+    expect(outs[0]).toMatchObject({ kind: 'buttons' });
+    expect(outs[0]!.text).toContain(`MRS-${run} ·`);
+    expect(outs[0]!.text).toContain('No problems.');
+    const open = (outs[0] as Extract<Out, { kind: 'buttons' }>).buttons.find((b) => b.title === 'Open shipment')!;
+    const link2 = await say(pPhone, undefined, open.id);
+    expect(link2[0]).toMatchObject({ kind: 'link', url: expect.stringMatching(/^https:\/\/marsa\.example\/shipments\//) });
   });
-
-  it('a number belongs to one company', async () => {
-    const a = await caseWithChaseCard();
-    const b = await caseWithChaseCard();
-    const n = number();
-    await withTenant(db, a.tenantId, (tx) => upsertPersonChannel(tx, { userId: a.userId, kind: 'whatsapp', address: n, verified: true, actor: 'system:test', now }));
-    await expect(withTenant(db, b.tenantId, (tx) => upsertPersonChannel(tx, { userId: b.userId, kind: 'whatsapp', address: n, verified: true, actor: 'system:test', now })))
-      .rejects.toThrow(/another company/);
+  it('hi gives the menu; Status lists open shipments; choosing one gives its summary with Open shipment', async () => {
+    const menu = await say(pPhone, 'hi');
+    expect(menu[0]).toMatchObject({ kind: 'list' });
+    expect((menu[0] as Extract<Out, { kind: 'list' }>).rows.map((r) => r.id)).toEqual(['status', 'jobs', 'review']);
+    const list = (await say(pPhone, undefined, 'status'))[0] as Extract<Out, { kind: 'list' }>;
+    expect(list.kind).toBe('list');
+    const row = list.rows.find((r) => r.title === `MRS-${run}`)!;
+    expect(row).toBeTruthy();
+    expect((await say(pPhone, '1'))[0]).toMatchObject({ kind: 'list' });
+    const card = (await say(pPhone, undefined, row.id))[0] as Extract<Out, { kind: 'buttons' }>;
+    expect(card.text).toContain(`MRS-${run} ·`);
+    expect(card.buttons.map((b) => b.title)).toContain('Open shipment');
   });
-
-  it('outside the 24-hour window only the template goes, once; the cards follow when the person writes', async () => {
-    const { tenantId, userId } = await caseWithChaseCard();
-    const n = number();
-    await withTenant(db, tenantId, (tx) => upsertPersonChannel(tx, { userId, kind: 'whatsapp', address: n, verified: true, actor: 'system:test', now }));
-    const wa = fakeWhatsApp();
-    const template = { name: 'decisions_waiting', language: 'en' };
-    expect(await deliverWaiting(deps, tenantId, userId, wa, { ...opts, template })).toEqual({ sent: 1 });
-    expect(await deliverWaiting(deps, tenantId, userId, wa, { ...opts, template })).toEqual({ sent: 0 });
-    expect(wa.sent).toEqual([{ type: 'template', name: 'decisions_waiting', language: 'en', params: ['1'] }]);
-
-    await handleInbound(deps, wa, { kind: 'whatsapp', from: n, providerMessageId: `wamid.${randomUUID()}`, at: now, replyTo: null, content: { type: 'text', text: 'hi' } }, { ...opts, template });
-    expect(wa.sent.map((m) => m.type)).toEqual(['template', 'text', 'card']);
+  it('sales does not review document values; operations may', async () => {
+    expect(texts(await say(sPhone, 'review'))).toContain('not part of your work');
+    expect(texts(await say(pPhone, 'review'))).toMatch(/Nothing to confirm|with something to confirm/);
+  });
+  it('jobs lists the queue of the person, not the company', async () => {
+    const j = await S.post('/jobs', { customer_name: 'Argus', customer_email: 'sara@argus.example', direction: 'import', mode: 'LCL', origin_country: 'KR', destination_country: 'QA' });
+    expect(j.status).toBeLessThan(300);
+    expect(texts(await say(sPhone, 'jobs'))).toContain(j.body.reference);
+    expect(texts(await say(pPhone, 'jobs'))).not.toContain(j.body.reference);
+    expect(texts(await say(sPhone, j.body.reference))).toContain('Argus');
+    expect(texts(await say(pPhone, j.body.reference))).toContain('found nothing');
+  });
+  it('unlink from chat disconnects the number', async () => {
+    const a = phone(); await link(O, a);
+    expect(texts(await say(a, 'unlink'))).toContain('Unlinked');
+    expect(texts(await say(a, 'hi'))).toContain('not linked');
   });
 });
 
-describe('WhatsApp webhook', () => {
-  const env = { WHATSAPP_PHONE_NUMBER_ID: '1000', WHATSAPP_ACCESS_TOKEN: 'test-token', WHATSAPP_APP_SECRET: 'app-secret', WHATSAPP_VERIFY_TOKEN: 'verify-me' };
-  let api: Awaited<ReturnType<typeof startApi>>;
-  let graph: http.Server;
-  const graphCalls: Array<{ url: string; auth: string; body: Record<string, unknown> }> = [];
-
-  beforeAll(async () => {
-    graph = http.createServer((req, res) => {
-      let raw = '';
-      req.on('data', (c) => { raw += c; });
-      req.on('end', () => {
-        graphCalls.push({ url: req.url ?? '', auth: String(req.headers.authorization), body: JSON.parse(raw) });
-        res.setHeader('content-type', 'application/json');
-        res.end(JSON.stringify({ messages: [{ id: `wamid.out.${graphCalls.length}` }] }));
-      });
-    });
-    await new Promise<void>((r) => graph.listen(0, '127.0.0.1', r));
-    api = await startApi(deps);
-  });
-  afterAll(async () => {
-    for (const k of [...Object.keys(env), 'WHATSAPP_GRAPH_BASE_URL']) delete process.env[k];
-    await api.close();
-    await new Promise((r) => graph.close(r));
-  });
-
-  it('is 404 until configured', async () => {
-    expect((await fetch(`${api.base}/webhooks/whatsapp?hub.mode=subscribe&hub.verify_token=x&hub.challenge=1`)).status).toBe(404);
-  });
-
-  it('answers Meta’s verification only with the verify token', async () => {
-    Object.assign(process.env, env, { WHATSAPP_GRAPH_BASE_URL: `http://127.0.0.1:${(graph.address() as AddressInfo).port}` });
-    const ok = await fetch(`${api.base}/webhooks/whatsapp?hub.mode=subscribe&hub.verify_token=verify-me&hub.challenge=1158201444`);
-    expect(ok.status).toBe(200);
-    expect(await ok.text()).toBe('1158201444');
-    expect((await fetch(`${api.base}/webhooks/whatsapp?hub.mode=subscribe&hub.verify_token=wrong&hub.challenge=1`)).status).toBe(403);
-  });
-
-  it('refuses an unsigned POST; handles a signed tap and replies through the Graph API', async () => {
-    const { tenantId, userId, cardId } = await caseWithChaseCard();
-    const n = number();
-    await withTenant(db, tenantId, (tx) => upsertPersonChannel(tx, { userId, kind: 'whatsapp', address: n, verified: true, actor: 'system:test', now }));
-    const body = JSON.stringify({
-      object: 'whatsapp_business_account',
-      entry: [{ id: 'WABA', changes: [{ field: 'messages', value: { messages: [{
-        from: n.slice(1), id: `wamid.${randomUUID()}`, timestamp: String(Math.floor(now.getTime() / 1000)), type: 'interactive',
-        interactive: { type: 'button_reply', button_reply: { id: `d:${cardId}:call`, title: 'I’ll call them' } },
-      }] } }] }],
-    });
-    const post = (sig?: string) => fetch(`${api.base}/webhooks/whatsapp`, { method: 'POST', headers: { 'content-type': 'application/json', ...(sig ? { 'x-hub-signature-256': sig } : {}) }, body });
-
-    expect((await post()).status).toBe(401);
-    expect((await post('sha256=00')).status).toBe(401);
-    const r = await post(`sha256=${createHmac('sha256', env.WHATSAPP_APP_SECRET).update(body).digest('hex')}`);
-    expect(r.status).toBe(200);
-    expect(await r.json()).toEqual({ ok: true, handled: 1 });
-    expect(await getCard(db, tenantId, cardId, now)).toMatchObject({ status: 'chosen', chosen_option: 'call', chosen_via: 'whatsapp' });
-    expect(graphCalls.at(-1)).toMatchObject({ url: '/v23.0/1000/messages', auth: 'Bearer test-token', body: { to: n.slice(1), type: 'text' } });
+describe('the webhook', () => {
+  it('verifies with the verify token and refuses unsigned posts', async () => {
+    expect((await fetch(`${api.base}/webhooks/whatsapp?hub.mode=subscribe&hub.verify_token=verify-me&hub.challenge=12345`)).status).toBe(200);
+    expect((await fetch(`${api.base}/webhooks/whatsapp?hub.mode=subscribe&hub.verify_token=wrong&hub.challenge=12345`)).status).toBe(403);
+    const r = await fetch(`${api.base}/webhooks/whatsapp`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"entry":[]}' });
+    expect(r.status).toBe(401);
   });
 });

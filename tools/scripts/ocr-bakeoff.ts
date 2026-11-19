@@ -1,8 +1,8 @@
 /**
  * OCR bake-off (docs/archive/NEXT-OCR-AND-UI.md, slice 1).
  *
- *   docker compose --profile ocr up -d --build ocr-tesseract ocr-paddle
- *   pnpm ocr:bakeoff --engines tesseract,paddle-server
+ *   docker compose --profile ocr up -d --build ocr-paddle
+ *   pnpm ocr:bakeoff --engines paddle-server
  *   docker compose stop ocr-paddle && docker compose --profile ocr-bakeoff up -d ocr-paddle-mobile
  *   pnpm ocr:bakeoff --engines paddle-mobile
  *   pnpm ocr:bakeoff --rescore            # report over everything cached
@@ -35,7 +35,6 @@ interface Engine {
   image: string; // compose image, for the size column
 }
 const ENGINES: Engine[] = [
-  { id: 'tesseract', url: 'http://localhost:8701/ocr?lang=en', image: 'marsa-qatar-ocr-tesseract' },
   { id: 'paddle-server', url: 'http://localhost:8702/ocr?lang=en&model=server', image: 'marsa-qatar-ocr-paddle' },
   { id: 'paddle-mobile', url: 'http://localhost:8704/ocr?lang=en&model=mobile', image: 'marsa-qatar-ocr-paddle' },
 ];
