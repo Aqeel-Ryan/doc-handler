@@ -1,11 +1,13 @@
-import { pollOnce, telegramFromEnv, type TelegramAdapter } from '@marsa/channels';
+import { pollOnce, telegramFromEnv, telegramMode, type TelegramAdapter } from '@marsa/channels';
 import type { Deps } from '@marsa/module-consistency';
 
 /**
- * Reads the team's Telegram messages by long polling and hands them to the Channels layer. Off, with one log line, when TELEGRAM_BOT_TOKEN is
- * not set. Telegram allows ONE reader per bot, so run it in one worker only: set TELEGRAM_POLL=0 on any other.
+ * LOCAL DEVELOPMENT ONLY. Reads the team's Telegram messages by long polling and hands them to the Channels layer. In production Telegram calls the
+ * webhook (POST /webhooks/telegram) instead, because polling needs one process that never sleeps and Cloud Run can run several instances or none.
+ * Off, with one log line, when TELEGRAM_BOT_TOKEN is not set or the mode is webhook. Telegram allows ONE reader per bot: set TELEGRAM_POLL=0 on any other worker.
  */
 export function startTelegramPolling(deps: Deps, log: (m: string) => void = console.log): { stop: () => Promise<void> } | null {
+  if (telegramMode() !== 'poll') { log(`telegram: not polling (${process.env.NODE_ENV === 'production' ? 'production uses the webhook' : 'TELEGRAM_MODE=webhook'})`); return null; }
   if (process.env.TELEGRAM_POLL === '0') { log('telegram: polling is off in this worker (TELEGRAM_POLL=0)'); return null; }
   const adapter: TelegramAdapter | null = telegramFromEnv(process.env, undefined, log);
   if (!adapter) return null;

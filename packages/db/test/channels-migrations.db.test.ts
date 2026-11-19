@@ -15,9 +15,12 @@ afterAll(async () => { await c.end(); });
 const exists = async (t: string) => !!(await c.query(`SELECT 1 FROM pg_tables WHERE schemaname = 'public' AND tablename = $1`, [t])).rows[0];
 const hasCol = async (t: string, col: string) => !!(await c.query(`SELECT 1 FROM information_schema.columns WHERE table_name = $1 AND column_name = $2`, [t, col])).rows[0];
 
-it('0058, 0059 and 0060 roll back and apply again, in a transaction that is never committed', async () => {
+it('0058 to 0061 roll back and apply again, in a transaction that is never committed', async () => {
   await c.query('BEGIN');
   try {
+    await c.query(read('rollback/0061_drop_whatsapp_link.down.sql'));
+    expect(await exists('whatsapp_link')).toBe(true);
+    expect(await exists('whatsapp_seen')).toBe(true);
     await c.query(read('rollback/0060_channel_grants.down.sql'));
     await c.query(read('rollback/0059_channels.down.sql'));
     await c.query(read('rollback/0058_drop_agent_prototype.down.sql'));
@@ -33,6 +36,10 @@ it('0058, 0059 and 0060 roll back and apply again, in a transaction that is neve
     await c.query(read('migrations/0058_drop_agent_prototype.sql'));
     await c.query(read('migrations/0059_channels.sql'));
     await c.query(read('migrations/0060_channel_grants.sql'));
+    await c.query(read('migrations/0061_drop_whatsapp_link.sql'));
+    expect(await exists('whatsapp_link')).toBe(false);
+    expect(await exists('whatsapp_link_code')).toBe(false);
+    expect(await exists('whatsapp_seen')).toBe(false);
     expect(await exists('agent_case')).toBe(false);
     expect(await exists('agent_decision')).toBe(false);
     expect(await exists('channel_seen')).toBe(true);

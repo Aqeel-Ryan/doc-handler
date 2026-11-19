@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { ApprovalGate, type ApprovalRecord, type ApprovalStore } from '@marsa/kernel';
-import { TelegramAdapter, telegramFromEnv, type HttpResponse, type HttpTransport } from '../src/index.ts';
+import { TelegramAdapter, telegramFromEnv, telegramMode, validWebhookSecret, type HttpResponse, type HttpTransport } from '../src/index.ts';
 
 const fixture = JSON.parse(fs.readFileSync(new URL('./fixtures/telegram-updates.json', import.meta.url), 'utf8')) as { result: unknown[] };
 
@@ -124,11 +124,38 @@ describe('Telegram adapter: polling and files', () => {
     expect(calls[0]!.url).toContain('answerCallbackQuery');
   });
   it('a webhook is accepted only with the configured secret header', () => {
+    const SECRET = 'a-long-enough-secret_123';
     const none = new TelegramAdapter({ token: TOKEN });
-    expect(none.verify({ headers: {}, query: {}, rawBody: undefined, body: {} }).ok).toBe(false);
-    const a = new TelegramAdapter({ token: TOKEN, webhookSecret: 'shh' });
-    expect(a.verify({ headers: { 'x-telegram-bot-api-secret-token': 'shh' }, query: {}, rawBody: undefined, body: {} }).ok).toBe(true);
-    expect(a.verify({ headers: { 'x-telegram-bot-api-secret-token': 'nope' }, query: {}, rawBody: undefined, body: {} }).ok).toBe(false);
+    expect(none.verify({ headers: {}, query: {}, rawBody: undefined, body: {} })).toMatchObject({ ok: false, status: 503 });
+    expect(new TelegramAdapter({ token: TOKEN, webhookSecret: 'short' }).verify({ headers: { 'x-telegram-bot-api-secret-token': 'short' }, query: {}, rawBody: undefined, body: {} })).toMatchObject({ ok: false, status: 503 });
+    const a = new TelegramAdapter({ token: TOKEN, webhookSecret: SECRET });
+    const v = (h: Record<string, string | string[] | undefined>) => a.verify({ headers: h, query: {}, rawBody: undefined, body: {} });
+    expect(v({ 'x-telegram-bot-api-secret-token': SECRET }).ok).toBe(true);
+    expect(v({ 'x-telegram-bot-api-secret-token': 'a-long-enough-secret_124' })).toMatchObject({ ok: false, status: 401 });
+    expect(v({ 'x-telegram-bot-api-secret-token': SECRET + 'x' })).toMatchObject({ ok: false, status: 401 });
+    expect(v({})).toMatchObject({ ok: false, status: 401 });
+    expect(v({ 'x-telegram-bot-api-secret-token': [SECRET, SECRET] })).toMatchObject({ ok: false, status: 401 });
+  });
+  it('production receives by webhook, never by polling; development polls unless told otherwise', () => {
+    expect(telegramMode({ NODE_ENV: 'production' } as NodeJS.ProcessEnv)).toBe('webhook');
+    expect(telegramMode({ NODE_ENV: 'production', TELEGRAM_MODE: 'poll' } as NodeJS.ProcessEnv)).toBe('webhook');
+    expect(telegramMode({ NODE_ENV: 'development' } as NodeJS.ProcessEnv)).toBe('poll');
+    expect(telegramMode({} as NodeJS.ProcessEnv)).toBe('poll');
+    expect(telegramMode({ NODE_ENV: 'development', TELEGRAM_MODE: 'webhook' } as NodeJS.ProcessEnv)).toBe('webhook');
+    expect(validWebhookSecret('a-long-enough-secret_123')).toBe(true);
+    expect(validWebhookSecret('has spaces in it so no')).toBe(false);
+    expect(validWebhookSecret(null)).toBe(false);
+  });
+  it('registers, reads and removes the webhook through Telegram (fake network)', async () => {
+    const { t, calls } = fakeTransport((url) => url.includes('getWebhookInfo') ? { json: { ok: true, result: { url: 'https://api.example.com/webhooks/telegram', pending_update_count: 2, last_error_message: 'boom' } } } : { json: { ok: true } });
+    const a = new TelegramAdapter({ token: TOKEN }, t);
+    expect(await a.setWebhook('http://insecure.example/x', 'a-long-enough-secret_123')).toMatchObject({ ok: false });
+    expect(await a.setWebhook('https://api.example.com/webhooks/telegram', 'short')).toMatchObject({ ok: false });
+    expect(calls).toHaveLength(0);
+    expect(await a.setWebhook('https://api.example.com/webhooks/telegram', 'a-long-enough-secret_123')).toMatchObject({ ok: true });
+    expect(JSON.parse(calls[0]!.body!)).toMatchObject({ url: 'https://api.example.com/webhooks/telegram', secret_token: 'a-long-enough-secret_123', allowed_updates: ['message', 'callback_query'] });
+    expect(await a.webhookInfo()).toEqual({ url: 'https://api.example.com/webhooks/telegram', pending: 2, lastError: 'boom' });
+    expect(await a.deleteWebhook()).toEqual({ ok: true });
   });
   it('finds its @username: the setting wins, else getMe once', async () => {
     const { t, calls } = fakeTransport(() => ({ json: { ok: true, result: { username: 'marsa_bot' } } }));

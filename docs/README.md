@@ -29,6 +29,7 @@ MARSA reads every document on a sea-freight shipment, compares them against each
 | Preparing for real customers | [[docs/reference/PRE-DEPLOY-CHECKLIST\|PRE-DEPLOY-CHECKLIST]] |
 | Seeing what is done and what is next in the parity build | [[docs/PROGRESS\|PROGRESS]], [[docs/plans/PHASE-2-DESIGN\|PHASE-2-DESIGN]] |
 | What MARSA still needs from outside (services, access, data) | [[docs/EXTERNAL_DEPENDENCIES\|EXTERNAL_DEPENDENCIES]] |
+| What only the owner can do (accounts, tokens, live tests, pushes), with commands | [[docs/END-CHECKLIST\|END-CHECKLIST]] |
 | Answering the owner's open questions | [[docs/plans/WHAT-I-NEED-FROM-YOU\|WHAT-I-NEED-FROM-YOU]] |
 
 ## How the docs are organised

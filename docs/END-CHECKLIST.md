@@ -1,0 +1,134 @@
+---
+type: plan
+status: current
+summary: "Everything that needs the owner's hands (accounts, tokens, live tests, pushes), with exact Mac commands and what each one unblocks. Built around: nothing here stops the build."
+aliases: ["End checklist"]
+tags: [marsa/plan]
+---
+# End checklist: the things only you can do
+
+Working rule (19 Nov 2026): everything that does not need you is built; everything that does is recorded here, with the exact commands and what it unblocks. Tick as you go. All commands are for macOS Terminal, run from `~/Documents/NewGenOS` unless stated.
+
+**Still asked about first, every time:** any destructive migration (even on zero rows).
+
+---
+
+## A. Push the code to the doc-handler checkout and upgrade its database
+
+*Unblocks: the doc-handler copy running the current code on its existing data.*
+
+The doc-handler Postgres (Docker volume `doc-handler_pgdata`) is at migration **0025**. It holds 1 company, 3 users and 3 shipments. **The upgrade 0025 to current was rehearsed on a copy of that volume and works** (65 migrations applied, the 3 shipments and 3 users kept; the existing users keep signing in, no email confirmation is demanded of them).
+
+1. Make the commit set and copy it (nothing is committed or pushed by either script). It covers everything since the Phase 1 starting commit `51a6cb6`:
+   ```bash
+   node tools/dev/push-set.mjs                       # writes ~/Desktop/marsa-push: commits, file lists, patches, a copy script
+   bash ~/Desktop/marsa-push/apply-to-checkout.sh /path/to/doc-handler            # dry run
+   bash ~/Desktop/marsa-push/apply-to-checkout.sh /path/to/doc-handler --do
+   ```
+   The batches (what each group of commits is) are listed at the end of this file.
+   Then in the doc-handler checkout: `git status`, `git add -A`, `git commit`, `git push` (your usual).
+2. **Back up the doc-handler database first:**
+   ```bash
+   docker exec <doc-handler-postgres-container> pg_dump -U postgres -Fc marsa > ~/Desktop/marsa-doc-handler-$(date +%F).dump
+   ```
+   (find the container with `docker ps --format '{{.Names}} {{.Image}}' | grep postgres`).
+3. Upgrade, from the doc-handler checkout, with its Postgres up:
+   ```bash
+   cd /path/to/doc-handler
+   pnpm install
+   DATABASE_OWNER_URL=postgres://marsa_owner:marsa_owner@localhost:<its-port>/marsa DATABASE_URL=postgres://marsa_app:marsa_app@localhost:<its-port>/marsa pnpm db:migrate
+   ```
+   It prints `applied: 0026 ... 00NN`. Re-running prints nothing. Roll one step back (only if needed) with the matching file in `packages/db/rollback/` run as `marsa_owner`, then `DELETE FROM schema_migration WHERE name = '<file>';`.
+4. Check: sign in as an existing user; open the shipments page; `docker exec <container> psql -U postgres -d marsa -Atc "select count(*), max(name) from schema_migration"` shows the new maximum.
+
+Migrations that drop things are listed in each phase's notes; the ones applied so far dropped only prototype tables that were empty everywhere (0058) and the old WhatsApp link tables (0061, pre-approved).
+
+## B. Telegram bot (internal team channel)
+
+*Unblocks: Telegram in production and on your phone.*
+
+1. In Telegram, message **@BotFather**, send `/newbot`, follow the two questions. Copy the token.
+2. Put in `.env` (local) and in Secret Manager (production): `TELEGRAM_BOT_TOKEN=<token>`, `TELEGRAM_BOT_USERNAME=<the bot name without @>` (optional).
+3. **Local development (polling):** `TELEGRAM_MODE=poll` (the default outside production), then `pnpm dev`. Link on the Account page. No public address needed.
+4. **Production (webhook):**
+   ```bash
+   node -e "console.log(require('crypto').randomBytes(24).toString('base64url'))"   # put the output in TELEGRAM_WEBHOOK_SECRET (.env and Secret Manager)
+   pnpm telegram:webhook set https://<your-api-address>/webhooks/telegram
+   pnpm telegram:webhook info        # shows the address, queued updates and the last error
+   ```
+   Switching back to local polling: `pnpm telegram:webhook delete` first.
+
+## C. WhatsApp (Meta)
+
+*Unblocks: WhatsApp on a real phone.*
+
+1. Complete Meta **business verification** for the company (business.facebook.com > Security Center). Nothing else works until it clears.
+2. In the Meta developer app: add the WhatsApp product, note the **Phone number ID** and make a **permanent token**; note the **App secret**.
+3. `.env` and Secret Manager: `WA_PHONE_NUMBER_ID`, `WA_TOKEN`, `WA_APP_SECRET`, `WA_VERIFY_TOKEN` (any long random string you choose).
+4. In the app's WhatsApp > Configuration: callback URL `https://<your-api-address>/webhooks/whatsapp`, the verify token from step 3, subscribe to `messages`.
+5. In WhatsApp Manager create one **message template** with one body parameter (for alerts and for replies after 24 hours); when approved set `WA_TEMPLATE_NAME` and `WA_TEMPLATE_LANG`. Meta bills template and out-of-window conversations beyond its free tier: check its current price list.
+6. Test: Account > WhatsApp > make a code, send it from your phone.
+
+## D. Sign-in emails and two-step sign-in
+
+*Unblocks: new users confirming their email, password reset, MFA.*
+
+1. Choose an SMTP service (your decision; may be paid). Put in `.env` / Secret Manager: `SYSTEM_MAIL_URL=smtps://user:password@smtp.example.com:465`, `SYSTEM_MAIL_FROM="MARSA <no-reply@yourdomain.com>"`, `PUBLIC_BASE_URL=https://app.yourdomain.com`.
+2. Before any real customer data: `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"` into `MFA_KEY` (Secret Manager), then turn the company requirement on (Account > Two-step sign-in > "require it for everyone", as the Owner, after setting it up for yourself).
+
+## E. Private data bucket (tariff database, real documents) and CI
+
+*Unblocks: a fresh clone that passes every test; CI that has the data.*
+
+```bash
+gcloud auth login
+gcloud config set project <your-project>
+gcloud storage buckets create gs://<bucket> --location=me-central1 --uniform-bucket-level-access --public-access-prevention
+gcloud storage buckets add-iam-policy-binding gs://<bucket> --member=user:<developer email> --role=roles/storage.objectViewer
+gcloud auth application-default login
+export MARSA_DATA_BUCKET=<bucket>
+pnpm data:manifest && pnpm data:push        # on the machine that holds the files
+pnpm data:fetch                              # on any other machine
+```
+For CI to fetch it you also need a Google service account or workload identity for the GitHub repo; tell me and I will add the CI step.
+
+## F. Real scans (your ~50 scans and phone photos)
+
+*Unblocks: the first honest number for reading real documents, and every pre-processing decision after it.* Full guide: [[docs/guides/real-scan-intake]].
+
+```bash
+pnpm real:intake ~/Desktop/scans-to-add --batch customer-a-2026-11 --source "Customer A" --collected-by "Your Name"
+# fill each fixtures/real-scans/<batch>/*.truth.json, then open batch.json: permission, tick the redaction items, complete: true
+pnpm real:check
+pnpm real:eval          # reads with the local OCR only; writes docs/REAL_SCAN_REPORT.md
+```
+Until you have run this, every accuracy number in the repo is labelled **synthetic only**.
+
+## G. Exchange Online (a customer's Microsoft 365 administrator)
+
+*Unblocks: shared mailboxes for a pilot, limited to the mailboxes you name.* Steps in [[docs/guides/MICROSOFT-SETUP]] section 4b. Have the administrator confirm them against Microsoft's current documentation.
+
+## H. Cloud deployment (Cloud Run, `me-central1`)
+
+*Unblocks: a running copy for customers.* The build files exist (`deploy/`). By hand: create the project resources and Secret Manager entries for every secret named in sections B to E, then `gcloud builds submit --config deploy/cloudbuild.yaml --substitutions=_REPO=me-central1-docker.pkg.dev/<project>/marsa .` and deploy the four images. Cloud Run notes that matter: set **minimum instances to 1 for the worker** (it runs timers); the API can scale to zero; `NODE_ENV=production` makes the API refuse to start with any development setting and makes Telegram use the webhook.
+
+## I. Tracking vendor
+
+*Unblocks: live container tracking.* Choose after a pilot customer exists: [[docs/records/TRACKING-OPTIONS]]. Until then manual dates, email-status parsing and AISstream are what run.
+
+## J. Real-document model reading (decision D-08)
+
+*Unblocks: measuring how well fields are read from real documents (not only OCR).* A decision, not a command: settle where model processing of real documents may happen (data residency), then record it in [[docs/reference/DECISIONS]]. Until then no real document is ever sent to a model.
+
+---
+
+## Commit batches for the doc-handler push
+
+(Appended as each step finishes. The copy script above always copies everything up to the newest commit; these are just the groups, so you can push in pieces with `git format-patch` files from `~/Desktop/marsa-push/patches` if you prefer.)
+
+| Batch | What | Last commit |
+|---|---|---|
+| 1 | Phase 0 audit, ApprovalGate, 8 modules, roles, task view, sign-in security, accuracy gate, data tooling, chat-code deletion, task owners, declarant, module homes | `7a75c31` |
+| 2 | Real-scan intake, Phase 2 design | `7a436ac` |
+| 3 | Channels layer (WhatsApp + Telegram), agent tables dropped | `63d64b6` |
+

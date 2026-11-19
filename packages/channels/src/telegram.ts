@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto';
 import { clip, fetchTransport, isPublicHttps, type ChannelAdapter, type HttpTransport } from './adapter.ts';
 import type { InboundMessage, Out, RawRequest, SendAuthority, SendResult, Verified } from './types.ts';
 
@@ -7,6 +8,20 @@ import type { InboundMessage, Out, RawRequest, SendAuthority, SendResult, Verifi
  * It reads by polling (getUpdates), so no public address is needed. It can never send to an outside party: any `external` send is refused.
  */
 export interface TelegramConfig { token: string; apiBase?: string; webhookSecret?: string | null }
+
+/**
+ * How MARSA receives Telegram messages. 'webhook' (production): Telegram calls POST /webhooks/telegram, which works with several instances and with
+ * scale-to-zero (Cloud Run). 'poll' (local development only): the worker long-polls, which needs one process that stays up and so cannot run on Cloud
+ * Run. TELEGRAM_MODE sets it; unset means webhook in production and poll everywhere else. Polling is refused in production.
+ */
+export type TelegramMode = 'webhook' | 'poll';
+export function telegramMode(env: NodeJS.ProcessEnv = process.env): TelegramMode {
+  const m = env.TELEGRAM_MODE?.trim().toLowerCase();
+  if (env.NODE_ENV === 'production') return 'webhook';
+  return m === 'webhook' ? 'webhook' : 'poll';
+}
+/** Telegram's own rule for the secret_token it sends back: 1 to 256 characters of A-Z a-z 0-9 _ -. */
+export const validWebhookSecret = (s: string | null | undefined): s is string => !!s && /^[A-Za-z0-9_-]{16,256}$/.test(s);
 
 export function telegramFromEnv(env: NodeJS.ProcessEnv = process.env, transport: HttpTransport = fetchTransport, log: (m: string) => void = console.log): TelegramAdapter | null {
   const token = env.TELEGRAM_BOT_TOKEN?.trim();
@@ -26,11 +41,34 @@ export class TelegramAdapter implements ChannelAdapter {
   /** Anything that goes to a log: never the token. */
   private scrub(s: string) { return s.split(this.cfg.token).join('<token>'); }
 
-  /** Only for webhook mode (not used: MARSA polls). With a secret configured the header must match; without one nothing is accepted. */
+  /**
+   * Webhook mode: Telegram repeats the secret_token it was given at setWebhook in a header on every call. Without a configured secret nothing is
+   * accepted (503); a missing or wrong header is 401. Compared in constant time.
+   */
   verify(req: RawRequest): Verified {
     const secret = this.cfg.webhookSecret;
-    if (!secret) return { ok: false, status: 503, reason: 'Telegram webhooks are not enabled (MARSA polls)' };
-    return req.headers['x-telegram-bot-api-secret-token'] === secret ? { ok: true } : { ok: false, status: 401, reason: 'bad secret token' };
+    if (!validWebhookSecret(secret)) return { ok: false, status: 503, reason: 'Telegram webhook is not set up (TELEGRAM_WEBHOOK_SECRET is missing or invalid)' };
+    const got = req.headers['x-telegram-bot-api-secret-token'];
+    const a = Buffer.from(typeof got === 'string' ? got : '');
+    const b = Buffer.from(secret);
+    return a.length === b.length && timingSafeEqual(a, b) ? { ok: true } : { ok: false, status: 401, reason: 'bad secret token' };
+  }
+
+  /** Registers (or changes) the address Telegram calls. Run once per deployment (tools/scripts/telegram-webhook.ts); needs the live service. */
+  async setWebhook(url: string, secret: string): Promise<{ ok: boolean; description?: string }> {
+    if (!/^https:\/\//.test(url)) return { ok: false, description: 'the webhook address must be https' };
+    if (!validWebhookSecret(secret)) return { ok: false, description: 'the secret must be 16 to 256 characters: letters, digits, _ or -' };
+    const r = await this.http.request(this.url('setWebhook'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url, secret_token: secret, allowed_updates: ['message', 'callback_query'], drop_pending_updates: false }) });
+    const j = (await r.json().catch(() => ({}))) as { ok?: boolean; description?: string };
+    return { ok: !!j.ok, description: this.scrub(String(j.description ?? '')) };
+  }
+  async deleteWebhook(): Promise<{ ok: boolean }> {
+    const j = (await (await this.http.request(this.url('deleteWebhook'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).json().catch(() => ({}))) as { ok?: boolean };
+    return { ok: !!j.ok };
+  }
+  async webhookInfo(): Promise<{ url: string | null; pending: number; lastError: string | null }> {
+    const j = (await (await this.http.request(this.url('getWebhookInfo'))).json().catch(() => ({}))) as { result?: { url?: string; pending_update_count?: number; last_error_message?: string } };
+    return { url: j.result?.url || null, pending: j.result?.pending_update_count ?? 0, lastError: j.result?.last_error_message ?? null };
   }
 
   /** The updates of one getUpdates call, or [] on any failure. Pass the next offset (last update_id + 1) to acknowledge earlier ones. */

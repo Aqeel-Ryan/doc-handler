@@ -56,7 +56,7 @@ async function link(c: Client, kind: ChannelKind, from: string) {
 }
 
 beforeAll(async () => {
-  Object.assign(process.env, { WA_PHONE_NUMBER_ID: '111', WA_TOKEN: 't', WA_VERIFY_TOKEN: 'verify-me', WA_APP_SECRET: 'secret', TELEGRAM_BOT_TOKEN: '999:test-token', TELEGRAM_BOT_USERNAME: 'marsa_test_bot', WEB_ORIGIN: 'https://marsa.example' });
+  Object.assign(process.env, { WA_PHONE_NUMBER_ID: '111', WA_TOKEN: 't', WA_VERIFY_TOKEN: 'verify-me', WA_APP_SECRET: 'secret', TELEGRAM_BOT_TOKEN: '999:test-token', TELEGRAM_BOT_USERNAME: 'marsa_test_bot', TELEGRAM_MODE: 'webhook', TELEGRAM_WEBHOOK_SECRET: 'tg-secret-for-tests_0123456789', WEB_ORIGIN: 'https://marsa.example' });
   db = await setupDb();
   TA = await newTenant(db, 'ChannelsA');
   TB = await newTenant(db, 'ChannelsB');
@@ -350,6 +350,55 @@ describe('the WhatsApp webhook (the address Meta calls)', () => {
       const body = payload('wamid.off', '97455500003', 'hi');
       expect((await post(body, sign(body))).status).toBe(503);
     } finally { process.env.WA_APP_SECRET = keep; }
+  });
+});
+
+describe('the Telegram webhook (production)', () => {
+  const SECRET = 'tg-secret-for-tests_0123456789';
+  const wire: Array<{ url: string; body: any }> = [];
+  beforeAll(() => {
+    channelTransport.current = { async request(url, init) { wire.push({ url, body: init?.body ? JSON.parse(init.body) : null }); return { status: 200, ok: true, json: async () => ({ ok: true, result: { message_id: 3 } }), text: async () => '', bytes: async () => new Uint8Array() }; } };
+  });
+  const update = (id: number, from: string, text: string) => JSON.stringify({ update_id: id, message: { message_id: 1, from: { id: Number(from), is_bot: false }, chat: { id: Number(from), type: 'private' }, date: Math.floor(Date.now() / 1000), text } });
+  const post = (b: string, secret?: string) => fetch(`${api.base}/webhooks/telegram`, { method: 'POST', headers: { 'content-type': 'application/json', ...(secret ? { 'x-telegram-bot-api-secret-token': secret } : {}) }, body: b });
+  const sends = () => wire.filter((w) => w.url.includes('sendMessage'));
+
+  it('rejects a call with no secret or the wrong one, and does nothing with it', async () => {
+    wire.length = 0;
+    const b = update(700000 + Math.floor(Math.random() * 1e5), tgAddr(), 'hi');
+    expect((await post(b)).status).toBe(401);
+    expect((await post(b, 'not-the-secret-not-the-secret')).status).toBe(401);
+    expect((await post(b, SECRET.slice(0, -1))).status).toBe(401);
+    expect(sends()).toHaveLength(0);
+  });
+  it('a call with the secret is handled and answered before the reply to Telegram', async () => {
+    wire.length = 0;
+    const a = tgAddr();
+    const r = await post(update(710000 + Math.floor(Math.random() * 1e5), a, 'hi'), SECRET);
+    expect(r.status).toBe(200);
+    expect(sends()).toHaveLength(1); // already sent when the 200 came back: nothing is left to do after the response
+    expect(sends()[0]!.body.chat_id).toBe(a);
+    expect(JSON.stringify(sends()[0]!.body)).toContain('not linked');
+  });
+  it('the same update delivered again is ignored (the same duplicate guard as every channel)', async () => {
+    wire.length = 0;
+    const b = update(720000 + Math.floor(Math.random() * 1e5), tgAddr(), 'hello');
+    expect((await post(b, SECRET)).status).toBe(200);
+    expect((await post(b, SECRET)).status).toBe(200);
+    expect(sends()).toHaveLength(1);
+  });
+  it('a linked person asking through the webhook gets their own data', async () => {
+    const a = tgAddr(); await link(A_ops, 'telegram', a);
+    wire.length = 0;
+    expect((await post(update(730000 + Math.floor(Math.random() * 1e5), a, `status MRS-${run}`), SECRET)).status).toBe(200);
+    expect(JSON.stringify(sends()[0]!.body)).toContain(`MRS-${run} ·`);
+  });
+  it('is not accepted while the webhook secret is unset, and is 404 in polling mode', async () => {
+    const keep = process.env.TELEGRAM_WEBHOOK_SECRET;
+    delete process.env.TELEGRAM_WEBHOOK_SECRET;
+    try { expect((await post(update(740001, '1000001', 'hi'), SECRET)).status).toBe(503); } finally { process.env.TELEGRAM_WEBHOOK_SECRET = keep; }
+    process.env.TELEGRAM_MODE = 'poll';
+    try { expect((await post(update(740002, '1000001', 'hi'), SECRET)).status).toBe(404); } finally { process.env.TELEGRAM_MODE = 'webhook'; }
   });
 });
 
