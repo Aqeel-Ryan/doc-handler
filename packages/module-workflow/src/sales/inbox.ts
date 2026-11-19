@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { withTenant, type Db } from '@marsa/db';
+import { dbEntitlements } from '@marsa/kernel';
 import { addEvent, createJob, jobRow, WorkflowError, type Actor, type JobRow } from '../jobs.ts';
 import { closeHaulage, TRANSPORT_AUTOMATION } from '../transport.ts';
 import { acceptCustomerQuote, readReply, rejectCustomerQuote, type Reply } from './customer.ts';
@@ -14,9 +15,9 @@ import { parseForward } from './forward.ts';
 import { closeTriage, createTriage, loadOpenTriage, mightBeEnquiry, noiseReason } from './triage.ts';
 import { pauseForCancellation } from './pause.ts';
 import { isHaulageFollowup, recordIncomingPartnerReply, storeReplyAttachments, type AttachmentSink } from './partner-replies.ts';
-import { createLateRequest, excerptOf, looksLikeLateChange, noteCarrierReply } from './late-routing.ts';
+import { createLateRequest, looksLikeLateChange, noteCarrierReply } from './late-routing.ts';
 import { pendingAmendment } from './amendment-types.ts';
-import { AUTOMATION, closeSourcing, recordPartnerReply, startSourcing } from './sourcing.ts';
+import { AUTOMATION, closeSourcing, recordPartnerReply } from './sourcing.ts';
 
 /**
  * What to do with a mail that has just arrived in a connected mailbox, for the Sales flow:
@@ -84,6 +85,12 @@ async function senderKind(tx: Tx, addr: string): Promise<'staff' | 'partner' | n
   return null;
 }
 
+/** Does the company have a module that owns jobs? (Quotes or Bookings; Inbox alone does not.) */
+export async function mayOpenJobs(tx: Tx): Promise<boolean> {
+  const e = dbEntitlements(tx);
+  return (await e.has('quotes')) || (await e.has('bookings'));
+}
+
 /** What a mail ended as, for the ledger. */
 export function ledgerOf(o: InboundOutcome): { outcome: 'handled' | 'job' | 'person' | 'noise'; reason: string; jobId: string | null } {
   const text = (v: unknown, d: string) => (typeof v === 'string' && v.trim() ? v.trim() : d).slice(0, 400);
@@ -141,6 +148,14 @@ async function processInbound(db: Db, tenantId: string, mail: MailText, ctx: Inb
     // The mail's ancestry, nearest parent first (In-Reply-To, then References newest to oldest).
     const chain = [...new Set([...mail.inReplyTo, ...[...mail.references].reverse()].map(hashId))];
     const mailHash = hashId(mailKey(mail));
+
+    // Jobs belong to Quotes and Bookings, not to Inbox. A company with neither never has a job opened from a mail: shipment-looking mail becomes an
+    // item for a person (Inbox's own job), and mail that does not look like a shipment is left alone and not stored (company policy).
+    if (!(await mayOpenJobs(tx))) {
+      if (!looksLikeEnquiry({ from, subject: mail.subject, body: mail.body })) return { kind: 'ignored', reason: 'not a shipment mail' };
+      const id = await createTriage(tx, { kind: 'new_or_change', mailHash, from, subject: mail.subject, receivedAt: mail.date, reason: 'Looks like a shipment request. Your plan has no Quotes or Bookings module, so no job was opened: a person handles it.', data: { no_job_module: true } });
+      return { kind: 'triage', triageId: id, why: 'no Quotes or Bookings module: a person handles it' } as InboundOutcome;
+    }
 
     // 1. Is it the answer to something we sent? By the reply chain first, then by the job reference and who sent it.
     let msg = chain.length ? (await tx.query(
@@ -590,7 +605,7 @@ async function handleReply(
     }
     // A partner often sends the rate as a sheet: read the attachment too, for the container type we asked about.
     const attachments = await mail.attachmentsText?.().catch(() => '') ?? '';
-    const { read, by } = await readPartnerQuote({ subject: mail.subject, body: mail.body, attachments }, { reader: ctx.quoteReader ?? ctx.reader, today: ctx.now, hint: { purpose: haulage ? 'haulage' : 'freight', container_type: haulage ? null : job.container_type, mode: haulage ? null : job.mode, volume_cbm: haulage || job.volume_cbm == null ? null : Number(job.volume_cbm), weight_kg: haulage || job.weight_kg == null ? null : Number(job.weight_kg), incoterm: job.incoterm } });
+    const { read } = await readPartnerQuote({ subject: mail.subject, body: mail.body, attachments }, { reader: ctx.quoteReader ?? ctx.reader, today: ctx.now, hint: { purpose: haulage ? 'haulage' : 'freight', container_type: haulage ? null : job.container_type, mode: haulage ? null : job.mode, volume_cbm: haulage || job.volume_cbm == null ? null : Number(job.volume_cbm), weight_kg: haulage || job.weight_kg == null ? null : Number(job.weight_kg), incoterm: job.incoterm } });
     if (!read) {
       await addEvent(tx, job.id, { department: dept, kind: 'sourcing.reply_unread', actor: AUTOMATION.label, summary: `${msg.partner_name} replied, but no price could be read from it. Open it under “Received quotes” to read it, enter the price by hand, or reply to them.` });
       await tx.query(`UPDATE job_message SET replied_at = coalesce(replied_at, $2), reply_message_id_hash = coalesce(reply_message_id_hash, $3) WHERE id = $1`, [msg.id, ctx.now, mailHash]);
@@ -663,6 +678,7 @@ const TRACKED_FIELDS = ['mode', 'origin_country', 'origin_port', 'destination_co
 export async function resolveTriage(tx: Tx, actor: Actor, id: string, action: 'dismiss' | 'make_job' | 'as_new' | 'as_change', now = new Date()): Promise<{ jobId: string | null }> {
   const t = await loadOpenTriage(tx, actor, id);
   const data = t.data as Record<string, unknown>;
+  if (action !== 'dismiss' && !(await mayOpenJobs(tx))) throw new WorkflowError('forbidden', 'Opening a job needs the Quotes or Bookings module.');
   if (action === 'dismiss') { await closeTriage(tx, actor, id, 'dismissed'); return { jobId: null }; }
   if (action === 'make_job') {
     if (t.kind === 'new_or_change') throw new WorkflowError('invalid', 'Say whether it is a new shipment or a change.');

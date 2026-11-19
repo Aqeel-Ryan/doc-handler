@@ -86,7 +86,7 @@ describe('role-aware Today', () => {
 describe('Team and roles', () => {
   it('invites list every role and produce a one-time link; the invite is audited', async () => {
     const team = (await owner.get('/team')).body;
-    expect(team.roles.map((r: { role: string }) => r.role)).toEqual(['owner', 'manager', 'operations', 'sales_manager', 'sales_coordinator', 'finance', 'viewer', 'staff']);
+    expect(team.roles.map((r: { role: string }) => r.role)).toEqual(['owner', 'manager', 'operations', 'sales_manager', 'sales_coordinator', 'customs_declarant', 'finance', 'viewer', 'staff']);
     const r = await owner.post('/team/invites', { email: `Invitee.${Date.now()}@Test.local`, role: 'finance' });
     expect(r.status).toBe(201);
     expect(r.body.token).toMatch(/^[A-Za-z0-9_-]{40,}$/);

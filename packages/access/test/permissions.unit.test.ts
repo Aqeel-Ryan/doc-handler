@@ -3,31 +3,32 @@ import { can, canRestoreDeleted, FILE_WORK_PERMISSIONS, mayDoFileWork, isCustome
 
 /**
  * The permission table from the build brief, copied here as text so the test is independent of the
- * MATRIX constant it checks. Columns: Owner | Manager | Operations | Sales manager | Sales coordinator | Finance | Viewer | Team member (staff).
+ * MATRIX constant it checks. Columns: Owner | Manager | Operations | Sales manager | Sales coordinator | Customs declarant | Finance | Viewer | Team member (staff).
  */
 const BRIEF = `
-shipment.view | all | all | all | assigned only | assigned only | all | all | all
-shipment.create | yes | yes | yes | yes | yes | no | no | yes
-document.upload | yes | yes | yes | yes | yes | no | no | yes
-finding.resolve | yes | yes | yes | no | no | no | no | yes
-message.draft | yes | yes | yes | yes | yes | no | no | yes
-message.approve_send | yes | yes | yes | yes (customer messages on shipments they are on) | yes (customer messages on shipments they are on) | no | no | yes
-data.export | yes | yes | no | no | no | yes | no | no
-audit.view | yes | yes | no | no | no | no | yes | no
-settings.templates_rules | yes | templates only | no | no | no | no | no | no
-assignment.manage | yes | yes | yes | add people only, on shipments they are on | add people only, on shipments they are on | no | no | yes
-team.manage | yes | no | no | no | no | no | no | no
-records.purge | yes | no | no | no | no | no | no | no
-shipment.archive | yes | yes | yes | no | no | no | no | no
-shipment.delete | yes | yes | yes | yes | yes | yes | yes | yes
-job.view | yes | yes | yes | yes | yes | yes | yes | yes
-job.create | yes | yes | yes | yes | yes | no | no | yes
-job.work | yes | yes | yes | yes | yes | no | no | yes
-job.handoff | yes | yes | yes | yes | yes | no | no | yes
-partner.manage | yes | yes | no | yes | yes | no | no | yes
-margin.view              | yes | yes | no | yes | company setting | yes | yes | yes
+shipment.view | all | all | all | assigned only | assigned only | all | all | all | all
+shipment.create | yes | yes | yes | yes | yes | no | no | no | yes
+document.upload | yes | yes | yes | yes | yes | yes | no | no | yes
+finding.resolve | yes | yes | yes | no | no | yes | no | no | yes
+message.draft | yes | yes | yes | yes | yes | yes | no | no | yes
+message.approve_send | yes | yes | yes | yes (customer messages on shipments they are on) | yes (customer messages on shipments they are on) | yes | no | no | yes
+data.export | yes | yes | no | no | no | no | yes | no | no
+audit.view | yes | yes | no | no | no | no | no | yes | no
+settings.templates_rules | yes | templates only | no | no | no | no | no | no | no
+assignment.manage | yes | yes | yes | add people only, on shipments they are on | add people only, on shipments they are on | yes | no | no | yes
+team.manage | yes | no | no | no | no | no | no | no | no
+records.purge | yes | no | no | no | no | no | no | no | no
+shipment.archive | yes | yes | yes | no | no | no | no | no | no
+shipment.delete | yes | yes | yes | yes | yes | yes | yes | yes | yes
+job.view | yes | yes | yes | yes | yes | yes | yes | yes | yes
+job.create | yes | yes | yes | yes | yes | yes | no | no | yes
+job.work | yes | yes | yes | yes | yes | yes | no | no | yes
+job.handoff | yes | yes | yes | yes | yes | yes | no | no | yes
+partner.manage | yes | yes | no | yes | yes | no | no | no | yes
+margin.view | yes | yes | no | yes | company setting | no | yes | yes | yes
+declaration.file         | no | no | no | no | no | yes | no | no | no
 `;
-const COLS: Role[] = ['owner', 'manager', 'operations', 'sales_manager', 'sales_coordinator', 'finance', 'viewer', 'staff'];
+const COLS: Role[] = ['owner', 'manager', 'operations', 'sales_manager', 'sales_coordinator', 'customs_declarant', 'finance', 'viewer', 'staff'];
 const rows = BRIEF.trim().split('\n').map((l) => l.split('|').map((c) => c.trim()));
 const user = (role: Role): Principal => ({ kind: 'user', userId: 'u', tenantId: 't', role });
 
@@ -66,7 +67,7 @@ describe('can() matches the brief table, cell by cell', () => {
   });
 
   it('the table covers every role and permission (amounts.view is defined but unenforced)', () => {
-    expect(rows.map((r) => r[0]).sort()).toEqual(['assignment.manage', 'audit.view', 'data.export', 'document.upload', 'finding.resolve', 'job.create', 'job.handoff', 'job.view', 'job.work',
+    expect(rows.map((r) => r[0]).sort()).toEqual(['assignment.manage', 'audit.view', 'data.export', 'declaration.file', 'document.upload', 'finding.resolve', 'job.create', 'job.handoff', 'job.view', 'job.work',
       'margin.view', 'message.approve_send', 'message.draft', 'partner.manage', 'records.purge', 'settings.templates_rules', 'shipment.archive', 'shipment.create', 'shipment.delete',
       'shipment.view', 'team.manage']);
     expect(ROLES).toEqual(COLS);

@@ -148,7 +148,7 @@ async function runCase(c: Record<string, any>, mode: 'rules' | 'live') {
   const tenantId = randomUUID();
   await seedTenant(deps.db as never, tenantId, `Unseen ${c.case} ${mode}`);
   try {
-    const { jobs, userId } = await load(tenantId);
+    const { userId } = await load(tenantId);
     const before = await snapshot(tenantId);
     const mail = await parseEml(readFileSync(join(dir, c.file)));
     let outcome: InboundOutcome; let error: string | null = null;

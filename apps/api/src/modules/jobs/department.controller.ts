@@ -230,7 +230,7 @@ export class DepartmentController {
   }
 
   @InModule('customs')
-  @Need('job.work')
+  @Need('declaration.file')
   @Post('jobs/:id/declaration/filed')
   @HttpCode(200)
   filed(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {

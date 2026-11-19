@@ -6,11 +6,11 @@
  * Postgres row-level policy. can() answers "may this person do X", given they can see the shipment.
  */
 
-export const ROLES = ['owner', 'manager', 'operations', 'sales_manager', 'sales_coordinator', 'finance', 'viewer', 'staff'] as const;
+export const ROLES = ['owner', 'manager', 'operations', 'sales_manager', 'sales_coordinator', 'customs_declarant', 'finance', 'viewer', 'staff'] as const;
 export type Role = (typeof ROLES)[number];
 
 export const ROLE_LABEL: Record<Role, string> = {
-  owner: 'Owner', manager: 'Manager', operations: 'Operations', sales_manager: 'Sales manager', sales_coordinator: 'Sales coordinator', finance: 'Finance', viewer: 'Viewer', staff: 'Team member',
+  owner: 'Owner', manager: 'Manager', operations: 'Operations', sales_manager: 'Sales manager', sales_coordinator: 'Sales coordinator', customs_declarant: 'Customs declarant', finance: 'Finance', viewer: 'Viewer', staff: 'Team member',
 };
 
 /** What each role means, in plain words (invite page, Team page). */
@@ -19,6 +19,7 @@ export const ROLE_DESCRIPTION: Record<Role, string> = {
   manager: 'You can add shipments, fix problems, send messages, export data and see the audit log. You can change message templates but not team settings.',
   operations: "You can add shipments, upload documents, fix problems and send messages. You can't change team settings. Margins are hidden from you.",
   sales_coordinator: "You work for one or more Sales managers and see the shipments they are on. You can add shipments and documents and send messages to customers on those shipments. Margins are hidden unless your company allows them.",
+  customs_declarant: "You prepare customs declarations and are the only role that can record one as filed. You see every shipment file. Margins are hidden from you.",
   sales_manager: "You see the shipments you are on. You can add shipments and documents, and send messages to your customers on those shipments. You can't close problems.",
   finance: 'You can see every shipment and export data. You can’t change anything.',
   viewer: 'You can see every shipment and the audit log. You can’t change anything.',
@@ -29,7 +30,7 @@ export const PERMISSIONS = [
   'shipment.view', 'shipment.create', 'document.upload', 'finding.resolve', 'message.draft', 'message.approve_send',
   'amounts.view', 'data.export', 'audit.view', 'settings.templates_rules', 'assignment.manage', 'team.manage', 'records.purge',
   'shipment.archive', 'shipment.delete',
-  'job.view', 'job.create', 'job.work', 'job.handoff', 'partner.manage', 'margin.view',
+  'job.view', 'job.create', 'job.work', 'job.handoff', 'partner.manage', 'margin.view', 'declaration.file',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -44,40 +45,42 @@ export type Grant = 'yes' | 'no' | 'if_company_allows' | 'customer_on_shipment' 
 
 // The brief's table, column by column: Owner | Manager | Operations | Sales manager | Sales coordinator | Finance | Viewer | Team member.
 export const MATRIX: Record<Permission, Record<Role, Grant>> = {
-  'shipment.view':            { owner: 'yes', manager: 'yes', operations: 'yes', sales_manager: 'yes', sales_coordinator: 'yes', finance: 'yes', viewer: 'yes', staff: 'yes' },
-  'shipment.create':          { owner: 'yes', manager: 'yes', operations: 'yes', sales_manager: 'yes', sales_coordinator: 'yes', finance: 'no', viewer: 'no', staff: 'yes' },
-  'document.upload':          { owner: 'yes', manager: 'yes', operations: 'yes', sales_manager: 'yes', sales_coordinator: 'yes', finance: 'no', viewer: 'no', staff: 'yes' },
-  'finding.resolve':          { owner: 'yes', manager: 'yes', operations: 'yes', sales_manager: 'no', sales_coordinator: 'no', finance: 'no', viewer: 'no', staff: 'yes' },
-  'message.draft':            { owner: 'yes', manager: 'yes', operations: 'yes', sales_manager: 'yes', sales_coordinator: 'yes', finance: 'no', viewer: 'no', staff: 'yes' },
-  'message.approve_send':     { owner: 'yes', manager: 'yes', operations: 'yes', sales_manager: 'customer_on_shipment', sales_coordinator: 'customer_on_shipment', finance: 'no', viewer: 'no', staff: 'yes' },
+  'shipment.view':            { owner: 'yes', manager: 'yes', operations: 'yes', sales_manager: 'yes', customs_declarant: 'yes', sales_coordinator: 'yes', finance: 'yes', viewer: 'yes', staff: 'yes' },
+  'shipment.create':          { owner: 'yes', manager: 'yes', operations: 'yes', sales_manager: 'yes', customs_declarant: 'no', sales_coordinator: 'yes', finance: 'no', viewer: 'no', staff: 'yes' },
+  'document.upload':          { owner: 'yes', manager: 'yes', operations: 'yes', sales_manager: 'yes', customs_declarant: 'yes', sales_coordinator: 'yes', finance: 'no', viewer: 'no', staff: 'yes' },
+  'finding.resolve':          { owner: 'yes', manager: 'yes', operations: 'yes', sales_manager: 'no', customs_declarant: 'yes', sales_coordinator: 'no', finance: 'no', viewer: 'no', staff: 'yes' },
+  'message.draft':            { owner: 'yes', manager: 'yes', operations: 'yes', sales_manager: 'yes', customs_declarant: 'yes', sales_coordinator: 'yes', finance: 'no', viewer: 'no', staff: 'yes' },
+  'message.approve_send':     { owner: 'yes', manager: 'yes', operations: 'yes', sales_manager: 'customer_on_shipment', customs_declarant: 'yes', sales_coordinator: 'customer_on_shipment', finance: 'no', viewer: 'no', staff: 'yes' },
   // Defined but not enforced for now: amounts are visible to every role.
-  'amounts.view':             { owner: 'yes', manager: 'yes', operations: 'yes', sales_manager: 'yes', sales_coordinator: 'yes', finance: 'yes', viewer: 'yes', staff: 'yes' },
-  'data.export':              { owner: 'yes', manager: 'yes', operations: 'no', sales_manager: 'no', sales_coordinator: 'no', finance: 'yes', viewer: 'no', staff: 'no' },
-  'audit.view':               { owner: 'yes', manager: 'yes', operations: 'no', sales_manager: 'no', sales_coordinator: 'no', finance: 'no', viewer: 'yes', staff: 'no' },
-  'settings.templates_rules': { owner: 'yes', manager: 'templates_only', operations: 'no', sales_manager: 'no', sales_coordinator: 'no', finance: 'no', viewer: 'no', staff: 'no' },
-  'assignment.manage':        { owner: 'yes', manager: 'yes', operations: 'yes', sales_manager: 'add_on_shipment', sales_coordinator: 'add_on_shipment', finance: 'no', viewer: 'no', staff: 'yes' },
-  'team.manage':              { owner: 'yes', manager: 'no', operations: 'no', sales_manager: 'no', sales_coordinator: 'no', finance: 'no', viewer: 'no', staff: 'no' },
-  'records.purge':            { owner: 'yes', manager: 'no', operations: 'no', sales_manager: 'no', sales_coordinator: 'no', finance: 'no', viewer: 'no', staff: 'no' },
+  'amounts.view':             { owner: 'yes', manager: 'yes', operations: 'yes', sales_manager: 'yes', customs_declarant: 'yes', sales_coordinator: 'yes', finance: 'yes', viewer: 'yes', staff: 'yes' },
+  'data.export':              { owner: 'yes', manager: 'yes', operations: 'no', sales_manager: 'no', customs_declarant: 'no', sales_coordinator: 'no', finance: 'yes', viewer: 'no', staff: 'no' },
+  'audit.view':               { owner: 'yes', manager: 'yes', operations: 'no', sales_manager: 'no', customs_declarant: 'no', sales_coordinator: 'no', finance: 'no', viewer: 'yes', staff: 'no' },
+  'settings.templates_rules': { owner: 'yes', manager: 'templates_only', operations: 'no', sales_manager: 'no', customs_declarant: 'no', sales_coordinator: 'no', finance: 'no', viewer: 'no', staff: 'no' },
+  'assignment.manage':        { owner: 'yes', manager: 'yes', operations: 'yes', sales_manager: 'add_on_shipment', customs_declarant: 'yes', sales_coordinator: 'add_on_shipment', finance: 'no', viewer: 'no', staff: 'yes' },
+  'team.manage':              { owner: 'yes', manager: 'no', operations: 'no', sales_manager: 'no', customs_declarant: 'no', sales_coordinator: 'no', finance: 'no', viewer: 'no', staff: 'no' },
+  'records.purge':            { owner: 'yes', manager: 'no', operations: 'no', sales_manager: 'no', customs_declarant: 'no', sales_coordinator: 'no', finance: 'no', viewer: 'no', staff: 'no' },
   // Archive and restore: Owner, Manager, Operations. Delete: any signed-in person, on a shipment they can see,
   // with a written reason (the route enforces the reason and the typed reference; every deletion tells the seniors).
-  'shipment.archive':         { owner: 'yes', manager: 'yes', operations: 'yes', sales_manager: 'no', sales_coordinator: 'no', finance: 'no', viewer: 'no', staff: 'no' },
-  'shipment.delete':          { owner: 'yes', manager: 'yes', operations: 'yes', sales_manager: 'yes', sales_coordinator: 'yes', finance: 'yes', viewer: 'yes', staff: 'yes' },
+  'shipment.archive':         { owner: 'yes', manager: 'yes', operations: 'yes', sales_manager: 'no', customs_declarant: 'no', sales_coordinator: 'no', finance: 'no', viewer: 'no', staff: 'no' },
+  'shipment.delete':          { owner: 'yes', manager: 'yes', operations: 'yes', sales_manager: 'yes', customs_declarant: 'yes', sales_coordinator: 'yes', finance: 'yes', viewer: 'yes', staff: 'yes' },
   // Departments and jobs (migration 0026). Which jobs a person sees is decided by their department (departments.ts), not here.
-  'job.view':                 { owner: 'yes', manager: 'yes', operations: 'yes', sales_manager: 'yes', sales_coordinator: 'yes', finance: 'yes', viewer: 'yes', staff: 'yes' },
-  'job.create':               { owner: 'yes', manager: 'yes', operations: 'yes', sales_manager: 'yes', sales_coordinator: 'yes', finance: 'no', viewer: 'no', staff: 'yes' },
-  'job.work':                 { owner: 'yes', manager: 'yes', operations: 'yes', sales_manager: 'yes', sales_coordinator: 'yes', finance: 'no', viewer: 'no', staff: 'yes' },
-  'job.handoff':              { owner: 'yes', manager: 'yes', operations: 'yes', sales_manager: 'yes', sales_coordinator: 'yes', finance: 'no', viewer: 'no', staff: 'yes' },
+  'job.view':                 { owner: 'yes', manager: 'yes', operations: 'yes', sales_manager: 'yes', customs_declarant: 'yes', sales_coordinator: 'yes', finance: 'yes', viewer: 'yes', staff: 'yes' },
+  'job.create':               { owner: 'yes', manager: 'yes', operations: 'yes', sales_manager: 'yes', customs_declarant: 'yes', sales_coordinator: 'yes', finance: 'no', viewer: 'no', staff: 'yes' },
+  'job.work':                 { owner: 'yes', manager: 'yes', operations: 'yes', sales_manager: 'yes', customs_declarant: 'yes', sales_coordinator: 'yes', finance: 'no', viewer: 'no', staff: 'yes' },
+  'job.handoff':              { owner: 'yes', manager: 'yes', operations: 'yes', sales_manager: 'yes', customs_declarant: 'yes', sales_coordinator: 'yes', finance: 'no', viewer: 'no', staff: 'yes' },
   // Margins: hidden from Operations, and from a Sales coordinator unless the company turns on company_setting.coordinator_sees_margins.
-  'margin.view':              { owner: 'yes', manager: 'yes', operations: 'no', sales_manager: 'yes', sales_coordinator: 'if_company_allows', finance: 'yes', viewer: 'yes', staff: 'yes' },
+  'margin.view':              { owner: 'yes', manager: 'yes', operations: 'no', sales_manager: 'yes', customs_declarant: 'no', sales_coordinator: 'if_company_allows', finance: 'yes', viewer: 'yes', staff: 'yes' },
+  // Recording a customs declaration as filed: only the Customs declarant (a licensed person), not even the Owner.
+  'declaration.file':         { owner: 'no', manager: 'no', operations: 'no', sales_manager: 'no', sales_coordinator: 'no', customs_declarant: 'yes', finance: 'no', viewer: 'no', staff: 'no' },
   // The freight-partner database: the route also requires the Sales department (or Owner / Manager).
-  'partner.manage':           { owner: 'yes', manager: 'yes', operations: 'no', sales_manager: 'yes', sales_coordinator: 'yes', finance: 'no', viewer: 'no', staff: 'yes' },
+  'partner.manage':           { owner: 'yes', manager: 'yes', operations: 'no', sales_manager: 'yes', customs_declarant: 'no', sales_coordinator: 'yes', finance: 'no', viewer: 'no', staff: 'yes' },
 };
 
 /**
  * Seniority, used for who is told about a deletion and who may restore it: the Owner is above the Manager;
  * the Manager is above Documentation, Sales manager, Finance and Viewer (which are level with each other).
  */
-export const ROLE_RANK: Record<Role, number> = { owner: 3, manager: 2, operations: 1, sales_manager: 1, sales_coordinator: 1, finance: 1, viewer: 1, staff: 1 };
+export const ROLE_RANK: Record<Role, number> = { owner: 3, manager: 2, operations: 1, sales_manager: 1, sales_coordinator: 1, customs_declarant: 1, finance: 1, viewer: 1, staff: 1 };
 
 export const isSeniorTo = (a: Role, b: Role): boolean => (ROLE_RANK[a] ?? 0) > (ROLE_RANK[b] ?? 0);
 
@@ -98,7 +101,7 @@ export function canRestoreDeleted(restorer: { userId: string; role: Role }, dele
 
 /** Default shipment scope by role: Sales managers see shipments they are on; everyone else sees all. */
 export const DEFAULT_SCOPE: Record<Role, 'all' | 'assigned'> = {
-  owner: 'all', manager: 'all', operations: 'all', sales_manager: 'assigned', sales_coordinator: 'assigned', finance: 'all', viewer: 'all', staff: 'all',
+  owner: 'all', manager: 'all', operations: 'all', sales_manager: 'assigned', sales_coordinator: 'assigned', customs_declarant: 'all', finance: 'all', viewer: 'all', staff: 'all',
 };
 
 /** Permissions a service login may hold. Sending and anything about people or deletion are for humans only. */

@@ -59,7 +59,7 @@ export async function storeReplyAttachments(tx: Tx, sink: AttachmentSink, job: J
   const refused: Array<{ filename: string; why: string }> = [];
   let stored = 0;
   for (const f of files.filter((x) => !NOT_A_DOCUMENT.test(x.filename))) {
-    const name = f.filename.replace(/[\\/\x00-\x1f]/g, '_').slice(0, 300) || 'attachment';
+    const name = f.filename.replace(/[\\/]|\p{Cc}/gu, '_').slice(0, 300) || 'attachment';
     if (!KEPT_TYPES.test(name)) { refused.push({ filename: name, why: 'not a document type we keep' }); continue; }
     if (stored >= ATTACHMENT_LIMITS.files) { refused.push({ filename: name, why: `more than ${ATTACHMENT_LIMITS.files} files` }); continue; }
     if (f.bytes.byteLength > ATTACHMENT_LIMITS.bytes) { refused.push({ filename: name, why: 'larger than 20 MB' }); continue; }
