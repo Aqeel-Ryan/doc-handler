@@ -39,15 +39,23 @@ afterAll(async () => db.end());
 const get = (id: string) => tx((t) => inbox.getItem(t, id));
 
 describe('a mail that needs a person becomes an item with one owner', () => {
-  it('starts with the company Owner when no mailbox is known, is sorted, and keeps its text under the default policy', async () => {
+  it('starts with the person whose mailbox it arrived in, is sorted, and keeps its text under the default policy', async () => {
     const id = await itemOf(mail());
     const i = (await get(id))!;
     expect(i).toMatchObject({ status: 'open', intent: 'rate_request', priority: 'normal', has_body: true });
-    expect(i.owner!.user_id).toBe(owner.userId);
+    expect(i.owner!.user_id).toBe(sam.userId);
     const ev = await tx((t) => inbox.itemHistory(t, id));
     expect(ev.map((e) => e.kind)).toEqual(['created']);
     const led = await tx(async (t) => (await t.query(`SELECT intent, priority FROM inbound_mail WHERE outcome = 'person' ORDER BY created_at DESC LIMIT 1`)).rows[0]);
     expect(led).toEqual({ intent: 'rate_request', priority: 'normal' });
+  });
+
+  it('with no usable mailbox owner it starts with the company Owner', async () => {
+    const id = await itemOf(mail({ subject: 'طلب عرض سعر - no owner' }));
+    await tx((t) => t.query(`UPDATE inbound_triage SET assignee_user_id = NULL WHERE id = $1`, [id]));
+    const { startItem } = inbox;
+    await tx((t) => startItem(t, id, { mailboxUserId: randomUUID(), intent: 'rate_request', priority: 'normal' }));
+    expect((await get(id))!.owner!.user_id).toBe(owner.userId);
   });
 
   it('keeps the text of its mail only as the policy says', async () => {
@@ -63,11 +71,11 @@ describe('a mail that needs a person becomes an item with one owner', () => {
 describe('take, hand over, hand back', () => {
   it('Take it moves it to you, once, and is recorded', async () => {
     const id = await itemOf(mail());
-    const i = await tx((t) => inbox.takeItem(t, sam, id));
-    expect(i.owner!.user_id).toBe(sam.userId);
-    expect(i.handed_from!.user_id).toBe(owner.userId);
+    const i = await tx((t) => inbox.takeItem(t, kim, id));
+    expect(i.owner!.user_id).toBe(kim.userId);
+    expect(i.handed_from!.user_id).toBe(sam.userId);
     expect((await tx((t) => inbox.itemHistory(t, id))).map((e) => e.kind)).toEqual(['created', 'taken']);
-    await tx((t) => inbox.takeItem(t, sam, id)); // taking what is already yours changes nothing
+    await tx((t) => inbox.takeItem(t, kim, id)); // taking what is already yours changes nothing
     expect((await tx((t) => inbox.itemHistory(t, id))).length).toBe(2);
   });
 
@@ -92,8 +100,8 @@ describe('take, hand over, hand back', () => {
     await tx((t) => inbox.takeItem(t, sam, id));
     await expect(tx((t) => inbox.handOver(t, kim, id, { userId: lee.userId }, null))).rejects.toThrow(/Take it first/);
     const fresh = await itemOf(mail());
-    await expect(tx((t) => inbox.handBack(t, owner, fresh, null))).rejects.toThrow(/nobody to hand it back to/);
-    await expect(tx((t) => inbox.handOver(t, owner, fresh, { userId: owner.userId }, null))).rejects.toThrow(/already have it/);
+    await expect(tx((t) => inbox.handBack(t, sam, fresh, null))).rejects.toThrow(/nobody to hand it back to/);
+    await expect(tx((t) => inbox.handOver(t, owner, fresh, { userId: sam.userId }, null))).rejects.toThrow(/already have it/);
     await expect(tx((t) => inbox.handOver(t, owner, fresh, {}, null))).rejects.toThrow(/person or a team/);
     await expect(tx((t) => inbox.handOver(t, owner, fresh, { userId: randomUUID() }, null))).rejects.toThrow(/not an active member/);
   });

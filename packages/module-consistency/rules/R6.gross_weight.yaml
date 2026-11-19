@@ -1,5 +1,5 @@
 id: R6.gross_weight
-version: "1.0.0"
+version: "1.1.0"
 title: Gross weight consistent across documents
 type: tolerance_band
 severity: blocking
@@ -7,7 +7,8 @@ compare:
   field: cargo.gross_weight_kg
   documents: [booking_confirmation, commercial_invoice, packing_list, shipping_instruction, cfs_cargo_receipt,
               vgm_declaration, draft_bill_of_lading, final_bill_of_lading, certificate_of_origin, arrival_notice,
-              delivery_order, customs_declaration, proof_of_delivery]
+              delivery_order, customs_declaration, proof_of_delivery, cmr, air_waybill, sea_waybill,
+              dg_declaration, health_certificate, phytosanitary_certificate]
   reference_priority: [final_bill_of_lading, cfs_cargo_receipt, draft_bill_of_lading, booking_confirmation]
 normalise: numeric
 tolerance: { type: relative, value: 0.005 }

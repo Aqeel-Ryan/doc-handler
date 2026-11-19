@@ -70,12 +70,57 @@ export const GROUPS_V2: Record<string, GroupDef> = {
       hs_code: { type: 'hs_code', label: 'HS code', hint: 'HS / tariff code printed for this container\'s goods; empty if none is printed for it.' },
     },
   },
+  'routing.flights': {
+    path: 'routing.flights', label: 'Flights', key: 'sequence',
+    fields: {
+      sequence: { type: 'integer', label: 'Leg no.', hint: 'Order of the flight in the routing (1 = first).' },
+      flight_no: { type: 'reference', label: 'Flight no.', hint: 'Carrier code and flight number, e.g. "QR 8123".' },
+      from_airport: { type: 'text', label: 'From', hint: 'Airport (IATA code or name) this flight leaves from.' },
+      to_airport: { type: 'text', label: 'To', hint: 'Airport (IATA code or name) this flight arrives at.' },
+      date: { type: 'date', label: 'Flight date', hint: 'Date of this flight as printed.' },
+    },
+  },
+  'cargo.handling_codes': {
+    path: 'cargo.handling_codes', label: 'Handling codes', key: 'code',
+    fields: {
+      code: { type: 'text', label: 'Code', hint: 'Special handling code printed on the air waybill, e.g. PER, DGR, VAL, HEA. One item per code.' },
+      description: { type: 'text', label: 'Meaning', hint: 'Handling instruction text as printed beside the code, empty if none.' },
+    },
+  },
+  'dg.items': {
+    path: 'dg.items', label: 'Dangerous goods items', key: 'un_number',
+    fields: {
+      un_number: { type: 'reference', label: 'UN no.', hint: 'UN number as printed, e.g. "UN1760" or "1760".' },
+      proper_shipping_name: { type: 'text', label: 'Proper shipping name', hint: 'Proper shipping name (and technical name in brackets if printed).' },
+      class: { type: 'text', label: 'Class', hint: 'Hazard class or division as printed, e.g. "8" or "2.1"; add any subsidiary risk in brackets.' },
+      packing_group: { type: 'text', label: 'Packing group', hint: 'Packing group as printed: I, II or III. Empty if none is printed.' },
+      flash_point: { type: 'text', label: 'Flash point', hint: 'Flash point with unit as printed, e.g. "23 °C c.c."; empty if none.' },
+      packages: { type: 'text', label: 'Packages', hint: 'Number and type of packages for this item, as printed.' },
+      quantity: { type: 'text', label: 'Quantity', hint: 'Net or gross quantity of this item with unit, as printed.' },
+    },
+  },
 };
 
 /** Scalar fields the v2 catalogue adds on top of FIELD_CATALOGUE (kept out of v1's schema). */
 export const SCALARS_V2: Record<string, { type: FieldType; label: string; hint: string }> = {
   'refs.master_bl_no': { type: 'reference', label: 'Master bill of lading no.', hint: 'Master bill of lading number, if this document names it.' },
   'refs.house_bl_no': { type: 'reference', label: 'House bill of lading no.', hint: 'House bill of lading number, if this document names it.' },
+  // Air waybill
+  'refs.mawb_no': { type: 'reference', label: 'Master air waybill no.', hint: 'Master air waybill (MAWB) number, 11 digits as printed with its prefix, e.g. "157-12345675".' },
+  'refs.hawb_no': { type: 'reference', label: 'House air waybill no.', hint: 'House air waybill (HAWB) number, if the document is or names one.' },
+  'routing.airport_departure': { type: 'text', label: 'Airport of departure', hint: 'Airport of departure (IATA code or name).' },
+  'routing.airport_destination': { type: 'text', label: 'Airport of destination', hint: 'Airport of destination (IATA code or name).' },
+  'cargo.pieces': { type: 'integer', label: 'Pieces', hint: 'Total number of pieces (RCP), digits only as printed.' },
+  'cargo.chargeable_weight_kg': { type: 'weight_kg', label: 'Chargeable weight', hint: 'TOTAL chargeable weight, verbatim with unit. It is not the gross weight.' },
+  // Road consignment note (CMR)
+  'parties.carrier_name': { type: 'party_name', label: 'Carrier', hint: 'Carrier (haulier or airline) company name only, without address.' },
+  'refs.vehicle_reg': { type: 'reference', label: 'Vehicle registration', hint: 'Registration number of the truck, and of the trailer if printed, as printed.' },
+  // Certificates
+  'cert.issuing_authority': { type: 'text', label: 'Issuing authority', hint: 'The authority or body that issued the certificate.' },
+  'cert.valid_until': { type: 'date', label: 'Valid until', hint: 'Date until which the certificate is valid, if printed.' },
+  'cert.treatment': { type: 'text', label: 'Treatment', hint: 'Disinfestation or disinfection treatment stated (chemical, duration, date), if any.' },
+  // VGM
+  'cargo.vgm_method': { type: 'text', label: 'VGM method', hint: 'Weighing method stated (method 1 or 2), if printed.' },
 };
 
 export type CatalogueKey = DocType | 'bill_of_lading_master' | 'bill_of_lading_house';
@@ -131,6 +176,38 @@ export const CATALOGUE: Record<CatalogueKey, CatalogueEntry> = (() => {
     expected: ['refs.booking_no', 'parties.shipper_name', 'routing.vessel', 'routing.voyage', 'routing.pol', 'routing.pod', 'routing.etd', 'routing.legs'],
     optional: ['parties.consignee_name', 'parties.notify_name', 'routing.imo', 'routing.scac', 'routing.place_of_receipt', 'routing.eta_pod', 'cutoffs.si', 'cutoffs.vgm',
       'cutoffs.cargo', 'cutoffs.timezone_note', ...TOTALS, 'cargo.package_type', 'cargo.volume_cbm', 'cargo.goods_description', 'cargo.containers'],
+  };
+  // Phase 3 parity types. `reviewed` turns true only once the synthetic fixtures in packages/module-consistency/test/v2/synthetic.ts cover the type
+  // (parity-docs.unit.test.ts). General knowledge of what these documents normally carry, not customs requirements.
+  c.sea_waybill = {
+    reviewed: true,
+    expected: ['refs.bl_no', ...BL_COMMON],
+    optional: [...BL_OPTIONAL],
+  };
+  c.air_waybill = {
+    reviewed: true,
+    expected: ['refs.mawb_no', ...PARTIES, 'routing.airport_departure', 'routing.airport_destination', 'cargo.pieces', 'cargo.gross_weight_kg', 'cargo.chargeable_weight_kg', 'cargo.goods_description'],
+    optional: ['refs.hawb_no', 'parties.carrier_name', 'parties.notify_name', 'dates.issue_date', 'routing.flights', 'cargo.handling_codes', 'cargo.volume_cbm', 'cargo.hs_codes', 'commercial.currency'],
+  };
+  c.cmr = {
+    reviewed: true,
+    expected: ['refs.document_no', ...PARTIES, 'parties.carrier_name', 'routing.place_of_receipt', 'routing.place_of_delivery', ...TOTALS, 'cargo.goods_description'],
+    optional: ['dates.issue_date', 'refs.vehicle_reg', 'cargo.package_type', 'cargo.volume_cbm', 'cargo.hs_codes', 'refs.invoice_no'],
+  };
+  c.dg_declaration = {
+    reviewed: true,
+    expected: ['refs.document_no', 'parties.shipper_name', 'dg.items', ...TOTALS],
+    optional: ['refs.booking_no', 'refs.bl_no', 'dates.issue_date', 'parties.consignee_name', 'routing.vessel', 'routing.voyage', 'routing.pol', 'routing.pod', 'cargo.package_type',
+      'cargo.containers'],
+  };
+  const CERT_COMMON = ['refs.document_no', 'dates.issue_date', ...PARTIES, 'commercial.country_of_origin', 'cargo.goods_description', 'cert.issuing_authority'];
+  const CERT_OPTIONAL = ['cert.valid_until', 'routing.pol', 'routing.pod', 'routing.vessel', 'routing.voyage', 'cargo.package_count', 'cargo.package_type', 'cargo.gross_weight_kg', 'cargo.net_weight_kg', 'cargo.containers'];
+  c.phytosanitary_certificate = { reviewed: true, expected: CERT_COMMON, optional: [...CERT_OPTIONAL, 'cert.treatment'] };
+  c.health_certificate = { reviewed: true, expected: CERT_COMMON, optional: CERT_OPTIONAL };
+  c.vgm_declaration = {
+    reviewed: true,
+    expected: ['refs.booking_no', 'parties.shipper_name', 'cargo.containers', 'cargo.vgm_kg'],
+    optional: ['cargo.tare_kg', 'cargo.gross_weight_kg', 'cargo.vgm_method', 'dates.issue_date', 'refs.document_no'],
   };
   for (const t of Object.keys(DOC_TYPE_LABEL) as DocType[]) c[t] ??= legacy(t);
   return c as Record<CatalogueKey, CatalogueEntry>;

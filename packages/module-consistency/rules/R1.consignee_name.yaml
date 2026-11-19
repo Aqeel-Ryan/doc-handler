@@ -1,12 +1,13 @@
 id: R1.consignee_name
-version: "1.0.0"
+version: "1.1.0"
 title: Consignee name consistent across documents
 type: field_compare
 severity: blocking
 compare:
   field: parties.consignee_name
   documents: [booking_confirmation, commercial_invoice, packing_list, shipping_instruction, draft_bill_of_lading,
-              final_bill_of_lading, certificate_of_origin, arrival_notice, delivery_order, customs_declaration]
+              final_bill_of_lading, certificate_of_origin, arrival_notice, delivery_order, customs_declaration,
+              cmr, air_waybill, sea_waybill, phytosanitary_certificate, health_certificate, dg_declaration]
   reference_priority: [final_bill_of_lading, draft_bill_of_lading, shipping_instruction, booking_confirmation]
 # commercial: W.L.L = WLL = ذ.م.م, CO., LTD = CO LTD. This profile is what keeps the certificate of
 # origin's "ARGUS MIDDLE EAST WLL" from flagging against "ARGUS MIDDLE EAST W.L.L".

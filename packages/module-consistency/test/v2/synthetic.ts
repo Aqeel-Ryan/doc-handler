@@ -122,7 +122,70 @@ export function layoutAndOutput(stub: DocStub): { layout: LayoutDoc; output: Llm
   return { layout: { source: 'text_layer', provider: 'synthetic', pageCount: 1, needsOcr: false, pages: [{ page: 1, width: 1, height: 1, blocks }] }, output };
 }
 
-export const ALL_STUBS = [invoice, packing, bill, booking, arrival, packingBad, packingReordered, billWrongVoyage, arrivalWrong];
+// ── Phase 3 parity types (made up like the rest). Consistent with the invoice, packing list and bill of lading above, plus planted-error variants. ──
+const CONTAINERS_SEALED = [
+  { number: C1, seal: 'SL1001', size_type: '40HC', packages: '20 CARTONS', weight_kg: '300 KGS' },
+  { number: C2, seal: 'SL1002', size_type: '40HC', packages: '20 CARTONS', weight_kg: '200 KGS' },
+  { number: C3, seal: 'SL1003', size_type: '40HC', packages: '10 CARTONS', weight_kg: '100 KGS' },
+];
+export const seaWaybill: DocStub = {
+  name: 'SWB-SYN-3001', docType: 'sea_waybill',
+  scalars: { 'refs.bl_no': 'SWB-SYN-3001', 'parties.shipper_name': SHIPPER, 'parties.consignee_name': CONSIGNEE, 'routing.vessel': 'MSC AURORA', 'routing.voyage': 'FA441W', 'routing.pol': 'BUSAN', 'routing.pod': 'HAMAD PORT', 'cargo.package_count': '50 CARTONS', 'cargo.gross_weight_kg': '600 KGS', 'cargo.goods_description': 'AUTO PARTS', 'dates.issue_date': '15-Sep-2026' },
+  groups: { 'cargo.containers': CONTAINERS_SEALED },
+};
+/** A sea waybill whose consignee, gross weight and one seal differ from the bill of lading. */
+export const seaWaybillBad: DocStub = {
+  ...seaWaybill, name: 'SWB-SYN-3002',
+  scalars: { ...seaWaybill.scalars, 'parties.consignee_name': 'DOHA SAMPLE TRADING WLL', 'cargo.gross_weight_kg': '640 KGS' },
+  groups: { 'cargo.containers': [CONTAINERS_SEALED[0]!, { ...CONTAINERS_SEALED[1]!, seal: 'SL9999' }, CONTAINERS_SEALED[2]!] },
+};
+export const vgm: DocStub = {
+  name: 'VGM-SYN-001', docType: 'vgm_declaration',
+  scalars: { 'refs.booking_no': 'BKG-SYN-77', 'parties.shipper_name': SHIPPER, 'cargo.vgm_kg': '4,620 KGS', 'cargo.tare_kg': '3,900 KGS', 'cargo.gross_weight_kg': '600 KGS', 'cargo.vgm_method': 'METHOD 2', 'dates.issue_date': '14-Sep-2026' },
+  groups: { 'cargo.containers': [{ number: C1, seal: 'SL1001' }, { number: C2, seal: 'SL1002' }, { number: C3, seal: 'SL1003' }] },
+};
+export const dgDeclaration: DocStub = {
+  name: 'DGD-SYN-001', docType: 'dg_declaration',
+  scalars: { 'refs.document_no': 'DGD-SYN-001', 'refs.booking_no': 'BKG-SYN-77', 'parties.shipper_name': SHIPPER, 'parties.consignee_name': CONSIGNEE, 'routing.vessel': 'MSC AURORA', 'routing.voyage': 'FA441W', 'routing.pol': 'BUSAN', 'routing.pod': 'HAMAD PORT', 'cargo.package_count': '50 CARTONS', 'cargo.gross_weight_kg': '600 KGS', 'dates.issue_date': '14-Sep-2026' },
+  groups: {
+    'dg.items': [
+      { un_number: 'UN1760', proper_shipping_name: 'CORROSIVE LIQUID, N.O.S. (SODIUM HYDROXIDE SOLUTION)', class: '8', packing_group: 'II', flash_point: '', packages: '30 CARTONS', quantity: '300 KGS' },
+      { un_number: 'UN1993', proper_shipping_name: 'FLAMMABLE LIQUID, N.O.S. (ETHANOL SOLUTION)', class: '3', packing_group: 'III', flash_point: '23 °C c.c.', packages: '20 CARTONS', quantity: '200 KGS' },
+    ],
+    'cargo.containers': CONTAINERS_SEALED,
+  },
+};
+/** A declaration with a UN number of three digits, a packing group of IV and a class of 12. */
+export const dgDeclarationBad: DocStub = {
+  ...dgDeclaration, name: 'DGD-SYN-002',
+  groups: { 'dg.items': [{ un_number: 'UN176', proper_shipping_name: 'CORROSIVE LIQUID, N.O.S.', class: '12', packing_group: 'IV', flash_point: '', packages: '30 CARTONS', quantity: '300 KGS' }], 'cargo.containers': CONTAINERS_SEALED },
+};
+export const phyto: DocStub = {
+  name: 'PHY-SYN-001', docType: 'phytosanitary_certificate',
+  scalars: { 'refs.document_no': 'PHY-SYN-001', 'dates.issue_date': '10-Sep-2026', 'parties.shipper_name': SHIPPER, 'parties.consignee_name': CONSIGNEE, 'commercial.country_of_origin': 'REPUBLIC OF KOREA', 'cargo.goods_description': 'WOODEN PALLETS', 'cert.issuing_authority': 'SAMPLE PLANT QUARANTINE SERVICE', 'cert.valid_until': '10-Oct-2026', 'cert.treatment': 'HEAT TREATMENT 56 C 30 MIN', 'cargo.package_count': '50 CARTONS', 'cargo.gross_weight_kg': '600 KGS' },
+};
+export const health: DocStub = {
+  name: 'HLT-SYN-001', docType: 'health_certificate',
+  scalars: { 'refs.document_no': 'HLT-SYN-001', 'dates.issue_date': '10-Sep-2026', 'parties.shipper_name': SHIPPER, 'parties.consignee_name': CONSIGNEE, 'commercial.country_of_origin': 'REPUBLIC OF KOREA', 'cargo.goods_description': 'FROZEN FISH FILLETS', 'cert.issuing_authority': 'SAMPLE VETERINARY SERVICE', 'cert.valid_until': '10-Oct-2026', 'cargo.package_count': '50 CARTONS', 'cargo.gross_weight_kg': '600 KGS' },
+};
+export const cmr: DocStub = {
+  name: 'CMR-SYN-001', docType: 'cmr',
+  scalars: { 'refs.document_no': 'CMR-SYN-001', 'dates.issue_date': '12-Sep-2026', 'parties.shipper_name': SHIPPER, 'parties.consignee_name': CONSIGNEE, 'parties.carrier_name': 'SAMPLE ROAD HAULAGE LLC', 'routing.place_of_receipt': 'BUSAN', 'routing.place_of_delivery': 'DOHA', 'refs.vehicle_reg': 'TRK 4471 / TRL 9902', 'cargo.package_count': '50 CARTONS', 'cargo.gross_weight_kg': '600 KGS', 'cargo.goods_description': 'AUTO PARTS' },
+};
+export const cmrBad: DocStub = { ...cmr, name: 'CMR-SYN-002', scalars: { ...cmr.scalars, 'cargo.package_count': '48 CARTONS', 'cargo.gross_weight_kg': '690 KGS', 'parties.shipper_name': 'NOVA GEAR TRADING CORPORATION' } };
+export const awb: DocStub = {
+  name: 'AWB-SYN-001', docType: 'air_waybill',
+  scalars: { 'refs.mawb_no': '157-12345675', 'refs.hawb_no': 'HAWB-SYN-77', 'parties.shipper_name': SHIPPER, 'parties.consignee_name': CONSIGNEE, 'parties.carrier_name': 'SAMPLE AIRLINES CARGO', 'routing.airport_departure': 'ICN', 'routing.airport_destination': 'DOH', 'cargo.pieces': '50', 'cargo.gross_weight_kg': '600 KGS', 'cargo.chargeable_weight_kg': '720 KGS', 'cargo.goods_description': 'AUTO PARTS', 'dates.issue_date': '12-Sep-2026' },
+  groups: {
+    'routing.flights': [{ sequence: '1', flight_no: 'QR 8123', from_airport: 'ICN', to_airport: 'DOH', date: '13-Sep-2026' }],
+    'cargo.handling_codes': [{ code: 'GEN', description: 'GENERAL CARGO' }, { code: 'HEA', description: 'HEAVY CARGO' }],
+  },
+};
+/** Pieces of 48 against 50 packages, and a chargeable weight below the gross. */
+export const awbBad: DocStub = { ...awb, name: 'AWB-SYN-002', scalars: { ...awb.scalars, 'cargo.pieces': '48', 'cargo.chargeable_weight_kg': '550 KGS' } };
+
+export const ALL_STUBS = [invoice, packing, bill, booking, arrival, packingBad, packingReordered, billWrongVoyage, arrivalWrong,
+  seaWaybill, seaWaybillBad, vgm, dgDeclaration, dgDeclarationBad, phyto, health, cmr, cmrBad, awb, awbBad];
 
 import { postprocessWith } from '../../src/extract/postprocess.ts';
 import { v2Spec } from '../../src/extract-v2/spec.ts';

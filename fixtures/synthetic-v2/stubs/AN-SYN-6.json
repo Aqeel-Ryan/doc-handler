@@ -76,6 +76,21 @@
             "b11"
           ],
           "confidence": "certain"
+        },
+        "volume_cbm": {
+          "value": "",
+          "block_ids": [],
+          "confidence": "certain"
+        },
+        "goods_description": {
+          "value": "",
+          "block_ids": [],
+          "confidence": "certain"
+        },
+        "hs_code": {
+          "value": "",
+          "block_ids": [],
+          "confidence": "certain"
         }
       },
       {
@@ -109,6 +124,21 @@
             "b14"
           ],
           "confidence": "certain"
+        },
+        "volume_cbm": {
+          "value": "",
+          "block_ids": [],
+          "confidence": "certain"
+        },
+        "goods_description": {
+          "value": "",
+          "block_ids": [],
+          "confidence": "certain"
+        },
+        "hs_code": {
+          "value": "",
+          "block_ids": [],
+          "confidence": "certain"
         }
       },
       {
@@ -141,6 +171,21 @@
           "block_ids": [
             "b17"
           ],
+          "confidence": "certain"
+        },
+        "volume_cbm": {
+          "value": "",
+          "block_ids": [],
+          "confidence": "certain"
+        },
+        "goods_description": {
+          "value": "",
+          "block_ids": [],
+          "confidence": "certain"
+        },
+        "hs_code": {
+          "value": "",
+          "block_ids": [],
           "confidence": "certain"
         }
       }

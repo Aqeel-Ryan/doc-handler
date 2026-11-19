@@ -27,6 +27,12 @@ Types marked *not reviewed* keep their current field list as Optional only; noth
 
 **Containers** (`cargo.containers`, matched by `number`): Container no., Seal no., Size and type, Packages, Gross weight, Measurement, Goods, HS code
 
+**Flights** (`routing.flights`, matched by `sequence`): Leg no., Flight no., From, To, Flight date
+
+**Handling codes** (`cargo.handling_codes`, matched by `code`): Code, Meaning
+
+**Dangerous goods items** (`dg.items`, matched by `un_number`): UN no., Proper shipping name, Class, Packing group, Flash point, Packages, Quantity
+
 ## Commercial invoice
 
 - Expected: Invoice no., Issue date, Shipper, Consignee, Currency, Invoice total, Invoice lines
@@ -77,10 +83,10 @@ Types marked *not reviewed* keep their current field list as Optional only; noth
 - Expected: none set
 - Optional: Document no., Booking no., Issue date, Shipper, Packages, Package type, Gross weight, Measurement, Containers
 
-## VGM declaration (not reviewed)
+## VGM declaration
 
-- Expected: none set
-- Optional: Booking no., Shipper, Containers, Verified gross mass (VGM), Tare weight, Gross weight
+- Expected: Booking no., Shipper, Containers, Verified gross mass (VGM)
+- Optional: Tare weight, Gross weight, VGM method, Issue date, Document no.
 
 ## Customs declaration (not reviewed)
 
@@ -102,33 +108,33 @@ Types marked *not reviewed* keep their current field list as Optional only; noth
 - Expected: none set
 - Optional: Document no., Issue date, Consignee, Place of receipt, Port of loading, Port of discharge, Place of delivery, Incoterm, Packages, Package type, Gross weight, Measurement, Goods description, HS codes, Charges currency, Charges total, Charge lines
 
-## CMR consignment note (not reviewed)
+## CMR consignment note
 
-- Expected: none set
-- Optional: Document no., Issue date, Shipper, Consignee, Place of receipt, Place of delivery, Packages, Package type, Gross weight, Goods description
+- Expected: Document no., Shipper, Consignee, Carrier, Place of receipt, Place of delivery, Packages, Gross weight, Goods description
+- Optional: Issue date, Vehicle registration, Package type, Measurement, HS codes, Invoice no.
 
-## Air waybill (not reviewed)
+## Air waybill
 
-- Expected: none set
-- Optional: Document no., Issue date, Shipper, Consignee, Port of loading, Port of discharge, Packages, Package type, Gross weight, Measurement, Goods description, HS codes
+- Expected: Master air waybill no., Shipper, Consignee, Airport of departure, Airport of destination, Pieces, Gross weight, Chargeable weight, Goods description
+- Optional: House air waybill no., Carrier, Notify party, Issue date, Flights, Handling codes, Measurement, HS codes, Currency
 
-## Sea waybill (not reviewed)
+## Sea waybill
 
-- Expected: none set
-- Optional: Bill of lading no., Shipper, Consignee, Notify party, Vessel, Voyage, IMO no., Port of loading, Port of discharge, Place of delivery, Place of receipt, ETD, Packages, Package type, Gross weight, Measurement, Goods description, Containers, Issue date
+- Expected: Bill of lading no., Shipper, Consignee, Vessel, Voyage, Port of loading, Port of discharge, Packages, Gross weight, Goods description, Containers, Issue date
+- Optional: Notify party, IMO no., Place of receipt, Place of delivery, ETD, Journey legs, Package type, Net weight, Measurement, HS codes, Carrier SCAC code, Booking no.
 
-## Dangerous goods declaration (not reviewed)
+## Dangerous goods declaration
 
-- Expected: none set
-- Optional: Document no., Booking no., Issue date, Shipper, Vessel, Voyage, IMO no., Port of loading, Port of discharge, Place of delivery, Packages, Package type, Gross weight, Measurement, Goods description, Containers
+- Expected: Document no., Shipper, Dangerous goods items, Packages, Gross weight
+- Optional: Booking no., Bill of lading no., Issue date, Consignee, Vessel, Voyage, Port of loading, Port of discharge, Package type, Containers
 
-## Phytosanitary certificate (not reviewed)
+## Phytosanitary certificate
 
-- Expected: none set
-- Optional: Document no., Issue date, Shipper, Consignee, Country of origin, Port of loading, Port of discharge, Packages, Package type, Gross weight, Goods description
+- Expected: Document no., Issue date, Shipper, Consignee, Country of origin, Goods description, Issuing authority
+- Optional: Valid until, Port of loading, Port of discharge, Vessel, Voyage, Packages, Package type, Gross weight, Net weight, Containers, Treatment
 
-## Health certificate (not reviewed)
+## Health certificate
 
-- Expected: none set
-- Optional: Document no., Issue date, Shipper, Consignee, Country of origin, Port of loading, Port of discharge, Packages, Package type, Gross weight, Goods description
+- Expected: Document no., Issue date, Shipper, Consignee, Country of origin, Goods description, Issuing authority
+- Optional: Valid until, Port of loading, Port of discharge, Vessel, Voyage, Packages, Package type, Gross weight, Net weight, Containers
 

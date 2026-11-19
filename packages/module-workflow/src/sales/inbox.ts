@@ -157,7 +157,7 @@ export async function handleInboundMail(db: Db, tenantId: string, mail: MailText
     if (outcome.kind === 'triage' && outcome.triageId) {
       // The text of an item's mail is kept only as the policy says, and never for mail that is not about a shipment.
       const body = policy.mail_body_storage === 'items_only' && intent !== 'not_shipment' ? mail.body.slice(0, 20000) : null;
-      await startItem(tx, outcome.triageId, { mailboxId: mail.origin?.mailboxId ?? null, intent, priority, body });
+      await startItem(tx, outcome.triageId, { mailboxUserId: ctx.mailbox.userId, mailboxId: mail.origin?.mailboxId ?? null, intent, priority, body });
     }
   });
   return outcome;

@@ -27,15 +27,28 @@ export class InboxController {
     if (!req.session) throw new NotFoundException();
     return { userId: req.session.userId, label: req.actor, role: req.session.role };
   }
+  /** Reads run AS the person: row-level security hides items on shipments they cannot see, and unmatched items unless they are Owner, Manager or Operations. */
   private run<T>(req: AuthedRequest, fn: (tx: Parameters<Parameters<typeof withTenant<T>>[2]>[0]) => Promise<T>) {
+    return withTenant(this.deps.db, req.tenantId, fn).catch((e) => workflowHttpError(e));
+  }
+  /** Changes: look the item up as the person first (one they cannot see is 404, never 403), then do the work company-wide, like every other changing route. */
+  private async change<T>(req: AuthedRequest, id: string, fn: (tx: Parameters<Parameters<typeof withTenant<T>>[2]>[0]) => Promise<T>) {
+    if (!(await this.run(req, (tx) => inbox.getItem(tx, id)))) throw new NotFoundException('Not found.');
     return withoutViewer(() => withTenant(this.deps.db, req.tenantId, fn)).catch((e) => workflowHttpError(e));
   }
 
   @Need('job.view')
   @Get('inbox/items')
-  items(@Req() req: AuthedRequest, @Query('scope') scope?: string, @Query('status') status?: string) {
+  items(@Req() req: AuthedRequest, @Query('scope') scope?: string, @Query('status') status?: string, @Query('q') q?: string) {
     const a = this.actor(req);
-    return this.run(req, (tx) => inbox.listItems(tx, a, { scope: scope === 'mine' ? 'mine' : 'all', status: status === 'closed' ? 'closed' : 'open' }));
+    return this.run(req, (tx) => inbox.listItems(tx, a, { scope: scope === 'mine' ? 'mine' : 'all', status: status === 'closed' ? 'closed' : 'open', q }));
+  }
+
+  @Need('job.view')
+  @Get('inbox/counts')
+  counts(@Req() req: AuthedRequest) {
+    const a = this.actor(req);
+    return this.run(req, (tx) => inbox.countItems(tx, a));
   }
 
   @Need('job.view')
@@ -57,7 +70,7 @@ export class InboxController {
   @HttpCode(200)
   take(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
     const a = this.actor(req);
-    return this.run(req, (tx) => inbox.takeItem(tx, a, id));
+    return this.change(req, id, (tx) => inbox.takeItem(tx, a, id));
   }
 
   @Need('job.work')
@@ -66,7 +79,7 @@ export class InboxController {
   async handOver(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
     const b = parse(HandOver, body, messagesOnly);
     const a = this.actor(req);
-    const item = await this.run(req, (tx) => inbox.handOver(tx, a, id, { userId: b.to_user_id, teamId: b.team_id }, b.note ?? null));
+    const item = await this.change(req, id, (tx) => inbox.handOver(tx, a, id, { userId: b.to_user_id, teamId: b.team_id }, b.note ?? null));
     // Policy "keep the mail's text only when an item is handed over": fetch it from the mailbox now and keep it. If the mail cannot be found, nothing is kept.
     const policy = await this.run(req, (tx) => getPolicies(tx));
     if (policy.mail_body_storage === 'on_handover_only') await this.keepBody(req, id).catch(() => undefined);
@@ -79,7 +92,7 @@ export class InboxController {
   handBack(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
     const b = parse(Back, body, messagesOnly);
     const a = this.actor(req);
-    return this.run(req, (tx) => inbox.handBack(tx, a, id, b.note ?? null));
+    return this.change(req, id, (tx) => inbox.handBack(tx, a, id, b.note ?? null));
   }
 
   @Need('job.work')
@@ -88,7 +101,7 @@ export class InboxController {
   close(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
     const b = parse(Close, body, messagesOnly);
     const a = this.actor(req);
-    return this.run(req, (tx) => inbox.closeItem(tx, a, id, { reason: b.reason, category: b.category ?? null, note: b.note ?? null }));
+    return this.change(req, id, (tx) => inbox.closeItem(tx, a, id, { reason: b.reason, category: b.category ?? null, note: b.note ?? null }));
   }
 
   /** What people closed as "Not something MARSA does" in a month, by kind: the product's unmet requests. */
@@ -115,6 +128,6 @@ export class InboxController {
       (m) => hashId(inboundMailKey({ messageId: m.messageId, from: m.from, date: m.date, subject: m.subject })) === String(row.mail_hash).trim(),
       { messageId: d.message_id ?? null, mailboxId: d.mailbox_id ?? null, providerId: d.provider_id ?? null, preferAddress: row.mailbox ?? null });
     if (!found) return;
-    await this.run(req, (tx) => tx.query(`UPDATE inbound_triage SET body_text = $2 WHERE id = $1 AND status = 'open'`, [id, found.mail.bodyText.trim().slice(0, 20000)]));
+    await this.change(req, id, (tx) => tx.query(`UPDATE inbound_triage SET body_text = $2 WHERE id = $1 AND status = 'open'`, [id, found.mail.bodyText.trim().slice(0, 20000)]));
   }
 }

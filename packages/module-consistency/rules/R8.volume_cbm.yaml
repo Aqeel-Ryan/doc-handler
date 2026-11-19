@@ -1,12 +1,13 @@
 id: R8.volume_cbm
-version: "1.0.0"
+version: "1.1.0"
 title: Measurement (CBM) consistent across documents
 type: tolerance_band
 severity: blocking
 compare:
   field: cargo.volume_cbm
   documents: [booking_confirmation, commercial_invoice, packing_list, shipping_instruction, cfs_cargo_receipt,
-              draft_bill_of_lading, final_bill_of_lading, arrival_notice, delivery_order]
+              draft_bill_of_lading, final_bill_of_lading, arrival_notice, delivery_order, cmr, air_waybill,
+              sea_waybill]
   reference_priority: [cfs_cargo_receipt, final_bill_of_lading, draft_bill_of_lading, booking_confirmation]
 normalise: numeric
 # 1%: CFS re-measurement legitimately moves volume slightly; a transposition (2.141 -> 2.410) is 12%.

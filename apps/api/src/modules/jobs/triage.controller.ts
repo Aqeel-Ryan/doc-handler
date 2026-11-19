@@ -29,7 +29,7 @@ export class TriageController {
   @Get('inbound-triage')
   async list(@Req() req: AuthedRequest) {
     const actor = workflowActor(req);
-    return withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => listTriage(tx, actor)));
+    return withTenant(this.deps.db, req.tenantId, (tx) => listTriage(tx, actor));
   }
 
   /**
@@ -74,11 +74,18 @@ export class TriageController {
     };
   }
 
+  /** An item the person may not see (row-level security: its shipment is not theirs) is 404, never 403, and none of its mail is fetched. */
+  private async seen(req: AuthedRequest, id: string): Promise<void> {
+    const r = await withTenant(this.deps.db, req.tenantId, (tx) => tx.query(`SELECT 1 FROM inbound_triage WHERE id = $1`, [id]));
+    if (!r.rows[0]) throw new NotFoundException('Not found.');
+  }
+
   /** The open jobs this mail most likely belongs to (with the reasons), and every open job to pick from. */
   @Need('job.work')
   @Get('inbound-triage/:id/merge-targets')
   async targets(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
     const actor = workflowActor(req);
+    await this.seen(req, id);
     const found = await this.fetchLive(req, id).catch(() => null);
     const mail = found ? this.toMailText(found) : null;
     try {
@@ -131,6 +138,7 @@ export class TriageController {
    * was found, the record is refreshed with the mail's CURRENT provider id (Outlook's changes when a mail is moved), so the next read is direct.
    */
   private async fetchLive(req: AuthedRequest, id: string): Promise<FoundMail | null> {
+    await this.seen(req, id);
     const actor = workflowActor(req);
     const t = await withoutViewer(() => withTenant(this.deps.db, req.tenantId, async (tx) => {
       const row = await loadOpenTriage(tx, actor, id).catch((e) => workflowHttpError(e));
@@ -164,6 +172,7 @@ export class TriageController {
     parse(Action, body, messagesOnly);
     const a = ACTIONS[action as keyof typeof ACTIONS];
     if (!a) throw new BadRequestException('Unknown action.');
+    await this.seen(req, id);
     const actor = workflowActor(req);
     try {
       return await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => resolveTriage(tx, actor, id, a, this.deps.now())));

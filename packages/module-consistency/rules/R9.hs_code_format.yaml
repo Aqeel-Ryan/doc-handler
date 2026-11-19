@@ -9,8 +9,8 @@ type: format
 severity: warning
 field: cargo.hs_codes[*]
 verifier: hs_format
-documents: [quotation, commercial_invoice, packing_list, shipping_instruction, draft_bill_of_lading, final_bill_of_lading,
-            certificate_of_origin, customs_declaration]
+documents: [quotation, commercial_invoice, packing_list, shipping_instruction, draft_bill_of_lading,
+            final_bill_of_lading, certificate_of_origin, customs_declaration, air_waybill, sea_waybill, cmr]
 confidence: { min_field_confidence: 0.95, combine: min }
 owner: { party_role: subject_document_issuer, contact_role: docs }
 deadline: { anchor: subject_document_stage, lead_hours: 6 }

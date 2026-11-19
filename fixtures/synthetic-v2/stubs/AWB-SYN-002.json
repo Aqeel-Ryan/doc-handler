@@ -1,0 +1,179 @@
+{
+  "docType": "air_waybill",
+  "name": "AWB-SYN-002",
+  "response": {
+    "refs.mawb_no": {
+      "value": "157-12345675",
+      "block_ids": [
+        "b1"
+      ],
+      "confidence": "certain"
+    },
+    "parties.shipper_name": {
+      "value": "NOVA GEAR TRADING CO LTD",
+      "block_ids": [
+        "b3"
+      ],
+      "confidence": "certain"
+    },
+    "parties.consignee_name": {
+      "value": "QATAR SAMPLE IMPORTS WLL",
+      "block_ids": [
+        "b4"
+      ],
+      "confidence": "certain"
+    },
+    "routing.airport_departure": {
+      "value": "ICN",
+      "block_ids": [
+        "b6"
+      ],
+      "confidence": "certain"
+    },
+    "routing.airport_destination": {
+      "value": "DOH",
+      "block_ids": [
+        "b7"
+      ],
+      "confidence": "certain"
+    },
+    "cargo.pieces": {
+      "value": "48",
+      "block_ids": [
+        "b8"
+      ],
+      "confidence": "certain"
+    },
+    "cargo.gross_weight_kg": {
+      "value": "600 KGS",
+      "block_ids": [
+        "b9"
+      ],
+      "confidence": "certain"
+    },
+    "cargo.chargeable_weight_kg": {
+      "value": "550 KGS",
+      "block_ids": [
+        "b10"
+      ],
+      "confidence": "certain"
+    },
+    "cargo.goods_description": {
+      "value": "AUTO PARTS",
+      "block_ids": [
+        "b11"
+      ],
+      "confidence": "certain"
+    },
+    "refs.hawb_no": {
+      "value": "HAWB-SYN-77",
+      "block_ids": [
+        "b2"
+      ],
+      "confidence": "certain"
+    },
+    "parties.carrier_name": {
+      "value": "SAMPLE AIRLINES CARGO",
+      "block_ids": [
+        "b5"
+      ],
+      "confidence": "certain"
+    },
+    "parties.notify_name": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    },
+    "dates.issue_date": {
+      "value": "12-Sep-2026",
+      "block_ids": [
+        "b12"
+      ],
+      "confidence": "certain"
+    },
+    "routing.flights": [
+      {
+        "sequence": {
+          "value": "1",
+          "block_ids": [
+            "b13"
+          ],
+          "confidence": "certain"
+        },
+        "flight_no": {
+          "value": "QR 8123",
+          "block_ids": [
+            "b14"
+          ],
+          "confidence": "certain"
+        },
+        "from_airport": {
+          "value": "ICN",
+          "block_ids": [
+            "b15"
+          ],
+          "confidence": "certain"
+        },
+        "to_airport": {
+          "value": "DOH",
+          "block_ids": [
+            "b16"
+          ],
+          "confidence": "certain"
+        },
+        "date": {
+          "value": "13-Sep-2026",
+          "block_ids": [
+            "b17"
+          ],
+          "confidence": "certain"
+        }
+      }
+    ],
+    "cargo.handling_codes": [
+      {
+        "code": {
+          "value": "GEN",
+          "block_ids": [
+            "b18"
+          ],
+          "confidence": "certain"
+        },
+        "description": {
+          "value": "GENERAL CARGO",
+          "block_ids": [
+            "b19"
+          ],
+          "confidence": "certain"
+        }
+      },
+      {
+        "code": {
+          "value": "HEA",
+          "block_ids": [
+            "b20"
+          ],
+          "confidence": "certain"
+        },
+        "description": {
+          "value": "HEAVY CARGO",
+          "block_ids": [
+            "b21"
+          ],
+          "confidence": "certain"
+        }
+      }
+    ],
+    "cargo.volume_cbm": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    },
+    "cargo.hs_codes": [],
+    "commercial.currency": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    }
+  }
+}

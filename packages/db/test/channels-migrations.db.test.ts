@@ -72,3 +72,17 @@ it('0062 and 0063 roll back and apply again (0063 only adds; the rollback remove
     await c.query('ROLLBACK');
   }
 });
+
+it('0064 rolls back and applies again (policies and one function only)', async () => {
+  const policies = async () => Number((await c.query(`SELECT count(*) AS n FROM pg_policies WHERE policyname LIKE 'shipment_visibility_%' AND tablename IN ('inbound_triage', 'inbound_mail', 'inbox_item_event')`)).rows[0].n);
+  await c.query('BEGIN');
+  try {
+    expect(await policies()).toBe(9);
+    await c.query(read('rollback/0064_inbox_visibility.down.sql'));
+    expect(await policies()).toBe(0);
+    await c.query(read('migrations/0064_inbox_visibility.sql'));
+    expect(await policies()).toBe(9);
+  } finally {
+    await c.query('ROLLBACK');
+  }
+});

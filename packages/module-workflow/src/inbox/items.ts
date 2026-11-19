@@ -37,14 +37,26 @@ const view = (r: any): InboxItem => ({
   handed_from: r.handed_from_user_id ? { user_id: r.handed_from_user_id, name: r.handed_name } : null,
 });
 
-export async function listItems(tx: Tx, a: { userId: string }, opts: { scope: 'mine' | 'all'; status?: 'open' | 'closed' } = { scope: 'all' }): Promise<InboxItem[]> {
+export async function listItems(tx: Tx, a: { userId: string }, opts: { scope: 'mine' | 'all'; status?: 'open' | 'closed'; q?: string } = { scope: 'all' }): Promise<InboxItem[]> {
   const where = [opts.status === 'closed' ? `t.status <> 'open'` : `t.status = 'open'`];
   const args: unknown[] = [];
   if (opts.scope === 'mine') { args.push(a.userId); where.push(`t.assignee_user_id = $1`); }
+  const q = (opts.q ?? '').trim().slice(0, 100);
+  if (q) {
+    args.push(`%${q.split('%').join('').split('_').join('')}%`);
+    where.push(`(t.subject ILIKE $${args.length} OR t.from_addr ILIKE $${args.length})`);
+  }
   const rows = (await tx.query(
     `SELECT ${sel} FROM inbound_triage t WHERE ${where.join(' AND ')}
      ORDER BY (t.priority = 'urgent') DESC, t.created_at DESC LIMIT 200`, args)).rows;
   return rows.map(view);
+}
+
+/** The numbers on the Inbox badge and module home. Counted through the same row-level visibility as the list, so they never reveal an item the person cannot open. */
+export async function countItems(tx: Tx, a: { userId: string }) {
+  const r = (await tx.query(
+    `SELECT count(*)::int AS open, count(*) FILTER (WHERE assignee_user_id = $1)::int AS mine, count(*) FILTER (WHERE priority = 'urgent')::int AS urgent FROM inbound_triage WHERE status = 'open'`, [a.userId])).rows[0];
+  return { open: r.open as number, mine: r.mine as number, urgent: r.urgent as number };
 }
 
 async function load(tx: Tx, id: string): Promise<any> {
@@ -58,12 +70,15 @@ async function event(tx: Tx, id: string, kind: string, by: string, to: string | 
 }
 const clean = (s: string | null | undefined) => { const t = (s ?? '').trim(); return t ? t.slice(0, 500) : null; };
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /** The one owner an item starts with: the owner of the mailbox it came in, else the oldest active Owner. Called once, when the item is made. */
-export async function startItem(tx: Tx, id: string, o: { mailboxId?: string | null; intent?: string | null; priority?: string | null; body?: string | null }): Promise<void> {
+export async function startItem(tx: Tx, id: string, o: { mailboxUserId?: string | null; mailboxId?: string | null; intent?: string | null; priority?: string | null; body?: string | null }): Promise<void> {
   const owner = (await tx.query(
     `SELECT COALESCE(
+       (SELECT u.id FROM app_user u WHERE $2::uuid IS NOT NULL AND u.id = $2::uuid AND u.status = 'active'),
        (SELECT mb.user_id FROM mailbox mb JOIN app_user u ON u.id = mb.user_id AND u.status = 'active' WHERE $1::text IS NOT NULL AND mb.id::text = $1),
-       (SELECT u.id FROM app_user u WHERE u.role = 'owner' AND u.status = 'active' ORDER BY u.created_at LIMIT 1)) AS id`, [o.mailboxId ?? null])).rows[0]?.id as string | undefined;
+       (SELECT u.id FROM app_user u WHERE u.role = 'owner' AND u.status = 'active' ORDER BY u.created_at LIMIT 1)) AS id`, [o.mailboxId ?? null, UUID.test(o.mailboxUserId ?? '') ? o.mailboxUserId : null])).rows[0]?.id as string | undefined;
   await tx.query(`UPDATE inbound_triage SET assignee_user_id = $2, owner_set_at = now(), intent = $3, priority = $4, body_text = $5 WHERE id = $1`, [id, owner ?? null, o.intent ?? null, o.priority ?? null, o.body ?? null]);
   await event(tx, id, 'created', 'system:inbox', owner ?? null, null, { intent: o.intent ?? null, priority: o.priority ?? null });
 }
