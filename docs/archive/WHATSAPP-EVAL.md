@@ -1,6 +1,6 @@
 ---
 type: record
-status: stale
+status: archived
 summary: "Eval report for main's WhatsApp chat: verify runs and the hard gates, true on 16 Nov 2026. Tests it names are in the unwired packages/agent."
 known-issues:
   - "Describes main's chat build (packages/agent, packages/channels), which outlook-connector left unwired: see docs/plans/STALE-CHAT-CODE"
@@ -9,7 +9,7 @@ tags: [marsa/agent, marsa/eval]
 ---
 # WhatsApp chat: eval report
 
-16 Nov 2026 · eval teammate, team wa-chat · For [[docs/WHATSAPP-PLAN]]. This file grows into the EV5 report; for now it holds the verify runs.
+16 Nov 2026 · eval teammate, team wa-chat · For [[docs/archive/WHATSAPP-PLAN]]. This file grows into the EV5 report; for now it holds the verify runs.
 
 ## Verify run 1 (V-CH1, combined): 14 tasks
 

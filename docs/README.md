@@ -22,7 +22,7 @@ MARSA reads every document on a sea-freight shipment, compares them against each
 | Changing extracted fields or document types | [[docs/reference/DOCUMENT-FIELDS\|DOCUMENT-FIELDS]] (generated), [[docs/plans/EXTRACTION-V2-EVAL-PLAN\|EXTRACTION-V2-EVAL-PLAN]] |
 | Working on jobs, departments, the Sales flow, mail that needs a person, margin | [[docs/reference/DEPARTMENTS-AND-SALES\|DEPARTMENTS-AND-SALES]] |
 | Working on the WhatsApp chat (linking a number, what it answers, Meta setup) | [[docs/reference/WHATSAPP-CHAT\|WHATSAPP-CHAT]] |
-| The older, bigger agentic chat from `main` (cards, files from the chat, Telegram). Unwired on this branch, waiting for deletion | [[docs/plans/STALE-CHAT-CODE\|STALE-CHAT-CODE]] (what to delete), then [[docs/plans/AGENT-PROTOTYPE\|AGENT-PROTOTYPE]] and the notes under Everything else |
+| The older, bigger agentic chat from `main` (cards, files from the chat, Telegram). Code deleted 19 Nov 2026; history only | [[docs/plans/STALE-CHAT-CODE\|STALE-CHAT-CODE]] (what is left to tidy), then [[docs/archive/AGENT-PROTOTYPE\|AGENT-PROTOTYPE]] and the notes under Everything else |
 | Adding a migration | [[docs/reference/MIGRATIONS-RULE\|MIGRATIONS-RULE]] |
 | Working on OCR | [[services/ocr/README\|OCR sidecars]], [[docs/plans/OCR-BAKEOFF\|OCR-BAKEOFF]] |
 | Deploying to Google Cloud (Cloud Run, Cloud SQL, GCS) | [[docs/guides/DEPLOY-GCP\|DEPLOY-GCP]] |
@@ -38,7 +38,6 @@ MARSA reads every document on a sea-freight shipment, compares them against each
 | `docs/reference/` | Living rules and facts, kept up to date | Yes. Check `known-issues` in the frontmatter |
 | `docs/guides/` | How-to steps | Yes |
 | `docs/plans/` | Briefs and plans for work not finished | As intent, not as a description of the code |
-| `docs/evals/` | Eval reports for features that were built and tested (today only the unwired WhatsApp chat) | True on their run date |
 | `docs/records/` | Dated snapshots that still answer a question (evaluations, vendor research) | True on their date |
 | `docs/archive/` | Finished plans, old logs, superseded notes | History only. Don't act on it |
 | `docs/design/` | UI mocks, screenshots, and browser-check reports written by `tools/dev/*-check.ts` | Reports are true on their run date |
@@ -51,7 +50,7 @@ Outside `docs/`: [[services/ocr/README|OCR sidecars]], [[tools/customs-lookup/RE
 
 Records: [[docs/records/JEV-EVALUATION|JEV-EVALUATION]] (classifier model test), [[docs/records/TRACKING-OPTIONS|TRACKING-OPTIONS]] (tracking vendors; owner still to choose).
 
-The agentic chat built on `main` (describes code that is not wired here; see [[docs/plans/STALE-CHAT-CODE]]): [[docs/WHATSAPP-USE-CASES|WHATSAPP-USE-CASES]] (the spec), [[docs/WHATSAPP-PLAN|WHATSAPP-PLAN]], [[docs/WHATSAPP-SETUP|WHATSAPP-SETUP]], [[docs/evals/WHATSAPP-EVAL|WHATSAPP-EVAL]] (its eval report), [[docs/TELEGRAM-PLAN|TELEGRAM-PLAN]] and [[docs/TELEGRAM-SETUP|TELEGRAM-SETUP]]. They stay at the top of `docs/` because applied migrations and the unwired code cite those paths, and applied migrations are never edited ([[docs/reference/MIGRATIONS-RULE]]). When the chat code is deleted, move them to `docs/archive/`.
+The agentic chat built on `main` (code deleted 19 Nov 2026; kept as history): [[docs/archive/WHATSAPP-USE-CASES|WHATSAPP-USE-CASES]] (the spec), [[docs/archive/WHATSAPP-PLAN|WHATSAPP-PLAN]], [[docs/archive/WHATSAPP-SETUP|WHATSAPP-SETUP]], [[docs/archive/WHATSAPP-EVAL|WHATSAPP-EVAL]] (its eval report), [[docs/archive/TELEGRAM-PLAN|TELEGRAM-PLAN]] and [[docs/archive/TELEGRAM-SETUP|TELEGRAM-SETUP]]. All are `status: archived`.
 
 Browser-check reports: [[docs/design/built/checks|checks]], [[docs/design/built/connect-checks|connect-checks]], [[docs/design/built/ui-clean-checks|ui-clean-checks]], [[docs/design/built/v2-checks|v2-checks]].
 

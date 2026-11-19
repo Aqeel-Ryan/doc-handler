@@ -44,7 +44,7 @@ const q = (sql: string) => withTenant(db, tenant, async (tx) => (await tx.query(
 
 // Skipped: Argus is built on a real bill of lading, so it is never sent to a model and its cassettes cannot be
 // recorded (docs/reference/DECISIONS.md D-33). The golden gate moves to a synthetic shipment that carries the Argus planted
-// problems and the WLL trap (planned in docs/plans/AGENT-PROTOTYPE.md, "Golden shipment"). Until then this suite is skipped.
+// problems and the WLL trap (planned in docs/archive/AGENT-PROTOTYPE.md, "Golden shipment"). Until then this suite is skipped.
 describe.skip('Argus lifecycle — Phase 1 acceptance (skipped: D-33)', () => {
   void haveCorpus;
   it('classifies and extracts all 14 documents without human review', async () => {

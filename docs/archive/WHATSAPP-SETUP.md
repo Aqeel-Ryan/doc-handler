@@ -1,6 +1,6 @@
 ---
 type: guide
-status: stale
+status: archived
 summary: "Meta test-number setup for main's chat (wa:link, wa:tunnel, simulator). Blocked on the webhook approval; the branch's link-code setup is in docs/reference/WHATSAPP-CHAT."
 known-issues:
   - "Describes main's chat build (packages/agent, packages/channels), which outlook-connector left unwired: see docs/plans/STALE-CHAT-CODE"
@@ -10,7 +10,7 @@ tags: [marsa/setup, marsa/agent]
 ---
 # Setting up WhatsApp on your own phone
 
-> **Status (17 Nov 2026): WhatsApp is at a dead end for now.** The code is implemented and tested in the simulator, but we have no approval to set up the WhatsApp webhook, so the bot cannot receive messages from a real phone. **Telegram is working** and is the live chat channel ([[docs/TELEGRAM-SETUP]]). Nothing below can be run on a phone until the approval comes through.
+> **Status (17 Nov 2026): WhatsApp is at a dead end for now.** The code is implemented and tested in the simulator, but we have no approval to set up the WhatsApp webhook, so the bot cannot receive messages from a real phone. **Telegram is working** and is the live chat channel ([[docs/archive/TELEGRAM-SETUP]]). Nothing below can be run on a phone until the approval comes through.
 
 MARSA's chat runs on Meta's WhatsApp Cloud API with Meta's free **test number**. Your personal WhatsApp stays as it is: the bot is a new contact you chat with. Until the steps below are done, the webhook (`/webhooks/whatsapp`) answers 404 and only the development simulator (`/sim/whatsapp`) works.
 

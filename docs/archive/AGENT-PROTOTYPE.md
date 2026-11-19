@@ -1,12 +1,12 @@
 ---
 type: plan
-status: stale
+status: archived
 summary: "Build brief for the agentic WhatsApp prototype: rules, architecture, policy gate, slices 0-6. Slice 0 done; the chat was built on main (D-46, D-48, D-49) but is unwired on outlook-connector."
 known-issues:
   - "Says agent migrations are numbered from 0026; D-47 renumbered them to 0032 and 0033"
   - "\"Order of work\" still mentions /cockpit, dropped in D-45"
-  - "The body still says Slice 1 onward is not built; the chat, cards and Telegram channel were built from docs/WHATSAPP-PLAN and docs/TELEGRAM-PLAN (D-46, D-48, D-49). On outlook-connector that code is unwired and slated for deletion: see [[docs/plans/STALE-CHAT-CODE]]. The WhatsApp that outlook-connector keeps is a different, read-only linked-number bot"
-  - "Code cites docs/AGENT-PROTOTYPE.md and docs/WHATSAPP-SETUP.md; the setup note exists as docs/WHATSAPP-SETUP.md (not in docs/guides/)"
+  - "The body still says Slice 1 onward is not built; the chat, cards and Telegram channel were built from docs/archive/WHATSAPP-PLAN and docs/archive/TELEGRAM-PLAN (D-46, D-48, D-49). On outlook-connector that code is unwired and slated for deletion: see [[docs/plans/STALE-CHAT-CODE]]. The WhatsApp that outlook-connector keeps is a different, read-only linked-number bot"
+  - "Code cites docs/AGENT-PROTOTYPE.md and docs/archive/WHATSAPP-SETUP.md; the setup note exists as docs/archive/WHATSAPP-SETUP.md (not in docs/guides/)"
 aliases: ["Agent prototype brief"]
 tags: [marsa/agent]
 ---

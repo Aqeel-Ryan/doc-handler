@@ -1,6 +1,6 @@
 ---
 type: guide
-status: stale
+status: archived
 summary: "Create a Telegram bot and link your phone (long polling, no webhook). Worked on main; the worker loop and tg:link serve code outlook-connector left unwired."
 known-issues:
   - "Describes main's chat build (packages/agent, packages/channels), which outlook-connector left unwired: see docs/plans/STALE-CHAT-CODE"
@@ -9,7 +9,7 @@ tags: [marsa/setup, marsa/agent]
 ---
 # Setting up Telegram on your own phone
 
-MARSA's chat also runs on Telegram, as a bot you chat with. It needs **no business verification and no public webhook address**: you create the bot in a minute, and the worker fetches your messages by long polling. Built by [[docs/TELEGRAM-PLAN]]; the chat itself is the same one as on WhatsApp ([[docs/WHATSAPP-USE-CASES]]). **Status (17 Nov 2026): Telegram works end to end. WhatsApp is at a dead end for now:** its code is implemented, but we have no approval to set up the webhook, so Telegram is the only chat channel that can run on a real phone. WhatsApp stays the intended production target if the approval comes.
+MARSA's chat also runs on Telegram, as a bot you chat with. It needs **no business verification and no public webhook address**: you create the bot in a minute, and the worker fetches your messages by long polling. Built by [[docs/archive/TELEGRAM-PLAN]]; the chat itself is the same one as on WhatsApp ([[docs/archive/WHATSAPP-USE-CASES]]). **Status (17 Nov 2026): Telegram works end to end. WhatsApp is at a dead end for now:** its code is implemented, but we have no approval to set up the webhook, so Telegram is the only chat channel that can run on a real phone. WhatsApp stays the intended production target if the approval comes.
 
 Three rules for the whole test:
 
@@ -53,7 +53,7 @@ Links in the chat ("Check and send", "Open document") open the signed-in web pag
 ```
 pnpm wa:tunnel
 ```
-It prints a `Web app` address and the `WEB_ORIGIN` and `TRUSTED_ORIGINS` lines to put in `.env.local`; restart the dev stack after pasting them. Ignore the webhook line and any `warn` about WhatsApp settings: Telegram needs no webhook. The address changes every time the tunnel starts, and anyone with it can reach your dev web app (behind sign-in), so stop it (Ctrl+C) when you are done. Details are in step 6 of [[docs/WHATSAPP-SETUP]].
+It prints a `Web app` address and the `WEB_ORIGIN` and `TRUSTED_ORIGINS` lines to put in `.env.local`; restart the dev stack after pasting them. Ignore the webhook line and any `warn` about WhatsApp settings: Telegram needs no webhook. The address changes every time the tunnel starts, and anyone with it can reach your dev web app (behind sign-in), so stop it (Ctrl+C) when you are done. Details are in step 6 of [[docs/archive/WHATSAPP-SETUP]].
 
 **B. The same Wi-Fi.** Find the laptop's address and open the web port on the firewall for now:
 ```

@@ -272,7 +272,7 @@ Claude also left one comment in the brief, on the mail-bodies decision: classify
 
 ## Exchange 4: the Slice 0 feasibility report and the 13 decisions
 
-**You** uploaded the saved brief (`docs/plans/AGENT-PROTOTYPE.md`) and pasted Claude Code’s Slice 0 report. Its terminal tables are shown as tables here; the wording is unchanged.
+**You** uploaded the saved brief (`docs/archive/AGENT-PROTOTYPE.md`) and pasted Claude Code’s Slice 0 report. Its terminal tables are shown as tables here; the wording is unchanged.
 
 *Claude Code’s report:*
 
@@ -372,7 +372,7 @@ New ones from Slice 0:
 12. WhatsApp sends: amend D-29 so a verified WhatsApp tap counts as the person? This can wait until Slice 5, but it decides whether Slice 5 is worth building.
 13. Test database: give each worktree its own compose project or test database, so test:db stops colliding with outlook-connector?
 
-I saved the brief as docs/plans/AGENT-PROTOTYPE.md; it's untracked and the root copy is still there. The replay run left one extra CORPUS-argus-… shipment in the dev tenant. No product code was written. I'll stop here until you say go.
+I saved the brief as docs/archive/AGENT-PROTOTYPE.md; it's untracked and the root copy is still there. The replay run left one extra CORPUS-argus-… shipment in the dev tenant. No product code was written. I'll stop here until you say go.
 
 ## Exchange 5: the first surfaces and the demo fixes
 
@@ -621,7 +621,7 @@ One thing this prototype won’t tell you is how extraction copes with real phon
 Here’s the reply, written as you. Edit decisions 6 and 9 if my defaults are wrong for you.
 
 ```text
-Go, with the decisions and changes below. Log each decision in docs/reference/DECISIONS.md (prototype entries after D-31), update docs/plans/AGENT-PROTOTYPE.md to match (the repo copy is now the master), commit it and delete the root copy.
+Go, with the decisions and changes below. Log each decision in docs/reference/DECISIONS.md (prototype entries after D-31), update docs/archive/AGENT-PROTOTYPE.md to match (the repo copy is now the master), commit it and delete the root copy.
 
 Decisions
 1. Mail bodies: classify on arrival in the sync hook, while the body is in memory. Keep the label, any suspicions and a one-line summary. The summary may contain only numbers and dates that appear in the email. If classification fails, record unclear and raise a card telling the person to read the mail in their own mailbox. Treat the summary as outside content for the taint rule.

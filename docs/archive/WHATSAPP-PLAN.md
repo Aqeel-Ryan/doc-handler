@@ -1,6 +1,6 @@
 ---
 type: plan
-status: stale
+status: archived
 summary: "Build plan for the agentic WhatsApp chat (four workers plus an eval agent). Built and tested in the simulator on main; not wired on outlook-connector."
 known-issues:
   - "Describes main's chat build (packages/agent, packages/channels), which outlook-connector left unwired: see docs/plans/STALE-CHAT-CODE"
@@ -9,9 +9,9 @@ tags: [marsa/agent, marsa/plan]
 ---
 # WhatsApp chat: implementation plan
 
-> **Status (17 Nov 2026): WhatsApp is at a dead end for now.** The code is implemented and tested in the simulator, but we have no approval to set up the WhatsApp webhook, so the bot cannot receive messages from a real phone. **Telegram is working** and is the live chat channel ([[docs/TELEGRAM-SETUP]]). Nothing below can be run on a phone until the approval comes through.
+> **Status (17 Nov 2026): WhatsApp is at a dead end for now.** The code is implemented and tested in the simulator, but we have no approval to set up the WhatsApp webhook, so the bot cannot receive messages from a real phone. **Telegram is working** and is the live chat channel ([[docs/archive/TELEGRAM-SETUP]]). Nothing below can be run on a phone until the approval comes through.
 
-16 Nov 2026 · Aqeel Ryan · Builds [[docs/WHATSAPP-USE-CASES]] (the spec) on top of [[docs/plans/AGENT-PROTOTYPE]] and D-42 to D-47 in [[docs/reference/DECISIONS]].
+16 Nov 2026 · Aqeel Ryan · Builds [[docs/archive/WHATSAPP-USE-CASES]] (the spec) on top of [[docs/archive/AGENT-PROTOTYPE]] and D-42 to D-47 in [[docs/reference/DECISIONS]].
 
 One team of Orca workers builds the three must-haves, the two delivery fixes and the picture on reading-check cards: four workers, each owning its own files, and one eval agent that writes the tests and decides when a task is done. Everything runs in the simulator first, then on the owner's phone with Meta's test number.
 
@@ -56,8 +56,8 @@ Five teammates and the lead. Teammates share this one checkout and one Docker st
 | **channels** | `packages/channels/**`, `packages/db/migrations/0034_*` and later, `apps/api/src/modules/whatsapp/**`, `apps/api/test/whatsapp.db.test.ts` (keeping it compiling; eval runs it), `apps/api/src/modules/agent/agent.controller.ts`, the `DOMAIN_TABLES` list in `packages/module-consistency/test/tenancy.db.test.ts` | Message types, the Cloud API adapter, media download, the simulator transport, the held-files table, API routes |
 | **chat** | `packages/agent/src/chat.ts`, new `packages/agent/src/intake.ts`, `snapshot.ts` and `push.ts`, `packages/agent/src/index.ts`, `apps/worker/src/**`, the `source` and `envelopeId` inputs of `ingestUpload` in `packages/module-consistency/src/ingest/upload.ts` (CHAT2 only), their tests in `packages/agent/test/` | One card at a time, reply matching, file intake, the snapshot, the document-type question, the push loop |
 | **corrections** | `packages/module-consistency/src/versions/**`, `packages/agent/src/build.ts`, `cockpit.ts`, `cards.ts`, new `effects.ts`, new `packages/platform/src/ocr/crop.ts`, the export lines for these files in `packages/module-consistency/src/index.ts` and `packages/platform/src/index.ts`, the pending-replacement filter in `loadSnapshot` (`packages/module-consistency/src/reconcile/run.ts`, CORR2 only), `packages/mail/src/replies.ts`, `packages/mail/test/reply-labels.unit.test.ts` and `fixtures/mail/replies/**` (stretch only), their tests | The replacement preview, replacement cards, what Accept does, the reading-check picture, reply labels (stretch) |
-| **web-setup** | `apps/web/**`, `tools/scripts/wa-*.ts`, `tools/dev/wa-*.mjs`, the root `package.json` scripts, `docs/WHATSAPP-SETUP.md`, `.env.example` | Number linking, the tunnel, the setup guide, the simulator page, the unfiled list, phone-width confirm pages |
-| **eval** | Test files named `wa-*.unit.test.ts` and `wa-*.db.test.ts` in any `test/` folder, `fixtures/agent-cases/whatsapp/**`, `fixtures/synthetic-v2/wa-corrections/**` (EV2b), `tools/dev/wa-check.ts`, `docs/evals/WHATSAPP-EVAL.md` | Acceptance tests written first, the adversarial set, a verify task after every worker task, the simulator walk-through, the eval report |
+| **web-setup** | `apps/web/**`, `tools/scripts/wa-*.ts`, `tools/dev/wa-*.mjs`, the root `package.json` scripts, `docs/archive/WHATSAPP-SETUP.md`, `.env.example` | Number linking, the tunnel, the setup guide, the simulator page, the unfiled list, phone-width confirm pages |
+| **eval** | Test files named `wa-*.unit.test.ts` and `wa-*.db.test.ts` in any `test/` folder, `fixtures/agent-cases/whatsapp/**`, `fixtures/synthetic-v2/wa-corrections/**` (EV2b), `tools/dev/wa-check.ts`, `docs/archive/WHATSAPP-EVAL.md` | Acceptance tests written first, the adversarial set, a verify task after every worker task, the simulator walk-through, the eval report |
 
 **Rules for every teammate**
 
@@ -143,7 +143,7 @@ The lead creates each task below as an Orca task in the run `wa-chat` with its d
 | CORR5 | corrections | The reading-check picture (G1): `cropRegion` in `packages/platform/src/ocr/crop.ts`, and `readingCards` in `build.ts` attaching the stored crop to each "Check this reading" card through a deps port; no `bbox`, no picture; no picture for a money, margin or bank field either (rule 6: the image shows on the lock screen too) | CH1 | Unit tests pass on a synthetic PDF and a synthetic photo fixture: the crop contains the value's region, stays under 5 MB, and a field with no `bbox` or a money or bank field gives the card without a picture |
 | CORR4 | corrections | Stretch, after gate G2: reply labels in the mail sync hook (the closed set from SPEC §5.5), and the one-line notice to the case owner's chat | G2 | Recorded replies replay with no network |
 | WEB1 | web-setup | `pnpm wa:link --user <email> --number <E.164>`: links and verifies the owner's number (`upsertPersonChannel`, kind `whatsapp`) | none | Run against the dev database, the owner's number is heard by the webhook |
-| WEB2 | web-setup | `pnpm wa:tunnel` (a cloudflared quick tunnel for the API webhook and the web app, printing both URLs), and `docs/WHATSAPP-SETUP.md` covering Meta's console steps, the long-lived token, the env names, `WEB_ORIGIN`, linking the number, and troubleshooting | none | The owner can follow the guide without asking anything |
+| WEB2 | web-setup | `pnpm wa:tunnel` (a cloudflared quick tunnel for the API webhook and the web app, printing both URLs), and `docs/archive/WHATSAPP-SETUP.md` covering Meta's console steps, the long-lived token, the env names, `WEB_ORIGIN`, linking the number, and troubleshooting | none | The owner can follow the guide without asking anything |
 | WEB3 | web-setup | Simulator page: render lists, link buttons and card images, forward a file, reply to a specific message | CH1, CH3 | Eval's walk-through drives every demo step in the simulator |
 | WEB4 | web-setup | Unfiled WhatsApp files on the web, next to `/mail/unmatched`: pick a shipment to file each one | CH5 | A held file can be filed from the web |
 | WEB5 | web-setup | `/decisions/confirm/:id` and `/decisions/not-an-error/:id` usable at phone width | none | Screenshot at 390 px wide: no horizontal scroll, the Send button visible |
@@ -151,7 +151,7 @@ The lead creates each task below as an Orca task in the run `wa-chat` with its d
 | EV2 | eval | Fixtures: cases seeded with the existing testkit (no PDFs needed) for every acceptance item and the adversarial set below; synthetic corrected PDFs and their recordings only after gate G2 | none | Each fixture is used by at least one test |
 | EV3 | eval | Every `V-<id>`: run lint (with module boundaries), typecheck, unit, DB, no-auto-send and tenant isolation; report pass, or report the failing output so the lead creates a fix task | each worker task | The full gate is green for that task |
 | EV4 | eval | `tools/dev/wa-check.ts`: drive the 10 steps of "Done looks like" in the simulator against the running dev stack, take screenshots, and measure lines and words per message, buttons per message and taps per flow | all CH, CHAT, CORR1-3, CORR5, WEB3, WEB4 | Every step passes |
-| EV5 | eval | `docs/evals/WHATSAPP-EVAL.md`: pass or fail per step and gate, the measurements, every failure seen | EV4 | The lead brings it to the owner (gate G3) |
+| EV5 | eval | `docs/archive/WHATSAPP-EVAL.md`: pass or fail per step and gate, the measurements, every failure seen | EV4 | The lead brings it to the owner (gate G3) |
 
 ```mermaid
 flowchart LR
@@ -212,8 +212,8 @@ The team runs as Orca workers, not as a Claude Code agent team: the lead's sessi
 **Spawn prompts.** Each worker task's spec starts with this, with the teammate's name and the task's ID swapped in:
 
 ```text
-You are the <name> teammate on team wa-chat. Read docs/WHATSAPP-PLAN.md (the Team rules, the Contracts, and
-your rows in Tasks) and docs/WHATSAPP-USE-CASES.md. You own only the files listed for <name> in the Team
+You are the <name> teammate on team wa-chat. Read docs/archive/WHATSAPP-PLAN.md (the Team rules, the Contracts, and
+your rows in Tasks) and docs/archive/WHATSAPP-USE-CASES.md. You own only the files listed for <name> in the Team
 table. Your task now is <ID>. Send the lead a plan of five lines or fewer with orchestration ask, then build
 it with its unit tests once the lead answers. Run only your own package's typecheck and unit tests. When the
 task is done, report with worker_done: what changed, the files, and the check output; the lead starts eval's
@@ -223,7 +223,7 @@ verify task.
 For eval:
 
 ```text
-You are the eval teammate on team wa-chat. Read docs/WHATSAPP-PLAN.md and docs/WHATSAPP-USE-CASES.md. You
+You are the eval teammate on team wa-chat. Read docs/archive/WHATSAPP-PLAN.md and docs/archive/WHATSAPP-USE-CASES.md. You
 write and run tests; you never edit product code. Only you run pnpm test:db and pnpm test. Your task now is
 <ID>. For EV1, write the acceptance tests so they fail for the right reason. For each V-<id>, run the full
 gate (EV3) and report pass with the evidence, or fail with the failing output and the owner, in worker_done;
@@ -238,7 +238,7 @@ the lead creates the fix task. Ask the lead before any model recording or PDF (g
 | --- | --- | --- |
 | G1 | Before kickoff | Done 16 Nov 2026: the answers above, and Orca workers in place of an agent team |
 | G2 | Before any model recording (CORR4, the PDFs in EV2) | Go, with synthetic documents only; the cost is listed first |
-| G3 | After EV5 | Go for the phone test: you do Meta's setup with `docs/WHATSAPP-SETUP.md`, put the values in `.env.local` yourself, and run `pnpm wa:link` and `pnpm wa:tunnel` |
+| G3 | After EV5 | Go for the phone test: you do Meta's setup with `docs/archive/WHATSAPP-SETUP.md`, put the values in `.env.local` yourself, and run `pnpm wa:link` and `pnpm wa:tunnel` |
 | G4 | After the phone test | The commit groups the lead proposes; the lead also writes a D-48 entry in `docs/reference/DECISIONS.md` |
 
 ## Known limits that matter here

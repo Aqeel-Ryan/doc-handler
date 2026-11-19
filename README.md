@@ -4,7 +4,6 @@ status: current
 summary: "Project overview: what MARSA does, repo layout, how to run, test and deploy it."
 known-issues:
   - "The Argus golden test (test:golden) is skipped since D-33; see docs/reference/DECISIONS"
-  - "packages/agent, packages/channels and main's chat screens are still in the tree but unwired: docs/plans/STALE-CHAT-CODE"
 aliases: ["MARSA", "Project README"]
 tags: [marsa/spec, marsa/setup]
 ---
@@ -50,7 +49,6 @@ packages/
   module-workflow/      departments, jobs, hand-off, the Sales workflow and the other departments' automation
   platform/             adapters behind the kernel ports: S3 and Google Cloud Storage, BullMQ, LLM (+ cassettes), OCR, malware scan
   module-consistency/   ingest -> extract -> verify -> reconcile -> findings; rules/ holds R1–R8 + P1 as versioned YAML
-  agent/, channels/     main's agentic chat and Telegram adapter: unwired on this branch (docs/plans/STALE-CHAT-CODE)
 deploy/                 Dockerfile (api, worker, web, migrate), cloudbuild.yaml, Cloud Run YAML generator (docs/guides/DEPLOY-GCP.md)
 services/ocr/           PaddleOCR sidecar
 tools/                  dev/ (checks, e2e, mail test module), scripts/ (seed, purge, evals), customs-lookup/

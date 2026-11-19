@@ -1,6 +1,6 @@
 ---
 type: plan
-status: stale
+status: archived
 summary: "Spec of the agentic WhatsApp chat (use cases, 8 rules, must-haves). WhatsApp is blocked on Meta's webhook approval; outlook-connector kept a smaller linked-number bot instead."
 known-issues:
   - "Describes main's chat build (packages/agent, packages/channels), which outlook-connector left unwired: see docs/plans/STALE-CHAT-CODE"
@@ -10,9 +10,9 @@ tags: [marsa/agent, marsa/spec]
 ---
 # MARSA on WhatsApp: use cases and rules
 
-> **Status (17 Nov 2026): WhatsApp is at a dead end for now.** The code is implemented and tested in the simulator, but we have no approval to set up the WhatsApp webhook, so the bot cannot receive messages from a real phone. **Telegram is working** and is the live chat channel ([[docs/TELEGRAM-SETUP]]). Nothing below can be run on a phone until the approval comes through.
+> **Status (17 Nov 2026): WhatsApp is at a dead end for now.** The code is implemented and tested in the simulator, but we have no approval to set up the WhatsApp webhook, so the bot cannot receive messages from a real phone. **Telegram is working** and is the live chat channel ([[docs/archive/TELEGRAM-SETUP]]). Nothing below can be run on a phone until the approval comes through.
 
-16 Nov 2026 · Aqeel Ryan · Repo copy of the Claude Doc [MARSA on WhatsApp: use cases and rules](https://claude.ai/artifact/H7aqfQSKsk4xkBNVUcM4xQ), for agents that read the checkout. If the two differ, ask the owner which one is right. The build plan is [[docs/WHATSAPP-PLAN]].
+16 Nov 2026 · Aqeel Ryan · Repo copy of the Claude Doc [MARSA on WhatsApp: use cases and rules](https://claude.ai/artifact/H7aqfQSKsk4xkBNVUcM4xQ), for agents that read the checkout. If the two differ, ask the owner which one is right. The build plan is [[docs/archive/WHATSAPP-PLAN]].
 
 ## Why WhatsApp
 

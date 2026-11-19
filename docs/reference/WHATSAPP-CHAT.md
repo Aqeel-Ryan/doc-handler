@@ -3,14 +3,14 @@ type: reference
 status: current
 summary: "The WhatsApp bot on outlook-connector: a person links their own number with a one-time code, then asks about shipments and jobs. Read-only, runs as that person. Setup, commands, rules, env keys."
 known-issues:
-  - "Not tried against Meta's real servers: built and tested with a fake client. Meta's webhook approval for the demo is still missing (see the dead-end notes in docs/WHATSAPP-SETUP)"
+  - "Not tried against Meta's real servers: built and tested with a fake client. Meta's webhook approval for the demo is still missing (see the dead-end notes in docs/archive/WHATSAPP-SETUP)"
   - "Text and button taps only: files, photos and voice notes sent to the bot are ignored"
 aliases: ["WhatsApp chat", "WhatsApp bot", "WhatsApp linking"]
 tags: [marsa/chat, marsa/setup]
 ---
 # WhatsApp chat: link your number, ask about your work
 
-Added in commit `eaf8f7d`, migration `0048_whatsapp`. A person links their own WhatsApp number to their MARSA account, then asks the company's WhatsApp number for the status of a shipment or job. This is the chat that **outlook-connector keeps**. `main`'s larger chat (decision cards, files from the chat, Telegram) is not wired on this branch: see [[docs/plans/STALE-CHAT-CODE]], and [[docs/reference/DECISIONS|D-50]] for why.
+Added in commit `eaf8f7d`, migration `0048_whatsapp`. A person links their own WhatsApp number to their MARSA account, then asks the company's WhatsApp number for the status of a shipment or job. This is the chat that **outlook-connector keeps**. `main`'s larger chat (decision cards, files from the chat, Telegram) was removed from this branch: see [[docs/plans/STALE-CHAT-CODE]], and [[docs/reference/DECISIONS|D-50]] for why.
 
 ## What it is, and what it is not
 
@@ -74,4 +74,4 @@ On Cloud Run the keys are secrets like the others: [[docs/guides/DEPLOY-GCP]].
 
 ## Related
 
-[[docs/WHATSAPP-USE-CASES]] and [[docs/WHATSAPP-PLAN]] describe the larger agentic chat built on `main` (cards, files from the chat, corrections), [[docs/TELEGRAM-SETUP]] its Telegram twin, and [[docs/plans/AGENT-PROTOTYPE]] the brief both came from. None of that is running on this branch.
+[[docs/archive/WHATSAPP-USE-CASES]] and [[docs/archive/WHATSAPP-PLAN]] describe the larger agentic chat built on `main` (cards, files from the chat, corrections), [[docs/archive/TELEGRAM-SETUP]] its Telegram twin, and [[docs/archive/AGENT-PROTOTYPE]] the brief both came from. None of that code exists on this branch any more.
