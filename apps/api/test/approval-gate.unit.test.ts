@@ -56,3 +56,35 @@ describe('every outbound adapter requires an approval grant', () => {
     expect(calls).toEqual([]);
   });
 });
+
+/**
+ * Chat channels. Replies to a person who just wrote, and alerts to a person's own linked chat, are 'person' sends from the Channels layer. A send to
+ * anyone else is 'external': the WhatsApp adapter demands an ApprovalGate grant for it, and the Telegram adapter refuses it outright (internal only).
+ * Nothing in production code builds an external chat send yet; to add one, change this test in the same commit so the gate is looked at.
+ */
+describe('chat channels and the approval gate', () => {
+  it('the WhatsApp adapter demands a grant for an outside party before it touches the network', () => {
+    const t = read('packages/channels/src/whatsapp.ts');
+    const send = t.slice(t.indexOf('async send('));
+    expect(send.indexOf("requireGrant(authority.grant, ['whatsapp_external'")).toBeGreaterThan(0);
+    expect(send.indexOf("requireGrant(authority.grant")).toBeLessThan(send.indexOf('this.http.request'));
+  });
+  it('the Telegram adapter refuses anyone but the person, whatever the grant', () => {
+    const t = read('packages/channels/src/telegram.ts');
+    const send = t.slice(t.indexOf('async send('));
+    expect(send.indexOf("authority.audience !== 'person'")).toBeGreaterThan(0);
+    expect(send.indexOf("authority.audience !== 'person'")).toBeLessThan(send.indexOf('this.http.request'));
+  });
+  it('no production code builds an external chat send, and only the Channels layer calls an adapter\'s send', () => {
+    const external: string[] = [];
+    const senders: string[] = [];
+    for (const f of ['packages', 'apps'].flatMap((d) => sources(path.join(root, d)))) {
+      const rel = path.relative(root, f);
+      const text = fs.readFileSync(f, 'utf8');
+      if (/audience:\s*'external'/.test(text) && rel !== 'packages/channels/src/types.ts') external.push(rel);
+      if (/\badapter\.send\(/.test(text)) senders.push(rel);
+    }
+    expect(external).toEqual([]);
+    expect(senders).toEqual(['packages/channels/src/deliver.ts']);
+  });
+});

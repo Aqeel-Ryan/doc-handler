@@ -279,3 +279,12 @@ What D-33 blocked: the golden gate ran the Argus lifecycle, but Argus is built o
 - This measures regression on clean, synthetic documents. It does not tell you how good real phone photos are; that needs real, anonymised samples run through `pnpm eval:extraction`, and D-08 still governs what may reach a model.
 - The Argus test file is deleted. `pnpm corpus:argus` still runs the lifecycle locally for a look.
 - **If the owner disagrees:** loosen `DEFAULT_TOLERANCE` in `score.ts`, or add a corpus to `MODEL_ALLOWED` once D-08 is decided for it.
+
+### D-51 — One Channels layer for chat; the agent prototype tables are dropped (Nov 2026)
+WhatsApp and Telegram share `packages/channels`: adapters do transport only, identity/tools/delivery sit above them ([[docs/guides/channels]]).
+- A chat address is bound to a person once, by a one-time code or deep link made while signed in on the web (`channel_link_token`, `person_channel`). An unbound sender gets a "link your account" reply and nothing else. The older WhatsApp-only link tables (0048) are replaced by these and left unread.
+- The bot runs only fixed, tenant-scoped tools. A model may at most choose among them, with validated arguments; it never writes SQL. Anything outside freight work gets one refusal.
+- WhatsApp: free-form inside 24 hours, templates only outside; replies beyond Meta's free tier are billable (owner's note, unverified). Telegram is internal only and refuses any outside recipient, with or without an approval.
+- `0058` dropped `agent_case`, `agent_decision`, `company_setting.agent_prototype` and `channel_message.decision_id` after row counts in every database used (all zero; the doc-handler databases are at 0025 and never had the tables). `scheduled_action` has no per-kind constraint, so nothing was narrowed.
+- **If the owner disagrees:** the rollback `0058_drop_agent_prototype.down.sql` recreates the tables empty.
+

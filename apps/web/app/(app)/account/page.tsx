@@ -5,6 +5,7 @@ import { PasswordChange, SignOutEverywhere } from '@/components/features/account
 import { ROLE_NAME } from '@/lib/roles';
 import { Card } from '@/components/ui';
 import { Whatsapp, type WhatsappStatus } from '@/components/features/account/Whatsapp';
+import { Telegram, type TelegramStatus } from '@/components/features/account/Telegram';
 import { ConfirmEmail } from '@/components/features/account/ConfirmEmail';
 import { DefaultModule } from '@/components/features/account/DefaultModule';
 import { TwoStep, type MfaState } from '@/components/features/account/TwoStep';
@@ -14,6 +15,7 @@ export default async function AccountPage() {
   const me = await getMe();
   const u = me?.user;
   const mfa = u ? await api<MfaState>('/auth/mfa').catch(() => null) : null;
+  const tg = u ? await api<TelegramStatus>('/telegram').catch(() => null) : null;
   const wa = u ? await api<WhatsappStatus>('/whatsapp').catch(() => null) : null;
   const mail = u ? await api<MailStatus>('/mail/status').catch(() => null) : null;
   return (
@@ -35,6 +37,12 @@ export default async function AccountPage() {
           <Card className="card-pad" id="mailbox">
             <h2 className="card-title" style={{ marginBlockEnd: 12 }}>Your email</h2>
             <Mailbox s={mail} />
+          </Card>
+        )}
+        {tg && (
+          <Card className="card-pad" id="telegram">
+            <h2 className="card-title" style={{ marginBlockEnd: 12 }}>Telegram</h2>
+            <Telegram s={tg} />
           </Card>
         )}
         {wa && (

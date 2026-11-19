@@ -1,0 +1,16 @@
+{
+  "name": "@marsa/channels",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": { "typecheck": "tsc -p . --noEmit" },
+  "dependencies": {
+    "@marsa/access": "workspace:^",
+    "@marsa/db": "workspace:*",
+    "@marsa/kernel": "workspace:*",
+    "@marsa/module-consistency": "workspace:*",
+    "@marsa/module-workflow": "workspace:*",
+    "zod": "3.24.1"
+  }
+}

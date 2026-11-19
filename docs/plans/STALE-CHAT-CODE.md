@@ -3,7 +3,6 @@ type: plan
 status: current
 summary: "Main's WhatsApp/Telegram chat code was deleted on 19 Nov 2026. What is left: migrations that cannot be edited, and shared files to check."
 known-issues:
-  - "Migrations 0032_agent_cases to 0036_channel_cleared still create tables nothing uses; dropping them is a destructive migration that needs the owner's yes"
   - "Shared files (GenerateRequest in packages/kernel/src/ports.ts and packages/platform/src/llm/, packages/mail/src/replies.ts, the comment in apps/api/src/schemas.ts, .gitignore entries) not yet checked for chat-only code"
   - "fixtures/llm-cassettes entries used only by the deleted agent tests are still there"
 aliases: ["Stale chat code", "Chat cleanup"]
@@ -19,6 +18,6 @@ What outlook-connector keeps: `apps/api/src/modules/whatsapp/*`, `packages/acces
 
 ## Left to do
 
-- [ ] **Migrations** `0032_agent_cases`, `0033_person_channels`, `0034_chat_intake`, `0035_telegram_channel`, `0036_channel_cleared` (and rollbacks). Applied migrations are never edited ([[docs/reference/MIGRATIONS-RULE]]). Either leave them, or add a new migration that drops the unused tables once you say yes. `person_channel` and `channel_registry` may be reused by the Phase 2 Channels layer, so decide that first.
+- [x] **Migrations** (done 19 Nov 2026, row counts checked first: all zero) `0032_agent_cases`, `0033_person_channels`, `0034_chat_intake`, `0035_telegram_channel`, `0036_channel_cleared` (and rollbacks). Applied migrations are never edited ([[docs/reference/MIGRATIONS-RULE]]). Migration `0058_drop_agent_prototype` dropped `agent_case`, `agent_decision` and `company_setting.agent_prototype` (and `channel_message.decision_id`, which pointed at them). `person_channel`, `channel_registry`, `channel_link_token`, `channel_message` and `chat_intake` are the Channels layer's ([[docs/guides/channels]]). `whatsapp_link`, `whatsapp_link_code` and `whatsapp_seen` (0048) are no longer read; dropping them needs a yes.
 - [ ] **Shared files** main edited for the chat (listed in `known-issues`): check each for chat-only code.
 - [ ] **Cassettes** under `fixtures/llm-cassettes/` that only the deleted agent tests used (check each; the extraction tests share the folder).

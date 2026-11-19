@@ -1,0 +1,48 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import pg from 'pg';
+import { afterAll, beforeAll, expect, it } from 'vitest';
+import { loadEnv } from '../src/env.ts';
+import { migrate } from '../src/migrate.ts';
+
+loadEnv();
+const dir = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const read = (f: string) => fs.readFileSync(path.join(dir, f), 'utf8');
+let c: pg.Client;
+beforeAll(async () => { await migrate(); c = new pg.Client({ connectionString: process.env.DATABASE_OWNER_URL }); await c.connect(); });
+afterAll(async () => { await c.end(); });
+
+const exists = async (t: string) => !!(await c.query(`SELECT 1 FROM pg_tables WHERE schemaname = 'public' AND tablename = $1`, [t])).rows[0];
+const hasCol = async (t: string, col: string) => !!(await c.query(`SELECT 1 FROM information_schema.columns WHERE table_name = $1 AND column_name = $2`, [t, col])).rows[0];
+
+it('0058, 0059 and 0060 roll back and apply again, in a transaction that is never committed', async () => {
+  await c.query('BEGIN');
+  try {
+    await c.query(read('rollback/0060_channel_grants.down.sql'));
+    await c.query(read('rollback/0059_channels.down.sql'));
+    await c.query(read('rollback/0058_drop_agent_prototype.down.sql'));
+    // back to the state before: the agent tables exist, empty, and the channel pieces are gone
+    expect(await exists('agent_case')).toBe(true);
+    expect(await exists('agent_decision')).toBe(true);
+    expect(await exists('channel_seen')).toBe(false);
+    expect(await hasCol('channel_message', 'decision_id')).toBe(true);
+    expect(await hasCol('channel_message', 'shipment_id')).toBe(false);
+    expect(await hasCol('company_setting', 'agent_prototype')).toBe(true);
+    expect(Number((await c.query(`SELECT count(*) AS n FROM agent_decision`)).rows[0].n)).toBe(0);
+    // and forward again
+    await c.query(read('migrations/0058_drop_agent_prototype.sql'));
+    await c.query(read('migrations/0059_channels.sql'));
+    await c.query(read('migrations/0060_channel_grants.sql'));
+    expect(await exists('agent_case')).toBe(false);
+    expect(await exists('agent_decision')).toBe(false);
+    expect(await exists('channel_seen')).toBe(true);
+    expect(await hasCol('channel_message', 'decision_id')).toBe(false);
+    expect(await hasCol('channel_message', 'shipment_id')).toBe(true);
+    expect(await hasCol('company_setting', 'agent_prototype')).toBe(false);
+  } finally { await c.query('ROLLBACK'); }
+  expect(await exists('agent_case')).toBe(false); // the real database is untouched
+});
+
+it('the kept tables are all still there', async () => {
+  for (const t of ['person_channel', 'channel_registry', 'channel_link_token', 'channel_message', 'chat_intake', 'channel_seen']) expect(await exists(t), t).toBe(true);
+});

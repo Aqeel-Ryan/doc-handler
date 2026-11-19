@@ -15,6 +15,8 @@ Nothing here is faked. Each item says what runs today without it. Added to as th
 | **Exchange Online application access policy** | Lets MARSA's Microsoft app read only the named shared mailboxes (shared mailboxes are ON for pilots) | Mailboxes connect per person today | The customer's Microsoft 365 admin. Steps to be written in [[docs/guides/MICROSOFT-SETUP]] with the shared-mailbox work |
 | **Tracking data source** | Container and vessel movements | Manual dates, email-status parsing (planned) and AISstream positions. Vendor deferred until a pilot ([[docs/records/TRACKING-OPTIONS]]) | The owner, per pilot |
 | **Private GCS bucket in `me-central1` for the tariff database, test corpora and sample PDFs** | A fresh clone needs them to pass tests | Copied by hand from a teammate | The owner creates the bucket and grants read to the developers |
+| **Telegram bot** (`TELEGRAM_BOT_TOKEN`) | The internal team channel | Telegram is off, with a log line | The owner, from @BotFather (free) |
+| **A WhatsApp message template** (`WA_TEMPLATE_NAME`) | Anything MARSA starts itself, or a reply after 24 hours, can only be a pre-approved template. Billable by Meta beyond its free tier | Nothing is sent outside the window | The owner, in WhatsApp Manager, after business verification |
 | **Meta business verification** | WhatsApp cannot receive real messages without it | The simulator | The owner |
 
 Later phases will add: port community system access (Hamad Port), CargoWise eAdaptor test environment, customs-system access, sanctions list sources, payment provider.

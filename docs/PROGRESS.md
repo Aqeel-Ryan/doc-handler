@@ -34,6 +34,10 @@ Phase plan and audit: [[docs/records/ARCHITECTURE-AUDIT]]. Updated at the end of
 
 Design: [[docs/plans/PHASE-2-DESIGN]]. 1. Real-scan intake — **done and run end to end** (`pnpm real:intake | real:check | real:eval`; lossless removal of photo location, redaction checklist, answer-key format, OCR-only scoring on the local sidecar, privacy guard tests). Tried on made-up files (a skewed scan and a photo with fake GPS and a rotation flag): location removed, rotation kept, both read 100% by the local OCR. 2. Channels layer, 3. Telegram internal, 4. scan pre-processing, 5. evidence boxes, 6. review UI — **designed, not built**. Waiting on you: the 0032–0036 table decision (one proposed drop migration, not run), a Telegram bot token, and your ~50 real scans.
 
+### Phase 2, step 2: Channels layer (done 19 Nov 2026)
+
+[[docs/guides/channels]], D-51. Migrations 0058 (drop of the agent prototype tables, after row counts: all zero everywhere), 0059 (channels), 0060 (grants). `packages/channels`: Telegram and WhatsApp adapters (transport only), identity binding, fixed tools, 24-hour rule and template path, files held then filed, polling worker (`apps/worker/src/telegram-poll.ts`), Account cards. Not built: Telegram alerts/digest/approve-by-two-taps, customer WhatsApp sends, template screen. The old WhatsApp-only tables (0048) are unread and kept; dropping them needs a yes.
+
 ## Phase 1 follow-ups (done 19 Nov 2026)
 
 - **Tests isolated:** db/unit tests read only `.env.test` (or the committed `.env.test.example`), never `.env` (`loadEnv` under vitest). `pnpm test:unit` + `pnpm test:db`: **1891 pass, 0 fail**; eslint 0 errors; typecheck and boundaries clean.

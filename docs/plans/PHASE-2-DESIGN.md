@@ -10,8 +10,8 @@ tags: [marsa/plan]
 Order of work. Each step ships with tests and a line in [[docs/PROGRESS]].
 
 1. **Real-scan corpus intake: built.** `pnpm real:intake | real:check | real:eval`, folder layout, answer-key format and redaction checklist in [[docs/guides/real-scan-intake]]. Measures OCR only; no model ever touches these files. First use: your ~50 scans and phone photos give the baseline every later step is judged against.
-2. **Channels layer** on a new `packages/channels` (below).
-3. **Telegram as an internal-only channel**, through the ApprovalGate.
+2. **Channels layer** on a new `packages/channels`: **built** ([[docs/guides/channels]]); the table decision below was carried out as 0058.
+3. **Telegram as an internal-only channel**: adapter, linking, polling and the freight tools **built**; alerts, digest and approve-by-two-taps **not yet**.
 4. **Scan pre-processing**, measured against the real corpus.
 5. **Evidence boxes**: every extracted value carries where it was read.
 6. **Review UI**: the document beside its values, with the box highlighted.

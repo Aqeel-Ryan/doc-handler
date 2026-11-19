@@ -3,6 +3,7 @@ import { loadEnv } from '@marsa/db/env';
 import { createDeps, handleJob, markExtractionFailed, purgeDeletedDueEverywhere, requeueWaitingDocuments, type Job } from '@marsa/module-consistency';
 import { BullJobQueue, jsonReaderFromEnv, quoteReaderFromEnv, QUEUE_NAMES, redisConnection } from '@marsa/platform';
 import { googleConfig, mailKey, microsoftConfig, syncAllMailboxes } from '@marsa/mail';
+import { startTelegramPolling } from './telegram-poll.ts';
 import { accountsEverywhere, compareDueEverywhere, customsEverywhere, escalateLateEverywhere, mailHooks, operationsEverywhere, transportEverywhere } from './sales.ts';
 
 
@@ -98,7 +99,10 @@ const salesTimer = setInterval(async () => {
 }, salesEvery);
 console.log(`sales automation: reading mail with ${salesReader ? salesReader.id : 'rules (no live model)'}, partner quotes with ${quoteReader ? `${quoteReader.id} (the rules check it)` : 'rules'}; comparing due jobs every ${salesEvery / 1000}s`);
 
+const telegram = startTelegramPolling(deps);
+
 const shutdown = async () => {
+  await telegram?.stop();
   clearInterval(salesTimer);
   if (mailTimer) clearInterval(mailTimer);
   if (sweepTimer) clearInterval(sweepTimer);
