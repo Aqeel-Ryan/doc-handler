@@ -11,7 +11,7 @@ const ADDR = /([A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,})/i;
 
 export function parseForward(body: string): Forwarded | null {
   const lines = body.split(/\r?\n/);
-  let sep = lines.findIndex((l) => SEPARATOR.some((re) => re.test(l)));
+  const sep = lines.findIndex((l) => SEPARATOR.some((re) => re.test(l)));
   // Outlook and some phones put the header block straight under a line or two of the forwarder's own words.
   let head = lines.findIndex((l, i) => HEAD.test(l) && lines.slice(i + 1, i + 5).filter((x) => FOLLOW.test(x)).length >= 2);
   if (sep < 0 && head < 0) return null;

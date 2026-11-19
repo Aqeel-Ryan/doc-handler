@@ -932,7 +932,7 @@ describe('NO MAIL IS DROPPED: every inbound mail ends as handled, a job, a perso
       ['a status question on a job', mail({ subject: `${ref} status`, body: `Where is my cargo ${ref}?`, from: 'matrix@base.example' }), ['handled']],
       ['a forward from our own staff that could not be verified', { ...mail({ subject: 'Fwd: enquiry', body: `---------- Forwarded message ---------\nFrom: real@x.example\nSubject: enquiry\n\n${ENQ('forged')}`, from: staff, to: [mailbox.address] }), senderUnverified: true, senderNote: 'spf=fail' }, ['person']],
     ];
-    for (const [name, m] of cases) await inbound(m);
+    for (const [, m] of cases) await inbound(m);
     for (const [name, m, want] of cases) {
       const rows = await ledger(m);
       expect(rows, `${name}: no ledger row: the mail ended in none`).toHaveLength(1);

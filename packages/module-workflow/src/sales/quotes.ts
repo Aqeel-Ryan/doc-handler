@@ -1,4 +1,3 @@
-import { z } from 'zod';
 import type { JsonReader } from './ports.ts';
 import { parseAmount, parseLooseDate, round2 } from './text.ts';
 import { readCharges, revenueTons, saidBasis, withoutListMarkers, type QuoteExtras } from './quote-charges.ts';

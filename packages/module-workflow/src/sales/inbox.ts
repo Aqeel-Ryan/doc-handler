@@ -14,9 +14,9 @@ import { parseForward } from './forward.ts';
 import { closeTriage, createTriage, loadOpenTriage, mightBeEnquiry, noiseReason } from './triage.ts';
 import { pauseForCancellation } from './pause.ts';
 import { isHaulageFollowup, recordIncomingPartnerReply, storeReplyAttachments, type AttachmentSink } from './partner-replies.ts';
-import { createLateRequest, excerptOf, looksLikeLateChange, noteCarrierReply } from './late-routing.ts';
+import { createLateRequest, looksLikeLateChange, noteCarrierReply } from './late-routing.ts';
 import { pendingAmendment } from './amendment-types.ts';
-import { AUTOMATION, closeSourcing, recordPartnerReply, startSourcing } from './sourcing.ts';
+import { AUTOMATION, closeSourcing, recordPartnerReply } from './sourcing.ts';
 
 /**
  * What to do with a mail that has just arrived in a connected mailbox, for the Sales flow:
@@ -590,7 +590,7 @@ async function handleReply(
     }
     // A partner often sends the rate as a sheet: read the attachment too, for the container type we asked about.
     const attachments = await mail.attachmentsText?.().catch(() => '') ?? '';
-    const { read, by } = await readPartnerQuote({ subject: mail.subject, body: mail.body, attachments }, { reader: ctx.quoteReader ?? ctx.reader, today: ctx.now, hint: { purpose: haulage ? 'haulage' : 'freight', container_type: haulage ? null : job.container_type, mode: haulage ? null : job.mode, volume_cbm: haulage || job.volume_cbm == null ? null : Number(job.volume_cbm), weight_kg: haulage || job.weight_kg == null ? null : Number(job.weight_kg), incoterm: job.incoterm } });
+    const { read } = await readPartnerQuote({ subject: mail.subject, body: mail.body, attachments }, { reader: ctx.quoteReader ?? ctx.reader, today: ctx.now, hint: { purpose: haulage ? 'haulage' : 'freight', container_type: haulage ? null : job.container_type, mode: haulage ? null : job.mode, volume_cbm: haulage || job.volume_cbm == null ? null : Number(job.volume_cbm), weight_kg: haulage || job.weight_kg == null ? null : Number(job.weight_kg), incoterm: job.incoterm } });
     if (!read) {
       await addEvent(tx, job.id, { department: dept, kind: 'sourcing.reply_unread', actor: AUTOMATION.label, summary: `${msg.partner_name} replied, but no price could be read from it. Open it under “Received quotes” to read it, enter the price by hand, or reply to them.` });
       await tx.query(`UPDATE job_message SET replied_at = coalesce(replied_at, $2), reply_message_id_hash = coalesce(reply_message_id_hash, $3) WHERE id = $1`, [msg.id, ctx.now, mailHash]);
