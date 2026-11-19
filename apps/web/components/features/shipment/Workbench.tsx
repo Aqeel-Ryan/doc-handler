@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { DOC_LABEL } from '@/lib/format';
-import type { Dict } from '@/lib/i18n';
+import { fill, type Dict } from '@/lib/i18n';
 import type { ReviewItemData } from '@/lib/types';
 import { itemHref, scopeQuery, type Walk } from '@/lib/walk';
 import { withMsg } from '@/lib/flash';
@@ -372,6 +372,7 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
     const empty = f.notOnDocument ? <span className="muted">Not on document</span> : reading ? <span className="muted">Being read…</span> : data.catalogue?.read === false ? <span className="muted">Not read: type it in</span> : <span className="muted">Not on document</span>;
     return (
       <div
+        data-testid="field-row" data-path={f.path}
         data-not-found={notFound(f) || undefined}
         ref={(el) => { rows.current[i] = el; }}
         tabIndex={isAttn && !compact ? 0 : -1}
@@ -496,13 +497,13 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
         <div className="workbench-side">
           {aside}
           {cur && !detail && (
-            <div className="notice info small evidence" role="note" style={{ margin: '0 0 12px' }}>
-              <b>Where this was read.</b>{' '}
-              {cur.page ? `Page ${cur.page}.` : 'No place on the page was recorded.'}{' '}
-              {cur.snippet ? <span className="mono">{cur.snippet}</span> : cur.id ? <span className="muted">No surrounding text was kept for this value.</span> : null}
+            <div className="notice info small evidence" role="note" data-testid="evidence" data-path={cur.path} style={{ margin: '0 0 12px' }}>
+              <b>{d.ev_where}</b>{' '}
+              {cur.page ? fill(d.ev_page, { n: cur.page }) : d.ev_no_place}{' '}
+              {cur.snippet ? <span className="mono" dir="auto" data-testid="evidence-snippet">{cur.snippet}</span> : cur.id ? <span className="muted">{d.ev_no_text}</span> : null}
               <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginBlockStart: 6, minBlockSize: 32 }}>
                 <input type="checkbox" checked={showBoxes} onChange={(e) => setShowBoxes(e.target.checked)} style={{ inlineSize: 18, blockSize: 18 }} />
-                Draw a box around everything MARSA read on this page
+                {d.ev_boxes}
               </label>
             </div>
           )}

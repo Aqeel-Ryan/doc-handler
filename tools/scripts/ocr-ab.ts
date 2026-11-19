@@ -54,6 +54,7 @@ const png = (data: Buffer, w: number, h: number) => sharp(data, { raw: { width: 
 const HARD: Array<[string, (b: Uint8Array) => Promise<Uint8Array>]> = [
   ['tilt 8°', async (b) => new Uint8Array(await sharp(b).rotate(8, { background: '#ffffff' }).png().toBuffer())],
   ['shadow', async (b) => { const { data, w, h } = await grey(b); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) data[y * w + x] = Math.round(data[y * w + x]! * (1 - 0.65 * ((x / w + y / h) / 2))); return png(data, w, h); }],
+  ['moderate speckle', async (b) => { const { data, w, h } = await grey(b); for (let i = 0; i < data.length; i++) data[i] = Math.max(0, Math.min(255, Math.round(data[i]! + gauss() * 20))); return png(data, w, h); }],
   ['heavy speckle', async (b) => { const { data, w, h } = await grey(b); for (let i = 0; i < data.length; i++) data[i] = Math.max(0, Math.min(255, Math.round(data[i]! + gauss() * 45))); return png(data, w, h); }],
   ['low contrast', async (b) => new Uint8Array(await sharp(b).grayscale().linear(0.3, 100).blur(1.2).png().toBuffer())],
   ['tilt+shadow+speckle', async (b) => {

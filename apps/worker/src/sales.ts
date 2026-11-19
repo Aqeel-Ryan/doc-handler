@@ -4,7 +4,7 @@ import { attachmentsToText } from '@marsa/platform';
 import { replyDetector, trustedAuthentication, type MailboxRow, type ParsedMail, type SyncHooks } from '@marsa/mail';
 import { queries, type Deps } from '@marsa/module-consistency';
 import { lookupTariffLine } from '@marsa/module-requirements';
-import { compareDueJobs, escalateLateRequests, accountsTick, customsTick, handleInboundMail, operationsTick, tariffInfoOf, transportTick, type JsonReader } from '@marsa/module-workflow';
+import { compareDueJobs, escalateLateRequests, accountsTick, customsTick, handleInboundMail, operationsTick, tariffInfoOf, transportTick, type inbox, type JsonReader } from '@marsa/module-workflow';
 
 /**
  * The Sales automation in the worker. Two things, neither of which can send a message:
@@ -27,7 +27,7 @@ export function senderCheck(mail: Pick<ParsedMail, 'from' | 'replyTo' | 'authent
 }
 
 /** Mail hooks: reply detection for findings (as before), then the Sales flow. A failure in Sales never stops mail from being read. */
-export function mailHooks(deps: Deps, reader: JsonReader | null, log: (m: string) => void = console.log, quoteReader: JsonReader | null = null): SyncHooks {
+export function mailHooks(deps: Deps, reader: JsonReader | null, log: (m: string) => void = console.log, quoteReader: JsonReader | null = null, sorter: inbox.MailSorter | null = null): SyncHooks {
   const replies = replyDetector(deps);
   return {
     async beforeIngest(tenantId: string, mb: MailboxRow, mail: ParsedMail, threadId: string | null, providerId: string | null = null) {
@@ -41,7 +41,7 @@ export function mailHooks(deps: Deps, reader: JsonReader | null, log: (m: string
           attachmentFiles: () => mail.attachments.filter((a) => !a.inline).map((a) => ({ filename: a.filename, mimeType: a.mimeType, bytes: a.bytes })),
           ...senderCheck(mail, mb.provider),
           origin: { mailboxId: mb.id, providerId },
-        }, { reader, quoteReader, now: deps.now(), mailbox: { address: mb.address, userId: mb.user_id }, files: { store: deps.store, scanner: deps.scanner } });
+        }, { reader, quoteReader, now: deps.now(), mailbox: { address: mb.address, userId: mb.user_id }, files: { store: deps.store, scanner: deps.scanner }, sorter });
         if (out.kind === 'enquiry') log(`[sales] enquiry -> ${out.reference}: ${out.drafted} rate request(s) drafted${out.asked ? ', questions drafted for the customer' : ''}${out.note ? ` (${out.note})` : ''}`);
         else if (out.kind === 'linked') log(`[sales] mail linked to job ${out.jobId}: ${out.as} (${out.detail})`);
         else if (out.kind === 'triage') log(`[sales] mail put in front of a person: ${out.why}`);

@@ -2,3 +2,4 @@ packages:
   - "apps/*"
   - "packages/*"
   - "tools/scripts"
+  - "e2e"

@@ -1,0 +1,54 @@
+// Seeds the end-to-end database (marsa_e2e): one company with every module, an Owner, three team members in a team called "Sales desk", and the
+// Inbox items each journey uses (one set per language project, so the English and Arabic runs never touch the same item). Writes e2e/.state.json.
+import { randomUUID } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createUser } from '@marsa/access';
+import { createPool, withTenant } from '@marsa/db';
+import { seedReferenceTables, seedTenant } from '../tools/scripts/seed.ts';
+
+export const PASSWORD = 'correct horse battery';
+const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+
+const JOURNEYS = ['take', 'handPerson', 'handTeam', 'handBack', 'closeHandled', 'closeNotShipment', 'closeDuplicate', 'closeNotMarsa'] as const;
+const SUBJECTS = {
+  en: { take: 'Quote for 2x40HC steel coils', handPerson: 'Where is container MSKU1234565?', handTeam: 'Booking request Jebel Ali to Hamad', handBack: 'Pre-alert for MRS-4471', closeHandled: 'Documents for MRS-4448', closeNotShipment: 'Our newsletter this month', closeDuplicate: 'Rates please (sent twice)', closeNotMarsa: 'Can you advise on customs duty for a gift?' },
+  ar: { take: 'طلب عرض سعر لشحن حاويتين', handPerson: 'أين الحاوية MSKU1234565؟', handTeam: 'طلب حجز من جبل علي إلى حمد', handBack: 'إشعار مسبق للشحنة MRS-4471', closeHandled: 'مستندات الشحنة MRS-4448', closeNotShipment: 'نشرتنا الشهرية', closeDuplicate: 'نرجو الأسعار (أُرسلت مرتين)', closeNotMarsa: 'هل يمكنكم إفادتنا عن الرسوم الجمركية لهدية؟' },
+} as const;
+
+async function main() {
+  const db = createPool();
+  await seedReferenceTables();
+  const tenantId = randomUUID();
+  await seedTenant(db, tenantId, 'E2E Freight');
+  const tx = <T>(fn: Parameters<typeof withTenant<T>>[2]) => withTenant(db, tenantId, fn);
+  const teamId = await tx(async (t) => (await t.query(`INSERT INTO company_department (tenant_id, name, functions, position) VALUES (app_current_tenant(), 'Sales desk', ARRAY['sales'], 0) RETURNING id`)).rows[0].id as string);
+  const mk = async (name: string, role: 'owner' | 'staff') => {
+    const email = `${name.toLowerCase()}@e2e.test`;
+    const id = await tx((t) => createUser(t, { email, displayName: name, role, password: PASSWORD, verified: true, ...(role === 'staff' ? { departmentId: teamId } : {}) }, 'e2e'));
+    await tx((t) => t.query(`UPDATE app_user SET verification_required = false WHERE id = $1`, [id]));
+    return { id, email, name };
+  };
+  const owner = await mk('Owner', 'owner');
+  const kim = await mk('Kim', 'staff'), lee = await mk('Lee', 'staff'), sam = await mk('Sam', 'staff');
+  const items: Record<string, Record<string, string>> = { en: {}, ar: {} };
+  await tx(async (t) => {
+    for (const lang of ['en', 'ar'] as const) {
+      for (const j of JOURNEYS) {
+        // The hand-back journey starts with Kim, who was handed it by the Owner; the take journey starts with Kim (the Owner takes it from her); the rest start with the Owner.
+        const own = j === 'handBack' || j === 'take' ? kim.id : owner.id;
+        const r = await t.query(
+          `INSERT INTO inbound_triage (tenant_id, kind, mail_hash, reason, subject, from_addr, assignee_user_id, handed_from_user_id, intent, priority, owner_set_at)
+           VALUES (app_current_tenant(), 'unreadable', $1, 'e2e', $2, $3, $4, $5, $6, 'normal', now()) RETURNING id`,
+          [randomUUID().replace(/-/g, '') + randomUUID().replace(/-/g, '').slice(0, 32), SUBJECTS[lang][j], `customer.${lang}@client.example`, own, j === 'handBack' ? owner.id : null,
+            { take: 'rate_request', handPerson: 'status_enquiry', handTeam: 'booking_request', handBack: 'pre_alert', closeHandled: 'document_delivery', closeNotShipment: 'not_shipment', closeDuplicate: 'rate_request', closeNotMarsa: 'status_enquiry' }[j]]);
+        items[lang]![j] = r.rows[0].id as string;
+        await t.query(`INSERT INTO inbox_item_event (tenant_id, item_id, kind, by_actor) VALUES (app_current_tenant(), $1, 'created', 'system:e2e')`, [r.rows[0].id]);
+      }
+    }
+  });
+  fs.writeFileSync(path.join(root, 'e2e/.state.json'), JSON.stringify({ password: PASSWORD, tenantId, teamId, users: { owner, kim, lee, sam }, items, subjects: SUBJECTS }, null, 2));
+  await db.end();
+  console.log('e2e seeded');
+}
+main().catch((e) => { console.error(e); process.exit(1); });

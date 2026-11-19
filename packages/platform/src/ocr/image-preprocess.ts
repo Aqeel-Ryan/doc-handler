@@ -136,14 +136,39 @@ export async function flattenIllumination(input: Uint8Array): Promise<Uint8Array
   return new Uint8Array(await sharp(out, { raw: { width: info.width, height: info.height, channels: 1 } }).normalise().png().toBuffer());
 }
 
-/** Pages measuring above this (mean absolute difference from a 3x3 median, in grey levels) are speckled enough to smooth. A first guess, NOT calibrated on real scans: on the synthetic pages it separated clean from speckled ones (docs/records/OCR-PREPROCESS-AB.md); recalibrate on real photos before relying on 'auto'. */
-export const NOISY_ABOVE = 2.5;
+/**
+ * Pages measuring above this get the 'auto' smoothing. Calibrated on the synthetic pages by `pnpm ocr:calibrate` (docs/records/OCR-NOISE-CALIBRATION.md):
+ * it sits above the noisiest page that needs no smoothing and below the quietest page that needs it (light speckle is read fully without smoothing; heavy speckle is not). NOT calibrated on real scans: the real-scan
+ * evaluation can move it (docs/END-CHECKLIST.md, section F2).
+ */
+export const NOISY_ABOVE = 4.5;
 
-/** How speckled a page is: the mean absolute difference between it and its 3x3 median. Clean text pages score low; scanner or sensor noise scores high. */
+/**
+ * How speckled a page is, as an estimate of the noise on its blank paper, in grey levels. The page is cut into 16 px blocks; each block gets a
+ * Laplacian noise estimate (Immerkaer: insensitive to edges and gradients), and the quietest quarter of the blocks is averaged. Text does not
+ * count (blocks full of letters are loud and are left out), a shadow does not count (a gradient has no Laplacian), speckle does. A clean page scores near 0.
+ */
 export async function noiseLevel(input: Uint8Array): Promise<number> {
   const g = await sharp(input).grayscale().resize({ width: 1200, height: 1200, fit: 'inside' }).raw().toBuffer({ resolveWithObject: true });
-  const m = await sharp(g.data, { raw: { width: g.info.width, height: g.info.height, channels: 1 } }).median(3).raw().toBuffer();
-  let sum = 0;
-  for (let i = 0; i < g.data.length; i++) sum += Math.abs(g.data[i]! - m[i]!);
-  return sum / g.data.length;
+  const { width: W, height: H } = g.info;
+  const d = g.data;
+  const B = 16;
+  const sigmas: number[] = [];
+  for (let by = 0; by + B <= H; by += B) {
+    for (let bx = 0; bx + B <= W; bx += B) {
+      let sum = 0;
+      for (let y = by + 1; y < by + B - 1; y++) {
+        for (let x = bx + 1; x < bx + B - 1; x++) {
+          const i = y * W + x;
+          const lap = 4 * d[i]! - 2 * (d[i - 1]! + d[i + 1]! + d[i - W]! + d[i + W]!) + d[i - W - 1]! + d[i - W + 1]! + d[i + W - 1]! + d[i + W + 1]!;
+          sum += Math.abs(lap);
+        }
+      }
+      sigmas.push((sum * Math.sqrt(Math.PI / 2)) / (6 * (B - 2) * (B - 2)));
+    }
+  }
+  if (!sigmas.length) return 0;
+  sigmas.sort((a, b) => a - b);
+  const q = sigmas.slice(0, Math.max(1, Math.floor(sigmas.length / 4)));
+  return q.reduce((a, b) => a + b, 0) / q.length;
 }

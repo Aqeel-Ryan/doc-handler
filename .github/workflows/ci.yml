@@ -54,3 +54,54 @@ jobs:
       - name: Web build
         run: pnpm --filter @marsa/web build
         env: { NEXT_TELEMETRY_DISABLED: '1' }
+
+  # Browser journeys (Playwright) in English and Arabic (right to left), against a real stack: Postgres, Redis, MinIO, the API, the worker and the built web app.
+  # Documents are read from recorded model answers (LLM_MODE=cassette): no model is called, no OCR service is needed (PDFs carry their text).
+  e2e:
+    runs-on: ubuntu-latest
+    needs: check
+    services:
+      postgres:
+        image: postgres:16.6
+        env: { POSTGRES_USER: postgres, POSTGRES_PASSWORD: postgres, POSTGRES_DB: marsa }
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d marsa" --health-interval 2s --health-retries 30
+      redis:
+        image: redis:7.4.1
+        ports: ['6379:6379']
+    env:
+      LLM_MODE: cassette
+      PGPASSWORD: postgres
+      CI: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 9.15.0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - name: Database roles
+        run: psql -h localhost -U postgres -d marsa -v ON_ERROR_STOP=1 -f packages/db/bootstrap/roles.sql
+      - name: Object store (MinIO, as docker-compose runs it; the app creates the bucket)
+        run: |
+          docker run -d --name minio -p 4566:9000 -e MINIO_ROOT_USER=marsa-dev -e MINIO_ROOT_PASSWORD=marsa-dev-secret bitnamilegacy/minio:2025.7.23-debian-12-r5
+          for i in $(seq 1 30); do curl -sf http://localhost:4566/minio/health/live && break; sleep 2; done
+      - name: Browser
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Web build
+        run: pnpm --filter @marsa/web build
+        env: { NEXT_TELEMETRY_DISABLED: '1' }
+      - name: End-to-end journeys (English and Arabic)
+        run: pnpm e2e
+        env: { E2E_SKIP_BUILD: '1' }
+      - name: Keep the screenshots, traces and server logs when something fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-results
+          path: |
+            e2e/.results
+            e2e/.report
+            e2e/.logs
+          retention-days: 7

@@ -49,3 +49,10 @@ __pycache__/
 .obsidian/themes/
 .trash/
 .env.test
+
+# end-to-end run output
+e2e/.logs/
+e2e/.results/
+e2e/.report/
+e2e/.state.json
+e2e/.auth/

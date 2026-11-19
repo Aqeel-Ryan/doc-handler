@@ -1,0 +1,383 @@
+{
+  "model": "cassette:claude-haiku-5-5",
+  "rows": [
+    {
+      "id": "pa1",
+      "expected": "pre_alert",
+      "rules": "pre_alert",
+      "ai": "pre_alert",
+      "expectedPriority": "normal",
+      "rulesPriority": "normal",
+      "aiPriority": "normal"
+    },
+    {
+      "id": "pa2",
+      "expected": "pre_alert",
+      "rules": "pre_alert",
+      "ai": "pre_alert",
+      "expectedPriority": "normal",
+      "rulesPriority": "normal",
+      "aiPriority": "normal"
+    },
+    {
+      "id": "pa3",
+      "expected": "pre_alert",
+      "rules": "pre_alert",
+      "ai": "pre_alert",
+      "expectedPriority": "normal",
+      "rulesPriority": "normal",
+      "aiPriority": "normal"
+    },
+    {
+      "id": "pa4",
+      "expected": "pre_alert",
+      "rules": "pre_alert",
+      "ai": "pre_alert",
+      "expectedPriority": "normal",
+      "rulesPriority": "normal",
+      "aiPriority": "normal"
+    },
+    {
+      "id": "bc1",
+      "expected": "booking_confirmation",
+      "rules": "booking_confirmation",
+      "ai": "booking_confirmation",
+      "expectedPriority": "normal",
+      "rulesPriority": "normal",
+      "aiPriority": "low"
+    },
+    {
+      "id": "bc2",
+      "expected": "booking_confirmation",
+      "rules": "booking_confirmation",
+      "ai": "booking_confirmation",
+      "expectedPriority": "normal",
+      "rulesPriority": "normal",
+      "aiPriority": "normal"
+    },
+    {
+      "id": "bc3",
+      "expected": "booking_confirmation",
+      "rules": "booking_confirmation",
+      "ai": "booking_confirmation",
+      "expectedPriority": "normal",
+      "rulesPriority": "normal",
+      "aiPriority": "low"
+    },
+    {
+      "id": "bc4",
+      "expected": "booking_confirmation",
+      "rules": "booking_confirmation",
+      "ai": "booking_confirmation",
+      "expectedPriority": "normal",
+      "rulesPriority": "normal",
+      "aiPriority": "normal"
+    },
+    {
+      "id": "bl1",
+      "expected": "bl_instruction",
+      "rules": "bl_instruction",
+      "ai": "bl_instruction",
+      "expectedPriority": "normal",
+      "rulesPriority": "normal",
+      "aiPriority": "normal"
+    },
+    {
+      "id": "bl2",
+      "expected": "bl_instruction",
+      "rules": "bl_instruction",
+      "ai": "bl_instruction",
+      "expectedPriority": "normal",
+      "rulesPriority": "normal",
+      "aiPriority": "normal"
+    },
+    {
+      "id": "bl3",
+      "expected": "bl_instruction",
+      "rules": "bl_instruction",
+      "ai": "bl_instruction",
+      "expectedPriority": "normal",
+      "rulesPriority": "normal",
+      "aiPriority": "normal"
+    },
+    {
+      "id": "bl4",
+      "expected": "bl_instruction",
+      "rules": "bl_instruction",
+      "ai": "bl_instruction",
+      "expectedPriority": "normal",
+      "rulesPriority": "normal",
+      "aiPriority": "normal"
+    },
+    {
+      "id": "br1",
+      "expected": "booking_request",
+      "rules": "booking_request",
+      "ai": "booking_request",
+      "expectedPriority": "normal",
+      "rulesPriority": "normal",
+      "aiPriority": "normal"
+    },
+    {
+      "id": "br2",
+      "expected": "booking_request",
+      "rules": "booking_request",
+      "ai": "booking_request",
+      "expectedPriority": "normal",
+      "rulesPriority": "normal",
+      "aiPriority": "normal"
+    },
+    {
+      "id": "br3",
+      "expected": "booking_request",
+      "rules": "booking_request",
+      "ai": "booking_request",
+      "expectedPriority": "normal",
+      "rulesPriority": "normal",
+      "aiPriority": "normal"
+    },
+    {
+      "id": "br4",
+      "expected": "booking_request",
+      "rules": "booking_request",
+      "ai": "booking_request",
+      "expectedPriority": "normal",
+      "rulesPriority": "normal",
+      "aiPriority": "normal"
+    },
+    {
+      "id": "rr1",
+      "expected": "rate_request",
+      "rules": "rate_request",
+      "ai": "rate_request",
+      "expectedPriority": "normal",
+      "rulesPriority": "normal",
+      "aiPriority": "normal"
+    },
+    {
+      "id": "rr2",
+      "expected": "rate_request",
+      "rules": "rate_request",
+      "ai": "rate_request",
+      "expectedPriority": "normal",
+      "rulesPriority": "normal",
+      "aiPriority": "normal"
+    },
+    {
+      "id": "rr3",
+      "expected": "rate_request",
+      "rules": "rate_request",
+      "ai": "rate_request",
+      "expectedPriority": "normal",
+      "rulesPriority": "normal",
+      "aiPriority": "normal"
+    },
+    {
+      "id": "rr4",
+      "expected": "rate_request",
+      "rules": "rate_request",
+      "ai": "rate_request",
+      "expectedPriority": "normal",
+      "rulesPriority": "normal",
+      "aiPriority": "normal"
+    },
+    {
+      "id": "se1",
+      "expected": "status_enquiry",
+      "rules": "status_enquiry",
+      "ai": "status_enquiry",
+      "expectedPriority": "normal",
+      "rulesPriority": "normal",
+      "aiPriority": "normal"
+    },
+    {
+      "id": "se2",
+      "expected": "status_enquiry",
+      "rules": "status_enquiry",
+      "ai": "status_enquiry",
+      "expectedPriority": "normal",
+      "rulesPriority": "normal",
+      "aiPriority": "normal"
+    },
+    {
+      "id": "se3",
+      "expected": "status_enquiry",
+      "rules": "status_enquiry",
+      "ai": "status_enquiry",
+      "expectedPriority": "normal",
+      "rulesPriority": "normal",
+      "aiPriority": "normal"
+    },
+    {
+      "id": "se4",
+      "expected": "status_enquiry",
+      "rules": "status_enquiry",
+      "ai": "status_enquiry",
+      "expectedPriority": "normal",
+      "rulesPriority": "normal",
+      "aiPriority": "normal"
+    },
+    {
+      "id": "co1",
+      "expected": "complaint",
+      "rules": "complaint",
+      "ai": "complaint",
+      "expectedPriority": "urgent",
+      "rulesPriority": "urgent",
+      "aiPriority": "urgent"
+    },
+    {
+      "id": "co2",
+      "expected": "complaint",
+      "rules": "complaint",
+      "ai": "complaint",
+      "expectedPriority": "urgent",
+      "rulesPriority": "urgent",
+      "aiPriority": "urgent"
+    },
+    {
+      "id": "co3",
+      "expected": "complaint",
+      "rules": "complaint",
+      "ai": "complaint",
+      "expectedPriority": "urgent",
+      "rulesPriority": "urgent",
+      "aiPriority": "urgent"
+    },
+    {
+      "id": "co4",
+      "expected": "complaint",
+      "rules": "complaint",
+      "ai": "complaint",
+      "expectedPriority": "urgent",
+      "rulesPriority": "urgent",
+      "aiPriority": "urgent"
+    },
+    {
+      "id": "dd1",
+      "expected": "document_delivery",
+      "rules": "document_delivery",
+      "ai": "document_delivery",
+      "expectedPriority": "normal",
+      "rulesPriority": "normal",
+      "aiPriority": "normal"
+    },
+    {
+      "id": "dd2",
+      "expected": "document_delivery",
+      "rules": "document_delivery",
+      "ai": "document_delivery",
+      "expectedPriority": "normal",
+      "rulesPriority": "normal",
+      "aiPriority": "normal"
+    },
+    {
+      "id": "dd3",
+      "expected": "document_delivery",
+      "rules": "bl_instruction",
+      "ai": "document_delivery",
+      "expectedPriority": "normal",
+      "rulesPriority": "normal",
+      "aiPriority": "normal"
+    },
+    {
+      "id": "dd4",
+      "expected": "document_delivery",
+      "rules": "document_delivery",
+      "ai": "document_delivery",
+      "expectedPriority": "normal",
+      "rulesPriority": "normal",
+      "aiPriority": "normal"
+    },
+    {
+      "id": "in1",
+      "expected": "internal",
+      "rules": "internal",
+      "ai": "internal",
+      "expectedPriority": "low",
+      "rulesPriority": "low",
+      "aiPriority": "low"
+    },
+    {
+      "id": "in2",
+      "expected": "internal",
+      "rules": "internal",
+      "ai": "internal",
+      "expectedPriority": "low",
+      "rulesPriority": "low",
+      "aiPriority": "low"
+    },
+    {
+      "id": "in3",
+      "expected": "internal",
+      "rules": "internal",
+      "ai": "internal",
+      "expectedPriority": "low",
+      "rulesPriority": "low",
+      "aiPriority": "low"
+    },
+    {
+      "id": "in4",
+      "expected": "internal",
+      "rules": "internal",
+      "ai": "internal",
+      "expectedPriority": "low",
+      "rulesPriority": "low",
+      "aiPriority": "low"
+    },
+    {
+      "id": "ns1",
+      "expected": "not_shipment",
+      "rules": "not_shipment",
+      "ai": "not_shipment",
+      "expectedPriority": "low",
+      "rulesPriority": "low",
+      "aiPriority": "low"
+    },
+    {
+      "id": "ns2",
+      "expected": "not_shipment",
+      "rules": "not_shipment",
+      "ai": "not_shipment",
+      "expectedPriority": "low",
+      "rulesPriority": "low",
+      "aiPriority": "low"
+    },
+    {
+      "id": "ns3",
+      "expected": "not_shipment",
+      "rules": "not_shipment",
+      "ai": "not_shipment",
+      "expectedPriority": "low",
+      "rulesPriority": "low",
+      "aiPriority": "low"
+    },
+    {
+      "id": "ns4",
+      "expected": "not_shipment",
+      "rules": "document_delivery",
+      "ai": "not_shipment",
+      "expectedPriority": "low",
+      "rulesPriority": "normal",
+      "aiPriority": "low"
+    },
+    {
+      "id": "tr1",
+      "expected": "rate_request",
+      "rules": "rate_request",
+      "ai": "rate_request",
+      "expectedPriority": "normal",
+      "rulesPriority": "normal",
+      "aiPriority": "normal"
+    },
+    {
+      "id": "tr2",
+      "expected": "status_enquiry",
+      "rules": "status_enquiry",
+      "ai": "status_enquiry",
+      "expectedPriority": "normal",
+      "rulesPriority": "normal",
+      "aiPriority": "normal"
+    }
+  ]
+}

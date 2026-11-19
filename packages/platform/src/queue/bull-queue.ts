@@ -10,7 +10,9 @@ export const QUEUE_NAMES = { extract: 'marsa-extract', reconcile: 'marsa-reconci
 
 export function redisConnection() {
   const u = new URL(process.env.REDIS_URL ?? 'redis://localhost:6379');
-  return { host: u.hostname, port: Number(u.port || 6379), password: u.password || undefined, maxRetriesPerRequest: null };
+  // redis://host:port/5 selects Redis database 5 (the end-to-end tests use one of their own so a dev worker never takes their jobs).
+  const db = Number(u.pathname.replace('/', ''));
+  return { host: u.hostname, port: Number(u.port || 6379), password: u.password || undefined, maxRetriesPerRequest: null, ...(Number.isInteger(db) && db > 0 ? { db } : {}) };
 }
 
 export class BullJobQueue implements JobQueue {

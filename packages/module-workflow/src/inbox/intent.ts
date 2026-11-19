@@ -17,7 +17,9 @@ export interface MailFacts { from: string | null; subject: string; body: string;
 export interface Sorted { intent: Intent; priority: Priority; reasons: string[] }
 
 const T = (re: RegExp) => (s: string) => re.test(s);
-const NOT_SHIPMENT = /\b(unsubscribe|newsletter|out of office|automatic reply|auto-?reply|delivery status notification|undeliverable|webinar|invoice reminder)\b|(^|[^a-z])(no-?reply|donotreply|mailer-daemon|postmaster)@|إلغاء الاشتراك|رد تلقائي|خارج المكتب/i;
+const NOT_SHIPMENT = /\b(unsubscribe|newsletter|out of office|automatic reply|auto-?reply|delivery status notification|undeliverable|webinar|invoice reminder)\b|(^|[^a-z])(mailer-daemon|postmaster)@|إلغاء الاشتراك|رد تلقائي|خارج المكتب/i;
+/** A sender that does not read replies. Carriers send real booking confirmations and pre-alerts from such addresses, so this alone does not make a mail "not shipment". */
+const NO_REPLY_SENDER = /(^|[^a-z])(no-?reply|donotreply)@/i;
 const PRE_ALERT = T(/\b(pre-?alert|pre alert)\b|إشعار مسبق/i);
 const BOOKING_CONFIRMATION = T(/\bbooking (is )?confirm(ed|ation)\b|\bconfirmed booking\b|\bconfirm(ation)? of booking\b|تأكيد (ال)?حجز/i);
 const BL_INSTRUCTION = T(/\b(b\/?l|bill of lading) (instruction|instructions|draft|amendment|details)\b|\bshipping instruction(s)?\b|\bsi (instruction|draft)\b|\bdraft b\/?l\b|تعليمات (ال)?بوليصة|مسودة (ال)?بوليصة/i);
@@ -46,7 +48,8 @@ export function sortMail(m: MailFacts): Sorted {
   const domain = m.from?.split('@')[1]?.toLowerCase();
   if (domain && m.internalDomains?.some((d) => d.toLowerCase() === domain)) return done('internal', `from our own domain (${domain})`);
   if (PRE_ALERT(text)) return done('pre_alert', 'it says pre-alert');
-  if (BOOKING_CONFIRMATION(text)) return done('booking_confirmation', 'it confirms a booking');
+  const asksWhere = STATUS_ENQUIRY(text) && /\?/.test(text);
+  if (BOOKING_CONFIRMATION(text) && !asksWhere) return done('booking_confirmation', 'it confirms a booking');
   if (BL_INSTRUCTION(text)) return done('bl_instruction', 'it gives instructions for the bill of lading');
   if (COMPLAINT(text)) return done('complaint', 'it complains');
   if (BOOKING_REQUEST(subject) || BOOKING_REQUEST(text.slice(0, 600))) return done('booking_request', 'it asks for a booking');
@@ -54,5 +57,5 @@ export function sortMail(m: MailFacts): Sorted {
   if (STATUS_ENQUIRY(subject) || (STATUS_ENQUIRY(text) && /\?/.test(text))) return done('status_enquiry', 'it asks where a shipment is');
   if (files.some((f) => DOC_FILE(f)) && (files.some((f) => DOC_WORD(f)) || ATTACH_PHRASE(text) || DOC_WORD(subject))) return done('document_delivery', 'it sends documents');
   if (files.length && ATTACH_PHRASE(text)) return done('document_delivery', 'it says documents are attached');
-  return done('not_shipment', 'nothing in it is about a shipment');
+  return done('not_shipment', NO_REPLY_SENDER.test(m.from ?? '') ? 'an automatic message from a no-reply address, about nothing we can match' : 'nothing in it is about a shipment');
 }

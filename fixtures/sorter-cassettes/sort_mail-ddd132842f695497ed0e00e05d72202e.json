@@ -1,0 +1,9 @@
+{
+  "task": "sort_mail",
+  "model": "claude-haiku-5-5",
+  "recorded_at": "2026-11-19T17:56:20.800Z",
+  "answer": {
+    "intent": "not_shipment",
+    "priority": "low"
+  }
+}

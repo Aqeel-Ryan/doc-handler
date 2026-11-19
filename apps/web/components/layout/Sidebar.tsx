@@ -50,7 +50,7 @@ export function Sidebar({ me, counts, lang }: { me: Me | null; counts: { today: 
         {fileWork && link('/today', 'Today', 'today', counts.today)}
         {fileWork && link('/shipments', 'Shipment files', 'box')}
         {fileWork && has('documents') && link('/review', 'Review', 'eye', counts.review)}
-        {fileWork && link('/alerts', 'Alerts', 'bell', counts.alerts)}
+        {(fileWork || counts.alerts > 0) && link('/alerts', 'Alerts', 'bell', counts.alerts)}
         {inDept('operations', 'transport') && has('tracking') && link('/tracking', 'Tracking', 'ship')}
         {inDept('sales') && can('partner.manage') && has('quotes') && link('/partners', 'Freight partners', 'ship')}
         {inDept('sales') && can('partner.manage') && has('customs') && link('/tariff', 'Destination tariff', 'file')}

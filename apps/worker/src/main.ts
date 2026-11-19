@@ -1,7 +1,8 @@
 import { Worker } from 'bullmq';
 import { loadEnv } from '@marsa/db/env';
 import { createDeps, handleJob, markExtractionFailed, purgeDeletedDueEverywhere, requeueWaitingDocuments, type Job } from '@marsa/module-consistency';
-import { BullJobQueue, jsonReaderFromEnv, quoteReaderFromEnv, QUEUE_NAMES, redisConnection } from '@marsa/platform';
+import { BullJobQueue, jsonReaderFromEnv, quoteReaderFromEnv, QUEUE_NAMES, redisConnection, sorterReaderFromEnv } from '@marsa/platform';
+import { inbox } from '@marsa/module-workflow';
 import { googleConfig, mailKey, microsoftConfig, syncAllMailboxes } from '@marsa/mail';
 import { startTelegramPolling } from './telegram-poll.ts';
 import { accountsEverywhere, compareDueEverywhere, customsEverywhere, escalateLateEverywhere, mailHooks, operationsEverywhere, transportEverywhere } from './sales.ts';
@@ -60,7 +61,10 @@ const mailEvery = Number(process.env.MAIL_SYNC_SECONDS ?? 120) * 1000;
 // The Sales flow reads each mail with the model when LLM_MODE=live (and a key is set), otherwise with rules. Either way it only drafts.
 const salesReader = jsonReaderFromEnv();
 const quoteReader = quoteReaderFromEnv();
-const hooks = mailHooks(deps, salesReader, console.log, quoteReader);
+// A model also sorts each mail (shadow mode by default: logged beside the rules, changes nothing). LLM_MODE=live + a key, else nothing is logged.
+const sorterReader = sorterReaderFromEnv();
+const mailSorter = sorterReader ? inbox.readerSorter(sorterReader) : null;
+const hooks = mailHooks(deps, salesReader, console.log, quoteReader, mailSorter);
 let mailBusy = false;
 const mailTimer = mailOn ? setInterval(async () => {
   if (mailBusy) return;

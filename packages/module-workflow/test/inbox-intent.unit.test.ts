@@ -52,3 +52,13 @@ describe('the model sorter accepts only a valid answer', () => {
     expect(await readerSorter({ id: 'x', readJson: async () => { throw new Error('down'); } })(facts)).toBeNull();
   });
 });
+
+describe('found while measuring against the recorded model answers (docs/records/MAIL-SORTING-EVAL.md)', () => {
+  it('a carrier\'s booking confirmation from a no-reply address is still a booking confirmation; a no-reply mail about nothing is not a shipment', () => {
+    expect(m('Booking confirmed - 249871553', 'Please find your booking confirmation 249871553', { from: 'noreply@carrier.example' }).intent).toBe('booking_confirmation');
+    expect(m('Our newsletter', 'Latest news', { from: 'no-reply@vendor.example' }).intent).toBe('not_shipment');
+  });
+  it('a question about where a shipment is wins over a mention of "booking confirmation" in a reply', () => {
+    expect(m('Re: your booking confirmation', 'Thanks for the booking confirmation. Could you tell us the ETA at Hamad? Is the vessel on time?').intent).toBe('status_enquiry');
+  });
+});

@@ -1,14 +1,12 @@
 import Link from 'next/link';
-import { api, me as getMe, requireDepartmentFor } from '@/lib/api';
+import { api, me as getMe } from '@/lib/api';
 import { AlertRow, MarkAllRead, type AlertData } from '@/components/features/alerts/Alerts';
 import { Card, EmptyState } from '@/components/ui';
 
 /**
- * Alerts: a general list for the signed-in person, newest first. Only deletion alerts exist for now; other kinds
- * can be added by giving them a `kind` and a row component. Read state is stored per person on the server.
+ * Alerts: a general list for the signed-in person, newest first, for everyone (a Sales person handed a mail is told here too). Each kind has a row component. Read state is stored per person on the server.
  */
 export default async function AlertsPage({ searchParams }: { searchParams: Promise<{ filter?: string }> }) {
-  await requireDepartmentFor('files');
   const { filter } = await searchParams;
   const all = filter === 'all';
   const [rows, me] = await Promise.all([api<AlertData[]>(`/alerts?filter=${all ? 'all' : 'unread'}`), getMe()]);
