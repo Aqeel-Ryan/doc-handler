@@ -72,11 +72,14 @@ export interface EvalSummary {
   perField: Record<string, Tally>;
   /** Open blocking problems on the clean control shipment (should be 0). */
   controlOpenFindings: number | null;
+  /** Shipments with no recorded model output: they read nothing in replay, so they are left out of the tallies above and named here. */
+  unrecorded: string[];
 }
 
-export function summarise(runs: Array<{ scanned: boolean; control: boolean; fields: Record<string, boolean>; openFindings?: number }>): EvalSummary {
-  const s: EvalSummary = { overall: { hits: 0, total: 0 }, scanned: { hits: 0, total: 0 }, perField: {}, controlOpenFindings: null };
+export function summarise(runs: Array<{ dir?: string; recorded?: boolean; scanned: boolean; control: boolean; fields: Record<string, boolean>; openFindings?: number }>): EvalSummary {
+  const s: EvalSummary = { overall: { hits: 0, total: 0 }, scanned: { hits: 0, total: 0 }, perField: {}, controlOpenFindings: null, unrecorded: [] };
   for (const r of runs) {
+    if (r.recorded === false) { s.unrecorded.push(r.dir ?? '?'); continue; }
     for (const [f, ok] of Object.entries(r.fields)) {
       const t = (s.perField[f] ??= { hits: 0, total: 0 });
       t.total++; s.overall.total++; if (r.scanned) s.scanned.total++;
@@ -101,6 +104,7 @@ export function compareToBaseline(now: EvalSummary, base: EvalSummary, tol: Tole
     const n = now.perField[f] ?? { hits: 0, total: 0 };
     if (n.hits < b.hits - tol.fieldHits) bad.push(`${f}: ${n.hits}/${n.total} found, baseline ${b.hits}/${b.total}`);
   }
+  if (now.unrecorded.length > base.unrecorded.length) bad.push(`${now.unrecorded.length} shipment(s) have no recorded model output (baseline ${base.unrecorded.length}): ${now.unrecorded.join(', ')}`);
   if (base.controlOpenFindings !== null && (now.controlOpenFindings ?? 0) > base.controlOpenFindings) bad.push(`the clean control shipment now has ${now.controlOpenFindings} open problem(s), baseline ${base.controlOpenFindings}`);
   return bad;
 }

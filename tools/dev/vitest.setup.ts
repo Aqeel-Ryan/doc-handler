@@ -21,6 +21,7 @@ for (const k of ['DATABASE_URL', 'DATABASE_OWNER_URL'] as const) {
   if (v && !new URL(v).pathname.endsWith('_test')) throw new Error(`${k} must name a *_test database during tests`);
 }
 process.env.NODE_ENV = 'test';
+process.env.SIGNIN_LIMIT_PER_10_MIN = '100000';
 // A fixed key for the two-step sign-in secrets, for tests only (32 bytes, base64).
 process.env.MFA_KEY = Buffer.alloc(32, 7).toString('base64');
 

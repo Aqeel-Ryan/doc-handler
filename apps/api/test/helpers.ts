@@ -26,6 +26,7 @@ export async function newTenant(db: Db, name = 'API Test'): Promise<string> {
 export async function newUser(db: Db, tenantId: string, role: Role, opts: { scope?: 'all' | 'assigned'; verified?: boolean; email?: string; department?: Department } = {}) {
   const email = opts.email ?? `${role}.${randomUUID().slice(0, 8)}@test.local`;
   const id = await withTenant(db, tenantId, (tx) => createUser(tx, { email, displayName: `${role} user`, role, password: PASSWORD, scope: opts.scope, verified: opts.verified ?? true, department: opts.department }, 'system:test'));
+  if (opts.verified === false) await withTenant(db, tenantId, (tx) => tx.query(`UPDATE app_user SET verification_required = false WHERE id = $1`, [id]));
   return { id, email };
 }
 

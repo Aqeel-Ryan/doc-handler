@@ -26,7 +26,7 @@ const REPORT = path.join(root, 'docs/EVAL_REPORT.md');
 const truths = JSON.parse(fs.readFileSync(path.join(corpus, 'ground-truth.json'), 'utf8')) as Array<Record<string, any>>;
 
 let db: Db;
-const results: Array<{ dir: string; scanned: boolean; control: boolean; fields: Record<string, boolean>; openFindings: number; failedDocs: string[] }> = [];
+const results: Array<{ dir: string; recorded: boolean; scanned: boolean; control: boolean; fields: Record<string, boolean>; openFindings: number; failedDocs: string[] }> = [];
 
 beforeAll(async () => {
   db = await setupDb();
@@ -52,13 +52,14 @@ beforeAll(async () => {
          JOIN document d ON d.id = v.document_id WHERE d.shipment_id = $1 AND f.superseded_at IS NULL`, [shipmentId])).rows as Extracted[],
       open: Number((await tx.query(`SELECT count(*) AS n FROM finding WHERE shipment_id = $1 AND state = 'open' AND mode = 'live' AND severity = 'blocking'`, [shipmentId])).rows[0].n),
     }));
-    results.push({ dir, scanned: /scanned/i.test(dir), control: !!truth.is_control_clean, fields: scoreShipment(truth, extracted), openFindings: open, failedDocs });
+    results.push({ dir, recorded: extracted.length > 0, scanned: /scanned/i.test(dir), control: !!truth.is_control_clean, fields: scoreShipment(truth, extracted), openFindings: open, failedDocs });
   }
 }, 600_000);
 afterAll(async () => db?.end());
 
 describe('extraction accuracy on the synthetic corpus', () => {
   it('reads the corpus and is no worse than the baseline', () => {
+    if (process.env.GOLDEN_DEBUG) console.log(results.map((r) => `${r.dir}: hits=${Object.values(r.fields).filter(Boolean).length}/${Object.keys(r.fields).length} failed=${r.failedDocs.length} ${r.failedDocs.slice(0, 2).join(' | ')}`).join('\n'));
     expect(results.length).toBeGreaterThanOrEqual(9);
     const now = summarise(results);
     if (process.env.UPDATE_GOLDEN_BASELINE === '1') {
@@ -98,5 +99,7 @@ Measured: is the correct value among the values read from any document of the sh
 ${rows}
 
 Open blocking problems on the clean control shipment: ${s.controlOpenFindings ?? 'n/a'}.
+
+**Not measured, no recorded model output:** ${s.unrecorded.length ? s.unrecorded.join(', ') : 'none'}. These read nothing when replayed, so they are excluded from the numbers above. Record them with synthetic data only (D-33): \`LLM_MODE=record pnpm llm:record\`.
 `;
 }

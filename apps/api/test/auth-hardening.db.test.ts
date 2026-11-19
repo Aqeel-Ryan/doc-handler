@@ -15,6 +15,7 @@ const codeFor = (secret: string, offset = 0) => hotp(fromBase32(secret), totpSte
 
 beforeAll(async () => {
   process.env.REGISTER_LIMIT_PER_HOUR = '1000';
+  process.env.SIGNIN_LIMIT_PER_10_MIN = '10000';
   db = await setupDb();
   T = await newTenant(db);
   api = await startApi(testDeps(db));

@@ -36,7 +36,7 @@ const MfaRequired = z.object({ required: z.boolean() }).strict();
 
 const parse = <T extends z.ZodTypeAny>(schema: T, body: unknown): z.infer<T> => parseBody(schema, body, 'Please fill in every field.');
 
-const signInLimit = new RateLimiter(20, 10 * 60_000);
+const signInLimit = new RateLimiter(Number(process.env.SIGNIN_LIMIT_PER_10_MIN ?? 20), 10 * 60_000);
 const resetLimit = new RateLimiter(10, 10 * 60_000);
 // Sign-ups per client address per hour (REGISTER_LIMIT_PER_HOUR, default 5). Created on first use so a test can raise it.
 let registerLimiter: RateLimiter | null = null;

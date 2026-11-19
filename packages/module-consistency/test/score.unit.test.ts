@@ -36,7 +36,7 @@ describe('scoreShipment', () => {
 });
 
 describe('baseline comparison', () => {
-  const base: EvalSummary = { overall: { hits: 90, total: 100 }, scanned: { hits: 20, total: 24 }, perField: { gross_weight_kg: { hits: 9, total: 10 } }, controlOpenFindings: 0 };
+  const base: EvalSummary = { overall: { hits: 90, total: 100 }, scanned: { hits: 20, total: 24 }, perField: { gross_weight_kg: { hits: 9, total: 10 } }, controlOpenFindings: 0, unrecorded: [] };
   const same = () => structuredClone(base);
   it('passes when nothing got worse, or got better', () => {
     expect(compareToBaseline(same(), base)).toEqual([]);
@@ -58,6 +58,12 @@ describe('baseline comparison', () => {
     expect(compareToBaseline(c, base).join()).toMatch(/corpus changed/);
     const k = same(); k.controlOpenFindings = 2;
     expect(compareToBaseline(k, base).join()).toMatch(/control/);
+  });
+  it('a shipment with no recorded output is named, not counted, and more of them fails', () => {
+    const s = summarise([{ dir: 'A', recorded: false, scanned: false, control: false, fields: { a: false } }, { dir: 'B', recorded: true, scanned: false, control: false, fields: { a: true } }]);
+    expect(s.unrecorded).toEqual(['A']);
+    expect(s.overall).toEqual({ hits: 1, total: 1 });
+    expect(compareToBaseline({ ...same(), unrecorded: ['A', 'B'] }, { ...base, unrecorded: ['A'] }).join()).toMatch(/no recorded model output/);
   });
   it('summarise tallies by field and by scanned', () => {
     const s = summarise([
