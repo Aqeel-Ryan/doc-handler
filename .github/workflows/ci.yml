@@ -48,7 +48,7 @@ jobs:
         run: pnpm exec vitest run --project unit
       - name: Tenant isolation, RLS, audit, retrospective isolation, delta, calibration (every commit)
         run: pnpm exec vitest run --project db
-      - name: Accuracy gate — synthetic corpus vs baseline (reading got worse, above all on scans, fails here; D-48)
+      - name: Accuracy gate — synthetic corpus vs baseline (reading got worse, above all on scans, fails here; D-50)
         run: pnpm exec vitest run --project golden
 
       - name: Web build

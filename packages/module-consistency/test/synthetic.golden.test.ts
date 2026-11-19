@@ -10,7 +10,7 @@ import { compareToBaseline, pct, scoreShipment, summarise, type EvalSummary, typ
 import { makeDeps, newTenant, setupDb } from './testkit.ts';
 
 /**
- * The accuracy gate (replaces the Argus gate that D-33 left skipped; see D-48 in docs/reference/DECISIONS.md).
+ * The accuracy gate (replaces the Argus gate that D-33 left skipped; see D-50 in docs/reference/DECISIONS.md).
  *
  * Runs every shipment of the synthetic corpus (test-corpus-synthetic: made up, nine shipments, one of them also as a scan) through
  * the real pipeline with recorded model output, scores what was read against ground-truth.json, and fails if the result is worse than
@@ -84,7 +84,7 @@ tags: [marsa/extraction, marsa/eval]
 ---
 # Extraction accuracy (synthetic corpus)
 
-Written by \`UPDATE_GOLDEN_BASELINE=1 pnpm test:golden\`; do not edit by hand. The gate is [[packages/module-consistency/test/synthetic.golden.test.ts]]; the decision is D-48 in [[docs/reference/DECISIONS]].
+Written by \`UPDATE_GOLDEN_BASELINE=1 pnpm test:golden\`; do not edit by hand. The gate is [[packages/module-consistency/test/synthetic.golden.test.ts]]; the decision is D-50 in [[docs/reference/DECISIONS]].
 
 Measured: is the correct value among the values read from any document of the shipment (recall), for ${Object.keys(s.perField).length} fields on 9 made-up shipments, replaying recorded model output. These documents are clean PDFs with a text layer except the one scanned shipment, so this is a floor for regression, **not** a promise about real phone photos. Real scans are measured with \`pnpm eval:extraction\` on documents you choose.
 

@@ -1,7 +1,7 @@
 ---
 type: plan
-status: current
-summary: "Build brief for the agentic WhatsApp prototype: rules, architecture, policy gate, slices 0-6. Slice 0 done, Slice 1 onward not built."
+status: archived
+summary: "Build brief for the agentic WhatsApp prototype. Archived: the prototype code was deleted on 19 Nov 2026 (see STALE-CHAT-CODE)."
 known-issues:
   - "Says agent migrations are numbered from 0026; D-47 renumbered them to 0032 and 0033"
   - "\"Order of work\" still mentions /cockpit, dropped in D-45"

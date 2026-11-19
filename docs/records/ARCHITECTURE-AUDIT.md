@@ -14,7 +14,7 @@ tags: [marsa/ops, marsa/plan]
 
 > [!note] Where the brief and the repo differ
 > - The brief says "Marsa-Qatar repo root". This checkout is `NewGenOS`. `marsa-qatar/` inside it holds only `fixtures/llm-cassettes`. I have not touched git remotes or the copy-to-doc-handler workflow.
-> - The brief says Telegram is an existing integration. It is **not wired**: main's Telegram/WhatsApp chat code is unwired after the merge and queued for deletion ([[docs/plans/STALE-CHAT-CODE]]). Only the outlook-connector WhatsApp code is live, and it is blocked on Meta business verification ([[docs/WHATSAPP-PLAN]]).
+> - The brief says Telegram is an existing integration. It is **not wired**: main's Telegram/WhatsApp chat code is unwired after the merge and queued for deletion ([[docs/plans/STALE-CHAT-CODE]]). Only the outlook-connector WhatsApp code is live, and it is blocked on Meta business verification (`docs/WHATSAPP-PLAN.md`, since deleted).
 > - The brief's Section 5 lists "four open decisions". The audit could not find them in one place; the five I can identify are in Section 8.
 
 ## 1. Stack
