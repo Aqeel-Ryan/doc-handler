@@ -22,12 +22,17 @@ export class TasksController {
 
   @Need('shipment.view')
   @Get('tasks')
-  async tasks(@Req() req: AuthedRequest) {
-    const now = this.deps.now();
+  tasks(@Req() req: AuthedRequest) { return loadTasks(this.deps, req); }
+}
+
+/** The person's tasks across the modules the company has. Shared by the task list and the module home pages. */
+export async function loadTasks(deps: Deps, req: AuthedRequest) {
+  {
+    const now = deps.now();
     const s = req.session;
     const depts = s ? visibleDepartments({ role: s.role, functions: s.functions }) : [];
-    const { modules, items } = await withTenant(this.deps.db, req.tenantId, async (tx) => {
-      const modules = await dbEntitlements(tx, this.deps.now).all();
+    const { modules, items } = await withTenant(deps.db, req.tenantId, async (tx) => {
+      const modules = await dbEntitlements(tx, deps.now).all();
       const items: TaskItem[] = [];
       if (modules.includes('documents')) {
         for (const f of (await tx.query(
@@ -57,7 +62,7 @@ export class TasksController {
       const jobModules = depts.filter((d) => modules.includes(DEPT_MODULE[d]!));
       if (jobModules.length) {
         for (const j of (await tx.query(
-          `SELECT j.id, j.reference, j.customer_name, j.stage, j.current_department, j.origin_port, j.destination_port, j.assignee_user_id, j.created_at, j.updated_at, j.details,
+          `SELECT j.id, j.reference, j.customer_name, j.stage, j.current_department, j.origin_port, j.destination_port, j.assignee_user_id, j.created_at, j.updated_at, j.details, (SELECT u.display_name FROM app_user u WHERE u.id = j.assignee_user_id) AS assignee_name,
                   EXISTS (SELECT 1 FROM job_message m WHERE m.job_id = j.id AND m.status = 'draft') AS has_draft,
                   EXISTS (SELECT 1 FROM job_message m WHERE m.job_id = j.id AND m.status = 'sent' AND m.replied_at IS NULL) AS awaiting_reply
            FROM job j WHERE j.status = 'open' AND j.current_department = ANY($1)`, [jobModules])).rows) {
@@ -66,7 +71,7 @@ export class TasksController {
           items.push({ id: `job:${j.id}`, source: 'job', module: DEPT_MODULE[j.current_department]!, tab, reference: j.reference, client: j.customer_name,
             title: tab === 'ready' ? 'A message is ready to send' : tab === 'waiting' ? 'Waiting for a reply' : `Next step: ${j.stage}`,
             explanation: tab === 'ready' ? 'A draft is written. Read it, then send it yourself.' : tab === 'waiting' ? 'Nothing to do until they answer.' : 'This job is in your department.',
-            route: route(j.origin_port, j.destination_port), owner: j.assignee_user_id ? { user_id: j.assignee_user_id, name: null } : null,
+            route: route(j.origin_port, j.destination_port), owner: j.assignee_user_id ? { user_id: j.assignee_user_id, name: j.assignee_name ?? null } : { user_id: null, name: null },
             since: new Date(j.updated_at ?? j.created_at).toISOString(), deadline: null, href: `/jobs/${j.id}` });
         }
       }

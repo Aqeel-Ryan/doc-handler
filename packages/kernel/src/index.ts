@@ -16,3 +16,4 @@ export * from './catalogue.ts';
 export * from './catalogue-doc.ts';
 export * from './approval.ts';
 export * from './tasks.ts';
+export * from './landing.ts';

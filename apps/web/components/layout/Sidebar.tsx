@@ -1,12 +1,14 @@
 'use client';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { apiFetch } from '@/lib/client';
 import { DEPARTMENT_NAME, ROLE_NAME } from '@/lib/roles';
 import type { Me } from '@/lib/types';
 import { Icon, type IconName } from '@/components/ui';
 
+
+const MODULE_NAV: Record<string, string> = { inbox: 'Inbox', documents: 'Documents', bookings: 'Bookings', quotes: 'Quotes', customs: 'Customs', tracking: 'Track and trace', invoices: 'Invoices' };
 
 /** White sidebar: brand, New shipment, Today, Review, All shipments, Help, the tour box and the user menu. */
 export function Sidebar({ me, counts, lang }: { me: Me | null; counts: { today: number; review: number; alerts: number; jobs?: number }; lang: 'en' | 'ar' }) {
@@ -43,6 +45,7 @@ export function Sidebar({ me, counts, lang }: { me: Me | null; counts: { today: 
       {me?.user && !seesAllDepartments && depts.length > 0 && <div className="small muted" style={{ paddingInline: 12 }}>{me.user.department_name ?? DEPARTMENT_NAME[depts[0]!]}</div>}
       <div className="side-nav">
         {can('shipment.view') && link('/tasks', 'Tasks', 'today')}
+        {can('shipment.view') && (me?.modules ?? []).filter((m) => m in MODULE_NAV).map((m) => <Fragment key={m}>{link(`/modules/${m}`, MODULE_NAV[m]!, 'box')}</Fragment>)}
         {can('job.view') && link('/jobs', seesAllDepartments ? 'All jobs' : 'My jobs', 'users', counts.jobs)}
         {fileWork && link('/today', 'Today', 'today', counts.today)}
         {fileWork && link('/shipments', 'Shipment files', 'box')}

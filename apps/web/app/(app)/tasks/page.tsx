@@ -1,14 +1,14 @@
 import Link from 'next/link';
 import { api } from '@/lib/api';
-import { Card, EmptyState, Icon } from '@/components/ui';
+import { EmptyState } from '@/components/ui';
+import { TaskCard } from '@/components/features/tasks/TaskCard';
 
 type Tab = 'needs_you' | 'waiting' | 'ready';
 interface Task {
   id: string; module: string; tab: Tab; reference: string; client: string | null; title: string; explanation: string;
-  route: { origin: string | null; destination: string | null } | null; owner: { name: string | null } | null; since: string; deadline: string | null; href: string;
+  route: { origin: string | null; destination: string | null } | null; owner: { user_id: string | null; name: string | null } | null; since: string; deadline: string | null; href: string;
 }
 const TABS: Array<{ key: Tab; label: string }> = [{ key: 'needs_you', label: 'Needs you' }, { key: 'waiting', label: 'Waiting on others' }, { key: 'ready', label: 'Ready to send' }];
-const MODULE_LABEL: Record<string, string> = { inbox: 'Inbox', documents: 'Documents', bookings: 'Bookings', quotes: 'Quotes', customs: 'Customs', tracking: 'Tracking', invoices: 'Invoices', insights: 'Insights' };
 const EMPTY: Record<Tab, string> = { needs_you: 'Nothing needs you right now.', waiting: 'You are not waiting on anyone.', ready: 'No message is waiting for you to send.' };
 
 /** Every module's work in one list: what needs a person, what is waiting on someone else, what is ready to send. Only your modules and your shipments. */
@@ -30,17 +30,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
       {shown.length === 0 ? <EmptyState title={EMPTY[tab]} /> : (
         <div className="stack">
           {shown.map((t) => (
-            <Card key={t.id} className="card-pad">
-              <Link href={t.href} style={{ textDecoration: 'none', color: 'inherit', display: 'block' }}>
-                <div className="small muted">{MODULE_LABEL[t.module] ?? t.module} · {t.reference}{t.client ? ` · ${t.client}` : ''}</div>
-                <b>{t.title}</b>
-                <p className="secondary" style={{ margin: '4px 0 0' }}>{t.explanation}</p>
-                <div className="small muted" style={{ marginBlockStart: 6 }}>
-                  {t.route ? <><Icon name="ship" size={14} /> {t.route.origin ?? '?'} → {t.route.destination ?? '?'} · </> : null}
-                  {t.deadline ? `Due ${new Date(t.deadline).toLocaleDateString()}` : `Since ${new Date(t.since).toLocaleDateString()}`}
-                </div>
-              </Link>
-            </Card>
+            <TaskCard key={t.id} t={t} />
           ))}
         </div>
       )}

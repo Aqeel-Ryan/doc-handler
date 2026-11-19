@@ -1,0 +1,48 @@
+import Link from 'next/link';
+import { notFound, redirect } from 'next/navigation';
+import { api, me as getMe } from '@/lib/api';
+import { ButtonLink, Card, EmptyState } from '@/components/ui';
+import { TaskCard, type TaskRow } from '@/components/features/tasks/TaskCard';
+
+interface Home {
+  module: string; label: string;
+  kpis: Array<{ label: string; value: number; href?: string }>;
+  counts: { needs_you: number; waiting: number; ready: number };
+  tasks: TaskRow[];
+  actions: Array<{ label: string; href: string; primary?: boolean }>;
+}
+
+/** A module's own home: its numbers, its queue, its main actions. Only for a module the company has (the server refuses the rest). */
+export default async function ModuleHome({ params }: { params: Promise<{ module: string }> }) {
+  const { module } = await params;
+  const me = await getMe();
+  if (me && !me.modules.includes(module)) {
+    if (!['inbox', 'documents', 'bookings', 'quotes', 'customs', 'tracking', 'invoices', 'insights'].includes(module)) notFound();
+    redirect('/tasks');
+  }
+  const h = await api<Home>(`/modules/${module}/home`);
+  return (
+    <>
+      <div className="page-head">
+        <h1>{h.label}</h1>
+        {h.actions.filter((a) => a.primary).map((a) => <ButtonLink key={a.href} variant="primary" href={a.href} style={{ marginInlineStart: 'auto' }}>{a.label}</ButtonLink>)}
+      </div>
+      {h.kpis.length > 0 && (
+        <div className="stack" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12, marginBlockEnd: 16 }}>
+          {h.kpis.map((k) => (
+            <Card key={k.label} className="card-pad">
+              {k.href ? <Link href={k.href} style={{ textDecoration: 'none', color: 'inherit' }}><div className="small muted">{k.label}</div><b style={{ fontSize: 28 }}>{k.value}</b></Link>
+                : <><div className="small muted">{k.label}</div><b style={{ fontSize: 28 }}>{k.value}</b></>}
+            </Card>
+          ))}
+        </div>
+      )}
+      <h2 className="card-title" style={{ marginBlockEnd: 8 }}>Needs you ({h.counts.needs_you}) · Waiting on others ({h.counts.waiting}) · Ready to send ({h.counts.ready})</h2>
+      {h.tasks.length === 0 ? <EmptyState title="Nothing to do here right now." /> : <div className="stack">{h.tasks.map((t) => <TaskCard key={t.id} t={t} />)}</div>}
+      {h.actions.filter((a) => !a.primary).length > 0 && (
+        <p className="secondary" style={{ marginBlockStart: 16 }}>Also: {h.actions.filter((a) => !a.primary).map((a, i) => <span key={a.href}>{i ? ' · ' : ''}<Link href={a.href}>{a.label}</Link></span>)}</p>
+      )}
+      <p className="small muted"><Link href="/tasks">All tasks</Link></p>
+    </>
+  );
+}

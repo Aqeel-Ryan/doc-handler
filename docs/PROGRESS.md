@@ -28,6 +28,17 @@ Phase plan and audit: [[docs/records/ARCHITECTURE-AUDIT]]. Updated at the end of
 
 - Your five decisions as company settings (migration 0053, `GET/POST /settings/policies`, Owner only): mail text kept (`items_only` default / `on_handover_only` / `never`), AI sorting (`shadow` default / `off` / `active`), shared mailboxes (on). **Stored only**: they take effect when the Inbox work (Phase 3) reads them; the shadow-mode logging and the agreement-rate report are built then. Operations/Documentation merge and the Sales coordinator are done (step 3). The Exchange Online application access policy steps are in [[docs/guides/MICROSOFT-SETUP]] §4b, flagged for the customer's administrator to confirm against Microsoft's current guidance.
 
+## Phase 1 follow-ups (done 19 Nov 2026)
+
+- **Tests isolated:** db/unit tests read only `.env.test` (or the committed `.env.test.example`), never `.env` (`loadEnv` under vitest). `pnpm test:unit` + `pnpm test:db`: **1891 pass, 0 fail**; eslint 0 errors; typecheck and boundaries clean.
+- **MFA** code and tests kept; company requirement stays OFF; `MFA_KEY` optional while off (a production start no longer needs it; turning the requirement on without it is refused).
+- **Customs declarant** role (migration 0054): `declaration.file` is theirs alone (not the Owner's). A Customs team member still prepares and records inspection/duty/release. A declarant must be put in the Customs department to work a job.
+- **Jobs need Quotes or Bookings, not Inbox:** with neither, a shipment-looking mail becomes an item for a person, other mail is ignored and not stored, and a person cannot turn the item into a job (`job-modules.db.test.ts`).
+- **Module home pages** at `/modules/<code>` (own numbers, queue, actions; 403 for a module the company lacks), sidebar lists only the company's modules, **post-login landing** rule (own choice, else role, else the only module, else Tasks; migration 0055; `/` redirects there; "Where you start" on Account). The URL is `/modules/<code>`, not `/app/<code>`: the app has no `/app` prefix and moving every page under one is a separate job.
+- **Tasks** show an owner avatar (initials) for jobs that have an assignee; **Team page** has a Sales coordinators section (tick the managers each works for; margin toggle).
+- **Deletion check:** nothing imports `@marsa/agent` or `@marsa/channels`; the live WhatsApp path (controller registered, `packages/access/src/whatsapp.ts`, `Whatsapp.tsx`, migration 0048, `WA_*`) is intact and its 10 db + unit tests pass.
+- Still open: finding owner avatars for problems (they have no owner field), `insights` module has no pages.
+
 ## Pre-pilot checklist
 
 - [ ] **Turn on the MFA requirement and set `MFA_KEY` in Secret Manager before any real customer data.** Until then the company-wide requirement stays OFF and `MFA_KEY` is optional, so development and review run without it. The code and tests are kept.

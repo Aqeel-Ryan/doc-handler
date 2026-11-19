@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import { api, me as getMe } from '@/lib/api';
 import { fmtInZone } from '@/lib/format';
+import { Coordinators, type CoordinatorData } from '@/components/features/team/Coordinators';
 import { InviteForm, RevokeInvite, ServiceLogins, UserRow, type TeamData } from '@/components/features/team/Team';
 import { Card } from '@/components/ui';
 import Link from 'next/link';
@@ -19,6 +20,13 @@ export default async function TeamPage() {
   const me = await getMe();
   if (!me?.permissions.includes('team.manage')) notFound();
   const t = await api<TeamData>('/team');
+  const co = await api<{ assignments: Array<{ coordinator_id: string; sales_manager_id: string }>; coordinator_sees_margins: boolean }>('/team/coordinators');
+  const active = t.users.filter((u) => u.status === 'active');
+  const coData: CoordinatorData = {
+    coordinators: active.filter((u) => u.role === 'sales_coordinator').map((u) => ({ id: u.id, display_name: u.display_name })),
+    managers: active.filter((u) => u.role === 'sales_manager').map((u) => ({ id: u.id, display_name: u.display_name })),
+    assignments: co.assignments, coordinator_sees_margins: co.coordinator_sees_margins,
+  };
   return (
     <>
       <div className="page-head"><h1>Team and roles</h1></div>
@@ -49,6 +57,10 @@ export default async function TeamPage() {
             <thead><tr><th>Person</th><th>Role</th><th>Department</th><th>Shipments</th><th>Status</th><th><span className="visually-hidden">Actions</span></th></tr></thead>
             <tbody>{t.users.map((u) => <UserRow key={u.id} u={u} roles={t.roles} departments={t.company_departments} isSelf={u.id === me.user?.id} />)}</tbody>
           </table></div>
+        </Card>
+        <Card className="card-pad">
+          <h2 className="card-title" style={{ marginBlockEnd: 12 }}>Sales coordinators</h2>
+          <Coordinators d={coData} />
         </Card>
         <Card className="card-pad">
           <h2 className="card-title">Service logins</h2>

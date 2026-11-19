@@ -10,7 +10,7 @@ import { Client, newTenant, newUser, setupDb, startApi, testDeps } from './helpe
 const run = randomUUID().slice(0, 8);
 let db: Db, T: string;
 let api: Awaited<ReturnType<typeof startApi>>;
-let O: Client, S: Client, P: Client, C: Client, A: Client;
+let O: Client, S: Client, P: Client, C: Client, A: Client, D: Client;
 let jobId: string;
 
 const finding = (shipmentId: string, n: number) => withTenant(db, T, async (tx) => (await tx.query(
@@ -23,6 +23,7 @@ beforeAll(async () => {
   T = await newTenant(db, 'FileDepts');
   api = await startApi(testDeps(db));
   const mk = async (role: 'owner' | 'staff', department?: 'sales' | 'operations' | 'customs' | 'accounts') => new Client(api.base).signIn((await newUser(db, T, role, { department, email: `${department ?? role}.${run}@example.test` })).email);
+  D = await new Client(api.base).signIn((await newUser(db, T, 'customs_declarant', { department: 'customs', email: `declarant.${run}@example.test` })).email);
   O = await mk('owner'); S = await mk('staff', 'sales'); P = await mk('staff', 'operations'); C = await mk('staff', 'customs'); A = await mk('staff', 'accounts');
   jobId = (await S.post('/jobs', { customer_name: 'Argus', customer_email: 'sara@argus.example', direction: 'import', mode: 'LCL', origin_country: 'KR', destination_country: 'QA', commodity: 'Auto parts', volume_cbm: 4 })).body.id;
 });
@@ -138,15 +139,16 @@ describe('HS code and duty', () => {
     expect((await A.get(`/jobs/${j}/declaration`)).status).toBe(404);
     expect((await P.get(`/jobs/${j}/declaration`)).status).toBe(200);
     expect((await P.post(`/jobs/${j}/declaration/check`)).status).toBe(403);
-    expect((await P.post(`/jobs/${j}/declaration/filed`, { declaration_no: 'X' })).status).toBe(404); // the job is not Operations' any more
+    expect((await P.post(`/jobs/${j}/declaration/filed`, { declaration_no: 'X' })).status).toBe(403); // only the Customs declarant files
     const check = await C.post(`/jobs/${j}/declaration/check`);
     expect(check.body.did).toContain('worksheet started');
     const w = (await C.get(`/jobs/${j}/declaration`)).body;
     expect(w.declaration).toMatchObject({ status: 'draft' });
     expect(w.declaration.missing.length).toBeGreaterThan(0); // an empty file: nothing is ready
     expect(w.worksheet).toMatch(/CUSTOMS DECLARATION WORKSHEET/);
-    expect((await C.post(`/jobs/${j}/declaration/filed`, { declaration_no: 'D-1' })).status).toBe(409); // incomplete: needs "I know"
-    expect((await C.post(`/jobs/${j}/declaration/filed`, { declaration_no: 'D-1', acknowledge_missing: true })).body.declaration).toMatchObject({ status: 'submitted', declaration_no: 'D-1' });
+    expect((await C.post(`/jobs/${j}/declaration/filed`, { declaration_no: 'D-1' })).status).toBe(403); // a Customs team member prepares; only the declarant files
+    expect((await D.post(`/jobs/${j}/declaration/filed`, { declaration_no: 'D-1' })).status).toBe(409); // incomplete: needs "I know"
+    expect((await D.post(`/jobs/${j}/declaration/filed`, { declaration_no: 'D-1', acknowledge_missing: true })).body.declaration).toMatchObject({ status: 'submitted', declaration_no: 'D-1' });
     expect((await C.post(`/jobs/${j}/declaration/released`)).status).toBe(409); // duty first
     expect((await C.post(`/jobs/${j}/declaration/duty-paid`, { amount: 100, currency: 'QAR' })).body.declaration).toMatchObject({ status: 'duty_paid', duty_amount: 100 });
     expect((await C.post(`/jobs/${j}/declaration/released`)).body.declaration).toMatchObject({ status: 'released' });

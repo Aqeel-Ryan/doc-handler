@@ -102,6 +102,8 @@ export interface Me {
   permissions: string[];
   modules: string[];
   mfa?: { enabled: boolean; required: boolean };
+  landing?: string;
+  default_module?: string | null;
   settings_scope?: 'all' | 'templates' | null;
   sandbox: boolean;
 }

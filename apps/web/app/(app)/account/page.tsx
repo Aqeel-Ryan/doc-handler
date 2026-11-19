@@ -6,6 +6,7 @@ import { ROLE_NAME } from '@/lib/roles';
 import { Card } from '@/components/ui';
 import { Whatsapp, type WhatsappStatus } from '@/components/features/account/Whatsapp';
 import { ConfirmEmail } from '@/components/features/account/ConfirmEmail';
+import { DefaultModule } from '@/components/features/account/DefaultModule';
 import { TwoStep, type MfaState } from '@/components/features/account/TwoStep';
 import { CloseCompany, LeaveCompany } from '@/components/features/account/LeaveCompany';
 
@@ -46,6 +47,12 @@ export default async function AccountPage() {
           <Card className="card-pad" id="confirm-email">
             <h2 className="card-title" style={{ marginBlockEnd: 12 }}>Confirm your email</h2>
             <ConfirmEmail />
+          </Card>
+        )}
+        {me && me.modules.length > 1 && (
+          <Card className="card-pad" id="landing">
+            <h2 className="card-title" style={{ marginBlockEnd: 12 }}>Where you start</h2>
+            <DefaultModule modules={me.modules} current={me.default_module ?? null} />
           </Card>
         )}
         {mfa && (

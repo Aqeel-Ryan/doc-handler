@@ -6,7 +6,7 @@ import { departmentsConfirmed,
   sendVerification, setMfaRequired, setOnboardingDone, signOut, signOutEverywhere, startMfaSetup, verifyEmail, visibleDepartments, passwordMatches,
 } from '@marsa/access';
 import { withTenant } from '@marsa/db';
-import { audit, dbEntitlements } from '@marsa/kernel';
+import { audit, dbEntitlements, landingFor, landingPath, MODULES } from '@marsa/kernel';
 import { sandboxOn, tenantInfo, type Deps } from '@marsa/module-consistency';
 import { clearSessionCookies, DEPS, RateLimiter, setSessionCookies, type AuthedRequest } from '../../common/auth.guard.ts';
 import { authHttpError, parse as parseBody } from '../../common/http.ts';
@@ -26,6 +26,7 @@ const AcceptInvite = z.object({ display_name: z.string().trim().min(1).max(120),
 const ChangePassword = z.object({ current: z.string().max(200), next: z.string().max(200) }).strict();
 const Onboarding = z.object({ done: z.boolean() }).strict();
 const Timezone = z.object({ timezone: z.string().min(1).max(64).refine((tz) => { try { new Intl.DateTimeFormat('en', { timeZone: tz }); return true; } catch { return false; } }, 'Not a time zone') }).strict();
+const DefaultModule = z.object({ module: z.enum(MODULES).nullable() }).strict();
 const Tour = z.object({ hidden: z.boolean() }).strict();
 const Forgot = z.object({ email: z.string().max(200) }).strict();
 const Reset = z.object({ password: z.string().max(200) }).strict();
@@ -154,6 +155,20 @@ export class AuthController {
   }
 
   /** Close (or show again) the "New here?" box. Saved per person on the server. */
+  /** The module this person lands in after signing in (null: by role). Only a module the company has. */
+  @Post('default-module')
+  @HttpCode(200)
+  async defaultModule(@Req() req: AuthedRequest, @Body() body: unknown) {
+    if (!req.session) throw new UnauthorizedException();
+    const b = parse(DefaultModule, body);
+    return withTenant(this.deps.db, req.tenantId, async (tx) => {
+      if (b.module && !(await dbEntitlements(tx, this.deps.now).has(b.module))) throw new BadRequestException('Your company does not have that module.');
+      await tx.query(`UPDATE app_user SET default_module = $2 WHERE id = $1`, [req.session!.userId, b.module]);
+      await audit(tx, { actor: req.actor, action: 'auth.default_module', entity: 'user', entityId: req.session!.userId, data: { module: b.module } });
+      return { default_module: b.module };
+    });
+  }
+
   @Post('tour')
   @HttpCode(200)
   async tour(@Req() req: AuthedRequest, @Body() body: unknown) {
@@ -305,6 +320,9 @@ export async function meFor(deps: Deps, req: AuthedRequest) {
     setup: { departments_confirmed: tenant.departmentsConfirmed, needs_setup: s?.role === 'owner' && !tenant.departmentsConfirmed },
     /** The modules this company has; the web shows only these. The server enforces it either way (ModuleGuard). */
     modules: tenant.modules,
+    /** Where to go after signing in: own default module, else the role's, else the only module, else the task list. */
+    landing: landingPath(landingFor({ entitled: tenant.modules, defaultModule: s?.defaultModule, role: s?.role ?? 'viewer', functions: s?.functions })),
+    default_module: s?.defaultModule ?? null,
     /** Two-step sign-in: whether this person has it, and whether the company requires it (then everything but the Account page is refused until set up). */
     mfa: { enabled: tenant.hasMfa, required: tenant.mfaRequired },
     permissions: permissionsFor(req.principal),

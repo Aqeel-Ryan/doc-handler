@@ -14,7 +14,7 @@ export function SignInForm({ next }: { next: string | null }) {
   const [challenge, setChallenge] = useState<string | null>(null);
   const [unconfirmed, setUnconfirmed] = useState<string | null>(null);
   const done = () => {
-    const safe = next && next.startsWith('/') && !next.startsWith('//') ? next : '/today';
+    const safe = next && next.startsWith('/') && !next.startsWith('//') ? next : '/';
     router.replace(safe);
     router.refresh();
   };
