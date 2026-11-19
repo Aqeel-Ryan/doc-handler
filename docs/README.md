@@ -26,6 +26,7 @@ MARSA reads every document on a sea-freight shipment, compares them against each
 | Adding a migration | [[docs/reference/MIGRATIONS-RULE\|MIGRATIONS-RULE]] |
 | Working on OCR | [[services/ocr/README\|OCR sidecars]], [[docs/plans/OCR-BAKEOFF\|OCR-BAKEOFF]] |
 | Preparing for real customers | [[docs/reference/PRE-DEPLOY-CHECKLIST\|PRE-DEPLOY-CHECKLIST]] |
+| Seeing what is done and what is next in the parity build | [[docs/PROGRESS\|PROGRESS]] |
 | Answering the owner's open questions | [[docs/plans/WHAT-I-NEED-FROM-YOU\|WHAT-I-NEED-FROM-YOU]] |
 
 ## How the docs are organised
@@ -45,7 +46,7 @@ Outside `docs/`: [[services/ocr/README|OCR sidecars]], [[tools/customs-lookup/RE
 
 ## Everything else
 
-Records: [[docs/records/JEV-EVALUATION|JEV-EVALUATION]] (classifier model test), [[docs/records/TRACKING-OPTIONS|TRACKING-OPTIONS]] (tracking vendors; owner still to choose).
+Records: [[docs/records/ARCHITECTURE-AUDIT|ARCHITECTURE-AUDIT]] (Phase 0 audit and Logentic-parity mapping, 19 Nov 2026), [[docs/records/JEV-EVALUATION|JEV-EVALUATION]] (classifier model test), [[docs/records/TRACKING-OPTIONS|TRACKING-OPTIONS]] (tracking vendors; owner still to choose).
 
 Browser-check reports: [[docs/design/built/checks|checks]], [[docs/design/built/connect-checks|connect-checks]], [[docs/design/built/ui-clean-checks|ui-clean-checks]], [[docs/design/built/v2-checks|v2-checks]].
 

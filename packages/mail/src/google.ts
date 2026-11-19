@@ -1,4 +1,5 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { requireGrant, type ApprovalGrant } from '@marsa/kernel';
 import { decryptJson, encryptJson, mailKey } from './secret.ts';
 
 /**
@@ -193,7 +194,8 @@ export class Gmail {
   }
 
   /** The only write. Called only from the send path after a person pressed Send (see send.ts). */
-  async sendRaw(rfc822: Uint8Array, threadId?: string | null): Promise<{ id: string; threadId: string }> {
+  async sendRaw(grant: ApprovalGrant, rfc822: Uint8Array, threadId?: string | null): Promise<{ id: string; threadId: string }> {
+    requireGrant(grant, ['email', 'job_message']);
     return this.request('POST', '/gmail/v1/users/me/messages/send', { raw: Buffer.from(rfc822).toString('base64url'), ...(threadId ? { threadId } : {}) });
   }
 

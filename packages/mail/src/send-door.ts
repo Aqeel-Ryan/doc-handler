@@ -1,3 +1,4 @@
+import { requireGrant, type ApprovalGrant } from '@marsa/kernel';
 import { ForbiddenMailboxWrite, ReconnectNeeded, type Tokens } from './google.ts';
 import { freshMicrosoftTokens, MICROSOFT_SEND_SCOPE, type MicrosoftConfig } from './microsoft.ts';
 import { findSentFolder, openImap, type ImapOptions } from './imap.ts';
@@ -18,7 +19,8 @@ export class ImapSender {
   }
 
   /** Hands one message to the SMTP server. From must be the mailbox address. Called only after a person pressed Send. */
-  async sendRaw(rfc822: Uint8Array, envelope: { from: string; to: string[] }): Promise<void> {
+  async sendRaw(grant: ApprovalGrant, rfc822: Uint8Array, envelope: { from: string; to: string[] }): Promise<void> {
+    requireGrant(grant, ['email', 'job_message']);
     if (envelope.from !== this.mb.address) throw new ForbiddenMailboxWrite('From must be the mailbox address');
     const tr = await smtpTransport(smtpEndpoint(this.mb), imapLogin(this.mb), this.opts);
     try {
@@ -98,7 +100,8 @@ export class OutlookSender {
   }
 
   /** Returns the internet message id and conversation id Graph recorded. Called only after a person pressed Send. */
-  async sendRaw(rfc822: Uint8Array): Promise<{ id: string; internetMessageId: string | null; conversationId: string | null }> {
+  async sendRaw(grant: ApprovalGrant, rfc822: Uint8Array): Promise<{ id: string; internetMessageId: string | null; conversationId: string | null }> {
+    requireGrant(grant, ['email', 'job_message']);
     const head = Buffer.from(rfc822.subarray(0, 8192)).toString('utf8');
     const messageId = head.match(/^Message-ID:\s*(.+)$/im)?.[1]?.trim() ?? null;
     const subject = head.match(/^Subject:\s*(.+)$/im)?.[1]?.trim() ?? null;

@@ -14,3 +14,4 @@ export * from './requirements.ts';
 export * from './iso6346.ts';
 export * from './catalogue.ts';
 export * from './catalogue-doc.ts';
+export * from './approval.ts';
