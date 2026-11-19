@@ -5,7 +5,7 @@ import type { LlmProvider, OcrProvider, ReferenceData, VisionReader } from '@mar
 import type { Deps, Job, JobQueue } from './deps.ts';
 import {
   CassetteLlmProvider, CassetteVisionReader, ClaudeLlmProvider, ClaudeVisionReader, ImageOcr, loadReferenceData, PdfTextLayerOcr,
-  RoutingOcr, S3ObjectStore, scannerFromEnv, type LlmMode, type OcrMode,
+  RoutingOcr, objectStoreFromEnv, scannerFromEnv, type LlmMode, type OcrMode,
 } from '@marsa/platform';
 import { loadRules } from './reconcile/rules-loader.ts';
 import { processDocumentVersion } from './extract/run.ts';
@@ -65,7 +65,7 @@ export function ocrFromEnv(): OcrProvider {
 
 export async function createDeps(opts: { db?: Db; queue: JobQueue; llm?: LlmProvider; vision?: VisionReader | null; ocr?: OcrProvider; ref?: ReferenceData; now?: () => Date }): Promise<Deps> {
   const db = opts.db ?? createPool();
-  const store = S3ObjectStore.fromEnv();
+  const store = objectStoreFromEnv();
   await store.ensureReady();
   return {
     db,

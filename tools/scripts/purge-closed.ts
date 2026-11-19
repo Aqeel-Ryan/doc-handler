@@ -5,7 +5,7 @@
 //   pnpm companies:purge --tenant <id> --now --yes   purge one closed company before its retention ends
 import pg from 'pg';
 import { purgeTenantData } from '@marsa/db';
-import { S3ObjectStore } from '@marsa/platform';
+import { objectStoreFromEnv } from '@marsa/platform';
 import { loadEnv } from '../../packages/db/src/env.ts';
 
 loadEnv();
@@ -18,7 +18,7 @@ const only = arg('--tenant');
 if (early && !only) { console.error('--now needs --tenant <id>'); process.exit(1); }
 
 const owner = new pg.Pool({ connectionString: url });
-const store = S3ObjectStore.fromEnv();
+const store = objectStoreFromEnv();
 const due = (await owner.query(
   `SELECT tenant_id, name, status, purge_after FROM tenant_directory
    WHERE status = 'closed' AND ($1::uuid IS NULL OR tenant_id = $1) AND ($2 OR purge_after <= now()) ORDER BY purge_after`, [only ?? null, early])).rows;

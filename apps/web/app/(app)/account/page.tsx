@@ -3,7 +3,6 @@ import { Mailbox } from '@/components/features/account/Mailbox';
 import type { MailStatus } from '@/lib/types';
 import { PasswordChange, SignOutEverywhere } from '@/components/features/account/PasswordChange';
 import { ROLE_NAME } from '@/lib/roles';
-import Link from 'next/link';
 import { Card } from '@/components/ui';
 import { Whatsapp, type WhatsappStatus } from '@/components/features/account/Whatsapp';
 import { CloseCompany, LeaveCompany } from '@/components/features/account/LeaveCompany';
@@ -13,8 +12,6 @@ export default async function AccountPage() {
   const u = me?.user;
   const wa = u ? await api<WhatsappStatus>('/whatsapp').catch(() => null) : null;
   const mail = u ? await api<MailStatus>('/mail/status').catch(() => null) : null;
-  // Files forwarded to the WhatsApp chat and left for the web: shown only when some are waiting.
-  const unfiled = u ? (await api<{ files: unknown[] }>('/whatsapp/unfiled').catch(() => null))?.files.length ?? 0 : 0;
   return (
     <>
       <div className="page-head"><h1>Account</h1></div>
