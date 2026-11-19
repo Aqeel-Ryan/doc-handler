@@ -95,8 +95,8 @@ export interface CropSource {
 }
 
 /**
- * The agent's picture port (CardPictures in @marsa/agent), backed by the object store: the crop is made once and kept at
- * a fixed key, so raising the same card again reuses it without rendering the page.
+ * A picture port backed by the object store: the crop is made once and kept at
+ * a fixed key, so asking for the same crop again reuses it without rendering the page.
  */
 export function storedCrops(store: ObjectStore) {
   return {

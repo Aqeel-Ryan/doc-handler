@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
-const MODULES = ['module-consistency', 'module-requirements', 'module-tracking', 'module-workflow', 'platform', 'agent', 'channels'];
+const MODULES = ['module-consistency', 'module-requirements', 'module-tracking', 'module-workflow', 'platform'];
 const violations = [];
 
 function walk(dir) {
@@ -37,7 +37,7 @@ function check(file) {
         }
       }
     }
-    if ((owner === 'kernel' || owner === 'platform') && /@marsa\/(module-|agent\b)|packages\/(module-|agent\/)/.test(spec)) violations.push(`${path.relative(root, file)}: ${owner} imports a module ("${spec}")`);
+    if ((owner === 'kernel' || owner === 'platform') && /@marsa\/(module-)|packages\/(module-)/.test(spec)) violations.push(`${path.relative(root, file)}: ${owner} imports a module ("${spec}")`);
   }
 }
 

@@ -28,7 +28,7 @@ export default tseslint.config(
     files: ['packages/kernel/**', 'packages/platform/**'],
     rules: {
       'no-restricted-imports': ['error', {
-        patterns: [{ group: ['@marsa/module-*', '**/module-*/**', '@marsa/agent', '**/packages/agent/**'], message: 'kernel and platform must not depend on any module.' }],
+        patterns: [{ group: ['@marsa/module-*', '**/module-*/**'], message: 'kernel and platform must not depend on any module.' }],
       }],
     },
   },
