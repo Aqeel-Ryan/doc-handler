@@ -48,7 +48,7 @@ jobs:
         run: pnpm exec vitest run --project unit
       - name: Tenant isolation, RLS, audit, retrospective isolation, delta, calibration (every commit)
         run: pnpm exec vitest run --project db
-      - name: Golden corpus gate — Argus lifecycle (a rule change that alters output fails here)
+      - name: Accuracy gate — synthetic corpus vs baseline (reading got worse, above all on scans, fails here; D-48)
         run: pnpm exec vitest run --project golden
 
       - name: Web build
