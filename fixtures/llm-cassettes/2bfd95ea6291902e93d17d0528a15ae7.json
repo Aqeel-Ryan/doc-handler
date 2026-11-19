@@ -1,0 +1,229 @@
+{
+  "label": "structure shipping_instruction",
+  "recordedAt": "2026-11-19T13:50:52.838Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.booking_no": {
+        "value": "DXB0445307",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "parties.shipper_name": {
+        "value": "Sharjah Textile Mills LLC",
+        "block_ids": [
+          "b7"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": "TO ORDER OF EMIRATES NBD BANK PJSC",
+        "block_ids": [
+          "b8"
+        ],
+        "confidence": "certain"
+      },
+      "parties.notify_name": {
+        "value": "Colombo Apparel Imports (Pvt) Ltd",
+        "block_ids": [
+          "b16"
+        ],
+        "confidence": "likely"
+      },
+      "routing.vessel": {
+        "value": "CMA CGM MUSCA",
+        "block_ids": [
+          "b24"
+        ],
+        "confidence": "certain"
+      },
+      "routing.voyage": {
+        "value": "0TX4W",
+        "block_ids": [
+          "b25"
+        ],
+        "confidence": "certain"
+      },
+      "routing.imo": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.pol": {
+        "value": "AEJEA",
+        "block_ids": [
+          "b26"
+        ],
+        "confidence": "certain"
+      },
+      "routing.pod": {
+        "value": "LKCMB",
+        "block_ids": [
+          "b27"
+        ],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.place_of_receipt": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "310 Rolls",
+        "block_ids": [
+          "b37",
+          "b43"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "Rolls",
+        "block_ids": [
+          "b37",
+          "b43"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "15,500.00 kg",
+        "block_ids": [
+          "b38",
+          "b43"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.volume_cbm": {
+        "value": "58.000 CBM",
+        "block_ids": [
+          "b39",
+          "b43"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.goods_description": {
+        "value": "Woven cotton fabric, unbleached, 180 GSM",
+        "block_ids": [
+          "b41"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.hs_codes": [
+        {
+          "value": "5208.11.00.00.00",
+          "block_ids": [
+            "b42"
+          ],
+          "confidence": "certain"
+        }
+      ],
+      "cargo.containers": [
+        {
+          "number": {
+            "value": "CMAU4453015",
+            "block_ids": [
+              "b34"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": "LK4453001",
+            "block_ids": [
+              "b35"
+            ],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": "45G1",
+            "block_ids": [
+              "b36"
+            ],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "other_details": [
+        {
+          "label": "Company",
+          "value": "Gulf Line Shipping LLC",
+          "block_ids": [
+            "b1"
+          ]
+        },
+        {
+          "label": "Company address and contact",
+          "value": "Freight Forwarding & Customs Clearance · Office 1204, Jebel Ali Free Zone, Dubai, UAE · TRN 100447188200003 · +971 4 881 4471",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Shipper address",
+          "value": "Industrial Area 12, Street 7, Sharjah, United Arab Emirates",
+          "block_ids": [
+            "b9",
+            "b11"
+          ]
+        },
+        {
+          "label": "Consignee address",
+          "value": "Baniyas Road, Deira, Dubai, United Arab Emirates",
+          "block_ids": [
+            "b10",
+            "b12"
+          ]
+        },
+        {
+          "label": "Notify party address",
+          "value": "118 Galle Road, Colombo 03, Sri Lanka",
+          "block_ids": [
+            "b16",
+            "b19"
+          ]
+        },
+        {
+          "label": "Freight terms",
+          "value": "Prepaid",
+          "block_ids": [
+            "b17"
+          ]
+        },
+        {
+          "label": "B/L type",
+          "value": "3 Originals",
+          "block_ids": [
+            "b18"
+          ]
+        },
+        {
+          "label": "Submission time",
+          "value": "SI submitted 26-Sep-2026 2100 hrs against cut-off 27-Sep-2026 1100 hrs",
+          "block_ids": [
+            "b44"
+          ]
+        },
+        {
+          "label": "Document title",
+          "value": "Shipping instruction for booking DXB0445307",
+          "block_ids": [
+            "b45"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 5207,
+      "outputTokens": 1344
+    }
+  }
+}

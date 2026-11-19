@@ -1,0 +1,266 @@
+{
+  "label": "structure quotation",
+  "recordedAt": "2026-11-19T13:50:16.466Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.document_no": {
+        "value": "QT-4453",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": "24-Aug-2026",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": "Sharjah Textile Mills LLC",
+        "block_ids": [
+          "b6"
+        ],
+        "confidence": "likely"
+      },
+      "routing.place_of_receipt": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.pol": {
+        "value": "Jebel Ali (AEJEA)",
+        "block_ids": [
+          "b16"
+        ],
+        "confidence": "likely"
+      },
+      "routing.pod": {
+        "value": "Colombo (LKCMB)",
+        "block_ids": [
+          "b16"
+        ],
+        "confidence": "likely"
+      },
+      "routing.place_of_delivery": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "commercial.incoterm": {
+        "value": "CIF",
+        "block_ids": [
+          "b12"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "15,500.00 kg",
+        "block_ids": [
+          "b24"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.volume_cbm": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.goods_description": {
+        "value": "Woven cotton fabric, unbleached, 180 GSM",
+        "block_ids": [
+          "b20"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.hs_codes": [
+        {
+          "value": "5208.11.00.00.00",
+          "block_ids": [
+            "b22"
+          ],
+          "confidence": "certain"
+        }
+      ],
+      "charges.currency": {
+        "value": "USD",
+        "block_ids": [
+          "b34"
+        ],
+        "confidence": "likely"
+      },
+      "charges.total_amount": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "unsure"
+      },
+      "charges.lines": [
+        {
+          "description": {
+            "value": "Ocean freight",
+            "block_ids": [
+              "b32"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "1,450.00",
+            "block_ids": [
+              "b35"
+            ],
+            "confidence": "certain"
+          }
+        },
+        {
+          "description": {
+            "value": "Terminal handling, origin",
+            "block_ids": [
+              "b36"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "165.00",
+            "block_ids": [
+              "b39"
+            ],
+            "confidence": "certain"
+          }
+        },
+        {
+          "description": {
+            "value": "Documentation fee",
+            "block_ids": [
+              "b40"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "75.00",
+            "block_ids": [
+              "b43"
+            ],
+            "confidence": "certain"
+          }
+        },
+        {
+          "description": {
+            "value": "Customs declaration",
+            "block_ids": [
+              "b44"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "120.00",
+            "block_ids": [
+              "b47"
+            ],
+            "confidence": "certain"
+          }
+        },
+        {
+          "description": {
+            "value": "VGM submission",
+            "block_ids": [
+              "b48"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "25.00",
+            "block_ids": [
+              "b51"
+            ],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "other_details": [
+        {
+          "label": "Company",
+          "value": "Gulf Line Shipping LLC",
+          "block_ids": [
+            "b1"
+          ]
+        },
+        {
+          "label": "Company address and contact",
+          "value": "Freight Forwarding & Customs Clearance · Office 1204, Jebel Ali Free Zone, Dubai, UAE · TRN 100447188200003 · +971 4 881 4471",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Validity",
+          "value": "23-Sep-2026",
+          "block_ids": [
+            "b8"
+          ]
+        },
+        {
+          "label": "Attn",
+          "value": "Deepa Krishnan, Export documentation",
+          "block_ids": [
+            "b10"
+          ]
+        },
+        {
+          "label": "Mode / equipment",
+          "value": "FCL · 1 x 45G1",
+          "block_ids": [
+            "b18"
+          ]
+        },
+        {
+          "label": "Transit time",
+          "value": "6 days",
+          "block_ids": [
+            "b26"
+          ]
+        },
+        {
+          "label": "Container basis",
+          "value": "1 x 45G1",
+          "block_ids": [
+            "b33"
+          ]
+        },
+        {
+          "label": "Terms note",
+          "value": "Excludes duties, taxes, demurrage, detention and any charge arising from incorrect or late documentation.",
+          "block_ids": [
+            "b52"
+          ]
+        },
+        {
+          "label": "Footer",
+          "value": "Gulf Line Shipping LLC · Quotation QT-4453 · subject to space and equipment availability",
+          "block_ids": [
+            "b53"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 4799,
+      "outputTokens": 1445
+    }
+  }
+}

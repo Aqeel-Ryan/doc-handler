@@ -1,0 +1,170 @@
+{
+  "label": "structure certificate_of_origin",
+  "recordedAt": "2026-11-19T13:52:57.345Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.document_no": {
+        "value": "COO/DXB/2026/4457",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "refs.invoice_no": {
+        "value": "INV-44572",
+        "block_ids": [
+          "b29"
+        ],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": "19/09/2026",
+        "block_ids": [
+          "b32"
+        ],
+        "confidence": "likely"
+      },
+      "parties.shipper_name": {
+        "value": "Arabian Chemical Supplies LLC",
+        "block_ids": [
+          "b7"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": "Jeddah Industrial Chemicals Est.",
+        "block_ids": [
+          "b8"
+        ],
+        "confidence": "certain"
+      },
+      "routing.vessel": {
+        "value": "MAERSK JALAN",
+        "block_ids": [
+          "b17"
+        ],
+        "confidence": "likely"
+      },
+      "routing.voyage": {
+        "value": "618S",
+        "block_ids": [
+          "b17"
+        ],
+        "confidence": "likely"
+      },
+      "commercial.country_of_origin": {
+        "value": "United Arab Emirates",
+        "block_ids": [
+          "b16"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "80 IBC Totes",
+        "block_ids": [
+          "b27"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.package_type": {
+        "value": "IBC Totes",
+        "block_ids": [
+          "b27"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "21,600.00",
+        "block_ids": [
+          "b28"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.hs_codes": [
+        {
+          "value": "2815.12.00.00.00",
+          "block_ids": [
+            "b26"
+          ],
+          "confidence": "certain"
+        }
+      ],
+      "other_details": [
+        {
+          "label": "Transport mode",
+          "value": "Sea",
+          "block_ids": [
+            "b17"
+          ]
+        },
+        {
+          "label": "Destination",
+          "value": "Jeddah Islamic Port, SA",
+          "block_ids": [
+            "b18"
+          ]
+        },
+        {
+          "label": "Description of goods",
+          "value": "Sodium hydroxide solution, 48% aqueous",
+          "block_ids": [
+            "b25"
+          ]
+        },
+        {
+          "label": "Invoice date",
+          "value": "17/09/2026",
+          "block_ids": [
+            "b29"
+          ]
+        },
+        {
+          "label": "Marks and numbers",
+          "value": "ACS/JIC/4457 / JEDDAH / CORROSIVE",
+          "block_ids": [
+            "b30"
+          ]
+        },
+        {
+          "label": "Exporter address",
+          "value": "Plot 44B, Dubai Industrial City, Dubai, United Arab Emirates",
+          "block_ids": [
+            "b9",
+            "b11"
+          ]
+        },
+        {
+          "label": "Consignee address",
+          "value": "Al Khumrah District, Industrial Zone 3, Jeddah 23331, Saudi Arabia",
+          "block_ids": [
+            "b10",
+            "b12"
+          ]
+        },
+        {
+          "label": "Issuing body",
+          "value": "Dubai Chamber of Commerce",
+          "block_ids": [
+            "b1"
+          ]
+        },
+        {
+          "label": "Certificate type",
+          "value": "Certificate of Origin · Non-Preferential",
+          "block_ids": [
+            "b2"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 3681,
+      "outputTokens": 949
+    }
+  }
+}

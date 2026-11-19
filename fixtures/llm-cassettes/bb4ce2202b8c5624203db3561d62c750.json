@@ -1,0 +1,258 @@
+{
+  "label": "structure booking_confirmation",
+  "recordedAt": "2026-11-19T13:52:05.523Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.booking_no": {
+        "value": "249904457",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "parties.shipper_name": {
+        "value": "Arabian Chemical Supplies LLC",
+        "block_ids": [
+          "b8"
+        ],
+        "confidence": "likely"
+      },
+      "parties.consignee_name": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "parties.notify_name": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.vessel": {
+        "value": "MAERSK JALAN",
+        "block_ids": [
+          "b15"
+        ],
+        "confidence": "certain"
+      },
+      "routing.voyage": {
+        "value": "618S",
+        "block_ids": [
+          "b16"
+        ],
+        "confidence": "certain"
+      },
+      "routing.imo": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.pol": {
+        "value": "Jebel Ali (AEJEA)",
+        "block_ids": [
+          "b17"
+        ],
+        "confidence": "certain"
+      },
+      "routing.pod": {
+        "value": "Jeddah Islamic Port (SAJED)",
+        "block_ids": [
+          "b18"
+        ],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.scac": {
+        "value": "MAEU",
+        "block_ids": [
+          "b2"
+        ],
+        "confidence": "certain"
+      },
+      "routing.place_of_receipt": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.etd": {
+        "value": "07/10/2026",
+        "block_ids": [
+          "b22"
+        ],
+        "confidence": "certain"
+      },
+      "routing.eta_pod": {
+        "value": "13/10/2026",
+        "block_ids": [
+          "b23"
+        ],
+        "confidence": "certain"
+      },
+      "cutoffs.si": {
+        "value": "05/10/2026 09:00",
+        "block_ids": [
+          "b30",
+          "b31"
+        ],
+        "confidence": "certain"
+      },
+      "cutoffs.vgm": {
+        "value": "04/10/2026 13:00",
+        "block_ids": [
+          "b32",
+          "b33"
+        ],
+        "confidence": "certain"
+      },
+      "cutoffs.cargo": {
+        "value": "06/10/2026 07:00",
+        "block_ids": [
+          "b34",
+          "b35"
+        ],
+        "confidence": "certain"
+      },
+      "cutoffs.timezone_note": {
+        "value": "all times local at port of loading",
+        "block_ids": [
+          "b25"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "80 IBC Totes",
+        "block_ids": [
+          "b50"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.package_type": {
+        "value": "IBC Totes",
+        "block_ids": [
+          "b50"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "21,600.00 kg",
+        "block_ids": [
+          "b50"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.volume_cbm": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.goods_description": {
+        "value": "Sodium hydroxide solution, 48% aqueous",
+        "block_ids": [
+          "b49"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.containers": [],
+      "other_details": [
+        {
+          "label": "Carrier name",
+          "value": "Maersk A/S",
+          "block_ids": [
+            "b1"
+          ]
+        },
+        {
+          "label": "Booking desk contact",
+          "value": "dxb.booking@maeu.com",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Booking party",
+          "value": "Gulf Line Shipping LLC",
+          "block_ids": [
+            "b5",
+            "b7"
+          ]
+        },
+        {
+          "label": "Shipper address",
+          "value": "Plot 44B, Dubai Industrial City",
+          "block_ids": [
+            "b10"
+          ]
+        },
+        {
+          "label": "Booking party address",
+          "value": "Jebel Ali Free Zone, Dubai, UAE",
+          "block_ids": [
+            "b9"
+          ]
+        },
+        {
+          "label": "Service contract",
+          "value": "SC-MAEU-2026-057",
+          "block_ids": [
+            "b21",
+            "b24"
+          ]
+        },
+        {
+          "label": "Dangerous goods cut-off",
+          "value": "30/09/2026 12:00",
+          "block_ids": [
+            "b28",
+            "b29"
+          ]
+        },
+        {
+          "label": "Equipment release 1",
+          "value": "22G1, Empty depot: DP World Jebel Ali T2, release from 02/10/2026",
+          "block_ids": [
+            "b41",
+            "b42",
+            "b43",
+            "b44"
+          ]
+        },
+        {
+          "label": "Equipment release 2",
+          "value": "22G1, Empty depot: DP World Jebel Ali T2, release from 02/10/2026",
+          "block_ids": [
+            "b45",
+            "b46",
+            "b47",
+            "b48"
+          ]
+        },
+        {
+          "label": "Dangerous goods",
+          "value": "UN 1824 · IMO Class 8 · PG II — approved DG declaration required before DG cut-off.",
+          "block_ids": [
+            "b51"
+          ]
+        },
+        {
+          "label": "Late SI and amendment terms",
+          "value": "Late shipping instructions are subject to a late SI fee per bill of lading. Amendments after cut-off attract a USD 75 amendment fee.",
+          "block_ids": [
+            "b52"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 6347,
+      "outputTokens": 3149
+    }
+  }
+}

@@ -18,7 +18,8 @@ export interface TaskItem {
   title: string;                    // what to do, specific
   explanation: string;              // one line, with the real values where known
   route: { origin: string | null; destination: string | null } | null;
-  owner: { user_id: string | null; name: string | null } | null;
+  /** Always set. `explicit` is false when it is the default (nobody was chosen by hand). */
+  owner: { user_id: string; name: string; explicit: boolean };
   since: string;                    // ISO time the task appeared
   deadline: string | null;
   href: string;
@@ -47,4 +48,17 @@ export function countByTab(tasks: TaskItem[]): Record<TaskTab, number> {
 /** Only modules the company has, and tasks the person is allowed to see (the database already filtered rows by visibility). */
 export function entitledTasks(tasks: TaskItem[], modules: readonly ModuleName[]): TaskItem[] {
   return tasks.filter((x) => modules.includes(x.module));
+}
+
+/**
+ * Who owns a task: the first candidate who is an active person. Candidates come most specific first (an explicit assignee, the shipment's operations
+ * owner, the job's assignee, the shipment's first participant, the company Owner), so a task never shows without an owner and a deactivated
+ * person's tasks fall to the next one.
+ */
+export function pickOwner(candidates: ReadonlyArray<string | null | undefined>, active: ReadonlyMap<string, string>): { user_id: string; name: string; explicit: boolean } | null {
+  for (let i = 0; i < candidates.length; i++) {
+    const id = candidates[i];
+    if (id && active.has(id)) return { user_id: id, name: active.get(id)!, explicit: i === 0 };
+  }
+  return null;
 }

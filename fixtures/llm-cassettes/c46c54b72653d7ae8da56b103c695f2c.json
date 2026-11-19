@@ -1,0 +1,208 @@
+{
+  "label": "structure delivery_order",
+  "recordedAt": "2026-11-19T13:56:58.511Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.document_no": {
+        "value": "DO-4462-01",
+        "block_ids": [
+          "b11"
+        ],
+        "confidence": "certain"
+      },
+      "refs.bl_no": {
+        "value": "GLS4462HBL01",
+        "block_ids": [
+          "b16"
+        ],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "unsure"
+      },
+      "parties.consignee_name": {
+        "value": "Karachi Plastics Industries (Pvt) Ltd",
+        "block_ids": [
+          "b19",
+          "b20",
+          "b21",
+          "b22",
+          "b23"
+        ],
+        "confidence": "certain"
+      },
+      "routing.vessel": {
+        "value": "MSC POSITANO",
+        "block_ids": [
+          "b31",
+          "b32"
+        ],
+        "confidence": "certain"
+      },
+      "routing.voyage": {
+        "value": "FA539A",
+        "block_ids": [
+          "b33"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "1000 Bags",
+        "block_ids": [
+          "b46",
+          "b47"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "Bags",
+        "block_ids": [
+          "b47"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.volume_cbm": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.goods_description": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "unsure"
+      },
+      "cargo.containers": [
+        {
+          "number": {
+            "value": "MSCU4462019",
+            "block_ids": [
+              "b42"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        },
+        {
+          "number": {
+            "value": "MEDU8812045",
+            "block_ids": [
+              "b44"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "routing.last_free_day": {
+        "value": "2026-10-11",
+        "block_ids": [
+          "b59"
+        ],
+        "confidence": "certain"
+      },
+      "other_details": [
+        {
+          "label": "Address and TRN",
+          "value": "Freight Forwarding & Customs Clearance · Office 1204, Jebel Ali Free Zone, Dubai, UAE · TRN 100447188200003",
+          "block_ids": [
+            "b5"
+          ]
+        },
+        {
+          "label": "Telephone",
+          "value": "+971 4 881 4471",
+          "block_ids": [
+            "b5",
+            "b6",
+            "b7",
+            "b8"
+          ]
+        },
+        {
+          "label": "Terminal",
+          "value": "DP World Jebel Ali Terminal 2",
+          "block_ids": [
+            "b35",
+            "b36",
+            "b37",
+            "b38",
+            "b39",
+            "b40"
+          ]
+        },
+        {
+          "label": "Customs release reference",
+          "value": "CR-2026-4462-88",
+          "block_ids": [
+            "b51"
+          ]
+        },
+        {
+          "label": "Charges",
+          "value": "Settled in full",
+          "block_ids": [
+            "b53",
+            "b54",
+            "b55"
+          ]
+        },
+        {
+          "label": "Authorised person",
+          "value": "Imran Sheikh",
+          "block_ids": [
+            "b26",
+            "b27"
+          ]
+        },
+        {
+          "label": "Validity",
+          "value": "valid to 2026-10-12",
+          "block_ids": [
+            "b11"
+          ]
+        },
+        {
+          "label": "Issued by",
+          "value": "Gulf Line Shipping LLC",
+          "block_ids": [
+            "b62"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 4298,
+      "outputTokens": 2250
+    }
+  }
+}

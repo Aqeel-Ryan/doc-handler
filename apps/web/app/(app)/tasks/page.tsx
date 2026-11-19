@@ -1,12 +1,12 @@
 import Link from 'next/link';
-import { api } from '@/lib/api';
+import { api, me as getMe } from '@/lib/api';
 import { EmptyState } from '@/components/ui';
 import { TaskCard } from '@/components/features/tasks/TaskCard';
 
 type Tab = 'needs_you' | 'waiting' | 'ready';
 interface Task {
   id: string; module: string; tab: Tab; reference: string; client: string | null; title: string; explanation: string;
-  route: { origin: string | null; destination: string | null } | null; owner: { user_id: string | null; name: string | null } | null; since: string; deadline: string | null; href: string;
+  route: { origin: string | null; destination: string | null } | null; owner: { user_id: string; name: string; explicit: boolean }; since: string; deadline: string | null; href: string;
 }
 const TABS: Array<{ key: Tab; label: string }> = [{ key: 'needs_you', label: 'Needs you' }, { key: 'waiting', label: 'Waiting on others' }, { key: 'ready', label: 'Ready to send' }];
 const EMPTY: Record<Tab, string> = { needs_you: 'Nothing needs you right now.', waiting: 'You are not waiting on anyone.', ready: 'No message is waiting for you to send.' };
@@ -16,6 +16,8 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   const { tab: raw } = await searchParams;
   const tab: Tab = TABS.some((t) => t.key === raw) ? (raw as Tab) : 'needs_you';
   const { counts, tasks } = await api<{ counts: Record<Tab, number>; tasks: Task[] }>('/tasks');
+  const me = await getMe();
+  const people = me?.permissions.includes('assignment.manage') && me.user?.role !== 'sales_manager' && me.user?.role !== 'sales_coordinator' ? await api<Array<{ id: string; display_name: string }>>('/team/people') : undefined;
   const shown = tasks.filter((t) => t.tab === tab);
   return (
     <>
@@ -30,7 +32,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
       {shown.length === 0 ? <EmptyState title={EMPTY[tab]} /> : (
         <div className="stack">
           {shown.map((t) => (
-            <TaskCard key={t.id} t={t} />
+            <TaskCard key={t.id} t={t} people={people} />
           ))}
         </div>
       )}

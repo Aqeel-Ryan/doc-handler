@@ -1,0 +1,159 @@
+{
+  "label": "structure delivery_order",
+  "recordedAt": "2026-11-19T13:55:00.623Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.document_no": {
+        "value": "DO-4459-01",
+        "block_ids": [
+          "b4",
+          "b31"
+        ],
+        "confidence": "certain"
+      },
+      "refs.bl_no": {
+        "value": "GLS4459HBL01",
+        "block_ids": [
+          "b8"
+        ],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "unsure"
+      },
+      "parties.consignee_name": {
+        "value": "Mombasa General Supplies Ltd",
+        "block_ids": [
+          "b10"
+        ],
+        "confidence": "certain"
+      },
+      "routing.vessel": {
+        "value": "ONE CYGNUS",
+        "block_ids": [
+          "b14"
+        ],
+        "confidence": "likely"
+      },
+      "routing.voyage": {
+        "value": "022E",
+        "block_ids": [
+          "b14"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.package_count": {
+        "value": "720 Cartons",
+        "block_ids": [
+          "b20"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "Cartons",
+        "block_ids": [
+          "b20"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.volume_cbm": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.goods_description": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "unsure"
+      },
+      "cargo.containers": [
+        {
+          "number": {
+            "value": "ONEU4459013",
+            "block_ids": [
+              "b18"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "routing.last_free_day": {
+        "value": "31-Oct-2026",
+        "block_ids": [
+          "b26"
+        ],
+        "confidence": "certain"
+      },
+      "other_details": [
+        {
+          "label": "Validity",
+          "value": "valid to 01-Nov-2026",
+          "block_ids": [
+            "b4"
+          ]
+        },
+        {
+          "label": "Authorised person",
+          "value": "Yusuf Hassan",
+          "block_ids": [
+            "b12"
+          ]
+        },
+        {
+          "label": "Terminal",
+          "value": "DP World Jebel Ali Terminal 2",
+          "block_ids": [
+            "b16"
+          ]
+        },
+        {
+          "label": "Customs release reference",
+          "value": "CR-2026-4459-88",
+          "block_ids": [
+            "b22"
+          ]
+        },
+        {
+          "label": "Charges",
+          "value": "Settled in full",
+          "block_ids": [
+            "b24"
+          ]
+        },
+        {
+          "label": "Issuer address, TRN and phone",
+          "value": "Freight Forwarding & Customs Clearance · Office 1204, Jebel Ali Free Zone, Dubai, UAE · TRN 100447188200003 · +971 4 881 4471",
+          "block_ids": [
+            "b2"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 4121,
+      "outputTokens": 1624
+    }
+  }
+}

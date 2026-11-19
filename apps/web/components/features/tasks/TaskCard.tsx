@@ -1,16 +1,17 @@
 import Link from 'next/link';
 import { Card, Icon } from '@/components/ui';
+import { ReassignTask } from '@/components/features/tasks/ReassignTask';
 
 export interface TaskRow {
   id: string; module: string; reference: string; client: string | null; title: string; explanation: string;
-  route: { origin: string | null; destination: string | null } | null; owner: { user_id: string | null; name: string | null } | null;
+  route: { origin: string | null; destination: string | null } | null; owner: { user_id: string; name: string; explicit: boolean };
   since: string; deadline: string | null; href: string;
 }
 const MODULE_LABEL: Record<string, string> = { inbox: 'Inbox', documents: 'Documents', bookings: 'Bookings', quotes: 'Quotes', customs: 'Customs', tracking: 'Tracking', invoices: 'Invoices', insights: 'Insights' };
 
 /** One task row: where it is from, what to do, why (with the real values), the route, who owns it, and how old it is. */
-export function TaskCard({ t }: { t: TaskRow }) {
-  const initials = t.owner?.name ? t.owner.name.split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase() : null;
+export function TaskCard({ t, people }: { t: TaskRow; people?: Array<{ id: string; display_name: string }> }) {
+  const initials = t.owner.name.split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase();
   return (
     <Card className="card-pad">
       <Link href={t.href} style={{ textDecoration: 'none', color: 'inherit', display: 'flex', gap: 12, alignItems: 'flex-start' }}>
@@ -23,10 +24,9 @@ export function TaskCard({ t }: { t: TaskRow }) {
             {t.deadline ? `Due ${new Date(t.deadline).toLocaleDateString()}` : `Since ${new Date(t.since).toLocaleDateString()}`}
           </div>
         </div>
-        {t.owner && (initials
-          ? <span className="avatar" title={t.owner.name ?? ''} aria-label={`Owner: ${t.owner.name}`}>{initials}</span>
-          : <span className="avatar empty" aria-label="Not assigned yet" />)}
+        <span className="avatar" title={`${t.owner.name}${t.owner.explicit ? '' : ' (default owner)'}`} aria-label={`Owner: ${t.owner.name}`}>{initials}</span>
       </Link>
+      {people && <div className="small" style={{ marginBlockStart: 8 }}>Owner: <ReassignTask taskId={t.id} ownerId={t.owner.user_id} people={people} /></div>}
     </Card>
   );
 }

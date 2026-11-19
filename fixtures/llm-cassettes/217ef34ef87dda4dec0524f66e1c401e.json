@@ -1,0 +1,148 @@
+{
+  "label": "structure proof_of_delivery",
+  "recordedAt": "2026-11-19T13:57:13.331Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.document_no": {
+        "value": "POD-4462-01",
+        "block_ids": [
+          "b10"
+        ],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": "2026-10-09",
+        "block_ids": [
+          "b10"
+        ],
+        "confidence": "likely"
+      },
+      "parties.consignee_name": {
+        "value": "Delta Polymers FZC",
+        "block_ids": [
+          "b15",
+          "b16",
+          "b17"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "1000 Bags",
+        "block_ids": [
+          "b35",
+          "b36"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.package_type": {
+        "value": "Bags",
+        "block_ids": [
+          "b36"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.gross_weight_kg": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "other_details": [
+        {
+          "label": "Carrier",
+          "value": "AL SAHRA TRANSPORT LLC",
+          "block_ids": [
+            "b1",
+            "b2",
+            "b3"
+          ]
+        },
+        {
+          "label": "Service",
+          "value": "Container haulage",
+          "block_ids": [
+            "b4",
+            "b5"
+          ]
+        },
+        {
+          "label": "Carrier contact",
+          "value": "Jebel Ali · +971 4 881 2044",
+          "block_ids": [
+            "b6"
+          ]
+        },
+        {
+          "label": "Delivery address",
+          "value": "Plot 88, S.I.T.E. Area",
+          "block_ids": [
+            "b20",
+            "b21",
+            "b22",
+            "b23"
+          ]
+        },
+        {
+          "label": "Containers",
+          "value": "MSCU4462019 · MEDU8812045",
+          "block_ids": [
+            "b25",
+            "b26",
+            "b27"
+          ]
+        },
+        {
+          "label": "Seals intact on arrival",
+          "value": "Yes",
+          "block_ids": [
+            "b28",
+            "b29",
+            "b30",
+            "b31",
+            "b32"
+          ]
+        },
+        {
+          "label": "Condition",
+          "value": "Apparent good order and condition",
+          "block_ids": [
+            "b37",
+            "b38",
+            "b39",
+            "b40",
+            "b41",
+            "b42"
+          ]
+        },
+        {
+          "label": "Delivered on",
+          "value": "2026-10-09 06:00",
+          "block_ids": [
+            "b43",
+            "b44",
+            "b45",
+            "b46"
+          ]
+        },
+        {
+          "label": "Received by",
+          "value": "Imran Sheikh",
+          "block_ids": [
+            "b47",
+            "b48",
+            "b49",
+            "b50"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 3142,
+      "outputTokens": 1315
+    }
+  }
+}

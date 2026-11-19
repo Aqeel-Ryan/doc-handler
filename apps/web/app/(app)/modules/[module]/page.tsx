@@ -21,6 +21,7 @@ export default async function ModuleHome({ params }: { params: Promise<{ module:
     redirect('/tasks');
   }
   const h = await api<Home>(`/modules/${module}/home`);
+  const people = me?.permissions.includes('assignment.manage') && me.user?.role !== 'sales_manager' && me.user?.role !== 'sales_coordinator' ? await api<Array<{ id: string; display_name: string }>>('/team/people') : undefined;
   return (
     <>
       <div className="page-head">
@@ -38,7 +39,7 @@ export default async function ModuleHome({ params }: { params: Promise<{ module:
         </div>
       )}
       <h2 className="card-title" style={{ marginBlockEnd: 8 }}>Needs you ({h.counts.needs_you}) · Waiting on others ({h.counts.waiting}) · Ready to send ({h.counts.ready})</h2>
-      {h.tasks.length === 0 ? <EmptyState title="Nothing to do here right now." /> : <div className="stack">{h.tasks.map((t) => <TaskCard key={t.id} t={t} />)}</div>}
+      {h.tasks.length === 0 ? <EmptyState title="Nothing to do here right now." /> : <div className="stack">{h.tasks.map((t) => <TaskCard key={t.id} t={t} people={people} />)}</div>}
       {h.actions.filter((a) => !a.primary).length > 0 && (
         <p className="secondary" style={{ marginBlockStart: 16 }}>Also: {h.actions.filter((a) => !a.primary).map((a, i) => <span key={a.href}>{i ? ' · ' : ''}<Link href={a.href}>{a.label}</Link></span>)}</p>
       )}

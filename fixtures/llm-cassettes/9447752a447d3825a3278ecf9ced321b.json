@@ -1,0 +1,247 @@
+{
+  "label": "structure draft_bill_of_lading",
+  "recordedAt": "2026-11-19T13:54:32.361Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.bl_no": {
+        "value": "GLS4459HBL01",
+        "block_ids": [
+          "b4",
+          "b8"
+        ],
+        "confidence": "certain"
+      },
+      "parties.shipper_name": {
+        "value": "Hassan Brothers Trading LLC",
+        "block_ids": [
+          "b7"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": "Mombasa General Supplies Ltd",
+        "block_ids": [
+          "b15"
+        ],
+        "confidence": "certain"
+      },
+      "parties.notify_name": {
+        "value": "Mombasa General Supplies Ltd",
+        "block_ids": [
+          "b16"
+        ],
+        "confidence": "certain"
+      },
+      "routing.vessel": {
+        "value": "ONE CYGNUS",
+        "block_ids": [
+          "b22"
+        ],
+        "confidence": "certain"
+      },
+      "routing.voyage": {
+        "value": "022E",
+        "block_ids": [
+          "b23"
+        ],
+        "confidence": "certain"
+      },
+      "routing.imo": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.pol": {
+        "value": "Jebel Ali AEJEA",
+        "block_ids": [
+          "b24"
+        ],
+        "confidence": "certain"
+      },
+      "routing.pod": {
+        "value": "Mombasa KEMBA",
+        "block_ids": [
+          "b25"
+        ],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.place_of_receipt": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.etd": {
+        "value": "14-Oct-2026",
+        "block_ids": [
+          "b42"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.package_count": {
+        "value": "720 Cartons",
+        "block_ids": [
+          "b33"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "Cartons",
+        "block_ids": [
+          "b33"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "12,800.00",
+        "block_ids": [
+          "b34"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.volume_cbm": {
+        "value": "64.800",
+        "block_ids": [
+          "b35"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.goods_description": {
+        "value": "Household plastic articles, assorted",
+        "block_ids": [
+          "b37"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.hs_codes": [],
+      "cargo.containers": [
+        {
+          "number": {
+            "value": "ONEU4459013",
+            "block_ids": [
+              "b31"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "dates.issue_date": {
+        "value": "15-Oct-2026",
+        "block_ids": [
+          "b12"
+        ],
+        "confidence": "certain"
+      },
+      "other_details": [
+        {
+          "label": "Document status",
+          "value": "DRAFT BILL OF LADING — NOT NEGOTIABLE UNTIL APPROVED",
+          "block_ids": [
+            "b3"
+          ]
+        },
+        {
+          "label": "Carrier",
+          "value": "Gulf Line Shipping LLC",
+          "block_ids": [
+            "b1"
+          ]
+        },
+        {
+          "label": "Carrier details",
+          "value": "Issued as carrier (NVOCC) · Freight Forwarding & Customs Clearance · Office 1204, Jebel Ali Free Zone, Dubai, UAE",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "TRN",
+          "value": "100447188200003",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Carrier telephone",
+          "value": "+971 4 881 4471",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "B/L type",
+          "value": "Express release",
+          "block_ids": [
+            "b10"
+          ]
+        },
+        {
+          "label": "Shipper address",
+          "value": "Shop 22, Deira Naif Road, Dubai, United Arab Emirates",
+          "block_ids": [
+            "b9",
+            "b11"
+          ]
+        },
+        {
+          "label": "Consignee address",
+          "value": "Nyerere Avenue, Industrial Area",
+          "block_ids": [
+            "b17"
+          ]
+        },
+        {
+          "label": "Marks and numbers",
+          "value": "HBT/MGS/4459",
+          "block_ids": [
+            "b32"
+          ]
+        },
+        {
+          "label": "Freight and charges",
+          "value": "Prepaid",
+          "block_ids": [
+            "b41"
+          ]
+        },
+        {
+          "label": "Number of originals",
+          "value": "NIL — EXPRESS",
+          "block_ids": [
+            "b43"
+          ]
+        },
+        {
+          "label": "Document note",
+          "value": "House bill of lading GLS4459HBL01 issued by Gulf Line Shipping LLC as contractual carrier",
+          "block_ids": [
+            "b48"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 5660,
+      "outputTokens": 2752
+    }
+  }
+}

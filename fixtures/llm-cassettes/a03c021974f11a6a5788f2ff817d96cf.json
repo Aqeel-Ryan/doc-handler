@@ -1,0 +1,185 @@
+{
+  "label": "structure delivery_order",
+  "recordedAt": "2026-11-19T13:53:17.839Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.document_no": {
+        "value": "DO-4457-01",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "refs.bl_no": {
+        "value": "GLS4457HBL01",
+        "block_ids": [
+          "b8"
+        ],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "unsure"
+      },
+      "parties.consignee_name": {
+        "value": "Jeddah Industrial Chemicals Est.",
+        "block_ids": [
+          "b10"
+        ],
+        "confidence": "certain"
+      },
+      "routing.vessel": {
+        "value": "MAERSK JALAN",
+        "block_ids": [
+          "b14"
+        ],
+        "confidence": "likely"
+      },
+      "routing.voyage": {
+        "value": "618S",
+        "block_ids": [
+          "b14"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.package_count": {
+        "value": "80 IBC Totes",
+        "block_ids": [
+          "b20"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "IBC Totes",
+        "block_ids": [
+          "b20"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.volume_cbm": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.goods_description": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "unsure"
+      },
+      "cargo.containers": [
+        {
+          "number": {
+            "value": "MSKU4457011",
+            "block_ids": [
+              "b18"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        },
+        {
+          "number": {
+            "value": "MRKU6044571",
+            "block_ids": [
+              "b18"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "routing.last_free_day": {
+        "value": "18/10/2026",
+        "block_ids": [
+          "b26"
+        ],
+        "confidence": "certain"
+      },
+      "other_details": [
+        {
+          "label": "Issuer",
+          "value": "Gulf Line Shipping LLC",
+          "block_ids": [
+            "b1",
+            "b29"
+          ]
+        },
+        {
+          "label": "Company details",
+          "value": "Freight Forwarding & Customs Clearance · Office 1204, Jebel Ali Free Zone, Dubai, UAE · TRN 100447188200003 · +971 4 881 4471",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Valid to",
+          "value": "19/10/2026",
+          "block_ids": [
+            "b4"
+          ]
+        },
+        {
+          "label": "Terminal",
+          "value": "DP World Jebel Ali Terminal 2",
+          "block_ids": [
+            "b16"
+          ]
+        },
+        {
+          "label": "Authorised person",
+          "value": "Khalid Rahman",
+          "block_ids": [
+            "b12"
+          ]
+        },
+        {
+          "label": "Customs release reference",
+          "value": "CR-2026-4457-88",
+          "block_ids": [
+            "b22"
+          ]
+        },
+        {
+          "label": "Charges",
+          "value": "Settled in full",
+          "block_ids": [
+            "b24"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 4130,
+      "outputTokens": 1614
+    }
+  }
+}

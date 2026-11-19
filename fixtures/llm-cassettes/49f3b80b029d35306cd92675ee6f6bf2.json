@@ -1,0 +1,216 @@
+{
+  "label": "structure vgm_declaration",
+  "recordedAt": "2026-11-19T13:57:58.386Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.booking_no": {
+        "value": "DXB0446512",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "parties.shipper_name": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "unsure"
+      },
+      "cargo.containers": [
+        {
+          "number": {
+            "value": "MNBU0446510",
+            "block_ids": [
+              "b11"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "unsure"
+          },
+          "size_type": {
+            "value": "45R1",
+            "block_ids": [
+              "b12"
+            ],
+            "confidence": "certain"
+          }
+        },
+        {
+          "number": {
+            "value": "CGMU7712041",
+            "block_ids": [
+              "b17"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "unsure"
+          },
+          "size_type": {
+            "value": "45R1",
+            "block_ids": [
+              "b18"
+            ],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "cargo.vgm_kg": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "unsure"
+      },
+      "cargo.tare_kg": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "unsure"
+      },
+      "cargo.gross_weight_kg": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "unsure"
+      },
+      "other_details": [
+        {
+          "label": "Issuer name",
+          "value": "Emirates Foods Trading LLC",
+          "block_ids": [
+            "b1"
+          ]
+        },
+        {
+          "label": "Company address and TRN",
+          "value": "Unit 7, Al Quoz Industrial 3 · Dubai, United Arab Emirates · TRN 100377412600003",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Document title",
+          "value": "VERIFIED GROSS MASS DECLARATION (SOLAS VI/2)",
+          "block_ids": [
+            "b3"
+          ]
+        },
+        {
+          "label": "Tare kg (MNBU0446510)",
+          "value": "4,600.00",
+          "block_ids": [
+            "b13"
+          ]
+        },
+        {
+          "label": "Cargo kg (MNBU0446510)",
+          "value": "13,050.00",
+          "block_ids": [
+            "b14"
+          ]
+        },
+        {
+          "label": "VGM kg (MNBU0446510)",
+          "value": "17,650.00",
+          "block_ids": [
+            "b15"
+          ]
+        },
+        {
+          "label": "Method (MNBU0446510)",
+          "value": "Method 2",
+          "block_ids": [
+            "b16"
+          ]
+        },
+        {
+          "label": "Tare kg (CGMU7712041)",
+          "value": "4,600.00",
+          "block_ids": [
+            "b19"
+          ]
+        },
+        {
+          "label": "Cargo kg (CGMU7712041)",
+          "value": "13,050.00",
+          "block_ids": [
+            "b20"
+          ]
+        },
+        {
+          "label": "VGM kg (CGMU7712041)",
+          "value": "17,650.00",
+          "block_ids": [
+            "b21"
+          ]
+        },
+        {
+          "label": "Method (CGMU7712041)",
+          "value": "Method 2",
+          "block_ids": [
+            "b22"
+          ]
+        },
+        {
+          "label": "Weighing party",
+          "value": "Emirates Foods Trading LLC",
+          "block_ids": [
+            "b23"
+          ]
+        },
+        {
+          "label": "Weighbridge reference",
+          "value": "WB/4465/2026",
+          "block_ids": [
+            "b24"
+          ]
+        },
+        {
+          "label": "Declaration date and time",
+          "value": "01-Oct-2026 1900 hrs",
+          "block_ids": [
+            "b25"
+          ]
+        },
+        {
+          "label": "VGM cut-off",
+          "value": "02-Oct-2026 1500 hrs",
+          "block_ids": [
+            "b26"
+          ]
+        },
+        {
+          "label": "Authorised person",
+          "value": "Suresh Nair",
+          "block_ids": [
+            "b29"
+          ]
+        },
+        {
+          "label": "Position",
+          "value": "Logistics",
+          "block_ids": [
+            "b30"
+          ]
+        },
+        {
+          "label": "Service notice",
+          "value": "A container without a submitted VGM will not be loaded.",
+          "block_ids": [
+            "b32"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 3649,
+      "outputTokens": 2248
+    }
+  }
+}

@@ -1,0 +1,158 @@
+{
+  "label": "structure packing_list",
+  "recordedAt": "2026-11-19T13:50:41.447Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.document_no": {
+        "value": "PL-44532",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "refs.invoice_no": {
+        "value": "INV-44532",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": "17-Sep-2026",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": "TO ORDER OF EMIRATES NBD BANK PJSC",
+        "block_ids": [
+          "b5"
+        ],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": "Colombo (LKCMB)",
+        "block_ids": [
+          "b6"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "310 Rolls",
+        "block_ids": [
+          "b20"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "Rolls",
+        "block_ids": [
+          "b15",
+          "b20"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "15,500.00",
+        "block_ids": [
+          "b21"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.volume_cbm": {
+        "value": "58.000",
+        "block_ids": [
+          "b23"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.net_weight_kg": {
+        "value": "15,190.00",
+        "block_ids": [
+          "b22"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.hs_codes": [],
+      "cargo.containers": [
+        {
+          "number": {
+            "value": "CMAU4453015",
+            "block_ids": [
+              "b13"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": "LK4453001",
+            "block_ids": [
+              "b14"
+            ],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "other_details": [
+        {
+          "label": "Company TRN",
+          "value": "TRN 100445312000003",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Company address",
+          "value": "Industrial Area 12, Street 7 · Sharjah, United Arab Emirates",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Shipper",
+          "value": "Sharjah Textile Mills LLC",
+          "block_ids": [
+            "b1"
+          ]
+        },
+        {
+          "label": "Description of goods",
+          "value": "Woven cotton fabric, unbleached, 180 GSM",
+          "block_ids": [
+            "b25"
+          ]
+        },
+        {
+          "label": "Marks and numbers",
+          "value": "STM/CAI/4453 COLOMBO ROLL 1-310",
+          "block_ids": [
+            "b27",
+            "b28",
+            "b29"
+          ]
+        },
+        {
+          "label": "Prepared by",
+          "value": "Deepa Krishnan",
+          "block_ids": [
+            "b30"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 4019,
+      "outputTokens": 847
+    }
+  }
+}

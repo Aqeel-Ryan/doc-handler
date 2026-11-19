@@ -1,0 +1,303 @@
+{
+  "label": "structure shipping_instruction",
+  "recordedAt": "2026-11-19T13:59:54.012Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.booking_no": {
+        "value": "249871553",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "parties.shipper_name": {
+        "value": "ABC Trading LLC",
+        "block_ids": [
+          "b7"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": "Shree Metals Private Limited",
+        "block_ids": [
+          "b8"
+        ],
+        "confidence": "certain"
+      },
+      "parties.notify_name": {
+        "value": "SAME AS CONSIGNEE",
+        "block_ids": [
+          "b16"
+        ],
+        "confidence": "certain"
+      },
+      "routing.vessel": {
+        "value": "MAERSK KOWLOON",
+        "block_ids": [
+          "b23"
+        ],
+        "confidence": "certain"
+      },
+      "routing.voyage": {
+        "value": "441W",
+        "block_ids": [
+          "b24"
+        ],
+        "confidence": "certain"
+      },
+      "routing.imo": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.pol": {
+        "value": "AEJEA",
+        "block_ids": [
+          "b25"
+        ],
+        "confidence": "certain"
+      },
+      "routing.pod": {
+        "value": "INNSA",
+        "block_ids": [
+          "b26"
+        ],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.place_of_receipt": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "460 Cartons",
+        "block_ids": [
+          "b48"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "Cartons",
+        "block_ids": [
+          "b48"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "18,240.00 kg",
+        "block_ids": [
+          "b48"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.volume_cbm": {
+        "value": "52.400 CBM",
+        "block_ids": [
+          "b48"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.goods_description": {
+        "value": "Aluminium extrusion profiles, mill finish",
+        "block_ids": [
+          "b46"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.hs_codes": [
+        {
+          "value": "7604.21.00.00.00",
+          "block_ids": [
+            "b47"
+          ],
+          "confidence": "certain"
+        }
+      ],
+      "cargo.containers": [
+        {
+          "number": {
+            "value": "MSKU4471880",
+            "block_ids": [
+              "b33"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": "AE4471882",
+            "block_ids": [
+              "b34"
+            ],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": "45G1",
+            "block_ids": [
+              "b35"
+            ],
+            "confidence": "certain"
+          }
+        },
+        {
+          "number": {
+            "value": "TGHU6204415",
+            "block_ids": [
+              "b39"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": "AE4471883",
+            "block_ids": [
+              "b40"
+            ],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": "45G1",
+            "block_ids": [
+              "b41"
+            ],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "other_details": [
+        {
+          "label": "Forwarder",
+          "value": "Gulf Line Shipping LLC",
+          "block_ids": [
+            "b1"
+          ]
+        },
+        {
+          "label": "Forwarder address and contact",
+          "value": "Freight Forwarding & Customs Clearance · Office 1204, Jebel Ali Free Zone, Dubai, UAE · TRN 100447188200003 · +971 4 881 4471",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Document title",
+          "value": "SHIPPING INSTRUCTION",
+          "block_ids": [
+            "b3"
+          ]
+        },
+        {
+          "label": "Addressed to",
+          "value": "Maersk A/S",
+          "block_ids": [
+            "b4"
+          ]
+        },
+        {
+          "label": "Shipper address",
+          "value": "Warehouse 14, Ras Al Khor Industrial 2, Dubai, United Arab Emirates",
+          "block_ids": [
+            "b9",
+            "b11"
+          ]
+        },
+        {
+          "label": "Consignee address",
+          "value": "Plot 44, MIDC Industrial Area, Taloja, Navi Mumbai 410208, India",
+          "block_ids": [
+            "b10",
+            "b12"
+          ]
+        },
+        {
+          "label": "Freight terms",
+          "value": "Collect",
+          "block_ids": [
+            "b17"
+          ]
+        },
+        {
+          "label": "B/L type",
+          "value": "Express release",
+          "block_ids": [
+            "b18"
+          ]
+        },
+        {
+          "label": "Container 1 packages",
+          "value": "230 Cartons",
+          "block_ids": [
+            "b36"
+          ]
+        },
+        {
+          "label": "Container 1 gross kg",
+          "value": "9,120.00",
+          "block_ids": [
+            "b37"
+          ]
+        },
+        {
+          "label": "Container 1 CBM",
+          "value": "26.200",
+          "block_ids": [
+            "b38"
+          ]
+        },
+        {
+          "label": "Container 2 packages",
+          "value": "230 Cartons",
+          "block_ids": [
+            "b42"
+          ]
+        },
+        {
+          "label": "Container 2 gross kg",
+          "value": "9,120.00",
+          "block_ids": [
+            "b43"
+          ]
+        },
+        {
+          "label": "Container 2 CBM",
+          "value": "26.200",
+          "block_ids": [
+            "b44"
+          ]
+        },
+        {
+          "label": "Description heading",
+          "value": "Description of goods (to appear on the bill of lading)",
+          "block_ids": [
+            "b45"
+          ]
+        },
+        {
+          "label": "SI submission",
+          "value": "08-Oct-2026 2000 hrs",
+          "block_ids": [
+            "b49"
+          ]
+        },
+        {
+          "label": "SI cut-off",
+          "value": "09-Oct-2026 1000 hrs",
+          "block_ids": [
+            "b49"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 5217,
+      "outputTokens": 2247
+    }
+  }
+}
