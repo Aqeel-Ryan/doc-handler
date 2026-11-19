@@ -1,4 +1,9 @@
 ---
+type: guide
+status: stale
+summary: "Create a Telegram bot and link your phone (long polling, no webhook). Worked on main; the worker loop and tg:link serve code outlook-connector left unwired."
+known-issues:
+  - "Describes main's chat build (packages/agent, packages/channels), which outlook-connector left unwired: see docs/plans/STALE-CHAT-CODE"
 aliases: [Telegram setup]
 tags: [marsa/setup, marsa/agent]
 ---

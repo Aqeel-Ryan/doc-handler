@@ -1,15 +1,13 @@
 ---
 type: decision-log
 status: current
-summary: "Numbered decisions D-01 onwards: every departure from the spec and every judgment call, with \"if you disagree\"."
+summary: "Numbered decisions D-01 to D-52: every departure from the spec and every judgment call, with \"if you disagree\". D-46, D-48 and D-49 describe chat code that is unwired on outlook-connector."
 known-issues:
-  - "Title still says \"Phase 1\"; entries run to D-47"
-  - "The summary table at the top covers only D-01 to D-23"
-  - "D-14 (LocalStack instead of MinIO) is superseded: docker-compose.yml uses MinIO; not marked"
+  - "D-46, D-48 and D-49 describe main's chat code, which is unwired on outlook-connector (D-50); read them as history"
 aliases: ["Decision log"]
 tags: [marsa/decisions]
 ---
-# Decisions log — Phase 1
+# Decisions log
 
 Every place this build departs from [[docs/reference/SPEC]], interprets something the spec leaves open, or makes a call that a documentation coordinator or the product owner should be able to overrule. Each entry says what to change if you disagree.
 
@@ -24,6 +22,35 @@ Every place this build departs from [[docs/reference/SPEC]], interprets somethin
 | D-07 | No `temperature: 0` — determinism by other means | **Spec cannot be met literally** |
 | D-08 | Data residency for the LLM is unresolved | **Open — needs a decision** |
 | D-09–D-23 | Smaller calls | See below |
+| D-24 | Settings and purge have no access control yet | open, blocks a second user |
+| D-25 | Bill of lading: family first, then draft vs final | Recorded |
+| D-26 | People, sign-in and roles | Oct 2026 |
+| D-27 | Per-person shipment visibility in Postgres | Recorded |
+| D-28 | Duplicate uploads and purge retention | Recorded |
+| D-29 | Email: read-only by default, MARSA never sends by itself | Recorded |
+| D-30 | Nothing printed on a document is lost: other details beside the catalogue | Nov 2026 |
+| D-31 | "Back" goes up a level, never back through browser history | Nov 2026 |
+| D-32 | v1 extraction runs on Haiku 5.5 | Nov 2026; amends D-07 |
+| D-33 | Only synthetic documents reach a model; the model is in the cassette key | prototype · Nov 2026 |
+| D-34 | One Docker stack per worktree; migration numbers after outlook-connector | prototype · Nov 2026 |
+| D-35 | The agent never sends; the send runs in the person's own request | prototype · Nov 2026 |
+| D-36 | Replies are classified on arrival; bodies are still never stored | prototype · Nov 2026 |
+| D-37 | Agent wording and language | prototype · Nov 2026 |
+| D-38 | Agent models, case owner and autonomy | prototype · Nov 2026 |
+| D-39 | A replacement keeps its tap, with a dry run on the card | prototype · Nov 2026 |
+| D-40 | Agent timers use scheduled_action, one agent-only kind | prototype · Nov 2026 |
+| D-41 | Prototype acceptance runs on synthetic shipments | prototype · Nov 2026 |
+| D-42 | Card life, card wording and the correction request | prototype · Nov 2026 |
+| D-43 | Held values: unit from the heading, a second read, and reading checks | prototype · Nov 2026; touches C4, D-04, D-09 |
+| D-44 | One root cause, one finding; open findings keep current evidence | Nov 2026 |
+| D-45 | The cockpit page is dropped; the WhatsApp simulator stays | prototype · Nov 2026; amends the brief's surfaces |
+| D-46 | Chat channels: one handler for the simulator and WhatsApp | prototype · Nov 2026 |
+| D-47 | outlook-connector merged into main; agent migrations renumbered | Nov 2026 |
+| D-48 | WhatsApp chat: one card at a time, files from the chat, corrected documents | prototype · Nov 2026 |
+| D-49 | Telegram as a second chat channel | prototype · Nov 2026 |
+| D-50 | Second merge: outlook-connector's WhatsApp stays, main's chat is unwired | 18 Nov 2026 |
+| D-51 | WhatsApp: a linked number, read-only, as the person | Nov 2026 |
+| D-52 | Production storage is Google Cloud Storage, with no stored keys | 18 Nov 2026; supersedes D-14 for production |
 
 ---
 
@@ -101,7 +128,7 @@ The `LlmProvider` port makes this a configuration change, not a rewrite.
 - **D-11 Deadlines.** A finding's deadline is `lead_hours` before the milestone of the disagreeing document's stage (pre-shipment docs → SI cut-off; B/L → ETD/ETA; arrival-side docs → final ETA / last free day). Cut-off times are interpreted in the zone the document states ("Busan local time"), falling back to the port of loading. If neither resolves, no deadline is set and a manual verification task is opened.
 - **D-12 Presence timing.** A missing document is a finding only once it is due within `lead_hours` of its milestone. VGM is not required on LCL shipments, where the consolidator declares it (the Argus corpus has no VGM document by design).
 - **D-13 Calibration window.** The spec fixes the 15% ceiling. The window (last 50 closed findings per rule per tenant) and the minimum sample (10) are mine. Without a minimum, one false positive out of one would disable a rule. `resolved` (fixed by a corrected document) counts as a true positive; `accepted` and `waived` count as not-false.
-- **D-14 Local object store.** LocalStack S3 in docker-compose, because MinIO's public images are no longer pullable. Production uses any versioned, in-region S3-compatible store; the app enables versioning at startup.
+- **D-14 Local object store.** *Superseded: docker-compose.yml now runs MinIO (a pinned `bitnamilegacy/minio` image), and production uses Google Cloud Storage (D-52).* Originally: LocalStack S3 in docker-compose, because MinIO's public images were no longer pullable. Production uses any versioned, in-region S3-compatible store; the app enables versioning at startup.
 - **D-15 Auth.** Static bearer tokens mapped to a tenant (`API_TOKENS`), single tenant per the Phase 1 brief. The token determines tenant scope; nothing in a request body can. OIDC (Entra ID) comes in Phase 3.
 - **D-16 Reference data.** The UN/LOCODE, SCAC and ISO 4217 seeds are partial and flagged incomplete in `ref_dataset`, so a lookup miss is `cannot_verify`, never `failed`. The full SCAC register is NMFTA-licensed. A full UNECE UN/LOCODE import is a Phase 1 follow-up.
 - **D-17 USD/QAR.** Stored in `ref_fx_rate` (3.64, QCB peg), not hardcoded. The seed row says to confirm against QCB.
@@ -267,3 +294,22 @@ On Haiku 5.5, extraction held 76 critical values on 59 of 113 synthetic document
 - **Tunnel sign-in fix.** Behind a cloudflared tunnel the sign-in redirect went to `https://<tunnel>:3000`, because Next fills `x-forwarded-port` with its own port. `publicOrigin` now keeps that port only over plain http.
 - **Status.** Phone test (T-G2, 17 Nov 2026): linking, cards, buttons, `/status`, `/clear` and the links through the tunnel work. The webhook mode (T9) is not built.
 - If you disagree: revert this commit; migrations 0035 and 0036 have rollbacks.
+
+### D-50 — Second merge: outlook-connector's WhatsApp stays, main's chat is unwired (18 Nov 2026)
+- **What happened.** `main` (agent prototype, WhatsApp chat, Telegram) was merged into `outlook-connector` (commit `dd7db1c`). Both branches had built a WhatsApp feature. On every conflict (WhatsApp controller and test, app module, worker main, auth guard, `.env.example`, Account page) outlook-connector's side won. From `main` only the tunnel sign-in redirect fix and the database test project setup were kept.
+- **Why.** outlook-connector's bot is smaller and fits the product as it now stands: it is read-only, it runs as the linked person, and it needs no card or intake tables ([[docs/reference/WHATSAPP-CHAT]]). `main`'s chat is the larger agentic prototype. Its decisions D-35 to D-49 stand as a record of what was built and tested, but nothing registers or starts that code on this branch.
+- **Leftovers.** The files, tests, scripts, fixtures and docs that came across are listed in [[docs/plans/STALE-CHAT-CODE]] for deletion. Migrations 0032 to 0036 exist twice (the agent ones and outlook-connector's own, with different file names); applied migrations are never edited ([[docs/reference/MIGRATIONS-RULE]]), so they stay until a later migration drops the tables.
+- **Docs.** D-46, D-48 and D-49 describe code that is not wired here. Read them as history of the prototype, not as a description of this branch.
+- If you disagree: the unwired code is still in the tree and can be wired again; nothing was deleted.
+
+### D-51 — WhatsApp: a linked number, read-only, as the person (Nov 2026)
+- **A number is linked by a one-time code**, made on the Account page and sent from the phone (migration 0048). The code works once, for 10 minutes, and only its hash is stored. One number, one person. Guessing is rate-limited per number and overall.
+- **The bot reads, as that person.** Role, department and shipment scope are the web's, so an invisible shipment is "not found". It never sends to anyone but the number that wrote (this keeps D-29 and D-35), and it does not confirm values: a button opens the web review.
+- **Public webhook, signed.** `/webhooks/whatsapp` is public but every call must carry Meta's signature made with `WA_APP_SECRET`; without the keys it answers 503 and the Account page says "not set up".
+- If you disagree: unlinking and the four `WA_*` keys switch it off; migration 0048 has a rollback.
+
+### D-52 — Production storage is Google Cloud Storage, with no stored keys (18 Nov 2026; supersedes D-14 for production)
+- **GCS through its own API.** `STORAGE_BACKEND=gcs` selects `GcsObjectStore`, signed in as the Cloud Run service account. The organisation blocks HMAC keys, which Google's S3-compatible interface would need. Anything else keeps the S3 store (MinIO locally).
+- **Versioning is required and checked at start.** The version id recorded for a document is the object's generation number. The company purge deletes every generation of an object.
+- **Deployment shape.** Cloud Run (API, worker, web), a Cloud Run job for migrations, Cloud SQL, a Redis instance, and a ClamAV sidecar: [[docs/guides/DEPLOY-GCP]]. OCR is off there (`OCR_ENGINE=none`) and the malware scanner must be `clamav`. LLM data residency is still open (D-08).
+- If you disagree: set `STORAGE_BACKEND` to anything else and use an S3-compatible store.

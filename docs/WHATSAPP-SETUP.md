@@ -1,4 +1,10 @@
 ---
+type: guide
+status: stale
+summary: "Meta test-number setup for main's chat (wa:link, wa:tunnel, simulator). Blocked on the webhook approval; the branch's link-code setup is in docs/reference/WHATSAPP-CHAT."
+known-issues:
+  - "Describes main's chat build (packages/agent, packages/channels), which outlook-connector left unwired: see docs/plans/STALE-CHAT-CODE"
+  - "The scripts it names (wa:link, wa:tunnel) still exist in package.json but only serve the unwired code"
 aliases: [WhatsApp setup]
 tags: [marsa/setup, marsa/agent]
 ---

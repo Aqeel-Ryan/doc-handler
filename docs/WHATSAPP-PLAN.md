@@ -1,4 +1,9 @@
 ---
+type: plan
+status: stale
+summary: "Build plan for the agentic WhatsApp chat (four workers plus an eval agent). Built and tested in the simulator on main; not wired on outlook-connector."
+known-issues:
+  - "Describes main's chat build (packages/agent, packages/channels), which outlook-connector left unwired: see docs/plans/STALE-CHAT-CODE"
 aliases: [WhatsApp plan, WhatsApp implementation plan]
 tags: [marsa/agent, marsa/plan]
 ---

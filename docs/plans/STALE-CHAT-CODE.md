@@ -11,6 +11,8 @@ tags: [marsa/plan, marsa/chat]
 
 **Decision (2026-11-18):** when `main` was merged into `outlook-connector`, outlook-connector's WhatsApp implementation won every conflict, and `main`'s WhatsApp and Telegram chat code was dropped from the wiring (controllers, worker loops, env vars, Account page). The files below came across in the merge but nothing registers or starts them any more. Delete them, tick the box, and keep this note up to date so it never turns into permanent tech debt. When the list is empty, archive this note.
 
+Why this branch won: [[docs/reference/DECISIONS|D-50]]. The branch's own bot is documented in [[docs/reference/WHATSAPP-CHAT]] (keep that note). When the files below are deleted, move the six older chat notes in `docs/` and `docs/evals/` to `docs/archive/` with `status: archived`.
+
 What outlook-connector keeps: `apps/api/src/modules/whatsapp/*` (controller, bot, client, commands, handle), `packages/access/src/whatsapp.ts`, `apps/web/components/features/account/Whatsapp.tsx`, migration `0048_whatsapp`, and the `WA_*` env vars.
 
 ## Unwired, safe to delete
@@ -23,7 +25,7 @@ What outlook-connector keeps: `apps/api/src/modules/whatsapp/*` (controller, bot
 - [ ] Tests: `apps/api/test/wa-no-auto-send.unit.test.ts`, `wa-replies.db.test.ts`, `wa-unfiled.db.test.ts`; `apps/web/test/decision-pages`, `sim-view`, `tg-link-args`, `unfiled`, `link-number` unit tests
 - [ ] Scripts in `package.json` and `tools/scripts/`: `seed:agent-demo`, `wa:link`, `tg:link`, `wa:tunnel`
 - [ ] Fixtures: `fixtures/agent-cases/`, `fixtures/agent-demo/`, and the `fixtures/llm-cassettes/` entries only the agent tests use (check each before deleting; the extraction tests share the folder)
-- [ ] Docs: `docs/WHATSAPP-PLAN.md`, `WHATSAPP-SETUP.md`, `WHATSAPP-USE-CASES.md`, `TELEGRAM-PLAN.md`, `TELEGRAM-SETUP.md`, `docs/evals/WHATSAPP-EVAL.md`, `docs/archive/AGENT-CHAT-RECORD-2026-11-10.md`; the two chat rows in [[docs/README]]; decisions D-46, D-48 and D-49 in [[docs/reference/DECISIONS]] need a "superseded" note (never delete a decision), and `docs/plans/AGENT-PROTOTYPE.md` needs a status check
+- [ ] Docs: move `docs/WHATSAPP-PLAN.md`, `WHATSAPP-SETUP.md`, `WHATSAPP-USE-CASES.md`, `TELEGRAM-PLAN.md`, `TELEGRAM-SETUP.md` and `docs/evals/WHATSAPP-EVAL.md` to `docs/archive/` with `status: archived` (they are frontmattered and marked `stale` today; the unwired code and migrations 0032 to 0035 cite their current paths, so move them in the same change as the code, and fix the code comments, not the migrations); the chat row and the "agentic chat from `main`" paragraph in [[docs/README]]; D-46, D-48 and D-49 in [[docs/reference/DECISIONS]] already say they are history (D-50), never delete a decision; `docs/plans/AGENT-PROTOTYPE.md` is marked `stale`
 
 ## Cannot simply be deleted
 

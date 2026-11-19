@@ -3,7 +3,7 @@ type: plan
 status: current
 summary: "Plan for evaluating PaddleOCR as the self-hosted OCR engine; `pnpm ocr:bakeoff` fills the empty results section."
 known-issues:
-  - "DECISIONS D-06 still recommends Azure Document Intelligence; not checked whether a later decision supersedes it"
+  - "DECISIONS D-06 still recommends Azure Document Intelligence. The owner brief in docs/archive/NEXT-OCR-AND-UI chose self-hosted OCR sidecars instead (services/ocr, OCR_ENGINE=paddle-server in .env.example), but no later D-number says so"
 tags: [marsa/ocr, marsa/eval]
 ---
 # OCR bake-off

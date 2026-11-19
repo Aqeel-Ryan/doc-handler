@@ -1,4 +1,9 @@
 ---
+type: record
+status: stale
+summary: "Eval report for main's WhatsApp chat: verify runs and the hard gates, true on 16 Nov 2026. Tests it names are in the unwired packages/agent."
+known-issues:
+  - "Describes main's chat build (packages/agent, packages/channels), which outlook-connector left unwired: see docs/plans/STALE-CHAT-CODE"
 aliases: [WhatsApp eval, WhatsApp eval report]
 tags: [marsa/agent, marsa/eval]
 ---

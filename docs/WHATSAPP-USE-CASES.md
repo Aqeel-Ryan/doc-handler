@@ -1,4 +1,10 @@
 ---
+type: plan
+status: stale
+summary: "Spec of the agentic WhatsApp chat (use cases, 8 rules, must-haves). WhatsApp is blocked on Meta's webhook approval; outlook-connector kept a smaller linked-number bot instead."
+known-issues:
+  - "Describes main's chat build (packages/agent, packages/channels), which outlook-connector left unwired: see docs/plans/STALE-CHAT-CODE"
+  - "The branch's own WhatsApp bot is described in docs/reference/WHATSAPP-CHAT"
 aliases: [WhatsApp use cases, MARSA on WhatsApp]
 tags: [marsa/agent, marsa/spec]
 ---

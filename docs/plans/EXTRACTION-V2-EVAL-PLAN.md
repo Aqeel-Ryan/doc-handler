@@ -3,14 +3,13 @@ type: plan
 status: current
 summary: "How to compare extraction v1 and v2 on real documents under a spend cap, and when to switch v2 on. Not run yet."
 known-issues:
-  - "May be blocked by PRE-DEPLOY item 29 (the cassette client has no structureV2); not checked whether the script calls structureV2 directly"
   - "MARSA_RECORD, MARSA_PRICE_IN and MARSA_PRICE_OUT are not in .env.example"
 aliases: ["Extraction v2 eval plan"]
 tags: [marsa/extraction, marsa/eval]
 ---
 # Extraction v2: how to evaluate it on real documents, and when to switch it on
 
-Extraction v2 (document catalogue, line items, journey legs, containers with figures) ships **switched off**. This is how you decide whether to switch it on. Nothing here has been run: this build made no live calls.
+Extraction v2 (document catalogue, line items, journey legs, containers with figures) ships **switched off**. This is how you decide whether to switch it on. Nothing here has been run: this build made no live calls. The script builds its own `ClaudeLlmProvider`, so it does not depend on the cassette wrapper that cannot run v2 ([[docs/reference/PRE-DEPLOY-CHECKLIST]] item 30).
 
 ## What you need
 

@@ -1,5 +1,5 @@
 // Runs the inbound-mail cases through the RULES and through the LIVE model (when LLM_MODE=live and a key is set), and prints where they differ
-// from what a person would say. Synthetic text only: this sends the cases to Anthropic (docs/DECISIONS.md D-08).
+// from what a person would say. Synthetic text only: this sends the cases to Anthropic (docs/reference/DECISIONS.md D-08).
 //   pnpm eval:inbound   (runs in apps/worker, which has the model reader and the Sales flow)
 import { jsonReaderFromEnv } from '@marsa/platform';
 import { createPool } from '@marsa/db';

@@ -1,3 +1,12 @@
+---
+type: reference
+status: stale
+summary: "Fixtures for main's WhatsApp chat tests (one case per acceptance step). They serve packages/agent, which is unwired on outlook-connector."
+known-issues:
+  - "Delete with packages/agent: docs/plans/STALE-CHAT-CODE"
+aliases: ["WhatsApp cases"]
+tags: [marsa/agent, marsa/eval]
+---
 # WhatsApp cases (EV2)
 
 Fixtures for the WhatsApp chat plan ([[docs/WHATSAPP-PLAN]]): one case per acceptance step and adversarial item, seeded

@@ -1,4 +1,9 @@
 ---
+type: plan
+status: stale
+summary: "Plan that added Telegram as a second chat channel by long polling. Built and phone-tested on main (T-G2, 17 Nov); not wired on outlook-connector."
+known-issues:
+  - "Describes main's chat build (packages/agent, packages/channels), which outlook-connector left unwired: see docs/plans/STALE-CHAT-CODE"
 aliases: [Telegram plan, Telegram adapter plan]
 tags: [marsa/agent, marsa/plan]
 ---

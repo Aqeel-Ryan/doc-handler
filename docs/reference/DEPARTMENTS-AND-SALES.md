@@ -8,7 +8,7 @@ tags: [marsa/workflow]
 # Departments, jobs, Sales, Operations and Customs
 
 How a freight forwarder's work is split between departments in MARSA, and how a customer enquiry becomes a booking with as
-little typing as possible. Built on migrations 0026 (departments, jobs), 0027 (Sales), 0028 (HS code, Operations messages), 0029 (customs declaration, charges ledger), 0030 (Transport) and 0031 (Accounts). Package: `@marsa/module-workflow`.
+little typing as possible. Built on migrations 0026 (departments, jobs), 0027 (Sales), 0028 (HS code, Operations messages), 0029 (customs declaration, charges ledger), 0030 (Transport) and 0031 (Accounts); later work is named in the sections below (0032 company departments, 0034 to 0038 inbound mail and late changes, 0039 to 0046 partner replies, quotes and the mail ledger, 0047 margin). Package: `@marsa/module-workflow`.
 
 ## Company departments (migration 0032)
 
@@ -52,6 +52,11 @@ One job per customer enquiry, moving `Sales → Documentation → Operations →
 (`stages.ts`). A person finishes their last step and presses **Hand to …**; going back to the department that passed it on is
 always allowed. Sales → Documentation opens the shipment file. Every step, automatic or human, is on the job's timeline
 (automatic ones say "Automatic") and in the audit log as `service:sales-automation`.
+
+### The job page: the enquiry and "What happened"
+
+- **The enquiry** (top of the job page): who wrote, when, and the subject, always visible. A new job remembers **where** its enquiry lives (mailbox, message id and the provider's id, in `details.mail_where`), never its text. **View the original mail** (`GET /jobs/:id/enquiry-mail`, permission `job.work`) fetches it from the mailbox for that click and shows From, To, Cc, date, the text (30,000 characters at most, then "Shortened") and the attachment names. Nothing is stored, so the rule that MARSA keeps no customer mail text holds. A job made by hand, or opened before this was kept, says so instead. A lapsed mailbox sign-in answers "reconnect it in Settings".
+- **What happened** (the timeline) is one dropdown per day, newest day first, all closed until opened, in the company's time zone. Each line says whether it was automatic or a person, and which department. It is plain `<details>`, so it works without scripting and by keyboard.
 
 ## The Sales flow
 
@@ -166,6 +171,19 @@ When the customer has paid in full and every supplier is paid, the job is closed
 
 A partner's reply is read from its body and its PDF, CSV or photo attachments (text layer, or OCR when live). A sheet with several container
 sizes is read for the size on the job; a price taken from a sheet is marked "check against the attachment". Excel files are not read yet.
+
+## Mail that needs a person: show, merge, make a job, ignore
+
+Everything MARSA will not act on by itself waits on the Jobs page as a card with the reason it stopped (for example "Documents, no request", "Follows a mail already waiting", "Reply on an unknown conversation", "From a freight partner", "Sender could not be verified", "Could not be read (language)"). The reason is stored as a `cause` on the card. Four things can be done without leaving MARSA (`apps/api/src/modules/jobs/triage.controller.ts`, all `job.work`):
+
+| Action | Route | What it does |
+|---|---|---|
+| **Show mail** | `GET /inbound-triage/:id/mail` | Fetches the mail from the mailbox now (never stored): sender, recipients, date, subject, text up to 30,000 characters, attachment names. It is found by the provider id kept when the mail was queued, else by its Message-ID, else by a search; the current provider id is written back, because Outlook's changes when a mail is moved. "Not found any more" says to look by sender, subject and date. |
+| **Merge into a job** | `GET /inbound-triage/:id/merge-targets`, `POST /inbound-triage/:id/merge` | The open jobs the mail most likely belongs to, scored by rules: a conversation already on the job (8), a `JOB-` reference named (10), the customer's own reference (7), a container, booking or B/L number the job holds (6), the customer's own address (4) or company (2), a mentioned port or the goods (2 each). With a language model the best few are weighed, and it picks one only when confident. Merging reads the mail **exactly as a mail from that job's customer**: changes become proposals the job's people approve, documents are noted and filed on the shipment if one is open, a question gets a drafted reply, and a cancellation pauses the job. The person's choice stands in for the sender checks. Nothing is sent. A closed job refuses a merge. |
+| **Make a new job** | `POST /inbound-triage/:id/make-job` | Opens a job from the mail as an enquiry. |
+| **Ignore** | `POST /inbound-triage/:id/dismiss` | Closes the card; the ledger keeps the reason. |
+
+A card that is a possible reroute asks instead: *new shipment* (`POST /inbound-triage/:id/as-new`) or *change to JOB-x* (`.../as-change`). Merge and Show mail need the mail to still be in a connected mailbox. Tests: `packages/module-workflow/test/merge-triage.db.test.ts`.
 
 ## Sending from Outlook
 

@@ -1,3 +1,10 @@
+---
+type: reference
+status: current
+summary: "How a person leaves, how a company closes, what the platform operator can do, and what the purge deletes (migration 0033_company_lifecycle)."
+aliases: ["Company lifecycle", "Leaving and closing"]
+tags: [marsa/ops]
+---
 # Leaving, closing and the platform operator
 
 Migration 0033. Nothing here deletes data at the moment it is asked for; deletion is a separate, later, scripted step.
@@ -23,7 +30,7 @@ Reopening restores exactly the people a closure deactivated; people who left on 
 
 `pnpm companies:purge` lists closed companies past their retention (dry run). `--yes` deletes their data. `--tenant <id> --now --yes` purges one closed company early. It deletes everything with a `tenant_id` except the audit log, and keeps a blanked company record (`Closed company xxxxxxxx`, status `purged`) so the audit trail still has a home. Emails are freed for reuse. A purged company cannot be reopened. Needs `DATABASE_OWNER_URL`. All or nothing per company.
 
-Not done by the script: files in object storage (keyed by content hash, possibly shared). Remove those separately if required.
+Files in object storage: the partner rate-sheet attachments kept with partner replies (migration 0041) are removed from the store in the same run, and the run is refused if the store is not reachable. Shipment document files are **not** removed (keyed by content hash, possibly shared); remove those separately if required. The script uses the configured store: MinIO or S3 locally, Google Cloud Storage when `STORAGE_BACKEND=gcs` ([[docs/guides/DEPLOY-GCP]]); on a versioned bucket every version of the object is deleted.
 
 ## Rules the code keeps
 

@@ -1,3 +1,10 @@
+---
+type: record
+status: current
+summary: "18 Nov 2026 snapshot of the whole build for brainstorming: principles, departments, Sales flow, mail rules, what is open. Written before the WhatsApp link-code chat and the GCP deploy; section 17 adds them."
+aliases: ["Build overview", "MARSA overview"]
+tags: [marsa/moc]
+---
 # MARSA: a freight-forwarder operating system. Build overview for ideation
 
 *Written 18 Nov 2026 from the repository itself (docs, code, migrations, tests). Use it as context for brainstorming with an AI assistant. Section 14 lists what is open, and section 15 suggests where to start.*
@@ -57,7 +64,7 @@ There is also a **platform operator** sign-in (`/operator`) that can suspend/clo
 - **Monorepo (pnpm)**, Node 22, TypeScript. Local infra via Docker Compose: **Postgres 16** (row-level security per tenant), **Redis** (BullMQ queues), **MinIO** (S3-compatible, versioned), **Tesseract + PaddleOCR** sidecars.
 - `apps/api` NestJS REST API (every route declares a permission; sign-in sessions with CSRF; thin controllers). `apps/worker` BullMQ consumers plus timers (mail reading every 120 s, comparing due jobs every 60 s, department ticks every minute). `apps/web` Next.js.
 - Packages: `access` (roles, sessions, departments), `mail` (Outlook/Gmail/IMAP connectors, parsing, send door), `kernel` (domain model, rules schema, audit), `db` (SQL migrations, `withTenant`), `module-workflow` (jobs, departments, the whole Sales workflow and the other departments' automation), `module-consistency` (document ingest → extract → verify → reconcile → findings), `module-requirements` (Qatar import rules), `module-tracking`, `platform` (S3, queue, LLM, OCR, malware scan adapters).
-- **47 migrations**. **Multi-tenant** by Postgres RLS, failing closed. Module boundaries enforced by lint (one known pre-existing violation in `tools/scripts/seed-demo.ts`).
+- **48 numbered migrations** (0001 to 0048; five more agent-prototype files share the numbers 0032 to 0036 and belong to the unwired chat, see [[docs/plans/STALE-CHAT-CODE]]). **Multi-tenant** by Postgres RLS, failing closed. Module boundaries enforced by lint (one known pre-existing violation in `tools/scripts/seed-demo.ts`).
 - Tests: ~850 unit and ~500 DB tests, plus golden-corpus and live-model evals. Tests refuse live network calls unless recording.
 - **Mailboxes:** Outlook / Microsoft 365 (Graph, read-only plus a separate Mail.Send consent), Gmail (read + a separate send consent), generic IMAP/SMTP. Mail connections are encrypted at rest (`MAIL_TOKEN_KEY`).
 
@@ -142,7 +149,7 @@ The same change means different things depending on how far the job has gone, an
 
 ## 12. UI surfaces (Next.js)
 
-Today · Review queue · All shipments / shipment file · Jobs (list, job page with department panel, stepper, per-day collapsible timeline) · Partners and Hauliers (CSV imports) · Destination tariff · Receivables · Alerts · Team (invites, bulk add) · Settings (company, departments, Sales settings, purge) · Account (connect Outlook/Gmail/IMAP, allow sending) · Guided first shipment · Help. The job timeline ("What happened") is one dropdown per day in Qatar time, all closed until opened.
+Today · Review queue · All shipments / shipment file · Jobs (list, job page with department panel, stepper, per-day collapsible timeline) · Partners and Hauliers (CSV imports) · Destination tariff · Receivables · Alerts · Team (invites, bulk add) · Settings (company, departments, Sales settings, purge) · Account (connect Outlook/Gmail/IMAP, allow sending) · Guided first shipment · Help. The job timeline ("What happened") is one dropdown per day in Qatar time, all closed until opened. The job page also shows who sent the enquiry and lets Sales **view the original mail** (fetched live, never stored; section 17).
 
 ---
 
@@ -180,7 +187,7 @@ Today · Review queue · All shipments / shipment file · Jobs (list, job page w
 
 ## 15. Good directions to ideate on (suggestions, not commitments)
 
-- **Customer-facing layer:** a portal or tracked status page; WhatsApp ingestion (staff forwards of WhatsApp already work as pasted text); automatic status updates.
+- **Customer-facing layer:** a portal or tracked status page; WhatsApp for customers (today WhatsApp is staff-only, section 17; staff forwards of a customer's WhatsApp already work as pasted text); automatic status updates.
 - **Pricing intelligence:** margin recommendations from history (lane, customer, win/loss), partner scorecards (reply speed, price vs market), auto-chasing slow partners.
 - **Smarter document packs:** auto-match a pack of shipping documents to the right job and run the consistency engine on arrival; validate the pack against the quotation/booking.
 - **Customs depth:** HS classification by description with reasoning shown; duty simulation; pre-clearance checks.
@@ -201,3 +208,15 @@ Today · Review queue · All shipments / shipment file · Jobs (list, job page w
 - **Draft-and-approve:** the automation writes it, a person reads and sends it.
 - **Triage item:** a mail MARSA put in front of a person instead of acting.
 - **Late request:** a change/cancellation request on a job already past Sales.
+
+---
+
+## 17. Added after this snapshot (19 Nov 2026)
+
+The sections above describe the build as of 18 Nov. Three things landed after, and one was clarified.
+
+- **WhatsApp for staff, read-only.** A person makes a one-time code on **Account > WhatsApp**, sends it from their phone to the company's WhatsApp number, and from then on can ask for the status of a shipment (`MRS-4448`) or a job (`JOB-2026-0004`), their queue, and what is waiting for them to confirm. It runs as that person (same role, department and shipment scope), never sends to anyone else, and does not confirm values (a button opens the web review). Migration 0048. It needs Meta's WhatsApp Business keys and a public webhook; not yet tried against real Meta. Details: [[docs/reference/WHATSAPP-CHAT]], decision D-51.
+- **One WhatsApp, not two.** `main` had built a bigger agentic chat (decision cards, files from the chat, Telegram). In the second merge this branch's smaller bot won and the other is unwired and waiting for deletion: [[docs/plans/STALE-CHAT-CODE]], D-50. The older chat notes ([[docs/WHATSAPP-USE-CASES]], [[docs/WHATSAPP-PLAN]], [[docs/TELEGRAM-SETUP]]) describe that bigger chat.
+- **The job remembers its enquiry mail.** New jobs keep where the mail lives (mailbox and message ids, never the text). The job page shows sender, date and subject, and a button fetches the original mail live. The same live fetch backs **Show mail** and **Merge into a job** on the Jobs page ([[docs/reference/DEPARTMENTS-AND-SALES]]).
+- **Google Cloud deployment.** One Dockerfile with four targets (api, worker, web, migrate), a Cloud Build file, a generator for the Cloud Run services (each with a ClamAV sidecar), and a storage adapter for Google Cloud Storage that needs no stored keys. OCR is off there. Production storage is decision D-52. How to deploy: [[docs/guides/DEPLOY-GCP]].
+- **Where the docs now live.** Rules and facts in `docs/reference/` (now also [[docs/reference/COMPANY-LIFECYCLE]] and [[docs/reference/WHATSAPP-CHAT]]), how-to in `docs/guides/`, dated snapshots in `docs/records/` (this note). Index: [[docs/README]].
