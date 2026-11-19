@@ -6,6 +6,7 @@ import { assertSafeAuthConfig } from '@marsa/access';
 import type { Deps } from '@marsa/module-consistency';
 import { AuthGuard, DEPS } from './common/auth.guard.ts';
 import { PermissionGuard } from './common/permission.guard.ts';
+import { TasksController } from './modules/tasks/tasks.controller.ts';
 import { ModuleGuard } from './common/module.guard.ts';
 import { ViewerInterceptor } from './common/visibility.ts';
 import { AuditController } from './modules/audit/audit.controller.ts';
@@ -42,7 +43,7 @@ import { WhatsappController } from './modules/whatsapp/whatsapp.controller.ts';
 export const CONTROLLERS = [
   SystemController, AuthController, HomeController, ShipmentsController, DocumentsController, FindingsController, SettingsController, AuditController,
   RequirementsController, TeamController, CompanyDepartmentsController, CompanyAccountController, OperatorController, TriageController, LateController, TariffController, PeopleController, MailDropController, MailboxController, ImapMailboxController, SendController, LifecycleController,
-  TrackingController, JobsController, SalesController, DepartmentController, TransportController, AccountsController, WhatsappController,
+  TrackingController, JobsController, SalesController, DepartmentController, TransportController, AccountsController, WhatsappController, TasksController,
 ];
 
 @Module({})

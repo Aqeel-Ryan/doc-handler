@@ -42,6 +42,7 @@ export function Sidebar({ me, counts, lang }: { me: Me | null; counts: { today: 
       ) : null}
       {me?.user && !seesAllDepartments && depts.length > 0 && <div className="small muted" style={{ paddingInline: 12 }}>{me.user.department_name ?? DEPARTMENT_NAME[depts[0]!]}</div>}
       <div className="side-nav">
+        {can('shipment.view') && link('/tasks', 'Tasks', 'today')}
         {can('job.view') && link('/jobs', seesAllDepartments ? 'All jobs' : 'My jobs', 'users', counts.jobs)}
         {fileWork && link('/today', 'Today', 'today', counts.today)}
         {fileWork && link('/shipments', 'Shipment files', 'box')}

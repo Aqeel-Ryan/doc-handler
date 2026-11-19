@@ -1,0 +1,25 @@
+import { describe, expect, it } from 'vitest';
+import { countByTab, entitledTasks, sortTasks, type TaskItem } from '../src/index.ts';
+
+const base: TaskItem = { id: 'finding:1', source: 'finding', module: 'documents', tab: 'needs_you', reference: 'S1', client: null, title: 't', explanation: 'e', route: null, owner: null, since: '2026-11-01T00:00:00Z', deadline: null, href: '/x' };
+const t = (o: Partial<TaskItem>): TaskItem => ({ ...base, ...o });
+const now = new Date('2026-11-19T12:00:00Z');
+
+describe('task view rules', () => {
+  it('hides tasks of modules the company does not have', () => {
+    const r = entitledTasks([t({ id: 'a', module: 'documents' }), t({ id: 'b', module: 'quotes' })], ['documents']);
+    expect(r.map((x) => x.id)).toEqual(['a']);
+  });
+  it('orders tabs, then overdue, then nearest deadline, then oldest', () => {
+    const r = sortTasks([
+      t({ id: 'ready', tab: 'ready' }),
+      t({ id: 'later', deadline: '2026-11-25T00:00:00Z' }),
+      t({ id: 'overdue', deadline: '2026-11-10T00:00:00Z' }),
+      t({ id: 'none-old', since: '2026-10-01T00:00:00Z' }),
+      t({ id: 'soon', deadline: '2026-11-20T00:00:00Z' }),
+      t({ id: 'waiting', tab: 'waiting' }),
+    ], now);
+    expect(r.map((x) => x.id)).toEqual(['overdue', 'soon', 'later', 'none-old', 'waiting', 'ready']);
+  });
+  it('counts per tab', () => expect(countByTab([t({}), t({ id: 'x', tab: 'waiting' }), t({ id: 'y', tab: 'waiting' })])).toEqual({ needs_you: 1, waiting: 2, ready: 0 }));
+});
