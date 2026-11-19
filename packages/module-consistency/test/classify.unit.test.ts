@@ -112,3 +112,17 @@ describe('bill of lading: family first, then draft vs final from the markings', 
     expect(await decide(layout, llmSays([['final_bill_of_lading', 'likely'], ['commercial_invoice', 'unsure']]))).toMatchObject({ outcome: 'triage' });
   });
 });
+
+describe('Phase 3 document types are recognised by their title', () => {
+  const type = (title: string) => classifyHeuristic(layoutOf([title, 'Shipper', 'Consignee'])).docType;
+  it.each([
+    ['CMR CONSIGNMENT NOTE', 'cmr'], ['INTERNATIONAL CONSIGNMENT NOTE (CMR)', 'cmr'], ['AIR WAYBILL', 'air_waybill'], ['MASTER AIR WAYBILL', 'air_waybill'],
+    ['SEA WAYBILL', 'sea_waybill'], ['OCEAN WAYBILL', 'sea_waybill'], ['DANGEROUS GOODS DECLARATION', 'dg_declaration'], ['DG DECLARATION', 'dg_declaration'],
+    ["SHIPPER'S DECLARATION FOR DANGEROUS GOODS", 'dg_declaration'], ['PHYTOSANITARY CERTIFICATE', 'phytosanitary_certificate'],
+    ['HEALTH CERTIFICATE', 'health_certificate'], ['VETERINARY HEALTH CERTIFICATE', 'health_certificate'],
+  ])('%s is %s', (title, expected) => expect(type(title)).toBe(expected));
+  it('a sea waybill is not read as a bill of lading, and body text is not a title', () => {
+    expect(type('SEA WAYBILL')).not.toBe('final_bill_of_lading');
+    expect(classifyHeuristic(layoutOf(['COMMERCIAL INVOICE', 'Attached: air waybill and health certificate'])).docType).toBe('commercial_invoice');
+  });
+});

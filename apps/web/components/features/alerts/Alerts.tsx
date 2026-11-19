@@ -8,7 +8,7 @@ import { Card, Icon, IconDisc } from '@/components/ui';
 
 export interface AlertData {
   id: string; kind: string; shipment_id: string | null; job_id?: string | null; created_at: string; read_at: string | null; can_restore: boolean;
-  data: { reference: string; by_name: string; reason: string; deleted_at: string } & { vessel?: string | null; from?: string; to?: string; delta_hours?: number; level_label?: string; request?: string; why?: string; next_cutoff_at?: string | null; verified?: boolean; department?: string; cutoff_passed?: boolean; carrier_replied?: boolean; verdict?: string };
+  data: { reference: string; by_name: string; reason: string; deleted_at: string } & { vessel?: string | null; from?: string; to?: string; delta_hours?: number; level_label?: string; request?: string; why?: string; next_cutoff_at?: string | null; verified?: boolean; department?: string; cutoff_passed?: boolean; carrier_replied?: boolean; verdict?: string; subject?: string | null; note?: string | null; handed_back?: boolean };
 }
 
 /** One alert. Deletion is the only kind so far: "<Name> deleted <reference> on <date>. Reason: <reason>." */
@@ -26,6 +26,18 @@ export function AlertRow({ a, zone }: { a: AlertData; zone: string }) {
     if (!r.ok) return setErr(await errorText(r));
     if (what === 'restore') router.push(withMsg('/alerts', `${a.data.reference} restored.`));
     router.refresh();
+  }
+  if (a.kind === 'mail_handed_over') {
+    return (
+      <Card as="li" className={`waiting-row alert-row ${a.read_at ? 'is-read' : ''}`}>
+        <IconDisc tone={a.read_at ? 'neutral' : 'need'} icon="clock" />
+        <div>
+          <b>{a.data.handed_back ? 'A mail was handed back to you' : 'A mail was handed to you'}: {a.data.subject ?? '(no subject)'}</b>
+          <p>From {a.data.from ?? 'unknown'}.{a.data.note ? ` Note: ${a.data.note}` : ''} <a href="/inbox?scope=mine">Open your inbox</a></p>
+        </div>
+        <span className="actions">{!a.read_at && <button className="button" disabled={busy} onClick={() => act('read')}>Mark as read</button>}</span>
+      </Card>
+    );
   }
   const moved = a.kind === 'arrival_moved';
   if (a.kind === 'late_change' || a.kind === 'late_change_escalated') {

@@ -53,3 +53,22 @@ it('0058 to 0061 roll back and apply again, in a transaction that is never commi
 it('the kept tables are all still there', async () => {
   for (const t of ['person_channel', 'channel_registry', 'channel_link_token', 'channel_message', 'chat_intake', 'channel_seen']) expect(await exists(t), t).toBe(true);
 });
+
+it('0062 and 0063 roll back and apply again (0063 only adds; the rollback removes what it added)', async () => {
+  await c.query('BEGIN');
+  try {
+    await c.query(read('rollback/0063_inbox_items.down.sql'));
+    expect(await exists('inbox_item_event')).toBe(false);
+    expect(await exists('mail_sort_shadow')).toBe(false);
+    expect(await hasCol('inbound_triage', 'closed_reason')).toBe(false);
+    expect(await hasCol('inbound_mail', 'intent')).toBe(false);
+    await c.query(read('rollback/0062_evidence.down.sql'));
+    expect(await exists('extraction_example')).toBe(false);
+    await c.query(read('migrations/0062_evidence.sql'));
+    await c.query(read('migrations/0063_inbox_items.sql'));
+    expect(await exists('inbox_item_event')).toBe(true);
+    expect(await hasCol('inbound_triage', 'body_text')).toBe(true);
+  } finally {
+    await c.query('ROLLBACK');
+  }
+});

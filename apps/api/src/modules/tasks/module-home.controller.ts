@@ -11,7 +11,7 @@ interface Kpi { label: string; value: number; href?: string }
 interface Action { label: string; href: string; primary?: boolean }
 
 const ACTIONS: Record<ModuleName, Action[]> = {
-  inbox: [{ label: 'Mail that needs a person', href: '/jobs', primary: true }, { label: 'Unmatched mail', href: '/mail/unmatched' }, { label: 'Connect a mailbox', href: '/account#mailbox' }],
+  inbox: [{ label: 'Mail that needs a person', href: '/inbox', primary: true }, { label: 'Requests MARSA does not cover', href: '/inbox/unmet' }, { label: 'Unmatched mail', href: '/mail/unmatched' }, { label: 'Connect a mailbox', href: '/account#mailbox' }],
   documents: [{ label: 'Add a shipment', href: '/shipments/new', primary: true }, { label: 'Review', href: '/review' }, { label: 'All shipment files', href: '/shipments' }],
   bookings: [{ label: 'Jobs in Transport', href: '/jobs', primary: true }, { label: 'Hauliers', href: '/hauliers' }],
   quotes: [{ label: 'New enquiry', href: '/jobs/new', primary: true }, { label: 'Freight partners', href: '/partners' }, { label: 'Destination tariff', href: '/tariff' }],
@@ -49,7 +49,7 @@ export class ModuleHomeController {
           { label: 'Shipment files', value: await count(tx, `SELECT count(*) AS n FROM shipment WHERE archived_at IS NULL AND NOT is_retrospective`), href: '/shipments' },
         ];
         case 'inbox': return [
-          { label: 'Mail waiting for a person', value: await count(tx, `SELECT count(*) AS n FROM inbound_triage WHERE status = 'open'`), href: '/jobs' },
+          { label: 'Mail waiting for a person', value: await count(tx, `SELECT count(*) AS n FROM inbound_triage WHERE status = 'open'`), href: '/inbox' },
           { label: 'Mailboxes connected', value: await count(tx, `SELECT count(*) AS n FROM mailbox WHERE status = 'connected'`), href: '/account#mailbox' },
         ];
         case 'quotes': return [

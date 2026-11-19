@@ -38,6 +38,20 @@ Design: [[docs/plans/PHASE-2-DESIGN]]. 1. Real-scan intake — **done and run en
 
 [[docs/guides/channels]], D-51. Migrations 0058 (drop of the agent prototype tables, after row counts: all zero everywhere), 0059 (channels), 0060 (grants). `packages/channels`: Telegram and WhatsApp adapters (transport only), identity binding, fixed tools, 24-hour rule and template path, files held then filed, polling worker (`apps/worker/src/telegram-poll.ts`), Account cards. Not built: Telegram alerts/digest/approve-by-two-taps, customer WhatsApp sends, template screen. The old WhatsApp-only tables (0048) are unread and kept; dropping them needs a yes.
 
+### Phase 2, steps 1 and 3 to 5 (done 19 Nov 2026)
+
+- **Telegram:** webhook mode in production (secret-token header check, same duplicate guard, handled before the reply because Cloud Run may stop the instance); long polling for local dev only. Both described in [[docs/guides/channels]]. Migration 0061 dropped `whatsapp_link`, `whatsapp_link_code`, `whatsapp_seen` (pre-approved, rollback and test like 0058 to 0060).
+- **Labelling:** every accuracy report says SYNTHETIC ONLY (`corpus` is in the baseline; comparing different corpora is refused); real-scan reports say REAL SCANS.
+- **Pre-processing:** flatten light, denoise (always or `auto`) and page split exist behind switches, default OFF. Measured by `pnpm ocr:ab` on synthetic pages only ([[docs/records/OCR-PREPROCESS-AB]]): on the ordinary synthetic pages and the scanned shipment every setting reads 100%, so there is nothing to improve there. On pages degraded on purpose, today's clean-up fell to 80% on heavy speckle (as-it-arrived 100%); flatten + auto-denoise read 100% on all five hard cases. Unverified on real photos. Left off, because turning it on changes the OCR cache keys and forces re-recording; the decision is in [[docs/END-CHECKLIST]] section F.
+- **Evidence and review:** a source snippet per field (`extracted_field.snippet`, migration 0062), boxes drawn on the page, the reviewer's corrections stored as company-scoped examples (`extraction_example`).
+
+### Phase 3 (done 19 Nov 2026; stop here for your review before Bookings)
+
+- **Inbox:** an item is an `inbound_triage` row with exactly one owner (migration 0063). It starts with the mailbox owner (else the company Owner). Take it, hand over (to a person, or to a team: the member with the fewest open items), hand back, close with a reason (handled, not shipment mail, duplicate, or not something MARSA does with a category; only the owner or an Owner/Manager closes). Every step is an event. The person handed an item gets an Alert and becomes a participant of its shipment. Pages `/inbox` and `/inbox/unmet` (monthly report of "not something MARSA does" by kind).
+- **Sorting:** ten kinds and a priority, rules first (English and Arabic), written to the `inbound_mail` ledger. A model sorts in shadow mode (`mail_sort_shadow`, `GET /inbox/agreement`) and only replaces the rules when the owner sets the policy to `active`. The mail-text policy is now enforced at item creation (`items_only` keeps up to 20,000 characters, never for non-shipment mail; `on_handover_only` fetches it at hand-over; `never`).
+- **Documents:** six new types, `cmr`, `air_waybill`, `sea_waybill`, `dg_declaration`, `phytosanitary_certificate`, `health_certificate`: labels, issuer, deadline anchor, title classification, field lists from existing field paths only, marked not reviewed (nothing is called missing on them until reviewed). Type-specific facts (UN number, class, treatment) are not catalogue paths yet and land in other_details.
+- Not done: a live model sorter is not wired to the API (the port and the shadow logging are tested with fake models); the Inbox does not yet include shared-mailbox application access (needs the customer's Entra app, END-CHECKLIST section G).
+
 ## Phase 1 follow-ups (done 19 Nov 2026)
 
 - **Tests isolated:** db/unit tests read only `.env.test` (or the committed `.env.test.example`), never `.env` (`loadEnv` under vitest). `pnpm test:unit` + `pnpm test:db`: **1891 pass, 0 fail**; eslint 0 errors; typecheck and boundaries clean.

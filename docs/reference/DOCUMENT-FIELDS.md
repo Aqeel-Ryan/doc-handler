@@ -102,3 +102,33 @@ Types marked *not reviewed* keep their current field list as Optional only; noth
 - Expected: none set
 - Optional: Document no., Issue date, Consignee, Place of receipt, Port of loading, Port of discharge, Place of delivery, Incoterm, Packages, Package type, Gross weight, Measurement, Goods description, HS codes, Charges currency, Charges total, Charge lines
 
+## CMR consignment note (not reviewed)
+
+- Expected: none set
+- Optional: Document no., Issue date, Shipper, Consignee, Place of receipt, Place of delivery, Packages, Package type, Gross weight, Goods description
+
+## Air waybill (not reviewed)
+
+- Expected: none set
+- Optional: Document no., Issue date, Shipper, Consignee, Port of loading, Port of discharge, Packages, Package type, Gross weight, Measurement, Goods description, HS codes
+
+## Sea waybill (not reviewed)
+
+- Expected: none set
+- Optional: Bill of lading no., Shipper, Consignee, Notify party, Vessel, Voyage, IMO no., Port of loading, Port of discharge, Place of delivery, Place of receipt, ETD, Packages, Package type, Gross weight, Measurement, Goods description, Containers, Issue date
+
+## Dangerous goods declaration (not reviewed)
+
+- Expected: none set
+- Optional: Document no., Booking no., Issue date, Shipper, Vessel, Voyage, IMO no., Port of loading, Port of discharge, Place of delivery, Packages, Package type, Gross weight, Measurement, Goods description, Containers
+
+## Phytosanitary certificate (not reviewed)
+
+- Expected: none set
+- Optional: Document no., Issue date, Shipper, Consignee, Country of origin, Port of loading, Port of discharge, Packages, Package type, Gross weight, Goods description
+
+## Health certificate (not reviewed)
+
+- Expected: none set
+- Optional: Document no., Issue date, Shipper, Consignee, Country of origin, Port of loading, Port of discharge, Packages, Package type, Gross weight, Goods description
+

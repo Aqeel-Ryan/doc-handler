@@ -204,6 +204,13 @@ export const DOC_FIELDS: Record<DocType, FieldPath[]> = {
     'charges.currency', 'charges.total_amount', 'charges.lines', 'finance.iban',
   ],
   proof_of_delivery: ['refs.document_no', 'dates.issue_date', 'parties.consignee_name', 'cargo.package_count', 'cargo.package_type', 'cargo.gross_weight_kg'],
+  // Added in Phase 3. Type-specific facts (UN number and class, treatment, the vessel's flag) are not field-catalogue paths yet: they are read into other_details.
+  cmr: ['refs.document_no', 'dates.issue_date', ...PARTIES, 'routing.place_of_receipt', 'routing.place_of_delivery', 'cargo.package_count', 'cargo.package_type', 'cargo.gross_weight_kg', 'cargo.goods_description'],
+  air_waybill: ['refs.document_no', 'dates.issue_date', ...PARTIES, 'routing.pol', 'routing.pod', ...CARGO_TOTALS, 'cargo.goods_description', 'cargo.hs_codes'],
+  sea_waybill: ['refs.bl_no', ...PARTIES, 'parties.notify_name', ...VOYAGE, 'routing.place_of_receipt', 'routing.etd', ...CARGO_TOTALS, 'cargo.goods_description', 'cargo.containers', 'dates.issue_date'],
+  dg_declaration: ['refs.document_no', 'refs.booking_no', 'dates.issue_date', 'parties.shipper_name', ...VOYAGE, ...CARGO_TOTALS, 'cargo.goods_description', 'cargo.containers'],
+  phytosanitary_certificate: ['refs.document_no', 'dates.issue_date', ...PARTIES, 'commercial.country_of_origin', 'routing.pol', 'routing.pod', 'cargo.package_count', 'cargo.package_type', 'cargo.gross_weight_kg', 'cargo.goods_description'],
+  health_certificate: ['refs.document_no', 'dates.issue_date', ...PARTIES, 'commercial.country_of_origin', 'routing.pol', 'routing.pod', 'cargo.package_count', 'cargo.package_type', 'cargo.gross_weight_kg', 'cargo.goods_description'],
 };
 
 // v1.1.0: every output also carries other_details (OTHER_DETAILS_KEY); quotation reads routing, cargo and charges.

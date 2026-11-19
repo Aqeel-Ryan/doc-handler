@@ -1,6 +1,10 @@
 import { createHash } from 'node:crypto';
 import { withTenant, type Db } from '@marsa/db';
+import { getPolicies } from '@marsa/access';
 import { dbEntitlements } from '@marsa/kernel';
+import { sortMail, type Sorted } from '../inbox/intent.ts';
+import { logShadow, type MailSorter } from '../inbox/shadow.ts';
+import { startItem } from '../inbox/items.ts';
 import { addEvent, createJob, jobRow, WorkflowError, type Actor, type JobRow } from '../jobs.ts';
 import { closeHaulage, TRANSPORT_AUTOMATION } from '../transport.ts';
 import { acceptCustomerQuote, readReply, rejectCustomerQuote, type Reply } from './customer.ts';
@@ -53,6 +57,8 @@ export interface InboundContext {
   quoteReader?: JsonReader | null;
   /** Where a partner's attached rate sheet is kept, and the scanner it passes first. Absent: attachments are not kept (names only). */
   files?: AttachmentSink;
+  /** Shadow sorting by a model (company policy ai_sorting_mode). Absent: only the rules sort. */
+  sorter?: MailSorter | null;
 }
 
 /** Same as @marsa/mail hashMessageId (a test pins them together). */
@@ -90,6 +96,9 @@ export async function mayOpenJobs(tx: Tx): Promise<boolean> {
   const e = dbEntitlements(tx);
   return (await e.has('quotes')) || (await e.has('bookings'));
 }
+
+/** Staff on these addresses are not "our own domain": everyone uses them. */
+const WEBMAIL = new Set(['gmail.com', 'googlemail.com', 'outlook.com', 'hotmail.com', 'live.com', 'yahoo.com', 'icloud.com', 'me.com', 'proton.me', 'protonmail.com', 'aol.com']);
 
 /** What a mail ended as, for the ledger. */
 export function ledgerOf(o: InboundOutcome): { outcome: 'handled' | 'job' | 'person' | 'noise'; reason: string; jobId: string | null } {
@@ -130,9 +139,27 @@ export async function handleInboundMail(db: Db, tenantId: string, mail: MailText
     await withTenant(db, tenantId, (tx) => tx.query(`UPDATE inbound_triage SET data = data || $2::jsonb WHERE id = $1`, [outcome.triageId, JSON.stringify(where)]));
   }
   const l = ledgerOf(outcome);
-  await withTenant(db, tenantId, (tx) => tx.query(
-    `INSERT INTO inbound_mail (tenant_id, mail_hash, from_addr, subject, received_at, mailbox, outcome, reason, job_id) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT DO NOTHING`,
-    [hash, mail.from?.toLowerCase() ?? null, mail.subject.slice(0, 300), mail.date, ctx.mailbox.address.toLowerCase(), l.outcome, l.reason, l.jobId]));
+  // Sort it (rules first), keep what the company policy allows of its text, give an item its one owner, and let a model sort it in shadow mode.
+  const facts = { from: mail.from?.toLowerCase() ?? null, subject: mail.subject, body: mail.body, attachmentNames: mail.attachmentNames };
+  await withTenant(db, tenantId, async (tx) => {
+    const policy = await getPolicies(tx);
+    const staff = (await tx.query(`SELECT DISTINCT split_part(lower(email), '@', 2) AS d FROM app_user WHERE status = 'active'`)).rows.map((r) => r.d as string).filter((d) => d && !WEBMAIL.has(d));
+    const sorted: Sorted = sortMail({ ...facts, internalDomains: staff });
+    let ai: Awaited<ReturnType<MailSorter>> = null;
+    if (policy.ai_sorting_mode !== 'off' && ctx.sorter) ai = await ctx.sorter(facts).catch(() => null);
+    // 'active' is the owner's switch: only then does the model's kind replace the rules'. Shadow and off never change anything.
+    const intent = policy.ai_sorting_mode === 'active' && ai ? ai.intent : sorted.intent;
+    const priority = policy.ai_sorting_mode === 'active' && ai ? ai.priority : sorted.priority;
+    await tx.query(
+      `INSERT INTO inbound_mail (tenant_id, mail_hash, from_addr, subject, received_at, mailbox, outcome, reason, job_id, intent, priority) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT DO NOTHING`,
+      [hash, mail.from?.toLowerCase() ?? null, mail.subject.slice(0, 300), mail.date, ctx.mailbox.address.toLowerCase(), l.outcome, l.reason, l.jobId, intent, priority]);
+    if (ai) await logShadow(tx, hash, sorted, ai);
+    if (outcome.kind === 'triage' && outcome.triageId) {
+      // The text of an item's mail is kept only as the policy says, and never for mail that is not about a shipment.
+      const body = policy.mail_body_storage === 'items_only' && intent !== 'not_shipment' ? mail.body.slice(0, 20000) : null;
+      await startItem(tx, outcome.triageId, { mailboxId: mail.origin?.mailboxId ?? null, intent, priority, body });
+    }
+  });
   return outcome;
 }
 

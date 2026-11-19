@@ -17,6 +17,12 @@ export const DOC_TYPES = [
   'customs_declaration',
   'forwarder_invoice',
   'proof_of_delivery',
+  'cmr',
+  'air_waybill',
+  'sea_waybill',
+  'dg_declaration',
+  'phytosanitary_certificate',
+  'health_certificate',
 ] as const;
 export const DocType = z.enum(DOC_TYPES);
 export type DocType = z.infer<typeof DocType>;
@@ -37,6 +43,12 @@ export const DOC_TYPE_LABEL: Record<DocType, string> = {
   customs_declaration: 'Customs declaration',
   forwarder_invoice: 'Forwarder invoice',
   proof_of_delivery: 'Proof of delivery',
+  cmr: 'CMR consignment note',
+  air_waybill: 'Air waybill',
+  sea_waybill: 'Sea waybill',
+  dg_declaration: 'Dangerous goods declaration',
+  phytosanitary_certificate: 'Phytosanitary certificate',
+  health_certificate: 'Health certificate',
 };
 
 /**
@@ -75,6 +87,12 @@ export const DOC_ISSUER: Record<DocType, PartyRole> = {
   customs_declaration: 'clearing_agent',
   forwarder_invoice: 'forwarder',
   proof_of_delivery: 'haulier',
+  cmr: 'haulier',
+  air_waybill: 'carrier',
+  sea_waybill: 'carrier',
+  dg_declaration: 'shipper',
+  phytosanitary_certificate: 'shipper',
+  health_certificate: 'shipper',
 };
 
 /**
@@ -103,4 +121,10 @@ export const DOC_STAGE_ANCHOR: Record<DocType, DeadlineKind> = {
   delivery_order: 'last_free_day',
   forwarder_invoice: 'last_free_day',
   proof_of_delivery: 'last_free_day',
+  cmr: 'last_free_day',
+  air_waybill: 'etd',
+  sea_waybill: 'etd',
+  dg_declaration: 'si_cutoff',
+  phytosanitary_certificate: 'eta_pod',
+  health_certificate: 'eta_pod',
 };

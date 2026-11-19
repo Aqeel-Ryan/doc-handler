@@ -136,7 +136,7 @@ export async function flattenIllumination(input: Uint8Array): Promise<Uint8Array
   return new Uint8Array(await sharp(out, { raw: { width: info.width, height: info.height, channels: 1 } }).normalise().png().toBuffer());
 }
 
-/** Pages measuring above this (mean absolute difference from a 3x3 median, in grey levels) are speckled enough to smooth. Chosen on the synthetic clean and noisy pages (docs/records/OCR-PREPROCESS-AB.md). */
+/** Pages measuring above this (mean absolute difference from a 3x3 median, in grey levels) are speckled enough to smooth. A first guess, NOT calibrated on real scans: on the synthetic pages it separated clean from speckled ones (docs/records/OCR-PREPROCESS-AB.md); recalibrate on real photos before relying on 'auto'. */
 export const NOISY_ABOVE = 2.5;
 
 /** How speckled a page is: the mean absolute difference between it and its 3x3 median. Clean text pages score low; scanner or sensor noise scores high. */

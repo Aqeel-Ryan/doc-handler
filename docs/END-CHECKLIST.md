@@ -17,7 +17,7 @@ Working rule (19 Nov 2026): everything that does not need you is built; everythi
 
 *Unblocks: the doc-handler copy running the current code on its existing data.*
 
-The doc-handler Postgres (Docker volume `doc-handler_pgdata`) is at migration **0025**. It holds 1 company, 3 users and 3 shipments. **The upgrade 0025 to current was rehearsed on a copy of that volume and works** (65 migrations applied, the 3 shipments and 3 users kept; the existing users keep signing in, no email confirmation is demanded of them).
+The doc-handler Postgres (Docker volume `doc-handler_pgdata`) is at migration **0025**. It holds 1 company, 3 users and 3 shipments. **The upgrade 0025 to current was rehearsed on a copy of that volume and works** (re-run after migration 0063: 43 migrations applied, 0025 to 0063, the 1 company, 3 users and 3 shipments kept; the existing users keep signing in, no email confirmation is demanded of them).
 
 1. Make the commit set and copy it (nothing is committed or pushed by either script). It covers everything since the Phase 1 starting commit `51a6cb6`:
    ```bash
@@ -104,6 +104,10 @@ pnpm real:eval          # reads with the local OCR only; writes docs/REAL_SCAN_R
 ```
 Until you have run this, every accuracy number in the repo is labelled **synthetic only**.
 
+### F2. Decide whether to switch on scan clean-up (flatten light, auto-denoise)
+
+After the real scans are in: `pnpm real:eval` once as it is, then set `flatten: true, denoise: 'auto'` in `packages/platform/src/ocr/image-ocr.ts` defaults and run it again. Keep it only if real photos read better. Turning it on changes the OCR cache keys (`PREPROCESS_VERSION`), so the recorded OCR and model cassettes must be recorded again (paid). Also recalibrate `NOISY_ABOVE` on the real photos. *Unblocks: knowing whether clean-up helps real phone photos (on synthetic pages it only helped pages made much worse than any we have).*
+
 ## G. Exchange Online (a customer's Microsoft 365 administrator)
 
 *Unblocks: shared mailboxes for a pilot, limited to the mailboxes you name.* Steps in [[docs/guides/MICROSOFT-SETUP]] section 4b. Have the administrator confirm them against Microsoft's current documentation.
@@ -131,4 +135,6 @@ Until you have run this, every accuracy number in the repo is labelled **synthet
 | 1 | Phase 0 audit, ApprovalGate, 8 modules, roles, task view, sign-in security, accuracy gate, data tooling, chat-code deletion, task owners, declarant, module homes | `7a75c31` |
 | 2 | Real-scan intake, Phase 2 design | `7a436ac` |
 | 3 | Channels layer (WhatsApp + Telegram), agent tables dropped | `63d64b6` |
+| 4 | Telegram webhook, report labelling, pre-processing switches, evidence and examples (0061, 0062) | `6dc1c3d` |
+| 5 | Phase 3: Inbox items and sorting (0063), six document types | (this commit) |
 

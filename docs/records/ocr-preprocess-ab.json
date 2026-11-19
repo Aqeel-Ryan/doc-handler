@@ -1,0 +1,143 @@
+{
+  "grid": {
+    "none": {
+      "clean": {
+        "found": 65,
+        "total": 65
+      },
+      "noisy": {
+        "found": 65,
+        "total": 65
+      },
+      "tilted": {
+        "found": 65,
+        "total": 65
+      },
+      "blurred": {
+        "found": 65,
+        "total": 65
+      }
+    },
+    "current": {
+      "clean": {
+        "found": 65,
+        "total": 65
+      },
+      "noisy": {
+        "found": 65,
+        "total": 65
+      },
+      "tilted": {
+        "found": 65,
+        "total": 65
+      },
+      "blurred": {
+        "found": 65,
+        "total": 65
+      }
+    },
+    "enhanced": {
+      "clean": {
+        "found": 65,
+        "total": 65
+      },
+      "noisy": {
+        "found": 65,
+        "total": 65
+      },
+      "tilted": {
+        "found": 65,
+        "total": 65
+      },
+      "blurred": {
+        "found": 65,
+        "total": 65
+      }
+    }
+  },
+  "hardGrid": {
+    "none": {
+      "tilt 8°": {
+        "found": 45,
+        "total": 45
+      },
+      "shadow": {
+        "found": 45,
+        "total": 45
+      },
+      "heavy speckle": {
+        "found": 45,
+        "total": 45
+      },
+      "low contrast": {
+        "found": 45,
+        "total": 45
+      },
+      "tilt+shadow+speckle": {
+        "found": 43,
+        "total": 45
+      }
+    },
+    "current": {
+      "tilt 8°": {
+        "found": 45,
+        "total": 45
+      },
+      "shadow": {
+        "found": 45,
+        "total": 45
+      },
+      "heavy speckle": {
+        "found": 36,
+        "total": 45
+      },
+      "low contrast": {
+        "found": 45,
+        "total": 45
+      },
+      "tilt+shadow+speckle": {
+        "found": 43,
+        "total": 45
+      }
+    },
+    "enhanced": {
+      "tilt 8°": {
+        "found": 45,
+        "total": 45
+      },
+      "shadow": {
+        "found": 45,
+        "total": 45
+      },
+      "heavy speckle": {
+        "found": 45,
+        "total": 45
+      },
+      "low contrast": {
+        "found": 45,
+        "total": 45
+      },
+      "tilt+shadow+speckle": {
+        "found": 45,
+        "total": 45
+      }
+    }
+  },
+  "shipment": {
+    "none": {
+      "found": 15,
+      "total": 15,
+      "pages": 14
+    },
+    "current": {
+      "found": 15,
+      "total": 15,
+      "pages": 14
+    },
+    "enhanced": {
+      "found": 15,
+      "total": 15,
+      "pages": 14
+    }
+  }
+}

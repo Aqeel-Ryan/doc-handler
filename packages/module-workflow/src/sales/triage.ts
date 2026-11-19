@@ -44,7 +44,10 @@ export async function loadOpenTriage(tx: Tx, actor: Actor, id: string): Promise<
 }
 
 export async function closeTriage(tx: Tx, actor: Actor, id: string, status: 'resolved' | 'dismissed', resultJobId: string | null = null): Promise<void> {
-  await tx.query(`UPDATE inbound_triage SET status = $2, resolved_by = $3, resolved_at = now(), result_job_id = $4 WHERE id = $1`, [id, status, actor.label, resultJobId]);
+  // The older Sales buttons close an item too: "not for us" is a dismissal, "make a job" opened one. Both leave a reason and an event like every close.
+  const reason = status === 'dismissed' ? 'not_shipment' : 'job_opened';
+  await tx.query(`UPDATE inbound_triage SET status = $2, resolved_by = $3, resolved_at = now(), result_job_id = $4, closed_reason = $5 WHERE id = $1`, [id, status, actor.label, resultJobId, reason]);
+  await tx.query(`INSERT INTO inbox_item_event (tenant_id, item_id, kind, by_actor, data) VALUES (app_current_tenant(), $1, 'closed', $2, $3)`, [id, actor.label, JSON.stringify({ reason })]);
 }
 
 export async function dismissTriage(tx: Tx, actor: Actor, id: string): Promise<void> {
