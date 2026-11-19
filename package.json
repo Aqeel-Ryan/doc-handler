@@ -28,6 +28,7 @@
     "telegram:webhook": "tsx tools/scripts/telegram-webhook.ts",
     "e2e": "tsx e2e/run.ts",
     "ocr:ab": "tsx tools/scripts/ocr-ab.ts",
+    "ocr:paths": "tsx tools/scripts/ocr-paths.ts",
     "ocr:calibrate": "tsx tools/scripts/ocr-calibrate.ts",
     "sorter:eval": "tsx tools/scripts/sorter-eval.ts",
     "data:fetch": "tsx tools/scripts/data-sync.ts fetch",

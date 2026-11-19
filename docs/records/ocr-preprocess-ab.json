@@ -53,6 +53,24 @@
         "found": 181,
         "total": 181
       }
+    },
+    "best": {
+      "clean": {
+        "found": 181,
+        "total": 181
+      },
+      "noisy": {
+        "found": 181,
+        "total": 181
+      },
+      "tilted": {
+        "found": 181,
+        "total": 181
+      },
+      "blurred": {
+        "found": 181,
+        "total": 181
+      }
     }
   },
   "hardGrid": {
@@ -133,9 +151,40 @@
         "found": 45,
         "total": 45
       }
+    },
+    "best": {
+      "tilt 8°": {
+        "found": 45,
+        "total": 45
+      },
+      "shadow": {
+        "found": 45,
+        "total": 45
+      },
+      "moderate speckle": {
+        "found": 45,
+        "total": 45
+      },
+      "heavy speckle": {
+        "found": 45,
+        "total": 45
+      },
+      "low contrast": {
+        "found": 45,
+        "total": 45
+      },
+      "tilt+shadow+speckle": {
+        "found": 45,
+        "total": 45
+      }
     }
   },
   "shipment": {
+    "best": {
+      "found": 15,
+      "total": 15,
+      "pages": 14
+    },
     "enhanced": {
       "found": 15,
       "total": 15,

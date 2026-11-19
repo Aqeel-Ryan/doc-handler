@@ -20,7 +20,7 @@ if (!['localhost', '127.0.0.1'].includes(new URL(url).hostname)) { console.error
 const VARIANTS: Array<{ id: string; label: string; preprocess: PreprocessOptions | false; bestOf?: boolean }> = [
   { id: 'none', label: 'as it arrived', preprocess: false },
   { id: 'current', label: 'earlier clean-up', preprocess: {} },
-  { id: 'best', label: 'best of cleaned and as it arrived (per page, by confidence)', preprocess: {}, bestOf: true },
+  { id: 'best', label: 'the default: read both ways, keep the more confident', preprocess: {}, bestOf: true },
   { id: 'enhanced', label: 'now: smooth if noisy, flatten light', preprocess: { flatten: true, denoise: 'auto' } },
 ];
 const ocrFor = (preprocess: PreprocessOptions | false, bestOf = false) => new ImageOcr({ engine: 'paddle-server', url, mode: 'live', cassetteDir: path.join(root, 'fixtures/ocr-cassettes'), preprocess, bestOf });
