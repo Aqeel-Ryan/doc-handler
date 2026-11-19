@@ -53,7 +53,7 @@ describe('V-CH5 / V-WEB4 / V-CHAT7: the unfiled list and filing one file', () =>
     const T = A(s).tenantId;
     // An operations person who sees only the shipments they are on, with their own number.
     const email = `assigned.${T.slice(0, 8)}@wa-fixture.test`;
-    assignedUser = await withTenant(db, T, (tx) => access.createUser(tx, { email, displayName: 'Assigned Sample', role: 'operations', password: PASSWORD, scope: 'assigned' }, 'system:test'));
+    assignedUser = await withTenant(db, T, (tx) => access.createUser(tx, { email, displayName: 'Assigned Sample', role: 'operations', password: PASSWORD, scope: 'assigned', verified: true }, 'system:test'));
     await withTenant(db, T, (tx) => channels.upsertPersonChannel(tx, { userId: assignedUser, kind: 'whatsapp', address: fixtureNumber(T, 'assigned'), verified: true, actor: 'system:test', now: s.now }));
 
     const t = (sec: number) => new Date(s.now.getTime() + sec * 1000);
@@ -141,7 +141,7 @@ describe('Accept on the web\'s choose route', () => {
     s.deps.queue.handler = async (job) => { s.deps.jobs.push(job.type); await consistency.handleJob(s.deps, job); };
     const T = A(s).tenantId;
     const viewerEmail = `viewer.${T.slice(0, 8)}@wa-fixture.test`;
-    await withTenant(db, T, (tx) => access.createUser(tx, { email: viewerEmail, displayName: 'Viewer Sample', role: 'viewer', password: PASSWORD }, 'system:test'));
+    await withTenant(db, T, (tx) => access.createUser(tx, { email: viewerEmail, displayName: 'Viewer Sample', role: 'viewer', password: PASSWORD, verified: true }, 'system:test'));
     const api = await startApi(s.deps);
     try {
       const proposalId = A(s).corrections['pl-v2']!.proposalId!;

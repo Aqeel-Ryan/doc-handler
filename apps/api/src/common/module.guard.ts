@@ -26,6 +26,12 @@ export class ModuleGuard implements CanActivate {
     const mod = this.reflector.getAllAndOverride<ModuleName | 'platform' | undefined>(MODULE_KEY, [ctx.getHandler(), ctx.getClass()]);
     const req = ctx.switchToHttp().getRequest<AuthedRequest>();
     if (!req.principal) return true; // public routes (sign-in, webhooks with their own signature check)
+    // A company that requires two-step sign-in holds everyone without it on the account page until they set it up.
+    if (req.session && !/^\/(auth|me|health)(\/|$)/.test(req.path)) {
+      const blocked = await withTenant(this.deps.db, req.tenantId, async (tx) => !!(await tx.query(
+        `SELECT 1 FROM company_setting cs WHERE cs.mfa_required AND NOT EXISTS (SELECT 1 FROM user_mfa m WHERE m.user_id = $1 AND m.confirmed_at IS NOT NULL)`, [req.session!.userId])).rows[0]);
+      if (blocked) throw new ForbiddenException('Your company requires two-step sign-in. Set it up on your Account page first.');
+    }
     if (mod === 'platform') return true;
     if (!mod) {
       await recordDenial(this.deps, req, 'undeclared_module');

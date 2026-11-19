@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./send": "./src/send-door.ts"
+    "./send": "./src/send-door.ts",
+    "./system": "./src/system-mailer.ts"
   },
   "scripts": {
     "typecheck": "tsc -p . --noEmit"

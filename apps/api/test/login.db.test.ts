@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { assertSafeAuthConfig, createInvite, devResetAllowed, LOCK_AFTER_FAILURES, sessionUser, signIn } from '@marsa/access';
+import { assertSafeAuthConfig, createInvite, LOCK_AFTER_FAILURES, sessionUser, signIn } from '@marsa/access';
 import { withTenant, type Db } from '@marsa/db';
 import { Client, newTenant, newUser, PASSWORD, setupDb, startApi, testDeps } from './helpers.ts';
 
@@ -142,37 +142,27 @@ describe('invites', () => {
   });
 });
 
-describe('development password reset', () => {
-  it('is refused in production, and the server refuses to start with the flag on', () => {
-    expect(devResetAllowed({ NODE_ENV: 'production', ALLOW_DEV_PASSWORD_RESET: '1' })).toBe(false);
-    expect(devResetAllowed({ NODE_ENV: 'production' })).toBe(false);
-    expect(() => assertSafeAuthConfig({ NODE_ENV: 'production', ALLOW_DEV_PASSWORD_RESET: '1' })).toThrow(/not allowed/);
-    expect(() => assertSafeAuthConfig({ NODE_ENV: 'production' })).not.toThrow();
-    expect(devResetAllowed({ NODE_ENV: 'development' })).toBe(true);
-    expect(devResetAllowed({ NODE_ENV: 'development', ALLOW_DEV_PASSWORD_RESET: '0' })).toBe(false);
+describe('development shortcuts are gone', () => {
+  it('there is no dev password reset route', async () => {
+    expect((await new Client(api.base).post('/auth/dev-reset', { email: 'x@y.test', password: 'whatever whatever' })).status).toBe(404);
   });
 
-  it('sets a new password, signs out other sessions and writes an audit entry', async () => {
-    const u = await newUser(db, T, 'operations');
-    const before = await new Client(api.base).signIn(u.email);
-    expect((await new Client(api.base).post('/auth/dev-reset', { email: u.email, password: 'reset via dev page' })).status).toBe(200);
-    expect((await before.get('/me')).status).toBe(401);
-    await new Client(api.base).signIn(u.email, 'reset via dev page');
-    expect(await auditActions(u.id)).toContain('auth.dev_password_reset');
-  });
-
-  it('answers the same for an unknown email', async () => {
-    expect((await new Client(api.base).post('/auth/dev-reset', { email: 'nobody@x.test', password: 'whatever whatever' })).status).toBe(200);
-  });
-});
-
-describe('service logins', () => {
-  it('a legacy API_TOKENS token is a service login with upload permissions only', async () => {
+  it('an old API_TOKENS entry no longer signs anyone in', async () => {
     process.env.API_TOKENS = `svc-test-token:${T}`;
-    const r = await fetch(`${api.base}/me`, { headers: { authorization: 'Bearer svc-test-token' } });
-    const me = (await r.json()) as { service: string; permissions: string[] };
-    expect(me.service).toBe('env-token-1');
-    expect(me.permissions.sort()).toEqual(['document.upload', 'shipment.create', 'shipment.view']);
-    expect((await fetch(`${api.base}/me`, { headers: { authorization: 'Bearer wrong' } })).status).toBe(401);
+    expect((await fetch(`${api.base}/me`, { headers: { authorization: 'Bearer svc-test-token' } })).status).toBe(401);
+    delete process.env.API_TOKENS;
+  });
+
+  it('a production start is refused with any development setting, or without what real sign-in needs', () => {
+    const good = { NODE_ENV: 'production', MFA_KEY: Buffer.alloc(32, 1).toString('base64'), SYSTEM_MAIL_URL: 'smtps://u:p@mail.example:465', PUBLIC_BASE_URL: 'https://app.example' };
+    expect(() => assertSafeAuthConfig(good)).not.toThrow();
+    expect(() => assertSafeAuthConfig({ ...good, ALLOW_DEV_PASSWORD_RESET: '1' })).toThrow(/ALLOW_DEV_PASSWORD_RESET/);
+    expect(() => assertSafeAuthConfig({ ...good, API_TOKENS: 'a:b' })).toThrow(/API_TOKENS/);
+    expect(() => assertSafeAuthConfig({ ...good, COOKIE_INSECURE_DEV: '1' })).toThrow(/COOKIE_INSECURE_DEV/);
+    expect(() => assertSafeAuthConfig({ ...good, MALWARE_SCANNER: 'noop' })).toThrow(/MALWARE_SCANNER/);
+    expect(() => assertSafeAuthConfig({ ...good, MFA_KEY: undefined })).toThrow(/MFA_KEY/);
+    expect(() => assertSafeAuthConfig({ ...good, SYSTEM_MAIL_URL: undefined })).toThrow(/SYSTEM_MAIL_URL/);
+    expect(() => assertSafeAuthConfig({ ...good, PUBLIC_BASE_URL: 'http://app.example' })).toThrow(/https/);
+    expect(() => assertSafeAuthConfig({ NODE_ENV: 'development' })).not.toThrow();
   });
 });

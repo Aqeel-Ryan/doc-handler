@@ -1,5 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { hash, verify } from '@node-rs/argon2';
+import { createMfaChallenge } from './mfa.ts';
 import { withTenant, type Db, type Tx } from '@marsa/db';
 import { audit, MODULES } from '@marsa/kernel';
 import { functionsOf, resolveDepartment, ensureCompanyDepartments } from './company-departments.ts';
@@ -23,7 +24,7 @@ export const MIN_PASSWORD = 10;
 const ARGON = { algorithm: 2, memoryCost: 19_456, timeCost: 2, parallelism: 1 } as const;
 
 export class AuthError extends Error {
-  constructor(readonly code: 'invalid' | 'locked' | 'weak_password' | 'expired' | 'used' | 'exists' | 'last_owner' | 'not_found' | 'forbidden', message: string) {
+  constructor(readonly code: 'invalid' | 'locked' | 'weak_password' | 'expired' | 'used' | 'exists' | 'last_owner' | 'not_found' | 'forbidden' | 'unverified' | 'mfa_required', message: string) {
     super(message);
   }
 }
@@ -51,14 +52,19 @@ let dummyHash: Promise<string> | null = null;
 export interface SignedIn { sessionToken: string; csrfToken: string; userId: string; tenantId: string; expiresAt: Date }
 
 /** Same answer for unknown email, wrong password and deactivated account. Locks after repeated failures. */
-export async function signIn(db: Db, email: string, password: string, meta: { ip?: string | null; userAgent?: string | null; now?: Date } = {}): Promise<SignedIn> {
+export type SignInStep = { kind: 'signed_in'; session: SignedIn } | { kind: 'mfa'; challenge: string; expiresAt: Date };
+
+/** Password step. A person with two-step sign-in on gets a challenge instead of a session; the code completes it (completeMfaSignIn). */
+export async function beginSignIn(db: Db, email: string, password: string, meta: { ip?: string | null; userAgent?: string | null; now?: Date } = {}): Promise<SignInStep> {
   const now = meta.now ?? new Date();
   const e = normaliseEmail(email);
   const c = (await db.query(
     `SELECT user_id, tenant_id, password_hash, failed_count, locked_until FROM auth_credential WHERE email = $1`, [e])).rows[0];
   if (c) {
     // app_user is tenant data: read its status inside the account's own tenant.
-    c.status = await withTenant(db, c.tenant_id, async (tx) => (await tx.query(`SELECT status FROM app_user WHERE id = $1`, [c.user_id])).rows[0]?.status);
+    const u = await withTenant(db, c.tenant_id, async (tx) => (await tx.query(
+      `SELECT status, verification_required, email_verified_at, EXISTS (SELECT 1 FROM user_mfa m WHERE m.user_id = app_user.id AND m.confirmed_at IS NOT NULL) AS has_mfa FROM app_user WHERE id = $1`, [c.user_id])).rows[0]);
+    c.status = u?.status; c.unverified = !!u?.verification_required && !u?.email_verified_at; c.has_mfa = !!u?.has_mfa;
   }
   if (!c) {
     dummyHash ??= hashPassword(newToken());
@@ -84,9 +90,28 @@ export async function signIn(db: Db, email: string, password: string, meta: { ip
     throw new AuthError('invalid', 'That email and password do not match.');
   }
   await db.query(`UPDATE auth_credential SET failed_count = 0, locked_until = NULL WHERE user_id = $1`, [c.user_id]);
+  // The password was right, so saying why they cannot come in yet leaks nothing.
+  if (c.unverified) throw new AuthError('unverified', 'Confirm your email address first. We sent you a link when you signed up; you can ask for another below.');
+  if (c.has_mfa) {
+    const ch = await createMfaChallenge(db, c.tenant_id, c.user_id, { ip: meta.ip, now });
+    return { kind: 'mfa', challenge: ch.token, expiresAt: ch.expiresAt };
+  }
   const s = await createSession(db, c.user_id, c.tenant_id, meta);
   await auditTenant(db, c.tenant_id, { actor: `user:${c.user_id}`, action: 'auth.signed_in', entity: 'user', entityId: c.user_id, data: { ip: meta.ip ?? null } });
-  return s;
+  return { kind: 'signed_in', session: s };
+}
+
+/** Is this the right password for the person? (Used before a sensitive change such as turning two-step sign-in off.) */
+export async function passwordMatches(db: Db, userId: string, password: string): Promise<boolean> {
+  const c = (await db.query(`SELECT password_hash FROM auth_credential WHERE user_id = $1`, [userId])).rows[0];
+  return !!c && (await verify(c.password_hash, password).catch(() => false));
+}
+
+/** Password only. Refuses a person who has two-step sign-in on (use beginSignIn); kept for scripts and tests. */
+export async function signIn(db: Db, email: string, password: string, meta: { ip?: string | null; userAgent?: string | null; now?: Date } = {}): Promise<SignedIn> {
+  const r = await beginSignIn(db, email, password, meta);
+  if (r.kind === 'mfa') throw new AuthError('mfa_required', 'Enter the code from your authenticator app.');
+  return r.session;
 }
 
 export async function createSession(db: Db | Tx, userId: string, tenantId: string, meta: { ip?: string | null; userAgent?: string | null; now?: Date } = {}): Promise<SignedIn> {
@@ -147,32 +172,18 @@ export async function changePassword(db: Db, tenantId: string, userId: string, c
   await auditTenant(db, tenantId, { actor: `user:${userId}`, action: 'auth.password_changed', entity: 'user', entityId: userId });
 }
 
-/**
- * DEVELOPMENT ONLY (ALLOW_DEV_PASSWORD_RESET): sets a new password for an email with no proof of
- * identity. Refused unless the flag is on; the API refuses to start with it in production. Audited.
- */
-export async function devResetPassword(db: Db, email: string, next: string, meta: { ip?: string | null } = {}): Promise<boolean> {
-  if (!devResetAllowed()) throw new AuthError('forbidden', 'Password reset is not available.');
-  checkPassword(next);
-  const c = (await db.query(`SELECT user_id, tenant_id FROM auth_credential WHERE email = $1`, [normaliseEmail(email)])).rows[0];
-  if (!c) return false;
-  await db.query(`UPDATE auth_credential SET password_hash = $2, password_changed_at = now(), failed_count = 0, locked_until = NULL WHERE user_id = $1`, [c.user_id, await hashPassword(next)]);
-  await signOutEverywhere(db, c.user_id);
-  await auditTenant(db, c.tenant_id, { actor: 'system:dev-password-reset', action: 'auth.dev_password_reset', entity: 'user', entityId: c.user_id, data: { ip: meta.ip ?? null } });
-  return true;
-}
-
-/** ALLOW_DEV_PASSWORD_RESET=1, or unset outside production. Never in production. */
-export function devResetAllowed(env: NodeJS.ProcessEnv = process.env): boolean {
-  if (env.NODE_ENV === 'production') return false;
-  return env.ALLOW_DEV_PASSWORD_RESET === undefined ? true : env.ALLOW_DEV_PASSWORD_RESET === '1';
-}
-
-/** Startup check: the dev reset flag must never be on in production. */
+/** Startup check: refuses a production start that would run with a development shortcut or without what real sign-in needs. */
 export function assertSafeAuthConfig(env: NodeJS.ProcessEnv = process.env): void {
-  if (env.NODE_ENV === 'production' && env.ALLOW_DEV_PASSWORD_RESET === '1') {
-    throw new Error('ALLOW_DEV_PASSWORD_RESET=1 is not allowed when NODE_ENV=production');
-  }
+  if (env.NODE_ENV !== 'production') return;
+  const problems: string[] = [];
+  if (env.COOKIE_INSECURE_DEV) problems.push('COOKIE_INSECURE_DEV is a development setting');
+  if (env.ALLOW_DEV_PASSWORD_RESET) problems.push('ALLOW_DEV_PASSWORD_RESET no longer exists; remove it');
+  if (env.API_TOKENS) problems.push('API_TOKENS no longer exists; use service logins on the Team page');
+  if (env.MALWARE_SCANNER === 'noop') problems.push('MALWARE_SCANNER=noop would skip scanning uploads');
+  if (Buffer.from(env.MFA_KEY ?? '', 'base64').length !== 32) problems.push('MFA_KEY must be 32 random bytes, base64');
+  if (!env.SYSTEM_MAIL_URL) problems.push('SYSTEM_MAIL_URL (SMTP) is needed to send confirmation and password-reset emails');
+  if (!env.PUBLIC_BASE_URL?.startsWith('https://')) problems.push('PUBLIC_BASE_URL must be the https address people use');
+  if (problems.length) throw new Error(`Refusing to start in production:\n - ${problems.join('\n - ')}`);
 }
 
 // ── people ──
@@ -286,20 +297,11 @@ export async function acceptInvite(db: Db, token: string, displayName: string, p
 
 export interface ServicePrincipal { id: string | null; name: string; tenantId: string; permissions: string[] }
 
-/** A bearer token: a service_account row (rotatable by the Owner) or a legacy API_TOKENS entry. */
-export async function serviceFromToken(db: Db, token: string, env: NodeJS.ProcessEnv = process.env): Promise<ServicePrincipal | null> {
+/** A bearer token: a service_account row (rotatable by the Owner). */
+export async function serviceFromToken(db: Db, token: string): Promise<ServicePrincipal | null> {
   if (!token) return null;
   const row = (await db.query(`SELECT s.id, s.name, s.tenant_id, s.permissions FROM service_account s LEFT JOIN tenant_directory d ON d.tenant_id = s.tenant_id WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND coalesce(d.status, 'active') = 'active'`, [sha256(token)])).rows[0];
   if (row) return { id: row.id, name: row.name, tenantId: row.tenant_id, permissions: row.permissions };
-  const presented = sha256(token);
-  const legacy = (env.API_TOKENS ?? '').split(',').filter(Boolean);
-  for (const [i, pair] of legacy.entries()) {
-    const at = pair.lastIndexOf(':');
-    if (sameHash(sha256(pair.slice(0, at)), presented)) {
-      // Legacy env tokens: upload integrations only (read, create shipments, upload). Rotate by editing .env.
-      return { id: null, name: `env-token-${i + 1}`, tenantId: pair.slice(at + 1), permissions: ['shipment.view', 'shipment.create', 'document.upload'] };
-    }
-  }
   return null;
 }
 

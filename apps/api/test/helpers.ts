@@ -25,7 +25,7 @@ export async function newTenant(db: Db, name = 'API Test'): Promise<string> {
 
 export async function newUser(db: Db, tenantId: string, role: Role, opts: { scope?: 'all' | 'assigned'; verified?: boolean; email?: string; department?: Department } = {}) {
   const email = opts.email ?? `${role}.${randomUUID().slice(0, 8)}@test.local`;
-  const id = await withTenant(db, tenantId, (tx) => createUser(tx, { email, displayName: `${role} user`, role, password: PASSWORD, scope: opts.scope, verified: opts.verified, department: opts.department }, 'system:test'));
+  const id = await withTenant(db, tenantId, (tx) => createUser(tx, { email, displayName: `${role} user`, role, password: PASSWORD, scope: opts.scope, verified: opts.verified ?? true, department: opts.department }, 'system:test'));
   return { id, email };
 }
 

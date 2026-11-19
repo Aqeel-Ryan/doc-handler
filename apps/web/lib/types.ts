@@ -101,9 +101,9 @@ export interface Me {
   setup?: { departments_confirmed: boolean; needs_setup: boolean };
   permissions: string[];
   modules: string[];
+  mfa?: { enabled: boolean; required: boolean };
   settings_scope?: 'all' | 'templates' | null;
   sandbox: boolean;
-  dev_reset: boolean;
 }
 
 /** GET /home: the three groups on Today. */

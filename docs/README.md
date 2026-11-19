@@ -27,6 +27,7 @@ MARSA reads every document on a sea-freight shipment, compares them against each
 | Working on OCR | [[services/ocr/README\|OCR sidecars]], [[docs/plans/OCR-BAKEOFF\|OCR-BAKEOFF]] |
 | Preparing for real customers | [[docs/reference/PRE-DEPLOY-CHECKLIST\|PRE-DEPLOY-CHECKLIST]] |
 | Seeing what is done and what is next in the parity build | [[docs/PROGRESS\|PROGRESS]] |
+| What MARSA still needs from outside (services, access, data) | [[docs/EXTERNAL_DEPENDENCIES\|EXTERNAL_DEPENDENCIES]] |
 | Answering the owner's open questions | [[docs/plans/WHAT-I-NEED-FROM-YOU\|WHAT-I-NEED-FROM-YOU]] |
 
 ## How the docs are organised

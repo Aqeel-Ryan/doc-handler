@@ -1,9 +1,9 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, HttpException, Inject, NotFoundException, Param, Post, Req, Res, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, HttpException, Inject, Param, Post, Req, Res, UnauthorizedException } from '@nestjs/common';
 import type { Response } from 'express';
 import { z } from 'zod';
 import { departmentsConfirmed,
-  acceptInvite, changePassword, DEPARTMENT_INFO, devResetAllowed, devResetPassword, inviteInfo, permissionsFor, registerCompany, ROLE_DESCRIPTION, ROLE_LABEL,
-  setOnboardingDone, signIn, signOut, signOutEverywhere, visibleDepartments,
+  acceptInvite, beginSignIn, changePassword, completeMfaSignIn, confirmMfaSetup, DEPARTMENT_INFO, disableMfa, inviteInfo, mfaStatus, permissionsFor, registerCompany, requestPasswordReset, resetPassword, ROLE_DESCRIPTION, ROLE_LABEL,
+  sendVerification, setMfaRequired, setOnboardingDone, signOut, signOutEverywhere, startMfaSetup, verifyEmail, visibleDepartments, passwordMatches,
 } from '@marsa/access';
 import { withTenant } from '@marsa/db';
 import { audit, dbEntitlements } from '@marsa/kernel';
@@ -11,6 +11,7 @@ import { sandboxOn, tenantInfo, type Deps } from '@marsa/module-consistency';
 import { clearSessionCookies, DEPS, RateLimiter, setSessionCookies, type AuthedRequest } from '../../common/auth.guard.ts';
 import { authHttpError, parse as parseBody } from '../../common/http.ts';
 import { AnyUser } from '../../common/permission.guard.ts';
+import { publicBaseUrl, systemMailer } from '../../common/system-mailer.ts';
 import { Platform } from '../../common/module.guard.ts';
 
 const Register = z.object({
@@ -26,7 +27,12 @@ const ChangePassword = z.object({ current: z.string().max(200), next: z.string()
 const Onboarding = z.object({ done: z.boolean() }).strict();
 const Timezone = z.object({ timezone: z.string().min(1).max(64).refine((tz) => { try { new Intl.DateTimeFormat('en', { timeZone: tz }); return true; } catch { return false; } }, 'Not a time zone') }).strict();
 const Tour = z.object({ hidden: z.boolean() }).strict();
-const DevReset = z.object({ email: z.string().max(200), password: z.string().max(200) }).strict();
+const Forgot = z.object({ email: z.string().max(200) }).strict();
+const Reset = z.object({ password: z.string().max(200) }).strict();
+const MfaCode = z.object({ challenge: z.string().max(200), code: z.string().max(40) }).strict();
+const MfaEnable = z.object({ code: z.string().max(20) }).strict();
+const MfaDisable = z.object({ password: z.string().max(200), code: z.string().max(40) }).strict();
+const MfaRequired = z.object({ required: z.boolean() }).strict();
 
 const parse = <T extends z.ZodTypeAny>(schema: T, body: unknown): z.infer<T> => parseBody(schema, body, 'Please fill in every field.');
 
@@ -46,7 +52,7 @@ export class AuthController {
   /** Public: what the sign-in page may offer. */
   @Get('config')
   config() {
-    return { devReset: devResetAllowed() };
+    return {};
   }
 
   @Post('sign-in')
@@ -55,8 +61,23 @@ export class AuthController {
     if (!signInLimit.allow(`ip:${req.ip}`)) throw new HttpException('Too many attempts from here. Wait a few minutes and try again.', 429);
     const b = parse(SignIn, body);
     try {
-      const s = await signIn(this.deps.db, b.email, b.password, { ...meta(req), now: this.deps.now() });
-      setSessionCookies(res, s);
+      const r = await beginSignIn(this.deps.db, b.email, b.password, { ...meta(req), now: this.deps.now() });
+      if (r.kind === 'mfa') return { ok: false, mfa: true, challenge: r.challenge };
+      setSessionCookies(res, r.session);
+      return { ok: true };
+    } catch (e) {
+      authHttpError(e);
+    }
+  }
+
+  /** Public: the second step of sign-in, a code from the authenticator app (or a recovery code). */
+  @Post('sign-in/mfa')
+  @HttpCode(200)
+  async signInMfa(@Req() req: AuthedRequest, @Res({ passthrough: true }) res: Response, @Body() body: unknown) {
+    if (!signInLimit.allow(`ip:${req.ip}`)) throw new HttpException('Too many attempts from here. Wait a few minutes and try again.', 429);
+    const b = parse(MfaCode, body);
+    try {
+      setSessionCookies(res, await completeMfaSignIn(this.deps.db, b.challenge, b.code, { ...meta(req), now: this.deps.now() }));
       return { ok: true };
     } catch (e) {
       authHttpError(e);
@@ -72,6 +93,7 @@ export class AuthController {
     try {
       const s = await registerCompany(this.deps.db, { companyName: b.company_name, country: b.country, ownerName: b.owner_name, email: b.email, password: b.password }, { ...meta(req), now: this.deps.now() });
       setSessionCookies(res, s);
+      await this.sendConfirmation(s.userId, s.tenantId);
       return { ok: true };
     } catch (e) {
       // Two sign-ups with the same email at the same moment: the database's unique key decides.
@@ -165,26 +187,100 @@ export class AuthController {
     try {
       const s = await acceptInvite(this.deps.db, token, b.display_name, b.password, { ...meta(req), now: this.deps.now() });
       setSessionCookies(res, s);
+      await this.sendConfirmation(s.userId, s.tenantId);
       return { ok: true };
     } catch (e) {
       authHttpError(e);
     }
   }
 
-  /** DEVELOPMENT ONLY: sets a new password with no proof of identity. Off in production; audited. */
-  @Post('dev-reset')
+  /** The confirm-your-email link. A failure to send must not break sign-up; the person can ask again. */
+  private async sendConfirmation(userId: string, tenantId: string) {
+    await sendVerification(this.deps.db, systemMailer(), publicBaseUrl(), userId, tenantId, this.deps.now())
+      .catch((e) => console.error(`[auth] could not send the confirmation email: ${(e as Error).message}`));
+  }
+
+  /** Public: the link in the confirmation email. */
+  @Post('verify-email/:token')
   @HttpCode(200)
-  async devReset(@Req() req: AuthedRequest, @Body() body: unknown) {
-    if (!devResetAllowed()) throw new NotFoundException();
+  async verify(@Param('token') token: string) {
+    try { await verifyEmail(this.deps.db, token, this.deps.now()); return { ok: true }; } catch (e) { authHttpError(e); }
+  }
+
+  /** "Send it again" for a signed-in person who has not confirmed yet. */
+  @Post('verify-email-resend')
+  @HttpCode(200)
+  async resend(@Req() req: AuthedRequest) {
+    if (!req.session) throw new UnauthorizedException();
+    if (!resetLimit.allow(`user:${req.session.userId}`)) throw new HttpException('Wait a few minutes before asking again.', 429);
+    await this.sendConfirmation(req.session.userId, req.tenantId);
+    return { ok: true };
+  }
+
+  /** Public. The answer is the same whether or not the address has an account. */
+  @Post('forgot-password')
+  @HttpCode(200)
+  async forgot(@Req() req: AuthedRequest, @Body() body: unknown) {
     if (!resetLimit.allow(`ip:${req.ip}`)) throw new HttpException('Too many attempts from here. Wait a few minutes and try again.', 429);
-    const b = parse(DevReset, body);
+    const b = parse(Forgot, body);
+    await requestPasswordReset(this.deps.db, systemMailer(), publicBaseUrl(), b.email, this.deps.now())
+      .catch((e) => console.error(`[auth] could not send the reset email: ${(e as Error).message}`));
+    return { ok: true };
+  }
+
+  /** Public: the link in the reset email. Ends every session. */
+  @Post('reset-password/:token')
+  @HttpCode(200)
+  async reset(@Req() req: AuthedRequest, @Param('token') token: string, @Body() body: unknown) {
+    if (!resetLimit.allow(`ip:${req.ip}`)) throw new HttpException('Too many attempts from here. Wait a few minutes and try again.', 429);
+    const b = parse(Reset, body);
+    try { await resetPassword(this.deps.db, token, b.password, this.deps.now()); return { ok: true }; } catch (e) { authHttpError(e); }
+  }
+
+  // ── two-step sign-in (authenticator app) ──
+
+  @Get('mfa')
+  async mfa(@Req() req: AuthedRequest) {
+    if (!req.session) throw new UnauthorizedException();
+    return mfaStatus(this.deps.db, req.tenantId, req.session.userId);
+  }
+
+  @Post('mfa/setup')
+  @HttpCode(200)
+  async mfaSetup(@Req() req: AuthedRequest) {
+    if (!req.session) throw new UnauthorizedException();
+    try { return await startMfaSetup(this.deps.db, req.tenantId, req.session.userId, req.session.email); } catch (e) { authHttpError(e); }
+  }
+
+  /** Confirms the first code. Returns the recovery codes: shown once. */
+  @Post('mfa/enable')
+  @HttpCode(200)
+  async mfaEnable(@Req() req: AuthedRequest, @Body() body: unknown) {
+    if (!req.session) throw new UnauthorizedException();
+    const b = parse(MfaEnable, body);
+    try { return { recovery_codes: await confirmMfaSetup(this.deps.db, req.tenantId, req.session.userId, b.code, this.deps.now()) }; } catch (e) { authHttpError(e); }
+  }
+
+  @Post('mfa/disable')
+  @HttpCode(200)
+  async mfaDisable(@Req() req: AuthedRequest, @Body() body: unknown) {
+    if (!req.session) throw new UnauthorizedException();
+    const b = parse(MfaDisable, body);
     try {
-      await devResetPassword(this.deps.db, b.email, b.password, { ip: req.ip ?? null });
-      // Same answer whether or not the email exists.
+      if (!(await passwordMatches(this.deps.db, req.session.userId, b.password))) throw new BadRequestException('Your password is not right.');
+      await disableMfa(this.deps.db, req.tenantId, req.session.userId, b.code, this.deps.now());
       return { ok: true };
-    } catch (e) {
-      authHttpError(e);
-    }
+    } catch (e) { authHttpError(e); }
+  }
+
+  /** Owner: everyone in the company must use two-step sign-in. */
+  @Post('mfa/required')
+  @HttpCode(200)
+  async mfaRequired(@Req() req: AuthedRequest, @Body() body: unknown) {
+    if (req.session?.role !== 'owner') throw new BadRequestException('Only an Owner can change this.');
+    const b = parse(MfaRequired, body);
+    await setMfaRequired(this.deps.db, req.tenantId, b.required, req.actor);
+    return { required: b.required };
   }
 }
 
@@ -192,7 +288,7 @@ export class AuthController {
 export async function meFor(deps: Deps, req: AuthedRequest) {
   const tenant = await withTenant(deps.db, req.tenantId, async (tx) => {
     const t = await tenantInfo(tx);
-    return { tenant: t ? { id: t.id, name: t.name } : undefined, sandbox: await sandboxOn(tx), departmentsConfirmed: await departmentsConfirmed(tx), modules: await dbEntitlements(tx, deps.now).all() };
+    return { tenant: t ? { id: t.id, name: t.name } : undefined, sandbox: await sandboxOn(tx), departmentsConfirmed: await departmentsConfirmed(tx), modules: await dbEntitlements(tx, deps.now).all(), mfaRequired: !!(await tx.query(`SELECT mfa_required AS v FROM company_setting`)).rows[0]?.v, hasMfa: req.session ? !!(await tx.query(`SELECT 1 FROM user_mfa WHERE user_id = $1 AND confirmed_at IS NOT NULL`, [req.session.userId])).rows[0] : false };
   });
   const s = req.session;
   return {
@@ -209,9 +305,10 @@ export async function meFor(deps: Deps, req: AuthedRequest) {
     setup: { departments_confirmed: tenant.departmentsConfirmed, needs_setup: s?.role === 'owner' && !tenant.departmentsConfirmed },
     /** The modules this company has; the web shows only these. The server enforces it either way (ModuleGuard). */
     modules: tenant.modules,
+    /** Two-step sign-in: whether this person has it, and whether the company requires it (then everything but the Account page is refused until set up). */
+    mfa: { enabled: tenant.hasMfa, required: tenant.mfaRequired },
     permissions: permissionsFor(req.principal),
     settings_scope: s?.role === 'owner' ? 'all' : s?.role === 'manager' ? 'templates' : null,
     sandbox: tenant.sandbox,
-    dev_reset: devResetAllowed(),
   };
 }

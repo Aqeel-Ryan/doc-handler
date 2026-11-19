@@ -5,11 +5,14 @@ import { PasswordChange, SignOutEverywhere } from '@/components/features/account
 import { ROLE_NAME } from '@/lib/roles';
 import { Card } from '@/components/ui';
 import { Whatsapp, type WhatsappStatus } from '@/components/features/account/Whatsapp';
+import { ConfirmEmail } from '@/components/features/account/ConfirmEmail';
+import { TwoStep, type MfaState } from '@/components/features/account/TwoStep';
 import { CloseCompany, LeaveCompany } from '@/components/features/account/LeaveCompany';
 
 export default async function AccountPage() {
   const me = await getMe();
   const u = me?.user;
+  const mfa = u ? await api<MfaState>('/auth/mfa').catch(() => null) : null;
   const wa = u ? await api<WhatsappStatus>('/whatsapp').catch(() => null) : null;
   const mail = u ? await api<MailStatus>('/mail/status').catch(() => null) : null;
   return (
@@ -37,6 +40,18 @@ export default async function AccountPage() {
           <Card className="card-pad" id="whatsapp">
             <h2 className="card-title" style={{ marginBlockEnd: 12 }}>WhatsApp</h2>
             <Whatsapp s={wa} />
+          </Card>
+        )}
+        {u && !u.email_verified_at && (
+          <Card className="card-pad" id="confirm-email">
+            <h2 className="card-title" style={{ marginBlockEnd: 12 }}>Confirm your email</h2>
+            <ConfirmEmail />
+          </Card>
+        )}
+        {mfa && (
+          <Card className="card-pad" id="two-step">
+            <h2 className="card-title" style={{ marginBlockEnd: 12 }}>Two-step sign-in</h2>
+            <TwoStep s={mfa} isOwner={u?.role === 'owner'} />
           </Card>
         )}
         <Card className="card-pad">

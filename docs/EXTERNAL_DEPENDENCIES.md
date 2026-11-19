@@ -1,0 +1,20 @@
+---
+type: reference
+status: current
+summary: "What MARSA needs from outside that we do not have yet: service, access or data, who supplies it, and what works without it."
+tags: [marsa/ops]
+---
+# External dependencies
+
+Nothing here is faked. Each item says what runs today without it. Added to as the build goes (19 Nov 2026).
+
+| Need | Why | Works today without it | Who supplies it |
+|---|---|---|---|
+| **An SMTP service for system emails** (`SYSTEM_MAIL_URL`, `SYSTEM_MAIL_FROM`) | Confirm-your-email and password-reset links. Not a customer's mailbox: it carries no shipment content | In development the message and link print in the API log. Production refuses to start without it. **A paid service may be involved: your choice, not made for you** | The owner |
+| **`MFA_KEY`** | Encrypts two-step sign-in secrets at rest | Generate one: `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"` | The owner, kept in the secret manager |
+| **Exchange Online application access policy** | Lets MARSA's Microsoft app read only the named shared mailboxes (shared mailboxes are ON for pilots) | Mailboxes connect per person today | The customer's Microsoft 365 admin. Steps to be written in [[docs/guides/MICROSOFT-SETUP]] with the shared-mailbox work |
+| **Tracking data source** | Container and vessel movements | Manual dates, email-status parsing (planned) and AISstream positions. Vendor deferred until a pilot ([[docs/records/TRACKING-OPTIONS]]) | The owner, per pilot |
+| **Private GCS bucket in `me-central1` for the tariff database, test corpora and sample PDFs** | A fresh clone needs them to pass tests | Copied by hand from a teammate | The owner creates the bucket and grants read to the developers |
+| **Meta business verification** | WhatsApp cannot receive real messages without it | The simulator | The owner |
+
+Later phases will add: port community system access (Hamad Port), CargoWise eAdaptor test environment, customs-system access, sanctions list sources, payment provider.

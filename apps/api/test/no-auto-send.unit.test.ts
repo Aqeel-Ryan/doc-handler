@@ -80,7 +80,11 @@ describe('no code path from the draft generator or any scheduler can send', () =
   });
 
   it('IMAP/SMTP: SMTP delivery and the Sent-folder copy exist only in the send door, which only the Send route imports', () => {
-    expect(all.filter((f) => /\.sendMail\(/.test(text.get(f)!)).map(rel)).toEqual(['packages/mail/src/send-door.ts']);
+    // The only other sendMail is the sign-in mailer (confirm your email, reset your password) to the account holder: no shipment content,
+    // imported only by the API's own system-mailer.ts, never reachable from the worker or the chat.
+    expect(all.filter((f) => /\.sendMail\(/.test(text.get(f)!)).map(rel).sort()).toEqual(['packages/mail/src/send-door.ts', 'packages/mail/src/system-mailer.ts']);
+    expect(all.filter((f) => /from\s+['"](?:@marsa\/mail\/system|[^'"]*system-mailer\.ts)['"]/.test(text.get(f)!)).map(rel).sort()).toEqual(['apps/api/src/common/system-mailer.ts', 'apps/api/src/modules/auth/auth.controller.ts']);
+    expect([...reachable('apps/worker/src/main.ts')].map(rel)).not.toContain('packages/mail/src/system-mailer.ts');
     expect(all.filter((f) => /\.appendTo\(/.test(text.get(f)!)).map(rel)).toEqual(['packages/mail/src/send-door.ts']);
     expect(all.filter((f) => /mayAppend:\s*true/.test(text.get(f)!)).map(rel)).toEqual(['packages/mail/src/send-door.ts']);
     expect(all.filter((f) => /from\s+['"](?:@marsa\/mail\/send|[^'"]*send-door\.ts)['"]/.test(text.get(f)!)).map(rel)).toEqual(['apps/api/src/modules/send/send.controller.ts']);

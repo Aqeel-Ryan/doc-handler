@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createOperator } from '@marsa/access';
+import { CapturingMailer, createOperator } from '@marsa/access';
 import { createPool, purgeTenantData, withTenant, type Db } from '@marsa/db';
 import { MemoryObjectStore } from '@marsa/platform';
+import { setSystemMailer } from '../src/common/system-mailer.ts';
 import { Client, PASSWORD, setupDb, startApi, testDeps } from './helpers.ts';
 
 /** Leaving a company, an Owner closing it, and the platform operator (the app owner), through the real routes. */
@@ -16,17 +17,26 @@ beforeAll(async () => {
   process.env.REGISTER_LIMIT_PER_HOUR = '1000';
   db = await setupDb();
   api = await startApi(testDeps(db));
+  setSystemMailer(mailer);
   await createOperator(db, OP_EMAIL, 'The Operator', OP_PASSWORD);
 });
 afterAll(async () => { await api.close(); await db.end(); });
 
 const uniq = () => Math.random().toString(36).slice(2, 10);
+const mailer = new CapturingMailer();
+/** The person follows the link in their confirmation email (a new account cannot sign in again before that). */
+async function confirmEmail(email: string) {
+  const link = mailer.lastLink(email);
+  expect(link, `a confirmation email to ${email}`).toBeTruthy();
+  expect((await new Client(api.base).post(`/auth/verify-email/${link!.split('/').pop()}`)).status).toBe(200);
+}
 
 async function company(name = 'Lifecycle Freight') {
   const email = `owner.${uniq()}@life.test`;
   const owner = new Client(api.base);
   expect((await owner.post('/auth/register', { company_name: name, country: 'QA', owner_name: 'First Owner', email, password: PASSWORD })).status).toBe(200);
   const tenantId = (await owner.get('/me')).body.tenant.id as string;
+  await confirmEmail(email);
   return { owner, ownerEmail: email, tenantId, name };
 }
 
@@ -37,6 +47,7 @@ async function addPerson(owner: Client, role: 'owner' | 'staff', department?: st
   expect(inv.status, JSON.stringify(inv.body)).toBe(201);
   const c = new Client(api.base);
   expect((await c.post(`/auth/invite/${inv.body.token}`, { display_name: `${role} ${department ?? ''}`.trim(), password: PASSWORD })).status).toBe(200);
+  await confirmEmail(email);
   return { c, email, id: (await c.get('/me')).body.user.id as string };
 }
 
