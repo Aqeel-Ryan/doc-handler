@@ -17,6 +17,7 @@ import { Need, recordDenial, requireCan } from '../../common/permission.guard.ts
 import { visibleFinding, visibleShipment } from '../../common/visibility.ts';
 import * as outbound from './outbound.ts';
 import type { AttachmentRef } from './outbound.ts';
+import { Platform } from '../../common/module.guard.ts';
 
 /**
  * Sending. THE ONLY CODE PATH THAT SENDS: POST /messages/:id/send, by a signed-in person, for one message
@@ -76,6 +77,7 @@ async function attachmentRefs(tx: Tx, shipmentId: string, ids: string[]): Promis
 const attachmentKey = (a: AttachmentRef) => `${a.document_id}:${a.version_id}:${a.sha256}`;
 const MIME_BY_EXT: Record<string, string> = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', tif: 'image/tiff', tiff: 'image/tiff', msg: 'application/vnd.ms-outlook', eml: 'message/rfc822' };
 const mimeOf = (name: string) => MIME_BY_EXT[name.split('.').pop()?.toLowerCase() ?? ''] ?? 'application/octet-stream';
+@Platform()
 @Controller()
 export class SendController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}

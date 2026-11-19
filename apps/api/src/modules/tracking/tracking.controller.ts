@@ -8,10 +8,12 @@ import { parse } from '../../common/http.ts';
 import { Need } from '../../common/permission.guard.ts';
 import { visibleShipment } from '../../common/visibility.ts';
 import * as S from '../../schemas.ts';
+import { InModule } from '../../common/module.guard.ts';
 
 const NOT_ON = 'Vessel tracking is not switched on for this company.';
 
 /** Vessel tracking (module-tracking): the company setting, off by default, and each shipment's Voyage panel. */
+@InModule('tracking')
 @Controller()
 export class TrackingController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}

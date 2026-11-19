@@ -6,6 +6,7 @@ import { assertSafeAuthConfig } from '@marsa/access';
 import type { Deps } from '@marsa/module-consistency';
 import { AuthGuard, DEPS } from './common/auth.guard.ts';
 import { PermissionGuard } from './common/permission.guard.ts';
+import { ModuleGuard } from './common/module.guard.ts';
 import { ViewerInterceptor } from './common/visibility.ts';
 import { AuditController } from './modules/audit/audit.controller.ts';
 import { AuthController } from './modules/auth/auth.controller.ts';
@@ -50,7 +51,7 @@ class ApiModule {
     return {
       module: ApiModule,
       controllers: CONTROLLERS,
-      providers: [{ provide: DEPS, useValue: deps }, { provide: APP_GUARD, useClass: AuthGuard }, { provide: APP_GUARD, useClass: PermissionGuard }, { provide: APP_INTERCEPTOR, useClass: ViewerInterceptor }],
+      providers: [{ provide: DEPS, useValue: deps }, { provide: APP_GUARD, useClass: AuthGuard }, { provide: APP_GUARD, useClass: PermissionGuard }, { provide: APP_GUARD, useClass: ModuleGuard }, { provide: APP_INTERCEPTOR, useClass: ViewerInterceptor }],
     };
   }
 }

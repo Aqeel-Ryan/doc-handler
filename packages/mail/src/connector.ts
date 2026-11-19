@@ -1,4 +1,5 @@
 import { withoutViewer, withTenant, type Db } from '@marsa/db';
+import { dbEntitlements } from '@marsa/kernel';
 import type { Deps } from '@marsa/module-consistency';
 import type { GoogleConfig, Tokens } from './google.ts';
 import type { ImapOptions } from './imap.ts';
@@ -109,7 +110,11 @@ export function connectorFor(deps: Deps, provider: string, cfgs: ProviderConfigs
 export async function syncAllMailboxes(deps: Deps, cfgs: ProviderConfigs, hooks: SyncHooks = {}) {
   const rows = (await deps.db.query(`SELECT r.mailbox_id, r.tenant_id FROM mailbox_registry r JOIN tenant_directory d ON d.tenant_id = r.tenant_id WHERE d.status = 'active'`)).rows;
   const out = [];
+  const inbox = new Map<string, boolean>();
   for (const r of rows) {
+    // A company without the Inbox module has its mailboxes left alone.
+    if (!inbox.has(r.tenant_id)) inbox.set(r.tenant_id, await withTenant(deps.db, r.tenant_id, (tx) => dbEntitlements(tx, deps.now).has('inbox')));
+    if (!inbox.get(r.tenant_id)) continue;
     const provider = await withoutViewer(() => withTenant(deps.db, r.tenant_id, async (tx) =>
       (await tx.query(`SELECT provider FROM mailbox WHERE id = $1 AND status = 'connected'`, [r.mailbox_id])).rows[0]?.provider as string | undefined));
     if (!provider || (provider === 'google' && !cfgs.google) || (provider === 'microsoft' && !cfgs.microsoft)) continue;

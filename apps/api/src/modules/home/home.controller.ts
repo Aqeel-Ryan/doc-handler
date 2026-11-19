@@ -4,8 +4,10 @@ import { queries, tenantInfo, type Deps } from '@marsa/module-consistency';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { AnyUser, Need } from '../../common/permission.guard.ts';
 import { meFor } from '../auth/auth.controller.ts';
+import { Platform } from '../../common/module.guard.ts';
 
 /** Who is calling, the company, and the Today screen. */
+@Platform()
 @Controller()
 export class HomeController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}

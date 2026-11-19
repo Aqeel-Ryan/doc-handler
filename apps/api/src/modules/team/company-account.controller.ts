@@ -6,6 +6,7 @@ import type { Deps } from '@marsa/module-consistency';
 import { clearSessionCookies, DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { authHttpError, messagesOnly, parse } from '../../common/http.ts';
 import { AnyUser, Need } from '../../common/permission.guard.ts';
+import { Platform } from '../../common/module.guard.ts';
 
 const Leave = z.object({ password: z.string().min(1).max(200) }).strict();
 const Close = z.object({ company_name: z.string().min(1).max(200), password: z.string().min(1).max(200), reason: z.string().max(500).nullish() }).strict();
@@ -14,6 +15,7 @@ const Close = z.object({ company_name: z.string().min(1).max(200), password: z.s
  * A person leaving, and an Owner closing the whole company. Both ask for the password again. Nothing is deleted here:
  * accounts are deactivated, and a closed company's data is kept for the retention period (then purged by a script).
  */
+@Platform()
 @Controller()
 export class CompanyAccountController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}

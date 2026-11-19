@@ -13,6 +13,8 @@ export function Sidebar({ me, counts, lang }: { me: Me | null; counts: { today: 
   const path = usePathname();
   const router = useRouter();
   const can = (p: string) => !!me?.permissions.includes(p);
+  // Only the modules the company has; the server refuses the rest anyway.
+  const has = (m: string) => !me || me.modules.includes(m);
   // Each department sees its own workflow. The shipment file (documents, review, alerts) belongs to Operations and Customs;
   // tracking to Operations and Transport. Owners and Managers see every department.
   const depts = me?.departments ?? [];
@@ -33,9 +35,9 @@ export function Sidebar({ me, counts, lang }: { me: Me | null; counts: { today: 
   return (
     <nav className="sidebar" aria-label="Main">
       <Link href="/today" className="brand-row" aria-label="MARSA home"><span className="brand-mark" aria-hidden>M</span>MARSA</Link>
-      {can('job.create') && inDept('sales') ? (
+      {can('job.create') && inDept('sales') && has('quotes') ? (
         <Link href="/jobs/new" className="button primary block"><Icon name="plus" />New enquiry</Link>
-      ) : can('shipment.create') && fileWork ? (
+      ) : can('shipment.create') && fileWork && has('documents') ? (
         <Link href="/shipments/new" className="button primary block"><Icon name="plus" />New shipment</Link>
       ) : null}
       {me?.user && !seesAllDepartments && depts.length > 0 && <div className="small muted" style={{ paddingInline: 12 }}>{me.user.department_name ?? DEPARTMENT_NAME[depts[0]!]}</div>}
@@ -43,13 +45,13 @@ export function Sidebar({ me, counts, lang }: { me: Me | null; counts: { today: 
         {can('job.view') && link('/jobs', seesAllDepartments ? 'All jobs' : 'My jobs', 'users', counts.jobs)}
         {fileWork && link('/today', 'Today', 'today', counts.today)}
         {fileWork && link('/shipments', 'Shipment files', 'box')}
-        {fileWork && link('/review', 'Review', 'eye', counts.review)}
+        {fileWork && has('documents') && link('/review', 'Review', 'eye', counts.review)}
         {fileWork && link('/alerts', 'Alerts', 'bell', counts.alerts)}
-        {inDept('operations', 'transport') && link('/tracking', 'Tracking', 'ship')}
-        {inDept('sales') && can('partner.manage') && link('/partners', 'Freight partners', 'ship')}
-        {inDept('sales') && can('partner.manage') && link('/tariff', 'Destination tariff', 'file')}
-        {inDept('transport') && can('partner.manage') && link('/hauliers', 'Hauliers', 'ship')}
-        {inDept('accounts') && link('/receivables', 'Receivables', 'file')}
+        {inDept('operations', 'transport') && has('tracking') && link('/tracking', 'Tracking', 'ship')}
+        {inDept('sales') && can('partner.manage') && has('quotes') && link('/partners', 'Freight partners', 'ship')}
+        {inDept('sales') && can('partner.manage') && has('customs') && link('/tariff', 'Destination tariff', 'file')}
+        {inDept('transport') && can('partner.manage') && has('bookings') && link('/hauliers', 'Hauliers', 'ship')}
+        {inDept('accounts') && has('invoices') && link('/receivables', 'Receivables', 'file')}
         {link('/help', 'Help', 'help')}
       </div>
       {can('shipment.create') && fileWork && !me?.user?.tour_hidden_at && (

@@ -6,11 +6,13 @@ import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { AnyUser, Public } from '../../common/permission.guard.ts';
 import { businessNumber, incomingMessages, sendMessage, validSignature, waConfig } from './client.ts';
 import { handleIncoming } from './handle.ts';
+import { Platform } from '../../common/module.guard.ts';
 
 /**
  * WhatsApp: the webhook Meta calls (public, but every call must carry Meta's signature made with WA_APP_SECRET) and the signed-in
  * person's own link (make a code, see the linked number, unlink). Nothing here sends to anyone but the person's own linked number.
  */
+@Platform()
 @Controller()
 export class WhatsappController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}

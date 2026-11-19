@@ -21,6 +21,7 @@ import { parse } from '../../common/http.ts';
 import { Need, requireCan } from '../../common/permission.guard.ts';
 import { visibleShipment } from '../../common/visibility.ts';
 import * as S from '../../schemas.ts';
+import { Platform } from '../../common/module.guard.ts';
 
 /** What the simulator page sends. Local to this controller: the simulator is development only. */
 const SimReplyTo = z.string().min(1).max(200).nullable().optional();
@@ -56,6 +57,7 @@ function mapError(e: unknown): never {
  * Nothing here sends. A Send choice is accepted only from the signed-in confirm page (via "web"), bound to the
  * draft's content hash; the send itself is wired in Slice 2 through the existing Send route (D-35).
  */
+@Platform()
 @Controller()
 export class AgentController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}

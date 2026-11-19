@@ -15,6 +15,7 @@ import { sendingInfo } from './mailbox-info.ts';
 import { messagesOnly, parse, workflowHttpError } from '../../common/http.ts';
 import { Need, recordDenial } from '../../common/permission.guard.ts';
 import { workflowActor } from '../../common/workflow-actor.ts';
+import { InModule } from '../../common/module.guard.ts';
 
 const HandQuoteBody = z.object({
   currency: z.string().trim().length(3), unit_amount: z.number().positive().max(10_000_000), unit: z.enum(['per_container', 'per_cbm', 'lump_sum']),
@@ -46,6 +47,7 @@ const Draft = z.object({
  * The Sales workflow's routes: the freight-partner database, the sourcing steps of a job, the quotation, and the drafts.
  * Nothing here sends; sending a draft is POST /job-messages/:id/send in the send controller, which only a person can call.
  */
+@InModule('quotes')
 @Controller()
 export class SalesController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}

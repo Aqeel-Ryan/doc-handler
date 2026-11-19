@@ -13,6 +13,7 @@
     "@marsa/agent": "workspace:*",
     "@marsa/channels": "workspace:*",
     "@marsa/db": "workspace:*",
+    "@marsa/kernel": "workspace:*",
     "@marsa/mail": "workspace:^",
     "@marsa/module-consistency": "workspace:*",
     "@marsa/module-requirements": "workspace:*",

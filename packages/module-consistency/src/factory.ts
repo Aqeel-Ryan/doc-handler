@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createPool, type Db } from '@marsa/db';
-import type { LlmProvider, OcrProvider, ReferenceData, VisionReader } from '@marsa/kernel';
+import { createPool, withTenant, type Db } from '@marsa/db';
+import { dbEntitlements, type LlmProvider, type OcrProvider, type ReferenceData, type VisionReader } from '@marsa/kernel';
 import type { Deps, Job, JobQueue } from './deps.ts';
 import {
   CassetteLlmProvider, CassetteVisionReader, ClaudeLlmProvider, ClaudeVisionReader, ImageOcr, loadReferenceData, PdfTextLayerOcr,
@@ -83,6 +83,8 @@ export async function createDeps(opts: { db?: Db; queue: JobQueue; llm?: LlmProv
 }
 
 export async function handleJob(deps: Deps, job: Job): Promise<void> {
+  // A company without the Document check module never has a document read or a shipment reconciled.
+  if (!(await withTenant(deps.db, job.tenantId, (tx) => dbEntitlements(tx, deps.now).has('documents')))) return;
   if (job.type === 'extract') await processDocumentVersion(deps, job.tenantId, job.documentVersionId);
   else await reconcileShipment(deps, job.tenantId, job.shipmentId);
 }

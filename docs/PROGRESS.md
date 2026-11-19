@@ -16,7 +16,7 @@ Phase plan and audit: [[docs/records/ARCHITECTURE-AUDIT]]. Updated at the end of
 ## Phase 1 order
 
 1. ApprovalGate — **done** (code + tests; db test not run, see blocked)
-2. 8-module entitlements enforced on every route and job, with 403 tests
+2. 8-module entitlements enforced on every route and job, with 403 tests — **done** (migration 0050; `ModuleGuard`; every route declares a module or `@Platform()`; worker passes, mail sync and extract/reconcile jobs check the module; `/me` returns `modules`, the sidebar hides the rest). 403 and job tests are written but need a database to run. Not done: per-module home pages and the post-login landing rule
 3. Roles (merge Documentation into Operations; Sales coordinator; declarant, auditor)
 4. Task view
 5. MFA + email verification; remove dev shortcuts
@@ -29,5 +29,10 @@ Phase plan and audit: [[docs/records/ARCHITECTURE-AUDIT]]. Updated at the end of
 - This machine has no Docker or Postgres running and `pnpm install` is incomplete (`@google-cloud/storage`, `@marsa/agent` links missing), so **db tests and a full typecheck have not been run here**. Unit tests and typechecks of the packages I touched pass.
 
 ## Notes
+
+- Module mapping used: inbox = mailboxes, triage, late requests; documents = review, findings, shipment file checks, extract and reconcile jobs; quotes = Sales flow (partners, sourcing, customer quote); bookings = transport/haulage; customs = HS code, declaration, tariff, requirement lookup; invoices = accounts; tracking; insights has no routes yet. Platform = sign-in, team, shipments, jobs list, send, channels, audit.
+- Known limit: inbound mail triage and enquiry-to-job creation are one code path (`handleInboundMail`). A company with Inbox but not Quotes still gets enquiries turned into jobs. Splitting that is part of making Inbox standalone (Phase 3).
+- New companies get all eight modules until billing (Phase 9) decides. Existing companies were given all eight by migration 0050, so nothing they use stops working.
+- 4 unit tests fail before and after this work (`wa-no-auto-send` x2, `tunnel`, `unfiled`): they are the dead-chat-code items in [[docs/plans/STALE-CHAT-CODE]].
 
 - ApprovalGate covers the three mail adapters (compile-time grant argument + runtime check + structural test). Chat sends to a signed-in member of staff's own linked chat (alerts, replies) stay outside the gate for now; any send to a customer, TMS or customs system must take a grant. Telegram and customer WhatsApp are rebuilt behind the gate in Phase 2.

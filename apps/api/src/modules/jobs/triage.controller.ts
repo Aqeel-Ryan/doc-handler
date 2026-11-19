@@ -9,6 +9,7 @@ import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { messagesOnly, parse, workflowHttpError } from '../../common/http.ts';
 import { Need } from '../../common/permission.guard.ts';
 import { workflowActor } from '../../common/workflow-actor.ts';
+import { InModule } from '../../common/module.guard.ts';
 
 const Action = z.object({}).strict();
 const Merge = z.object({ job_id: z.string().uuid() }).strict();
@@ -19,6 +20,7 @@ const ACTIONS = { dismiss: 'dismiss', 'make-job': 'make_job', 'as-new': 'as_new'
  * Mail MARSA could not safely act on, in front of a person (Sales): an enquiry the rules could not read, a staff forward, a mail that could be a new
  * shipment or a change of route. A person decides; nothing is guessed and nothing is dropped.
  */
+@InModule('inbox')
 @Controller()
 export class TriageController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}

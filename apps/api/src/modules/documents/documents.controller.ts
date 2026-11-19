@@ -10,8 +10,10 @@ import { mapErrors, parse } from '../../common/http.ts';
 import { Need } from '../../common/permission.guard.ts';
 import { visibleDocument, visibleTask } from '../../common/visibility.ts';
 import * as S from '../../schemas.ts';
+import { InModule } from '../../common/module.guard.ts';
 
 /** Documents, the review queue and field provenance. */
+@InModule('documents')
 @Controller()
 export class DocumentsController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}

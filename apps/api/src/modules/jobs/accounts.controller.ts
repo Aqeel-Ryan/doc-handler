@@ -11,6 +11,7 @@ import { Need, recordDenial } from '../../common/permission.guard.ts';
 import { workflowActor } from '../../common/workflow-actor.ts';
 import { sendingInfo } from './mailbox-info.ts';
 import { jobMessageView } from './message-view.ts';
+import { InModule } from '../../common/module.guard.ts';
 
 const Charge = z.object({
   kind: z.enum(['handling', 'other', 'freight', 'transport', 'duty']), direction: z.enum(['receivable', 'payable']), description: z.string().trim().min(1).max(300),
@@ -21,6 +22,7 @@ const Payment = z.object({ amount: z.number().positive().max(1e12), reference: z
 const Settings = z.object({ credit_days: z.number().int().min(0).max(365), payment_instructions: z.string().trim().max(1000).nullable().optional() }).strict();
 
 /** Charges, the customer invoice, supplier payments, credit control and job profit. The ledger is Accounts' (and the Owner's and Managers'); nobody else sees costs or profit. */
+@InModule('invoices')
 @Controller()
 export class AccountsController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}

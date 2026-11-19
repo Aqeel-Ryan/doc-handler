@@ -8,11 +8,13 @@ import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { mapErrors, parse } from '../../common/http.ts';
 import { Need, requireCan } from '../../common/permission.guard.ts';
 import * as S from '../../schemas.ts';
+import { Platform } from '../../common/module.guard.ts';
 
 const LIVE_PHRASE = 'SEND TO CUSTOMERS';
 const Sandbox = z.object({ sandbox: z.boolean(), confirm: z.string().optional() }).strict();
 
 /** Rule tolerances, Sandbox/Live, retention, purge of archived shipments and the extraction v2 switch. */
+@Platform()
 @Controller()
 export class SettingsController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}

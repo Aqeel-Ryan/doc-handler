@@ -12,6 +12,7 @@ import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { parse as parseBody } from '../../common/http.ts';
 import { AnyUser, Need, recordDenial } from '../../common/permission.guard.ts';
 import { visibleShipment } from '../../common/visibility.ts';
+import { InModule } from '../../common/module.guard.ts';
 
 const Connect = z.object({ purpose: z.enum(['read', 'send']) }).strict();
 const ConnectMs = z.object({ purpose: z.enum(['read', 'send']).default('read') }).strict();
@@ -32,6 +33,7 @@ const reconnectText = (provider: string) => `Reconnect needed: ${PROVIDER_NAME[p
  * IMAP mailboxes (Zoho and others) connect through imap-mailbox.ts; everything after connecting runs
  * here, through the mailbox's connector (packages/mail/src/connector.ts).
  */
+@InModule('inbox')
 @Controller()
 @AnyUser()
 export class MailboxController {

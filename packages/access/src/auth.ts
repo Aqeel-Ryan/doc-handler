@@ -1,7 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { hash, verify } from '@node-rs/argon2';
 import { withTenant, type Db, type Tx } from '@marsa/db';
-import { audit } from '@marsa/kernel';
+import { audit, MODULES } from '@marsa/kernel';
 import { functionsOf, resolveDepartment, ensureCompanyDepartments } from './company-departments.ts';
 import { defaultScopeFor, isDepartment, needsDepartment, type Department } from './departments.ts';
 import { ROLES, type Role } from './permissions.ts';
@@ -220,8 +220,9 @@ export async function registerCompany(db: Db, c: NewCompany, meta: { ip?: string
   const tenantId = (await db.query(`SELECT gen_random_uuid() AS id`)).rows[0].id as string;
   const userId = await withTenant(db, tenantId, async (tx) => {
     await tx.query(`INSERT INTO tenant (id, name, country) VALUES ($1, $2, upper($3))`, [tenantId, name, c.country]);
-    for (const [module, enabled] of [['consistency', true], ['requirements', true], ['tracking', false]] as const) {
-      await tx.query(`INSERT INTO tenant_entitlement (tenant_id, module, enabled) VALUES ($1, $2, $3) ON CONFLICT (tenant_id, module) DO NOTHING`, [tenantId, module, enabled]);
+    // Until billing decides (Phase 9) a new company starts with every module on.
+    for (const module of MODULES) {
+      await tx.query(`INSERT INTO tenant_entitlement (tenant_id, module, enabled) VALUES ($1, $2, true) ON CONFLICT (tenant_id, module) DO NOTHING`, [tenantId, module]);
     }
     await tx.query(`INSERT INTO company_setting (tenant_id) VALUES ($1) ON CONFLICT DO NOTHING`, [tenantId]);
     // The usual five departments to start from; the setup wizard (departments_confirmed_at is null) lets the Owner change them.

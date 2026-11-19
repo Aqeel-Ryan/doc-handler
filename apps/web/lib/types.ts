@@ -100,6 +100,7 @@ export interface Me {
   /** An Owner whose company has not yet confirmed its departments is taken through the setup wizard. */
   setup?: { departments_confirmed: boolean; needs_setup: boolean };
   permissions: string[];
+  modules: string[];
   settings_scope?: 'all' | 'templates' | null;
   sandbox: boolean;
   dev_reset: boolean;

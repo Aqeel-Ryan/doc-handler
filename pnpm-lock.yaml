@@ -154,6 +154,9 @@ importers:
       '@marsa/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@marsa/kernel':
+        specifier: workspace:*
+        version: link:../../packages/kernel
       '@marsa/mail':
         specifier: workspace:^
         version: link:../../packages/mail

@@ -15,7 +15,9 @@ import { mapErrors, parse } from '../../common/http.ts';
 import { Need } from '../../common/permission.guard.ts';
 import { visibleShipment } from '../../common/visibility.ts';
 import * as S from '../../schemas.ts';
+import { InModule, Platform } from '../../common/module.guard.ts';
 
+@Platform()
 @Controller()
 export class ShipmentsController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}
@@ -81,6 +83,7 @@ export class ShipmentsController {
   }
 
 
+  @InModule('documents')
   @Need('document.upload')
   @Post('shipments/:id/documents')
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 25 * 1024 * 1024 } }))
@@ -105,6 +108,7 @@ export class ShipmentsController {
     }
   }
 
+  @InModule('documents')
   @Need('finding.resolve')
   @Post('shipments/:id/reconcile')
   @HttpCode(200)
@@ -113,6 +117,7 @@ export class ShipmentsController {
     return withoutViewer(() => reconcileShipment(this.deps, req.tenantId, id));
   }
 
+  @InModule('documents')
   @Need('finding.resolve')
   @Post('shipments/:id/retry-extraction')
   @HttpCode(200)
@@ -141,6 +146,7 @@ export class ShipmentsController {
   }
 
   /** "Add expected document": a manual entry for this shipment's Documents checklist. Requirements themselves still come only from the rules. */
+  @InModule('documents')
   @Need('document.upload')
   @Post('shipments/:id/expected-documents')
   @HttpCode(200)
@@ -150,6 +156,7 @@ export class ShipmentsController {
     return withoutViewer(() => addExpectedDocument(this.deps, req.tenantId, id, b.doc_type, req.actor));
   }
 
+  @InModule('documents')
   @Need('document.upload')
   @Delete('shipments/:id/expected-documents/:docType')
   async removeExpected(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Param('docType') docType: string) {
@@ -179,6 +186,7 @@ export class ShipmentsController {
     }
   }
 
+  @InModule('documents')
   @Need('team.manage')
   @Get('shipments/:id/reextract')
   async reextractInfo(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
@@ -187,6 +195,7 @@ export class ShipmentsController {
   }
 
   /** Owner only: read this shipment's documents again with the extraction that is on. Never automatic. */
+  @InModule('documents')
   @Need('team.manage')
   @Post('shipments/:id/reextract')
   @HttpCode(200)

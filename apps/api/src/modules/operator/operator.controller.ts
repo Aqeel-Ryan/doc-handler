@@ -9,6 +9,7 @@ import type { Deps } from '@marsa/module-consistency';
 import { DEPS, RateLimiter, readCookie } from '../../common/auth.guard.ts';
 import { authHttpError, messagesOnly, parse } from '../../common/http.ts';
 import { Public } from '../../common/permission.guard.ts';
+import { Platform } from '../../common/module.guard.ts';
 
 /**
  * The platform operator (the app owner) is not a person of any company: own sign-in, own session cookie, own audit trail. The company
@@ -26,6 +27,7 @@ const Reason = z.object({ reason: z.string().max(500) }).strict();
 type Rq = { headers: Record<string, string | string[] | undefined>; method: string; ip?: string };
 
 @Public()
+@Platform()
 @Controller('operator')
 export class OperatorController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}

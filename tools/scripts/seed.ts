@@ -6,7 +6,7 @@ import pg from 'pg';
 import { createUser, hashPassword, type Department, type Role } from '@marsa/access';
 import { createPool, withTenant } from '@marsa/db';
 import { loadEnv } from '../../packages/db/src/env.ts';
-import { readCsv } from '@marsa/kernel';
+import { MODULES, readCsv, type ModuleName } from '@marsa/kernel';
 
 loadEnv();
 export const DEV_TENANT_ID = '00000000-0000-4000-8000-000000000001';
@@ -36,10 +36,12 @@ export async function seedReferenceTables(ownerUrl = process.env.DATABASE_OWNER_
   }
 }
 
-export async function seedTenant(db: pg.Pool, tenantId: string, name: string, opts: { requirements?: boolean } = {}) {
+export async function seedTenant(db: pg.Pool, tenantId: string, name: string, opts: { requirements?: boolean; modules?: readonly ModuleName[] } = {}) {
   await withTenant(db, tenantId, async (tx) => {
     await tx.query(`INSERT INTO tenant (id, name, country) VALUES ($1, $2, 'QA') ON CONFLICT (id) DO NOTHING`, [tenantId, name]);
-    for (const [module, enabled] of [['consistency', true], ['requirements', opts.requirements ?? true], ['tracking', false]] as const) {
+    // Every module on by default; a test or pilot turns individual ones off with opts.modules.
+    for (const module of MODULES) {
+      const enabled = opts.modules ? opts.modules.includes(module) : module === 'customs' ? (opts.requirements ?? true) : true;
       await tx.query(`INSERT INTO tenant_entitlement (tenant_id, module, enabled) VALUES ($1, $2, $3)
         ON CONFLICT (tenant_id, module) DO UPDATE SET enabled = EXCLUDED.enabled`, [tenantId, module, enabled]);
     }

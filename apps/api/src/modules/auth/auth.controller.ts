@@ -6,11 +6,12 @@ import { departmentsConfirmed,
   setOnboardingDone, signIn, signOut, signOutEverywhere, visibleDepartments,
 } from '@marsa/access';
 import { withTenant } from '@marsa/db';
-import { audit } from '@marsa/kernel';
+import { audit, dbEntitlements } from '@marsa/kernel';
 import { sandboxOn, tenantInfo, type Deps } from '@marsa/module-consistency';
 import { clearSessionCookies, DEPS, RateLimiter, setSessionCookies, type AuthedRequest } from '../../common/auth.guard.ts';
 import { authHttpError, parse as parseBody } from '../../common/http.ts';
 import { AnyUser } from '../../common/permission.guard.ts';
+import { Platform } from '../../common/module.guard.ts';
 
 const Register = z.object({
   company_name: z.string().trim().min(2).max(120),
@@ -36,6 +37,7 @@ let registerLimiter: RateLimiter | null = null;
 const registerLimit = () => (registerLimiter ??= new RateLimiter(Number(process.env.REGISTER_LIMIT_PER_HOUR ?? 5), 60 * 60_000));
 const meta = (req: AuthedRequest) => ({ ip: req.ip ?? null, userAgent: String(req.headers['user-agent'] ?? '') });
 
+@Platform()
 @Controller('auth')
 @AnyUser()
 export class AuthController {
@@ -190,7 +192,7 @@ export class AuthController {
 export async function meFor(deps: Deps, req: AuthedRequest) {
   const tenant = await withTenant(deps.db, req.tenantId, async (tx) => {
     const t = await tenantInfo(tx);
-    return { tenant: t ? { id: t.id, name: t.name } : undefined, sandbox: await sandboxOn(tx), departmentsConfirmed: await departmentsConfirmed(tx) };
+    return { tenant: t ? { id: t.id, name: t.name } : undefined, sandbox: await sandboxOn(tx), departmentsConfirmed: await departmentsConfirmed(tx), modules: await dbEntitlements(tx, deps.now).all() };
   });
   const s = req.session;
   return {
@@ -205,6 +207,8 @@ export async function meFor(deps: Deps, req: AuthedRequest) {
     departments: s ? visibleDepartments({ role: s.role, functions: s.functions }) : [],
     // An Owner of a company that has not yet confirmed how its departments are set up is taken through the setup wizard.
     setup: { departments_confirmed: tenant.departmentsConfirmed, needs_setup: s?.role === 'owner' && !tenant.departmentsConfirmed },
+    /** The modules this company has; the web shows only these. The server enforces it either way (ModuleGuard). */
+    modules: tenant.modules,
     permissions: permissionsFor(req.principal),
     settings_scope: s?.role === 'owner' ? 'all' : s?.role === 'manager' ? 'templates' : null,
     sandbox: tenant.sandbox,

@@ -7,6 +7,7 @@ import { DELETED_RETENTION_DAYS, type Deps } from '@marsa/module-consistency';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { Need } from '../../common/permission.guard.ts';
 import { visibleShipment } from '../../common/visibility.ts';
+import { Platform } from '../../common/module.guard.ts';
 
 /**
  * Deleting a shipment (U8). Any signed-in person may delete a shipment they can see (anything else is 404),
@@ -28,6 +29,7 @@ const filesOf = async (tx: Tx, shipmentId: string) => (await tx.query(
   `SELECT count(DISTINCT d.id)::int AS documents, COALESCE(array_agg(v.content_sha256) FILTER (WHERE v.id IS NOT NULL), '{}') AS hashes
    FROM document d LEFT JOIN document_version v ON v.document_id = d.id WHERE d.shipment_id = $1`, [shipmentId])).rows[0] as { documents: number; hashes: string[] };
 
+@Platform()
 @Controller()
 export class LifecycleController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}

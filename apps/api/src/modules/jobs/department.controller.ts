@@ -14,6 +14,7 @@ import { Need } from '../../common/permission.guard.ts';
 import { workflowActor } from '../../common/workflow-actor.ts';
 import { sendingInfo } from './mailbox-info.ts';
 import { jobMessageView } from './message-view.ts';
+import { InModule } from '../../common/module.guard.ts';
 
 const Hs = z.object({
   code: z.string().trim().min(1).max(30),
@@ -46,6 +47,7 @@ const lookupLine = (r: ReturnType<typeof safeLookup>): string | null =>
  *   - the HS code and duty: Customs owns it; Sales may enter a provisional code; Operations flags a doubtful description; Accounts reads the duty.
  * Everything is the existing consistency engine and tariff lookup, placed in the department that owns it.
  */
+@InModule('documents')
 @Controller()
 export class DepartmentController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}
@@ -144,6 +146,7 @@ export class DepartmentController {
     };
   }
 
+  @InModule('customs')
   @Need('job.view')
   @Get('jobs/:id/customs')
   async customs(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
@@ -153,6 +156,7 @@ export class DepartmentController {
     return this.customsView(job);
   }
 
+  @InModule('customs')
   @Need('job.work')
   @Post('jobs/:id/hs-code')
   @HttpCode(200)
@@ -165,6 +169,7 @@ export class DepartmentController {
     return this.customsView(job!);
   }
 
+  @InModule('customs')
   @Need('job.work')
   @Post('jobs/:id/hs-flag')
   @HttpCode(200)
@@ -187,6 +192,7 @@ export class DepartmentController {
     return { job, declaration, worksheet: declaration ? worksheetText(job.reference, declaration.data) : null, can_work: job.access === 'work' && job.current_department === 'customs' && job.status === 'open', stage: job.stage };
   }
 
+  @InModule('customs')
   @Need('job.view')
   @Get('jobs/:id/declaration')
   async declaration(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
@@ -194,6 +200,7 @@ export class DepartmentController {
     return v;
   }
 
+  @InModule('customs')
   @Need('job.work')
   @Post('jobs/:id/declaration/check')
   @HttpCode(200)
@@ -222,6 +229,7 @@ export class DepartmentController {
     return v;
   }
 
+  @InModule('customs')
   @Need('job.work')
   @Post('jobs/:id/declaration/filed')
   @HttpCode(200)
@@ -230,6 +238,7 @@ export class DepartmentController {
     return this.step(req, id, (tx, actor) => recordSubmitted(tx, actor, id, { declarationNo: b.declaration_no, acknowledgeMissing: b.acknowledge_missing }));
   }
 
+  @InModule('customs')
   @Need('job.work')
   @Post('jobs/:id/declaration/inspection')
   @HttpCode(200)
@@ -238,6 +247,7 @@ export class DepartmentController {
     return this.step(req, id, (tx, actor) => recordInspection(tx, actor, id, b.note));
   }
 
+  @InModule('customs')
   @Need('job.work')
   @Post('jobs/:id/declaration/duty-paid')
   @HttpCode(200)
@@ -246,6 +256,7 @@ export class DepartmentController {
     return this.step(req, id, (tx, actor) => recordDutyPaid(tx, actor, id, { amount: b.amount, currency: b.currency, receiptRef: b.receipt_ref }));
   }
 
+  @InModule('customs')
   @Need('job.work')
   @Post('jobs/:id/declaration/released')
   @HttpCode(200)
