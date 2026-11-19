@@ -54,8 +54,8 @@ it('the kept tables are all still there', async () => {
   for (const t of ['person_channel', 'channel_registry', 'channel_link_token', 'channel_message', 'chat_intake', 'channel_seen']) expect(await exists(t), t).toBe(true);
 });
 
-it('0062 to 0067 roll back and apply again, newest first (each rollback assumes the later ones are already undone)', async () => {
-  const later = ['0067_chase', '0066_inbox_item_kind', '0065_inbox_summary_chase', '0064_inbox_visibility'];
+it('0062 to 0068 roll back and apply again, newest first (each rollback assumes the later ones are already undone)', async () => {
+  const later = ['0068_bookings', '0067_chase', '0066_inbox_item_kind', '0065_inbox_summary_chase', '0064_inbox_visibility'];
   await c.query('BEGIN');
   try {
     for (const m of later) await c.query(read(`rollback/${m}.down.sql`));
@@ -72,6 +72,7 @@ it('0062 to 0067 roll back and apply again, newest first (each rollback assumes 
     expect(await exists('inbox_item_event')).toBe(true);
     expect(await hasCol('inbound_triage', 'body_text')).toBe(true);
     expect(await hasCol('job_message', 'chase_of')).toBe(true);
+    expect(await exists('booking')).toBe(true);
   } finally {
     await c.query('ROLLBACK');
   }

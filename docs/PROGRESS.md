@@ -86,6 +86,18 @@ Status is **done** (built and tested), **partial** (built, with a stated gap) or
 | 8.4 | Chase escalation: reminder drafted after 48 hours, a second after 48 more, then the people with the job are told, once | done | `chase.db.test.ts` | Also done earlier: payment reminders then "please call" (`accounts.db.test.ts`), late-change escalation (`inbound.db.test.ts`). |
 | 8.5 | Customer on WhatsApp | partial | `apps/api/test/channels.db.test.ts` | Needs Meta setup (END-CHECKLIST C). |
 
+## Phase 4: Bookings (started 19 Nov 2026; first cut, see "not built yet")
+
+[[docs/guides/bookings]]. Migration 0068 (additive): client master, gap-free references, bookings, TMS push log and settings.
+
+- **Email to booking:** from an Inbox item (or by hand) a booking is made in the same step as its shipment file (native mode: the booking IS the file). The cargo and route are read by the same reader Sales uses, the parties (shipper, consignee, notify; English and Arabic labels) and CR/tax numbers from the text, the packages from "460 cartons". Tests: `bookings.unit.test.ts`, `bookings.db.test.ts`.
+- **Client master:** matched on CR/tax number (certain), a known address or mail domain, and the name with legal-form noise removed (W.L.L., LLC, Ltd, ذ.م.م); a similar name is only ever a candidate and a person chooses. Duplicates are listed for an admin to merge (the loser keeps its row and points at the winner). Arabic and English spellings of one client are joined through aliases: there is no guessing between scripts.
+- **What is missing:** a list that says whose answer it is (the client's, or a person's here), one drafted email asking only for what the client owes, three tabs: To review, Waiting on client (after "I sent it"), Ready to book. Nothing is sent.
+- **Push:** `native` (booked; the file is its own), `file` (JSON and CSV), `rest` (JSON, Idempotency-Key, https only), `cargowise` (XML message template supplied by the customer). Only Owner, Manager and Operations (`booking.push`); the person pressing Book is the ApprovalGate approval for the exact content; one push per booking and content; three attempts with a short backoff on that approval, then "Sync failed" and Retry (a new approval). Secrets are never stored: settings name an environment variable. The adapters are in the structural approval test.
+- **References:** `BK-26-00001`, gap-free and concurrency-safe per company, module and year (eight at once: no gaps; a rollback gives the number back).
+- Tests: DB (`bookings.db.test.ts`, 22), API (`apps/api/test/bookings.db.test.ts`: visibility, permissions, the exact-content approval), browser (`inbox.spec.ts`: start from an Inbox item, choose the client, book; a booking with gaps waits on the client; English and Arabic).
+- **Not built yet:** reading a packing list's lines into the booking is code and tested only at the schema level (needs a packing list read on the file); a client-master CSV import; booking from WhatsApp and Telegram; a booking-to-quote link (Quotes is Phase 7); the CargoWise XML itself (EXTERNAL_DEPENDENCIES); domain events (`booking.created`) are written as booking events, not yet published to other modules.
+
 ## Phase 1 follow-ups (done 19 Nov 2026)
 
 - **Tests isolated:** db/unit tests read only `.env.test` (or the committed `.env.test.example`), never `.env` (`loadEnv` under vitest). `pnpm test:unit` + `pnpm test:db`: **1891 pass, 0 fail**; eslint 0 errors; typecheck and boundaries clean.

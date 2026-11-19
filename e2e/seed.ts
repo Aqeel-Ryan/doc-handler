@@ -10,15 +10,19 @@ import { seedReferenceTables, seedTenant } from '../tools/scripts/seed.ts';
 export const PASSWORD = 'correct horse battery';
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 
-const JOURNEYS = ['take', 'handPerson', 'handTeam', 'handBack', 'closeHandled', 'closeNotShipment', 'closeDuplicate', 'closeNotMarsa'] as const;
+const JOURNEYS = ['take', 'handPerson', 'handTeam', 'handBack', 'closeHandled', 'closeNotShipment', 'closeDuplicate', 'closeNotMarsa', 'bookReady', 'bookGaps'] as const;
 const SUBJECTS = {
-  en: { take: 'Quote for 2x40HC steel coils', handPerson: 'Where is container MSKU1234565?', handTeam: 'Booking request Jebel Ali to Hamad', handBack: 'Pre-alert for MRS-4471', closeHandled: 'Documents for MRS-4448', closeNotShipment: 'Our newsletter this month', closeDuplicate: 'Rates please (sent twice)', closeNotMarsa: 'Can you advise on customs duty for a gift?' },
-  ar: { take: 'طلب عرض سعر لشحن حاويتين', handPerson: 'أين الحاوية MSKU1234565؟', handTeam: 'طلب حجز من جبل علي إلى حمد', handBack: 'إشعار مسبق للشحنة MRS-4471', closeHandled: 'مستندات الشحنة MRS-4448', closeNotShipment: 'نشرتنا الشهرية', closeDuplicate: 'نرجو الأسعار (أُرسلت مرتين)', closeNotMarsa: 'هل يمكنكم إفادتنا عن الرسوم الجمركية لهدية؟' },
+  en: { take: 'Quote for 2x40HC steel coils', handPerson: 'Where is container MSKU1234565?', handTeam: 'Booking request Jebel Ali to Hamad', handBack: 'Pre-alert for MRS-4471', closeHandled: 'Documents for MRS-4448', closeNotShipment: 'Our newsletter this month', closeDuplicate: 'Rates please (sent twice)', closeNotMarsa: 'Can you advise on customs duty for a gift?', bookReady: 'Booking request: 2x40HC Busan to Hamad (complete)', bookGaps: 'Booking request: one container, details to follow' },
+  ar: { take: 'طلب عرض سعر لشحن حاويتين', handPerson: 'أين الحاوية MSKU1234565؟', handTeam: 'طلب حجز من جبل علي إلى حمد', handBack: 'إشعار مسبق للشحنة MRS-4471', closeHandled: 'مستندات الشحنة MRS-4448', closeNotShipment: 'نشرتنا الشهرية', closeDuplicate: 'نرجو الأسعار (أُرسلت مرتين)', closeNotMarsa: 'هل يمكنكم إفادتنا عن الرسوم الجمركية لهدية؟', bookReady: 'طلب حجز: حاويتان 40 قدم من بوسان إلى حمد (كامل)', bookGaps: 'طلب حجز: حاوية واحدة والتفاصيل لاحقاً' },
 } as const;
 
-const INTENT: Record<(typeof JOURNEYS)[number], string> = { take: 'rate_request', handPerson: 'status_enquiry', handTeam: 'booking_request', handBack: 'pre_alert', closeHandled: 'document_delivery', closeNotShipment: 'not_shipment', closeDuplicate: 'rate_request', closeNotMarsa: 'status_enquiry' };
-const LABEL: Record<string, string> = { rate_request: 'Rate request', status_enquiry: 'Status enquiry', booking_request: 'Booking request', pre_alert: 'Pre-alert', document_delivery: 'Documents sent', not_shipment: 'Not about a shipment' };
-const ROUTE: Record<string, string | null> = { rate_request: 'sales', status_enquiry: 'sales', booking_request: 'sales', pre_alert: 'operations', document_delivery: 'operations', not_shipment: null };
+const INTENT: Record<(typeof JOURNEYS)[number], string> = { take: 'rate_request', handPerson: 'status_enquiry', handTeam: 'booking_request', handBack: 'pre_alert', closeHandled: 'document_delivery', closeNotShipment: 'not_shipment', closeDuplicate: 'rate_request', closeNotMarsa: 'status_enquiry', bookReady: 'booking_request', bookGaps: 'booking_request' };
+const BODY: Partial<Record<(typeof JOURNEYS)[number], string>> = {
+  bookReady: 'Please book 2x40HC from Busan to Hamad Port, ready 5 Dec 2026. Cargo: auto parts, 18 tons in total, 50 cartons. Incoterm FOB.\nShipper: Nova Gear Trading Co Ltd\nConsignee: Qatar Sample Imports WLL\nCR No: 55012',
+  bookGaps: 'Please book a container from Busan to Hamad Port. Cargo: auto parts.\nShipper: Delta Polymers Ltd',
+};
+const LABEL: Record<string, string> = { booking_request: 'Booking request', rate_request: 'Rate request', status_enquiry: 'Status enquiry', booking_request: 'Booking request', pre_alert: 'Pre-alert', document_delivery: 'Documents sent', not_shipment: 'Not about a shipment' };
+const ROUTE: Record<string, string | null> = { booking_request: 'sales', rate_request: 'sales', status_enquiry: 'sales', booking_request: 'sales', pre_alert: 'operations', document_delivery: 'operations', not_shipment: null };
 
 async function main() {
   const db = createPool();
@@ -42,10 +46,10 @@ async function main() {
         // The hand-back journey starts with Kim, who was handed it by the Owner; the take journey starts with Kim (the Owner takes it from her); the rest start with the Owner.
         const own = j === 'handBack' || j === 'take' ? kim.id : owner.id;
         const r = await t.query(
-          `INSERT INTO inbound_triage (tenant_id, kind, mail_hash, reason, subject, from_addr, assignee_user_id, handed_from_user_id, intent, priority, owner_set_at, summary, route_function)
-           VALUES (app_current_tenant(), 'inbox', $1, 'e2e', $2, $3, $4, $5, $6, 'normal', now(), $7, $8) RETURNING id`,
+          `INSERT INTO inbound_triage (tenant_id, kind, mail_hash, reason, subject, from_addr, assignee_user_id, handed_from_user_id, intent, priority, owner_set_at, summary, route_function, body_text)
+           VALUES (app_current_tenant(), 'inbox', $1, 'e2e', $2, $3, $4, $5, $6, 'normal', now(), $7, $8, $9) RETURNING id`,
           [randomUUID().replace(/-/g, '') + randomUUID().replace(/-/g, '').slice(0, 32), SUBJECTS[lang][j], `customer.${lang}@client.example`, own, j === 'handBack' ? owner.id : null,
-            INTENT[j], `${LABEL[INTENT[j]]}: ${SUBJECTS[lang][j]}`, ROUTE[INTENT[j]] ?? null]);
+            INTENT[j], `${LABEL[INTENT[j]]}: ${SUBJECTS[lang][j]}`, ROUTE[INTENT[j]] ?? null, (BODY[j] ?? null)?.replace('55012', lang === 'en' ? '55012' : '55013') ?? null]);
         items[lang]![j] = r.rows[0].id as string;
         await t.query(`INSERT INTO inbox_item_event (tenant_id, item_id, kind, by_actor) VALUES (app_current_tenant(), $1, 'created', 'system:e2e')`, [r.rows[0].id]);
       }

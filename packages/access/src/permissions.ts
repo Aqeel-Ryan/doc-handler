@@ -30,7 +30,7 @@ export const PERMISSIONS = [
   'shipment.view', 'shipment.create', 'document.upload', 'finding.resolve', 'message.draft', 'message.approve_send',
   'amounts.view', 'data.export', 'audit.view', 'settings.templates_rules', 'assignment.manage', 'team.manage', 'records.purge',
   'shipment.archive', 'shipment.delete',
-  'job.view', 'job.create', 'job.work', 'job.handoff', 'partner.manage', 'margin.view', 'declaration.file',
+  'job.view', 'job.create', 'job.work', 'job.handoff', 'partner.manage', 'margin.view', 'declaration.file', 'booking.push',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -72,6 +72,8 @@ export const MATRIX: Record<Permission, Record<Role, Grant>> = {
   'margin.view':              { owner: 'yes', manager: 'yes', operations: 'no', sales_manager: 'yes', customs_declarant: 'no', sales_coordinator: 'if_company_allows', finance: 'yes', viewer: 'yes', staff: 'yes' },
   // Recording a customs declaration as filed: only the Customs declarant (a licensed person), not even the Owner.
   'declaration.file':         { owner: 'no', manager: 'no', operations: 'no', sales_manager: 'no', sales_coordinator: 'no', customs_declarant: 'yes', finance: 'no', viewer: 'no', staff: 'no' },
+  // Pushing a booking to the company's TMS or a file (it also passes the ApprovalGate): Owner, Manager and Operations.
+  'booking.push':             { owner: 'yes', manager: 'yes', operations: 'yes', sales_manager: 'no', customs_declarant: 'no', sales_coordinator: 'no', finance: 'no', viewer: 'no', staff: 'no' },
   // The freight-partner database: the route also requires the Sales department (or Owner / Manager).
   'partner.manage':           { owner: 'yes', manager: 'yes', operations: 'no', sales_manager: 'yes', customs_declarant: 'no', sales_coordinator: 'yes', finance: 'no', viewer: 'no', staff: 'yes' },
 };

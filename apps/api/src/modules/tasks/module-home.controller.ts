@@ -13,7 +13,7 @@ interface Action { label: string; href: string; primary?: boolean }
 const ACTIONS: Record<ModuleName, Action[]> = {
   inbox: [{ label: 'Mail that needs a person', href: '/inbox', primary: true }, { label: 'Requests MARSA does not cover', href: '/inbox/unmet' }, { label: 'Unmatched mail', href: '/mail/unmatched' }, { label: 'Connect a mailbox', href: '/account#mailbox' }],
   documents: [{ label: 'Add a shipment', href: '/shipments/new', primary: true }, { label: 'Review', href: '/review' }, { label: 'All shipment files', href: '/shipments' }],
-  bookings: [{ label: 'Jobs in Transport', href: '/jobs', primary: true }, { label: 'Hauliers', href: '/hauliers' }],
+  bookings: [{ label: 'Bookings', href: '/bookings', primary: true }, { label: 'Jobs in Transport', href: '/jobs' }, { label: 'Hauliers', href: '/hauliers' }],
   quotes: [{ label: 'New enquiry', href: '/jobs/new', primary: true }, { label: 'Freight partners', href: '/partners' }, { label: 'Destination tariff', href: '/tariff' }],
   customs: [{ label: 'Jobs in Customs', href: '/jobs', primary: true }, { label: 'Destination tariff', href: '/tariff' }],
   tracking: [{ label: 'Live tracking', href: '/tracking', primary: true }],
@@ -59,6 +59,8 @@ export class ModuleHomeController {
           { label: 'Quotes accepted', value: await count(tx, `SELECT count(*) AS n FROM job WHERE status = 'won'`) },
         ];
         case 'bookings': return [
+          { label: 'Bookings to review', value: await count(tx, `SELECT count(*) AS n FROM booking WHERE status IN ('draft', 'needs_info')`), href: '/bookings' },
+          { label: 'Ready to book', value: await count(tx, `SELECT count(*) AS n FROM booking WHERE status = 'ready'`), href: '/bookings?tab=ready' },
           { label: 'Jobs in Transport', value: await count(tx, `SELECT count(*) AS n FROM job WHERE status = 'open' AND current_department = 'transport'`), href: '/jobs' },
           { label: 'Haulage orders', value: await count(tx, `SELECT count(*) AS n FROM transport_order`) },
         ];

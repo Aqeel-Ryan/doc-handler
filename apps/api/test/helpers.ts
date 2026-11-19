@@ -79,6 +79,7 @@ export class Client {
 
   get(path: string) { return this.req('GET', path); }
   post(path: string, body?: unknown, extra?: Record<string, string>) { return this.req('POST', path, body ?? {}, extra); }
+  patch(path: string, body?: unknown) { return this.req('PATCH', path, body ?? {}); }
 
   async signIn(email: string, password = PASSWORD) {
     const r = await this.post('/auth/sign-in', { email, password });

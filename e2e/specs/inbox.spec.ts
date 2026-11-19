@@ -157,3 +157,50 @@ test('open a document and see where a value was read, with boxes drawn on the pa
   await expect(page.locator('.hl-all').first()).toBeVisible(); // boxes are drawn on the page
   await page.screenshot({ path: `e2e/.results/evidence-${l}.png`, fullPage: true });
 });
+
+test('start a booking from an Inbox item, choose the client, and book it (native mode)', async ({ page }, info) => {
+  const l = lang(info), s = state(), id = s.items[l].bookReady!;
+  await goInbox(page, l);
+  await row(page, id).getByTestId('start-booking').click();
+  await page.waitForURL(/\/bookings\/[0-9a-f-]{36}$/);
+  await expectDirection(page, l);
+  await expect(page.getByTestId('booking-reference')).toHaveText(/^BK-\d{2}-\d{5}$/);
+  // The cargo and parties were read from the mail; only the client is left, and it is a person's choice.
+  await expect(page.locator('input[name=consignee_name]')).toHaveValue('Qatar Sample Imports WLL');
+  await expect(page.locator('input[name=incoterm]')).toHaveValue('FOB');
+  await expect(page.getByTestId('missing-list').locator('li')).toHaveCount(1);
+  await expect(page.getByTestId('client-chooser')).toBeVisible();
+  await page.locator('input[name=client-cr]').fill(l === 'en' ? '55012' : '55013'); // the body of the mail carries the same number
+  await page.getByTestId('create-client').click();
+  await expect(page.getByTestId('booking-status')).toHaveText('ready');
+  await expect(page.getByTestId('all-there')).toBeVisible();
+  await page.screenshot({ path: `e2e/.results/booking-${l}.png`, fullPage: true });
+  await page.getByTestId('book').click();
+  await expect(page.getByTestId('booking-status')).toHaveText('pushed');
+  await expect(page.getByTestId('history').locator('li').last()).toContainText('native');
+  // A booked booking is not on any of the three tabs of work.
+  await page.goto('/bookings?tab=ready');
+  await expect(page.getByTestId('booking-row')).toHaveCount(0);
+});
+
+test('a booking with gaps: the questions, a drafted email for the client, "I sent it", then it waits on the client', async ({ page }, info) => {
+  const l = lang(info), s = state(), id = s.items[l].bookGaps!;
+  await goInbox(page, l);
+  await row(page, id).getByTestId('start-booking').click();
+  await page.waitForURL(/\/bookings\/[0-9a-f-]{36}$/);
+  await expect(page.getByTestId('missing-list').locator('li[data-who=client]').first()).toBeVisible();
+  await expect(page.getByTestId('draft')).toContainText('Who is the consignee');
+  const url = page.url();
+  await page.getByTestId('mark-asked').click();
+  await expect(page.getByTestId('draft')).toContainText(new Date().toISOString().slice(0, 4));
+  // Everything the client owes was asked, but a person still has to choose the client: it stays on To review until they do.
+  await page.goto('/bookings?tab=to_review');
+  await expect(page.locator(`[data-booking-id="${url.split('/').pop()}"]`)).toBeVisible();
+  await expect(page.getByTestId('tab-ready')).toBeVisible();
+  await page.goto(url);
+  await page.locator('input[name=client-name]').fill('Delta Polymers Ltd');
+  await page.getByTestId('create-client').click();
+  await expect(page.getByTestId('client-chooser')).toHaveCount(0); // the client is set
+  await page.goto('/bookings?tab=waiting_client');
+  await expect(page.locator(`[data-booking-id="${url.split('/').pop()}"]`)).toBeVisible();
+});

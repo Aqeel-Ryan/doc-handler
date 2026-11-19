@@ -120,6 +120,10 @@ The sorter asks Haiku about each inbound mail when the worker runs with `LLM_MOD
 
 `pnpm e2e` builds the web app, makes its own database (`marsa_e2e`), starts the API, the worker and the web app on ports 4100 and 3100, and runs the journeys in English and Arabic with your installed Chrome. Needs Postgres, Redis and MinIO from `docker compose up -d`; stop anything listening on 3100 or 4100 first. Screenshots land in `e2e/.results`, the report in `e2e/.report`. CI runs the same as the `e2e` job (it installs Chromium itself). *Unblocks: knowing the screens work, not only the API.*
 
+## F6. CargoWise (and any other TMS) for Bookings
+
+Native mode, the file export and the generic REST push need nothing from you. For CargoWise: ask the customer's CargoWise administrator for the eAdaptor URL of their **test** environment, a test enterprise, server and company code, a service login, and one accepted example booking message. Then, as Owner: `POST /bookings/tms-settings` with `{"adapter":"cargowise","settings":{"url":"https://...","username_env":"CW_USER","password_env":"CW_PASS","template":"<the example message with {{reference}}, {{consignee}} ... where the values go>"}}`, and set `CW_USER` and `CW_PASS` in the API's environment (never in the settings). Push one test booking and check it in CargoWise before any live one. *Unblocks: bookings in CargoWise. MARSA does not invent the message: the placeholders it can fill are listed in `packages/module-workflow/src/bookings/tms.ts` (`fillTemplate`).*
+
 ## G. Exchange Online (a customer's Microsoft 365 administrator)
 
 *Unblocks: shared mailboxes for a pilot, limited to the mailboxes you name.* Steps in [[docs/guides/MICROSOFT-SETUP]] section 4b. Have the administrator confirm them against Microsoft's current documentation.
@@ -149,5 +153,6 @@ The sorter asks Haiku about each inbound mail when the worker runs with `LLM_MOD
 | 3 | Channels layer (WhatsApp + Telegram), agent tables dropped | `63d64b6` |
 | 4 | Telegram webhook, report labelling, pre-processing switches, evidence and examples (0061, 0062) | `6dc1c3d` |
 | 5 | Phase 3: Inbox items and sorting (0063), six document types | `ad1aec9` |
-| 6 | Inbox visibility (0064), document types to parity, mail sorter on the real model, Playwright journeys, Inbox parity (0065 to 0067) | (this commit) |
+| 6 | Inbox visibility (0064), document types to parity, mail sorter on the real model, Playwright journeys, Inbox parity (0065 to 0067) | `e107035` |
+| 7 | Phase 4 Bookings: client master, bookings, push adapters, Bookings screens (0068) | (this commit) |
 

@@ -9,7 +9,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
   const mine = scope === 'mine';
   const closed = status === 'closed';
   const [me, d, items, people] = await Promise.all([getMe(), getT(), api<InboxRow[]>(`/inbox/items?scope=${mine ? 'mine' : 'all'}&status=${closed ? 'closed' : 'open'}${q ? `&q=${encodeURIComponent(q)}` : ''}`), api<Person[]>('/team/people')]);
-  const labels = Object.fromEntries(Object.entries(d).filter(([k]) => /^(ib|ic|cr|uc)_/.test(k))) as Record<string, string>;
+  const labels = Object.fromEntries(Object.entries(d).filter(([k]) => /^(ib|ic|cr|uc|bk_from_item)/.test(k))) as Record<string, string>;
   const link = (s: string | null, st: string | null) => `/inbox?${[s && `scope=${s}`, st && `status=${st}`, q && `q=${encodeURIComponent(q)}`].filter(Boolean).join('&')}`;
   return (
     <>

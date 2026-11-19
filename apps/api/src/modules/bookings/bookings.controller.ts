@@ -1,0 +1,194 @@
+import { BadRequestException, Body, Controller, Get, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Post, Patch, Query, Req } from '@nestjs/common';
+import { z } from 'zod';
+import { withoutViewer, withTenant } from '@marsa/db';
+import { ApprovalError, ApprovalGate, pgApprovalStore } from '@marsa/kernel';
+import { findMail, googleConfig, microsoftConfig } from '@marsa/mail';
+import type { Deps } from '@marsa/module-consistency';
+import { bookings, hashId, inboundMailKey, type MailText } from '@marsa/module-workflow';
+import { jsonReaderFromEnv } from '@marsa/platform';
+import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
+import { InModule } from '../../common/module.guard.ts';
+import { messagesOnly, parse, workflowHttpError } from '../../common/http.ts';
+import { Need } from '../../common/permission.guard.ts';
+
+const B = bookings;
+const Fields = z.object({
+  client_name: z.string().max(200).nullable(), shipper_name: z.string().max(200).nullable(), consignee_name: z.string().max(200).nullable(), notify_name: z.string().max(200).nullable(),
+  direction: z.enum(['import', 'export', 'transit']).nullable(), mode: z.enum(['FCL', 'LCL']).nullable(),
+  origin_country: z.string().length(2).nullable(), origin_port: z.string().max(100).nullable(), destination_country: z.string().length(2).nullable(), destination_port: z.string().max(100).nullable(),
+  incoterm: z.string().max(10).nullable(), commodity: z.string().max(300).nullable(), container_type: z.string().max(10).nullable(), container_count: z.number().int().positive().nullable(),
+  packages: z.number().int().positive().nullable(), weight_kg: z.number().positive().nullable(), volume_cbm: z.number().positive().nullable(), ready_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
+}).partial().strict();
+const Choose = z.union([z.object({ client_id: z.string().uuid() }).strict(), z.object({ create: z.object({ name: z.string().min(2).max(200), cr_no: z.string().max(30).nullish(), tax_no: z.string().max(30).nullish(), domain: z.string().max(100).nullish() }).strict() }).strict()]);
+const Cancel = z.object({ reason: z.string().min(2).max(300) }).strict();
+const Merge = z.object({ winner_id: z.string().uuid(), loser_id: z.string().uuid() }).strict();
+const Settings = z.object({ adapter: z.enum(['native', 'file', 'rest', 'cargowise']), settings: z.object({ url: z.string().max(300), secret_env: z.string().max(60), header: z.string().max(60), template: z.string().max(20000), username_env: z.string().max(60), password_env: z.string().max(60), enterprise: z.string().max(60), server: z.string().max(60), company: z.string().max(60) }).partial().strict() }).strict();
+
+/**
+ * The Bookings module: an email (or a person) becomes a booking, the client is matched against the client master, what is missing becomes a list and a drafted
+ * email, and a ready booking is pushed to the company's TMS (or a file) after a person approves it. Reads run as the person (a booking on a shipment follows the
+ * shipment's scope); changes first look the booking up as the person (404, never 403), then work company-wide. Nothing here sends mail.
+ */
+@InModule('bookings')
+@Controller()
+export class BookingsController {
+  constructor(@Inject(DEPS) private readonly deps: Deps) {}
+
+  private actor(req: AuthedRequest) {
+    if (!req.session) throw new NotFoundException();
+    return { label: req.actor, userId: req.session.userId, role: req.session.role };
+  }
+  private run<T>(req: AuthedRequest, fn: (tx: Parameters<Parameters<typeof withTenant<T>>[2]>[0]) => Promise<T>) {
+    return withTenant(this.deps.db, req.tenantId, fn).catch((e) => workflowHttpError(e));
+  }
+  private async change<T>(req: AuthedRequest, id: string, fn: (tx: Parameters<Parameters<typeof withTenant<T>>[2]>[0]) => Promise<T>) {
+    if (!(await this.run(req, async (tx) => (await tx.query(`SELECT 1 FROM booking WHERE id = $1`, [id])).rows[0]))) throw new NotFoundException('Not found.');
+    return withoutViewer(() => withTenant(this.deps.db, req.tenantId, fn)).catch((e) => workflowHttpError(e));
+  }
+
+  @Need('shipment.view')
+  @Get('bookings')
+  list(@Req() req: AuthedRequest, @Query('tab') tab?: string) {
+    return this.run(req, (tx) => B.listBookings(tx, (['to_review', 'waiting_client', 'ready'] as const).find((t) => t === tab) ?? 'all'));
+  }
+
+  @Need('shipment.view')
+  @Get('bookings/counts')
+  async counts(@Req() req: AuthedRequest) {
+    const all = await this.run(req, (tx) => B.listBookings(tx));
+    return { to_review: all.filter((b) => b.tab === 'to_review').length, waiting_client: all.filter((b) => b.tab === 'waiting_client').length, ready: all.filter((b) => b.tab === 'ready').length };
+  }
+
+  @Need('shipment.view')
+  @Get('bookings/tms-settings')
+  async settings(@Req() req: AuthedRequest) { return this.run(req, (tx) => B.tmsSettings(tx)); }
+
+  @Need('booking.push')
+  @Post('bookings/tms-settings')
+  @HttpCode(200)
+  async setSettings(@Req() req: AuthedRequest, @Body() body: unknown) {
+    const b = parse(Settings, body, messagesOnly);
+    const a = this.actor(req);
+    await withoutViewer(() => this.run(req, (tx) => B.setTmsSettings(tx, a.label, b.adapter, b.settings)));
+    return { ok: true };
+  }
+
+  @Need('shipment.view')
+  @Get('clients')
+  clients(@Req() req: AuthedRequest, @Query('q') q?: string) {
+    return this.run(req, async (tx) => (await tx.query(`SELECT id, name, cr_no, tax_no, domains FROM client WHERE merged_into IS NULL AND ($1::text IS NULL OR name ILIKE '%' || $1 || '%') ORDER BY name LIMIT 100`, [q?.slice(0, 100) ?? null])).rows);
+  }
+  @Need('assignment.manage')
+  @Get('clients/duplicates')
+  duplicates(@Req() req: AuthedRequest) { return this.run(req, (tx) => B.duplicateCandidates(tx)); }
+  @Need('assignment.manage')
+  @Post('clients/merge')
+  @HttpCode(200)
+  async merge(@Req() req: AuthedRequest, @Body() body: unknown) {
+    const b = parse(Merge, body, messagesOnly);
+    const a = this.actor(req);
+    await withoutViewer(() => this.run(req, (tx) => B.mergeClients(tx, a.label, b.winner_id, b.loser_id)));
+    return { ok: true };
+  }
+
+  @Need('shipment.view')
+  @Get('bookings/:id')
+  async one(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    const r = await this.run(req, (tx) => B.getBooking(tx, id));
+    if (!r) throw new NotFoundException();
+    return { ...r, content_hash: B.payloadHash(B.payloadOf(r.booking, r.lines.map((l) => ({ line_no: l.line_no, description: l.description, hs_code: l.hs_code, packages: l.packages, gross_kg: l.gross_kg == null ? null : Number(l.gross_kg), net_kg: l.net_kg == null ? null : Number(l.net_kg), volume_cbm: l.volume_cbm == null ? null : Number(l.volume_cbm) })))) };
+  }
+
+  @Need('shipment.create')
+  @Post('bookings')
+  @HttpCode(201)
+  create(@Req() req: AuthedRequest, @Body() body: unknown) {
+    const f = parse(Fields, body ?? {}, messagesOnly);
+    const a = this.actor(req);
+    return withoutViewer(() => this.run(req, (tx) => B.createManual(tx, a, f, this.deps.now())));
+  }
+
+  /** From an Inbox item: the text kept with the item (company policy), else fetched from the mailbox now. Never stored by this route. */
+  @Need('shipment.create')
+  @Post('bookings/from-item/:itemId')
+  @HttpCode(201)
+  async fromItem(@Req() req: AuthedRequest, @Param('itemId', ParseUUIDPipe) itemId: string) {
+    const a = this.actor(req);
+    const item = await this.run(req, async (tx) => (await tx.query(`SELECT id, subject, from_addr, received_at, body_text, mail_hash, data, (SELECT mailbox FROM inbound_mail m WHERE m.mail_hash = inbound_triage.mail_hash LIMIT 1) AS mailbox FROM inbound_triage WHERE id = $1`, [itemId])).rows[0]);
+    if (!item) throw new NotFoundException('Not found.');
+    let text: MailText | null = item.body_text ? { messageId: null, from: item.from_addr, to: [], subject: item.subject ?? '', body: item.body_text, date: item.received_at ? new Date(item.received_at) : null, inReplyTo: [], references: [] } : null;
+    if (!text) {
+      const d = item.data as { message_id?: string; mailbox_id?: string; provider_id?: string | null };
+      const found = await findMail(this.deps, { google: googleConfig(), microsoft: microsoftConfig() }, req.tenantId, item.received_at ? new Date(item.received_at) : null,
+        (m) => hashId(inboundMailKey({ messageId: m.messageId, from: m.from, date: m.date, subject: m.subject })) === String(item.mail_hash).trim(),
+        { messageId: d.message_id ?? null, mailboxId: d.mailbox_id ?? null, providerId: d.provider_id ?? null, preferAddress: item.mailbox ?? null }).catch(() => null);
+      if (!found) throw new BadRequestException('The text of this mail is not kept (company setting) and it could not be fetched from the mailbox. Open the mail, then start the booking by hand.');
+      const m = found.mail;
+      text = { messageId: m.messageId, from: m.from, fromName: null, to: m.to, cc: m.cc, subject: m.subject, body: m.bodyText, date: m.date, inReplyTo: m.inReplyTo, references: m.references, attachmentNames: m.attachments.map((x) => x.filename) };
+    }
+    return withoutViewer(() => this.run(req, (tx) => B.createFromMail(tx, a, { text: text!, reader: jsonReaderFromEnv(), now: this.deps.now(), itemId })));
+  }
+
+  @Need('shipment.create')
+  @Patch('bookings/:id')
+  update(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    const f = parse(Fields, body, messagesOnly);
+    const a = this.actor(req);
+    return this.change(req, id, (tx) => B.update(tx, a, id, f, this.deps.now()));
+  }
+  @Need('shipment.create')
+  @Post('bookings/:id/client')
+  @HttpCode(200)
+  client(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    const c = parse(Choose, body, messagesOnly);
+    const a = this.actor(req);
+    return this.change(req, id, (tx) => B.chooseClient(tx, a, id, 'client_id' in c ? { clientId: c.client_id } : { create: { name: c.create.name, cr_no: c.create.cr_no, tax_no: c.create.tax_no, domain: c.create.domain } }, this.deps.now()));
+  }
+  @Need('shipment.create')
+  @Post('bookings/:id/asked')
+  @HttpCode(200)
+  asked(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    const a = this.actor(req);
+    return this.change(req, id, (tx) => B.markAsked(tx, a, id));
+  }
+  @Need('shipment.create')
+  @Post('bookings/:id/packing-list')
+  @HttpCode(200)
+  async packing(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    const a = this.actor(req);
+    return { lines: await this.change(req, id, (tx) => B.linesFromPackingList(tx, a, id, this.deps.now())) };
+  }
+  @Need('shipment.create')
+  @Post('bookings/:id/cancel')
+  @HttpCode(200)
+  async cancel(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    const b = parse(Cancel, body, messagesOnly);
+    const a = this.actor(req);
+    await this.change(req, id, (tx) => B.cancel(tx, a, id, b.reason));
+    return { ok: true };
+  }
+
+  /**
+   * Push (or retry a push that failed) to the company's TMS or file. The person pressing it is the approval, recorded against the exact content they saw
+   * (`content_hash` from GET /bookings/:id); a booking that changed since is refused and must be read again.
+   */
+  @Need('booking.push')
+  @Post('bookings/:id/push')
+  @HttpCode(200)
+  async push(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    const { content_hash } = parse(z.object({ content_hash: z.string().length(64) }).strict(), body, messagesOnly);
+    const a = this.actor(req);
+    const res = await this.change(req, id, async (tx) => {
+      const got = await B.getBooking(tx, id);
+      if (!got) throw new NotFoundException();
+      const hash = B.payloadHash(B.payloadOf(got.booking, got.lines.map((l) => ({ line_no: l.line_no, description: l.description, hs_code: l.hs_code, packages: l.packages, gross_kg: l.gross_kg == null ? null : Number(l.gross_kg), net_kg: l.net_kg == null ? null : Number(l.net_kg), volume_cbm: l.volume_cbm == null ? null : Number(l.volume_cbm) }))));
+      if (hash !== content_hash) throw new BadRequestException('The booking changed after you opened it. Read it again before booking.');
+      const cfg = await B.tmsSettings(tx);
+      let grant;
+      try { grant = await new ApprovalGate(pgApprovalStore(tx), this.deps.now).approveAndConsume({ kind: 'tms_push', subjectType: 'booking', subjectId: id, contentHash: hash, actor: req.actor }); }
+      catch (e) { if (e instanceof ApprovalError) throw new BadRequestException(e.message); throw e; }
+      return B.pushApprovedBooking(tx, a, id, B.adapterFor(cfg.adapter, cfg.settings), grant);
+    });
+    return res;
+  }
+}

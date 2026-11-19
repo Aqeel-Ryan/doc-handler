@@ -3,6 +3,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { apiFetch, errorText } from '@/lib/client';
 import { Card, IconDisc } from '@/components/ui';
+import { BookingActions } from '@/components/features/bookings/BookingActions';
 
 export interface InboxRow {
   id: string; status: string; from_addr: string | null; subject: string | null; reason: string; intent: string | null; priority: string | null;
@@ -58,18 +59,18 @@ export function InboxList({ items, people, meId, meRole, closed, t }: { items: I
                 </p>
                 {open?.id === i.id && open.what === 'hand' && (
                   <div className="stack" style={{ marginBlockStart: 12, maxInlineSize: 420 }}>
-                    <label>{t.ib_hand_to} <select name="hand-to" value={to} onChange={(e) => setTo(e.target.value)}><option value="">{t.ib_choose}</option>
+                    <label>{t.ib_hand_to} <select className="input" name="hand-to" value={to} onChange={(e) => setTo(e.target.value)}><option value="">{t.ib_choose}</option>
                       {teams.length > 0 && <optgroup label={t.ib_team_group}>{teams.map(([id, name]) => <option key={id} value={`team:${id}`}>{name}</option>)}</optgroup>}
                       <optgroup label={t.ib_person_group}>{people.filter((p) => p.id !== i.owner?.user_id).map((p) => <option key={p.id} value={p.id}>{p.display_name}</option>)}</optgroup></select></label>
-                    <label>{t.ib_note_for_them} <input name="note" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} /></label>
+                    <label>{t.ib_note_for_them} <input className="input" name="note" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} /></label>
                     <button className="button primary" data-testid="confirm-hand-over" disabled={!to || busy === i.id} onClick={() => handOver(i.id)}>{t.ib_hand_over}</button>
                   </div>
                 )}
                 {open?.id === i.id && open.what === 'close' && (
                   <div className="stack" style={{ marginBlockStart: 12, maxInlineSize: 420 }}>
-                    <label>{t.ib_why} <select name="close-reason" value={reason} onChange={(e) => setReason(e.target.value)}>{CLOSE_REASONS.map((v) => <option key={v} value={v}>{t[`cr_${v}`]}</option>)}</select></label>
-                    {reason === 'not_marsa' && <label>{t.ib_kind_of_request} <select name="close-category" value={category} onChange={(e) => setCategory(e.target.value)}>{CATEGORIES.map((v) => <option key={v} value={v}>{t[`uc_${v}`]}</option>)}</select></label>}
-                    <label>{t.ib_note} <input name="note" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} /></label>
+                    <label>{t.ib_why} <select className="input" name="close-reason" value={reason} onChange={(e) => setReason(e.target.value)}>{CLOSE_REASONS.map((v) => <option key={v} value={v}>{t[`cr_${v}`]}</option>)}</select></label>
+                    {reason === 'not_marsa' && <label>{t.ib_kind_of_request} <select className="input" name="close-category" value={category} onChange={(e) => setCategory(e.target.value)}>{CATEGORIES.map((v) => <option key={v} value={v}>{t[`uc_${v}`]}</option>)}</select></label>}
+                    <label>{t.ib_note} <input className="input" name="note" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} /></label>
                     <button className="button primary" data-testid="confirm-close" disabled={busy === i.id} onClick={() => close(i.id)}>{t.ib_close}</button>
                   </div>
                 )}
@@ -79,6 +80,7 @@ export function InboxList({ items, people, meId, meRole, closed, t }: { items: I
                   {!mine && <button className="button" data-testid="take" disabled={busy === i.id} onClick={() => run(i.id, 'take')}>{t.ib_take}</button>}
                   {canAct && <button className="button" data-testid="hand-over" onClick={() => { setOpen({ id: i.id, what: 'hand' }); setTo(i.suggested_team ? `team:${i.suggested_team.id}` : ''); }}>{t.ib_hand_over}</button>}
                   {mine && i.handed_from && <button className="button" data-testid="hand-back" disabled={busy === i.id} onClick={() => run(i.id, 'hand-back')}>{t.ib_hand_back}</button>}
+                  {canAct && !closed && ['booking_request', 'rate_request'].includes(i.intent ?? '') && t.bk_from_item && <BookingActions mode="item" itemId={i.id} label={t.bk_from_item} />}
                   {canAct && <button className="button" data-testid="close" onClick={() => setOpen({ id: i.id, what: 'close' })}>{t.ib_close}</button>}
                 </span>
               )}

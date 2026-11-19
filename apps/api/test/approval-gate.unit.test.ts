@@ -17,6 +17,8 @@ const read = (f: string) => fs.readFileSync(path.join(root, f), 'utf8');
 const ADAPTERS: Array<{ file: string; method: string }> = [
   { file: 'packages/mail/src/google.ts', method: 'sendRaw' },
   { file: 'packages/mail/src/send-door.ts', method: 'sendRaw' },
+  // TMS push (Bookings): every adapter class takes the grant first.
+  { file: 'packages/module-workflow/src/bookings/tms.ts', method: 'pushBooking' },
 ];
 
 function sources(dir: string, out: string[] = []): string[] {
@@ -49,8 +51,8 @@ describe('every outbound adapter requires an approval grant', () => {
   it('every call site passes a grant first', () => {
     const calls: string[] = [];
     for (const f of ['packages', 'apps', 'tools'].flatMap((d) => sources(path.join(root, d)))) {
-      for (const m of fs.readFileSync(f, 'utf8').matchAll(/\.sendRaw\(([^,)]*)/g)) {
-        if (m[1]!.trim() !== 'grant') calls.push(`${path.relative(root, f)}: sendRaw(${m[1]})`);
+      for (const m of fs.readFileSync(f, 'utf8').matchAll(/\.(sendRaw|pushBooking)\(([^,)]*)/g)) {
+        if (m[2]!.trim() !== 'grant') calls.push(`${path.relative(root, f)}: ${m[1]}(${m[2]})`);
       }
     }
     expect(calls).toEqual([]);
