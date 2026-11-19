@@ -17,7 +17,7 @@ Working rule (19 Nov 2026): everything that does not need you is built; everythi
 
 *Unblocks: the doc-handler copy running the current code on its existing data.*
 
-The doc-handler Postgres (Docker volume `doc-handler_pgdata`) is at migration **0025**. It holds 1 company, 3 users and 3 shipments. **The upgrade 0025 to current was rehearsed on a copy of that volume and works** (re-run after migration 0067: 47 migrations applied, 0025 to 0067, the 1 company, 3 users and 3 shipments kept; the existing users keep signing in, no email confirmation is demanded of them).
+The doc-handler Postgres (Docker volume `doc-handler_pgdata`) is at migration **0025**. It holds 1 company, 3 users and 3 shipments. **The upgrade 0025 to current was rehearsed on a copy of that volume and works** (re-run after migration 0068: 48 migrations applied, 0025 to 0068, the 1 company, 3 users and 3 shipments kept; the existing users keep signing in, no email confirmation is demanded of them).
 
 1. Make the commit set and copy it (nothing is committed or pushed by either script). It covers everything since the Phase 1 starting commit `51a6cb6`:
    ```bash
@@ -104,9 +104,9 @@ pnpm real:eval          # reads with the local OCR only; writes docs/REAL_SCAN_R
 ```
 Until you have run this, every accuracy number in the repo is labelled **synthetic only**.
 
-### F2. Decide whether to switch on scan clean-up (flatten light, auto-denoise)
+### F2. Check scan clean-up on real photos, and reverse it if it hurts
 
-After the real scans are in: `pnpm real:eval` once as it is, then set `flatten: true, denoise: 'auto'` in `packages/platform/src/ocr/image-ocr.ts` defaults and run it again. Keep it only if real photos read better. Turning it on changes the OCR cache keys (`PREPROCESS_VERSION`), so the recorded OCR and model cassettes must be recorded again (paid). Also recalibrate `NOISY_ABOVE` on the real photos. *Unblocks: knowing whether clean-up helps real phone photos (on synthetic pages it only helped pages made much worse than any we have).*
+Flatten light plus automatic denoise are ON by default since 19 Nov 2026: on made-up pages degraded on purpose the earlier clean-up lost values on speckle (69% and 76% read, against 100% with none) and the new one read 93% and 100% ([[docs/records/OCR-PREPROCESS-AB]]); the noise threshold is calibrated on the same made-up pages ([[docs/records/OCR-NOISE-CALIBRATION]]). Nothing here has met a real phone photo. After the real scans are in: `pnpm real:eval` once as it is. To compare, set `flatten: false, denoise: false` in `DEFAULTS` in `packages/platform/src/ocr/image-preprocess.ts`, bump `PREPROCESS_VERSION` in `image-ocr.ts` (every OCR recording then misses), and run `pnpm real:eval` again. Keep whichever reads real photos better, and move `NOISY_ABOVE` if 'auto' is smoothing pages that do not need it. Re-recording the synthetic OCR and model cassettes after a switch: `OCR_MODE=record LLM_MODE=fill pnpm exec tsx tools/scripts/run-corpus.ts test-corpus-synthetic/shipments/MRS-4476_Hajar_scanned REC-SCAN --fresh-tenant` (local OCR; the model is asked only for what is missing). *Unblocks: knowing whether clean-up helps real phone photos.*
 
 ## F3. Record how a model reads the new document types
 

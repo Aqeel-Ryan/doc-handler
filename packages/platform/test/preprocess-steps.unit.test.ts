@@ -31,3 +31,27 @@ describe('pre-processing steps', () => {
     expect(out.length).toBe(1);
   });
 });
+
+describe('the default clean-up (flatten light, automatic denoise)', () => {
+  // Large enough that clean-up does not scale it up first (scaling up smooths speckle, which is the real behaviour on a small photo).
+  const textPage = (noise: number) => page(1700, 1300, (x, y) => {
+    const ink = y % 36 < 6 && x > 60 && x < 1640 ? 30 : 245;
+    return Math.max(0, Math.min(255, Math.round(ink + (noise ? (Math.random() + Math.random() + Math.random() - 1.5) * noise : 0))));
+  });
+  it('flatten runs on every page, and denoise only on a page that measures noisy as it arrives (before the light step hides the speckle)', async () => {
+    const { preprocessImage, NOISY_ABOVE } = await import('../src/index.ts');
+    const clean = await preprocessImage(await textPage(0));
+    expect(clean.steps).toContain('flatten');
+    expect(clean.steps).not.toContain('denoise');
+    const speckled = await preprocessImage(await textPage(40));
+    expect(speckled.steps).toContain('denoise');
+    expect(await noiseLevel(await textPage(0))).toBeLessThan(NOISY_ABOVE);
+    expect(await noiseLevel(await textPage(40))).toBeGreaterThan(NOISY_ABOVE);
+  });
+  it('can still be turned off', async () => {
+    const { preprocessImage } = await import('../src/index.ts');
+    const r = await preprocessImage(await textPage(40), { flatten: false, denoise: false });
+    expect(r.steps).not.toContain('flatten');
+    expect(r.steps).not.toContain('denoise');
+  });
+});

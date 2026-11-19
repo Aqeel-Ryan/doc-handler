@@ -2,56 +2,56 @@
   "grid": {
     "none": {
       "clean": {
-        "found": 65,
-        "total": 65
+        "found": 181,
+        "total": 181
       },
       "noisy": {
-        "found": 65,
-        "total": 65
+        "found": 181,
+        "total": 181
       },
       "tilted": {
-        "found": 65,
-        "total": 65
+        "found": 181,
+        "total": 181
       },
       "blurred": {
-        "found": 65,
-        "total": 65
+        "found": 181,
+        "total": 181
       }
     },
     "current": {
       "clean": {
-        "found": 65,
-        "total": 65
+        "found": 181,
+        "total": 181
       },
       "noisy": {
-        "found": 65,
-        "total": 65
+        "found": 181,
+        "total": 181
       },
       "tilted": {
-        "found": 65,
-        "total": 65
+        "found": 181,
+        "total": 181
       },
       "blurred": {
-        "found": 65,
-        "total": 65
+        "found": 181,
+        "total": 181
       }
     },
     "enhanced": {
       "clean": {
-        "found": 65,
-        "total": 65
+        "found": 181,
+        "total": 181
       },
       "noisy": {
-        "found": 65,
-        "total": 65
+        "found": 181,
+        "total": 181
       },
       "tilted": {
-        "found": 65,
-        "total": 65
+        "found": 181,
+        "total": 181
       },
       "blurred": {
-        "found": 65,
-        "total": 65
+        "found": 181,
+        "total": 181
       }
     }
   },
@@ -65,6 +65,10 @@
         "found": 45,
         "total": 45
       },
+      "moderate speckle": {
+        "found": 45,
+        "total": 45
+      },
       "heavy speckle": {
         "found": 45,
         "total": 45
@@ -74,7 +78,7 @@
         "total": 45
       },
       "tilt+shadow+speckle": {
-        "found": 43,
+        "found": 45,
         "total": 45
       }
     },
@@ -87,8 +91,12 @@
         "found": 45,
         "total": 45
       },
+      "moderate speckle": {
+        "found": 31,
+        "total": 45
+      },
       "heavy speckle": {
-        "found": 36,
+        "found": 34,
         "total": 45
       },
       "low contrast": {
@@ -96,7 +104,7 @@
         "total": 45
       },
       "tilt+shadow+speckle": {
-        "found": 43,
+        "found": 45,
         "total": 45
       }
     },
@@ -107,6 +115,10 @@
       },
       "shadow": {
         "found": 45,
+        "total": 45
+      },
+      "moderate speckle": {
+        "found": 42,
         "total": 45
       },
       "heavy speckle": {
@@ -124,17 +136,17 @@
     }
   },
   "shipment": {
+    "enhanced": {
+      "found": 15,
+      "total": 15,
+      "pages": 14
+    },
     "none": {
       "found": 15,
       "total": 15,
       "pages": 14
     },
     "current": {
-      "found": 15,
-      "total": 15,
-      "pages": 14
-    },
-    "enhanced": {
       "found": 15,
       "total": 15,
       "pages": 14

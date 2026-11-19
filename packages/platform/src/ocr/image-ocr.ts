@@ -16,7 +16,7 @@ import { rasterisePdf } from './pdf-raster.ts';
  * the page bytes; the recording holds the engine response and the preprocessing geometry, so
  * replay needs neither the sidecar nor any image processing.
  */
-export const PREPROCESS_VERSION = 'pre-2026-10-15.1';
+export const PREPROCESS_VERSION = 'pre-2026-11-19.5'; // flatten light + automatic denoise on by default; changing it makes every OCR recording miss
 
 export type OcrMode = 'live' | 'record' | 'cassette';
 export class OcrCassetteMissing extends Error {}

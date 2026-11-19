@@ -1,0 +1,239 @@
+{
+  "label": "structure booking_confirmation",
+  "recordedAt": "2026-11-19T19:52:02.227Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.booking_no": {
+        "value": "DXB0447609",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "parties.shipper_name": {
+        "value": "Hajar Ceramics Trading LLC",
+        "block_ids": [
+          "b8"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "parties.notify_name": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.vessel": {
+        "value": "CMA CGM FIDELIO",
+        "block_ids": [
+          "b16"
+        ],
+        "confidence": "certain"
+      },
+      "routing.voyage": {
+        "value": "0MK3RW1MA",
+        "block_ids": [
+          "b17"
+        ],
+        "confidence": "certain"
+      },
+      "routing.imo": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.pol": {
+        "value": "Jebel Ali (AEJEA)",
+        "block_ids": [
+          "b18"
+        ],
+        "confidence": "certain"
+      },
+      "routing.pod": {
+        "value": "Dammam (SADMM)",
+        "block_ids": [
+          "b19"
+        ],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.scac": {
+        "value": "CMDU",
+        "block_ids": [
+          "b2"
+        ],
+        "confidence": "likely"
+      },
+      "routing.place_of_receipt": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.etd": {
+        "value": "2026-11-09",
+        "block_ids": [
+          "b23"
+        ],
+        "confidence": "certain"
+      },
+      "routing.eta_pod": {
+        "value": "2026-11-12",
+        "block_ids": [
+          "b24"
+        ],
+        "confidence": "certain"
+      },
+      "cutoffs.si": {
+        "value": "2026-11-0612:00",
+        "block_ids": [
+          "b30"
+        ],
+        "confidence": "certain"
+      },
+      "cutoffs.vgm": {
+        "value": "2026-11-0618:00",
+        "block_ids": [
+          "b32"
+        ],
+        "confidence": "certain"
+      },
+      "cutoffs.cargo": {
+        "value": "2026-11-0806:00",
+        "block_ids": [
+          "b34"
+        ],
+        "confidence": "certain"
+      },
+      "cutoffs.timezone_note": {
+        "value": "all times local at port of loading",
+        "block_ids": [
+          "b26"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "40 Pallets",
+        "block_ids": [
+          "b49"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.package_type": {
+        "value": "Pallets",
+        "block_ids": [
+          "b49"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "44,200.00 kg",
+        "block_ids": [
+          "b49"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.volume_cbm": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.goods_description": {
+        "value": "Glazed porcelain floor tiles, 60 x 60 cm",
+        "block_ids": [
+          "b48"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.containers": [],
+      "other_details": [
+        {
+          "label": "Booking party",
+          "value": "Gulf Line Shipping LLC",
+          "block_ids": [
+            "b7"
+          ]
+        },
+        {
+          "label": "Shipper address",
+          "value": "Warehouse 7. AI Hamra Industrial Zone, Ras AI Khaimah, United Arab Emirates",
+          "block_ids": [
+            "b10",
+            "b11"
+          ]
+        },
+        {
+          "label": "Booking party address",
+          "value": "Jebel Ali Free Zone, Dubai, UAE",
+          "block_ids": [
+            "b9"
+          ]
+        },
+        {
+          "label": "Booking desk email",
+          "value": "dxb.booking@cmdu.com",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Service contract",
+          "value": "SC-CMDU-2026-114",
+          "block_ids": [
+            "b25"
+          ]
+        },
+        {
+          "label": "Equipment release line 1",
+          "value": "22G1, Empty depot: DP World Jebel Ali T1, release from 2026-11-02",
+          "block_ids": [
+            "b40",
+            "b41",
+            "b42",
+            "b43"
+          ]
+        },
+        {
+          "label": "Equipment release line 2",
+          "value": "22G1, Empty depot: DP World Jebel Ali T1, release from 2026-11-02",
+          "block_ids": [
+            "b44",
+            "b45",
+            "b46",
+            "b47"
+          ]
+        },
+        {
+          "label": "Estimated cargo weight",
+          "value": "44,200.00 kg",
+          "block_ids": [
+            "b49"
+          ]
+        },
+        {
+          "label": "Late SI and amendment note",
+          "value": "CMACGM-Late shipping instructions are subject to a late SI fee per bill of lading.Amendments after cut-off attract a USD75 amendment fee.",
+          "block_ids": [
+            "b50"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 6293,
+      "outputTokens": 2401
+    }
+  }
+}

@@ -21,12 +21,12 @@ const speckle = (sigma: number) => async (b: Uint8Array) => { const { d, w, h } 
 type Need = 'no' | 'yes' | 'harmless';
 const CONDITIONS: Array<[string, Need, (b: Uint8Array, name: string) => Promise<Uint8Array>]> = [
   ['clean page', 'no', async (b) => b],
-  ['scan: simulated noise (fixtures)', 'harmless', async (_b, n) => new Uint8Array(fs.readFileSync(path.join(dir, 'scans', `${n}-noisy.png`)))],
+  ['scan: simulated noise (fixtures)', 'yes', async (_b, n) => new Uint8Array(fs.readFileSync(path.join(dir, 'scans', `${n}-noisy.png`)))],
   ['scan: 3.5° skew (fixtures)', 'no', async (_b, n) => new Uint8Array(fs.readFileSync(path.join(dir, 'scans', `${n}-skew.png`)))],
   ['scan: blur (fixtures)', 'no', async (_b, n) => new Uint8Array(fs.readFileSync(path.join(dir, 'scans', `${n}-blur.png`)))],
   ['low contrast', 'no', async (b) => new Uint8Array(await sharp(b).grayscale().linear(0.3, 100).blur(1.2).png().toBuffer())],
   ['light speckle (σ 10)', 'no', speckle(10)],
-  ['moderate speckle (σ 20)', 'harmless', speckle(20)],
+  ['moderate speckle (σ 20)', 'yes', speckle(20)],
   ['heavy speckle (σ 45)', 'yes', speckle(45)],
 ];
 const rows: Array<{ name: string; needs: Need; min: number; max: number }> = [];
@@ -56,7 +56,7 @@ ${rows.map((r) => `| ${r.name} | ${{ no: 'not needed', yes: 'needed', harmless: 
 
 Highest level of a page that needs none: **${needNot.toFixed(2)}**. Lowest level of a page that needs it: **${need.toFixed(2)}**. Current NOISY_ABOVE: **${NOISY_ABOVE}**. ${needNot < NOISY_ABOVE && NOISY_ABOVE < need ? 'It sits between the two.' : '**It does NOT sit between the two: change it.**'}
 
-The labels come from [[docs/records/OCR-PREPROCESS-AB]]: heavy speckle is where today's clean-up lost values (80%) and smoothing recovered them (needed). Pages with no or light damage read fully without smoothing (not needed). "Harmless either way" pages read fully both ways (smoothing was applied to every page in the first A/B run and nothing got worse), so the threshold may fall on either side of them. The threshold must lie above the highest "not needed" level and below the lowest "needed" level.
+The labels come from [[docs/records/OCR-PREPROCESS-AB]]: moderate and heavy speckle are where the earlier clean-up lost values (69% and 76%) and smoothing recovered them (needed). Pages with no or light damage read fully without smoothing (not needed). The fixtures' simulated noise is "needed": flatten alone read 178 of 181 values (98%) on those pages and flatten after smoothing read all 181. The threshold must lie above the highest "not needed" level and below the lowest "needed" level.
 `;
 fs.writeFileSync(path.join(root, 'docs/records/OCR-NOISE-CALIBRATION.md'), md);
 console.log(`no-need max ${needNot.toFixed(2)}, need min ${need.toFixed(2)}, NOISY_ABOVE ${NOISY_ABOVE}`);

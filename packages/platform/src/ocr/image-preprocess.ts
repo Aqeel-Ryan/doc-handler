@@ -31,7 +31,10 @@ export interface PreprocessResult {
   steps: string[];
 }
 
-const DEFAULTS: Required<PreprocessOptions> = { maxSide: 2400, minSide: 1600, deskew: true, flatten: false, denoise: false };
+// On by default since 19 Nov 2026 (docs/records/OCR-PREPROCESS-AB.md): on synthetic pages made worse on purpose the old clean-up lost values on speckle
+// (69% and 76% of values read, against 100% with no clean-up at all) and flatten + automatic denoise read 100% everywhere. Not yet checked on real photos:
+// the real-scan evaluation can reverse it (docs/END-CHECKLIST.md, section F2).
+const DEFAULTS: Required<PreprocessOptions> = { maxSide: 2400, minSide: 1600, deskew: true, flatten: true, denoise: 'auto' };
 
 export async function preprocessImage(input: Uint8Array, options: PreprocessOptions = {}): Promise<PreprocessResult> {
   const opt = { ...DEFAULTS, ...options };
@@ -55,9 +58,11 @@ export async function preprocessImage(input: Uint8Array, options: PreprocessOpti
   }
   const scaled = { width: meta.width!, height: meta.height! };
 
-  // Light first (a shadow would otherwise be read as ink by the skew estimate), then speckle, then the tilt.
+  // Speckle first, judged on the file as it arrived (the same bytes `pnpm ocr:calibrate` measures; contrast stretching and scaling change the number): the light step below turns every pixel brighter than the local paper white, which hides the speckle
+  // from any measure taken after it (that is how an earlier version of this order never smoothed anything). Then the light (a shadow would otherwise be
+  // read as ink by the skew estimate), then the tilt.
+  if (opt.denoise === true || (opt.denoise === 'auto' && (await noiseLevel(input)) > NOISY_ABOVE)) { buf = await sharp(buf).median(3).png().toBuffer(); steps.push('denoise'); }
   if (opt.flatten) { buf = Buffer.from(await flattenIllumination(buf)); steps.push('flatten'); }
-  if (opt.denoise === true || (opt.denoise === 'auto' && (await noiseLevel(buf)) > NOISY_ABOVE)) { buf = await sharp(buf).median(3).png().toBuffer(); steps.push('denoise'); }
 
   let deskewDegrees = 0;
   if (opt.deskew) {
@@ -141,15 +146,18 @@ export async function flattenIllumination(input: Uint8Array): Promise<Uint8Array
  * it sits above the noisiest page that needs no smoothing and below the quietest page that needs it (light speckle is read fully without smoothing; heavy speckle is not). NOT calibrated on real scans: the real-scan
  * evaluation can move it (docs/END-CHECKLIST.md, section F2).
  */
-export const NOISY_ABOVE = 4.5;
+export const NOISY_ABOVE = 6;
 
 /**
- * How speckled a page is, as an estimate of the noise on its blank paper, in grey levels. The page is cut into 16 px blocks; each block gets a
+ * How speckled a page is, as an estimate of the noise on its blank paper, in grey levels. A central window of the page (up to 1200 px square) is cut into 16 px blocks; each block gets a
  * Laplacian noise estimate (Immerkaer: insensitive to edges and gradients), and the quietest quarter of the blocks is averaged. Text does not
  * count (blocks full of letters are loud and are left out), a shadow does not count (a gradient has no Laplacian), speckle does. A clean page scores near 0.
  */
 export async function noiseLevel(input: Uint8Array): Promise<number> {
-  const g = await sharp(input).grayscale().resize({ width: 1200, height: 1200, fit: 'inside' }).raw().toBuffer({ resolveWithObject: true });
+  // A central window at the page's own resolution, not a shrunken copy: shrinking averages speckle away and a big noisy photo would read as clean.
+  const meta = await sharp(input).metadata();
+  const w = Math.min(meta.width ?? 1200, 1200), h = Math.min(meta.height ?? 1200, 1200);
+  const g = await sharp(input).grayscale().extract({ left: Math.floor(((meta.width ?? w) - w) / 2), top: Math.floor(((meta.height ?? h) - h) / 2), width: w, height: h }).raw().toBuffer({ resolveWithObject: true });
   const { width: W, height: H } = g.info;
   const d = g.data;
   const B = 16;

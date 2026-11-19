@@ -19,20 +19,22 @@ const url = process.env.OCR_URL ?? 'http://localhost:8702/ocr?model=server';
 if (!['localhost', '127.0.0.1'].includes(new URL(url).hostname)) { console.error('The OCR service must be on this machine.'); process.exit(1); }
 const VARIANTS: Array<{ id: string; label: string; preprocess: PreprocessOptions | false }> = [
   { id: 'none', label: 'as it arrived', preprocess: false },
-  { id: 'current', label: "today's clean-up", preprocess: {} },
-  { id: 'enhanced', label: '+ flatten light, auto-denoise', preprocess: { flatten: true, denoise: 'auto' } },
+  { id: 'current', label: 'earlier clean-up', preprocess: {} },
+  { id: 'enhanced', label: 'now: smooth if noisy, flatten light', preprocess: { flatten: true, denoise: 'auto' } },
 ];
 const ocrFor = (preprocess: PreprocessOptions | false) => new ImageOcr({ engine: 'paddle-server', url, mode: 'live', cassetteDir: path.join(root, 'fixtures/ocr-cassettes'), preprocess });
 const text = async (o: ImageOcr, bytes: Uint8Array, mime: string) => realScans.layoutText(await o.extract(bytes, mime, { languages: ['en'] }));
 const pct = (a: number, b: number) => (b ? `${Math.round((100 * a) / b)}%` : 'n/a');
 
-if (process.argv.includes('--hard-only')) { /* the easy set is unchanged; reuse it from the saved results */ }
+const ONLY = process.argv.find((a) => a.startsWith('--only='))?.slice(7); // re-measure one way of reading; the other rows are kept from the saved results
+const PRIOR_FILE = path.join(root, 'docs/records/ocr-preprocess-ab.json');
+const PRIOR = fs.existsSync(PRIOR_FILE) ? JSON.parse(fs.readFileSync(PRIOR_FILE, 'utf8')) : {};
 // 1. synthetic-v2 pages in four conditions
 const dir = path.join(root, 'fixtures/synthetic-v2');
 const stubs = fs.readdirSync(path.join(dir, 'stubs')).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(fs.readFileSync(path.join(dir, 'stubs', f), 'utf8')) as { name: string; response: Record<string, { value?: unknown }> });
 const CONDITIONS = [['clean', (n: string) => `pages/${n}.png`], ['noisy', (n: string) => `scans/${n}-noisy.png`], ['tilted', (n: string) => `scans/${n}-skew.png`], ['blurred', (n: string) => `scans/${n}-blur.png`]] as const;
 let grid: Record<string, Record<string, { found: number; total: number }>> = {};
-for (const v of process.argv.includes('--hard-only') ? [] : VARIANTS) {
+for (const v of process.argv.includes('--hard-only') ? [] : VARIANTS.filter((x) => !ONLY || x.id === ONLY)) {
   const o = ocrFor(v.preprocess);
   grid[v.id] = {};
   for (const [cond, file] of CONDITIONS) {
@@ -66,7 +68,10 @@ const HARD: Array<[string, (b: Uint8Array) => Promise<Uint8Array>]> = [
 ];
 const HARD_PAGES = stubs.slice(0, 5);
 const hardGrid: Record<string, Record<string, { found: number; total: number }>> = {};
-for (const v of VARIANTS) {
+const only = process.argv.find((a) => a.startsWith('--only='))?.slice(7);
+const savedHard = fs.existsSync(path.join(root, 'docs/records/ocr-preprocess-ab.json')) ? (JSON.parse(fs.readFileSync(path.join(root, 'docs/records/ocr-preprocess-ab.json'), 'utf8')).hardGrid ?? {}) : {};
+if (only) Object.assign(hardGrid, savedHard); // the other rows stay as they were measured
+for (const v of VARIANTS.filter((x) => !only || x.id === only)) {
   const o = ocrFor(v.preprocess);
   hardGrid[v.id] = {};
   for (const [cond, degrade] of HARD) {
@@ -87,7 +92,7 @@ const shipDir = path.join(root, 'test-corpus-synthetic/shipments/MRS-4476_Hajar_
 const wanted = ['shipper_name', 'consignee_name', 'goods_description', 'hs_code', 'package_count', 'gross_weight_kg', 'net_weight_kg', 'volume_cbm', 'incoterm', 'currency', 'booking_no', 'vessel', 'voyage'].filter((k) => truth[k] != null).map((k) => [k, String(truth[k])] as const);
 const containers = (truth.container_numbers as string[]).map((c) => ['container', c] as const);
 const shipment: Record<string, { found: number; total: number; pages: number }> = {};
-for (const v of process.argv.includes('--hard-only') ? [] : VARIANTS) {
+for (const v of process.argv.includes('--hard-only') ? [] : VARIANTS.filter((x) => !ONLY || x.id === ONLY)) {
   const o = ocrFor(v.preprocess);
   let all = '', pages = 0;
   for (const f of fs.readdirSync(shipDir).filter((n) => n.endsWith('.pdf')).sort()) {
@@ -103,6 +108,7 @@ for (const v of process.argv.includes('--hard-only') ? [] : VARIANTS) {
 const SAVE = path.join(root, 'docs/records/ocr-preprocess-ab.json');
 const prior = fs.existsSync(SAVE) ? JSON.parse(fs.readFileSync(SAVE, 'utf8')) : {};
 if (process.argv.includes('--hard-only')) { grid = prior.grid; Object.assign(shipment, prior.shipment); }
+else if (ONLY) { grid = { ...PRIOR.grid, ...grid }; Object.assign(shipment, { ...PRIOR.shipment, ...shipment }); }
 fs.writeFileSync(SAVE, JSON.stringify({ grid, hardGrid, shipment }, null, 2));
 const head = `---\ntype: record\nstatus: current\nsummary: "SYNTHETIC ONLY. What image clean-up before OCR is worth: before and after on made-up scans, local OCR only."\ntags: [marsa/ocr, marsa/eval]\n---\n# OCR pre-processing: before and after (synthetic only)\n\n> [!warning] SYNTHETIC ONLY: made-up pages and one made-up scanned shipment, read by the local OCR with no model. This does not say how real phone photos behave; run \`pnpm real:eval\` on real scans for that ([[docs/END-CHECKLIST]], section F).\n\nWritten by \`pnpm ocr:ab\`. Score = share of the printed values found in what the OCR read.\n`;
 const t1 = `\n## The made-up pages, four conditions\n\n| Clean-up | ${CONDITIONS.map((c) => c[0]).join(' | ')} |\n|---|${CONDITIONS.map(() => '---').join('|')}|\n${VARIANTS.map((v) => `| ${v.label} | ${CONDITIONS.map(([c]) => `${pct(grid[v.id]![c]!.found, grid[v.id]![c]!.total)} (${grid[v.id]![c]!.found}/${grid[v.id]![c]!.total})`).join(' | ')} |`).join('\n')}\n`;
