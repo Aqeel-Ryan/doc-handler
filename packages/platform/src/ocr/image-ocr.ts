@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { BBox, LayoutBlock, LayoutDoc, OcrProvider } from '@marsa/kernel';
-import { preprocessImage, type PreprocessResult } from './image-preprocess.ts';
+import { preprocessImage, type PreprocessOptions, type PreprocessResult } from './image-preprocess.ts';
+import { splitPages } from './page-split.ts';
 import { rasterisePdf } from './pdf-raster.ts';
 
 /**
@@ -52,6 +53,10 @@ export interface ImageOcrOptions {
   cassetteDir: string;
   timeoutMs?: number;
   fetch?: typeof fetch;
+  /** How an image is cleaned before it is sent. false: sent as it is (used only to measure what cleaning is worth). Default: the standard clean-up. */
+  preprocess?: PreprocessOptions | false;
+  /** One photo of two facing pages, or a multi-page TIFF, becomes one page per sheet before reading. Off unless asked. */
+  splitPages?: boolean;
 }
 
 export class ImageOcr implements OcrProvider {
@@ -73,7 +78,7 @@ export class ImageOcr implements OcrProvider {
   async extract(bytes: Uint8Array, mimeType: string, opts: { languages: Array<'en' | 'ar'> }): Promise<LayoutDoc> {
     const timings = { cleanupMs: 0, ocrMs: 0 };
     const t0 = performance.now();
-    const images = mimeType === 'application/pdf' ? (await rasterisePdf(bytes)).map((p) => p.png) : [bytes];
+    const images = mimeType === 'application/pdf' ? (await rasterisePdf(bytes)).map((p) => p.png) : this.opts.splitPages ? await splitPages(bytes) : [bytes];
     timings.cleanupMs += performance.now() - t0;
     const pages: LayoutDoc['pages'] = [];
     let seq = 0;
@@ -100,7 +105,7 @@ export class ImageOcr implements OcrProvider {
     }
     if (!this.opts.url) throw new Error('OCR sidecar URL not configured (OCR_URL)');
     const tPre = performance.now();
-    const pre = await preprocessImage(image);
+    const pre = this.opts.preprocess === false ? await asIs(image) : await preprocessImage(image, this.opts.preprocess ?? {});
     timings.cleanupMs += performance.now() - tPre;
     const tOcr = performance.now();
     const url = new URL(this.opts.url);
@@ -119,6 +124,14 @@ export class ImageOcr implements OcrProvider {
     if (this.opts.mode === 'record') fs.writeFileSync(file, JSON.stringify(rec, null, 1));
     return rec;
   }
+}
+
+/** No clean-up at all: the picture as it arrived (decoded to PNG so the engine can take it). For measuring only. */
+async function asIs(image: Uint8Array): Promise<Awaited<ReturnType<typeof preprocessImage>>> {
+  const sharp = (await import('sharp')).default;
+  const png = await sharp(image, { failOn: 'none' }).png().toBuffer();
+  const m = await sharp(png).metadata();
+  return { bytes: new Uint8Array(png), width: m.width!, height: m.height!, oriented: { width: m.width!, height: m.height! }, scaled: { width: m.width!, height: m.height! }, deskewDegrees: 0, steps: ['none'] };
 }
 
 // ── geometry ─────────────────────────────────────────────────────────────

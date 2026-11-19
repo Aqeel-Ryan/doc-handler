@@ -157,11 +157,11 @@ async function evaluate() {
     ...Object.entries(s.byLanguage).map(([k, r]) => `  language ${k}: ${rate(r)}`),
     ...Object.entries(s.byDifficulty).map(([k, r]) => `  hard because ${k}: ${rate(r)}`),
   ];
-  console.log(`\n${lines.join('\n')}`);
+  console.log(`\nREAL SCANS (local OCR only, no model)\n${lines.join('\n')}`);
   if (flagged.length) console.log(`\nPrivacy: look again at\n  ${flagged.join('\n  ')}`);
   // Aggregates only (no file names, no values), so the numbers can live in the repo.
   const table = (title: string, rows: Record<string, ReturnType<typeof summariseReal>['overall']>) => `\n## ${title}\n\n| | Read | Exact | Near | Missing | Of |\n|---|---|---|---|---|---|\n${Object.entries(rows).sort().map(([k, r]) => `| ${k} | ${r.total ? Math.round(((r.exact + r.near) / r.total) * 100) : 0}% | ${r.exact} | ${r.near} | ${r.total - r.exact - r.near} | ${r.total} |`).join('\n')}\n`;
-  fs.writeFileSync(path.join(root, 'docs/REAL_SCAN_REPORT.md'), `---\ntype: record\nstatus: current\nsummary: "How well MARSA's local OCR reads the real-scan corpus (aggregates only), as of the last run."\ntags: [marsa/eval, marsa/ocr]\n---\n# Real-scan reading report\n\nWritten by \`pnpm real:eval\` on ${today()}; ${s.docs} documents. **Read** = the printed value was found in the OCR text (exact: as printed; near: within a small slip a person would still recognise). This is OCR quality only: no model reads these files (D-08). Aggregates only; the documents and answer keys stay out of git.\n\n| | Read |\n|---|---|\n| All fields | ${rate(s.overall)} |\n${table('By how it was captured', s.byKind)}${table('By language', s.byLanguage)}${table('By what makes it hard', s.byDifficulty)}${table('By field', s.byField)}`);
+  fs.writeFileSync(path.join(root, 'docs/REAL_SCAN_REPORT.md'), `---\ntype: record\nstatus: current\nsummary: "How well MARSA's local OCR reads the real-scan corpus (aggregates only), as of the last run."\ntags: [marsa/eval, marsa/ocr]\n---\n# Real-scan reading report\n\n> [!info] REAL SCANS: measured with the local OCR only (no model). Synthetic results are reported separately in docs/EVAL_REPORT.md.\n\nWritten by \`pnpm real:eval\` on ${today()}; ${s.docs} documents. **Read** = the printed value was found in the OCR text (exact: as printed; near: within a small slip a person would still recognise). This is OCR quality only: no model reads these files (D-08). Aggregates only; the documents and answer keys stay out of git.\n\n| | Read |\n|---|---|\n| All fields | ${rate(s.overall)} |\n${table('By how it was captured', s.byKind)}${table('By language', s.byLanguage)}${table('By what makes it hard', s.byDifficulty)}${table('By field', s.byField)}`);
   console.log('\nwrote docs/REAL_SCAN_REPORT.md');
 }
 

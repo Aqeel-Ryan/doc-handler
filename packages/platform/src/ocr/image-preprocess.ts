@@ -12,6 +12,10 @@ export interface PreprocessOptions {
   /** Images whose longest side is below this are scaled up (small web screenshots). */
   minSide?: number;
   deskew?: boolean;
+  /** Even out uneven light (a shadow across the page, a lit corner) by dividing by the page's own slowly-changing background. Off unless asked. */
+  flatten?: boolean;
+  /** Smooth speckle. true: always; 'auto': only when the page measures noisy (noiseLevel); false: never. Off unless asked. */
+  denoise?: boolean | 'auto';
 }
 
 export interface PreprocessResult {
@@ -27,7 +31,7 @@ export interface PreprocessResult {
   steps: string[];
 }
 
-const DEFAULTS: Required<PreprocessOptions> = { maxSide: 2400, minSide: 1600, deskew: true };
+const DEFAULTS: Required<PreprocessOptions> = { maxSide: 2400, minSide: 1600, deskew: true, flatten: false, denoise: false };
 
 export async function preprocessImage(input: Uint8Array, options: PreprocessOptions = {}): Promise<PreprocessResult> {
   const opt = { ...DEFAULTS, ...options };
@@ -50,6 +54,10 @@ export async function preprocessImage(input: Uint8Array, options: PreprocessOpti
     meta = await sharp(buf).metadata();
   }
   const scaled = { width: meta.width!, height: meta.height! };
+
+  // Light first (a shadow would otherwise be read as ink by the skew estimate), then speckle, then the tilt.
+  if (opt.flatten) { buf = Buffer.from(await flattenIllumination(buf)); steps.push('flatten'); }
+  if (opt.denoise === true || (opt.denoise === 'auto' && (await noiseLevel(buf)) > NOISY_ABOVE)) { buf = await sharp(buf).median(3).png().toBuffer(); steps.push('denoise'); }
 
   let deskewDegrees = 0;
   if (opt.deskew) {
@@ -113,4 +121,29 @@ export async function estimateSkew(input: Uint8Array): Promise<number> {
     if (sc > bestScore) [best, bestScore] = [d, sc];
   }
   return Math.round(best * 10) / 10;
+}
+
+/**
+ * Divides each pixel by the local background (the page blurred so far that the text disappears), which removes a shadow or a lit corner and
+ * leaves ink on white. Then stretches contrast again.
+ */
+export async function flattenIllumination(input: Uint8Array): Promise<Uint8Array> {
+  const { data, info } = await sharp(input).grayscale().raw().toBuffer({ resolveWithObject: true });
+  const sigma = Math.max(20, Math.round(Math.max(info.width, info.height) / 25));
+  const bg = await sharp(input).grayscale().blur(sigma).raw().toBuffer();
+  const out = Buffer.allocUnsafe(data.length);
+  for (let i = 0; i < data.length; i++) out[i] = Math.min(255, Math.round((data[i]! * 255) / Math.max(bg[i]!, 1)));
+  return new Uint8Array(await sharp(out, { raw: { width: info.width, height: info.height, channels: 1 } }).normalise().png().toBuffer());
+}
+
+/** Pages measuring above this (mean absolute difference from a 3x3 median, in grey levels) are speckled enough to smooth. Chosen on the synthetic clean and noisy pages (docs/records/OCR-PREPROCESS-AB.md). */
+export const NOISY_ABOVE = 2.5;
+
+/** How speckled a page is: the mean absolute difference between it and its 3x3 median. Clean text pages score low; scanner or sensor noise scores high. */
+export async function noiseLevel(input: Uint8Array): Promise<number> {
+  const g = await sharp(input).grayscale().resize({ width: 1200, height: 1200, fit: 'inside' }).raw().toBuffer({ resolveWithObject: true });
+  const m = await sharp(g.data, { raw: { width: g.info.width, height: g.info.height, channels: 1 } }).median(3).raw().toBuffer();
+  let sum = 0;
+  for (let i = 0; i < g.data.length; i++) sum += Math.abs(g.data[i]! - m[i]!);
+  return sum / g.data.length;
 }

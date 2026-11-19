@@ -1,4 +1,5 @@
 import { withTenant, type Tx } from '@marsa/db';
+import { recordExample } from './evidence.ts';
 import { audit, DocType, familyOf, fieldTypeOf, GROUPS_V2, inferDateOrder, isCriticalPath, normaliseValue, typeOfPath, type FieldType } from '@marsa/kernel';
 import type { Deps } from '../deps.ts';
 import { markWrongOnDocument } from '../review/job.ts';
@@ -85,7 +86,7 @@ export async function submitFieldReview(deps: Deps, tenantId: string, documentId
           norm = { t: 'code', v: raw.replace(/\s+/g, '').toUpperCase() };
         } else throw new ReviewError(`${d.path}: ${parsed.error}`);
       }
-      const prev = old ? (await tx.query(`SELECT page, bbox, block_ids FROM extracted_field WHERE id = $1`, [old.id])).rows[0] : null;
+      const prev = old ? (await tx.query(`SELECT page, bbox, block_ids, snippet FROM extracted_field WHERE id = $1`, [old.id])).rows[0] : null;
       if (old) await tx.query(`UPDATE extracted_field SET superseded_at = now() WHERE id = $1`, [old.id]);
       if (raw === null) {
         await audit(tx, { actor, action: 'field.removed', entity: 'extracted_field', entityId: old?.id ?? null, data: { path: d.path } });
@@ -93,13 +94,15 @@ export async function submitFieldReview(deps: Deps, tenantId: string, documentId
       }
       const ins = await tx.query<{ id: string }>(
         `INSERT INTO extracted_field (tenant_id, document_version_id, extraction_id, path, value_raw, value_norm, value_type,
-           confidence, confidence_reasons, page, bbox, block_ids, source, is_critical)
-         VALUES (app_current_tenant(), $1, NULL, $2, $3, $4, $5, 1, $6, $7, $8, $9, 'human', $10) RETURNING id`,
+           confidence, confidence_reasons, page, bbox, block_ids, source, is_critical, snippet)
+         VALUES (app_current_tenant(), $1, NULL, $2, $3, $4, $5, 1, $6, $7, $8, $9, 'human', $10, $11) RETURNING id`,
         [doc.version_id, d.path, raw, JSON.stringify(norm), type,
           JSON.stringify([d.value === undefined ? `confirmed by ${actor}` : `corrected by ${actor}`]),
           d.value === undefined ? prev?.page ?? null : null,
           d.value === undefined && prev?.bbox ? JSON.stringify(prev.bbox) : null,
-          d.value === undefined ? prev?.block_ids ?? [] : [], isCriticalPath(d.path)]);
+          d.value === undefined ? prev?.block_ids ?? [] : [], isCriticalPath(d.path), prev?.snippet ?? null]);
+      // What the person decided, with what was read and where, kept for this company's own future readings (never shared across companies).
+      await recordExample(tx, { versionId: doc.version_id, docType: doc.doc_type, path: d.path, read: old?.raw ?? null, correct: raw, snippet: prev?.snippet ?? null, page: prev?.page ?? null, bbox: prev?.bbox ?? null, by: actor });
       if (old) await tx.query(`UPDATE extracted_field SET superseded_by = $2 WHERE id = $1`, [old.id, ins.rows[0]!.id]);
       await audit(tx, {
         actor, action: d.value === undefined ? 'field.confirmed' : 'field.corrected', entity: 'extracted_field', entityId: ins.rows[0]!.id,

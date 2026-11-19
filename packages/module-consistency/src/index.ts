@@ -4,6 +4,7 @@
 export * from './deps.ts';
 export * from './factory.ts';
 export { ingestUpload, UploadRejected, type UploadInput, type UploadResult } from './ingest/upload.ts';
+export { examplesFor, recordExample, snippetFor, SNIPPET_MAX, type Example } from './extract/evidence.ts';
 export { markExtractionFailed, processDocumentVersion } from './extract/run.ts';
 export { DEFAULT_MAX_READ_ATTEMPTS, readAgain, requeueWaitingDocuments } from './extract/requeue.ts';
 export { submitFieldReview, setDocumentType, chooseDocumentSubtype, completeTask, retryExtraction, ReviewError, type FieldDecision } from './extract/review.ts';

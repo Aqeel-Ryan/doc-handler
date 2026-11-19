@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compareToBaseline, scoreShipment, summarise, type EvalSummary, type Extracted } from '../src/eval/score.ts';
+import { bannerFor, compareToBaseline, scoreShipment, summarise, type EvalSummary, type Extracted } from '../src/eval/score.ts';
 
 const e = (path: string, raw: string, v?: unknown): Extracted => ({ path, raw, norm: v === undefined ? null : { v } });
 
@@ -35,8 +35,21 @@ describe('scoreShipment', () => {
   it('fields absent from the truth are not scored', () => expect(scoreShipment({ incoterm: null }, [])).toEqual({}));
 });
 
+describe('labels', () => {
+  it('a synthetic report says so on its first line until real scans have been measured', () => {
+    expect(bannerFor('synthetic', false)).toMatch(/^SYNTHETIC ONLY/);
+    expect(bannerFor('synthetic', false)).toMatch(/No real scans have been measured yet/);
+    expect(bannerFor('synthetic', true)).toMatch(/^SYNTHETIC ONLY.*reported separately/);
+    expect(bannerFor('real', true)).toMatch(/^REAL SCANS/);
+  });
+  it('a real baseline is never compared with a synthetic run', () => {
+    const syn: EvalSummary = { corpus: 'synthetic', overall: { hits: 1, total: 1 }, scanned: { hits: 0, total: 0 }, perField: {}, controlOpenFindings: null, unrecorded: [] };
+    expect(compareToBaseline(syn, { ...syn, corpus: 'real' })[0]).toMatch(/different corpora/);
+  });
+});
+
 describe('baseline comparison', () => {
-  const base: EvalSummary = { overall: { hits: 90, total: 100 }, scanned: { hits: 20, total: 24 }, perField: { gross_weight_kg: { hits: 9, total: 10 } }, controlOpenFindings: 0, unrecorded: [] };
+  const base: EvalSummary = { corpus: 'synthetic', overall: { hits: 90, total: 100 }, scanned: { hits: 20, total: 24 }, perField: { gross_weight_kg: { hits: 9, total: 10 } }, controlOpenFindings: 0, unrecorded: [] };
   const same = () => structuredClone(base);
   it('passes when nothing got worse, or got better', () => {
     expect(compareToBaseline(same(), base)).toEqual([]);

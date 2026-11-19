@@ -65,7 +65,18 @@ export function scoreShipment(truth: Truth, extracted: Extracted[]): Record<stri
 }
 
 export interface Tally { hits: number; total: number }
+/**
+ * Which documents a number comes from. Every report says so on its first line. Until real scans have been measured (pnpm real:eval, see
+ * docs/guides/real-scan-intake.md) the only honest label is "synthetic only": made-up documents, clean except one synthetic scan. Real and synthetic
+ * results are scored and reported separately (real: eval/real-scans.ts) and a baseline of one corpus is never compared with the other's.
+ */
+export type Corpus = 'synthetic' | 'real';
+export const SYNTHETIC_ONLY = 'SYNTHETIC ONLY: made-up documents. This says nothing yet about real scans or phone photos.';
+export const bannerFor = (corpus: Corpus, realMeasured: boolean): string =>
+  corpus === 'real' ? 'REAL SCANS: measured with the local OCR only (no model).' : realMeasured ? `${SYNTHETIC_ONLY} Real scans are reported separately in docs/REAL_SCAN_REPORT.md.` : `${SYNTHETIC_ONLY} No real scans have been measured yet (docs/END-CHECKLIST.md, section F).`;
+
 export interface EvalSummary {
+  corpus: Corpus;
   overall: Tally;
   /** Documents that are phone photos or scans: the number that matters most. */
   scanned: Tally;
@@ -77,7 +88,7 @@ export interface EvalSummary {
 }
 
 export function summarise(runs: Array<{ dir?: string; recorded?: boolean; scanned: boolean; control: boolean; fields: Record<string, boolean>; openFindings?: number }>): EvalSummary {
-  const s: EvalSummary = { overall: { hits: 0, total: 0 }, scanned: { hits: 0, total: 0 }, perField: {}, controlOpenFindings: null, unrecorded: [] };
+  const s: EvalSummary = { corpus: 'synthetic', overall: { hits: 0, total: 0 }, scanned: { hits: 0, total: 0 }, perField: {}, controlOpenFindings: null, unrecorded: [] };
   for (const r of runs) {
     if (r.recorded === false) { s.unrecorded.push(r.dir ?? '?'); continue; }
     for (const [f, ok] of Object.entries(r.fields)) {
@@ -97,6 +108,7 @@ export const DEFAULT_TOLERANCE: Tolerance = { overallHits: 1, fieldHits: 1, scan
 /** What got worse than the committed baseline. An empty list passes. A change in the corpus (a different total) is itself a failure: refresh the baseline on purpose. */
 export function compareToBaseline(now: EvalSummary, base: EvalSummary, tol: Tolerance = DEFAULT_TOLERANCE): string[] {
   const bad: string[] = [];
+  if ((base.corpus ?? 'synthetic') !== now.corpus) return [`these are different corpora (${base.corpus ?? 'synthetic'} baseline, ${now.corpus} run): they are never compared`];
   if (now.overall.total !== base.overall.total) bad.push(`the corpus changed (${base.overall.total} checks before, ${now.overall.total} now): refresh the baseline on purpose`);
   if (now.overall.hits < base.overall.hits - tol.overallHits) bad.push(`overall: ${now.overall.hits}/${now.overall.total} found, baseline ${base.overall.hits}/${base.overall.total}`);
   if (now.scanned.hits < base.scanned.hits - tol.scannedHits) bad.push(`scanned documents: ${now.scanned.hits}/${now.scanned.total} found, baseline ${base.scanned.hits}/${base.scanned.total}`);

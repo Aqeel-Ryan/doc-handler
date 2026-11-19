@@ -18,13 +18,15 @@ import { JobSteps, type JobStep } from '../review/JobSteps';
 import { ProblemsStep, type DocProblem } from '../review/ProblemsStep';
 import { RequestStep } from '../review/RequestStep';
 import { PairingCard, type PairingItem } from '../review/PairingCard';
-import { PdfViewer } from './PdfViewer';
+import { PdfViewer, type PageBox } from './PdfViewer';
 import { SubtypeChoice, type SubtypeTask } from './SubtypeChoice';
 
 type BBox = { x0: number; y0: number; x1: number; y1: number };
 interface Field {
   id: string | null; path: string; label: string; value_raw: string | null; confidence: number; confidence_reasons: string[];
   source: string; page: number | null; bbox: BBox | null; is_critical: boolean;
+  /** The text printed around the value where it was read (the line before it is usually the label). */
+  snippet?: string | null;
   verifications: Array<{ verifier: string; status: string; detail: string | null }>;
   /** From the document catalogue: a value the document type may carry. */
   presence?: 'expected' | 'optional';
@@ -76,6 +78,7 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
   const started = useRef(Date.now());
   const [elapsed, setElapsed] = useState(0);
   const [showDetails, setShowDetails] = useState(false);
+  const [showBoxes, setShowBoxes] = useState(false);
   const fields = useMemo<Field[]>(() => {
     const present = new Set(data.fields.map((f) => f.path.replace(/\[\d+\].*$/, '')));
     const cat = data.catalogue;
@@ -487,9 +490,22 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
         </div>
       )}
       <div className="workbench">
-        <PdfViewer url={fileUrl} page={detail?.page ?? cur?.page ?? 1} bbox={detail ? detail.bbox : cur?.bbox ?? null} mime={data.document.mime_type} filename={data.document.filename} />
+        <PdfViewer url={fileUrl} page={detail?.page ?? cur?.page ?? 1} bbox={detail ? detail.bbox : cur?.bbox ?? null} mime={data.document.mime_type} filename={data.document.filename}
+          boxes={showBoxes ? fields.filter((f) => f.bbox && f.page).map((f): PageBox => ({ key: f.path, page: f.page!, bbox: f.bbox!, label: `${f.label}: ${f.value_raw ?? ''}` })) : undefined}
+          onPickBox={(path) => { const i = fields.findIndex((f) => f.path === path); if (i >= 0) { setDetailAt(null); setActive(i); } }} />
         <div className="workbench-side">
           {aside}
+          {cur && !detail && (
+            <div className="notice info small evidence" role="note" style={{ margin: '0 0 12px' }}>
+              <b>Where this was read.</b>{' '}
+              {cur.page ? `Page ${cur.page}.` : 'No place on the page was recorded.'}{' '}
+              {cur.snippet ? <span className="mono">{cur.snippet}</span> : cur.id ? <span className="muted">No surrounding text was kept for this value.</span> : null}
+              <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginBlockStart: 6, minBlockSize: 32 }}>
+                <input type="checkbox" checked={showBoxes} onChange={(e) => setShowBoxes(e.target.checked)} style={{ inlineSize: 18, blockSize: 18 }} />
+                Draw a box around everything MARSA read on this page
+              </label>
+            </div>
+          )}
           {phase === 'problems' && (
             <ProblemsStep problems={problems} onDone={(r) => {
               setOutcome((o) => ({ ...o, asked: r.asked, accepted: r.accepted, internal: r.internal }));

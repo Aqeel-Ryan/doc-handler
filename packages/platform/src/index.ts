@@ -10,10 +10,11 @@ export { ClaudeVisionReader, VISION_PROMPT_VERSION, type ClaudeVisionOptions } f
 export { CassetteLlmProvider, CassetteMissing, CassetteVisionReader, type LlmMode } from './llm/cassette.ts';
 export { visionImages } from './llm/vision-images.ts';
 export { FieldValueZ, OTHER_DETAILS_GUIDE, OTHER_DETAILS_JSON, OtherDetailsZ, extractionJsonSchema, extractionValidator, fieldGuide } from './llm/llm-schema.ts';
-export { ImageOcr, OcrCassetteMissing, type OcrMode } from './ocr/image-ocr.ts';
+export { ImageOcr, OcrCassetteMissing, type OcrMode, type ImageOcrOptions } from './ocr/image-ocr.ts';
 export { RoutingOcr } from './ocr/routing-ocr.ts';
 export { PdfTextLayerOcr, renderLayoutForModel } from './ocr/pdf-text-layer.ts';
-export { preprocessImage, estimateSkew, type PreprocessResult } from './ocr/image-preprocess.ts';
+export { preprocessImage, estimateSkew, flattenIllumination, noiseLevel, NOISY_ABOVE, type PreprocessOptions, type PreprocessResult } from './ocr/image-preprocess.ts';
+export { splitPages } from './ocr/page-split.ts';
 export { rasterisePdf } from './ocr/pdf-raster.ts';
 export { cropRegion, cropBox, cropKey, storedCrops, CROP_MAX_BYTES, type CropOptions, type CropResult, type CropSource } from './ocr/crop.ts';
 export { ClamAvScanner, NoopScanner, scannerFromEnv } from './malware.ts';

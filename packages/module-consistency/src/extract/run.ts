@@ -4,6 +4,7 @@ import {
   type NormalisedValue, type ShipmentContext,
 } from '@marsa/kernel';
 import type { Deps } from '../deps.ts';
+import { snippetFor } from './evidence.ts';
 import { classifyDocument, classifyHeuristic, type ClassificationReport } from './classify.ts';
 import { gate, otherDetails, postprocess, postprocessWith, type FieldCandidate } from './postprocess.ts';
 import { secondRead, secondReadable, secondReadModel } from './second-read.ts';
@@ -219,7 +220,7 @@ async function runPipeline(deps: Deps, tenantId: string, documentVersionId: stri
   const dual = layout.source === 'ocr' ? await clock.time('vision_s', () => dualRead(deps, bytes, loaded.mime_type, dt, candidates)) : null;
 
   await withTenant(deps.db, tenantId, async (tx) => {
-    const fieldIds = await persistFields(tx, documentVersionId, extractionId, candidates);
+    const fieldIds = await persistFields(tx, documentVersionId, extractionId, candidates, layout);
     if (second?.asked) {
       await audit(tx, { actor: 'system:extract', action: 'document.second_read', entity: 'document', entityId: loaded.doc_id,
         data: { asked: second.asked, accepted: second.accepted, ...second.usage } });
@@ -323,7 +324,7 @@ async function openTask(tx: Tx, documentId: string, kind: string, reason: Record
 }
 
 /** Inserts model-sourced rows; a path already corrected by a human keeps the human value. */
-async function persistFields(tx: Tx, versionId: string, extractionId: string, cands: FieldCandidate[]): Promise<Map<string, string>> {
+async function persistFields(tx: Tx, versionId: string, extractionId: string, cands: FieldCandidate[], layout: LayoutDoc): Promise<Map<string, string>> {
   const ids = new Map<string, string>();
   const human = new Set((await tx.query<{ path: string }>(
     `SELECT path FROM extracted_field WHERE document_version_id = $1 AND superseded_at IS NULL AND source = 'human'`, [versionId])).rows.map((r) => r.path));
@@ -332,10 +333,10 @@ async function persistFields(tx: Tx, versionId: string, extractionId: string, ca
     if (human.has(c.path)) continue;
     const r = await tx.query<{ id: string }>(
       `INSERT INTO extracted_field (tenant_id, document_version_id, extraction_id, path, value_raw, value_norm, value_type,
-         confidence, confidence_reasons, page, bbox, block_ids, source, is_critical)
-       VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'llm', $12) RETURNING id`,
+         confidence, confidence_reasons, page, bbox, block_ids, source, is_critical, snippet)
+       VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'llm', $12, $13) RETURNING id`,
       [versionId, extractionId, c.path, c.raw, c.norm ? JSON.stringify(c.norm) : null, c.type, c.confidence,
-        JSON.stringify(c.reasons), c.page, c.bbox ? JSON.stringify(c.bbox) : null, c.blockIds, c.critical]);
+        JSON.stringify(c.reasons), c.page, c.bbox ? JSON.stringify(c.bbox) : null, c.blockIds, c.critical, snippetFor(layout, c.blockIds)]);
     ids.set(c.path, r.rows[0]!.id);
   }
   return ids;

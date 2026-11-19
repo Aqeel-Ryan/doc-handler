@@ -26,6 +26,7 @@
     "real:check": "tsx tools/scripts/real-scans.ts check",
     "real:eval": "tsx tools/scripts/real-scans.ts eval",
     "telegram:webhook": "tsx tools/scripts/telegram-webhook.ts",
+    "ocr:ab": "tsx tools/scripts/ocr-ab.ts",
     "data:fetch": "tsx tools/scripts/data-sync.ts fetch",
     "data:manifest": "tsx tools/scripts/data-sync.ts manifest",
     "data:push": "tsx tools/scripts/data-sync.ts push",

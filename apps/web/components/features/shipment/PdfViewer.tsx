@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { previewKind, previewProblem, type PreviewKind } from '@/lib/preview';
 
 type BBox = { x0: number; y0: number; x1: number; y1: number };
+/** A box for every value read on the page: drawn faintly so a person sees what MARSA read and what it missed. A click picks that value. */
+export interface PageBox { key: string; page: number; bbox: BBox; label: string }
 
 /**
  * The document beside the values. PDFs are drawn with pdf.js, images are shown as images. When a preview cannot be shown the page says why in
@@ -11,7 +13,7 @@ type BBox = { x0: number; y0: number; x1: number; y1: number };
  */
 const ZMIN = 0.5, ZMAX = 3, ZSTEP = 0.1;
 const clampZ = (z: number) => Math.round(Math.min(ZMAX, Math.max(ZMIN, z)) * 10) / 10;
-export function PdfViewer({ url, page, bbox, mime, filename }: { url: string; page: number; bbox: BBox | null; mime?: string | null; filename?: string | null }) {
+export function PdfViewer({ url, page, bbox, mime, filename, boxes, onPickBox }: { url: string; page: number; bbox: BBox | null; mime?: string | null; filename?: string | null; boxes?: PageBox[]; onPickBox?: (key: string) => void }) {
   const kind: PreviewKind = previewKind(mime, filename);
   const canvas = useRef<HTMLCanvasElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
@@ -117,6 +119,10 @@ export function PdfViewer({ url, page, bbox, mime, filename }: { url: string; pa
       </div>
     );
   }
+  const all = size && boxes?.filter((b) => b.page === page).map((b) => (
+    <button key={b.key} type="button" className="hl-all" title={b.label} aria-label={`Show ${b.label}`} onClick={() => onPickBox?.(b.key)}
+      style={{ left: b.bbox.x0 * size.w - 2, top: b.bbox.y0 * size.h - 2, width: (b.bbox.x1 - b.bbox.x0) * size.w + 4, height: (b.bbox.y1 - b.bbox.y0) * size.h + 4 }} />
+  ));
   const hl = bbox && size && (
     <div className="hl" style={{ left: bbox.x0 * size.w - 3, top: bbox.y0 * size.h - 3, width: (bbox.x1 - bbox.x0) * size.w + 6, height: (bbox.y1 - bbox.y0) * size.h + 6 }} />
   );
@@ -140,6 +146,7 @@ export function PdfViewer({ url, page, bbox, mime, filename }: { url: string; pa
             <img src={url} alt={filename ? `Scan: ${filename}` : 'The uploaded document'} style={{ display: 'block', width: '100%', height: 'auto' }}
               onLoad={(e) => { const i = e.currentTarget; if (i.naturalWidth) setRatio(i.naturalHeight / i.naturalWidth); }}
               onError={() => setProblem(previewProblem('image', '404', null))} />
+            {all}
             {hl}
           </div>
         </div>
@@ -153,6 +160,7 @@ export function PdfViewer({ url, page, bbox, mime, filename }: { url: string; pa
         {!doc && <p className="small muted" style={{ margin: 12 }} role="status">Loading the document…</p>}
         <div className="pdf-page" style={size ? { width: size.w, height: size.h } : undefined}>
           <canvas ref={canvas} />
+          {all}
           {hl}
         </div>
       </div>

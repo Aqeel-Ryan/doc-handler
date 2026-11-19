@@ -23,7 +23,7 @@ export async function documentForReview(db: Db, tenantId: string, documentId: st
     // Everything else printed on the document (display-only, never a field): [] when read before other details existed.
     const { other_details: details, ...document } = doc;
     const fields = (await tx.query(
-      `SELECT f.id, f.path, f.value_raw, f.value_type, f.confidence, f.confidence_reasons, f.source, f.page, f.bbox, f.is_critical,
+      `SELECT f.id, f.path, f.value_raw, f.value_type, f.confidence, f.confidence_reasons, f.source, f.page, f.bbox, f.is_critical, f.snippet,
               COALESCE(json_agg(json_build_object('verifier', vr.verifier_id, 'status', vr.status, 'detail', vr.detail))
                        FILTER (WHERE vr.id IS NOT NULL), '[]') AS verifications
        FROM extracted_field f LEFT JOIN verification_result vr ON vr.extracted_field_id = f.id

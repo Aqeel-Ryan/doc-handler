@@ -1,10 +1,12 @@
 ---
 type: record
 status: current
-summary: "Extraction accuracy on the synthetic corpus: what the golden gate measured when the baseline was last refreshed."
+summary: "SYNTHETIC ONLY. Extraction accuracy on made-up documents: what the golden gate measured when the baseline was last refreshed. Says nothing about real scans."
 tags: [marsa/extraction, marsa/eval]
 ---
 # Extraction accuracy (synthetic corpus)
+
+> [!warning] SYNTHETIC ONLY: made-up documents. This says nothing yet about real scans or phone photos. No real scans have been measured yet (docs/END-CHECKLIST.md, section F).
 
 Written by `UPDATE_GOLDEN_BASELINE=1 pnpm test:golden`; do not edit by hand. The gate is [[packages/module-consistency/test/synthetic.golden.test.ts]]; the decision is D-50 in [[docs/reference/DECISIONS]].
 

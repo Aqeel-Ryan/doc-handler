@@ -326,6 +326,9 @@ select.input { max-inline-size: 100%; }
 .zoom-open { margin-inline-start: auto; }
 .pdf-page { position: relative; margin: 0 auto; }
 .pdf-page canvas { display: block; }
+.hl-all { position: absolute; padding: 0; border: 1px solid rgba(60,90,160,.55); background: rgba(60,90,160,.07); border-radius: 2px; cursor: pointer; }
+.hl-all:hover, .hl-all:focus-visible { background: rgba(60,90,160,.2); outline: 2px solid rgba(60,90,160,.8); }
+.evidence { white-space: pre-wrap; }
 .hl { position: absolute; border: 2px solid var(--need-icon); background: rgba(138,63,0,.12); border-radius: 2px; pointer-events: none; transition: all .12s; }
 .fields { max-block-size: calc(100vh - 120px); overflow: auto; }
 .frow { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; padding: 10px 14px; border-block-end: 1px solid var(--hairline); cursor: pointer; border-inline-start: 4px solid transparent; }

@@ -6,7 +6,7 @@ import { withTenant, type Db } from '@marsa/db';
 import { CassetteLlmProvider } from '@marsa/platform';
 import { CASSETTE_DIR, llmModels, ocrFromEnv, visionFromEnv } from '../src/factory.ts';
 import { ingestUpload, reconcileShipment } from '../src/index.ts';
-import { compareToBaseline, pct, scoreShipment, summarise, type EvalSummary, type Extracted } from '../src/eval/score.ts';
+import { bannerFor, compareToBaseline, pct, scoreShipment, summarise, type EvalSummary, type Extracted } from '../src/eval/score.ts';
 import { makeDeps, newTenant, setupDb } from './testkit.ts';
 
 /**
@@ -81,10 +81,12 @@ function report(s: EvalSummary): string {
   return `---
 type: record
 status: current
-summary: "Extraction accuracy on the synthetic corpus: what the golden gate measured when the baseline was last refreshed."
+summary: "SYNTHETIC ONLY. Extraction accuracy on made-up documents: what the golden gate measured when the baseline was last refreshed. Says nothing about real scans."
 tags: [marsa/extraction, marsa/eval]
 ---
 # Extraction accuracy (synthetic corpus)
+
+> [!warning] ${bannerFor('synthetic', fs.existsSync(path.join(root, 'docs/REAL_SCAN_REPORT.md')))}
 
 Written by \`UPDATE_GOLDEN_BASELINE=1 pnpm test:golden\`; do not edit by hand. The gate is [[packages/module-consistency/test/synthetic.golden.test.ts]]; the decision is D-50 in [[docs/reference/DECISIONS]].
 
