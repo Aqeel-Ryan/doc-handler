@@ -1,0 +1,278 @@
+{
+ "chose": {
+  "path": "cleaned",
+  "cleaned": 0.918,
+  "raw": 0.893
+ },
+ "engine": "paddle-server",
+ "preprocess": {
+  "width": 1130,
+  "height": 1600,
+  "oriented": {
+   "width": 520,
+   "height": 736
+  },
+  "scaled": {
+   "width": 1130,
+   "height": 1600
+  },
+  "deskewDegrees": 0,
+  "steps": [
+   "exif-orient",
+   "grayscale",
+   "normalise",
+   "upscale 2.17",
+   "flatten"
+  ]
+ },
+ "response": {
+  "engine": "paddle-server",
+  "engine_version": "3.7.0",
+  "width": 1130,
+  "height": 1600,
+  "rotated": 0,
+  "ms": 7247,
+  "lines": [
+   {
+    "text": "PHYTOSANITARYCERTIFICATE",
+    "bbox": [
+     49,
+     48,
+     508,
+     88
+    ],
+    "conf": 0.989
+   },
+   {
+    "text": "Certilcate No",
+    "bbox": [
+     48,
+     141,
+     175,
+     172
+    ],
+    "conf": 0.808
+   },
+   {
+    "text": "PHY-SYN-105",
+    "bbox": [
+     386,
+     139,
+     535,
+     170
+    ],
+    "conf": 0.99
+   },
+   {
+    "text": "Date",
+    "bbox": [
+     47,
+     188,
+     101,
+     222
+    ],
+    "conf": 0.892
+   },
+   {
+    "text": "10-5ep-2026",
+    "bbox": [
+     384,
+     189,
+     531,
+     221
+    ],
+    "conf": 0.923
+   },
+   {
+    "text": "Exporter",
+    "bbox": [
+     49,
+     241,
+     135,
+     270
+    ],
+    "conf": 0.972
+   },
+   {
+    "text": "NOVA GEAR TRADING CO LTD",
+    "bbox": [
+     384,
+     241,
+     696,
+     268
+    ],
+    "conf": 0.924
+   },
+   {
+    "text": "Consgnee",
+    "bbox": [
+     48,
+     291,
+     149,
+     319
+    ],
+    "conf": 0.895
+   },
+   {
+    "text": "QATAR SAMPLE IMPORTS WLL",
+    "bbox": [
+     386,
+     288,
+     705,
+     318
+    ],
+    "conf": 0.951
+   },
+   {
+    "text": "Countryoforigin",
+    "bbox": [
+     49,
+     340,
+     204,
+     367
+    ],
+    "conf": 0.964
+   },
+   {
+    "text": "REPUBLIC OF KOREA",
+    "bbox": [
+     387,
+     338,
+     608,
+     366
+    ],
+    "conf": 0.941
+   },
+   {
+    "text": "Description",
+    "bbox": [
+     50,
+     389,
+     155,
+     417
+    ],
+    "conf": 0.936
+   },
+   {
+    "text": "WOODEN PALLETS",
+    "bbox": [
+     385,
+     385,
+     588,
+     418
+    ],
+    "conf": 0.978
+   },
+   {
+    "text": "lssuingauthoriny",
+    "bbox": [
+     50,
+     439,
+     201,
+     467
+    ],
+    "conf": 0.838
+   },
+   {
+    "text": "SAMPLE PLANT QUARANTINE SERVICE",
+    "bbox": [
+     386,
+     435,
+     788,
+     466
+    ],
+    "conf": 0.964
+   },
+   {
+    "text": "Valkd untif",
+    "bbox": [
+     49,
+     487,
+     141,
+     515
+    ],
+    "conf": 0.818
+   },
+   {
+    "text": "10-0ct-2026",
+    "bbox": [
+     387,
+     486,
+     525,
+     514
+    ],
+    "conf": 0.953
+   },
+   {
+    "text": "Trevtment",
+    "bbox": [
+     50,
+     538,
+     147,
+     563
+    ],
+    "conf": 0.887
+   },
+   {
+    "text": "HEAT TREATMENT56C30MN",
+    "bbox": [
+     385,
+     538,
+     711,
+     562
+    ],
+    "conf": 0.911
+   },
+   {
+    "text": "Packages",
+    "bbox": [
+     48,
+     585,
+     140,
+     615
+    ],
+    "conf": 0.932
+   },
+   {
+    "text": "50CARTONS",
+    "bbox": [
+     386,
+     584,
+     525,
+     612
+    ],
+    "conf": 0.982
+   },
+   {
+    "text": "Gross welght",
+    "bbox": [
+     49,
+     635,
+     174,
+     663
+    ],
+    "conf": 0.949
+   },
+   {
+    "text": "600KGS",
+    "bbox": [
+     381,
+     633,
+     489,
+     664
+    ],
+    "conf": 0.966
+   },
+   {
+    "text": "   s ",
+    "bbox": [
+     49,
+     1514,
+     483,
+     1550
+    ],
+    "conf": 0.507
+   }
+  ]
+ }
+}

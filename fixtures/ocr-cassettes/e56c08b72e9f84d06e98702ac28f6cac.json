@@ -1,0 +1,318 @@
+{
+ "chose": {
+  "path": "cleaned",
+  "cleaned": 0.977,
+  "raw": 0.975
+ },
+ "engine": "paddle-server",
+ "preprocess": {
+  "width": 1444,
+  "height": 1897,
+  "oriented": {
+   "width": 1315,
+   "height": 1806
+  },
+  "scaled": {
+   "width": 1315,
+   "height": 1806
+  },
+  "deskewDegrees": 4.2,
+  "steps": [
+   "exif-orient",
+   "grayscale",
+   "normalise",
+   "flatten",
+   "deskew 4.2°"
+  ]
+ },
+ "response": {
+  "engine": "paddle-server",
+  "engine_version": "3.7.0",
+  "width": 1444,
+  "height": 1897,
+  "rotated": 0,
+  "ms": 8499,
+  "lines": [
+   {
+    "text": "AIR WAYBILL",
+    "bbox": [
+     251,
+     123,
+     448,
+     168
+    ],
+    "conf": 0.987
+   },
+   {
+    "text": "MAWB No",
+    "bbox": [
+     247,
+     228,
+     340,
+     257
+    ],
+    "conf": 0.961
+   },
+   {
+    "text": "157-12345675",
+    "bbox": [
+     572,
+     225,
+     709,
+     255
+    ],
+    "conf": 1
+   },
+   {
+    "text": "HAWB No",
+    "bbox": [
+     242,
+     281,
+     334,
+     311
+    ],
+    "conf": 0.962
+   },
+   {
+    "text": "HAWB-SYN-77",
+    "bbox": [
+     570,
+     280,
+     720,
+     308
+    ],
+    "conf": 1
+   },
+   {
+    "text": "Shipper",
+    "bbox": [
+     236,
+     333,
+     314,
+     368
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "NOVA GEAR TRADING CO LTD",
+    "bbox": [
+     565,
+     331,
+     868,
+     365
+    ],
+    "conf": 0.967
+   },
+   {
+    "text": "Consignee",
+    "bbox": [
+     232,
+     386,
+     332,
+     422
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "QATAR SAMPLE IMPORTS WLL",
+    "bbox": [
+     565,
+     388,
+     870,
+     416
+    ],
+    "conf": 0.973
+   },
+   {
+    "text": "Airline",
+    "bbox": [
+     226,
+     438,
+     296,
+     477
+    ],
+    "conf": 0.988
+   },
+   {
+    "text": "SAMPLE AIRLINES CARGO",
+    "bbox": [
+     563,
+     443,
+     824,
+     468
+    ],
+    "conf": 0.972
+   },
+   {
+    "text": "Airport of departure",
+    "bbox": [
+     228,
+     498,
+     403,
+     526
+    ],
+    "conf": 0.995
+   },
+   {
+    "text": "ICN",
+    "bbox": [
+     556,
+     493,
+     606,
+     528
+    ],
+    "conf": 0.993
+   },
+   {
+    "text": "Airport of destination",
+    "bbox": [
+     224,
+     551,
+     411,
+     580
+    ],
+    "conf": 0.987
+   },
+   {
+    "text": "DOH",
+    "bbox": [
+     553,
+     547,
+     615,
+     582
+    ],
+    "conf": 0.994
+   },
+   {
+    "text": "Flight",
+    "bbox": [
+     213,
+     599,
+     280,
+     641
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "QR 8123 / 13-Sep-2026",
+    "bbox": [
+     555,
+     602,
+     794,
+     634
+    ],
+    "conf": 0.982
+   },
+   {
+    "text": "No of pieces",
+    "bbox": [
+     215,
+     659,
+     329,
+     689
+    ],
+    "conf": 0.986
+   },
+   {
+    "text": "50",
+    "bbox": [
+     549,
+     656,
+     590,
+     691
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "Gross weight",
+    "bbox": [
+     211,
+     714,
+     329,
+     743
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "600 KGS",
+    "bbox": [
+     547,
+     709,
+     650,
+     743
+    ],
+    "conf": 0.932
+   },
+   {
+    "text": "Chargeable weight",
+    "bbox": [
+     208,
+     768,
+     372,
+     797
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "720 KGS",
+    "bbox": [
+     545,
+     764,
+     645,
+     797
+    ],
+    "conf": 0.942
+   },
+   {
+    "text": "Handling",
+    "bbox": [
+     199,
+     818,
+     289,
+     854
+    ],
+    "conf": 0.993
+   },
+   {
+    "text": "GEN, HEA",
+    "bbox": [
+     544,
+     817,
+     654,
+     851
+    ],
+    "conf": 0.965
+   },
+   {
+    "text": "Nature of goods",
+    "bbox": [
+     198,
+     874,
+     346,
+     906
+    ],
+    "conf": 0.982
+   },
+   {
+    "text": "AUTO PARTS",
+    "bbox": [
+     542,
+     871,
+     683,
+     905
+    ],
+    "conf": 0.975
+   },
+   {
+    "text": "Made-up document for software testing Not a real shiprent",
+    "bbox": [
+     138,
+     1735,
+     603,
+     1761
+    ],
+    "conf": 0.965
+   }
+  ]
+ }
+}

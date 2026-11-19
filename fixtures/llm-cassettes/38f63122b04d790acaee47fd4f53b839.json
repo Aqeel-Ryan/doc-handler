@@ -1,0 +1,41 @@
+{
+  "label": "classify",
+  "recordedAt": "2026-11-19T23:00:15.050Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "docType": "proof_of_delivery",
+      "confidence": "certain",
+      "candidates": [
+        {
+          "docType": "proof_of_delivery",
+          "confidence": "certain"
+        },
+        {
+          "docType": "delivery_order",
+          "confidence": "unsure"
+        },
+        {
+          "docType": "cmr",
+          "confidence": "unsure"
+        }
+      ],
+      "cues": [
+        "PROOF OFDELIVERY",
+        "Proof of delivery",
+        "Receiver signature",
+        "Driver signature",
+        "Delivered on",
+        "Received by"
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "classify-2026-10-15.1",
+      "repairAttempted": false,
+      "inputTokens": 1717,
+      "outputTokens": 133
+    }
+  }
+}

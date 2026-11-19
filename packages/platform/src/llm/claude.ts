@@ -1,4 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk';
+import { anthropicClient } from './vertex.ts';
 import { DOC_TYPE_LABEL, type DocType, type GenerateRequest, type LayoutDoc, type LlmCallMeta, type LlmClassification, type LlmProvider, type LlmResult, type LlmStructuredOutput, type StructureSpec } from '@marsa/kernel';
 import { z } from 'zod';
 import { renderLayoutForModel } from '../ocr/pdf-text-layer.ts';
@@ -45,7 +46,7 @@ export class ClaudeLlmProvider implements LlmProvider {
   private readonly client: Anthropic;
 
   constructor(private readonly opts: ClaudeOptions) {
-    this.client = opts.client ?? new Anthropic();
+    this.client = opts.client ?? anthropicClient();
   }
 
   async structure(layout: LayoutDoc, docType: string, schemaVersion: string): Promise<LlmResult<LlmStructuredOutput>> {

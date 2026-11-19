@@ -456,3 +456,62 @@ describe('purging a shipment blanks the chat messages that named it', () => {
     expect((await q(`SELECT 1 FROM channel_message WHERE body->>'text' = 'hi there'`)).length).toBe(1);
   });
 });
+
+describe.each(['whatsapp', 'telegram'] as const)('%s: booking from a chat message', (kind) => {
+  const addr = kind === 'whatsapp' ? waAddr : tgAddr;
+  const REQUEST = 'Please book 2x40HC from Busan to Hamad Port, ready 5 Dec 2026. Cargo: auto parts, 18 tons in total, 50 cartons. Incoterm FOB.\nShipper: Chat Nova Trading Co\nConsignee: Chat Qatar Imports WLL';
+  const bookingRows = async (reference?: string) => withTenant(db, TA, async (tx) => (await tx.query(`SELECT b.id, b.reference, b.status, b.created_by, b.mode, b.consignee_name, s.reference AS file FROM booking b JOIN shipment s ON s.id = b.shipment_id ${reference ? `WHERE b.reference = '${reference}'` : ''}`)).rows);
+
+  it('a linked person starts a draft booking: same pipeline, a file made, what is missing listed, nothing sent, nothing booked', async () => {
+    const a = addr();
+    await link(A_sales, kind, a);
+    const before = (await bookingRows()).length;
+    const out = await say(kind, a, `book ${REQUEST}`);
+    const t = texts(out);
+    expect(t).toMatch(/BK-\d{2}-\d{5} · draft booking started/);
+    expect(t).toMatch(/Busan → Hamad/);
+    expect(t).toContain('Still needed');
+    expect(t).toContain('client');
+    expect(t).toContain('Nothing was sent and nothing is booked');
+    expect(out.some((o) => o.kind === 'link' && /\/bookings\//.test((o as { url: string }).url))).toBe(true);
+    const rows = await bookingRows();
+    expect(rows.length).toBe(before + 1);
+    const mine = rows.find((r) => t.includes(r.reference))!;
+    expect(mine).toMatchObject({ status: 'needs_info', mode: 'FCL', consignee_name: 'Chat Qatar Imports WLL' });
+    expect(mine.file).toBe(mine.reference); // the booking is its own shipment file, so documents sent with the reference land on it
+    expect(mine.created_by).toMatch(/^user:/);
+    // Only the person's own chat got anything, and as a person (no external send).
+    expect(sent.every((s) => s.auth.audience === 'person')).toBe(true);
+  });
+  it('there is no way to book or push from a chat: only the draft', async () => {
+    const a = addr();
+    await link(A_owner, kind, a);
+    expect(texts(await say(kind, a, 'push BK-26-00001'))).toMatch(/only help with your freight work/);
+    expect(texts(await say(kind, a, 'book it now'))).toMatch(/only help with your freight work/); // too short to be a request
+    const rows = await bookingRows();
+    expect(rows.every((r) => r.status !== 'pushed')).toBe(true);
+  });
+  it('an unlinked chat is told to link first and no booking is made', async () => {
+    const before = (await bookingRows()).length;
+    expect(texts(await say(kind, addr(), `book ${REQUEST}`))).toMatch(/not linked/);
+    expect((await bookingRows()).length).toBe(before);
+  });
+  it('a person whose role may not create shipments is refused; a company without the module is told so', async () => {
+    const T = await newTenant(db, 'NoBookings');
+    await withTenant(db, T, (tx) => tx.query(`UPDATE tenant_entitlement SET enabled = false WHERE module = 'bookings'`));
+    const c = await new Client(api.base).signIn((await newUser(db, T, 'owner')).email);
+    const a = addr();
+    await link(c, kind, a);
+    expect(texts(await say(kind, a, `book ${REQUEST}`))).toMatch(/not part of your plan/);
+    const f = await new Client(api.base).signIn((await newUser(db, TA, 'finance')).email);
+    const b = addr();
+    await link(f, kind, b);
+    expect(texts(await say(kind, b, `book ${REQUEST}`))).toMatch(/Your role does not allow this/);
+  });
+  it('it works in Arabic ("حجز ...") and with the /booking command', async () => {
+    const a = addr();
+    await link(A_ops, kind, a);
+    expect(texts(await say(kind, a, `/booking ${REQUEST}`))).toMatch(/draft booking started/);
+    expect(texts(await say(kind, a, `حجز ${REQUEST}`))).toMatch(/draft booking started/);
+  });
+});

@@ -1,0 +1,538 @@
+{
+ "chose": {
+  "path": "cleaned",
+  "cleaned": 0.964,
+  "raw": 0.954
+ },
+ "engine": "paddle-server",
+ "preprocess": {
+  "width": 1436,
+  "height": 2015,
+  "oriented": {
+   "width": 1415,
+   "height": 2000
+  },
+  "scaled": {
+   "width": 1415,
+   "height": 2000
+  },
+  "deskewDegrees": -0.6,
+  "steps": [
+   "exif-orient",
+   "grayscale",
+   "normalise",
+   "flatten",
+   "deskew -0.6°"
+  ]
+ },
+ "response": {
+  "engine": "paddle-server",
+  "engine_version": "3.7.0",
+  "width": 1436,
+  "height": 2015,
+  "rotated": 0,
+  "ms": 10692,
+  "lines": [
+   {
+    "text": "CMA CGM",
+    "bbox": [
+     143,
+     127,
+     304,
+     166
+    ],
+    "conf": 0.933
+   },
+   {
+    "text": "Booking Confirmation.SCAC CMDU-booking desk:dxb.booking@cmdu.com",
+    "bbox": [
+     147,
+     169,
+     730,
+     190
+    ],
+    "conf": 0.938
+   },
+   {
+    "text": "BOOKING CONFIRMATION",
+    "bbox": [
+     143,
+     230,
+     481,
+     256
+    ],
+    "conf": 0.984
+   },
+   {
+    "text": "BookingNo.DXB0447609",
+    "bbox": [
+     1052,
+     232,
+     1288,
+     249
+    ],
+    "conf": 0.974
+   },
+   {
+    "text": "BOOKING PARTY",
+    "bbox": [
+     141,
+     286,
+     274,
+     307
+    ],
+    "conf": 0.98
+   },
+   {
+    "text": "SHIPPER",
+    "bbox": [
+     728,
+     285,
+     802,
+     306
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "Gulf Line Shipping LLC",
+    "bbox": [
+     141,
+     314,
+     354,
+     339
+    ],
+    "conf": 0.943
+   },
+   {
+    "text": "Hajar Ceramics Trading LLC",
+    "bbox": [
+     728,
+     315,
+     986,
+     336
+    ],
+    "conf": 0.975
+   },
+   {
+    "text": "Jebel Ali Free Zone, Dubai, UAE",
+    "bbox": [
+     142,
+     341,
+     438,
+     363
+    ],
+    "conf": 0.958
+   },
+   {
+    "text": "Warehouse 7. AI Hamra Industrial Zone",
+    "bbox": [
+     727,
+     340,
+     1084,
+     361
+    ],
+    "conf": 0.961
+   },
+   {
+    "text": "Ras AI Khaimah, United Arab Emirates",
+    "bbox": [
+     729,
+     368,
+     1081,
+     389
+    ],
+    "conf": 0.973
+   },
+   {
+    "text": "VESSEL",
+    "bbox": [
+     140,
+     403,
+     207,
+     426
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "VOYAGE",
+    "bbox": [
+     433,
+     403,
+     506,
+     426
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "PORT OF LOADING",
+    "bbox": [
+     728,
+     404,
+     874,
+     422
+    ],
+    "conf": 0.954
+   },
+   {
+    "text": "PORT OF DISCHARGE",
+    "bbox": [
+     1021,
+     406,
+     1189,
+     423
+    ],
+    "conf": 0.958
+   },
+   {
+    "text": "CMA CGM FIDELIO",
+    "bbox": [
+     141,
+     431,
+     329,
+     456
+    ],
+    "conf": 0.965
+   },
+   {
+    "text": "0MK3RW1MA",
+    "bbox": [
+     435,
+     433,
+     567,
+     455
+    ],
+    "conf": 0.985
+   },
+   {
+    "text": "Jebel Ali (AEJEA)",
+    "bbox": [
+     728,
+     433,
+     891,
+     455
+    ],
+    "conf": 0.964
+   },
+   {
+    "text": "Dammam (SADMM)",
+    "bbox": [
+     1020,
+     431,
+     1207,
+     456
+    ],
+    "conf": 0.986
+   },
+   {
+    "text": "ETD",
+    "bbox": [
+     138,
+     467,
+     180,
+     495
+    ],
+    "conf": 0.992
+   },
+   {
+    "text": "ETA",
+    "bbox": [
+     431,
+     468,
+     472,
+     492
+    ],
+    "conf": 0.98
+   },
+   {
+    "text": "SERVICE CONTRACT",
+    "bbox": [
+     729,
+     472,
+     890,
+     489
+    ],
+    "conf": 0.968
+   },
+   {
+    "text": "2026-11-09",
+    "bbox": [
+     141,
+     500,
+     251,
+     523
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "2026-11-12",
+    "bbox": [
+     434,
+     500,
+     543,
+     521
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "SC-CMDU-2026-114",
+    "bbox": [
+     730,
+     502,
+     919,
+     520
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "CUT-OFF TIMES — all times local at port of loading",
+    "bbox": [
+     141,
+     549,
+     636,
+     576
+    ],
+    "conf": 0.954
+   },
+   {
+    "text": "Cut-off",
+    "bbox": [
+     138,
+     583,
+     216,
+     611
+    ],
+    "conf": 0.991
+   },
+   {
+    "text": "Date and time",
+    "bbox": [
+     883,
+     584,
+     1021,
+     610
+    ],
+    "conf": 0.993
+   },
+   {
+    "text": "Documentation / SI cut-off",
+    "bbox": [
+     141,
+     625,
+     381,
+     650
+    ],
+    "conf": 0.968
+   },
+   {
+    "text": "2026-11-0612:00",
+    "bbox": [
+     884,
+     626,
+     1047,
+     647
+    ],
+    "conf": 0.995
+   },
+   {
+    "text": "VGM cut-off",
+    "bbox": [
+     140,
+     664,
+     256,
+     690
+    ],
+    "conf": 0.983
+   },
+   {
+    "text": "2026-11-0618:00",
+    "bbox": [
+     884,
+     666,
+     1047,
+     688
+    ],
+    "conf": 0.991
+   },
+   {
+    "text": "CY / gate-in cut-off",
+    "bbox": [
+     141,
+     704,
+     315,
+     730
+    ],
+    "conf": 0.928
+   },
+   {
+    "text": "2026-11-0806:00",
+    "bbox": [
+     883,
+     705,
+     1048,
+     730
+    ],
+    "conf": 0.994
+   },
+   {
+    "text": "EQUIPMENT RELEASE",
+    "bbox": [
+     142,
+     759,
+     368,
+     781
+    ],
+    "conf": 0.987
+   },
+   {
+    "text": "#",
+    "bbox": [
+     137,
+     790,
+     163,
+     820
+    ],
+    "conf": 0.96
+   },
+   {
+    "text": "Type",
+    "bbox": [
+     218,
+     788,
+     279,
+     821
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "Pick-up location",
+    "bbox": [
+     390,
+     791,
+     553,
+     816
+    ],
+    "conf": 0.966
+   },
+   {
+    "text": "Release from",
+    "bbox": [
+     1062,
+     788,
+     1198,
+     819
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "1",
+    "bbox": [
+     140,
+     831,
+     161,
+     858
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "22G1",
+    "bbox": [
+     219,
+     829,
+     279,
+     858
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "Empty depot: DP World Jebel Ali T1",
+    "bbox": [
+     390,
+     830,
+     716,
+     855
+    ],
+    "conf": 0.979
+   },
+   {
+    "text": "2026-11-02",
+    "bbox": [
+     1063,
+     830,
+     1174,
+     856
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "2",
+    "bbox": [
+     140,
+     871,
+     161,
+     898
+    ],
+    "conf": 0.995
+   },
+   {
+    "text": "22G1",
+    "bbox": [
+     219,
+     870,
+     279,
+     898
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "Empty depot: DP World Jebel Ali T1",
+    "bbox": [
+     390,
+     870,
+     716,
+     895
+    ],
+    "conf": 0.982
+   },
+   {
+    "text": "2026-11-02",
+    "bbox": [
+     1063,
+     871,
+     1175,
+     898
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "Commodity: Glazed porcelain floor tiles, 60 x 60 cm",
+    "bbox": [
+     143,
+     926,
+     607,
+     947
+    ],
+    "conf": 0.959
+   },
+   {
+    "text": "Estimated cargo weight: 44,200.00 kg · 40 Pallets",
+    "bbox": [
+     145,
+     952,
+     590,
+     973
+    ],
+    "conf": 0.952
+   },
+   {
+    "text": "CMACGM-Late shipping instructions are subject to a late SI fee per bill of lading.Amendments after cut-off attract a USD75 amendment fee.",
+    "bbox": [
+     128,
+     1908,
+     1106,
+     1931
+    ],
+    "conf": 0.934
+   }
+  ]
+ }
+}

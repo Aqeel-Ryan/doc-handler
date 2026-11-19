@@ -1,0 +1,274 @@
+{
+ "chose": {
+  "path": "raw",
+  "cleaned": 0.777,
+  "raw": 0.979
+ },
+ "engine": "paddle-server",
+ "preprocess": {
+  "width": 1240,
+  "height": 1754,
+  "oriented": {
+   "width": 1240,
+   "height": 1754
+  },
+  "scaled": {
+   "width": 1240,
+   "height": 1754
+  },
+  "deskewDegrees": 0,
+  "steps": [
+   "none"
+  ]
+ },
+ "response": {
+  "engine": "paddle-server",
+  "engine_version": "3.7.0",
+  "width": 1240,
+  "height": 1754,
+  "rotated": 0,
+  "ms": 8014,
+  "lines": [
+   {
+    "text": "PHYTOSANITARY CERTIFICATE",
+    "bbox": [
+     58,
+     56,
+     555,
+     91
+    ],
+    "conf": 0.985
+   },
+   {
+    "text": "Certificate No",
+    "bbox": [
+     58,
+     159,
+     189,
+     182
+    ],
+    "conf": 0.986
+   },
+   {
+    "text": "PHY-SYN-105",
+    "bbox": [
+     426,
+     152,
+     582,
+     182
+    ],
+    "conf": 1
+   },
+   {
+    "text": "Date",
+    "bbox": [
+     53,
+     210,
+     108,
+     239
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "10-Sep-2026",
+    "bbox": [
+     427,
+     208,
+     579,
+     238
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "Exporter",
+    "bbox": [
+     55,
+     265,
+     145,
+     293
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "NOVA GEAR TRADING CO LTD",
+    "bbox": [
+     428,
+     264,
+     762,
+     289
+    ],
+    "conf": 0.962
+   },
+   {
+    "text": "Consignee",
+    "bbox": [
+     55,
+     320,
+     159,
+     346
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "QATAR SAMPLE IMPORTS WLL",
+    "bbox": [
+     430,
+     318,
+     766,
+     343
+    ],
+    "conf": 0.98
+   },
+   {
+    "text": "Country of origin",
+    "bbox": [
+     56,
+     374,
+     219,
+     400
+    ],
+    "conf": 0.978
+   },
+   {
+    "text": "REPUBLICOFKOREA",
+    "bbox": [
+     430,
+     374,
+     663,
+     396
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "Description",
+    "bbox": [
+     54,
+     428,
+     168,
+     454
+    ],
+    "conf": 1
+   },
+   {
+    "text": "WOODENPALLETS",
+    "bbox": [
+     430,
+     428,
+     639,
+     451
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "Issuing authority",
+    "bbox": [
+     53,
+     480,
+     216,
+     509
+    ],
+    "conf": 0.969
+   },
+   {
+    "text": "SAMPLE PLANT QUARANTINE SERVICE",
+    "bbox": [
+     427,
+     479,
+     860,
+     506
+    ],
+    "conf": 0.974
+   },
+   {
+    "text": "Valid until",
+    "bbox": [
+     55,
+     535,
+     155,
+     561
+    ],
+    "conf": 0.991
+   },
+   {
+    "text": "10-0ct-2026",
+    "bbox": [
+     428,
+     534,
+     575,
+     560
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "Treatment",
+    "bbox": [
+     54,
+     587,
+     160,
+     617
+    ],
+    "conf": 1
+   },
+   {
+    "text": "HEAT TREATMENT 56 C 30 MIN",
+    "bbox": [
+     427,
+     588,
+     781,
+     613
+    ],
+    "conf": 0.947
+   },
+   {
+    "text": "Packages",
+    "bbox": [
+     53,
+     641,
+     146,
+     671
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "50 CARTONS",
+    "bbox": [
+     427,
+     641,
+     575,
+     668
+    ],
+    "conf": 0.971
+   },
+   {
+    "text": "Gross weight",
+    "bbox": [
+     55,
+     696,
+     183,
+     725
+    ],
+    "conf": 0.994
+   },
+   {
+    "text": "600 KGS",
+    "bbox": [
+     426,
+     695,
+     530,
+     722
+    ],
+    "conf": 0.99
+   },
+   {
+    "text": "Made-up document for software testing. Not a real shipment.",
+    "bbox": [
+     56,
+     1664,
+     525,
+     1687
+    ],
+    "conf": 0.983
+   }
+  ]
+ }
+}

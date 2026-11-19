@@ -1,0 +1,59 @@
+{
+  "corpus": "synthetic",
+  "overall": {
+    "hits": 277,
+    "total": 290
+  },
+  "perVariant": {
+    "pdf": {
+      "hits": 58,
+      "total": 58
+    },
+    "scan-lowdpi": {
+      "hits": 53,
+      "total": 58
+    },
+    "scan-photo": {
+      "hits": 55,
+      "total": 58
+    },
+    "scan-skew": {
+      "hits": 56,
+      "total": 58
+    },
+    "scan-speckle": {
+      "hits": 55,
+      "total": 58
+    }
+  },
+  "perType": {
+    "air_waybill": {
+      "hits": 45,
+      "total": 45
+    },
+    "cmr": {
+      "hits": 35,
+      "total": 35
+    },
+    "dg_declaration": {
+      "hits": 43,
+      "total": 50
+    },
+    "health_certificate": {
+      "hits": 25,
+      "total": 25
+    },
+    "phytosanitary_certificate": {
+      "hits": 26,
+      "total": 30
+    },
+    "sea_waybill": {
+      "hits": 63,
+      "total": 65
+    },
+    "vgm_declaration": {
+      "hits": 40,
+      "total": 40
+    }
+  }
+}

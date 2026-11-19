@@ -1,0 +1,438 @@
+{
+ "chose": {
+  "path": "cleaned",
+  "cleaned": 0.968,
+  "raw": 0.964
+ },
+ "engine": "paddle-server",
+ "preprocess": {
+  "width": 1436,
+  "height": 2015,
+  "oriented": {
+   "width": 1415,
+   "height": 2000
+  },
+  "scaled": {
+   "width": 1415,
+   "height": 2000
+  },
+  "deskewDegrees": -0.6,
+  "steps": [
+   "exif-orient",
+   "grayscale",
+   "normalise",
+   "flatten",
+   "deskew -0.6°"
+  ]
+ },
+ "response": {
+  "engine": "paddle-server",
+  "engine_version": "3.7.0",
+  "width": 1436,
+  "height": 2015,
+  "rotated": 0,
+  "ms": 9996,
+  "lines": [
+   {
+    "text": "Gulf Line Shipping LLC",
+    "bbox": [
+     141,
+     121,
+     519,
+     161
+    ],
+    "conf": 0.969
+   },
+   {
+    "text": "Freight Forwarding & CustomhsClearance.Office 1204, Jebel Ali Free Zone, Dubai, UAE.TRN 100447188200003·+9714 881 4471",
+    "bbox": [
+     141,
+     150,
+     1131,
+     176
+    ],
+    "conf": 0.926
+   },
+   {
+    "text": "ARRIVAL NOTICE",
+    "bbox": [
+     142,
+     219,
+     369,
+     246
+    ],
+    "conf": 0.974
+   },
+   {
+    "text": "B/L GLS4476HBL01.2026-11-10",
+    "bbox": [
+     985,
+     218,
+     1290,
+     239
+    ],
+    "conf": 0.961
+   },
+   {
+    "text": "To: AI Masah Building Supplies Co.",
+    "bbox": [
+     140,
+     266,
+     464,
+     293
+    ],
+    "conf": 0.963
+   },
+   {
+    "text": "King Saud Street, 2nd Industrial City",
+    "bbox": [
+     141,
+     295,
+     472,
+     320
+    ],
+    "conf": 0.98
+   },
+   {
+    "text": "Dammam 34326, Saudi Arabia",
+    "bbox": [
+     142,
+     321,
+     421,
+     343
+    ],
+    "conf": 0.951
+   },
+   {
+    "text": "Item",
+    "bbox": [
+     138,
+     363,
+     192,
+     392
+    ],
+    "conf": 0.847
+   },
+   {
+    "text": "Detall",
+    "bbox": [
+     542,
+     359,
+     611,
+     392
+    ],
+    "conf": 0.944
+   },
+   {
+    "text": "Vessel /voyage",
+    "bbox": [
+     138,
+     400,
+     292,
+     433
+    ],
+    "conf": 0.983
+   },
+   {
+    "text": "CMA CGM FIDELIO 0MK3RW1MA",
+    "bbox": [
+     546,
+     403,
+     868,
+     428
+    ],
+    "conf": 0.938
+   },
+   {
+    "text": "Port of discharge",
+    "bbox": [
+     141,
+     443,
+     299,
+     470
+    ],
+    "conf": 0.945
+   },
+   {
+    "text": "Dammam (SADMM)",
+    "bbox": [
+     546,
+     445,
+     732,
+     471
+    ],
+    "conf": 0.994
+   },
+   {
+    "text": "Estimated time of arrival",
+    "bbox": [
+     141,
+     482,
+     364,
+     510
+    ],
+    "conf": 0.966
+   },
+   {
+    "text": "2026-11-12",
+    "bbox": [
+     545,
+     484,
+     657,
+     510
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "Terminal",
+    "bbox": [
+     140,
+     523,
+     228,
+     550
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "King Abdulaziz Port, Dammam",
+    "bbox": [
+     546,
+     524,
+     825,
+     549
+    ],
+    "conf": 0.983
+   },
+   {
+    "text": "Containers",
+    "bbox": [
+     140,
+     563,
+     247,
+     593
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "CMAU4476010·TCLU8029478",
+    "bbox": [
+     546,
+     564,
+     838,
+     589
+    ],
+    "conf": 0.982
+   },
+   {
+    "text": "Packages",
+    "bbox": [
+     138,
+     600,
+     240,
+     636
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "40 Pallets",
+    "bbox": [
+     542,
+     602,
+     644,
+     632
+    ],
+    "conf": 0.95
+   },
+   {
+    "text": "Gross weight",
+    "bbox": [
+     138,
+     642,
+     268,
+     676
+    ],
+    "conf": 0.99
+   },
+   {
+    "text": "44,200.00 kg",
+    "bbox": [
+     542,
+     641,
+     671,
+     675
+    ],
+    "conf": 0.948
+   },
+   {
+    "text": "Free time granted",
+    "bbox": [
+     138,
+     682,
+     308,
+     715
+    ],
+    "conf": 0.995
+   },
+   {
+    "text": "7 days from discharge",
+    "bbox": [
+     541,
+     681,
+     752,
+     714
+    ],
+    "conf": 0.984
+   },
+   {
+    "text": "Last free day",
+    "bbox": [
+     140,
+     725,
+     266,
+     756
+    ],
+    "conf": 0.97
+   },
+   {
+    "text": "2026-11-19",
+    "bbox": [
+     543,
+     725,
+     657,
+     752
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "Charges due before release",
+    "bbox": [
+     142,
+     778,
+     413,
+     803
+    ],
+    "conf": 0.993
+   },
+   {
+    "text": "Charge",
+    "bbox": [
+     137,
+     808,
+     221,
+     843
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "Ccy",
+    "bbox": [
+     878,
+     807,
+     931,
+     844
+    ],
+    "conf": 0.971
+   },
+   {
+    "text": "Amount",
+    "bbox": [
+     1043,
+     811,
+     1128,
+     839
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "Destination terminal handling",
+    "bbox": [
+     141,
+     851,
+     408,
+     879
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "SAR",
+    "bbox": [
+     878,
+     848,
+     935,
+     882
+    ],
+    "conf": 0.984
+   },
+   {
+    "text": "1,380.00",
+    "bbox": [
+     1203,
+     846,
+     1295,
+     882
+    ],
+    "conf": 0.97
+   },
+   {
+    "text": "Documentation and delivery order",
+    "bbox": [
+     142,
+     893,
+     450,
+     918
+    ],
+    "conf": 0.993
+   },
+   {
+    "text": "SAR",
+    "bbox": [
+     878,
+     887,
+     935,
+     921
+    ],
+    "conf": 0.989
+   },
+   {
+    "text": "300.00",
+    "bbox": [
+     1219,
+     888,
+     1295,
+     921
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "The delivery order wil be released on receipt of payment and customs clearance. Demurrage and detention accrue from the day",
+    "bbox": [
+     140,
+     943,
+     1290,
+     971
+    ],
+    "conf": 0.977
+   },
+   {
+    "text": "after the last free day at the carrier's published tariff.",
+    "bbox": [
+     143,
+     973,
+     611,
+     995
+    ],
+    "conf": 0.981
+   },
+   {
+    "text": "Arrival notice —please arrange clearance and payment before the last free day.",
+    "bbox": [
+     130,
+     1909,
+     678,
+     1931
+    ],
+    "conf": 0.953
+   }
+  ]
+ }
+}

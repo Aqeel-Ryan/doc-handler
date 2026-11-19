@@ -1,0 +1,314 @@
+{
+ "chose": {
+  "path": "raw",
+  "cleaned": 0.962,
+  "raw": 0.98
+ },
+ "engine": "paddle-server",
+ "preprocess": {
+  "width": 1359,
+  "height": 1836,
+  "oriented": {
+   "width": 1359,
+   "height": 1836
+  },
+  "scaled": {
+   "width": 1359,
+   "height": 1836
+  },
+  "deskewDegrees": 0,
+  "steps": [
+   "none"
+  ]
+ },
+ "response": {
+  "engine": "paddle-server",
+  "engine_version": "3.7.0",
+  "width": 1359,
+  "height": 1836,
+  "rotated": 0,
+  "ms": 8252,
+  "lines": [
+   {
+    "text": "AIR WAYBILL",
+    "bbox": [
+     169,
+     58,
+     391,
+     112
+    ],
+    "conf": 0.966
+   },
+   {
+    "text": "MAWB No",
+    "bbox": [
+     163,
+     159,
+     267,
+     195
+    ],
+    "conf": 0.942
+   },
+   {
+    "text": "157-12345675",
+    "bbox": [
+     533,
+     182,
+     691,
+     225
+    ],
+    "conf": 1
+   },
+   {
+    "text": "HAWB No",
+    "bbox": [
+     159,
+     213,
+     261,
+     249
+    ],
+    "conf": 0.988
+   },
+   {
+    "text": "HAWB-SYN-77",
+    "bbox": [
+     528,
+     236,
+     701,
+     280
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "Shipper",
+    "bbox": [
+     153,
+     264,
+     240,
+     305
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "NOVA GEAR TRADING CO LTD",
+    "bbox": [
+     526,
+     291,
+     865,
+     345
+    ],
+    "conf": 0.961
+   },
+   {
+    "text": "Consignee",
+    "bbox": [
+     152,
+     321,
+     257,
+     359
+    ],
+    "conf": 1
+   },
+   {
+    "text": "QATAR SAMPLE IMPORTS WLL",
+    "bbox": [
+     523,
+     345,
+     866,
+     401
+    ],
+    "conf": 0.978
+   },
+   {
+    "text": "Airline",
+    "bbox": [
+     146,
+     373,
+     219,
+     409
+    ],
+    "conf": 0.988
+   },
+   {
+    "text": "SAMPLE AIRLINES CARGO",
+    "bbox": [
+     518,
+     397,
+     812,
+     451
+    ],
+    "conf": 0.976
+   },
+   {
+    "text": "Airport of departure",
+    "bbox": [
+     145,
+     429,
+     339,
+     471
+    ],
+    "conf": 0.983
+   },
+   {
+    "text": "ICN",
+    "bbox": [
+     511,
+     450,
+     566,
+     492
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "Airport of destination",
+    "bbox": [
+     142,
+     484,
+     347,
+     525
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "DOH",
+    "bbox": [
+     507,
+     504,
+     574,
+     546
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "Flight",
+    "bbox": [
+     135,
+     534,
+     202,
+     573
+    ],
+    "conf": 0.957
+   },
+   {
+    "text": "QR 8123 / 13-Sep-2026",
+    "bbox": [
+     505,
+     559,
+     772,
+     614
+    ],
+    "conf": 0.984
+   },
+   {
+    "text": "No of pieces",
+    "bbox": [
+     134,
+     590,
+     257,
+     628
+    ],
+    "conf": 0.989
+   },
+   {
+    "text": "50",
+    "bbox": [
+     500,
+     613,
+     544,
+     654
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "Gross weight",
+    "bbox": [
+     129,
+     644,
+     259,
+     682
+    ],
+    "conf": 0.981
+   },
+   {
+    "text": "600 KGS",
+    "bbox": [
+     496,
+     666,
+     608,
+     711
+    ],
+    "conf": 0.951
+   },
+   {
+    "text": "Chargeable weight",
+    "bbox": [
+     127,
+     698,
+     305,
+     741
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "720 KGS",
+    "bbox": [
+     492,
+     719,
+     601,
+     765
+    ],
+    "conf": 0.962
+   },
+   {
+    "text": "Handling",
+    "bbox": [
+     121,
+     752,
+     214,
+     788
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "GEN, HEA",
+    "bbox": [
+     490,
+     775,
+     611,
+     822
+    ],
+    "conf": 0.986
+   },
+   {
+    "text": "Nature of goods",
+    "bbox": [
+     118,
+     806,
+     276,
+     845
+    ],
+    "conf": 0.967
+   },
+   {
+    "text": "AUTO PARTS",
+    "bbox": [
+     487,
+     830,
+     638,
+     875
+    ],
+    "conf": 0.982
+   },
+   {
+    "text": "Made-up document for software testing. Not a real shipment.",
+    "bbox": [
+     62,
+     1665,
+     528,
+     1719
+    ],
+    "conf": 0.982
+   }
+  ]
+ }
+}

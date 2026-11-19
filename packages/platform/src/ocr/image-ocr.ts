@@ -16,7 +16,7 @@ import { rasterisePdf } from './pdf-raster.ts';
  * the page bytes; the recording holds the engine response and the preprocessing geometry, so
  * replay needs neither the sidecar nor any image processing.
  */
-export const PREPROCESS_VERSION = 'pre-2026-11-19.5'; // flatten light + automatic denoise on by default; changing it makes every OCR recording miss
+export const PREPROCESS_VERSION = 'pre-2026-11-20.1'; // flatten light + automatic denoise on by default; changing it makes every OCR recording miss
 
 export type OcrMode = 'live' | 'record' | 'cassette';
 export class OcrCassetteMissing extends Error {}
@@ -39,6 +39,8 @@ export interface SidecarResponse {
 
 type Geometry = Pick<PreprocessResult, 'oriented' | 'scaled' | 'deskewDegrees' | 'width' | 'height' | 'steps'>;
 interface Recording {
+  /** Which reading was kept (best-of mode): the cleaned page or the page as it arrived, and the mean word confidence of each. */
+  chose?: { path: 'cleaned' | 'raw'; cleaned: number; raw: number };
   engine: string;
   preprocess: Geometry;
   response: SidecarResponse;
@@ -57,6 +59,12 @@ export interface ImageOcrOptions {
   preprocess?: PreprocessOptions | false;
   /** One photo of two facing pages, or a multi-page TIFF, becomes one page per sheet before reading. Off unless asked. */
   splitPages?: boolean;
+  /**
+   * Read each page BOTH ways (cleaned, and as it arrived) and keep the reading with the higher mean word confidence. OCR here is local and free, so the
+   * clean-up can never leave a page worse off than no clean-up as far as the engine can tell. Ties keep the page as it arrived. Default on whenever the
+   * clean-up is on; `OCR_PATH_LOG=<file>` writes one line per page saying which reading won.
+   */
+  bestOf?: boolean;
 }
 
 export class ImageOcr implements OcrProvider {
@@ -104,26 +112,48 @@ export class ImageOcr implements OcrProvider {
       return JSON.parse(fs.readFileSync(file, 'utf8')) as Recording;
     }
     if (!this.opts.url) throw new Error('OCR sidecar URL not configured (OCR_URL)');
+    const call = async (pre: Awaited<ReturnType<typeof preprocessImage>>) => {
+      const tOcr = performance.now();
+      const url = new URL(this.opts.url!);
+      url.searchParams.set('lang', languages.join(','));
+      // The sidecar can drop a connection when it is busy (it restarts when memory runs out): try again twice before giving up.
+      let res: Response | undefined;
+      for (let attempt = 0; ; attempt++) {
+        try { res = await (this.opts.fetch ?? fetch)(url, { method: 'POST', body: pre.bytes, headers: { 'content-type': 'image/png' }, signal: AbortSignal.timeout(this.opts.timeoutMs ?? 300_000) }); break; }
+        catch (e) { if (attempt >= 2) throw e; await new Promise((r) => setTimeout(r, 3000 * (attempt + 1))); }
+      }
+      const body = (await res.json()) as SidecarResponse & { error?: string };
+      timings.ocrMs += performance.now() - tOcr;
+      if (!res.ok) throw new Error(`OCR sidecar ${this.opts.engine}: ${body.error ?? `HTTP ${res.status}`}`);
+      return body;
+    };
     const tPre = performance.now();
-    const pre = this.opts.preprocess === false ? await asIs(image) : await preprocessImage(image, this.opts.preprocess ?? {});
+    const cleaned = this.opts.preprocess === false ? await asIs(image) : await preprocessImage(image, this.opts.preprocess ?? {});
     timings.cleanupMs += performance.now() - tPre;
-    const tOcr = performance.now();
-    const url = new URL(this.opts.url);
-    url.searchParams.set('lang', languages.join(','));
-    const res = await (this.opts.fetch ?? fetch)(url, {
-      method: 'POST',
-      body: pre.bytes,
-      headers: { 'content-type': 'image/png' },
-      signal: AbortSignal.timeout(this.opts.timeoutMs ?? 300_000),
-    });
-    const body = (await res.json()) as SidecarResponse & { error?: string };
-    timings.ocrMs += performance.now() - tOcr;
-    if (!res.ok) throw new Error(`OCR sidecar ${this.opts.engine}: ${body.error ?? `HTTP ${res.status}`}`);
+    let pre = cleaned;
+    let body = await call(cleaned);
+    let chose: Recording['chose'];
+    if (this.opts.preprocess !== false && this.opts.bestOf !== false) {
+      const raw = await asIs(image);
+      const rawBody = await call(raw);
+      const c = meanConfidence(body), r = meanConfidence(rawBody);
+      chose = { path: c > r ? 'cleaned' : 'raw', cleaned: round3(c), raw: round3(r) };
+      if (chose.path === 'raw') { pre = raw; body = rawBody; }
+      if (process.env.OCR_PATH_LOG) fs.appendFileSync(process.env.OCR_PATH_LOG, `${JSON.stringify({ key, ...chose, steps: cleaned.steps })}\n`);
+    }
     const { bytes: _bytes, ...geometry } = pre;
-    const rec: Recording = { engine: this.opts.engine, preprocess: geometry, response: body };
+    const rec: Recording = { ...(chose ? { chose } : {}), engine: this.opts.engine, preprocess: geometry, response: body };
     if (this.opts.mode === 'record') fs.writeFileSync(file, JSON.stringify(rec, null, 1));
     return rec;
   }
+}
+
+const round3 = (n: number) => Math.round(n * 1000) / 1000;
+/** Mean confidence of the words read, each line counted by its number of words. A page with no words scores 0. */
+export function meanConfidence(r: Pick<SidecarResponse, 'lines'>): number {
+  let sum = 0, n = 0;
+  for (const l of r.lines) { const w = l.text.trim().split(/\s+/).filter(Boolean).length; sum += l.conf * w; n += w; }
+  return n ? sum / n : 0;
 }
 
 /** No clean-up at all: the picture as it arrived (decoded to PNG so the engine can take it). For measuring only. */

@@ -1,7 +1,7 @@
 import { Worker } from 'bullmq';
 import { loadEnv } from '@marsa/db/env';
 import { createDeps, handleJob, markExtractionFailed, purgeDeletedDueEverywhere, requeueWaitingDocuments, type Job } from '@marsa/module-consistency';
-import { BullJobQueue, jsonReaderFromEnv, quoteReaderFromEnv, QUEUE_NAMES, redisConnection, sorterReaderFromEnv } from '@marsa/platform';
+import { BullJobQueue, jsonReaderFromEnv, quoteReaderFromEnv, QUEUE_NAMES, redisConnection, sorterReaderFromEnv, providerInfo } from '@marsa/platform';
 import { inbox } from '@marsa/module-workflow';
 import { googleConfig, mailKey, microsoftConfig, syncAllMailboxes } from '@marsa/mail';
 import { startTelegramPolling } from './telegram-poll.ts';
@@ -62,6 +62,7 @@ const mailEvery = Number(process.env.MAIL_SYNC_SECONDS ?? 120) * 1000;
 const salesReader = jsonReaderFromEnv();
 const quoteReader = quoteReaderFromEnv();
 // A model also sorts each mail (shadow mode by default: logged beside the rules, changes nothing). LLM_MODE=live + a key, else nothing is logged.
+try { const p = providerInfo(); console.log(`model provider: ${p.provider}${p.provider === 'vertex' ? ` (${p.endpoint}, project ${p.projectId})` : ''}`); } catch (e) { console.error(`model provider misconfigured: ${(e as Error).message}`); process.exit(1); }
 const sorterReader = sorterReaderFromEnv();
 const mailSorter = sorterReader ? inbox.readerSorter(sorterReader) : null;
 const hooks = mailHooks(deps, salesReader, console.log, quoteReader, mailSorter);

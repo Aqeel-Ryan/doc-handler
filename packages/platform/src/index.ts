@@ -23,3 +23,4 @@ export { CassetteJsonReader, SORTER_CASSETTE_DIR, sorterReaderFromEnv, type Json
 export { ClaudeJsonReader, jsonReaderFromEnv, quoteReaderFromEnv, type JsonReaderPort, type JsonTask } from './llm/claude-json.ts';
 export { attachmentsToText, layoutToText, type AttachmentLike } from './ocr/attachment-text.ts';
 export * from './data-sync.ts';
+export { anthropicClient, hasCredentials, mapModelInUrl, modelMap, providerInfo, providerName, ProviderConfigError, vertexBaseURL, type LlmProviderName, type ProviderInfo } from './llm/vertex.ts';

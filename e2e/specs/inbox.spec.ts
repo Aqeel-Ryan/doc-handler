@@ -204,3 +204,49 @@ test('a booking with gaps: the questions, a drafted email for the client, "I sen
   await page.goto('/bookings?tab=waiting_client');
   await expect(page.locator(`[data-booking-id="${url.split('/').pop()}"]`)).toBeVisible();
 });
+
+test('import clients: choose a file, check the columns, read the report, save; the same file again adds nothing', async ({ page }, info) => {
+  const l = lang(info);
+  const csv = `Company,CR,Email\nImport ${l} Alpha Trading,I-${l}-1,a@alpha-${l}.example\nImport ${l} Beta Trading,I-${l}-2,\n,I-${l}-3,\n`;
+  const file = { name: 'clients.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) };
+  await page.goto('/clients/import');
+  await expectDirection(page, l);
+  await page.getByTestId('import-file').setInputFiles(file);
+  await page.getByTestId('import-check').click();
+  await expect(page.getByTestId('mapping')).toBeVisible();
+  await expect(page.locator('select[name=map-name]')).toHaveValue('0'); // guessed from the header
+  await expect(page.locator('select[name=map-cr_no]')).toHaveValue('1');
+  await page.getByTestId('import-validate').click();
+  await expect(page.getByTestId('report-summary')).toContainText('3');
+  await expect(page.locator('tr[data-status=skip]')).toHaveCount(1); // the row with no name
+  await page.screenshot({ path: `e2e/.results/import-${l}.png`, fullPage: true });
+  await page.getByTestId('import-commit').click();
+  await expect(page.getByTestId('import-done')).toBeVisible();
+  await page.goto('/clients');
+  await expect(page.getByTestId('client-row').filter({ hasText: `Import ${l} Alpha Trading` })).toHaveCount(1);
+  // The same file again: the report says every row is skipped, so there is nothing to save.
+  await page.goto('/clients/import');
+  await page.getByTestId('import-file').setInputFiles(file);
+  await page.getByTestId('import-check').click();
+  await page.getByTestId('import-validate').click();
+  await expect(page.locator('tr[data-status=skip]')).toHaveCount(3);
+  await expect(page.getByTestId('import-commit')).toHaveCount(0);
+});
+
+test('duplicates: the pair with the same CR number is listed first, a person confirms the merge, it is logged, and undo puts it back', async ({ page }, info) => {
+  const l = lang(info);
+  await page.goto('/clients/duplicates');
+  await expectDirection(page, l);
+  const pair = page.locator('[data-testid=dup-pair]').filter({ hasText: `Dup ${l} Trading Alpha` }).filter({ hasText: `Dup ${l} Trading Omega` });
+  await expect(pair).toHaveAttribute('data-kind', 'number');
+  expect(await page.locator('[data-testid=dup-pair]').first().getAttribute('data-kind')).toBe('number');
+  await pair.getByTestId('merge').click();
+  await expect(pair.getByTestId('confirm-merge')).toBeVisible(); // nothing happened yet: it asks first
+  await pair.getByTestId('confirm-merge').click();
+  await expect(page.locator('[data-testid=dup-pair]').filter({ hasText: `Dup ${l} Trading Alpha` }).filter({ hasText: `Dup ${l} Trading Omega` })).toHaveCount(0);
+  const log = page.getByTestId('merge-log').locator('li').filter({ hasText: `Dup ${l} Trading` });
+  await expect(log).toHaveCount(1);
+  await page.screenshot({ path: `e2e/.results/merge-${l}.png`, fullPage: true });
+  await log.getByTestId('undo-merge').click();
+  await expect(page.locator('[data-testid=dup-pair]').filter({ hasText: `Dup ${l} Trading Alpha` }).filter({ hasText: `Dup ${l} Trading Omega` })).toHaveCount(1);
+});

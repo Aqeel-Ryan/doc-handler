@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { GenerateRequest, LayoutDoc, LlmProvider, LlmResult, LlmStructuredOutput, VisionImage, VisionReadOutput, VisionReader } from '@marsa/kernel';
+import type { GenerateRequest, LayoutDoc, LlmProvider, LlmResult, LlmStructuredOutput, StructureSpec, VisionImage, VisionReadOutput, VisionReader } from '@marsa/kernel';
 import { renderLayoutForModel } from '../ocr/pdf-text-layer.ts';
 import { CLASSIFY_PROMPT_VERSION, PROMPT_VERSION } from './claude.ts';
 import { VISION_PROMPT_VERSION } from './claude-vision.ts';
@@ -62,6 +62,17 @@ export class CassetteLlmProvider implements LlmProvider {
   async structure(layout: LayoutDoc, docType: string, schemaVersion: string): Promise<LlmResult<LlmStructuredOutput>> {
     const key = CassetteLlmProvider.key(['structure', `model:${this.models.extract}`, docType, schemaVersion, PROMPT_VERSION, renderLayoutForModel(layout)]);
     return this.through(key, `structure ${docType}`, () => this.need().structure(layout, docType, schemaVersion));
+  }
+
+  /** Extraction v2 (the document catalogue's own schema). The key covers the schema and the guide, so a new field changes it and the recording misses. */
+  async structureV2(layout: LayoutDoc, docType: string, schemaVersion: string, spec: StructureSpec): Promise<LlmResult<LlmStructuredOutput>> {
+    const shape = createHash('sha256').update(JSON.stringify([spec.schema, spec.guide])).digest('hex');
+    const key = CassetteLlmProvider.key(['structureV2', `model:${this.models.extract}`, docType, schemaVersion, PROMPT_VERSION, shape, renderLayoutForModel(layout)]);
+    return this.through(key, `structure ${docType}`, () => {
+      const inner = this.need();
+      if (!inner.structureV2) throw new Error(`provider ${inner.id} cannot do extraction v2`);
+      return inner.structureV2(layout, docType, schemaVersion, spec);
+    });
   }
 
   async classify(layout: LayoutDoc, allowed: readonly string[]) {

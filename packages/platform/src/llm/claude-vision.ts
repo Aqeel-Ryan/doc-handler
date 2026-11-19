@@ -1,4 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk';
+import { anthropicClient } from './vertex.ts';
 import {
   DOC_TYPE_LABEL, FIELD_CATALOGUE, type DocType, type FieldDef, type LlmCallMeta, type LlmResult, type VisionImage,
   type VisionReadOutput, type VisionReader,
@@ -29,7 +30,7 @@ export class ClaudeVisionReader implements VisionReader {
   private readonly client: Anthropic;
 
   constructor(private readonly opts: ClaudeVisionOptions) {
-    this.client = opts.client ?? new Anthropic();
+    this.client = opts.client ?? anthropicClient();
   }
 
   async read(images: VisionImage[], docType: string, paths: readonly string[]): Promise<LlmResult<VisionReadOutput>> {

@@ -91,7 +91,7 @@ export async function createClient(tx: Tx, actor: string, c: { name: string; cr_
 export async function learnContact(tx: Tx, clientId: string, email: string | null | undefined): Promise<void> {
   if (!email) return;
   const dom = domainOf(email);
-  await tx.query(`UPDATE client SET emails = (SELECT array_agg(DISTINCT x) FROM unnest(emails || $2::text[]) x), domains = (SELECT array_agg(DISTINCT x) FROM unnest(domains || $3::text[]) x) WHERE id = $1`, [clientId, [email.toLowerCase()], dom ? [dom] : []]);
+  await tx.query(`UPDATE client SET emails = COALESCE((SELECT array_agg(DISTINCT x) FROM unnest(emails || $2::text[]) x), '{}'), domains = COALESCE((SELECT array_agg(DISTINCT x) FROM unnest(domains || $3::text[]) x), '{}') WHERE id = $1`, [clientId, [email.toLowerCase()], dom ? [dom] : []]);
 }
 
 /** Pairs that look like the same client, for the admin's merge screen: same CR or tax number, or names that match closely. */
@@ -108,21 +108,90 @@ export async function duplicateCandidates(tx: Tx): Promise<Array<{ a: ClientRow;
   return out;
 }
 
-/** Merge `loser` into `winner`: bookings, aliases and contacts move over; the loser keeps its row (pointing at the winner) so nothing is lost or dangling. */
-export async function mergeClients(tx: Tx, actor: string, winnerId: string, loserId: string): Promise<void> {
+export interface MergeSnapshot {
+  loser: { name: string; name_key: string; cr_no: string | null; tax_no: string | null; domains: string[]; emails: string[]; alias_keys: string[] };
+  winner_before: { cr_no: string | null; tax_no: string | null; domains: string[]; emails: string[] };
+  aliases_added: string[];
+  bookings: string[];
+  consignee_bookings: string[];
+}
+
+/**
+ * Merge `loser` into `winner`: bookings, aliases and contacts move over; the loser keeps its row (pointing at the winner) so nothing is lost or dangling.
+ * What it changed is written to client_merge, so the merge can be undone (undoMerge) as long as it has not been undone already.
+ */
+export async function mergeClients(tx: Tx, actor: string, winnerId: string, loserId: string): Promise<string> {
   if (winnerId === loserId) throw new WorkflowError('invalid', 'Choose two different clients.');
   const rows = (await tx.query(`SELECT id, name, cr_no, tax_no, domains, emails, name_key FROM client WHERE id = ANY($1) AND merged_into IS NULL FOR UPDATE`, [[winnerId, loserId]])).rows;
   const w = rows.find((r) => r.id === winnerId), l = rows.find((r) => r.id === loserId);
   if (!w || !l) throw new WorkflowError('not_found', 'Both clients must exist and not be merged already.');
+  const loserAliases = (await tx.query(`SELECT alias_key FROM client_alias WHERE client_id = $1`, [loserId])).rows.map((r) => r.alias_key as string);
+  const winnerAliases = new Set((await tx.query(`SELECT alias_key FROM client_alias WHERE client_id = $1`, [winnerId])).rows.map((r) => r.alias_key as string));
+  const added = [...new Set([l.name_key as string, ...loserAliases])].filter((k) => !winnerAliases.has(k) && k !== w.name_key);
+  const bookings = (await tx.query(`SELECT id FROM booking WHERE client_id = $1`, [loserId])).rows.map((r) => r.id as string);
+  const consignee = (await tx.query(`SELECT id FROM booking WHERE consignee_client_id = $1`, [loserId])).rows.map((r) => r.id as string);
+  const snapshot: MergeSnapshot = {
+    loser: { name: l.name, name_key: l.name_key, cr_no: l.cr_no, tax_no: l.tax_no, domains: l.domains, emails: l.emails, alias_keys: loserAliases },
+    winner_before: { cr_no: w.cr_no, tax_no: w.tax_no, domains: w.domains, emails: w.emails }, aliases_added: added, bookings, consignee_bookings: consignee,
+  };
   // The loser's numbers go on the winner only where it has none (the unique indexes would refuse a second owner).
   await tx.query(`UPDATE client SET cr_no = NULL, tax_no = NULL, merged_into = $2 WHERE id = $1`, [loserId, winnerId]);
   await tx.query(
-    `UPDATE client SET cr_no = COALESCE(cr_no, $2), tax_no = COALESCE(tax_no, $3), domains = (SELECT array_agg(DISTINCT x) FROM unnest(domains || $4::text[]) x), emails = (SELECT array_agg(DISTINCT x) FROM unnest(emails || $5::text[]) x) WHERE id = $1`,
+    `UPDATE client SET cr_no = COALESCE(cr_no, $2), tax_no = COALESCE(tax_no, $3), domains = COALESCE((SELECT array_agg(DISTINCT x) FROM unnest(domains || $4::text[]) x), '{}'), emails = COALESCE((SELECT array_agg(DISTINCT x) FROM unnest(emails || $5::text[]) x), '{}') WHERE id = $1`,
     [winnerId, l.cr_no, l.tax_no, l.domains, l.emails]);
   await tx.query(`INSERT INTO client_alias (tenant_id, client_id, alias, alias_key) VALUES (app_current_tenant(), $1, $2, $3) ON CONFLICT DO NOTHING`, [winnerId, l.name, l.name_key]);
   await tx.query(`INSERT INTO client_alias (tenant_id, client_id, alias, alias_key) SELECT tenant_id, $1, alias, alias_key FROM client_alias WHERE client_id = $2 ON CONFLICT DO NOTHING`, [winnerId, loserId]);
   await tx.query(`DELETE FROM client_alias WHERE client_id = $1`, [loserId]);
   await tx.query(`UPDATE booking SET client_id = $1 WHERE client_id = $2`, [winnerId, loserId]);
   await tx.query(`UPDATE booking SET consignee_client_id = $1 WHERE consignee_client_id = $2`, [winnerId, loserId]);
-  await audit(tx, { actor, action: 'client.merged', entity: 'client', entityId: winnerId, data: { loser: loserId, loser_name: l.name } });
+  const id = (await tx.query(`INSERT INTO client_merge (tenant_id, winner_id, loser_id, snapshot, merged_by) VALUES (app_current_tenant(), $1, $2, $3, $4) RETURNING id`, [winnerId, loserId, JSON.stringify(snapshot), actor])).rows[0].id as string;
+  await audit(tx, { actor, action: 'client.merged', entity: 'client', entityId: winnerId, data: { merge_id: id, loser: loserId, loser_name: l.name, bookings: bookings.length } });
+  return id;
+}
+
+/** Puts a merge back as it was: the loser is its own client again, with its own details, aliases and bookings; the winner is as it was before. */
+export async function undoMerge(tx: Tx, actor: string, mergeId: string): Promise<void> {
+  const m = (await tx.query(`SELECT * FROM client_merge WHERE id = $1 FOR UPDATE`, [mergeId])).rows[0];
+  if (!m) throw new WorkflowError('not_found', 'Not found.');
+  if (m.undone_at) throw new WorkflowError('conflict', 'This merge was already undone.');
+  const snap = m.snapshot as MergeSnapshot;
+  const loser = (await tx.query(`SELECT merged_into FROM client WHERE id = $1 FOR UPDATE`, [m.loser_id])).rows[0];
+  if (!loser || loser.merged_into !== m.winner_id) throw new WorkflowError('conflict', 'This client was merged again since: undo that merge first.');
+  await tx.query(`UPDATE client SET cr_no = $2, tax_no = $3, domains = $4, emails = $5 WHERE id = $1`, [m.winner_id, snap.winner_before.cr_no, snap.winner_before.tax_no, snap.winner_before.domains, snap.winner_before.emails]);
+  await tx.query(`UPDATE client SET merged_into = NULL, cr_no = $2, tax_no = $3, domains = $4, emails = $5 WHERE id = $1`, [m.loser_id, snap.loser.cr_no, snap.loser.tax_no, snap.loser.domains, snap.loser.emails]);
+  const names = new Map<string, string>(); // alias_key -> alias text, from what the winner holds now
+  for (const r of (await tx.query(`SELECT alias, alias_key FROM client_alias WHERE client_id = $1`, [m.winner_id])).rows) names.set(r.alias_key, r.alias);
+  await tx.query(`DELETE FROM client_alias WHERE client_id = $1 AND alias_key = ANY($2)`, [m.winner_id, snap.aliases_added]);
+  for (const k of snap.loser.alias_keys) await tx.query(`INSERT INTO client_alias (tenant_id, client_id, alias, alias_key) VALUES (app_current_tenant(), $1, $2, $3) ON CONFLICT DO NOTHING`, [m.loser_id, names.get(k) ?? k, k]);
+  if (snap.bookings.length) await tx.query(`UPDATE booking SET client_id = $1 WHERE id = ANY($2) AND client_id = $3`, [m.loser_id, snap.bookings, m.winner_id]);
+  if (snap.consignee_bookings.length) await tx.query(`UPDATE booking SET consignee_client_id = $1 WHERE id = ANY($2) AND consignee_client_id = $3`, [m.loser_id, snap.consignee_bookings, m.winner_id]);
+  await tx.query(`UPDATE client_merge SET undone_by = $2, undone_at = now() WHERE id = $1`, [mergeId, actor]);
+  await audit(tx, { actor, action: 'client.merge_undone', entity: 'client', entityId: m.winner_id, data: { merge_id: mergeId, loser: m.loser_id } });
+}
+
+export async function mergeLog(tx: Tx, limit = 50) {
+  return (await tx.query(
+    `SELECT m.id, m.merged_at, m.merged_by, m.undone_at, m.undone_by, w.name AS winner_name, l.name AS loser_name, m.winner_id, m.loser_id,
+            jsonb_array_length(m.snapshot->'bookings') AS bookings, (m.undone_at IS NULL AND COALESCE(l.merged_into = m.winner_id, false)) AS can_undo
+     FROM client_merge m JOIN client w ON w.id = m.winner_id JOIN client l ON l.id = m.loser_id ORDER BY m.merged_at DESC LIMIT $1`, [limit])).rows;
+}
+
+export interface DuplicateGroup { kind: 'number' | 'name'; a: ClientRow; b: ClientRow; reasons: string[] }
+/**
+ * What the merge screen shows. FIRST pairs that share a CR or tax number once spaces, dashes and case are ignored ("12345-67" and "1234567"): that is the
+ * same company on paper. THEN pairs whose names look alike or that share a mail domain, as candidates only: a person decides each one.
+ */
+export async function duplicateGroups(tx: Tx): Promise<DuplicateGroup[]> {
+  const all = (await tx.query(`SELECT id, name, name_key, cr_no, tax_no, domains, emails FROM client WHERE merged_into IS NULL ORDER BY name`)).rows as Array<ClientRow & { name_key: string }>;
+  const row = (c: ClientRow & { name_key: string }): ClientRow => ({ id: c.id, name: c.name, cr_no: c.cr_no, tax_no: c.tax_no, domains: c.domains, emails: c.emails });
+  const out: DuplicateGroup[] = [];
+  const seen = new Set<string>();
+  for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
+    const a = all[i]!, b = all[j]!, reasons: string[] = [];
+    if (squash(a.cr_no) && squash(a.cr_no) === squash(b.cr_no)) reasons.push(`same CR number (${a.cr_no} and ${b.cr_no})`);
+    if (squash(a.tax_no) && squash(a.tax_no) === squash(b.tax_no)) reasons.push(`same tax number (${a.tax_no} and ${b.tax_no})`);
+    if (reasons.length) { out.push({ kind: 'number', a: row(a), b: row(b), reasons }); seen.add(`${a.id}|${b.id}`); }
+  }
+  for (const d of await duplicateCandidates(tx)) if (!seen.has(`${d.a.id}|${d.b.id}`) && !seen.has(`${d.b.id}|${d.a.id}`)) out.push({ kind: 'name', a: d.a, b: d.b, reasons: d.reasons });
+  return out;
 }

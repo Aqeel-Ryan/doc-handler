@@ -18,6 +18,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
         <h1>{d.bk_title}</h1>
         <p>{d.bk_intro}</p>
         <BookingActions mode="new" label={d.bk_new} />
+        <Link className="button" data-testid="clients-link" href="/clients">{d.cl_title}</Link>
       </div>
       <div className="actions" role="tablist" aria-label={d.bk_title} style={{ marginBlockEnd: 16 }}>
         {TABS.map((k) => <Link key={k} role="tab" aria-selected={tab === k} data-testid={`tab-${k}`} className={`button ${tab === k ? 'primary' : ''}`} href={`/bookings?tab=${k}`}>{label[k]} ({counts[k]})</Link>)}

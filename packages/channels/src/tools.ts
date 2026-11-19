@@ -1,8 +1,9 @@
 import { z } from 'zod';
 import { can, DEPARTMENT_INFO, mayDoFileWork, type Principal } from '@marsa/access';
-import { viewer, withTenant, type Db } from '@marsa/db';
+import { viewer, withoutViewer, withTenant, type Db } from '@marsa/db';
+import { dbEntitlements } from '@marsa/kernel';
 import { queries, type Deps } from '@marsa/module-consistency';
-import { getJob, listJobs, queueCounts } from '@marsa/module-workflow';
+import { bookings, getJob, listJobs, queueCounts } from '@marsa/module-workflow';
 import { unlinkChannel, type LinkedPerson } from './identity.ts';
 import type { Out } from './types.ts';
 
@@ -13,7 +14,7 @@ import type { Out } from './types.ts';
  * arguments and runs a prepared query. There is no free-form assistant: anything that is not one of these tools gets the same short refusal
  * (also what Meta's WhatsApp Business policy asks of a business bot). The only thing a tool changes is the person's own link (unlink).
  */
-export const TOOL_NAMES = ['help', 'list_shipments', 'get_shipment_status', 'get_shipment_summary', 'list_pending_docs', 'list_my_jobs', 'list_to_confirm', 'open_link', 'confirm_values_link', 'unlink'] as const;
+export const TOOL_NAMES = ['help', 'list_shipments', 'get_shipment_status', 'get_shipment_summary', 'list_pending_docs', 'list_my_jobs', 'list_to_confirm', 'open_link', 'confirm_values_link', 'start_booking', 'unlink'] as const;
 export type ToolName = (typeof TOOL_NAMES)[number];
 export type ToolCall = { tool: ToolName; args: Record<string, string> } | { tool: 'unknown'; args: Record<string, never> };
 
@@ -29,6 +30,7 @@ export const ARG_SCHEMAS: Record<ToolName, z.ZodTypeAny> = {
   list_to_confirm: z.object({}).strict(),
   open_link: z.object({ target: z.enum(['shipment', 'job']), id: uuid }).strict(),
   confirm_values_link: z.object({ id: uuid }).strict(),
+  start_booking: z.object({ text: z.string().trim().min(10).max(4000) }).strict(),
   unlink: z.object({}).strict(),
 };
 
@@ -42,6 +44,7 @@ export const TOOL_DESCRIPTIONS: Record<ToolName, string> = {
   list_to_confirm: 'documents with values waiting for the person to confirm',
   open_link: 'a link to open a shipment or job on the web (args: target, id)',
   confirm_values_link: 'a link to confirm values for a shipment on the web (args: id)',
+  start_booking: 'start a booking from the text of a booking request the person pasted (args: text); it only makes a draft booking',
   unlink: "disconnect this chat from the person's account",
 };
 
@@ -73,6 +76,9 @@ export function chooseFromButton(id: string): ToolCall {
 
 /** The default chooser: plain rules over the person's words. Pure; no database, no network, no model. */
 export function chooseFromText(raw: string): ToolCall {
+  // "book ..." / "/booking ..." / "حجز ...": the rest of the message is the booking request, as long as a mail (the cap below is for short commands).
+  const b = /^\/?(?:book|booking|حجز)(?:@\w+)?[\s:]+([\s\S]{10,4000})$/i.exec(raw.trim());
+  if (b) return { tool: 'start_booking', args: { text: b[1]!.trim() } };
   const text = raw.trim().replace(/\s+/g, ' ');
   if (!text || text.length > 200) return UNKNOWN;
   if (CARD_NUMBERS[text]) return CARD_NUMBERS[text]!;
@@ -162,6 +168,7 @@ export async function runTool(deps: Deps, person: LinkedPerson, call: ToolCall):
       case 'list_pending_docs': return pendingDocs(deps, person, principal, args.ref!);
       case 'open_link': return openLink(deps, person, principal, args.target as 'shipment' | 'job', args.id!);
       case 'confirm_values_link': return valuesLink(deps, person, principal, args.id!);
+      case 'start_booking': return startBooking(deps, person, principal, args.text!);
       default: return [OUT_OF_SCOPE];
     }
   });
@@ -282,4 +289,25 @@ async function openLink(deps: Deps, person: LinkedPerson, principal: Principal, 
 async function valuesLink(deps: Deps, person: LinkedPerson, principal: Principal, id: string): Promise<Out[]> {
   const s = can(principal, 'finding.resolve') && mayDoFileWork(principal) ? await queries.shipmentById(deps.db, person.tenantId, id) : null;
   return s ? [{ kind: 'link', text: `${s.reference} · Confirm its values on the web, where you can see each document.`, label: 'Confirm values', url: `${webBase()}/review?shipment=${id}` }] : [gone];
+}
+
+/**
+ * "book 2x40HC from Busan to Hamad ..." in a chat: the same booking pipeline as the web (a booking and its file, the parties and cargo read from the text, the
+ * client matched, what is missing listed). It makes a DRAFT booking and says so. It never books: pushing needs the booking.push permission and a person pressing
+ * Book on the web (the ApprovalGate), and nothing is sent to the client from here. Documents the person sends next, with the booking reference, are filed on its file.
+ */
+async function startBooking(deps: Deps, person: LinkedPerson, principal: Principal, text: string): Promise<Out[]> {
+  if (!can(principal, 'shipment.create')) return [refused];
+  const on = await withTenant(deps.db, person.tenantId, (tx) => dbEntitlements(tx, deps.now).has('bookings'));
+  if (!on) return [{ kind: 'text', text: 'Bookings are not part of your plan.' }];
+  const now = deps.now();
+  const b = await withoutViewer(() => withTenant(deps.db, person.tenantId, (tx) => bookings.createFromMail(tx, { label: `user:${person.userId}`, userId: person.userId, role: person.role },
+    { text: { messageId: null, from: null, to: [], subject: text.split('\n')[0]!.slice(0, 120), body: text, date: now, inReplyTo: [], references: [] }, reader: null, now })));
+  const route = [b.origin_port ?? b.origin_country, b.destination_port ?? b.destination_country].filter(Boolean).join(' → ');
+  const cargo = [b.mode, b.container_count && b.container_type ? `${b.container_count} x ${b.container_type}` : null, b.weight_kg ? `${b.weight_kg} kg` : null, b.commodity].filter(Boolean).join(', ');
+  const need = b.missing.length ? `Still needed:\n${b.missing.slice(0, 8).map((m) => `• ${m.label}`).join('\n')}` : 'Everything needed is there.';
+  return [
+    { kind: 'text', text: `${b.reference} · draft booking started. ${[route, cargo].filter(Boolean).join(' · ') || 'I could not read the route or cargo.'}\n${need}\nNothing was sent and nothing is booked. Send documents with the reference ${b.reference} to file them on it.` },
+    { kind: 'link', text: 'Check it, choose the client and book it on the web.', label: 'Open booking', url: `${webBase()}/bookings/${b.id}` },
+  ];
 }

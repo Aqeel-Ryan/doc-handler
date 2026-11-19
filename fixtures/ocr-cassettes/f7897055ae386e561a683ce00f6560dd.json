@@ -1,0 +1,248 @@
+{
+ "chose": {
+  "path": "cleaned",
+  "cleaned": 0.895,
+  "raw": 0.889
+ },
+ "engine": "paddle-server",
+ "preprocess": {
+  "width": 1130,
+  "height": 1600,
+  "oriented": {
+   "width": 520,
+   "height": 736
+  },
+  "scaled": {
+   "width": 1130,
+   "height": 1600
+  },
+  "deskewDegrees": 0,
+  "steps": [
+   "exif-orient",
+   "grayscale",
+   "normalise",
+   "upscale 2.17",
+   "flatten"
+  ]
+ },
+ "response": {
+  "engine": "paddle-server",
+  "engine_version": "3.7.0",
+  "width": 1130,
+  "height": 1600,
+  "rotated": 0,
+  "ms": 7008,
+  "lines": [
+   {
+    "text": "HEALTH CERTIFICATE",
+    "bbox": [
+     48,
+     48,
+     380,
+     89
+    ],
+    "conf": 0.977
+   },
+   {
+    "text": "Certincate No",
+    "bbox": [
+     48,
+     140,
+     175,
+     172
+    ],
+    "conf": 0.781
+   },
+   {
+    "text": "HLT-SYN-106",
+    "bbox": [
+     383,
+     135,
+     535,
+     172
+    ],
+    "conf": 0.971
+   },
+   {
+    "text": "Date",
+    "bbox": [
+     48,
+     190,
+     102,
+     222
+    ],
+    "conf": 0.946
+   },
+   {
+    "text": "10-5ep-2025",
+    "bbox": [
+     383,
+     189,
+     531,
+     221
+    ],
+    "conf": 0.918
+   },
+   {
+    "text": "Exporter.",
+    "bbox": [
+     49,
+     241,
+     137,
+     270
+    ],
+    "conf": 0.824
+   },
+   {
+    "text": "NOVAGEAR TRADING COLTD",
+    "bbox": [
+     383,
+     241,
+     696,
+     268
+    ],
+    "conf": 0.952
+   },
+   {
+    "text": "Consgnee",
+    "bbox": [
+     48,
+     291,
+     153,
+     319
+    ],
+    "conf": 0.715
+   },
+   {
+    "text": "QATAR SAMPLE IMPORTS WLL",
+    "bbox": [
+     386,
+     287,
+     708,
+     317
+    ],
+    "conf": 0.941
+   },
+   {
+    "text": "Countryoforigin",
+    "bbox": [
+     49,
+     340,
+     206,
+     367
+    ],
+    "conf": 0.929
+   },
+   {
+    "text": "REPUBLIC OF KOREA",
+    "bbox": [
+     387,
+     338,
+     610,
+     367
+    ],
+    "conf": 0.925
+   },
+   {
+    "text": "Descnption",
+    "bbox": [
+     48,
+     387,
+     156,
+     418
+    ],
+    "conf": 0.829
+   },
+   {
+    "text": "FROZEN FISH FILLETS",
+    "bbox": [
+     385,
+     385,
+     619,
+     416
+    ],
+    "conf": 0.938
+   },
+   {
+    "text": "ssungauthoriny",
+    "bbox": [
+     50,
+     439,
+     202,
+     467
+    ],
+    "conf": 0.787
+   },
+   {
+    "text": "SAMPLE VETERINARY SERVICE",
+    "bbox": [
+     385,
+     435,
+     709,
+     466
+    ],
+    "conf": 0.95
+   },
+   {
+    "text": "Vald untlt",
+    "bbox": [
+     50,
+     487,
+     140,
+     516
+    ],
+    "conf": 0.677
+   },
+   {
+    "text": "10-0ct-2026",
+    "bbox": [
+     387,
+     486,
+     525,
+     514
+    ],
+    "conf": 0.888
+   },
+   {
+    "text": "Padlages",
+    "bbox": [
+     49,
+     536,
+     137,
+     567
+    ],
+    "conf": 0.859
+   },
+   {
+    "text": "50CARTONS",
+    "bbox": [
+     383,
+     533,
+     526,
+     566
+    ],
+    "conf": 0.939
+   },
+   {
+    "text": "Grossweight",
+    "bbox": [
+     47,
+     584,
+     173,
+     617
+    ],
+    "conf": 0.878
+   },
+   {
+    "text": "600KGS",
+    "bbox": [
+     379,
+     582,
+     488,
+     613
+    ],
+    "conf": 0.92
+   }
+  ]
+ }
+}

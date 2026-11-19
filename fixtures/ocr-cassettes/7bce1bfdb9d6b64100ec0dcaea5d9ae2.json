@@ -1,0 +1,368 @@
+{
+ "chose": {
+  "path": "cleaned",
+  "cleaned": 0.978,
+  "raw": 0.975
+ },
+ "engine": "paddle-server",
+ "preprocess": {
+  "width": 1444,
+  "height": 1897,
+  "oriented": {
+   "width": 1315,
+   "height": 1806
+  },
+  "scaled": {
+   "width": 1315,
+   "height": 1806
+  },
+  "deskewDegrees": 4.2,
+  "steps": [
+   "exif-orient",
+   "grayscale",
+   "normalise",
+   "flatten",
+   "deskew 4.2°"
+  ]
+ },
+ "response": {
+  "engine": "paddle-server",
+  "engine_version": "3.7.0",
+  "width": 1444,
+  "height": 1897,
+  "rotated": 0,
+  "ms": 8693,
+  "lines": [
+   {
+    "text": "SEA WAYBILL",
+    "bbox": [
+     253,
+     124,
+     454,
+     166
+    ],
+    "conf": 0.963
+   },
+   {
+    "text": "Waybill No",
+    "bbox": [
+     246,
+     225,
+     344,
+     258
+    ],
+    "conf": 0.933
+   },
+   {
+    "text": "SWB-SYN-3001",
+    "bbox": [
+     571,
+     224,
+     732,
+     256
+    ],
+    "conf": 1
+   },
+   {
+    "text": "Shipper",
+    "bbox": [
+     239,
+     277,
+     317,
+     316
+    ],
+    "conf": 0.936
+   },
+   {
+    "text": "NOVA GEAR TRADING CO LTD",
+    "bbox": [
+     570,
+     280,
+     867,
+     308
+    ],
+    "conf": 0.968
+   },
+   {
+    "text": "Consignee",
+    "bbox": [
+     238,
+     333,
+     335,
+     366
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "QATAR SAMPLE IMPORTS WLL",
+    "bbox": [
+     568,
+     333,
+     872,
+     362
+    ],
+    "conf": 0.977
+   },
+   {
+    "text": "Vessel",
+    "bbox": [
+     233,
+     388,
+     298,
+     420
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "MSC AURORA",
+    "bbox": [
+     564,
+     388,
+     707,
+     416
+    ],
+    "conf": 0.967
+   },
+   {
+    "text": "Voyage",
+    "bbox": [
+     226,
+     439,
+     305,
+     480
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "FA441W",
+    "bbox": [
+     559,
+     440,
+     652,
+     473
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "Port of loading",
+    "bbox": [
+     227,
+     495,
+     359,
+     528
+    ],
+    "conf": 0.979
+   },
+   {
+    "text": "BUSAN",
+    "bbox": [
+     557,
+     493,
+     641,
+     528
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "Port of discharge",
+    "bbox": [
+     222,
+     550,
+     373,
+     581
+    ],
+    "conf": 0.987
+   },
+   {
+    "text": "HAMAD PORT",
+    "bbox": [
+     557,
+     550,
+     703,
+     579
+    ],
+    "conf": 0.99
+   },
+   {
+    "text": "Packages",
+    "bbox": [
+     216,
+     601,
+     307,
+     640
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "50 CARTONS",
+    "bbox": [
+     555,
+     603,
+     691,
+     633
+    ],
+    "conf": 0.981
+   },
+   {
+    "text": "Gross weight",
+    "bbox": [
+     214,
+     658,
+     333,
+     690
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "600 KGS",
+    "bbox": [
+     551,
+     656,
+     651,
+     689
+    ],
+    "conf": 0.957
+   },
+   {
+    "text": "Description",
+    "bbox": [
+     211,
+     714,
+     316,
+     742
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "AUTO PARTS",
+    "bbox": [
+     547,
+     709,
+     688,
+     742
+    ],
+    "conf": 0.982
+   },
+   {
+    "text": "Issue date",
+    "bbox": [
+     207,
+     767,
+     303,
+     797
+    ],
+    "conf": 0.979
+   },
+   {
+    "text": "15-Sep-2026",
+    "bbox": [
+     545,
+     762,
+     686,
+     796
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "Container",
+    "bbox": [
+     200,
+     851,
+     286,
+     881
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "Seal",
+    "bbox": [
+     543,
+     850,
+     591,
+     883
+    ],
+    "conf": 0.993
+   },
+   {
+    "text": "Type",
+    "bbox": [
+     888,
+     851,
+     942,
+     887
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "MSKU1234565",
+    "bbox": [
+     197,
+     894,
+     346,
+     922
+    ],
+    "conf": 1
+   },
+   {
+    "text": "SL1001",
+    "bbox": [
+     542,
+     893,
+     625,
+     927
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "40HC",
+    "bbox": [
+     887,
+     890,
+     960,
+     931
+    ],
+    "conf": 0.936
+   },
+   {
+    "text": "TGHU3456780",
+    "bbox": [
+     194,
+     944,
+     350,
+     976
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "SL1002",
+    "bbox": [
+     540,
+     943,
+     627,
+     977
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "40HC",
+    "bbox": [
+     884,
+     939,
+     960,
+     982
+    ],
+    "conf": 0.963
+   },
+   {
+    "text": "Made-up document for software testing Not a real shipment",
+    "bbox": [
+     140,
+     1738,
+     602,
+     1758
+    ],
+    "conf": 0.965
+   }
+  ]
+ }
+}

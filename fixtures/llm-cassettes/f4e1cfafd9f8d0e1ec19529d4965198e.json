@@ -1,0 +1,255 @@
+{
+  "label": "structure sea_waybill",
+  "recordedAt": "2026-11-19T23:08:18.839Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.bl_no": {
+        "value": "SWB-SYN-3001",
+        "block_ids": [
+          "b3"
+        ],
+        "confidence": "likely"
+      },
+      "parties.shipper_name": {
+        "value": "NOVA GEAR TRADING CO LTD",
+        "block_ids": [
+          "b5"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": "QATAR SAMPLE IMPORTS WLL",
+        "block_ids": [
+          "b7"
+        ],
+        "confidence": "certain"
+      },
+      "routing.vessel": {
+        "value": "MSC AURORA",
+        "block_ids": [
+          "b9"
+        ],
+        "confidence": "certain"
+      },
+      "routing.voyage": {
+        "value": "FA441W",
+        "block_ids": [
+          "b11"
+        ],
+        "confidence": "certain"
+      },
+      "routing.pol": {
+        "value": "BUSAN",
+        "block_ids": [
+          "b13"
+        ],
+        "confidence": "certain"
+      },
+      "routing.pod": {
+        "value": "HAMAD PORT",
+        "block_ids": [
+          "b15"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "50 CARTONS",
+        "block_ids": [
+          "b17"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "600 KGS",
+        "block_ids": [
+          "b19"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.goods_description": {
+        "value": "AUTO PARTS",
+        "block_ids": [
+          "b21"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.containers": [
+        {
+          "number": {
+            "value": "MSKU1234565",
+            "block_ids": [
+              "b27"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": "SL1001",
+            "block_ids": [
+              "b28"
+            ],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": "40HC",
+            "block_ids": [
+              "b29"
+            ],
+            "confidence": "certain"
+          },
+          "packages": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "unsure"
+          },
+          "weight_kg": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "unsure"
+          },
+          "volume_cbm": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "unsure"
+          },
+          "goods_description": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "unsure"
+          },
+          "hs_code": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "unsure"
+          }
+        },
+        {
+          "number": {
+            "value": "TGHU3456780",
+            "block_ids": [
+              "b30"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": "SL1002",
+            "block_ids": [
+              "b31"
+            ],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": "40HC",
+            "block_ids": [
+              "b32"
+            ],
+            "confidence": "certain"
+          },
+          "packages": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "unsure"
+          },
+          "weight_kg": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "unsure"
+          },
+          "volume_cbm": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "unsure"
+          },
+          "goods_description": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "unsure"
+          },
+          "hs_code": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "unsure"
+          }
+        }
+      ],
+      "dates.issue_date": {
+        "value": "15-Sep-2026",
+        "block_ids": [
+          "b23"
+        ],
+        "confidence": "certain"
+      },
+      "parties.notify_name": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "unsure"
+      },
+      "routing.imo": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "unsure"
+      },
+      "routing.place_of_receipt": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "unsure"
+      },
+      "routing.place_of_delivery": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "unsure"
+      },
+      "routing.etd": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "unsure"
+      },
+      "routing.legs": [],
+      "cargo.package_type": {
+        "value": "CARTONS",
+        "block_ids": [
+          "b17"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.net_weight_kg": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "unsure"
+      },
+      "cargo.volume_cbm": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "unsure"
+      },
+      "cargo.hs_codes": [],
+      "routing.scac": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "unsure"
+      },
+      "refs.booking_no": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "unsure"
+      },
+      "other_details": [
+        {
+          "label": "Disclaimer",
+          "value": "Made-up document for software testing. Not a real shipment.",
+          "block_ids": [
+            "b33"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 7896,
+      "outputTokens": 1431
+    }
+  }
+}

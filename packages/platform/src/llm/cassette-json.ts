@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { hasCredentials } from './vertex.ts';
 import { ClaudeJsonReader, type JsonReaderPort, type JsonTask } from './claude-json.ts';
 
 /**
@@ -60,7 +61,7 @@ export function sorterReaderFromEnv(env: NodeJS.ProcessEnv = process.env, dir = 
   const mode = (env.LLM_MODE ?? 'cassette') as string;
   const model = env.LLM_SORT_MODEL ?? env.LLM_CLASSIFY_MODEL ?? 'claude-haiku-5-5';
   if (mode === 'cassette') return new CassetteJsonReader(null, dir, 'cassette', model);
-  if (!env.ANTHROPIC_API_KEY) return null;
+  if (!hasCredentials(env)) return null;
   const live = new ClaudeJsonReader({ model });
   return mode === 'record' ? new CassetteJsonReader(live, dir, 'record', model) : live;
 }

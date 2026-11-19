@@ -1,4 +1,5 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Post, Patch, Query, Req } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Post, Patch, Query, Req, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { z } from 'zod';
 import { withoutViewer, withTenant } from '@marsa/db';
 import { ApprovalError, ApprovalGate, pgApprovalStore } from '@marsa/kernel';
@@ -21,6 +22,7 @@ const Fields = z.object({
 }).partial().strict();
 const Choose = z.union([z.object({ client_id: z.string().uuid() }).strict(), z.object({ create: z.object({ name: z.string().min(2).max(200), cr_no: z.string().max(30).nullish(), tax_no: z.string().max(30).nullish(), domain: z.string().max(100).nullish() }).strict() }).strict()]);
 const Cancel = z.object({ reason: z.string().min(2).max(300) }).strict();
+const MappingZ = z.object({ name: z.number().int().min(0).max(39), cr_no: z.number().int().min(0).max(39), tax_no: z.number().int().min(0).max(39), email: z.number().int().min(0).max(39), domain: z.number().int().min(0).max(39), alias: z.number().int().min(0).max(39) }).partial().strict();
 const Merge = z.object({ winner_id: z.string().uuid(), loser_id: z.string().uuid() }).strict();
 const Settings = z.object({ adapter: z.enum(['native', 'file', 'rest', 'cargowise']), settings: z.object({ url: z.string().max(300), secret_env: z.string().max(60), header: z.string().max(60), template: z.string().max(20000), username_env: z.string().max(60), password_env: z.string().max(60), enterprise: z.string().max(60), server: z.string().max(60), company: z.string().max(60) }).partial().strict() }).strict();
 
@@ -78,17 +80,62 @@ export class BookingsController {
   clients(@Req() req: AuthedRequest, @Query('q') q?: string) {
     return this.run(req, async (tx) => (await tx.query(`SELECT id, name, cr_no, tax_no, domains FROM client WHERE merged_into IS NULL AND ($1::text IS NULL OR name ILIKE '%' || $1 || '%') ORDER BY name LIMIT 100`, [q?.slice(0, 100) ?? null])).rows);
   }
-  @Need('assignment.manage')
+  @Need('client.manage')
   @Get('clients/duplicates')
-  duplicates(@Req() req: AuthedRequest) { return this.run(req, (tx) => B.duplicateCandidates(tx)); }
-  @Need('assignment.manage')
+  async duplicates(@Req() req: AuthedRequest) {
+    return { groups: await this.run(req, (tx) => B.duplicateGroups(tx)), log: await this.run(req, (tx) => B.mergeLog(tx)) };
+  }
+  /** A person confirms each merge: the screen sends the pair it showed. Audited, and undoable. */
+  @Need('client.manage')
   @Post('clients/merge')
   @HttpCode(200)
   async merge(@Req() req: AuthedRequest, @Body() body: unknown) {
     const b = parse(Merge, body, messagesOnly);
     const a = this.actor(req);
-    await withoutViewer(() => this.run(req, (tx) => B.mergeClients(tx, a.label, b.winner_id, b.loser_id)));
+    return { merge_id: await withoutViewer(() => this.run(req, (tx) => B.mergeClients(tx, a.label, b.winner_id, b.loser_id))) };
+  }
+  @Need('client.manage')
+  @Post('clients/merge/:id/undo')
+  @HttpCode(200)
+  async undo(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    const a = this.actor(req);
+    await withoutViewer(() => this.run(req, (tx) => B.undoMerge(tx, a.label, id)));
     return { ok: true };
+  }
+
+  /** The import wizard, three calls with the same file (nothing is kept on the server between them): preview (columns and a guess), validate (the report), commit (save). */
+  private async table(file: { buffer: Buffer; originalname: string } | undefined) {
+    if (!file) throw new BadRequestException('Choose a file.');
+    return B.parseTable(new Uint8Array(file.buffer), file.originalname).catch((e) => workflowHttpError(e));
+  }
+  private mapping(raw: unknown) {
+    try { return parse(MappingZ, typeof raw === 'string' ? JSON.parse(raw) : raw, messagesOnly); } catch (e) { if (e instanceof BadRequestException) throw e; throw new BadRequestException('The column choices are not readable.'); }
+  }
+  @Need('client.manage')
+  @Post('clients/import/preview')
+  @HttpCode(200)
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 8 * 1024 * 1024 } }))
+  async importPreview(@UploadedFile() file: { buffer: Buffer; originalname: string } | undefined) {
+    const t = await this.table(file);
+    return { headers: t.headers, sample: t.rows.slice(0, 5), rows: t.rows.length, suggested: B.suggestMapping(t.headers), fields: B.IMPORT_FIELDS };
+  }
+  @Need('client.manage')
+  @Post('clients/import/validate')
+  @HttpCode(200)
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 8 * 1024 * 1024 } }))
+  async importValidate(@Req() req: AuthedRequest, @UploadedFile() file: { buffer: Buffer; originalname: string } | undefined, @Body('mapping') mapping: unknown) {
+    const t = await this.table(file);
+    return this.run(req, (tx) => B.validateImport(tx, t, this.mapping(mapping)));
+  }
+  @Need('client.manage')
+  @Post('clients/import/commit')
+  @HttpCode(200)
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 8 * 1024 * 1024 } }))
+  async importCommit(@Req() req: AuthedRequest, @UploadedFile() file: { buffer: Buffer; originalname: string } | undefined, @Body('mapping') mapping: unknown) {
+    const t = await this.table(file);
+    const a = this.actor(req);
+    const m = this.mapping(mapping);
+    return withoutViewer(() => this.run(req, (tx) => B.commitImport(tx, a.label, t, m, file!.originalname)));
   }
 
   @Need('shipment.view')

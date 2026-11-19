@@ -1,0 +1,234 @@
+{
+ "chose": {
+  "path": "raw",
+  "cleaned": 0.813,
+  "raw": 0.878
+ },
+ "engine": "paddle-server",
+ "preprocess": {
+  "width": 520,
+  "height": 736,
+  "oriented": {
+   "width": 520,
+   "height": 736
+  },
+  "scaled": {
+   "width": 520,
+   "height": 736
+  },
+  "deskewDegrees": 0,
+  "steps": [
+   "none"
+  ]
+ },
+ "response": {
+  "engine": "paddle-server",
+  "engine_version": "3.7.0",
+  "width": 520,
+  "height": 736,
+  "rotated": 0,
+  "ms": 2777,
+  "lines": [
+   {
+    "text": "VERIFIEDGROSSMASSDECLARATION",
+    "bbox": [
+     23,
+     24,
+     281,
+     38
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "Booking No",
+    "bbox": [
+     21,
+     64,
+     72,
+     78
+    ],
+    "conf": 0.946
+   },
+   {
+    "text": "BKG-SYN-77",
+    "bbox": [
+     177,
+     61,
+     241,
+     78
+    ],
+    "conf": 0.994
+   },
+   {
+    "text": "Shipper",
+    "bbox": [
+     21,
+     87,
+     57,
+     101
+    ],
+    "conf": 0.981
+   },
+   {
+    "text": "NOVA GEAR TRADINGCO LTD",
+    "bbox": [
+     177,
+     87,
+     319,
+     100
+    ],
+    "conf": 0.939
+   },
+   {
+    "text": "VGM",
+    "bbox": [
+     21,
+     109,
+     48,
+     124
+    ],
+    "conf": 0.977
+   },
+   {
+    "text": "4.620KGS",
+    "bbox": [
+     177,
+     111,
+     230,
+     122
+    ],
+    "conf": 0.944
+   },
+   {
+    "text": "Tare",
+    "bbox": [
+     22,
+     133,
+     44,
+     145
+    ],
+    "conf": 0.962
+   },
+   {
+    "text": "3.900KGS",
+    "bbox": [
+     177,
+     132,
+     231,
+     146
+    ],
+    "conf": 0.917
+   },
+   {
+    "text": "Method",
+    "bbox": [
+     21,
+     155,
+     57,
+     169
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "METHOD2",
+    "bbox": [
+     177,
+     156,
+     232,
+     167
+    ],
+    "conf": 0.98
+   },
+   {
+    "text": "Date",
+    "bbox": [
+     22,
+     179,
+     47,
+     191
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "14-5ep-2026",
+    "bbox": [
+     178,
+     177,
+     241,
+     191
+    ],
+    "conf": 0.962
+   },
+   {
+    "text": "Container",
+    "bbox": [
+     22,
+     214,
+     60,
+     225
+    ],
+    "conf": 0.978
+   },
+   {
+    "text": "Seal",
+    "bbox": [
+     254,
+     212,
+     278,
+     227
+    ],
+    "conf": 0.877
+   },
+   {
+    "text": "MSKU1234565",
+    "bbox": [
+     23,
+     232,
+     88,
+     243
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "SL1001",
+    "bbox": [
+     253,
+     229,
+     295,
+     246
+    ],
+    "conf": 0.966
+   },
+   {
+    "text": "TGHU3456780",
+    "bbox": [
+     23,
+     253,
+     91,
+     264
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "SL1002",
+    "bbox": [
+     256,
+     252,
+     296,
+     266
+    ],
+    "conf": 0.961
+   },
+   {
+    "text": "Mace-u docursent tur sotware testg Nut a real shimee",
+    "bbox": [
+     21,
+     695,
+     221,
+     709
+    ],
+    "conf": 0.661
+   }
+  ]
+ }
+}

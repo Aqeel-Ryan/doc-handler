@@ -55,6 +55,15 @@ async function main() {
       }
     }
   });
+  // A pair of clients per language that are the same company on paper: the CR number written two ways.
+  await tx(async (t) => {
+    for (const [lang, cr] of [['en', 'E2E-7001'], ['ar', 'E2E-7002']] as const) {
+      for (const [n, num] of [[1, cr], [2, cr.replace('-', ' ')]] as const) {
+        const name = `Dup ${lang} Trading ${n === 1 ? 'Alpha' : 'Omega'}`;
+        await t.query(`INSERT INTO client (tenant_id, name, name_key, cr_no, created_by) VALUES (app_current_tenant(), $1, lower($1), $2, 'e2e')`, [name, num]);
+      }
+    }
+  });
   fs.writeFileSync(path.join(root, 'e2e/.state.json'), JSON.stringify({ password: PASSWORD, tenantId, teamId, users: { owner, kim, lee, sam }, items, subjects: SUBJECTS }, null, 2));
   await db.end();
   console.log('e2e seeded');

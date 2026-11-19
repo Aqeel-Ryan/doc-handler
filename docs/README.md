@@ -27,7 +27,7 @@ MARSA reads every document on a sea-freight shipment, compares them against each
 | Adding real scans or phone photos to the test corpus (privacy rules, answer-key format, redaction checklist) | [[docs/guides/real-scan-intake\|real-scan-intake]] |
 | Working on OCR | [[services/ocr/README\|OCR sidecars]], [[docs/plans/OCR-BAKEOFF\|OCR-BAKEOFF]] |
 | Preparing for real customers | [[docs/reference/PRE-DEPLOY-CHECKLIST\|PRE-DEPLOY-CHECKLIST]] |
-| Seeing what is done and what is next in the parity build | [[docs/PROGRESS\|PROGRESS]], [[docs/guides/bookings\|Bookings]], [[docs/plans/PHASE-2-DESIGN\|PHASE-2-DESIGN]], [[docs/records/OCR-PREPROCESS-AB\|OCR-PREPROCESS-AB]] |
+| Seeing what is done and what is next in the parity build | [[docs/PROGRESS\|PROGRESS]], [[docs/guides/bookings\|Bookings]], [[docs/records/DATA-RESIDENCY\|DATA-RESIDENCY]], [[docs/records/PARITY-EVAL\|PARITY-EVAL]], [[docs/records/RECORDING-USAGE\|RECORDING-USAGE]], [[docs/plans/PHASE-2-DESIGN\|PHASE-2-DESIGN]], [[docs/records/OCR-PREPROCESS-AB\|OCR-PREPROCESS-AB]] |
 | What MARSA still needs from outside (services, access, data) | [[docs/EXTERNAL_DEPENDENCIES\|EXTERNAL_DEPENDENCIES]] |
 | What only the owner can do (accounts, tokens, live tests, pushes), with commands | [[docs/END-CHECKLIST\|END-CHECKLIST]] |
 | Answering the owner's open questions | [[docs/plans/WHAT-I-NEED-FROM-YOU\|WHAT-I-NEED-FROM-YOU]] |

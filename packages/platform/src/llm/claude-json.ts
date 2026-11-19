@@ -1,4 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk';
+import { anthropicClient, hasCredentials } from './vertex.ts';
 
 /**
  * Reads free text into JSON against a schema, with Claude. Used by the Sales automation (customer enquiries, partner quote
@@ -27,7 +28,7 @@ export class ClaudeJsonReader implements JsonReaderPort {
 
   constructor(private readonly opts: { model: string; client?: Anthropic }) {
     this.id = `anthropic:${opts.model}`;
-    this.client = opts.client ?? new Anthropic();
+    this.client = opts.client ?? anthropicClient();
   }
 
   async readJson(task: JsonTask): Promise<unknown | null> {
@@ -58,7 +59,7 @@ export class ClaudeJsonReader implements JsonReaderPort {
 /** A live reader only when LLM_MODE=live (or record) and a key exists. Otherwise null: the rules read everything. */
 export function jsonReaderFromEnv(env: NodeJS.ProcessEnv = process.env): JsonReaderPort | null {
   const mode = env.LLM_MODE ?? 'cassette';
-  if (mode === 'cassette' || !env.ANTHROPIC_API_KEY) return null;
+  if (mode === 'cassette' || !hasCredentials(env)) return null;
   return new ClaudeJsonReader({ model: env.LLM_SALES_MODEL ?? env.LLM_CLASSIFY_MODEL ?? 'claude-haiku-5-5' });
 }
 
@@ -68,6 +69,6 @@ export function jsonReaderFromEnv(env: NodeJS.ProcessEnv = process.env): JsonRea
  */
 export function quoteReaderFromEnv(env: NodeJS.ProcessEnv = process.env): JsonReaderPort | null {
   const mode = env.LLM_MODE ?? 'cassette';
-  if (mode === 'cassette' || !env.ANTHROPIC_API_KEY) return null;
+  if (mode === 'cassette' || !hasCredentials(env)) return null;
   return new ClaudeJsonReader({ model: env.LLM_QUOTE_MODEL ?? 'claude-sonnet-5-5' });
 }
