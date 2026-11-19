@@ -1,5 +1,6 @@
 import { BadRequestException, Body, ConflictException, Controller, Delete, Get, HttpCode, Inject, Param, ParseUUIDPipe, Post, Req } from '@nestjs/common';
 import { z } from 'zod';
+import { AI_SORTING_MODES, getPolicies, MAIL_BODY_STORAGE, setPolicies } from '@marsa/access';
 import { withoutViewer, withTenant } from '@marsa/db';
 import {
   extractionV2Enabled, purgeAllDue, purgeCandidates, purgeShipment, setExtractionV2, setRetention, setSandbox, setTolerance, toleranceView, type Deps,
@@ -11,6 +12,7 @@ import * as S from '../../schemas.ts';
 import { Platform } from '../../common/module.guard.ts';
 
 const LIVE_PHRASE = 'SEND TO CUSTOMERS';
+const Policies = z.object({ mail_body_storage: z.enum(MAIL_BODY_STORAGE).optional(), ai_sorting_mode: z.enum(AI_SORTING_MODES).optional(), shared_mailboxes_enabled: z.boolean().optional() }).strict();
 const Sandbox = z.object({ sandbox: z.boolean(), confirm: z.string().optional() }).strict();
 
 /** Rule tolerances, Sandbox/Live, retention, purge of archived shipments and the extraction v2 switch. */
@@ -118,5 +120,18 @@ export class SettingsController {
   @HttpCode(200)
   async setV2(@Req() req: AuthedRequest, @Body() body: unknown) {
     return setExtractionV2(this.deps.db, req.tenantId, parse(S.ExtractionV2, body).enabled, req.actor);
+  }
+
+  /** The Owner's company decisions (mail text kept, AI sorting mode, shared mailboxes), each with a safe default. */
+  @Need('team.manage')
+  @Get('settings/policies')
+  policies(@Req() req: AuthedRequest) { return withTenant(this.deps.db, req.tenantId, (tx) => getPolicies(tx)); }
+
+  @Need('team.manage')
+  @Post('settings/policies')
+  @HttpCode(200)
+  setPolicies(@Req() req: AuthedRequest, @Body() body: unknown) {
+    const b = parse(Policies, body);
+    return withTenant(this.deps.db, req.tenantId, (tx) => setPolicies(tx, b, req.actor));
   }
 }
