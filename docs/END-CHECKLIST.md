@@ -17,7 +17,7 @@ Working rule (19 Nov 2026): everything that does not need you is built; everythi
 
 *Unblocks: the doc-handler copy running the current code on its existing data.*
 
-The doc-handler Postgres (Docker volume `doc-handler_pgdata`) is at migration **0025**. It holds 1 company, 3 users and 3 shipments. **The upgrade 0025 to current was rehearsed on a copy of that volume and works** (re-run after migration 0068: 48 migrations applied, 0025 to 0068, the 1 company, 3 users and 3 shipments kept; the existing users keep signing in, no email confirmation is demanded of them).
+The doc-handler Postgres (Docker volume `doc-handler_pgdata`) is at migration **0025**. It holds 1 company, 3 users and 3 shipments. **The upgrade 0025 to current was rehearsed on a copy of that volume and works** (re-run after migration 0070: 50 migrations applied, 0025 to 0070, the 1 company, 3 users and 3 shipments kept; the existing users keep signing in, no email confirmation is demanded of them).
 
 1. Make the commit set and copy it (nothing is committed or pushed by either script). It covers everything since the Phase 1 starting commit `51a6cb6`:
    ```bash
@@ -158,5 +158,7 @@ Native mode, the file export and the generic REST push need nothing from you. Fo
 | 4 | Telegram webhook, report labelling, pre-processing switches, evidence and examples (0061, 0062) | `6dc1c3d` |
 | 5 | Phase 3: Inbox items and sorting (0063), six document types | `ad1aec9` |
 | 6 | Inbox visibility (0064), document types to parity, mail sorter on the real model, Playwright journeys, Inbox parity (0065 to 0067) | `e107035` |
-| 7 | Phase 4 Bookings: client master, bookings, push adapters, Bookings screens (0068) | (this commit) |
+| 7 | Phase 4 Bookings: client master, bookings, push adapters, Bookings screens (0068) | `6509057` |
+| 8 | Scan reading both ways, parity corpus in the gate, client import and merge (0069), bookings from chat, Vertex provider (off) | `5d5a264`, `4229b5d` |
+| 9 | Phase 5: milestones, port events, pre-notifications (0070) | `8e03cc9` |
 
