@@ -13,6 +13,8 @@ const SHIPMENT_OF: Record<string, string> = {
   prenotification: `SELECT shipment_id FROM prenotification WHERE id = $1`,
   customs_declaration: `SELECT shipment_id FROM job WHERE id = $1`,
   shipment: `SELECT $1::uuid AS shipment_id`,
+  purchase_invoice: `SELECT j.shipment_id FROM purchase_invoice i JOIN job j ON j.id = i.job_id WHERE i.id = $1`,
+  config_change: `SELECT NULL::uuid AS shipment_id WHERE $1::text IS NOT NULL`,
 };
 
 export function sanctionsGuard(tx: Tx): (a: { kind: string; subjectType: string; subjectId: string }) => Promise<string | null> {

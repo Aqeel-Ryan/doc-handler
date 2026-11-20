@@ -135,6 +135,15 @@ export async function loadTasks(deps: Deps, req: AuthedRequest) {
           since: new Date(j.updated_at ?? j.created_at).toISOString(), deadline: null, href: `/jobs/${j.id}` });
       }
     }
+    // Tasks made for this person (a difference on a supplier invoice, something Alex was asked to remember): theirs only.
+    if (s) {
+      const firstModule = (modules.includes('invoices') ? 'invoices' : modules[0]) as ModuleName | undefined;
+      for (const t of (await tx.query(`SELECT id, title, detail, due_on, link, created_at FROM user_task WHERE user_id = $1 AND status = 'open'`, [s.userId])).rows) {
+        if (!firstModule) break;
+        items.push({ id: `task:${t.id}`, source: 'task', module: String(t.link ?? '').startsWith('/invoices') && modules.includes('invoices') ? 'invoices' : firstModule, tab: 'needs_you', reference: 'Task', client: null, title: t.title, explanation: String(t.detail ?? '').slice(0, 240), route: null,
+          owner: { user_id: s.userId, name: active.get(s.userId) ?? 'You', explicit: true }, since: new Date(t.created_at).toISOString(), deadline: t.due_on ? new Date(`${t.due_on.toISOString?.().slice(0, 10) ?? String(t.due_on).slice(0, 10)}T12:00:00Z`).toISOString() : null, href: t.link ?? '/tasks' });
+      }
+    }
     return { modules, items };
   });
   const tasks = sortTasks(entitledTasks(items, modules), now);

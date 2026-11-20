@@ -62,6 +62,9 @@ export function Sidebar({ me, counts, lang }: { me: Me | null; counts: { today: 
         {has('customs') && (can('customs.rules') || inDept('customs')) && link('/customs-rules', 'Customs rules', 'file')}
         {inDept('transport') && can('partner.manage') && has('bookings') && link('/hauliers', 'Hauliers', 'ship')}
         {inDept('accounts') && has('invoices') && link('/receivables', 'Receivables', 'file')}
+        {(inDept('accounts') || can('margin.manage')) && has('invoices') && link('/invoices', 'Supplier invoices', 'file')}
+        {has('insights') && link('/insights', 'Insights', 'eye')}
+        {link('/alex', 'Alex', 'help')}
         {link('/help', 'Help', 'help')}
       </div>
       {can('shipment.create') && fileWork && !me?.user?.tour_hidden_at && (

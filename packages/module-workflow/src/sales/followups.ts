@@ -11,6 +11,7 @@ import { computeLate, currentLate, proposeLate } from './late.ts';
 import { settleLateRequests } from './late-routing.ts';
 import { AUTOMATION, companyName, startSourcing } from './sourcing.ts';
 import { countryName, parseLooseDate } from './text.ts';
+import { langOf, templateFor } from '../phase8/config.ts';
 import { noticePreferenceFor } from '../bookings/clients.ts';
 
 /**
@@ -414,7 +415,10 @@ export function statusMessage(job: JobRow, company: string, live: LiveStatus | n
 
 /** A drafted answer to "where is my shipment?". One open draft per job; a person reviews it and sends it. */
 export async function draftStatusReply(tx: Tx, job: JobRow): Promise<boolean> {
-  const m = statusMessage(job, await companyName(tx), await liveStatus(tx, job));
+  const company = await companyName(tx);
+  const live = await liveStatus(tx, job);
+  const standard = statusMessage(job, company, live);
+  const m = (await templateFor(tx, 'status_update', langOf(job.customer_name), { customer: job.customer_name ?? '', reference: job.reference, company, status: standard.body.split('Where it stands: ')[1]?.split('\n')[0] ?? '' })) ?? standard;
   const r = await tx.query(
     `INSERT INTO job_message (tenant_id, job_id, kind, to_addrs, subject, body, created_by) VALUES (app_current_tenant(), $1, 'status_update', $2, $3, $4, $5) ON CONFLICT DO NOTHING`,
     [job.id, job.customer_email ? [job.customer_email] : [], m.subject, m.body, AUTOMATION.label]);

@@ -1,3 +1,4 @@
+import { langOf, templateFor } from './phase8/config.ts';
 import type { Tx } from '@marsa/db';
 import { audit } from '@marsa/kernel';
 import { addCharge, listCharges, type ChargeInput, type ChargeRow } from './charges.ts';
@@ -249,7 +250,10 @@ export async function accountsTick(tx: Tx, jobId: string, now = new Date()): Pro
       if (!open && sent.length >= MAX_REMINDERS) { if (await noteOnce(tx, jobId, 'accounts.reminder_limit', `Reminded ${MAX_REMINDERS} times and ${money(outstanding, inv.currency)} is still unpaid. Please call the customer.`)) did.push('noted the reminder limit'); }
       else if (!open && due) {
         const instr = (await tx.query(`SELECT payment_instructions FROM company_setting`)).rows[0]?.payment_instructions ?? null;
-        const m = reminderMessage(job, inv, outstanding, days, await companyName(tx), instr, sent.length + 1);
+        const company = await companyName(tx);
+        // The company's own wording, if an admin approved a template (Build with Alex); otherwise the standard text.
+        const m = (await templateFor(tx, 'payment_reminder', langOf(job.customer_name), { customer: job.customer_name ?? '', reference: job.reference, company, invoice_no: inv.invoice_no, amount: money(outstanding, inv.currency), due_date: inv.due_date ? fmtDay(inv.due_date) : '', days_overdue: String(days) }))
+          ?? reminderMessage(job, inv, outstanding, days, company, instr, sent.length + 1);
         const r = await tx.query(`INSERT INTO job_message (tenant_id, job_id, kind, to_addrs, subject, body, created_by) VALUES (app_current_tenant(), $1, 'payment_reminder', $2, $3, $4, $5) ON CONFLICT DO NOTHING`, [jobId, job.customer_email ? [job.customer_email] : [], m.subject, m.body, A.label]);
         if (r.rowCount) { await addEvent(tx, jobId, { department: 'accounts', kind: 'accounts.reminder_drafted', actor: A.label, summary: `A payment reminder to the customer is drafted (${days} days overdue). Review it and send it.` }); did.push('drafted a payment reminder'); }
       }

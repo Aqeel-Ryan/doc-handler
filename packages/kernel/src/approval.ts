@@ -13,7 +13,7 @@ import type { Tx } from '@marsa/db';
 import { audit } from './audit.ts';
 
 export const APPROVAL_KINDS = [
-  'email', 'job_message', 'whatsapp_external', 'telegram_external', 'customer_notification', 'tms_push', 'customs_filing', 'port_prenotification',
+  'email', 'job_message', 'whatsapp_external', 'telegram_external', 'customer_notification', 'tms_push', 'customs_filing', 'port_prenotification', 'purchase_invoice_post', 'config_change',
 ] as const;
 export type ApprovalKind = (typeof APPROVAL_KINDS)[number];
 

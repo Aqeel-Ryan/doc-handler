@@ -17,7 +17,7 @@ Working rule (19 Nov 2026): everything that does not need you is built; everythi
 
 *Unblocks: the doc-handler copy running the current code on its existing data.*
 
-The doc-handler Postgres (Docker volume `doc-handler_pgdata`) is at migration **0025**. It holds 1 company, 3 users and 3 shipments. **The upgrade 0025 to current was rehearsed on a copy of that volume and works** (re-run after migration 0079: 60 migrations applied, 0025 to 0080, the 1 company, 3 users and 3 shipments kept; the existing users keep signing in, no email confirmation is demanded of them).
+The doc-handler Postgres (Docker volume `doc-handler_pgdata`) is at migration **0025**. It holds 1 company, 3 users and 3 shipments. **The upgrade 0025 to current was rehearsed on a copy of that volume and works** (re-run after migration 0083: 83 migrations in all, 0025 to 0083, the 1 company, 3 users and 3 shipments kept; the existing users keep signing in, no email confirmation is demanded of them).
 
 1. Make the commit set and copy it (nothing is committed or pushed by either script). It covers everything since the Phase 1 starting commit `51a6cb6`:
    ```bash
@@ -158,6 +158,14 @@ Native mode, the file export and the generic REST push need nothing from you. Fo
 1. **Load the full UN/LOCODE table.** Only 38 ports are in `packages/kernel/src/reference-data/unlocode.csv`; every other port is a question until a person confirms it. Download the UNECE code list, convert it to that CSV (`code,country,timezone,names` with `|`-separated names) and re-run the reference seed.
 2. **Chromium on the API server** for the quotation PDF: in the Cloud Run image run `pnpm exec playwright install --with-deps chromium`, or set `PDF_CHROMIUM_PATH` to an installed Chrome/Chromium. Without it `GET /jobs/:id/quote.pdf` answers 503 and says so.
 3. **Confirm suggested vessel MMSIs** on the Voyage panel: AIS discovery only suggests; nothing is watched or cross-checked until a person confirms.
+
+## F11. Phase 8 settings
+
+1. **Plan limits and prices:** insert `plan_limit` rows (`key` = custom_field, saved_view, scheduled_report, alert_rule, notification_template; `included`, `unit_price`, `currency`) so Build with Alex can show what a setting adds. Until then proposals say "no price on file".
+2. **Who approves settings:** the company Owner only. Check the Owner account is the right person.
+3. **Supplier invoice access:** Accounts, Owner and Manager. Check each person's department.
+4. **Worker:** `configEverywhere` runs with the other ticks; make sure the worker is deployed.
+5. **Change requests:** review `change_request` rows regularly; they are never executed.
 
 ## G. Exchange Online (a customer's Microsoft 365 administrator)
 

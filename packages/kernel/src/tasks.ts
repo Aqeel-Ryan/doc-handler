@@ -10,7 +10,7 @@ export const TASK_TAB_LABEL: Record<TaskTab, string> = { needs_you: 'Needs you',
 
 export interface TaskItem {
   id: string;                       // "<source>:<uuid>", unique across sources
-  source: 'finding' | 'review' | 'triage' | 'job';
+  source: 'finding' | 'review' | 'triage' | 'job' | 'task';
   module: ModuleName;
   tab: TaskTab;
   reference: string;                // shipment or job reference

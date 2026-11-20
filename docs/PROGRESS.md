@@ -87,6 +87,16 @@ Status is **done** (built and tested), **partial** (built, with a stated gap) or
 | 8.5 | Draft the client email when something is missing or does not agree | done | `correction.unit.test.ts` (a correction request to the party that issued the document, one message per party), `bookings.unit.test.ts` (the booking questions) | Drafts only; sending is `send-claim.db.test.ts` above. |
 | 8.6 | Customer on WhatsApp | partial | `apps/api/test/channels.db.test.ts` | Needs Meta setup (END-CHECKLIST C). |
 
+## Phase 8: Invoices, Insights, Alex, Build with Alex (21 Nov 2026; migration 0083)
+
+[[docs/guides/invoices-insights-alex]]. Nothing is posted or sent without the ApprovalGate.
+
+- **Supplier invoices:** recorded by form/CSV, matched to the job by reference, compared line by line with agreed costs, differences as tasks, duty/tax lines flagged and re-billed at cost, posting through `purchase_invoice_post`.
+- **Insights:** seven per-module reports, visibility and `margin.view` respected, scheduled snapshots.
+- **Alex:** eleven fixed tools, run as the person, citations, drafts and own tasks only, never sends.
+- **Build with Alex:** custom columns, saved views, scheduled reports, alert rules, message templates; preview, plan impact, Owner approval (`config_change`); code requests logged only. Approved templates are used by the payment reminder and status update drafts.
+- Tests: purchase, insights and Alex DB suites, EN+AR E2E (`e2e/specs/phase8.spec.ts`).
+
 ## Before Phase 8 (20 Nov 2026; migrations 0081, 0082)
 
 - **Ports by UN/LOCODE** on rate-sheet import, jobs and margin rules, with the company's own aliases; uncertain names are suggestions a person confirms (wizard and job), saved as aliases; lanes match by code only. Quote tests re-run with mixed name/code sheets (23 + 2 PDF tests).

@@ -40,3 +40,6 @@ export * from './customs-rules.ts';
 export * from './bonded.ts';
 export * as rates from './rates/index.ts';
 export * from './sales/quote-pdf.ts';
+export * from './phase8/purchase.ts';
+export * from './phase8/insights.ts';
+export * from './phase8/config.ts';

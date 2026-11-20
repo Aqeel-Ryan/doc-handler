@@ -9,7 +9,7 @@ import type { AlertKind } from '@/lib/alert-kinds';
 
 export interface AlertData {
   id: string; kind: string; shipment_id: string | null; job_id?: string | null; created_at: string; read_at: string | null; can_restore: boolean;
-  data: { reference: string; by_name: string; reason: string; deleted_at: string } & { vessel?: string | null; from?: string; to?: string; delta_hours?: number; level_label?: string; request?: string; why?: string; next_cutoff_at?: string | null; verified?: boolean; department?: string; cutoff_passed?: boolean; carrier_replied?: boolean; hits?: number; sheet?: string; partner?: string; ends?: string; state?: string; lines?: number; until?: string; days?: number; warehouse?: string | null; milestone?: string; label?: string; at?: string; container?: string | null; cause?: string | null; verdict?: string; subject?: string | null; note?: string | null; handed_back?: boolean; reminders?: number };
+  data: { reference: string; by_name: string; reason: string; deleted_at: string } & { text?: string; href?: string; report?: string; vessel?: string | null; from?: string; to?: string; delta_hours?: number; level_label?: string; request?: string; why?: string; next_cutoff_at?: string | null; verified?: boolean; department?: string; cutoff_passed?: boolean; carrier_replied?: boolean; hits?: number; sheet?: string; partner?: string; ends?: string; state?: string; lines?: number; until?: string; days?: number; warehouse?: string | null; milestone?: string; label?: string; at?: string; container?: string | null; cause?: string | null; verdict?: string; subject?: string | null; note?: string | null; handed_back?: boolean; reminders?: number };
 }
 
 const fill = (s: string, v: Record<string, string | number>) => s.replace(/\{(\w+)\}/g, (_, k) => String(v[k] ?? ''));
@@ -81,6 +81,14 @@ export function AlertRow({ a, zone, t }: { a: AlertData; zone: string; t: Record
     case 'rate_expiring':
       title = fill((d.state === 'expired' ? t.al_rate_expired_title : t.al_rate_expiring_title)!, { sheet: d.sheet ?? '', partner: d.partner ?? '', ends: d.ends ?? '?', days: Math.abs(d.days ?? 0) });
       body = <>{fill(t.al_rate_expiring_body!, { label: d.label ?? '', lines: d.lines ?? 0 })} {link('/rates', t.al_open_rates!)}</>;
+      break;
+    case 'rule_alert':
+      title = fill(t.al_rule_alert_title!, { text: d.text ?? '' });
+      body = <>{t.al_rule_alert_body} {d.href ? link(d.href, t.al_open!) : null}</>;
+      break;
+    case 'report_ready':
+      title = fill(t.al_report_ready_title!, { report: d.report ?? '' });
+      body = <>{t.al_report_ready_body} {link('/insights', t.al_open!)}</>;
       break;
     case 'shipment_deleted':
     default:

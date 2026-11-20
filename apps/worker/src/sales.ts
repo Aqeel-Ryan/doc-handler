@@ -5,7 +5,7 @@ import { replyDetector, trustedAuthentication, type MailboxRow, type ParsedMail,
 import { queries, type Deps } from '@marsa/module-consistency';
 import { lookupTariffLine } from '@marsa/module-requirements';
 import { proposeEvents, readStatusMail, type StatusReader } from '@marsa/module-tracking';
-import { rates, bondedTick, sanctions, chaseTick, compareDueJobs, escalateLateRequests, accountsTick, customsTick, handleInboundMail, operationsTick, statusMailToInbox, tariffInfoOf, transportTick, type inbox, type JsonReader } from '@marsa/module-workflow';
+import { alertRulesTick, reportsTick, rates, bondedTick, sanctions, chaseTick, compareDueJobs, escalateLateRequests, accountsTick, customsTick, handleInboundMail, operationsTick, statusMailToInbox, tariffInfoOf, transportTick, type inbox, type JsonReader } from '@marsa/module-workflow';
 
 /**
  * The Sales automation in the worker. Two things, neither of which can send a message:
@@ -182,6 +182,20 @@ export async function quotesEverywhere(deps: Deps, now = new Date()): Promise<st
       if (a) out.push(`${a} rate-expiry alert(s)`);
       if (e) out.push(`${e} quotation(s) expired`);
     } catch (err) { console.error(`[quotes] pass failed: ${(err as Error).message}`); }
+  }
+  return out;
+}
+
+/** Settings an admin approved (Build with Alex): alert rules raise in-app alerts, scheduled reports are made as snapshots for their recipients. Nothing is sent outside the app. */
+export async function configEverywhere(deps: Deps, now = new Date()): Promise<string[]> {
+  const out: string[] = [];
+  const tenants = await withoutTenant(deps.db, async (tx) => (await tx.query(`SELECT tenant_id FROM tenant_directory WHERE status = 'active'`)).rows.map((r) => r.tenant_id as string));
+  for (const t of tenants) {
+    try {
+      const a = await alertRulesTick(deps.db, t, now), r = await reportsTick(deps.db, t, now);
+      if (a) out.push(`${a} rule alert(s)`);
+      if (r) out.push(`${r} scheduled report(s) made`);
+    } catch (e) { console.error(`[config] pass failed: ${(e as Error).message}`); }
   }
   return out;
 }
