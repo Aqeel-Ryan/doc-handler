@@ -30,7 +30,7 @@ export const PERMISSIONS = [
   'shipment.view', 'shipment.create', 'document.upload', 'finding.resolve', 'message.draft', 'message.approve_send',
   'amounts.view', 'data.export', 'audit.view', 'settings.templates_rules', 'assignment.manage', 'team.manage', 'records.purge',
   'shipment.archive', 'shipment.delete',
-  'job.view', 'job.create', 'job.work', 'job.handoff', 'partner.manage', 'margin.view', 'declaration.file', 'booking.push', 'client.manage', 'sanctions.manage', 'sanctions.release', 'customs.rules',
+  'job.view', 'job.create', 'job.work', 'job.handoff', 'partner.manage', 'margin.view', 'declaration.file', 'booking.push', 'client.manage', 'sanctions.manage', 'sanctions.release', 'customs.rules', 'margin.manage', 'rates.import',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -82,6 +82,10 @@ export const MATRIX: Record<Permission, Record<Role, Grant>> = {
   'sanctions.release':        { owner: 'yes', manager: 'no', operations: 'no', sales_manager: 'no', customs_declarant: 'no', sales_coordinator: 'no', finance: 'no', viewer: 'no', staff: 'no' },
   // Uploading the company's own customs requirement rules (documents and permits by HS code).
   'customs.rules':            { owner: 'yes', manager: 'yes', operations: 'no', sales_manager: 'no', customs_declarant: 'yes', sales_coordinator: 'no', finance: 'no', viewer: 'no', staff: 'no' },
+  // Margin rules by customer, lane, line and mode (and who may read them: margin.view). Sales managers set them for their own customers.
+  'margin.manage':            { owner: 'yes', manager: 'yes', operations: 'no', sales_manager: 'yes', customs_declarant: 'no', sales_coordinator: 'no', finance: 'no', viewer: 'no', staff: 'no' },
+  // Importing the company's rate sheets (Excel or CSV): the Sales department, the Owner and Managers (the route also checks the Sales function).
+  'rates.import':             { owner: 'yes', manager: 'yes', operations: 'no', sales_manager: 'yes', customs_declarant: 'no', sales_coordinator: 'yes', finance: 'no', viewer: 'no', staff: 'yes' },
   // The freight-partner database: the route also requires the Sales department (or Owner / Manager).
   'partner.manage':           { owner: 'yes', manager: 'yes', operations: 'no', sales_manager: 'yes', customs_declarant: 'no', sales_coordinator: 'yes', finance: 'no', viewer: 'no', staff: 'yes' },
 };

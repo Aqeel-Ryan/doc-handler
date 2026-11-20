@@ -361,3 +361,47 @@ test('customs screen: with no rule uploaded it says "No rule configured"; upload
   await expect(page.getByTestId('no-rule')).toHaveCount(0);
   await page.screenshot({ path: `e2e/.results/customs-rules-${l}.png`, fullPage: true });
 });
+
+test('rate sheets: read a CSV, map the columns, see the bad row, import it, then build a quote from it on a job', async ({ page }, info) => {
+  const l = lang(info), s = state();
+  const origin = l === 'en' ? 'Jebel Ali, AE' : 'Shanghai, CN';
+  const csv = `Service,POL,POD,Equipment,Rate,Cur,Valid to,Remarks\nFCL,"${origin}",Hamad Port QA,40HC,1500,USD,2027-03-31,sheet ${l}\nXYZ,"${origin}",Hamad Port QA,40HC,1000,USD,2027-03-31,bad mode\n`;
+  await page.goto('/rates');
+  await expectDirection(page, l);
+  await page.getByTestId('rate-file').setInputFiles({ name: `rates-${l}.csv`, mimeType: 'text/csv', buffer: Buffer.from(csv) });
+  await page.getByTestId('rate-read').click();
+  await expect(page.locator('select[name="map-amount"]')).toBeVisible();
+  await page.getByTestId('rate-check').click();
+  await expect(page.getByTestId('rate-report')).toBeVisible();
+  await expect(page.getByTestId('rate-skipped').locator('li')).toHaveCount(1); // the bad mode
+  await page.locator('input[name="sheet-name"]').fill(`E2E sheet ${l}`);
+  await page.locator('input[name="sheet-label"]').fill('2026-11');
+  await page.screenshot({ path: `e2e/.results/rates-${l}.png`, fullPage: true });
+  await page.getByTestId('rate-import').click();
+  await expect(page.getByTestId('rate-message')).toBeVisible();
+  await expect(page.getByTestId('rate-sheet').filter({ hasText: `E2E sheet ${l}` })).toHaveCount(1);
+  await page.goto(`/jobs/${s.qj[l]}`);
+  await page.getByTestId('build-from-sheets').click();
+  await expect(page.getByTestId('build-result')).toContainText('E2E Lines');
+  await expect(page.getByTestId('build-result')).toContainText('3,000'); // 2 x 1,500
+  await expect(page.getByTestId('build-result')).toContainText('incomplete, not cheaper'); // FOB needs destination charges and this sheet has none
+  await page.screenshot({ path: `e2e/.results/quote-build-${l}.png`, fullPage: true });
+});
+
+test('margin rules, branding and the archive pages work in both languages', async ({ page }, info) => {
+  const l = lang(info);
+  await page.goto('/margin-rules');
+  await expectDirection(page, l);
+  await page.locator('select[name="rule-mode"]').selectOption(l === 'en' ? 'FCL' : 'LCL');
+  await page.locator('input[name="rule-pct"]').fill(l === 'en' ? '8' : '9');
+  await page.getByTestId('add-rule').click();
+  await expect(page.getByTestId('margin-rule').filter({ hasText: l === 'en' ? '8%' : '9%' })).toHaveCount(1);
+  await page.goto('/settings/branding');
+  await page.locator('input[name="brand-name-ar"]').fill('شركة الاختبار');
+  await page.getByTestId('save-branding').click();
+  await expect(page.getByTestId('branding-message')).toBeVisible();
+  await page.goto('/quotes/archive');
+  await expectDirection(page, l);
+  await expect(page.getByTestId('archive-stats')).toBeVisible();
+  await page.screenshot({ path: `e2e/.results/archive-${l}.png`, fullPage: true });
+});

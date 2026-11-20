@@ -1,5 +1,6 @@
 import type { Tx } from '@marsa/db';
-import { audit } from '@marsa/kernel';
+import { audit, dbEntitlements } from '@marsa/kernel';
+import { createFromQuote } from '../bookings/booking.ts';
 import { z } from 'zod';
 import { addCharge } from '../charges.ts';
 import { onInvoiceSent } from '../accounts.ts';
@@ -216,6 +217,11 @@ export async function acceptCustomerQuote(tx: Tx, actor: Actor, jobId: string, v
   // The money this sale commits, for Accounts: what the customer will pay for the freight and what the partner will charge us.
   await addCharge(tx, jobId, { kind: 'freight', direction: 'receivable', description: 'Freight as quoted', counterparty: job.customer_name, amount: cq.sell_amount, currency: cq.currency, dept: 'sales', sourceRef: `customer_quote:${cq.id}`, by: actor.label });
   await addCharge(tx, jobId, { kind: 'freight', direction: 'payable', description: 'Freight as quoted by the partner', counterparty: sq.name, amount: Number(sq.total_amount), currency: sq.currency.trim(), dept: 'sales', sourceRef: `partner_quote:${job.selected_quote_id}`, by: actor.label });
+  // The booking is made from the accepted quotation (if the company has Bookings): a draft for a person to review; nothing is pushed.
+  if (await dbEntitlements(tx).has('bookings')) {
+    const b = await createFromQuote(tx, { label: actor.label, userId: actor.userId, role: actor.role }, job as unknown as Record<string, any>, { id: cq.id, sell_amount: cq.sell_amount, currency: cq.currency }, new Date());
+    await addEvent(tx, jobId, { department: 'sales', kind: 'booking.created', actor: actor.label, summary: `Booking ${b.reference} was made from the accepted quotation. Review it in Bookings.` });
+  }
   await addEvent(tx, jobId, { department: 'sales', kind: 'quote.accepted', actor: actor.label, summary: via === 'email' ? 'The customer accepted the quotation by email.' : 'Recorded: the customer accepted the quotation.' });
   const open = (await tx.query(`SELECT id FROM job_message WHERE job_id = $1 AND kind = 'booking_confirmation' AND status IN ('draft', 'sending', 'sent') LIMIT 1`, [jobId])).rows[0];
   if (open) return { messageId: open.id as string };
@@ -228,10 +234,10 @@ export async function acceptCustomerQuote(tx: Tx, actor: Actor, jobId: string, v
   return { messageId: mid };
 }
 
-export async function rejectCustomerQuote(tx: Tx, actor: Actor, jobId: string): Promise<void> {
+export async function rejectCustomerQuote(tx: Tx, actor: Actor, jobId: string, reason?: string | null): Promise<void> {
   const job = await lockJob(tx, actor, jobId);
   const cq = await latestCustomerQuote(tx, jobId);
-  if (cq && ['sent', 'draft'].includes(cq.status)) await tx.query(`UPDATE customer_quote SET status = 'rejected' WHERE id = $1`, [cq.id]);
+  if (cq && ['sent', 'draft'].includes(cq.status)) await tx.query(`UPDATE customer_quote SET status = 'rejected', closed_at = now(), lost_reason = $2 WHERE id = $1`, [cq.id, reason?.trim().slice(0, 300) || null]);
   await addEvent(tx, job.id, { department: 'sales', kind: 'quote.declined', actor: actor.label, summary: 'The customer declined the quotation. Close the job, or revise the quotation.' });
 }
 

@@ -5,7 +5,7 @@ import { replyDetector, trustedAuthentication, type MailboxRow, type ParsedMail,
 import { queries, type Deps } from '@marsa/module-consistency';
 import { lookupTariffLine } from '@marsa/module-requirements';
 import { proposeEvents, readStatusMail, type StatusReader } from '@marsa/module-tracking';
-import { bondedTick, sanctions, chaseTick, compareDueJobs, escalateLateRequests, accountsTick, customsTick, handleInboundMail, operationsTick, statusMailToInbox, tariffInfoOf, transportTick, type inbox, type JsonReader } from '@marsa/module-workflow';
+import { rates, bondedTick, sanctions, chaseTick, compareDueJobs, escalateLateRequests, accountsTick, customsTick, handleInboundMail, operationsTick, statusMailToInbox, tariffInfoOf, transportTick, type inbox, type JsonReader } from '@marsa/module-workflow';
 
 /**
  * The Sales automation in the worker. Two things, neither of which can send a message:
@@ -168,6 +168,20 @@ export async function sanctionsEverywhere(deps: Deps, now = new Date()): Promise
       const b = await bondedTick(deps.db, t, now);
       if (b) out.push(`${b} bonded reminder(s)`);
     } catch (e) { console.error(`[sanctions] pass failed: ${(e as Error).message}`); }
+  }
+  return out;
+}
+
+/** Quotes over time: a contract rate nearing its end alerts the sales people; a sent quotation whose validity passed becomes expired. Nothing is sent. */
+export async function quotesEverywhere(deps: Deps, now = new Date()): Promise<string[]> {
+  const out: string[] = [];
+  for (const t of await entitledTenants(deps, 'quotes')) {
+    try {
+      const a = await rates.rateExpiryTick(deps.db, t, now);
+      const e = await rates.expireQuotes(deps.db, t, now);
+      if (a) out.push(`${a} rate-expiry alert(s)`);
+      if (e) out.push(`${e} quotation(s) expired`);
+    } catch (err) { console.error(`[quotes] pass failed: ${(err as Error).message}`); }
   }
   return out;
 }

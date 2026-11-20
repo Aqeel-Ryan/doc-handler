@@ -28,4 +28,6 @@ Nothing here is faked. Each item says what runs today without it. Added to as th
 | **Customs requirement rules** (Phase 6) | Required documents and permits by HS code | The Customs screen says "No rule configured" | The company's customs team: a CSV of its own rules |
 | **Customs-system access** (Phase 6) | Filing a declaration electronically | None, by decision: MARSA submits nothing; it produces a declaration pack and a declarant enters it by hand and records the number | The customs authority; not needed for the manual flow |
 
+| **Rate sheets** (Phase 7) | Building quotes | Nothing: MARSA ships no rate and fetches none; a quote comes only from a sheet the company imports or a partner's emailed reply | Each carrier or partner: the contract or spot sheet as Excel/CSV |
+
 Later phases will add: payment provider.

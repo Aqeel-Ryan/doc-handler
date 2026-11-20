@@ -67,6 +67,7 @@ async function main() {
   // A shipment per language with a booking number, for the port-event and milestone journeys.
   const ships: Record<string, string> = {};
   const sx: Record<string, { shipment: string; job: string }> = {};
+  const qj: Record<string, string> = {};
   await tx(async (t) => {
     for (const lang of ['en', 'ar'] as const) {
       const party = lang === 'en' ? 'Quentin Vandermeer' : 'سامي الفارس';
@@ -79,7 +80,16 @@ async function main() {
   await tx(async (t) => {
     for (const lang of ['en', 'ar'] as const) await t.query(`INSERT INTO client (tenant_id, name, name_key, created_by) VALUES (app_current_tenant(), $1, $2, 'seed')`, [`Notice Client ${lang.toUpperCase()}`, `noticeclient${lang}`]);
   });
-  fs.writeFileSync(path.join(root, 'e2e/.state.json'), JSON.stringify({ password: PASSWORD, tenantId, teamId, users: { owner, kim, lee, sam }, ships, sx, items, subjects: SUBJECTS }, null, 2));
+  // A freight partner and a job in Sales per language, for the rate sheet and quote journeys.
+  await tx(async (t) => {
+    await t.query(`INSERT INTO freight_partner (tenant_id, name, kind) VALUES (app_current_tenant(), 'E2E Lines', 'shipping_line')`);
+    for (const lang of ['en', 'ar'] as const) {
+      qj[lang] = (await t.query(`INSERT INTO job (tenant_id, reference, current_department, stage, created_by, direction, mode, origin_port, origin_country, destination_port, destination_country, container_type, container_count, incoterm, customer_name, customer_email, status)
+        VALUES (app_current_tenant(), $1, 'sales', 'sourcing', 'seed', 'import', 'FCL', $2, $3, 'Hamad Port', 'QA', '40HC', 2, 'FOB', 'Quote Customer', 'q@client.example', 'open') RETURNING id`,
+        [`JOB-Q-${lang.toUpperCase()}`, lang === 'en' ? 'Jebel Ali' : 'Shanghai', lang === 'en' ? 'AE' : 'CN'])).rows[0].id as string;
+    }
+  });
+  fs.writeFileSync(path.join(root, 'e2e/.state.json'), JSON.stringify({ password: PASSWORD, tenantId, teamId, users: { owner, kim, lee, sam }, ships, sx, qj, items, subjects: SUBJECTS }, null, 2));
   await db.end();
   console.log('e2e seeded');
 }

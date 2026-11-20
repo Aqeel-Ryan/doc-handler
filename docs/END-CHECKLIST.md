@@ -17,7 +17,7 @@ Working rule (19 Nov 2026): everything that does not need you is built; everythi
 
 *Unblocks: the doc-handler copy running the current code on its existing data.*
 
-The doc-handler Postgres (Docker volume `doc-handler_pgdata`) is at migration **0025**. It holds 1 company, 3 users and 3 shipments. **The upgrade 0025 to current was rehearsed on a copy of that volume and works** (re-run after migration 0074: 54 migrations applied, 0025 to 0074, the 1 company, 3 users and 3 shipments kept; the existing users keep signing in, no email confirmation is demanded of them).
+The doc-handler Postgres (Docker volume `doc-handler_pgdata`) is at migration **0025**. It holds 1 company, 3 users and 3 shipments. **The upgrade 0025 to current was rehearsed on a copy of that volume and works** (re-run after migration 0079: 60 migrations applied, 0025 to 0080, the 1 company, 3 users and 3 shipments kept; the existing users keep signing in, no email confirmation is demanded of them).
 
 1. Make the commit set and copy it (nothing is committed or pushed by either script). It covers everything since the Phase 1 starting commit `51a6cb6`:
    ```bash
@@ -144,6 +144,14 @@ Native mode, the file export and the generic REST push need nothing from you. Fo
 
 1. **Confirm migrated Qatar rules.** Migration 0075 moved the four built-in Qatar import rules into your rules store, marked UNVERIFIED (provenance: [[docs/records/QATAR-RULES-PROVENANCE]]; no primary source is in the repo). Read them against the Al Nadeeb / customs requirements you rely on, then Customs rules > Confirm. New companies start with no rules.
 2. **Backups.** After each phase run `pnpm backup`: a verified git bundle of all branches in iCloud Drive (`MARSA-backups`, newest 10 kept). If iCloud Drive is not available on the Mac, the command says so and writes nothing: set `MARSA_BACKUP_DIR` to another synced or external folder, or copy the bundle by hand. iCloud uploads the file in the background; check the cloud icon in Finder before relying on it.
+
+## F9. Rate sheets and quotation branding
+
+1. **Supply your rate sheets** (Quotes > Rate sheets): one Excel or CSV per freight partner, with its validity dates; then the surcharges sheet. Use the same port names as on your jobs ("Jebel Ali", "Hamad Port"). MARSA has none and fetches none.
+2. **Quotation branding** (Quotes > Quotation branding): colour, name in Arabic, contact line, a PNG/JPEG logo under 200 KB, and **your own terms** in English and Arabic (MARSA writes none). Have an Arabic speaker read the PDF once.
+3. **Margin rules** (Quotes > Margin rules): the margins you want suggested by customer, lane, line and mode.
+4. Decide the **rate-expiry warning window** (default 14 days) on the Rate sheets page.
+5. The PDF fonts (Noto Sans, Noto Naskh Arabic) are under the SIL Open Font License; the licence text is in `packages/module-workflow/assets/fonts/OFL.txt`.
 
 ## G. Exchange Online (a customer's Microsoft 365 administrator)
 

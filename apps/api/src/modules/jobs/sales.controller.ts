@@ -7,7 +7,7 @@ import { normaliseAddress } from '@marsa/mail';
 import type { Deps } from '@marsa/module-consistency';
 import {
   acceptCustomerQuote, applyAmendment, replyAttachment, rereadReply, draftFollowup, enterQuoteByHand, receivedReplies, cancelDraft, dismissAmendment, dutyEstimate, dutyNote, closeSourcing, draftCustomerQuote, editDraft, extendSourcing, importPartners, listPartners, parsePartnerCsv, PARTNER_TEMPLATE_CSV,
-  rejectCustomerQuote, removeLane, salesSettings, salesView, selectQuote, startSourcing, updatePartner, WorkflowError,
+  rates, rejectCustomerQuote, removeLane, salesSettings, salesView, selectQuote, startSourcing, updatePartner, WorkflowError,
 } from '@marsa/module-workflow';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { safeLookup } from './department.controller.ts';
@@ -153,7 +153,14 @@ export class SalesController {
     const view = await this.run(req, (tx) => salesView(tx, actor, id, this.deps.now()));
     // What the person's mailbox can do: sending is a person's one click.
     const { mailbox, sandbox } = await sendingInfo(this.deps.db, req.tenantId, actor.userId);
-    return { ...(await mayViewMargin(this.deps, req) ? view : withoutMargins(view)), mailbox, sandbox };
+    const mayMargin = await mayViewMargin(this.deps, req);
+    // The margin a rule suggests for the chosen quote's line: only for people who may see margins; Sales still confirms it.
+    const suggestion = mayMargin ? await this.run(req, async (tx) => {
+      const job = (await tx.query(`SELECT * FROM job WHERE id = $1`, [id])).rows[0];
+      const pq = job?.selected_quote_id ? (await tx.query(`SELECT partner_id FROM partner_quote WHERE id = $1`, [job.selected_quote_id])).rows[0] : null;
+      return job ? rates.suggestMargin(tx, job, pq?.partner_id ?? null) : null;
+    }) : null;
+    return { ...(mayMargin ? { ...view, margin_suggestion: suggestion } : withoutMargins(view)), mailbox, sandbox };
   }
 
   @Need('job.work')
@@ -292,9 +299,10 @@ export class SalesController {
   @Need('job.work')
   @Post('jobs/:id/customer-declined')
   @HttpCode(200)
-  async declined(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
+  async declined(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
     const actor = workflowActor(req);
-    await this.run(req, (tx) => rejectCustomerQuote(tx, actor, id));
+    const b = parse(z.object({ reason: z.string().trim().max(300).optional() }).strict(), body ?? {}, messagesOnly);
+    await this.run(req, (tx) => rejectCustomerQuote(tx, actor, id, b.reason));
     return { ok: true };
   }
 

@@ -1,0 +1,1 @@
+ALTER TABLE company_setting DROP COLUMN brand_logo_type, DROP COLUMN brand_logo, DROP COLUMN quote_terms_ar, DROP COLUMN quote_terms_en, DROP COLUMN brand_contact, DROP COLUMN brand_name_ar, DROP COLUMN brand_color;

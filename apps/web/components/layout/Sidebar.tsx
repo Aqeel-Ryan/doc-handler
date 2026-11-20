@@ -55,6 +55,10 @@ export function Sidebar({ me, counts, lang }: { me: Me | null; counts: { today: 
         {inDept('sales') && can('partner.manage') && has('quotes') && link('/partners', 'Freight partners', 'ship')}
         {inDept('sales') && can('partner.manage') && has('customs') && link('/tariff', 'Destination tariff', 'file')}
         {has('customs') && (can('sanctions.manage') || can('sanctions.release') || inDept('customs')) && link('/sanctions', 'Sanctions', 'eye')}
+        {inDept('sales') && can('rates.import') && has('quotes') && link('/rates', 'Rate sheets', 'file')}
+        {inDept('sales') && can('margin.view') && can('margin.manage') && has('quotes') && link('/margin-rules', 'Margin rules', 'file')}
+        {(inDept('sales') || can('margin.manage')) && has('quotes') && link('/quotes/archive', 'Quote archive', 'file')}
+        {can('team.manage') && has('quotes') && link('/settings/branding', 'Quotation branding', 'file')}
         {has('customs') && (can('customs.rules') || inDept('customs')) && link('/customs-rules', 'Customs rules', 'file')}
         {inDept('transport') && can('partner.manage') && has('bookings') && link('/hauliers', 'Hauliers', 'ship')}
         {inDept('accounts') && has('invoices') && link('/receivables', 'Receivables', 'file')}

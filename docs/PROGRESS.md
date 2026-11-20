@@ -87,6 +87,17 @@ Status is **done** (built and tested), **partial** (built, with a stated gap) or
 | 8.5 | Draft the client email when something is missing or does not agree | done | `correction.unit.test.ts` (a correction request to the party that issued the document, one message per party), `bookings.unit.test.ts` (the booking questions) | Drafts only; sending is `send-claim.db.test.ts` above. |
 | 8.6 | Customer on WhatsApp | partial | `apps/api/test/channels.db.test.ts` | Needs Meta setup (END-CHECKLIST C). |
 
+## Phase 7: Quotes (20 Nov 2026; migrations 0077 to 0079)
+
+[[docs/guides/quotes]]. No live carrier rates, none claimed.
+
+- **Rate sheets from the company's own Excel/CSV** through a wizard (sheet pick, column mapping, per-row validation report, import), FCL and LCL, surcharges, validity dates, versioning.
+- **Cost build** from the sheets only: FCL per container, LCL per W/M with the sheet's minimum, surcharges by basis, Incoterm-aware, missing rates reported not filled in; each number points at its sheet line. Built quotes are partner quotes, so the existing compare, choose, customer quotation and Accounts flow works.
+- **Margin rules** (customer / lane / line / mode), most specific wins, suggested not applied, hidden from roles without margin.view; **bilingual branded PDF** (Noto Sans + Naskh, branding settings, company-written terms only; no cost, margin or partner on it).
+- **Contract-rate expiry alerts** (setting), **expired** quotations, **archive and win rate**, and the **booking made on acceptance** (draft, once). Follow-up drafts were already ApprovalGate-gated (chase); tested.
+- **Screens in English and Arabic**: Rate sheets, Margin rules, Quote archive, Quotation branding; Sales panel gets Build from sheets, margin suggestion, PDF.
+- **Not built:** live or multi-carrier rates (by decision), UN/LOCODE port matching, mixed-script lines in the PDF, rate sheets in other formats than xlsx/csv.
+
 ## Before Phase 7 (20 Nov 2026; migrations 0075, 0076)
 
 - **Backups:** `pnpm backup` writes a verified git bundle of all branches to iCloud Drive (`MARSA-backups`, newest 10 kept); END-CHECKLIST F8 covers iCloud being unavailable.

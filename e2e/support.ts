@@ -8,6 +8,7 @@ export interface State {
   users: Record<'owner' | 'kim' | 'lee' | 'sam', { id: string; email: string; name: string }>;
   ships: Record<'en' | 'ar', string>;
   sx: Record<'en' | 'ar', { shipment: string; job: string }>;
+  qj: Record<'en' | 'ar', string>;
   items: Record<'en' | 'ar', Record<string, string>>;
   subjects: Record<'en' | 'ar', Record<string, string>>;
 }

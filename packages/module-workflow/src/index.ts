@@ -38,3 +38,5 @@ export { parseCsv } from './sales/text.ts';
 export * as sanctions from './sanctions/index.ts';
 export * from './customs-rules.ts';
 export * from './bonded.ts';
+export * as rates from './rates/index.ts';
+export * from './sales/quote-pdf.ts';

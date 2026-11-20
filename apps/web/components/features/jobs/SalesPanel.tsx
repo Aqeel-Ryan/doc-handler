@@ -21,6 +21,8 @@ const UNIT: Record<string, string> = { per_container: 'per container', per_cbm: 
 const fmt = (n: number, c: string) => `${c} ${n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
 
 /** What Sales does with a job: get partner quotes, compare, quote the customer, book. Everything that leaves is a draft until a person sends it. */
+interface BuildResult { created: number; notes: string[]; skipped: Array<{ sheetName: string; sheetLabel: string; reason: string }>; options: Array<{ partner: string; carrier: string | null; currency: string; total: number; valid_until: string | null; warnings: string[] }> }
+
 export function SalesPanel({ jobId, v, replies = [], zone = 'Asia/Qatar' }: { jobId: string; v: SalesViewData; replies?: ReceivedReply[]; zone?: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
@@ -28,6 +30,8 @@ export function SalesPanel({ jobId, v, replies = [], zone = 'Asia/Qatar' }: { jo
   // The company default is only where the field STARTS. Sales confirms the margin for this shipment (the button says which) and Accounts is told.
   const [margin, setMargin] = useState(String(v.margin.pct ?? v.settings.default_margin_pct));
   const [marginNote, setMarginNote] = useState(v.margin.note ?? '');
+  const [built, setBuilt] = useState<BuildResult | null>(null);
+  const [lostReason, setLostReason] = useState('');
   const [open, setOpen] = useState<string | null>(null);
   // An editor on a message that is no longer a draft (it was just sent, or discarded elsewhere) can do nothing: close it.
   useEffect(() => {
@@ -98,6 +102,22 @@ export function SalesPanel({ jobId, v, replies = [], zone = 'Asia/Qatar' }: { jo
 
       <Card className="card-pad">
         <h2 className="card-title" style={{ marginBlockEnd: 8 }}>1. Partner quotes</h2>
+        {v.can_work && (
+          <div style={{ marginBlockEnd: 12 }}>
+            <div className="actions">
+              <button className="button" data-testid="build-from-sheets" disabled={!!busy} onClick={async () => { const r = await call('build', `/jobs/${jobId}/quotes/build-from-sheets`) as BuildResult | null; if (r) setBuilt(r); }}>{busy === 'build' ? 'Building…' : 'Build quotes from your rate sheets'}</button>
+              <Link className="button" href="/rates">Rate sheets</Link>
+            </div>
+            {built && (
+              <div data-testid="build-result" className="small" style={{ marginBlockStart: 8 }}>
+                <p style={{ margin: 0 }}><b>{built.created} quote{built.created === 1 ? '' : 's'} built from your own sheets.</b> Every number is from a line you imported; nothing here is a live rate.</p>
+                {built.options.map((o, i) => <p key={i} style={{ margin: '4px 0 0' }}>{o.partner}: <b>{o.currency} {o.total.toLocaleString('en-US')}</b>{o.carrier ? ` (${o.carrier})` : ''}{o.valid_until ? `, valid until ${o.valid_until}` : ''}. {o.warnings.join(' ')}</p>)}
+                {built.skipped.map((s, i) => <p key={`s${i}`} className="muted" style={{ margin: '4px 0 0' }}>Not used: {s.sheetName} ({s.sheetLabel}): {s.reason}</p>)}
+                {built.notes.map((n, i) => <p key={`n${i}`} className="muted" style={{ margin: '4px 0 0' }}>{n}</p>)}
+              </div>
+            )}
+          </div>
+        )}
         {v.messages.filter((m) => m.kind === 'rfq').length === 0 && (
           <>
             <p className="secondary" style={{ marginBlockStart: 0 }}>{v.partners_on_route.length ? `${v.partners_on_route.length} freight partner${v.partners_on_route.length === 1 ? '' : 's'} cover this route: ${v.partners_on_route.join(', ')}.` : 'No freight partner covers this route yet.'}</p>
@@ -168,6 +188,7 @@ export function SalesPanel({ jobId, v, replies = [], zone = 'Asia/Qatar' }: { jo
               Quotation v{v.customer_quote.version}: <b>{fmt(v.customer_quote.sell_amount, v.customer_quote.currency)}</b> (cost {fmt(v.customer_quote.cost_amount, v.customer_quote.currency)} + {v.customer_quote.margin_pct}% margin){v.customer_quote.valid_until ? `, valid until ${v.customer_quote.valid_until}` : ''}. <StatusPill tone={v.customer_quote.status === 'accepted' ? 'ok' : 'neutral'}>{v.customer_quote.status}</StatusPill>
             </p>
           )}
+          {v.customer_quote && <p style={{ margin: '0 0 8px' }}><a className="button" data-testid="quote-pdf" href={`/api/proxy/jobs/${jobId}/quote.pdf`} target="_blank" rel="noreferrer">Quotation PDF (English and Arabic)</a></p>}
           {v.customer_quote?.cost_basis && <p className="small" style={{ marginBlockStart: 0, color: v.customer_quote.cost_basis.startsWith('FREIGHT ONLY') ? 'var(--danger)' : undefined }}><b>Cost basis:</b> {v.customer_quote.cost_basis}</p>}
           {v.margin.confirmed && v.margin.pct != null && (
             <p className="small" style={{ marginBlockStart: 0 }}><b>Margin for this shipment: {v.margin.pct}%</b> {v.margin.pct === v.margin.default_pct ? '(the company default, confirmed by you)' : `(custom; the company default is ${v.margin.default_pct}%)`}. Accounts can see it.{v.margin.note ? ` Note for Accounts: ${v.margin.note}` : ''}</p>
@@ -192,6 +213,9 @@ export function SalesPanel({ jobId, v, replies = [], zone = 'Asia/Qatar' }: { jo
                     {valid && m !== v.margin.default_pct && <div className="muted">Custom: {m > v.margin.default_pct ? 'above' : 'below'} the company default of {v.margin.default_pct}%.</div>}
                   </div>
                 </div>
+                {v.margin_suggestion && (
+                  <p className="small" data-testid="margin-suggestion" style={{ margin: 0 }}>{v.margin_suggestion.why}. <button type="button" className="button" onClick={() => setMargin(String(v.margin_suggestion!.pct))}>Use {v.margin_suggestion.pct}%</button> <span className="muted">A suggestion only: you confirm the margin.</span></p>
+                )}
                 <label className="field"><span>Note for Accounts (optional)</span><input className="input" maxLength={500} value={marginNote} onChange={(e) => setMarginNote(e.target.value)} placeholder="Why this margin, if it is not the usual one" /></label>
                 <div className="actions">
                   <button className="button primary" disabled={!!busy || !valid} onClick={() => call('cq', `/jobs/${jobId}/customer-quote`, { margin_pct: m, ...(marginNote.trim() ? { note: marginNote.trim() } : {}) })}>
@@ -204,7 +228,8 @@ export function SalesPanel({ jobId, v, replies = [], zone = 'Asia/Qatar' }: { jo
           {v.stage === 'awaiting' && v.customer_quote?.status === 'sent' && (
             <div className="actions" style={{ marginBlockStart: 12 }}>
               <button className="button" disabled={!!busy} onClick={() => call('acc', `/jobs/${jobId}/customer-accepted`)}>The customer accepted (by phone or other)</button>
-              <button className="button" disabled={!!busy} onClick={() => call('dec', `/jobs/${jobId}/customer-declined`)}>The customer declined</button>
+              <input className="input" name="lost-reason" aria-label="Why they declined (optional)" placeholder="Why they declined (optional, kept for the win rate)" maxLength={300} value={lostReason} onChange={(e) => setLostReason(e.target.value)} style={{ maxInlineSize: 320 }} />
+              <button className="button" data-testid="declined" disabled={!!busy} onClick={() => call('dec', `/jobs/${jobId}/customer-declined`, lostReason.trim() ? { reason: lostReason.trim() } : {})}>The customer declined</button>
             </div>
           )}
         </Card>

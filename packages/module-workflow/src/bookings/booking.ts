@@ -279,3 +279,26 @@ export async function linesFromPackingList(tx: Tx, a: BookingActor, id: string, 
   if (Object.keys(patch).length) await update(tx, a, id, patch, now); else await reassess(tx, a.label, id, now);
   return n;
 }
+
+/**
+ * A customer accepted a quotation: the booking is made from the job and the quotation, once (a second acceptance finds the first). It reuses the job's shipment file if there is
+ * one. It starts as a draft for a person to review, with whatever the job lacks listed as missing; nothing is pushed anywhere until a person approves the push (ApprovalGate).
+ */
+export async function createFromQuote(tx: Tx, a: BookingActor, job: Record<string, any>, quote: { id: string; sell_amount: number; currency: string }, now: Date): Promise<BookingRow> {
+  const have = (await tx.query(`SELECT * FROM booking WHERE customer_quote_id = $1 AND status <> 'cancelled'`, [quote.id])).rows[0];
+  if (have) return view(have);
+  const reference = await nextReference(tx, 'BK', now);
+  const shipment = job.shipment_id ?? (await tx.query(`INSERT INTO shipment (tenant_id, reference, direction, mode, origin_country, destination_country) VALUES (app_current_tenant(), $1, $2, $3, $4, $5) RETURNING id`,
+    [reference, job.direction ?? null, job.mode ?? null, job.origin_country ?? null, job.destination_country ?? null])).rows[0].id as string;
+  if (a.userId) await addParticipant(tx, { shipmentId: shipment, userId: a.userId, source: 'creator', actor: a.label }).catch(() => undefined);
+  const id = (await tx.query(`INSERT INTO booking (tenant_id, reference, shipment_id, assignee_user_id, created_by, job_id, customer_quote_id) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6) RETURNING id`,
+    [reference, shipment, a.userId, a.label, job.id, quote.id])).rows[0].id as string;
+  await event(tx, id, a.label, 'created', `Booking ${reference} made because the customer accepted the quotation (${quote.sell_amount} ${quote.currency}) on job ${job.reference}.`);
+  await audit(tx, { actor: a.label, action: 'booking.created', entity: 'booking', entityId: id, data: { reference, from_quote: quote.id, job: job.id } });
+  const dayStr = (v: unknown) => (v instanceof Date ? `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, '0')}-${String(v.getDate()).padStart(2, '0')}` : v ? String(v).slice(0, 10) : null);
+  return update(tx, a, id, {
+    client_name: job.customer_name ?? null, direction: job.direction ?? null, mode: job.mode ?? null, origin_country: job.origin_country ?? null, origin_port: job.origin_port ?? null,
+    destination_country: job.destination_country ?? null, destination_port: job.destination_port ?? null, incoterm: job.incoterm ?? null, commodity: job.commodity ?? null,
+    container_type: job.container_type ?? null, container_count: job.container_count ?? null, weight_kg: job.weight_kg == null ? null : Number(job.weight_kg), volume_cbm: job.volume_cbm == null ? null : Number(job.volume_cbm), ready_date: dayStr(job.ready_date),
+  }, now);
+}

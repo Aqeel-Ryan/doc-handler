@@ -77,6 +77,8 @@ export class Client {
     return { status: res.status, body: json, headers: res.headers };
   }
 
+  /** A GET whose body is not JSON (a PDF): the raw response. */
+  getRaw(path: string) { return fetch(`${this.base}${path}`, { headers: { cookie: [...this.cookies].map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('; ') } }); }
   get(path: string) { return this.req('GET', path); }
   post(path: string, body?: unknown, extra?: Record<string, string>) { return this.req('POST', path, body ?? {}, extra); }
   patch(path: string, body?: unknown) { return this.req('PATCH', path, body ?? {}); }

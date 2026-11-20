@@ -24,6 +24,7 @@ const KEYS: Record<string, string[]> = {
   milestone: ['al_milestone_title', 'al_milestone_body'],
   sanctions_hit: ['al_sanctions_hit_title', 'al_sanctions_hit_body'],
   bonded_due: ['al_bonded_due_title', 'al_bonded_due_body'],
+  rate_expiring: ['al_rate_expiring_title', 'al_rate_expiring_body'],
 };
 
 describe('alert kinds', () => {

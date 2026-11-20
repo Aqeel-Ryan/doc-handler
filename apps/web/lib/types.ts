@@ -188,6 +188,8 @@ export interface SalesQuote {
 /** The margin Sales confirmed for a shipment. `confirmed` is true only for the partner quote that is chosen now. */
 export interface ShipmentMarginData { default_pct: number; pct: number | null; confirmed: boolean; set_by: string | null; set_at: string | null; note: string | null }
 export interface SalesViewData {
+  /** A margin rule's suggestion for the chosen quote (only for people who may see margins). Sales still confirms the margin. */
+  margin_suggestion?: { pct: number; why: string; ruleId: string } | null;
   margin: ShipmentMarginData;
   stage: string; can_work: boolean; deadline: string | null;
   settings: { default_margin_pct: number; rfq_wait_hours: number; quote_currency: string; quote_valid_days: number };
