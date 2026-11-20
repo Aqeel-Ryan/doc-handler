@@ -7,6 +7,7 @@ export interface State {
   password: string; tenantId: string; teamId: string;
   users: Record<'owner' | 'kim' | 'lee' | 'sam', { id: string; email: string; name: string }>;
   ships: Record<'en' | 'ar', string>;
+  sx: Record<'en' | 'ar', { shipment: string; job: string }>;
   items: Record<'en' | 'ar', Record<string, string>>;
   subjects: Record<'en' | 'ar', Record<string, string>>;
 }

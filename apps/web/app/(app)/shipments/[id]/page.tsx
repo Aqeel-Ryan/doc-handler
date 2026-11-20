@@ -18,6 +18,7 @@ import { VoyagePanel, type Voyage } from '@/components/features/shipment/VoyageP
 import { ReadAgain } from '@/components/features/shipment/ReadAgain';
 import { DocumentsChecklist } from '@/components/features/shipment/DocumentsChecklist';
 import { ReplacementCard } from '@/components/features/shipment/ReplacementCard';
+import { SanctionsPanel, type SanctionsState } from '@/components/features/sanctions/SanctionsPanel';
 import { People } from '@/components/features/shipment/People';
 import { TariffLookupAny } from '@/components/features/shipment/TariffLookupAny';
 import { StatusPill, type Tone } from '@/components/ui';
@@ -52,6 +53,7 @@ export default async function ShipmentPage({ params, searchParams }: { params: P
   const mailStatus = can('message.draft') ? await api<MailStatus>('/mail/status').catch(() => null) : null;
   const savedDrafts = can('message.draft') ? await api<SavedDraft[]>(`/shipments/${id}/message-drafts`).catch(() => [] as SavedDraft[]) : [];
   const voyage = await api<Voyage>(`/shipments/${id}/voyage`).catch(() => null);
+  const sanctionsState = await api<SanctionsState>(`/shipments/${id}/sanctions`).catch(() => null);
   const reread = can('team.manage') ? await api<{ enabled: boolean; documents: number; note: string }>(`/shipments/${id}/reextract`).catch(() => null) : null;
   const mb = mailStatus?.mailbox ?? null;
   const sendReady = !!mb && mb.status === 'connected' && mb.send_allowed && !mb.send_paused;
@@ -149,6 +151,7 @@ export default async function ShipmentPage({ params, searchParams }: { params: P
         {tab === 'documents' && <>
         <DocumentsChecklist checklist={data.checklist} shipmentId={s.id} canAdd={can('document.upload') && !s.archived_at} from={`/shipments/${s.id}`} docTypes={Object.entries(DOC_LABEL).map(([id, label]) => ({ id, label }))} />
 
+        {sanctionsState && <SanctionsPanel shipmentId={s.id} s={sanctionsState} t={Object.fromEntries(Object.entries(d).filter(([k]) => /^sx_/.test(k))) as Record<string, string>} canScreen={can('finding.resolve')} />}
         {voyage?.enabled && <VoyagePanel shipmentId={s.id} voyage={voyage} canEdit={can('document.upload') && !s.archived_at} />}
 
         <div className="cols">

@@ -43,7 +43,7 @@ export interface ApprovalStore {
 }
 
 export class ApprovalError extends Error {
-  constructor(readonly code: 'not_a_person' | 'not_found' | 'content_changed' | 'not_approved' | 'expired' | 'self_approval_blocked', message: string) {
+  constructor(readonly code: 'not_a_person' | 'not_found' | 'content_changed' | 'not_approved' | 'expired' | 'self_approval_blocked' | 'blocked', message: string) {
     super(message);
   }
 }
@@ -80,11 +80,16 @@ export function requireGrant(grant: unknown, accepts: readonly ApprovalKind[]): 
 const PERSON = /^user:[0-9a-f-]{36}$/i;
 const DEFAULT_TTL_MINUTES = 30;
 
+/** Asked before any approval is recorded: a reason in words if this subject must not go out (an open sanctions hit on its shipment), else null. */
+export type ApprovalGuard = (a: { kind: ApprovalKind; subjectType: string; subjectId: string }) => Promise<string | null>;
+
 export class ApprovalGate {
-  constructor(private readonly store: ApprovalStore, private readonly now: () => Date = () => new Date(), private readonly ttlMinutes = DEFAULT_TTL_MINUTES) {}
+  constructor(private readonly store: ApprovalStore, private readonly now: () => Date = () => new Date(), private readonly ttlMinutes = DEFAULT_TTL_MINUTES, private readonly guard?: ApprovalGuard) {}
 
   /** Records that something wants to go out. Nothing can send from a pending approval. */
   async request(a: { kind: ApprovalKind; subjectType: string; subjectId: string; contentHash: string; requestedBy: string }): Promise<ApprovalRecord> {
+    const blocked = await this.guard?.({ kind: a.kind, subjectType: a.subjectType, subjectId: a.subjectId });
+    if (blocked) throw new ApprovalError('blocked', blocked);
     return this.store.insert({ ...a, status: 'pending', approvedBy: null, expiresAt: new Date(this.now().getTime() + this.ttlMinutes * 60_000) });
   }
 

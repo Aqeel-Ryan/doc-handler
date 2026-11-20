@@ -222,12 +222,16 @@ export interface CustomsViewData {
   lookup: TariffLookupResult | { status: 'unavailable'; message: string } | null;
   estimate: { percent: number; amount: number; currency: string; note: string } | null;
   can_set: 'provisional' | 'confirmed' | null; can_flag: boolean;
+  /** From the company's own tariff database and uploaded rules only: "No rule configured" where there is nothing. */
+  duty_message: string | null;
+  rules: { status: 'none'; message: string; reason: string } | { status: 'rules'; hs_prefix: string; documents: string[]; permits: string[]; notes: string[]; sources: Array<{ set: string; version: string; line: number }> };
+  regime: 'clearance' | 'bonded' | 'transit' | 're_export' | null; bonded_warehouse: string | null; bonded_until: string | null; can_regime: boolean;
 }
 
 export interface DeclarationViewData {
   stage: string; can_work: boolean; worksheet: string | null;
   declaration: { status: 'draft' | 'ready' | 'submitted' | 'inspection' | 'duty_paid' | 'released'; missing: string[]; warnings: string[]; declaration_no: string | null; inspection_note: string | null;
-    duty_amount: number | null; duty_currency: string | null; receipt_ref: string | null } | null;
+    duty_amount: number | null; duty_currency: string | null; receipt_ref: string | null; kind?: 'import' | 'bonded_entry' | 'bonded_release' | 'transit' | 're_export' } | null;
 }
 
 export interface TransportViewData {

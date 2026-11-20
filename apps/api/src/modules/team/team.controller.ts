@@ -23,6 +23,7 @@ const UserPatch = z.object({
   shipment_scope: z.enum(['all', 'assigned']).optional(),
   status: z.enum(['active', 'deactivated']).optional(),
   can_declare: z.boolean().optional(),
+  can_release_sanctions: z.boolean().optional(),
 }).strict();
 const Coordinator = z.object({ sales_manager_ids: z.array(z.string().uuid()).max(50) }).strict();
 const CoordinatorMargins = z.object({ allowed: z.boolean() }).strict();
@@ -108,7 +109,7 @@ export class TeamController {
     const b = parse(UserPatch, body, messagesOnly);
     let after;
     try {
-      after = await withTenant(this.deps.db, req.tenantId, (tx) => updateUser(tx, id, { ...b, departmentId: b.department_id, canDeclare: b.can_declare }, req.actor));
+      after = await withTenant(this.deps.db, req.tenantId, (tx) => updateUser(tx, id, { ...b, departmentId: b.department_id, canDeclare: b.can_declare, canReleaseSanctions: b.can_release_sanctions }, req.actor));
     } catch (e) {
       if ((e as { message?: string }).message?.startsWith('last_owner')) {
         throw new ConflictException('The last Owner cannot be removed or changed. Make someone else an Owner first.');

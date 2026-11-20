@@ -9,7 +9,7 @@ import type { AlertKind } from '@/lib/alert-kinds';
 
 export interface AlertData {
   id: string; kind: string; shipment_id: string | null; job_id?: string | null; created_at: string; read_at: string | null; can_restore: boolean;
-  data: { reference: string; by_name: string; reason: string; deleted_at: string } & { vessel?: string | null; from?: string; to?: string; delta_hours?: number; level_label?: string; request?: string; why?: string; next_cutoff_at?: string | null; verified?: boolean; department?: string; cutoff_passed?: boolean; carrier_replied?: boolean; milestone?: string; label?: string; at?: string; container?: string | null; cause?: string | null; verdict?: string; subject?: string | null; note?: string | null; handed_back?: boolean; reminders?: number };
+  data: { reference: string; by_name: string; reason: string; deleted_at: string } & { vessel?: string | null; from?: string; to?: string; delta_hours?: number; level_label?: string; request?: string; why?: string; next_cutoff_at?: string | null; verified?: boolean; department?: string; cutoff_passed?: boolean; carrier_replied?: boolean; hits?: number; until?: string; days?: number; warehouse?: string | null; milestone?: string; label?: string; at?: string; container?: string | null; cause?: string | null; verdict?: string; subject?: string | null; note?: string | null; handed_back?: boolean; reminders?: number };
 }
 
 const fill = (s: string, v: Record<string, string | number>) => s.replace(/\{(\w+)\}/g, (_, k) => String(v[k] ?? ''));
@@ -70,6 +70,14 @@ export function AlertRow({ a, zone, t }: { a: AlertData; zone: string; t: Record
       })} {link(`/shipments/${a.shipment_id}`, t.al_open_shipment!)}</>;
       break;
     }
+    case 'sanctions_hit':
+      title = fill(t.al_sanctions_hit_title!, { ref, hits: d.hits ?? 1 });
+      body = <>{t.al_sanctions_hit_body} {link(`/shipments/${a.shipment_id}`, t.al_open_shipment!)}</>;
+      break;
+    case 'bonded_due':
+      title = fill(t.al_bonded_due_title!, { ref, until: d.until ?? '?', days: (d.days ?? 0) < 0 ? t.al_days_overdue! : (d.days ?? 0) });
+      body = <>{fill(t.al_bonded_due_body!, { warehouse: d.warehouse ?? '-' })} {a.job_id ? link(`/jobs/${a.job_id}`, t.al_open_job!) : null}</>;
+      break;
     case 'shipment_deleted':
     default:
       icon = 'trash';

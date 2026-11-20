@@ -17,7 +17,7 @@ Working rule (19 Nov 2026): everything that does not need you is built; everythi
 
 *Unblocks: the doc-handler copy running the current code on its existing data.*
 
-The doc-handler Postgres (Docker volume `doc-handler_pgdata`) is at migration **0025**. It holds 1 company, 3 users and 3 shipments. **The upgrade 0025 to current was rehearsed on a copy of that volume and works** (re-run after migration 0070: 50 migrations applied, 0025 to 0070, the 1 company, 3 users and 3 shipments kept; the existing users keep signing in, no email confirmation is demanded of them).
+The doc-handler Postgres (Docker volume `doc-handler_pgdata`) is at migration **0025**. It holds 1 company, 3 users and 3 shipments. **The upgrade 0025 to current was rehearsed on a copy of that volume and works** (re-run after migration 0074: 54 migrations applied, 0025 to 0074, the 1 company, 3 users and 3 shipments kept; the existing users keep signing in, no email confirmation is demanded of them).
 
 1. Make the commit set and copy it (nothing is committed or pushed by either script). It covers everything since the Phase 1 starting commit `51a6cb6`:
    ```bash
@@ -128,6 +128,17 @@ The sorter asks Haiku about each inbound mail when the worker runs with `LLM_MOD
 ## F6. CargoWise (and any other TMS) for Bookings
 
 Native mode, the file export and the generic REST push need nothing from you. For CargoWise: ask the customer's CargoWise administrator for the eAdaptor URL of their **test** environment, a test enterprise, server and company code, a service login, and one accepted example booking message. Then, as Owner: `POST /bookings/tms-settings` with `{"adapter":"cargowise","settings":{"url":"https://...","username_env":"CW_USER","password_env":"CW_PASS","template":"<the example message with {{reference}}, {{consignee}} ... where the values go>"}}`, and set `CW_USER` and `CW_PASS` in the API's environment (never in the settings). Push one test booking and check it in CargoWise before any live one. *Unblocks: bookings in CargoWise. MARSA does not invent the message: the placeholders it can fill are listed in `packages/module-workflow/src/bookings/tms.ts` (`fillTemplate`).*
+
+## F7. Choose sanctions lists and supply customs rules (before real shipments)
+
+*Unblocks: sanctions screening and the customs required-documents answer. Until then screening says "no lists" and Customs says "No rule configured".*
+
+1. **Choose the sanctions lists** your company must screen against (your compliance advice decides which; MARSA chooses none). Get each list's file from its publisher, with its version and date.
+2. Convert each to the CSV or JSON layout in [[docs/guides/customs-sanctions]] (or ask for an adapter for the publisher's own format), then Sanctions > Import. Check the preview, then import; every live shipment is screened at once.
+3. **Name the sanctions officer(s)** who may release a hit: Team > tick "Can release sanctions hits" (the Owner can always).
+4. Run MARSA's matcher on a few real names you know are on the lists, and on a few that are not, before trusting the threshold (Sanctions > threshold; default 0.88). It was tuned on synthetic names only.
+5. **Supply the customs rules** your declarants rely on (documents and permits by HS code, direction and procedure) as a CSV: Customs rules > upload. Keep the source and date in the version field. MARSA ships none.
+6. Decide the bonded-cargo warning window (default 7 days before the date the warehouse gave).
 
 ## G. Exchange Online (a customer's Microsoft 365 administrator)
 

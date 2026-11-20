@@ -100,4 +100,12 @@ describe('chat channels and the approval gate', () => {
     expect(route.indexOf('customerSendingOn()')).toBeLessThan(route.indexOf("this.grant(req, 'customer_notification'"));
     expect(senders).toEqual(['packages/channels/src/customer.ts', 'packages/channels/src/deliver.ts']);
   });
+  it('every ApprovalGate built for production use passes the sanctions guard, so an open sanctions hit blocks that path', () => {
+    const missing: string[] = [];
+    for (const f of sources(path.join(root, 'apps/api/src'))) {
+      const text = fs.readFileSync(f, 'utf8');
+      for (const m of text.matchAll(/new ApprovalGate\(([^;]*?)\)\.(?:approveAndConsume|request|approve|consume)/g)) if (!/sanctionsGuard\(/.test(m[1]!)) missing.push(path.relative(root, f));
+    }
+    expect(missing).toEqual([]);
+  });
 });

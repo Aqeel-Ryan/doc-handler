@@ -9,7 +9,7 @@ import { ApprovalError, ApprovalGate, assertMayMessage, audit, OutboundBlocked, 
 import { buildRfc822, contentHash, decryptTokens, Gmail, googleConfig, hashMessageId, MailProblem, MICROSOFT_SEND_SCOPE, microsoftConfig, normaliseAddress, ReconnectNeeded, SEND_SCOPE, encryptTokens, type ImapMailboxRow } from '@marsa/mail';
 import { ImapSender, OutlookSender } from '@marsa/mail/send';
 import { queries, sandboxOn, type Deps } from '@marsa/module-consistency';
-import { claimJobMessage, claimWhatsAppMessage, markJobMessageFailed, markJobMessageSent, markWhatsAppSent, WorkflowError } from '@marsa/module-workflow';
+import { sanctions, claimJobMessage, claimWhatsAppMessage, markJobMessageFailed, markJobMessageSent, markWhatsAppSent, WorkflowError } from '@marsa/module-workflow';
 import { customerSendingOn, CUSTOMER_SENDING_OFF, customerWindow, planCustomerMessage, sendToCustomer, waTemplate, whatsAppFromEnv } from '@marsa/channels';
 import { channelTransport } from '../whatsapp/whatsapp.controller.ts';
 import { workflowActor } from '../../common/workflow-actor.ts';
@@ -113,7 +113,7 @@ export class SendController {
   private async grant(req: AuthedRequest, kind: ApprovalKind, subjectType: string, subjectId: string, contentHash: string): Promise<ApprovalGrant> {
     try {
       return await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) =>
-        new ApprovalGate(pgApprovalStore(tx), this.deps.now).approveAndConsume({ kind, subjectType, subjectId, contentHash, actor: req.actor })));
+        new ApprovalGate(pgApprovalStore(tx), this.deps.now, undefined, sanctions.sanctionsGuard(tx)).approveAndConsume({ kind, subjectType, subjectId, contentHash, actor: req.actor })));
     } catch (e) {
       if (e instanceof ApprovalError) throw new ConflictException(`Nothing was sent: ${e.message}.`);
       throw e;

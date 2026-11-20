@@ -5,7 +5,7 @@ import { replyDetector, trustedAuthentication, type MailboxRow, type ParsedMail,
 import { queries, type Deps } from '@marsa/module-consistency';
 import { lookupTariffLine } from '@marsa/module-requirements';
 import { proposeEvents, readStatusMail, type StatusReader } from '@marsa/module-tracking';
-import { chaseTick, compareDueJobs, escalateLateRequests, accountsTick, customsTick, handleInboundMail, operationsTick, statusMailToInbox, tariffInfoOf, transportTick, type inbox, type JsonReader } from '@marsa/module-workflow';
+import { bondedTick, sanctions, chaseTick, compareDueJobs, escalateLateRequests, accountsTick, customsTick, handleInboundMail, operationsTick, statusMailToInbox, tariffInfoOf, transportTick, type inbox, type JsonReader } from '@marsa/module-workflow';
 
 /**
  * The Sales automation in the worker. Two things, neither of which can send a message:
@@ -151,6 +151,23 @@ export async function customsEverywhere(deps: Deps, now = new Date()): Promise<s
         console.error(`[customs] could not check ${j.reference}: ${(e as Error).message}`);
       }
     }
+  }
+  return out;
+}
+
+/**
+ * Sanctions and bonded cargo, for every company with Customs. Shipments whose parties and lists have not changed since their last screening are skipped (cheap), so this can run often.
+ * A hit blocks outbound on the shipment at once (the ApprovalGate refuses) and alerts the people on it. A bonded job whose date is near gets one reminder.
+ */
+export async function sanctionsEverywhere(deps: Deps, now = new Date()): Promise<string[]> {
+  const out: string[] = [];
+  for (const t of await entitledTenants(deps, 'customs')) {
+    try {
+      const r = await sanctions.rescreenAll(deps.db, t, 'system:screening', now);
+      if (r.screened) out.push(`screened ${r.screened} shipment(s): ${r.hits} new possible match(es), ${r.open} open`);
+      const b = await bondedTick(deps.db, t, now);
+      if (b) out.push(`${b} bonded reminder(s)`);
+    } catch (e) { console.error(`[sanctions] pass failed: ${(e as Error).message}`); }
   }
   return out;
 }

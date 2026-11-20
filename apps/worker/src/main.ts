@@ -5,7 +5,7 @@ import { BullJobQueue, jsonReaderFromEnv, quoteReaderFromEnv, QUEUE_NAMES, redis
 import { inbox } from '@marsa/module-workflow';
 import { googleConfig, mailKey, microsoftConfig, syncAllMailboxes } from '@marsa/mail';
 import { startTelegramPolling } from './telegram-poll.ts';
-import { accountsEverywhere, chaseEverywhere, compareDueEverywhere, customsEverywhere, escalateLateEverywhere, mailHooks, operationsEverywhere, transportEverywhere } from './sales.ts';
+import { accountsEverywhere, chaseEverywhere, compareDueEverywhere, customsEverywhere, escalateLateEverywhere, mailHooks, operationsEverywhere, sanctionsEverywhere, transportEverywhere } from './sales.ts';
 
 
 loadEnv();
@@ -95,6 +95,7 @@ const salesTimer = setInterval(async () => {
     for (const line of await operationsEverywhere(deps)) console.log(`[operations] ${line}`);
     for (const line of await escalateLateEverywhere(deps)) console.log(`[late-change] ${line}`);
     for (const line of await customsEverywhere(deps)) console.log(`[customs] ${line}`);
+    for (const line of await sanctionsEverywhere(deps)) console.log(`[sanctions] ${line}`);
     for (const line of await transportEverywhere(deps)) console.log(`[transport] ${line}`);
     for (const line of await accountsEverywhere(deps)) console.log(`[accounts] ${line}`);
     for (const line of await chaseEverywhere(deps)) console.log(`[chase] ${line}`);

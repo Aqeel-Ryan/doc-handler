@@ -124,6 +124,34 @@ export function CustomsPanel({ jobId, c, d }: { jobId: string; c: CustomsViewDat
       {l?.status === 'found' && l.is_prohibited && <p className="notice" role="alert" style={{ marginBlock: 8 }}>This tariff line is prohibited. Do not quote or book without Customs.</p>}
       {c.estimate && <p style={{ margin: '12px 0 0' }}><b>Duty estimate: {c.estimate.currency} {c.estimate.amount.toLocaleString('en-US')}</b> ({c.estimate.percent}% of {c.cargo_currency} {c.cargo_value?.toLocaleString('en-US')})<br /><span className="small muted">{c.estimate.note}</span></p>}
       {c.hs_code && !c.estimate && l?.status === 'found' && !l.is_prohibited && <p className="small muted" style={{ margin: '8px 0 0' }}>{l.duty_percent == null ? 'The tariff prints no percentage for this line.' : 'Add the cargo value to see a duty estimate.'}</p>}
+      {c.hs_code && c.duty_message && <p className="small" data-testid="duty-message" style={{ margin: '8px 0 0' }}><b>Duty:</b> {c.duty_message}</p>}
+      <div data-testid="customs-rules" style={{ marginBlockStart: 12 }}>
+        <b>Required documents and permits</b>
+        {c.rules.status === 'none'
+          ? <p className="small" style={{ margin: '4px 0 0' }}><b data-testid="no-rule">{c.rules.message}</b>. <span className="muted">{c.rules.reason} They come only from the rules your company uploads (Customs rules).</span></p>
+          : <>
+              <p className="small" style={{ margin: '4px 0 0' }}>Documents: {c.rules.documents.join('; ') || '-'}<br />Permits: {c.rules.permits.join('; ') || '-'}{c.rules.notes.length ? <><br />Notes: {c.rules.notes.join(' / ')}</> : null}</p>
+              <p className="small muted" style={{ margin: '2px 0 0' }}>From your upload: {c.rules.sources.map((s) => `${s.set} ${s.version}, line ${s.line}`).join('; ')} (code prefix {c.rules.hs_prefix}).</p>
+            </>}
+      </div>
+      <div style={{ marginBlockStart: 12 }}>
+        <b>Procedure</b>{' '}<span data-testid="regime-now">{c.regime ?? 'not recorded'}{c.regime === 'bonded' ? ` · ${c.bonded_warehouse ?? '-'} · until ${c.bonded_until ?? 'not recorded'}` : ''}</span>
+        {c.can_regime && (
+          <form className="form-stack" style={{ marginBlockStart: 8 }} onSubmit={(e) => {
+            e.preventDefault();
+            const f = new FormData(e.currentTarget);
+            const r = String(f.get('regime') ?? '');
+            post(`/jobs/${jobId}/regime`, { regime: r || null, bonded_warehouse: String(f.get('warehouse') ?? '').trim() || null, bonded_until: String(f.get('until') ?? '').trim() || null });
+          }}>
+            <div className="grid-2" style={{ gap: 8 }}>
+              <label className="field"><span>Customs procedure</span><select className="input" name="regime" defaultValue={c.regime ?? ''}><option value="">Not recorded</option><option value="clearance">Import clearance</option><option value="bonded">Bonded warehouse</option><option value="transit">Transit</option><option value="re_export">Re-export</option></select></label>
+              <label className="field"><span>Bonded warehouse (if bonded)</span><input className="input" name="warehouse" defaultValue={c.bonded_warehouse ?? ''} /></label>
+              <label className="field"><span>Bonded until (the date you were given)</span><input className="input" name="until" type="date" defaultValue={c.bonded_until ?? ''} /></label>
+            </div>
+            <div><button className="button" type="submit" disabled={busy}>Save the procedure</button></div>
+          </form>
+        )}
+      </div>
       {c.can_set && (
         <form className="form-stack" style={{ marginBlockStart: 14 }} onSubmit={(e) => {
           e.preventDefault();
@@ -166,6 +194,7 @@ export function DeclarationPanel({ jobId, v }: { jobId: string; v: DeclarationVi
   const [err, setErr] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [know, setKnow] = useState(false);
+  const [pack, setPack] = useState<string | null>(null);
   const d = v.declaration;
   async function call(key: string, path: string, body?: unknown) {
     setBusy(key);
@@ -196,6 +225,28 @@ export function DeclarationPanel({ jobId, v }: { jobId: string; v: DeclarationVi
               <button className="button" onClick={async () => { await navigator.clipboard.writeText(v.worksheet!); setCopied(true); }}>{copied ? 'Copied' : 'Copy the worksheet'}</button>
             </>
           )}
+          <div className="actions" style={{ marginBlockStart: 12, flexWrap: 'wrap' }}>
+            <button className="button" data-testid="download-pack" disabled={!!busy} onClick={async () => {
+              setBusy('pack'); setErr(null);
+              const r = await apiFetch(`/jobs/${jobId}/declaration/pack`);
+              setBusy(null);
+              if (!r.ok) return setErr(await errorText(r));
+              const pack = (await r.json()) as { filename: string; text: string; csv: string };
+              setPack(pack.text);
+              for (const [name, body, type] of [[pack.filename, pack.text, 'text/plain'], [pack.filename.replace(/\.txt$/, '.csv'), pack.csv, 'text/csv']] as const) {
+                const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([body], { type })); a.download = name; a.click();
+              }
+            }}>Download the declaration pack</button>
+            {v.can_work && (d.status === 'draft' || d.status === 'ready') && (
+              <label className="small" style={{ display: 'flex', gap: 6, alignItems: 'center' }}>Kind
+                <select className="input" name="kind" data-testid="decl-kind" value={d.kind ?? 'import'} onChange={(e) => call('kind', `/jobs/${jobId}/declaration/kind`, { kind: e.target.value })}>
+                  <option value="import">Import clearance</option><option value="bonded_entry">Bonded entry</option><option value="bonded_release">Bonded release</option><option value="transit">Transit</option><option value="re_export">Re-export</option>
+                </select>
+              </label>
+            )}
+          </div>
+          <p className="small muted" style={{ margin: '6px 0 0' }}>The pack is for the declarant to enter in the customs system by hand. MARSA submits nothing.</p>
+          {pack && <pre data-testid="pack-text" style={{ background: 'var(--chip-bg)', borderRadius: 'var(--r-button)', padding: 12, overflowX: 'auto', fontSize: 13, margin: '8px 0' }}>{pack}</pre>}
           {d.declaration_no && <p style={{ margin: '12px 0 0' }}>Declaration number: <b className="mono">{d.declaration_no}</b></p>}
           {d.inspection_note && <p style={{ margin: '8px 0 0' }}>Customs query: {d.inspection_note}</p>}
           {d.duty_amount != null && <p style={{ margin: '8px 0 0' }}>Duty paid: <b>{d.duty_currency} {d.duty_amount.toLocaleString('en-US')}</b>{d.receipt_ref ? ` (receipt ${d.receipt_ref})` : ''}</p>}

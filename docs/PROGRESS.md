@@ -87,6 +87,17 @@ Status is **done** (built and tested), **partial** (built, with a stated gap) or
 | 8.5 | Draft the client email when something is missing or does not agree | done | `correction.unit.test.ts` (a correction request to the party that issued the document, one message per party), `bookings.unit.test.ts` (the booking questions) | Drafts only; sending is `send-claim.db.test.ts` above. |
 | 8.6 | Customer on WhatsApp | partial | `apps/api/test/channels.db.test.ts` | Needs Meta setup (END-CHECKLIST C). |
 
+## Phase 6: Customs, sanctions, bonded (20 Nov 2026; migrations 0073, 0074)
+
+[[docs/guides/customs-sanctions]]. No list and no customs rule is shipped.
+
+- **Rules only from the company.** `customs_rule_set`/`customs_rule` uploads (HS prefix, direction, procedure, documents, permits); the Customs screen shows them with their source line, or **No rule configured**. Duty comes from the tariff database; no line: the same words.
+- **Sanctions.** Importer (CSV/JSON, preview, per-row report, version/date, supersede, duplicate-file guard); Arabic/English matching (normalisation, consonant skeleton, word-order-free, identifier match, vessel by IMO); every screening stores the list versions and dates; hits with decisions (false positive / released, a reason in words, the person's name); the **ApprovalGate refuses every outbound approval on a shipment with an open hit**, and a structural test fails if a gate is built without the guard; only the Owner or a named *sanctions officer* decides. Worker timer + rescreen on every import. Tests on synthetic data: 23 API tests, 10 matcher tests.
+- **Customs procedure and bonded cargo**: procedure, warehouse and the date the person was given; one reminder alert per job and date (window is a company setting). Declaration kind (import, bonded entry/release, transit, re-export).
+- **Declaration pack** (text + CSV) for the declarant to enter by hand; refused while a hit is open; audited. Only the declarant records it as filed (already so; re-tested). MARSA submits nothing.
+- **Screens**: `/sanctions`, `/customs-rules` (English and Arabic), a Sanctions panel on the shipment file, procedure/rules/pack on the Customs panels, Team toggle for the sanctions officer; alerts `sanctions_hit` and `bonded_due` in both languages.
+- **Not built**: publishers' own list formats (XML/SDN), a calibration of the matcher on real names, electronic filing (by decision), duty calculation beyond the printed rate.
+
 ## Phase 5 follow-ups (20 Nov 2026; migrations 0071, 0072)
 
 - **Actual against estimated.** Actuals (departed, arrived, discharged, gate-out, delivered): the first report is kept, a contradiction is flagged (conflict), never overwritten. Estimates (ETD/ETA): every report is kept in `eta_report`; the current one is the newest from the most trusted source, order set by the company (default manual > carrier > port > ais, Owner changes it, `/tracking/source-trust`); a change goes through the leg history and fires the ETA-deviation alert. Once the actual is known estimates no longer move the leg. Tests: `tracking-estimates.db.test.ts`.

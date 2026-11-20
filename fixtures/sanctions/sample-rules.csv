@@ -1,0 +1,4 @@
+hs,direction,regime,documents,permits,note
+84,import,any,Commercial invoice|Packing list|Certificate of origin,,SYNTHETIC EXAMPLE ROW - not a real customs requirement
+8471,import,clearance,Commercial invoice|Packing list|Certificate of origin|Conformity certificate,Import permit (example authority),SYNTHETIC EXAMPLE ROW - not a real customs requirement
+8471,import,bonded,Bonded warehouse entry form,,SYNTHETIC EXAMPLE ROW - not a real customs requirement

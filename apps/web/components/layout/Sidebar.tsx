@@ -54,6 +54,8 @@ export function Sidebar({ me, counts, lang }: { me: Me | null; counts: { today: 
         {inDept('operations', 'transport') && has('tracking') && link('/tracking', 'Tracking', 'ship')}
         {inDept('sales') && can('partner.manage') && has('quotes') && link('/partners', 'Freight partners', 'ship')}
         {inDept('sales') && can('partner.manage') && has('customs') && link('/tariff', 'Destination tariff', 'file')}
+        {has('customs') && (can('sanctions.manage') || can('sanctions.release') || inDept('customs')) && link('/sanctions', 'Sanctions', 'eye')}
+        {has('customs') && (can('customs.rules') || inDept('customs')) && link('/customs-rules', 'Customs rules', 'file')}
         {inDept('transport') && can('partner.manage') && has('bookings') && link('/hauliers', 'Hauliers', 'ship')}
         {inDept('accounts') && has('invoices') && link('/receivables', 'Receivables', 'file')}
         {link('/help', 'Help', 'help')}

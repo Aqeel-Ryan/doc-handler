@@ -24,4 +24,8 @@ Nothing here is faked. Each item says what runs today without it. Added to as th
 | **Port community system access (Hamad Port)** (Phase 5) | Real vessel-arrival, discharge, hold, release and gate-out events in, and pre-notifications out, without a person typing or uploading them | Status mails, CSV upload, manual entry and a sandbox drive the same pipeline; a pre-notification is exported as a pack for a person to enter. No scraping of any portal | The port operator or the company's agent: the interface specification, test credentials, and permission to connect. MARSA does not guess the API |
 | **Customs hold and release feed** | Instant alerts on a hold without anyone typing it | A person or a status mail records it (milestone kinds exist) | The customs system or the clearing agent's feed |
 
-Later phases will add: customs-system access, sanctions list sources, payment provider.
+| **Sanctions lists** (Phase 6) | Screening shipment parties | Nothing is screened until the company imports a list (CSV or JSON); MARSA chooses none | The company's compliance function: which lists, and their files from the publishers |
+| **Customs requirement rules** (Phase 6) | Required documents and permits by HS code | The Customs screen says "No rule configured" | The company's customs team: a CSV of its own rules |
+| **Customs-system access** (Phase 6) | Filing a declaration electronically | None, by decision: MARSA submits nothing; it produces a declaration pack and a declarant enters it by hand and records the number | The customs authority; not needed for the manual flow |
+
+Later phases will add: payment provider.

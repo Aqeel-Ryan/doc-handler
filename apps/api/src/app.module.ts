@@ -41,13 +41,14 @@ import { LateController } from './modules/jobs/late.controller.ts';
 import { TariffController } from './modules/jobs/tariff.controller.ts';
 import { OperatorController } from './modules/operator/operator.controller.ts';
 import { TrackingController } from './modules/tracking/tracking.controller.ts';
+import { SanctionsController } from './modules/jobs/sanctions.controller.ts';
 import { WhatsappController } from './modules/whatsapp/whatsapp.controller.ts';
 
 /** Every controller; apps/api/test/routes.unit.test.ts checks each route declares its permission. */
 export const CONTROLLERS = [
   SystemController, AuthController, HomeController, ShipmentsController, DocumentsController, FindingsController, SettingsController, AuditController,
   RequirementsController, TeamController, CompanyDepartmentsController, CompanyAccountController, OperatorController, TriageController, LateController, TariffController, PeopleController, MailDropController, MailboxController, ImapMailboxController, SendController, LifecycleController,
-  TrackingController, JobsController, SalesController, DepartmentController, TransportController, AccountsController, WhatsappController, TasksController, ModuleHomeController, InboxController, BookingsController, PortController,
+  TrackingController, JobsController, SalesController, DepartmentController, TransportController, AccountsController, WhatsappController, TasksController, ModuleHomeController, InboxController, BookingsController, PortController, SanctionsController,
 ];
 
 @Module({})

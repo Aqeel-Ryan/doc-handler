@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { withoutViewer, withTenant } from '@marsa/db';
 import { ApprovalError, ApprovalGate, pgApprovalStore } from '@marsa/kernel';
 import type { Deps } from '@marsa/module-consistency';
-import { draftMilestoneNotice, parseCsv } from '@marsa/module-workflow';
+import { draftMilestoneNotice, parseCsv, sanctions } from '@marsa/module-workflow';
 import {
   assignEvent, cancelPrenotification, confirmEvent, dismissEvent, exportPrenotification, listEvents, listMilestones, listPrenotifications, MILESTONE_KINDS, parsePortCsv, portAdapterFor, portSettings,
   listEstimates, preparePrenotification, proposeEvents, reportEstimate, setTrustOrder, trustOrder, recordMilestone, removeMilestone, sandboxScript, setPortSettings, TrackingError, type MilestoneKind,
@@ -214,7 +214,7 @@ export class PortController {
     const hash = createHash('sha256').update(JSON.stringify([row.id, row.version, row.containerNo, row.pin, row.truckPlate, row.slotAt, row.terminal])).digest('hex');
     let grant;
     try {
-      grant = await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => new ApprovalGate(pgApprovalStore(tx), this.deps.now).approveAndConsume({ kind: 'port_prenotification', subjectType: 'prenotification', subjectId: pid, contentHash: hash, actor: req.actor })));
+      grant = await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => new ApprovalGate(pgApprovalStore(tx), this.deps.now, undefined, sanctions.sanctionsGuard(tx)).approveAndConsume({ kind: 'port_prenotification', subjectType: 'prenotification', subjectId: pid, contentHash: hash, actor: req.actor })));
     } catch (e) { if (e instanceof ApprovalError) throw new BadRequestException(e.message); throw e; }
     const adapter = portAdapterFor((await portSettings(this.deps.db, req.tenantId)).adapter);
     return wrap(() => withoutViewer(() => exportPrenotification(this.deps.db, req.tenantId, pid, adapter, grant, req.actor, this.deps.now())));

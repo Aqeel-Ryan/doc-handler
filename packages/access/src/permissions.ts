@@ -30,7 +30,7 @@ export const PERMISSIONS = [
   'shipment.view', 'shipment.create', 'document.upload', 'finding.resolve', 'message.draft', 'message.approve_send',
   'amounts.view', 'data.export', 'audit.view', 'settings.templates_rules', 'assignment.manage', 'team.manage', 'records.purge',
   'shipment.archive', 'shipment.delete',
-  'job.view', 'job.create', 'job.work', 'job.handoff', 'partner.manage', 'margin.view', 'declaration.file', 'booking.push', 'client.manage',
+  'job.view', 'job.create', 'job.work', 'job.handoff', 'partner.manage', 'margin.view', 'declaration.file', 'booking.push', 'client.manage', 'sanctions.manage', 'sanctions.release', 'customs.rules',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -76,6 +76,12 @@ export const MATRIX: Record<Permission, Record<Role, Grant>> = {
   'booking.push':             { owner: 'yes', manager: 'yes', operations: 'yes', sales_manager: 'no', customs_declarant: 'no', sales_coordinator: 'no', finance: 'no', viewer: 'no', staff: 'no' },
   // The client master: importing it, and merging duplicates (a person confirms each merge; it can be undone).
   'client.manage':            { owner: 'yes', manager: 'yes', operations: 'yes', sales_manager: 'yes', customs_declarant: 'no', sales_coordinator: 'no', finance: 'no', viewer: 'no', staff: 'no' },
+  // Sanctions: importing the lists and setting how close a name must be to be shown (Owner, Manager). Releasing a hit: only the Owner, or a person the Owner named a sanctions officer
+  // (capability 'sanctions_officer'); the decision is kept with their name and a written reason.
+  'sanctions.manage':         { owner: 'yes', manager: 'yes', operations: 'no', sales_manager: 'no', customs_declarant: 'no', sales_coordinator: 'no', finance: 'no', viewer: 'no', staff: 'no' },
+  'sanctions.release':        { owner: 'yes', manager: 'no', operations: 'no', sales_manager: 'no', customs_declarant: 'no', sales_coordinator: 'no', finance: 'no', viewer: 'no', staff: 'no' },
+  // Uploading the company's own customs requirement rules (documents and permits by HS code).
+  'customs.rules':            { owner: 'yes', manager: 'yes', operations: 'no', sales_manager: 'no', customs_declarant: 'yes', sales_coordinator: 'no', finance: 'no', viewer: 'no', staff: 'no' },
   // The freight-partner database: the route also requires the Sales department (or Owner / Manager).
   'partner.manage':           { owner: 'yes', manager: 'yes', operations: 'no', sales_manager: 'yes', customs_declarant: 'no', sales_coordinator: 'yes', finance: 'no', viewer: 'no', staff: 'yes' },
 };
@@ -128,11 +134,14 @@ export interface Resource {
   part?: 'templates' | 'rules';
 }
 
+/** A capability the Owner can give a person on top of their role, and the one permission it opens. */
+export const CAPABILITY_FOR: Partial<Record<Permission, string>> = { 'declaration.file': 'declarant', 'sanctions.release': 'sanctions_officer' };
+
 export function can(p: Principal | null | undefined, perm: Permission, r: Resource = {}): boolean {
   if (!p) return false;
   if (p.kind === 'service') return SERVICE_GRANTABLE.includes(perm) && p.permissions.includes(perm);
-  // A capability granted on top of the role (the role is single-choice): 'declarant' may record a declaration as filed.
-  if (perm === 'declaration.file' && p.capabilities?.includes('declarant')) return true;
+  // A capability granted on top of the role (the role is single-choice): 'declarant' may record a declaration as filed; 'sanctions_officer' may release a sanctions hit.
+  if (CAPABILITY_FOR[perm] && p.capabilities?.includes(CAPABILITY_FOR[perm]!)) return true;
   const grant = MATRIX[perm]?.[p.role] ?? 'no';
   switch (grant) {
     case 'yes': return true;
@@ -148,7 +157,7 @@ export function can(p: Principal | null | undefined, perm: Permission, r: Resour
 export function permissionsFor(p: Principal | null | undefined): Permission[] {
   if (!p) return [];
   if (p.kind === 'service') return PERMISSIONS.filter((x) => can(p, x));
-  return PERMISSIONS.filter((x) => (MATRIX[x][p.role] ?? 'no') !== 'no' || (x === 'declaration.file' && !!p.capabilities?.includes('declarant')));
+  return PERMISSIONS.filter((x) => (MATRIX[x][p.role] ?? 'no') !== 'no' || (!!CAPABILITY_FOR[x] && !!p.capabilities?.includes(CAPABILITY_FOR[x]!)));
 }
 
 /** A customer message: to the consignee on an import, or the shipper on an export. Unknown direction: not a customer message. */

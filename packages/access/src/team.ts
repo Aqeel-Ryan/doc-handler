@@ -39,7 +39,7 @@ export async function revokeInvite(tx: Tx, id: string, actor: string): Promise<b
   return true;
 }
 
-export interface UserPatch { role?: Role; department?: Department | null; departmentId?: string | null; shipment_scope?: 'all' | 'assigned'; status?: 'active' | 'deactivated'; canDeclare?: boolean }
+export interface UserPatch { role?: Role; department?: Department | null; departmentId?: string | null; shipment_scope?: 'all' | 'assigned'; status?: 'active' | 'deactivated'; canDeclare?: boolean; canReleaseSanctions?: boolean }
 
 /**
  * Applies only the fields that change; null when there is no such user. Deactivation also signs the
@@ -76,6 +76,13 @@ export async function updateUser(tx: Tx, id: string, patch: UserPatch, actor: st
     if (patch.canDeclare !== has) {
       await tx.query(`UPDATE app_user SET capabilities = $2 WHERE id = $1`, [id, patch.canDeclare ? [...had, 'declarant'] : had.filter((c) => c !== 'declarant')]);
       await audit(tx, { actor, action: patch.canDeclare ? 'user.declarant_granted' : 'user.declarant_revoked', entity: 'user', entityId: id });
+    }
+  }
+  if (patch.canReleaseSanctions !== undefined) {
+    const had = ((await tx.query(`SELECT capabilities FROM app_user WHERE id = $1`, [id])).rows[0]?.capabilities ?? []) as string[];
+    if (patch.canReleaseSanctions !== had.includes('sanctions_officer')) {
+      await tx.query(`UPDATE app_user SET capabilities = $2 WHERE id = $1`, [id, patch.canReleaseSanctions ? [...had, 'sanctions_officer'] : had.filter((c) => c !== 'sanctions_officer')]);
+      await audit(tx, { actor, action: patch.canReleaseSanctions ? 'user.sanctions_officer_granted' : 'user.sanctions_officer_revoked', entity: 'user', entityId: id });
     }
   }
   if (!sets.length) return before;

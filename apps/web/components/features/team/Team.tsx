@@ -101,6 +101,12 @@ export function UserRow({ u, roles, departments, isSelf }: { u: TeamData['users'
             Can record declarations as filed
           </label>
         )}
+        {u.role !== 'owner' && (
+          <label className="small" style={{ display: 'flex', gap: 6, alignItems: 'center', marginBlockStart: 6 }}>
+            <input type="checkbox" data-testid="officer-toggle" checked={!!u.capabilities?.includes('sanctions_officer')} disabled={!active} onChange={(e) => patch({ can_release_sanctions: e.target.checked })} />
+            Can release sanctions hits
+          </label>
+        )}
       </td>
       <td>
         <label className="visually-hidden" htmlFor={`dept-${u.id}`}>Department for {u.display_name}</label>

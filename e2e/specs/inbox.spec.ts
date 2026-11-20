@@ -319,3 +319,45 @@ test('a customer\'s notice channel: WhatsApp needs a valid number, and the choic
   await expect(page.getByTestId('client-row').filter({ hasText: `Notice Client ${l.toUpperCase()}` }).locator('select')).toHaveValue('whatsapp');
   await page.screenshot({ path: `e2e/.results/notice-pref-${l}.png`, fullPage: true });
 });
+
+test('sanctions: import a list, the party comes up, the shipment is blocked, a named person decides it with a reason, and it is free', async ({ page }, info) => {
+  const l = lang(info), s = state();
+  await page.goto('/sanctions');
+  await expectDirection(page, l);
+  if (l === 'en') await expect(page.getByTestId('no-lists')).toBeVisible();
+  const csv = `ref,type,name,name_ar,aliases\nSYN-001-${l},individual,${l === 'en' ? 'Quentin Vandermeer Ltd' : 'Unrelated Person'},${l === 'ar' ? 'سامي الفارس' : ''},\nSYN-009,individual,Someone Else Entirely,,\n,,,,\n`;
+  await page.getByTestId('upload-file').setInputFiles({ name: 'list.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+  await page.locator('input[name=name]').fill('Synthetic list');
+  await page.locator('input[name=version]').fill('v1');
+  await page.locator('input[name=list_date]').fill('2026-11-01');
+  await page.getByTestId('upload-preview').click();
+  await expect(page.getByTestId('upload-message')).toBeVisible();
+  await page.getByTestId('upload-import').click();
+  await expect(page.getByTestId('list-row').first()).toBeVisible();
+  await expect(page.getByTestId('sanction-hit').first()).toBeVisible(); // the new list was screened against live shipments at once
+  await page.screenshot({ path: `e2e/.results/sanctions-${l}.png`, fullPage: true });
+  await page.goto(`/shipments/${s.sx[l].shipment}`);
+  await expect(page.getByTestId('sanctions-panel')).toHaveAttribute('data-blocked', 'yes');
+  await page.screenshot({ path: `e2e/.results/sanctions-shipment-${l}.png`, fullPage: true });
+  await page.locator('input[name^=note-]').first().fill('Different person: date of birth does not match.');
+  await page.getByTestId('hit-false-positive').first().click();
+  await expect(page.getByTestId('sanctions-panel')).toHaveAttribute('data-blocked', 'no');
+});
+
+test('customs screen: with no rule uploaded it says "No rule configured"; upload rules and the documents appear; the declaration pack downloads', async ({ page }, info) => {
+  const l = lang(info), s = state();
+  await page.goto(`/jobs/${s.sx[l].job}`);
+  await expect(page.getByTestId('no-rule')).toHaveText('No rule configured');
+  await page.goto('/customs-rules');
+  await expectDirection(page, l);
+  const rules = `hs,direction,regime,documents,permits\n${l === 'en' ? '847130' : '847140'},import,clearance,Commercial invoice|Packing list,Example permit\n`;
+  await page.getByTestId('upload-file').setInputFiles({ name: 'rules.csv', mimeType: 'text/csv', buffer: Buffer.from(rules) });
+  await page.locator('input[name=name]').fill(`Example rules ${l}`);
+  await page.locator('input[name=version]').fill('2026-11');
+  await page.getByTestId('upload-import').click();
+  await expect(page.getByTestId('rule-set').first()).toBeVisible();
+  await page.goto(`/jobs/${s.sx[l].job}`);
+  await expect(page.getByTestId('customs-rules')).toContainText('Commercial invoice');
+  await expect(page.getByTestId('no-rule')).toHaveCount(0);
+  await page.screenshot({ path: `e2e/.results/customs-rules-${l}.png`, fullPage: true });
+});

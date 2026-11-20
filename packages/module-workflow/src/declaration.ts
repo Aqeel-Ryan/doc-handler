@@ -199,3 +199,38 @@ export function tariffInfoOf(r: { status: string; duty_percent?: number | null; 
   if (r.status !== 'found') return { found: false, dutyPercent: null, prohibited: false, special: false, description: null };
   return { found: true, dutyPercent: r.duty_percent ?? null, prohibited: !!r.is_prohibited, special: !!r.is_special_goods, description: r.description_en ?? null };
 }
+
+export const DECLARATION_KINDS = ['import', 'bonded_entry', 'bonded_release', 'transit', 're_export'] as const;
+export type DeclarationKind = (typeof DECLARATION_KINDS)[number];
+const KIND_LABEL: Record<DeclarationKind, string> = { import: 'Import clearance', bonded_entry: 'Entry into a bonded warehouse', bonded_release: 'Release from a bonded warehouse', transit: 'Transit', re_export: 'Re-export' };
+
+export async function setDeclarationKind(tx: Tx, actor: Actor, jobId: string, kind: DeclarationKind): Promise<void> {
+  if (!(DECLARATION_KINDS as readonly string[]).includes(kind)) throw new WorkflowError('invalid', 'Choose import, bonded entry, bonded release, transit or re-export.');
+  const { d } = await working(tx, actor, jobId);
+  if (!['draft', 'ready'].includes(d.status)) throw new WorkflowError('conflict', 'This declaration was already recorded as filed: the kind cannot change.');
+  await tx.query(`UPDATE customs_declaration SET kind = $2, updated_at = now() WHERE job_id = $1`, [jobId, kind]);
+  await audit(tx, { actor: actor.label, action: 'customs.declaration_kind', entity: 'job', entityId: jobId, data: { kind } });
+}
+
+/**
+ * The declaration pack: what the declarant needs to enter the declaration in the customs system BY HAND. MARSA submits nothing to any customs system. The pack is the worksheet,
+ * the kind of declaration and procedure, the documents and permits the company's own uploaded rules ask for (or "No rule configured"), and what sanctions screening said.
+ * The declaration number and each status that follows are typed in by a person afterwards.
+ */
+export interface PackRules { status: 'none' | 'rules'; message?: string; reason?: string; documents?: string[]; permits?: string[]; notes?: string[]; sources?: Array<{ set: string; version: string; line: number }> }
+export function declarationPack(a: { reference: string; data: DeclarationData; kind: DeclarationKind; regime: string | null; bondedWarehouse: string | null; bondedUntil: string | null; missing: string[]; warnings: string[]; rules: PackRules; sanctions: string; generatedAt: Date }): { filename: string; text: string; csv: string } {
+  const lines = [
+    worksheetText(a.reference, a.data), '',
+    `Declaration kind: ${KIND_LABEL[a.kind]}`, `Procedure: ${a.regime ?? 'not recorded'}${a.regime === 'bonded' ? ` (warehouse: ${a.bondedWarehouse ?? '-'}, until: ${a.bondedUntil ?? 'not recorded'})` : ''}`, '',
+    'REQUIRED DOCUMENTS AND PERMITS (from your own uploaded rules)',
+    ...(a.rules.status === 'rules'
+      ? [`Documents: ${a.rules.documents?.join('; ') || '-'}`, `Permits: ${a.rules.permits?.join('; ') || '-'}`, ...(a.rules.notes?.length ? [`Notes: ${a.rules.notes.join(' / ')}`] : []), `Source: ${(a.rules.sources ?? []).map((s) => `${s.set} ${s.version}, line ${s.line}`).join('; ')}`]
+      : [`${a.rules.message ?? 'No rule configured'}${a.rules.reason ? `: ${a.rules.reason}` : ''}`]), '',
+    `SANCTIONS: ${a.sanctions}`, '',
+    ...(a.missing.length ? [`STILL MISSING: ${a.missing.join('; ')}`] : []), ...(a.warnings.length ? [`CHECK: ${a.warnings.join('; ')}`] : []),
+    '', `Prepared by MARSA on ${a.generatedAt.toISOString().slice(0, 16).replace('T', ' ')} UTC. MARSA has filed nothing: a declarant enters this in the customs system and records the number here.`,
+  ];
+  const q = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const csv = ['field,value', ...Object.entries(a.data).map(([k, v]) => `${k},${q(Array.isArray(v) ? v.join('; ') : v)}`), `kind,${q(a.kind)}`, `procedure,${q(a.regime)}`].join('\n');
+  return { filename: `declaration-pack-${a.reference}.txt`, text: lines.join('\n'), csv };
+}

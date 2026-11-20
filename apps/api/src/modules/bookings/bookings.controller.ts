@@ -5,7 +5,7 @@ import { withoutViewer, withTenant } from '@marsa/db';
 import { ApprovalError, ApprovalGate, pgApprovalStore } from '@marsa/kernel';
 import { findMail, googleConfig, microsoftConfig } from '@marsa/mail';
 import type { Deps } from '@marsa/module-consistency';
-import { bookings, hashId, inboundMailKey, type MailText } from '@marsa/module-workflow';
+import { bookings, hashId, sanctions, inboundMailKey, type MailText } from '@marsa/module-workflow';
 import { jsonReaderFromEnv } from '@marsa/platform';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { InModule } from '../../common/module.guard.ts';
@@ -248,7 +248,7 @@ export class BookingsController {
       if (hash !== content_hash) throw new BadRequestException('The booking changed after you opened it. Read it again before booking.');
       const cfg = await B.tmsSettings(tx);
       let grant;
-      try { grant = await new ApprovalGate(pgApprovalStore(tx), this.deps.now).approveAndConsume({ kind: 'tms_push', subjectType: 'booking', subjectId: id, contentHash: hash, actor: req.actor }); }
+      try { grant = await new ApprovalGate(pgApprovalStore(tx), this.deps.now, undefined, sanctions.sanctionsGuard(tx)).approveAndConsume({ kind: 'tms_push', subjectType: 'booking', subjectId: id, contentHash: hash, actor: req.actor }); }
       catch (e) { if (e instanceof ApprovalError) throw new BadRequestException(e.message); throw e; }
       return B.pushApprovedBooking(tx, a, id, B.adapterFor(cfg.adapter, cfg.settings), grant);
     });
