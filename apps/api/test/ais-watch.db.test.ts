@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { withTenant, type Db } from '@marsa/db';
-import { AisWatcher, collectTargets, planWatch, saveLeg, listLegs, type SocketLike } from '@marsa/module-tracking';
+import { AisWatcher, collectTargets, planWatch, saveLeg, setLegMmsi, listLegs, type SocketLike } from '@marsa/module-tracking';
 import { Client, newTenant, newUser, setupDb, startApi, testDeps } from './helpers.ts';
 
 /** Automatic AIS watching, against a fake socket (no network): what is watched, when it starts and stops, the cap, the subscription, learning an MMSI, throttling and reconnecting. */
@@ -13,7 +13,7 @@ const sql = <R>(fn: Parameters<typeof withTenant<R>>[2]) => withTenant(db, T, fn
 const leg = async (o: { imo?: string | null; mmsi?: string | null; eta?: string }) => {
   const id = (await sales.post('/shipments', { reference: `AW-${run}-${++n}` })).body.id as string;
   await saveLeg(db, T, id, { sequence: 1, vessel: `MV TEST ${n}`, imo: o.imo ?? null, latestArrival: new Date(o.eta ?? '2026-11-25T00:00:00Z') }, 'manual', 'test');
-  if (o.mmsi) await sql((t) => t.query(`UPDATE shipment_leg SET mmsi = $2 WHERE shipment_id = $1`, [id, o.mmsi]));
+  if (o.mmsi) await setLegMmsi(db, T, id, 1, o.mmsi, 'test'); // a person typed it: confirmed
   return id;
 };
 class FakeWs implements SocketLike {
@@ -121,7 +121,7 @@ describe('what arrives', () => {
     expect(w.messages).toBe(4);                                          // static, two positions and the unwatched one were parsed; the bad JSON and the error line were not
     w.stop();
   });
-  it('an unknown MMSI is learned from a discovery window: IMO to MMSI, kept on the leg, audited; then the vessel is watched by MMSI', async () => {
+  it('an unknown MMSI found by discovery is only a SUGGESTION: not watched until a person confirms it on the leg', async () => {
     sockets = [];
     await sql((t) => t.query(`UPDATE shipment SET archived_at = now() WHERE reference LIKE $1 AND id NOT IN (SELECT shipment_id FROM shipment_leg WHERE imo = '9400001')`, [`AW-${run}-%`]));
     const id = await leg({ imo: '9400001' });
@@ -131,10 +131,17 @@ describe('what arrives', () => {
     expect(JSON.parse(sockets[0]!.sent[0]!).FiltersShipMMSI).toBeUndefined();
     await w.onMessage(stat(477000555, 1111111));                          // someone else's vessel: ignored
     await w.onMessage(stat(477000555, 9400001));                          // ours
-    expect((await listLegs(db, T, id))[0]!.mmsi).toBe('477000555');
-    expect(await sql(async (t) => Number((await t.query(`SELECT count(*) AS n FROM audit_entry WHERE action = 'tracking.mmsi_learned'`)).rows[0].n))).toBe(1);
-    await w.sync();                                                       // discovery over once nothing is missing
-    expect(sockets[0]!.sent.at(-1)).toContain('477000555');
+    const l1 = (await listLegs(db, T, id))[0]!;
+    expect(l1).toMatchObject({ mmsi: null, mmsiSuggested: '477000555' });
+    expect(await sql(async (t) => Number((await t.query(`SELECT count(*) AS n FROM audit_entry WHERE action = 'tracking.mmsi_suggested'`)).rows[0].n))).toBe(1);
+    await w.sync();
+    expect(sockets[0]!.sent.at(-1) ?? '').not.toContain('477000555');   // a suggestion is not watched
+    expect((await ops.post(`/shipments/${id}/voyage/legs/1/mmsi`, { accept: true })).status).toBe(200);
+    expect((await listLegs(db, T, id))[0]).toMatchObject({ mmsi: '477000555', mmsiStatus: 'confirmed', mmsiSuggested: null });
+    await w.sync();
+    const sock = sockets.at(-1)!; sock.fire('open');
+    expect(sock.sent.at(-1) ?? '').toContain('477000555');             // confirmed: watched
+    expect(await sql(async (t) => Number((await t.query(`SELECT count(*) AS n FROM audit_entry WHERE action = 'shipment.mmsi_confirmed'`)).rows[0].n))).toBe(1);
     w.stop();
   });
   it('discovery does not run again inside its cool-down', async () => {
@@ -153,5 +160,21 @@ describe('what arrives', () => {
     expect([200, 409]).toContain(ok.status); // 409 where company tracking is not switched on
     if (ok.status === 200) expect((await listLegs(db, T, id))[0]!.mmsi).toBe('477000666');
     expect((await ops.post(`/shipments/${id}/voyage/legs/1`, { mmsi: '12345' })).status).toBe(400);
+  });
+});
+
+describe('an IMO read from the documents is preferred', () => {
+  it('a leg with no IMO takes it from the bill of lading, said as coming from the document', async () => {
+    const id = (await sales.post('/shipments', { reference: `AWD-${run}` })).body.id as string;
+    await saveLeg(db, T, id, { sequence: 1, vessel: 'MV DOC' , latestArrival: new Date('2026-11-25T00:00:00Z') }, 'manual', 'test');
+    await sql(async (t) => {
+      const env = (await t.query(`INSERT INTO ingest_envelope (tenant_id, source, provider_message_id, raw_object_key) VALUES (app_current_tenant(), 'manual_upload', $1, 'k') RETURNING id`, [`t:${randomUUID()}`])).rows[0].id;
+      const d = (await t.query(`INSERT INTO document (tenant_id, shipment_id, doc_type, doc_type_source, status) VALUES (app_current_tenant(), $1, 'final_bill_of_lading', 'user', 'applied') RETURNING id`, [id])).rows[0].id;
+      const v = (await t.query(`INSERT INTO document_version (tenant_id, document_id, version_no, content_sha256, object_key, filename, mime_type, size_bytes, envelope_id, malware_scan) VALUES (app_current_tenant(), $1, 1, $2, 'k', 'bl.pdf', 'application/pdf', 1, $3, 'skipped_dev') RETURNING id`, [d, randomUUID().replace(/-/g, '').padEnd(64, '0'), env])).rows[0].id;
+      await t.query(`INSERT INTO extracted_field (tenant_id, document_version_id, path, value_raw, value_type, confidence, source) VALUES (app_current_tenant(), $1, 'routing.imo', 'IMO 9811222', 'imo', 0.98, 'llm')`, [v]);
+    });
+    const targets = await collectTargets(db, [T]);
+    expect(targets.find((x) => x.shipmentId === id)).toMatchObject({ imo: '9811222' });
+    expect((await listLegs(db, T, id))[0]).toMatchObject({ imo: '9811222', imoSource: 'document' });
   });
 });

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { withTenant, type Db } from '@marsa/db';
-import { aisEta, crossCheckEtas, currentEstimate, recomputeLegTimes, recordAis, saveLeg, listLegs, listEstimates, timeHistory, type AisMessage } from '@marsa/module-tracking';
+import { aisEta, crossCheckEtas, currentEstimate, recomputeLegTimes, recordAis, saveLeg, setLegMmsi, listLegs, listEstimates, timeHistory, type AisMessage } from '@marsa/module-tracking';
 import { Client, newTenant, newUser, setupDb, startApi, testDeps } from './helpers.ts';
 
 /** Actual against estimated: actuals keep the first and flag contradictions; estimates follow the source trust order, with history, and the ETA alert fires on a change. */
@@ -120,6 +120,13 @@ describe('AIS as a cross-check on the ETA (never an overwrite)', () => {
   beforeAll(async () => {
     s = (await sales.post('/shipments', { reference: `AIS-${run}` })).body.id;
     await saveLeg(db, T, s, { sequence: 1, vessel: 'EVER TEST', imo: IMO, latestDeparture: D('2026-11-05T08:00:00Z'), latestArrival: D('2026-11-20T08:00:00Z') }, 'manual', 'test', D('2026-11-05T09:00:00Z'));
+    await setLegMmsi(db, T, s, 1, '477000111', 'test'); // a person confirmed the vessel
+  });
+  it('a vessel AIS only suggested (not confirmed by a person) opens no problem, however far off its ETA', async () => {
+    const u = (await sales.post('/shipments', { reference: `AISU-${run}` })).body.id;
+    await saveLeg(db, T, u, { sequence: 1, imo: '9700001', latestArrival: D('2026-11-20T08:00:00Z') }, 'manual', 'test');
+    await recordAis(db, T, { MessageType: 'ShipStaticData', MetaData: { MMSI: 477000999 }, Message: { ShipStaticData: { ImoNumber: 9700001, Eta: { Month: 12, Day: 25, Hour: 12, Minute: 0 } } } }, NOW);
+    expect(await crossCheckEtas(db, T, NOW, '9700001')).toMatchObject({ checked: 0, opened: 0 });
   });
 
   it('reads the ETA the way AIS writes it: no year, and 0 / 24 / 60 mean "not available"', () => {

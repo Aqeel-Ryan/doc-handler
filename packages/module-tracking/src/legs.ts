@@ -7,7 +7,7 @@ export interface LegInput {
   scheduledDeparture?: Date | null; latestDeparture?: Date | null; scheduledArrival?: Date | null; latestArrival?: Date | null;
 }
 export interface Leg {
-  id: string | null; sequence: number; vessel: string | null; imo: string | null; mmsi?: string | null; voyage: string | null; loadPort: string | null; dischargePort: string | null;
+  id: string | null; sequence: number; vessel: string | null; imo: string | null; mmsi?: string | null; mmsiStatus?: 'confirmed' | null; mmsiSuggested?: string | null; imoSource?: 'person' | 'document' | null; voyage: string | null; loadPort: string | null; dischargePort: string | null;
   scheduledDeparture: Date | null; latestDeparture: Date | null; scheduledArrival: Date | null; latestArrival: Date | null;
   lastUpdateAt: Date | null; updateSource: string | null;
   /** From the shipment's documents, not saved yet (no dates have been entered). */
@@ -41,7 +41,7 @@ export async function setTrackingSettings(db: Db, tenantId: string, s: { enabled
 }
 
 const rowToLeg = (r: Record<string, any>): Leg => ({
-  id: r.id, sequence: r.sequence, vessel: r.vessel, imo: r.imo, mmsi: r.mmsi ?? null, voyage: r.voyage, loadPort: r.load_port, dischargePort: r.discharge_port,
+  id: r.id, sequence: r.sequence, vessel: r.vessel, imo: r.imo, mmsi: r.mmsi ?? null, mmsiStatus: r.mmsi_status ?? null, mmsiSuggested: r.mmsi_suggested ?? null, imoSource: r.imo_source ?? null, voyage: r.voyage, loadPort: r.load_port, dischargePort: r.discharge_port,
   scheduledDeparture: r.scheduled_departure, latestDeparture: r.latest_departure, scheduledArrival: r.scheduled_arrival, latestArrival: r.latest_arrival,
   lastUpdateAt: r.last_update_at, updateSource: r.update_source, fromDocuments: false,
 });
@@ -143,8 +143,21 @@ export async function arrivingWithin(db: Db, tenantId: string, now: Date, within
 export async function setLegMmsi(db: Db, tenantId: string, shipmentId: string, sequence: number, mmsi: string | null, actor: string): Promise<void> {
   if (mmsi !== null && !/^\d{9}$/.test(mmsi)) throw new TrackingError('An MMSI is 9 digits.');
   await withTenant(db, tenantId, async (tx) => {
-    const r = await tx.query(`UPDATE shipment_leg SET mmsi = $3 WHERE shipment_id = $1 AND sequence = $2`, [shipmentId, sequence, mmsi]);
+    const r = await tx.query(`UPDATE shipment_leg SET mmsi = $3, mmsi_status = CASE WHEN $3::text IS NULL THEN NULL ELSE 'confirmed' END, mmsi_suggested = NULL, mmsi_suggested_at = NULL WHERE shipment_id = $1 AND sequence = $2`, [shipmentId, sequence, mmsi]);
     if (!r.rowCount) throw new TrackingError('Save the leg first.');
     await audit(tx, { actor, action: 'shipment.leg_mmsi', entity: 'shipment', entityId: shipmentId, data: { sequence, mmsi } });
+  });
+}
+
+/** A person accepts (or rejects) the MMSI that AIS discovery suggested for this leg's vessel. Only a confirmed vessel is watched and cross-checked. */
+export async function decideSuggestedMmsi(db: Db, tenantId: string, shipmentId: string, sequence: number, accept: boolean, actor: string): Promise<{ mmsi: string | null }> {
+  return withTenant(db, tenantId, async (tx) => {
+    const leg = (await tx.query(`SELECT mmsi_suggested FROM shipment_leg WHERE shipment_id = $1 AND sequence = $2 FOR UPDATE`, [shipmentId, sequence])).rows[0];
+    if (!leg) throw new TrackingError('Save the leg first.');
+    if (!leg.mmsi_suggested) throw new TrackingError('There is no suggested MMSI to decide.');
+    if (accept) await tx.query(`UPDATE shipment_leg SET mmsi = mmsi_suggested, mmsi_status = 'confirmed', mmsi_suggested = NULL, mmsi_suggested_at = NULL WHERE shipment_id = $1 AND sequence = $2`, [shipmentId, sequence]);
+    else await tx.query(`UPDATE shipment_leg SET mmsi_suggested = NULL, mmsi_suggested_at = NULL WHERE shipment_id = $1 AND sequence = $2`, [shipmentId, sequence]);
+    await audit(tx, { actor, action: accept ? 'shipment.mmsi_confirmed' : 'shipment.mmsi_rejected', entity: 'shipment', entityId: shipmentId, data: { sequence, mmsi: leg.mmsi_suggested } });
+    return { mmsi: accept ? leg.mmsi_suggested : null };
   });
 }

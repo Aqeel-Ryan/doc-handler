@@ -7,6 +7,7 @@ import { trackingSettings } from './legs.ts';
  * AIS as a cross-check on ETAs, never a source of them. The vessel's own declared ETA (from its static data) and last position are kept per vessel (by IMO). When the declared
  * ETA disagrees with the ETA we hold for the shipment's last leg by more than the company's alert threshold, a problem (a finding, rule TRACKING.ais_eta_disagreement) is
  * opened on the shipment for a person to look at. Nothing on the shipment is changed: AIS never enters eta_report, so it can never become the current estimate.
+ * Only a CONFIRMED vessel is compared (a person typed or confirmed its MMSI, and the reading is for that MMSI): a vessel AIS discovery merely suggested opens no problem.
  * When AIS later agrees again, the problem is closed by the system and says so. Readings older than 48 hours are not used. A shipment whose arrival is already an actual is skipped.
  */
 export const AIS_RULE = 'TRACKING.ais_eta_disagreement';
@@ -70,7 +71,8 @@ export async function crossCheckEtas(db: Db, tenantId: string, now: Date = new D
        FROM shipment_leg l
        JOIN shipment s ON s.id = l.shipment_id AND s.deleted_at IS NULL AND s.archived_at IS NULL
        JOIN ais_reading a ON a.imo = l.imo
-       WHERE l.latest_arrival IS NOT NULL AND ($1::text IS NULL OR l.imo = $1)
+       -- only a vessel a person has confirmed (its MMSI typed or confirmed on the leg, and AIS speaking for that MMSI) can open a problem
+       WHERE l.latest_arrival IS NOT NULL AND l.mmsi_status = 'confirmed' AND a.mmsi = l.mmsi AND ($1::text IS NULL OR l.imo = $1)
          AND l.sequence = (SELECT max(sequence) FROM shipment_leg x WHERE x.shipment_id = l.shipment_id)
          AND NOT EXISTS (SELECT 1 FROM shipment_milestone m WHERE m.shipment_id = l.shipment_id AND m.kind IN ('arrived', 'discharged'))`, [imo ?? null])).rows;
     for (const r of rows) {

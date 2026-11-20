@@ -87,6 +87,12 @@ Status is **done** (built and tested), **partial** (built, with a stated gap) or
 | 8.5 | Draft the client email when something is missing or does not agree | done | `correction.unit.test.ts` (a correction request to the party that issued the document, one message per party), `bookings.unit.test.ts` (the booking questions) | Drafts only; sending is `send-claim.db.test.ts` above. |
 | 8.6 | Customer on WhatsApp | partial | `apps/api/test/channels.db.test.ts` | Needs Meta setup (END-CHECKLIST C). |
 
+## Before Phase 8 (20 Nov 2026; migrations 0081, 0082)
+
+- **Ports by UN/LOCODE** on rate-sheet import, jobs and margin rules, with the company's own aliases; uncertain names are suggestions a person confirms (wizard and job), saved as aliases; lanes match by code only. Quote tests re-run with mixed name/code sheets (23 + 2 PDF tests).
+- **Quotation PDF from HTML** in headless Chromium: Arabic and Latin mix on one line (40HC, QAHMD, references, amounts, Latin company names inside Arabic), an Arabic summary table runs right to left; still sell price only.
+- **AIS:** a discovered MMSI is a suggestion until a person confirms it on the leg; an IMO from the documents is preferred; no cross-check problem on an unconfirmed vessel.
+
 ## Phase 7: Quotes (20 Nov 2026; migrations 0077 to 0079)
 
 [[docs/guides/quotes]]. No live carrier rates, none claimed.

@@ -6,7 +6,7 @@ interface Sheet { id: string; name: string; label: string; kind: string; status:
 
 export default async function RatesPage() {
   const [d, me, sheets, partners] = await Promise.all([getT(), getMe(), api<Sheet[]>('/rates/sheets'), api<Array<{ id: string; name: string }>>('/partners').catch(() => [])]);
-  const t = Object.fromEntries(Object.entries(d).filter(([k]) => /^rt_/.test(k))) as Record<string, string>;
+  const t = Object.fromEntries(Object.entries(d).filter(([k]) => /^(rt|pt)_/.test(k))) as Record<string, string>;
   return (
     <>
       <div className="page-head"><h1>{t.rt_title}</h1><p dir="auto">{t.rt_intro}</p></div>

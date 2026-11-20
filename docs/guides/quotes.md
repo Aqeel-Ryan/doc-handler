@@ -4,9 +4,10 @@ status: current
 summary: "Phase 7: quotes built only from the company's own imported rate sheets (FCL/LCL, surcharges, Incoterm-aware), margin rules hidden without margin.view, a bilingual branded PDF, expiry alerts, won/lost/expired archive with win rate, and the booking made on acceptance. No live carrier rates."
 known-issues:
   - "There are no live multi-carrier rates and none are claimed: a quote can only come from a sheet someone imported, or from a partner's emailed reply."
-  - "Port names must match between a rate sheet and a job (case, punctuation and 'port of' are ignored; 'Jebel Ali, AE' and 'Jebel Ali' match; a UN/LOCODE in the sheet does not match a port written as a name). A lane that does not match says 'No rate for ...'."
+  - "Only the ports in the loaded UN/LOCODE reference table (packages/kernel/src/reference-data/unlocode.csv, 38 ports today) are known; any other port is a question for a person until the full table is loaded (END-CHECKLIST F10)."
   - "A rate sheet in one currency with freight surcharges in another needs an exchange rate between them (ref_fx_rate); without one that option is not built and says why."
-  - "The PDF is set with Noto Sans and Noto Naskh Arabic (SIL OFL). Arabic and Latin inside one value are not mixed on one line; a mixed value is set in whichever script it contains Arabic in."
+  - "The PDF needs headless Chromium on the server (playwright-core; `pnpm exec playwright install chromium`, or PDF_CHROMIUM_PATH). Without it the PDF route answers 503 and says so."
+  - "A PDF's text layer reads Arabic as shaped presentation forms; tests check the Latin tokens and that shaped Arabic is present, and the right-to-left order was checked by eye."
   - "Terms on the PDF are the company's own (Quotation branding); MARSA writes none."
 tags: [marsa/quotes]
 ---
@@ -17,6 +18,10 @@ tags: [marsa/quotes]
 Only from **your own rate sheets**: `/rates` imports an Excel workbook or CSV per freight partner. The wizard has three steps on the same file: read it (pick the sheet in a workbook, MARSA suggests which column is which), a **validation report for every row** before anything is saved (bad rows are named and skipped, expired rates are kept but not used, a rate with no end date says so), then import. A newer sheet from the same partner and name supersedes the older one (kept for history). Surcharges (a second sheet) attach to an imported sheet once. Synthetic samples: `fixtures/rates/`.
 
 A quote built from sheets is a **partner quote** on the job (so comparison, choice, the customer quotation and Accounts work as for an emailed quote), carrying the sheet, version and line of every number. There is no live carrier feed and none is claimed.
+
+## Ports (UN/LOCODE)
+
+Every port in a rate sheet, a job and a margin rule is normalised to its **UN/LOCODE** (`ref_unlocode`). Order: the company's own **alias** (a person confirmed it earlier; e.g. "Doha port" -> QAHMD), a code written as such, then an exact reference name (case, punctuation, "port of" and a trailing country code are ignored). Anything else is **uncertain**: MARSA shows suggestions and a person picks one, in the import wizard (the import waits) or on the job (the quote waits); the choice is saved as an alias. Lanes match by code only. Never guessed. `packages/module-workflow/src/rates/ports.ts`.
 
 ## The cost build
 
@@ -31,7 +36,7 @@ Rules by customer, lane (country or port), line (the partner) and mode: `/margin
 
 ## The PDF
 
-`GET /jobs/:id/quote.pdf`: English on the left, Arabic on the right (shaped, right-to-left), branded with the company's colour, Arabic name, contact line, logo and terms (`/settings/branding`). It shows the **sell price** split over what the Incoterm makes ours (the margin is spread in proportion, so lines add up to the total): never the cost, the margin, the partner or the sheet. Every PDF is audited.
+`GET /jobs/:id/quote.pdf`: rendered from HTML by headless Chromium, so Arabic and Latin mix correctly on one line ("حاوية 40HC إلى QAHMD", a reference or a Latin company name inside Arabic); English on the left, Arabic on the right, then an Arabic summary table that runs right to left; branded with the company's colour, Arabic name, contact line, logo and terms (`/settings/branding`). It shows the **sell price** split over what the Incoterm makes ours (the margin is spread in proportion, so lines add up to the total): never the cost, the margin, the partner or the sheet. Every PDF is audited.
 
 ## Follow-up, expiry, archive, booking
 

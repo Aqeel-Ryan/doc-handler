@@ -1,5 +1,6 @@
 import path from 'node:path';
-import PDFDocument from 'pdfkit';
+import fs from 'node:fs';
+import { chromium, type Browser } from 'playwright-core';
 import type { Tx } from '@marsa/db';
 import { neededComponents } from './quote-charges.ts';
 import { convert } from './quotes.ts';
@@ -11,10 +12,10 @@ import { WorkflowError } from '../jobs.ts';
  * The quotation as a bilingual (English and Arabic) branded PDF. What it shows is what the CUSTOMER may see: the sell price, split by what it covers; never the cost, the margin, the
  * partner's name or a rate sheet. When the quote was built from rate sheets the sell price is spread over the parts the Incoterm makes ours (freight, origin, destination) in proportion
  * to their cost, so the lines add up to the total and no cost is revealed. The company's own words appear only if it wrote them (terms in settings): MARSA adds none.
- * Arabic is shaped and set right-to-left with Noto Naskh Arabic; Latin text uses Noto Sans (both SIL OFL, packages/module-workflow/assets/fonts).
+ * It is rendered from HTML by headless Chromium, so Arabic and Latin mix correctly on one line (the browser's bidirectional layout: "حاوية 40HC إلى QAHMD"), and the Arabic
+ * table runs right to left. Fonts are Noto Sans and Noto Naskh Arabic (SIL OFL, packages/module-workflow/assets/fonts), embedded so nothing is fetched.
  */
 const FONTS = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../../assets/fonts');
-const AR_RE = /[؀-ۿ]/;
 
 export interface SellLine { labelEn: string; labelAr: string; amount: number }
 export interface QuotePdfData {
@@ -23,6 +24,8 @@ export interface QuotePdfData {
   customer: string | null;
   shipment: { mode: string | null; origin: string | null; destination: string | null; container: string | null; cargo: string | null; incoterm: string | null; readyDate: string | null; transitDays: number | null };
   lines: SellLine[];
+  /** Optional free sentences in Arabic (and in English) shown under the price, as the company wrote them: they may mix scripts. */
+  notesAr?: string[]; notesEn?: string[];
 }
 
 const SECTION_LABEL: Record<string, [string, string]> = { freight: ['Ocean freight', 'الشحن البحري'], origin: ['Origin charges', 'رسوم المنشأ'], destination: ['Destination charges', 'رسوم الوجهة'] };
@@ -30,100 +33,97 @@ const L = {
   quotation: ['Quotation', 'عرض سعر'], no: ['Quotation no.', 'رقم العرض'], date: ['Date', 'التاريخ'], valid: ['Valid until', 'صالح حتى'], to: ['Prepared for', 'مقدم إلى'], mode: ['Service', 'نوع الشحن'],
   pol: ['Port of loading', 'ميناء الشحن'], pod: ['Port of discharge', 'ميناء التفريغ'], container: ['Equipment', 'الحاوية'], cargo: ['Cargo', 'البضاعة'], incoterm: ['Incoterm', 'شرط التسليم'],
   ready: ['Cargo ready', 'تاريخ الجاهزية'], transit: ['Transit time', 'مدة العبور'], desc: ['Description', 'البيان'], amount: ['Amount', 'المبلغ'], total: ['Total', 'الإجمالي'], terms: ['Terms', 'الشروط'],
+  summaryAr: ['', 'ملخص العرض بالعربية'],
 } as const;
-const MODE: Record<string, [string, string]> = { FCL: ['FCL (full container)', 'حاوية كاملة'], LCL: ['LCL (consolidated)', 'شحن مجمّع'] };
+const MODE: Record<string, [string, string]> = { FCL: ['FCL (full container)', 'حاوية كاملة FCL'], LCL: ['LCL (consolidated)', 'شحن مجمّع LCL'] };
 const money = (n: number, c: string) => `${c} ${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+/** A value whose direction follows its own first strong character; isolated, so a Latin code inside Arabic (or the reverse) keeps its own order. */
+const v = (s: string | null | undefined) => (s ? `<bdi dir="auto">${esc(s)}</bdi>` : '');
+const font = (file: string) => `url(data:font/ttf;base64,${fs.readFileSync(path.join(FONTS, file)).toString('base64')}) format('truetype')`;
+let fontCss: string | null = null;
+const fonts = () => (fontCss ??= `
+  @font-face { font-family: 'MarsaSans'; font-weight: 400; src: ${font('NotoSans-Regular.ttf')}; }
+  @font-face { font-family: 'MarsaSans'; font-weight: 700; src: ${font('NotoSans-Bold.ttf')}; }
+  @font-face { font-family: 'MarsaArabic'; font-weight: 400; src: ${font('NotoNaskhArabic-Regular.ttf')}; unicode-range: U+0600-06FF, U+0750-077F, U+FB50-FDFF, U+FE70-FEFF, U+060C, U+061B, U+061F, U+0640; }
+  @font-face { font-family: 'MarsaArabic'; font-weight: 700; src: ${font('NotoNaskhArabic-Bold.ttf')}; unicode-range: U+0600-06FF, U+0750-077F, U+FB50-FDFF, U+FE70-FEFF, U+060C, U+061B, U+061F, U+0640; }`);
 
-export function renderQuotePdf(d: QuotePdfData): Promise<Buffer> {
-  return new Promise((resolve, reject) => {
-    const doc = new PDFDocument({ size: 'A4', margin: 40, info: { Title: `${d.quote.reference} Quotation`, Author: d.brand.name } });
-    const chunks: Buffer[] = [];
-    doc.on('data', (c: Buffer) => chunks.push(c));
-    doc.on('end', () => resolve(Buffer.concat(chunks)));
-    doc.on('error', reject);
-    doc.registerFont('en', path.join(FONTS, 'NotoSans-Regular.ttf'));
-    doc.registerFont('enb', path.join(FONTS, 'NotoSans-Bold.ttf'));
-    doc.registerFont('ar', path.join(FONTS, 'NotoNaskhArabic-Regular.ttf'));
-    doc.registerFont('arb', path.join(FONTS, 'NotoNaskhArabic-Bold.ttf'));
-    const W = 595.28, M = 40, R = W - M, brand = d.brand.color;
-    const ink = '#1f2933', muted = '#6b7280';
-    const en = (t: string, x: number, y: number, o: { w?: number; size?: number; bold?: boolean; color?: string; align?: 'left' | 'right' | 'center' } = {}) => doc.font(o.bold ? 'enb' : 'en').fontSize(o.size ?? 10).fillColor(o.color ?? ink).text(t, x, y, { width: o.w ?? 200, align: o.align ?? 'left', lineBreak: false });
-    // Arabic: shaped by the font; set right-to-left (features rtla), right-aligned to the edge of its box
-    const ar = (t: string, xRight: number, y: number, o: { w?: number; size?: number; bold?: boolean; color?: string } = {}) => doc.font(o.bold ? 'arb' : 'ar').fontSize((o.size ?? 10) + 1).fillColor(o.color ?? ink).text(t, xRight - (o.w ?? 200), y - 1, { width: o.w ?? 200, align: 'right', features: ['rtla'], lineBreak: false } as never);
-    /** A value in whichever script it is written in, in the middle column. */
-    const val = (t: string, x: number, y: number, w: number, o: { bold?: boolean } = {}) => (AR_RE.test(t) ? ar(t, x + w, y, { w, bold: o.bold }) : en(t, x, y, { w, bold: o.bold }));
-
-    // header band
-    doc.rect(0, 0, W, 8).fill(brand);
-    let y = 28;
-    if (d.brand.logo) { try { doc.image(Buffer.from(d.brand.logo.bytes), M, y, { fit: [120, 48] }); } catch { /* a bad logo never stops a quotation */ } }
-    en(d.brand.name, d.brand.logo ? M + 130 : M, y + 2, { w: 250, size: 16, bold: true, color: brand });
-    if (d.brand.nameAr) ar(d.brand.nameAr, R, y + 2, { w: 250, size: 16, bold: true, color: brand });
-    if (d.brand.contact) { if (AR_RE.test(d.brand.contact)) ar(d.brand.contact, R, y + 28, { w: 300, size: 8, color: muted }); else en(d.brand.contact, d.brand.logo ? M + 130 : M, y + 28, { w: 360, size: 8, color: muted }); }
-    y = 92;
-    doc.moveTo(M, y).lineTo(R, y).lineWidth(0.7).strokeColor(brand).stroke();
-    y += 12;
-    en(L.quotation[0], M, y, { size: 20, bold: true });
-    ar(L.quotation[1], R, y, { size: 20, bold: true, w: 200 });
-    y += 40;
-
-    const row = (label: readonly [string, string], value: string | null, bold = false, arExtra: string | null = null) => {
-      if (!value) return;
-      en(label[0], M, y, { w: 130, color: muted, size: 9 });
-      val(value, M + 140, y, 240, { bold });
-      ar(arExtra ? `${label[1]}: ${arExtra}` : label[1], R, y, { w: 150, color: muted, size: 9 });
-      y += 18;
-    };
-    row(L.no, `${d.quote.reference}  v${d.quote.version}`);
-    row(L.date, d.quote.date);
-    row(L.valid, d.quote.validUntil, true);
-    row(L.to, d.customer);
-    y += 6;
-    const s = d.shipment;
-    row(L.mode, s.mode ? (MODE[s.mode]?.[0] ?? s.mode) : null, false, s.mode ? (MODE[s.mode]?.[1] ?? null) : null);
-    row(L.pol, s.origin);
-    row(L.pod, s.destination);
-    row(L.container, s.container);
-    row(L.cargo, s.cargo);
-    row(L.incoterm, s.incoterm);
-    row(L.ready, s.readyDate);
-    row(L.transit, s.transitDays ? `${s.transitDays} days` : null, false, s.transitDays ? `${s.transitDays} أيام` : null);
-    y += 10;
-
-    // price table
-    doc.rect(M, y, R - M, 22).fill(brand);
-    en(L.desc[0], M + 8, y + 5, { w: 200, bold: true, color: '#ffffff', size: 9 });
-    en(L.amount[0], M + 200, y + 5, { w: 120, bold: true, color: '#ffffff', size: 9, align: 'center' });
-    ar(L.desc[1], R - 8, y + 4, { w: 200, bold: true, color: '#ffffff', size: 9 });
-    y += 28;
-    for (const l of d.lines) {
-      if (y > 740) { doc.addPage(); y = 50; }
-      en(l.labelEn, M + 8, y, { w: 200 });
-      en(money(l.amount, d.quote.currency), M + 200, y, { w: 120, align: 'center' });
-      ar(l.labelAr, R - 8, y, { w: 200 });
-      y += 20;
-      doc.moveTo(M, y - 4).lineTo(R, y - 4).lineWidth(0.3).strokeColor('#d1d5db').stroke();
-    }
-    y += 4;
-    doc.rect(M, y - 2, R - M, 26).fill('#f3f4f6');
-    en(L.total[0], M + 8, y + 4, { w: 200, bold: true, size: 11 });
-    en(money(d.quote.total, d.quote.currency), M + 200, y + 4, { w: 120, align: 'center', bold: true, size: 11, color: brand });
-    ar(L.total[1], R - 8, y + 3, { w: 200, bold: true, size: 11 });
-    y += 40;
-
-    if (d.brand.termsEn || d.brand.termsAr) {
-      if (y > 640) { doc.addPage(); y = 50; }
-      en(L.terms[0], M, y, { bold: true, size: 9, color: muted }); ar(L.terms[1], R, y, { bold: true, size: 9, color: muted, w: 100 });
-      y += 16;
-      if (d.brand.termsEn) { doc.font('en').fontSize(8).fillColor(ink); const h = doc.heightOfString(d.brand.termsEn, { width: R - M }); doc.text(d.brand.termsEn, M, y, { width: R - M }); y += h + 8; }
-      if (d.brand.termsAr) {
-        doc.font('ar').fontSize(9);
-        for (const para of d.brand.termsAr.split(/\n+/)) { const h = doc.heightOfString(para, { width: R - M, features: ['rtla'] } as never); doc.fillColor(ink).text(para, M, y, { width: R - M, align: 'right', features: ['rtla'] } as never); y += h + 4; }
-      }
-    }
-    doc.end();
-  });
+/** The quotation as one HTML page: English on the left, Arabic on the right, then an Arabic summary table that runs right to left. */
+export function quoteHtml(d: QuotePdfData): string {
+  const c = /^#[0-9a-f]{6}$/i.test(d.brand.color) ? d.brand.color : '#0b5d66';
+  const s = d.shipment;
+  const rows: Array<[readonly [string, string], string | null, string | null]> = [
+    [L.no, `${d.quote.reference} v${d.quote.version}`, null], [L.date, d.quote.date, null], [L.valid, d.quote.validUntil, null], [L.to, d.customer, null],
+    [L.mode, s.mode ? (MODE[s.mode]?.[0] ?? s.mode) : null, s.mode ? (MODE[s.mode]?.[1] ?? null) : null], [L.pol, s.origin, null], [L.pod, s.destination, null], [L.container, s.container, null],
+    [L.cargo, s.cargo, null], [L.incoterm, s.incoterm, null], [L.ready, s.readyDate, null], [L.transit, s.transitDays ? `${s.transitDays} days` : null, s.transitDays ? `${s.transitDays} أيام` : null],
+  ];
+  const logo = d.brand.logo ? `<img class="logo" src="data:${d.brand.logo.type};base64,${Buffer.from(d.brand.logo.bytes).toString('base64')}" alt="">` : '';
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><style>${fonts()}
+  @page { size: A4; margin: 16mm 14mm; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: 'MarsaArabic', 'MarsaSans', sans-serif; font-family: 'MarsaSans', 'MarsaArabic', sans-serif; color: #1f2933; font-size: 10pt; }
+  .band { height: 6px; background: ${c}; margin: 0 0 6mm; border-radius: 2px; }
+  header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; border-bottom: 1px solid ${c}; padding-bottom: 8px; }
+  header .en { display: flex; gap: 10px; align-items: center; } .logo { max-height: 44px; max-width: 120px; }
+  .brand { color: ${c}; font-weight: 700; font-size: 15pt; } .contact { color: #6b7280; font-size: 8pt; margin-top: 2px; }
+  [dir=rtl] { font-family: 'MarsaArabic', 'MarsaSans', sans-serif; text-align: right; }
+  h1 { display: flex; justify-content: space-between; font-size: 19pt; margin: 14px 0 10px; }
+  table { width: 100%; border-collapse: collapse; }
+  .facts td { padding: 3px 0; vertical-align: top; } .facts .l { color: #6b7280; width: 28%; font-size: 9pt; } .facts .r { color: #6b7280; width: 30%; font-size: 9pt; } .facts .val { width: 42%; }
+  .price { margin-top: 14px; } .price th { background: ${c}; color: #fff; padding: 6px 8px; font-size: 9pt; text-align: start; } .price td { padding: 6px 8px; border-bottom: 0.5px solid #d1d5db; }
+  .price .amt { text-align: center; white-space: nowrap; } .price tr.total td { background: #f3f4f6; font-weight: 700; font-size: 11pt; border: 0; } .price tr.total .amt { color: ${c}; }
+  .ar-summary { margin-top: 18px; } .ar-summary h2 { font-size: 11pt; margin: 0 0 6px; color: ${c}; }
+  .notes { margin-top: 10px; font-size: 9pt; } .notes p { margin: 3px 0; }
+  .terms { margin-top: 16px; font-size: 8pt; color: #374151; } .terms h3 { font-size: 9pt; color: #6b7280; margin: 0 0 4px; } .terms p { margin: 0 0 6px; white-space: pre-wrap; }
+  </style></head><body>
+  <div class="band"></div>
+  <header><div class="en">${logo}<div><div class="brand">${v(d.brand.name)}</div>${d.brand.contact ? `<div class="contact">${v(d.brand.contact)}</div>` : ''}</div></div>
+    ${d.brand.nameAr ? `<div dir="rtl" class="brand">${esc(d.brand.nameAr)}</div>` : ''}</header>
+  <h1><span>${L.quotation[0]}</span><span dir="rtl">${L.quotation[1]}</span></h1>
+  <table class="facts">${rows.filter(([, val]) => val).map(([label, val, arExtra]) => `<tr><td class="l">${label[0]}</td><td class="val">${v(val)}</td><td class="r" dir="rtl">${esc(label[1])}${arExtra ? `: ${v(arExtra)}` : ''}</td></tr>`).join('')}</table>
+  <table class="price"><thead><tr><th>${L.desc[0]}</th><th class="amt">${L.amount[0]}</th><th dir="rtl" style="text-align:right">${L.desc[1]}</th></tr></thead><tbody>
+    ${d.lines.map((l) => `<tr><td>${v(l.labelEn)}</td><td class="amt">${esc(money(l.amount, d.quote.currency))}</td><td dir="rtl">${v(l.labelAr)}</td></tr>`).join('')}
+    <tr class="total"><td>${L.total[0]}</td><td class="amt">${esc(money(d.quote.total, d.quote.currency))}</td><td dir="rtl">${L.total[1]}</td></tr></tbody></table>
+  ${d.notesEn?.length ? `<div class="notes">${d.notesEn.map((n) => `<p dir="auto">${esc(n)}</p>`).join('')}</div>` : ''}
+  <section class="ar-summary" dir="rtl"><h2>${L.summaryAr[1]}</h2>
+    <table class="price" dir="rtl"><thead><tr><th style="text-align:right">${L.desc[1]}</th><th class="amt">${L.amount[1]}</th></tr></thead><tbody>
+      ${d.lines.map((l) => `<tr><td>${v(l.labelAr)}</td><td class="amt"><bdi dir="ltr">${esc(money(l.amount, d.quote.currency))}</bdi></td></tr>`).join('')}
+      <tr class="total"><td>${L.total[1]}</td><td class="amt"><bdi dir="ltr">${esc(money(d.quote.total, d.quote.currency))}</bdi></td></tr></tbody></table>
+    ${d.notesAr?.length ? `<div class="notes">${d.notesAr.map((n) => `<p>${esc(n)}</p>`).join('')}</div>` : ''}
+  </section>
+  ${d.brand.termsEn || d.brand.termsAr ? `<section class="terms"><h3>${L.terms[0]} · <span dir="rtl">${L.terms[1]}</span></h3>${d.brand.termsEn ? `<p dir="ltr">${esc(d.brand.termsEn)}</p>` : ''}${d.brand.termsAr ? `<p dir="rtl">${esc(d.brand.termsAr)}</p>` : ''}</section>` : ''}
+  </body></html>`;
 }
+
+// One headless browser for the process, opened on first use and closed after a minute idle.
+let browser: Promise<Browser> | null = null;
+let idle: NodeJS.Timeout | null = null;
+export class PdfEngineMissing extends Error {}
+async function launch(): Promise<Browser> {
+  const tries: Array<Parameters<typeof chromium.launch>[0]> = [];
+  if (process.env.PDF_CHROMIUM_PATH) tries.push({ executablePath: process.env.PDF_CHROMIUM_PATH });
+  tries.push({}, { channel: 'chrome' });
+  let last: unknown;
+  for (const o of tries) { try { return await chromium.launch({ headless: true, ...o }); } catch (e) { last = e; } }
+  throw new PdfEngineMissing(`No headless Chromium for the quotation PDF (install it with \`pnpm exec playwright install chromium\`, or set PDF_CHROMIUM_PATH): ${String((last as Error)?.message ?? last).split('\n')[0]}`);
+}
+export async function renderQuotePdf(d: QuotePdfData): Promise<Buffer> {
+  browser ??= launch().catch((e) => { browser = null; throw e; });
+  const b = await browser;
+  if (idle) clearTimeout(idle);
+  const page = await b.newPage();
+  try {
+    await page.setContent(quoteHtml(d), { waitUntil: 'load' });
+    await page.evaluate('document.fonts.ready');
+    return await page.pdf({ format: 'A4', printBackground: true, preferCSSPageSize: true });
+  } finally {
+    await page.close().catch(() => undefined);
+    idle = setTimeout(() => { const p = browser; browser = null; void p?.then((x) => x.close()).catch(() => undefined); }, 60_000);
+    idle.unref?.();
+  }
+}
+/** Closes the shared browser now (tests, shutdown). */
+export async function closePdfEngine(): Promise<void> { const p = browser; browser = null; if (idle) clearTimeout(idle); await p?.then((x) => x.close()).catch(() => undefined); }
 
 /** What the customer sees for a job's latest quotation. Throws when there is no quotation yet. */
 export async function quotePdfData(tx: Tx, jobId: string, _now: Date): Promise<QuotePdfData> {

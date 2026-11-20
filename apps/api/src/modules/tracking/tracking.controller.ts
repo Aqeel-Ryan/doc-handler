@@ -1,8 +1,9 @@
+import { z } from 'zod';
 import { BadRequestException, Body, ConflictException, Controller, Get, HttpCode, Inject, Param, ParseUUIDPipe, Post, Query, Req, Res, ServiceUnavailableException } from '@nestjs/common';
 import type { Response } from 'express';
 import { withoutViewer } from '@marsa/db';
 import { shipmentDocumentLegs, type Deps } from '@marsa/module-consistency';
-import { ManualProvider, setLegMmsi, crossCheckEtas, isMmsi, recordAis, listLegs, refreshShipment, saveLeg, watchVessels, setTrackingSettings, timeHistory, trackingSettings, TrackingError } from '@marsa/module-tracking';
+import { ManualProvider, decideSuggestedMmsi, setLegMmsi, crossCheckEtas, isMmsi, recordAis, listLegs, refreshShipment, saveLeg, watchVessels, setTrackingSettings, timeHistory, trackingSettings, TrackingError } from '@marsa/module-tracking';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { parse } from '../../common/http.ts';
 import { Need } from '../../common/permission.guard.ts';
@@ -119,5 +120,15 @@ export class TrackingController {
         res.end();
       },
     });
+  }
+
+  /** A person confirms (or rejects) the MMSI AIS discovery suggested for a leg's vessel. */
+  @Need('document.upload')
+  @Post('shipments/:id/voyage/legs/:sequence/mmsi')
+  @HttpCode(200)
+  async decideMmsi(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Param('sequence') sequence: string, @Body() body: unknown) {
+    const b = parse(z.object({ accept: z.boolean() }).strict(), body);
+    await visibleShipment(this.deps, req, id);
+    try { return await withoutViewer(() => decideSuggestedMmsi(this.deps.db, req.tenantId, id, Number(sequence), b.accept, req.actor)); } catch (e) { if (e instanceof TrackingError) throw new BadRequestException(e.message); throw e; }
   }
 }

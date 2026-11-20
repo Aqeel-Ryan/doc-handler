@@ -3,9 +3,10 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { apiFetch, errorText } from '@/lib/client';
 import { Card } from '@/components/ui';
+import { PortConfirm, type UncertainPort } from './PortConfirm';
 
 interface Preview { sheets: string[]; sheet: string | null; headers: string[]; sample: string[][]; rows: number; suggested: Record<string, number>; fields: string[] }
-interface Report { dataset: string; total: number; ok: number; warn: number; skip: number; problems: Array<{ message: string; rows: number }>; rows: Array<{ line: number; status: string; messages: string[] }> }
+interface Report { ports: UncertainPort[]; dataset: string; total: number; ok: number; warn: number; skip: number; problems: Array<{ message: string; rows: number }>; rows: Array<{ line: number; status: string; messages: string[] }> }
 const fill = (s: string, v: Record<string, string | number>) => s.replace(/\{(\w+)\}/g, (_, k) => String(v[k] ?? ''));
 
 /** The import wizard: read the file, say which column is which, check every row, import the good ones. Same file all three times. */
@@ -78,6 +79,7 @@ export function RateWizard({ t, partners, sheets }: { t: Record<string, string>;
         {rep && (
           <div data-testid="rate-report">
             <h3 style={{ margin: '8px 0 4px' }}>{t.rt_report}: {rep.ok} {t.rt_ok} · {rep.warn} {t.rt_warn} · {rep.skip} {t.rt_skip}</h3>
+            <PortConfirm ports={rep.ports ?? []} t={t} onDone={async () => { const r = (await call('/rates/import/validate', body())) as Report | null; if (r) setRep(r); }} />
             {rep.problems.length > 0 && <ul className="small" style={{ margin: 0 }}>{rep.problems.map((p, i) => <li key={i} dir="auto">{p.message} ({p.rows})</li>)}</ul>}
             {rep.rows.filter((r) => r.status === 'skip').length > 0 && <ul className="small" data-testid="rate-skipped" style={{ margin: '6px 0 0' }}>{rep.rows.filter((r) => r.status === 'skip').slice(0, 50).map((r) => <li key={r.line} dir="auto">{t.rt_line} {r.line}: {r.messages.join(' ')}</li>)}</ul>}
             <div className="form-stack" style={{ maxInlineSize: 'none', marginBlockStart: 10 }}>
@@ -93,7 +95,7 @@ export function RateWizard({ t, partners, sheets }: { t: Record<string, string>;
               ) : (
                 <label className="field"><span>{t.rt_attach}</span><select className="input" name="attach" value={attach} onChange={(e) => setAttach(e.target.value)}>{sheets.filter((s) => s.status === 'active').map((s) => <option key={s.id} value={s.id}>{s.partner}: {s.name} ({s.label})</option>)}</select></label>
               )}
-              <div className="actions"><button className="button primary" data-testid="rate-import" disabled={busy || rep.ok + rep.warn === 0} onClick={async () => {
+              <div className="actions"><button className="button primary" data-testid="rate-import" disabled={busy || rep.ok + rep.warn === 0 || (rep.ports?.length ?? 0) > 0} onClick={async () => {
                 const extra: Record<string, string> = dataset === 'rates' ? { meta: JSON.stringify({ partner_id: meta.partner_id, name: meta.name, label: meta.label, kind: meta.kind, ...(meta.valid_from ? { valid_from: meta.valid_from } : {}), ...(meta.valid_to ? { valid_to: meta.valid_to } : {}) }) } : { sheet_id: attach };
                 const r = await call('/rates/import/commit', body(extra));
                 if (r) { setMsg(fill(t.rt_done!, { n: r.rates ?? r.surcharges, s: r.skipped ?? 0 })); setRep(null); setPre(null); router.refresh(); }

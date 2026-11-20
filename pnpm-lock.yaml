@@ -379,9 +379,9 @@ importers:
       '@marsa/kernel':
         specifier: workspace:*
         version: link:../kernel
-      pdfkit:
-        specifier: 0.15.2
-        version: 0.15.2
+      playwright-core:
+        specifier: 1.63.0
+        version: 1.63.0
       read-excel-file:
         specifier: 5.8.5
         version: 5.8.5
@@ -389,9 +389,6 @@ importers:
         specifier: 3.24.1
         version: 3.24.1
     devDependencies:
-      '@types/pdfkit':
-        specifier: ^0.17.7
-        version: 0.17.7
       '@types/pg':
         specifier: 8.11.10
         version: 8.11.10

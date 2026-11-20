@@ -21,7 +21,10 @@ const UNIT: Record<string, string> = { per_container: 'per container', per_cbm: 
 const fmt = (n: number, c: string) => `${c} ${n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
 
 /** What Sales does with a job: get partner quotes, compare, quote the customer, book. Everything that leaves is a draft until a person sends it. */
-interface BuildResult { created: number; notes: string[]; skipped: Array<{ sheetName: string; sheetLabel: string; reason: string }>; options: Array<{ partner: string; carrier: string | null; currency: string; total: number; valid_until: string | null; warnings: string[] }> }
+import { PortConfirm, type UncertainPort } from '@/components/features/rates/PortConfirm';
+/** The Sales panel is in English: the port question uses the English words. */
+const PT = { pt_title: 'Which port is this?', pt_note: 'MARSA does not guess a port. Choose one (or type its UN/LOCODE); it is saved as your company\'s name for it.', pt_choose: 'Choose a port', pt_confirm: 'Confirm' };
+interface BuildResult { ports?: UncertainPort[]; created: number; notes: string[]; skipped: Array<{ sheetName: string; sheetLabel: string; reason: string }>; options: Array<{ partner: string; carrier: string | null; currency: string; total: number; valid_until: string | null; warnings: string[] }> }
 
 export function SalesPanel({ jobId, v, replies = [], zone = 'Asia/Qatar' }: { jobId: string; v: SalesViewData; replies?: ReceivedReply[]; zone?: string }) {
   const router = useRouter();
@@ -113,6 +116,7 @@ export function SalesPanel({ jobId, v, replies = [], zone = 'Asia/Qatar' }: { jo
                 <p style={{ margin: 0 }}><b>{built.created} quote{built.created === 1 ? '' : 's'} built from your own sheets.</b> Every number is from a line you imported; nothing here is a live rate.</p>
                 {built.options.map((o, i) => <p key={i} style={{ margin: '4px 0 0' }}>{o.partner}: <b>{o.currency} {o.total.toLocaleString('en-US')}</b>{o.carrier ? ` (${o.carrier})` : ''}{o.valid_until ? `, valid until ${o.valid_until}` : ''}. {o.warnings.join(' ')}</p>)}
                 {built.skipped.map((s, i) => <p key={`s${i}`} className="muted" style={{ margin: '4px 0 0' }}>Not used: {s.sheetName} ({s.sheetLabel}): {s.reason}</p>)}
+                <PortConfirm ports={built.ports ?? []} t={PT} onDone={async () => { const r = await call('build', `/jobs/${jobId}/quotes/build-from-sheets`) as BuildResult | null; if (r) setBuilt(r); }} />
                 {built.notes.map((n, i) => <p key={`n${i}`} className="muted" style={{ margin: '4px 0 0' }}>{n}</p>)}
               </div>
             )}

@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { withTenant, type Db } from '@marsa/db';
-import { chaseTick, quotePdfData, rates } from '@marsa/module-workflow';
+import { chaseTick, closePdfEngine, quoteHtml, quotePdfData, rates, renderQuotePdf } from '@marsa/module-workflow';
+import { PdfTextLayerOcr } from '@marsa/platform';
 import { Client, newTenant, newUser, setupDb, startApi, testDeps } from './helpers.ts';
 
 /**
@@ -40,7 +41,7 @@ beforeAll(async () => {
   argus = await sql(async (t) => (await t.query(`INSERT INTO client (tenant_id, name, name_key, emails, created_by) VALUES (app_current_tenant(), 'Argus Trading', $1, '{buyer@argus.example}', 'test') RETURNING id`, [`argustrading${run}`])).rows[0].id as string);
   await sql((t) => t.query(`INSERT INTO client (tenant_id, name, name_key, emails, created_by) VALUES (app_current_tenant(), 'Zenith Foods', $1, '{ap@zenith.example}', 'test')`, [`zenithfoods${run}`]));
 });
-afterAll(async () => { await api.close(); await db.end(); });
+afterAll(async () => { await closePdfEngine(); await api.close(); await db.end(); });
 
 describe('the rate sheet import wizard (Excel, mapping, validation report)', () => {
   it('reads the workbook: its sheets, the headers, a sample, and a suggested column for each field', async () => {
@@ -109,8 +110,10 @@ describe('a quote built only from the imported sheets', () => {
     expect(small.body.options[0].warnings.join(' ')).toMatch(/minimum charge/);
   });
   it('a rate that is missing is reported, never filled in: no lane, no such container type, expired rates, no container type on the job', async () => {
-    const none = (await build(await job({ origin_port: 'Mumbai', origin_country: 'IN' }))).body;
-    expect(none).toMatchObject({ created: 0, notes: [expect.stringMatching(/No rate for Mumbai to Hamad Port \(FCL\)/)] });
+    const none = (await build(await job({ origin_port: 'Colombo', origin_country: 'LK' }))).body;
+    expect(none).toMatchObject({ created: 0, notes: [expect.stringMatching(/No rate for Colombo \(LKCMB\) to Hamad Port \(QAHMD\) \(FCL\)/)] });
+    const unknown = (await build(await job({ origin_port: 'Mumbai', origin_country: 'IN' }))).body; // not in the reference table: a question, not a guess
+    expect(unknown).toMatchObject({ created: 0, ports: [{ field: 'origin', raw: 'Mumbai' }], notes: [expect.stringMatching(/Confirm which port “Mumbai” is/)] });
     const wrongType = (await build(await job({ container_type: '40GP' }))).body;
     expect(wrongType.created).toBe(0);
     expect(wrongType.skipped[0].reason).toMatch(/No 40GP rate on this lane \(it has 20GP, 40HC\)/);
@@ -203,8 +206,11 @@ describe('the quotation PDF (bilingual, branded, no cost and no margin)', () => 
     expect(pdf.headers.get('content-type')).toBe('application/pdf');
     const bytes = Buffer.from(await pdf.arrayBuffer());
     expect(bytes.subarray(0, 5).toString()).toBe('%PDF-');
-    expect(bytes.toString('latin1')).toMatch(/NotoNaskhArabic/);
-    expect(bytes.toString('latin1')).toMatch(/NotoSans/);
+    const text = (await new PdfTextLayerOcr().extract(new Uint8Array(bytes), 'application/pdf')).pages.flatMap((p) => p.blocks.map((b) => b.text)).join(' ');
+    expect(text).toMatch(/Quotation/);
+    expect(text).toMatch(/[\uFE70-\uFEFF]/); // shaped Arabic (a text layer reads Arabic as presentation forms; the order is checked by eye, see docs/guides/quotes)
+    expect(text).toMatch(new RegExp(data.quote.total.toLocaleString('en-US', { minimumFractionDigits: 2 }).replace('.', '\\.')));
+    expect(text).not.toMatch(/3,285|Alpha Lines|margin/i);
   });
   it('branding: colour, Arabic name, contact, terms the company wrote (none by default) and a PNG logo; only Owner/Manager set it', async () => {
     expect((await sales.post('/settings/branding', { brand_color: '#112233' })).status).toBeGreaterThanOrEqual(403);
@@ -288,5 +294,82 @@ describe('contract-rate expiry and follow-ups', () => {
     expect(did.join(' ')).toMatch(/drafted/i);
     const d = await sql(async (t) => (await t.query(`SELECT status, kind, chase_of FROM job_message WHERE job_id = $1 AND chase_of IS NOT NULL`, [id])).rows);
     expect(d).toEqual([expect.objectContaining({ status: 'draft', kind: 'chase' })]);
+  });
+});
+
+describe('ports by UN/LOCODE: names, codes and the company\'s confirmed aliases', () => {
+  const MAP = { mode: 0, origin_port: 1, destination_port: 2, container_type: 3, amount: 4, currency: 5, valid_to: 6 };
+  const sheet = Buffer.from('Mode,POL,POD,Type,Rate,Cur,Valid to\nFCL,AEJEA,Hamad,20GP,700,USD,2027-02-28\nFCL,Jebel Ali,QAHMD,40GP,1100,USD,2027-02-28\nFCL,AEJEA,Hamad Container Terminal,40HC,1300,USD,2027-02-28\n');
+  let p2: string;
+  beforeAll(async () => { p2 = await sql(async (t) => (await t.query(`INSERT INTO freight_partner (tenant_id, name) VALUES (app_current_tenant(), $1) RETURNING id`, [`Code Lines ${run}`])).rows[0].id as string); });
+  const validate = () => sales.req('POST', '/rates/import/validate', form(sheet, 'codes.csv', { dataset: 'rates', mapping: JSON.stringify(MAP), defaults: '{}' }));
+  it('codes and reference names match by themselves; an unknown name is a question with suggestions, and the import waits for a person', async () => {
+    const v = await validate();
+    expect(v.body.ports).toEqual([expect.objectContaining({ raw: 'Hamad Container Terminal', rows: 1, suggestions: expect.arrayContaining([expect.objectContaining({ code: 'QAHMD' })]) })]);
+    const meta = JSON.stringify({ partner_id: p2, name: 'Codes', label: 'v1' });
+    const c = await sales.req('POST', '/rates/import/commit', form(sheet, 'codes.csv', { dataset: 'rates', mapping: JSON.stringify(MAP), defaults: '{}', meta }));
+    expect(c.status).toBe(409);
+    expect(JSON.stringify(c.body)).toMatch(/Confirm these ports first: Hamad Container Terminal\. MARSA does not guess a port/);
+  });
+  it('a person confirms the suggestion: it is saved as the company\'s alias and matches from then on; a code not in the table is refused', async () => {
+    expect((await sales.post('/ports/aliases', { alias: 'Hamad Container Terminal', code: 'XXZZZ' })).status).toBe(400);
+    expect((await sales.post('/ports/aliases', { alias: 'Hamad Container Terminal', code: 'QAHMD' })).status).toBe(200);
+    expect((await validate()).body.ports).toEqual([]);
+    const meta = JSON.stringify({ partner_id: p2, name: 'Codes', label: 'v1' });
+    const c = await sales.req('POST', '/rates/import/commit', form(sheet, 'codes.csv', { dataset: 'rates', mapping: JSON.stringify(MAP), defaults: '{}', meta }));
+    expect(c.body).toMatchObject({ rates: 3 });
+    const codes = await sql(async (t) => (await t.query(`SELECT DISTINCT origin_code, destination_code FROM rate_line WHERE sheet_id = $1`, [c.body.id])).rows);
+    expect(codes).toEqual([{ origin_code: 'AEJEA', destination_code: 'QAHMD' }]);
+    expect(((await sales.get('/ports/aliases')).body as Array<{ alias: string; code: string }>).find((a) => a.alias === 'Hamad Container Terminal')).toMatchObject({ code: 'QAHMD' });
+  });
+  it('a job written with a name, a code or a confirmed alias finds the same rates; an alias can say what the company means by a reference name', async () => {
+    for (const [o, d] of [['AEJEA', 'QAHMD'], ['Jebel Ali Port', 'Hamad'], ['Dubai Jebel Ali', 'Hamad Container Terminal']]) {
+      const r = (await build(await job({ origin_port: o, destination_port: d, container_type: '20GP' }))).body;
+      expect(r.options.some((x: { partner: string; total: number }) => x.partner.startsWith('Code Lines') && x.total === 1400), `${o} -> ${d}`).toBe(true); // 2 x 700
+    }
+    // "Doha port" is QADOH in the reference table; this company means Hamad
+    expect((await build(await job({ destination_port: 'Doha port', destination_country: null }))).body.notes.join(' ')).toMatch(/QADOH/);
+    expect((await sales.post('/ports/aliases', { alias: 'Doha port', code: 'QAHMD' })).status).toBe(200);
+    expect((await build(await job({ destination_port: 'Doha port', destination_country: null, container_type: '20GP' }))).body.created).toBeGreaterThan(0);
+  });
+  it('an uncertain port on a job is a question with suggestions; once confirmed, the quote builds', async () => {
+    const id = await job({ destination_port: 'Hamad Terminal 2', destination_country: null, container_type: '20GP' });
+    const q = (await build(id)).body;
+    expect(q).toMatchObject({ created: 0, ports: [{ field: 'destination', raw: 'Hamad Terminal 2', suggestions: expect.arrayContaining([expect.objectContaining({ code: 'QAHMD' })]) }] });
+    await sales.post('/ports/aliases', { alias: 'Hamad Terminal 2', code: 'QAHMD' });
+    expect((await build(id)).body.created).toBeGreaterThan(0);
+  });
+  it('a margin rule port is stored as its code; an unknown one is refused with suggestions', async () => {
+    const bad = await sales.post('/margin-rules', { destination_port: 'Hamad Terminal 3', margin_pct: 7 });
+    expect(bad.status).toBe(400);
+    expect(JSON.stringify(bad.body)).toMatch(/did you mean Hamad QAHMD/);
+    expect((await sales.post('/margin-rules', { destination_port: 'Hamad', origin_port: 'Jebel Ali', margin_pct: 7 })).status).toBe(200);
+    const rule = ((await sales.get('/margin-rules')).body as Array<{ origin_key: string; destination_key: string; margin_pct: number }>).find((r) => r.margin_pct === 7)!;
+    expect(rule).toMatchObject({ origin_key: 'AEJEA', destination_key: 'QAHMD' });
+  });
+});
+
+describe('the PDF is rendered from HTML so Arabic and Latin mix on one line', () => {
+  const sample = {
+    brand: { name: 'Gulf Gate Logistics W.L.L', nameAr: 'غلف غيت للخدمات اللوجستية', color: '#0b5d66', contact: 'الدوحة · sales@example.com', termsEn: null, termsAr: 'وفق الحجز رقم BK-26-00017.', logo: null },
+    quote: { reference: 'Q-26-00042', version: 2, date: '2026-11-20', validUntil: '2026-12-05', currency: 'QAR', total: 18450.5 },
+    customer: 'شركة Argus Middle East W.L.L للتجارة',
+    shipment: { mode: 'FCL', origin: 'Jebel Ali (AEJEA)', destination: 'ميناء حمد QAHMD', container: '2 x 40HC', cargo: 'قطع غيار Bosch طراز X-200', incoterm: 'FOB', readyDate: '2026-12-01', transitDays: 7 },
+    lines: [{ labelEn: 'Ocean freight', labelAr: 'الشحن البحري 2 × 40HC', amount: 14200.25 }, { labelEn: 'Destination charges', labelAr: 'رسوم الوجهة في QAHMD', amount: 4250.25 }],
+    notesAr: ['حاوية 40HC من AEJEA إلى QAHMD، المرجع Q-26-00042، بمبلغ QAR 18,450.50 لشركة Argus Middle East W.L.L.'],
+  };
+  it('every value is isolated with its own direction, the Arabic summary table runs right to left, and nothing is fetched', () => {
+    const h = quoteHtml(sample);
+    expect(h).toContain('<bdi dir="auto">شركة Argus Middle East W.L.L للتجارة</bdi>');
+    expect(h).toContain('<bdi dir="auto">قطع غيار Bosch طراز X-200</bdi>');
+    expect(h).toMatch(/<table class="price" dir="rtl">/);
+    expect(h).toMatch(/<bdi dir="ltr">QAR 18,450\.50<\/bdi>/);
+    expect(h).not.toMatch(/https?:\/\//); // fonts are embedded, nothing is loaded from outside
+  });
+  it('Chromium renders it: the mixed lines come out in the text with their codes, references and amounts intact', async () => {
+    const bytes = await renderQuotePdf(sample);
+    const text = (await new PdfTextLayerOcr().extract(new Uint8Array(bytes), 'application/pdf')).pages.flatMap((p) => p.blocks.map((b) => b.text)).join(' ');
+    for (const token of ['40HC', 'QAHMD', 'AEJEA', 'Q-26-00042', 'QAR 18,450.50', 'Argus Middle East W.L.L', 'X-200', 'BK-26-00017', 'Bosch']) expect(text, token).toContain(token);
+    expect(text).toMatch(/[\uFE70-\uFEFF]/); // the Arabic is there, shaped
   });
 });

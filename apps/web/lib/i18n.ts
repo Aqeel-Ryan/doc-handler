@@ -483,6 +483,10 @@ const en = {
   br_saved: 'Saved.',
   br_logo_set: 'A logo is set.',
   br_nav: 'Quotation branding',
+  pt_title: 'Which port is this?',
+  pt_note: 'MARSA does not guess a port. Choose one (or type its UN/LOCODE); it is saved as your company\'s name for it.',
+  pt_choose: 'Choose a port',
+  pt_confirm: 'Confirm',
 };
 const ar: typeof en = {
   today: 'اليوم', shipments: 'الشحنات', settings: 'الإعدادات', review: 'المراجعة', language: 'English',
@@ -967,6 +971,10 @@ const ar: typeof en = {
   br_saved: 'تم الحفظ.',
   br_logo_set: 'تم تحديد شعار.',
   br_nav: 'هوية عرض السعر',
+  pt_title: 'أي ميناء هذا؟',
+  pt_note: 'لا يخمّن مارسا الميناء. اختر واحداً (أو اكتب رمزه UN/LOCODE)؛ ويُحفظ اسماً لشركتكم.',
+  pt_choose: 'اختر ميناء',
+  pt_confirm: 'تأكيد',
 };
 export const dict = { en, ar };
 export type Dict = typeof en;

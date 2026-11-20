@@ -7,6 +7,7 @@ import { convert } from '../sales/quotes.ts';
 import { fxRates } from '../sales/sourcing.ts';
 import { round2 } from '../sales/text.ts';
 import { normContainer, portKey, splitPort } from './import.ts';
+import { loadPortResolver } from './ports.ts';
 
 /**
  * A quote built ONLY from the company's imported rate sheets. For a job (mode, lane, container type and count, volume and weight, Incoterm, ready date) it finds the
@@ -22,7 +23,8 @@ export interface BuildOption {
   currency: string; lines: BuildLine[]; freightAllIn: number; validUntil: string | null; transitDays: number | null; warnings: string[]; incoterm: { needs: string[]; rule: string };
 }
 export interface BuildSkip { sheetName: string; sheetLabel: string; reason: string }
-export interface BuildResult { options: BuildOption[]; skipped: BuildSkip[]; notes: string[] }
+export interface PortQuestion { field: 'origin' | 'destination'; raw: string; suggestions: Array<{ code: string; country: string; name: string; score: number }> }
+export interface BuildResult { options: BuildOption[]; skipped: BuildSkip[]; notes: string[]; ports: PortQuestion[] }
 
 type JobForBuild = Pick<JobRow, 'id' | 'mode' | 'origin_port' | 'destination_port' | 'origin_country' | 'destination_country' | 'container_type' | 'container_count' | 'volume_cbm' | 'weight_kg' | 'incoterm' | 'ready_date'>;
 /** A DATE column arrives as a Date at LOCAL midnight; read its local parts, never toISOString (that shifts the day in zones ahead of UTC). */
@@ -32,20 +34,29 @@ const within = (from: string | null, to: string | null, today: string) => (!from
 
 export async function buildFromSheets(tx: Tx, job: JobForBuild, now: Date): Promise<BuildResult> {
   const today = now.toISOString().slice(0, 10);
-  const out: BuildResult = { options: [], skipped: [], notes: [] };
+  const out: BuildResult = { options: [], skipped: [], notes: [], ports: [] };
   const mode = job.mode;
   if (!mode) { out.notes.push('The job has no mode (FCL or LCL) yet.'); return out; }
   if (!job.origin_port || !job.destination_port) { out.notes.push('The job needs an origin and a destination port.'); return out; }
   const o = splitPort(job.origin_port), d = splitPort(job.destination_port);
   const oKey = portKey(o.port), dKey = portKey(d.port);
+  // Ports are matched by UN/LOCODE only. A job port MARSA is not sure of is a question for a person (who then confirms an alias), never a guess.
+  const ports = await loadPortResolver(tx);
+  const jo = ports.resolve(job.origin_port, job.origin_country), jd = ports.resolve(job.destination_port, job.destination_country);
+  if (jo.status === 'uncertain') out.ports.push({ field: 'origin', raw: jo.raw, suggestions: jo.suggestions });
+  if (jd.status === 'uncertain') out.ports.push({ field: 'destination', raw: jd.raw, suggestions: jd.suggestions });
+  if (out.ports.length || jo.status !== 'known' || jd.status !== 'known') { out.notes.push(`Confirm which port ${out.ports.map((p) => `“${p.raw}”`).join(' and ')} ${out.ports.length === 1 ? 'is' : 'are'} before rates are looked up. MARSA does not guess a port.`); return out; }
+  const oCode = jo.code, dCode = jd.code;
+  const codeOf = (code: string | null, raw: string | null) => code ?? (raw ? (() => { const r = ports.resolve(raw); return r.status === 'known' ? r.code : null; })() : null);
   const oCountry = (job.origin_country ?? o.country)?.toUpperCase() ?? null, dCountry = (job.destination_country ?? d.country)?.toUpperCase() ?? null;
   const jobCt = normContainer(job.container_type);
   const lines = (await tx.query(
     `SELECT l.*, s.id AS sheet_id, s.name AS sheet_name, s.label AS sheet_label, s.partner_id, s.valid_from AS sheet_from, s.valid_to AS sheet_to, s.currency AS sheet_currency, p.name AS partner_name
      FROM rate_line l JOIN rate_sheet s ON s.id = l.sheet_id AND s.status = 'active' JOIN freight_partner p ON p.id = s.partner_id AND p.active WHERE l.mode = $1`, [mode])).rows;
-  const matching = lines.filter((l) => keyMatch(oKey, l.origin_key) && keyMatch(dKey, l.destination_key)
-    && (!oCountry || !l.origin_country || oCountry === l.origin_country.trim()) && (!dCountry || !l.destination_country || dCountry === l.destination_country.trim()));
-  if (!matching.length) { out.notes.push(`No rate for ${o.port} to ${d.port} (${mode}) in any imported rate sheet.`); return out; }
+  const matching = lines.filter((l) => codeOf(l.origin_code, l.origin_port) === oCode && codeOf(l.destination_code, l.destination_port) === dCode);
+  void oCountry; void dCountry; void keyMatch;
+  if (!matching.length) { out.notes.push(`No rate for ${o.port} (${oCode}) to ${d.port} (${dCode}) (${mode}) in any imported rate sheet.`); return out; }
+  void oKey; void dKey;
   const rates = await fxRates(tx);
   const count = mode === 'FCL' ? job.container_count ?? 1 : 1;
   const rt = revenueTons({ volume_cbm: job.volume_cbm == null ? null : Number(job.volume_cbm), weight_kg: job.weight_kg == null ? null : Number(job.weight_kg) });
@@ -76,7 +87,7 @@ export async function buildFromSheets(tx: Tx, job: JobForBuild, now: Date): Prom
     if (mode === 'LCL' && line.minimum && Number(line.amount) * rt < Number(line.minimum)) warnings.push(`The sheet's minimum charge (${line.minimum} ${cur}) applies.`);
     const bl: BuildLine[] = [{ section: 'freight', label: 'Ocean freight', basis: mode === 'FCL' ? 'per_container' : 'per_cbm', qty: mode === 'FCL' ? count : rt, amount: Number(line.amount), currency: cur, total: round2(base), source: src('rate', line.source_line) }];
     const sur = (await tx.query(`SELECT * FROM rate_surcharge WHERE sheet_id = $1`, [head.sheet_id])).rows.filter((c) =>
-      within(day(c.valid_from), day(c.valid_to), today) && (!c.mode || c.mode === mode) && (!c.origin_key || keyMatch(oKey, c.origin_key)) && (!c.destination_key || keyMatch(dKey, c.destination_key)) && (!c.container_type || c.container_type === (jobCt ?? line.container_type)));
+      within(day(c.valid_from), day(c.valid_to), today) && (!c.mode || c.mode === mode) && (!c.origin_key || codeOf(c.origin_code, c.origin_key) === oCode) && (!c.destination_key || codeOf(c.destination_code, c.destination_key) === dCode) && (!c.container_type || c.container_type === (jobCt ?? line.container_type)));
     let blocked: string | null = null;
     for (const c of sur) {
       const amt = Number(c.amount);

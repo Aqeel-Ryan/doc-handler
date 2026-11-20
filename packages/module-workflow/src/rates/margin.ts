@@ -2,7 +2,7 @@ import type { Tx } from '@marsa/db';
 import { audit } from '@marsa/kernel';
 import { WorkflowError, type JobRow } from '../jobs.ts';
 import { nameKey, noticePreferenceFor } from '../bookings/clients.ts';
-import { portKey, splitPort } from './import.ts';
+import { loadPortResolver } from './ports.ts';
 
 /**
  * Margin rules: a margin by customer, lane (countries or ports), line (the freight partner whose rate it is) and mode. For a quote the MOST SPECIFIC rule that matches wins
@@ -22,7 +22,15 @@ export async function addMarginRule(tx: Tx, actor: string, i: RuleInput): Promis
   if (!Number.isFinite(i.marginPct) || !(i.marginPct >= 0 && i.marginPct < 100)) throw new WorkflowError('invalid', 'The margin must be between 0 and 100%.');
   const cc = (v: string | null | undefined) => { const s = (v ?? '').trim().toUpperCase(); if (s && !/^[A-Z]{2}$/.test(s)) throw new WorkflowError('invalid', `“${v}” is not a two-letter country code.`); return s || null; };
   const oc = cc(i.originCountry), dc = cc(i.destinationCountry);
-  const op = i.originPort?.trim() ? portKey(splitPort(i.originPort).port) : null, dp = i.destinationPort?.trim() ? portKey(splitPort(i.destinationPort).port) : null;
+  // a port in a rule is stored as its UN/LOCODE; a port MARSA is not sure of is refused with suggestions (confirm it as an alias first)
+  const ports = await loadPortResolver(tx);
+  const code = (raw: string | null | undefined) => {
+    if (!raw?.trim()) return null;
+    const r = ports.resolve(raw);
+    if (r.status === 'known') return r.code;
+    throw new WorkflowError('invalid', `“${raw}” is not a port MARSA knows${r.status === 'uncertain' && r.suggestions.length ? ` (did you mean ${r.suggestions.map((s) => `${s.name} ${s.code}`).join(', ')}?)` : ''}. Confirm it on the Ports page, or use its UN/LOCODE.`);
+  };
+  const op = code(i.originPort), dp = code(i.destinationPort);
   if (!i.clientId && !i.partnerId && !i.mode && !oc && !dc && !op && !dp) throw new WorkflowError('invalid', 'A rule needs at least one condition (a customer, a line, a mode or a lane). The company default margin is a setting, not a rule.');
   if (i.clientId && !(await tx.query(`SELECT 1 FROM client WHERE id = $1`, [i.clientId])).rows[0]) throw new WorkflowError('invalid', 'That customer is not in your client master.');
   if (i.partnerId && !(await tx.query(`SELECT 1 FROM freight_partner WHERE id = $1`, [i.partnerId])).rows[0]) throw new WorkflowError('invalid', 'That freight partner does not exist.');
@@ -54,8 +62,10 @@ export interface Suggestion { pct: number; ruleId: string; why: string; score: n
 /** Most specific active rule for this job and the line (partner) whose rate is quoted. Null when no rule matches: the company default is then only a starting value on the screen. */
 export async function suggestMargin(tx: Tx, job: Pick<JobRow, 'customer_email' | 'customer_name' | 'mode' | 'origin_port' | 'destination_port' | 'origin_country' | 'destination_country'>, partnerId: string | null): Promise<Suggestion | null> {
   const clientId = await clientOfJob(tx, job);
-  const oKey = job.origin_port ? portKey(splitPort(job.origin_port).port) : null, dKey = job.destination_port ? portKey(splitPort(job.destination_port).port) : null;
-  const oc = (job.origin_country ?? (job.origin_port ? splitPort(job.origin_port).country : null))?.toUpperCase() ?? null, dc = (job.destination_country ?? (job.destination_port ? splitPort(job.destination_port).country : null))?.toUpperCase() ?? null;
+  const ports = await loadPortResolver(tx);
+  const jo = ports.resolve(job.origin_port, job.origin_country), jd = ports.resolve(job.destination_port, job.destination_country);
+  const oKey = jo.status === 'known' ? jo.code : null, dKey = jd.status === 'known' ? jd.code : null;
+  const oc = (job.origin_country ?? (jo.status === 'known' ? jo.country : null))?.toUpperCase() ?? null, dc = (job.destination_country ?? (jd.status === 'known' ? jd.country : null))?.toUpperCase() ?? null;
   const rules = await listMarginRules(tx);
   let best: (Suggestion & { at: number }) | null = null;
   for (const r of rules) {

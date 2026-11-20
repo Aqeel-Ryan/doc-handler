@@ -153,6 +153,12 @@ Native mode, the file export and the generic REST push need nothing from you. Fo
 4. Decide the **rate-expiry warning window** (default 14 days) on the Rate sheets page.
 5. The PDF fonts (Noto Sans, Noto Naskh Arabic) are under the SIL Open Font License; the licence text is in `packages/module-workflow/assets/fonts/OFL.txt`.
 
+## F10. UN/LOCODE table and the PDF engine
+
+1. **Load the full UN/LOCODE table.** Only 38 ports are in `packages/kernel/src/reference-data/unlocode.csv`; every other port is a question until a person confirms it. Download the UNECE code list, convert it to that CSV (`code,country,timezone,names` with `|`-separated names) and re-run the reference seed.
+2. **Chromium on the API server** for the quotation PDF: in the Cloud Run image run `pnpm exec playwright install --with-deps chromium`, or set `PDF_CHROMIUM_PATH` to an installed Chrome/Chromium. Without it `GET /jobs/:id/quote.pdf` answers 503 and says so.
+3. **Confirm suggested vessel MMSIs** on the Voyage panel: AIS discovery only suggests; nothing is watched or cross-checked until a person confirms.
+
 ## G. Exchange Online (a customer's Microsoft 365 administrator)
 
 *Unblocks: shared mailboxes for a pilot, limited to the mailboxes you name.* Steps in [[docs/guides/MICROSOFT-SETUP]] section 4b. Have the administrator confirm them against Microsoft's current documentation.

@@ -5,7 +5,8 @@ import { apiFetch, errorText } from '@/lib/client';
 import { fmtDay, fmtInZone } from '@/lib/format';
 
 export interface VoyageLeg { id: string | null; sequence: number; vessel: string | null; imo: string | null; voyage: string | null; loadPort: string | null; dischargePort: string | null;
-  scheduledDeparture: string | null; latestDeparture: string | null; scheduledArrival: string | null; latestArrival: string | null; lastUpdateAt: string | null; updateSource: string | null; fromDocuments: boolean }
+  scheduledDeparture: string | null; latestDeparture: string | null; scheduledArrival: string | null; latestArrival: string | null; lastUpdateAt: string | null; updateSource: string | null; fromDocuments: boolean;
+  mmsi?: string | null; mmsiStatus?: 'confirmed' | null; mmsiSuggested?: string | null; imoSource?: 'person' | 'document' | null }
 export interface VoyageChange { id: string; legSequence: number; field: 'departure' | 'arrival'; oldAt: string | null; newAt: string | null; deltaHours: number | null; source: string; changedBy: string; changedAt: string }
 export interface Voyage { enabled: boolean; legs: VoyageLeg[]; history: VoyageChange[]; alert_hours: number; provider: string }
 
@@ -22,6 +23,13 @@ export function VoyagePanel({ shipmentId, voyage, canEdit }: { shipmentId: strin
   const [busy, setBusy] = useState(false);
   if (!voyage.enabled) return null;
 
+  async function decideMmsi(sequence: number, accept: boolean) {
+    setBusy(true); setErr(null);
+    const r = await apiFetch(`/shipments/${shipmentId}/voyage/legs/${sequence}/mmsi`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ accept }) });
+    setBusy(false);
+    if (!r.ok) return setErr(await errorText(r));
+    router.refresh();
+  }
   async function save(l: VoyageLeg) {
     setBusy(true); setErr(null);
     const iso = (v: string) => (v ? new Date(v).toISOString() : null);
@@ -42,6 +50,13 @@ export function VoyagePanel({ shipmentId, voyage, canEdit }: { shipmentId: strin
             <div className="leg-main">
               <b>{l.vessel ?? 'Vessel not known'}</b>{l.imo ? <span className="muted small"> · IMO {l.imo}</span> : null}{l.voyage ? <span className="muted"> · {l.voyage}</span> : null}
               <div>{l.loadPort ?? '?'} → {l.dischargePort ?? '?'}</div>
+              {l.imo && l.imoSource === 'document' && <div className="small muted">IMO from the documents</div>}
+              {l.mmsi && l.mmsiStatus === 'confirmed' && <div className="small muted" data-testid="mmsi-confirmed">MMSI {l.mmsi} (confirmed): watched by AIS</div>}
+              {l.mmsiSuggested && (
+                <div className="small" data-testid="mmsi-suggestion">AIS suggests MMSI <b>{l.mmsiSuggested}</b> for this vessel. It is not watched or compared until you confirm it.{' '}
+                  {canEdit && <><button className="button" disabled={busy} onClick={() => decideMmsi(l.sequence, true)}>Confirm</button> <button className="button" disabled={busy} onClick={() => decideMmsi(l.sequence, false)}>Not this vessel</button></>}
+                </div>
+              )}
             </div>
             <dl className="leg-times">
               <dt>Departs</dt><dd>{day(l.latestDeparture)}{l.scheduledDeparture && l.latestDeparture && l.scheduledDeparture !== l.latestDeparture ? <span className="muted small"> (scheduled {day(l.scheduledDeparture)})</span> : null}</dd>

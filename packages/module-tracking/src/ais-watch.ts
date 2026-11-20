@@ -7,7 +7,8 @@ import { crossCheckEtas, parseAis, recordAis } from './ais-check.ts';
  * Automatic AIS watching: the vessel of every ACTIVE shipment leg is watched without anyone starting it, and watching stops by itself.
  *   starts  when a leg with a vessel exists on a live shipment (booking or leg creation), as soon as its MMSI is known;
  *   stops   when the shipment has an actual arrival or discharge, is archived or deleted (the next sync drops it).
- * MMSI: typed on the leg by a person, or LEARNED: a short, bounded discovery window listens to vessels' static data worldwide for the IMO numbers we are missing an MMSI for.
+ * MMSI: typed on the leg by a person, or SUGGESTED by a short, bounded discovery window (vessels' static data worldwide, for the IMO numbers we are missing an MMSI for);
+ * a suggestion is neither watched nor cross-checked until a person confirms it on the leg. An IMO read from the shipment's documents is preferred.
  *
  * Provider limits (aisstream.io; checked against its public documentation on 20 Nov 2026, the page itself says the API is beta and not stable):
  *   - one websocket connection, one subscription message within 3 seconds of opening; resending a subscription on the SAME connection replaces the previous one (no reconnect needed);
@@ -16,7 +17,7 @@ import { crossCheckEtas, parseAis, recordAis } from './ais-check.ts';
  *   - the API key stays on the server. No documented rate figure was found: UNVERIFIED. Reconnects back off from 1 second to 5 minutes.
  * Over the cap, vessels are watched in order of the soonest expected arrival and the rest are reported, not silently dropped.
  */
-export interface WatchTarget { tenantId: string; shipmentId: string; sequence: number; imo: string | null; mmsi: string | null; vessel: string | null; eta: Date | null }
+export interface WatchTarget { tenantId: string; shipmentId: string; sequence: number; imo: string | null; mmsi: string | null; suggested?: string | null; vessel: string | null; eta: Date | null }
 export interface WatchPlan { mmsi: Map<string, WatchTarget[]>; needMmsi: Map<string, WatchTarget[]> }
 
 /** Every live leg with a vessel, over all companies. Active = shipment not deleted or archived, and no actual arrival or discharge on record. */
@@ -24,11 +25,21 @@ export async function collectTargets(db: Db, only?: string[]): Promise<WatchTarg
   const tenants = only ?? await withoutTenant(db, async (tx) => (await tx.query(`SELECT tenant_id FROM tenant_directory WHERE status = 'active'`)).rows.map((r) => r.tenant_id as string));
   const out: WatchTarget[] = [];
   for (const t of tenants) {
-    const rows = await withTenant(db, t, async (tx) => (await tx.query(
-      `SELECT l.shipment_id, l.sequence, l.imo, l.mmsi, l.vessel, l.latest_arrival FROM shipment_leg l JOIN shipment s ON s.id = l.shipment_id AND s.deleted_at IS NULL AND s.archived_at IS NULL
-       WHERE (l.imo IS NOT NULL OR l.mmsi IS NOT NULL)
-         AND NOT EXISTS (SELECT 1 FROM shipment_milestone m WHERE m.shipment_id = l.shipment_id AND m.kind IN ('arrived', 'discharged', 'delivered'))`)).rows);
-    for (const r of rows) out.push({ tenantId: t, shipmentId: r.shipment_id, sequence: r.sequence, imo: r.imo ? String(r.imo).replace(/^IMO/i, '') : null, mmsi: r.mmsi, vessel: r.vessel, eta: r.latest_arrival });
+    const rows = await withTenant(db, t, async (tx) => {
+      // An IMO read from the shipment's documents is preferred, and kept on a leg that has none (said as such).
+      await tx.query(
+        `UPDATE shipment_leg l SET imo = d.imo, imo_source = 'document'
+         FROM (SELECT DISTINCT ON (doc.shipment_id) doc.shipment_id, regexp_replace(f.value_raw, '\\D', '', 'g') AS imo
+               FROM extracted_field f JOIN document_version v ON v.id = f.document_version_id JOIN document doc ON doc.id = v.document_id
+               WHERE f.path = 'routing.imo' AND f.superseded_at IS NULL AND regexp_replace(f.value_raw, '\\D', '', 'g') ~ '^[0-9]{7}$'
+               ORDER BY doc.shipment_id, f.created_at DESC) d
+         WHERE l.shipment_id = d.shipment_id AND l.sequence = 1 AND l.imo IS NULL`);
+      return (await tx.query(
+        `SELECT l.shipment_id, l.sequence, l.imo, CASE WHEN l.mmsi_status = 'confirmed' THEN l.mmsi END AS mmsi, l.mmsi_suggested, l.vessel, l.latest_arrival FROM shipment_leg l JOIN shipment s ON s.id = l.shipment_id AND s.deleted_at IS NULL AND s.archived_at IS NULL
+         WHERE (l.imo IS NOT NULL OR (l.mmsi IS NOT NULL AND l.mmsi_status = 'confirmed'))
+           AND NOT EXISTS (SELECT 1 FROM shipment_milestone m WHERE m.shipment_id = l.shipment_id AND m.kind IN ('arrived', 'discharged', 'delivered'))`)).rows;
+    });
+    for (const r of rows) out.push({ tenantId: t, shipmentId: r.shipment_id, sequence: r.sequence, imo: r.imo ? String(r.imo).replace(/^IMO/i, '') : null, mmsi: r.mmsi, suggested: r.mmsi_suggested ?? null, vessel: r.vessel, eta: r.latest_arrival });
   }
   return out;
 }
@@ -43,7 +54,7 @@ export function planWatch(targets: WatchTarget[], max: number): { plan: WatchPla
       if (cur) cur.push(t);
       else if (plan.mmsi.size < max) plan.mmsi.set(t.mmsi, [t]);
       else over++;
-    } else if (t.imo && /^\d{7}$/.test(t.imo)) (plan.needMmsi.get(t.imo) ?? plan.needMmsi.set(t.imo, []).get(t.imo)!).push(t);
+    } else if (t.suggested) { /* a suggestion waits for a person: not watched, not looked for again */ } else if (t.imo && /^\d{7}$/.test(t.imo)) (plan.needMmsi.get(t.imo) ?? plan.needMmsi.set(t.imo, []).get(t.imo)!).push(t);
   }
   return { plan, over };
 }
@@ -161,8 +172,9 @@ export class AisWatcher {
 
   private async learn(t: WatchTarget, mmsi: string) {
     await withTenant(this.o.db, t.tenantId, async (tx) => {
-      const r = await tx.query(`UPDATE shipment_leg SET mmsi = $3 WHERE shipment_id = $1 AND sequence = $2 AND mmsi IS NULL`, [t.shipmentId, t.sequence, mmsi]);
-      if (r.rowCount) await audit(tx, { actor: 'system:ais', action: 'tracking.mmsi_learned', entity: 'shipment', entityId: t.shipmentId, data: { imo: t.imo, mmsi } });
+      // A SUGGESTION: a person confirms it on the leg before the vessel is watched or its ETA compared.
+      const r = await tx.query(`UPDATE shipment_leg SET mmsi_suggested = $3, mmsi_suggested_at = now() WHERE shipment_id = $1 AND sequence = $2 AND (mmsi IS NULL OR mmsi_status IS NULL)`, [t.shipmentId, t.sequence, mmsi]);
+      if (r.rowCount) await audit(tx, { actor: 'system:ais', action: 'tracking.mmsi_suggested', entity: 'shipment', entityId: t.shipmentId, data: { imo: t.imo, mmsi } });
     });
   }
 }
