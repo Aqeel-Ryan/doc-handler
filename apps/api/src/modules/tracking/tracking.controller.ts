@@ -2,7 +2,7 @@ import { BadRequestException, Body, ConflictException, Controller, Get, HttpCode
 import type { Response } from 'express';
 import { withoutViewer } from '@marsa/db';
 import { shipmentDocumentLegs, type Deps } from '@marsa/module-consistency';
-import { ManualProvider, crossCheckEtas, isMmsi, recordAis, listLegs, refreshShipment, saveLeg, watchVessels, setTrackingSettings, timeHistory, trackingSettings, TrackingError } from '@marsa/module-tracking';
+import { ManualProvider, setLegMmsi, crossCheckEtas, isMmsi, recordAis, listLegs, refreshShipment, saveLeg, watchVessels, setTrackingSettings, timeHistory, trackingSettings, TrackingError } from '@marsa/module-tracking';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { parse } from '../../common/http.ts';
 import { Need } from '../../common/permission.guard.ts';
@@ -67,10 +67,12 @@ export class TrackingController {
     if (!(await trackingSettings(this.deps.db, req.tenantId)).enabled) throw new ConflictException(NOT_ON);
     const d = (v: string | null | undefined) => (v === undefined ? undefined : v === null ? null : new Date(v));
     try {
-      return await withoutViewer(() => saveLeg(this.deps.db, req.tenantId, id, {
+      const saved = await withoutViewer(() => saveLeg(this.deps.db, req.tenantId, id, {
         sequence: Number(sequence), vessel: b.vessel, imo: b.imo, voyage: b.voyage, loadPort: b.load_port, dischargePort: b.discharge_port,
         scheduledDeparture: d(b.scheduled_departure), latestDeparture: d(b.latest_departure), scheduledArrival: d(b.scheduled_arrival), latestArrival: d(b.latest_arrival),
       }, 'manual', req.actor, this.deps.now()));
+      if (b.mmsi !== undefined) await withoutViewer(() => setLegMmsi(this.deps.db, req.tenantId, id, Number(sequence), b.mmsi!, req.actor));
+      return saved;
     } catch (e) {
       if (e instanceof TrackingError) throw new BadRequestException(e.message);
       throw e;

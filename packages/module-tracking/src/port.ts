@@ -1,3 +1,4 @@
+import { checkEvent } from './sanity.ts';
 import { createHash } from 'node:crypto';
 import { withTenant, type Db, type Tx } from '@marsa/db';
 import { audit, requireGrant, type ApprovalGrant } from '@marsa/kernel';
@@ -127,12 +128,15 @@ export async function matchShipment(tx: Tx, e: Pick<PortEventInput, 'containerNo
   return ids.size === 1 ? [...ids][0]! : null;
 }
 
-export interface ProposeResult { added: number; unmatched: number; duplicates: number }
+export interface ProposeResult { added: number; unmatched: number; duplicates: number; rejected: Array<{ kind: string; containerNo: string | null; reason: string }> }
 /** Puts events in the queue: matched ones wait for a person ('proposed'), the rest are kept as 'unmatched'. The same fact twice is kept once. */
-export async function proposeEvents(db: Db, tenantId: string, events: PortEventInput[], source: EventSource, actor: string): Promise<ProposeResult> {
+export async function proposeEvents(db: Db, tenantId: string, events: PortEventInput[], source: EventSource, actor: string, now: Date = new Date()): Promise<ProposeResult> {
   return withTenant(db, tenantId, async (tx) => {
-    const r: ProposeResult = { added: 0, unmatched: 0, duplicates: 0 };
+    const r: ProposeResult = { added: 0, unmatched: 0, duplicates: 0, rejected: [] };
     for (const e of events) {
+      // Sanity first: a fact that fails is not offered to a person; it is reported with the reason.
+      const bad = checkEvent(e, now);
+      if (bad) { r.rejected.push({ kind: e.kind, containerNo: e.containerNo ?? null, reason: bad }); continue; }
       const shipmentId = await matchShipment(tx, e);
       const ins = await tx.query(
         `INSERT INTO port_event (tenant_id, source, kind, occurred_at, container_no, bl_no, booking_no, vessel, voyage, cause, shipment_id, status, dedupe)
@@ -140,7 +144,7 @@ export async function proposeEvents(db: Db, tenantId: string, events: PortEventI
         [source, e.kind, e.occurredAt, e.containerNo ? squash(e.containerNo) : null, e.blNo ?? null, e.bookingNo ?? null, e.vessel ?? null, e.voyage ?? null, e.cause?.slice(0, 300) ?? null, shipmentId, shipmentId ? 'proposed' : 'unmatched', dedupeKey(e)]);
       if (!ins.rowCount) r.duplicates++; else if (shipmentId) r.added++; else r.unmatched++;
     }
-    if (r.added || r.unmatched) await audit(tx, { actor, action: 'port.events_received', entity: 'shipment', entityId: null, data: { source, ...r } });
+    if (r.added || r.unmatched || r.rejected.length) await audit(tx, { actor, action: 'port.events_received', entity: 'shipment', entityId: null, data: { source, added: r.added, unmatched: r.unmatched, duplicates: r.duplicates, rejected: r.rejected.length } });
     return r;
   });
 }

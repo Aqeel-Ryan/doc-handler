@@ -3,6 +3,9 @@ import { withTenant, type Db, type Tx } from '@marsa/db';
 import { audit } from '@marsa/kernel';
 import { WorkflowError } from '../jobs.ts';
 import { parseCsv } from '../sales/text.ts';
+import { parseXmlList, type ListFormat, type ParsedList } from './formats.ts';
+import { XmlError } from './xml.ts';
+export type { ListFormat, ParsedList };
 
 /**
  * Sanctions lists are the COMPANY's: MARSA ships none and chooses none. A person imports a file the publisher gave them, says which list it is, its version and the date the
@@ -64,11 +67,23 @@ export function parseListJson(text: string): { entries: EntryInput[]; problems: 
   return parseListCsv(grid);
 }
 
-export function parseListFile(name: string, bytes: Uint8Array): { entries: EntryInput[]; problems: ListProblem[]; sha256: string } {
+export function parseListFile(name: string, bytes: Uint8Array): ParsedList & { sha256: string } {
   const text = new TextDecoder('utf-8').decode(bytes);
   const sha256 = createHash('sha256').update(bytes).digest('hex');
-  const r = /\.json$/i.test(name) || text.trimStart().startsWith('[') || text.trimStart().startsWith('{') ? parseListJson(text) : parseListCsv(parseCsv(text));
-  return { ...r, sha256 };
+  const none = { listDate: null, version: null, records: null };
+  const trimmed = text.replace(/^\uFEFF/, '').trimStart();
+  if (/\.xml$/i.test(name) || trimmed.startsWith('<')) {
+    try {
+      const x = parseXmlList(text);
+      if (x) return { ...x, sha256 };
+    } catch (e) {
+      if (e instanceof XmlError) return { format: 'un-consolidated', entries: [], problems: [{ line: 1, message: e.message }], detected: none, sha256 };
+      throw e;
+    }
+  }
+  const json = /\.json$/i.test(name) || trimmed.startsWith('[') || trimmed.startsWith('{');
+  const r = json ? parseListJson(text) : parseListCsv(parseCsv(text));
+  return { ...r, format: json ? 'json' : 'csv', detected: none, sha256 };
 }
 
 export interface ListRow { id: string; name: string; version: string; list_date: string; source_note: string | null; entries: number; status: 'active' | 'superseded'; imported_by: string; imported_at: Date }

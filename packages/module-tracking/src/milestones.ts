@@ -1,6 +1,7 @@
 import { withTenant, type Db, type Tx } from '@marsa/db';
 import { audit } from '@marsa/kernel';
 import { TrackingError } from './legs.ts';
+import { checkEvent } from './sanity.ts';
 import { recomputeLegTimes } from './estimates.ts';
 
 /**
@@ -33,7 +34,8 @@ export async function listMilestones(db: Db, tenantId: string, shipmentId: strin
 export async function recordMilestone(db: Db, tenantId: string, shipmentId: string, input: MilestoneInput, actor: string, now: Date = new Date()): Promise<RecordResult> {
   if (!(MILESTONE_KINDS as readonly string[]).includes(input.kind)) throw new TrackingError('Unknown kind of milestone.');
   if (!(input.occurredAt instanceof Date) || Number.isNaN(input.occurredAt.getTime())) throw new TrackingError('The milestone needs a date.');
-  if (input.occurredAt.getTime() > now.getTime() + 7 * 86_400_000) throw new TrackingError('That date is more than a week ahead. A milestone is something that has happened.');
+  const insane = checkEvent({ occurredAt: input.occurredAt, containerNo: input.containerNo }, now);
+  if (insane) throw new TrackingError(insane);
   const res = await withTenant(db, tenantId, async (tx): Promise<RecordResult & { reference?: string }> => {
     const s = (await tx.query(`SELECT reference FROM shipment WHERE id = $1`, [shipmentId])).rows[0];
     if (!s) throw new TrackingError('shipment not found');

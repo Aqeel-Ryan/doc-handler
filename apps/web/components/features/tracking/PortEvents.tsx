@@ -17,6 +17,7 @@ export function PortEvents({ t, tab, events, settings, canSettings, canWork }: {
   const [ship, setShip] = useState<Record<string, string>>({});
   const [adapter, setAdapter] = useState(settings.adapter);
   const [problems, setProblems] = useState<Array<{ line: number; message: string }>>([]);
+  const [rejected, setRejected] = useState<Array<{ kind: string; containerNo: string | null; reason: string }>>([]);
   const [box, setBox] = useState('');
   async function run(fn: () => Promise<Response>, after?: (b: any) => void) { setBusy(true); setErr(null); setMsg(null); const r = await fn(); setBusy(false); if (!r.ok) return setErr(await errorText(r)); const b = await r.json().catch(() => ({})); after?.(b); router.refresh(); }
   return (
@@ -53,9 +54,10 @@ export function PortEvents({ t, tab, events, settings, canSettings, canWork }: {
           <input className="input" data-testid="events-file" type="file" accept=".csv,.txt" onChange={async (e) => {
             const f = e.target.files?.[0]; if (!f) return;
             const form = new FormData(); form.set('file', f);
-            await run(() => apiFetch('/tracking/port-events/import', { method: 'POST', body: form }), (b) => { setProblems(b.problems ?? []); setMsg(fill(t.tr_imported, { read: b.read, added: b.added, unmatched: b.unmatched, dup: b.duplicates })); });
+            await run(() => apiFetch('/tracking/port-events/import', { method: 'POST', body: form }), (b) => { setProblems(b.problems ?? []); setRejected(b.rejected ?? []); setMsg(fill(t.tr_imported, { read: b.read, added: b.added, unmatched: b.unmatched, dup: b.duplicates })); });
             e.target.value = '';
           }} />
+          {rejected.length > 0 && <><p className="small" style={{ margin: '8px 0 0' }}><b>{t.tr_rejected}</b></p><ul data-testid="events-rejected">{rejected.map((x, i) => <li key={i} dir="auto">{t[`tm_${x.kind}`] ?? x.kind}{x.containerNo ? ` ${x.containerNo}` : ''}: {x.reason}</li>)}</ul></>}
           {problems.length > 0 && <ul data-testid="events-problems">{problems.map((p) => <li key={p.line} dir="auto">{fill(t.tr_problem_line, { line: p.line, message: p.message })}</li>)}</ul>}
         </Card>
       )}

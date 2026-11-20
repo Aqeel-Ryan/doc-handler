@@ -87,6 +87,14 @@ Status is **done** (built and tested), **partial** (built, with a stated gap) or
 | 8.5 | Draft the client email when something is missing or does not agree | done | `correction.unit.test.ts` (a correction request to the party that issued the document, one message per party), `bookings.unit.test.ts` (the booking questions) | Drafts only; sending is `send-claim.db.test.ts` above. |
 | 8.6 | Customer on WhatsApp | partial | `apps/api/test/channels.db.test.ts` | Needs Meta setup (END-CHECKLIST C). |
 
+## Before Phase 7 (20 Nov 2026; migrations 0075, 0076)
+
+- **Backups:** `pnpm backup` writes a verified git bundle of all branches to iCloud Drive (`MARSA-backups`, newest 10 kept); END-CHECKLIST F8 covers iCloud being unavailable.
+- **Qatar rules:** the hard-coded `jurisdictions.ts` is deleted. Its four rules are rows in the rules store (migration 0075), UNVERIFIED until a person confirms them ([[docs/records/QATAR-RULES-PROVENANCE]]); document requirements are now read from the store; new companies start with none. The CSV format gained country, free_zone, key, label, satisfied_by, basis.
+- **Status mails:** the one wrong fact in the first 21 was an inferred "discharged" (the mail said the box was on the quay). Sanity checks (ISO 6346, no future actuals, ETA not before ETD, nothing a year off) now run before anything is offered; the prompt now forbids inferring a later step. Re-scored: rules + model 19/21, **0 wrong**; the 2 misses are one mail ("put on board") that the model declines to call a departure and that goes to a person. Several fixture container numbers had invalid check digits and were corrected.
+- **Sanctions XML:** UN consolidated list and OFAC SDN importers (own safe XML reader), preview with the date the file states, per-row report, versioning; synthetic fixtures only. IMO matches with or without the prefix.
+- **AIS:** automatic watching of every active leg, with MMSI typed or learned, bounded discovery, reconnect backoff and a cap; provider limits documented in [[docs/guides/tracking]] (several unverified).
+
 ## Phase 6: Customs, sanctions, bonded (20 Nov 2026; migrations 0073, 0074)
 
 [[docs/guides/customs-sanctions]]. No list and no customs rule is shipped.

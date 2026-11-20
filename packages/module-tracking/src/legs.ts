@@ -7,7 +7,7 @@ export interface LegInput {
   scheduledDeparture?: Date | null; latestDeparture?: Date | null; scheduledArrival?: Date | null; latestArrival?: Date | null;
 }
 export interface Leg {
-  id: string | null; sequence: number; vessel: string | null; imo: string | null; voyage: string | null; loadPort: string | null; dischargePort: string | null;
+  id: string | null; sequence: number; vessel: string | null; imo: string | null; mmsi?: string | null; voyage: string | null; loadPort: string | null; dischargePort: string | null;
   scheduledDeparture: Date | null; latestDeparture: Date | null; scheduledArrival: Date | null; latestArrival: Date | null;
   lastUpdateAt: Date | null; updateSource: string | null;
   /** From the shipment's documents, not saved yet (no dates have been entered). */
@@ -41,7 +41,7 @@ export async function setTrackingSettings(db: Db, tenantId: string, s: { enabled
 }
 
 const rowToLeg = (r: Record<string, any>): Leg => ({
-  id: r.id, sequence: r.sequence, vessel: r.vessel, imo: r.imo, voyage: r.voyage, loadPort: r.load_port, dischargePort: r.discharge_port,
+  id: r.id, sequence: r.sequence, vessel: r.vessel, imo: r.imo, mmsi: r.mmsi ?? null, voyage: r.voyage, loadPort: r.load_port, dischargePort: r.discharge_port,
   scheduledDeparture: r.scheduled_departure, latestDeparture: r.latest_departure, scheduledArrival: r.scheduled_arrival, latestArrival: r.latest_arrival,
   lastUpdateAt: r.last_update_at, updateSource: r.update_source, fromDocuments: false,
 });
@@ -137,4 +137,14 @@ export async function arrivingWithin(db: Db, tenantId: string, now: Date, within
      WHERE s.archived_at IS NULL AND s.deleted_at IS NULL AND l.latest_arrival IS NOT NULL
        AND l.latest_arrival >= $1 AND l.latest_arrival <= $1::timestamptz + make_interval(hours => $2) ORDER BY l.latest_arrival`, [now, withinHours])).rows
     .map((r) => ({ shipmentId: r.shipment_id, reference: r.reference, arrival: r.arrival, vessel: r.vessel })));
+}
+
+/** A person types the vessel's MMSI (the AIS watcher then watches it). Nine digits; null clears it. */
+export async function setLegMmsi(db: Db, tenantId: string, shipmentId: string, sequence: number, mmsi: string | null, actor: string): Promise<void> {
+  if (mmsi !== null && !/^\d{9}$/.test(mmsi)) throw new TrackingError('An MMSI is 9 digits.');
+  await withTenant(db, tenantId, async (tx) => {
+    const r = await tx.query(`UPDATE shipment_leg SET mmsi = $3 WHERE shipment_id = $1 AND sequence = $2`, [shipmentId, sequence, mmsi]);
+    if (!r.rowCount) throw new TrackingError('Save the leg first.');
+    await audit(tx, { actor, action: 'shipment.leg_mmsi', entity: 'shipment', entityId: shipmentId, data: { sequence, mmsi } });
+  });
 }

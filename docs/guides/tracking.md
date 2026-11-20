@@ -36,3 +36,16 @@ For a container pickup or delivery: container, PIN, truck plate, slot, terminal.
 ## Who sees what
 
 Milestones, pre-notifications and matched events follow the shipment's scope. Unmatched events are for Owner, Manager and Operations. Tests: `apps/api/test/tracking-port.db.test.ts`, `packages/module-tracking/test/port.unit.test.ts`, browser journeys in `e2e/specs/inbox.spec.ts` (English and Arabic).
+
+## Sanity checks before a fact is offered
+
+A port event or status-mail fact is not offered for confirmation (and a manual milestone is refused) if: the container number fails the **ISO 6346 check digit**; an **actual** event is dated in the future (a day of slack for time zones); the date is **more than a year** from today. An **ETA** before the ETD of the same leg is refused too. A status mail whose facts all fail goes to the Inbox for a person, with the reason. `packages/module-tracking/src/sanity.ts`.
+
+## AIS watching (automatic)
+
+The worker watches the vessel of every active shipment leg, with nobody starting it (`ais-watch.ts`; off with `AIS_WATCH=off`, needs `AISSTREAM_API_KEY`).
+
+- **Starts** when a leg with a vessel exists on a live shipment and its MMSI is known; **stops** at an actual arrival, discharge or delivery, or when the shipment is archived or deleted (the sync every minute drops it).
+- **MMSI** is typed on the leg (Voyage panel / `mmsi` on the leg route) or **learned**: for IMO numbers with no MMSI, a bounded discovery window (10 minutes, at most every 6 hours) listens to vessels' static data worldwide and keeps the MMSI of the IMOs we are missing. Verified in tests against a fake socket only.
+- **Provider limits** (aisstream.io; from its public documentation read 20 Nov 2026, which itself says the API is beta and not stable): one websocket connection; one subscription message at connect; a new subscription on the same connection **replaces** the old; the MMSI filter has **no documented maximum**; a consumer that falls behind may be disconnected; the key must stay on the server. **Unverified:** the MMSI cap (we use `AIS_MAX_MMSI`, default 50, from the earlier prototype), any rate limit, the connection count. MARSA respects them by: one connection for all companies, message types filtered at the provider, almost no work per message, positions stored at most once a minute per vessel, ETA comparison at most every 5 minutes per vessel, reconnect backoff 1 s to 5 min, a cap with the soonest arrivals first (the rest are logged, not dropped silently).
+- **Never overwrites**: AIS only opens a problem when its declared ETA disagrees (see above). Tests: `apps/api/test/ais-watch.db.test.ts`.

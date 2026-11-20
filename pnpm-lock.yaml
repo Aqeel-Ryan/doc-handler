@@ -345,6 +345,9 @@ importers:
 
   packages/module-requirements:
     dependencies:
+      '@marsa/db':
+        specifier: workspace:*
+        version: link:../db
       '@marsa/kernel':
         specifier: workspace:*
         version: link:../kernel

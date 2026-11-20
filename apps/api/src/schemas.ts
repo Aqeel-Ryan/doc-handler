@@ -81,7 +81,7 @@ export const ExpectedDocument = z.object({ doc_type: DocType }).strict();
 const When = z.string().datetime({ offset: true }).nullable().optional();
 export const TrackingSettings = z.object({ enabled: z.boolean().optional(), alert_hours: z.number().int().min(1).max(720).optional() }).strict();
 export const LegBody = z.object({
-  vessel: z.string().max(100).nullable().optional(), imo: z.string().max(20).nullable().optional(), voyage: z.string().max(40).nullable().optional(),
+  vessel: z.string().max(100).nullable().optional(), imo: z.string().max(20).nullable().optional(), mmsi: z.string().regex(/^\d{9}$/, 'An MMSI is 9 digits.').nullable().optional(), voyage: z.string().max(40).nullable().optional(),
   load_port: z.string().max(100).nullable().optional(), discharge_port: z.string().max(100).nullable().optional(),
   scheduled_departure: When, latest_departure: When, scheduled_arrival: When, latest_arrival: When,
 }).strict();

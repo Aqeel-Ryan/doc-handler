@@ -39,8 +39,8 @@ describe('a carrier or terminal status mail', () => {
     expect(MAIL('Please send the packing list for container MSKU1234565.')).toEqual([]);
   });
   it('one container per event when a sentence names several', () => {
-    const e = MAIL('Containers MSKU1234565 and TGHU3456785 were discharged on 12 Nov 2026.');
-    expect(e.map((x) => x.containerNo).sort()).toEqual(['MSKU1234565', 'TGHU3456785']);
+    const e = MAIL('Containers MSKU1234565 and TGHU3456780 were discharged on 12 Nov 2026.');
+    expect(e.map((x) => x.containerNo).sort()).toEqual(['MSKU1234565', 'TGHU3456780']);
   });
   it('Arabic phrases', () => {
     const e = MAIL('تم التفريغ للحاوية MSKU1234565 بتاريخ 12/11/2026');

@@ -1,4 +1,5 @@
 import { MILESTONE_KINDS, type MilestoneKind } from './milestones.ts';
+import { checkEvent } from './sanity.ts';
 import { findDate, hasStatusPhrase, parseStatusMail, type PortEventInput } from './port.ts';
 
 /**
@@ -30,7 +31,7 @@ export const STATUS_SCHEMA = {
     },
   },
 };
-export const STATUS_INSTRUCTIONS = `You read ONE email a freight forwarder received from a shipping line, terminal, port or customs agent, in English or Arabic. Say whether it reports the status of a shipment (is_status), and list each status fact it states. kind is one of: ${MILESTONE_KINDS.join(', ')}. date is the date the fact happened (YYYY-MM-DD) as written in the mail, or null if none is stated. container_no, bl_no and booking_no are copied exactly as written in the mail, or null: never guess or make one up. cause is the stated reason for a delay or hold, or null. List only facts that HAVE happened. An expected or estimated time (ETA, ETD, schedule, forecast, "will arrive"), a question, a price quote, an invoice or a newsletter is not a status fact: is_status false and no events. Answer with JSON only.`;
+export const STATUS_INSTRUCTIONS = `You read ONE email a freight forwarder received from a shipping line, terminal, port or customs agent, in English or Arabic. Say whether it reports the status of a shipment (is_status), and list each status fact it states. kind is one of: ${MILESTONE_KINDS.join(', ')}. date is the date the fact happened (YYYY-MM-DD) as written in the mail, or null if none is stated. container_no, bl_no and booking_no are copied exactly as written in the mail, or null: never guess or make one up. cause is the stated reason for a delay or hold, or null. List only facts that HAVE happened and that the mail STATES in words: never infer a later step from an earlier one (a box on the quay or a vessel docked does not mean discharged). An expected or estimated time (ETA, ETD, schedule, forecast, "will arrive"), a question, a price quote, an invoice or a newsletter is not a status fact: is_status false and no events. Answer with JSON only.`;
 
 export type StatusRead =
   | { via: 'rules' | 'model'; events: PortEventInput[]; noReference?: false }
@@ -65,6 +66,15 @@ export const worthAsking = (m: { subject: string; body: string }) => STATUS_WORD
 const NO_REF = 'it states a status but gives no container, B/L or booking number we can tie to a shipment';
 
 export async function readStatusMail(reader: StatusReader | null, mail: { subject: string; body: string; date: Date | null }, now: Date = new Date()): Promise<StatusRead> {
+  const r = await read(reader, mail, now);
+  if (!r.events.length) return r;
+  // Sanity before anything is offered to a person (ISO 6346 check digit, no future actuals, no date a year off). If nothing survives, a person sees the mail.
+  const ok = r.events.filter((e) => !checkEvent(e, now));
+  if (ok.length) return { via: r.via as 'rules' | 'model', events: ok };
+  return { via: 'none', events: [], noReference: true, why: `every fact it states failed a sanity check (${checkEvent(r.events[0]!, now)})` };
+}
+
+async function read(reader: StatusReader | null, mail: { subject: string; body: string; date: Date | null }, now: Date): Promise<StatusRead> {
   const rules = parseStatusMail(mail);
   if (rules.length) return { via: 'rules', events: rules };
   // A status phrase with no reference is a status we cannot tie to a shipment: a person must see it (never dropped), with or without a model.

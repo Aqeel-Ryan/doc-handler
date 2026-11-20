@@ -26,7 +26,12 @@ export function Uploader({ kind, t }: { kind: 'list' | 'rules'; t: Record<string
     if (!r.ok) return setErr(await errorText(r));
     const b = await r.json();
     setProblems(b.problems ?? []);
-    if (action === 'preview') setMsg(fill(t.sx_preview_result!, { n: b.entries ?? b.rules, p: b.problem_count }));
+    if (action === 'preview') {
+      setMsg(`${b.format ? `${b.format}: ` : ''}${fill(t.sx_preview_result!, { n: b.entries ?? b.rules, p: b.problem_count })}`);
+      // the file states its own date and version: offered, the person confirms
+      const f = e.currentTarget; const set = (n: string, v: string | null | undefined) => { const el = f.elements.namedItem(n) as HTMLInputElement | null; if (el && v && !el.value) el.value = v; };
+      set('list_date', b.detected?.listDate); set('version', b.detected?.version);
+    }
     else { setMsg(kind === 'list' ? fill(t.sx_imported!, { n: b.entries, s: b.rescreened?.screened ?? 0, h: b.rescreened?.hits ?? 0 }) : fill(t.cr_imported!, { n: b.rows })); router.refresh(); }
   }
   return (
@@ -34,7 +39,7 @@ export function Uploader({ kind, t }: { kind: 'list' | 'rules'; t: Record<string
       <h2 className="card-title">{kind === 'list' ? t.sx_import : t.cr_title}</h2>
       <p className="small muted" dir="auto">{kind === 'list' ? t.sx_columns : t.cr_columns}</p>
       <form className="form-stack" onSubmit={(e) => go(e, 'import')}>
-        <label className="field"><span>{t.sx_file}</span><input className="input" data-testid="upload-file" type="file" accept=".csv,.txt,.json" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></label>
+        <label className="field"><span>{t.sx_file}</span><input className="input" data-testid="upload-file" type="file" accept=".csv,.txt,.json,.xml" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></label>
         <div className="grid-2" style={{ gap: 8 }}>
           <label className="field"><span>{kind === 'list' ? t.sx_list_name : t.cr_name}</span><input className="input" name="name" required /></label>
           <label className="field"><span>{kind === 'list' ? t.sx_version : t.cr_version}</span><input className="input" name="version" required /></label>

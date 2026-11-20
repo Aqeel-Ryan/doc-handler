@@ -93,7 +93,7 @@ export async function requirementsFor(tx: Tx, tenantId: string, ship: Record<str
     tenantId, direction: ship.direction, mode: ship.mode, originCountry: ship.origin_country,
     destinationCountry: ship.destination_country, isFreeZone: ship.is_free_zone,
   };
-  if (await dbEntitlements(tx).has('customs')) return resolveRequirements(ctx);
+  if (await dbEntitlements(tx).has('customs')) return resolveRequirements(tx, ctx);
   const r = await tx.query<{ doc_types: string[] }>(
     `SELECT doc_types FROM lane_checklist
      WHERE direction = $1 AND (origin_country IS NULL OR origin_country = $2)

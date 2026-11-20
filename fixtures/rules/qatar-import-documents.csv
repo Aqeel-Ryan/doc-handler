@@ -1,0 +1,5 @@
+country,free_zone,direction,key,label,satisfied_by,basis,provenance
+QA,false,import,commercial_invoice,Commercial invoice,commercial_invoice,Al Nadeeb import declaration: commercial invoice (attestation may be required by origin).,TEST/DEV FIXTURE equal to the rules migrated by 0075 (docs/records/QATAR-RULES-PROVENANCE.md)
+QA,false,import,packing_list,Packing list,packing_list,Al Nadeeb import declaration: packing list.,TEST/DEV FIXTURE equal to the rules migrated by 0075
+QA,false,import,certificate_of_origin,Certificate of origin,certificate_of_origin,Al Nadeeb import declaration: certificate of origin (attestation may be required by origin).,TEST/DEV FIXTURE equal to the rules migrated by 0075
+QA,false,import,bill_of_lading,Bill of lading,final_bill_of_lading,Transport document of title required for release and for the customs declaration.,TEST/DEV FIXTURE equal to the rules migrated by 0075

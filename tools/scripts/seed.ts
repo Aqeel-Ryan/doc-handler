@@ -7,6 +7,7 @@ import { createUser, hashPassword, type Department, type Role } from '@marsa/acc
 import { createPool, withTenant } from '@marsa/db';
 import { loadEnv } from '../../packages/db/src/env.ts';
 import { MODULES, readCsv, type ModuleName } from '@marsa/kernel';
+import { importRules, parseRulesFile } from '@marsa/module-workflow';
 
 loadEnv();
 export const DEV_TENANT_ID = '00000000-0000-4000-8000-000000000001';
@@ -50,6 +51,13 @@ export async function seedTenant(db: pg.Pool, tenantId: string, name: string, op
       VALUES ($1, 'import', 'QA', $2) ON CONFLICT DO NOTHING`,
       [tenantId, ['commercial_invoice', 'packing_list', 'certificate_of_origin', 'final_bill_of_lading']]);
   });
+  // The company's document requirements live in its rules store, not in code. Dev and tests load the Qatar import set from a fixture, as a company would upload it.
+  const customsOn = opts.modules ? opts.modules.includes('customs') : (opts.requirements ?? true);
+  if (customsOn) {
+    const bytes = fs.readFileSync(path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', '..', 'fixtures/rules/qatar-import-documents.csv'));
+    const p = parseRulesFile(bytes);
+    await importRules(db, tenantId, { name: 'Qatar import documents (fixture)', version: 'fixture', sha256: p.sha256, rules: p.rules }, 'system:seed').catch((e) => { if (!/already uploaded/.test(String(e.message))) throw e; });
+  }
 }
 
 /** Development accounts. Existing shipments are NOT assigned to anyone (they stay unassigned). */

@@ -5,7 +5,7 @@ import { can } from '@marsa/access';
 import { withoutViewer, withTenant } from '@marsa/db';
 import { audit } from '@marsa/kernel';
 import type { Deps } from '@marsa/module-consistency';
-import { importRules, listRuleSets, parseRulesFile, sanctions, WorkflowError } from '@marsa/module-workflow';
+import { confirmRules, importRules, listRules, listRuleSets, parseRulesFile, sanctions, WorkflowError } from '@marsa/module-workflow';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { InModule } from '../../common/module.guard.ts';
 import { messagesOnly, parse, workflowHttpError } from '../../common/http.ts';
@@ -13,7 +13,7 @@ import { Need, recordDenial } from '../../common/permission.guard.ts';
 import { visibleShipment } from '../../common/visibility.ts';
 import { workflowActor } from '../../common/workflow-actor.ts';
 
-const UPLOAD = { limits: { fileSize: 12 * 1024 * 1024 } };
+const UPLOAD = { limits: { fileSize: 40 * 1024 * 1024 } };
 type Upload = { buffer: Buffer; originalname: string } | undefined;
 const ListMeta = z.object({ name: z.string().max(120), version: z.string().max(60), list_date: z.string().max(10), source_note: z.string().max(300).optional() }).strict();
 const RuleMeta = z.object({ name: z.string().max(120), version: z.string().max(60), source_note: z.string().max(300).optional() }).strict();
@@ -31,7 +31,7 @@ export class SanctionsController {
   private person(req: AuthedRequest) { if (!req.session) throw new ForbiddenException('Only a person can do this.'); return req.session; }
   private file(f: Upload, what: string) {
     if (!f) throw new BadRequestException('Choose a file.');
-    if (!/\.(csv|txt|json)$/i.test(f.originalname)) throw new BadRequestException(`Upload ${what} as a CSV or JSON file.`);
+    if (!/\.(csv|txt|json|xml)$/i.test(f.originalname)) throw new BadRequestException(`Upload ${what} as a CSV, JSON or XML file.`);
     return f;
   }
 
@@ -51,7 +51,7 @@ export class SanctionsController {
   preview(@UploadedFile() file: Upload) {
     const f = this.file(file, 'a list');
     const p = sanctions.parseListFile(f.originalname, f.buffer);
-    return { entries: p.entries.length, sample: p.entries.slice(0, 5), problems: p.problems.slice(0, 100), problem_count: p.problems.length };
+    return { format: p.format, detected: p.detected, entries: p.entries.length, sample: p.entries.slice(0, 5), problems: p.problems.slice(0, 100), problem_count: p.problems.length };
   }
 
   @Need('sanctions.manage')
@@ -67,7 +67,7 @@ export class SanctionsController {
       const r = await sanctions.importList(this.deps.db, req.tenantId, { name: m.name, version: m.version, listDate: m.list_date, sourceNote: m.source_note ?? null, sha256: p.sha256, entries: p.entries }, req.actor);
       // The new version is screened against every live shipment at once.
       const screened = await withoutViewer(() => sanctions.rescreenAll(this.deps.db, req.tenantId, 'system:list-import', this.deps.now()));
-      return { ...r, problems: p.problems.slice(0, 100), problem_count: p.problems.length, rescreened: screened };
+      return { ...r, format: p.format, problems: p.problems.slice(0, 100), problem_count: p.problems.length, rescreened: screened };
     } catch (e) { return workflowHttpError(e); }
   }
 
@@ -129,6 +129,19 @@ export class SanctionsController {
   @Need('shipment.view')
   @Get('customs/rules')
   ruleSets(@Req() req: AuthedRequest) { return withTenant(this.deps.db, req.tenantId, (tx) => listRuleSets(tx)); }
+
+  @Need('shipment.view')
+  @Get('customs/rules/:id')
+  rulesOf(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return withTenant(this.deps.db, req.tenantId, (tx) => listRules(tx, id)); }
+
+  /** A person confirms the unverified rules of a set (the migrated Qatar rules, for one). Kept with their name and the time. */
+  @Need('customs.rules')
+  @Post('customs/rules/:id/confirm')
+  @HttpCode(200)
+  async confirmSet(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    this.person(req);
+    try { return { confirmed: await withTenant(this.deps.db, req.tenantId, (tx) => confirmRules(tx, workflowActor(req), { setId: id })) }; } catch (e) { return workflowHttpError(e); }
+  }
 
   @Need('customs.rules')
   @Post('customs/rules/preview')

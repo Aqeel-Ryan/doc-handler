@@ -380,6 +380,9 @@ const en = {
   cr_imported: 'Uploaded {n} rules.',
   cr_link: 'Customs rules',
   sx_link: 'Sanctions',
+  cr_unverified: '{n} rules not yet confirmed by a person',
+  cr_confirm: 'Confirm these rules',
+  tr_rejected: 'Not offered, because the facts failed a sanity check:',
 };
 const ar: typeof en = {
   today: 'اليوم', shipments: 'الشحنات', settings: 'الإعدادات', review: 'المراجعة', language: 'English',
@@ -761,6 +764,9 @@ const ar: typeof en = {
   cr_imported: 'رُفعت {n} قاعدة.',
   cr_link: 'قواعد الجمارك',
   sx_link: 'العقوبات',
+  cr_unverified: '{n} قاعدة لم يؤكدها شخص بعد',
+  cr_confirm: 'أكّد هذه القواعد',
+  tr_rejected: 'لم تُعرض لأن الوقائع لم تجتز فحص المعقولية:',
 };
 export const dict = { en, ar };
 export type Dict = typeof en;

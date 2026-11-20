@@ -1,5 +1,6 @@
 import { withTenant, type Db } from '@marsa/db';
 import { audit } from '@marsa/kernel';
+import { checkEstimate } from './sanity.ts';
 import { listLegs, saveLeg, TrackingError, type SaveResult } from './legs.ts';
 
 /**
@@ -50,6 +51,12 @@ export async function reportEstimate(db: Db, tenantId: string, shipmentId: strin
   if (!(ESTIMATE_SOURCES as readonly string[]).includes(e.source)) throw new TrackingError('Unknown source of an estimate.');
   if (!Number.isInteger(e.sequence) || e.sequence < 1) throw new TrackingError('A leg has a number, starting at 1.');
   if (Number.isNaN(e.at.getTime())) throw new TrackingError('The estimate needs a date.');
+  // Sanity: not a year off; an arrival not before the departure of the same leg (the actual departure if there is one, else the current departure estimate).
+  const legs = await listLegs(db, tenantId, shipmentId);
+  const leg = legs.find((l) => l.sequence === e.sequence);
+  const actualDep = e.sequence === 1 ? await actualFor(db, tenantId, shipmentId, 1, 'departure', legs.length || 1) : null;
+  const insane = checkEstimate({ field: e.field, at: e.at, departure: actualDep ?? leg?.latestDeparture ?? null }, now);
+  if (insane) throw new TrackingError(insane);
   await withTenant(db, tenantId, async (tx) => {
     if (!(await tx.query(`SELECT 1 FROM shipment WHERE id = $1`, [shipmentId])).rows[0]) throw new TrackingError('shipment not found');
     await tx.query(`INSERT INTO eta_report (tenant_id, shipment_id, leg_sequence, field, at, source, reported_at, reported_by, detail) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8)`,

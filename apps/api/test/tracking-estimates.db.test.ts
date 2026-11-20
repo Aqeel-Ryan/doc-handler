@@ -83,7 +83,7 @@ describe('actuals against estimates', () => {
     const m = (kind: string, at: string) => ops.post(`/shipments/${sid}/milestones`, { kind, occurred_at: at });
     expect((await m('arrived', '2026-11-15T06:00:00Z')).body.status).toBe('recorded');
     expect(await arrivalOf()).toBe('2026-11-15T06:00:00.000Z'); // the actual, over the manual estimate
-    expect((await m('arrived', '2026-11-17T06:00:00Z')).body.status).toBe('conflict'); // contradiction flagged, first kept
+    expect((await m('arrived', '2026-11-16T06:00:00Z')).body.status).toBe('conflict'); // contradiction flagged, first kept
     expect(await arrivalOf()).toBe('2026-11-15T06:00:00.000Z');
     const r = await ops.post(`/shipments/${sid}/estimates`, { field: 'arrival', at: '2026-11-30T06:00:00Z', source: 'manual' });
     expect(r.body).toMatchObject({ superseded: true, changed: false });
@@ -159,7 +159,7 @@ describe('AIS as a cross-check on the ETA (never an overwrite)', () => {
     await recordAis(db, T, staticMsg({ Month: 12, Day: 30, Hour: 12, Minute: 0 }), D('2026-11-10T12:00:00Z')); // seen eight days ago
     expect(await crossCheckEtas(db, T, NOW, IMO)).toMatchObject({ opened: 0 });
     await recordAis(db, T, staticMsg({ Month: 12, Day: 30, Hour: 12, Minute: 0 }), NOW);
-    await ops.post(`/shipments/${s}/milestones`, { kind: 'arrived', occurred_at: '2026-11-17T06:00:00Z' });
+    await ops.post(`/shipments/${s}/milestones`, { kind: 'arrived', occurred_at: '2026-11-15T06:00:00Z' });
     expect(await crossCheckEtas(db, T, NOW, IMO)).toMatchObject({ checked: 0, opened: 0 });
   });
   it('AIS data with no ETA (not available) never opens a problem', async () => {

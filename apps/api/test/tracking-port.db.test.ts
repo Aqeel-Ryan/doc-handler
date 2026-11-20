@@ -11,7 +11,7 @@ let owner: Client, A: Client, B: Client, ops: Client, fin: Client;
 const ids: Record<string, string> = {};
 const run = randomUUID().slice(0, 6);
 const form = (csv: string, name = 'events.csv') => { const f = new FormData(); f.set('file', new Blob([csv]), name); return f; };
-const C1 = 'MSKU1234565', C2 = 'TGHU3456785';
+const C1 = 'MSKU1234565', C2 = 'TGHU3456780';
 const sql = <R>(fn: Parameters<typeof withTenant<R>>[2]) => withTenant(db, T, fn);
 const alertsOf = async (c: Client, kind: string) => ((await c.get('/alerts?filter=all')).body as Array<{ kind: string; shipment_id: string }>).filter((a) => a.kind === kind);
 
@@ -97,7 +97,7 @@ describe('milestones entered by a person', () => {
 });
 
 describe('the queue of port events', () => {
-  const CSV = `Event,Date,Container,B/L,Booking\nDischarge,2026-11-12,${C1},,\nGate out,2026-11-13,,HBL-B-9002,\nDischarge,2026-11-12,TGHU9999990,,\nNonsense,2026-11-12,${C1},,\n`;
+  const CSV = `Event,Date,Container,B/L,Booking\nDischarge,2026-11-12,${C1},,\nGate out,2026-11-13,,HBL-B-9002,\nDischarge,2026-11-12,TGHU9999995,,\nNonsense,2026-11-12,${C1},,\n`;
   it('a CSV: matched events wait for a person, unknown ones are kept unmatched, bad rows are explained, and the same file twice adds nothing', async () => {
     const r = await ops.req('POST', '/tracking/port-events/import', form(CSV));
     expect(r.status).toBe(200);
@@ -114,7 +114,7 @@ describe('the queue of port events', () => {
     expect(r.body).toMatchObject({ status: 'recorded' });
     expect(((await ops.get(`/shipments/${ids.b}/milestones`)).body as Array<{ kind: string; source: string }>).find((m) => m.kind === 'gate_out')).toMatchObject({ source: 'csv' });
     expect((await ops.post(`/tracking/port-events/${ev.id}/confirm`, {})).status).toBe(400);
-    const unmatched = ((await ops.get('/tracking/port-events?status=unmatched')).body as Array<{ id: string; container_no: string }>).find((e) => e.container_no === 'TGHU9999990')!;
+    const unmatched = ((await ops.get('/tracking/port-events?status=unmatched')).body as Array<{ id: string; container_no: string }>).find((e) => e.container_no === 'TGHU9999995')!;
     expect((await ops.post(`/tracking/port-events/${unmatched.id}/confirm`, {})).status).toBe(400); // choose the shipment first
     expect((await ops.post(`/tracking/port-events/${unmatched.id}/assign`, { shipment_id: ids.b })).status).toBe(200);
     expect((await ops.post(`/tracking/port-events/${unmatched.id}/confirm`, {})).body.status).toBe('recorded');
@@ -137,7 +137,7 @@ describe('the queue of port events', () => {
     expect((await ops.post(`/tracking/port-events/${ev.id}/dismiss`, {})).status).toBe(400);
   });
   it('the queue follows shipment scope: A sees A\'s events, not B\'s, and never an unmatched one', async () => {
-    await proposeEvents(db, T, [{ kind: 'arrived', occurredAt: new Date('2026-11-14T10:00:00Z'), bookingNo: '777000111' }, { kind: 'arrived', occurredAt: new Date('2026-11-14T10:00:00Z'), containerNo: 'ZZZU0000000' }], 'email', 'system:status-mail');
+    await proposeEvents(db, T, [{ kind: 'arrived', occurredAt: new Date('2026-11-14T10:00:00Z'), bookingNo: '777000111' }, { kind: 'arrived', occurredAt: new Date('2026-11-14T10:00:00Z'), containerNo: 'ZZZU0000005' }], 'email', 'system:status-mail');
     const seen = async (c: Client) => ((await c.get('/tracking/port-events?status=all')).body as Array<{ shipment_id: string | null }>);
     expect((await seen(A)).some((e) => e.shipment_id === ids.b)).toBe(false);
     expect((await seen(A)).some((e) => e.shipment_id === null)).toBe(false);
@@ -147,7 +147,7 @@ describe('the queue of port events', () => {
   it('the sandbox plays its script into the same queue, but only once the company chooses it', async () => {
     expect((await ops.post('/tracking/port-events/sandbox', { container_no: C1, bl_no: 'HBL-A-9001' })).status).toBe(409);
     expect((await owner.post('/tracking/port-settings', { adapter: 'sandbox', settings: {} })).status).toBe(200);
-    const r = await ops.post('/tracking/port-events/sandbox', { container_no: 'MSKU7654326', bl_no: 'HBL-B-9002' });
+    const r = await ops.post('/tracking/port-events/sandbox', { container_no: 'MSKU7654328', bl_no: 'HBL-B-9002' });
     expect(r.body).toMatchObject({ added: 4 });
     expect(((await ops.get('/tracking/port-events')).body as Array<{ source: string }>).filter((e) => e.source === 'sandbox')).toHaveLength(4);
   });

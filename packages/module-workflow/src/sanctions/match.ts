@@ -138,7 +138,8 @@ export function scoreNames(a: string, b: string): number {
   return Math.min(1, dice);
 }
 
-export const normalizeId = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
+/** An identifier compared without spaces, dashes or case; an IMO number matches with or without its "IMO" prefix. */
+export const normalizeId = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^IMO(?=\d{7}$)/, '');
 
 export interface ListedEntry { id: string; ref: string; kind: string; name: string; aliases: string[]; idNumbers: string[]; country: string | null }
 export interface Subject { role: string; name: string; idNo?: string | null }

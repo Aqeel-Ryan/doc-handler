@@ -1,15 +1,15 @@
 {
   "task": "status_mail",
   "model": "claude-haiku-5-5",
-  "recorded_at": "2026-11-20T08:48:13.384Z",
+  "recorded_at": "2026-11-20T09:42:45.970Z",
   "answer": {
     "is_status": true,
     "events": [
       {
-        "kind": "customs_released",
-        "date": "2026-11-17",
-        "container_no": null,
-        "bl_no": "HBL-A-9001",
+        "kind": "arrived",
+        "date": null,
+        "container_no": "MSKU1234565",
+        "bl_no": null,
         "booking_no": null,
         "cause": null
       }

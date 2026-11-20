@@ -1,0 +1,43 @@
+<?xml version="1.0" standalone="yes"?>
+<!-- SYNTHETIC TEST FILE in the layout of the OFAC SDN list (sdn.xml). None of these names is real. -->
+<sdnList xmlns="https://tempuri.org/sdnList.xsd" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <publshInformation>
+    <Publish_Date>11/04/2026</Publish_Date>
+    <Record_Count>4</Record_Count>
+  </publshInformation>
+  <sdnEntry>
+    <uid>70001</uid>
+    <firstName>Zephyr</firstName>
+    <lastName>Meridian</lastName>
+    <sdnType>Individual</sdnType>
+    <programList><program>SYNTHETIC-PROGRAM</program></programList>
+    <akaList>
+      <aka><uid>80001</uid><type>a.k.a.</type><category>strong</category><lastName>Zafir Meridian</lastName></aka>
+      <aka><uid>80002</uid><type>a.k.a.</type><category>weak</category><firstName>Z.</firstName><lastName>Meridian</lastName></aka>
+    </akaList>
+    <addressList><address><uid>90001</uid><country>Synthetica</country></address></addressList>
+    <idList><id><uid>91001</uid><idType>Passport</idType><idNumber>SYN-OF-778899</idNumber><idCountry>Synthetica</idCountry></id></idList>
+    <dateOfBirthList><dateOfBirthItem><uid>92001</uid><dateOfBirth>1981</dateOfBirth></dateOfBirthItem></dateOfBirthList>
+    <remarks>SYNTHETIC TEST ENTRY &amp; not a real person</remarks>
+  </sdnEntry>
+  <sdnEntry>
+    <uid>70002</uid>
+    <lastName>NORTHERN HARBOUR TRADING FZE</lastName>
+    <sdnType>Entity</sdnType>
+    <programList><program>SYNTHETIC-PROGRAM</program></programList>
+    <addressList><address><uid>90002</uid><country>Synthetica</country></address></addressList>
+    <idList><id><uid>91002</uid><idType>Registration ID</idType><idNumber>SYN-REG-5501</idNumber></id></idList>
+  </sdnEntry>
+  <sdnEntry>
+    <uid>70003</uid>
+    <lastName>OCEAN PHANTOM II</lastName>
+    <sdnType>Vessel</sdnType>
+    <programList><program>SYNTHETIC-PROGRAM</program></programList>
+    <remarks>Vessel Registration Identification IMO 9876543; MMSI 477000999; SYNTHETIC TEST ENTRY</remarks>
+    <vesselInfo><callSign>SYNX1</callSign><vesselType>Cargo</vesselType><vesselFlag>Synthetica</vesselFlag></vesselInfo>
+  </sdnEntry>
+  <sdnEntry>
+    <uid>70004</uid>
+    <sdnType>Aircraft</sdnType>
+  </sdnEntry>
+</sdnList>

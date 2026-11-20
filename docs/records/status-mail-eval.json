@@ -54,7 +54,7 @@
       "via": "model",
       "right": 1,
       "expected": 1,
-      "wrong": 1,
+      "wrong": 0,
       "noReference": false
     },
     {
@@ -83,11 +83,11 @@
     },
     {
       "id": "en11",
-      "via": "model",
-      "right": 2,
+      "via": "none",
+      "right": 0,
       "expected": 2,
       "wrong": 0,
-      "noReference": false
+      "noReference": true
     },
     {
       "id": "en12",

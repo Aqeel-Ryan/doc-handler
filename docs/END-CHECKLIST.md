@@ -140,6 +140,11 @@ Native mode, the file export and the generic REST push need nothing from you. Fo
 5. **Supply the customs rules** your declarants rely on (documents and permits by HS code, direction and procedure) as a CSV: Customs rules > upload. Keep the source and date in the version field. MARSA ships none.
 6. Decide the bonded-cargo warning window (default 7 days before the date the warehouse gave).
 
+## F8. Confirm the migrated Qatar rules, and backups
+
+1. **Confirm migrated Qatar rules.** Migration 0075 moved the four built-in Qatar import rules into your rules store, marked UNVERIFIED (provenance: [[docs/records/QATAR-RULES-PROVENANCE]]; no primary source is in the repo). Read them against the Al Nadeeb / customs requirements you rely on, then Customs rules > Confirm. New companies start with no rules.
+2. **Backups.** After each phase run `pnpm backup`: a verified git bundle of all branches in iCloud Drive (`MARSA-backups`, newest 10 kept). If iCloud Drive is not available on the Mac, the command says so and writes nothing: set `MARSA_BACKUP_DIR` to another synced or external folder, or copy the bundle by hand. iCloud uploads the file in the background; check the cloud icon in Finder before relying on it.
+
 ## G. Exchange Online (a customer's Microsoft 365 administrator)
 
 *Unblocks: shared mailboxes for a pilot, limited to the mailboxes you name.* Steps in [[docs/guides/MICROSOFT-SETUP]] section 4b. Have the administrator confirm them against Microsoft's current documentation.

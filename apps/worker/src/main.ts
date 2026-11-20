@@ -5,6 +5,7 @@ import { BullJobQueue, jsonReaderFromEnv, quoteReaderFromEnv, QUEUE_NAMES, redis
 import { inbox } from '@marsa/module-workflow';
 import { googleConfig, mailKey, microsoftConfig, syncAllMailboxes } from '@marsa/mail';
 import { startTelegramPolling } from './telegram-poll.ts';
+import { AisWatcher } from '@marsa/module-tracking';
 import { accountsEverywhere, chaseEverywhere, compareDueEverywhere, customsEverywhere, escalateLateEverywhere, mailHooks, operationsEverywhere, sanctionsEverywhere, transportEverywhere } from './sales.ts';
 
 
@@ -86,6 +87,14 @@ console.log(!mailOn ? 'mail reading off: MAIL_TOKEN_KEY is not set' : `mail read
 // (every minute). Drafts, stage moves and timeline entries only: a person sends every message.
 const salesEvery = Number(process.env.SALES_TICK_SECONDS ?? 60) * 1000;
 let salesBusy = false;
+// AIS: the vessel of every active shipment leg is watched without anyone starting it (docs/guides/tracking.md has the provider's limits).
+let aisWatcher: AisWatcher | null = null;
+if (process.env.AISSTREAM_API_KEY && process.env.AIS_WATCH !== 'off') {
+  aisWatcher = new AisWatcher({ db: deps.db, apiKey: process.env.AISSTREAM_API_KEY, now: deps.now });
+  const syncAis = () => aisWatcher!.sync().then((r) => { if (r.watching || r.needMmsi) console.log(`[ais] watching ${r.watching} vessel(s); ${r.needMmsi} without an MMSI yet${r.over ? `; ${r.over} over the cap` : ''}`); }).catch((e) => console.error(`[ais] sync failed: ${(e as Error).message}`));
+  void syncAis();
+  setInterval(syncAis, 60_000);
+} else console.log('[ais] automatic vessel watching is off (no AISSTREAM_API_KEY, or AIS_WATCH=off)');
 const salesTimer = setInterval(async () => {
   if (salesBusy) return;
   salesBusy = true;

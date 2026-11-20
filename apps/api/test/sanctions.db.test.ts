@@ -148,7 +148,7 @@ describe('an open hit blocks everything outbound until a named person decides it
     expect(await sql(async (t) => Number((await t.query(`SELECT count(*) AS n FROM approval WHERE subject_id = ANY($1)`, [[mine.jm, mine.pre, s.job, s.id]])).rows[0].n))).toBe(0);
   });
   it('the real routes refuse too: a pre-notification export, and a WhatsApp notice to the customer', async () => {
-    const p = await ops.post(`/shipments/${s.id}/prenotifications`, { direction: 'delivery', container_no: 'TGHU3456785', terminal: 'Hamad Port' });
+    const p = await ops.post(`/shipments/${s.id}/prenotifications`, { direction: 'delivery', container_no: 'TGHU3456780', terminal: 'Hamad Port' });
     const ex = await ops.post(`/shipments/${s.id}/prenotifications/${p.body.row.id}/export`, { version: 1 });
     expect(ex.status).toBe(400);
     expect(JSON.stringify(ex.body)).toMatch(/Sanctions screening found/);
@@ -286,5 +286,65 @@ describe('bonded cargo reminders', () => {
     expect(await bondedTick(db, T, NOW)).toBe(0); // not again
     const mine = ((await owner.get('/alerts?filter=all')).body as Array<{ kind: string; data: { job_id: string } }>).filter((a) => a.kind === 'bonded_due' && a.data.job_id === s.job);
     expect(mine).toHaveLength(1);
+  });
+});
+
+describe('document requirements live in the rules store (no hard-coded copy)', () => {
+  it('a company with no rules gets no expected documents; migrated rules are unverified until a person confirms them, and apply meanwhile; a free-zone shipment gets none', async () => {
+    const { resolveRequirements } = await import('@marsa/module-requirements');
+    const ctx = { tenantId: T, direction: 'import' as const, mode: 'FCL' as const, originCountry: 'CN', destinationCountry: 'QA', isFreeZone: false };
+    const before = await sql((t) => resolveRequirements(t, ctx));
+    // the fixture set loaded for tests is the company's own upload, verified by who uploaded it
+    expect(before.map((r) => r.key)).toEqual(['commercial_invoice', 'packing_list', 'certificate_of_origin', 'bill_of_lading']);
+    expect(before.every((r) => !/unverified/.test(r.basis))).toBe(true);
+    // a migrated, unverified set (as migration 0075 makes for an existing company)
+    const setId = await sql(async (t) => {
+      await t.query(`UPDATE customs_rule_set SET active = false WHERE name <> 'x'`);
+      const id = (await t.query(`INSERT INTO customs_rule_set (tenant_id, name, version, file_sha256, rows, uploaded_by, kind) VALUES (app_current_tenant(), 'Migrated', 'built-in', $1, 1, 'system:migration-0075', 'migrated') RETURNING id`, ['m'.repeat(64)])).rows[0].id as string;
+      await t.query(`INSERT INTO customs_rule (tenant_id, rule_set_id, hs_prefix, direction, regime, documents, country, free_zone, rule_key, label, satisfied_by, basis, verification, source_line) VALUES (app_current_tenant(), $1, '', 'import', 'any', '{Packing list}', 'QA', false, 'packing_list', 'Packing list', '{packing_list}', 'Al Nadeeb import declaration: packing list.', 'unverified', 1)`, [id]);
+      return id;
+    });
+    const unv = await sql((t) => resolveRequirements(t, ctx));
+    expect(unv).toHaveLength(1);
+    expect(unv[0]!.basis).toMatch(/\[unverified rule/);
+    expect((await sql((t) => resolveRequirements(t, { ...ctx, isFreeZone: true })))).toEqual([]);
+    expect((await sql((t) => resolveRequirements(t, { ...ctx, destinationCountry: 'AE' })))).toEqual([]);
+    expect((await ops.post(`/customs/rules/${setId}/confirm`, {})).status).toBe(403);
+    expect((await owner.post(`/customs/rules/${setId}/confirm`, {})).body).toMatchObject({ confirmed: 1 });
+    const rules = (await owner.get(`/customs/rules/${setId}`)).body as Array<{ verification: string; verified_by: string; verified_at: string }>;
+    expect(rules[0]).toMatchObject({ verification: 'verified' });
+    expect(rules[0]!.verified_by).toMatch(/\S/);
+    expect((await sql((t) => resolveRequirements(t, ctx)))[0]!.basis).not.toMatch(/unverified/);
+    expect((await owner.post(`/customs/rules/${setId}/confirm`, {})).status).toBe(409); // nothing left to confirm
+  });
+});
+
+describe('the publishers\' own XML layouts (synthetic files)', () => {
+  const un = fx('sample-un.xml'), ofac = fx('sample-ofac.xml');
+  it('the preview says which layout it is, the date the file states, and every row with a problem; nothing is saved', async () => {
+    const p = await upload(owner, '/sanctions/lists/preview', un, 'un.xml', {});
+    expect(p.body).toMatchObject({ format: 'un-consolidated', entries: 2, problem_count: 2, detected: { listDate: '2026-11-03' } });
+    const o = await upload(owner, '/sanctions/lists/preview', ofac, 'sdn.xml', {});
+    expect(o.body).toMatchObject({ format: 'ofac-sdn', entries: 3, problem_count: 1, detected: { listDate: '2026-11-04' } });
+    expect((await upload(owner, '/sanctions/lists/preview', Buffer.from('<sdnList><sdnEntry>'), 'bad.xml', {})).body.problems[0].message).toMatch(/not well-formed/);
+  });
+  it('they import with versioning: a newer file supersedes, the same file twice and an older date are refused', async () => {
+    const a = await importList(owner, { name: 'UN consolidated (synthetic)', version: 'generated 2026-11-03', list_date: '2026-11-03' }, un, 'un.xml');
+    expect(a.body).toMatchObject({ entries: 2, format: 'un-consolidated', problem_count: 2 });
+    expect((await importList(owner, { name: 'UN consolidated (synthetic)', version: 'again', list_date: '2026-11-03' }, un, 'un.xml')).status).toBe(409);
+    const newer = Buffer.from(un.toString().replace('2026-11-03T08', '2026-11-09T08').replace('Blue Meridian Shipping Company', 'Blue Meridian Shipping Company Two'));
+    expect((await importList(mgr, { name: 'UN consolidated (synthetic)', version: 'generated 2026-11-09', list_date: '2026-11-09' }, newer, 'un.xml')).body).toMatchObject({ supersedes: 'generated 2026-11-03' });
+    const older = Buffer.from(un.toString().replace('Quentin', 'Quintin'));
+    expect((await importList(owner, { name: 'UN consolidated (synthetic)', version: 'old', list_date: '2026-10-01' }, older, 'un.xml')).status).toBe(409);
+    const o = await importList(owner, { name: 'OFAC SDN (synthetic)', version: 'published 11/04/2026', list_date: '2026-11-04' }, ofac, 'sdn.xml');
+    expect(o.body).toMatchObject({ entries: 3, format: 'ofac-sdn' });
+    const lists = (await owner.get('/sanctions/lists')).body.lists as Array<{ name: string; status: string }>;
+    expect(lists.filter((l) => l.name.startsWith('UN consolidated')).map((l) => l.status).sort()).toEqual(['active', 'superseded']);
+  });
+  it('a vessel on the OFAC file is found by its IMO, and the hit says which list, version and date', async () => {
+    const v = await shipment('Blue Anchor Freight', { vessel: { name: 'MV Something Innocent', imo: '9876543' } });
+    await owner.post(`/shipments/${v.id}/sanctions/screen`, {});
+    const st = await state(v.id);
+    expect(st.hits.find((h) => h.entry_ref === '70003')).toMatchObject({ matched_on: 'id', list_name: 'OFAC SDN (synthetic)', list_version: 'published 11/04/2026', list_date: '2026-11-04' });
   });
 });
