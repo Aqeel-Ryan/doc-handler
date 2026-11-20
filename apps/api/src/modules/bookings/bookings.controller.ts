@@ -23,6 +23,7 @@ const Fields = z.object({
 const Choose = z.union([z.object({ client_id: z.string().uuid() }).strict(), z.object({ create: z.object({ name: z.string().min(2).max(200), cr_no: z.string().max(30).nullish(), tax_no: z.string().max(30).nullish(), domain: z.string().max(100).nullish() }).strict() }).strict()]);
 const Cancel = z.object({ reason: z.string().min(2).max(300) }).strict();
 const MappingZ = z.object({ name: z.number().int().min(0).max(39), cr_no: z.number().int().min(0).max(39), tax_no: z.number().int().min(0).max(39), email: z.number().int().min(0).max(39), domain: z.number().int().min(0).max(39), alias: z.number().int().min(0).max(39) }).partial().strict();
+const NoticePref = z.object({ channel: z.enum(['email', 'whatsapp', 'both']), whatsapp: z.string().max(30).nullish() }).strict();
 const Merge = z.object({ winner_id: z.string().uuid(), loser_id: z.string().uuid() }).strict();
 const Settings = z.object({ adapter: z.enum(['native', 'file', 'rest', 'cargowise']), settings: z.object({ url: z.string().max(300), secret_env: z.string().max(60), header: z.string().max(60), template: z.string().max(20000), username_env: z.string().max(60), password_env: z.string().max(60), enterprise: z.string().max(60), server: z.string().max(60), company: z.string().max(60) }).partial().strict() }).strict();
 
@@ -78,7 +79,22 @@ export class BookingsController {
   @Need('shipment.view')
   @Get('clients')
   clients(@Req() req: AuthedRequest, @Query('q') q?: string) {
-    return this.run(req, async (tx) => (await tx.query(`SELECT id, name, cr_no, tax_no, domains FROM client WHERE merged_into IS NULL AND ($1::text IS NULL OR name ILIKE '%' || $1 || '%') ORDER BY name LIMIT 100`, [q?.slice(0, 100) ?? null])).rows);
+    return this.run(req, async (tx) => (await tx.query(`SELECT id, name, cr_no, tax_no, domains, notice_channel, notice_whatsapp FROM client WHERE merged_into IS NULL AND ($1::text IS NULL OR name ILIKE '%' || $1 || '%') ORDER BY name LIMIT 100`, [q?.slice(0, 100) ?? null])).rows);
+  }
+  /** How this customer wants shipment notices: email, WhatsApp or both (Telegram is never a customer channel). Drafts follow it; sending is still a person's approval. */
+  @Need('client.manage')
+  @Get('clients/:id/notice-preference')
+  async noticePref(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    const r = (await this.run(req, (tx) => tx.query(`SELECT notice_channel AS channel, notice_whatsapp AS whatsapp FROM client WHERE id = $1`, [id]))).rows[0];
+    if (!r) throw new NotFoundException('Not found.');
+    return r;
+  }
+  @Need('client.manage')
+  @Post('clients/:id/notice-preference')
+  @HttpCode(200)
+  async setNoticePref(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    const b = parse(NoticePref, body, messagesOnly);
+    try { return await this.run(req, (tx) => B.setNoticePreference(tx, this.actor(req).label, id, { channel: b.channel, whatsapp: b.whatsapp })); } catch (e) { return workflowHttpError(e); }
   }
   @Need('client.manage')
   @Get('clients/duplicates')

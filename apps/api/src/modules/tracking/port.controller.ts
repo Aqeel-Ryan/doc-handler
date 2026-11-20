@@ -8,7 +8,7 @@ import type { Deps } from '@marsa/module-consistency';
 import { draftMilestoneNotice, parseCsv } from '@marsa/module-workflow';
 import {
   assignEvent, cancelPrenotification, confirmEvent, dismissEvent, exportPrenotification, listEvents, listMilestones, listPrenotifications, MILESTONE_KINDS, parsePortCsv, portAdapterFor, portSettings,
-  preparePrenotification, proposeEvents, recordMilestone, removeMilestone, sandboxScript, setPortSettings, TrackingError, type MilestoneKind,
+  listEstimates, preparePrenotification, proposeEvents, reportEstimate, setTrustOrder, trustOrder, recordMilestone, removeMilestone, sandboxScript, setPortSettings, TrackingError, type MilestoneKind,
 } from '@marsa/module-tracking';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { InModule } from '../../common/module.guard.ts';
@@ -21,6 +21,7 @@ const When = z.string().refine((s) => !Number.isNaN(Date.parse(s)), 'Give a date
 const MilestoneBody = z.object({ kind: Kind, occurred_at: When, container_no: z.string().max(20).nullish(), cause: z.string().max(300).nullish(), detail: z.string().max(300).nullish() }).strict();
 const PreBody = z.object({ direction: z.enum(['pickup', 'delivery']), container_no: z.string().max(20), pin: z.string().max(40).nullish(), truck_plate: z.string().max(30).nullish(), slot_at: When.nullish(), terminal: z.string().max(80).nullish() }).strict();
 const SettingsBody = z.object({ adapter: z.enum(['manual', 'csv', 'sandbox', 'pcs']), settings: z.record(z.string().max(300)).default({}) }).strict();
+const EstimateBody = z.object({ sequence: z.number().int().min(1).default(1), field: z.enum(['departure', 'arrival']), at: When, source: z.enum(['manual', 'carrier', 'port']).default('manual'), detail: z.string().max(300).nullish() }).strict();
 const NOTIFY: MilestoneKind[] = ['arrived', 'discharged', 'customs_released', 'delivered'];
 
 const wrap = async <T,>(fn: () => Promise<T>): Promise<T> => { try { return await fn(); } catch (e) { if (e instanceof TrackingError) throw new BadRequestException(e.message); throw e; } };
@@ -69,6 +70,35 @@ export class PortController {
     if (!(await listMilestones(this.deps.db, req.tenantId, id)).some((m) => m.id === mid)) throw new NotFoundException('Not found.');
     await wrap(() => withoutViewer(() => removeMilestone(this.deps.db, req.tenantId, mid, req.actor)));
     return { ok: true };
+  }
+
+  // ── estimates (ETD/ETA): every report kept; the current one is chosen by source trust ──
+  @Need('shipment.view')
+  @Get('shipments/:id/estimates')
+  async estimates(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    await visibleShipment(this.deps, req, id);
+    return { reports: await listEstimates(this.deps.db, req.tenantId, id), trust: await trustOrder(this.deps.db, req.tenantId) };
+  }
+
+  @Need('finding.resolve')
+  @Post('shipments/:id/estimates')
+  @HttpCode(200)
+  async addEstimate(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    const b = parse(EstimateBody, body, messagesOnly);
+    await visibleShipment(this.deps, req, id);
+    return wrap(() => withoutViewer(() => reportEstimate(this.deps.db, req.tenantId, id, { sequence: b.sequence, field: b.field, at: new Date(b.at), source: b.source, detail: b.detail }, req.actor)));
+  }
+
+  @Need('shipment.view')
+  @Get('tracking/source-trust')
+  trust(@Req() req: AuthedRequest) { return trustOrder(this.deps.db, req.tenantId).then((order) => ({ order })); }
+
+  @Need('team.manage')
+  @Post('tracking/source-trust')
+  @HttpCode(200)
+  async setTrust(@Req() req: AuthedRequest, @Body() body: unknown) {
+    const b = parse(z.object({ order: z.array(z.string()) }).strict(), body, messagesOnly);
+    return { order: await wrap(() => setTrustOrder(this.deps.db, req.tenantId, b.order, req.actor)) };
   }
 
   // ── the queue of port events ──

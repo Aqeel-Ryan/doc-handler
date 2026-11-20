@@ -32,7 +32,7 @@ const PHRASES: Array<[MilestoneKind, RegExp]> = [
   ['delivered', /\b(?:delivered to (?:the )?consignee|delivery completed|has been delivered|was delivered)\b|تم التسليم/i],
 ];
 const CONTAINER = /\b([A-Z]{3}[UJZ])[\s-]?(\d{6})[\s-]?(\d)\b/g;
-const BL = /\b(?:b\/l|bl|bol|bill of lading|hbl|mbl)\s*(?:no\.?|number|#)?\s*[:#-]?\s*([A-Z0-9][A-Z0-9/-]{4,24})/gi;
+const BL = /\b(?:b\/l|bl|bol|bill of lading|(?:hbl|mbl)(?![-\w]))\s*(?:no\.?|number|#)?\s*[:#-]?\s*([A-Z0-9][A-Z0-9/-]{4,24})/gi;
 const BOOKING = /\bbooking\s*(?:no\.?|number|ref(?:erence)?\.?|#)?\s*[:#-]?\s*([A-Z0-9][A-Z0-9/-]{4,24})/gi;
 const NOT_NUMBER = /^(CONFIRMATION|REQUEST|DETAILS|DATE|NUMBER|REFERENCE|PLEASE|ATTACHED|ABOVE|BELOW|COPY|FORM|FOR|FROM|WITH|THANKS|STATUS|HAS|IS|WAS)$/i;
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
@@ -52,7 +52,10 @@ export function findDate(text: string, fallbackYear: number): Date | null {
 }
 const uniq = <T,>(a: T[]) => [...new Set(a)];
 const containersIn = (t: string) => uniq([...t.matchAll(CONTAINER)].map((m) => `${m[1]}${m[2]}${m[3]}`.toUpperCase()));
+const HOUSE_BL = /\b([HM]BL[-\s]?[A-Z0-9][A-Z0-9/-]{3,20})\b/gi;
 const firstOf = (re: RegExp, t: string) => { for (const m of t.matchAll(re)) { const v = m[1]!.toUpperCase(); if (/\d/.test(v) && !NOT_NUMBER.test(v)) return v; } return null; };
+
+export function hasStatusPhrase(m: { subject: string; body: string }): boolean { const w = `${m.subject}\n${m.body}`; return PHRASES.some(([, re]) => re.test(w)); }
 
 /**
  * The status facts a mail states, by rules (English and a few Arabic phrases). One event per kind and container. A mail with NO container, B/L or booking number gives
@@ -61,7 +64,7 @@ const firstOf = (re: RegExp, t: string) => { for (const m of t.matchAll(re)) { c
 export function parseStatusMail(m: { subject: string; body: string; date: Date | null }): PortEventInput[] {
   const whole = `${m.subject}\n${m.body}`;
   const year = (m.date ?? new Date()).getUTCFullYear();
-  const wholeIds = { containers: containersIn(whole), bl: firstOf(BL, whole), booking: firstOf(BOOKING, whole) };
+  const wholeIds = { containers: containersIn(whole), bl: firstOf(BL, whole) ?? firstOf(HOUSE_BL, whole), booking: firstOf(BOOKING, whole) };
   if (!wholeIds.containers.length && !wholeIds.bl && !wholeIds.booking) return [];
   const out = new Map<string, PortEventInput>();
   for (const sentence of whole.split(/(?<=[.!?])\s+|\n+/).map((s) => s.trim()).filter(Boolean)) {

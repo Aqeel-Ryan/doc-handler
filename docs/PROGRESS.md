@@ -87,6 +87,15 @@ Status is **done** (built and tested), **partial** (built, with a stated gap) or
 | 8.5 | Draft the client email when something is missing or does not agree | done | `correction.unit.test.ts` (a correction request to the party that issued the document, one message per party), `bookings.unit.test.ts` (the booking questions) | Drafts only; sending is `send-claim.db.test.ts` above. |
 | 8.6 | Customer on WhatsApp | partial | `apps/api/test/channels.db.test.ts` | Needs Meta setup (END-CHECKLIST C). |
 
+## Phase 5 follow-ups (20 Nov 2026; migrations 0071, 0072)
+
+- **Actual against estimated.** Actuals (departed, arrived, discharged, gate-out, delivered): the first report is kept, a contradiction is flagged (conflict), never overwritten. Estimates (ETD/ETA): every report is kept in `eta_report`; the current one is the newest from the most trusted source, order set by the company (default manual > carrier > port > ais, Owner changes it, `/tracking/source-trust`); a change goes through the leg history and fires the ETA-deviation alert. Once the actual is known estimates no longer move the leg. Tests: `tracking-estimates.db.test.ts`.
+- **Removing a milestone recalculates the leg times** from what remains (another actual, else the current estimate; with neither the times stay).
+- **Status mails: rules first, then Haiku** through the same JSON reader as the mail sorter (`status-mail-ai.ts`); the model's answer is validated (kind, date, every number must be in the mail). 29 synthetic EN/AR mails, recorded: [[docs/records/STATUS-MAIL-EVAL]]; replay gate `status-mail.golden.test.ts`. A status mail with no usable reference becomes an Inbox item (`statusMailToInbox`), never dropped.
+- **Every alert kind is translated** (Alerts screen rewritten onto the dictionary; customs_hold and milestone rows now render properly); `apps/web/test/alert-kinds.unit.test.ts` fails if a kind in the database constraint lacks English or Arabic.
+- **Customer notices by channel.** Client preference email / WhatsApp / both (Clients page); drafts follow it. WhatsApp to a customer: sending is OFF (`WA_CUSTOMER_SENDING`, Meta verification), needs the ApprovalGate (`customer_notification`), Sandbox off, and WhatsApp's 24-hour rule (text inside the window, the approved template outside, nothing with neither). Telegram is never a customer channel. Tests: `customer-whatsapp.db.test.ts`, structural test updated.
+- **AIS cross-check.** The existing AISstream messages are kept (declared ETA, position); a disagreement beyond the company's alert hours opens a problem on the shipment (TRACKING.ais_eta_disagreement), closes itself when AIS agrees again, and never touches the ETA. AIS can never become an estimate source. Only vessels watched on the Tracking page feed it (no standing subscription yet).
+
 ## Phase 5: Tracking and the port adapter (20 Nov 2026)
 
 [[docs/guides/tracking]]. Migration 0070 (additive): milestones, the port-event queue, port settings, pre-notifications.

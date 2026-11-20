@@ -4,8 +4,8 @@ import { attachmentsToText } from '@marsa/platform';
 import { replyDetector, trustedAuthentication, type MailboxRow, type ParsedMail, type SyncHooks } from '@marsa/mail';
 import { queries, type Deps } from '@marsa/module-consistency';
 import { lookupTariffLine } from '@marsa/module-requirements';
-import { parseStatusMail, proposeEvents } from '@marsa/module-tracking';
-import { chaseTick, compareDueJobs, escalateLateRequests, accountsTick, customsTick, handleInboundMail, operationsTick, tariffInfoOf, transportTick, type inbox, type JsonReader } from '@marsa/module-workflow';
+import { proposeEvents, readStatusMail, type StatusReader } from '@marsa/module-tracking';
+import { chaseTick, compareDueJobs, escalateLateRequests, accountsTick, customsTick, handleInboundMail, operationsTick, statusMailToInbox, tariffInfoOf, transportTick, type inbox, type JsonReader } from '@marsa/module-workflow';
 
 /**
  * The Sales automation in the worker. Two things, neither of which can send a message:
@@ -28,7 +28,7 @@ export function senderCheck(mail: Pick<ParsedMail, 'from' | 'replyTo' | 'authent
 }
 
 /** Mail hooks: reply detection for findings (as before), then the Sales flow. A failure in Sales never stops mail from being read. */
-export function mailHooks(deps: Deps, reader: JsonReader | null, log: (m: string) => void = console.log, quoteReader: JsonReader | null = null, sorter: inbox.MailSorter | null = null): SyncHooks {
+export function mailHooks(deps: Deps, reader: JsonReader | null, log: (m: string) => void = console.log, quoteReader: JsonReader | null = null, sorter: inbox.MailSorter | null = null, statusReader: StatusReader | null = null): SyncHooks {
   const replies = replyDetector(deps);
   return {
     async beforeIngest(tenantId: string, mb: MailboxRow, mail: ParsedMail, threadId: string | null, providerId: string | null = null) {
@@ -55,8 +55,9 @@ export function mailHooks(deps: Deps, reader: JsonReader | null, log: (m: string
       // A carrier's or terminal's status mail (discharged, released by customs...) is read for facts and queued for a person to confirm. Never applied by itself.
       try {
         if (mail.from?.toLowerCase() !== mb.address.toLowerCase() && await withTenant(deps.db, tenantId, (tx) => dbEntitlements(tx, deps.now).has('tracking'))) {
-          const events = parseStatusMail({ subject: mail.subject, body: mail.bodyText, date: mail.date });
-          if (events.length) { const r = await proposeEvents(deps.db, tenantId, events, 'email', 'system:status-mail'); if (r.added || r.unmatched) log(`[tracking] status mail: ${r.added} event(s) waiting for a person, ${r.unmatched} not tied to a shipment`); }
+          const read = await readStatusMail(statusReader, { subject: mail.subject, body: mail.bodyText, date: mail.date }, deps.now());
+          if (read.events.length) { const r = await proposeEvents(deps.db, tenantId, read.events, 'email', read.via === 'model' ? 'system:status-mail-model' : 'system:status-mail'); if (r.added || r.unmatched) log(`[tracking] status mail read by ${read.via}: ${r.added} event(s) waiting for a person, ${r.unmatched} not tied to a shipment`); }
+          else if (read.noReference) { const id = await statusMailToInbox(deps.db, tenantId, { messageId: mail.messageId, from: mail.from, date: mail.date, subject: mail.subject, body: mail.bodyText }, read.why, { mailboxId: mb.id, mailboxUserId: mb.user_id }); if (id) log(`[tracking] status mail with no usable reference put in the Inbox: ${read.why}`); }
         }
       } catch (e) {
         log(`[tracking] could not read a status mail: ${(e as Error).message}`);

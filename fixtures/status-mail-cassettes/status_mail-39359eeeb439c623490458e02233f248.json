@@ -1,0 +1,26 @@
+{
+  "task": "status_mail",
+  "model": "claude-haiku-5-5",
+  "recorded_at": "2026-11-20T08:48:17.156Z",
+  "answer": {
+    "is_status": true,
+    "events": [
+      {
+        "kind": "departed",
+        "date": "2026-11-05",
+        "container_no": "MSKU1234565",
+        "bl_no": null,
+        "booking_no": "249871553",
+        "cause": null
+      },
+      {
+        "kind": "departed",
+        "date": "2026-11-05",
+        "container_no": "TGHU3456785",
+        "bl_no": null,
+        "booking_no": "249871553",
+        "cause": null
+      }
+    ]
+  }
+}

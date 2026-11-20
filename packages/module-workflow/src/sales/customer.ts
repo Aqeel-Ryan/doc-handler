@@ -238,11 +238,12 @@ export async function rejectCustomerQuote(tx: Tx, actor: Actor, jobId: string): 
 export interface JobMessageRow {
   id: string; job_id: string; kind: 'rfq' | 'customer_quote' | 'booking_confirmation' | 'document_request' | 'arrival_notice' | 'delivery_request' | 'truck_request' | 'truck_booking' | 'invoice' | 'payment_reminder' | 'enquiry_clarification' | 'status_update' | 'amendment_request' | 'late_fee_notice' | 'quote_followup'; status: string; partner_id: string | null; partner_name: string | null;
   to_addrs: string[]; cc_addrs: string[]; subject: string; body: string; created_by: string; created_at: Date; sent_at: Date | null; replied_at: Date | null; error: string | null; sandbox: boolean | null;
+  channel: 'email' | 'whatsapp'; to_whatsapp: string | null; wa_template: boolean | null;
 }
 
 export async function jobMessages(tx: Tx, jobId: string): Promise<JobMessageRow[]> {
   return (await tx.query(
-    `SELECT m.id, m.job_id, m.kind, m.status, m.partner_id, p.name AS partner_name, m.to_addrs, m.cc_addrs, m.subject, m.body, m.created_by, m.created_at, m.sent_at, m.replied_at, m.error, m.sandbox
+    `SELECT m.id, m.job_id, m.kind, m.status, m.partner_id, p.name AS partner_name, m.to_addrs, m.cc_addrs, m.subject, m.body, m.created_by, m.created_at, m.sent_at, m.replied_at, m.error, m.sandbox, m.channel, m.to_whatsapp, m.wa_template
      FROM job_message m LEFT JOIN freight_partner p ON p.id = m.partner_id WHERE m.job_id = $1 AND m.status <> 'cancelled' ORDER BY m.created_at, p.name`, [jobId])).rows;
 }
 

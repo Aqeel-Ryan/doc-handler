@@ -4,6 +4,7 @@ export { TelegramAdapter, telegramFromEnv, telegramMode, validWebhookSecret, typ
 export { WhatsAppAdapter, whatsAppFromEnv, waConfig, waTemplate, validSignature, payloadFor, type WaConfig } from './whatsapp.ts';
 export * from './identity.ts';
 export * from './deliver.ts';
+export * from './customer.ts';
 export * from './tools.ts';
 export { receiveFiles, fileHeld, hasHeldFiles, HOLD_MAX_FILES } from './intake.ts';
 export { handleInbound, handleWebhook, tokenIn, RateLimiter, type ChannelContext } from './handle.ts';

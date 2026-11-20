@@ -1,3 +1,4 @@
+import { noteCustomerInbound } from './customer.ts';
 import type { Deps } from '@marsa/module-consistency';
 import type { ChannelAdapter } from './adapter.ts';
 import { replyTo, logMessage, type Template } from './deliver.ts';
@@ -68,6 +69,8 @@ export async function handleInbound(ctx: ChannelContext, msg: InboundMessage): P
         await logMessage(deps.db, linked, 'in', msg.providerMessageId, { type: 'link' }, 'received').catch(() => undefined);
         return say(linked, [{ kind: 'text', text: `Linked to MARSA as ${linked.displayName}.` }, helpMessage(linked)]);
       }
+      // A customer who writes to our number opens their 24-hour window (only the number and the time are kept); the reply below is unchanged.
+      if (msg.kind === 'whatsapp') await noteCustomerInbound(deps.db, msg.from, msg.at).catch(() => undefined);
       // Unlinked: the same short pointer whatever was asked. No data, no tools, no files.
       if (limits.strangerReplies.allow(msg.from)) await say(null, [notLinkedMessage(msg.kind)]);
       return;

@@ -231,22 +231,23 @@ export function MessageList({ messages, canWork, open, setOpen, call, busy, canS
       {messages.map((m) => (
         <li key={m.id} style={{ border: '1px solid var(--hairline)', borderRadius: 'var(--r-button)', padding: 12 }}>
           <div className="actions" style={{ justifyContent: 'space-between' }}>
-            <span><b>{KIND[m.kind]}{m.partner_name ? `: ${m.partner_name}` : ''}</b><div className="small muted">To {m.to_addrs.join(', ') || 'nobody yet'}</div></span>
+            <span><b>{KIND[m.kind]}{m.partner_name ? `: ${m.partner_name}` : ''}{m.channel === 'whatsapp' ? ' (WhatsApp)' : ''}</b><div className="small muted" dir="auto">{m.channel === 'whatsapp' ? `WhatsApp to ${m.to_whatsapp ?? 'no number'}` : `To ${m.to_addrs.join(', ') || 'nobody yet'}`}</div></span>
             <span className="actions">
               {m.status === 'sent' && <StatusPill tone={m.replied_at ? 'ok' : 'wait'}>{m.replied_at ? 'Replied' : `Sent${m.sent_at ? ` ${fmtInZone(m.sent_at)}` : ''}`}</StatusPill>}
               {m.status === 'failed' && <StatusPill tone="need">Not sent: try again</StatusPill>}
               {m.status === 'sending' && <StatusPill tone="wait">Sending…</StatusPill>}
               {(m.status === 'draft' || m.status === 'failed') && canWork && (
                 <>
-                  <button className="button" onClick={() => { if (open === m.id) setDirty(null); setOpen(open === m.id ? null : m.id); }}>{open === m.id ? 'Close' : 'Read and edit'}</button>
-                  <button className="button primary" disabled={!!busy || !canSend || dirty === m.id} title={dirty === m.id ? 'You have changes that are not saved. Save them first, or close without saving.' : undefined} onClick={() => call(`send-${m.id}`, `/job-messages/${m.id}/send`, { content_hash: m.content_hash })}>{busy === `send-${m.id}` ? 'Sending…' : 'Send'}</button>
+                  <button className="button" onClick={() => { if (open === m.id) setDirty(null); setOpen(open === m.id ? null : m.id); }}>{open === m.id ? 'Close' : m.channel === 'whatsapp' ? 'Read' : 'Read and edit'}</button>
+                  <button className="button primary" disabled={!!busy || !canSend || dirty === m.id} title={dirty === m.id ? 'You have changes that are not saved. Save them first, or close without saving.' : undefined} onClick={() => call(`send-${m.id}`, m.channel === 'whatsapp' ? `/job-messages/${m.id}/send-whatsapp` : `/job-messages/${m.id}/send`, { content_hash: m.content_hash })}>{busy === `send-${m.id}` ? 'Sending…' : 'Send'}</button>
                 </>
               )}
             </span>
           </div>
           {dirty === m.id && open === m.id && <p className="small muted" style={{ margin: '8px 0 0' }}>You have changes that are not saved. Save them to send the edited version.</p>}
-          {open === m.id && (m.status === 'draft' || m.status === 'failed') && <DraftEditor m={m} onDone={() => { setDirty(null); setOpen(null); }} onDirty={(d) => setDirty(d ? m.id : null)} call={call} busy={busy} />}
-          {open !== m.id && m.status === 'draft' && <pre className="small" style={{ whiteSpace: 'pre-wrap', margin: '8px 0 0', color: 'var(--ink-secondary)', fontFamily: 'inherit', maxBlockSize: 120, overflow: 'hidden' }}>{m.subject}</pre>}
+          {open === m.id && m.channel === 'whatsapp' && (<div style={{ marginBlockStart: 8 }}><pre className="small" dir="auto" data-testid="wa-body" style={{ whiteSpace: 'pre-wrap', fontFamily: 'inherit' }}>{m.body}</pre><p className="small muted">Goes as written if the customer wrote to us in the last 24 hours; otherwise only as our approved message template. Nothing is sent until you press Send, and sending to customers by WhatsApp stays off until Meta business verification is done.</p></div>)}
+          {open === m.id && m.channel !== 'whatsapp' && (m.status === 'draft' || m.status === 'failed') && <DraftEditor m={m} onDone={() => { setDirty(null); setOpen(null); }} onDirty={(d) => setDirty(d ? m.id : null)} call={call} busy={busy} />}
+          {open !== m.id && m.status === 'draft' && <pre className="small" dir="auto" style={{ whiteSpace: 'pre-wrap', margin: '8px 0 0', color: 'var(--ink-secondary)', fontFamily: 'inherit', maxBlockSize: 120, overflow: 'hidden' }}>{m.channel === 'whatsapp' ? m.body : m.subject}</pre>}
         </li>
       ))}
     </ul>

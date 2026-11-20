@@ -1,7 +1,7 @@
 import { Worker } from 'bullmq';
 import { loadEnv } from '@marsa/db/env';
 import { createDeps, handleJob, markExtractionFailed, purgeDeletedDueEverywhere, requeueWaitingDocuments, type Job } from '@marsa/module-consistency';
-import { BullJobQueue, jsonReaderFromEnv, quoteReaderFromEnv, QUEUE_NAMES, redisConnection, sorterReaderFromEnv, providerInfo } from '@marsa/platform';
+import { BullJobQueue, jsonReaderFromEnv, quoteReaderFromEnv, QUEUE_NAMES, redisConnection, sorterReaderFromEnv, statusReaderFromEnv, providerInfo } from '@marsa/platform';
 import { inbox } from '@marsa/module-workflow';
 import { googleConfig, mailKey, microsoftConfig, syncAllMailboxes } from '@marsa/mail';
 import { startTelegramPolling } from './telegram-poll.ts';
@@ -65,7 +65,8 @@ const quoteReader = quoteReaderFromEnv();
 try { const p = providerInfo(); console.log(`model provider: ${p.provider}${p.provider === 'vertex' ? ` (${p.endpoint}, project ${p.projectId})` : ''}`); } catch (e) { console.error(`model provider misconfigured: ${(e as Error).message}`); process.exit(1); }
 const sorterReader = sorterReaderFromEnv();
 const mailSorter = sorterReader ? inbox.readerSorter(sorterReader) : null;
-const hooks = mailHooks(deps, salesReader, console.log, quoteReader, mailSorter);
+const statusReader = statusReaderFromEnv();
+const hooks = mailHooks(deps, salesReader, console.log, quoteReader, mailSorter, statusReader);
 let mailBusy = false;
 const mailTimer = mailOn ? setInterval(async () => {
   if (mailBusy) return;

@@ -1,0 +1,18 @@
+{
+  "task": "status_mail",
+  "model": "claude-haiku-5-5",
+  "recorded_at": "2026-11-20T08:48:11.551Z",
+  "answer": {
+    "is_status": true,
+    "events": [
+      {
+        "kind": "customs_inspection",
+        "date": null,
+        "container_no": "TGHU3456785",
+        "bl_no": null,
+        "booking_no": null,
+        "cause": null
+      }
+    ]
+  }
+}

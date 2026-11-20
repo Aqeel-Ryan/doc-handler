@@ -2,7 +2,7 @@ import { BadRequestException, Body, ConflictException, Controller, Get, HttpCode
 import type { Response } from 'express';
 import { withoutViewer } from '@marsa/db';
 import { shipmentDocumentLegs, type Deps } from '@marsa/module-consistency';
-import { ManualProvider, isMmsi, listLegs, refreshShipment, saveLeg, watchVessels, setTrackingSettings, timeHistory, trackingSettings, TrackingError } from '@marsa/module-tracking';
+import { ManualProvider, crossCheckEtas, isMmsi, recordAis, listLegs, refreshShipment, saveLeg, watchVessels, setTrackingSettings, timeHistory, trackingSettings, TrackingError } from '@marsa/module-tracking';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { parse } from '../../common/http.ts';
 import { Need } from '../../common/permission.guard.ts';
@@ -106,7 +106,11 @@ export class TrackingController {
     req.on('close', () => { clearInterval(ping); stop.abort(); });
     watchVessels({
       apiKey, mmsi, signal: stop.signal,
-      onMessage: (m) => res.write(`event: ais\ndata: ${JSON.stringify(m)}\n\n`),
+      onMessage: (m) => {
+        res.write(`event: ais\ndata: ${JSON.stringify(m)}\n\n`);
+        // What the vessels say is kept (their declared ETA and last position) and checked against the ETAs we hold: a disagreement is a problem for a person, never an overwrite.
+        void recordAis(this.deps.db, req.tenantId, m, this.deps.now()).then((imo) => (imo ? crossCheckEtas(this.deps.db, req.tenantId, this.deps.now(), imo) : null)).catch(() => undefined);
+      },
       onClose: (reason) => {
         clearInterval(ping);
         if (reason) res.write(`event: end\ndata: ${JSON.stringify({ reason })}\n\n`);

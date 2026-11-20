@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { withTenant, type Db } from '@marsa/db';
 import { parseStatusMail, proposeEvents, saveLeg } from '@marsa/module-tracking';
+import { statusMailToInbox } from '@marsa/module-workflow';
 import { Client, newTenant, newUser, setupDb, startApi, testDeps } from './helpers.ts';
 
 /** Phase 5 through the real routes: milestones, the port-event queue (mail, CSV, sandbox), alerts, customer drafts, visibility, and pre-notifications. */
@@ -60,7 +61,7 @@ describe('milestones entered by a person', () => {
     expect(r.body.status).toBe('recorded');
     const leg = await sql(async (t) => (await t.query(`SELECT latest_arrival, update_source FROM shipment_leg WHERE shipment_id = $1`, [ids.a])).rows[0]);
     expect(leg.latest_arrival.toISOString()).toBe('2026-11-14T08:00:00.000Z');
-    expect(leg.update_source).toBe('milestone:manual');
+    expect(leg.update_source).toBe('milestone');
     expect((await alertsOf(A, 'arrival_moved')).length).toBe(before + 1);
   });
   it('a hold alerts the people on the shipment at once; a release tells them too; the other manager is not told', async () => {
@@ -203,5 +204,18 @@ describe('pre-notifications', () => {
     const p = await pre(ops, { direction: 'delivery', container_no: C1 });
     expect((await ops.post(`/shipments/${ids.a}/prenotifications/${p.body.row.id}/cancel`, {})).status).toBe(200);
     expect(((await ops.get(`/shipments/${ids.a}/prenotifications`)).body.rows as Array<{ id: string }>).some((r) => r.id === p.body.row.id)).toBe(false);
+  });
+});
+
+describe('a status mail with no usable reference', () => {
+  it('becomes an Inbox item for a person (once per mail), never dropped', async () => {
+    const mail = { messageId: `<nr-${run}@carrier.example>`, from: 'ops@carrier.example', date: new Date('2026-11-14T08:00:00Z'), subject: 'Discharge update', body: 'Your shipment was discharged yesterday.' };
+    const id = await statusMailToInbox(db, T, mail, 'it states a status but gives no container, B/L or booking number we can tie to a shipment');
+    expect(id).toBeTruthy();
+    expect(await statusMailToInbox(db, T, mail, 'again')).toBeNull(); // the same mail is not made twice
+    const items = (await owner.get('/inbox/items?scope=all')).body as Array<{ id: string; subject: string; reason: string }>;
+    const it = items.find((x) => x.id === id)!;
+    expect(it.subject).toBe('Discharge update');
+    expect(it.reason).toMatch(/could not tie to a shipment/);
   });
 });

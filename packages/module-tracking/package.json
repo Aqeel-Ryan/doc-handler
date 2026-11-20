@@ -6,5 +6,5 @@
   "exports": { ".": "./src/index.ts" },
   "scripts": { "typecheck": "tsc -p . --noEmit" },
   "dependencies": { "@marsa/db": "workspace:*", "@marsa/kernel": "workspace:*" },
-  "devDependencies": { "@types/pg": "8.11.10" }
+  "devDependencies": { "@marsa/platform": "workspace:*", "@types/pg": "8.11.10" }
 }

@@ -11,6 +11,7 @@ import { computeLate, currentLate, proposeLate } from './late.ts';
 import { settleLateRequests } from './late-routing.ts';
 import { AUTOMATION, companyName, startSourcing } from './sourcing.ts';
 import { countryName, parseLooseDate } from './text.ts';
+import { noticePreferenceFor } from '../bookings/clients.ts';
 
 /**
  * What the Sales flow does with the mail around an enquiry, all as DRAFTS and proposals a person confirms (nothing is sent or changed
@@ -430,12 +431,28 @@ export async function draftMilestoneNotice(tx: Tx, shipmentId: string, milestone
   if (!row) return false;
   const job = jobRow(row);
   const company = await companyName(tx);
-  const base = statusMessage(job, company, await liveStatus(tx, job), milestone.at);
   const line = `${milestone.label}${milestone.container ? ` (container ${milestone.container})` : ''} on ${milestone.at.toISOString().slice(0, 10)}.`;
-  const body = base.body.replace('Where it stands:', `Latest: ${line}\n\nWhere it stands:`);
-  const r = await tx.query(
-    `INSERT INTO job_message (tenant_id, job_id, kind, to_addrs, subject, body, created_by) VALUES (app_current_tenant(), $1, 'status_update', $2, $3, $4, $5) ON CONFLICT DO NOTHING`,
-    [job.id, [job.customer_email], base.subject, body, AUTOMATION.label]);
-  if (r.rowCount) await addEvent(tx, job.id, { department: null, kind: 'tracking.notice_drafted', actor: AUTOMATION.label, summary: `${milestone.label}: a status update to the customer is drafted for you to review and send.` });
-  return !!r.rowCount;
+  // How this customer wants notices: email (the default), WhatsApp, or both. Telegram is never a customer channel. A WhatsApp preference with no usable number falls back to email.
+  const pref = await noticePreferenceFor(tx, job.customer_email);
+  const wantsWa = !!pref && pref.channel !== 'email' && !!pref.whatsapp;
+  const wantsEmail = !pref || pref.channel !== 'whatsapp' || !wantsWa;
+  let made = 0;
+  if (wantsEmail) {
+    const base = statusMessage(job, company, await liveStatus(tx, job), milestone.at);
+    const body = base.body.replace('Where it stands:', `Latest: ${line}\n\nWhere it stands:`);
+    made += (await tx.query(
+      `INSERT INTO job_message (tenant_id, job_id, kind, to_addrs, subject, body, created_by, channel) VALUES (app_current_tenant(), $1, 'status_update', $2, $3, $4, $5, 'email') ON CONFLICT DO NOTHING`,
+      [job.id, [job.customer_email], base.subject, body, AUTOMATION.label])).rowCount ?? 0;
+  }
+  if (wantsWa) {
+    // Short, plain text: it goes out as written inside WhatsApp's 24-hour window, or as the approved template's one parameter outside it. A person approves it either way.
+    const body = `${company}: ${job.reference ?? ''} — ${line}`.replace(/\s+/g, ' ').trim();
+    made += (await tx.query(
+      `INSERT INTO job_message (tenant_id, job_id, kind, to_addrs, subject, body, created_by, channel, to_whatsapp) VALUES (app_current_tenant(), $1, 'status_update', '{}', $2, $3, $4, 'whatsapp', $5) ON CONFLICT DO NOTHING`,
+      [job.id, 'WhatsApp status update', body, AUTOMATION.label, pref!.whatsapp])).rowCount ?? 0;
+  } else if (pref && pref.channel !== 'email') {
+    await addEvent(tx, job.id, { department: null, kind: 'tracking.notice_channel', actor: AUTOMATION.label, summary: 'The customer prefers WhatsApp but no valid number is on file, so the update is drafted as an email.' });
+  }
+  if (made) await addEvent(tx, job.id, { department: null, kind: 'tracking.notice_drafted', actor: AUTOMATION.label, summary: `${milestone.label}: a status update to the customer is drafted for you to review and send${wantsWa && wantsEmail ? ' (email and WhatsApp)' : wantsWa ? ' (WhatsApp)' : ''}.` });
+  return made > 0;
 }

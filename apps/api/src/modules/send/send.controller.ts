@@ -9,7 +9,9 @@ import { ApprovalError, ApprovalGate, assertMayMessage, audit, OutboundBlocked, 
 import { buildRfc822, contentHash, decryptTokens, Gmail, googleConfig, hashMessageId, MailProblem, MICROSOFT_SEND_SCOPE, microsoftConfig, normaliseAddress, ReconnectNeeded, SEND_SCOPE, encryptTokens, type ImapMailboxRow } from '@marsa/mail';
 import { ImapSender, OutlookSender } from '@marsa/mail/send';
 import { queries, sandboxOn, type Deps } from '@marsa/module-consistency';
-import { claimJobMessage, markJobMessageFailed, markJobMessageSent, WorkflowError } from '@marsa/module-workflow';
+import { claimJobMessage, claimWhatsAppMessage, markJobMessageFailed, markJobMessageSent, markWhatsAppSent, WorkflowError } from '@marsa/module-workflow';
+import { customerSendingOn, CUSTOMER_SENDING_OFF, customerWindow, planCustomerMessage, sendToCustomer, waTemplate, whatsAppFromEnv } from '@marsa/channels';
+import { channelTransport } from '../whatsapp/whatsapp.controller.ts';
 import { workflowActor } from '../../common/workflow-actor.ts';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { parse, workflowHttpError } from '../../common/http.ts';
@@ -446,6 +448,41 @@ export class SendController {
       }
       throw new HttpException('The message was not sent: your mail provider did not accept it. Nothing was sent twice.', 502);
     }
+  }
+
+  /**
+   * A person approved a WhatsApp status update to a CUSTOMER. Rules, in this order, and nothing is spent until they all pass:
+   *   1. a person, with the right to send;  2. sending to customers is switched on (WA_CUSTOMER_SENDING=on, after Meta business verification);
+   *   3. the hash of the text they read still matches;  4. Sandbox is off (WhatsApp has no redirect);  5. the 24-hour rule: free text only inside the window,
+   *   else only the approved template, else the message is NOT sent;  6. the ApprovalGate grant for exactly this text (kind customer_notification), required by the adapter.
+   * Telegram is never a customer channel (the adapter refuses it whatever the grant).
+   */
+  @Need('message.approve_send')
+  @Post('job-messages/:id/send-whatsapp')
+  @HttpCode(200)
+  async sendWhatsApp(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    this.person(req);
+    const actor = workflowActor(req);
+    const b = parse(z.object({ content_hash: z.string().length(64) }).strict(), body);
+    if (!customerSendingOn()) throw new ConflictException(CUSTOMER_SENDING_OFF);
+    const adapter = whatsAppFromEnv(process.env, channelTransport.current, () => undefined);
+    if (!adapter) throw new ConflictException('WhatsApp is not set up yet (see the setup steps in the end checklist).');
+    let claimed;
+    try {
+      claimed = await withoutViewer(() => withTenant(this.deps.db, req.tenantId, async (tx) => claimWhatsAppMessage(tx, actor, id, { contentHash: b.content_hash, sandbox: await sandboxOn(tx) })));
+    } catch (e) {
+      if (e instanceof WorkflowError && e.code === 'forbidden') await recordDenial(this.deps, req, 'message.approve_send', { job_message: id });
+      workflowHttpError(e);
+    }
+    const fail = (why: string) => withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => markJobMessageFailed(tx, id, why)));
+    const plan = planCustomerMessage({ lastInboundAt: await customerWindow(this.deps.db, claimed.to_whatsapp), now: this.deps.now(), template: waTemplate() });
+    if (plan.mode === 'blocked') { await fail('outside the 24-hour window and no template'); throw new ConflictException(`Nothing was sent: ${plan.reason}`); }
+    let grant: ApprovalGrant;
+    try { grant = await this.grant(req, 'customer_notification', 'job_message', id, b.content_hash); } catch (e) { await fail('not approved'); throw e; }
+    const d = await sendToCustomer(adapter, claimed.to_whatsapp, claimed.body, plan, grant);
+    if (!d.sent) { await fail('send failed'); throw new HttpException('The message was not sent: WhatsApp did not accept it. Nothing was sent twice.', 502); }
+    await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => markWhatsAppSent(tx, actor, claimed, { providerMessageId: d.providerMessageId, template: d.template })));
+    return { id, status: 'sent', channel: 'whatsapp', template: d.template, window_open: plan.mode === 'text' };
   }
 
   /** Messages sent through MARSA on a shipment (timeline and Waiting on others use the same rows). */

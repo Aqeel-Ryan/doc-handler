@@ -19,8 +19,8 @@ export interface JobMessageToSend {
 }
 
 /** What the person saw and approved. Any edit afterwards changes it, so the approval no longer applies. */
-export const jobMessageHash = (m: { to_addrs: string[]; cc_addrs: string[]; subject: string; body: string }) =>
-  createHash('sha256').update(JSON.stringify([m.to_addrs, m.cc_addrs, m.subject, m.body])).digest('hex');
+export const jobMessageHash = (m: { to_addrs: string[]; cc_addrs: string[]; subject: string; body: string; channel?: string | null; to_whatsapp?: string | null }) =>
+  createHash('sha256').update(JSON.stringify(m.channel === 'whatsapp' ? ['whatsapp', m.to_whatsapp ?? null, m.body] : [m.to_addrs, m.cc_addrs, m.subject, m.body])).digest('hex');
 
 /**
  * A person approved this draft: lock it for sending. Only the Sales department (or an Owner / Manager) may. The hash must
@@ -30,10 +30,11 @@ export async function claimJobMessage(
   tx: Tx, actor: Actor, id: string, a: { contentHash: string; mailboxId: string; hourlyCap: number; sandbox: boolean; ownerAddress: string | null },
 ): Promise<JobMessageToSend & { delivered_to: string[]; delivered_subject: string; sandbox: boolean }> {
   const m = (await tx.query(
-    `SELECT m.id, m.job_id, m.kind, m.status, m.partner_id, p.name AS partner_name, m.to_addrs, m.cc_addrs, m.subject, m.body
+    `SELECT m.id, m.job_id, m.kind, m.status, m.partner_id, p.name AS partner_name, m.to_addrs, m.cc_addrs, m.subject, m.body, m.channel, m.to_whatsapp
      FROM job_message m LEFT JOIN freight_partner p ON p.id = m.partner_id WHERE m.id = $1 FOR UPDATE OF m`, [id])).rows[0];
   if (!m) throw new WorkflowError('not_found', 'Not found.');
   await lockJob(tx, actor, m.job_id);
+  if (m.channel === 'whatsapp') throw new WorkflowError('conflict', 'This is a WhatsApp message: it is sent through WhatsApp, not by email.');
   if (!['draft', 'failed'].includes(m.status)) throw new WorkflowError('conflict', m.status === 'sent' ? 'This message has already been sent.' : 'This message is not ready to send.');
   if (jobMessageHash(m) !== a.contentHash) throw new WorkflowError('conflict', 'The message changed after you opened it. Read it again before sending.');
   const bad = (m.to_addrs as string[]).find((x) => !EMAIL_RE.test(x));
@@ -68,4 +69,27 @@ export async function markJobMessageSent(
 
 export async function markJobMessageFailed(tx: Tx, id: string, error: string): Promise<void> {
   await tx.query(`UPDATE job_message SET status = 'failed', error = $2 WHERE id = $1`, [id, error]);
+}
+
+/**
+ * A person approved a WhatsApp draft to a customer: lock it for sending. The same rules as email where they apply (a person, the Sales department or an Owner/Manager, the hash of
+ * what they read, one claim so a double click cannot send twice). WhatsApp has no Sandbox redirect, so it is refused while Sandbox is on. Returns what to send.
+ */
+export async function claimWhatsAppMessage(tx: Tx, actor: Actor, id: string, a: { contentHash: string; sandbox: boolean }): Promise<{ id: string; job_id: string; kind: string; to_whatsapp: string; body: string }> {
+  const m = (await tx.query(`SELECT m.id, m.job_id, m.kind, m.status, m.body, m.channel, m.to_whatsapp, m.to_addrs, m.cc_addrs, m.subject FROM job_message m WHERE m.id = $1 FOR UPDATE OF m`, [id])).rows[0];
+  if (!m) throw new WorkflowError('not_found', 'Not found.');
+  await lockJob(tx, actor, m.job_id);
+  if (m.channel !== 'whatsapp') throw new WorkflowError('conflict', 'This is an email message: send it by email.');
+  if (!['draft', 'failed'].includes(m.status)) throw new WorkflowError('conflict', m.status === 'sent' ? 'This message has already been sent.' : 'This message is not ready to send.');
+  if (jobMessageHash(m) !== a.contentHash) throw new WorkflowError('conflict', 'The message changed after you opened it. Read it again before sending.');
+  if (!m.to_whatsapp || !/^\+[1-9][0-9]{6,14}$/.test(m.to_whatsapp)) throw new WorkflowError('invalid', 'This customer has no valid WhatsApp number on file (international format, like +97455512345).');
+  if (a.sandbox) throw new WorkflowError('conflict', 'Sandbox is on. WhatsApp has no Sandbox redirect, so it cannot be tried with a real customer number. Turn Sandbox off in Settings when you are ready to send to customers.');
+  const claimed = await tx.query(`UPDATE job_message SET status = 'sending', approved_by = $2, sent_at = now(), error = NULL WHERE id = $1 AND status IN ('draft', 'failed') RETURNING id`, [id, actor.label]);
+  if (!claimed.rowCount) throw new WorkflowError('conflict', 'This message is already being sent.');
+  return { id: m.id, job_id: m.job_id, kind: m.kind, to_whatsapp: m.to_whatsapp, body: m.body };
+}
+
+export async function markWhatsAppSent(tx: Tx, actor: Actor, m: { id: string; job_id: string; kind: string; to_whatsapp: string }, sent: { providerMessageId?: string; template: boolean }): Promise<void> {
+  await tx.query(`UPDATE job_message SET status = 'sent', wa_provider_id = $2, wa_template = $3 WHERE id = $1`, [m.id, sent.providerMessageId ?? null, sent.template]);
+  await audit(tx, { actor: actor.label, action: 'message.sent', entity: 'job', entityId: m.job_id, data: { job_message_id: m.id, kind: m.kind, channel: 'whatsapp', to: m.to_whatsapp, template: sent.template, provider_message_id: sent.providerMessageId ?? null } });
 }

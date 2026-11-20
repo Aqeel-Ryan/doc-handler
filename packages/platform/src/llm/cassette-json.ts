@@ -18,6 +18,7 @@ export class CassetteJsonReader implements JsonReaderPort {
   readonly id: string;
   failures = 0;
   misses = 0;
+  private logged = { calls: 0, input_tokens: 0, output_tokens: 0 };
   usage = { calls: 0, input_tokens: 0, output_tokens: 0 };
 
   constructor(private readonly inner: JsonReaderPort | null, private readonly dir: string, private readonly mode: JsonReaderMode, private readonly model: string) {
@@ -41,6 +42,10 @@ export class CassetteJsonReader implements JsonReaderPort {
     const answer = await this.inner.readJson(t);
     this.failures = this.inner.failures ?? 0;
     if (this.inner.usage) this.usage = { ...this.inner.usage };
+    if (process.env.MARSA_USAGE_LOG && this.mode === 'record' && this.inner.usage) {
+      const prev = this.logged; this.logged = { ...this.inner.usage };
+      fs.appendFileSync(process.env.MARSA_USAGE_LOG, `${JSON.stringify({ label: t.name, model: this.model, in: this.logged.input_tokens - prev.input_tokens, out: this.logged.output_tokens - prev.output_tokens, status: answer === null ? 'no_answer' : 'ok' })}\n`);
+    }
     if (this.mode === 'record' && answer !== null && (this.inner.failures ?? 0) === before) {
       fs.writeFileSync(this.file(t), `${JSON.stringify({ task: t.name, model: this.model, recorded_at: new Date().toISOString(), answer }, null, 2)}\n`);
     }
@@ -60,6 +65,18 @@ export const SORTER_CASSETTE_DIR = path.resolve(path.dirname(new URL(import.meta
 export function sorterReaderFromEnv(env: NodeJS.ProcessEnv = process.env, dir = SORTER_CASSETTE_DIR): CassetteJsonReader | JsonReaderPort | null {
   const mode = (env.LLM_MODE ?? 'cassette') as string;
   const model = env.LLM_SORT_MODEL ?? env.LLM_CLASSIFY_MODEL ?? 'claude-haiku-5-5';
+  if (mode === 'cassette') return new CassetteJsonReader(null, dir, 'cassette', model);
+  if (!hasCredentials(env)) return null;
+  const live = new ClaudeJsonReader({ model });
+  return mode === 'record' ? new CassetteJsonReader(live, dir, 'record', model) : live;
+}
+
+export const STATUS_CASSETTE_DIR = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../../../../fixtures/status-mail-cassettes');
+
+/** The reader for carrier status mails (the model step after the rules). Same modes as the sorter's; model: LLM_STATUS_MODEL, else LLM_CLASSIFY_MODEL, else Haiku. */
+export function statusReaderFromEnv(env: NodeJS.ProcessEnv = process.env, dir = STATUS_CASSETTE_DIR): CassetteJsonReader | JsonReaderPort | null {
+  const mode = (env.LLM_MODE ?? 'cassette') as string;
+  const model = env.LLM_STATUS_MODEL ?? env.LLM_CLASSIFY_MODEL ?? 'claude-haiku-5-5';
   if (mode === 'cassette') return new CassetteJsonReader(null, dir, 'cassette', model);
   if (!hasCredentials(env)) return null;
   const live = new ClaudeJsonReader({ model });

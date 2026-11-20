@@ -79,16 +79,25 @@ describe('chat channels and the approval gate', () => {
     expect(send.indexOf("authority.audience !== 'person'")).toBeGreaterThan(0);
     expect(send.indexOf("authority.audience !== 'person'")).toBeLessThan(send.indexOf('this.http.request'));
   });
-  it('no production code builds an external chat send, and only the Channels layer calls an adapter\'s send', () => {
+  it('the only external chat send is the customer one, which takes a grant; only the Channels layer calls an adapter\'s send', () => {
     const external: string[] = [];
     const senders: string[] = [];
+    let customer = '';
     for (const f of ['packages', 'apps'].flatMap((d) => sources(path.join(root, d)))) {
       const rel = path.relative(root, f);
       const text = fs.readFileSync(f, 'utf8');
       if (/audience:\s*'external'/.test(text) && rel !== 'packages/channels/src/types.ts') external.push(rel);
+      if (/\badapter\.send\(/.test(text) && rel === 'packages/channels/src/customer.ts') customer = text;
       if (/\badapter\.send\(/.test(text)) senders.push(rel);
     }
-    expect(external).toEqual([]);
-    expect(senders).toEqual(['packages/channels/src/deliver.ts']);
+    // The one place a customer is messaged: it must take an ApprovalGrant, and the route that calls it must mint one (customer_notification) before it sends.
+    expect(external).toEqual(['packages/channels/src/customer.ts']);
+    expect(customer).toMatch(/sendToCustomer\([^)]*grant: ApprovalGrant\)/);
+    expect(customer).toMatch(/audience: 'external', grant/);
+    const route = fs.readFileSync(path.join(root, 'apps/api/src/modules/send/send.controller.ts'), 'utf8');
+    expect(route.indexOf("this.grant(req, 'customer_notification'")).toBeGreaterThan(0);
+    expect(route.indexOf("this.grant(req, 'customer_notification'")).toBeLessThan(route.indexOf('sendToCustomer(adapter'));
+    expect(route.indexOf('customerSendingOn()')).toBeLessThan(route.indexOf("this.grant(req, 'customer_notification'"));
+    expect(senders).toEqual(['packages/channels/src/customer.ts', 'packages/channels/src/deliver.ts']);
   });
 });

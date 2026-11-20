@@ -844,3 +844,17 @@ export async function mergeTargets(tx: Tx, actor: Actor, id: string, mail: MailT
   if (by === 'rules' && !top.some((s) => s.best) && top[0] && top[0].score >= 6 && (!top[1] || top[0].score - top[1].score >= 3)) top[0].best = true;
   return { suggestions: top, jobs, by };
 }
+
+/**
+ * A carrier's status mail that could not be read into facts we can tie to a shipment (no container, B/L or booking number) is never dropped: it becomes an Inbox item
+ * for a person, who reads it and enters the milestone by hand if it matters. Idempotent per mail (the same mail hash as the ledger's: a mail already in front of a person
+ * is not made twice).
+ */
+export async function statusMailToInbox(db: Db, tenantId: string, mail: Pick<MailText, 'messageId' | 'from' | 'date' | 'subject' | 'body'>, why: string, origin: { mailboxId?: string | null; mailboxUserId?: string | null } = {}): Promise<string | null> {
+  const hash = hashId(inboundMailKey(mail));
+  return withTenant(db, tenantId, async (tx) => {
+    const id = await createTriage(tx, { kind: 'inbox', mailHash: hash, from: mail.from?.toLowerCase() ?? null, subject: mail.subject, receivedAt: mail.date, reason: `A status mail we could not tie to a shipment: ${why}. A person reads it.` });
+    if (id) await startItem(tx, id, { mailboxUserId: origin.mailboxUserId ?? null, mailboxId: origin.mailboxId ?? null, intent: null, priority: 'normal', body: null, summary: 'Status mail with no usable reference', route: 'operations' });
+    return id;
+  });
+}

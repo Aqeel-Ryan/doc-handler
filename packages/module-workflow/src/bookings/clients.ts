@@ -195,3 +195,30 @@ export async function duplicateGroups(tx: Tx): Promise<DuplicateGroup[]> {
   for (const d of await duplicateCandidates(tx)) if (!seen.has(`${d.a.id}|${d.b.id}`) && !seen.has(`${d.b.id}|${d.a.id}`)) out.push({ kind: 'name', a: d.a, b: d.b, reasons: d.reasons });
   return out;
 }
+
+// ───────────────────────── how a customer wants shipment notices ─────────────────────────
+
+export type NoticeChannel = 'email' | 'whatsapp' | 'both';
+export interface NoticePreference { clientId: string; channel: NoticeChannel; whatsapp: string | null }
+const E164 = /^\+[1-9][0-9]{6,14}$/;
+
+/** The client a customer's email belongs to: its exact address, else its domain when exactly one client has that domain. Null when unknown or ambiguous. */
+export async function noticePreferenceFor(tx: Tx, email: string | null | undefined): Promise<NoticePreference | null> {
+  const e = (email ?? '').trim().toLowerCase();
+  if (!e.includes('@')) return null;
+  const byAddr = (await tx.query(`SELECT id, notice_channel, notice_whatsapp FROM client WHERE $1 = ANY(emails) LIMIT 2`, [e])).rows;
+  const rows = byAddr.length ? byAddr : (await tx.query(`SELECT id, notice_channel, notice_whatsapp FROM client WHERE $1 = ANY(domains) LIMIT 2`, [e.split('@')[1]])).rows;
+  return rows.length === 1 ? { clientId: rows[0].id, channel: rows[0].notice_channel, whatsapp: rows[0].notice_whatsapp } : null;
+}
+
+/** Sets the channel(s) a client's notices are drafted for. WhatsApp needs a number in international format. Telegram is never offered: it is not a customer channel. */
+export async function setNoticePreference(tx: Tx, actor: string, clientId: string, p: { channel: NoticeChannel; whatsapp?: string | null }): Promise<NoticePreference> {
+  if (!['email', 'whatsapp', 'both'].includes(p.channel)) throw new WorkflowError('invalid', 'Choose email, WhatsApp or both.');
+  const number = (p.whatsapp ?? '').replace(/[\s()-]/g, '') || null;
+  if (number && !E164.test(number)) throw new WorkflowError('invalid', 'The WhatsApp number must be in international format, like +97455512345.');
+  if (p.channel !== 'email' && !number) throw new WorkflowError('invalid', 'Add the customer\'s WhatsApp number first.');
+  const r = await tx.query(`UPDATE client SET notice_channel = $2, notice_whatsapp = $3 WHERE id = $1 RETURNING id`, [clientId, p.channel, number]);
+  if (!r.rowCount) throw new WorkflowError('not_found', 'Not found.');
+  await audit(tx, { actor, action: 'client.notice_preference', entity: 'client', entityId: clientId, data: { channel: p.channel, whatsapp: number ? `…${number.slice(-3)}` : null } });
+  return { clientId, channel: p.channel, whatsapp: number };
+}

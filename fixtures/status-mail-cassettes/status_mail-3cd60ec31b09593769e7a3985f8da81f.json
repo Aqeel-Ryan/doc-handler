@@ -1,0 +1,18 @@
+{
+  "task": "status_mail",
+  "model": "claude-haiku-5-5",
+  "recorded_at": "2026-11-20T08:48:26.886Z",
+  "answer": {
+    "is_status": true,
+    "events": [
+      {
+        "kind": "delivered",
+        "date": "2026-11-18",
+        "container_no": "MSKU1234565",
+        "bl_no": null,
+        "booking_no": null,
+        "cause": null
+      }
+    ]
+  }
+}

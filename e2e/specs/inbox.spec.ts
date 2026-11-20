@@ -281,6 +281,12 @@ test('a milestone entered by hand: a hold is on the timeline; the same fact agai
   await expect(page.getByTestId('ship-message')).toBeVisible();
   await expect(page.getByTestId('timeline').locator('li[data-kind=customs_held]')).toHaveCount(1); // still one
   await page.screenshot({ path: `e2e/.results/timeline-${l}.png`, fullPage: true });
+  // the hold raised an alert, in the person's language
+  await page.goto('/alerts?filter=all');
+  const row = page.locator('li[data-kind=customs_hold]').first();
+  await expect(row).toBeVisible();
+  if (l === 'ar') await expect(row).toContainText(/[\u0600-\u06FF]/); else await expect(row).toContainText('Held by customs');
+  await page.screenshot({ path: `e2e/.results/alerts-${l}.png`, fullPage: true });
 });
 
 test('a pre-notification is prepared and exported as a pack for the port system (nothing is sent)', async ({ page }, info) => {
@@ -296,4 +302,20 @@ test('a pre-notification is prepared and exported as a pack for the port system 
   await expect(page.getByTestId('pack')).toContainText('Container: MSKU1234565');
   await expect(page.getByTestId('pack')).toContainText('PIN: 4455');
   await expect(page.getByTestId('prenotifications').locator('li[data-status=exported]')).toHaveCount(1);
+});
+
+test('a customer\'s notice channel: WhatsApp needs a valid number, and the choice is kept', async ({ page }, info) => {
+  const l = lang(info);
+  await page.goto('/clients');
+  await expectDirection(page, l);
+  const row = page.getByTestId('client-row').filter({ hasText: `Notice Client ${l.toUpperCase()}` });
+  await row.locator('select').selectOption('whatsapp');
+  await row.getByTestId('save-notice').click();
+  await expect(row.getByRole('alert')).toBeVisible(); // no number yet
+  await row.locator('input[name^=number-]').fill('+974 5551 2345');
+  await row.getByTestId('save-notice').click();
+  await expect(row.getByTestId('notice-saved')).toBeVisible();
+  await page.reload();
+  await expect(page.getByTestId('client-row').filter({ hasText: `Notice Client ${l.toUpperCase()}` }).locator('select')).toHaveValue('whatsapp');
+  await page.screenshot({ path: `e2e/.results/notice-pref-${l}.png`, fullPage: true });
 });

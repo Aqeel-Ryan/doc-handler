@@ -1,6 +1,7 @@
 import { withTenant, type Db, type Tx } from '@marsa/db';
 import { audit } from '@marsa/kernel';
-import { listLegs, saveLeg, TrackingError } from './legs.ts';
+import { TrackingError } from './legs.ts';
+import { recomputeLegTimes } from './estimates.ts';
 
 /**
  * What happened to a shipment or one of its containers, and when. One row per fact (a kind, for the shipment or for one container): the same fact reported twice,
@@ -82,22 +83,22 @@ async function alertFor(tx: Tx, shipmentId: string, reference: string, kind: Mil
   return ids.length;
 }
 
-/** Departed moves the first leg's departure; arrived and discharged move the last leg's arrival. Through saveLeg: history, source, and the ETA-deviation alert. */
+/** Departed moves the first leg's departure; arrived (else discharged) moves the last leg's arrival. Through saveLeg: history, source, and the ETA-deviation alert. */
 async function moveLegs(db: Db, tenantId: string, shipmentId: string, m: MilestoneInput, actor: string, now: Date) {
   if (!['departed', 'arrived', 'discharged'].includes(m.kind)) return;
-  const legs = await listLegs(db, tenantId, shipmentId).catch(() => []);
-  const saved = legs.filter((l) => l.id);
-  if (!saved.length) return;
-  const source = m.source === 'ais' ? 'aisstream' : `milestone:${m.source}`;
-  if (m.kind === 'departed') await saveLeg(db, tenantId, shipmentId, { sequence: saved[0]!.sequence, latestDeparture: m.occurredAt }, source, actor, now);
-  else await saveLeg(db, tenantId, shipmentId, { sequence: saved[saved.length - 1]!.sequence, latestArrival: m.occurredAt }, source, actor, now);
+  await recomputeLegTimes(db, tenantId, shipmentId, actor, now).catch(() => undefined);
 }
 
-/** A person removes a wrong fact (audited). The leg times it moved are not moved back: they stay in the history for a person to correct. */
-export async function removeMilestone(db: Db, tenantId: string, id: string, actor: string): Promise<void> {
-  await withTenant(db, tenantId, async (tx) => {
-    const r = (await tx.query(`DELETE FROM shipment_milestone WHERE id = $1 RETURNING shipment_id, kind`, [id])).rows[0];
-    if (!r) throw new TrackingError('milestone not found');
-    await audit(tx, { actor, action: 'shipment.milestone_removed', entity: 'shipment', entityId: r.shipment_id, data: { kind: r.kind } });
+/**
+ * A person removes a wrong fact (audited). The leg times are then recalculated from what remains: another actual if there is one (an arrival removed while the
+ * discharge stays), else the current estimate; with neither the leg keeps its times (they stay in the history for a person to correct).
+ */
+export async function removeMilestone(db: Db, tenantId: string, id: string, actor: string, now: Date = new Date()): Promise<void> {
+  const r = await withTenant(db, tenantId, async (tx) => {
+    const row = (await tx.query(`DELETE FROM shipment_milestone WHERE id = $1 RETURNING shipment_id, kind`, [id])).rows[0];
+    if (!row) throw new TrackingError('milestone not found');
+    await audit(tx, { actor, action: 'shipment.milestone_removed', entity: 'shipment', entityId: row.shipment_id, data: { kind: row.kind } });
+    return row as { shipment_id: string; kind: string };
   });
+  if (['departed', 'arrived', 'discharged'].includes(r.kind)) await recomputeLegTimes(db, tenantId, r.shipment_id, actor, now);
 }
