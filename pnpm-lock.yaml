@@ -163,6 +163,9 @@ importers:
       '@marsa/module-requirements':
         specifier: workspace:*
         version: link:../../packages/module-requirements
+      '@marsa/module-tracking':
+        specifier: workspace:*
+        version: link:../../packages/module-tracking
       '@marsa/module-workflow':
         specifier: workspace:*
         version: link:../../packages/module-workflow

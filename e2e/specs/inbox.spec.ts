@@ -250,3 +250,50 @@ test('duplicates: the pair with the same CR number is listed first, a person con
   await log.getByTestId('undo-merge').click();
   await expect(page.locator('[data-testid=dup-pair]').filter({ hasText: `Dup ${l} Trading Alpha` }).filter({ hasText: `Dup ${l} Trading Omega` })).toHaveCount(1);
 });
+
+test('port events: import a CSV, the event waits, a person confirms it, and it is on the shipment timeline', async ({ page }, info) => {
+  const l = lang(info), s = state();
+  const booking = l === 'en' ? '555100201' : '555100202';
+  await page.goto('/tracking/events');
+  await expectDirection(page, l);
+  await page.getByTestId('events-file').setInputFiles({ name: 'events.csv', mimeType: 'text/csv', buffer: Buffer.from(`Event,Date,Booking\nDischarge,2026-11-12,${booking}\nTeleport,2026-11-12,${booking}\n`) });
+  await expect(page.getByTestId('events-message')).toBeVisible();
+  await expect(page.getByTestId('events-problems').locator('li')).toHaveCount(1); // the row with an event MARSA does not know
+  const ev = page.getByTestId('port-event').filter({ hasText: `TRK-${l.toUpperCase()}-1` });
+  await expect(ev).toHaveAttribute('data-kind', 'discharged');
+  await page.screenshot({ path: `e2e/.results/port-events-${l}.png`, fullPage: true });
+  await ev.getByTestId('confirm-event').click();
+  await expect(page.getByTestId('port-event').filter({ hasText: `TRK-${l.toUpperCase()}-1` })).toHaveCount(0);
+  await page.goto(`/tracking/shipments/${s.ships[l]}`);
+  await expect(page.getByTestId('timeline').locator('li[data-kind=discharged]')).toHaveCount(1);
+});
+
+test('a milestone entered by hand: a hold is on the timeline; the same fact again says it is already on record', async ({ page }, info) => {
+  const l = lang(info), s = state();
+  await page.goto(`/tracking/shipments/${s.ships[l]}`);
+  await expectDirection(page, l);
+  await page.locator('select[name=kind]').selectOption('customs_held');
+  await page.locator('input[name=when]').fill('2026-11-13T09:00');
+  await page.locator('input[name=cause]').fill('documents under review');
+  await page.getByTestId('add-milestone').click();
+  await expect(page.getByTestId('timeline').locator('li[data-kind=customs_held]')).toHaveCount(1);
+  await page.getByTestId('add-milestone').click();
+  await expect(page.getByTestId('ship-message')).toBeVisible();
+  await expect(page.getByTestId('timeline').locator('li[data-kind=customs_held]')).toHaveCount(1); // still one
+  await page.screenshot({ path: `e2e/.results/timeline-${l}.png`, fullPage: true });
+});
+
+test('a pre-notification is prepared and exported as a pack for the port system (nothing is sent)', async ({ page }, info) => {
+  const l = lang(info), s = state();
+  await page.goto(`/tracking/shipments/${s.ships[l]}`);
+  await page.locator('input[name=pre-container]').fill('MSKU1234565');
+  await page.locator('input[name=pre-pin]').fill('4455');
+  await page.locator('input[name=pre-plate]').fill('TRK 4471');
+  await page.locator('input[name=pre-terminal]').fill('Hamad Port');
+  await page.getByTestId('prepare-pre').click();
+  await expect(page.getByTestId('prenotifications').locator('li[data-status=prepared]')).toHaveCount(1);
+  await page.getByTestId('export-pre').click();
+  await expect(page.getByTestId('pack')).toContainText('Container: MSKU1234565');
+  await expect(page.getByTestId('pack')).toContainText('PIN: 4455');
+  await expect(page.getByTestId('prenotifications').locator('li[data-status=exported]')).toHaveCount(1);
+});

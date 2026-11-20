@@ -64,7 +64,14 @@ async function main() {
       }
     }
   });
-  fs.writeFileSync(path.join(root, 'e2e/.state.json'), JSON.stringify({ password: PASSWORD, tenantId, teamId, users: { owner, kim, lee, sam }, items, subjects: SUBJECTS }, null, 2));
+  // A shipment per language with a booking number, for the port-event and milestone journeys.
+  const ships: Record<string, string> = {};
+  await tx(async (t) => {
+    for (const lang of ['en', 'ar'] as const) {
+      ships[lang] = (await t.query(`INSERT INTO shipment (tenant_id, reference, booking_no, bl_no) VALUES (app_current_tenant(), $1, $2, $3) RETURNING id`, [`TRK-${lang.toUpperCase()}-1`, lang === 'en' ? '555100201' : '555100202', lang === 'en' ? 'HBL-E2E-EN' : 'HBL-E2E-AR'])).rows[0].id as string;
+    }
+  });
+  fs.writeFileSync(path.join(root, 'e2e/.state.json'), JSON.stringify({ password: PASSWORD, tenantId, teamId, users: { owner, kim, lee, sam }, ships, items, subjects: SUBJECTS }, null, 2));
   await db.end();
   console.log('e2e seeded');
 }

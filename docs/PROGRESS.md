@@ -87,6 +87,17 @@ Status is **done** (built and tested), **partial** (built, with a stated gap) or
 | 8.5 | Draft the client email when something is missing or does not agree | done | `correction.unit.test.ts` (a correction request to the party that issued the document, one message per party), `bookings.unit.test.ts` (the booking questions) | Drafts only; sending is `send-claim.db.test.ts` above. |
 | 8.6 | Customer on WhatsApp | partial | `apps/api/test/channels.db.test.ts` | Needs Meta setup (END-CHECKLIST C). |
 
+## Phase 5: Tracking and the port adapter (20 Nov 2026)
+
+[[docs/guides/tracking]]. Migration 0070 (additive): milestones, the port-event queue, port settings, pre-notifications.
+
+- **Milestones** with the facts the brief lists (booking confirmed to delivered, customs held / inspection / released): one row per fact, duplicates ignored, conflicts (different time by more than 12 h) reported and never overwritten, out-of-order warned. Departed and arrived move the leg's times through the same history and ETA-deviation alert. A hold or inspection alerts the people on the shipment at once. Tests: `tracking-port.db.test.ts`.
+- **Port events from four sources, one queue:** status mails (read by rules, only facts kept), a CSV with a per-row report, a person, a sandbox script; proposed events wait for a person to confirm, dismiss or tie to a shipment. A shipment matches only when exactly one holds the number. Tests: `port.unit.test.ts` (mail reading, dates, CSV), the API test above.
+- **Customer notices:** an arrival, discharge, release or delivery makes one draft status update (nothing sent), with the journey data we hold.
+- **Port adapter interface** (`PortSystemAdapter`): manual, csv, sandbox work; `pcs` refuses plainly until the company has access ([[docs/EXTERNAL_DEPENDENCIES]]). Settings screen holds only the names of environment variables. Pre-notifications (container, PIN, plate, slot, terminal) are versioned and exported as a pack through the ApprovalGate; the adapters are in the structural approval test.
+- **Screens in English and Arabic:** `/tracking/events`, `/tracking/shipments/:id`; 6 more browser steps.
+- **Not built:** a live port system (needs access); carrier tracking APIs (no vendor, by decision); customer notifications by WhatsApp (drafts go through the same approval rules as email, not wired to the chat channel); email-status parsing is rules only (no model).
+
 ## Phase 4: Bookings (started 19 Nov 2026; first cut, see "not built yet")
 
 [[docs/guides/bookings]]. Migration 0068 (additive): client master, gap-free references, bookings, TMS push log and settings.

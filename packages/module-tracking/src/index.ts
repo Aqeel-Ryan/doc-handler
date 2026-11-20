@@ -10,10 +10,12 @@ export * from './aisstream.ts';
 
 export interface VesselRef { kind: 'vessel'; imo?: string; name?: string }
 export interface ContainerRef { kind: 'container'; number: string }
-export interface Milestone { code: string; at: Date; location?: string; source: string }
-export type TrackResult = { status: 'ok'; milestones: Milestone[] } | { status: 'not_entitled' | 'unavailable'; reason: string };
+export interface LegacyMilestone { code: string; at: Date; location?: string; source: string }
+export type TrackResult = { status: 'ok'; milestones: LegacyMilestone[] } | { status: 'not_entitled' | 'unavailable'; reason: string };
 
 /** Kept for callers of the earlier interface: no live provider is configured. */
 export async function track(_ref: VesselRef | ContainerRef): Promise<TrackResult> {
   return { status: 'unavailable', reason: 'No live tracking provider is configured. Dates are entered by hand (Manual provider).' };
 }
+export * from './milestones.ts';
+export * from './port.ts';

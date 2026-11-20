@@ -419,3 +419,23 @@ export async function draftStatusReply(tx: Tx, job: JobRow): Promise<boolean> {
     [job.id, job.customer_email ? [job.customer_email] : [], m.subject, m.body, AUTOMATION.label]);
   return !!r.rowCount;
 }
+
+/**
+ * A milestone on a shipment (arrived, discharged, released by customs, delivered) is told to the customer as a DRAFT status update, with what we hold about the
+ * journey, for a person to read and send. One open draft per job: a milestone that comes while a draft is waiting adds nothing, so a customer is never sent a stack.
+ * Returns true when a draft was made.
+ */
+export async function draftMilestoneNotice(tx: Tx, shipmentId: string, milestone: { label: string; at: Date; container?: string | null }): Promise<boolean> {
+  const row = (await tx.query(`SELECT * FROM job WHERE shipment_id = $1 AND status = 'open' AND customer_email IS NOT NULL ORDER BY created_at LIMIT 1`, [shipmentId])).rows[0];
+  if (!row) return false;
+  const job = jobRow(row);
+  const company = await companyName(tx);
+  const base = statusMessage(job, company, await liveStatus(tx, job), milestone.at);
+  const line = `${milestone.label}${milestone.container ? ` (container ${milestone.container})` : ''} on ${milestone.at.toISOString().slice(0, 10)}.`;
+  const body = base.body.replace('Where it stands:', `Latest: ${line}\n\nWhere it stands:`);
+  const r = await tx.query(
+    `INSERT INTO job_message (tenant_id, job_id, kind, to_addrs, subject, body, created_by) VALUES (app_current_tenant(), $1, 'status_update', $2, $3, $4, $5) ON CONFLICT DO NOTHING`,
+    [job.id, [job.customer_email], base.subject, body, AUTOMATION.label]);
+  if (r.rowCount) await addEvent(tx, job.id, { department: null, kind: 'tracking.notice_drafted', actor: AUTOMATION.label, summary: `${milestone.label}: a status update to the customer is drafted for you to review and send.` });
+  return !!r.rowCount;
+}

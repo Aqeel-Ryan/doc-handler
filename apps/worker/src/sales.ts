@@ -4,6 +4,7 @@ import { attachmentsToText } from '@marsa/platform';
 import { replyDetector, trustedAuthentication, type MailboxRow, type ParsedMail, type SyncHooks } from '@marsa/mail';
 import { queries, type Deps } from '@marsa/module-consistency';
 import { lookupTariffLine } from '@marsa/module-requirements';
+import { parseStatusMail, proposeEvents } from '@marsa/module-tracking';
 import { chaseTick, compareDueJobs, escalateLateRequests, accountsTick, customsTick, handleInboundMail, operationsTick, tariffInfoOf, transportTick, type inbox, type JsonReader } from '@marsa/module-workflow';
 
 /**
@@ -50,6 +51,15 @@ export function mailHooks(deps: Deps, reader: JsonReader | null, log: (m: string
         else if (out.kind === 'customer_reply') log(`[sales] customer reply on job ${out.jobId}: ${out.reply ?? 'noted'}`);
       } catch (e) {
         log(`[sales] could not process a mail: ${(e as Error).message}`);
+      }
+      // A carrier's or terminal's status mail (discharged, released by customs...) is read for facts and queued for a person to confirm. Never applied by itself.
+      try {
+        if (mail.from?.toLowerCase() !== mb.address.toLowerCase() && await withTenant(deps.db, tenantId, (tx) => dbEntitlements(tx, deps.now).has('tracking'))) {
+          const events = parseStatusMail({ subject: mail.subject, body: mail.bodyText, date: mail.date });
+          if (events.length) { const r = await proposeEvents(deps.db, tenantId, events, 'email', 'system:status-mail'); if (r.added || r.unmatched) log(`[tracking] status mail: ${r.added} event(s) waiting for a person, ${r.unmatched} not tied to a shipment`); }
+        }
+      } catch (e) {
+        log(`[tracking] could not read a status mail: ${(e as Error).message}`);
       }
     },
   };
