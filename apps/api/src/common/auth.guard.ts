@@ -27,7 +27,7 @@ const PROD = () => process.env.NODE_ENV === 'production';
 export const SESSION_COOKIE = () => (PROD() ? '__Host-marsa_session' : 'marsa_session');
 export const CSRF_COOKIE = () => (PROD() ? '__Host-marsa_csrf' : 'marsa_csrf');
 
-const PUBLIC = [/^\/health$/, /^\/openapi\.json$/, /^\/auth\/(sign-in|sign-in\/mfa|config|register|forgot-password)$/, /^\/auth\/(invite|verify-email|reset-password)\/[^/]+$/, /^\/operator(\/|$)/, /^\/webhooks\/(whatsapp|telegram)$/];
+const PUBLIC = [/^\/health$/, /^\/openapi\.json$/, /^\/auth\/(sign-in|sign-in\/mfa|config|register|forgot-password)$/, /^\/auth\/(invite|verify-email|reset-password)\/[^/]+$/, /^\/operator(\/|$)/, /^\/webhooks\/(whatsapp|telegram|inbound-email)$/];
 
 export function readCookie(req: { headers: Record<string, string | string[] | undefined> }, name: string): string | null {
   const raw = String(req.headers.cookie ?? '');

@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module';
 import 'reflect-metadata';
 import { Module, type DynamicModule } from '@nestjs/common';
 import { APP_GUARD, APP_INTERCEPTOR, NestFactory } from '@nestjs/core';
@@ -42,6 +43,7 @@ import { LateController } from './modules/jobs/late.controller.ts';
 import { TariffController } from './modules/jobs/tariff.controller.ts';
 import { OperatorController } from './modules/operator/operator.controller.ts';
 import { TrackingController } from './modules/tracking/tracking.controller.ts';
+import { OnboardingController } from './modules/home/onboarding.controller.ts';
 import { BillingController } from './modules/home/billing.controller.ts';
 import { OperatorBillingController } from './modules/operator/operator-billing.controller.ts';
 import { NoticesController } from './modules/notices/notices.controller.ts';
@@ -56,7 +58,7 @@ import { WhatsappController } from './modules/whatsapp/whatsapp.controller.ts';
 export const CONTROLLERS = [
   SystemController, AuthController, HomeController, ShipmentsController, DocumentsController, FindingsController, SettingsController, AuditController,
   RequirementsController, TeamController, CompanyDepartmentsController, CompanyAccountController, OperatorController, TriageController, LateController, TariffController, PeopleController, MailDropController, MailboxController, ImapMailboxController, SendController, LifecycleController,
-  TrackingController, JobsController, SalesController, DepartmentController, TransportController, AccountsController, WhatsappController, TasksController, ModuleHomeController, InboxController, BookingsController, PortController, SanctionsController, RatesController, PurchaseController, InsightsController, AlexController, NoticesController, BillingController, OperatorBillingController,
+  TrackingController, JobsController, SalesController, DepartmentController, TransportController, AccountsController, WhatsappController, TasksController, ModuleHomeController, InboxController, BookingsController, PortController, SanctionsController, RatesController, PurchaseController, InsightsController, AlexController, NoticesController, BillingController, OperatorBillingController, OnboardingController,
 ];
 
 @Module({})
@@ -76,6 +78,12 @@ export async function createApp(deps: Deps) {
   // The web server proxies browser calls; trust its X-Forwarded-For only from loopback (rate limits per client).
   app.set('trust proxy', 'loopback');
   app.enableCors({ origin: process.env.WEB_ORIGIN ?? 'http://localhost:3000', credentials: true });
+  // A forwarded email arrives as JSON with the raw message in it: this one route takes a larger body than the default (everything else keeps the default limit).
+  // (express is a dependency of @nestjs/platform-express, so it is found from there.)
+  const expressJson = (createRequire(createRequire(import.meta.url).resolve('@nestjs/platform-express'))('express') as { json: (o: { limit: string }) => never }).json;
+  const bigJson = expressJson({ limit: '30mb' }) as unknown as (a: unknown, b: unknown, c: unknown) => void;
+  // A wrapper with another name: Nest skips its own body parsers when it finds a middleware called jsonParser.
+  app.use('/webhooks/inbound-email', (req: unknown, res: unknown, next: unknown) => bigJson(req, res, next));
   app.enableShutdownHooks();
   return app;
 }
