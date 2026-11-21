@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { withTenant, type Db } from '@marsa/db';
 import { ingestMail, type ParsedMail } from '@marsa/mail';
-import { CASSETTE_DIR, llmModels, ocrFromEnv, setExtractionV2, visionFromEnv, type Deps } from '@marsa/module-consistency';
+import { CASSETTE_DIR, llmModels, ocrFromEnv, visionFromEnv, type Deps } from '@marsa/module-consistency';
 import { CassetteLlmProvider } from '@marsa/platform';
 import { addDocument } from './document-fixture.ts';
 import { Client, newTenant, newUser, setupDb, startApi, testDeps } from './helpers.ts';
@@ -37,7 +37,7 @@ beforeAll(async () => {
   db = await setupDb(); T = await newTenant(db, 'InvoiceMail');
   deps = testDeps(db);
   Object.assign(deps, { ocr: ocrFromEnv(), llm: new CassetteLlmProvider(null, CASSETTE_DIR, 'cassette', llmModels()), vision: visionFromEnv() });
-  await setExtractionV2(db, T, true, 'user:test');
+  // extraction v2 is NOT switched on for this company: supplier invoices are read with the v2 catalogue regardless
   api = await startApi(deps);
   const a = await newUser(db, T, 'staff', { department: 'accounts' }); accId = a.id; acc = await new Client(api.base).signIn(a.email);
   sales = await new Client(api.base).signIn((await newUser(db, T, 'sales_manager')).email);
@@ -62,6 +62,7 @@ describe('an email with supplier invoices', () => {
     expect(r.attachments.map((a) => a.outcome)).toEqual(['added', 'added', 'added']);
     const docs = await sql(async (t) => (await t.query(`SELECT doc_type, status FROM document WHERE shipment_id = $1 ORDER BY created_at`, [shipment])).rows);
     expect(docs).toEqual([1, 2, 3].map(() => ({ doc_type: 'supplier_invoice', status: 'applied' })));
+    expect(await sql(async (t) => !!(await t.query(`SELECT extraction_v2 FROM company_setting`)).rows[0]?.extraction_v2)).toBe(false);   // the company never switched v2 on
     expect(await invoices()).toEqual([]); // nothing is made until the pass runs
   });
   it('the pass makes one invoice per document, matched to the job, and compares the lines with what was agreed', async () => {

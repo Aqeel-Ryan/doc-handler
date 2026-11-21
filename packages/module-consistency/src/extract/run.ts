@@ -55,6 +55,9 @@ export class StageClock {
   }
 }
 
+/** Types the v1 schema cannot represent: read with the v2 catalogue whatever the company's setting. */
+const V2_ONLY = new Set<string>(['supplier_invoice']);
+
 export async function processDocumentVersion(deps: Deps, tenantId: string, documentVersionId: string): Promise<void> {
   const clock = new StageClock();
   let ended = 'error';
@@ -154,8 +157,8 @@ async function runPipeline(deps: Deps, tenantId: string, documentVersionId: stri
 
   // ── structure (cache on content hash) ──
   await withTenant(deps.db, tenantId, (tx) => tx.query(`UPDATE document SET status = 'extracting' WHERE id = $1`, [loaded.doc_id]));
-  // Extraction v2 only when the company switched it on (default off) and the provider can do it; otherwise v1, unchanged.
-  const useV2 = !!deps.llm.structureV2 && await withTenant(deps.db, tenantId, async (tx) => !!(await tx.query(`SELECT extraction_v2 FROM company_setting`)).rows[0]?.extraction_v2);
+  // Extraction v2 when the company switched it on (default off) and the provider can do it, or always for a type only v2 can read (the supplier invoice, whose lines v1 has no schema for); otherwise v1, unchanged.
+  const useV2 = !!deps.llm.structureV2 && (V2_ONLY.has(dt) || await withTenant(deps.db, tenantId, async (tx) => !!(await tx.query(`SELECT extraction_v2 FROM company_setting`)).rows[0]?.extraction_v2));
   const schemaVersion = useV2 ? EXTRACTION_SCHEMA_VERSION_V2 : EXTRACTION_SCHEMA_VERSION;
   const cached = await withTenant(deps.db, tenantId, async (tx) => (await tx.query(
     `SELECT id, raw_output FROM extraction WHERE content_sha256 = $1 AND doc_type = $2 AND schema_version = $3 AND status = 'succeeded'`,
