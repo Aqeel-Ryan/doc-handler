@@ -12,7 +12,6 @@ export const SECOND_READ_PROMPT_VERSION = 'second-read-2026-11-10.1';
 /** Accepted on agreement: just over the auto-apply threshold, never "certain". */
 export const SECOND_READ_CONFIDENCE = 0.96;
 
-export const secondReadModel = () => process.env.LLM_SECOND_READ_MODEL || null;
 
 const SYSTEM = `You read freight and trade documents and locate field values in them.
 
@@ -67,8 +66,9 @@ export interface SecondReadResult {
   usage: { inputTokens: number; outputTokens: number; model: string } | null;
 }
 
-export async function secondRead(llm: LlmProvider, model: string, layout: LayoutDoc, docType: string, candidates: FieldCandidate[]): Promise<SecondReadResult> {
-  const held = candidates.filter(secondReadable);
+/** `eligible` decides which candidates are asked about (default: the original rule); `because` says why, per path, and is stored on a field the second read confirms. */
+export async function secondRead(llm: LlmProvider, model: string, layout: LayoutDoc, docType: string, candidates: FieldCandidate[], eligible: (c: FieldCandidate) => boolean = secondReadable, because: ReadonlyMap<string, string[]> = new Map()): Promise<SecondReadResult> {
+  const held = candidates.filter(eligible);
   if (!held.length || !llm.generate) return { candidates, asked: 0, accepted: 0, usage: null };
   const guide = held.map((c) => {
     const d = catalogue[c.path] ?? catalogue[basePath(c.path)];
@@ -84,7 +84,7 @@ export async function secondRead(llm: LlmProvider, model: string, layout: Layout
   for (const p of layout.pages) for (const b of p.blocks) blocks.set(b.id, b);
   let accepted = 0;
   const out = candidates.map((c) => {
-    if (!secondReadable(c)) return c;
+    if (!eligible(c)) return c;
     const s = r.output.fields.find((f) => f.path === c.path);
     if (!s || !s.value.trim()) return { ...c, reasons: [...c.reasons, 'second read: not found'] };
     const raw = collapseWhitespace(s.value);
@@ -101,7 +101,7 @@ export async function secondRead(llm: LlmProvider, model: string, layout: Layout
       return { ...c, reasons: [...c.reasons, `second read disagrees: "${raw}"`] };
     }
     accepted++;
-    return { ...c, confidence: Math.max(c.confidence, SECOND_READ_CONFIDENCE), reasons: [...c.reasons, `second read agrees (${r.meta.model})`] };
+    return { ...c, confidence: Math.max(c.confidence, SECOND_READ_CONFIDENCE), reasons: [...c.reasons, `second read agrees (${r.meta.model})`], readModel: r.meta.model, escalatedBecause: because.get(c.path) ?? [] };
   });
   return {
     candidates: out, asked: held.length, accepted,

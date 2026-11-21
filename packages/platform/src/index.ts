@@ -20,9 +20,10 @@ export { cropRegion, cropBox, cropKey, storedCrops, CROP_MAX_BYTES, type CropOpt
 export { ClamAvScanner, NoopScanner, scannerFromEnv } from './malware.ts';
 export { loadReferenceData } from './reference-db.ts';
 export { installUsageSink } from './llm/usage-db.ts';
-export { costOf, fileSink, hasUsageSink, runWithUsage, setUsageSink, tracked, usageFetch, UsageSinkMissing, type UsageEntry, type UsageSink } from './llm/usage.ts';
+export { BATCH_DISCOUNT_DEFAULT, DEFAULT_PRICES, costOf, priceFor, type Price, fileSink, hasUsageSink, runWithUsage, setUsageSink, tracked, usageFetch, UsageSinkMissing, type UsageEntry, type UsageSink } from './llm/usage.ts';
 export { CassetteJsonReader, ALEX_CASSETTE_DIR, alexReaderFromEnv, SORTER_CASSETTE_DIR, STATUS_CASSETTE_DIR, sorterReaderFromEnv, statusReaderFromEnv, type JsonReaderMode } from './llm/cassette-json.ts';
 export { ClaudeJsonReader, jsonReaderFromEnv, quoteReaderFromEnv, type JsonReaderPort, type JsonTask } from './llm/claude-json.ts';
 export { attachmentsToText, layoutToText, type AttachmentLike } from './ocr/attachment-text.ts';
 export * from './data-sync.ts';
 export { anthropicClient, hasCredentials, mapModelInUrl, modelMap, providerInfo, providerName, ProviderConfigError, vertexBaseURL, type LlmProviderName, type ProviderInfo } from './llm/vertex.ts';
+export { DEFAULT_ROUTES, HAIKU, SONNET, RoutingConfigError, TASKS, TRIGGERS, allRoutes, escalationModel, primaryModel, routeFor, type Route, type Task, type Trigger } from './llm/routing.ts';

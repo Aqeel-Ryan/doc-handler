@@ -187,6 +187,13 @@ Native mode, the file export and the generic REST push need nothing from you. Fo
 6. **Forwarding to a unique address:** pick an inbound mail service and a domain (for example a subdomain such as `in.yourdomain`), set its MX records, and route every message to `POST <api>/webhooks/inbound-email` as `{ "recipient": "...", "raw_base64": "..." }` with the header `x-inbound-secret`. Set `INBOUND_MAIL_DOMAIN` and `INBOUND_WEBHOOK_SECRET` (24+ characters) on the API. Until then the Get started page says forwarding is not ready.
 7. **Schedule the trial erasure:** a Cloud Run job running `pnpm trials:erase --execute` with `DATABASE_OWNER_URL`, the object store and the notice mail settings, once an hour. Nothing erases a trial until it runs.
 
+## F14. Model routing (D-54)
+
+1. **Apply migration 0092** (adds `extracted_field.read_model`, `escalated_because`, `llm_usage.batch`; additive): `pnpm db:migrate` on every database you care about.
+2. **Check the price defaults against Anthropic's pricing page** (they were given to me in the brief, not read by me): Haiku 5.5 0.10/0.50 up to 100k prompt tokens, 0.50/2.50 above; Sonnet 5.5 2/10; Batch 50% off. Change them per environment with `LLM_PRICES` and `LLM_BATCH_DISCOUNT`, no code change.
+3. **Calibrate the triggers on real scans.** Every threshold and trigger rule (what counts as a low-confidence field, `NOISY_ABOVE` as an escalation signal) is **uncalibrated: synthetic**. After the real scans of F are measured, run `pnpm eval:routing` (see [[docs/EVAL_REPORT]]) on them and set `LLM_ROUTING` to what the numbers support.
+4. **Live Sonnet escalation needs `LLM_MODE=live` and an `ANTHROPIC_API_KEY`**, and real scans only after the data-residency decision (D-08).
+
 ## G. Exchange Online (a customer's Microsoft 365 administrator)
 
 *Unblocks: shared mailboxes for a pilot, limited to the mailboxes you name.* Steps in [[docs/guides/MICROSOFT-SETUP]] section 4b. Have the administrator confirm them against Microsoft's current documentation.

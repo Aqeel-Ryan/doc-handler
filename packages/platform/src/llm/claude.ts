@@ -156,7 +156,6 @@ ${renderLayoutForModel(firstPage)}`,
     const send = () => this.client.beta.messages.create({
       model: req.model, max_tokens: req.maxTokens ?? 16000, system: req.system, messages,
       output_config: { effort: req.effort, format: { type: 'json_schema', schema: req.schema } },
-      ...(SUPPORTS_FALLBACKS.has(req.model) ? { betas: ['server-side-fallback-2026-06-01'], fallbacks: [{ model: 'claude-opus-4-8' }] } : {}),
     });
     for (let attempt = 0; attempt < 2; attempt++) {
       const res = await send();
@@ -196,9 +195,7 @@ ${renderLayoutForModel(firstPage)}`,
         system: constrained ? SYSTEM : `${SYSTEM}\n\nReturn only a JSON object (no code fence) matching this JSON Schema:\n${key}`,
         messages,
         output_config: constrained ? { effort, format: { type: 'json_schema', schema } } : { effort },
-        // Server-side refusal fallback (array form). A fallback run is recorded via res.model in the extraction row.
-        // Haiku rejects the parameter (400); a Haiku refusal comes back as status 'refused'.
-        ...(SUPPORTS_FALLBACKS.has(model) ? { betas: ['server-side-fallback-2026-06-01'], fallbacks: [{ model: 'claude-opus-4-8' }] } : {}),
+        // No server-side refusal fallback: it routed to Opus, and there is no Opus in the live pipeline (docs/guides/model-routing.md). A refusal comes back as status 'refused' and goes to a person.
       });
     } catch (err) {
       // Large doc types (final B/L) exceed the structured-output grammar limits. Fall back once per schema.
@@ -214,4 +211,3 @@ ${renderLayoutForModel(firstPage)}`,
 const stripFence = (t: string) => t.trim().replace(/^```(?:json)?\s*|\s*```$/g, '');
 const TOO_LARGE_TO_CONSTRAIN = new Set<string>();
 
-const SUPPORTS_FALLBACKS = new Set(['claude-fable-5-1', 'claude-opus-5-5', 'claude-opus-5', 'claude-sonnet-5-5']);

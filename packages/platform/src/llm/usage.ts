@@ -4,8 +4,7 @@ import fs from 'node:fs';
 /**
  * Usage logging, enforced INSIDE the LLM port. Every client that talks to a model is built by anthropicClient (vertex.ts), and its fetch is wrapped here: a request to a model is REFUSED
  * unless a usage sink is installed, and every answer is recorded (model, task, tokens, tenant, cost) before the caller sees it. So no model call can happen without a usage record.
- * The tenant and the task come from the context (runWithUsage / tracked). Cost is computed only from prices the owner supplies in LLM_PRICES (JSON, per million tokens:
- * {"claude-haiku-5-5":{"in":1,"out":5,"currency":"USD"}}); without a price the cost is null, never invented.
+ * The tenant and the task come from the context (runWithUsage / tracked). Cost comes from DEFAULT_PRICES (Anthropic's page, 19-21 Nov 2026) or the LLM_PRICES override; a model with no price has cost null, never invented.
  * apps/api/test/llm-usage.unit.test.ts fails if any code outside this folder reaches the SDK.
  */
 export interface UsageEntry { at: Date; tenantId: string | null; task: string; model: string; inputTokens: number; outputTokens: number; cost: number | null; currency: string | null; status: number }
@@ -23,12 +22,34 @@ export const runWithUsage = <T>(ctx: Ctx, fn: () => T): T => als.run({ ...als.ge
 /** Names the task of the model call(s) inside `fn` (classify, structure, vision, ...). */
 export const tracked = <T>(task: string, fn: () => Promise<T>): Promise<T> => als.run({ ...als.getStore(), task }, fn);
 
-export function costOf(model: string, input: number, output: number, env: NodeJS.ProcessEnv = process.env): { cost: number | null; currency: string | null } {
-  try {
-    const p = (JSON.parse(env.LLM_PRICES ?? '{}') as Record<string, { in: number; out: number; currency?: string }>)[model];
-    if (!p || !Number.isFinite(p.in) || !Number.isFinite(p.out)) return { cost: null, currency: null };
-    return { cost: Math.round(((input * p.in + output * p.out) / 1_000_000) * 1e6) / 1e6, currency: p.currency ?? null };
-  } catch { return { cost: null, currency: null }; }
+/**
+ * Prices, USD per million tokens, from Anthropic's pricing page as read on 19 to 21 Nov 2026 (VERIFIED against that page by the owner's brief; re-check before relying on them).
+ * Haiku 5.5 is tiered by the size of the PROMPT of one request: up to 100,000 tokens one price, above it the long price.
+ * The Batch API is 50% off both directions (LLM_BATCH_DISCOUNT, default 0.5). LLM_PRICES (JSON) replaces the entry of any model it names, so a
+ * price change or a different currency needs no code change: {"claude-haiku-5-5":{"in":0.1,"out":0.5,"longIn":0.5,"longOut":2.5,"longAbove":100000,"currency":"USD"}}.
+ */
+export interface Price { in: number; out: number; currency?: string; longIn?: number; longOut?: number; longAbove?: number }
+export const DEFAULT_PRICES: Readonly<Record<string, Price>> = {
+  'claude-haiku-5-5': { in: 0.10, out: 0.50, longIn: 0.50, longOut: 2.50, longAbove: 100_000, currency: 'USD' },
+  'claude-sonnet-5-5': { in: 2, out: 10, currency: 'USD' },
+};
+export const BATCH_DISCOUNT_DEFAULT = 0.5;
+
+export function priceFor(model: string, env: NodeJS.ProcessEnv = process.env): Price | null {
+  let over: Record<string, Price> = {};
+  try { over = JSON.parse(env.LLM_PRICES || '{}') as Record<string, Price>; } catch { return null; } // a broken override is not silently replaced by the defaults
+  const p = over[model] ?? DEFAULT_PRICES[model];
+  return p && Number.isFinite(p.in) && Number.isFinite(p.out) ? p : null;
+}
+
+export function costOf(model: string, input: number, output: number, env: NodeJS.ProcessEnv = process.env, opts: { batch?: boolean } = {}): { cost: number | null; currency: string | null } {
+  const p = priceFor(model, env);
+  if (!p) return { cost: null, currency: null };
+  const long = p.longAbove !== undefined && input > p.longAbove && Number.isFinite(p.longIn) && Number.isFinite(p.longOut);
+  const [pin, pout] = long ? [p.longIn!, p.longOut!] : [p.in, p.out];
+  const d = opts.batch ? Number(env.LLM_BATCH_DISCOUNT ?? BATCH_DISCOUNT_DEFAULT) : 0;
+  const k = Number.isFinite(d) && d >= 0 && d < 1 ? 1 - d : 1;
+  return { cost: Math.round(((input * pin + output * pout) / 1_000_000) * k * 1e6) / 1e6, currency: p.currency ?? null };
 }
 
 /** The default sink for a run with no database (evals, scripts): a line in MARSA_USAGE_LOG, else nothing is kept but the call is still allowed. */

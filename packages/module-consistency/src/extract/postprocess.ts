@@ -21,6 +21,9 @@ export interface FieldCandidate {
   bbox: BBox | null;
   blockIds: string[];
   critical: boolean;
+  /** Set when a stronger model confirmed this value (model routing): the model, and the triggers that asked for it. Stored per field. */
+  readModel?: string;
+  escalatedBecause?: string[];
 }
 
 const MODEL_CONFIDENCE = { certain: 0.99, likely: 0.85, unsure: 0.5 } as const;

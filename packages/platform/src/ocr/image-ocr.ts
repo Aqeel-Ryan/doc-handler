@@ -90,13 +90,15 @@ export class ImageOcr implements OcrProvider {
     timings.cleanupMs += performance.now() - t0;
     const pages: LayoutDoc['pages'] = [];
     let seq = 0;
+    const noisyPages: number[] = [];
     for (let i = 0; i < images.length; i++) {
       const rec = await this.read(images[i]!, opts.languages, timings);
+      if (rec.preprocess.steps?.includes('denoise')) noisyPages.push(i + 1);
       const blocks = toBlocks(rec, i + 1, () => `b${++seq}`);
       pages.push({ page: i + 1, width: rec.preprocess.oriented.width, height: rec.preprocess.oriented.height, blocks });
     }
     const chars = pages.reduce((n, p) => n + p.blocks.reduce((m, b) => m + b.text.length, 0), 0);
-    return { source: 'ocr', provider: this.id, pageCount: pages.length, pages, needsOcr: chars < 20 * Math.max(1, pages.length), timings };
+    return { source: 'ocr', provider: this.id, pageCount: pages.length, pages, needsOcr: chars < 20 * Math.max(1, pages.length), timings, ...(noisyPages.length ? { noisyPages } : {}) };
   }
 
   private async read(image: Uint8Array, languages: Array<'en' | 'ar'>, timings: NonNullable<LayoutDoc['timings']>): Promise<Recording> {

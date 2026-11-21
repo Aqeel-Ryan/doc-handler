@@ -1,5 +1,6 @@
 import { tracked } from './usage.ts';
 import Anthropic from '@anthropic-ai/sdk';
+import { primaryModel } from './routing.ts';
 import { anthropicClient, hasCredentials } from './vertex.ts';
 
 /**
@@ -61,7 +62,7 @@ export class ClaudeJsonReader implements JsonReaderPort {
 export function jsonReaderFromEnv(env: NodeJS.ProcessEnv = process.env): JsonReaderPort | null {
   const mode = env.LLM_MODE ?? 'cassette';
   if (mode === 'cassette' || !hasCredentials(env)) return null;
-  return new ClaudeJsonReader({ model: env.LLM_SALES_MODEL ?? env.LLM_CLASSIFY_MODEL ?? 'claude-haiku-5-5' });
+  return new ClaudeJsonReader({ model: env.LLM_SALES_MODEL ?? primaryModel('classify', env) });
 }
 
 /**
@@ -71,5 +72,5 @@ export function jsonReaderFromEnv(env: NodeJS.ProcessEnv = process.env): JsonRea
 export function quoteReaderFromEnv(env: NodeJS.ProcessEnv = process.env): JsonReaderPort | null {
   const mode = env.LLM_MODE ?? 'cassette';
   if (mode === 'cassette' || !hasCredentials(env)) return null;
-  return new ClaudeJsonReader({ model: env.LLM_QUOTE_MODEL ?? 'claude-sonnet-5-5' });
+  return new ClaudeJsonReader({ model: primaryModel('partner-quote', env) });
 }

@@ -5,7 +5,7 @@ import { dbEntitlements, type LlmProvider, type OcrProvider, type ReferenceData,
 import type { Deps, Job, JobQueue } from './deps.ts';
 import {
   CassetteLlmProvider, CassetteVisionReader, ClaudeLlmProvider, ClaudeVisionReader, ImageOcr, loadReferenceData, PdfTextLayerOcr,
-  RoutingOcr, objectStoreFromEnv, scannerFromEnv, type LlmMode, type OcrMode,
+  RoutingOcr, primaryModel, objectStoreFromEnv, scannerFromEnv, type LlmMode, type OcrMode,
 } from '@marsa/platform';
 import { loadRules } from './reconcile/rules-loader.ts';
 import { processDocumentVersion } from './extract/run.ts';
@@ -30,9 +30,9 @@ export const ocrEngines = (): Record<string, string> => ({
 /** Model per operation (D-32: Haiku 5.5 for v1 extraction). Live calls and cassette keys both use these. */
 export function llmModels() {
   return {
-    extract: process.env.LLM_EXTRACT_MODEL ?? 'claude-haiku-5-5',
-    classify: process.env.LLM_CLASSIFY_MODEL ?? 'claude-haiku-5-5',
-    vision: process.env.LLM_VISION_MODEL ?? 'claude-haiku-5-5',
+    extract: primaryModel('structure-digital'),
+    classify: primaryModel('classify'),
+    vision: primaryModel('vision-read'),
   };
 }
 

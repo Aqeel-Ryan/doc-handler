@@ -20,7 +20,7 @@ describe('the wrapped fetch', () => {
     const f = usageFetch(ok(), {} as never);
     const r = await runWithUsage({ tenantId: 'tenant-1' }, () => tracked('classify', () => f('https://api.anthropic.com/v1/messages', { method: 'POST', body: JSON.stringify({ model: 'claude-haiku-5-5' }) })));
     expect(r.status).toBe(200);
-    expect(got).toEqual([expect.objectContaining({ tenantId: 'tenant-1', task: 'classify', model: 'claude-haiku-5-5', inputTokens: 120, outputTokens: 30, cost: null, currency: null, status: 200 })]);
+    expect(got).toEqual([expect.objectContaining({ tenantId: 'tenant-1', task: 'classify', model: 'claude-haiku-5-5', inputTokens: 120, outputTokens: 30, cost: 0.000027, currency: 'USD', status: 200 })]);
   });
   it('a call outside any context is still recorded (no tenant, task "unnamed"); the model the answer names wins over the one asked for', async () => {
     const got: UsageEntry[] = []; setUsageSink((e) => { got.push(e); });
@@ -34,7 +34,7 @@ describe('the wrapped fetch', () => {
     expect((await usageFetch(ok(), {} as never)('https://example.com/health')).status).toBe(200);
   });
   it('cost comes only from prices you supply; without one it is null, never invented', () => {
-    expect(costOf('claude-haiku-5-5', 1_000_000, 1_000_000, {} as never)).toEqual({ cost: null, currency: null });
+    expect(costOf('some-unpriced-model', 1_000_000, 1_000_000, {} as never)).toEqual({ cost: null, currency: null });
     expect(costOf('claude-haiku-5-5', 2_000_000, 500_000, { LLM_PRICES: '{"claude-haiku-5-5":{"in":1,"out":5,"currency":"USD"}}' } as never)).toEqual({ cost: 4.5, currency: 'USD' });
     expect(costOf('other', 10, 10, { LLM_PRICES: '{"claude-haiku-5-5":{"in":1,"out":5}}' } as never)).toEqual({ cost: null, currency: null });
     expect(costOf('x', 1, 1, { LLM_PRICES: 'not json' } as never)).toEqual({ cost: null, currency: null });

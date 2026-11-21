@@ -30,6 +30,8 @@ export interface LayoutDoc {
   needsOcr: boolean;
   /** Milliseconds spent on image cleanup (rasterise + preprocess) and on the OCR engine. Image OCR only. */
   timings?: { cleanupMs: number; ocrMs: number };
+  /** Pages that measured noisy (above NOISY_ABOVE) and were smoothed; a routing trigger for a stronger second read. Image OCR only. */
+  noisyPages?: number[];
 }
 
 export interface OcrProvider {

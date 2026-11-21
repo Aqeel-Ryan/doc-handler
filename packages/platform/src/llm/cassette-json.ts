@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { hasCredentials } from './vertex.ts';
+import { primaryModel } from './routing.ts';
 import { ClaudeJsonReader, type JsonReaderPort, type JsonTask } from './claude-json.ts';
 
 /**
@@ -66,7 +67,7 @@ export const SORTER_CASSETTE_DIR = path.resolve(path.dirname(new URL(import.meta
  */
 export function sorterReaderFromEnv(env: NodeJS.ProcessEnv = process.env, dir = SORTER_CASSETTE_DIR): CassetteJsonReader | JsonReaderPort | null {
   const mode = (env.LLM_MODE ?? 'cassette') as string;
-  const model = env.LLM_SORT_MODEL ?? env.LLM_CLASSIFY_MODEL ?? 'claude-haiku-5-5';
+  const model = primaryModel('mail-sort', env);
   if (mode === 'cassette') return new CassetteJsonReader(null, dir, 'cassette', model);
   if (!hasCredentials(env)) return null;
   const live = new ClaudeJsonReader({ model });
@@ -78,7 +79,7 @@ export const ALEX_CASSETTE_DIR = path.resolve(path.dirname(new URL(import.meta.u
 /** The reader Alex uses to pick one of its fixed tools. Same modes as the sorter's; model: LLM_ALEX_MODEL, else LLM_CLASSIFY_MODEL, else Haiku. Without a recording or a key it gives null and the rules choose. */
 export function alexReaderFromEnv(env: NodeJS.ProcessEnv = process.env, dir = ALEX_CASSETTE_DIR): CassetteJsonReader | JsonReaderPort | null {
   const mode = (env.LLM_MODE ?? 'cassette') as string;
-  const model = env.LLM_ALEX_MODEL ?? env.LLM_CLASSIFY_MODEL ?? 'claude-haiku-5-5';
+  const model = primaryModel('alex-tool-choice', env);
   if (mode === 'cassette') return new CassetteJsonReader(null, dir, 'cassette', model);
   if (!hasCredentials(env)) return null;
   const live = new ClaudeJsonReader({ model });
@@ -90,7 +91,7 @@ export const STATUS_CASSETTE_DIR = path.resolve(path.dirname(new URL(import.meta
 /** The reader for carrier status mails (the model step after the rules). Same modes as the sorter's; model: LLM_STATUS_MODEL, else LLM_CLASSIFY_MODEL, else Haiku. */
 export function statusReaderFromEnv(env: NodeJS.ProcessEnv = process.env, dir = STATUS_CASSETTE_DIR): CassetteJsonReader | JsonReaderPort | null {
   const mode = (env.LLM_MODE ?? 'cassette') as string;
-  const model = env.LLM_STATUS_MODEL ?? env.LLM_CLASSIFY_MODEL ?? 'claude-haiku-5-5';
+  const model = primaryModel('status-mail', env);
   if (mode === 'cassette') return new CassetteJsonReader(null, dir, 'cassette', model);
   if (!hasCredentials(env)) return null;
   const live = new ClaudeJsonReader({ model });

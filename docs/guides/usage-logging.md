@@ -3,7 +3,7 @@ type: guide
 status: current
 summary: "Every model call is recorded (company, task, model, tokens, cost) by the LLM port itself: a call with no usage sink installed is refused, and a test fails if any code reaches the SDK outside the port."
 known-issues:
-  - "Cost is computed only from prices you supply in LLM_PRICES (JSON per million tokens); without one it is null. No price is built in."
+  - "Cost uses the built-in Haiku 5.5 and Sonnet 5.5 prices (docs/guides/model-routing.md, D-54) or the LLM_PRICES override; a model with no price has cost null."
   - "A call made with no company in context (an eval, a script, the local Telegram poller) is recorded in MARSA_USAGE_LOG, not in llm_usage."
   - "Task names are the operation names the port already uses (classify, structure <type>, vision <type>, generate <purpose>, the JSON task names). Per-company cost on the operator dashboard is not built yet."
 ---

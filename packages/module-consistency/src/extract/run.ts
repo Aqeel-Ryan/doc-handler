@@ -7,7 +7,8 @@ import type { Deps } from '../deps.ts';
 import { snippetFor } from './evidence.ts';
 import { classifyDocument, classifyHeuristic, type ClassificationReport } from './classify.ts';
 import { gate, otherDetails, postprocess, postprocessWith, type FieldCandidate } from './postprocess.ts';
-import { secondRead, secondReadable, secondReadModel } from './second-read.ts';
+import { secondRead } from './second-read.ts';
+import { planEscalation } from './escalate.ts';
 import { EXTRACTION_SCHEMA_VERSION_V2, v2Spec, v2StructureSpec } from '../extract-v2/spec.ts';
 import { applyToShipment, type AppliedField } from './apply.ts';
 import { documentVerifiers, fieldVerifiers } from '../verify/tier-a.ts';
@@ -161,14 +162,16 @@ async function runPipeline(deps: Deps, tenantId: string, documentVersionId: stri
   const useV2 = !!deps.llm.structureV2 && (V2_ONLY.has(dt) || await withTenant(deps.db, tenantId, async (tx) => !!(await tx.query(`SELECT extraction_v2 FROM company_setting`)).rows[0]?.extraction_v2));
   const schemaVersion = useV2 ? EXTRACTION_SCHEMA_VERSION_V2 : EXTRACTION_SCHEMA_VERSION;
   const cached = await withTenant(deps.db, tenantId, async (tx) => (await tx.query(
-    `SELECT id, raw_output FROM extraction WHERE content_sha256 = $1 AND doc_type = $2 AND schema_version = $3 AND status = 'succeeded'`,
+    `SELECT id, raw_output, model FROM extraction WHERE content_sha256 = $1 AND doc_type = $2 AND schema_version = $3 AND status = 'succeeded'`,
     [loaded.content_sha256, dt, schemaVersion])).rows[0]);
 
   let extractionId: string;
+  let firstReadModel: string | null = null;
   let output: LlmStructuredOutput;
   clock.extractCached = !!cached;
   if (cached) {
     extractionId = cached.id;
+    firstReadModel = cached.model ?? null;
     output = cached.raw_output;
   } else {
     let r;
@@ -204,15 +207,18 @@ async function runPipeline(deps: Deps, tenantId: string, documentVersionId: stri
       return;
     }
     output = r.output;
+    firstReadModel = r.meta.model ?? null;
   }
 
   let candidates = useV2 ? postprocessWith(v2Spec(dt), layout, output) : postprocess(dt, layout, output);
-  // Second read of held critical fields by a stronger model, when switched on (D-43). Accepts only agreement.
-  const srModel = secondReadModel();
+  // A scan is cross-checked against the page image first, so a disagreement can be a routing trigger.
+  const dual = layout.source === 'ocr' ? await clock.time('vision_s', () => dualRead(deps, bytes, loaded.mime_type, dt, candidates)) : null;
+  // Model routing: only the fields with a trigger go to the task's escalation model (Sonnet by default for scans); accepted only on agreement (D-43). Its model is logged per field.
+  const plan = planEscalation(dt, layout, candidates);
   let second: Awaited<ReturnType<typeof secondRead>> | null = null;
-  if (srModel && candidates.some(secondReadable)) {
+  if (plan) {
     try {
-      second = await secondRead(deps.llm, srModel, layout, dt, candidates);
+      second = await secondRead(deps.llm, plan.model, layout, dt, candidates, (c) => plan.paths.has(c.path), plan.paths);
       candidates = second.candidates;
     } catch (err) {
       if (!(err instanceof CassetteMissing)) throw err;
@@ -220,10 +226,9 @@ async function runPipeline(deps: Deps, tenantId: string, documentVersionId: stri
   }
   // Everything else printed on the document, for people to read: never a field, never reconciled.
   const other = otherDetails(layout, output, candidates);
-  const dual = layout.source === 'ocr' ? await clock.time('vision_s', () => dualRead(deps, bytes, loaded.mime_type, dt, candidates)) : null;
 
   await withTenant(deps.db, tenantId, async (tx) => {
-    const fieldIds = await persistFields(tx, documentVersionId, extractionId, candidates, layout);
+    const fieldIds = await persistFields(tx, documentVersionId, extractionId, candidates, layout, firstReadModel);
     if (second?.asked) {
       await audit(tx, { actor: 'system:extract', action: 'document.second_read', entity: 'document', entityId: loaded.doc_id,
         data: { asked: second.asked, accepted: second.accepted, ...second.usage } });
@@ -327,7 +332,7 @@ async function openTask(tx: Tx, documentId: string, kind: string, reason: Record
 }
 
 /** Inserts model-sourced rows; a path already corrected by a human keeps the human value. */
-async function persistFields(tx: Tx, versionId: string, extractionId: string, cands: FieldCandidate[], layout: LayoutDoc): Promise<Map<string, string>> {
+async function persistFields(tx: Tx, versionId: string, extractionId: string, cands: FieldCandidate[], layout: LayoutDoc, firstReadModel: string | null): Promise<Map<string, string>> {
   const ids = new Map<string, string>();
   const human = new Set((await tx.query<{ path: string }>(
     `SELECT path FROM extracted_field WHERE document_version_id = $1 AND superseded_at IS NULL AND source = 'human'`, [versionId])).rows.map((r) => r.path));
@@ -336,10 +341,10 @@ async function persistFields(tx: Tx, versionId: string, extractionId: string, ca
     if (human.has(c.path)) continue;
     const r = await tx.query<{ id: string }>(
       `INSERT INTO extracted_field (tenant_id, document_version_id, extraction_id, path, value_raw, value_norm, value_type,
-         confidence, confidence_reasons, page, bbox, block_ids, source, is_critical, snippet)
-       VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'llm', $12, $13) RETURNING id`,
+         confidence, confidence_reasons, page, bbox, block_ids, source, is_critical, snippet, read_model, escalated_because)
+       VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'llm', $12, $13, $14, $15) RETURNING id`,
       [versionId, extractionId, c.path, c.raw, c.norm ? JSON.stringify(c.norm) : null, c.type, c.confidence,
-        JSON.stringify(c.reasons), c.page, c.bbox ? JSON.stringify(c.bbox) : null, c.blockIds, c.critical, snippetFor(layout, c.blockIds)]);
+        JSON.stringify(c.reasons), c.page, c.bbox ? JSON.stringify(c.bbox) : null, c.blockIds, c.critical, snippetFor(layout, c.blockIds), c.readModel ?? firstReadModel, c.escalatedBecause ?? []]);
     ids.set(c.path, r.rows[0]!.id);
   }
   return ids;
