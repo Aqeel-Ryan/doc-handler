@@ -5,7 +5,7 @@ summary: "Phase 9 billing and metering: what one request is (and the edge cases:
 known-issues:
   - "No plan with a price exists until the owner enters one (docs/END-CHECKLIST.md F13): the usage page and a manual invoice say 'price not on file'. Only the technical trial and the internal plan come with the system."
   - "No payment provider is built. PAYMENT_PROVIDER=manual (the default) is the only value that works; a person issues an invoice and records the payment."
-  - "The operator manages plans, trials and invoices through the /operator API (tested); there is no operator screen for plans yet."
+  - "The operator manages plans, limits, trials (extend, end now) and manual invoices on /operator/plans and each company's page (English only), over the tested /operator API."
   - "The trial's end, its erasure and its extension are in docs/guides/trials.md."
 ---
 # Billing and metering (Phase 9)

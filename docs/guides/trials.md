@@ -5,7 +5,7 @@ summary: "The trial: 3 days from email confirmation, 25 requests, no card, one u
 known-issues:
   - "The numbers 3 days and 25 requests are yours; the single user and mailbox are my assumption (END-CHECKLIST F13). The 7-day grace is configurable (TRIAL_ERASE_GRACE_HOURS)."
   - "Erasure does nothing until you set TRIAL_ERASE_ENABLED=on and give the worker DATABASE_OWNER_URL from a secret (END-CHECKLIST F13). The warning emails need a mailer (NOTICE_MAIL_URL) and are sent whether or not erasure is on."
-  - "The operator extends or ends a trial from the operator screen or the API."
+  - "The operator extends or ends a trial from the company page in the operator console (or the API)."
 ---
 # The trial
 

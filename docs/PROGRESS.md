@@ -94,7 +94,7 @@ Status is **done** (built and tested), **partial** (built, with a stated gap) or
 - **Onboarding** ([[docs/guides/onboarding]]): a unique inbound address, a secret-protected endpoint, a first shipment made for a first forwarded document, and a guided /start page.
 - **Public tools** ([[docs/guides/public-tools]]): Incoterms 2020, demurrage and detention, ROI with a shareable link, consignment note template; no sign-in, nothing calls the API.
 - **Demo company and scenario player** ([[docs/guides/demo]]): ten scenarios through the real pipeline, fictional data, banner.
-- **Not built:** a payment provider (card or debit); an operator screen for plans (the API is tested); the inbound mail provider and domain for forwarding; scheduling of the trial erasure; a "missing VGM" alert (no such rule exists); the export declaration inside the demo scenario.
+- **Not built:** a payment provider (card or debit); the inbound mail provider and domain for forwarding; scheduling of the trial erasure; a "missing VGM" alert (no such rule exists); the export declaration inside the demo scenario.
 
 ## Before Phase 9 (21 Nov 2026; migrations 0084, 0085)
 

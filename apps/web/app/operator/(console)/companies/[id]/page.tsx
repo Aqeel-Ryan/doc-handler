@@ -4,6 +4,7 @@ import { fmtDay, fmtInZone } from '@/lib/format';
 import { BackLink } from '@/components/layout/BackLink';
 import { ReasonAction } from '@/components/features/operator/OperatorParts';
 import { Card, StatusPill } from '@/components/ui';
+import { CompanyBilling, type Invoice, type Usage } from '@/components/features/operator/OperatorBilling';
 
 interface Detail {
   company: { tenant_id: string; name: string | null; status: 'active' | 'suspended' | 'closed' | 'purged'; status_reason: string | null; status_by: string | null; status_at: string | null; purge_after: string | null; purged_at: string | null; created_at: string };
@@ -18,6 +19,7 @@ export default async function OperatorCompany({ params }: { params: Promise<{ id
   let d: Detail;
   try { d = await operatorApi<Detail>(`/companies/${id}`); } catch (e) { if ((e as { status?: number }).status === 404) notFound(); throw e; }
   const c = d.company;
+  const billing = c.status === 'purged' ? null : await Promise.all([operatorApi<Usage>(`/companies/${id}/usage`), operatorApi<Array<{ code: string; name: string; active: boolean }>>('/plans'), operatorApi<Invoice[]>(`/companies/${id}/invoices`)]);
   const base = `/operator/companies/${id}`;
   return (
     <>
@@ -38,6 +40,7 @@ export default async function OperatorCompany({ params }: { params: Promise<{ id
             {(c.status === 'suspended' || c.status === 'closed') && <ReasonAction label="Reopen" path={`${base}/reopen`} help="Restores access. People the closure deactivated come back; people who left stay left." />}
           </div>
         </Card>
+        {billing && <Card className="card-pad"><h2 className="card-title">Plan, usage and invoices</h2><CompanyBilling id={id} usage={billing[0]} plans={billing[1]} invoices={billing[2]} /></Card>}
         {c.status !== 'purged' && (
           <Card>
             <div className="card-pad" style={{ paddingBlockEnd: 0 }}><h2 className="card-title">People</h2></div>

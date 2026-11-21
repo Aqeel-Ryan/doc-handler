@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { createUser } from '@marsa/access';
+import { createOperator, createUser } from '@marsa/access';
 import { createPool, withTenant } from '@marsa/db';
 import { seedReferenceTables, seedTenant } from '../tools/scripts/seed.ts';
 
@@ -114,6 +114,7 @@ async function main() {
   const demoId = await dtx((t) => createUser(t, { email: 'demo.owner@e2e.test', displayName: 'Demo Owner (fictional)', role: 'owner', password: PASSWORD, verified: true }, 'e2e'));
   await dtx((t) => t.query(`UPDATE app_user SET verification_required = false WHERE id = $1`, [demoId]));
   const demo = { id: demoId, email: 'demo.owner@e2e.test', name: 'Demo Owner (fictional)' };
+  await createOperator(db, 'operator@e2e.test', 'E2E Operator', 'operator password 123');
   fs.writeFileSync(path.join(root, 'e2e/.state.json'), JSON.stringify({ password: PASSWORD, tenantId, teamId, users: { owner, kim, lee, sam, demo }, ships, sx, qj, inv, items, subjects: SUBJECTS }, null, 2));
   await db.end();
   console.log('e2e seeded');

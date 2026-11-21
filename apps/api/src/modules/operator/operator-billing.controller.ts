@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { withoutTenant, withTenant } from '@marsa/db';
 import { MODULES } from '@marsa/kernel';
 import type { Deps } from '@marsa/module-consistency';
-import { assignPlan, draftBillingInvoice, extendTrial, listBillingInvoices, savePlan, setBillingInvoiceStatus, usageSummary, type PlanInput } from '@marsa/module-workflow';
+import { assignPlan, draftBillingInvoice, endTrial, extendTrial, listBillingInvoices, savePlan, setBillingInvoiceStatus, usageSummary, type PlanInput } from '@marsa/module-workflow';
 import { DEPS } from '../../common/auth.guard.ts';
 import { messagesOnly, parse, workflowHttpError } from '../../common/http.ts';
 import { Platform } from '../../common/module.guard.ts';
@@ -73,6 +73,14 @@ export class OperatorBillingController {
     const op = await requireOperator(this.deps, req, true);
     const b = parse(z.object({ add_days: z.number().int().min(0).max(60).optional(), add_requests: z.number().int().min(0).max(1000).optional(), reason: z.string().max(500) }).strict(), body, messagesOnly);
     try { const r = await withTenant(this.deps.db, id, (tx) => extendTrial(tx, `operator:${op.operatorId}`, { addDays: b.add_days, addRequests: b.add_requests, reason: b.reason, now: this.deps.now() })); return { ends_at: r.endsAt, request_limit: r.requestLimit }; } catch (e) { return workflowHttpError(e); }
+  }
+
+  @Post('companies/:id/trial/end')
+  @HttpCode(200)
+  async end(@Req() req: Rq, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    const op = await requireOperator(this.deps, req, true);
+    const b = parse(z.object({ reason: z.string().max(500) }).strict(), body, messagesOnly);
+    try { await withTenant(this.deps.db, id, (tx) => endTrial(tx, `operator:${op.operatorId}`, b.reason, this.deps.now())); return { ok: true }; } catch (e) { return workflowHttpError(e); }
   }
 
   @Get('companies/:id/invoices')

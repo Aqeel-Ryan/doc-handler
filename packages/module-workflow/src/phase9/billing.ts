@@ -238,6 +238,16 @@ export async function extendTrial(tx: Tx, actor: string, o: { addDays?: number; 
   return { endsAt: days ? ends : (p.trial_ends_at ?? ends), requestLimit: limit };
 }
 
+/** The operator ends a trial now (with a reason): new requests are held from this moment, and the erasure clock (the grace period) starts. */
+export async function endTrial(tx: Tx, actor: string, reason: string, now: Date = new Date()): Promise<void> {
+  if (reason.trim().length < 3) throw new WorkflowError('invalid', 'Give a reason (a few words). It is written to the audit trail.');
+  const p = await tenantPlan(tx);
+  if (!p || p.kind !== 'trial') throw new WorkflowError('conflict', 'This company is not on a trial.');
+  await tx.query(`UPDATE tenant_plan SET trial_started_at = COALESCE(trial_started_at, $1), trial_ends_at = $1, changed_by = $2, changed_at = $1 WHERE tenant_id = app_current_tenant()`, [now, actor]);
+  await syncEntitlements(tx, now);
+  await audit(tx, { actor, action: 'billing.trial_ended', entity: 'tenant_plan', entityId: p.code, data: { reason: reason.trim() } });
+}
+
 // ── manual invoices (no payment provider needed) ──
 export interface BillingInvoiceLine { description: string; quantity: number; unit_price: number | null; amount: number | null }
 /** A DRAFT invoice for the billing period that ended, from plan rows only: where a price is not on file the line says so and has no amount. One per period. */

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createOperator, registerCompany } from '@marsa/access';
 import { withTenant, type Db } from '@marsa/db';
-import { assertWithinLimit, assignPlan, countRequest, draftBillingInvoice, exclusionReason, extendTrial, listBillingInvoices, manualProvider, paymentProviderFromEnv, periodOf, savePlan, setBillingInvoiceStatus, startTrial, usageSummary } from '@marsa/module-workflow';
+import { assertWithinLimit, assignPlan, countRequest, draftBillingInvoice, endTrial, exclusionReason, extendTrial, listBillingInvoices, manualProvider, paymentProviderFromEnv, periodOf, savePlan, setBillingInvoiceStatus, startTrial, usageSummary } from '@marsa/module-workflow';
 import { Client, newTenant, newUser, setupDb, startApi, testDeps } from './helpers.ts';
 
 /**
@@ -194,6 +194,16 @@ describe('the trial: 3 days from email confirmation, 25 requests, one user, no c
     expect(r.endsAt.toISOString()).toBe('2026-11-25T11:00:00.000Z');
     expect((await meter(t, {}, new Date('2026-11-23T12:00:00Z'))).process).toBe(true);
     expect(await acting(t, async (tx) => (await tx.query(`SELECT data FROM audit_entry WHERE action = 'billing.trial_extended'`)).rows[0].data)).toMatchObject({ add_days: 2, add_requests: 10, reason: 'asked for a demo to the board' });
+  });
+  it('the operator can end a trial now: requests are held from that moment, and a reason is needed', async () => {
+    const reg = await registerCompany(db, { companyName: 'End Me', country: 'QA', ownerName: 'E', email: `end.${run}@trial.test`, password: 'a-long-password-1' });
+    await acting(reg.tenantId, (tx) => startTrial(tx, NOW));
+    expect((await meter(reg.tenantId, {}, NOW)).process).toBe(true);
+    await expect(acting(reg.tenantId, (tx) => endTrial(tx, 'operator:x', '', NOW))).rejects.toMatchObject({ message: expect.stringMatching(/Give a reason/) });
+    await acting(reg.tenantId, (tx) => endTrial(tx, 'operator:x', 'asked to stop', new Date(NOW.getTime() + 3600_000)));
+    expect(await meter(reg.tenantId, {}, new Date(NOW.getTime() + 7200_000))).toMatchObject({ process: false, reason: 'trial_ended' });
+    expect((await acting(reg.tenantId, (tx) => usageSummary(tx, new Date(NOW.getTime() + 7200_000)))).trial).toMatchObject({ ended: true });
+    await expect(acting(await newTenant(db, 'NotATrial'), (tx) => endTrial(tx, 'operator:x', 'because', NOW))).rejects.toMatchObject({ message: 'This company is not on a trial.' });
   });
   it('a company that is not on a trial cannot be extended', async () => {
     const x = await newTenant(db, 'NotTrial');
