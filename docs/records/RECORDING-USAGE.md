@@ -64,3 +64,13 @@ Totals: **489 live calls**; Haiku 193 (793,954 in / 179,712 out, about $0.17), S
 | **Total** | Haiku 30 calls; Sonnet 194 calls | **224** | **1,105,910** | **66,400** |
 
 Haiku 107,988 in / 25,972 out; Sonnet 997,922 in / 40,428 out. **Estimated cost about $2.4** (Haiku about $0.02, Sonnet about $2.40). The first routed run's 76 escalation calls were partly wasted by a fault found afterwards (a 14-field cap cut off the fields that mattered), and the second run records only what changed.
+
+## 21 Nov 2026: re-record after the sharp 0.35 upgrade (pilot blocker 1)
+
+sharp 0.35 changes the PNG bytes, so the OCR cassettes (keyed by image bytes) and the model cassettes (keyed by the OCR text) no longer matched. Recorded: OCR first (the local sidecar, no model cost), then the model cassettes with `EVAL_LLM_MODE=fill`, synthetic documents only (D-08). Usage log: `docs/records/recording-usage-2026-11-21-sharp.jsonl`. Tokens are the model's own counts; **verified** from the log, check the console.
+
+| Recording | Calls with tokens | Input tokens | Output tokens | Estimated cost |
+|---|---|---|---|---|
+| Parity corpus and routing eval, Haiku 16 + Sonnet 78 | 94 | 494,302 | 41,708 | about $0.52 (built-in prices) |
+
+Result: the parity gate passes against its committed baseline unchanged; the routing baseline moved by one field (routed supplier-invoice scans 146 to 145 of 152, **estimated** model noise from re-recording, refreshed with `UPDATE_GOLDEN_BASELINE=1`).

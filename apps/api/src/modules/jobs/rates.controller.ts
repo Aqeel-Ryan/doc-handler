@@ -18,7 +18,7 @@ type Upload = { buffer: Buffer; originalname: string } | undefined;
 const Json = <T,>(v: unknown, schema: z.ZodType<T>, what: string): T => {
   try { return schema.parse(typeof v === 'string' ? JSON.parse(v) : v ?? {}); } catch { throw new BadRequestException(`${what} is not valid.`); }
 };
-const Mapping = z.record(z.number().int().min(0).max(59));
+const Mapping = z.record(z.string(), z.number().int().min(0).max(59));
 const Defaults = z.object({ mode: z.enum(['FCL', 'LCL', 'AIR', 'FTL', 'LTL']).nullish(), currency: z.string().max(3).nullish(), basis: z.string().max(30).nullish(), section: z.string().max(20).nullish() }).strict();
 const Meta = z.object({ partner_id: z.string().uuid(), name: z.string().max(120), label: z.string().max(60), kind: z.enum(['contract', 'spot']).default('contract'), source_note: z.string().max(300).nullish(), valid_from: z.string().max(10).nullish(), valid_to: z.string().max(10).nullish(), currency: z.string().max(3).nullish() }).strict();
 const RuleBody = z.object({ client_id: z.string().uuid().nullish(), partner_id: z.string().uuid().nullish(), mode: z.enum(['FCL', 'LCL', 'AIR', 'FTL', 'LTL']).nullish(), origin_country: z.string().max(2).nullish(), origin_port: z.string().max(100).nullish(), destination_country: z.string().max(2).nullish(), destination_port: z.string().max(100).nullish(), margin_pct: z.number().min(0).lt(100), note: z.string().max(300).nullish() }).strict();

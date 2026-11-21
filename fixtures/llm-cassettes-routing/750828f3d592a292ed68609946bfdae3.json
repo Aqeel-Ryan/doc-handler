@@ -1,0 +1,88 @@
+{
+  "label": "generate vision_escalation",
+  "recordedAt": "2026-11-21T19:06:33.201Z",
+  "latencyMs": 4537,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "refs.bl_no",
+          "value": "SWB-SYN-3001"
+        },
+        {
+          "path": "parties.supplier_name",
+          "value": "SAMPLE PORT TERMINAL SERVICES WLL"
+        },
+        {
+          "path": "dates.issue_date",
+          "value": "16-Sep-2026"
+        },
+        {
+          "path": "invoice.lines[0].line_no",
+          "value": ""
+        },
+        {
+          "path": "invoice.lines[0].description",
+          "value": "Terminal handling charge 40HC"
+        },
+        {
+          "path": "invoice.lines[0].quantity",
+          "value": "2"
+        },
+        {
+          "path": "invoice.lines[0].amount",
+          "value": "1,820.00"
+        },
+        {
+          "path": "invoice.lines[1].line_no",
+          "value": ""
+        },
+        {
+          "path": "invoice.lines[1].description",
+          "value": "Storage 3 days"
+        },
+        {
+          "path": "invoice.lines[1].quantity",
+          "value": "3"
+        },
+        {
+          "path": "invoice.lines[1].amount",
+          "value": "600.00"
+        },
+        {
+          "path": "invoice.lines[2].line_no",
+          "value": ""
+        },
+        {
+          "path": "invoice.lines[2].description",
+          "value": "Customs duty paid on behalf of consignee"
+        },
+        {
+          "path": "invoice.lines[2].quantity",
+          "value": "1"
+        },
+        {
+          "path": "invoice.lines[2].amount",
+          "value": "1,250.00"
+        },
+        {
+          "path": "invoice.supplier_kind",
+          "value": "TERMINAL INVOICE"
+        },
+        {
+          "path": "refs.job_reference",
+          "value": "J-26-00777"
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "vision-escalation-2026-11-21.1",
+      "repairAttempted": false,
+      "inputTokens": 10532,
+      "outputTokens": 476
+    }
+  }
+}

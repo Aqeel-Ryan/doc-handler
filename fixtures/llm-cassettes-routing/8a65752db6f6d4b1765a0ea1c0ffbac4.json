@@ -1,0 +1,32 @@
+{
+  "label": "generate vision_escalation",
+  "recordedAt": "2026-11-21T19:05:38.674Z",
+  "latencyMs": 5571,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "cargo.gross_weight_kg",
+          "value": "600 KGS"
+        },
+        {
+          "path": "parties.shipper_name",
+          "value": "NOVA GEAR TRADING CO LTD"
+        },
+        {
+          "path": "refs.document_no",
+          "value": "CMR-SYN-101"
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "vision-escalation-2026-11-21.1",
+      "repairAttempted": false,
+      "inputTokens": 2248,
+      "outputTokens": 100
+    }
+  }
+}

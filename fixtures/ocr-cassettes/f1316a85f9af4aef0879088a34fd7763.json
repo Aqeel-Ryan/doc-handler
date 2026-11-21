@@ -1,0 +1,544 @@
+{
+ "chose": {
+  "path": "raw",
+  "cleaned": 0.955,
+  "raw": 0.956
+ },
+ "engine": "paddle-server",
+ "preprocess": {
+  "width": 2264,
+  "height": 3200,
+  "oriented": {
+   "width": 2264,
+   "height": 3200
+  },
+  "scaled": {
+   "width": 2264,
+   "height": 3200
+  },
+  "deskewDegrees": 0,
+  "steps": [
+   "none"
+  ]
+ },
+ "response": {
+  "engine": "paddle-server",
+  "engine_version": "3.7.0",
+  "width": 2264,
+  "height": 3200,
+  "rotated": 0,
+  "ms": 24951,
+  "lines": [
+   {
+    "text": "Gulf Line Shipping LLC",
+    "bbox": [
+     226,
+     178,
+     825,
+     238
+    ],
+    "conf": 0.958
+   },
+   {
+    "text": "Freight Forwarding & Customns Clearance-Office 1204, Jebel Ali Free Zone, Dubai, UAE-TRN100447188200003.+9714 8814471",
+    "bbox": [
+     222,
+     218,
+     1809,
+     278
+    ],
+    "conf": 0.896
+   },
+   {
+    "text": "QUOTATION",
+    "bbox": [
+     222,
+     324,
+     485,
+     376
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "RefQT-4476-2026-09-21",
+    "bbox": [
+     1674,
+     340,
+     2056,
+     380
+    ],
+    "conf": 0.977
+   },
+   {
+    "text": "To:Hajar Ceramics Trading LLC—Attn: Omar Haddad, Logistics coordinator",
+    "bbox": [
+     218,
+     404,
+     1340,
+     458
+    ],
+    "conf": 0.954
+   },
+   {
+    "text": "Validity:2026-10-21.Incoterm: CFR",
+    "bbox": [
+     218,
+     448,
+     756,
+     494
+    ],
+    "conf": 0.958
+   },
+   {
+    "text": "Item",
+    "bbox": [
+     216,
+     522,
+     301,
+     568
+    ],
+    "conf": 0.953
+   },
+   {
+    "text": "Detail",
+    "bbox": [
+     861,
+     526,
+     972,
+     576
+    ],
+    "conf": 0.986
+   },
+   {
+    "text": "Route",
+    "bbox": [
+     212,
+     583,
+     320,
+     635
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "Jebel Ali (AEJEA) to Dammam (SADMM)",
+    "bbox": [
+     863,
+     594,
+     1466,
+     642
+    ],
+    "conf": 0.915
+   },
+   {
+    "text": "Mode/equipment",
+    "bbox": [
+     214,
+     650,
+     491,
+     702
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "FCL·2x22G1",
+    "bbox": [
+     861,
+     656,
+     1096,
+     702
+    ],
+    "conf": 0.912
+   },
+   {
+    "text": "Commodity",
+    "bbox": [
+     212,
+     714,
+     395,
+     766
+    ],
+    "conf": 0.992
+   },
+   {
+    "text": "Glazed porcelain floor tiles, 60 x 60 cm",
+    "bbox": [
+     863,
+     722,
+     1433,
+     770
+    ],
+    "conf": 0.934
+   },
+   {
+    "text": "HS code",
+    "bbox": [
+     210,
+     775,
+     354,
+     831
+    ],
+    "conf": 0.966
+   },
+   {
+    "text": "6907.21.00.00.00",
+    "bbox": [
+     861,
+     786,
+     1128,
+     832
+    ],
+    "conf": 0.993
+   },
+   {
+    "text": "Estimated gross weight",
+    "bbox": [
+     212,
+     842,
+     562,
+     898
+    ],
+    "conf": 0.995
+   },
+   {
+    "text": "44,200.00kg",
+    "bbox": [
+     857,
+     845,
+     1066,
+     901
+    ],
+    "conf": 0.977
+   },
+   {
+    "text": "Transit time",
+    "bbox": [
+     212,
+     910,
+     398,
+     958
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "3 days",
+    "bbox": [
+     850,
+     911,
+     975,
+     969
+    ],
+    "conf": 0.952
+   },
+   {
+    "text": "Charges",
+    "bbox": [
+     210,
+     989,
+     360,
+     1045
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "Charge",
+    "bbox": [
+     207,
+     1041,
+     341,
+     1103
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "Basis",
+    "bbox": [
+     964,
+     1056,
+     1069,
+     1100
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "Ccy",
+    "bbox": [
+     1500,
+     1058,
+     1585,
+     1112
+    ],
+    "conf": 0.961
+   },
+   {
+    "text": "Amount",
+    "bbox": [
+     1720,
+     1066,
+     1858,
+     1108
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "Ocean freight",
+    "bbox": [
+     208,
+     1108,
+     423,
+     1162
+    ],
+    "conf": 0.956
+   },
+   {
+    "text": "2x22G1",
+    "bbox": [
+     962,
+     1116,
+     1110,
+     1162
+    ],
+    "conf": 0.954
+   },
+   {
+    "text": "USD",
+    "bbox": [
+     1500,
+     1120,
+     1593,
+     1172
+    ],
+    "conf": 0.951
+   },
+   {
+    "text": "980.00",
+    "bbox": [
+     1938,
+     1125,
+     2060,
+     1177
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "Terminal handling, origin",
+    "bbox": [
+     208,
+     1172,
+     576,
+     1228
+    ],
+    "conf": 0.993
+   },
+   {
+    "text": "Per container",
+    "bbox": [
+     964,
+     1180,
+     1173,
+     1228
+    ],
+    "conf": 0.987
+   },
+   {
+    "text": "USD",
+    "bbox": [
+     1498,
+     1184,
+     1593,
+     1236
+    ],
+    "conf": 0.926
+   },
+   {
+    "text": "165.00",
+    "bbox": [
+     1934,
+     1187,
+     2060,
+     1243
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "Documentation fee",
+    "bbox": [
+     210,
+     1240,
+     494,
+     1290
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "Per bill of lading",
+    "bbox": [
+     964,
+     1246,
+     1209,
+     1296
+    ],
+    "conf": 0.974
+   },
+   {
+    "text": "USD",
+    "bbox": [
+     1498,
+     1248,
+     1593,
+     1302
+    ],
+    "conf": 0.971
+   },
+   {
+    "text": "75.00",
+    "bbox": [
+     1952,
+     1251,
+     2061,
+     1309
+    ],
+    "conf": 0.995
+   },
+   {
+    "text": "Customs declaration",
+    "bbox": [
+     212,
+     1304,
+     516,
+     1352
+    ],
+    "conf": 0.994
+   },
+   {
+    "text": "Per declaration",
+    "bbox": [
+     962,
+     1312,
+     1195,
+     1358
+    ],
+    "conf": 0.977
+   },
+   {
+    "text": "USD",
+    "bbox": [
+     1498,
+     1314,
+     1593,
+     1366
+    ],
+    "conf": 0.746
+   },
+   {
+    "text": "120.00",
+    "bbox": [
+     1939,
+     1320,
+     2060,
+     1370
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "VGM submission",
+    "bbox": [
+     208,
+     1370,
+     467,
+     1416
+    ],
+    "conf": 0.987
+   },
+   {
+    "text": "Per container",
+    "bbox": [
+     962,
+     1376,
+     1173,
+     1424
+    ],
+    "conf": 0.988
+   },
+   {
+    "text": "USD",
+    "bbox": [
+     1496,
+     1378,
+     1593,
+     1430
+    ],
+    "conf": 0.874
+   },
+   {
+    "text": "25.00",
+    "bbox": [
+     1951,
+     1386,
+     2058,
+     1438
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "Inland haulage RAK to Jebel Ali",
+    "bbox": [
+     210,
+     1434,
+     673,
+     1482
+    ],
+    "conf": 0.967
+   },
+   {
+    "text": "Per container",
+    "bbox": [
+     962,
+     1442,
+     1171,
+     1488
+    ],
+    "conf": 0.987
+   },
+   {
+    "text": "USD",
+    "bbox": [
+     1500,
+     1446,
+     1589,
+     1492
+    ],
+    "conf": 0.882
+   },
+   {
+    "text": "310.00",
+    "bbox": [
+     1932,
+     1445,
+     2058,
+     1503
+    ],
+    "conf": 0.943
+   },
+   {
+    "text": "Excludes duties, taxes, demurrage, detention and any charge arising from incorrect or late documentation.",
+    "bbox": [
+     208,
+     1516,
+     1737,
+     1580
+    ],
+    "conf": 0.975
+   },
+   {
+    "text": "Gulf Line Shipping LLC -Quotation QT-4476-subject to space and equipment availability",
+    "bbox": [
+     172,
+     3030,
+     1156,
+     3082
+    ],
+    "conf": 0.944
+   }
+  ]
+ }
+}

@@ -1,0 +1,474 @@
+{
+ "chose": {
+  "path": "raw",
+  "cleaned": 0.958,
+  "raw": 0.961
+ },
+ "engine": "paddle-server",
+ "preprocess": {
+  "width": 2264,
+  "height": 3200,
+  "oriented": {
+   "width": 2264,
+   "height": 3200
+  },
+  "scaled": {
+   "width": 2264,
+   "height": 3200
+  },
+  "deskewDegrees": 0,
+  "steps": [
+   "none"
+  ]
+ },
+ "response": {
+  "engine": "paddle-server",
+  "engine_version": "3.7.0",
+  "width": 2264,
+  "height": 3200,
+  "rotated": 0,
+  "ms": 25287,
+  "lines": [
+   {
+    "text": "Hajar Ceramics Trading LLC",
+    "bbox": [
+     226,
+     180,
+     948,
+     240
+    ],
+    "conf": 0.979
+   },
+   {
+    "text": "Warenouse7,Al Hamra Industrial Zone.Ras AIKhaimah, United Arab Emirates. TRN100662091400003",
+    "bbox": [
+     226,
+     224,
+     1488,
+     270
+    ],
+    "conf": 0.917
+   },
+   {
+    "text": "COMMERCIAL INVOICE",
+    "bbox": [
+     222,
+     324,
+     706,
+     378
+    ],
+    "conf": 0.979
+   },
+   {
+    "text": "INV-44762-2026-10-27",
+    "bbox": [
+     1704,
+     338,
+     2062,
+     382
+    ],
+    "conf": 0.987
+   },
+   {
+    "text": "SELLER/EXPORTER",
+    "bbox": [
+     220,
+     416,
+     483,
+     454
+    ],
+    "conf": 0.995
+   },
+   {
+    "text": "BUYER/CONSIGNEE",
+    "bbox": [
+     1158,
+     424,
+     1425,
+     464
+    ],
+    "conf": 0.993
+   },
+   {
+    "text": "Hajar Ceramics Trading LLC",
+    "bbox": [
+     220,
+     462,
+     641,
+     506
+    ],
+    "conf": 0.977
+   },
+   {
+    "text": "AI Masah Building Supplies Co.",
+    "bbox": [
+     1156,
+     466,
+     1619,
+     518
+    ],
+    "conf": 0.958
+   },
+   {
+    "text": "Warehouse 7, Al Hamra Industrial Zone",
+    "bbox": [
+     218,
+     502,
+     799,
+     548
+    ],
+    "conf": 0.952
+   },
+   {
+    "text": "King Saud Street, 2nd Industrial City",
+    "bbox": [
+     1156,
+     512,
+     1688,
+     560
+    ],
+    "conf": 0.945
+   },
+   {
+    "text": "Ras Al Khaimah, United Arab Emirates",
+    "bbox": [
+     218,
+     542,
+     791,
+     588
+    ],
+    "conf": 0.96
+   },
+   {
+    "text": "Dammam 34326, Saudi Arabia",
+    "bbox": [
+     1156,
+     552,
+     1609,
+     598
+    ],
+    "conf": 0.947
+   },
+   {
+    "text": "INCOTERM2020",
+    "bbox": [
+     216,
+     602,
+     425,
+     646
+    ],
+    "conf": 0.991
+   },
+   {
+    "text": "CURRENCY",
+    "bbox": [
+     687,
+     612,
+     841,
+     646
+    ],
+    "conf": 0.994
+   },
+   {
+    "text": "COUNTRY OF ORIGIN",
+    "bbox": [
+     1156,
+     614,
+     1425,
+     652
+    ],
+    "conf": 0.952
+   },
+   {
+    "text": "BOOKING/B/LREF",
+    "bbox": [
+     1623,
+     618,
+     1866,
+     658
+    ],
+    "conf": 0.945
+   },
+   {
+    "text": "CFR",
+    "bbox": [
+     214,
+     648,
+     299,
+     694
+    ],
+    "conf": 0.976
+   },
+   {
+    "text": "USD",
+    "bbox": [
+     683,
+     652,
+     772,
+     698
+    ],
+    "conf": 0.886
+   },
+   {
+    "text": "United Arab Emirates",
+    "bbox": [
+     1156,
+     658,
+     1476,
+     704
+    ],
+    "conf": 0.965
+   },
+   {
+    "text": "DXB0447609",
+    "bbox": [
+     1625,
+     662,
+     1827,
+     704
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "#",
+    "bbox": [
+     214,
+     746,
+     253,
+     786
+    ],
+    "conf": 0.896
+   },
+   {
+    "text": "Description of goods",
+    "bbox": [
+     303,
+     744,
+     637,
+     792
+    ],
+    "conf": 0.968
+   },
+   {
+    "text": "HS code",
+    "bbox": [
+     972,
+     752,
+     1114,
+     796
+    ],
+    "conf": 0.981
+   },
+   {
+    "text": "Quantity",
+    "bbox": [
+     1289,
+     752,
+     1442,
+     806
+    ],
+    "conf": 0.963
+   },
+   {
+    "text": "Unit price",
+    "bbox": [
+     1570,
+     754,
+     1739,
+     808
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "Amount",
+    "bbox": [
+     1809,
+     758,
+     1947,
+     806
+    ],
+    "conf": 0.995
+   },
+   {
+    "text": "1",
+    "bbox": [
+     214,
+     810,
+     251,
+     850
+    ],
+    "conf": 0.994
+   },
+   {
+    "text": "Glazed porcelain floor tiles, 60 x 60 cm",
+    "bbox": [
+     303,
+     810,
+     871,
+     854
+    ],
+    "conf": 0.948
+   },
+   {
+    "text": "6907.21.00.00.00",
+    "bbox": [
+     970,
+     814,
+     1235,
+     862
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "40Pallets",
+    "bbox": [
+     1291,
+     818,
+     1450,
+     864
+    ],
+    "conf": 0.984
+   },
+   {
+    "text": "1,210.00",
+    "bbox": [
+     1639,
+     824,
+     1779,
+     868
+    ],
+    "conf": 0.977
+   },
+   {
+    "text": "48,400.00",
+    "bbox": [
+     1902,
+     826,
+     2060,
+     872
+    ],
+    "conf": 0.981
+   },
+   {
+    "text": "Subtotal",
+    "bbox": [
+     1294,
+     938,
+     1429,
+     982
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "48,400.00",
+    "bbox": [
+     1898,
+     944,
+     2060,
+     992
+    ],
+    "conf": 0.952
+   },
+   {
+    "text": "Freight",
+    "bbox": [
+     1287,
+     993,
+     1412,
+     1055
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "1,960.00",
+    "bbox": [
+     1918,
+     1010,
+     2058,
+     1054
+    ],
+    "conf": 0.983
+   },
+   {
+    "text": "TOTAL USD",
+    "bbox": [
+     1287,
+     1062,
+     1490,
+     1114
+    ],
+    "conf": 0.987
+   },
+   {
+    "text": "50,360.00",
+    "bbox": [
+     1896,
+     1070,
+     2060,
+     1124
+    ],
+    "conf": 0.987
+   },
+   {
+    "text": "Gross weight:44.200.00 kg Net weight:42,600.00 kg Measurement: 38.400 CBM",
+    "bbox": [
+     216,
+     1140,
+     1389,
+     1192
+    ],
+    "conf": 0.943
+   },
+   {
+    "text": "Marks andnumbers:HCT/AMB/4476/DAMMAM/PLT1-40",
+    "bbox": [
+     214,
+     1182,
+     1088,
+     1228
+    ],
+    "conf": 0.978
+   },
+   {
+    "text": "We certify that the above particulars are true and correct.",
+    "bbox": [
+     212,
+     1260,
+     1035,
+     1310
+    ],
+    "conf": 0.967
+   },
+   {
+    "text": "For Hajar Ceramics Trading LLC",
+    "bbox": [
+     212,
+     1302,
+     685,
+     1348
+    ],
+    "conf": 0.969
+   },
+   {
+    "text": "Authorised signatory",
+    "bbox": [
+     210,
+     1418,
+     516,
+     1472
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "Commercial invoice INV-44762",
+    "bbox": [
+     172,
+     3032,
+     524,
+     3070
+    ],
+    "conf": 0.966
+   }
+  ]
+ }
+}

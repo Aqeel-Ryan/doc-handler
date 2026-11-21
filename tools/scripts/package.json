@@ -11,7 +11,7 @@
     "@marsa/module-workflow": "workspace:*",
     "@marsa/platform": "workspace:*",
     "pg": "8.13.1",
-    "sharp": "0.33.5"
+    "sharp": "0.35.5"
   },
   "devDependencies": {
     "@types/pg": "8.11.10"

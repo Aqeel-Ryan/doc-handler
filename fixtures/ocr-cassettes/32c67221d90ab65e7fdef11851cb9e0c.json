@@ -1,0 +1,438 @@
+{
+ "chose": {
+  "path": "cleaned",
+  "cleaned": 0.963,
+  "raw": 0.962
+ },
+ "engine": "paddle-server",
+ "preprocess": {
+  "width": 2297,
+  "height": 3224,
+  "oriented": {
+   "width": 2264,
+   "height": 3200
+  },
+  "scaled": {
+   "width": 2264,
+   "height": 3200
+  },
+  "deskewDegrees": -0.6,
+  "steps": [
+   "exif-orient",
+   "grayscale",
+   "normalise",
+   "flatten",
+   "deskew -0.6°"
+  ]
+ },
+ "response": {
+  "engine": "paddle-server",
+  "engine_version": "3.7.0",
+  "width": 2297,
+  "height": 3224,
+  "rotated": 0,
+  "ms": 10755,
+  "lines": [
+   {
+    "text": "Gulf Line Shipping LLC",
+    "bbox": [
+     227,
+     195,
+     830,
+     256
+    ],
+    "conf": 0.983
+   },
+   {
+    "text": "Freight FonWarding & CustorhsClearance· Ofice 1204, Jebel Ali Free Zone, Dubai, UAETRN 100447188200003.+9714 881 4471",
+    "bbox": [
+     225,
+     240,
+     1811,
+     282
+    ],
+    "conf": 0.915
+   },
+   {
+    "text": "ARRIVAL NOTICE",
+    "bbox": [
+     227,
+     349,
+     588,
+     391
+    ],
+    "conf": 0.962
+   },
+   {
+    "text": "B/LGLS4476HBL01.2026-11-10",
+    "bbox": [
+     1573,
+     349,
+     2064,
+     383
+    ],
+    "conf": 0.985
+   },
+   {
+    "text": "To:Al Masah Building Supplies Co.",
+    "bbox": [
+     225,
+     429,
+     742,
+     469
+    ],
+    "conf": 0.954
+   },
+   {
+    "text": "King Saud Street, 2nd Industrial City",
+    "bbox": [
+     227,
+     472,
+     756,
+     512
+    ],
+    "conf": 0.963
+   },
+   {
+    "text": "Dammam 34326, Saudi Arabia",
+    "bbox": [
+     229,
+     516,
+     676,
+     550
+    ],
+    "conf": 0.966
+   },
+   {
+    "text": "tem",
+    "bbox": [
+     221,
+     580,
+     307,
+     627
+    ],
+    "conf": 0.869
+   },
+   {
+    "text": "Detall",
+    "bbox": [
+     867,
+     576,
+     977,
+     627
+    ],
+    "conf": 0.981
+   },
+   {
+    "text": "Vessel /voyage",
+    "bbox": [
+     223,
+     640,
+     467,
+     693
+    ],
+    "conf": 0.973
+   },
+   {
+    "text": "CMA CGM FIDELIO 0MK3RW1MA",
+    "bbox": [
+     873,
+     645,
+     1388,
+     685
+    ],
+    "conf": 0.944
+   },
+   {
+    "text": "Port of discharge",
+    "bbox": [
+     221,
+     705,
+     483,
+     758
+    ],
+    "conf": 0.941
+   },
+   {
+    "text": "Dammam (SADMM)",
+    "bbox": [
+     873,
+     711,
+     1172,
+     754
+    ],
+    "conf": 0.967
+   },
+   {
+    "text": "Estimated time of arrival",
+    "bbox": [
+     223,
+     772,
+     582,
+     816
+    ],
+    "conf": 0.981
+   },
+   {
+    "text": "2026-11-12",
+    "bbox": [
+     869,
+     770,
+     1053,
+     818
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "Terminal",
+    "bbox": [
+     221,
+     834,
+     365,
+     885
+    ],
+    "conf": 0.995
+   },
+   {
+    "text": "King Abdulaziz Port, Dammam",
+    "bbox": [
+     873,
+     838,
+     1322,
+     881
+    ],
+    "conf": 0.977
+   },
+   {
+    "text": "Containers",
+    "bbox": [
+     223,
+     901,
+     395,
+     949
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "CMAU4476010.TCLU8029478",
+    "bbox": [
+     873,
+     903,
+     1340,
+     943
+    ],
+    "conf": 0.979
+   },
+   {
+    "text": "Packages",
+    "bbox": [
+     219,
+     961,
+     383,
+     1016
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "40 Pallets",
+    "bbox": [
+     867,
+     963,
+     1031,
+     1012
+    ],
+    "conf": 0.949
+   },
+   {
+    "text": "Gross weight",
+    "bbox": [
+     221,
+     1027,
+     427,
+     1082
+    ],
+    "conf": 0.984
+   },
+   {
+    "text": "44,200.00kg",
+    "bbox": [
+     867,
+     1025,
+     1073,
+     1080
+    ],
+    "conf": 0.969
+   },
+   {
+    "text": "Free time granted",
+    "bbox": [
+     221,
+     1092,
+     493,
+     1145
+    ],
+    "conf": 0.989
+   },
+   {
+    "text": "7 days from discharge",
+    "bbox": [
+     869,
+     1094,
+     1201,
+     1141
+    ],
+    "conf": 0.968
+   },
+   {
+    "text": "Last free day",
+    "bbox": [
+     223,
+     1161,
+     425,
+     1209
+    ],
+    "conf": 0.992
+   },
+   {
+    "text": "2026-11-19",
+    "bbox": [
+     869,
+     1161,
+     1051,
+     1203
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "Charges due before release",
+    "bbox": [
+     227,
+     1245,
+     660,
+     1286
+    ],
+    "conf": 0.982
+   },
+   {
+    "text": "Charge",
+    "bbox": [
+     219,
+     1293,
+     354,
+     1349
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "Ccy",
+    "bbox": [
+     1404,
+     1292,
+     1493,
+     1352
+    ],
+    "conf": 0.94
+   },
+   {
+    "text": "Amount",
+    "bbox": [
+     1669,
+     1298,
+     1806,
+     1342
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "Destination terminal handling",
+    "bbox": [
+     225,
+     1360,
+     652,
+     1407
+    ],
+    "conf": 0.975
+   },
+   {
+    "text": "SAR",
+    "bbox": [
+     1406,
+     1354,
+     1497,
+     1408
+    ],
+    "conf": 0.986
+   },
+   {
+    "text": "1,380.00",
+    "bbox": [
+     1926,
+     1358,
+     2072,
+     1408
+    ],
+    "conf": 0.963
+   },
+   {
+    "text": "Documentation and delivery order",
+    "bbox": [
+     227,
+     1429,
+     720,
+     1469
+    ],
+    "conf": 0.975
+   },
+   {
+    "text": "SAR",
+    "bbox": [
+     1406,
+     1421,
+     1497,
+     1473
+    ],
+    "conf": 0.987
+   },
+   {
+    "text": "300.00",
+    "bbox": [
+     1950,
+     1421,
+     2072,
+     1473
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "The delivery order will be released on receipt of payment and customs clearance. Demurrage and detention accrue from the day",
+    "bbox": [
+     227,
+     1513,
+     2066,
+     1554
+    ],
+    "conf": 0.967
+   },
+   {
+    "text": "after the last free day at the carrier's published tariff.",
+    "bbox": [
+     229,
+     1558,
+     977,
+     1592
+    ],
+    "conf": 0.966
+   },
+   {
+    "text": "Arival notice — please arrange clearance and payment before the last free day.",
+    "bbox": [
+     207,
+     3055,
+     1085,
+     3089
+    ],
+    "conf": 0.958
+   }
+  ]
+ }
+}

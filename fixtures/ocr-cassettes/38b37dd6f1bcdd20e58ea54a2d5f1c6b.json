@@ -1,0 +1,468 @@
+{
+ "chose": {
+  "path": "cleaned",
+  "cleaned": 0.964,
+  "raw": 0.958
+ },
+ "engine": "paddle-server",
+ "preprocess": {
+  "width": 2297,
+  "height": 3224,
+  "oriented": {
+   "width": 2264,
+   "height": 3200
+  },
+  "scaled": {
+   "width": 2264,
+   "height": 3200
+  },
+  "deskewDegrees": -0.6,
+  "steps": [
+   "exif-orient",
+   "grayscale",
+   "normalise",
+   "flatten",
+   "deskew -0.6°"
+  ]
+ },
+ "response": {
+  "engine": "paddle-server",
+  "engine_version": "3.7.0",
+  "width": 2297,
+  "height": 3224,
+  "rotated": 0,
+  "ms": 22794,
+  "lines": [
+   {
+    "text": "Hajar Ceramics Trading LLC",
+    "bbox": [
+     227,
+     195,
+     951,
+     256
+    ],
+    "conf": 0.985
+   },
+   {
+    "text": "Warehouse 7. Al Hamra Industrial ZoneRas AlKhaimah, United Arab Emirates.TRN100662091400003",
+    "bbox": [
+     225,
+     244,
+     1489,
+     280
+    ],
+    "conf": 0.919
+   },
+   {
+    "text": "SHIPPER'S LETTER OF INSTRUCTION",
+    "bbox": [
+     227,
+     349,
+     999,
+     395
+    ],
+    "conf": 0.975
+   },
+   {
+    "text": "OurrefSLV/4476.2026-10-28",
+    "bbox": [
+     1625,
+     349,
+     2062,
+     383
+    ],
+    "conf": 0.95
+   },
+   {
+    "text": "To: Gulf Line Shipping LLC",
+    "bbox": [
+     225,
+     427,
+     624,
+     469
+    ],
+    "conf": 0.97
+   },
+   {
+    "text": "Fleld",
+    "bbox": [
+     221,
+     494,
+     317,
+     540
+    ],
+    "conf": 0.961
+   },
+   {
+    "text": "Instructlon",
+    "bbox": [
+     871,
+     496,
+     1051,
+     538
+    ],
+    "conf": 0.956
+   },
+   {
+    "text": "Booking reference",
+    "bbox": [
+     223,
+     560,
+     498,
+     602
+    ],
+    "conf": 0.992
+   },
+   {
+    "text": "DXB0447609",
+    "bbox": [
+     871,
+     560,
+     1075,
+     600
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "Shipper",
+    "bbox": [
+     219,
+     620,
+     355,
+     678
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "Hajar Ceramics Trading LLC",
+    "bbox": [
+     873,
+     627,
+     1292,
+     667
+    ],
+    "conf": 0.983
+   },
+   {
+    "text": "Consignee",
+    "bbox": [
+     221,
+     683,
+     395,
+     738
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "AI Masah Building Supplies Co.",
+    "bbox": [
+     873,
+     691,
+     1330,
+     731
+    ],
+    "conf": 0.935
+   },
+   {
+    "text": "Al Masah Building Supplies Co., King Saud Street, 2nd Industrial City, Dammam",
+    "bbox": [
+     873,
+     756,
+     2028,
+     796
+    ],
+    "conf": 0.97
+   },
+   {
+    "text": "Notify party",
+    "bbox": [
+     221,
+     791,
+     403,
+     847
+    ],
+    "conf": 0.958
+   },
+   {
+    "text": "34326, Saudi Arabia",
+    "bbox": [
+     871,
+     798,
+     1176,
+     838
+    ],
+    "conf": 0.946
+   },
+   {
+    "text": "Port of loading",
+    "bbox": [
+     221,
+     856,
+     447,
+     911
+    ],
+    "conf": 0.98
+   },
+   {
+    "text": "Jebel Ali (AEJEA)",
+    "bbox": [
+     867,
+     856,
+     1139,
+     909
+    ],
+    "conf": 0.922
+   },
+   {
+    "text": "Port of discharge",
+    "bbox": [
+     221,
+     918,
+     481,
+     974
+    ],
+    "conf": 0.985
+   },
+   {
+    "text": "Dammam (SADMM)",
+    "bbox": [
+     869,
+     923,
+     1174,
+     971
+    ],
+    "conf": 0.96
+   },
+   {
+    "text": "Incoterm",
+    "bbox": [
+     225,
+     991,
+     365,
+     1034
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "CFR",
+    "bbox": [
+     865,
+     985,
+     957,
+     1038
+    ],
+    "conf": 0.988
+   },
+   {
+    "text": "Description of goods",
+    "bbox": [
+     225,
+     1056,
+     532,
+     1098
+    ],
+    "conf": 0.98
+   },
+   {
+    "text": "Glazed porcelain floor tiles, 60 x 60 cm",
+    "bbox": [
+     871,
+     1054,
+     1440,
+     1094
+    ],
+    "conf": 0.927
+   },
+   {
+    "text": "HS code",
+    "bbox": [
+     223,
+     1116,
+     365,
+     1167
+    ],
+    "conf": 0.953
+   },
+   {
+    "text": "6907.21.00.00.00",
+    "bbox": [
+     871,
+     1120,
+     1135,
+     1161
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "Number of packages",
+    "bbox": [
+     225,
+     1179,
+     535,
+     1231
+    ],
+    "conf": 0.948
+   },
+   {
+    "text": "40Pallets",
+    "bbox": [
+     865,
+     1176,
+     1031,
+     1232
+    ],
+    "conf": 0.975
+   },
+   {
+    "text": "Gross weight",
+    "bbox": [
+     221,
+     1243,
+     429,
+     1296
+    ],
+    "conf": 0.995
+   },
+   {
+    "text": "44,200.00kg",
+    "bbox": [
+     867,
+     1241,
+     1073,
+     1296
+    ],
+    "conf": 0.955
+   },
+   {
+    "text": "Measurement",
+    "bbox": [
+     225,
+     1314,
+     437,
+     1356
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "38.400CBM",
+    "bbox": [
+     869,
+     1308,
+     1067,
+     1356
+    ],
+    "conf": 0.995
+   },
+   {
+    "text": "Freight terms",
+    "bbox": [
+     223,
+     1376,
+     431,
+     1425
+    ],
+    "conf": 0.977
+   },
+   {
+    "text": "Prepaid",
+    "bbox": [
+     869,
+     1374,
+     1001,
+     1425
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "B/L type required",
+    "bbox": [
+     221,
+     1438,
+     485,
+     1491
+    ],
+    "conf": 0.971
+   },
+   {
+    "text": "Original —3/3 originals",
+    "bbox": [
+     871,
+     1441,
+     1220,
+     1489
+    ],
+    "conf": 0.966
+   },
+   {
+    "text": "Marks and numbers",
+    "bbox": [
+     225,
+     1527,
+     540,
+     1568
+    ],
+    "conf": 0.99
+   },
+   {
+    "text": "HCT/AMB/4476",
+    "bbox": [
+     227,
+     1568,
+     463,
+     1608
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "DAMMAM",
+    "bbox": [
+     227,
+     1612,
+     383,
+     1648
+    ],
+    "conf": 0.993
+   },
+   {
+    "text": "PLT1-40",
+    "bbox": [
+     225,
+     1652,
+     371,
+     1695
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "Authorised by: Omar Haddad, Logistics coordinator",
+    "bbox": [
+     227,
+     1719,
+     967,
+     1759
+    ],
+    "conf": 0.975
+   },
+   {
+    "text": "omar.haddad@hajarceramics.ae·+971 50 447 6021",
+    "bbox": [
+     225,
+     1757,
+     989,
+     1801
+    ],
+    "conf": 0.964
+   },
+   {
+    "text": "Shipper's letter of instructionplease issue documents strictly as above.",
+    "bbox": [
+     209,
+     3055,
+     1015,
+     3089
+    ],
+    "conf": 0.962
+   }
+  ]
+ }
+}

@@ -20,7 +20,7 @@ const Kind = z.enum(MILESTONE_KINDS);
 const When = z.string().refine((s) => !Number.isNaN(Date.parse(s)), 'Give a date, like 2026-11-12 or 2026-11-12T14:00:00Z.');
 const MilestoneBody = z.object({ kind: Kind, occurred_at: When, container_no: z.string().max(20).nullish(), cause: z.string().max(300).nullish(), detail: z.string().max(300).nullish() }).strict();
 const PreBody = z.object({ direction: z.enum(['pickup', 'delivery']), container_no: z.string().max(20), pin: z.string().max(40).nullish(), truck_plate: z.string().max(30).nullish(), slot_at: When.nullish(), terminal: z.string().max(80).nullish() }).strict();
-const SettingsBody = z.object({ adapter: z.enum(['manual', 'csv', 'sandbox', 'pcs']), settings: z.record(z.string().max(300)).default({}) }).strict();
+const SettingsBody = z.object({ adapter: z.enum(['manual', 'csv', 'sandbox', 'pcs']), settings: z.record(z.string(), z.string().max(300)).default({}) }).strict();
 const EstimateBody = z.object({ sequence: z.number().int().min(1).default(1), field: z.enum(['departure', 'arrival']), at: When, source: z.enum(['manual', 'carrier', 'port']).default('manual'), detail: z.string().max(300).nullish() }).strict();
 const NOTIFY: MilestoneKind[] = ['arrived', 'discharged', 'customs_released', 'delivered'];
 

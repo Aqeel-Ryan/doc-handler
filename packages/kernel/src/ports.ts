@@ -91,7 +91,7 @@ export type LlmResult<T> =
 /** What extraction v2 asks for: the JSON schema sent to the model, the validator for its answer, and the field guide in the prompt. Built by the module that owns the catalogue. */
 export interface StructureSpec {
   schema: Record<string, unknown>;
-  validator: { safeParse(x: unknown): { success: true; data: LlmStructuredOutput } | { success: false; error: { issues: Array<{ path: Array<string | number>; message: string }> } } };
+  validator: { safeParse(x: unknown): { success: true; data: LlmStructuredOutput } | { success: false; error: { issues: Array<{ path: Array<PropertyKey>; message: string }> } } };
   guide: string;
 }
 

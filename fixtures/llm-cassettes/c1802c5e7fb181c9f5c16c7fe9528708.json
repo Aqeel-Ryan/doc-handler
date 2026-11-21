@@ -1,0 +1,60 @@
+{
+  "label": "generate vision_escalation",
+  "recordedAt": "2026-11-21T19:05:18.807Z",
+  "latencyMs": 3193,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "cargo.gross_weight_kg",
+          "value": "600 KGS"
+        },
+        {
+          "path": "parties.consignee_name",
+          "value": "QATAR SAMPLE IMPORTS WLL"
+        },
+        {
+          "path": "refs.bl_no",
+          "value": "SWB-SYN-3001"
+        },
+        {
+          "path": "routing.pod",
+          "value": "HAMAD PORT"
+        },
+        {
+          "path": "routing.legs[0].sequence",
+          "value": ""
+        },
+        {
+          "path": "routing.legs[0].vessel",
+          "value": "MSC AURORA"
+        },
+        {
+          "path": "routing.legs[0].voyage",
+          "value": "FA441W"
+        },
+        {
+          "path": "routing.legs[0].load_port",
+          "value": "BUSAN"
+        },
+        {
+          "path": "routing.legs[0].discharge_port",
+          "value": "HAMAD PORT"
+        },
+        {
+          "path": "cargo.package_type",
+          "value": "CARTONS"
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "vision-escalation-2026-11-21.1",
+      "repairAttempted": false,
+      "inputTokens": 5020,
+      "outputTokens": 286
+    }
+  }
+}

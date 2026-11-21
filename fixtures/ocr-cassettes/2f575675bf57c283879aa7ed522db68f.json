@@ -1,0 +1,538 @@
+{
+ "chose": {
+  "path": "cleaned",
+  "cleaned": 0.959,
+  "raw": 0.947
+ },
+ "engine": "paddle-server",
+ "preprocess": {
+  "width": 2297,
+  "height": 3224,
+  "oriented": {
+   "width": 2264,
+   "height": 3200
+  },
+  "scaled": {
+   "width": 2264,
+   "height": 3200
+  },
+  "deskewDegrees": -0.6,
+  "steps": [
+   "exif-orient",
+   "grayscale",
+   "normalise",
+   "flatten",
+   "deskew -0.6°"
+  ]
+ },
+ "response": {
+  "engine": "paddle-server",
+  "engine_version": "3.7.0",
+  "width": 2297,
+  "height": 3224,
+  "rotated": 0,
+  "ms": 22360,
+  "lines": [
+   {
+    "text": "Gulf Line Shipping LLC",
+    "bbox": [
+     229,
+     199,
+     827,
+     254
+    ],
+    "conf": 0.972
+   },
+   {
+    "text": "Freight Fonwarding &CustorhsClearance.Ofice 1204,Jebel Ali Free Zone, Dubai, UAETRN 100447188200003.+971 4881 4471",
+    "bbox": [
+     229,
+     246,
+     1806,
+     280
+    ],
+    "conf": 0.904
+   },
+   {
+    "text": "SHIPPING INSTRUCTION",
+    "bbox": [
+     227,
+     347,
+     732,
+     393
+    ],
+    "conf": 0.991
+   },
+   {
+    "text": "To CMA CGM·Booking DXB0447609",
+    "bbox": [
+     1509,
+     347,
+     2064,
+     387
+    ],
+    "conf": 0.946
+   },
+   {
+    "text": "SHIPPER",
+    "bbox": [
+     225,
+     439,
+     345,
+     474
+    ],
+    "conf": 0.993
+   },
+   {
+    "text": "CONSIGNEE",
+    "bbox": [
+     1164,
+     439,
+     1322,
+     474
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "Hajar Ceramics Trading LLC",
+    "bbox": [
+     225,
+     479,
+     646,
+     526
+    ],
+    "conf": 0.955
+   },
+   {
+    "text": "Al Masah Building Supplies Co.",
+    "bbox": [
+     1162,
+     480,
+     1621,
+     524
+    ],
+    "conf": 0.961
+   },
+   {
+    "text": "Warehouse 7, Al Hamra Industrial Zone",
+    "bbox": [
+     225,
+     524,
+     802,
+     564
+    ],
+    "conf": 0.976
+   },
+   {
+    "text": "King Saud Street,2nd Industrial City",
+    "bbox": [
+     1162,
+     524,
+     1695,
+     570
+    ],
+    "conf": 0.964
+   },
+   {
+    "text": "Ras AI Khaimah, United Arab Emirates",
+    "bbox": [
+     225,
+     566,
+     796,
+     607
+    ],
+    "conf": 0.96
+   },
+   {
+    "text": "Dammam 34326, Saudi Arabia",
+    "bbox": [
+     1162,
+     566,
+     1615,
+     607
+    ],
+    "conf": 0.982
+   },
+   {
+    "text": "NOTIFY PARTY",
+    "bbox": [
+     225,
+     627,
+     415,
+     661
+    ],
+    "conf": 0.955
+   },
+   {
+    "text": "FREIGHT TERMS",
+    "bbox": [
+     696,
+     629,
+     907,
+     663
+    ],
+    "conf": 0.989
+   },
+   {
+    "text": "B/L TYPE",
+    "bbox": [
+     1162,
+     627,
+     1284,
+     663
+    ],
+    "conf": 0.952
+   },
+   {
+    "text": "Same as consignee",
+    "bbox": [
+     225,
+     673,
+     518,
+     715
+    ],
+    "conf": 0.986
+   },
+   {
+    "text": "Prepaid",
+    "bbox": [
+     692,
+     669,
+     821,
+     719
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "Original 3/3",
+    "bbox": [
+     1160,
+     669,
+     1342,
+     719
+    ],
+    "conf": 0.963
+   },
+   {
+    "text": "VESSEL",
+    "bbox": [
+     223,
+     733,
+     333,
+     770
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "VOYAGE",
+    "bbox": [
+     694,
+     733,
+     814,
+     770
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "PORT OF LOADING",
+    "bbox": [
+     1162,
+     727,
+     1402,
+     772
+    ],
+    "conf": 0.945
+   },
+   {
+    "text": "PORT OF DISCHARGE",
+    "bbox": [
+     1631,
+     729,
+     1906,
+     770
+    ],
+    "conf": 0.976
+   },
+   {
+    "text": "CMA CGM FIDELIO",
+    "bbox": [
+     225,
+     778,
+     526,
+     818
+    ],
+    "conf": 0.982
+   },
+   {
+    "text": "0MK3RW1MA",
+    "bbox": [
+     692,
+     778,
+     911,
+     818
+    ],
+    "conf": 0.957
+   },
+   {
+    "text": "AEJEA",
+    "bbox": [
+     1160,
+     776,
+     1280,
+     820
+    ],
+    "conf": 0.992
+   },
+   {
+    "text": "SADMM",
+    "bbox": [
+     1629,
+     776,
+     1765,
+     820
+    ],
+    "conf": 0.995
+   },
+   {
+    "text": "Container",
+    "bbox": [
+     225,
+     872,
+     389,
+     915
+    ],
+    "conf": 0.945
+   },
+   {
+    "text": "Seal",
+    "bbox": [
+     568,
+     870,
+     654,
+     917
+    ],
+    "conf": 0.992
+   },
+   {
+    "text": "Type",
+    "bbox": [
+     847,
+     870,
+     943,
+     923
+    ],
+    "conf": 0.994
+   },
+   {
+    "text": "Packages",
+    "bbox": [
+     1040,
+     866,
+     1209,
+     924
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "Gross kg",
+    "bbox": [
+     1363,
+     866,
+     1522,
+     921
+    ],
+    "conf": 0.951
+   },
+   {
+    "text": "CBM",
+    "bbox": [
+     1753,
+     870,
+     1844,
+     917
+    ],
+    "conf": 0.993
+   },
+   {
+    "text": "CMAU4476010",
+    "bbox": [
+     225,
+     939,
+     457,
+     979
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "CM0447601",
+    "bbox": [
+     572,
+     941,
+     754,
+     977
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "22G1",
+    "bbox": [
+     847,
+     937,
+     943,
+     983
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "20Pallets",
+    "bbox": [
+     1040,
+     935,
+     1201,
+     984
+    ],
+    "conf": 0.995
+   },
+   {
+    "text": "22,100.00",
+    "bbox": [
+     1565,
+     935,
+     1725,
+     985
+    ],
+    "conf": 0.985
+   },
+   {
+    "text": "19.200",
+    "bbox": [
+     1954,
+     935,
+     2072,
+     985
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "TCLU8029478",
+    "bbox": [
+     225,
+     1001,
+     447,
+     1044
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "CM0447602",
+    "bbox": [
+     570,
+     1001,
+     758,
+     1044
+    ],
+    "conf": 0.989
+   },
+   {
+    "text": "22G1",
+    "bbox": [
+     847,
+     999,
+     943,
+     1044
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "20Pallets",
+    "bbox": [
+     1038,
+     995,
+     1201,
+     1048
+    ],
+    "conf": 0.963
+   },
+   {
+    "text": "22,100.00",
+    "bbox": [
+     1565,
+     999,
+     1725,
+     1050
+    ],
+    "conf": 0.988
+   },
+   {
+    "text": "19.200",
+    "bbox": [
+     1954,
+     997,
+     2072,
+     1048
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "Descrlptlon of goods (to appear on the bll of lading)",
+    "bbox": [
+     225,
+     1086,
+     1039,
+     1132
+    ],
+    "conf": 0.968
+   },
+   {
+    "text": "Glazed porcelain floor tiles, 60 x 60 cm",
+    "bbox": [
+     229,
+     1132,
+     792,
+     1167
+    ],
+    "conf": 0.905
+   },
+   {
+    "text": "HS code 6907.21.00.00.00",
+    "bbox": [
+     227,
+     1171,
+     620,
+     1211
+    ],
+    "conf": 0.967
+   },
+   {
+    "text": "Totals: 40Pallets· 44.200.00 kg·38.400 CBM",
+    "bbox": [
+     227,
+     1213,
+     903,
+     1253
+    ],
+    "conf": 0.932
+   },
+   {
+    "text": "SI submitted 2026-11-05 16:40 against cut-off 2026-11-06 12:00",
+    "bbox": [
+     227,
+     1255,
+     1154,
+     1296
+    ],
+    "conf": 0.964
+   },
+   {
+    "text": "Shipping instruction for booking DXB0447609",
+    "bbox": [
+     207,
+     3055,
+     712,
+     3089
+    ],
+    "conf": 0.936
+   }
+  ]
+ }
+}

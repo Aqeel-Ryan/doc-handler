@@ -1,0 +1,344 @@
+{
+ "chose": {
+  "path": "raw",
+  "cleaned": 0.947,
+  "raw": 0.959
+ },
+ "engine": "paddle-server",
+ "preprocess": {
+  "width": 2264,
+  "height": 3200,
+  "oriented": {
+   "width": 2264,
+   "height": 3200
+  },
+  "scaled": {
+   "width": 2264,
+   "height": 3200
+  },
+  "deskewDegrees": 0,
+  "steps": [
+   "none"
+  ]
+ },
+ "response": {
+  "engine": "paddle-server",
+  "engine_version": "3.7.0",
+  "width": 2264,
+  "height": 3200,
+  "rotated": 0,
+  "ms": 9693,
+  "lines": [
+   {
+    "text": "Gulf Line Shipping LLC",
+    "bbox": [
+     224,
+     176,
+     825,
+     238
+    ],
+    "conf": 0.946
+   },
+   {
+    "text": "Freight Fonwarding &CustomhsClearance-Office 1204, Jebel Ali Free Zone, Dubai, UAE-TRN 100447188200003.+9714 8814471",
+    "bbox": [
+     222,
+     222,
+     1807,
+     274
+    ],
+    "conf": 0.908
+   },
+   {
+    "text": "DELIVERY ORDER",
+    "bbox": [
+     220,
+     324,
+     605,
+     376
+    ],
+    "conf": 0.982
+   },
+   {
+    "text": "DO-4476-01· valid to 2026-11-20",
+    "bbox": [
+     1571,
+     338,
+     2062,
+     382
+    ],
+    "conf": 0.934
+   },
+   {
+    "text": "Item",
+    "bbox": [
+     216,
+     418,
+     303,
+     462
+    ],
+    "conf": 0.939
+   },
+   {
+    "text": "Detail",
+    "bbox": [
+     865,
+     422,
+     970,
+     466
+    ],
+    "conf": 0.946
+   },
+   {
+    "text": "B/Lreference",
+    "bbox": [
+     218,
+     480,
+     425,
+     526
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "GLS4476HBL01",
+    "bbox": [
+     865,
+     486,
+     1110,
+     530
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "Release to",
+    "bbox": [
+     216,
+     544,
+     386,
+     592
+    ],
+    "conf": 0.969
+   },
+   {
+    "text": "Al Masah Building Supplies Co.",
+    "bbox": [
+     865,
+     552,
+     1328,
+     600
+    ],
+    "conf": 0.968
+   },
+   {
+    "text": "Authorised person",
+    "bbox": [
+     218,
+     608,
+     494,
+     658
+    ],
+    "conf": 0.99
+   },
+   {
+    "text": "Faisal Al Qahtani",
+    "bbox": [
+     865,
+     616,
+     1122,
+     662
+    ],
+    "conf": 0.958
+   },
+   {
+    "text": "Vessel/voyage",
+    "bbox": [
+     216,
+     672,
+     457,
+     722
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "CMA CGM FIDELIO OMK3RW1MA",
+    "bbox": [
+     863,
+     680,
+     1381,
+     726
+    ],
+    "conf": 0.937
+   },
+   {
+    "text": "Terminal",
+    "bbox": [
+     212,
+     733,
+     358,
+     789
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "King Abdulaziz Port, Dammam",
+    "bbox": [
+     861,
+     746,
+     1314,
+     792
+    ],
+    "conf": 0.958
+   },
+   {
+    "text": "Containers",
+    "bbox": [
+     214,
+     800,
+     386,
+     848
+    ],
+    "conf": 0.992
+   },
+   {
+    "text": "CMAU4476010.TCLU8029478",
+    "bbox": [
+     861,
+     808,
+     1332,
+     856
+    ],
+    "conf": 0.988
+   },
+   {
+    "text": "Packages",
+    "bbox": [
+     210,
+     863,
+     375,
+     921
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "40 Pallets",
+    "bbox": [
+     858,
+     871,
+     1019,
+     923
+    ],
+    "conf": 0.912
+   },
+   {
+    "text": "Customs release reference",
+    "bbox": [
+     212,
+     932,
+     615,
+     982
+    ],
+    "conf": 0.99
+   },
+   {
+    "text": "SA-CR-2026-4476-12",
+    "bbox": [
+     859,
+     936,
+     1187,
+     986
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "Charges",
+    "bbox": [
+     207,
+     989,
+     355,
+     1049
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "Settled in full",
+    "bbox": [
+     861,
+     1004,
+     1059,
+     1046
+    ],
+    "conf": 0.952
+   },
+   {
+    "text": "Last free day",
+    "bbox": [
+     206,
+     1057,
+     415,
+     1113
+    ],
+    "conf": 0.961
+   },
+   {
+    "text": "2026-11-19",
+    "bbox": [
+     857,
+     1066,
+     1039,
+     1112
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "Please deliver the above containers to the party named. This delivery order expires on the date shown above and is issued",
+    "bbox": [
+     210,
+     1142,
+     1981,
+     1210
+    ],
+    "conf": 0.974
+   },
+   {
+    "text": "subject to settlement of all charges.",
+    "bbox": [
+     212,
+     1190,
+     728,
+     1238
+    ],
+    "conf": 0.967
+   },
+   {
+    "text": "For Gulf Line Shipping LLC",
+    "bbox": [
+     210,
+     1266,
+     613,
+     1314
+    ],
+    "conf": 0.956
+   },
+   {
+    "text": "Authorised signatory",
+    "bbox": [
+     210,
+     1372,
+     516,
+     1420
+    ],
+    "conf": 0.995
+   },
+   {
+    "text": "Delivery order DO-4476-01",
+    "bbox": [
+     172,
+     3032,
+     477,
+     3070
+    ],
+    "conf": 0.933
+   }
+  ]
+ }
+}

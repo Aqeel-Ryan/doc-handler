@@ -1,0 +1,294 @@
+{
+ "chose": {
+  "path": "raw",
+  "cleaned": 0.841,
+  "raw": 0.968
+ },
+ "engine": "paddle-server",
+ "preprocess": {
+  "width": 2264,
+  "height": 3200,
+  "oriented": {
+   "width": 2264,
+   "height": 3200
+  },
+  "scaled": {
+   "width": 2264,
+   "height": 3200
+  },
+  "deskewDegrees": 0,
+  "steps": [
+   "none"
+  ]
+ },
+ "response": {
+  "engine": "paddle-server",
+  "engine_version": "3.7.0",
+  "width": 2264,
+  "height": 3200,
+  "rotated": 0,
+  "ms": 8609,
+  "lines": [
+   {
+    "text": "AL SHOULA HAULAGE EST.",
+    "bbox": [
+     224,
+     174,
+     657,
+     212
+    ],
+    "conf": 0.974
+   },
+   {
+    "text": "Container haulage. Dammam. +966 13 812 4476",
+    "bbox": [
+     226,
+     214,
+     1106,
+     262
+    ],
+    "conf": 0.932
+   },
+   {
+    "text": "PROOF OF DELIVERY",
+    "bbox": [
+     220,
+     306,
+     673,
+     360
+    ],
+    "conf": 0.98
+   },
+   {
+    "text": "POD-4476-01-2026-11-15",
+    "bbox": [
+     1661,
+     320,
+     2062,
+     366
+    ],
+    "conf": 0.985
+   },
+   {
+    "text": "Item",
+    "bbox": [
+     220,
+     406,
+     313,
+     444
+    ],
+    "conf": 0.98
+   },
+   {
+    "text": "Detail",
+    "bbox": [
+     863,
+     410,
+     997,
+     452
+    ],
+    "conf": 0.986
+   },
+   {
+    "text": "Delivered to",
+    "bbox": [
+     216,
+     468,
+     467,
+     512
+    ],
+    "conf": 0.993
+   },
+   {
+    "text": "Al Masah Building Supplies Co.",
+    "bbox": [
+     865,
+     478,
+     1452,
+     520
+    ],
+    "conf": 0.978
+   },
+   {
+    "text": "King Saud Street, 2nd Industrial City, Dammam 34326, Saudi",
+    "bbox": [
+     863,
+     538,
+     1997,
+     590
+    ],
+    "conf": 0.939
+   },
+   {
+    "text": "Delivery address",
+    "bbox": [
+     216,
+     574,
+     540,
+     620
+    ],
+    "conf": 0.991
+   },
+   {
+    "text": "Arabia",
+    "bbox": [
+     863,
+     580,
+     995,
+     622
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "Containers",
+    "bbox": [
+     214,
+     640,
+     425,
+     686
+    ],
+    "conf": 0.992
+   },
+   {
+    "text": "CMAU4476010.TCLU8029478",
+    "bbox": [
+     863,
+     646,
+     1359,
+     690
+    ],
+    "conf": 0.983
+   },
+   {
+    "text": "Seals intact on arrival",
+    "bbox": [
+     216,
+     704,
+     671,
+     748
+    ],
+    "conf": 0.985
+   },
+   {
+    "text": "Yes",
+    "bbox": [
+     854,
+     705,
+     941,
+     758
+    ],
+    "conf": 0.98
+   },
+   {
+    "text": "Packages delivered",
+    "bbox": [
+     214,
+     768,
+     578,
+     812
+    ],
+    "conf": 0.995
+   },
+   {
+    "text": "40 Pallets",
+    "bbox": [
+     859,
+     772,
+     1072,
+     818
+    ],
+    "conf": 0.962
+   },
+   {
+    "text": "Condition",
+    "bbox": [
+     214,
+     834,
+     404,
+     876
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "Apparent good order and condition",
+    "bbox": [
+     859,
+     840,
+     1514,
+     888
+    ],
+    "conf": 0.986
+   },
+   {
+    "text": "Delivered on",
+    "bbox": [
+     212,
+     896,
+     461,
+     942
+    ],
+    "conf": 0.972
+   },
+   {
+    "text": "2026-11-1510:20",
+    "bbox": [
+     859,
+     902,
+     1187,
+     948
+    ],
+    "conf": 0.989
+   },
+   {
+    "text": "Received by",
+    "bbox": [
+     212,
+     962,
+     439,
+     1010
+    ],
+    "conf": 0.982
+   },
+   {
+    "text": "Faisal Al Qahtani",
+    "bbox": [
+     857,
+     968,
+     1201,
+     1016
+    ],
+    "conf": 0.986
+   },
+   {
+    "text": "Receiver signature",
+    "bbox": [
+     212,
+     1122,
+     574,
+     1166
+    ],
+    "conf": 0.989
+   },
+   {
+    "text": "Driver signature",
+    "bbox": [
+     982,
+     1130,
+     1314,
+     1174
+    ],
+    "conf": 0.983
+   },
+   {
+    "text": "Proof ot delivery",
+    "bbox": [
+     171,
+     3032,
+     437,
+     3074
+    ],
+    "conf": 0.89
+   }
+  ]
+ }
+}

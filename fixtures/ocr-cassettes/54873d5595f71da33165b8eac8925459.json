@@ -1,0 +1,474 @@
+{
+ "chose": {
+  "path": "raw",
+  "cleaned": 0.951,
+  "raw": 0.961
+ },
+ "engine": "paddle-server",
+ "preprocess": {
+  "width": 2264,
+  "height": 3200,
+  "oriented": {
+   "width": 2264,
+   "height": 3200
+  },
+  "scaled": {
+   "width": 2264,
+   "height": 3200
+  },
+  "deskewDegrees": 0,
+  "steps": [
+   "none"
+  ]
+ },
+ "response": {
+  "engine": "paddle-server",
+  "engine_version": "3.7.0",
+  "width": 2264,
+  "height": 3200,
+  "rotated": 0,
+  "ms": 25360,
+  "lines": [
+   {
+    "text": "DUBAI CUSTOMS",
+    "bbox": [
+     226,
+     176,
+     485,
+     210
+    ],
+    "conf": 0.969
+   },
+   {
+    "text": "Mirsal 2. Declaration data sheet . submitted by registered broker",
+    "bbox": [
+     222,
+     210,
+     1512,
+     268
+    ],
+    "conf": 0.954
+   },
+   {
+    "text": "CUSTOMS DECLARATION DATA SHEET",
+    "bbox": [
+     222,
+     308,
+     1037,
+     362
+    ],
+    "conf": 0.977
+   },
+   {
+    "text": "Decl.EX-2026-4476-01",
+    "bbox": [
+     1714,
+     320,
+     2060,
+     368
+    ],
+    "conf": 0.987
+   },
+   {
+    "text": "Field",
+    "bbox": [
+     216,
+     402,
+     336,
+     446
+    ],
+    "conf": 0.991
+   },
+   {
+    "text": "value",
+    "bbox": [
+     861,
+     408,
+     980,
+     452
+    ],
+    "conf": 0.953
+   },
+   {
+    "text": "Declaration type",
+    "bbox": [
+     216,
+     466,
+     542,
+     516
+    ],
+    "conf": 0.967
+   },
+   {
+    "text": "Export",
+    "bbox": [
+     863,
+     476,
+     997,
+     520
+    ],
+    "conf": 0.985
+   },
+   {
+    "text": "Declarant / broker",
+    "bbox": [
+     216,
+     532,
+     580,
+     576
+    ],
+    "conf": 0.971
+   },
+   {
+    "text": "Gulf Line Shipping LLc . Agent code 44718",
+    "bbox": [
+     865,
+     538,
+     1668,
+     586
+    ],
+    "conf": 0.935
+   },
+   {
+    "text": "Importer / exporter",
+    "bbox": [
+     218,
+     598,
+     599,
+     644
+    ],
+    "conf": 0.96
+   },
+   {
+    "text": "Hajar Ceramics Trading LLC",
+    "bbox": [
+     863,
+     602,
+     1381,
+     650
+    ],
+    "conf": 0.968
+   },
+   {
+    "text": "Business code",
+    "bbox": [
+     216,
+     660,
+     481,
+     706
+    ],
+    "conf": 0.989
+   },
+   {
+    "text": "BC-4476-RAK",
+    "bbox": [
+     861,
+     664,
+     1094,
+     710
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "Country of origin",
+    "bbox": [
+     216,
+     726,
+     558,
+     772
+    ],
+    "conf": 0.945
+   },
+   {
+    "text": "United Arab Emirates",
+    "bbox": [
+     861,
+     730,
+     1262,
+     776
+    ],
+    "conf": 0.986
+   },
+   {
+    "text": "Country of destination",
+    "bbox": [
+     216,
+     792,
+     653,
+     836
+    ],
+    "conf": 0.972
+   },
+   {
+    "text": "Saudi Arabia",
+    "bbox": [
+     861,
+     798,
+     1110,
+     838
+    ],
+    "conf": 0.97
+   },
+   {
+    "text": "HS code (12 digit)",
+    "bbox": [
+     212,
+     854,
+     570,
+     900
+    ],
+    "conf": 0.901
+   },
+   {
+    "text": "6907.21.00.00.00",
+    "bbox": [
+     865,
+     862,
+     1183,
+     902
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "Goods description",
+    "bbox": [
+     214,
+     920,
+     556,
+     968
+    ],
+    "conf": 0.995
+   },
+   {
+    "text": "Glazed porcelain floor tiles, 60 x 60 cm",
+    "bbox": [
+     861,
+     926,
+     1650,
+     976
+    ],
+    "conf": 0.955
+   },
+   {
+    "text": "Number of packages",
+    "bbox": [
+     212,
+     984,
+     572,
+     1032
+    ],
+    "conf": 0.991
+   },
+   {
+    "text": "40 Pallets",
+    "bbox": [
+     859,
+     988,
+     1070,
+     1034
+    ],
+    "conf": 0.958
+   },
+   {
+    "text": "Gross weight",
+    "bbox": [
+     210,
+     1048,
+     455,
+     1096
+    ],
+    "conf": 0.992
+   },
+   {
+    "text": "44,200.00kg",
+    "bbox": [
+     857,
+     1054,
+     1108,
+     1100
+    ],
+    "conf": 0.958
+   },
+   {
+    "text": "Net weight",
+    "bbox": [
+     210,
+     1112,
+     417,
+     1160
+    ],
+    "conf": 0.989
+   },
+   {
+    "text": "42,600.00kg",
+    "bbox": [
+     857,
+     1118,
+     1108,
+     1164
+    ],
+    "conf": 0.944
+   },
+   {
+    "text": "Invoice value",
+    "bbox": [
+     212,
+     1176,
+     475,
+     1224
+    ],
+    "conf": 0.99
+   },
+   {
+    "text": "USD50,360.00",
+    "bbox": [
+     857,
+     1182,
+     1122,
+     1226
+    ],
+    "conf": 0.981
+   },
+   {
+    "text": "Incoterm",
+    "bbox": [
+     212,
+     1244,
+     382,
+     1286
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "CFR",
+    "bbox": [
+     857,
+     1252,
+     934,
+     1290
+    ],
+    "conf": 0.665
+   },
+   {
+    "text": "Invoice reference",
+    "bbox": [
+     210,
+     1308,
+     550,
+     1350
+    ],
+    "conf": 0.989
+   },
+   {
+    "text": "INV-44762",
+    "bbox": [
+     855,
+     1314,
+     1043,
+     1354
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "Transport document",
+    "bbox": [
+     210,
+     1374,
+     566,
+     1416
+    ],
+    "conf": 0.994
+   },
+   {
+    "text": "GLS4476HBL01",
+    "bbox": [
+     859,
+     1384,
+     1098,
+     1418
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "Vessel / voyage",
+    "bbox": [
+     204,
+     1434,
+     512,
+     1484
+    ],
+    "conf": 0.929
+   },
+   {
+    "text": "CMA CGM FIDELIO 0MK3RW1MA",
+    "bbox": [
+     857,
+     1446,
+     1350,
+     1484
+    ],
+    "conf": 0.924
+   },
+   {
+    "text": "Containers",
+    "bbox": [
+     208,
+     1500,
+     415,
+     1544
+    ],
+    "conf": 0.965
+   },
+   {
+    "text": "CMAU4476010.TCLU8029478",
+    "bbox": [
+     857,
+     1510,
+     1350,
+     1548
+    ],
+    "conf": 0.991
+   },
+   {
+    "text": "Attached documents: commercial invoice, packing list, bill of lading, certificate of origin",
+    "bbox": [
+     206,
+     1584,
+     1981,
+     1644
+    ],
+    "conf": 0.959
+   },
+   {
+    "text": "Data sheet only - not a filed declaration. Filing is performed by the licensed broker under",
+    "bbox": [
+     206,
+     1628,
+     1983,
+     1686
+    ],
+    "conf": 0.975
+   },
+   {
+    "text": "their own credentials.",
+    "bbox": [
+     210,
+     1672,
+     639,
+     1712
+    ],
+    "conf": 0.987
+   },
+   {
+    "text": "Customs declaration: data sheet Ex-2026-4476-01",
+    "bbox": [
+     174,
+     3038,
+     859,
+     3072
+    ],
+    "conf": 0.924
+   }
+  ]
+ }
+}
