@@ -45,3 +45,7 @@ if (process.env.MARSA_RECORD !== '1') {
     return realFetch(input, init);
   }) as typeof fetch;
 }
+
+// 3. A company that registers is put on the trial plan (one user, 25 requests). Tests that are not about billing register companies and invite people, so the trial is off for them;
+//    the billing tests switch it on (REGISTER_TRIAL=on) and test it.
+process.env.REGISTER_TRIAL ??= 'off';

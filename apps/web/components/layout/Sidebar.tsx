@@ -65,6 +65,7 @@ export function Sidebar({ me, counts, lang }: { me: Me | null; counts: { today: 
         {(inDept('accounts') || can('margin.manage')) && has('invoices') && link('/invoices', 'Supplier invoices', 'file')}
         {has('insights') && link('/insights', 'Insights', 'eye')}
         {link('/alex', 'Alex', 'help')}
+        {(me?.user?.role === 'owner' || me?.user?.role === 'manager' || me?.user?.role === 'finance' || inDept('accounts')) && link('/billing', 'Plan and usage', 'file')}
         {link('/help', 'Help', 'help')}
       </div>
       {can('shipment.create') && fileWork && !me?.user?.tour_hidden_at && (

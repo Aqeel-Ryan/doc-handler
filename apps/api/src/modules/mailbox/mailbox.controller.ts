@@ -2,6 +2,7 @@ import { BadRequestException, Body, ConflictException, Controller, ForbiddenExce
 import { z } from 'zod';
 import { can } from '@marsa/access';
 import { withTenant } from '@marsa/db';
+import { assertCanAddMailbox } from '@marsa/module-workflow';
 import {
   authorizeUrl, checkState, connectMailbox, connectorFor, exchangeCode, exchangeMicrosoftCode, googleConfig, googleMissing, IMAP_PRESETS, listMailboxes, mailboxById,
   MailboxConflict, MailProblem, mailKey, microsoftAuthorizeUrl, microsoftConfig, microsoftConnector, microsoftMissing, ownMailbox, pauseMailbox, READ_SCOPES,
@@ -50,6 +51,10 @@ export class MailboxController {
     return c;
   }
 
+  /** A new mailbox must fit the plan (a trial has one). */
+  private async fits(req: AuthedRequest, userId: string, provider: 'google' | 'imap' | 'microsoft') {
+    try { await withTenant(this.deps.db, req.tenantId, (tx) => assertCanAddMailbox(tx, userId, provider)); } catch (e) { throw new ConflictException((e as Error).message); }
+  }
   private async own(req: AuthedRequest) {
     const u = this.user(req);
     return withTenant(this.deps.db, req.tenantId, (tx) => ownMailbox(tx, u.userId));
@@ -100,6 +105,7 @@ export class MailboxController {
   async connect(@Req() req: AuthedRequest, @Body() body: unknown) {
     const u = this.user(req);
     const b = parse(Connect, body);
+    if (b.purpose === 'read') await this.fits(req, u.userId, 'google');
     const cfg = this.cfg();
     const scopes = b.purpose === 'send' ? [SEND_SCOPE] : READ_SCOPES;
     return { url: authorizeUrl(cfg, signState(u.sessionId, b.purpose), scopes, u.email) };
@@ -129,6 +135,7 @@ export class MailboxController {
   async connectMicrosoft(@Req() req: AuthedRequest, @Body() body: unknown) {
     const u = this.user(req);
     const b = parse(ConnectMs, body);
+    if (b.purpose === 'read') await this.fits(req, u.userId, 'microsoft');
     return { url: microsoftAuthorizeUrl(this.msCfg(), signState(u.sessionId, b.purpose), u.email, b.purpose) };
   }
 

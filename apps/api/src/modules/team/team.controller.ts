@@ -5,9 +5,10 @@ import {
   rotateServiceToken, SERVICE_GRANTABLE, updateUser, listCoordinatorAssignments, setCoordinatorAssignments, setCoordinatorSeesMargins,
 } from '@marsa/access';
 import { withTenant } from '@marsa/db';
+import { assertWithinLimit, WorkflowError } from '@marsa/module-workflow';
 import type { Deps } from '@marsa/module-consistency';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
-import { authHttpError, messagesOnly, parse } from '../../common/http.ts';
+import { authHttpError, messagesOnly, parse, workflowHttpError } from '../../common/http.ts';
 import { Need } from '../../common/permission.guard.ts';
 import { Platform } from '../../common/module.guard.ts';
 
@@ -77,9 +78,11 @@ export class TeamController {
   async invite(@Req() req: AuthedRequest, @Body() body: unknown) {
     const b = parse(Invite, body, messagesOnly);
     try {
-      const r = await withTenant(this.deps.db, req.tenantId, (tx) => createInvite(tx, b.email, b.role, req.actor, this.deps.now(), b.department ?? null, b.department_id ?? null));
+      const r = await withTenant(this.deps.db, req.tenantId, async (tx) => { await assertWithinLimit(tx, 'users'); return createInvite(tx, b.email, b.role, req.actor, this.deps.now(), b.department ?? null, b.department_id ?? null); });
       return { token: r.token, expires_at: r.expiresAt, role: b.role, department: b.department ?? null, department_id: b.department_id ?? null, email: b.email.toLowerCase() };
     } catch (e) {
+      if (e instanceof WorkflowError) return workflowHttpError(e);
+      if (e instanceof WorkflowError) return workflowHttpError(e);
       authHttpError(e);
     }
   }

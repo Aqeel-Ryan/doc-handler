@@ -175,6 +175,14 @@ Native mode, the file export and the generic REST push need nothing from you. Fo
 4. **Supplier invoices by email:** nothing to set; the worker reads them. Check **Accounts people have `department = accounts`** (they get the tasks), and that mail with a job reference is filed on its shipment.
 5. **Chromium:** the `api` image now installs it; build and deploy that image, and watch the new `container-pdf` CI job. Without it quotation PDFs answer 503.
 
+## F13. Phase 9: billing (the numbers are yours)
+
+1. **Enter your plans** (`POST /operator/plans`, then `POST /operator/companies/:id/plan`): for each, the included requests, the price per month and per extra request with its currency, `bill` or `block` past the included, the user and mailbox limits, and which modules are included or add-ons with their prices. Nothing is invented: until you do, every page says "price not on file" and no invoice can be issued.
+2. **Put your own and demo companies on the `internal` plan** (no limits, never held, never invoiced).
+3. **Confirm the trial's one user and one mailbox** (my assumption, so trial data is visible to the trial user alone) or tell me the numbers.
+4. **Decide how a payment will be collected.** Manual invoices work today. A card or debit provider is not built; name one and it goes behind `PaymentProvider`.
+5. `REGISTER_TRIAL=off` on a private install that should not give each new company a trial.
+
 ## G. Exchange Online (a customer's Microsoft 365 administrator)
 
 *Unblocks: shared mailboxes for a pilot, limited to the mailboxes you name.* Steps in [[docs/guides/MICROSOFT-SETUP]] section 4b. Have the administrator confirm them against Microsoft's current documentation.

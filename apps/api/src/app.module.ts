@@ -42,6 +42,8 @@ import { LateController } from './modules/jobs/late.controller.ts';
 import { TariffController } from './modules/jobs/tariff.controller.ts';
 import { OperatorController } from './modules/operator/operator.controller.ts';
 import { TrackingController } from './modules/tracking/tracking.controller.ts';
+import { BillingController } from './modules/home/billing.controller.ts';
+import { OperatorBillingController } from './modules/operator/operator-billing.controller.ts';
 import { NoticesController } from './modules/notices/notices.controller.ts';
 import { AlexController } from './modules/alex/alex.controller.ts';
 import { InsightsController } from './modules/home/insights.controller.ts';
@@ -54,7 +56,7 @@ import { WhatsappController } from './modules/whatsapp/whatsapp.controller.ts';
 export const CONTROLLERS = [
   SystemController, AuthController, HomeController, ShipmentsController, DocumentsController, FindingsController, SettingsController, AuditController,
   RequirementsController, TeamController, CompanyDepartmentsController, CompanyAccountController, OperatorController, TriageController, LateController, TariffController, PeopleController, MailDropController, MailboxController, ImapMailboxController, SendController, LifecycleController,
-  TrackingController, JobsController, SalesController, DepartmentController, TransportController, AccountsController, WhatsappController, TasksController, ModuleHomeController, InboxController, BookingsController, PortController, SanctionsController, RatesController, PurchaseController, InsightsController, AlexController, NoticesController,
+  TrackingController, JobsController, SalesController, DepartmentController, TransportController, AccountsController, WhatsappController, TasksController, ModuleHomeController, InboxController, BookingsController, PortController, SanctionsController, RatesController, PurchaseController, InsightsController, AlexController, NoticesController, BillingController, OperatorBillingController,
 ];
 
 @Module({})

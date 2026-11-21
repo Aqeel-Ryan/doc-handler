@@ -236,6 +236,8 @@ export async function registerCompany(db: Db, c: NewCompany, meta: { ip?: string
       await tx.query(`INSERT INTO tenant_entitlement (tenant_id, module, enabled) VALUES ($1, $2, true) ON CONFLICT (tenant_id, module) DO NOTHING`, [tenantId, module]);
     }
     await tx.query(`INSERT INTO company_setting (tenant_id) VALUES ($1) ON CONFLICT DO NOTHING`, [tenantId]);
+    // A new company starts on the trial plan (docs/guides/billing.md): its clock starts when the owner confirms their email, and it has no card. No row (a database without the plan, or REGISTER_TRIAL=off for a private install) means unmetered.
+    if (process.env.REGISTER_TRIAL !== 'off') await tx.query(`INSERT INTO tenant_plan (tenant_id, plan_id, status, changed_by) SELECT $1, id, 'trial', 'system:registration' FROM plan WHERE code = 'trial' AND kind = 'trial' AND active ON CONFLICT DO NOTHING`, [tenantId]);
     // The usual five departments to start from; the setup wizard (departments_confirmed_at is null) lets the Owner change them.
     await ensureCompanyDepartments(tx, 'classic', 'system:registration');
     const id = await createUser(tx, { email, displayName: c.ownerName, role: 'owner', password: c.password }, 'system:registration');

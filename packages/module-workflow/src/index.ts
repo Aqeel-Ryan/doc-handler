@@ -46,3 +46,5 @@ export * from './phase8/config.ts';
 export * from './phase8/invoice-intake.ts';
 export * from './phase8/alex-tools.ts';
 export * from './phase8/notices.ts';
+export * from './phase9/billing.ts';
+export * from './phase9/trials.ts';

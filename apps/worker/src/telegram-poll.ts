@@ -1,5 +1,8 @@
 import { pollOnce, telegramFromEnv, telegramMode, type TelegramAdapter } from '@marsa/channels';
+import { createHash } from 'node:crypto';
+import { withTenant } from '@marsa/db';
 import type { Deps } from '@marsa/module-consistency';
+import { countRequest } from '@marsa/module-workflow';
 
 /**
  * LOCAL DEVELOPMENT ONLY. Reads the team's Telegram messages by long polling and hands them to the Channels layer. In production Telegram calls the
@@ -17,7 +20,7 @@ export function startTelegramPolling(deps: Deps, log: (m: string) => void = cons
     log('telegram: polling for team messages');
     while (!stopped) {
       const started = Date.now();
-      try { offset = await pollOnce(adapter, { deps, now: deps.now, log }, offset); } catch (e) { log(`telegram: polling round failed: ${(e as Error).message}`); }
+      try { offset = await pollOnce(adapter, { deps, now: deps.now, log, meter: (p, m) => withTenant(deps.db, p.tenantId, (tx) => countRequest(tx, { kind: 'chat', dedupeKey: createHash('sha256').update(`chat:${m.kind}:${m.providerMessageId}`).digest('hex') }, deps.now())).then((r) => r.process) }, offset); } catch (e) { log(`telegram: polling round failed: ${(e as Error).message}`); }
       // A failed call returns at once: do not spin.
       if (Date.now() - started < 1000) await new Promise((r) => setTimeout(r, 2000));
     }

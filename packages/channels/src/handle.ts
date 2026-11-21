@@ -19,6 +19,8 @@ export class RateLimiter {
   }
 }
 
+const QUOTA_HELD_TEXT = 'This request was not read: your plan\'s requests are used up, or the trial has ended. Ask your Owner to upgrade, then send it again.';
+
 export interface ChannelContext {
   deps: Deps;
   adapter: ChannelAdapter;
@@ -27,6 +29,8 @@ export interface ChannelContext {
   chooser?: (text: string) => Promise<ToolCall>;
   template?: Template | null;
   /** Optional: a button the tools do not own (the two-step approval of a draft). Gets the person it came from; returns what to say, or null to let the tools answer. Wired only by the API. */
+  /** Optional: the meter. Called when a chat message is about to be PROCESSED into work (files from the chat, a booking started); false means the plan holds it, and nothing is read. Wired by the API and the worker. */
+  meter?: (person: NonNullable<Awaited<ReturnType<typeof personByAddress>>>, msg: InboundMessage) => Promise<boolean>;
   onButton?: (person: NonNullable<Awaited<ReturnType<typeof personByAddress>>>, buttonId: string) => Promise<Out[] | null>;
   log?: (m: string) => void;
   limits?: { perAddressTries: RateLimiter; allTries: RateLimiter; strangerReplies: RateLimiter };
@@ -82,7 +86,10 @@ export async function handleInbound(ctx: ChannelContext, msg: InboundMessage): P
     if (msg.text && /^\/?(?:link|start)\s+\S+/i.test(msg.text.trim()) && tokenIn(msg.kind, msg.text)) {
       return say(person, [{ kind: 'text', text: `This chat is already linked to ${person.displayName}. To link it to another account, send "unlink" first.` }]);
     }
-    if (msg.files?.length) return say(person, await receiveFiles(deps, adapter, person, msg));
+    if (msg.files?.length) {
+      if (ctx.meter && !(await ctx.meter(person, msg))) return say(person, [{ kind: 'text', text: QUOTA_HELD_TEXT }]);
+      return say(person, await receiveFiles(deps, adapter, person, msg));
+    }
     if (msg.text && isReference(msg.text.trim()) && (await hasHeldFiles(deps, person))) return say(person, await fileHeld(deps, person, msg.text.trim(), msg.kind));
     if (msg.buttonId && ctx.onButton && /^d[12x]:/.test(msg.buttonId)) {
       const outs = await ctx.onButton(person, msg.buttonId);
@@ -90,6 +97,7 @@ export async function handleInbound(ctx: ChannelContext, msg: InboundMessage): P
     }
     let call: ToolCall = msg.buttonId ? chooseFromButton(msg.buttonId) : chooseFromText(msg.text ?? '');
     if (call.tool === 'unknown' && msg.text && ctx.chooser) call = await ctx.chooser(msg.text).catch(() => call);
+    if (call.tool === 'start_booking' && ctx.meter && !(await ctx.meter(person, msg))) return say(person, [{ kind: 'text', text: QUOTA_HELD_TEXT }]);
     await say(person, call.tool === 'unknown' ? [OUT_OF_SCOPE] : await runTool(deps, person, call));
   } catch (e) {
     (ctx.log ?? console.warn)(`${msg.kind}: could not answer a message: ${(e as Error).message}`);

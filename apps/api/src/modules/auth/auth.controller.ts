@@ -6,6 +6,7 @@ import { departmentsConfirmed,
   sendVerification, setMfaRequired, setOnboardingDone, signOut, signOutEverywhere, startMfaSetup, verifyEmail, visibleDepartments, passwordMatches,
 } from '@marsa/access';
 import { withTenant } from '@marsa/db';
+import { startTrial } from '@marsa/module-workflow';
 import { audit, dbEntitlements, landingFor, landingPath, MODULES } from '@marsa/kernel';
 import { sandboxOn, tenantInfo, type Deps } from '@marsa/module-consistency';
 import { clearSessionCookies, DEPS, RateLimiter, setSessionCookies, type AuthedRequest } from '../../common/auth.guard.ts';
@@ -219,7 +220,12 @@ export class AuthController {
   @Post('verify-email/:token')
   @HttpCode(200)
   async verify(@Param('token') token: string) {
-    try { await verifyEmail(this.deps.db, token, this.deps.now()); return { ok: true }; } catch (e) { authHttpError(e); }
+    try {
+      const { tenantId } = await verifyEmail(this.deps.db, token, this.deps.now());
+      // A trial's clock starts when the owner confirms their email address (3 days, 25 requests): once only.
+      await withTenant(this.deps.db, tenantId, (tx) => startTrial(tx, this.deps.now())).catch(() => undefined);
+      return { ok: true };
+    } catch (e) { authHttpError(e); }
   }
 
   /** "Send it again" for a signed-in person who has not confirmed yet. */

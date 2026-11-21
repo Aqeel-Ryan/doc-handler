@@ -1,7 +1,8 @@
-import { BadRequestException, Controller, Get, Inject, Param, ParseUUIDPipe, Post, Req, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { BadRequestException, ConflictException, Controller, Get, Inject, Param, ParseUUIDPipe, Post, Req, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { withoutViewer, withTenant } from '@marsa/db';
-import { ingestMail, linkedMail, parseMailFile } from '@marsa/mail';
+import { hashMessageId, ingestMail, linkedMail, messageKey, parseMailFile } from '@marsa/mail';
+import { countRequest, QUOTA_HELD_MESSAGE } from '@marsa/module-workflow';
 import type { Deps } from '@marsa/module-consistency';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { Need } from '../../common/permission.guard.ts';
@@ -31,6 +32,9 @@ export class MailDropController {
     } catch {
       throw new BadRequestException('MARSA could not read that email file.');
     }
+    // The meter: a dropped email is one request, once. A held one (the trial or the plan's requests are used up) is not read.
+    const v = await withTenant(this.deps.db, req.tenantId, (tx) => countRequest(tx, { kind: 'drop', dedupeKey: hashMessageId(messageKey(mail)), from: mail.from, subject: mail.subject }, this.deps.now()));
+    if (!v.process) throw new ConflictException(QUOTA_HELD_MESSAGE);
     const r = await withoutViewer(() => ingestMail(this.deps, mail, {
       tenantId: req.tenantId, actor: req.actor, source: /\.msg$/i.test(file.originalname) ? 'msg' : 'eml', manualShipmentId: id,
     }));

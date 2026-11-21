@@ -1,11 +1,11 @@
 import { withoutTenant, withTenant } from '@marsa/db';
 import { dbEntitlements, type ModuleName } from '@marsa/kernel';
 import { attachmentsToText } from '@marsa/platform';
-import { replyDetector, trustedAuthentication, type MailboxRow, type ParsedMail, type SyncHooks } from '@marsa/mail';
+import { hashMessageId, messageKey, normaliseAddress, replyDetector, trustedAuthentication, type MailboxRow, type ParsedMail, type SyncHooks } from '@marsa/mail';
 import { queries, type Deps } from '@marsa/module-consistency';
 import { lookupTariffLine } from '@marsa/module-requirements';
 import { proposeEvents, readStatusMail, type StatusReader } from '@marsa/module-tracking';
-import { invoicesFromDocuments, alertRulesTick, reportsTick, rates, bondedTick, sanctions, chaseTick, compareDueJobs, escalateLateRequests, accountsTick, customsTick, handleInboundMail, operationsTick, statusMailToInbox, tariffInfoOf, transportTick, type inbox, type JsonReader } from '@marsa/module-workflow';
+import { countRequest, invoicesFromDocuments, alertRulesTick, reportsTick, rates, bondedTick, sanctions, chaseTick, compareDueJobs, escalateLateRequests, accountsTick, customsTick, handleInboundMail, operationsTick, statusMailToInbox, tariffInfoOf, transportTick, type inbox, type JsonReader } from '@marsa/module-workflow';
 
 /**
  * The Sales automation in the worker. Two things, neither of which can send a message:
@@ -31,7 +31,12 @@ export function senderCheck(mail: Pick<ParsedMail, 'from' | 'replyTo' | 'authent
 export function mailHooks(deps: Deps, reader: JsonReader | null, log: (m: string) => void = console.log, quoteReader: JsonReader | null = null, sorter: inbox.MailSorter | null = null, statusReader: StatusReader | null = null): SyncHooks {
   const replies = replyDetector(deps);
   return {
-    async beforeIngest(tenantId: string, mb: MailboxRow, mail: ParsedMail, threadId: string | null, providerId: string | null = null) {
+    async beforeIngest(tenantId: string, mb: MailboxRow, mail: ParsedMail, threadId: string | null, providerId: string | null = null): Promise<void | 'hold'> {
+      // The meter: one request per inbound email, once. A request the plan holds (a trial that is used up or over, a plan that blocks) is NOT read: the mailbox stops here and resumes when the cap allows.
+      try {
+        const v = await withTenant(deps.db, tenantId, (tx) => countRequest(tx, { kind: 'email', dedupeKey: hashMessageId(messageKey(mail)), from: mail.from, subject: mail.subject, own: !!mail.from && normaliseAddress(mail.from) === mb.address }, deps.now()));
+        if (!v.process) { log(`[billing] a mail was held, not read (${v.reason})`); return 'hold'; }
+      } catch (e) { log(`[billing] could not meter a mail (it is read anyway): ${(e as Error).message}`); }
       await replies.beforeIngest?.(tenantId, mb, mail, threadId);
       try {
         const out = await handleInboundMail(deps.db, tenantId, {

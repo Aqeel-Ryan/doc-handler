@@ -7,6 +7,7 @@ import type { Deps } from '@marsa/module-consistency';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { AnyUser, Public } from '../../common/permission.guard.ts';
 import { Platform } from '../../common/module.guard.ts';
+import { chatMeter } from './chat-meter.ts';
 import { draftApprovalHook, SEND_JOB_MESSAGE, type SendJobMessage } from './draft-approval.ts';
 
 /** Tests replace the network with this; in real use it stays unset and adapters use the real one. */
@@ -47,7 +48,7 @@ export class WhatsappController {
     if (!v.ok) return res.status(v.status).type('text/plain').send(v.reason);
     // Do the work BEFORE answering (capped at 15 s): on Cloud Run an instance may be slowed or stopped once it has answered, so work left for
     // "after the response" can be lost. Meta redelivers a slow or failed call, and the duplicate guard ignores what was already handled.
-    const ctx: ChannelContext = { deps: this.deps, adapter: a, now: this.deps.now, template: waTemplate() };
+    const ctx: ChannelContext = { deps: this.deps, adapter: a, now: this.deps.now, template: waTemplate(), meter: chatMeter(this.deps) };
     await Promise.race([
       handleWebhook(ctx, req.body).catch((e) => console.warn(`whatsapp: webhook handling failed: ${(e as Error).message}`)),
       new Promise((r) => setTimeout(r, 15_000)),
@@ -67,7 +68,7 @@ export class WhatsappController {
     if (!a || telegramMode() !== 'webhook') return res.status(404).type('text/plain').send('Not found');
     const v = a.verify({ headers: req.headers, query: {}, rawBody: req.rawBody, body: req.body });
     if (!v.ok) return res.status(v.status).type('text/plain').send(v.reason);
-    const ctx: ChannelContext = { deps: this.deps, adapter: a, now: this.deps.now, template: null, onButton: draftApprovalHook(this.deps, this.send) };
+    const ctx: ChannelContext = { deps: this.deps, adapter: a, now: this.deps.now, template: null, meter: chatMeter(this.deps), onButton: draftApprovalHook(this.deps, this.send) };
     await Promise.race([
       handleWebhook(ctx, req.body).catch((e) => console.warn(`telegram: webhook handling failed: ${(e as Error).message}`)),
       new Promise((r) => setTimeout(r, 15_000)),

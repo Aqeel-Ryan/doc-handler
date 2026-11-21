@@ -37,12 +37,13 @@ export async function sendVerification(db: Db, mailer: SystemMailer, baseUrl: st
   });
 }
 
-export async function verifyEmail(db: Db, token: string, now = new Date()): Promise<void> {
+export async function verifyEmail(db: Db, token: string, now = new Date()): Promise<{ tenantId: string }> {
   const r = await spend(db, 'verify_email', token, now);
   await withTenant(db, r.tenant_id, async (tx) => {
     await tx.query(`UPDATE app_user SET email_verified_at = $2 WHERE id = $1 AND email = $3 AND email_verified_at IS NULL`, [r.user_id, now, r.email]);
     await audit(tx, { actor: `user:${r.user_id}`, action: 'auth.email_verified', entity: 'user', entityId: r.user_id });
   });
+  return { tenantId: r.tenant_id };
 }
 
 /** Always looks the same to the caller: an unknown address gets no mail and no error. */
