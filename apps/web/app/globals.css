@@ -813,3 +813,13 @@ details.summary:not([open]) > summary.summary-head { border-block-end: 0; }
 .setup-steps { display: flex; flex-wrap: wrap; gap: 8px 20px; list-style: none; padding: 0; margin: 0 0 16px; color: var(--muted, #5b6573); }
 .setup-steps .on { font-weight: 700; color: inherit; }
 .setup-steps .past { opacity: .8; }
+
+/* Public tools: print only the result */
+@media print {
+  .tools-noprint, .tools-noprint * { display: none !important; }
+  .auth-shell { display: block; background: #fff; }
+  .auth-main { max-inline-size: none !important; padding: 0 !important; }
+  .inc-table { font-size: 10px; }
+  body { background: #fff; color: #000; }
+}
+.pill-seller { background: #0b5d66; color: #fff; }

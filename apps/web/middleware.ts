@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { publicOrigin } from './lib/public-origin';
 
-const PUBLIC = ['/operator', '/api/proxy/operator/', '/sign-in', '/register', '/forgot-password', '/reset-password/', '/verify-email/', '/invite/', '/api/proxy/auth/', '/_next/', '/icon.svg', '/favicon'];
+const PUBLIC = ['/tools', '/operator', '/api/proxy/operator/', '/sign-in', '/register', '/forgot-password', '/reset-password/', '/verify-email/', '/invite/', '/api/proxy/auth/', '/_next/', '/icon.svg', '/favicon'];
 
 /** No session cookie: send the person to sign in. (The API still checks the session on every call.) */
 export function middleware(req: NextRequest) {
