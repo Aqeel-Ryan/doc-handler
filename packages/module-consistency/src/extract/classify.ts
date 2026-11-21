@@ -27,6 +27,8 @@ const TITLES: Array<[RegExp, DocType]> = [
   // A shipper's letter of instruction (SLI) is the shipper's shipping instruction to the forwarder: read it as one.
   [/^SHIPPING INSTRUCTIONS?$|^(?:SHIPPER['’]?S )?LETTER OF INSTRUCTIONS?$|^SLI$/, 'shipping_instruction'],
   [/^(?:DRAFT ?)?BILLS? ?OF ?LA(?:N)?DING$/, 'final_bill_of_lading'], // family only; draft vs final from billOfLadingCues
+  // What a supplier bills us: the title says whose invoice it is. A plain "INVOICE" stays the forwarder's.
+  [/^(?:(?:(?:OCEAN|SEA|AIR)\s*)?FREIGHT|CARRIER|TERMINAL(?:\s*HANDLING)?|HAULAGE|HAULIER|TRUCKING|TRANSPORT|WAREHOUS(?:E|ING)|STORAGE|SHIPPING\s*LINE|AGENCY|PORT)(?:\s*(?:SERVICES?|CHARGES?))?\s*(?:TAX\s*)?INVOICE$|^SUPPLIER\s*INVOICE$|^DEBIT\s*NOTE$/, 'supplier_invoice'],
   [/^(?:TAX )?INVOICE$/, 'forwarder_invoice'],
 ];
 

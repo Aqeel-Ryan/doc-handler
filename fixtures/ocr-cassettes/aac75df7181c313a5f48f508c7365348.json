@@ -1,0 +1,304 @@
+{
+ "chose": {
+  "path": "raw",
+  "cleaned": 0.867,
+  "raw": 0.907
+ },
+ "engine": "paddle-server",
+ "preprocess": {
+  "width": 520,
+  "height": 736,
+  "oriented": {
+   "width": 520,
+   "height": 736
+  },
+  "scaled": {
+   "width": 520,
+   "height": 736
+  },
+  "deskewDegrees": 0,
+  "steps": [
+   "none"
+  ]
+ },
+ "response": {
+  "engine": "paddle-server",
+  "engine_version": "3.7.0",
+  "width": 520,
+  "height": 736,
+  "rotated": 0,
+  "ms": 3153,
+  "lines": [
+   {
+    "text": "HAULAGEINVOICE",
+    "bbox": [
+     23,
+     24,
+     153,
+     38
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "Invoice No",
+    "bbox": [
+     22,
+     64,
+     68,
+     78
+    ],
+    "conf": 0.96
+   },
+   {
+    "text": "SRH-5521",
+    "bbox": [
+     178,
+     62,
+     225,
+     77
+    ],
+    "conf": 0.99
+   },
+   {
+    "text": "Date",
+    "bbox": [
+     21,
+     86,
+     47,
+     102
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "18-Sep-2026",
+    "bbox": [
+     179,
+     88,
+     240,
+     99
+    ],
+    "conf": 0.98
+   },
+   {
+    "text": "Issued by",
+    "bbox": [
+     21,
+     110,
+     64,
+     124
+    ],
+    "conf": 0.921
+   },
+   {
+    "text": "SAMPLEROAD HAULAGELLC",
+    "bbox": [
+     178,
+     110,
+     320,
+     123
+    ],
+    "conf": 0.973
+   },
+   {
+    "text": "Bilto",
+    "bbox": [
+     20,
+     130,
+     50,
+     147
+    ],
+    "conf": 0.79
+   },
+   {
+    "text": "DEMOFORWARDERW.L.L",
+    "bbox": [
+     176,
+     132,
+     303,
+     145
+    ],
+    "conf": 0.96
+   },
+   {
+    "text": "Your ref",
+    "bbox": [
+     21,
+     155,
+     59,
+     169
+    ],
+    "conf": 0.927
+   },
+   {
+    "text": "1-26-00777",
+    "bbox": [
+     177,
+     156,
+     237,
+     167
+    ],
+    "conf": 0.982
+   },
+   {
+    "text": "Container",
+    "bbox": [
+     21,
+     178,
+     65,
+     192
+    ],
+    "conf": 0.983
+   },
+   {
+    "text": "MSKU1234565",
+    "bbox": [
+     177,
+     177,
+     245,
+     188
+    ],
+    "conf": 0.991
+   },
+   {
+    "text": "Curtency",
+    "bbox": [
+     20,
+     199,
+     62,
+     216
+    ],
+    "conf": 0.926
+   },
+   {
+    "text": "QAR",
+    "bbox": [
+     176,
+     199,
+     203,
+     215
+    ],
+    "conf": 0.98
+   },
+   {
+    "text": "Description",
+    "bbox": [
+     22,
+     237,
+     68,
+     248
+    ],
+    "conf": 0.927
+   },
+   {
+    "text": "Qty",
+    "bbox": [
+     315,
+     237,
+     335,
+     249
+    ],
+    "conf": 0.881
+   },
+   {
+    "text": "Amount",
+    "bbox": [
+     399,
+     238,
+     433,
+     248
+    ],
+    "conf": 0.875
+   },
+   {
+    "text": "Trucking Hamad Port to Doha warehouse",
+    "bbox": [
+     20,
+     253,
+     207,
+     268
+    ],
+    "conf": 0.969
+   },
+   {
+    "text": "2",
+    "bbox": [
+     315,
+     253,
+     328,
+     268
+    ],
+    "conf": 0.995
+   },
+   {
+    "text": "1,400.00",
+    "bbox": [
+     399,
+     253,
+     446,
+     268
+    ],
+    "conf": 0.954
+   },
+   {
+    "text": "Waiting time 4 hours",
+    "bbox": [
+     22,
+     275,
+     119,
+     288
+    ],
+    "conf": 0.966
+   },
+   {
+    "text": "4",
+    "bbox": [
+     314,
+     275,
+     328,
+     288
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "300.00",
+    "bbox": [
+     399,
+     275,
+     440,
+     289
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "TOTAL QAR",
+    "bbox": [
+     22,
+     295,
+     79,
+     309
+    ],
+    "conf": 0.957
+   },
+   {
+    "text": "1,700.00",
+    "bbox": [
+     399,
+     295,
+     444,
+     310
+    ],
+    "conf": 0.921
+   },
+   {
+    "text": "Sade- douent tar soane tstiNut areal sh",
+    "bbox": [
+     22,
+     696,
+     221,
+     709
+    ],
+    "conf": 0.635
+   }
+  ]
+ }
+}

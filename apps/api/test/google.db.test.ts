@@ -27,7 +27,7 @@ const ref = `GG-${run.toUpperCase()}`;
 let shipmentId: string;
 
 // Sample PDFs are local data, kept out of git (CI has none): tests that need them are skipped without them.
-const PDF = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../fixtures/pdf/05_packing_list.pdf');
+const PDF = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../test-corpus/documents/05_packing_list.pdf');
 const havePdf = fs.existsSync(PDF);
 const corpus = havePdf ? fs.readFileSync(PDF) : Buffer.alloc(0);
 // A valid PDF with a unique trailing comment, so every attachment has different bytes.

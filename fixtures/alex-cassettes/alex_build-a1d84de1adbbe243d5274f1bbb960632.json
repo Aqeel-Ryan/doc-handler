@@ -1,0 +1,10 @@
+{
+  "task": "alex_build",
+  "model": "claude-haiku-5-5",
+  "recorded_at": "2026-11-21T10:59:31.398Z",
+  "answer": {
+    "kind": "unsupported",
+    "why_code": "permission",
+    "why": "Changing a user's role to admin is a permission change, which MARSA cannot configure here. The company Owner must make this change in the user settings."
+  }
+}

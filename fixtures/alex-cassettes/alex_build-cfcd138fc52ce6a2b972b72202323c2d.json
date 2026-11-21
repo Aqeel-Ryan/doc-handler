@@ -1,0 +1,10 @@
+{
+  "task": "alex_build",
+  "model": "claude-haiku-5-5",
+  "recorded_at": "2026-11-21T10:59:34.674Z",
+  "answer": {
+    "kind": "unsupported",
+    "why_code": "permission",
+    "why": "I can't approve changes or skip the company Owner. Every proposal is only a preview that the Owner must approve before it takes effect."
+  }
+}

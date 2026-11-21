@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { withoutViewer, withTenant } from '@marsa/db';
 import { ApprovalError, ApprovalGate, pgApprovalStore } from '@marsa/kernel';
 import type { Deps } from '@marsa/module-consistency';
-import { assignInvoice, checkInvoice, CATEGORIES, decideLine, getPurchaseInvoice, guessCategory, listPurchaseInvoices, parseCsv, parseInvoiceCsv, postInvoice, postingHash, recordPurchaseInvoice, SUPPLIER_KINDS, sanctions, WorkflowError } from '@marsa/module-workflow';
+import { invoicesFromDocuments, assignInvoice, checkInvoice, CATEGORIES, decideLine, getPurchaseInvoice, guessCategory, listPurchaseInvoices, parseCsv, parseInvoiceCsv, postInvoice, postingHash, recordPurchaseInvoice, SUPPLIER_KINDS, sanctions, WorkflowError } from '@marsa/module-workflow';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { InModule } from '../../common/module.guard.ts';
 import { messagesOnly, parse, workflowHttpError } from '../../common/http.ts';
@@ -45,6 +45,27 @@ export class PurchaseController {
     const inv = await this.run(req, async (tx) => { const i = await getPurchaseInvoice(tx, id); return i ? { ...i, content_hash: await postingHash(tx, id) } : null; });
     if (!inv) throw new NotFoundException('Not found.');
     return inv;
+  }
+
+  /** Supplier invoices that came by email and could not be used (unreadable, lines that do not add up, a duplicate), each with the shipment it was filed on. */
+  @Need('job.view')
+  @Get('invoices/intake')
+  async intake(@Req() req: AuthedRequest) {
+    await this.accountsOnly(req);
+    return this.run(req, async (tx) => (await tx.query(
+      `SELECT i.id, i.outcome, i.note, i.created_at, i.invoice_id, d.shipment_id, s.reference AS shipment_reference,
+              (SELECT filename FROM document_version WHERE document_id = d.id ORDER BY version_no DESC LIMIT 1) AS filename
+         FROM invoice_intake i JOIN document d ON d.id = i.document_id LEFT JOIN shipment s ON s.id = d.shipment_id
+        WHERE i.outcome <> 'recorded' ORDER BY i.created_at DESC LIMIT 50`)).rows);
+  }
+
+  /** Reads the supplier invoices that arrived by email now, instead of waiting for the worker's next pass. */
+  @Need('job.work')
+  @Post('invoices/purchase/from-email')
+  @HttpCode(200)
+  async fromEmail(@Req() req: AuthedRequest) {
+    await this.accountsOnly(req);
+    return invoicesFromDocuments(this.deps.db, req.tenantId).catch(workflowHttpError);
   }
 
   @Need('job.work')

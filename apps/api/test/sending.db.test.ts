@@ -10,7 +10,7 @@ import { FakeGoogle } from '../../../packages/mail/test/fake-google.ts';
 import { Client, newTenant, newUser, setupDb, startApi, testDeps } from './helpers.ts';
 
 // Sample PDFs are local data, kept out of git (CI has none): tests that need them are skipped without them.
-const havePdf = fs.existsSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../fixtures/pdf/05_packing_list.pdf'));
+const havePdf = fs.existsSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../test-corpus/documents/05_packing_list.pdf'));
 
 /**
  * Sending: nothing sends without a person pressing Send; Sandbox redirects to the Owner; idempotency;
@@ -188,7 +188,7 @@ describe.skipIf(!havePdf)('reply detection', () => {
     const sent = await withTenant(db, T, async (tx) => (await tx.query(`SELECT * FROM outbound_message WHERE status = 'sent' ORDER BY sent_at LIMIT 1`)).rows[0]);
     expect(sent.rfc_message_id).toMatch(/^<.+@.+>$/);
     await startMailbox(deps, T, mailboxId, 0, `user:${doc.id}`);
-    const pdf = fs.readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../fixtures/pdf/05_packing_list.pdf'));
+    const pdf = fs.readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../test-corpus/documents/05_packing_list.pdf'));
     const raw = [`Message-ID: <answer-${run}@cust.example.test>`, `In-Reply-To: ${sent.rfc_message_id}`, `References: ${sent.rfc_message_id}`, 'Date: Wed, 21 Oct 2026 10:00:00 +0300',
       `From: ${customer}`, `To: ${doc.email}`, 'Subject: Re: Packing list count', 'MIME-Version: 1.0', 'Content-Type: multipart/mixed; boundary="R"', '',
       '--R\r\nContent-Type: text/plain\r\n\r\nCorrected list attached.\r\n--R\r\nContent-Type: application/pdf; name="pl-fixed.pdf"\r\nContent-Disposition: attachment; filename="pl-fixed.pdf"\r\nContent-Transfer-Encoding: base64\r\n\r\n'

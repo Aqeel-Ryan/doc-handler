@@ -31,7 +31,7 @@ function matches(want: string, got: string | null): boolean {
   return g === w || (/^\d+$/.test(w) && new RegExp(`^${w}(?!\\d)`).test(g)) || (w.length >= 6 && g.includes(w));
 }
 function groupRe(p: string): RegExp {
-  const m = /^(cargo\.containers|dg\.items)\.([a-z_]+)$/.exec(p);
+  const m = /^(cargo\.containers|dg\.items|invoice\.lines)\.([a-z_]+)$/.exec(p);
   return m ? new RegExp(`^${m[1]!.replace(/\./g, '\\.')}\\[\\d+\\]\\.${m[2]}$`) : new RegExp(`^${p.replace(/\./g, '\\.')}$`);
 }
 
@@ -79,7 +79,7 @@ describe('the Phase 3 document types, on a PDF and four degraded scans each', ()
     for (const t of truth) expect(classified[t.file], t.file).toBe(t.doc_type);
   });
   it('reads them and is no worse than the baseline', () => {
-    expect(results.length).toBe(35);
+    expect(results.length).toBe(truth.length);
     const now = summary();
     if (process.env.UPDATE_GOLDEN_BASELINE === '1') {
       fs.writeFileSync(BASELINE, `${JSON.stringify(now, null, 2)}\n`);
@@ -101,7 +101,7 @@ function report(s: ReturnType<typeof summary>): string {
   return `---
 type: record
 status: current
-summary: "SYNTHETIC ONLY. How the Phase 3 document types read on made-up PDFs and degraded scans, replaying recorded model output and recorded OCR."
+summary: "SYNTHETIC ONLY. How the Phase 3 document types and supplier invoices read on made-up PDFs and degraded scans, replaying recorded model output and recorded OCR."
 tags: [marsa/extraction, marsa/eval]
 ---
 # Phase 3 document types: accuracy on synthetic documents

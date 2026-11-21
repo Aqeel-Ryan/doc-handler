@@ -89,7 +89,22 @@ async function main() {
         [`JOB-Q-${lang.toUpperCase()}`, lang === 'en' ? 'Jebel Ali' : 'Shanghai', lang === 'en' ? 'AE' : 'CN'])).rows[0].id as string;
     }
   });
-  fs.writeFileSync(path.join(root, 'e2e/.state.json'), JSON.stringify({ password: PASSWORD, tenantId, teamId, users: { owner, kim, lee, sam }, ships, sx, qj, items, subjects: SUBJECTS }, null, 2));
+  // Supplier invoices by email: a shipment per language to drop the email on (its references are the ones on the made-up invoices), one job the invoices name ("Your ref J-26-00777") with
+  // an agreed quote (ocean freight 3,600 USD, terminal handling 1,700 QAR) and a haulage cost, and extraction v2 on (supplier invoices are read from the v2 catalogue).
+  const inv: Record<string, string> = {};
+  await tx(async (t) => {
+    await t.query(`INSERT INTO company_setting (tenant_id, extraction_v2, updated_by) VALUES (app_current_tenant(), true, 'seed') ON CONFLICT (tenant_id) DO UPDATE SET extraction_v2 = true`);
+    for (const lang of ['en', 'ar'] as const) inv[lang] = (await t.query(`INSERT INTO shipment (tenant_id, reference, booking_no, bl_no) VALUES (app_current_tenant(), $1, 'BKG-SYN-77', 'SWB-SYN-3001') RETURNING id`, [`INV-${lang.toUpperCase()}-1`])).rows[0].id as string;
+    const jid = (await t.query(`INSERT INTO job (tenant_id, reference, current_department, stage, created_by, customer_name, assignee_user_id, direction, mode) VALUES (app_current_tenant(), 'J-26-00777', 'accounts', 'invoicing', 'seed', 'Argus Trading', $1, 'import', 'FCL') RETURNING id`, [owner.id])).rows[0].id as string;
+    const partner = (await t.query(`SELECT id FROM freight_partner WHERE name = 'E2E Lines'`)).rows[0].id as string;
+    const build = { lines: [
+      { section: 'freight', label: 'Ocean freight 40HC', total: 3600, currency: 'USD', source: { sheet: 'S', label: 'v1', line: 2 } },
+      { section: 'destination', label: 'Terminal handling charge 40HC', total: 1700, currency: 'QAR', source: { sheet: 'S', label: 'v1', line: 7 } }] };
+    const q = (await t.query(`INSERT INTO partner_quote (tenant_id, job_id, partner_id, currency, unit_amount, unit, total_amount, status, confidence, purpose, charges, build) VALUES (app_current_tenant(), $1, $2, 'USD', 3600, 'lump_sum', 3600, 'selected', 'certain', 'freight', '[]', $3) RETURNING id`, [jid, partner, JSON.stringify(build)])).rows[0].id as string;
+    await t.query(`UPDATE job SET selected_quote_id = $2 WHERE id = $1`, [jid, q]);
+    await t.query(`INSERT INTO job_charge (tenant_id, job_id, kind, direction, description, counterparty, amount, currency, source_dept, created_by) VALUES (app_current_tenant(), $1, 'transport', 'payable', 'Trucking Hamad Port to Doha warehouse', 'Sample Road Haulage', 1400, 'QAR', 'transport', 'seed')`, [jid]);
+  });
+  fs.writeFileSync(path.join(root, 'e2e/.state.json'), JSON.stringify({ password: PASSWORD, tenantId, teamId, users: { owner, kim, lee, sam }, ships, sx, qj, inv, items, subjects: SUBJECTS }, null, 2));
   await db.end();
   console.log('e2e seeded');
 }

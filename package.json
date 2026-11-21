@@ -31,6 +31,8 @@
     "ocr:paths": "tsx tools/scripts/ocr-paths.ts",
     "ocr:calibrate": "tsx tools/scripts/ocr-calibrate.ts",
     "sorter:eval": "tsx tools/scripts/sorter-eval.ts",
+    "alex:eval": "tsx tools/scripts/alex-eval.ts",
+    "alex:build-eval": "tsx tools/scripts/alex-build-eval.ts",
     "backup": "bash tools/dev/backup-bundle.sh",
     "status:eval": "tsx tools/scripts/status-mail-eval.ts",
     "data:fetch": "tsx tools/scripts/data-sync.ts fetch",

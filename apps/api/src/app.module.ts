@@ -30,6 +30,7 @@ import { MailboxController } from './modules/mailbox/mailbox.controller.ts';
 import { PeopleController } from './modules/people/people.controller.ts';
 import { RequirementsController } from './modules/requirements/requirements.controller.ts';
 import { SendController } from './modules/send/send.controller.ts';
+import { SEND_JOB_MESSAGE, type SendJobMessage } from './modules/whatsapp/draft-approval.ts';
 import { SettingsController } from './modules/settings/settings.controller.ts';
 import { ShipmentsController } from './modules/shipments/shipments.controller.ts';
 import { SystemController } from './modules/system/system.controller.ts';
@@ -41,6 +42,7 @@ import { LateController } from './modules/jobs/late.controller.ts';
 import { TariffController } from './modules/jobs/tariff.controller.ts';
 import { OperatorController } from './modules/operator/operator.controller.ts';
 import { TrackingController } from './modules/tracking/tracking.controller.ts';
+import { NoticesController } from './modules/notices/notices.controller.ts';
 import { AlexController } from './modules/alex/alex.controller.ts';
 import { InsightsController } from './modules/home/insights.controller.ts';
 import { PurchaseController } from './modules/jobs/purchase.controller.ts';
@@ -52,7 +54,7 @@ import { WhatsappController } from './modules/whatsapp/whatsapp.controller.ts';
 export const CONTROLLERS = [
   SystemController, AuthController, HomeController, ShipmentsController, DocumentsController, FindingsController, SettingsController, AuditController,
   RequirementsController, TeamController, CompanyDepartmentsController, CompanyAccountController, OperatorController, TriageController, LateController, TariffController, PeopleController, MailDropController, MailboxController, ImapMailboxController, SendController, LifecycleController,
-  TrackingController, JobsController, SalesController, DepartmentController, TransportController, AccountsController, WhatsappController, TasksController, ModuleHomeController, InboxController, BookingsController, PortController, SanctionsController, RatesController, PurchaseController, InsightsController, AlexController,
+  TrackingController, JobsController, SalesController, DepartmentController, TransportController, AccountsController, WhatsappController, TasksController, ModuleHomeController, InboxController, BookingsController, PortController, SanctionsController, RatesController, PurchaseController, InsightsController, AlexController, NoticesController,
 ];
 
 @Module({})
@@ -61,7 +63,7 @@ class ApiModule {
     return {
       module: ApiModule,
       controllers: CONTROLLERS,
-      providers: [{ provide: DEPS, useValue: deps }, { provide: APP_GUARD, useClass: AuthGuard }, { provide: APP_GUARD, useClass: PermissionGuard }, { provide: APP_GUARD, useClass: ModuleGuard }, { provide: APP_INTERCEPTOR, useClass: ViewerInterceptor }],
+      providers: [{ provide: DEPS, useValue: deps }, SendController, { provide: SEND_JOB_MESSAGE, useFactory: (c: SendController): SendJobMessage => (req, id, body) => c.sendJobMessage(req, id, body), inject: [SendController] }, { provide: APP_GUARD, useClass: AuthGuard }, { provide: APP_GUARD, useClass: PermissionGuard }, { provide: APP_GUARD, useClass: ModuleGuard }, { provide: APP_INTERCEPTOR, useClass: ViewerInterceptor }],
     };
   }
 }

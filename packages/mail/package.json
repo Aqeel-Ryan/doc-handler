@@ -6,7 +6,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./send": "./src/send-door.ts",
-    "./system": "./src/system-mailer.ts"
+    "./system": "./src/system-mailer.ts",
+    "./notice": "./src/notice-mailer.ts"
   },
   "scripts": {
     "typecheck": "tsc -p . --noEmit"

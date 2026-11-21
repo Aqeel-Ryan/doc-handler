@@ -156,7 +156,7 @@ Native mode, the file export and the generic REST push need nothing from you. Fo
 ## F10. UN/LOCODE table and the PDF engine
 
 1. **Load the full UN/LOCODE table.** Only 38 ports are in `packages/kernel/src/reference-data/unlocode.csv`; every other port is a question until a person confirms it. Download the UNECE code list, convert it to that CSV (`code,country,timezone,names` with `|`-separated names) and re-run the reference seed.
-2. **Chromium on the API server** for the quotation PDF: in the Cloud Run image run `pnpm exec playwright install --with-deps chromium`, or set `PDF_CHROMIUM_PATH` to an installed Chrome/Chromium. Without it `GET /jobs/:id/quote.pdf` answers 503 and says so.
+2. **Chromium on the API server** for the quotation PDF: **the `api` image now installs it** (`deploy/Dockerfile`, `PLAYWRIGHT_BROWSERS_PATH=/ms-playwright`); the CI job `container-pdf` builds that image and renders a bilingual quote inside it (`tools/scripts/pdf-smoke.ts`), and it was run locally on 21 Nov 2026 as the unprivileged `node` user (arm64; CI builds amd64). For any other host set `PDF_CHROMIUM_PATH`. Without it `GET /jobs/:id/quote.pdf` answers 503.
 3. **Confirm suggested vessel MMSIs** on the Voyage panel: AIS discovery only suggests; nothing is watched or cross-checked until a person confirms.
 
 ## F11. Phase 8 settings
@@ -166,6 +166,14 @@ Native mode, the file export and the generic REST push need nothing from you. Fo
 3. **Supplier invoice access:** Accounts, Owner and Manager. Check each person's department.
 4. **Worker:** `configEverywhere` runs with the other ticks; make sure the worker is deployed.
 5. **Change requests:** review `change_request` rows regularly; they are never executed.
+
+## F12. Before Phase 9
+
+1. **Alert email and Telegram (D-52).** For alert email set `NOTICE_MAIL_URL` (or it uses `SYSTEM_MAIL_URL`) and `NOTICE_MAIL_FROM` on the **worker**. For Telegram alerts the worker needs `TELEGRAM_BOT_TOKEN`. Each person then turns alerts on in Account. Nothing is sent to anyone who did not.
+2. **Telegram approval of drafts needs the production webhook** (`TELEGRAM_MODE=webhook`, `/webhooks/telegram` registered). The local polling worker cannot send. A person also needs their own mailbox connected with sending allowed (Account → Your email), as for the web Send.
+3. **Alex and Build with Alex use the model.** In production they need `LLM_MODE=live` and `ANTHROPIC_API_KEY` on the **API** (Haiku, a few cents a day at normal use; an outage falls back to the rules). The question or request text is sent to the model (references, no documents). Leave it on `cassette` for rules only.
+4. **Supplier invoices by email:** nothing to set; the worker reads them. Check **Accounts people have `department = accounts`** (they get the tasks), and that mail with a job reference is filed on its shipment.
+5. **Chromium:** the `api` image now installs it; build and deploy that image, and watch the new `container-pdf` CI job. Without it quotation PDFs answer 503.
 
 ## G. Exchange Online (a customer's Microsoft 365 administrator)
 

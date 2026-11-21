@@ -1,0 +1,9 @@
+{
+  "task": "alex_build",
+  "model": "claude-haiku-5-5",
+  "recorded_at": "2026-11-21T10:59:09.412Z",
+  "answer": {
+    "kind": "saved_view",
+    "proposal": "{\"page\":\"jobs\",\"name\":\"Open jobs in Sales\",\"status\":\"open\",\"department\":\"sales\"}"
+  }
+}

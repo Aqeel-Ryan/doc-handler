@@ -3,6 +3,7 @@ import { audit, ApprovalGate, pgApprovalStore, type ApprovalGrant } from '@marsa
 import { addCharge } from '../charges.ts';
 import { addEvent, WorkflowError } from '../jobs.ts';
 import { convert } from '../sales/quotes.ts';
+import { alertTask } from './notices.ts';
 import { fxRates } from '../sales/sourcing.ts';
 import { round2 } from '../sales/text.ts';
 import { sanctionsGuard } from '../sanctions/guard.ts';
@@ -42,7 +43,7 @@ export function guessCategory(description: string): Category {
   return 'other';
 }
 
-export async function recordPurchaseInvoice(tx: Tx, actor: string, i: InvoiceIn, source: 'manual' | 'csv' | 'document' = 'manual'): Promise<string> {
+export async function recordPurchaseInvoice(tx: Tx, actor: string, i: InvoiceIn, source: 'manual' | 'csv' | 'document' = 'manual', documentId: string | null = null): Promise<string> {
   const no = i.invoiceNo.trim(), name = i.supplierName.trim();
   if (name.length < 2) throw new WorkflowError('invalid', 'Name the supplier.');
   if (!no) throw new WorkflowError('invalid', 'Enter the supplier\'s invoice number.');
@@ -52,8 +53,8 @@ export async function recordPurchaseInvoice(tx: Tx, actor: string, i: InvoiceIn,
   const total = round2(i.lines.reduce((a, l) => a + l.amount + (l.taxAmount ?? 0), 0));
   const dup = (await tx.query(`SELECT 1 FROM purchase_invoice WHERE lower(btrim(supplier_name)) = lower($1) AND lower(btrim(invoice_no)) = lower($2) AND status <> 'rejected'`, [name, no])).rows[0];
   if (dup) throw new WorkflowError('conflict', `${name} invoice ${no} is already recorded.`);
-  const id = (await tx.query(`INSERT INTO purchase_invoice (tenant_id, supplier_kind, supplier_name, partner_id, invoice_no, invoice_date, currency, total, refs, source, created_by) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
-    [i.supplierKind, name, i.partnerId ?? null, no, i.invoiceDate ?? null, i.currency.toUpperCase(), total, JSON.stringify(i.refs), source, actor])).rows[0].id as string;
+  const id = (await tx.query(`INSERT INTO purchase_invoice (tenant_id, supplier_kind, supplier_name, partner_id, invoice_no, invoice_date, currency, total, refs, source, created_by, document_id) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
+    [i.supplierKind, name, i.partnerId ?? null, no, i.invoiceDate ?? null, i.currency.toUpperCase(), total, JSON.stringify(i.refs), source, actor, documentId])).rows[0].id as string;
   let n = 0;
   for (const l of i.lines) await tx.query(`INSERT INTO purchase_invoice_line (tenant_id, invoice_id, line_no, description, category, amount, currency, tax_amount) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7)`, [id, ++n, l.description.trim().slice(0, 300), l.category, round2(l.amount), i.currency.toUpperCase(), round2(l.taxAmount ?? 0)]);
   await audit(tx, { actor, action: 'purchase_invoice.recorded', entity: 'purchase_invoice', entityId: id, data: { supplier: name, invoice_no: no, total, lines: n } });
@@ -150,7 +151,8 @@ export async function checkInvoice(tx: Tx, actor: string, id: string): Promise<C
     } else {
       const pool = expected.map((e, i) => ({ e, i })).filter(({ e, i }) => e.category === l.category && !used.has(i));
       const pick = pool.length === 1 ? pool[0] : [...pool].sort((a, b) => overlap(l.description, b.e.label) - overlap(l.description, a.e.label))[0];
-      const ok = pick && (pool.length === 1 || overlap(l.description, pick.e.label) > 0);
+      // A lone candidate in the category is compared only when it is plausibly the same charge (shared wording), or it is the freight itself; a $60 fee is not measured against a QAR 1,700 handling charge.
+      const ok = pick && (overlap(l.description, pick.e.label) > 0 || (pool.length === 1 && l.category === 'freight'));
       if (!ok || !pick) { result = 'unexpected'; note = `Nothing agreed for a ${l.category} cost like this on the job. Accept it (it is posted as a cost) or dispute it.`; }
       else {
         used.add(pick.i); exp = pick.e;
@@ -189,6 +191,7 @@ async function taskForInvoice(tx: Tx, actor: string, inv: Record<string, any>, f
   for (const uid of owners) {
     if ((await tx.query(`SELECT 1 FROM user_task WHERE user_id = $1 AND link = $2 AND status = 'open'`, [uid, link])).rows[0]) continue;
     await tx.query(`INSERT INTO user_task (tenant_id, user_id, title, detail, link, created_by) VALUES (app_current_tenant(), $1, $2, $3, $4, $5)`, [uid, title.slice(0, 300), `${flagged} line(s) need a look before this invoice is posted to the job.`, link, actor]);
+    await alertTask(tx, uid, title, link);
   }
 }
 

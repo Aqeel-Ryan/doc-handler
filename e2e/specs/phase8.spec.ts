@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import { api, expectDirection, state, type Lang } from '../support';
 
@@ -73,4 +76,41 @@ test('Insights opens for the Owner with its report tabs and the definitions of w
   await page.getByTestId('tab-quotes').click();
   await expect(page.getByTestId('report')).toHaveAttribute('data-report', 'quotes');
   await page.screenshot({ path: `e2e/.results/insights-${l}.png`, fullPage: true });
+});
+
+/** The made-up supplier invoices (test-corpus-parity), sent as an email: English run gets the carrier's invoice, Arabic run the terminal's, so the two runs never meet. */
+const INVOICE = { en: { file: 'SIN-108_supplier_invoice.pdf', no: 'GSL-INV-26-0412', supplier: 'GULF STAR SHIPPING LINE LLC', results: ['ok', 'unexpected', 'unexpected'] }, ar: { file: 'SIN-109_supplier_invoice.pdf', no: 'SPT-26-8891', supplier: 'SAMPLE PORT TERMINAL SERVICES WLL', results: ['over', 'unexpected', 'at_cost'] } } as const;
+
+test('an email with a supplier invoice becomes an invoice on the job and a task with its differences', async ({ page }, info) => {
+  const l = lang(info), s = state(), inv = INVOICE[l];
+  const pdf = fs.readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../test-corpus-parity/documents', inv.file));
+  const eml = ['From: billing@supplier.example.test', 'To: accounts@e2e.test', `Subject: Invoice ${inv.no} for J-26-00777`, 'Date: Sat, 20 Sep 2026 09:00:00 +0000', `Message-ID: <${inv.no}-${l}@supplier.example.test>`,
+    'MIME-Version: 1.0', 'Content-Type: multipart/mixed; boundary="B"', '', '--B', 'Content-Type: text/plain', '', 'Please find our invoice attached.', '--B', `Content-Type: application/pdf; name="${inv.file}"`,
+    `Content-Disposition: attachment; filename="${inv.file}"`, 'Content-Transfer-Encoding: base64', '', pdf.toString('base64').replace(/(.{76})/g, '$1\r\n'), '--B--', ''].join('\r\n');
+  await page.goto('/invoices'); await expectDirection(page, l);
+  const dropped = await page.evaluate(async ([shipment, body]) => {
+    const csrf = decodeURIComponent(document.cookie.split('; ').find((x) => x.startsWith('marsa_csrf='))?.slice(11) ?? '');
+    const f = new FormData(); f.set('file', new File([body as string], 'invoice.eml', { type: 'message/rfc822' }));
+    const r = await fetch(`/api/proxy/shipments/${shipment}/mail`, { method: 'POST', headers: { 'x-csrf-token': csrf }, body: f });
+    return { status: r.status, body: await r.json().catch(() => null) };
+  }, [s.inv[l], eml] as const);
+  expect(dropped.status).toBeLessThan(300);
+  expect(dropped.body.attachments).toEqual([{ filename: inv.file, outcome: 'added' }]);
+  // The worker reads the document; the pass picks it up once it is applied.
+  await expect(async () => {
+    await page.getByTestId('read-email-invoices').click();
+    await expect(page.getByTestId('email-invoices-message')).toContainText(/(^|\s)1\s/, { timeout: 4000 });
+  }).toPass({ timeout: 60_000 });
+  await page.reload();
+  const row = page.locator('[data-testid=purchase-invoice]', { hasText: inv.no });
+  await expect(row).toBeVisible();
+  await expect(row).toHaveAttribute('data-status', 'checked');
+  await row.getByRole('link').click();
+  await page.waitForURL(/\/invoices\/[0-9a-f-]{36}/);
+  await expectDirection(page, l);
+  await expect(page.getByTestId('invoice-line')).toHaveCount(3);
+  expect(await page.getByTestId('invoice-line').evaluateAll((els) => els.map((e) => e.getAttribute('data-result')))).toEqual([...inv.results]);
+  const tasks = (await api(page, 'GET', '/tasks')).body as { tasks: Array<{ title: string }> };
+  expect(tasks.tasks.some((x) => x.title.includes(`invoice ${inv.no} on J-26-00777`))).toBe(true);
+  await page.screenshot({ path: `e2e/.results/email-invoice-${l}.png`, fullPage: true });
 });

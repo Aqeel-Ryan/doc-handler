@@ -5,8 +5,11 @@ import { BullJobQueue, jsonReaderFromEnv, quoteReaderFromEnv, QUEUE_NAMES, redis
 import { inbox } from '@marsa/module-workflow';
 import { googleConfig, mailKey, microsoftConfig, syncAllMailboxes } from '@marsa/mail';
 import { startTelegramPolling } from './telegram-poll.ts';
+import { telegramFromEnv } from '@marsa/channels';
+import { smtpNoticeMailer } from '@marsa/mail/notice';
+import { noticesEverywhere } from './notices.ts';
 import { AisWatcher } from '@marsa/module-tracking';
-import { accountsEverywhere, chaseEverywhere, compareDueEverywhere, customsEverywhere, escalateLateEverywhere, mailHooks, operationsEverywhere, configEverywhere, quotesEverywhere, sanctionsEverywhere, transportEverywhere } from './sales.ts';
+import { accountsEverywhere, chaseEverywhere, compareDueEverywhere, customsEverywhere, escalateLateEverywhere, mailHooks, operationsEverywhere, configEverywhere, supplierInvoicesEverywhere, quotesEverywhere, sanctionsEverywhere, transportEverywhere } from './sales.ts';
 
 
 loadEnv();
@@ -95,6 +98,8 @@ if (process.env.AISSTREAM_API_KEY && process.env.AIS_WATCH !== 'off') {
   void syncAis();
   setInterval(syncAis, 60_000);
 } else console.log('[ais] automatic vessel watching is off (no AISSTREAM_API_KEY, or AIS_WATCH=off)');
+// Alert delivery to a person's OWN linked Telegram chat and own verified email (D-52). Off for a channel that is not set up, with a line in the log of what was skipped.
+const noticeIo = { telegram: telegramFromEnv(process.env, undefined, () => undefined), mailer: smtpNoticeMailer(), base: (process.env.PUBLIC_BASE_URL ?? process.env.WEB_ORIGIN ?? 'http://localhost:3000').replace(/\/$/, '') };
 const salesTimer = setInterval(async () => {
   if (salesBusy) return;
   salesBusy = true;
@@ -107,6 +112,8 @@ const salesTimer = setInterval(async () => {
     for (const line of await sanctionsEverywhere(deps)) console.log(`[sanctions] ${line}`);
     for (const line of await quotesEverywhere(deps)) console.log(`[quotes] ${line}`);
     for (const line of await configEverywhere(deps)) console.log(`[config] ${line}`);
+    for (const line of await supplierInvoicesEverywhere(deps)) console.log(`[invoices] ${line}`);
+    for (const line of await noticesEverywhere(deps, noticeIo)) console.log(`[notices] ${line}`);
     for (const line of await transportEverywhere(deps)) console.log(`[transport] ${line}`);
     for (const line of await accountsEverywhere(deps)) console.log(`[accounts] ${line}`);
     for (const line of await chaseEverywhere(deps)) console.log(`[chase] ${line}`);

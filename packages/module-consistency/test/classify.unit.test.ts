@@ -126,3 +126,17 @@ describe('Phase 3 document types are recognised by their title', () => {
     expect(classifyHeuristic(layoutOf(['COMMERCIAL INVOICE', 'Attached: air waybill and health certificate'])).docType).toBe('commercial_invoice');
   });
 });
+
+describe('supplier invoices are recognised by their title, and a plain invoice stays the forwarder\'s', () => {
+  const type = (title: string) => classifyHeuristic(layoutOf([title, 'Invoice No', 'Your ref'])).docType;
+  it.each([
+    ['FREIGHT INVOICE', 'supplier_invoice'], ['OCEAN FREIGHT INVOICE', 'supplier_invoice'], ['TERMINAL INVOICE', 'supplier_invoice'], ['TERMINAL HANDLING INVOICE', 'supplier_invoice'],
+    ['HAULAGE INVOICE', 'supplier_invoice'], ['TRUCKING INVOICE', 'supplier_invoice'], ['WAREHOUSE TAX INVOICE', 'supplier_invoice'], ['SUPPLIER INVOICE', 'supplier_invoice'],
+    // OCR often drops the spaces
+    ['TERMINALINVOICE', 'supplier_invoice'], ['HAULAGEINVOICE', 'supplier_invoice'], ['FREIGHTINVOICE', 'supplier_invoice'],
+    ['INVOICE', 'forwarder_invoice'], ['TAX INVOICE', 'forwarder_invoice'], ['COMMERCIAL INVOICE', 'commercial_invoice'],
+  ])('%s is %s', (title, expected) => expect(type(title)).toBe(expected));
+  it('body text that mentions a freight invoice is not a title', () => {
+    expect(classifyHeuristic(layoutOf(['COMMERCIAL INVOICE', 'Freight invoice to follow'])).docType).toBe('commercial_invoice');
+  });
+});

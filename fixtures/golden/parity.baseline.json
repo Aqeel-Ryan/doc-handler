@@ -1,29 +1,29 @@
 {
   "corpus": "synthetic",
   "overall": {
-    "hits": 277,
-    "total": 290
+    "hits": 449,
+    "total": 480
   },
   "perVariant": {
     "pdf": {
-      "hits": 58,
-      "total": 58
+      "hits": 96,
+      "total": 96
     },
     "scan-lowdpi": {
-      "hits": 53,
-      "total": 58
+      "hits": 80,
+      "total": 96
     },
     "scan-photo": {
-      "hits": 55,
-      "total": 58
+      "hits": 88,
+      "total": 96
     },
     "scan-skew": {
-      "hits": 56,
-      "total": 58
+      "hits": 92,
+      "total": 96
     },
     "scan-speckle": {
-      "hits": 55,
-      "total": 58
+      "hits": 93,
+      "total": 96
     }
   },
   "perType": {
@@ -50,6 +50,10 @@
     "sea_waybill": {
       "hits": 63,
       "total": 65
+    },
+    "supplier_invoice": {
+      "hits": 172,
+      "total": 190
     },
     "vgm_declaration": {
       "hits": 40,

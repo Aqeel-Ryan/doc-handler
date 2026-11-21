@@ -1,0 +1,304 @@
+{
+ "chose": {
+  "path": "raw",
+  "cleaned": 0.975,
+  "raw": 0.976
+ },
+ "engine": "paddle-server",
+ "preprocess": {
+  "width": 1359,
+  "height": 1836,
+  "oriented": {
+   "width": 1359,
+   "height": 1836
+  },
+  "scaled": {
+   "width": 1359,
+   "height": 1836
+  },
+  "deskewDegrees": 0,
+  "steps": [
+   "none"
+  ]
+ },
+ "response": {
+  "engine": "paddle-server",
+  "engine_version": "3.7.0",
+  "width": 1359,
+  "height": 1836,
+  "rotated": 0,
+  "ms": 8190,
+  "lines": [
+   {
+    "text": "HAULAGE INVOICE",
+    "bbox": [
+     169,
+     58,
+     485,
+     119
+    ],
+    "conf": 0.974
+   },
+   {
+    "text": "Invoice No",
+    "bbox": [
+     162,
+     159,
+     272,
+     196
+    ],
+    "conf": 0.979
+   },
+   {
+    "text": "SRH-5521",
+    "bbox": [
+     532,
+     182,
+     649,
+     222
+    ],
+    "conf": 1
+   },
+   {
+    "text": "Date",
+    "bbox": [
+     157,
+     211,
+     217,
+     248
+    ],
+    "conf": 0.983
+   },
+   {
+    "text": "18-Sep-2026",
+    "bbox": [
+     528,
+     236,
+     683,
+     280
+    ],
+    "conf": 1
+   },
+   {
+    "text": "Issued by",
+    "bbox": [
+     154,
+     265,
+     253,
+     304
+    ],
+    "conf": 0.979
+   },
+   {
+    "text": "SAMPLE ROAD HAULAGE LLC",
+    "bbox": [
+     526,
+     291,
+     860,
+     344
+    ],
+    "conf": 0.969
+   },
+   {
+    "text": "Bill to",
+    "bbox": [
+     151,
+     319,
+     218,
+     355
+    ],
+    "conf": 0.861
+   },
+   {
+    "text": "DEMO FORWARDER W.L.L",
+    "bbox": [
+     523,
+     345,
+     818,
+     394
+    ],
+    "conf": 0.975
+   },
+   {
+    "text": "Your ref",
+    "bbox": [
+     146,
+     373,
+     236,
+     410
+    ],
+    "conf": 0.952
+   },
+   {
+    "text": "J-26-00777",
+    "bbox": [
+     517,
+     397,
+     658,
+     440
+    ],
+    "conf": 1
+   },
+   {
+    "text": "Container",
+    "bbox": [
+     144,
+     428,
+     244,
+     464
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "MSKU1234565",
+    "bbox": [
+     515,
+     451,
+     681,
+     495
+    ],
+    "conf": 1
+   },
+   {
+    "text": "Currency",
+    "bbox": [
+     140,
+     482,
+     234,
+     519
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "QAR",
+    "bbox": [
+     508,
+     503,
+     572,
+     545
+    ],
+    "conf": 0.995
+   },
+   {
+    "text": "Description",
+    "bbox": [
+     134,
+     567,
+     241,
+     603
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "Trucking Hamad Port to Doha warehouse",
+    "bbox": [
+     133,
+     610,
+     571,
+     670
+    ],
+    "conf": 0.957
+   },
+   {
+    "text": "Qty",
+    "bbox": [
+     831,
+     615,
+     876,
+     652
+    ],
+    "conf": 1
+   },
+   {
+    "text": "Amount",
+    "bbox": [
+     1032,
+     630,
+     1112,
+     665
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "Waiting time 4 hours",
+    "bbox": [
+     128,
+     659,
+     354,
+     705
+    ],
+    "conf": 0.979
+   },
+   {
+    "text": "2",
+    "bbox": [
+     831,
+     660,
+     855,
+     692
+    ],
+    "conf": 0.993
+   },
+   {
+    "text": "1,400.00",
+    "bbox": [
+     1029,
+     672,
+     1135,
+     713
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "TOTAL QAR",
+    "bbox": [
+     123,
+     707,
+     259,
+     750
+    ],
+    "conf": 0.981
+   },
+   {
+    "text": "4",
+    "bbox": [
+     824,
+     707,
+     854,
+     740
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "300.00",
+    "bbox": [
+     1025,
+     721,
+     1119,
+     762
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "1,700.00",
+    "bbox": [
+     1022,
+     770,
+     1127,
+     814
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "Made-up document for software testing. Not a real shipment.",
+    "bbox": [
+     62,
+     1665,
+     528,
+     1719
+    ],
+    "conf": 0.982
+   }
+  ]
+ }
+}

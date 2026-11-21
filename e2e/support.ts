@@ -9,6 +9,7 @@ export interface State {
   ships: Record<'en' | 'ar', string>;
   sx: Record<'en' | 'ar', { shipment: string; job: string }>;
   qj: Record<'en' | 'ar', string>;
+  inv: Record<'en' | 'ar', string>;
   items: Record<'en' | 'ar', Record<string, string>>;
   subjects: Record<'en' | 'ar', Record<string, string>>;
 }

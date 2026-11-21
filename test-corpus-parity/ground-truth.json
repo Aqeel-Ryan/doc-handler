@@ -673,5 +673,410 @@
     "SL1002"
    ]
   }
+ },
+ {
+  "file": "SIN-108_supplier_invoice.pdf",
+  "doc_type": "supplier_invoice",
+  "document": "SIN-108",
+  "variant": "pdf",
+  "scanned": false,
+  "fields": {
+   "parties.supplier_name": "GULF STAR SHIPPING LINE LLC",
+   "refs.document_no": "GSL-INV-26-0412",
+   "dates.issue_date": "14-Sep-2026",
+   "refs.job_reference": "J-26-00777",
+   "refs.booking_no": "BKG-SYN-77",
+   "charges.currency": "USD",
+   "charges.total_amount": "4080.00",
+   "invoice.lines.description": [
+    "Ocean freight 40HC",
+    "Bunker adjustment factor",
+    "Documentation fee"
+   ],
+   "invoice.lines.amount": [
+    "3600.00",
+    "420.00",
+    "60.00"
+   ]
+  }
+ },
+ {
+  "file": "SIN-108_supplier_invoice.scan-skew.png",
+  "doc_type": "supplier_invoice",
+  "document": "SIN-108",
+  "variant": "scan-skew",
+  "scanned": true,
+  "fields": {
+   "parties.supplier_name": "GULF STAR SHIPPING LINE LLC",
+   "refs.document_no": "GSL-INV-26-0412",
+   "dates.issue_date": "14-Sep-2026",
+   "refs.job_reference": "J-26-00777",
+   "refs.booking_no": "BKG-SYN-77",
+   "charges.currency": "USD",
+   "charges.total_amount": "4080.00",
+   "invoice.lines.description": [
+    "Ocean freight 40HC",
+    "Bunker adjustment factor",
+    "Documentation fee"
+   ],
+   "invoice.lines.amount": [
+    "3600.00",
+    "420.00",
+    "60.00"
+   ]
+  }
+ },
+ {
+  "file": "SIN-108_supplier_invoice.scan-speckle.png",
+  "doc_type": "supplier_invoice",
+  "document": "SIN-108",
+  "variant": "scan-speckle",
+  "scanned": true,
+  "fields": {
+   "parties.supplier_name": "GULF STAR SHIPPING LINE LLC",
+   "refs.document_no": "GSL-INV-26-0412",
+   "dates.issue_date": "14-Sep-2026",
+   "refs.job_reference": "J-26-00777",
+   "refs.booking_no": "BKG-SYN-77",
+   "charges.currency": "USD",
+   "charges.total_amount": "4080.00",
+   "invoice.lines.description": [
+    "Ocean freight 40HC",
+    "Bunker adjustment factor",
+    "Documentation fee"
+   ],
+   "invoice.lines.amount": [
+    "3600.00",
+    "420.00",
+    "60.00"
+   ]
+  }
+ },
+ {
+  "file": "SIN-108_supplier_invoice.scan-lowdpi.png",
+  "doc_type": "supplier_invoice",
+  "document": "SIN-108",
+  "variant": "scan-lowdpi",
+  "scanned": true,
+  "fields": {
+   "parties.supplier_name": "GULF STAR SHIPPING LINE LLC",
+   "refs.document_no": "GSL-INV-26-0412",
+   "dates.issue_date": "14-Sep-2026",
+   "refs.job_reference": "J-26-00777",
+   "refs.booking_no": "BKG-SYN-77",
+   "charges.currency": "USD",
+   "charges.total_amount": "4080.00",
+   "invoice.lines.description": [
+    "Ocean freight 40HC",
+    "Bunker adjustment factor",
+    "Documentation fee"
+   ],
+   "invoice.lines.amount": [
+    "3600.00",
+    "420.00",
+    "60.00"
+   ]
+  }
+ },
+ {
+  "file": "SIN-108_supplier_invoice.scan-photo.png",
+  "doc_type": "supplier_invoice",
+  "document": "SIN-108",
+  "variant": "scan-photo",
+  "scanned": true,
+  "fields": {
+   "parties.supplier_name": "GULF STAR SHIPPING LINE LLC",
+   "refs.document_no": "GSL-INV-26-0412",
+   "dates.issue_date": "14-Sep-2026",
+   "refs.job_reference": "J-26-00777",
+   "refs.booking_no": "BKG-SYN-77",
+   "charges.currency": "USD",
+   "charges.total_amount": "4080.00",
+   "invoice.lines.description": [
+    "Ocean freight 40HC",
+    "Bunker adjustment factor",
+    "Documentation fee"
+   ],
+   "invoice.lines.amount": [
+    "3600.00",
+    "420.00",
+    "60.00"
+   ]
+  }
+ },
+ {
+  "file": "SIN-109_supplier_invoice.pdf",
+  "doc_type": "supplier_invoice",
+  "document": "SIN-109",
+  "variant": "pdf",
+  "scanned": false,
+  "fields": {
+   "parties.supplier_name": "SAMPLE PORT TERMINAL SERVICES WLL",
+   "refs.document_no": "SPT-26-8891",
+   "dates.issue_date": "16-Sep-2026",
+   "refs.job_reference": "J-26-00777",
+   "refs.bl_no": "SWB-SYN-3001",
+   "cargo.containers.number": [
+    "MSKU1234565"
+   ],
+   "charges.currency": "QAR",
+   "charges.total_amount": "3670.00",
+   "invoice.lines.description": [
+    "Terminal handling charge 40HC",
+    "Storage 3 days",
+    "Customs duty paid on behalf of consignee"
+   ],
+   "invoice.lines.amount": [
+    "1820.00",
+    "600.00",
+    "1250.00"
+   ]
+  }
+ },
+ {
+  "file": "SIN-109_supplier_invoice.scan-skew.png",
+  "doc_type": "supplier_invoice",
+  "document": "SIN-109",
+  "variant": "scan-skew",
+  "scanned": true,
+  "fields": {
+   "parties.supplier_name": "SAMPLE PORT TERMINAL SERVICES WLL",
+   "refs.document_no": "SPT-26-8891",
+   "dates.issue_date": "16-Sep-2026",
+   "refs.job_reference": "J-26-00777",
+   "refs.bl_no": "SWB-SYN-3001",
+   "cargo.containers.number": [
+    "MSKU1234565"
+   ],
+   "charges.currency": "QAR",
+   "charges.total_amount": "3670.00",
+   "invoice.lines.description": [
+    "Terminal handling charge 40HC",
+    "Storage 3 days",
+    "Customs duty paid on behalf of consignee"
+   ],
+   "invoice.lines.amount": [
+    "1820.00",
+    "600.00",
+    "1250.00"
+   ]
+  }
+ },
+ {
+  "file": "SIN-109_supplier_invoice.scan-speckle.png",
+  "doc_type": "supplier_invoice",
+  "document": "SIN-109",
+  "variant": "scan-speckle",
+  "scanned": true,
+  "fields": {
+   "parties.supplier_name": "SAMPLE PORT TERMINAL SERVICES WLL",
+   "refs.document_no": "SPT-26-8891",
+   "dates.issue_date": "16-Sep-2026",
+   "refs.job_reference": "J-26-00777",
+   "refs.bl_no": "SWB-SYN-3001",
+   "cargo.containers.number": [
+    "MSKU1234565"
+   ],
+   "charges.currency": "QAR",
+   "charges.total_amount": "3670.00",
+   "invoice.lines.description": [
+    "Terminal handling charge 40HC",
+    "Storage 3 days",
+    "Customs duty paid on behalf of consignee"
+   ],
+   "invoice.lines.amount": [
+    "1820.00",
+    "600.00",
+    "1250.00"
+   ]
+  }
+ },
+ {
+  "file": "SIN-109_supplier_invoice.scan-lowdpi.png",
+  "doc_type": "supplier_invoice",
+  "document": "SIN-109",
+  "variant": "scan-lowdpi",
+  "scanned": true,
+  "fields": {
+   "parties.supplier_name": "SAMPLE PORT TERMINAL SERVICES WLL",
+   "refs.document_no": "SPT-26-8891",
+   "dates.issue_date": "16-Sep-2026",
+   "refs.job_reference": "J-26-00777",
+   "refs.bl_no": "SWB-SYN-3001",
+   "cargo.containers.number": [
+    "MSKU1234565"
+   ],
+   "charges.currency": "QAR",
+   "charges.total_amount": "3670.00",
+   "invoice.lines.description": [
+    "Terminal handling charge 40HC",
+    "Storage 3 days",
+    "Customs duty paid on behalf of consignee"
+   ],
+   "invoice.lines.amount": [
+    "1820.00",
+    "600.00",
+    "1250.00"
+   ]
+  }
+ },
+ {
+  "file": "SIN-109_supplier_invoice.scan-photo.png",
+  "doc_type": "supplier_invoice",
+  "document": "SIN-109",
+  "variant": "scan-photo",
+  "scanned": true,
+  "fields": {
+   "parties.supplier_name": "SAMPLE PORT TERMINAL SERVICES WLL",
+   "refs.document_no": "SPT-26-8891",
+   "dates.issue_date": "16-Sep-2026",
+   "refs.job_reference": "J-26-00777",
+   "refs.bl_no": "SWB-SYN-3001",
+   "cargo.containers.number": [
+    "MSKU1234565"
+   ],
+   "charges.currency": "QAR",
+   "charges.total_amount": "3670.00",
+   "invoice.lines.description": [
+    "Terminal handling charge 40HC",
+    "Storage 3 days",
+    "Customs duty paid on behalf of consignee"
+   ],
+   "invoice.lines.amount": [
+    "1820.00",
+    "600.00",
+    "1250.00"
+   ]
+  }
+ },
+ {
+  "file": "SIN-110_supplier_invoice.pdf",
+  "doc_type": "supplier_invoice",
+  "document": "SIN-110",
+  "variant": "pdf",
+  "scanned": false,
+  "fields": {
+   "parties.supplier_name": "SAMPLE ROAD HAULAGE LLC",
+   "refs.document_no": "SRH-5521",
+   "dates.issue_date": "18-Sep-2026",
+   "refs.job_reference": "J-26-00777",
+   "cargo.containers.number": [
+    "MSKU1234565"
+   ],
+   "charges.currency": "QAR",
+   "charges.total_amount": "1700.00",
+   "invoice.lines.description": [
+    "Trucking Hamad Port to Doha warehouse",
+    "Waiting time 4 hours"
+   ],
+   "invoice.lines.amount": [
+    "1400.00",
+    "300.00"
+   ]
+  }
+ },
+ {
+  "file": "SIN-110_supplier_invoice.scan-skew.png",
+  "doc_type": "supplier_invoice",
+  "document": "SIN-110",
+  "variant": "scan-skew",
+  "scanned": true,
+  "fields": {
+   "parties.supplier_name": "SAMPLE ROAD HAULAGE LLC",
+   "refs.document_no": "SRH-5521",
+   "dates.issue_date": "18-Sep-2026",
+   "refs.job_reference": "J-26-00777",
+   "cargo.containers.number": [
+    "MSKU1234565"
+   ],
+   "charges.currency": "QAR",
+   "charges.total_amount": "1700.00",
+   "invoice.lines.description": [
+    "Trucking Hamad Port to Doha warehouse",
+    "Waiting time 4 hours"
+   ],
+   "invoice.lines.amount": [
+    "1400.00",
+    "300.00"
+   ]
+  }
+ },
+ {
+  "file": "SIN-110_supplier_invoice.scan-speckle.png",
+  "doc_type": "supplier_invoice",
+  "document": "SIN-110",
+  "variant": "scan-speckle",
+  "scanned": true,
+  "fields": {
+   "parties.supplier_name": "SAMPLE ROAD HAULAGE LLC",
+   "refs.document_no": "SRH-5521",
+   "dates.issue_date": "18-Sep-2026",
+   "refs.job_reference": "J-26-00777",
+   "cargo.containers.number": [
+    "MSKU1234565"
+   ],
+   "charges.currency": "QAR",
+   "charges.total_amount": "1700.00",
+   "invoice.lines.description": [
+    "Trucking Hamad Port to Doha warehouse",
+    "Waiting time 4 hours"
+   ],
+   "invoice.lines.amount": [
+    "1400.00",
+    "300.00"
+   ]
+  }
+ },
+ {
+  "file": "SIN-110_supplier_invoice.scan-lowdpi.png",
+  "doc_type": "supplier_invoice",
+  "document": "SIN-110",
+  "variant": "scan-lowdpi",
+  "scanned": true,
+  "fields": {
+   "parties.supplier_name": "SAMPLE ROAD HAULAGE LLC",
+   "refs.document_no": "SRH-5521",
+   "dates.issue_date": "18-Sep-2026",
+   "refs.job_reference": "J-26-00777",
+   "cargo.containers.number": [
+    "MSKU1234565"
+   ],
+   "charges.currency": "QAR",
+   "charges.total_amount": "1700.00",
+   "invoice.lines.description": [
+    "Trucking Hamad Port to Doha warehouse",
+    "Waiting time 4 hours"
+   ],
+   "invoice.lines.amount": [
+    "1400.00",
+    "300.00"
+   ]
+  }
+ },
+ {
+  "file": "SIN-110_supplier_invoice.scan-photo.png",
+  "doc_type": "supplier_invoice",
+  "document": "SIN-110",
+  "variant": "scan-photo",
+  "scanned": true,
+  "fields": {
+   "parties.supplier_name": "SAMPLE ROAD HAULAGE LLC",
+   "refs.document_no": "SRH-5521",
+   "dates.issue_date": "18-Sep-2026",
+   "refs.job_reference": "J-26-00777",
+   "cargo.containers.number": [
+    "MSKU1234565"
+   ],
+   "charges.currency": "QAR",
+   "charges.total_amount": "1700.00",
+   "invoice.lines.description": [
+    "Trucking Hamad Port to Doha warehouse",
+    "Waiting time 4 hours"
+   ],
+   "invoice.lines.amount": [
+    "1400.00",
+    "300.00"
+   ]
+  }
  }
 ]

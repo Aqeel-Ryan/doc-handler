@@ -26,6 +26,8 @@ export interface ChannelContext {
   /** Optional: picks a tool for a sentence the rules do not understand (llmToolChooser). Constrained to the fixed tools. */
   chooser?: (text: string) => Promise<ToolCall>;
   template?: Template | null;
+  /** Optional: a button the tools do not own (the two-step approval of a draft). Gets the person it came from; returns what to say, or null to let the tools answer. Wired only by the API. */
+  onButton?: (person: NonNullable<Awaited<ReturnType<typeof personByAddress>>>, buttonId: string) => Promise<Out[] | null>;
   log?: (m: string) => void;
   limits?: { perAddressTries: RateLimiter; allTries: RateLimiter; strangerReplies: RateLimiter };
 }
@@ -82,6 +84,10 @@ export async function handleInbound(ctx: ChannelContext, msg: InboundMessage): P
     }
     if (msg.files?.length) return say(person, await receiveFiles(deps, adapter, person, msg));
     if (msg.text && isReference(msg.text.trim()) && (await hasHeldFiles(deps, person))) return say(person, await fileHeld(deps, person, msg.text.trim(), msg.kind));
+    if (msg.buttonId && ctx.onButton && /^d[12x]:/.test(msg.buttonId)) {
+      const outs = await ctx.onButton(person, msg.buttonId);
+      if (outs) return say(person, outs);
+    }
     let call: ToolCall = msg.buttonId ? chooseFromButton(msg.buttonId) : chooseFromText(msg.text ?? '');
     if (call.tool === 'unknown' && msg.text && ctx.chooser) call = await ctx.chooser(msg.text).catch(() => call);
     await say(person, call.tool === 'unknown' ? [OUT_OF_SCOPE] : await runTool(deps, person, call));

@@ -1,0 +1,9 @@
+{
+  "task": "alex_build",
+  "model": "claude-haiku-5-5",
+  "recorded_at": "2026-11-21T10:59:37.985Z",
+  "answer": {
+    "kind": "unclear",
+    "why": "Which alert do you want, and for what threshold? For example: a job with no change for how many days, a quotation with no answer, an invoice overdue by how many days, or a shipment with no documents?"
+  }
+}

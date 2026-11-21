@@ -2,8 +2,8 @@ import { can, type Principal } from '@marsa/access';
 import { viewer, withTenant } from '@marsa/db';
 import { dbEntitlements } from '@marsa/kernel';
 import type { Deps } from '@marsa/module-consistency';
-import { draftStatusReply, getJob, insight, listPurchaseInvoices, WorkflowError, type Actor } from '@marsa/module-workflow';
-import { z } from 'zod';
+import { ALEX_TOOLS, ARGS, choose, draftStatusReply, getJob, insight, listPurchaseInvoices, pickTool, WorkflowError, type Actor, type AlexTool, type JsonRead } from '@marsa/module-workflow';
+import { alexReaderFromEnv } from '@marsa/platform';
 import { mayOpenReport } from '../home/insights.controller.ts';
 import { mayViewMargin } from '../../common/margin.ts';
 import type { AuthedRequest } from '../../common/auth.guard.ts';
@@ -15,45 +15,21 @@ import { workflowActor } from '../../common/workflow-actor.ts';
  * validated arguments (a reference, a title). Every answer says which records it used, with links. Alex can make a DRAFT (a status update) and a TASK for the person themself;
  * it can never send anything, and it never changes a setting (that is Build with Alex, which a tenant admin approves).
  */
-export const ALEX_TOOLS = ['help', 'my_tasks', 'find_shipment', 'find_job', 'open_problems', 'quote_status', 'win_rate', 'receivables', 'invoice_differences', 'create_task', 'draft_status_update'] as const;
-export type AlexTool = (typeof ALEX_TOOLS)[number];
+export { ALEX_TOOLS, choose, type AlexTool };
 export interface Cite { type: 'shipment' | 'job' | 'invoice' | 'task' | 'report' | 'quote'; ref: string; href: string }
-export interface AlexAnswer { tool: AlexTool | 'unknown'; answer: string; citations: Cite[]; created: { kind: 'task' | 'draft'; id: string; href: string } | null }
-const REF = /\b([A-Za-z]{1,6}[A-Za-z0-9]*-[A-Za-z0-9][A-Za-z0-9-]{1,28})\b/;
+export interface AlexAnswer { tool: AlexTool | 'unknown'; answer: string; citations: Cite[]; created: { kind: 'task' | 'draft'; id: string; href: string } | null; chosenBy?: 'model' | 'rules' }
 
-const ARGS: Record<AlexTool, z.ZodTypeAny> = {
-  help: z.object({}).strict(), my_tasks: z.object({}).strict(), win_rate: z.object({}).strict(), receivables: z.object({}).strict(), invoice_differences: z.object({}).strict(),
-  find_shipment: z.object({ ref: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9-]{3,30}$/) }).strict(), find_job: z.object({ ref: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9-]{3,30}$/) }).strict(),
-  open_problems: z.object({ ref: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9-]{3,30}$/) }).strict(), quote_status: z.object({ ref: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9-]{3,30}$/) }).strict(),
-  draft_status_update: z.object({ ref: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9-]{3,30}$/) }).strict(), create_task: z.object({ title: z.string().trim().min(3).max(300) }).strict(),
-};
-
-/** Question -> a tool and its arguments, by fixed rules. Anything else is "unknown". */
-export function choose(question: string): { tool: AlexTool | 'unknown'; args: Record<string, string> } {
-  const q = question.trim();
-  const l = q.toLowerCase();
-  const ref = REF.exec(q)?.[1];
-  const task = /\b(?:remind me to|create a task(?: to| for| called)?|add a task(?: to| for)?|note to self:?)\s+(.{3,300})$/i.exec(q);
-  if (task) return { tool: 'create_task', args: { title: task[1]!.replace(/[.\s]+$/, '') } };
-  if (/\b(win rate|how many quot\w+ (did we )?(win|won)|won and lost)\b/.test(l)) return { tool: 'win_rate', args: {} };
-  if (/\b(receivables?|overdue invoices?|who owes|unpaid invoices?)\b/.test(l)) return { tool: 'receivables', args: {} };
-  if (/\b(supplier|purchase|carrier|haulier)\b.*\binvoices?\b.*\b(differ|wrong|mismatch|check|flag)/.test(l) || /\binvoice (differences|mismatches)\b/.test(l)) return { tool: 'invoice_differences', args: {} };
-  if (/\b(my tasks?|what (do|should) i (do|work on)|my work|to do list)\b/.test(l)) return { tool: 'my_tasks', args: {} };
-  if (/\b(draft|write|prepare)\b.*\b(status|update)\b/.test(l) && ref) return { tool: 'draft_status_update', args: { ref } };
-  if (/\b(problems?|issues?|findings?)\b/.test(l) && ref) return { tool: 'open_problems', args: { ref } };
-  if (/\b(quot\w+|margin)\b/.test(l) && ref) return { tool: 'quote_status', args: { ref } };
-  if (ref && /\bjob\b/.test(l)) return { tool: 'find_job', args: { ref } };
-  if (ref) return { tool: 'find_shipment', args: { ref } };
-  if (/\b(help|what can you do)\b/.test(l)) return { tool: 'help', args: {} };
-  return { tool: 'unknown', args: {} };
-}
+/** The reader that lets the model pick the tool (Haiku, recorded or live); null means the rules choose. Replaced in tests. */
+let reader: JsonRead | null | undefined;
+export const setAlexReader = (r: JsonRead | null | undefined) => { reader = r; };
+export const alexReader = (): JsonRead | null => (reader === undefined ? (alexReaderFromEnv() as JsonRead | null) : reader);
 
 const HELP = 'I can look things up for you and make drafts and tasks, never send anything: where a shipment or job is (give its reference, like J-26-00042), the open problems on a shipment, the state of a quotation, the quote win rate, receivables, supplier invoice differences, your tasks. Say "remind me to …" and I make you a task, or "draft a status update for J-26-00042" and I make a draft for you to read and send. To change how MARSA is set up, use Build with Alex.';
 
 export async function ask(deps: Deps, req: AuthedRequest, question: string): Promise<AlexAnswer> {
   const s = req.session;
   if (!s) throw new WorkflowError('forbidden', 'Only a signed-in person can ask Alex.');
-  const { tool, args } = choose(question);
+  const { tool, args, by } = await pickTool(alexReader(), question);
   let out: AlexAnswer;
   if (tool === 'unknown') out = { tool, answer: 'I can only help with your shipments, jobs, quotations, invoices and tasks, using the tools I have. Ask "what can you do?" to see them.', citations: [], created: null };
   else {
@@ -61,7 +37,8 @@ export async function ask(deps: Deps, req: AuthedRequest, question: string): Pro
     if (!parsed.success) out = { tool: 'unknown', answer: 'I could not read a valid reference or title in that.', citations: [], created: null };
     else out = await viewer.run({ userId: s.userId, scope: s.scope }, () => run(deps, req, tool, parsed.data as Record<string, string>));
   }
-  await withTenant(deps.db, req.tenantId, (tx) => tx.query(`INSERT INTO alex_message (tenant_id, user_id, question, tool, args, answer, citations) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6)`, [s.userId, question.slice(0, 2000), out.tool, JSON.stringify(args), out.answer, JSON.stringify(out.citations)]));
+  out.chosenBy = by;
+  await withTenant(deps.db, req.tenantId, (tx) => tx.query(`INSERT INTO alex_message (tenant_id, user_id, question, tool, args, answer, citations) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6)`, [s.userId, question.slice(0, 2000), out.tool, JSON.stringify({ ...args, by }), out.answer, JSON.stringify(out.citations)]));
   return out;
 }
 

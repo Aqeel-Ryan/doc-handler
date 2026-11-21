@@ -87,6 +87,15 @@ Status is **done** (built and tested), **partial** (built, with a stated gap) or
 | 8.5 | Draft the client email when something is missing or does not agree | done | `correction.unit.test.ts` (a correction request to the party that issued the document, one message per party), `bookings.unit.test.ts` (the booking questions) | Drafts only; sending is `send-claim.db.test.ts` above. |
 | 8.6 | Customer on WhatsApp | partial | `apps/api/test/channels.db.test.ts` | Needs Meta setup (END-CHECKLIST C). |
 
+## Before Phase 9 (21 Nov 2026; migrations 0084, 0085)
+
+1. **Supplier invoices from email:** a new `supplier_invoice` document type (schema, evidence boxes, title cues), 3 made-up carrier/terminal/haulier invoices as PDF and 4 scans each in `test-corpus-parity` with Haiku and OCR recordings (usage in [[docs/records/RECORDING-USAGE]]), in the parity golden gate (PDFs 100%, scans lower; see [[docs/records/PARITY-EVAL]]). The worker, or a button, makes one purchase invoice per applied document, matches it, compares the lines and raises tasks; unusable documents are shown to Accounts. The mail is also filed by the reference of a job on a shipment. Form and CSV stay. Tests: `supplier-invoice-email.db.test.ts` (email through the real mail and document pipeline to tasks), a unit test of the title cues, and an EN+AR E2E journey. [[docs/guides/invoices-insights-alex]]
+2. **Alex picks its tool with the model** (Haiku, validated, rules as fallback): 71 made-up EN/AR questions, [[docs/records/ALEX-TOOL-CHOICE-EVAL]].
+3. **Build with Alex reads the request with the model** against a strict schema for the 5 setting types; invalid or out-of-scope becomes a change request; Owner approval unchanged. 44 + 18 held-out requests, [[docs/records/ALEX-BUILD-EVAL]].
+4. **Alert delivery** to a person's own Telegram and/or email, per user and per kind, with a daily digest; **Telegram two-step approval** of the two customer drafts through the Send route and ApprovalGate (D-52).
+5. **Chromium in the production image** and a CI job that renders a bilingual quote inside it (`tools/scripts/pdf-smoke.ts`).
+6. **Skipped tests:** 35 listed with reasons in [[docs/records/SKIPPED-TESTS]]; 34 now run.
+
 ## Phase 8: Invoices, Insights, Alex, Build with Alex (21 Nov 2026; migration 0083)
 
 [[docs/guides/invoices-insights-alex]]. Nothing is posted or sent without the ApprovalGate.

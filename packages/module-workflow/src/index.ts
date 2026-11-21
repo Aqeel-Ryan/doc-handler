@@ -43,3 +43,6 @@ export * from './sales/quote-pdf.ts';
 export * from './phase8/purchase.ts';
 export * from './phase8/insights.ts';
 export * from './phase8/config.ts';
+export * from './phase8/invoice-intake.ts';
+export * from './phase8/alex-tools.ts';
+export * from './phase8/notices.ts';

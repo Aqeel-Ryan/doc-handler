@@ -23,6 +23,7 @@ export const DOC_TYPES = [
   'dg_declaration',
   'phytosanitary_certificate',
   'health_certificate',
+  'supplier_invoice',
 ] as const;
 export const DocType = z.enum(DOC_TYPES);
 export type DocType = z.infer<typeof DocType>;
@@ -49,6 +50,7 @@ export const DOC_TYPE_LABEL: Record<DocType, string> = {
   dg_declaration: 'Dangerous goods declaration',
   phytosanitary_certificate: 'Phytosanitary certificate',
   health_certificate: 'Health certificate',
+  supplier_invoice: 'Supplier invoice',
 };
 
 /**
@@ -93,6 +95,7 @@ export const DOC_ISSUER: Record<DocType, PartyRole> = {
   dg_declaration: 'shipper',
   phytosanitary_certificate: 'shipper',
   health_certificate: 'shipper',
+  supplier_invoice: 'carrier',            // what the supplier (carrier, terminal, haulier, warehouse) bills us; its kind is read from the document
 };
 
 /**
@@ -127,4 +130,5 @@ export const DOC_STAGE_ANCHOR: Record<DocType, DeadlineKind> = {
   dg_declaration: 'si_cutoff',
   phytosanitary_certificate: 'eta_pod',
   health_certificate: 'eta_pod',
+  supplier_invoice: 'last_free_day',
 };

@@ -1,7 +1,7 @@
 ---
 type: record
 status: current
-summary: "SYNTHETIC ONLY. How the Phase 3 document types read on made-up PDFs and degraded scans, replaying recorded model output and recorded OCR."
+summary: "SYNTHETIC ONLY. How the Phase 3 document types and supplier invoices read on made-up PDFs and degraded scans, replaying recorded model output and recorded OCR."
 tags: [marsa/extraction, marsa/eval]
 ---
 # Phase 3 document types: accuracy on synthetic documents
@@ -12,17 +12,17 @@ Written by `UPDATE_GOLDEN_BASELINE=1 pnpm test:golden`; do not edit by hand. Gat
 
 | | Found | Rate |
 |---|---|---|
-| All | 277/290 | 96% (277/290) |
+| All | 449/480 | 94% (449/480) |
 
 ## By kind of file
 
 | Kind | Found | Rate |
 |---|---|---|
-| pdf | 58/58 | 100% (58/58) |
-| scan-lowdpi | 53/58 | 91% (53/58) |
-| scan-photo | 55/58 | 95% (55/58) |
-| scan-skew | 56/58 | 97% (56/58) |
-| scan-speckle | 55/58 | 95% (55/58) |
+| pdf | 96/96 | 100% (96/96) |
+| scan-lowdpi | 80/96 | 83% (80/96) |
+| scan-photo | 88/96 | 92% (88/96) |
+| scan-skew | 92/96 | 96% (92/96) |
+| scan-speckle | 93/96 | 97% (93/96) |
 
 ## By document type
 
@@ -34,6 +34,7 @@ Written by `UPDATE_GOLDEN_BASELINE=1 pnpm test:golden`; do not edit by hand. Gat
 | health_certificate | 25/25 | 100% (25/25) |
 | phytosanitary_certificate | 26/30 | 87% (26/30) |
 | sea_waybill | 63/65 | 97% (63/65) |
+| supplier_invoice | 172/190 | 91% (172/190) |
 | vgm_declaration | 40/40 | 100% (40/40) |
 
 ## What was missed
@@ -47,3 +48,10 @@ Written by `UPDATE_GOLDEN_BASELINE=1 pnpm test:golden`; do not edit by hand. Gat
 - PHY-105_phytosanitary_certificate.scan-speckle.png: cert.valid_until=10-Oct-2026
 - PHY-105_phytosanitary_certificate.scan-lowdpi.png: cert.valid_until=10-Oct-2026
 - PHY-105_phytosanitary_certificate.scan-photo.png: cert.valid_until=10-Oct-2026
+- SIN-108_supplier_invoice.scan-skew.png: invoice.lines.description=Ocean freight 40HC
+- SIN-108_supplier_invoice.scan-lowdpi.png: refs.document_no=GSL-INV-26-0412, dates.issue_date=14-Sep-2026, refs.job_reference=J-26-00777, invoice.lines.description=Ocean freight 40HC, invoice.lines.description=Documentation fee
+- SIN-108_supplier_invoice.scan-photo.png: invoice.lines.description=Ocean freight 40HC
+- SIN-109_supplier_invoice.scan-skew.png: invoice.lines.description=Terminal handling charge 40HC
+- SIN-109_supplier_invoice.scan-lowdpi.png: dates.issue_date=16-Sep-2026, refs.job_reference=J-26-00777, refs.bl_no=SWB-SYN-3001, invoice.lines.description=Terminal handling charge 40HC, invoice.lines.description=Customs duty paid on behalf of consignee
+- SIN-109_supplier_invoice.scan-photo.png: refs.job_reference=J-26-00777, refs.bl_no=SWB-SYN-3001, cargo.containers.number=MSKU1234565, invoice.lines.description=Terminal handling charge 40HC
+- SIN-110_supplier_invoice.scan-lowdpi.png: refs.job_reference=J-26-00777

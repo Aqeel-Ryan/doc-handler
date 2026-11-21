@@ -121,6 +121,24 @@ export async function personByAddress(db: Db, kind: ChannelKind, address: string
   });
 }
 
+/** The person behind a user id on a channel (to send THEM something), or null: not linked, not verified and opted in, deactivated, or their company is not active. Never marks the chat as heard from. */
+export async function personByUser(db: Db, tenantId: string, userId: string, kind: ChannelKind): Promise<LinkedPerson | null> {
+  if (((await db.query(`SELECT status FROM tenant_directory WHERE tenant_id = $1`, [tenantId])).rows[0]?.status ?? 'active') !== 'active') return null;
+  return withTenant(db, tenantId, async (tx) => {
+    const r = (await tx.query(
+      `SELECT pc.id AS pc_id, pc.address, pc.last_inbound_at, u.id, u.role, u.department, u.shipment_scope, u.email, u.display_name, u.timezone, u.status, u.capabilities, d.functions AS department_functions
+       FROM person_channel pc JOIN app_user u ON u.id = pc.user_id AND u.tenant_id = pc.tenant_id
+       LEFT JOIN company_department d ON d.tenant_id = u.tenant_id AND d.id = u.company_department_id
+       WHERE pc.kind = $1 AND pc.user_id = $2 AND pc.verified_at IS NOT NULL AND pc.opted_in_at IS NOT NULL`, [kind, userId])).rows[0];
+    if (!r || r.status !== 'active') return null;
+    return {
+      personChannelId: r.pc_id, kind, address: r.address, userId: r.id, tenantId, role: r.role, scope: r.shipment_scope, department: isDepartment(r.department) ? r.department : null,
+      functions: functionsOf(r.department_functions, r.department), capabilities: r.capabilities ?? [], displayName: r.display_name, email: r.email, timezone: r.timezone ?? null,
+      previousInboundAt: r.last_inbound_at ?? null,
+    } satisfies LinkedPerson;
+  });
+}
+
 /** True the first time a provider's message id is seen on a channel (providers redeliver until they get a 200). Covers senders who are not linked too. */
 export async function firstTimeSeen(db: Db, kind: ChannelKind, providerId: string): Promise<boolean> {
   const r = await db.query(`INSERT INTO channel_seen (kind, provider_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [kind, providerId]);

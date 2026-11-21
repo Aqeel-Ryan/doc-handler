@@ -1,0 +1,10 @@
+{
+  "task": "alex_build",
+  "model": "claude-haiku-5-5",
+  "recorded_at": "2026-11-21T10:59:35.714Z",
+  "answer": {
+    "kind": "unsupported",
+    "why_code": "integration",
+    "why": "الطلب يتطلب ربط MARSA بنظام خارجي (سابا)، وهذا خارج نطاق الإعدادات المتاحة."
+  }
+}

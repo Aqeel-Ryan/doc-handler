@@ -3,14 +3,14 @@ import { z } from 'zod';
 import { withoutViewer, withTenant } from '@marsa/db';
 import { ApprovalError, dbEntitlements } from '@marsa/kernel';
 import type { Deps } from '@marsa/module-consistency';
-import { approveChange, CONFIG_KINDS, interpret, logChangeRequest, proposeChange, rejectChange, WorkflowError } from '@marsa/module-workflow';
+import { approveChange, CONFIG_KINDS, interpretRequest, logChangeRequest, proposeChange, rejectChange, WorkflowError } from '@marsa/module-workflow';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { messagesOnly, parse, workflowHttpError } from '../../common/http.ts';
 import { mayViewMargin } from '../../common/margin.ts';
 import { Platform } from '../../common/module.guard.ts';
 import { AnyUser, Need } from '../../common/permission.guard.ts';
 import { workflowActor } from '../../common/workflow-actor.ts';
-import { ask } from './alex.service.ts';
+import { alexReader, ask } from './alex.service.ts';
 
 /**
  * Alex (Phase 8): ask (fixed tools, as the person, with citations; drafts and tasks, never sends), and Build with Alex (configuration only: preview, plan and price impact, the Owner
@@ -46,7 +46,7 @@ export class AlexController {
   async build(@Req() req: AuthedRequest, @Body() body: unknown) {
     this.person(req);
     const b = parse(z.object({ request: z.string().trim().min(3).max(2000) }).strict(), body, messagesOnly);
-    const r = interpret(b.request);
+    const r = await interpretRequest(alexReader(), b.request);
     if ('unsupported' in r) {
       if (r.whyCode === 'unclear') return { outcome: 'unclear', message: r.why };
       const id = await this.run(req, (tx) => logChangeRequest(tx, req.actor, b.request, r.whyCode));
@@ -56,7 +56,7 @@ export class AlexController {
     return this.run(req, async (tx) => {
       const modules = await dbEntitlements(tx, this.deps.now).all();
       const p = await proposeChange(tx, { actor: workflowActor(req), label: req.actor, now: this.deps.now(), mayMargin, modules }, b.request, r.plan);
-      return { outcome: 'proposed', id: p.id, kind: r.plan.kind, plan: r.plan, preview: p.preview, impact: p.impact, needs: 'The company Owner must approve this before anything is saved.' };
+      return { outcome: 'proposed', id: p.id, kind: r.plan.kind, plan: r.plan, by: r.by, preview: p.preview, impact: p.impact, needs: 'The company Owner must approve this before anything is saved.' };
     });
   }
 

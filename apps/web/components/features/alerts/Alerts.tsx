@@ -9,7 +9,7 @@ import type { AlertKind } from '@/lib/alert-kinds';
 
 export interface AlertData {
   id: string; kind: string; shipment_id: string | null; job_id?: string | null; created_at: string; read_at: string | null; can_restore: boolean;
-  data: { reference: string; by_name: string; reason: string; deleted_at: string } & { text?: string; href?: string; report?: string; vessel?: string | null; from?: string; to?: string; delta_hours?: number; level_label?: string; request?: string; why?: string; next_cutoff_at?: string | null; verified?: boolean; department?: string; cutoff_passed?: boolean; carrier_replied?: boolean; hits?: number; sheet?: string; partner?: string; ends?: string; state?: string; lines?: number; until?: string; days?: number; warehouse?: string | null; milestone?: string; label?: string; at?: string; container?: string | null; cause?: string | null; verdict?: string; subject?: string | null; note?: string | null; handed_back?: boolean; reminders?: number };
+  data: { reference: string; by_name: string; reason: string; deleted_at: string } & { title?: string; link?: string; kind?: string; text?: string; href?: string; report?: string; vessel?: string | null; from?: string; to?: string; delta_hours?: number; level_label?: string; request?: string; why?: string; next_cutoff_at?: string | null; verified?: boolean; department?: string; cutoff_passed?: boolean; carrier_replied?: boolean; hits?: number; sheet?: string; partner?: string; ends?: string; state?: string; lines?: number; until?: string; days?: number; warehouse?: string | null; milestone?: string; label?: string; at?: string; container?: string | null; cause?: string | null; verdict?: string; subject?: string | null; note?: string | null; handed_back?: boolean; reminders?: number };
 }
 
 const fill = (s: string, v: Record<string, string | number>) => s.replace(/\{(\w+)\}/g, (_, k) => String(v[k] ?? ''));
@@ -85,6 +85,14 @@ export function AlertRow({ a, zone, t }: { a: AlertData; zone: string; t: Record
     case 'rule_alert':
       title = fill(t.al_rule_alert_title!, { text: d.text ?? '' });
       body = <>{t.al_rule_alert_body} {d.href ? link(d.href, t.al_open!) : null}</>;
+      break;
+    case 'task_assigned':
+      title = fill(t.al_task_assigned_title!, { title: d.title ?? '' });
+      body = <>{t.al_task_assigned_body} {link(d.link ?? '/tasks', t.al_open!)}</>;
+      break;
+    case 'draft_ready':
+      title = fill(t.al_draft_ready_title!, { ref, what: d.kind === 'payment_reminder' ? t.al_what_payment_reminder! : t.al_what_status_update! });
+      body = <>{t.al_draft_ready_body} {a.job_id ? link(`/jobs/${a.job_id}`, t.al_open_job!) : null}</>;
       break;
     case 'report_ready':
       title = fill(t.al_report_ready_title!, { report: d.report ?? '' });

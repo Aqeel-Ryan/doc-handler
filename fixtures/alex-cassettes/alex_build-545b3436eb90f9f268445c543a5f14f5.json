@@ -1,0 +1,9 @@
+{
+  "task": "alex_build",
+  "model": "claude-haiku-5-5",
+  "recorded_at": "2026-11-21T10:59:06.413Z",
+  "answer": {
+    "kind": "saved_view",
+    "proposal": "{\"page\":\"jobs\",\"name\":\"Open jobs in Customs older than 7 days\",\"status\":\"open\",\"department\":\"customs\",\"older_than_days\":7}"
+  }
+}

@@ -8,7 +8,7 @@ import { makeDeps, newShipment, newTenant, setupDb } from './testkit.ts';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 // Sample PDFs are local data, kept out of git (CI has none): tests that need them are skipped without them.
-const PDF = path.join(root, 'fixtures/pdf/05_packing_list.pdf');
+const PDF = path.join(root, 'test-corpus/documents/05_packing_list.pdf');
 const havePdf = fs.existsSync(PDF);
 const pdf = havePdf ? new Uint8Array(fs.readFileSync(PDF)) : new Uint8Array();
 

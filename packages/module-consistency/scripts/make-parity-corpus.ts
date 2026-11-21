@@ -45,6 +45,22 @@ const DOCS: Doc[] = [
     rows: [['Booking No', 'BKG-SYN-77'], ['Shipper', SHIPPER], ['VGM', '4,620 KGS'], ['Tare', '3,900 KGS'], ['Method', 'METHOD 2'], ['Date', '14-Sep-2026']],
     table: { head: ['Container', 'Seal'], rows: [[C1, 'SL1001'], [C2, 'SL1002']] },
     truth: { 'refs.booking_no': 'BKG-SYN-77', 'parties.shipper_name': SHIPPER, 'cargo.vgm_kg': '4620', 'cargo.tare_kg': '3900', 'cargo.containers.number': [C1, C2], 'cargo.containers.seal': ['SL1001', 'SL1002'] } },
+  // Supplier invoices (what a carrier, a terminal and a haulier bill us). The "Your ref" is a job reference the tests create; amounts are the agreed ones plus small, deliberate differences.
+  { id: 'SIN-108', type: 'supplier_invoice', title: 'FREIGHT INVOICE',
+    rows: [['Invoice No', 'GSL-INV-26-0412'], ['Date', '14-Sep-2026'], ['Issued by', 'GULF STAR SHIPPING LINE LLC'], ['Bill to', 'DEMO FORWARDER W.L.L'], ['Your ref', 'J-26-00777'], ['Booking No', 'BKG-SYN-77'], ['Vessel', 'MSC AURORA FA441W'], ['Currency', 'USD']],
+    table: { head: ['Description', 'Qty', 'Amount'], rows: [['Ocean freight 40HC', '2', '3,600.00'], ['Bunker adjustment factor', '2', '420.00'], ['Documentation fee', '1', '60.00'], ['TOTAL USD', '', '4,080.00']], xs: [60, 760, 960] },
+    truth: { 'parties.supplier_name': 'GULF STAR SHIPPING LINE LLC', 'refs.document_no': 'GSL-INV-26-0412', 'dates.issue_date': '14-Sep-2026', 'refs.job_reference': 'J-26-00777', 'refs.booking_no': 'BKG-SYN-77', 'charges.currency': 'USD', 'charges.total_amount': '4080.00',
+      'invoice.lines.description': ['Ocean freight 40HC', 'Bunker adjustment factor', 'Documentation fee'], 'invoice.lines.amount': ['3600.00', '420.00', '60.00'] } },
+  { id: 'SIN-109', type: 'supplier_invoice', title: 'TERMINAL INVOICE',
+    rows: [['Invoice No', 'SPT-26-8891'], ['Date', '16-Sep-2026'], ['Issued by', 'SAMPLE PORT TERMINAL SERVICES WLL'], ['Bill to', 'DEMO FORWARDER W.L.L'], ['Your ref', 'J-26-00777'], ['B/L No', 'SWB-SYN-3001'], ['Container', C1], ['Currency', 'QAR']],
+    table: { head: ['Description', 'Qty', 'Amount'], rows: [['Terminal handling charge 40HC', '2', '1,820.00'], ['Storage 3 days', '3', '600.00'], ['Customs duty paid on behalf of consignee', '1', '1,250.00'], ['TOTAL QAR', '', '3,670.00']], xs: [60, 760, 960] },
+    truth: { 'parties.supplier_name': 'SAMPLE PORT TERMINAL SERVICES WLL', 'refs.document_no': 'SPT-26-8891', 'dates.issue_date': '16-Sep-2026', 'refs.job_reference': 'J-26-00777', 'refs.bl_no': 'SWB-SYN-3001', 'cargo.containers.number': [C1], 'charges.currency': 'QAR', 'charges.total_amount': '3670.00',
+      'invoice.lines.description': ['Terminal handling charge 40HC', 'Storage 3 days', 'Customs duty paid on behalf of consignee'], 'invoice.lines.amount': ['1820.00', '600.00', '1250.00'] } },
+  { id: 'SIN-110', type: 'supplier_invoice', title: 'HAULAGE INVOICE',
+    rows: [['Invoice No', 'SRH-5521'], ['Date', '18-Sep-2026'], ['Issued by', 'SAMPLE ROAD HAULAGE LLC'], ['Bill to', 'DEMO FORWARDER W.L.L'], ['Your ref', 'J-26-00777'], ['Container', C1], ['Currency', 'QAR']],
+    table: { head: ['Description', 'Qty', 'Amount'], rows: [['Trucking Hamad Port to Doha warehouse', '2', '1,400.00'], ['Waiting time 4 hours', '4', '300.00'], ['TOTAL QAR', '', '1,700.00']], xs: [60, 760, 960] },
+    truth: { 'parties.supplier_name': 'SAMPLE ROAD HAULAGE LLC', 'refs.document_no': 'SRH-5521', 'dates.issue_date': '18-Sep-2026', 'refs.job_reference': 'J-26-00777', 'cargo.containers.number': [C1], 'charges.currency': 'QAR', 'charges.total_amount': '1700.00',
+      'invoice.lines.description': ['Trucking Hamad Port to Doha warehouse', 'Waiting time 4 hours'], 'invoice.lines.amount': ['1400.00', '300.00'] } },
 ];
 
 // ── layout, shared by the PDF and the picture so they say the same thing ──

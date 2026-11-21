@@ -33,6 +33,8 @@ Types marked *not reviewed* keep their current field list as Optional only; noth
 
 **Dangerous goods items** (`dg.items`, matched by `un_number`): UN no., Proper shipping name, Class, Packing group, Flash point, Packages, Quantity
 
+**Supplier invoice lines** (`invoice.lines`, matched by `line_no`): Line no., Charge, Quantity, Unit price, Amount, Tax on the line
+
 ## Commercial invoice
 
 - Expected: Invoice no., Issue date, Shipper, Consignee, Currency, Invoice total, Invoice lines
@@ -137,4 +139,9 @@ Types marked *not reviewed* keep their current field list as Optional only; noth
 
 - Expected: Document no., Issue date, Shipper, Consignee, Country of origin, Goods description, Issuing authority
 - Optional: Valid until, Port of loading, Port of discharge, Vessel, Voyage, Packages, Package type, Gross weight, Net weight, Containers
+
+## Supplier invoice
+
+- Expected: Supplier, Document no., Issue date, Charges currency, Charges total, Supplier invoice lines
+- Optional: Kind of supplier, Our reference, Bill of lading no., Booking no., Containers, Due date, Tax total, IBAN, Vessel, Voyage
 

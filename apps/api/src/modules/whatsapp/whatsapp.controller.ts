@@ -7,6 +7,7 @@ import type { Deps } from '@marsa/module-consistency';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { AnyUser, Public } from '../../common/permission.guard.ts';
 import { Platform } from '../../common/module.guard.ts';
+import { draftApprovalHook, SEND_JOB_MESSAGE, type SendJobMessage } from './draft-approval.ts';
 
 /** Tests replace the network with this; in real use it stays unset and adapters use the real one. */
 export const channelTransport: { current: HttpTransport | undefined } = { current: undefined };
@@ -20,7 +21,7 @@ export const channelTransport: { current: HttpTransport | undefined } = { curren
 @Platform()
 @Controller()
 export class WhatsappController {
-  constructor(@Inject(DEPS) private readonly deps: Deps) {}
+  constructor(@Inject(DEPS) private readonly deps: Deps, @Inject(SEND_JOB_MESSAGE) private readonly send: SendJobMessage) {}
 
   private silent = () => undefined;
   private whatsapp() { return whatsAppFromEnv(process.env, channelTransport.current, this.silent); }
@@ -66,7 +67,7 @@ export class WhatsappController {
     if (!a || telegramMode() !== 'webhook') return res.status(404).type('text/plain').send('Not found');
     const v = a.verify({ headers: req.headers, query: {}, rawBody: req.rawBody, body: req.body });
     if (!v.ok) return res.status(v.status).type('text/plain').send(v.reason);
-    const ctx: ChannelContext = { deps: this.deps, adapter: a, now: this.deps.now, template: null };
+    const ctx: ChannelContext = { deps: this.deps, adapter: a, now: this.deps.now, template: null, onButton: draftApprovalHook(this.deps, this.send) };
     await Promise.race([
       handleWebhook(ctx, req.body).catch((e) => console.warn(`telegram: webhook handling failed: ${(e as Error).message}`)),
       new Promise((r) => setTimeout(r, 15_000)),

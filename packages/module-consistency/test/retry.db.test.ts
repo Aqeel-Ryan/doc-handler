@@ -16,8 +16,8 @@ beforeAll(async () => {
 afterAll(async () => db.end());
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
-// Sample PDFs are local data, kept out of git (CI has none): tests that need them are skipped without them.
-const ARGUS = path.join(root, 'fixtures/corpora/argus/documents');
+// Sample PDFs: the synced data folder if present, else the Argus set tracked in test-corpus/.
+const ARGUS = [path.join(root, 'fixtures/corpora/argus/documents'), path.join(root, 'test-corpus/documents')].find((d) => fs.existsSync(d)) ?? path.join(root, 'test-corpus/documents');
 const havePdf = fs.existsSync(ARGUS);
 const pdf = (name: string) => new Uint8Array(fs.readFileSync(path.join(ARGUS, name)));
 

@@ -16,7 +16,13 @@ RUN pnpm install --frozen-lockfile
 
 # ---- API: Cloud Run sets PORT; it must listen on all interfaces (HOST) ----
 FROM deps AS api
-ENV NODE_ENV=production HOST=0.0.0.0
+ENV NODE_ENV=production HOST=0.0.0.0 PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+# Headless Chromium for the quotation PDF (Arabic and Latin on one line; docs/guides/quotes). Its system libraries come from apt, the browser goes to /ms-playwright (the same
+# version playwright-core in the lockfile expects), and is readable by the unprivileged user the API runs as. Without it GET /jobs/:id/quote.pdf answers 503.
+# deploy/ci proves it: tools/scripts/pdf-smoke.ts renders a bilingual quote inside this image.
+RUN pnpm --filter @marsa/module-workflow exec playwright-core install --with-deps chromium \
+ && chmod -R a+rX /ms-playwright \
+ && rm -rf /var/lib/apt/lists/*
 USER node
 EXPOSE 8080
 CMD ["pnpm", "--filter", "@marsa/api", "start"]

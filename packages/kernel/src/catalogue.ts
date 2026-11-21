@@ -99,6 +99,17 @@ export const GROUPS_V2: Record<string, GroupDef> = {
       quantity: { type: 'text', label: 'Quantity', hint: 'Net or gross quantity of this item with unit, as printed.' },
     },
   },
+  'invoice.lines': {
+    path: 'invoice.lines', label: 'Supplier invoice lines', key: 'line_no',
+    fields: {
+      line_no: { type: 'integer', label: 'Line no.', hint: 'Line number as printed (1, 2, 3…). Number the lines in the order printed if they are not numbered.' },
+      description: { type: 'text', label: 'Charge', hint: 'The charge as described on the line (for example "Ocean freight 40HC", "Terminal handling charge", "Trucking to warehouse"). Do not merge lines.' },
+      quantity: { type: 'text', label: 'Quantity', hint: 'Quantity or number of units as printed (number only); empty if not printed.' },
+      unit_price: { type: 'money', label: 'Unit price', hint: 'Price per unit (number only); empty if not printed.' },
+      amount: { type: 'money', label: 'Amount', hint: 'Line amount BEFORE any tax, in the invoice currency (number only).' },
+      tax_amount: { type: 'money', label: 'Tax on the line', hint: 'VAT or other tax charged on this line (number only); empty if none is printed for the line.' },
+    },
+  },
 };
 
 /** Scalar fields the v2 catalogue adds on top of FIELD_CATALOGUE (kept out of v1's schema). */
@@ -121,6 +132,12 @@ export const SCALARS_V2: Record<string, { type: FieldType; label: string; hint: 
   'cert.treatment': { type: 'text', label: 'Treatment', hint: 'Disinfestation or disinfection treatment stated (chemical, duration, date), if any.' },
   // VGM
   'cargo.vgm_method': { type: 'text', label: 'VGM method', hint: 'Weighing method stated (method 1 or 2), if printed.' },
+  // Supplier invoice (what a carrier, terminal, haulier or warehouse bills us)
+  'parties.supplier_name': { type: 'party_name', label: 'Supplier', hint: 'Company that issued the invoice (the biller), name only, without address.' },
+  'invoice.supplier_kind': { type: 'text', label: 'Kind of supplier', hint: 'What the issuer is, in one word: carrier (shipping line / airline), terminal, haulier (trucking), warehouse, agent, or other.' },
+  'refs.job_reference': { type: 'reference', label: 'Our reference', hint: 'The reference of the customer of this invoice as printed ("Your ref", "Customer ref", "File no."), such as a job or file number. Not the invoice number.' },
+  'dates.due_date': { type: 'date', label: 'Due date', hint: 'Payment due date as printed, if any.' },
+  'invoice.tax_total': { type: 'money', label: 'Tax total', hint: 'Total VAT or tax on the invoice (number only); empty if none.' },
 };
 
 export type CatalogueKey = DocType | 'bill_of_lading_master' | 'bill_of_lading_house';
@@ -208,6 +225,11 @@ export const CATALOGUE: Record<CatalogueKey, CatalogueEntry> = (() => {
     reviewed: true,
     expected: ['refs.booking_no', 'parties.shipper_name', 'cargo.containers', 'cargo.vgm_kg'],
     optional: ['cargo.tare_kg', 'cargo.gross_weight_kg', 'cargo.vgm_method', 'dates.issue_date', 'refs.document_no'],
+  };
+  c.supplier_invoice = {
+    reviewed: true,
+    expected: ['parties.supplier_name', 'refs.document_no', 'dates.issue_date', 'charges.currency', 'charges.total_amount', 'invoice.lines'],
+    optional: ['invoice.supplier_kind', 'refs.job_reference', 'refs.bl_no', 'refs.booking_no', 'cargo.containers', 'dates.due_date', 'invoice.tax_total', 'finance.iban', 'routing.vessel', 'routing.voyage'],
   };
   for (const t of Object.keys(DOC_TYPE_LABEL) as DocType[]) c[t] ??= legacy(t);
   return c as Record<CatalogueKey, CatalogueEntry>;

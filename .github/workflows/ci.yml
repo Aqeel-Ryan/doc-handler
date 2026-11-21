@@ -105,3 +105,24 @@ jobs:
             e2e/.report
             e2e/.logs
           retention-days: 7
+
+  # The production API image must really contain Chromium (the quotation PDF mixes Arabic and Latin on one line, and answers 503 without it). Build the image the way deploy does, render a
+  # bilingual quotation INSIDE the container with the same code the API runs, and fail unless the Latin tokens and the shaped Arabic are in the PDF's text. The PDF is kept to look at.
+  container-pdf:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the API image (deploy/Dockerfile, target api)
+        run: docker build -f deploy/Dockerfile --target api -t marsa-api .
+      - name: Render a bilingual quotation PDF inside the container
+        run: docker run --name pdf-smoke marsa-api pnpm exec tsx tools/scripts/pdf-smoke.ts /tmp/quote-smoke.pdf
+      - name: Take the PDF out of the container
+        if: always()
+        run: docker cp pdf-smoke:/tmp/quote-smoke.pdf ./quote-smoke.pdf || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: quote-smoke-pdf
+          path: quote-smoke.pdf
+          if-no-files-found: ignore
+          retention-days: 7

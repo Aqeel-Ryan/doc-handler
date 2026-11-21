@@ -1,0 +1,9 @@
+{
+  "task": "alex_build",
+  "model": "claude-haiku-5-5",
+  "recorded_at": "2026-11-21T10:59:27.332Z",
+  "answer": {
+    "kind": "notification_template",
+    "proposal": "{\"template_key\":\"payment_reminder\",\"lang\":\"ar\",\"subject\":\"تذكير {{reference}}\",\"body\":\"عزيزي {{customer}}، المبلغ {{amount}} متأخر\"}"
+  }
+}

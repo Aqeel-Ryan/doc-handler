@@ -12,6 +12,7 @@ import { settleLateRequests } from './late-routing.ts';
 import { AUTOMATION, companyName, startSourcing } from './sourcing.ts';
 import { countryName, parseLooseDate } from './text.ts';
 import { langOf, templateFor } from '../phase8/config.ts';
+import { alertDraft } from '../phase8/notices.ts';
 import { noticePreferenceFor } from '../bookings/clients.ts';
 
 /**
@@ -420,8 +421,9 @@ export async function draftStatusReply(tx: Tx, job: JobRow): Promise<boolean> {
   const standard = statusMessage(job, company, live);
   const m = (await templateFor(tx, 'status_update', langOf(job.customer_name), { customer: job.customer_name ?? '', reference: job.reference, company, status: standard.body.split('Where it stands: ')[1]?.split('\n')[0] ?? '' })) ?? standard;
   const r = await tx.query(
-    `INSERT INTO job_message (tenant_id, job_id, kind, to_addrs, subject, body, created_by) VALUES (app_current_tenant(), $1, 'status_update', $2, $3, $4, $5) ON CONFLICT DO NOTHING`,
+    `INSERT INTO job_message (tenant_id, job_id, kind, to_addrs, subject, body, created_by) VALUES (app_current_tenant(), $1, 'status_update', $2, $3, $4, $5) ON CONFLICT DO NOTHING RETURNING id`,
     [job.id, job.customer_email ? [job.customer_email] : [], m.subject, m.body, AUTOMATION.label]);
+  if (r.rowCount) await alertDraft(tx, { id: job.id, reference: job.reference, assignee_user_id: (job as { assignee_user_id?: string | null }).assignee_user_id ?? null }, { id: r.rows[0].id, kind: 'status_update' });
   return !!r.rowCount;
 }
 

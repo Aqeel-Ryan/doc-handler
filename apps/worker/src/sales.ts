@@ -5,7 +5,7 @@ import { replyDetector, trustedAuthentication, type MailboxRow, type ParsedMail,
 import { queries, type Deps } from '@marsa/module-consistency';
 import { lookupTariffLine } from '@marsa/module-requirements';
 import { proposeEvents, readStatusMail, type StatusReader } from '@marsa/module-tracking';
-import { alertRulesTick, reportsTick, rates, bondedTick, sanctions, chaseTick, compareDueJobs, escalateLateRequests, accountsTick, customsTick, handleInboundMail, operationsTick, statusMailToInbox, tariffInfoOf, transportTick, type inbox, type JsonReader } from '@marsa/module-workflow';
+import { invoicesFromDocuments, alertRulesTick, reportsTick, rates, bondedTick, sanctions, chaseTick, compareDueJobs, escalateLateRequests, accountsTick, customsTick, handleInboundMail, operationsTick, statusMailToInbox, tariffInfoOf, transportTick, type inbox, type JsonReader } from '@marsa/module-workflow';
 
 /**
  * The Sales automation in the worker. Two things, neither of which can send a message:
@@ -182,6 +182,17 @@ export async function quotesEverywhere(deps: Deps, now = new Date()): Promise<st
       if (a) out.push(`${a} rate-expiry alert(s)`);
       if (e) out.push(`${e} quotation(s) expired`);
     } catch (err) { console.error(`[quotes] pass failed: ${(err as Error).message}`); }
+  }
+  return out;
+}
+
+/** Supplier invoices that came by email and were read as such: each becomes a purchase invoice, is matched to its job, compared with what was agreed, and its differences become tasks. */
+export async function supplierInvoicesEverywhere(deps: Deps): Promise<string[]> {
+  const out: string[] = [];
+  const tenants = await withoutTenant(deps.db, async (tx) => (await tx.query(`SELECT tenant_id FROM tenant_directory WHERE status = 'active'`)).rows.map((r) => r.tenant_id as string));
+  for (const t of tenants) {
+    try { const r = await invoicesFromDocuments(deps.db, t); if (r.recorded || r.problems) out.push(`${r.recorded} supplier invoice(s) from email, ${r.problems} need a person`); }
+    catch (e) { console.error(`[invoices] pass failed: ${(e as Error).message}`); }
   }
   return out;
 }

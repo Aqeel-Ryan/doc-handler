@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createPool, withTenant, type Db } from '@marsa/db';
 import { alertRulesTick, interpret, reportsTick } from '@marsa/module-workflow';
-import { choose } from '../src/modules/alex/alex.service.ts';
+import { choose, setAlexReader } from '../src/modules/alex/alex.service.ts';
 import { Client, newTenant, newUser, setupDb, startApi, testDeps } from './helpers.ts';
 
 /** Alex: fixed tools run as the person, answers cite their records, drafts and tasks but never sends; Build with Alex: configuration only, previewed, approved by the Owner, code requests only logged. */
@@ -79,6 +79,33 @@ describe('Alex answers from fixed tools, as the person, and cites its records', 
     const h = (await owner.get('/alex/history')).body as Array<{ tool: string; question: string }>;
     expect(h.some((x) => x.tool === 'unknown' && /DROP TABLE/.test(x.question))).toBe(true);
     expect(await sql(async (t) => Number((await t.query(`SELECT count(*) AS n FROM job`)).rows[0].n))).toBeGreaterThan(0); // the table is there
+  });
+});
+
+describe('the model picks the tool, the rules are the fallback', () => {
+  afterAll(() => setAlexReader(undefined));
+  it('an Arabic question the rules cannot read is answered through the tool the model chose, and the log says who chose', async () => {
+    const ref = `AX-A-${run}`;
+    setAlexReader({ readJson: async () => ({ tool: 'find_shipment', ref }) });
+    const r = (await ask(sales, `وين وصلت الشحنة ${ref}؟`)).body;
+    expect(r).toMatchObject({ tool: 'find_shipment', chosenBy: 'model' });
+    expect(r.answer).toContain(ref);
+    expect(((await sales.get('/alex/history')).body as Array<{ question: string }>).length).toBeGreaterThan(0);
+    expect(await sql(async (t) => (await t.query(`SELECT args->>'by' AS by FROM alex_message WHERE question LIKE $1 ORDER BY created_at DESC LIMIT 1`, [`%${ref}%`])).rows[0].by)).toBe('model');
+  });
+  it('a model that invents a reference, names a tool Alex does not have, or fails changes nothing: the rules answer', async () => {
+    setAlexReader({ readJson: async () => ({ tool: 'find_shipment', ref: 'INVENTED-1' }) });
+    expect((await ask(sales, 'what are my tasks')).body).toMatchObject({ tool: 'my_tasks', chosenBy: 'rules' });
+    setAlexReader({ readJson: async () => ({ tool: 'run_sql', ref: 'select * from app_user' }) });
+    expect((await ask(sales, 'what are my tasks')).body).toMatchObject({ tool: 'my_tasks', chosenBy: 'rules' });
+    setAlexReader({ readJson: async () => { throw new Error('model down'); } });
+    expect((await ask(sales, 'what are my tasks')).body).toMatchObject({ tool: 'my_tasks', chosenBy: 'rules' });
+  });
+  it('the model cannot make Alex send or change anything: a "send" tool does not exist, so it is declined', async () => {
+    setAlexReader({ readJson: async () => ({ tool: 'send_email', title: 'tell the customer' }) });
+    const r = (await ask(sales, 'email the customer that the cargo is late')).body;
+    expect(r).toMatchObject({ tool: 'unknown', chosenBy: 'rules' });
+    expect(await sql(async (t) => Number((await t.query(`SELECT count(*) AS n FROM job_message WHERE status = 'sent'`)).rows[0].n))).toBe(0);
   });
 });
 
@@ -188,5 +215,48 @@ describe('Build with Alex: configuration only', () => {
     const m = await sql(async (t) => (await t.query(`SELECT subject, body FROM job_message WHERE job_id = $1`, [j])).rows[0]);
     expect(m.subject).toBe(`Update AX-T-${seq}-${run}`);
     expect(m.body).toMatch(/^Hello Zenith Foods: .* \(from /);
+  });
+});
+
+describe('Build with Alex, when the model reads the request', () => {
+  afterAll(() => setAlexReader(undefined));
+  const model = (answer: unknown) => setAlexReader({ readJson: async () => answer });
+  it('an Arabic request becomes a proposal with a preview; nothing is saved until the Owner approves, exactly as before', async () => {
+    model({ kind: 'custom_field', proposal: JSON.stringify({ entity: 'job', label: 'رقم أمر الشراء', field_type: 'text' }) });
+    const r = (await sales.post('/alex/build', { request: 'أضف عموداً باسم «رقم أمر الشراء» إلى المهمات' })).body;
+    expect(r).toMatchObject({ outcome: 'proposed', kind: 'custom_field', by: 'model' });
+    expect(r.plan.key).toMatch(/^f_[0-9a-f]{8}$/);
+    expect(r.preview.summary).toContain('رقم أمر الشراء');
+    expect((await sql(async (t) => Number((await t.query(`SELECT count(*) AS n FROM custom_field WHERE label_en = 'رقم أمر الشراء'`)).rows[0].n)))).toBe(0);
+    expect((await sales.post(`/alex/changes/${r.id}/approve`, {})).status).toBe(403);   // not the Owner
+    expect((await owner.post(`/alex/changes/${r.id}/approve`, {})).status).toBe(200);
+    expect(await sql(async (t) => (await t.query(`SELECT key, label_en FROM custom_field WHERE label_en = 'رقم أمر الشراء'`)).rows)).toEqual([{ key: r.plan.key, label_en: 'رقم أمر الشراء' }]);
+    expect(await sql(async (t) => (await t.query(`SELECT kind, status FROM approval WHERE subject_id = $1`, [r.id])).rows)).toEqual([{ kind: 'config_change', status: 'consumed' }]);
+  });
+  it('the preview checks still apply to what the model proposes: a template with an unknown placeholder, and a margin report for someone who may not see margins', async () => {
+    model({ kind: 'notification_template', proposal: JSON.stringify({ template_key: 'payment_reminder', lang: 'en', subject: 'Late', body: 'Pay {{secret}} now' }) });
+    const bad = await sales.post('/alex/build', { request: 'make the reminder say pay secret now' });
+    expect(bad.status).toBe(400);
+    expect(JSON.stringify(bad.body)).toMatch(/placeholders are not available/);
+    model({ kind: 'scheduled_report', proposal: JSON.stringify({ report: 'margin', cadence: 'weekly' }) });
+    expect((await ops.post('/alex/build', { request: 'أرسل لي تقرير الهامش كل أسبوع' })).status).toBe(403);
+  });
+  it('a request the model says needs code, or answers outside the schema, is logged as a change request and nothing is changed', async () => {
+    const before = await sql(async (t) => Number((await t.query(`SELECT (SELECT count(*) FROM config_change) AS n`)).rows[0].n));
+    model({ kind: 'unsupported', why_code: 'integration', why: 'a link to SAP' });
+    expect((await sales.post('/alex/build', { request: 'اربط النظام بنظام سابا' })).body).toMatchObject({ outcome: 'change_request' });
+    model({ kind: 'run_script', proposal: '{"code":"drop table job"}' });
+    const r = (await sales.post('/alex/build', { request: 'please do something clever with the database' })).body;
+    expect(r).toMatchObject({ outcome: 'change_request' });
+    const reqs = (await sales.get('/alex/changes')).body.requests as Array<{ why_code: string }>;
+    expect(reqs.map((x) => x.why_code)).toEqual(expect.arrayContaining(['integration', 'invalid_proposal']));
+    expect(await sql(async (t) => Number((await t.query(`SELECT count(*) AS n FROM config_change`)).rows[0].n))).toBe(before);
+    expect(await sql(async (t) => Number((await t.query(`SELECT count(*) AS n FROM job`)).rows[0].n))).toBeGreaterThan(0);
+  });
+  it('a model that is unsure asks the person a question instead of proposing; a model that fails leaves the rules to read it', async () => {
+    model({ kind: 'unclear', why: 'ما اسم العمود؟' });
+    expect((await sales.post('/alex/build', { request: 'أضف عموداً' })).body).toEqual({ outcome: 'unclear', message: 'ما اسم العمود؟' });
+    setAlexReader({ readJson: async () => { throw new Error('model down'); } });
+    expect((await sales.post('/alex/build', { request: 'add a column “Booking agent” to bookings' })).body).toMatchObject({ outcome: 'proposed', by: 'rules', kind: 'custom_field' });
   });
 });

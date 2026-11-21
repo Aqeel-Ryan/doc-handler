@@ -19,7 +19,7 @@ export { rasterisePdf } from './ocr/pdf-raster.ts';
 export { cropRegion, cropBox, cropKey, storedCrops, CROP_MAX_BYTES, type CropOptions, type CropResult, type CropSource } from './ocr/crop.ts';
 export { ClamAvScanner, NoopScanner, scannerFromEnv } from './malware.ts';
 export { loadReferenceData } from './reference-db.ts';
-export { CassetteJsonReader, SORTER_CASSETTE_DIR, STATUS_CASSETTE_DIR, sorterReaderFromEnv, statusReaderFromEnv, type JsonReaderMode } from './llm/cassette-json.ts';
+export { CassetteJsonReader, ALEX_CASSETTE_DIR, alexReaderFromEnv, SORTER_CASSETTE_DIR, STATUS_CASSETTE_DIR, sorterReaderFromEnv, statusReaderFromEnv, type JsonReaderMode } from './llm/cassette-json.ts';
 export { ClaudeJsonReader, jsonReaderFromEnv, quoteReaderFromEnv, type JsonReaderPort, type JsonTask } from './llm/claude-json.ts';
 export { attachmentsToText, layoutToText, type AttachmentLike } from './ocr/attachment-text.ts';
 export * from './data-sync.ts';

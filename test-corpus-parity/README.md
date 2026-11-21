@@ -6,4 +6,4 @@ tags: [marsa/fixtures]
 ---
 # Parity corpus (synthetic)
 
-Every company, vessel and number here is made up. 7 documents, each as a PDF with a text layer and four scans: skewed 4 degrees, speckled, low resolution (520 px wide, JPEG), and a phone photo (perspective, uneven light, blur, tilt). `ground-truth.json` lists what each says by catalogue path. Regenerate with `pnpm fixtures:parity` (same files every time). Read by the accuracy gate `packages/module-consistency/test/parity.golden.test.ts`.
+Every company, vessel and number here is made up. 10 documents, each as a PDF with a text layer and four scans: skewed 4 degrees, speckled, low resolution (520 px wide, JPEG), and a phone photo (perspective, uneven light, blur, tilt). `ground-truth.json` lists what each says by catalogue path. Regenerate with `pnpm fixtures:parity` (same files every time). Read by the accuracy gate `packages/module-consistency/test/parity.golden.test.ts`.

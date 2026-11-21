@@ -17,3 +17,21 @@ tags: [marsa/eval, marsa/ops]
 The first pass was wasted by a fault found afterwards: the recording wrapper had no extraction-v2 path, so the new types were read with the old field list. The final pass is in `docs/records/recording-usage-2026-11-20.jsonl` (one line per call).
 
 Earlier the same day: the mail sorter (42 calls, 27,628 input and 1,384 output tokens, `docs/records/MAIL-SORTING-EVAL.md`) and several re-recordings of the scanned shipment (6 to 15 calls each) whose usage was not logged.
+
+## 21 Nov 2026 (Pre-Phase 9): supplier invoices, Alex tool choice, Build with Alex
+
+`MARSA_USAGE_LOG` was on for every recording below except where said. Model: `claude-haiku-5-5`. Synthetic documents and made-up questions only (D-08). Tokens are the model's own counts; check them against the Anthropic console. No price is stated here.
+
+| Recording | Calls | Input tokens | Output tokens | Kept? |
+|---|---|---|---|---|
+| Supplier invoices (3 made-up invoices, PDF + 4 scans each), **final pass**: structure 15, vision 12, plus 3 classify re-recorded because the allowed-types list is part of that key | 30 | 127,911 | 37,915 | yes (`recording-usage-2026-11-21.jsonl`) |
+| Supplier invoices, first passes (the invoices had no printed TOTAL line, found afterwards; the title heuristic also changed) | 33 | 132,687 | 34,861 | discarded, cassettes deleted |
+| Alex tool choice, **final**: 71 questions, 1 call each | 71 | 69,706 | 1,574 | yes (`...-alex.jsonl`) |
+| Alex tool choice, first run: the eval script asked the model twice per question (fixed) | 142 | 139,412 | 3,087 | the 71 duplicates wasted |
+| Build with Alex, **final**: 44 requests (the set the prompt was tuned on) | 44 | 70,112 | 3,324 | yes |
+| Build with Alex, held-out set (written after the last prompt change), recorded once | 18 | 28,701 | 1,586 | yes |
+| Build with Alex, two earlier prompt versions on the 44 requests (a refusal on "email me the report", the Arabic word for a job) | 88 | 121,260 | 8,484 | discarded, cassettes deleted |
+| Build with Alex, a run in a mode that did not record (`fill` was not a mode of the JSON reader; I added it afterwards): 62 calls to the model, **no usage log written**, counts unknown (about the same size as the runs above) | 62 | not logged | not logged | answers not kept |
+| One live check of the proposal schema (the API refused the first schema as "too complex": no cost) | 1 | 1,354 | 59 | no |
+
+Totals logged: **427 calls, 691,143 input and 90,890 output tokens**. 163 calls made the recordings that are kept; the other 264 were discarded because of faults of mine found afterwards (each is listed above). The 62 unlogged calls come on top.

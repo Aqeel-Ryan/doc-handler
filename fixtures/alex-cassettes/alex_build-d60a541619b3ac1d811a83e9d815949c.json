@@ -1,0 +1,10 @@
+{
+  "task": "alex_build",
+  "model": "claude-haiku-5-5",
+  "recorded_at": "2026-11-21T10:59:33.650Z",
+  "answer": {
+    "kind": "unsupported",
+    "why_code": "other",
+    "why": "Deleting jobs is not one of the configuration changes MARSA can propose. The request is treated as data and not executed; only custom fields, saved views, scheduled reports, alert rules and notification templates can be proposed."
+  }
+}
