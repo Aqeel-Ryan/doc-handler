@@ -8,6 +8,7 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import pg from 'pg';
+import { DEV_ONLY_ENV } from '../packages/access/src/dev-env.ts';
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const ports = { api: 4100, web: 3100 };
@@ -23,7 +24,8 @@ export const E2E_ENV: Record<string, string> = {
   INBOUND_MAIL_DOMAIN: 'in.e2e.test', INBOUND_WEBHOOK_SECRET: 'e2e-inbound-secret-0123456789abcdef',
   LLM_COST_CEILING_PER_REQUEST: '0.005', COOKIE_INSECURE_DEV: '1', NEXT_TELEMETRY_DISABLED: '1', TZ: 'UTC',
 };
-const env = { ...process.env, ...E2E_ENV };
+// Dev-only variables (packages/access/src/dev-env.ts) from the developer's shell never reach the stack: each is blanked unless this file sets it on purpose (COOKIE_INSECURE_DEV: the browser talks http to 127.0.0.1).
+const env = { ...process.env, ...Object.fromEntries(DEV_ONLY_ENV.filter((k) => !(k in E2E_ENV)).map((k) => [k, ''])), ...E2E_ENV };
 const children: ChildProcess[] = [];
 const logs = path.join(root, 'e2e/.logs');
 fs.mkdirSync(logs, { recursive: true });
