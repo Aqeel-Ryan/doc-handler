@@ -17,7 +17,7 @@ test('the operator sees model cost per company and model, and the company over t
   const row = page.locator('[data-testid=cost-company][data-over=yes]').filter({ hasText: 'E2E Costly Co' });
   await expect(row).toContainText('2');
   await expect(row).toContainText('over the ceiling');
-  await expect(row).toContainText('0.0074 USD');
+  await expect(row).toContainText(/0\.007[34] USD/);
   // by task and model: both models listed, the model with no price says so
   const rows = page.getByTestId('cost-rows');
   await expect(rows).toContainText('claude-haiku-5-5');

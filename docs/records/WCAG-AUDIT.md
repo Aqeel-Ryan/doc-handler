@@ -10,6 +10,6 @@ tags: [marsa/ops, marsa/accessibility]
 
 **What runs:** `e2e/specs/accessibility.spec.ts` opens the sign-in page and ten main screens (`/inbox /tasks /shipments /shipments/new /rates /team /account /settings /demo /help`) in English and in Arabic (right to left), signed in as the Owner, and runs axe-core with the tags `wcag2a, wcag2aa, wcag21a, wcag21aa`. Every violation is written to `e2e/.results/wcag-<lang>.json`. The test **fails on any serious or critical violation** that is not listed with a reason in the spec's `KNOWN` table (empty today).
 
-**Result of the run on the final commit:** see the end of this note (filled in from the closing run).
+**Result (21 Nov 2026, closing run):** 0 violations of any impact on the 11 screens, in English and in Arabic. The first run found one critical violation, an invalid `tablist` on the Inbox filter links (a tablist may hold only tabs, and these were navigation links); it is now a `nav` with `aria-current`. Zero from an automated check says little about the screens it does not reach.
 
 **Not done (a person must):** the list in the front matter. Do the keyboard and VoiceOver pass in both languages before the pilot, with an Arabic-reading tester; record it here.

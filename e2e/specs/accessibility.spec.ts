@@ -19,7 +19,8 @@ test('the main screens pass WCAG 2.1 AA checks (axe), in English and Arabic', as
   const found: Array<{ page: string; id: string; impact: string; help: string; nodes: number; example: string }> = [];
   for (const p of ['/sign-in', ...PAGES]) {
     if (p === '/sign-in') { await page.context().clearCookies(); await page.context().addCookies([{ name: 'lang', value: l, url: process.env.WEB_ORIGIN ?? 'http://127.0.0.1:3100' }]); }
-    await page.goto(p, { waitUntil: 'networkidle' });
+    await page.goto(p, { waitUntil: 'load' });
+    await page.locator('h1, h2, form').first().waitFor({ timeout: 10_000 }).catch(() => undefined);   // (the Inbox keeps a connection open, so the network never goes idle)
     if (p === '/sign-in') await expectDirection(page, l);
     const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
     for (const v of r.violations) found.push({ page: p, id: v.id, impact: String(v.impact), help: v.help, nodes: v.nodes.length, example: v.nodes[0]?.html.slice(0, 160) ?? '' });
