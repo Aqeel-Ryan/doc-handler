@@ -74,3 +74,14 @@ sharp 0.35 changes the PNG bytes, so the OCR cassettes (keyed by image bytes) an
 | Parity corpus and routing eval, Haiku 16 + Sonnet 78 | 94 | 494,302 | 41,708 | about $0.52 (built-in prices) |
 
 Result: the parity gate passes against its committed baseline unchanged; the routing baseline moved by one field (routed supplier-invoice scans 146 to 145 of 152, **estimated** model noise from re-recording, refreshed with `UPDATE_GOLDEN_BASELINE=1`).
+
+## 21 Nov 2026: air and road enquiry reader (task `enquiry_cargo`), 14 synthetic mails
+
+Model: `claude-haiku-5-5`. Synthetic mails only (D-08). Tokens are the model's own counts, **verified** from the reader's usage report; check the console. `.env` has `LLM_MODE=live`, so my first run of the eval **called the model and recorded nothing** (I had not set a record mode); it is counted.
+
+| Run | Calls | Input tokens | Output tokens | Kept? |
+|---|---|---|---|---|
+| First run, live, not recorded (rules were still being fixed) | 13 | 34,669 | 4,109 | no |
+| Record, before the "شاحنتين" gate fix | 13 | 35,398 | 3,226 | no (re-recorded) |
+| Record, final (`fixtures/air-road-cassettes`, `recording-usage-2026-11-21-air-road.jsonl`) | 14 | 38,088 | 3,784 | yes |
+| **Total** | **40** | **108,155** | **11,119** | about $0.016 estimated at the built-in Haiku prices |

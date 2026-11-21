@@ -5,6 +5,7 @@
   "dependencies": {
     "@marsa/access": "workspace:^",
     "@marsa/db": "workspace:*",
+    "@marsa/module-workflow": "workspace:*",
     "pg": "8.13.1"
   },
   "devDependencies": {

@@ -16,7 +16,9 @@ import { createClient, learnContact, matchClient, type Candidate } from './clien
 export interface BookingActor { label: string; userId: string | null; role: string }
 export interface BookingRow {
   id: string; reference: string; status: 'draft' | 'needs_info' | 'ready' | 'pushed' | 'cancelled'; client_id: string | null; client_name: string | null; client_candidates: Candidate[];
-  shipper_name: string | null; consignee_name: string | null; consignee_client_id: string | null; notify_name: string | null; direction: string | null; mode: 'FCL' | 'LCL' | null;
+  shipper_name: string | null; consignee_name: string | null; consignee_client_id: string | null; notify_name: string | null; direction: string | null; mode: 'FCL' | 'LCL' | 'AIR' | 'FTL' | 'LTL' | null;
+  /** Per-piece dimensions copied from the job the booking was made from (air, part-load road). */
+  pieces: Array<{ qty: number; length_cm: number; width_cm: number; height_cm: number; weight_kg?: number | null }> | null;
   origin_country: string | null; origin_port: string | null; destination_country: string | null; destination_port: string | null; incoterm: string | null; commodity: string | null;
   container_type: string | null; container_count: number | null; packages: number | null; weight_kg: number | null; volume_cbm: number | null; ready_date: string | null;
   missing: Missing[]; missing_message: { subject: string; body: string; asked_at?: string } | null; source_item_id: string | null; shipment_id: string | null; assignee_user_id: string | null;
@@ -295,6 +297,7 @@ export async function createFromQuote(tx: Tx, a: BookingActor, job: Record<strin
     [reference, shipment, a.userId, a.label, job.id, quote.id])).rows[0].id as string;
   await event(tx, id, a.label, 'created', `Booking ${reference} made because the customer accepted the quotation (${quote.sell_amount} ${quote.currency}) on job ${job.reference}.`);
   await audit(tx, { actor: a.label, action: 'booking.created', entity: 'booking', entityId: id, data: { reference, from_quote: quote.id, job: job.id } });
+  if (Array.isArray(job.pieces) && job.pieces.length) await tx.query(`UPDATE booking SET pieces = $2 WHERE id = $1`, [id, JSON.stringify(job.pieces)]);
   const dayStr = (v: unknown) => (v instanceof Date ? `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, '0')}-${String(v.getDate()).padStart(2, '0')}` : v ? String(v).slice(0, 10) : null);
   return update(tx, a, id, {
     client_name: job.customer_name ?? null, direction: job.direction ?? null, mode: job.mode ?? null, origin_country: job.origin_country ?? null, origin_port: job.origin_port ?? null,

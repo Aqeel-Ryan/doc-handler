@@ -188,6 +188,9 @@ importers:
       '@marsa/db':
         specifier: workspace:*
         version: link:../packages/db
+      '@marsa/module-workflow':
+        specifier: workspace:*
+        version: link:../packages/module-workflow
       pg:
         specifier: 8.13.1
         version: 8.13.1

@@ -349,12 +349,12 @@ async function handleStaffForward(tx: Tx, mail: MailText, mailHash: string, staf
 
 /** A new job from an enquiry. `related` is the old job whose thread it arrived on, when it did; `forwardedBy` the colleague who passed it on. */
 async function openEnquiry(tx: Tx, src: MailSource, enquiry: ReadEnquiry, ctx: InboundContext, related: JobRow | null, forwardedBy: string | null = null): Promise<InboundOutcome> {
-  const { confidence, read_by, ambiguities, assumptions, customer_ref, extra: _extra, ids: quoted, flags = [], ...fields } = enquiry;
+  const { confidence, read_by, ambiguities, assumptions, customer_ref, extra: _extra, ids: quoted, flags = [], urgency, ...fields } = enquiry;
   let job: JobRow;
   try {
     job = await createJob(tx, AUTOMATION, {
       ...fields,
-      details: { from: src.from, subject: src.subject.slice(0, 200), ...(src.where ? { mail_where: src.where } : {}), read_by, confidence, ids: quoted, customer_ref, open_questions: { ambiguities, assumptions }, ...(flags.length ? { flags } : {}), ...(related ? { related_job: related.reference } : {}), ...(forwardedBy ? { forwarded_by: forwardedBy } : {}) },
+      details: { from: src.from, subject: src.subject.slice(0, 200), ...(urgency ? { urgency } : {}), ...(src.where ? { mail_where: src.where } : {}), read_by, confidence, ids: quoted, customer_ref, open_questions: { ambiguities, assumptions }, ...(flags.length ? { flags } : {}), ...(related ? { related_job: related.reference } : {}), ...(forwardedBy ? { forwarded_by: forwardedBy } : {}) },
     }, { source: 'email', sourceMailId: src.uuid, now: ctx.now });
   } catch (e) {
     if (e instanceof WorkflowError && e.code === 'conflict') return { kind: 'ignored', reason: 'already handled: this mail already made its job' };

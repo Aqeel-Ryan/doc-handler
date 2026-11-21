@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { withTenant, type Db } from '@marsa/db';
+import { handleInboundMail, quotePdfData, type MailText } from '@marsa/module-workflow';
 import { Client, newTenant, newUser, setupDb, startApi, testDeps } from './helpers.ts';
 
 /**
@@ -75,12 +76,54 @@ describe('air: the quote', () => {
     expect(o).toMatchObject({ total: 3506.4, currency: 'USD' });
     expect(o.lines.find((l) => l.label === 'Air waybill fee')).toMatchObject({ section: 'origin', total: 35 });
     expect(o.lines.find((l) => l.label === 'Destination handling')).toMatchObject({ section: 'destination', total: 36 });
-    expect(o.warnings.join(' ')).toMatch(/Chargeable weight 720 kg \(volumetric: 4\.32 CBM at a divisor of 6000, above the actual 600\); the 500 kg break applies at 3\.9 per kg/);
+    expect(o.warnings.join(' ')).toMatch(/Chargeable weight 720 kg: volumetric 720 kg \(4\.32 CBM at a divisor of 6000\) is above the actual 600 kg\./);
+    expect(o.warnings.join(' ')).toMatch(/The 500 kg break applies at 3\.9 per kg = 2808\./); // 1000 kg x 3.50 = 3500 is dearer, so no higher break is used
   });
-  it('heavy and dense: 900 kg and 4.32 CBM is charged on 900 actual (500 kg break: 900 x 3.90 = 3510)', async () => {
+  it('heavy and dense: 900 kg and 4.32 CBM is charged on 900 actual; the 1000 kg break is cheaper (1000 x 3.50 = 3500 against 900 x 3.90 = 3510) and is used, and the quote says so', async () => {
     const r = await build(await job({ mode: 'AIR', origin_port: 'Incheon', destination_port: 'Doha', weight_kg: 900, volume_cbm: 4.32 }));
-    expect(r.body.options[0].lines.find((l: { label: string }) => l.label === 'Air freight')).toMatchObject({ total: 3510, qty: 900 });
-    expect(r.body.options[0].warnings.join(' ')).toMatch(/Chargeable weight 900 kg \(actual: above the volumetric 720 kg\)/);
+    expect(r.body.options[0].lines.find((l: { label: string }) => l.label === 'Air freight')).toMatchObject({ total: 3500, qty: 1000 });
+    const w = r.body.options[0].warnings.join(' ');
+    expect(w).toMatch(/Chargeable weight 900 kg: actual 900 kg is above the volumetric 720 kg\./);
+    expect(w).toMatch(/Charged at the 1000 kg break \(1000 kg at 3\.5 per kg = 3500\) because it costs less than 900 kg at 3\.9 per kg \(3510\)\./);
+    expect(r.body.options[0].air).toMatchObject({ chargeableKg: 900, higherBreakUsed: { breakFromKg: 1000, charge: 3500, saved: 10 }, plain: { breakFromKg: 500, charge: 3510 } });
+  });
+  it('with the comparison turned off the 500 kg break applies: 900 x 3.90 = 3510', async () => {
+    expect((await owner.post('/rates/settings', { air_compare_next_break: false })).status).toBe(200);
+    try {
+      const r = await build(await job({ mode: 'AIR', origin_port: 'Incheon', destination_port: 'Doha', weight_kg: 900, volume_cbm: 4.32 }));
+      expect(r.body.options[0].lines.find((l: { label: string }) => l.label === 'Air freight')).toMatchObject({ total: 3510, qty: 900 });
+      expect(r.body.options[0].warnings.join(' ')).toMatch(/Higher breaks were not compared/);
+    } finally { await owner.post('/rates/settings', { air_compare_next_break: true }); }
+  });
+  it('per-piece dimensions: 3 x 120x80x100 cm and 2 x 60x50x40 cm = 2.88 + 0.24 = 3.12 CBM = 520 kg volumetric; 400 kg actual; charged on 520 (500 kg break: 520 x 3.90 = 2028; 1000 kg x 3.50 = 3500 is dearer)', async () => {
+    const pieces = [{ qty: 3, length_cm: 120, width_cm: 80, height_cm: 100 }, { qty: 2, length_cm: 60, width_cm: 50, height_cm: 40 }];
+    const jobId = await job({ mode: 'AIR', origin_port: 'Incheon', destination_port: 'Doha', weight_kg: 400, pieces: JSON.stringify(pieces) });
+    const r = await build(jobId);
+    const o = r.body.options[0];
+    expect(o.lines.find((l: { label: string }) => l.label === 'Air freight')).toMatchObject({ total: 2028, qty: 520 });
+    expect(o.air).toMatchObject({ pieceCount: 5, volumeSource: 'pieces', volumeCm3: 3_120_000, volumetricKg: 520, chargeableKg: 520, governing: 'volumetric', weightSource: 'job' });
+    expect(o.air.pieces).toEqual(pieces.map((p) => ({ ...p, weight_kg: null })));
+    expect(o.warnings.join(' ')).toMatch(/Volume from 5 pieces: 3 x 120 x 80 x 100 cm; 2 x 60 x 50 x 40 cm = 3\.12 CBM\./);
+    // the quote keeps the pieces it was worked from
+    const stored = await sql(async (t) => (await t.query(`SELECT build FROM partner_quote WHERE job_id = $1 LIMIT 1`, [jobId])).rows[0].build);
+    expect(stored.air.pieces).toHaveLength(2);
+  });
+  it('rounds up to the next 0.5 kg by default: 1 x 100x100x100 cm = 1 CBM = 166.667 kg volumetric becomes 167 kg (167 x 4.40 = 734.80 at the 300 break? no: 167 is in the 100 break, 167 x 5.10 = 851.70; the 300 kg break 300 x 4.40 = 1320 is dearer)', async () => {
+    const r = await build(await job({ mode: 'AIR', origin_port: 'Incheon', destination_port: 'Doha', weight_kg: 50, pieces: JSON.stringify([{ qty: 1, length_cm: 100, width_cm: 100, height_cm: 100 }]) }));
+    const o = r.body.options[0];
+    expect(o.air).toMatchObject({ governingKg: 166.667, roundUpTo: 0.5, roundedUp: true, chargeableKg: 167 });
+    expect(o.lines.find((l: { label: string }) => l.label === 'Air freight')).toMatchObject({ total: 851.7, qty: 167 });
+    expect(o.warnings.join(' ')).toMatch(/Rounded up to the next 0\.5 kg: 166\.667 kg becomes 167 kg/);
+  });
+  it('the rounding step is a company setting; 0 turns it off (166.667 x 5.10 = 850.00)', async () => {
+    expect((await owner.post('/rates/settings', { air_round_up_kg: 0 })).status).toBe(200);
+    try {
+      const r = await build(await job({ mode: 'AIR', origin_port: 'Incheon', destination_port: 'Doha', weight_kg: 50, pieces: JSON.stringify([{ qty: 1, length_cm: 100, width_cm: 100, height_cm: 100 }]) }));
+      expect(r.body.options[0].air).toMatchObject({ roundUpTo: null, roundedUp: false, chargeableKg: 166.667 });
+      expect(r.body.options[0].lines.find((l: { label: string }) => l.label === 'Air freight').total).toBe(850.0);
+      expect(r.body.options[0].warnings.join(' ')).toMatch(/not rounded/);
+    } finally { await owner.post('/rates/settings', { air_round_up_kg: 0.5 }); }
+    expect((await owner.post('/rates/settings', { air_round_up_kg: -1 })).status).toBe(400);
   });
   it('the volumetric divisor is a company setting: 5000 makes 4.32 CBM 864 kg (864 x 3.90 = 3369.60)', async () => {
     expect((await owner.post('/rates/settings', { volumetric_divisor: 5000 })).status).toBe(200);
@@ -164,5 +207,65 @@ describe('margin rules apply to air and road by mode, and the quote becomes a pa
     const s = async (id: string) => (await owner.get(`/jobs/${id}/sales`)).body.margin_suggestion as { pct: number; why: string } | null;
     expect(await s(air)).toMatchObject({ pct: 12 });
     expect(await s(road)).toBeNull();
+  });
+});
+
+describe('an emailed air RFQ becomes a quote draft (English and Arabic)', () => {
+  let mailbox: { address: string; userId: string };
+  const mail = (subject: string, body: string, from: string): MailText => ({ messageId: `<${randomUUID()}@customer.test>`, from, fromName: 'Buyer', to: ['sales@gulf.example'], cc: [], subject, body, date: NOW, inReplyTo: [], references: [], attachmentNames: [] } as unknown as MailText);
+  beforeAll(async () => {
+    const u = await newUser(db, T, 'staff', { department: 'sales' });
+    mailbox = { address: u.email, userId: u.id };
+  });
+  const receive = async (m: MailText) => {
+    const out = await handleInboundMail(db, T, m, { reader: null, now: NOW, mailbox });
+    expect(out.kind).toBe('enquiry');
+    return (out as { jobId: string }).jobId;
+  };
+
+  it('English: the mail makes an AIR job with the pieces, no question to the customer, the sheet builds the quote on the pieces, and a customer quotation draft shows the weight it was worked on', async () => {
+    // 3 pallets 120x80x100 (2.88 CBM, 450 kg) + 2 cartons 60x50x40 (0.24 CBM, 50 kg): 3.12 CBM = 520 kg volumetric, 500 kg actual, so 520 kg is charged.
+    // 500 kg break: 520 x 3.90 = 2028.00 (the 1000 kg break, 3500, is dearer); fuel 520 x 0.85 = 442.00; security 520 x 0.12 = 62.40; all-in freight 2532.40.
+    const id = await receive(mail('Urgent air freight quote Incheon to Doha',
+      'Hello, please quote air freight from Incheon Airport to Doha. URGENT.\n3 pallets 120x80x100 cm, 150 kg each\n2 cartons 60x50x40 cm, 25 kg each\nCargo: spare parts. Incoterm FOB.', 'buyer@argus.example'));
+    const j = (await sql(async (t) => (await t.query(`SELECT mode, origin_port, destination_port, weight_kg::float8 AS weight_kg, volume_cbm::float8 AS volume_cbm, pieces, details FROM job WHERE id = $1`, [id])).rows[0]))!;
+    expect(j).toMatchObject({ mode: 'AIR', origin_port: 'Incheon', destination_port: 'Doha', weight_kg: 500, volume_cbm: 3.12 });
+    expect(j.pieces).toEqual([{ qty: 3, length_cm: 120, width_cm: 80, height_cm: 100, weight_kg: 150 }, { qty: 2, length_cm: 60, width_cm: 50, height_cm: 40, weight_kg: 25 }]);
+    expect(j.details.urgency).toBe('urgent');
+    expect(j.details.open_questions.ambiguities).toEqual([]);
+
+    const r = await build(id);
+    expect(r.body).toMatchObject({ created: 1 });
+    const o = r.body.options[0] as Opt & { air: { chargeableKg: number; pieceCount: number } };
+    expect(o.total).toBe(2532.4);
+    expect(o.air).toMatchObject({ chargeableKg: 520, pieceCount: 5 });
+    expect(o.lines.find((l) => l.label === 'Air freight')).toMatchObject({ total: 2028, qty: 520 });
+
+    const q = (await sql(async (t) => (await t.query(`SELECT id FROM partner_quote WHERE job_id = $1 AND status = 'received'`, [id])).rows[0]))!.id as string;
+    await sql((t) => t.query(`UPDATE job SET stage = 'compare' WHERE id = $1`, [id])); // where a person is when comparing the quotes
+    const sel = await owner.post(`/jobs/${id}/quotes/${q}/select`, {});
+    expect(sel.status, JSON.stringify(sel.body)).toBe(200);
+    const cq = await owner.post(`/jobs/${id}/customer-quote`, { margin_pct: 10 });
+    expect(cq.status).toBe(200);
+    const draft = await sql(async (t) => (await t.query(`SELECT status, sell_amount::float8 AS sell FROM customer_quote WHERE job_id = $1`, [id])).rows[0]);
+    expect(draft).toMatchObject({ status: 'draft' });
+    const pdf = await sql((t) => quotePdfData(t, id, NOW));
+    expect(pdf.shipment.mode).toBe('AIR');
+    expect(pdf.shipment.weight!.en).toMatch(/520 kg \(volumetric, rounded up to 0\.5 kg\); 5 pieces: 3 x 120x80x100 cm, 2 x 60x50x40 cm/);
+    expect(pdf.shipment.weight!.ar).toMatch(/520 كجم/);
+    // nothing was sent to anyone
+    expect((await sql(async (t) => (await t.query(`SELECT count(*)::int AS n FROM job_message WHERE job_id = $1 AND status = 'sent'`, [id])).rows[0]!.n))).toBe(0);
+  });
+
+  it('Arabic: the same path from an Arabic mail (Incheon to Doha, 3 pallets, 1,200 kg)', async () => {
+    // 3 x 120x80x100 = 2.88 CBM = 480 kg volumetric; 1,200 kg actual governs: 1,200 kg. Break 1000 kg: 1200 x 3.50 = 4200.
+    const id = await receive(mail('عرض سعر شحن جوي', 'نريد عرض سعر لشحن جوي من انشون إلى الدوحة، عاجل. ٣ منصات بأبعاد ١٢٠×٨٠×١٠٠ سم، الوزن الإجمالي ١٢٠٠ كجم. البضاعة: قطع غيار. FOB', 'arabic.buyer@argus.example'));
+    const j = (await sql(async (t) => (await t.query(`SELECT mode, origin_port, destination_port, weight_kg::float8 AS weight_kg, pieces FROM job WHERE id = $1`, [id])).rows[0]))!;
+    expect(j).toMatchObject({ mode: 'AIR', origin_port: 'Incheon', destination_port: 'Doha', weight_kg: 1200 });
+    expect(j.pieces).toEqual([{ qty: 3, length_cm: 120, width_cm: 80, height_cm: 100, weight_kg: null }]);
+    const r = await build(id);
+    const o = r.body.options[0] as Opt & { air: { chargeableKg: number; governing: string } };
+    expect(o.air).toMatchObject({ chargeableKg: 1200, governing: 'actual' });
+    expect(o.lines.find((l) => l.label === 'Air freight')).toMatchObject({ total: 4200, qty: 1200 });
   });
 });

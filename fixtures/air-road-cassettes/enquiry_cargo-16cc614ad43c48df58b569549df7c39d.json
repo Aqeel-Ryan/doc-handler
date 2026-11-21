@@ -1,0 +1,40 @@
+{
+  "task": "enquiry_cargo",
+  "model": "claude-haiku-5-5",
+  "recorded_at": "2026-11-21T20:25:44.445Z",
+  "answer": {
+    "is_enquiry": true,
+    "customer_name": "Buyer",
+    "direction": null,
+    "mode": "AIR",
+    "origin_country": "KR",
+    "origin_port": "Incheon",
+    "destination_country": "QA",
+    "destination_port": "Doha",
+    "commodity": "spare parts",
+    "container_type": null,
+    "container_count": null,
+    "weight_kg": 1200,
+    "volume_cbm": null,
+    "incoterm": null,
+    "ready_date": null,
+    "required_by": null,
+    "confidence": "certain",
+    "consignee_name": "",
+    "notify_party": "",
+    "shipper_name": "",
+    "vgm_kg": 0,
+    "unsure_fields": [],
+    "pieces": [
+      {
+        "qty": 3,
+        "length_cm": 120,
+        "width_cm": 80,
+        "height_cm": 100,
+        "weight_kg": 0
+      }
+    ],
+    "urgency": "urgent",
+    "pallet_count": 3
+  }
+}

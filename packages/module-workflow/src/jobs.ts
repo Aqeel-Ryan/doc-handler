@@ -36,6 +36,9 @@ export function jobRow<T extends { ready_date?: unknown; required_by?: unknown }
   return { ...r, ready_date: dateOnly(r.ready_date), required_by: dateOnly(r.required_by) };
 }
 
+/** One line of the cargo list as the customer states it: a quantity of identical pieces, each length x width x height in cm, optionally each piece's own weight in kg. */
+export interface JobPiece { qty: number; length_cm: number; width_cm: number; height_cm: number; weight_kg?: number | null }
+
 export interface JobInput {
   customer_name?: string | null;
   customer_email?: string | null;
@@ -55,6 +58,8 @@ export interface JobInput {
   incoterm?: string | null;
   ready_date?: string | null;
   required_by?: string | null;
+  /** Per-piece dimensions (air volumetric weight is worked from them when present). Stored as jsonb; not an amendment-tracked field. */
+  pieces?: JobPiece[] | null;
   details?: Record<string, unknown>;
 }
 
@@ -97,10 +102,10 @@ export async function createJob(tx: Tx, actor: Actor, input: JobInput, opts: { s
   const source = opts.source ?? 'manual';
   if (source === 'manual' && !mayWorkIn(asActor(actor), 'sales')) throw new WorkflowError('forbidden', 'New jobs are started by Sales.');
   const reference = await nextReference(tx, opts.now);
-  const cols = ['reference', 'current_department', 'stage', 'source', 'source_mail_id', 'created_by', 'details', 'assignee_user_id', ...JOB_FIELDS];
+  const cols = ['reference', 'current_department', 'stage', 'source', 'source_mail_id', 'created_by', 'details', 'assignee_user_id', ...JOB_FIELDS, 'pieces'];
   const vals: unknown[] = [
     reference, 'sales', firstStage('sales'), source, opts.sourceMailId ?? null, actor.label, JSON.stringify(input.details ?? {}),
-    source === 'manual' ? actor.userId : null, ...JOB_FIELDS.map((f) => input[f] ?? null),
+    source === 'manual' ? actor.userId : null, ...JOB_FIELDS.map((f) => input[f] ?? null), input.pieces?.length ? JSON.stringify(input.pieces) : null,
   ];
   const sql = `INSERT INTO job (tenant_id, ${cols.join(', ')}) VALUES (app_current_tenant(), ${vals.map((_, i) => `$${i + 1}`).join(', ')})
     ON CONFLICT (tenant_id, source_mail_id) WHERE source_mail_id IS NOT NULL DO NOTHING RETURNING *`;
@@ -200,6 +205,7 @@ export async function updateJobDetails(tx: Tx, actor: Actor, id: string, patch: 
   for (const f of JOB_FIELDS) {
     if (patch[f] !== undefined && patch[f] !== before[f]) { vals.push(patch[f]); sets.push(`${f} = $${vals.length}`); }
   }
+  if (patch.pieces !== undefined && JSON.stringify(patch.pieces ?? null) !== JSON.stringify(before.pieces ?? null)) { vals.push(patch.pieces?.length ? JSON.stringify(patch.pieces) : null); sets.push(`pieces = $${vals.length}`); }
   if (!sets.length) return before;
   const row = jobRow((await tx.query(`UPDATE job SET ${sets.join(', ')}, updated_at = now() WHERE id = $1 RETURNING *`, vals)).rows[0] as JobRow);
   await addEvent(tx, id, { department: before.current_department, kind: 'job.updated', actor: actor.label, summary: `Details updated: ${sets.map((s) => s.split(' ')[0]).join(', ')}.` });

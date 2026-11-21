@@ -119,3 +119,15 @@ export function statusReaderFromEnv(env: NodeJS.ProcessEnv = process.env, dir = 
   const live = new ClaudeJsonReader({ model });
   return mode === 'record' ? new CassetteJsonReader(live, dir, 'record', model) : live;
 }
+
+export const AIR_ROAD_CASSETTE_DIR = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../../../../fixtures/air-road-cassettes');
+
+/** The enquiry reader's recordings for the air and road set (fixtures/air-road/set.json). Same modes as the others; model: LLM_SALES_MODEL, else the classify route's. */
+export function airRoadReaderFromEnv(env: NodeJS.ProcessEnv = process.env, dir = AIR_ROAD_CASSETTE_DIR): CassetteJsonReader | JsonReaderPort | null {
+  const mode = (env.LLM_MODE ?? 'cassette') as string;
+  const model = env.LLM_SALES_MODEL ?? primaryModel('classify', env);
+  if (mode === 'cassette') return new CassetteJsonReader(null, dir, 'cassette', model);
+  if (!hasCredentials(env)) return null;
+  const live = new ClaudeJsonReader({ model });
+  return mode === 'record' || mode === 'fill' ? new CassetteJsonReader(live, dir, mode, model) : live;
+}

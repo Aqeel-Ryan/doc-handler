@@ -14,7 +14,12 @@ const CancelBody = z.object({ reason: z.string().trim().max(300).optional() }).s
 const text = z.string().trim().max(300).nullable().optional();
 const country = z.string().trim().length(2).transform((s) => s.toUpperCase()).nullable().optional();
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Dates look like 2026-12-31').nullable().optional();
+const Piece = z.object({
+  qty: z.number().int().positive().max(100_000), length_cm: z.number().positive().max(10_000), width_cm: z.number().positive().max(10_000), height_cm: z.number().positive().max(10_000),
+  weight_kg: z.number().positive().max(1e6).nullable().optional(),
+}).strict();
 const JobFields = {
+  pieces: z.array(Piece).max(100).nullable().optional(),
   customer_name: text,
   customer_email: z.string().trim().toLowerCase().email('That is not an email address').max(200).nullable().optional(),
   direction: z.enum(['import', 'export', 'transit']).nullable().optional(),

@@ -31,9 +31,11 @@ const BLOCKING_FIELDS: readonly string[] = [...ROUTE_FIELDS, ...EQUIPMENT_FIELDS
 const portLabel = (p: Place) => `${p.port ?? p.code} (${p.code})`;
 
 /** A port the customer named only by a city or area that more than one port in our table answers to ("Doha"). */
-function placeAmbiguity(field: 'origin_port' | 'destination_port', said: string | null | undefined, ports: PortIndex): Ambiguity | null {
+function placeAmbiguity(field: 'origin_port' | 'destination_port', said: string | null | undefined, ports: PortIndex, mode?: string | null): Ambiguity | null {
   const first = (said ?? '').split(',')[0]?.trim();
   if (!first) return null;
+  // By air or road a place is a city or an airport, not a seaport: a name the table gives to exactly one place ("Doha") is that place, not a question.
+  if ((mode === 'AIR' || mode === 'FTL' || mode === 'LTL') && ports.resolve(first)?.port) return null;
   const hits = ports.candidates(first);
   if (hits.length < 2) return null;
   return { field, said: first, options: hits.map((p) => ({ value: p.port ?? p.code ?? '', label: portLabel(p) })).sort((a, b) => a.label.localeCompare(b.label)), note: `“${first}” could be more than one port` };
@@ -103,8 +105,8 @@ export function findAmbiguities(text: string, e: JobInput, ports: PortIndex, sai
   const questions: Ambiguity[] = [];
   const assumptions: Assumption[] = [];
   const ask = (a: Ambiguity | null) => { if (a && !questions.some((x) => x.field === a.field)) questions.push(a); };
-  ask(placeAmbiguity('origin_port', said.origin ?? e.origin_port, ports));
-  ask(placeAmbiguity('destination_port', said.destination ?? e.destination_port, ports));
+  ask(placeAmbiguity('origin_port', said.origin ?? e.origin_port, ports, e.mode));
+  ask(placeAmbiguity('destination_port', said.destination ?? e.destination_port, ports, e.mode));
   if (e.mode === 'LCL' && e.container_count) ask({ field: 'mode', said: 'LCL with containers', options: [{ value: 'FCL', label: 'Full container (FCL)' }, { value: 'LCL', label: 'Part container (LCL)' }], note: 'It names containers but says LCL' });
   const conv = conventionsFor(country);
   assumptions.push(...dateAssumptions(text, e, conv.monthFirst));

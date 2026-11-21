@@ -306,7 +306,7 @@ describe('enquiries as customers write them (rules, no model)', () => {
     expect(f('40ft reefer -18C frozen chicken')[0]).toMatch(/Temperature-controlled cargo/);
     expect(f('Need rate for 1 x 20GP + 1 x 40HC from Shanghai to Doha')[0]).toMatch(/More than one container size is asked for \(1 x 20GP, 1 x 40HC\)/);
     expect(f('Rate for 1x40HC Busan-Hamad and also 1x20GP Qingdao-Hamad please').join(' ')).toMatch(/More than one route is asked for \(Busan to Hamad; Qingdao to Hamad\)/);
-    expect(f('Please quote airfreight 250 kg from Busan to Doha')[0]).toMatch(/Air freight is asked for/);
+    expect(f('Please quote airfreight 250 kg from Busan to Doha')).toEqual([]); // air is read as an AIR job now (enquiry-air-road.unit.test.ts), not flagged as sea
     expect(f('LCL from Busan to Hamad, 3 cbm')).toEqual([]);
     expect((await rd('Need rate for 1 x 20GP + 1 x 40HC from Shanghai to Hamad. CIF.')).flags![0]).toMatch(/More than one container size/); // on the reading itself
   });

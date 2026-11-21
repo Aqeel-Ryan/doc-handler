@@ -2,6 +2,7 @@
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { apiFetch, errorText } from '@/lib/client';
+import { parsePieceLines } from '@/lib/pieces';
 import type { JobItem } from '@/lib/types';
 
 const FIELDS: Array<{ key: keyof JobItem; label: string; type?: 'text' | 'number' | 'date' | 'email'; placeholder?: string }> = [
@@ -22,6 +23,8 @@ const FIELDS: Array<{ key: keyof JobItem; label: string; type?: 'text' | 'number
   { key: 'required_by', label: 'Needed by', type: 'date' },
 ];
 
+const pieceLines = (p?: JobItem['pieces']) => (p ?? []).map((x) => `${x.qty} x ${x.length_cm} x ${x.width_cm} x ${x.height_cm} cm${x.weight_kg ? `, ${x.weight_kg} kg each` : ''}`).join('\n');
+
 /** New enquiry, or edit of the details of a job (the same fields the email reader fills in). */
 export function JobForm({ job }: { job?: JobItem }) {
   const router = useRouter();
@@ -38,6 +41,9 @@ export function JobForm({ job }: { job?: JobItem }) {
         const v = String(f.get(fld.key) ?? '').trim();
         body[fld.key] = v === '' ? null : fld.type === 'number' ? Number(v) : v;
       }
+      const pcs = parsePieceLines(String(f.get('pieces') ?? ''));
+      if (pcs === null) return setErr('Each piece line looks like “3 x 120 x 80 x 100 cm” or “3 x 120 x 80 x 100 cm, 150 kg each”.');
+      body.pieces = pcs.length ? pcs : null;
       setBusy(true);
       setErr(null);
       const r = await apiFetch(job ? `/jobs/${job.id}` : '/jobs', { method: job ? 'PATCH' : 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -61,6 +67,8 @@ export function JobForm({ job }: { job?: JobItem }) {
             <input className="input" name={fld.key} type={fld.type ?? 'text'} step={fld.type === 'number' ? 'any' : undefined} placeholder={fld.placeholder} defaultValue={(job?.[fld.key] as string | number | null | undefined) ?? ''} /></label>
         ))}
       </div>
+      <label className="field"><span>Pieces (air: one line per size, length x width x height in cm)</span>
+        <textarea className="input" name="pieces" rows={3} placeholder="3 x 120 x 80 x 100 cm, 150 kg each" defaultValue={pieceLines(job?.pieces)} /></label>
       {err && <p className="form-error" role="alert" style={{ margin: 0 }}>{err}</p>}
       <div><button className="button primary" type="submit" disabled={busy}>{busy ? 'Saving…' : job ? 'Save details' : 'Create the job'}</button></div>
     </form>

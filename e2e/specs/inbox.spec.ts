@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
@@ -386,6 +387,37 @@ test('rate sheets: read a CSV, map the columns, see the bad row, import it, then
   await expect(page.getByTestId('build-result')).toContainText('3,000'); // 2 x 1,500
   await expect(page.getByTestId('build-result')).toContainText('incomplete, not cheaper'); // FOB needs destination charges and this sheet has none
   await page.screenshot({ path: `e2e/.results/quote-build-${l}.png`, fullPage: true });
+});
+
+test('an emailed air enquiry becomes a quote: the job the mail made, an air weight-break sheet, and the build shows the pieces, the chargeable weight and the rounding', async ({ page }, info) => {
+  const l = lang(info), s = state();
+  const csv = fs.readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../fixtures/rates/sample-air-rates.csv'), 'utf8').replace('made-up rate', `made-up rate ${l}`); // the importer refuses the same file twice, so each language's copy differs
+  await page.goto('/rates');
+  await expectDirection(page, l);
+  await page.getByTestId('rate-file').setInputFiles({ name: `air-rates-${l}.csv`, mimeType: 'text/csv', buffer: Buffer.from(csv) });
+  await page.getByTestId('rate-read').click();
+  await expect(page.locator('select[name="map-amount"]')).toBeVisible();
+  await page.getByTestId('rate-check').click();
+  await expect(page.getByTestId('rate-report')).toBeVisible();
+  await page.locator('input[name="sheet-name"]').fill(`E2E air sheet ${l}`);
+  await page.locator('input[name="sheet-label"]').fill('2026-11');
+  await page.getByTestId('rate-import').click();
+  await expect(page.getByTestId('rate-sheet').filter({ hasText: `E2E air sheet ${l}` })).toHaveCount(1);
+  await page.goto(`/jobs/${s.aj[l]}`);
+  await expectDirection(page, l);
+  await page.getByTestId('build-from-sheets').click();
+  const res = page.getByTestId('build-result');
+  if (l === 'en') {
+    // 3 pallets 120x80x100 + 2 cartons 60x50x40 = 3.12 CBM = 520 kg volumetric, above the 500 kg actual; 520 x 3.90 = 2,028 at the 500 kg break
+    await expect(res).toContainText('Volume from 5 pieces: 3 x 120 x 80 x 100 cm; 2 x 60 x 50 x 40 cm');
+    await expect(res).toContainText('Chargeable weight 520 kg: volumetric');
+    await expect(res).toContainText('2,028');
+  } else {
+    // 3 pallets 120x80x100 = 480 kg volumetric, below the 1,200 kg actual; 1,200 x 3.50 = 4,200 at the 1000 kg break
+    await expect(res).toContainText('Chargeable weight 1200 kg: actual');
+    await expect(res).toContainText('4,200');
+  }
+  await page.screenshot({ path: `e2e/.results/air-quote-${l}.png`, fullPage: true });
 });
 
 test('margin rules, branding and the archive pages work in both languages', async ({ page }, info) => {

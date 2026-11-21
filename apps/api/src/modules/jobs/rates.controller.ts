@@ -111,11 +111,14 @@ export class RatesController {
   @HttpCode(200)
   async settings(@Req() req: AuthedRequest, @Body() body: unknown) {
     await this.salesOnly(req);
-    // rate_expiry_warn_days: how early an expiring contract rate is flagged. volumetric_divisor: cm3 per kg for air volumetric weight (default 6000). Either or both.
-    const b = parse(z.object({ rate_expiry_warn_days: z.number().int().min(0).max(365).optional(), volumetric_divisor: z.number().int().min(1000).max(20000).optional() }).strict()
-      .refine((v) => v.rate_expiry_warn_days !== undefined || v.volumetric_divisor !== undefined, { message: 'Give rate_expiry_warn_days or volumetric_divisor.' }), body, messagesOnly);
+    // rate_expiry_warn_days: how early an expiring contract rate is flagged. volumetric_divisor: cm3 per kg for air volumetric weight (default 6000).
+    // air_round_up_kg: the air chargeable weight is rounded UP to a multiple of this (default 0.5; 0 is off). air_compare_next_break: charge at a higher break when it costs less (default on). Any of them.
+    const b = parse(z.object({
+      rate_expiry_warn_days: z.number().int().min(0).max(365).optional(), volumetric_divisor: z.number().int().min(1000).max(20000).optional(),
+      air_round_up_kg: z.number().min(0).max(100).multipleOf(0.001).optional(), air_compare_next_break: z.boolean().optional(),
+    }).strict().refine((v) => Object.values(v).some((x) => x !== undefined), { message: 'Give rate_expiry_warn_days, volumetric_divisor, air_round_up_kg or air_compare_next_break.' }), body, messagesOnly);
     await this.run(req, async (tx) => {
-      for (const col of ['rate_expiry_warn_days', 'volumetric_divisor'] as const) {
+      for (const col of ['rate_expiry_warn_days', 'volumetric_divisor', 'air_round_up_kg', 'air_compare_next_break'] as const) {
         if (b[col] === undefined) continue;
         await tx.query(`INSERT INTO company_setting (tenant_id, ${col}, updated_by) VALUES (app_current_tenant(), $1, $2) ON CONFLICT (tenant_id) DO UPDATE SET ${col} = EXCLUDED.${col}, updated_at = now(), updated_by = EXCLUDED.updated_by`, [b[col], req.actor]);
         await audit(tx, { actor: req.actor, action: `settings.${col}`, entity: 'settings', entityId: null, data: { [col]: b[col] } });
@@ -135,7 +138,7 @@ export class RatesController {
       if (!job) throw new NotFoundException('Not found.');
       if (job.current_department !== 'sales' || job.status !== 'open') throw new WorkflowError('conflict', 'This job is not in Sales.');
       const r = await rates.buildQuotesFromSheets(tx, actor, job, this.deps.now());
-      return { created: r.created, notes: r.notes, ports: r.ports, skipped: r.skipped, options: r.options.map((o) => ({ partner: o.partnerName, sheet: `${o.sheetName} (${o.sheetLabel})`, carrier: o.carrier, currency: o.currency, total: o.freightAllIn, valid_until: o.validUntil, transit_days: o.transitDays, lines: o.lines, warnings: o.warnings })) };
+      return { created: r.created, notes: r.notes, ports: r.ports, skipped: r.skipped, options: r.options.map((o) => ({ partner: o.partnerName, air: o.air ?? null, sheet: `${o.sheetName} (${o.sheetLabel})`, carrier: o.carrier, currency: o.currency, total: o.freightAllIn, valid_until: o.validUntil, transit_days: o.transitDays, lines: o.lines, warnings: o.warnings })) };
     });
   }
 

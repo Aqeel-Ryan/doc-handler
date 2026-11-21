@@ -7,7 +7,7 @@ import { convert } from '../sales/quotes.ts';
 import { fxRates } from '../sales/sourcing.ts';
 import { round2 } from '../sales/text.ts';
 import { normContainer, portKey, splitPort, type Mode } from './import.ts';
-import { airFreight, chargeableWeight, DEFAULT_VOLUMETRIC_DIVISOR, roadFreight, surchargeTotal, type RoadBasis, type WeightBreak } from './air-road.ts';
+import { airFreight, chargeableWeight, DEFAULT_VOLUMETRIC_DIVISOR, parsePieces, roadFreight, surchargeTotal, type AirFreight, type Chargeable, type Piece, type RoadBasis, type WeightBreak } from './air-road.ts';
 import { loadPortResolver } from './ports.ts';
 
 /**
@@ -19,15 +19,22 @@ import { loadPortResolver } from './ports.ts';
  *   - an exchange rate that is missing for a surcharge in another currency blocks that option (it is reported), because a total built without it would be too low.
  */
 export interface BuildLine { section: 'origin' | 'freight' | 'destination' | 'other'; label: string; basis: string; qty: number; amount: number; currency: string; total: number; source: { sheet: string; label: string; line: number; kind: 'rate' | 'surcharge' } }
+/** The air working kept with a quote: the pieces it was worked from, the weights, the company's rounding and the break comparison. Nothing here is a rate; the numbers are the job's and the sheet's. */
+export interface AirBreakdown {
+  pieces: Piece[]; pieceCount: number; volumeSource: Chargeable['volumeSource']; volumeCm3: number | null; divisor: number;
+  actualKg: number; weightSource: Chargeable['weightSource']; volumetricKg: number | null; governing: 'actual' | 'volumetric'; governingKg: number;
+  roundUpTo: number | null; roundedUp: boolean; chargeableKg: number;
+  compareHigherBreak: boolean; breakFromKg: number; ratePerKg: number; plain: AirFreight['plain']; higherBreakUsed: AirFreight['higherBreakUsed']; minimumApplied: boolean;
+}
 export interface BuildOption {
   sheetId: string; sheetName: string; sheetLabel: string; partnerId: string; partnerName: string; lineId: string; carrier: string | null; mode: Mode; containerType: string | null;
-  currency: string; lines: BuildLine[]; freightAllIn: number; validUntil: string | null; transitDays: number | null; warnings: string[]; incoterm: { needs: string[]; rule: string };
+  currency: string; lines: BuildLine[]; air?: AirBreakdown; freightAllIn: number; validUntil: string | null; transitDays: number | null; warnings: string[]; incoterm: { needs: string[]; rule: string };
 }
 export interface BuildSkip { sheetName: string; sheetLabel: string; reason: string }
 export interface PortQuestion { field: 'origin' | 'destination'; raw: string; suggestions: Array<{ code: string; country: string; name: string; score: number }> }
 export interface BuildResult { options: BuildOption[]; skipped: BuildSkip[]; notes: string[]; ports: PortQuestion[] }
 
-type JobForBuild = Pick<JobRow, 'id' | 'mode' | 'origin_port' | 'destination_port' | 'origin_country' | 'destination_country' | 'container_type' | 'container_count' | 'volume_cbm' | 'weight_kg' | 'incoterm' | 'ready_date'> & { pallet_count?: number | null };
+type JobForBuild = Pick<JobRow, 'id' | 'mode' | 'origin_port' | 'destination_port' | 'origin_country' | 'destination_country' | 'container_type' | 'container_count' | 'volume_cbm' | 'weight_kg' | 'incoterm' | 'ready_date'> & { pallet_count?: number | null; pieces?: unknown };
 /** A DATE column arrives as a Date at LOCAL midnight; read its local parts, never toISOString (that shifts the day in zones ahead of UTC). */
 const day = (v: unknown) => (v instanceof Date ? `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, '0')}-${String(v.getDate()).padStart(2, '0')}` : v ? String(v).slice(0, 10) : null);
 const keyMatch = (jobKey: string, lineKey: string) => !!jobKey && !!lineKey && (jobKey === lineKey || (Math.min(jobKey.length, lineKey.length) >= 4 && (` ${jobKey} `.includes(` ${lineKey} `) || ` ${lineKey} `.includes(` ${jobKey} `))));
@@ -59,10 +66,15 @@ export async function buildFromSheets(tx: Tx, job: JobForBuild, now: Date): Prom
   if (!matching.length) { out.notes.push(`No rate for ${o.port} (${oCode}) to ${d.port} (${dCode}) (${mode}) in any imported rate sheet.`); return out; }
   void oKey; void dKey;
   const rates = await fxRates(tx);
-  const divisor = Number((await tx.query(`SELECT volumetric_divisor AS d FROM company_setting`)).rows[0]?.d ?? DEFAULT_VOLUMETRIC_DIVISOR);
+  // The company's air settings (migration 0095): the volumetric divisor, the rounding step (default 0.5 kg, 0 = off) and whether a cheaper higher break is used (default on).
+  const st = (await tx.query(`SELECT volumetric_divisor AS d, air_round_up_kg AS r, air_compare_next_break AS c FROM company_setting`)).rows[0];
+  const divisor = Number(st?.d ?? DEFAULT_VOLUMETRIC_DIVISOR);
+  const roundUpTo = st?.r == null ? 0.5 : Number(st.r);
+  const compareHigherBreak = st?.c == null ? true : !!st.c;
+  const pieces = parsePieces(job.pieces);
   const count = mode === 'FCL' || mode === 'FTL' ? job.container_count ?? 1 : 1;
   const crosses = oCode.slice(0, 2) !== dCode.slice(0, 2);
-  const air = mode === 'AIR' ? chargeableWeight({ actualKg: job.weight_kg == null ? null : Number(job.weight_kg), volumeCbm: job.volume_cbm == null ? null : Number(job.volume_cbm), divisor }) : null;
+  const air = mode === 'AIR' ? chargeableWeight({ actualKg: job.weight_kg == null ? null : Number(job.weight_kg), volumeCbm: job.volume_cbm == null ? null : Number(job.volume_cbm), pieces, divisor, roundUpTo }) : null;
   const rt = revenueTons({ volume_cbm: job.volume_cbm == null ? null : Number(job.volume_cbm), weight_kg: job.weight_kg == null ? null : Number(job.weight_kg) });
   const { needs, rule } = neededComponents(job.incoterm);
 
@@ -90,6 +102,7 @@ export async function buildFromSheets(tx: Tx, job: JobForBuild, now: Date): Prom
     const to = day(line.valid_to) ?? day(line.sheet_to);
     if (job.ready_date && to && to < day(job.ready_date)!) warnings.push(`This rate is valid until ${to}, before the ready date ${day(job.ready_date)}: confirm it still applies.`);
     const src = (kind: 'rate' | 'surcharge', n: number) => ({ sheet: meta.sheetName, label: meta.sheetLabel, line: n, kind });
+    let airDetail: AirBreakdown | undefined;
     let base: number, freightLabel = 'Ocean freight', freightBasis: string = mode === 'FCL' ? 'per_container' : 'per_cbm', freightQty: number = mode === 'FCL' ? count : rt, freightRate = Number(line.amount);
     // The kg a per-kg surcharge is charged on: the chargeable weight for air, the actual weight for road.
     let kgBasis: number | null = job.weight_kg == null ? null : Number(job.weight_kg);
@@ -100,9 +113,14 @@ export async function buildFromSheets(tx: Tx, job: JobForBuild, now: Date): Prom
     } else if (mode === 'AIR') {
       const breaks = (line.breaks ?? []) as WeightBreak[];
       if (!breaks.length) { out.skipped.push({ ...meta, reason: 'This air rate has no weight breaks.' }); continue; }
-      const f = airFreight({ breaks, chargeableKg: air!.chargeableKg, minimum: line.minimum == null ? null : Number(line.minimum) });
-      base = f.charge; freightLabel = 'Air freight'; freightBasis = 'per_kg'; freightQty = air!.chargeableKg; freightRate = f.ratePerKg; kgBasis = air!.chargeableKg;
-      warnings.push(`Chargeable weight ${air!.chargeableKg} kg (${air!.basis === 'volumetric' ? `volumetric: ${job.volume_cbm} CBM at a divisor of ${air!.divisor}, above the actual ${air!.actualKg || 'weight'}` : `actual: above the volumetric ${air!.volumetricKg === null ? 'weight' : Math.round(air!.volumetricKg * 1000) / 1000 + ' kg'}`}); the ${f.breakFromKg} kg break applies at ${f.ratePerKg} per kg.`, ...f.notes);
+      const f = airFreight({ breaks, chargeableKg: air!.chargeableKg, minimum: line.minimum == null ? null : Number(line.minimum), considerHigherBreak: compareHigherBreak });
+      base = f.charge; freightLabel = 'Air freight'; freightBasis = 'per_kg'; freightQty = f.chargedKg; freightRate = f.ratePerKg; kgBasis = air!.chargeableKg;
+      airDetail = {
+        pieces, pieceCount: air!.pieceCount, volumeSource: air!.volumeSource, volumeCm3: air!.volumeCm3, divisor: air!.divisor, actualKg: air!.actualKg, weightSource: air!.weightSource, volumetricKg: air!.volumetricKg,
+        governing: air!.basis, governingKg: air!.governingKg, roundUpTo: air!.roundUpTo, roundedUp: air!.roundedUp, chargeableKg: air!.chargeableKg,
+        compareHigherBreak, breakFromKg: f.breakFromKg, ratePerKg: f.ratePerKg, plain: f.plain, higherBreakUsed: f.higherBreakUsed, minimumApplied: f.minimumApplied,
+      };
+      warnings.push(...airWarnings(airDetail, job.volume_cbm == null ? null : Number(job.volume_cbm)), ...f.notes);
     } else {
       const basis = (line.basis ?? (mode === 'FTL' ? 'per_truck' : null)) as RoadBasis | null;
       if (!basis) { out.skipped.push({ ...meta, reason: 'This part-load rate does not say whether it is per kg, per pallet or per CBM.' }); continue; }
@@ -137,8 +155,24 @@ export async function buildFromSheets(tx: Tx, job: JobForBuild, now: Date): Prom
     for (const l of bl.filter((x) => x.section === 'freight')) allIn += l.currency === cur ? l.total : convert(l.total, l.currency, cur, rates)!;
     const sections = new Set(bl.map((x) => x.section));
     for (const n of needs) if (n !== 'freight' && !sections.has(n)) warnings.push(`The Incoterm (${rule}) makes ${n} charges ours to pay, and this sheet has none for them: the quote is incomplete, not cheaper.`);
-    out.options.push({ ...meta, sheetId: head.sheet_id, partnerId: head.partner_id, partnerName: head.partner_name, lineId: line.id, carrier: line.carrier, mode, containerType: line.container_type, currency: cur, lines: bl, freightAllIn: round2(allIn), validUntil: [to, ...sur.map((c) => day(c.valid_to))].filter((v): v is string => !!v).sort()[0] ?? null, transitDays: line.transit_days, warnings, incoterm: { needs, rule } });
+    out.options.push({ ...meta, sheetId: head.sheet_id, partnerId: head.partner_id, partnerName: head.partner_name, lineId: line.id, carrier: line.carrier, mode, containerType: line.container_type, currency: cur, lines: bl, ...(airDetail ? { air: airDetail } : {}), freightAllIn: round2(allIn), validUntil: [to, ...sur.map((c) => day(c.valid_to))].filter((v): v is string => !!v).sort()[0] ?? null, transitDays: line.transit_days, warnings, incoterm: { needs, rule } });
   }
+  return out;
+}
+
+/** The working in words, in the order a person checks it: the pieces, the two weights, which governs, the rounding, the break. Used on the quote's warnings and its PDF. */
+export function airWarnings(a: AirBreakdown, jobVolumeCbm: number | null): string[] {
+  const out: string[] = [];
+  const kg = (n: number) => `${Math.round(n * 1000) / 1000} kg`;
+  if (a.volumeSource === 'pieces') out.push(`Volume from ${a.pieceCount} piece${a.pieceCount === 1 ? '' : 's'}: ${a.pieces.map((p) => `${p.qty} x ${p.length_cm} x ${p.width_cm} x ${p.height_cm} cm`).join('; ')} = ${Math.round((a.volumeCm3 ?? 0) / 10_000) / 100} CBM.`);
+  out.push(`Chargeable weight ${kg(a.chargeableKg)}: ${a.governing === 'volumetric'
+    ? `volumetric ${kg(a.volumetricKg ?? a.governingKg)} (${a.volumeSource === 'pieces' ? 'the pieces' : `${jobVolumeCbm} CBM`} at a divisor of ${a.divisor}) is above the actual ${a.actualKg ? kg(a.actualKg) : 'weight'}`
+    : `actual ${kg(a.actualKg)} is above the volumetric ${a.volumetricKg === null ? 'weight' : kg(a.volumetricKg)}`}.`);
+  if (a.roundUpTo) out.push(a.roundedUp ? `Rounded up to the next ${a.roundUpTo} kg: ${kg(a.governingKg)} becomes ${kg(a.chargeableKg)} (the company's setting).` : `Rounding to ${a.roundUpTo} kg (the company's setting) did not change ${kg(a.governingKg)}.`);
+  else out.push('Chargeable weight is not rounded (the company turned rounding off).');
+  out.push(`The ${a.plain.breakFromKg} kg break applies at ${a.plain.ratePerKg} per kg = ${a.plain.charge}.`);
+  if (a.compareHigherBreak && !a.higherBreakUsed) out.push('A higher break was compared and none costs less.');
+  if (!a.compareHigherBreak) out.push('Higher breaks were not compared (the company turned the comparison off).');
   return out;
 }
 
@@ -154,7 +188,7 @@ export async function buildQuotesFromSheets(tx: Tx, actor: Actor, job: JobRow, n
     await tx.query(
       `INSERT INTO partner_quote (tenant_id, job_id, partner_id, currency, unit_amount, unit, total_amount, transit_days, valid_until, carrier, notes, status, confidence, purpose, charges, warnings, charge_notes, rate_line_id, build)
        VALUES (app_current_tenant(), $1, $2, $3, $4, 'lump_sum', $4, $5, $6, $7, $8, 'received', 'certain', 'freight', $9, $10, '[]', $11, $12)`,
-      [job.id, o.partnerId, o.currency, o.freightAllIn, o.transitDays, o.validUntil, o.carrier, notes, JSON.stringify([allInLines, ...charges]), JSON.stringify(o.warnings), o.lineId, JSON.stringify({ lines: o.lines, incoterm: o.incoterm, sheet: { id: o.sheetId, name: o.sheetName, label: o.sheetLabel } })]);
+      [job.id, o.partnerId, o.currency, o.freightAllIn, o.transitDays, o.validUntil, o.carrier, notes, JSON.stringify([allInLines, ...charges]), JSON.stringify(o.warnings), o.lineId, JSON.stringify({ lines: o.lines, ...(o.air ? { air: o.air } : {}), incoterm: o.incoterm, sheet: { id: o.sheetId, name: o.sheetName, label: o.sheetLabel } })]);
     created++;
   }
   if (created) {

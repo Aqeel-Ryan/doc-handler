@@ -163,6 +163,7 @@ export interface JobItem {
   id: string; reference: string; customer_name: string | null; customer_email: string | null; direction: string | null; mode: string | null;
   origin_country: string | null; origin_port: string | null; destination_country: string | null; destination_port: string | null;
   commodity: string | null; container_type: string | null; container_count: number | null; pallet_count?: number | null; weight_kg: number | null; volume_cbm: number | null;
+  pieces?: Array<{ qty: number; length_cm: number; width_cm: number; height_cm: number; weight_kg?: number | null }> | null;
   incoterm: string | null; ready_date: string | null; required_by: string | null;
   current_department: string; stage: string; stage_label: string; status: string; source: 'manual' | 'email'; shipment_id: string | null;
   access: 'work' | 'view'; created_at: string; updated_at: string;

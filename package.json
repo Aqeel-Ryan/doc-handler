@@ -31,6 +31,7 @@
     "ocr:paths": "tsx tools/scripts/ocr-paths.ts",
     "ocr:calibrate": "tsx tools/scripts/ocr-calibrate.ts",
     "sorter:eval": "tsx tools/scripts/sorter-eval.ts",
+    "air-road:eval": "tsx tools/scripts/air-road-eval.ts",
     "alex:eval": "tsx tools/scripts/alex-eval.ts",
     "trials:erase": "tsx tools/scripts/trial-erase.ts",
     "alex:build-eval": "tsx tools/scripts/alex-build-eval.ts",

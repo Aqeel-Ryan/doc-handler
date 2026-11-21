@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createOperator, createUser } from '@marsa/access';
 import { createPool, withTenant } from '@marsa/db';
+import { handleInboundMail, type MailText } from '@marsa/module-workflow';
 import { seedReferenceTables, seedTenant } from '../tools/scripts/seed.ts';
 
 export const PASSWORD = 'correct horse battery';
@@ -89,6 +90,19 @@ async function main() {
         [`JOB-Q-${lang.toUpperCase()}`, lang === 'en' ? 'Jebel Ali' : 'Shanghai', lang === 'en' ? 'AE' : 'CN'])).rows[0].id as string;
     }
   });
+  // An emailed AIR enquiry per language, taken through the real inbound handler (rules only: no model), so the browser journey starts from the job the mail made.
+  const aj: Record<string, string> = {};
+  const AIR_MAIL = {
+    en: { subject: 'Urgent air freight quote Incheon to Doha', body: 'Hello, please quote air freight from Incheon Airport to Doha. URGENT.\n3 pallets 120x80x100 cm, 150 kg each\n2 cartons 60x50x40 cm, 25 kg each\nCargo: spare parts. Incoterm FOB.', from: 'air.en@buyer.example' },
+    ar: { subject: 'عرض سعر شحن جوي', body: 'نريد عرض سعر لشحن جوي من انشون إلى الدوحة، عاجل. ٣ منصات بأبعاد ١٢٠×٨٠×١٠٠ سم، الوزن الإجمالي ١٢٠٠ كجم. البضاعة: قطع غيار. FOB', from: 'air.ar@buyer.example' },
+  } as const;
+  for (const lang of ['en', 'ar'] as const) {
+    const m = AIR_MAIL[lang];
+    const mail = { messageId: `<air-${lang}-${randomUUID()}@buyer.example>`, from: m.from, fromName: 'Air Buyer', to: ['sales@e2e.test'], cc: [], subject: m.subject, body: m.body, date: new Date(), inReplyTo: [], references: [], attachmentNames: [] } as unknown as MailText;
+    const out = await handleInboundMail(db, tenantId, mail, { reader: null, now: new Date(), mailbox: { address: owner.email, userId: owner.id } });
+    if (out.kind !== 'enquiry') throw new Error(`the seeded air mail was not read as an enquiry (${out.kind})`);
+    aj[lang] = out.jobId;
+  }
   // Supplier invoices by email: a shipment per language to drop the email on (its references are the ones on the made-up invoices), one job the invoices name ("Your ref J-26-00777") with
   //, an agreed quote (ocean freight 3,600 USD, terminal handling 1,700 QAR) and a haulage cost. (Supplier invoices are always read from the v2 catalogue; the company's v2 setting stays off.)
   const inv: Record<string, string> = {};
@@ -127,7 +141,7 @@ async function main() {
     for (let k = 0; k < 2; k++) await t.query(`INSERT INTO usage_request (tenant_id, dedupe_key, kind, counted, reason, at) VALUES (app_current_tenant(), $1, 'email', true, 'e2e', now())`, [`e2e-cost-${k}`]);
   });
   await createOperator(db, 'operator@e2e.test', 'E2E Operator', 'operator password 123');
-  fs.writeFileSync(path.join(root, 'e2e/.state.json'), JSON.stringify({ password: PASSWORD, tenantId, teamId, users: { owner, kim, lee, sam, demo }, ships, sx, qj, inv, items, subjects: SUBJECTS }, null, 2));
+  fs.writeFileSync(path.join(root, 'e2e/.state.json'), JSON.stringify({ password: PASSWORD, tenantId, teamId, users: { owner, kim, lee, sam, demo }, ships, sx, qj, aj, inv, items, subjects: SUBJECTS }, null, 2));
   await db.end();
   console.log('e2e seeded');
 }

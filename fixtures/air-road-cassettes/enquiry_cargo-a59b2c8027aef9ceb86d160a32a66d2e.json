@@ -1,0 +1,40 @@
+{
+  "task": "enquiry_cargo",
+  "model": "claude-haiku-5-5",
+  "recorded_at": "2026-11-21T20:25:39.001Z",
+  "answer": {
+    "is_enquiry": true,
+    "customer_name": null,
+    "direction": null,
+    "mode": "AIR",
+    "origin_country": "QA",
+    "origin_port": "Doha",
+    "destination_country": "AE",
+    "destination_port": "Dubai",
+    "commodity": null,
+    "container_type": null,
+    "container_count": null,
+    "weight_kg": null,
+    "volume_cbm": null,
+    "incoterm": "EXW",
+    "ready_date": "2026-12-02",
+    "required_by": null,
+    "confidence": "certain",
+    "consignee_name": "",
+    "notify_party": "",
+    "shipper_name": "",
+    "vgm_kg": 0,
+    "unsure_fields": [],
+    "pieces": [
+      {
+        "qty": 12,
+        "length_cm": 40,
+        "width_cm": 30,
+        "height_cm": 30,
+        "weight_kg": 8
+      }
+    ],
+    "urgency": "not_stated",
+    "pallet_count": 0
+  }
+}

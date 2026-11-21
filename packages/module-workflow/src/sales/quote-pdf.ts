@@ -22,7 +22,7 @@ export interface QuotePdfData {
   brand: { name: string; nameAr: string | null; color: string; contact: string | null; termsEn: string | null; termsAr: string | null; logo: { bytes: Uint8Array; type: string } | null };
   quote: { reference: string; version: number; date: string; validUntil: string | null; currency: string; total: number };
   customer: string | null;
-  shipment: { mode: string | null; origin: string | null; destination: string | null; container: string | null; cargo: string | null; incoterm: string | null; readyDate: string | null; transitDays: number | null };
+  shipment: { mode: string | null; origin: string | null; destination: string | null; container: string | null; cargo: string | null; /** Air: the pieces and the chargeable weight the price was worked on. */ weight?: { en: string; ar: string } | null; incoterm: string | null; readyDate: string | null; transitDays: number | null };
   lines: SellLine[];
   /** Optional free sentences in Arabic (and in English) shown under the price, as the company wrote them: they may mix scripts. */
   notesAr?: string[]; notesEn?: string[];
@@ -33,6 +33,7 @@ const L = {
   quotation: ['Quotation', 'عرض سعر'], no: ['Quotation no.', 'رقم العرض'], date: ['Date', 'التاريخ'], valid: ['Valid until', 'صالح حتى'], to: ['Prepared for', 'مقدم إلى'], mode: ['Service', 'نوع الشحن'],
   pol: ['Port of loading', 'ميناء الشحن'], pod: ['Port of discharge', 'ميناء التفريغ'], container: ['Equipment', 'الحاوية'], cargo: ['Cargo', 'البضاعة'], incoterm: ['Incoterm', 'شرط التسليم'],
   ready: ['Cargo ready', 'تاريخ الجاهزية'], transit: ['Transit time', 'مدة العبور'], desc: ['Description', 'البيان'], amount: ['Amount', 'المبلغ'], total: ['Total', 'الإجمالي'], terms: ['Terms', 'الشروط'],
+  weight: ['Chargeable weight', 'الوزن المحتسب'],
   summaryAr: ['', 'ملخص العرض بالعربية'],
 } as const;
 const MODE: Record<string, [string, string]> = { FCL: ['FCL (full container)', 'حاوية كاملة FCL'], LCL: ['LCL (consolidated)', 'شحن مجمّع LCL'], AIR: ['Air freight', 'شحن جوي'], FTL: ['Road, full truck (FTL)', 'شحن بري، شاحنة كاملة'], LTL: ['Road, part load (LTL)', 'شحن بري، حمولة جزئية'] };
@@ -55,7 +56,7 @@ export function quoteHtml(d: QuotePdfData): string {
   const rows: Array<[readonly [string, string], string | null, string | null]> = [
     [L.no, `${d.quote.reference} v${d.quote.version}`, null], [L.date, d.quote.date, null], [L.valid, d.quote.validUntil, null], [L.to, d.customer, null],
     [L.mode, s.mode ? (MODE[s.mode]?.[0] ?? s.mode) : null, s.mode ? (MODE[s.mode]?.[1] ?? null) : null], [L.pol, s.origin, null], [L.pod, s.destination, null], [L.container, s.container, null],
-    [L.cargo, s.cargo, null], [L.incoterm, s.incoterm, null], [L.ready, s.readyDate, null], [L.transit, s.transitDays ? `${s.transitDays} days` : null, s.transitDays ? `${s.transitDays} أيام` : null],
+    [L.cargo, s.cargo, null], [L.weight, s.weight?.en ?? null, s.weight?.ar ?? null], [L.incoterm, s.incoterm, null], [L.ready, s.readyDate, null], [L.transit, s.transitDays ? `${s.transitDays} days` : null, s.transitDays ? `${s.transitDays} أيام` : null],
   ];
   const logo = d.brand.logo ? `<img class="logo" src="data:${d.brand.logo.type};base64,${Buffer.from(d.brand.logo.bytes).toString('base64')}" alt="">` : '';
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><style>${fonts()}
@@ -135,7 +136,12 @@ export async function quotePdfData(tx: Tx, jobId: string, _now: Date): Promise<Q
   const currency = String(cq.currency).trim(), sell = Number(cq.sell_amount);
   const rates = await fxRates(tx);
   let lines: SellLine[] = [{ labelEn: 'Freight', labelAr: 'الشحن', amount: sell }];
-  const build = cq.build as { lines?: Array<{ section: string; total: number; currency: string }> } | null;
+  const build = cq.build as { lines?: Array<{ section: string; total: number; currency: string }>; air?: { pieces: Array<{ qty: number; length_cm: number; width_cm: number; height_cm: number }>; pieceCount: number; chargeableKg: number; governing: string; roundUpTo: number | null } } | null;
+  const a = build?.air;
+  const weight = a ? {
+    en: `${a.chargeableKg} kg (${a.governing === 'volumetric' ? 'volumetric' : 'actual'}${a.roundUpTo ? `, rounded up to ${a.roundUpTo} kg` : ''})${a.pieces.length ? `; ${a.pieceCount} piece${a.pieceCount === 1 ? '' : 's'}: ${a.pieces.map((p) => `${p.qty} x ${p.length_cm}x${p.width_cm}x${p.height_cm} cm`).join(', ')}` : ''}`,
+    ar: `${a.chargeableKg} كجم (${a.governing === 'volumetric' ? 'حجمي' : 'فعلي'}${a.roundUpTo ? `، بتقريب للأعلى إلى ${a.roundUpTo} كجم` : ''})${a.pieces.length ? `؛ ${a.pieceCount} قطعة: ${a.pieces.map((p) => `${p.qty} × ${p.length_cm}×${p.width_cm}×${p.height_cm} سم`).join('، ')}` : ''}`,
+  } : null;
   if (build?.lines?.length) {
     const needs = new Set<string>(neededComponents(job.incoterm).needs);
     const parts = new Map<string, number>();
@@ -159,7 +165,7 @@ export async function quotePdfData(tx: Tx, jobId: string, _now: Date): Promise<Q
     brand: { name: await companyName(tx), nameAr: cs.brand_name_ar ?? null, color: cs.brand_color ?? '#0b5d66', contact: cs.brand_contact ?? null, termsEn: cs.quote_terms_en ?? null, termsAr: cs.quote_terms_ar ?? null, logo: cs.brand_logo ? { bytes: cs.brand_logo, type: cs.brand_logo_type } : null },
     quote: { reference: job.reference, version: cq.version, date: cq.day, validUntil: cq.valid_str, currency, total: sell },
     customer: job.customer_name,
-    shipment: { mode: job.mode, origin: route(job.origin_port, job.origin_country), destination: route(job.destination_port, job.destination_country), container: job.mode === 'FCL' ? [job.container_count && `${job.container_count} x`, job.container_type].filter(Boolean).join(' ') || null : job.volume_cbm ? `${job.volume_cbm} cbm` : null, cargo: job.commodity, incoterm: job.incoterm, readyDate: job.ready_date instanceof Date ? `${job.ready_date.getFullYear()}-${String(job.ready_date.getMonth() + 1).padStart(2, '0')}-${String(job.ready_date.getDate()).padStart(2, '0')}` : job.ready_date ? String(job.ready_date).slice(0, 10) : null, transitDays: null },
+    shipment: { mode: job.mode, origin: route(job.origin_port, job.origin_country), destination: route(job.destination_port, job.destination_country), container: job.mode === 'FCL' ? [job.container_count && `${job.container_count} x`, job.container_type].filter(Boolean).join(' ') || null : job.volume_cbm ? `${job.volume_cbm} cbm` : null, cargo: job.commodity, weight, incoterm: job.incoterm, readyDate: job.ready_date instanceof Date ? `${job.ready_date.getFullYear()}-${String(job.ready_date.getMonth() + 1).padStart(2, '0')}-${String(job.ready_date.getDate()).padStart(2, '0')}` : job.ready_date ? String(job.ready_date).slice(0, 10) : null, transitDays: null },
     lines,
   };
 }
