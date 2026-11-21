@@ -20,7 +20,7 @@ Tags: verified = run and passed here; estimated = computed; unverified = not run
 5. **Test environment** (verified: `test-env.unit.test.ts` runs the probe in a shell with every dev-only variable exported; `login.db.test.ts` now passes under `COOKIE_INSECURE_DEV=1`).
 6. **Faults found on the way:** a typo-class one of mine, `lint` fails while `e2e/.report` exists (delete it first); my first lint fix to the keyboard spec broke Playwright's fixture parsing (it needs the destructuring pattern; now a targeted lint exception); Arabic reading that was too broad changed the behaviour of Arabic sea mail (now limited to air and road mail, existing tests restored).
 
-**Closing run (22 Nov 2026, on the final commit):** see the last line of this section, written after the run.
+**Closing run (22 Nov 2026) on commit `3e7df66`, verified:** lint and module boundaries clean, typecheck 0 errors, unit 2,007 passed (1 skipped), database 1,083 passed, golden 12 passed, browser 128 passed in English and Arabic, then `pnpm backup` (a verified git bundle `newgenos-2026-11-22-3e7df66.bundle`, 90 MB, in iCloud Drive). This line is the only change after that commit.
 
 ## This session (21 Nov 2026, after the routing work)
 
