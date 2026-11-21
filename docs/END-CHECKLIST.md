@@ -184,6 +184,8 @@ Native mode, the file export and the generic REST push need nothing from you. Fo
 5. `REGISTER_TRIAL=off` on a private install that should not give each new company a trial.
 6. **Forwarding to a unique address:** pick an inbound mail service and a domain (for example a subdomain such as `in.yourdomain`), set its MX records, and route every message to `POST <api>/webhooks/inbound-email` as `{ "recipient": "...", "raw_base64": "..." }` with the header `x-inbound-secret`. Set `INBOUND_MAIL_DOMAIN` and `INBOUND_WEBHOOK_SECRET` (24+ characters) on the API. Until then the Get started page says forwarding is not ready.
 7. **Schedule the trial erasure:** a Cloud Run job running `pnpm trials:erase --execute` with `DATABASE_OWNER_URL`, the object store and the notice mail settings, once an hour. Nothing erases a trial until it runs.
+6. **Forwarding to a unique address:** pick an inbound mail service and a domain (for example a subdomain such as `in.yourdomain`), set its MX records, and route every message to `POST <api>/webhooks/inbound-email` as `{ "recipient": "...", "raw_base64": "..." }` with the header `x-inbound-secret`. Set `INBOUND_MAIL_DOMAIN` and `INBOUND_WEBHOOK_SECRET` (24+ characters) on the API. Until then the Get started page says forwarding is not ready.
+7. **Schedule the trial erasure:** a Cloud Run job running `pnpm trials:erase --execute` with `DATABASE_OWNER_URL`, the object store and the notice mail settings, once an hour. Nothing erases a trial until it runs.
 
 ## G. Exchange Online (a customer's Microsoft 365 administrator)
 
