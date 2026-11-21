@@ -678,6 +678,17 @@ const en = {
   ob_review_done: 'You have checked the first document.',
   ob_complete: 'You are set up. Every new email is read the same way.',
   ob_nav: 'Get started',
+  dm_banner: 'DEMO: every company, person, vessel and number here is fictional. Nothing is ever sent to anyone.',
+  dm_title: 'Demo scenarios',
+  dm_intro: 'Each scenario runs through the real pipeline with fictional Qatar and GCC data. Pick one, press Play, then open the links to see what MARSA made.',
+  dm_play: 'Play',
+  dm_playing: 'Running…',
+  dm_result: 'What happened',
+  dm_open: 'Open',
+  dm_failed: 'The scenario stopped.',
+  dm_not_demo: 'This is not a demo company.',
+  dm_nav: 'Demo scenarios',
+  dm_steps: 'steps',
 };
 const ar: typeof en = {
   today: 'اليوم', shipments: 'الشحنات', settings: 'الإعدادات', review: 'المراجعة', language: 'English',
@@ -1357,6 +1368,17 @@ const ar: typeof en = {
   ob_review_done: 'لقد تحققت من أول مستند.',
   ob_complete: 'اكتمل إعدادك. كل رسالة جديدة تُقرأ بالطريقة نفسها.',
   ob_nav: 'ابدأ من هنا',
+  dm_banner: 'عرض تجريبي: كل شركة وشخص وسفينة ورقم هنا وهمي. لا يُرسل شيء إلى أحد أبداً.',
+  dm_title: 'سيناريوهات العرض',
+  dm_intro: 'يعمل كل سيناريو عبر المسار الحقيقي ببيانات وهمية على نمط قطر والخليج. اختر واحداً واضغط تشغيل ثم افتح الروابط لترى ما صنعه MARSA.',
+  dm_play: 'تشغيل',
+  dm_playing: 'جارٍ التشغيل…',
+  dm_result: 'ما حدث',
+  dm_open: 'افتح',
+  dm_failed: 'توقف السيناريو.',
+  dm_not_demo: 'هذه ليست شركة تجريبية.',
+  dm_nav: 'سيناريوهات العرض',
+  dm_steps: 'خطوات',
 };
 export const dict = { en, ar };
 export type Dict = typeof en;

@@ -1,11 +1,12 @@
 import { Flash } from '@/components/layout/Flash';
 import { ZoneSync } from '@/components/layout/ZoneSync';
 import { Sidebar } from '@/components/layout/Sidebar';
-import { api, lang, me as getMe } from '@/lib/api';
+import { api, lang, me as getMe, t as getT } from '@/lib/api';
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const l = await lang();
   const me = await getMe();
+  const d = await getT();
   let counts = { today: 0, review: 0, alerts: 0, jobs: 0 };
   try {
     const c = await api<{ today: number; review: number }>('/home/counts');
@@ -22,6 +23,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <div className="side-col"><Sidebar me={me} counts={counts} lang={l} /></div>
         <main id="main">
           <Flash />
+          {me?.demo && <div role="note" data-testid="demo-banner" style={{ background: '#fff4d6', border: '1px solid #e0b84c', padding: '8px 12px', marginBlockEnd: 12, borderRadius: 6 }} dir="auto">{(d as Record<string, string>).dm_banner}</div>}
           {me?.user && <ZoneSync saved={me.user.timezone} />}
           {children}
         </main>

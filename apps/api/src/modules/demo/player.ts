@@ -1,0 +1,132 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { createUser, ensureCompanyDepartments } from '@marsa/access';
+import { fileHeld, receiveFiles, type ChannelAdapter, type LinkedPerson } from '@marsa/channels';
+import { withTenant, withoutViewer, type Db } from '@marsa/db';
+import { audit, MODULES } from '@marsa/kernel';
+import { ingestUpload, queries, type Deps } from '@marsa/module-consistency';
+import { recordMilestone } from '@marsa/module-tracking';
+import { assignPlan, draftStatusReply, handleInboundMail, importPartners, parsePartnerCsv, WorkflowError } from '@marsa/module-workflow';
+import { scenarioById, type Scenario, type Step } from './scenarios.ts';
+
+/**
+ * The demo company and the scenario player. The company is FICTIONAL (made-up Qatar and GCC names; its name says so and the app shows a banner). The player runs a scenario's steps through the
+ * same code a customer's mail, upload, chat photo or milestone would use: nothing is faked past the point where the pipeline takes over. It runs only in a company marked demo, as a person
+ * of that company, and sends nothing to anyone: drafts stay drafts.
+ */
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../..');
+const PARTNERS = `partner,email,kind,country,origin_country,origin_port,destination_country,destination_port,mode
+Han River Shipping (fictional),rates@hanriver.example.test,overseas_agent,KR,KR,Busan,QA,Hamad,
+Gulf Star Lines (fictional),quote@gulfstar.example.test,shipping_line,AE,AE,,QA,,
+`;
+export const DEMO_NAME = 'Gulf Gate Logistics W.L.L (DEMO, fictional data)';
+
+/** Makes the demo company with its fictional people, clients and partners. Returns the sign-in details ONCE; nothing is kept in clear. */
+export async function createDemoCompany(db: Db, now: Date = new Date()): Promise<{ tenantId: string; people: Array<{ role: string; email: string; password: string }> }> {
+  const tenantId = (await db.query(`SELECT gen_random_uuid() AS id`)).rows[0].id as string;
+  const password = `demo-${randomBytes(9).toString('base64url')}`;
+  const people: Array<{ role: string; email: string; password: string }> = [];
+  await withTenant(db, tenantId, async (tx) => {
+    await tx.query(`INSERT INTO tenant (id, name, country) VALUES ($1, $2, 'QA')`, [tenantId, DEMO_NAME]);
+    for (const m of MODULES) await tx.query(`INSERT INTO tenant_entitlement (tenant_id, module, enabled) VALUES ($1, $2, true) ON CONFLICT DO NOTHING`, [tenantId, m]);
+    // Extraction v2 on: the document types the scenarios use (air waybill, CMR, health certificate, VGM) are read from the v2 catalogue. Demo flag on: the player runs only here.
+    await tx.query(`INSERT INTO company_setting (tenant_id, demo, extraction_v2) VALUES ($1, true, true) ON CONFLICT (tenant_id) DO UPDATE SET demo = true, extraction_v2 = true`, [tenantId]);
+    await ensureCompanyDepartments(tx, 'classic', 'system:demo');
+    for (const [role, dept, name] of [['owner', undefined, 'Demo Owner'], ['sales_manager', 'sales', 'Demo Sales'], ['operations', 'operations', 'Demo Operations'], ['staff', 'accounts', 'Demo Accounts']] as const) {
+      const email = `${role}.${tenantId.slice(0, 8)}@demo.marsa.invalid`;
+      await createUser(tx, { email, displayName: `${name} (fictional)`, role, password, verified: true, department: dept } as never, 'system:demo');
+      people.push({ role, email, password });
+    }
+    // Fictional clients and partners (example.test addresses never receive anything).
+    for (const [n, k] of [['Al Waha Trading W.L.L (fictional)', 'alwaha'], ['Doha Fresh Foods W.L.L (fictional)', 'dohafresh'], ['Qatar Sample Imports W.L.L (fictional)', 'qsi']]) await tx.query(`INSERT INTO client (tenant_id, name, name_key, created_by) VALUES (app_current_tenant(), $1, $2, 'system:demo')`, [n, k]);
+    await importPartners(tx, parsePartnerCsv(PARTNERS).rows, 'system:demo');
+    await assignPlan(tx, 'system:demo', 'internal', { note: 'demo company', now });
+    await audit(tx, { actor: 'system:demo', action: 'demo.created', entity: 'tenant', entityId: tenantId, data: {} });
+  });
+  return { tenantId, people };
+}
+
+export const isDemo = (db: Db, tenantId: string) => withTenant(db, tenantId, async (tx) => !!(await tx.query(`SELECT demo AS v FROM company_setting`)).rows[0]?.v);
+
+export interface StepResult { label: string; ok: boolean; detail: string; link?: string }
+export interface PlayResult { scenario: string; steps: StepResult[]; ok: boolean }
+
+const fileBytes = (rel: string) => new Uint8Array(fs.readFileSync(path.join(root, rel)));
+const unique = (bytes: Uint8Array, salt: string) => { if (!/\.pdf$/i.test(salt)) return bytes; return new Uint8Array(Buffer.concat([Buffer.from(bytes), Buffer.from(`\n%demo-${salt}\n`)])); };   // each play is its own document, never a duplicate of an earlier play
+
+export async function play(deps: Deps, tenantId: string, actorUserId: string, actorLabel: string, scenarioId: string): Promise<PlayResult> {
+  if (!(await isDemo(deps.db, tenantId))) throw new WorkflowError('forbidden', 'Scenarios run only in the demo company.');
+  const sc: Scenario | undefined = scenarioById(scenarioId);
+  if (!sc) throw new WorkflowError('not_found', 'No such scenario.');
+  const run = randomUUID().slice(0, 4);
+  const ships = new Map<string, { id: string; reference: string; job?: string }>();
+  const out: StepResult[] = [];
+  for (const step of sc.steps) {
+    try { out.push(await runStep(deps, tenantId, actorUserId, actorLabel, step, ships, run)); }
+    catch (e) { out.push({ label: 'label' in step ? step.label : step.kind, ok: false, detail: `Stopped: ${(e as Error).message}` }); break; }
+  }
+  await withTenant(deps.db, tenantId, (tx) => audit(tx, { actor: actorLabel, action: 'demo.scenario_played', entity: 'demo', entityId: sc.id, data: { ok: out.every((s) => s.ok), steps: out.length } }));
+  return { scenario: sc.id, steps: out, ok: out.every((s) => s.ok) };
+}
+
+async function runStep(deps: Deps, tenantId: string, userId: string, actor: string, step: Step, ships: Map<string, { id: string; reference: string; job?: string }>, run: string): Promise<StepResult> {
+  const sql = <R>(fn: Parameters<typeof withTenant<R>>[2]) => withTenant(deps.db, tenantId, fn);
+  const need = (k: string) => { const s = ships.get(k); if (!s) throw new Error(`no shipment "${k}"`); return s; };
+  switch (step.kind) {
+    case 'shipment': {
+      const reference = `${step.reference}-${run}`;
+      const id = await sql(async (tx) => (await tx.query(`INSERT INTO shipment (tenant_id, reference, direction) VALUES (app_current_tenant(), $1, $2) RETURNING id`, [reference, step.direction ?? null])).rows[0].id as string);
+      let job: string | undefined;
+      if (step.withJob) job = await sql(async (tx) => (await tx.query(`INSERT INTO job (tenant_id, reference, current_department, stage, created_by, customer_name, customer_email, shipment_id, assignee_user_id, direction, status) VALUES (app_current_tenant(), $1, 'operations', 'track', $2, $3, $4, $5, $6, 'import', 'open') RETURNING id`, [`J-${reference}`, actor, step.withJob!.customer, step.withJob!.email, id, userId])).rows[0].id as string);
+      ships.set(step.key, { id, reference, job });
+      return { label: `Shipment ${reference} opened`, ok: true, detail: 'A shipment file was made for this scenario.', link: `/shipments/${id}` };
+    }
+    case 'mail': {
+      const mailbox = await sql(async (tx) => (await tx.query(`SELECT email FROM app_user WHERE id = $1`, [userId])).rows[0].email as string);
+      const o = await withoutViewer(() => handleInboundMail(deps.db, tenantId, { messageId: `<demo-${run}-${randomUUID()}@customer.example.test>`, from: step.from, fromName: step.fromName, to: [mailbox], date: deps.now(), subject: step.subject, body: step.body, inReplyTo: [], references: [] } as never, { reader: null, now: deps.now(), mailbox: { address: mailbox, userId } }));
+      if (o.kind === 'enquiry') return { label: step.label, ok: true, detail: `A job ${o.reference} was opened and ${o.drafted} rate request(s) were drafted to your partners${o.asked ? '; questions for the customer were drafted' : ''}. Nothing was sent: a person reads and sends them.`, link: `/jobs/${o.jobId}` };
+      if (o.kind === 'triage') return { label: step.label, ok: true, detail: `Put in front of a person with the reason: ${o.why}`, link: '/inbox' };
+      return { label: step.label, ok: true, detail: `Handled as: ${o.kind}.`, link: '/inbox' };
+    }
+    case 'upload': {
+      const sh = need(step.shipment);
+      const name = path.basename(step.file);
+      const r = await withoutViewer(() => ingestUpload(deps, { tenantId, shipmentId: sh.id, filename: name, bytes: unique(fileBytes(step.file), `${run}-${name}`), actor }));
+      return { label: step.label, ok: true, detail: `${name} was added and is being read${r.duplicate ? ' (it was already there)' : ''}. Open the shipment to see what MARSA found and where it read each value.`, link: `/shipments/${sh.id}` };
+    }
+    case 'chat_file': {
+      const sh = need(step.shipment);
+      const person = await demoPerson(deps.db, tenantId, userId);
+      const bytes = fileBytes(step.file), name = path.basename(step.file);
+      const adapter: ChannelAdapter = { kind: 'whatsapp', verify: () => ({ ok: true }), parse: () => [], send: async () => ({ ok: true }), fetchMedia: async () => ({ bytes: unique(bytes, run), mimeType: 'image/png' }) };
+      const held = await receiveFiles(deps, adapter, person, { kind: 'whatsapp', providerMessageId: `demo-${run}-${randomUUID()}`, from: person.address, replyTo: person.address, at: deps.now(), files: [{ mediaId: 'demo', filename: name, mimeType: 'image/png' }] });
+      const filed = await fileHeld(deps, person, sh.reference, 'whatsapp');
+      const said = [...held, ...filed].map((o) => ('text' in o ? o.text : '')).filter(Boolean);
+      return { label: step.label, ok: true, detail: `${said.join(' ')} The photo was cleaned and read like any scan.`, link: `/shipments/${sh.id}` };
+    }
+    case 'milestone_draft': {
+      const sh = need(step.shipment);
+      await recordMilestone(deps.db, tenantId, sh.id, { kind: step.milestone, occurredAt: deps.now(), source: 'manual', detail: 'demo' }, actor, deps.now());
+      const drafted = await sql(async (tx) => { const job = (await tx.query(`SELECT * FROM job WHERE shipment_id = $1`, [sh.id])).rows[0]; return job ? draftStatusReply(tx, job) : false; });
+      return { label: step.label, ok: true, detail: drafted ? 'The milestone is on the timeline and a status update to the customer was drafted. It is a draft: a person reads it and sends it.' : 'The milestone is on the timeline (a status update draft was already waiting).', link: sh.job ? `/jobs/${sh.job}` : `/shipments/${sh.id}` };
+    }
+    case 'checklist': {
+      const sh = need(step.shipment);
+      const file = await queries.shipmentFile(deps.db, tenantId, sh.id, deps.rules);
+      const on = (file?.checklist.rows ?? []).filter((r) => r.state !== 'missing').map((r) => r.label);
+      return { label: step.label, ok: true, detail: on.length ? `On file: ${on.join(', ')}.` : 'No document is on file yet (they are being read).', link: `/shipments/${sh.id}` };
+    }
+  }
+}
+
+/** The demo owner as a linked WhatsApp person (a simulated number), made on first use. */
+async function demoPerson(db: Db, tenantId: string, userId: string): Promise<LinkedPerson> {
+  const u = await withTenant(db, tenantId, async (tx) => {
+    const pc = (await tx.query(`INSERT INTO person_channel (tenant_id, user_id, kind, address, verified_at, opted_in_at, created_by) VALUES (app_current_tenant(), $1, 'whatsapp_sim', $2, now(), now(), 'system:demo') ON CONFLICT (tenant_id, user_id, kind) DO UPDATE SET verified_at = now() RETURNING id, address`, [userId, `sim:demo-${userId.slice(0, 8)}`])).rows[0];
+    const r = (await tx.query(`SELECT u.id, u.role, u.department, u.shipment_scope, u.email, u.display_name, u.timezone, u.capabilities, d.functions AS dfn FROM app_user u LEFT JOIN company_department d ON d.tenant_id = u.tenant_id AND d.id = u.company_department_id WHERE u.id = $1`, [userId])).rows[0];
+    return { pc, r };
+  });
+  return { personChannelId: u.pc.id, kind: 'whatsapp', address: u.pc.address, userId, tenantId, role: u.r.role, scope: u.r.shipment_scope, department: u.r.department, functions: u.r.dfn ?? (u.r.department ? [u.r.department] : []), capabilities: u.r.capabilities ?? [], displayName: u.r.display_name, email: u.r.email, timezone: u.r.timezone ?? null, previousInboundAt: null } as LinkedPerson;
+}

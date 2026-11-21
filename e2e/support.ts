@@ -5,7 +5,7 @@ import { expect, type Page } from '@playwright/test';
 
 export interface State {
   password: string; tenantId: string; teamId: string;
-  users: Record<'owner' | 'kim' | 'lee' | 'sam', { id: string; email: string; name: string }>;
+  users: Record<'owner' | 'kim' | 'lee' | 'sam' | 'demo', { id: string; email: string; name: string }>;
   ships: Record<'en' | 'ar', string>;
   sx: Record<'en' | 'ar', { shipment: string; job: string }>;
   qj: Record<'en' | 'ar', string>;

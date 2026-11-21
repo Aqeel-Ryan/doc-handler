@@ -87,6 +87,15 @@ Status is **done** (built and tested), **partial** (built, with a stated gap) or
 | 8.5 | Draft the client email when something is missing or does not agree | done | `correction.unit.test.ts` (a correction request to the party that issued the document, one message per party), `bookings.unit.test.ts` (the booking questions) | Drafts only; sending is `send-claim.db.test.ts` above. |
 | 8.6 | Customer on WhatsApp | partial | `apps/api/test/channels.db.test.ts` | Needs Meta setup (END-CHECKLIST C). |
 
+## Phase 9: billing, trial, demo, public tools, onboarding (21 Nov 2026; migrations 0086 to 0088)
+
+- **Billing and metering** ([[docs/guides/billing]]): plans and limits as data with no price invented (only the technical trial and an internal plan come with the system); one request defined and its edge cases tested (threads, duplicates, forwards, attachments, auto-replies, bounces, chat); the meter is at the mailbox sync, the dropped .eml, chat and the forwarded address; quota with overage billed or blocked, held requests recorded and not read; user and mailbox limits; usage page (EN/AR); operator API for plans, assignment, trial extension and manual invoices from plan rows only; a payment provider interface with only "manual".
+- **Trial** ([[docs/guides/trials]]): starts at email confirmation, 3 days, 25 requests, one user, erased after a grace period by a scheduled owner-connection script with a confirmation email.
+- **Onboarding** ([[docs/guides/onboarding]]): a unique inbound address, a secret-protected endpoint, a first shipment made for a first forwarded document, and a guided /start page.
+- **Public tools** ([[docs/guides/public-tools]]): Incoterms 2020, demurrage and detention, ROI with a shareable link, consignment note template; no sign-in, nothing calls the API.
+- **Demo company and scenario player** ([[docs/guides/demo]]): ten scenarios through the real pipeline, fictional data, banner.
+- **Not built:** a payment provider (card or debit); an operator screen for plans (the API is tested); the inbound mail provider and domain for forwarding; scheduling of the trial erasure; a "missing VGM" alert (no such rule exists); the export declaration inside the demo scenario.
+
 ## Before Phase 9 (21 Nov 2026; migrations 0084, 0085)
 
 1. **Supplier invoices from email:** a new `supplier_invoice` document type (schema, evidence boxes, title cues), 3 made-up carrier/terminal/haulier invoices as PDF and 4 scans each in `test-corpus-parity` with Haiku and OCR recordings (usage in [[docs/records/RECORDING-USAGE]]), in the parity golden gate (PDFs 100%, scans lower; see [[docs/records/PARITY-EVAL]]). The worker, or a button, makes one purchase invoice per applied document, matches it, compares the lines and raises tasks; unusable documents are shown to Accounts. The mail is also filed by the reference of a job on a shipment. Form and CSV stay. Tests: `supplier-invoice-email.db.test.ts` (email through the real mail and document pipeline to tasks), a unit test of the title cues, and an EN+AR E2E journey. [[docs/guides/invoices-insights-alex]]

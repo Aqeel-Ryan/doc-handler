@@ -103,7 +103,18 @@ async function main() {
     await t.query(`UPDATE job SET selected_quote_id = $2 WHERE id = $1`, [jid, q]);
     await t.query(`INSERT INTO job_charge (tenant_id, job_id, kind, direction, description, counterparty, amount, currency, source_dept, created_by) VALUES (app_current_tenant(), $1, 'transport', 'payable', 'Trucking Hamad Port to Doha warehouse', 'Sample Road Haulage', 1400, 'QAR', 'transport', 'seed')`, [jid]);
   });
-  fs.writeFileSync(path.join(root, 'e2e/.state.json'), JSON.stringify({ password: PASSWORD, tenantId, teamId, users: { owner, kim, lee, sam }, ships, sx, qj, inv, items, subjects: SUBJECTS }, null, 2));
+  // A DEMO company (fictional data, scenario player on): its own Owner, on the internal plan, extraction v2 on.
+  const demoTenant = randomUUID();
+  await seedTenant(db, demoTenant, 'Gulf Gate Logistics W.L.L (DEMO, fictional data)');
+  const dtx = <T>(fn: Parameters<typeof withTenant<T>>[2]) => withTenant(db, demoTenant, fn);
+  await dtx(async (t) => {
+    await t.query(`INSERT INTO company_setting (tenant_id, demo, extraction_v2) VALUES (app_current_tenant(), true, true) ON CONFLICT (tenant_id) DO UPDATE SET demo = true, extraction_v2 = true`);
+    await t.query(`INSERT INTO tenant_plan (tenant_id, plan_id, status, changed_by) SELECT app_current_tenant(), id, 'active', 'e2e' FROM plan WHERE code = 'internal' ON CONFLICT DO NOTHING`);
+  });
+  const demoId = await dtx((t) => createUser(t, { email: 'demo.owner@e2e.test', displayName: 'Demo Owner (fictional)', role: 'owner', password: PASSWORD, verified: true }, 'e2e'));
+  await dtx((t) => t.query(`UPDATE app_user SET verification_required = false WHERE id = $1`, [demoId]));
+  const demo = { id: demoId, email: 'demo.owner@e2e.test', name: 'Demo Owner (fictional)' };
+  fs.writeFileSync(path.join(root, 'e2e/.state.json'), JSON.stringify({ password: PASSWORD, tenantId, teamId, users: { owner, kim, lee, sam, demo }, ships, sx, qj, inv, items, subjects: SUBJECTS }, null, 2));
   await db.end();
   console.log('e2e seeded');
 }
