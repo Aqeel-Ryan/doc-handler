@@ -49,3 +49,4 @@ export * from './phase8/notices.ts';
 export * from './phase9/billing.ts';
 export * from './phase9/trials.ts';
 export * from './phase9/onboarding.ts';
+export * from './phase9/expected-documents.ts';

@@ -235,7 +235,7 @@ export interface CustomsViewData {
 export interface DeclarationViewData {
   stage: string; can_work: boolean; worksheet: string | null;
   declaration: { status: 'draft' | 'ready' | 'submitted' | 'inspection' | 'duty_paid' | 'released'; missing: string[]; warnings: string[]; declaration_no: string | null; inspection_note: string | null;
-    duty_amount: number | null; duty_currency: string | null; receipt_ref: string | null; kind?: 'import' | 'bonded_entry' | 'bonded_release' | 'transit' | 're_export' } | null;
+    duty_amount: number | null; duty_currency: string | null; receipt_ref: string | null; kind?: 'import' | 'export' | 'bonded_entry' | 'bonded_release' | 'transit' | 're_export' } | null;
 }
 
 export interface TransportViewData {

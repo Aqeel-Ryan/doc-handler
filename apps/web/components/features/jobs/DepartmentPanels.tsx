@@ -240,7 +240,7 @@ export function DeclarationPanel({ jobId, v }: { jobId: string; v: DeclarationVi
             {v.can_work && (d.status === 'draft' || d.status === 'ready') && (
               <label className="small" style={{ display: 'flex', gap: 6, alignItems: 'center' }}>Kind
                 <select className="input" name="kind" data-testid="decl-kind" value={d.kind ?? 'import'} onChange={(e) => call('kind', `/jobs/${jobId}/declaration/kind`, { kind: e.target.value })}>
-                  <option value="import">Import clearance</option><option value="bonded_entry">Bonded entry</option><option value="bonded_release">Bonded release</option><option value="transit">Transit</option><option value="re_export">Re-export</option>
+                  <option value="import">Import clearance</option><option value="export">Export clearance</option><option value="bonded_entry">Bonded entry</option><option value="bonded_release">Bonded release</option><option value="transit">Transit</option><option value="re_export">Re-export</option>
                 </select>
               </label>
             )}

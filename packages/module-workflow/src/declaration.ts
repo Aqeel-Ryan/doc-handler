@@ -200,12 +200,12 @@ export function tariffInfoOf(r: { status: string; duty_percent?: number | null; 
   return { found: true, dutyPercent: r.duty_percent ?? null, prohibited: !!r.is_prohibited, special: !!r.is_special_goods, description: r.description_en ?? null };
 }
 
-export const DECLARATION_KINDS = ['import', 'bonded_entry', 'bonded_release', 'transit', 're_export'] as const;
+export const DECLARATION_KINDS = ['import', 'bonded_entry', 'bonded_release', 'transit', 're_export', 'export'] as const;
 export type DeclarationKind = (typeof DECLARATION_KINDS)[number];
-const KIND_LABEL: Record<DeclarationKind, string> = { import: 'Import clearance', bonded_entry: 'Entry into a bonded warehouse', bonded_release: 'Release from a bonded warehouse', transit: 'Transit', re_export: 'Re-export' };
+const KIND_LABEL: Record<DeclarationKind, string> = { import: 'Import clearance', bonded_entry: 'Entry into a bonded warehouse', bonded_release: 'Release from a bonded warehouse', transit: 'Transit', re_export: 'Re-export', export: 'Export clearance' };
 
 export async function setDeclarationKind(tx: Tx, actor: Actor, jobId: string, kind: DeclarationKind): Promise<void> {
-  if (!(DECLARATION_KINDS as readonly string[]).includes(kind)) throw new WorkflowError('invalid', 'Choose import, bonded entry, bonded release, transit or re-export.');
+  if (!(DECLARATION_KINDS as readonly string[]).includes(kind)) throw new WorkflowError('invalid', 'Choose import, export, bonded entry, bonded release, transit or re-export.');
   const { d } = await working(tx, actor, jobId);
   if (!['draft', 'ready'].includes(d.status)) throw new WorkflowError('conflict', 'This declaration was already recorded as filed: the kind cannot change.');
   await tx.query(`UPDATE customs_declaration SET kind = $2, updated_at = now() WHERE job_id = $1`, [jobId, kind]);

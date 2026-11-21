@@ -5,7 +5,7 @@ import { hashMessageId, messageKey, normaliseAddress, replyDetector, trustedAuth
 import { queries, type Deps } from '@marsa/module-consistency';
 import { lookupTariffLine } from '@marsa/module-requirements';
 import { proposeEvents, readStatusMail, type StatusReader } from '@marsa/module-tracking';
-import { countRequest, invoicesFromDocuments, alertRulesTick, reportsTick, rates, bondedTick, sanctions, chaseTick, compareDueJobs, escalateLateRequests, accountsTick, customsTick, handleInboundMail, operationsTick, statusMailToInbox, tariffInfoOf, transportTick, type inbox, type JsonReader } from '@marsa/module-workflow';
+import { docDeadlinesTick, countRequest, invoicesFromDocuments, alertRulesTick, reportsTick, rates, bondedTick, sanctions, chaseTick, compareDueJobs, escalateLateRequests, accountsTick, customsTick, handleInboundMail, operationsTick, statusMailToInbox, tariffInfoOf, transportTick, type inbox, type JsonReader } from '@marsa/module-workflow';
 
 /**
  * The Sales automation in the worker. Two things, neither of which can send a message:
@@ -198,6 +198,17 @@ export async function supplierInvoicesEverywhere(deps: Deps): Promise<string[]> 
   for (const t of tenants) {
     try { const r = await invoicesFromDocuments(deps.db, t); if (r.recorded || r.problems) out.push(`${r.recorded} supplier invoice(s) from email, ${r.problems} need a person`); }
     catch (e) { console.error(`[invoices] pass failed: ${(e as Error).message}`); }
+  }
+  return out;
+}
+
+/** Expected documents: a company's enabled rules ("document X by cut-off minus N hours") raise a task and a draft chase for what is still missing. */
+export async function docDeadlinesEverywhere(deps: Deps, now = new Date()): Promise<string[]> {
+  const out: string[] = [];
+  const tenants = await withoutTenant(deps.db, async (tx) => (await tx.query(`SELECT tenant_id FROM tenant_directory WHERE status = 'active'`)).rows.map((r) => r.tenant_id as string));
+  for (const t of tenants) {
+    try { const r = await docDeadlinesTick(deps.db, t, now); if (r.length) out.push(`${r.length} expected document(s) missing: ${r.map((x) => `${x.rule} on ${x.shipment}`).join('; ')}`); }
+    catch (e) { console.error(`[expected-documents] pass failed: ${(e as Error).message}`); }
   }
   return out;
 }

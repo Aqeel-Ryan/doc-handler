@@ -8,7 +8,7 @@ import { withTenant, withoutViewer, type Db } from '@marsa/db';
 import { audit, MODULES } from '@marsa/kernel';
 import { ingestUpload, queries, type Deps } from '@marsa/module-consistency';
 import { recordMilestone } from '@marsa/module-tracking';
-import { assignPlan, draftStatusReply, handleInboundMail, importPartners, parsePartnerCsv, WorkflowError } from '@marsa/module-workflow';
+import { assignPlan, customsTick, draftStatusReply, getDeclaration, setDeclarationKind, handleInboundMail, importPartners, parsePartnerCsv, WorkflowError } from '@marsa/module-workflow';
 import { scenarioById, type Scenario, type Step } from './scenarios.ts';
 
 /**
@@ -111,6 +111,17 @@ async function runStep(deps: Deps, tenantId: string, userId: string, actor: stri
       await recordMilestone(deps.db, tenantId, sh.id, { kind: step.milestone, occurredAt: deps.now(), source: 'manual', detail: 'demo' }, actor, deps.now());
       const drafted = await sql(async (tx) => { const job = (await tx.query(`SELECT * FROM job WHERE shipment_id = $1`, [sh.id])).rows[0]; return job ? draftStatusReply(tx, job) : false; });
       return { label: step.label, ok: true, detail: drafted ? 'The milestone is on the timeline and a status update to the customer was drafted. It is a draft: a person reads it and sends it.' : 'The milestone is on the timeline (a status update draft was already waiting).', link: sh.job ? `/jobs/${sh.job}` : `/shipments/${sh.id}` };
+    }
+    case 'declaration': {
+      const sh = need(step.shipment);
+      const jobId = await sql(async (tx) => (await tx.query(`INSERT INTO job (tenant_id, reference, current_department, stage, created_by, customer_name, customer_email, shipment_id, assignee_user_id, direction, status) VALUES (app_current_tenant(), $1, 'customs', 'declaration_prep', $2, $3, $4, $5, $6, $7, 'open') RETURNING id`, [`J-${sh.reference}`, actor, step.customer, step.email, sh.id, userId, step.declaration])).rows[0].id as string);
+      const signals = await withoutViewer(() => queries.fileSignals(deps.db, tenantId, sh.id, deps.rules));
+      if (!signals) throw new Error('the shipment file could not be read');
+      const did = await sql((tx) => customsTick(tx, jobId, signals, null, deps.now()));
+      await sql((tx) => setDeclarationKind(tx, { label: actor, userId, role: 'owner', functions: ['customs'] } as never, jobId, step.declaration));
+      const d = await sql((tx) => getDeclaration(tx, jobId));
+      const missing = d?.missing ?? [];
+      return { label: step.label, ok: true, detail: `${did.join(', ') || 'The worksheet was prepared'}. Kind: ${step.declaration === 'export' ? 'Export clearance' : 'Import clearance'}. ${missing.length ? `Still missing before it can be entered: ${missing.join('; ')}.` : 'Nothing is missing.'} The pack for the declarant is on the Customs screen of the job; MARSA files nothing.`, link: `/jobs/${jobId}` };
     }
     case 'checklist': {
       const sh = need(step.shipment);

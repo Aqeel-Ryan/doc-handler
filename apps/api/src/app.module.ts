@@ -43,6 +43,7 @@ import { LateController } from './modules/jobs/late.controller.ts';
 import { TariffController } from './modules/jobs/tariff.controller.ts';
 import { OperatorController } from './modules/operator/operator.controller.ts';
 import { TrackingController } from './modules/tracking/tracking.controller.ts';
+import { ExpectedDocumentsController } from './modules/documents/expected-documents.controller.ts';
 import { DemoController } from './modules/demo/demo.controller.ts';
 import { OnboardingController } from './modules/home/onboarding.controller.ts';
 import { BillingController } from './modules/home/billing.controller.ts';
@@ -59,7 +60,7 @@ import { WhatsappController } from './modules/whatsapp/whatsapp.controller.ts';
 export const CONTROLLERS = [
   SystemController, AuthController, HomeController, ShipmentsController, DocumentsController, FindingsController, SettingsController, AuditController,
   RequirementsController, TeamController, CompanyDepartmentsController, CompanyAccountController, OperatorController, TriageController, LateController, TariffController, PeopleController, MailDropController, MailboxController, ImapMailboxController, SendController, LifecycleController,
-  TrackingController, JobsController, SalesController, DepartmentController, TransportController, AccountsController, WhatsappController, TasksController, ModuleHomeController, InboxController, BookingsController, PortController, SanctionsController, RatesController, PurchaseController, InsightsController, AlexController, NoticesController, BillingController, OperatorBillingController, OnboardingController, DemoController,
+  TrackingController, JobsController, SalesController, DepartmentController, TransportController, AccountsController, WhatsappController, TasksController, ModuleHomeController, InboxController, BookingsController, PortController, SanctionsController, RatesController, PurchaseController, InsightsController, AlexController, NoticesController, BillingController, OperatorBillingController, OnboardingController, DemoController, ExpectedDocumentsController,
 ];
 
 @Module({})

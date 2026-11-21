@@ -86,6 +86,9 @@ describe('the scenarios run through the real pipeline', () => {
   it('export and import files: every document is read, and a full import set is checked against itself', async () => {
     const e = (await play('export-declaration')).body;
     expect(e.ok, JSON.stringify(e)).toBe(true);
+    expect(e.steps.at(-1).detail).toMatch(/Kind: Export clearance/);
+    expect(e.steps.at(-1).detail).toMatch(/MARSA files nothing/);
+    expect(await sql(async (t) => (await t.query(`SELECT d.kind, d.status FROM customs_declaration d JOIN job j ON j.id = d.job_id WHERE j.id = $1`, [(e.steps.at(-1).link as string).split('/').pop()])).rows)).toEqual([{ kind: 'export', status: expect.stringMatching(/draft|ready/) }]);
     const i = (await play('import-file')).body;
     expect(i.ok, JSON.stringify(i)).toBe(true);
     const ship = (i.steps[0].link as string).split('/').pop()!;
