@@ -98,7 +98,7 @@ describe('no code path from the draft generator or any scheduler can send', () =
 
   // Alert delivery (D-52) is INTERNAL ONLY. Its two doors are the notice mailer and the Telegram adapter, both used by one file in the worker, and the recipient is always read from the person's account.
   it('alert delivery: the notice mailer is used only by the worker\'s notice pass (and the trial-erasure confirmation to the account holder), which take every address from the person\'s own account', () => {
-    expect(all.filter((f) => /from\s+['"](?:@marsa\/mail\/notice|[^'"]*notice-mailer\.ts)['"]/.test(text.get(f)!)).map(rel).sort()).toEqual(['apps/worker/src/main.ts', 'apps/worker/src/notices.ts', 'tools/scripts/trial-erase.ts']);
+    expect(all.filter((f) => /from\s+['"](?:@marsa\/mail\/notice|[^'"]*notice-mailer\.ts)['"]/.test(text.get(f)!)).map(rel).sort()).toEqual(['apps/worker/src/main.ts', 'apps/worker/src/notices.ts', 'apps/worker/src/trials.ts', 'tools/scripts/trial-erase.ts']);   // trials.ts only takes the type: the warnings and the erasure confirmation go to the account holder
     expect(all.filter((f) => /smtpNoticeMailer\(/.test(text.get(f)!)).map(rel).sort()).toEqual(['apps/worker/src/main.ts', 'packages/mail/src/notice-mailer.ts', 'tools/scripts/trial-erase.ts']);
     // the API never sends these (it only stores a person's preferences), and the mailer has no attachment, cc or bcc: one recipient, a subject and plain text
     expect([...reachable('apps/api/src/main.ts')].map(rel)).not.toContain('packages/mail/src/notice-mailer.ts');
