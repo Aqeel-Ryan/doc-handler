@@ -8,6 +8,7 @@ import { startTelegramPolling } from './telegram-poll.ts';
 import { telegramFromEnv } from '@marsa/channels';
 import { smtpNoticeMailer } from '@marsa/mail/notice';
 import { noticesEverywhere } from './notices.ts';
+import { trialLifecycle } from './trials.ts';
 import { AisWatcher } from '@marsa/module-tracking';
 import { accountsEverywhere, chaseEverywhere, compareDueEverywhere, customsEverywhere, escalateLateEverywhere, mailHooks, operationsEverywhere, configEverywhere, supplierInvoicesEverywhere, quotesEverywhere, sanctionsEverywhere, transportEverywhere } from './sales.ts';
 
@@ -100,6 +101,15 @@ if (process.env.AISSTREAM_API_KEY && process.env.AIS_WATCH !== 'off') {
 } else console.log('[ais] automatic vessel watching is off (no AISSTREAM_API_KEY, or AIS_WATCH=off)');
 // Alert delivery to a person's OWN linked Telegram chat and own verified email (D-52). Off for a channel that is not set up, with a line in the log of what was skipped.
 const noticeIo = { telegram: telegramFromEnv(process.env, undefined, () => undefined), mailer: smtpNoticeMailer(), base: (process.env.PUBLIC_BASE_URL ?? process.env.WEB_ORIGIN ?? 'http://localhost:3000').replace(/\/$/, '') };
+// The trial's warnings, and (only with TRIAL_ERASE_ENABLED=on and an owner connection) its erasure. Hourly.
+const trialEvery = Number(process.env.TRIAL_LIFECYCLE_SECONDS ?? 3600) * 1000;
+let trialBusy = false;
+const trialTimer = setInterval(async () => {
+  if (trialBusy) return; trialBusy = true;
+  try { for (const line of await trialLifecycle(deps, { mailer: noticeIo.mailer })) console.log(`[trials] ${line}`); }
+  catch (e) { console.error(`[trials] pass failed: ${(e as Error).message}`); }
+  finally { trialBusy = false; }
+}, trialEvery);
 const salesTimer = setInterval(async () => {
   if (salesBusy) return;
   salesBusy = true;
@@ -133,6 +143,7 @@ const shutdown = async () => {
   if (mailTimer) clearInterval(mailTimer);
   if (sweepTimer) clearInterval(sweepTimer);
   if (purgeTimer) clearInterval(purgeTimer);
+  clearInterval(trialTimer);
   await Promise.all(workers.map((w) => w.close()));
   await queue.close();
   await deps.db.end();

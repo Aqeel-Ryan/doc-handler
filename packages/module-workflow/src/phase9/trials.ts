@@ -2,12 +2,12 @@ import { closeTenant } from '@marsa/access';
 import { withTenant, withoutTenant, purgeTenantData, type Db } from '@marsa/db';
 
 /**
- * The end of a trial (docs/guides/trials.md). A trial lasts 3 days from the owner's email confirmation, 25 requests, no card. When it has ended and a grace period has passed (24 hours
+ * The end of a trial (docs/guides/trials.md). A trial lasts 3 days from the owner's email confirmation, 25 requests, no card. When it has ended and a grace period has passed (7 days
  * unless TRIAL_ERASE_GRACE_HOURS says otherwise) without an upgrade or an extension from the operator, the company's data is ERASED: its stored document files, then every row (the company
  * is closed and purged: only the audit trail and a blanked company record remain). The account holder gets a confirmation email saying exactly that (no data in it). Needs the OWNER
  * database connection (the app role cannot delete most tables), so it runs as a scheduled script (tools/scripts/trial-erase.ts), not in the worker.
  */
-export const TRIAL_GRACE_HOURS = () => Math.max(0, Number(process.env.TRIAL_ERASE_GRACE_HOURS ?? 24));
+export const TRIAL_GRACE_HOURS = () => Math.max(0, Number(process.env.TRIAL_ERASE_GRACE_HOURS ?? 168));   // 7 days
 
 export interface TrialEraser {
   app: Db; owner: Db;
@@ -86,6 +86,46 @@ export async function eraseDueTrials(e: TrialEraser): Promise<Erased[]> {
   const out: Erased[] = [];
   for (const t of await dueTrials(e.app, e.now, e.graceHours)) {
     try { out.push(await eraseTrial(e, t)); } catch (err) { e.log?.(`[trials] could not erase ${t}: ${(err as Error).message}`); out.push({ tenantId: t, erased: false, reason: (err as Error).message, objects: 0, emailed: 0, emailError: null }); }
+  }
+  return out;
+}
+
+// ── warnings ──
+export function warningText(kind: 'last_day' | 'erasure', company: string, when: string): { subject: string; text: string } {
+  return kind === 'last_day' ? {
+    subject: 'Today is the last day of your MARSA trial | اليوم آخر يوم في تجربتك لـ MARSA',
+    text: [`Your MARSA trial for ${company} ends ${when}. After that new emails and messages are held, not read. To keep your data, ask your account manager to upgrade or extend the trial.`, '', '---', '', `تنتهي تجربتك لـ MARSA الخاصة بـ ${company} في ${when}. بعد ذلك تُحجز الرسائل الجديدة ولا تُقرأ. للاحتفاظ ببياناتك اطلب من مدير حسابك الترقية أو التمديد.`].join('\n'),
+  } : {
+    subject: 'Your MARSA trial data will be erased in 48 hours | سيتم مسح بيانات تجربتك خلال 48 ساعة',
+    text: [`Your MARSA trial for ${company} ended and its data (shipments, documents, mail records, settings and people) will be permanently erased on ${when}. To keep it, ask your account manager to upgrade or extend the trial before then.`, '', '---', '', `انتهت تجربتك لـ MARSA الخاصة بـ ${company} وسيُمسح نهائياً كل ما فيها (الشحنات والمستندات وسجلات البريد والإعدادات والأشخاص) بتاريخ ${when}. للاحتفاظ بها اطلب من مدير حسابك الترقية أو التمديد قبل ذلك.`].join('\n'),
+  };
+}
+
+export interface WarnResult { lastDay: number; erasure: number; failed: number }
+/** Sends the two warnings, once each, to the account holders (Owners): on the last trial day (within 24 hours of the end) and 48 hours before erasure. Needs only the app connection. */
+export async function sendTrialWarnings(app: Db, now: Date, mail: ((to: string, subject: string, text: string) => Promise<void>) | null, graceHours = TRIAL_GRACE_HOURS()): Promise<WarnResult> {
+  const out: WarnResult = { lastDay: 0, erasure: 0, failed: 0 };
+  if (!mail) return out;
+  const tenants = await withoutTenant(app, async (tx) => (await tx.query(`SELECT tenant_id FROM tenant_directory WHERE status = 'active'`)).rows.map((r) => r.tenant_id as string));
+  for (const t of tenants) {
+    await withTenant(app, t, async (tx) => {
+      const p = (await tx.query(`SELECT tp.trial_ends_at, tp.trial_warned_last_day_at AS w1, tp.trial_warned_erasure_at AS w2 FROM tenant_plan tp JOIN plan p ON p.id = tp.plan_id WHERE p.kind = 'trial' AND tp.status = 'trial' AND tp.trial_ends_at IS NOT NULL`)).rows[0];
+      if (!p) return;
+      const ends = new Date(p.trial_ends_at), eraseAt = new Date(ends.getTime() + graceHours * 3_600_000);
+      const dueLast = !p.w1 && now >= new Date(ends.getTime() - 24 * 3_600_000) && now < ends;
+      // 48 hours before erasure; when the grace is shorter than that, from the end of the trial
+      const dueErase = !p.w2 && now >= new Date(Math.max(ends.getTime(), eraseAt.getTime() - 48 * 3_600_000)) && now < eraseAt;
+      if (!dueLast && !dueErase) return;
+      const company = (await tx.query(`SELECT name FROM tenant WHERE id = $1`, [t])).rows[0]?.name as string;
+      const owners = (await tx.query(`SELECT email FROM app_user WHERE role = 'owner' AND status = 'active'`)).rows.map((r) => r.email as string);
+      for (const [due, kind, col, when] of [[dueLast, 'last_day', 'trial_warned_last_day_at', ends], [dueErase, 'erasure', 'trial_warned_erasure_at', eraseAt]] as const) {
+        if (!due) continue;
+        const m = warningText(kind, company, when.toISOString().slice(0, 16).replace('T', ' ') + ' UTC');
+        let sent = 0;
+        for (const to of owners) { try { await mail(to, m.subject, m.text); sent++; } catch { out.failed++; } }
+        if (sent) { await tx.query(`UPDATE tenant_plan SET ${col} = $1`, [now]); if (kind === 'last_day') out.lastDay++; else out.erasure++; }
+      }
+    });
   }
   return out;
 }

@@ -232,7 +232,7 @@ export async function extendTrial(tx: Tx, actor: string, o: { addDays?: number; 
   const base = p.trial_ends_at && p.trial_ends_at > now ? p.trial_ends_at : now;
   const ends = new Date(base.getTime() + days * 86_400_000);
   const limit = (p.trial_request_limit ?? p.included_requests) + reqs;
-  await tx.query(`UPDATE tenant_plan SET trial_started_at = COALESCE(trial_started_at, $1), trial_ends_at = $2, trial_request_limit = $3, changed_by = $4, changed_at = $1 WHERE tenant_id = app_current_tenant()`, [now, days ? ends : (p.trial_ends_at ?? ends), limit, actor]);
+  await tx.query(`UPDATE tenant_plan SET trial_started_at = COALESCE(trial_started_at, $1), trial_ends_at = $2, trial_request_limit = $3, changed_by = $4, changed_at = $1, trial_warned_last_day_at = NULL, trial_warned_erasure_at = NULL WHERE tenant_id = app_current_tenant()`, [now, days ? ends : (p.trial_ends_at ?? ends), limit, actor]);
   await syncEntitlements(tx, now);
   await audit(tx, { actor, action: 'billing.trial_extended', entity: 'tenant_plan', entityId: p.code, data: { add_days: days, add_requests: reqs, reason: why } });
   return { endsAt: days ? ends : (p.trial_ends_at ?? ends), requestLimit: limit };

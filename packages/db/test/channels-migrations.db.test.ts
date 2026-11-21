@@ -54,8 +54,8 @@ it('the kept tables are all still there', async () => {
   for (const t of ['person_channel', 'channel_registry', 'channel_link_token', 'channel_message', 'chat_intake', 'channel_seen']) expect(await exists(t), t).toBe(true);
 });
 
-it('0062 to 0088 roll back and apply again, newest first (each rollback assumes the later ones are already undone)', async () => {
-  const later = ['0088_demo_company', '0087_inbound_address', '0086_billing', '0085_notice_delivery', '0084_invoice_intake', '0083_phase8', '0082_mmsi_confirmation', '0081_port_aliases', '0080_qatar_rules_seed_fix', '0079_quote_branding', '0078_rate_build_columns', '0077_rate_sheets_quotes', '0076_leg_mmsi', '0075_rules_provenance', '0074_sanctions_officer', '0073_customs_sanctions', '0072_customer_whatsapp', '0071_estimates_ais_notices', '0070_milestones_port', '0069_client_merge_log', '0068_bookings', '0067_chase', '0066_inbox_item_kind', '0065_inbox_summary_chase', '0064_inbox_visibility'];
+it('0062 to 0089 roll back and apply again, newest first (each rollback assumes the later ones are already undone)', async () => {
+  const later = ['0089_trial_warnings', '0088_demo_company', '0087_inbound_address', '0086_billing', '0085_notice_delivery', '0084_invoice_intake', '0083_phase8', '0082_mmsi_confirmation', '0081_port_aliases', '0080_qatar_rules_seed_fix', '0079_quote_branding', '0078_rate_build_columns', '0077_rate_sheets_quotes', '0076_leg_mmsi', '0075_rules_provenance', '0074_sanctions_officer', '0073_customs_sanctions', '0072_customer_whatsapp', '0071_estimates_ais_notices', '0070_milestones_port', '0069_client_merge_log', '0068_bookings', '0067_chase', '0066_inbox_item_kind', '0065_inbox_summary_chase', '0064_inbox_visibility'];
   await c.query('BEGIN');
   try {
     for (const m of later) await c.query(read(`rollback/${m}.down.sql`));

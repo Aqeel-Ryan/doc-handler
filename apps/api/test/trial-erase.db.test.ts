@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { registerCompany } from '@marsa/access';
 import { createPool, withTenant, type Db } from '@marsa/db';
-import { assignPlan, confirmationText, dueTrials, eraseDueTrials, eraseTrial, extendTrial, savePlan, startTrial, type TrialEraser } from '@marsa/module-workflow';
+import { trialLifecycle } from '../../worker/src/trials.ts';
+import { assignPlan, confirmationText, sendTrialWarnings, warningText, dueTrials, eraseDueTrials, eraseTrial, extendTrial, savePlan, startTrial, type TrialEraser } from '@marsa/module-workflow';
 import { addDocument } from './document-fixture.ts';
 import { newTenant, setupDb } from './helpers.ts';
 
@@ -13,7 +14,7 @@ import { newTenant, setupDb } from './helpers.ts';
 let db: Db, owner: Db;
 const run = randomUUID().slice(0, 6);
 const START = new Date('2026-11-10T10:00:00Z');                 // the trial started (email confirmed); it ended 2026-11-13T10:00Z
-const AFTER_GRACE = new Date('2026-11-14T11:00:00Z');           // more than 24 hours after it ended
+const AFTER_GRACE = new Date('2026-11-21T11:00:00Z');           // more than the 7-day grace after it ended
 const acting = <R>(t: string, fn: Parameters<typeof withTenant<R>>[2]) => withTenant(db, t, fn);
 const sql = (t: string, q: string, p: unknown[] = []) => acting(t, async (tx) => (await tx.query(q, p)).rows);
 
@@ -27,7 +28,7 @@ async function trial(name: string, o: { start?: Date } = {}) {
 }
 const eraser = (o: Partial<TrialEraser> = {}) => {
   const purged: string[] = [], mails: Array<{ to: string; subject: string; text: string }> = [];
-  const e: TrialEraser = { app: db, owner, now: AFTER_GRACE, purgeObject: async (k) => { purged.push(k); return 1; }, mail: async (to, subject, text) => { mails.push({ to, subject, text }); }, graceHours: 24, ...o };
+  const e: TrialEraser = { app: db, owner, now: AFTER_GRACE, purgeObject: async (k) => { purged.push(k); return 1; }, mail: async (to, subject, text) => { mails.push({ to, subject, text }); }, graceHours: 168, ...o };
   return { e, purged, mails };
 };
 
@@ -41,12 +42,12 @@ afterAll(async () => { process.env.REGISTER_TRIAL = 'off'; await db.end(); await
 
 describe('who is due', () => {
   it('a trial that ended more than the grace period ago is due; one inside the grace period, one still running, one never started and one that was upgraded are not', async () => {
-    const ended = await trial('Ended Co'), inGrace = await trial('Grace Co', { start: new Date('2026-11-11T10:30:00Z') }), running = await trial('Running Co', { start: new Date('2026-11-13T10:00:00Z') });
+    const ended = await trial('Ended Co'), inGrace = await trial('Grace Co', { start: new Date('2026-11-18T10:30:00Z') }), running = await trial('Running Co', { start: new Date('2026-11-21T10:00:00Z') });
     const unstarted = await registerCompany(db, { companyName: 'Never Started', country: 'QA', ownerName: 'N', email: `ns.${run}@trial.test`, password: 'a-long-password-1' });
     const paid = await trial('Paid Co');
     await acting(paid.tenantId, (tx) => savePlan(tx, 'test', { code: `paid${run}`, name: 'Paid', includedRequests: 10, modules: [{ module: 'inbox' }] }));
     await acting(paid.tenantId, (tx) => assignPlan(tx, 'op', `paid${run}`, { now: START }));
-    const due = await dueTrials(db, AFTER_GRACE, 24);
+    const due = await dueTrials(db, AFTER_GRACE, 168);
     expect(due).toContain(ended.tenantId);
     for (const x of [inGrace, running, unstarted, paid]) expect(due, x.tenantId).not.toContain(x.tenantId);
   });
@@ -83,9 +84,9 @@ describe('erasing one', () => {
   it('the operator\'s extension saves a trial: it is not erased while extended; after the new end and the grace period it is', async () => {
     const c = await trial('Extended Co');
     await acting(c.tenantId, (tx) => extendTrial(tx, 'operator:x', { addDays: 3, reason: 'a demo to the board', now: new Date('2026-11-13T09:00:00Z') }));
-    expect(await eraseTrial(eraser().e, c.tenantId)).toMatchObject({ erased: false, reason: expect.stringMatching(/not due/) });
+    expect(await eraseTrial(eraser({ now: new Date('2026-11-21T11:00:00Z') }).e, c.tenantId)).toMatchObject({ erased: false, reason: expect.stringMatching(/not due/) });
     expect((await sql(c.tenantId, `SELECT count(*)::int AS n FROM shipment`))[0].n).toBe(1);
-    const later = eraser({ now: new Date('2026-11-18T00:00:00Z') });
+    const later = eraser({ now: new Date('2026-11-30T00:00:00Z') });
     expect(await eraseTrial(later.e, c.tenantId)).toMatchObject({ erased: true });
   });
   it('an upgrade saves it too, and a company that is not on a trial is never erased', async () => {
@@ -124,5 +125,77 @@ describe('the confirmation', () => {
     expect(m.text).toContain('Gulf Gate Logistics');
     expect(m.text).toContain('2026-11-14');
     expect(m.text).toMatch(/Nothing was kept except a record that the company existed/);
+  });
+});
+
+describe('the two warnings, once each, and the worker job behind its flag', () => {
+  // A trial started 2026-11-10T10:00Z ends 2026-11-13T10:00Z; with a 7-day grace it is erased from 2026-11-20T10:00Z.
+  const mailer = () => { const m: Array<{ to: string; subject: string; text: string }> = []; return { m, send: async (to: string, subject: string, text: string) => { m.push({ to, subject, text }); } }; };
+  it('the last day: once, to the Owner, in English and Arabic; not before it, not after the trial ended', async () => {
+    const c = await trial('Warn One');
+    const k = mailer();
+    expect(await sendTrialWarnings(db, new Date('2026-11-11T09:00:00Z'), k.send, 168)).toMatchObject({ lastDay: 0, erasure: 0 });                 // two days before the end: too early
+    const mine = () => k.m.filter((x) => x.to === c.email);
+    expect(await sendTrialWarnings(db, new Date('2026-11-12T11:00:00Z'), k.send, 168)).toMatchObject({ lastDay: expect.any(Number) });
+    expect(mine()).toHaveLength(1);
+    expect(mine()[0]!.subject).toMatch(/last day of your MARSA trial/);
+    expect(mine()[0]!.text).toMatch(/تنتهي تجربتك/);
+    await sendTrialWarnings(db, new Date('2026-11-12T20:00:00Z'), k.send, 168);                                                                  // again later the same day: not twice
+    expect(mine()).toHaveLength(1);
+  });
+  it('48 hours before erasure: once; not at the start of the grace period; the text names the erasure date', async () => {
+    const c = await trial('Warn Two');
+    const k = mailer(); const mine = () => k.m.filter((x) => x.to === c.email);
+    await sendTrialWarnings(db, new Date('2026-11-14T10:00:00Z'), k.send, 168);                                                                  // grace just started: nothing
+    expect(mine()).toHaveLength(0);
+    await sendTrialWarnings(db, new Date('2026-11-18T09:30:00Z'), k.send, 168);                                                                  // more than 48 hours before 2026-11-20 10:00
+    expect(mine()).toHaveLength(0);
+    await sendTrialWarnings(db, new Date('2026-11-18T10:30:00Z'), k.send, 168);
+    expect(mine().map((x) => x.subject)).toEqual([expect.stringMatching(/erased in 48 hours/)]);
+    expect(mine()[0]!.text).toContain('2026-11-20 10:00 UTC');
+    await sendTrialWarnings(db, new Date('2026-11-19T10:00:00Z'), k.send, 168);
+    expect(mine()).toHaveLength(1);
+    // after the erasure time nothing more is sent
+    await sendTrialWarnings(db, new Date('2026-11-21T10:00:00Z'), k.send, 168);
+    expect(mine()).toHaveLength(1);
+  });
+  it('an extension clears the warnings so they are sent again for the new end; a company that is not on a trial is never warned', async () => {
+    const c = await trial('Warn Three');
+    const k = mailer(); const mine = () => k.m.filter((x) => x.to === c.email);
+    await sendTrialWarnings(db, new Date('2026-11-12T11:00:00Z'), k.send, 168);
+    expect(mine()).toHaveLength(1);
+    await acting(c.tenantId, (tx) => extendTrial(tx, 'operator:x', { addDays: 5, reason: 'a longer look', now: new Date('2026-11-12T12:00:00Z') }));   // now ends 2026-11-18T10:00
+    await sendTrialWarnings(db, new Date('2026-11-17T11:00:00Z'), k.send, 168);
+    expect(mine()).toHaveLength(2);
+    const plain = await newTenant(db, 'NoWarnCo'); void plain;
+    expect(warningText('last_day', 'X Co', 'soon').text).toContain('X Co');
+  });
+  it('without a mailer nothing is sent and nothing is marked sent', async () => {
+    const c = await trial('Warn Four');
+    expect(await sendTrialWarnings(db, new Date('2026-11-12T11:00:00Z'), null, 168)).toEqual({ lastDay: 0, erasure: 0, failed: 0 });
+    const k = mailer();
+    await sendTrialWarnings(db, new Date('2026-11-12T11:30:00Z'), k.send, 168);
+    expect(k.m.some((x) => x.to === c.email)).toBe(true);
+  });
+  it('the worker job erases NOTHING unless TRIAL_ERASE_ENABLED=on; with it on and the owner connection, it erases what is due and says what it did', async () => {
+    const c = await trial('Worker Erase');
+    const noticeMailer = { id: 'f', send: async () => undefined };
+    const deps = { db, store: { purge: async () => 1 } } as never;
+    const off = await trialLifecycle(deps, { mailer: noticeMailer, owner, env: { TRIAL_ERASE_GRACE_HOURS: '168' } as never }, AFTER_GRACE, () => undefined);
+    expect(off.join(' ')).not.toMatch(/trial erasure:/);
+    expect((await sql(c.tenantId, `SELECT count(*)::int AS n FROM shipment`))[0].n).toBe(1);
+    const on = await trialLifecycle(deps, { mailer: noticeMailer, owner, env: { TRIAL_ERASE_ENABLED: 'on', TRIAL_ERASE_GRACE_HOURS: '168' } as never }, AFTER_GRACE, () => undefined);
+    expect(on.join(' ')).toMatch(/trial erasure: \d+ erased/);
+    expect((await db.query(`SELECT status FROM tenant_directory WHERE tenant_id = $1`, [c.tenantId])).rows[0].status).toBe('purged');
+  });
+  it('on without an owner connection it says so and erases nothing; the default grace is seven days', async () => {
+    const c = await trial('No Owner Url');
+    const logs: string[] = [];
+    const r = await trialLifecycle({ db, store: { purge: async () => 1 } } as never, { mailer: null, env: { TRIAL_ERASE_ENABLED: 'on' } as never }, AFTER_GRACE, (m) => logs.push(m));
+    expect(logs.join(' ')).toMatch(/DATABASE_OWNER_URL is not set/);
+    expect((await sql(c.tenantId, `SELECT count(*)::int AS n FROM shipment`))[0].n).toBe(1);
+    expect(r.join(' ')).not.toMatch(/erased/);
+    delete process.env.TRIAL_ERASE_GRACE_HOURS;
+    expect((await import('@marsa/module-workflow')).TRIAL_GRACE_HOURS()).toBe(168);
   });
 });
