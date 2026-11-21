@@ -1,5 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { AnthropicVertex } from '@anthropic-ai/vertex-sdk';
+import { usageFetch } from './usage.ts';
 
 /**
  * Where Claude is called from: Anthropic's own API (the default, unchanged) or Google Vertex AI (Anthropic's Vertex SDK), chosen by LLM_PROVIDER.
@@ -62,8 +63,8 @@ export function mapModelInUrl(url: string, map: Record<string, string>): string 
 /** The client every model class uses when it is not given one. Anthropic's API unless LLM_PROVIDER=vertex. */
 export function anthropicClient(env: NodeJS.ProcessEnv = process.env, baseFetch: typeof fetch = fetch): Anthropic {
   const info = providerInfo(env);
-  if (info.provider === 'anthropic') return new Anthropic();
+  if (info.provider === 'anthropic') return new Anthropic({ fetch: usageFetch(baseFetch, env) });
   const map = modelMap(env);
   const fetchWithMap: typeof fetch = (input, init) => baseFetch(typeof input === 'string' ? mapModelInUrl(input, map) : input instanceof URL ? new URL(mapModelInUrl(input.toString(), map)) : input, init);
-  return new AnthropicVertex({ projectId: info.projectId!, region: info.endpoint!, fetch: fetchWithMap }) as unknown as Anthropic;
+  return new AnthropicVertex({ projectId: info.projectId!, region: info.endpoint!, fetch: usageFetch(fetchWithMap, env) }) as unknown as Anthropic;
 }

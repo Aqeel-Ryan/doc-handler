@@ -10,11 +10,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createPool, withTenant } from '@marsa/db';
 import { createDeps, handleJob, ingestUpload, InlineQueue, reconcileShipment, setExtractionV2 } from '@marsa/module-consistency';
+import { fileSink, setUsageSink } from '@marsa/platform';
 import { loadEnv } from '../../packages/db/src/env.ts';
 import { randomUUID } from 'node:crypto';
 import { DEV_TENANT_ID, seedReferenceTables, seedTenant } from './seed.ts';
 
 loadEnv();
+setUsageSink(fileSink);   // a model call needs a usage record: these runs write theirs to MARSA_USAGE_LOG
 // D-08 / D-33: only synthetic documents may reach a model. Outside cassette mode, refuse any directory
 // that is not under a synthetic corpus (Argus and qa hold a real bill of lading; test-corpus holds real documents).
 const MODEL_ALLOWED = ['fixtures/corpora/synthetic', 'test-corpus-synthetic', 'test-corpus-parity', 'fixtures/synthetic-v2'].map((d) => path.resolve(d) + path.sep);

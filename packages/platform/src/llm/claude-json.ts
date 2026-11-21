@@ -1,3 +1,4 @@
+import { tracked } from './usage.ts';
 import Anthropic from '@anthropic-ai/sdk';
 import { anthropicClient, hasCredentials } from './vertex.ts';
 
@@ -33,13 +34,13 @@ export class ClaudeJsonReader implements JsonReaderPort {
 
   async readJson(task: JsonTask): Promise<unknown | null> {
     try {
-      const res = await this.client.beta.messages.create({
+      const res = await tracked(task.name, () => this.client.beta.messages.create({
         model: this.opts.model,
         max_tokens: task.maxTokens ?? 1500,
         system: task.instructions,
         messages: [{ role: 'user', content: task.text }],
         output_config: { effort: 'low', format: { type: 'json_schema', schema: task.schema } },
-      });
+      }));
       this.usage.calls++;
       this.usage.input_tokens += res.usage?.input_tokens ?? 0;
       this.usage.output_tokens += res.usage?.output_tokens ?? 0;

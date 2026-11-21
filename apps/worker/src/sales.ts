@@ -1,6 +1,6 @@
 import { withoutTenant, withTenant } from '@marsa/db';
 import { dbEntitlements, type ModuleName } from '@marsa/kernel';
-import { attachmentsToText } from '@marsa/platform';
+import { attachmentsToText, runWithUsage } from '@marsa/platform';
 import { hashMessageId, messageKey, normaliseAddress, replyDetector, trustedAuthentication, type MailboxRow, type ParsedMail, type SyncHooks } from '@marsa/mail';
 import { queries, type Deps } from '@marsa/module-consistency';
 import { lookupTariffLine } from '@marsa/module-requirements';
@@ -28,7 +28,7 @@ export function senderCheck(mail: Pick<ParsedMail, 'from' | 'replyTo' | 'authent
 }
 
 /** Mail hooks: reply detection for findings (as before), then the Sales flow. A failure in Sales never stops mail from being read. */
-export function mailHooks(deps: Deps, reader: JsonReader | null, log: (m: string) => void = console.log, quoteReader: JsonReader | null = null, sorter: inbox.MailSorter | null = null, statusReader: StatusReader | null = null): SyncHooks {
+function mailHooksInner(deps: Deps, reader: JsonReader | null, log: (m: string) => void = console.log, quoteReader: JsonReader | null = null, sorter: inbox.MailSorter | null = null, statusReader: StatusReader | null = null): SyncHooks {
   const replies = replyDetector(deps);
   return {
     async beforeIngest(tenantId: string, mb: MailboxRow, mail: ParsedMail, threadId: string | null, providerId: string | null = null): Promise<void | 'hold'> {
@@ -261,4 +261,10 @@ export async function accountsEverywhere(deps: Deps, now = new Date()): Promise<
     }
   }
   return out;
+}
+
+/** The mailbox hooks, with every model call made while a mail is handled recorded against its company. */
+export function mailHooks(...a: Parameters<typeof mailHooksInner>): SyncHooks {
+  const h = mailHooksInner(...a);
+  return { ...h, beforeIngest: (tenantId, mb, mail, threadId, providerId) => runWithUsage({ tenantId }, () => h.beforeIngest!(tenantId, mb, mail, threadId, providerId)) };
 }

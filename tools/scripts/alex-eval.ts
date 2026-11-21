@@ -6,9 +6,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { CassetteJsonReader, alexReaderFromEnv } from '@marsa/platform';
 import { choose, modelChoose, type Chosen, type JsonRead } from '@marsa/module-workflow';
+import { fileSink, setUsageSink } from '@marsa/platform';
 import { loadEnv } from '../../packages/db/src/env.ts';
 
 loadEnv();
+setUsageSink(fileSink);   // a model call needs a usage record: these runs write theirs to MARSA_USAGE_LOG
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', '..');
 interface Row { id: string; lang: 'en' | 'ar'; q: string; tool: string; ref?: string }
 const set = JSON.parse(fs.readFileSync(path.join(root, 'fixtures/alex/set.json'), 'utf8')) as Row[];

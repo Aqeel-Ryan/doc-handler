@@ -6,9 +6,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { CassetteJsonReader, statusReaderFromEnv } from '@marsa/platform';
 import { parseStatusMail, readStatusMail, type PortEventInput } from '@marsa/module-tracking';
+import { fileSink, setUsageSink } from '@marsa/platform';
 import { loadEnv } from '../../packages/db/src/env.ts';
 
 loadEnv();
+setUsageSink(fileSink);   // a model call needs a usage record: these runs write theirs to MARSA_USAGE_LOG
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', '..');
 interface Fact { kind: string; date: string; container_no: string | null; bl_no: string | null; booking_no: string | null }
 interface Row { id: string; lang: 'en' | 'ar'; subject: string; body: string; date: string; is_status: boolean; has_reference: boolean; expected: Fact[] }

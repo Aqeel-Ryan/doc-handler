@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
+import { tracked } from './usage.ts';
 import path from 'node:path';
 import type { GenerateRequest, LayoutDoc, LlmProvider, LlmResult, LlmStructuredOutput, StructureSpec, VisionImage, VisionReadOutput, VisionReader } from '@marsa/kernel';
 import { renderLayoutForModel } from '../ocr/pdf-text-layer.ts';
@@ -100,7 +101,7 @@ export class CassetteLlmProvider implements LlmProvider {
       }
       return JSON.parse(fs.readFileSync(file, 'utf8')).response as T;
     }
-    const response = await call();
+    const response = await tracked(label, call);   // the task name every usage record carries
     // MARSA_USAGE_LOG=<file>: one line per paid call (what it was, the model's own token counts), so a recording run can be checked against the Anthropic console.
     if (process.env.MARSA_USAGE_LOG && (this.mode === 'record' || this.mode === 'fill')) {
       const m = (response as { meta?: { inputTokens?: number; outputTokens?: number; model?: string } }).meta;

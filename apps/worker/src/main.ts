@@ -1,7 +1,7 @@
 import { Worker } from 'bullmq';
 import { loadEnv } from '@marsa/db/env';
 import { createDeps, handleJob, markExtractionFailed, purgeDeletedDueEverywhere, requeueWaitingDocuments, type Job } from '@marsa/module-consistency';
-import { BullJobQueue, jsonReaderFromEnv, quoteReaderFromEnv, QUEUE_NAMES, redisConnection, sorterReaderFromEnv, statusReaderFromEnv, providerInfo } from '@marsa/platform';
+import { installUsageSink, runWithUsage, BullJobQueue, jsonReaderFromEnv, quoteReaderFromEnv, QUEUE_NAMES, redisConnection, sorterReaderFromEnv, statusReaderFromEnv, providerInfo } from '@marsa/platform';
 import { inbox } from '@marsa/module-workflow';
 import { googleConfig, mailKey, microsoftConfig, syncAllMailboxes } from '@marsa/mail';
 import { startTelegramPolling } from './telegram-poll.ts';
@@ -17,9 +17,10 @@ loadEnv();
 const selected = (process.env.WORKER_QUEUES ?? 'extract,reconcile').split(',').map((s) => s.trim()) as Array<keyof typeof QUEUE_NAMES>;
 const queue = new BullJobQueue();
 const deps = await createDeps({ queue });
+installUsageSink(deps.db);   // no model call is made without a usage record (docs/guides/usage-logging.md)
 
 const workers = selected.map((name) => {
-  const w = new Worker<Job>(QUEUE_NAMES[name], async (job) => handleJob(deps, job.data), {
+  const w = new Worker<Job>(QUEUE_NAMES[name], async (job) => runWithUsage({ tenantId: (job.data as { tenantId?: string }).tenantId ?? null }, () => handleJob(deps, job.data)), {
     connection: redisConnection(),
     concurrency: name === 'extract' ? Number(process.env.EXTRACT_CONCURRENCY ?? 4) : 2,
   });
