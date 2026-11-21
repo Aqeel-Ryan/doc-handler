@@ -1,7 +1,7 @@
 ---
 type: plan
 status: current
-summary: "The gate before the first pilot customer: each requirement, met / not met / unverified, with its evidence. Written 21 Nov 2026 at the end of the hardening phase. Four rows block the pilot: real-scan accuracy, the two reachable high advisories (postal-mime, sharp), the D-08 decision, and a production backup."
+summary: "The gate before the first pilot customer: each requirement, met / not met / unverified, with its evidence. Written 21 Nov 2026, updated after the security, quotes and accessibility session. Three rows block the pilot: real-scan accuracy, the D-08 decision, and a production backup."
 aliases: ["Pilot readiness"]
 tags: [marsa/plan, marsa/ops]
 ---
@@ -19,6 +19,7 @@ Status words: **met** (a test, a run or a record shows it), **not met**, **unver
 | Accuracy on real scans and phone photos | **not met** *blocks* | needs your ~50 scans (END-CHECKLIST F) |
 | Arabic and English, right to left, in every journey | **met** | the end-to-end suite runs every journey in both, plus the accessibility check |
 | Sea, air and road quotes from the company's own sheets | **met** | `rates.db.test.ts`, `rates-air-road.db.test.ts`, `air-road.unit.test.ts` |
+| An emailed air or road enquiry becomes a quote draft, English and Arabic | **met on made-up mail** | `rates-air-road.db.test.ts`, the browser journey, [[docs/records/AIR-ROAD-ENQUIRY-EVAL]]. **Not measured on real mail** (END-CHECKLIST M) |
 | No customs rule, tariff or price invented | **met** | rates, borders and rules come only from imported data; "No rule configured" otherwise |
 
 ## Security and privacy
@@ -27,10 +28,10 @@ Status words: **met** (a test, a run or a record shows it), **not met**, **unver
 |---|---|---|
 | Tenant isolation at the database | **met** | row-level security on 123 tables, isolation tests, isolation at load size |
 | No critical advisory in production dependencies | **met** | `audit-gate`: 0 critical |
-| No high advisory reachable from outside | **not met** *blocks* | `postal-mime`, `sharp` ([[docs/records/AUDIT-ACCEPTED.json]]) |
+| No high advisory in production dependencies | **met** | sharp 0.35.5, postal-mime 4.2.1, multer 2.5.0, zod 4.6.7: `AUDIT-ACCEPTED.json` is empty, `pnpm audit --prod` shows no high or critical; moderate and low remain and are not gated |
 | Security headers, request ids, secret and dependency scanning in CI | **met** | [[docs/records/ASVS-L2-REVIEW]] |
-| Tamper-evident audit log | **not met** | append-only only; a hash chain is open |
-| Encryption-key rotation without breaking data | **not met** | no key versioning ([[docs/guides/runbooks]] section 3) |
+| Tamper-evident audit log | **met, with one limit** | per-company hash chain, daily verification and alert, tamper tests (D-58, `audit-chain.db.test.ts`). Not caught: someone who rewrites chain, head and checkpoints together; keep the daily head hashes outside the database (END-CHECKLIST L) |
+| Encryption-key rotation without breaking data | **met** | versioned keys and a re-encrypt job, tested end to end (D-57, `key-rotation.db.test.ts`, [[docs/guides/runbooks]] section 3) |
 | Production malware scanning | **not met** | a no-op scanner in development; none chosen |
 | An independent security test | **not met** | none done; this review is a code review |
 | Where model processing may happen for real documents (D-08) | **not met** *blocks* | your decision |
@@ -52,7 +53,9 @@ Status words: **met** (a test, a run or a record shows it), **not met**, **unver
 |---|---|---|
 | Full unit, database, golden and browser (English and Arabic) suites green on the final commit | **met** | the closing run recorded in [[docs/PROGRESS]] |
 | Accessibility: WCAG 2.1 AA, automated | **see record** | [[docs/records/WCAG-AUDIT]] |
-| Accessibility: keyboard and screen-reader pass | **not met** | needs a person |
+| Accessibility: keyboard only, every module home, Tasks, File page, review, public tools, English and Arabic | **met (automated)** | `keyboard.spec.ts`, 40 tests, [[docs/records/WCAG-AUDIT]] |
+| Accessibility: screen-reader pass (VoiceOver, Arabic and English) | **not met** | needs a person |
+| Dev-only variables cannot change a test result | **met** | `vitest.setup.ts` override, `test-env.unit.test.ts` |
 
 ## Commercial and data
 

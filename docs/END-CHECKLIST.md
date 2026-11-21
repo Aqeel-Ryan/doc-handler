@@ -13,25 +13,24 @@ Working rule (19 Nov 2026): everything that does not need you is built; everythi
 
 ---
 
-## Start here: what blocks the first pilot, in order (21 Nov 2026)
+## Start here: what blocks the first pilot, in order (21 Nov 2026, updated at the end of the security, quotes and accessibility session)
 
-The lettered sections below keep the detail and the exact Mac commands. This list puts them in the order a pilot is blocked by them; tick the rows here and follow the link for how. The readiness gate that uses this list is [[docs/PILOT-READINESS]].
+Only items that need you are left. **Done and no longer on this list** (each has a record): the dependency upgrades (sharp, postal-mime, multer, zod; no accepted high advisory, [[docs/records/ASVS-L2-REVIEW]]), encryption-key versioning and rotation (D-57, [[docs/guides/runbooks]] section 3), the hash-chained audit log with daily verification (D-58), air and road enquiries by mail with pieces, rounding and the break comparison (D-59), the keyboard-only suite and the dev-only variable guard. The lettered sections below keep the detail and the exact Mac commands. The gate that uses this list is [[docs/PILOT-READINESS]].
 
 | # | Blocks the pilot because | Do | Detail |
 |---|---|---|---|
-| 1 | **Dependencies you can be attacked through:** `postal-mime` (a crafted mail), `sharp` (an uploaded image), `multer`, `zod` have high advisories that need major upgrades (CI lists them in `docs/records/AUDIT-ACCEPTED.json`). `sharp` also re-records the OCR and vision cassettes | Upgrade `postal-mime` to 4 and run the mail tests; upgrade `sharp` to 0.35, then `OCR_RERECORD=1 OCR_MODE=record` and re-record the cassettes (paid, synthetic) and the baselines; `@nestjs/platform-express` 11 for multer 2; zod 4 | [[docs/records/ASVS-L2-REVIEW]] |
-| 2 | **Where model processing may happen (D-08)** and real documents to a model | Decide in writing; until then synthetic documents only | F section "Decide before the first pilot", J |
-| 3 | **Hosting and TLS** (Cloud Run `me-central1`), a production database with backups and a restore you have tried, an object store | Choose and set up; run `tools/dev/restore-drill.sh` against a copy of the production backup | H; [[docs/guides/runbooks]]; [[docs/records/RESTORE-DRILL]] |
-| 4 | **Sign-in emails** (an SMTP service) and two-step sign-in key `MFA_KEY` | Set `SYSTEM_MAIL_URL`, `MFA_KEY` | D |
-| 5 | **Real scans measured** (your ~50 scans and phone photos): every threshold and the OCR and escalation choices are tuned on made-up pages | Run the real-scan intake and eval; set `LLM_ROUTING` from the numbers | F, F2, F14 |
-| 6 | **Customs rules, sanctions lists** supplied by you; nothing is invented | Supply the data | F7, F8 |
-| 7 | **Mailbox connection** for the pilot customer (Microsoft Entra application, access policy for shared mailboxes) | The customer's administrator | G, [[docs/guides/MICROSOFT-SETUP]] |
-| 8 | **Operator alerts**: where the cost alert and failures reach you | `OPERATOR_ALERT_EMAIL`, `OPERATOR_ALERT_TELEGRAM_CHAT`, `LLM_COST_CEILING_PER_REQUEST`; pick an error tracker (an implementation of the observability interface) | F14 item 4 |
-| 9 | **Billing numbers** (the plans' prices are yours) and the payment route | Fill plans | F13 |
-| 10 | **Audit log tamper-evidence** (a hash chain) and **key versioning** for the encryption keys | Build (not asked of you; needs your yes on the auth/crypto change) | ASVS review, open items 2 and 5 |
-| 11 | **Rate sheets and quotation branding** of the pilot company; the **full UN/LOCODE table** (airports and road places in the pilot's lanes) | Import their own sheets; load the table | F9, F10 |
+| 1 | **Where model processing may happen (D-08)** and real documents to a model | Decide in writing; until then synthetic documents only | F section "Decide before the first pilot", J |
+| 2 | **Hosting and TLS** (Cloud Run `me-central1`), a production database with backups and a restore you have tried, an object store, **where the daily audit-chain head hash is kept outside the database** | Choose and set up; run `tools/dev/restore-drill.sh` against a copy of the production backup; run `pnpm audit:verify` on the restored copy | H; [[docs/guides/runbooks]]; [[docs/records/RESTORE-DRILL]]; L |
+| 3 | **Real scans measured** (your ~50 scans and phone photos): every threshold and the OCR and escalation choices are tuned on made-up pages | Run the real-scan intake and eval; set `LLM_ROUTING` from the numbers | F, F2, F14 |
+| 4 | **Sign-in emails** (an SMTP service) and the two keys, `MFA_KEY` and `MAIL_TOKEN_KEY`, in a secret manager | Set `SYSTEM_MAIL_URL`, `MFA_KEY`, `MAIL_TOKEN_KEY`; keep a copy of each key where a backup restore can find it | D, L |
+| 5 | **Customs rules, sanctions lists** supplied by you; nothing is invented | Supply the data | F7, F8 |
+| 6 | **Mailbox connection** for the pilot customer (Microsoft Entra application, access policy for shared mailboxes) | The customer's administrator | G, [[docs/guides/MICROSOFT-SETUP]] |
+| 7 | **Operator alerts**: where the cost alert and the **audit-log break alert** reach you; an error tracker or pager | `OPERATOR_ALERT_EMAIL`, `OPERATOR_ALERT_TELEGRAM_CHAT`, `LLM_COST_CEILING_PER_REQUEST`; pick an error tracker (an implementation of the observability interface) | F14 item 4, L |
+| 8 | **Billing numbers** (the plans' prices are yours) and the payment route | Fill plans | F13 |
+| 9 | **Rate sheets and quotation branding** of the pilot company (sea, air and road); the **full UN/LOCODE table**; **real air and road enquiry mail** to measure the reader on (the 14 mails are made up and the rules were tuned on them) | Import their own sheets; load the table; send me 30 to 50 real enquiries | F9, F10, K, M |
+| 10 | **Production malware scanning** (a no-op scanner in development, none chosen) | Choose (ClamAV or a service) | PRE-DEPLOY-CHECKLIST |
+| 11 | **Accessibility by a person** (VoiceOver in Arabic and English, with an Arabic-reading tester) and **an independent penetration test** | Book both; the keyboard suite and the code review are done | [[docs/records/WCAG-AUDIT]], [[docs/records/ASVS-L2-REVIEW]] |
 | 12 | Channels you want on day one: Telegram, WhatsApp, tracking vendor, a TMS | Only those the pilot uses | B, C, I, F6 |
-| 13 | Accessibility: a keyboard and screen-reader pass in Arabic and English (automation is in CI, a person is not) | Do it with an Arabic-reading tester | [[docs/records/WCAG-AUDIT]] |
 
 ---
 
@@ -256,6 +255,24 @@ Native mode, the file export and the generic REST push need nothing from you. Fo
 
 1. **Apply 0093** (additive; relaxes the mode checks to also allow AIR, FTL and LTL, adds `rate_line.basis/breaks`, `rate_surcharge.applies`, `job.pallet_count`, `company_setting.volumetric_divisor`; rollback refuses while rows use the new modes): `pnpm db:migrate` on every database you care about. **Applied and rolled forward on a restored copy of the dev database** ([[docs/records/RESTORE-DRILL]]).
 2. **Import the haulier's and airline's own sheets** in Quotes > Rate sheets (mode column AIR, FTL or LTL; one row per weight break for air; a surcharge whose section says "border" applies only on a border-crossing lane). MARSA ships no rate and no border charge.
-3. **Decide the volumetric divisor** if your airlines do not use 6000: `curl -s -X POST -H "content-type: application/json" -b cookies.txt $API/rates/settings -d '{"volumetric_divisor":5000}'` or ask me for a screen.
-4. **Break-point comparison** (charging at the next break when it costs less) is built but off; say if your airlines apply it.
+3. **Decide the three air settings** (there is no screen for them yet; ask me for one): the volumetric divisor if your airlines do not use 6000, the rounding step (default: up to the next 0.5 kg; 0 turns it off) and the break comparison (default on: a higher break is used when it costs less). `curl -s -X POST -H "content-type: application/json" -b cookies.txt $API/rates/settings -d '{"volumetric_divisor":5000,"air_round_up_kg":0.5,"air_compare_next_break":true}'`. **The defaults are mine, not your airlines' rule: confirm them.**
+4. **Apply 0095** (additive: `job.pieces`, `booking.pieces`, the two settings): `pnpm db:migrate`.
 5. **Airports and places:** the UN/LOCODE table is partial (F10); a lane in an unlisted place is a question for a person.
+
+## L. Encryption keys, the audit chain and the alerts (D-57, D-58; migration 0094)
+
+*Unblocks: rotating a key without anyone signing in again; knowing if the audit log was tampered with.*
+
+1. **Apply 0094 and 0095** on every database you care about: `pnpm db:migrate`. 0094 chains the audit rows that already exist (inserts only; nothing is changed or dropped) and takes about a second per 100,000 rows. **Already applied to the dev database on this machine (0092 to 0095, and `pnpm audit:verify` reads it as unbroken).**
+2. **Check it:** `pnpm audit:verify` (exit code 1 on a break; reads only). The worker does the same once a day and alerts `OPERATOR_ALERT_EMAIL` and `OPERATOR_ALERT_TELEGRAM_CHAT` (set them: F14 item 4). Until they are set a break is only an operator-audit row and a log line.
+3. **Keep the daily head hashes where a database administrator cannot reach them** (the alert email carries them; the worker also logs them and writes them to the operator audit). The chain cannot catch someone who rewrites the whole database, head and checkpoints included; an outside copy closes that. Decide where.
+4. **Keys:** put `MFA_KEY` and `MAIL_TOKEN_KEY` in the secret manager and keep a copy of each old key for as long as an old backup might be restored. To rotate: [[docs/guides/runbooks]] "Rotating the encryption keys" (`MFA_KEYS=2027a=<new>`, `pnpm keys:status`, `pnpm keys:reencrypt --yes`, then drop the old key). Nothing needs doing until you rotate.
+5. **`.env` on this machine has `LLM_MODE=live`**, so any script that builds a reader (including `pnpm air-road:eval`) calls and **pays** the model unless you pass `LLM_MODE=cassette` (replay) or `LLM_MODE=record`. The test runner forces cassette mode; scripts do not.
+
+## M. Air and road enquiries by mail (D-59; migration 0095)
+
+*Unblocks: trusting the reader on real mail.*
+
+1. Send me **30 to 50 real air and road enquiries** (English and Arabic, with the customer's details removed). The 14 made-up mails in `fixtures/air-road/set.json` are what the rules were tuned on (100%) and the model was recorded on (95%); the real figure is unknown until then ([[docs/records/AIR-ROAD-ENQUIRY-EVAL]]).
+2. Confirm **which Arabic place names** and **IATA codes** your customers write: the Arabic names are a short list in `packages/module-workflow/src/sales/enquiry.ts` and IATA codes are not mapped (no invented codes).
+3. Say whether a road mail that names neither "full truck" nor "part load" should be asked (today: yes, the mode stays blank).
