@@ -1,0 +1,54 @@
+{
+  "label": "generate second_read",
+  "recordedAt": "2026-11-21T16:08:54.002Z",
+  "latencyMs": 2993,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "invoice.lines[0].line_no",
+          "value": "",
+          "block_ids": []
+        },
+        {
+          "path": "invoice.lines[1].line_no",
+          "value": "",
+          "block_ids": []
+        },
+        {
+          "path": "invoice.lines[2].line_no",
+          "value": "",
+          "block_ids": []
+        },
+        {
+          "path": "invoice.supplier_kind",
+          "value": "",
+          "block_ids": []
+        },
+        {
+          "path": "routing.vessel",
+          "value": "MSC AURORA",
+          "block_ids": [
+            "b15"
+          ]
+        },
+        {
+          "path": "routing.voyage",
+          "value": "FA441W",
+          "block_ids": [
+            "b15"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "second-read-2026-11-10.1",
+      "repairAttempted": false,
+      "inputTokens": 1137,
+      "outputTokens": 193
+    }
+  }
+}

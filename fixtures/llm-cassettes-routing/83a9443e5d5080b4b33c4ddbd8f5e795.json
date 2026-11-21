@@ -1,0 +1,27 @@
+{
+  "label": "generate second_read",
+  "recordedAt": "2026-11-21T16:00:53.744Z",
+  "latencyMs": 2063,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "parties.consignee_name",
+          "value": "QATAR SAMPLE IMPORTS WLL",
+          "block_ids": [
+            "b10"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "second-read-2026-11-10.1",
+      "repairAttempted": false,
+      "inputTokens": 1014,
+      "outputTokens": 58
+    }
+  }
+}

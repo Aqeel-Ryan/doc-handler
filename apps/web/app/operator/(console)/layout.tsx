@@ -9,6 +9,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
       <header style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap', marginBlockEnd: 16 }}>
         <Link href="/operator" className="brand-row"><span className="brand-mark" aria-hidden>M</span>MARSA platform</Link>
         <Link href="/operator/plans" data-testid="nav-plans">Plans</Link>
+        <Link href="/operator/llm-cost" data-testid="nav-llm-cost">Model cost</Link>
         <span className="small muted" style={{ marginInlineStart: 'auto' }}>{me.display_name} · {me.email}</span>
         <OperatorSignOut />
       </header>

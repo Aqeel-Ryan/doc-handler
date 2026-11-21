@@ -33,7 +33,29 @@ export class CassetteJsonReader implements JsonReaderPort {
   }
   private file(t: JsonTask) { return path.join(this.dir, `${t.name}-${CassetteJsonReader.key(this.model, t)}.json`); }
 
+  private readonly memo = new Map<string, unknown | null>();
+  /**
+   * Many reads at once: recorded answers are replayed; in record/fill mode the ones with no recording go to the Batch API (half price, up to a day) and are recorded,
+   * and the answers are held so the per-task readJson that follows does not ask again. cassette mode: replay only (a miss is null, as in readJson).
+   */
+  async readMany(tasks: JsonTask[]): Promise<Array<unknown | null>> {
+    const need: JsonTask[] = [];
+    for (const t of tasks) { if (this.mode === 'record' || !fs.existsSync(this.file(t))) { if (this.mode !== 'cassette') need.push(t); } }
+    if (need.length && this.inner?.readMany) {
+      const answers = await this.inner.readMany(need);
+      if (this.inner.usage) this.usage = { ...this.inner.usage };
+      this.failures = this.inner.failures ?? 0;
+      need.forEach((t, i) => {
+        const a = answers[i] ?? null;
+        this.memo.set(this.file(t), a);
+        if (a !== null && (this.mode === 'record' || this.mode === 'fill')) fs.writeFileSync(this.file(t), `${JSON.stringify({ task: t.name, model: this.model, recorded_at: new Date().toISOString(), batch: true, answer: a }, null, 2)}\n`);
+      });
+    }
+    return Promise.all(tasks.map((t) => this.readJson(t)));
+  }
+
   async readJson(t: JsonTask): Promise<unknown | null> {
+    if (this.memo.has(this.file(t))) return this.memo.get(this.file(t)) ?? null;
     if (this.mode === 'fill' && fs.existsSync(this.file(t))) return (JSON.parse(fs.readFileSync(this.file(t), 'utf8')) as { answer: unknown }).answer;
     if (this.mode === 'cassette') {
       const f = this.file(t);

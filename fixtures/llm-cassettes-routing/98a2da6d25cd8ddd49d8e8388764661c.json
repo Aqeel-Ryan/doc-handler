@@ -1,0 +1,27 @@
+{
+  "label": "generate second_read",
+  "recordedAt": "2026-11-21T16:06:24.807Z",
+  "latencyMs": 1658,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "cargo.package_count",
+          "value": "50",
+          "block_ids": [
+            "b19"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "second-read-2026-11-10.1",
+      "repairAttempted": false,
+      "inputTokens": 1016,
+      "outputTokens": 39
+    }
+  }
+}

@@ -1,0 +1,100 @@
+{
+  "label": "generate second_read",
+  "recordedAt": "2026-11-21T16:09:32.503Z",
+  "latencyMs": 3279,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "parties.supplier_name",
+          "value": "SAMPLE ROAD HAULAGE LLC",
+          "block_ids": [
+            "b6"
+          ]
+        },
+        {
+          "path": "invoice.lines[0].line_no",
+          "value": "",
+          "block_ids": []
+        },
+        {
+          "path": "invoice.lines[0].description",
+          "value": "Trucking Hamad Port to Doha warehouse",
+          "block_ids": [
+            "b21"
+          ]
+        },
+        {
+          "path": "invoice.lines[0].quantity",
+          "value": "2",
+          "block_ids": [
+            "b19"
+          ]
+        },
+        {
+          "path": "invoice.lines[0].amount",
+          "value": "1,400.00",
+          "block_ids": [
+            "b20"
+          ]
+        },
+        {
+          "path": "invoice.lines[1].line_no",
+          "value": "",
+          "block_ids": []
+        },
+        {
+          "path": "invoice.lines[1].description",
+          "value": "Waiting time 4 hours",
+          "block_ids": [
+            "b24"
+          ]
+        },
+        {
+          "path": "invoice.lines[1].quantity",
+          "value": "4",
+          "block_ids": [
+            "b22"
+          ]
+        },
+        {
+          "path": "invoice.lines[1].amount",
+          "value": "300.00",
+          "block_ids": [
+            "b23"
+          ]
+        },
+        {
+          "path": "invoice.supplier_kind",
+          "value": "HAULAGE INVOICE",
+          "block_ids": [
+            "b1"
+          ]
+        },
+        {
+          "path": "refs.job_reference",
+          "value": "J-26-00777",
+          "block_ids": [
+            "b10"
+          ]
+        },
+        {
+          "path": "cargo.containers[0].number",
+          "value": "MSKU1234565",
+          "block_ids": [
+            "b12"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "second-read-2026-11-10.1",
+      "repairAttempted": false,
+      "inputTokens": 1219,
+      "outputTokens": 462
+    }
+  }
+}

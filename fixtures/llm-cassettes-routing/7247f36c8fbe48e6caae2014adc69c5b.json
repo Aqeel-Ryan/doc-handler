@@ -1,0 +1,34 @@
+{
+  "label": "generate second_read",
+  "recordedAt": "2026-11-21T16:01:08.389Z",
+  "latencyMs": 2464,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "cargo.containers[0].number",
+          "value": "MSKU1234565",
+          "block_ids": [
+            "b29"
+          ]
+        },
+        {
+          "path": "cargo.containers[1].number",
+          "value": "TGHU3456780",
+          "block_ids": [
+            "b32"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "second-read-2026-11-10.1",
+      "repairAttempted": false,
+      "inputTokens": 1037,
+      "outputTokens": 86
+    }
+  }
+}

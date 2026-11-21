@@ -20,7 +20,9 @@ export { cropRegion, cropBox, cropKey, storedCrops, CROP_MAX_BYTES, type CropOpt
 export { ClamAvScanner, NoopScanner, scannerFromEnv } from './malware.ts';
 export { loadReferenceData } from './reference-db.ts';
 export { installUsageSink } from './llm/usage-db.ts';
-export { BATCH_DISCOUNT_DEFAULT, DEFAULT_PRICES, costOf, priceFor, type Price, fileSink, hasUsageSink, runWithUsage, setUsageSink, tracked, usageFetch, UsageSinkMissing, type UsageEntry, type UsageSink } from './llm/usage.ts';
+export { runBatch, BatchTimeout, type BatchItem, type BatchOutcome } from './llm/batch.ts';
+export { callObserver, type CallObservation } from './llm/cassette.ts';
+export { BATCH_DISCOUNT_DEFAULT, DEFAULT_PRICES, costOf, priceFor, recordUsage, type Price, fileSink, hasUsageSink, runWithUsage, setUsageSink, tracked, usageFetch, UsageSinkMissing, type UsageEntry, type UsageSink } from './llm/usage.ts';
 export { CassetteJsonReader, ALEX_CASSETTE_DIR, alexReaderFromEnv, SORTER_CASSETTE_DIR, STATUS_CASSETTE_DIR, sorterReaderFromEnv, statusReaderFromEnv, type JsonReaderMode } from './llm/cassette-json.ts';
 export { ClaudeJsonReader, jsonReaderFromEnv, quoteReaderFromEnv, type JsonReaderPort, type JsonTask } from './llm/claude-json.ts';
 export { attachmentsToText, layoutToText, type AttachmentLike } from './ocr/attachment-text.ts';

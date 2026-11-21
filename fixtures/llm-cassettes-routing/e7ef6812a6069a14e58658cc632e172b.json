@@ -1,0 +1,27 @@
+{
+  "label": "generate second_read",
+  "recordedAt": "2026-11-21T16:09:11.251Z",
+  "latencyMs": 2817,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "invoice.supplier_kind",
+          "value": "TERMINAL INVOICE",
+          "block_ids": [
+            "b1"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "second-read-2026-11-10.1",
+      "repairAttempted": false,
+      "inputTokens": 1016,
+      "outputTokens": 52
+    }
+  }
+}

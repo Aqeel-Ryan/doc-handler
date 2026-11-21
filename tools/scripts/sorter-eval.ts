@@ -1,5 +1,6 @@
 // Runs the mail sorter over the SYNTHETIC mail set (fixtures/mail/sorting/set.json) and writes docs/records/MAIL-SORTING-EVAL.md.
 //   LLM_MODE=record pnpm sorter:eval     asks the model (Haiku) and records each answer to fixtures/sorter-cassettes (needs ANTHROPIC_API_KEY; costs cents)
+//   LLM_BATCH=on LLM_MODE=record pnpm sorter:eval   the same through the Batch API: half price, answers within a day (the script waits)
 //   pnpm sorter:eval                     replays the recordings (no model, no key)
 // Three numbers: the rules against the labels, the model against the labels, and how often the rules and the model agree (what the shadow-mode report shows).
 // The labels were written by the authors with the mails: they say what the set is meant to test, not what a customer would call it.
@@ -17,6 +18,8 @@ interface Row { id: string; expected_intent: string; expected_priority: string; 
 const set = JSON.parse(fs.readFileSync(path.join(root, 'fixtures/mail/sorting/set.json'), 'utf8')) as Row[];
 const reader = sorterReaderFromEnv();
 if (!reader) { console.error('No reader: LLM_MODE=record or live needs ANTHROPIC_API_KEY.'); process.exit(1); }
+// LLM_BATCH=on: the recordings that are missing are asked through the Batch API (half price, answers within a day) in one go, then replayed below. Off: one call per mail.
+if (process.env.LLM_BATCH === 'on' && reader.readMany) await reader.readMany(set.map((m) => inbox.sorterTask({ from: m.from_addr, subject: m.subject, body: m.body, attachmentNames: m.attachments })));
 const sorter = inbox.readerSorter(reader);
 const INTERNAL = ['marsa-test.example'];
 

@@ -5,7 +5,7 @@ import { fileSink, setUsageSink, type UsageEntry } from './usage.ts';
 export function installUsageSink(db: Db): void {
   setUsageSink(async (e: UsageEntry) => {
     if (!e.tenantId) return fileSink(e);
-    await withTenant(db, e.tenantId, (tx) => tx.query(`INSERT INTO llm_usage (tenant_id, task, model, input_tokens, output_tokens, cost, currency, status, at) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8)`, [e.task.slice(0, 120), e.model, e.inputTokens, e.outputTokens, e.cost, e.currency, e.status, e.at]));
+    await withTenant(db, e.tenantId, (tx) => tx.query(`INSERT INTO llm_usage (tenant_id, task, model, input_tokens, output_tokens, cost, currency, status, at, batch) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9)`, [e.task.slice(0, 120), e.model, e.inputTokens, e.outputTokens, e.cost, e.currency, e.status, e.at, e.batch ?? false]));
     return fileSink(e);
   });
 }

@@ -1,0 +1,26 @@
+{
+  "label": "vision sea_waybill",
+  "recordedAt": "2026-11-21T15:48:13.523Z",
+  "latencyMs": 2504,
+  "response": {
+    "status": "ok",
+    "output": {
+      "parties.shipper_name": "NOVA GEAR TRADING CO LTD",
+      "parties.consignee_name": "QATAR SAMPLE IMPORTS WLL",
+      "cargo.package_count": "50 CARTONS",
+      "cargo.gross_weight_kg": "600 KGS",
+      "cargo.containers": [
+        "MSKU1234565",
+        "TGHU3456780"
+      ]
+    },
+    "meta": {
+      "provider": "anthropic-vision",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "vision-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 3181,
+      "outputTokens": 131
+    }
+  }
+}

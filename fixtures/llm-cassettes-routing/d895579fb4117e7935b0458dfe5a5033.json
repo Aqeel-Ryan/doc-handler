@@ -1,0 +1,41 @@
+{
+  "label": "classify",
+  "recordedAt": "2026-11-21T15:49:52.339Z",
+  "latencyMs": 2935,
+  "response": {
+    "status": "ok",
+    "output": {
+      "docType": "phytosanitary_certificate",
+      "confidence": "certain",
+      "candidates": [
+        {
+          "docType": "phytosanitary_certificate",
+          "confidence": "certain"
+        },
+        {
+          "docType": "health_certificate",
+          "confidence": "unsure"
+        },
+        {
+          "docType": "certificate_of_origin",
+          "confidence": "unsure"
+        }
+      ],
+      "cues": [
+        "PHYTOSANITARYCERTIFICATE",
+        "Certilcate No",
+        "Issuing authority",
+        "Treatment",
+        "HEAT TREATMENT56C30MN"
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "classify-2026-10-15.1",
+      "repairAttempted": false,
+      "inputTokens": 1709,
+      "outputTokens": 150
+    }
+  }
+}

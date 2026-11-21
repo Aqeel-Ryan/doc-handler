@@ -1,0 +1,240 @@
+{
+  "label": "structure supplier_invoice",
+  "recordedAt": "2026-11-21T15:51:46.621Z",
+  "latencyMs": 8002,
+  "response": {
+    "status": "ok",
+    "output": {
+      "parties.supplier_name": {
+        "value": "GULF STAR SHIPPING LINE LLC",
+        "block_ids": [
+          "b7"
+        ],
+        "confidence": "certain"
+      },
+      "refs.document_no": {
+        "value": "GSL-1NV-26-0412",
+        "block_ids": [
+          "b3"
+        ],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": "14-5ep-2026",
+        "block_ids": [
+          "b5"
+        ],
+        "confidence": "likely"
+      },
+      "charges.currency": {
+        "value": "USD",
+        "block_ids": [
+          "b17"
+        ],
+        "confidence": "certain"
+      },
+      "charges.total_amount": {
+        "value": "4.080.00",
+        "block_ids": [
+          "b29",
+          "b30"
+        ],
+        "confidence": "likely"
+      },
+      "invoice.lines": [
+        {
+          "line_no": {
+            "value": "1",
+            "block_ids": [
+              "b21"
+            ],
+            "confidence": "likely"
+          },
+          "description": {
+            "value": "Oceanfreight AOHC",
+            "block_ids": [
+              "b21"
+            ],
+            "confidence": "likely"
+          },
+          "quantity": {
+            "value": "12",
+            "block_ids": [
+              "b22"
+            ],
+            "confidence": "likely"
+          },
+          "unit_price": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "unsure"
+          },
+          "amount": {
+            "value": "3,600.00",
+            "block_ids": [
+              "b23"
+            ],
+            "confidence": "likely"
+          },
+          "tax_amount": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        },
+        {
+          "line_no": {
+            "value": "2",
+            "block_ids": [
+              "b24"
+            ],
+            "confidence": "likely"
+          },
+          "description": {
+            "value": "Bunker adjustment factor",
+            "block_ids": [
+              "b24"
+            ],
+            "confidence": "certain"
+          },
+          "quantity": {
+            "value": "2",
+            "block_ids": [
+              "b25"
+            ],
+            "confidence": "likely"
+          },
+          "unit_price": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "unsure"
+          },
+          "amount": {
+            "value": "420.00",
+            "block_ids": [
+              "b26"
+            ],
+            "confidence": "likely"
+          },
+          "tax_amount": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        },
+        {
+          "line_no": {
+            "value": "3",
+            "block_ids": [
+              "b27"
+            ],
+            "confidence": "certain"
+          },
+          "description": {
+            "value": "Documentatlon fee",
+            "block_ids": [
+              "b27"
+            ],
+            "confidence": "certain"
+          },
+          "quantity": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "unit_price": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "60.00",
+            "block_ids": [
+              "b28"
+            ],
+            "confidence": "certain"
+          },
+          "tax_amount": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "invoice.supplier_kind": {
+        "value": "carrier",
+        "block_ids": [
+          "b7"
+        ],
+        "confidence": "likely"
+      },
+      "refs.job_reference": {
+        "value": "1-26-00777",
+        "block_ids": [
+          "b11"
+        ],
+        "confidence": "likely"
+      },
+      "refs.bl_no": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "refs.booking_no": {
+        "value": "BKG-SYN-77",
+        "block_ids": [
+          "b13"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.containers": [],
+      "dates.due_date": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "invoice.tax_total": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "finance.iban": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.vessel": {
+        "value": "MSC AURORA",
+        "block_ids": [
+          "b15"
+        ],
+        "confidence": "likely"
+      },
+      "routing.voyage": {
+        "value": "FA441W",
+        "block_ids": [
+          "b15"
+        ],
+        "confidence": "likely"
+      },
+      "other_details": [
+        {
+          "label": "Bill to",
+          "value": "DEMO FORWARDERW.LL",
+          "block_ids": [
+            "b8",
+            "b9"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 6382,
+      "outputTokens": 2167
+    }
+  }
+}

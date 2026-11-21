@@ -4,13 +4,15 @@
  * verbatim in the blocks it cites. The first read's value is never shown to the second model. Anything else stays
  * held exactly as before. Off unless LLM_SECOND_READ_MODEL is set.
  */
-import { DOC_TYPE_LABEL, FIELD_CATALOGUE, collapseWhitespace, normaliseValue, type DocType, type LayoutBlock, type LayoutDoc, type LlmProvider } from '@marsa/kernel';
+import { DOC_TYPE_LABEL, FIELD_CATALOGUE, collapseWhitespace, normaliseValue, type DocType, type FieldType, type LayoutBlock, type LayoutDoc, type LlmProvider } from '@marsa/kernel';
 import { renderLayoutForModel } from '@marsa/platform';
-import { AUTO_APPLY_THRESHOLD, squash, unitFromContext, type FieldCandidate } from './postprocess.ts';
+import { AUTO_APPLY_THRESHOLD, squash, unionBoxes, unitFromContext, type FieldCandidate } from './postprocess.ts';
 
 export const SECOND_READ_PROMPT_VERSION = 'second-read-2026-11-10.1';
 /** Accepted on agreement: just over the auto-apply threshold, never "certain". */
 export const SECOND_READ_CONFIDENCE = 0.96;
+/** A value only the stronger model read (the first read left the field empty): below auto-apply, so a person confirms it. */
+export const UNREAD_CAP = 0.9;
 
 
 const SYSTEM = `You read freight and trade documents and locate field values in them.
@@ -67,12 +69,12 @@ export interface SecondReadResult {
 }
 
 /** `eligible` decides which candidates are asked about (default: the original rule); `because` says why, per path, and is stored on a field the second read confirms. */
-export async function secondRead(llm: LlmProvider, model: string, layout: LayoutDoc, docType: string, candidates: FieldCandidate[], eligible: (c: FieldCandidate) => boolean = secondReadable, because: ReadonlyMap<string, string[]> = new Map()): Promise<SecondReadResult> {
+export async function secondRead(llm: LlmProvider, model: string, layout: LayoutDoc, docType: string, candidates: FieldCandidate[], eligible: (c: FieldCandidate) => boolean = secondReadable, because: ReadonlyMap<string, string[]> = new Map(), absent: ReadonlyMap<string, string[]> = new Map(), opts: { replaceOnDisagree?: boolean } = {}): Promise<SecondReadResult> {
   const held = candidates.filter(eligible);
-  if (!held.length || !llm.generate) return { candidates, asked: 0, accepted: 0, usage: null };
-  const guide = held.map((c) => {
-    const d = catalogue[c.path] ?? catalogue[basePath(c.path)];
-    return `- ${c.path}: ${d?.label ?? c.path}${d?.hint ? ` — ${d.hint}` : ''}`;
+  if ((!held.length && !absent.size) || !llm.generate) return { candidates, asked: 0, accepted: 0, usage: null };
+  const guide = [...held.map((c) => c.path), ...absent.keys()].map((p) => {
+    const d = catalogue[p] ?? catalogue[basePath(p)];
+    return `- ${p}: ${d?.label ?? p}${d?.hint ? ` — ${d.hint}` : ''}`;
   }).join('\n');
   const r = await llm.generate({
     purpose: 'second_read', promptVersion: SECOND_READ_PROMPT_VERSION, model, effort: 'medium', system: SYSTEM, schema: SCHEMA as unknown as Record<string, unknown>, validate,
@@ -98,13 +100,35 @@ export async function secondRead(llm: LlmProvider, model: string, layout: Layout
       if (u) parsed = normaliseValue(c.type, `${raw} ${u.unit}`, { dateOrder: 'DMY' });
     }
     if (!parsed.ok || JSON.stringify(parsed.value) !== JSON.stringify(c.norm)) {
+      if (opts.replaceOnDisagree && parsed.ok) {
+        // Model routing (D-54): the stronger model's reading is verbatim in the blocks it cites and parses, so it replaces the first read's value, but only as something a person confirms (below auto-apply),
+        // with the first read's value kept in the reasons so the reviewer sees both.
+        accepted++;
+        return { ...c, raw, norm: parsed.value, confidence: Math.min(c.confidence > 0 ? c.confidence : UNREAD_CAP, UNREAD_CAP), page: cited[0]!.page, bbox: unionBoxes(cited.map((b) => b.bbox)), blockIds: s.block_ids,
+          reasons: [...c.reasons, `first read said "${c.raw}"; ${r.meta.model} read "${raw}" instead, so a person confirms it`], readModel: r.meta.model, escalatedBecause: because.get(c.path) ?? [] };
+      }
       return { ...c, reasons: [...c.reasons, `second read disagrees: "${raw}"`] };
     }
     accepted++;
     return { ...c, confidence: Math.max(c.confidence, SECOND_READ_CONFIDENCE), reasons: [...c.reasons, `second read agrees (${r.meta.model})`], readModel: r.meta.model, escalatedBecause: because.get(c.path) ?? [] };
   });
+  // A field the first read left EMPTY has nothing to agree with. A value the stronger model reads is kept only when it is verbatim in the blocks it cites and parses, and it is held for a
+  // person (never above UNREAD_CAP, below auto-apply): a single reading is not an agreement.
+  for (const [path, why] of absent) {
+    const s = r.output.fields.find((f) => f.path === path);
+    const def = catalogue[path] as { type?: FieldType } | undefined;
+    if (!s || !s.value.trim() || !def?.type) continue;
+    const raw = collapseWhitespace(s.value);
+    const cited = s.block_ids.map((id) => blocks.get(id)).filter((b): b is LayoutBlock => !!b);
+    if (!cited.length || cited.length !== s.block_ids.length || !squash(cited.map((b) => b.text).join(' ')).includes(squash(raw))) continue;
+    const parsed = normaliseValue(def.type, raw, { dateOrder: 'DMY' });
+    if (!parsed.ok) continue;
+    accepted++;
+    out.push({ path, type: def.type, raw, norm: parsed.value, confidence: UNREAD_CAP, reasons: [`not found by the first read; read by ${r.meta.model} only, so a person confirms it`], page: cited[0]!.page, bbox: unionBoxes(cited.map((b) => b.bbox)),
+      blockIds: s.block_ids, critical: true, readModel: r.meta.model, escalatedBecause: why });
+  }
   return {
-    candidates: out, asked: held.length, accepted,
+    candidates: out, asked: held.length + absent.size, accepted,
     usage: { inputTokens: r.meta.inputTokens ?? 0, outputTokens: r.meta.outputTokens ?? 0, model: r.meta.model },
   };
 }

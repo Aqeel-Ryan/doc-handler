@@ -6,6 +6,7 @@ export * from './departments.ts';
 export * from './company-departments.ts';
 export * from './company-lifecycle.ts';
 export * from './operator.ts';
+export * from './llm-cost.ts';
 export * from './coordinators.ts';
 export * from './totp.ts';
 export * from './mfa.ts';

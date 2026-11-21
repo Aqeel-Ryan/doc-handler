@@ -1,0 +1,26 @@
+{
+  "corpus": "synthetic",
+  "hits": {
+    "haiku-only": {
+      "classify": 0,
+      "structure-digital": 96,
+      "structure-scan": 218,
+      "supplier-invoice-scan": 133,
+      "vision-read": 0
+    },
+    "sonnet-only": {
+      "classify": 0,
+      "structure-digital": 96,
+      "structure-scan": 219,
+      "supplier-invoice-scan": 138,
+      "vision-read": 0
+    },
+    "routed": {
+      "classify": 0,
+      "structure-digital": 96,
+      "structure-scan": 218,
+      "supplier-invoice-scan": 134,
+      "vision-read": 0
+    }
+  }
+}

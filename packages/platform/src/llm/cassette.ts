@@ -26,6 +26,20 @@ export type LlmMode = 'live' | 'record' | 'cassette' | 'fill';
 
 export class CassetteMissing extends Error {}
 
+/** What the eval harness sees of every call, replayed or live: the label, the model that answered, its tokens and how long the live call took (kept in the cassette file, so a replay reports the recorded latency). */
+export interface CallObservation { label: string; model: string | null; inputTokens: number; outputTokens: number; latencyMs: number | null; replayed: boolean }
+export const callObserver: { fn: ((o: CallObservation) => void) | null } = { fn: null };
+const observe = (label: string, response: unknown, latencyMs: number | null, replayed: boolean) => {
+  if (!callObserver.fn) return;
+  const m = (response as { meta?: { inputTokens?: number; outputTokens?: number; model?: string } } | undefined)?.meta;
+  callObserver.fn({ label, model: m?.model ?? null, inputTokens: m?.inputTokens ?? 0, outputTokens: m?.outputTokens ?? 0, latencyMs, replayed });
+};
+const replay = (file: string, label: string) => {
+  const j = JSON.parse(fs.readFileSync(file, 'utf8')) as { response: unknown; latencyMs?: number };
+  observe(label, j.response, j.latencyMs ?? null, true);
+  return j.response;
+};
+
 /** The model each operation runs on; part of every cassette key. */
 export interface CassetteModels {
   extract: string;
@@ -94,21 +108,24 @@ export class CassetteLlmProvider implements LlmProvider {
 
   private async through<T>(key: string, label: string, call: () => Promise<T>): Promise<T> {
     const file = path.join(this.dir, `${key}.json`);
-    if (this.mode === 'fill' && fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf8')).response as T;
+    if (this.mode === 'fill' && fs.existsSync(file)) return replay(file, label) as T;
     if (this.mode === 'cassette') {
       if (!fs.existsSync(file)) {
         throw new CassetteMissing(`no recorded LLM response for ${label} (${key}); run "pnpm llm:record" with ANTHROPIC_API_KEY set`);
       }
-      return JSON.parse(fs.readFileSync(file, 'utf8')).response as T;
+      return replay(file, label) as T;
     }
+    const t0 = performance.now();
     const response = await tracked(label, call);   // the task name every usage record carries
+    const latencyMs = Math.round(performance.now() - t0);
+    observe(label, response, latencyMs, false);
     // MARSA_USAGE_LOG=<file>: one line per paid call (what it was, the model's own token counts), so a recording run can be checked against the Anthropic console.
     if (process.env.MARSA_USAGE_LOG && (this.mode === 'record' || this.mode === 'fill')) {
       const m = (response as { meta?: { inputTokens?: number; outputTokens?: number; model?: string } }).meta;
       fs.appendFileSync(process.env.MARSA_USAGE_LOG, `${JSON.stringify({ label, model: m?.model ?? null, in: m?.inputTokens ?? 0, out: m?.outputTokens ?? 0, status: (response as { status?: string }).status ?? null })}\n`);
     }
     if ((this.mode === 'record' || this.mode === 'fill') && (response as { status?: string }).status === 'ok') {
-      fs.writeFileSync(file, JSON.stringify({ label, recordedAt: new Date().toISOString(), response }, null, 2) + '\n');
+      fs.writeFileSync(file, JSON.stringify({ label, recordedAt: new Date().toISOString(), latencyMs, response }, null, 2) + '\n');
     }
     return response;
   }

@@ -6,11 +6,14 @@
  *
  * Triggers recognised here: low_confidence (the model hedged, or OCR confidence was low on the cited text), ocr_vision_conflict (the vision
  * cross-check disagreed or could not read it), noisy_scan (the page measured above NOISY_ABOVE; only for a field not already auto-applied) and
- * failed_check is reserved for value checks that run on candidates (none do today: container check digits and weights run later, as verifiers, on stored rows).
+ * failed_check: a completeness check on a scan: a critical single-value field of this type of document came back EMPTY (absent from the first read), so there is
+ * no candidate to doubt; it is asked of the stronger model by name. (Container check digits and weights run later, as verifiers on stored rows, and are not triggers.)
  * arabic_handwriting: NOT DETECTED today (no classifier for it); the trigger exists in the table and takes effect when a caller passes it.
  */
 import { escalationModel, type Task, type Trigger } from '@marsa/platform';
 import type { LayoutDoc } from '@marsa/kernel';
+import { FIELD_CATALOGUE, type DocType, type FieldDef } from '@marsa/kernel';
+import { dualReadPaths } from './dual-read.ts';
 import { AUTO_APPLY_THRESHOLD, type FieldCandidate } from './postprocess.ts';
 
 export const taskFor = (docType: string, layout: LayoutDoc): Task =>
@@ -18,7 +21,8 @@ export const taskFor = (docType: string, layout: LayoutDoc): Task =>
 
 /** The triggers that apply to ONE candidate. Empty: leave it alone. */
 export function triggersOf(c: FieldCandidate, layout: LayoutDoc, extra: readonly Trigger[] = []): Trigger[] {
-  if (!c.critical || c.norm === null || c.confidence >= AUTO_APPLY_THRESHOLD && !c.reasons.some((r) => /^dual read disagrees/.test(r))) return [];
+  // Any field with a hedged or low-confidence reading, critical or not (a reference or a line description misread is as wrong as a weight): a certain, clean one is left alone.
+  if (c.norm === null || (c.confidence >= AUTO_APPLY_THRESHOLD && !c.reasons.some((r) => /^dual read disagrees/.test(r)))) return [];
   const t = new Set<Trigger>(extra);
   for (const r of c.reasons) {
     if (/^model: |^unit from |^OCR confidence /.test(r)) t.add('low_confidence');
@@ -28,12 +32,20 @@ export function triggersOf(c: FieldCandidate, layout: LayoutDoc, extra: readonly
   return [...t];
 }
 
-export interface EscalationPlan { model: string; paths: Map<string, Trigger[]> }
+/** Critical single-value fields of this document type that the first read left empty. Only a scan is checked: a text-layer document that lacks a field simply does not print it. */
+export function absentCritical(docType: string, layout: LayoutDoc, candidates: FieldCandidate[]): string[] {
+  if (layout.source !== 'ocr') return [];
+  const have = new Set(candidates.filter((c) => c.raw.trim()).map((c) => c.path));
+  return dualReadPaths(docType as DocType).filter((p) => (FIELD_CATALOGUE as Record<string, FieldDef>)[p]?.kind === 'scalar' && !have.has(p));
+}
+
+export interface EscalationPlan { model: string; paths: Map<string, Trigger[]>; absent: Map<string, Trigger[]> }
 
 /** The model and the fields to ask it about, or null when nothing applies (no route, no trigger, no affected field). */
 export function planEscalation(docType: string, layout: LayoutDoc, candidates: FieldCandidate[], env: NodeJS.ProcessEnv = process.env, extra: readonly Trigger[] = []): EscalationPlan | null {
   const task = taskFor(docType, layout);
   const paths = new Map<string, Trigger[]>();
+  const absent = new Map<string, Trigger[]>();
   let model: string | null = null;
   for (const c of candidates) {
     const e = escalationModel(task, triggersOf(c, layout, extra), env);
@@ -41,5 +53,7 @@ export function planEscalation(docType: string, layout: LayoutDoc, candidates: F
     model = e.model;
     paths.set(c.path, e.because);
   }
-  return model && paths.size ? { model, paths } : null;
+  const miss = escalationModel(task, ['failed_check'], env);
+  if (miss) for (const p of absentCritical(docType, layout, candidates)) { model = miss.model; absent.set(p, miss.because); }
+  return model && (paths.size || absent.size) ? { model, paths, absent } : null;
 }

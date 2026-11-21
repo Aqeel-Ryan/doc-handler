@@ -1,0 +1,124 @@
+{
+  "label": "generate second_read",
+  "recordedAt": "2026-11-21T16:09:18.884Z",
+  "latencyMs": 3621,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "parties.supplier_name",
+          "value": "SAMPLE PORT TERMINAL SERVICES WLL",
+          "block_ids": [
+            "b6"
+          ]
+        },
+        {
+          "path": "dates.issue_date",
+          "value": "16-Sep-2026",
+          "block_ids": [
+            "b4"
+          ]
+        },
+        {
+          "path": "invoice.lines[0].line_no",
+          "value": "",
+          "block_ids": []
+        },
+        {
+          "path": "invoice.lines[0].description",
+          "value": "Terminal handling charge 4OHC",
+          "block_ids": [
+            "b23"
+          ]
+        },
+        {
+          "path": "invoice.lines[0].quantity",
+          "value": "2",
+          "block_ids": [
+            "b21"
+          ]
+        },
+        {
+          "path": "invoice.lines[0].amount",
+          "value": "1,820.00",
+          "block_ids": [
+            "b22"
+          ]
+        },
+        {
+          "path": "invoice.lines[1].line_no",
+          "value": "",
+          "block_ids": []
+        },
+        {
+          "path": "invoice.lines[1].description",
+          "value": "Storage 3 days",
+          "block_ids": [
+            "b26"
+          ]
+        },
+        {
+          "path": "invoice.lines[1].quantity",
+          "value": "3",
+          "block_ids": [
+            "b24"
+          ]
+        },
+        {
+          "path": "invoice.lines[1].amount",
+          "value": "600.00",
+          "block_ids": [
+            "b25"
+          ]
+        },
+        {
+          "path": "invoice.lines[2].line_no",
+          "value": "",
+          "block_ids": []
+        },
+        {
+          "path": "invoice.lines[2].description",
+          "value": "Customs duty paid on behalf of consignee",
+          "block_ids": [
+            "b29"
+          ]
+        },
+        {
+          "path": "invoice.lines[2].quantity",
+          "value": "1",
+          "block_ids": [
+            "b27"
+          ]
+        },
+        {
+          "path": "invoice.lines[2].amount",
+          "value": "1,250.00",
+          "block_ids": [
+            "b28"
+          ]
+        },
+        {
+          "path": "invoice.supplier_kind",
+          "value": "",
+          "block_ids": []
+        },
+        {
+          "path": "refs.job_reference",
+          "value": "J-26-00777",
+          "block_ids": [
+            "b10"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "second-read-2026-11-10.1",
+      "repairAttempted": false,
+      "inputTokens": 1381,
+      "outputTokens": 589
+    }
+  }
+}

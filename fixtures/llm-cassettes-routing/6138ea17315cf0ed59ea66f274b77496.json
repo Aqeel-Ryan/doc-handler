@@ -1,0 +1,48 @@
+{
+  "label": "generate second_read",
+  "recordedAt": "2026-11-21T16:06:30.438Z",
+  "latencyMs": 2667,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "parties.shipper_name",
+          "value": "NOVA GEAR TRADING CO LTD",
+          "block_ids": [
+            "b6"
+          ]
+        },
+        {
+          "path": "parties.consignee_name",
+          "value": "QATAR SAMPLE IMPORTS WLL",
+          "block_ids": [
+            "b8"
+          ]
+        },
+        {
+          "path": "cargo.gross_weight_kg",
+          "value": "600 KGS",
+          "block_ids": [
+            "b20"
+          ]
+        },
+        {
+          "path": "cargo.package_count",
+          "value": "50",
+          "block_ids": [
+            "b18"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "second-read-2026-11-10.1",
+      "repairAttempted": false,
+      "inputTokens": 1156,
+      "outputTokens": 171
+    }
+  }
+}

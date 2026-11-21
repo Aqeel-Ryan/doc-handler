@@ -1,0 +1,91 @@
+{
+  "label": "generate second_read",
+  "recordedAt": "2026-11-21T16:08:00.141Z",
+  "latencyMs": 2803,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "parties.shipper_name",
+          "value": "NOVAGEAR TRADING CO LTD",
+          "block_ids": [
+            "b7"
+          ]
+        },
+        {
+          "path": "parties.consignee_name",
+          "value": "QATAR SAMPLEIMPORTS WLL",
+          "block_ids": [
+            "b9"
+          ]
+        },
+        {
+          "path": "routing.airport_departure",
+          "value": "ICN",
+          "block_ids": [
+            "b13"
+          ]
+        },
+        {
+          "path": "parties.carrier_name",
+          "value": "SAMPLE-AIRUINES CARGO",
+          "block_ids": [
+            "b11"
+          ]
+        },
+        {
+          "path": "routing.flights[0].sequence",
+          "value": "",
+          "block_ids": []
+        },
+        {
+          "path": "routing.flights[0].flight_no",
+          "value": "QR8123",
+          "block_ids": [
+            "b17"
+          ]
+        },
+        {
+          "path": "routing.flights[0].from_airport",
+          "value": "",
+          "block_ids": []
+        },
+        {
+          "path": "routing.flights[0].to_airport",
+          "value": "",
+          "block_ids": []
+        },
+        {
+          "path": "cargo.handling_codes[0].code",
+          "value": "GEN",
+          "block_ids": [
+            "b25"
+          ]
+        },
+        {
+          "path": "cargo.handling_codes[1].code",
+          "value": "HEA",
+          "block_ids": [
+            "b25"
+          ]
+        },
+        {
+          "path": "cargo.package_count",
+          "value": "50",
+          "block_ids": [
+            "b19"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "second-read-2026-11-10.1",
+      "repairAttempted": false,
+      "inputTokens": 1287,
+      "outputTokens": 411
+    }
+  }
+}

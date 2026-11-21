@@ -1,0 +1,248 @@
+{
+  "label": "structure supplier_invoice",
+  "recordedAt": "2026-11-21T15:52:50.969Z",
+  "latencyMs": 10379,
+  "response": {
+    "status": "ok",
+    "output": {
+      "parties.supplier_name": {
+        "value": "SAMPLE PORT TERMINAL SERVICES WLL",
+        "block_ids": [
+          "b6"
+        ],
+        "confidence": "likely"
+      },
+      "refs.document_no": {
+        "value": "SPT-26-8891",
+        "block_ids": [
+          "b2"
+        ],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": "16-Sep-2026",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "likely"
+      },
+      "charges.currency": {
+        "value": "QAR",
+        "block_ids": [
+          "b16",
+          "b31"
+        ],
+        "confidence": "certain"
+      },
+      "charges.total_amount": {
+        "value": "3,670.00",
+        "block_ids": [
+          "b30"
+        ],
+        "confidence": "certain"
+      },
+      "invoice.lines": [
+        {
+          "line_no": {
+            "value": "1",
+            "block_ids": [],
+            "confidence": "likely"
+          },
+          "description": {
+            "value": "Terminal handling charge 4OHC",
+            "block_ids": [
+              "b23"
+            ],
+            "confidence": "likely"
+          },
+          "quantity": {
+            "value": "2",
+            "block_ids": [
+              "b21"
+            ],
+            "confidence": "likely"
+          },
+          "unit_price": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "likely"
+          },
+          "amount": {
+            "value": "1,820.00",
+            "block_ids": [
+              "b22"
+            ],
+            "confidence": "likely"
+          },
+          "tax_amount": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        },
+        {
+          "line_no": {
+            "value": "2",
+            "block_ids": [],
+            "confidence": "likely"
+          },
+          "description": {
+            "value": "Storage 3 days",
+            "block_ids": [
+              "b26"
+            ],
+            "confidence": "likely"
+          },
+          "quantity": {
+            "value": "3",
+            "block_ids": [
+              "b24"
+            ],
+            "confidence": "likely"
+          },
+          "unit_price": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "likely"
+          },
+          "amount": {
+            "value": "600.00",
+            "block_ids": [
+              "b25"
+            ],
+            "confidence": "likely"
+          },
+          "tax_amount": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        },
+        {
+          "line_no": {
+            "value": "3",
+            "block_ids": [],
+            "confidence": "likely"
+          },
+          "description": {
+            "value": "Customs duty paid on behalf of consignee",
+            "block_ids": [
+              "b29"
+            ],
+            "confidence": "likely"
+          },
+          "quantity": {
+            "value": "1",
+            "block_ids": [
+              "b27"
+            ],
+            "confidence": "likely"
+          },
+          "unit_price": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "likely"
+          },
+          "amount": {
+            "value": "1,250.00",
+            "block_ids": [
+              "b28"
+            ],
+            "confidence": "likely"
+          },
+          "tax_amount": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "invoice.supplier_kind": {
+        "value": "terminal",
+        "block_ids": [
+          "b1",
+          "b6"
+        ],
+        "confidence": "likely"
+      },
+      "refs.job_reference": {
+        "value": "SWB-SYN-3001",
+        "block_ids": [
+          "b12"
+        ],
+        "confidence": "likely"
+      },
+      "refs.bl_no": {
+        "value": "MSKU1234565",
+        "block_ids": [
+          "b14"
+        ],
+        "confidence": "certain"
+      },
+      "refs.booking_no": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.containers": [],
+      "dates.due_date": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "invoice.tax_total": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "finance.iban": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.vessel": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.voyage": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "other_details": [
+        {
+          "label": "Issued by",
+          "value": "DEMO FORWARDER W.L.L",
+          "block_ids": [
+            "b7",
+            "b8"
+          ]
+        },
+        {
+          "label": "Bill to",
+          "value": "J-26-00777",
+          "block_ids": [
+            "b9",
+            "b10"
+          ]
+        },
+        {
+          "label": "Disclaimer",
+          "value": "Made-up document for software testing Not a real shipment",
+          "block_ids": [
+            "b32"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 6414,
+      "outputTokens": 2724
+    }
+  }
+}

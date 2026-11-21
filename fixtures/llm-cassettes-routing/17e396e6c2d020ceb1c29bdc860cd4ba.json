@@ -1,0 +1,103 @@
+{
+  "label": "generate second_read",
+  "recordedAt": "2026-11-21T16:09:05.163Z",
+  "latencyMs": 4606,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "parties.supplier_name",
+          "value": "GULF STAR SHIPPING LINE LLC",
+          "block_ids": [
+            "b6"
+          ]
+        },
+        {
+          "path": "invoice.lines[0].line_no",
+          "value": "",
+          "block_ids": []
+        },
+        {
+          "path": "invoice.lines[0].quantity",
+          "value": "2",
+          "block_ids": [
+            "b21"
+          ]
+        },
+        {
+          "path": "invoice.lines[0].amount",
+          "value": "3,600.00",
+          "block_ids": [
+            "b22"
+          ]
+        },
+        {
+          "path": "invoice.lines[1].line_no",
+          "value": "",
+          "block_ids": []
+        },
+        {
+          "path": "invoice.lines[1].quantity",
+          "value": "2",
+          "block_ids": [
+            "b24"
+          ]
+        },
+        {
+          "path": "invoice.lines[1].amount",
+          "value": "420.00",
+          "block_ids": [
+            "b25"
+          ]
+        },
+        {
+          "path": "invoice.lines[2].line_no",
+          "value": "",
+          "block_ids": []
+        },
+        {
+          "path": "invoice.lines[2].quantity",
+          "value": "1",
+          "block_ids": [
+            "b27"
+          ]
+        },
+        {
+          "path": "invoice.lines[2].amount",
+          "value": "60.00",
+          "block_ids": [
+            "b28"
+          ]
+        },
+        {
+          "path": "invoice.supplier_kind",
+          "value": "",
+          "block_ids": []
+        },
+        {
+          "path": "routing.vessel",
+          "value": "MSC AURORA",
+          "block_ids": [
+            "b14"
+          ]
+        },
+        {
+          "path": "routing.voyage",
+          "value": "FA441W",
+          "block_ids": [
+            "b14"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "second-read-2026-11-10.1",
+      "repairAttempted": false,
+      "inputTokens": 1312,
+      "outputTokens": 449
+    }
+  }
+}

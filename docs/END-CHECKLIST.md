@@ -192,7 +192,9 @@ Native mode, the file export and the generic REST push need nothing from you. Fo
 1. **Apply migration 0092** (adds `extracted_field.read_model`, `escalated_because`, `llm_usage.batch`; additive): `pnpm db:migrate` on every database you care about.
 2. **Check the price defaults against Anthropic's pricing page** (they were given to me in the brief, not read by me): Haiku 5.5 0.10/0.50 up to 100k prompt tokens, 0.50/2.50 above; Sonnet 5.5 2/10; Batch 50% off. Change them per environment with `LLM_PRICES` and `LLM_BATCH_DISCOUNT`, no code change.
 3. **Calibrate the triggers on real scans.** Every threshold and trigger rule (what counts as a low-confidence field, `NOISY_ABOVE` as an escalation signal) is **uncalibrated: synthetic**. After the real scans of F are measured, run `pnpm eval:routing` (see [[docs/EVAL_REPORT]]) on them and set `LLM_ROUTING` to what the numbers support.
-4. **Live Sonnet escalation needs `LLM_MODE=live` and an `ANTHROPIC_API_KEY`**, and real scans only after the data-residency decision (D-08).
+4. **Set the cost ceiling** `LLM_COST_CEILING_PER_REQUEST` (in the price currency) on the worker and API, and decide where its alert should go: today it is a log line (`[llm-cost]`) and an operator-audit row, nothing pushes to you.
+5. **Batch API:** nothing to set (`LLM_BATCH=on` on an eval run). Run `LLM_BATCH=on LLM_MODE=record pnpm sorter:eval` once with a key to see it work end to end; until then the batch path has only been tested against a fake.
+6. **Live Sonnet escalation needs `LLM_MODE=live` and an `ANTHROPIC_API_KEY`**, and real scans only after the data-residency decision (D-08).
 
 ## G. Exchange Online (a customer's Microsoft 365 administrator)
 

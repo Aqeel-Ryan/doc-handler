@@ -1,4 +1,5 @@
 import { tracked } from './usage.ts';
+import { runBatch } from './batch.ts';
 import Anthropic from '@anthropic-ai/sdk';
 import { primaryModel } from './routing.ts';
 import { anthropicClient, hasCredentials } from './vertex.ts';
@@ -15,6 +16,8 @@ export interface JsonTask { name: string; instructions: string; schema: Record<s
 export interface JsonReaderPort {
   readonly id: string;
   readJson(task: JsonTask): Promise<unknown | null>;
+  /** The same reads through the Batch API (half price, up to a day): for work nobody is waiting on. One answer or null per task, in order. */
+  readMany?(tasks: JsonTask[]): Promise<Array<unknown | null>>;
   /** How many calls FAILED (an API error, not a refusal or an answer). A failed call is not the model's opinion: callers must not treat it as one. */
   failures?: number;
   usage?: { calls: number; input_tokens: number; output_tokens: number };
@@ -28,9 +31,20 @@ export class ClaudeJsonReader implements JsonReaderPort {
   private lastLogged = '';
   private readonly client: Anthropic;
 
-  constructor(private readonly opts: { model: string; client?: Anthropic }) {
+  constructor(private readonly opts: { model: string; client?: Anthropic; batchPollMs?: number }) {
     this.id = `anthropic:${opts.model}`;
     this.client = opts.client ?? anthropicClient();
+  }
+
+  /** Batch API: half price, answers within a day. Bad or refused answers are null, like readJson. */
+  async readMany(tasks: JsonTask[]): Promise<Array<unknown | null>> {
+    const res = await runBatch(tasks.map((t, i) => ({ id: `t${i}`, task: t.name, model: this.opts.model, system: t.instructions, user: t.text, schema: t.schema, maxTokens: t.maxTokens })), { client: this.client, pollMs: this.opts.batchPollMs });
+    return tasks.map((_, i) => {
+      const o = res.get(`t${i}`);
+      this.usage.calls += o?.status === 'succeeded' ? 1 : 0; this.usage.input_tokens += o?.inputTokens ?? 0; this.usage.output_tokens += o?.outputTokens ?? 0;
+      if (!o || o.status !== 'succeeded') { this.failures++; return null; }
+      try { return o.text === null ? null : JSON.parse(o.text.trim().replace(/^```(?:json)?\s*|\s*```$/g, '')); } catch { this.failures++; return null; }
+    });
   }
 
   async readJson(task: JsonTask): Promise<unknown | null> {

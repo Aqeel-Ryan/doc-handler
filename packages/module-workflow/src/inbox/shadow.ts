@@ -11,14 +11,17 @@ export type MailSorter = (m: MailFacts) => Promise<AiSort | null>;
 
 const SCHEMA = { type: 'object', additionalProperties: false, required: ['intent', 'priority'], properties: { intent: { type: 'string', enum: [...INTENTS] }, priority: { type: 'string', enum: [...PRIORITIES] } } };
 
-/** A sorter backed by the same JSON reader the Sales flow uses. A bad or missing answer is null (nothing is logged for it). */
-export function readerSorter(reader: JsonReader): MailSorter {
-  return async (m) => {
-    const out = (await reader.readJson({
+/** The task the sorter asks a model (one mail), exposed so a batch run can prepare many. */
+export const sorterTask = (m: Parameters<MailSorter>[0]): Parameters<JsonReader['readJson']>[0] => ({
       name: 'sort_mail',
       instructions: `Sort this email received by a freight forwarder into exactly one intent: ${INTENTS.join(', ')}. pre_alert = a pre-alert about incoming cargo; booking_request; rate_request = asks for a price; status_enquiry = asks where a shipment is; bl_instruction = instructions for a bill of lading; booking_confirmation; complaint; document_delivery = sends documents; internal = from a colleague; not_shipment = anything else. Priority: urgent only if it needs action today or is a complaint, low for automatic or internal mail, else normal. Answer with JSON only.`,
       schema: SCHEMA, text: `Subject: ${m.subject}\nFrom: ${m.from ?? ''}\nAttachments: ${(m.attachmentNames ?? []).join(', ')}\n\n${m.body.slice(0, 2500)}`,
-    }).catch(() => null)) as { intent?: string; priority?: string } | null;
+});
+
+/** A sorter backed by the same JSON reader the Sales flow uses. A bad or missing answer is null (nothing is logged for it). */
+export function readerSorter(reader: JsonReader): MailSorter {
+  return async (m) => {
+    const out = (await reader.readJson(sorterTask(m)).catch(() => null)) as { intent?: string; priority?: string } | null;
     if (!out || !(INTENTS as readonly string[]).includes(out.intent ?? '') || !(PRIORITIES as readonly string[]).includes(out.priority ?? '')) return null;
     return { intent: out.intent as Intent, priority: out.priority as Priority, model: reader.id };
   };

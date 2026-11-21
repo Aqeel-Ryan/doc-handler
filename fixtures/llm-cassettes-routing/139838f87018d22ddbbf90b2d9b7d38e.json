@@ -1,0 +1,22 @@
+{
+  "label": "vision dg_declaration",
+  "recordedAt": "2026-11-21T15:49:05.952Z",
+  "latencyMs": 2698,
+  "response": {
+    "status": "ok",
+    "output": {
+      "parties.shipper_name": "NOVA GEAR TRADING CO LTD",
+      "cargo.package_count": "50 CARTONS",
+      "cargo.gross_weight_kg": "600 KGS",
+      "cargo.containers": []
+    },
+    "meta": {
+      "provider": "anthropic-vision",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "vision-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 3099,
+      "outputTokens": 81
+    }
+  }
+}

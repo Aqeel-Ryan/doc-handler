@@ -1,0 +1,41 @@
+{
+  "label": "generate second_read",
+  "recordedAt": "2026-11-21T16:08:40.894Z",
+  "latencyMs": 2469,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "dates.issue_date",
+          "value": "10-Sep-2026",
+          "block_ids": [
+            "b4"
+          ]
+        },
+        {
+          "path": "commercial.country_of_origin",
+          "value": "REPUBLIC OF KOREA",
+          "block_ids": [
+            "b10"
+          ]
+        },
+        {
+          "path": "cert.issuing_authority",
+          "value": "SAMPLE VETERINARY SERVICE",
+          "block_ids": [
+            "b14"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "second-read-2026-11-10.1",
+      "repairAttempted": false,
+      "inputTokens": 989,
+      "outputTokens": 137
+    }
+  }
+}

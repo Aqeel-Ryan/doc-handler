@@ -7,7 +7,7 @@ import fs from 'node:fs';
  * The tenant and the task come from the context (runWithUsage / tracked). Cost comes from DEFAULT_PRICES (Anthropic's page, 19-21 Nov 2026) or the LLM_PRICES override; a model with no price has cost null, never invented.
  * apps/api/test/llm-usage.unit.test.ts fails if any code outside this folder reaches the SDK.
  */
-export interface UsageEntry { at: Date; tenantId: string | null; task: string; model: string; inputTokens: number; outputTokens: number; cost: number | null; currency: string | null; status: number }
+export interface UsageEntry { at: Date; tenantId: string | null; task: string; model: string; inputTokens: number; outputTokens: number; cost: number | null; currency: string | null; status: number; /** The call went through the Batch API (priced at the batch discount). */ batch?: boolean }
 export type UsageSink = (e: UsageEntry) => void | Promise<void>;
 export class UsageSinkMissing extends Error { constructor() { super('A model call was refused: no usage sink is installed, so it could not be recorded (install one with setUsageSink).'); } }
 
@@ -52,8 +52,15 @@ export function costOf(model: string, input: number, output: number, env: NodeJS
   return { cost: Math.round(((input * pin + output * pout) / 1_000_000) * k * 1e6) / 1e6, currency: p.currency ?? null };
 }
 
+/** Records a call the fetch wrapper cannot see (the Batch API returns its usage in the results file). Refused, like a call, when no sink is installed. */
+export async function recordUsage(e: Omit<UsageEntry, 'at' | 'cost' | 'currency'> & { at?: Date }, env: NodeJS.ProcessEnv = process.env): Promise<void> {
+  if (!sink) throw new UsageSinkMissing();
+  const { cost, currency } = costOf(e.model, e.inputTokens, e.outputTokens, env, { batch: e.batch });
+  await sink({ ...e, at: e.at ?? new Date(), cost, currency });
+}
+
 /** The default sink for a run with no database (evals, scripts): a line in MARSA_USAGE_LOG, else nothing is kept but the call is still allowed. */
-export const fileSink: UsageSink = (e) => { if (process.env.MARSA_USAGE_LOG) fs.appendFileSync(process.env.MARSA_USAGE_LOG, `${JSON.stringify({ label: e.task, model: e.model, in: e.inputTokens, out: e.outputTokens, tenant: e.tenantId, cost: e.cost, status: 'ok' })}\n`); };
+export const fileSink: UsageSink = (e) => { if (process.env.MARSA_USAGE_LOG) fs.appendFileSync(process.env.MARSA_USAGE_LOG, `${JSON.stringify({ label: e.task, model: e.model, in: e.inputTokens, out: e.outputTokens, tenant: e.tenantId, cost: e.cost, batch: e.batch ?? false, status: 'ok' })}\n`); };
 
 const isModelCall = (url: string) => /\/v1\/messages(\?|$)|:rawPredict|:streamRawPredict|\/messages(\?|$)/.test(url);
 

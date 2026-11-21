@@ -7,6 +7,24 @@ tags: [marsa/plan]
 ---
 # Progress
 
+> **Where I am (21 Nov 2026, end of session):** Part A (model routing) of the resume brief is built and committed; **Parts B (air and road quotes) and C (Phase 10 hardening) are not started**. Restart me for them. Details below.
+
+## Part A: model routing (21 Nov 2026; migration 0092; D-54)
+
+[[docs/guides/model-routing]]. Tags: verified = run and passed here; estimated = computed, not read from a console; unverified = not run.
+
+1. **Routing table** (verified by unit tests): task, primary, escalation, triggers for 13 tasks (your 12 plus the existing partner-quote on Sonnet). Haiku 5.5 primary everywhere except HS suggestion and declaration draft (Sonnet 5.5). Sonnet escalation for structure (scan), vision, supplier invoice (scan), hard forwarded threads, ambiguous line match. **Opus is refused** unless `LLM_ALLOW_OPUS=1`; the Sonnet-to-Opus server-side refusal fallback in `claude.ts` is removed. **HS suggestion, declaration draft and invoice-line match have no model call site yet** (configured only).
+2. **Per-field escalation** (verified on synthetic): triggers low confidence, OCR-vision conflict, noisy page (`LayoutDoc.noisyPages`), and a completeness check (a critical field a scan's first read left empty). `failed_check` on stored values and `arabic_handwriting` are **not detected** (no classifier). The model is logged per field (`extracted_field.read_model`, `escalated_because`). Escalation can now replace a disagreeing first read, always held for a person (changes D-43, recorded in D-54).
+3. **Prices** (built in, overridable, verified by tests; **unverified against the pricing page**: they are the numbers in your brief): Haiku 0.10/0.50 up to 100k prompt tokens and 0.50/2.50 above, Sonnet 2/10, batch half price. `LLM_PRICES`, `LLM_BATCH_DISCOUNT`, `.env.example`.
+4. **Eval** ([[docs/EVAL_REPORT]], routing section; gate `routing.golden.test.ts`): 50 synthetic documents in Haiku-only, Sonnet-only and routed modes, accuracy, tokens, cost and latency per task. **Result, not good news:** supplier-invoice scans 133/152 Haiku, 138/152 Sonnet, **134/152 routed**; the 18/190 target is **not met** (routing recovers 1 of 19; the rest are OCR text errors on low-resolution scans and a wrong value Haiku was certain about). Digital documents and classification: 100% in every mode. Routing costs about 2x Haiku on scans, Sonnet alone about 17x (estimated). Recorded Sonnet paths: **489 live calls on synthetic data, Haiku 793,954 in / 179,712 out, Sonnet 965,520 in / 141,932 out, about $3.52 estimated** ([[docs/records/RECORDING-USAGE]]; check the console). Thresholds are marked uncalibrated: synthetic; calibration is END-CHECKLIST F14. **Not done:** a Sonnet or routed run for mail sort, status mail, Alex and Build with Alex.
+5. **Batch API** (verified against a fake client only; **unverified live**): `runBatch`, `readMany`, recorded with `batch = true` at half price, refused without a usage sink; wired into the sorter eval (`LLM_BATCH=on`). Other eval scripts, backfills and scheduled reports are not switched over (reports make no model calls today).
+6. **Ops dashboard** (verified: DB test, typecheck): operator console **Model cost** per company, task and model, cost per request, ceiling `LLM_COST_CEILING_PER_REQUEST`, hourly worker check writing a platform-audit row and a log line. The alert reaches no person: END-CHECKLIST F14. No browser test of the new page yet.
+
+**Next, in order:** (a) vision escalation: page image to Sonnet for the fields a trigger names, and a same-value-in-two-fields check, to actually move the 18/190; (b) Sonnet/routed runs for the four JSON-reader tasks (use `LLM_BATCH=on`); (c) Part B air and road quotes; (d) Part C Phase 10 hardening.
+
+**Brief gap:** `docs/reference/LOGENTIC-PARITY-BRIEF.md` is not in the repository (nor anywhere on this machine); I worked from your pasted summary and this file. If it exists elsewhere, put it back before Parts B and C, which cite its §3 and §10.
+
+
 > **Phase 1 is DONE (19 Nov 2026).** 1,904 unit + database tests pass, 0 fail; eslint 0 errors; typecheck, module boundaries and the web build are clean; accuracy gate armed (120/120 on 10 synthetic shipments, 12/12 on the scanned one). Next: Phase 2.
 
 Phase plan and audit: [[docs/records/ARCHITECTURE-AUDIT]]. Updated at the end of each step.

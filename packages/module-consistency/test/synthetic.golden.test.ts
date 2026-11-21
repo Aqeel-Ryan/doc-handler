@@ -66,7 +66,9 @@ describe('extraction accuracy on the synthetic corpus', () => {
     if (process.env.UPDATE_GOLDEN_BASELINE === '1') {
       fs.mkdirSync(path.dirname(BASELINE), { recursive: true });
       fs.writeFileSync(BASELINE, `${JSON.stringify(now, null, 2)}\n`);
-      fs.writeFileSync(REPORT, report(now));
+      // keep the routing section (written by routing.golden.test.ts) when this report is rewritten
+      const keep = fs.existsSync(REPORT) ? /<!-- routing-eval:start -->[\s\S]*?<!-- routing-eval:end -->/.exec(fs.readFileSync(REPORT, 'utf8'))?.[0] : undefined;
+      fs.writeFileSync(REPORT, keep ? `${report(now).trimEnd()}\n\n${keep}\n` : report(now));
       return;
     }
     if (!fs.existsSync(BASELINE)) throw new Error('No baseline yet: run  UPDATE_GOLDEN_BASELINE=1 pnpm test:golden  once and commit fixtures/golden/synthetic.baseline.json and docs/EVAL_REPORT.md. The gate is not armed until then.');

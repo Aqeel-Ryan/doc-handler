@@ -35,6 +35,7 @@ export function squash(s: string): string {
   return collapseWhitespace(s).replace(/\s/g, '').toUpperCase();
 }
 
+export const unionBoxes = (boxes: BBox[]): BBox | null => union(boxes);
 function union(boxes: BBox[]): BBox | null {
   if (boxes.length === 0) return null;
   return {

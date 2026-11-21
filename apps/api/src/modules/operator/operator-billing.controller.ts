@@ -1,4 +1,5 @@
-import { Body, Controller, Get, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Post, Req } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Post, Query, Req } from '@nestjs/common';
+import { llmCostReport } from '@marsa/access';
 import { z } from 'zod';
 import { withoutTenant, withTenant } from '@marsa/db';
 import { MODULES } from '@marsa/kernel';
@@ -34,6 +35,15 @@ export class OperatorBillingController {
     const rows = (await this.deps.db.query(`SELECT p.id, p.code, p.name, p.kind, trim(p.currency) AS currency, p.base_price::float8 AS base_price, p.included_requests, p.overage_unit_price::float8 AS overage_unit_price, p.overage_policy, p.max_users, p.max_mailboxes, p.trial_days, p.active, p.note,
       coalesce((SELECT json_agg(json_build_object('module', m.module, 'included', m.included, 'addon_price', m.addon_price::float8) ORDER BY m.module) FROM plan_module m WHERE m.plan_id = p.id), '[]') AS modules FROM plan p ORDER BY p.kind, p.code`)).rows;
     return rows;
+  }
+
+  /** Model cost per company, per task and model, and per request against the ceiling (docs/guides/model-routing.md). Read-only. */
+  @Get('llm-cost')
+  async llmCost(@Req() req: Rq, @Query('days') days?: string) {
+    await requireOperator(this.deps, req, false);
+    const d = Math.min(Math.max(Math.floor(Number(days)) || 30, 1), 365);
+    const to = this.deps.now();
+    return { days: d, ...(await llmCostReport(this.deps.db, { from: new Date(to.getTime() - d * 86_400_000), to })) };
   }
 
   @Post('plans')

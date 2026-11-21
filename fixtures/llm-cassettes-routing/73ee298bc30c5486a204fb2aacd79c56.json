@@ -1,0 +1,36 @@
+{
+  "label": "classify",
+  "recordedAt": "2026-11-21T15:57:00.072Z",
+  "latencyMs": 2622,
+  "response": {
+    "status": "ok",
+    "output": {
+      "docType": "phytosanitary_certificate",
+      "confidence": "certain",
+      "candidates": [
+        {
+          "docType": "phytosanitary_certificate",
+          "confidence": "certain"
+        }
+      ],
+      "cues": [
+        "PHYTOSANITARYCERTIFICATE",
+        "Certilcate No",
+        "PHY-SYN-105",
+        "lssuingauthoriny",
+        "SAMPLE PLANT QUARANTINE SERVICE",
+        "Trevtment",
+        "HEAT TREATMENT56C30MN",
+        "WOODEN PALLETS"
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "classify-2026-10-15.1",
+      "repairAttempted": false,
+      "inputTokens": 1709,
+      "outputTokens": 147
+    }
+  }
+}

@@ -56,3 +56,4 @@ e2e/.results/
 e2e/.report/
 e2e/.state.json
 e2e/.auth/
+tmp/

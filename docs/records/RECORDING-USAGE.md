@@ -35,3 +35,16 @@ Earlier the same day: the mail sorter (42 calls, 27,628 input and 1,384 output t
 | One live check of the proposal schema (the API refused the first schema as "too complex": no cost) | 1 | 1,354 | 59 | no |
 
 Totals logged: **427 calls, 691,143 input and 90,890 output tokens**. 163 calls made the recordings that are kept; the other 264 were discarded because of faults of mine found afterwards (each is listed above). The 62 unlogged calls come on top.
+
+## Model routing eval (21 Nov 2026): Haiku only, Sonnet only, routed
+
+Approved paid recording on **synthetic documents only** (`test-corpus-parity`, 50 documents), `MARSA_RECORD=1 EVAL_LLM_MODE=fill pnpm test:golden routing`; recordings in `fixtures/llm-cassettes-routing`. Token counts are the model's own, from `MARSA_USAGE_LOG`; the dollar figure is **estimated** from the built-in prices ([[docs/guides/model-routing]]), not read from the console: check it there.
+
+| Run | Calls | Model | Input tokens | Output tokens | Kept |
+|---|---|---|---|---|---|
+| First pass: Haiku only, Sonnet only, routed (original triggers) | 193 | claude-haiku-5-5 | 793,954 | 179,712 | yes |
+| | 218 | claude-sonnet-5-5 | 878,498 | 125,004 | yes (the routed second reads were later superseded) |
+| Second pass: completeness check (a critical field the first read left empty is asked for by name) | 16 | claude-sonnet-5-5 | 16,036 | 1,352 | superseded by the third |
+| Third pass: escalation replaces a disagreeing first read (held for a person), non-critical hedged fields included | 62 | claude-sonnet-5-5 | 70,986 | 15,576 | yes |
+
+Totals: **489 live calls**; Haiku 193 (793,954 in / 179,712 out, about $0.17), Sonnet 296 (965,520 in / 141,932 out, about $3.35); **about $3.52 estimated**. Recordings of the superseded second passes stay in `fixtures/llm-cassettes-routing` (a replay never reads them: the key holds the exact prompt).

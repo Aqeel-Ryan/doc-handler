@@ -218,7 +218,7 @@ async function runPipeline(deps: Deps, tenantId: string, documentVersionId: stri
   let second: Awaited<ReturnType<typeof secondRead>> | null = null;
   if (plan) {
     try {
-      second = await secondRead(deps.llm, plan.model, layout, dt, candidates, (c) => plan.paths.has(c.path), plan.paths);
+      second = await secondRead(deps.llm, plan.model, layout, dt, candidates, (c) => plan.paths.has(c.path), plan.paths, plan.absent, { replaceOnDisagree: true });
       candidates = second.candidates;
     } catch (err) {
       if (!(err instanceof CassetteMissing)) throw err;

@@ -1,0 +1,76 @@
+{
+  "label": "generate second_read",
+  "recordedAt": "2026-11-21T16:08:07.514Z",
+  "latencyMs": 2534,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "parties.consignee_name",
+          "value": "QATAR SAMPLE IMPORTS WLL",
+          "block_ids": [
+            "b8"
+          ]
+        },
+        {
+          "path": "cargo.containers[0].seal",
+          "value": "SL1001",
+          "block_ids": [
+            "b27"
+          ]
+        },
+        {
+          "path": "cargo.containers[0].size_type",
+          "value": "40HC",
+          "block_ids": [
+            "b30"
+          ]
+        },
+        {
+          "path": "cargo.containers[0].goods_description",
+          "value": "AUTO PARTS",
+          "block_ids": [
+            "b21"
+          ]
+        },
+        {
+          "path": "cargo.containers[1].seal",
+          "value": "SL1002",
+          "block_ids": [
+            "b31"
+          ]
+        },
+        {
+          "path": "cargo.containers[1].size_type",
+          "value": "40HC",
+          "block_ids": [
+            "b32"
+          ]
+        },
+        {
+          "path": "cargo.containers[1].goods_description",
+          "value": "AUTO PARTS",
+          "block_ids": [
+            "b21"
+          ]
+        },
+        {
+          "path": "cargo.package_type",
+          "value": "CARTONS",
+          "block_ids": [
+            "b17"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "second-read-2026-11-10.1",
+      "repairAttempted": false,
+      "inputTokens": 1240,
+      "outputTokens": 319
+    }
+  }
+}

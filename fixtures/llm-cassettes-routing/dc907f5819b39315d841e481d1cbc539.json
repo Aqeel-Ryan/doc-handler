@@ -1,0 +1,42 @@
+{
+  "label": "classify",
+  "recordedAt": "2026-11-21T15:49:15.693Z",
+  "latencyMs": 1402,
+  "response": {
+    "status": "ok",
+    "output": {
+      "docType": "dg_declaration",
+      "confidence": "certain",
+      "candidates": [
+        {
+          "docType": "dg_declaration",
+          "confidence": "certain"
+        },
+        {
+          "docType": "vgm_declaration",
+          "confidence": "unsure"
+        },
+        {
+          "docType": "shipping_instruction",
+          "confidence": "unsure"
+        }
+      ],
+      "cues": [
+        "DANGEROUSGOODSDECLARATION",
+        "Declaration No",
+        "UN NO",
+        "Proper sthipping namit",
+        "Flash point",
+        "Class"
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "classify-2026-10-15.1",
+      "repairAttempted": false,
+      "inputTokens": 1802,
+      "outputTokens": 140
+    }
+  }
+}

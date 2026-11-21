@@ -9,6 +9,7 @@ import { telegramFromEnv } from '@marsa/channels';
 import { smtpNoticeMailer } from '@marsa/mail/notice';
 import { noticesEverywhere } from './notices.ts';
 import { trialLifecycle } from './trials.ts';
+import { ceilingFromEnv, recordCostAlerts } from '@marsa/access';
 import { AisWatcher } from '@marsa/module-tracking';
 import { accountsEverywhere, chaseEverywhere, compareDueEverywhere, customsEverywhere, escalateLateEverywhere, mailHooks, operationsEverywhere, configEverywhere, docDeadlinesEverywhere, supplierInvoicesEverywhere, quotesEverywhere, sanctionsEverywhere, transportEverywhere } from './sales.ts';
 
@@ -111,6 +112,15 @@ const trialTimer = setInterval(async () => {
   catch (e) { console.error(`[trials] pass failed: ${(e as Error).message}`); }
   finally { trialBusy = false; }
 }, trialEvery);
+// Model cost per request against the operator's ceiling (LLM_COST_CEILING_PER_REQUEST; unset: nothing is checked). Hourly; one operator-audit row per company per day.
+const costEvery = Number(process.env.LLM_COST_CHECK_SECONDS ?? 3600) * 1000;
+let costBusy = false;
+const costTimer = ceilingFromEnv() === null ? null : setInterval(async () => {
+  if (costBusy) return; costBusy = true;
+  try { for (const line of await recordCostAlerts(deps.db, deps.now(), { windowDays: 1 })) console.error(`[llm-cost] ${line}`); }
+  catch (e) { console.error(`[llm-cost] check failed: ${(e as Error).message}`); }
+  finally { costBusy = false; }
+}, costEvery);
 const salesTimer = setInterval(async () => {
   if (salesBusy) return;
   salesBusy = true;
@@ -146,6 +156,7 @@ const shutdown = async () => {
   if (sweepTimer) clearInterval(sweepTimer);
   if (purgeTimer) clearInterval(purgeTimer);
   clearInterval(trialTimer);
+  if (costTimer) clearInterval(costTimer);
   await Promise.all(workers.map((w) => w.close()));
   await queue.close();
   await deps.db.end();

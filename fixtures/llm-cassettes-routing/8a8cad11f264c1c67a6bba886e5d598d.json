@@ -1,0 +1,34 @@
+{
+  "label": "generate second_read",
+  "recordedAt": "2026-11-21T16:07:51.810Z",
+  "latencyMs": 1871,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "parties.consignee_name",
+          "value": "QATAR SAMPLE IMPORTS WLL",
+          "block_ids": [
+            "b10"
+          ]
+        },
+        {
+          "path": "parties.carrier_name",
+          "value": "SAMPLE ROAD HAULAGE LLC",
+          "block_ids": [
+            "b11"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "second-read-2026-11-10.1",
+      "repairAttempted": false,
+      "inputTokens": 1004,
+      "outputTokens": 106
+    }
+  }
+}

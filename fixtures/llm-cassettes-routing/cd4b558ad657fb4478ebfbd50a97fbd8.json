@@ -1,0 +1,186 @@
+{
+  "label": "structure air_waybill",
+  "recordedAt": "2026-11-21T15:54:37.573Z",
+  "latencyMs": 5731,
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.mawb_no": {
+        "value": "157-12345675",
+        "block_ids": [
+          "b3"
+        ],
+        "confidence": "certain"
+      },
+      "parties.shipper_name": {
+        "value": "NOVAGEAR TRADING CO LTD",
+        "block_ids": [
+          "b7"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": "QATAR SAMPLEIMPORTS WLL",
+        "block_ids": [
+          "b9"
+        ],
+        "confidence": "certain"
+      },
+      "routing.airport_departure": {
+        "value": "ICN",
+        "block_ids": [
+          "b13"
+        ],
+        "confidence": "certain"
+      },
+      "routing.airport_destination": {
+        "value": "DOH",
+        "block_ids": [
+          "b15"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.pieces": {
+        "value": "50",
+        "block_ids": [
+          "b19"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "600KG5",
+        "block_ids": [
+          "b21"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.chargeable_weight_kg": {
+        "value": "720 KGS",
+        "block_ids": [
+          "b23"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.goods_description": {
+        "value": "AUTO PARTS",
+        "block_ids": [
+          "b27"
+        ],
+        "confidence": "certain"
+      },
+      "refs.hawb_no": {
+        "value": "HAWB-SYN-77",
+        "block_ids": [
+          "b5"
+        ],
+        "confidence": "certain"
+      },
+      "parties.carrier_name": {
+        "value": "SAMPLE-AIRUINES CARGO",
+        "block_ids": [
+          "b11"
+        ],
+        "confidence": "certain"
+      },
+      "parties.notify_name": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.flights": [
+        {
+          "sequence": {
+            "value": "1",
+            "block_ids": [
+              "b17"
+            ],
+            "confidence": "likely"
+          },
+          "flight_no": {
+            "value": "QR8123",
+            "block_ids": [
+              "b17"
+            ],
+            "confidence": "likely"
+          },
+          "from_airport": {
+            "value": "ICN",
+            "block_ids": [
+              "b13"
+            ],
+            "confidence": "likely"
+          },
+          "to_airport": {
+            "value": "DOH",
+            "block_ids": [
+              "b15"
+            ],
+            "confidence": "likely"
+          },
+          "date": {
+            "value": "13-50p-2026",
+            "block_ids": [
+              "b17"
+            ],
+            "confidence": "unsure"
+          }
+        }
+      ],
+      "cargo.handling_codes": [
+        {
+          "code": {
+            "value": "GEN",
+            "block_ids": [
+              "b25"
+            ],
+            "confidence": "certain"
+          },
+          "description": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        },
+        {
+          "code": {
+            "value": "HEA",
+            "block_ids": [
+              "b25"
+            ],
+            "confidence": "certain"
+          },
+          "description": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "cargo.volume_cbm": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.hs_codes": [],
+      "commercial.currency": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "other_details": []
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 5556,
+      "outputTokens": 970
+    }
+  }
+}
