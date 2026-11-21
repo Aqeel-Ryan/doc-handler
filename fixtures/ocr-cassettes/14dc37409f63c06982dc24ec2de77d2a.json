@@ -1,0 +1,347 @@
+{
+ "chose": {
+  "path": "cleaned",
+  "cleaned": 0.909,
+  "raw": 0.906
+ },
+ "engine": "paddle-server",
+ "preprocess": {
+  "width": 1040,
+  "height": 1472,
+  "oriented": {
+   "width": 1040,
+   "height": 1472
+  },
+  "scaled": {
+   "width": 1040,
+   "height": 1472
+  },
+  "deskewDegrees": 0,
+  "steps": [
+   "exif-orient",
+   "grayscale",
+   "normalise",
+   "flatten"
+  ]
+ },
+ "response": {
+  "engine": "paddle-server",
+  "engine_version": "3.7.0",
+  "width": 1040,
+  "height": 1472,
+  "rotated": 0,
+  "ms": 8165,
+  "lines": [
+   {
+    "text": "FREIGHT INVOICE",
+    "bbox": [
+     45,
+     46,
+     297,
+     80
+    ],
+    "conf": 0.985
+   },
+   {
+    "text": "Invokce No",
+    "bbox": [
+     45,
+     128,
+     140,
+     160
+    ],
+    "conf": 0.861
+   },
+   {
+    "text": "GSL-1NV-26-0412",
+    "bbox": [
+     353,
+     129,
+     528,
+     157
+    ],
+    "conf": 0.981
+   },
+   {
+    "text": "Date",
+    "bbox": [
+     44,
+     174,
+     94,
+     205
+    ],
+    "conf": 0.989
+   },
+   {
+    "text": "14-5ep-2026",
+    "bbox": [
+     351,
+     172,
+     484,
+     203
+    ],
+    "conf": 0.957
+   },
+   {
+    "text": "Issued by",
+    "bbox": [
+     42,
+     217,
+     129,
+     251
+    ],
+    "conf": 0.886
+   },
+   {
+    "text": "GULF STAR SHIPPING LINE LLC",
+    "bbox": [
+     355,
+     220,
+     654,
+     246
+    ],
+    "conf": 0.941
+   },
+   {
+    "text": "Billto",
+    "bbox": [
+     43,
+     265,
+     101,
+     295
+    ],
+    "conf": 0.911
+   },
+   {
+    "text": "-DEMO FORWARDER W.LL",
+    "bbox": [
+     352,
+     267,
+     608,
+     291
+    ],
+    "conf": 0.93
+   },
+   {
+    "text": "Yourret",
+    "bbox": [
+     42,
+     309,
+     119,
+     341
+    ],
+    "conf": 0.885
+   },
+   {
+    "text": "1-26-00777",
+    "bbox": [
+     352,
+     310,
+     475,
+     338
+    ],
+    "conf": 0.963
+   },
+   {
+    "text": "Booking No",
+    "bbox": [
+     45,
+     356,
+     143,
+     384
+    ],
+    "conf": 0.927
+   },
+   {
+    "text": "BKG-5YN-77",
+    "bbox": [
+     355,
+     356,
+     479,
+     384
+    ],
+    "conf": 0.988
+   },
+   {
+    "text": "Vessel",
+    "bbox": [
+     43,
+     399,
+     107,
+     434
+    ],
+    "conf": 0.908
+   },
+   {
+    "text": "MSC AURORA FA441W",
+    "bbox": [
+     353,
+     398,
+     572,
+     430
+    ],
+    "conf": 0.92
+   },
+   {
+    "text": "Currency",
+    "bbox": [
+     42,
+     446,
+     126,
+     477
+    ],
+    "conf": 0.983
+   },
+   {
+    "text": "USD",
+    "bbox": [
+     351,
+     443,
+     406,
+     478
+    ],
+    "conf": 0.987
+   },
+   {
+    "text": "Decription",
+    "bbox": [
+     46,
+     519,
+     136,
+     544
+    ],
+    "conf": 0.884
+   },
+   {
+    "text": "Qy",
+    "bbox": [
+     626,
+     516,
+     678,
+     549
+    ],
+    "conf": 0.408
+   },
+   {
+    "text": "Anoun",
+    "bbox": [
+     796,
+     517,
+     869,
+     549
+    ],
+    "conf": 0.862
+   },
+   {
+    "text": "Ocean freight 4OHC",
+    "bbox": [
+     47,
+     556,
+     231,
+     580
+    ],
+    "conf": 0.91
+   },
+   {
+    "text": "128",
+    "bbox": [
+     618,
+     553,
+     663,
+     584
+    ],
+    "conf": 0.712
+   },
+   {
+    "text": "3,600.00",
+    "bbox": [
+     799,
+     554,
+     897,
+     583
+    ],
+    "conf": 0.967
+   },
+   {
+    "text": "Bunker adjustment factor",
+    "bbox": [
+     49,
+     598,
+     281,
+     622
+    ],
+    "conf": 0.985
+   },
+   {
+    "text": "2",
+    "bbox": [
+     621,
+     593,
+     661,
+     628
+    ],
+    "conf": 0.984
+   },
+   {
+    "text": "420.00",
+    "bbox": [
+     797,
+     595,
+     878,
+     623
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "Documentation fee",
+    "bbox": [
+     46,
+     637,
+     221,
+     664
+    ],
+    "conf": 0.969
+   },
+   {
+    "text": "1",
+    "bbox": [
+     619,
+     635,
+     662,
+     670
+    ],
+    "conf": 0.077
+   },
+   {
+    "text": "60.00",
+    "bbox": [
+     798,
+     637,
+     866,
+     667
+    ],
+    "conf": 0.986
+   },
+   {
+    "text": "TOTAL USD",
+    "bbox": [
+     46,
+     681,
+     157,
+     706
+    ],
+    "conf": 0.973
+   },
+   {
+    "text": "4.080.00",
+    "bbox": [
+     798,
+     679,
+     895,
+     708
+    ],
+    "conf": 0.962
+   }
+  ]
+ }
+}

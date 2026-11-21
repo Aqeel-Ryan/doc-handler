@@ -1,0 +1,56 @@
+{
+  "label": "generate vision_escalation",
+  "recordedAt": "2026-11-21T17:23:56.424Z",
+  "latencyMs": 3258,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "parties.consignee_name",
+          "value": "QATAR SAMPLE IMPORTS WLL"
+        },
+        {
+          "path": "cargo.containers[0].number",
+          "value": "MSKU1234565"
+        },
+        {
+          "path": "cargo.containers[1].number",
+          "value": "TGHU3456780"
+        },
+        {
+          "path": "cargo.containers[0].seal",
+          "value": "SL1001"
+        },
+        {
+          "path": "cargo.containers[0].size_type",
+          "value": "40HC"
+        },
+        {
+          "path": "cargo.containers[1].seal",
+          "value": "SL1002"
+        },
+        {
+          "path": "cargo.containers[1].size_type",
+          "value": "40HC"
+        },
+        {
+          "path": "routing.legs[0].sequence",
+          "value": ""
+        },
+        {
+          "path": "cargo.package_type",
+          "value": "CARTONS"
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "vision-escalation-2026-11-21.1",
+      "repairAttempted": false,
+      "inputTokens": 8223,
+      "outputTokens": 252
+    }
+  }
+}

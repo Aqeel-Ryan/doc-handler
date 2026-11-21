@@ -45,7 +45,7 @@ export function ShipmentFields({ v, onChange, autoFocus }: { v: ShipmentValues; 
       </label>
       <label className="field"><span>Mode</span>
         <select value={v.mode} onChange={(e) => set('mode', e.target.value)}>
-          <option value="">Not set</option><option value="FCL">FCL</option><option value="LCL">LCL</option>
+          <option value="">Not set</option><option value="FCL">FCL</option><option value="LCL">LCL</option><option value="AIR">AIR</option><option value="FTL">FTL</option><option value="LTL">LTL</option>
         </select>
       </label>
       <label className="field"><span>Origin country</span>

@@ -13,7 +13,7 @@ const sidecar = (cleaned: number, raw: number) => {
   let n = 0; const confs = [cleaned, raw];
   return (async () => new Response(JSON.stringify({ engine: 'fake', width: 400, height: 300, rotated: 0, ms: 1, lines: [line('INVOICE NO 123 TOTAL', confs[n++ % 2]!)] }), { status: 200 })) as unknown as typeof fetch;
 };
-const ocr = (f: typeof fetch, dir: string, extra: Partial<ConstructorParameters<typeof ImageOcr>[0]> = {}) => new ImageOcr({ engine: 'fake', url: 'http://ocr.test/ocr', mode: 'record', cassetteDir: dir, fetch: f, ...extra });
+const ocr = (f: typeof fetch, dir: string, extra: Partial<ConstructorParameters<typeof ImageOcr>[0]> = {}) => new ImageOcr({ higherQuality: false, engine: 'fake', url: 'http://ocr.test/ocr', mode: 'record', cassetteDir: dir, fetch: f, ...extra });
 const chose = (dir: string) => JSON.parse(fs.readFileSync(path.join(dir, fs.readdirSync(dir)[0]!), 'utf8')).chose;
 
 describe('best of the cleaned page and the page as it arrived', () => {
@@ -55,5 +55,48 @@ describe('best of the cleaned page and the page as it arrived', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ocr-'));
     await ocr(flaky, dir, { bestOf: false }).extract(await png(), 'image/png', { languages: ['en'] });
     expect(n).toBe(2);
+  });
+});
+
+/** A low-resolution image is also read enlarged 2x, and the page keeps the reading with the higher confidence (ties keep the standard one). */
+describe('higher-quality input, chosen per page by confidence', () => {
+  /** Confidence by the width of the image the sidecar receives: the 400 px page and its 1600 px clean-up are "std", the 800 px enlargement (and its raw twin) is "alt". */
+  const byWidth = (std: number, alt: number, seen: number[] = []) => (async (_u: unknown, init: { body: Uint8Array }) => {
+    const w = (await sharp(init.body).metadata()).width!; seen.push(w);
+    return new Response(JSON.stringify({ engine: 'fake', width: w, height: 300, rotated: 0, ms: 1, lines: [line(w === 800 ? 'ALT READING HERE' : 'STD READING HERE', w === 800 ? alt : std)] }), { status: 200 });
+  }) as unknown as typeof fetch;
+  const text = async (f: typeof fetch, dir: string, image: Uint8Array, extra: Partial<ConstructorParameters<typeof ImageOcr>[0]> = {}) =>
+    (await new ImageOcr({ engine: 'fake', url: 'http://ocr.test/ocr', mode: 'record', cassetteDir: dir, fetch: f, ...extra }).extract(image, 'image/png', { languages: ['en'] })).pages[0]!.blocks.map((b) => b.text).join(' ');
+  const dir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'ocr-'));
+
+  it('keeps the enlarged reading when it is more confident, and logs both numbers', async () => {
+    const d = dir(), log = path.join(d, 'p.jsonl'); process.env.OCR_PATH_LOG = log;
+    try { expect(await text(byWidth(0.7, 0.9), d, await png())).toContain('ALT READING'); } finally { delete process.env.OCR_PATH_LOG; }
+    expect(fs.readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).find((l) => l.resolution)).toMatchObject({ resolution: 'up2x', base: 0.7, alt: 0.9, kept: 'alt' });
+  });
+  it('keeps the standard reading when the enlargement is no better, and on a tie', async () => {
+    expect(await text(byWidth(0.9, 0.8), dir(), await png())).toContain('STD READING');
+    expect(await text(byWidth(0.9, 0.9), dir(), await png())).toContain('STD READING');
+  });
+  it('an image that is not low resolution is read once (twice with the clean-up), never enlarged', async () => {
+    const seen: number[] = [];
+    const big = await sharp({ create: { width: 1500, height: 1000, channels: 3, background: '#ffffff' } }).png().toBuffer();
+    await text(byWidth(0.9, 0.99, seen), dir(), new Uint8Array(big));
+    expect(seen).toHaveLength(2);
+    expect(Math.max(...seen)).toBeLessThan(3000);
+  });
+  it('higherQuality false is one standard reading; in cassette mode a page with no enlarged recording keeps its standard reading', async () => {
+    const d = dir(), img = await png();
+    expect(await text(byWidth(0.7, 0.9), d, img, { higherQuality: false })).toContain('STD READING');
+    const before = fs.readdirSync(d).length;
+    await expect(text(byWidth(0.7, 0.9), d, img, { mode: 'cassette' })).resolves.toContain('STD READING');
+    expect(fs.readdirSync(d).length).toBe(before);
+  });
+  it('record keeps what is recorded and records only what is missing', async () => {
+    const d = dir(), img = await png(), seen: number[] = [];
+    await text(byWidth(0.7, 0.9, seen), d, img, { higherQuality: false });
+    const n = seen.length;
+    await text(byWidth(0.7, 0.9, seen), d, img);
+    expect(seen.length - n).toBe(2); // only the enlarged page (cleaned and as it arrived) went to the sidecar
   });
 });

@@ -60,7 +60,7 @@ describe('the rate sheet import wizard (Excel, mapping, validation report)', () 
     expect(v.status).toBe(200);
     expect(v.body).toMatchObject({ total: 8, skip: 3 });
     const skipped = (v.body.rows as Array<{ status: string; messages: string[] }>).filter((r) => r.status === 'skip').map((r) => r.messages.join(' '));
-    expect(skipped.join('\n')).toMatch(/Mode “XYZ” is not FCL or LCL/);
+    expect(skipped.join('\n')).toMatch(/Mode “XYZ” is not FCL, LCL, AIR, FTL or LTL/);
     expect(skipped.join('\n')).toMatch(/“n\/a” is not a number above zero/);
     expect(skipped.join('\n')).toMatch(/Valid-to is before valid-from/);
     expect(JSON.stringify(v.body.rows)).toMatch(/expired on 2026-10-31: kept, but it will not be used/);

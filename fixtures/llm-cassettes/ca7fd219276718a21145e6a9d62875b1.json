@@ -1,0 +1,72 @@
+{
+  "label": "generate vision_escalation",
+  "recordedAt": "2026-11-21T17:25:31.245Z",
+  "latencyMs": 3026,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "dates.issue_date",
+          "value": "16-Sep-2026"
+        },
+        {
+          "path": "refs.document_no",
+          "value": "SPT-26-8891"
+        },
+        {
+          "path": "invoice.lines[0].line_no",
+          "value": ""
+        },
+        {
+          "path": "invoice.lines[0].quantity",
+          "value": "2"
+        },
+        {
+          "path": "invoice.lines[0].amount",
+          "value": "1,820.00"
+        },
+        {
+          "path": "invoice.lines[1].line_no",
+          "value": ""
+        },
+        {
+          "path": "invoice.lines[1].quantity",
+          "value": "3"
+        },
+        {
+          "path": "invoice.lines[1].amount",
+          "value": "600.00"
+        },
+        {
+          "path": "invoice.lines[2].line_no",
+          "value": ""
+        },
+        {
+          "path": "invoice.lines[2].amount",
+          "value": "1,250.00"
+        },
+        {
+          "path": "invoice.supplier_kind",
+          "value": "TERMINAL INVOICE"
+        },
+        {
+          "path": "refs.job_reference",
+          "value": "J-26-00777"
+        },
+        {
+          "path": "refs.bl_no",
+          "value": "SWB-SYN-3001"
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "vision-escalation-2026-11-21.1",
+      "repairAttempted": false,
+      "inputTokens": 5822,
+      "outputTokens": 338
+    }
+  }
+}

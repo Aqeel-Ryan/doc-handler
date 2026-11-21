@@ -4,7 +4,7 @@ import path from 'node:path';
 import type { BBox, LayoutBlock, LayoutDoc, OcrProvider } from '@marsa/kernel';
 import { preprocessImage, type PreprocessOptions, type PreprocessResult } from './image-preprocess.ts';
 import { splitPages } from './page-split.ts';
-import { rasterisePdf } from './pdf-raster.ts';
+import { HIRES_LONG_SIDE, rasterisePdf } from './pdf-raster.ts';
 
 /**
  * OcrProvider for scans and photos (docs/archive/NEXT-OCR-AND-UI.md, slice 2). Each page is cleaned up
@@ -65,6 +65,8 @@ export interface ImageOcrOptions {
    * clean-up is on; `OCR_PATH_LOG=<file>` writes one line per page saying which reading won.
    */
   bestOf?: boolean;
+  /** Also read a PDF page at higher resolution, and a low-resolution image enlarged 2x, keeping the reading with the higher mean word confidence (ties keep the standard one). Default on. */
+  higherQuality?: boolean;
 }
 
 export class ImageOcr implements OcrProvider {
@@ -86,13 +88,28 @@ export class ImageOcr implements OcrProvider {
   async extract(bytes: Uint8Array, mimeType: string, opts: { languages: Array<'en' | 'ar'> }): Promise<LayoutDoc> {
     const timings = { cleanupMs: 0, ocrMs: 0 };
     const t0 = performance.now();
-    const images = mimeType === 'application/pdf' ? (await rasterisePdf(bytes)).map((p) => p.png) : this.opts.splitPages ? await splitPages(bytes) : [bytes];
+    const isPdf = mimeType === 'application/pdf';
+    const images = isPdf ? (await rasterisePdf(bytes)).map((p) => p.png) : this.opts.splitPages ? await splitPages(bytes) : [bytes];
+    // Higher-quality input, chosen per page by OCR confidence exactly as the clean-up is: a PDF page is also rendered at HIRES_LONG_SIDE, a low-resolution image is also enlarged 2x.
+    const hires = isPdf && this.opts.higherQuality !== false ? (await rasterisePdf(bytes, { longSide: HIRES_LONG_SIDE })).map((p) => p.png) : null;
     timings.cleanupMs += performance.now() - t0;
     const pages: LayoutDoc['pages'] = [];
     let seq = 0;
     const noisyPages: number[] = [];
     for (let i = 0; i < images.length; i++) {
-      const rec = await this.read(images[i]!, opts.languages, timings);
+      let rec = await this.read(images[i]!, opts.languages, timings);
+      if (this.opts.higherQuality !== false) {
+        const alt = hires?.[i] ? { image: hires[i]!, variant: 'hires' as const } : !isPdf ? await enlargeIfLowRes(images[i]!) : null;
+        if (alt) {
+          const other = await this.readAlt(alt.image, opts.languages, timings, alt.variant);
+          if (other) {
+            const base = meanConfidence(rec.response), up = meanConfidence(other.response);
+            const keep = up > base ? 'alt' : 'base';
+            if (process.env.OCR_PATH_LOG) fs.appendFileSync(process.env.OCR_PATH_LOG, `${JSON.stringify({ page: i + 1, resolution: alt.variant, base: round3(base), alt: round3(up), kept: keep })}\n`);
+            if (keep === 'alt') rec = other;
+          }
+        }
+      }
       if (rec.preprocess.steps?.includes('denoise')) noisyPages.push(i + 1);
       const blocks = toBlocks(rec, i + 1, () => `b${++seq}`);
       pages.push({ page: i + 1, width: rec.preprocess.oriented.width, height: rec.preprocess.oriented.height, blocks });
@@ -101,13 +118,19 @@ export class ImageOcr implements OcrProvider {
     return { source: 'ocr', provider: this.id, pageCount: pages.length, pages, needsOcr: chars < 20 * Math.max(1, pages.length), timings, ...(noisyPages.length ? { noisyPages } : {}) };
   }
 
-  private async read(image: Uint8Array, languages: Array<'en' | 'ar'>, timings: NonNullable<LayoutDoc['timings']>): Promise<Recording> {
+  /** The alternative-resolution reading of a page. In cassette mode a page with no such recording keeps its standard reading (recordings made before this existed stay valid). */
+  private async readAlt(image: Uint8Array, languages: Array<'en' | 'ar'>, timings: NonNullable<LayoutDoc['timings']>, variant: 'hires' | 'up2x'): Promise<Recording | null> {
+    try { return await this.read(image, languages, timings, variant); } catch (e) { if (e instanceof OcrCassetteMissing) return null; throw e; }
+  }
+
+  private async read(image: Uint8Array, languages: Array<'en' | 'ar'>, timings: NonNullable<LayoutDoc['timings']>, variant: 'std' | 'hires' | 'up2x' = 'std'): Promise<Recording> {
     const key = createHash('sha256')
-      .update(['ocr', this.opts.engine, PREPROCESS_VERSION, createHash('sha256').update(image).digest('hex')].join('␞'))
+      .update(['ocr', this.opts.engine, PREPROCESS_VERSION, ...(variant === 'std' ? [] : [variant]), createHash('sha256').update(image).digest('hex')].join('␞'))
       .digest('hex')
       .slice(0, 32);
     const file = path.join(this.opts.cassetteDir, `${key}.json`);
-    if (this.opts.mode === 'cassette') {
+    // `record` fills in what is missing and keeps what is recorded (OCR_RERECORD=1 redoes it), so adding a reading variant never changes the recordings the model cassettes rest on.
+    if (this.opts.mode === 'cassette' || (this.opts.mode === 'record' && fs.existsSync(file) && !process.env.OCR_RERECORD)) {
       if (!fs.existsSync(file)) {
         throw new OcrCassetteMissing(`no recorded OCR response for ${this.opts.engine} (${key}); start the OCR sidecar and run with OCR_MODE=record`);
       }
@@ -130,7 +153,7 @@ export class ImageOcr implements OcrProvider {
       return body;
     };
     const tPre = performance.now();
-    const cleaned = this.opts.preprocess === false ? await asIs(image) : await preprocessImage(image, this.opts.preprocess ?? {});
+    const cleaned = this.opts.preprocess === false ? await asIs(image) : await preprocessImage(image, { ...(variant === 'std' ? {} : { maxSide: 4800, minSide: 0 }), ...(this.opts.preprocess ?? {}) });
     timings.cleanupMs += performance.now() - tPre;
     let pre = cleaned;
     let body = await call(cleaned);
@@ -159,6 +182,17 @@ export function meanConfidence(r: Pick<SidecarResponse, 'lines'>): number {
 }
 
 /** No clean-up at all: the picture as it arrived (decoded to PNG so the engine can take it). For measuring only. */
+/** Below this longest side an image is low resolution (a small screenshot, a fax): it is also read enlarged 2x. */
+export const LOW_RES_BELOW = 1200;
+async function enlargeIfLowRes(image: Uint8Array): Promise<{ image: Uint8Array; variant: 'up2x' } | null> {
+  const sharp = (await import('sharp')).default;
+  const rotated = sharp(image, { failOn: 'none' }).rotate();
+  const m = await sharp(await rotated.png().toBuffer()).metadata();
+  if (!m.width || !m.height || Math.max(m.width, m.height) >= LOW_RES_BELOW) return null;
+  const png = await sharp(image, { failOn: 'none' }).rotate().resize(m.width * 2, m.height * 2, { kernel: 'lanczos3' }).png().toBuffer();
+  return { image: new Uint8Array(png), variant: 'up2x' };
+}
+
 async function asIs(image: Uint8Array): Promise<Awaited<ReturnType<typeof preprocessImage>>> {
   const sharp = (await import('sharp')).default;
   const png = await sharp(image, { failOn: 'none' }).png().toBuffer();

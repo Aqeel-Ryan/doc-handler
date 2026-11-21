@@ -1,0 +1,72 @@
+{
+  "label": "generate vision_escalation",
+  "recordedAt": "2026-11-21T17:14:20.608Z",
+  "latencyMs": 3954,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "routing.pol",
+          "value": "BUSAN"
+        },
+        {
+          "path": "routing.pod",
+          "value": "HAMAD PORT"
+        },
+        {
+          "path": "cargo.containers[0].number",
+          "value": "MSKU1234565"
+        },
+        {
+          "path": "cargo.containers[0].seal",
+          "value": "SL1001"
+        },
+        {
+          "path": "cargo.containers[0].size_type",
+          "value": "40HC"
+        },
+        {
+          "path": "cargo.containers[1].number",
+          "value": "TGHU3456780"
+        },
+        {
+          "path": "cargo.containers[1].seal",
+          "value": "SL1002"
+        },
+        {
+          "path": "routing.legs[0].sequence",
+          "value": ""
+        },
+        {
+          "path": "routing.legs[0].vessel",
+          "value": "MSC AURORA"
+        },
+        {
+          "path": "routing.legs[0].voyage",
+          "value": "FA441W"
+        },
+        {
+          "path": "routing.legs[0].load_port",
+          "value": "BUSAN"
+        },
+        {
+          "path": "routing.legs[0].discharge_port",
+          "value": "HAMAD PORT"
+        },
+        {
+          "path": "cargo.package_type",
+          "value": "CARTONS"
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "vision-escalation-2026-11-21.1",
+      "repairAttempted": false,
+      "inputTokens": 9395,
+      "outputTokens": 347
+    }
+  }
+}

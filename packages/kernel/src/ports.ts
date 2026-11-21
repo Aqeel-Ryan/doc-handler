@@ -110,6 +110,8 @@ export interface GenerateRequest<T> {
   schema: Record<string, unknown>;
   validate: (x: unknown) => { success: true; data: T } | { success: false; error: string };
   maxTokens?: number;
+  /** Page images sent before `user`, each preceded by its label (vision escalation: the full page for context, then the cropped region of each flagged field). Part of the cassette key. */
+  images?: Array<{ label: string; bytes: Uint8Array; mimeType: 'image/png' | 'image/jpeg' }>;
 }
 
 export interface LlmProvider {

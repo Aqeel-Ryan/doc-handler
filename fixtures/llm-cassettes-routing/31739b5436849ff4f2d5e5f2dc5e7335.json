@@ -1,0 +1,36 @@
+{
+  "label": "generate vision_escalation",
+  "recordedAt": "2026-11-21T17:15:14.386Z",
+  "latencyMs": 5485,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "cargo.containers[0].seal",
+          "value": "SL1001"
+        },
+        {
+          "path": "cargo.vgm_kg",
+          "value": "4,620 KGS"
+        },
+        {
+          "path": "cargo.tare_kg",
+          "value": "3,900 KGS"
+        },
+        {
+          "path": "cargo.gross_weight_kg",
+          "value": ""
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "vision-escalation-2026-11-21.1",
+      "repairAttempted": false,
+      "inputTokens": 4149,
+      "outputTokens": 113
+    }
+  }
+}

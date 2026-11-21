@@ -61,7 +61,7 @@ export class CassetteLlmProvider implements LlmProvider {
 
   /** Generic structured call, keyed on purpose, model, prompt version and the exact text and schema sent. */
   async generate<T>(req: GenerateRequest<T>): Promise<LlmResult<T>> {
-    const body = createHash('sha256').update(JSON.stringify([req.system, req.user, req.schema, req.effort])).digest('hex');
+    const body = createHash('sha256').update(JSON.stringify([req.system, req.user, req.schema, req.effort, ...(req.images?.length ? [req.images.map((i) => [i.label, createHash('sha256').update(i.bytes).digest('hex')])] : [])])).digest('hex');
     const key = CassetteLlmProvider.key(['generate', req.purpose, `model:${req.model}`, req.promptVersion, body]);
     return this.through(key, `generate ${req.purpose}`, () => {
       const inner = this.need();

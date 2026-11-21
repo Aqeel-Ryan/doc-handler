@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { withTenant, type Db } from '@marsa/db';
-import { CassetteLlmProvider } from '@marsa/platform';
+import { CassetteLlmProvider, CassetteVisionReader, ClaudeLlmProvider, ClaudeVisionReader, fileSink, setUsageSink } from '@marsa/platform';
 import { CASSETTE_DIR, llmModels, ocrFromEnv, visionFromEnv } from '../src/factory.ts';
 import { ingestUpload, reconcileShipment, setExtractionV2 } from '../src/index.ts';
 import { SYNTHETIC_ONLY } from '../src/eval/score.ts';
@@ -41,10 +41,13 @@ const results: Result[] = [];
 let classified: Record<string, string | null> = {};
 
 beforeAll(async () => {
+  // EVAL_LLM_MODE=fill records what is missing (paid; needs ANTHROPIC_API_KEY; synthetic data only, D-08/D-33): MARSA_RECORD=1 OCR_MODE=record EVAL_LLM_MODE=fill pnpm test:golden parity
+  const live = (process.env.EVAL_LLM_MODE ?? 'cassette') !== 'cassette';
+  if (live) setUsageSink(fileSink);
   db = await setupDb();
   const tenant = await newTenant(db, 'ParityGolden');
   await setExtractionV2(db, tenant, true, 'user:golden');
-  const deps = makeDeps(db, { llm: new CassetteLlmProvider(null, CASSETTE_DIR, 'cassette', llmModels()), ocr: ocrFromEnv(), vision: visionFromEnv(), now: new Date('2026-10-01T00:00:00Z') });
+  const deps = makeDeps(db, { llm: new CassetteLlmProvider(live ? new ClaudeLlmProvider({ extractModel: llmModels().extract, classifyModel: llmModels().classify }) : null, CASSETTE_DIR, live ? 'fill' : 'cassette', llmModels()), ocr: ocrFromEnv(), vision: live ? new CassetteVisionReader(new ClaudeVisionReader({ model: llmModels().vision }), CASSETTE_DIR, 'fill', llmModels().vision) : visionFromEnv(), now: new Date('2026-10-01T00:00:00Z') });
   const shipmentId = await withTenant(db, tenant, async (tx) => (await tx.query(`INSERT INTO shipment (tenant_id, reference) VALUES (app_current_tenant(), 'PARITY-GOLD') RETURNING id`)).rows[0].id as string);
   for (const t of truth) {
     await ingestUpload(deps, { tenantId: tenant, shipmentId, filename: t.file, bytes: new Uint8Array(fs.readFileSync(path.join(dir, 'documents', t.file))), actor: 'user:golden' });
@@ -65,7 +68,7 @@ beforeAll(async () => {
     results.push({ file: t.file, type: t.doc_type, variant: t.variant, hit, total, missed });
   }
 }, 600_000);
-afterAll(async () => db?.end());
+afterAll(async () => { setUsageSink(null); await db?.end(); });
 
 const tally = (rs: Result[]) => ({ hits: rs.reduce((a, r) => a + r.hit, 0), total: rs.reduce((a, r) => a + r.total, 0) });
 const pct = (t: { hits: number; total: number }) => (t.total ? `${Math.round((t.hits / t.total) * 100)}% (${t.hits}/${t.total})` : 'n/a');

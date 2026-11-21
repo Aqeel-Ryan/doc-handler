@@ -1,0 +1,367 @@
+{
+ "chose": {
+  "path": "cleaned",
+  "cleaned": 0.872,
+  "raw": 0.827
+ },
+ "engine": "paddle-server",
+ "preprocess": {
+  "width": 1040,
+  "height": 1472,
+  "oriented": {
+   "width": 1040,
+   "height": 1472
+  },
+  "scaled": {
+   "width": 1040,
+   "height": 1472
+  },
+  "deskewDegrees": 0,
+  "steps": [
+   "exif-orient",
+   "grayscale",
+   "normalise",
+   "flatten"
+  ]
+ },
+ "response": {
+  "engine": "paddle-server",
+  "engine_version": "3.7.0",
+  "width": 1040,
+  "height": 1472,
+  "rotated": 0,
+  "ms": 7139,
+  "lines": [
+   {
+    "text": "SEA WAYBILL",
+    "bbox": [
+     44,
+     44,
+     239,
+     82
+    ],
+    "conf": 0.98
+   },
+   {
+    "text": "Waybil No",
+    "bbox": [
+     44,
+     127,
+     139,
+     160
+    ],
+    "conf": 0.826
+   },
+   {
+    "text": "SWB-SYN-3001",
+    "bbox": [
+     355,
+     129,
+     511,
+     156
+    ],
+    "conf": 0.975
+   },
+   {
+    "text": "Shipper",
+    "bbox": [
+     43,
+     173,
+     115,
+     206
+    ],
+    "conf": 0.969
+   },
+   {
+    "text": "NOVA GEAR TRADING COLTD",
+    "bbox": [
+     352,
+     173,
+     640,
+     200
+    ],
+    "conf": 0.962
+   },
+   {
+    "text": "Consignee",
+    "bbox": [
+     42,
+     220,
+     135,
+     251
+    ],
+    "conf": 0.94
+   },
+   {
+    "text": "QATAR SAMPLE IMPORTS WLL",
+    "bbox": [
+     355,
+     222,
+     645,
+     246
+    ],
+    "conf": 0.975
+   },
+   {
+    "text": "Vessel",
+    "bbox": [
+     44,
+     265,
+     105,
+     295
+    ],
+    "conf": 0.982
+   },
+   {
+    "text": "MSC AURORA",
+    "bbox": [
+     352,
+     265,
+     492,
+     292
+    ],
+    "conf": 0.974
+   },
+   {
+    "text": "Voyage",
+    "bbox": [
+     42,
+     310,
+     115,
+     342
+    ],
+    "conf": 0.961
+   },
+   {
+    "text": "FA441W",
+    "bbox": [
+     352,
+     310,
+     438,
+     339
+    ],
+    "conf": 0.983
+   },
+   {
+    "text": "Port of loading",
+    "bbox": [
+     44,
+     355,
+     173,
+     386
+    ],
+    "conf": 0.959
+   },
+   {
+    "text": "BUSAN",
+    "bbox": [
+     354,
+     356,
+     432,
+     385
+    ],
+    "conf": 0.994
+   },
+   {
+    "text": "Port of dischaste",
+    "bbox": [
+     46,
+     401,
+     188,
+     430
+    ],
+    "conf": 0.906
+   },
+   {
+    "text": "HAMAD PORT",
+    "bbox": [
+     354,
+     401,
+     493,
+     429
+    ],
+    "conf": 0.985
+   },
+   {
+    "text": "Packages",
+    "bbox": [
+     45,
+     446,
+     129,
+     478
+    ],
+    "conf": 0.989
+   },
+   {
+    "text": "50 CARTONS",
+    "bbox": [
+     354,
+     447,
+     482,
+     475
+    ],
+    "conf": 0.923
+   },
+   {
+    "text": "Gross weight",
+    "bbox": [
+     46,
+     494,
+     154,
+     522
+    ],
+    "conf": 0.916
+   },
+   {
+    "text": "600KGS",
+    "bbox": [
+     350,
+     492,
+     447,
+     521
+    ],
+    "conf": 0.926
+   },
+   {
+    "text": "Description",
+    "bbox": [
+     48,
+     540,
+     143,
+     565
+    ],
+    "conf": 0.96
+   },
+   {
+    "text": "AUTO PARTS",
+    "bbox": [
+     350,
+     537,
+     481,
+     565
+    ],
+    "conf": 0.978
+   },
+   {
+    "text": "Jssue dare",
+    "bbox": [
+     45,
+     585,
+     131,
+     610
+    ],
+    "conf": 0.898
+   },
+   {
+    "text": "15-Sep-2026",
+    "bbox": [
+     351,
+     582,
+     481,
+     609
+    ],
+    "conf": 0.992
+   },
+   {
+    "text": "Conainet",
+    "bbox": [
+     45,
+     655,
+     124,
+     680
+    ],
+    "conf": 0.771
+   },
+   {
+    "text": "RS",
+    "bbox": [
+     353,
+     654,
+     399,
+     682
+    ],
+    "conf": 0.469
+   },
+   {
+    "text": "aas",
+    "bbox": [
+     669,
+     654,
+     721,
+     688
+    ],
+    "conf": 0.491
+   },
+   {
+    "text": "I",
+    "bbox": [
+     48,
+     691,
+     178,
+     715
+    ],
+    "conf": 0.17
+   },
+   {
+    "text": "10017S",
+    "bbox": [
+     355,
+     691,
+     431,
+     720
+    ],
+    "conf": 0.675
+   },
+   {
+    "text": "OHOR",
+    "bbox": [
+     669,
+     689,
+     737,
+     722
+    ],
+    "conf": 0.615
+   },
+   {
+    "text": "0829ENHD1",
+    "bbox": [
+     46,
+     733,
+     184,
+     757
+    ],
+    "conf": 0.322
+   },
+   {
+    "text": "SL1002",
+    "bbox": [
+     350,
+     730,
+     436,
+     764
+    ],
+    "conf": 0.973
+   },
+   {
+    "text": "40HC",
+    "bbox": [
+     666,
+     729,
+     738,
+     766
+    ],
+    "conf": 0.918
+   },
+   {
+    "text": "e  os  ",
+    "bbox": [
+     46,
+     1393,
+     445,
+     1425
+    ],
+    "conf": 0.495
+   }
+  ]
+ }
+}

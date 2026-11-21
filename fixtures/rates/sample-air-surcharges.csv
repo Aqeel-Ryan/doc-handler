@@ -1,0 +1,5 @@
+Code,Name,Section,Basis,Amount,Currency,Mode
+FSC,Fuel surcharge,freight,per kg,0.85,USD,AIR
+SSC,Security surcharge,freight,per kg,0.12,USD,AIR
+AWB,Air waybill fee,origin,per shipment,35,USD,AIR
+HDL,Destination handling,destination,per kg,0.05,USD,AIR

@@ -10,8 +10,8 @@ import { loadPortResolver } from './ports.ts';
  * for the shipment (customer.ts), and no rule is applied silently. Rules, and the margin they give, are for people who may see margins (margin.view): the routes that
  * serve them require it, and quote views drop cost and margin for everyone else.
  */
-export interface MarginRule { id: string; client_id: string | null; client_name: string | null; partner_id: string | null; partner_name: string | null; mode: 'FCL' | 'LCL' | null; origin_country: string | null; origin_key: string | null; destination_country: string | null; destination_key: string | null; margin_pct: number; note: string | null; active: boolean; created_by: string; created_at: Date }
-export interface RuleInput { clientId?: string | null; partnerId?: string | null; mode?: 'FCL' | 'LCL' | null; originCountry?: string | null; originPort?: string | null; destinationCountry?: string | null; destinationPort?: string | null; marginPct: number; note?: string | null }
+export interface MarginRule { id: string; client_id: string | null; client_name: string | null; partner_id: string | null; partner_name: string | null; mode: 'FCL' | 'LCL' | 'AIR' | 'FTL' | 'LTL' | null; origin_country: string | null; origin_key: string | null; destination_country: string | null; destination_key: string | null; margin_pct: number; note: string | null; active: boolean; created_by: string; created_at: Date }
+export interface RuleInput { clientId?: string | null; partnerId?: string | null; mode?: 'FCL' | 'LCL' | 'AIR' | 'FTL' | 'LTL' | null; originCountry?: string | null; originPort?: string | null; destinationCountry?: string | null; destinationPort?: string | null; marginPct: number; note?: string | null }
 
 export async function listMarginRules(tx: Tx): Promise<MarginRule[]> {
   return (await tx.query(`SELECT r.id, r.client_id, c.name AS client_name, r.partner_id, p.name AS partner_name, r.mode, r.origin_country, r.origin_key, r.destination_country, r.destination_key, r.margin_pct::float8 AS margin_pct, r.note, r.active, r.created_by, r.created_at

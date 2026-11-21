@@ -13,12 +13,16 @@ import type { PortResolver } from './ports.ts';
  * later points at a line of a sheet imported here. A rate with no valid date is kept but said to have none; a row that cannot be read is reported and skipped.
  */
 export type Dataset = 'rates' | 'surcharges';
-export const RATE_FIELDS = ['mode', 'origin_port', 'destination_port', 'container_type', 'amount', 'currency', 'minimum', 'transit_days', 'carrier', 'valid_from', 'valid_to', 'notes'] as const;
+export const RATE_FIELDS = ['mode', 'origin_port', 'destination_port', 'container_type', 'amount', 'currency', 'minimum', 'transit_days', 'carrier', 'valid_from', 'valid_to', 'notes', 'basis', 'break_from_kg'] as const;
+/** Every mode a sheet can price: sea (FCL, LCL), air (AIR: weight breaks), road (FTL per truck, LTL per kg, pallet or CBM). */
+export type Mode = 'FCL' | 'LCL' | 'AIR' | 'FTL' | 'LTL';
+export const MODES: readonly Mode[] = ['FCL', 'LCL', 'AIR', 'FTL', 'LTL'];
+export const modeOf = (raw: string): Mode | null => { const m = raw.toUpperCase().replace(/[^A-Z]/g, ''); return m.startsWith('FCL') ? 'FCL' : m.startsWith('LCL') ? 'LCL' : m === 'AIR' || m.startsWith('AIRFREIGHT') || m.startsWith('AIRCARGO') ? 'AIR' : m === 'FTL' || m.startsWith('FULLTRUCK') ? 'FTL' : m === 'LTL' || m.startsWith('LESSTHANTRUCK') ? 'LTL' : null; };
 export const SURCHARGE_FIELDS = ['code', 'name', 'section', 'basis', 'amount', 'currency', 'mode', 'origin_port', 'destination_port', 'container_type', 'valid_from', 'valid_to'] as const;
 export const FIELDS: Record<Dataset, readonly string[]> = { rates: RATE_FIELDS, surcharges: SURCHARGE_FIELDS };
 export type Mapping = Record<string, number>;
 export interface Table { headers: string[]; rows: string[][]; sheet: string | null }
-export interface Defaults { mode?: 'FCL' | 'LCL' | null; currency?: string | null; basis?: string | null; section?: string | null }
+export interface Defaults { mode?: Mode | null; currency?: string | null; basis?: string | null; section?: string | null }
 export const MAX_ROWS = 20000;
 
 const SYN: Record<string, RegExp> = {
@@ -28,16 +32,17 @@ const SYN: Record<string, RegExp> = {
   container_type: /^(equipment|container|container type|cntr|size|size\/type|type|equip|حجم الحاوية)$/i,
   amount: /^(rate|amount|price|freight|ocean freight|o\/f|all[- ]?in|total|cost|السعر|المبلغ)$/i,
   currency: /^(currency|curr|ccy|cur|العملة)$/i,
-  minimum: /^(min|minimum|min\.? charge|minimum charge|الحد الأدنى)$/i,
+  minimum: /^(min|m|minimum|min\.? charge|minimum charge|الحد الأدنى)$/i,
   transit_days: /^(transit|transit time|transit days|tt|days|مدة العبور)$/i,
   carrier: /^(carrier|line|shipping line|liner|service provider|الناقل|الخط)$/i,
   valid_from: /^(valid from|effective|effective date|from date|start|valid_from|يبدأ من)$/i,
   valid_to: /^(valid to|valid until|expiry|expires|expiry date|until|end|validity|valid_to|ينتهي في)$/i,
   notes: /^(notes?|remarks?|comments?|ملاحظات)$/i,
+  break_from_kg: /^(break|weight break|from kg|from weight|min weight|min kg|break kg|weight from|break from kg)$/i,
   code: /^(code|charge code|surcharge code|رمز)$/i,
   name: /^(name|charge|charge name|surcharge|description|desc|item|البند|الوصف)$/i,
   section: /^(section|applies to|group|category|type of charge|القسم)$/i,
-  basis: /^(basis|unit|per|calc|calculation|rate basis|الوحدة|أساس)$/i,
+  basis: /^(basis|unit|per|calc|calculation|rate basis|rate per|charged per|الوحدة|أساس)$/i,
 };
 
 const sheetOf = (name: string | null) => name ?? '';
@@ -111,11 +116,12 @@ export function parseDay(raw: string): string | null {
   const mon = m ? ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'].indexOf(m[2]!.toLowerCase()) : -1;
   return m && mon >= 0 ? ok(m[3]!.length === 2 ? 2000 + +m[3]! : +m[3]!, mon + 1, +m[1]!) : null;
 }
-const BASIS: Record<string, string> = { container: 'per_container', 'per container': 'per_container', cntr: 'per_container', ctr: 'per_container', 'per cntr': 'per_container', teu: 'per_container', cbm: 'per_cbm', 'per cbm': 'per_cbm', 'w/m': 'per_cbm', wm: 'per_cbm', 'per w/m': 'per_cbm', ton: 'per_cbm', bl: 'per_bl', 'b/l': 'per_bl', 'per b/l': 'per_bl', 'per bl': 'per_bl', shipment: 'per_shipment', 'per shipment': 'per_shipment', flat: 'flat', 'lump sum': 'flat', lumpsum: 'flat', '%': 'percent_of_freight', percent: 'percent_of_freight', 'of freight': 'percent_of_freight', 'percent of freight': 'percent_of_freight', per_container: 'per_container', per_cbm: 'per_cbm', per_bl: 'per_bl', per_shipment: 'per_shipment', percent_of_freight: 'percent_of_freight' };
+const ROAD_BASIS: Record<string, string> = { truck: 'per_truck', 'per truck': 'per_truck', trip: 'per_truck', 'per trip': 'per_truck', ftl: 'per_truck', kg: 'per_kg', kgs: 'per_kg', 'per kg': 'per_kg', pallet: 'per_pallet', pallets: 'per_pallet', 'per pallet': 'per_pallet', plt: 'per_pallet', cbm: 'per_cbm', 'per cbm': 'per_cbm', m3: 'per_cbm', 'per m3': 'per_cbm' };
+const BASIS: Record<string, string> = { kg: 'per_kg', 'per kg': 'per_kg', 'per kgs': 'per_kg', pallet: 'per_pallet', 'per pallet': 'per_pallet', truck: 'per_truck', 'per truck': 'per_truck', trip: 'per_truck', 'per trip': 'per_truck', container: 'per_container', 'per container': 'per_container', cntr: 'per_container', ctr: 'per_container', 'per cntr': 'per_container', teu: 'per_container', cbm: 'per_cbm', 'per cbm': 'per_cbm', 'w/m': 'per_cbm', wm: 'per_cbm', 'per w/m': 'per_cbm', ton: 'per_cbm', bl: 'per_bl', 'b/l': 'per_bl', 'per b/l': 'per_bl', 'per bl': 'per_bl', shipment: 'per_shipment', 'per shipment': 'per_shipment', flat: 'flat', 'lump sum': 'flat', lumpsum: 'flat', '%': 'percent_of_freight', percent: 'percent_of_freight', 'of freight': 'percent_of_freight', 'percent of freight': 'percent_of_freight', per_container: 'per_container', per_cbm: 'per_cbm', per_bl: 'per_bl', per_shipment: 'per_shipment', percent_of_freight: 'percent_of_freight' };
 const SECTION: Record<string, string> = { origin: 'origin', 'origin local': 'origin', 'origin charges': 'origin', pol: 'origin', freight: 'freight', 'ocean freight': 'freight', destination: 'destination', 'destination charges': 'destination', pod: 'destination', 'destination local': 'destination', other: 'other' };
 
-export interface RateRow { originCode: string | null; destinationCode: string | null; mode: 'FCL' | 'LCL'; originPort: string; originKey: string; originCountry: string | null; destinationPort: string; destinationKey: string; destinationCountry: string | null; containerType: string | null; amount: number; currency: string; minimum: number | null; transitDays: number | null; carrier: string | null; validFrom: string | null; validTo: string | null; notes: string | null; line: number }
-export interface SurchargeRow { originCode: string | null; destinationCode: string | null; code: string; name: string; section: 'origin' | 'freight' | 'destination' | 'other'; basis: string; amount: number; currency: string | null; mode: 'FCL' | 'LCL' | null; originKey: string | null; destinationKey: string | null; containerType: string | null; validFrom: string | null; validTo: string | null; line: number }
+export interface RateRow { originCode: string | null; destinationCode: string | null; mode: Mode; originPort: string; originKey: string; originCountry: string | null; destinationPort: string; destinationKey: string; destinationCountry: string | null; containerType: string | null; basis: string | null; breaks: Array<{ fromKg: number; ratePerKg: number }> | null; amount: number; currency: string; minimum: number | null; transitDays: number | null; carrier: string | null; validFrom: string | null; validTo: string | null; notes: string | null; line: number }
+export interface SurchargeRow { originCode: string | null; destinationCode: string | null; code: string; name: string; section: 'origin' | 'freight' | 'destination' | 'other'; basis: string; amount: number; currency: string | null; applies: 'cross_border' | null; mode: Mode | null; originKey: string | null; destinationKey: string | null; containerType: string | null; validFrom: string | null; validTo: string | null; line: number }
 export interface RowReport { line: number; status: 'ok' | 'warn' | 'skip'; messages: string[] }
 export interface UncertainPort { raw: string; rows: number; suggestions: Array<{ code: string; country: string; name: string; score: number }> }
 export interface Report<T> { ports: UncertainPort[]; dataset: Dataset; total: number; ok: number; warn: number; skip: number; rows: RowReport[]; accepted: T[]; problems: Array<{ message: string; rows: number }> }
@@ -123,12 +129,11 @@ export interface Report<T> { ports: UncertainPort[]; dataset: Dataset; total: nu
 export function validateRates(table: Table, mapping: Mapping, d: Defaults, today: string, ports?: PortResolver): Report<RateRow> {
   const unsure = new Map<string, UncertainPort>();
   need(mapping, ['origin_port', 'destination_port', 'amount'], table);
-  if (mapping.mode === undefined && !d.mode) throw new WorkflowError('invalid', 'Choose the column that says FCL or LCL, or say which one this whole sheet is.');
+  if (mapping.mode === undefined && !d.mode) throw new WorkflowError('invalid', 'Choose the column that says the mode (FCL, LCL, AIR, FTL or LTL), or say which one this whole sheet is.');
   if (mapping.currency === undefined && !d.currency) throw new WorkflowError('invalid', 'Choose the currency column, or say the currency of the whole sheet.');
   const rep = run('rates', table, mapping, (cell, line, msgs): RateRow | null => {
-    const modeRaw = (cell('mode') || d.mode || '').toUpperCase().replace(/[^A-Z]/g, '');
-    const mode = modeRaw.startsWith('FCL') || modeRaw === 'FCLFCL' ? 'FCL' : modeRaw.startsWith('LCL') ? 'LCL' : null;
-    if (!mode) { msgs.push(`Mode “${cell('mode')}” is not FCL or LCL: row skipped.`); return null; }
+    const mode = modeOf(cell('mode') || d.mode || '');
+    if (!mode) { msgs.push(`Mode “${cell('mode')}” is not FCL, LCL, AIR, FTL or LTL: row skipped.`); return null; }
     const o = splitPort(cell('origin_port')), de = splitPort(cell('destination_port'));
     if (!o.port || !de.port) { msgs.push('Origin or destination port is empty: row skipped.'); return null; }
     const oc = portCode(ports, cell('origin_port'), msgs, unsure), dc = portCode(ports, cell('destination_port'), msgs, unsure);
@@ -137,8 +142,21 @@ export function validateRates(table: Table, mapping: Mapping, d: Defaults, today
     const currency = (cell('currency') || d.currency || '').toUpperCase().trim();
     if (!/^[A-Z]{3}$/.test(currency)) { msgs.push(`Currency “${cell('currency')}” is not a 3-letter code: row skipped.`); return null; }
     if (!CURRENCIES.includes(currency)) msgs.push(`Currency ${currency} has no exchange rate in MARSA's list: it can be shown, but not compared with other currencies until a rate is added.`);
-    const ct = normContainer(cell('container_type'));
+    const ct = mode === 'FTL' || mode === 'LTL' ? (cell('container_type').toUpperCase().replace(/[^A-Z0-9]/g, '') || null) : normContainer(cell('container_type'));
     if (mode === 'FCL' && !ct) msgs.push('No container type: this rate will apply to any container type.');
+    if (mode === 'FTL' && !ct) msgs.push('No truck type: this rate will apply to any truck type.');
+    // Road: how the rate is charged. FTL is per truck unless the sheet says otherwise; LTL has no default, a row that does not say is not guessed.
+    const basisRaw = (cell('basis') || d.basis || '').toLowerCase().trim();
+    const roadBasis = ROAD_BASIS[basisRaw] ?? null;
+    let basis: string | null = null;
+    if (mode === 'FTL') { basis = roadBasis ?? 'per_truck'; if (basis !== 'per_truck') { msgs.push(`A full-truck rate is charged per truck; “${cell('basis')}” is not: row skipped.`); return null; } }
+    if (mode === 'LTL') { if (!roadBasis || roadBasis === 'per_truck') { msgs.push(`A part-load rate is charged per kg, per pallet or per CBM; “${cell('basis')}” is not understood: row skipped.`); return null; } basis = roadBasis; }
+    // Air: the rate is per kg from a weight break (kg). A row with no break starts at 0 kg.
+    let fromKg: number | null = null;
+    if (mode === 'AIR') {
+      fromKg = cell('break_from_kg') ? parseNumber(cell('break_from_kg')) : 0;
+      if (fromKg == null || fromKg < 0) { msgs.push(`Weight break “${cell('break_from_kg')}” is not a weight in kg: row skipped.`); return null; }
+    }
     const min = cell('minimum') ? parseNumber(cell('minimum')) : null;
     if (cell('minimum') && (min == null || min <= 0)) msgs.push(`Minimum “${cell('minimum')}” is not a number: ignored.`);
     const tt = cell('transit_days') ? parseNumber(cell('transit_days')) : null;
@@ -149,7 +167,7 @@ export function validateRates(table: Table, mapping: Mapping, d: Defaults, today
     if (vf && vt && vt < vf) { msgs.push('Valid-to is before valid-from: row skipped.'); return null; }
     if (vt && vt < today) msgs.push(`This rate expired on ${vt}: kept, but it will not be used.`);
     if (!vt) msgs.push('No end date: it is treated as valid until the sheet says otherwise.');
-    return { originCode: oc, destinationCode: dc, mode, originPort: o.port, originKey: portKey(o.port), originCountry: o.country, destinationPort: de.port, destinationKey: portKey(de.port), destinationCountry: de.country, containerType: ct, amount, currency, minimum: min != null && min > 0 ? min : null, transitDays: tt != null && Number.isInteger(tt) && tt > 0 && tt <= 200 ? tt : null, carrier: cell('carrier') || null, validFrom: vf, validTo: vt, notes: cell('notes').slice(0, 300) || null, line };
+    return { originCode: oc, destinationCode: dc, mode, originPort: o.port, originKey: portKey(o.port), originCountry: o.country, destinationPort: de.port, destinationKey: portKey(de.port), destinationCountry: de.country, containerType: ct, basis, breaks: mode === 'AIR' ? [{ fromKg: fromKg!, ratePerKg: amount }] : null, amount, currency, minimum: min != null && min > 0 ? min : null, transitDays: tt != null && Number.isInteger(tt) && tt > 0 && tt <= 200 ? tt : null, carrier: cell('carrier') || null, validFrom: vf, validTo: vt, notes: cell('notes').slice(0, 300) || null, line };
   });
   return { ...rep, ports: [...unsure.values()] };
 }
@@ -170,13 +188,16 @@ export function validateSurcharges(table: Table, mapping: Mapping, d: Defaults, 
     if (basis === 'percent_of_freight' && amount > 100) { msgs.push('A percentage above 100 is probably a mistake: row skipped.'); return null; }
     const currency = basis === 'percent_of_freight' ? null : (cell('currency') || d.currency || '').toUpperCase().trim();
     if (basis !== 'percent_of_freight' && !/^[A-Z]{3}$/.test(currency ?? '')) { msgs.push(`Currency “${cell('currency')}” is not a 3-letter code: row skipped.`); return null; }
-    const section = SECTION[(cell('section') || d.section || 'freight').toLowerCase().trim()] ?? null;
+    const section = SECTION[(cell('section') || d.section || 'freight').toLowerCase().trim()] ?? (/border|cross[- ]?border|حدود/i.test(cell('section') || d.section || '') ? 'other' : null);
     if (!section) { msgs.push(`Section “${cell('section')}” is not origin, freight or destination: row skipped.`); return null; }
-    const mraw = (cell('mode') || '').toUpperCase().replace(/[^A-Z]/g, '');
+    const smode = cell('mode') ? modeOf(cell('mode')) : null;
+    if (cell('mode') && !smode) { msgs.push(`Mode “${cell('mode')}” is not FCL, LCL, AIR, FTL or LTL: row skipped.`); return null; }
+    // A border charge (GCC road lanes) is a sheet line that applies only when the lane crosses a border: its section says so ("border" / "cross-border").
+    const crossBorder = /border|cross[- ]?border|customs crossing|حدود/i.test(cell('section') || d.section || '');
     const vf = cell('valid_from') ? parseDay(cell('valid_from')) : null, vt = cell('valid_to') ? parseDay(cell('valid_to')) : null;
     if (vt && vt < today) msgs.push(`Expired on ${vt}: kept, but it will not be used.`);
     const soc = cell('origin_port') ? portCode(ports, cell('origin_port'), msgs, unsure) : null, sdc = cell('destination_port') ? portCode(ports, cell('destination_port'), msgs, unsure) : null;
-    return { originCode: soc, destinationCode: sdc, code, name, section: section as SurchargeRow['section'], basis, amount, currency, mode: mraw.startsWith('FCL') ? 'FCL' : mraw.startsWith('LCL') ? 'LCL' : null, originKey: cell('origin_port') ? portKey(splitPort(cell('origin_port')).port) : null, destinationKey: cell('destination_port') ? portKey(splitPort(cell('destination_port')).port) : null, containerType: normContainer(cell('container_type')), validFrom: vf, validTo: vt, line };
+    return { originCode: soc, destinationCode: sdc, code, name, section: section as SurchargeRow['section'], basis, amount, currency, applies: crossBorder ? 'cross_border' : null, mode: smode, originKey: cell('origin_port') ? portKey(splitPort(cell('origin_port')).port) : null, destinationKey: cell('destination_port') ? portKey(splitPort(cell('destination_port')).port) : null, containerType: normContainer(cell('container_type')), validFrom: vf, validTo: vt, line };
   });
   return { ...rep, ports: [...unsure.values()] };
 }
@@ -213,6 +234,27 @@ function run<T>(dataset: Dataset, table: Table, mapping: Mapping, one: (cell: (f
   return { ports: [], dataset, total: rows.length, ok: rows.filter((x) => x.status === 'ok').length, warn: rows.filter((x) => x.status === 'warn').length, skip: rows.filter((x) => x.status === 'skip').length, rows, accepted, problems: [...tally].map(([message, n]) => ({ message, rows: n })).sort((a, b) => b.rows - a.rows) };
 }
 
+/**
+ * An air sheet in the wizard has one row per lane per weight break (the break in kg and the rate per kg); the rows of a lane (same ports, carrier, currency and validity) become ONE rate line
+ * with its breaks, the lowest break's rate as the headline amount and the first row's minimum charge. Rows of other modes pass through unchanged.
+ */
+export function groupAirBreaks(rows: RateRow[]): RateRow[] {
+  const out: RateRow[] = [], air = new Map<string, RateRow>();
+  for (const r of rows) {
+    if (r.mode !== 'AIR') { out.push(r); continue; }
+    const key = [r.originKey, r.destinationKey, r.carrier ?? '', r.currency, r.validFrom ?? '', r.validTo ?? ''].join('|');
+    const head = air.get(key);
+    if (!head) { const h = { ...r, breaks: [...(r.breaks ?? [])] }; air.set(key, h); out.push(h); continue; }
+    if (r.breaks) head.breaks = [...(head.breaks ?? []), ...r.breaks];
+    if (head.minimum == null && r.minimum != null) head.minimum = r.minimum;
+  }
+  for (const h of air.values()) {
+    h.breaks = (h.breaks ?? []).sort((a, b) => a.fromKg - b.fromKg).filter((b, i, all) => i === 0 || b.fromKg !== all[i - 1]!.fromKg);
+    h.amount = h.breaks[0]?.ratePerKg ?? h.amount;
+  }
+  return out;
+}
+
 export interface SheetMeta { partnerId: string; name: string; label: string; kind: 'contract' | 'spot'; sourceNote?: string | null; validFrom?: string | null; validTo?: string | null; currency?: string | null }
 const hashOf = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 
@@ -223,19 +265,20 @@ export async function commitRates(db: Db, tenantId: string, meta: SheetMeta, rep
   if (meta.name.trim().length < 2 || !meta.label.trim()) throw new WorkflowError('invalid', 'Name the sheet and give its version or date.');
   for (const d of [meta.validFrom, meta.validTo]) if (d && !parseDay(d)) throw new WorkflowError('invalid', 'A validity date should look like 2026-12-31.');
   return withTenant(db, tenantId, async (tx) => {
+    const lines = groupAirBreaks(report.accepted);
     const sha = hashOf(bytes);
     if ((await tx.query(`SELECT 1 FROM rate_sheet WHERE file_sha256 = $1`, [sha])).rows[0]) throw new WorkflowError('conflict', 'This exact file was already imported.');
     if (!(await tx.query(`SELECT 1 FROM freight_partner WHERE id = $1`, [meta.partnerId])).rows[0]) throw new WorkflowError('invalid', 'Choose the freight partner these rates belong to.');
     const prev = (await tx.query(`SELECT id, label FROM rate_sheet WHERE partner_id = $1 AND lower(name) = lower($2) AND status = 'active'`, [meta.partnerId, meta.name.trim()])).rows[0];
     if (prev) await tx.query(`UPDATE rate_sheet SET status = 'superseded' WHERE id = $1`, [prev.id]);
     const id = (await tx.query(`INSERT INTO rate_sheet (tenant_id, partner_id, name, label, kind, source_note, file_sha256, valid_from, valid_to, currency, rate_rows, uploaded_by) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
-      [meta.partnerId, meta.name.trim(), meta.label.trim(), meta.kind, meta.sourceNote?.slice(0, 300) ?? null, sha, meta.validFrom ?? null, meta.validTo ?? null, meta.currency ?? null, report.accepted.length, actor])).rows[0].id as string;
-    for (const r of report.accepted) await tx.query(
-      `INSERT INTO rate_line (tenant_id, sheet_id, mode, origin_port, origin_key, origin_country, destination_port, destination_key, destination_country, container_type, amount, currency, minimum, transit_days, carrier, valid_from, valid_to, notes, source_line, origin_code, destination_code)
-       VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)`,
-      [id, r.mode, r.originPort, r.originKey, r.originCountry, r.destinationPort, r.destinationKey, r.destinationCountry, r.containerType, r.amount, r.currency, r.minimum, r.transitDays, r.carrier, r.validFrom, r.validTo, r.notes, r.line, r.originCode, r.destinationCode]);
-    await audit(tx, { actor, action: 'rates.sheet_imported', entity: 'rate_sheet', entityId: id, data: { name: meta.name, label: meta.label, rates: report.accepted.length, skipped: report.skip, supersedes: prev?.label ?? null } });
-    return { id, rates: report.accepted.length, supersedes: (prev?.label as string | undefined) ?? null };
+      [meta.partnerId, meta.name.trim(), meta.label.trim(), meta.kind, meta.sourceNote?.slice(0, 300) ?? null, sha, meta.validFrom ?? null, meta.validTo ?? null, meta.currency ?? null, lines.length, actor])).rows[0].id as string;
+    for (const r of lines) await tx.query(
+      `INSERT INTO rate_line (tenant_id, sheet_id, mode, origin_port, origin_key, origin_country, destination_port, destination_key, destination_country, container_type, amount, currency, minimum, transit_days, carrier, valid_from, valid_to, notes, source_line, origin_code, destination_code, basis, breaks)
+       VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)`,
+      [id, r.mode, r.originPort, r.originKey, r.originCountry, r.destinationPort, r.destinationKey, r.destinationCountry, r.containerType, r.amount, r.currency, r.minimum, r.transitDays, r.carrier, r.validFrom, r.validTo, r.notes, r.line, r.originCode, r.destinationCode, r.basis, r.breaks ? JSON.stringify(r.breaks) : null]);
+    await audit(tx, { actor, action: 'rates.sheet_imported', entity: 'rate_sheet', entityId: id, data: { name: meta.name, label: meta.label, rates: lines.length, skipped: report.skip, supersedes: prev?.label ?? null } });
+    return { id, rates: lines.length, supersedes: (prev?.label as string | undefined) ?? null };
   });
 }
 
@@ -248,8 +291,8 @@ export async function commitSurcharges(db: Db, tenantId: string, sheetId: string
     if (!s) throw new WorkflowError('not_found', 'Not found.');
     if (s.surcharge_rows > 0) throw new WorkflowError('conflict', 'This sheet already has surcharges. Import a new version of the whole sheet instead.');
     for (const r of report.accepted) await tx.query(
-      `INSERT INTO rate_surcharge (tenant_id, sheet_id, code, name, section, basis, amount, currency, mode, origin_key, destination_key, container_type, valid_from, valid_to, source_line, origin_code, destination_code) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
-      [sheetId, r.code, r.name, r.section, r.basis, r.amount, r.currency, r.mode, r.originKey, r.destinationKey, r.containerType, r.validFrom, r.validTo, r.line, r.originCode, r.destinationCode]);
+      `INSERT INTO rate_surcharge (tenant_id, sheet_id, code, name, section, basis, amount, currency, mode, origin_key, destination_key, container_type, valid_from, valid_to, source_line, origin_code, destination_code, applies) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
+      [sheetId, r.code, r.name, r.section, r.basis, r.amount, r.currency, r.mode, r.originKey, r.destinationKey, r.containerType, r.validFrom, r.validTo, r.line, r.originCode, r.destinationCode, r.applies]);
     await tx.query(`UPDATE rate_sheet SET surcharge_rows = $2 WHERE id = $1`, [sheetId, report.accepted.length]);
     await audit(tx, { actor, action: 'rates.surcharges_imported', entity: 'rate_sheet', entityId: sheetId, data: { surcharges: report.accepted.length, skipped: report.skip } });
     return { surcharges: report.accepted.length };

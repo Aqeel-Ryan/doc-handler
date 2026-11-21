@@ -9,10 +9,12 @@ import { classifyDocument, classifyHeuristic, type ClassificationReport } from '
 import { gate, otherDetails, postprocess, postprocessWith, type FieldCandidate } from './postprocess.ts';
 import { secondRead } from './second-read.ts';
 import { planEscalation } from './escalate.ts';
+import { applyChecks } from './validators.ts';
+import { regionsFor, visionEscalate } from './vision-escalate.ts';
 import { EXTRACTION_SCHEMA_VERSION_V2, v2Spec, v2StructureSpec } from '../extract-v2/spec.ts';
 import { applyToShipment, type AppliedField } from './apply.ts';
 import { documentVerifiers, fieldVerifiers } from '../verify/tier-a.ts';
-import { CassetteMissing, ObjectMissing, OcrCassetteMissing, visionImages } from '@marsa/platform';
+import { CassetteMissing, ObjectMissing, OcrCassetteMissing, renderForVision, visionImages } from '@marsa/platform';
 import { refreshReplacementProposal } from '../versions/replace.ts';
 import { applyDualRead, dualReadPaths, type DualReadOutcome } from './dual-read.ts';
 
@@ -211,6 +213,8 @@ async function runPipeline(deps: Deps, tenantId: string, documentVersionId: stri
   }
 
   let candidates = useV2 ? postprocessWith(v2Spec(dt), layout, output) : postprocess(dt, layout, output);
+  // Format checks (container check digit, reference shape, dates, amounts, weights, currency, one value in two fields): a failure is the `failed_check` trigger below and keeps the value out of auto-apply.
+  applyChecks(candidates);
   // A scan is cross-checked against the page image first, so a disagreement can be a routing trigger.
   const dual = layout.source === 'ocr' ? await clock.time('vision_s', () => dualRead(deps, bytes, loaded.mime_type, dt, candidates)) : null;
   // Model routing: only the fields with a trigger go to the task's escalation model (Sonnet by default for scans); accepted only on agreement (D-43). Its model is logged per field.
@@ -218,12 +222,29 @@ async function runPipeline(deps: Deps, tenantId: string, documentVersionId: stri
   let second: Awaited<ReturnType<typeof secondRead>> | null = null;
   if (plan) {
     try {
-      second = await secondRead(deps.llm, plan.model, layout, dt, candidates, (c) => plan.paths.has(c.path), plan.paths, plan.absent, { replaceOnDisagree: true });
-      candidates = second.candidates;
+      // A scan: the stronger model reads the page IMAGE (full page + a close-up per flagged field), because it cannot fix an error in OCR text it is handed. If the image cannot be rendered or read, the text second read runs as before.
+      if (layout.source === 'ocr') {
+        try {
+          const pagesAsked = [...new Set(candidates.filter((c) => plan.paths.has(c.path) && c.page !== null).map((c) => c.page!))];
+          if (plan.absent.size) for (let p = 1; p <= Math.min(layout.pageCount || 1, 3); p++) pagesAsked.push(p);
+          const render = await renderForVision(bytes, loaded.mime_type, pagesAsked.slice(0, 4), regionsFor(candidates, new Set(plan.paths.keys())));
+          second = await clock.time('vision_s', () => visionEscalate(deps.llm, plan.model, render, dt, candidates, plan.paths, plan.absent));
+          if (second.asked) candidates = second.candidates; else second = null;
+        } catch (err) {
+          if (!(err instanceof CassetteMissing)) throw err;
+          second = null;
+        }
+      }
+      if (!second) {
+        second = await secondRead(deps.llm, plan.model, layout, dt, candidates, (c) => plan.paths.has(c.path), plan.paths, plan.absent, { replaceOnDisagree: true });
+        candidates = second.candidates;
+      }
     } catch (err) {
       if (!(err instanceof CassetteMissing)) throw err;
     }
   }
+  // Checked again on what the escalation left: a corrected value that passes is released, a value still failing stays held whoever confirmed it.
+  applyChecks(candidates);
   // Everything else printed on the document, for people to read: never a field, never reconciled.
   const other = otherDetails(layout, output, candidates);
 

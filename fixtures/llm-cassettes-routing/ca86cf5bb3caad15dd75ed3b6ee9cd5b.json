@@ -1,0 +1,28 @@
+{
+  "label": "generate vision_escalation",
+  "recordedAt": "2026-11-21T17:13:53.388Z",
+  "latencyMs": 2074,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "parties.shipper_name",
+          "value": "NOVA GEAR TRADING CO LTD"
+        },
+        {
+          "path": "cargo.gross_weight_kg",
+          "value": "600 KGS"
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "vision-escalation-2026-11-21.1",
+      "repairAttempted": false,
+      "inputTokens": 1848,
+      "outputTokens": 74
+    }
+  }
+}

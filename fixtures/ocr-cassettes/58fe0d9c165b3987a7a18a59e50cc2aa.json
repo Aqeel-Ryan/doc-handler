@@ -1,0 +1,267 @@
+{
+ "chose": {
+  "path": "cleaned",
+  "cleaned": 0.946,
+  "raw": 0.899
+ },
+ "engine": "paddle-server",
+ "preprocess": {
+  "width": 1040,
+  "height": 1472,
+  "oriented": {
+   "width": 1040,
+   "height": 1472
+  },
+  "scaled": {
+   "width": 1040,
+   "height": 1472
+  },
+  "deskewDegrees": 0,
+  "steps": [
+   "exif-orient",
+   "grayscale",
+   "normalise",
+   "flatten"
+  ]
+ },
+ "response": {
+  "engine": "paddle-server",
+  "engine_version": "3.7.0",
+  "width": 1040,
+  "height": 1472,
+  "rotated": 0,
+  "ms": 8577,
+  "lines": [
+   {
+    "text": "CMR CONSIGNMENT NOTE",
+    "bbox": [
+     46,
+     46,
+     418,
+     80
+    ],
+    "conf": 0.977
+   },
+   {
+    "text": "CMR NO",
+    "bbox": [
+     43,
+     127,
+     126,
+     160
+    ],
+    "conf": 0.854
+   },
+   {
+    "text": "CMR-SYN-101",
+    "bbox": [
+     353,
+     129,
+     492,
+     157
+    ],
+    "conf": 0.993
+   },
+   {
+    "text": "Date",
+    "bbox": [
+     44,
+     175,
+     93,
+     206
+    ],
+    "conf": 0.986
+   },
+   {
+    "text": "12-Sep-2026",
+    "bbox": [
+     354,
+     175,
+     482,
+     203
+    ],
+    "conf": 0.972
+   },
+   {
+    "text": "Sendee",
+    "bbox": [
+     44,
+     220,
+     109,
+     249
+    ],
+    "conf": 0.961
+   },
+   {
+    "text": "NOVA GEAR TRADING CO LTD",
+    "bbox": [
+     353,
+     222,
+     641,
+     246
+    ],
+    "conf": 0.946
+   },
+   {
+    "text": "Consignee",
+    "bbox": [
+     46,
+     268,
+     145,
+     293
+    ],
+    "conf": 0.849
+   },
+   {
+    "text": "QATAR SAMPLE IMPORTS WLL",
+    "bbox": [
+     356,
+     267,
+     646,
+     291
+    ],
+    "conf": 0.971
+   },
+   {
+    "text": "Carrier",
+    "bbox": [
+     44,
+     310,
+     110,
+     339
+    ],
+    "conf": 0.912
+   },
+   {
+    "text": "SAMPLE ROAD HAULAGE LLC",
+    "bbox": [
+     356,
+     312,
+     640,
+     336
+    ],
+    "conf": 0.953
+   },
+   {
+    "text": "Place of taking over",
+    "bbox": [
+     45,
+     356,
+     208,
+     386
+    ],
+    "conf": 0.907
+   },
+   {
+    "text": "DAMMAM",
+    "bbox": [
+     354,
+     355,
+     456,
+     383
+    ],
+    "conf": 0.928
+   },
+   {
+    "text": "Place of delivery",
+    "bbox": [
+     45,
+     400,
+     181,
+     431
+    ],
+    "conf": 0.928
+   },
+   {
+    "text": "DOHA",
+    "bbox": [
+     354,
+     400,
+     421,
+     430
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "Vehicle",
+    "bbox": [
+     44,
+     446,
+     112,
+     476
+    ],
+    "conf": 0.928
+   },
+   {
+    "text": "TRK4471/TRL 9902",
+    "bbox": [
+     356,
+     447,
+     560,
+     474
+    ],
+    "conf": 0.958
+   },
+   {
+    "text": "Packages",
+    "bbox": [
+     44,
+     491,
+     126,
+     522
+    ],
+    "conf": 0.944
+   },
+   {
+    "text": "50CARTONS",
+    "bbox": [
+     353,
+     492,
+     482,
+     519
+    ],
+    "conf": 0.99
+   },
+   {
+    "text": "Gross.weight",
+    "bbox": [
+     44,
+     538,
+     155,
+     568
+    ],
+    "conf": 0.897
+   },
+   {
+    "text": "600KGS",
+    "bbox": [
+     351,
+     535,
+     448,
+     566
+    ],
+    "conf": 0.98
+   },
+   {
+    "text": "Goods",
+    "bbox": [
+     45,
+     583,
+     109,
+     612
+    ],
+    "conf": 0.985
+   },
+   {
+    "text": "AUTO PARTS",
+    "bbox": [
+     353,
+     582,
+     482,
+     610
+    ],
+    "conf": 0.977
+   }
+  ]
+ }
+}

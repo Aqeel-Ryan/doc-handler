@@ -1,0 +1,24 @@
+{
+  "label": "generate vision_escalation",
+  "recordedAt": "2026-11-21T17:15:55.756Z",
+  "latencyMs": 3133,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "invoice.supplier_kind",
+          "value": "HAULAGE INVOICE"
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "vision-escalation-2026-11-21.1",
+      "repairAttempted": false,
+      "inputTokens": 3251,
+      "outputTokens": 42
+    }
+  }
+}

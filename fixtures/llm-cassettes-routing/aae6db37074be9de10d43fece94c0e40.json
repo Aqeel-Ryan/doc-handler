@@ -1,0 +1,36 @@
+{
+  "label": "generate vision_escalation",
+  "recordedAt": "2026-11-21T17:14:16.120Z",
+  "latencyMs": 3886,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "refs.bl_no",
+          "value": "SWB-SYN-3001"
+        },
+        {
+          "path": "parties.consignee_name",
+          "value": "QATAR SAMPLE IMPORTS WLL"
+        },
+        {
+          "path": "cargo.gross_weight_kg",
+          "value": "600 KGS"
+        },
+        {
+          "path": "routing.legs[0].sequence",
+          "value": ""
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "vision-escalation-2026-11-21.1",
+      "repairAttempted": false,
+      "inputTokens": 2896,
+      "outputTokens": 125
+    }
+  }
+}

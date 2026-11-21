@@ -40,7 +40,7 @@ export interface JobInput {
   customer_name?: string | null;
   customer_email?: string | null;
   direction?: 'import' | 'export' | 'transit' | null;
-  mode?: 'FCL' | 'LCL' | null;
+  mode?: 'FCL' | 'LCL' | 'AIR' | 'FTL' | 'LTL' | null;
   origin_country?: string | null;
   origin_port?: string | null;
   destination_country?: string | null;
@@ -48,6 +48,8 @@ export interface JobInput {
   commodity?: string | null;
   container_type?: string | null;
   container_count?: number | null;
+  /** Pallets (a part-load road rate per pallet is charged on this). */
+  pallet_count?: number | null;
   weight_kg?: number | null;
   volume_cbm?: number | null;
   incoterm?: string | null;
@@ -69,7 +71,7 @@ export interface JobRow extends Required<Omit<JobInput, 'details'>> {
 
 export const JOB_FIELDS = [
   'customer_name', 'customer_email', 'direction', 'mode', 'origin_country', 'origin_port', 'destination_country', 'destination_port',
-  'commodity', 'container_type', 'container_count', 'weight_kg', 'volume_cbm', 'incoterm', 'ready_date', 'required_by',
+  'commodity', 'container_type', 'container_count', 'pallet_count', 'weight_kg', 'volume_cbm', 'incoterm', 'ready_date', 'required_by',
 ] as const;
 
 export async function nextReference(tx: Tx, now = new Date()): Promise<string> {

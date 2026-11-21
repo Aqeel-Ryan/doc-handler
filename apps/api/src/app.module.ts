@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import 'reflect-metadata';
 import { Module, type DynamicModule } from '@nestjs/common';
@@ -5,6 +6,7 @@ import { APP_GUARD, APP_INTERCEPTOR, NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { assertSafeAuthConfig } from '@marsa/access';
 import type { Deps } from '@marsa/module-consistency';
+import { obs, withContext } from '@marsa/platform';
 import { AuthGuard, DEPS } from './common/auth.guard.ts';
 import { PermissionGuard } from './common/permission.guard.ts';
 import { PortController } from './modules/tracking/port.controller.ts';
@@ -74,11 +76,27 @@ class ApiModule {
   }
 }
 
+/** Collapses ids and tokens in a path so the log line never carries one: /invites/9f2c… becomes /invites/:id. */
+export const logPath = (p: string): string => p.split('?')[0]!.replace(/\/[0-9a-f]{8}-[0-9a-f-]{27,}/gi, '/:id').replace(/\/[A-Za-z0-9_-]{24,}/g, '/:token').replace(/\/\d{4,}/g, '/:n');
+function requestObservability(req: { method: string; originalUrl?: string; url: string; headers: Record<string, string | string[] | undefined>; tenantId?: string }, res: { setHeader(k: string, v: string): void; statusCode: number; on(e: 'finish', f: () => void): void }, next: () => void) {
+  const given = String(req.headers['x-request-id'] ?? '');
+  const requestId = /^[A-Za-z0-9._-]{8,64}$/.test(given) ? given : randomUUID();
+  res.setHeader('X-Request-Id', requestId);
+  // The API serves JSON and files, never pages: nothing may sniff, frame or cache a response (a document or a person's data must not sit in a shared cache).
+  res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Content-Security-Policy', "frame-ancestors 'none'"); res.setHeader('Cache-Control', 'no-store'); res.setHeader('Referrer-Policy', 'no-referrer');
+  const t0 = performance.now();
+  withContext({ requestId }, () => {
+    res.on('finish', () => withContext({ requestId, tenantId: req.tenantId ?? null }, () => obs().log(res.statusCode >= 500 ? 'error' : 'info', 'request', { method: req.method, path: logPath(req.originalUrl ?? req.url), status: res.statusCode, ms: Math.round(performance.now() - t0) })));
+    next();
+  });
+}
+
 export async function createApp(deps: Deps) {
   assertSafeAuthConfig();
   const app = await NestFactory.create<NestExpressApplication>(ApiModule.with(deps), { logger: ['error', 'warn', 'log'], rawBody: true });
   // The web server proxies browser calls; trust its X-Forwarded-For only from loopback (rate limits per client).
   app.set('trust proxy', 'loopback');
+  app.disable('x-powered-by');   // do not announce the framework
   app.enableCors({ origin: process.env.WEB_ORIGIN ?? 'http://localhost:3000', credentials: true });
   // A forwarded email arrives as JSON with the raw message in it: this one route takes a larger body than the default (everything else keeps the default limit).
   // (express is a dependency of @nestjs/platform-express, so it is found from there.)
@@ -86,6 +104,8 @@ export async function createApp(deps: Deps) {
   const bigJson = expressJson({ limit: '30mb' }) as unknown as (a: unknown, b: unknown, c: unknown) => void;
   // A wrapper with another name: Nest skips its own body parsers when it finds a middleware called jsonParser.
   app.use('/webhooks/inbound-email', (req: unknown, res: unknown, next: unknown) => bigJson(req, res, next));
+  // One request id per call (the caller's X-Request-Id when it is a plain token, else a new one), returned in the response and on every log line made while it runs; one line per request when it ends.
+  app.use(requestObservability);
   app.enableShutdownHooks();
   return app;
 }

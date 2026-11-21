@@ -21,7 +21,7 @@ export const E2E_ENV: Record<string, string> = {
   S3_ENDPOINT: process.env.S3_ENDPOINT ?? 'http://localhost:4566', S3_REGION: 'me-central-1', S3_BUCKET: process.env.S3_BUCKET ?? 'marsa-documents',
   S3_ACCESS_KEY: process.env.S3_ACCESS_KEY ?? 'marsa-dev', S3_SECRET_KEY: process.env.S3_SECRET_KEY ?? 'marsa-dev-secret', ANTHROPIC_API_KEY: '',
   INBOUND_MAIL_DOMAIN: 'in.e2e.test', INBOUND_WEBHOOK_SECRET: 'e2e-inbound-secret-0123456789abcdef',
-  COOKIE_INSECURE_DEV: '1', NEXT_TELEMETRY_DISABLED: '1', TZ: 'UTC',
+  LLM_COST_CEILING_PER_REQUEST: '0.005', COOKIE_INSECURE_DEV: '1', NEXT_TELEMETRY_DISABLED: '1', TZ: 'UTC',
 };
 const env = { ...process.env, ...E2E_ENV };
 const children: ChildProcess[] = [];

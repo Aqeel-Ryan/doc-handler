@@ -40,8 +40,19 @@ export async function llmCostReport(db: Db, opts: { from: Date; to: Date; ceilin
   return { from: opts.from.toISOString(), to: opts.to.toISOString(), ceiling, rows, companies, alerts: companies.filter((c) => c.overCeiling) };
 }
 
-/** Writes one platform_audit row per company per day for a company over the ceiling (so the operator trail shows it and a repeat check does not repeat it); returns the lines to log. */
-export async function recordCostAlerts(db: Db, now: Date, opts: { windowDays?: number; ceiling?: number | null } = {}): Promise<string[]> {
+export interface CostAlertDelivery { channel: string; status: 'sent' | 'failed' | 'skipped'; detail?: string }
+/** The text the operator receives: the company, the measure, the ceiling, and nothing from any document. */
+export const costAlertText = (a: LlmCostCompany, ceiling: number | null, windowDays: number): { subject: string; body: string } => ({
+  subject: `MARSA model cost over the ceiling: ${a.company}`,
+  body: `${a.company}: model cost per request is ${a.costPerRequest!.toFixed(4)} ${a.currency}, over the ceiling of ${ceiling} (${a.requests} requests, ${a.cost.toFixed(4)} ${a.currency} in the last ${windowDays} day${windowDays === 1 ? '' : 's'}). See Model cost in the operator console.`,
+});
+
+/**
+ * Writes one platform_audit row per company per day for a company over the ceiling (so the operator trail shows it and a repeat check does not repeat it); returns the lines to log.
+ * With `deliver`, the alert is also sent to the operator (the worker passes the notice email and Telegram). Every attempt is an `llm_cost.alert_delivery` row; the check repeats the
+ * delivery on its next pass until one channel has accepted it that day, then stops.
+ */
+export async function recordCostAlerts(db: Db, now: Date, opts: { windowDays?: number; ceiling?: number | null; deliver?: (m: { subject: string; body: string }, a: LlmCostCompany) => Promise<CostAlertDelivery[]> } = {}): Promise<string[]> {
   const to = now, from = new Date(now.getTime() - (opts.windowDays ?? 1) * 86_400_000);
   const rep = await llmCostReport(db, { from, to, ceiling: opts.ceiling });
   const day = now.toISOString().slice(0, 10);
@@ -55,6 +66,15 @@ export async function recordCostAlerts(db: Db, now: Date, opts: { windowDays?: n
       return true;
     });
     if (fresh) lines.push(`${a.company}: model cost per request ${a.costPerRequest!.toFixed(4)} ${a.currency} is over the ceiling ${rep.ceiling} (${a.requests} requests, ${a.cost.toFixed(4)} ${a.currency})`);
+    if (!opts.deliver) continue;
+    const done = await withoutTenant(db, async (tx) => (await tx.query(`SELECT 1 FROM platform_audit WHERE action = 'llm_cost.alert_delivery' AND tenant_id = $1 AND data->>'day' = $2 AND data->>'delivered' = 'true' LIMIT 1`, [a.tenantId, day])).rows[0]);
+    if (done) continue;
+    let results: CostAlertDelivery[];
+    try { results = await opts.deliver(costAlertText(a, rep.ceiling, opts.windowDays ?? 1), a); }
+    catch (e) { results = [{ channel: 'all', status: 'failed', detail: (e as Error).message }]; }
+    const delivered = results.some((r) => r.status === 'sent');
+    await withoutTenant(db, (tx) => tx.query(`INSERT INTO platform_audit (actor, action, tenant_id, data) VALUES ('system:llm-cost', 'llm_cost.alert_delivery', $1, $2)`, [a.tenantId, JSON.stringify({ day, delivered, results })]));
+    if (!delivered) lines.push(`${a.company}: the alert reached no one (${results.map((r) => `${r.channel} ${r.status}${r.detail ? `: ${r.detail}` : ''}`).join('; ') || 'no channel is set up: OPERATOR_ALERT_EMAIL, OPERATOR_ALERT_TELEGRAM_CHAT'})`);
   }
   return lines;
 }

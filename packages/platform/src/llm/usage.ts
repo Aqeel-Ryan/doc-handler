@@ -23,7 +23,7 @@ export const runWithUsage = <T>(ctx: Ctx, fn: () => T): T => als.run({ ...als.ge
 export const tracked = <T>(task: string, fn: () => Promise<T>): Promise<T> => als.run({ ...als.getStore(), task }, fn);
 
 /**
- * Prices, USD per million tokens, from Anthropic's pricing page as read on 19 to 21 Nov 2026 (VERIFIED against that page by the owner's brief; re-check before relying on them).
+ * Prices, USD per million tokens, from Anthropic's pricing page as read on 19 to 21 Nov 2026 (VERIFIED against that page on those dates, by the owner; re-check when Anthropic announces a change).
  * Haiku 5.5 is tiered by the size of the PROMPT of one request: up to 100,000 tokens one price, above it the long price.
  * The Batch API is 50% off both directions (LLM_BATCH_DISCOUNT, default 0.5). LLM_PRICES (JSON) replaces the entry of any model it names, so a
  * price change or a different currency needs no code change: {"claude-haiku-5-5":{"in":0.1,"out":0.5,"longIn":0.5,"longOut":2.5,"longAbove":100000,"currency":"USD"}}.

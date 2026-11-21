@@ -19,9 +19,9 @@ const Json = <T,>(v: unknown, schema: z.ZodType<T>, what: string): T => {
   try { return schema.parse(typeof v === 'string' ? JSON.parse(v) : v ?? {}); } catch { throw new BadRequestException(`${what} is not valid.`); }
 };
 const Mapping = z.record(z.number().int().min(0).max(59));
-const Defaults = z.object({ mode: z.enum(['FCL', 'LCL']).nullish(), currency: z.string().max(3).nullish(), basis: z.string().max(30).nullish(), section: z.string().max(20).nullish() }).strict();
+const Defaults = z.object({ mode: z.enum(['FCL', 'LCL', 'AIR', 'FTL', 'LTL']).nullish(), currency: z.string().max(3).nullish(), basis: z.string().max(30).nullish(), section: z.string().max(20).nullish() }).strict();
 const Meta = z.object({ partner_id: z.string().uuid(), name: z.string().max(120), label: z.string().max(60), kind: z.enum(['contract', 'spot']).default('contract'), source_note: z.string().max(300).nullish(), valid_from: z.string().max(10).nullish(), valid_to: z.string().max(10).nullish(), currency: z.string().max(3).nullish() }).strict();
-const RuleBody = z.object({ client_id: z.string().uuid().nullish(), partner_id: z.string().uuid().nullish(), mode: z.enum(['FCL', 'LCL']).nullish(), origin_country: z.string().max(2).nullish(), origin_port: z.string().max(100).nullish(), destination_country: z.string().max(2).nullish(), destination_port: z.string().max(100).nullish(), margin_pct: z.number().min(0).lt(100), note: z.string().max(300).nullish() }).strict();
+const RuleBody = z.object({ client_id: z.string().uuid().nullish(), partner_id: z.string().uuid().nullish(), mode: z.enum(['FCL', 'LCL', 'AIR', 'FTL', 'LTL']).nullish(), origin_country: z.string().max(2).nullish(), origin_port: z.string().max(100).nullish(), destination_country: z.string().max(2).nullish(), destination_port: z.string().max(100).nullish(), margin_pct: z.number().min(0).lt(100), note: z.string().max(300).nullish() }).strict();
 const Branding = z.object({ brand_color: z.string().regex(/^#[0-9A-Fa-f]{6}$/).nullish(), brand_name_ar: z.string().max(160).nullish(), brand_contact: z.string().max(300).nullish(), quote_terms_en: z.string().max(2000).nullish(), quote_terms_ar: z.string().max(2000).nullish() }).strict();
 
 /**
@@ -111,10 +111,15 @@ export class RatesController {
   @HttpCode(200)
   async settings(@Req() req: AuthedRequest, @Body() body: unknown) {
     await this.salesOnly(req);
-    const b = parse(z.object({ rate_expiry_warn_days: z.number().int().min(0).max(365) }).strict(), body, messagesOnly);
+    // rate_expiry_warn_days: how early an expiring contract rate is flagged. volumetric_divisor: cm3 per kg for air volumetric weight (default 6000). Either or both.
+    const b = parse(z.object({ rate_expiry_warn_days: z.number().int().min(0).max(365).optional(), volumetric_divisor: z.number().int().min(1000).max(20000).optional() }).strict()
+      .refine((v) => v.rate_expiry_warn_days !== undefined || v.volumetric_divisor !== undefined, { message: 'Give rate_expiry_warn_days or volumetric_divisor.' }), body, messagesOnly);
     await this.run(req, async (tx) => {
-      await tx.query(`INSERT INTO company_setting (tenant_id, rate_expiry_warn_days, updated_by) VALUES (app_current_tenant(), $1, $2) ON CONFLICT (tenant_id) DO UPDATE SET rate_expiry_warn_days = EXCLUDED.rate_expiry_warn_days, updated_at = now(), updated_by = EXCLUDED.updated_by`, [b.rate_expiry_warn_days, req.actor]);
-      await audit(tx, { actor: req.actor, action: 'settings.rate_expiry_warn_days', entity: 'settings', entityId: null, data: b });
+      for (const col of ['rate_expiry_warn_days', 'volumetric_divisor'] as const) {
+        if (b[col] === undefined) continue;
+        await tx.query(`INSERT INTO company_setting (tenant_id, ${col}, updated_by) VALUES (app_current_tenant(), $1, $2) ON CONFLICT (tenant_id) DO UPDATE SET ${col} = EXCLUDED.${col}, updated_at = now(), updated_by = EXCLUDED.updated_by`, [b[col], req.actor]);
+        await audit(tx, { actor: req.actor, action: `settings.${col}`, entity: 'settings', entityId: null, data: { [col]: b[col] } });
+      }
     });
     return b;
   }

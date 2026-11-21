@@ -1,0 +1,76 @@
+{
+  "label": "generate vision_escalation",
+  "recordedAt": "2026-11-21T17:23:52.874Z",
+  "latencyMs": 4245,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "parties.shipper_name",
+          "value": "NOVA GEAR TRADING CO LTD"
+        },
+        {
+          "path": "parties.consignee_name",
+          "value": "QATAR SAMPLE IMPORTS WLL"
+        },
+        {
+          "path": "cargo.gross_weight_kg",
+          "value": "600 KGS"
+        },
+        {
+          "path": "routing.airport_departure",
+          "value": "ICN"
+        },
+        {
+          "path": "routing.airport_destination",
+          "value": "DOH"
+        },
+        {
+          "path": "cargo.pieces",
+          "value": "50"
+        },
+        {
+          "path": "cargo.chargeable_weight_kg",
+          "value": "720 KGS"
+        },
+        {
+          "path": "cargo.goods_description",
+          "value": "AUTO PARTS"
+        },
+        {
+          "path": "refs.hawb_no",
+          "value": "HAWB-SYN-77"
+        },
+        {
+          "path": "parties.carrier_name",
+          "value": "SAMPLE AIRLINES CARGO"
+        },
+        {
+          "path": "routing.flights[0].sequence",
+          "value": "QR 8123 / 13-Sep-2026"
+        },
+        {
+          "path": "routing.flights[0].from_airport",
+          "value": "ICN"
+        },
+        {
+          "path": "routing.flights[0].to_airport",
+          "value": "DOH"
+        },
+        {
+          "path": "cargo.package_count",
+          "value": ""
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "vision-escalation-2026-11-21.1",
+      "repairAttempted": false,
+      "inputTokens": 10038,
+      "outputTokens": 403
+    }
+  }
+}

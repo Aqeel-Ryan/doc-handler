@@ -5,21 +5,21 @@
       "classify": 0,
       "structure-digital": 96,
       "structure-scan": 218,
-      "supplier-invoice-scan": 133,
+      "supplier-invoice-scan": 134,
       "vision-read": 0
     },
     "sonnet-only": {
       "classify": 0,
       "structure-digital": 96,
       "structure-scan": 219,
-      "supplier-invoice-scan": 138,
+      "supplier-invoice-scan": 139,
       "vision-read": 0
     },
     "routed": {
       "classify": 0,
       "structure-digital": 96,
-      "structure-scan": 218,
-      "supplier-invoice-scan": 134,
+      "structure-scan": 227,
+      "supplier-invoice-scan": 146,
       "vision-read": 0
     }
   }

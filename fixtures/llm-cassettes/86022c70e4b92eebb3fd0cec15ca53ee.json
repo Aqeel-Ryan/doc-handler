@@ -1,0 +1,48 @@
+{
+  "label": "generate vision_escalation",
+  "recordedAt": "2026-11-21T17:25:25.101Z",
+  "latencyMs": 2808,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "parties.supplier_name",
+          "value": "SAMPLE PORT TERMINAL SERVICES WLL"
+        },
+        {
+          "path": "charges.total_amount",
+          "value": "3,670.00"
+        },
+        {
+          "path": "invoice.lines[0].line_no",
+          "value": ""
+        },
+        {
+          "path": "invoice.lines[0].description",
+          "value": "Terminal handling charge 40HC"
+        },
+        {
+          "path": "invoice.lines[0].quantity",
+          "value": "2"
+        },
+        {
+          "path": "invoice.lines[0].amount",
+          "value": "1,820.00"
+        },
+        {
+          "path": "invoice.supplier_kind",
+          "value": ""
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "vision-escalation-2026-11-21.1",
+      "repairAttempted": false,
+      "inputTokens": 6201,
+      "outputTokens": 201
+    }
+  }
+}

@@ -13,6 +13,28 @@ Working rule (19 Nov 2026): everything that does not need you is built; everythi
 
 ---
 
+## Start here: what blocks the first pilot, in order (21 Nov 2026)
+
+The lettered sections below keep the detail and the exact Mac commands. This list puts them in the order a pilot is blocked by them; tick the rows here and follow the link for how. The readiness gate that uses this list is [[docs/PILOT-READINESS]].
+
+| # | Blocks the pilot because | Do | Detail |
+|---|---|---|---|
+| 1 | **Dependencies you can be attacked through:** `postal-mime` (a crafted mail), `sharp` (an uploaded image), `multer`, `zod` have high advisories that need major upgrades (CI lists them in `docs/records/AUDIT-ACCEPTED.json`). `sharp` also re-records the OCR and vision cassettes | Upgrade `postal-mime` to 4 and run the mail tests; upgrade `sharp` to 0.35, then `OCR_RERECORD=1 OCR_MODE=record` and re-record the cassettes (paid, synthetic) and the baselines; `@nestjs/platform-express` 11 for multer 2; zod 4 | [[docs/records/ASVS-L2-REVIEW]] |
+| 2 | **Where model processing may happen (D-08)** and real documents to a model | Decide in writing; until then synthetic documents only | F section "Decide before the first pilot", J |
+| 3 | **Hosting and TLS** (Cloud Run `me-central1`), a production database with backups and a restore you have tried, an object store | Choose and set up; run `tools/dev/restore-drill.sh` against a copy of the production backup | H; [[docs/guides/runbooks]]; [[docs/records/RESTORE-DRILL]] |
+| 4 | **Sign-in emails** (an SMTP service) and two-step sign-in key `MFA_KEY` | Set `SYSTEM_MAIL_URL`, `MFA_KEY` | D |
+| 5 | **Real scans measured** (your ~50 scans and phone photos): every threshold and the OCR and escalation choices are tuned on made-up pages | Run the real-scan intake and eval; set `LLM_ROUTING` from the numbers | F, F2, F14 |
+| 6 | **Customs rules, sanctions lists** supplied by you; nothing is invented | Supply the data | F7, F8 |
+| 7 | **Mailbox connection** for the pilot customer (Microsoft Entra application, access policy for shared mailboxes) | The customer's administrator | G, [[docs/guides/MICROSOFT-SETUP]] |
+| 8 | **Operator alerts**: where the cost alert and failures reach you | `OPERATOR_ALERT_EMAIL`, `OPERATOR_ALERT_TELEGRAM_CHAT`, `LLM_COST_CEILING_PER_REQUEST`; pick an error tracker (an implementation of the observability interface) | F14 item 4 |
+| 9 | **Billing numbers** (the plans' prices are yours) and the payment route | Fill plans | F13 |
+| 10 | **Audit log tamper-evidence** (a hash chain) and **key versioning** for the encryption keys | Build (not asked of you; needs your yes on the auth/crypto change) | ASVS review, open items 2 and 5 |
+| 11 | **Rate sheets and quotation branding** of the pilot company; the **full UN/LOCODE table** (airports and road places in the pilot's lanes) | Import their own sheets; load the table | F9, F10 |
+| 12 | Channels you want on day one: Telegram, WhatsApp, tracking vendor, a TMS | Only those the pilot uses | B, C, I, F6 |
+| 13 | Accessibility: a keyboard and screen-reader pass in Arabic and English (automation is in CI, a person is not) | Do it with an Arabic-reading tester | [[docs/records/WCAG-AUDIT]] |
+
+---
+
 ## A. Push the code to the doc-handler checkout and upgrade its database
 
 *Unblocks: the doc-handler copy running the current code on its existing data.*
@@ -190,9 +212,9 @@ Native mode, the file export and the generic REST push need nothing from you. Fo
 ## F14. Model routing (D-54)
 
 1. **Apply migration 0092** (adds `extracted_field.read_model`, `escalated_because`, `llm_usage.batch`; additive): `pnpm db:migrate` on every database you care about.
-2. **Check the price defaults against Anthropic's pricing page** (they were given to me in the brief, not read by me): Haiku 5.5 0.10/0.50 up to 100k prompt tokens, 0.50/2.50 above; Sonnet 5.5 2/10; Batch 50% off. Change them per environment with `LLM_PRICES` and `LLM_BATCH_DISCOUNT`, no code change.
+2. **Price defaults: verified** against Anthropic's pricing page on 19 to 21 Nov 2026 (the owner checked them; verified, not re-read by me). Re-check when Anthropic announces a change: Haiku 5.5 0.10/0.50 up to 100k prompt tokens, 0.50/2.50 above; Sonnet 5.5 2/10; Batch 50% off. Change them per environment with `LLM_PRICES` and `LLM_BATCH_DISCOUNT`, no code change.
 3. **Calibrate the triggers on real scans.** Every threshold and trigger rule (what counts as a low-confidence field, `NOISY_ABOVE` as an escalation signal) is **uncalibrated: synthetic**. After the real scans of F are measured, run `pnpm eval:routing` (see [[docs/EVAL_REPORT]]) on them and set `LLM_ROUTING` to what the numbers support.
-4. **Set the cost ceiling** `LLM_COST_CEILING_PER_REQUEST` (in the price currency) on the worker and API, and decide where its alert should go: today it is a log line (`[llm-cost]`) and an operator-audit row, nothing pushes to you.
+4. **Set the cost ceiling** `LLM_COST_CEILING_PER_REQUEST` (in the price currency) on the worker and API, and the two places the alert goes: `OPERATOR_ALERT_EMAIL` (needs `NOTICE_MAIL_URL` or `SYSTEM_MAIL_URL`) and `OPERATOR_ALERT_TELEGRAM_CHAT` (your own chat id; needs `TELEGRAM_BOT_TOKEN`). Mac: message your bot once, then `curl -s "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/getUpdates" | python3 -c 'import sys,json; print([u["message"]["chat"]["id"] for u in json.load(sys.stdin)["result"] if "message" in u])'`. Without them the alert is still a log line and an operator-audit row, and the audit row says no channel was set up.
 5. **Batch API:** nothing to set (`LLM_BATCH=on` on an eval run). Run `LLM_BATCH=on LLM_MODE=record pnpm sorter:eval` once with a key to see it work end to end; until then the batch path has only been tested against a fake.
 6. **Live Sonnet escalation needs `LLM_MODE=live` and an `ANTHROPIC_API_KEY`**, and real scans only after the data-residency decision (D-08).
 
@@ -230,3 +252,10 @@ Native mode, the file export and the generic REST push need nothing from you. Fo
 | 8 | Scan reading both ways, parity corpus in the gate, client import and merge (0069), bookings from chat, Vertex provider (off) | `5d5a264`, `4229b5d` |
 | 9 | Phase 5: milestones, port events, pre-notifications (0070) | `8e03cc9` |
 
+## K. Air and road quotes (migration 0093)
+
+1. **Apply 0093** (additive; relaxes the mode checks to also allow AIR, FTL and LTL, adds `rate_line.basis/breaks`, `rate_surcharge.applies`, `job.pallet_count`, `company_setting.volumetric_divisor`; rollback refuses while rows use the new modes): `pnpm db:migrate` on every database you care about. **Applied and rolled forward on a restored copy of the dev database** ([[docs/records/RESTORE-DRILL]]).
+2. **Import the haulier's and airline's own sheets** in Quotes > Rate sheets (mode column AIR, FTL or LTL; one row per weight break for air; a surcharge whose section says "border" applies only on a border-crossing lane). MARSA ships no rate and no border charge.
+3. **Decide the volumetric divisor** if your airlines do not use 6000: `curl -s -X POST -H "content-type: application/json" -b cookies.txt $API/rates/settings -d '{"volumetric_divisor":5000}'` or ask me for a screen.
+4. **Break-point comparison** (charging at the next break when it costs less) is built but off; say if your airlines apply it.
+5. **Airports and places:** the UN/LOCODE table is partial (F10); a lane in an unlisted place is a question for a person.

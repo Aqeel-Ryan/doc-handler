@@ -12,8 +12,9 @@ const FIELDS: Array<{ key: keyof JobItem; label: string; type?: 'text' | 'number
   { key: 'destination_country', label: 'Destination country (2 letters)', placeholder: 'QA' },
   { key: 'destination_port', label: 'Destination port', placeholder: 'Hamad' },
   { key: 'commodity', label: 'Cargo', placeholder: 'Auto parts' },
-  { key: 'container_type', label: 'Container type', placeholder: '40HC' },
-  { key: 'container_count', label: 'Containers', type: 'number' },
+  { key: 'container_type', label: 'Container or truck type', placeholder: '40HC' },
+  { key: 'container_count', label: 'Containers (or trucks)', type: 'number' },
+  { key: 'pallet_count', label: 'Pallets', type: 'number' },
   { key: 'weight_kg', label: 'Weight (kg)', type: 'number' },
   { key: 'volume_cbm', label: 'Volume (cbm)', type: 'number' },
   { key: 'incoterm', label: 'Incoterm', placeholder: 'FOB' },
@@ -52,7 +53,7 @@ export function JobForm({ job }: { job?: JobItem }) {
             <option value="import">Import</option><option value="export">Export</option><option value="transit">Transit</option>
           </select></label>
         <label className="field"><span>Load</span>
-          <select className="input" value={mode} onChange={(e) => setMode(e.target.value as 'LCL')}><option value="LCL">LCL (part container)</option><option value="FCL">FCL (full container)</option></select></label>
+          <select className="input" value={mode} onChange={(e) => setMode(e.target.value as 'LCL')}><option value="LCL">LCL (part container)</option><option value="FCL">FCL (full container)</option><option value="AIR">AIR (air freight)</option><option value="FTL">FTL (road, full truck)</option><option value="LTL">LTL (road, part load)</option></select></label>
       </div>
       <div className="grid-2">
         {FIELDS.map((fld) => (

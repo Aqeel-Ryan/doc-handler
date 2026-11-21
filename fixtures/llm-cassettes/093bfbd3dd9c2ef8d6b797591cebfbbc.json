@@ -1,0 +1,40 @@
+{
+  "label": "generate vision_escalation",
+  "recordedAt": "2026-11-21T17:24:24.275Z",
+  "latencyMs": 2319,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "cargo.gross_weight_kg",
+          "value": "600 KGS"
+        },
+        {
+          "path": "cert.valid_until",
+          "value": "10-Oct-2026"
+        },
+        {
+          "path": "parties.consignee_name",
+          "value": "QATAR SAMPLE IMPORTS WLL"
+        },
+        {
+          "path": "cargo.package_type",
+          "value": "50 CARTONS"
+        },
+        {
+          "path": "cert.treatment",
+          "value": "HEAT TREATMENT 56 C 30 MIN"
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "vision-escalation-2026-11-21.1",
+      "repairAttempted": false,
+      "inputTokens": 5026,
+      "outputTokens": 164
+    }
+  }
+}

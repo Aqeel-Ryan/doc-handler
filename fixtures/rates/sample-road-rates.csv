@@ -1,0 +1,8 @@
+Mode,Origin,Destination,Equipment,Rate,Basis,Currency,Minimum,Transit,Carrier,Valid from,Valid to,Notes
+FTL,Dubai,Doha,Curtainsider,3400,per truck,AED,,3,Sample Haulage (synthetic),2026-10-01,2027-03-31,made-up rate
+FTL,Dubai,Doha,Reefer,4600,per truck,AED,,3,Sample Haulage (synthetic),2026-10-01,2027-03-31,
+FTL,Dammam,Doha,Curtainsider,2900,per truck,SAR,,2,Sample Haulage (synthetic),2026-10-01,2027-03-31,
+LTL,Dubai,Doha,,0.42,per kg,AED,500,4,Sample Haulage (synthetic),2026-10-01,2027-03-31,
+LTL,Dammam,Doha,,135,per pallet,SAR,300,3,Sample Haulage (synthetic),2026-10-01,2027-03-31,
+LTL,Dammam,Doha,,88.5,per cbm,SAR,300,3,Sample Haulage (synthetic),2026-10-01,2027-03-31,
+LTL,Dubai,Doha,,5,flat,AED,,4,Sample Haulage (synthetic),2026-10-01,2027-03-31,flat is not a part-load basis: skipped

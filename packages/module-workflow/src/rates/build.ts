@@ -6,7 +6,8 @@ import { neededComponents } from '../sales/quote-charges.ts';
 import { convert } from '../sales/quotes.ts';
 import { fxRates } from '../sales/sourcing.ts';
 import { round2 } from '../sales/text.ts';
-import { normContainer, portKey, splitPort } from './import.ts';
+import { normContainer, portKey, splitPort, type Mode } from './import.ts';
+import { airFreight, chargeableWeight, DEFAULT_VOLUMETRIC_DIVISOR, roadFreight, surchargeTotal, type RoadBasis, type WeightBreak } from './air-road.ts';
 import { loadPortResolver } from './ports.ts';
 
 /**
@@ -19,14 +20,14 @@ import { loadPortResolver } from './ports.ts';
  */
 export interface BuildLine { section: 'origin' | 'freight' | 'destination' | 'other'; label: string; basis: string; qty: number; amount: number; currency: string; total: number; source: { sheet: string; label: string; line: number; kind: 'rate' | 'surcharge' } }
 export interface BuildOption {
-  sheetId: string; sheetName: string; sheetLabel: string; partnerId: string; partnerName: string; lineId: string; carrier: string | null; mode: 'FCL' | 'LCL'; containerType: string | null;
+  sheetId: string; sheetName: string; sheetLabel: string; partnerId: string; partnerName: string; lineId: string; carrier: string | null; mode: Mode; containerType: string | null;
   currency: string; lines: BuildLine[]; freightAllIn: number; validUntil: string | null; transitDays: number | null; warnings: string[]; incoterm: { needs: string[]; rule: string };
 }
 export interface BuildSkip { sheetName: string; sheetLabel: string; reason: string }
 export interface PortQuestion { field: 'origin' | 'destination'; raw: string; suggestions: Array<{ code: string; country: string; name: string; score: number }> }
 export interface BuildResult { options: BuildOption[]; skipped: BuildSkip[]; notes: string[]; ports: PortQuestion[] }
 
-type JobForBuild = Pick<JobRow, 'id' | 'mode' | 'origin_port' | 'destination_port' | 'origin_country' | 'destination_country' | 'container_type' | 'container_count' | 'volume_cbm' | 'weight_kg' | 'incoterm' | 'ready_date'>;
+type JobForBuild = Pick<JobRow, 'id' | 'mode' | 'origin_port' | 'destination_port' | 'origin_country' | 'destination_country' | 'container_type' | 'container_count' | 'volume_cbm' | 'weight_kg' | 'incoterm' | 'ready_date'> & { pallet_count?: number | null };
 /** A DATE column arrives as a Date at LOCAL midnight; read its local parts, never toISOString (that shifts the day in zones ahead of UTC). */
 const day = (v: unknown) => (v instanceof Date ? `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, '0')}-${String(v.getDate()).padStart(2, '0')}` : v ? String(v).slice(0, 10) : null);
 const keyMatch = (jobKey: string, lineKey: string) => !!jobKey && !!lineKey && (jobKey === lineKey || (Math.min(jobKey.length, lineKey.length) >= 4 && (` ${jobKey} `.includes(` ${lineKey} `) || ` ${lineKey} `.includes(` ${jobKey} `))));
@@ -36,7 +37,7 @@ export async function buildFromSheets(tx: Tx, job: JobForBuild, now: Date): Prom
   const today = now.toISOString().slice(0, 10);
   const out: BuildResult = { options: [], skipped: [], notes: [], ports: [] };
   const mode = job.mode;
-  if (!mode) { out.notes.push('The job has no mode (FCL or LCL) yet.'); return out; }
+  if (!mode) { out.notes.push('The job has no mode (FCL, LCL, AIR, FTL or LTL) yet.'); return out; }
   if (!job.origin_port || !job.destination_port) { out.notes.push('The job needs an origin and a destination port.'); return out; }
   const o = splitPort(job.origin_port), d = splitPort(job.destination_port);
   const oKey = portKey(o.port), dKey = portKey(d.port);
@@ -58,43 +59,75 @@ export async function buildFromSheets(tx: Tx, job: JobForBuild, now: Date): Prom
   if (!matching.length) { out.notes.push(`No rate for ${o.port} (${oCode}) to ${d.port} (${dCode}) (${mode}) in any imported rate sheet.`); return out; }
   void oKey; void dKey;
   const rates = await fxRates(tx);
-  const count = mode === 'FCL' ? job.container_count ?? 1 : 1;
+  const divisor = Number((await tx.query(`SELECT volumetric_divisor AS d FROM company_setting`)).rows[0]?.d ?? DEFAULT_VOLUMETRIC_DIVISOR);
+  const count = mode === 'FCL' || mode === 'FTL' ? job.container_count ?? 1 : 1;
+  const crosses = oCode.slice(0, 2) !== dCode.slice(0, 2);
+  const air = mode === 'AIR' ? chargeableWeight({ actualKg: job.weight_kg == null ? null : Number(job.weight_kg), volumeCbm: job.volume_cbm == null ? null : Number(job.volume_cbm), divisor }) : null;
   const rt = revenueTons({ volume_cbm: job.volume_cbm == null ? null : Number(job.volume_cbm), weight_kg: job.weight_kg == null ? null : Number(job.weight_kg) });
   const { needs, rule } = neededComponents(job.incoterm);
 
   // one option per sheet and carrier: the line that fits the container type best and is valid today
   const groups = new Map<string, typeof matching>();
-  for (const l of matching) (groups.get(`${l.sheet_id}|${l.carrier ?? ''}`) ?? groups.set(`${l.sheet_id}|${l.carrier ?? ''}`, []).get(`${l.sheet_id}|${l.carrier ?? ''}`)!).push(l);
+  // A part-load truck can be priced per kg, per pallet or per CBM by the same haulier on the same lane: each basis is its own option, so Sales sees both and chooses.
+  const gkey = (l: (typeof matching)[number]) => `${l.sheet_id}|${l.carrier ?? ''}|${mode === 'LTL' ? l.basis ?? '' : ''}`;
+  for (const l of matching) (groups.get(gkey(l)) ?? groups.set(gkey(l), []).get(gkey(l))!).push(l);
   for (const group of groups.values()) {
     const head = group[0]!;
     const meta = { sheetName: head.sheet_name as string, sheetLabel: head.sheet_label as string };
     const valid = group.filter((l) => within(day(l.valid_from) ?? day(l.sheet_from), day(l.valid_to) ?? day(l.sheet_to), today));
     if (!valid.length) { out.skipped.push({ ...meta, reason: `Every matching rate has expired or not started (${group.map((l) => `${day(l.valid_from) ?? day(l.sheet_from) ?? '…'} to ${day(l.valid_to) ?? day(l.sheet_to) ?? '…'}`).join('; ')}).` }); continue; }
     let pool = valid;
-    if (mode === 'FCL') {
-      if (jobCt) { pool = valid.filter((l) => !l.container_type || l.container_type === jobCt); if (!pool.length) { out.skipped.push({ ...meta, reason: `No ${jobCt} rate on this lane (it has ${[...new Set(valid.map((l) => l.container_type))].join(', ')}).` }); continue; } }
-      else if (valid.every((l) => l.container_type)) { out.skipped.push({ ...meta, reason: `The job has no container type, and this sheet prices by container type (${[...new Set(valid.map((l) => l.container_type))].join(', ')}).` }); continue; }
+    if (mode === 'AIR' && !air) { out.skipped.push({ ...meta, reason: 'The job has neither a weight nor a volume: air freight is charged on the chargeable weight, which is not guessed.' }); continue; }
+    if (mode === 'FCL' || mode === 'FTL') {
+      if (jobCt) { pool = valid.filter((l) => !l.container_type || l.container_type === jobCt); if (!pool.length) { out.skipped.push({ ...meta, reason: `No ${jobCt} ${mode === 'FTL' ? 'truck ' : ''}rate on this lane (it has ${[...new Set(valid.map((l) => l.container_type))].join(', ')}).` }); continue; } }
+      else if (valid.every((l) => l.container_type)) { out.skipped.push({ ...meta, reason: `The job has no ${mode === 'FTL' ? 'truck' : 'container'} type, and this sheet prices by ${mode === 'FTL' ? 'truck' : 'container'} type (${[...new Set(valid.map((l) => l.container_type))].join(', ')}).` }); continue; }
     }
     const line = [...pool].sort((a, b) => (b.container_type === jobCt ? 1 : 0) - (a.container_type === jobCt ? 1 : 0) || String(day(b.valid_from) ?? '').localeCompare(String(day(a.valid_from) ?? '')))[0]!;
     const cur = line.currency.trim() as string;
     const warnings: string[] = [];
-    if (mode === 'FCL' && job.container_count == null) warnings.push('The job has no container count: priced for 1 container.');
+    if ((mode === 'FCL' || mode === 'FTL') && job.container_count == null) warnings.push(mode === 'FCL' ? 'The job has no container count: priced for 1 container.' : 'The job has no truck count: priced for 1 truck.');
     if (mode === 'LCL' && job.volume_cbm == null && job.weight_kg == null) warnings.push('The job has no volume or weight: priced on 1 revenue ton.');
     const to = day(line.valid_to) ?? day(line.sheet_to);
     if (job.ready_date && to && to < day(job.ready_date)!) warnings.push(`This rate is valid until ${to}, before the ready date ${day(job.ready_date)}: confirm it still applies.`);
     const src = (kind: 'rate' | 'surcharge', n: number) => ({ sheet: meta.sheetName, label: meta.sheetLabel, line: n, kind });
-    const base = mode === 'FCL' ? Number(line.amount) * count : Math.max(Number(line.minimum ?? 0), Number(line.amount) * rt);
-    if (mode === 'LCL' && line.minimum && Number(line.amount) * rt < Number(line.minimum)) warnings.push(`The sheet's minimum charge (${line.minimum} ${cur}) applies.`);
-    const bl: BuildLine[] = [{ section: 'freight', label: 'Ocean freight', basis: mode === 'FCL' ? 'per_container' : 'per_cbm', qty: mode === 'FCL' ? count : rt, amount: Number(line.amount), currency: cur, total: round2(base), source: src('rate', line.source_line) }];
+    let base: number, freightLabel = 'Ocean freight', freightBasis: string = mode === 'FCL' ? 'per_container' : 'per_cbm', freightQty: number = mode === 'FCL' ? count : rt, freightRate = Number(line.amount);
+    // The kg a per-kg surcharge is charged on: the chargeable weight for air, the actual weight for road.
+    let kgBasis: number | null = job.weight_kg == null ? null : Number(job.weight_kg);
+    if (mode === 'FCL') base = Number(line.amount) * count;
+    else if (mode === 'LCL') {
+      base = Math.max(Number(line.minimum ?? 0), Number(line.amount) * rt);
+      if (line.minimum && Number(line.amount) * rt < Number(line.minimum)) warnings.push(`The sheet's minimum charge (${line.minimum} ${cur}) applies.`);
+    } else if (mode === 'AIR') {
+      const breaks = (line.breaks ?? []) as WeightBreak[];
+      if (!breaks.length) { out.skipped.push({ ...meta, reason: 'This air rate has no weight breaks.' }); continue; }
+      const f = airFreight({ breaks, chargeableKg: air!.chargeableKg, minimum: line.minimum == null ? null : Number(line.minimum) });
+      base = f.charge; freightLabel = 'Air freight'; freightBasis = 'per_kg'; freightQty = air!.chargeableKg; freightRate = f.ratePerKg; kgBasis = air!.chargeableKg;
+      warnings.push(`Chargeable weight ${air!.chargeableKg} kg (${air!.basis === 'volumetric' ? `volumetric: ${job.volume_cbm} CBM at a divisor of ${air!.divisor}, above the actual ${air!.actualKg || 'weight'}` : `actual: above the volumetric ${air!.volumetricKg === null ? 'weight' : Math.round(air!.volumetricKg * 1000) / 1000 + ' kg'}`}); the ${f.breakFromKg} kg break applies at ${f.ratePerKg} per kg.`, ...f.notes);
+    } else {
+      const basis = (line.basis ?? (mode === 'FTL' ? 'per_truck' : null)) as RoadBasis | null;
+      if (!basis) { out.skipped.push({ ...meta, reason: 'This part-load rate does not say whether it is per kg, per pallet or per CBM.' }); continue; }
+      let f;
+      try { f = roadFreight({ basis, rate: Number(line.amount), trucks: job.container_count, weightKg: job.weight_kg == null ? null : Number(job.weight_kg), pallets: job.pallet_count ?? null, volumeCbm: job.volume_cbm == null ? null : Number(job.volume_cbm), minimum: line.minimum == null ? null : Number(line.minimum) }); }
+      catch (e) { out.skipped.push({ ...meta, reason: (e as Error).message }); continue; }
+      base = f.charge; freightLabel = mode === 'FTL' ? `Road freight (full truck${line.container_type ? `, ${line.container_type}` : ''})` : `Road freight (part load, ${basis.replace('per_', 'per ')})`; freightBasis = basis; freightQty = f.qty; warnings.push(...f.notes);
+    }
+    const bl: BuildLine[] = [{ section: 'freight', label: freightLabel, basis: freightBasis, qty: freightQty, amount: freightRate, currency: cur, total: round2(base), source: src('rate', line.source_line) }];
     const sur = (await tx.query(`SELECT * FROM rate_surcharge WHERE sheet_id = $1`, [head.sheet_id])).rows.filter((c) =>
-      within(day(c.valid_from), day(c.valid_to), today) && (!c.mode || c.mode === mode) && (!c.origin_key || codeOf(c.origin_code, c.origin_key) === oCode) && (!c.destination_key || codeOf(c.destination_code, c.destination_key) === dCode) && (!c.container_type || c.container_type === (jobCt ?? line.container_type)));
+      within(day(c.valid_from), day(c.valid_to), today) && (!c.mode || c.mode === mode) && (c.applies !== 'cross_border' || crosses) && (!c.origin_key || codeOf(c.origin_code, c.origin_key) === oCode) && (!c.destination_key || codeOf(c.destination_code, c.destination_key) === dCode) && (!c.container_type || c.container_type === (jobCt ?? line.container_type)));
     let blocked: string | null = null;
     for (const c of sur) {
       const amt = Number(c.amount);
-      const qty = c.basis === 'per_container' ? count : c.basis === 'per_cbm' ? rt : 1;
       const isPct = c.basis === 'percent_of_freight';
-      const total = round2(isPct ? base * amt / 100 : amt * qty);
       const ccy = isPct ? cur : String(c.currency).trim();
+      let qty: number, total: number;
+      if (['per_kg', 'per_pallet', 'per_truck', 'per_cbm'].includes(c.basis) && (mode === 'AIR' || mode === 'FTL' || mode === 'LTL')) {
+        const t = surchargeTotal({ basis: c.basis, amount: amt, qtyKg: kgBasis, pallets: job.pallet_count ?? null, trucks: job.container_count, volumeCbm: job.volume_cbm == null ? null : Number(job.volume_cbm), freight: base });
+        if (!t) { warnings.push(`“${c.name}” is charged ${c.basis.replace('per_', 'per ')} and the job has no ${c.basis === 'per_kg' ? 'weight' : c.basis === 'per_pallet' ? 'pallet count' : 'volume'}: left out, so the quote is incomplete, not cheaper.`); continue; }
+        qty = t.qty; total = t.total;
+      } else {
+        qty = c.basis === 'per_container' ? count : c.basis === 'per_cbm' ? rt : 1;
+        total = round2(isPct ? base * amt / 100 : amt * qty);
+      }
       bl.push({ section: c.section, label: c.name, basis: c.basis, qty: isPct ? 1 : qty, amount: isPct ? round2(base * amt / 100) : amt, currency: ccy, total, source: src('surcharge', c.source_line) });
       if (c.section === 'freight' && ccy !== cur && convert(total, ccy, cur, rates) == null) blocked = `No exchange rate from ${ccy} to ${cur} for “${c.name}”: the total would be too low.`;
     }

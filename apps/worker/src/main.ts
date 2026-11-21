@@ -1,13 +1,14 @@
 import { Worker } from 'bullmq';
 import { loadEnv } from '@marsa/db/env';
 import { createDeps, handleJob, markExtractionFailed, purgeDeletedDueEverywhere, requeueWaitingDocuments, type Job } from '@marsa/module-consistency';
-import { installUsageSink, runWithUsage, BullJobQueue, jsonReaderFromEnv, quoteReaderFromEnv, QUEUE_NAMES, redisConnection, sorterReaderFromEnv, statusReaderFromEnv, providerInfo } from '@marsa/platform';
+import { installUsageSink, obs, withContext, runWithUsage, BullJobQueue, jsonReaderFromEnv, quoteReaderFromEnv, QUEUE_NAMES, redisConnection, sorterReaderFromEnv, statusReaderFromEnv, providerInfo } from '@marsa/platform';
 import { inbox } from '@marsa/module-workflow';
 import { googleConfig, mailKey, microsoftConfig, syncAllMailboxes } from '@marsa/mail';
 import { startTelegramPolling } from './telegram-poll.ts';
 import { telegramFromEnv } from '@marsa/channels';
 import { smtpNoticeMailer } from '@marsa/mail/notice';
 import { noticesEverywhere } from './notices.ts';
+import { operatorAlertDeliverer } from './cost-alert.ts';
 import { trialLifecycle } from './trials.ts';
 import { ceilingFromEnv, recordCostAlerts } from '@marsa/access';
 import { AisWatcher } from '@marsa/module-tracking';
@@ -21,12 +22,13 @@ const deps = await createDeps({ queue });
 installUsageSink(deps.db);   // no model call is made without a usage record (docs/guides/usage-logging.md)
 
 const workers = selected.map((name) => {
-  const w = new Worker<Job>(QUEUE_NAMES[name], async (job) => runWithUsage({ tenantId: (job.data as { tenantId?: string }).tenantId ?? null }, () => handleJob(deps, job.data)), {
+  const w = new Worker<Job>(QUEUE_NAMES[name], async (job) => withContext({ tenantId: (job.data as { tenantId?: string }).tenantId ?? null, job: `${name}:${job.data.type ?? name}` }, () => obs().span(`job.${name}`, () => runWithUsage({ tenantId: (job.data as { tenantId?: string }).tenantId ?? null }, () => handleJob(deps, job.data)), { type: String(job.data.type ?? '') })), {
     connection: redisConnection(),
     concurrency: name === 'extract' ? Number(process.env.EXTRACT_CONCURRENCY ?? 4) : 2,
   });
   w.on('failed', (job, err) => {
     console.error(`[${name}] job ${job?.id} failed: ${err.message}`);
+    obs().captureError(err, { queue: name, job: String(job?.data.type ?? ''), attempts: job?.attemptsMade ?? 0 });
     // Out of attempts: record it on the document so it does not sit in "Checking…" with no way out.
     if (job?.data.type === 'extract' && job.attemptsMade >= (job.opts.attempts ?? 1)) {
       markExtractionFailed(deps, job.data.tenantId, job.data.documentVersionId, err.message)
@@ -112,12 +114,12 @@ const trialTimer = setInterval(async () => {
   catch (e) { console.error(`[trials] pass failed: ${(e as Error).message}`); }
   finally { trialBusy = false; }
 }, trialEvery);
-// Model cost per request against the operator's ceiling (LLM_COST_CEILING_PER_REQUEST; unset: nothing is checked). Hourly; one operator-audit row per company per day.
+// Model cost per request against the operator's ceiling (LLM_COST_CEILING_PER_REQUEST; unset: nothing is checked). Hourly; one operator-audit row per company per day, and the alert goes to OPERATOR_ALERT_EMAIL and OPERATOR_ALERT_TELEGRAM_CHAT through the notice sender.
 const costEvery = Number(process.env.LLM_COST_CHECK_SECONDS ?? 3600) * 1000;
 let costBusy = false;
 const costTimer = ceilingFromEnv() === null ? null : setInterval(async () => {
   if (costBusy) return; costBusy = true;
-  try { for (const line of await recordCostAlerts(deps.db, deps.now(), { windowDays: 1 })) console.error(`[llm-cost] ${line}`); }
+  try { for (const line of await recordCostAlerts(deps.db, deps.now(), { windowDays: 1, deliver: operatorAlertDeliverer(noticeIo) })) console.error(`[llm-cost] ${line}`); }
   catch (e) { console.error(`[llm-cost] check failed: ${(e as Error).message}`); }
   finally { costBusy = false; }
 }, costEvery);

@@ -36,8 +36,9 @@ describe('model cost report', () => {
     expect(b).toMatchObject({ currency: null, unpricedCalls: 1, costPerRequest: null, overCeiling: false });
   });
   it('the alert: a company over the ceiling is flagged, one under it is not; no ceiling, no alert', async () => {
-    expect((await llmCostReport(db, { from: day(30), to: NOW, ceiling: 0.1 })).alerts.map((c) => c.tenantId)).toEqual([A]);
-    expect((await llmCostReport(db, { from: day(30), to: NOW, ceiling: 0.5 })).alerts).toEqual([]);
+    // (companies left by earlier runs on a shared test database carry the same figures: look at this run's own two)
+    expect((await llmCostReport(db, { from: day(30), to: NOW, ceiling: 0.1 })).alerts.map((c) => c.tenantId).filter((t) => t === A || t === B)).toEqual([A]);
+    expect((await llmCostReport(db, { from: day(30), to: NOW, ceiling: 0.5 })).alerts.filter((c) => c.tenantId === A || c.tenantId === B)).toEqual([]);
     expect((await llmCostReport(db, { from: day(30), to: NOW, ceiling: null })).alerts).toEqual([]);
   });
   it('the worker check writes one operator-audit row per company per day, and says so once', async () => {

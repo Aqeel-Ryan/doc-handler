@@ -15,8 +15,16 @@ test('the demo company says it is fictional, lists the scenarios in the right la
   await page.getByTestId('play-gcc-road-ftl').click();
   const result = page.getByTestId('result-gcc-road-ftl');
   await expect(result).toBeVisible({ timeout: 60_000 });
-  await expect(result.locator('li[data-ok=true]')).toHaveCount(2);
+  await expect(result.locator('li[data-ok=true]')).toHaveCount(3);       // the shipment, the CMR, and the road quote built from the haulier's sheet
   await expect(result).toContainText('CMR-101_cmr.pdf');
+  await expect(result).toContainText(/GCC road \(demo\)\): .* SAR all-in/);
+  // urgent air: the air waybill is read AND a quote is built only from the made-up weight-break sheet: 600 kg and 4.32 CBM is 720 kg chargeable, 3506.4 USD all-in
+  await page.getByTestId('play-urgent-air').click();
+  const air = page.getByTestId('result-urgent-air');
+  await expect(air.locator('li[data-ok=true]')).toHaveCount(3, { timeout: 60_000 });
+  await expect(air).toContainText('3506.4 USD all-in');
+  await expect(air).toContainText('Chargeable weight 720 kg');
+  await expect(air.getByRole('link').last()).toHaveAttribute('href', /\/jobs\/[0-9a-f-]{36}/);   // the job the scenario opened, with the quote on it
   await page.getByTestId('play-rfq').click();
   await expect(page.getByTestId('result-rfq')).toContainText(/rate request|Put in front of a person|Handled as/, { timeout: 60_000 });
   await result.getByRole('link').first().click();                       // the shipment the scenario opened

@@ -8,7 +8,7 @@ import { withTenant, withoutViewer, type Db } from '@marsa/db';
 import { audit, MODULES } from '@marsa/kernel';
 import { ingestUpload, queries, type Deps } from '@marsa/module-consistency';
 import { recordMilestone } from '@marsa/module-tracking';
-import { assignPlan, customsTick, draftStatusReply, getDeclaration, setDeclarationKind, handleInboundMail, importPartners, parsePartnerCsv, WorkflowError } from '@marsa/module-workflow';
+import { assignPlan, createJob, customsTick, rates, draftStatusReply, getDeclaration, setDeclarationKind, handleInboundMail, importPartners, parsePartnerCsv, WorkflowError } from '@marsa/module-workflow';
 import { scenarioById, type Scenario, type Step } from './scenarios.ts';
 
 /**
@@ -122,6 +122,31 @@ async function runStep(deps: Deps, tenantId: string, userId: string, actor: stri
       const d = await sql((tx) => getDeclaration(tx, jobId));
       const missing = d?.missing ?? [];
       return { label: step.label, ok: true, detail: `${did.join(', ') || 'The worksheet was prepared'}. Kind: ${step.declaration === 'export' ? 'Export clearance' : 'Import clearance'}. ${missing.length ? `Still missing before it can be entered: ${missing.join('; ')}.` : 'Nothing is missing.'} The pack for the declarant is on the Customs screen of the job; MARSA files nothing.`, link: `/jobs/${jobId}` };
+    }
+    case 'sheet_quote': {
+      // The made-up sheets are imported once per demo company, their dates moved to today so the demo never goes stale; then the quote is built by the same code as the Build button.
+      const today = deps.now(), iso = (d: Date) => d.toISOString().slice(0, 10), add = (n: number) => new Date(today.getTime() + n * 86_400_000);
+      const partnerId = await sql(async (tx) => (await tx.query(`SELECT id FROM freight_partner WHERE name = $1`, [step.partner])).rows[0]?.id as string | undefined
+        ?? (await tx.query(`INSERT INTO freight_partner (tenant_id, name, kind) VALUES (app_current_tenant(), $1, 'other') RETURNING id`, [step.partner])).rows[0].id as string);
+      for (const s of step.sheets) {
+        if (await sql(async (tx) => (await tx.query(`SELECT 1 FROM rate_sheet WHERE partner_id = $1 AND name = $2 AND status = 'active'`, [partnerId, s.name])).rows[0])) continue;
+        const dated = (rel: string) => new TextEncoder().encode(fs.readFileSync(path.join(root, rel), 'utf8').replaceAll('2026-10-01', iso(add(-30))).replaceAll('2027-03-31', iso(add(150))));
+        const ports = await sql((tx) => rates.loadPortResolver(tx));
+        const rb = dated(s.rates), rt = await rates.parseRateTable(rb, 'rates.csv');
+        const rrep = rates.validateRates(rt, rates.suggestMapping('rates', rt.headers), {}, iso(today), ports);
+        const sheet = await rates.commitRates(deps.db, tenantId, { partnerId, name: s.name, label: `Demo ${iso(today)}`, kind: 'contract', sourceNote: 'made-up demo sheet' }, rrep, rb, actor);
+        const sb = dated(s.surcharges), st = await rates.parseRateTable(sb, 'surcharges.csv');
+        await rates.commitSurcharges(deps.db, tenantId, sheet.id, rates.validateSurcharges(st, rates.suggestMapping('surcharges', st.headers), {}, iso(today), ports), actor);
+      }
+      const built = await sql(async (tx) => {
+        const actorObj = { label: actor, userId, role: 'owner', functions: ['sales'] } as never;
+        const j = await createJob(tx, actorObj, step.job as never, { now: deps.now() });
+        const r = await rates.buildQuotesFromSheets(tx, actorObj, j, deps.now());
+        return { job: j, r };
+      });
+      const o = built.r.options[0];
+      if (!o) return { label: step.label, ok: false, detail: `No quote could be built: ${[...built.r.notes, ...built.r.skipped.map((x) => x.reason)].join(' ') || 'no matching rate'}`, link: `/jobs/${built.job.id}` };
+      return { label: step.label, ok: true, detail: `A job ${built.job.reference} was opened and a quote built only from the imported sheet (${o.sheetName}): ${o.freightAllIn} ${o.currency} all-in freight from ${o.lines.length} sheet line(s), each pointing at its row. ${o.warnings[0] ?? ''} Nothing was sent: Sales reviews it, sets the margin and sends it.`.replace(/\s+/g, ' '), link: `/jobs/${built.job.id}` };
     }
     case 'checklist': {
       const sh = need(step.shipment);

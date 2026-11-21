@@ -1,0 +1,44 @@
+{
+  "label": "generate vision_escalation",
+  "recordedAt": "2026-11-21T17:15:20.963Z",
+  "latencyMs": 3063,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "invoice.lines[0].line_no",
+          "value": ""
+        },
+        {
+          "path": "invoice.lines[1].line_no",
+          "value": ""
+        },
+        {
+          "path": "invoice.lines[2].line_no",
+          "value": ""
+        },
+        {
+          "path": "invoice.supplier_kind",
+          "value": ""
+        },
+        {
+          "path": "routing.vessel",
+          "value": "MSC AURORA"
+        },
+        {
+          "path": "routing.voyage",
+          "value": "FA441W"
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "vision-escalation-2026-11-21.1",
+      "repairAttempted": false,
+      "inputTokens": 4329,
+      "outputTokens": 141
+    }
+  }
+}

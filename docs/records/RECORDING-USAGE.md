@@ -48,3 +48,19 @@ Approved paid recording on **synthetic documents only** (`test-corpus-parity`, 5
 | Third pass: escalation replaces a disagreeing first read (held for a person), non-critical hedged fields included | 62 | claude-sonnet-5-5 | 70,986 | 15,576 | yes |
 
 Totals: **489 live calls**; Haiku 193 (793,954 in / 179,712 out, about $0.17), Sonnet 296 (965,520 in / 141,932 out, about $3.35); **about $3.52 estimated**. Recordings of the superseded second passes stay in `fixtures/llm-cassettes-routing` (a replay never reads them: the key holds the exact prompt).
+
+## 21 Nov 2026 (scan accuracy: vision escalation and enlarged low-resolution OCR)
+
+`MARSA_USAGE_LOG` was on for every recording; one line per call in `docs/records/recording-usage-2026-11-21-escalation.jsonl` (three runs concatenated). Synthetic documents only (D-08). Tokens are the model's own counts; check them against the Anthropic console. Cost is **estimated** from the built-in prices (verified against Anthropic's pricing page, 19 to 21 Nov 2026).
+
+| Recording | Model | Calls | Input tokens | Output tokens |
+|---|---|---|---|---|
+| Routing eval, first run: the 15 low-resolution reads that changed (structure) | claude-haiku-5-5 | 15 | 53,994 | 13,204 |
+| Same, Sonnet-only mode | claude-sonnet-5-5 | 10 | 53,994 | 8,568 |
+| Same, routed mode: vision escalation (page + close-ups) | claude-sonnet-5-5 | 76 | 383,604 | 12,602 |
+| Routing eval, second run (after the field cap and the container-in-B/L check): vision escalation | claude-sonnet-5-5 | 30 | 164,550 | 6,488 |
+| Parity gate re-recorded (its low-resolution scans read differently): structure | claude-haiku-5-5 | 15 | 53,994 | 12,768 |
+| Same: vision escalation | claude-sonnet-5-5 | 78 | 395,774 | 12,770 |
+| **Total** | Haiku 30 calls; Sonnet 194 calls | **224** | **1,105,910** | **66,400** |
+
+Haiku 107,988 in / 25,972 out; Sonnet 997,922 in / 40,428 out. **Estimated cost about $2.4** (Haiku about $0.02, Sonnet about $2.40). The first routed run's 76 escalation calls were partly wasted by a fault found afterwards (a 14-field cap cut off the fields that mattered), and the second run records only what changed.

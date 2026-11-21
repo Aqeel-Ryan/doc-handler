@@ -15,7 +15,8 @@ export { RoutingOcr } from './ocr/routing-ocr.ts';
 export { PdfTextLayerOcr, renderLayoutForModel } from './ocr/pdf-text-layer.ts';
 export { preprocessImage, estimateSkew, flattenIllumination, noiseLevel, NOISY_ABOVE, type PreprocessOptions, type PreprocessResult } from './ocr/image-preprocess.ts';
 export { splitPages } from './ocr/page-split.ts';
-export { rasterisePdf } from './ocr/pdf-raster.ts';
+export { rasterisePdf, HIRES_LONG_SIDE } from './ocr/pdf-raster.ts';
+export { renderForVision, type VisionRegion, type VisionRender } from './ocr/crop.ts';
 export { cropRegion, cropBox, cropKey, storedCrops, CROP_MAX_BYTES, type CropOptions, type CropResult, type CropSource } from './ocr/crop.ts';
 export { ClamAvScanner, NoopScanner, scannerFromEnv } from './malware.ts';
 export { loadReferenceData } from './reference-db.ts';
@@ -29,3 +30,4 @@ export { attachmentsToText, layoutToText, type AttachmentLike } from './ocr/atta
 export * from './data-sync.ts';
 export { anthropicClient, hasCredentials, mapModelInUrl, modelMap, providerInfo, providerName, ProviderConfigError, vertexBaseURL, type LlmProviderName, type ProviderInfo } from './llm/vertex.ts';
 export { DEFAULT_ROUTES, HAIKU, SONNET, RoutingConfigError, TASKS, TRIGGERS, allRoutes, escalationModel, primaryModel, routeFor, type Route, type Task, type Trigger } from './llm/routing.ts';
+export { consoleObservability, noopObservability, obs, setObservability, withContext, currentContext, type Observability, type Context as ObsContext, type Fields as ObsFields, type Level as ObsLevel } from './observability.ts';

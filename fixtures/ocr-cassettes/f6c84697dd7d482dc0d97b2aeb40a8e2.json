@@ -1,0 +1,307 @@
+{
+ "chose": {
+  "path": "cleaned",
+  "cleaned": 0.925,
+  "raw": 0.901
+ },
+ "engine": "paddle-server",
+ "preprocess": {
+  "width": 1040,
+  "height": 1472,
+  "oriented": {
+   "width": 1040,
+   "height": 1472
+  },
+  "scaled": {
+   "width": 1040,
+   "height": 1472
+  },
+  "deskewDegrees": 0,
+  "steps": [
+   "exif-orient",
+   "grayscale",
+   "normalise",
+   "flatten"
+  ]
+ },
+ "response": {
+  "engine": "paddle-server",
+  "engine_version": "3.7.0",
+  "width": 1040,
+  "height": 1472,
+  "rotated": 0,
+  "ms": 6985,
+  "lines": [
+   {
+    "text": "AIR WAYBILL",
+    "bbox": [
+     43,
+     42,
+     234,
+     82
+    ],
+    "conf": 0.974
+   },
+   {
+    "text": "MAWB NO",
+    "bbox": [
+     44,
+     127,
+     136,
+     159
+    ],
+    "conf": 0.945
+   },
+   {
+    "text": "157-12345675",
+    "bbox": [
+     354,
+     126,
+     489,
+     157
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "HAWB NO",
+    "bbox": [
+     45,
+     175,
+     130,
+     204
+    ],
+    "conf": 0.924
+   },
+   {
+    "text": "HAWB-SYN-77",
+    "bbox": [
+     355,
+     173,
+     500,
+     201
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "Shipper",
+    "bbox": [
+     44,
+     220,
+     115,
+     250
+    ],
+    "conf": 0.883
+   },
+   {
+    "text": "NOVA GEAR TRADING CO LTD",
+    "bbox": [
+     353,
+     222,
+     641,
+     246
+    ],
+    "conf": 0.945
+   },
+   {
+    "text": "Constgnce",
+    "bbox": [
+     43,
+     265,
+     146,
+     295
+    ],
+    "conf": 0.856
+   },
+   {
+    "text": "QATAR SAMPLE IMPORTS WLL",
+    "bbox": [
+     356,
+     267,
+     647,
+     291
+    ],
+    "conf": 0.969
+   },
+   {
+    "text": "Arlne",
+    "bbox": [
+     44,
+     311,
+     111,
+     340
+    ],
+    "conf": 0.862
+   },
+   {
+    "text": "SAMPLE AIRLINES CARGO",
+    "bbox": [
+     355,
+     312,
+     605,
+     336
+    ],
+    "conf": 0.938
+   },
+   {
+    "text": "Alrport ol departure",
+    "bbox": [
+     46,
+     357,
+     209,
+     384
+    ],
+    "conf": 0.862
+   },
+   {
+    "text": "ICN",
+    "bbox": [
+     352,
+     353,
+     400,
+     386
+    ],
+    "conf": 0.975
+   },
+   {
+    "text": "Aitport of destinstion",
+    "bbox": [
+     47,
+     402,
+     218,
+     429
+    ],
+    "conf": 0.885
+   },
+   {
+    "text": "DOH",
+    "bbox": [
+     352,
+     399,
+     411,
+     430
+    ],
+    "conf": 0.987
+   },
+   {
+    "text": "Figrhit",
+    "bbox": [
+     44,
+     446,
+     100,
+     477
+    ],
+    "conf": 0.582
+   },
+   {
+    "text": "QR8123/13-Sep-2026",
+    "bbox": [
+     353,
+     446,
+     578,
+     477
+    ],
+    "conf": 0.985
+   },
+   {
+    "text": "No of pveces",
+    "bbox": [
+     47,
+     493,
+     150,
+     518
+    ],
+    "conf": 0.831
+   },
+   {
+    "text": "50",
+    "bbox": [
+     351,
+     491,
+     389,
+     522
+    ],
+    "conf": 0.989
+   },
+   {
+    "text": "Grossweight",
+    "bbox": [
+     46,
+     540,
+     153,
+     565
+    ],
+    "conf": 0.949
+   },
+   {
+    "text": "600KGS",
+    "bbox": [
+     349,
+     533,
+     449,
+     567
+    ],
+    "conf": 0.978
+   },
+   {
+    "text": "Chargeable weghi",
+    "bbox": [
+     47,
+     585,
+     196,
+     609
+    ],
+    "conf": 0.897
+   },
+   {
+    "text": "720 KGS",
+    "bbox": [
+     349,
+     578,
+     450,
+     612
+    ],
+    "conf": 0.974
+   },
+   {
+    "text": "Handing",
+    "bbox": [
+     45,
+     627,
+     126,
+     656
+    ],
+    "conf": 0.965
+   },
+   {
+    "text": "GEN HEA",
+    "bbox": [
+     352,
+     626,
+     462,
+     657
+    ],
+    "conf": 0.95
+   },
+   {
+    "text": "Nature ol goods",
+    "bbox": [
+     47,
+     674,
+     177,
+     702
+    ],
+    "conf": 0.919
+   },
+   {
+    "text": "AUTO PARTS",
+    "bbox": [
+     353,
+     670,
+     483,
+     701
+    ],
+    "conf": 0.978
+   }
+  ]
+ }
+}

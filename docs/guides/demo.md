@@ -5,7 +5,7 @@ summary: "The demo company (fictional Qatar and GCC data, labelled as such) and 
 known-issues:
   - "The 'missing VGM' scenario is NOT built as a missing-VGM alert: MARSA has no rule that raises one. The scenario shows the booking confirmation on file, then the VGM declaration arriving and being read and checked."
   - "The export scenario prepares the export declaration worksheet and pack (kind Export clearance); the required-documents part of the pack says 'No rule configured' until you upload your own customs rules."
-  - "The 'urgent air' and 'GCC road FTL' scenarios read an air waybill and a CMR; the quote for an urgent air shipment is not part of it (the enquiry flow reads sea and LCL lanes)."
+  - "The 'urgent air' and 'GCC road FTL' scenarios read an air waybill and a CMR and then build a quote from a made-up airline or haulier sheet (imported once into the demo company, dates moved to today). The quote is built for a job the scenario creates, not from the document: the enquiry-by-email reader still knows only sea (FCL, LCL) lanes"
   - "The documents are the synthetic corpora in test-corpus-parity and test-corpus-synthetic. In production with a live model they are sent to the model, which is allowed for synthetic documents only (D-08, D-33)."
   - "There is no reset: each play is a new run (a new shipment). The operator closes a demo company like any other."
 ---

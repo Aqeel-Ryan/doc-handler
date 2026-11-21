@@ -1,0 +1,36 @@
+{
+  "label": "generate vision_escalation",
+  "recordedAt": "2026-11-21T17:19:05.505Z",
+  "latencyMs": 3345,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "cert.valid_until",
+          "value": "10-Oct-2026"
+        },
+        {
+          "path": "dates.issue_date",
+          "value": "10-Sep-2026"
+        },
+        {
+          "path": "commercial.country_of_origin",
+          "value": "REPUBLIC OF KOREA"
+        },
+        {
+          "path": "cert.issuing_authority",
+          "value": "SAMPLE VETERINARY SERVICE"
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "vision-escalation-2026-11-21.1",
+      "repairAttempted": false,
+      "inputTokens": 4496,
+      "outputTokens": 133
+    }
+  }
+}

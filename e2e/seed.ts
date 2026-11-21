@@ -114,6 +114,18 @@ async function main() {
   const demoId = await dtx((t) => createUser(t, { email: 'demo.owner@e2e.test', displayName: 'Demo Owner (fictional)', role: 'owner', password: PASSWORD, verified: true }, 'e2e'));
   await dtx((t) => t.query(`UPDATE app_user SET verification_required = false WHERE id = $1`, [demoId]));
   const demo = { id: demoId, email: 'demo.owner@e2e.test', name: 'Demo Owner (fictional)' };
+  // Model usage for the operator's Model cost screen, in a company of its own (the journeys in E2E Freight add counted requests, which would dilute the figure): two priced calls, one unpriced, and
+  // two counted requests, so it is over the ceiling the E2E environment sets (0.005 per request).
+  const costId = randomUUID();
+  await seedTenant(db, costId, 'E2E Costly Co');
+  await withTenant(db, costId, async (t) => {
+    const use = (task: string, model: string, i: number, o: number, cost: number | null) => t.query(
+      `INSERT INTO llm_usage (tenant_id, task, model, input_tokens, output_tokens, cost, currency, status, at, batch) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, 200, now(), false)`, [task, model, i, o, cost, cost === null ? null : 'USD']);
+    await use('structure supplier_invoice', 'claude-haiku-5-5', 2000, 300, 0.0007);
+    await use('vision_escalation', 'claude-sonnet-5-5', 5000, 400, 0.014);
+    await use('classify', 'e2e-unpriced-model', 100, 10, null);
+    for (let k = 0; k < 2; k++) await t.query(`INSERT INTO usage_request (tenant_id, dedupe_key, kind, counted, reason, at) VALUES (app_current_tenant(), $1, 'email', true, 'e2e', now())`, [`e2e-cost-${k}`]);
+  });
   await createOperator(db, 'operator@e2e.test', 'E2E Operator', 'operator password 123');
   fs.writeFileSync(path.join(root, 'e2e/.state.json'), JSON.stringify({ password: PASSWORD, tenantId, teamId, users: { owner, kim, lee, sam, demo }, ships, sx, qj, inv, items, subjects: SUBJECTS }, null, 2));
   await db.end();

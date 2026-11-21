@@ -152,7 +152,9 @@ ${renderLayoutForModel(firstPage)}`,
   /** Generic structured call: JSON Schema output, our own validation, one repair retry (GenerateRequest). */
   async generate<T>(req: GenerateRequest<T>): Promise<LlmResult<T>> {
     const meta: LlmCallMeta = { provider: this.id, model: req.model, promptVersion: req.promptVersion, repairAttempted: false };
-    const messages: Anthropic.Beta.Messages.BetaMessageParam[] = [{ role: 'user', content: req.user }];
+    const messages: Anthropic.Beta.Messages.BetaMessageParam[] = [{ role: 'user', content: req.images?.length
+      ? [...req.images.flatMap((im) => [{ type: 'text' as const, text: im.label }, { type: 'image' as const, source: { type: 'base64' as const, media_type: im.mimeType, data: Buffer.from(im.bytes).toString('base64') } }]), { type: 'text' as const, text: req.user }]
+      : req.user }];
     const send = () => this.client.beta.messages.create({
       model: req.model, max_tokens: req.maxTokens ?? 16000, system: req.system, messages,
       output_config: { effort: req.effort, format: { type: 'json_schema', schema: req.schema } },

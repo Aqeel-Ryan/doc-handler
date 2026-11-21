@@ -1,0 +1,24 @@
+{
+  "label": "generate vision_escalation",
+  "recordedAt": "2026-11-21T17:24:59.604Z",
+  "latencyMs": 3402,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "cargo.gross_weight_kg",
+          "value": "4,620 KGS"
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "vision-escalation-2026-11-21.1",
+      "repairAttempted": false,
+      "inputTokens": 2863,
+      "outputTokens": 40
+    }
+  }
+}

@@ -1,0 +1,60 @@
+{
+  "label": "generate vision_escalation",
+  "recordedAt": "2026-11-21T17:25:17.422Z",
+  "latencyMs": 2795,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "dates.issue_date",
+          "value": "14-Sep-2026"
+        },
+        {
+          "path": "invoice.lines[0].line_no",
+          "value": ""
+        },
+        {
+          "path": "invoice.lines[0].description",
+          "value": "Ocean freight 40HC"
+        },
+        {
+          "path": "invoice.lines[0].quantity",
+          "value": "2"
+        },
+        {
+          "path": "invoice.lines[1].line_no",
+          "value": ""
+        },
+        {
+          "path": "invoice.lines[1].quantity",
+          "value": "2"
+        },
+        {
+          "path": "invoice.lines[2].line_no",
+          "value": ""
+        },
+        {
+          "path": "invoice.supplier_kind",
+          "value": ""
+        },
+        {
+          "path": "routing.vessel",
+          "value": "MSC AURORA"
+        },
+        {
+          "path": "routing.voyage",
+          "value": "FA441W"
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "vision-escalation-2026-11-21.1",
+      "repairAttempted": false,
+      "inputTokens": 5113,
+      "outputTokens": 246
+    }
+  }
+}

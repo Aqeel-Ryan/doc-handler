@@ -83,6 +83,22 @@ describe('the scenarios run through the real pipeline', () => {
       expect(await sql(async (t) => Number((await t.query(`SELECT count(*) AS n FROM extracted_field f JOIN document_version v ON v.id = f.document_version_id JOIN document d ON d.id = v.document_id WHERE d.shipment_id = $1`, [ref])).rows[0].n))).toBeGreaterThan(3);
     });
   }
+  it('urgent air and GCC road: after the document is read, a quote is built ONLY from the imported made-up sheet, and nothing is sent', async () => {
+    const air = (await play('urgent-air')).body;
+    expect(air.ok, JSON.stringify(air)).toBe(true);
+    const q = air.steps.at(-1);
+    expect(q.detail).toMatch(/quote built only from the imported sheet \(Air weight breaks \(demo\)\): 3506\.4 USD all-in/);
+    expect(q.detail).toMatch(/Chargeable weight 720 kg/);
+    const jobId = (q.link as string).split('/').pop()!;
+    expect(await sql(async (t) => (await t.query(`SELECT j.mode, q.status FROM partner_quote q JOIN job j ON j.id = q.job_id WHERE j.id = $1`, [jobId])).rows.map((r) => `${r.mode}/${r.status}`))).toEqual(['AIR/received']);
+    expect(await sql(async (t) => (await t.query(`SELECT rate_line_id IS NOT NULL AS from_sheet FROM partner_quote WHERE job_id = $1`, [jobId])).rows[0].from_sheet)).toBe(true);
+    const road = (await play('gcc-road-ftl')).body;
+    expect(road.ok, JSON.stringify(road)).toBe(true);
+    expect(road.steps.at(-1).detail).toMatch(/\(GCC road \(demo\)\): .* SAR all-in/);
+    // played again: the sheet is not imported twice, and the quote is built again for a new job
+    expect((await play('urgent-air')).body.ok).toBe(true);
+    expect(await sql(async (t) => Number((await t.query(`SELECT count(*) AS n FROM rate_sheet WHERE name = 'Air weight breaks (demo)'`)).rows[0].n))).toBe(1);
+  });
   it('export and import files: every document is read, and a full import set is checked against itself', async () => {
     const e = (await play('export-declaration')).body;
     expect(e.ok, JSON.stringify(e)).toBe(true);
