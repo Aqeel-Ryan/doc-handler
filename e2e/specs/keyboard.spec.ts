@@ -92,12 +92,16 @@ async function audit(page: Page, screen: string, lang: Lang, opts: { skipLink?: 
     const first = order[0];
     if (!first || !first.href?.startsWith('#')) problems.push('the first Tab stop is not a skip link');
     else {
-      await page.evaluate(() => { (document.activeElement as HTMLElement | null)?.blur(); window.scrollTo(0, 0); });
-      // In Chrome Enter on a skip link moves the sequential-focus starting point to its target: the NEXT Tab lands inside the content.
-      await page.keyboard.press('Tab'); await page.keyboard.press('Enter'); await page.keyboard.press('Tab');
+      // In Chrome Enter on a skip link moves the sequential-focus starting point to its target: the NEXT Tab lands inside the content. The link is focused directly (the earlier steps
+      // of this audit left the focus starting point mid-page, so Tab would not start at the top).
+      await page.waitForTimeout(500);
+      await page.locator(`[data-kb="${first.sel}"]`).focus();
+      await page.keyboard.press('Enter');
+      await page.keyboard.press('Tab');
       const inMain = await page.evaluate(() => { const a = document.activeElement as HTMLElement | null; return !!a && !!a.closest('main, #main, [id=content]'); });
+      const where = await page.evaluate(() => { const a = document.activeElement as HTMLElement | null; return a ? `${a.tagName}${a.id ? '#' + a.id : ''} “${(a.textContent || '').trim().slice(0, 30)}” in ${a.closest('nav,header,aside,main,footer')?.tagName ?? 'no landmark'}` : 'nothing'; });
       const mainHasControls = await page.evaluate(() => !!document.querySelector('main a[href], main button:not([disabled]), main input:not([type=hidden]), main select, main textarea, main summary'));
-      if (!inMain && mainHasControls) problems.push('the skip link does not move focus to the content');
+      if (!inMain && mainHasControls) problems.push(`the skip link does not move focus to the content (focus is on ${where})`);
     }
   }
   // all actions reachable
@@ -142,7 +146,8 @@ async function audit(page: Page, screen: string, lang: Lang, opts: { skipLink?: 
   return { stops: order.length, wanted: want.length };
 }
 
-test.afterAll((_fixtures, info) => {
+// eslint-disable-next-line no-empty-pattern -- Playwright reads the fixtures from the destructuring pattern of the first argument
+test.afterAll(({}, info) => {
   const l = info.project.name;
   fs.mkdirSync(path.join(root, 'e2e/.results'), { recursive: true });
   fs.writeFileSync(path.join(root, `e2e/.results/keyboard-${l}.json`), JSON.stringify(found, null, 1));
