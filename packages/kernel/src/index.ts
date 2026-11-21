@@ -17,3 +17,6 @@ export * from './catalogue-doc.ts';
 export * from './approval.ts';
 export * from './tasks.ts';
 export * from './landing.ts';
+export * from './keyring.ts';
+export * from './reencrypt.ts';
+export * from './audit-chain.ts';

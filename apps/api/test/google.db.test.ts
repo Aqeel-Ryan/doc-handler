@@ -88,7 +88,7 @@ describe('connect (read-only consent), on Google\'s own page', () => {
     expect(st.notice).toMatch(/visible to everyone who can see that shipment/);
     mailboxId = st.mailbox.id;
     const row = await mbox();
-    expect(row.token_ciphertext).toMatch(/^v1\./);
+    expect(row.token_ciphertext).toMatch(/^v2\.default\./);
     expect(row.token_ciphertext).not.toContain('rt-1');
     expect((await c.get('/me')).body.user.email_verified_at).not.toBeNull();
   });

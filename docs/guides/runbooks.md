@@ -4,7 +4,6 @@ status: current
 summary: "Runbooks for the people who run MARSA: restore a backup (with a drill script), roll back a migration, rotate a key, a stuck queue, OCR or model outage, the cost alert, a suspected exposure. Commands are for a Mac; hosting is not chosen yet."
 known-issues:
   - "Production hosting is not decided (D-08, END-CHECKLIST), so the production backup MECHANISM (managed database snapshots, point-in-time recovery, object-store versioning) is not set up or tested. What is tested is the restore procedure on a copy of a Docker Postgres (docs/records/RESTORE-DRILL.md)"
-  - "No key versioning exists: MFA_KEY and the mailbox-token key encrypt data directly, so a rotation makes existing ciphertext unreadable until a re-encryption tool exists (there is none yet). The rotation section says what happens and what to do instead"
   - "The object store (documents) has no restore drill: only the database was drilled"
   - "There is no pager or error tracker: the observability interface exists (packages/platform/src/observability.ts) but only the JSON-lines output is implemented"
 aliases: ["Runbooks"]
@@ -45,8 +44,33 @@ Every migration has `packages/db/rollback/<name>.down.sql`. An applied migration
 | `ANTHROPIC_API_KEY` | environment | Create the new key in the Anthropic console, set it, restart worker and API, revoke the old one. Set a monthly spend limit there too |
 | `INBOUND_WEBHOOK_SECRET`, `TELEGRAM_BOT_TOKEN` and its webhook secret, the mail provider client secrets | environment | Set the new value in the provider and in the environment together; restart. Telegram: re-run the webhook registration |
 | `SYSTEM_MAIL_URL`, `NOTICE_MAIL_URL` | environment | Replace the SMTP credential; restart worker and API |
-| `MFA_KEY`, the mailbox-token key | environment | **No re-encryption tool exists.** Replacing the value makes every enrolled authenticator secret (MFA_KEY) or connected mailbox token unreadable: people re-enrol and reconnect. Do it only for a suspected leak; announce it first. A versioned key with re-encryption is on the pilot checklist |
+| `MFA_KEY` (two-step sign-in secrets), `MAIL_TOKEN_KEY` (mailbox tokens, IMAP passwords) | environment | **Versioned, with a re-encrypt job (D-57): no one signs in again and no mailbox reconnects.** Steps in "Rotating the encryption keys" below |
 | Database passwords (`marsa_owner`, `marsa_app`) | `packages/db/bootstrap/roles.sql`, environment | `ALTER ROLE ... PASSWORD`, update both URLs, restart |
+
+### Rotating the encryption keys (MFA_KEY, MAIL_TOKEN_KEY)
+
+Every encrypted value names the key that sealed it (`v2.<keyId>....`), several keys can be loaded at once, and a job moves values to the active key. Do this for each purpose; commands are for a Mac, from the repository root with the production environment loaded. Nothing is sent anywhere; the job writes one audit row per company with counts only.
+
+1. **Make the new key:** `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`. Keep it in the secret manager, never in a file in the repository.
+2. **Add it next to the old one** (keep the old `MFA_KEY` / `MAIL_TOKEN_KEY` set, it stays readable as id `default`) and make it active, then restart API and worker:
+   `MFA_KEYS=2027a=<new key>` (and/or `MAIL_TOKEN_KEYS=2027a=<new key>`). The first id listed seals new values; to say so explicitly set `MFA_KEY_ACTIVE=2027a` (`MAIL_TOKEN_KEY_ACTIVE`). The ids are yours (letters, digits, `_`, `-`). From now on new values use the new key and old values still open.
+3. **See what is where:** `pnpm keys:status` (how many values each key seals; `unversioned` = written before key ids).
+4. **Dry run, then move everything:** `pnpm keys:reencrypt`, then `pnpm keys:reencrypt --yes` (add `--tenant <id>` for one company). Exit code 1 and a list of table and id means some value could not be opened (usually its key is not loaded); the value is left as it was. Run it again after fixing; it is safe to repeat and safe while people are using the app.
+5. **Check:** `pnpm keys:status` shows only the new key id.
+6. **Drop the old key:** remove `MFA_KEY` / `MAIL_TOKEN_KEY` (the old one) from the environment, restart. Keep a copy of the old key in the secret manager for as long as an **old database backup** might be restored: a restored backup holds values sealed with the key of that day.
+7. **A suspected leak of a key:** do steps 1 to 6 at once, then rotate whatever the old key protected: have people re-enrol two-step sign-in only if the *database* was also exposed, and disconnect and reconnect mailboxes (their provider tokens were readable with that key).
+
+Tested end to end (`apps/api/test/key-rotation.db.test.ts`): values written under the old key, a legacy value from before key ids, add the new key, job, drop the old key, everything still opens and two-step sign-in still verifies; dropping a key before the job runs is reported and nothing is destroyed.
+
+### The audit log fails verification
+
+The worker verifies every company's audit log once a day (`pnpm audit:verify` does it by hand: the whole chain, exit code 1 on a break, link number and kind of each break, never the content of an entry). A break alert goes to `OPERATOR_ALERT_EMAIL` and `OPERATOR_ALERT_TELEGRAM_CHAT`, is an `audit_chain.break` row in the operator audit, and repeats every day until dealt with. The app never repairs a chain.
+
+1. **Do not run anything that changes the database.** Take a dump now (section 1) and keep it as evidence.
+2. Read the break: `entry_changed` (an entry's content differs from its hash), `entry_missing` or `link_broken` (an entry or link was deleted or the order was disturbed), `unchained_entry` (a row was written around the trigger), `head_mismatch` (the newest links were cut off), `checkpoint_changed` (history that an earlier verification saw was rewritten, even with every hash recomputed).
+3. Compare with the newest backup that still verifies (restore it to a scratch database, `pnpm audit:verify` there): the first backup that verifies and the next one that does not bracket the time of the change. The head hashes in the daily `audit_chain.run` operator-audit rows (and the daily log lines) say how far each chain had got.
+4. Find who could write to the database in that window (the owner and `marsa_app` credentials, section 3 to rotate them) and treat it as an exposure (section 6).
+5. **Limit of the chain:** someone who can rewrite the whole database, chain, head and checkpoints together, is not detected by the database alone. Keep the daily head hashes somewhere that person cannot reach (the alert email and the log line already carry them).
 
 After any suspected leak also run `node tools/dev/secret-scan.mjs` (it checks tracked files) and look at the Model cost screen for unexplained spend.
 

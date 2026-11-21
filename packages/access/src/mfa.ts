@@ -1,6 +1,6 @@
-import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { withTenant, type Db } from '@marsa/db';
-import { audit } from '@marsa/kernel';
+import { activeKey, audit, open, seal } from '@marsa/kernel';
 import { AuthError, createSession, newToken, sha256, type SignedIn } from './auth.ts';
 import { newTotpSecret, otpauthUri, verifyTotp } from './totp.ts';
 
@@ -9,26 +9,22 @@ export const MFA_MAX_ATTEMPTS = 5;
 export const RECOVERY_CODE_COUNT = 10;
 
 /**
- * MFA_KEY: 32 random bytes, base64. Optional while two-step sign-in is off (development, review): nothing reads it. Without it nobody can
- * enrol and nobody who already enrolled can sign in, so it must be set (in the secret manager) before the company requirement is turned on.
+ * Two-step sign-in secrets at rest go through the versioned key ring in @marsa/kernel (keyring.ts, D-57). MFA_KEY: 32 random bytes,
+ * base64; MFA_KEYS and MFA_KEY_ACTIVE add keys for a rotation. Optional while two-step sign-in is off (development, review): nothing
+ * reads it. Without a key nobody can enrol and nobody who already enrolled can sign in, so it must be set (in the secret manager)
+ * before the company requirement is turned on.
  */
 export function mfaKey(env: NodeJS.ProcessEnv = process.env): Buffer {
-  const k = Buffer.from(env.MFA_KEY ?? '', 'base64');
-  if (k.length !== 32) throw new Error('MFA_KEY must be 32 random bytes, base64 (node -e "console.log(require(\'crypto\').randomBytes(32).toString(\'base64\'))")');
+  const k = activeKey('MFA', env);
+  if (!k) throw new Error('MFA_KEY must be 32 random bytes, base64 (node -e "console.log(require(\'crypto\').randomBytes(32).toString(\'base64\'))")');
   return k;
 }
 
-export function sealSecret(secret: string, key = mfaKey()): string {
-  const iv = randomBytes(12);
-  const c = createCipheriv('aes-256-gcm', key, iv);
-  const ct = Buffer.concat([c.update(secret, 'utf8'), c.final()]);
-  return [iv, c.getAuthTag(), ct].map((b) => b.toString('base64')).join('.');
+export function sealSecret(secret: string, env: NodeJS.ProcessEnv = process.env): string {
+  return seal('MFA', secret, env);
 }
-export function openSecret(sealed: string, key = mfaKey()): string {
-  const [iv, tag, ct] = sealed.split('.').map((x) => Buffer.from(x, 'base64'));
-  const d = createDecipheriv('aes-256-gcm', key, iv!);
-  d.setAuthTag(tag!);
-  return Buffer.concat([d.update(ct!), d.final()]).toString('utf8');
+export function openSecret(sealed: string, env: NodeJS.ProcessEnv = process.env): string {
+  return open('MFA', sealed, env).plaintext;
 }
 
 const recoveryCode = () => { const r = randomBytes(10).toString('hex'); return `${r.slice(0, 5)}-${r.slice(5, 10)}-${r.slice(10, 15)}-${r.slice(15)}`.slice(0, 23); };

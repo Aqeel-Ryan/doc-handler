@@ -177,7 +177,7 @@ describe('connected, read-only', () => {
     mailboxId = r.body.id;
     const row = await mbox();
     expect(row).toMatchObject({ provider: 'imap', status: 'connected', sync_state: 'preview', send_allowed: false, save_sent_copy: true, imap_host: 'localhost' });
-    expect(row.password_ciphertext).toMatch(/^v1\./);
+    expect(row.password_ciphertext).toMatch(/^v2\.default\./);
     expect(row.password_ciphertext).not.toContain(imap.password);
     const status = (await D.get('/mail/status')).body;
     expect(status.mailbox).toMatchObject({ id: mailboxId, provider: 'imap', status: 'connected' });

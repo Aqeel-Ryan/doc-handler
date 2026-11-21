@@ -2,7 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { hash, verify } from '@node-rs/argon2';
 import { createMfaChallenge } from './mfa.ts';
 import { withTenant, type Db, type Tx } from '@marsa/db';
-import { audit, MODULES } from '@marsa/kernel';
+import { audit, loadKeyring, MODULES } from '@marsa/kernel';
 import { functionsOf, resolveDepartment, ensureCompanyDepartments } from './company-departments.ts';
 import { defaultScopeFor, isDepartment, needsDepartment, type Department } from './departments.ts';
 import { ROLES, type Role } from './permissions.ts';
@@ -180,7 +180,9 @@ export function assertSafeAuthConfig(env: NodeJS.ProcessEnv = process.env): void
   if (env.ALLOW_DEV_PASSWORD_RESET) problems.push('ALLOW_DEV_PASSWORD_RESET no longer exists; remove it');
   if (env.API_TOKENS) problems.push('API_TOKENS no longer exists; use service logins on the Team page');
   if (env.MALWARE_SCANNER === 'noop') problems.push('MALWARE_SCANNER=noop would skip scanning uploads');
-  if (env.MFA_KEY && Buffer.from(env.MFA_KEY, 'base64').length !== 32) problems.push('MFA_KEY, when set, must be 32 random bytes, base64');
+  for (const purpose of ['MFA', 'MAIL'] as const) {
+    try { loadKeyring(purpose, env); } catch (e) { problems.push(e instanceof Error ? e.message : `the ${purpose} keys are unreadable`); }
+  }
   if (!env.SYSTEM_MAIL_URL) problems.push('SYSTEM_MAIL_URL (SMTP) is needed to send confirmation and password-reset emails');
   if (!env.PUBLIC_BASE_URL?.startsWith('https://')) problems.push('PUBLIC_BASE_URL must be the https address people use');
   if (problems.length) throw new Error(`Refusing to start in production:\n - ${problems.join('\n - ')}`);

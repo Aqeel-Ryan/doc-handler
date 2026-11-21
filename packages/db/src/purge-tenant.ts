@@ -9,7 +9,7 @@ import type { Db } from './index.ts';
  * through `purgeObject`, BEFORE the commit (a failure rolls the rows back so the purge can be run again). With such files on record and no
  * `purgeObject` given, the purge is refused rather than leaving them behind. Document files are not touched (keyed by content hash, may be shared).
  */
-const KEEP = new Set(['tenant', 'tenant_directory', 'audit_entry', 'schema_migration']);
+const KEEP = new Set(['tenant', 'tenant_directory', 'audit_entry', 'audit_chain', 'audit_chain_head', 'audit_chain_checkpoint', 'schema_migration']);
 
 export async function purgeTenantData(owner: Db, tenantId: string, opts: { dryRun?: boolean; now?: Date; purgeObject?: (key: string) => Promise<number> } = {}): Promise<Record<string, number>> {
   if (!/^[0-9a-f-]{36}$/i.test(tenantId)) throw new Error(`invalid tenant id: ${tenantId}`);

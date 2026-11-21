@@ -95,7 +95,7 @@ describe("connect (read-only), on Microsoft's own page", () => {
     expect(st.mailbox).toMatchObject({ provider: 'microsoft', status: 'connected', sync_state: 'preview', send_allowed: false });
     mailboxId = st.mailbox.id;
     const row = await mbox();
-    expect(row.token_ciphertext).toMatch(/^v1\./);
+    expect(row.token_ciphertext).toMatch(/^v2\.default\./);
     expect(row.token_ciphertext).not.toContain('ms-rt-1');
     expect((await c.get('/me')).body.user.email_verified_at).not.toBeNull();
   });

@@ -1,5 +1,5 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { requireGrant, type ApprovalGrant } from '@marsa/kernel';
+import { allKeys, requireGrant, type ApprovalGrant } from '@marsa/kernel';
 import { decryptJson, encryptJson, mailKey } from './secret.ts';
 
 /**
@@ -72,10 +72,13 @@ export function signState(sessionId: string, purpose: 'read' | 'send', env: Node
 export function checkState(state: string, sessionId: string, env: NodeJS.ProcessEnv = process.env): 'read' | 'send' | null {
   const [purpose, nonce, mac] = state.split('.');
   if ((purpose !== 'read' && purpose !== 'send') || !nonce || !mac) return null;
-  const want = createHmac('sha256', tokenKey(env)!).update(`${sessionId}.${purpose}.${nonce}`).digest('base64url');
+  // Any loaded key: a state signed just before a rotation still checks out.
   const a = Buffer.from(mac);
-  const b = Buffer.from(want);
-  return a.length === b.length && timingSafeEqual(a, b) ? purpose : null;
+  for (const key of allKeys('MAIL', env)) {
+    const b = Buffer.from(createHmac('sha256', key).update(`${sessionId}.${purpose}.${nonce}`).digest('base64url'));
+    if (a.length === b.length && timingSafeEqual(a, b)) return purpose;
+  }
+  return null;
 }
 
 // ── errors ──

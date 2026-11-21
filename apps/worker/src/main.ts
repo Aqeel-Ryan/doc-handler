@@ -10,7 +10,7 @@ import { smtpNoticeMailer } from '@marsa/mail/notice';
 import { noticesEverywhere } from './notices.ts';
 import { operatorAlertDeliverer } from './cost-alert.ts';
 import { trialLifecycle } from './trials.ts';
-import { ceilingFromEnv, recordCostAlerts } from '@marsa/access';
+import { ceilingFromEnv, recordCostAlerts, runAuditVerification } from '@marsa/access';
 import { AisWatcher } from '@marsa/module-tracking';
 import { accountsEverywhere, chaseEverywhere, compareDueEverywhere, customsEverywhere, escalateLateEverywhere, mailHooks, operationsEverywhere, configEverywhere, docDeadlinesEverywhere, supplierInvoicesEverywhere, quotesEverywhere, sanctionsEverywhere, transportEverywhere } from './sales.ts';
 
@@ -123,6 +123,17 @@ const costTimer = ceilingFromEnv() === null ? null : setInterval(async () => {
   catch (e) { console.error(`[llm-cost] check failed: ${(e as Error).message}`); }
   finally { costBusy = false; }
 }, costEvery);
+
+// The audit log's hash chain (D-58): checked once a day (the pass runs hourly; the day's run is recorded, so a restart does not repeat it). A break alerts the operator
+// through the same channels as the cost alert and is reported again every day.
+const auditEvery = Number(process.env.AUDIT_VERIFY_CHECK_SECONDS ?? 3600) * 1000;
+let auditBusy = false;
+const auditTimer = setInterval(async () => {
+  if (auditBusy) return; auditBusy = true;
+  try { for (const line of await runAuditVerification(deps.db, deps.now(), { deliver: operatorAlertDeliverer(noticeIo) })) console.error(`[audit-chain] ${line}`); }
+  catch (e) { console.error(`[audit-chain] check failed: ${(e as Error).message}`); }
+  finally { auditBusy = false; }
+}, auditEvery);
 const salesTimer = setInterval(async () => {
   if (salesBusy) return;
   salesBusy = true;
@@ -159,6 +170,7 @@ const shutdown = async () => {
   if (purgeTimer) clearInterval(purgeTimer);
   clearInterval(trialTimer);
   if (costTimer) clearInterval(costTimer);
+  clearInterval(auditTimer);
   await Promise.all(workers.map((w) => w.close()));
   await queue.close();
   await deps.db.end();

@@ -13,3 +13,4 @@ export * from './mfa.ts';
 export * from './one-time.ts';
 export * from './system-mail.ts';
 export * from './policies.ts';
+export * from './audit-verify.ts';
