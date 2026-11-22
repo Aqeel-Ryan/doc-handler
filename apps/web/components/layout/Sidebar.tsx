@@ -58,6 +58,7 @@ export function Sidebar({ me, counts, lang }: { me: Me | null; counts: { today: 
         {inDept('sales') && can('rates.import') && has('quotes') && link('/rates', 'Rate sheets', 'file')}
         {inDept('sales') && can('margin.view') && can('margin.manage') && has('quotes') && link('/margin-rules', 'Margin rules', 'file')}
         {(inDept('sales') || can('margin.manage')) && has('quotes') && link('/quotes/archive', 'Quote archive', 'file')}
+        {inDept('sales') && can('rates.import') && has('quotes') && link('/settings/air', 'Air freight settings', 'file')}
         {can('team.manage') && has('quotes') && link('/settings/branding', 'Quotation branding', 'file')}
         {has('customs') && (can('customs.rules') || inDept('customs')) && link('/customs-rules', 'Customs rules', 'file')}
         {inDept('transport') && can('partner.manage') && has('bookings') && link('/hauliers', 'Hauliers', 'ship')}

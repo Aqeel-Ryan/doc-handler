@@ -106,6 +106,17 @@ export class RatesController {
        FROM rate_sheet s JOIN freight_partner p ON p.id = s.partner_id ORDER BY s.status, s.uploaded_at DESC`)).rows);
   }
 
+  /** The company's rate settings, with the defaults shown when none was ever set (the air rounding step 0.5 kg, the break comparison on, the divisor 6000, the expiry warning). */
+  @Need('rates.import')
+  @Get('rates/settings')
+  async getSettings(@Req() req: AuthedRequest) {
+    await this.salesOnly(req);
+    return this.run(req, async (tx) => {
+      const r = (await tx.query(`SELECT rate_expiry_warn_days, volumetric_divisor, air_round_up_kg::float8 AS air_round_up_kg, air_compare_next_break FROM company_setting`)).rows[0];
+      return { rate_expiry_warn_days: r?.rate_expiry_warn_days ?? null, volumetric_divisor: r?.volumetric_divisor ?? 6000, air_round_up_kg: r?.air_round_up_kg ?? 0.5, air_compare_next_break: r?.air_compare_next_break ?? true };
+    });
+  }
+
   @Need('rates.import')
   @Post('rates/settings')
   @HttpCode(200)
