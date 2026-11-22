@@ -3,6 +3,7 @@ import { useState, type ReactNode } from 'react';
 import { fmtInZone } from '@/lib/format';
 import { Card, StatusPill } from '@/components/ui';
 import { T, useTr } from '@/components/T';
+import { uiText } from '@/lib/tr';
 
 export interface ReceivedReply {
   id: string; partner_id: string; partner_name: string; from_addr: string | null; subject: string | null; received_at: string | null; body: string; truncated?: boolean; attachments: string[]; files?: Array<{ id: string; filename: string; size_bytes: number }>;
@@ -44,7 +45,7 @@ export function ChargeTable({ charges }: { charges: Charge[] }) {
   );
 }
 
-const UNIT: Record<string, string> = { per_container: 'per container', per_cbm: 'per cbm', lump_sum: 'in total' };
+const UNIT: Record<string, string> = { per_container: uiText('per container'), per_cbm: uiText('per cbm'), lump_sum: uiText('in total') };
 const fmt = (n: number, c: string) => `${c} ${n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
 type Call = (key: string, path: string, body?: unknown, method?: string) => Promise<unknown>;
 
@@ -81,7 +82,7 @@ export function ReceivedQuotes({ jobId, replies, canWork, canChoose, selectedId,
             </p>
             {r.quote && (
               <dl className="facts">
-                <div><dt><T>Rate</T></dt><dd>{fmt(r.quote.unit_amount, r.quote.currency)} {r.quote.unit_said ? tr('per {unit_said}', { unit_said: r.quote.unit_said }) : UNIT[r.quote.unit]}</dd></div>
+                <div><dt><T>Rate</T></dt><dd>{fmt(r.quote.unit_amount, r.quote.currency)} {r.quote.unit_said ? tr('per {unit_said}', { unit_said: r.quote.unit_said }) : tr(UNIT[r.quote.unit]!)}</dd></div>
                 <div><dt><T>For this job</T></dt><dd><b>{fmt(r.quote.total_amount, r.quote.currency)}</b></dd></div>
                 <div><dt><T>Carrier</T></dt><dd>{r.quote.carrier ?? '—'}</dd></div>
                 <div><dt><T>Sails</T></dt><dd>{r.quote.etd ?? '—'}</dd></div>
@@ -104,7 +105,7 @@ export function ReceivedQuotes({ jobId, replies, canWork, canChoose, selectedId,
                 <p className="small" style={{ margin: 0 }}><T>The partner gave more than one price. None was taken and nothing is suggested: read the email, then choose.</T></p>
                 <ul style={{ margin: '4px 0 0', paddingInlineStart: 20 }}>
                   {(r.options ?? []).map((o, i) => (
-                    <li key={i}><b>{fmt(o.unit_amount, o.currency)} {o.unit_said ? tr('per {unit_said}', { unit_said: o.unit_said }) : UNIT[o.unit]}</b> <span className="small muted">{o.label}</span>{' '}
+                    <li key={i}><b>{fmt(o.unit_amount, o.currency)} {o.unit_said ? tr('per {unit_said}', { unit_said: o.unit_said }) : tr(UNIT[o.unit]!)}</b> <span className="small muted">{o.label}</span>{' '}
                       {canWork && <button className="button" disabled={!!busy} onClick={() => call(`opt-${r.id}-${i}`, `/jobs/${jobId}/replies/${r.id}/quote`, { currency: o.currency, unit_amount: o.unit_amount, unit: o.unit, unit_said: o.unit_said ?? null, notes: `Chosen from ${(r.options ?? []).length} options: ${o.label}`.slice(0, 400) })}><T>Use this option</T></button>}
                     </li>
                   ))}

@@ -8,6 +8,9 @@
  "/billing": [
   "No plan is assigned to this company: usage is recorded, nothing is limited or billed."
  ],
+ "/expected-documents": [
+  "Packing list"
+ ],
  "/insights": [
   "closed"
  ],
