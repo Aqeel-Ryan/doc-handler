@@ -20,7 +20,7 @@ export async function runAuditAnchoring(db: Db, now: Date, store: AnchorStore | 
       const head = await withTenant(db, t, async (tx) => (await tx.query(`SELECT seq, encode(hash, 'hex') AS hash FROM audit_chain_head`)).rows[0]);
       if (!head || Number(head.seq) < 1) continue;
       const a: Anchor = { tenantId: t, day, seq: Number(head.seq), hash: head.hash as string, anchoredAt: now.toISOString() };
-      try { (await store.putIfAbsent(anchorKey(t, day), `${JSON.stringify(a)}\n`)) === 'written' ? written++ : existed++; }
+      try { if ((await store.putIfAbsent(anchorKey(t, day), `${JSON.stringify(a)}\n`)) === 'written') written++; else existed++; }
       catch (e) { failed++; lines.push(`the anchor for company ${t} was not written: ${(e as Error).message.slice(0, 160)}`); }
     }
   } catch (e) { failed++; lines.push(`audit anchoring failed: ${(e as Error).message.slice(0, 200)}`); }

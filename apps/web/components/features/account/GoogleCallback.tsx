@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { apiFetch, errorText } from '@/lib/client';
 import { Card } from '@/components/ui';
+import { T } from '@/components/T';
 
 const NAME = { google: 'Google', microsoft: 'Microsoft' } as const;
 
@@ -24,8 +25,8 @@ export function GoogleCallback({ code, state, error, provider = 'google' }: { co
   }, [code, state, error, router, provider]);
   return (
     <Card className="card-pad" style={{ maxInlineSize: 560 }}>
-      <h1 style={{ fontSize: 28 }}>Connecting your mailbox</h1>
-      {msg ? <p role="alert">{msg} <Link href="/account">Back to your account</Link></p> : <p role="status">One moment…</p>}
+      <h1 style={{ fontSize: 28 }}><T>Connecting your mailbox</T></h1>
+      {msg ? <p role="alert">{msg} <Link href="/account"><T>Back to your account</T></Link></p> : <p role="status"><T>One moment…</T></p>}
     </Card>
   );
 }

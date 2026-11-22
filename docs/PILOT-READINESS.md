@@ -17,7 +17,7 @@ Status words: **met** (a test, a run or a record shows it), **not met**, **unver
 | Every extracted field shows where it was read and by which model | **met** | evidence boxes, `extracted_field.read_model`; [[docs/guides/model-routing]] |
 | Supplier-invoice scan accuracy (target 18/190 misses) | **met on made-up scans** | 10/190 on the parity gate, 6/152 in the routing eval ([[docs/EVAL_REPORT]]). **Not measured on real scans** |
 | Accuracy on real scans and phone photos | **not met** *blocks* | needs your ~50 scans (END-CHECKLIST F) |
-| Arabic and English, right to left, in every journey | **met** | the end-to-end suite runs every journey in both, plus the accessibility check |
+| Arabic and English, right to left, in every journey | **partly met** | layout right to left on 56 screens, every interface string in the components has Arabic (lint, parity test, browser check: [[docs/records/ARABIC-UI]]). **Not met:** server-composed text (API and workflow messages, timeline, emails, alerts, task titles) is English, and all Arabic is unreviewed by a native speaker (END-CHECKLIST N) |
 | Sea, air and road quotes from the company's own sheets | **met** | `rates.db.test.ts`, `rates-air-road.db.test.ts`, `air-road.unit.test.ts` |
 | An emailed air or road enquiry becomes a quote draft, English and Arabic | **met on made-up mail** | `rates-air-road.db.test.ts`, the browser journey, [[docs/records/AIR-ROAD-ENQUIRY-EVAL]]. **Not measured on real mail** (END-CHECKLIST M) |
 | No customs rule, tariff or price invented | **met** | rates, borders and rules come only from imported data; "No rule configured" otherwise |

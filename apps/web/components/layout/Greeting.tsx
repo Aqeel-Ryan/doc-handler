@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { fmtWeekdayDate } from '@/lib/format';
 import { greetingAt, msToNextBoundary } from '@/lib/greeting';
+import { T } from '@/components/T';
 
 /**
  * "Good morning, Name" in the person's own local time. The server's version (their saved zone) is replaced as soon as
@@ -24,7 +25,7 @@ export function Greeting({ name, serverZone, serverNow }: { name?: string; serve
   return (
     <>
       <div key={`d-${live}`} className="today-date" suppressHydrationWarning>{fmtWeekdayDate(at, zone)}</div>
-      <h1 key={`h-${live}`} suppressHydrationWarning>Good {greetingAt(at, zone)}{name ? `, ${name}` : ''}</h1>
+      <h1 key={`h-${live}`} suppressHydrationWarning><T>Good</T> {greetingAt(at, zone)}{name ? `, ${name}` : ''}</h1>
     </>
   );
 }

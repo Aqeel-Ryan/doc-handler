@@ -1,11 +1,12 @@
+import { uiText } from './tr';
 /** Role names as people see them. (Shared by server and client components.) */
 export const ROLE_NAME: Record<string, string> = {
-  owner: 'Owner', manager: 'Manager', operations: 'Operations', sales_manager: 'Sales manager', sales_coordinator: 'Sales coordinator', customs_declarant: 'Customs declarant', finance: 'Finance', viewer: 'Viewer', staff: 'Team member',
+  owner: uiText('Owner'), manager: uiText('Manager'), operations: uiText('Operations'), sales_manager: uiText('Sales manager'), sales_coordinator: uiText('Sales coordinator'), customs_declarant: uiText('Customs declarant'), finance: uiText('Finance'), viewer: uiText('Viewer'), staff: uiText('Team member'),
 };
 
 /** Names of the functions a job passes through (a company groups these into its own departments). */
 export const DEPARTMENT_NAME: Record<string, string> = {
-  sales: 'Sales and customer service', documentation: 'Documentation', operations: 'Operations', customs: 'Customs clearance', transport: 'Transport', accounts: 'Accounts',
+  sales: uiText('Sales and customer service'), documentation: uiText('Documentation'), operations: uiText('Operations'), customs: uiText('Customs clearance'), transport: uiText('Transport'), accounts: uiText('Accounts'),
 };
 
 interface MeLike { user: { role: string } | null; departments?: string[] }

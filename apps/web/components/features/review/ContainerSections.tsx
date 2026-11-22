@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 import type { GroupBlock, GroupDef } from './GroupTable';
+import { T, useTr } from '@/components/T';
 
 /**
  * Containers on a document, one card each: a bill of lading often lists several, and every container carries its own
@@ -25,6 +26,7 @@ export function ContainerSections({
   onRemove: (index: number) => void;
   onUndoRemove: (index: number) => void;
 }) {
+  const tr = useTr();
   const subs = Object.keys(def.fields);
   const stored = block.rows.map((r) => r.index);
   const newOnes = Object.keys(added).map(Number).filter((i) => !stored.includes(i)).sort((a, b) => a - b);
@@ -44,8 +46,8 @@ export function ContainerSections({
         <input autoFocus value={adding?.draft ?? ''} onChange={(e) => setAdding({ index, sub, draft: e.target.value })}
           onKeyDown={(e) => { if (e.key === 'Escape') setAdding(null); }} />
       </label>
-      <button className="btn small primary">Add</button>
-      <button type="button" className="btn small" onClick={() => setAdding(null)}>Cancel</button>
+      <button className="btn small primary"><T>Add</T></button>
+      <button type="button" className="btn small" onClick={() => setAdding(null)}><T>Cancel</T></button>
     </form>
   );
 
@@ -61,24 +63,24 @@ export function ContainerSections({
         const missing = subs.filter((s) => !row?.cells[s] && typed[s] === undefined);
         const isRemoved = removed.has(index);
         return (
-          <section key={index} className={`container-card ${isRemoved ? 'removed' : ''}`} aria-label={`${def.label} ${n + 1} of ${all.length}: ${number ?? 'no number'}`}>
+          <section key={index} className={`container-card ${isRemoved ? 'removed' : ''}`} aria-label={tr('{label} {v1} of {length}: {v3}', { label: def.label, v1: n + 1, length: all.length, v3: number ?? 'no number' })}>
             <header className="container-head">
-              <span><b>Container {n + 1} of {all.length}</b>{number ? <span className="mono"> · {number}</span> : null}{seal ? <span className="muted"> · seal {seal}</span> : null}{!row ? <span className="pill">Added</span> : null}</span>
+              <span><b><T>Container</T> {n + 1} <T>of</T> {all.length}</b>{number ? <span className="mono"> · {number}</span> : null}{seal ? <span className="muted"> <T>· seal</T> {seal}</span> : null}{!row ? <span className="pill"><T>Added</T></span> : null}</span>
               {isRemoved
-                ? <button type="button" className="btn small" onClick={() => onUndoRemove(index)}>Undo remove</button>
-                : row && <button type="button" className="btn small" title="The reading invented this container: remove all its values on save" onClick={() => {
+                ? <button type="button" className="btn small" onClick={() => onUndoRemove(index)}><T>Undo remove</T></button>
+                : row && <button type="button" className="btn small" title={tr('The reading invented this container: remove all its values on save')} onClick={() => {
                   if (window.confirm(`Remove container ${number ?? n + 1} and all its values from this document?`)) onRemove(index);
-                }}>Remove container</button>}
+                }}><T>Remove container</T></button>}
             </header>
-            {isRemoved ? <p className="small muted container-note">Will be removed when you save.</p> : (
+            {isRemoved ? <p className="small muted container-note"><T>Will be removed when you save.</T></p> : (
               <>
                 {subs.filter((s) => row?.cells[s]).map((s) => <div key={s}>{renderRow(row!.cells[s]!.fieldIndex)}</div>)}
                 {subs.filter((s) => !row?.cells[s] && typed[s] !== undefined).map((s) => (
-                  <div key={s} className="frow done"><div><div className="label">{def.fields[s] ?? s}</div><div className="value">{typed[s]}</div></div><div style={{ textAlign: 'end' }}><span className="pill ok">Added</span></div></div>
+                  <div key={s} className="frow done"><div><div className="label">{def.fields[s] ?? s}</div><div className="value">{typed[s]}</div></div><div style={{ textAlign: 'end' }}><span className="pill ok"><T>Added</T></span></div></div>
                 ))}
                 {missing.length > 0 && (adding?.index === index ? addValueForm(index, adding.sub) : (
                   <div className="container-missing small">
-                    <span className="muted">Not read for this container:</span>
+                    <span className="muted"><T>Not read for this container:</T></span>
                     {missing.map((s) => <button key={s} type="button" className="btn small" onClick={() => setAdding({ index, sub: s, draft: '' })}>+ {def.fields[s] ?? s}</button>)}
                   </div>
                 ))}
@@ -88,7 +90,7 @@ export function ContainerSections({
         );
       })}
       {newNumber === null
-        ? <div className="container-missing"><button type="button" className="btn small" onClick={() => setNewNumber('')}>+ Add a container the reading missed</button></div>
+        ? <div className="container-missing"><button type="button" className="btn small" onClick={() => setNewNumber('')}><T>+ Add a container the reading missed</T></button></div>
         : (
           <form className="container-add-value" onSubmit={(e) => {
             e.preventDefault();
@@ -96,11 +98,11 @@ export function ContainerSections({
             setNewNumber(null);
           }}>
             <label className="small">{def.fields[def.key] ?? def.key}
-              <input autoFocus value={newNumber} placeholder="e.g. MSKU1234565" onChange={(e) => setNewNumber(e.target.value)}
+              <input autoFocus value={newNumber} placeholder={tr('e.g. MSKU1234565')} onChange={(e) => setNewNumber(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Escape') setNewNumber(null); }} />
             </label>
-            <button className="btn small primary">Add container</button>
-            <button type="button" className="btn small" onClick={() => setNewNumber(null)}>Cancel</button>
+            <button className="btn small primary"><T>Add container</T></button>
+            <button type="button" className="btn small" onClick={() => setNewNumber(null)}><T>Cancel</T></button>
           </form>
         )}
     </div>

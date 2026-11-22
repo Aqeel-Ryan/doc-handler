@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { api, me as getMe, t as getT } from '@/lib/api';
 import { Card } from '@/components/ui';
 import { AddressBox } from '@/components/features/start/AddressBox';
+import { T } from '@/components/T';
 
 interface State { address: string | null; mailbox_connected: boolean; first_email_at: string | null; first_document: { id: string; status: string; shipment_id: string; filename: string | null } | null; review_open: boolean; steps: Array<{ key: string; done: boolean }>; complete: boolean; forwarding_ready: boolean }
 
@@ -21,7 +22,7 @@ export default async function StartPage() {
           <AddressBox address={s.address} ready={s.forwarding_ready} canMake={canMake} t={t} />
         </Card>
         <Card className="card-pad"><h2 className="card-title">{tick('first_email')}{t.ob_step_first}</h2>
-          {s.first_email_at ? <p style={{ margin: 0 }} data-testid="first-email">{t.ob_first_at}: {s.first_email_at.slice(0, 16).replace('T', ' ')} UTC</p> : <p className="small muted" style={{ margin: 0 }} data-testid="waiting" dir="auto">{t.ob_waiting}</p>}
+          {s.first_email_at ? <p style={{ margin: 0 }} data-testid="first-email">{t.ob_first_at}: {s.first_email_at.slice(0, 16).replace('T', ' ')} <T>UTC</T></p> : <p className="small muted" style={{ margin: 0 }} data-testid="waiting" dir="auto">{t.ob_waiting}</p>}
         </Card>
         <Card className="card-pad"><h2 className="card-title">{tick('review')}{t.ob_step_review}</h2>
           {s.first_document ? (done('review') ? <p style={{ margin: 0 }}>{t.ob_review_done}</p> : <Link className="button primary" data-testid="review-first" href={`/review/${s.first_document.id}`}>{t.ob_review_doc}{s.first_document.filename ? `: ${s.first_document.filename}` : ''}</Link>) : <p className="small muted" style={{ margin: 0 }}>—</p>}

@@ -1,0 +1,105 @@
+{
+ "/audit": [
+  "MARSA",
+  "Values to confirm",
+  "document",
+  "finding",
+  "job",
+  "shipment",
+  "tenant",
+  "user"
+ ],
+ "/billing": [
+  "No plan is assigned to this company: usage is recorded, nothing is limited or billed."
+ ],
+ "/expected-documents": [
+  "Packing list"
+ ],
+ "/insights": [
+  "closed"
+ ],
+ "/jobs": [
+  "Accounts",
+  "Customs",
+  "Documentation",
+  "Operations",
+  "Sales",
+  "Transport"
+ ],
+ "/jobs/:id": [
+  "Booking confirmed",
+  "Documentation",
+  "Sales",
+  "Sales and customer service",
+  "in total"
+ ],
+ "/modules/customs": [
+  "Customs"
+ ],
+ "/modules/documents": [
+  "Documents"
+ ],
+ "/modules/inbox": [
+  "Inbox"
+ ],
+ "/modules/invoices": [
+  "Invoices"
+ ],
+ "/modules/quotes": [
+  "Quotes"
+ ],
+ "/review/done": [
+  "Consignee",
+  "Packages",
+  "Packing list",
+  "Review",
+  "To review"
+ ],
+ "/settings": [
+  "5 years (recommended)"
+ ],
+ "/settings/departments": [
+  "Accounts",
+  "Customs",
+  "Documentation",
+  "Operations",
+  "Sales",
+  "Transport"
+ ],
+ "/setup": [
+  "Accounts",
+  "Customs clearance",
+  "Documentation",
+  "Operations",
+  "Sales and customer service",
+  "Transport"
+ ],
+ "/tasks": [
+  "Customs",
+  "Documents",
+  "Inbox",
+  "Invoices",
+  "Quotes"
+ ],
+ "/team": [
+  "Customs declarant",
+  "Delete old records",
+  "Finance",
+  "Manager",
+  "Operations",
+  "Sales and customer service",
+  "Sales coordinator",
+  "Sales manager",
+  "Team member",
+  "Viewer",
+  "Yes"
+ ],
+ "/today": [
+  "Accounts",
+  "Customs clearance",
+  "Documentation",
+  "Operations",
+  "Sales and customer service",
+  "Transport"
+ ]
+}

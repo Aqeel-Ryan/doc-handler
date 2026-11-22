@@ -22,11 +22,13 @@ const fmt = (n: number, c: string) => `${c} ${n.toLocaleString('en-US', { minimu
 
 /** What Sales does with a job: get partner quotes, compare, quote the customer, book. Everything that leaves is a draft until a person sends it. */
 import { PortConfirm, type UncertainPort } from '@/components/features/rates/PortConfirm';
+import { T, useTr } from '@/components/T';
 /** The Sales panel is in English: the port question uses the English words. */
 const PT = { pt_title: 'Which port is this?', pt_note: 'MARSA does not guess a port. Choose one (or type its UN/LOCODE); it is saved as your company\'s name for it.', pt_choose: 'Choose a port', pt_confirm: 'Confirm' };
 interface BuildResult { ports?: UncertainPort[]; created: number; notes: string[]; skipped: Array<{ sheetName: string; sheetLabel: string; reason: string }>; options: Array<{ partner: string; carrier: string | null; currency: string; total: number; valid_until: string | null; warnings: string[] }> }
 
 export function SalesPanel({ jobId, v, replies = [], zone = 'Asia/Qatar' }: { jobId: string; v: SalesViewData; replies?: ReceivedReply[]; zone?: string }) {
+  const tr = useTr();
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -58,64 +60,64 @@ export function SalesPanel({ jobId, v, replies = [], zone = 'Asia/Qatar' }: { jo
 
   return (
     <div className="stack">
-      {v.can_work && !v.mailbox.connected && <p className="notice" role="note" style={{ margin: 0 }}>Connect your mailbox to send. <Link href="/account">Account → Your email</Link></p>}
-      {v.can_work && v.mailbox.connected && !v.mailbox.can_send && <p className="notice" role="note" style={{ margin: 0 }}>Allow MARSA to send from your mailbox first. <Link href="/account">Account → Your email</Link></p>}
+      {v.can_work && !v.mailbox.connected && <p className="notice" role="note" style={{ margin: 0 }}><T>Connect your mailbox to send.</T> <Link href="/account"><T>Account → Your email</T></Link></p>}
+      {v.can_work && v.mailbox.connected && !v.mailbox.can_send && <p className="notice" role="note" style={{ margin: 0 }}><T>Allow MARSA to send from your mailbox first.</T> <Link href="/account"><T>Account → Your email</T></Link></p>}
       {err && <p className="form-error" role="alert" style={{ margin: 0 }}>{err}</p>}
 
       {v.pending_amendment && (
         <Card className="card-pad" id="amendment">
-          <h2 className="card-title" style={{ marginBlockEnd: 8 }}>The customer asks for changes</h2>
-          <p className="secondary" style={{ marginBlockStart: 0 }}>From {v.pending_amendment.from}. Nothing has been changed yet.{v.pending_amendment.replaces_earlier ? ' This replaces their earlier request.' : ''}</p>
+          <h2 className="card-title" style={{ marginBlockEnd: 8 }}><T>The customer asks for changes</T></h2>
+          <p className="secondary" style={{ marginBlockStart: 0 }}><T>From</T> {v.pending_amendment.from}<T>. Nothing has been changed yet.</T>{v.pending_amendment.replaces_earlier ? tr(' This replaces their earlier request.') : ''}</p>
           {Object.keys(v.pending_amendment.changes).length > 0 && (
             <div className="table-wrap"><table>
-              <thead><tr><th>Detail</th><th>Now</th><th>They want</th></tr></thead>
+              <thead><tr><th><T>Detail</T></th><th><T>Now</T></th><th><T>They want</T></th></tr></thead>
               <tbody>{Object.entries(v.pending_amendment.changes).map(([f, c]) => <tr key={f}><td>{FIELD[f] ?? f}</td><td>{shown(f, c.from)}</td><td><b>{shown(f, c.to)}</b></td></tr>)}</tbody>
             </table></div>
           )}
-          {v.pending_amendment.ambiguities.length > 0 && <p className="notice" role="note" style={{ marginBlockEnd: 0 }}>Unclear in their mail: {v.pending_amendment.ambiguities.map((a) => `${FIELD[a.field] ?? a.field} (“${a.said}”)`).join(', ')}. They will be asked.</p>}
+          {v.pending_amendment.ambiguities.length > 0 && <p className="notice" role="note" style={{ marginBlockEnd: 0 }}><T>Unclear in their mail:</T> {v.pending_amendment.ambiguities.map((a) => `${FIELD[a.field] ?? a.field} (“${a.said}”)`).join(', ')}<T>. They will be asked.</T></p>}
           {v.can_work && (
             <div className="actions" style={{ marginBlockStart: 12 }}>
-              <button className="button primary" disabled={!!busy || !Object.keys(v.pending_amendment.changes).length} onClick={() => call('amend', `/jobs/${jobId}/amendment/apply`)}>Apply these changes</button>
-              <button className="button" disabled={!!busy} onClick={() => call('amend-no', `/jobs/${jobId}/amendment/dismiss`)}>Dismiss</button>
+              <button className="button primary" disabled={!!busy || !Object.keys(v.pending_amendment.changes).length} onClick={() => call('amend', `/jobs/${jobId}/amendment/apply`)}><T>Apply these changes</T></button>
+              <button className="button" disabled={!!busy} onClick={() => call('amend-no', `/jobs/${jobId}/amendment/dismiss`)}><T>Dismiss</T></button>
             </div>
           )}
-          {v.can_work && Object.keys(v.pending_amendment.changes).length > 0 && v.messages.some((m) => m.kind === 'rfq' && m.status === 'sent') && <p className="small muted" style={{ marginBlockEnd: 0 }}>Partners were already asked with the old details; check whether to ask them again after applying.</p>}
+          {v.can_work && Object.keys(v.pending_amendment.changes).length > 0 && v.messages.some((m) => m.kind === 'rfq' && m.status === 'sent') && <p className="small muted" style={{ marginBlockEnd: 0 }}><T>Partners were already asked with the old details; check whether to ask them again after applying.</T></p>}
         </Card>
       )}
 
       {(v.open_questions.length > 0 || v.assumptions.length > 0 || v.missing.length > 0 || v.messages.some((m) => m.kind === 'enquiry_clarification' || m.kind === 'status_update')) && (
         <Card className="card-pad" id="questions">
-          <h2 className="card-title" style={{ marginBlockEnd: 8 }}>Waiting on the customer</h2>
+          <h2 className="card-title" style={{ marginBlockEnd: 8 }}><T>Waiting on the customer</T></h2>
           {v.open_questions.length > 0 && (
             <>
-              <p className="secondary" style={{ marginBlockStart: 0 }}>These could mean more than one thing, so MARSA left them blank rather than guess.{v.stage === 'enquiry' ? ' The rate requests wait for any that affect the route.' : ''}</p>
-              <ul className="small" style={{ marginBlockStart: 0 }}>{v.open_questions.map((q) => <li key={q.field}><b>{FIELD[q.field] ?? q.field}</b>: they wrote “{q.said}”{q.options.length ? ` (${q.options.map((o) => o.label).join(' or ')})` : ''}</li>)}</ul>
+              <p className="secondary" style={{ marginBlockStart: 0 }}><T>These could mean more than one thing, so MARSA left them blank rather than guess.</T>{v.stage === 'enquiry' ? tr(' The rate requests wait for any that affect the route.') : ''}</p>
+              <ul className="small" style={{ marginBlockStart: 0 }}>{v.open_questions.map((q) => <li key={q.field}><b>{FIELD[q.field] ?? q.field}</b><T>: they wrote “</T>{q.said}”{q.options.length ? ` (${q.options.map((o) => o.label).join(' or ')})` : ''}</li>)}</ul>
             </>
           )}
           {v.assumptions.length > 0 && (
             <>
-              <p className="secondary" style={{ marginBlockStart: 0 }}>MARSA took these readings so nothing waits. The reply to the customer states them; they are corrected if the customer says otherwise.</p>
-              <ul className="small" style={{ marginBlockStart: 0 }}>{v.assumptions.map((a) => <li key={a.field}><b>{FIELD[a.field] ?? a.field}</b>: taken as {a.taken.label}{a.alternatives.length ? ` (could also be ${a.alternatives.map((o) => o.label).join(' or ')})` : ''}, from “{a.said}”</li>)}</ul>
+              <p className="secondary" style={{ marginBlockStart: 0 }}><T>MARSA took these readings so nothing waits. The reply to the customer states them; they are corrected if the customer says otherwise.</T></p>
+              <ul className="small" style={{ marginBlockStart: 0 }}>{v.assumptions.map((a) => <li key={a.field}><b>{FIELD[a.field] ?? a.field}</b><T>: taken as</T> {a.taken.label}{a.alternatives.length ? tr(' (could also be {v0})', { v0: a.alternatives.map((o) => o.label).join(' or ') }) : ''}<T>, from “</T>{a.said}”</li>)}</ul>
             </>
           )}
-          {v.missing.length > 0 && <p className="small muted" style={{ marginBlockStart: 0 }}>Still missing: {v.missing.map((m) => `${m.label}${m.blocking ? ' (needed before the partners are asked)' : ''}`).join(', ')}.</p>}
+          {v.missing.length > 0 && <p className="small muted" style={{ marginBlockStart: 0 }}><T>Still missing:</T> {v.missing.map((m) => `${m.label}${m.blocking ? ' (needed before the partners are asked)' : ''}`).join(', ')}.</p>}
           <MessageList messages={v.messages.filter((m) => m.kind === 'enquiry_clarification' || m.kind === 'status_update')} canWork={v.can_work} open={open} setOpen={setOpen} call={call} busy={busy} canSend={canSend} />
         </Card>
       )}
 
       <Card className="card-pad">
-        <h2 className="card-title" style={{ marginBlockEnd: 8 }}>1. Partner quotes</h2>
+        <h2 className="card-title" style={{ marginBlockEnd: 8 }}><T>1. Partner quotes</T></h2>
         {v.can_work && (
           <div style={{ marginBlockEnd: 12 }}>
             <div className="actions">
-              <button className="button" data-testid="build-from-sheets" disabled={!!busy} onClick={async () => { const r = await call('build', `/jobs/${jobId}/quotes/build-from-sheets`) as BuildResult | null; if (r) setBuilt(r); }}>{busy === 'build' ? 'Building…' : 'Build quotes from your rate sheets'}</button>
-              <Link className="button" href="/rates">Rate sheets</Link>
+              <button className="button" data-testid="build-from-sheets" disabled={!!busy} onClick={async () => { const r = await call('build', `/jobs/${jobId}/quotes/build-from-sheets`) as BuildResult | null; if (r) setBuilt(r); }}>{busy === 'build' ? tr('Building…') : tr('Build quotes from your rate sheets')}</button>
+              <Link className="button" href="/rates"><T>Rate sheets</T></Link>
             </div>
             {built && (
               <div data-testid="build-result" className="small" style={{ marginBlockStart: 8 }}>
-                <p style={{ margin: 0 }}><b>{built.created} quote{built.created === 1 ? '' : 's'} built from your own sheets.</b> Every number is from a line you imported; nothing here is a live rate.</p>
-                {built.options.map((o, i) => <p key={i} style={{ margin: '4px 0 0' }}>{o.partner}: <b>{o.currency} {o.total.toLocaleString('en-US')}</b>{o.carrier ? ` (${o.carrier})` : ''}{o.valid_until ? `, valid until ${o.valid_until}` : ''}. {o.warnings.join(' ')}</p>)}
-                {built.skipped.map((s, i) => <p key={`s${i}`} className="muted" style={{ margin: '4px 0 0' }}>Not used: {s.sheetName} ({s.sheetLabel}): {s.reason}</p>)}
+                <p style={{ margin: 0 }}><b>{built.created} <T>quote</T>{built.created === 1 ? '' : 's'} <T>built from your own sheets.</T></b> <T>Every number is from a line you imported; nothing here is a live rate.</T></p>
+                {built.options.map((o, i) => <p key={i} style={{ margin: '4px 0 0' }}>{o.partner}: <b>{o.currency} {o.total.toLocaleString('en-US')}</b>{o.carrier ? ` (${o.carrier})` : ''}{o.valid_until ? tr(', valid until {valid_until}', { valid_until: o.valid_until }) : ''}. {o.warnings.join(' ')}</p>)}
+                {built.skipped.map((s, i) => <p key={`s${i}`} className="muted" style={{ margin: '4px 0 0' }}><T>Not used:</T> {s.sheetName} ({s.sheetLabel}): {s.reason}</p>)}
                 <PortConfirm ports={built.ports ?? []} t={PT} onDone={async () => { const r = await call('build', `/jobs/${jobId}/quotes/build-from-sheets`) as BuildResult | null; if (r) setBuilt(r); }} />
                 {built.notes.map((n, i) => <p key={`n${i}`} className="muted" style={{ margin: '4px 0 0' }}>{n}</p>)}
               </div>
@@ -124,25 +126,25 @@ export function SalesPanel({ jobId, v, replies = [], zone = 'Asia/Qatar' }: { jo
         )}
         {v.messages.filter((m) => m.kind === 'rfq').length === 0 && (
           <>
-            <p className="secondary" style={{ marginBlockStart: 0 }}>{v.partners_on_route.length ? `${v.partners_on_route.length} freight partner${v.partners_on_route.length === 1 ? '' : 's'} cover this route: ${v.partners_on_route.join(', ')}.` : 'No freight partner covers this route yet.'}</p>
+            <p className="secondary" style={{ marginBlockStart: 0 }}>{v.partners_on_route.length ? tr('{length} freight partner{v1} cover this route: {v2}.', { length: v.partners_on_route.length, v1: v.partners_on_route.length === 1 ? '' : 's', v2: v.partners_on_route.join(', ') }) : tr('No freight partner covers this route yet.')}</p>
             {v.can_work && <div className="actions">
-              <button className="button primary" disabled={!!busy || !v.partners_on_route.length} onClick={() => call('start', `/jobs/${jobId}/sourcing/start`)}>Prepare the rate requests</button>
-              <Link className="button" href="/partners">Freight partners</Link>
+              <button className="button primary" disabled={!!busy || !v.partners_on_route.length} onClick={() => call('start', `/jobs/${jobId}/sourcing/start`)}><T>Prepare the rate requests</T></button>
+              <Link className="button" href="/partners"><T>Freight partners</T></Link>
             </div>}
           </>
         )}
         {v.messages.filter((m) => m.kind === 'rfq').length > 0 && (
           <>
             <p className="secondary" style={{ marginBlockStart: 0 }}>
-              {v.deadline && v.stage === 'sourcing' ? `Collecting replies until ${fmtInZone(v.deadline)}. They are compared then, or as soon as everyone has answered.` : 'Replies are read as they arrive.'}
-              {v.partners_on_route.length > 0 && ` ${v.partners_on_route.length} more partner${v.partners_on_route.length === 1 ? '' : 's'} on this route ${v.partners_on_route.length === 1 ? 'has' : 'have'} no request yet.`}
+              {v.deadline && v.stage === 'sourcing' ? tr('Collecting replies until {v0}. They are compared then, or as soon as everyone has answered.', { v0: fmtInZone(v.deadline) }) : tr('Replies are read as they arrive.')}
+              {v.partners_on_route.length > 0 && tr(' {length} more partner{v1} on this route {v2} no request yet.', { length: v.partners_on_route.length, v1: v.partners_on_route.length === 1 ? '' : 's', v2: v.partners_on_route.length === 1 ? 'has' : 'have' })}
             </p>
             {v.can_work && (
               <div className="actions" style={{ marginBlockEnd: 12 }}>
-                {rfqDrafts.length > 0 && <button className="button primary" disabled={!!busy || !canSend} onClick={sendAll}>{busy?.startsWith('send-') ? 'Sending…' : `Send ${rfqDrafts.length === 1 ? 'the request' : `all ${rfqDrafts.length} requests`}`}</button>}
-                {v.partners_on_route.length > 0 && <button className="button" disabled={!!busy} onClick={() => call('start', `/jobs/${jobId}/sourcing/start`)}>Add the other partners</button>}
-                {v.stage === 'sourcing' && <button className="button" disabled={!!busy} onClick={() => call('compare', `/jobs/${jobId}/sourcing/compare`)}>Compare now</button>}
-                {(v.stage === 'compare' || v.stage === 'sourcing') && <button className="button" disabled={!!busy} onClick={() => call('extend', `/jobs/${jobId}/sourcing/extend`, { hours: 24 })}>Wait 24 hours more</button>}
+                {rfqDrafts.length > 0 && <button className="button primary" disabled={!!busy || !canSend} onClick={sendAll}>{busy?.startsWith('send-') ? tr('Sending…') : tr('Send {v0}', { v0: rfqDrafts.length === 1 ? 'the request' : `all ${rfqDrafts.length} requests` })}</button>}
+                {v.partners_on_route.length > 0 && <button className="button" disabled={!!busy} onClick={() => call('start', `/jobs/${jobId}/sourcing/start`)}><T>Add the other partners</T></button>}
+                {v.stage === 'sourcing' && <button className="button" disabled={!!busy} onClick={() => call('compare', `/jobs/${jobId}/sourcing/compare`)}><T>Compare now</T></button>}
+                {(v.stage === 'compare' || v.stage === 'sourcing') && <button className="button" disabled={!!busy} onClick={() => call('extend', `/jobs/${jobId}/sourcing/extend`, { hours: 24 })}><T>Wait 24 hours more</T></button>}
               </div>
             )}
             <MessageList messages={v.messages.filter((m) => m.kind === 'rfq')} canWork={v.can_work} open={open} setOpen={setOpen} call={call} busy={busy} canSend={canSend} />
@@ -157,26 +159,26 @@ export function SalesPanel({ jobId, v, replies = [], zone = 'Asia/Qatar' }: { jo
 
       {v.quotes.length > 0 && (
         <Card className="card-pad">
-          <h2 className="card-title" style={{ marginBlockEnd: 8 }}>2. Compare the quotes</h2>
-          <p className="secondary" style={{ marginBlockStart: 0 }}>Cheapest first, in {v.settings.quote_currency}, among the quotes that fit the dates. The tick is the suggestion.{v.quotes[0]?.compared_rule ? ` Compared by the Incoterm: ${v.quotes[0].compared_rule}. A quote that does not price a needed part is incomplete, never cheaper.` : ''} Choose one, or open “Received quotes” above to read a partner’s email and reply before you decide.</p>
+          <h2 className="card-title" style={{ marginBlockEnd: 8 }}><T>2. Compare the quotes</T></h2>
+          <p className="secondary" style={{ marginBlockStart: 0 }}><T>Cheapest first, in</T> {v.settings.quote_currency}<T>, among the quotes that fit the dates. The tick is the suggestion.</T>{v.quotes[0]?.compared_rule ? tr(' Compared by the Incoterm: {compared_rule}. A quote that does not price a needed part is incomplete, never cheaper.', { compared_rule: v.quotes[0].compared_rule }) : ''} <T>Choose one, or open “Received quotes” above to read a partner’s email and reply before you decide.</T></p>
           <div className="table-wrap"><table>
-            <thead><tr><th>Partner</th><th>Quoted</th><th>This job ({v.settings.quote_currency})</th><th>Days</th><th>Sails</th><th>Valid until</th><th><span className="visually-hidden">Choose</span></th></tr></thead>
+            <thead><tr><th><T>Partner</T></th><th><T>Quoted</T></th><th><T>This job (</T>{v.settings.quote_currency})</th><th><T>Days</T></th><th><T>Sails</T></th><th><T>Valid until</T></th><th><span className="visually-hidden"><T>Choose</T></span></th></tr></thead>
             <tbody>
               {v.quotes.map((q) => (
                 <tr key={q.id}>
-                  <td><b>{q.partner_name}</b>{q.carrier && <div className="small muted">{q.carrier}</div>}{q.id === v.suggested_id && <div className="small" style={{ color: 'var(--ok-text)' }}>✓ Suggested</div>}</td>
-                  <td>{fmt(q.unit_amount, q.currency)} {q.unit_said ? `per ${q.unit_said}` : UNIT[q.unit]}</td>
-                  <td>{q.converted != null ? ((q.incomplete ?? []).length ? <span>{fmt(q.converted, q.quote_currency)} <b style={{ color: 'var(--danger)' }}>so far: INCOMPLETE</b></span> : <b>{fmt(q.converted, q.quote_currency)}</b>) : (q.incomplete ?? []).length ? <b style={{ color: 'var(--danger)' }}>INCOMPLETE</b> : '—'}
+                  <td><b>{q.partner_name}</b>{q.carrier && <div className="small muted">{q.carrier}</div>}{q.id === v.suggested_id && <div className="small" style={{ color: 'var(--ok-text)' }}><T>✓ Suggested</T></div>}</td>
+                  <td>{fmt(q.unit_amount, q.currency)} {q.unit_said ? tr('per {unit_said}', { unit_said: q.unit_said }) : UNIT[q.unit]}</td>
+                  <td>{q.converted != null ? ((q.incomplete ?? []).length ? <span>{fmt(q.converted, q.quote_currency)} <b style={{ color: 'var(--danger)' }}><T>so far: INCOMPLETE</T></b></span> : <b>{fmt(q.converted, q.quote_currency)}</b>) : (q.incomplete ?? []).length ? <b style={{ color: 'var(--danger)' }}><T>INCOMPLETE</T></b> : '—'}
                     {(q.compared_parts ?? []).length > 1 && <div className="small muted">{(q.compared_parts ?? []).map((p) => `${p.component} ${p.amount != null ? fmt(p.amount, q.quote_currency) : 'not quoted'}${p.source === 'our tariff' ? ' (our tariff)' : ''}`).join(' + ')}</div>}
                     {(q.incomplete ?? []).map((m) => <div key={m} className="small" style={{ color: 'var(--danger)' }}>{m}</div>)}
                     {q.reasons.map((r) => <div key={r} className="small" style={{ color: 'var(--danger)' }}>{r}</div>)}
                     {q.flags.map((r) => <div key={r} className="small muted">{r}</div>)}
-                    {(q.other_charges ?? []).filter((t) => !(q.compared_parts ?? []).some((p) => p.component === t.section && p.amount != null)).map((t) => <div key={`${t.section}${t.currency}`} className="small">+ {t.section === 'origin' ? 'origin local charges' : t.section === 'destination' ? 'destination charges' : 'other charges'} {fmt(t.total, t.currency)} (not in the compared price)</div>)}
+                    {(q.other_charges ?? []).filter((t) => !(q.compared_parts ?? []).some((p) => p.component === t.section && p.amount != null)).map((t) => <div key={`${t.section}${t.currency}`} className="small">+ {t.section === 'origin' ? tr('origin local charges') : t.section === 'destination' ? tr('destination charges') : tr('other charges')} {fmt(t.total, t.currency)} <T>(not in the compared price)</T></div>)}
                     {(q.charge_notes ?? []).map((n) => <div key={n} className="small"><b>{n}</b></div>)}
-                    {(q.warnings ?? []).map((w) => <div key={w} className="small" style={{ color: 'var(--danger)' }}>Partner warns: {w}</div>)}
+                    {(q.warnings ?? []).map((w) => <div key={w} className="small" style={{ color: 'var(--danger)' }}><T>Partner warns:</T> {w}</div>)}
                     {q.notes && <div className="small muted">{q.notes}</div>}</td>
                   <td>{q.transit_days ?? '—'}</td><td>{q.etd ?? '—'}</td><td>{q.valid_until ?? '—'}</td>
-                  <td className="action-col">{q.selected ? <StatusPill tone="ok">Chosen</StatusPill> : v.can_work && ['compare', 'quote'].includes(v.stage) && <button className="button" disabled={!!busy} onClick={() => call('sel', `/jobs/${jobId}/quotes/${q.id}/select`)}>Use this</button>}</td>
+                  <td className="action-col">{q.selected ? <StatusPill tone="ok"><T>Chosen</T></StatusPill> : v.can_work && ['compare', 'quote'].includes(v.stage) && <button className="button" disabled={!!busy} onClick={() => call('sel', `/jobs/${jobId}/quotes/${q.id}/select`)}><T>Use this</T></button>}</td>
                 </tr>
               ))}
             </tbody>
@@ -186,16 +188,16 @@ export function SalesPanel({ jobId, v, replies = [], zone = 'Asia/Qatar' }: { jo
 
       {v.can_work && v.selected_id && ['compare', 'quote', 'awaiting'].includes(v.stage) && (
         <Card className="card-pad">
-          <h2 className="card-title" style={{ marginBlockEnd: 8 }}>3. Quote the customer</h2>
+          <h2 className="card-title" style={{ marginBlockEnd: 8 }}><T>3. Quote the customer</T></h2>
           {v.customer_quote && (
             <p className="secondary" style={{ marginBlockStart: 0 }}>
-              Quotation v{v.customer_quote.version}: <b>{fmt(v.customer_quote.sell_amount, v.customer_quote.currency)}</b> (cost {fmt(v.customer_quote.cost_amount, v.customer_quote.currency)} + {v.customer_quote.margin_pct}% margin){v.customer_quote.valid_until ? `, valid until ${v.customer_quote.valid_until}` : ''}. <StatusPill tone={v.customer_quote.status === 'accepted' ? 'ok' : 'neutral'}>{v.customer_quote.status}</StatusPill>
+              <T>Quotation v</T>{v.customer_quote.version}: <b>{fmt(v.customer_quote.sell_amount, v.customer_quote.currency)}</b> <T>(cost</T> {fmt(v.customer_quote.cost_amount, v.customer_quote.currency)} + {v.customer_quote.margin_pct}<T>% margin)</T>{v.customer_quote.valid_until ? tr(', valid until {valid_until}', { valid_until: v.customer_quote.valid_until }) : ''}. <StatusPill tone={v.customer_quote.status === 'accepted' ? 'ok' : 'neutral'}>{v.customer_quote.status}</StatusPill>
             </p>
           )}
-          {v.customer_quote && <p style={{ margin: '0 0 8px' }}><a className="button" data-testid="quote-pdf" href={`/api/proxy/jobs/${jobId}/quote.pdf`} target="_blank" rel="noreferrer">Quotation PDF (English and Arabic)</a></p>}
-          {v.customer_quote?.cost_basis && <p className="small" style={{ marginBlockStart: 0, color: v.customer_quote.cost_basis.startsWith('FREIGHT ONLY') ? 'var(--danger)' : undefined }}><b>Cost basis:</b> {v.customer_quote.cost_basis}</p>}
+          {v.customer_quote && <p style={{ margin: '0 0 8px' }}><a className="button" data-testid="quote-pdf" href={`/api/proxy/jobs/${jobId}/quote.pdf`} target="_blank" rel="noreferrer"><T>Quotation PDF (English and Arabic)</T></a></p>}
+          {v.customer_quote?.cost_basis && <p className="small" style={{ marginBlockStart: 0, color: v.customer_quote.cost_basis.startsWith('FREIGHT ONLY') ? 'var(--danger)' : undefined }}><b><T>Cost basis:</T></b> {v.customer_quote.cost_basis}</p>}
           {v.margin.confirmed && v.margin.pct != null && (
-            <p className="small" style={{ marginBlockStart: 0 }}><b>Margin for this shipment: {v.margin.pct}%</b> {v.margin.pct === v.margin.default_pct ? '(the company default, confirmed by you)' : `(custom; the company default is ${v.margin.default_pct}%)`}. Accounts can see it.{v.margin.note ? ` Note for Accounts: ${v.margin.note}` : ''}</p>
+            <p className="small" style={{ marginBlockStart: 0 }}><b><T>Margin for this shipment:</T> {v.margin.pct}%</b> {v.margin.pct === v.margin.default_pct ? tr('(the company default, confirmed by you)') : tr('(custom; the company default is {default_pct}%)', { default_pct: v.margin.default_pct })}<T>. Accounts can see it.</T>{v.margin.note ? tr(' Note for Accounts: {note}', { note: v.margin.note }) : ''}</p>
           )}
           {(!v.customer_quote || v.customer_quote.status === 'draft' || v.stage === 'compare') && (() => {
             const m = Number(margin);
@@ -206,24 +208,24 @@ export function SalesPanel({ jobId, v, replies = [], zone = 'Asia/Qatar' }: { jo
             const unchanged = v.margin.confirmed && valid && m === v.margin.pct && marginNote.trim() === (v.margin.note ?? '');
             return (
               <div className="form-stack" style={{ maxInlineSize: 'none', marginBlockStart: 8 }}>
-                <p className="small" style={{ margin: 0 }}><b>Your margin for this shipment.</b> The company default is {v.margin.default_pct}%; it is only where this starts. You decide the margin for this shipment, and Accounts is told what you chose.</p>
-                {v.margin.pct != null && !v.margin.confirmed && <p className="notice" role="note" style={{ margin: 0 }}>You chose a different partner quote since you confirmed {v.margin.pct}%. That was for the other quote: confirm the margin again for this one.</p>}
+                <p className="small" style={{ margin: 0 }}><b><T>Your margin for this shipment.</T></b> <T>The company default is</T> {v.margin.default_pct}<T>%; it is only where this starts. You decide the margin for this shipment, and Accounts is told what you chose.</T></p>
+                {v.margin.pct != null && !v.margin.confirmed && <p className="notice" role="note" style={{ margin: 0 }}><T>You chose a different partner quote since you confirmed</T> {v.margin.pct}<T>%. That was for the other quote: confirm the margin again for this one.</T></p>}
                 <div className="actions" style={{ alignItems: 'end' }}>
-                  <label className="field" style={{ inlineSize: 140 }}><span>Margin %</span><input className="input" type="number" min={0} max={99} step="0.5" value={margin} onChange={(e) => setMargin(e.target.value)} aria-invalid={!valid} /></label>
+                  <label className="field" style={{ inlineSize: 140 }}><span><T>Margin %</T></span><input className="input" type="number" min={0} max={99} step="0.5" value={margin} onChange={(e) => setMargin(e.target.value)} aria-invalid={!valid} /></label>
                   <div className="small" aria-live="polite">
-                    {!valid ? <span style={{ color: 'var(--danger)' }}>Enter a margin from 0 to under 100.</span> : price != null && sel?.converted != null
-                      ? <>Cost {fmt(sel.converted, sel.quote_currency)}{partial ? ' (freight only so far)' : ''} + {m}% = customer price <b>{fmt(price, sel.quote_currency)}</b></>
-                      : <>The customer price is worked out when the quotation is drafted.</>}
-                    {valid && m !== v.margin.default_pct && <div className="muted">Custom: {m > v.margin.default_pct ? 'above' : 'below'} the company default of {v.margin.default_pct}%.</div>}
+                    {!valid ? <span style={{ color: 'var(--danger)' }}><T>Enter a margin from 0 to under 100.</T></span> : price != null && sel?.converted != null
+                      ? <><T>Cost</T> {fmt(sel.converted, sel.quote_currency)}{partial ? tr(' (freight only so far)') : ''} + {m}<T>% = customer price</T> <b>{fmt(price, sel.quote_currency)}</b></>
+                      : <><T>The customer price is worked out when the quotation is drafted.</T></>}
+                    {valid && m !== v.margin.default_pct && <div className="muted"><T>Custom:</T> {m > v.margin.default_pct ? tr('above') : tr('below')} <T>the company default of</T> {v.margin.default_pct}%.</div>}
                   </div>
                 </div>
                 {v.margin_suggestion && (
-                  <p className="small" data-testid="margin-suggestion" style={{ margin: 0 }}>{v.margin_suggestion.why}. <button type="button" className="button" onClick={() => setMargin(String(v.margin_suggestion!.pct))}>Use {v.margin_suggestion.pct}%</button> <span className="muted">A suggestion only: you confirm the margin.</span></p>
+                  <p className="small" data-testid="margin-suggestion" style={{ margin: 0 }}>{v.margin_suggestion.why}. <button type="button" className="button" onClick={() => setMargin(String(v.margin_suggestion!.pct))}><T>Use</T> {v.margin_suggestion.pct}%</button> <span className="muted"><T>A suggestion only: you confirm the margin.</T></span></p>
                 )}
-                <label className="field"><span>Note for Accounts (optional)</span><input className="input" maxLength={500} value={marginNote} onChange={(e) => setMarginNote(e.target.value)} placeholder="Why this margin, if it is not the usual one" /></label>
+                <label className="field"><span><T>Note for Accounts (optional)</T></span><input className="input" maxLength={500} value={marginNote} onChange={(e) => setMarginNote(e.target.value)} placeholder={tr('Why this margin, if it is not the usual one')} /></label>
                 <div className="actions">
                   <button className="button primary" disabled={!!busy || !valid} onClick={() => call('cq', `/jobs/${jobId}/customer-quote`, { margin_pct: m, ...(marginNote.trim() ? { note: marginNote.trim() } : {}) })}>
-                    {unchanged && v.customer_quote ? 'Redraft the quotation' : valid ? `Confirm ${m}% and ${v.customer_quote ? 'redraft' : 'draft'} the quotation` : 'Draft the quotation'}
+                    {unchanged && v.customer_quote ? tr('Redraft the quotation') : valid ? tr('Confirm {m}% and {v1} the quotation', { m, v1: v.customer_quote ? 'redraft' : 'draft' }) : tr('Draft the quotation')}
                   </button>
                 </div>
               </div>
@@ -231,9 +233,9 @@ export function SalesPanel({ jobId, v, replies = [], zone = 'Asia/Qatar' }: { jo
           })()}
           {v.stage === 'awaiting' && v.customer_quote?.status === 'sent' && (
             <div className="actions" style={{ marginBlockStart: 12 }}>
-              <button className="button" disabled={!!busy} onClick={() => call('acc', `/jobs/${jobId}/customer-accepted`)}>The customer accepted (by phone or other)</button>
-              <input className="input" name="lost-reason" aria-label="Why they declined (optional)" placeholder="Why they declined (optional, kept for the win rate)" maxLength={300} value={lostReason} onChange={(e) => setLostReason(e.target.value)} style={{ maxInlineSize: 320 }} />
-              <button className="button" data-testid="declined" disabled={!!busy} onClick={() => call('dec', `/jobs/${jobId}/customer-declined`, lostReason.trim() ? { reason: lostReason.trim() } : {})}>The customer declined</button>
+              <button className="button" disabled={!!busy} onClick={() => call('acc', `/jobs/${jobId}/customer-accepted`)}><T>The customer accepted (by phone or other)</T></button>
+              <input className="input" name="lost-reason" aria-label={tr('Why they declined (optional)')} placeholder={tr('Why they declined (optional, kept for the win rate)')} maxLength={300} value={lostReason} onChange={(e) => setLostReason(e.target.value)} style={{ maxInlineSize: 320 }} />
+              <button className="button" data-testid="declined" disabled={!!busy} onClick={() => call('dec', `/jobs/${jobId}/customer-declined`, lostReason.trim() ? { reason: lostReason.trim() } : {})}><T>The customer declined</T></button>
             </div>
           )}
         </Card>
@@ -241,7 +243,7 @@ export function SalesPanel({ jobId, v, replies = [], zone = 'Asia/Qatar' }: { jo
 
       {v.messages.some((m) => m.kind !== 'rfq') && (
         <Card className="card-pad">
-          <h2 className="card-title" style={{ marginBlockEnd: 8 }}>{v.messages.some((m) => m.kind === 'booking_confirmation') ? '4. Quotation and booking' : 'Quotation'}</h2>
+          <h2 className="card-title" style={{ marginBlockEnd: 8 }}>{v.messages.some((m) => m.kind === 'booking_confirmation') ? tr('4. Quotation and booking') : tr('Quotation')}</h2>
           <MessageList messages={v.messages.filter((m) => m.kind !== 'rfq' && m.kind !== 'enquiry_clarification' && m.kind !== 'status_update' && m.kind !== 'quote_followup')} canWork={v.can_work} open={open} setOpen={setOpen} call={call} busy={busy} canSend={canSend} />
         </Card>
       )}
@@ -253,6 +255,7 @@ export function MessageList({ messages, canWork, open, setOpen, call, busy, canS
   messages: SalesMessage[]; canWork: boolean; open: string | null; setOpen: (id: string | null) => void;
   call: (key: string, path: string, body?: unknown, method?: string) => Promise<unknown>; busy: string | null; canSend: boolean;
 }) {
+  const tr = useTr();
   // The editor holds edits that are not saved yet. Send sends what is SAVED, so it waits until they are saved or closed.
   const [dirty, setDirty] = useState<string | null>(null);
   return (
@@ -260,21 +263,21 @@ export function MessageList({ messages, canWork, open, setOpen, call, busy, canS
       {messages.map((m) => (
         <li key={m.id} style={{ border: '1px solid var(--hairline)', borderRadius: 'var(--r-button)', padding: 12 }}>
           <div className="actions" style={{ justifyContent: 'space-between' }}>
-            <span><b>{KIND[m.kind]}{m.partner_name ? `: ${m.partner_name}` : ''}{m.channel === 'whatsapp' ? ' (WhatsApp)' : ''}</b><div className="small muted" dir="auto">{m.channel === 'whatsapp' ? `WhatsApp to ${m.to_whatsapp ?? 'no number'}` : `To ${m.to_addrs.join(', ') || 'nobody yet'}`}</div></span>
+            <span><b>{KIND[m.kind]}{m.partner_name ? `: ${m.partner_name}` : ''}{m.channel === 'whatsapp' ? tr(' (WhatsApp)') : ''}</b><div className="small muted" dir="auto">{m.channel === 'whatsapp' ? tr('WhatsApp to {v0}', { v0: m.to_whatsapp ?? 'no number' }) : tr('To {v0}', { v0: m.to_addrs.join(', ') || 'nobody yet' })}</div></span>
             <span className="actions">
-              {m.status === 'sent' && <StatusPill tone={m.replied_at ? 'ok' : 'wait'}>{m.replied_at ? 'Replied' : `Sent${m.sent_at ? ` ${fmtInZone(m.sent_at)}` : ''}`}</StatusPill>}
-              {m.status === 'failed' && <StatusPill tone="need">Not sent: try again</StatusPill>}
-              {m.status === 'sending' && <StatusPill tone="wait">Sending…</StatusPill>}
+              {m.status === 'sent' && <StatusPill tone={m.replied_at ? 'ok' : 'wait'}>{m.replied_at ? tr('Replied') : tr('Sent{v0}', { v0: m.sent_at ? ` ${fmtInZone(m.sent_at)}` : '' })}</StatusPill>}
+              {m.status === 'failed' && <StatusPill tone="need"><T>Not sent: try again</T></StatusPill>}
+              {m.status === 'sending' && <StatusPill tone="wait"><T>Sending…</T></StatusPill>}
               {(m.status === 'draft' || m.status === 'failed') && canWork && (
                 <>
-                  <button className="button" onClick={() => { if (open === m.id) setDirty(null); setOpen(open === m.id ? null : m.id); }}>{open === m.id ? 'Close' : m.channel === 'whatsapp' ? 'Read' : 'Read and edit'}</button>
-                  <button className="button primary" disabled={!!busy || !canSend || dirty === m.id} title={dirty === m.id ? 'You have changes that are not saved. Save them first, or close without saving.' : undefined} onClick={() => call(`send-${m.id}`, m.channel === 'whatsapp' ? `/job-messages/${m.id}/send-whatsapp` : `/job-messages/${m.id}/send`, { content_hash: m.content_hash })}>{busy === `send-${m.id}` ? 'Sending…' : 'Send'}</button>
+                  <button className="button" onClick={() => { if (open === m.id) setDirty(null); setOpen(open === m.id ? null : m.id); }}>{open === m.id ? tr('Close') : m.channel === 'whatsapp' ? tr('Read') : tr('Read and edit')}</button>
+                  <button className="button primary" disabled={!!busy || !canSend || dirty === m.id} title={dirty === m.id ? tr('You have changes that are not saved. Save them first, or close without saving.') : undefined} onClick={() => call(`send-${m.id}`, m.channel === 'whatsapp' ? `/job-messages/${m.id}/send-whatsapp` : `/job-messages/${m.id}/send`, { content_hash: m.content_hash })}>{busy === `send-${m.id}` ? tr('Sending…') : tr('Send')}</button>
                 </>
               )}
             </span>
           </div>
-          {dirty === m.id && open === m.id && <p className="small muted" style={{ margin: '8px 0 0' }}>You have changes that are not saved. Save them to send the edited version.</p>}
-          {open === m.id && m.channel === 'whatsapp' && (<div style={{ marginBlockStart: 8 }}><pre className="small" dir="auto" data-testid="wa-body" style={{ whiteSpace: 'pre-wrap', fontFamily: 'inherit' }}>{m.body}</pre><p className="small muted">Goes as written if the customer wrote to us in the last 24 hours; otherwise only as our approved message template. Nothing is sent until you press Send, and sending to customers by WhatsApp stays off until Meta business verification is done.</p></div>)}
+          {dirty === m.id && open === m.id && <p className="small muted" style={{ margin: '8px 0 0' }}><T>You have changes that are not saved. Save them to send the edited version.</T></p>}
+          {open === m.id && m.channel === 'whatsapp' && (<div style={{ marginBlockStart: 8 }}><pre className="small" dir="auto" data-testid="wa-body" style={{ whiteSpace: 'pre-wrap', fontFamily: 'inherit' }}>{m.body}</pre><p className="small muted"><T>Goes as written if the customer wrote to us in the last 24 hours; otherwise only as our approved message template. Nothing is sent until you press Send, and sending to customers by WhatsApp stays off until Meta business verification is done.</T></p></div>)}
           {open === m.id && m.channel !== 'whatsapp' && (m.status === 'draft' || m.status === 'failed') && <DraftEditor m={m} onDone={() => { setDirty(null); setOpen(null); }} onDirty={(d) => setDirty(d ? m.id : null)} call={call} busy={busy} />}
           {open !== m.id && m.status === 'draft' && <pre className="small" dir="auto" style={{ whiteSpace: 'pre-wrap', margin: '8px 0 0', color: 'var(--ink-secondary)', fontFamily: 'inherit', maxBlockSize: 120, overflow: 'hidden' }}>{m.channel === 'whatsapp' ? m.body : m.subject}</pre>}
         </li>
@@ -291,15 +294,15 @@ export function DraftEditor({ m, onDone, onDirty, call, busy }: { m: SalesMessag
   useEffect(() => { onDirty?.(changed); return () => onDirty?.(false); }, [changed]);
   return (
     <div className="form-stack" style={{ marginBlockStart: 12, maxInlineSize: 'none' }}>
-      <label className="field"><span>To</span><input className="input" value={to} onChange={(e) => setTo(e.target.value)} /></label>
-      <label className="field"><span>Subject</span><input className="input" value={subject} onChange={(e) => setSubject(e.target.value)} /></label>
-      <label className="field"><span>Message</span><textarea className="input" rows={14} value={body} onChange={(e) => setBody(e.target.value)} style={{ fontFamily: 'inherit' }} /></label>
+      <label className="field"><span><T>To</T></span><input className="input" value={to} onChange={(e) => setTo(e.target.value)} /></label>
+      <label className="field"><span><T>Subject</T></span><input className="input" value={subject} onChange={(e) => setSubject(e.target.value)} /></label>
+      <label className="field"><span><T>Message</T></span><textarea className="input" rows={14} value={body} onChange={(e) => setBody(e.target.value)} style={{ fontFamily: 'inherit' }} /></label>
       <div className="actions">
         <button className="button primary" disabled={!!busy} onClick={async () => {
           const ok = await call(`edit-${m.id}`, `/job-messages/${m.id}`, { to: to.split(/[,;\s]+/).filter(Boolean), subject, body }, 'PATCH');
           if (ok) onDone();
-        }}>Save changes</button>
-        <button className="button danger" disabled={!!busy} onClick={async () => { if (await call(`del-${m.id}`, `/job-messages/${m.id}/discard`)) onDone(); }}>Discard this draft</button>
+        }}><T>Save changes</T></button>
+        <button className="button danger" disabled={!!busy} onClick={async () => { if (await call(`del-${m.id}`, `/job-messages/${m.id}/discard`)) onDone(); }}><T>Discard this draft</T></button>
       </div>
     </div>
   );

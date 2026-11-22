@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { api, lang, me as getMe, t } from '@/lib/api';
+import { api, lang, me as getMe, t, getTr } from '@/lib/api';
 import { DEADLINE_LABEL, DEADLINE_LABEL_AR, DOC_LABEL, ROLE_LABEL, fmtInZone, fmtShort, reasonText, relHours } from '@/lib/format';
 import { fill, type Dict } from '@/lib/i18n';
 import type { MailStatus, ShipmentFile, ShipmentFinding, TariffLookupResult } from '@/lib/types';
@@ -24,17 +24,20 @@ import { TariffLookupAny } from '@/components/features/shipment/TariffLookupAny'
 import { StatusPill, type Tone } from '@/components/ui';
 import { actionLabel, actorLabel } from '@/lib/audit-labels';
 import { BackLink } from '@/components/layout/BackLink';
+import { T, TD } from '@/components/T';
+import { uiText } from '@/lib/tr';
 
 /** Shipment view, arranged as docs/design/marsa-demo.html: header, cut-off strip, documents | reference + findings. */
 const TABS = [
-  { id: 'documents', label: 'Documents', icon: 'file' },
-  { id: 'people', label: 'People', icon: 'users' },
-  { id: 'timeline', label: 'Timeline', icon: 'clock' },
-  { id: 'tariff', label: 'Tariff lookup', icon: 'search' },
+  { id: 'documents', label: uiText('Documents'), icon: 'file' },
+  { id: 'people', label: uiText('People'), icon: 'users' },
+  { id: 'timeline', label: uiText('Timeline'), icon: 'clock' },
+  { id: 'tariff', label: uiText('Tariff lookup'), icon: 'search' },
 ] as const;
 type Tab = (typeof TABS)[number]['id'];
 
 export default async function ShipmentPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string }> }) {
+  const tr = await getTr();
   const { id } = await params;
   const asked = (await searchParams).tab;
   const tab: Tab = TABS.some((t) => t.id === asked) ? (asked as Tab) : 'documents';
@@ -70,7 +73,7 @@ export default async function ShipmentPage({ params, searchParams }: { params: P
     ? <>{port(h.pol)} → {port(h.pod)}</>
     : s.origin_country || s.destination_country
       ? <>{s.origin_country ?? '?'} → {s.destination_country ?? '?'}</>
-      : <span className="muted">Route not known yet</span>;
+      : <span className="muted"><T>Route not known yet</T></span>;
   const etd = h.etd.at ? fmtShort(h.etd.at, h.etd.timezone ?? undefined) : h.etd.raw;
 
   let risk = <span className="riskline">{d.noFindings}</span>;
@@ -84,14 +87,14 @@ export default async function ShipmentPage({ params, searchParams }: { params: P
     <ProvenanceProvider>
       <AutoRefresh active everyMs={processing ? 5000 : 20000} />
       <div className="sview">
-        <BackLink href={s.archived_at ? '/shipments?archived=1' : '/shipments'}>All shipments</BackLink>
+        <BackLink href={s.archived_at ? '/shipments?archived=1' : '/shipments'}><T>All shipments</T></BackLink>
         <header className="jobbar">
           <h1 className="mono">{s.reference}</h1>
           <div className="route">
             {lane}
             {[s.mode, h.equipment].filter(Boolean).length > 0 && <> · {[s.mode, h.equipment].filter(Boolean).join(' · ')}</>}
             {s.direction && <span className="muted"> · {s.direction}</span>}
-            {s.is_retrospective && <span className="pill" style={{ marginInlineStart: 8 }}>retrospective audit</span>}
+            {s.is_retrospective && <span className="pill" style={{ marginInlineStart: 8 }}><T>retrospective audit</T></span>}
           </div>
           <div className="vessel">
             {[[h.vessel, h.voyage].filter(Boolean).join(' '), etd ? `ETD ${etd}` : null].filter(Boolean).join(' · ')}
@@ -117,11 +120,11 @@ export default async function ShipmentPage({ params, searchParams }: { params: P
         </div>
 
         <div className="stabs">
-          <nav className="stab-nav" aria-label="Shipment sections">
+          <nav className="stab-nav" aria-label={tr('Shipment sections')}>
             {TABS.map((t) => (
               <Link key={t.id} href={t.id === 'documents' ? `/shipments/${s.id}` : `/shipments/${s.id}?tab=${t.id}`} scroll={false} replace
                 className={`stab ${tab === t.id ? 'on' : ''}`} aria-current={tab === t.id ? 'page' : undefined}>
-                <Icon name={t.icon} size={18} />{t.label}
+                <Icon name={t.icon} size={18} /><TD>{t.label}</TD>
                 {t.id === 'timeline' && data.timeline.length > 0 && <span className="stab-n">{data.timeline.length}</span>}
               </Link>
             ))}
@@ -131,8 +134,8 @@ export default async function ShipmentPage({ params, searchParams }: { params: P
         {tab === 'tariff' && <TariffSection data={data} d={d} />}
         {tab === 'timeline' && (
           <section className="summary">
-            <div className="summary-head"><b>{d.timeline}</b><span>{data.timeline.length} event{data.timeline.length === 1 ? '' : 's'}</span></div>
-            {data.timeline.length === 0 ? <div className="empty" style={{ padding: 16 }}>Nothing recorded yet.</div> : (
+            <div className="summary-head"><b>{d.timeline}</b><span>{data.timeline.length} <T>event</T>{data.timeline.length === 1 ? '' : 's'}</span></div>
+            {data.timeline.length === 0 ? <div className="empty" style={{ padding: 16 }}><T>Nothing recorded yet.</T></div> : (
               <div className="timeline-list">
                 {data.timeline.map((e, i) => {
                   const who = actorLabel(e.actor, e.actor_name, e.actor_unverified);
@@ -140,7 +143,7 @@ export default async function ShipmentPage({ params, searchParams }: { params: P
                     <div key={i} className="tl-row">
                       <span className="muted">{fmtInZone(e.at)}</span>
                       <span>{actionLabel(e.action, e.data)}</span>
-                      <span className="muted">{who.name}{who.unverified && <span className="unverified" title="Recorded before sign-in existed: the name was not checked">unverified</span>}</span>
+                      <span className="muted">{who.name}{who.unverified && <span className="unverified" title={tr('Recorded before sign-in existed: the name was not checked')}><T>unverified</T></span>}</span>
                     </div>
                   );
                 })}
@@ -173,7 +176,7 @@ export default async function ShipmentPage({ params, searchParams }: { params: P
 
           <section className="col">
             {open.length === 0 ? (processing ? null :
-              <div className="all-checked" role="status">No open problems: everything checked ✓</div>
+              <div className="all-checked" role="status"><T>No open problems: everything checked ✓</T></div>
             ) : (<>
             {open.map((f) => (
               <div key={f.id}>
@@ -295,7 +298,8 @@ function tariffCount(lines: Array<{ r: TariffLookupResult | null }>): string {
 /** Longer than this "being read" and the reading job was probably lost; the worker also re-queues on its own. */
 const SLOW_READ_MS = 3 * 60_000;
 
-function DocCard({ doc, data, d, canReview, canUpload, now }: { doc: Doc; data: ShipmentFile; d: Dict; canReview: boolean; canUpload: boolean; now: number }) {
+async function DocCard({ doc, data, d, canReview, canUpload, now }: { doc: Doc; data: ShipmentFile; d: Dict; canReview: boolean; canUpload: boolean; now: number }) {
+  const tr = await getTr();
   const reviewHref = `/review/${doc.id}?scope=doc&from=${encodeURIComponent(`/shipments/${data.shipment.id}`)}`;
   const flagged = data.findings.filter((f) => f.state === 'open' && f.subject_document_id === doc.id).length;
   const compared = data.summary.flatMap((r) => r.values).filter((v) => v.documentId === doc.id);
@@ -308,7 +312,7 @@ function DocCard({ doc, data, d, canReview, canUpload, now }: { doc: Doc; data: 
   if (waiting) state = { text: d.checking, tone: 'wait', scanning: !slow };
   else if (doc.status === 'failed' || doc.status === 'rejected') state = { text: d.failed, tone: 'need' };
   else if (doc.status === 'triage' || doc.status === 'review' || doc.status === 'match_conflict') state = { text: d.needsReview, tone: 'need' };
-  if (!doc.doc_type && doc.doc_family && doc.status === 'review') state = { text: 'Draft or final?', tone: 'need' };
+  if (!doc.doc_type && doc.doc_family && doc.status === 'review') state = { text: tr('Draft or final?'), tone: 'need' };
   else if (doc.status === 'applied' || doc.status === 'review') {
     if (flagged) state = { text: fill(d.mismatchN, { n: flagged }), tone: 'need' };
     else if (doc.status === 'applied' && doc.doc_type === 'booking_confirmation') state = { text: d.summaryBuilt, tone: 'ok' };
@@ -325,18 +329,18 @@ function DocCard({ doc, data, d, canReview, canUpload, now }: { doc: Doc; data: 
       </div>
       {doc.versions.length > 1 && (
         <details className="versions">
-          <summary>{doc.versions.length - 1} earlier version{doc.versions.length > 2 ? 's' : ''}</summary>
+          <summary>{doc.versions.length - 1} <T>earlier version</T>{doc.versions.length > 2 ? 's' : ''}</summary>
           {doc.versions.slice(1).map((v) => (
             <div key={v.version_no} className="version-row">
               <span>v{v.version_no} · {v.filename}</span>
-              <span className="muted small">{v.replaced_at ? `Replaced by v${v.replaced_by_version_no ?? doc.version_no} on ${fmtShort(v.replaced_at, undefined, false)}` : 'Not replaced'} · {v.source === 'email' ? 'email' : 'upload'}</span>
+              <span className="muted small">{v.replaced_at ? tr('Replaced by v{v0} on {v1}', { v0: v.replaced_by_version_no ?? doc.version_no, v1: fmtShort(v.replaced_at, undefined, false) }) : tr('Not replaced')} · {v.source === 'email' ? tr('email') : tr('upload')}</span>
             </div>
           ))}
         </details>
       )}
       <div className="doc-state">
         <StatusPill tone={state.tone}>{state.text}</StatusPill>
-        {canReview && doc.open_tasks > 0 && <Link className="small" href={reviewHref}>Review →</Link>}
+        {canReview && doc.open_tasks > 0 && <Link className="small" href={reviewHref}><T>Review →</T></Link>}
         {canReview && doc.can_retry_extraction && <RetryExtraction target={{ documentId: doc.id }} label={d.retryExtraction} d={d} />}
         {canUpload && slow && <RetryExtraction target={{ readAgain: doc.id }} label={d.retryExtraction} d={d} />}
       </div>

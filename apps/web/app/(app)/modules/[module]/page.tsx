@@ -1,8 +1,9 @@
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
-import { api, me as getMe } from '@/lib/api';
+import { api, me as getMe, getTr } from '@/lib/api';
 import { ButtonLink, Card, EmptyState } from '@/components/ui';
 import { TaskCard, type TaskRow } from '@/components/features/tasks/TaskCard';
+import { T, TD } from '@/components/T';
 
 interface Home {
   module: string; label: string;
@@ -14,6 +15,7 @@ interface Home {
 
 /** A module's own home: its numbers, its queue, its main actions. Only for a module the company has (the server refuses the rest). */
 export default async function ModuleHome({ params }: { params: Promise<{ module: string }> }) {
+  const tr = await getTr();
   const { module } = await params;
   const me = await getMe();
   if (me && !me.modules.includes(module)) {
@@ -25,25 +27,25 @@ export default async function ModuleHome({ params }: { params: Promise<{ module:
   return (
     <>
       <div className="page-head">
-        <h1>{h.label}</h1>
-        {h.actions.filter((a) => a.primary).map((a) => <ButtonLink key={a.href} variant="primary" href={a.href} style={{ marginInlineStart: 'auto' }}>{a.label}</ButtonLink>)}
+        <h1><TD>{h.label}</TD></h1>
+        {h.actions.filter((a) => a.primary).map((a) => <ButtonLink key={a.href} variant="primary" href={a.href} style={{ marginInlineStart: 'auto' }}><TD>{a.label}</TD></ButtonLink>)}
       </div>
       {h.kpis.length > 0 && (
         <div className="stack" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12, marginBlockEnd: 16 }}>
           {h.kpis.map((k) => (
             <Card key={k.label} className="card-pad">
-              {k.href ? <Link href={k.href} style={{ textDecoration: 'none', color: 'inherit' }}><div className="small muted">{k.label}</div><b style={{ fontSize: 28 }}>{k.value}</b></Link>
-                : <><div className="small muted">{k.label}</div><b style={{ fontSize: 28 }}>{k.value}</b></>}
+              {k.href ? <Link href={k.href} style={{ textDecoration: 'none', color: 'inherit' }}><div className="small muted"><TD>{k.label}</TD></div><b style={{ fontSize: 28 }}>{k.value}</b></Link>
+                : <><div className="small muted"><TD>{k.label}</TD></div><b style={{ fontSize: 28 }}>{k.value}</b></>}
             </Card>
           ))}
         </div>
       )}
-      <h2 className="card-title" style={{ marginBlockEnd: 8 }}>Needs you ({h.counts.needs_you}) · Waiting on others ({h.counts.waiting}) · Ready to send ({h.counts.ready})</h2>
-      {h.tasks.length === 0 ? <EmptyState title="Nothing to do here right now." /> : <div className="stack">{h.tasks.map((t) => <TaskCard key={t.id} t={t} people={people} />)}</div>}
+      <h2 className="card-title" style={{ marginBlockEnd: 8 }}><T>Needs you (</T>{h.counts.needs_you}<T>) · Waiting on others (</T>{h.counts.waiting}<T>) · Ready to send (</T>{h.counts.ready})</h2>
+      {h.tasks.length === 0 ? <EmptyState title={tr('Nothing to do here right now.')} /> : <div className="stack">{h.tasks.map((t) => <TaskCard key={t.id} t={t} people={people} />)}</div>}
       {h.actions.filter((a) => !a.primary).length > 0 && (
-        <p className="secondary" style={{ marginBlockStart: 16 }}>Also: {h.actions.filter((a) => !a.primary).map((a, i) => <span key={a.href}>{i ? ' · ' : ''}<Link href={a.href}>{a.label}</Link></span>)}</p>
+        <p className="secondary" style={{ marginBlockStart: 16 }}><T>Also:</T> {h.actions.filter((a) => !a.primary).map((a, i) => <span key={a.href}>{i ? ' · ' : ''}<Link href={a.href}><TD>{a.label}</TD></Link></span>)}</p>
       )}
-      <p className="small muted"><Link href="/tasks">All tasks</Link></p>
+      <p className="small muted"><Link href="/tasks"><T>All tasks</T></Link></p>
     </>
   );
 }

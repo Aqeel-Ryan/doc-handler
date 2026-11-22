@@ -8,11 +8,13 @@ import { withMsg } from '@/lib/flash';
 import type { ShipmentFile } from '@/lib/types';
 import { ShipmentFields, payloadOf, problemsIn, valuesOf, type ShipmentValues } from './ShipmentFields';
 import { ShipmentMenu, type MenuCan } from './ShipmentMenu';
+import { T, useTr } from '@/components/T';
 
 type S = ShipmentFile['shipment'] & { archived_at?: string | null };
 
 /** One ⋯ menu (Edit details, Archive, Restore, Delete); Edit opens every value in place with Save and Cancel. */
 export function ShipmentActions({ s, documents, canEdit, can, d }: { s: S; documents: number; canEdit: boolean; can: MenuCan; d: Dict }) {
+  const tr = useTr();
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState<ShipmentValues>(valuesOf(s));
@@ -43,8 +45,8 @@ export function ShipmentActions({ s, documents, canEdit, can, d }: { s: S; docum
           <ShipmentFields v={form} onChange={setForm} autoFocus />
           {err && <span className="form-error" role="alert">{err}</span>}
           <div className="actions">
-            <button className="button primary" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
-            <button className="button" type="button" disabled={busy} onClick={() => { setEditing(false); setErr(null); }}>Cancel</button>
+            <button className="button primary" type="submit" disabled={busy}>{busy ? tr('Saving…') : tr('Save')}</button>
+            <button className="button" type="button" disabled={busy} onClick={() => { setEditing(false); setErr(null); }}><T>Cancel</T></button>
           </div>
         </form>
       )}

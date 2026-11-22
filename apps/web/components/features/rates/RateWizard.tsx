@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { apiFetch, errorText } from '@/lib/client';
 import { Card } from '@/components/ui';
 import { PortConfirm, type UncertainPort } from './PortConfirm';
+import { T, useTr } from '@/components/T';
 
 interface Preview { sheets: string[]; sheet: string | null; headers: string[]; sample: string[][]; rows: number; suggested: Record<string, number>; fields: string[] }
 interface Report { ports: UncertainPort[]; dataset: string; total: number; ok: number; warn: number; skip: number; problems: Array<{ message: string; rows: number }>; rows: Array<{ line: number; status: string; messages: string[] }> }
@@ -11,6 +12,7 @@ const fill = (s: string, v: Record<string, string | number>) => s.replace(/\{(\w
 
 /** The import wizard: read the file, say which column is which, check every row, import the good ones. Same file all three times. */
 export function RateWizard({ t, partners, sheets }: { t: Record<string, string>; partners: Array<{ id: string; name: string }>; sheets: Array<{ id: string; name: string; label: string; partner: string; status: string }> }) {
+  const tr = useTr();
   const router = useRouter();
   const [file, setFile] = useState<File | null>(null);
   const [dataset, setDataset] = useState<'rates' | 'surcharges'>('rates');
@@ -69,9 +71,9 @@ export function RateWizard({ t, partners, sheets }: { t: Record<string, string>;
             </div>
             <p className="small muted" style={{ margin: 0 }}>{t.rt_defaults}:</p>
             <div className="grid-2" style={{ gap: 8 }}>
-              {dataset === 'rates' && <label className="field"><span>{t.rt_def_mode}</span><select className="input" name="def-mode" value={defaults.mode} onChange={(e) => setDefaults({ ...defaults, mode: e.target.value })}><option value="">—</option><option>FCL</option><option>LCL</option><option>AIR</option><option>FTL</option><option>LTL</option></select></label>}
+              {dataset === 'rates' && <label className="field"><span>{t.rt_def_mode}</span><select className="input" name="def-mode" value={defaults.mode} onChange={(e) => setDefaults({ ...defaults, mode: e.target.value })}><option value="">—</option><option><T>FCL</T></option><option><T>LCL</T></option><option><T>AIR</T></option><option><T>FTL</T></option><option><T>LTL</T></option></select></label>}
               <label className="field"><span>{t.rt_def_currency}</span><input className="input" name="def-currency" maxLength={3} value={defaults.currency} onChange={(e) => setDefaults({ ...defaults, currency: e.target.value.toUpperCase() })} /></label>
-              {dataset === 'surcharges' && <label className="field"><span>{t.rt_def_basis}</span><input className="input" name="def-basis" placeholder="per container" value={defaults.basis} onChange={(e) => setDefaults({ ...defaults, basis: e.target.value })} /></label>}
+              {dataset === 'surcharges' && <label className="field"><span>{t.rt_def_basis}</span><input className="input" name="def-basis" placeholder={tr('per container')} value={defaults.basis} onChange={(e) => setDefaults({ ...defaults, basis: e.target.value })} /></label>}
             </div>
             <div className="actions"><button className="button" data-testid="rate-check" disabled={busy} onClick={async () => { const r = (await call('/rates/import/validate', body())) as Report | null; if (r) { setRep(r); setMsg(null); } }}>{t.rt_check}</button></div>
           </>

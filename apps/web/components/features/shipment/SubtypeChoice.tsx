@@ -3,6 +3,7 @@ import { apiFetch } from '@/lib/client';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { DOC_LABEL } from '@/lib/format';
+import { T, useTr } from '@/components/T';
 
 export interface SubtypeTask {
   id: string;
@@ -20,6 +21,7 @@ export interface SubtypeTask {
  * catalogue; choosing only sets the type, applies the document to the shipment and re-checks it.
  */
 export function SubtypeChoice({ documentId, task }: { documentId: string; task: SubtypeTask }) {
+  const tr = useTr();
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -41,18 +43,18 @@ export function SubtypeChoice({ documentId, task }: { documentId: string; task: 
     <div className="notice info subtype">
       <div><b>{r.message}</b></div>
       <dl className="cues">
-        {bl?.familyCues?.length ? <><dt>Why a B/L</dt><dd>{bl.familyCues.join(' · ')}</dd></> : null}
-        <dt>Draft cues</dt><dd>{bl?.draftCues?.length ? bl.draftCues.join(' · ') : 'none found'}</dd>
-        <dt>Final cues</dt><dd>{bl?.finalCues?.length ? bl.finalCues.join(' · ') : 'none found'}</dd>
+        {bl?.familyCues?.length ? <><dt><T>Why a B/L</T></dt><dd>{bl.familyCues.join(' · ')}</dd></> : null}
+        <dt><T>Draft cues</T></dt><dd>{bl?.draftCues?.length ? bl.draftCues.join(' · ') : tr('none found')}</dd>
+        <dt><T>Final cues</T></dt><dd>{bl?.finalCues?.length ? bl.finalCues.join(' · ') : tr('none found')}</dd>
         {r.candidates?.length ? (
-          <><dt>Model</dt><dd>{r.candidates.map((c) => `${DOC_LABEL[c.docType] ?? c.docType} ${c.confidence.toFixed(2)}`).join(' · ')}
-            {r.modelCues?.length ? <span className="muted"> — read: {r.modelCues.map((c) => `“${c}”`).join(', ')}</span> : null}</dd></>
+          <><dt><T>Model</T></dt><dd>{r.candidates.map((c) => `${DOC_LABEL[c.docType] ?? c.docType} ${c.confidence.toFixed(2)}`).join(' · ')}
+            {r.modelCues?.length ? <span className="muted"> <T>— read:</T> {r.modelCues.map((c) => `“${c}”`).join(', ')}</span> : null}</dd></>
         ) : null}
       </dl>
       <div className="actions">
         {(r.options ?? ['draft_bill_of_lading', 'final_bill_of_lading']).map((o) => (
           <button key={o} className="btn primary" disabled={!!busy} onClick={() => choose(o)}>
-            {busy === o ? '…' : `It is a ${DOC_LABEL[o] ?? o}`}
+            {busy === o ? '…' : tr('It is a {v0}', { v0: DOC_LABEL[o] ?? o })}
           </button>
         ))}
       </div>

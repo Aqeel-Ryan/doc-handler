@@ -2,6 +2,7 @@
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { apiFetch, errorText } from '@/lib/client';
+import { T } from '@/components/T';
 
 export interface PairingItem { invoiceLine: number; invoiceLineNo: number | null; description: string | null; candidates: number[]; why: 'ambiguous' | 'no_match' }
 
@@ -21,20 +22,20 @@ export function PairingCard({ documentId, items, describe }: { documentId: strin
   }
   return (
     <section className="panel pairing-card" aria-labelledby="pair-h">
-      <h2 id="pair-h">Match lines · {items.length}</h2>
+      <h2 id="pair-h"><T>Match lines ·</T> {items.length}</h2>
       <div className="body">
         {items.map((q) => (
           <label key={q.invoiceLine} className="field">
-            <span>Which packing list line matches invoice line {q.invoiceLineNo ?? q.invoiceLine + 1}{q.description ? ` (${q.description})` : ''}?</span>
+            <span><T>Which packing list line matches invoice line</T> {q.invoiceLineNo ?? q.invoiceLine + 1}{q.description ? ` (${q.description})` : ''}?</span>
             <select className="input" value={pick[q.invoiceLine] ?? ''} onChange={(e) => setPick({ ...pick, [q.invoiceLine]: e.target.value })}>
-              <option value="">Choose…</option>
+              <option value=""><T>Choose…</T></option>
               {q.candidates.map((c) => <option key={c} value={c}>{describe(c)}</option>)}
-              <option value="none">None of these</option>
+              <option value="none"><T>None of these</T></option>
             </select>
           </label>
         ))}
         {err && <p className="form-error" role="alert">{err}</p>}
-        <div className="actions"><button className="btn primary" disabled={busy || !Object.values(pick).some(Boolean)} onClick={save}>Save matches</button></div>
+        <div className="actions"><button className="btn primary" disabled={busy || !Object.values(pick).some(Boolean)} onClick={save}><T>Save matches</T></button></div>
       </div>
     </section>
   );

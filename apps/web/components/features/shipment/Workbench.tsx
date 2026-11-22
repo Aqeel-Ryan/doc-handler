@@ -20,6 +20,7 @@ import { RequestStep } from '../review/RequestStep';
 import { PairingCard, type PairingItem } from '../review/PairingCard';
 import { PdfViewer, type PageBox } from './PdfViewer';
 import { SubtypeChoice, type SubtypeTask } from './SubtypeChoice';
+import { T, useTr } from '@/components/T';
 
 type BBox = { x0: number; y0: number; x1: number; y1: number };
 interface Field {
@@ -74,6 +75,7 @@ const LIST_PATHS = new Set(['cargo.hs_codes', 'cargo.containers', 'commercial.li
 
 /** `aside`: what to do about this document (its problems), shown above the values in the right-hand column. */
 export function Workbench({ data, d, focusField, aside, review }: { data: Data; d: Dict; focusField?: string; aside?: React.ReactNode; review?: WalkProps }) {
+  const tr = useTr();
   const router = useRouter();
   const started = useRef(Date.now());
   const [elapsed, setElapsed] = useState(0);
@@ -369,7 +371,7 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
     const low = isAttn && !dec && !skipped[f.path];
     const failed = f.verifications.filter((v) => v.status === 'failed');
     const cause = low ? causeText(f.confidence_reasons ?? []) : null;
-    const empty = f.notOnDocument ? <span className="muted">Not on document</span> : reading ? <span className="muted">Being read…</span> : data.catalogue?.read === false ? <span className="muted">Not read: type it in</span> : <span className="muted">Not on document</span>;
+    const empty = f.notOnDocument ? <span className="muted"><T>Not on document</T></span> : reading ? <span className="muted"><T>Being read…</T></span> : data.catalogue?.read === false ? <span className="muted"><T>Not read: type it in</T></span> : <span className="muted"><T>Not on document</T></span>;
     return (
       <div
         data-testid="field-row" data-path={f.path}
@@ -381,12 +383,12 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
         onClick={() => { setActive(i); setDetailAt(null); }}
       >
         <div>
-          <div className="label">{f.label} {f.is_critical && <span className="req" title="Important: checked against the other documents" aria-label="important">*</span>} {f.page ? <span className="muted">· page {f.page}</span> : null} {showDetails && <span className="mono muted">{f.path}</span>}</div>
+          <div className="label">{f.label} {f.is_critical && <span className="req" title={tr('Important: checked against the other documents')} aria-label={tr('important')}>*</span>} {f.page ? <span className="muted"><T>· page</T> {f.page}</span> : null} {showDetails && <span className="mono muted">{f.path}</span>}</div>
           {editingRow ? (
             <input
               autoFocus
               value={draft}
-              aria-label={`${f.label}: correct value`}
+              aria-label={tr('{label}: correct value', { label: f.label })}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
@@ -402,18 +404,18 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
           )}
         </div>
         <div style={{ textAlign: 'end' }}>
-          {isAttn && <span className={`pill ${dec ? (dec.wrong ? 'flag' : 'ok') : skipped[f.path] ? '' : 'flag'}`}>{dec ? (dec.wrong ? 'Overwritten' : dec.value !== undefined ? 'Edited' : 'Confirmed') : skipped[f.path] ? 'Skipped' : 'To confirm'}</span>}
+          {isAttn && <span className={`pill ${dec ? (dec.wrong ? 'flag' : 'ok') : skipped[f.path] ? '' : 'flag'}`}>{dec ? (dec.wrong ? tr('Overwritten') : dec.value !== undefined ? tr('Edited') : tr('Confirmed')) : skipped[f.path] ? tr('Skipped') : tr('To confirm')}</span>}
           {showDetails && !isAttn && f.id && <span className="pill tick">{f.confidence.toFixed(2)}</span>}
-          {failed.length > 0 && <div className="small" style={{ color: 'var(--danger)' }}>{showDetails ? `${failed.map((v) => v.verifier).join(', ')} failed` : 'Reported under Problems after you confirm'}</div>}
+          {failed.length > 0 && <div className="small" style={{ color: 'var(--danger)' }}>{showDetails ? tr('{v0} failed', { v0: failed.map((v) => v.verifier).join(', ') }) : tr('Reported under Problems after you confirm')}</div>}
         </div>
         {isAttn && dec && !editingRow && (
           <div className="value-actions">
             {/* Change a value already decided: the decision is undone and the value opens for editing with what was decided. */}
-            <button type="button" tabIndex={-1} className="btn small" title="Change this value" onClick={(e) => {
+            <button type="button" tabIndex={-1} className="btn small" title={tr('Change this value')} onClick={(e) => {
               e.stopPropagation();
               setDecisions((m) => { const n = { ...m }; delete n[f.path]; return n; });
               setActive(i); setDraft(shown ?? ''); setEditingPath(f.path);
-            }}>Edit</button>
+            }}><T>Edit</T></button>
           </div>
         )}
         {isAttn && !dec && (
@@ -424,13 +426,13 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
               if (editingRow) { decide(f.path, { confirmed: true, value: draft.trim() === '' ? null : draft }); setEditingPath(null); }
               else decide(f.path, { confirmed: true });
               moveOn(i);
-            }}>Confirm</button>}
-            {!editingRow && <button type="button" tabIndex={-1} className="btn small" title="We misread it — edit the value" onClick={(e) => { e.stopPropagation(); setActive(i); setDraft(f.value_raw ?? ''); setEditingPath(f.path); }}>Edit</button>}
-            {!skipped[f.path] && <button type="button" tabIndex={-1} className="btn small" onClick={(e) => { e.stopPropagation(); skip(f.path); moveOn(i); }}>Skip for now</button>}
-            {f.value_raw !== null && f.id && <button type="button" tabIndex={-1} className="btn small" title="We read it right; the document itself is wrong and its issuer must fix it" onClick={(e) => { e.stopPropagation(); decide(f.path, { confirmed: true, wrong: true }); moveOn(i); }}>Overwrite</button>}
+            }}><T>Confirm</T></button>}
+            {!editingRow && <button type="button" tabIndex={-1} className="btn small" title={tr('We misread it — edit the value')} onClick={(e) => { e.stopPropagation(); setActive(i); setDraft(f.value_raw ?? ''); setEditingPath(f.path); }}><T>Edit</T></button>}
+            {!skipped[f.path] && <button type="button" tabIndex={-1} className="btn small" onClick={(e) => { e.stopPropagation(); skip(f.path); moveOn(i); }}><T>Skip for now</T></button>}
+            {f.value_raw !== null && f.id && <button type="button" tabIndex={-1} className="btn small" title={tr('We read it right; the document itself is wrong and its issuer must fix it')} onClick={(e) => { e.stopPropagation(); decide(f.path, { confirmed: true, wrong: true }); moveOn(i); }}><T>Overwrite</T></button>}
           </div>
         )}
-        {fieldErr?.path === f.path && <div className="field-error" role="alert"><Icon name="alert" size={16} />{fieldErr.text}. Fix the value and press Enter.</div>}
+        {fieldErr?.path === f.path && <div className="field-error" role="alert"><Icon name="alert" size={16} />{fieldErr.text}<T>. Fix the value and press Enter.</T></div>}
         {cause && <div className="reasons">{cause}</div>}
         {showDetails && low && f.confidence_reasons?.length > 0 && <div className="reasons mono">{f.confidence_reasons.join(' · ')}</div>}
         {failed.length > 0 && i === active && showDetails && <div className="reasons" style={{ color: 'var(--danger)' }}>{failed.map((v) => v.detail).join(' · ')}</div>}
@@ -451,7 +453,7 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
         </div>
       )}
       <AutoRefresh active={reading} everyMs={3000} />
-      {reading && <p className="notice info" role="status">MARSA is still reading this document. Its values appear here in a moment; no need to type them in.</p>}
+      {reading && <p className="notice info" role="status"><T>MARSA is still reading this document. Its values appear here in a moment; no need to type them in.</T></p>}
       <div className="page-head">
         <h1>{docTitle}{docNo ? ` ${docNo}` : ''}</h1>
         <Link className="muted" href={`/shipments/${data.document.shipment_id}`}>{data.document.shipment_reference}</Link>
@@ -459,34 +461,34 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
         <span className={`pill ${data.document.status}`}>{STATUS_WORD[data.document.status] ?? data.document.status}</span>
         <label className="small" style={{ display: 'inline-flex', gap: 8, alignItems: 'center', minBlockSize: 44, marginInlineStart: 'auto' }}>
           <input type="checkbox" checked={showDetails} onChange={(e) => setShowDetails(e.target.checked)} style={{ inlineSize: 20, blockSize: 20 }} />
-          Show details
+          <T>Show details</T>
         </label>
       </div>
       {showDetails && (
         <p className="mono small muted" style={{ marginBlockStart: -8 }}>
           {data.document.stage_timings?.total_s != null && (
-            <span title={stageTitle(data.document.stage_timings)}>processed in {data.document.stage_timings.total_s.toFixed(1)} s · {stageTitle(data.document.stage_timings)} · </span>
+            <span title={stageTitle(data.document.stage_timings)}><T>processed in</T> {data.document.stage_timings.total_s.toFixed(1)} s · {stageTitle(data.document.stage_timings)} · </span>
           )}
-          <span title="your review time; target under 40 s per document">your time {elapsed}s</span>
+          <span title={tr('your review time; target under 40 s per document')}><T>your time</T> {elapsed}s</span>
         </p>
       )}
       {subtype && <SubtypeChoice documentId={data.document.id} task={subtype} />}
       {data.tasks.filter((t) => t.kind !== 'classification_triage' && t.kind !== 'subtype_choice' && t.kind !== 'extraction_review').map((t) => (
         <div key={t.id} className="notice" style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
           <span style={{ flex: 1, minInlineSize: 200 }}>{t.reason.message}</span>
-          {t.kind === 'manual_verification' && !(t.reason as { kind?: string }).kind?.startsWith('cannot') && <button className="button" disabled={busy} onClick={() => markChecked(t.id)}>Mark as checked</button>}
-          {t.kind === 'match_conflict' && <button className="button" disabled={busy} onClick={() => markChecked(t.id)}>Keep on this shipment</button>}
+          {t.kind === 'manual_verification' && !(t.reason as { kind?: string }).kind?.startsWith('cannot') && <button className="button" disabled={busy} onClick={() => markChecked(t.id)}><T>Mark as checked</T></button>}
+          {t.kind === 'match_conflict' && <button className="button" disabled={busy} onClick={() => markChecked(t.id)}><T>Keep on this shipment</T></button>}
         </div>
       ))}
       {triage && (
         <div className="notice info">
-          <div style={{ marginBlockEnd: 8 }}><b>Document type not identified.</b> Select the type to continue.{item?.closest && DOC_LABEL[item.closest] ? ` Closest match: ${DOC_LABEL[item.closest]}.` : ''}</div>
+          <div style={{ marginBlockEnd: 8 }}><b><T>Document type not identified.</T></b> <T>Select the type to continue.</T>{item?.closest && DOC_LABEL[item.closest] ? tr(' Closest match: {v0}.', { v0: DOC_LABEL[item.closest] }) : ''}</div>
           <form className="inline" onSubmit={(e) => { e.preventDefault(); saveType(); }}>
             <select value={docType} onChange={(e) => setDocType(e.target.value)} aria-label={d.documentType}>
               <option value="" disabled>{d.documentType}</option>
               {Object.entries(DOC_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
-            <button className="btn primary" disabled={!docType || busy}>Save type</button>
+            <button className="btn primary" disabled={!docType || busy}><T>Save type</T></button>
           </form>
         </div>
       )}
@@ -518,15 +520,15 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
           )}
           {phase === 'summary' && (
             <section className="panel job-panel" aria-labelledby="sum-h">
-              <h2 id="sum-h">Summary</h2>
+              <h2 id="sum-h"><T>Summary</T></h2>
               <div className="body">
                 <ul className="summary-list">
-                  <li>{Object.values(decisions).filter((x) => !x.wrong).length} value{Object.values(decisions).filter((x) => !x.wrong).length === 1 ? '' : 's'} confirmed or corrected{Object.values(decisions).some((x) => x.wrong) ? `, ${Object.values(decisions).filter((x) => x.wrong).length} marked wrong on the document` : ''}.</li>
-                  {outcome.accepted > 0 && <li>{outcome.accepted} problem{outcome.accepted === 1 ? '' : 's'} accepted with a note.</li>}
-                  {outcome.internal > 0 && <li>{outcome.internal} problem{outcome.internal === 1 ? '' : 's'} we will fix ourselves. {outcome.internal === 1 ? 'It stays' : 'They stay'} open on the shipment.</li>}
-                  {outcome.asked > 0 && <li>{outcome.sent > 0 ? `${outcome.sent} request${outcome.sent === 1 ? '' : 's'} sent.` : outcome.copied > 0 ? `${outcome.copied} request${outcome.copied === 1 ? '' : 's'} copied; waiting on the reply.` : 'The correction request is not sent yet. It stays on the shipment.'}</li>}
+                  <li>{Object.values(decisions).filter((x) => !x.wrong).length} <T>value</T>{Object.values(decisions).filter((x) => !x.wrong).length === 1 ? '' : 's'} <T>confirmed or corrected</T>{Object.values(decisions).some((x) => x.wrong) ? tr(', {length} marked wrong on the document', { length: Object.values(decisions).filter((x) => x.wrong).length }) : ''}.</li>
+                  {outcome.accepted > 0 && <li>{outcome.accepted} <T>problem</T>{outcome.accepted === 1 ? '' : 's'} <T>accepted with a note.</T></li>}
+                  {outcome.internal > 0 && <li>{outcome.internal} <T>problem</T>{outcome.internal === 1 ? '' : 's'} <T>we will fix ourselves.</T> {outcome.internal === 1 ? tr('It stays') : tr('They stay')} <T>open on the shipment.</T></li>}
+                  {outcome.asked > 0 && <li>{outcome.sent > 0 ? tr('{sent} request{v1} sent.', { sent: outcome.sent, v1: outcome.sent === 1 ? '' : 's' }) : outcome.copied > 0 ? tr('{copied} request{v1} copied; waiting on the reply.', { copied: outcome.copied, v1: outcome.copied === 1 ? '' : 's' }) : tr('The correction request is not sent yet. It stays on the shipment.')}</li>}
                 </ul>
-                <div className="actions"><button className="btn primary" disabled={busy} onClick={() => goNext.current?.()}>Next item</button></div>
+                <div className="actions"><button className="btn primary" disabled={busy} onClick={() => goNext.current?.()}><T>Next item</T></button></div>
               </div>
             </section>
           )}
@@ -538,10 +540,10 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
             {total > 0 && (
               <div className="values-head">
                 <div className="values-title">
-                  <b>{item?.to_enter.length ? 'Values to enter' : 'Values to confirm'} · {done} of {total}</b>
-                  {skippedN > 0 && <span className="small muted">{skippedN} skipped</span>}
+                  <b>{item?.to_enter.length ? tr('Values to enter') : tr('Values to confirm')} · {done} <T>of</T> {total}</b>
+                  {skippedN > 0 && <span className="small muted">{skippedN} <T>skipped</T></span>}
                 </div>
-                <ValuesBar done={done} total={total} label="Values confirmed in this item" />
+                <ValuesBar done={done} total={total} label={tr('Values confirmed in this item')} />
               </div>
             )}
             {blocks.map((blk) => {
@@ -573,8 +575,8 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
               const f = fields[blk.i]!;
               const toggle = blk.i === firstNotFound && (
                 <button key="not-found" type="button" className="not-found-toggle" aria-expanded={showNotFound} onClick={() => setShowNotFound((v) => !v)}>
-                  <span aria-hidden>{showNotFound ? '▾' : '▸'}</span> Not found in the document ({notFoundCount})
-                  <span className="small muted">{showNotFound ? 'Hide' : 'Show to add a value'}</span>
+                  <span aria-hidden>{showNotFound ? '▾' : '▸'}</span> <T>Not found in the document (</T>{notFoundCount})
+                  <span className="small muted">{showNotFound ? tr('Hide') : tr('Show to add a value')}</span>
                 </button>
               );
               if (notFound(f) && !showNotFound) return toggle || null;
@@ -583,24 +585,24 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
             {details.length > 0 && (
               <>
                 <button type="button" className="not-found-toggle" aria-expanded={showOther} onClick={() => setShowOther((v) => !v)}>
-                  <span aria-hidden>{showOther ? '▾' : '▸'}</span> Other details on this document ({details.length})
-                  <span className="small muted">{showOther ? 'Hide' : 'Show'}</span>
+                  <span aria-hidden>{showOther ? '▾' : '▸'}</span> <T>Other details on this document (</T>{details.length})
+                  <span className="small muted">{showOther ? tr('Hide') : tr('Show')}</span>
                 </button>
                 {showOther && details.map((x, k) => (
-                  <button key={k} type="button" className={`frow detail ${detailAt === k ? 'active' : ''}`} title="Show on the document" onClick={() => setDetailAt(k)}>
+                  <button key={k} type="button" className={`frow detail ${detailAt === k ? 'active' : ''}`} title={tr('Show on the document')} onClick={() => setDetailAt(k)}>
                     <span>
-                      <span className="label">{x.label}{x.page ? <span className="muted"> · page {x.page}</span> : null}</span>
+                      <span className="label">{x.label}{x.page ? <span className="muted"> <T>· page</T> {x.page}</span> : null}</span>
                       <span className="value">{x.value}</span>
                     </span>
-                    {x.low_ocr && <span className="reasons">Low scan quality around this value</span>}
+                    {x.low_ocr && <span className="reasons"><T>Low scan quality around this value</T></span>}
                   </button>
                 ))}
               </>
             )}
             <div className="body" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', position: 'sticky', bottom: 0, background: 'var(--panel)', borderBlockStart: '1px solid var(--line)' }}>
-              <button className="btn primary" disabled={busy || triage !== undefined || subtype !== undefined} title={subtype ? 'Choose draft or final first' : undefined} onClick={submit}>{stage === 'checking' ? 'Checking…' : stage === 'leaving' ? 'Opening next…' : busy ? 'Saving…' : review ? 'Save and next' : 'Save'}</button>
-              {review && <button className="btn" disabled={busy} onClick={() => { void next(true); }}>Skip item</button>}
-              <span className="small muted">{Object.keys(decisions).length} decided{total ? ` · ${total - done - skippedN} to confirm` : ''}</span>
+              <button className="btn primary" disabled={busy || triage !== undefined || subtype !== undefined} title={subtype ? tr('Choose draft or final first') : undefined} onClick={submit}>{stage === 'checking' ? tr('Checking…') : stage === 'leaving' ? tr('Opening next…') : busy ? tr('Saving…') : review ? tr('Save and next') : tr('Save')}</button>
+              {review && <button className="btn" disabled={busy} onClick={() => { void next(true); }}><T>Skip item</T></button>}
+              <span className="small muted">{Object.keys(decisions).length} <T>decided</T>{total ? tr(' · {v0} to confirm', { v0: total - done - skippedN }) : ''}</span>
               {msg && <span className="small" role="status">{msg}</span>}
             </div>
           </div>

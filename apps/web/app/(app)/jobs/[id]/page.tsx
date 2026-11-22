@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { api, me as getMe, t } from '@/lib/api';
+import { api, me as getMe, t, getTr } from '@/lib/api';
 import { worksShipmentFiles } from '@/lib/roles';
 import type { AccountsViewData, CustomsViewData, DeclarationViewData, DepartmentInfo, LateAmendmentData, TransportViewData, FileViewData, JobDetailData, SalesViewData } from '@/lib/types';
 import { fmtDay } from '@/lib/format';
@@ -18,10 +18,12 @@ import type { ReceivedReply } from '@/components/features/jobs/ReceivedQuotes';
 import { EnquiryMail } from '@/components/features/jobs/EnquiryMail';
 import { SalesPanel } from '@/components/features/jobs/SalesPanel';
 import { Card, Details, StatusPill } from '@/components/ui';
+import { T } from '@/components/T';
 
 const place = (country: string | null, port: string | null) => [port, country].filter(Boolean).join(', ') || '—';
 
 export default async function JobPage({ params }: { params: Promise<{ id: string }> }) {
+  const tr = await getTr();
   const { id } = await params;
   const [job, catalogue] = await Promise.all([
     api<JobDetailData>(`/jobs/${id}`).catch((e: { status?: number }) => { if (e.status === 404) notFound(); throw e; }),
@@ -50,7 +52,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
       <div className="page-head">
         <h1>{job.reference}</h1>
         <StatusPill tone={job.access === 'view' ? 'neutral' : 'need'}>{dept(job.current_department)} · {job.stage_label}</StatusPill>
-        {job.shipment_id && worksShipmentFiles(me) && <Link className="button" style={{ marginInlineStart: 'auto' }} href={`/shipments/${job.shipment_id}`}>Open the shipment file</Link>}
+        {job.shipment_id && worksShipmentFiles(me) && <Link className="button" style={{ marginInlineStart: 'auto' }} href={`/shipments/${job.shipment_id}`}><T>Open the shipment file</T></Link>}
       </div>
       {job.details?.paused && job.status === 'open' && <PausedBanner jobId={job.id} paused={job.details.paused} canWork={job.access === 'work'} />}
       <div className="grid-2">
@@ -64,26 +66,26 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
           {file && <FilePanel jobId={job.id} f={file} />}
           {customs && (customs.hs_code || customs.hs_flag || customs.can_set || customs.can_flag || ['customs', 'accounts'].includes(job.current_department)) && <CustomsPanel jobId={job.id} c={customs} d={d} />}
           <Card className="card-pad">
-            <h2 className="card-title" style={{ marginBlockEnd: 12 }}>{job.customer_name ?? 'Customer not read yet'}</h2>
+            <h2 className="card-title" style={{ marginBlockEnd: 12 }}>{job.customer_name ?? tr('Customer not read yet')}</h2>
             <dl className="job-facts">
-              <div><dt>Route</dt><dd>{place(job.origin_country, job.origin_port)} → {place(job.destination_country, job.destination_port)}</dd></div>
-              <div><dt>Load</dt><dd>{job.mode ?? '—'}{job.direction ? ` · ${job.direction}` : ''}</dd></div>
-              <div><dt>Cargo</dt><dd>{job.commodity ?? '—'}</dd></div>
-              <div><dt>Containers</dt><dd>{job.container_count ? `${job.container_count} × ${job.container_type ?? 'container'}` : '—'}</dd></div>
-              <div><dt>Weight / volume</dt><dd>{job.weight_kg ? `${job.weight_kg} kg` : '—'} · {job.volume_cbm ? `${job.volume_cbm} cbm` : '—'}</dd></div>
-              <div><dt>Incoterm</dt><dd>{job.incoterm ?? '—'}</dd></div>
-              <div><dt>Cargo ready</dt><dd>{job.ready_date ? fmtDay(job.ready_date) : '—'}</dd></div>
-              <div><dt>Needed by</dt><dd>{job.required_by ? fmtDay(job.required_by) : '—'}</dd></div>
-              <div><dt>Customer email</dt><dd>{job.customer_email ?? '—'}</dd></div>
+              <div><dt><T>Route</T></dt><dd>{place(job.origin_country, job.origin_port)} → {place(job.destination_country, job.destination_port)}</dd></div>
+              <div><dt><T>Load</T></dt><dd>{job.mode ?? '—'}{job.direction ? ` · ${job.direction}` : ''}</dd></div>
+              <div><dt><T>Cargo</T></dt><dd>{job.commodity ?? '—'}</dd></div>
+              <div><dt><T>Containers</T></dt><dd>{job.container_count ? `${job.container_count} × ${job.container_type ?? 'container'}` : '—'}</dd></div>
+              <div><dt><T>Weight / volume</T></dt><dd>{job.weight_kg ? tr('{weight_kg} kg', { weight_kg: job.weight_kg }) : '—'} · {job.volume_cbm ? tr('{volume_cbm} cbm', { volume_cbm: job.volume_cbm }) : '—'}</dd></div>
+              <div><dt><T>Incoterm</T></dt><dd>{job.incoterm ?? '—'}</dd></div>
+              <div><dt><T>Cargo ready</T></dt><dd>{job.ready_date ? fmtDay(job.ready_date) : '—'}</dd></div>
+              <div><dt><T>Needed by</T></dt><dd>{job.required_by ? fmtDay(job.required_by) : '—'}</dd></div>
+              <div><dt><T>Customer email</T></dt><dd>{job.customer_email ?? '—'}</dd></div>
             </dl>
             {(() => {
               const dd = (job.details ?? {}) as { from?: string; subject?: string; mail_where?: { received_at?: string | null } };
               return dd.mail_where ? <EnquiryMail jobId={job.id} from={dd.from ?? null} subject={dd.subject ?? null} receivedAt={dd.mail_where.received_at ?? null} canRead={job.access === 'work'} /> : null;
             })()}
-            {job.access === 'work' && <div style={{ marginBlockStart: 16 }}><Details label="Edit details"><JobForm job={job} /></Details></div>}
+            {job.access === 'work' && <div style={{ marginBlockStart: 16 }}><Details label={tr('Edit details')}><JobForm job={job} /></Details></div>}
           </Card>
           <Card className="card-pad">
-            <h2 className="card-title" style={{ marginBlockEnd: 12 }}>What happened</h2>
+            <h2 className="card-title" style={{ marginBlockEnd: 12 }}><T>What happened</T></h2>
             <JobTimeline events={job.events.map((e) => ({ id: e.id, summary: e.summary, auto: e.actor.startsWith('service:'), department: e.department ? dept(e.department) : null, at: e.created_at }))} />
           </Card>
         </div>

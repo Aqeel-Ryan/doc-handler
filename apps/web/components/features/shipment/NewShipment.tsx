@@ -3,8 +3,10 @@ import { apiFetch, errorText } from '@/lib/client';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import type { Dict } from '@/lib/i18n';
+import { T, useTr } from '@/components/T';
 
 export function NewShipment({ d, autoFocus = false, onCreated }: { d: Dict; autoFocus?: boolean; onCreated?: (s: { id: string; reference: string }) => void }) {
+  const tr = useTr();
   const router = useRouter();
   const [ref, setRef] = useState('');
   const [busy, setBusy] = useState(false);
@@ -25,12 +27,12 @@ export function NewShipment({ d, autoFocus = false, onCreated }: { d: Dict; auto
       router.refresh();
     }}>
       <label className="field">
-        <span>Shipment reference</span>
-        <input value={ref} onChange={(e) => { setRef(e.target.value); setErr(null); }} autoFocus={autoFocus} maxLength={64} placeholder="For example SH-2041"
+        <span><T>Shipment reference</T></span>
+        <input value={ref} onChange={(e) => { setRef(e.target.value); setErr(null); }} autoFocus={autoFocus} maxLength={64} placeholder={tr('For example SH-2041')}
           aria-invalid={!!err} aria-describedby={err ? 'new-shipment-error' : undefined} />
       </label>
       {err && <span id="new-shipment-error" className="form-error" role="alert">{err}</span>}
-      <div><button className="button primary" type="submit" disabled={busy}>{busy ? 'Adding…' : 'Add the shipment'}</button></div>
+      <div><button className="button primary" type="submit" disabled={busy}>{busy ? tr('Adding…') : tr('Add the shipment')}</button></div>
     </form>
   );
 }

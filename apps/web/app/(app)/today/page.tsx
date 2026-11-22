@@ -1,12 +1,13 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { api, me as getMe } from '@/lib/api';
+import { api, me as getMe, getTr } from '@/lib/api';
 import { fmtDay } from '@/lib/format';
 import { itemWords } from '@/lib/words';
 import { startHref } from '@/lib/walk';
 import type { HomeData } from '@/lib/types';
 import { Greeting } from '@/components/layout/Greeting';
 import { ButtonLink, Card, Chip, EmptyState, Icon, IconDisc, SearchInput, SectionHeader, StatusPill } from '@/components/ui';
+import { T } from '@/components/T';
 
 const FALLBACK_TZ = 'Asia/Qatar';
 const CHIPS_SHOWN = 3;
@@ -19,6 +20,7 @@ type WaitRow = { id: string; reference: string; count: number; latest: HomeData[
 
 /** Today: a high-level overview. One row per shipment that needs you or is waiting on others; detail lives on the shipment. */
 export default async function TodayPage() {
+  const tr = await getTr();
   const me = await getMe();
   // Today is the shipment-file overview: Operations and Customs (and Owners / Managers). Other departments work from their jobs.
   const depts = me?.departments ?? [];
@@ -40,20 +42,20 @@ export default async function TodayPage() {
       <div className="today-head">
         <div className="greeting">
           <Greeting name={first} serverZone={tz} serverNow={now.toISOString()} />
-          <p className="secondary" style={{ margin: '6px 0 0' }}>Shipments that need action today.</p>
+          <p className="secondary" style={{ margin: '6px 0 0' }}><T>Shipments that need action today.</T></p>
         </div>
         <SearchInput />
       </div>
 
-      <div className="summary-pills" aria-label="Summary">
-        <StatusPill tone="need" large>{h.counts.needYou} action required</StatusPill>
-        <StatusPill tone="wait" large>{h.counts.waiting} pending</StatusPill>
-        <StatusPill tone="ok" large>{h.counts.clearToday} completed</StatusPill>
+      <div className="summary-pills" aria-label={tr('Summary')}>
+        <StatusPill tone="need" large>{h.counts.needYou} <T>action required</T></StatusPill>
+        <StatusPill tone="wait" large>{h.counts.waiting} <T>pending</T></StatusPill>
+        <StatusPill tone="ok" large>{h.counts.clearToday} <T>completed</T></StatusPill>
       </div>
 
-      <SectionHeader title="Action required" id="needs-you" action={h.documents[0] && can('finding.resolve') ? <ButtonLink variant="primary" href={startHref(h.documents[0].document_id, 'all', '/today')}>Review all {h.documents.length}</ButtonLink> : undefined} />
+      <SectionHeader title={tr('Action required')} id="needs-you" action={h.documents[0] && can('finding.resolve') ? <ButtonLink variant="primary" href={startHref(h.documents[0].document_id, 'all', '/today')}><T>Review all</T> {h.documents.length}</ButtonLink> : undefined} />
       {needs.length === 0 ? (
-        <Card><EmptyState title="No action required right now.">Problems due in the next 72 hours show up here.</EmptyState></Card>
+        <Card><EmptyState title={tr('No action required right now.')}><T>Problems due in the next 72 hours show up here.</T></EmptyState></Card>
       ) : (
         <ul className="task-list" aria-labelledby="needs-you" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
           {needs.map((r) => (
@@ -64,24 +66,24 @@ export default async function TodayPage() {
                 <p>{summary(r)}{r.due && <> · <span className="task-due" data-overdue={r.overdue || undefined}>{dueText(r.due, now, tz)}</span></>}</p>
                 <div className="chips" style={{ marginBlockStart: 6 }}>
                   {r.titles.slice(0, CHIPS_SHOWN).map((t, i) => <Chip key={i}>{t}</Chip>)}
-                  {r.titles.length > CHIPS_SHOWN && <Chip>+{r.titles.length - CHIPS_SHOWN} more</Chip>}
+                  {r.titles.length > CHIPS_SHOWN && <Chip>+{r.titles.length - CHIPS_SHOWN} <T>more</T></Chip>}
                 </div>
               </div>
               <span className="actions">
-                {r.docs[0] && can('finding.resolve') && <ButtonLink variant="primary" href={startHref(r.docs[0].document_id, 'shipment', '/today', r.id)}>Review</ButtonLink>}
-                <ButtonLink variant={r.docs[0] && can('finding.resolve') ? 'secondary' : 'primary'} href={`/shipments/${r.id}`}>Open</ButtonLink>
+                {r.docs[0] && can('finding.resolve') && <ButtonLink variant="primary" href={startHref(r.docs[0].document_id, 'shipment', '/today', r.id)}><T>Review</T></ButtonLink>}
+                <ButtonLink variant={r.docs[0] && can('finding.resolve') ? 'secondary' : 'primary'} href={`/shipments/${r.id}`}><T>Open</T></ButtonLink>
               </span>
             </Card>
           ))}
         </ul>
       )}
       {h.later > 0 && (
-        <p className="more-link"><Link href="/shipments">{h.later} more {h.later === 1 ? 'problem is' : 'problems are'} due later than 72 hours</Link></p>
+        <p className="more-link"><Link href="/shipments">{h.later} <T>more</T> {h.later === 1 ? tr('problem is') : tr('problems are')} <T>due later than 72 hours</T></Link></p>
       )}
 
-      <SectionHeader title="Pending" id="waiting" />
+      <SectionHeader title={tr('Pending')} id="waiting" />
       {waits.length === 0 ? (
-        <Card><EmptyState title="Nothing is pending." icon="clock">After you copy or send a message, the problem stays here until it is fixed.</EmptyState></Card>
+        <Card><EmptyState title={tr('Nothing is pending.')} icon="clock"><T>After you copy or send a message, the problem stays here until it is fixed.</T></EmptyState></Card>
       ) : (
         <ul className="task-list" aria-labelledby="waiting" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
           {waits.map((r) => (
@@ -89,37 +91,37 @@ export default async function TodayPage() {
               <StatusPill tone="wait">{r.count}</StatusPill>
               <div>
                 <b>{r.reference}</b>
-                <p>{r.count === 1 ? r.latest.title : `${r.count} problems waiting. Latest: ${r.latest.title}`}</p>
+                <p>{r.count === 1 ? r.latest.title : tr('{count} problems waiting. Latest: {title}', { count: r.count, title: r.latest.title })}</p>
                 <p className="small">{r.latest.text}</p>
               </div>
-              <span className="actions"><ButtonLink href={`/shipments/${r.id}`}>Open shipment</ButtonLink></span>
+              <span className="actions"><ButtonLink href={`/shipments/${r.id}`}><T>Open shipment</T></ButtonLink></span>
             </Card>
           ))}
         </ul>
       )}
 
-      <SectionHeader title="Completed" id="clear-today" />
-      <p className="secondary" style={{ marginBlock: '-4px 12px' }}>Shipments updated today with no open problems</p>
+      <SectionHeader title={tr('Completed')} id="clear-today" />
+      <p className="secondary" style={{ marginBlock: '-4px 12px' }}><T>Shipments updated today with no open problems</T></p>
       <Card>
         <div className="task" style={{ gridTemplateColumns: 'auto minmax(0, 1fr)' }}>
           <IconDisc tone="ok" icon="check" />
-          <b style={{ fontSize: 17 }}>{h.clearToday.length} completed</b>
+          <b style={{ fontSize: 17 }}>{h.clearToday.length} <T>completed</T></b>
         </div>
         {h.clearToday.length > 0 ? (
           <ul className="ok-list">
             {h.clearToday.map((s) => (
               <li key={s.id}>
                 <Link className="row-link" href={`/shipments/${s.id}`}>{s.reference}</Link>
-                <span className="muted small">Updated {fmtDay(s.updated_at, tz)}</span>
+                <span className="muted small"><T>Updated</T> {fmtDay(s.updated_at, tz)}</span>
               </li>
             ))}
           </ul>
         ) : (
-          <p className="secondary" style={{ margin: 0, padding: '0 24px 20px' }}>No shipment has been updated and cleared today.</p>
+          <p className="secondary" style={{ margin: 0, padding: '0 24px 20px' }}><T>No shipment has been updated and cleared today.</T></p>
         )}
       </Card>
 
-      <p className="footnote"><Icon name="lock" size={18} />MARSA never sends a message by itself. You always press Send.</p>
+      <p className="footnote"><Icon name="lock" size={18} /><T>MARSA never sends a message by itself. You always press Send.</T></p>
     </>
   );
 }

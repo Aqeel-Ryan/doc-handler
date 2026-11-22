@@ -1,5 +1,6 @@
 'use client';
 import { useId } from 'react';
+import { T, useTr } from '@/components/T';
 
 /** Every field a shipment has. Only the reference is required. */
 export interface ShipmentValues {
@@ -31,40 +32,41 @@ export function problemsIn(v: ShipmentValues): string | null {
 }
 
 export function ShipmentFields({ v, onChange, autoFocus }: { v: ShipmentValues; onChange: (v: ShipmentValues) => void; autoFocus?: boolean }) {
+  const tr = useTr();
   const id = useId();
   const set = <K extends keyof ShipmentValues>(k: K, val: ShipmentValues[K]) => onChange({ ...v, [k]: val });
   return (
     <div className="shipment-fields">
-      <label className="field wide"><span>Shipment reference</span>
-        <input id={`${id}-ref`} value={v.reference} onChange={(e) => set('reference', e.target.value)} autoFocus={autoFocus} maxLength={64} placeholder="For example SH-2041" />
+      <label className="field wide"><span><T>Shipment reference</T></span>
+        <input id={`${id}-ref`} value={v.reference} onChange={(e) => set('reference', e.target.value)} autoFocus={autoFocus} maxLength={64} placeholder={tr('For example SH-2041')} />
       </label>
-      <label className="field"><span>Direction</span>
+      <label className="field"><span><T>Direction</T></span>
         <select value={v.direction} onChange={(e) => set('direction', e.target.value)}>
-          <option value="">Not set</option><option value="import">Import</option><option value="export">Export</option><option value="transit">Transit</option>
+          <option value=""><T>Not set</T></option><option value="import"><T>Import</T></option><option value="export"><T>Export</T></option><option value="transit"><T>Transit</T></option>
         </select>
       </label>
-      <label className="field"><span>Mode</span>
+      <label className="field"><span><T>Mode</T></span>
         <select value={v.mode} onChange={(e) => set('mode', e.target.value)}>
-          <option value="">Not set</option><option value="FCL">FCL</option><option value="LCL">LCL</option><option value="AIR">AIR</option><option value="FTL">FTL</option><option value="LTL">LTL</option>
+          <option value=""><T>Not set</T></option><option value="FCL"><T>FCL</T></option><option value="LCL"><T>LCL</T></option><option value="AIR"><T>AIR</T></option><option value="FTL"><T>FTL</T></option><option value="LTL"><T>LTL</T></option>
         </select>
       </label>
-      <label className="field"><span>Origin country</span>
-        <input value={v.origin_country} onChange={(e) => set('origin_country', e.target.value.toUpperCase().slice(0, 2))} placeholder="AE" className="mono" title="Two-letter ISO code, for example AE, QA, IN" maxLength={2} />
+      <label className="field"><span><T>Origin country</T></span>
+        <input value={v.origin_country} onChange={(e) => set('origin_country', e.target.value.toUpperCase().slice(0, 2))} placeholder={tr('AE')} className="mono" title={tr('Two-letter ISO code, for example AE, QA, IN')} maxLength={2} />
       </label>
-      <label className="field"><span>Destination country</span>
-        <input value={v.destination_country} onChange={(e) => set('destination_country', e.target.value.toUpperCase().slice(0, 2))} placeholder="QA" className="mono" title="Two-letter ISO code, for example AE, QA, IN" maxLength={2} />
+      <label className="field"><span><T>Destination country</T></span>
+        <input value={v.destination_country} onChange={(e) => set('destination_country', e.target.value.toUpperCase().slice(0, 2))} placeholder={tr('QA')} className="mono" title={tr('Two-letter ISO code, for example AE, QA, IN')} maxLength={2} />
       </label>
-      <label className="field"><span>Booking no.</span><input value={v.booking_no} onChange={(e) => set('booking_no', e.target.value)} className="mono" maxLength={64} /></label>
-      <label className="field"><span>Bill of lading no.</span><input value={v.bl_no} onChange={(e) => set('bl_no', e.target.value)} className="mono" maxLength={64} /></label>
-      <label className="check-row wide"><input type="checkbox" checked={v.is_free_zone} onChange={(e) => set('is_free_zone', e.target.checked)} /><span>Free zone shipment</span></label>
-      <label className="check-row wide"><input type="checkbox" checked={v.is_retrospective} onChange={(e) => set('is_retrospective', e.target.checked)} /><span>Retrospective audit (never messages anyone)</span></label>
+      <label className="field"><span><T>Booking no.</T></span><input value={v.booking_no} onChange={(e) => set('booking_no', e.target.value)} className="mono" maxLength={64} /></label>
+      <label className="field"><span><T>Bill of lading no.</T></span><input value={v.bl_no} onChange={(e) => set('bl_no', e.target.value)} className="mono" maxLength={64} /></label>
+      <label className="check-row wide"><input type="checkbox" checked={v.is_free_zone} onChange={(e) => set('is_free_zone', e.target.checked)} /><span><T>Free zone shipment</T></span></label>
+      <label className="check-row wide"><input type="checkbox" checked={v.is_retrospective} onChange={(e) => set('is_retrospective', e.target.checked)} /><span><T>Retrospective audit (never messages anyone)</T></span></label>
     </div>
   );
 }
 
 /** The same values as text. */
 export function ShipmentSummary({ v }: { v: ShipmentValues }) {
-  const dash = <span className="muted">Not set</span>;
+  const dash = <span className="muted"><T>Not set</T></span>;
   const row = (label: string, val: React.ReactNode) => <><dt>{label}</dt><dd>{val}</dd></>;
   const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : '');
   return (

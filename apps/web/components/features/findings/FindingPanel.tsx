@@ -4,6 +4,7 @@ import type { Dict } from '@/lib/i18n';
 import type { ShipmentFinding } from '@/lib/types';
 import { FindingActions } from '@/components/features/findings/FindingActions';
 import { useProvenance } from '@/components/features/findings/Provenance';
+import { T } from '@/components/T';
 
 /** Finding card under the shipment reference (docs/design/marsa-demo.html): one row per document, then owner, fix-by, cost. */
 export function FindingPanel({ f, d, canResolve = true, canComment = true }: { f: ShipmentFinding; d: Dict; canResolve?: boolean; canComment?: boolean }) {
@@ -49,9 +50,9 @@ export function FindingPanel({ f, d, canResolve = true, canComment = true }: { f
           <dt>{d.ifUnresolved}</dt><dd>{cost || '—'}</dd>
         </dl>
         <details className="disclosure">
-          <summary>Details</summary>
+          <summary><T>Details</T></summary>
           <dl className="meta" style={{ borderBlockStart: 0 }}>
-            <dt>Rule</dt><dd className="mono">{f.rule_id}</dd>
+            <dt><T>Rule</T></dt><dd className="mono">{f.rule_id}</dd>
             {confidence != null && <><dt>{d.confidence}</dt><dd className="mono">{confidence.toFixed(2)}</dd></>}
           </dl>
         </details>

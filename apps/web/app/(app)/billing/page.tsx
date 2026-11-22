@@ -1,5 +1,6 @@
 import { api, t as getT } from '@/lib/api';
 import { Card } from '@/components/ui';
+import { T } from '@/components/T';
 
 interface Usage {
   plan: { code: string; name: string; kind: string; status: string; currency: string | null; base_price: number | null; overage_unit_price: number | null; overage_policy: string } | null;
@@ -32,7 +33,7 @@ export default async function BillingPage() {
         {u.trial && (
           <Card className="card-pad" data-testid="trial-card">
             <h2 className="card-title">{t.bl_trial}</h2>
-            {u.trial.ends_at == null ? <p style={{ margin: 0 }}>{t.bl_trial_not_started}</p> : u.trial.ended ? <p role="alert" style={{ margin: 0 }} dir="auto">{t.bl_trial_ended}</p> : <p style={{ margin: 0 }}>{t.bl_trial_ends}: {u.trial.ends_at.slice(0, 16).replace('T', ' ')} UTC · {days} {t.bl_trial_left} · {u.trial.requests_left} {t.bl_requests} {t.bl_left}</p>}
+            {u.trial.ends_at == null ? <p style={{ margin: 0 }}>{t.bl_trial_not_started}</p> : u.trial.ended ? <p role="alert" style={{ margin: 0 }} dir="auto">{t.bl_trial_ended}</p> : <p style={{ margin: 0 }}>{t.bl_trial_ends}: {u.trial.ends_at.slice(0, 16).replace('T', ' ')} <T>UTC ·</T> {days} {t.bl_trial_left} · {u.trial.requests_left} {t.bl_requests} {t.bl_left}</p>}
           </Card>
         )}
         <Card className="card-pad">

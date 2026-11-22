@@ -3,6 +3,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { apiFetch, errorText } from '@/lib/client';
 import { Card } from '@/components/ui';
+import { T } from '@/components/T';
 
 interface Rule { id: string; client_name: string | null; partner_name: string | null; mode: string | null; origin_country: string | null; origin_key: string | null; destination_country: string | null; destination_key: string | null; margin_pct: number; note: string | null; active: boolean }
 const post = (path: string, body: unknown) => apiFetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -29,7 +30,7 @@ export function MarginRules({ t, rules, clients, partners, canManage }: { t: Rec
           <div className="grid-2" style={{ gap: 8 }}>
             <label className="field"><span>{t.mr_customer}</span><select className="input" name="rule-client" value={f.client_id} onChange={(e) => setF({ ...f, client_id: e.target.value })}><option value="">{t.mr_any}</option>{clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
             <label className="field"><span>{t.mr_line}</span><select className="input" name="rule-partner" value={f.partner_id} onChange={(e) => setF({ ...f, partner_id: e.target.value })}><option value="">{t.mr_any}</option>{partners.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
-            <label className="field"><span>{t.mr_mode}</span><select className="input" name="rule-mode" value={f.mode} onChange={(e) => setF({ ...f, mode: e.target.value })}><option value="">{t.mr_any}</option><option>FCL</option><option>LCL</option><option>AIR</option><option>FTL</option><option>LTL</option></select></label>
+            <label className="field"><span>{t.mr_mode}</span><select className="input" name="rule-mode" value={f.mode} onChange={(e) => setF({ ...f, mode: e.target.value })}><option value="">{t.mr_any}</option><option><T>FCL</T></option><option><T>LCL</T></option><option><T>AIR</T></option><option><T>FTL</T></option><option><T>LTL</T></option></select></label>
             <label className="field"><span>{t.mr_pct}</span><input className="input" name="rule-pct" inputMode="decimal" value={f.margin_pct} onChange={(e) => setF({ ...f, margin_pct: e.target.value })} /></label>
             <label className="field"><span>{t.mr_from}</span><input className="input" name="rule-from" value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} /></label>
             <label className="field"><span>{t.mr_to}</span><input className="input" name="rule-to" value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} /></label>

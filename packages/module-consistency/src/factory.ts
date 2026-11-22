@@ -5,7 +5,7 @@ import { dbEntitlements, internalLlmMode, type LlmProvider, type OcrProvider, ty
 import type { Deps, Job, JobQueue } from './deps.ts';
 import {
   CassetteLlmProvider, CassetteVisionReader, ClaudeLlmProvider, ClaudeVisionReader, ImageOcr, loadReferenceData, PdfTextLayerOcr,
-  RoutingOcr, primaryModel, objectStoreFromEnv, scannerFromEnv, type LlmMode, type OcrMode,
+  RoutingOcr, primaryModel, objectStoreFromEnv, scannerFromEnv, type OcrMode,
 } from '@marsa/platform';
 import { loadRules } from './reconcile/rules-loader.ts';
 import { processDocumentVersion } from './extract/run.ts';

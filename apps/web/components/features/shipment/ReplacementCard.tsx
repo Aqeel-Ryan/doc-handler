@@ -5,9 +5,11 @@ import { apiFetch, errorText } from '@/lib/client';
 import { DOC_LABEL } from '@/lib/format';
 import { withMsg } from '@/lib/flash';
 import type { ReplacementProposal } from '@/lib/types';
+import { T, useTr } from '@/components/T';
 
 /** "Does this replace…?": Replace / Keep both / Not related. One click; nothing is replaced until it is pressed. */
 export function ReplacementCard({ p, problem, shipmentId }: { p: ReplacementProposal; problem: string | null; shipmentId: string }) {
+  const tr = useTr();
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -27,13 +29,13 @@ export function ReplacementCard({ p, problem, shipmentId }: { p: ReplacementProp
     router.refresh();
   }
   return (
-    <div className="replace-card" role="group" aria-label="Replacement">
+    <div className="replace-card" role="group" aria-label={tr('Replacement')}>
       <p><b>{question}</b></p>
-      <p className="small muted">{p.incoming_filename} · replaces {p.target_filename}</p>
+      <p className="small muted">{p.incoming_filename} <T>· replaces</T> {p.target_filename}</p>
       <div className="replace-actions">
-        <button className="button primary" disabled={!!busy} onClick={() => answer('replace')}>{busy === 'replace' ? 'Replacing…' : 'Replace'}</button>
-        <button className="button" disabled={!!busy} onClick={() => answer('keep_both')}>Keep both</button>
-        <button className="button" disabled={!!busy} onClick={() => answer('not_related')}>Not related</button>
+        <button className="button primary" disabled={!!busy} onClick={() => answer('replace')}>{busy === 'replace' ? tr('Replacing…') : tr('Replace')}</button>
+        <button className="button" disabled={!!busy} onClick={() => answer('keep_both')}><T>Keep both</T></button>
+        <button className="button" disabled={!!busy} onClick={() => answer('not_related')}><T>Not related</T></button>
       </div>
       {err && <p className="form-error" role="alert">{err}</p>}
     </div>

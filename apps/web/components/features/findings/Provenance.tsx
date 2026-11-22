@@ -2,6 +2,7 @@
 import { apiFetch } from '@/lib/client';
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { DOC_LABEL } from '@/lib/format';
+import { T, useTr } from '@/components/T';
 
 /** "Why do you think this is valid?" — document, page, region, confidence, and what each verifier said. */
 interface Prov {
@@ -16,6 +17,7 @@ const Ctx = createContext<(fieldId: string) => void>(() => {});
 export const useProvenance = () => useContext(Ctx);
 
 export function ProvenanceProvider({ children }: { children: React.ReactNode }) {
+  const tr = useTr();
   const [id, setId] = useState<string | null>(null);
   const [data, setData] = useState<Prov | null>(null);
   const open = useCallback((fieldId: string) => setId(fieldId), []);
@@ -33,10 +35,10 @@ export function ProvenanceProvider({ children }: { children: React.ReactNode }) 
     <Ctx.Provider value={open}>
       {children}
       {id && (
-        <aside className="prov" role="dialog" aria-label="Provenance">
+        <aside className="prov" role="dialog" aria-label={tr('Provenance')}>
           <header>
             <b>{data?.field.label ?? '…'}</b>
-            <button className="btn small" onClick={() => setId(null)}>Close</button>
+            <button className="btn small" onClick={() => setId(null)}><T>Close</T></button>
           </header>
           {data && (
             <>
@@ -45,17 +47,17 @@ export function ProvenanceProvider({ children }: { children: React.ReactNode }) 
               </section>
               <section>
                 <dl>
-                  <dt>Document</dt><dd><a href={`/review/${data.field.document_id}?field=${data.field.id}`}>{DOC_LABEL[data.field.doc_type] ?? data.field.doc_type}</a> · v{data.field.version_no}</dd>
-                  <dt>File</dt><dd className="mono">{data.field.filename}</dd>
-                  <dt>Page</dt><dd>{data.field.page ?? '—'}</dd>
-                  <dt>Region</dt><dd className="mono">{data.field.bbox ? `${pct(data.field.bbox.x0)},${pct(data.field.bbox.y0)} → ${pct(data.field.bbox.x1)},${pct(data.field.bbox.y1)}` : '—'}</dd>
-                  <dt>Confidence</dt><dd>{data.field.confidence.toFixed(2)}{data.field.confidence_reasons?.length ? ` — ${data.field.confidence_reasons.join('; ')}` : ''}</dd>
-                  <dt>Source</dt><dd>{data.field.source === 'human' ? 'Confirmed by a person' : [data.field.model ?? 'model', data.field.prompt_version].filter(Boolean).join(' · ')}</dd>
+                  <dt><T>Document</T></dt><dd><a href={`/review/${data.field.document_id}?field=${data.field.id}`}>{DOC_LABEL[data.field.doc_type] ?? data.field.doc_type}</a> · v{data.field.version_no}</dd>
+                  <dt><T>File</T></dt><dd className="mono">{data.field.filename}</dd>
+                  <dt><T>Page</T></dt><dd>{data.field.page ?? '—'}</dd>
+                  <dt><T>Region</T></dt><dd className="mono">{data.field.bbox ? `${pct(data.field.bbox.x0)},${pct(data.field.bbox.y0)} → ${pct(data.field.bbox.x1)},${pct(data.field.bbox.y1)}` : '—'}</dd>
+                  <dt><T>Confidence</T></dt><dd>{data.field.confidence.toFixed(2)}{data.field.confidence_reasons?.length ? ` — ${data.field.confidence_reasons.join('; ')}` : ''}</dd>
+                  <dt><T>Source</T></dt><dd>{data.field.source === 'human' ? tr('Confirmed by a person') : [data.field.model ?? 'model', data.field.prompt_version].filter(Boolean).join(' · ')}</dd>
                 </dl>
               </section>
               <section>
-                <div className="small muted" style={{ marginBlockEnd: 6 }}>Verifiers</div>
-                {data.verifications.length === 0 && <div className="small muted">No verifier applies to this field.</div>}
+                <div className="small muted" style={{ marginBlockEnd: 6 }}><T>Verifiers</T></div>
+                {data.verifications.length === 0 && <div className="small muted"><T>No verifier applies to this field.</T></div>}
                 {data.verifications.map((v) => (
                   <div key={v.verifier_id} className="ev" style={{ marginBlockEnd: 4 }}>
                     <span className={`pill ${v.status === 'verified' ? 'ok' : v.status === 'failed' ? 'danger' : ''}`}>{v.status.replace('_', ' ')}</span>
@@ -66,9 +68,9 @@ export function ProvenanceProvider({ children }: { children: React.ReactNode }) 
               </section>
               {data.history.length > 1 && (
                 <section>
-                  <div className="small muted" style={{ marginBlockEnd: 6 }}>History</div>
+                  <div className="small muted" style={{ marginBlockEnd: 6 }}><T>History</T></div>
                   {data.history.map((h) => (
-                    <div key={h.id} className="small"><span className="mono">{h.value_raw}</span> · {h.source} · {h.confidence} {h.superseded_at ? '(superseded)' : '(current)'}</div>
+                    <div key={h.id} className="small"><span className="mono">{h.value_raw}</span> · {h.source} · {h.confidence} {h.superseded_at ? tr('(superseded)') : tr('(current)')}</div>
                   ))}
                 </section>
               )}

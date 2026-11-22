@@ -4,12 +4,14 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { apiFetch, errorText } from '@/lib/client';
 import { Card } from '@/components/ui';
+import { useTr } from '@/components/T';
 
 export interface PortEventRow { id: string; source: string; kind: string; occurred_at: string; container_no: string | null; bl_no: string | null; booking_no: string | null; cause: string | null; status: string; note: string | null; shipment_id: string | null; shipment_reference: string | null }
 const fill = (s: string, v: Record<string, string | number>) => s.replace(/\{(\w+)\}/g, (_, k) => String(v[k] ?? ''));
 const post = (path: string, body: unknown) => apiFetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 
 export function PortEvents({ t, tab, events, settings, canSettings, canWork }: { t: Record<string, string>; tab: 'proposed' | 'unmatched'; events: PortEventRow[]; settings: { adapter: string; settings: Record<string, string>; note: string }; canSettings: boolean; canWork: boolean }) {
+  const tr = useTr();
   const router = useRouter();
   const [err, setErr] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
@@ -37,7 +39,7 @@ export function PortEvents({ t, tab, events, settings, canSettings, canWork }: {
               <div>
                 <b dir="auto">{t[`tm_${e.kind}`] ?? e.kind} · {e.occurred_at.slice(0, 10)}</b>
                 <p dir="auto">{[e.container_no, e.bl_no && `B/L ${e.bl_no}`, e.booking_no && `${e.booking_no}`].filter(Boolean).join(' · ')} · {t.tr_src}: {e.source}{e.cause ? ` · ${e.cause}` : ''}{e.shipment_reference ? <> · {t.tr_shipment}: <Link href={`/tracking/shipments/${e.shipment_id}`}>{e.shipment_reference}</Link></> : ''}</p>
-                {tab === 'unmatched' && canWork && <div className="row" style={{ display: 'flex', gap: 8 }}><input className="input" name={`ship-${e.id}`} placeholder={`${t.tr_shipment} (id)`} value={ship[e.id] ?? ''} onChange={(ev) => setShip({ ...ship, [e.id]: ev.target.value })} /><button className="button" disabled={busy || !ship[e.id]} onClick={() => run(() => post(`/tracking/port-events/${e.id}/assign`, { shipment_id: ship[e.id] }))}>{t.tr_assign}</button></div>}
+                {tab === 'unmatched' && canWork && <div className="row" style={{ display: 'flex', gap: 8 }}><input className="input" name={`ship-${e.id}`} placeholder={tr('{tr_shipment} (id)', { tr_shipment: t.tr_shipment })} value={ship[e.id] ?? ''} onChange={(ev) => setShip({ ...ship, [e.id]: ev.target.value })} /><button className="button" disabled={busy || !ship[e.id]} onClick={() => run(() => post(`/tracking/port-events/${e.id}/assign`, { shipment_id: ship[e.id] }))}>{t.tr_assign}</button></div>}
               </div>
               {canWork && <span className="actions">
                 {tab === 'proposed' && <button className="button primary" data-testid="confirm-event" disabled={busy} onClick={() => run(() => post(`/tracking/port-events/${e.id}/confirm`, {}), (b) => setMsg(b.status === 'recorded' ? `${t.tr_recorded}${b.customer_draft ? ` ${t.tr_customer_draft}` : ''}` : b.status === 'duplicate' ? t.tr_duplicate : t.tr_conflict))}>{t.tr_confirm}</button>}

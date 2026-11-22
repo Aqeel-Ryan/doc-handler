@@ -1,5 +1,6 @@
 import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
+import noHardcodedUiText from './tools/dev/eslint-rules/no-hardcoded-ui-text.mjs';
 
 /**
  * Module boundaries (SPEC §2). A module may import kernel/db and the *published entry point* of
@@ -12,7 +13,7 @@ const deepImport = (mod) => ({
 });
 
 export default tseslint.config(
-  { ignores: ['**/node_modules/**', '**/.next/**', '**/dist/**', 'apps/web/next-env.d.ts'] },
+  { ignores: ['**/node_modules/**', '**/.next/**', '**/dist/**', 'apps/web/next-env.d.ts', 'tmp/**'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
@@ -39,6 +40,13 @@ export default tseslint.config(
   {
     files: ['**/*.cjs'],
     languageOptions: { sourceType: 'commonjs', globals: { module: 'readonly', __dirname: 'readonly' } },
+  },
+  {
+    // The web app's interface text is never a literal (brief section 8): see tools/dev/eslint-rules/no-hardcoded-ui-text.mjs. The operator console (the owner's own screens) stays English.
+    files: ['apps/web/**/*.tsx'],
+    ignores: ['apps/web/app/operator/**', 'apps/web/components/features/operator/**', 'apps/web/test/**'],
+    plugins: { marsa: { rules: { 'no-hardcoded-ui-text': noHardcodedUiText } } },
+    rules: { 'marsa/no-hardcoded-ui-text': 'error' },
   },
   {
     // Tests of a module may reach its own internals.

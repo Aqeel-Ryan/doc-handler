@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { apiFetch, errorText } from '@/lib/client';
 import { withMsg } from '@/lib/flash';
 import { Icon } from '@/components/ui';
+import { T } from '@/components/T';
 
 export function RestoreButton({ id, reference }: { id: string; reference: string }) {
   const router = useRouter();
@@ -18,7 +19,7 @@ export function RestoreButton({ id, reference }: { id: string; reference: string
         if (!r.ok) return setErr(await errorText(r));
         router.push(withMsg(`/shipments/${id}`, `${reference} restored.`));
         router.refresh();
-      }}><Icon name="undo" />Restore</button>
+      }}><Icon name="undo" /><T>Restore</T></button>
       {err && <p className="form-error" role="alert">{err}</p>}
     </>
   );

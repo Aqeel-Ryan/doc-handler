@@ -6,6 +6,7 @@ import { apiFetch, errorText } from '@/lib/client';
 import { fmtInZone } from '@/lib/format';
 import { ROLE_NAME } from '@/lib/roles';
 import { Icon } from '@/components/ui';
+import { T, useTr, TD } from '@/components/T';
 
 interface PeopleData {
   people: Array<{ user_id: string; display_name: string; email: string; role: string; source: string; added_by_name: string; added_at: string; evidence: { header?: string; date?: string } }>;
@@ -23,6 +24,7 @@ function how(p: PeopleData['people'][number]): string {
 
 /** People on this shipment. Owner, Manager and Documentation add or remove; a Sales manager on the shipment may add. */
 export function People({ shipmentId, compact = false }: { shipmentId: string; compact?: boolean }) {
+  const tr = useTr();
   const router = useRouter();
   const [data, setData] = useState<PeopleData | null>(null);
   const [pick, setPick] = useState('');
@@ -61,36 +63,36 @@ export function People({ shipmentId, compact = false }: { shipmentId: string; co
   const body = (
       <div className="card-pad" style={{ paddingBlock: 12 }}>
         {data.people.length === 0 ? (
-          <p className="secondary" style={{ margin: 0 }}>Nobody yet. Only people who see every shipment can see this one.</p>
+          <p className="secondary" style={{ margin: 0 }}><T>Nobody yet. Only people who see every shipment can see this one.</T></p>
         ) : (
           <ul className="people-list">
             {data.people.map((p) => (
               <li key={p.user_id}>
                 <span style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
                   <span className="avatar" aria-hidden>{p.display_name.slice(0, 1).toUpperCase()}</span>
-                  <span><b>{p.display_name}</b> <span className="small muted">{ROLE_NAME[p.role]}</span><br /><span className="small muted">{how(p)}</span></span>
+                  <span><b>{p.display_name}</b> <span className="small muted"><TD>{ROLE_NAME[p.role]}</TD></span><br /><span className="small muted">{how(p)}</span></span>
                 </span>
-                {data.can_remove && <button className="button" type="button" onClick={() => act(`/shipments/${shipmentId}/people/${p.user_id}/remove`)}>Remove</button>}
+                {data.can_remove && <button className="button" type="button" onClick={() => act(`/shipments/${shipmentId}/people/${p.user_id}/remove`)}><T>Remove</T></button>}
               </li>
             ))}
           </ul>
         )}
         {data.can_add && (
           <form className="form-stack" style={{ marginBlockStart: 14 }} onSubmit={(e) => { e.preventDefault(); if (chosen) act(`/shipments/${shipmentId}/people`, { user_id: chosen }); }}>
-            <label className="field"><span>Add someone from your team</span>
-              <input className="input" placeholder="Type a name or email" value={query} onChange={(e) => { setQuery(e.target.value); setPick(''); }} />
+            <label className="field"><span><T>Add someone from your team</T></span>
+              <input className="input" placeholder={tr('Type a name or email')} value={query} onChange={(e) => { setQuery(e.target.value); setPick(''); }} />
             </label>
             {q && (
               matches.length ? (
-                <select className="input" aria-label="Choose the person" value={chosen} onChange={(e) => setPick(e.target.value)} size={Math.min(5, matches.length + 1)}>
+                <select className="input" aria-label={tr('Choose the person')} value={chosen} onChange={(e) => setPick(e.target.value)} size={Math.min(5, matches.length + 1)}>
                   {matches.map((u) => <option key={u.id} value={u.id}>{u.display_name} · {u.email}</option>)}
                 </select>
               ) : (
-                <p className="secondary" style={{ margin: 0 }}>Nobody on the team matches.{' '}
-                  {data.can_invite ? <Link href="/team">Invite them first</Link> : 'Ask your Owner to invite them first.'}</p>
+                <p className="secondary" style={{ margin: 0 }}><T>Nobody on the team matches.</T>{' '}
+                  {data.can_invite ? <Link href="/team"><T>Invite them first</T></Link> : tr('Ask your Owner to invite them first.')}</p>
               )
             )}
-            <div><button className="button" type="submit" disabled={!chosen}><Icon name="plus" />Add to this shipment</button></div>
+            <div><button className="button" type="submit" disabled={!chosen}><Icon name="plus" /><T>Add to this shipment</T></button></div>
           </form>
         )}
         {err && <p className="form-error" role="alert">{err}</p>}
@@ -100,13 +102,13 @@ export function People({ shipmentId, compact = false }: { shipmentId: string; co
     const shown = data.people.slice(0, 3);
     return (
       <details className="people-pop" ref={pop}>
-        <summary aria-label={`People on this shipment: ${data.people.length}`} title="People on this shipment">
+        <summary aria-label={tr('People on this shipment: {length}', { length: data.people.length })} title={tr('People on this shipment')}>
           {shown.length === 0 ? <span className="avatar empty" aria-hidden><Icon name="plus" size={14} /></span>
             : shown.map((p) => <span key={p.user_id} className="avatar" aria-hidden>{p.display_name.slice(0, 1).toUpperCase()}</span>)}
           {data.people.length > 3 && <span className="avatar more" aria-hidden>+{data.people.length - 3}</span>}
         </summary>
         <div className="people-panel">
-          <div className="summary-head"><b>People on this shipment</b><span>Everyone here can see the whole shipment</span></div>
+          <div className="summary-head"><b><T>People on this shipment</T></b><span><T>Everyone here can see the whole shipment</T></span></div>
           {body}
         </div>
       </details>
@@ -114,7 +116,7 @@ export function People({ shipmentId, compact = false }: { shipmentId: string; co
   }
   return (
     <section className="summary" aria-labelledby="people-title" style={{ marginBlockEnd: 14 }}>
-      <div className="summary-head"><b id="people-title">People on this shipment</b><span>Everyone here can see the whole shipment</span></div>
+      <div className="summary-head"><b id="people-title"><T>People on this shipment</T></b><span><T>Everyone here can see the whole shipment</T></span></div>
       {body}
     </section>
   );

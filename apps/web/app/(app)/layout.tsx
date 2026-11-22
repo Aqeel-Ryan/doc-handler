@@ -2,6 +2,7 @@ import { Flash } from '@/components/layout/Flash';
 import { ZoneSync } from '@/components/layout/ZoneSync';
 import { Sidebar } from '@/components/layout/Sidebar';
 import { api, lang, me as getMe, t as getT } from '@/lib/api';
+import { T } from '@/components/T';
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const l = await lang();
@@ -18,7 +19,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   }
   return (
     <>
-      <a className="skip-link" href="#main">Skip to content</a>
+      <a className="skip-link" href="#main"><T>Skip to content</T></a>
       <div className="shell">
         <div className="side-col"><Sidebar me={me} counts={counts} lang={l} /></div>
         <main id="main">

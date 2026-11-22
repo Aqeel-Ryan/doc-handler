@@ -9,6 +9,7 @@ import { DOC_LABEL } from '@/lib/format';
 import { AddressChips } from './AddressChips';
 import { SendDialog } from './SendDialog';
 import { Icon } from '@/components/ui';
+import { T, useTr } from '@/components/T';
 
 export interface ComposeData {
   finding_id: string; shipment_id: string; reference: string; title: string; to: string[]; cc: string[]; bcc: string[]; to_name: string | null;
@@ -25,6 +26,7 @@ export interface ComposeData {
  * confirmation dialog. Nothing goes out until the person presses Send in that dialog.
  */
 export function Compose({ c, back, alsoFindingIds = [], embedded }: { c: ComposeData; back: string; alsoFindingIds?: string[]; embedded?: { onSent: (said: string) => void } }) {
+  const tr = useTr();
   const router = useRouter();
   const sendable = c.mailboxes.filter((m) => m.can_send);
   const [mailboxId, setMailboxId] = useState(c.mailbox_id && sendable.some((m) => m.id === c.mailbox_id) ? c.mailbox_id : sendable[0]?.id ?? '');
@@ -65,25 +67,25 @@ export function Compose({ c, back, alsoFindingIds = [], embedded }: { c: Compose
   return (
     <form className="form-stack" noValidate onSubmit={(e) => { e.preventDefault(); openSend(); }}>
       <div className="field">
-        <span className="field-label" id="from-label">From</span>
+        <span className="field-label" id="from-label"><T>From</T></span>
         {sendable.length > 1 ? (
           <select className="input" aria-labelledby="from-label" value={mailboxId} onChange={(e) => setMailboxId(e.target.value)}>
             {sendable.map((m) => <option key={m.id} value={m.id}>{m.address}</option>)}
           </select>
         ) : sendable[0] ? <div className="input static" aria-labelledby="from-label">{sendable[0].address}</div> : (
-          <p className="notice" style={{ margin: 0 }}>Connect a mailbox in Account to send from MARSA. <Link href="/account#mailbox">Go to Account</Link></p>
+          <p className="notice" style={{ margin: 0 }}><T>Connect a mailbox in Account to send from MARSA.</T> <Link href="/account#mailbox"><T>Go to Account</T></Link></p>
         )}
       </div>
-      <AddressChips label="To" value={to} onChange={setTo} required />
-      {c.to.length === 0 && to.length === 0 && <span className="hint-text">No email address on file for {c.to_name ?? 'this party'}. Type it in.</span>}
-      <AddressChips label="Cc" value={cc} onChange={setCc} />
-      <AddressChips label="Bcc" value={bcc} onChange={setBcc} />
-      <label className="field"><span>Subject</span><input className="input" value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={300} /></label>
-      <label className="field"><span>Message</span><textarea value={body} onChange={(e) => setBody(e.target.value)} rows={10} dir="auto" /></label>
+      <AddressChips label={tr('To')} value={to} onChange={setTo} required />
+      {c.to.length === 0 && to.length === 0 && <span className="hint-text"><T>No email address on file for</T> {c.to_name ?? tr('this party')}<T>. Type it in.</T></span>}
+      <AddressChips label={tr('Cc')} value={cc} onChange={setCc} />
+      <AddressChips label={tr('Bcc')} value={bcc} onChange={setBcc} />
+      <label className="field"><span><T>Subject</T></span><input className="input" value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={300} /></label>
+      <label className="field"><span><T>Message</T></span><textarea value={body} onChange={(e) => setBody(e.target.value)} rows={10} dir="auto" /></label>
 
       <fieldset className="field" style={{ border: 0, padding: 0, margin: 0 }}>
-        <legend className="field-label" style={{ marginBlockEnd: 6 }}>Attachments</legend>
-        {c.documents.length === 0 ? <p className="secondary" style={{ margin: 0 }}>This shipment has no documents yet.</p> : (
+        <legend className="field-label" style={{ marginBlockEnd: 6 }}><T>Attachments</T></legend>
+        {c.documents.length === 0 ? <p className="secondary" style={{ margin: 0 }}><T>This shipment has no documents yet.</T></p> : (
           <div className="attach-list">
             {c.documents.map((d) => (
               <label key={d.id} className="check-row">
@@ -93,17 +95,17 @@ export function Compose({ c, back, alsoFindingIds = [], embedded }: { c: Compose
             ))}
           </div>
         )}
-        <span className={`attach-meter ${over ? 'over' : ''}`} aria-live="polite">{picked.length ? `${picked.length} attached, ${fmtBytes(total)} of ${fmtBytes(c.max_attachment_bytes)}` : `Up to ${fmtBytes(c.max_attachment_bytes)} in total`}</span>
+        <span className={`attach-meter ${over ? 'over' : ''}`} aria-live="polite">{picked.length ? tr('{length} attached, {v1} of {v2}', { length: picked.length, v1: fmtBytes(total), v2: fmtBytes(c.max_attachment_bytes) }) : tr('Up to {v0} in total', { v0: fmtBytes(c.max_attachment_bytes) })}</span>
       </fieldset>
 
       {err && <p className="form-error" role="alert">{err}</p>}
       <div className="actions">
-        <button className="button primary" type="submit" disabled={busy || noMailbox || !c.can_send} title={noMailbox ? 'Connect a mailbox in Account to send from MARSA' : undefined}><Icon name="send" />Send</button>
-        <button className="button" type="button" disabled={busy} onClick={async () => { if (await save() && !embedded) router.push(withMsg(back, 'Draft saved.')); }}>Save</button>
-        {!embedded && <Link className="button" href={back}>Cancel</Link>}
-        {savedAt && <span className="small muted" role="status">Draft saved</span>}
+        <button className="button primary" type="submit" disabled={busy || noMailbox || !c.can_send} title={noMailbox ? tr('Connect a mailbox in Account to send from MARSA') : undefined}><Icon name="send" /><T>Send</T></button>
+        <button className="button" type="button" disabled={busy} onClick={async () => { if (await save() && !embedded) router.push(withMsg(back, 'Draft saved.')); }}><T>Save</T></button>
+        {!embedded && <Link className="button" href={back}><T>Cancel</T></Link>}
+        {savedAt && <span className="small muted" role="status"><T>Draft saved</T></span>}
       </div>
-      {noMailbox && <p className="small muted" style={{ margin: 0 }}>Connect a mailbox in Account to send from MARSA. Save and Copy still work.</p>}
+      {noMailbox && <p className="small muted" style={{ margin: 0 }}><T>Connect a mailbox in Account to send from MARSA. Save and Copy still work.</T></p>}
       {dialog && <SendDialog findingId={c.finding_id} alsoFindingIds={alsoFindingIds} shipmentId={c.shipment_id} form={payload()} backTo={back} onClose={() => setDialog(false)} onSent={embedded?.onSent} />}
     </form>
   );

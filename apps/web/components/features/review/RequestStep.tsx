@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { apiFetch, errorText } from '@/lib/client';
 import { ROLE_LABEL } from '@/lib/format';
 import { Compose, type ComposeData } from '../send/Compose';
+import { T, useTr } from '@/components/T';
 
 interface Draft {
   party_role: string; party_name: string | null; finding_ids: string[]; problems: Array<{ id: string; title: string; detail: string }>;
@@ -15,6 +16,7 @@ interface Draft {
  * Send, Edit and Copy are the ones already built: nothing goes out until Send is pressed in the confirmation dialog.
  */
 export function RequestStep({ documentId, shipmentId, onDone }: { documentId: string; shipmentId: string; onDone: (r: { sent: number; copied: number; waiting: number }) => void }) {
+  const tr = useTr();
   const [drafts, setDrafts] = useState<Draft[] | null>(null);
   const [result, setResult] = useState<Record<string, 'sent' | 'copied' | 'later'>>({});
   const [err, setErr] = useState<string | null>(null);
@@ -27,26 +29,27 @@ export function RequestStep({ documentId, shipmentId, onDone }: { documentId: st
   useEffect(() => { void load(); }, []);
 
   if (err) return <p className="form-error" role="alert">{err}</p>;
-  if (!drafts) return <p className="secondary" role="status">Preparing the request…</p>;
+  if (!drafts) return <p className="secondary" role="status"><T>Preparing the request…</T></p>;
   const done = drafts.length > 0 && drafts.every((d) => result[d.party_role]);
   const count = (k: string) => Object.values(result).filter((x) => x === k).length;
   return (
     <section className="job-panel" aria-labelledby="request-h">
-      <h2 id="request-h" className="panel-title">Send request{drafts.length > 1 ? `s · ${drafts.length} parties` : ''}</h2>
+      <h2 id="request-h" className="panel-title"><T>Send request</T>{drafts.length > 1 ? tr('s · {length} parties', { length: drafts.length }) : ''}</h2>
       {drafts.map((d) => (
         <PartyRequest key={d.party_role} d={d} shipmentId={shipmentId} state={result[d.party_role]} onResult={(k) => setResult((r) => ({ ...r, [d.party_role]: k }))} onContact={load} />
       ))}
       <div className="actions">
         <button className="btn primary" onClick={() => onDone({ sent: count('sent'), copied: count('copied'), waiting: drafts.length - Object.keys(result).length })}>
-          {done ? 'Continue' : 'Continue without sending'}
+          {done ? tr('Continue') : tr('Continue without sending')}
         </button>
       </div>
-      {!done && drafts.length > 0 && <p className="small muted">Whatever you do not send stays marked “ask for correction” and can be sent from the shipment page.</p>}
+      {!done && drafts.length > 0 && <p className="small muted"><T>Whatever you do not send stays marked “ask for correction” and can be sent from the shipment page.</T></p>}
     </section>
   );
 }
 
 function PartyRequest({ d, shipmentId, state, onResult, onContact }: { d: Draft; shipmentId: string; state?: string; onResult: (k: 'sent' | 'copied') => void; onContact: () => void }) {
+  const tr = useTr();
   const role = (ROLE_LABEL[d.party_role] ?? d.party_role).toLowerCase();
   const [c, setC] = useState<ComposeData | null>(null);
   const [email, setEmail] = useState('');
@@ -79,27 +82,27 @@ function PartyRequest({ d, shipmentId, state, onResult, onContact }: { d: Draft;
 
   return (
     <div className="panel party-request">
-      <h3 className="card-title">To the {role}{d.party_name ? ` · ${d.party_name}` : ''}</h3>
+      <h3 className="card-title"><T>To the</T> {role}{d.party_name ? ` · ${d.party_name}` : ''}</h3>
       <ul className="problem-list">{d.problems.map((p) => <li key={p.id}><b>{p.title}</b><br /><span className="small secondary">{p.detail}</span></li>)}</ul>
-      {state ? <p className="notice ok" role="status">{state === 'sent' ? 'Sent.' : 'Copied. It shows as waiting on the ' + role + '.'}</p> : !d.to ? (
+      {state ? <p className="notice ok" role="status">{state === 'sent' ? tr('Sent.') : 'Copied. It shows as waiting on the ' + role + '.'}</p> : !d.to ? (
         <div className="field-group">
-          <p className="secondary" style={{ margin: '0 0 6px' }}>Who should get this? MARSA does not know the {role} on this shipment yet.</p>
+          <p className="secondary" style={{ margin: '0 0 6px' }}><T>Who should get this? MARSA does not know the</T> {role} <T>on this shipment yet.</T></p>
           {d.suggestions.length > 0 && (
             <div className="choice-row">{d.suggestions.map((s) => <button key={s.email} type="button" className="button small" onClick={() => saveContact(s.email, s.name)}>{s.name ? `${s.name} · ` : ''}{s.email}</button>)}</div>
           )}
           <div className="inline" style={{ marginBlockStart: 8 }}>
-            <input className="input" type="text" placeholder="Name (optional)" aria-label={`${role} name`} value={name} onChange={(e) => setName(e.target.value)} />
-            <input className="input" type="email" placeholder="email@company.com" aria-label={`${role} email`} value={email} onChange={(e) => setEmail(e.target.value)} />
-            <button type="button" className="btn primary" disabled={!email.trim()} onClick={() => saveContact(email, name)}>Save to this shipment</button>
+            <input className="input" type="text" placeholder={tr('Name (optional)')} aria-label={tr('{role} name', { role })} value={name} onChange={(e) => setName(e.target.value)} />
+            <input className="input" type="email" placeholder={tr('email@company.com')} aria-label={tr('{role} email', { role })} value={email} onChange={(e) => setEmail(e.target.value)} />
+            <button type="button" className="btn primary" disabled={!email.trim()} onClick={() => saveContact(email, name)}><T>Save to this shipment</T></button>
           </div>
-          <div className="actions" style={{ marginBlockStart: 8 }}><button type="button" className="button" onClick={copy}>Copy the message instead</button></div>
+          <div className="actions" style={{ marginBlockStart: 8 }}><button type="button" className="button" onClick={copy}><T>Copy the message instead</T></button></div>
         </div>
       ) : c ? (
         <>
           <Compose c={c} back={`/shipments/${shipmentId}`} alsoFindingIds={d.finding_ids.slice(1)} embedded={{ onSent: () => onResult('sent') }} />
-          <div className="actions"><button type="button" className="button" onClick={copy}>Copy</button></div>
+          <div className="actions"><button type="button" className="button" onClick={copy}><T>Copy</T></button></div>
         </>
-      ) : <p className="secondary" role="status">Opening the message…</p>}
+      ) : <p className="secondary" role="status"><T>Opening the message…</T></p>}
       {err && <p className="form-error" role="alert">{err}</p>}
     </div>
   );

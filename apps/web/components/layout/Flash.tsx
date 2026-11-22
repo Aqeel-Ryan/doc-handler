@@ -2,9 +2,11 @@
 import { usePathname, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import { Icon } from '@/components/ui';
+import { T, useTr } from '@/components/T';
 
 /** The short confirmation after an action (?msg=…). Announced politely, gone after a few seconds. */
 function FlashInner() {
+  const tr = useTr();
   const params = useSearchParams();
   const path = usePathname();
   const incoming = params.get('msg');
@@ -21,7 +23,7 @@ function FlashInner() {
   }, [incoming, path]);
   return (
     <div className="flash-region" role="status" aria-live="polite">
-      {text && <p className="flash"><Icon name="check" size={18} />{text}<button className="button link" onClick={() => setText(null)} aria-label="Dismiss">Dismiss</button></p>}
+      {text && <p className="flash"><Icon name="check" size={18} />{text}<button className="button link" onClick={() => setText(null)} aria-label={tr('Dismiss')}><T>Dismiss</T></button></p>}
     </div>
   );
 }

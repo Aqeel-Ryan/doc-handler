@@ -1,3 +1,4 @@
+import { translate } from './tr';
 import 'server-only';
 import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
@@ -39,6 +40,12 @@ export async function me(): Promise<Me | null> {
 
 export async function lang(): Promise<Lang> {
   return (await cookies()).get('lang')?.value === 'ar' ? 'ar' : 'en';
+}
+
+/** For server components: `const tr = await getTr(); placeholder={tr('Search')}`. (Client components use `useTr()` from components/T.) */
+export async function getTr() {
+  const l = await lang();
+  return (text: string, vars?: Record<string, string | number | null | undefined>) => translate(text, l, vars);
 }
 
 export async function t() {
