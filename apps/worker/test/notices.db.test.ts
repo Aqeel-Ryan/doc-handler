@@ -23,7 +23,8 @@ const alert = (user: string, kind: string, data: Record<string, unknown> = {}, o
   `INSERT INTO user_alert (tenant_id, user_id, kind, data, shipment_id, job_id, created_at) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, COALESCE($6::timestamptz, now())) RETURNING id`, [user, kind, JSON.stringify(data), o.shipment ?? null, o.job ?? null, o.at ?? null])).rows[0].id as string);
 const link = (user: string, address = String(Math.floor(Math.random() * 1e9) + 1e9)) => tx((t) => t.query(`INSERT INTO person_channel (tenant_id, user_id, kind, address, verified_at, opted_in_at, created_by) VALUES (app_current_tenant(), $1, 'telegram', $2, now(), now(), 'test')`, [user, address]));
 const deliveries = (user?: string) => tx(async (t) => (await t.query(`SELECT user_id, channel, kind, status, subject, body, buttons, error, attempts FROM notice_delivery WHERE ($1::uuid IS NULL OR user_id = $1) ORDER BY created_at, channel, kind, body`, [user ?? null])).rows);
-const pref = (user: string, p: Parameters<typeof setPref>[3]) => tx((t) => setPref(t, 'user:test', user, p));
+// The language of notices is the user's own language (D-64), so the helper sets it there.
+const pref = (user: string, p: Parameters<typeof setPref>[3]) => tx(async (t) => { if (p.lang) await t.query(`UPDATE app_user SET language = $2 WHERE id = $1`, [user, p.lang]); return setPref(t, 'user:test', user, p); });
 
 beforeAll(async () => {
   await migrate(); await seedReferenceTables(); db = createPool();

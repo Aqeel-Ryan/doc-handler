@@ -11,7 +11,8 @@ import { computeLate, currentLate, proposeLate } from './late.ts';
 import { settleLateRequests } from './late-routing.ts';
 import { AUTOMATION, companyName, startSourcing } from './sourcing.ts';
 import { countryName, parseLooseDate } from './text.ts';
-import { langOf, templateFor } from '../phase8/config.ts';
+import { templateFor } from '../phase8/config.ts';
+import { composeDraft, customerLanguage, DraftLanguageMissing } from '../drafts/language.ts';
 import { alertDraft } from '../phase8/notices.ts';
 import { noticePreferenceFor } from '../bookings/clients.ts';
 
@@ -399,6 +400,58 @@ export function liveStatusLines(live: LiveStatus | null, today: Date): string[] 
   return out;
 }
 
+
+/** The same, for a customer who is written to in Arabic (D-64). */
+const FOR_CUSTOMER_AR: Record<string, string> = {
+  enquiry: 'استلمنا استفساركم ونحصل على الأسعار له.', sourcing: 'طلبنا الأسعار من شركائنا وننتظر ردودهم.',
+  compare: 'لدينا الأسعار ونعدّ عرض السعر لكم.', quote: 'نعدّ عرض السعر لكم.', awaiting: 'أُرسل إليكم عرض سعرنا وننتظر قراركم.',
+  booked: 'تم تأكيد حجزكم ويجري فتح ملف الشحنة.',
+  file_opened: 'نجمع مستندات الشحن ونفحصها.', documents: 'مستندات الشحن سليمة.',
+  awaiting_departure: 'المستندات سليمة وننتظر إبحار السفينة.', in_transit: 'بضاعتكم في الطريق.',
+  arrival_notice: 'السفينة على وشك الوصول وقد صدر إشعار الوصول.', delivery_order: 'صدر أمر التسليم.',
+  declaration_prep: 'نعدّ البيان الجمركي.', submitted: 'قُدّم البيان الجمركي.', inspection: 'تراجع الجمارك الشحنة.',
+  duty_paid: 'دُفعت الرسوم الجمركية.', released: 'أفرجت الجمارك عن البضاعة.',
+  planning: 'نرتّب الشاحنة للتسليم.', port_appointment: 'تم حجز موعد الميناء.', in_delivery: 'بضاعتكم في الطريق إليكم للتسليم.',
+  delivered: 'تم تسليم بضاعتكم.', empty_return: 'تم تسليم بضاعتكم وإعادة الحاوية.',
+  charges: 'سُلّمت بضاعتكم ونعدّ الفاتورة.', invoiced: 'صدرت الفاتورة.', payment_pending: 'صدرت الفاتورة وننتظر الدفع.', paid: 'سُدّدت الفاتورة وأُغلق الملف. شكراً لكم.',
+};
+const longDayAr = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('ar-QA-u-nu-latn', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+const SOURCE_WORDS_AR: Record<string, string> = { aisstream: 'تتبّع السفن المباشر', carrier_email: 'بريد الناقل', manual: 'تحديثنا اليدوي', documents: 'مستندات الشحن' };
+
+export function liveStatusLinesAr(live: LiveStatus | null, today: Date): string[] {
+  if (!live) return [];
+  const out = ['ما لدينا عن الرحلة:'];
+  const now = today.toISOString().slice(0, 10);
+  for (const l of live.legs) {
+    const ship = [l.vessel, l.voyage].filter(Boolean).join(' ');
+    const route = l.from && l.to ? `من ${l.from} إلى ${l.to}` : l.to ? `إلى ${l.to}` : '';
+    const parts: string[] = [];
+    if (l.departure) parts.push(`${l.departure <= now ? 'أبحرت' : 'تبحر'} ${longDayAr(l.departure)}${l.departureMoved ? ' (تغيّر عن الجدول الأول)' : ''}`);
+    if (l.arrival) parts.push(`${l.arrival <= now ? 'وصلت' : 'يُتوقع وصولها'} ${longDayAr(l.arrival)}${l.arrivalMoved ? ' (تغيّر عن الجدول الأول)' : ''}`);
+    const head = [ship, route].filter(Boolean).join('، ');
+    if (head || parts.length) out.push(`- ${[head, parts.join('؛ ')].filter(Boolean).join(': ')}`);
+  }
+  if (live.bl) out.push(`- بوليصة الشحن ${live.bl}`); else if (live.booking) out.push(`- الحجز ${live.booking}`);
+  if (out.length === 1) return [];
+  if (live.updatedAt) out.push(`(آخر تحديث ${longDayAr(live.updatedAt)}${live.source ? `، من ${SOURCE_WORDS_AR[live.source] ?? live.source}` : ''}. قد تتغير التواريخ.)`);
+  return out;
+}
+
+export function statusMessageAr(job: JobRow, company: string, live: LiveStatus | null = null, today = new Date()): { subject: string; body: string } {
+  const where = FOR_CUSTOMER_AR[job.stage] ?? 'قيد المتابعة';
+  return {
+    subject: `[${job.reference}] تحديث بشأن شحنتكم`,
+    body: [
+      `السيد/السيدة ${job.customer_name ?? 'الفاضل'}،`, '',
+      `شكراً لرسالتكم بشأن ${job.reference} (${place(job.origin_country, job.origin_port)} ← ${place(job.destination_country, job.destination_port)}).`, '',
+      `الوضع الآن: ${where}`, '',
+      ...(liveStatusLinesAr(live, today).length ? [...liveStatusLinesAr(live, today), ''] : []),
+      'سنكتب إليكم مرة أخرى عند الخطوة التالية. وإن احتجتم إلى شيء قبل ذلك فيكفي أن تردّوا على هذه الرسالة.', '',
+      'مع أطيب التحيات،', company,
+    ].join('\n'),
+  };
+}
+
 export function statusMessage(job: JobRow, company: string, live: LiveStatus | null = null, today = new Date()): { subject: string; body: string } {
   const where = FOR_CUSTOMER[job.stage] ?? (STAGES[job.current_department]?.find((s) => s.key === job.stage)?.label ?? 'being handled');
   return {
@@ -418,11 +471,13 @@ export function statusMessage(job: JobRow, company: string, live: LiveStatus | n
 export async function draftStatusReply(tx: Tx, job: JobRow): Promise<boolean> {
   const company = await companyName(tx);
   const live = await liveStatus(tx, job);
-  const standard = statusMessage(job, company, live);
-  const m = (await templateFor(tx, 'status_update', langOf(job.customer_name), { customer: job.customer_name ?? '', reference: job.reference, company, status: standard.body.split('Where it stands: ')[1]?.split('\n')[0] ?? '' })) ?? standard;
+  const lang = await customerLanguage(tx, job);
+  const custom = async (l: 'en' | 'ar', std: { subject: string; body: string }) => (await templateFor(tx, 'status_update', l, { customer: job.customer_name ?? '', reference: job.reference, company, status: std.body.split(l === 'en' ? 'Where it stands: ' : 'الوضع الآن: ')[1]?.split('\n')[0] ?? '' })) ?? std;
+  const en = await custom('en', statusMessage(job, company, live)), ar = await custom('ar', statusMessageAr(job, company, live));
+  const m = composeDraft('status update', lang, { en: () => en, ar: () => ar });
   const r = await tx.query(
-    `INSERT INTO job_message (tenant_id, job_id, kind, to_addrs, subject, body, created_by) VALUES (app_current_tenant(), $1, 'status_update', $2, $3, $4, $5) ON CONFLICT DO NOTHING RETURNING id`,
-    [job.id, job.customer_email ? [job.customer_email] : [], m.subject, m.body, AUTOMATION.label]);
+    `INSERT INTO job_message (tenant_id, job_id, kind, to_addrs, subject, body, created_by, language, spec) VALUES (app_current_tenant(), $1, 'status_update', $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING RETURNING id`,
+    [job.id, job.customer_email ? [job.customer_email] : [], m.subject, m.body, AUTOMATION.label, lang, JSON.stringify({ kind: 'status_update' })]);
   if (r.rowCount) await alertDraft(tx, { id: job.id, reference: job.reference, assignee_user_id: (job as { assignee_user_id?: string | null }).assignee_user_id ?? null }, { id: r.rows[0].id, kind: 'status_update' });
   return !!r.rowCount;
 }
@@ -437,6 +492,7 @@ export async function draftMilestoneNotice(tx: Tx, shipmentId: string, milestone
   if (!row) return false;
   const job = jobRow(row);
   const company = await companyName(tx);
+  const lang = await customerLanguage(tx, job);
   const line = `${milestone.label}${milestone.container ? ` (container ${milestone.container})` : ''} on ${milestone.at.toISOString().slice(0, 10)}.`;
   // How this customer wants notices: email (the default), WhatsApp, or both. Telegram is never a customer channel. A WhatsApp preference with no usable number falls back to email.
   const pref = await noticePreferenceFor(tx, job.customer_email);
@@ -444,13 +500,19 @@ export async function draftMilestoneNotice(tx: Tx, shipmentId: string, milestone
   const wantsEmail = !pref || pref.channel !== 'whatsapp' || !wantsWa;
   let made = 0;
   if (wantsEmail) {
-    const base = statusMessage(job, company, await liveStatus(tx, job), milestone.at);
-    const body = base.body.replace('Where it stands:', `Latest: ${line}\n\nWhere it stands:`);
+    const live = await liveStatus(tx, job);
+    const en = statusMessage(job, company, live, milestone.at), ar = statusMessageAr(job, company, live, milestone.at);
+    const base = composeDraft('status update', lang, {
+      en: () => ({ subject: en.subject, body: en.body.replace('Where it stands:', `Latest: ${line}\n\nWhere it stands:`) }),
+      ar: () => ({ subject: ar.subject, body: ar.body.replace('الوضع الآن:', `آخر مستجد: ${milestone.label} ${milestone.container ? `(الحاوية ${milestone.container}) ` : ''}بتاريخ ${milestone.at.toISOString().slice(0, 10)}.\n\nالوضع الآن:`) }),
+    });
     made += (await tx.query(
-      `INSERT INTO job_message (tenant_id, job_id, kind, to_addrs, subject, body, created_by, channel) VALUES (app_current_tenant(), $1, 'status_update', $2, $3, $4, $5, 'email') ON CONFLICT DO NOTHING`,
-      [job.id, [job.customer_email], base.subject, body, AUTOMATION.label])).rowCount ?? 0;
+      `INSERT INTO job_message (tenant_id, job_id, kind, to_addrs, subject, body, created_by, channel, language, spec) VALUES (app_current_tenant(), $1, 'status_update', $2, $3, $4, $5, 'email', $6, $7) ON CONFLICT DO NOTHING`,
+      [job.id, [job.customer_email], base.subject, base.body, AUTOMATION.label, lang, JSON.stringify({ kind: 'status_update' })])).rowCount ?? 0;
   }
   if (wantsWa) {
+    // The WhatsApp text is built from the English milestone name and has no Arabic template: it is not made in another language (D-64), never sent in English instead.
+    if (lang !== 'en') throw new DraftLanguageMissing('status update on WhatsApp', 'ar', lang);
     // Short, plain text: it goes out as written inside WhatsApp's 24-hour window, or as the approved template's one parameter outside it. A person approves it either way.
     const body = `${company}: ${job.reference ?? ''} — ${line}`.replace(/\s+/g, ' ').trim();
     made += (await tx.query(

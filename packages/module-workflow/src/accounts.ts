@@ -1,4 +1,5 @@
-import { langOf, templateFor } from './phase8/config.ts';
+import { templateFor } from './phase8/config.ts';
+import { composeDraft, customerLanguage } from './drafts/language.ts';
 import { alertDraft } from './phase8/notices.ts';
 import type { Tx } from '@marsa/db';
 import { audit } from '@marsa/kernel';
@@ -91,6 +92,19 @@ export function reminderMessage(job: JobRow, inv: Pick<InvoiceRow, 'invoice_no' 
       `Our invoice ${inv.invoice_no} for shipment ${job.reference} was due on ${inv.due_date ? fmtDay(inv.due_date) : 'its due date'} and ${money(outstanding, inv.currency)} is still outstanding (${daysOverdue} day${daysOverdue === 1 ? '' : 's'} overdue).`,
       round > 1 ? 'This is a reminder. Please arrange payment this week, or tell us when to expect it.' : 'Please arrange payment, or let us know if there is a question about the invoice.',
       ...(instructions ? ['', 'How to pay:', instructions] : []), '', 'If you have already paid, thank you, and please ignore this message.', '', 'Best regards,', company,
+    ].join('\n'),
+  };
+}
+
+/** The same reminder in Arabic (D-64). */
+export function reminderMessageAr(job: JobRow, inv: Pick<InvoiceRow, 'invoice_no' | 'currency' | 'due_date'>, outstanding: number, daysOverdue: number, company: string, instructions: string | null, round: number): { subject: string; body: string } {
+  return {
+    subject: `[${job.reference}] ${round > 1 ? 'تذكير: ' : ''}الفاتورة ${inv.invoice_no} متأخرة السداد`,
+    body: [
+      `السيد/السيدة ${job.customer_name ?? 'الفاضل'}،`, '',
+      `كان موعد استحقاق فاتورتنا ${inv.invoice_no} للشحنة ${job.reference} بتاريخ ${inv.due_date ? fmtDay(inv.due_date) : 'تاريخ استحقاقها'}، وما زال مبلغ ${money(outstanding, inv.currency)} مستحقاً (متأخرة ${daysOverdue} يوماً).`, '',
+      round > 1 ? 'هذا تذكير. نرجو ترتيب الدفع خلال هذا الأسبوع، أو إبلاغنا بموعد متوقع للدفع.' : 'نرجو ترتيب الدفع، أو إبلاغنا إن كان لديكم أي استفسار عن الفاتورة.',
+      ...(instructions ? ['', 'طريقة الدفع:', instructions] : []), '', 'وإن كنتم قد دفعتم فشكراً لكم، ونرجو تجاهل هذه الرسالة.', '', 'مع أطيب التحيات،', company,
     ].join('\n'),
   };
 }
@@ -252,10 +266,13 @@ export async function accountsTick(tx: Tx, jobId: string, now = new Date()): Pro
       else if (!open && due) {
         const instr = (await tx.query(`SELECT payment_instructions FROM company_setting`)).rows[0]?.payment_instructions ?? null;
         const company = await companyName(tx);
-        // The company's own wording, if an admin approved a template (Build with Alex); otherwise the standard text.
-        const m = (await templateFor(tx, 'payment_reminder', langOf(job.customer_name), { customer: job.customer_name ?? '', reference: job.reference, company, invoice_no: inv.invoice_no, amount: money(outstanding, inv.currency), due_date: inv.due_date ? fmtDay(inv.due_date) : '', days_overdue: String(days) }))
-          ?? reminderMessage(job, inv, outstanding, days, company, instr, sent.length + 1);
-        const r = await tx.query(`INSERT INTO job_message (tenant_id, job_id, kind, to_addrs, subject, body, created_by) VALUES (app_current_tenant(), $1, 'payment_reminder', $2, $3, $4, $5) ON CONFLICT DO NOTHING RETURNING id`, [jobId, job.customer_email ? [job.customer_email] : [], m.subject, m.body, A.label]);
+        // The company's own wording, if an admin approved a template (Build with Alex); otherwise the standard text, in the customer's language (D-64).
+        const lang = await customerLanguage(tx, job);
+        const vars = { customer: job.customer_name ?? '', reference: job.reference, company, invoice_no: inv.invoice_no, amount: money(outstanding, inv.currency), due_date: inv.due_date ? fmtDay(inv.due_date) : '', days_overdue: String(days) };
+        const en = (await templateFor(tx, 'payment_reminder', 'en', vars)) ?? reminderMessage(job, inv, outstanding, days, company, instr, sent.length + 1);
+        const ar = (await templateFor(tx, 'payment_reminder', 'ar', vars)) ?? reminderMessageAr(job, inv, outstanding, days, company, instr, sent.length + 1);
+        const m = composeDraft('payment reminder', lang, { en: () => en, ar: () => ar });
+        const r = await tx.query(`INSERT INTO job_message (tenant_id, job_id, kind, to_addrs, subject, body, created_by, language, spec) VALUES (app_current_tenant(), $1, 'payment_reminder', $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING RETURNING id`, [jobId, job.customer_email ? [job.customer_email] : [], m.subject, m.body, A.label, lang, JSON.stringify({ kind: 'payment_reminder', invoice_no: inv.invoice_no, outstanding, days, round: sent.length + 1 })]);
         if (r.rowCount) { await alertDraft(tx, { id: jobId, reference: job.reference, assignee_user_id: (job as { assignee_user_id?: string | null }).assignee_user_id ?? null }, { id: r.rows[0].id, kind: 'payment_reminder' }); await addEvent(tx, jobId, { department: 'accounts', kind: 'accounts.reminder_drafted', actor: A.label, summary: `A payment reminder to the customer is drafted (${days} days overdue). Review it and send it.` }); did.push('drafted a payment reminder'); }
       }
     }

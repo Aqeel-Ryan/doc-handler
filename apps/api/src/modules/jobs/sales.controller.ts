@@ -7,7 +7,7 @@ import { normaliseAddress } from '@marsa/mail';
 import type { Deps } from '@marsa/module-consistency';
 import {
   acceptCustomerQuote, applyAmendment, replyAttachment, rereadReply, draftFollowup, enterQuoteByHand, receivedReplies, cancelDraft, dismissAmendment, dutyEstimate, dutyNote, closeSourcing, draftCustomerQuote, editDraft, extendSourcing, importPartners, listPartners, parsePartnerCsv, PARTNER_TEMPLATE_CSV,
-  rates, rejectCustomerQuote, removeLane, salesSettings, salesView, selectQuote, startSourcing, updatePartner, WorkflowError,
+  rates, redraftInLanguage, rejectCustomerQuote, removeLane, salesSettings, salesView, selectQuote, startSourcing, updatePartner, WorkflowError,
 } from '@marsa/module-workflow';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { safeLookup } from './department.controller.ts';
@@ -253,6 +253,15 @@ export class SalesController {
     const actor = workflowActor(req);
     await this.run(req, (tx) => selectQuote(tx, actor, id, quoteId));
     return { ok: true };
+  }
+
+  /** Write ONE draft again in English, Arabic or both before it is approved (D-64). The text is replaced; a kind with no template in that language is refused and says which. */
+  @Need('job.work')
+  @Post('jobs/:id/messages/:messageId/language')
+  @HttpCode(200)
+  async draftLanguage(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Param('messageId', ParseUUIDPipe) messageId: string, @Body() body: { language?: unknown }) {
+    const actor = workflowActor(req);
+    return this.run(req, (tx) => redraftInLanguage(tx, actor, id, messageId, body?.language));
   }
 
   @Need('job.work')

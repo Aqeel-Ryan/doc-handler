@@ -119,7 +119,10 @@ function UserMenu({ me, lang }: { me: Me; lang: 'en' | 'ar' }) {
           <Link role="menuitem" href="/account" onClick={() => setOpen(false)}><T>Account</T></Link>
           <Link role="menuitem" href="/settings" onClick={() => setOpen(false)}><T>Settings</T></Link>
           <button role="menuitem" onClick={() => {
-            document.cookie = `lang=${lang === 'ar' ? 'en' : 'ar'}; path=/; max-age=31536000; samesite=lax`;
+            const next = lang === 'ar' ? 'en' : 'ar';
+            document.cookie = `lang=${next}; path=/; max-age=31536000; samesite=lax`;
+            // Saved on the person too, so the alerts, digests and notice emails written for them follow it (D-64); the screen does not wait for it.
+            void apiFetch('/me/language', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ language: next }) }).catch(() => undefined);
             setOpen(false);
             router.refresh();
           }}>{lang === 'ar' ? tr('English') : tr('العربية')}</button>

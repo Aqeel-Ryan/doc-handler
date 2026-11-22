@@ -18,9 +18,11 @@ const DEFAULT: Pref = { telegram: false, email: false, kinds: [], lang: 'en', di
 
 export async function getPref(tx: Tx, userId: string): Promise<Pref & { telegramLinked: boolean; emailVerified: boolean }> {
   const p = (await tx.query(`SELECT telegram, email, kinds, lang, digest, digest_hour FROM notice_pref WHERE user_id = $1`, [userId])).rows[0];
+  // The language is the person's own (app_user.language, set when they switch language in the app), not a second setting (D-64).
+  const userLang = ((await tx.query(`SELECT language FROM app_user WHERE id = $1`, [userId])).rows[0]?.language ?? 'en') as 'en' | 'ar';
   const tg = !!(await tx.query(`SELECT 1 FROM person_channel WHERE user_id = $1 AND kind = 'telegram' AND verified_at IS NOT NULL AND opted_in_at IS NOT NULL`, [userId])).rows[0];
   const em = !!(await tx.query(`SELECT 1 FROM app_user WHERE id = $1 AND email_verified_at IS NOT NULL`, [userId])).rows[0];
-  return { ...(p ? { telegram: p.telegram, email: p.email, kinds: p.kinds, lang: p.lang, digest: p.digest, digestHour: p.digest_hour } : DEFAULT), telegramLinked: tg, emailVerified: em };
+  return { ...(p ? { telegram: p.telegram, email: p.email, kinds: p.kinds, lang: userLang, digest: p.digest, digestHour: p.digest_hour } : { ...DEFAULT, lang: userLang }), telegramLinked: tg, emailVerified: em };
 }
 
 /** A person sets their own preferences. Telegram needs a linked chat and email a verified address, so nothing is switched on that could not be reached. */
@@ -89,7 +91,7 @@ export function noticeText(a: AlertRow, lang: Lang, base: string): { subject: st
 export async function queueNotices(tx: Tx, base: string): Promise<number> {
   let n = 0;
   const rows = (await tx.query(
-    `SELECT a.id, a.user_id, a.kind, a.data, a.shipment_id, a.job_id, p.telegram, p.email, p.lang
+    `SELECT a.id, a.user_id, a.kind, a.data, a.shipment_id, a.job_id, p.telegram, p.email, u.language AS lang
        FROM user_alert a JOIN notice_pref p ON p.user_id = a.user_id JOIN app_user u ON u.id = a.user_id AND u.status = 'active'
       WHERE a.read_at IS NULL AND a.created_at > now() - interval '2 days' AND a.created_at >= p.updated_at AND a.kind = ANY (p.kinds) AND (p.telegram OR p.email)
         AND NOT EXISTS (SELECT 1 FROM notice_delivery d WHERE d.user_id = a.user_id AND d.dedupe_key = 'alert:' || a.id::text)
@@ -119,7 +121,7 @@ const localParts = (now: Date, zone: string | null) => {
 /** The daily digest: for each person who asked for it, once a local day, from their chosen hour: their tasks, unread alerts, drafts waiting, and (Accounts, Owner, Manager) late invoices. Nothing to say, nothing sent. */
 export async function queueDigests(db: Db, tenantId: string, now: Date, base: string): Promise<number> {
   const people = await withTenant(db, tenantId, async (tx) => (await tx.query(
-    `SELECT p.user_id, p.telegram, p.email, p.lang, p.digest_hour, p.digest_last_on, u.timezone, u.role, u.department, u.shipment_scope
+    `SELECT p.user_id, p.telegram, p.email, u.language AS lang, p.digest_hour, p.digest_last_on, u.timezone, u.role, u.department, u.shipment_scope
        FROM notice_pref p JOIN app_user u ON u.id = p.user_id AND u.status = 'active' WHERE p.digest AND (p.telegram OR p.email)`)).rows);
   let n = 0;
   for (const p of people) {

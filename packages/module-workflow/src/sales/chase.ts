@@ -1,3 +1,4 @@
+import { composeDraft, customerLanguage } from '../drafts/language.ts';
 import type { Tx } from '@marsa/db';
 import { audit } from '@marsa/kernel';
 import { addEvent } from '../jobs.ts';
@@ -16,6 +17,22 @@ export const MAX_UNANSWERED_REMINDERS = 2;
 const H = 3_600_000;
 
 const KIND_WORDS: Record<string, string> = { rfq: 'our request for a price', customer_quote: 'our quotation', document_request: 'our request for documents', enquiry_clarification: 'our questions about your enquiry' };
+
+const KIND_WORDS_AR: Record<string, string> = { rfq: 'طلبنا للحصول على سعر', customer_quote: 'عرض سعرنا', document_request: 'طلبنا للمستندات', enquiry_clarification: 'أسئلتنا حول استفساركم' };
+
+/** The same reminder in Arabic (D-64). */
+export function chaseMessageAr(m: { kind: string; subject: string; sent_at: Date }, job: { reference: string; customer_name: string | null }, company: string, step: number): { subject: string; body: string } {
+  const sent = m.sent_at.toISOString().slice(0, 10);
+  return {
+    subject: `${/^(Re|رد):/i.test(m.subject) ? '' : 'رد: '}${m.subject}`,
+    body: [
+      `السيد/السيدة ${job.customer_name ?? 'الفاضل'}،`, '',
+      `كتبنا إليكم بتاريخ ${sent} بشأن ${KIND_WORDS_AR[m.kind] ?? 'رسالتنا'} المتعلق بـ ${job.reference}، ولم نتلقَّ رداً بعد.`, '',
+      step > 1 ? 'نكون ممتنين لردّ قصير حتى نواصل العمل.' : 'هل يمكنكم إفادتنا متى يناسبكم ذلك؟ وإن كنتم قد ردّدتم بالفعل فنرجو تجاهل هذه الرسالة.', '',
+      'مع أطيب التحيات،', company,
+    ].join('\n'),
+  };
+}
 
 export function chaseMessage(m: { kind: string; subject: string; sent_at: Date }, job: { reference: string; customer_name: string | null }, company: string, step: number): { subject: string; body: string } {
   const sent = m.sent_at.toISOString().slice(0, 10);
@@ -60,10 +77,12 @@ export async function chaseTick(tx: Tx, now: Date): Promise<string[]> {
     }
     if (now.getTime() < lastAt + CHASE_AFTER_HOURS * H) continue;
     const step = sentChases.length + 1;
-    const c = chaseMessage({ kind: m.kind, subject: m.subject, sent_at: new Date(m.sent_at) }, { reference: m.reference, customer_name: m.customer_name }, company, step);
+    const lang = await customerLanguage(tx, { customer_email: (m.to_addrs as string[])[0] ?? null, customer_name: m.customer_name });
+    const orig = { kind: m.kind, subject: m.subject, sent_at: new Date(m.sent_at) }, who = { reference: m.reference, customer_name: m.customer_name };
+    const c = composeDraft('chase', lang, { en: () => chaseMessage(orig, who, company, step), ar: () => chaseMessageAr(orig, who, company, step) });
     await tx.query(
-      `INSERT INTO job_message (tenant_id, job_id, kind, to_addrs, cc_addrs, subject, body, created_by, chase_of, chase_step) VALUES (app_current_tenant(), $1, 'chase', $2, $3, $4, $5, $6, $7, $8)`,
-      [m.job_id, m.to_addrs, m.cc_addrs, c.subject, c.body, AUTOMATION.label, m.id, step]);
+      `INSERT INTO job_message (tenant_id, job_id, kind, to_addrs, cc_addrs, subject, body, created_by, chase_of, chase_step, language, spec) VALUES (app_current_tenant(), $1, 'chase', $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+      [m.job_id, m.to_addrs, m.cc_addrs, c.subject, c.body, AUTOMATION.label, m.id, step, lang, JSON.stringify({ kind: 'chase', of: m.id, step })]);
     await addEvent(tx, m.job_id, { department: null, kind: 'chase.drafted', actor: AUTOMATION.label, summary: `No answer to ${KIND_WORDS[m.kind] ?? 'our message'} yet: reminder ${step} is drafted for you to review and send.` });
     out.push(`drafted reminder ${step} for ${m.reference}`);
   }

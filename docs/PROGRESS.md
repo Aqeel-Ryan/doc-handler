@@ -9,6 +9,10 @@ tags: [marsa/plan]
 
 > **Where I am (22 Nov 2026, end of the second session):** the last build round is done as far as it can be without you; **read the one big gap first.** **1 Arabic UI:** the mechanism and the enforcement are built (a lint rule, a parity test, an Arabic browser check on 56 screens) and every string in the web components has Arabic (1,622 + the older 817-string dictionary), **but all of it is AI-written and unreviewed, and text the SERVER composes is still English** (about 600 API and workflow messages, timeline events, emails, alerts, task titles): [[docs/records/ARABIC-UI]]. **2** the air settings screen (English and Arabic, browser-tested). **3** determinism: **temperature 0 cannot be sent: both current models answer 400 "temperature is deprecated"** (verified with one call each); one place now sets sampling parameters, and a CI guard fails a golden baseline that drops without a written entry in EVAL_REPORT.md. **4** audit anchoring to a create-only bucket (off until you create it; gcloud commands in END-CHECKLIST L, which I could not run). **5** `LLM_MODE=replay` is the default in `.env` and `.env.example`. **6** END-CHECKLIST "Start here" is in your order; the upgrade 0025 to 0095 was rehearsed on a throwaway copy of the doc-handler volume and works. **Next:** END-CHECKLIST "Start here", row 1.
 
+## Third round (22 Nov 2026): server-side Arabic (D-63, D-64)
+
+Verified: message codes for errors, timeline, tasks; draft language (client setting, per-draft rewrite, blocked when a template is missing); notices follow the user's language; ar-known-gaps down from 38 to 22 with reasons in [[docs/records/ARABIC-UI]]; `pnpm i18n:export` now includes catalogue templates and the Arabic written on the server (3371 rows). Not done: Arabic templates for quote, invoice and booking emails (those drafts stay English only; asking for Arabic is not offered for them).
+
 ## This session, second round (22 Nov 2026): Arabic, air settings, determinism, anchoring
 
 Tags: verified = run and passed here; estimated = computed; unverified = not run.

@@ -278,7 +278,7 @@ export function MessageList({ messages, canWork, open, setOpen, call, busy, canS
           </div>
           {dirty === m.id && open === m.id && <p className="small muted" style={{ margin: '8px 0 0' }}><T>You have changes that are not saved. Save them to send the edited version.</T></p>}
           {open === m.id && m.channel === 'whatsapp' && (<div style={{ marginBlockStart: 8 }}><pre className="small" dir="auto" data-testid="wa-body" style={{ whiteSpace: 'pre-wrap', fontFamily: 'inherit' }}>{m.body}</pre><p className="small muted"><T>Goes as written if the customer wrote to us in the last 24 hours; otherwise only as our approved message template. Nothing is sent until you press Send, and sending to customers by WhatsApp stays off until Meta business verification is done.</T></p></div>)}
-          {open === m.id && m.channel !== 'whatsapp' && (m.status === 'draft' || m.status === 'failed') && <DraftEditor m={m} onDone={() => { setDirty(null); setOpen(null); }} onDirty={(d) => setDirty(d ? m.id : null)} call={call} busy={busy} />}
+          {open === m.id && m.channel !== 'whatsapp' && (m.status === 'draft' || m.status === 'failed') && <DraftEditor key={`${m.id}:${m.language ?? ''}:${m.subject}`} m={m} onDone={() => { setDirty(null); setOpen(null); }} onDirty={(d) => setDirty(d ? m.id : null)} call={call} busy={busy} />}
           {open !== m.id && m.status === 'draft' && <pre className="small" dir="auto" style={{ whiteSpace: 'pre-wrap', margin: '8px 0 0', color: 'var(--ink-secondary)', fontFamily: 'inherit', maxBlockSize: 120, overflow: 'hidden' }}>{m.channel === 'whatsapp' ? m.body : m.subject}</pre>}
         </li>
       ))}
@@ -287,6 +287,7 @@ export function MessageList({ messages, canWork, open, setOpen, call, busy, canS
 }
 
 export function DraftEditor({ m, onDone, onDirty, call, busy }: { m: SalesMessage; onDone: () => void; onDirty?: (dirty: boolean) => void; call: (key: string, path: string, body?: unknown, method?: string) => Promise<unknown>; busy: string | null }) {
+  const tr = useTr();
   const [to, setTo] = useState(m.to_addrs.join(', '));
   const [subject, setSubject] = useState(m.subject);
   const [body, setBody] = useState(m.body);
@@ -294,6 +295,13 @@ export function DraftEditor({ m, onDone, onDirty, call, busy }: { m: SalesMessag
   useEffect(() => { onDirty?.(changed); return () => onDirty?.(false); }, [changed]);
   return (
     <div className="form-stack" style={{ marginBlockStart: 12, maxInlineSize: 'none' }}>
+      {m.spec?.kind && m.job_id && (
+        <label className="field"><span><T>Language of this draft</T></span>
+          <select className="input" name={`draft-language-${m.id}`} value={m.language ?? 'en'} disabled={!!busy || changed} onChange={async (e) => { await call(`lang-${m.id}`, `/jobs/${m.job_id}/messages/${m.id}/language`, { language: e.target.value }); }}>
+            <option value="en">{tr('English')}</option><option value="ar">{tr('Arabic')}</option><option value="both">{tr('English and Arabic')}</option>
+          </select>
+          <span className="hint-text"><T>Choosing a language writes the draft again: any edits you made to the text are replaced.</T></span></label>
+      )}
       <label className="field"><span><T>To</T></span><input className="input" value={to} onChange={(e) => setTo(e.target.value)} /></label>
       <label className="field"><span><T>Subject</T></span><input className="input" value={subject} onChange={(e) => setSubject(e.target.value)} /></label>
       <label className="field"><span><T>Message</T></span><textarea className="input" rows={14} value={body} onChange={(e) => setBody(e.target.value)} style={{ fontFamily: 'inherit' }} /></label>

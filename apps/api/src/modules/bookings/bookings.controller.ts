@@ -2,7 +2,7 @@ import { BadRequestException, Body, Controller, Get, HttpCode, Inject, NotFoundE
 import { FileInterceptor } from '@nestjs/platform-express';
 import { z } from 'zod';
 import { withoutViewer, withTenant } from '@marsa/db';
-import { ApprovalError, ApprovalGate, pgApprovalStore } from '@marsa/kernel';
+import { ApprovalError, ApprovalGate, pgApprovalStore, audit } from '@marsa/kernel';
 import { findMail, googleConfig, microsoftConfig } from '@marsa/mail';
 import type { Deps } from '@marsa/module-consistency';
 import { bookings, hashId, sanctions, inboundMailKey, type MailText } from '@marsa/module-workflow';
@@ -79,7 +79,7 @@ export class BookingsController {
   @Need('shipment.view')
   @Get('clients')
   clients(@Req() req: AuthedRequest, @Query('q') q?: string) {
-    return this.run(req, async (tx) => (await tx.query(`SELECT id, name, cr_no, tax_no, domains, notice_channel, notice_whatsapp FROM client WHERE merged_into IS NULL AND ($1::text IS NULL OR name ILIKE '%' || $1 || '%') ORDER BY name LIMIT 100`, [q?.slice(0, 100) ?? null])).rows);
+    return this.run(req, async (tx) => (await tx.query(`SELECT id, name, cr_no, tax_no, domains, notice_channel, notice_whatsapp, language FROM client WHERE merged_into IS NULL AND ($1::text IS NULL OR name ILIKE '%' || $1 || '%') ORDER BY name LIMIT 100`, [q?.slice(0, 100) ?? null])).rows);
   }
   /** How this customer wants shipment notices: email, WhatsApp or both (Telegram is never a customer channel). Drafts follow it; sending is still a person's approval. */
   @Need('client.manage')
@@ -95,6 +95,26 @@ export class BookingsController {
   async setNoticePref(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
     const b = parse(NoticePref, body, messagesOnly);
     try { return await this.run(req, (tx) => B.setNoticePreference(tx, this.actor(req).label, id, { channel: b.channel, whatsapp: b.whatsapp })); } catch (e) { return workflowHttpError(e); }
+  }
+  /** The language drafts to this customer are written in: English (the default), Arabic or both (D-64). */
+  @Need('client.manage')
+  @Get('clients/:id/language')
+  async clientLanguage(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    const r = (await this.run(req, (tx) => tx.query(`SELECT language FROM client WHERE id = $1`, [id]))).rows[0];
+    if (!r) throw new NotFoundException('Not found.');
+    return r;
+  }
+  @Need('client.manage')
+  @Post('clients/:id/language')
+  @HttpCode(200)
+  async setClientLanguage(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    const b = parse(z.object({ language: z.enum(['en', 'ar', 'both']) }).strict(), body, messagesOnly);
+    return this.run(req, async (tx) => {
+      const r = await tx.query(`UPDATE client SET language = $2 WHERE id = $1 RETURNING language`, [id, b.language]);
+      if (!r.rowCount) throw new NotFoundException('Not found.');
+      await audit(tx, { actor: this.actor(req).label, action: 'client.language_set', entity: 'client', entityId: id, data: { language: b.language } });
+      return r.rows[0];
+    });
   }
   @Need('client.manage')
   @Get('clients/duplicates')
