@@ -1,6 +1,9 @@
 {
  "/audit": [
-  "MARSA"
+  "MARSA",
+  "Values to confirm",
+  "document",
+  "shipment"
  ],
  "/billing": [
   "No plan is assigned to this company: usage is recorded, nothing is limited or billed."
@@ -15,6 +18,13 @@
   "Enquiry received",
   "Getting partner quotes",
   "Sales and customer service"
+ ],
+ "/review/done": [
+  "Consignee",
+  "Packages",
+  "Packing list",
+  "Review",
+  "To review"
  ],
  "/setup": [
   "Accounts",

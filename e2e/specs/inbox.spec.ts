@@ -310,14 +310,14 @@ test('a customer\'s notice channel: WhatsApp needs a valid number, and the choic
   await page.goto('/clients');
   await expectDirection(page, l);
   const row = page.getByTestId('client-row').filter({ hasText: `Notice Client ${l.toUpperCase()}` });
-  await row.locator('select').selectOption('whatsapp');
+  await row.locator('select[name^="notice-"]').selectOption('whatsapp');
   await row.getByTestId('save-notice').click();
   await expect(row.getByRole('alert')).toBeVisible(); // no number yet
   await row.locator('input[name^=number-]').fill('+974 5551 2345');
   await row.getByTestId('save-notice').click();
   await expect(row.getByTestId('notice-saved')).toBeVisible();
   await page.reload();
-  await expect(page.getByTestId('client-row').filter({ hasText: `Notice Client ${l.toUpperCase()}` }).locator('select')).toHaveValue('whatsapp');
+  await expect(page.getByTestId('client-row').filter({ hasText: `Notice Client ${l.toUpperCase()}` }).locator('select[name^="notice-"]')).toHaveValue('whatsapp');
   await page.screenshot({ path: `e2e/.results/notice-pref-${l}.png`, fullPage: true });
 });
 
