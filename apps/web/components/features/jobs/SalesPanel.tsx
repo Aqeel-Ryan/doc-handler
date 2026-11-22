@@ -22,7 +22,7 @@ const fmt = (n: number, c: string) => `${c} ${n.toLocaleString('en-US', { minimu
 
 /** What Sales does with a job: get partner quotes, compare, quote the customer, book. Everything that leaves is a draft until a person sends it. */
 import { PortConfirm, type UncertainPort } from '@/components/features/rates/PortConfirm';
-import { T, useTr } from '@/components/T';
+import { T, useTr, useTrD } from '@/components/T';
 import { uiText } from '@/lib/tr';
 /** The Sales panel is in English: the port question uses the English words. */
 const PT = { pt_title: 'Which port is this?', pt_note: 'MARSA does not guess a port. Choose one (or type its UN/LOCODE); it is saved as your company\'s name for it.', pt_choose: 'Choose a port', pt_confirm: 'Confirm' };
@@ -30,6 +30,7 @@ interface BuildResult { ports?: UncertainPort[]; created: number; notes: string[
 
 export function SalesPanel({ jobId, v, replies = [], zone = 'Asia/Qatar' }: { jobId: string; v: SalesViewData; replies?: ReceivedReply[]; zone?: string }) {
   const tr = useTr();
+  const trd = useTrD();
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -168,7 +169,7 @@ export function SalesPanel({ jobId, v, replies = [], zone = 'Asia/Qatar' }: { jo
               {v.quotes.map((q) => (
                 <tr key={q.id}>
                   <td><b>{q.partner_name}</b>{q.carrier && <div className="small muted">{q.carrier}</div>}{q.id === v.suggested_id && <div className="small" style={{ color: 'var(--ok-text)' }}><T>✓ Suggested</T></div>}</td>
-                  <td>{fmt(q.unit_amount, q.currency)} {q.unit_said ? tr('per {unit_said}', { unit_said: q.unit_said }) : tr(UNIT[q.unit]!)}</td>
+                  <td>{fmt(q.unit_amount, q.currency)} {q.unit_said ? tr('per {unit_said}', { unit_said: q.unit_said }) : trd(UNIT[q.unit]!)}</td>
                   <td>{q.converted != null ? ((q.incomplete ?? []).length ? <span>{fmt(q.converted, q.quote_currency)} <b style={{ color: 'var(--danger)' }}><T>so far: INCOMPLETE</T></b></span> : <b>{fmt(q.converted, q.quote_currency)}</b>) : (q.incomplete ?? []).length ? <b style={{ color: 'var(--danger)' }}><T>INCOMPLETE</T></b> : '—'}
                     {(q.compared_parts ?? []).length > 1 && <div className="small muted">{(q.compared_parts ?? []).map((p) => `${p.component} ${p.amount != null ? fmt(p.amount, q.quote_currency) : 'not quoted'}${p.source === 'our tariff' ? ' (our tariff)' : ''}`).join(' + ')}</div>}
                     {(q.incomplete ?? []).map((m) => <div key={m} className="small" style={{ color: 'var(--danger)' }}>{m}</div>)}

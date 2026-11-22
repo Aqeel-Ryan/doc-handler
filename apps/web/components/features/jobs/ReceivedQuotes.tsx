@@ -2,7 +2,7 @@
 import { useState, type ReactNode } from 'react';
 import { fmtInZone } from '@/lib/format';
 import { Card, StatusPill } from '@/components/ui';
-import { T, useTr } from '@/components/T';
+import { T, useTr, useTrD } from '@/components/T';
 import { uiText } from '@/lib/tr';
 
 export interface ReceivedReply {
@@ -55,6 +55,7 @@ export function ReceivedQuotes({ jobId, replies, canWork, canChoose, selectedId,
   title?: string; who?: string; selectPath?: (quoteId: string) => string;
 }) {
   const tr = useTr();
+  const trd = useTrD();
   const [reading, setReading] = useState<string | null>(null);
   const [replying, setReplying] = useState<string | null>(null);
   const [entering, setEntering] = useState<string | null>(null);
@@ -82,7 +83,7 @@ export function ReceivedQuotes({ jobId, replies, canWork, canChoose, selectedId,
             </p>
             {r.quote && (
               <dl className="facts">
-                <div><dt><T>Rate</T></dt><dd>{fmt(r.quote.unit_amount, r.quote.currency)} {r.quote.unit_said ? tr('per {unit_said}', { unit_said: r.quote.unit_said }) : tr(UNIT[r.quote.unit]!)}</dd></div>
+                <div><dt><T>Rate</T></dt><dd>{fmt(r.quote.unit_amount, r.quote.currency)} {r.quote.unit_said ? tr('per {unit_said}', { unit_said: r.quote.unit_said }) : trd(UNIT[r.quote.unit]!)}</dd></div>
                 <div><dt><T>For this job</T></dt><dd><b>{fmt(r.quote.total_amount, r.quote.currency)}</b></dd></div>
                 <div><dt><T>Carrier</T></dt><dd>{r.quote.carrier ?? '—'}</dd></div>
                 <div><dt><T>Sails</T></dt><dd>{r.quote.etd ?? '—'}</dd></div>
@@ -105,7 +106,7 @@ export function ReceivedQuotes({ jobId, replies, canWork, canChoose, selectedId,
                 <p className="small" style={{ margin: 0 }}><T>The partner gave more than one price. None was taken and nothing is suggested: read the email, then choose.</T></p>
                 <ul style={{ margin: '4px 0 0', paddingInlineStart: 20 }}>
                   {(r.options ?? []).map((o, i) => (
-                    <li key={i}><b>{fmt(o.unit_amount, o.currency)} {o.unit_said ? tr('per {unit_said}', { unit_said: o.unit_said }) : tr(UNIT[o.unit]!)}</b> <span className="small muted">{o.label}</span>{' '}
+                    <li key={i}><b>{fmt(o.unit_amount, o.currency)} {o.unit_said ? tr('per {unit_said}', { unit_said: o.unit_said }) : trd(UNIT[o.unit]!)}</b> <span className="small muted">{o.label}</span>{' '}
                       {canWork && <button className="button" disabled={!!busy} onClick={() => call(`opt-${r.id}-${i}`, `/jobs/${jobId}/replies/${r.id}/quote`, { currency: o.currency, unit_amount: o.unit_amount, unit: o.unit, unit_said: o.unit_said ?? null, notes: `Chosen from ${(r.options ?? []).length} options: ${o.label}`.slice(0, 400) })}><T>Use this option</T></button>}
                     </li>
                   ))}
