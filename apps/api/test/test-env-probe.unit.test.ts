@@ -6,9 +6,9 @@ describe('the test environment', () => {
   it('has no dev-only variable set (COOKIE_INSECURE_DEV and the others in packages/access/src/dev-env.ts)', () => {
     expect(devOnlyLeaks(process.env)).toEqual([]);
   });
-  it('is a test: NODE_ENV test, a *_test database, cassette model and OCR modes', () => {
+  it('is a test: NODE_ENV test, a *_test database, replay model mode and cassette OCR mode', () => {
     expect(process.env.NODE_ENV).toBe('test');
     expect(new URL(process.env.DATABASE_URL!).pathname).toMatch(/_test$/);
-    if (process.env.MARSA_RECORD !== '1') { expect(process.env.LLM_MODE).toBe('cassette'); expect(process.env.OCR_MODE).toBe('cassette'); }
+    if (process.env.MARSA_RECORD !== '1') { expect(process.env.LLM_MODE).toBe('replay'); expect(process.env.OCR_MODE).toBe('cassette'); }
   });
 });
