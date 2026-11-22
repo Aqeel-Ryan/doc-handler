@@ -212,7 +212,7 @@ describe('append-only at the database role level', () => {
 
 describe('the daily check and the operator alert', () => {
   // platform_audit is append-only and shared, so each run uses days nobody used before (a random stretch of three consecutive days far ahead).
-  const BASE = Date.UTC(2040, 0, 1) + Math.floor(Math.random() * 20000) * 86_400_000;
+  const BASE = Date.UTC(2100, 0, 1) + Math.floor(Math.random() * 1_000_000) * 86_400_000 % (400 * 365 * 86_400_000);
   const day = (n: number) => new Date(BASE + (n - 1) * 86_400_000 + 6 * 3_600_000);
   const iso = (n: number) => day(n).toISOString().slice(0, 10);
   const broken = (t: string): ChainReport => ({ tenantId: t, links: 5, checkedFromSeq: 1, headSeq: 5, headHash: 'ab'.repeat(32), ok: false, breaks: [{ kind: 'entry_changed', seq: 3, entryId: 77, detail: 'x' }] });
@@ -224,7 +224,7 @@ describe('the daily check and the operator alert', () => {
     const lines = await runAuditVerification(db, day(1), { verify: async () => [clean(t)], deliver: async (m) => { sent.push(m.subject); return [{ channel: 'email', status: 'sent' }]; } });
     expect(lines).toEqual([]);
     expect(sent).toEqual([]);
-    const run = await withoutTenant(db, async (tx) => (await tx.query(`SELECT data FROM platform_audit WHERE action = 'audit_chain.run' AND data->>'day' = $1`, [iso(1)])).rows);
+    const run = await withoutTenant(db, async (tx) => (await tx.query(`SELECT data FROM platform_audit WHERE action = 'audit_chain.run' AND data->>'day' = $1 AND data->'heads' ? $2`, [iso(1), t])).rows);
     expect(run).toHaveLength(1);
     expect(run[0]!.data.heads[t]).toEqual({ seq: 5, hash: 'cd'.repeat(32) });
     // the same day again does not run again
