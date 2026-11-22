@@ -16,7 +16,7 @@ const dbUrl = (user: string) => `postgres://${user}:${user}@localhost:${process.
 export const E2E_ENV: Record<string, string> = {
   DATABASE_OWNER_URL: dbUrl('marsa_owner'), DATABASE_URL: dbUrl('marsa_app'),
   REDIS_URL: `redis://localhost:${process.env.REDIS_PORT ?? 6379}/5`,
-  LLM_MODE: 'cassette', OCR_MODE: 'cassette', OCR_ENGINE: 'none', MALWARE_SCANNER: 'noop',
+  LLM_MODE: 'replay', OCR_MODE: 'cassette', OCR_ENGINE: 'none', MALWARE_SCANNER: 'noop',
   PORT: String(ports.api), WEB_PORT: String(ports.web), HOST: '127.0.0.1',
   API_URL: `http://127.0.0.1:${ports.api}`, WEB_ORIGIN: `http://127.0.0.1:${ports.web}`, TRUSTED_ORIGINS: `http://127.0.0.1:${ports.web}`,
   S3_ENDPOINT: process.env.S3_ENDPOINT ?? 'http://localhost:4566', S3_REGION: 'me-central-1', S3_BUCKET: process.env.S3_BUCKET ?? 'marsa-documents',

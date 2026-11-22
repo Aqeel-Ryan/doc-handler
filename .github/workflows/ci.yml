@@ -24,12 +24,16 @@ jobs:
       PGPASSWORD: postgres
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }   # the baseline guard compares with the base commit
       - uses: pnpm/action-setup@v4
         with: { version: 9.15.0 }
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: pnpm }
       - run: pnpm install --frozen-lockfile
 
+      - name: Golden baselines only move down with a written entry in docs/EVAL_REPORT.md
+        env: { BASELINE_BASE: '${{ github.event.pull_request.base.sha || github.event.before }}' }
+        run: node tools/dev/baseline-guard.mjs
       - name: Module boundaries (SPEC §2)
         run: node tools/dev/check-boundaries.mjs
       - name: Lint

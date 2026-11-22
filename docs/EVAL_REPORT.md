@@ -98,3 +98,9 @@ Missed by Haiku alone and found when routed:
 
 Models that answered: haiku-only: claude-haiku-5-5; sonnet-only: claude-sonnet-5-5; routed: claude-haiku-5-5, claude-sonnet-5-5.
 <!-- routing-eval:end -->
+
+## Baseline changes (written by hand)
+
+A golden baseline may only move down with an entry here that says why; `node tools/dev/baseline-guard.mjs` (CI) compares every `fixtures/**/*baseline*.json` with the base commit and fails on a drop that has no entry added since. One line per change, in this form: `- Baseline change <date> \`<file>\` <each dropped score path> <from> -> <to>. Why: <reason>`.
+
+- Baseline change 2026-11-21 `fixtures/golden/routing.baseline.json` hits.routed.supplier-invoice-scan 146 -> 145. Why: sharp 0.35 changed the PNG bytes of every scan, so the OCR and model cassettes were re-recorded (commit 78d77dd); one routed supplier-invoice field read differently on the new recording (model noise, not a code change; the parity gate did not move). Recorded in RECORDING-USAGE.

@@ -1,3 +1,4 @@
+import { samplingParams } from './sampling.ts';
 import Anthropic from '@anthropic-ai/sdk';
 import { anthropicClient } from './vertex.ts';
 import {
@@ -53,6 +54,7 @@ export class ClaudeVisionReader implements VisionReader {
 
     const res = await this.client.messages.create({
       model: this.opts.model,
+      ...samplingParams(this.opts.model),
       max_tokens: 4096,
       system: SYSTEM,
       output_config: { effort: 'low', format: { type: 'json_schema', schema } },

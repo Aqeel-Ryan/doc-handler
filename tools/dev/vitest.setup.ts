@@ -31,7 +31,7 @@ process.env.SIGNIN_LIMIT_PER_10_MIN = '100000';
 process.env.MFA_KEY = Buffer.alloc(32, 7).toString('base64');
 
 if (process.env.MARSA_RECORD !== '1') {
-  process.env.LLM_MODE = 'cassette';
+  process.env.LLM_MODE = 'replay';
   process.env.OCR_MODE = 'cassette';
   process.env.ANTHROPIC_API_KEY = '';
   delete process.env.GOOGLE_CLIENT_ID;

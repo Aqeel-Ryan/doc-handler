@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createPool, withTenant, type Db } from '@marsa/db';
-import { dbEntitlements, type LlmProvider, type OcrProvider, type ReferenceData, type VisionReader } from '@marsa/kernel';
+import { dbEntitlements, internalLlmMode, type LlmProvider, type OcrProvider, type ReferenceData, type VisionReader } from '@marsa/kernel';
 import type { Deps, Job, JobQueue } from './deps.ts';
 import {
   CassetteLlmProvider, CassetteVisionReader, ClaudeLlmProvider, ClaudeVisionReader, ImageOcr, loadReferenceData, PdfTextLayerOcr,
@@ -37,14 +37,14 @@ export function llmModels() {
 }
 
 export function llmFromEnv(): LlmProvider {
-  const mode = (process.env.LLM_MODE ?? 'cassette') as LlmMode;
+  const mode = internalLlmMode();
   const m = llmModels();
   const inner = mode === 'cassette' ? null : new ClaudeLlmProvider({ extractModel: m.extract, classifyModel: m.classify });
   return new CassetteLlmProvider(inner, CASSETTE_DIR, mode, { extract: m.extract, classify: m.classify });
 }
 
 export function visionFromEnv(): VisionReader {
-  const mode = (process.env.LLM_MODE ?? 'cassette') as LlmMode;
+  const mode = internalLlmMode();
   const m = llmModels();
   const inner = mode === 'cassette' ? null : new ClaudeVisionReader({ model: m.vision });
   return new CassetteVisionReader(inner, CASSETTE_DIR, mode, m.vision);

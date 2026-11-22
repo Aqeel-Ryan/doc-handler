@@ -46,6 +46,7 @@
     "report:auto-answers": "pnpm --filter @marsa/worker exec tsx scripts/report-auto-answers.ts",
     "eval:unseen": "pnpm --filter @marsa/worker exec tsx test/eval-unseen.ts",
     "reprocess:unseen-mail": "pnpm --filter @marsa/worker exec tsx scripts/reprocess-unseen-mail.ts",
+    "baselines:check": "node tools/dev/baseline-guard.mjs",
     "audit:verify": "pnpm --filter @marsa/worker exec tsx scripts/verify-audit-chain.ts",
     "keys:status": "pnpm --filter @marsa/worker exec tsx scripts/reencrypt-keys.ts --status",
     "keys:reencrypt": "pnpm --filter @marsa/worker exec tsx scripts/reencrypt-keys.ts",

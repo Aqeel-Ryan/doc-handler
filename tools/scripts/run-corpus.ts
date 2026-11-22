@@ -6,6 +6,7 @@
 //     PDFs and images (png/jpg/tif). --fresh-tenant processes into a new throwaway tenant, so files
 //     already uploaded elsewhere are not de-duplicated and nothing comes from the extraction cache
 //     (use it for timing runs). Prints seconds per pipeline stage per document.
+import { internalLlmMode } from '@marsa/kernel';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createPool, withTenant } from '@marsa/db';
@@ -20,7 +21,7 @@ setUsageSink(fileSink);   // a model call needs a usage record: these runs write
 // D-08 / D-33: only synthetic documents may reach a model. Outside cassette mode, refuse any directory
 // that is not under a synthetic corpus (Argus and qa hold a real bill of lading; test-corpus holds real documents).
 const MODEL_ALLOWED = ['fixtures/corpora/synthetic', 'test-corpus-synthetic', 'test-corpus-parity', 'fixtures/synthetic-v2'].map((d) => path.resolve(d) + path.sep);
-const llmMode = process.env.LLM_MODE ?? 'cassette';
+const llmMode = internalLlmMode();
 {
   const target = path.resolve(process.argv.slice(2).find((a) => !a.startsWith('--')) ?? 'fixtures/corpora/argus/documents') + path.sep;
   if (llmMode !== 'cassette' && !MODEL_ALLOWED.some((d) => target.startsWith(d))) {

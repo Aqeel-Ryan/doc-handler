@@ -1,3 +1,5 @@
+import { samplingParams } from './sampling.ts';
+import { internalLlmMode } from '@marsa/kernel';
 import { tracked } from './usage.ts';
 import { runBatch } from './batch.ts';
 import Anthropic from '@anthropic-ai/sdk';
@@ -51,6 +53,7 @@ export class ClaudeJsonReader implements JsonReaderPort {
     try {
       const res = await tracked(task.name, () => this.client.beta.messages.create({
         model: this.opts.model,
+        ...samplingParams(this.opts.model),
         max_tokens: task.maxTokens ?? 1500,
         system: task.instructions,
         messages: [{ role: 'user', content: task.text }],
@@ -74,7 +77,7 @@ export class ClaudeJsonReader implements JsonReaderPort {
 
 /** A live reader only when LLM_MODE=live (or record) and a key exists. Otherwise null: the rules read everything. */
 export function jsonReaderFromEnv(env: NodeJS.ProcessEnv = process.env): JsonReaderPort | null {
-  const mode = env.LLM_MODE ?? 'cassette';
+  const mode = internalLlmMode(env);
   if (mode === 'cassette' || !hasCredentials(env)) return null;
   return new ClaudeJsonReader({ model: env.LLM_SALES_MODEL ?? primaryModel('classify', env) });
 }
@@ -84,7 +87,7 @@ export function jsonReaderFromEnv(env: NodeJS.ProcessEnv = process.env): JsonRea
  * rules checking what it returns (quote-model.ts). Off in the same cases as jsonReaderFromEnv.
  */
 export function quoteReaderFromEnv(env: NodeJS.ProcessEnv = process.env): JsonReaderPort | null {
-  const mode = env.LLM_MODE ?? 'cassette';
+  const mode = internalLlmMode(env);
   if (mode === 'cassette' || !hasCredentials(env)) return null;
   return new ClaudeJsonReader({ model: primaryModel('partner-quote', env) });
 }

@@ -1,3 +1,4 @@
+import { internalLlmMode } from '@marsa/kernel';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -88,7 +89,7 @@ export const SORTER_CASSETTE_DIR = path.resolve(path.dirname(new URL(import.meta
  * Model: LLM_SORT_MODEL, else LLM_CLASSIFY_MODEL, else Haiku.
  */
 export function sorterReaderFromEnv(env: NodeJS.ProcessEnv = process.env, dir = SORTER_CASSETTE_DIR): CassetteJsonReader | JsonReaderPort | null {
-  const mode = (env.LLM_MODE ?? 'cassette') as string;
+  const mode = internalLlmMode(env);
   const model = primaryModel('mail-sort', env);
   if (mode === 'cassette') return new CassetteJsonReader(null, dir, 'cassette', model);
   if (!hasCredentials(env)) return null;
@@ -100,7 +101,7 @@ export const ALEX_CASSETTE_DIR = path.resolve(path.dirname(new URL(import.meta.u
 
 /** The reader Alex uses to pick one of its fixed tools. Same modes as the sorter's; model: LLM_ALEX_MODEL, else LLM_CLASSIFY_MODEL, else Haiku. Without a recording or a key it gives null and the rules choose. */
 export function alexReaderFromEnv(env: NodeJS.ProcessEnv = process.env, dir = ALEX_CASSETTE_DIR): CassetteJsonReader | JsonReaderPort | null {
-  const mode = (env.LLM_MODE ?? 'cassette') as string;
+  const mode = internalLlmMode(env);
   const model = primaryModel('alex-tool-choice', env);
   if (mode === 'cassette') return new CassetteJsonReader(null, dir, 'cassette', model);
   if (!hasCredentials(env)) return null;
@@ -112,7 +113,7 @@ export const STATUS_CASSETTE_DIR = path.resolve(path.dirname(new URL(import.meta
 
 /** The reader for carrier status mails (the model step after the rules). Same modes as the sorter's; model: LLM_STATUS_MODEL, else LLM_CLASSIFY_MODEL, else Haiku. */
 export function statusReaderFromEnv(env: NodeJS.ProcessEnv = process.env, dir = STATUS_CASSETTE_DIR): CassetteJsonReader | JsonReaderPort | null {
-  const mode = (env.LLM_MODE ?? 'cassette') as string;
+  const mode = internalLlmMode(env);
   const model = primaryModel('status-mail', env);
   if (mode === 'cassette') return new CassetteJsonReader(null, dir, 'cassette', model);
   if (!hasCredentials(env)) return null;
@@ -124,7 +125,7 @@ export const AIR_ROAD_CASSETTE_DIR = path.resolve(path.dirname(new URL(import.me
 
 /** The enquiry reader's recordings for the air and road set (fixtures/air-road/set.json). Same modes as the others; model: LLM_SALES_MODEL, else the classify route's. */
 export function airRoadReaderFromEnv(env: NodeJS.ProcessEnv = process.env, dir = AIR_ROAD_CASSETTE_DIR): CassetteJsonReader | JsonReaderPort | null {
-  const mode = (env.LLM_MODE ?? 'cassette') as string;
+  const mode = internalLlmMode(env);
   const model = env.LLM_SALES_MODEL ?? primaryModel('classify', env);
   if (mode === 'cassette') return new CassetteJsonReader(null, dir, 'cassette', model);
   if (!hasCredentials(env)) return null;

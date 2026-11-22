@@ -1,3 +1,4 @@
+import { samplingParams } from './sampling.ts';
 import Anthropic from '@anthropic-ai/sdk';
 import { anthropicClient } from './vertex.ts';
 import { hasUsageSink, recordUsage, UsageSinkMissing } from './usage.ts';
@@ -26,7 +27,7 @@ export async function runBatch(items: BatchItem[], opts: BatchOptions = {}): Pro
     requests: items.map((i) => ({
       custom_id: i.id,
       params: {
-        model: i.model, max_tokens: i.maxTokens ?? 1500, system: i.system, messages: [{ role: 'user' as const, content: i.user }],
+        model: i.model, ...samplingParams(i.model), max_tokens: i.maxTokens ?? 1500, system: i.system, messages: [{ role: 'user' as const, content: i.user }],
         ...(i.schema ? { output_config: { effort: 'low' as const, format: { type: 'json_schema' as const, schema: i.schema } } } : {}),
       },
     })),
