@@ -18,7 +18,7 @@ import type { ReceivedReply } from '@/components/features/jobs/ReceivedQuotes';
 import { EnquiryMail } from '@/components/features/jobs/EnquiryMail';
 import { SalesPanel } from '@/components/features/jobs/SalesPanel';
 import { Card, Details, StatusPill } from '@/components/ui';
-import { T } from '@/components/T';
+import { T, TD } from '@/components/T';
 
 const place = (country: string | null, port: string | null) => [port, country].filter(Boolean).join(', ') || '—';
 
@@ -51,7 +51,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
     <>
       <div className="page-head">
         <h1>{job.reference}</h1>
-        <StatusPill tone={job.access === 'view' ? 'neutral' : 'need'}>{dept(job.current_department)} · {job.stage_label}</StatusPill>
+        <StatusPill tone={job.access === 'view' ? 'neutral' : 'need'}><TD>{dept(job.current_department)}</TD> · <TD>{job.stage_label}</TD></StatusPill>
         {job.shipment_id && worksShipmentFiles(me) && <Link className="button" style={{ marginInlineStart: 'auto' }} href={`/shipments/${job.shipment_id}`}><T>Open the shipment file</T></Link>}
       </div>
       {job.details?.paused && job.status === 'open' && <PausedBanner jobId={job.id} paused={job.details.paused} canWork={job.access === 'work'} />}
@@ -92,7 +92,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
         <div className="stack">
           <Card className="card-pad">
             <h2 className="card-title" style={{ marginBlockEnd: 4 }}>{info.label}</h2>
-            <p className="secondary" style={{ margin: '0 0 14px' }}>{info.stages.find((s) => s.key === job.stage)?.hint}</p>
+            <p className="secondary" style={{ margin: '0 0 14px' }}><TD>{info.stages.find((s) => s.key === job.stage)?.hint ?? ''}</TD></p>
             <JobStepper info={info} stage={job.stage} />
           </Card>
           <Card className="card-pad"><JobActions job={job} catalogue={catalogue} /></Card>

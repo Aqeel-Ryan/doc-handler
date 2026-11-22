@@ -2,7 +2,7 @@ import { BadRequestException, Body, Controller, Get, HttpCode, Inject, NotFoundE
 import { z } from 'zod';
 import { can, visibleDepartments } from '@marsa/access';
 import { withTenant } from '@marsa/db';
-import { audit, countByTab, dbEntitlements, entitledTasks, pickOwner, sortTasks, type ModuleName, type TaskItem } from '@marsa/kernel';
+import { audit, countByTab, dbEntitlements, entitledTasks, pickOwner, sortTasks, type ModuleName, type TaskItem, codify } from '@marsa/kernel';
 import type { Deps } from '@marsa/module-consistency';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { Platform } from '../../common/module.guard.ts';
@@ -147,5 +147,7 @@ export async function loadTasks(deps: Deps, req: AuthedRequest) {
     return { modules, items };
   });
   const tasks = sortTasks(entitledTasks(items, modules), now);
-  return { counts: countByTab(tasks), tasks };
+  // The templates the title and explanation were composed from, so the web can show them in the reader's language (D-63).
+  const coded = tasks.map((t) => { const a = codify(t.title), b = codify(t.explanation); return { ...t, ...(a ? { title_code: a.code, title_params: a.params } : {}), ...(b ? { explanation_code: b.code, explanation_params: b.params } : {}) }; });
+  return { counts: countByTab(tasks), tasks: coded };
 }

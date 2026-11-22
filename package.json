@@ -46,6 +46,7 @@
     "report:auto-answers": "pnpm --filter @marsa/worker exec tsx scripts/report-auto-answers.ts",
     "eval:unseen": "pnpm --filter @marsa/worker exec tsx test/eval-unseen.ts",
     "reprocess:unseen-mail": "pnpm --filter @marsa/worker exec tsx scripts/reprocess-unseen-mail.ts",
+    "server-strings:generate": "node tools/dev/server-strings-write.mjs",
     "messages:generate": "node tools/dev/message-catalog-write.mjs",
     "i18n:export": "tsx tools/dev/i18n-export.ts",
     "baselines:check": "node tools/dev/baseline-guard.mjs",

@@ -3,7 +3,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { apiFetch, errorText } from '@/lib/client';
 import { StatusPill } from '@/components/ui';
-import { T, useTr } from '@/components/T';
+import { T, useTr, useTrD, TD } from '@/components/T';
 
 export interface TeamData {
   users: Array<{ id: string; email: string; display_name: string; role: string; department: string | null; company_department_id: string | null; department_name: string | null; shipment_scope: 'all' | 'assigned'; status: string; email_verified_at: string | null; last_seen_at: string | null; capabilities?: string[] }>;
@@ -31,6 +31,7 @@ function CopyLink({ label, value }: { label: string; value: string }) {
 
 export function InviteForm({ roles, departments, functions }: { roles: TeamData['roles']; departments: TeamData['company_departments']; functions: TeamData['departments'] }) {
   const tr = useTr();
+  const trd = useTrD();
   const router = useRouter();
   const [role, setRole] = useState('staff');
   const [department, setDepartment] = useState(departments[0]?.id ?? '');
@@ -53,11 +54,11 @@ export function InviteForm({ roles, departments, functions }: { roles: TeamData[
         <label className="field"><span><T>Their email</T></span><input className="input" name="email" type="email" autoComplete="off" /></label>
         <label className="field"><span><T>Role</T></span>
           <select className="input" value={role} onChange={(e) => setRole(e.target.value)}>
-            {roles.map((r) => <option key={r.role} value={r.role}>{r.label}</option>)}
+            {roles.map((r) => <option key={r.role} value={r.role}>{trd(r.label)}</option>)}
           </select>
         </label>
       </div>
-      {desc && <p className="secondary" style={{ margin: 0 }}>{desc}</p>}
+      {desc && <p className="secondary" style={{ margin: 0 }}><TD>{desc}</TD></p>}
       {role === 'staff' && (
         <label className="field"><span><T>Department</T></span>
           <select className="input" value={department} onChange={(e) => setDepartment(e.target.value)}>
@@ -80,6 +81,7 @@ export function InviteForm({ roles, departments, functions }: { roles: TeamData[
 
 export function UserRow({ u, roles, departments, isSelf }: { u: TeamData['users'][number]; roles: TeamData['roles']; departments: TeamData['company_departments']; isSelf: boolean }) {
   const tr = useTr();
+  const trd = useTrD();
   const router = useRouter();
   const [err, setErr] = useState<string | null>(null);
   async function patch(body: Record<string, string | boolean | null>) {
@@ -97,7 +99,7 @@ export function UserRow({ u, roles, departments, isSelf }: { u: TeamData['users'
       <td>
         <label className="visually-hidden" htmlFor={`role-${u.id}`}><T>Role for</T> {u.display_name}</label>
         <select id={`role-${u.id}`} className="input" value={u.role} disabled={!active} onChange={(e) => patch({ role: e.target.value })}>
-          {roles.map((r) => <option key={r.role} value={r.role}>{r.label}</option>)}
+          {roles.map((r) => <option key={r.role} value={r.role}>{trd(r.label)}</option>)}
         </select>
         {u.role !== 'customs_declarant' && (
           <label className="small" style={{ display: 'flex', gap: 6, alignItems: 'center', marginBlockStart: 6 }}>

@@ -2,7 +2,7 @@ import Link from 'next/link';
 import type { DepartmentInfo, JobItem } from '@/lib/types';
 import { fmtInZone } from '@/lib/format';
 import { StatusPill } from '@/components/ui';
-import { T } from '@/components/T';
+import { T, TD } from '@/components/T';
 import { getTr } from '@/lib/api';
 
 const place = (country: string | null, port: string | null) => [port, country].filter(Boolean).join(', ') || '—';
@@ -19,7 +19,7 @@ export async function JobTable({ rows, showDepartment }: { rows: JobItem[]; show
               <div className="small muted">{j.source === 'email' ? tr('From an email') : tr('Entered by hand')}</div></td>
             <td>{j.customer_name ?? <span className="muted"><T>Not read yet</T></span>}{j.commodity && <div className="small muted">{j.commodity}</div>}</td>
             <td>{place(j.origin_country, j.origin_port)} → {place(j.destination_country, j.destination_port)}{j.mode && <div className="small muted">{j.mode}{j.container_count ? ` · ${j.container_count} × ${j.container_type ?? 'container'}` : ''}</div>}</td>
-            <td><StatusPill tone={j.access === 'view' ? 'neutral' : 'need'}>{j.access === 'view' ? tr('With {current_department}', { current_department: j.current_department }) : j.stage_label}</StatusPill></td>
+            <td><StatusPill tone={j.access === 'view' ? 'neutral' : 'need'}>{j.access === 'view' ? tr('With {current_department}', { current_department: j.current_department }) : <TD>{j.stage_label}</TD>}</StatusPill></td>
             {showDepartment && <td className="small">{j.current_department}</td>}
             <td className="small muted">{fmtInZone(j.updated_at)}</td>
           </tr>
@@ -38,7 +38,7 @@ export async function JobStepper({ info, stage }: { info: DepartmentInfo; stage:
       {info.stages.map((s, i) => (
         <li key={s.key} className={i < at ? 'done' : i === at ? 'now' : ''} aria-current={i === at ? 'step' : undefined}>
           <span className="job-step-dot" aria-hidden>{i < at ? '✓' : i + 1}</span>
-          <span><b>{s.label}</b>{s.auto && <span className="small muted"> <T>· automatic</T></span>}</span>
+          <span><b><TD>{s.label}</TD></b>{s.auto && <span className="small muted"> <T>· automatic</T></span>}</span>
         </li>
       ))}
     </ol>

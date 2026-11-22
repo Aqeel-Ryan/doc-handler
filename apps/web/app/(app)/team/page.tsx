@@ -6,7 +6,7 @@ import { InviteForm, RevokeInvite, ServiceLogins, UserRow, type TeamData } from 
 import { Card } from '@/components/ui';
 import Link from 'next/link';
 import { BulkInvite } from '@/components/features/setup/BulkInvite';
-import { T } from '@/components/T';
+import { T, TD } from '@/components/T';
 
 const GRANT_WORD: Record<string, string> = { yes: 'Yes', no: '—', customer_on_shipment: 'Own customers', templates_only: 'Templates', add_on_shipment: 'Add only' };
 const PERM_WORD: Record<string, string> = {
@@ -40,7 +40,7 @@ export default async function TeamPage() {
               <h3 style={{ marginBlock: '20px 8px', fontSize: 17 }}><T>Invites not used yet</T></h3>
               <ul className="people-list">
                 {t.invites.map((i) => (
-                  <li key={i.id}><span>{i.email} · {t.roles.find((r) => r.role === i.role)?.label}{i.department_name ? ` · ${i.department_name}` : ''} <T>· expires</T> {fmtInZone(i.expires_at)}</span><RevokeInvite id={i.id} /></li>
+                  <li key={i.id}><span>{i.email} · <TD>{t.roles.find((r) => r.role === i.role)?.label ?? ''}</TD>{i.department_name ? ` · ${i.department_name}` : ''} <T>· expires</T> {fmtInZone(i.expires_at)}</span><RevokeInvite id={i.id} /></li>
                 ))}
               </ul>
             </>

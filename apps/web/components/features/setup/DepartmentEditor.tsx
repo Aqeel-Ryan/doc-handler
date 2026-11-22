@@ -1,7 +1,7 @@
 'use client';
 import { useMemo, useState } from 'react';
 import { apiFetch, errorText } from '@/lib/client';
-import { T, useTr } from '@/components/T';
+import { T, useTr, TD } from '@/components/T';
 
 export interface CompanyDept { id: string; name: string; functions: string[]; people: number; invites: number }
 export interface FunctionInfo { function: string; label: string; short: string; owns: string; next: string[] }
@@ -65,7 +65,7 @@ export function DepartmentEditor({ data, startFrom, confirm, saveLabel, onSaved 
             {data.functions.map((f) => (
               <label key={f.function} className="check-row">
                 <input type="checkbox" checked={r.functions.includes(f.function)} onChange={(e) => toggle(r.uid, f.function, e.target.checked)} />
-                <span><b>{f.short}</b><span className="small muted"> · {f.owns}</span></span>
+                <span><b><TD>{f.short}</TD></b><span className="small muted"> · <TD>{f.owns}</TD></span></span>
               </label>
             ))}
             <div className="dept-foot">
@@ -79,7 +79,7 @@ export function DepartmentEditor({ data, startFrom, confirm, saveLabel, onSaved 
       <div><button className="button" type="button" onClick={() => setRows((rs) => [...rs, { uid: uid(), id: null, name: '', functions: [], people: 0, invites: 0 }])}><T>Add a department</T></button></div>
       {loose.length > 0 && (
         <p className="notice" role="status" style={{ margin: 0 }}>
-          <T>Not in any department yet:</T> <b>{loose.map((f) => f.short).join(', ')}</b><T>. Every function needs a department, or jobs would get stuck there.</T>
+          <T>Not in any department yet:</T> <b>{loose.map((f) => <span key={f.short}><TD>{f.short}</TD> </span>)}</b><T>. Every function needs a department, or jobs would get stuck there.</T>
         </p>
       )}
       {blocked.length > 0 && <p className="notice" role="status" style={{ margin: 0 }}>{blocked.map((d) => `“${d.name}”`).join(', ')} <T>still ha</T>{blocked.length === 1 ? 's' : tr('ve')} <T>people or invites. Move them first.</T></p>}

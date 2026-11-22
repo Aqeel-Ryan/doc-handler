@@ -64,14 +64,14 @@ describe('translate()', () => {
   });
 });
 
-describe('labels the API sends in English (the module homes)', () => {
-  it('every label in the API source is listed in lib/server-strings.ts, so it has an Arabic entry', () => {
-    const src = fs.readFileSync('apps/api/src/modules/tasks/module-home.controller.ts', 'utf8') + fs.readFileSync('packages/kernel/src/entitlements.ts', 'utf8').split('MODULE_LABEL')[1]!.split('};')[0];
-    const found = [...src.matchAll(/(?:label: |\w+: )'((?:[^'\\]|\\.)*)'/g)].map((m) => m[1]!.replace(/\\'/g, "'")).filter((x) => /[A-Za-z]{3,}/.test(x) && !x.startsWith('/') && !/^(SELECT|inbox|documents)$/.test(x));
-    const labels = new Set(SERVER_LABELS);
-    const missing = [...src.matchAll(/label: '((?:[^'\\]|\\.)*)'/g)].map((m) => m[1]!.replace(/\\'/g, "'")).filter((l) => !labels.has(l));
-    expect(missing).toEqual([]);
-    expect(found.length).toBeGreaterThan(20);
+describe('catalogue text the API sends in English (module homes, departments, stages, roles)', () => {
+  it('lib/server-strings.ts is exactly what the API sources hold (run pnpm server-strings:generate after changing one), and every entry has Arabic', async () => {
+    const before = fs.readFileSync('apps/web/lib/server-strings.ts', 'utf8');
+    const { execFileSync } = await import('node:child_process');
+    execFileSync(process.execPath, ['tools/dev/server-strings-write.mjs'], { stdio: 'pipe' });
+    const after = fs.readFileSync('apps/web/lib/server-strings.ts', 'utf8');
+    expect(after).toBe(before);
+    expect(SERVER_LABELS.length).toBeGreaterThan(100);
     for (const l of SERVER_LABELS) expect(AR[norm(l)], `no Arabic for “${l}”`).toBeTruthy();
   });
 });

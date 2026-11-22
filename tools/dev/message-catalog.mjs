@@ -50,6 +50,15 @@ export function catalog() {
         if (a) add(a, 'error');
       }
       if (ts.isPropertyAssignment(n) && n.name.getText() === 'summary' && (ts.isTemplateExpression(n.initializer) || ts.isStringLiteralLike(n.initializer))) add(n.initializer, 'event');
+      // Task titles and explanations are chosen between sentences with ?: and ??: every literal on the way is a template (the task list is built in tasks.controller.ts).
+      if (ts.isPropertyAssignment(n) && f.endsWith('tasks.controller.ts') && ['title', 'explanation'].includes(n.name.getText())) {
+        (function lits(x) {
+          if (ts.isParenthesizedExpression(x)) return lits(x.expression);
+          if (ts.isConditionalExpression(x)) { lits(x.whenTrue); lits(x.whenFalse); return; }
+          if (ts.isBinaryExpression(x) && [ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.BarBarToken].includes(x.operatorToken.kind)) { lits(x.left); lits(x.right); return; }
+          if (ts.isStringLiteralLike(x) || ts.isTemplateExpression(x)) add(x, 'task');
+        })(n.initializer);
+      }
       ts.forEachChild(n, visit);
     })(sf);
   }

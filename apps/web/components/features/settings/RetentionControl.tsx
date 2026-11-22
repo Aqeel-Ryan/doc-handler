@@ -4,7 +4,6 @@ import { useState } from 'react';
 import { apiFetch, errorText } from '@/lib/client';
 import { T, useTr } from '@/components/T';
 
-const label = (d: number) => (d === 1825 ? '5 years (recommended)' : d === 365 ? '365 days (the old setting)' : `${d} days`);
 
 /** Owner only. Shortening shows a warning and needs a tick; every change is in the audit log. */
 export function RetentionControl({ days }: { days: number }) {
@@ -25,7 +24,7 @@ export function RetentionControl({ days }: { days: number }) {
       setOk(false);
       router.refresh();
     }}>
-      <p style={{ margin: 0 }}><T>Archived shipments are kept for</T> <b>{label(days)}</b> <T>after the archive date, then they can be deleted.</T></p>
+      <p style={{ margin: 0 }}><T>Archived shipments are kept for</T> <b>{days === 1825 ? tr('5 years (recommended)') : days === 365 ? tr('365 days (the old setting)') : tr('{days} days', { days })}</b> <T>after the archive date, then they can be deleted.</T></p>
       <div className="actions">
         <label className="visually-hidden" htmlFor="retention"><T>Keep archived shipments for</T></label>
         <select id="retention" className="input" style={{ inlineSize: 'auto' }} value={choice} onChange={(e) => { setChoice(e.target.value); setOk(false); }}>

@@ -4,7 +4,7 @@ import { api, me as getMe, getTr } from '@/lib/api';
 import type { DepartmentInfo, JobItem, TriageItem } from '@/lib/types';
 import { JobTable } from '@/components/features/jobs/JobParts';
 import { ButtonLink, Card, EmptyState, Icon, SearchInput } from '@/components/ui';
-import { T } from '@/components/T';
+import { T, TD } from '@/components/T';
 
 /** A person's jobs: what is in their department now, and what they handed on. Only their own department's work is returned by the API. */
 export default async function JobsPage({ searchParams }: { searchParams: Promise<{ scope?: string; department?: string; q?: string }> }) {
@@ -29,12 +29,12 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
   return (
     <>
       <div className="page-head">
-        <h1>{seesAll ? tr('All jobs') : sees ? me?.user?.department_name ?? tr('My jobs') : mine?.workspace ?? tr('My jobs')}</h1>
+        <h1>{seesAll ? tr('All jobs') : sees ? me?.user?.department_name ?? tr('My jobs') : mine ? <TD>{mine.workspace}</TD> : tr('My jobs')}</h1>
         {me?.permissions.includes('job.create') && depts.some((d) => d === 'sales') && <ButtonLink variant="primary" icon="plus" href="/jobs/new" style={{ marginInlineStart: 'auto' }}><T>New enquiry</T></ButtonLink>}
       </div>
       <TriageList items={triage} />
-      {mine && <p className="secondary" style={{ marginBlockStart: -8 }}>{mine.label}: {mine.owns}.</p>}
-      {sees && !seesAll && <p className="secondary" style={{ marginBlockStart: -8 }}><T>Your department covers</T> {catalogue.filter((c) => depts.includes(c.department)).map((c) => c.short).join(', ')}.</p>}
+      {mine && <p className="secondary" style={{ marginBlockStart: -8 }}><TD>{mine.label}</TD>: <TD>{mine.owns}</TD>.</p>}
+      {sees && !seesAll && <p className="secondary" style={{ marginBlockStart: -8 }}><T>Your department covers</T> {catalogue.filter((c) => depts.includes(c.department)).map((c) => <span key={c.department}><TD>{c.short}</TD> </span>)}.</p>}
       {depts.length === 0 && me?.user && <Card className="card-pad"><b><T>You have no department yet.</T></b><p className="secondary" style={{ margin: '6px 0 0' }}><T>Ask the Owner to give you one on the Team page. You will then see your department&apos;s jobs here.</T></p></Card>}
       <nav className="stab-nav" aria-label={tr('Job lists')} style={{ marginBlockEnd: 16 }}>
         <Link className={`stab ${!handedOn ? 'on' : ''}`} aria-current={!handedOn ? 'page' : undefined} href={href({ scope: null })}><Icon name="users" size={18} />{seesAll ? tr('In departments now') : tr('In my queue')}</Link>
@@ -45,7 +45,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
         {sees && (
           <span className="actions">
             <Link className={`button ${!department ? 'primary' : ''}`} href={href({ department: null })}><T>All</T></Link>
-            {catalogue.filter((c) => depts.includes(c.department)).map((c) => <Link key={c.department} className={`button ${department === c.department ? 'primary' : ''}`} href={href({ department: c.department })}>{c.short}</Link>)}
+            {catalogue.filter((c) => depts.includes(c.department)).map((c) => <Link key={c.department} className={`button ${department === c.department ? 'primary' : ''}`} href={href({ department: c.department })}><TD>{c.short}</TD></Link>)}
           </span>
         )}
       </div>

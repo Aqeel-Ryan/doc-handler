@@ -34,7 +34,7 @@ export async function JobTimeline({ events }: { events: TimelineEvent[] }) {
             {list.map((e) => (
               <li key={e.id} className={e.auto ? 'auto' : ''}>
                 <div>{e.code ? <TD vars={e.params}>{e.code}</TD> : e.summary}</div>
-                <div className="small muted">{e.auto ? tr('Automatic') : tr('By a person')}{e.department ? ` · ${e.department}` : ''} · {fmtTime(e.at)}</div>
+                <div className="small muted">{e.auto ? tr('Automatic') : tr('By a person')}{e.department ? <> · <TD>{e.department}</TD></> : ''} · {fmtTime(e.at)}</div>
               </li>
             ))}
           </ol>
