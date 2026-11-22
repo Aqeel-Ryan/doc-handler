@@ -19,7 +19,7 @@ Tags: verified = run and passed here; estimated = computed; unverified = not run
 4. **Audit anchors** (D-61; verified with a test double for the bucket, **not against a real bucket**: `audit-anchor.db.test.ts`, `anchors.unit.test.ts`).
 5. **Faults found on the way:** two commits of mine (audit anchoring, the `LLM_MODE` change) carried lint errors I had not run; fixed. The old audit-chain test asserted the alert body did not contain "77" and failed on a company name that happened to contain it.
 
-**Closing run:** see the line under this one (written after the run).
+**Closing run (22 Nov 2026) on commit `f3161f0`, verified:** lint and module boundaries clean, typecheck 0 errors, unit 2,033 passed (1 skipped), database 1,090 passed, golden 12 passed, browser 256 passed in English and Arabic (4.5 min), audit gate 0 accepted debts, baseline guard 0 unexplained drops, secret scan 0 hits; then `pnpm backup`. This line is the only change after that commit.
 
 ## This session (22 Nov 2026): security, crypto, air and road, accessibility, test env
 
