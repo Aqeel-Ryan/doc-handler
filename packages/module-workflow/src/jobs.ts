@@ -1,6 +1,6 @@
 import { DEPARTMENT_INFO, DEPARTMENTS, mayWorkIn, visibleDepartments, type Department, type Role } from '@marsa/access';
 import type { Tx } from '@marsa/db';
-import { audit } from '@marsa/kernel';
+import { audit, codify } from '@marsa/kernel';
 import { dateOnly } from './sales/text.ts';
 import { firstStage, isStageOf, lastStage, stageIndex, stageLabel } from './stages.ts';
 
@@ -158,7 +158,7 @@ export async function queueCounts(tx: Tx, actor: Actor): Promise<Record<string, 
 
 export interface JobDetail extends JobListItem {
   handoffs: Array<{ id: string; from_department: Department; to_department: Department; handed_by: string; note: string | null; created_at: Date }>;
-  events: Array<{ id: string; department: Department | null; kind: string; summary: string; data: Record<string, unknown>; actor: string; created_at: Date }>;
+  events: Array<{ id: string; department: Department | null; kind: string; summary: string; /** The template the summary was composed from and its pieces, for showing it in the reader's language (D-63); absent when it matches none. */ code?: string; params?: Record<string, string>; data: Record<string, unknown>; actor: string; created_at: Date }>;
   /** Where the job can be handed on to from here. */
   can_hand_to: Department[];
   /** True when the current stage is the department's last, so a forward hand-off is allowed. */
@@ -179,7 +179,7 @@ export async function getJob(tx: Tx, actor: Actor, id: string): Promise<JobDetai
   const all = seen.length === DEPARTMENTS.length;
   const events = (await tx.query(
     `SELECT id, department, kind, summary, data, actor, created_at FROM job_event WHERE job_id = $1 AND ($2::boolean OR department IS NULL OR department = ANY($3)) ORDER BY created_at`,
-    [id, all, seen])).rows as JobDetail['events'];
+    [id, all, seen])).rows.map((r) => { const c = codify(r.summary); return c ? { ...r, code: c.code, params: c.params } : r; }) as JobDetail['events'];
   return { ...decorate(actor, row), handoffs, events, can_hand_to: handTargets(row.current_department, handoffs), ready_to_hand_on: row.stage === lastStage(row.current_department) };
 }
 

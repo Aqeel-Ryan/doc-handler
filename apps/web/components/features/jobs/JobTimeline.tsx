@@ -1,8 +1,8 @@
 import { dayKey, fmtDay, fmtTime } from '@/lib/format';
-import { T } from '@/components/T';
+import { T, TD } from '@/components/T';
 import { getTr } from '@/lib/api';
 
-export interface TimelineEvent { id: string; summary: string; auto: boolean; department: string | null; at: string }
+export interface TimelineEvent { id: string; summary: string; code?: string; params?: Record<string, string>; auto: boolean; department: string | null; at: string }
 
 const dayLabel = (key: string, at: string) => {
   const today = dayKey(new Date());
@@ -33,7 +33,7 @@ export async function JobTimeline({ events }: { events: TimelineEvent[] }) {
           <ol className="job-timeline">
             {list.map((e) => (
               <li key={e.id} className={e.auto ? 'auto' : ''}>
-                <div>{e.summary}</div>
+                <div>{e.code ? <TD vars={e.params}>{e.code}</TD> : e.summary}</div>
                 <div className="small muted">{e.auto ? tr('Automatic') : tr('By a person')}{e.department ? ` · ${e.department}` : ''} · {fmtTime(e.at)}</div>
               </li>
             ))}

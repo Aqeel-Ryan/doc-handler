@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import 'reflect-metadata';
 import { Module, type DynamicModule } from '@nestjs/common';
+import { CodedErrorFilter } from './common/coded-errors.ts';
 import { APP_GUARD, APP_INTERCEPTOR, NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { assertSafeAuthConfig } from '@marsa/access';
@@ -96,6 +97,7 @@ export async function createApp(deps: Deps) {
   const app = await NestFactory.create<NestExpressApplication>(ApiModule.with(deps), { logger: ['error', 'warn', 'log'], rawBody: true });
   // The web server proxies browser calls; trust its X-Forwarded-For only from loopback (rate limits per client).
   app.set('trust proxy', 'loopback');
+  app.useGlobalFilters(new CodedErrorFilter());   // message codes beside the English (D-63)
   app.disable('x-powered-by');   // do not announce the framework
   app.enableCors({ origin: process.env.WEB_ORIGIN ?? 'http://localhost:3000', credentials: true });
   // A forwarded email arrives as JSON with the raw message in it: this one route takes a larger body than the default (everything else keeps the default limit).

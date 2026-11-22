@@ -1,4 +1,5 @@
 'use client';
+import { translate, uiText } from './tr';
 
 /**
  * The CSRF token from the page's cookies. The API names the cookie __Host-marsa_csrf in production
@@ -31,5 +32,7 @@ export function apiFetch(path: string, init: RequestInit = {}): Promise<Response
 export async function errorText(r: Response): Promise<string> {
   const b = await r.json().catch(() => null);
   const m = b?.message;
-  return Array.isArray(m) ? m.join('; ') : m ?? `Something went wrong (${r.status}).`;
+  // The API sends the template a message was composed from (b.code) and its pieces: show it in the reader's language; the English message is the fallback.
+  if (typeof b?.code === 'string') return translate(b.code, typeof document !== 'undefined' && document.documentElement.lang === 'ar' ? 'ar' : 'en', b.params);
+  return Array.isArray(m) ? m.join('; ') : m ?? translate(uiText('Something went wrong ({status}).'), typeof document !== 'undefined' && document.documentElement.lang === 'ar' ? 'ar' : 'en', { status: r.status });
 }

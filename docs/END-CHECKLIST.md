@@ -275,7 +275,10 @@ Native mode, the file export and the generic REST push need nothing from you. Fo
    gcloud storage buckets add-iam-policy-binding gs://$BUCKET --member="serviceAccount:$SA" --role=roles/storage.objectCreator
    gcloud storage buckets add-iam-policy-binding gs://$BUCKET --member="serviceAccount:$SA" --role=roles/storage.objectViewer
    # set AUDIT_ANCHOR_BUCKET=$BUCKET for the worker, let it run one day, then check:  pnpm audit:verify   (it prints "anchors: gcs:...")
-   # ONLY after that works, lock the policy. THIS CANNOT BE UNDONE: the bucket cannot be deleted and the period cannot be shortened until every object has aged out.
+   # Run with the policy UNLOCKED first (the commands above). Leave it for a week and confirm, every day: a new object under audit-anchors/<company id>/<date>.json
+   #   (gcloud storage ls gs://$BUCKET/audit-anchors/**), and that `pnpm audit:verify` prints "anchors: gcs:..." and reports every company OK. Test a deletion is refused:
+   #   gcloud storage rm gs://$BUCKET/audit-anchors/<company id>/<a date>.json   (it must fail while the retention period has not passed)
+   # ONLY after a week of that, lock the policy. THIS CANNOT BE UNDONE: the bucket cannot be deleted and the period cannot be shortened until every object has aged out.
    gcloud storage buckets update gs://$BUCKET --lock-retention-period
    ```
    Until it is locked, anyone with bucket-admin rights can still remove the policy, so a lock is what makes the anchors worth having. Anchors hold only a company id, a date, a link number and a hash.

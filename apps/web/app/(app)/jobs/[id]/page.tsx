@@ -86,7 +86,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
           </Card>
           <Card className="card-pad">
             <h2 className="card-title" style={{ marginBlockEnd: 12 }}><T>What happened</T></h2>
-            <JobTimeline events={job.events.map((e) => ({ id: e.id, summary: e.summary, auto: e.actor.startsWith('service:'), department: e.department ? dept(e.department) : null, at: e.created_at }))} />
+            <JobTimeline events={job.events.map((e) => ({ id: e.id, summary: e.summary, code: e.code, params: e.params, auto: e.actor.startsWith('service:'), department: e.department ? dept(e.department) : null, at: e.created_at }))} />
           </Card>
         </div>
         <div className="stack">

@@ -46,6 +46,9 @@ export function scan(files = webFiles()) {
       ts.forEachChild(n, visit);
     })(sf);
   }
+  // The messages the server composes (errors and timeline entries): the API sends their template as the code, so each is a key too (D-63).
+  const cat = fs.readFileSync('packages/kernel/src/message-catalog.ts', 'utf8');
+  for (const line of cat.split('\n')) { const m = /^ {2}(".*"),$/.exec(line); if (m) add(norm(JSON.parse(m[1])), 'packages/kernel/src/message-catalog.ts', 0); }
   return { keys, problems };
 }
 

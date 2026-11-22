@@ -172,7 +172,7 @@ export interface JobItem {
 }
 export interface JobDetailData extends JobItem {
   handoffs: Array<{ id: string; from_department: string; to_department: string; handed_by: string; note: string | null; created_at: string }>;
-  events: Array<{ id: string; department: string | null; kind: string; summary: string; actor: string; created_at: string }>;
+  events: Array<{ id: string; department: string | null; kind: string; summary: string; code?: string; params?: Record<string, string>; actor: string; created_at: string }>;
   can_hand_to: string[];
   ready_to_hand_on: boolean;
 }
