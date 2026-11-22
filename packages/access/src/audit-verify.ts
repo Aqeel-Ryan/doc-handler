@@ -1,5 +1,5 @@
 import { withoutTenant, type Db } from '@marsa/db';
-import { verifyAllChains, type ChainReport } from '@marsa/kernel';
+import { verifyAllChains, type AnchorStore, type ChainReport } from '@marsa/kernel';
 import type { CostAlertDelivery } from './llm-cost.ts';
 
 /**
@@ -15,6 +15,8 @@ export interface AuditVerifyOptions {
   full?: boolean;
   /** Tests only: replaces the verifier, so the scheduling and the alert can be tried without breaking a real chain. */
   verify?: typeof verifyAllChains;
+  /** The anchors to compare each chain with (D-61); null or absent: the chain is checked on its own. */
+  anchorStore?: AnchorStore | null;
 }
 
 export const auditBreakText = (company: string, rep: ChainReport): { subject: string; body: string } => ({
@@ -28,7 +30,7 @@ export async function runAuditVerification(db: Db, now: Date, opts: AuditVerifyO
   const ranToday = await withoutTenant(db, async (tx) => !!(await tx.query(`SELECT 1 FROM platform_audit WHERE action = 'audit_chain.run' AND data->>'day' = $1 LIMIT 1`, [day])).rows[0]);
   if (!ranToday) {
     const full = opts.full ?? now.getUTCDay() === 0;
-    const reps = await (opts.verify ?? verifyAllChains)(db, { fromCheckpoint: !full, recordCheckpoint: true });
+    const reps = await (opts.verify ?? verifyAllChains)(db, { fromCheckpoint: !full, recordCheckpoint: true, anchorStore: opts.anchorStore });
     const names = await withoutTenant(db, async (tx) => new Map((await tx.query(`SELECT tenant_id, name FROM tenant_directory`)).rows.map((r) => [r.tenant_id as string, (r.name as string | null) ?? r.tenant_id as string])));
     await withoutTenant(db, async (tx) => {
       for (const r of reps.filter((x) => !x.ok)) {

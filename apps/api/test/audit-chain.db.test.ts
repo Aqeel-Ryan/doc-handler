@@ -245,7 +245,7 @@ describe('the daily check and the operator alert', () => {
     expect(mails).toHaveLength(1);
     expect(mails[0]!.subject).toContain(name);
     expect(mails[0]!.body).toContain('entry_changed at link 3');
-    expect(mails[0]!.body).not.toContain('77');
+    expect(mails[0]!.body).not.toMatch(/entry 77|entryId/); // no entry id (the company name is random hex and can contain digits)
     // once delivered, a further pass says nothing
     await runAuditVerification(db, day(2), { deliver: async () => { throw new Error('already delivered'); } });
     const rows = await withoutTenant(db, async (tx) => (await tx.query(`SELECT action, data FROM platform_audit WHERE tenant_id = $1 AND data->>'day' = $2 ORDER BY id`, [t, iso(2)])).rows);

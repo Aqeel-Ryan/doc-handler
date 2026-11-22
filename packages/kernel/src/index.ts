@@ -21,3 +21,4 @@ export * from './keyring.ts';
 export * from './reencrypt.ts';
 export * from './audit-chain.ts';
 export * from './llm-mode.ts';
+export * from './anchors.ts';

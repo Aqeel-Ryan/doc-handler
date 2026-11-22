@@ -4,6 +4,7 @@
  */
 export { MemoryObjectStore, ObjectMissing, S3ObjectStore } from './storage/s3.ts';
 export { GcsObjectStore, objectStoreFromEnv, openDataBucket } from './storage/gcs.ts';
+export { anchorStoreFromEnv, FileAnchorStore, GcsAnchorStore, type AnchorBucket } from './storage/anchors.ts';
 export { BullJobQueue, QUEUE_NAMES, redisConnection, obliterateQueues } from './queue/bull-queue.ts';
 export { ClaudeLlmProvider, PROMPT_VERSION, CLASSIFY_PROMPT_VERSION, type ClaudeOptions } from './llm/claude.ts';
 export { ClaudeVisionReader, VISION_PROMPT_VERSION, type ClaudeVisionOptions } from './llm/claude-vision.ts';

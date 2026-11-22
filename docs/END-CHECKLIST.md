@@ -265,7 +265,20 @@ Native mode, the file export and the generic REST push need nothing from you. Fo
 
 1. **Apply 0094 and 0095** on every database you care about: `pnpm db:migrate`. 0094 chains the audit rows that already exist (inserts only; nothing is changed or dropped) and takes about a second per 100,000 rows. **Already applied to the dev database on this machine (0092 to 0095, and `pnpm audit:verify` reads it as unbroken).**
 2. **Check it:** `pnpm audit:verify` (exit code 1 on a break; reads only). The worker does the same once a day and alerts `OPERATOR_ALERT_EMAIL` and `OPERATOR_ALERT_TELEGRAM_CHAT` (set them: F14 item 4). Until they are set a break is only an operator-audit row and a log line.
-3. **Keep the daily head hashes where a database administrator cannot reach them** (the alert email carries them; the worker also logs them and writes them to the operator audit). The chain cannot catch someone who rewrites the whole database, head and checkpoints included; an outside copy closes that. Decide where.
+3. **Anchor the daily head hash in a bucket nobody can rewrite (D-61).** The chain alone cannot catch someone who rewrites the whole database, head and checkpoints included; an anchor outside it can. The worker writes one small object per company per day and `pnpm audit:verify` compares with them; it is **off until `AUDIT_ANCHOR_BUCKET` is set**. Create the bucket with a retention policy (the commands are for a Mac with `gcloud` signed in; **I could not run or check them here, so read each with `--help` first**; the period is yours, 2 years is a suggestion):
+   ```bash
+   PROJECT=<your-gcp-project>; BUCKET=marsa-audit-anchors-$PROJECT; SA=<worker-service-account>@$PROJECT.iam.gserviceaccount.com
+   gcloud storage buckets create gs://$BUCKET --project=$PROJECT --location=me-central1 --uniform-bucket-level-access --public-access-prevention
+   gcloud storage buckets update gs://$BUCKET --retention-period=2y            # objects cannot be deleted or replaced for 2 years
+   gcloud storage buckets describe gs://$BUCKET --format="default(retention_policy)"
+   # the worker may create, read and list, and cannot delete:
+   gcloud storage buckets add-iam-policy-binding gs://$BUCKET --member="serviceAccount:$SA" --role=roles/storage.objectCreator
+   gcloud storage buckets add-iam-policy-binding gs://$BUCKET --member="serviceAccount:$SA" --role=roles/storage.objectViewer
+   # set AUDIT_ANCHOR_BUCKET=$BUCKET for the worker, let it run one day, then check:  pnpm audit:verify   (it prints "anchors: gcs:...")
+   # ONLY after that works, lock the policy. THIS CANNOT BE UNDONE: the bucket cannot be deleted and the period cannot be shortened until every object has aged out.
+   gcloud storage buckets update gs://$BUCKET --lock-retention-period
+   ```
+   Until it is locked, anyone with bucket-admin rights can still remove the policy, so a lock is what makes the anchors worth having. Anchors hold only a company id, a date, a link number and a hash.
 4. **Keys:** put `MFA_KEY` and `MAIL_TOKEN_KEY` in the secret manager and keep a copy of each old key for as long as an old backup might be restored. To rotate: [[docs/guides/runbooks]] "Rotating the encryption keys" (`MFA_KEYS=2027a=<new>`, `pnpm keys:status`, `pnpm keys:reencrypt --yes`, then drop the old key). Nothing needs doing until you rotate.
 5. **`.env` on this machine has `LLM_MODE=live`**, so any script that builds a reader (including `pnpm air-road:eval`) calls and **pays** the model unless you pass `LLM_MODE=cassette` (replay) or `LLM_MODE=record`. The test runner forces cassette mode; scripts do not.
 

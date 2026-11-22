@@ -1,7 +1,7 @@
 import { Worker } from 'bullmq';
 import { loadEnv } from '@marsa/db/env';
 import { createDeps, handleJob, markExtractionFailed, purgeDeletedDueEverywhere, requeueWaitingDocuments, type Job } from '@marsa/module-consistency';
-import { installUsageSink, obs, withContext, runWithUsage, BullJobQueue, jsonReaderFromEnv, quoteReaderFromEnv, QUEUE_NAMES, redisConnection, sorterReaderFromEnv, statusReaderFromEnv, providerInfo } from '@marsa/platform';
+import { anchorStoreFromEnv, installUsageSink, obs, withContext, runWithUsage, BullJobQueue, jsonReaderFromEnv, quoteReaderFromEnv, QUEUE_NAMES, redisConnection, sorterReaderFromEnv, statusReaderFromEnv, providerInfo } from '@marsa/platform';
 import { inbox } from '@marsa/module-workflow';
 import { googleConfig, mailKey, microsoftConfig, syncAllMailboxes } from '@marsa/mail';
 import { startTelegramPolling } from './telegram-poll.ts';
@@ -10,7 +10,7 @@ import { smtpNoticeMailer } from '@marsa/mail/notice';
 import { noticesEverywhere } from './notices.ts';
 import { operatorAlertDeliverer } from './cost-alert.ts';
 import { trialLifecycle } from './trials.ts';
-import { ceilingFromEnv, recordCostAlerts, runAuditVerification } from '@marsa/access';
+import { ceilingFromEnv, recordCostAlerts, runAuditAnchoring, runAuditVerification } from '@marsa/access';
 import { AisWatcher } from '@marsa/module-tracking';
 import { accountsEverywhere, chaseEverywhere, compareDueEverywhere, customsEverywhere, escalateLateEverywhere, mailHooks, operationsEverywhere, configEverywhere, docDeadlinesEverywhere, supplierInvoicesEverywhere, quotesEverywhere, sanctionsEverywhere, transportEverywhere } from './sales.ts';
 
@@ -128,9 +128,13 @@ const costTimer = ceilingFromEnv() === null ? null : setInterval(async () => {
 // through the same channels as the cost alert and is reported again every day.
 const auditEvery = Number(process.env.AUDIT_VERIFY_CHECK_SECONDS ?? 3600) * 1000;
 let auditBusy = false;
+// The daily anchor of each company's audit head to a locked bucket (D-61): off until AUDIT_ANCHOR_BUCKET (or, on a developer machine, AUDIT_ANCHOR_DIR) is set.
+const anchors = anchorStoreFromEnv();
+console.log(anchors ? `audit anchors: ${anchors.id}` : 'audit anchors off: AUDIT_ANCHOR_BUCKET is not set');
 const auditTimer = setInterval(async () => {
   if (auditBusy) return; auditBusy = true;
-  try { for (const line of await runAuditVerification(deps.db, deps.now(), { deliver: operatorAlertDeliverer(noticeIo) })) console.error(`[audit-chain] ${line}`); }
+  try { for (const line of await runAuditAnchoring(deps.db, deps.now(), anchors)) console.error(`[audit-anchor] ${line}`); } catch (e) { console.error(`[audit-anchor] failed: ${(e as Error).message}`); }
+  try { for (const line of await runAuditVerification(deps.db, deps.now(), { deliver: operatorAlertDeliverer(noticeIo), anchorStore: anchors })) console.error(`[audit-chain] ${line}`); }
   catch (e) { console.error(`[audit-chain] check failed: ${(e as Error).message}`); }
   finally { auditBusy = false; }
 }, auditEvery);

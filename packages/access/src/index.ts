@@ -15,3 +15,4 @@ export * from './system-mail.ts';
 export * from './policies.ts';
 export * from './audit-verify.ts';
 export * from './dev-env.ts';
+export * from './audit-anchor.ts';
