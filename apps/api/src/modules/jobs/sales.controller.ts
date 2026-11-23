@@ -7,7 +7,7 @@ import { normaliseAddress } from '@marsa/mail';
 import type { Deps } from '@marsa/module-consistency';
 import {
   acceptCustomerQuote, applyAmendment, replyAttachment, rereadReply, draftFollowup, enterQuoteByHand, receivedReplies, cancelDraft, dismissAmendment, dutyEstimate, dutyNote, closeSourcing, draftCustomerQuote, editDraft, extendSourcing, importPartners, listPartners, parsePartnerCsv, PARTNER_TEMPLATE_CSV,
-  rates, redraftInLanguage, rejectCustomerQuote, removeLane, salesSettings, salesView, selectQuote, startSourcing, updatePartner, WorkflowError,
+  deselectQuote, rates, redraftInLanguage, rejectCustomerQuote, removeLane, salesSettings, salesView, selectQuote, startSourcing, updatePartner, WorkflowError,
 } from '@marsa/module-workflow';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { safeLookup } from './department.controller.ts';
@@ -27,6 +27,7 @@ const FollowupBody = z.object({ text: z.string().trim().max(3000).optional() }).
 const Import = z.object({ csv: z.string().min(1).max(2_000_000) }).strict();
 const PartnerPatch = z.object({
   active: z.boolean().optional(),
+  name: z.string().trim().min(1).max(200).optional(),
   emails: z.array(z.string().trim().toLowerCase().max(200)).min(1).max(20).optional(),
   notes: z.string().trim().max(1000).nullable().optional(),
 }).strict();
@@ -292,6 +293,16 @@ export class SalesController {
     const actor = workflowActor(req);
     const b = parse(FollowupBody, body ?? {}, messagesOnly);
     return this.run(req, (tx) => draftFollowup(tx, actor, id, replyId, b.text));
+  }
+
+  /** Takes back the choice of a partner quote ("Choose another"). Refused once a customer quote exists from it. */
+  @Need('job.work')
+  @Post('jobs/:id/quotes/unselect')
+  @HttpCode(200)
+  async unselect(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    const actor = workflowActor(req);
+    await this.run(req, (tx) => deselectQuote(tx, actor, id));
+    return { ok: true };
   }
 
   @Need('job.work')

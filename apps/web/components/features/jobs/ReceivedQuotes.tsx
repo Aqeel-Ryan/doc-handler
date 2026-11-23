@@ -46,13 +46,22 @@ export function ChargeTable({ charges }: { charges: Charge[] }) {
 }
 
 const UNIT: Record<string, string> = { per_container: uiText('per container'), per_cbm: uiText('per cbm'), lump_sum: uiText('in total') };
+const isRulesReading = (o: { label: string }) => o.label.startsWith('Read by the rules');
+/** The rules' reading of the price is left out whenever the model also gave one (the rules only match text, and have misread totals); when only the rules read a price, it stays. */
+function optionsShown<O extends { label: string }>(all: O[]): Array<{ o: O; i: number }> {
+  const indexed = all.map((o, i) => ({ o, i }));
+  const withoutRules = indexed.filter((x) => !isRulesReading(x.o));
+  return withoutRules.length ? withoutRules : indexed;
+}
 const fmt = (n: number, c: string) => `${c} ${n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
 type Call = (key: string, path: string, body?: unknown, method?: string) => Promise<unknown>;
 
 /** The partners' answers to our rate requests: what was read from each, their own email to read, a way to enter the price when none was read, and a way to answer them. */
-export function ReceivedQuotes({ jobId, replies, canWork, canChoose, selectedId, call, busy, drafts, zone, title = 'Received quotes', who = 'partner', selectPath }: {
+export function ReceivedQuotes({ jobId, replies, canWork, canChoose, selectedId, call, busy, drafts, zone, title = 'Received quotes', who = 'partner', selectPath, unselectPath }: {
   jobId: string; replies: ReceivedReply[]; canWork: boolean; canChoose: boolean; selectedId: string | null; call: Call; busy: string | null; drafts: ReactNode; zone: string;
   title?: string; who?: string; selectPath?: (quoteId: string) => string;
+  /** Where to post to take back the choice. When given, once a quote is chosen the others lose their "Use this quote" button and the chosen one offers "Choose another". */
+  unselectPath?: string;
 }) {
   const tr = useTr();
   const trd = useTrD();
@@ -103,9 +112,11 @@ export function ReceivedQuotes({ jobId, replies, canWork, canChoose, selectedId,
             {r.quote?.confidence === 'unsure' && <p className="small" style={{ margin: 0, color: 'var(--danger)' }}><T>Read with low certainty: check it against the email.</T></p>}
             {r.outcome === 'options' && (
               <div>
-                <p className="small" style={{ margin: 0 }}><T>The partner gave more than one price. None was taken and nothing is suggested: read the email, then choose.</T></p>
+                <p className="small" style={{ margin: 0 }}>{optionsShown(r.options ?? []).length < (r.options ?? []).length
+                  ? <T>The model and the rules read different prices. The rules&apos; reading is left out and nothing was taken: check the price against the email, then use it.</T>
+                  : <T>The partner gave more than one price. None was taken and nothing is suggested: read the email, then choose.</T>}</p>
                 <ul style={{ margin: '4px 0 0', paddingInlineStart: 20 }}>
-                  {(r.options ?? []).map((o, i) => (
+                  {optionsShown(r.options ?? []).map(({ o, i }) => (
                     <li key={i}><b>{fmt(o.unit_amount, o.currency)} {o.unit_said ? tr('per {unit_said}', { unit_said: o.unit_said }) : trd(UNIT[o.unit]!)}</b> <span className="small muted">{o.label}</span>{' '}
                       {canWork && <button className="button" disabled={!!busy} onClick={() => call(`opt-${r.id}-${i}`, `/jobs/${jobId}/replies/${r.id}/quote`, { currency: o.currency, unit_amount: o.unit_amount, unit: o.unit, unit_said: o.unit_said ?? null, notes: `Chosen from ${(r.options ?? []).length} options: ${o.label}`.slice(0, 400) })}><T>Use this option</T></button>}
                     </li>
@@ -119,7 +130,9 @@ export function ReceivedQuotes({ jobId, replies, canWork, canChoose, selectedId,
               {canWork && <button className="button" onClick={() => { setReplying(replying === r.id ? null : r.id); setEntering(null); }}><T>Reply to</T> {r.partner_name}</button>}
               {canWork && !r.entered_by && r.outcome !== 'declined' && <button className="button" disabled={!!busy} onClick={() => call(`rr-${r.id}`, `/jobs/${jobId}/replies/${r.id}/reread`)}><T>Read again</T></button>}
               {canWork && (r.outcome === 'unread' || r.outcome === 'options') && <button className="button" onClick={() => { setEntering(entering === r.id ? null : r.id); setReplying(null); }}><T>Enter the price</T></button>}
-              {canWork && r.quote && (r.quote.id === selectedId ? <StatusPill tone="ok"><T>Chosen</T></StatusPill> : canChoose && <button className="button primary" disabled={!!busy} onClick={() => call(`sel-${r.quote!.id}`, selectPath ? selectPath(r.quote!.id) : `/jobs/${jobId}/quotes/${r.quote!.id}/select`)}><T>Use this quote</T></button>)}
+              {canWork && r.quote && (r.quote.id === selectedId
+                ? <><StatusPill tone="ok"><T>Chosen</T></StatusPill>{unselectPath && canChoose && <button className="button" disabled={!!busy} onClick={() => call('unsel', unselectPath)}><T>Choose another</T></button>}</>
+                : canChoose && !(unselectPath && selectedId) && <button className="button primary" disabled={!!busy} onClick={() => call(`sel-${r.quote!.id}`, selectPath ? selectPath(r.quote!.id) : `/jobs/${jobId}/quotes/${r.quote!.id}/select`)}><T>Use this quote</T></button>)}
             </div>
             {reading === r.id && (
               <div className="mail-view">

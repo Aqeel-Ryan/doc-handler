@@ -240,6 +240,42 @@ export async function selectQuote(tx: Tx, actor: Actor, jobId: string, quoteId: 
   await audit(tx, { actor: actor.label, action: 'sourcing.quote_selected', entity: 'job', entityId: jobId, data: { quote_id: quoteId } });
 }
 
+/**
+ * A person takes back the choice of a partner quote: the job stays in "Compare quotes" with nothing chosen, so another quote can be picked.
+ * Refused once a customer quote exists from the choice (draft, sent or accepted): that one has to be dealt with first.
+ */
+export async function deselectQuote(tx: Tx, actor: Actor, jobId: string): Promise<void> {
+  const job = await lockJob(tx, actor, jobId);
+  if (job.current_department !== 'sales' || job.status !== 'open' || !['compare', 'quote'].includes(job.stage)) throw new WorkflowError('conflict', 'A choice can only be taken back while the quotes are being compared.');
+  if (!job.selected_quote_id) throw new WorkflowError('conflict', 'No quote is chosen.');
+  if ((await tx.query(`SELECT 1 FROM customer_quote WHERE job_id = $1 AND status IN ('draft', 'sent', 'accepted') LIMIT 1`, [jobId])).rowCount) {
+    throw new WorkflowError('conflict', 'A customer quote has already been made from this choice. Deal with that quote first.');
+  }
+  const q = (await tx.query(`SELECT p.name FROM partner_quote q JOIN freight_partner p ON p.id = q.partner_id WHERE q.id = $1`, [job.selected_quote_id])).rows[0];
+  await tx.query(`UPDATE partner_quote SET status = 'received' WHERE job_id = $1 AND status = 'selected' AND purpose = 'freight'`, [jobId]);
+  await tx.query(`UPDATE job SET selected_quote_id = NULL, stage = CASE WHEN stage = 'quote' THEN 'compare' ELSE stage END, updated_at = now() WHERE id = $1`, [jobId]);
+  await addEvent(tx, jobId, { department: 'sales', kind: 'sourcing.unselected', actor: actor.label, summary: `Took back the choice of ${q?.name ?? 'the quote'}. Choose another quote.` });
+  await audit(tx, { actor: actor.label, action: 'sourcing.quote_unselected', entity: 'job', entityId: jobId, data: { quote_id: job.selected_quote_id } });
+}
+
+/**
+ * After a person settles a reply by hand (enters the price, picks one of the options, reads it again): if every request has now been answered and no reply is still waiting
+ * for a person's choice, compare the quotes, exactly as when the last answer arrives by mail. Does nothing otherwise. Returns true when it compared.
+ */
+export async function closeIfAllAnswered(tx: Tx, jobId: string, now = new Date()): Promise<boolean> {
+  const job = (await tx.query(`SELECT current_department, status, stage, details FROM job WHERE id = $1`, [jobId])).rows[0];
+  if (!job || job.current_department !== 'sales' || job.status !== 'open' || job.stage !== 'sourcing' || (job.details as Record<string, unknown> | null)?.paused) return false;
+  const waiting = (await tx.query(`SELECT count(*)::int AS n FROM job_message WHERE job_id = $1 AND kind = 'rfq' AND status = 'sent' AND replied_at IS NULL`, [jobId])).rows[0].n as number;
+  if (waiting) return false;
+  // A reply still needs a person when it holds options or nothing could be read, unless that partner has since given a quote or a refusal.
+  const unsettled = (await tx.query(
+    `SELECT 1 FROM partner_reply r WHERE r.job_id = $1 AND r.purpose = 'freight' AND r.outcome IN ('options', 'unread')
+       AND NOT EXISTS (SELECT 1 FROM partner_reply o WHERE o.job_id = r.job_id AND o.partner_id = r.partner_id AND o.purpose = r.purpose AND o.outcome IN ('quote', 'declined')) LIMIT 1`, [jobId])).rowCount;
+  if (unsettled) return false;
+  await closeSourcing(tx, AUTOMATION, jobId, 'all_answered', now);
+  return true;
+}
+
 /** Jobs whose wait is over, for the worker (call inside each company's own tenant). */
 export async function jobsDueForComparison(tx: Tx, now: Date): Promise<string[]> {
   return (await tx.query(`SELECT id FROM job WHERE status = 'open' AND current_department = 'sales' AND stage = 'sourcing' AND rfq_deadline IS NOT NULL AND rfq_deadline <= $1`, [now])).rows.map((r) => r.id as string);

@@ -2,6 +2,11 @@
 // (END-CHECKLIST N). apps/web/test/i18n-parity.unit.test.ts fails when a string in the source has no entry here, or an entry here is no longer used.
 // A string that stays as it is (a brand, a code) has itself as its Arabic.
 export const AR: Record<string, string> = {
+  "Choose another": "اختاروا عرضاً آخر",
+  "The model and the rules read different prices. The rules' reading is left out and nothing was taken: check the price against the email, then use it.": "قرأ النموذج والقواعد سعرين مختلفين. تم استبعاد قراءة القواعد ولم يُؤخذ أي سعر: تحققوا من السعر في البريد الإلكتروني ثم استخدموه.",
+  "Notes": "ملاحظات",
+  "Email addresses (one per line, or separated by commas)": "عناوين البريد الإلكتروني (عنوان في كل سطر، أو مفصولة بفواصل)",
+  "Partners are matched by name when you upload a CSV: after renaming, use the new name in the file.": "تُطابَق الجهات الشريكة بالاسم عند رفع ملف CSV: بعد تغيير الاسم، استخدموا الاسم الجديد في الملف.",
   "Only an Owner or Manager opens the dashboard.": "لوحة المؤشرات يفتحها المالك أو المدير فقط.",
   "Aqeel: drafts sent": "عقيل: المسودات المرسلة",
   "As table": "كجدول",

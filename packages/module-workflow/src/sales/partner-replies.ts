@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import type { Tx } from '@marsa/db';
 import type { MalwareScanner, ObjectStore } from '@marsa/kernel';
 import { addEvent, jobRow, lockJob, WorkflowError, type Actor, type JobRow } from '../jobs.ts';
-import { recordPartnerReply } from './sourcing.ts';
+import { closeIfAllAnswered, recordPartnerReply } from './sourcing.ts';
 import { companyName } from './sourcing.ts';
 import { heuristicQuote, stripQuoted, totalFor, type QuoteOption, type QuoteUnit } from './quotes.ts';
 import type { MailText } from './ports.ts';
@@ -118,6 +118,7 @@ export async function enterQuoteByHand(tx: Tx, actor: Actor, jobId: string, repl
   }, r.mail_hash, new Date(), { purpose: r.purpose });
   const quote = (await tx.query(`SELECT id FROM partner_quote WHERE job_id = $1 AND partner_id = $2 AND source_mail_hash = $3`, [jobId, r.partner_id, r.mail_hash])).rows[0];
   await tx.query(`UPDATE partner_reply SET outcome = 'quote', quote_id = $2, entered_by = $3 WHERE id = $1`, [replyId, quote?.id ?? null, actor.label]);
+  if (r.purpose === 'freight') await closeIfAllAnswered(tx, jobId);
 }
 
 /** Answers a partner from the job: a draft in the same place as every other message (edit, then a person sends it). Their answer comes back and is read like the first reply. */
@@ -203,6 +204,7 @@ export async function rereadReply(tx: Tx, actor: Actor, jobId: string, replyId: 
     await recordPartnerReply(tx, job, { id: r.message_id, partner_id: r.partner_id, partner_name: r.partner_name }, read, r.mail_hash, now, { purpose: r.purpose });
     const q = (await tx.query(`SELECT id FROM partner_quote WHERE job_id = $1 AND partner_id = $2 AND source_mail_hash = $3`, [jobId, r.partner_id, r.mail_hash])).rows[0];
     await tx.query(`UPDATE partner_reply SET outcome = 'quote', quote_id = $2 WHERE id = $1`, [replyId, q?.id ?? null]);
+    if (r.purpose === 'freight') await closeIfAllAnswered(tx, jobId, now);
     return { result: 'quote_added' };
   }
   const old = (await tx.query(`SELECT currency, unit_amount, unit, total_amount, status, transit_days, charges, warnings, charge_notes FROM partner_quote WHERE id = $1 FOR UPDATE`, [r.quote_id])).rows[0];

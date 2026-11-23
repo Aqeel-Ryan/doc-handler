@@ -1,0 +1,39 @@
+Dear Sales Team,
+
+We are a Doha-based importer of building finishes and would like your best all-in rates for the shipment below. We are comparing three forwarders this week, so a quick reply would be appreciated.
+
+SHIPMENT DETAILS
+- Commodity: Porcelain floor tiles 600 x 600 mm, polished, packed on wooden pallets, shrink-wrapped
+- HS code (supplier's declaration): 6907.21
+- Mode: Sea freight, FCL
+- Equipment: 2 x 40' High Cube
+- Port of loading: Ningbo, China
+- Port of discharge: Hamad Port, Qatar
+- Incoterm: FOB Ningbo
+- Total gross weight: approx. 52,000 kg (about 26,000 kg per container)
+- Total volume: approx. 112 CBM
+- Cargo ready date: 12 December 2026
+- Shipper: Zhejiang Heshun Ceramics Co., Ltd., Ningbo
+- Our PO reference: ANB-PO-2611-047
+
+WHAT WE NEED QUOTED
+1. Ocean freight, Ningbo to Hamad Port, per 40'HC, with the transit time and the carrier or service.
+2. All origin and destination charges separately: THC, documentation, B/L fee, DO fee, and any surcharges (BAF, war risk, peak season).
+3. Destination free time for demurrage and detention, and the charges after it. We would like at least 14 days combined.
+4. Customs clearance at Hamad Port and trucking to our warehouse in the Industrial Area, Doha (Street 33). Please quote the clearance and the trucking as separate lines.
+5. Cargo insurance, if you can arrange it, at 110% of the invoice value (CIF value is approx. USD 61,500).
+
+Please state the validity of your offer, payment terms, and whether the rates are subject to space and equipment availability. Quote in USD, with QAR for local charges.
+
+If anything is unclear, please call me or reply here. Our import licence and commercial registration can be sent on request.
+
+Best regards,
+
+Khalid Al-Mansoori
+Import and Logistics Manager
+Al Noor Building Materials W.L.L.
+Industrial Area, Street 33, Doha, Qatar
+Tel: +974 4400 0000 (office)   Mob: +974 5500 0000
+khalid@alnoor-buildingmaterials.example
+
+(Fictional company and details, made up for a software demonstration.)

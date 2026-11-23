@@ -129,6 +129,13 @@ export interface PartnerPatch { active?: boolean; emails?: string[]; notes?: str
 
 export async function updatePartner(tx: Tx, id: string, patch: PartnerPatch, actor: string) {
   if (patch.emails && (!patch.emails.length || patch.emails.some((e) => !EMAIL_RE.test(e)))) throw new WorkflowError('invalid', 'Every partner needs at least one valid email address.');
+  if (patch.name !== undefined) {
+    patch = { ...patch, name: patch.name.trim() };
+    if (!patch.name) throw new WorkflowError('invalid', 'A partner needs a name.');
+    // The name is unique per company (case and spacing ignored); say so instead of failing on the index.
+    const clash = (await tx.query(`SELECT 1 FROM freight_partner WHERE id <> $1 AND lower(btrim(name)) = lower($2)`, [id, patch.name])).rowCount;
+    if (clash) throw new WorkflowError('conflict', 'Another partner already has that name.');
+  }
   const sets: string[] = [];
   const vals: unknown[] = [id];
   for (const k of ['active', 'emails', 'notes', 'name'] as const) if (patch[k] !== undefined) { vals.push(patch[k]); sets.push(`${k} = $${vals.length}`); }

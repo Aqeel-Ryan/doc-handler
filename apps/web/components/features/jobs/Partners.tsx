@@ -53,12 +53,49 @@ export function PartnerRow({ p }: { p: PartnerData }) {
     router.refresh();
   }
   const where = (c: string, port: string | null) => (port ? `${port}, ${c}` : `${c} (any port)`);
+  const [editing, setEditing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  async function save(f: FormData) {
+    setErr(null); setBusy(true);
+    const emails = [...new Set(String(f.get('emails') ?? '').split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean))];
+    const r = await apiFetch(`/partners/${p.id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: String(f.get('name') ?? ''), emails, notes: String(f.get('notes') ?? '').trim() || null }) });
+    setBusy(false);
+    if (!r.ok) return setErr(await errorText(r));
+    setEditing(false);
+    router.refresh();
+  }
+  if (editing) {
+    return (
+      <tr>
+        <td colSpan={4}>
+          <form className="form-stack" onSubmit={(e) => { e.preventDefault(); void save(new FormData(e.currentTarget)); }}>
+            <div className="grid-2">
+              <label className="field"><span><T>Name</T></span><input className="input" name="name" required maxLength={200} defaultValue={p.name} /></label>
+              <label className="field"><span><T>Notes</T></span><input className="input" name="notes" maxLength={1000} defaultValue={p.notes ?? ''} /></label>
+            </div>
+            <label className="field"><span><T>Email addresses (one per line, or separated by commas)</T></span>
+              <textarea className="input" name="emails" rows={3} required defaultValue={p.emails.join('\n')} /></label>
+            <p className="small muted" style={{ margin: 0 }}><T>Partners are matched by name when you upload a CSV: after renaming, use the new name in the file.</T></p>
+            {err && <p className="form-error" role="alert" style={{ margin: 0 }}>{err}</p>}
+            <div className="actions">
+              <button className="button primary" type="submit" disabled={busy}><T>Save</T></button>
+              <button className="button" type="button" disabled={busy} onClick={() => { setEditing(false); setErr(null); }}><T>Cancel</T></button>
+            </div>
+          </form>
+        </td>
+      </tr>
+    );
+  }
   return (
     <tr>
       <td><b>{p.name}</b><div className="small muted">{p.emails.join(', ')}</div>{err && <div className="form-error" role="alert">{err}</div>}</td>
       <td className="small">{p.lanes.map((l) => <div key={l.id}>{where(l.origin_country, l.origin_port)} → {where(l.destination_country, l.destination_port)}{l.mode ? ` · ${l.mode}` : ''}</div>)}</td>
       <td>{p.active ? <StatusPill tone="ok"><T>Asked for quotes</T></StatusPill> : <StatusPill tone="neutral" icon="pause"><T>Not asked</T></StatusPill>}</td>
-      <td className="action-col"><button className="button" onClick={() => patch({ active: !p.active })}>{p.active ? tr('Stop asking') : tr('Ask again')}</button></td>
+      <td className="action-col">
+        <button className="button" onClick={() => setEditing(true)}>{tr('Edit')}</button>{' '}
+        <button className="button" onClick={() => patch({ active: !p.active })}>{p.active ? tr('Stop asking') : tr('Ask again')}</button>
+      </td>
     </tr>
   );
 }

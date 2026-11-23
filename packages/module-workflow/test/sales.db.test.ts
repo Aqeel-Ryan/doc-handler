@@ -6,7 +6,7 @@ import { loadEnv } from '@marsa/db/env';
 import { migrate } from '../../db/src/migrate.ts';
 import { seedReferenceTables } from '../../../tools/scripts/seed.ts';
 import {
-  acceptCustomerQuote, afterSent, AUTOMATION, cancelDraft, closeSourcing, compareDueJobs, draftCustomerQuote, editDraft, getJob, handleInboundMail, handOff, hashId, importPartners,
+  acceptCustomerQuote, afterSent, AUTOMATION, cancelDraft, closeIfAllAnswered, closeSourcing, compareDueJobs, deselectQuote, draftCustomerQuote, editDraft, enterQuoteByHand, getJob, handleInboundMail, handOff, hashId, importPartners,
   jobMessages, jobRow, latestCustomerQuote, listJobs, marginFor, matchPartners, parsePartnerCsv, rankFor, salesMarginFor, salesView, selectQuote, setStage, startSourcing, WorkflowError, type Actor, type MailText,
 } from '../src/index.ts';
 
@@ -335,5 +335,57 @@ describe('a partner replies with only a rate sheet', () => {
     // An attachment that cannot be read leaves the mail readable from its body.
     const bad = await inbound({ ...reply(mids['Pacific Cargo']!, 'quote@pacific.example', 'Rate request', 'Our rate is USD 90 per cbm.'), attachmentsText: async () => { throw new Error('corrupt pdf'); } });
     expect(bad).toMatchObject({ kind: 'partner_reply', result: 'quote' });
+  });
+});
+
+describe('settling partner replies by hand', () => {
+  let jobId: string;
+  const replies: Array<{ id: string; partner: string }> = [];
+
+  it('stays in "Getting partner quotes" while any reply still needs a person, then compares by itself when the last one is settled', async () => {
+    const out = await inbound(mail({ from: 'omar@other.example', fromName: 'Omar', subject: 'Rate request Busan to Doha, second', body: 'Hi, please quote LCL from Busan to Hamad port. Cargo: tiles, 4 cbm, 900 kgs. Cargo ready 25th Nov.' }));
+    expect(out).toMatchObject({ kind: 'enquiry', drafted: 3 });
+    jobId = (out as { jobId: string }).jobId;
+    for (const m of (await tx((t) => jobMessages(t, jobId))).filter((x) => x.kind === 'rfq')) {
+      await markSent(m.id);
+      // The partner answered with several prices: the request is answered, but nothing was taken and a person must choose.
+      const id = await tx(async (t) => {
+        await t.query(`UPDATE job_message SET replied_at = now() WHERE id = $1`, [m.id]);
+        return (await t.query(
+          `INSERT INTO partner_reply (tenant_id, job_id, partner_id, message_id, mail_hash, subject, body, outcome, options)
+           SELECT app_current_tenant(), m.job_id, m.partner_id, m.id, $2, 'Re: rates', 'two prices', 'options', '[]'::jsonb FROM job_message m WHERE m.id = $1 RETURNING id`,
+          [m.id, randomUUID().replace(/-/g, '').repeat(2)])).rows[0].id as string;
+      });
+      replies.push({ id, partner: m.partner_name! });
+    }
+    expect(replies).toHaveLength(3);
+    // Everyone has answered, but all three still wait for a person's choice: nothing happens.
+    expect(await tx((t) => closeIfAllAnswered(t, jobId, NOW))).toBe(false);
+    for (const r of replies.slice(0, 2)) {
+      await tx((t) => enterQuoteByHand(t, salesPerson, jobId, r.id, { currency: 'USD', unit_amount: 40 + replies.indexOf(r), unit: 'per_cbm' }));
+      expect((await tx((t) => getJob(t, salesPerson, jobId)))!.stage).toBe('sourcing');
+    }
+    // The last one is settled: the quotes are compared without anyone pressing "compare".
+    await tx((t) => enterQuoteByHand(t, salesPerson, jobId, replies[2]!.id, { currency: 'USD', unit_amount: 42, unit: 'per_cbm' }));
+    const job = (await tx((t) => getJob(t, salesPerson, jobId)))!;
+    expect(job.stage).toBe('compare');
+    expect(job.events.some((e) => e.kind === 'sourcing.compared' && /Every partner has answered/.test(e.summary))).toBe(true);
+    // Asking again does nothing (the job is no longer collecting).
+    expect(await tx((t) => closeIfAllAnswered(t, jobId, NOW))).toBe(false);
+  });
+
+  it('a chosen quote can be taken back ("Choose another") until a customer quote is made from it', async () => {
+    const ids = await tx(async (t) => (await t.query(`SELECT id FROM partner_quote WHERE job_id = $1 ORDER BY unit_amount`, [jobId])).rows.map((r) => r.id as string));
+    expect(ids).toHaveLength(3);
+    // Comparing already put the cheapest forward as the chosen one.
+    expect((await tx((t) => getJob(t, salesPerson, jobId)))!.selected_quote_id).toBe(ids[0]);
+    await tx((t) => deselectQuote(t, salesPerson, jobId));
+    expect((await tx((t) => getJob(t, salesPerson, jobId)))).toMatchObject({ stage: 'compare', selected_quote_id: null });
+    await expect(tx((t) => deselectQuote(t, salesPerson, jobId))).rejects.toMatchObject({ code: 'conflict', message: expect.stringMatching(/No quote is chosen/) });
+    expect(await tx(async (t) => (await t.query(`SELECT count(*)::int AS n FROM partner_quote WHERE job_id = $1 AND status = 'selected'`, [jobId])).rows[0].n)).toBe(0);
+    // Another can now be chosen, and a customer quote locks the choice.
+    await tx((t) => selectQuote(t, salesPerson, jobId, ids[1]!));
+    await tx((t) => draftCustomerQuote(t, salesPerson, jobId, { marginPct: 12, now: NOW }));
+    await expect(tx((t) => deselectQuote(t, salesPerson, jobId))).rejects.toMatchObject({ code: 'conflict', message: expect.stringMatching(/customer quote has already been made/) });
   });
 });

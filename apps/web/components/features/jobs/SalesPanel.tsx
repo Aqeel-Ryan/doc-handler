@@ -155,7 +155,7 @@ export function SalesPanel({ jobId, v, replies = [], zone = 'Asia/Qatar' }: { jo
       </Card>
 
       <ReceivedQuotes
-        jobId={jobId} replies={replies} canWork={v.can_work} canChoose={['compare', 'quote'].includes(v.stage)} selectedId={v.selected_id} call={call} busy={busy} zone={zone}
+        jobId={jobId} replies={replies} canWork={v.can_work} canChoose={['compare', 'quote'].includes(v.stage)} selectedId={v.selected_id} call={call} busy={busy} zone={zone} unselectPath={`/jobs/${jobId}/quotes/unselect`}
         drafts={<MessageList messages={v.messages.filter((m) => m.kind === 'quote_followup')} canWork={v.can_work} open={open} setOpen={setOpen} call={call} busy={busy} canSend={canSend} />}
       />
 
@@ -180,7 +180,7 @@ export function SalesPanel({ jobId, v, replies = [], zone = 'Asia/Qatar' }: { jo
                     {(q.warnings ?? []).map((w) => <div key={w} className="small" style={{ color: 'var(--danger)' }}><T>Partner warns:</T> {w}</div>)}
                     {q.notes && <div className="small muted">{q.notes}</div>}</td>
                   <td>{q.transit_days ?? '—'}</td><td>{q.etd ?? '—'}</td><td>{q.valid_until ?? '—'}</td>
-                  <td className="action-col">{q.selected ? <StatusPill tone="ok"><T>Chosen</T></StatusPill> : v.can_work && ['compare', 'quote'].includes(v.stage) && <button className="button" disabled={!!busy} onClick={() => call('sel', `/jobs/${jobId}/quotes/${q.id}/select`)}><T>Use this</T></button>}</td>
+                  <td className="action-col">{q.selected ? <><StatusPill tone="ok"><T>Chosen</T></StatusPill>{v.can_work && ['compare', 'quote'].includes(v.stage) && <button className="button" disabled={!!busy} onClick={() => call('unsel', `/jobs/${jobId}/quotes/unselect`)}><T>Choose another</T></button>}</> : v.can_work && !v.selected_id && ['compare', 'quote'].includes(v.stage) && <button className="button" disabled={!!busy} onClick={() => call('sel', `/jobs/${jobId}/quotes/${q.id}/select`)}><T>Use this</T></button>}</td>
                 </tr>
               ))}
             </tbody>
