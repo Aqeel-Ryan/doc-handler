@@ -12,7 +12,7 @@ const json = (method: string, body: unknown) => ({ method, headers: { 'content-t
 const list = (s: string) => s.split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean);
 
 /**
- * Reply to a mail from the Inbox, starting from the draft Alex wrote. "Draft" saves your edits, "Send" saves them and then sends through the same approved route as the job
+ * Reply to a mail from the Inbox, starting from the draft Aqeel wrote. "Draft" saves your edits, "Send" saves them and then sends through the same approved route as the job
  * page (your own mailbox, Sandbox rules, the hash of exactly what you read). Nothing is sent without this click.
  */
 export function ReplyComposer({ draft, original, who, canSend, onClose }: { draft: DraftIn; original: Original; who: string; canSend: boolean; onClose: string }) {
@@ -56,7 +56,7 @@ export function ReplyComposer({ draft, original, who, canSend, onClose }: { draf
       <label><span><T>To</T></span><input value={to} onChange={(e) => setTo(e.target.value)} dir="auto" /></label>
       <label><span><T>Cc</T></span><input value={cc} onChange={(e) => setCc(e.target.value)} placeholder={tr('none')} dir="auto" /></label>
       <label><span><T>Subject</T></span><input value={subject} onChange={(e) => setSubject(e.target.value)} dir="auto" /></label>
-      <p className="mv-suggest small muted"><Icon name="edit" size={14} /> <T>Suggested by Alex, edit as you like</T></p>
+      <p className="mv-suggest small muted"><Icon name="edit" size={14} /> <T>Suggested by Aqeel, edit as you like</T></p>
       <textarea value={body} onChange={(e) => setBody(e.target.value)} aria-label={tr('Message')} dir="auto" />
       {big && (
         <blockquote className="mv-quoted" dir="auto">

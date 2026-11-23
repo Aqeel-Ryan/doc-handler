@@ -1,6 +1,7 @@
 import { Flash } from '@/components/layout/Flash';
 import { ZoneSync } from '@/components/layout/ZoneSync';
 import { Sidebar } from '@/components/layout/Sidebar';
+import { AqeelButton } from '@/components/layout/AqeelButton';
 import { api, lang, me as getMe, t as getT } from '@/lib/api';
 import { T } from '@/components/T';
 
@@ -29,6 +30,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           {children}
         </main>
       </div>
+      <AqeelButton />
     </>
   );
 }

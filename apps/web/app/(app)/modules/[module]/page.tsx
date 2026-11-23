@@ -4,6 +4,8 @@ import { api, me as getMe, getTr } from '@/lib/api';
 import { ButtonLink, Card, EmptyState } from '@/components/ui';
 import { TaskCard, type TaskRow } from '@/components/features/tasks/TaskCard';
 import { T, TD } from '@/components/T';
+import { QuotesBoard, type QuoteActivity, type QuoteKpis } from '@/components/features/bookings/QuotesBoard';
+import type { BoardRow } from '@/components/features/bookings/ListBoard';
 
 interface Home {
   module: string; label: string;
@@ -22,6 +24,12 @@ export default async function ModuleHome({ params }: { params: Promise<{ module:
   if (me && !me.modules.includes(module)) {
     if (!['inbox', 'documents', 'bookings', 'quotes', 'customs', 'tracking', 'invoices', 'insights'].includes(module)) notFound();
     redirect('/tasks');
+  }
+  if (module === 'quotes') {
+    const board = await api<{ rows: BoardRow[]; activity: QuoteActivity[]; kpis: QuoteKpis }>('/sales/quotes-board');
+    const canCreate = !!me?.permissions.includes('job.create');
+    return <QuotesBoard rows={board.rows} activity={board.activity} kpis={board.kpis} initial={{ tab: 'todo', stages: [], statuses: [] }}
+      actions={canCreate ? <Link className="button primary" href="/jobs/new"><T>New enquiry</T></Link> : null} />;
   }
   const h = await api<Home>(`/modules/${module}/home`);
   const people = me?.permissions.includes('assignment.manage') && me.user?.role !== 'sales_manager' && me.user?.role !== 'sales_coordinator' ? await api<Array<{ id: string; display_name: string }>>('/team/people') : undefined;
@@ -42,7 +50,7 @@ export default async function ModuleHome({ params }: { params: Promise<{ module:
         </div>
       )}
       <h2 className="card-title" style={{ marginBlockEnd: 8 }}><T>Needs you (</T>{h.counts.needs_you}<T>) · Waiting on others (</T>{h.counts.waiting}<T>) · Ready to send (</T>{h.counts.ready})</h2>
-      {h.tasks.length === 0 ? <EmptyState title={tr('Nothing to do here right now.')} /> : <div className="stack">{h.tasks.map((t) => <TaskCard key={t.id} t={t} people={people} />)}</div>}
+      {h.tasks.length === 0 ? <EmptyState title={tr('Nothing to do here right now.')} /> : <div className="stack">{h.tasks.map((t) => <TaskCard key={t.id} t={t} people={people && (['owner', 'manager'].includes(me?.user?.role ?? '') || t.owner.user_id === me?.user?.id) ? people : undefined} />)}</div>}
       {h.actions.filter((a) => !a.primary).length > 0 && (
         <p className="secondary" style={{ marginBlockStart: 16 }}><T>Also:</T> {h.actions.filter((a) => !a.primary).map((a, i) => <span key={a.href}>{i ? ' · ' : ''}<Link href={a.href}><TD>{a.label}</TD></Link></span>)}</p>
       )}

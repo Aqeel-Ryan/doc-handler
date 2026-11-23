@@ -68,9 +68,12 @@ test('a supplier invoice is recorded against a job, compared, and shown line by 
   await expect(page.getByTestId('purchase-invoice').first()).toBeVisible();
 });
 
-test('Insights opens for the Owner with its report tabs and the definitions of what is counted', async ({ page }, info) => {
+test('Insights opens for the Owner on the dashboard, with the detailed reports one click away', async ({ page }, info) => {
   const l = lang(info);
   await page.goto('/insights'); await expectDirection(page, l);
+  await expect(page.locator('.in-kpis .in-hero')).toHaveCount(4);
+  await expect(page.locator('.in-chart').first()).toBeVisible();
+  await page.goto('/insights?report=jobs'); await expectDirection(page, l);
   await expect(page.getByTestId('tab-jobs')).toBeVisible();
   await expect(page.getByTestId('report')).toBeVisible();
   await page.getByTestId('tab-quotes').click();

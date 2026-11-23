@@ -62,6 +62,44 @@ export class JobsController {
     return withTenant(this.deps.db, req.tenantId, (tx) => listJobs(tx, actor, scope === 'handed_on' ? 'handed_on' : 'queue', { department: dept, q, status }));
   }
 
+  /**
+   * The Jobs screen in one read: the same jobs `GET /jobs` gives (the person's queue, or what they handed on, optionally one department), each with who has it and what state it
+   * is in, the four numbers above the list, and the latest events on those jobs. Nothing here widens what the person may see.
+   */
+  @Need('job.view')
+  @Get('jobs/board')
+  async board(@Req() req: AuthedRequest, @Query('scope') scope?: string, @Query('department') department?: string, @Query('q') q?: string) {
+    const actor = workflowActor(req);
+    const dept = DEPARTMENTS.includes(department as Department) ? (department as Department) : undefined;
+    return withTenant(this.deps.db, req.tenantId, async (tx) => {
+      const jobs = await listJobs(tx, actor, scope === 'handed_on' ? 'handed_on' : 'queue', { department: dept, q });
+      const ids = jobs.map((j) => j.id);
+      const extra = ids.length ? (await tx.query(
+        `SELECT j.id, u.display_name AS who, j.assignee_user_id,
+                (SELECT count(*)::int FROM job_message m WHERE m.job_id = j.id AND m.status = 'draft') AS drafts
+         FROM job j LEFT JOIN app_user u ON u.id = j.assignee_user_id WHERE j.id = ANY($1)`, [ids])).rows : [];
+      const by = new Map(extra.map((r) => [r.id as string, r]));
+      const auto = new Set(DEPARTMENTS.flatMap((d) => STAGES[d].filter((x) => x.auto).map((x) => `${d}:${x.key}`)));
+      const rows = jobs.map((j) => {
+        const e = by.get(j.id);
+        const paused = !!j.details?.paused;
+        const status = ['lost', 'cancelled'].includes(j.status) ? 'lost' : ['done', 'won'].includes(j.status) ? 'done' : paused ? 'paused' : auto.has(`${j.current_department}:${j.stage}`) && !(e?.drafts > 0) ? 'working' : 'to_check';
+        return {
+          id: j.id, reference: j.reference, client_name: j.customer_name, mode: j.mode, direction: j.direction, container_type: j.container_type, container_count: j.container_count,
+          origin: { country: j.origin_country, port: j.origin_port }, destination: { country: j.destination_country, port: j.destination_port },
+          stage: j.current_department, status, todo: status === 'to_check' || status === 'paused',
+          who: e?.who ?? null, who_id: e?.assignee_user_id ?? null, stage_label: j.stage_label, drafts: e?.drafts ?? 0, paused_reason: paused ? ((j.details?.paused as { reason?: string } | undefined)?.reason ?? null) : null, updated_at: j.updated_at,
+        };
+      });
+      const activity = ids.length ? (await tx.query(
+        `SELECT e.created_at AS at, e.summary, '/jobs/' || e.job_id AS href FROM job_event e WHERE e.job_id = ANY($1) ORDER BY e.created_at DESC LIMIT 14`, [ids])).rows : [];
+      return {
+        rows, activity,
+        kpis: { to_check: rows.filter((r) => r.status === 'to_check').length, working: rows.filter((r) => r.status === 'working').length, paused: rows.filter((r) => r.status === 'paused').length, done: rows.filter((r) => r.status === 'done' || r.status === 'lost').length },
+      };
+    });
+  }
+
   @Need('job.view')
   @Get('jobs/counts')
   async counts(@Req() req: AuthedRequest) {

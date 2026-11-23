@@ -55,6 +55,60 @@ export class BookingsController {
     return this.run(req, (tx) => B.listBookings(tx, (['to_review', 'waiting_client', 'ready'] as const).find((t) => t === tab) ?? 'all'));
   }
 
+  /**
+   * Everything the Bookings screen needs in one read: a row per booking with its stage (received, checked, booked, in transit, arrived, delivered), what is wrong or waited
+   * for, who has it, the four numbers above the list, and the latest activity. Stages after "booked" come from the shipment's milestones. Read as the person.
+   */
+  @Need('shipment.view')
+  @Get('bookings/board')
+  async board(@Req() req: AuthedRequest) {
+    return this.run(req, async (tx) => {
+      const rows = (await tx.query(
+        `SELECT b.id, b.reference, b.status, b.mode, b.direction, b.container_type, b.container_count, b.origin_country, b.origin_port, b.destination_country, b.destination_port,
+                b.missing, b.missing_message, b.external_ref, b.pushed_at, b.created_at, b.shipment_id, COALESCE(c.name, b.client_name) AS client_name,
+                u.display_name AS who, b.assignee_user_id,
+                m.kind AS last_kind, m.occurred_at AS last_at,
+                (b.shipment_id IS NOT NULL AND (EXISTS (SELECT 1 FROM tracking_flag f WHERE f.shipment_id = b.shipment_id AND f.status = 'open') OR EXISTS (SELECT 1 FROM port_event e WHERE e.shipment_id = b.shipment_id AND e.status = 'proposed'))) AS changed
+         FROM booking b
+         LEFT JOIN client c ON c.id = b.client_id
+         LEFT JOIN app_user u ON u.id = b.assignee_user_id
+         LEFT JOIN LATERAL (SELECT kind, occurred_at FROM shipment_milestone WHERE shipment_id = b.shipment_id ORDER BY occurred_at DESC LIMIT 1) m ON true
+         WHERE b.status <> 'cancelled' ORDER BY b.created_at DESC`)).rows;
+      const missingOf = (r: { missing: Array<{ label?: string; who?: string }> | null }) => (Array.isArray(r.missing) ? r.missing : []);
+      const board = rows.map((r) => {
+        const missing = missingOf(r);
+        const waiting = r.status === 'needs_info' && missing.length > 0 && missing.every((m) => m.who === 'client') && !!r.missing_message?.asked_at;
+        let stage: 'received' | 'checked' | 'booked' | 'in_transit' | 'arrived' | 'delivered' = r.status === 'pushed' ? 'booked' : r.status === 'ready' ? 'checked' : 'received';
+        if (stage === 'booked') {
+          if (r.last_kind === 'delivered') stage = 'delivered';
+          else if (['arrived', 'discharged', 'gate_out', 'customs_held', 'customs_inspection', 'customs_released'].includes(r.last_kind)) stage = 'arrived';
+          else if (['departed', 'transshipment', 'border_crossed'].includes(r.last_kind)) stage = 'in_transit';
+        }
+        const status = stage === 'received' ? (waiting ? 'waiting' : 'to_check') : stage;
+        return {
+          id: r.id, reference: r.reference, client_name: r.client_name, mode: r.mode, direction: r.direction, container_type: r.container_type, container_count: r.container_count,
+          origin: { country: r.origin_country, port: r.origin_port }, destination: { country: r.destination_country, port: r.destination_port },
+          stage, status, todo: stage === 'received' || stage === 'checked',
+          missing: missing.map((m) => m.label).filter(Boolean).slice(0, 4), missing_count: missing.length, asked_at: r.missing_message?.asked_at ?? null,
+          external_ref: r.external_ref, last_at: r.last_at, changed: !!r.changed, who: r.who, who_id: r.assignee_user_id, created_at: r.created_at,
+        };
+      });
+      const week = new Date(Date.now() - 7 * 86_400_000);
+      const kpi = (await tx.query(
+        `SELECT (SELECT count(*)::int FROM booking b WHERE b.status <> 'cancelled' AND b.shipment_id IS NOT NULL AND (
+                   EXISTS (SELECT 1 FROM tracking_flag f WHERE f.shipment_id = b.shipment_id AND f.status = 'open')
+                   OR EXISTS (SELECT 1 FROM port_event e WHERE e.shipment_id = b.shipment_id AND e.status = 'proposed'))) AS with_change,
+                (SELECT count(*)::int FROM port_event WHERE received_at >= $1) AS changes_week,
+                (SELECT count(*)::int FROM booking b JOIN shipment_milestone m ON m.shipment_id = b.shipment_id AND m.kind = 'delivered' AND m.occurred_at >= $1 WHERE b.status <> 'cancelled') AS delivered_week`, [week])).rows[0];
+      const activity = (await tx.query(
+        `SELECT e.at, e.summary, e.kind, b.id AS booking_id, b.reference FROM booking_event e JOIN booking b ON b.id = e.booking_id WHERE b.status <> 'cancelled' ORDER BY e.at DESC LIMIT 14`)).rows;
+      return {
+        rows: board, activity,
+        kpis: { with_change: kpi.with_change as number, in_transit: board.filter((b) => b.stage === 'in_transit').length, delivered_week: kpi.delivered_week as number, changes_week: kpi.changes_week as number },
+      };
+    });
+  }
+
   @Need('shipment.view')
   @Get('bookings/counts')
   async counts(@Req() req: AuthedRequest) {

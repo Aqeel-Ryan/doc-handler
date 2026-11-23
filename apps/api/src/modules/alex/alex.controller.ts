@@ -20,7 +20,7 @@ import { alexReader, ask } from './alex.service.ts';
 @Controller()
 export class AlexController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}
-  private person(req: AuthedRequest) { if (!req.session) throw new ForbiddenException('Only a signed-in person can use Alex.'); return req.session; }
+  private person(req: AuthedRequest) { if (!req.session) throw new ForbiddenException('Only a signed-in person can use Aqeel.'); return req.session; }
   private run<T>(req: AuthedRequest, fn: Parameters<typeof withTenant<T>>[2]) { return withTenant(this.deps.db, req.tenantId, fn).catch(workflowHttpError); }
 
   @AnyUser()

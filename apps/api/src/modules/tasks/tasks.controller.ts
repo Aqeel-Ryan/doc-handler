@@ -26,6 +26,18 @@ export class TasksController {
   @Get('tasks')
   tasks(@Req() req: AuthedRequest) { return loadTasks(this.deps, req); }
 
+  /** The latest things that happened on jobs and bookings, for the Recent activity panel of the Tasks screen. Read as the person: row-level security hides what they may not see. */
+  @Need('shipment.view')
+  @Get('tasks/activity')
+  activity(@Req() req: AuthedRequest) {
+    return withTenant(this.deps.db, req.tenantId, async (tx) => (await tx.query(
+      `SELECT at, summary, href FROM (
+         SELECT e.created_at AS at, e.summary, '/jobs/' || j.id AS href FROM job_event e JOIN job j ON j.id = e.job_id
+         UNION ALL
+         SELECT e.at, e.summary, '/bookings/' || b.id FROM booking_event e JOIN booking b ON b.id = e.booking_id
+       ) x ORDER BY at DESC LIMIT 12`)).rows);
+  }
+
   /**
    * Reassign a task to another active person. The default owner (see pickOwner) stays until someone does this; reassigning a problem, a review
    * item or a mail item stores the choice, a job takes it as its assignee. Only people who may manage assignments (Owner, Manager, Operations,

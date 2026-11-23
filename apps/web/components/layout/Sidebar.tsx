@@ -11,12 +11,12 @@ import { T, useTr, TD } from '@/components/T';
 
 
 /** Module links that are not already a link of their own, and the departments whose daily work they are. */
-const MODULE_NAV: Record<string, { label: string; depts: string[] }> = {
-  inbox: { label: uiText('Inbox'), depts: ['sales', 'documentation', 'operations'] },
-  bookings: { label: uiText('Bookings'), depts: ['operations', 'transport'] },
-  quotes: { label: uiText('Quotes'), depts: ['sales'] },
-  customs: { label: uiText('Customs'), depts: ['customs'] },
-  invoices: { label: uiText('Invoices'), depts: ['accounts'] },
+const MODULE_NAV: Record<string, { label: string; depts: string[]; icon: IconName }> = {
+  inbox: { label: uiText('Inbox'), depts: ['sales', 'documentation', 'operations'], icon: 'inbox' },
+  bookings: { label: uiText('Bookings'), depts: ['operations', 'transport'], icon: 'calendarCheck' },
+  quotes: { label: uiText('Quotes'), depts: ['sales'], icon: 'tag' },
+  customs: { label: uiText('Customs'), depts: ['customs'], icon: 'shield' },
+  invoices: { label: uiText('Invoices'), depts: ['accounts'], icon: 'receipt' },
 };
 
 /** White sidebar: brand, New shipment, Today, Review, All shipments, Help, the tour box and the user menu. */
@@ -44,21 +44,21 @@ export function Sidebar({ me, counts, lang }: { me: Me | null; counts: { today: 
       </Link>
     );
   };
-  const moduleLink = (m: string) => (me?.modules ?? []).includes(m) && can('shipment.view') && inDept(...MODULE_NAV[m]!.depts) ? link(m === 'inbox' ? '/inbox' : `/modules/${m}`, MODULE_NAV[m]!.label, m === 'inbox' ? 'mail' : 'box') : null;
-  const sanctions = has('customs') && (can('sanctions.manage') || can('sanctions.release') || inDept('customs')) ? link('/sanctions', tr('Sanctions'), 'eye') : null;
+  const moduleLink = (m: string) => (me?.modules ?? []).includes(m) && can('shipment.view') && inDept(...MODULE_NAV[m]!.depts) ? link(m === 'inbox' ? '/inbox' : `/modules/${m}`, MODULE_NAV[m]!.label, MODULE_NAV[m]!.icon) : null;
+  const sanctions = has('customs') && (can('sanctions.manage') || can('sanctions.release') || inDept('customs')) ? link('/sanctions', tr('Sanctions'), 'ban') : null;
   const deptGroups: Array<{ name: string; items: React.ReactNode[]; open: boolean }> = [
-    { name: tr('Sales'), items: [moduleLink('quotes'), moduleLink('inbox')], open: false },
+    { name: tr('Sales'), items: [moduleLink('quotes')], open: false },
     { name: tr('Operations'), items: [
       moduleLink('bookings'),
-      fileWork && link('/shipments', tr('Shipment files'), 'box'),
+      fileWork && link('/shipments', tr('Shipment files'), 'folder'),
       fileWork && has('documents') && link('/review', tr('Review'), 'eye', counts.review),
-      inDept('operations', 'transport') && has('tracking') && link('/tracking', tr('Tracking'), 'ship'),
+      inDept('operations', 'transport') && has('tracking') && link('/tracking', tr('Tracking'), 'mapPin'),
     ], open: false },
     { name: tr('Customs'), items: [moduleLink('customs'), sanctions], open: false },
     { name: tr('Accounts'), items: [
       moduleLink('invoices'),
-      inDept('accounts') && has('invoices') && link('/receivables', tr('Receivables'), 'file'),
-      (inDept('accounts') || can('margin.manage')) && has('invoices') && link('/invoices', tr('Supplier invoices'), 'file'),
+      inDept('accounts') && has('invoices') && link('/receivables', tr('Receivables'), 'wallet'),
+      (inDept('accounts') || can('margin.manage')) && has('invoices') && link('/invoices', tr('Supplier invoices'), 'fileText'),
     ], open: false },
   ].map((g) => {
     const items = g.items.filter(Boolean).map((x, i) => <Fragment key={i}>{x}</Fragment>);
@@ -67,18 +67,19 @@ export function Sidebar({ me, counts, lang }: { me: Me | null; counts: { today: 
   // Setup and rules: reached when needed, kept out of the daily list.
   const setupItems: Array<[string, string, IconName]> = [];
   const add = (show: boolean, href: string, label: string, icon: IconName = 'file') => { if (show) setupItems.push([href, label, icon]); };
-  add(inDept('sales') && can('partner.manage') && has('quotes'), '/partners', tr('Freight partners'), 'ship');
-  add(inDept('sales') && can('partner.manage') && has('customs'), '/tariff', tr('Destination tariff'));
-  add(inDept('sales') && can('rates.import') && has('quotes'), '/rates', tr('Rate sheets'));
-  add(inDept('sales') && can('margin.view') && can('margin.manage') && has('quotes'), '/margin-rules', tr('Margin rules'));
-  add((inDept('sales') || can('margin.manage')) && has('quotes'), '/quotes/archive', tr('Quote archive'));
-  add(inDept('sales') && can('rates.import') && has('quotes'), '/settings/air', tr('Air freight settings'));
-  add(can('team.manage') && has('quotes'), '/settings/branding', tr('Quotation branding'));
-  add(has('customs') && (can('customs.rules') || inDept('customs')), '/customs-rules', tr('Customs rules'));
-  add(inDept('transport') && can('partner.manage') && has('bookings'), '/hauliers', tr('Hauliers'), 'ship');
-  add(me?.user?.role === 'owner' || me?.user?.role === 'manager', '/start', tr('Get started'), 'help');
-  add(!!me?.demo && (me?.user?.role === 'owner' || me?.user?.role === 'manager'), '/demo', tr('Demo scenarios'), 'help');
-  add(me?.user?.role === 'owner' || me?.user?.role === 'manager' || me?.user?.role === 'finance' || inDept('accounts'), '/billing', tr('Plan and usage'));
+  add(inDept('sales') && can('partner.manage') && has('quotes'), '/partners', tr('Freight partners'), 'anchor');
+  add(inDept('sales') && can('partner.manage') && has('customs'), '/tariff', tr('Destination tariff'), 'percent');
+  add(inDept('sales') && can('rates.import') && has('quotes'), '/rates', tr('Rate sheets'), 'table');
+  add(inDept('sales') && can('margin.view') && can('margin.manage') && has('quotes'), '/margin-rules', tr('Margin rules'), 'coins');
+  add((inDept('sales') || can('margin.manage')) && has('quotes'), '/quotes/archive', tr('Quote archive'), 'archive');
+  add(inDept('sales') && can('rates.import') && has('quotes'), '/settings/air', tr('Air freight settings'), 'plane');
+  add(can('team.manage') && has('quotes'), '/settings/branding', tr('Quotation branding'), 'palette');
+  add(has('customs') && (can('customs.rules') || inDept('customs')), '/customs-rules', tr('Customs rules'), 'scale');
+  add(inDept('transport') && can('partner.manage') && has('bookings'), '/hauliers', tr('Hauliers'), 'truck');
+  add((me?.user?.role === 'owner' || me?.user?.role === 'manager') && has('documents'), '/expected-documents', tr('Expected documents'), 'fileCheck');
+  add(me?.user?.role === 'owner' || me?.user?.role === 'manager', '/start', tr('Get started'), 'flag');
+  add(!!me?.demo && (me?.user?.role === 'owner' || me?.user?.role === 'manager'), '/demo', tr('Demo scenarios'), 'play');
+  add(me?.user?.role === 'owner' || me?.user?.role === 'manager' || me?.user?.role === 'finance' || inDept('accounts'), '/billing', tr('Plan and usage'), 'card');
   const setupLinks = setupItems.map(([href, label, icon]) => <Fragment key={href}>{link(href, label, icon)}</Fragment>);
   const setupOpen = setupItems.some(([href]) => path.startsWith(href));
   return (
@@ -92,11 +93,12 @@ export function Sidebar({ me, counts, lang }: { me: Me | null; counts: { today: 
       {me?.user && !seesAllDepartments && depts.length > 0 && <div className="dept-label">{me.user.department_name ?? <TD>{DEPARTMENT_NAME[depts[0]!]}</TD>}</div>}
       <div className="side-nav">
         {/* Daily work: only what this department does every day. */}
-        {can('shipment.view') && link('/tasks', tr('Tasks'), 'today')}
-        {can('job.view') && link('/jobs', seesAllDepartments ? uiText('All jobs') : uiText('My jobs'), 'users', counts.jobs)}
-        {fileWork && link('/today', tr('Today'), 'today', counts.today)}
+        {moduleLink('inbox')}
+        {can('shipment.view') && link('/tasks', tr('Tasks'), 'clipboardCheck')}
+        {can('job.view') && link('/jobs', seesAllDepartments ? uiText('All jobs') : uiText('My jobs'), 'briefcase', counts.jobs)}
+        {fileWork && link('/today', tr('Today'), 'sun', counts.today)}
         {(fileWork || counts.alerts > 0) && link('/alerts', tr('Alerts'), 'bell', counts.alerts)}
-        {has('insights') && (seesAllDepartments || me?.user?.role === 'sales_manager') && link('/insights', tr('Insights'), 'eye')}
+        {has('insights') && (seesAllDepartments || me?.user?.role === 'sales_manager') && link('/insights', tr('Insights'), 'chart')}
         {!seesAllDepartments && deptGroups.flatMap((g) => g.items)}
       </div>
       {/* Someone who sees every department gets one collapsible group per department instead of one long list. */}
@@ -107,8 +109,7 @@ export function Sidebar({ me, counts, lang }: { me: Me | null; counts: { today: 
         <NavGroup name={tr('Setup')} startOpen={setupOpen}>{setupLinks}</NavGroup>
       )}
       <div className="side-foot">
-        {link('/alex', tr('Alex'), 'help')}
-        {link('/help', tr('Help'), 'help')}
+        {link('/help', tr('Help'), 'lifebuoy')}
       </div>
       {can('shipment.create') && fileWork && !me?.user?.tour_hidden_at && (
         <div className="tour-box">

@@ -17,7 +17,8 @@ const SAME = new Set(Object.entries(AR).filter(([k, v]) => k === v).map(([k]) =>
 // Known interface strings that are still shown in English, per screen: each is a gap to close (server-composed text, a map of labels not yet marked). A string NOT on this list fails the
 // run, and a string on it that no longer shows up fails too, so the list can only shrink. Data that happens to equal a UI word (the seeded user is called "Owner") is ignored.
 const GAPS: Record<string, string[]> = fs.existsSync('e2e/ar-known-gaps.json') ? JSON.parse(fs.readFileSync('e2e/ar-known-gaps.json', 'utf8')) : {};
-const DATA_THAT_LOOKS_LIKE_UI = new Set(['Owner']);
+// Record values that equal a UI word or a place the Arabic table knows (the seeded user is "Owner", a port is "Busan", a shipment's direction is "import").
+const DATA_THAT_LOOKS_LIKE_UI = new Set(['Owner', 'Busan', 'Hamad', 'import']);
 const seen: Record<string, number> = {};
 
 const MODULES = ['inbox', 'documents', 'bookings', 'quotes', 'customs', 'tracking', 'invoices', 'insights'].map((m) => `/modules/${m}`);

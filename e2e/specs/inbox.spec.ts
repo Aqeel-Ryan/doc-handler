@@ -200,7 +200,7 @@ test('a booking with gaps: the questions, a drafted email for the client, "I sen
   // Everything the client owes was asked, but a person still has to choose the client: it stays on To review until they do.
   await page.goto('/bookings?tab=to_review');
   await expect(page.locator(`[data-booking-id="${url.split('/').pop()}"]`)).toBeVisible();
-  await expect(page.getByTestId('tab-ready')).toBeVisible();
+  await expect(page.getByTestId('tab-todo')).toBeVisible();
   await page.goto(url);
   await page.locator('input[name=client-name]').fill('Delta Polymers Ltd');
   await page.getByTestId('create-client').click();

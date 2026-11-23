@@ -1,5 +1,6 @@
 import Link from 'next/link';
-import { api, t as getT } from '@/lib/api';
+import { api, me as getMe, t as getT } from '@/lib/api';
+import { Dashboard, type Overview } from '@/components/features/insights/Dashboard';
 import { Card } from '@/components/ui';
 
 function Table({ rows }: { rows: Array<Record<string, unknown>> }) {
@@ -11,6 +12,12 @@ const isRows = (v: unknown): v is Array<Record<string, unknown>> => Array.isArra
 
 export default async function InsightsPage({ searchParams }: { searchParams: Promise<{ report?: string }> }) {
   const q = await searchParams;
+  // The Owner and Managers open on the dashboard; the detailed per-module reports are one click away (?report=...), and everyone else goes straight to them.
+  const person = await getMe();
+  if (!q.report && ['owner', 'manager'].includes(person?.user?.role ?? '')) {
+    const overview = await api<Overview>('/insights/overview').catch(() => null);
+    if (overview) return <Dashboard o={overview} />;
+  }
   const [d, idx, snaps] = await Promise.all([getT(), api<{ reports: string[] }>('/insights'), api<Array<{ id: string; report: string; made_at: string }>>('/insights-snapshots').catch(() => [])]);
   const t = Object.fromEntries(Object.entries(d).filter(([k]) => /^in_/.test(k))) as Record<string, string>;
   const key = idx.reports.includes(q.report ?? '') ? q.report! : idx.reports[0];

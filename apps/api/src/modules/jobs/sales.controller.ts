@@ -117,6 +117,54 @@ export class SalesController {
     return { ok: true };
   }
 
+  /**
+   * The Quotes screen in one read: a row per quote request (a job) with where it stands for the customer (to check, price known, quote sent, accepted, lost), who has it, the four
+   * numbers above the list, and the latest sales activity. Read as the person, so only the jobs they may see.
+   */
+  @Need('job.view')
+  @Get('sales/quotes-board')
+  async quotesBoard(@Req() req: AuthedRequest) {
+    return this.run(req, async (tx) => {
+      const rows = (await tx.query(
+        `SELECT j.id, j.reference, j.customer_name, j.mode, j.direction, j.container_type, j.container_count, j.origin_country, j.origin_port, j.destination_country, j.destination_port,
+                j.stage, j.status, j.current_department, j.created_at, u.display_name AS who, j.assignee_user_id,
+                q.status AS quote_status, q.created_at AS quote_at, q.valid_until,
+                (SELECT count(*)::int FROM job_message m WHERE m.job_id = j.id AND m.status = 'draft') AS drafts,
+                (SELECT count(*)::int FROM partner_quote pq WHERE pq.job_id = j.id AND pq.purpose = 'freight' AND pq.status <> 'stale') AS prices
+         FROM job j
+         LEFT JOIN app_user u ON u.id = j.assignee_user_id
+         LEFT JOIN LATERAL (SELECT status, created_at, valid_until FROM customer_quote WHERE job_id = j.id AND status <> 'superseded' ORDER BY version DESC LIMIT 1) q ON true
+         ORDER BY CASE WHEN j.current_department = 'sales' AND j.stage IN ('enquiry', 'sourcing') THEN 0 ELSE 1 END, j.created_at DESC`)).rows;
+      const board = rows.map((r) => {
+        const inSales = r.current_department === 'sales';
+        let status: 'to_check' | 'price_known' | 'sent' | 'accepted' | 'lost';
+        if (['lost', 'cancelled'].includes(r.status)) status = 'lost';
+        else if (!inSales || r.stage === 'booked' || r.status === 'won' || r.quote_status === 'accepted') status = 'accepted';
+        else if (r.stage === 'awaiting' || r.quote_status === 'sent') status = 'sent';
+        else if (r.stage === 'compare' || r.stage === 'quote') status = 'price_known';
+        else status = 'to_check';
+        const stage = !inSales ? 'booked' : r.stage;
+        return {
+          id: r.id, reference: r.reference, client_name: r.customer_name, mode: r.mode, direction: r.direction, container_type: r.container_type, container_count: r.container_count,
+          origin: { country: r.origin_country, port: r.origin_port }, destination: { country: r.destination_country, port: r.destination_port },
+          stage, status, todo: status === 'to_check' || status === 'price_known' || (status === 'accepted' && inSales && r.status === 'open'),
+          who: r.who, who_id: r.assignee_user_id, drafts: r.drafts, prices: r.prices, stage_key: r.stage, in_sales: inSales, valid_until: r.valid_until, sent_at: r.quote_status === 'sent' ? r.quote_at : null,
+          department: r.current_department, created_at: r.created_at,
+        };
+      });
+      const week = new Date(Date.now() - 7 * 86_400_000);
+      const hours = (await tx.query(
+        `SELECT EXTRACT(EPOCH FROM (q.created_at - j.created_at)) / 3600 AS h FROM customer_quote q JOIN job j ON j.id = q.job_id WHERE q.status IN ('sent', 'accepted') AND q.created_at >= $1`, [week])).rows.map((r) => Number(r.h)).filter((h) => h >= 0).sort((a, b) => a - b);
+      const median = hours.length ? (hours.length % 2 ? hours[(hours.length - 1) / 2]! : (hours[hours.length / 2 - 1]! + hours[hours.length / 2]!) / 2) : null;
+      const activity = (await tx.query(
+        `SELECT e.created_at AS at, e.summary, e.kind, j.id AS job_id, j.reference FROM job_event e JOIN job j ON j.id = e.job_id WHERE e.department = 'sales' OR e.department IS NULL ORDER BY e.created_at DESC LIMIT 14`)).rows;
+      return {
+        rows: board, activity,
+        kpis: { to_handle: board.filter((b) => b.status === 'to_check').length, waiting: board.filter((b) => b.status === 'sent').length, accepted: board.filter((b) => b.status === 'accepted').length, median_hours: median },
+      };
+    });
+  }
+
   @Need('partner.manage')
   @Get('sales/settings')
   async getSettings(@Req() req: AuthedRequest) {
