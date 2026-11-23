@@ -13,31 +13,34 @@ test.describe.configure({ mode: 'serial' });
 
 const lang = (info: { project: { name: string } }) => info.project.name as Lang;
 const goInbox = async (page: import('@playwright/test').Page, l: Lang, q = '') => { await page.goto(`/inbox${q}`); await expectDirection(page, l); };
+/** The To do tab, with one item open: its text in the middle and its actions in the details pane on the right. */
+const goItem = async (page: import('@playwright/test').Page, l: Lang, id: string, q = '') => { await page.goto(`/inbox?tab=todo&item=${id}${q}`); await expectDirection(page, l); };
+const side = (page: import('@playwright/test').Page) => page.locator('.mv-side');
 const item = async (page: import('@playwright/test').Page, id: string) => (await api(page, 'GET', `/inbox/items/${id}`)).body as { item: { status: string; owner: { name: string } | null; handed_from: { name: string } | null; closed_reason: string | null; closed_category: string | null }; history: Array<{ kind: string; note: string | null; to_name: string | null }> };
 
 test('the inbox page is in the right language and direction, and an item says who owns it', async ({ page }, info) => {
   const l = lang(info), s = state();
-  await goInbox(page, l);
+  await goItem(page, l, s.items[l].take!);
   const r = row(page, s.items[l].take!);
   await expect(r).toBeVisible();
   await expect(r).toContainText(s.subjects[l].take!);
-  await expect(r.getByTestId('item-owner')).toHaveText('Kim');
+  await expect(side(page).getByTestId('item-owner')).toHaveText('Kim');
   await page.screenshot({ path: `e2e/.results/inbox-${l}.png`, fullPage: true });
 });
 
 test('search finds an item by its subject and hides the others', async ({ page }, info) => {
   const l = lang(info), s = state();
-  await page.goto(`/inbox?q=${encodeURIComponent(s.subjects[l].handPerson!.slice(0, 12))}`);
+  await page.goto(`/inbox?tab=todo&q=${encodeURIComponent(s.subjects[l].handPerson!.slice(0, 12))}`);
   await expect(row(page, s.items[l].handPerson!)).toBeVisible();
   await expect(row(page, s.items[l].take!)).toHaveCount(0);
 });
 
 test('take it: the Owner takes an item from Kim, and it is recorded', async ({ page }, info) => {
   const l = lang(info), s = state(), id = s.items[l].take!;
-  await goInbox(page, l);
-  await row(page, id).getByTestId('take').click();
-  await expect(row(page, id).getByTestId('item-owner')).toHaveText('Owner');
-  await expect(row(page, id).getByTestId('take')).toHaveCount(0);
+  await goItem(page, l, id);
+  await side(page).getByTestId('take').click();
+  await expect(side(page).getByTestId('item-owner')).toHaveText('Owner');
+  await expect(side(page).getByTestId('take')).toHaveCount(0);
   const it = await item(page, id);
   expect(it.item.owner?.name).toBe('Owner');
   expect(it.history.map((h) => h.kind)).toEqual(['created', 'taken']);
@@ -45,18 +48,18 @@ test('take it: the Owner takes an item from Kim, and it is recorded', async ({ p
 
 test('hand over to a person, with a note: they own it, they are told, and they can open it', async ({ page, browser }, info) => {
   const l = lang(info), s = state(), id = s.items[l].handPerson!;
-  await goInbox(page, l);
-  await row(page, id).getByTestId('hand-over').click();
-  await row(page, id).locator('select[name=hand-to]').selectOption(s.users.sam.id);
-  await row(page, id).locator('input[name=note]').fill('Sam knows this customer');
-  await row(page, id).getByTestId('confirm-hand-over').click();
-  await expect(row(page, id).getByTestId('item-owner')).toHaveText('Sam');
+  await goItem(page, l, id);
+  await side(page).getByTestId('hand-over').click();
+  await side(page).locator('select[name=hand-to]').selectOption(s.users.sam.id);
+  await side(page).locator('input[name=note]').fill('Sam knows this customer');
+  await side(page).getByTestId('confirm-hand-over').click();
+  await expect(side(page).getByTestId('item-owner')).toHaveText('Sam');
   const it = await item(page, id);
   expect(it.history.at(-1)).toMatchObject({ kind: 'handed_over', note: 'Sam knows this customer', to_name: 'Sam' });
   // Sam signs in on another browser session: it is in "Mine", and an alert tells them.
   const ctx = await browser.newContext({ baseURL: info.project.use.baseURL, storageState: authFile('sam', l) });
   const sam = await ctx.newPage();
-  await goInbox(sam, l, '?scope=mine');
+  await goInbox(sam, l, '?tab=todo&scope=mine');
   await expect(row(sam, id)).toBeVisible();
   const alerts = (await api(sam, 'GET', '/alerts')).body as Array<{ kind: string; data: { note: string | null } }>;
   expect(alerts.some((a) => a.kind === 'mail_handed_over' && a.data.note === 'Sam knows this customer')).toBe(true);
@@ -66,12 +69,12 @@ test('hand over to a person, with a note: they own it, they are told, and they c
 
 test('hand over to a team: it goes to a member of the team, not to the person handing it over', async ({ page }, info) => {
   const l = lang(info), s = state(), id = s.items[l].handTeam!;
-  await goInbox(page, l);
-  await expect(row(page, id).getByTestId('item-summary')).toContainText(s.subjects[l].handTeam!);
-  await expect(row(page, id).getByTestId('item-suggested')).toContainText('Sales desk'); // the team suggested for a booking request
-  await row(page, id).getByTestId('hand-over').click();
-  await expect(row(page, id).locator('select[name=hand-to]')).toHaveValue(`team:${s.teamId}`); // and it is already chosen
-  await row(page, id).getByTestId('confirm-hand-over').click();
+  await goItem(page, l, id);
+  await expect(side(page).getByTestId('item-summary')).toContainText(s.subjects[l].handTeam!);
+  await expect(side(page).getByTestId('item-suggested')).toContainText('Sales desk'); // the team suggested for a booking request
+  await side(page).getByTestId('hand-over').click();
+  await expect(side(page).locator('select[name=hand-to]')).toHaveValue(`team:${s.teamId}`); // and it is already chosen
+  await side(page).getByTestId('confirm-hand-over').click();
   await expect(async () => {
     const owner = (await item(page, id)).item.owner?.name;
     expect(['Kim', 'Lee', 'Sam']).toContain(owner);
@@ -82,9 +85,9 @@ test('hand back: the person it was handed to returns it, and the Owner has it ag
   const l = lang(info), s = state(), id = s.items[l].handBack!;
   const ctx = await browser.newContext({ baseURL: info.project.use.baseURL, storageState: authFile('kim', l) });
   const kim = await ctx.newPage();
-  await goInbox(kim, l, '?scope=mine');
+  await goInbox(kim, l, `?tab=todo&scope=mine&item=${id}`);
   await expect(row(kim, id)).toBeVisible();
-  await row(kim, id).getByTestId('hand-back').click();
+  await side(kim).getByTestId('hand-back').click();
   await expect(row(kim, id)).toHaveCount(0); // it is not Kim's now, and an unmatched item is not hers to see
   await ctx.close();
   await page.goto('/inbox');
@@ -97,18 +100,18 @@ const REASONS: Array<[string, string, string | null]> = [
 for (const [journey, reason, category] of REASONS) {
   test(`close with the reason "${reason}"${category ? ' and a category' : ''}`, async ({ page }, info) => {
     const l = lang(info), s = state(), id = s.items[l][journey]!;
-    await goInbox(page, l);
-    await row(page, id).getByTestId('close').click();
-    await row(page, id).locator('select[name=close-reason]').selectOption(reason);
-    if (category) await row(page, id).locator('select[name=close-category]').selectOption(category);
-    else await expect(row(page, id).locator('select[name=close-category]')).toHaveCount(0);
-    await row(page, id).locator('input[name=note]').fill('closed by the end-to-end test');
-    await row(page, id).getByTestId('confirm-close').click();
+    await goItem(page, l, id);
+    await side(page).getByTestId('close').click();
+    await side(page).locator('select[name=close-reason]').selectOption(reason);
+    if (category) await side(page).locator('select[name=close-category]').selectOption(category);
+    else await expect(side(page).locator('select[name=close-category]')).toHaveCount(0);
+    await side(page).locator('input[name=note]').fill('closed by the end-to-end test');
+    await side(page).getByTestId('confirm-close').click();
     await expect(row(page, id)).toHaveCount(0); // gone from the open list
     const it = await item(page, id);
     expect(it.item).toMatchObject({ closed_reason: reason, closed_category: category });
     expect(it.item.status).toBe(reason === 'handled' ? 'resolved' : 'dismissed');
-    await goInbox(page, l, '?status=closed');
+    await goInbox(page, l, '?tab=todo&status=closed');
     await expect(row(page, id)).toBeVisible();
   });
 }
@@ -161,8 +164,8 @@ test('open a document and see where a value was read, with boxes drawn on the pa
 
 test('start a booking from an Inbox item, choose the client, and book it (native mode)', async ({ page }, info) => {
   const l = lang(info), s = state(), id = s.items[l].bookReady!;
-  await goInbox(page, l);
-  await row(page, id).getByTestId('start-booking').click();
+  await goItem(page, l, id);
+  await side(page).getByTestId('start-booking').click();
   await page.waitForURL(/\/bookings\/[0-9a-f-]{36}$/);
   await expectDirection(page, l);
   await expect(page.getByTestId('booking-reference')).toHaveText(/^BK-\d{2}-\d{5}$/);
@@ -186,8 +189,8 @@ test('start a booking from an Inbox item, choose the client, and book it (native
 
 test('a booking with gaps: the questions, a drafted email for the client, "I sent it", then it waits on the client', async ({ page }, info) => {
   const l = lang(info), s = state(), id = s.items[l].bookGaps!;
-  await goInbox(page, l);
-  await row(page, id).getByTestId('start-booking').click();
+  await goItem(page, l, id);
+  await side(page).getByTestId('start-booking').click();
   await page.waitForURL(/\/bookings\/[0-9a-f-]{36}$/);
   await expect(page.getByTestId('missing-list').locator('li[data-who=client]').first()).toBeVisible();
   await expect(page.getByTestId('draft')).toContainText('Who is the consignee');

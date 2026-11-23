@@ -373,7 +373,7 @@ for (const [when, expect_, label] of [['11:59:50', ['Good morning', 'Good aftern
   await owner.page.goto(`${base}/today`, { waitUntil: 'networkidle' });
   check('U8 alerts never appear on Today', !(await owner.page.locator('main').innerText()).includes(ref));
   const badge = await owner.page.locator('.side-link', { hasText: 'Alerts' }).innerText();
-  check('U8 the sidebar has Alerts, below Review, with an unread count', /Alerts\s*\d+/.test(badge) && (await owner.page.locator('.side-nav .side-link').allInnerTexts()).findIndex((t) => /Alerts/.test(t)) === (await owner.page.locator('.side-nav .side-link').allInnerTexts()).findIndex((t) => /Review/.test(t)) + 1, badge.replace(/\n+/g, ' '));
+  check('U8 the sidebar has Alerts with an unread count', /Alerts\s*\d+/.test(badge), badge.replace(/\n+/g, ' '));
   await owner.page.goto(`${base}/alerts`, { waitUntil: 'networkidle' });
   const row = owner.page.locator('.alert-row', { hasText: ref });
   const ntText = (await row.innerText()).replace(/\n+/g, ' ');

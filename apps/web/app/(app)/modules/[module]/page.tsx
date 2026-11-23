@@ -17,6 +17,7 @@ interface Home {
 export default async function ModuleHome({ params }: { params: Promise<{ module: string }> }) {
   const tr = await getTr();
   const { module } = await params;
+  if (module === 'inbox') redirect('/inbox');
   const me = await getMe();
   if (me && !me.modules.includes(module)) {
     if (!['inbox', 'documents', 'bookings', 'quotes', 'customs', 'tracking', 'invoices', 'insights'].includes(module)) notFound();

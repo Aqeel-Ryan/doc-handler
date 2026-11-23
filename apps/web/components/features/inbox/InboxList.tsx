@@ -16,7 +16,7 @@ const CLOSE_REASONS = ['handled', 'not_shipment', 'duplicate', 'not_marsa'] as c
 const CATEGORIES = ['quotation_elsewhere', 'accounts_or_payment', 'customs_advice', 'hr_or_admin', 'marketing_or_sales_pitch', 'other'] as const;
 const post = (path: string, body: unknown) => apiFetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 
-export function InboxList({ items, people, meId, meRole, closed, t }: { items: InboxRow[]; people: Person[]; meId: string; meRole: string; closed: boolean; t: Record<string, string> }) {
+export function InboxList({ items, people, meId, meRole, closed, t, panel = false }: { items: InboxRow[]; people: Person[]; meId: string; meRole: string; closed: boolean; t: Record<string, string>; panel?: boolean }) {
   const router = useRouter();
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -46,10 +46,10 @@ export function InboxList({ items, people, meId, meRole, closed, t }: { items: I
           const mine = i.owner?.user_id === meId;
           const canAct = !closed && (mine || ['owner', 'manager'].includes(meRole));
           return (
-            <Card as="li" key={i.id} className="waiting-row" data-testid="inbox-item" data-item-id={i.id} data-owner={i.owner?.user_id ?? ''}>
-              <IconDisc tone={i.priority === 'urgent' ? 'need' : 'neutral'} icon="mail" />
+            <Card as="li" key={i.id} className={panel ? 'tr-card' : 'waiting-row'} data-testid={panel ? undefined : 'inbox-item'} data-item-id={i.id} data-owner={i.owner?.user_id ?? ''}>
+              {!panel && <IconDisc tone={i.priority === 'urgent' ? 'need' : 'neutral'} icon="mail" />}
               <div>
-                <b>{i.subject ?? t.ib_no_subject}</b>
+                {!panel && <b>{i.subject ?? t.ib_no_subject}</b>}
                 {i.summary && <p data-testid="item-summary" dir="auto">{i.summary}</p>}
                 {i.suggested_team && !closed && <p className="small muted" data-testid="item-suggested">{t.ib_suggested.replace('{team}', i.suggested_team.name)}</p>}
                 <p data-testid="item-line">

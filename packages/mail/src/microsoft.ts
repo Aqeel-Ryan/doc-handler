@@ -171,6 +171,20 @@ export class Outlook {
     return out.slice(0, max);
   }
 
+  /** One page of the newest messages (every folder except junk, deleted and drafts), newest first, with what a list needs. Read-only; skip/top for paging. */
+  async listRecent(top: number, skip: number, search?: string): Promise<Array<{ id: string; subject: string; from: string | null; fromName: string | null; receivedAt: Date; preview: string; hasAttachments: boolean; isRead: boolean }>> {
+    const skipFolders = await this.skipFolders();
+    const q = new URLSearchParams({ $select: 'id,subject,from,receivedDateTime,bodyPreview,hasAttachments,isRead,parentFolderId,isDraft', $top: String(Math.min(top + 20, 100)) });
+    // Graph cannot combine $search with $orderby/$skip; a search returns its own relevance order, so it is sorted here.
+    if (search) q.set('$search', `"${search.replace(/["\\]/g, ' ').slice(0, 100)}"`); else { q.set('$orderby', 'receivedDateTime desc'); if (skip) q.set('$skip', String(skip)); }
+    const page: { value?: Array<Record<string, any>> } = await this.get(`/v1.0/me/messages?${q}`);
+    return (page.value ?? []).filter((m) => !m.isDraft && !skipFolders.has(String(m.parentFolderId))).slice(0, top).map((m) => ({
+      id: String(m.id), subject: String(m.subject ?? ''), from: m.from?.emailAddress?.address ? String(m.from.emailAddress.address) : null,
+      fromName: m.from?.emailAddress?.name ? String(m.from.emailAddress.name) : null, receivedAt: new Date(String(m.receivedDateTime)),
+      preview: String(m.bodyPreview ?? ''), hasAttachments: !!m.hasAttachments, isRead: !!m.isRead,
+    })).sort((a, b) => b.receivedAt.getTime() - a.receivedAt.getTime());
+  }
+
   /** The message as sent (RFC 822 / MIME), plus its conversation and arrival time. */
   /** One message by its Message-ID header, wherever it now is (any folder, any age; Outlook's own ids change when a mail is moved, this does not). */
   async findByInternetId(messageId: string): Promise<OutlookMessageRef | null> {

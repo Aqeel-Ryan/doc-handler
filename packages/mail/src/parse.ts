@@ -16,6 +16,8 @@ export interface ParsedMail {
   date: Date | null;
   subject: string;
   bodyText: string;
+  /** The HTML part as sent, when there is one. Only the live Inbox view uses it (rendered sandboxed); every reader works from bodyText. */
+  bodyHtml?: string | null;
   authenticationResults: string | null;
   /** EVERY Authentication-Results header, top (the last hop, ours) first. A sender can add their own, so which one to believe is decided by who stamped it (trustedAuthentication). */
   authenticationResultsAll?: string[];
@@ -69,6 +71,7 @@ export async function parseEml(raw: Uint8Array): Promise<ParsedMail> {
     date: m.date ? new Date(m.date) : null,
     subject: m.subject ?? '',
     bodyText: m.text ?? (m.html ? m.html.replace(/<[^>]+>/g, ' ') : ''),
+    bodyHtml: m.html ?? null,
     authenticationResults: header('authentication-results'),
     replyTo: flatten(m.replyTo)[0] ?? null,
     attachments: m.attachments.map((a) => ({
