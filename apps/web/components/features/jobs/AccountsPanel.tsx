@@ -52,22 +52,20 @@ export function AccountsPanel({ jobId, v }: { jobId: string; v: AccountsViewData
           ? <p style={{ margin: '0 0 12px' }}><T>Customer owes</T> <b>{money(l.receivable!, l.currency)}</b> <T>· costs</T> <b>{money(l.payable!, l.currency)}</b> <T>· profit</T> <b style={{ color: l.profit >= 0 ? 'var(--ok-text)' : 'var(--danger)' }}>{money(l.profit, l.currency)}</b>{l.margin_pct != null ? ` (${l.margin_pct}%)` : ''}</p>
           : <p className="notice" role="alert"><T>The profit cannot be worked out: there is no exchange rate for</T> {l.unconverted.join(', ')}.</p>}
         <div className="table-wrap"><table>
-          <thead><tr><th><T>Charge</T></th><th><T>Who</T></th><th><T>Amount</T></th><th><T>Status</T></th><th><span className="visually-hidden"><T>Actions</T></span></th></tr></thead>
+          <thead><tr><th><T>Charge</T></th><th><T>Who</T></th><th><T>Amount</T></th><th><T>Status</T></th></tr></thead>
           <tbody>{l.charges.map((c) => (
             <tr key={c.id}>
-              <td>{c.description}<div className="small muted">{c.direction === 'receivable' ? tr('Charged to the customer') : tr('Cost')} · {c.kind}</div></td>
-              <td>{c.counterparty ?? '—'}</td>
-              <td><b>{money(c.amount, c.currency)}</b></td>
-              <td className="small">{c.direction === 'payable' ? (c.settled_at ? <StatusPill tone="ok"><T>Paid</T>{c.settled_ref ? ` · ${c.settled_ref}` : ''}</StatusPill> : c.supplier_invoice_ref ? <StatusPill tone="wait"><T>Invoice</T> {c.supplier_invoice_ref}</StatusPill> : <StatusPill tone="need"><T>Awaiting their invoice</T></StatusPill>) : '—'}</td>
-              <td className="action-col">
+              <td>{c.description}<div className="small muted">{c.direction === 'receivable' ? tr('Charged to the customer') : tr('Cost')} · {c.kind}</div>
                 {v.can_work && c.direction === 'payable' && !c.settled_at && (
-                  <form className="actions" style={{ justifyContent: 'flex-end' }} onSubmit={f((d) => call(`si-${c.id}`, `/jobs/${jobId}/accounts/supplier-invoice/${c.id}`, { ref: s(d, 'ref') }))}>
+                  <form className="actions" style={{ justifyContent: 'flex-start', marginBlockStart: 8, flexWrap: 'wrap' }} onSubmit={f((d) => call(`si-${c.id}`, `/jobs/${jobId}/accounts/supplier-invoice/${c.id}`, { ref: s(d, 'ref') }))}>
                     {!c.supplier_invoice_ref && <input className="input" name="ref" placeholder={tr('Their invoice no.')} style={{ inlineSize: 150 }} />}
                     {!c.supplier_invoice_ref && <button className="button" type="submit" disabled={!!busy}><T>Record</T></button>}
                     <button className="button" type="button" disabled={!!busy} onClick={() => call(`pay-${c.id}`, `/jobs/${jobId}/accounts/pay-supplier/${c.id}`, {})}><T>Paid</T></button>
                   </form>
-                )}
-              </td>
+                )}</td>
+              <td>{c.counterparty ?? '—'}</td>
+              <td><b>{money(c.amount, c.currency)}</b></td>
+              <td className="small">{c.direction === 'payable' ? (c.settled_at ? <StatusPill tone="ok"><T>Paid</T>{c.settled_ref ? ` · ${c.settled_ref}` : ''}</StatusPill> : c.supplier_invoice_ref ? <StatusPill tone="wait"><T>Invoice</T> {c.supplier_invoice_ref}</StatusPill> : <StatusPill tone="need"><T>Awaiting their invoice</T></StatusPill>) : '—'}</td>
             </tr>))}
           </tbody>
         </table></div>

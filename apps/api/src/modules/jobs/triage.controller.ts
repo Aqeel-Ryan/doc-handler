@@ -126,7 +126,7 @@ export class TriageController {
   private toMailText(f: FoundMail): MailText {
     const m = f.mail;
     return {
-      messageId: m.messageId, from: m.from, to: m.to, cc: m.cc, subject: m.subject, body: m.bodyText, date: m.date, inReplyTo: m.inReplyTo, references: m.references,
+      messageId: m.messageId, from: m.from, fromName: m.fromName ?? null, to: m.to, cc: m.cc, subject: m.subject, body: m.bodyText, date: m.date, inReplyTo: m.inReplyTo, references: m.references,
       attachmentsText: () => attachmentsToText(this.deps.ocr, m.attachments),
       attachmentNames: m.attachments.map((a) => a.filename),
       attachmentFiles: () => m.attachments.filter((a) => !a.inline).map((a) => ({ filename: a.filename, mimeType: a.mimeType, bytes: a.bytes })),

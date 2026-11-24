@@ -60,7 +60,7 @@ You need one if you use two-factor sign-in, or if you sign in to Zoho with Googl
 
 MARSA can only read until you allow sending. On **Account → Your email**, press **Allow MARSA to send from this mailbox**. MARSA checks that the SMTP server accepts the app password and sends nothing.
 
-After that, a message is sent only when a person opens it, reads exactly what will be sent on **Check before sending**, and presses **Send now**. MARSA never sends by itself. While the company is in **Sandbox** (the default), every message goes to the Owner's own address with "[SANDBOX]" in the subject, never to a customer.
+After that, a message is sent only when a person opens it, reads exactly what will be sent on **Check before sending**, and presses **Send now**. MARSA never sends by itself. Every message goes to the recipients written on it, so try it first with an address of your own.
 
 **Save a copy in Sent** (on by default): MARSA puts a copy of each message it sent in your Sent folder, so you can see it in Zoho. Some mail servers already save a copy of everything sent through them. If you see each MARSA message twice in Sent, turn this off on the Account page.
 

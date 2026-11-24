@@ -89,7 +89,7 @@ Migrations that drop things are listed in each phase's notes; the ones applied s
 4. In the app's WhatsApp > Configuration: callback URL `https://<your-api-address>/webhooks/whatsapp`, the verify token from step 3, subscribe to `messages`.
 5. In WhatsApp Manager create one **message template** with one body parameter (for alerts and for replies after 24 hours); when approved set `WA_TEMPLATE_NAME` and `WA_TEMPLATE_LANG`. Meta bills template and out-of-window conversations beyond its free tier: check its current price list.
 6. Test: Account > WhatsApp > make a code, send it from your phone.
-7. **Customers by WhatsApp (blocked until step 1 is done).** Customer notices are drafted per the customer's channel (Clients page: email, WhatsApp or both), but sending to a customer is OFF. Only after Meta business verification clears, and the template in step 5 is approved, set `WA_CUSTOMER_SENDING=on`, and turn Sandbox off in Settings (WhatsApp has no Sandbox redirect). Every message still needs a person's Send; outside the customer's 24-hour window only the template goes; with no template nothing is sent. Telegram is never a customer channel.
+7. **Customers by WhatsApp (blocked until step 1 is done).** Customer notices are drafted per the customer's channel (Clients page: email, WhatsApp or both), but sending to a customer is OFF. Only after Meta business verification clears, and the template in step 5 is approved, set `WA_CUSTOMER_SENDING=on`. Every message still needs a person's Send; outside the customer's 24-hour window only the template goes; with no template nothing is sent. Telegram is never a customer channel.
 
 ## D. Sign-in emails and two-step sign-in
 

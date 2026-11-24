@@ -1,7 +1,7 @@
 import { translate } from './tr';
 import 'server-only';
 import { cookies, headers } from 'next/headers';
-import { redirect } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { dict, type Lang } from './i18n';
 import { worksShipmentFiles, worksTracking } from './roles';
 import type { Me } from './types';
@@ -19,7 +19,8 @@ export async function api<T>(path: string): Promise<T> {
   const res = await call(path);
   if (res.status === 401) redirect('/sign-in');
   if (res.status === 404) throw Object.assign(new Error('not found'), { status: 404 });
-  if (res.status === 403) throw Object.assign(new Error('forbidden'), { status: 403 });
+  // A page the person's role may not use (typed into the address bar): the plain "not available" page, never a crash.
+  if (res.status === 403 || res.status === 400) notFound(); // 400 on a read is an address that is not an id at all (/jobs/abc)
   if (!res.ok) throw new Error(`API ${path}: ${res.status} ${await res.text()}`);
   return res.json() as Promise<T>;
 }

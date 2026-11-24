@@ -1,7 +1,8 @@
 import type { LayoutDoc, OcrProvider } from '@marsa/kernel';
+import { docxToText, xlsxToText } from './office-text.ts';
 
 /**
- * The plain text of mail attachments (a partner's rate sheet as PDF, CSV or a photo), for the Sales readers. PDFs use the
+ * The plain text of mail attachments (a partner's rate sheet or quotation as PDF, Word, Excel, CSV or a photo), for the Sales readers. PDFs use the
  * text layer, photos go through the configured image OCR, CSV and text are decoded. Lines are kept (a rate table is read row by
  * row). Anything unreadable is skipped, never an error: a mail with a bad attachment is still read from its body.
  */
@@ -31,6 +32,8 @@ export async function attachmentsToText(ocr: OcrProvider, attachments: Attachmen
     try {
       let text = '';
       if (/\.(csv|tsv|txt)$/.test(name) || a.mimeType === 'text/csv' || a.mimeType === 'text/plain') text = new TextDecoder().decode(a.bytes);
+      else if (/\.docx$/.test(name) || a.mimeType === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') text = docxToText(a.bytes);
+      else if (/\.xlsx$/.test(name) || a.mimeType === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') text = xlsxToText(a.bytes);
       else if (a.mimeType === 'application/pdf' || name.endsWith('.pdf') || /^image\/(png|jpeg|tiff)$/.test(a.mimeType)) {
         text = layoutToText(await ocr.extract(a.bytes, a.mimeType === 'application/octet-stream' && name.endsWith('.pdf') ? 'application/pdf' : a.mimeType, { languages: ['en'] }));
       } else continue;

@@ -21,7 +21,7 @@ await withTenant(db, DEV_TENANT_ID, async (tx) => {
   const f = (await tx.query(
     `INSERT INTO finding (tenant_id, shipment_id, rule_id, rule_version, fingerprint, severity, mode, field_path, subject_key, title, detail, owner_party_role, evidence)
      VALUES (app_current_tenant(), $1, 'TEST.live_check', '1', $2, 'info', 'live', 'test.live_check', 'test', 'Test only: live mailbox check',
-       'Created by scripts/dev-test-finding.ts so a message can be sent in Sandbox. Not a real problem; close it afterwards.', 'consignee', '[]')
+       'Created by scripts/dev-test-finding.ts so a message can be sent. Not a real problem; close it afterwards.', 'consignee', '[]')
      ON CONFLICT DO NOTHING RETURNING id`, [s.id, createHash('sha256').update(`test-live-check:${s.id}`).digest('hex')])).rows[0];
   if (!f) { console.log(`${reference} already has the test problem`); return; }
   await audit(tx, { actor: 'script:dev-test-finding', action: 'finding.test_created', entity: 'finding', entityId: f.id, data: { shipment_id: s.id, reference } });

@@ -3,6 +3,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { apiFetch, errorText } from '@/lib/client';
 import { Card } from '@/components/ui';
+import { fmtInZone, localToIso } from '@/lib/format';
 
 export interface Milestone { id: string; kind: string; occurredAt: string; containerNo: string | null; source: string; cause: string | null }
 export interface Pre { id: string; direction: 'pickup' | 'delivery'; containerNo: string; pin: string | null; truckPlate: string | null; slotAt: string | null; terminal: string | null; version: number; status: 'prepared' | 'exported' }
@@ -28,7 +29,7 @@ export function ShipmentTracking({ id, reference, t, milestones, pre, canWork, c
         <h2>{t.tr_timeline}</h2>
         {milestones.length === 0 ? <p>{t.tr_none}</p> : <ul data-testid="timeline" style={{ listStyle: 'none', padding: 0 }}>{milestones.map((x) => (
           <li key={x.id} data-kind={x.kind} style={{ display: 'flex', gap: 10, alignItems: 'center', marginBlock: 6 }}>
-            <b dir="auto">{t[`tm_${x.kind}`] ?? x.kind}</b><span>{x.occurredAt.slice(0, 16).replace('T', ' ')}</span><span className="muted">{[x.containerNo, x.cause, x.source].filter(Boolean).join(' · ')}</span>
+            <b dir="auto">{t[`tm_${x.kind}`] ?? x.kind}</b><span dir="ltr">{fmtInZone(x.occurredAt)}</span><span className="muted">{[x.containerNo, x.cause, x.source].filter(Boolean).join(' · ')}</span>
             {canWork && <button className="button" disabled={busy} onClick={() => run(() => post(`/shipments/${id}/milestones/${x.id}/remove`, {}))}>{t.tr_remove}</button>}
           </li>))}</ul>}
       </Card>
@@ -40,7 +41,7 @@ export function ShipmentTracking({ id, reference, t, milestones, pre, canWork, c
             <label className="stack" style={{ gap: 4 }}>{t.tr_when}<input className="input" name="when" type="datetime-local" value={m.when} onChange={(e) => setM({ ...m, when: e.target.value })} /></label>
             <label className="stack" style={{ gap: 4 }}>{t.tr_container}<input className="input" name="container" value={m.container} onChange={(e) => setM({ ...m, container: e.target.value })} /></label>
             <label className="stack" style={{ gap: 4 }}>{t.tr_cause}<input className="input" name="cause" dir="auto" value={m.cause} onChange={(e) => setM({ ...m, cause: e.target.value })} /></label>
-            <button className="button primary" data-testid="add-milestone" disabled={busy || !m.when} onClick={() => run(() => post(`/shipments/${id}/milestones`, { kind: m.kind, occurred_at: new Date(m.when).toISOString(), container_no: m.container || null, cause: m.cause || null }), (b) => setMsg(b.status === 'recorded' ? `${t.tr_recorded}${b.customer_draft ? ` ${t.tr_customer_draft}` : ''}` : b.status === 'duplicate' ? t.tr_duplicate : t.tr_conflict))}>{t.tr_save}</button>
+            <button className="button primary" data-testid="add-milestone" disabled={busy || !m.when} onClick={() => run(() => post(`/shipments/${id}/milestones`, { kind: m.kind, occurred_at: localToIso(m.when), container_no: m.container || null, cause: m.cause || null }), (b) => setMsg(b.status === 'recorded' ? `${t.tr_recorded}${b.customer_draft ? ` ${t.tr_customer_draft}` : ''}` : b.status === 'duplicate' ? t.tr_duplicate : t.tr_conflict))}>{t.tr_save}</button>
           </div>
         </Card>
       )}
@@ -49,7 +50,7 @@ export function ShipmentTracking({ id, reference, t, milestones, pre, canWork, c
         <p className="small muted">{t.tr_pre_intro}</p>
         <ul data-testid="prenotifications" style={{ listStyle: 'none', padding: 0 }}>{pre.rows.map((r) => (
           <li key={r.id} data-status={r.status} style={{ marginBlock: 8 }}>
-            <b>{r.containerNo}</b> · {t[`tr_${r.direction}`]} · {fill(t.tr_version, { n: r.version })} · {t[`tr_status_${r.status}`]} · {[r.pin && `${t.tr_pin} ${r.pin}`, r.truckPlate, r.slotAt?.slice(0, 16).replace('T', ' '), r.terminal].filter(Boolean).join(' · ')}
+            <b>{r.containerNo}</b> · {t[`tr_${r.direction}`]} · {fill(t.tr_version, { n: r.version })} · {t[`tr_status_${r.status}`]} · {[r.pin && `${t.tr_pin} ${r.pin}`, r.truckPlate, (r.slotAt ? fmtInZone(r.slotAt) : null), r.terminal].filter(Boolean).join(' · ')}
             {canExport && r.status === 'prepared' && <button className="button" data-testid="export-pre" disabled={busy} onClick={() => run(() => post(`/shipments/${id}/prenotifications/${r.id}/export`, { version: r.version }), (b) => setPack(b.pack))}>{t.tr_export}</button>}
           </li>))}</ul>
         {pack && <><h3>{t.tr_pack}</h3><pre data-testid="pack" dir="ltr" style={{ whiteSpace: 'pre-wrap' }}>{pack}</pre></>}
@@ -61,7 +62,7 @@ export function ShipmentTracking({ id, reference, t, milestones, pre, canWork, c
             <input className="input" name="pre-plate" placeholder={t.tr_plate} value={p.plate} onChange={(e) => setP({ ...p, plate: e.target.value })} />
             <input className="input" name="pre-slot" type="datetime-local" aria-label={t.tr_slot} value={p.slot} onChange={(e) => setP({ ...p, slot: e.target.value })} />
             <input className="input" name="pre-terminal" placeholder={t.tr_terminal} value={p.terminal} onChange={(e) => setP({ ...p, terminal: e.target.value })} />
-            <button className="button primary" data-testid="prepare-pre" disabled={busy || !p.container} onClick={() => run(() => post(`/shipments/${id}/prenotifications`, { direction: p.direction, container_no: p.container, pin: p.pin || null, truck_plate: p.plate || null, slot_at: p.slot ? new Date(p.slot).toISOString() : null, terminal: p.terminal || null }), (b) => b.needsReexport && setMsg(t.tr_reexport))}>{t.tr_prepare}</button>
+            <button className="button primary" data-testid="prepare-pre" disabled={busy || !p.container} onClick={() => run(() => post(`/shipments/${id}/prenotifications`, { direction: p.direction, container_no: p.container, pin: p.pin || null, truck_plate: p.plate || null, slot_at: p.slot ? localToIso(p.slot) : null, terminal: p.terminal || null }), (b) => b.needsReexport && setMsg(t.tr_reexport))}>{t.tr_prepare}</button>
           </div>
         )}
       </Card>

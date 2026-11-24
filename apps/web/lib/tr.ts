@@ -12,7 +12,10 @@ export const norm = (s: string): string => s.replace(/\s+/g, ' ').trim();
  */
 export function translate(text: string, lang: TrLang, vars?: Record<string, string | number | null | undefined>): string {
   const key = norm(text);
-  const out = lang === 'ar' ? (AR[key] ?? key) : key;
+  // A space at either end of the source (" · due {date}", " Cargo: {x}.") is how a fragment is glued to the text before it: it is kept, in both languages.
+  const lead = /^\s/.test(text) ? ' ' : '';
+  const tail = /\s$/.test(text) && key ? ' ' : '';
+  const out = lead + (lang === 'ar' ? (AR[key] ?? key) : key) + tail;
   if (!vars) return out;
   // A plural suffix glued to an English word ("problem{v1}" with v1 = 's') has no place in Arabic: it is dropped there.
   const plural = (k: string, v: unknown) => lang === 'ar' && /^v\d+$/.test(k) && (v === 's' || v === 'es' || v === 'ies');

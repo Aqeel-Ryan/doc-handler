@@ -220,7 +220,7 @@ Main pages:
 
 Words used in the app: **Needs you** (a problem due soon, or a document to check), **Waiting on others** (you approved or sent something and it is not fixed yet), **Documents don't agree** (two documents show different values for the same thing), **Message ready for your OK** (a draft; nothing sends itself).
 
-By default **Sandbox** mode is on, so messages are not delivered to real recipients. Google mailboxes stay "Not set up yet" until you follow [[docs/guides/GOOGLE-SETUP]].
+There is no Sandbox: a message goes to the recipients written on it (decision D-65). For local work use the mail test server ([[tools/dev/mailtest/GUIDE|guide]]), where every address is local. Google mailboxes stay "Not set up yet" until you follow [[docs/guides/GOOGLE-SETUP]].
 
 ### OCR
 

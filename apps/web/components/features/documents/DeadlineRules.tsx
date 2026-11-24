@@ -14,12 +14,12 @@ export function DeadlineRules({ rules, types, t }: { rules: Rule[]; types: Array
   return (
     <div className="stack" style={{ maxInlineSize: 900 }}>
       <Card className="card-pad">
-        <table data-testid="rules"><thead><tr><th>{t.ed_name}</th><th>{t.ed_doc}</th><th>{t.ed_anchor}</th><th>{t.ed_hours}</th><th>{t.ed_dir}</th><th>{t.ed_hits}</th><th>{t.ed_on}</th></tr></thead>
+        <div className="table-wrap"><table data-testid="rules"><thead><tr><th>{t.ed_name}</th><th>{t.ed_doc}</th><th>{t.ed_anchor}</th><th>{t.ed_hours}</th><th>{t.ed_dir}</th><th>{t.ed_hits}</th><th>{t.ed_on}</th></tr></thead>
           <tbody>{rules.map((r) => (
             <tr key={r.id} data-testid="rule" data-enabled={r.enabled}>
               <td dir="auto">{r.name}{r.example && <span className="pill"> {t.ed_example}</span>}</td><td>{types.find(([k]) => k === r.doc_type)?.[1] ?? r.doc_type}</td><td dir="ltr">{r.anchor_kind}</td><td>{r.hours_before}</td><td>{t[`ed_${r.direction}`]}</td><td>{r.hits}</td>
               <td><input type="checkbox" aria-label={r.name} data-testid={`toggle-${r.id}`} checked={r.enabled} onChange={async (e) => { const x = await post(`/doc-deadlines/${r.id}`, { enabled: e.target.checked }); if (!x.ok) setErr(await errorText(x)); router.refresh(); }} /></td>
-            </tr>))}</tbody></table>
+            </tr>))}</tbody></table></div>
       </Card>
       <Card className="card-pad">
         <h2 className="card-title">{t.ed_add}</h2>

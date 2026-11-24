@@ -4,6 +4,7 @@ import { can, visibleDepartments } from '@marsa/access';
 import { withTenant } from '@marsa/db';
 import { audit, countByTab, dbEntitlements, entitledTasks, pickOwner, sortTasks, type ModuleName, type TaskItem, codify } from '@marsa/kernel';
 import type { Deps } from '@marsa/module-consistency';
+import { STAGES } from '@marsa/module-workflow';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { Platform } from '../../common/module.guard.ts';
 import { Need, recordDenial } from '../../common/permission.guard.ts';
@@ -138,10 +139,12 @@ export async function loadTasks(deps: Deps, req: AuthedRequest) {
                 EXISTS (SELECT 1 FROM job_message m WHERE m.job_id = j.id AND m.status = 'sent' AND m.replied_at IS NULL) AS awaiting_reply
          FROM job j WHERE j.status = 'open' AND j.current_department = ANY($1)`, [jobModules])).rows) {
         const paused = !!(j.details as Record<string, unknown> | null)?.paused;
+        // The stage as people know it ("Preparing declaration"), not its code (declaration_prep).
+        const stage = STAGES[j.current_department as keyof typeof STAGES]?.find((x) => x.key === j.stage)?.label ?? j.stage;
         const tab = j.has_draft ? 'ready' : j.awaiting_reply || paused ? 'waiting' : 'needs_you';
         const creator = /^user:([0-9a-f-]{36})$/i.exec(String(j.created_by))?.[1];
         items.push({ id: `job:${j.id}`, source: 'job', module: DEPT_MODULE[j.current_department]!, tab, reference: j.reference, client: j.customer_name,
-          title: tab === 'ready' ? 'A message is ready to send' : tab === 'waiting' ? 'Waiting for a reply' : `Next step: ${j.stage}`,
+          title: tab === 'ready' ? 'A message is ready to send' : tab === 'waiting' ? 'Waiting for a reply' : `Next step: ${stage}`,
           explanation: tab === 'ready' ? 'A draft is written. Read it, then send it yourself.' : tab === 'waiting' ? 'Nothing to do until they answer.' : 'This job is in your department.',
           route: route(j.origin_port, j.destination_port), owner: ownerOf(j.assignee_user_id, creator),
           since: new Date(j.updated_at ?? j.created_at).toISOString(), deadline: null, href: `/jobs/${j.id}` });

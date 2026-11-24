@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { withoutViewer, withTenant } from '@marsa/db';
 import { ApprovalError, ApprovalGate, pgApprovalStore } from '@marsa/kernel';
 import type { Deps } from '@marsa/module-consistency';
-import { draftMilestoneNotice, parseCsv, sanctions } from '@marsa/module-workflow';
+import { draftMilestoneNotice, onVesselDeparted, parseCsv, sanctions } from '@marsa/module-workflow';
 import {
   assignEvent, cancelPrenotification, confirmEvent, dismissEvent, exportPrenotification, listEvents, listMilestones, listPrenotifications, MILESTONE_KINDS, parsePortCsv, portAdapterFor, portSettings,
   listEstimates, preparePrenotification, proposeEvents, reportEstimate, setTrustOrder, trustOrder, recordMilestone, removeMilestone, sandboxScript, setPortSettings, TrackingError, type MilestoneKind,
@@ -38,6 +38,8 @@ export class PortController {
 
   /** A milestone that matters to the customer makes a draft status update for a person to review (never sent here). */
   private async notify(req: AuthedRequest, shipmentId: string, kind: MilestoneKind, at: Date, container: string | null) {
+    // A recorded departure also moves the job waiting at "Awaiting departure" to "In transit" (no customer draft is made for it).
+    if (kind === 'departed') await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => onVesselDeparted(tx, shipmentId, at))).catch(() => false);
     if (!NOTIFY.includes(kind)) return false;
     const label = ({ arrived: 'Arrived', discharged: 'Discharged', customs_released: 'Released by customs', delivered: 'Delivered' } as Record<string, string>)[kind]!;
     return withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => draftMilestoneNotice(tx, shipmentId, { label, at, container }))).catch(() => false);

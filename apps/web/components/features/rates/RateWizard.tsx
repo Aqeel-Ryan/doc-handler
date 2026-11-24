@@ -71,7 +71,7 @@ export function RateWizard({ t, partners, sheets }: { t: Record<string, string>;
             </div>
             <p className="small muted" style={{ margin: 0 }}>{t.rt_defaults}:</p>
             <div className="grid-2" style={{ gap: 8 }}>
-              {dataset === 'rates' && <label className="field"><span>{t.rt_def_mode}</span><select className="input" name="def-mode" value={defaults.mode} onChange={(e) => setDefaults({ ...defaults, mode: e.target.value })}><option value="">—</option><option><T>FCL</T></option><option><T>LCL</T></option><option><T>AIR</T></option><option><T>FTL</T></option><option><T>LTL</T></option></select></label>}
+              {dataset === 'rates' && <label className="field"><span>{t.rt_def_mode}</span><select className="input" name="def-mode" value={defaults.mode} onChange={(e) => setDefaults({ ...defaults, mode: e.target.value })}><option value="">—</option><option value="FCL"><T>FCL</T></option><option value="LCL"><T>LCL</T></option><option value="AIR"><T>AIR</T></option><option value="FTL"><T>FTL</T></option><option value="LTL"><T>LTL</T></option></select></label>}
               <label className="field"><span>{t.rt_def_currency}</span><input className="input" name="def-currency" maxLength={3} value={defaults.currency} onChange={(e) => setDefaults({ ...defaults, currency: e.target.value.toUpperCase() })} /></label>
               {dataset === 'surcharges' && <label className="field"><span>{t.rt_def_basis}</span><input className="input" name="def-basis" placeholder={tr('per container')} value={defaults.basis} onChange={(e) => setDefaults({ ...defaults, basis: e.target.value })} /></label>}
             </div>

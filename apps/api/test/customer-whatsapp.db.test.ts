@@ -35,7 +35,6 @@ const arrive = (shipment: string) => ops.post(`/shipments/${shipment}/milestones
 const drafts = (job: string) => sql(async (t) => (await t.query(`SELECT id, channel, to_whatsapp, to_addrs, body, status, wa_template FROM job_message WHERE job_id = $1 AND kind = 'status_update' ORDER BY channel`, [job])).rows as Array<{ id: string; channel: string; to_whatsapp: string | null; to_addrs: string[]; body: string; status: string; wa_template: boolean | null }>);
 const hashOf = async (id: string) => ((await owner.get(`/jobs/${(await sql(async (t) => (await t.query(`SELECT job_id FROM job_message WHERE id = $1`, [id])).rows[0].job_id))}/sales`)).body.messages as Array<{ id: string; content_hash: string }>).find((m) => m.id === id)!.content_hash;
 const approvals = () => sql(async (t) => Number((await t.query(`SELECT count(*) AS n FROM approval WHERE kind = 'customer_notification' AND status = 'consumed'`)).rows[0].n));
-const settleSandbox = (on: boolean) => sql((t) => t.query(`INSERT INTO company_setting (tenant_id, sandbox_mode, updated_by) VALUES (app_current_tenant(), $1, 'test') ON CONFLICT (tenant_id) DO UPDATE SET sandbox_mode = EXCLUDED.sandbox_mode`, [on]));
 
 beforeAll(async () => {
   Object.assign(process.env, { WA_PHONE_NUMBER_ID: '111', WA_TOKEN: 't', WA_VERIFY_TOKEN: 'v', WA_APP_SECRET: 's' });
@@ -121,16 +120,10 @@ describe('sending a WhatsApp draft to a customer', () => {
     expect(await approvals()).toBe(before);
     expect((await drafts(s.job)).find((d) => d.id === msg)!.status).toBe('draft');
   });
-  it('even when switched on it refuses while Sandbox is on (WhatsApp has no redirect)', async () => {
+  it('once switched on it moves to the 24-hour rule', async () => {
     process.env.WA_CUSTOMER_SENDING = 'on';
-    await settleSandbox(true);
-    const r = await send();
-    expect(r.status).toBe(409);
-    expect(JSON.stringify(r.body)).toMatch(/Sandbox is on/);
-    expect(wire).toHaveLength(0);
   });
   it('outside the 24-hour window with no template: not sent, says why, nothing approved', async () => {
-    await settleSandbox(false);
     const before = await approvals();
     const r = await send();
     expect(r.status).toBe(409);

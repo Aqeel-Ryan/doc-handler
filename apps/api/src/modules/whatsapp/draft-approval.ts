@@ -10,12 +10,12 @@ import { mayUse } from '../../common/permission.guard.ts';
  * Two-step approval of a drafted customer message from the person's own Telegram chat. It is the SAME act as pressing Send on the web, in two taps:
  *   step 1  ("Read and approve" on the draft alert): MARSA shows the exact recipient, subject and text, and notes the hash of what was shown (draft_approval_step);
  *   step 2  ("Yes, send this"): only if that step is still open (30 minutes), by the same person, and the draft still hashes the same, the message is sent THROUGH THE SEND ROUTE, which
- *           makes the ApprovalGate approval for exactly that hash, applies Sandbox, the hourly cap, the mailbox and every other rule. This file never claims, marks or sends a message itself.
+ *           makes the ApprovalGate approval for exactly that hash, applies the hourly cap, the mailbox and every other rule. This file never claims, marks or sends a message itself.
  * Only status updates and payment reminders (the two kinds the automation drafts for customers) can be approved this way; everything else is done on the web. Telegram itself never carries a
  * message to the customer: the customer gets an email from the person's own mailbox, as ever.
  */
 export const SEND_JOB_MESSAGE = Symbol('SEND_JOB_MESSAGE');
-export type SendJobMessage = (req: AuthedRequest, id: string, body: unknown) => Promise<{ status: string; delivered_to?: string[]; sandbox?: boolean }>;
+export type SendJobMessage = (req: AuthedRequest, id: string, body: unknown) => Promise<{ status: string; delivered_to?: string[] }>;
 const STEP_MINUTES = 30;
 const U = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const say = (text: string): Out[] => [{ kind: 'text', text }];
@@ -58,8 +58,7 @@ export function draftApprovalHook(deps: Deps, send: SendJobMessage) {
         await tx.query(`INSERT INTO draft_approval_step (tenant_id, user_id, job_message_id, content_hash) VALUES (app_current_tenant(), $1, $2, $3)`, [person.userId, id, hash]);
       }));
       await log('message.telegram_shown', { hash: hash.slice(0, 12) });
-      const sandbox = await withoutViewer(() => withTenant(deps.db, person.tenantId, async (tx) => !!(await tx.query(`SELECT sandbox FROM company_setting`)).rows[0]?.sandbox)).catch(() => false);
-      return [{ kind: 'buttons', text: `Read this carefully. It goes to the customer from YOUR mailbox.\n\nJob: ${m.reference}\nTo: ${(m.to_addrs as string[]).join(', ') || '(no address)'}${(m.cc_addrs as string[]).length ? `\nCc: ${(m.cc_addrs as string[]).join(', ')}` : ''}\nSubject: ${m.subject}\n\n${String(m.body).slice(0, 2400)}${String(m.body).length > 2400 ? '\n[…cut: the full text is on the web]' : ''}${sandbox ? '\n\nSandbox is on: it will go to the Owner\'s address instead.' : ''}\n\nWeb: ${web}`.slice(0, 3900), buttons: [{ id: `d2:${id}:${hash.slice(0, 16)}`, title: 'Yes, send this' }, { id: `dx:${id}`, title: 'Cancel' }] }];
+      return [{ kind: 'buttons', text: `Read this carefully. It goes to the customer from YOUR mailbox.\n\nJob: ${m.reference}\nTo: ${(m.to_addrs as string[]).join(', ') || '(no address)'}${(m.cc_addrs as string[]).length ? `\nCc: ${(m.cc_addrs as string[]).join(', ')}` : ''}\nSubject: ${m.subject}\n\n${String(m.body).slice(0, 2400)}${String(m.body).length > 2400 ? '\n[…cut: the full text is on the web]' : ''}\n\nWeb: ${web}`.slice(0, 3900), buttons: [{ id: `d2:${id}:${hash.slice(0, 16)}`, title: 'Yes, send this' }, { id: `dx:${id}`, title: 'Cancel' }] }];
     }
     // step 2
     const open = await withoutViewer(() => withTenant(deps.db, person.tenantId, async (tx) => (await tx.query(
@@ -71,8 +70,8 @@ export function draftApprovalHook(deps: Deps, send: SendJobMessage) {
     try {
       const r = await send(req, id, { content_hash: hash });
       await finish('sent');
-      await log('message.telegram_approved', { hash: hash.slice(0, 12), sandbox: !!r.sandbox });
-      return say(`Sent${r.sandbox ? ' (Sandbox: to the Owner\'s address)' : ''}${r.delivered_to?.length ? ` to ${r.delivered_to.join(', ')}` : ''}. It is recorded on ${m.reference}.`);
+      await log('message.telegram_approved', { hash: hash.slice(0, 12) });
+      return say(`Sent${r.delivered_to?.length ? ` to ${r.delivered_to.join(', ')}` : ''}. It is recorded on ${m.reference}.`);
     } catch (e) {
       await finish('refused');
       const why = (e as { message?: string; response?: { message?: string | string[] } }).response?.message ?? (e as Error).message ?? 'it could not be sent';

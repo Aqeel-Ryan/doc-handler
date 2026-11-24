@@ -14,7 +14,7 @@ import { T, useTr } from '@/components/T';
 export interface ComposeData {
   finding_id: string; shipment_id: string; reference: string; title: string; to: string[]; cc: string[]; bcc: string[]; to_name: string | null;
   subject: string; body: string; attachment_ids: string[]; saved: boolean; saved_at: string | null; mailbox_id: string | null;
-  sandbox: boolean; sandbox_to: string | null; can_send: boolean;
+  can_send: boolean;
   mailboxes: Array<{ id: string; address: string; provider: string; status: string; can_send: boolean }>;
   documents: Array<{ id: string; doc_type: string | null; filename: string; size_bytes: number }>;
   max_attachment_bytes: number;

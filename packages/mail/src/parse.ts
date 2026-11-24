@@ -11,6 +11,8 @@ export interface ParsedMail {
   inReplyTo: string[];
   references: string[];
   from: string | null;
+  /** The sender's display name ("Sara Al Noor"), when the header has one. */
+  fromName?: string | null;
   to: string[];
   cc: string[];
   date: Date | null;
@@ -66,6 +68,7 @@ export async function parseEml(raw: Uint8Array): Promise<ParsedMail> {
     inReplyTo: ids(m.inReplyTo),
     references: ids(m.references),
     from: flatten(m.from ? [m.from] : [])[0] ?? null,
+    fromName: m.from?.name?.trim() || null,
     to: flatten(m.to),
     cc: flatten(m.cc),
     date: m.date ? new Date(m.date) : null,

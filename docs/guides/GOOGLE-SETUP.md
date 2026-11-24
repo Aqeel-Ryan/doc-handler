@@ -50,11 +50,11 @@ MAIL_TOKEN_KEY=<the generated value>
 ```
 Restart the API and the worker (`pnpm dev:api`, `pnpm dev:worker`). The worker log says `mail reading every 120s`.
 
-## 6. Try it (Sandbox stays on)
+## 6. Try it
 1. Sign in to MARSA → user menu → **Account** → **Your email** → **Connect Google** → choose your account → allow read access.
 2. MARSA shows a dry run of your last 14 days (nothing stored). Choose **From now on** → **Start**.
 3. Send yourself a mail that mentions a shipment reference, with a PDF attached. Within two minutes it shows in the shipment's timeline and the PDF is added.
-4. To try sending: Account → **Allow MARSA to send from this mailbox** (a second Google consent), then open a problem → **Read and send**. Sandbox mode sends only to the Owner's own address, with "[SANDBOX]" in the subject.
+4. To try sending: Account → **Allow MARSA to send from this mailbox** (a second Google consent), then open a problem → **Read and send**. The message goes to the real recipient, so try it first with an address of your own.
 
 ## Before customers (see docs/reference/PRE-DEPLOY-CHECKLIST.md)
 Publishing the app and Google's verification of the Gmail scopes (restricted scopes need a third-party security assessment) are required before people outside the test-user list can connect.

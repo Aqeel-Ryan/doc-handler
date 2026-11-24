@@ -20,7 +20,7 @@ import { RequestStep } from '../review/RequestStep';
 import { PairingCard, type PairingItem } from '../review/PairingCard';
 import { PdfViewer, type PageBox } from './PdfViewer';
 import { SubtypeChoice, type SubtypeTask } from './SubtypeChoice';
-import { T, useTr } from '@/components/T';
+import { T, TD, useTr } from '@/components/T';
 
 type BBox = { x0: number; y0: number; x1: number; y1: number };
 interface Field {
@@ -383,7 +383,7 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
         onClick={() => { setActive(i); setDetailAt(null); }}
       >
         <div>
-          <div className="label">{f.label} {f.is_critical && <span className="req" title={tr('Important: checked against the other documents')} aria-label={tr('important')}>*</span>} {f.page ? <span className="muted"><T>· page</T> {f.page}</span> : null} {showDetails && <span className="mono muted">{f.path}</span>}</div>
+          <div className="label"><TD>{f.label}</TD> {f.is_critical && <span className="req" title={tr('Important: checked against the other documents')} aria-label={tr('important')}>*</span>} {f.page ? <span className="muted"><T>· page</T> {f.page}</span> : null} {showDetails && <span className="mono muted">{f.path}</span>}</div>
           {editingRow ? (
             <input
               autoFocus

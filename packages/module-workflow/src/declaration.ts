@@ -5,6 +5,8 @@ import { dutyEstimate } from './customs.ts';
 import { addEvent, jobRow, lockJob, setStage, WorkflowError, type Actor, type JobRow } from './jobs.ts';
 import type { FileSignalsLike } from './ops.ts';
 import { parseAmount } from './sales/text.ts';
+import { loadPortIndex } from './sales/ports.ts';
+import { jobFileMismatches, mismatchLines } from './file-match.ts';
 
 /**
  * The Customs automation. MARSA NEVER FILES a declaration. When a job reaches Customs, the worksheet a broker types into the customs
@@ -28,10 +30,13 @@ export interface DeclarationData {
   duty_percent: number | null; duty_estimate: number | null; duty_currency: string | null;
 }
 
+/** 690890000000 -> 6908.90.00.0000 (the code is stored as 12 digits and written with its dots). */
+export const formatHsCode = (code: string): string => (/^\d{12}$/.test(code) ? `${code.slice(0, 4)}.${code.slice(4, 6)}.${code.slice(6, 8)}.${code.slice(8)}` : code);
+
 const has = (s: string | null | undefined): s is string => !!s && s.trim() !== '';
 const docState = (s: FileSignalsLike, re: RegExp) => s.documents.find((d) => re.test(d.label))?.state ?? null;
 
-export function buildDeclaration(job: JobRow, s: FileSignalsLike, tariff: TariffInfo | null): { data: DeclarationData; missing: string[]; warnings: string[] } {
+export function buildDeclaration(job: JobRow, s: FileSignalsLike, tariff: TariffInfo | null, different: string[] = []): { data: DeclarationData; missing: string[]; warnings: string[] } {
   const f = s.facts ?? {};
   const value = has(f['commercial.total_amount']) ? f['commercial.total_amount']! : job.cargo_value != null ? String(job.cargo_value) : null;
   const currency = has(f['commercial.currency']) ? f['commercial.currency']!.trim().toUpperCase().slice(0, 3) : job.cargo_currency ?? null;
@@ -64,6 +69,8 @@ export function buildDeclaration(job: JobRow, s: FileSignalsLike, tariff: Tariff
   for (const [re, label] of [[/invoice/i, 'Commercial invoice'], [/packing/i, 'Packing list'], [/bill of lading|b\/l/i, 'Bill of lading'], [/origin/i, 'Certificate of origin']] as const) {
     if (docState(s, re) === 'missing') missing.push(`${label} not received`);
   }
+  // The worksheet is copied from the documents: if they describe another consignment than the job, filing it would declare the wrong cargo.
+  for (const d of different) missing.push(`The documents do not match the job. ${d}`);
   if (s.blocking) missing.push(`${s.blocking} blocking problem${s.blocking === 1 ? '' : 's'} on the documents`);
   if (!has(data.importer_cr_no)) warnings.push('Importer registration number (CR) not found on the documents');
   if (!data.containers.length && job.mode === 'FCL') warnings.push('No container numbers read yet');
@@ -82,7 +89,7 @@ export function worksheetText(reference: string, d: DeclarationData): string {
     row('Bill of lading no.', d.bl_no), row('Booking no.', d.booking_no), row('Invoice no.', d.invoice_no),
     row('Vessel / voyage', [d.vessel, d.voyage].filter(Boolean).join(' / ') || null), row('Port of loading', d.port_of_loading), row('Port of discharge', d.port_of_discharge),
     row('Containers', d.containers.join(', ') || null), '',
-    row('Goods', d.goods_description), row('HS code', d.hs_code ? `${d.hs_code} (${d.hs_status})` : null), row('Tariff line', d.tariff_description),
+    row('Goods', d.goods_description), row('HS code', d.hs_code ? `${formatHsCode(d.hs_code)} (${d.hs_status})` : null), row('Tariff line', d.tariff_description),
     row('Packages', [d.packages, d.package_type].filter(Boolean).join(' ') || null), row('Gross weight (kg)', d.gross_weight_kg), row('Net weight (kg)', d.net_weight_kg), row('Volume (cbm)', d.volume_cbm), '',
     row('Country of origin', d.country_of_origin), row('Incoterm', d.incoterm), row('Invoice value', d.invoice_value ? `${d.invoice_currency ?? ''} ${d.invoice_value}`.trim() : null),
     row('Duty rate', d.duty_percent != null ? `${d.duty_percent}%` : null), row('Duty (estimate)', d.duty_estimate != null ? `${d.duty_currency} ${d.duty_estimate}` : null),
@@ -114,7 +121,7 @@ export async function customsTick(tx: Tx, jobId: string, s: FileSignalsLike, tar
   const did: string[] = [];
   const job = await lockJob(tx, CUSTOMS_AUTOMATION, jobId).then(jobRow).catch(() => null);
   if (!job || job.current_department !== 'customs' || job.status !== 'open') return did;
-  const { data, missing, warnings } = buildDeclaration(job, s, tariff);
+  const { data, missing, warnings } = buildDeclaration(job, s, tariff, mismatchLines(jobFileMismatches(job, s, await loadPortIndex(tx))));
   const cur = await getDeclaration(tx, jobId);
   const open = !cur || cur.status === 'draft' || cur.status === 'ready';
   if (open) {

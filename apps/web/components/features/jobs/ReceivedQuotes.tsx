@@ -4,6 +4,7 @@ import { fmtInZone } from '@/lib/format';
 import { Card, StatusPill } from '@/components/ui';
 import { T, useTr, useTrD } from '@/components/T';
 import { uiText } from '@/lib/tr';
+import { legacyOfficeFiles } from '@/lib/words';
 
 export interface ReceivedReply {
   id: string; partner_id: string; partner_name: string; from_addr: string | null; subject: string | null; received_at: string | null; body: string; truncated?: boolean; attachments: string[]; files?: Array<{ id: string; filename: string; size_bytes: number }>;
@@ -57,8 +58,12 @@ const fmt = (n: number, c: string) => `${c} ${n.toLocaleString('en-US', { minimu
 type Call = (key: string, path: string, body?: unknown, method?: string) => Promise<unknown>;
 
 /** The partners' answers to our rate requests: what was read from each, their own email to read, a way to enter the price when none was read, and a way to answer them. */
-export function ReceivedQuotes({ jobId, replies, canWork, canChoose, selectedId, call, busy, drafts, zone, title = 'Received quotes', who = 'partner', selectPath, unselectPath }: {
+export function ReceivedQuotes({ jobId, replies, canWork, canChoose, selectedId, call, busy, drafts, zone, title = 'Received quotes', who = 'partner', selectPath, unselectPath, embedded = false, customerQuoted = false }: {
   jobId: string; replies: ReceivedReply[]; canWork: boolean; canChoose: boolean; selectedId: string | null; call: Call; busy: string | null; drafts: ReactNode; zone: string;
+  /** Inside a step of the job page: no card and no heading of its own. */
+  embedded?: boolean;
+  /** A quotation built on the chosen quote exists: its price must not change under it, so "Read again" goes. */
+  customerQuoted?: boolean;
   title?: string; who?: string; selectPath?: (quoteId: string) => string;
   /** Where to post to take back the choice. When given, once a quote is chosen the others lose their "Use this quote" button and the chosen one offers "Choose another". */
   unselectPath?: string;
@@ -78,16 +83,21 @@ export function ReceivedQuotes({ jobId, replies, canWork, canChoose, selectedId,
     });
     if (ok) setEntering(null);
   };
+  const Wrap = ({ children }: { children: ReactNode }) => (embedded ? <div id="received-quotes">{children}</div> : <Card className="card-pad" id="received-quotes"><h2 className="card-title" style={{ marginBlockEnd: 8 }}>{title}</h2>{children}</Card>);
   return (
-    <Card className="card-pad" id="received-quotes">
-      <h2 className="card-title" style={{ marginBlockEnd: 8 }}>{title}</h2>
+    <Wrap>
       <p className="secondary" style={{ marginBlockStart: 0 }}><T>What each</T> {who} <T>answered, newest first. Open the email to read it, answer them if you need more before you can decide, or use the quote.</T></p>
       <div className="stack">
-        {replies.map((r) => (
-          <div key={r.id} className="received-reply">
+        {replies.map((r) => {
+          // Once a quote is chosen the others are closed: they can still be read, but nothing on them can be pressed (choose another first to reopen them).
+          const passed = !!selectedId && r.quote?.id !== selectedId;
+          const mine = !!selectedId && r.quote?.id === selectedId;
+          return (
+          <div key={r.id} className={`received-reply${passed ? ' is-passed' : ''}`} data-chosen={mine ? '' : undefined}>
             <p style={{ margin: 0 }}>
               <b>{r.partner_name}</b>{' '}
               {r.outcome === 'quote' ? ((r.quote?.warnings ?? []).length ? <StatusPill tone="need"><T>Quote read: the partner warns about the schedule</T></StatusPill> : <StatusPill tone="ok"><T>Quote read</T>{r.entered_by ? tr(' (entered by hand)') : ''}</StatusPill>) : r.outcome === 'options' ? <StatusPill tone="need"><T>Several options: choose one</T></StatusPill> : r.outcome === 'declined' ? <StatusPill tone="neutral"><T>Cannot offer</T></StatusPill> : <StatusPill tone="need"><T>No price could be read</T></StatusPill>}
+              {passed && <StatusPill tone="neutral"><T>Not chosen</T></StatusPill>}
               {r.received_at && <span className="small muted"> · {fmtInZone(r.received_at, zone)}</span>}
             </p>
             {r.quote && (
@@ -106,9 +116,16 @@ export function ReceivedQuotes({ jobId, replies, canWork, canChoose, selectedId,
                 <ul style={{ margin: '4px 0 0', paddingInlineStart: 20 }}>{(r.quote?.warnings ?? []).map((w) => <li key={w}>{w}</li>)}</ul>
               </div>
             )}
-            {r.quote && <ChargeTable charges={r.quote.charges ?? []} />}
-            {(r.quote?.charge_notes ?? []).map((n) => <p key={n} className="small" style={{ margin: 0 }}><b>{n}</b></p>)}
-            {r.quote?.notes && <p className="small muted" style={{ margin: 0 }}><T>Conditions:</T> {r.quote.notes}</p>}
+            {r.quote && ((r.quote.charges ?? []).length > 0 || (r.quote.charge_notes ?? []).length > 0 || r.quote.notes) && (
+              <details className="reply-more">
+                <summary><T>Charges and conditions</T></summary>
+                <div className="stack" style={{ marginBlockStart: 8 }}>
+                  <ChargeTable charges={r.quote.charges ?? []} />
+                  {(r.quote.charge_notes ?? []).map((n) => <p key={n} className="small" style={{ margin: 0 }}><b>{n}</b></p>)}
+                  {r.quote.notes && <p className="small muted" style={{ margin: 0 }}><T>Conditions:</T> {r.quote.notes}</p>}
+                </div>
+              </details>
+            )}
             {r.quote?.confidence === 'unsure' && <p className="small" style={{ margin: 0, color: 'var(--danger)' }}><T>Read with low certainty: check it against the email.</T></p>}
             {r.outcome === 'options' && (
               <div>
@@ -118,7 +135,7 @@ export function ReceivedQuotes({ jobId, replies, canWork, canChoose, selectedId,
                 <ul style={{ margin: '4px 0 0', paddingInlineStart: 20 }}>
                   {optionsShown(r.options ?? []).map(({ o, i }) => (
                     <li key={i}><b>{fmt(o.unit_amount, o.currency)} {o.unit_said ? tr('per {unit_said}', { unit_said: o.unit_said }) : trd(UNIT[o.unit]!)}</b> <span className="small muted">{o.label}</span>{' '}
-                      {canWork && <button className="button" disabled={!!busy} onClick={() => call(`opt-${r.id}-${i}`, `/jobs/${jobId}/replies/${r.id}/quote`, { currency: o.currency, unit_amount: o.unit_amount, unit: o.unit, unit_said: o.unit_said ?? null, notes: `Chosen from ${(r.options ?? []).length} options: ${o.label}`.slice(0, 400) })}><T>Use this option</T></button>}
+                      {canWork && !passed && !selectedId && <button className="button" disabled={!!busy} onClick={() => call(`opt-${r.id}-${i}`, `/jobs/${jobId}/replies/${r.id}/quote`, { currency: o.currency, unit_amount: o.unit_amount, unit: o.unit, unit_said: o.unit_said ?? null, notes: `Chosen from ${(r.options ?? []).length} options: ${o.label}`.slice(0, 400) })}><T>Use this option</T></button>}
                     </li>
                   ))}
                 </ul>
@@ -127,13 +144,16 @@ export function ReceivedQuotes({ jobId, replies, canWork, canChoose, selectedId,
             {r.outcome === 'declined' && <p className="small muted" style={{ margin: 0 }}><T>The partner cannot offer this. Open the email to see why.</T></p>}
             <div className="actions">
               <button className="button" onClick={() => setReading(reading === r.id ? null : r.id)}>{reading === r.id ? tr('Close the email') : tr('Read the email')}</button>
-              {canWork && <button className="button" onClick={() => { setReplying(replying === r.id ? null : r.id); setEntering(null); }}><T>Reply to</T> {r.partner_name}</button>}
-              {canWork && !r.entered_by && r.outcome !== 'declined' && <button className="button" disabled={!!busy} onClick={() => call(`rr-${r.id}`, `/jobs/${jobId}/replies/${r.id}/reread`)}><T>Read again</T></button>}
-              {canWork && (r.outcome === 'unread' || r.outcome === 'options') && <button className="button" onClick={() => { setEntering(entering === r.id ? null : r.id); setReplying(null); }}><T>Enter the price</T></button>}
+              {canWork && !passed && <button className="button" onClick={() => { setReplying(replying === r.id ? null : r.id); setEntering(null); }}><T>Reply to</T> {r.partner_name}</button>}
+              {canWork && !passed && !(mine && customerQuoted) && !r.entered_by && r.outcome !== 'declined' && <button className="button" disabled={!!busy} onClick={() => call(`rr-${r.id}`, `/jobs/${jobId}/replies/${r.id}/reread`)}><T>Read again</T></button>}
+              {canWork && !passed && (r.outcome === 'unread' || r.outcome === 'options') && <button className="button" onClick={() => { setEntering(entering === r.id ? null : r.id); setReplying(null); }}><T>Enter the price</T></button>}
               {canWork && r.quote && (r.quote.id === selectedId
                 ? <><StatusPill tone="ok"><T>Chosen</T></StatusPill>{unselectPath && canChoose && <button className="button" disabled={!!busy} onClick={() => call('unsel', unselectPath)}><T>Choose another</T></button>}</>
                 : canChoose && !(unselectPath && selectedId) && <button className="button primary" disabled={!!busy} onClick={() => call(`sel-${r.quote!.id}`, selectPath ? selectPath(r.quote!.id) : `/jobs/${jobId}/quotes/${r.quote!.id}/select`)}><T>Use this quote</T></button>)}
             </div>
+            {legacyOfficeFiles(r.attachments).length > 0 && (
+              <p className="notice" role="note" style={{ margin: 0 }}><b>{legacyOfficeFiles(r.attachments).join(', ')}</b> <T>is in an old Word or Excel format that MARSA cannot read. Ask them to send it as .docx, .xlsx or PDF, or enter the price by hand.</T></p>
+            )}
             {reading === r.id && (
               <div className="mail-view">
                 <p className="small muted" style={{ margin: 0 }}><T>From</T> {r.from_addr ?? tr('the partner')} · {r.subject ?? tr('(no subject)')}{r.attachments.length ? tr(' · attached: {v0}', { v0: r.attachments.join(', ') }) : ''}</p>
@@ -169,9 +189,10 @@ export function ReceivedQuotes({ jobId, replies, canWork, canChoose, selectedId,
             )}
             {r.followups.length > 0 && <p className="small muted" style={{ margin: 0 }}>{r.followups.map((x) => `${x.status === 'sent' ? 'Replied' : x.status === 'draft' ? 'Reply drafted' : x.status}`).join(' · ')}</p>}
           </div>
-        ))}
+          );
+        })}
       </div>
       {drafts}
-    </Card>
+    </Wrap>
   );
 }

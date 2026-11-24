@@ -9,7 +9,7 @@ import { T, useTr } from '@/components/T';
 
 export interface SendForm { mailbox_id?: string | null; to: string[]; cc: string[]; bcc: string[]; subject: string; body: string; attachment_ids: string[] }
 interface Prepared {
-  id: string; content_hash: string; from: string; to: string[]; cc: string[]; bcc: string[]; subject: string; body: string; sandbox: boolean;
+  id: string; content_hash: string; from: string; to: string[]; cc: string[]; bcc: string[]; subject: string; body: string;
   delivered_to: string[]; delivered_subject: string; new_recipients: string[]; attachments: Array<{ document_id: string; filename: string; size_bytes: number }>;
 }
 
@@ -56,7 +56,7 @@ export function SendDialog({ findingId, alsoFindingIds = [], shipmentId, form, b
     setBusy(false);
     if (!r.ok) return setErr(await errorText(r));
     const b = await r.json();
-    const said = b.sandbox ? `Sent in Sandbox: delivered to ${(b.delivered_to as string[]).join(', ')} only. The customer received nothing.` : `Sent to ${(b.delivered_to as string[]).join(', ')}.`;
+    const said = `Sent to ${(b.delivered_to as string[]).join(', ')}.`;
     if (onSent) { onSent(said); return; }
     router.push(withMsg(backTo || `/shipments/${shipmentId}`, said));
     router.refresh();
@@ -80,9 +80,6 @@ export function SendDialog({ findingId, alsoFindingIds = [], shipmentId, form, b
               <dd>{p.attachments.length ? <ul style={{ margin: 0, paddingInlineStart: 18 }}>{p.attachments.map((a) => <li key={a.document_id}>{a.filename} <span className="muted">({fmtBytes(a.size_bytes)})</span></li>)}</ul> : tr('None')}</dd>
             </dl>
             <details className="disclosure"><summary><T>Message text</T></summary><pre className="mail-preview">{p.body}</pre></details>
-            {p.sandbox && (
-              <p className="banner sandbox" style={{ margin: 0, borderRadius: 12 }}><Icon name="alert" /><T>Sandbox: this goes to</T> {p.delivered_to.join(', ')} <T>only, as “</T>{p.delivered_subject}<T>”. The customer gets nothing.</T></p>
-            )}
             {needTick && (
               <div className="notice" role="alert" style={{ margin: 0 }}>
                 <p style={{ margin: '0 0 6px' }}><b><T>New recipient</T>{p.new_recipients.length > 1 ? 's' : ''}:</b> {p.new_recipients.join(', ')} {p.new_recipients.length > 1 ? tr('have') : tr('has')} <T>never appeared on this shipment.</T></p>

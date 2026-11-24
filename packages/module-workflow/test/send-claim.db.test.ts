@@ -14,7 +14,7 @@ let T: string;
 let actor: { label: string; userId: string; role: 'owner'; functions: Array<'sales'> };
 let mailboxId: string;
 const tx = <R>(fn: Parameters<typeof withTenant<R>>[2]) => withTenant(db, T, fn);
-const claim = (id: string, hash: string, cap = 50) => tx((t) => claimJobMessage(t, actor as never, id, { contentHash: hash, mailboxId, hourlyCap: cap, sandbox: false, ownerAddress: null }));
+const claim = (id: string, hash: string, cap = 50) => tx((t) => claimJobMessage(t, actor as never, id, { contentHash: hash, mailboxId, hourlyCap: cap }));
 
 beforeAll(async () => {
   await migrate(); await seedReferenceTables(); db = createPool();
@@ -43,7 +43,7 @@ describe('a message goes out once', () => {
   it('after it was sent it says so', async () => {
     const d = await draft();
     const m = await claim(d.id, d.hash);
-    await tx((t) => markJobMessageSent(t, actor as never, m as never, { providerMessageId: 'p1', rfcId: '<x@y>', rfcIdHash: 'h'.repeat(64), sandbox: false }));
+    await tx((t) => markJobMessageSent(t, actor as never, m as never, { providerMessageId: 'p1', rfcId: '<x@y>', rfcIdHash: 'h'.repeat(64) }));
     await expect(claim(d.id, d.hash)).rejects.toThrow(/already been sent/);
   });
   it('it sends exactly what the person read: an edit after they opened it changes the hash and the claim is refused', async () => {

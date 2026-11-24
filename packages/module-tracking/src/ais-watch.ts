@@ -45,7 +45,8 @@ export async function collectTargets(db: Db, only?: string[]): Promise<WatchTarg
 }
 
 export function planWatch(targets: WatchTarget[], max: number): { plan: WatchPlan; over: number } {
-  const byEta = [...targets].sort((a, b) => (a.eta?.getTime() ?? Infinity) - (b.eta?.getTime() ?? Infinity));
+  // Earliest arrival first; vessels with the same (or no) arrival keep a fixed order, so the subscription does not change from one run to the next with the database's row order.
+  const byEta = [...targets].sort((a, b) => (a.eta?.getTime() ?? Infinity) - (b.eta?.getTime() ?? Infinity) || String(a.mmsi ?? a.imo ?? '').localeCompare(String(b.mmsi ?? b.imo ?? '')));
   const plan: WatchPlan = { mmsi: new Map(), needMmsi: new Map() };
   let over = 0;
   for (const t of byEta) {

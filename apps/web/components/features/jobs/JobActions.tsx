@@ -17,15 +17,23 @@ export function JobActions({ job, catalogue }: { job: JobDetailData; catalogue: 
   const [note, setNote] = useState('');
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // What is still open for the step being left: shown once, with a deliberate second press to move on anyway.
+  const [open, setOpen] = useState<{ stage: string; label: string; gaps: string[] } | null>(null);
   const isReturn = !!to && !info.next.includes(to);
   const canHand = job.status === 'open' && (isReturn || job.ready_to_hand_on);
 
-  async function post(path: string, body: unknown) {
+  async function post(path: string, body: unknown, label?: string) {
     setBusy(true);
     setErr(null);
     const r = await apiFetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     setBusy(false);
-    if (!r.ok) { setErr(await errorText(r)); return false; }
+    if (!r.ok) {
+      const j = r.status === 409 ? ((await r.clone().json().catch(() => null)) as { code?: string; gaps?: string[] } | null) : null;
+      if (j?.code === 'incomplete' && Array.isArray(j.gaps)) { setOpen({ stage: (body as { stage: string }).stage, label: label ?? '', gaps: j.gaps }); return false; }
+      setErr(await errorText(r));
+      return false;
+    }
+    setOpen(null);
     router.refresh();
     return true;
   }
@@ -33,9 +41,20 @@ export function JobActions({ job, catalogue }: { job: JobDetailData; catalogue: 
   return (
     <div className="form-stack">
       <div className="actions">
-        {next && <button className="button primary" disabled={busy} onClick={() => post(`/jobs/${job.id}/stage`, { stage: next.key })}><T>Done: move to “</T>{next.label}”</button>}
+        {next && <button className="button primary" disabled={busy} onClick={() => post(`/jobs/${job.id}/stage`, { stage: next.key }, next.label)}><T>Done: move to “</T>{next.label}”</button>}
         {prev && <button className="button" disabled={busy} onClick={() => post(`/jobs/${job.id}/stage`, { stage: prev.key })}><T>Back to “</T>{prev.label}”</button>}
       </div>
+      {open && (
+        <div className="notice" role="alert" style={{ margin: 0 }}>
+          <b><T>Not everything is done for this step:</T></b>
+          <ul style={{ margin: '6px 0 8px', paddingInlineStart: 20 }}>{open.gaps.map((g) => <li key={g}>{g}</li>)}</ul>
+          <div className="actions">
+            <button className="button primary" disabled={busy} onClick={() => post(`/jobs/${job.id}/stage`, { stage: open.stage, acknowledge: true })}><T>Move on anyway</T></button>
+            <button className="button" disabled={busy} onClick={() => setOpen(null)}><T>Not yet</T></button>
+          </div>
+          <p className="small muted" style={{ margin: '8px 0 0' }}><T>Moving on anyway is written on the job's history with what was open.</T></p>
+        </div>
+      )}
       {job.can_hand_to.length > 0 && (
         <div className="form-stack" style={{ borderBlockStart: '1px solid var(--hairline)', paddingBlockStart: 16 }}>
           <b><T>Done with your part? Pass it on.</T></b>

@@ -183,6 +183,8 @@ export async function setDeliveryDetails(tx: Tx, actor: Actor, jobId: string, d:
   await tx.query(
     `UPDATE transport_order SET delivery_address = $2, delivery_area = $3, contact_name = $4, contact_phone = $5, delivery_date = $6, equipment = coalesce($7, equipment), pickup_port = coalesce($8, pickup_port), updated_at = now() WHERE job_id = $1`,
     [jobId, d.address.trim(), d.area.trim(), d.contactName?.trim() || null, d.contactPhone?.trim() || null, d.deliveryDate || null, d.equipment?.trim() || null, d.pickupPort?.trim() || null]);
+  // The address is known now: the draft that asks the customer for it is no longer needed (a customer must not be asked for what we already hold).
+  await tx.query(`UPDATE job_message SET status = 'cancelled' WHERE job_id = $1 AND kind = 'delivery_request' AND status = 'draft'`, [jobId]);
   await addEvent(tx, jobId, { department: 'transport', kind: 'transport.details', actor: actor.label, summary: `Delivery details recorded: ${d.address.trim()}${d.deliveryDate ? `, wanted ${fmtDay(d.deliveryDate)}` : ''}.` });
   return prepareHaulage(tx, actor, job.id, now);
 }
@@ -245,6 +247,8 @@ export async function bookHaulier(tx: Tx, actor: Actor, jobId: string): Promise<
   const r = await tx.query(`INSERT INTO job_message (tenant_id, job_id, kind, partner_id, to_addrs, subject, body, created_by) VALUES (app_current_tenant(), $1, 'truck_booking', $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING RETURNING id`, [jobId, q.partner_id, q.emails, m.subject, m.body, actor.label]);
   if (!r.rowCount) throw new WorkflowError('conflict', 'A booking is already drafted.');
   await tx.query(`UPDATE transport_order SET haulier_id = $2, updated_at = now() WHERE job_id = $1`, [jobId, q.partner_id]);
+  // One haulier is chosen: truck requests still waiting as drafts to the others must not go out any more.
+  await tx.query(`UPDATE job_message SET status = 'cancelled' WHERE job_id = $1 AND kind = 'truck_request' AND status = 'draft'`, [jobId]);
   await addEvent(tx, jobId, { department: 'transport', kind: 'transport.booking_drafted', actor: actor.label, summary: `Booking to ${q.name} drafted (${price}). Review it and send it.` });
   return r.rows[0].id as string;
 }

@@ -22,7 +22,7 @@ import { VISION_PROMPT_VERSION } from './claude-vision.ts';
  * Golden-corpus tests run in cassette mode: they test our rules, normalisation and gating
  * against fixed model output. Extraction accuracy is measured separately (nightly, live).
  */
-export type LlmMode = 'live' | 'record' | 'cassette' | 'fill';
+export type LlmMode = 'live' | 'record' | 'cassette' | 'fill' | 'fallback';
 
 export class CassetteMissing extends Error {}
 
@@ -108,7 +108,8 @@ export class CassetteLlmProvider implements LlmProvider {
 
   private async through<T>(key: string, label: string, call: () => Promise<T>): Promise<T> {
     const file = path.join(this.dir, `${key}.json`);
-    if (this.mode === 'fill' && fs.existsSync(file)) return replay(file, label) as T;
+    // fill and fallback both answer from a recording when there is one; only fill writes a new one (fallback never writes what a customer sent).
+    if ((this.mode === 'fill' || this.mode === 'fallback') && fs.existsSync(file)) return replay(file, label) as T;
     if (this.mode === 'cassette') {
       if (!fs.existsSync(file)) {
         throw new CassetteMissing(`no recorded LLM response for ${label} (${key}); run "pnpm llm:record" with ANTHROPIC_API_KEY set`);

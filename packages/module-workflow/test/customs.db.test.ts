@@ -90,7 +90,7 @@ describe('the declaration worksheet is assembled and checked', () => {
     expect((await tx((t) => getJob(t, people.customs!, jobId)))!.stage).toBe('declaration_prep'); // a person files it: it never moves by itself
     const text = worksheetText('JOB-X', d.data);
     expect(text).toMatch(/Importer\s+ARGUS MIDDLE EAST W.L.L/);
-    expect(text).toMatch(/HS code\s+870830000000 \(confirmed\)/);
+    expect(text).toMatch(/HS code\s+8708.30.00.0000 \(confirmed\)/);
     expect(text).toMatch(/Duty \(estimate\)\s+USD 1000/);
   });
 });

@@ -217,7 +217,7 @@ export async function createUser(tx: Tx, u: NewUser, createdBy: string): Promise
 export interface NewCompany { companyName: string; country: string; ownerName: string; email: string; password: string }
 
 /**
- * A company registers itself: creates the tenant (sandbox ON, the same module switches a new company gets from
+ * A company registers itself: creates the tenant (the same module switches a new company gets from
  * the seed), its first Owner, and signs that person in. Anyone can call it, so the API rate-limits it. The Owner
  * then invites the team and gives each person a department. The email must not already have an account.
  */

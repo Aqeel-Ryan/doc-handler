@@ -8,7 +8,9 @@ import { spawn } from 'node:child_process';
 import { CA_FILE, REPO_ROOT } from './lib.mjs';
 
 if (!fs.existsSync(CA_FILE)) { console.error('No test CA yet. Run: pnpm mailtest:up'); process.exit(1); }
-const env = { ...process.env, NODE_EXTRA_CA_CERTS: CA_FILE };
+// The test server does not check senders (no SPF, DKIM or DMARC), so MARSA would call every sender unverified. Scripts that play a real provider (tools/dev/sales-flow) stamp an
+// Authentication-Results header with this server name, and MARSA is told to believe that name, exactly as it believes Gmail's or Outlook's own.
+const env = { ...process.env, NODE_EXTRA_CA_CERTS: CA_FILE, TRUSTED_AUTH_SERVERS: process.env.TRUSTED_AUTH_SERVERS ?? 'mail.marsa.local' };
 const procs = ['dev:api', 'dev:worker', 'dev:web'].map((script) => {
   const p = spawn('pnpm', [script], { cwd: REPO_ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] });
   const tag = script.replace('dev:', '').padEnd(6);

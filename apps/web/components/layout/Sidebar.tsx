@@ -61,7 +61,7 @@ export function Sidebar({ me, counts, lang }: { me: Me | null; counts: { today: 
       (inDept('accounts') || can('margin.manage')) && has('invoices') && link('/invoices', tr('Supplier invoices'), 'fileText'),
     ], open: false },
   ].map((g) => {
-    const items = g.items.filter(Boolean).map((x, i) => <Fragment key={i}>{x}</Fragment>);
+    const items = g.items.filter(Boolean).map((x, i) => <Fragment key={`${g.name}-${i}`}>{x}</Fragment>);
     return { ...g, items, open: g.items.some((x) => x && typeof x === 'object' && 'props' in x && typeof (x as { props: { href?: string } }).props.href === 'string' && path.startsWith((x as { props: { href: string } }).props.href)) };
   });
   // Setup and rules: reached when needed, kept out of the daily list.

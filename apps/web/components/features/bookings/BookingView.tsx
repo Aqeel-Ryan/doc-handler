@@ -74,7 +74,7 @@ export function BookingView({ data, t, canPush }: { data: BookingDetail; t: Reco
       <Card as="section" style={{ padding: 20, marginBlockEnd: 16 }}>
         <h2>{t.bk_route} · {t.bk_cargo}</h2>
         <div className="stack" style={{ maxInlineSize: 560 }}>
-          <label className="stack" style={{ gap: 4 }}>{t.bk_mode} <select className="input" name="mode" value={f.mode} disabled={locked} onChange={(e) => setF({ ...f, mode: e.target.value })}><option value="">—</option><option><T>FCL</T></option><option><T>LCL</T></option></select></label>
+          <label className="stack" style={{ gap: 4 }}>{t.bk_mode} <select className="input" name="mode" value={f.mode} disabled={locked} onChange={(e) => setF({ ...f, mode: e.target.value })}><option value="">—</option><option value="FCL"><T>FCL</T></option><option value="LCL"><T>LCL</T></option></select></label>
           {[...TEXT, ...NUM].map((k) => <label key={k}>{t[LABEL[k]!]} <input className="input" name={k} dir="auto" disabled={locked} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} /></label>)}
           <label className="stack" style={{ gap: 4 }}>{t.bk_ready_date} <input className="input" name="ready_date" type="date" disabled={locked} value={f.ready_date} onChange={(e) => setF({ ...f, ready_date: e.target.value })} /></label>
           {!locked && <button className="button primary" data-testid="save" disabled={busy} onClick={save}>{t.bk_save}</button>}

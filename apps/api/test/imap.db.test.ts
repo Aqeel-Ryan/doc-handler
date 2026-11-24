@@ -314,7 +314,7 @@ describe('when the server or the password stops working', () => {
   });
 });
 
-describe('sending (Sandbox)', () => {
+describe('sending', () => {
   it('needs its own step: "Allow MARSA to send from this mailbox" tests the SMTP sign-in and sends nothing', async () => {
     expect((await prepare()).body.message).toMatch(/Allow MARSA to send/);
     const r = await D.post(`/mailboxes/${mailboxId}/allow-send`);
@@ -324,18 +324,17 @@ describe('sending (Sandbox)', () => {
     expect((await O.post(`/mailboxes/${mailboxId}/allow-send`)).status).toBe(403); // the owner of the mailbox only
   });
 
-  it('Send now: goes to the Owner with [SANDBOX], From is the mailbox, our own Message-ID; one copy saved in Sent; recorded', async () => {
+  it('Send now: goes to the recipient, From is the mailbox, our own Message-ID; one copy saved in Sent; recorded', async () => {
     const sentBefore = imap.folder('Sent').mails.length;
     const p = await prepare();
-    expect(p.body).toMatchObject({ sandbox: true, delivered_to: [owner.email], delivered_subject: '[SANDBOX] Carton count', from: doc.email });
+    expect(p.body).toMatchObject({ delivered_to: [customer], delivered_subject: 'Carton count', from: doc.email });
     const s = await D.post(`/messages/${p.body.id}/send`, { content_hash: p.body.content_hash, acknowledge_new_recipients: true });
-    expect(s.body).toMatchObject({ status: 'sent', sandbox: true, delivered_to: [owner.email], sent_copy: 'saved' });
+    expect(s.body).toMatchObject({ status: 'sent', delivered_to: [customer], sent_copy: 'saved' });
     expect(smtp.sent).toHaveLength(1);
     const m = smtp.sent[0]!;
-    expect(m).toMatchObject({ from: doc.email, to: [owner.email] });
+    expect(m).toMatchObject({ from: doc.email, to: [customer] });
     expect(m.raw).toMatch(new RegExp(`^From: ${doc.email}$`, 'm'));
-    expect(m.raw).toMatch(/^Subject: \[SANDBOX\] Carton count$/m);
-    expect(m.raw).not.toContain(customer);
+    expect(m.raw).toMatch(/^Subject: Carton count$/m);
     const messageId = m.raw.match(/^Message-ID: (<.+>)$/m)![1]!;
     expect(messageId).toMatch(new RegExp(`@${domain.replace(/\./g, '\\.')}>$`));
     const sent = imap.folder('Sent').mails;
@@ -344,8 +343,8 @@ describe('sending (Sandbox)', () => {
     expect(sent.at(-1)!.raw.toString()).toContain(messageId);
     const row = await withTenant(db, T, async (tx) => (await tx.query(`SELECT * FROM outbound_message WHERE id = $1`, [p.body.id])).rows[0]);
     expect(row).toMatchObject({ status: 'sent', rfc_message_id: messageId, sent_copy: 'saved', in_reply_to: null });
-    expect((await audits('message.sent')).at(-1).data).toMatchObject({ provider: 'imap', sandbox: true, message_id: messageId, sent_copy: 'saved' });
-    expect((await D.get(`/shipments/${shipmentId}/messages`)).body[0]).toMatchObject({ subject: 'Carton count', sandbox: true });
+    expect((await audits('message.sent')).at(-1).data).toMatchObject({ provider: 'imap', message_id: messageId, sent_copy: 'saved' });
+    expect((await D.get(`/shipments/${shipmentId}/messages`)).body[0]).toMatchObject({ subject: 'Carton count' });
   });
 
   it('a double click or a retry sends once', async () => {
@@ -379,7 +378,7 @@ describe('sending (Sandbox)', () => {
 
   it('a reply to it marks the chase replied and files its attachment; the follow-up answers the conversation', async () => {
     const first = await withTenant(db, T, async (tx) => (await tx.query(`SELECT * FROM outbound_message WHERE status = 'sent' ORDER BY sent_at LIMIT 1`)).rows[0]);
-    imap.add(mail({ id: 'answer-1', subject: 'Re: [SANDBOX] Carton count', attachments: 1, inReplyTo: first.rfc_message_id, from: customer }));
+    imap.add(mail({ id: 'answer-1', subject: 'Re: Carton count', attachments: 1, inReplyTo: first.rfc_message_id, from: customer }));
     const r = await sync(new Date(Date.now() + 6 * 86_400_000), replyDetector(deps));
     expect(r).toMatchObject({ processed: 1, attachmentsAdded: 1 });
     const after = await withTenant(db, T, async (tx) => (await tx.query(`SELECT replied_at FROM outbound_message WHERE id = $1`, [first.id])).rows[0]);
@@ -401,7 +400,7 @@ describe('sending (Sandbox)', () => {
     await D.post(`/mailboxes/${mailboxId}/sent-copy`, { save_sent_copy: true });
   });
 
-  it('Sandbox to your own inbox: the copy that arrives is not a reply; your answer to it from the same address is', async () => {
+  it('Sending to your own inbox: the copy that arrives is not a reply; your answer to it from the same address is', async () => {
     const p = await prepare({ subject: 'Self reply check' });
     await D.post(`/messages/${p.body.id}/send`, { content_hash: p.body.content_hash, acknowledge_new_recipients: true });
     const sent = await withTenant(db, T, async (tx) => (await tx.query(`SELECT rfc_message_id FROM outbound_message WHERE id = $1`, [p.body.id])).rows[0].rfc_message_id as string);
@@ -410,7 +409,7 @@ describe('sending (Sandbox)', () => {
     await sync(new Date(Date.now() + 7 * 86_400_000), replyDetector(deps));
     const replied = () => withTenant(db, T, async (tx) => (await tx.query(`SELECT replied_at FROM outbound_message WHERE id = $1`, [p.body.id])).rows[0].replied_at);
     expect(await replied()).toBeNull();
-    imap.add(mail({ id: 'self-answer', subject: `Re: [SANDBOX] Self reply check ${ref}`, inReplyTo: sent, from: doc.email }));
+    imap.add(mail({ id: 'self-answer', subject: `Re: Self reply check ${ref}`, inReplyTo: sent, from: doc.email }));
     await sync(new Date(Date.now() + 7 * 86_400_000), replyDetector(deps));
     expect(await replied()).not.toBeNull();
   });

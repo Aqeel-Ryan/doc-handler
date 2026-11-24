@@ -17,9 +17,15 @@ import { LateAmendmentPanel } from '@/components/features/jobs/LateAmendmentPane
 import type { ReceivedReply } from '@/components/features/jobs/ReceivedQuotes';
 import { EnquiryMail } from '@/components/features/jobs/EnquiryMail';
 import { SalesPanel } from '@/components/features/jobs/SalesPanel';
+import { StepSection } from '@/components/features/jobs/StepSection';
+import { salesProgress } from '@/lib/sales-progress';
+import { documentationNow, transportNow } from '@/lib/dept-progress';
 import { Card, Details, StatusPill } from '@/components/ui';
 import { T, TD } from '@/components/T';
+import { uiText } from '@/lib/tr';
 
+/** How a job that is not open any more is named in the header. */
+const JOB_END: Record<string, string> = { won: uiText('Won'), lost: uiText('Lost: the customer declined'), cancelled: uiText('Cancelled'), done: uiText('Done') };
 const place = (country: string | null, port: string | null) => [port, country].filter(Boolean).join(', ') || '—';
 
 export default async function JobPage({ params }: { params: Promise<{ id: string }> }) {
@@ -46,12 +52,18 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
   ]);
   const me = await getMe();
   const info = catalogue.find((c) => c.department === job.current_department)!;
+  // While Sales holds the job, the status says where the work really is (waiting on partners, choose a quote, waiting on the customer...), not just the name of the stage.
+  const progress = sales && job.current_department === 'sales' && job.status === 'open' ? salesProgress(sales) : null;
+  const docNow = job.current_department === 'documentation' && job.status === 'open' ? documentationNow(file, job.stage) : null;
+  const trNow = job.current_department === 'transport' && job.status === 'open' ? transportNow(transport, job.stage) : null;
+  const deptNow = docNow ?? trNow;
+  const inSales = job.current_department === 'sales';
   const dept = (d: string | null) => catalogue.find((c) => c.department === d)?.short ?? d ?? '';
   return (
     <>
       <div className="page-head">
         <h1>{job.reference}</h1>
-        <StatusPill tone={job.access === 'view' ? 'neutral' : 'need'}><TD>{dept(job.current_department)}</TD> · <TD>{job.stage_label}</TD></StatusPill>
+        <StatusPill tone={job.access === 'view' ? 'neutral' : progress ? progress.now.tone : deptNow ? deptNow.tone : job.status === 'open' ? 'need' : 'neutral'}><TD>{dept(job.current_department)}</TD> · {progress ? <TD vars={progress.now.label.v}>{progress.now.label.t}</TD> : deptNow ? <TD vars={deptNow.label.v}>{deptNow.label.t}</TD> : job.status === 'open' ? <TD>{job.stage_label}</TD> : <TD>{JOB_END[job.status] ?? job.status}</TD>}</StatusPill>
         {job.shipment_id && worksShipmentFiles(me) && <Link className="button" style={{ marginInlineStart: 'auto' }} href={`/shipments/${job.shipment_id}`}><T>Open the shipment file</T></Link>}
       </div>
       {job.details?.paused && job.status === 'open' && <PausedBanner jobId={job.id} paused={job.details.paused} canWork={job.access === 'work'} />}
@@ -60,11 +72,15 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
           <LateRequestsPanel requests={lateReqs} canWork={job.access === 'work'} />
           {late?.proposal && <LateAmendmentPanel jobId={job.id} d={late} />}
           {sales && <SalesPanel jobId={job.id} v={sales} replies={replies} />}
-          {declaration && (declaration.declaration || job.current_department === 'customs') && <DeclarationPanel jobId={job.id} v={declaration} />}
+          {declaration && (declaration.declaration || job.current_department === 'customs') && <DeclarationPanel jobId={job.id} v={declaration} canFile={!!me?.permissions.includes('declaration.file')} />}
           {accounts && (accounts.ledger.charges.length > 0 || job.current_department === 'accounts') && <AccountsPanel jobId={job.id} v={accounts} />}
           {transport && (transport.order || job.current_department === 'transport') && <TransportPanel jobId={job.id} v={transport} replies={haulReplies} />}
-          {file && <FilePanel jobId={job.id} f={file} />}
-          {customs && (customs.hs_code || customs.hs_flag || customs.can_set || customs.can_flag || ['customs', 'accounts'].includes(job.current_department)) && <CustomsPanel jobId={job.id} c={customs} d={d} />}
+          {file && (inSales
+            ? <StepSection id="step-file" title={<T>Documents and follow-up</T>} status="todo" tone="neutral" open={false} bare><FilePanel jobId={job.id} f={file} /></StepSection>
+            : <FilePanel jobId={job.id} f={file} />)}
+          {customs && (customs.hs_code || customs.hs_flag || customs.can_set || customs.can_flag || ['customs', 'accounts'].includes(job.current_department)) && (inSales
+            ? <StepSection id="step-hs" title={<T>HS code and duty</T>} status="todo" tone="neutral" open={false} bare><CustomsPanel jobId={job.id} c={customs} d={d} /></StepSection>
+            : <CustomsPanel jobId={job.id} c={customs} d={d} />)}
           <Card className="card-pad">
             <h2 className="card-title" style={{ marginBlockEnd: 12 }}>{job.customer_name ?? tr('Customer not read yet')}</h2>
             <dl className="job-facts">
@@ -93,7 +109,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
           <Card className="card-pad">
             <h2 className="card-title" style={{ marginBlockEnd: 4 }}>{info.label}</h2>
             <p className="secondary" style={{ margin: '0 0 14px' }}><TD>{info.stages.find((s) => s.key === job.stage)?.hint ?? ''}</TD></p>
-            <JobStepper info={info} stage={job.stage} />
+            <JobStepper info={info} stage={progress?.current === 'booking' || progress?.current === 'handover' ? 'booked' : job.stage} />
           </Card>
           <Card className="card-pad"><JobActions job={job} catalogue={catalogue} /></Card>
         </div>

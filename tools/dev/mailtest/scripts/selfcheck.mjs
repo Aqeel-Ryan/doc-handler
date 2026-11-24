@@ -212,9 +212,7 @@ const phases = {
     await page.getByRole('button', { name: /Allow MARSA to send from this mailbox/ }).click();
     await until(() => one(`select send_allowed from mailbox where id='${state.mailbox}'`) === 't', 'send allowed', 30);
     check('Allow sending runs the SMTP sign-in check and turns sending on', one(`select send_allowed from mailbox where id='${state.mailbox}'`) === 't');
-    check('… and sent nothing by itself', Number(one(`select count(*) from outbound_message where mailbox_id='${state.mailbox}'`)) === 0 && mailCount('owner@marsa.local', 'INBOX', 'subject [SANDBOX]') === 0);
-    const sb = one(`select sandbox_mode from company_setting limit 1`);
-    check('Sandbox is ON', sb === 't');
+    check('… and sent nothing by itself', Number(one(`select count(*) from outbound_message where mailbox_id='${state.mailbox}'`)) === 0);
     const t = spawnSync('pnpm', ['exec', 'tsx', 'scripts/dev-test-finding.ts', state.ref1], { cwd: REPO_ROOT, encoding: 'utf8' });
     note(`dev-test-finding: ${(t.stdout + t.stderr).trim().split('\n').pop()}`);
     state.finding = one(`select id from finding where shipment_id='${state[state.ref1]}' and rule_id='TEST.live_check'`);
@@ -227,39 +225,39 @@ const phases = {
     await page.getByRole('button', { name: 'Review before sending' }).click();
     await page.waitForSelector('text=Check before sending', { timeout: 30_000 });
     const review = await page.locator('main').innerText();
-    check('"Check before sending" shows the Sandbox redirect to owner@marsa.local with [SANDBOX]', /Sandbox/.test(review) && /owner@marsa\.local/.test(review) && /\[SANDBOX\]/.test(review));
+    check('"Check before sending" shows the real recipient, customer@client.test', /customer@client\.test/.test(review));
     await shot(page, '05-check-before-sending');
     const ack = page.getByLabel(/Yes, send to/);
     if (await ack.count()) await ack.check();
     await page.getByRole('button', { name: 'Send now' }).click();
-    await page.waitForSelector('text=Sent (Sandbox)', { timeout: 60_000 }).catch(() => {});
+    await page.waitForSelector('text=/Sent to/', { timeout: 60_000 }).catch(() => {});
     await shot(page, '06-sent');
     const done = await page.locator('main').innerText();
-    check('"Send now" reports a Sandbox send', /Sent \(Sandbox\)/.test(done), done.match(/Sent \(Sandbox\)[^\n]*/)?.[0] ?? done.slice(0, 120));
+    check('"Send now" reports where it went', /Sent to/.test(done), done.match(/Sent to[^\n]*/)?.[0] ?? done.slice(0, 120));
     await sleep(3000);
-    const ownerCount = mailCount('owner@marsa.local', 'INBOX', 'subject [SANDBOX]');
-    check('the message landed in owner@marsa.local with the [SANDBOX] prefix', ownerCount === 1, `${ownerCount} message(s)`);
+    const ownerCount = mailCount('customer@client.test', 'INBOX', `subject ${state.ref1}`);
+    check('the message landed in customer@client.test', ownerCount === 1, `${ownerCount} message(s)`);
     const sentCount = mailCount('sales.a@marsa.local', 'Sent');
     check('exactly one copy sits in sales.a Sent', sentCount === 1, `${sentCount} in Sent`);
-    const ob = rows(`select status, sandbox, delivered_to::text, delivered_subject, coalesce(sent_copy,''), rfc_message_id from outbound_message where finding_id='${state.finding}' order by prepared_at desc limit 1`)[0];
-    check('the record says sent, sandbox, delivered to the Owner', ob?.[0] === 'sent' && ob[1] === 't' && /owner@marsa\.local/.test(ob[2]), ob ? `${ob[0]} ${ob[2]} copy=${ob[4]}` : 'no row');
-    state.outboundMessageId = ob?.[5];
+    const ob = rows(`select status, delivered_to::text, delivered_subject, coalesce(sent_copy,''), rfc_message_id from outbound_message where finding_id='${state.finding}' order by prepared_at desc limit 1`)[0];
+    check('the record says sent, delivered to the customer', ob?.[0] === 'sent' && /customer@client\.test/.test(ob[1]), ob ? `${ob[0]} ${ob[1]} copy=${ob[3]}` : 'no row');
+    state.outboundMessageId = ob?.[4];
     check('the sent copy is marked read (as a real client does)', mailCount('sales.a@marsa.local', 'Sent', 'seen') === 1);
     save();
     await ctx.close();
   },
 
-  // 6. reply from webmail as the Owner
+  // 6. reply from webmail as the customer
   async reply() {
     const ctx = await browser.newContext({ viewport: { width: 1360, height: 900 } });
     const page = await ctx.newPage();
     await page.goto('http://127.0.0.1:8025/');
-    await page.fill('#rcmloginuser', 'owner@marsa.local');
-    await page.fill('#rcmloginpwd', passwordFor('owner@marsa.local'));
+    await page.fill('#rcmloginuser', 'customer@client.test');
+    await page.fill('#rcmloginpwd', passwordFor('customer@client.test'));
     await page.click('#rcmloginsubmit');
-    await page.waitForSelector('#messagelist', { timeout: 30_000 }).then(() => check('webmail: owner@marsa.local signs in at http://127.0.0.1:8025 (certificates checked)', true), () => check('webmail sign-in', false));
+    await page.waitForSelector('#messagelist', { timeout: 30_000 }).then(() => check('webmail: customer@client.test signs in at http://127.0.0.1:8025 (certificates checked)', true), () => check('webmail sign-in', false));
     await shot(page, '07-webmail-inbox');
-    const uid = dovecot('owner@marsa.local', 'search', '-u', 'owner@marsa.local', 'mailbox', 'INBOX', 'subject', '[SANDBOX]').stdout.trim().split(/\s+/).pop();
+    const uid = dovecot('customer@client.test', 'search', '-u', 'customer@client.test', 'mailbox', 'INBOX', 'subject', state.ref1).stdout.trim().split(/\s+/).pop();
     // doveadm search prints "<guid> <uid>"; the uid is the second field
     const imapUid = uid.match(/\d+$/)?.[0];
     await page.goto(`http://127.0.0.1:8025/?_task=mail&_mbox=INBOX&_uid=${imapUid}&_action=show`);

@@ -96,4 +96,4 @@ Operator console, **Model cost**: which company, which task and model. A company
 
 ## 7. Sending is stopped and nothing arrives
 
-Nothing is sent without a person's approval (ApprovalGate). A company in **sandbox mode** sends only to its Owner's address (PRE-DEPLOY-CHECKLIST item 3). A draft that is "sending" for long means the send claim was taken and the provider call failed: open the message, it shows the provider error, and a person decides to retry.
+Nothing is sent without a person's approval (ApprovalGate). A draft that is "sending" for long means the send claim was taken and the provider call failed: open the message, it shows the provider error, and a person decides to retry.

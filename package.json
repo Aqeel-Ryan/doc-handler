@@ -79,7 +79,10 @@
     "mailtest:send": "node tools/dev/mailtest/scripts/send.mjs",
     "mailtest:seed": "node tools/dev/mailtest/scripts/seed.mjs",
     "mailtest:recreate-mailbox": "node tools/dev/mailtest/scripts/recreate-mailbox.mjs",
-    "mailtest:check": "node tools/dev/mailtest/scripts/check-server.mjs"
+    "mailtest:check": "node tools/dev/mailtest/scripts/check-server.mjs",
+    "ui:sales-setup": "node tools/dev/sales-flow/setup.mjs",
+    "ui:sales-flow": "node tools/dev/sales-flow/sales-flow.mjs",
+    "ui:sweep": "node tools/dev/dept-sweep/sweep.mjs"
   },
   "devDependencies": {
     "@eslint/js": "9.17.0",

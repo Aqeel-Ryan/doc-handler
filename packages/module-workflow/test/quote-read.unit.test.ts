@@ -3,7 +3,7 @@ import { heuristicQuote, stripQuoted } from '../src/sales/quotes.ts';
 import { readCarrierReply } from '../src/sales/late-ops.ts';
 import { comparedPrice, neededComponents, priceCharges, readCharges, sectionTotals } from '../src/sales/quote-charges.ts';
 import { rankQuotes } from '../src/sales/quotes.ts';
-import { readReply } from '../src/sales/customer.ts';
+import { customerQuoteMessage, readReply } from '../src/sales/customer.ts';
 import { classifyByRules } from '../src/sales/inbound.ts';
 import { parseAmount, parseLooseDate } from '../src/sales/text.ts';
 import { readFileSync } from 'node:fs';
@@ -376,5 +376,48 @@ describe('schemas sent to the model stay inside what the API accepts', () => {
     expect(unions(ENQUIRY_SCHEMA)).toBeLessThanOrEqual(16);
     expect(unions(QUOTE_SCHEMA)).toBeLessThanOrEqual(16);
     expect(unions(ENQUIRY_SCHEMA)).toBeGreaterThan(10); // the counter really counts
+  });
+});
+
+describe('a quotation laid out as a table (a PDF or a Word file), with no colons', () => {
+  const table = [
+    'Quotation   GB-2611-0482', 'Date   24 November 2026', 'Route   Ningbo (CNNGB) to Hamad Port (QAHMD)', 'Service   Via Jebel Ali transhipment, weekly', 'Carrier   MSC',
+    "Equipment   40' High Cube", 'Transit time   24 days', 'ETD Ningbo   14 December 2026', "Ocean freight   USD 1,850 per 40'HC", 'Validity   Valid until 31 December 2026',
+  ].join('\n');
+  it('reads the price, the carrier, the transit time, the ETD and the validity', () => {
+    const q = heuristicQuote({ subject: 'Re: [JOB-2026-0013] Rate request', body: 'Please find our quotation attached.', attachments: `[q.pdf]\n${table}` }, new Date('2026-11-24'), { purpose: 'freight', container_type: '40HC', mode: 'FCL' });
+    expect(q).toMatchObject({ kind: 'quote', currency: 'USD', unit_amount: 1850, unit: 'per_container', carrier: 'MSC', transit_days: 24, etd: '2026-12-14', valid_until: '2026-12-31' });
+  });
+  it('does not take a sentence that starts with the word carrier for a carrier', () => {
+    const q = heuristicQuote({ subject: 'Rate', body: "Ocean freight USD 1,850 per 40'HC\nCarrier will confirm the vessel after booking." }, new Date('2026-11-24'), { purpose: 'freight', container_type: '40HC', mode: 'FCL' });
+    expect(q && q.kind === 'quote' ? q.carrier : 'not a quote').toBeNull();
+  });
+});
+
+describe('the container size flag', () => {
+  const flags = (text: string) => enquiryFlags(text, new PortIndex([]));
+  const sizeFlag = (text: string) => flags(text).some((f) => /More than one container size/.test(f));
+  it('does not fire when one container is written twice, with and without its type', () => {
+    expect(sizeFlag("Subject: Rate request: 2 x 40'HC porcelain tiles\nEquipment: 2 x 40' High Cube")).toBe(false);
+    expect(sizeFlag("We need 2 x 40' for tiles. Equipment: 2 x 40HC")).toBe(false);
+  });
+  it('still fires for two different sizes, or two different types of one size', () => {
+    expect(sizeFlag('1 x 20GP and 1 x 40HC please')).toBe(true);
+    expect(sizeFlag('2 x 40HC and 2 x 40GP')).toBe(true);
+    expect(sizeFlag("2 x 40' high cube and 1 x 40' standard")).toBe(true);
+  });
+});
+
+describe('the quotation email says how long the journey is and when it sails, when the partner said so', () => {
+  const job = { reference: 'JOB-2026-0014', origin_country: 'CN', origin_port: 'Ningbo', destination_country: 'QA', destination_port: 'Hamad', mode: 'FCL', container_type: '40HC', container_count: 2, commodity: 'Tiles', incoterm: 'FOB' } as never;
+  it('adds the transit time and the sailing date after the price', () => {
+    const m = customerQuoteMessage(job, { currency: 'USD', sell_amount: 4897.85, valid_until: '2026-11-30', transit_days: 24, etd: '2026-12-14' }, 'Demo Forwarder', 'Khalid');
+    const lines = m.body.split('\n');
+    const at = lines.findIndex((l) => l.startsWith('Total freight charge'));
+    expect(lines.slice(at, at + 4)).toEqual(['Total freight charge: USD 4,897.85', 'Transit time: about 24 days', "Estimated sailing: 14 Dec 2026, subject to the carrier's schedule", 'This quotation is valid until 30 Nov 2026.']);
+  });
+  it('leaves both lines out when the partner gave neither', () => {
+    const m = customerQuoteMessage(job, { currency: 'USD', sell_amount: 100, valid_until: null }, 'Demo Forwarder', null);
+    expect(m.body).not.toMatch(/Transit time|Estimated sailing/);
   });
 });

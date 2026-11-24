@@ -96,3 +96,17 @@ export function relHours(iso: string | Date | null, now = Date.now()): { text: s
 export function qar(n: number | null | undefined): string {
   return n == null ? '—' : `QAR ${Number(n).toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
 }
+
+/**
+ * A time typed into a "datetime-local" box (2026-11-20T10:00) is a wall-clock time with no zone. People type it in the zone the screens show (Qatar by default), not in whatever zone this
+ * browser happens to be in, so it is converted to the instant it means in THAT zone (an offset worked out for that day, so a zone with summer time is right too).
+ */
+export function localToIso(local: string, tz = 'Asia/Qatar'): string {
+  const [d = '', t = '00:00'] = local.split('T');
+  const [y = 1970, m = 1, day = 1] = d.split('-').map(Number);
+  const [hh = 0, mm = 0] = t.split(':').map(Number);
+  const guess = Date.UTC(y, m - 1, day, hh, mm);
+  const z = zoned(new Date(guess), tz);
+  const shown = Date.UTC(z.y, z.m - 1, z.d, Number(z.hh), Number(z.mm));
+  return new Date(guess - (shown - guess)).toISOString();
+}

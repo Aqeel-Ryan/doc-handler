@@ -3,7 +3,6 @@ import { PurgePanel, type PurgePreview } from '@/components/features/settings/Pu
 import { ToleranceRow, type ToleranceRule } from '@/components/features/settings/ToleranceRow';
 import { ButtonLink, Card, EmptyState } from '@/components/ui';
 import { MailboxAdmin, type MailboxRow } from '@/components/features/settings/MailboxAdmin';
-import { SandboxControl } from '@/components/features/settings/SandboxControl';
 import { FeatureSwitches } from '@/components/features/settings/FeatureSwitches';
 import { T } from '@/components/T';
 
@@ -45,12 +44,6 @@ export default async function SettingsPage() {
             <h2 className="card-title"><T>Departments</T></h2>
             <p className="secondary"><T>Choose which kinds of work share a department in your company, for example whether Documentation, Operations and Customs are one team or three.</T></p>
             <ButtonLink href="/settings/departments"><T>Set up departments</T></ButtonLink>
-          </Card>
-        )}
-        {me?.permissions.includes('team.manage') && (
-          <Card className="card-pad">
-            <h2 className="card-title" style={{ marginBlockEnd: 12 }}><T>Sending: Sandbox or Live</T></h2>
-            <SandboxControl sandbox={me.sandbox} />
           </Card>
         )}
         {switches && (

@@ -30,7 +30,7 @@ apps/
   web/          Next.js: Today · Review · All shipments · shipment file · Guided first shipment · Team · Account
 packages/
   access/               roles, can(), Argon2id sign-in, sessions, invites, service logins, participants
-  mail/                 .eml/.msg parsing, mail→shipment linking, Gmail (read-only + Send), Sandbox-safe sending helpers
+  mail/                 .eml/.msg parsing, mail→shipment linking, Gmail (read-only + Send), sending helpers
   kernel/               domain model, field catalogue, normalisation profiles, rule schema,
                         ports, reference data, audit, entitlements, outbound policy gate
   db/                   SQL migrations (RLS, grants, append-only audit), withTenant()

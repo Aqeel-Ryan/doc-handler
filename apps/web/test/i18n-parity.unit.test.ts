@@ -50,7 +50,10 @@ describe('the text in the components (<T> and tr): every string has Arabic', () 
 
 describe('translate()', () => {
   it('English is the text with its spaces tidied; Arabic is the entry; a missing entry shows the English', () => {
-    expect(translate('  Take   it ', 'en')).toBe('Take it');
+    expect(translate('Take   it', 'en')).toBe('Take it');
+    // One space at an end survives: it is how a fragment (" · due {date}") is glued to the text before it.
+    expect(translate('  Take   it ', 'en')).toBe(' Take it ');
+    expect(translate(' Close', 'ar')).toBe(' ' + AR['Close']);
     expect(translate('Close', 'ar')).toBe(AR['Close']);
     expect(translate('A sentence nobody translated yet', 'ar')).toBe('A sentence nobody translated yet');
     expect(norm('a\n   b')).toBe('a b');

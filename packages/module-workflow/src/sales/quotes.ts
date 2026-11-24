@@ -140,7 +140,10 @@ export function heuristicQuote(mail: { subject: string; body: string; attachment
   const transit = /(?:transit(?:\s*time)?|t\/t|tt)[^\d\n]{0,15}(\d{1,3})\s*(?:(?:-|–|to)\s*(\d{1,3})\s*)?days?/i.exec(text) ?? /(\d{1,3})\s*(?:(?:-|–|to)\s*(\d{1,3})\s*)?days?\s*transit/i.exec(text);
   const D = String.raw`((?:end|eom)(?: of)?\s+[A-Za-z]{3,9}(?:,?\s+\d{4})?|\d{1,2}[\s/.-]+[A-Za-z]{3,9}\.?[\s/.,-]+(?:\d{4}|\d{2}(?![:\d]))|\d{4}-\d{2}-\d{2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9}(?:,?\s+\d{4})?|[A-Za-z]{3,9}\.?\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{4})?)`;
   const dt = (re: RegExp) => { const m = re.exec(text); return m ? parseLooseDate(m[1]!, today) : null; };
-  const carrier = /\bcarrier\s*[:-]\s*([A-Za-z0-9 &./-]{2,40})/i.exec(text) ?? /(?:line|vessel|service)\s*[:-]\s*([A-Za-z0-9 &./-]{2,40})/i.exec(text); // "Carrier:" says it outright; the others are a fallback
+  // "Carrier: ONE" says it outright; the others are a fallback. A quotation as a PDF or Word table has no colon: a label at the start of a line, then the value (starting with a capital or a
+  // digit, so "Carrier will confirm" is not read as a carrier). The text has its runs of spaces already collapsed, so a space is all that is left between label and value.
+  const carrier = /\bcarrier\s*[:-]\s*([A-Za-z0-9 &./-]{2,40})/i.exec(text) ?? /(?:line|vessel|service)\s*[:-]\s*([A-Za-z0-9 &./-]{2,40})/i.exec(text)
+    ?? /^[ \t]*(?:[Cc]arrier|CARRIER|[Ss]hipping [Ll]ine|[Oo]cean [Cc]arrier)[ \t]+([A-Z0-9][A-Za-z0-9 &./-]{1,39})/m.exec(text); // no i flag: the value must really start with a capital or a digit
   return {
     kind: 'quote', currency: found.currency, unit_amount: found.amount, unit: found.unit, ...(found.said ? { unit_said: found.said } : {}),
     transit_days: transit ? Math.max(+transit[1]!, +(transit[2] ?? 0)) : null,

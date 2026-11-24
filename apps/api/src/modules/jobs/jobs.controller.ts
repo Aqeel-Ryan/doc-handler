@@ -1,9 +1,9 @@
-import { Body, Controller, Get, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query, Req } from '@nestjs/common';
+import { Body, ConflictException, Controller, Get, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query, Req } from '@nestjs/common';
 import { z } from 'zod';
 import { DEPARTMENT_INFO, DEPARTMENTS, type Department } from '@marsa/access';
 import { withoutViewer, withTenant } from '@marsa/db';
-import type { Deps } from '@marsa/module-consistency';
-import { cancelJob, createJob, getJob, handOff, resumeJob, listJobs, queueCounts, setStage, STAGES, updateJobDetails, type JobInput } from '@marsa/module-workflow';
+import { queries, type Deps } from '@marsa/module-consistency';
+import { addEvent, cancelJob, createJob, gapsBeforeMoving, getJob, handOff, resumeJob, listJobs, queueCounts, setStage, STAGES, updateJobDetails, type JobInput } from '@marsa/module-workflow';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { workflowActor } from '../../common/workflow-actor.ts';
 import { messagesOnly, parse, workflowHttpError } from '../../common/http.ts';
@@ -35,7 +35,7 @@ const JobFields = {
 };
 const NewJob = z.object(JobFields).strict();
 const JobPatch = z.object(JobFields).strict();
-const StageBody = z.object({ stage: z.string().max(40), note: z.string().trim().max(500).optional() }).strict();
+const StageBody = z.object({ stage: z.string().max(40), note: z.string().trim().max(500).optional(), /** "Move on anyway": the person has seen what is still open and says they know. */ acknowledge: z.boolean().optional() }).strict();
 const HandBody = z.object({ to: z.enum(DEPARTMENTS), note: z.string().trim().max(1000).optional() }).strict();
 
 /**
@@ -147,8 +147,22 @@ export class JobsController {
     const actor = workflowActor(req);
     const b = parse(StageBody, body, messagesOnly);
     try {
-      return await withTenant(this.deps.db, req.tenantId, (tx) => setStage(tx, actor, id, b.stage, b.note));
+      // What is still open for the step being left (documents missing, no tariff code, no truck booked...). Said once, plainly; "Move on anyway" repeats the request with acknowledge.
+      const job = await withTenant(this.deps.db, req.tenantId, (tx) => getJob(tx, actor, id));
+      let gaps: string[] = [];
+      if (job) {
+        const signals = job.shipment_id ? await withoutViewer(() => queries.fileSignals(this.deps.db, req.tenantId, job.shipment_id!, this.deps.rules)) : null;
+        gaps = await withTenant(this.deps.db, req.tenantId, (tx) => gapsBeforeMoving(tx, job, b.stage, signals, this.deps.now()));
+        if (gaps.length && !b.acknowledge) throw new ConflictException({ message: 'Some of this step is still open.', code: 'incomplete', gaps });
+      }
+      return await withTenant(this.deps.db, req.tenantId, async (tx) => {
+        const r = await setStage(tx, actor, id, b.stage, b.note);
+        const stillOpen = gaps.join(' ');
+        if (gaps.length) await addEvent(tx, id, { department: job!.current_department, kind: 'stage.moved_anyway', actor: actor.label, summary: `Moved on with this still open: ${stillOpen}` });
+        return r;
+      });
     } catch (e) {
+      if (e instanceof ConflictException) throw e;
       workflowHttpError(e);
     }
   }

@@ -13,7 +13,7 @@ const list = (s: string) => s.split(/[,;\s]+/).map((x) => x.trim()).filter(Boole
 
 /**
  * Reply to a mail from the Inbox, starting from the draft Aqeel wrote. "Draft" saves your edits, "Send" saves them and then sends through the same approved route as the job
- * page (your own mailbox, Sandbox rules, the hash of exactly what you read). Nothing is sent without this click.
+ * page (your own mailbox, the hash of exactly what you read). Nothing is sent without this click.
  */
 export function ReplyComposer({ draft, original, who, canSend, onClose }: { draft: DraftIn; original: Original; who: string; canSend: boolean; onClose: string }) {
   const tr = useTr();
@@ -43,8 +43,7 @@ export function ReplyComposer({ draft, original, who, canSend, onClose }: { draf
       const hash = ((await fresh.json()) as { content_hash: string }).content_hash;
       const r = await apiFetch(`/job-messages/${draft.id}/send`, json('POST', { content_hash: hash }));
       if (!r.ok) { setMsg({ ok: false, text: await errorText(r) }); return; }
-      const out = (await r.json().catch(() => ({}))) as { sandbox?: boolean; delivered_to?: string[] };
-      setMsg({ ok: true, text: out.sandbox ? tr('Sent to {v0}: Sandbox is on, so it did not go to the customer.', { v0: (out.delivered_to ?? []).join(', ') }) : tr('Sent.') });
+      setMsg({ ok: true, text: tr('Sent.') });
       router.refresh();
     } finally { setBusy(null); }
   }

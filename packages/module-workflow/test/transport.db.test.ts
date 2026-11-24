@@ -106,6 +106,8 @@ describe('a released job reaches Transport', () => {
     expect(reqs.map((m) => [m.partner_name, m.status]).sort()).toEqual([['Al Safa Trucking', 'draft'], ['Gulf Haulage', 'draft']]);
     expect(reqs[0]!.body).toMatch(/Collect from: Hamad[\s\S]*Deliver to: Plot 5, Industrial Area, Doha[\s\S]*Equipment: 1 × 40HC/);
     expect((await tx((t) => getOrder(t, jobId)))!.status).toBe('haulier_requested');
+    // The customer is not asked for an address we now hold: no delivery request is left waiting as a draft.
+    expect((await msgs('delivery_request')).filter((m) => m.status === 'draft')).toEqual([]);
     expect(await tx((t) => transportTick(t, jobId, day(9)))).toEqual([]);
   });
 
@@ -132,6 +134,8 @@ describe('a released job reaches Transport', () => {
     await bookHaulierAs();
     const [b] = await msgs('truck_booking');
     expect(b).toMatchObject({ status: 'draft', partner_name: 'Al Safa Trucking', to_addrs: ['dispatch@alsafa.example'] });
+    // The truck requests still waiting as drafts to the other hauliers are withdrawn: nothing can go out to them any more.
+    expect((await msgs('truck_request')).filter((m) => m.status === 'draft')).toEqual([]);
     expect(b!.body).toMatch(/book this delivery at QAR 900 all-in[\s\S]*Contact on site: Khalid, \+97455512345/);
     expect(await tx((t) => listCharges(t, jobId)).then((c) => c.filter((x) => x.kind === 'transport'))).toEqual([]); // nothing committed by a draft
     await markSent(b!.id, day(10));

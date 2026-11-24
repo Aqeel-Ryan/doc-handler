@@ -463,9 +463,15 @@ export function enquiryFlags(text: string, ports: PortIndex): string[] {
   if (reefer) out.push(`Temperature-controlled cargo is mentioned (“${reefer[0].trim()}”): a reefer container and its set temperature must be in the rate requests.`);
   const oog = /\b(?:out of gauge|oog|over-?siz(?:e|ed)|over-?dimension(?:al|ed)?|flat ?rack|open ?top|break ?bulk|heavy lift|project cargo)\b/i.exec(t);
   if (oog) out.push(`Out-of-gauge or special equipment is mentioned (“${oog[0]}”): standard container rates will not apply.`);
-  // More than one container size: a job holds one.
-  const sizes = [...t.matchAll(/(\d{1,3})\s*[x×*]\s*(20|40|45)\s*['’]?\s*(GP|DC|HC|HQ|FT|RF|OT)?\b/gi)].map((m) => `${m[1]} x ${m[2]}${(m[3] ?? 'GP').toUpperCase().replace('HQ', 'HC')}`);
-  if (new Set(sizes.map((x) => x.split(' x ')[1])).size > 1) out.push(`More than one container size is asked for (${[...new Set(sizes)].join(', ')}): this job holds the first only. Open a second job or ask for rates for each.`);
+  // More than one container size: a job holds one. The same container is often written twice ("2 x 40'HC" in the subject, "2 x 40' High Cube" in the text): a mention with no type
+  // ("40'") fits any type of the same size, and "High Cube" is HC, so only a different size (20 and 40) or two different types of one size (40HC and 40GP) are flagged.
+  const SIZE_TYPE = String.raw`(?:\s*(GP|DC|HC|HQ|FT|RF|OT)\b|\s+(high[\s-]*cube|standard|general[\s-]*purpose|dry)\b)?`;
+  const sized = [...t.matchAll(new RegExp(String.raw`(\d{1,3})\s*[x×*]\s*(20|40|45)\s*['’]?${SIZE_TYPE}`, 'gi'))].map((m) => ({
+    qty: m[1]!, size: m[2]!, type: m[3] ? m[3].toUpperCase().replace('HQ', 'HC') : m[4] ? (/high/i.test(m[4]) ? 'HC' : 'GP') : null,
+  }));
+  const typesOf = (size: string) => new Set(sized.filter((x) => x.size === size && x.type).map((x) => x.type));
+  const conflict = new Set(sized.map((x) => x.size)).size > 1 || [...new Set(sized.map((x) => x.size))].some((sz) => typesOf(sz).size > 1);
+  if (conflict) out.push(`More than one container size is asked for (${[...new Set(sized.map((x) => `${x.qty} x ${x.size}${x.type ?? ''}`))].join(', ')}): this job holds the first only. Open a second job or ask for rates for each.`);
   // More than one route: a second shipment in the same mail.
   const names = ports.names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+'));
   if (names.length) {

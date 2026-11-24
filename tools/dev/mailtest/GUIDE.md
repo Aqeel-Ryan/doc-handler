@@ -27,7 +27,7 @@ Mailboxes on the test server (passwords: run `pnpm mailtest:credentials` in your
 | Mailbox | Use it as |
 |---|---|
 | `sales.a@marsa.local` | **the mailbox MARSA connects to** (Sales A's) |
-| `owner@marsa.local` | the Owner. MARSA's Sandbox sends land here |
+| `owner@marsa.local` | the Owner. the Owner; also a mailbox for you to read mail in |
 | `sales.b@marsa.local` | Sales B |
 | `customer@client.test`, `shipper@shipper.test`, `agent@forwarder.test` | the outside parties. Send and reply as them in the webmail |
 
@@ -72,12 +72,12 @@ The MARSA sign-ins for Owner, Sales A and Sales B are the ones in `.local-creden
    - Sign in as **Sales B**: `MARSA-TEST-1` is there, `MARSA-TEST-2` is not.
    - As Sales A: *Account → Unmatched mail*: "Quick question about next month" is listed. Choose a shipment and **Link** it.
    - In the webmail, `sales.a@marsa.local`'s messages are all still **unread**: MARSA never marks anything read.
-10. **Send a message (Sandbox):**
+10. **Send a message:**
     - Account → Your email → **Allow MARSA to send from this mailbox**. (Nothing is sent.)
     - A shipment needs a problem to write about. Make a clearly labelled test one: `pnpm exec tsx tools/scripts/dev-test-finding.ts MARSA-TEST-1` (an existing development helper; it adds "Test only: live mailbox check").
-    - Open `MARSA-TEST-1`, find that problem, press **Read and send**. Type `customer@client.test` in *To* if it is empty. **Review before sending** → **Check before sending** shows the Sandbox note → **Send now**.
-    - *Should happen:* "Sent (Sandbox)". In the webmail, `owner@marsa.local` has the message with `[SANDBOX]` in the subject. `sales.a@marsa.local` has one copy in **Sent**. The customer got nothing.
-11. **Reply as someone else:** in the webmail sign in as `owner@marsa.local`, open the `[SANDBOX]` message, press **Reply**, write something, **Send**. After the next check, the chase on `MARSA-TEST-1` is marked as replied.
+    - Open `MARSA-TEST-1`, find that problem, press **Read and send**. Type `customer@client.test` in *To* if it is empty. **Review before sending** → **Check before sending** shows the recipients → **Send now**.
+    - *Should happen:* "Sent to customer@client.test". In the webmail, `customer@client.test` has the message and `sales.a@marsa.local` has one copy in **Sent**.
+11. **Reply as someone else:** in the webmail sign in as `owner@marsa.local`, open the message (as `customer@client.test` instead), press **Reply**, write something, **Send**. After the next check, the chase on `MARSA-TEST-1` is marked as replied.
 12. **More things to try**
     - Act as an outside party: in the webmail, as `customer@client.test`, write to `sales.a@marsa.local` with `MARSA-TEST-1` in the subject and an attachment. Or from the terminal: `pnpm mailtest:send --from customer --to sales.a --subject "Update MARSA-TEST-1" --body "hello" --attach some.pdf` (add `--cc sales.b`, `--in-reply-to "<message id>"` as needed).
     - Wrong password after connecting: `docker exec marsa-mailtest-server setup email update sales.a@marsa.local somethingelse`. At the next check Account shows **Reconnect needed**. Set the real password back the same way, then press **Try again**.

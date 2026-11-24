@@ -16,6 +16,8 @@ export interface Overview {
   commonTasks: Array<Rank & { code: string | null; params: Record<string, string> | null }>; activity: Array<{ at: string; summary: string; href: string }>; weeks: number[];
 }
 interface Rank { label: string; n: number }
+/** Labels that come from the data (the questions customers are asked, tasks) and that the table knows in Arabic; any other label is shown as it is. */
+export const KNOWN_LABELS = [uiText('FCL or LCL')];
 
 const MODE: Record<string, string> = { FCL: uiText('Sea FCL'), LCL: uiText('Sea LCL'), AIR: uiText('Air'), FTL: uiText('Road FTL'), LTL: uiText('Road LTL') };
 const DEPT: Record<string, string> = { sales: uiText('Sales'), documentation: uiText('Documentation'), operations: uiText('Operations'), customs: uiText('Customs'), transport: uiText('Transport'), accounts: uiText('Accounts') };
@@ -38,7 +40,7 @@ function Ranking({ title, note, rows, name, flag }: { title: string; note: strin
   return (
     <section className="in-card"><h2><TD>{title}</TD></h2><p className="muted small"><TD>{note}</TD></p>
       {rows.length === 0 ? <p className="muted"><T>No data yet</T></p> : (
-        <ol className="in-rank">{rows.map((r) => <li key={r.label}><span dir="auto">{flag && <i aria-hidden>{flagOf(r.label)}</i>}{name ? name(r.label) : r.label}</span><span className="in-bar-h" aria-hidden><i style={{ inlineSize: `${(r.n / max) * 100}%` }} /></span><b>{r.n}</b></li>)}</ol>
+        <ol className="in-rank">{rows.map((r) => <li key={r.label}><span dir="auto">{flag && <i aria-hidden>{flagOf(r.label)}</i>}{name ? name(r.label) : <TD>{r.label}</TD>}</span><span className="in-bar-h" aria-hidden><i style={{ inlineSize: `${(r.n / max) * 100}%` }} /></span><b>{r.n}</b></li>)}</ol>
       )}
     </section>
   );
@@ -92,7 +94,7 @@ export async function Dashboard({ o }: { o: Overview }) {
           <section className="in-card"><h2><T>Aqeel: drafts sent</T></h2><p className="muted small"><T>share of drafts sent, per week</T></p>
             <LineChart points={o.drafts.trend} unit="pct" label={tr('Aqeel: drafts sent')} /></section>
           <section className="in-card"><h2><T>Most common tasks</T></h2><p className="muted small"><T>open now</T></p>
-            {o.commonTasks.length === 0 ? <p className="muted"><T>No data yet</T></p> : (() => { const max = Math.max(1, ...o.commonTasks.map((r) => r.n)); return <ol className="in-rank">{o.commonTasks.map((r) => <li key={r.label}><span dir="auto">{r.code ? <TD vars={r.params ?? undefined}>{r.code}</TD> : r.label}</span><span className="in-bar-h" aria-hidden><i style={{ inlineSize: `${(r.n / max) * 100}%` }} /></span><b>{r.n}</b></li>)}</ol>; })()}</section>
+            {o.commonTasks.length === 0 ? <p className="muted"><T>No data yet</T></p> : (() => { const max = Math.max(1, ...o.commonTasks.map((r) => r.n)); return <ol className="in-rank">{o.commonTasks.map((r) => <li key={r.label}><span dir="auto">{r.code ? <TD vars={r.params ?? undefined}>{r.code}</TD> : <TD>{r.label}</TD>}</span><span className="in-bar-h" aria-hidden><i style={{ inlineSize: `${(r.n / max) * 100}%` }} /></span><b>{r.n}</b></li>)}</ol>; })()}</section>
           <section className="in-card"><h2><T>Activity</T></h2>
             {o.activity.length === 0 ? <p className="muted"><T>Nothing has happened yet.</T></p> : <ol className="in-feed">{o.activity.map((a, i) => <li key={i}><time>{stamp(a.at)}</time><Link href={a.href} dir="auto">{a.summary}</Link></li>)}</ol>}</section>
         </aside>

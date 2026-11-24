@@ -8,7 +8,8 @@ import type { CustomsViewData, DeclarationViewData, FileViewData } from '@/lib/t
 import { Card, StatusPill, type Tone } from '@/components/ui';
 import { TariffLine } from '@/components/features/shipment/TariffLine';
 import { MessageList } from '@/components/features/jobs/SalesPanel';
-import { T, useTr } from '@/components/T';
+import { T, TD, useTr } from '@/components/T';
+import { formatHs } from '@/lib/words';
 
 const STATE: Record<string, [Tone, string]> = {
   missing: ['need', 'Missing'], received: ['wait', 'Received'], to_review: ['wait', 'To review'], problem: ['need', 'Problem'], complete: ['ok', 'In order'],
@@ -75,6 +76,12 @@ export function FilePanel({ jobId, f }: { jobId: string; f: FileViewData }) {
             <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 6 }}>
               {s.documents.map((d) => { const [tone, label] = STATE[d.state] ?? ['neutral' as Tone, d.state]; return <li key={d.label} className="actions" style={{ justifyContent: 'space-between' }}><span>{d.label}</span><StatusPill tone={tone}>{label}</StatusPill></li>; })}
             </ul>
+            {f.mismatches.length > 0 && (
+              <div className="notice" role="note" style={{ margin: '12px 0 0' }}>
+                <b><T>The documents do not match this job.</T></b> <T>Check that they are the right ones before the file is called in order:</T>
+                <ul style={{ margin: '6px 0 0', paddingInlineStart: 20 }}>{f.mismatches.map((m) => <li key={m.field}><b><TD>{m.label}</TD></b>: <T>the documents say</T> {m.documents}<T>, the job says</T> {m.job}</li>)}</ul>
+              </div>
+            )}
             {s.problems.length > 0 && (
               <>
                 <h3 style={{ margin: '16px 0 6px', fontSize: 16 }}><T>Problems the check found (</T>{s.problems.length})</h3>
@@ -119,7 +126,7 @@ export function CustomsPanel({ jobId, c, d }: { jobId: string; c: CustomsViewDat
       <h2 className="card-title" style={{ marginBlockEnd: 8 }}><T>HS code and duty</T></h2>
       {c.hs_flag && <p className="notice" role="note" style={{ margin: '0 0 12px' }}><b><T>Flagged by Operations:</T></b> {c.hs_flag}</p>}
       {c.hs_code ? (
-        <p style={{ margin: '0 0 8px' }}><span className="mono"><b>{c.hs_code}</b></span>{' '}
+        <p style={{ margin: '0 0 8px' }}><span className="mono"><b>{formatHs(c.hs_code)}</b></span>{' '}
           <StatusPill tone={c.hs_status === 'confirmed' ? 'ok' : 'wait'}>{c.hs_status === 'confirmed' ? tr('Confirmed by Customs') : tr('Provisional ({v0})', { v0: DEPT[c.hs_set_by ?? ''] ?? 'entered early' })}</StatusPill></p>
       ) : <p className="secondary" style={{ marginBlockStart: 0 }}><T>No HS code yet.</T>{c.commodity ? tr(' Cargo: {commodity}.', { commodity: c.commodity }) : ''}</p>}
       {l?.status === 'unavailable' && <p className="small muted">{l.message}</p>}
@@ -191,7 +198,7 @@ const DECL: Record<string, [Tone, string]> = {
  * The customs declaration worksheet. MARSA prepares it from the shipment file and the HS code and says what is missing; a person files it in
  * the customs system and records here what happened (declaration number, a customs query, duty paid, release). MARSA files nothing.
  */
-export function DeclarationPanel({ jobId, v }: { jobId: string; v: DeclarationViewData }) {
+export function DeclarationPanel({ jobId, v, canFile = true }: { jobId: string; v: DeclarationViewData; canFile?: boolean }) {
   const tr = useTr();
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
@@ -256,7 +263,10 @@ export function DeclarationPanel({ jobId, v }: { jobId: string; v: DeclarationVi
           {d.duty_amount != null && <p style={{ margin: '8px 0 0' }}><T>Duty paid:</T> <b>{d.duty_currency} {d.duty_amount.toLocaleString('en-US')}</b>{d.receipt_ref ? tr(' (receipt {receipt_ref})', { receipt_ref: d.receipt_ref }) : ''}</p>}
           {v.can_work && (
             <div className="form-stack" style={{ marginBlockStart: 14, borderBlockStart: '1px solid var(--hairline)', paddingBlockStart: 14 }}>
-              {(d.status === 'draft' || d.status === 'ready') && (
+              {(d.status === 'draft' || d.status === 'ready') && !canFile && (
+                <p className="notice" role="note" style={{ margin: 0 }}><T>Only a customs declarant can record that the declaration was filed. Ask one, or ask the Owner to tick “Can record declarations as filed” for you in Team.</T></p>
+              )}
+              {(d.status === 'draft' || d.status === 'ready') && canFile && (
                 <form className="form-stack" onSubmit={form((f) => call('filed', `/jobs/${jobId}/declaration/filed`, { declaration_no: String(f.get('no') ?? ''), acknowledge_missing: know }))}>
                   <label className="field"><span><T>You filed it. The declaration number the customs system gave you</T></span><input className="input" name="no" /></label>
                   {d.missing.length > 0 && <label className="check-row"><input type="checkbox" checked={know} onChange={(e) => setKnow(e.target.checked)} /><T>I know the worksheet is incomplete</T></label>}

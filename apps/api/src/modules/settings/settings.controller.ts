@@ -1,9 +1,9 @@
-import { BadRequestException, Body, ConflictException, Controller, Delete, Get, HttpCode, Inject, Param, ParseUUIDPipe, Post, Req } from '@nestjs/common';
+import { Body, ConflictException, Controller, Delete, Get, HttpCode, Inject, Param, ParseUUIDPipe, Post, Req } from '@nestjs/common';
 import { z } from 'zod';
 import { AI_SORTING_MODES, getPolicies, MAIL_BODY_STORAGE, setPolicies } from '@marsa/access';
 import { withoutViewer, withTenant } from '@marsa/db';
 import {
-  extractionV2Enabled, purgeAllDue, purgeCandidates, purgeShipment, setExtractionV2, setRetention, setSandbox, setTolerance, toleranceView, type Deps,
+  extractionV2Enabled, purgeAllDue, purgeCandidates, purgeShipment, setExtractionV2, setRetention, setTolerance, toleranceView, type Deps,
 } from '@marsa/module-consistency';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { mapErrors, parse } from '../../common/http.ts';
@@ -11,11 +11,9 @@ import { Need, requireCan } from '../../common/permission.guard.ts';
 import * as S from '../../schemas.ts';
 import { Platform } from '../../common/module.guard.ts';
 
-const LIVE_PHRASE = 'SEND TO CUSTOMERS';
 const Policies = z.object({ mail_body_storage: z.enum(MAIL_BODY_STORAGE).optional(), ai_sorting_mode: z.enum(AI_SORTING_MODES).optional(), shared_mailboxes_enabled: z.boolean().optional() }).strict();
-const Sandbox = z.object({ sandbox: z.boolean(), confirm: z.string().optional() }).strict();
 
-/** Rule tolerances, Sandbox/Live, retention, purge of archived shipments and the extraction v2 switch. */
+/** Rule tolerances, retention, purge of archived shipments and the extraction v2 switch. */
 @Platform()
 @Controller()
 export class SettingsController {
@@ -49,17 +47,6 @@ export class SettingsController {
     } catch (e) {
       mapErrors(e);
     }
-  }
-
-  /** Owner only. Live needs the phrase typed back; every switch is audited. Sandbox is the default and can be turned back on at any time. */
-  @Need('team.manage')
-  @Post('settings/sandbox')
-  @HttpCode(200)
-  async sandbox(@Req() req: AuthedRequest, @Body() body: unknown) {
-    const b = parse(Sandbox, body);
-    if (!b.sandbox && b.confirm !== LIVE_PHRASE) throw new BadRequestException(`Type ${LIVE_PHRASE} to switch to Live.`);
-    await withTenant(this.deps.db, req.tenantId, (tx) => setSandbox(tx, b.sandbox, req.actor));
-    return { sandbox: b.sandbox };
   }
 
   @Need('records.purge')

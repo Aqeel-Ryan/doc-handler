@@ -63,7 +63,7 @@ describe('document validation and follow-up belong to Operations and Customs', (
 
 describe('the job’s shipment file, by department', () => {
   it('Sales hands the booked job to Operations; Sales then sees only whether the customer is at risk', async () => {
-    await S.post(`/jobs/${jobId}/stage`, { stage: 'booked' });
+    await S.post(`/jobs/${jobId}/stage`, { stage: 'booked', acknowledge: true });
     expect((await S.post(`/jobs/${jobId}/handoff`, { to: 'documentation' })).status).toBe(200);
     const sales = (await S.get(`/jobs/${jobId}/file`)).body;
     expect(sales).toMatchObject({ level: 'summary', has_file: true, at_risk: false });
@@ -89,6 +89,20 @@ describe('the job’s shipment file, by department', () => {
     // The Sales view of messages never includes Operations' drafts.
     expect((await S.get(`/jobs/${jobId}/sales`)).body.messages.some((m: { kind: string }) => m.kind === 'document_request')).toBe(false);
     expect((await S.post(`/jobs/${jobId}/file/check`)).status).toBe(403); // Sales follows the job; it does not work it
+  });
+
+  it('"Done: move to Documents in order" with documents missing: refused once with what is open; "Move on anyway" moves it and says so on the job', async () => {
+    const first = await P.post(`/jobs/${jobId}/stage`, { stage: 'documents' });
+    expect(first.status).toBe(409);
+    expect(first.body).toMatchObject({ code: 'incomplete', gaps: [expect.stringMatching(/^Not received: /)] });
+    expect((await P.get(`/jobs/${jobId}`)).body.stage).toBe('file_opened'); // nothing moved
+    expect((await P.post(`/jobs/${jobId}/stage`, { stage: 'file_opened' })).status).toBe(200); // staying put never asks
+    const again = await P.post(`/jobs/${jobId}/stage`, { stage: 'documents', acknowledge: true });
+    expect(again.status, JSON.stringify(again.body)).toBe(200);
+    const seen = await withTenant(db, T, async (tx) => (await tx.query(`SELECT summary FROM job_event WHERE job_id = $1 AND kind = 'stage.moved_anyway'`, [jobId])).rows);
+    expect(seen).toHaveLength(1);
+    expect(seen[0].summary).toMatch(/^Moved on with this still open: Not received: /);
+    await P.post(`/jobs/${jobId}/stage`, { stage: 'file_opened' }); // back, for the tests below
   });
 
   it('Sales can read that the customer is not yet at risk, and that a draft exists', async () => {
@@ -122,9 +136,9 @@ describe('HS code and duty', () => {
     expect(r.body).toMatchObject({ hs_code: '870899000000', hs_status: 'provisional', cargo_value: 20000, cargo_currency: 'USD', can_set: 'provisional' });
     expect(['found', 'not_found', 'unavailable']).toContain(r.body.lookup.status);
     // Walk it through to Customs.
-    await S.post(`/jobs/${j}/stage`, { stage: 'booked' });
+    await S.post(`/jobs/${j}/stage`, { stage: 'booked', acknowledge: true });
     await S.post(`/jobs/${j}/handoff`, { to: 'documentation' });
-    await P.post(`/jobs/${j}/stage`, { stage: 'documents' }); await P.post(`/jobs/${j}/handoff`, { to: 'operations' }); await P.post(`/jobs/${j}/stage`, { stage: 'delivery_order' });
+    await P.post(`/jobs/${j}/stage`, { stage: 'documents', acknowledge: true }); await P.post(`/jobs/${j}/handoff`, { to: 'operations' }); await P.post(`/jobs/${j}/stage`, { stage: 'delivery_order', acknowledge: true });
     await P.post(`/jobs/${j}/handoff`, { to: 'customs' });
     const c = (await C.get(`/jobs/${j}/customs`)).body;
     expect(c).toMatchObject({ hs_status: 'provisional', can_set: 'confirmed' });

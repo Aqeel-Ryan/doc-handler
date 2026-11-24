@@ -8,7 +8,7 @@ import { departmentsConfirmed,
 import { withTenant } from '@marsa/db';
 import { startTrial } from '@marsa/module-workflow';
 import { audit, dbEntitlements, landingFor, landingPath, MODULES } from '@marsa/kernel';
-import { sandboxOn, tenantInfo, type Deps } from '@marsa/module-consistency';
+import { tenantInfo, type Deps } from '@marsa/module-consistency';
 import { clearSessionCookies, DEPS, RateLimiter, setSessionCookies, type AuthedRequest } from '../../common/auth.guard.ts';
 import { authHttpError, parse as parseBody } from '../../common/http.ts';
 import { AnyUser } from '../../common/permission.guard.ts';
@@ -309,7 +309,7 @@ export class AuthController {
 export async function meFor(deps: Deps, req: AuthedRequest) {
   const tenant = await withTenant(deps.db, req.tenantId, async (tx) => {
     const t = await tenantInfo(tx);
-    return { tenant: t ? { id: t.id, name: t.name } : undefined, demo: !!(await tx.query(`SELECT demo AS v FROM company_setting`)).rows[0]?.v, sandbox: await sandboxOn(tx), departmentsConfirmed: await departmentsConfirmed(tx), modules: await dbEntitlements(tx, deps.now).all(), mfaRequired: !!(await tx.query(`SELECT mfa_required AS v FROM company_setting`)).rows[0]?.v, hasMfa: req.session ? !!(await tx.query(`SELECT 1 FROM user_mfa WHERE user_id = $1 AND confirmed_at IS NOT NULL`, [req.session.userId])).rows[0] : false };
+    return { tenant: t ? { id: t.id, name: t.name } : undefined, demo: !!(await tx.query(`SELECT demo AS v FROM company_setting`)).rows[0]?.v, departmentsConfirmed: await departmentsConfirmed(tx), modules: await dbEntitlements(tx, deps.now).all(), mfaRequired: !!(await tx.query(`SELECT mfa_required AS v FROM company_setting`)).rows[0]?.v, hasMfa: req.session ? !!(await tx.query(`SELECT 1 FROM user_mfa WHERE user_id = $1 AND confirmed_at IS NOT NULL`, [req.session.userId])).rows[0] : false };
   });
   const s = req.session;
   return {
@@ -333,7 +333,6 @@ export async function meFor(deps: Deps, req: AuthedRequest) {
     mfa: { enabled: tenant.hasMfa, required: tenant.mfaRequired },
     permissions: permissionsFor(req.principal),
     settings_scope: s?.role === 'owner' ? 'all' : s?.role === 'manager' ? 'templates' : null,
-    sandbox: tenant.sandbox,
     /** A demo company: its data is fictional and the app says so. */
     demo: tenant.demo,
   };

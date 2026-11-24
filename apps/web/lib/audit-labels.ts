@@ -72,7 +72,7 @@ const ACTIONS: Record<string, string> = {
 };
 
 export function actionLabel(action: string, data?: Record<string, unknown>): string {
-  if (action === 'message.sent') return `Message sent${data?.sandbox ? ' (Sandbox)' : ''}: ${typeof data?.subject === 'string' ? data.subject : ''}`;
+  if (action === 'message.sent') return `Message sent: ${typeof data?.subject === 'string' ? data.subject : ''}`;
   if (action === 'mail.linked') return `Email${typeof data?.from === 'string' ? ` from ${data.from}` : ''}: ${typeof data?.subject === 'string' && data.subject ? data.subject : '(no subject)'}`;
   const base = ACTIONS[action] ?? action;
   const subject = typeof data?.subject === 'string' ? data.subject : typeof data?.filename === 'string' ? data.filename : null;

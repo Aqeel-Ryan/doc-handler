@@ -8,7 +8,7 @@ import { lookupTariffLine, type TariffLookupResult } from '@marsa/module-require
 import {
   customsTick, dutyEstimate, flagHs, lateAmendmentView, setCutoffs, followUp, getDeclaration, getJob, jobMessages, OPS_AUTOMATION, OPS_KINDS, operationsTick, recordDutyPaid, recordInspection, recordReleased, recordSubmitted,
   declarationPack, DECLARATION_KINDS, NO_RULE, REGIMES, rulesFor, sanctions, setDeclarationKind, setRegime,
-  setHsCode, tariffInfoOf, worksheetText, WorkflowError, type FileSignalsLike, type JobDetail,
+  setHsCode, tariffInfoOf, worksheetText, WorkflowError, jobFileMismatches, loadPortIndex, type FileSignalsLike, type JobDetail,
 } from '@marsa/module-workflow';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { messagesOnly, parse, workflowHttpError } from '../../common/http.ts';
@@ -80,7 +80,9 @@ export class DepartmentController {
     }
     const messages = (await withTenant(this.deps.db, req.tenantId, (tx) => jobMessages(tx, id))).filter((m) => (OPS_KINDS as readonly string[]).includes(m.kind));
     const sending = await sendingInfo(this.deps.db, req.tenantId, actor.userId);
-    return { level: 'full' as const, shipment_id: job.shipment_id, can_work: job.access === 'work' && (job.current_department === 'documentation' || job.current_department === 'operations'), ...f, signals, messages: messages.map(jobMessageView), ...sending };
+    // The documents against the job itself (the engine only compares documents with each other).
+    const mismatches = jobFileMismatches(job, signals, await withTenant(this.deps.db, req.tenantId, (tx) => loadPortIndex(tx)));
+    return { level: 'full' as const, mismatches, shipment_id: job.shipment_id, can_work: job.access === 'work' && (job.current_department === 'documentation' || job.current_department === 'operations'), ...f, signals, messages: messages.map(jobMessageView), ...sending };
   }
 
   /** "Check now": the same look the timer takes, on this job, when a person asks. */

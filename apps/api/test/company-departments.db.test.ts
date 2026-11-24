@@ -113,13 +113,13 @@ describe('what a person sees follows their department', () => {
     expect((await f.get('/me')).body.user).toMatchObject({ department_name: 'File team', shipment_scope: 'all' });
 
     const job = (await s.post('/jobs', { customer_name: 'Argus', direction: 'import', mode: 'LCL', origin_country: 'KR', destination_country: 'QA' })).body.id;
-    await s.post(`/jobs/${job}/stage`, { stage: 'booked' });
+    await s.post(`/jobs/${job}/stage`, { stage: 'booked', acknowledge: true });
     expect((await s.post(`/jobs/${job}/handoff`, { to: 'documentation' })).status).toBe(200);
     expect((await f.get('/jobs')).body.map((j: { id: string }) => j.id)).toContain(job);
     // The same team works Documentation, then Operations, then Customs.
-    await f.post(`/jobs/${job}/stage`, { stage: 'documents' });
+    await f.post(`/jobs/${job}/stage`, { stage: 'documents', acknowledge: true });
     expect((await f.post(`/jobs/${job}/handoff`, { to: 'operations' })).status).toBe(200);
-    await f.post(`/jobs/${job}/stage`, { stage: 'delivery_order' });
+    await f.post(`/jobs/${job}/stage`, { stage: 'delivery_order', acknowledge: true });
     expect((await f.post(`/jobs/${job}/handoff`, { to: 'customs' })).status).toBe(200);
     expect((await f.get(`/jobs/${job}`)).body).toMatchObject({ current_department: 'customs', access: 'work' });
     expect((await s.get(`/jobs/${job}`)).body.access).toBe('view'); // Sales only follows it now
@@ -136,19 +136,19 @@ describe('what a person sees follows their department', () => {
     const ops = await join(owner, byName['Operations']!);
 
     const job = (await sales.post('/jobs', { customer_name: 'Argus', direction: 'import', mode: 'LCL', origin_country: 'KR', destination_country: 'QA' })).body.id;
-    await sales.post(`/jobs/${job}/stage`, { stage: 'booked' });
+    await sales.post(`/jobs/${job}/stage`, { stage: 'booked', acknowledge: true });
     expect((await sales.post(`/jobs/${job}/handoff`, { to: 'documentation' })).status).toBe(200);
     expect((await docs.get('/jobs')).body.map((j: { id: string }) => j.id)).toContain(job);
     expect((await ops.get(`/jobs/${job}`)).status).toBe(404); // Operations has not got it yet, and does not even learn it exists
     // Operations cannot pick up Documentation's work.
-    expect((await ops.post(`/jobs/${job}/stage`, { stage: 'documents' })).status).toBe(404);
+    expect((await ops.post(`/jobs/${job}/stage`, { stage: 'documents', acknowledge: true })).status).toBe(404);
 
-    await docs.post(`/jobs/${job}/stage`, { stage: 'documents' });
+    await docs.post(`/jobs/${job}/stage`, { stage: 'documents', acknowledge: true });
     expect((await docs.post(`/jobs/${job}/handoff`, { to: 'operations' })).status).toBe(200);
     expect((await ops.get('/jobs')).body.map((j: { id: string }) => j.id)).toContain(job);
     expect((await ops.get(`/jobs/${job}`)).body).toMatchObject({ current_department: 'operations', stage: 'awaiting_departure', access: 'work' });
     expect((await docs.get(`/jobs/${job}`)).body.access).toBe('view'); // Documentation follows it, read-only
-    expect((await docs.post(`/jobs/${job}/stage`, { stage: 'in_transit' })).status).toBe(404); // it has moved on: Documentation can only follow
+    expect((await docs.post(`/jobs/${job}/stage`, { stage: 'in_transit', acknowledge: true })).status).toBe(404); // it has moved on: Documentation can only follow
   });
 });
 

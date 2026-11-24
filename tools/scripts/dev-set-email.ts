@@ -1,5 +1,5 @@
-// DEVELOPMENT ONLY: give a seeded account a real email address, so Sandbox messages (which go to the
-// Owner's address) can actually arrive, e.g. for the live Zoho check.
+// DEVELOPMENT ONLY: give a seeded account a real email address, so messages (which go to the
+// recipient's address) can actually arrive, e.g. for the live Zoho check.
 //   pnpm exec tsx scripts/dev-set-email.ts owner you@yourdomain.com
 // Refuses when NODE_ENV=production. The address is marked unverified until the person connects that
 // mailbox. Updates .local-credentials so the dev tools still find the account. Audited. Prints no password.

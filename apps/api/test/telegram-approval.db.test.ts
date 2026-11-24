@@ -124,7 +124,7 @@ describe('step 2 sends only what was shown, once, through the Send route as that
     expect(text(await hook(p, `d2:${d.id}:${d.hash.slice(0, 16)}`))).toMatch(/no longer open/);
     expect(calls).toEqual([]);
   });
-  it('a refusal by the Send route (no mailbox, a Sandbox problem, a grant refused) is passed on in words, and nothing is marked sent', async () => {
+  it('a refusal by the Send route (no mailbox, a grant refused) is passed on in words, and nothing is marked sent', async () => {
     const d = await draft();
     const hook = draftApprovalHook(testDeps(db), async () => { throw Object.assign(new Error('Conflict'), { response: { message: 'Connect your mailbox first (Account → Your email).' } }); });
     const p = person(owner.id, owner.email);

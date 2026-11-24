@@ -24,8 +24,6 @@
   --focus: #1F5FA8;
   --danger: #A3322A;
   --danger-bg: #FBECEB;
-  --sandbox-bg: #FFF4D6;
-  --sandbox-text: #6B4700;
 
   --font: "Figtree", system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -164,6 +162,7 @@ main { background: var(--ground); margin-block: 10px; margin-inline-end: 10px; b
 .chips { display: flex; gap: 8px; flex-wrap: wrap; }
 .chip { display: inline-flex; align-items: center; gap: 6px; background: var(--chip-bg); border-radius: var(--r-chip); padding: 3px 9px; font-size: 14px; font-weight: 500; }
 .status-pill { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 4px 12px; font-size: 14px; font-weight: 600; white-space: nowrap; }
+.page-head .status-pill { white-space: normal; } /* a long status ("Documentation · Waiting for documents (3 of 4 received)") wraps on a phone instead of pushing the page wider */
 .status-pill.need { background: var(--need-bg); color: var(--need-text); }
 .checklist-row.problem .status-pill.need { background: var(--danger-bg); color: var(--danger); }
 .status-pill.wait { background: var(--wait-bg); color: var(--wait-text); }
@@ -245,7 +244,6 @@ main { background: var(--ground); margin-block: 10px; margin-inline-end: 10px; b
 .notice.info { background: var(--wait-bg); color: var(--wait-text); }
 .notice.ok { background: var(--ok-bg); color: var(--ok-text); }
 .banner { display: flex; gap: 10px; align-items: center; padding: 10px 16px; font-size: 15px; font-weight: 600; }
-.banner.sandbox { background: var(--sandbox-bg); color: var(--sandbox-text); border-block-end: 1px solid #EBD9A5; }
 .banner.dev { background: var(--need-bg); color: var(--need-text); }
 .empty { padding: 28px; text-align: center; color: var(--ink-secondary); }
 details.disclosure > summary { cursor: pointer; color: var(--ink-secondary); font-weight: 600; min-block-size: var(--control); display: flex; align-items: center; }
@@ -1070,3 +1068,22 @@ main:has(> .in) { padding: 0; }
 @media (max-width: 1300px) { .in-grid3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 1100px) { .in-wrap { grid-template-columns: minmax(0, 1fr); } .in-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 760px) { .in { padding: 20px 16px 100px; } .in-grid3, .in-kpis { grid-template-columns: minmax(0, 1fr); } }
+
+/* ── Job page: steps that open and close ── */
+.jstep { display: block; padding: 0; overflow: hidden; }
+.jstep-head { margin: 0; font: inherit; }
+.jstep-head button { inline-size: 100%; display: flex; align-items: center; gap: 14px; padding: 16px 20px; background: none; border: 0; font: inherit; color: var(--ink); text-align: start; cursor: pointer; }
+.jstep-head button:hover { background: color-mix(in srgb, var(--ground) 55%, var(--surface)); }
+.jstep-head button > svg:last-child { margin-inline-start: auto; color: var(--ink-secondary); transition: transform .15s; } .jstep[data-open] .jstep-head button > svg:last-child { transform: rotate(180deg); }
+.jstep-no { flex: none; inline-size: 28px; block-size: 28px; border-radius: 50%; display: grid; place-items: center; font-size: 14px; font-weight: 700; background: var(--chip-bg); color: var(--ink-secondary); }
+.jstep-no[data-status="current"] { background: var(--accent); color: #fff; } .jstep-no[data-status="done"] { background: var(--ok-bg); color: var(--ok-text); }
+.jstep-title { display: grid; gap: 2px; min-inline-size: 0; flex: 1; } .jstep-title b { font-size: 17px; } .jstep-title small { color: var(--ink-secondary); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jstep-chip { flex: none; padding: 4px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; background: var(--chip-bg); color: var(--ink-secondary); }
+.jstep-chip[data-tone="need"] { background: var(--need-bg); color: var(--need-text); } .jstep-chip[data-tone="wait"] { background: var(--wait-bg); color: var(--wait-text); } .jstep-chip[data-tone="ok"] { background: var(--ok-bg); color: var(--ok-text); }
+.jstep[data-status="todo"]:not([data-open]) .jstep-title b { color: var(--ink-secondary); font-weight: 600; }
+.jstep-body { padding: 4px 20px 20px; display: grid; gap: 12px; border-block-start: 1px solid var(--hairline); padding-block-start: 16px; } .jstep-body[hidden] { display: none; }
+.jstep-body--bare > .card, .jstep-body--bare > .stack > .card { border: 0; box-shadow: none; padding: 0; background: transparent; } .jstep-body--bare .card-title:first-child { display: none; }
+.received-reply.is-passed { opacity: .72; background: color-mix(in srgb, var(--ground) 60%, var(--surface)); } .received-reply .reply-more > summary { cursor: pointer; color: var(--accent); font-weight: 600; font-size: 14px; }
+@media (prefers-reduced-motion: reduce) { .jstep-head button > svg:last-child { transition: none; } }
+
+.based-on { background: color-mix(in srgb, var(--ground) 55%, var(--surface)); border: 1px solid var(--hairline); border-radius: 12px; padding: 12px 14px; }

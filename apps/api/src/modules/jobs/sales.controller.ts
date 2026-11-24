@@ -201,7 +201,7 @@ export class SalesController {
     const actor = workflowActor(req);
     const view = await this.run(req, (tx) => salesView(tx, actor, id, this.deps.now()));
     // What the person's mailbox can do: sending is a person's one click.
-    const { mailbox, sandbox } = await sendingInfo(this.deps.db, req.tenantId, actor.userId);
+    const { mailbox } = await sendingInfo(this.deps.db, req.tenantId, actor.userId);
     const mayMargin = await mayViewMargin(this.deps, req);
     // The margin a rule suggests for the chosen quote's line: only for people who may see margins; Sales still confirms it.
     const suggestion = mayMargin ? await this.run(req, async (tx) => {
@@ -209,7 +209,7 @@ export class SalesController {
       const pq = job?.selected_quote_id ? (await tx.query(`SELECT partner_id FROM partner_quote WHERE id = $1`, [job.selected_quote_id])).rows[0] : null;
       return job ? rates.suggestMargin(tx, job, pq?.partner_id ?? null) : null;
     }) : null;
-    return { ...(mayMargin ? { ...view, margin_suggestion: suggestion } : withoutMargins(view)), mailbox, sandbox };
+    return { ...(mayMargin ? { ...view, margin_suggestion: suggestion } : withoutMargins(view)), mailbox };
   }
 
   @Need('job.work')

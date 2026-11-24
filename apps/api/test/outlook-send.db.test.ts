@@ -5,11 +5,11 @@ import { handleInboundMail, type MailText } from '@marsa/module-workflow';
 import { FakeGraph } from '../../../packages/mail/test/fake-graph.ts';
 import { Client, newTenant, newUser, setupDb, startApi, testDeps } from './helpers.ts';
 
-/** Sending from an Outlook mailbox: its own consent (Mail.Send), one click, Sandbox, and the reply matched by the id Graph recorded. Fake Graph only. */
+/** Sending from an Outlook mailbox: its own consent (Mail.Send), one click, and the reply matched by the id Graph recorded. Fake Graph only. */
 const run = randomUUID().slice(0, 8);
 let db: Db, T: string, fake: FakeGraph;
 let api: Awaited<ReturnType<typeof startApi>>;
-let owner: { id: string; email: string }, sales: { id: string; email: string };
+let sales: { id: string; email: string };
 let S: Client;
 let jobId: string;
 const send = (m: { id: string; content_hash: string }) => S.post(`/job-messages/${m.id}/send`, { content_hash: m.content_hash });
@@ -26,7 +26,7 @@ beforeAll(async () => {
   fake = await new FakeGraph().start();
   Object.assign(process.env, fake.env(), { MAIL_TOKEN_KEY: randomBytes(32).toString('base64') });
   api = await startApi(testDeps(db));
-  owner = await newUser(db, T, 'owner', { email: `owner.${run}@example.test` });
+  await newUser(db, T, 'owner', { email: `owner.${run}@example.test` });
   sales = await newUser(db, T, 'staff', { department: 'sales', email: `sales.${run}@example.test` });
   S = await new Client(api.base).signIn(sales.email);
   fake.address = sales.email;
@@ -52,13 +52,12 @@ describe('Outlook sending', () => {
     expect((await view()).mailbox).toMatchObject({ connected: true, provider: 'microsoft', can_send: true });
   });
 
-  it('one click sends exactly the stored message through Graph, to the Owner while Sandbox is on', async () => {
+  it('one click sends exactly the stored message through Graph, to the partner', async () => {
     const m = (await view()).messages[0];
     const r = await send(m);
-    expect(r.body).toMatchObject({ status: 'sent', sandbox: true, delivered_to: [owner.email] });
+    expect(r.body).toMatchObject({ status: 'sent', delivered_to: [`rates@hanriver${run}.example`] });
     expect(fake.sent).toHaveLength(1);
-    expect(fake.sent[0]!.raw).toMatch(new RegExp(`^To: ${owner.email}$`, 'm'));
-    expect(fake.sent[0]!.raw).not.toContain(`hanriver${run}`);
+    expect(fake.sent[0]!.raw).toMatch(new RegExp(`^To: rates@hanriver${run}.example$`, 'm'));
     expect(fake.sent[0]!.raw).toMatch(/^From: /m);
     // Only one call ever wrote to the mailbox: sendMail, which needs just the Mail.Send consent (creating a message would need Mail.ReadWrite).
     expect(fake.forbiddenWrites().map((x) => x.path)).toEqual(['/v1.0/me/sendMail']);

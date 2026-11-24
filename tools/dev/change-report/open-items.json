@@ -1,0 +1,12 @@
+[
+ {
+  "item": "Brand-new documents go to the live model: cost and where the data goes",
+  "detail": "Every document with no recording is a paid call and is sent to the model provider (D-08, where the model runs and what may be sent, is still open). Fine for your own and synthetic documents; decide D-08 before real customers' documents. Old test documents keep replaying for free.",
+  "severity": "decision"
+ },
+ {
+  "item": "Legacy .doc / .xls are named, not read",
+  "detail": "A note tells the person to ask for .docx, .xlsx or PDF. Reading the old binary formats is a separate, larger piece of work.",
+  "severity": "low"
+ }
+]

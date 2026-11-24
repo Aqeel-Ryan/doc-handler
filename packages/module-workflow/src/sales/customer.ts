@@ -22,7 +22,7 @@ const place = (country: string | null, port: string | null) => [port, country].f
 const fmtDay = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 const day = dateOnly;
 
-export function customerQuoteMessage(job: JobRow, q: { currency: string; sell_amount: number; valid_until: string | null }, company: string, customerName: string | null, dutyNote: string | null = null): { subject: string; body: string } {
+export function customerQuoteMessage(job: JobRow, q: { currency: string; sell_amount: number; valid_until: string | null; transit_days?: number | null; etd?: string | null }, company: string, customerName: string | null, dutyNote: string | null = null): { subject: string; body: string } {
   const route = `${place(job.origin_country, job.origin_port)} → ${place(job.destination_country, job.destination_port)}`;
   return {
     subject: `[${job.reference}] Quotation: ${route}`,
@@ -34,6 +34,9 @@ export function customerQuoteMessage(job: JobRow, q: { currency: string; sell_am
       `Cargo: ${job.commodity ?? 'General cargo'}`,
       ...(job.incoterm ? [`Incoterm: ${job.incoterm}`] : []),
       `Total freight charge: ${money(q.sell_amount, q.currency)}`,
+      // What the partner's quote said about the journey, when it said it: the customer plans around the sailing and the days.
+      ...(q.transit_days ? [`Transit time: about ${q.transit_days} days`] : []),
+      ...(q.etd ? [`Estimated sailing: ${fmtDay(q.etd)}, subject to the carrier's schedule`] : []),
       ...(q.valid_until ? [`This quotation is valid until ${fmtDay(q.valid_until)}.`] : []), '',
       'The rate is subject to space and equipment at the time of booking, and excludes duties, taxes and any charges not listed above.',
       ...(dutyNote ? [dutyNote] : []), '',
@@ -106,7 +109,7 @@ export async function draftCustomerQuote(tx: Tx, actor: Actor, jobId: string, op
   const prior = await latestCustomerQuote(tx, jobId);
   if (prior?.status === 'accepted') throw new WorkflowError('conflict', `The customer accepted the quotation at a ${prior.margin_pct}% margin. It is final: Accounts already holds the charges built from it.`);
   if (prior?.status === 'sent' && opts.marginPct == null) throw new WorkflowError('conflict', 'A quotation has already been sent. To replace it, confirm the margin again.');
-  const sq = (await tx.query(`SELECT q.*, to_char(q.valid_until, 'YYYY-MM-DD') AS valid_str FROM partner_quote q WHERE q.id = $1`, [job.selected_quote_id])).rows[0];
+  const sq = (await tx.query(`SELECT q.*, to_char(q.valid_until, 'YYYY-MM-DD') AS valid_str, to_char(q.etd, 'YYYY-MM-DD') AS etd_str FROM partner_quote q WHERE q.id = $1`, [job.selected_quote_id])).rows[0];
   if (!sq) throw new WorkflowError('invalid', 'The chosen quote no longer exists.');
   const settings = await salesSettings(tx);
   const held = shipmentMargin(job, settings.default_margin_pct);
@@ -137,7 +140,7 @@ export async function draftCustomerQuote(tx: Tx, actor: Actor, jobId: string, op
   await tx.query(`UPDATE job_message SET status = 'cancelled' WHERE job_id = $1 AND kind = 'customer_quote' AND status = 'draft'`, [jobId]);
   const version = ((await tx.query(`SELECT coalesce(max(version), 0) + 1 AS v FROM customer_quote WHERE job_id = $1`, [jobId])).rows[0].v as number);
   const company = await companyName(tx);
-  const msg = customerQuoteMessage(job, { currency: settings.quote_currency, sell_amount: sell, valid_until: validUntil }, company, job.customer_name, opts.dutyNote ?? null);
+  const msg = customerQuoteMessage(job, { currency: settings.quote_currency, sell_amount: sell, valid_until: validUntil, transit_days: sq.transit_days ?? null, etd: sq.etd_str ?? null }, company, job.customer_name, opts.dutyNote ?? null);
   const mid = (await tx.query(
     `INSERT INTO job_message (tenant_id, job_id, kind, to_addrs, subject, body, created_by) VALUES (app_current_tenant(), $1, 'customer_quote', $2, $3, $4, $5) RETURNING id`,
     [jobId, job.customer_email ? [job.customer_email] : [], msg.subject, msg.body, actor.label])).rows[0].id as string;
@@ -243,13 +246,13 @@ export async function rejectCustomerQuote(tx: Tx, actor: Actor, jobId: string, r
 
 export interface JobMessageRow {
   id: string; job_id: string; kind: 'rfq' | 'customer_quote' | 'booking_confirmation' | 'document_request' | 'arrival_notice' | 'delivery_request' | 'truck_request' | 'truck_booking' | 'invoice' | 'payment_reminder' | 'enquiry_clarification' | 'status_update' | 'amendment_request' | 'late_fee_notice' | 'quote_followup'; status: string; partner_id: string | null; partner_name: string | null;
-  to_addrs: string[]; cc_addrs: string[]; subject: string; body: string; created_by: string; created_at: Date; sent_at: Date | null; replied_at: Date | null; error: string | null; sandbox: boolean | null;
+  to_addrs: string[]; cc_addrs: string[]; subject: string; body: string; created_by: string; created_at: Date; sent_at: Date | null; replied_at: Date | null; error: string | null;
   channel: 'email' | 'whatsapp'; to_whatsapp: string | null; wa_template: boolean | null;
 }
 
 export async function jobMessages(tx: Tx, jobId: string): Promise<JobMessageRow[]> {
   return (await tx.query(
-    `SELECT m.id, m.job_id, m.kind, m.status, m.partner_id, p.name AS partner_name, m.to_addrs, m.cc_addrs, m.subject, m.body, m.created_by, m.created_at, m.sent_at, m.replied_at, m.error, m.sandbox, m.channel, m.to_whatsapp, m.wa_template
+    `SELECT m.id, m.job_id, m.kind, m.status, m.partner_id, p.name AS partner_name, m.to_addrs, m.cc_addrs, m.subject, m.body, m.created_by, m.created_at, m.sent_at, m.replied_at, m.error, m.channel, m.to_whatsapp, m.wa_template
      FROM job_message m LEFT JOIN freight_partner p ON p.id = m.partner_id WHERE m.job_id = $1 AND m.status <> 'cancelled' ORDER BY m.created_at, p.name`, [jobId])).rows;
 }
 

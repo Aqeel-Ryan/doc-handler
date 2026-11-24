@@ -55,6 +55,6 @@ export function buildRfc822(m: OutgoingMail): { bytes: Uint8Array; messageId: st
 }
 
 /** The hash of exactly what the confirm screen shows. Any edit changes it, so the confirmation resets. */
-export function contentHash(c: { from: string; to: string[]; cc: string[]; bcc?: string[]; subject: string; body: string; attachments: string[]; sandbox: boolean; delivered_to: string[]; delivered_subject: string }): string {
-  return createHash('sha256').update(JSON.stringify([c.from, c.to, c.cc, c.subject, c.body, c.attachments, c.sandbox, c.delivered_to, c.delivered_subject, c.bcc ?? []])).digest('hex');
+export function contentHash(c: { from: string; to: string[]; cc: string[]; bcc?: string[]; subject: string; body: string; attachments: string[]; delivered_to: string[]; delivered_subject: string }): string {
+  return createHash('sha256').update(JSON.stringify([c.from, c.to, c.cc, c.subject, c.body, c.attachments, c.delivered_to, c.delivered_subject, c.bcc ?? []])).digest('hex');
 }

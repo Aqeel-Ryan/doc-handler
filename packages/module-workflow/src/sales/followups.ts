@@ -482,6 +482,17 @@ export async function draftStatusReply(tx: Tx, job: JobRow): Promise<boolean> {
   return !!r.rowCount;
 }
 
+/** What the customer is told is the state of the cargo when a milestone has just been recorded: the milestone is newer than the job's stage, so it wins ("Arrived", not "on its way"). */
+const MILESTONE_FOR_CUSTOMER: Record<string, { en: string; ar: string }> = {
+  departed: { en: 'Your cargo has sailed and is on its way.', ar: 'أبحرت بضاعتكم وهي في الطريق.' },
+  arrived: { en: 'Your cargo has arrived at the port of discharge.', ar: 'وصلت بضاعتكم إلى ميناء التفريغ.' },
+  discharged: { en: 'Your cargo has been discharged from the vessel.', ar: 'تم تفريغ بضاعتكم من السفينة.' },
+  'held by customs': { en: 'Customs is holding your cargo for checks and we are following it up.', ar: 'الجمارك تحتجز بضاعتكم للفحص ونتابع الأمر.' },
+  'released by customs': { en: 'Customs has released your cargo.', ar: 'أفرجت الجمارك عن بضاعتكم.' },
+  'gate-out': { en: 'Your cargo has left the port.', ar: 'خرجت بضاعتكم من الميناء.' },
+  delivered: { en: 'Your cargo has been delivered.', ar: 'تم تسليم بضاعتكم.' },
+};
+
 /**
  * A milestone on a shipment (arrived, discharged, released by customs, delivered) is told to the customer as a DRAFT status update, with what we hold about the
  * journey, for a person to read and send. One open draft per job: a milestone that comes while a draft is waiting adds nothing, so a customer is never sent a stack.
@@ -502,6 +513,11 @@ export async function draftMilestoneNotice(tx: Tx, shipmentId: string, milestone
   if (wantsEmail) {
     const live = await liveStatus(tx, job);
     const en = statusMessage(job, company, live, milestone.at), ar = statusMessageAr(job, company, live, milestone.at);
+    const said = MILESTONE_FOR_CUSTOMER[milestone.label.toLowerCase()];
+    if (said) {
+      en.body = en.body.replace(/Where it stands: [^\n]*/, `Where it stands: ${said.en}`);
+      ar.body = ar.body.replace(/الوضع الآن: [^\n]*/, `الوضع الآن: ${said.ar}`);
+    }
     const base = composeDraft('status update', lang, {
       en: () => ({ subject: en.subject, body: en.body.replace('Where it stands:', `Latest: ${line}\n\nWhere it stands:`) }),
       ar: () => ({ subject: ar.subject, body: ar.body.replace('الوضع الآن:', `آخر مستجد: ${milestone.label} ${milestone.container ? `(الحاوية ${milestone.container}) ` : ''}بتاريخ ${milestone.at.toISOString().slice(0, 10)}.\n\nالوضع الآن:`) }),

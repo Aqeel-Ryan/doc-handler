@@ -107,10 +107,24 @@ The same change means different things depending on how far the job has gone, an
 - **The message:** a draft to the carrier we booked with (the partner the booking confirmation went to, else the chosen quote's), worded for the level: update the instructions / can you accept it and can the vessel still be made / how to amend the B/L, the fee and the manifest. A person sends it; the carrier's reply is flagged for a person to read.
 - **Apply** (one click, by the department that holds the job) updates **MARSA's record only**: the job's details and what we hold for the parties and the VGM. It does not change a B/L, a manifest or a declaration, and it does not revise partner requests (the cargo is booked). **Dismiss** withdraws the drafted message. A newer request replaces an earlier one (one draft to the carrier).
 
+## The job page as Sales sees it
+
+The Sales part of the job is four steps, each a section that opens and closes: **1 Partner quotes** (requests and the replies), **2 Compare and choose**, **3 Quote the customer**, **4 Booking**. The step being worked on is open and the others are folded to one line (what was done, in a chip: "Quotes in", "Chosen", "Accepted"); the next one opens by itself when the job moves on, and a job that has gone to another department is all folded. The same reading (`apps/web/lib/sales-progress.ts`, with tests) writes the header status ("Requests ready to send", "Waiting for partners (3 of 4 replied)", "Choose a quote", "Draft the quotation", "Quotation ready to send", "Waiting for the customer", "Send the booking confirmation", "Booking confirmed: hand the job on") and the chip of each step, so they cannot disagree; amber means Sales has something to do, blue means it is waiting. Once a quote is chosen the other partners' quotes are closed: they can be read, not answered or read again (choose another to reopen them), and the chosen one cannot be read again once a quotation exists. After a choice, step 3 shows the partner's carrier, rate, transit, sailing date and validity. The job's stage in the database still moves as before (a customer's acceptance does not move it; the booking confirmation does), and the page says what is true now.
+
+The other departments' headers are worked out the same way (`apps/web/lib/dept-progress.ts`): Documentation says "Ask the customer for the documents", "Waiting for documents (3 of 4 received)", "Review the documents", "Documents in order: hand the job on"; Transport follows the delivery order (details, hauliers asked and replied, choose, book, appointment, out for delivery, delivered, empty returned). Operations and Customs show their stage name, which already follows what is recorded. Recording that a declaration was filed needs the declarant capability: a Customs person without it is told so on the page instead of getting an error. Entering the delivery address withdraws the draft that asks the customer for it; choosing a haulier withdraws the other truck requests that are still drafts. A status update drafted from a milestone (arrived, discharged, released) says what the milestone says, not the older stage.
+
+**Documents against the job.** The consistency engine compares the documents with each other; `packages/module-workflow/src/file-match.ts` also compares them with the job Sales quoted: destination and origin port (by UN/LOCODE, only when both are known), gross weight (more than a fifth apart), container count, goods (no word in common) and Incoterm. A difference is shown on the Documents card and the header ("The documents differ from the job (2)"), keeps the file from calling itself in order and from passing the job to Operations by itself, and is a "missing" item on Customs' worksheet. A value that is absent on either side, or a port the table does not know, says nothing.
+
+**"Done: move to ..." asks first.** `packages/module-workflow/src/stage-guard.ts` lists what is still open for the step being left (documents missing or to review, documents that differ from the job, no tariff code or filing, no departure or arrival recorded, no truck booked, no invoice issued, supplier charges unpaid). The server answers 409 `incomplete` with the list; the screen shows it with "Move on anyway" and "Not yet"; moving on anyway is written on the job's history (`stage.moved_anyway`). Going back, or Sales' own steps, never ask.
+
+A vessel recorded as departed (by a person, or a confirmed port event) moves a job waiting at "Awaiting departure" to "In transit"; before, only the sailing date printed on the documents did. A job at any other step is left where it is.
+
+Tariff codes are written with their dots (6908.90.00.0000) on screen and in the worksheet; times typed for a milestone, an appointment or a pre-notification slot are read in the zone the screens show (Qatar by default) and shown back in it. A partner's reply with an old `.doc` / `.xls` file names it and says to ask for `.docx`, `.xlsx` or PDF (the old formats are not read).
+
 ## What never happens by itself
 
 Nothing is sent without a person pressing Send. The automation writes drafts and timeline entries only. Sending a draft is
-`POST /job-messages/:id/send`, in the send controller: a person, their own mailbox with sending allowed, Sandbox redirection
+`POST /job-messages/:id/send`, in the send controller: a person, their own mailbox with sending allowed
 (default on: mail goes to the Owner), the hourly cap, the content hash of what they read, and a claim so a double click sends once.
 `apps/api/test/no-auto-send.unit.test.ts` proves it structurally. Outlook, Google and IMAP/SMTP mailboxes can all send once the person allows it.
 
@@ -164,8 +178,8 @@ When the customer has paid in full and every supplier is paid, the job is closed
 
 ## Partner rate sheets
 
-A partner's reply is read from its body and its PDF, CSV or photo attachments (text layer, or OCR when live). A sheet with several container
-sizes is read for the size on the job; a price taken from a sheet is marked "check against the attachment". Excel files are not read yet.
+A partner's reply is read from its body and its PDF, Word (.docx), Excel (.xlsx), CSV or photo attachments (PDF text layer or OCR when live; Word and Excel by `packages/platform/src/ocr/office-text.ts`, which keeps a table row as one line). The old binary `.doc` and `.xls` formats are not read. A sheet with several container
+sizes is read for the size on the job; a price taken from a sheet is marked "check against the attachment". A quotation laid out as a table with no colons ("Carrier   MSC") is read too.
 
 ## Sending from Outlook
 
@@ -174,7 +188,7 @@ from our MIME, then send it) in `packages/mail/src/send-door.ts`; reading Outloo
 
 ## Not built yet
 
-Excel rate sheets; chasing a partner that has not replied; price negotiation rounds; looking an HS code up by description (the tariff lookup is by exact 12-digit code);
+legacy `.doc` / `.xls` attachments; chasing a partner that has not replied; price negotiation rounds; looking an HS code up by description (the tariff lookup is by exact 12-digit code);
 reading supplier invoices automatically (Accounts records their numbers by hand); several invoices per job or credit notes; taking the delivery address from the
 customer's reply automatically (a person enters it); bank-statement matching. Document-request drafts go to the customer by default (the person can change the address).
 

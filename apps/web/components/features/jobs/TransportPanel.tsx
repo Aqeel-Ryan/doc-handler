@@ -1,8 +1,9 @@
 'use client';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { apiFetch, errorText } from '@/lib/client';
+import { fmtInZone, localToIso } from '@/lib/format';
 import type { TransportViewData } from '@/lib/types';
 import { Card, StatusPill, type Tone } from '@/components/ui';
 import { MessageList } from '@/components/features/jobs/SalesPanel';
@@ -19,6 +20,9 @@ const money = (n: number, c: string) => `${c} ${n.toLocaleString('en-US', { maxi
 export function TransportPanel({ jobId, v, replies = [] }: { jobId: string; v: TransportViewData; replies?: ReceivedReply[] }) {
   const tr = useTr();
   const router = useRouter();
+  // The delivery order is opened by MARSA within a minute of the job arriving: until then the page looks again by itself, so nobody is left staring at an empty card.
+  const noOrder = !v.order;
+  useEffect(() => { if (!noOrder) return; const t = setInterval(() => router.refresh(), 15000); return () => clearInterval(t); }, [noOrder, router]);
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -45,7 +49,7 @@ export function TransportPanel({ jobId, v, replies = [] }: { jobId: string; v: T
           <h2 className="card-title" style={{ margin: 0 }}><T>Delivery</T></h2>
           {o && <StatusPill tone={STATUS[o.status]![0]}>{STATUS[o.status]![1]}</StatusPill>}
         </div>
-        {!o && <p className="secondary" style={{ margin: 0 }}><T>The delivery order opens when the job reaches Transport.</T></p>}
+        {!o && <p className="secondary" style={{ margin: 0 }}><T>MARSA is opening the delivery order for this job. It takes up to a minute and this page updates by itself.</T></p>}
         {o && o.delivery_address && <p style={{ margin: '0 0 8px' }}><b>{o.delivery_address}</b>{o.contact_name ? ` · ${o.contact_name}` : ''}{o.contact_phone ? ` ${o.contact_phone}` : ''}{o.delivery_date ? tr(' · wanted {delivery_date}', { delivery_date: o.delivery_date }) : ''}<br /><span className="small muted"><T>Collect from</T> {o.pickup_port ?? tr('the port')} · {o.equipment ?? tr('equipment not stated')}</span></p>}
         {o && !o.delivery_address && <p className="secondary" style={{ marginBlockStart: 0 }}><T>The delivery address is not known yet. MARSA has drafted a request to the customer; when they answer, enter the details below and the hauliers are asked for prices.</T></p>}
         {v.can_work && early && (
@@ -98,10 +102,10 @@ export function TransportPanel({ jobId, v, replies = [] }: { jobId: string; v: T
       {v.can_work && o && ['booked', 'appointment', 'in_delivery', 'delivered'].includes(o.status) && (
         <Card className="card-pad">
           <h2 className="card-title" style={{ marginBlockEnd: 8 }}><T>Appointment, delivery and the empty container</T></h2>
-          {o.appointment_at && <p style={{ margin: '0 0 8px' }}><T>Port appointment:</T> <b>{o.appointment_at.slice(0, 16).replace('T', ' ')} <T>UTC</T></b>{o.appointment_ref ? tr(', ref {appointment_ref}', { appointment_ref: o.appointment_ref }) : ''}{o.gate_pass_ref ? tr(', gate pass {gate_pass_ref}', { gate_pass_ref: o.gate_pass_ref }) : ''}</p>}
+          {o.appointment_at && <p style={{ margin: '0 0 8px' }}><T>Port appointment:</T> <b dir="ltr">{fmtInZone(o.appointment_at)}</b>{o.appointment_ref ? tr(', ref {appointment_ref}', { appointment_ref: o.appointment_ref }) : ''}{o.gate_pass_ref ? tr(', gate pass {gate_pass_ref}', { gate_pass_ref: o.gate_pass_ref }) : ''}</p>}
           {o.delivered_at && <p style={{ margin: '0 0 8px' }}><T>Delivered.</T> {o.pod_note}{o.empty_return_by ? tr(' Empty container due back {empty_return_by}{v1}.', { empty_return_by: o.empty_return_by, v1: o.empty_depot ? ` at ${o.empty_depot}` : '' }) : ''}</p>}
           {(o.status === 'booked' || o.status === 'appointment') && (
-            <form className="form-stack" onSubmit={f((d) => call('apt', `/jobs/${jobId}/transport/appointment`, { at: new Date(String(d.get('at'))).toISOString(), ref: s(d, 'ref'), gate_pass: s(d, 'gp') }))}>
+            <form className="form-stack" onSubmit={f((d) => call('apt', `/jobs/${jobId}/transport/appointment`, { at: localToIso(String(d.get('at'))), ref: s(d, 'ref'), gate_pass: s(d, 'gp') }))}>
               <div className="grid-2">
                 <label className="field"><span><T>Port appointment</T></span><input className="input" name="at" type="datetime-local" required /></label>
                 <div className="grid-2" style={{ gap: 8 }}><label className="field"><span><T>Reference</T></span><input className="input" name="ref" /></label><label className="field"><span><T>Gate pass</T></span><input className="input" name="gp" /></label></div>

@@ -52,3 +52,5 @@ export * from './phase9/onboarding.ts';
 export * from './phase9/expected-documents.ts';
 export * from './drafts/language.ts';
 export * from './drafts/redraft.ts';
+export * from './file-match.ts';
+export * from './stage-guard.ts';

@@ -7,10 +7,6 @@ import { audit } from '@marsa/kernel';
  * of one place: apps/api/test/no-auto-send.unit.test.ts checks both files.
  */
 
-export async function ownerAddress(tx: Tx): Promise<string | null> {
-  return (await tx.query(`SELECT email FROM app_user WHERE role = 'owner' AND status = 'active' ORDER BY created_at LIMIT 1`)).rows[0]?.email ?? null;
-}
-
 /** Every address that has appeared on this shipment: its people, its linked mails, earlier sends, party contacts. */
 export async function knownAddresses(tx: Tx, shipmentId: string): Promise<Set<string>> {
   const rows = (await tx.query(
@@ -112,7 +108,7 @@ export async function idempotencyKeyUsed(tx: Tx, key: string): Promise<boolean> 
 export interface PreparedMessage {
   shipmentId: string; findingId: string; mailboxId: string; createdBy: string; idempotencyKey: string;
   from: string; to: string[]; cc: string[]; bcc: string[]; attachments: AttachmentRef[]; subject: string; body: string; contentHash: string; newRecipients: string[];
-  sandbox: boolean; deliveredTo: string[]; deliveredSubject: string;
+  deliveredTo: string[]; deliveredSubject: string;
   /** The other problems this request names, on the same shipment. */
   alsoFindingIds: string[];
 }
@@ -127,9 +123,9 @@ export async function recordPrepared(tx: Tx, m: PreparedMessage): Promise<string
   return (await tx.query(
     `INSERT INTO outbound_message (tenant_id, shipment_id, finding_id, mailbox_id, created_by, idempotency_key, from_addr, to_addrs, cc_addrs, bcc_addrs, attachments, subject, body,
        content_hash, new_recipients, sandbox, delivered_to, delivered_subject, also_finding_ids)
-     VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18) RETURNING id`,
+     VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, false, $15, $16, $17) RETURNING id`,
     [m.shipmentId, m.findingId, m.mailboxId, m.createdBy, m.idempotencyKey, m.from, m.to, m.cc, m.bcc, JSON.stringify(m.attachments), m.subject, m.body, m.contentHash,
-      m.newRecipients, m.sandbox, m.deliveredTo, m.deliveredSubject, m.alsoFindingIds])).rows[0].id;
+      m.newRecipients, m.deliveredTo, m.deliveredSubject, m.alsoFindingIds])).rows[0].id;
 }
 
 export async function outboundById(tx: Tx, id: string) {
@@ -155,7 +151,7 @@ export async function saveMailboxTokens(tx: Tx, mailboxId: string, ciphertext: s
 
 type SentRow = {
   id: string; finding_id: string; shipment_id: string; created_by: string; from_addr: string; to_addrs: string[]; cc_addrs: string[]; bcc_addrs: string[];
-  delivered_to: string[]; attachments: AttachmentRef[] | null; subject: string; content_hash: string; sandbox: boolean;
+  delivered_to: string[]; attachments: AttachmentRef[] | null; subject: string; content_hash: string;
 };
 
 /** Gmail or IMAP accepted it: record the ids, drop the saved draft (it became the message), audit. */
@@ -172,7 +168,7 @@ export async function markSent(
   await audit(tx, {
     actor, action: 'message.sent', entity: 'finding', entityId: row.finding_id,
     data: { outbound_id: row.id, shipment_id: row.shipment_id, mailbox: row.from_addr, to: row.to_addrs, cc: row.cc_addrs, bcc: row.bcc_addrs, delivered_to: row.delivered_to,
-      attachments: (row.attachments ?? []).map((a) => ({ filename: a.filename, sha256: a.sha256 })), subject: row.subject, content_hash: row.content_hash, sandbox: row.sandbox,
+      attachments: (row.attachments ?? []).map((a) => ({ filename: a.filename, sha256: a.sha256 })), subject: row.subject, content_hash: row.content_hash,
       ...extra },
   });
 }
@@ -189,6 +185,6 @@ export async function markReconnectNeeded(tx: Tx, mailboxId: string, lastError?:
 /** Messages sent through MARSA on a shipment (timeline and Waiting on others use the same rows). */
 export async function sentMessages(tx: Tx, shipmentId: string) {
   return (await tx.query(
-    `SELECT id, finding_id, from_addr, to_addrs, cc_addrs, subject, sandbox, delivered_to, sent_at, replied_at, created_by FROM outbound_message
+    `SELECT id, finding_id, from_addr, to_addrs, cc_addrs, subject, delivered_to, sent_at, replied_at, created_by FROM outbound_message
      WHERE shipment_id = $1 AND status = 'sent' ORDER BY sent_at DESC`, [shipmentId])).rows;
 }

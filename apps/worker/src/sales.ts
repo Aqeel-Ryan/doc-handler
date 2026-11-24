@@ -40,7 +40,7 @@ function mailHooksInner(deps: Deps, reader: JsonReader | null, log: (m: string) 
       await replies.beforeIngest?.(tenantId, mb, mail, threadId);
       try {
         const out = await handleInboundMail(deps.db, tenantId, {
-          messageId: mail.messageId, from: mail.from, to: mail.to, cc: mail.cc, subject: mail.subject, body: mail.bodyText, date: mail.date, inReplyTo: mail.inReplyTo, references: mail.references,
+          messageId: mail.messageId, from: mail.from, fromName: mail.fromName ?? null, to: mail.to, cc: mail.cc, subject: mail.subject, body: mail.bodyText, date: mail.date, inReplyTo: mail.inReplyTo, references: mail.references,
           // Read only when needed: a partner's rate sheet (PDF, CSV, photo), or an enquiry form attached to a short email.
           attachmentsText: () => attachmentsToText(deps.ocr, mail.attachments),
           attachmentNames: mail.attachments.map((a) => a.filename),

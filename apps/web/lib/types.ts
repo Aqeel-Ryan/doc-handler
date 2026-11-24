@@ -107,7 +107,6 @@ export interface Me {
   landing?: string;
   default_module?: string | null;
   settings_scope?: 'all' | 'templates' | null;
-  sandbox: boolean;
 }
 
 /** GET /home: the three groups on Today. */
@@ -200,7 +199,6 @@ export interface SalesViewData {
   partners_on_route: string[]; messages: SalesMessage[]; quotes: SalesQuote[]; suggested_id: string | null; selected_id: string | null;
   customer_quote: { cost_basis?: string | null; id: string; version: number; currency: string; cost_amount: number; margin_pct: number; sell_amount: number; valid_until: string | null; status: string } | null;
   mailbox: { connected: false } | { connected: true; id: string; address: string; provider: string; can_send: boolean };
-  sandbox: boolean;
   /** What could mean two things in the enquiry (left blank, asked of the customer), what is still missing, and changes the customer asked for. */
   open_questions: Array<{ field: string; said: string; options: Array<{ value: string; label: string }>; note?: string }>;
   /** Readings taken (numeric dates, "tons"): stated to the customer and corrected when they say otherwise. */
@@ -220,8 +218,8 @@ export interface FileSignalsData {
 }
 export type FileViewData =
   | { level: 'summary'; has_file: boolean; at_risk: boolean; risk_reasons: string[]; chases: { sent: number; open_draft: boolean }; missing: number; open_problems: number; received: number; total: number }
-  | { level: 'full'; shipment_id: string | null; can_work: boolean; at_risk: boolean; risk_reasons: string[]; chases: { sent: number; last_sent_at: string | null; last_replied_at: string | null; open_draft: boolean };
-      signals: FileSignalsData | null; messages: SalesMessage[]; mailbox: SalesViewData['mailbox']; sandbox: boolean };
+  | { level: 'full'; /** What the documents say that differs from the job itself (another port, other goods, half the weight). */ mismatches: Array<{ field: string; label: string; job: string; documents: string }>; shipment_id: string | null; can_work: boolean; at_risk: boolean; risk_reasons: string[]; chases: { sent: number; last_sent_at: string | null; last_replied_at: string | null; open_draft: boolean };
+      signals: FileSignalsData | null; messages: SalesMessage[]; mailbox: SalesViewData['mailbox'] };
 
 export interface CustomsViewData {
   hs_code: string | null; hs_status: 'provisional' | 'confirmed' | null; hs_set_by: string | null; hs_flag: string | null; cargo_value: number | null; cargo_currency: string | null; commodity: string | null;
@@ -246,7 +244,7 @@ export interface TransportViewData {
     contact_name: string | null; contact_phone: string | null; delivery_date: string | null; equipment: string | null; haulage_deadline: string | null; appointment_at: string | null; appointment_ref: string | null;
     gate_pass_ref: string | null; delivered_at: string | null; pod_note: string | null; empty_depot: string | null; empty_return_by: string | null } | null;
   quotes: Array<{ id: string; partner_name: string; currency: string; unit_amount: number; unit: string; total_amount: number; converted: number | null; quote_currency: string; eligible: boolean; reasons: string[]; notes: string | null; selected: boolean }>;
-  suggested_id: string | null; messages: SalesMessage[]; mailbox: SalesViewData['mailbox']; sandbox: boolean;
+  suggested_id: string | null; messages: SalesMessage[]; mailbox: SalesViewData['mailbox'];
 }
 export interface HaulierData { id: string; name: string; emails: string[]; active: boolean; areas: Array<{ id: string; port: string; area: string | null; equipment: string | null }> }
 
@@ -258,7 +256,7 @@ export interface AccountsViewData {
     charges: Array<{ id: string; kind: string; direction: 'receivable' | 'payable'; description: string; counterparty: string | null; amount: number; currency: string; supplier_invoice_ref: string | null; settled_at: string | null; settled_ref: string | null }> };
   invoice: { invoice_no: string; status: 'draft' | 'issued' | 'paid' | 'void'; currency: string; total: number; due_date: string | null; paid_amount: number } | null;
   payments: Array<{ amount: number; received_on: string; reference: string | null }>;
-  messages: SalesMessage[]; mailbox: SalesViewData['mailbox']; sandbox: boolean;
+  messages: SalesMessage[]; mailbox: SalesViewData['mailbox'];
 }
 export interface ReceivableData { job_id: string; reference: string; customer_name: string | null; invoice_no: string; currency: string; total: number; paid_amount: number; outstanding: number; due_date: string | null; days_overdue: number }
 
@@ -279,5 +277,5 @@ export interface LateProposal {
 }
 export interface LateAmendmentData {
   proposal: LateProposal | null; messages?: SalesMessage[]; can_work?: boolean;
-  mailbox?: { connected: boolean; can_send?: boolean }; sandbox?: boolean;
+  mailbox?: { connected: boolean; can_send?: boolean };
 }

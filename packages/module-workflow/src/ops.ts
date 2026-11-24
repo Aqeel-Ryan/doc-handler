@@ -2,6 +2,8 @@ import type { Tx } from '@marsa/db';
 import { audit } from '@marsa/kernel';
 import { addEvent, handOff, jobRow, lockJob, setStage, type Actor, type JobRow } from './jobs.ts';
 import { companyName } from './sales/sourcing.ts';
+import { loadPortIndex } from './sales/ports.ts';
+import { jobFileMismatches, mismatchLines } from './file-match.ts';
 import { countryName, dateOnly } from './sales/text.ts';
 
 /**
@@ -107,7 +109,9 @@ export async function operationsTick(tx: Tx, jobId: string, s: FileSignalsLike, 
   if (job.current_department === 'documentation') {
     const c = await chaseIfDue(tx, job, s, now);
     if (c) did.push(c);
-    if (complete(s)) {
+    // Documents for another consignment are not "in order": nothing moves by itself until a person has looked (they can still press Done and say they know).
+    const different = mismatchLines(jobFileMismatches(job, s, await loadPortIndex(tx)));
+    if (complete(s) && !different.length) {
       if (job.stage === 'file_opened') {
         await setStage(tx, OPS_AUTOMATION, jobId, 'documents', 'every required document is in and consistent');
         did.push('documents in order');
@@ -119,6 +123,7 @@ export async function operationsTick(tx: Tx, jobId: string, s: FileSignalsLike, 
       job.stage = moved.job.stage;
     } else if (job.stage === 'file_opened') {
       const bits = [s.missing.length ? `missing: ${s.missing.join(', ')}` : null, s.toReview ? `${s.toReview} document${s.toReview === 1 ? '' : 's'} to review` : null, s.problems.length ? `${s.problems.length} open problem${s.problems.length === 1 ? '' : 's'}${s.blocking ? ` (${s.blocking} blocking)` : ''}` : null].filter(Boolean);
+      if (complete(s) && different.length) bits.unshift(`the documents differ from the job (${different.join('; ')})`);
       if (!s.requiredKnown) bits.unshift('no document requirements are set for this lane: a person confirms the file');
       if (bits.length && await noteOnce(tx, jobId, 'ops.waiting', `Waiting on the file: ${bits.join('; ')}.`)) did.push('noted what the file waits on');
     }
@@ -169,3 +174,14 @@ export async function followUp(tx: Tx, job: Pick<JobRow, 'id' | 'stage'>, s: Fil
 
 export const OPS_KINDS = ['document_request', 'arrival_notice', 'status_update'] as const;
 export { dateOnly };
+
+/**
+ * A person (or a confirmed port event) recorded that the vessel DEPARTED: a job waiting at "Awaiting departure" is then in transit. Until now the move followed only the sailing date
+ * printed on the documents, so a departure recorded by hand, or a date not yet printed, left the job where it was until someone pressed Done. A job anywhere else is left alone.
+ */
+export async function onVesselDeparted(tx: Tx, shipmentId: string, at: Date): Promise<boolean> {
+  const row = (await tx.query(`SELECT id FROM job WHERE shipment_id = $1 AND status = 'open' AND current_department = 'operations' AND stage = 'awaiting_departure' ORDER BY created_at LIMIT 1`, [shipmentId])).rows[0];
+  if (!row) return false;
+  await setStage(tx, OPS_AUTOMATION, row.id, 'in_transit', `the vessel departed on ${fmtDay(at)} (recorded)`);
+  return true;
+}

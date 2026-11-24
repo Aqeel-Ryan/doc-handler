@@ -44,13 +44,11 @@ afterAll(async () => db.end());
 const enquiry = { customer_name: 'Argus Middle East', direction: 'import' as const, mode: 'LCL' as const, origin_country: 'KR', destination_country: 'QA', commodity: 'Auto parts' };
 
 describe('registration', () => {
-  it('a company registers itself and gets an Owner, a sandbox on, no one else’s data', async () => {
+  it('a company registers itself and gets an Owner, no one else’s data', async () => {
     const r = await tx(A, async (t) => ({
       users: (await t.query(`SELECT role, department FROM app_user`)).rows,
-      sandbox: (await t.query(`SELECT sandbox_mode FROM company_setting`)).rows[0]?.sandbox_mode,
     }));
     expect(r.users.filter((u) => u.role === 'owner')).toHaveLength(1);
-    expect(r.sandbox).toBe(true);
     const bUsers = await tx(B, async (t) => (await t.query(`SELECT count(*)::int AS n FROM app_user`)).rows[0].n);
     expect(bUsers).toBe(1);
   });

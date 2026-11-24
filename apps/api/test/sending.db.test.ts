@@ -13,7 +13,7 @@ import { Client, newTenant, newUser, setupDb, startApi, testDeps } from './helpe
 const havePdf = fs.existsSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../test-corpus/documents/05_packing_list.pdf'));
 
 /**
- * Sending: nothing sends without a person pressing Send; Sandbox redirects to the Owner; idempotency;
+ * Sending: nothing sends without a person pressing Send; idempotency;
  * a changed message is refused; new recipients need a tick; hourly cap; pause; Live needs the Owner and
  * a typed confirmation; replies are detected. Against a local fake Google only.
  */
@@ -84,29 +84,22 @@ describe('nothing sends without a person pressing Send', () => {
   });
 });
 
-describe('Sandbox (on by default)', () => {
-  it('is on for a new company, whatever the environment says', async () => {
-    process.env.SANDBOX_MODE = 'off';
-    expect((await D.get('/me')).body.sandbox).toBe(true);
-    delete process.env.SANDBOX_MODE;
-  });
-
-  it('delivers only to the Owner, with [SANDBOX] in the subject; the confirm screen says so; the send is recorded', async () => {
+describe('Sending goes to the real recipients', () => {
+  it('delivers to the recipients as written; the confirm screen shows them; the send is recorded', async () => {
     const p = await prepare(D, { cc: [`colleague@cust${run}.example.test`] });
-    expect(p.body).toMatchObject({ sandbox: true, delivered_to: [owner.email], delivered_subject: '[SANDBOX] Packing list count', delivered_cc: [], from: doc.email });
+    expect(p.body).toMatchObject({ delivered_to: [customer], delivered_subject: 'Packing list count', delivered_cc: [`colleague@cust${run}.example.test`], from: doc.email });
     expect(p.body.new_recipients).toEqual([customer, `colleague@cust${run}.example.test`]);
     expect((await D.post(`/messages/${p.body.id}/send`, { content_hash: p.body.content_hash })).status).toBe(409); // new recipients not ticked
     const s = await D.post(`/messages/${p.body.id}/send`, { content_hash: p.body.content_hash, acknowledge_new_recipients: true });
-    expect(s.body).toMatchObject({ status: 'sent', sandbox: true, delivered_to: [owner.email] });
+    expect(s.body).toMatchObject({ status: 'sent', delivered_to: [customer] });
     expect(fake.sent).toHaveLength(1);
-    expect(fake.sent[0]!.raw).toMatch(new RegExp(`^To: ${owner.email}$`, 'm'));
-    expect(fake.sent[0]!.raw).toMatch(/^Subject: \[SANDBOX\] Packing list count$/m);
-    expect(fake.sent[0]!.raw).not.toContain(customer);
+    expect(fake.sent[0]!.raw).toMatch(new RegExp(`^To: ${customer}$`, 'm'));
+    expect(fake.sent[0]!.raw).toMatch(/^Subject: Packing list count$/m);
     const [a] = await audits('message.sent');
     expect(a.actor).toBe(`user:${doc.id}`);
-    expect(a.data).toMatchObject({ sandbox: true, mailbox: doc.email, to: [customer], content_hash: p.body.content_hash, provider_message_id: fake.sent[0]!.id });
+    expect(a.data).toMatchObject({ mailbox: doc.email, to: [customer], content_hash: p.body.content_hash, provider_message_id: fake.sent[0]!.id });
     const recorded = (await D.get(`/shipments/${shipmentId}/messages`)).body;
-    expect(recorded[0]).toMatchObject({ subject: 'Packing list count', sandbox: true });
+    expect(recorded[0]).toMatchObject({ subject: 'Packing list count' });
   });
 
   it('Today shows it under Waiting on others: "Sent on <date>. No reply yet."', async () => {
@@ -158,28 +151,6 @@ describe('safety', () => {
     expect((await O.post(`/mailboxes/${mailboxId}/send-pause`, { paused: true })).status).toBe(200);
     expect((await prepare(D)).body.message).toMatch(/paused/);
     expect((await D.post(`/mailboxes/${mailboxId}/send-pause`, { paused: false })).status).toBe(200);
-  });
-});
-
-describe('Live', () => {
-  it('only the Owner, only with the typed confirmation, audited; then mail goes to the real recipient', async () => {
-    expect((await D.post('/settings/sandbox', { sandbox: false, confirm: 'SEND TO CUSTOMERS' })).status).toBe(403);
-    expect((await O.post('/settings/sandbox', { sandbox: false })).status).toBe(400);
-    expect((await O.post('/settings/sandbox', { sandbox: false, confirm: 'send to customers' })).status).toBe(400);
-    expect((await O.post('/settings/sandbox', { sandbox: false, confirm: 'SEND TO CUSTOMERS' })).body.sandbox).toBe(false);
-    expect((await audits('settings.live_on'))).toHaveLength(1);
-    const p = await prepare(D, { subject: 'Live one' });
-    expect(p.body).toMatchObject({ sandbox: false, delivered_to: [customer], delivered_subject: 'Live one' });
-    await D.post(`/messages/${p.body.id}/send`, { content_hash: p.body.content_hash, acknowledge_new_recipients: true });
-    expect(fake.sent.at(-1)!.raw).toMatch(new RegExp(`^To: ${customer}$`, 'm'));
-    expect((await O.post('/settings/sandbox', { sandbox: true })).body.sandbox).toBe(true);
-  });
-
-  it('a message prepared in one mode cannot be sent after the mode changed', async () => {
-    const p = await prepare(D);
-    await O.post('/settings/sandbox', { sandbox: false, confirm: 'SEND TO CUSTOMERS' });
-    expect((await D.post(`/messages/${p.body.id}/send`, { content_hash: p.body.content_hash, acknowledge_new_recipients: true })).body.message).toMatch(/Sandbox mode changed/);
-    await O.post('/settings/sandbox', { sandbox: true });
   });
 });
 

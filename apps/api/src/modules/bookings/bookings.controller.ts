@@ -261,7 +261,7 @@ export class BookingsController {
         { messageId: d.message_id ?? null, mailboxId: d.mailbox_id ?? null, providerId: d.provider_id ?? null, preferAddress: item.mailbox ?? null }).catch(() => null);
       if (!found) throw new BadRequestException('The text of this mail is not kept (company setting) and it could not be fetched from the mailbox. Open the mail, then start the booking by hand.');
       const m = found.mail;
-      text = { messageId: m.messageId, from: m.from, fromName: null, to: m.to, cc: m.cc, subject: m.subject, body: m.bodyText, date: m.date, inReplyTo: m.inReplyTo, references: m.references, attachmentNames: m.attachments.map((x) => x.filename) };
+      text = { messageId: m.messageId, from: m.from, fromName: m.fromName ?? null, to: m.to, cc: m.cc, subject: m.subject, body: m.bodyText, date: m.date, inReplyTo: m.inReplyTo, references: m.references, attachmentNames: m.attachments.map((x) => x.filename) };
     }
     return withoutViewer(() => this.run(req, (tx) => B.createFromMail(tx, a, { text: text!, reader: jsonReaderFromEnv(), now: this.deps.now(), itemId })));
   }

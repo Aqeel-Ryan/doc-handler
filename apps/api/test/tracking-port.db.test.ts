@@ -42,6 +42,20 @@ describe('milestones entered by a person', () => {
     expect(list.filter((m) => m.kind === 'departed')).toHaveLength(1);
     expect(list[0]!.occurredAt).toBe('2026-11-05T08:00:00.000Z');
   });
+  it('a recorded departure moves a job waiting at "Awaiting departure" to "In transit"; a job anywhere else is left alone', async () => {
+    const sh = (await A.post('/shipments', { reference: `TP-D-${run}` })).body.id as string;
+    await sql((t) => t.query(`INSERT INTO job (tenant_id, reference, current_department, stage, created_by, customer_email, customer_name, shipment_id) VALUES (app_current_tenant(), $1, 'operations', 'awaiting_departure', 'test', 'd@argus.example', 'Argus', $2)`, [`JOB-D-${run}`, sh]));
+    const stage = () => sql(async (t) => (await t.query(`SELECT stage FROM job WHERE shipment_id = $1`, [sh])).rows[0].stage as string);
+    expect(await stage()).toBe('awaiting_departure');
+    expect((await ops.post(`/shipments/${sh}/milestones`, { kind: 'departed', occurred_at: '2026-11-10T08:00:00Z' })).body.status).toBe('recorded');
+    expect(await stage()).toBe('in_transit');
+    const ev = await sql(async (t) => (await t.query(`SELECT summary FROM job_event WHERE job_id = (SELECT id FROM job WHERE shipment_id = $1) AND kind = 'job.stage'`, [sh])).rows);
+    expect(JSON.stringify(ev)).toMatch(/the vessel departed on 10 Nov 2026/);
+    // a job already past that step does not move back
+    await sql((t) => t.query(`UPDATE job SET stage = 'arrival_notice' WHERE shipment_id = $1`, [sh]));
+    await ops.post(`/shipments/${sh}/milestones`, { kind: 'gate_in', occurred_at: '2026-11-09T08:00:00Z' });
+    expect(await stage()).toBe('arrival_notice');
+  });
   it('each container has its own gate-out; a date a week ahead, an unknown kind and a bad date are refused', async () => {
     expect((await ops.post(`/shipments/${ids.a}/milestones`, { kind: 'gate_out', occurred_at: '2026-11-14T08:00:00Z', container_no: C1 })).body.status).toBe('recorded');
     expect((await ops.post(`/shipments/${ids.a}/milestones`, { kind: 'gate_out', occurred_at: '2026-11-14T09:00:00Z', container_no: C2 })).body.status).toBe('recorded');
@@ -79,6 +93,9 @@ describe('milestones entered by a person', () => {
     expect(d).toHaveLength(1);
     expect(d[0]).toMatchObject({ status: 'draft' });
     expect(d[0].body).toMatch(/Latest: /);
+    // The state of the cargo is the milestone just recorded, not the (older) stage of the job: an arrival never says "on its way".
+    expect(d[0].body).not.toMatch(/on its way/);
+    expect(d[0].body).toMatch(/Where it stands: Your cargo has (arrived|been discharged)/);
     await ops.post(`/shipments/${ids.a}/milestones`, { kind: 'delivered', occurred_at: '2026-11-15T09:30:00Z' });
     expect(await drafts()).toHaveLength(1);
   });
