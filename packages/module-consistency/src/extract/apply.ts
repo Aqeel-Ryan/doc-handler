@@ -1,6 +1,6 @@
 import { DateTime } from 'luxon';
 import type { Tx } from '@marsa/db';
-import { audit, normaliseNumericText, type DeadlineKind, type DocType, type LayoutDoc, type LocalDateTime, type NormalisedValue, type ReferenceData } from '@marsa/kernel';
+import { audit, normaliseNumericText, samePortCode, type DeadlineKind, type DocType, type LayoutDoc, type LocalDateTime, type NormalisedValue, type ReferenceData } from '@marsa/kernel';
 
 /**
  * Applies confident extracted values to the shipment: deadlines (the clock everything hangs
@@ -178,7 +178,7 @@ async function hubNotice(tx: Tx, shipmentId: string, fields: Map<string, Applied
   const finalCode: string | null = legs.at(-1)!.discharge_locode ?? null;
   const raw = (fields.get('routing.pod')?.confidence ?? 0) >= APPLY_MIN ? fields.get('routing.pod')!.raw : null;
   const code = raw ? ref.placeByName(raw)?.code ?? null : null;
-  if (!finalCode || !code || code === finalCode) return null;
-  const leg = legs.slice(0, -1).find((l) => l.discharge_locode === code);
+  if (!finalCode || !code || samePortCode(code, finalCode)) return null;
+  const leg = legs.slice(0, -1).find((l) => samePortCode(l.discharge_locode, code));
   return leg ? { legId: leg.id, legSequence: leg.sequence, port: code } : null;
 }

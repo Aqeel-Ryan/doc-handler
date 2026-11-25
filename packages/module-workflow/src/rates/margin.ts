@@ -1,5 +1,5 @@
 import type { Tx } from '@marsa/db';
-import { audit } from '@marsa/kernel';
+import { audit, samePortCode } from '@marsa/kernel';
 import { WorkflowError, type JobRow } from '../jobs.ts';
 import { nameKey, noticePreferenceFor } from '../bookings/clients.ts';
 import { loadPortResolver } from './ports.ts';
@@ -63,7 +63,8 @@ export interface Suggestion { pct: number; ruleId: string; why: string; score: n
 export async function suggestMargin(tx: Tx, job: Pick<JobRow, 'customer_email' | 'customer_name' | 'mode' | 'origin_port' | 'destination_port' | 'origin_country' | 'destination_country'>, partnerId: string | null): Promise<Suggestion | null> {
   const clientId = await clientOfJob(tx, job);
   const ports = await loadPortResolver(tx);
-  const jo = ports.resolve(job.origin_port, job.origin_country), jd = ports.resolve(job.destination_port, job.destination_country);
+  const pm = job.mode === 'AIR' ? 'air' : 'sea';
+  const jo = ports.resolve(job.origin_port, job.origin_country, pm), jd = ports.resolve(job.destination_port, job.destination_country, pm);
   const oKey = jo.status === 'known' ? jo.code : null, dKey = jd.status === 'known' ? jd.code : null;
   const oc = (job.origin_country ?? (jo.status === 'known' ? jo.country : null))?.toUpperCase() ?? null, dc = (job.destination_country ?? (jd.status === 'known' ? jd.country : null))?.toUpperCase() ?? null;
   const rules = await listMarginRules(tx);
@@ -73,8 +74,8 @@ export async function suggestMargin(tx: Tx, job: Pick<JobRow, 'customer_email' |
     if (r.client_id && r.client_id !== clientId) continue;
     if (r.partner_id && r.partner_id !== partnerId) continue;
     if (r.mode && r.mode !== job.mode) continue;
-    if (r.origin_key && r.origin_key !== oKey) continue;
-    if (r.destination_key && r.destination_key !== dKey) continue;
+    if (r.origin_key && !samePortCode(r.origin_key, oKey, pm)) continue;
+    if (r.destination_key && !samePortCode(r.destination_key, dKey, pm)) continue;
     if (r.origin_country && r.origin_country.trim() !== oc) continue;
     if (r.destination_country && r.destination_country.trim() !== dc) continue;
     const score = (r.client_id ? 16 : 0) + (r.partner_id ? 8 : 0) + (r.origin_key ? 3 : 0) + (r.destination_key ? 3 : 0) + (r.origin_country ? 1 : 0) + (r.destination_country ? 1 : 0) + (r.mode ? 1 : 0);

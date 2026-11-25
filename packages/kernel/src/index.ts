@@ -1,6 +1,7 @@
 export * from './doc-types.ts';
 export * from './fields.ts';
 export * from './ports.ts';
+export * from './port-codes.ts';
 export * from './port-index.ts';
 export * from './port-resolver.ts';
 export * from './unlocode-import.ts';

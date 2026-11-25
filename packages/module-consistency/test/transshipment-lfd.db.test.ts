@@ -9,11 +9,13 @@ beforeAll(async () => { db = await setupDb(); T = await newTenant(db, 'Transship
 afterAll(async () => db.end());
 
 
+/** What a person would type for each code: the load port and the discharge port of a leg are different places, so they are different text. */
+const NAME: Record<string, string> = { CNSHA: 'Shanghai', AEJEA: 'Jebel Ali', QAHMD: 'Hamad Port' };
 async function setup(legs: Array<[string, string]>) {
   const s = await newShipment(db, T);
   await withTenant(db, T, async (tx) => {
     let n = 0;
-    for (const [from, to] of legs) await tx.query(`INSERT INTO shipment_leg (tenant_id, shipment_id, sequence, load_port, discharge_port, load_locode, discharge_locode) VALUES (app_current_tenant(), $1, $2, $3, $3, $4, $5)`, [s, ++n, from, from, to]);
+    for (const [from, to] of legs) await tx.query(`INSERT INTO shipment_leg (tenant_id, shipment_id, sequence, load_port, discharge_port, load_locode, discharge_locode) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6)`, [s, ++n, NAME[from] ?? from, NAME[to] ?? to, from, to]);
   });
   const deps = makeDeps(db);
   const apply = async (pod: string) => {

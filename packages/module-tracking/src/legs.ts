@@ -1,5 +1,5 @@
 import { withTenant, type Db, type Tx } from '@marsa/db';
-import { audit, loadPortResolver, type PortResolver } from '@marsa/kernel';
+import { audit, canonicalPortCode, loadPortResolver, type PortResolver } from '@marsa/kernel';
 import type { TrackingProvider } from './provider.ts';
 
 export const LEG_MODES = ['sea', 'air', 'road', 'rail'] as const;
@@ -62,10 +62,11 @@ export function portCodeOf(ports: PortResolver | null, raw: string | null | unde
   const t = (raw ?? '').trim();
   if (!t) return null;
   if (mode === 'air') { const iata = /^[A-Za-z]{3}$/.test(t) ? t : /\(([A-Z]{3})\)|\b([A-Z]{3})\b/.exec(t)?.[1] ?? /\b([A-Z]{3})\b/.exec(t)?.[1]; if (iata) return iata.toUpperCase(); }
-  const r = ports?.resolve(t);
+  const pm = mode === 'air' ? 'air' : 'sea';
+  const r = ports?.resolve(t, null, pm);
   if (r?.status === 'known') return r.code;
   const inline = /\b([A-Z]{2}[A-Z2-9]{3})\b/.exec(t)?.[1];
-  const r2 = inline ? ports?.resolve(inline) : null;
+  const r2 = inline ? ports?.resolve(inline, null, pm) : null;
   return r2?.status === 'known' ? r2.code : null;
 }
 
@@ -108,8 +109,8 @@ export async function saveLeg(db: Db, tenantId: string, shipmentId: string, inpu
     const loadPortNext = pick(input.loadPort, prev?.load_port ?? null), discPortNext = pick(input.dischargePort, prev?.discharge_port ?? null);
     const next = {
       mode, kind: pick(input.kind, prev?.kind ?? null), carrier: pick(input.carrier, prev?.carrier ?? null),
-      loadCode: input.loadCode !== undefined ? input.loadCode : input.loadPort !== undefined ? portCodeOf(index, input.loadPort, mode) : prev?.load_locode ?? null,
-      discCode: input.dischargeCode !== undefined ? input.dischargeCode : input.dischargePort !== undefined ? portCodeOf(index, input.dischargePort, mode) : prev?.discharge_locode ?? null,
+      loadCode: input.loadCode !== undefined ? (input.loadCode ? canonicalPortCode(input.loadCode, mode === 'air' ? 'air' : 'sea') : input.loadCode) : input.loadPort !== undefined ? portCodeOf(index, input.loadPort, mode) : prev?.load_locode ?? null,
+      discCode: input.dischargeCode !== undefined ? (input.dischargeCode ? canonicalPortCode(input.dischargeCode, mode === 'air' ? 'air' : 'sea') : input.dischargeCode) : input.dischargePort !== undefined ? portCodeOf(index, input.dischargePort, mode) : prev?.discharge_locode ?? null,
       ad: pick(input.actualDeparture, prev?.actual_departure ?? null), aa: pick(input.actualArrival, prev?.actual_arrival ?? null),
       vessel: pick(input.vessel, prev?.vessel ?? null), imo: pick(input.imo, prev?.imo ?? null), voyage: pick(input.voyage, prev?.voyage ?? null),
       load: loadPortNext, disc: discPortNext,

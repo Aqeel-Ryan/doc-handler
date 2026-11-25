@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { normaliseCommercial } from '../normalise/text.ts';
+import { canonicalPortCode } from '../port-codes.ts';
 
 /**
  * Reference data (SPEC §5.3 Tier A). The seed CSVs here are deliberately partial and are
@@ -53,7 +54,9 @@ export function buildReferenceData(rows: {
   for (const r of rows.unlocode) {
     const place = { code: r.code, country: r.country, timezone: r.timezone };
     byCode.set(r.code, place);
-    for (const n of r.names) byName.set(normaliseCommercial(n), place);
+    // a place found by its name carries the canonical (sea) code, so two documents that write it with different codes agree
+    const named = { ...place, code: canonicalPortCode(r.code) };
+    for (const n of r.names) byName.set(normaliseCommercial(n), named);
   }
   const scac = new Map(rows.scac.map((r) => [r.code, r]));
   const ccy = new Map(rows.currency.map((r) => [r.code, r]));

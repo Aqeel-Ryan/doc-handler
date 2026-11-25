@@ -46,9 +46,9 @@ describe('port names: "Port", "Mina" and "Puerto" are part of the name', () => {
     expect(code(withSeed, 'Puerto Rico')).toBe('BOPUR');           // the only one with the port function
     expect(code(withSeed, 'Puerto Rico, AR')).toBe('ARPUR');       // the text names Argentina: its only Puerto Rico
   });
-  it('a curated seed port counts as a port even where UNECE lists the code differently: Shanghai stays CNSHA (UNECE 2025-1 lists CNSHA as the airport and CNSGH as the port)', () => {
+  it('Shanghai is CNSGH, UNECE\'s seaport code, whichever rows are loaded (UNECE 2025-1 lists CNSHA as the airport)', () => {
     const r = new PortResolver([S('CNSHA', 'SHANGHAI|SHANGHAI HONGQIAO INTERNATIONAL APT', '---4----'), U('CNSGH', 'SHANGHAI', '12345---'), U('CNSHG', 'SHANGHAI PT', '1-------')], new Map());
-    expect(code(r, 'Shanghai')).toBe('CNSHA');
+    expect(code(r, 'Shanghai')).toBe('CNSGH');   // an old seed row still saying CNSHA does not matter: the code is made canonical
     expect(code(new PortResolver([U('CNSHA', 'SHANGHAI HONGQIAO INTERNATIONAL APT', '---4----'), U('CNSGH', 'SHANGHAI', '12345---')], new Map()), 'Shanghai')).toBe('CNSGH');   // no seed: UNECE's own port
   });
   it('the loose match still works where the exact name is not held: "Port of Hamad" is Hamad', () => {

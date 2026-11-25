@@ -1,5 +1,6 @@
 import type { FileSignalsLike } from './ops.ts';
 import type { JobRow } from './jobs.ts';
+import { samePortCode } from '@marsa/kernel';
 import type { PortIndex } from './sales/ports.ts';
 
 /**
@@ -28,7 +29,7 @@ function portDiffers(ports: PortIndex | null, doc: string | null | undefined, jo
   if (!d) return false; // a port the table does not know: no judgement
   if (jobCountry && d.country && d.country.toUpperCase() !== jobCountry.toUpperCase()) return true;
   const j = jobPort ? ports.resolve(jobPort) : null;
-  return !!(d.code && j?.code && d.code.toUpperCase() !== j.code.toUpperCase());
+  return !!(d.code && j?.code && !samePortCode(d.code, j.code));
 }
 
 export function jobFileMismatches(job: Pick<JobRow, 'origin_port' | 'origin_country' | 'destination_port' | 'destination_country' | 'weight_kg' | 'container_count' | 'commodity' | 'incoterm'>, s: FileSignalsLike | null, ports: PortIndex | null): Mismatch[] {

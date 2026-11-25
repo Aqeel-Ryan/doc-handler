@@ -1,4 +1,5 @@
 import type { Tx } from '@marsa/db';
+import { canonicalPortCode } from './port-codes.ts';
 
 /** Country names (and a few common spellings) -> ISO 3166 alpha-2. Enough for freight enquiries; extend as needed. */
 export const COUNTRY_CODES: Record<string, string> = {
@@ -19,7 +20,7 @@ export class PortIndex {
   constructor(rows: Array<{ code: string; country: string; name: string; source?: string | null; functions?: string | null }>) {
     for (const r of rows) {
       const names = String(r.name).split('|').map((n) => n.trim()).filter(Boolean);
-      const place: PortPlace = { country: r.country, port: titleCase(names[0] ?? r.code), code: r.code };
+      const place: PortPlace = { country: r.country, port: titleCase(names[0] ?? r.code), code: canonicalPortCode(r.code) };
       this.byCode.set(r.code.toUpperCase(), place);
       // a name held by several places: the seed's (curated) one wins, then a sea port; a later row never replaces those
       const rank = (r.source === 'seed' ? 2 : 0) + ((r.functions ?? '')[0] === '1' ? 1 : 0);
@@ -33,7 +34,7 @@ export class PortIndex {
     let port: PortPlace | null = null;
     let country: string | null = null;
     for (const p of parts) {
-      const hit = this.byName.get(p) ?? this.byName.get(p.replace(/^port( of)? /, '')) ?? (/^[a-z]{5}$/.test(p) ? this.byCode.get(p.toUpperCase()) : undefined);
+      const hit = this.byName.get(p) ?? this.byName.get(p.replace(/^port( of)? /, '')) ?? (/^[a-z]{5}$/.test(p) ? this.byCode.get(canonicalPortCode(p)) ?? this.byCode.get(p.toUpperCase()) : undefined);
       if (hit && !port) port = hit;
       const c = COUNTRY_CODES[p] ?? (/^[a-z]{2}$/.test(p) && Object.values(COUNTRY_CODES).includes(p.toUpperCase()) ? p.toUpperCase() : undefined);
       if (c && !country) country = c;

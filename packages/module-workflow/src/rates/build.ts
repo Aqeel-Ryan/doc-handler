@@ -1,5 +1,5 @@
 import type { Tx } from '@marsa/db';
-import { audit } from '@marsa/kernel';
+import { audit, samePortCode } from '@marsa/kernel';
 import { addEvent, type Actor, type JobRow } from '../jobs.ts';
 import { revenueTons, type QuoteCharge } from '../sales/quote-charges.ts';
 import { neededComponents } from '../sales/quote-charges.ts';
@@ -50,18 +50,20 @@ export async function buildFromSheets(tx: Tx, job: JobForBuild, now: Date): Prom
   const oKey = portKey(o.port), dKey = portKey(d.port);
   // Ports are matched by UN/LOCODE only. A job port MARSA is not sure of is a question for a person (who then confirms an alias), never a guess.
   const ports = await loadPortResolver(tx);
-  const jo = ports.resolve(job.origin_port, job.origin_country), jd = ports.resolve(job.destination_port, job.destination_country);
+  const pm = mode === 'AIR' ? 'air' : 'sea';
+  const jo = ports.resolve(job.origin_port, job.origin_country, pm), jd = ports.resolve(job.destination_port, job.destination_country, pm);
   if (jo.status === 'uncertain') out.ports.push({ field: 'origin', raw: jo.raw, suggestions: jo.suggestions });
   if (jd.status === 'uncertain') out.ports.push({ field: 'destination', raw: jd.raw, suggestions: jd.suggestions });
   if (out.ports.length || jo.status !== 'known' || jd.status !== 'known') { out.notes.push(`Confirm which port ${out.ports.map((p) => `“${p.raw}”`).join(' and ')} ${out.ports.length === 1 ? 'is' : 'are'} before rates are looked up. MARSA does not guess a port.`); return out; }
   const oCode = jo.code, dCode = jd.code;
-  const codeOf = (code: string | null, raw: string | null) => code ?? (raw ? (() => { const r = ports.resolve(raw); return r.status === 'known' ? r.code : null; })() : null);
+  const codeOf = (code: string | null, raw: string | null) => code ?? (raw ? (() => { const r = ports.resolve(raw, null, pm); return r.status === 'known' ? r.code : null; })() : null);
   const oCountry = (job.origin_country ?? o.country)?.toUpperCase() ?? null, dCountry = (job.destination_country ?? d.country)?.toUpperCase() ?? null;
   const jobCt = normContainer(job.container_type);
   const lines = (await tx.query(
     `SELECT l.*, s.id AS sheet_id, s.name AS sheet_name, s.label AS sheet_label, s.partner_id, s.valid_from AS sheet_from, s.valid_to AS sheet_to, s.currency AS sheet_currency, p.name AS partner_name
      FROM rate_line l JOIN rate_sheet s ON s.id = l.sheet_id AND s.status = 'active' JOIN freight_partner p ON p.id = s.partner_id AND p.active WHERE l.mode = $1`, [mode])).rows;
-  const matching = lines.filter((l) => codeOf(l.origin_code, l.origin_port) === oCode && codeOf(l.destination_code, l.destination_port) === dCode);
+  const same = (a: string | null, b: string | null) => samePortCode(a, b, pm);
+  const matching = lines.filter((l) => same(codeOf(l.origin_code, l.origin_port), oCode) && same(codeOf(l.destination_code, l.destination_port), dCode));
   void oCountry; void dCountry; void keyMatch;
   if (!matching.length) { out.notes.push(`No rate for ${o.port} (${oCode}) to ${d.port} (${dCode}) (${mode}) in any imported rate sheet.`); return out; }
   void oKey; void dKey;

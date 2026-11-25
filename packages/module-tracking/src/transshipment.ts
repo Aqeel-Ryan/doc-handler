@@ -1,5 +1,5 @@
 import { withoutTenant, withTenant, type Db, type Tx } from '@marsa/db';
-import { audit, loadPortResolver } from '@marsa/kernel';
+import { audit, loadPortResolver, samePortCode } from '@marsa/kernel';
 import { portCodeOf, rowToLeg, TrackingError, type Leg, type LegMode } from './legs.ts';
 import type { MilestoneKind } from './milestones.ts';
 
@@ -73,11 +73,11 @@ export async function resolveEvent(tx: Tx, shipmentId: string, i: { kind: Milest
   let leg: LegRow | undefined;
   if (i.legSequence) leg = legs.find((l) => l.sequence === i.legSequence);
   else if (code && DISCHARGE_LIKE.includes(i.kind)) {
-    const m = legs.filter((l) => l.discharge_locode === code);
+    const m = legs.filter((l) => samePortCode(l.discharge_locode, code, l.mode));
     for (const l of m) { if (!(await taken(i.kind === 'transshipment_discharged' || l !== last ? 'transshipment_discharged' : i.kind, l.id))) { leg = l; break; } }
     leg ??= m.at(-1);
   } else if (code && DEPART_LIKE.includes(i.kind)) {
-    const m = legs.filter((l) => l.load_locode === code);
+    const m = legs.filter((l) => samePortCode(l.load_locode, code, l.mode));
     for (const l of m) { if (!(await taken(l === first && i.kind === 'departed' ? 'departed' : i.kind === 'transshipment_loaded' ? 'transshipment_loaded' : 'hub_departed', l.id))) { leg = l; break; } }
     leg ??= m.at(-1);
   }
@@ -94,7 +94,7 @@ export async function resolveEvent(tx: Tx, shipmentId: string, i: { kind: Milest
   // A hub discharge at a port the plan does not name (the carrier changed the hub): kept, attached to the first hub the plan expects, flagged for a person.
   if (code && i.kind === 'transshipment_discharged') {
     const planned = legs.slice(0, -1).find((l) => l.discharge_locode);
-    if (planned && planned.discharge_locode !== code) {
+    if (planned && !samePortCode(planned.discharge_locode, code, planned.mode)) {
       return { kind: i.kind, legId: planned.id, legSequence: planned.sequence, locationCode: code, hub: true, notifiable: false, hubChanged: { planned: planned.discharge_locode, actual: code, legSequence: planned.sequence } };
     }
   }

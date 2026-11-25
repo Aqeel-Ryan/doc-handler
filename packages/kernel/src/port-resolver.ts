@@ -1,4 +1,5 @@
 import type { Tx } from '@marsa/db';
+import { canonicalPortCode, type PortMode } from './port-codes.ts';
 
 export function jaroWinkler(a: string, b: string): number {
   if (a === b) return 1;
@@ -59,7 +60,15 @@ export class PortResolver {
   /** The same reference index with another set of company aliases (the index is shared, not copied). */
   withAliases(aliases: Map<string, string>): PortResolver { return Object.assign(Object.create(PortResolver.prototype) as PortResolver, this, { aliases }); }
 
-  resolve(raw: string | null | undefined, countryHint?: string | null): PortResolution {
+  /** A found place, with its code made canonical for the leg's mode (a sea leg's "CNSHA" is CNSGH; an air leg's stays CNSHA). */
+  private known(r: { code: string; country: string; name: string }, via: 'alias' | 'code' | 'name', mode: PortMode): PortResolution {
+    const code = canonicalPortCode(r.code, mode);
+    if (code === r.code) return { status: 'known', code: r.code, country: r.country, name: r.name, via };
+    const c = this.byCode.get(code);
+    return { status: 'known', code, country: c?.country ?? code.slice(0, 2), name: c?.name ?? r.name, via };
+  }
+
+  resolve(raw: string | null | undefined, countryHint?: string | null, mode: PortMode = 'sea'): PortResolution {
     const text = (raw ?? '').trim();
     if (!text) return { status: 'empty' };
     // "Jebel Ali, AE" / "Jebel Ali (AE)": the country is a hint, the port is the rest
@@ -69,21 +78,21 @@ export class PortResolver {
     for (const candidate of [text, name]) {
       const k = aliasKey(candidate);
       const a = this.aliases.get(k);
-      if (a && this.byCode.has(a)) { const r = this.byCode.get(a)!; return { status: 'known', code: r.code, country: r.country, name: r.name, via: 'alias' }; }
-      if (a) return { status: 'known', code: a, country: a.slice(0, 2), name: candidate, via: 'alias' }; // an alias to a code the small reference table does not hold
+      if (a && this.byCode.has(a)) return this.known(this.byCode.get(a)!, 'alias', mode);
+      if (a) return this.known({ code: a, country: a.slice(0, 2), name: candidate }, 'alias', mode); // an alias to a code the small reference table does not hold
     }
     const asCode = text.toUpperCase().replace(/\s+/g, '');
-    if (/^[A-Z]{2}[A-Z2-9]{3}$/.test(asCode) && this.byCode.has(asCode)) { const r = this.byCode.get(asCode)!; return { status: 'known', code: r.code, country: r.country, name: r.name, via: 'code' }; }
+    if (/^[A-Z]{2}[A-Z2-9]{3}$/.test(asCode) && (this.byCode.has(asCode) || canonicalPortCode(asCode, mode) !== asCode)) return this.known(this.byCode.get(asCode) ?? { code: asCode, country: asCode.slice(0, 2), name: asCode }, 'code', mode);
     // 1. The name exactly as written ("Port Klang", "Mina Zayed", "Puerto Madryn"): "Port", "Mina" and "Puerto" are part of the name here, never stripped.
     for (const candidate of [name, text]) {
       const exact = this.choose(this.byFull.get(fullKey(candidate)) ?? [], hint);
-      if (exact.length === 1) return { status: 'known', code: exact[0]!.code, country: exact[0]!.country, name: exact[0]!.name, via: 'name' };
+      if (exact.length === 1) return this.known(exact[0]!, 'name', mode);
       if (exact.length > 1) return { status: 'uncertain', raw: text, suggestions: this.suggest(name, hint) };
     }
     // 2. The loose match: "Port of Hamad" is Hamad.
     for (const candidate of [name, text]) {
       const hits = this.choose(this.byName.get(aliasKey(candidate)) ?? [], hint);
-      if (hits.length === 1) return { status: 'known', code: hits[0]!.code, country: hits[0]!.country, name: hits[0]!.name, via: 'name' };
+      if (hits.length === 1) return this.known(hits[0]!, 'name', mode);
     }
     return { status: 'uncertain', raw: text, suggestions: this.suggest(name, hint) };
   }

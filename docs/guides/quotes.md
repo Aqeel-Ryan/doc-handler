@@ -8,7 +8,7 @@ known-issues:
   - "The air and road enquiry reader is measured on 14 synthetic mails only (docs/records/AIR-ROAD-ENQUIRY-EVAL): the rules were tuned on that set, and on it the rules read better than the model, which is not merged with them. IATA airport codes are not mapped and Arabic place names are a short list"
   - "Road: a part-load rate is per kg, pallet or CBM; a flat part-load rate is refused. Border charges apply when the first two letters of the two UN/LOCODEs differ; a sheet line says so by a section containing 'border'. Distance, fuel indices and per-lane time windows are not modelled"
   - "There are no live multi-carrier rates and none are claimed: a quote can only come from a sheet someone imported, or from a partner's emailed reply."
-  - "Only the ports in the loaded UN/LOCODE reference table (packages/kernel/src/reference-data/unlocode.csv, 38 ports today) are known; any other port is a question for a person until the full table is loaded (END-CHECKLIST F10)."
+  - "Only the ports in the loaded UN/LOCODE reference table (packages/kernel/src/reference-data/unlocode.csv, 48 ports today) are known; any other port is a question for a person until the full table is loaded (END-CHECKLIST F10)."
   - "A rate sheet in one currency with freight surcharges in another needs an exchange rate between them (ref_fx_rate); without one that option is not built and says why."
   - "The PDF needs headless Chromium on the server (playwright-core; `pnpm exec playwright install chromium`, or PDF_CHROMIUM_PATH). Without it the PDF route answers 503 and says so."
   - "A PDF's text layer reads Arabic as shaped presentation forms; tests check the Latin tokens and that shaped Arabic is present, and the right-to-left order was checked by eye."
