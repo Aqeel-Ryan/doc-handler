@@ -17,11 +17,11 @@ test('Alex answers with the records it used, as the person, and never sends', as
   await page.goto('/alex'); await expectDirection(page, l);
   await page.getByTestId('alex-question').fill(`status of job ${ref}`);
   await page.getByTestId('alex-send').click();
-  await expect(page.getByTestId('alex-answer').first()).toContainText(ref);
-  await expect(page.getByTestId('alex-turn').first().locator(`a[href="/jobs/${s.sx[l].job}"]`)).toBeVisible();
+  await expect(page.getByTestId('alex-answer').last()).toContainText(ref);
+  await expect(page.getByTestId('alex-turn').last().locator(`a[href="/jobs/${s.sx[l].job}"]`)).toBeVisible();
   await page.getByTestId('alex-question').fill('remind me to chase the carrier invoice');
   await page.getByTestId('alex-send').click();
-  await expect(page.getByTestId('alex-answer').first()).toContainText('chase the carrier invoice');
+  await expect(page.getByTestId('alex-answer').last()).toContainText('chase the carrier invoice');
   const tasks = (await api(page, 'GET', '/tasks')).body as { tasks: Array<{ title: string }> };
   expect(tasks.tasks.some((t) => t.title.includes('chase the carrier invoice'))).toBe(true);
   await page.screenshot({ path: `e2e/.results/alex-${l}.png`, fullPage: true });
