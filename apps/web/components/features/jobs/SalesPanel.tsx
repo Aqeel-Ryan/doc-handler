@@ -267,7 +267,7 @@ export function SalesPanel({ jobId, v, replies = [], zone = 'Asia/Qatar' }: { jo
           )}
         </>
         ) : null}
-        <MessageList messages={v.messages.filter((m) => m.kind === 'customer_quote')} canWork={v.can_work} open={open} setOpen={setOpen} call={call} busy={busy} canSend={canSend} />
+        <MessageList messages={v.messages.filter((m) => m.kind === 'customer_quote')} canWork={v.can_work} open={open} setOpen={setOpen} call={call} busy={busy} canSend={canSend} answer={v.customer_quote?.status === 'accepted' ? 'accepted' : v.customer_quote?.status === 'rejected' ? 'rejected' : null} />
       </StepSection>
 
       <StepSection id="step-booking" {...sec('booking')}>
@@ -278,8 +278,9 @@ export function SalesPanel({ jobId, v, replies = [], zone = 'Asia/Qatar' }: { jo
   );
 }
 
-export function MessageList({ messages, canWork, open, setOpen, call, busy, canSend }: {
-  messages: SalesMessage[]; canWork: boolean; open: string | null; setOpen: (id: string | null) => void;
+export function MessageList({ messages, canWork, open, setOpen, call, busy, canSend, answer = null }: {
+  /** For the quotation: what the customer's answer was, when it was read as accept or decline. A bare reply says nothing about which. */
+  answer?: 'accepted' | 'rejected' | null; messages: SalesMessage[]; canWork: boolean; open: string | null; setOpen: (id: string | null) => void;
   call: (key: string, path: string, body?: unknown, method?: string) => Promise<unknown>; busy: string | null; canSend: boolean;
 }) {
   const tr = useTr();
@@ -292,7 +293,7 @@ export function MessageList({ messages, canWork, open, setOpen, call, busy, canS
           <div className="actions" style={{ justifyContent: 'space-between' }}>
             <span><b>{KIND[m.kind]}{m.partner_name ? `: ${m.partner_name}` : ''}{m.channel === 'whatsapp' ? tr(' (WhatsApp)') : ''}</b><div className="small muted" dir="auto">{m.channel === 'whatsapp' ? tr('WhatsApp to {v0}', { v0: m.to_whatsapp ?? 'no number' }) : tr('To {v0}', { v0: m.to_addrs.join(', ') || 'nobody yet' })}</div></span>
             <span className="actions">
-              {m.status === 'sent' && <StatusPill tone={m.replied_at ? 'ok' : 'wait'}>{m.replied_at ? tr('Replied') : tr('Sent{v0}', { v0: m.sent_at ? ` ${fmtInZone(m.sent_at)}` : '' })}</StatusPill>}
+              {m.status === 'sent' && <StatusPill tone={m.replied_at ? (m.kind === 'customer_quote' ? (answer === 'accepted' ? 'ok' : answer === 'rejected' ? 'need' : 'need') : 'ok') : 'wait'}>{m.replied_at ? (m.kind === 'customer_quote' ? (answer === 'accepted' ? tr('Customer accepted') : answer === 'rejected' ? tr('Customer declined') : tr('Customer replied: read it, not yet accepted')) : tr('Replied')) : tr('Sent{v0}', { v0: m.sent_at ? ` ${fmtInZone(m.sent_at)}` : '' })}</StatusPill>}
               {m.status === 'failed' && <StatusPill tone="need"><T>Not sent: try again</T></StatusPill>}
               {m.status === 'sending' && <StatusPill tone="wait"><T>Sending…</T></StatusPill>}
               {(m.status === 'draft' || m.status === 'failed') && canWork && (

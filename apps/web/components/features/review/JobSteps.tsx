@@ -14,7 +14,7 @@ export function JobSteps({ current, skipped = [] }: { current: JobStep; skipped?
   const tr = useTr();
   const at = JOB_STEPS.findIndex((s) => s.id === current);
   return (
-    <ol className="job-steps" aria-label={tr('Review steps')}>
+    <ol className="job-steps review-steps" aria-label={tr('Review steps')}>
       {JOB_STEPS.map((s, i) => {
         const state = s.id === current ? 'current' : skipped.includes(s.id) ? 'skipped' : i < at ? 'done' : 'todo';
         return (

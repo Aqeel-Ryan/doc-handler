@@ -1266,3 +1266,12 @@ main:has(> .bk) > .jobs-search { margin: 16px 16px 0; }
 .jview a { display: inline-flex; align-items: center; gap: 8px; padding: 8px 18px; border-radius: 999px; text-decoration: none; color: var(--ink-secondary); font-weight: 600; }
 .jview a[aria-current='page'] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgb(0 0 0 / .12); }
 .jview .badge { background: var(--need-icon, #b45309); color: #fff; border-radius: 999px; padding: 0 8px; font-size: 13px; }
+/* Received quotes: the mail header wraps long file names; option buttons and the action row never touch. */
+.mail-head { margin: 0; display: grid; gap: 4px; } .mail-head > div { display: flex; gap: 8px; flex-wrap: wrap; } .mail-head dt { color: var(--ink-secondary); min-inline-size: 64px; } .mail-head dd { margin: 0; min-inline-size: 0; overflow-wrap: anywhere; flex: 1 1 200px; }
+.mail-file { display: block; overflow-wrap: anywhere; }
+.reply-options { margin: 4px 0 0; padding-inline-start: 20px; display: grid; gap: 10px; } .reply-options li { overflow-wrap: anywhere; } .reply-options .button { margin-inline-start: 8px; }
+.received-reply > .actions { margin-block-start: 8px; }
+/* The review's steps are one horizontal row (the department stepper above stays a vertical list). */
+.job-steps.review-steps { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 0 auto; }
+.job-steps.review-steps li { display: inline-flex; gap: 6px; }
+@media (max-width: 700px) { .job-steps.review-steps { margin: 6px 0 0; } }

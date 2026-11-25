@@ -405,9 +405,11 @@ export class SendController {
     const done = (sent: { providerMessageId: string; threadId?: string | null; rfcId: string; rfcIdHash: string }) => withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => markJobMessageSent(tx, actor, claimed, { ...sent })));
     const fail = (why: string) => withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => markJobMessageFailed(tx, id, why)));
     const cc = claimed.cc_addrs;
+    // Continue the customer's conversation when there is one (headers for IMAP / Outlook / Gmail; Gmail also needs its thread id).
+    const replyTo = { inReplyTo: claimed.thread.references.at(-1) ?? null, references: claimed.thread.references };
     try {
       if (mb.provider === 'imap') {
-        const mime = buildRfc822({ from: mb.address, to: claimed.delivered_to, cc, subject: claimed.delivered_subject, body: claimed.body });
+        const mime = buildRfc822({ from: mb.address, to: claimed.delivered_to, cc, subject: claimed.delivered_subject, body: claimed.body, ...replyTo });
         const sender = new ImapSender(mb as ImapMailboxRow);
         await sender.sendRaw(grant, mime.bytes, { from: mb.address, to: [...claimed.delivered_to, ...cc] });
         const sentCopy = await sender.saveSentCopy(mime.bytes);
@@ -415,17 +417,17 @@ export class SendController {
         return { id, status: 'sent', delivered_to: claimed.delivered_to, sent_copy: sentCopy };
       }
       if (mb.provider === 'microsoft') {
-        const mime = buildRfc822({ from: mb.address, to: claimed.delivered_to, cc, subject: claimed.delivered_subject, body: claimed.body });
+        const mime = buildRfc822({ from: mb.address, to: claimed.delivered_to, cc, subject: claimed.delivered_subject, body: claimed.body, ...replyTo });
         const sent = await this.outlookSend(req, mb, msCfg!, mime.bytes, grant);
         const rfcId = sent.internetMessageId ?? mime.messageId;
         await done({ providerMessageId: sent.id, threadId: sent.conversationId, rfcId, rfcIdHash: hashMessageId(rfcId) });
         return { id, status: 'sent', delivered_to: claimed.delivered_to };
       }
-      const mime = buildRfc822({ from: mb.address, to: claimed.delivered_to, cc, subject: claimed.delivered_subject, body: claimed.body });
+      const mime = buildRfc822({ from: mb.address, to: claimed.delivered_to, cc, subject: claimed.delivered_subject, body: claimed.body, ...replyTo });
       const gmail = new Gmail(cfg!, decryptTokens(mb.token_ciphertext), async (t) => {
         await withTenant(this.deps.db, req.tenantId, (tx) => outbound.saveMailboxTokens(tx, mb.id, encryptTokens(t)));
       });
-      const sent = await gmail.sendRaw(grant, mime.bytes);
+      const sent = await gmail.sendRaw(grant, mime.bytes, claimed.thread.threadId);
       const rfcId = (await gmail.messageIdHeader(sent.id).catch(() => null)) ?? mime.messageId;
       await done({ providerMessageId: sent.id, threadId: sent.threadId, rfcId, rfcIdHash: hashMessageId(rfcId) });
       return { id, status: 'sent', delivered_to: claimed.delivered_to };

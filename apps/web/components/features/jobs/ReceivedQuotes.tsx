@@ -132,7 +132,7 @@ export function ReceivedQuotes({ jobId, replies, canWork, canChoose, selectedId,
                 <p className="small" style={{ margin: 0 }}>{optionsShown(r.options ?? []).length < (r.options ?? []).length
                   ? <T>The model and the rules read different prices. The rules&apos; reading is left out and nothing was taken: check the price against the email, then use it.</T>
                   : <T>The partner gave more than one price. None was taken and nothing is suggested: read the email, then choose.</T>}</p>
-                <ul style={{ margin: '4px 0 0', paddingInlineStart: 20 }}>
+                <ul className="reply-options">
                   {optionsShown(r.options ?? []).map(({ o, i }) => (
                     <li key={i}><b>{fmt(o.unit_amount, o.currency)} {o.unit_said ? tr('per {unit_said}', { unit_said: o.unit_said }) : trd(UNIT[o.unit]!)}</b> <span className="small muted">{o.label}</span>{' '}
                       {canWork && !passed && !selectedId && <button className="button" disabled={!!busy} onClick={() => call(`opt-${r.id}-${i}`, `/jobs/${jobId}/replies/${r.id}/quote`, { currency: o.currency, unit_amount: o.unit_amount, unit: o.unit, unit_said: o.unit_said ?? null, notes: `Chosen from ${(r.options ?? []).length} options: ${o.label}`.slice(0, 400) })}><T>Use this option</T></button>}
@@ -156,7 +156,11 @@ export function ReceivedQuotes({ jobId, replies, canWork, canChoose, selectedId,
             )}
             {reading === r.id && (
               <div className="mail-view">
-                <p className="small muted" style={{ margin: 0 }}><T>From</T> {r.from_addr ?? tr('the partner')} · {r.subject ?? tr('(no subject)')}{r.attachments.length ? tr(' · attached: {v0}', { v0: r.attachments.join(', ') }) : ''}</p>
+                <dl className="mail-head small">
+                  <div><dt><T>From</T></dt><dd>{r.from_addr ?? tr('the partner')}</dd></div>
+                  <div><dt><T>Subject</T></dt><dd>{r.subject ?? tr('(no subject)')}</dd></div>
+                  {r.attachments.length > 0 && <div><dt><T>Attached</T></dt><dd>{r.attachments.map((a) => <span key={a} className="mail-file">{a}</span>)}</dd></div>}
+                </dl>
                 <pre style={{ whiteSpace: 'pre-wrap', fontFamily: 'inherit', margin: 0 }}>{r.body || tr('(no text)')}</pre>
                 <p className="small muted" style={{ margin: 0 }}><T>Shows what they wrote in this mail; the quoted history is cut.</T>{r.truncated ? tr(' TRUNCATED: this mail is longer than 20,000 characters and only the first 20,000 are kept here. Open the original in your mailbox for the rest.') : ''}</p>
                 {(r.files ?? []).length > 0 ? (

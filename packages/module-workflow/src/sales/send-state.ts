@@ -22,13 +22,32 @@ export interface JobMessageToSend {
 export const jobMessageHash = (m: { to_addrs: string[]; cc_addrs: string[]; subject: string; body: string; channel?: string | null; to_whatsapp?: string | null }) =>
   createHash('sha256').update(JSON.stringify(m.channel === 'whatsapp' ? ['whatsapp', m.to_whatsapp ?? null, m.body] : [m.to_addrs, m.cc_addrs, m.subject, m.body])).digest('hex');
 
+/** The conversation a message to the CUSTOMER continues: what we already sent them on this job (from this mailbox) and their replies, oldest first. Empty when there is none. */
+export interface CustomerThread { references: string[]; threadId: string | null; subject: string | null }
+
+export async function customerThread(tx: Tx, jobId: string, mailboxId: string, excludeId: string): Promise<CustomerThread> {
+  const sent = (await tx.query(
+    `SELECT id, subject, thread_id, rfc_message_id, reply_message_id_hash, sent_at FROM job_message
+      WHERE job_id = $1 AND id <> $2 AND status = 'sent' AND partner_id IS NULL AND coalesce(channel, 'email') = 'email' AND mailbox_id = $3 AND rfc_message_id IS NOT NULL
+      ORDER BY sent_at`, [jobId, excludeId, mailboxId])).rows;
+  if (!sent.length) return { references: [], threadId: null, subject: null };
+  const replies = (await tx.query(
+    `SELECT message_id, created_at FROM mail_message WHERE message_id IS NOT NULL AND message_id_hash = ANY($1)`, [sent.map((r) => r.reply_message_id_hash).filter(Boolean)])).rows;
+  const chain = [...sent.map((r) => ({ id: r.rfc_message_id as string, at: new Date(r.sent_at).getTime() })), ...replies.map((r) => ({ id: r.message_id as string, at: new Date(r.created_at).getTime() }))].sort((a, b) => a.at - b.at);
+  return {
+    references: [...new Set(chain.map((c) => c.id))].slice(-20),
+    threadId: [...sent].reverse().find((r) => r.thread_id)?.thread_id ?? null,
+    subject: String(sent[0].subject).replace(/^(\s*re:\s*)+/i, ''),
+  };
+}
+
 /**
  * A person approved this draft: lock it for sending. Only the Sales department (or an Owner / Manager) may. The hash must
  * match what is stored now, so the person sends exactly what they read. Refuses a message with no usable recipient.
  */
 export async function claimJobMessage(
   tx: Tx, actor: Actor, id: string, a: { contentHash: string; mailboxId: string; hourlyCap: number },
-): Promise<JobMessageToSend & { delivered_to: string[]; delivered_subject: string }> {
+): Promise<JobMessageToSend & { delivered_to: string[]; delivered_subject: string; thread: CustomerThread }> {
   const m = (await tx.query(
     `SELECT m.id, m.job_id, m.kind, m.status, m.partner_id, p.name AS partner_name, m.to_addrs, m.cc_addrs, m.subject, m.body, m.channel, m.to_whatsapp
      FROM job_message m LEFT JOIN freight_partner p ON p.id = m.partner_id WHERE m.id = $1 FOR UPDATE OF m`, [id])).rows[0];
@@ -44,12 +63,14 @@ export async function claimJobMessage(
           + (SELECT count(*) FROM outbound_message WHERE mailbox_id = $1 AND status IN ('sent', 'sending') AND sent_at > now() - interval '1 hour') AS n`, [a.mailboxId])).rows[0].n;
   if (Number(lastHour) >= a.hourlyCap) throw new WorkflowError('conflict', `This mailbox already sent ${a.hourlyCap} messages in the last hour. Try again later.`);
   const deliveredTo = m.to_addrs as string[];
-  const deliveredSubject = m.subject as string;
+  // A message to the customer continues the conversation the first one started: same thread, "Re:" the subject that thread already has.
+  const thread = m.partner_id ? { references: [], threadId: null, subject: null } : await customerThread(tx, m.job_id, a.mailboxId, id);
+  const deliveredSubject = thread.subject && !/^\s*re:/i.test(m.subject) ? `Re: ${thread.subject}` : m.subject as string;
   const claimed = await tx.query(
     `UPDATE job_message SET status = 'sending', approved_by = $2, mailbox_id = $3, sandbox = false, delivered_to = $4, delivered_subject = $5, sent_at = now(), error = NULL
      WHERE id = $1 AND status IN ('draft', 'failed') RETURNING id`, [id, actor.label, a.mailboxId, deliveredTo, deliveredSubject]);
   if (!claimed.rowCount) throw new WorkflowError('conflict', 'This message is already being sent.');
-  return { ...m, delivered_to: deliveredTo, delivered_subject: deliveredSubject };
+  return { ...m, delivered_to: deliveredTo, delivered_subject: deliveredSubject, thread };
 }
 
 /** The mail server accepted it: record the ids that let a reply be matched, and what it means for the job. */
