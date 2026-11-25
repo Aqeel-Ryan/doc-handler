@@ -322,3 +322,11 @@ Native mode, the file export and the generic REST push need nothing from you. Fo
 4. **Alerts are folded into Tasks ("Everything else").** `/alerts` redirects there; every `user_alert` row and every Telegram/email delivery is unchanged. Say if you want the page back.
 5. **Errors segment retries only where safe.** A failed document can be retried; failed sends, mailbox and TMS pushes link to where they are fixed (no automatic re-send).
 6. **Review is no longer in the sidebar**; it is reached from Tasks (Needs review), the job and file pages, and direct links. On screens under 900 px wide the menu is hidden on the review screen (its Back link leaves).
+
+## Q. UI clean-up round (migration 0106; docs/plans/UI-CLEANUP.md)
+
+1. **Native Arabic review (N)** also covers: the step names (Enquiry … Invoice), Records / Settings / References / More details, Home ("What needs me now", "Jobs at risk"), the assistant (starters, New chat, status), the plain labels (Certainty High/Medium/Low, Vessel number, Port code), and "Documents not linked to a job".
+2. **Decide the assistant's name.** The default is "MARSA Assistant" (Settings > Assistant name). The old on-screen name was "Aqeel"; "Alex" appeared only in code, the `/alex` address, tests and docs (no code was renamed).
+3. **Documents archive** in Records opens the archived shipment files (there was no other archive page).
+4. **Open question:** non-file departments (Sales, Transport, Accounts) still land on Jobs, not the new Home.
+5. **Not done in this round:** hiding every empty field and "one primary button per screen" on every page; the "documents say X, job says Y" marker beside job values is only a link beside the route.

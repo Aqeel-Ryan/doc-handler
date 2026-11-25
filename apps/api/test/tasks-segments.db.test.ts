@@ -49,7 +49,7 @@ afterAll(async () => { await api.close(); await db.end(); });
 describe('who sees what in each segment', () => {
   it('Operations: problems and review items in Needs review, drafts and failures where they belong', async () => {
     const r = await tasksOf(ops);
-    expect(inSeg(r, 'review').map((t) => t.source).sort()).toEqual(['finding', 'review']);
+    expect(inSeg(r, 'review').map((t) => t.id.split(':')[0]).sort()).toEqual(['finding', 'review', 'unlinked']);   // the shipment here has documents and no job
     expect(inSeg(r, 'errors').some((t) => t.id === `failure:doc:${id.failedDoc}` && t.failure?.retry)).toBe(true);
     expect(inSeg(r, 'errors').some((t) => /Unrecognised port/.test(t.title))).toBe(true);
     expect(inSeg(r, 'send').map((t) => t.source)).toEqual([]);   // Operations does not work the Sales department's drafts

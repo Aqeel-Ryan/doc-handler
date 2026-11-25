@@ -151,6 +151,17 @@ export async function loadTasks(deps: Deps, req: AuthedRequest) {
           owner: ownerOf(r.assignee, r.ops_owner, r.job_assignee, r.first_participant),
           since: new Date(r.created_at).toISOString(), deadline: null, href: `/review/${r.document_id}` });
       }
+      // A file with documents but no job (a plain upload): it needs to be linked to a job, or a job made for it.
+      if (s && can(req.principal, 'finding.resolve')) {
+        for (const u of (await tx.query(
+          `SELECT s.id, s.reference, s.created_at, s.origin_country, s.destination_country, ${SHIP_CANDS}
+           FROM shipment s WHERE s.archived_at IS NULL AND s.deleted_at IS NULL AND NOT s.is_retrospective AND NOT EXISTS (SELECT 1 FROM job j WHERE j.shipment_id = s.id)
+             AND EXISTS (SELECT 1 FROM document d WHERE d.shipment_id = s.id)`)).rows) {
+          items.push({ id: `unlinked:${u.id}`, source: 'review', segment: 'review', module: 'documents', tab: 'needs_you', reference: u.reference, client: null, title: 'Documents not linked to a job',
+            explanation: 'These documents belong to no job yet. Link them to a job, or create one.', route: route(u.origin_country, u.destination_country),
+            owner: ownerOf(u.ops_owner, u.job_assignee, u.first_participant), since: new Date(u.created_at).toISOString(), deadline: null, href: `/shipments/${u.id}` });
+        }
+      }
     }
     if (modules.includes('inbox')) {
       for (const m of (await tx.query(

@@ -6,14 +6,14 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
 import { withoutViewer, withTenant } from '@marsa/db';
 import { actorNames, audit } from '@marsa/kernel';
-import { jobOfShipment } from '@marsa/module-workflow';
+import { createJobForShipment, jobOfShipment, linkShipmentToJob } from '@marsa/module-workflow';
 import { workflowActor } from '../../common/workflow-actor.ts';
 import {
   addExpectedDocument, createShipment, extractionV2Enabled, ingestUpload, queries, reconcileShipment, reextractPreview, reextractShipment, removeExpectedDocument,
   retryExtraction, saveShipmentContact, setShipmentArchived, shipmentContacts, updateShipment, type Deps,
 } from '@marsa/module-consistency';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
-import { mapErrors, parse } from '../../common/http.ts';
+import { mapErrors, parse, workflowHttpError } from '../../common/http.ts';
 import { Need } from '../../common/permission.guard.ts';
 import { visibleShipment } from '../../common/visibility.ts';
 import * as S from '../../schemas.ts';
@@ -49,6 +49,24 @@ export class ShipmentsController {
   async jobOf(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
     if (!req.session) return null;
     return withTenant(this.deps.db, req.tenantId, (tx) => jobOfShipment(tx, workflowActor(req), id));
+  }
+
+  /** A plain upload (a file with no job) is linked to an existing job, or a job is made for it. Audit-logged; the same job permissions as everywhere. */
+  @Need('finding.resolve')
+  @Post('shipments/:id/link-job')
+  @HttpCode(200)
+  async linkJob(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: { job_id?: unknown }) {
+    if (typeof body?.job_id !== 'string' || !/^[0-9a-f-]{36}$/i.test(body.job_id)) throw new BadRequestException('Choose a job.');
+    const jobId = body.job_id;
+    try { await withTenant(this.deps.db, req.tenantId, (tx) => linkShipmentToJob(tx, workflowActor(req), id, jobId)); } catch (e) { return workflowHttpError(e); }
+    return { ok: true, job_id: jobId };
+  }
+
+  @Need('finding.resolve')
+  @Post('shipments/:id/create-job')
+  @HttpCode(200)
+  async createJob(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    try { return await withTenant(this.deps.db, req.tenantId, (tx) => createJobForShipment(tx, workflowActor(req), id)); } catch (e) { return workflowHttpError(e); }
   }
 
   @Need('shipment.view')

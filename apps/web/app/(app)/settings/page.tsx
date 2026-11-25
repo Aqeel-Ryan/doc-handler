@@ -5,6 +5,7 @@ import { ButtonLink, Card, EmptyState } from '@/components/ui';
 import { MailboxAdmin, type MailboxRow } from '@/components/features/settings/MailboxAdmin';
 import { PalletLimits } from '@/components/features/settings/PalletLimits';
 import { FeatureSwitches } from '@/components/features/settings/FeatureSwitches';
+import { AssistantName } from '@/components/features/settings/AssistantName';
 import { T } from '@/components/T';
 
 /** Settings by role: rule tolerances (Owner changes, Manager sees), message templates (none yet), purge (Owner). */
@@ -20,10 +21,12 @@ export default async function SettingsPage() {
     can('records.purge') ? api<PurgePreview>('/purge') : Promise.resolve(null),
     can('team.manage') ? api<MailboxRow[]>('/mailboxes') : Promise.resolve(null),
   ]);
+  const assistant = can('team.manage') ? await api<{ name: string; is_default: boolean }>('/assistant/settings').catch(() => null) : null;
   return (
     <>
       <div className="page-head"><h1><T>Settings</T></h1></div>
       <div className="stack">
+        {assistant && <Card className="card-pad"><AssistantName name={assistant.is_default ? '' : assistant.name} /></Card>}
         {!rules && !purge && !mailboxes && <Card><EmptyState title={tr('Nothing to change here for your role.')} icon="lock" /></Card>}
         {rules && (
           <section className="panel">

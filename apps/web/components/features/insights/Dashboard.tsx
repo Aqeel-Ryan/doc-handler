@@ -62,7 +62,7 @@ export async function Dashboard({ o }: { o: Overview }) {
       <div className="in-wrap">
         <div className="in-main">
           <div className="in-kpis">
-            <section className="in-card in-hero"><b>{h.draftsUsed.value == null ? '—' : pct(h.draftsUsed.value)}</b><span><T>of Aqeel&apos;s drafts were sent</T></span><Delta value={h.draftsUsed.delta} good="up" unit=" pt" /></section>
+            <section className="in-card in-hero"><b>{h.draftsUsed.value == null ? '—' : pct(h.draftsUsed.value)}</b><span><T>of the assistant&apos;s drafts were sent</T></span><Delta value={h.draftsUsed.delta} good="up" unit=" pt" /></section>
             <section className="in-card in-hero"><b>{h.timeToQuote.value == null ? '—' : hours(h.timeToQuote.value)}</b><span><T>from request to quote (median)</T></span><Delta value={h.timeToQuote.delta} good="down" unit=" h" /></section>
             <section className="in-card in-hero"><b>{h.openJobs.value}</b><span><T>jobs open now</T></span><small className="in-delta" data-flat>{h.openJobs.idle} <T>idle for over 7 days</T></small></section>
             <section className="in-card in-hero"><b>{h.newJobs.value}</b><span><T>new jobs this week</T></span><Delta value={h.newJobs.delta} good="up" /></section>
@@ -91,8 +91,8 @@ export async function Dashboard({ o }: { o: Overview }) {
         </div>
 
         <aside className="in-side">
-          <section className="in-card"><h2><T>Aqeel: drafts sent</T></h2><p className="muted small"><T>share of drafts sent, per week</T></p>
-            <LineChart points={o.drafts.trend} unit="pct" label={tr('Aqeel: drafts sent')} /></section>
+          <section className="in-card"><h2><T>Assistant: drafts sent</T></h2><p className="muted small"><T>share of drafts sent, per week</T></p>
+            <LineChart points={o.drafts.trend} unit="pct" label={tr('Assistant: drafts sent')} /></section>
           <section className="in-card"><h2><T>Most common tasks</T></h2><p className="muted small"><T>open now</T></p>
             {o.commonTasks.length === 0 ? <p className="muted"><T>No data yet</T></p> : (() => { const max = Math.max(1, ...o.commonTasks.map((r) => r.n)); return <ol className="in-rank">{o.commonTasks.map((r) => <li key={r.label}><span dir="auto">{r.code ? <TD vars={r.params ?? undefined}>{r.code}</TD> : <TD>{r.label}</TD>}</span><span className="in-bar-h" aria-hidden><i style={{ inlineSize: `${(r.n / max) * 100}%` }} /></span><b>{r.n}</b></li>)}</ol>; })()}</section>
           <section className="in-card"><h2><T>Activity</T></h2>

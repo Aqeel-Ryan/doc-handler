@@ -39,8 +39,13 @@ export default async function TodayPage() {
   const tz = h.timezone || me?.user?.timezone || FALLBACK_TZ;
   const first = me?.user?.display_name.split(' ')[0];
 
-  const need = tk.tasks.filter((x) => (x.actionable ?? x.tab !== 'waiting')).slice(0, SHOWN);
-  const needMore = Math.max(0, tk.tasks.filter((x) => (x.actionable ?? x.tab !== 'waiting')).length - need.length);
+  // Several tasks of the same kind on one job are one line ("Check extracted data" x 5), so the list is short.
+  const todo = tk.tasks.filter((x) => (x.actionable ?? x.tab !== 'waiting'));
+  const grouped = new Map<string, TaskRow & { n: number }>();
+  for (const x of todo) { const k = `${x.reference}|${x.title}`; const g = grouped.get(k); if (g) g.n++; else grouped.set(k, { ...x, n: 1 }); }
+  const lines = [...grouped.values()];
+  const need = lines.slice(0, SHOWN);
+  const needMore = Math.max(0, lines.length - need.length);
   const soon = now.getTime() + 48 * 3_600_000;
   const risks = new Map<string, RiskRow>();
   for (const p of h.problems) {
@@ -67,7 +72,7 @@ export default async function TodayPage() {
         <ul className="task-list" aria-labelledby="needs-me" style={{ listStyle: 'none', margin: 0, padding: 0 }} data-testid="home-needs">
           {need.map((x) => (
             <Card as="li" key={x.id} className="waiting-row">
-              <div><b dir="auto">{x.title}</b><p className="small muted" dir="auto">{x.reference}</p></div>
+              <div><b dir="auto">{x.title}{x.n > 1 ? ` × ${x.n}` : ''}</b><p className="small muted" dir="auto">{x.reference}</p></div>
               <span className="actions"><ButtonLink variant="primary" href={x.href}><T>Open</T></ButtonLink></span>
             </Card>
           ))}

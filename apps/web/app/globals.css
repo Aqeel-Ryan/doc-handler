@@ -1194,3 +1194,40 @@ main:has(.wb-page) { padding-block: 16px; }
 .jobs-search { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; padding: 6px 8px 6px 14px; background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--r-card); }
 .jobs-search input[type=search] { flex: 1; min-inline-size: 0; border: 0; background: transparent; font: inherit; color: inherit; padding: 8px 4px; outline: none; }
 .jobs-search:focus-within { outline: 3px solid var(--focus); outline-offset: 1px; }
+
+/* ── assistant: header, ship, messages (the ship is still unless hovered or working; reduced motion keeps it still) ── */
+.aqeel-fab { color: #fff; }
+.ship { display: block; overflow: visible; }
+.ship-hull { fill: currentColor; opacity: .95; } .ship-bridge { fill: #fff; opacity: .92; } .ship-window { fill: var(--accent, #0f6b6b); }
+.ship-c1 { fill: #f2a65a; } .ship-c2 { fill: #8ecae6; } .ship-c3 { fill: #e76f51; }
+.ship-wave { fill: currentColor; opacity: .35; }
+.aqeel-fab .ship-body { transform-origin: 32px 30px; }
+@media (prefers-reduced-motion: no-preference) {
+  .aqeel-fab:hover .ship-bob .ship-body, .aqeel-fab:focus-visible .ship-bob .ship-body { animation: ship-bob 1.6s ease-in-out infinite; }
+  .assist-sea[data-busy] .ship-sail { animation: ship-sail 5s linear infinite; }
+  [dir='rtl'] .assist-sea[data-busy] .ship-sail { animation-name: ship-sail-rtl; }
+  .ship-calm .ship-body { animation: ship-bob 4s ease-in-out infinite; }
+}
+@keyframes ship-bob { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-2px) rotate(-2deg); } }
+@keyframes ship-sail { from { transform: translateX(-30px); } to { transform: translateX(calc(min(400px, 100vw) + 0px)); } }
+@keyframes ship-sail-rtl { from { transform: translateX(30px); } to { transform: translateX(calc(-1 * min(400px, 100vw))); } }
+.assist-dock { color-scheme: light dark; }
+.assist-head { background: linear-gradient(180deg, var(--surface), var(--surface)); }
+.assist-title { display: grid; line-height: 1.15; } .assist-title small { color: var(--ink-secondary); font-size: 12px; } .assist-title small[data-busy] { color: var(--accent); }
+.assist-sea { block-size: 26px; overflow: hidden; position: relative; border-block-end: 1px solid var(--hairline); color: var(--accent, #0f6b6b); background: linear-gradient(180deg, transparent 60%, color-mix(in srgb, var(--accent, #0f6b6b) 10%, transparent)); }
+.assist-sea .ship { position: absolute; inset-block-end: -4px; inset-inline-start: 0; opacity: 0; } .assist-sea[data-busy] .ship { opacity: 1; }
+.assist-sea::after { content: ''; position: absolute; inset-inline: 0; inset-block-end: 3px; block-size: 2px; background: color-mix(in srgb, var(--accent, #0f6b6b) 35%, transparent); border-radius: 2px; }
+.assist-empty { display: grid; justify-items: center; gap: 10px; text-align: center; padding-block: 18px; color: var(--accent, #0f6b6b); }
+.assist-empty p { color: var(--ink); margin: 0; }
+.assist-starters { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.chip-btn { border: 1px solid var(--hairline); background: var(--surface); color: var(--ink); border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 14px; cursor: pointer; min-block-size: 36px; }
+.chip-btn:hover { border-color: var(--accent); } .chip-btn:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.assist-turn { gap: 8px; }
+.assist-q { background: var(--accent, #0f6b6b); color: #fff; padding: 8px 12px; border-radius: 14px 14px 4px 14px; justify-self: end; max-inline-size: 85%; font-size: 15px; }
+[dir='rtl'] .assist-q { border-radius: 14px 14px 14px 4px; }
+.assist-a { background: var(--chip-bg); padding: 8px 12px; border-radius: 14px 14px 14px 4px; justify-self: start; max-inline-size: 92%; overflow-wrap: anywhere; }
+[dir='rtl'] .assist-a { border-radius: 14px 14px 4px 14px; }
+.md p { margin: 0 0 6px; } .md p:last-child { margin: 0; } .md ul, .md ol { margin: 0 0 6px; padding-inline-start: 20px; } .md code { background: rgb(0 0 0 / .08); padding: 0 4px; border-radius: 4px; }
+.md-table { overflow-x: auto; margin: 6px 0; } .md-table table { border-collapse: collapse; font-size: 13px; } .md-table th, .md-table td { border: 1px solid var(--hairline); padding: 4px 8px; text-align: start; } .md-table th { background: rgb(0 0 0 / .05); }
+
+main:has(> .bk) > .jobs-search { margin: 16px 16px 0; }

@@ -6,6 +6,7 @@ import { apiFetch, errorText } from '@/lib/client';
 import { Icon, type IconName } from '@/components/ui';
 import { uiText } from '@/lib/tr';
 import { T, TD, useTr, useTrD } from '@/components/T';
+import { UnlinkedActions } from '@/components/features/tasks/UnlinkedActions';
 import { AlertRow, MarkAllRead, type AlertData } from '@/components/features/alerts/Alerts';
 import { ReassignTask } from '@/components/features/tasks/ReassignTask';
 
@@ -191,6 +192,7 @@ export function TasksBoard({ tasks, segments, activity, meId, canAssign, isManag
                     <span className="tk-what"><b dir="auto">{x.title_code ? <TD vars={x.title_params}>{x.title_code}</TD> : x.title}</b>
                       <small dir="auto">{x.explanation_code ? <TD vars={x.explanation_params}>{x.explanation_code}</TD> : x.explanation}</small></span>
                     <span className="tk-owner" onClick={(e) => e.stopPropagation()}>
+                      {x.id.startsWith('unlinked:') && <UnlinkedActions shipmentId={x.id.slice('unlinked:'.length)} />}
                       {x.source === 'task' && <button className="button small" data-testid="task-done" onClick={async () => { await apiFetch(`/tasks/${x.id}/done`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }); router.refresh(); }}><T>Done</T></button>}
                       {canHand && <ReassignTask taskId={x.id} ownerId={x.owner.user_id} people={people!} />}
                       <span className="bk-who" title={`${x.owner.name}${x.owner.explicit ? '' : ` (${tr('default owner')})`}`} aria-label={tr('Owner: {name}', { name: x.owner.name })} style={{ background: `hsl(${hue(x.owner.name)} 38% 42%)` }}>{initials(x.owner.name)}</span>

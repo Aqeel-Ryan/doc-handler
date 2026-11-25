@@ -32,7 +32,7 @@ const flag = (cc: string | null) => (cc && /^[A-Za-z]{2}$/.test(cc) ? String.fro
 const num = (v: string | null, unit: string) => (v == null || Number(v) === 0 ? null : `${Number(v).toLocaleString('en-GB')} ${unit}`);
 const name = (r: { from: string | null; fromName: string | null }) => r.fromName || r.from || '?';
 
-/** What is still to check on a job, as the Check list shows it: what Aqeel flagged, what it assumed, what it could not read, and what is missing. Each has a state. */
+/** What is still to check on a job, as the Check list shows it: what the assistant flagged, what it assumed, what it could not read, and what is missing. Each has a state. */
 function checksOf(job: JobBrief, tr: (t: string) => string): { done: Array<{ title: string; note?: string; ok: boolean }>; missing: string[] } {
   const d = (job.details ?? {}) as Record<string, unknown>;
   const oq = (d.open_questions ?? {}) as Open;
@@ -46,7 +46,7 @@ function checksOf(job: JobBrief, tr: (t: string) => string): { done: Array<{ tit
   return { done: items, missing: need.filter(([, v]) => v == null || v === '').map(([k]) => k) };
 }
 
-/** The Inbox: every mailbox read live ("All"), and what needs a person ("To do"); the mail, its files, Aqeel's draft and the job's details side by side. */
+/** The Inbox: every mailbox read live ("All"), and what needs a person ("To do"); the mail, its files, the assistant's draft and the job's details side by side. */
 export default async function InboxPage({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string; mailbox?: string; m?: string; mb?: string; item?: string; skip?: string; j?: string; scope?: string; status?: string; doc?: string; rdoc?: string; thread?: string; reply?: string }> }) {
   const tr = await getTr();
   const sp = await searchParams;
@@ -185,7 +185,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
             {job?.draft && !sp.reply && (
               <Link className="mv-draft" href={qs({ ...here, reply: '1' })}>
                 <span className="mv-draft-ic"><Icon name="edit" size={20} /></span>
-                <span><b><T>Aqeel&apos;s draft to</T> {job.draft.to_addrs.join(', ')}</b><span className="mv-draft-prev" dir="auto">{job.draft.body.replace(/\s+/g, ' ').slice(0, 140)}</span></span>
+                <span><b><T>Draft to</T> {job.draft.to_addrs.join(', ')}</b><span className="mv-draft-prev" dir="auto">{job.draft.body.replace(/\s+/g, ' ').slice(0, 140)}</span></span>
               </Link>
             )}
           </div>
@@ -227,7 +227,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
                 <span><b>{job.drafts > 0 ? tr('To check') : job.status === 'open' ? tr('On track') : tr('Done')}</b>
                   <span className="small muted">{job.tasks.total > 0 ? `${job.tasks.open} ${tr('of')} ${job.tasks.total} ${tr('tasks open')}` : job.drafts > 0 ? `${job.drafts} ${job.drafts === 1 ? tr('message ready to send') : tr('messages ready to send')}` : `${job.stage} · ${job.current_department}`}</span></span>
               </p>
-              <h4 className="mv-h"><T>What Aqeel found</T>{typeof job.details?.confidence === 'string' && <span className="mv-conf" data-level={job.details.confidence}>{job.details.confidence === 'certain' ? tr('Sure') : job.details.confidence === 'likely' ? tr('Likely') : tr('Unsure')}</span>}</h4>
+              <h4 className="mv-h"><T>What was found in the mail</T>{typeof job.details?.confidence === 'string' && <span className="mv-conf" data-level={job.details.confidence}>{job.details.confidence === 'certain' ? tr('Sure') : job.details.confidence === 'likely' ? tr('Likely') : tr('Unsure')}</span>}</h4>
               <dl className="mv-facts">
                 {([
                   [tr('Customer'), job.customer_name], [tr('Contact'), job.customer_email], [tr('Customer ref'), typeof job.details?.customer_ref === 'string' ? job.details.customer_ref : null],

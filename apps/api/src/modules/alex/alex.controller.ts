@@ -1,7 +1,7 @@
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Post, Query, Req } from '@nestjs/common';
 import { z } from 'zod';
 import { withoutViewer, withTenant } from '@marsa/db';
-import { ApprovalError, dbEntitlements } from '@marsa/kernel';
+import { ApprovalError, audit, dbEntitlements } from '@marsa/kernel';
 import type { Deps } from '@marsa/module-consistency';
 import { approveChange, CONFIG_KINDS, interpretRequest, logChangeRequest, proposeChange, rejectChange, WorkflowError } from '@marsa/module-workflow';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
@@ -20,8 +20,29 @@ import { alexReader, ask } from './alex.service.ts';
 @Controller()
 export class AlexController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}
-  private person(req: AuthedRequest) { if (!req.session) throw new ForbiddenException('Only a signed-in person can use Aqeel.'); return req.session; }
+  private person(req: AuthedRequest) { if (!req.session) throw new ForbiddenException('Only a signed-in person can use the assistant.'); return req.session; }
   private run<T>(req: AuthedRequest, fn: Parameters<typeof withTenant<T>>[2]) { return withTenant(this.deps.db, req.tenantId, fn).catch(workflowHttpError); }
+
+  /** What this company calls its assistant (a company setting; the neutral default is "MARSA Assistant"). */
+  @AnyUser()
+  @Get('assistant/settings')
+  async assistantSettings(@Req() req: AuthedRequest) {
+    const r = (await this.run(req, (tx) => tx.query(`SELECT assistant_name FROM company_setting`))).rows[0];
+    return { name: (r?.assistant_name as string | null) ?? 'MARSA Assistant', is_default: !r?.assistant_name };
+  }
+
+  @Need('team.manage')
+  @Post('assistant/settings')
+  @HttpCode(200)
+  async setAssistantName(@Req() req: AuthedRequest, @Body() body: unknown) {
+    const b = parse(z.object({ name: z.string().trim().max(40).nullable() }).strict(), body, messagesOnly);
+    const name = b.name && b.name.length ? b.name : null;
+    await this.run(req, async (tx) => {
+      await tx.query(`INSERT INTO company_setting (tenant_id, assistant_name, updated_by) VALUES (app_current_tenant(), $1, $2) ON CONFLICT (tenant_id) DO UPDATE SET assistant_name = EXCLUDED.assistant_name, updated_at = now(), updated_by = EXCLUDED.updated_by`, [name, req.actor]);
+      await audit(tx, { actor: req.actor, action: 'settings.assistant_name_changed', entity: 'settings', entityId: 'assistant', data: { name } });
+    });
+    return { name: name ?? 'MARSA Assistant', is_default: !name };
+  }
 
   @AnyUser()
   @Post('alex/ask')

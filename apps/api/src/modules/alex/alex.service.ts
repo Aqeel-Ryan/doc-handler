@@ -28,7 +28,7 @@ const HELP = 'I can look things up for you and make drafts and tasks, never send
 
 export async function ask(deps: Deps, req: AuthedRequest, question: string): Promise<AlexAnswer> {
   const s = req.session;
-  if (!s) throw new WorkflowError('forbidden', 'Only a signed-in person can ask Aqeel.');
+  if (!s) throw new WorkflowError('forbidden', 'Only a signed-in person can ask the assistant.');
   const { tool, args, by } = await pickTool(alexReader(), question);
   let out: AlexAnswer;
   if (tool === 'unknown') out = { tool, answer: 'I can only help with your shipments, jobs, quotations, invoices and tasks, using the tools I have. Ask "what can you do?" to see them.', citations: [], created: null };

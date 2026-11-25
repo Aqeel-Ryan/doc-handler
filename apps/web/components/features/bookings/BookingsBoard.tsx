@@ -10,7 +10,7 @@ export interface BoardKpis { with_change: number; in_transit: number; delivered_
 const day = (iso: unknown) => (typeof iso === 'string' ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '');
 
 const CONFIG: BoardConfig = {
-  title: uiText('Bookings'), subtitle: uiText('Booking requests from email, checked by Aqeel and booked, then followed until delivery.'), refHeader: uiText('Booking'),
+  title: uiText('Bookings'), subtitle: uiText('Booking requests from email, checked by the assistant and booked, then followed until delivery.'), refHeader: uiText('Booking'),
   testid: 'booking-row', idAttr: 'data-booking-id', panelKey: 'marsa.bookings.panel', noRows: uiText('No bookings yet. A booking request in the inbox becomes one here.'),
   stages: [
     { key: 'received', label: uiText('Received') }, { key: 'checked', label: uiText('Checked') }, { key: 'booked', label: uiText('Booked') },

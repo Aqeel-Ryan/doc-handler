@@ -1,7 +1,7 @@
 import { Flash } from '@/components/layout/Flash';
 import { ZoneSync } from '@/components/layout/ZoneSync';
 import { Sidebar } from '@/components/layout/Sidebar';
-import { AqeelButton } from '@/components/layout/AqeelButton';
+import { AssistantButton } from '@/components/layout/AssistantButton';
 import { AssistantProvider } from '@/components/assistant/Assistant';
 import { api, lang, me as getMe, t as getT } from '@/lib/api';
 import { T } from '@/components/T';
@@ -10,6 +10,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const l = await lang();
   const me = await getMe();
   const d = await getT();
+  const assistantName = await api<{ name: string }>('/assistant/settings').then((r) => r.name).catch(() => 'MARSA Assistant');
   let counts: { today: number; review: number; alerts: number; jobs: number; tasks: number; bookingRequests: boolean } = { today: 0, review: 0, alerts: 0, jobs: 0, tasks: 0, bookingRequests: false };
   try {
     const c = await api<{ today: number; review: number }>('/home/counts');
@@ -28,7 +29,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   }
   return (
     <>
-    <AssistantProvider>
+    <AssistantProvider name={assistantName}>
       <a className="skip-link" href="#main"><T>Skip to content</T></a>
       <div className="shell">
         <div className="side-col"><Sidebar me={me} counts={counts} lang={l} /></div>
@@ -39,7 +40,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           {children}
         </main>
       </div>
-      <AqeelButton />
+      <AssistantButton />
     </AssistantProvider>
     </>
   );
