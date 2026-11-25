@@ -19,7 +19,7 @@ export async function seedReferenceTables(ownerUrl = process.env.DATABASE_OWNER_
     await c.query('BEGIN');
     for (const r of readCsv('unlocode.csv')) {
       await c.query(`INSERT INTO ref_unlocode (code, country, name, timezone) VALUES ($1, $2, $3, $4)
-        ON CONFLICT (code) DO UPDATE SET country = EXCLUDED.country, timezone = EXCLUDED.timezone,
+        ON CONFLICT (code) DO UPDATE SET country = EXCLUDED.country, timezone = EXCLUDED.timezone, source = 'seed',
           name = (SELECT string_agg(n, '|' ORDER BY o) FROM (SELECT n, min(o) AS o FROM unnest(string_to_array(EXCLUDED.name, '|') || string_to_array(ref_unlocode.name, '|')) WITH ORDINALITY AS u(n, o) GROUP BY n) x)`,
         [r.code, r.country, r.names, r.timezone || null]);
     }

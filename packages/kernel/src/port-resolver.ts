@@ -28,23 +28,30 @@ export function jaroWinkler(a: string, b: string): number {
  * Anything else is UNCERTAIN: MARSA offers suggestions (similar names, the same country first) and a person picks one, which is then saved as the company's alias.
  * Nothing is guessed: an uncertain port is never matched automatically.
  */
-export interface PortRef { code: string; country: string; name: string; names: string[]; /** curated in the seed (a name here is one we chose to know) */ seed?: boolean; /** UN/LOCODE function says sea port */ seaPort?: boolean }
+export interface PortRef { code: string; country: string; name: string; names: string[]; /** curated in the seed (a name here is one we chose to know) */ seed?: boolean; /** the UN/LOCODE function says sea port, or it is one of the seed's curated ports (a forwarder's own list: e.g. CNSHA, which UNECE lists as the airport but every booking system uses for Shanghai port) */ seaPort?: boolean }
 export type PortResolution =
   | { status: 'known'; code: string; country: string; name: string; via: 'alias' | 'code' | 'name' }
   | { status: 'uncertain'; raw: string; suggestions: Array<{ code: string; country: string; name: string; score: number }> }
   | { status: 'empty' };
 
 export const aliasKey = (s: string) => s.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\bport of\b|\bport\b|\bthe\b|\bseaport\b|\bterminal\b/g, ' ').replace(/[^a-z0-9؀-ۿ]+/g, ' ').trim().replace(/\s+/g, ' ');
+/** A name as written, only case, accents and punctuation ignored: "Port Klang", "port klang" and "PORT-KLANG" are one key. "Port", "Mina" and "Puerto" are kept: they are part of the name. */
+export const fullKey = (s: string) => s.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9؀-ۿ]+/g, ' ').trim().replace(/\s+/g, ' ');
+/** The ways a UN/LOCODE name is also written: the whole name, without a trailing "(...)", before a "/" (the place it lies in), before a ",". */
+const nameForms = (n: string): string[] => [...new Set([n, n.replace(/\s*\([^)]*\)\s*$/, ''), n.split('/')[0]!, n.split(',')[0]!].map((x) => fullKey(x)).filter(Boolean))];
 const titleCase = (s: string) => s.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase());
 
 export class PortResolver {
   private byCode = new Map<string, PortRef>();
   private byName = new Map<string, PortRef[]>();
+  /** Names exactly as written (nothing stripped): tried before the loose match. */
+  private byFull = new Map<string, PortRef[]>();
   constructor(refs: Array<{ code: string; country: string; name: string; source?: string | null; functions?: string | null }>, private readonly aliases: Map<string, string>) {
     for (const r of refs) {
       const names = String(r.name).split('|').map((x) => x.trim()).filter(Boolean);
-      const ref: PortRef = { code: r.code, country: r.country.trim(), name: titleCase(names[0] ?? r.code), names, seed: r.source === 'seed', seaPort: (r.functions ?? '')[0] === '1' };
+      const ref: PortRef = { code: r.code, country: r.country.trim(), name: titleCase(names[0] ?? r.code), names, seed: r.source === 'seed', seaPort: (r.functions ?? '')[0] === '1' || r.source === 'seed' };
       this.byCode.set(r.code, ref);
+      for (const n of names) for (const fk of nameForms(n)) { const l = this.byFull.get(fk) ?? this.byFull.set(fk, []).get(fk)!; if (!l.some((x) => x.code === ref.code)) l.push(ref); }
       for (const n of names) { const k = aliasKey(n); const list = this.byName.get(k) ?? this.byName.set(k, []).get(k)!; if (!list.some((x) => x.code === ref.code)) list.push(ref); }
     }
   }
@@ -67,13 +74,29 @@ export class PortResolver {
     }
     const asCode = text.toUpperCase().replace(/\s+/g, '');
     if (/^[A-Z]{2}[A-Z2-9]{3}$/.test(asCode) && this.byCode.has(asCode)) { const r = this.byCode.get(asCode)!; return { status: 'known', code: r.code, country: r.country, name: r.name, via: 'code' }; }
+    // 1. The name exactly as written ("Port Klang", "Mina Zayed", "Puerto Madryn"): "Port", "Mina" and "Puerto" are part of the name here, never stripped.
     for (const candidate of [name, text]) {
-      let hits = (this.byName.get(aliasKey(candidate)) ?? []).filter((r) => !hint || r.country === hint);
-      // Several places answer to this name (the full UN/LOCODE table has many homonyms): the one we curated, else the only sea port, is meant. Still several: uncertain, a person picks.
-      if (hits.length > 1) { const seeded = hits.filter((r) => r.seed); if (seeded.length === 1) hits = seeded; else { const ports = hits.filter((r) => r.seaPort); if (ports.length === 1) hits = ports; } }
+      const exact = this.choose(this.byFull.get(fullKey(candidate)) ?? [], hint);
+      if (exact.length === 1) return { status: 'known', code: exact[0]!.code, country: exact[0]!.country, name: exact[0]!.name, via: 'name' };
+      if (exact.length > 1) return { status: 'uncertain', raw: text, suggestions: this.suggest(name, hint) };
+    }
+    // 2. The loose match: "Port of Hamad" is Hamad.
+    for (const candidate of [name, text]) {
+      const hits = this.choose(this.byName.get(aliasKey(candidate)) ?? [], hint);
       if (hits.length === 1) return { status: 'known', code: hits[0]!.code, country: hits[0]!.country, name: hits[0]!.name, via: 'name' };
     }
     return { status: 'uncertain', raw: text, suggestions: this.suggest(name, hint) };
+  }
+
+  /**
+   * Several places answer to a name (the full UN/LOCODE table has many homonyms). In order: only the places in the country the text names, if it names one; a place with the port function
+   * over an inland one; the one we curated (the seed); then, if still several, they are all returned and the caller says uncertain: a person picks.
+   */
+  private choose(hits: PortRef[], hint: string | null): PortRef[] {
+    let h = hint ? hits.filter((r) => r.country === hint) : hits;
+    if (h.length > 1) { const ports = h.filter((r) => r.seaPort); if (ports.length) h = ports; }
+    if (h.length > 1) { const seeded = h.filter((r) => r.seed); if (seeded.length === 1) h = seeded; }
+    return h;
   }
 
   /** Similar names (and a code that looks like a UN/LOCODE but is not in the table), best first. Suggestions only. */

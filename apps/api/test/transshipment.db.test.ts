@@ -244,17 +244,23 @@ describe('the old behaviour is kept for events with no known leg', () => {
 });
 
 describe('a place that is named but is not the final port is never an arrival', () => {
-  it('"Port Klang" (not in the seed table, not on any leg): recorded as an unrecognised discharge with the place as written, a task, and no arrival, alert or draft', async () => {
+  it('"Atlantis Harbour" (in no table, on no leg): recorded as an unrecognised discharge with the place as written and no code, a task, and no arrival, alert or draft', async () => {
     const s = await shipment(SHA_JEA_HAMAD);
-    const r = await rec(s, { kind: 'discharged', occurredAt: d('2026-11-10T07:00:00Z'), containerNo: C1, location: 'Port Klang' });
+    const r = await rec(s, { kind: 'discharged', occurredAt: d('2026-11-10T07:00:00Z'), containerNo: C1, location: 'Atlantis Harbour' });
     expect(r).toMatchObject({ status: 'recorded', kind: 'unrecognised_discharge', unrecognised: true, notifiable: false, legSequence: null });
     const [m] = await listMilestones(db, T, s);
-    expect(m).toMatchObject({ kind: 'unrecognised_discharge', location: 'Port Klang', locationCode: null });
+    expect(m).toMatchObject({ kind: 'unrecognised_discharge', location: 'Atlantis Harbour', locationCode: null });
     expect((await listMilestones(db, T, s)).some((x) => ['arrived', 'discharged'].includes(x.kind))).toBe(false);
     expect(await drafts(s)).toHaveLength(0);
     expect(await milestoneAlerts(s)).toHaveLength(0);
     expect(await tasks('Unrecognised port', s)).toHaveLength(1);
     expect((await T_('voyageState')(db, T, s, NOW)).arrived).toBe(false);
+  });
+  it('"Port Klang" is a known port (MYPKG) that is not the final port and on no leg: still no arrival, with its code kept', async () => {
+    const s = await shipment(SHA_JEA_HAMAD);
+    expect(await rec(s, { kind: 'discharged', occurredAt: d('2026-11-10T07:00:00Z'), location: 'Port Klang' })).toMatchObject({ kind: 'unrecognised_discharge', notifiable: false });
+    expect((await listMilestones(db, T, s))[0]).toMatchObject({ kind: 'unrecognised_discharge', location: 'Port Klang', locationCode: 'MYPKG' });
+    expect(await drafts(s)).toHaveLength(0);
   });
   it('through the real route the customer draft is false; the AIS watcher still has the vessel (nothing arrived)', async () => {
     const s = await shipment(SHA_JEA_HAMAD);
