@@ -18,7 +18,6 @@ import { LateAmendmentPanel } from '@/components/features/jobs/LateAmendmentPane
 import type { ReceivedReply } from '@/components/features/jobs/ReceivedQuotes';
 import { EnquiryMail } from '@/components/features/jobs/EnquiryMail';
 import { SalesPanel } from '@/components/features/jobs/SalesPanel';
-import { StepSection } from '@/components/features/jobs/StepSection';
 import { salesProgress } from '@/lib/sales-progress';
 import { documentationNow, transportNow } from '@/lib/dept-progress';
 import { Card, Details, Icon, StatusPill } from '@/components/ui';

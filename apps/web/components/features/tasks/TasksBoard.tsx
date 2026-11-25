@@ -113,7 +113,7 @@ export function TasksBoard({ tasks, segments, activity, meId, canAssign, isManag
   const [seg, setSeg] = useState<Segment>(initial);
   const [page, setPage] = useState(0);
   const [help, setHelp] = useState(false);
-  const [feed, setFeed] = useState(true);
+  const [feed, setFeed] = useState(false);   // the recent-activity panel is one click away, not on screen
   const [showRead, setShowRead] = useState(false);
   const [panel, setPanel] = useState(340);
   useEffect(() => { try { const w = Number(localStorage.getItem('marsa.tasks.panel')); if (w) setPanel(Math.min(560, Math.max(260, w))); } catch { /* none saved */ } }, []);

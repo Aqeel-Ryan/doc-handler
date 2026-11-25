@@ -40,7 +40,7 @@ const stamp = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: 'num
 const hue = (s: string | null) => { let h = 0; for (const c of s ?? '?') h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
 
 /** A list screen (Bookings, Quotes): a calm list with the numbers that matter above it, filters and sorting on the right of the heading, and what happened lately beside it. */
-export function ListBoard({ config, rows, activity, kpis, initial, actions, meId }: { meId?: string; config: BoardConfig; rows: BoardRow[]; activity: BoardActivity[]; kpis: BoardKpi[]; initial: { tab: 'todo' | 'all'; stages: string[]; statuses: string[] }; actions: ReactNode }) {
+export function ListBoard({ config, rows, activity, kpis: _kpis, initial, actions, meId }: { meId?: string; config: BoardConfig; rows: BoardRow[]; activity: BoardActivity[]; kpis: BoardKpi[]; initial: { tab: 'todo' | 'all'; stages: string[]; statuses: string[] }; actions: ReactNode }) {
   const tr = useTr();
   const trd = useTrD();
   const router = useRouter();
@@ -54,6 +54,10 @@ export function ListBoard({ config, rows, activity, kpis, initial, actions, meId
   const [menu, setMenu] = useState<'filter' | 'sort' | null>(null);
   const [find, setFind] = useState('');
   const [panel, setPanel] = useState(320);
+  // The activity feed is one click away, not on screen: closed until the person opens it, and remembered.
+  const [activityOn, setActivityOn] = useState(false);
+  useEffect(() => { try { setActivityOn(localStorage.getItem(`${config.panelKey}.activity`) === '1'); } catch { /* closed */ } }, []);
+  const toggleActivity = () => { const n = !activityOn; setActivityOn(n); try { localStorage.setItem(`${config.panelKey}.activity`, n ? '1' : '0'); } catch { /* not saved */ } };
   const popRef = useRef<HTMLDivElement>(null);
   useEffect(() => { try { const w = Number(localStorage.getItem(config.panelKey)); if (w) setPanel(Math.min(560, Math.max(260, w))); } catch { /* none saved */ } }, []);
   useEffect(() => { try { localStorage.setItem(config.panelKey, String(panel)); } catch { /* private window */ } }, [panel]);
@@ -82,10 +86,6 @@ export function ListBoard({ config, rows, activity, kpis, initial, actions, meId
 
   const kind = (r: BoardRow) => [MODE[r.mode ?? ''] ? trd(MODE[r.mode ?? '']!) : r.mode, r.direction ? trd(DIRECTION[r.direction] ?? r.direction) : null].filter(Boolean).join(' ') + (r.container_count && r.container_type ? ` · ${r.container_count} × ${r.container_type}` : r.container_type ? ` · ${r.container_type}` : '');
   const meta = (k: string) => config.statuses.find((x) => x.key === k);
-  const fact = (value: string | number, label: string, note: string, onClick: (() => void) | undefined, on: boolean, key: number) => {
-    const inner = <><b>{value}</b><span>{label}</span><small>{note}</small></>;
-    return onClick ? <button key={key} type="button" className="bk-kpi" aria-pressed={on} onClick={onClick}>{inner}</button> : <div key={key} className="bk-kpi" data-static>{inner}</div>;
-  };
   const dragStart = (e: React.PointerEvent) => {
     const x0 = e.clientX, w0 = panel; const rtl = document.documentElement.dir === 'rtl';
     const move = (ev: PointerEvent) => setPanel(Math.min(560, Math.max(260, w0 + (x0 - ev.clientX) * (rtl ? -1 : 1))));
@@ -103,6 +103,7 @@ export function ListBoard({ config, rows, activity, kpis, initial, actions, meId
           <div className="bk-act">{actions}</div>
           <button type="button" className="bk-icon" aria-haspopup="true" aria-expanded={menu === 'filter'} aria-label={tr('Filter')} data-on={active > 0 ? '' : undefined} onClick={() => setMenu(menu === 'filter' ? null : 'filter')}><Icon name="filter" size={18} />{active > 0 && <span className="bk-dot">{active}</span>}</button>
           <button type="button" className="bk-icon" aria-haspopup="true" aria-expanded={menu === 'sort'} aria-label={`${tr('Sort')}: ${trd(SORTS.find((s) => s.key === sort)!.label)}`} onClick={() => setMenu(menu === 'sort' ? null : 'sort')}><Icon name="sort" size={18} /></button>
+          <button type="button" className="bk-icon" aria-pressed={activityOn} aria-label={tr('Activity')} title={tr('Activity')} data-testid="activity-toggle" data-on={activityOn ? '' : undefined} onClick={toggleActivity}><Icon name="clock" size={18} /></button>
           {config.allocation && (
             <div className="bk-tabs" role="group" aria-label={tr('Allocated to')} data-testid="alloc-filter">
               <button type="button" aria-pressed={alloc === 'mine'} data-on={alloc === 'mine' ? '' : undefined} data-testid="alloc-mine" onClick={() => setAlloc(alloc === 'mine' ? 'all' : 'mine')}><T>Mine</T></button>
@@ -133,16 +134,7 @@ export function ListBoard({ config, rows, activity, kpis, initial, actions, meId
         </div>
       </header>
 
-      <div className="bk-kpis">
-        {kpis.map((k, i) => {
-          const f = k.filter;
-          const on = !!f && ((f.changed && changedOnly) || (f.stage !== undefined && stages.size === 1 && stages.has(f.stage)) || (f.status !== undefined && statuses.size === 1 && statuses.has(f.status)));
-          const click = f ? () => { if (f.changed) setChangedOnly(!changedOnly); else if (f.stage !== undefined) setStages(on ? new Set() : new Set([f.stage])); else if (f.status !== undefined) setStatuses(on ? new Set() : new Set([f.status])); setTab('all'); } : undefined;
-          return fact(k.value, trd(k.label), trd(k.note), click, on, i);
-        })}
-      </div>
-
-      <div className="bk-body" style={{ ['--bk-panel' as string]: `${panel}px` }}>
+      <div className="bk-body" data-activity={activityOn ? 'on' : 'off'} style={{ ['--bk-panel' as string]: `${panel}px` }}>
         <div className="bk-tablewrap">
           {shown.length === 0 ? (
             <p className="bk-empty">{rows.length === 0 ? <TD>{config.noRows}</TD> : <T>No booking matches this view.</T>} {active > 0 && <button type="button" className="bk-clear" onClick={clearAll}><T>Clear filters</T></button>}</p>
@@ -169,14 +161,14 @@ export function ListBoard({ config, rows, activity, kpis, initial, actions, meId
             </table>
           )}
         </div>
-        <div className="bk-split" role="separator" aria-orientation="vertical" aria-label={tr('Width of side panel')} aria-valuenow={panel} aria-valuemin={260} aria-valuemax={560} tabIndex={0} onPointerDown={dragStart}
-          onKeyDown={(e) => { if (e.key === 'ArrowLeft') setPanel(Math.min(560, panel + 20)); if (e.key === 'ArrowRight') setPanel(Math.max(260, panel - 20)); }} />
-        <aside className="bk-activity" aria-label={tr('Activity')}>
+        {activityOn && <div className="bk-split" role="separator" aria-orientation="vertical" aria-label={tr('Width of side panel')} aria-valuenow={panel} aria-valuemin={260} aria-valuemax={560} tabIndex={0} onPointerDown={dragStart}
+          onKeyDown={(e) => { if (e.key === 'ArrowLeft') setPanel(Math.min(560, panel + 20)); if (e.key === 'ArrowRight') setPanel(Math.max(260, panel - 20)); }} />}
+        {activityOn && <aside className="bk-activity" aria-label={tr('Activity')}>
           <h2><T>Activity</T></h2>
           {activity.length === 0 ? <p className="muted"><T>Nothing has happened yet.</T></p> : (
             <ol>{activity.map((a, i) => <li key={i}><time>{stamp(a.at)}</time><Link href={a.href} dir="auto">{a.summary}</Link></li>)}</ol>
           )}
-        </aside>
+        </aside>}
       </div>
     </div>
   );

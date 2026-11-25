@@ -39,6 +39,13 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
         </div>
       )}
       {depts.length === 0 && me?.user && <div className="bk-pre"><Card className="card-pad"><b><T>You have no department yet.</T></b><p className="secondary" style={{ margin: '6px 0 0' }}><T>Ask the Owner to give you one on the Team page. You will then see your department&apos;s jobs here.</T></p></Card></div>}
+      <form action="/jobs" method="get" className="jobs-search" role="search" data-testid="jobs-search">
+        {handedOn && <input type="hidden" name="scope" value="handed_on" />}
+        <Icon name="search" size={18} />
+        <input type="search" name="q" defaultValue={q ?? ''} placeholder={tr('Find a job: job number, customer, container, B/L or booking number')} aria-label={tr('Find a job')} />
+        <button className="button" type="submit"><T>Search</T></button>
+        {q && <Link className="muted" href={link(handedOn)}><T>Clear</T></Link>}
+      </form>
       <JobsBoard title={title} subtitle={subtitle} rows={board.rows} activity={board.activity} kpis={board.kpis}
         actions={<>
           <nav className="bk-scope" aria-label={tr('Job lists')}>

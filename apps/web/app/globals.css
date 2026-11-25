@@ -1188,3 +1188,9 @@ main:has(.wb-page) { padding-block: 16px; }
 .stab-more > summary { list-style: none; cursor: pointer; }
 .stab-more > summary::-webkit-details-marker { display: none; }
 .stab-more-list { position: absolute; inset-inline-start: 0; inset-block-start: 100%; z-index: 20; display: grid; background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--r-card); padding: 6px; min-inline-size: 180px; box-shadow: 0 8px 24px rgb(0 0 0 / .12); }
+
+.bk-body[data-activity='off'] { grid-template-columns: minmax(0, 1fr); }
+
+.jobs-search { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; padding: 6px 8px 6px 14px; background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--r-card); }
+.jobs-search input[type=search] { flex: 1; min-inline-size: 0; border: 0; background: transparent; font: inherit; color: inherit; padding: 8px 4px; outline: none; }
+.jobs-search:focus-within { outline: 3px solid var(--focus); outline-offset: 1px; }

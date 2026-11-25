@@ -2620,4 +2620,10 @@ export const AR: Record<string, string> = {
   "Sanctions check": "فحص العقوبات",
   "Vessel number": "رقم السفينة",
   "{provenance}: page {v1}": "{provenance}: صفحة {v1}",
+  "Clear": "مسح",
+  "Find a job": "البحث عن مهمة",
+  "Find a job: job number, customer, container, B/L or booking number": "ابحث عن مهمة: رقم المهمة أو العميل أو الحاوية أو بوليصة الشحن أو رقم الحجز",
+  "Search": "بحث",
+  "More tools": "أدوات أخرى",
+  "No shipment is moving right now.": "لا توجد شحنة قيد النقل الآن.",
 };

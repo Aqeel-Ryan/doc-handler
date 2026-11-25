@@ -81,4 +81,3 @@ export function ProvenanceProvider({ children }: { children: React.ReactNode }) 
     </Ctx.Provider>
   );
 }
-const pct = (n: number) => `${Math.round(n * 100)}%`;
