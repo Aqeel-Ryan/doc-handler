@@ -6,11 +6,12 @@ import { StatusPill } from '@/components/ui';
 import { T, useTr } from '@/components/T';
 
 /** Owner only. Two switches that are OFF until chosen: the newer extraction (v2) and vessel tracking. */
-export function FeatureSwitches({ v2, tracking, alertHours }: { v2: boolean; tracking: boolean; alertHours: number }) {
+export function FeatureSwitches({ v2, tracking, alertHours, dwellHours = 72 }: { v2: boolean; tracking: boolean; alertHours: number; dwellHours?: number }) {
   const tr = useTr();
   const router = useRouter();
   const [err, setErr] = useState<string | null>(null);
   const [hours, setHours] = useState(String(alertHours));
+  const [dwell, setDwell] = useState(String(dwellHours));
   async function post(path: string, body: unknown) {
     setErr(null);
     const r = await apiFetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -32,6 +33,11 @@ export function FeatureSwitches({ v2, tracking, alertHours }: { v2: boolean; tra
           <label className="field" style={{ margin: 0 }}><span><T>Alert when an arrival moves by more than (hours)</T></span>
             <input className="input" type="number" min={1} max={720} value={hours} onChange={(e) => setHours(e.target.value)} style={{ maxInlineSize: 120 }} /></label>
           <button className="button" disabled={Number(hours) === alertHours || !Number.isInteger(Number(hours))} onClick={() => post('/settings/tracking', { alert_hours: Number(hours) })}><T>Save</T></button>
+        </div>
+        <div className="inline" style={{ alignItems: 'end', marginBlockStart: 8 }}>
+          <label className="field" style={{ margin: 0 }}><span><T>Task when a container waits at a transshipment port longer than (hours)</T></span>
+            <input className="input" type="number" min={1} max={2160} value={dwell} onChange={(e) => setDwell(e.target.value)} style={{ maxInlineSize: 120 }} data-testid="dwell-hours" /></label>
+          <button className="button" disabled={Number(dwell) === dwellHours || !Number.isInteger(Number(dwell))} onClick={() => post('/settings/tracking', { dwell_hours: Number(dwell) })}><T>Save</T></button>
         </div>
       </div>
       {err && <p className="form-error" role="alert">{err}</p>}

@@ -4,24 +4,26 @@ import type { Dict } from '@/lib/i18n';
 import type { Finding } from '@/lib/types';
 import { FindingActions } from '@/components/features/findings/FindingActions';
 import { useProvenance } from '@/components/features/findings/Provenance';
+import { findingText } from '@/lib/finding-text';
 import { T, useTr } from '@/components/T';
 
 export function FindingCard({ f, d, showShipment = false }: { f: Finding; d: Dict; showShipment?: boolean }) {
   const tr = useTr();
   const open = useProvenance();
   const due = relHours(f.deadline_at);
+  const text = findingText(f, tr);
 
   const isOpen = f.state === 'open';
   return (
     <article className={`finding ${isOpen ? 'open' : 'closed'}`}>
       <div className="head">
         <span className={`pill ${isOpen ? f.severity : 'ok'}`}>{isOpen ? f.severity : f.state.replace('_', ' ')}</span>
-        <b>{f.title}</b>
+        <b>{text.title}</b>
         <span className="muted small mono">{f.rule_id}</span>
         {f.mode === 'retrospective' && <span className="pill"><T>retrospective — never messaged</T></span>}
       </div>
       <div className="bodyf">
-        <div>{f.detail}</div>
+        <div>{text.detail}</div>
         {f.field_path.startsWith('cargo.hs_codes') && <div className="muted small">{d.hsDisclaimer}</div>}
         {f.evidence && f.evidence.length > 0 && (
           <div className="evidence">

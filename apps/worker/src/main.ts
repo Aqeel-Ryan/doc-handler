@@ -11,7 +11,7 @@ import { noticesEverywhere } from './notices.ts';
 import { operatorAlertDeliverer } from './cost-alert.ts';
 import { trialLifecycle } from './trials.ts';
 import { ceilingFromEnv, recordCostAlerts, runAuditAnchoring, runAuditVerification } from '@marsa/access';
-import { AisWatcher } from '@marsa/module-tracking';
+import { AisWatcher, checkTransshipmentsEverywhere } from '@marsa/module-tracking';
 import { accountsEverywhere, chaseEverywhere, compareDueEverywhere, customsEverywhere, escalateLateEverywhere, mailHooks, operationsEverywhere, configEverywhere, docDeadlinesEverywhere, supplierInvoicesEverywhere, quotesEverywhere, sanctionsEverywhere, transportEverywhere } from './sales.ts';
 
 
@@ -114,6 +114,14 @@ const trialTimer = setInterval(async () => {
   catch (e) { console.error(`[trials] pass failed: ${(e as Error).message}`); }
   finally { trialBusy = false; }
 }, trialEvery);
+// Transshipment: a container that did not load on its connecting vessel ("possibly rolled") or has sat at a hub too long becomes a task for the people on the shipment. Every 15 minutes.
+let tsBusy = false;
+const transshipTimer = setInterval(async () => {
+  if (tsBusy) return; tsBusy = true;
+  try { for (const line of await checkTransshipmentsEverywhere(deps.db, deps.now())) console.log(`[transshipment] ${line}`); }
+  catch (e) { console.error(`[transshipment] pass failed: ${(e as Error).message}`); }
+  finally { tsBusy = false; }
+}, Number(process.env.TRANSSHIPMENT_CHECK_SECONDS ?? 900) * 1000);
 // Model cost per request against the operator's ceiling (LLM_COST_CEILING_PER_REQUEST; unset: nothing is checked). Hourly; one operator-audit row per company per day, and the alert goes to OPERATOR_ALERT_EMAIL and OPERATOR_ALERT_TELEGRAM_CHAT through the notice sender.
 const costEvery = Number(process.env.LLM_COST_CHECK_SECONDS ?? 3600) * 1000;
 let costBusy = false;
@@ -173,6 +181,7 @@ const shutdown = async () => {
   if (sweepTimer) clearInterval(sweepTimer);
   if (purgeTimer) clearInterval(purgeTimer);
   clearInterval(trialTimer);
+  clearInterval(transshipTimer);
   if (costTimer) clearInterval(costTimer);
   clearInterval(auditTimer);
   await Promise.all(workers.map((w) => w.close()));

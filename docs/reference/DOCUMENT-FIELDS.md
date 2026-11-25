@@ -48,12 +48,12 @@ Types marked *not reviewed* keep their current field list as Optional only; noth
 ## Bill of lading (house)
 
 - Expected: Bill of lading no., Shipper, Consignee, Vessel, Voyage, Port of loading, Port of discharge, Packages, Gross weight, Goods description, Containers, Issue date
-- Optional: Notify party, IMO no., Place of receipt, Place of delivery, ETD, Journey legs, Package type, Net weight, Measurement, HS codes, Carrier SCAC code, Booking no., Master bill of lading no.
+- Optional: Notify party, IMO no., Place of receipt, Place of delivery, ETD, Journey legs, Package type, Net weight, Measurement, HS codes, Carrier SCAC code, Booking no., Port of transshipment, Pre-carriage by, Routing "via", Master bill of lading no.
 
 ## Bill of lading (master)
 
 - Expected: Bill of lading no., Shipper, Consignee, Vessel, Voyage, Port of loading, Port of discharge, Packages, Gross weight, Goods description, Containers, Issue date
-- Optional: Notify party, IMO no., Place of receipt, Place of delivery, ETD, Journey legs, Package type, Net weight, Measurement, HS codes, Carrier SCAC code, Booking no., House bill of lading no.
+- Optional: Notify party, IMO no., Place of receipt, Place of delivery, ETD, Journey legs, Package type, Net weight, Measurement, HS codes, Carrier SCAC code, Booking no., Port of transshipment, Pre-carriage by, Routing "via", House bill of lading no.
 
 ## Arrival notice
 
@@ -73,7 +73,7 @@ Types marked *not reviewed* keep their current field list as Optional only; noth
 ## Booking confirmation
 
 - Expected: Booking no., Shipper, Vessel, Voyage, Port of loading, Port of discharge, ETD, Journey legs
-- Optional: Consignee, Notify party, IMO no., Carrier SCAC code, Place of receipt, ETA at port of discharge, SI cut-off, VGM cut-off, Cargo cut-off, Cut-off time zone, Packages, Gross weight, Package type, Measurement, Goods description, Containers
+- Optional: Consignee, Notify party, IMO no., Carrier SCAC code, Place of receipt, Port of transshipment, Pre-carriage by, Routing "via", ETA at port of discharge, SI cut-off, VGM cut-off, Cargo cut-off, Cut-off time zone, Packages, Gross weight, Package type, Measurement, Goods description, Containers
 
 ## Shipping instruction (not reviewed)
 

@@ -1,5 +1,5 @@
 {
-  "model": "cassette:claude-haiku-5-5",
+  "model": "anthropic:claude-haiku-5-5:claude-haiku-5-5",
   "rows": [
     {
       "id": "en01",
@@ -83,11 +83,11 @@
     },
     {
       "id": "en11",
-      "via": "none",
-      "right": 0,
+      "via": "model",
+      "right": 2,
       "expected": 2,
       "wrong": 0,
-      "noReference": true
+      "noReference": false
     },
     {
       "id": "en12",

@@ -3,9 +3,9 @@ type: guide
 status: current
 summary: "Phase 5: milestones on a shipment, the queue of port events (status mail, CSV, sandbox, a person), customer drafts, ETA deviation, customs hold alerts and port pre-notifications, with no port-system vendor."
 known-issues:
+  - "Transshipment (legs per container, hub events, rolled and dwell tasks) is described in docs/plans/TRANSSHIPMENT.md; the bullet below about a removed milestone no longer holds: actuals are kept beside the estimate and are cleared when the milestone is removed."
   - "No port community system is connected (docs/EXTERNAL_DEPENDENCIES.md): the 'pcs' adapter refuses with a plain message and a pre-notification is exported as a pack for a person to enter."
   - "Status mails are read by rules in English and a few Arabic phrases; a mail with no container, B/L or booking number gives nothing."
-  - "A leg's times are moved by a departed/arrived milestone but not moved back when the milestone is removed (they stay in the history)."
 tags: [marsa/tracking]
 ---
 # Tracking and the port side

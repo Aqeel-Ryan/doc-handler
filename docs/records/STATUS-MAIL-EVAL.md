@@ -8,20 +8,20 @@ tags: [marsa/tracking, marsa/eval]
 
 > [!warning] SYNTHETIC ONLY: 29 made-up mails, labelled by the authors. It does not say how real carrier mail reads. Real mail goes through the same path: facts wait in the port-event queue for a person to confirm.
 
-Written by `pnpm status:eval`. Model: `cassette:claude-haiku-5-5`. This run replayed the recordings in fixtures/status-mail-cassettes (no model call).
+Written by `pnpm status:eval`. Model: `anthropic:claude-haiku-5-5:claude-haiku-5-5`. This run asked the model 17 times: 21776 input and 1518 output tokens.
 
 | | Facts found of those labelled | Wrong facts |
 |---|---|---|
 | Rules alone | 38% (8/21) | 0 |
-| Rules, then the model where the rules find nothing | 90% (19/21) | 0 |
-| English (rules + model) | 86% (12/14) | |
+| Rules, then the model where the rules find nothing | 100% (21/21) | 0 |
+| English (rules + model) | 100% (14/14) | |
 | Arabic (rules + model) | 100% (7/7) | |
 
 | Check | Result |
 |---|---|
 | A status mail with no usable reference goes to a person (Inbox) | 100% (4/4) |
 | A mail that is not a status mail gives no event and no Inbox item | 100% (5/5) |
-| Read by rules / by the model / by neither | 8 / 11 / 10 |
+| Read by rules / by the model / by neither | 8 / 12 / 9 |
 
 A fact the model returns is kept only if its kind is ours, its date is real and not a week ahead, and every number in it appears in the mail's own text.
 
@@ -39,7 +39,7 @@ A fact the model returns is kept only if its kind is ours, its date is real and 
 | en08 | model | 1/1 | 0 |  |
 | en09 | model | 1/1 | 0 |  |
 | en10 | model | 1/1 | 0 |  |
-| en11 | none | 0/2 | 0 | to a person |
+| en11 | model | 2/2 | 0 |  |
 | en12 | model | 1/1 | 0 |  |
 | ar01 | rules | 1/1 | 0 |  |
 | ar02 | model | 1/1 | 0 |  |

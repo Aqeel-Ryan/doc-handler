@@ -707,6 +707,10 @@ th.action-col, td.action-col { text-align: end; inline-size: 1%; white-space: no
 .legs { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 0; position: relative; }
 .leg { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 6px 16px; padding: 10px 0 10px 18px; border-inline-start: 3px solid var(--accent-12); position: relative; }
 .leg::before { content: ''; position: absolute; inset-inline-start: -7px; inset-block-start: 16px; inline-size: 11px; block-size: 11px; border-radius: 50%; background: var(--accent); }
+.leg.current { background: var(--accent-12); border-radius: 0 var(--r-button) var(--r-button) 0; }
+.leg.current::before { background: var(--accent); }
+.leg-now { background: var(--accent); color: #fff; }
+.leg-hub { grid-column: 1 / -1; }
 .leg-times { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 0; }
 .leg-times dt { color: var(--ink-secondary); } .leg-times dd { margin: 0; }
 .leg-src, .leg-edit, .leg > button { grid-column: 1 / -1; }

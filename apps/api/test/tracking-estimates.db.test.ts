@@ -11,7 +11,8 @@ let sid: string;
 const run = randomUUID().slice(0, 6);
 const D = (s: string) => new Date(s);
 const alerts = async () => ((await sales.get('/alerts?filter=all')).body as Array<{ kind: string; shipment_id: string }>).filter((a) => a.kind === 'arrival_moved' && a.shipment_id === sid).length;
-const arrivalOf = async () => (await listLegs(db, T, sid))[0]!.latestArrival?.toISOString();
+/** What the leg says now: the ACTUAL arrival when there is one, else the latest estimate (an actual is kept beside the estimate, never over it). */
+const arrivalOf = async () => { const l = (await listLegs(db, T, sid))[0]!; return (l.actualArrival ?? l.latestArrival)?.toISOString(); };
 
 beforeAll(async () => {
   db = await setupDb();
@@ -102,10 +103,11 @@ describe('actuals against estimates', () => {
     const s2 = (await sales.post('/shipments', { reference: `EST2-${run}` })).body.id;
     await saveLeg(db, T, s2, { sequence: 1, latestDeparture: D('2026-11-01T08:00:00Z'), latestArrival: D('2026-11-10T08:00:00Z') }, 'manual', 'test');
     await ops.post(`/shipments/${s2}/milestones`, { kind: 'departed', occurred_at: '2026-11-02T08:00:00Z' });
-    expect((await listLegs(db, T, s2))[0]!.latestDeparture!.toISOString()).toBe('2026-11-02T08:00:00.000Z');
+    // the actual goes in its own column; the latest ESTIMATE is not overwritten
+    expect((await listLegs(db, T, s2))[0]).toMatchObject({ actualDeparture: D('2026-11-02T08:00:00Z'), latestDeparture: D('2026-11-01T08:00:00Z') });
     const id = ((await ops.get(`/shipments/${s2}/milestones`)).body as Array<{ id: string }>)[0]!.id;
     await ops.post(`/shipments/${s2}/milestones/${id}/remove`, {});
-    expect((await listLegs(db, T, s2))[0]!.latestDeparture!.toISOString()).toBe('2026-11-02T08:00:00.000Z');
+    expect((await listLegs(db, T, s2))[0]).toMatchObject({ actualDeparture: null, latestDeparture: D('2026-11-01T08:00:00Z') });
     expect(await recomputeLegTimes(db, T, s2, 'test')).toEqual([]);
   });
 });

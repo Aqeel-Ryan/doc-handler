@@ -34,10 +34,19 @@ export async function collectTargets(db: Db, only?: string[]): Promise<WatchTarg
                WHERE f.path = 'routing.imo' AND f.superseded_at IS NULL AND regexp_replace(f.value_raw, '\\D', '', 'g') ~ '^[0-9]{7}$'
                ORDER BY doc.shipment_id, f.created_at DESC) d
          WHERE l.shipment_id = d.shipment_id AND l.sequence = 1 AND l.imo IS NULL`);
-      return (await tx.query(
-        `SELECT l.shipment_id, l.sequence, l.imo, CASE WHEN l.mmsi_status = 'confirmed' THEN l.mmsi END AS mmsi, l.mmsi_suggested, l.vessel, l.latest_arrival FROM shipment_leg l JOIN shipment s ON s.id = l.shipment_id AND s.deleted_at IS NULL AND s.archived_at IS NULL
-         WHERE (l.imo IS NOT NULL OR (l.mmsi IS NOT NULL AND l.mmsi_status = 'confirmed'))
+      // Only the vessel of the CURRENT leg is watched: the mother vessel until the cargo is discharged at the hub, the connecting vessel after it (a hub discharge a person confirmed).
+      // A container on its own connecting vessel (leg_container) is watched too.
+      const CUR = `LEAST((SELECT COALESCE(max(x.sequence), 0) + 1 FROM shipment_milestone m JOIN shipment_leg x ON x.id = m.leg_id WHERE m.shipment_id = l.shipment_id AND m.kind = 'transshipment_discharged'), (SELECT max(sequence) FROM shipment_leg WHERE shipment_id = l.shipment_id))`;
+      const legs = (await tx.query(
+        `SELECT l.shipment_id, l.sequence, l.imo, CASE WHEN l.mmsi_status = 'confirmed' THEN l.mmsi END AS mmsi, l.mmsi_suggested, l.vessel, COALESCE(l.latest_arrival, l.scheduled_arrival) AS latest_arrival FROM shipment_leg l JOIN shipment s ON s.id = l.shipment_id AND s.deleted_at IS NULL AND s.archived_at IS NULL
+         WHERE (l.imo IS NOT NULL OR (l.mmsi IS NOT NULL AND l.mmsi_status = 'confirmed')) AND l.sequence = ${CUR}
            AND NOT EXISTS (SELECT 1 FROM shipment_milestone m WHERE m.shipment_id = l.shipment_id AND m.kind IN ('arrived', 'discharged', 'delivered'))`)).rows;
+      const boxes = (await tx.query(
+        `SELECT DISTINCT ON (c.imo, c.shipment_id) c.shipment_id, l.sequence, c.imo, NULL::text AS mmsi, NULL::text AS mmsi_suggested, c.vessel, COALESCE(c.latest_arrival, c.scheduled_arrival) AS latest_arrival
+         FROM leg_container c JOIN shipment_leg l ON l.id = c.leg_id JOIN shipment s ON s.id = c.shipment_id AND s.deleted_at IS NULL AND s.archived_at IS NULL
+         WHERE c.imo IS NOT NULL AND c.actual_arrival IS NULL AND l.sequence = ${CUR.replace(/l\.shipment_id/g, 'c.shipment_id')}
+           AND NOT EXISTS (SELECT 1 FROM shipment_milestone m WHERE m.shipment_id = c.shipment_id AND m.kind IN ('arrived', 'discharged', 'delivered') AND m.container_no IS NULL)`)).rows;
+      return [...legs, ...boxes];
     });
     for (const r of rows) out.push({ tenantId: t, shipmentId: r.shipment_id, sequence: r.sequence, imo: r.imo ? String(r.imo).replace(/^IMO/i, '') : null, mmsi: r.mmsi, suggested: r.mmsi_suggested ?? null, vessel: r.vessel, eta: r.latest_arrival });
   }

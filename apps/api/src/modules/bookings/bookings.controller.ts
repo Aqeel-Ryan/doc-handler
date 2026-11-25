@@ -82,7 +82,7 @@ export class BookingsController {
         if (stage === 'booked') {
           if (r.last_kind === 'delivered') stage = 'delivered';
           else if (['arrived', 'discharged', 'gate_out', 'customs_held', 'customs_inspection', 'customs_released'].includes(r.last_kind)) stage = 'arrived';
-          else if (['departed', 'transshipment', 'border_crossed'].includes(r.last_kind)) stage = 'in_transit';
+          else if (['departed', 'transshipment', 'transshipment_discharged', 'transshipment_loaded', 'hub_departed', 'border_crossed'].includes(r.last_kind)) stage = 'in_transit';
         }
         const status = stage === 'received' ? (waiting ? 'waiting' : 'to_check') : stage;
         return {

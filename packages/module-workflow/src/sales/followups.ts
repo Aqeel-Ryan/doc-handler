@@ -370,7 +370,7 @@ export async function liveStatus(tx: Tx, job: Pick<JobRow, 'shipment_id'>): Prom
   const stamp = legs.map((l) => l.last_update_at).filter(Boolean).sort().at(-1) ?? null;
   return {
     legs: legs.map((l) => ({
-      vessel: l.vessel, voyage: l.voyage, from: l.load_port, to: l.discharge_port, departure: day(l.latest_departure ?? l.scheduled_departure), arrival: day(l.latest_arrival ?? l.scheduled_arrival),
+      vessel: l.vessel, voyage: l.voyage, from: l.load_port, to: l.discharge_port, departure: day(l.actual_departure ?? l.latest_departure ?? l.scheduled_departure), arrival: day(l.actual_arrival ?? l.latest_arrival ?? l.scheduled_arrival),
       departureMoved: !!l.latest_departure && !!l.scheduled_departure && day(l.latest_departure) !== day(l.scheduled_departure),
       arrivalMoved: !!l.latest_arrival && !!l.scheduled_arrival && day(l.latest_arrival) !== day(l.scheduled_arrival),
     })),
@@ -480,6 +480,58 @@ export async function draftStatusReply(tx: Tx, job: JobRow): Promise<boolean> {
     [job.id, job.customer_email ? [job.customer_email] : [], m.subject, m.body, AUTOMATION.label, lang, JSON.stringify({ kind: 'status_update' })]);
   if (r.rowCount) await alertDraft(tx, { id: job.id, reference: job.reference, assignee_user_id: (job as { assignee_user_id?: string | null }).assignee_user_id ?? null }, { id: r.rows[0].id, kind: 'status_update' });
   return !!r.rowCount;
+}
+
+// ───────────────────────── transshipment notices ─────────────────────────
+
+/** What a transshipment notice is about. Kept on the draft (job_message.spec) so it can be written again in another language. Dates are ISO days. */
+export interface TransshipmentSpec { kind: 'transshipment_notice'; what: 'hub' | 'rollover' | 'later_connection' | 'hub_changed'; container?: string | null; location?: string | null; from?: string | null; to?: string | null; at?: string | null }
+const dayEn = (d: string | null | undefined) => (d ? longDay(d.slice(0, 10)) : null);
+const dayAr = (d: string | null | undefined) => (d ? longDayAr(d.slice(0, 10)) : null);
+
+/** The one sentence the customer reads, in each language. A rollover and a hub change are DELAYS: they say so, and that the arrival date is being checked. */
+export function transshipmentSentence(s: TransshipmentSpec): { en: string; ar: string } {
+  const box = s.container ? ` (container ${s.container})` : '', boxAr = s.container ? ` (الحاوية ${s.container})` : '';
+  const where = s.location ?? 'the transshipment port', whereAr = s.location ?? 'ميناء إعادة الشحن';
+  const to = dayEn(s.to), toAr = dayAr(s.to);
+  if (s.what === 'hub') return { en: `Your cargo${box} has been discharged at ${where} and will continue on a connecting vessel to the destination.`, ar: `تم تفريغ بضاعتكم${boxAr} في ${whereAr} وستتابع رحلتها على سفينة ناقلة إلى الوجهة.` };
+  if (s.what === 'rollover') return { en: `Your cargo${box} did not make its connection at ${where} and has moved to a later vessel, so the arrival will be delayed${to ? `. It is now expected on ${to}` : ''}.`, ar: `لم تلحق بضاعتكم${boxAr} بسفينة الربط في ${whereAr} وانتقلت إلى سفينة لاحقة، لذا سيتأخر الوصول${toAr ? `. الموعد المتوقع الآن ${toAr}` : ''}.` };
+  if (s.what === 'later_connection') return { en: `The connecting vessel for your cargo${box} has changed and it will arrive later than planned${to ? `: now expected on ${to}` : ''}.`, ar: `تغيّرت السفينة الناقلة لبضاعتكم${boxAr} وستصل لاحقاً عمّا كان مخططاً${toAr ? `: الموعد المتوقع الآن ${toAr}` : ''}.` };
+  return { en: `Your cargo${box} is being transshipped at ${where}, not at the port first planned, which may delay the arrival. We are checking the connection with the carrier and will confirm the new date.`, ar: `يتم إعادة شحن بضاعتكم${boxAr} في ${whereAr} وليس في الميناء المخطط له أولاً، وقد يتأخر الوصول. نتحقق من الربط مع الناقل وسنؤكد الموعد الجديد.` };
+}
+export function transshipmentMessage(job: JobRow, company: string, live: LiveStatus | null, s: TransshipmentSpec): { en: { subject: string; body: string }; ar: { subject: string; body: string } } {
+  const t = transshipmentSentence(s), en = statusMessage(job, company, live), ar = statusMessageAr(job, company, live);
+  en.body = en.body.replace(/Where it stands: [^\n]*/, `Where it stands: ${t.en}`);
+  ar.body = ar.body.replace(/الوضع الآن: [^\n]*/, `الوضع الآن: ${t.ar}`);
+  return { en, ar };
+}
+
+/**
+ * A draft status update about the journey's connection, for a person to read and send (never sent here). Two kinds:
+ *   a DELAY (a rolled container, a changed connecting vessel, a changed hub): always drafted;
+ *   a HUB event (discharged at the hub): only for a customer who asked for these (client.transshipment_updates, default off).
+ * One open draft per job, like every status update.
+ */
+export async function draftTransshipmentNotice(tx: Tx, shipmentId: string, spec: TransshipmentSpec): Promise<boolean> {
+  const row = (await tx.query(`SELECT * FROM job WHERE shipment_id = $1 AND status = 'open' AND customer_email IS NOT NULL ORDER BY created_at LIMIT 1`, [shipmentId])).rows[0];
+  if (!row) return false;
+  const job = jobRow(row);
+  if (spec.what === 'hub') {
+    const pref = await noticePreferenceFor(tx, job.customer_email);
+    const on = pref ? !!(await tx.query(`SELECT transshipment_updates FROM client WHERE id = $1`, [pref.clientId])).rows[0]?.transshipment_updates : false;
+    if (!on) return false;
+  }
+  const company = await companyName(tx);
+  const lang = await customerLanguage(tx, job);
+  const live = await liveStatus(tx, job);
+  const m = transshipmentMessage(job, company, live, spec);
+  const base = composeDraft('status update', lang, { en: () => m.en, ar: () => m.ar });
+  const made = (await tx.query(
+    `INSERT INTO job_message (tenant_id, job_id, kind, to_addrs, subject, body, created_by, channel, language, spec) VALUES (app_current_tenant(), $1, 'status_update', $2, $3, $4, $5, 'email', $6, $7) ON CONFLICT DO NOTHING RETURNING id`,
+    [job.id, [job.customer_email], base.subject, base.body, AUTOMATION.label, lang, JSON.stringify(spec)])).rowCount ?? 0;
+  const label = spec.what === 'hub' ? 'Discharged at a transshipment port' : 'The connection changed';
+  if (made) await addEvent(tx, job.id, { department: null, kind: 'tracking.notice_drafted', actor: AUTOMATION.label, summary: `${label}: a status update to the customer is drafted for you to review and send.` });
+  return made > 0;
 }
 
 /** What the customer is told is the state of the cargo when a milestone has just been recorded: the milestone is newer than the job's stage, so it wins ("Arrived", not "on its way"). */

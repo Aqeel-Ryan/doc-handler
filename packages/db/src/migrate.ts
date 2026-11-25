@@ -49,9 +49,22 @@ export async function migrate(connectionString = process.env.DATABASE_OWNER_URL,
     const done = new Set(recorded.keys());
     for (const file of names) {
       if (done.has(file)) continue;
+      const text = files.get(file)!;
+      // A file that starts with "-- no-transaction" runs its statements one at a time, outside a transaction (CREATE INDEX CONCURRENTLY needs that). The statements are
+      // separated by a line "--;;". Write each so it can be run again (IF NOT EXISTS): a failure part-way leaves the migration unrecorded and it is retried.
+      if (/^--\s*no-transaction\b/.test(text)) {
+        try {
+          for (const stmt of text.split(/^--;;\s*$/m)) if (stmt.trim()) await client.query(stmt);
+          await client.query('INSERT INTO schema_migration (name, checksum) VALUES ($1, $2)', [file, checksumOf(text)]);
+          applied.push(file);
+        } catch (err) {
+          throw new Error(`migration ${file} failed (it runs outside a transaction; fix the cause and run it again): ${(err as Error).message}`);
+        }
+        continue;
+      }
       await client.query('BEGIN');
       try {
-        const sql = files.get(file)!;
+        const sql = text;
         await client.query(sql);
         await client.query('INSERT INTO schema_migration (name, checksum) VALUES ($1, $2)', [file, checksumOf(sql)]);
         await client.query('COMMIT');

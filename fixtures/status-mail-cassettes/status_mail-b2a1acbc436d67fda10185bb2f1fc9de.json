@@ -1,0 +1,19 @@
+{
+  "task": "status_mail",
+  "model": "claude-haiku-5-5",
+  "recorded_at": "2026-11-25T12:41:11.928Z",
+  "answer": {
+    "is_status": true,
+    "events": [
+      {
+        "kind": "customs_released",
+        "date": "2026-11-17",
+        "container_no": null,
+        "bl_no": "HBL-A-9001",
+        "booking_no": null,
+        "cause": null,
+        "location": null
+      }
+    ]
+  }
+}

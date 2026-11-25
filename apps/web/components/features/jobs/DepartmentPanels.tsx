@@ -145,19 +145,20 @@ export function CustomsPanel({ jobId, c, d }: { jobId: string; c: CustomsViewDat
             </>}
       </div>
       <div style={{ marginBlockStart: 12 }}>
-        <b><T>Procedure</T></b>{' '}<span data-testid="regime-now">{c.regime ?? tr('not recorded')}{c.regime === 'bonded' ? tr(' · {v0} · until {v1}', { v0: c.bonded_warehouse ?? '-', v1: c.bonded_until ?? 'not recorded' }) : ''}</span>
+        <b><T>Procedure</T></b>{' '}{c.through_country && <span className="chip" data-testid="through-country"><T>Passing through, not imported</T></span>}{' '}<span data-testid="regime-now">{c.regime ?? tr('not recorded')}{c.regime === 'bonded' ? tr(' · {v0} · until {v1}', { v0: c.bonded_warehouse ?? '-', v1: c.bonded_until ?? 'not recorded' }) : ''}</span>
         {c.can_regime && (
           <form className="form-stack" style={{ marginBlockStart: 8 }} onSubmit={(e) => {
             e.preventDefault();
             const f = new FormData(e.currentTarget);
             const r = String(f.get('regime') ?? '');
-            post(`/jobs/${jobId}/regime`, { regime: r || null, bonded_warehouse: String(f.get('warehouse') ?? '').trim() || null, bonded_until: String(f.get('until') ?? '').trim() || null });
+            post(`/jobs/${jobId}/regime`, { regime: r || null, bonded_warehouse: String(f.get('warehouse') ?? '').trim() || null, bonded_until: String(f.get('until') ?? '').trim() || null, through_country: f.get('through') === 'on' });
           }}>
             <div className="grid-2" style={{ gap: 8 }}>
               <label className="field"><span><T>Customs procedure</T></span><select className="input" name="regime" defaultValue={c.regime ?? ''}><option value=""><T>Not recorded</T></option><option value="clearance"><T>Import clearance</T></option><option value="bonded"><T>Bonded warehouse</T></option><option value="transit"><T>Transit</T></option><option value="re_export"><T>Re-export</T></option></select></label>
               <label className="field"><span><T>Bonded warehouse (if bonded)</T></span><input className="input" name="warehouse" defaultValue={c.bonded_warehouse ?? ''} /></label>
               <label className="field"><span><T>Bonded until (the date you were given)</T></span><input className="input" name="until" type="date" defaultValue={c.bonded_until ?? ''} /></label>
             </div>
+            <label className="field" style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}><input type="checkbox" name="through" defaultChecked={c.through_country} /><span><T>The cargo only passes through this country (transshipment or transit): it is not an import into it</T></span></label>
             <div><button className="button" type="submit" disabled={busy}><T>Save the procedure</T></button></div>
           </form>
         )}

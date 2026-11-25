@@ -167,11 +167,26 @@ export function evaluateV2(snap: Pick<Snapshot, 'documents' | 'fields'>, decisio
     if (finalLeg && a) {
       const subject = 'arrival_notice:final_leg';
       const port = samePlace(a.dischargePort, finalLeg.dischargePort), vessel = sameName(a.vessel, finalLeg.vessel);
-      const bad = port === false || vessel === false || (!!a.voyage && !!finalLeg.voyage && a.voyage !== finalLeg.voyage);
-      if (!bad) ok('V2.leg.arrival', subject);
-      else emit({ rule: 'V2.leg.arrival', subject, severity: 'blocking', title: 'Arrival notice does not match the final leg of the journey',
+      // A different vessel, or a different port, is a real discrepancy. The SAME vessel with a new voyage number is what happens at the end of a rotation: it is not a transshipment and not a
+      // reason to hold the file, so it is shown as a warning only.
+      const hard = port === false || vessel === false, voyageOnly = !hard && !!a.voyage && !!finalLeg.voyage && a.voyage !== finalLeg.voyage;
+      if (!hard && !voyageOnly) ok('V2.leg.arrival', subject);
+      else emit({ rule: 'V2.leg.arrival', subject, severity: hard ? 'blocking' : 'warning', title: hard ? 'Arrival notice does not match the final leg of the journey' : 'The voyage number on the arrival notice is new: the same vessel, a different voyage',
         detail: `The arrival notice shows ${a.vessel ?? '?'}${a.voyage ? ` ${a.voyage}` : ''} into ${a.dischargePort ?? '?'}; the final leg on the ${label(legsDoc.docType)} is ${finalLeg.vessel ?? '?'}${finalLeg.voyage ? ` ${finalLeg.voyage}` : ''} into ${finalLeg.dischargePort ?? '?'}.`,
         path: 'routing.vessel', subjectDoc: an, evidence: [ev('subject', an.id, 'arrival_notice', 'routing.vessel'), ev('reference', legsDoc.id, legsDoc.docType, 'routing.legs')], values: [a.vessel, a.voyage, a.dischargePort, finalLeg.vessel, finalLeg.voyage, finalLeg.dischargePort] });
+    }
+  }
+  // ── a port of transshipment is not the port of discharge: if the two are the same, one of them is wrong ──
+  for (const d of [bl, booking].filter((x): x is NonNullable<typeof x> => !!x)) {
+    const rows = rowsOf(d.id);
+    const hubs = (textOf(rows.find((r) => r.path === 'routing.port_of_transshipment')) ?? '').split(/[;\n]+/).map((x) => x.trim()).filter(Boolean);
+    const pod = textOf(rows.find((r) => r.path === 'routing.pod')) ?? (legsOf(rows).at(-1)?.dischargePort ?? null);
+    for (const hub of hubs) {
+      const subject = `${d.docType}:hub:${hub.toUpperCase()}`;
+      if (samePlace(hub, pod) === true) {
+        emit({ rule: 'V2.leg.hub', subject, title: `The port of transshipment on the ${label(d.docType)} is the same as the port of discharge`, detail: `The ${label(d.docType)} names ${hub} as the port of transshipment and ${pod} as the port of discharge. Cargo is not transshipped at its own destination: check which of the two is wrong.`,
+          path: 'routing.port_of_transshipment', subjectDoc: d, evidence: [ev('subject', d.id, d.docType, 'routing.port_of_transshipment'), ev('reference', d.id, d.docType, 'routing.pod')], values: [hub, pod] });
+      } else ok('V2.leg.hub', subject);
     }
   }
   // ── air waybill: pieces against the packages on the other documents; chargeable weight is never below gross ──

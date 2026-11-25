@@ -116,6 +116,10 @@ export const GROUPS_V2: Record<string, GroupDef> = {
 export const SCALARS_V2: Record<string, { type: FieldType; label: string; hint: string }> = {
   'refs.master_bl_no': { type: 'reference', label: 'Master bill of lading no.', hint: 'Master bill of lading number, if this document names it.' },
   'refs.house_bl_no': { type: 'reference', label: 'House bill of lading no.', hint: 'House bill of lading number, if this document names it.' },
+  // Transshipment: where the cargo changes vessel, as printed. Several hubs are separated by a semicolon; empty if none is printed.
+  'routing.port_of_transshipment': { type: 'place', label: 'Port of transshipment', hint: 'Port where the cargo changes vessel, as printed ("Port of transshipment", "T/S port"). Several ports separated by ";". Empty if blank. Do not copy the port of discharge here.' },
+  'routing.pre_carriage': { type: 'text', label: 'Pre-carriage by', hint: 'The pre-carriage line ("Pre-carriage by": truck, rail, barge or feeder to the port of loading), as printed. Empty if blank.' },
+  'routing.via': { type: 'text', label: 'Routing "via"', hint: 'A free-text routing remark such as "via Jebel Ali" or "T/S at Salalah", exactly as printed. Empty if none.' },
   // Air waybill
   'refs.mawb_no': { type: 'reference', label: 'Master air waybill no.', hint: 'Master air waybill (MAWB) number, 11 digits as printed with its prefix, e.g. "157-12345675".' },
   'refs.hawb_no': { type: 'reference', label: 'House air waybill no.', hint: 'House air waybill (HAWB) number, if the document is or names one.' },
@@ -148,6 +152,8 @@ const TOTALS = ['cargo.package_count', 'cargo.gross_weight_kg'];
 const BL_COMMON = [
   ...PARTIES, 'routing.vessel', 'routing.voyage', 'routing.pol', 'routing.pod', ...TOTALS, 'cargo.goods_description', 'cargo.containers', 'dates.issue_date',
 ];
+/** Where the cargo changes vessel, as a bill of lading or a booking prints it. Only the documents that carry a transshipment routing ask for it (not the sea waybill: its readings are recorded without it). */
+const HUB_FIELDS = ['routing.port_of_transshipment', 'routing.pre_carriage', 'routing.via'];
 const BL_OPTIONAL = ['parties.notify_name', 'routing.imo', 'routing.place_of_receipt', 'routing.place_of_delivery', 'routing.etd', 'routing.legs',
   'cargo.package_type', 'cargo.net_weight_kg', 'cargo.volume_cbm', 'cargo.hs_codes', 'routing.scac', 'refs.booking_no'];
 
@@ -167,8 +173,8 @@ export const CATALOGUE: Record<CatalogueKey, CatalogueEntry> = (() => {
     optional: ['refs.document_no', 'dates.issue_date', 'parties.shipper_name', 'cargo.net_weight_kg', 'cargo.volume_cbm', 'cargo.package_type',
       'cargo.hs_codes', 'cargo.containers', 'routing.place_of_delivery'],
   };
-  c.bill_of_lading_house = { reviewed: true, expected: ['refs.bl_no', ...BL_COMMON], optional: [...BL_OPTIONAL, 'refs.master_bl_no'] };
-  c.bill_of_lading_master = { reviewed: true, expected: ['refs.bl_no', ...BL_COMMON], optional: [...BL_OPTIONAL, 'refs.house_bl_no'] };
+  c.bill_of_lading_house = { reviewed: true, expected: ['refs.bl_no', ...BL_COMMON], optional: [...BL_OPTIONAL, ...HUB_FIELDS, 'refs.master_bl_no'] };
+  c.bill_of_lading_master = { reviewed: true, expected: ['refs.bl_no', ...BL_COMMON], optional: [...BL_OPTIONAL, ...HUB_FIELDS, 'refs.house_bl_no'] };
   c.draft_bill_of_lading = c.bill_of_lading_house;
   c.final_bill_of_lading = c.bill_of_lading_house;
   c.arrival_notice = {
@@ -191,7 +197,7 @@ export const CATALOGUE: Record<CatalogueKey, CatalogueEntry> = (() => {
   c.booking_confirmation = {
     reviewed: true,
     expected: ['refs.booking_no', 'parties.shipper_name', 'routing.vessel', 'routing.voyage', 'routing.pol', 'routing.pod', 'routing.etd', 'routing.legs'],
-    optional: ['parties.consignee_name', 'parties.notify_name', 'routing.imo', 'routing.scac', 'routing.place_of_receipt', 'routing.eta_pod', 'cutoffs.si', 'cutoffs.vgm',
+    optional: ['parties.consignee_name', 'parties.notify_name', 'routing.imo', 'routing.scac', 'routing.place_of_receipt', 'routing.port_of_transshipment', 'routing.pre_carriage', 'routing.via', 'routing.eta_pod', 'cutoffs.si', 'cutoffs.vgm',
       'cutoffs.cargo', 'cutoffs.timezone_note', ...TOTALS, 'cargo.package_type', 'cargo.volume_cbm', 'cargo.goods_description', 'cargo.containers'],
   };
   // Phase 3 parity types. `reviewed` turns true only once the synthetic fixtures in packages/module-consistency/test/v2/synthetic.ts cover the type

@@ -27,7 +27,7 @@ export interface AirBreakdown {
   compareHigherBreak: boolean; breakFromKg: number; ratePerKg: number; plain: AirFreight['plain']; higherBreakUsed: AirFreight['higherBreakUsed']; minimumApplied: boolean;
 }
 export interface BuildOption {
-  sheetId: string; sheetName: string; sheetLabel: string; partnerId: string; partnerName: string; lineId: string; carrier: string | null; mode: Mode; containerType: string | null;
+  sheetId: string; sheetName: string; sheetLabel: string; partnerId: string; partnerName: string; lineId: string; carrier: string | null; /** from the sheet line only */ routing: 'direct' | 'via_hub' | null; viaPort: string | null; mode: Mode; containerType: string | null;
   currency: string; lines: BuildLine[]; air?: AirBreakdown; freightAllIn: number; validUntil: string | null; transitDays: number | null; warnings: string[]; incoterm: { needs: string[]; rule: string };
 }
 export interface BuildSkip { sheetName: string; sheetLabel: string; reason: string }
@@ -131,7 +131,7 @@ export async function buildFromSheets(tx: Tx, job: JobForBuild, now: Date): Prom
     }
     const bl: BuildLine[] = [{ section: 'freight', label: freightLabel, basis: freightBasis, qty: freightQty, amount: freightRate, currency: cur, total: round2(base), source: src('rate', line.source_line) }];
     const sur = (await tx.query(`SELECT * FROM rate_surcharge WHERE sheet_id = $1`, [head.sheet_id])).rows.filter((c) =>
-      within(day(c.valid_from), day(c.valid_to), today) && (!c.mode || c.mode === mode) && (c.applies !== 'cross_border' || crosses) && (!c.origin_key || codeOf(c.origin_code, c.origin_key) === oCode) && (!c.destination_key || codeOf(c.destination_code, c.destination_key) === dCode) && (!c.container_type || c.container_type === (jobCt ?? line.container_type)));
+      within(day(c.valid_from), day(c.valid_to), today) && (!c.mode || c.mode === mode) && (c.applies !== 'cross_border' || crosses) && (!c.origin_key || codeOf(c.origin_code, c.origin_key) === oCode) && (!c.destination_key || codeOf(c.destination_code, c.destination_key) === dCode) && (!c.container_type || c.container_type === (jobCt ?? line.container_type)) && (!c.via_code || c.via_code === line.via_code));
     let blocked: string | null = null;
     for (const c of sur) {
       const amt = Number(c.amount);
@@ -155,7 +155,7 @@ export async function buildFromSheets(tx: Tx, job: JobForBuild, now: Date): Prom
     for (const l of bl.filter((x) => x.section === 'freight')) allIn += l.currency === cur ? l.total : convert(l.total, l.currency, cur, rates)!;
     const sections = new Set(bl.map((x) => x.section));
     for (const n of needs) if (n !== 'freight' && !sections.has(n)) warnings.push(`The Incoterm (${rule}) makes ${n} charges ours to pay, and this sheet has none for them: the quote is incomplete, not cheaper.`);
-    out.options.push({ ...meta, sheetId: head.sheet_id, partnerId: head.partner_id, partnerName: head.partner_name, lineId: line.id, carrier: line.carrier, mode, containerType: line.container_type, currency: cur, lines: bl, ...(airDetail ? { air: airDetail } : {}), freightAllIn: round2(allIn), validUntil: [to, ...sur.map((c) => day(c.valid_to))].filter((v): v is string => !!v).sort()[0] ?? null, transitDays: line.transit_days, warnings, incoterm: { needs, rule } });
+    out.options.push({ ...meta, sheetId: head.sheet_id, partnerId: head.partner_id, partnerName: head.partner_name, lineId: line.id, carrier: line.carrier, routing: line.routing ?? null, viaPort: line.via_port ?? null, mode, containerType: line.container_type, currency: cur, lines: bl, ...(airDetail ? { air: airDetail } : {}), freightAllIn: round2(allIn), validUntil: [to, ...sur.map((c) => day(c.valid_to))].filter((v): v is string => !!v).sort()[0] ?? null, transitDays: line.transit_days, warnings, incoterm: { needs, rule } });
   }
   return out;
 }
@@ -186,9 +186,9 @@ export async function buildQuotesFromSheets(tx: Tx, actor: Actor, job: JobRow, n
     const allInLines: QuoteCharge = { section: 'freight', label: 'All-in freight (sheet rate + freight surcharges)', currency: o.currency, amount: o.freightAllIn, basis: 'flat', qty: null, stated_total: o.freightAllIn, total: o.freightAllIn, all_in: true };
     const notes = `From rate sheet “${o.sheetName}” (${o.sheetLabel}), line ${o.lines[0]!.source.line}. ${o.lines.map((l) => `${l.label} ${l.total} ${l.currency}`).join(' + ')}.`;
     await tx.query(
-      `INSERT INTO partner_quote (tenant_id, job_id, partner_id, currency, unit_amount, unit, total_amount, transit_days, valid_until, carrier, notes, status, confidence, purpose, charges, warnings, charge_notes, rate_line_id, build)
-       VALUES (app_current_tenant(), $1, $2, $3, $4, 'lump_sum', $4, $5, $6, $7, $8, 'received', 'certain', 'freight', $9, $10, '[]', $11, $12)`,
-      [job.id, o.partnerId, o.currency, o.freightAllIn, o.transitDays, o.validUntil, o.carrier, notes, JSON.stringify([allInLines, ...charges]), JSON.stringify(o.warnings), o.lineId, JSON.stringify({ lines: o.lines, ...(o.air ? { air: o.air } : {}), incoterm: o.incoterm, sheet: { id: o.sheetId, name: o.sheetName, label: o.sheetLabel } })]);
+      `INSERT INTO partner_quote (tenant_id, job_id, partner_id, currency, unit_amount, unit, total_amount, transit_days, valid_until, carrier, notes, status, confidence, purpose, charges, warnings, charge_notes, rate_line_id, build, routing, via_port)
+       VALUES (app_current_tenant(), $1, $2, $3, $4, 'lump_sum', $4, $5, $6, $7, $8, 'received', 'certain', 'freight', $9, $10, '[]', $11, $12, $13, $14)`,
+      [job.id, o.partnerId, o.currency, o.freightAllIn, o.transitDays, o.validUntil, o.carrier, notes, JSON.stringify([allInLines, ...charges]), JSON.stringify(o.warnings), o.lineId, JSON.stringify({ lines: o.lines, ...(o.air ? { air: o.air } : {}), incoterm: o.incoterm, sheet: { id: o.sheetId, name: o.sheetName, label: o.sheetLabel } }), o.routing, o.viaPort]);
     created++;
   }
   if (created) {

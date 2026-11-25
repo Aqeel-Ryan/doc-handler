@@ -25,7 +25,7 @@ const Hs = z.object({
 }).strict();
 const Flag = z.object({ note: z.string().trim().min(1).max(500) }).strict();
 const Cutoffs = z.object({ si: z.string().max(20).nullable().optional(), vgm: z.string().max(20).nullable().optional(), cargo: z.string().max(20).nullable().optional() }).strict();
-const Regime = z.object({ regime: z.enum(REGIMES).nullable(), bonded_warehouse: z.string().trim().max(200).nullable().optional(), bonded_until: z.string().max(10).nullable().optional() }).strict();
+const Regime = z.object({ regime: z.enum(REGIMES).nullable(), bonded_warehouse: z.string().trim().max(200).nullable().optional(), bonded_until: z.string().max(10).nullable().optional(), through_country: z.boolean().optional() }).strict();
 const Kind = z.object({ kind: z.enum(DECLARATION_KINDS) }).strict();
 const Filed = z.object({ declaration_no: z.string().trim().min(1).max(60), acknowledge_missing: z.boolean().optional() }).strict();
 const Inspection = z.object({ note: z.string().trim().min(1).max(1000) }).strict();
@@ -144,13 +144,15 @@ export class DepartmentController {
     const lookup = job.hs_code ? safeLookup(job.hs_code) : null;
     const estimate = lookup?.status === 'found' ? dutyEstimate({ dutyPercent: lookup.duty_percent, cargoValue: job.cargo_value, currency: job.cargo_currency, prohibited: lookup.is_prohibited }) : null;
     const work = job.access === 'work';
-    const extra = await withTenant(this.deps.db, req.tenantId, (tx) => tx.query(`SELECT customs_regime, bonded_warehouse, to_char(bonded_until, 'YYYY-MM-DD') AS bonded_until, direction FROM job WHERE id = $1`, [job.id])).then((r) => r.rows[0] ?? {});
+    const extra = await withTenant(this.deps.db, req.tenantId, (tx) => tx.query(`SELECT customs_regime, bonded_warehouse, to_char(bonded_until, 'YYYY-MM-DD') AS bonded_until, direction, (SELECT s.transit_through_country FROM shipment s WHERE s.id = job.shipment_id) AS through_country FROM job WHERE id = $1`, [job.id])).then((r) => r.rows[0] ?? {});
     const rules = await withTenant(this.deps.db, req.tenantId, (tx) => rulesFor(tx, { hs: job.hs_code, direction: extra.direction ?? null, regime: extra.customs_regime ?? 'clearance' }));
     return {
       hs_code: job.hs_code, hs_status: job.hs_status, hs_set_by: job.hs_set_by, hs_flag: job.hs_flag, cargo_value: job.cargo_value, cargo_currency: job.cargo_currency,
       lookup, estimate, commodity: job.commodity,
       // Tariff, duty and required documents come only from the company's tariff database and uploaded rules. Where there is nothing, the words are NO_RULE: never a guess.
       duty_message: lookup?.status === 'found' ? null : NO_RULE, rules,
+      // The cargo passes THROUGH this country (a hub here), separate from an import into it. MARSA applies no rule for it: rules come only from the company's own upload.
+      through_country: !!extra.through_country,
       regime: extra.customs_regime ?? null, bonded_warehouse: extra.bonded_warehouse ?? null, bonded_until: extra.bonded_until ?? null,
       can_set: work && job.status === 'open' ? (job.current_department === 'customs' ? 'confirmed' : job.current_department === 'sales' && job.hs_status !== 'confirmed' ? 'provisional' : null) : null,
       can_flag: work && job.status === 'open' && (job.current_department === 'documentation' || job.current_department === 'operations'),
@@ -286,7 +288,13 @@ export class DepartmentController {
     const job = await withTenant(this.deps.db, req.tenantId, (tx) => getJob(tx, actor, id));
     if (!job) throw new NotFoundException('Not found.');
     if (job.access !== 'work' || job.current_department !== 'customs') throw new WorkflowError('forbidden', 'The procedure is recorded while the job is in Customs.');
-    await withTenant(this.deps.db, req.tenantId, (tx) => setRegime(tx, actor, id, { regime: b.regime, bondedWarehouse: b.bonded_warehouse, bondedUntil: b.bonded_until })).catch(workflowHttpError);
+    await withTenant(this.deps.db, req.tenantId, async (tx) => {
+      await setRegime(tx, actor, id, { regime: b.regime, bondedWarehouse: b.bonded_warehouse, bondedUntil: b.bonded_until });
+      if (b.through_country !== undefined) {
+        await tx.query(`UPDATE shipment SET transit_through_country = $2 WHERE id = (SELECT shipment_id FROM job WHERE id = $1)`, [id, b.through_country]);
+        await audit(tx, { actor: actor.label, action: 'customs.through_country', entity: 'job', entityId: id, data: { through_country: b.through_country } });
+      }
+    }).catch(workflowHttpError);
     return this.customsView(req, (await withTenant(this.deps.db, req.tenantId, (tx) => getJob(tx, actor, id)))!);
   }
 

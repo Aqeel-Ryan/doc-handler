@@ -73,8 +73,9 @@ describe('milestones entered by a person', () => {
     const before = (await alertsOf(A, 'arrival_moved')).length;
     const r = await ops.post(`/shipments/${ids.a}/milestones`, { kind: 'arrived', occurred_at: '2026-11-14T08:00:00Z' }); // two days later than expected
     expect(r.body.status).toBe('recorded');
-    const leg = await sql(async (t) => (await t.query(`SELECT latest_arrival, update_source FROM shipment_leg WHERE shipment_id = $1`, [ids.a])).rows[0]);
-    expect(leg.latest_arrival.toISOString()).toBe('2026-11-14T08:00:00.000Z');
+    const leg = await sql(async (t) => (await t.query(`SELECT latest_arrival, actual_arrival, update_source FROM shipment_leg WHERE shipment_id = $1`, [ids.a])).rows[0]);
+    expect(leg.actual_arrival.toISOString()).toBe('2026-11-14T08:00:00.000Z'); // the actual, beside the estimate
+    expect(leg.latest_arrival.toISOString()).toBe('2026-11-12T08:00:00.000Z'); // the estimate is not written over
     expect(leg.update_source).toBe('milestone');
     expect((await alertsOf(A, 'arrival_moved')).length).toBe(before + 1);
   });

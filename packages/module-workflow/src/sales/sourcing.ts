@@ -130,14 +130,14 @@ export async function fxRates(tx: Tx): Promise<FxRates> {
 export interface StoredQuote {
   id: string; partner_id: string; partner_name: string; currency: string; unit_amount: number; unit: string; total_amount: number; transit_days: number | null;
   etd: string | null; valid_until: string | null; carrier: string | null; notes: string | null; status: string; confidence: string; received_at: Date;
-  charges: QuoteCharge[]; warnings: string[]; charge_notes: string[]; unit_said: string | null;
+  charges: QuoteCharge[]; warnings: string[]; charge_notes: string[]; unit_said: string | null; routing?: 'direct' | 'via_hub' | null; via_port?: string | null;
 }
 
 /** The newest quote from each partner (a partner that sends a revised rate replaces its earlier one). */
 export async function latestQuotes(tx: Tx, jobId: string, purpose: 'freight' | 'haulage' = 'freight'): Promise<StoredQuote[]> {
   return (await tx.query(
     `SELECT DISTINCT ON (q.partner_id) q.id, q.partner_id, p.name AS partner_name, q.currency, q.unit_amount, q.unit, q.total_amount, q.transit_days,
-            to_char(q.etd, 'YYYY-MM-DD') AS etd, to_char(q.valid_until, 'YYYY-MM-DD') AS valid_until, q.carrier, q.notes, q.status, q.confidence, q.received_at, q.charges, q.warnings, q.charge_notes, q.unit_said
+            to_char(q.etd, 'YYYY-MM-DD') AS etd, to_char(q.valid_until, 'YYYY-MM-DD') AS valid_until, q.carrier, q.notes, q.status, q.confidence, q.received_at, q.charges, q.warnings, q.charge_notes, q.unit_said, q.routing, q.via_port
      FROM partner_quote q JOIN freight_partner p ON p.id = q.partner_id WHERE q.job_id = $1 AND q.purpose = $2 AND q.status <> 'stale' ORDER BY q.partner_id, q.received_at DESC`, [jobId, purpose])).rows.map((r) => ({ ...r, currency: r.currency.trim() })) as StoredQuote[];
 }
 
@@ -177,9 +177,9 @@ export async function recordPartnerReply(
     const total = totalFor(read.unit, read.unit_amount, job);
     const x = priceCharges(read.extras ?? { charges: [], warnings: [], charge_notes: [] }, job);
     const ins = await tx.query(
-      `INSERT INTO partner_quote (tenant_id, job_id, partner_id, rfq_message_id, currency, unit_amount, unit, total_amount, transit_days, etd, valid_until, carrier, notes, source_mail_hash, confidence, received_at, purpose, charges, warnings, charge_notes, unit_said)
-       VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20) ON CONFLICT DO NOTHING`,
-      [job.id, message.partner_id, message.id, read.currency, read.unit_amount, read.unit, total, read.transit_days, read.etd, read.valid_until, read.carrier, read.notes, mailHash, read.confidence, now, purpose, JSON.stringify(x.charges), JSON.stringify(x.warnings), JSON.stringify(x.charge_notes), read.unit_said ?? null]);
+      `INSERT INTO partner_quote (tenant_id, job_id, partner_id, rfq_message_id, currency, unit_amount, unit, total_amount, transit_days, etd, valid_until, carrier, notes, source_mail_hash, confidence, received_at, purpose, charges, warnings, charge_notes, unit_said, routing, via_port)
+       VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22) ON CONFLICT DO NOTHING`,
+      [job.id, message.partner_id, message.id, read.currency, read.unit_amount, read.unit, total, read.transit_days, read.etd, read.valid_until, read.carrier, read.notes, mailHash, read.confidence, now, purpose, JSON.stringify(x.charges), JSON.stringify(x.warnings), JSON.stringify(x.charge_notes), read.unit_said ?? null, read.routing ?? null, read.via_port ?? null]);
     if (ins.rowCount) {
       await addEvent(tx, job.id, {
         department: dept, kind: 'sourcing.quote', actor: AUTOMATION.label,

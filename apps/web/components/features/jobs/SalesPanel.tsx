@@ -177,7 +177,7 @@ export function SalesPanel({ jobId, v, replies = [], zone = 'Asia/Qatar' }: { jo
             <tbody>
               {v.quotes.map((q) => (
                 <tr key={q.id}>
-                  <td><b>{q.partner_name}</b>{q.carrier && <div className="small muted">{q.carrier}</div>}{q.id === v.suggested_id && <div className="small" style={{ color: 'var(--ok-text)' }}><T>✓ Suggested</T></div>}</td>
+                  <td><b>{q.partner_name}</b>{q.carrier && <div className="small muted">{q.carrier}</div>}{q.routing === 'via_hub' && <div className="small muted" data-testid="routing">{q.via_port ? tr('Via {port}', { port: q.via_port }) : tr('Via a transshipment port')}</div>}{q.routing === 'direct' && <div className="small muted" data-testid="routing"><T>Direct</T></div>}{q.id === v.suggested_id && <div className="small" style={{ color: 'var(--ok-text)' }}><T>✓ Suggested</T></div>}</td>
                   <td>{fmt(q.unit_amount, q.currency)} {q.unit_said ? tr('per {unit_said}', { unit_said: q.unit_said }) : trd(UNIT[q.unit]!)}</td>
                   <td>{q.converted != null ? ((q.incomplete ?? []).length ? <span>{fmt(q.converted, q.quote_currency)} <b style={{ color: 'var(--danger)' }}><T>so far: INCOMPLETE</T></b></span> : <b>{fmt(q.converted, q.quote_currency)}</b>) : (q.incomplete ?? []).length ? <b style={{ color: 'var(--danger)' }}><T>INCOMPLETE</T></b> : '—'}
                     {(q.incomplete ?? []).map((m) => <div key={m} className="small" style={{ color: 'var(--danger)' }}>{m}</div>)}

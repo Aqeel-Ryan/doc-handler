@@ -13,7 +13,7 @@ export default async function SettingsPage() {
   const can = (p: string) => !!me?.permissions.includes(p);
   const isOwner = me?.user?.role === 'owner';
   const [switches, rules, purge, mailboxes] = await Promise.all([
-    can('team.manage') ? Promise.all([api<{ enabled: boolean }>('/settings/extraction-v2'), api<{ enabled: boolean; alert_hours: number }>('/settings/tracking')]) : Promise.resolve(null),
+    can('team.manage') ? Promise.all([api<{ enabled: boolean }>('/settings/extraction-v2'), api<{ enabled: boolean; alert_hours: number; dwell_hours: number }>('/settings/tracking')]) : Promise.resolve(null),
     can('settings.templates_rules') ? api<ToleranceRule[]>('/settings/tolerances') : Promise.resolve(null),
     can('records.purge') ? api<PurgePreview>('/purge') : Promise.resolve(null),
     can('team.manage') ? api<MailboxRow[]>('/mailboxes') : Promise.resolve(null),
@@ -49,7 +49,7 @@ export default async function SettingsPage() {
         {switches && (
           <Card className="card-pad">
             <h2 className="card-title" style={{ marginBlockEnd: 12 }}><T>Optional features</T></h2>
-            <FeatureSwitches v2={switches[0].enabled} tracking={switches[1].enabled} alertHours={switches[1].alert_hours} />
+            <FeatureSwitches v2={switches[0].enabled} tracking={switches[1].enabled} alertHours={switches[1].alert_hours} dwellHours={switches[1].dwell_hours} />
           </Card>
         )}
         {mailboxes && (

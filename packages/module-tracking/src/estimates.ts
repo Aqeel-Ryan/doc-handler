@@ -1,7 +1,7 @@
 import { withTenant, type Db } from '@marsa/db';
 import { audit } from '@marsa/kernel';
 import { checkEstimate } from './sanity.ts';
-import { listLegs, saveLeg, TrackingError, type SaveResult } from './legs.ts';
+import { listLegs, saveLeg, setLegActual, TrackingError, type SaveResult } from './legs.ts';
 
 /**
  * Actual and estimated times are different things.
@@ -90,8 +90,8 @@ async function applyCurrent(db: Db, tenantId: string, shipmentId: string, seq: n
 }
 
 /**
- * Sets the first leg's departure and the last leg's arrival from what is known: the ACTUAL milestone if there is one (arrived, else discharged; the earliest of
- * its rows), else the current estimate. Nothing known: left as it is. Used after a milestone is recorded or removed, and after the trust order changes.
+ * Sets the first leg's ACTUAL departure and the last leg's ACTUAL arrival from the milestones (arrived, else discharged; the earliest of its rows), in the leg's own actual columns: an actual
+ * never overwrites the latest estimate. With no actual, the current estimate moves the leg's latest time, as before. Used after a milestone is recorded or removed, and after the trust order changes.
  */
 export async function recomputeLegTimes(db: Db, tenantId: string, shipmentId: string, actor: string, now: Date = new Date()): Promise<SaveResult[]> {
   const legs = (await listLegs(db, tenantId, shipmentId)).filter((l) => l.id);
@@ -101,12 +101,13 @@ export async function recomputeLegTimes(db: Db, tenantId: string, shipmentId: st
   const out: SaveResult[] = [];
   for (const [seq, field] of [[legs[0]!.sequence, 'departure'], [legs[legs.length - 1]!.sequence, 'arrival']] as Array<[number, EstimateField]>) {
     const actual = await actualFor(db, tenantId, shipmentId, seq, field, legs[legs.length - 1]!.sequence);
+    await setLegActual(db, tenantId, shipmentId, seq, field, actual, actor, now);
+    if (actual) continue;
     const est = currentEstimate(reports.filter((r) => r.legSequence === seq && r.field === field), trust);
-    const target = actual ? { at: actual, source: 'milestone' } : est ? { at: est.at, source: `estimate:${est.source}` } : null;
-    const leg = legs.find((l) => l.sequence === seq)!;
+    const leg = (await listLegs(db, tenantId, shipmentId)).find((l) => l.sequence === seq)!;
     const have = field === 'departure' ? leg.latestDeparture : leg.latestArrival;
-    if (!target || (have && have.getTime() === target.at.getTime())) continue;
-    out.push(await saveLeg(db, tenantId, shipmentId, { sequence: seq, ...(field === 'departure' ? { latestDeparture: target.at } : { latestArrival: target.at }) }, target.source, actor, now));
+    if (!est || (have && have.getTime() === est.at.getTime())) continue;
+    out.push(await saveLeg(db, tenantId, shipmentId, { sequence: seq, ...(field === 'departure' ? { latestDeparture: est.at } : { latestArrival: est.at }) }, `estimate:${est.source}`, actor, now));
   }
   return out;
 }

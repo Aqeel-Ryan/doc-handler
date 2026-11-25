@@ -3,7 +3,7 @@ import { audit } from '@marsa/kernel';
 import { jobRow, WorkflowError, type Actor } from '../jobs.ts';
 import { chaseMessage, chaseMessageAr } from '../sales/chase.ts';
 import { companyName } from '../sales/sourcing.ts';
-import { liveStatus, statusMessage, statusMessageAr } from '../sales/followups.ts';
+import { liveStatus, statusMessage, statusMessageAr, transshipmentMessage } from '../sales/followups.ts';
 import { reminderMessage, reminderMessageAr } from '../accounts.ts';
 import { templateFor } from '../phase8/config.ts';
 import { composeDraft, isDraftLanguage, type DraftLanguage } from './language.ts';
@@ -35,6 +35,10 @@ export async function redraftInLanguage(tx: Tx, actor: Actor, jobId: string, mes
     const custom = async (l: 'en' | 'ar', std: { subject: string; body: string }) => (await templateFor(tx, 'status_update', l, { customer: job.customer_name ?? '', reference: job.reference, company, status: '' })) ?? std;
     const [e, a] = [await custom('en', en), await custom('ar', ar)];
     out = composeDraft('status update', language, { en: () => e, ar: () => a });
+  } else if (spec.kind === 'transshipment_notice') {
+    const live = await liveStatus(tx, job);
+    const t = transshipmentMessage(job, company, live, spec as never);
+    out = composeDraft('status update', language, { en: () => t.en, ar: () => t.ar });
   } else if (spec.kind === 'payment_reminder') {
     const inv = { invoice_no: spec.invoice_no, currency: String((await tx.query(`SELECT currency FROM customer_invoice WHERE job_id = $1 AND invoice_no = $2`, [jobId, spec.invoice_no])).rows[0]?.currency ?? '').trim(), due_date: (await tx.query(`SELECT due_date FROM customer_invoice WHERE job_id = $1 AND invoice_no = $2`, [jobId, spec.invoice_no])).rows[0]?.due_date ?? null } as Pick<InvoiceRow, 'invoice_no' | 'currency' | 'due_date'>;
     const instr = (await tx.query(`SELECT payment_instructions FROM company_setting`)).rows[0]?.payment_instructions ?? null;

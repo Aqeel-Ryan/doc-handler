@@ -13,25 +13,36 @@ import { MILESTONE_KINDS, MILESTONE_LABEL, recordMilestone, type MilestoneKind, 
  * Nothing is scraped from any port or customs portal. Going out (a pre-notification) is prepared here and exported as a pack; it passes the ApprovalGate.
  */
 export type PortAdapterKind = 'manual' | 'csv' | 'sandbox' | 'pcs';
-export interface PortEventInput { kind: MilestoneKind; occurredAt: Date; containerNo?: string | null; blNo?: string | null; bookingNo?: string | null; vessel?: string | null; voyage?: string | null; cause?: string | null }
+export interface PortEventInput { kind: MilestoneKind; occurredAt: Date; containerNo?: string | null; blNo?: string | null; bookingNo?: string | null; vessel?: string | null; voyage?: string | null; cause?: string | null; /** Where it happened, as the mail or file said it. */ location?: string | null }
 export type EventSource = 'email' | 'csv' | 'sandbox' | 'port' | 'manual';
 
 const squash = (s: string | null | undefined) => (s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-export const dedupeKey = (e: PortEventInput) => createHash('sha256').update([e.kind, e.occurredAt.toISOString().slice(0, 10), squash(e.containerNo), squash(e.blNo), squash(e.bookingNo)].join('|')).digest('hex').slice(0, 40);
+export const dedupeKey = (e: PortEventInput) => createHash('sha256').update([e.kind, e.occurredAt.toISOString().slice(0, 10), squash(e.containerNo), squash(e.blNo), squash(e.bookingNo), (e.location ?? '').toLowerCase()].join('|')).digest('hex').slice(0, 40);
 
 // ───────────────────────── reading a status mail ─────────────────────────
 
 const PHRASES: Array<[MilestoneKind, RegExp]> = [
+  // A discharge, a loading or a departure at a transshipment port is NOT an arrival at the destination. These come first so the plain "discharged" phrase never reads them.
+  ['transshipment_discharged', /(?=[^.]*\b(?:discharged|unloaded)\b|[^.]*تم (?:ال)?تفريغ)(?=[^.]*(?:trans-?ship|tran?shipment|for (?:onward|connecting)|ترانزيت|للترانزيت|إعادة الشحن|اعادة الشحن))/i],
+  ['transshipment_loaded', /(?=[^.]*\b(?:loaded|reloaded)\b)(?=[^.]*(?:connecting vessel|feeder|onward vessel|trans-?ship))|تم تحميل[^.]*(?:السفينة الناقلة|سفينة التغذية)/i],
+  ['hub_departed', /(?=[^.]*\b(?:departed|sailed|left)\b)(?=[^.]*(?:transshipment port|transhipment port|trans-?ship(?:ment)? hub|\bhub\b))/i],
   ['customs_inspection', /\b(customs|physical|x-?ray|scan(?:ned)?)\s+inspection\b|\bselected for (?:customs )?inspection\b|\bunder inspection\b|فحص جمركي/i],
   ['customs_held', /\b(?:customs hold|held by customs|on hold (?:by|at) customs|customs has (?:placed|put) .{0,20}hold)\b|\bhold(?: has been)? placed\b|حجز جمركي/i],
   ['customs_released', /\b(?:released by customs|customs release[d]?|cleared (?:by )?customs|customs clearance (?:completed|done)|released for delivery)\b|تم الإفراج|الإفراج الجمركي/i],
-  ['discharged', /\b(?:discharged|unloaded from (?:the )?vessel|discharge completed)\b|تم التفريغ/i],
+  ['discharged', /\b(?:discharged|unloaded from (?:the )?vessel|discharge completed)\b|تم (?:ال)?تفريغ/i],
   ['arrived', /\b(?:has arrived|arrived (?:at|in)|vessel arrival|berthed)\b|وصلت السفينة/i],
   ['departed', /\b(?:has sailed|sailed (?:from|on)|departed (?:from|on)|vessel (?:has )?(?:left|departed)|shipped on board)\b|أبحرت السفينة/i],
   ['gate_in', /\b(?:gate[- ]?in|gated[- ]in|received at (?:the )?terminal)\b/i],
   ['gate_out', /\b(?:gate[- ]?out|gated[- ]out|container (?:was )?picked up|left the terminal)\b/i],
   ['delivered', /\b(?:delivered to (?:the )?consignee|delivery completed|has been delivered|was delivered)\b|تم التسليم/i],
 ];
+/** The place a sentence names: "at Jebel Ali", "in Salalah", "via Colombo", "في ميناء جبل علي". The text as written; resolving it to a port is done where it is used. */
+export function locationIn(sentence: string): string | null {
+  const en = /\b(?:at|in|via|from|ex)\s+(?:the\s+)?(?:port\s+of\s+)?([A-Z][A-Za-z'.-]*(?:\s+(?!for\b|on\b|to\b|due\b|and\b|was\b|has\b|port\b|terminal\b|transshipment\b|transhipment\b)[A-Z][A-Za-z'.-]*){0,2}(?:\s+(?:Port|Terminal))?)/.exec(sentence)?.[1]?.trim();
+  if (en && !/^(?:The|This|Container|Vessel|Booking|Bill)$/i.test(en)) return en.slice(0, 120);
+  const ar = /(?:في|ب)\s*(?:ميناء\s+)?([\u0600-\u06FF]+(?:\s+[\u0600-\u06FF]+){0,2}?)(?=\s+(?:للترانزيت|لإعادة|لاعادة|بتاريخ|بسبب|حيث|و)|\s*[.,،;]|\s*$)/.exec(sentence)?.[1]?.trim();
+  return ar ? ar.slice(0, 120) : null;
+}
 const CONTAINER = /\b([A-Z]{3}[UJZ])[\s-]?(\d{6})[\s-]?(\d)\b/g;
 const BL = /\b(?:b\/l|bl|bol|bill of lading|(?:hbl|mbl)(?![-\w]))\s*(?:no\.?|number|#)?\s*[:#-]?\s*([A-Z0-9][A-Z0-9/-]{4,24})/gi;
 const BOOKING = /\bbooking\s*(?:no\.?|number|ref(?:erence)?\.?|#)?\s*[:#-]?\s*([A-Z0-9][A-Z0-9/-]{4,24})/gi;
@@ -77,8 +88,9 @@ export function parseStatusMail(m: { subject: string; body: string; date: Date |
     const containers = containersIn(sentence).length ? containersIn(sentence) : wholeIds.containers;
     const cause = /\b(?:due to|because of|reason:)\s+([^.;\n]{3,120})/i.exec(sentence)?.[1]?.trim() ?? null;
     for (const c of containers.length ? containers : [null]) {
-      const e: PortEventInput = { kind, occurredAt: at, containerNo: c, blNo: wholeIds.bl, bookingNo: wholeIds.booking, cause };
-      out.set(`${kind}|${c ?? ''}`, e);
+      const location = locationIn(sentence);
+      const e: PortEventInput = { kind, occurredAt: at, containerNo: c, blNo: wholeIds.bl, bookingNo: wholeIds.booking, cause, ...(location ? { location } : {}) };
+      out.set(`${kind}|${c ?? ''}|${location ?? ''}`, e);
     }
   }
   return [...out.values()];
@@ -89,7 +101,7 @@ export function parseStatusMail(m: { subject: string; body: string; date: Date |
 const KIND_WORDS: Record<string, MilestoneKind> = {
   discharge: 'discharged', discharged: 'discharged', arrival: 'arrived', arrived: 'arrived', departure: 'departed', departed: 'departed', sailed: 'departed', gatein: 'gate_in', gateout: 'gate_out',
   hold: 'customs_held', customshold: 'customs_held', held: 'customs_held', inspection: 'customs_inspection', release: 'customs_released', released: 'customs_released', customsrelease: 'customs_released',
-  customsreleased: 'customs_released', delivered: 'delivered', delivery: 'delivered', bookingconfirmed: 'booking_confirmed', transshipment: 'transshipment', bordercrossed: 'border_crossed',
+  customsreleased: 'customs_released', delivered: 'delivered', delivery: 'delivered', bookingconfirmed: 'booking_confirmed', transshipment: 'transshipment', transshipmentdischarged: 'transshipment_discharged', transshipmentloaded: 'transshipment_loaded', hubdeparted: 'hub_departed', bordercrossed: 'border_crossed',
 };
 const HEADER_WORDS: Record<string, string> = { event: 'kind', kind: 'kind', status: 'kind', date: 'date', datetime: 'date', time: 'date', occurred: 'date', container: 'container', containerno: 'container', containernumber: 'container', bl: 'bl', blno: 'bl', billoflading: 'bl', booking: 'booking', bookingno: 'booking', vessel: 'vessel', voyage: 'voyage', cause: 'cause', reason: 'cause' };
 export interface CsvProblem { line: number; message: string }
@@ -139,9 +151,9 @@ export async function proposeEvents(db: Db, tenantId: string, events: PortEventI
       if (bad) { r.rejected.push({ kind: e.kind, containerNo: e.containerNo ?? null, reason: bad }); continue; }
       const shipmentId = await matchShipment(tx, e);
       const ins = await tx.query(
-        `INSERT INTO port_event (tenant_id, source, kind, occurred_at, container_no, bl_no, booking_no, vessel, voyage, cause, shipment_id, status, dedupe)
-         VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) ON CONFLICT (tenant_id, dedupe) DO NOTHING RETURNING id`,
-        [source, e.kind, e.occurredAt, e.containerNo ? squash(e.containerNo) : null, e.blNo ?? null, e.bookingNo ?? null, e.vessel ?? null, e.voyage ?? null, e.cause?.slice(0, 300) ?? null, shipmentId, shipmentId ? 'proposed' : 'unmatched', dedupeKey(e)]);
+        `INSERT INTO port_event (tenant_id, source, kind, occurred_at, container_no, bl_no, booking_no, vessel, voyage, cause, shipment_id, status, dedupe, location)
+         VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) ON CONFLICT (tenant_id, dedupe) DO NOTHING RETURNING id`,
+        [source, e.kind, e.occurredAt, e.containerNo ? squash(e.containerNo) : null, e.blNo ?? null, e.bookingNo ?? null, e.vessel ?? null, e.voyage ?? null, e.cause?.slice(0, 300) ?? null, shipmentId, shipmentId ? 'proposed' : 'unmatched', dedupeKey(e), e.location?.slice(0, 120) ?? null]);
       if (!ins.rowCount) r.duplicates++; else if (shipmentId) r.added++; else r.unmatched++;
     }
     if (r.added || r.unmatched || r.rejected.length) await audit(tx, { actor, action: 'port.events_received', entity: 'shipment', entityId: null, data: { source, added: r.added, unmatched: r.unmatched, duplicates: r.duplicates, rejected: r.rejected.length } });
@@ -151,7 +163,7 @@ export async function proposeEvents(db: Db, tenantId: string, events: PortEventI
 
 export async function listEvents(db: Db, tenantId: string, status: 'proposed' | 'unmatched' | 'all' = 'proposed') {
   return withTenant(db, tenantId, async (tx) => (await tx.query(
-    `SELECT e.id, e.source, e.kind, e.occurred_at, e.container_no, e.bl_no, e.booking_no, e.vessel, e.voyage, e.cause, e.status, e.note, e.received_at, e.shipment_id, s.reference AS shipment_reference
+    `SELECT e.id, e.source, e.kind, e.occurred_at, e.container_no, e.bl_no, e.booking_no, e.vessel, e.voyage, e.cause, e.location, e.status, e.note, e.received_at, e.shipment_id, s.reference AS shipment_reference
      FROM port_event e LEFT JOIN shipment s ON s.id = e.shipment_id WHERE ($1 = 'all' OR e.status = $1) ORDER BY e.received_at DESC LIMIT 300`, [status])).rows.map((r) => ({ ...r, label: MILESTONE_LABEL[r.kind as MilestoneKind] ?? r.kind })));
 }
 
@@ -167,15 +179,15 @@ export async function assignEvent(db: Db, tenantId: string, id: string, shipment
 
 const SOURCE_OF: Record<string, MilestoneSource> = { email: 'email', csv: 'csv', port: 'port', sandbox: 'sandbox', manual: 'manual' };
 /** A person confirms a proposed event: it becomes a milestone (same history, same alerts). A fact already on record is reported, not written twice. */
-export async function confirmEvent(db: Db, tenantId: string, id: string, actor: string, now: Date = new Date()): Promise<RecordResult & { shipmentId: string; kind: MilestoneKind }> {
+export async function confirmEvent(db: Db, tenantId: string, id: string, actor: string, now: Date = new Date()): Promise<RecordResult & { shipmentId: string; kind: MilestoneKind; location: string | null; container: string | null; at: Date }> {
   const ev = await withTenant(db, tenantId, async (tx) => (await tx.query(`SELECT * FROM port_event WHERE id = $1 FOR UPDATE`, [id])).rows[0]);
   if (!ev) throw new TrackingError('event not found');
   if (ev.status !== 'proposed' || !ev.shipment_id) throw new TrackingError(ev.status === 'unmatched' ? 'Choose the shipment first.' : 'That event was already decided.');
-  const r = await recordMilestone(db, tenantId, ev.shipment_id, { kind: ev.kind, occurredAt: ev.occurred_at, containerNo: ev.container_no, source: SOURCE_OF[ev.source] ?? 'port', cause: ev.cause, detail: ev.vessel ? `${ev.vessel}${ev.voyage ? ` ${ev.voyage}` : ''}` : null }, actor, now);
+  const r = await recordMilestone(db, tenantId, ev.shipment_id, { kind: ev.kind, occurredAt: ev.occurred_at, containerNo: ev.container_no, source: SOURCE_OF[ev.source] ?? 'port', cause: ev.cause, location: ev.location, detail: ev.vessel ? `${ev.vessel}${ev.voyage ? ` ${ev.voyage}` : ''}` : null }, actor, now);
   await withTenant(db, tenantId, (tx) => tx.query(
     `UPDATE port_event SET status = 'applied', milestone_id = $2, decided_by = $3, decided_at = $4, note = $5 WHERE id = $1`,
     [id, r.id, actor, now, r.status === 'recorded' ? null : r.status === 'duplicate' ? 'Already on record: nothing added.' : `A different time is already on record (${r.existing?.occurredAt.toISOString().slice(0, 16)}Z from ${r.existing?.source}); not overwritten.`]));
-  return { ...r, shipmentId: ev.shipment_id, kind: ev.kind };
+  return { ...r, shipmentId: ev.shipment_id, kind: (r.kind ?? ev.kind) as MilestoneKind, location: ev.location ?? null, container: ev.container_no ?? null, at: ev.occurred_at as Date };
 }
 export async function dismissEvent(db: Db, tenantId: string, id: string, actor: string, now: Date = new Date()): Promise<void> {
   const r = await withTenant(db, tenantId, (tx) => tx.query(`UPDATE port_event SET status = 'dismissed', decided_by = $2, decided_at = $3 WHERE id = $1 AND status IN ('proposed', 'unmatched') RETURNING id`, [id, actor, now]));

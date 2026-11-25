@@ -184,7 +184,7 @@ export interface SalesMessage {
 }
 export interface SalesQuote {
   id: string; partner_name: string; currency: string; unit_amount: number; unit: string; total_amount: number; converted: number | null; quote_currency: string;
-  transit_days: number | null; etd: string | null; valid_until: string | null; carrier: string | null; notes: string | null; eligible: boolean; reasons: string[]; flags: string[]; selected: boolean;
+  transit_days: number | null; etd: string | null; valid_until: string | null; carrier: string | null; routing?: 'direct' | 'via_hub' | null; via_port?: string | null; notes: string | null; eligible: boolean; reasons: string[]; flags: string[]; selected: boolean;
   warnings?: string[]; charge_notes?: string[]; other_charges?: Array<{ section: string; currency: string; total: number }>;
   unit_said?: string | null; compared_rule?: string | null; compared_parts?: Array<{ component: string; amount: number | null; source?: string }>; incomplete?: string[];
 }
@@ -229,7 +229,7 @@ export interface CustomsViewData {
   /** From the company's own tariff database and uploaded rules only: "No rule configured" where there is nothing. */
   duty_message: string | null;
   rules: { status: 'none'; message: string; reason: string } | { status: 'rules'; hs_prefix: string; documents: string[]; permits: string[]; notes: string[]; sources: Array<{ set: string; version: string; line: number }> };
-  regime: 'clearance' | 'bonded' | 'transit' | 're_export' | null; bonded_warehouse: string | null; bonded_until: string | null; can_regime: boolean;
+  through_country: boolean; regime: 'clearance' | 'bonded' | 'transit' | 're_export' | null; bonded_warehouse: string | null; bonded_until: string | null; can_regime: boolean;
 }
 
 export interface DeclarationViewData {

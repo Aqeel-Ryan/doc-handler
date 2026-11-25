@@ -1,3 +1,4 @@
+import { jaroWinkler } from '@marsa/kernel';
 /**
  * Name matching for sanctions screening, Arabic and English. Pure; no database.
  *
@@ -88,25 +89,6 @@ export function levenshtein(a: string, b: string): number {
   }
   return prev[b.length]!;
 }
-export function jaroWinkler(a: string, b: string): number {
-  if (a === b) return 1;
-  if (!a || !b) return 0;
-  const range = Math.max(0, Math.floor(Math.max(a.length, b.length) / 2) - 1);
-  const am: boolean[] = new Array(a.length).fill(false), bm: boolean[] = new Array(b.length).fill(false);
-  let m = 0;
-  for (let i = 0; i < a.length; i++) {
-    for (let j = Math.max(0, i - range); j < Math.min(b.length, i + range + 1); j++) {
-      if (!bm[j] && a[i] === b[j]) { am[i] = bm[j] = true; m++; break; }
-    }
-  }
-  if (!m) return 0;
-  let t = 0, k = 0;
-  for (let i = 0; i < a.length; i++) if (am[i]) { while (!bm[k]) k++; if (a[i] !== b[k]) t++; k++; }
-  const jaro = (m / a.length + m / b.length + (m - t / 2) / m) / 3;
-  let l = 0;
-  while (l < 4 && a[l] === b[l]) l++;
-  return jaro + l * 0.1 * (1 - jaro);
-}
 
 /** How alike two single words are, 0..1: the spelling if both are in the same script, the skeleton either way (the better of the two, with a small cost for the skeleton alone). */
 function wordScore(a: Token, b: Token): number {
@@ -163,3 +145,6 @@ export function matchEntry(subject: Subject, entry: ListedEntry, threshold: numb
   for (const a of entry.aliases) consider(a, 'alias');
   return best;
 }
+
+
+export { jaroWinkler };

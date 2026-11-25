@@ -7,9 +7,11 @@ import { T, useTr } from '@/components/T';
 
 export interface VoyageLeg { id: string | null; sequence: number; vessel: string | null; imo: string | null; voyage: string | null; loadPort: string | null; dischargePort: string | null;
   scheduledDeparture: string | null; latestDeparture: string | null; scheduledArrival: string | null; latestArrival: string | null; lastUpdateAt: string | null; updateSource: string | null; fromDocuments: boolean;
-  mmsi?: string | null; mmsiStatus?: 'confirmed' | null; mmsiSuggested?: string | null; imoSource?: 'person' | 'document' | null }
+  mmsi?: string | null; mmsiStatus?: 'confirmed' | null; mmsiSuggested?: string | null; imoSource?: 'person' | 'document' | null;
+  mode?: 'sea' | 'air' | 'road' | 'rail'; kind?: 'pre_carriage' | 'main' | 'feeder' | 'on_carriage' | null; carrier?: string | null; actualDeparture?: string | null; actualArrival?: string | null; infoLastFreeDay?: string | null }
+export interface VoyageContainer { containerNo: string; currentLeg: number; vessel: string | null; voyage: string | null; eta: string | null; arrived: boolean }
 export interface VoyageChange { id: string; legSequence: number; field: 'departure' | 'arrival'; oldAt: string | null; newAt: string | null; deltaHours: number | null; source: string; changedBy: string; changedAt: string }
-export interface Voyage { enabled: boolean; legs: VoyageLeg[]; history: VoyageChange[]; alert_hours: number; provider: string }
+export interface Voyage { enabled: boolean; legs: VoyageLeg[]; history: VoyageChange[]; alert_hours: number; provider: string; current_leg?: number | null; final_eta?: { at: string | null; state: 'known' | 'pending_connection' } | null; containers?: VoyageContainer[]; arrived?: boolean }
 
 const day = (v: string | null) => (v ? fmtDay(v) : '—');
 const asInput = (v: string | null) => (v ? v.slice(0, 16) : '');
@@ -46,11 +48,17 @@ export function VoyagePanel({ shipmentId, voyage, canEdit }: { shipmentId: strin
     <section className="voyage" aria-labelledby="voyage-h">
       <div className="checklist-head"><h2 id="voyage-h"><T>Voyage</T></h2><span className="checklist-count">{voyage.legs.length ? tr('{length} leg{v1}', { length: voyage.legs.length, v1: voyage.legs.length === 1 ? '' : 's' }) : ''}</span></div>
       {voyage.legs.length === 0 && <p className="secondary" style={{ margin: '6px 0' }}><T>No vessel or ports read from the documents yet.</T></p>}
+      {voyage.legs.length > 1 && voyage.final_eta && (
+        <p className="small" data-testid="final-eta" style={{ margin: '4px 0 8px' }}><b><T>Final ETA</T></b>: {voyage.final_eta.state === 'known' && voyage.final_eta.at ? day(voyage.final_eta.at) : <span className="muted"><T>pending connection</T></span>}</p>
+      )}
       <ol className="legs">
-        {voyage.legs.map((l) => (
-          <li key={l.sequence} className="leg">
+        {voyage.legs.map((l, i) => (
+          <li key={l.sequence} className={`leg${voyage.current_leg === l.sequence && !voyage.arrived ? ' current' : ''}`} aria-current={voyage.current_leg === l.sequence && !voyage.arrived ? 'step' : undefined} data-testid={`leg-${l.sequence}`}>
             <div className="leg-main">
-              <b>{l.vessel ?? tr('Vessel not known')}</b>{l.imo ? <span className="muted small"> <T>· IMO</T> {l.imo}</span> : null}{l.voyage ? <span className="muted"> · {l.voyage}</span> : null}
+              {voyage.current_leg === l.sequence && !voyage.arrived && voyage.legs.length > 1 && <span className="chip leg-now"><T>Now</T></span>}{' '}
+              {l.kind && <span className="chip">{l.kind === 'pre_carriage' ? tr('Pre-carriage') : l.kind === 'feeder' ? tr('Feeder') : l.kind === 'on_carriage' ? tr('On-carriage') : tr('Main leg')}</span>}{l.mode && l.mode !== 'sea' && <span className="chip">{l.mode === 'air' ? tr('By air') : l.mode === 'road' ? tr('By road') : tr('By rail')}</span>}{l.carrier ? <span className="muted small"> {l.carrier}</span> : null}
+              <br />
+              <b>{l.vessel ?? (l.mode === 'air' ? (l.voyage ?? tr('Flight not known')) : tr('Vessel not known'))}</b>{l.imo ? <span className="muted small"> <T>· IMO</T> {l.imo}</span> : null}{l.voyage && l.vessel ? <span className="muted"> · {l.voyage}</span> : null}
               <div>{l.loadPort ?? '?'} → {l.dischargePort ?? '?'}</div>
               {l.imo && l.imoSource === 'document' && <div className="small muted"><T>IMO from the documents</T></div>}
               {l.mmsi && l.mmsiStatus === 'confirmed' && <div className="small muted" data-testid="mmsi-confirmed"><T>MMSI</T> {l.mmsi} <T>(confirmed): watched by AIS</T></div>}
@@ -61,9 +69,11 @@ export function VoyagePanel({ shipmentId, voyage, canEdit }: { shipmentId: strin
               )}
             </div>
             <dl className="leg-times">
-              <dt><T>Departs</T></dt><dd>{day(l.latestDeparture)}{l.scheduledDeparture && l.latestDeparture && l.scheduledDeparture !== l.latestDeparture ? <span className="muted small"> <T>(scheduled</T> {day(l.scheduledDeparture)})</span> : null}</dd>
-              <dt><T>Arrives</T></dt><dd>{day(l.latestArrival)}{l.scheduledArrival && l.latestArrival && l.scheduledArrival !== l.latestArrival ? <span className="muted small"> <T>(scheduled</T> {day(l.scheduledArrival)})</span> : null}</dd>
+              <dt>{l.actualDeparture ? <T>Departed</T> : <T>Departs</T>}</dt><dd>{day(l.actualDeparture ?? l.latestDeparture)}{l.scheduledDeparture && l.latestDeparture && l.scheduledDeparture !== l.latestDeparture ? <span className="muted small"> <T>(scheduled</T> {day(l.scheduledDeparture)})</span> : null}</dd>
+              <dt>{l.actualArrival ? <T>Arrived</T> : <T>Arrives</T>}</dt><dd>{day(l.actualArrival ?? l.latestArrival)}{l.actualArrival && l.latestArrival ? <span className="muted small"> <T>(estimate</T> {day(l.latestArrival)})</span> : null}{l.scheduledArrival && l.latestArrival && l.scheduledArrival !== l.latestArrival ? <span className="muted small"> <T>(scheduled</T> {day(l.scheduledArrival)})</span> : null}</dd>
             </dl>
+            {l.infoLastFreeDay && <div className="muted small leg-src"><T>Last free day at this port, from its agent (information only):</T> {day(l.infoLastFreeDay)}</div>}
+            {i < voyage.legs.length - 1 && l.dischargePort && <div className="muted small leg-hub"><T>Transshipment at</T> {l.dischargePort}</div>}
             <div className="muted small leg-src">{l.lastUpdateAt ? tr('Updated {v0} · {v1}', { v0: fmtInZone(l.lastUpdateAt), v1: l.updateSource === 'manual' ? 'entered by hand' : l.updateSource }) : l.fromDocuments ? tr('From the documents; no dates yet') : tr('Not updated yet')}</div>
             {canEdit && editing !== l.sequence && <button className="button link small" onClick={() => { setEditing(l.sequence); setDep(asInput(l.latestDeparture)); setArr(asInput(l.latestArrival)); }}><T>Update dates</T></button>}
             {editing === l.sequence && (
@@ -77,6 +87,14 @@ export function VoyagePanel({ shipmentId, voyage, canEdit }: { shipmentId: strin
           </li>
         ))}
       </ol>
+      {voyage.containers && voyage.containers.length > 0 && voyage.legs.length > 1 && (
+        <div className="small" data-testid="containers" style={{ marginBlockStart: 10 }}>
+          <b><T>Containers</T></b>
+          <ul style={{ listStyle: 'none', padding: 0, margin: '4px 0' }}>{voyage.containers.map((c) => (
+            <li key={c.containerNo}><span dir="ltr">{c.containerNo}</span> · <T>leg</T> {c.currentLeg}{c.vessel ? <> · {c.vessel}{c.voyage ? ` ${c.voyage}` : ''}</> : null} · {c.arrived ? <T>Arrived</T> : c.eta ? day(c.eta) : <span className="muted"><T>pending connection</T></span>}</li>
+          ))}</ul>
+        </div>
+      )}
       {err && <p className="form-error" role="alert">{err}</p>}
       {voyage.history.length > 0 && (
         <details className="versions">

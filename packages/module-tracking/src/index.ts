@@ -18,6 +18,7 @@ export async function track(_ref: VesselRef | ContainerRef): Promise<TrackResult
   return { status: 'unavailable', reason: 'No live tracking provider is configured. Dates are entered by hand (Manual provider).' };
 }
 export * from './milestones.ts';
+export * from './transshipment.ts';
 export * from './port.ts';
 export * from './estimates.ts';
 export * from './status-mail-ai.ts';

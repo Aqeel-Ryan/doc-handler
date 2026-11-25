@@ -8,7 +8,7 @@ import { legsOf, type FieldRow, type Leg } from './model.ts';
  */
 export async function shipmentDocumentLegs(db: Db, tenantId: string, shipmentId: string): Promise<{ from: string | null; legs: Leg[] }> {
   return withTenant(db, tenantId, async (tx) => {
-    for (const type of ['booking_confirmation', 'final_bill_of_lading', 'draft_bill_of_lading', 'arrival_notice']) {
+    for (const type of ['booking_confirmation', 'final_bill_of_lading', 'draft_bill_of_lading', 'arrival_notice', 'air_waybill']) {
       const d = (await tx.query(
         `SELECT d.id, v.id AS version_id FROM document d JOIN LATERAL (SELECT id FROM document_version WHERE document_id = d.id ORDER BY version_no DESC LIMIT 1) v ON true
          WHERE d.shipment_id = $1 AND d.doc_type = $2 AND d.status IN ('applied', 'review') ORDER BY d.created_at DESC LIMIT 1`, [shipmentId, type])).rows[0];

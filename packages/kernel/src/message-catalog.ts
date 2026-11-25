@@ -519,6 +519,7 @@ export const MESSAGE_TEMPLATES: readonly string[] = [
   "{join} {v1} not in any department. Every function needs a department, or jobs would get stuck.",
   "{join}. A reply to the customer is drafted{v1}{v2}. Review it and send it.",
   "{k} must be the NAME of an environment variable (capitals and underscores), never the secret itself.",
+  "{label}: a status update to the customer is drafted for you to review and send.",
   "{label}: a status update to the customer is drafted for you to review and send{v1}.",
   "{length} line{v1} still need a decision (accept or dispute): {join}.",
   "{length} shipment(s) are due for purge, not {expected_count}; reload the preview",
