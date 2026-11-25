@@ -28,7 +28,7 @@ export default async function ModuleHome({ params }: { params: Promise<{ module:
   if (module === 'quotes') {
     const board = await api<{ rows: BoardRow[]; activity: QuoteActivity[]; kpis: QuoteKpis }>('/sales/quotes-board');
     const canCreate = !!me?.permissions.includes('job.create');
-    return <QuotesBoard rows={board.rows} activity={board.activity} kpis={board.kpis} initial={{ tab: 'todo', stages: [], statuses: [] }}
+    return <QuotesBoard rows={board.rows} activity={board.activity} kpis={board.kpis} initial={{ tab: 'todo', stages: [], statuses: [] }} meId={me?.user?.id ?? ''}
       actions={canCreate ? <Link className="button primary" href="/jobs/new"><T>New enquiry</T></Link> : null} />;
   }
   const h = await api<Home>(`/modules/${module}/home`);

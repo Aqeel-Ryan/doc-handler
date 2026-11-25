@@ -24,6 +24,8 @@ export interface BoardConfig {
   stages: Array<{ key: string; label: string }>;
   statuses: Array<{ key: string; label: string; icon: IconName; tone: string }>;
   filterStatuses: string[];
+  /** Quotes: show who each request is allocated to, and the "Mine" and "Unallocated" filters. */
+  allocation?: boolean;
   href: (r: BoardRow) => string;
   sub: (r: BoardRow, tr: (t: string) => string, trd: (t: string) => string) => string;
 }
@@ -38,7 +40,7 @@ const stamp = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: 'num
 const hue = (s: string | null) => { let h = 0; for (const c of s ?? '?') h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
 
 /** A list screen (Bookings, Quotes): a calm list with the numbers that matter above it, filters and sorting on the right of the heading, and what happened lately beside it. */
-export function ListBoard({ config, rows, activity, kpis, initial, actions }: { config: BoardConfig; rows: BoardRow[]; activity: BoardActivity[]; kpis: BoardKpi[]; initial: { tab: 'todo' | 'all'; stages: string[]; statuses: string[] }; actions: ReactNode }) {
+export function ListBoard({ config, rows, activity, kpis, initial, actions, meId }: { meId?: string; config: BoardConfig; rows: BoardRow[]; activity: BoardActivity[]; kpis: BoardKpi[]; initial: { tab: 'todo' | 'all'; stages: string[]; statuses: string[] }; actions: ReactNode }) {
   const tr = useTr();
   const trd = useTrD();
   const router = useRouter();
@@ -47,6 +49,7 @@ export function ListBoard({ config, rows, activity, kpis, initial, actions }: { 
   const [statuses, setStatuses] = useState<Set<string>>(new Set(initial.statuses));
   const [customers, setCustomers] = useState<Set<string>>(new Set());
   const [changedOnly, setChangedOnly] = useState(false);
+  const [alloc, setAlloc] = useState<'all' | 'mine' | 'unallocated'>('all');
   const [sort, setSort] = useState<SortKey>('default');
   const [menu, setMenu] = useState<'filter' | 'sort' | null>(null);
   const [find, setFind] = useState('');
@@ -68,11 +71,11 @@ export function ListBoard({ config, rows, activity, kpis, initial, actions }: { 
   const todoCount = rows.filter((r) => r.todo).length;
 
   const shown = useMemo(() => {
-    let out = rows.filter((r) => (tab === 'all' || r.todo) && (!stages.size || stages.has(r.stage)) && (!statuses.size || statuses.has(r.status)) && (!customers.size || (r.client_name && customers.has(r.client_name))) && (!changedOnly || r.changed));
+    let out = rows.filter((r) => (tab === 'all' || r.todo) && (alloc === 'all' || (alloc === 'mine' ? !!meId && (r.allocated_to_id === meId) : !r.allocated_to_id)) && (!stages.size || stages.has(r.stage)) && (!statuses.size || statuses.has(r.status)) && (!customers.size || (r.client_name && customers.has(r.client_name))) && (!changedOnly || r.changed));
     if (sort === 'status') { const order = config.statuses.map((x) => x.key); out = [...out].sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status)); }
     if (sort === 'who') out = [...out].sort((a, b) => (a.who ?? '~').localeCompare(b.who ?? '~'));
     return out;
-  }, [rows, tab, stages, statuses, customers, changedOnly, sort]);
+  }, [rows, tab, stages, statuses, customers, changedOnly, sort, alloc]);
   const active = stages.size + statuses.size + customers.size + (changedOnly ? 1 : 0);
   const flip = <X,>(set: Set<X>, set_: (s: Set<X>) => void, v: X) => { const n = new Set(set); if (n.has(v)) n.delete(v); else n.add(v); set_(n); };
   const clearAll = () => { setStages(new Set()); setStatuses(new Set()); setCustomers(new Set()); setChangedOnly(false); };
@@ -100,6 +103,12 @@ export function ListBoard({ config, rows, activity, kpis, initial, actions }: { 
           <div className="bk-act">{actions}</div>
           <button type="button" className="bk-icon" aria-haspopup="true" aria-expanded={menu === 'filter'} aria-label={tr('Filter')} data-on={active > 0 ? '' : undefined} onClick={() => setMenu(menu === 'filter' ? null : 'filter')}><Icon name="filter" size={18} />{active > 0 && <span className="bk-dot">{active}</span>}</button>
           <button type="button" className="bk-icon" aria-haspopup="true" aria-expanded={menu === 'sort'} aria-label={`${tr('Sort')}: ${trd(SORTS.find((s) => s.key === sort)!.label)}`} onClick={() => setMenu(menu === 'sort' ? null : 'sort')}><Icon name="sort" size={18} /></button>
+          {config.allocation && (
+            <div className="bk-tabs" role="group" aria-label={tr('Allocated to')} data-testid="alloc-filter">
+              <button type="button" aria-pressed={alloc === 'mine'} data-on={alloc === 'mine' ? '' : undefined} data-testid="alloc-mine" onClick={() => setAlloc(alloc === 'mine' ? 'all' : 'mine')}><T>Mine</T></button>
+              <button type="button" aria-pressed={alloc === 'unallocated'} data-on={alloc === 'unallocated' ? '' : undefined} data-testid="alloc-unallocated" onClick={() => setAlloc(alloc === 'unallocated' ? 'all' : 'unallocated')}><T>Unallocated</T></button>
+            </div>
+          )}
           <div className="bk-tabs" role="tablist">
             <button role="tab" aria-selected={tab === 'todo'} data-testid="tab-todo" onClick={() => setTab('todo')}><T>To do</T> <b>{todoCount}</b></button>
             <button role="tab" aria-selected={tab === 'all'} data-testid="tab-all" onClick={() => setTab('all')}><T>All</T> <b>{rows.length}</b></button>
@@ -143,6 +152,7 @@ export function ListBoard({ config, rows, activity, kpis, initial, actions }: { 
                 <th scope="col"><TD>{config.refHeader}</TD></th><th scope="col"><T>Customer</T></th><th scope="col"><T>Route</T></th>
                 <th scope="col" aria-sort={sort === 'status' ? 'ascending' : undefined}><button type="button" onClick={() => setSort(sort === 'status' ? 'default' : 'status')}><T>Status</T> <Icon name="sort" size={12} /></button></th>
                 <th scope="col" aria-sort={sort === 'who' ? 'ascending' : undefined}><button type="button" onClick={() => setSort(sort === 'who' ? 'default' : 'who')}><T>Who</T> <Icon name="sort" size={12} /></button></th>
+                {config.allocation && <th scope="col"><T>Allocated to</T></th>}
               </tr></thead>
               <tbody>
                 {shown.map((r) => (
@@ -152,6 +162,7 @@ export function ListBoard({ config, rows, activity, kpis, initial, actions }: { 
                     <td><span className="bk-route"><span>{flagOf(r.origin.country)} {r.origin.port ?? '—'}</span><Icon name="arrow" size={14} /><span>{flagOf(r.destination.country)} {r.destination.port ?? '—'}</span></span></td>
                     <td><span className="bk-status" data-status={r.status}><Icon name={meta(r.status)?.icon ?? 'check'} size={16} /><span><b><TD>{meta(r.status)?.label ?? r.status}</TD></b><small dir="auto">{config.sub(r, tr, trd)}</small></span></span></td>
                     <td>{r.who ? <span className="bk-who" title={r.who} style={{ background: `hsl(${hue(r.who)} 38% 42%)` }}>{initials(r.who)}</span> : <span className="muted">—</span>}</td>
+                    {config.allocation && <td data-testid="allocated-cell">{r.allocated_to ? <span dir="auto">{String(r.allocated_to)}</span> : <span className="muted"><T>Unallocated</T></span>}</td>}
                   </tr>
                 ))}
               </tbody>

@@ -128,12 +128,13 @@ export class SalesController {
     return this.run(req, async (tx) => {
       const rows = (await tx.query(
         `SELECT j.id, j.reference, j.customer_name, j.mode, j.direction, j.container_type, j.container_count, j.origin_country, j.origin_port, j.destination_country, j.destination_port,
-                j.stage, j.status, j.current_department, j.created_at, u.display_name AS who, j.assignee_user_id,
+                j.stage, j.status, j.current_department, j.created_at, u.display_name AS who, j.assignee_user_id, j.allocated_to_user_id, al.display_name AS allocated_to,
                 q.status AS quote_status, q.created_at AS quote_at, q.valid_until,
                 (SELECT count(*)::int FROM job_message m WHERE m.job_id = j.id AND m.status = 'draft') AS drafts,
                 (SELECT count(*)::int FROM partner_quote pq WHERE pq.job_id = j.id AND pq.purpose = 'freight' AND pq.status <> 'stale') AS prices
          FROM job j
          LEFT JOIN app_user u ON u.id = j.assignee_user_id
+         LEFT JOIN app_user al ON al.id = j.allocated_to_user_id
          LEFT JOIN LATERAL (SELECT status, created_at, valid_until FROM customer_quote WHERE job_id = j.id AND status <> 'superseded' ORDER BY version DESC LIMIT 1) q ON true
          ORDER BY CASE WHEN j.current_department = 'sales' AND j.stage IN ('enquiry', 'sourcing') THEN 0 ELSE 1 END, j.created_at DESC`)).rows;
       const board = rows.map((r) => {
@@ -149,7 +150,7 @@ export class SalesController {
           id: r.id, reference: r.reference, client_name: r.customer_name, mode: r.mode, direction: r.direction, container_type: r.container_type, container_count: r.container_count,
           origin: { country: r.origin_country, port: r.origin_port }, destination: { country: r.destination_country, port: r.destination_port },
           stage, status, todo: status === 'to_check' || status === 'price_known' || (status === 'accepted' && inSales && r.status === 'open'),
-          who: r.who, who_id: r.assignee_user_id, drafts: r.drafts, prices: r.prices, stage_key: r.stage, in_sales: inSales, valid_until: r.valid_until, sent_at: r.quote_status === 'sent' ? r.quote_at : null,
+          who: r.who, who_id: r.assignee_user_id, allocated_to: r.allocated_to, allocated_to_id: r.allocated_to_user_id, drafts: r.drafts, prices: r.prices, stage_key: r.stage, in_sales: inSales, valid_until: r.valid_until, sent_at: r.quote_status === 'sent' ? r.quote_at : null,
           department: r.current_department, created_at: r.created_at,
         };
       });

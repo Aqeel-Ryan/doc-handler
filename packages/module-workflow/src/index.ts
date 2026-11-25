@@ -54,3 +54,4 @@ export * from './drafts/language.ts';
 export * from './drafts/redraft.ts';
 export * from './file-match.ts';
 export * from './stage-guard.ts';
+export * from './assignment.ts';

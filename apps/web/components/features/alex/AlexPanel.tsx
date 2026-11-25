@@ -1,30 +1,24 @@
 'use client';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { apiFetch, errorText } from '@/lib/client';
 import { Card } from '@/components/ui';
+import { useAssistant } from '@/components/assistant/Assistant';
 
-interface Cite { type: string; ref: string; href: string }
-interface Answer { tool: string; answer: string; citations: Cite[]; created: { kind: string; href: string } | null }
 interface Change { id: string; kind: string; request: string; preview: Record<string, unknown>; impact: { note: string; current: number; after: number; included: number | null }; status: string; requested_by: string }
 const post = (path: string, body: unknown) => apiFetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 
 export function AlexPanel({ t, changes, requests, canApprove }: { t: Record<string, string>; changes: Change[]; requests: Array<{ id: string; request: string; why_code: string }>; canApprove: boolean }) {
   const router = useRouter();
-  const [q, setQ] = useState('');
-  const [turns, setTurns] = useState<Array<{ q: string; a: Answer }>>([]);
+  // The conversation is shared with the docked chat: asking here or there is the same conversation.
+  const { turns, error: askError, draft: q, setDraft: setQ, ask, loadHistory } = useAssistant();
+  useEffect(() => { loadHistory(); }, [loadHistory]);
   const [b, setB] = useState('');
   const [built, setBuilt] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  async function send() {
-    if (!q.trim()) return; setBusy(true); setErr(null);
-    const r = await post('/alex/ask', { question: q });
-    setBusy(false);
-    if (!r.ok) return setErr(await errorText(r));
-    setTurns([{ q, a: await r.json() }, ...turns]); setQ(''); router.refresh();
-  }
+  async function send() { await ask(); router.refresh(); }
   return (
     <>
       <Card className="card-pad" style={{ marginBlockEnd: 16 }}>
@@ -65,7 +59,7 @@ export function AlexPanel({ t, changes, requests, canApprove }: { t: Record<stri
         </Card>
       )}
       {requests.length > 0 && <Card className="card-pad"><h2 className="card-title">{t.ax_requests}</h2><ul style={{ margin: 0 }}>{requests.map((r) => <li key={r.id} data-testid="change-request" dir="auto">{r.request} <span className="small muted">({r.why_code})</span></li>)}</ul></Card>}
-      {err && <p className="form-error" role="alert">{err}</p>}
+      {(err || askError) && <p className="form-error" role="alert">{err ?? askError}</p>}
     </>
   );
 }

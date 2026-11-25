@@ -142,5 +142,5 @@ function VesselMap({ vessels }: { vessels: Vessel[] }) {
     else if (seen.length > 1) map.current.fitBounds(L.latLngBounds(seen.map((v) => [v.lat!, v.lon!] as [number, number])), { padding: [40, 40], maxZoom: 9 });
   }, [L, vessels]);
 
-  return <div ref={el} style={{ blockSize: 420 }} aria-label={tr('Map of tracked vessels')} />;
+  return <div ref={el} className="map-box" style={{ blockSize: 420 }} aria-label={tr('Map of tracked vessels')} data-testid="vessel-map" />;
 }

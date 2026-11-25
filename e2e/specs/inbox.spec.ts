@@ -63,7 +63,7 @@ test('hand over to a person, with a note: they own it, they are told, and they c
   await expect(row(sam, id)).toBeVisible();
   const alerts = (await api(sam, 'GET', '/alerts')).body as Array<{ kind: string; data: { note: string | null } }>;
   expect(alerts.some((a) => a.kind === 'mail_handed_over' && a.data.note === 'Sam knows this customer')).toBe(true);
-  if (l === 'en') { await sam.goto('/alerts'); await expect(sam.getByText('A mail was handed to you')).toBeVisible(); }
+  if (l === 'en') { await sam.goto('/tasks?segment=other'); await expect(sam.getByText('A mail was handed to you').first()).toBeVisible(); }
   await ctx.close();
 });
 

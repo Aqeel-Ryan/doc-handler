@@ -19,6 +19,7 @@ const CONFIG: BoardConfig = {
     { key: 'lost', label: uiText('Lost'), icon: 'ban', tone: 'lost' },
   ],
   filterStatuses: ['to_check', 'price_known', 'sent'],
+  allocation: true,
   href: (r) => `/jobs/${r.id}`,
   sub: (r, tr) => {
     const prices = (r.prices as number | undefined) ?? 0;
@@ -32,7 +33,7 @@ const CONFIG: BoardConfig = {
 };
 
 /** The Quotes screen: the shared list, with the quote stages and the four numbers a sales person watches. */
-export function QuotesBoard({ rows, activity, kpis, initial, actions }: { rows: BoardRow[]; activity: QuoteActivity[]; kpis: QuoteKpis; initial: { tab: 'todo' | 'all'; stages: string[]; statuses: string[] }; actions: ReactNode }) {
+export function QuotesBoard({ rows, activity, kpis, initial, actions, meId }: { meId?: string; rows: BoardRow[]; activity: QuoteActivity[]; kpis: QuoteKpis; initial: { tab: 'todo' | 'all'; stages: string[]; statuses: string[] }; actions: ReactNode }) {
   const hours = kpis.median_hours == null ? '—' : `${kpis.median_hours < 10 ? kpis.median_hours.toFixed(1) : Math.round(kpis.median_hours)} h`;
   const cards: BoardKpi[] = [
     { value: kpis.to_handle, label: uiText('To handle'), note: uiText('new or incomplete'), filter: { status: 'to_check' } },
@@ -41,5 +42,5 @@ export function QuotesBoard({ rows, activity, kpis, initial, actions }: { rows: 
     { value: hours, label: uiText('To quote'), note: uiText('median this week') },
   ];
   const feed: BoardActivity[] = activity.map((a) => ({ at: a.at, summary: a.summary, href: `/jobs/${a.job_id}` }));
-  return <ListBoard config={CONFIG} rows={rows} activity={feed} kpis={cards} initial={initial} actions={actions} />;
+  return <ListBoard config={CONFIG} rows={rows} activity={feed} kpis={cards} initial={initial} actions={actions} meId={meId} />;
 }

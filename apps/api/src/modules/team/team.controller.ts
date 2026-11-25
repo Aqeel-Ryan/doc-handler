@@ -5,7 +5,7 @@ import {
   rotateServiceToken, SERVICE_GRANTABLE, updateUser, listCoordinatorAssignments, setCoordinatorAssignments, setCoordinatorSeesMargins,
 } from '@marsa/access';
 import { withTenant } from '@marsa/db';
-import { assertWithinLimit, WorkflowError } from '@marsa/module-workflow';
+import { assertWithinLimit, fallBackDeactivatedHandovers, WorkflowError } from '@marsa/module-workflow';
 import type { Deps } from '@marsa/module-consistency';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { authHttpError, messagesOnly, parse, workflowHttpError } from '../../common/http.ts';
@@ -120,6 +120,8 @@ export class TeamController {
       authHttpError(e);
     }
     if (!after) throw new NotFoundException();
+    // Jobs handed to this person by name go back to their department's list now (and the history says so).
+    if (b.status === 'deactivated') await withTenant(this.deps.db, req.tenantId, (tx) => fallBackDeactivatedHandovers(tx, { userId: id })).catch(() => 0);
     return after;
   }
 

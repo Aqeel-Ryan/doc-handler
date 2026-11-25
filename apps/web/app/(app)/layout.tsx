@@ -2,6 +2,7 @@ import { Flash } from '@/components/layout/Flash';
 import { ZoneSync } from '@/components/layout/ZoneSync';
 import { Sidebar } from '@/components/layout/Sidebar';
 import { AqeelButton } from '@/components/layout/AqeelButton';
+import { AssistantProvider } from '@/components/assistant/Assistant';
 import { api, lang, me as getMe, t as getT } from '@/lib/api';
 import { T } from '@/components/T';
 
@@ -9,17 +10,19 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const l = await lang();
   const me = await getMe();
   const d = await getT();
-  let counts = { today: 0, review: 0, alerts: 0, jobs: 0 };
+  let counts = { today: 0, review: 0, alerts: 0, jobs: 0, tasks: 0 };
   try {
     const c = await api<{ today: number; review: number }>('/home/counts');
-    const a = await api<{ unread: number }>('/alerts/count').catch(() => ({ unread: 0 }));
+    // The Tasks badge counts only what needs action (not what waits on others, not an event that was only told, not what was read).
+    const tk = await api<{ actionable: number }>('/tasks/counts').catch(() => ({ actionable: 0 }));
     const j = await api<Record<string, number>>('/jobs/counts').catch(() => ({}) as Record<string, number>);
-    counts = { ...c, alerts: a.unread, jobs: Object.values(j).reduce((x, y) => x + y, 0) };
+    counts = { ...c, alerts: 0, tasks: tk.actionable, jobs: Object.values(j).reduce((x, y) => x + y, 0) };
   } catch {
     /* API down: render the shell anyway */
   }
   return (
     <>
+    <AssistantProvider>
       <a className="skip-link" href="#main"><T>Skip to content</T></a>
       <div className="shell">
         <div className="side-col"><Sidebar me={me} counts={counts} lang={l} /></div>
@@ -31,6 +34,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </main>
       </div>
       <AqeelButton />
+    </AssistantProvider>
     </>
   );
 }

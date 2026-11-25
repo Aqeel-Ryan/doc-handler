@@ -126,7 +126,8 @@ export class InboxController {
     const jobs = await this.run(req, async (tx) => {
       const rows = (await tx.query(
         `SELECT id, reference, customer_name, customer_email, origin_country, origin_port, destination_country, destination_port, direction, mode, commodity, container_type, container_count,
-                weight_kg, volume_cbm, incoterm, ready_date, required_by, stage, status, current_department, details
+                weight_kg, volume_cbm, incoterm, ready_date, required_by, stage, status, current_department, details, allocated_to_user_id,
+                (SELECT display_name FROM app_user a WHERE a.id = job.allocated_to_user_id) AS allocated_to_name
          FROM job WHERE upper(reference) = ANY($1) OR ($2 <> '' AND lower(customer_email) = $2)
          ORDER BY (upper(reference) = ANY($1)) DESC, created_at DESC LIMIT 5`, [refs, sender])).rows;
       const named = rows.filter((r) => refs.includes(String(r.reference).toUpperCase()));

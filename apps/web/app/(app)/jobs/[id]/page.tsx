@@ -6,6 +6,7 @@ import type { AccountsViewData, CustomsViewData, DeclarationViewData, Department
 import { fmtDay } from '@/lib/format';
 import { CustomsPanel, DeclarationPanel, FilePanel } from '@/components/features/jobs/DepartmentPanels';
 import { JobActions } from '@/components/features/jobs/JobActions';
+import { AllocateControl, type SalesManagerOption } from '@/components/features/jobs/AllocateControl';
 import { JobForm } from '@/components/features/jobs/JobForm';
 import { JobStepper } from '@/components/features/jobs/JobParts';
 import { JobTimeline } from '@/components/features/jobs/JobTimeline';
@@ -51,6 +52,8 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
     api<ReceivedReply[]>(`/jobs/${id}/received-quotes?purpose=haulage`).catch(() => [] as ReceivedReply[]),
   ]);
   const me = await getMe();
+  // The list of Sales managers is only sent to the people who may allocate (the server answers 403 to everyone else).
+  const managers = job.current_department === 'sales' && job.status === 'open' ? await api<SalesManagerOption[]>('/sales/managers').catch(() => null) : null;
   const info = catalogue.find((c) => c.department === job.current_department)!;
   // While Sales holds the job, the status says where the work really is (waiting on partners, choose a quote, waiting on the customer...), not just the name of the stage.
   const progress = sales && job.current_department === 'sales' && job.status === 'open' ? salesProgress(sales) : null;
@@ -66,6 +69,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
         <StatusPill tone={job.access === 'view' ? 'neutral' : progress ? progress.now.tone : deptNow ? deptNow.tone : job.status === 'open' ? 'need' : 'neutral'}><TD>{dept(job.current_department)}</TD> · {progress ? <TD vars={progress.now.label.v}>{progress.now.label.t}</TD> : deptNow ? <TD vars={deptNow.label.v}>{deptNow.label.t}</TD> : job.status === 'open' ? <TD>{job.stage_label}</TD> : <TD>{JOB_END[job.status] ?? job.status}</TD>}</StatusPill>
         {job.shipment_id && worksShipmentFiles(me) && <Link className="button" style={{ marginInlineStart: 'auto' }} href={`/shipments/${job.shipment_id}`}><T>Open the shipment file</T></Link>}
       </div>
+      {job.handed_person && job.status === 'open' && <p className="secondary" data-testid="handed-to" style={{ margin: '-8px 0 12px' }}><T>Handed to</T> <b dir="auto">{job.handed_person.name}</b> ({dept(job.handed_person.department)})</p>}
       {job.details?.paused && job.status === 'open' && <PausedBanner jobId={job.id} paused={job.details.paused} canWork={job.access === 'work'} />}
       <div className="grid-2">
         <div className="stack">
@@ -111,6 +115,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
             <p className="secondary" style={{ margin: '0 0 14px' }}><TD>{info.stages.find((s) => s.key === job.stage)?.hint ?? ''}</TD></p>
             <JobStepper info={info} stage={progress?.current === 'booking' || progress?.current === 'handover' ? 'booked' : job.stage} />
           </Card>
+          {(inSales || job.allocation) && <Card className="card-pad"><AllocateControl jobId={job.id} current={job.allocation} managers={managers} /></Card>}
           <Card className="card-pad"><JobActions job={job} catalogue={catalogue} /></Card>
         </div>
       </div>

@@ -25,6 +25,7 @@ MARSA reads every document on a sea-freight shipment, compares them against each
 | The leftovers of the deleted chat code | the code in `apps/api/src/modules/whatsapp/`; [[docs/plans/STALE-CHAT-CODE\|STALE-CHAT-CODE]] for what is left to clean |
 | Running one whole Sales job through the real screens with a fake mail server and screenshots | [[docs/guides/sales-flow-test\|sales-flow-test]] |
 | Transshipment: legs, hub events, rolled and dwell tasks, the leg-aware checks | [[docs/plans/TRANSSHIPMENT\|TRANSSHIPMENT]], [[docs/guides/tracking\|Tracking]] |
+| Operations and Documentation screens: what Alerts, jobs, shipment files and bookings are, Tasks segments, enquiry allocation, handover to a person, the docked assistant | [[docs/plans/OPS-UI-STRUCTURE\|OPS-UI-STRUCTURE]] |
 | Adding a migration | [[docs/reference/MIGRATIONS-RULE\|MIGRATIONS-RULE]] |
 | Adding real scans or phone photos to the test corpus (privacy rules, answer-key format, redaction checklist) | [[docs/guides/real-scan-intake\|real-scan-intake]] |
 | Working on OCR | [[services/ocr/README\|OCR sidecars]], [[docs/plans/OCR-BAKEOFF\|OCR-BAKEOFF]] |

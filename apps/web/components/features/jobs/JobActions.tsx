@@ -1,6 +1,6 @@
 'use client';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { apiFetch, errorText } from '@/lib/client';
 import type { DepartmentInfo, JobDetailData } from '@/lib/types';
 import { T, useTr } from '@/components/T';
@@ -15,6 +15,16 @@ export function JobActions({ job, catalogue }: { job: JobDetailData; catalogue: 
   const prev = info.stages[at - 1];
   const [to, setTo] = useState(job.can_hand_to[0] ?? '');
   const [note, setNote] = useState('');
+  // "Hand to a specific person": the active people of the department chosen above, with their role and open items. The default is the department's queue.
+  const [people, setPeople] = useState<Array<{ id: string; name: string; role_label: string; open_items: number }>>([]);
+  const [person, setPerson] = useState('');
+  useEffect(() => {
+    setPerson(''); setPeople([]);
+    if (!to || !job.can_hand_to.includes(to)) return;
+    let live = true;
+    apiFetch(`/departments/${to}/people`).then((r) => (r.ok ? r.json() : [])).then((l) => { if (live) setPeople(l); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [to]);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // What is still open for the step being left: shown once, with a deliberate second press to move on anyway.
@@ -63,10 +73,15 @@ export function JobActions({ job, catalogue }: { job: JobDetailData; catalogue: 
               <select className="input" value={to} onChange={(e) => setTo(e.target.value)}>
                 {job.can_hand_to.map((d) => <option key={d} value={d}>{catalogue.find((c) => c.department === d)?.label}{!info.next.includes(d) ? tr(' (send back)') : ''}</option>)}
               </select></label>
+            <label className="field"><span><T>Hand to a specific person</T></span>
+              <select className="input" value={person} onChange={(e) => setPerson(e.target.value)} data-testid="hand-person" disabled={people.length === 0 && !person}>
+                <option value="">{tr('Anyone in the department')}</option>
+                {people.map((p) => <option key={p.id} value={p.id}>{tr('{name}, {role} · {n} open', { name: p.name, role: p.role_label, n: p.open_items })}</option>)}
+              </select></label>
             <label className="field"><span><T>Note for them (optional)</T></span><input className="input" value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} placeholder={tr('Anything they need to know')} /></label>
           </div>
           {!canHand && <p className="small muted" style={{ margin: 0 }}><T>Finish “</T>{info.stages.at(-1)!.label}<T>” first. Then you can pass this job on.</T></p>}
-          <div><button className="button primary" disabled={busy || !canHand || !to} onClick={async () => { if (await post(`/jobs/${job.id}/handoff`, { to, note: note || undefined })) router.push('/jobs'); }}><T>Hand to</T> {catalogue.find((c) => c.department === to)?.short ?? tr('next department')}</button></div>
+          <div><button className="button primary" disabled={busy || !canHand || !to} onClick={async () => { if (await post(`/jobs/${job.id}/handoff`, { to, note: note || undefined, to_user_id: person || undefined })) router.push('/jobs'); }}><T>Hand to</T> {catalogue.find((c) => c.department === to)?.short ?? tr('next department')}</button></div>
         </div>
       )}
       {err && <p className="form-error" role="alert" style={{ margin: 0 }}>{err}</p>}

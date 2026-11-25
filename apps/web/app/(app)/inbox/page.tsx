@@ -1,3 +1,4 @@
+import { AllocateControl, type SalesManagerOption } from '@/components/features/jobs/AllocateControl';
 import Link from 'next/link';
 import { api, me as getMe, t as getT, getTr } from '@/lib/api';
 import { InboxList, type InboxRow, type Person } from '@/components/features/inbox/InboxList';
@@ -16,7 +17,7 @@ interface MailBody { message: { id: string; from: string | null; to: string[]; c
 interface JobBrief {
   id: string; reference: string; customer_name: string | null; customer_email: string | null; origin_country: string | null; origin_port: string | null; destination_country: string | null; destination_port: string | null;
   direction: string | null; mode: string | null; commodity: string | null; container_type: string | null; container_count: number | null; weight_kg: string | null; volume_cbm: string | null; incoterm: string | null;
-  ready_date: string | null; required_by: string | null; stage: string; status: string; current_department: string; details: Record<string, unknown>;
+  ready_date: string | null; required_by: string | null; stage: string; status: string; current_department: string; details: Record<string, unknown>; allocated_to_user_id?: string | null; allocated_to_name?: string | null;
   draft: { id: string; to_addrs: string[]; cc_addrs: string[]; subject: string; body: string; created_by: string; created_at: string; kind: string; content_hash: string } | null; drafts: number; tasks: { total: number; open: number };
   quotes: Array<{ currency: string; unit_amount: string; unit: string; unit_said: string | null; total_amount: string; transit_days: number | null; etd: string | null; valid_until: string | null; carrier: string | null; status: string; confidence: string }>;
 }
@@ -72,6 +73,8 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
   const jobs = open?.jobs ?? [];
   const ji = Math.min(Math.max(0, Number(sp.j) || 0), Math.max(0, jobs.length - 1));
   const job = jobs[ji] ?? null;
+  // Only the people who may allocate are sent the list of Sales managers (everyone else just sees the name).
+  const managers = job && job.current_department === 'sales' && job.status === 'open' ? await api<SalesManagerOption[]>('/sales/managers').catch(() => null) : null;
   const msg = open?.message ?? null;
   const files = msg?.attachments ?? [];
   const docN = sp.doc !== undefined && /^\d+$/.test(sp.doc) && Number(sp.doc) < files.length ? Number(sp.doc) : null;
@@ -218,6 +221,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
               <div className="mv-job"><div><h3>{job.reference}</h3>
                 <p className="mv-route">{flag(job.origin_country)} {job.origin_port ?? '—'} <Icon name="arrow" size={14} /></p><p className="mv-route">{flag(job.destination_country)} {job.destination_port ?? '—'}</p></div>
                 <Link className="button" href={`/jobs/${job.id}`}><T>Open</T> <Icon name="arrow" size={16} /></Link></div>
+              {job.current_department === 'sales' && <AllocateControl jobId={job.id} compact current={job.allocated_to_user_id ? { user_id: job.allocated_to_user_id, name: job.allocated_to_name ?? '—' } : null} managers={managers} />}
               <p className="mv-status" data-warn={job.drafts > 0 || job.tasks.open > 0 ? '' : undefined}>
                 <Icon name={job.drafts > 0 || job.tasks.open > 0 ? 'alert' : 'check'} size={18} />
                 <span><b>{job.drafts > 0 ? tr('To check') : job.status === 'open' ? tr('On track') : tr('Done')}</b>

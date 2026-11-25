@@ -72,6 +72,8 @@ export interface JobRow extends Required<Omit<JobInput, 'details'>> {
   margin_pct: string | number | null; margin_quote_id: string | null; margin_set_by: string | null; margin_set_at: Date | null; margin_note: string | null;
   hs_code: string | null; hs_status: 'provisional' | 'confirmed' | null; hs_set_by: Department | null; hs_flag: string | null; cargo_value: number | null; cargo_currency: string | null;
   created_by: string; created_at: Date; updated_at: Date;
+  /** The Sales manager an enquiry is allocated to, and a hand-over to one named person (migration 0104). */
+  allocated_to_user_id?: string | null; allocated_by?: string | null; allocated_at?: Date | null; handed_to_user_id?: string | null; handed_to_dept?: Department | null; handed_by?: string | null; handed_at?: Date | null;
 }
 
 export const JOB_FIELDS = [
@@ -161,12 +163,18 @@ export interface JobDetail extends JobListItem {
   events: Array<{ id: string; department: Department | null; kind: string; summary: string; /** The template the summary was composed from and its pieces, for showing it in the reader's language (D-63); absent when it matches none. */ code?: string; params?: Record<string, string>; data: Record<string, unknown>; actor: string; created_at: Date }>;
   /** Where the job can be handed on to from here. */
   can_hand_to: Department[];
+  /** The Sales manager overseeing this enquiry (allocation), if any. */
+  allocation: { user_id: string; name: string; by: string | null; at: string | null } | null;
+  /** A hand-over to one named person of the department the job is in now; null when it is in the department's queue. */
+  handed_person: { user_id: string; name: string; department: Department; by: string | null; at: string | null } | null;
   /** True when the current stage is the department's last, so a forward hand-off is allowed. */
   ready_to_hand_on: boolean;
 }
 
 /** Null when the caller may not see the job (never reveals that it exists). */
 export async function getJob(tx: Tx, actor: Actor, id: string): Promise<JobDetail | null> {
+  // A person the job was handed to who is no longer active: it is back in the department's queue (and its history says so) before anyone reads it.
+  await (await import('./assignment.ts')).fallBackDeactivatedHandovers(tx, { jobId: id }).catch(() => 0);
   const found = (await tx.query(`SELECT * FROM job WHERE id = $1`, [id])).rows[0] as JobRow | undefined;
   if (!found) return null;
   const row = jobRow(found);
@@ -180,7 +188,11 @@ export async function getJob(tx: Tx, actor: Actor, id: string): Promise<JobDetai
   const events = (await tx.query(
     `SELECT id, department, kind, summary, data, actor, created_at FROM job_event WHERE job_id = $1 AND ($2::boolean OR department IS NULL OR department = ANY($3)) ORDER BY created_at`,
     [id, all, seen])).rows.map((r) => { const c = codify(r.summary); return c ? { ...r, code: c.code, params: c.params } : r; }) as JobDetail['events'];
-  return { ...decorate(actor, row), handoffs, events, can_hand_to: handTargets(row.current_department, handoffs), ready_to_hand_on: row.stage === lastStage(row.current_department) };
+  const people = new Map((await tx.query(`SELECT id, display_name FROM app_user WHERE id = ANY($1)`, [[found.allocated_to_user_id, found.handed_to_user_id].filter(Boolean)])).rows.map((r) => [r.id as string, r.display_name as string]));
+  const f = found as unknown as { allocated_to_user_id: string | null; allocated_by: string | null; allocated_at: Date | null; handed_to_user_id: string | null; handed_to_dept: Department | null; handed_by: string | null; handed_at: Date | null };
+  const allocation = f.allocated_to_user_id ? { user_id: f.allocated_to_user_id, name: people.get(f.allocated_to_user_id) ?? '—', by: f.allocated_by, at: f.allocated_at ? new Date(f.allocated_at).toISOString() : null } : null;
+  const handed_person = f.handed_to_user_id && f.handed_to_dept ? { user_id: f.handed_to_user_id, name: people.get(f.handed_to_user_id) ?? '—', department: f.handed_to_dept, by: f.handed_by, at: f.handed_at ? new Date(f.handed_at).toISOString() : null } : null;
+  return { ...decorate(actor, row), handoffs, events, can_hand_to: handTargets(row.current_department, handoffs), ready_to_hand_on: row.stage === lastStage(row.current_department), allocation, handed_person };
 }
 
 /** Forward targets of the department, plus a return to the department that last passed the job here. */
@@ -234,7 +246,7 @@ export async function setStage(tx: Tx, actor: Actor, id: string, stage: string, 
  * returning to the department that passed it here is always allowed. Sales -> Operations opens the shipment
  * file (the existing shipment record) from the job and records the win. The job stays open until Accounts closes it.
  */
-export async function handOff(tx: Tx, actor: Actor, id: string, to: Department, note?: string): Promise<{ job: JobRow; shipmentId: string | null }> {
+export async function handOff(tx: Tx, actor: Actor, id: string, to: Department, note?: string, toUserId?: string | null): Promise<{ job: JobRow; shipmentId: string | null; handedTo?: string | null }> {
   const row = await lockJob(tx, actor, id);
   if (row.status !== 'open') throw new WorkflowError('conflict', 'This job is closed.');
   const handoffs = (await tx.query(`SELECT from_department, to_department FROM job_handoff WHERE job_id = $1 ORDER BY created_at`, [id])).rows;
@@ -246,10 +258,12 @@ export async function handOff(tx: Tx, actor: Actor, id: string, to: Department, 
   }
   let shipmentId = row.shipment_id;
   if (row.current_department === 'sales' && to === 'documentation' && !shipmentId) shipmentId = await openShipmentFile(tx, row, actor);
+  // A named person must be able to see the job in the next department: checked BEFORE anything changes.
+  if (toUserId && !(await (await import('./assignment.ts')).mayReceive(tx, toUserId, to))) throw new WorkflowError('invalid', 'That person cannot see jobs in that department.');
   await tx.query(`INSERT INTO job_handoff (tenant_id, job_id, from_department, to_department, handed_by, note) VALUES (app_current_tenant(), $1, $2, $3, $4, $5)`,
     [id, row.current_department, to, actor.label, note?.trim() || null]);
   const job = (await tx.query(
-    `UPDATE job SET current_department = $2, stage = $3, shipment_id = $4, assignee_user_id = NULL, updated_at = now() WHERE id = $1 RETURNING *`,
+    `UPDATE job SET current_department = $2, stage = $3, shipment_id = $4, assignee_user_id = NULL, handed_to_user_id = NULL, handed_to_dept = NULL, handed_by = NULL, handed_at = NULL, updated_at = now() WHERE id = $1 RETURNING *`,
     [id, to, firstStage(to), shipmentId])).rows.map(jobRow)[0] as JobRow;
   if (row.current_department === 'sales' && to === 'documentation') {
     await addEvent(tx, id, { department: 'sales', kind: 'job.won', actor: actor.label, summary: 'Job won: the customer confirmed the booking.' });
@@ -258,7 +272,9 @@ export async function handOff(tx: Tx, actor: Actor, id: string, to: Department, 
   await addEvent(tx, id, { department: row.current_department, kind: 'job.handoff', actor: actor.label, summary: `Handed to ${DEPARTMENT_INFO[to].label}${note?.trim() ? `: ${note.trim()}` : '.'}`, data: { from: row.current_department, to } });
   await addEvent(tx, id, { department: to, kind: 'job.received', actor: actor.label, summary: `Received from ${DEPARTMENT_INFO[row.current_department].label}.`, data: { from: row.current_department, shipment_id: shipmentId } });
   await audit(tx, { actor: actor.label, action: 'job.handed_off', entity: 'job', entityId: id, data: { path: label, shipment_id: shipmentId } });
-  return { job, shipmentId };
+  let handedTo: string | null = null;
+  if (toUserId) handedTo = (await (await import('./assignment.ts')).handToPerson(tx, actor, id, to, toUserId)).name;
+  return { job, shipmentId, handedTo };
 }
 
 /** Opens (or reuses, if the reference is taken) the shipment record the Operations file is built on. */

@@ -441,7 +441,8 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
   };
 
   return (
-    <>
+    <div className="wb-page" data-testid="review-page">
+      <div className="wb-top">
       {review && (
         <div className="review-head">
           <BackLink href={review.back.href}>{review.back.label}</BackLink>
@@ -472,6 +473,7 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
           <span title={tr('your review time; target under 40 s per document')}><T>your time</T> {elapsed}s</span>
         </p>
       )}
+      </div>
       {subtype && <SubtypeChoice documentId={data.document.id} task={subtype} />}
       {data.tasks.filter((t) => t.kind !== 'classification_triage' && t.kind !== 'subtype_choice' && t.kind !== 'extraction_review').map((t) => (
         <div key={t.id} className="notice" style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -609,7 +611,7 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
           )}
         </div>
       </div>
-    </>
+    </div>
   );
 }
 

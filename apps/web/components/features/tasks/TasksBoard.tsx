@@ -2,63 +2,144 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { apiFetch, errorText } from '@/lib/client';
 import { Icon, type IconName } from '@/components/ui';
 import { uiText } from '@/lib/tr';
-import { T, TD, useTr } from '@/components/T';
+import { T, TD, useTr, useTrD } from '@/components/T';
+import { AlertRow, MarkAllRead, type AlertData } from '@/components/features/alerts/Alerts';
 import { ReassignTask } from '@/components/features/tasks/ReassignTask';
 
 export type TaskTab = 'needs_you' | 'waiting' | 'ready';
+export type Segment = 'review' | 'send' | 'errors' | 'other';
 export interface BoardTask {
-  id: string; module: string; tab: TaskTab; reference: string; client: string | null; title: string; explanation: string;
+  id: string; source: string; segment?: Segment; actionable?: boolean; module: string; tab: TaskTab; reference: string; client: string | null; title: string; explanation: string;
   route: { origin: string | null; destination: string | null } | null; owner: { user_id: string; name: string; explicit: boolean }; since: string; deadline: string | null; href: string;
   title_code?: string; title_params?: Record<string, string>; explanation_code?: string; explanation_params?: Record<string, string>;
+  alert?: AlertData & { kind: string };
+  draft?: { id: string; job_id: string; kind: string; to: string[]; subject: string; body: string; content_hash: string };
+  failure?: { reason: string; retry: { method: 'POST'; path: string } | null };
 }
 export interface TaskActivity { at: string; summary: string; href: string }
+export interface SegmentCount { total: number; actionable: number; urgent: number }
 
-const PAGE = 10;
-const TABS: Array<{ key: TaskTab; label: string; icon: IconName; note: string }> = [
-  { key: 'needs_you', label: uiText('To check'), icon: 'alert', note: uiText('open tasks') },
-  { key: 'waiting', label: uiText('Waiting on others'), icon: 'clock', note: uiText('Nothing to do now') },
-  { key: 'ready', label: uiText('Ready to send'), icon: 'check', note: uiText('Drafts to read and send') },
+const SEGMENTS: Array<{ key: Segment; label: string; icon: IconName; note: string; empty: string }> = [
+  { key: 'review', label: uiText('Needs review'), icon: 'eye', note: uiText('Documents and values to confirm or decide'), empty: uiText('Nothing is waiting for you to confirm or decide.') },
+  { key: 'send', label: uiText('Needs permission to send'), icon: 'send', note: uiText('Drafts waiting for you to approve'), empty: uiText('No message is waiting for your permission.') },
+  { key: 'errors', label: uiText('Errors'), icon: 'alert', note: uiText('Something failed and needs a person'), empty: uiText('Nothing has failed.') },
+  { key: 'other', label: uiText('Everything else'), icon: 'clipboardCheck', note: uiText('Jobs, mail, alerts and tasks'), empty: uiText('Nothing else needs you right now.') },
 ];
-const EMPTY: Record<TaskTab, string> = { needs_you: uiText('Nothing needs you right now.'), waiting: uiText('You are not waiting on anyone.'), ready: uiText('No message is waiting for you to send.') };
+const PAGE = 10;
 const initials = (s: string) => s.replace(/\(.*?\)/g, '').trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? '').join('') || '?';
 const hue = (s: string) => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
 const stamp = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
-/**
- * The Tasks screen: five figures across the top, the three lists as tabs, one quiet row per task (what it is, what to do, who has it), and what happened lately beside it.
- * A task can be handed over by an Owner or Manager, or by the person who has it; the button shows when the row is hovered or focused.
- */
-export function TasksBoard({ tasks, counts, activity, meId, canAssign, isManager, people, initialTab }: {
-  tasks: BoardTask[]; counts: Record<TaskTab, number>; activity: TaskActivity[]; meId: string; canAssign: boolean; isManager: boolean;
-  people: Array<{ id: string; display_name: string }> | undefined; initialTab: TaskTab;
-}) {
+/** A draft waiting for permission to send: read exactly what will go out, then Approve (it is sent, once, with the text you read) or Reject (the draft is discarded). */
+function DraftRow({ t }: { t: BoardTask }) {
   const tr = useTr();
   const router = useRouter();
-  const [tab, setTab] = useState<TaskTab>(initialTab);
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const d = t.draft!;
+  async function act(what: 'approve' | 'reject') {
+    if (what === 'reject' && !window.confirm(tr('Reject this draft? It is discarded and nothing is sent.'))) return;
+    setBusy(what); setErr(null);
+    const r = await apiFetch(`/job-messages/${d.id}/${what === 'approve' ? 'send' : 'discard'}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(what === 'approve' ? { content_hash: d.content_hash } : {}) });
+    setBusy(null);
+    if (!r.ok) return setErr(await errorText(r));
+    router.refresh();
+  }
+  return (
+    <li data-testid="task-row" data-source="draft" data-tone="ready" className="tk-draft">
+      <span className="tk-ic"><Icon name="send" size={18} /></span>
+      <span className="tk-who"><Link href={t.href} className="tk-ref">{t.reference}</Link><small dir="auto">{t.client ?? ''}</small></span>
+      <span className="tk-what"><b dir="auto">{t.title}</b><small dir="auto">{t.explanation}</small></span>
+      <span className="tk-owner">
+        <button className="button small" aria-expanded={open} onClick={() => setOpen(!open)} data-testid="draft-preview-toggle">{open ? <T>Hide</T> : <T>Preview</T>}</button>
+        <button className="button primary small" disabled={!!busy} onClick={() => act('approve')} data-testid="draft-approve"><T>Approve</T></button>
+        <button className="button small" disabled={!!busy} onClick={() => act('reject')} data-testid="draft-reject"><T>Reject</T></button>
+      </span>
+      {open && (
+        <div className="tk-extra" data-testid="draft-preview">
+          <p className="small muted" dir="auto"><T>To</T> {d.to.join(', ')}</p>
+          <p dir="auto"><b>{d.subject}</b></p>
+          <pre dir="auto" className="tk-pre">{d.body}</pre>
+        </div>
+      )}
+      {err && <p className="form-error tk-extra" role="alert">{err}</p>}
+    </li>
+  );
+}
+
+/** A failure: why it failed, and a retry only where repeating it is safe. */
+function FailureRow({ t }: { t: BoardTask }) {
+  const tr = useTr();
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [done, setDone] = useState(false);
+  async function retry() {
+    setBusy(true); setErr(null);
+    const r = await apiFetch(t.failure!.retry!.path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+    setBusy(false);
+    if (!r.ok) return setErr(await errorText(r));
+    setDone(true); router.refresh();
+  }
+  return (
+    <li data-testid="task-row" data-source="failure" data-tone="needs_you" onClick={() => router.push(t.href)}>
+      <span className="tk-ic"><Icon name="alert" size={18} /></span>
+      <span className="tk-who"><Link href={t.href} onClick={(e) => e.stopPropagation()} className="tk-ref">{t.reference}</Link><small dir="auto">{t.client ?? ''}</small></span>
+      <span className="tk-what"><b dir="auto">{t.title_code ? <TD vars={t.title_params}>{t.title_code}</TD> : t.title}</b><small dir="auto" data-testid="failure-reason">{t.failure?.reason ?? t.explanation}</small></span>
+      <span className="tk-owner" onClick={(e) => e.stopPropagation()}>
+        {t.failure?.retry && <button className="button small" disabled={busy || done} onClick={retry} data-testid="failure-retry">{done ? tr('Queued again') : tr('Try again')}</button>}
+        <Link className="button small" href={t.href}><T>Open</T></Link>
+      </span>
+      {err && <p className="form-error tk-extra" role="alert">{err}</p>}
+    </li>
+  );
+}
+
+/**
+ * The Tasks screen: four segments with live counts (Needs review, Needs permission to send, Errors, Everything else), each showing only what the person's role may see. The segment with the most urgent
+ * items opens first. A row links straight to its item. Alerts live here too (in Everything else, with Mark read and Restore), so nothing has to be looked for in two places.
+ */
+export function TasksBoard({ tasks, segments, activity, meId, canAssign, isManager, people, initial, zone, t }: {
+  tasks: BoardTask[]; segments: Record<Segment, SegmentCount>; activity: TaskActivity[]; meId: string; canAssign: boolean; isManager: boolean;
+  people: Array<{ id: string; display_name: string }> | undefined; initial: Segment; zone: string; t: Record<string, string>;
+}) {
+  const tr = useTr();
+  const trd = useTrD();
+  const router = useRouter();
+  const [seg, setSeg] = useState<Segment>(initial);
   const [page, setPage] = useState(0);
   const [help, setHelp] = useState(false);
   const [feed, setFeed] = useState(true);
+  const [showRead, setShowRead] = useState(false);
   const [panel, setPanel] = useState(340);
   useEffect(() => { try { const w = Number(localStorage.getItem('marsa.tasks.panel')); if (w) setPanel(Math.min(560, Math.max(260, w))); } catch { /* none saved */ } }, []);
   useEffect(() => { try { localStorage.setItem('marsa.tasks.panel', String(panel)); } catch { /* private window */ } }, [panel]);
+  // The counts are live: the screen reads itself again every half minute (and when the window comes back into view).
+  useEffect(() => {
+    const again = () => { if (document.visibilityState === 'visible') router.refresh(); };
+    const id = window.setInterval(again, 30_000);
+    document.addEventListener('visibilitychange', again);
+    return () => { window.clearInterval(id); document.removeEventListener('visibilitychange', again); };
+  }, [router]);
 
-  const open = counts.needs_you + counts.waiting + counts.ready;
-  const mine = tasks.filter((t) => t.owner.user_id === meId && t.tab !== 'waiting').length;
-  const soon = tasks.filter((t) => t.deadline && new Date(t.deadline).getTime() - Date.now() < 3 * 86_400_000).length;
-  const shown = tasks.filter((t) => t.tab === tab);
+  const inSeg = tasks.filter((x) => (x.segment ?? 'other') === seg);
+  const shown = inSeg.filter((x) => showRead || !(x.source === 'alert' && x.alert?.read_at));
   const pages = Math.max(1, Math.ceil(shown.length / PAGE));
   const at = Math.min(page, pages - 1);
   const slice = shown.slice(at * PAGE, at * PAGE + PAGE);
-  const choose = (k: TaskTab) => { setTab(k); setPage(0); };
+  const choose = (k: Segment) => { setSeg(k); setPage(0); window.history.replaceState(null, '', `/tasks?segment=${k}`); };
+  const meta = SEGMENTS.find((s) => s.key === seg)!;
+  const unreadAlerts = tasks.filter((x) => x.source === 'alert' && !x.alert?.read_at).length;
   const dragStart = (e: React.PointerEvent) => {
     const x0 = e.clientX, w0 = panel; const rtl = document.documentElement.dir === 'rtl';
     const move = (ev: PointerEvent) => setPanel(Math.min(560, Math.max(260, w0 + (x0 - ev.clientX) * (rtl ? -1 : 1))));
     const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); document.body.style.userSelect = ''; };
     window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); document.body.style.userSelect = 'none'; e.preventDefault();
   };
-  const rowIcon = (t: BoardTask): IconName => (t.module === 'inbox' ? 'mail' : t.tab === 'waiting' ? 'clock' : t.tab === 'ready' ? 'check' : 'alert');
 
   return (
     <div className="tk">
@@ -68,48 +149,51 @@ export function TasksBoard({ tasks, counts, activity, meId, canAssign, isManager
         {help && (
           <div className="tk-help" role="note">
             <b><T>How this works</T></b>
-            <p><T>At the top: what is on your desk now. Click a figure to open that list.</T></p>
-            <p><T>To check is what needs you. Waiting on others is what someone else has to answer. Ready to send is a message that waits for your approval.</T></p>
-            <p><T>Click a task to open it. Hand over passes it to a colleague.</T></p>
+            <p><T>The four figures are what is on your desk. The big number is what needs you; click one to open its list.</T></p>
+            <p><T>Needs permission to send holds every draft waiting for you: read it, then Approve to send or Reject to discard. Errors say why something failed.</T></p>
+            <p><T>Alerts are in Everything else. Click a row to open its item.</T></p>
           </div>
         )}
       </header>
 
-      <div className="tk-strip">
-        {TABS.map((x) => {
-          const n = counts[x.key];
+      <div className="tk-strip" role="tablist" aria-label={tr('Tasks')} data-testid="segments">
+        {SEGMENTS.map((x) => {
+          const c = segments[x.key];
           return (
-            <button key={x.key} type="button" className="tk-fig" data-tone={x.key} aria-pressed={tab === x.key} onClick={() => choose(x.key)}>
-              <Icon name={x.icon} size={20} /><b>{n}</b><span><i><TD>{x.label}</TD></i><small>{x.key === 'needs_you' ? `${open} ${tr('open tasks')}` : x.key === 'ready' && n === 0 ? tr('All sent') : <TD>{x.note}</TD>}</small></span>
+            <button key={x.key} type="button" role="tab" className="tk-fig" data-tone={x.key} data-testid={`segment-${x.key}`} aria-selected={seg === x.key} aria-pressed={seg === x.key} onClick={() => choose(x.key)}>
+              <Icon name={x.icon} size={20} /><b data-testid={`count-${x.key}`}>{c.actionable}</b>
+              <span><i><TD>{x.label}</TD></i><small>{c.total > c.actionable ? tr('{n} in all', { n: c.total }) : <TD>{x.note}</TD>}</small></span>
             </button>
           );
         })}
-        <div className="tk-fig" data-static><Icon name="users" size={20} /><b>{mine}</b><span><i><T>Yours</T></i><small><T>to check or send</T></small></span></div>
-        <div className="tk-fig" data-static><Icon name="calendarCheck" size={20} /><b>{soon}</b><span><i><T>Due soon</T></i><small><T>within 3 days</T></small></span></div>
       </div>
 
       <div className="tk-body" style={{ ['--tk-panel' as string]: feed ? `${panel}px` : '48px' }}>
-        <section className="tk-list" aria-label={tr('Tasks')}>
-          <div className="tk-tabs" role="tablist">
-            {TABS.map((x) => (
-              <button key={x.key} role="tab" aria-selected={tab === x.key} data-testid={`tab-${x.key}`} data-tone={x.key} onClick={() => choose(x.key)}>
-                <Icon name={x.icon} size={16} /><TD>{x.label}</TD> <span className="tk-count" aria-label={tr('{v0} tasks', { v0: counts[x.key] })}>{counts[x.key]}</span>
-              </button>
-            ))}
-          </div>
-          {shown.length === 0 ? <p className="bk-empty"><TD>{EMPTY[tab]}</TD></p> : (
+        <section className="tk-list" aria-label={trd(meta.label)}>
+          {seg === 'other' && (
+            <div className="tk-listhead"><span className="muted small">{unreadAlerts > 0 ? tr('{n} unread alerts', { n: unreadAlerts }) : ''}</span>
+              <span className="actions">
+                <button type="button" className="button small" aria-pressed={showRead} onClick={() => setShowRead(!showRead)} data-testid="show-read">{showRead ? tr('Hide read alerts') : tr('Show read alerts')}</button>
+                <MarkAllRead disabled={unreadAlerts === 0} label={t.al_mark_all ?? tr('Mark all as read')} />
+              </span></div>
+          )}
+          {shown.length === 0 ? <p className="bk-empty" data-testid="segment-empty"><TD>{meta.empty}</TD></p> : (
             <ul className="tk-rows">
-              {slice.map((t) => {
-                const canHand = !!people && (isManager || t.owner.user_id === meId) && canAssign;
+              {slice.map((x) => {
+                if (x.source === 'draft') return <DraftRow key={x.id} t={x} />;
+                if (x.source === 'failure') return <FailureRow key={x.id} t={x} />;
+                if (x.source === 'alert' && x.alert) return <AlertRow key={x.id} a={{ ...x.alert, data: x.alert.data as AlertData['data'] }} zone={zone} t={t} />;
+                const canHand = !!people && ['finding', 'review', 'triage', 'job'].includes(x.source) && (isManager || x.owner.user_id === meId) && canAssign;
                 return (
-                  <li key={t.id} data-testid="task-row" data-tone={t.tab} onClick={() => router.push(t.href)}>
-                    <span className="tk-ic"><Icon name={rowIcon(t)} size={18} /></span>
-                    <span className="tk-who"><Link href={t.href} onClick={(e) => e.stopPropagation()} className="tk-ref">{t.reference}</Link><small dir="auto">{t.client ?? (t.route ? `${t.route.origin ?? '?'} → ${t.route.destination ?? '?'}` : '')}</small></span>
-                    <span className="tk-what"><b dir="auto">{t.title_code ? <TD vars={t.title_params}>{t.title_code}</TD> : t.title}</b>
-                      <small dir="auto">{t.explanation_code ? <TD vars={t.explanation_params}>{t.explanation_code}</TD> : t.explanation}</small></span>
+                  <li key={x.id} data-testid="task-row" data-source={x.source} data-tone={x.actionable === false || x.tab === 'waiting' ? 'waiting' : x.tab} onClick={() => router.push(x.href)}>
+                    <span className="tk-ic"><Icon name={x.module === 'inbox' ? 'mail' : x.tab === 'waiting' ? 'clock' : 'alert'} size={18} /></span>
+                    <span className="tk-who"><Link href={x.href} onClick={(e) => e.stopPropagation()} className="tk-ref">{x.reference}</Link><small dir="auto">{x.client ?? (x.route ? `${x.route.origin ?? '?'} → ${x.route.destination ?? '?'}` : '')}</small></span>
+                    <span className="tk-what"><b dir="auto">{x.title_code ? <TD vars={x.title_params}>{x.title_code}</TD> : x.title}</b>
+                      <small dir="auto">{x.explanation_code ? <TD vars={x.explanation_params}>{x.explanation_code}</TD> : x.explanation}</small></span>
                     <span className="tk-owner" onClick={(e) => e.stopPropagation()}>
-                      {canHand && <ReassignTask taskId={t.id} ownerId={t.owner.user_id} people={people!} />}
-                      <span className="bk-who" title={`${t.owner.name}${t.owner.explicit ? '' : ` (${tr('default owner')})`}`} aria-label={tr('Owner: {name}', { name: t.owner.name })} style={{ background: `hsl(${hue(t.owner.name)} 38% 42%)` }}>{initials(t.owner.name)}</span>
+                      {x.source === 'task' && <button className="button small" data-testid="task-done" onClick={async () => { await apiFetch(`/tasks/${x.id}/done`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }); router.refresh(); }}><T>Done</T></button>}
+                      {canHand && <ReassignTask taskId={x.id} ownerId={x.owner.user_id} people={people!} />}
+                      <span className="bk-who" title={`${x.owner.name}${x.owner.explicit ? '' : ` (${tr('default owner')})`}`} aria-label={tr('Owner: {name}', { name: x.owner.name })} style={{ background: `hsl(${hue(x.owner.name)} 38% 42%)` }}>{initials(x.owner.name)}</span>
                     </span>
                   </li>
                 );

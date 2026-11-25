@@ -20,7 +20,7 @@ const MODULE_NAV: Record<string, { label: string; depts: string[]; icon: IconNam
 };
 
 /** White sidebar: brand, New shipment, Today, Review, All shipments, Help, the tour box and the user menu. */
-export function Sidebar({ me, counts, lang }: { me: Me | null; counts: { today: number; review: number; alerts: number; jobs?: number }; lang: 'en' | 'ar' }) {
+export function Sidebar({ me, counts, lang }: { me: Me | null; counts: { today: number; review: number; alerts: number; jobs?: number; tasks?: number }; lang: 'en' | 'ar' }) {
   const tr = useTr();
   const path = usePathname();
   const router = useRouter();
@@ -40,7 +40,7 @@ export function Sidebar({ me, counts, lang }: { me: Me | null; counts: { today: 
       <Link href={href} className="side-link" aria-current={current ? 'page' : undefined}>
         <Icon name={icon} />
         <span><TD>{label}</TD></span>
-        {count ? <span className="badge" aria-label={`${count} ${label === 'Alerts' ? 'unread' : 'waiting'}`}>{count}</span> : null}
+        {count ? <span className="badge" aria-label={`${count} ${href === '/tasks' ? 'need action' : 'waiting'}`}>{count}</span> : null}
       </Link>
     );
   };
@@ -51,7 +51,6 @@ export function Sidebar({ me, counts, lang }: { me: Me | null; counts: { today: 
     { name: tr('Operations'), items: [
       moduleLink('bookings'),
       fileWork && link('/shipments', tr('Shipment files'), 'folder'),
-      fileWork && has('documents') && link('/review', tr('Review'), 'eye', counts.review),
       inDept('operations', 'transport') && has('tracking') && link('/tracking', tr('Tracking'), 'mapPin'),
     ], open: false },
     { name: tr('Customs'), items: [moduleLink('customs'), sanctions], open: false },
@@ -94,10 +93,9 @@ export function Sidebar({ me, counts, lang }: { me: Me | null; counts: { today: 
       <div className="side-nav">
         {/* Daily work: only what this department does every day. */}
         {moduleLink('inbox')}
-        {can('shipment.view') && link('/tasks', tr('Tasks'), 'clipboardCheck')}
+        {can('shipment.view') && link('/tasks', tr('Tasks'), 'clipboardCheck', counts.tasks)}
         {can('job.view') && link('/jobs', seesAllDepartments ? uiText('All jobs') : uiText('My jobs'), 'briefcase', counts.jobs)}
         {fileWork && link('/today', tr('Today'), 'sun', counts.today)}
-        {(fileWork || counts.alerts > 0) && link('/alerts', tr('Alerts'), 'bell', counts.alerts)}
         {has('insights') && (seesAllDepartments || me?.user?.role === 'sales_manager') && link('/insights', tr('Insights'), 'chart')}
         {!seesAllDepartments && deptGroups.flatMap((g) => g.items)}
       </div>

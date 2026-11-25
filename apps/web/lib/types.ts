@@ -174,6 +174,8 @@ export interface JobDetailData extends JobItem {
   events: Array<{ id: string; department: string | null; kind: string; summary: string; code?: string; params?: Record<string, string>; actor: string; created_at: string }>;
   can_hand_to: string[];
   ready_to_hand_on: boolean;
+  allocation: { user_id: string; name: string; by: string | null; at: string | null } | null;
+  handed_person: { user_id: string; name: string; department: string; by: string | null; at: string | null } | null;
 }
 
 export interface SalesMessage {

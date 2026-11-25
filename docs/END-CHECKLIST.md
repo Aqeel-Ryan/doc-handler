@@ -313,3 +313,12 @@ Native mode, the file export and the generic REST push need nothing from you. Fo
 5. **Decide whether customers want hub updates.** A hub discharge is drafted for a customer only if "transshipment updates" is on for them (default off). Delay drafts (rolled, hub changed, later connection) are always drafted.
 6. **Native Arabic review (N)** now also covers the leg chain, the hub milestones, the delay drafts and the pallets finding.
 7. **Extraction v2 as the default (not changed here).** What stands in the way, from docs/plans/EXTRACTION-V2-EVAL-PLAN.md and this work: (a) the v1-versus-v2 comparison on real scans and phone photos has not been run (its rule: v2 no worse than v1 on scans); (b) the cassette client has no `structureV2` (PRE-DEPLOY 29), so v2 cannot be replayed in the golden suites; (c) the leg-aware vessel checks, the transshipment fields and the per-container figures exist only in v2, so a company on v1 gets none of them; (d) v2 costs more model tokens per document, and no spend per document has been measured on real files; (e) re-reading old shipments with v2 needs an Owner's action and a note of the model calls it makes; (f) `MARSA_RECORD`, `MARSA_PRICE_IN` and `MARSA_PRICE_OUT` are not in `.env.example`.
+
+## P. Operations and Documentation UI round (migration 0104; docs/plans/OPS-UI-STRUCTURE.md)
+
+1. **Decide the Step 0 recommendations.** Keep jobs and shipment files as two records with visible cross-links (not built), and rename the "Bookings" sidebar entry to "Booking requests" (not renamed). Nothing was merged or renamed.
+2. **Native Arabic review (N)** also covers the Tasks segments, the allocation and handover wording, and the assistant's docked chat.
+3. **Real-device check of the review page and the assistant sheet** on a phone and a tablet (the browser checks used emulated widths: `pnpm exec tsx tools/dev/ops-ui-check.ts`).
+4. **Alerts are folded into Tasks ("Everything else").** `/alerts` redirects there; every `user_alert` row and every Telegram/email delivery is unchanged. Say if you want the page back.
+5. **Errors segment retries only where safe.** A failed document can be retried; failed sends, mailbox and TMS pushes link to where they are fixed (no automatic re-send).
+6. **Review is no longer in the sidebar**; it is reached from Tasks (Needs review), the job and file pages, and direct links. On screens under 900 px wide the menu is hidden on the review screen (its Back link leaves).

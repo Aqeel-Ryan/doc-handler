@@ -1,9 +1,9 @@
-import { Body, ConflictException, Controller, Get, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query, Req } from '@nestjs/common';
+import { Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query, Req } from '@nestjs/common';
 import { z } from 'zod';
 import { DEPARTMENT_INFO, DEPARTMENTS, type Department } from '@marsa/access';
 import { withoutViewer, withTenant } from '@marsa/db';
 import { queries, type Deps } from '@marsa/module-consistency';
-import { addEvent, cancelJob, createJob, gapsBeforeMoving, getJob, handOff, resumeJob, listJobs, queueCounts, setStage, STAGES, updateJobDetails, type JobInput } from '@marsa/module-workflow';
+import { addEvent, allocateEnquiry, departmentPeople, mayAllocate, salesManagers, cancelJob, createJob, gapsBeforeMoving, getJob, handOff, resumeJob, listJobs, queueCounts, setStage, STAGES, updateJobDetails, type JobInput } from '@marsa/module-workflow';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { workflowActor } from '../../common/workflow-actor.ts';
 import { messagesOnly, parse, workflowHttpError } from '../../common/http.ts';
@@ -36,7 +36,8 @@ const JobFields = {
 const NewJob = z.object(JobFields).strict();
 const JobPatch = z.object(JobFields).strict();
 const StageBody = z.object({ stage: z.string().max(40), note: z.string().trim().max(500).optional(), /** "Move on anyway": the person has seen what is still open and says they know. */ acknowledge: z.boolean().optional() }).strict();
-const HandBody = z.object({ to: z.enum(DEPARTMENTS), note: z.string().trim().max(1000).optional() }).strict();
+const HandBody = z.object({ to: z.enum(DEPARTMENTS), note: z.string().trim().max(1000).optional(), /** One named person of that department; left out, the department's queue (as before). */ to_user_id: z.string().uuid().nullable().optional() }).strict();
+const AllocateBody = z.object({ user_id: z.string().uuid().nullable() }).strict();
 
 /**
  * Jobs and the hand-off between departments. Which jobs a person can see is decided in @marsa/module-workflow from
@@ -167,6 +168,37 @@ export class JobsController {
     }
   }
 
+  /** The active Sales managers an enquiry can be allocated to, with how many open items each has. Only the people who may allocate see the list. */
+  @Need('job.view')
+  @Get('sales/managers')
+  async salesManagersList(@Req() req: AuthedRequest) {
+    if (!req.session || !mayAllocate(req.session.role)) throw new ForbiddenException('Only an Owner, a Manager or a Sales manager can allocate an enquiry.');
+    return withTenant(this.deps.db, req.tenantId, (tx) => salesManagers(tx));
+  }
+
+  /** Allocates (or reassigns, or with user_id null removes) the Sales manager overseeing an enquiry. A task is made for them, the audit log and the job's history say who did it. */
+  @Need('job.view')
+  @Post('jobs/:id/allocate')
+  @HttpCode(200)
+  async allocate(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    const actor = workflowActor(req);
+    if (!mayAllocate(actor.role)) throw new ForbiddenException('Only an Owner, a Manager or a Sales manager can allocate an enquiry.');
+    const b = parse(AllocateBody, body, messagesOnly);
+    try {
+      return await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => allocateEnquiry(tx, actor, id, b.user_id, this.deps.now())));
+    } catch (e) {
+      workflowHttpError(e);
+    }
+  }
+
+  /** The people of a department a job can be handed to by name: name, role and their open items. */
+  @Need('job.handoff')
+  @Get('departments/:department/people')
+  async departmentPeopleList(@Req() req: AuthedRequest, @Param('department') department: string) {
+    if (!(DEPARTMENTS as readonly string[]).includes(department)) throw new NotFoundException();
+    return withTenant(this.deps.db, req.tenantId, (tx) => departmentPeople(tx, department as Department));
+  }
+
   /** "I'm done with my part": pass the job to the next department. Visibility was checked in the workflow code; the shipment file Operations receives is opened tenant-wide. */
   @Need('job.handoff')
   @Post('jobs/:id/handoff')
@@ -175,7 +207,7 @@ export class JobsController {
     const actor = workflowActor(req);
     const b = parse(HandBody, body, messagesOnly);
     try {
-      return await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => handOff(tx, actor, id, b.to, b.note)));
+      return await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => handOff(tx, actor, id, b.to, b.note, b.to_user_id ?? null)));
     } catch (e) {
       workflowHttpError(e);
     }
