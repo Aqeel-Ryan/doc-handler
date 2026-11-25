@@ -13,6 +13,8 @@ import { findDate, hasStatusPhrase, parseStatusMail, type PortEventInput } from 
  */
 export interface StatusReader { readonly id: string; readJson(task: { name: string; instructions: string; schema: Record<string, unknown>; text: string; maxTokens?: number }): Promise<unknown | null> }
 
+/** The kinds a mail can state. `unrecognised_discharge` is made by MARSA when a place is not understood: it is never read from a mail (and the recorded model answers stay valid). */
+const READABLE_KINDS = MILESTONE_KINDS.filter((k) => k !== 'unrecognised_discharge');
 export const STATUS_SCHEMA = {
   type: 'object', additionalProperties: false, required: ['is_status', 'events'],
   properties: {
@@ -22,7 +24,7 @@ export const STATUS_SCHEMA = {
       items: {
         type: 'object', additionalProperties: false, required: ['kind', 'date', 'container_no', 'bl_no', 'booking_no', 'cause', 'location'],
         properties: {
-          kind: { type: 'string', enum: [...MILESTONE_KINDS] },
+          kind: { type: 'string', enum: [...READABLE_KINDS] },
           date: { type: ['string', 'null'], description: 'YYYY-MM-DD, as stated in the mail' },
           container_no: { type: ['string', 'null'] }, bl_no: { type: ['string', 'null'] }, booking_no: { type: ['string', 'null'] },
           cause: { type: ['string', 'null'] },
@@ -32,7 +34,7 @@ export const STATUS_SCHEMA = {
     },
   },
 };
-export const STATUS_INSTRUCTIONS = `You read ONE email a freight forwarder received from a shipping line, terminal, port or customs agent, in English or Arabic. Say whether it reports the status of a shipment (is_status), and list each status fact it states. kind is one of: ${MILESTONE_KINDS.join(', ')}. date is the date the fact happened (YYYY-MM-DD) as written in the mail, or null if none is stated. container_no, bl_no and booking_no are copied exactly as written in the mail, or null: never guess or make one up. cause is the stated reason for a delay or hold, or null. location is the port or place where the fact happened, copied as the mail names it, or null. A discharge, loading or departure at a TRANSSHIPMENT port (the cargo changes vessel there; the mail says transshipment, connecting vessel, feeder or hub) is transshipment_discharged, transshipment_loaded or hub_departed: it is NOT discharged, arrived or departed, which are only for the origin and the final port. List only facts that HAVE happened and that the mail STATES in words: never infer a later step from an earlier one (a box on the quay or a vessel docked does not mean discharged). An expected or estimated time (ETA, ETD, schedule, forecast, "will arrive"), a question, a price quote, an invoice or a newsletter is not a status fact: is_status false and no events. Answer with JSON only.`;
+export const STATUS_INSTRUCTIONS = `You read ONE email a freight forwarder received from a shipping line, terminal, port or customs agent, in English or Arabic. Say whether it reports the status of a shipment (is_status), and list each status fact it states. kind is one of: ${READABLE_KINDS.join(', ')}. date is the date the fact happened (YYYY-MM-DD) as written in the mail, or null if none is stated. container_no, bl_no and booking_no are copied exactly as written in the mail, or null: never guess or make one up. cause is the stated reason for a delay or hold, or null. location is the port or place where the fact happened, copied as the mail names it, or null. A discharge, loading or departure at a TRANSSHIPMENT port (the cargo changes vessel there; the mail says transshipment, connecting vessel, feeder or hub) is transshipment_discharged, transshipment_loaded or hub_departed: it is NOT discharged, arrived or departed, which are only for the origin and the final port. List only facts that HAVE happened and that the mail STATES in words: never infer a later step from an earlier one (a box on the quay or a vessel docked does not mean discharged). An expected or estimated time (ETA, ETD, schedule, forecast, "will arrive"), a question, a price quote, an invoice or a newsletter is not a status fact: is_status false and no events. Answer with JSON only.`;
 
 export type StatusRead =
   | { via: 'rules' | 'model'; events: PortEventInput[]; noReference?: false }
@@ -48,7 +50,7 @@ export function validateModelAnswer(answer: unknown, mail: { subject: string; bo
   const out = new Map<string, PortEventInput>();
   let unreferenced = 0;
   for (const e of Array.isArray(a.events) ? (a.events as Array<Record<string, unknown>>) : []) {
-    if (!(MILESTONE_KINDS as readonly string[]).includes(String(e.kind))) continue;
+    if (!(READABLE_KINDS as readonly string[]).includes(String(e.kind))) continue;
     const at = typeof e.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(e.date) ? findDate(e.date, now.getUTCFullYear()) : null;
     const when = at ?? mail.date;
     if (!when || when.getTime() > now.getTime() + 7 * 864e5) continue;

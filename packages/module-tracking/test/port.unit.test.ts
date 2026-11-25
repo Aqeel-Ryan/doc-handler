@@ -86,3 +86,12 @@ describe('the sandbox and the settings', () => {
     expect(() => setPortSettingsCheck('pcs', { url: 'https://pcs.example', username_env: 'PCS_USER', password_env: 'PCS_PASS' })).not.toThrow();
   });
 });
+
+describe('a booking\'s stage from its newest milestone', async () => {
+  const { bookingStageFromMilestone } = await import('../src/milestones.ts');
+  it('a hub event or a discharge at an unrecognised port is in transit, never arrived', () => {
+    for (const k of ['transshipment_discharged', 'transshipment_loaded', 'hub_departed', 'unrecognised_discharge']) expect(bookingStageFromMilestone(k)).toBe('in_transit');
+    expect(['arrived', 'discharged', 'customs_released'].map(bookingStageFromMilestone)).toEqual(['arrived', 'arrived', 'arrived']);
+    expect(bookingStageFromMilestone(null)).toBeNull();
+  });
+});

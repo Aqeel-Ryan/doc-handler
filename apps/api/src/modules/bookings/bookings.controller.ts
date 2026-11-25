@@ -1,3 +1,4 @@
+import { bookingStageFromMilestone } from '@marsa/module-tracking';
 import { BadRequestException, Body, Controller, Get, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Post, Patch, Query, Req, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { z } from 'zod';
@@ -80,9 +81,7 @@ export class BookingsController {
         const waiting = r.status === 'needs_info' && missing.length > 0 && missing.every((m) => m.who === 'client') && !!r.missing_message?.asked_at;
         let stage: 'received' | 'checked' | 'booked' | 'in_transit' | 'arrived' | 'delivered' = r.status === 'pushed' ? 'booked' : r.status === 'ready' ? 'checked' : 'received';
         if (stage === 'booked') {
-          if (r.last_kind === 'delivered') stage = 'delivered';
-          else if (['arrived', 'discharged', 'gate_out', 'customs_held', 'customs_inspection', 'customs_released'].includes(r.last_kind)) stage = 'arrived';
-          else if (['departed', 'transshipment', 'transshipment_discharged', 'transshipment_loaded', 'hub_departed', 'border_crossed'].includes(r.last_kind)) stage = 'in_transit';
+          stage = bookingStageFromMilestone(r.last_kind) ?? stage;
         }
         const status = stage === 'received' ? (waiting ? 'waiting' : 'to_check') : stage;
         return {

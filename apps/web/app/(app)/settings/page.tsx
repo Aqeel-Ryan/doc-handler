@@ -3,6 +3,7 @@ import { PurgePanel, type PurgePreview } from '@/components/features/settings/Pu
 import { ToleranceRow, type ToleranceRule } from '@/components/features/settings/ToleranceRow';
 import { ButtonLink, Card, EmptyState } from '@/components/ui';
 import { MailboxAdmin, type MailboxRow } from '@/components/features/settings/MailboxAdmin';
+import { PalletLimits } from '@/components/features/settings/PalletLimits';
 import { FeatureSwitches } from '@/components/features/settings/FeatureSwitches';
 import { T } from '@/components/T';
 
@@ -12,6 +13,7 @@ export default async function SettingsPage() {
   const me = await getMe();
   const can = (p: string) => !!me?.permissions.includes(p);
   const isOwner = me?.user?.role === 'owner';
+  const palletLimits = isOwner && can('team.manage') ? await api<{ limits: Record<string, number>; defaults: Record<string, number> }>('/settings/pallet-limits').catch(() => null) : null;
   const [switches, rules, purge, mailboxes] = await Promise.all([
     can('team.manage') ? Promise.all([api<{ enabled: boolean }>('/settings/extraction-v2'), api<{ enabled: boolean; alert_hours: number; dwell_hours: number }>('/settings/tracking')]) : Promise.resolve(null),
     can('settings.templates_rules') ? api<ToleranceRule[]>('/settings/tolerances') : Promise.resolve(null),
@@ -50,6 +52,12 @@ export default async function SettingsPage() {
           <Card className="card-pad">
             <h2 className="card-title" style={{ marginBlockEnd: 12 }}><T>Optional features</T></h2>
             <FeatureSwitches v2={switches[0].enabled} tracking={switches[1].enabled} alertHours={switches[1].alert_hours} dwellHours={switches[1].dwell_hours} />
+          </Card>
+        )}
+        {palletLimits && (
+          <Card className="card-pad">
+            <h2 className="card-title" style={{ marginBlockEnd: 12 }}><T>Pallets per container</T></h2>
+            <PalletLimits limits={palletLimits.limits} defaults={palletLimits.defaults} />
           </Card>
         )}
         {mailboxes && (

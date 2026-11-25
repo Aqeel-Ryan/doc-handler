@@ -1,9 +1,9 @@
-import { Body, ConflictException, Controller, Delete, Get, HttpCode, Inject, Param, ParseUUIDPipe, Post, Req } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Delete, Get, HttpCode, Inject, Param, ParseUUIDPipe, Post, Req } from '@nestjs/common';
 import { z } from 'zod';
 import { AI_SORTING_MODES, getPolicies, MAIL_BODY_STORAGE, setPolicies } from '@marsa/access';
 import { withoutViewer, withTenant } from '@marsa/db';
 import {
-  extractionV2Enabled, purgeAllDue, purgeCandidates, purgeShipment, setExtractionV2, setRetention, setTolerance, toleranceView, type Deps,
+  extractionV2Enabled, palletLimits, setPalletLimits, purgeAllDue, purgeCandidates, purgeShipment, setExtractionV2, setRetention, setTolerance, toleranceView, type Deps,
 } from '@marsa/module-consistency';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { mapErrors, parse } from '../../common/http.ts';
@@ -107,6 +107,22 @@ export class SettingsController {
   @HttpCode(200)
   async setV2(@Req() req: AuthedRequest, @Body() body: unknown) {
     return setExtractionV2(this.deps.db, req.tenantId, parse(S.ExtractionV2, body).enabled, req.actor);
+  }
+
+  /** Owner only. The most pallets a container of each length plausibly holds: the packages-per-container check warns above it. A typo catcher, so the defaults allow double-stacking. */
+  @Need('team.manage')
+  @Get('settings/pallet-limits')
+  async palletLimitsGet(@Req() req: AuthedRequest) {
+    return palletLimits(this.deps.db, req.tenantId);
+  }
+
+  @Need('team.manage')
+  @Post('settings/pallet-limits')
+  @HttpCode(200)
+  async palletLimitsSet(@Req() req: AuthedRequest, @Body() body: unknown) {
+    const b = parse(z.object({ '20': z.number().nullable().optional(), '40': z.number().nullable().optional(), '45': z.number().nullable().optional() }).strict(), body);
+    try { await setPalletLimits(this.deps.db, req.tenantId, b as Record<string, number | null>, req.actor); } catch (e) { throw new BadRequestException((e as Error).message); }
+    return palletLimits(this.deps.db, req.tenantId);
   }
 
   /** The Owner's company decisions (mail text kept, AI sorting mode, shared mailboxes), each with a safe default. */

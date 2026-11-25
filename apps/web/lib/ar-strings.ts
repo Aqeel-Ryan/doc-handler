@@ -2,6 +2,11 @@
 // (END-CHECKLIST N). apps/web/test/i18n-parity.unit.test.ts fails when a string in the source has no entry here, or an entry here is no longer used.
 // A string that stays as it is (a brand, a code) has itself as its Arabic.
 export const AR: Record<string, string> = {
+  "Saved. The change is in the audit log.": "تم الحفظ. التغيير مسجّل في سجل التدقيق.",
+  "Use the defaults": "استخدام القيم الافتراضية",
+  "{length}' container": "حاوية {length} قدماً",
+  "The most pallets one container holds. A document that shows more than this for the containers on the job gets a warning (never a block). The defaults allow for double-stacking: this catches typing mistakes, it is not a loading plan.": "أقصى عدد من الطبليات تتسع له حاوية واحدة. المستند الذي يُظهر أكثر من ذلك للحاويات الموجودة في العمل يحصل على تحذير (لا يُمنع أبداً). القيم الافتراضية تسمح بتكديس الطبليات فوق بعضها: الغرض هو التقاط أخطاء الكتابة، وليس تخطيط التحميل.",
+  "Pallets per container": "الطبليات في الحاوية",
   "Task when a container waits at a transshipment port longer than (hours)": "مهمة عند انتظار حاوية في ميناء إعادة الشحن أكثر من (ساعات)",
   "{pallets} pallets cannot fit in {count} × {length}' containers": "لا يمكن أن تتسع {pallets} طبلية في {count} × حاويات {length} قدماً",
   "The {doc} shows {pallets} pallets. {count} containers of {length}' hold about {max} at most ({each} each). Check the number of pallets, or whether they are not pallets, or how many containers there are.": "يُظهر {doc} {pallets} طبلية. تتسع {count} حاويات من {length} قدماً لنحو {max} على الأكثر ({each} لكل حاوية). تحققوا من عدد الطبليات، أو من أنها ليست طبليات، أو من عدد الحاويات.",
@@ -10,7 +15,8 @@ export const AR: Record<string, string> = {
   "Via {port}": "عبر {port}",
   "The cargo only passes through this country (transshipment or transit): it is not an import into it": "البضاعة تمرّ عبر هذا البلد فقط (إعادة شحن أو ترانزيت): وهي ليست استيراداً إليه",
   "Passing through, not imported": "عبور فقط، وليست مستوردة",
-  "{label}: a status update to the customer is drafted for you to review and send.": "{label}: أُعدّت مسودة تحديث للعميل لتراجعها وترسلها.",
+  "The cargo was discharged at a transshipment port: a status update to the customer is drafted for you to review and send.": "تم تفريغ البضاعة في ميناء إعادة الشحن: أُعدّت مسودة تحديث للعميل لتراجعها وترسلها.",
+  "The connection changed: a status update to the customer is drafted for you to review and send.": "تغيّر الربط بين السفن: أُعدّت مسودة تحديث للعميل لتراجعها وترسلها.",
   "Final ETA": "الوصول النهائي المتوقع",
   "pending connection": "بانتظار الربط",
   "Pre-carriage": "النقل السابق",

@@ -3,7 +3,7 @@ import { audit } from '@marsa/kernel';
 import { TrackingError } from './legs.ts';
 import { checkEvent } from './sanity.ts';
 import { recomputeLegTimes } from './estimates.ts';
-import { hubChangeTask, resolveEvent, type EventResolution } from './transshipment.ts';
+import { hubChangeTask, resolveEvent, unrecognisedPortTask, type EventResolution } from './transshipment.ts';
 
 /**
  * What happened to a shipment or one of its containers, and when. One row per fact (a kind, for the shipment or for one container): the same fact reported twice,
@@ -11,12 +11,12 @@ import { hubChangeTask, resolveEvent, type EventResolution } from './transshipme
  * and a person decides. A departure or an arrival also moves the leg's times, through the same history and ETA-deviation alert as a person's edit.
  */
 export const MILESTONE_KINDS = ['booking_confirmed', 'gate_in', 'departed', 'transshipment', 'arrived', 'discharged', 'customs_held', 'customs_inspection', 'customs_released', 'gate_out', 'delivered', 'border_crossed',
-  'transshipment_discharged', 'transshipment_loaded', 'hub_departed'] as const;
+  'transshipment_discharged', 'transshipment_loaded', 'hub_departed', 'unrecognised_discharge'] as const;
 export type MilestoneKind = (typeof MILESTONE_KINDS)[number];
 export const MILESTONE_LABEL: Record<MilestoneKind, string> = {
   booking_confirmed: 'Booking confirmed', gate_in: 'Gate-in at the origin terminal', departed: 'Departed', transshipment: 'Transshipment', arrived: 'Arrived', discharged: 'Discharged',
   customs_held: 'Held by customs', customs_inspection: 'Customs inspection', customs_released: 'Released by customs', gate_out: 'Gate-out', delivered: 'Delivered', border_crossed: 'Border crossed',
-  transshipment_discharged: 'Discharged at a transshipment port', transshipment_loaded: 'Loaded on the connecting vessel', hub_departed: 'Departed the transshipment port',
+  transshipment_discharged: 'Discharged at a transshipment port', transshipment_loaded: 'Loaded on the connecting vessel', hub_departed: 'Departed the transshipment port', unrecognised_discharge: 'Discharged at an unrecognised port',
 };
 /** The usual order on a sea shipment; used only to warn about a fact that arrives out of order, never to refuse one. */
 export const SEA_ORDER: MilestoneKind[] = ['booking_confirmed', 'gate_in', 'departed', 'transshipment', 'arrived', 'discharged', 'customs_released', 'gate_out', 'delivered'];
@@ -38,6 +38,8 @@ export interface RecordResult {
   /** May the customer be told this fact now? Only a final-port arrival or discharge (and the other customer facts), never a hub event. */
   notifiable?: boolean;
   hubChanged?: EventResolution['hubChanged'];
+  /** The place was named but is not the final port and matches no leg: recorded as it was written, never as an arrival, with a task for a person. */
+  unrecognised?: boolean;
 }
 
 const row = (r: Record<string, any>): ShipmentMilestone => ({ id: r.id, kind: r.kind, label: MILESTONE_LABEL[r.kind as MilestoneKind], occurredAt: r.occurred_at, containerNo: r.container_no, source: r.source, cause: r.cause, detail: r.detail, recordedBy: r.recorded_by, recordedAt: r.recorded_at, legId: r.leg_id ?? null, legSequence: r.leg_sequence ?? null, location: r.location ?? null, locationCode: r.location_code ?? null });
@@ -73,9 +75,10 @@ export async function recordMilestone(db: Db, tenantId: string, shipmentId: stri
     await audit(tx, { actor, action: 'shipment.milestone', entity: 'shipment', entityId: shipmentId, data: { kind, at: input.occurredAt.toISOString(), container, source: input.source, leg: at.legSequence, location: at.locationCode } });
     // The actual time goes on the leg (or the container's own leg row), beside the estimate, never over it.
     if (at.legId) await setActualOnLeg(tx, at.legId, container, kind, input.occurredAt);
+    if (at.unrecognised) await unrecognisedPortTask(tx, shipmentId, s.reference, clean(input.location, 120) ?? '', now);
     if (at.hubChanged) await hubChangeTask(tx, shipmentId, s.reference, at.hubChanged.planned, at.hubChanged.actual, clean(input.location, 120), now);
     const alerted = at.hub ? 0 : await alertFor(tx, shipmentId, s.reference, kind, input.occurredAt, input.cause ?? null, container, now);
-    return { status: 'recorded', id, warnings, alerted, reference: s.reference, kind, legSequence: at.legSequence, hub: at.hub, notifiable: at.notifiable, hubChanged: at.hubChanged };
+    return { status: 'recorded', id, warnings, alerted, reference: s.reference, kind, legSequence: at.legSequence, hub: at.hub, notifiable: at.notifiable, hubChanged: at.hubChanged, unrecognised: at.unrecognised };
   });
   if (res.status === 'recorded') await moveLegs(db, tenantId, shipmentId, { ...input, kind: res.kind! }, actor, now);
   return res;
@@ -138,4 +141,12 @@ export async function removeMilestone(db: Db, tenantId: string, id: string, acto
     return row as { shipment_id: string; kind: string };
   });
   if (['departed', 'arrived', 'discharged'].includes(r.kind)) await recomputeLegTimes(db, tenantId, r.shipment_id, actor, now);
+}
+
+/** What a booking's stage becomes from the newest milestone of its shipment. Only a final-port arrival, a discharge there, customs and gate-out say "arrived"; every hub event, and a discharge at a place nobody recognised, say "in transit". */
+export function bookingStageFromMilestone(lastKind: string | null | undefined): 'in_transit' | 'arrived' | 'delivered' | null {
+  if (lastKind === 'delivered') return 'delivered';
+  if (['arrived', 'discharged', 'gate_out', 'customs_held', 'customs_inspection', 'customs_released'].includes(lastKind ?? '')) return 'arrived';
+  if (['departed', 'transshipment', 'transshipment_discharged', 'transshipment_loaded', 'hub_departed', 'unrecognised_discharge', 'border_crossed'].includes(lastKind ?? '')) return 'in_transit';
+  return null;
 }

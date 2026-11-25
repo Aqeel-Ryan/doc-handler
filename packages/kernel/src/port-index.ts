@@ -14,13 +14,16 @@ export interface PortPlace { country: string; port: string | null; code: string 
 export class PortIndex {
   private readonly byName = new Map<string, PortPlace>();
   private readonly byCode = new Map<string, PortPlace>();
+  private readonly rank = new Map<string, number>();
 
-  constructor(rows: Array<{ code: string; country: string; name: string }>) {
+  constructor(rows: Array<{ code: string; country: string; name: string; source?: string | null; functions?: string | null }>) {
     for (const r of rows) {
       const names = String(r.name).split('|').map((n) => n.trim()).filter(Boolean);
       const place: PortPlace = { country: r.country, port: titleCase(names[0] ?? r.code), code: r.code };
       this.byCode.set(r.code.toUpperCase(), place);
-      for (const n of names) this.byName.set(norm(n), place);
+      // a name held by several places: the seed's (curated) one wins, then a sea port; a later row never replaces those
+      const rank = (r.source === 'seed' ? 2 : 0) + ((r.functions ?? '')[0] === '1' ? 1 : 0);
+      for (const n of names) { const k = norm(n); if ((this.rank.get(k) ?? -1) <= rank) { this.byName.set(k, place); this.rank.set(k, rank); } }
     }
   }
 
@@ -60,8 +63,12 @@ export class PortIndex {
   placeFor(name: string): PortPlace | undefined { return this.byName.get(name); }
 }
 
+let indexCache: { key: string; index: PortIndex } | null = null;
+/** Built once per version of the reference table (it holds about 116,000 places once the full UN/LOCODE release is loaded). */
 export async function loadPortIndex(tx: Tx): Promise<PortIndex> {
-  return new PortIndex((await tx.query(`SELECT code, country, name FROM ref_unlocode`)).rows);
+  const key = (await tx.query(`SELECT (SELECT count(*) FROM ref_unlocode)::text || '|' || coalesce((SELECT loaded_at::text FROM ref_dataset WHERE name = 'unlocode'), '') AS k`)).rows[0].k as string;
+  if (!indexCache || indexCache.key !== key) indexCache = { key, index: new PortIndex((await tx.query(`SELECT code, country, name, source, functions FROM ref_unlocode`)).rows) };
+  return indexCache.index;
 }
 
 const norm = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();

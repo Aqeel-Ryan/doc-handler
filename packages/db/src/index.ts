@@ -64,3 +64,5 @@ export async function withoutTenant<T>(db: Db, fn: (tx: Tx) => Promise<T>): Prom
   }
 }
 export { purgeTenantData } from './purge-tenant.ts';
+export * from './unlocode-import.ts';
+export * from './unlocode-apply.ts';

@@ -28,7 +28,7 @@ export function jaroWinkler(a: string, b: string): number {
  * Anything else is UNCERTAIN: MARSA offers suggestions (similar names, the same country first) and a person picks one, which is then saved as the company's alias.
  * Nothing is guessed: an uncertain port is never matched automatically.
  */
-export interface PortRef { code: string; country: string; name: string; names: string[] }
+export interface PortRef { code: string; country: string; name: string; names: string[]; /** curated in the seed (a name here is one we chose to know) */ seed?: boolean; /** UN/LOCODE function says sea port */ seaPort?: boolean }
 export type PortResolution =
   | { status: 'known'; code: string; country: string; name: string; via: 'alias' | 'code' | 'name' }
   | { status: 'uncertain'; raw: string; suggestions: Array<{ code: string; country: string; name: string; score: number }> }
@@ -40,15 +40,17 @@ const titleCase = (s: string) => s.toLowerCase().replace(/\b[a-z]/g, (c) => c.to
 export class PortResolver {
   private byCode = new Map<string, PortRef>();
   private byName = new Map<string, PortRef[]>();
-  constructor(refs: Array<{ code: string; country: string; name: string }>, private readonly aliases: Map<string, string>) {
+  constructor(refs: Array<{ code: string; country: string; name: string; source?: string | null; functions?: string | null }>, private readonly aliases: Map<string, string>) {
     for (const r of refs) {
       const names = String(r.name).split('|').map((x) => x.trim()).filter(Boolean);
-      const ref: PortRef = { code: r.code, country: r.country.trim(), name: titleCase(names[0] ?? r.code), names };
+      const ref: PortRef = { code: r.code, country: r.country.trim(), name: titleCase(names[0] ?? r.code), names, seed: r.source === 'seed', seaPort: (r.functions ?? '')[0] === '1' };
       this.byCode.set(r.code, ref);
       for (const n of names) { const k = aliasKey(n); const list = this.byName.get(k) ?? this.byName.set(k, []).get(k)!; if (!list.some((x) => x.code === ref.code)) list.push(ref); }
     }
   }
   ref(code: string): PortRef | undefined { return this.byCode.get(code.toUpperCase()); }
+  /** The same reference index with another set of company aliases (the index is shared, not copied). */
+  withAliases(aliases: Map<string, string>): PortResolver { return Object.assign(Object.create(PortResolver.prototype) as PortResolver, this, { aliases }); }
 
   resolve(raw: string | null | undefined, countryHint?: string | null): PortResolution {
     const text = (raw ?? '').trim();
@@ -66,7 +68,9 @@ export class PortResolver {
     const asCode = text.toUpperCase().replace(/\s+/g, '');
     if (/^[A-Z]{2}[A-Z2-9]{3}$/.test(asCode) && this.byCode.has(asCode)) { const r = this.byCode.get(asCode)!; return { status: 'known', code: r.code, country: r.country, name: r.name, via: 'code' }; }
     for (const candidate of [name, text]) {
-      const hits = (this.byName.get(aliasKey(candidate)) ?? []).filter((r) => !hint || r.country === hint);
+      let hits = (this.byName.get(aliasKey(candidate)) ?? []).filter((r) => !hint || r.country === hint);
+      // Several places answer to this name (the full UN/LOCODE table has many homonyms): the one we curated, else the only sea port, is meant. Still several: uncertain, a person picks.
+      if (hits.length > 1) { const seeded = hits.filter((r) => r.seed); if (seeded.length === 1) hits = seeded; else { const ports = hits.filter((r) => r.seaPort); if (ports.length === 1) hits = ports; } }
       if (hits.length === 1) return { status: 'known', code: hits[0]!.code, country: hits[0]!.country, name: hits[0]!.name, via: 'name' };
     }
     return { status: 'uncertain', raw: text, suggestions: this.suggest(name, hint) };
@@ -89,9 +93,15 @@ export class PortResolver {
   }
 }
 
+/** The reference table is large once the full UN/LOCODE release is loaded (about 116,000 places): it is read and indexed once, and again only when it changes. The company's aliases are read every time. */
+let refCache: { key: string; base: PortResolver } | null = null;
+export const refKey = async (tx: Tx): Promise<string> =>
+  (await tx.query(`SELECT (SELECT count(*) FROM ref_unlocode)::text || '|' || coalesce((SELECT loaded_at::text FROM ref_dataset WHERE name = 'unlocode'), '') AS k`)).rows[0].k as string;
+
 export async function loadPortResolver(tx: Tx): Promise<PortResolver> {
-  const refs = (await tx.query(`SELECT code, country, name FROM ref_unlocode`)).rows;
+  const key = await refKey(tx);
+  if (!refCache || refCache.key !== key) refCache = { key, base: new PortResolver((await tx.query(`SELECT code, country, name, source, functions FROM ref_unlocode`)).rows, new Map()) };
   const aliases = new Map((await tx.query(`SELECT alias_key, code FROM port_alias`)).rows.map((r) => [r.alias_key as string, r.code as string]));
-  return new PortResolver(refs, aliases);
+  return refCache.base.withAliases(aliases);
 }
 

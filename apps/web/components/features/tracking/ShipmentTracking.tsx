@@ -7,7 +7,7 @@ import { fmtInZone, localToIso } from '@/lib/format';
 
 export interface Milestone { id: string; kind: string; occurredAt: string; containerNo: string | null; source: string; cause: string | null; location?: string | null; legSequence?: number | null }
 export interface Pre { id: string; direction: 'pickup' | 'delivery'; containerNo: string; pin: string | null; truckPlate: string | null; slotAt: string | null; terminal: string | null; version: number; status: 'prepared' | 'exported' }
-const KINDS = ['booking_confirmed', 'gate_in', 'departed', 'transshipment', 'arrived', 'discharged', 'customs_held', 'customs_inspection', 'customs_released', 'gate_out', 'delivered', 'border_crossed', 'transshipment_discharged', 'transshipment_loaded', 'hub_departed'];
+const KINDS = ['booking_confirmed', 'gate_in', 'departed', 'transshipment', 'arrived', 'discharged', 'customs_held', 'customs_inspection', 'customs_released', 'gate_out', 'delivered', 'border_crossed', 'transshipment_discharged', 'transshipment_loaded', 'hub_departed', 'unrecognised_discharge'];
 const fill = (s: string, v: Record<string, string | number>) => s.replace(/\{(\w+)\}/g, (_, k) => String(v[k] ?? ''));
 const post = (path: string, body: unknown) => apiFetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 

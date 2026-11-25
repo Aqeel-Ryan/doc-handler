@@ -29,7 +29,7 @@ Only items that need you are left, **in the order you set**. Everything else is 
 | 8 | Customs rules and sanctions lists supplied by you (nothing is invented) | Needed before real shipments | F7, F8 |
 | 9 | Mailbox connection for the pilot customer (Microsoft Entra application, access policy for shared mailboxes) | The customer's administrator | G, [[docs/guides/MICROSOFT-SETUP]] |
 | 10 | Operator alerts (`OPERATOR_ALERT_EMAIL`, `OPERATOR_ALERT_TELEGRAM_CHAT`, `LLM_COST_CEILING_PER_REQUEST`), an error tracker or pager, a production malware scanner | Cost, audit-break and failure alerts reach no one until set | F14 item 4, L, PRE-DEPLOY-CHECKLIST |
-| 11 | Billing numbers and payment route; the pilot company's rate sheets and quotation branding; the full UN/LOCODE table | Yours | F13, F9, F10 |
+| 11 | Billing numbers and payment route; the pilot company's rate sheets and quotation branding| Yours | F13, F9, F10 |
 | 12 | Channels you want on day one: Telegram, WhatsApp, tracking vendor, a TMS | Only those the pilot uses | B, C, I, F6 |
 
 ---
@@ -176,7 +176,7 @@ Native mode, the file export and the generic REST push need nothing from you. Fo
 
 ## F10. UN/LOCODE table and the PDF engine
 
-1. **Load the full UN/LOCODE table.** Only 38 ports are in `packages/kernel/src/reference-data/unlocode.csv`; every other port is a question until a person confirms it. Download the UNECE code list, convert it to that CSV (`code,country,timezone,names` with `|`-separated names) and re-run the reference seed.
+1. **UN/LOCODE table: the import is built; run it on each deployed database.** `pnpm unlocode:import` downloads UNECE's official release (default tag 2025-1; `--release`, `--latest` or `--file` for others), loads about 116,000 places on top of the seed (the seed's names, time zones and every company's port aliases stay on top), records the version, source URL and checksum in `ref_dataset` and `ref_dataset_load`, and changes nothing when run again. Run it once on every database you deploy and again after UNECE's January and July releases. It was run on the development database on 25 Nov 2026 (2025-1). New places have no time zone: a deadline in an imported place still asks a person.
 2. **Chromium on the API server** for the quotation PDF: **the `api` image now installs it** (`deploy/Dockerfile`, `PLAYWRIGHT_BROWSERS_PATH=/ms-playwright`); the CI job `container-pdf` builds that image and renders a bilingual quote inside it (`tools/scripts/pdf-smoke.ts`), and it was run locally on 21 Nov 2026 as the unprivileged `node` user (arm64; CI builds amd64). For any other host set `PDF_CHROMIUM_PATH`. Without it `GET /jobs/:id/quote.pdf` answers 503.
 3. **Confirm suggested vessel MMSIs** on the Voyage panel: AIS discovery only suggests; nothing is watched or cross-checked until a person confirms.
 
@@ -257,7 +257,7 @@ Native mode, the file export and the generic REST push need nothing from you. Fo
 2. **Import the haulier's and airline's own sheets** in Quotes > Rate sheets (mode column AIR, FTL or LTL; one row per weight break for air; a surcharge whose section says "border" applies only on a border-crossing lane). MARSA ships no rate and no border charge.
 3. **Decide the three air settings** on the screen Quotes > Air freight settings (`/settings/air`), or by the command below: the volumetric divisor if your airlines do not use 6000, the rounding step (default: up to the next 0.5 kg; 0 turns it off) and the break comparison (default on: a higher break is used when it costs less). `curl -s -X POST -H "content-type: application/json" -b cookies.txt $API/rates/settings -d '{"volumetric_divisor":5000,"air_round_up_kg":0.5,"air_compare_next_break":true}'`. **The defaults are mine, not your airlines' rule: confirm them.**
 4. **Apply 0095** (additive: `job.pieces`, `booking.pieces`, the two settings): `pnpm db:migrate`.
-5. **Airports and places:** the UN/LOCODE table is partial (F10); a lane in an unlisted place is a question for a person.
+5. **Airports and places:** the UN/LOCODE table is the full release once `pnpm unlocode:import` has been run (F10); a lane in a place that is not in it is a question for a person.
 
 ## L. Encryption keys, the audit chain and the alerts (D-57, D-58; migration 0094)
 
@@ -306,11 +306,10 @@ Native mode, the file export and the generic REST push need nothing from you. Fo
 
 *Unblocks: trusting hub, rolled and dwell handling on real cargo.* Everything below is yours to confirm; nothing here was run against real documents.
 
-1. **Confirm the dwell threshold.** A container at a hub with no connecting vessel raises a task after 72 hours (`company_setting.tracking_dwell_hours`; Settings > Tracking). Set what your hubs really take (Jebel Ali and Salalah connections are often shorter than Colombo).
-2. **Confirm the pallets-per-container limits.** Defaults 14 / 25 / 28 pallets for a 20' / 40' / 45' container (`company_setting.pallet_limits`, `{"20":14,"40":25,"45":28}`). The check only warns. Change them if your cargo uses small or oversize pallets.
+1. **Confirm the dwell threshold.** A container at a hub with no connecting vessel raises a task after 72 hours (`company_setting.tracking_dwell_hours`; Settings > Tracking). Set what your hubs really take.
+2. **Confirm the pallets-per-container limits.** Defaults 22 / 50 / 56 pallets for a 20' / 40' / 45' container (they allow for double-stacking: the check is a typo catcher and only warns). The Owner edits them in Settings > Pallets per container; every change is audit-logged.
 3. **Supply the customs rules for goods passing through Qatar** (transshipment, transit, Hamad to Kuwait or Iraq). MARSA invents none: the screen says "No rule configured" until you upload yours (Customs rules, procedure "transit").
 4. **Test on real transshipment documents**: a B/L with a port of transshipment, a booking confirmation with its full routing, an arrival notice from the feeder, an air waybill with two flights, an Arabic status mail from a hub agent. Record how the model reads them (F3) with extraction v2 switched on for that company.
 5. **Decide whether customers want hub updates.** A hub discharge is drafted for a customer only if "transshipment updates" is on for them (default off). Delay drafts (rolled, hub changed, later connection) are always drafted.
-6. **Load the full UN/LOCODE table (F10)** so hubs outside the seed list (Algeciras and Shuwaikh were added for the tests) are recognised; until then an unknown hub is not matched to a leg and is put to a person.
-7. **Native Arabic review (N)** now also covers the leg chain, the hub milestones, the delay drafts and the pallets finding.
-8. **Extraction v2 as the default (not changed here).** What stands in the way, from docs/plans/EXTRACTION-V2-EVAL-PLAN.md and this work: (a) the v1-versus-v2 comparison on real scans and phone photos has not been run (its rule: v2 no worse than v1 on scans); (b) the cassette client has no `structureV2` (PRE-DEPLOY 29), so v2 cannot be replayed in the golden suites; (c) the leg-aware vessel checks, the transshipment fields and the per-container figures exist only in v2, so a company on v1 gets none of them; (d) v2 costs more model tokens per document, and no spend per document has been measured on real files; (e) re-reading old shipments with v2 needs an Owner's action and a note of the model calls it makes; (f) `MARSA_RECORD`, `MARSA_PRICE_IN` and `MARSA_PRICE_OUT` are not in `.env.example`.
+6. **Native Arabic review (N)** now also covers the leg chain, the hub milestones, the delay drafts and the pallets finding.
+7. **Extraction v2 as the default (not changed here).** What stands in the way, from docs/plans/EXTRACTION-V2-EVAL-PLAN.md and this work: (a) the v1-versus-v2 comparison on real scans and phone photos has not been run (its rule: v2 no worse than v1 on scans); (b) the cassette client has no `structureV2` (PRE-DEPLOY 29), so v2 cannot be replayed in the golden suites; (c) the leg-aware vessel checks, the transshipment fields and the per-container figures exist only in v2, so a company on v1 gets none of them; (d) v2 costs more model tokens per document, and no spend per document has been measured on real files; (e) re-reading old shipments with v2 needs an Owner's action and a note of the model calls it makes; (f) `MARSA_RECORD`, `MARSA_PRICE_IN` and `MARSA_PRICE_OUT` are not in `.env.example`.

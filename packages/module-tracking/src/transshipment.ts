@@ -36,6 +36,8 @@ export interface EventResolution {
   notifiable: boolean;
   /** A hub discharge at a port the plan does not name: nothing is rewritten; a person decides. */
   hubChanged: { planned: string | null; actual: string; legSequence: number } | null;
+  /** A place was named, it is not the final port, and it matches no leg: recorded as written (kind unrecognised_discharge), never an arrival. */
+  unrecognised?: boolean;
 }
 
 /**
@@ -46,8 +48,25 @@ export async function resolveEvent(tx: Tx, shipmentId: string, i: { kind: Milest
   const base: EventResolution = { kind: i.kind, legId: null, legSequence: null, locationCode: null, hub: isHubKind(i.kind), notifiable: FINAL_NOTIFY.includes(i.kind) || ['customs_released', 'delivered'].includes(i.kind), hubChanged: null };
   const legs = (await tx.query<LegRow>(`SELECT id, sequence, mode, load_port, discharge_port, load_locode, discharge_locode FROM shipment_leg WHERE shipment_id = $1 ORDER BY sequence`, [shipmentId])).rows;
   const location = i.location?.trim() || null;
-  const code = location ? portCodeOf(await loadPortResolver(tx), location, legs.some((l) => l.mode === 'air') ? 'air' : 'sea') : null;
-  if (!legs.length) return { ...base, locationCode: code, notifiable: base.notifiable && !isHubKind(i.kind) };
+  const resolver = location ? await loadPortResolver(tx) : null;
+  const code = location ? portCodeOf(resolver, location, legs.some((l) => l.mode === 'air') ? 'air' : 'sea') : null;
+  /**
+   * A discharge or arrival with a place NAMED must be shown to be at the final port to count as an arrival. The final port is the last leg's, else the job's destination. A place we do not
+   * recognise, or one that is not the final port and matches no leg, is never an arrival (it could be a hub): it is recorded as written and a person decides. Only an event with no place at all
+   * keeps the behaviour from before legs existed.
+   */
+  const finalCode = async (): Promise<string | null> => {
+    const fromLeg = legs.at(-1)?.discharge_locode ?? null;
+    if (fromLeg) return fromLeg;
+    const dest = (await tx.query(`SELECT destination_port FROM job WHERE shipment_id = $1 ORDER BY created_at LIMIT 1`, [shipmentId])).rows[0]?.destination_port as string | undefined;
+    return dest ? portCodeOf(resolver, dest, 'sea') : null;
+  };
+  const unrecognised: EventResolution = { ...base, kind: 'unrecognised_discharge', locationCode: code, hub: false, notifiable: false, unrecognised: true };
+  const namedDischarge = !!location && (i.kind === 'arrived' || i.kind === 'discharged');
+  if (!legs.length) {
+    if (namedDischarge && !(code && code === (await finalCode()))) return unrecognised;
+    return { ...base, locationCode: code, notifiable: base.notifiable && !isHubKind(i.kind) };
+  }
   const first = legs[0]!, last = legs.at(-1)!;
   const taken = async (kind: string, legId: string) => !!(await tx.query(`SELECT 1 FROM shipment_milestone WHERE shipment_id = $1 AND kind = $2 AND leg_id = $3 AND COALESCE(container_no, '') = COALESCE($4, '')`, [shipmentId, kind, legId, i.containerNo ?? null])).rows[0];
 
@@ -79,6 +98,7 @@ export async function resolveEvent(tx: Tx, shipmentId: string, i: { kind: Milest
       return { kind: i.kind, legId: planned.id, legSequence: planned.sequence, locationCode: code, hub: true, notifiable: false, hubChanged: { planned: planned.discharge_locode, actual: code, legSequence: planned.sequence } };
     }
   }
+  if (namedDischarge && !(code && code === (await finalCode()))) return unrecognised;
   return { ...base, locationCode: code, notifiable: base.notifiable && !isHubKind(i.kind) };
 }
 
@@ -210,6 +230,12 @@ async function task(tx: Tx, shipmentId: string, title: string, detail: string, n
     made = true;
   }
   return made;
+}
+
+/** A place the system does not recognise as the final port or as a leg's port: a person confirms whether it is a hub or the final port. */
+export async function unrecognisedPortTask(tx: Tx, shipmentId: string, reference: string, place: string, now: Date): Promise<void> {
+  await task(tx, shipmentId, `${reference}: Unrecognised port – confirm whether hub or final`,
+    `The cargo was reported discharged at “${place}”. That is not the final port of discharge and it matches no leg, so MARSA did not count it as an arrival and told no one. Confirm with the carrier whether it is a transshipment port or the final port, then record the right event (a hub discharge, or the arrival) and correct the legs.`, now);
 }
 
 /** Tasks a hub-change or a rollover raises right away (the caller also drafts the customer message). */

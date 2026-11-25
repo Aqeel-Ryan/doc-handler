@@ -28,6 +28,18 @@ export function verifyChecksums(recorded: Map<string, string | null>, files: Map
   return { changed, adopt };
 }
 
+/** The names of the indexes a no-transaction migration builds with CREATE [UNIQUE] INDEX CONCURRENTLY. */
+export function concurrentIndexNames(sql: string): string[] {
+  return [...sql.matchAll(/CREATE\s+(?:UNIQUE\s+)?INDEX\s+CONCURRENTLY\s+(?:IF\s+NOT\s+EXISTS\s+)?"?([A-Za-z0-9_]+)"?/gi)].map((m) => m[1]!);
+}
+/** Drops an index only if it exists AND is invalid (never a good one). True when it dropped one. */
+async function dropIfInvalid(client: pg.Client, name: string): Promise<boolean> {
+  const r = await client.query(`SELECT 1 FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid WHERE c.relname = $1 AND NOT i.indisvalid`, [name]);
+  if (!r.rowCount) return false;
+  await client.query(`DROP INDEX IF EXISTS "${name.replace(/"/g, '')}"`);
+  return true;
+}
+
 export async function migrate(connectionString = process.env.DATABASE_OWNER_URL, dir = defaultDir): Promise<string[]> {
   if (!connectionString) throw new Error('DATABASE_OWNER_URL is not set');
   const client = new pg.Client({ connectionString });
@@ -53,12 +65,21 @@ export async function migrate(connectionString = process.env.DATABASE_OWNER_URL,
       // A file that starts with "-- no-transaction" runs its statements one at a time, outside a transaction (CREATE INDEX CONCURRENTLY needs that). The statements are
       // separated by a line "--;;". Write each so it can be run again (IF NOT EXISTS): a failure part-way leaves the migration unrecorded and it is retried.
       if (/^--\s*no-transaction\b/.test(text)) {
+        const built = concurrentIndexNames(text);
+        // A leftover INVALID index of the same name (an earlier failed build) would make "IF NOT EXISTS" skip the build and leave a useless index: clear it first.
+        for (const name of built) await dropIfInvalid(client, name);
         try {
           for (const stmt of text.split(/^--;;\s*$/m)) if (stmt.trim()) await client.query(stmt);
           await client.query('INSERT INTO schema_migration (name, checksum) VALUES ($1, $2)', [file, checksumOf(text)]);
           applied.push(file);
         } catch (err) {
-          throw new Error(`migration ${file} failed (it runs outside a transaction; fix the cause and run it again): ${(err as Error).message}`);
+          // A failed CONCURRENTLY build leaves an INVALID index behind: find it, drop it, and say so. Statements after the failure never ran, so an index the migration meant to drop AFTER
+          // the build is still there: nothing is left half-done.
+          const dropped: string[] = [];
+          for (const name of built) if (await dropIfInvalid(client, name)) dropped.push(name);
+          throw new Error(`migration ${file} failed (it runs outside a transaction): ${(err as Error).message}. `
+            + (dropped.length ? `The failed build left the INVALID index ${dropped.join(', ')}; it was dropped. ` : '')
+            + 'The migration is not recorded and no later statement ran, so any index it was going to drop is still in place. Fix the cause and run it again.');
         }
         continue;
       }

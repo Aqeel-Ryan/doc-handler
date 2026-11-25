@@ -17,6 +17,7 @@
     "worktree:init": "node tools/dev/worktree-init.mjs",
     "db:migrate": "tsx packages/db/src/migrate.ts",
     "db:seed": "tsx tools/scripts/seed.ts",
+    "unlocode:import": "tsx tools/scripts/import-unlocode.ts",
     "db:seed:demo": "tsx tools/scripts/seed-demo.ts",
     "db:reset": "tsx tools/scripts/db-reset.ts",
     "operator:create": "tsx tools/scripts/operator-create.ts",

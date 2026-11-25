@@ -529,8 +529,9 @@ export async function draftTransshipmentNotice(tx: Tx, shipmentId: string, spec:
   const made = (await tx.query(
     `INSERT INTO job_message (tenant_id, job_id, kind, to_addrs, subject, body, created_by, channel, language, spec) VALUES (app_current_tenant(), $1, 'status_update', $2, $3, $4, $5, 'email', $6, $7) ON CONFLICT DO NOTHING RETURNING id`,
     [job.id, [job.customer_email], base.subject, base.body, AUTOMATION.label, lang, JSON.stringify(spec)])).rowCount ?? 0;
-  const label = spec.what === 'hub' ? 'Discharged at a transshipment port' : 'The connection changed';
-  if (made) await addEvent(tx, job.id, { department: null, kind: 'tracking.notice_drafted', actor: AUTOMATION.label, summary: `${label}: a status update to the customer is drafted for you to review and send.` });
+  // one literal per sentence: each is a message template with an Arabic entry, so the timeline shows it in the reader's language
+  if (made && spec.what === 'hub') await addEvent(tx, job.id, { department: null, kind: 'tracking.notice_drafted', actor: AUTOMATION.label, summary: `The cargo was discharged at a transshipment port: a status update to the customer is drafted for you to review and send.` });
+  if (made && spec.what !== 'hub') await addEvent(tx, job.id, { department: null, kind: 'tracking.notice_drafted', actor: AUTOMATION.label, summary: `The connection changed: a status update to the customer is drafted for you to review and send.` });
   return made > 0;
 }
 

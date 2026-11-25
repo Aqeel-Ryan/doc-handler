@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { withTenant, type Db } from '@marsa/db';
+import { codify } from '@marsa/kernel';
 import * as tracking from '@marsa/module-tracking';
 import { collectTargets, listLegs, listMilestones, parseStatusMail, recordMilestone, saveLeg, setTrackingSettings } from '@marsa/module-tracking';
 import { Client, newTenant, newUser, setupDb, startApi, testDeps } from './helpers.ts';
@@ -120,6 +121,10 @@ describe('2. one container rolled at Jebel Ali onto a feeder 5 days later', () =
     expect(dr).toHaveLength(1);
     expect(dr[0]!.body).toMatch(/delay|later/i);
     expect(dr[0]!.body).toContain(C2);
+    // the timeline line that says the draft was made is a message template with an Arabic entry (the web shows it in Arabic on an Arabic screen)
+    const ev = await sql(async (t) => (await t.query(`SELECT summary FROM job_event WHERE job_id = (SELECT id FROM job WHERE shipment_id = $1) AND kind = 'tracking.notice_drafted'`, [s])).rows as Array<{ summary: string }>);
+    expect(ev).toHaveLength(1);
+    expect(codify(ev[0]!.summary)).toMatchObject({ code: 'The connection changed: a status update to the customer is drafted for you to review and send.' });
   });
 });
 
@@ -235,5 +240,40 @@ describe('the old behaviour is kept for events with no known leg', () => {
     expect(await rec(s, { kind: 'arrived', occurredAt: d('2026-11-14T08:00:00Z') })).toMatchObject({ status: 'recorded' });
     expect(await rec(s, { kind: 'arrived', occurredAt: d('2026-11-14T09:00:00Z') })).toMatchObject({ status: 'duplicate' });
     expect(await rec(s, { kind: 'arrived', occurredAt: d('2026-11-12T09:00:00Z') })).toMatchObject({ status: 'conflict' });
+  });
+});
+
+describe('a place that is named but is not the final port is never an arrival', () => {
+  it('"Port Klang" (not in the seed table, not on any leg): recorded as an unrecognised discharge with the place as written, a task, and no arrival, alert or draft', async () => {
+    const s = await shipment(SHA_JEA_HAMAD);
+    const r = await rec(s, { kind: 'discharged', occurredAt: d('2026-11-10T07:00:00Z'), containerNo: C1, location: 'Port Klang' });
+    expect(r).toMatchObject({ status: 'recorded', kind: 'unrecognised_discharge', unrecognised: true, notifiable: false, legSequence: null });
+    const [m] = await listMilestones(db, T, s);
+    expect(m).toMatchObject({ kind: 'unrecognised_discharge', location: 'Port Klang', locationCode: null });
+    expect((await listMilestones(db, T, s)).some((x) => ['arrived', 'discharged'].includes(x.kind))).toBe(false);
+    expect(await drafts(s)).toHaveLength(0);
+    expect(await milestoneAlerts(s)).toHaveLength(0);
+    expect(await tasks('Unrecognised port', s)).toHaveLength(1);
+    expect((await T_('voyageState')(db, T, s, NOW)).arrived).toBe(false);
+  });
+  it('through the real route the customer draft is false; the AIS watcher still has the vessel (nothing arrived)', async () => {
+    const s = await shipment(SHA_JEA_HAMAD);
+    const r = await ops.post(`/shipments/${s}/milestones`, { kind: 'arrived', occurred_at: '2026-11-10T07:00:00Z', location: 'Port Klang' });
+    expect(r.body).toMatchObject({ status: 'recorded', kind: 'unrecognised_discharge', customer_draft: false });
+    expect(await drafts(s)).toHaveLength(0);
+    expect(await milestoneAlerts(s)).toHaveLength(0);
+  });
+  it('a known port that is neither the final port nor on any leg is the same: Dubai is not Hamad', async () => {
+    const s = await shipment(SHA_JEA_HAMAD);
+    expect(await rec(s, { kind: 'arrived', occurredAt: d('2026-11-10T07:00:00Z'), location: 'Dubai' })).toMatchObject({ kind: 'unrecognised_discharge', notifiable: false });
+  });
+  it('with no legs saved, the job\'s destination is the final port: Hamad is the arrival, Port Klang is not', async () => {
+    const s = await shipment([]);
+    expect(await rec(s, { kind: 'discharged', occurredAt: d('2026-11-10T07:00:00Z'), location: 'Port Klang' })).toMatchObject({ kind: 'unrecognised_discharge' });
+    expect(await rec(s, { kind: 'discharged', occurredAt: d('2026-11-11T07:00:00Z'), location: 'Hamad Port' })).toMatchObject({ kind: 'discharged', notifiable: true });
+  });
+  it('an event with NO place at all keeps today\'s behaviour: it is the arrival of the shipment', async () => {
+    const s = await shipment(SHA_JEA_HAMAD);
+    expect(await rec(s, { kind: 'discharged', occurredAt: d('2026-11-10T07:00:00Z') })).toMatchObject({ kind: 'discharged', notifiable: true });
   });
 });

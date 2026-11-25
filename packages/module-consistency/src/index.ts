@@ -33,3 +33,4 @@ export { correctionMessage, problemSentence, knownTo, fieldNoun, withUnit, agree
 export { findingFacts, shipmentRefs, type FindingFacts } from './findings/correction-data.ts';
 export { triageHolds, acceptAgreeingHolds, type HeldTriage, type HeldValue } from './review/holds.ts';
 export * as realScans from './eval/real-scans.ts';
+export { palletLimits, setPalletLimits, DEFAULT_PALLET_LIMITS } from './reconcile/plausibility.ts';
