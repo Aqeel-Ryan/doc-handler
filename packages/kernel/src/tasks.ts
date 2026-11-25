@@ -50,10 +50,12 @@ export function sortTasks(tasks: TaskItem[], now: Date): TaskItem[] {
   const key = (x: TaskItem) => (x.deadline ? new Date(x.deadline).getTime() : Number.POSITIVE_INFINITY);
   return [...tasks].sort((a, b) =>
     Number(b.actionable ?? true) - Number(a.actionable ?? true)   // what was explicitly marked not-to-act-on (a told event, a read alert) goes after the rest
+    || Number(b.source === 'alert') - Number(a.source === 'alert')   // something that just happened (a hold, a handed mail) before the routine items
     || TAB_ORDER[a.tab] - TAB_ORDER[b.tab]
     || Number(key(b) <= t) - Number(key(a) <= t)
     || key(a) - key(b)
-    || new Date(a.since).getTime() - new Date(b.since).getTime()
+    || (a.source === 'alert' && b.source === 'alert' ? new Date(b.since).getTime() - new Date(a.since).getTime()   // alerts: the newest first
+      : new Date(a.since).getTime() - new Date(b.since).getTime())
     || a.id.localeCompare(b.id));
 }
 
