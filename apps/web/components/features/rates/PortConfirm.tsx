@@ -21,7 +21,7 @@ export function PortConfirm({ ports, t, onDone }: { ports: UncertainPort[]; t: R
             <option value="">{t.pt_choose}</option>
             {p.suggestions.map((s) => <option key={s.code} value={s.code}>{s.name} ({s.code})</option>)}
           </select>
-          <input className="input" name={`code-${p.raw}`} placeholder={tr('UN/LOCODE')} maxLength={5} style={{ inlineSize: 110 }} value={pick[p.raw] ?? ''} onChange={(e) => setPick({ ...pick, [p.raw]: e.target.value.toUpperCase() })} />
+          <input className="input" name={`code-${p.raw}`} placeholder={tr('Port code (5 letters)')} maxLength={5} style={{ inlineSize: 110 }} value={pick[p.raw] ?? ''} onChange={(e) => setPick({ ...pick, [p.raw]: e.target.value.toUpperCase() })} />
           <button className="button" data-testid="confirm-port" disabled={!pick[p.raw]} onClick={async () => {
             setErr(null);
             const r = await apiFetch('/ports/aliases', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ alias: p.raw, code: pick[p.raw] }) });

@@ -19,7 +19,8 @@ const STATE: Record<string, [Tone, string]> = {
  * The shipment file of a job. Operations owns it (document validation and follow-up); Customs works on the same file; Sales sees only
  * whether the customer relationship is at risk. Reading and checking the documents is the existing engine: this shows its result.
  */
-export function FilePanel({ jobId, f }: { jobId: string; f: FileViewData }) {
+/** `embedded`: shown as the Documents step of the job, which opens the shipment file right below it, so the button to the file and the list of required documents (the file lists them) are left out. */
+export function FilePanel({ jobId, f, embedded = false }: { jobId: string; f: FileViewData; embedded?: boolean }) {
   const tr = useTr();
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
@@ -61,28 +62,28 @@ export function FilePanel({ jobId, f }: { jobId: string; f: FileViewData }) {
       {err && <p className="form-error" role="alert" style={{ margin: 0 }}>{err}</p>}
       <Card className="card-pad">
         <div className="actions" style={{ justifyContent: 'space-between', marginBlockEnd: 8 }}>
-          <h2 className="card-title" style={{ margin: 0 }}><T>Documents</T></h2>
+          {!embedded ? <h2 className="card-title" style={{ margin: 0 }}><T>Documents</T></h2> : <span />}
           <span className="actions">
-            {f.shipment_id && <Link className="button" href={`/shipments/${f.shipment_id}`}><T>Open the shipment file</T></Link>}
-            {f.can_work && <button className="button" disabled={!!busy} onClick={() => call('check', `/jobs/${jobId}/file/check`)}>{busy === 'check' ? tr('Checking…') : tr('Check now')}</button>}
+            {f.shipment_id && !embedded && <Link className="button" href={`/shipments/${f.shipment_id}`}><T>Open the shipment file</T></Link>}
+            {f.can_work && <button className="button" disabled={!!busy} onClick={() => call('check', `/jobs/${jobId}/file/check`)}>{busy === 'check' ? tr('Checking…') : embedded ? tr('Check again') : tr('Check now')}</button>}
           </span>
         </div>
         {!s ? <p className="secondary" style={{ margin: 0 }}><T>The shipment file is not open yet.</T></p> : (
           <>
-            <p className="secondary" style={{ marginBlockStart: 0 }}>
+            {!embedded && <p className="secondary" style={{ marginBlockStart: 0 }}>
               {s.requiredKnown ? tr('{received} of {total} required documents received.', { received: s.received, total: s.total }) : tr('No document requirements are set for this lane, so nothing is called missing.')}
               {s.toReview ? tr(' {toReview} to review.', { toReview: s.toReview }) : ''}{' '}<T>MARSA reads each document, checks it against the others and raises problems; it checks again every minute and moves the job on when everything is in order.</T>
-            </p>
-            <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 6 }}>
+            </p>}
+            {!embedded && <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 6 }}>
               {s.documents.map((d) => { const [tone, label] = STATE[d.state] ?? ['neutral' as Tone, d.state]; return <li key={d.label} className="actions" style={{ justifyContent: 'space-between' }}><span>{d.label}</span><StatusPill tone={tone}>{label}</StatusPill></li>; })}
-            </ul>
+            </ul>}
             {f.mismatches.length > 0 && (
               <div className="notice" role="note" style={{ margin: '12px 0 0' }}>
                 <b><T>The documents do not match this job.</T></b> <T>Check that they are the right ones before the file is called in order:</T>
                 <ul style={{ margin: '6px 0 0', paddingInlineStart: 20 }}>{f.mismatches.map((m) => <li key={m.field}><b><TD>{m.label}</TD></b>: <T>the documents say</T> {m.documents}<T>, the job says</T> {m.job}</li>)}</ul>
               </div>
             )}
-            {s.problems.length > 0 && (
+            {!embedded && s.problems.length > 0 && (
               <>
                 <h3 style={{ margin: '16px 0 6px', fontSize: 16 }}><T>Problems the check found (</T>{s.problems.length})</h3>
                 <ul style={{ margin: 0, paddingInlineStart: 20 }}>{s.problems.map((p) => <li key={p.id}>{p.title} <span className="small muted">({p.severity})</span></li>)}</ul>

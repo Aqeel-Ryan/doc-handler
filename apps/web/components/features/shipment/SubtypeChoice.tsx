@@ -1,4 +1,5 @@
 'use client';
+import { certaintyWord } from '@/lib/words';
 import { apiFetch } from '@/lib/client';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -47,7 +48,7 @@ export function SubtypeChoice({ documentId, task }: { documentId: string; task: 
         <dt><T>Draft cues</T></dt><dd>{bl?.draftCues?.length ? bl.draftCues.join(' · ') : tr('none found')}</dd>
         <dt><T>Final cues</T></dt><dd>{bl?.finalCues?.length ? bl.finalCues.join(' · ') : tr('none found')}</dd>
         {r.candidates?.length ? (
-          <><dt><T>Model</T></dt><dd>{r.candidates.map((c) => `${DOC_LABEL[c.docType] ?? c.docType} ${c.confidence.toFixed(2)}`).join(' · ')}
+          <><dt><T>Best guesses</T></dt><dd>{r.candidates.map((c) => `${DOC_LABEL[c.docType] ?? c.docType} (${certaintyWord(c.confidence)})`).join(' · ')}
             {r.modelCues?.length ? <span className="muted"> <T>— read:</T> {r.modelCues.map((c) => `“${c}”`).join(', ')}</span> : null}</dd></>
         ) : null}
       </dl>

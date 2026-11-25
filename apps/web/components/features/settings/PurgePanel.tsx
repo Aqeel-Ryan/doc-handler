@@ -54,7 +54,7 @@ export function PurgePanel({ p }: { p: PurgePreview }) {
         )}
       </div>
       <table>
-        <thead><tr><th><T>Due for purge (dry run)</T></th><th><T>Archived</T></th><th><T>Documents</T></th><th><T>Findings</T></th><th></th></tr></thead>
+        <thead><tr><th><T>Due for purge (dry run)</T></th><th><T>Archived</T></th><th><T>Documents</T></th><th><T>Problems</T></th><th></th></tr></thead>
         <tbody>
           {p.candidates.map((c) => (
             <tr key={c.id}>

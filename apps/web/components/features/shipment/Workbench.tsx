@@ -616,7 +616,7 @@ export function Workbench({ data, d, focusField, aside, review }: { data: Data; 
 }
 
 const STAGE_LABEL: Record<string, string> = {
-  cleanup_s: 'Image cleanup', ocr_s: 'OCR', classify_s: 'Classification', extract_s: 'Field extraction',
+  cleanup_s: 'Cleaning the image', ocr_s: 'Reading the text', classify_s: 'Sorting the document', extract_s: 'Reading the values',
   vision_s: 'Vision cross-check', validators_s: 'Validators',
 };
 /** Hover text: seconds per pipeline stage, stages that did not run left out. */

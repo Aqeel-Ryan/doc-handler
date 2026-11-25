@@ -21,7 +21,7 @@ export function FeatureSwitches({ v2, tracking, alertHours, dwellHours = 72 }: {
   return (
     <div className="form-stack">
       <div>
-        <div className="actions"><StatusPill tone={v2 ? 'ok' : 'neutral'}>{v2 ? tr('On') : tr('Off')}</StatusPill><b><T>Document extraction v2</T></b></div>
+        <div className="actions"><StatusPill tone={v2 ? 'ok' : 'neutral'}>{v2 ? tr('On') : tr('Off')}</StatusPill><b><T>Newer document reader</T></b></div>
         <p className="secondary" style={{ margin: '6px 0' }}><T>Reads only the values each kind of document can carry, and reads invoice lines, journey legs and containers with their figures. Switch it on only after the evaluation on real documents (docs/plans/EXTRACTION-V2-EVAL-PLAN.md). It changes how documents are read from now on; nothing is read again by itself.</T></p>
         <button className="button" onClick={() => post('/settings/extraction-v2', { enabled: !v2 })}>{v2 ? tr('Switch off') : tr('Switch on')}</button>
       </div>

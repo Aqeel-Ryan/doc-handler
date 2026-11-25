@@ -1160,3 +1160,31 @@ main:has(.wb-page) { padding-block: 16px; }
 }
 /* On a narrow screen the menu stacks above the page (hundreds of pixels); the review is a focused screen with its own Back link, so the menu steps aside and the header is the first thing seen. */
 @media (max-width: 900px) { .shell:has(.wb-page) .sidebar { display: none; } }
+
+/* ── one job, one workflow: the step bar and the step body ── */
+.job-head { margin-block-end: 4px; }
+.job-line { margin: 0 0 8px; font-size: 17px; }
+.job-line > span { color: var(--ink-secondary); }
+.refs { margin: 0 0 14px; font-size: 14px; }
+.refs > summary { cursor: pointer; color: var(--ink-secondary); display: inline-block; padding-block: 4px; }
+.refs ul { list-style: none; margin: 4px 0 0; padding: 0; display: flex; gap: 6px 22px; flex-wrap: wrap; }
+.jsteps { margin: 6px 0 18px; overflow-x: auto; }
+.jsteps ol { list-style: none; margin: 0; padding: 0; display: flex; gap: 0; min-inline-size: max-content; }
+.jsteps li { flex: 1 1 0; position: relative; }
+.jsteps li + li::before { content: ''; position: absolute; inset-block-start: 14px; inset-inline-end: 50%; inline-size: 100%; block-size: 2px; background: var(--hairline); z-index: 0; }
+.jsteps li[data-state='done'] + li::before, .jsteps li[data-state='current']::before { background: var(--accent); }
+.jsteps li:first-child::before { display: none; }
+.jsteps a { position: relative; z-index: 1; display: grid; justify-items: center; gap: 6px; padding: 4px 10px; text-decoration: none; color: var(--ink-secondary); font-size: 14px; min-inline-size: 84px; }
+.jstep-dot { inline-size: 28px; block-size: 28px; border-radius: 50%; border: 2px solid var(--hairline); background: var(--surface); display: grid; place-items: center; color: #fff; }
+.jsteps li[data-state='done'] .jstep-dot { background: var(--accent); border-color: var(--accent); }
+.jsteps li[data-state='current'] .jstep-dot { border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 20%, transparent); }
+.jsteps li[data-state='current'] a, .jsteps li[aria-current='step'] a { color: var(--ink); font-weight: 700; }
+.jsteps li[aria-current='step'] .jstep-dot { border-color: var(--ink); }
+.jsteps a:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 8px; }
+.jstep-body { display: grid; gap: 16px; }
+.jstep-body .sview { margin: 0; }
+
+.stab-more { position: relative; }
+.stab-more > summary { list-style: none; cursor: pointer; }
+.stab-more > summary::-webkit-details-marker { display: none; }
+.stab-more-list { position: absolute; inset-inline-start: 0; inset-block-start: 100%; z-index: 20; display: grid; background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--r-card); padding: 6px; min-inline-size: 180px; box-shadow: 0 8px 24px rgb(0 0 0 / .12); }

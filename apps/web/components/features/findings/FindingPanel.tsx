@@ -1,4 +1,5 @@
 'use client';
+import { certaintyWord } from '@/lib/words';
 import { DOC_LABEL, ROLE_LABEL, fmtInZone, qar } from '@/lib/format';
 import type { Dict } from '@/lib/i18n';
 import type { ShipmentFinding } from '@/lib/types';
@@ -52,8 +53,7 @@ export function FindingPanel({ f, d, canResolve = true, canComment = true }: { f
         <details className="disclosure">
           <summary><T>Details</T></summary>
           <dl className="meta" style={{ borderBlockStart: 0 }}>
-            <dt><T>Rule</T></dt><dd className="mono">{f.rule_id}</dd>
-            {confidence != null && <><dt>{d.confidence}</dt><dd className="mono">{confidence.toFixed(2)}</dd></>}
+            {confidence != null && <><dt>{d.confidence}</dt><dd>{certaintyWord(confidence)}</dd></>}
           </dl>
         </details>
         <FindingActions f={f} d={d} activity={f.activity} canDecide={canResolve} canComment={canComment} />

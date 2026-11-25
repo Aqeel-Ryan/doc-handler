@@ -139,7 +139,14 @@ export async function listJobs(tx: Tx, actor: Actor, scope: QueueScope = 'queue'
   if (filter.status) { params.push(filter.status); where += ` AND j.status = $${params.length}`; }
   if (filter.q?.trim()) {
     params.push(`%${filter.q.trim().toLowerCase().replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
-    where += ` AND (lower(j.reference) LIKE $${params.length} OR lower(coalesce(j.customer_name, '')) LIKE $${params.length} OR lower(coalesce(j.commodity, '')) LIKE $${params.length})`;
+    const p = '$' + params.length;
+    // one box: the job number, the customer, the cargo, and the other references of the same cargo (the shipment file's, its booking and B/L numbers, a booking request's, a container number)
+    where += ` AND (lower(j.reference) LIKE ${p} OR lower(coalesce(j.customer_name, '')) LIKE ${p} OR lower(coalesce(j.commodity, '')) LIKE ${p}
+      OR j.shipment_id IN (SELECT s.id FROM shipment s WHERE lower(s.reference) LIKE ${p} OR lower(coalesce(s.bl_no, '')) LIKE ${p} OR lower(coalesce(s.booking_no, '')) LIKE ${p})
+      OR j.id IN (SELECT b.job_id FROM booking b WHERE b.job_id IS NOT NULL AND lower(b.reference) LIKE ${p})
+      OR j.shipment_id IN (SELECT b.shipment_id FROM booking b WHERE b.shipment_id IS NOT NULL AND lower(b.reference) LIKE ${p})
+      OR j.shipment_id IN (SELECT lc.shipment_id FROM leg_container lc WHERE lower(lc.container_no) LIKE ${p})
+      OR j.shipment_id IN (SELECT m.shipment_id FROM shipment_milestone m WHERE lower(coalesce(m.container_no, '')) LIKE ${p}))`;
   }
   const rows = (await tx.query(`SELECT j.* FROM job j WHERE ${where} ORDER BY j.updated_at DESC LIMIT 300`, params)).rows.map(jobRow) as JobRow[];
   return rows.map((r) => decorate(actor, r));

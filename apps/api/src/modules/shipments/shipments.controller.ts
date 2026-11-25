@@ -6,6 +6,8 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
 import { withoutViewer, withTenant } from '@marsa/db';
 import { actorNames, audit } from '@marsa/kernel';
+import { jobOfShipment } from '@marsa/module-workflow';
+import { workflowActor } from '../../common/workflow-actor.ts';
 import {
   addExpectedDocument, createShipment, extractionV2Enabled, ingestUpload, queries, reconcileShipment, reextractPreview, reextractShipment, removeExpectedDocument,
   retryExtraction, saveShipmentContact, setShipmentArchived, shipmentContacts, updateShipment, type Deps,
@@ -39,6 +41,14 @@ export class ShipmentsController {
     // Generic on purpose: says the reference is taken, nothing about a shipment the person may not see.
     if (!s) throw new ConflictException('That reference is already in use. Choose another one.');
     return s;
+  }
+
+  /** The job this file belongs to, if the person may see that job (the screens open the file inside its job). Null for a plain upload, or a job in another department. */
+  @Need('shipment.view')
+  @Get('shipments/:id/job')
+  async jobOf(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    if (!req.session) return null;
+    return withTenant(this.deps.db, req.tenantId, (tx) => jobOfShipment(tx, workflowActor(req), id));
   }
 
   @Need('shipment.view')

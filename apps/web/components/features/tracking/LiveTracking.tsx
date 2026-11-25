@@ -52,7 +52,7 @@ export function LiveTracking() {
     e.preventDefault();
     const ids = [...new Set(input.split(/[\s,]+/).filter(Boolean))];
     const bad = ids.filter((s) => !/^\d{9}$/.test(s));
-    if (!ids.length || bad.length) return setStatus(bad.length ? `Not an MMSI (9 digits): ${bad.join(', ')}` : 'Type at least one MMSI.');
+    if (!ids.length || bad.length) return setStatus(bad.length ? `Not a vessel number (9 digits): ${bad.join(', ')}` : 'Type at least one vessel number.');
     setVessels({}); setRaw([]); setWatching(ids);
   }
 
@@ -62,7 +62,7 @@ export function LiveTracking() {
       <Card className="card-pad">
         <form onSubmit={start} style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'end' }}>
           <label className="field" style={{ flex: '1 1 260px' }}>
-            <span><T>Vessel MMSI</T></span>
+            <span><T>Vessel number</T></span>
             <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="e.g. 636091234, 477123400" inputMode="numeric" />
             <span className="hint-text"><T>9 digits each; separate several with commas. Live data from aisstream.io.</T></span>
           </label>
@@ -76,7 +76,7 @@ export function LiveTracking() {
 
       {list.map((v) => (
         <Card key={v.mmsi} className="card-pad">
-          <h2 className="card-title">{v.name || tr('Unknown name')} <span className="hint-text"><T>MMSI</T> {v.mmsi}</span></h2>
+          <h2 className="card-title">{v.name || tr('Unknown name')} <span className="hint-text"><T>Vessel number</T> {v.mmsi}</span></h2>
           <dl style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: '8px 16px', marginBlockEnd: 0 }}>
             <Fact k="Position" v={v.lat !== undefined ? `${v.lat.toFixed(4)}, ${v.lon!.toFixed(4)}` : undefined} />
             <Fact k="Speed" v={v.position?.Sog !== undefined ? `${v.position.Sog} kn` : undefined} />
@@ -132,7 +132,7 @@ function VesselMap({ vessels }: { vessels: Vessel[] }) {
     const seen = vessels.filter((v) => v.lat !== undefined);
     for (const v of seen) {
       const at: [number, number] = [v.lat!, v.lon!];
-      const label = `${v.name || 'MMSI ' + v.mmsi}${v.position?.Sog !== undefined ? ` · ${v.position.Sog} kn` : ''}`;
+      const label = `${v.name || 'Vessel ' + v.mmsi}${v.position?.Sog !== undefined ? ` · ${v.position.Sog} kn` : ''}`;
       const m = markers.current.get(v.mmsi);
       if (m) m.setLatLng(at).setTooltipContent(label);
       else markers.current.set(v.mmsi, L.circleMarker(at, { radius: 8, color: '#0b5cad', fillOpacity: 0.8 }).bindTooltip(label, { permanent: true, direction: 'right' }).addTo(map.current));

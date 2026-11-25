@@ -19,7 +19,7 @@ export function FindingCard({ f, d, showShipment = false }: { f: Finding; d: Dic
       <div className="head">
         <span className={`pill ${isOpen ? f.severity : 'ok'}`}>{isOpen ? f.severity : f.state.replace('_', ' ')}</span>
         <b>{text.title}</b>
-        <span className="muted small mono">{f.rule_id}</span>
+        
         {f.mode === 'retrospective' && <span className="pill"><T>retrospective — never messaged</T></span>}
       </div>
       <div className="bodyf">
@@ -30,7 +30,7 @@ export function FindingCard({ f, d, showShipment = false }: { f: Finding; d: Dic
             {f.evidence.map((e) => (
               <div key={e.fieldId} className={`ev ${e.role}`}>
                 <span className="who">{DOC_LABEL[e.docType] ?? e.docType}</span>
-                <button className="val" onClick={() => open(e.fieldId)} title={tr('{provenance}: page {v1}, {confidence} {confidence2}', { provenance: d.provenance, v1: e.page ?? '?', confidence: d.confidence, confidence2: e.confidence })}>
+                <button className="val" onClick={() => open(e.fieldId)} title={tr('{provenance}: page {v1}', { provenance: d.provenance, v1: e.page ?? '?' })}>
                   {e.raw}
                 </button>
                 {e.role === 'subject' && <span className="dot flag" aria-label={tr('disagrees')} />}

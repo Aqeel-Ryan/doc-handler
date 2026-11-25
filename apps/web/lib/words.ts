@@ -1,3 +1,4 @@
+import { uiText } from '@/lib/tr';
 import { DOC_LABEL } from './format';
 import type { ReviewItemData } from './types';
 
@@ -80,3 +81,6 @@ export const formatHs = (code: string | null | undefined): string => {
 
 /** Old binary Word and Excel files (.doc, .xls): MARSA reads .docx, .xlsx, PDF, CSV and photos, not these. */
 export const legacyOfficeFiles = (names: string[] | null | undefined): string[] => (names ?? []).filter((n) => /\.(doc|xls|ppt)$/i.test(n.trim()));
+
+/** A certainty score as a word a person understands (never the number): the same cut-offs everywhere. */
+export const certaintyWord = (c: number): string => (c >= 0.9 ? uiText('High') : c >= 0.7 ? uiText('Medium') : uiText('Low'));

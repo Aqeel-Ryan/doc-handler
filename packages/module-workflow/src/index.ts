@@ -1,5 +1,6 @@
 export * from './stages.ts';
 export * from './jobs.ts';
+export * from './job-links.ts';
 export * from './sales/text.ts';
 export * from './sales/ports.ts';
 export * from './sales/enquiry.ts';

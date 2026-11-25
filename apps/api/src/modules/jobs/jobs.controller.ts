@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { DEPARTMENT_INFO, DEPARTMENTS, type Department } from '@marsa/access';
 import { withoutViewer, withTenant } from '@marsa/db';
 import { queries, type Deps } from '@marsa/module-consistency';
-import { addEvent, allocateEnquiry, departmentPeople, mayAllocate, salesManagers, cancelJob, createJob, gapsBeforeMoving, getJob, handOff, resumeJob, listJobs, queueCounts, setStage, STAGES, updateJobDetails, type JobInput } from '@marsa/module-workflow';
+import { addEvent, allocateEnquiry, departmentPeople, mayAllocate, salesManagers, cancelJob, createJob, gapsBeforeMoving, getJob, handOff, jobReferences, resumeJob, listJobs, queueCounts, setStage, STAGES, updateJobDetails, type JobInput } from '@marsa/module-workflow';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { workflowActor } from '../../common/workflow-actor.ts';
 import { messagesOnly, parse, workflowHttpError } from '../../common/http.ts';
@@ -53,6 +53,15 @@ export class JobsController {
   @Get('departments')
   departments() {
     return DEPARTMENTS.map((d) => ({ department: d, ...DEPARTMENT_INFO[d], stages: STAGES[d] }));
+  }
+
+  /** The other references of one job (file, booking, B/L, containers). 404 for a job the person may not see. */
+  @Need('job.view')
+  @Get('jobs/:id/references')
+  async references(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    const r = await withTenant(this.deps.db, req.tenantId, (tx) => jobReferences(tx, workflowActor(req), id));
+    if (!r) throw new NotFoundException();
+    return r;
   }
 
   @Need('job.view')

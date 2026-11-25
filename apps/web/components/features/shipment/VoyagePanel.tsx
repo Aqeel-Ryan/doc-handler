@@ -61,9 +61,9 @@ export function VoyagePanel({ shipmentId, voyage, canEdit }: { shipmentId: strin
               <b>{l.vessel ?? (l.mode === 'air' ? (l.voyage ?? tr('Flight not known')) : tr('Vessel not known'))}</b>{l.imo ? <span className="muted small"> <T>· IMO</T> {l.imo}</span> : null}{l.voyage && l.vessel ? <span className="muted"> · {l.voyage}</span> : null}
               <div>{l.loadPort ?? '?'} → {l.dischargePort ?? '?'}</div>
               {l.imo && l.imoSource === 'document' && <div className="small muted"><T>IMO from the documents</T></div>}
-              {l.mmsi && l.mmsiStatus === 'confirmed' && <div className="small muted" data-testid="mmsi-confirmed"><T>MMSI</T> {l.mmsi} <T>(confirmed): watched by AIS</T></div>}
+              {l.mmsi && l.mmsiStatus === 'confirmed' && <div className="small muted" data-testid="mmsi-confirmed"><T>Vessel number</T> {l.mmsi} <T>(confirmed): followed live</T></div>}
               {l.mmsiSuggested && (
-                <div className="small" data-testid="mmsi-suggestion"><T>AIS suggests MMSI</T> <b>{l.mmsiSuggested}</b> <T>for this vessel. It is not watched or compared until you confirm it.</T>{' '}
+                <div className="small" data-testid="mmsi-suggestion"><T>Live tracking suggests vessel number</T> <b>{l.mmsiSuggested}</b> <T>for this vessel. It is not watched or compared until you confirm it.</T>{' '}
                   {canEdit && <><button className="button" disabled={busy} onClick={() => decideMmsi(l.sequence, true)}><T>Confirm</T></button> <button className="button" disabled={busy} onClick={() => decideMmsi(l.sequence, false)}><T>Not this vessel</T></button></>}
                 </div>
               )}
