@@ -206,7 +206,7 @@ export async function loadTasks(deps: Deps, req: AuthedRequest) {
         const unread = !a.read_at;
         items.push({
           id: `alert:${a.id}`, source: 'alert', module: firstMod, tab: 'needs_you', segment: 'other', actionable: unread && ACTION.has(a.kind) && (a.kind !== 'shipment_deleted' || restore),
-          reference: a.reference ?? (a.data as { reference?: string })?.reference ?? 'Alert', client: null, title: ALERT_TITLE[a.kind] ?? 'Alert', explanation: '', route: null,
+          reference: a.reference ?? (a.data as { reference?: string })?.reference ?? '—', client: null, title: ALERT_TITLE[a.kind] ?? 'Alert', explanation: '', route: null,
           owner: { user_id: me.userId, name: active.get(me.userId) ?? 'You', explicit: true }, since: new Date(a.created_at).toISOString(), deadline: null,
           href: a.kind === 'mail_handed_over' ? '/inbox?scope=mine' : a.job_id ? `/jobs/${a.job_id}` : a.shipment_id ? `/shipments/${a.shipment_id}` : '/tasks',
           alert: { id: a.id, kind: a.kind, shipment_id: a.shipment_id, job_id: a.job_id, data: a.data, created_at: new Date(a.created_at).toISOString(), read_at: a.read_at ? new Date(a.read_at).toISOString() : null, can_restore: restore },

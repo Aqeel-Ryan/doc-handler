@@ -160,7 +160,7 @@ export function TasksBoard({ tasks, segments, activity, meId, canAssign, isManag
         {SEGMENTS.map((x) => {
           const c = segments[x.key];
           return (
-            <button key={x.key} type="button" role="tab" className="tk-fig" data-tone={x.key} data-testid={`segment-${x.key}`} aria-selected={seg === x.key} aria-pressed={seg === x.key} onClick={() => choose(x.key)}>
+            <button key={x.key} type="button" role="tab" className="tk-fig" data-tone={x.key} data-testid={`segment-${x.key}`} aria-selected={seg === x.key} onClick={() => choose(x.key)}>
               <Icon name={x.icon} size={20} /><b data-testid={`count-${x.key}`}>{c.actionable}</b>
               <span><i><TD>{x.label}</TD></i><small>{c.total > c.actionable ? tr('{n} in all', { n: c.total }) : <TD>{x.note}</TD>}</small></span>
             </button>

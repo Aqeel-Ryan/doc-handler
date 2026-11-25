@@ -44,12 +44,13 @@ export interface TaskItem {
 
 const TAB_ORDER: Record<TaskTab, number> = { needs_you: 0, waiting: 1, ready: 2 };
 
-/** Overdue first, then nearest deadline, then oldest. */
+/** What needs action first; then overdue, nearest deadline, oldest. */
 export function sortTasks(tasks: TaskItem[], now: Date): TaskItem[] {
   const t = now.getTime();
   const key = (x: TaskItem) => (x.deadline ? new Date(x.deadline).getTime() : Number.POSITIVE_INFINITY);
   return [...tasks].sort((a, b) =>
-    TAB_ORDER[a.tab] - TAB_ORDER[b.tab]
+    Number(b.actionable ?? true) - Number(a.actionable ?? true)   // what was explicitly marked not-to-act-on (a told event, a read alert) goes after the rest
+    || TAB_ORDER[a.tab] - TAB_ORDER[b.tab]
     || Number(key(b) <= t) - Number(key(a) <= t)
     || key(a) - key(b)
     || new Date(a.since).getTime() - new Date(b.since).getTime()

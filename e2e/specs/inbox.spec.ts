@@ -286,7 +286,7 @@ test('a milestone entered by hand: a hold is on the timeline; the same fact agai
   await expect(page.getByTestId('timeline').locator('li[data-kind=customs_held]')).toHaveCount(1); // still one
   await page.screenshot({ path: `e2e/.results/timeline-${l}.png`, fullPage: true });
   // the hold raised an alert, in the person's language
-  await page.goto('/alerts?filter=all');
+  await page.goto('/tasks?segment=other');
   const row = page.locator('li[data-kind=customs_hold]').first();
   await expect(row).toBeVisible();
   if (l === 'ar') await expect(row).toContainText(/[\u0600-\u06FF]/); else await expect(row).toContainText('Held by customs');
