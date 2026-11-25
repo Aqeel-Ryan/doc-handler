@@ -18,6 +18,8 @@ interface Ctx {
   setDraft: (s: string) => void; ask: (q?: string) => Promise<void>; openDock: () => void; minimise: () => void; loadHistory: () => void; newChat: () => void;
 }
 const AssistantContext = createContext<Ctx | null>(null);
+/** A chat is fresh again after this much quiet: the screen starts empty and the earlier conversation stays in the person's history on the server. */
+const FRESH_AFTER_MS = 30 * 60_000;
 export const useAssistant = (): Ctx => { const c = useContext(AssistantContext); if (!c) throw new Error('useAssistant outside AssistantProvider'); return c; };
 
 /**
@@ -34,7 +36,11 @@ export function AssistantProvider({ children, name = '' }: { children: React.Rea
   const loadHistory = useCallback(() => {
     if (loaded.current) return;
     loaded.current = true;
-    apiFetch('/alex/history').then((r) => (r.ok ? r.json() : [])).then((rows: Array<{ question: string; tool: string; answer: string; citations: Cite[]; created_at?: string }>) => {
+    apiFetch('/alex/history').then((r) => (r.ok ? r.json() : [])).then((all: Array<{ question: string; tool: string; answer: string; citations: Cite[]; created_at?: string }>) => {
+      // Only the current session: the newest messages with no gap of more than 30 minutes between them, and only if the newest is itself recent. Newest first, as the server sends them.
+      const rows: typeof all = [];
+      let prev = Date.now();
+      for (const x of all) { const t = x.created_at ? new Date(x.created_at).getTime() : prev; if (prev - t > FRESH_AFTER_MS) break; rows.push(x); prev = t; }
       // what was already asked in this session wins over what was stored (it is newer): history only fills the gap before it
       setTurns((now) => (now.length ? now : rows.map((x) => ({ q: x.question, a: { tool: x.tool, answer: x.answer, citations: x.citations ?? [], created: null }, at: x.created_at ?? new Date().toISOString() }))));
     }).catch(() => undefined);
@@ -43,16 +49,18 @@ export function AssistantProvider({ children, name = '' }: { children: React.Rea
     const q = (question ?? draft).trim();
     if (q.length < 2) return;
     setBusy(true); setError(null);
+    // After a long quiet the conversation starts fresh.
+    if (turns[0] && Date.now() - new Date(turns[0].at).getTime() > FRESH_AFTER_MS) setTurns([]);
     const r = await apiFetch('/alex/ask', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ question: q }) });
     setBusy(false);
     if (!r.ok) { setError(await errorText(r)); return; }
     const a = (await r.json()) as Answer;
     setTurns((t) => [{ q, a, at: new Date().toISOString() }, ...t]);
     setDraft('');
-  }, [draft]);
+  }, [draft, turns]);
   // A new chat starts empty on screen; what was asked before stays in the person's history on the server.
   const newChat = useCallback(() => { loaded.current = true; setTurns([]); setError(null); setDraft(''); }, []);
-  const value: Ctx = { turns, busy, error, open, draft, name, newChat, setDraft, ask, openDock: () => { loadHistory(); setOpen(true); }, minimise: () => setOpen(false), loadHistory };
+  const value: Ctx = { turns, busy, error, open, draft, name, newChat, setDraft, ask, openDock: () => { loadHistory(); if (turns[0] && Date.now() - new Date(turns[0].at).getTime() > FRESH_AFTER_MS) setTurns([]); setOpen(true); }, minimise: () => setOpen(false), loadHistory };
   return <AssistantContext.Provider value={value}>{children}</AssistantContext.Provider>;
 }
 
