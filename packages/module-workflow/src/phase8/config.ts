@@ -84,7 +84,7 @@ export function interpret(request: string): Interpreted {
     if (q.length < 2) return { unsupported: true, whyCode: 'unclear', why: 'Give the new subject and the new text in quotes: subject “…” and text “…”.' };
     return { plan: { kind: 'notification_template', key, lang: /\barabic|عرب/.test(l) ? 'ar' : 'en', subject: q[0]!.slice(0, 300), body: q[1]!.slice(0, 5000) } };
   }
-  return { unsupported: true, whyCode: 'other', why: 'something outside the five kinds of setting Alex can build (a column, a saved view, a scheduled report, an alert rule or a message template)' };
+  return { unsupported: true, whyCode: 'other', why: 'something outside the five kinds of setting the assistant can build (a column, a saved view, a scheduled report, an alert rule or a message template)' };
 }
 
 // ── the model reads the request (Haiku, the JSON reader), and what it says is checked against a STRICT schema for the five kinds ──
@@ -134,7 +134,7 @@ export async function modelInterpret(reader: JsonRead | null, request: string): 
   const x = p.data;
   switch (x.kind) {
     case 'unclear': return { unsupported: true, whyCode: 'unclear', why: x.why };
-    case 'unsupported': return { unsupported: true, whyCode: x.why_code, why: x.why ?? ({ integration: 'an integration with another system', calculation: 'a new calculation or pricing rule', new_screen: 'a new screen or workflow', permission: 'a change to who may do what', other: 'something outside the five kinds of setting Alex can build' } as Record<string, string>)[x.why_code]! };
+    case 'unsupported': return { unsupported: true, whyCode: x.why_code, why: x.why ?? ({ integration: 'an integration with another system', calculation: 'a new calculation or pricing rule', new_screen: 'a new screen or workflow', permission: 'a change to who may do what', other: 'something outside the five kinds of setting the assistant can build' } as Record<string, string>)[x.why_code]! };
     case 'custom_field': {
       const choices = x.choices ?? [];
       if (x.field_type === 'choice' ? choices.length < 2 : choices.length > 0) return 'invalid';

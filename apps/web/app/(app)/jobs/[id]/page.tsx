@@ -25,6 +25,7 @@ import { T, TD } from '@/components/T';
 import { uiText } from '@/lib/tr';
 import { currentStep, jobSteps, STEP_KEYS, type StepKey } from '@/lib/job-steps';
 import { ShipmentFileView } from '@/components/features/shipment/ShipmentFileView';
+import { Ship } from '@/components/assistant/Ship';
 import { TrackingStep } from '@/components/features/tracking/TrackingStep';
 
 /** How a job that is not open any more is named in the header. */
@@ -42,7 +43,7 @@ interface References { shipment: { id: string; reference: string } | null; booki
  * One job, one page. At the top: the job number, the customer and the route, and a bar of steps. The step being worked on is open with one action; finished steps are ticked, later ones are named.
  * The shipment file (documents, problems, timeline) is the Documents step and tracking is the Tracking step: nobody has to leave the job for them. Everything not needed every day is under "More details".
  */
-export default async function JobPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ step?: string; tab?: string }> }) {
+export default async function JobPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ step?: string; tab?: string; view?: string }> }) {
   const tr = await getTr();
   const { id } = await params;
   const sp = await searchParams;
@@ -81,6 +82,9 @@ export default async function JobPage({ params, searchParams }: { params: Promis
   const shown: StepKey = asked && steps.some((x) => x.key === asked) ? asked : now;
   const stateOf = steps.find((x) => x.key === shown)?.state ?? 'current';
   const canFile = !!job.shipment_id && worksShipmentFiles(me);
+  // The Documents step is split in two: Information (what to look up) and Actions (what is also in Tasks: problems to settle, documents to review, messages to send). Information is shown first.
+  const view: 'info' | 'actions' = sp.view === 'actions' ? 'actions' : 'info';
+  const actionCount = file && 'signals' in file && file.signals ? file.signals.problems.length + file.signals.toReview + file.messages.filter((m) => m.status === 'draft').length + (file.mismatches.length ? 1 : 0) : 0;
   // What the documents say that the job does not: a small marker beside the route, the same check as before (documents win; the job's typed value is shown in the Documents step).
   const differs = (f: string) => !!(file && 'mismatches' in file && file.mismatches.some((m) => m.field === f));
   const facts: Array<[string, string]> = ([
@@ -113,8 +117,17 @@ export default async function JobPage({ params, searchParams }: { params: Promis
       case 'documents':
         return (
           <div className="stack">
-            {file && <FilePanel jobId={job.id} f={file} embedded />}
-            {canFile && job.shipment_id && <ShipmentFileView id={job.shipment_id} tab={sp.tab} embedded={{ jobId: job.id }} />}
+            <nav className="jview" aria-label={tr('Show')} data-testid="job-view">
+              <Link href={`/jobs/${job.id}?step=documents`} scroll={false} aria-current={view === 'info' ? 'page' : undefined} data-testid="view-info"><T>Information</T></Link>
+              <Link href={`/jobs/${job.id}?step=documents&view=actions`} scroll={false} aria-current={view === 'actions' ? 'page' : undefined} data-testid="view-actions"><T>To do on this job</T>{actionCount > 0 && <b className="badge">{actionCount}</b>}</Link>
+            </nav>
+            {view === 'actions' ? (
+              <>
+                <p className="secondary" style={{ margin: 0 }}><T>These are also in your Tasks.</T></p>
+                {file && <FilePanel jobId={job.id} f={file} embedded />}
+                {canFile && job.shipment_id && <ShipmentFileView id={job.shipment_id} embedded={{ jobId: job.id }} view="actions" />}
+              </>
+            ) : canFile && job.shipment_id ? <ShipmentFileView id={job.shipment_id} tab={sp.tab} embedded={{ jobId: job.id }} view="info" /> : <p className="secondary"><T>The shipment file is not open yet.</T></p>}
           </div>
         );
       case 'tracking':
@@ -159,7 +172,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
       {job.handed_person && job.status === 'open' && <p className="secondary" data-testid="handed-to" style={{ margin: '0 0 12px' }}><T>Handed to</T> <b dir="auto">{job.handed_person.name}</b> ({dept(job.handed_person.department)})</p>}
       {job.details?.paused && job.status === 'open' && <PausedBanner jobId={job.id} paused={job.details.paused} canWork={job.access === 'work'} />}
 
-      <nav className="jsteps" aria-label={tr('Steps of this job')} data-testid="job-steps">
+      <nav className="jsteps" aria-label={tr('Steps of this job')} data-testid="job-steps" style={{ ['--n' as string]: steps.length, ['--i' as string]: Math.max(0, steps.findIndex((x) => x.state === 'current')), ['--from' as string]: Math.max(0, steps.findIndex((x) => x.state === 'current') - 1) }}>
         <ol>
           {steps.map((x) => (
             <li key={x.key} data-state={x.state} data-step={x.key} aria-current={x.key === shown ? 'step' : undefined}>
@@ -170,12 +183,13 @@ export default async function JobPage({ params, searchParams }: { params: Promis
             </li>
           ))}
         </ol>
+        {steps.some((x) => x.state === 'current') && <span className="jship" aria-hidden data-testid="job-ship"><Ship size={40} className="ship-sail-job" /></span>}
       </nav>
 
       <section className="jstep-body" data-testid="job-step-body" data-step={shown} data-state={stateOf}>
         {stateOf === 'future' && <p className="secondary" data-testid="step-future"><T>This step has not started yet.</T></p>}
         {stateOf !== 'future' && stepBody(shown)}
-        {shown === now && job.status === 'open' && <Card className="card-pad" data-testid="step-action"><JobActions job={job} catalogue={catalogue} /></Card>}
+        {shown === now && job.status === 'open' && (shown !== 'documents' || view === 'actions') && <Card className="card-pad" data-testid="step-action"><JobActions job={job} catalogue={catalogue} /></Card>}
       </section>
 
       <div style={{ marginBlockStart: 24 }}>

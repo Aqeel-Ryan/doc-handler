@@ -7,11 +7,12 @@ const ship = fs.readFileSync(path.resolve(__dirname, '../components/assistant/Sh
 
 describe('the assistant\'s ship', () => {
   it('moves only when the system has not asked for reduced motion: every ship animation is inside the no-preference media query', () => {
-    const block = /@media \(prefers-reduced-motion: no-preference\) \{([\s\S]*?)\n\}\n@keyframes/.exec(css)?.[1] ?? '';
-    expect(block).toMatch(/ship-bob/); expect(block).toMatch(/ship-sail/);
-    const outside = css.replace(block, '');
-    // no rule outside that block starts a ship animation (the keyframes themselves are only definitions)
-    expect(outside.split('\n').filter((l) => /\.ship[^{]*\{[^}]*animation\s*:/.test(l) || /ship-(bob|sail)[^{]*\{[^}]*animation\s*:/.test(l))).toEqual([]);
+    const blocks = css.match(/@media \(prefers-reduced-motion: no-preference\) \{[\s\S]*?\n\}/g) ?? [];
+    const inside = blocks.join('\n');
+    expect(inside).toMatch(/ship-bob/); expect(inside).toMatch(/ship-sail/); expect(inside).toMatch(/jship-sail/);
+    const outside = blocks.reduce((t, x) => t.replace(x, ''), css);
+    // no rule outside those blocks starts a ship animation (the keyframes themselves are only definitions)
+    expect(outside.split('\n').filter((l) => /(\.ship|\.jship)[^{]*\{[^}]*animation\s*:/.test(l))).toEqual([]);
   });
   it('sails the other way in right-to-left', () => {
     expect(css).toMatch(/\[dir='rtl'\] \.assist-sea\[data-busy\] \.ship-sail \{ animation-name: ship-sail-rtl; \}/);

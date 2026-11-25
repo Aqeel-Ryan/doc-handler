@@ -1231,3 +1231,38 @@ main:has(.wb-page) { padding-block: 16px; }
 .md-table { overflow-x: auto; margin: 6px 0; } .md-table table { border-collapse: collapse; font-size: 13px; } .md-table th, .md-table td { border: 1px solid var(--hairline); padding: 4px 8px; text-align: start; } .md-table th { background: rgb(0 0 0 / .05); }
 
 main:has(> .bk) > .jobs-search { margin: 16px 16px 0; }
+
+.tk-body[data-activity='off'] { grid-template-columns: minmax(0, 1fr); }
+.tk-head { display: flex; align-items: center; gap: 10px; }
+
+/* "More" in the file tabs opens in the row (the tab bar clips anything that floats out of it) */
+.stab-more { display: inline-flex; align-items: center; }
+.stab-more[open] > summary { color: var(--ink); }
+.stab-more-list { position: static; display: inline-flex; background: none; border: 0; box-shadow: none; padding: 0; min-inline-size: 0; }
+
+/* ── the assistant's full page ── */
+.chat-hero { display: flex; align-items: center; gap: 18px; padding: 22px 26px; margin-block-end: 18px; border-radius: var(--r-card); color: var(--accent, #0f6b6b); background: linear-gradient(135deg, color-mix(in srgb, var(--accent, #0f6b6b) 14%, var(--surface)), var(--surface)); border: 1px solid var(--hairline); }
+.chat-hero h1 { margin: 0 0 4px; font-size: 28px; color: var(--ink); } .chat-hero p { margin: 0; color: var(--ink-secondary); max-inline-size: 70ch; }
+.chat-page { display: flex; flex-direction: column; min-block-size: 420px; max-block-size: 62vh; background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--r-card); margin-block-end: 18px; overflow: hidden; }
+.chat-scroll { flex: 1; overflow-y: auto; padding: 22px; display: grid; gap: 18px; align-content: start; }
+.chat-empty { padding-block: 40px; }
+.chat-turn { max-inline-size: 860px; inline-size: 100%; margin-inline: auto; }
+.chat-turn .assist-q, .chat-turn .assist-a { font-size: 16px; }
+.chat-bar { padding: 14px 16px; border-block-start: 1px solid var(--hairline); background: var(--surface); }
+.chat-bar .input { min-block-size: 48px; border-radius: 999px; padding-inline: 18px; }
+.chat-bar .button { min-block-size: 48px; border-radius: 999px; padding-inline: 26px; }
+
+/* the ship on the step bar: it sits on the current step and, when the page opens, sails over from the step before */
+.jsteps { position: relative; padding-block-start: 22px; color: var(--accent, #0f6b6b); }
+.jship { position: absolute; inset-block-start: -2px; inset-inline-start: calc((var(--i) + .5) / var(--n) * 100%); translate: -50% 0; pointer-events: none; z-index: 2; }
+[dir='rtl'] .jship { translate: 50% 0; }
+.jsteps li[data-state='current'] .jstep-dot { background: var(--surface); }
+@media (prefers-reduced-motion: no-preference) {
+  .jship { animation: jship-sail 1.8s cubic-bezier(.3,.1,.2,1) both; }
+  .jship .ship-body { animation: ship-bob 3.2s ease-in-out infinite; }
+}
+@keyframes jship-sail { from { inset-inline-start: calc((var(--from) + .5) / var(--n) * 100%); } to { inset-inline-start: calc((var(--i) + .5) / var(--n) * 100%); } }
+.jview { display: inline-flex; gap: 4px; padding: 4px; background: var(--chip-bg); border-radius: 999px; justify-self: start; }
+.jview a { display: inline-flex; align-items: center; gap: 8px; padding: 8px 18px; border-radius: 999px; text-decoration: none; color: var(--ink-secondary); font-weight: 600; }
+.jview a[aria-current='page'] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgb(0 0 0 / .12); }
+.jview .badge { background: var(--need-icon, #b45309); color: #fff; border-radius: 999px; padding: 0 8px; font-size: 13px; }

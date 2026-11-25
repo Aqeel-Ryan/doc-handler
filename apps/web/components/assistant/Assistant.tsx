@@ -57,7 +57,7 @@ export function AssistantProvider({ children, name = '' }: { children: React.Rea
 }
 
 /** Starter questions for the page the person is on (the assistant answers them like any question: same tools, same permissions). */
-const starters = (path: string): string[] => {
+export const starters = (path: string): string[] => {
   if (/^\/jobs\/[0-9a-f-]{36}/.test(path)) return [uiText("What's missing on this job?"), uiText('Draft a delay update'), uiText('Where is this shipment?')];
   if (path.startsWith('/tasks')) return [uiText('What should I do first?'), uiText('Which jobs are at risk?')];
   if (path.startsWith('/inbox')) return [uiText('Which mails are waiting for me?'), uiText('Which enquiries are not allocated?')];

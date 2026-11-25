@@ -4,15 +4,19 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { apiFetch, errorText } from '@/lib/client';
 import { Card } from '@/components/ui';
-import { useAssistant } from '@/components/assistant/Assistant';
+import { useAssistant, starters } from '@/components/assistant/Assistant';
+import { Ship } from '@/components/assistant/Ship';
+import { Markdown } from '@/components/assistant/Markdown';
+import { T, TD, useTrD } from '@/components/T';
 
 interface Change { id: string; kind: string; request: string; preview: Record<string, unknown>; impact: { note: string; current: number; after: number; included: number | null }; status: string; requested_by: string }
 const post = (path: string, body: unknown) => apiFetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 
 export function AlexPanel({ t, changes, requests, canApprove }: { t: Record<string, string>; changes: Change[]; requests: Array<{ id: string; request: string; why_code: string }>; canApprove: boolean }) {
   const router = useRouter();
+  const trd = useTrD();
   // The conversation is shared with the docked chat: asking here or there is the same conversation.
-  const { turns, error: askError, draft: q, setDraft: setQ, ask, loadHistory } = useAssistant();
+  const { turns, busy: asking, error: askError, draft: q, setDraft: setQ, ask, loadHistory } = useAssistant();
   useEffect(() => { loadHistory(); }, [loadHistory]);
   const [b, setB] = useState('');
   const [built, setBuilt] = useState<any>(null);
@@ -21,17 +25,29 @@ export function AlexPanel({ t, changes, requests, canApprove }: { t: Record<stri
   async function send() { await ask(); router.refresh(); }
   return (
     <>
-      <Card className="card-pad" style={{ marginBlockEnd: 16 }}>
-        <h2 className="card-title">{t.ax_ask}</h2>
-        <div className="actions"><input className="input" name="alex-question" data-testid="alex-question" dir="auto" placeholder={t.ax_placeholder} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') send(); }} style={{ flex: 1 }} /><button className="button primary" data-testid="alex-send" disabled={busy} onClick={send}>{t.ax_send}</button></div>
-        {turns.map((x, i) => (
-          <div key={i} data-testid="alex-turn" style={{ marginBlockStart: 12 }}>
-            <p className="small muted" style={{ margin: 0 }} dir="auto">{x.q}</p>
-            <p style={{ margin: '2px 0' }} dir="auto" data-testid="alex-answer">{x.a.answer}</p>
-            {x.a.citations.length > 0 && <p className="small" style={{ margin: 0 }}>{t.ax_used}: {x.a.citations.map((c, j) => <span key={j}>{j ? ' · ' : ''}<Link href={c.href} dir="auto">{c.ref}</Link></span>)}</p>}
-            {x.a.created && <p className="small" style={{ margin: 0 }}>{t.ax_made}: <Link href={x.a.created.href}>{x.a.created.kind}</Link></p>}
-          </div>))}
-      </Card>
+      <section className="chat-page" data-testid="chat-page">
+        <div className="chat-scroll">
+          {turns.length === 0 && (
+            <div className="assist-empty chat-empty">
+              <Ship size={96} className="ship-calm" />
+              <p dir="auto"><T>Hello! Ask me about your jobs, quotes and shipments.</T></p>
+              <div className="assist-starters">{starters('/').map((x) => <button key={x} type="button" className="chip-btn" onClick={() => void ask(trd(x))}><TD>{x}</TD></button>)}</div>
+            </div>
+          )}
+          {[...turns].reverse().map((x, i) => (
+            <div key={i} data-testid="alex-turn" className="assist-turn chat-turn">
+              <p className="assist-q" dir="auto">{x.q}</p>
+              <div className="assist-a" data-testid="alex-answer"><Markdown text={x.a.answer} /></div>
+              {x.a.citations.length > 0 && <p className="small" style={{ margin: 0 }}>{t.ax_used}: {x.a.citations.map((c, j) => <span key={j}>{j ? ' · ' : ''}<Link href={c.href} dir="auto">{c.ref}</Link></span>)}</p>}
+              {x.a.created && <p className="small" style={{ margin: 0 }}>{t.ax_made}: <Link href={x.a.created.href}>{x.a.created.kind}</Link></p>}
+            </div>
+          ))}
+        </div>
+        <div className="chat-bar actions">
+          <input className="input" name="alex-question" data-testid="alex-question" dir="auto" placeholder={t.ax_placeholder} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') send(); }} style={{ flex: 1 }} />
+          <button className="button primary" data-testid="alex-send" disabled={asking || q.trim().length < 2} onClick={send}>{t.ax_send}</button>
+        </div>
+      </section>
       <Card className="card-pad" style={{ marginBlockEnd: 16 }}>
         <h2 className="card-title">{t.ax_build}</h2>
         <p className="small muted" dir="auto">{t.ax_build_intro}</p>

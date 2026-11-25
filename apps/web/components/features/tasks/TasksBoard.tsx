@@ -146,6 +146,7 @@ export function TasksBoard({ tasks, segments, activity, meId, canAssign, isManag
     <div className="tk">
       <header className="tk-head">
         <h1><T>Tasks</T></h1>
+        <button type="button" className="bk-icon" style={{ marginInlineStart: 'auto' }} aria-pressed={feed} aria-label={tr('Recent activity')} title={tr('Recent activity')} data-testid="activity-toggle" onClick={() => setFeed(!feed)}><Icon name="clock" size={18} /></button>
         <button type="button" className="bk-icon" aria-expanded={help} aria-label={tr('Show how this works')} onClick={() => setHelp(!help)}><Icon name="help" size={18} /></button>
         {help && (
           <div className="tk-help" role="note">
@@ -169,7 +170,7 @@ export function TasksBoard({ tasks, segments, activity, meId, canAssign, isManag
         })}
       </div>
 
-      <div className="tk-body" style={{ ['--tk-panel' as string]: feed ? `${panel}px` : '48px' }}>
+      <div className="tk-body" style={{ ['--tk-panel' as string]: `${panel}px` }} data-activity={feed ? 'on' : 'off'}>
         <section className="tk-list" aria-label={trd(meta.label)}>
           {seg === 'other' && (
             <div className="tk-listhead"><span className="muted small">{unreadAlerts > 0 ? tr('{n} unread alerts', { n: unreadAlerts }) : ''}</span>
@@ -212,10 +213,12 @@ export function TasksBoard({ tasks, segments, activity, meId, canAssign, isManag
         </section>
         {feed && <div className="bk-split" role="separator" aria-orientation="vertical" aria-label={tr('Width of side panel')} aria-valuenow={panel} aria-valuemin={260} aria-valuemax={560} tabIndex={0} onPointerDown={dragStart}
           onKeyDown={(e) => { if (e.key === 'ArrowLeft') setPanel(Math.min(560, panel + 20)); if (e.key === 'ArrowRight') setPanel(Math.max(260, panel - 20)); }} />}
-        <aside className="bk-activity tk-activity" aria-label={tr('Recent activity')} data-closed={feed ? undefined : ''}>
-          <button type="button" className="tk-feedhead" aria-expanded={feed} onClick={() => setFeed(!feed)}><span aria-hidden>{feed ? '▾' : '▸'}</span>{feed && <T>Recent activity</T>}<span className="visually-hidden"><T>Recent activity</T></span></button>
-          {feed && (activity.length === 0 ? <p className="muted"><T>Nothing has happened yet.</T></p> : <ol>{activity.map((a, i) => <li key={i}><time>{stamp(a.at)}</time><Link href={a.href} dir="auto">{a.summary}</Link></li>)}</ol>)}
-        </aside>
+        {feed && (
+          <aside className="bk-activity tk-activity" aria-label={tr('Recent activity')}>
+            <h2><T>Recent activity</T></h2>
+            {activity.length === 0 ? <p className="muted"><T>Nothing has happened yet.</T></p> : <ol>{activity.map((a, i) => <li key={i}><time>{stamp(a.at)}</time><Link href={a.href} dir="auto">{a.summary}</Link></li>)}</ol>}
+          </aside>
+        )}
       </div>
     </div>
   );

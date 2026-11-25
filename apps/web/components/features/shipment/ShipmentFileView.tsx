@@ -25,6 +25,7 @@ import { StatusPill, type Tone } from '@/components/ui';
 import { actionLabel, actorLabel } from '@/lib/audit-labels';
 import { BackLink } from '@/components/layout/BackLink';
 import { T, TD } from '@/components/T';
+import { inDocumentScope } from '@/lib/doc-scope';
 import { uiText } from '@/lib/tr';
 
 /** Shipment view, arranged as docs/design/marsa-demo.html: header, cut-off strip, documents | reference + findings. */
@@ -40,7 +41,9 @@ type Tab = (typeof TABS)[number]['id'];
  * One shipment file: documents, problems, timeline. Opened on its own at /shipments/[id] (a file with no job), and INSIDE its job as the Documents step (`embedded`), where the job's own header
  * replaces this one and the tab links stay on the job page.
  */
-export async function ShipmentFileView({ id, tab: asked, embedded }: { id: string; tab?: string; embedded?: { jobId: string } }) {
+export async function ShipmentFileView({ id, tab: asked, embedded, view }: { id: string; tab?: string; embedded?: { jobId: string }; view?: 'info' | 'actions' }) {
+  // Inside a job the file is split in two: what to look up (information) and what to do (the problems to settle). Standing alone it is shown whole.
+  const showInfo = view !== 'actions', showActions = view !== 'info';
   const tr = await getTr();
   const here = embedded ? `/jobs/${embedded.jobId}?step=documents` : `/shipments/${id}`;
   const tab: Tab = TABS.some((t) => t.id === asked) ? (asked as Tab) : 'documents';
@@ -56,6 +59,8 @@ export async function ShipmentFileView({ id, tab: asked, embedded }: { id: strin
     throw e;
   }
   const { shipment: s, header: h } = data;
+  const docsHere = data.documents.filter((x) => inDocumentScope(x.doc_type, me?.departments ?? []));
+  const docsElsewhere = data.documents.filter((x) => !inDocumentScope(x.doc_type, me?.departments ?? []));
   const mailStatus = can('message.draft') ? await api<MailStatus>('/mail/status').catch(() => null) : null;
   const savedDrafts = can('message.draft') ? await api<SavedDraft[]>(`/shipments/${id}/message-drafts`).catch(() => [] as SavedDraft[]) : [];
   const voyage = await api<Voyage>(`/shipments/${id}/voyage`).catch(() => null);
@@ -108,7 +113,7 @@ export async function ShipmentFileView({ id, tab: asked, embedded }: { id: strin
           )}
         </header> : null}
 
-        <div className="cutstrip" aria-label={d.deadlines}>
+        {showInfo && <div className="cutstrip" aria-label={d.deadlines}>
           {data.deadlines.length === 0 && <span className="muted small">{d.noDeadlines}</span>}
           {data.deadlines.map((x) => {
             const past = new Date(x.due_at).getTime() < now;
@@ -120,18 +125,18 @@ export async function ShipmentFileView({ id, tab: asked, embedded }: { id: strin
             );
           })}
           {risk}
-        </div>
+        </div>}
 
         <div className="stabs">
           <nav className="stab-nav" aria-label={tr('Shipment sections')}>
-            {TABS.filter((t) => t.id === 'documents' || t.id === 'timeline' || tab === t.id).map((t) => (
+            {showInfo && TABS.filter((t) => t.id === 'documents' || t.id === 'timeline' || tab === t.id).map((t) => (
               <Link key={t.id} href={t.id === 'documents' ? here : `${here}${embedded ? '&' : '?'}tab=${t.id}`} scroll={false} replace
                 className={`stab ${tab === t.id ? 'on' : ''}`} aria-current={tab === t.id ? 'page' : undefined}>
                 <Icon name={t.icon} size={18} /><TD>{t.label}</TD>
                 {t.id === 'timeline' && data.timeline.length > 0 && <span className="stab-n">{data.timeline.length}</span>}
               </Link>
             ))}
-            {(tab as string) !== 'people' || (tab as string) !== 'tariff' ? (
+            {showInfo && ((tab as string) !== 'people' || (tab as string) !== 'tariff') ? (
               <details className="stab-more" data-testid="tabs-more"><summary className="stab"><Icon name="more" size={18} /><T>More</T></summary>
                 <div className="stab-more-list">
                   {tab !== 'people' && <Link href={`${here}${embedded ? '&' : '?'}tab=people`} scroll={false} replace className="stab"><Icon name="users" size={18} /><T>People</T></Link>}
@@ -163,13 +168,13 @@ export async function ShipmentFileView({ id, tab: asked, embedded }: { id: strin
           </section>
         )}
         {tab === 'documents' && <>
-        <DocumentsChecklist checklist={data.checklist} shipmentId={s.id} canAdd={can('document.upload') && !s.archived_at} from={here} docTypes={Object.entries(DOC_LABEL).map(([id, label]) => ({ id, label }))} />
+        {showInfo && <DocumentsChecklist checklist={data.checklist} shipmentId={s.id} canAdd={can('document.upload') && !s.archived_at} from={here} docTypes={Object.entries(DOC_LABEL).map(([id, label]) => ({ id, label }))} />}
 
-        {sanctionsState && <details className="disclosure" data-testid="sanctions-more" open={sanctionsState.blocked || sanctionsState.hits.length > 0}><summary><T>Sanctions check</T></summary><SanctionsPanel shipmentId={s.id} s={sanctionsState} t={Object.fromEntries(Object.entries(d).filter(([k]) => /^sx_/.test(k))) as Record<string, string>} canScreen={can('finding.resolve')} /></details>}
-        {voyage?.enabled && <VoyagePanel shipmentId={s.id} voyage={voyage} canEdit={can('document.upload') && !s.archived_at} />}
+        {showInfo && sanctionsState && <details className="disclosure" data-testid="sanctions-more" open={sanctionsState.blocked || sanctionsState.hits.length > 0}><summary><T>Sanctions check</T></summary><SanctionsPanel shipmentId={s.id} s={sanctionsState} t={Object.fromEntries(Object.entries(d).filter(([k]) => /^sx_/.test(k))) as Record<string, string>} canScreen={can('finding.resolve')} /></details>}
+        {showInfo && voyage?.enabled && <VoyagePanel shipmentId={s.id} voyage={voyage} canEdit={can('document.upload') && !s.archived_at} />}
 
         <div className="cols">
-          <section className="col left">
+          {showInfo && <section className="col left">
             <div className="col-title">
               <h2>{d.docsReceived}</h2>
               <em>{fill(d.docsCount, { n: data.documents.length })}</em>
@@ -182,11 +187,16 @@ export async function ShipmentFileView({ id, tab: asked, embedded }: { id: strin
             {can('finding.resolve') && data.replacements.map((r) => (
               <ReplacementCard key={r.id} p={r} shipmentId={s.id} problem={data.findings.find((f) => f.id === r.finding_id)?.title ?? null} />
             ))}
-            {data.documents.map((doc) => <DocCard key={doc.id} doc={doc} data={data} d={d} canReview={can('finding.resolve')} canUpload={can('document.upload')} now={now} />)}
-          </section>
+            {docsHere.map((doc) => <DocCard key={doc.id} doc={doc} data={data} d={d} canReview={can('finding.resolve')} canUpload={can('document.upload')} now={now} />)}
+            {docsElsewhere.length > 0 && (
+              <details className="disclosure" data-testid="other-documents"><summary><T>Documents from other departments</T> ({docsElsewhere.length})</summary>
+                <div className="stack" style={{ marginBlockStart: 10 }}>{docsElsewhere.map((doc) => <DocCard key={doc.id} doc={doc} data={data} d={d} canReview={can('finding.resolve')} canUpload={can('document.upload')} now={now} />)}</div>
+              </details>
+            )}
+          </section>}
 
           <section className="col">
-            {open.length === 0 ? (processing ? null :
+            {showActions && (open.length === 0 ? (processing ? null :
               <div className="all-checked" role="status"><T>No open problems: everything checked ✓</T></div>
             ) : (<>
             {open.map((f) => (
@@ -200,8 +210,8 @@ export async function ShipmentFileView({ id, tab: asked, embedded }: { id: strin
                 )}
               </div>
             ))}
-            </>)}
-            <div className="col-title">
+            </>))}
+            {showInfo && <><div className="col-title">
               <h2>{d.shipmentRef}</h2>
               <em>{refSource(data)}</em>
             </div>
@@ -235,7 +245,8 @@ export async function ShipmentFileView({ id, tab: asked, embedded }: { id: strin
               </div>
             </div>
 
-            {closed.length > 0 && (
+            </>}
+            {showActions && closed.length > 0 && (
               <details className="closed-findings">
                 <summary>{fill(d.closedN, { n: closed.length })}</summary>
                 {closed.map((f) => <FindingPanel key={f.id} f={f} d={d} canResolve={can('finding.resolve')} canComment={can('finding.resolve') || can('message.draft')} />)}

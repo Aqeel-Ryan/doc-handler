@@ -2652,4 +2652,8 @@ export const AR: Record<string, string> = {
   "This file already belongs to a job.": "هذا الملف تابع لمهمة بالفعل.",
   "You cannot work on that job.": "لا يمكنك العمل على هذه المهمة.",
   "MARSA Assistant": "مساعد مارسا",
+  "Documents from other departments": "مستندات من أقسام أخرى",
+  "Information": "المعلومات",
+  "These are also in your Tasks.": "هذه موجودة أيضاً في مهامك.",
+  "To do on this job": "المطلوب في هذه المهمة",
 };

@@ -24,7 +24,7 @@ let reader: JsonRead | null | undefined;
 export const setAlexReader = (r: JsonRead | null | undefined) => { reader = r; };
 export const alexReader = (): JsonRead | null => (reader === undefined ? (alexReaderFromEnv() as JsonRead | null) : reader);
 
-const HELP = 'I can look things up for you and make drafts and tasks, never send anything: where a shipment or job is (give its reference, like J-26-00042), the open problems on a shipment, the state of a quotation, the quote win rate, receivables, supplier invoice differences, your tasks. Say "remind me to …" and I make you a task, or "draft a status update for J-26-00042" and I make a draft for you to read and send. To change how MARSA is set up, use Build with Alex.';
+const HELP = 'I can look things up for you and make drafts and tasks, never send anything: where a shipment or job is (give its reference, like J-26-00042), the open problems on a shipment, the state of a quotation, the quote win rate, receivables, supplier invoice differences, your tasks. Say "remind me to …" and I make you a task, or "draft a status update for J-26-00042" and I make a draft for you to read and send. To change how MARSA is set up, use Build with the assistant.';
 
 export async function ask(deps: Deps, req: AuthedRequest, question: string): Promise<AlexAnswer> {
   const s = req.session;

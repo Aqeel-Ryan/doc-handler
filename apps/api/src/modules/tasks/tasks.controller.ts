@@ -2,7 +2,7 @@ import { BadRequestException, Body, Controller, Get, HttpCode, Inject, NotFoundE
 import { z } from 'zod';
 import { can, canRestoreDeleted, mayWorkIn, visibleDepartments, type Department } from '@marsa/access';
 import { withTenant } from '@marsa/db';
-import { audit, countByTab, countBySegment, defaultSegment, dbEntitlements, entitledTasks, needsAction, pickOwner, sortTasks, type ModuleName, type TaskItem, codify } from '@marsa/kernel';
+import { audit, countByTab, countBySegment, defaultSegment, segmentOf, dbEntitlements, entitledTasks, needsAction, pickOwner, sortTasks, type ModuleName, type TaskItem, codify } from '@marsa/kernel';
 import type { Deps } from '@marsa/module-consistency';
 import { STAGES } from '@marsa/module-workflow';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
@@ -287,7 +287,7 @@ export async function loadTasks(deps: Deps, req: AuthedRequest) {
   });
   const tasks = sortTasks(entitledTasks(items, modules), now);
   // The templates the title and explanation were composed from, so the web can show them in the reader's language (D-63).
-  const coded = tasks.map((t) => { const a = codify(t.title), b = codify(t.explanation); return { ...t, ...(a ? { title_code: a.code, title_params: a.params } : {}), ...(b ? { explanation_code: b.code, explanation_params: b.params } : {}) }; });
+  const coded = tasks.map((t) => { const a = codify(t.title), b = codify(t.explanation); return { ...t, segment: segmentOf(t), ...(a ? { title_code: a.code, title_params: a.params } : {}), ...(b ? { explanation_code: b.code, explanation_params: b.params } : {}) }; });
   const segments = countBySegment(tasks, now);
   return { counts: countByTab(tasks), tasks: coded, segments, default_segment: defaultSegment(segments), actionable: tasks.filter(needsAction).length };
 }
