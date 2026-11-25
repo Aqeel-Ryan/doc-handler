@@ -165,7 +165,7 @@ export async function ShipmentFileView({ id, tab: asked, embedded }: { id: strin
         {tab === 'documents' && <>
         <DocumentsChecklist checklist={data.checklist} shipmentId={s.id} canAdd={can('document.upload') && !s.archived_at} from={here} docTypes={Object.entries(DOC_LABEL).map(([id, label]) => ({ id, label }))} />
 
-        {sanctionsState && <details className="disclosure" data-testid="sanctions-more"><summary><T>Sanctions check</T></summary><SanctionsPanel shipmentId={s.id} s={sanctionsState} t={Object.fromEntries(Object.entries(d).filter(([k]) => /^sx_/.test(k))) as Record<string, string>} canScreen={can('finding.resolve')} /></details>}
+        {sanctionsState && <details className="disclosure" data-testid="sanctions-more" open={sanctionsState.blocked || sanctionsState.hits.length > 0}><summary><T>Sanctions check</T></summary><SanctionsPanel shipmentId={s.id} s={sanctionsState} t={Object.fromEntries(Object.entries(d).filter(([k]) => /^sx_/.test(k))) as Record<string, string>} canScreen={can('finding.resolve')} /></details>}
         {voyage?.enabled && <VoyagePanel shipmentId={s.id} voyage={voyage} canEdit={can('document.upload') && !s.archived_at} />}
 
         <div className="cols">

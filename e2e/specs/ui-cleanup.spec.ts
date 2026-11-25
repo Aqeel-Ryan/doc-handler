@@ -47,7 +47,7 @@ test('the assistant: a name, a status, starter questions, and a ship that stays 
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect.poll(() => fab.locator('.ship-body').evaluate((el) => getComputedStyle(el).animationName)).toBe('none');
   await fab.click();
-  await expect(page.getByTestId('assistant-name')).toHaveText('MARSA Assistant');
+  await expect(page.getByTestId('assistant-name')).toHaveText(l === 'ar' ? 'مساعد مارسا' : 'MARSA Assistant');
   await expect(page.getByTestId('assistant-starters').locator('button').first()).toBeVisible();
   await expect(page.getByTestId('assistant-new')).toBeVisible();
   // while it works the ship sails (not when motion is reduced)

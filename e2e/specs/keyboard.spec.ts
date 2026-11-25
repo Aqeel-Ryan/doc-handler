@@ -30,7 +30,7 @@ async function tabbables(page: Page): Promise<string[]> {
       const r = el.getBoundingClientRect();
       if ((el as HTMLButtonElement).disabled || el.getAttribute('aria-hidden') === 'true' || el.closest('[inert],[hidden],[aria-hidden=true]')) return;
       if (cs.visibility === 'hidden' || cs.display === 'none' || r.width === 0 || r.height === 0) return;
-      if (el.closest('details:not([open])') && el.tagName !== 'SUMMARY' && !el.matches('details:not([open]) > summary')) return; // inside a closed disclosure: opened with Enter on its summary (tested below)
+      if (el.tagName === 'SUMMARY' ? !!el.parentElement?.parentElement?.closest('details:not([open])') : (el.closest('details:not([open])') && !el.matches('details:not([open]) > summary'))) return; // inside a closed disclosure: opened with Enter on its summary (tested below)
       if (el.tabIndex < 0) return; // taken out of the tab order on purpose (a roving tabindex, a programmatic focus target)
       if (el instanceof HTMLInputElement && el.type === 'file' && cs.opacity === '0') return; // a hidden file input behind a visible button
       if (el instanceof HTMLInputElement && el.type === 'radio' && !el.checked && document.querySelector(`input[type=radio][name="${el.name}"]:checked`)) return; // a radio group is one stop

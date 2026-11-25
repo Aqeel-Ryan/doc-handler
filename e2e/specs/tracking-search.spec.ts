@@ -12,6 +12,7 @@ test('/tracking/go redirects a number to the TrackandTrace result page, and refu
 
 test('the Tracking page has the search box and says what is sent', async ({ page }) => {
   await page.goto('/tracking');
+  await page.locator('details.disclosure > summary').first().click();   // the lookup is under "More tools"
   await expect(page.locator('form[action="/tracking/go"] input[name=number]')).toBeVisible();
   await expect(page.locator('form[action="/tracking/go"] select[name=kind]')).toBeVisible();
 });

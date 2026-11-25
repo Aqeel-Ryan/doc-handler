@@ -24,7 +24,7 @@ export const useAssistant = (): Ctx => { const c = useContext(AssistantContext);
  * The assistant's conversation, kept above the pages (in the app layout), so it survives moving between pages and being minimised. The full page (/alex) and the docked chat read and write the same list.
  * What it can do is unchanged: it asks the same server route as the person, which uses the fixed tools as them; anything outbound still goes through the ApprovalGate.
  */
-export function AssistantProvider({ children, name = 'MARSA Assistant' }: { children: React.ReactNode; name?: string }) {
+export function AssistantProvider({ children, name = '' }: { children: React.ReactNode; name?: string }) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -74,7 +74,9 @@ export function AssistantDock() {
   const tr = useTr();
   const trd = useTrD();
   const path = usePathname();
-  const a = useAssistant();
+  const a0 = useAssistant();
+  // The company's own name for the assistant; empty means the default, which is shown in the person's language.
+  const a = { ...a0, name: a0.name || tr('MARSA Assistant') };
   const fab = useRef<HTMLAnchorElement | HTMLButtonElement | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);

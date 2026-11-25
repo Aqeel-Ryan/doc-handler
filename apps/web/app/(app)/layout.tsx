@@ -10,7 +10,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const l = await lang();
   const me = await getMe();
   const d = await getT();
-  const assistantName = await api<{ name: string }>('/assistant/settings').then((r) => r.name).catch(() => 'MARSA Assistant');
+  const assistantName = await api<{ name: string; is_default: boolean }>('/assistant/settings').then((r) => (r.is_default ? '' : r.name)).catch(() => '');
   let counts: { today: number; review: number; alerts: number; jobs: number; tasks: number; bookingRequests: boolean } = { today: 0, review: 0, alerts: 0, jobs: 0, tasks: 0, bookingRequests: false };
   try {
     const c = await api<{ today: number; review: number }>('/home/counts');
