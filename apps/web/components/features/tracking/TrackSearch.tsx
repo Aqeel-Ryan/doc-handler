@@ -32,7 +32,7 @@ export function TrackSearch({ bad }: { bad: boolean }) {
         <button className="button primary" type="submit"><T>Track</T> <Icon name="arrow" size={16} /></button>
       </form>
       {problem && <p className="form-error" role="alert"><T>That does not look like a tracking number. Use letters and digits only (4 to 40).</T></p>}
-      <p className="small muted"><T>The result opens on TrackandTrace.com, which shows the carrier&apos;s own tracking page. Only the number you type is sent there.</T></p>
+      <p className="small muted"><T>The shipping line&apos;s own tracking page opens when the line can be told from the number; otherwise TrackandTrace.com opens. Only the number you type is sent.</T></p>
     </section>
   );
 }

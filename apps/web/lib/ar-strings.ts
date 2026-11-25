@@ -251,7 +251,6 @@ export const AR: Record<string, string> = {
   "Sort": "ترتيب",
   "Stage": "المرحلة",
   "That does not look like a tracking number. Use letters and digits only (4 to 40).": "لا يبدو هذا رقم تتبع. استخدم أحرفًا وأرقامًا فقط (من 4 إلى 40).",
-  "The result opens on TrackandTrace.com, which shows the carrier's own tracking page. Only the number you type is sent there.": "تُفتح النتيجة على TrackandTrace.com الذي يعرض صفحة التتبع الخاصة بالناقل. يُرسل إليه الرقم الذي تكتبه فقط.",
   "Track a shipment": "تتبّع شحنة",
   "Track any shipment": "تتبّع أي شحنة",
   "Tracking number": "رقم التتبع",
@@ -2656,4 +2655,5 @@ export const AR: Record<string, string> = {
   "Information": "المعلومات",
   "These are also in your Tasks.": "هذه موجودة أيضاً في مهامك.",
   "To do on this job": "المطلوب في هذه المهمة",
+  "The shipping line's own tracking page opens when the line can be told from the number; otherwise TrackandTrace.com opens. Only the number you type is sent.": "تفتح صفحة التتبع الخاصة بالخط الملاحي عندما يمكن معرفة الخط من الرقم، وإلا يفتح موقع TrackandTrace.com. لا يُرسل إلا الرقم الذي تكتبه.",
 };
