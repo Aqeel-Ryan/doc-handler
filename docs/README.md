@@ -25,6 +25,7 @@ MARSA reads every document on a sea-freight shipment, compares them against each
 | The leftovers of the deleted chat code | the code in `apps/api/src/modules/whatsapp/`; [[docs/plans/STALE-CHAT-CODE\|STALE-CHAT-CODE]] for what is left to clean |
 | Running one whole Sales job through the real screens with a fake mail server and screenshots | [[docs/guides/sales-flow-test\|sales-flow-test]] |
 | Making each department a module sold alone (today's 8 modules, what assumes what, which routes, jobs, tools and commands are guarded) | [[docs/plans/MODULES-STANDALONE\|MODULES-STANDALONE]] |
+| Customs for Qatar, the UAE and Saudi Arabia: what exists and what is missing, capability by capability | [[docs/plans/CUSTOMS-GCC\|CUSTOMS-GCC]] |
 | Requested documents: the job's checklist, reminders on working days, promises, cut-offs, reading the customer's answer | [[docs/guides/document-followups\|document-followups]] |
 | Emails to a customer: one thread per job, from whichever mailbox, how each provider threads | [[docs/guides/customer-thread\|customer-thread]] |
 | Transshipment: legs, hub events, rolled and dwell tasks, the leg-aware checks | [[docs/plans/TRANSSHIPMENT\|TRANSSHIPMENT]], [[docs/guides/tracking\|Tracking]] |
