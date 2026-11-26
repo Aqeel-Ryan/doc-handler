@@ -7,6 +7,7 @@ import { fmtDay } from '@/lib/format';
 import { CustomsPanel, DeclarationPanel, FilePanel } from '@/components/features/jobs/DepartmentPanels';
 import { JobActions } from '@/components/features/jobs/JobActions';
 import { HandoverBanner } from '@/components/features/jobs/HandoverBanner';
+import { DocumentChecklist } from '@/components/features/documents/DocumentChecklist';
 import { AllocateControl, type SalesManagerOption } from '@/components/features/jobs/AllocateControl';
 import { JobForm } from '@/components/features/jobs/JobForm';
 import { JobStepper } from '@/components/features/jobs/JobParts';
@@ -128,7 +129,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
                 {file && <FilePanel jobId={job.id} f={file} embedded />}
                 {canFile && job.shipment_id && <ShipmentFileView id={job.shipment_id} embedded={{ jobId: job.id }} view="actions" />}
               </>
-            ) : canFile && job.shipment_id ? <ShipmentFileView id={job.shipment_id} tab={sp.tab} embedded={{ jobId: job.id }} view="info" /> : <p className="secondary"><T>The shipment file is not open yet.</T></p>}
+            ) : canFile && job.shipment_id ? <><DocumentChecklist jobId={job.id} canWork={job.access === 'work'} /><ShipmentFileView id={job.shipment_id} tab={sp.tab} embedded={{ jobId: job.id }} view="info" /></> : <p className="secondary"><T>The shipment file is not open yet.</T></p>}
           </div>
         );
       case 'tracking':

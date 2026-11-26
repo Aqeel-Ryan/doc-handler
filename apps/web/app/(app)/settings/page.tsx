@@ -44,6 +44,13 @@ export default async function SettingsPage() {
             <p className="secondary" style={{ marginBlockEnd: 0 }}><T>Messages are written from one fixed template today, so there is nothing to edit yet.</T></p>
           </Card>
         )}
+        {isOwner && (
+          <Card className="card-pad">
+            <h2 className="card-title"><T>Document follow-ups</T></h2>
+            <p className="secondary"><T>When MARSA drafts reminders for missing documents, which days are working days, public holidays, and which documents a job starts with.</T></p>
+            <ButtonLink href="/settings/followups"><T>Set up follow-ups</T></ButtonLink>
+          </Card>
+        )}
         {me?.permissions.includes('team.manage') && (
           <Card className="card-pad">
             <h2 className="card-title"><T>Departments</T></h2>

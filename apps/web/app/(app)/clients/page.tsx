@@ -2,9 +2,10 @@ import Link from 'next/link';
 import { api, me as getMe, t as getT } from '@/lib/api';
 import { ClientLanguage } from '@/components/features/clients/ClientLanguage';
 import { NoticePreference } from '@/components/features/clients/NoticePreference';
+import { ClientTimezone } from '@/components/features/clients/ClientTimezone';
 import { Card, EmptyState } from '@/components/ui';
 
-interface ClientRow { id: string; name: string; cr_no: string | null; tax_no: string | null; notice_channel: 'email' | 'whatsapp' | 'both'; notice_whatsapp: string | null; language: 'en' | 'ar' | 'both' }
+interface ClientRow { id: string; name: string; cr_no: string | null; tax_no: string | null; notice_channel: 'email' | 'whatsapp' | 'both'; notice_whatsapp: string | null; language: 'en' | 'ar' | 'both'; timezone: string | null }
 
 export default async function ClientsPage() {
   const [d, rows, me] = await Promise.all([getT(), api<ClientRow[]>('/clients'), getMe()]);
@@ -19,7 +20,7 @@ export default async function ClientsPage() {
         <Link className="button" data-testid="dups-link" href="/clients/duplicates">{d.cl_dups}</Link>
       </div>
       {rows.length === 0 ? <EmptyState title={d.cl_none} /> : (
-        <Card><table><tbody>{rows.map((c) => <tr key={c.id} data-testid="client-row"><td dir="auto">{c.name}</td><td>{c.cr_no ? `${d.cl_cr}: ${c.cr_no}` : ''}</td><td>{c.tax_no ? `${d.cl_tax}: ${c.tax_no}` : ''}</td>{canManage && <td><NoticePreference id={c.id} channel={c.notice_channel} whatsapp={c.notice_whatsapp} t={labels} /></td>}{canManage && <td><ClientLanguage id={c.id} language={c.language} /></td>}</tr>)}</tbody></table></Card>
+        <Card><table><tbody>{rows.map((c) => <tr key={c.id} data-testid="client-row"><td dir="auto">{c.name}</td><td>{c.cr_no ? `${d.cl_cr}: ${c.cr_no}` : ''}</td><td>{c.tax_no ? `${d.cl_tax}: ${c.tax_no}` : ''}</td>{canManage && <td><NoticePreference id={c.id} channel={c.notice_channel} whatsapp={c.notice_whatsapp} t={labels} /></td>}{canManage && <td><ClientLanguage id={c.id} language={c.language} /></td>}{canManage && <td><ClientTimezone id={c.id} timezone={c.timezone} /></td>}</tr>)}</tbody></table></Card>
       )}
     </>
   );

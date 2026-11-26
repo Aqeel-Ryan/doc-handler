@@ -132,7 +132,7 @@ export class BookingsController {
   @Need('shipment.view')
   @Get('clients')
   clients(@Req() req: AuthedRequest, @Query('q') q?: string) {
-    return this.run(req, async (tx) => (await tx.query(`SELECT id, name, cr_no, tax_no, domains, notice_channel, notice_whatsapp, language FROM client WHERE merged_into IS NULL AND ($1::text IS NULL OR name ILIKE '%' || $1 || '%') ORDER BY name LIMIT 100`, [q?.slice(0, 100) ?? null])).rows);
+    return this.run(req, async (tx) => (await tx.query(`SELECT id, name, cr_no, tax_no, domains, notice_channel, notice_whatsapp, language, timezone FROM client WHERE merged_into IS NULL AND ($1::text IS NULL OR name ILIKE '%' || $1 || '%') ORDER BY name LIMIT 100`, [q?.slice(0, 100) ?? null])).rows);
   }
   /** How this customer wants shipment notices: email, WhatsApp or both (Telegram is never a customer channel). Drafts follow it; sending is still a person's approval. */
   @Need('client.manage')
@@ -166,6 +166,20 @@ export class BookingsController {
       const r = await tx.query(`UPDATE client SET language = $2 WHERE id = $1 RETURNING language`, [id, b.language]);
       if (!r.rowCount) throw new NotFoundException('Not found.');
       await audit(tx, { actor: this.actor(req).label, action: 'client.language_set', entity: 'client', entityId: id, data: { language: b.language } });
+      return r.rows[0];
+    });
+  }
+  /** The customer's own time zone, for when their reminders are due (empty = the company's). */
+  @Need('client.manage')
+  @Post('clients/:id/timezone')
+  @HttpCode(200)
+  async setClientTimezone(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    const b = parse(z.object({ timezone: z.string().max(64).nullable() }).strict(), body, messagesOnly);
+    if (b.timezone) { try { new Intl.DateTimeFormat('en', { timeZone: b.timezone }); } catch { throw new BadRequestException('That is not a time zone.'); } }
+    return this.run(req, async (tx) => {
+      const r = await tx.query(`UPDATE client SET timezone = $2 WHERE id = $1 RETURNING timezone`, [id, b.timezone]);
+      if (!r.rowCount) throw new NotFoundException('Not found.');
+      await audit(tx, { actor: this.actor(req).label, action: 'client.timezone_set', entity: 'client', entityId: id, data: { timezone: b.timezone } });
       return r.rows[0];
     });
   }

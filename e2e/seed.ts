@@ -105,6 +105,24 @@ async function main() {
   }
   // Supplier invoices by email: a shipment per language to drop the email on (its references are the ones on the made-up invoices), one job the invoices name ("Your ref J-26-00777") with
   //, an agreed quote (ocean freight 3,600 USD, terminal handling 1,700 QAR) and a haulage cost. (Supplier invoices are always read from the v2 catalogue; the company's v2 setting stays off.)
+  // A job in Documentation per language with a document checklist in each state (received, waiting with a next reminder, promised, received with a problem).
+  const ck: Record<string, { job: string }> = {};
+  await tx(async (t) => {
+    for (const lang of ['en', 'ar'] as const) {
+      const sid = (await t.query(`INSERT INTO shipment (tenant_id, reference, direction, mode) VALUES (app_current_tenant(), $1, 'import', 'FCL') RETURNING id`, [`CK-${lang.toUpperCase()}-1`])).rows[0].id as string;
+      const jid = (await t.query(`INSERT INTO job (tenant_id, reference, current_department, stage, created_by, customer_name, customer_email, shipment_id, direction, mode, status) VALUES (app_current_tenant(), $1, 'documentation', 'file_opened', 'seed', $2, $3, $4, 'import', 'FCL', 'open') RETURNING id`, [`JOB-CK-${lang.toUpperCase()}`, `Checklist Customer ${lang.toUpperCase()}`, `ck.${lang}@client.example`, sid])).rows[0].id as string;
+      await t.query(`INSERT INTO job_followup (tenant_id, job_id) VALUES (app_current_tenant(), $1)`, [jid]);
+      const at = (d: number) => new Date(Date.now() + d * 86_400_000);
+      const item = (type: string, status: string, f: Record<string, unknown> = {}) => t.query(
+        `INSERT INTO job_document_item (tenant_id, job_id, doc_type, status, requested_at, promised_by, promise_quote, received_at, next_followup_at, created_by) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, 'seed')`,
+        [jid, type, status, f.requested ?? null, f.promised ?? null, f.quote ?? null, f.received ?? null, f.next ?? null]);
+      await item('commercial_invoice', 'received', { requested: at(-4), received: at(-2) });
+      await item('packing_list', 'requested', { requested: at(-3), next: at(2) });
+      await item('final_bill_of_lading', 'promised', { requested: at(-3), promised: at(3).toISOString().slice(0, 10), quote: 'I will send it in 3 days', next: at(4) });
+      await item('certificate_of_origin', 'received_problem', { requested: at(-4), next: at(1) });
+      ck[lang] = { job: jid };
+    }
+  });
   const inv: Record<string, string> = {};
   await tx(async (t) => {
     for (const lang of ['en', 'ar'] as const) inv[lang] = (await t.query(`INSERT INTO shipment (tenant_id, reference, booking_no, bl_no) VALUES (app_current_tenant(), $1, 'BKG-SYN-77', 'SWB-SYN-3001') RETURNING id`, [`INV-${lang.toUpperCase()}-1`])).rows[0].id as string;
@@ -141,7 +159,7 @@ async function main() {
     for (let k = 0; k < 2; k++) await t.query(`INSERT INTO usage_request (tenant_id, dedupe_key, kind, counted, reason, at) VALUES (app_current_tenant(), $1, 'email', true, 'e2e', now())`, [`e2e-cost-${k}`]);
   });
   await createOperator(db, 'operator@e2e.test', 'E2E Operator', 'operator password 123');
-  fs.writeFileSync(path.join(root, 'e2e/.state.json'), JSON.stringify({ password: PASSWORD, tenantId, teamId, users: { owner, kim, lee, sam, demo }, ships, sx, qj, aj, inv, items, subjects: SUBJECTS }, null, 2));
+  fs.writeFileSync(path.join(root, 'e2e/.state.json'), JSON.stringify({ password: PASSWORD, tenantId, teamId, users: { owner, kim, lee, sam, demo }, ships, sx, qj, aj, ck, inv, items, subjects: SUBJECTS }, null, 2));
   await db.end();
   console.log('e2e seeded');
 }
