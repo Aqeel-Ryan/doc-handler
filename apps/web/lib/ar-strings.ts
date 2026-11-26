@@ -1440,7 +1440,7 @@ export const AR: Record<string, string> = {
   "Open your authenticator app and enter the 6-digit code for MARSA. Lost your phone? Use one of your recovery codes instead.": "افتحوا تطبيق المصادقة وأدخلوا الرمز المكوّن من 6 أرقام الخاص بمارسا. فقدتم هاتفكم؟ استخدموا أحد رموز الاسترداد بدلاً منه.",
   "Opened by {replace} from a mail MARSA could not read (“{v1}” from {v2}). Fill in the details from the mail, then prepare the rate requests.": "فتحها {replace} من رسالة لم يستطع مارسا قراءتها (“{v1}” من {v2}). املؤوا التفاصيل من الرسالة ثم جهّزوا طلبات الأسعار.",
   "Opened from a mail forwarded by {forwardedBy}. The customer ({v1}) was read from the forwarded message: check the address before you send anything to them.": "فُتحت من رسالة حوّلها {forwardedBy}. قُرئ العميل ({v1}) من الرسالة المحوَّلة: تحقّقوا من العنوان قبل أن ترسلوا أي شيء إليه.",
-  "Opening a job needs the Quotes or Bookings module.": "فتح مهمة يحتاج إلى وحدة عروض الأسعار أو الحجوزات.",
+  "Opening a job needs the Sales or Operations and Documentation module.": "فتح مهمة يحتاج إلى وحدة المبيعات أو العمليات والمستندات.",
   "Opening next…": "جارٍ فتح التالي…",
   "Opening the message…": "جارٍ فتح الرسالة…",
   "Operations": "العمليات",

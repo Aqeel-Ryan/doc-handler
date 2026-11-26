@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { countByTab, entitledTasks, sortTasks, type TaskItem } from '../src/index.ts';
 
-const base: TaskItem = { id: 'finding:1', source: 'finding', module: 'documents', tab: 'needs_you', reference: 'S1', client: null, title: 't', explanation: 'e', route: null, owner: { user_id: 'u1', name: 'Ann Lee', explicit: false }, since: '2026-11-01T00:00:00Z', deadline: null, href: '/x' };
+const base: TaskItem = { id: 'finding:1', source: 'finding', module: 'ops_docs', tab: 'needs_you', reference: 'S1', client: null, title: 't', explanation: 'e', route: null, owner: { user_id: 'u1', name: 'Ann Lee', explicit: false }, since: '2026-11-01T00:00:00Z', deadline: null, href: '/x' };
 const t = (o: Partial<TaskItem>): TaskItem => ({ ...base, ...o });
 const now = new Date('2026-11-19T12:00:00Z');
 
 describe('task view rules', () => {
-  it('hides tasks of modules the company does not have', () => {
-    const r = entitledTasks([t({ id: 'a', module: 'documents' }), t({ id: 'b', module: 'quotes' })], ['documents']);
-    expect(r.map((x) => x.id)).toEqual(['a']);
+  it('hides tasks of modules the company does not have, never tasks of Core', () => {
+    const r = entitledTasks([t({ id: 'a', module: 'ops_docs' }), t({ id: 'b', module: 'sales' }), t({ id: 'c', module: 'core' })], ['ops_docs']);
+    expect(r.map((x) => x.id)).toEqual(['a', 'c']);
   });
   it('orders tabs, then overdue, then nearest deadline, then oldest', () => {
     const r = sortTasks([

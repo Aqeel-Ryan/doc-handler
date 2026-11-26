@@ -17,7 +17,7 @@ test('the operator makes plans, puts a company on one, and runs a manual invoice
   const f = page.getByTestId('plan-form-new');
   await f.locator('input[name=code]').fill(`${code}-np`); await f.locator('input[name=name]').fill('No price');
   await f.locator('input[name=included]').fill('10');
-  await f.getByLabel('inbox', { exact: false }).first().check();
+  await f.getByLabel('ops_docs', { exact: false }).first().check();
   await f.getByTestId('plan-save').click();
   await expect(f.getByTestId('op-msg')).toBeVisible();
   await expect(page.locator(`[data-testid=plan-row][data-code="${code}-np"]`)).toContainText('not on file');
