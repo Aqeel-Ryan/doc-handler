@@ -13,6 +13,8 @@ export const JOB_MODULES: Record<string, Declared> = {
   transportEverywhere: 'transport',
   accountsEverywhere: 'accounts', supplierInvoicesEverywhere: 'accounts',
   checkTransshipmentsEverywhere: 'ops_docs', // in @marsa/module-tracking; it skips companies without the module
+  // the data hub: the job record is Core, and each push inside it is gated by the module it belongs to (hub/outbound.ts GROUP_MODULE)
+  tmsEverywhere: 'core',
   escalateLateEverywhere: 'core', sanctionsEverywhere: 'core', configEverywhere: 'core', noticesEverywhere: 'core',
 };
 

@@ -14,6 +14,7 @@ const SHIPMENT_OF: Record<string, string> = {
   customs_declaration: `SELECT shipment_id FROM job WHERE id = $1`,
   shipment: `SELECT $1::uuid AS shipment_id`,
   purchase_invoice: `SELECT j.shipment_id FROM purchase_invoice i JOIN job j ON j.id = i.job_id WHERE i.id = $1`,
+  hub_outbound: `SELECT j.shipment_id FROM hub_outbound o JOIN job j ON j.id = o.job_id WHERE o.id = $1`,
   config_change: `SELECT NULL::uuid AS shipment_id WHERE $1::text IS NOT NULL`,
 };
 

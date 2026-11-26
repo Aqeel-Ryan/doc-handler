@@ -338,4 +338,5 @@ Native mode, the file export and the generic REST push need nothing from you. Fo
 - [ ] **Enter the Qatar public holidays** (Settings, Follow-ups): the list starts empty, and no reminder avoids a holiday until you enter it.
 - [ ] **Record the model reading of customers' answers** against real replies (English and Arabic) with the usage log on, and check the rules' wording against what your customers actually write.
 - [ ] **Set each important customer's time zone** (customer, More details) when it differs from the company's.
+- [ ] **Confirm what CargoWise (and any TMS a pilot uses) requires for third-party access**: the eAdaptor endpoint and credentials, the query and shipment message formats from the customer's test environment, and whether webhooks exist. Until then the CargoWise and REST adapters run only against sandbox servers. See [[docs/guides/data-hub]].
 

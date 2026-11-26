@@ -10,6 +10,7 @@ import { Core } from '../../common/module.guard.ts';
 import { Need, recordDenial } from '../../common/permission.guard.ts';
 import { parse } from '../../common/http.ts';
 import { jobMessageView } from '../jobs/message-view.ts';
+import { outboundView } from '@marsa/module-workflow';
 
 const DEPT_MODULE: Record<string, ModuleName> = { sales: 'sales', documentation: 'ops_docs', operations: 'ops_docs', customs: 'customs', transport: 'transport', accounts: 'accounts' };
 const ALERT_TITLE: Record<string, string> = {
@@ -272,6 +273,18 @@ export async function loadTasks(deps: Deps, req: AuthedRequest) {
           items.push({ id: `failure:push:${p.id}`, source: 'failure', module: 'ops_docs', tab: 'needs_you', segment: 'errors', actionable: true, reference: p.reference, client: null, title: p.status === 'dead' ? 'A booking push gave up' : 'A booking push failed',
             explanation: String(p.last_error ?? 'The booking system did not accept it.').slice(0, 240), route: null, owner: ownerOf(null), since: new Date(p.created_at).toISOString(), deadline: null, href: `/bookings/${p.booking_id}`,
             failure: { reason: String(p.last_error ?? p.status), retry: null } });
+        }
+      }
+      // What MARSA wants to write to the company's TMS: waiting for a person's approval (Needs permission to send), and what gave up (Errors, with Retry).
+      if (can(req.principal, 'booking.push')) {
+        for (const o of await outboundView(tx, 'pending_approval')) {
+          items.push({ id: `hub:${o.id}`, source: 'booking', module: 'core', tab: 'ready', segment: 'send', actionable: true, reference: o.reference, client: null, title: `Send ${o.field_group} details to ${o.connection}`,
+            explanation: `${Object.keys(o.payload).length} field${Object.keys(o.payload).length === 1 ? '' : 's'}: ${Object.keys(o.payload).join(', ')}. Read them, then approve.`.slice(0, 240), route: null, owner: ownerOf(null), since: new Date(o.created_at).toISOString(), deadline: null, href: `/settings/connections` });
+        }
+        for (const o of await outboundView(tx, 'dead')) {
+          items.push({ id: `failure:hub:${o.id}`, source: 'failure', module: 'core', tab: 'needs_you', segment: 'errors', actionable: true, reference: o.reference, client: null, title: `Sync to ${o.connection} failed`,
+            explanation: String(o.error ?? 'The system did not accept it.').slice(0, 240), route: null, owner: ownerOf(null), since: new Date(o.created_at).toISOString(), deadline: null, href: `/settings/connections`,
+            failure: { reason: String(o.error ?? 'failed'), retry: { method: 'POST', path: `/hub/outbound/${o.id}/retry` } } });
         }
       }
       // The people who may not decide a problem still see it (read-only, in Everything else); those who may decide see it in Needs review.

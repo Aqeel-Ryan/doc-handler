@@ -43,7 +43,7 @@ const csv = (p: BookingPayload) => {
   const lines = ['', 'line_no,description,hs_code,packages,gross_kg,net_kg,volume_cbm', ...p.lines.map((l) => [l.line_no, l.description, l.hs_code, l.packages, l.gross_kg, l.net_kg, l.volume_cbm].map(q).join(','))];
   return [head.join(','), row.map(q).join(','), ...lines].join('\n');
 };
-const xmlEscape = (s: unknown) => String(s ?? '').replace(/[<>&"']/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' })[c]!);
+export const xmlEscape = (s: unknown) => String(s ?? '').replace(/[<>&"']/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' })[c]!);
 export function fillTemplate(template: string, p: BookingPayload): string {
   const flat: Record<string, unknown> = { reference: p.reference, client: p.client, shipper: p.shipper, consignee: p.consignee, notify: p.notify, direction: p.direction, mode: p.mode,
     origin_country: p.origin.country, origin_port: p.origin.port, destination_country: p.destination.country, destination_port: p.destination.port, incoterm: p.incoterm, commodity: p.commodity,
@@ -62,7 +62,7 @@ export function checkTarget(raw: string | undefined, env: NodeJS.ProcessEnv = pr
   if (env.TMS_ALLOW_PRIVATE !== '1' && (u.protocol !== 'https:' || priv)) throw new TmsError('unsafe_target', 'The endpoint must be an https address on the internet.');
   return u;
 }
-const secret = (name: string | undefined, env: NodeJS.ProcessEnv) => { const v = name ? env[name] : undefined; if (name && !v) throw new TmsError('not_configured', `The environment variable ${name} is not set.`); return v; };
+export const secret = (name: string | undefined, env: NodeJS.ProcessEnv) => { const v = name ? env[name] : undefined; if (name && !v) throw new TmsError('not_configured', `The environment variable ${name} is not set.`); return v; };
 export const redact = (s: string) => s.replace(/(authorization|x-api-key|api[-_]?key|token|password)\s*[:=][^\r\n]*/gi, '$1: ***');
 
 export interface TmsAdapter { readonly id: 'native' | 'file' | 'rest' | 'cargowise'; pushBooking(grant: ApprovalGrant, payload: BookingPayload, idempotencyKey: string): Promise<PushResult> }
@@ -105,7 +105,7 @@ export class CargoWiseAdapter implements TmsAdapter {
     return send(this.doFetch, url, { 'content-type': 'application/xml', 'idempotency-key': idempotencyKey, ...(user && pass ? { authorization: `Basic ${Buffer.from(`${user}:${pass}`).toString('base64')}` } : {}) }, xml, payload.reference);
   }
 }
-async function send(doFetch: typeof fetch, url: URL, headers: Record<string, string>, body: string, reference: string): Promise<PushResult> {
+export async function send(doFetch: typeof fetch, url: URL, headers: Record<string, string>, body: string, reference: string): Promise<PushResult> {
   const request = redact(`POST ${url.origin}${url.pathname}\n${Object.entries(headers).map(([k, v]) => `${k}: ${/auth|key|token/i.test(k) ? '***' : v}`).join('\n')}\n\n${body}`);
   let res: Response;
   try { res = await doFetch(url, { method: 'POST', headers, body, redirect: 'error', signal: AbortSignal.timeout(15_000) }); } catch (e) { throw new TmsError('unreachable', `Could not reach the endpoint: ${String((e as Error).message).slice(0, 120)}`, true); }

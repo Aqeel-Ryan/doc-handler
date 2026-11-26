@@ -5,7 +5,7 @@ import { hashMessageId, messageKey, normaliseAddress, replyDetector, trustedAuth
 import { llmModels, queries, type Deps } from '@marsa/module-consistency';
 import { lookupTariffLine } from '@marsa/module-requirements';
 import { proposeEvents, readStatusMail, type StatusReader } from '@marsa/module-tracking';
-import { DEFAULT_CALENDAR, followupTick, labelDocReply, docDeadlinesTick, countRequest, invoicesFromDocuments, alertRulesTick, reportsTick, rates, bondedTick, sanctions, chaseTick, compareDueJobs, escalateLateRequests, accountsTick, customsTick, handleInboundMail, operationsTick, statusMailToInbox, tariffInfoOf, transportTick, type inbox, type JsonReader } from '@marsa/module-workflow';
+import { DEFAULT_CALENDAR, listConnections, pullConnection, sendAutomatic, followupTick, labelDocReply, docDeadlinesTick, countRequest, invoicesFromDocuments, alertRulesTick, reportsTick, rates, bondedTick, sanctions, chaseTick, compareDueJobs, escalateLateRequests, accountsTick, customsTick, handleInboundMail, operationsTick, statusMailToInbox, tariffInfoOf, transportTick, type inbox, type JsonReader } from '@marsa/module-workflow';
 
 /**
  * The Sales automation in the worker. Two things, neither of which can send a message:
@@ -202,6 +202,29 @@ export async function supplierInvoicesEverywhere(deps: Deps): Promise<string[]> 
   for (const t of tenants) {
     try { const r = await invoicesFromDocuments(deps.db, t); if (r.recorded || r.problems) out.push(`${r.recorded} supplier invoice(s) from email, ${r.problems} need a person`); }
     catch (e) { console.error(`[invoices] pass failed: ${(e as Error).message}`); }
+  }
+  return out;
+}
+
+/**
+ * The data hub (Core: the job record belongs to every company): each enabled, scheduled TMS / ERP connection is pulled (a file connection only reads what a person uploads), then what the
+ * Owner has let go without a person (status only) is sent. Inbound data flows whatever modules are on; a module's pushes only go while it is active. A failure marks the connection and
+ * shows in Tasks > Errors; it never stops the other companies.
+ */
+export async function tmsEverywhere(deps: Deps, now = new Date(), doFetch: typeof fetch = fetch): Promise<string[]> {
+  const out: string[] = [];
+  for (const t of await activeTenants(deps)) {
+    try {
+      await withTenant(deps.db, t, async (tx) => {
+        for (const c of await listConnections(tx)) {
+          if (!c.enabled || c.adapter === 'file') continue;
+          const r = await pullConnection(tx, c, { env: process.env, fetch: doFetch, now, since: c.last_sync_at ? new Date(c.last_sync_at) : null });
+          out.push('error' in r ? `${c.name}: ${r.error}` : `${c.name}: ${r.records} record(s), ${r.created} new job(s), ${r.conflicts} conflict(s)`);
+        }
+        const sent = await sendAutomatic(tx, { env: process.env, fetch: doFetch, now: () => now });
+        if (sent) out.push(`${sent} status update(s) sent`);
+      });
+    } catch (e) { console.error(`[tms] pass failed: ${(e as Error).message}`); }
   }
   return out;
 }
