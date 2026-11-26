@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { withoutViewer, withTenant, type Db } from '@marsa/db';
 import {
   addHoliday, alsoHolds, applyDocReply, checklistView, classifyDocReply, draftRequest, ensureChecklist, followupsFromMail, followupTick, jobMessageHash, onDocMessageSent,
-  recordThreadMessage, saveTemplate, calendarFor, type Actor,
+  markReceived, recordThreadMessage, saveTemplate, calendarFor, type Actor,
 } from '@marsa/module-workflow';
 import { FakeGraph } from '../../../packages/mail/test/fake-graph.ts';
 import { Client, newTenant, newUser, setupDb, startApi, testDeps } from './helpers.ts';
@@ -164,6 +164,20 @@ describe('scenario 2 to 5: reading what the customer says', () => {
 });
 
 describe('scenario 6 and 7: what counts as received', () => {
+  it('an item a person marked received by hand stays received (no file behind it); one whose file disappeared goes back to waiting', async () => {
+    const job = await mkJob({ types: [INV, PL] }); await request(job, SUN);
+    const items = (await view(job.id)).items;
+    await tx((t) => markReceived(t, FIVE, job.id, items.find((i) => i.doc_type === INV)!.id));
+    const d = await addDoc(job.shipment, PL);
+    await tick(MON);
+    expect(await status(job.id)).toMatchObject({ [INV]: 'received', [PL]: 'received' });
+    await tx((t) => t.query(`UPDATE document SET status = 'rejected' WHERE id = $1`, [d]));
+    await tick(TUE);
+    expect(await status(job.id)).toMatchObject({ [INV]: 'received', [PL]: 'received_problem' });
+    await tx((t) => t.query(`DELETE FROM document WHERE id = $1`, [d]));
+    await tick(TUE);
+    expect(await status(job.id)).toMatchObject({ [INV]: 'received', [PL]: 'requested' });
+  });
   it('6: one PDF holding the invoice and the packing list ticks both', async () => {
     const job = await mkJob({ types: [INV, PL, BL] }); await request(job, SUN);
     const d = await addDoc(job.shipment, INV);

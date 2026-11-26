@@ -103,7 +103,8 @@ export async function reconcileDocuments(tx: Tx, jobId: string, now: Date): Prom
       await tx.query(`UPDATE job_document_item SET status = 'received_problem', document_id = $2, received_at = NULL, received_via = $3, next_followup_at = COALESCE(next_followup_at, $4), updated_at = now() WHERE id = $1`, [it.id, bad.id, via(bad.source), now]);
       await addEvent(tx, jobId, { department: null, kind: 'checklist.received_problem', actor: FOLLOWUP_AUTOMATION.label, summary: `${docLabel(it.doc_type)} arrived but could not be used (${bad.status === 'failed' ? 'it could not be read' : 'it has a problem'}). It still counts as missing.`, data: { document_id: bad.id } });
       out.push(`${docLabel(it.doc_type)} received with a problem`);
-    } else if (!good && !bad && (it.status === 'received' || it.status === 'received_problem')) {
+    } else if (!good && !bad && it.document_id && (it.status === 'received' || it.status === 'received_problem')) {
+      // The file it was linked to is gone (rejected away or removed). An item a person marked received by hand has no file behind it and stays as they left it.
       await tx.query(`UPDATE job_document_item SET status = CASE WHEN requested_at IS NULL THEN 'not_requested' ELSE 'requested' END, document_id = NULL, received_at = NULL, next_followup_at = COALESCE(next_followup_at, $2), updated_at = now() WHERE id = $1`, [it.id, now]);
     }
   }
@@ -134,7 +135,7 @@ export async function followupTick(tx: Tx, now: Date): Promise<string[]> {
   const out: string[] = [];
   const settings = await loadSettings(tx);
   const jobs = (await tx.query(
-    `SELECT j.id FROM job j WHERE j.status = 'open' AND COALESCE((j.details->>'paused') IS NULL, true) AND EXISTS (SELECT 1 FROM job_document_item i WHERE i.job_id = j.id AND i.status NOT IN ('not_needed', 'received'))`)).rows;
+    `SELECT j.id FROM job j WHERE j.status = 'open' AND COALESCE((j.details->>'paused') IS NULL, true) AND EXISTS (SELECT 1 FROM job_document_item i WHERE i.job_id = j.id AND i.status <> 'not_needed')`)).rows; // also jobs whose items are all in: a file that later fails or goes away puts its item back
   for (const { id } of jobs) {
     const j = await jobFacts(tx, id);
     const cal = await calendarFor(tx, j, settings);
