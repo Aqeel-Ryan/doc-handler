@@ -66,5 +66,9 @@ export function anthropicClient(env: NodeJS.ProcessEnv = process.env, baseFetch:
   if (info.provider === 'anthropic') return new Anthropic({ fetch: usageFetch(baseFetch, env) });
   const map = modelMap(env);
   const fetchWithMap: typeof fetch = (input, init) => baseFetch(typeof input === 'string' ? mapModelInUrl(input, map) : input instanceof URL ? new URL(mapModelInUrl(input.toString(), map)) : input, init);
-  return new AnthropicVertex({ projectId: info.projectId!, region: info.endpoint!, fetch: usageFetch(fetchWithMap, env) }) as unknown as Anthropic;
+  const client = new AnthropicVertex({ projectId: info.projectId!, region: info.endpoint!, fetch: usageFetch(fetchWithMap, env) });
+  // The SDK starts loading Google credentials as soon as the client is made. With none (a unit test, a mis-set machine) that promise rejects with nobody waiting for it and the
+  // process reports an unhandled rejection at a random moment. The first real request awaits the same promise and still fails with the real error; only the stray report is silenced.
+  (client as unknown as { _authClientPromise?: Promise<unknown> })._authClientPromise?.catch(() => undefined);
+  return client as unknown as Anthropic;
 }
