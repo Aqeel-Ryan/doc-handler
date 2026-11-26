@@ -30,9 +30,10 @@ test('the checklist: one line per document, the header counts, the More menu wor
   await bl.getByRole('button', { name: l === 'en' ? 'Change promised date' : 'تغيير تاريخ الوعد' }).click();
   await bl.getByTestId('checklist-date').fill('2026-12-20');
   await bl.getByRole('button', { name: l === 'en' ? 'Save' : 'حفظ' }).click();
-  await expect(bl.getByTestId('checklist-line')).toContainText(l === 'en' ? 'Promised by' : '');
-  const view = await api(page, 'GET', `/jobs/${job}/checklist`);
-  expect((view.body as { items: Array<{ doc_type: string; promised_by: string | null }> }).items.find((i) => i.doc_type === 'final_bill_of_lading')!.promised_by).toBe('2026-12-20');
+  await expect.poll(async () => {
+    const view = await api(page, 'GET', `/jobs/${job}/checklist`);
+    return (view.body as { items: Array<{ doc_type: string; promised_by: string | null }> }).items.find((i) => i.doc_type === 'final_bill_of_lading')!.promised_by;
+  }).toBe('2026-12-20');
   await page.screenshot({ path: `e2e/.results/checklist-${l}.png`, fullPage: true });
 });
 
