@@ -27,7 +27,7 @@ const Import = z.object({ csv: z.string().min(1).max(2_000_000) }).strict();
 const TRANSPORT_KINDS = ['delivery_request', 'truck_request', 'truck_booking'];
 
 /** Trucks, port appointments, delivery and the empty container's return. Prices and the haulier directory are Transport's (and the Owner's and Managers'). */
-@InModule('bookings')
+@InModule('transport')
 @Controller()
 export class TransportController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}

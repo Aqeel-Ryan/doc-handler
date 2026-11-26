@@ -20,7 +20,13 @@ export async function api<T>(path: string): Promise<T> {
   if (res.status === 401) redirect('/sign-in');
   if (res.status === 404) throw Object.assign(new Error('not found'), { status: 404 });
   // A page the person's role may not use (typed into the address bar): the plain "not available" page, never a crash.
-  if (res.status === 403 || res.status === 400) notFound(); // 400 on a read is an address that is not an id at all (/jobs/abc)
+  if (res.status === 403) {
+    // A page of a module the company does not have: the plain "not part of your plan" page, with no data (the server sent none).
+    const j = (await res.clone().json().catch(() => null)) as { reason?: string; module?: string } | null;
+    if (j?.reason === 'module_not_licensed' && j.module) redirect(`/not-in-plan?module=${encodeURIComponent(j.module)}`);
+    notFound();
+  }
+  if (res.status === 400) notFound(); // 400 on a read is an address that is not an id at all (/jobs/abc)
   if (!res.ok) throw new Error(`API ${path}: ${res.status} ${await res.text()}`);
   return res.json() as Promise<T>;
 }

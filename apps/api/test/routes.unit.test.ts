@@ -37,10 +37,11 @@ describe('every API route belongs to a module or to the platform', () => {
     });
   });
   it.each(routes.map((r) => [r.route, r.module]))('%s', (_route, module) => {
-    expect(module === 'platform' || (MODULES as readonly string[]).includes(module as string)).toBe(true);
+    expect(module === 'core' || (MODULES as readonly string[]).includes(module as string)).toBe(true);
   });
-  it('every sellable module that has routes is used (insights has none yet)', () => {
+  it('every sellable module has routes, and Core is declared explicitly (no route is left undeclared)', () => {
     const used = new Set(routes.map((r) => r.module));
-    for (const m of MODULES.filter((x) => x !== 'insights')) expect(used.has(m)).toBe(true);
+    for (const m of MODULES) expect(used.has(m), m).toBe(true);
+    expect(used.has('core')).toBe(true);
   });
 });

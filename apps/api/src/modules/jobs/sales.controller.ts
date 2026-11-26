@@ -49,7 +49,7 @@ const Draft = z.object({
  * The Sales workflow's routes: the freight-partner database, the sourcing steps of a job, the quotation, and the drafts.
  * Nothing here sends; sending a draft is POST /job-messages/:id/send in the send controller, which only a person can call.
  */
-@InModule('quotes')
+@InModule('sales')
 @Controller()
 export class SalesController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}

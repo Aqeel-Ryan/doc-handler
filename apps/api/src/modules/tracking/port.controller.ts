@@ -31,7 +31,7 @@ const wrap = async <T,>(fn: () => Promise<T>): Promise<T> => { try { return awai
  * See module-tracking/src/port.ts. Reads run as the person; changes look the shipment up as the person first (404, never 403). Nothing here sends anything:
  * a pre-notification is exported as a pack, through the ApprovalGate, for a person to enter in the port system.
  */
-@InModule('tracking')
+@InModule('ops_docs')
 @Controller()
 export class PortController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}

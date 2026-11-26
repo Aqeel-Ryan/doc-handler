@@ -51,7 +51,7 @@ const lookupLine = (r: ReturnType<typeof safeLookup>): string | null =>
  *   - the HS code and duty: Customs owns it; Sales may enter a provisional code; Operations flags a doubtful description; Accounts reads the duty.
  * Everything is the existing consistency engine and tariff lookup, placed in the department that owns it.
  */
-@InModule('documents')
+@InModule('ops_docs')
 @Controller()
 export class DepartmentController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}

@@ -4,7 +4,7 @@ import { dbEntitlements } from '@marsa/kernel';
 import type { Deps } from '@marsa/module-consistency';
 import { insight, REPORTS, WorkflowError, type ReportKey } from '@marsa/module-workflow';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
-import { Platform } from '../../common/module.guard.ts';
+import { Core } from '../../common/module.guard.ts';
 import { mayViewMargin } from '../../common/margin.ts';
 import { workflowHttpError } from '../../common/http.ts';
 import { Need, recordDenial } from '../../common/permission.guard.ts';
@@ -29,7 +29,7 @@ export async function mayOpenReport(deps: Deps, req: AuthedRequest, key: ReportK
 }
 
 /** Insights (Phase 8): one report per module, from what the person may already see. See module-workflow/src/phase8/insights.ts for what each figure counts. */
-@Platform()
+@Core()
 @Controller()
 export class InsightsController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}
@@ -38,9 +38,9 @@ export class InsightsController {
   @Get('insights')
   async index(@Req() req: AuthedRequest) {
     const modules = await withTenant(this.deps.db, req.tenantId, (tx) => dbEntitlements(tx, this.deps.now).all());
-    const needs: Partial<Record<ReportKey, string>> = { quotes: 'quotes', inbox: 'inbox', accounts: 'invoices', margin: 'quotes', documents: 'documents' };
+    const needs: Partial<Record<ReportKey, string>> = { quotes: 'sales', accounts: 'accounts', margin: 'sales', documents: 'ops_docs' };
     const mine: string[] = [];
-    if (modules.includes('insights')) for (const k of REPORTS) if (await mayOpenReport(this.deps, req, k) && (!needs[k] || modules.includes(needs[k]! as never))) mine.push(k);
+    for (const k of REPORTS) if (await mayOpenReport(this.deps, req, k) && (!needs[k] || modules.includes(needs[k]! as never))) mine.push(k);
     return { reports: mine };
   }
 
@@ -52,7 +52,6 @@ export class InsightsController {
   @Get('insights/overview')
   async overview(@Req() req: AuthedRequest) {
     if (!['owner', 'manager'].includes(req.session?.role ?? '')) throw new ForbiddenException('Only an Owner or Manager opens the dashboard.');
-    if (!(await withTenant(this.deps.db, req.tenantId, (tx) => dbEntitlements(tx, this.deps.now).has('insights')))) throw new NotFoundException('Not found.');
     const now = this.deps.now();
     const monday = (d: Date) => { const x = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())); x.setUTCDate(x.getUTCDate() - ((x.getUTCDay() + 6) % 7)); return x; };
     const thisWeek = monday(now);
@@ -133,7 +132,6 @@ export class InsightsController {
     if (!(await mayOpenReport(this.deps, req, key))) { await recordDenial(this.deps, req, 'job.view', { reason: 'insight', report }); throw key === 'margin' ? new NotFoundException('Not found.') : new ForbiddenException('This report is not for your role.'); }
     const day = (v?: string) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined);
     const mayMargin = await mayViewMargin(this.deps, req);
-    if (!(await withTenant(this.deps.db, req.tenantId, (tx) => dbEntitlements(tx, this.deps.now).has('insights')))) throw new NotFoundException('Not found.');
     try {
       return await withTenant(this.deps.db, req.tenantId, async (tx) => insight(tx, key, { actor: workflowActor(req), now: this.deps.now(), mayMargin, modules: await dbEntitlements(tx, this.deps.now).all(), month: month && /^\d{4}-(0[1-9]|1[0-2])$/.test(month) ? month : undefined, from: day(from), to: day(to) }));
     } catch (e) { if (e instanceof WorkflowError && e.code === 'not_found') throw new NotFoundException('Not found.'); return workflowHttpError(e); }

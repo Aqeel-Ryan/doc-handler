@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { apiFetch, errorText } from '@/lib/client';
 import { ReasonAction } from './OperatorParts';
 
-const MODULES = ['inbox', 'documents', 'bookings', 'quotes', 'customs', 'tracking', 'invoices', 'insights'];
+const MODULES = ['sales', 'ops_docs', 'customs', 'transport', 'accounts'];
 const post = (p: string, b: unknown) => apiFetch(p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
 const numOrNull = (s: string) => (s.trim() === '' ? null : Number(s));
 function useAct() {

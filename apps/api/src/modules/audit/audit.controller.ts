@@ -4,9 +4,9 @@ import { auditEntries } from '@marsa/kernel';
 import type { Deps } from '@marsa/module-consistency';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { Need } from '../../common/permission.guard.ts';
-import { Platform } from '../../common/module.guard.ts';
+import { Core } from '../../common/module.guard.ts';
 
-@Platform()
+@Core()
 @Controller()
 export class AuditController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}

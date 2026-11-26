@@ -9,7 +9,7 @@ import type { Deps } from '@marsa/module-consistency';
 import { bookings, hashId, sanctions, inboundMailKey, type MailText } from '@marsa/module-workflow';
 import { jsonReaderFromEnv } from '@marsa/platform';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
-import { InModule } from '../../common/module.guard.ts';
+import { Core, InModule } from '../../common/module.guard.ts';
 import { messagesOnly, parse, workflowHttpError } from '../../common/http.ts';
 import { Need } from '../../common/permission.guard.ts';
 
@@ -33,7 +33,7 @@ const Settings = z.object({ adapter: z.enum(['native', 'file', 'rest', 'cargowis
  * email, and a ready booking is pushed to the company's TMS (or a file) after a person approves it. Reads run as the person (a booking on a shipment follows the
  * shipment's scope); changes first look the booking up as the person (404, never 403), then work company-wide. Nothing here sends mail.
  */
-@InModule('bookings')
+@InModule('ops_docs')
 @Controller()
 export class BookingsController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}
@@ -129,12 +129,14 @@ export class BookingsController {
     return { ok: true };
   }
 
+  @Core()
   @Need('shipment.view')
   @Get('clients')
   clients(@Req() req: AuthedRequest, @Query('q') q?: string) {
     return this.run(req, async (tx) => (await tx.query(`SELECT id, name, cr_no, tax_no, domains, notice_channel, notice_whatsapp, language, timezone FROM client WHERE merged_into IS NULL AND ($1::text IS NULL OR name ILIKE '%' || $1 || '%') ORDER BY name LIMIT 100`, [q?.slice(0, 100) ?? null])).rows);
   }
   /** How this customer wants shipment notices: email, WhatsApp or both (Telegram is never a customer channel). Drafts follow it; sending is still a person's approval. */
+  @Core()
   @Need('client.manage')
   @Get('clients/:id/notice-preference')
   async noticePref(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
@@ -142,6 +144,7 @@ export class BookingsController {
     if (!r) throw new NotFoundException('Not found.');
     return r;
   }
+  @Core()
   @Need('client.manage')
   @Post('clients/:id/notice-preference')
   @HttpCode(200)
@@ -150,6 +153,7 @@ export class BookingsController {
     try { return await this.run(req, (tx) => B.setNoticePreference(tx, this.actor(req).label, id, { channel: b.channel, whatsapp: b.whatsapp })); } catch (e) { return workflowHttpError(e); }
   }
   /** The language drafts to this customer are written in: English (the default), Arabic or both (D-64). */
+  @Core()
   @Need('client.manage')
   @Get('clients/:id/language')
   async clientLanguage(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
@@ -157,6 +161,7 @@ export class BookingsController {
     if (!r) throw new NotFoundException('Not found.');
     return r;
   }
+  @Core()
   @Need('client.manage')
   @Post('clients/:id/language')
   @HttpCode(200)
@@ -170,6 +175,7 @@ export class BookingsController {
     });
   }
   /** The customer's own time zone, for when their reminders are due (empty = the company's). */
+  @Core()
   @Need('client.manage')
   @Post('clients/:id/timezone')
   @HttpCode(200)
@@ -183,12 +189,14 @@ export class BookingsController {
       return r.rows[0];
     });
   }
+  @Core()
   @Need('client.manage')
   @Get('clients/duplicates')
   async duplicates(@Req() req: AuthedRequest) {
     return { groups: await this.run(req, (tx) => B.duplicateGroups(tx)), log: await this.run(req, (tx) => B.mergeLog(tx)) };
   }
   /** A person confirms each merge: the screen sends the pair it showed. Audited, and undoable. */
+  @Core()
   @Need('client.manage')
   @Post('clients/merge')
   @HttpCode(200)
@@ -197,6 +205,7 @@ export class BookingsController {
     const a = this.actor(req);
     return { merge_id: await withoutViewer(() => this.run(req, (tx) => B.mergeClients(tx, a.label, b.winner_id, b.loser_id))) };
   }
+  @Core()
   @Need('client.manage')
   @Post('clients/merge/:id/undo')
   @HttpCode(200)
@@ -214,6 +223,7 @@ export class BookingsController {
   private mapping(raw: unknown) {
     try { return parse(MappingZ, typeof raw === 'string' ? JSON.parse(raw) : raw, messagesOnly); } catch (e) { if (e instanceof BadRequestException) throw e; throw new BadRequestException('The column choices are not readable.'); }
   }
+  @Core()
   @Need('client.manage')
   @Post('clients/import/preview')
   @HttpCode(200)
@@ -222,6 +232,7 @@ export class BookingsController {
     const t = await this.table(file);
     return { headers: t.headers, sample: t.rows.slice(0, 5), rows: t.rows.length, suggested: B.suggestMapping(t.headers), fields: B.IMPORT_FIELDS };
   }
+  @Core()
   @Need('client.manage')
   @Post('clients/import/validate')
   @HttpCode(200)
@@ -230,6 +241,7 @@ export class BookingsController {
     const t = await this.table(file);
     return this.run(req, (tx) => B.validateImport(tx, t, this.mapping(mapping)));
   }
+  @Core()
   @Need('client.manage')
   @Post('clients/import/commit')
   @HttpCode(200)

@@ -19,7 +19,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     const j = await api<Record<string, number>>('/jobs/counts').catch(() => ({}) as Record<string, number>);
     // "Booking requests" is in the sidebar only when it has something to do: a carrier system other than the built-in one is on, or a client's request is open.
     let bookingRequests = false;
-    if (me?.modules.includes('bookings')) {
+    if (me?.modules.includes('ops_docs')) {
       const [bk, tms] = await Promise.all([api<{ to_review: number; waiting_client: number; ready: number }>('/bookings/counts').catch(() => null), api<{ adapter: string }>('/bookings/tms-settings').catch(() => null)]);
       bookingRequests = (!!tms && tms.adapter !== 'native') || (!!bk && bk.to_review + bk.waiting_client + bk.ready > 0);
     }

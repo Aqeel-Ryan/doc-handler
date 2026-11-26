@@ -9,12 +9,12 @@ import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { mapErrors, parse } from '../../common/http.ts';
 import { Need, requireCan } from '../../common/permission.guard.ts';
 import * as S from '../../schemas.ts';
-import { Platform } from '../../common/module.guard.ts';
+import { Core } from '../../common/module.guard.ts';
 
 const Policies = z.object({ mail_body_storage: z.enum(MAIL_BODY_STORAGE).optional(), ai_sorting_mode: z.enum(AI_SORTING_MODES).optional(), shared_mailboxes_enabled: z.boolean().optional() }).strict();
 
 /** Rule tolerances, retention, purge of archived shipments and the extraction v2 switch. */
-@Platform()
+@Core()
 @Controller()
 export class SettingsController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}

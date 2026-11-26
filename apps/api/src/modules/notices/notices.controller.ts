@@ -5,11 +5,11 @@ import type { Deps } from '@marsa/module-consistency';
 import { getPref, NOTICE_KINDS, setPref } from '@marsa/module-workflow';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { messagesOnly, parse, workflowHttpError } from '../../common/http.ts';
-import { Platform } from '../../common/module.guard.ts';
+import { Core } from '../../common/module.guard.ts';
 import { AnyUser } from '../../common/permission.guard.ts';
 
 /** A person's own choices for getting their alerts and a daily digest on their own Telegram chat and email (D-52). Internal only: there is no way to name another address or person. */
-@Platform()
+@Core()
 @Controller()
 export class NoticesController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}

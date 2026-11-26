@@ -34,20 +34,20 @@ describe('module home pages', () => {
 
 describe('where you land', () => {
   it('a one-module company lands in that module; the nav lists only its modules', async () => {
-    const c = await person(['quotes'], 'finance');
+    const c = await person(['sales'], 'finance');
     const me = (await c.get('/me')).body;
-    expect(me.landing).toBe('/modules/quotes');
-    expect(me.modules).toEqual(['quotes']);
+    expect(me.landing).toBe('/modules/sales');
+    expect(me.modules).toEqual(['sales']);
   });
   it('role default, then own choice, which only a company module can be', async () => {
     const c = await person(MODULES, 'finance');
-    expect((await c.get('/me')).body.landing).toBe('/modules/invoices');
-    expect((await c.post('/auth/default-module', { module: 'tracking' })).status).toBe(200);
-    expect((await c.get('/me')).body.landing).toBe('/modules/tracking');
+    expect((await c.get('/me')).body.landing).toBe('/modules/accounts');
+    expect((await c.post('/auth/default-module', { module: 'customs' })).status).toBe(200);
+    expect((await c.get('/me')).body.landing).toBe('/modules/customs');
     expect((await c.post('/auth/default-module', { module: null })).status).toBe(200);
-    expect((await c.get('/me')).body.landing).toBe('/modules/invoices');
-    const small = await person(['inbox']);
-    expect((await small.post('/auth/default-module', { module: 'quotes' })).status).toBe(400);
+    expect((await c.get('/me')).body.landing).toBe('/modules/accounts');
+    const small = await person(['ops_docs']);
+    expect((await small.post('/auth/default-module', { module: 'sales' })).status).toBe(400);
   });
   it('an owner of a many-module company lands on the task list', async () => expect((await (await person(MODULES)).get('/me')).body.landing).toBe('/tasks'));
 });

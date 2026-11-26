@@ -13,7 +13,7 @@ import { AnyUser } from '../../common/permission.guard.ts';
 const Rule = z.object({ name: z.string().trim().min(2).max(120), doc_type: z.enum(DOC_TYPES), anchor_kind: z.string().max(60), hours_before: z.number().int().min(0).max(2160), direction: z.enum(['any', 'import', 'export']).optional(), chase: z.boolean().optional() }).strict();
 const Patch = Rule.partial().extend({ enabled: z.boolean().optional() }).strict();
 
-@InModule('documents')
+@InModule('ops_docs')
 @Controller()
 export class ExpectedDocumentsController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}

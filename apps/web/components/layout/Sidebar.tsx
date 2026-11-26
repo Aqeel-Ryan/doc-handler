@@ -13,10 +13,9 @@ import { T, useTr, TD } from '@/components/T';
 /** Module links that are not already a link of their own, and the departments whose daily work they are. */
 const MODULE_NAV: Record<string, { label: string; depts: string[]; icon: IconName }> = {
   inbox: { label: uiText('Inbox'), depts: ['sales', 'documentation', 'operations'], icon: 'inbox' },
-  bookings: { label: uiText('Bookings'), depts: ['operations', 'transport'], icon: 'calendarCheck' },
-  quotes: { label: uiText('Quotes'), depts: ['sales'], icon: 'tag' },
+  sales: { label: uiText('Quotes'), depts: ['sales'], icon: 'tag' },
   customs: { label: uiText('Customs'), depts: ['customs'], icon: 'shield' },
-  invoices: { label: uiText('Invoices'), depts: ['accounts'], icon: 'receipt' },
+  accounts: { label: uiText('Invoices'), depts: ['accounts'], icon: 'receipt' },
 };
 
 /**
@@ -46,17 +45,17 @@ export function Sidebar({ me, counts, lang }: { me: Me | null; counts: { today: 
       </Link>
     );
   };
-  const moduleLink = (m: string) => (me?.modules ?? []).includes(m) && can('shipment.view') && inDept(...MODULE_NAV[m]!.depts) ? link(m === 'inbox' ? '/inbox' : `/modules/${m}`, MODULE_NAV[m]!.label, MODULE_NAV[m]!.icon) : null;
+  const moduleLink = (m: string) => (m === 'inbox' || (me?.modules ?? []).includes(m)) && can('shipment.view') && inDept(...MODULE_NAV[m]!.depts) ? link(m === 'inbox' ? '/inbox' : `/modules/${m}`, MODULE_NAV[m]!.label, MODULE_NAV[m]!.icon) : null;
 
   // Daily work: what this person's department does every day.
   const main = [
     moduleLink('inbox'),
     can('shipment.view') && link('/tasks', tr('Tasks'), 'clipboardCheck', counts.tasks),
     can('job.view') && link('/jobs', seesAllDepartments ? uiText('All jobs') : uiText('My jobs'), 'briefcase'),
-    moduleLink('quotes'),
-    inDept('operations', 'transport') && has('tracking') && link('/tracking', tr('Tracking'), 'mapPin'),
+    moduleLink('sales'),
+    inDept('operations', 'transport') && has('ops_docs') && link('/tracking', tr('Tracking'), 'mapPin'),
     moduleLink('customs'),
-    moduleLink('invoices'),
+    moduleLink('accounts'),
   ].filter(Boolean);
 
   // Records: looked up now and then. Settings: set up once, for the Owner and Managers (anyone else who is allowed to use one finds it in Records).
@@ -64,23 +63,23 @@ export function Sidebar({ me, counts, lang }: { me: Me | null; counts: { today: 
   const settings: Array<[string, string, IconName]> = [];
   const rec = (show: boolean, href: string, label: string, icon: IconName = 'file') => { if (show) records.push([href, label, icon]); };
   const admin = (show: boolean, href: string, label: string, icon: IconName = 'file') => { if (show) (isAdmin ? settings : records).push([href, label, icon]); };
-  rec(fileWork && has('documents'), '/shipments', tr('Shipment files'), 'folder');
-  rec(counts.bookingRequests === true && has('bookings') && inDept('operations', 'transport'), '/modules/bookings', tr('Booking requests'), 'calendarCheck');
-  rec((inDept('sales') || can('client.manage')) && has('quotes'), '/clients', tr('Customers'), 'users');
-  rec(inDept('sales') && can('rates.import') && has('quotes'), '/rates', tr('Rate sheets'), 'table');
-  rec(inDept('sales') && can('partner.manage') && has('quotes'), '/partners', tr('Freight partners'), 'anchor');
+  rec(fileWork, '/shipments', tr('Shipment files'), 'folder');
+  rec(counts.bookingRequests === true && has('ops_docs') && inDept('operations', 'transport'), '/bookings', tr('Booking requests'), 'calendarCheck');
+  rec((inDept('sales') || can('client.manage')) && has('sales'), '/clients', tr('Customers'), 'users');
+  rec(inDept('sales') && can('rates.import') && has('sales'), '/rates', tr('Rate sheets'), 'table');
+  rec(inDept('sales') && can('partner.manage') && has('sales'), '/partners', tr('Freight partners'), 'anchor');
   rec(inDept('sales') && can('partner.manage') && has('customs'), '/tariff', tr('Destination tariff'), 'percent');
-  rec(inDept('transport') && can('partner.manage') && has('bookings'), '/hauliers', tr('Hauliers'), 'truck');
-  rec((inDept('sales') || can('margin.manage')) && has('quotes'), '/quotes/archive', tr('Quote archive'), 'archive');
+  rec(inDept('transport') && can('partner.manage') && has('transport'), '/hauliers', tr('Hauliers'), 'truck');
+  rec((inDept('sales') || can('margin.manage')) && has('sales'), '/quotes/archive', tr('Quote archive'), 'archive');
   rec(has('customs') && (can('customs.rules') || inDept('customs')), '/customs-rules', tr('Customs rules'), 'scale');
   rec(has('customs') && (can('sanctions.manage') || can('sanctions.release') || inDept('customs')), '/sanctions', tr('Sanctions'), 'ban');
-  rec(inDept('accounts') && has('invoices'), '/receivables', tr('Receivables'), 'wallet');
-  rec((inDept('accounts') || can('margin.manage')) && has('invoices'), '/invoices', tr('Supplier invoices'), 'fileText');
-  rec(fileWork && has('documents'), '/shipments?archived=1', tr('Documents archive'), 'archive');
-  rec(has('insights') && (seesAllDepartments || me?.user?.role === 'sales_manager'), '/insights', tr('Reports'), 'chart');
-  admin(inDept('sales') && can('margin.view') && can('margin.manage') && has('quotes'), '/margin-rules', tr('Margin rules'), 'coins');
-  admin(inDept('sales') && can('rates.import') && has('quotes'), '/settings/air', tr('Air freight settings'), 'plane');
-  admin(can('team.manage') && has('quotes'), '/settings/branding', tr('Quotation branding'), 'palette');
+  rec(inDept('accounts') && has('accounts'), '/receivables', tr('Receivables'), 'wallet');
+  rec((inDept('accounts') || can('margin.manage')) && has('accounts'), '/invoices', tr('Supplier invoices'), 'fileText');
+  rec(fileWork, '/shipments?archived=1', tr('Documents archive'), 'archive');
+  rec((seesAllDepartments || me?.user?.role === 'sales_manager'), '/insights', tr('Reports'), 'chart');
+  admin(inDept('sales') && can('margin.view') && can('margin.manage') && has('sales'), '/margin-rules', tr('Margin rules'), 'coins');
+  admin(inDept('sales') && can('rates.import') && has('sales'), '/settings/air', tr('Air freight settings'), 'plane');
+  admin(can('team.manage') && has('sales'), '/settings/branding', tr('Quotation branding'), 'palette');
   admin(me?.user?.role === 'owner' || me?.user?.role === 'manager', '/expected-documents', tr('Expected documents'), 'fileCheck');
   admin(me?.user?.role === 'owner' || me?.user?.role === 'manager' || me?.user?.role === 'finance' || inDept('accounts'), '/billing', tr('Plan and usage'), 'card');
   admin(can('team.manage') || isAdmin, '/settings', tr('Settings'), 'settings');
@@ -91,9 +90,9 @@ export function Sidebar({ me, counts, lang }: { me: Me | null; counts: { today: 
   return (
     <nav className="sidebar" aria-label={tr('Main')}>
       <Link href="/today" className="brand-row" aria-label={tr('MARSA home')}><span className="brand-mark" aria-hidden>M</span><T>MARSA</T></Link>
-      {can('job.create') && inDept('sales') && has('quotes') ? (
+      {can('job.create') && inDept('sales') && has('sales') ? (
         <Link href="/jobs/new" className="button primary block"><Icon name="plus" /><T>New enquiry</T></Link>
-      ) : can('shipment.create') && fileWork && has('documents') ? (
+      ) : can('shipment.create') && fileWork ? (
         <Link href="/shipments/new" className="button primary block"><Icon name="plus" /><T>New shipment</T></Link>
       ) : null}
       {me?.user && !seesAllDepartments && depts.length > 0 && <div className="dept-label">{me.user.department_name ?? <TD>{DEPARTMENT_NAME[depts[0]!]}</TD>}</div>}

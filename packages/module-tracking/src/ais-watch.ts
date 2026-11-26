@@ -1,5 +1,5 @@
 import { withoutTenant, withTenant, type Db } from '@marsa/db';
-import { audit } from '@marsa/kernel';
+import { audit, dbEntitlements } from '@marsa/kernel';
 import { AISSTREAM_URL, type AisMessage } from './aisstream.ts';
 import { crossCheckEtas, parseAis, recordAis } from './ais-check.ts';
 
@@ -25,6 +25,8 @@ export async function collectTargets(db: Db, only?: string[]): Promise<WatchTarg
   const tenants = only ?? await withoutTenant(db, async (tx) => (await tx.query(`SELECT tenant_id FROM tenant_directory WHERE status = 'active'`)).rows.map((r) => r.tenant_id as string));
   const out: WatchTarget[] = [];
   for (const t of tenants) {
+    // Vessel watching is part of Operations and Documentation: a company without it is not watched.
+    if (!(await withTenant(db, t, (tx) => dbEntitlements(tx).has('ops_docs')))) continue;
     const rows = await withTenant(db, t, async (tx) => {
       // An IMO read from the shipment's documents is preferred, and kept on a leg that has none (said as such).
       await tx.query(

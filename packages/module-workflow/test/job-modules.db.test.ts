@@ -8,7 +8,7 @@ import { migrate } from '../../db/src/migrate.ts';
 import { seedReferenceTables } from '../../../tools/scripts/seed.ts';
 import { handleInboundMail, type MailText } from '../src/index.ts';
 
-/** Jobs belong to Quotes and Bookings, not to Inbox: an enquiry opens a job only for a company that has one of them. */
+/** Jobs belong to Sales and Operations and Documentation, not to Core (Inbox): an enquiry opens a job only for a company that has one of them. */
 loadEnv();
 let db: Db;
 const NOW = new Date('2026-11-12T08:00:00Z');
@@ -33,7 +33,7 @@ afterAll(async () => db.end());
 
 describe('who may open a job from a mail', () => {
   it('Inbox alone: the enquiry becomes an item for a person, never a job', async () => {
-    const t = await company(['inbox']);
+    const t = await company([]);
     const out = await handleInboundMail(db, t, enquiry(), { reader: null, now: NOW, mailbox });
     expect(out.kind).toBe('triage');
     expect(await jobs(t)).toBe(0);
@@ -41,24 +41,24 @@ describe('who may open a job from a mail', () => {
   });
 
   it('Inbox alone: a person cannot turn that item into a job either', async () => {
-    const t = await company(['inbox']);
+    const t = await company([]);
     const out = await handleInboundMail(db, t, enquiry(), { reader: null, now: NOW, mailbox });
     const { resolveTriage } = await import('../src/index.ts');
     const owner = { label: 'user:x', userId: randomUUID(), role: 'owner', functions: ['sales'] } as never;
-    await expect(withTenant(db, t, (tx) => resolveTriage(tx, owner, (out as { triageId: string }).triageId, 'make_job', NOW))).rejects.toThrow(/Quotes or Bookings/);
+    await expect(withTenant(db, t, (tx) => resolveTriage(tx, owner, (out as { triageId: string }).triageId, 'make_job', NOW))).rejects.toThrow(/Sales or Operations and Documentation/);
     expect(await jobs(t)).toBe(0);
   });
 
   it('Inbox alone: mail that is not about a shipment is left alone and nothing is stored', async () => {
-    const t = await company(['inbox']);
+    const t = await company([]);
     const out = await handleInboundMail(db, t, noise(), { reader: null, now: NOW, mailbox });
     expect(out.kind).toBe('ignored');
     expect(await items(t)).toBe(0);
     expect(await jobs(t)).toBe(0);
   });
 
-  for (const owner of ['quotes', 'bookings'] as const) {
-    it(`${owner} (without Inbox): the enquiry opens a job`, async () => {
+  for (const owner of ['sales', 'ops_docs'] as const) {
+    it(`${owner} (and nothing else): the enquiry opens a job`, async () => {
       const t = await company(MODULES.filter((m) => m === owner));
       const out = await handleInboundMail(db, t, enquiry(), { reader: null, now: NOW, mailbox });
       expect(out, JSON.stringify(out)).toMatchObject({ kind: 'enquiry' });
@@ -66,8 +66,8 @@ describe('who may open a job from a mail', () => {
     });
   }
 
-  it('Documents/Customs/Invoices alone: no job either', async () => {
-    const t = await company(['documents', 'customs', 'invoices']);
+  it('Customs / Transport / Accounts alone: no job from a mailed enquiry either', async () => {
+    const t = await company(['customs', 'transport', 'accounts']);
     expect((await handleInboundMail(db, t, enquiry(), { reader: null, now: NOW, mailbox })).kind).toBe('triage');
     expect(await jobs(t)).toBe(0);
   });

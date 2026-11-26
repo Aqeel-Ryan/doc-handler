@@ -498,11 +498,11 @@ describe.each(['whatsapp', 'telegram'] as const)('%s: booking from a chat messag
   });
   it('a person whose role may not create shipments is refused; a company without the module is told so', async () => {
     const T = await newTenant(db, 'NoBookings');
-    await withTenant(db, T, (tx) => tx.query(`UPDATE tenant_entitlement SET enabled = false WHERE module = 'bookings'`));
+    await withTenant(db, T, (tx) => tx.query(`UPDATE tenant_entitlement SET enabled = false WHERE module = 'ops_docs'`));
     const c = await new Client(api.base).signIn((await newUser(db, T, 'owner')).email);
     const a = addr();
     await link(c, kind, a);
-    expect(texts(await say(kind, a, `book ${REQUEST}`))).toMatch(/not part of your plan/);
+    expect(texts(await say(kind, a, `book ${REQUEST}`))).toMatch(/isn't active for your company/);
     const f = await new Client(api.base).signIn((await newUser(db, TA, 'finance')).email);
     const b = addr();
     await link(f, kind, b);

@@ -1,5 +1,5 @@
 import { withoutTenant, withTenant, type Db, type Tx } from '@marsa/db';
-import { audit, loadPortResolver, samePortCode } from '@marsa/kernel';
+import { audit, dbEntitlements, loadPortResolver, samePortCode } from '@marsa/kernel';
 import { portCodeOf, rowToLeg, TrackingError, type Leg, type LegMode } from './legs.ts';
 import type { MilestoneKind } from './milestones.ts';
 
@@ -293,6 +293,7 @@ export async function checkTransshipmentsEverywhere(db: Db, now: Date = new Date
   const tenants = await withoutTenant(db, async (tx) => (await tx.query(`SELECT tenant_id FROM tenant_directory WHERE status = 'active'`)).rows.map((r) => r.tenant_id as string));
   const out: string[] = [];
   for (const t of tenants) {
+    if (!(await withTenant(db, t, (tx) => dbEntitlements(tx).has('ops_docs')))) continue; // part of Operations and Documentation
     const on = await withTenant(db, t, async (tx) => !!(await tx.query(`SELECT tracking_enabled FROM company_setting`)).rows[0]?.tracking_enabled);
     if (!on) continue;
     const r = await checkTransshipments(db, t, now);

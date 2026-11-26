@@ -28,7 +28,7 @@ const Branding = z.object({ brand_color: z.string().regex(/^#[0-9A-Fa-f]{6}$/).n
  * Quotes: the company's own rate sheets (import wizard), the quotes built from them, margin rules (for people who may see margins), the archive and win rate, the branded PDF,
  * and the branding that PDF uses. Nothing here sends a message; follow-up drafts and the quotation itself go out only through a person's Send (the ApprovalGate).
  */
-@InModule('quotes')
+@InModule('sales')
 @Controller()
 export class RatesController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}

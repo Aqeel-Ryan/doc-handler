@@ -14,7 +14,7 @@ import { api, expectDirection, state, type Lang } from '../support';
  * It does NOT replace a screen-reader pass (docs/records/WCAG-AUDIT.md says what is left for a person). Failures are written to e2e/.results/keyboard-<lang>.json.
  */
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const MODULES = ['inbox', 'documents', 'bookings', 'quotes', 'customs', 'tracking', 'invoices', 'insights'];
+const MODULES = ['sales', 'ops_docs', 'customs', 'transport', 'accounts'];
 const PUBLIC = ['/tools', '/tools/incoterms', '/tools/demurrage', '/tools/consignment-note', '/tools/roi'];
 interface Stop { sel: string; top: number; left: number; right: number; visible: boolean; focusMarked: boolean; tabindex: number | null; label: string; row: string | null; href: string | null }
 type Finding = { screen: string; problem: string };

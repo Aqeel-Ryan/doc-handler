@@ -26,7 +26,7 @@ const Template = z.object({ name: z.string().trim().min(2).max(120), mode: z.str
 const ItemBody = z.object({ doc_type: z.enum(DOC_TYPES) }).strict();
 const ItemAction = z.object({ action: z.enum(['received', 'not_needed', 'promise', 'pause', 'resume', 'chase_now']), date: Day.nullable().optional(), document_id: z.string().uuid().nullable().optional() }).strict();
 
-@InModule('documents')
+@InModule('ops_docs')
 @Controller()
 export class FollowupsController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}

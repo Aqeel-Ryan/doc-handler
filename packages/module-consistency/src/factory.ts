@@ -83,8 +83,9 @@ export async function createDeps(opts: { db?: Db; queue: JobQueue; llm?: LlmProv
 }
 
 export async function handleJob(deps: Deps, job: Job): Promise<void> {
-  // A company without the Document check module never has a document read or a shipment reconciled.
-  if (!(await withTenant(deps.db, job.tenantId, (tx) => dbEntitlements(tx, deps.now).has('documents')))) return;
-  if (job.type === 'extract') await processDocumentVersion(deps, job.tenantId, job.documentVersionId);
-  else await reconcileShipment(deps, job.tenantId, job.shipmentId);
+  // Reading a document is Core: every company has it (Customs alone reads the documents its declaration needs). Comparing the documents of a shipment with each other
+  // (the general consistency checks) belongs to Operations and Documentation.
+  if (job.type === 'extract') { await processDocumentVersion(deps, job.tenantId, job.documentVersionId); return; }
+  if (!(await withTenant(deps.db, job.tenantId, (tx) => dbEntitlements(tx, deps.now).has('ops_docs')))) return;
+  await reconcileShipment(deps, job.tenantId, job.shipmentId);
 }

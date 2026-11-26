@@ -1,9 +1,9 @@
 import { Controller, Get } from '@nestjs/common';
 import { Public } from '../../common/permission.guard.ts';
 import { openApiDocument } from '../../openapi.ts';
-import { Platform } from '../../common/module.guard.ts';
+import { Core } from '../../common/module.guard.ts';
 
-@Platform()
+@Core()
 @Controller()
 export class SystemController {
   @Public()

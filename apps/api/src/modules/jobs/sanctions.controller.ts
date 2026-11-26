@@ -7,7 +7,7 @@ import { audit } from '@marsa/kernel';
 import type { Deps } from '@marsa/module-consistency';
 import { confirmRules, importRules, listRules, listRuleSets, parseRulesFile, sanctions, WorkflowError } from '@marsa/module-workflow';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
-import { InModule } from '../../common/module.guard.ts';
+import { Core } from '../../common/module.guard.ts';
 import { messagesOnly, parse, workflowHttpError } from '../../common/http.ts';
 import { Need, recordDenial } from '../../common/permission.guard.ts';
 import { visibleShipment } from '../../common/visibility.ts';
@@ -24,7 +24,7 @@ const Threshold = z.object({ threshold: z.number().min(0.5).max(1) }).strict();
  * Sanctions screening and the company's customs rule uploads. MARSA chooses no list and ships no rule: the company imports both. An open hit blocks outbound on its shipment
  * (the ApprovalGate refuses: see packages/module-workflow/src/sanctions/guard.ts) until a named person with sanctions.release decides it, in writing.
  */
-@InModule('customs')
+@Core()
 @Controller()
 export class SanctionsController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}

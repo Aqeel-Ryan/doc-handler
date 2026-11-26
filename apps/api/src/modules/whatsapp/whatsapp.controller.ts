@@ -6,7 +6,7 @@ import {
 import type { Deps } from '@marsa/module-consistency';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { AnyUser, Public } from '../../common/permission.guard.ts';
-import { Platform } from '../../common/module.guard.ts';
+import { Core } from '../../common/module.guard.ts';
 import { chatMeter } from './chat-meter.ts';
 import { draftApprovalHook, SEND_JOB_MESSAGE, type SendJobMessage } from './draft-approval.ts';
 
@@ -19,7 +19,7 @@ export const channelTransport: { current: HttpTransport | undefined } = { curren
  * happens after a message arrives is the Channels layer's (packages/channels): this file is only the HTTP edge. Telegram is read by polling in the
  * worker, so it has no webhook here, only the linking calls.
  */
-@Platform()
+@Core()
 @Controller()
 export class WhatsappController {
   constructor(@Inject(DEPS) private readonly deps: Deps, @Inject(SEND_JOB_MESSAGE) private readonly send: SendJobMessage) {}

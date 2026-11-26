@@ -8,7 +8,7 @@ import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { workflowActor } from '../../common/workflow-actor.ts';
 import { messagesOnly, parse, workflowHttpError } from '../../common/http.ts';
 import { AnyUser, Need } from '../../common/permission.guard.ts';
-import { Platform } from '../../common/module.guard.ts';
+import { Core } from '../../common/module.guard.ts';
 
 const CancelBody = z.object({ reason: z.string().trim().max(300).optional() }).strict();
 const text = z.string().trim().max(300).nullable().optional();
@@ -45,7 +45,7 @@ const AllocateBody = z.object({ user_id: z.string().uuid().nullable() }).strict(
  * Jobs and the hand-off between departments. Which jobs a person can see is decided in @marsa/module-workflow from
  * their role and department: an invisible job is a 404, like an invisible shipment.
  */
-@Platform()
+@Core()
 @Controller()
 export class JobsController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}

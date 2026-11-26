@@ -69,7 +69,7 @@ export const starters = (path: string): string[] => {
   if (/^\/jobs\/[0-9a-f-]{36}/.test(path)) return [uiText("What's missing on this job?"), uiText('Draft a delay update'), uiText('Where is this shipment?')];
   if (path.startsWith('/tasks')) return [uiText('What should I do first?'), uiText('Which jobs are at risk?')];
   if (path.startsWith('/inbox')) return [uiText('Which mails are waiting for me?'), uiText('Which enquiries are not allocated?')];
-  if (path.startsWith('/modules/quotes') || path.startsWith('/quotes')) return [uiText('Which quotes are waiting for the customer?'), uiText('Which enquiries need a quote?')];
+  if (path.startsWith('/modules/sales') || path.startsWith('/quotes')) return [uiText('Which quotes are waiting for the customer?'), uiText('Which enquiries need a quote?')];
   return [uiText('What needs me now?'), uiText('Which jobs are at risk?')];
 };
 

@@ -1,6 +1,6 @@
 import { withTenant, viewer, type Db, type Tx } from '@marsa/db';
 import { can, visibleDepartments } from '@marsa/access';
-import { audit, ApprovalGate, pgApprovalStore, type ApprovalGrant } from '@marsa/kernel';
+import { audit, ApprovalGate, dbEntitlements, pgApprovalStore, type ApprovalGrant } from '@marsa/kernel';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { receivables } from '../accounts.ts';
@@ -298,7 +298,7 @@ const EVERY: Record<string, number> = { daily: 86_400_000 - 3_600_000, weekly: 7
 export async function reportsTick(db: Db, tenantId: string, now: Date = new Date()): Promise<number> {
   return withTenant(db, tenantId, async (tx) => {
     let n = 0;
-    const modules = (await tx.query(`SELECT module FROM tenant_entitlement WHERE enabled`)).rows.map((r) => r.module as string);
+    const modules: string[] = await dbEntitlements(tx).all();
     const coordSees = !!(await tx.query(`SELECT coordinator_sees_margins AS v FROM company_setting`)).rows[0]?.v;
     for (const r of (await tx.query(`SELECT id, report, cadence, recipients, last_run_at FROM scheduled_report WHERE active`)).rows) {
       if (r.last_run_at && now.getTime() - new Date(r.last_run_at).getTime() < EVERY[r.cadence]!) continue;

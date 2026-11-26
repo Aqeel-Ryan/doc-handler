@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { apiFetch, errorText } from '@/lib/client';
 import { T } from '@/components/T';
 
-const LABEL: Record<string, string> = { inbox: 'Inbox', documents: 'Document check', bookings: 'Bookings', quotes: 'Quotes', customs: 'Customs', tracking: 'Track and trace', invoices: 'Invoices', insights: 'Insights' };
+const LABEL: Record<string, string> = { sales: 'Sales', ops_docs: 'Operations & Documentation', customs: 'Customs', transport: 'Transport', accounts: 'Accounts' };
 
 /** The module you land in after signing in. Blank: chosen by your role. */
 export function DefaultModule({ modules, current }: { modules: string[]; current: string | null }) {

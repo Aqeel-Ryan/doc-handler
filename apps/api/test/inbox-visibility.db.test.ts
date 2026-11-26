@@ -123,7 +123,7 @@ describe('counts and badges', () => {
     expect((await n(A)).urgent).toBe(2);
   });
   it('the module home number and the Tasks queue follow the same rule', async () => {
-    const home = async (c: Client) => ((await c.get('/modules/inbox/home')).body.kpis as Array<{ label: string; value: number }>).find((x) => x.label.startsWith('Mail waiting'))!.value;
+    const home = async (c: Client) => ((await c.get('/modules/ops_docs/home')).body.kpis as Array<{ label: string; value: number }>).find((x) => x.label.startsWith('Mail waiting'))!.value;
     expect(await home(A)).toBe(2);
     expect(await home(B)).toBe(1);
     expect(await home(ops)).toBe(4);

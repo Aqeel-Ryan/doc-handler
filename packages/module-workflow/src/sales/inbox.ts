@@ -96,10 +96,10 @@ async function senderKind(tx: Tx, addr: string): Promise<'staff' | 'partner' | n
   return null;
 }
 
-/** Does the company have a module that owns jobs? (Quotes or Bookings; Inbox alone does not.) */
+/** Does the company have a module a mailed enquiry or booking request starts a job in? (Sales, or Operations and Documentation; Core alone, Customs, Transport and Accounts do not: their jobs start from their own entry points.) */
 export async function mayOpenJobs(tx: Tx): Promise<boolean> {
   const e = dbEntitlements(tx);
-  return (await e.has('quotes')) || (await e.has('bookings'));
+  return (await e.has('sales')) || (await e.has('ops_docs'));
 }
 
 /** The kinds of mail that are about a shipment and that the Sales flow does not act on itself: when it sets one aside it is still shown to a person. (A request for a price or a booking that Sales judged not to be one stays set aside: that is Sales' own call.) */
@@ -223,8 +223,8 @@ async function processInbound(db: Db, tenantId: string, mail: MailText, ctx: Inb
     // item for a person (Inbox's own job), and mail that does not look like a shipment is left alone and not stored (company policy).
     if (!(await mayOpenJobs(tx))) {
       if (!looksLikeEnquiry({ from, subject: mail.subject, body: mail.body })) return { kind: 'ignored', reason: 'not a shipment mail' };
-      const id = await createTriage(tx, { kind: 'new_or_change', mailHash, from, subject: mail.subject, receivedAt: mail.date, reason: 'Looks like a shipment request. Your plan has no Quotes or Bookings module, so no job was opened: a person handles it.', data: { no_job_module: true } });
-      return { kind: 'triage', triageId: id, why: 'no Quotes or Bookings module: a person handles it' } as InboundOutcome;
+      const id = await createTriage(tx, { kind: 'new_or_change', mailHash, from, subject: mail.subject, receivedAt: mail.date, reason: 'Looks like a shipment request. Your plan has no Sales or Operations and Documentation module, so no job was opened: a person handles it.', data: { no_job_module: true } });
+      return { kind: 'triage', triageId: id, why: 'no Sales or Operations and Documentation module: a person handles it' } as InboundOutcome;
     }
 
     // 1. Is it the answer to something we sent? By the reply chain first, then by the job reference and who sent it.
@@ -748,7 +748,7 @@ const TRACKED_FIELDS = ['mode', 'origin_country', 'origin_port', 'destination_co
 export async function resolveTriage(tx: Tx, actor: Actor, id: string, action: 'dismiss' | 'make_job' | 'as_new' | 'as_change', now = new Date()): Promise<{ jobId: string | null }> {
   const t = await loadOpenTriage(tx, actor, id);
   const data = t.data as Record<string, unknown>;
-  if (action !== 'dismiss' && !(await mayOpenJobs(tx))) throw new WorkflowError('forbidden', 'Opening a job needs the Quotes or Bookings module.');
+  if (action !== 'dismiss' && !(await mayOpenJobs(tx))) throw new WorkflowError('forbidden', 'Opening a job needs the Sales or Operations and Documentation module.');
   if (action === 'dismiss') { await closeTriage(tx, actor, id, 'dismissed'); return { jobId: null }; }
   if (action === 'make_job') {
     if (t.kind === 'new_or_change') throw new WorkflowError('invalid', 'Say whether it is a new shipment or a change.');

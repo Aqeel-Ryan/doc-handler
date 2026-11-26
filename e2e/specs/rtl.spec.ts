@@ -21,7 +21,7 @@ const GAPS: Record<string, string[]> = fs.existsSync('e2e/ar-known-gaps.json') ?
 const DATA_THAT_LOOKS_LIKE_UI = new Set(['Owner', 'Busan', 'Hamad', 'import']);
 const seen: Record<string, number> = {};
 
-const MODULES = ['inbox', 'documents', 'bookings', 'quotes', 'customs', 'tracking', 'invoices', 'insights'].map((m) => `/modules/${m}`);
+const MODULES = ['sales', 'ops_docs', 'customs', 'transport', 'accounts'].map((m) => `/modules/${m}`);
 const SCREENS = [
   '/today', '/tasks', '/inbox', '/inbox/unmet', '/shipments', '/shipments/new', '/shipments/deleted', '/jobs', '/jobs/new', '/review', '/review/done', '/alerts', '/tracking', '/tracking/events',
   '/partners', '/tariff', '/sanctions', '/rates', '/margin-rules', '/quotes/archive', '/settings', '/settings/branding', '/settings/air', '/settings/departments', '/customs-rules', '/hauliers',

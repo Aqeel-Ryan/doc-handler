@@ -3,14 +3,14 @@ import type { Deps } from '@marsa/module-consistency';
 import { WorkflowError } from '@marsa/module-workflow';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { workflowHttpError } from '../../common/http.ts';
-import { Platform } from '../../common/module.guard.ts';
+import { Core } from '../../common/module.guard.ts';
 import { AnyUser, Public } from '../../common/permission.guard.ts';
 import { requireOperator, type Rq } from '../operator/operator.controller.ts';
 import { createDemoCompany, isDemo, play } from './player.ts';
 import { SCENARIOS } from './scenarios.ts';
 
 /** The demo company and its scenario player (docs/guides/demo.md). Scenarios run only in a company marked demo, by its Owner or Manager; the operator makes the demo company. */
-@Platform()
+@Core()
 @Controller()
 export class DemoController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}

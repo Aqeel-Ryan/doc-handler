@@ -7,7 +7,7 @@ import { findMail, googleConfig, listMailboxes, liveAttachment, liveList, liveMe
 import type { Deps } from '@marsa/module-consistency';
 import { hashId, inbox, inboundMailKey } from '@marsa/module-workflow';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
-import { InModule } from '../../common/module.guard.ts';
+import { Core } from '../../common/module.guard.ts';
 import { messagesOnly, parse, workflowHttpError } from '../../common/http.ts';
 import { Need } from '../../common/permission.guard.ts';
 import { jobMessageView } from '../jobs/message-view.ts';
@@ -22,7 +22,7 @@ const Close = z.object({ reason: z.enum(inbox.CLOSE_REASONS), category: z.enum(i
  * The Inbox module: mail that needs a person, as items with exactly one owner (inbox/items.ts). Reading needs job.view; acting needs job.work.
  * Nothing here sends anything. The text of an item's mail is kept only as the company's mail_body_storage policy says.
  */
-@InModule('inbox')
+@Core()
 @Controller()
 export class InboxController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}

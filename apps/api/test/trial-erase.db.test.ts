@@ -45,7 +45,7 @@ describe('who is due', () => {
     const ended = await trial('Ended Co'), inGrace = await trial('Grace Co', { start: new Date('2026-11-18T10:30:00Z') }), running = await trial('Running Co', { start: new Date('2026-11-21T10:00:00Z') });
     const unstarted = await registerCompany(db, { companyName: 'Never Started', country: 'QA', ownerName: 'N', email: `ns.${run}@trial.test`, password: 'a-long-password-1' });
     const paid = await trial('Paid Co');
-    await acting(paid.tenantId, (tx) => savePlan(tx, 'test', { code: `paid${run}`, name: 'Paid', includedRequests: 10, modules: [{ module: 'inbox' }] }));
+    await acting(paid.tenantId, (tx) => savePlan(tx, 'test', { code: `paid${run}`, name: 'Paid', includedRequests: 10, modules: [{ module: 'ops_docs' }] }));
     await acting(paid.tenantId, (tx) => assignPlan(tx, 'op', `paid${run}`, { now: START }));
     const due = await dueTrials(db, AFTER_GRACE, 168);
     expect(due).toContain(ended.tenantId);
@@ -91,7 +91,7 @@ describe('erasing one', () => {
   });
   it('an upgrade saves it too, and a company that is not on a trial is never erased', async () => {
     const c = await trial('Upgraded Co');
-    await acting(c.tenantId, (tx) => savePlan(tx, 'test', { code: `up${run}`, name: 'Up', includedRequests: 10, modules: [{ module: 'inbox' }] }));
+    await acting(c.tenantId, (tx) => savePlan(tx, 'test', { code: `up${run}`, name: 'Up', includedRequests: 10, modules: [{ module: 'ops_docs' }] }));
     await acting(c.tenantId, (tx) => assignPlan(tx, 'op', `up${run}`, { now: START }));
     expect(await eraseTrial(eraser().e, c.tenantId)).toMatchObject({ erased: false });
     const plain = await newTenant(db, 'NoPlanCo');

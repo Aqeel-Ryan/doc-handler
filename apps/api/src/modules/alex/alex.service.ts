@@ -1,8 +1,8 @@
 import { can, type Principal } from '@marsa/access';
 import { viewer, withTenant } from '@marsa/db';
-import { dbEntitlements } from '@marsa/kernel';
+import { dbEntitlements, isModule, notLicensedLine } from '@marsa/kernel';
 import type { Deps } from '@marsa/module-consistency';
-import { ALEX_TOOLS, ARGS, choose, draftStatusReply, getJob, insight, listPurchaseInvoices, pickTool, WorkflowError, type Actor, type AlexTool, type JsonRead } from '@marsa/module-workflow';
+import { ALEX_TOOLS, ALEX_TOOL_MODULE, ARGS, choose, toolsFor, draftStatusReply, getJob, insight, listPurchaseInvoices, pickTool, WorkflowError, type Actor, type AlexTool, type JsonRead } from '@marsa/module-workflow';
 import { alexReaderFromEnv } from '@marsa/platform';
 import { mayOpenReport } from '../home/insights.controller.ts';
 import { mayViewMargin } from '../../common/margin.ts';
@@ -29,9 +29,13 @@ const HELP = 'I can look things up for you and make drafts and tasks, never send
 export async function ask(deps: Deps, req: AuthedRequest, question: string): Promise<AlexAnswer> {
   const s = req.session;
   if (!s) throw new WorkflowError('forbidden', 'Only a signed-in person can ask the assistant.');
-  const { tool, args, by } = await pickTool(alexReader(), question);
+  // The assistant only knows the tools of the modules the company has; a request that needs another one gets one plain line, never that module's data.
+  const modules = await withTenant(deps.db, req.tenantId, (tx) => dbEntitlements(tx, deps.now).all());
+  const { tool, args, by } = await pickTool(alexReader(), question, toolsFor(modules));
   let out: AlexAnswer;
-  if (tool === 'unknown') out = { tool, answer: 'I can only help with your shipments, jobs, quotations, invoices and tasks, using the tools I have. Ask "what can you do?" to see them.', citations: [], created: null };
+  const need = tool === 'unknown' ? 'core' : ALEX_TOOL_MODULE[tool];
+  if (tool !== 'unknown' && isModule(need) && !modules.includes(need)) out = { tool: 'unknown', answer: notLicensedLine(need), citations: [], created: null };
+  else if (tool === 'unknown') out = { tool, answer: 'I can only help with your shipments, jobs, quotations, invoices and tasks, using the tools I have. Ask "what can you do?" to see them.', citations: [], created: null };
   else {
     const parsed = ARGS[tool].safeParse(args);
     if (!parsed.success) out = { tool: 'unknown', answer: 'I could not read a valid reference or title in that.', citations: [], created: null };
@@ -84,7 +88,7 @@ async function run(deps: Deps, req: AuthedRequest, tool: AlexTool, args: Record<
         return { tool, answer: `${j.reference}: quotation v${q.version} is ${q.status}, ${q.currency} ${q.sell.toLocaleString('en-US')}${q.valid ? `, valid until ${q.valid}` : ''}${withMargin ? `, margin ${q.margin}%` : ''}.`, citations: cite, created: null };
       }
       case 'win_rate': {
-        if (!(await mayOpenReport(deps, req, 'quotes')) || !(await dbEntitlements(tx, deps.now).has('quotes'))) return none('The quote report is not part of your role.');
+        if (!(await mayOpenReport(deps, req, 'quotes')) || !(await dbEntitlements(tx, deps.now).has('sales'))) return none('The quote report is not part of your role.');
         const r = await insight(tx, 'quotes', { actor, now: deps.now(), mayMargin: false, modules: await dbEntitlements(tx, deps.now).all() }) as { stats: { won: number; lost: number; expired: number; winRatePct: number | null } };
         return { tool, answer: r.stats.winRatePct == null ? 'No quotation has been decided yet, so there is no win rate.' : `The win rate is ${r.stats.winRatePct}%: ${r.stats.won} won, ${r.stats.lost} lost, ${r.stats.expired} expired (quotations still open are not counted).`, citations: [{ type: 'report', ref: 'Quote archive', href: '/quotes/archive' }], created: null };
       }

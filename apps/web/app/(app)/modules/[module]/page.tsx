@@ -19,13 +19,13 @@ interface Home {
 export default async function ModuleHome({ params }: { params: Promise<{ module: string }> }) {
   const tr = await getTr();
   const { module } = await params;
-  if (module === 'inbox') redirect('/inbox');
+  if (module === 'inbox') redirect('/inbox'); // the Inbox is Core
   const me = await getMe();
   if (me && !me.modules.includes(module)) {
-    if (!['inbox', 'documents', 'bookings', 'quotes', 'customs', 'tracking', 'invoices', 'insights'].includes(module)) notFound();
-    redirect('/tasks');
+    if (!['sales', 'ops_docs', 'customs', 'transport', 'accounts'].includes(module)) notFound();
+    redirect(`/not-in-plan?module=${module}`);
   }
-  if (module === 'quotes') {
+  if (module === 'sales') {
     const board = await api<{ rows: BoardRow[]; activity: QuoteActivity[]; kpis: QuoteKpis }>('/sales/quotes-board');
     const canCreate = !!me?.permissions.includes('job.create');
     return <QuotesBoard rows={board.rows} activity={board.activity} kpis={board.kpis} initial={{ tab: 'todo', stages: [], statuses: [] }} meId={me?.user?.id ?? ''}

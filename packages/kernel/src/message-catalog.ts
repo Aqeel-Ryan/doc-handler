@@ -246,7 +246,7 @@ export const MESSAGE_TEMPLATES: readonly string[] = [
   "Only the person who has it can hand it over. Take it first.",
   "Opened by {replace} from a mail MARSA could not read (“{v1}” from {v2}). Fill in the details from the mail, then prepare the rate requests.",
   "Opened from a mail forwarded by {forwardedBy}. The customer ({v1}) was read from the forwarded message: check the address before you send anything to them.",
-  "Opening a job needs the Quotes or Bookings module.",
+  "Opening a job needs the Sales or Operations and Documentation module.",
   "Our record now has the customer's change: {join}. This does NOT change the documents: {v1}. {label}: {consequence} {cost}. The request to the carrier is a draft until you send it.",
   "Owners and Managers play the scenarios.",
   "Owners and Managers set up expected documents.",

@@ -10,7 +10,7 @@ import { withTenant } from '@marsa/db';
 import { DEPS, RateLimiter, readCookie } from '../../common/auth.guard.ts';
 import { authHttpError, messagesOnly, parse } from '../../common/http.ts';
 import { Public } from '../../common/permission.guard.ts';
-import { Platform } from '../../common/module.guard.ts';
+import { Core } from '../../common/module.guard.ts';
 
 /**
  * The platform operator (the app owner) is not a person of any company: own sign-in, own session cookie, own audit trail. The company
@@ -37,7 +37,7 @@ export async function requireOperator(deps: Deps, req: Rq, change: boolean): Pro
 }
 
 @Public()
-@Platform()
+@Core()
 @Controller('operator')
 export class OperatorController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}

@@ -78,13 +78,30 @@ describe('a company without a module gets 403 on every one of its endpoints', ()
     await c.get('/tracking/live');
     const id = [...tenants].find(([, v]) => v === c)![0];
     const a = await withTenant(db, id, async (tx) => (await tx.query(`SELECT * FROM audit_entry WHERE action = 'permission.denied' ORDER BY id DESC LIMIT 1`)).rows[0]);
-    expect(a.entity_id).toBe('module.tracking');
+    expect(a.entity_id).toBe('module.ops_docs');
   });
 
-  it('an entitlement past its end date stops working', async () => {
+  it('an entitlement past its end date and its grace period stops working', async () => {
     const c = await clientFor('expired', MODULES);
     const id = [...tenants].find(([, v]) => v === c)![0];
-    await withTenant(db, id, (tx) => tx.query(`UPDATE tenant_entitlement SET ends_at = now() - interval '1 day' WHERE module = 'tracking'`));
-    expect((await c.get('/tracking/live')).status).toBe(403);
+    await withTenant(db, id, (tx) => tx.query(`UPDATE tenant_entitlement SET ends_at = now() - interval '30 days' WHERE module = 'ops_docs'`));
+    const r = await c.get('/tracking/live');
+    expect(r.status).toBe(403);
+    expect(r.body).toMatchObject({ reason: 'module_not_licensed', module: 'ops_docs' }); // the web turns this into the plain "not part of your plan" page
+  });
+
+  it('inside its grace period a module can be read but not changed', async () => {
+    const c = await clientFor('grace', MODULES);
+    const id = [...tenants].find(([, v]) => v === c)![0];
+    await withTenant(db, id, (tx) => tx.query(`UPDATE tenant_entitlement SET ends_at = now() - interval '1 day' WHERE module = 'ops_docs'`));
+    expect((await c.get('/tracking/live')).status).not.toBe(403); // reads still reach the module (here the tracking provider is simply not configured)
+    const w = await c.req('POST', '/bookings', {});
+    expect(w.status).toBe(403);
+    expect(w.body).toMatchObject({ reason: 'module_read_only', module: 'ops_docs' });
+  });
+
+  it('Core never depends on a licence: a company with no module still has its Inbox, jobs list, tasks and sanctions screens', async () => {
+    const c = await clientFor('core', []);
+    for (const path of ['/tasks', '/jobs', '/inbox', '/sanctions']) expect([401, 403].includes((await c.get(path)).status), path).toBe(false);
   });
 });

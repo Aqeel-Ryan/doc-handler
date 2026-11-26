@@ -1,4 +1,4 @@
-import type { ModuleName } from './entitlements.ts';
+import type { Declared, ModuleName } from './entitlements.ts';
 
 /**
  * The cross-module task view (brief section 2.2 / 3). Not a new store: every task is a row someone else already owns (a problem, a review
@@ -28,7 +28,8 @@ export interface TaskItem {
   draft?: { id: string; job_id: string; kind: string; to: string[]; subject: string; body: string; content_hash: string };
   /** A failure: why, and (only where repeating it is safe) how to try again. */
   failure?: { reason: string; retry: { method: 'POST'; path: string } | null };
-  module: ModuleName;
+  /** The module the row belongs to, or core (shown to every company). */
+  module: Declared;
   tab: TaskTab;
   reference: string;                // shipment or job reference
   client: string | null;
@@ -95,7 +96,7 @@ export function countByTab(tasks: TaskItem[]): Record<TaskTab, number> {
 
 /** Only modules the company has, and tasks the person is allowed to see (the database already filtered rows by visibility). */
 export function entitledTasks(tasks: TaskItem[], modules: readonly ModuleName[]): TaskItem[] {
-  return tasks.filter((x) => modules.includes(x.module));
+  return tasks.filter((x) => x.module === 'core' || modules.includes(x.module));
 }
 
 /**

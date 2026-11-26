@@ -221,7 +221,7 @@ export async function acceptCustomerQuote(tx: Tx, actor: Actor, jobId: string, v
   await addCharge(tx, jobId, { kind: 'freight', direction: 'receivable', description: 'Freight as quoted', counterparty: job.customer_name, amount: cq.sell_amount, currency: cq.currency, dept: 'sales', sourceRef: `customer_quote:${cq.id}`, by: actor.label });
   await addCharge(tx, jobId, { kind: 'freight', direction: 'payable', description: 'Freight as quoted by the partner', counterparty: sq.name, amount: Number(sq.total_amount), currency: sq.currency.trim(), dept: 'sales', sourceRef: `partner_quote:${job.selected_quote_id}`, by: actor.label });
   // The booking is made from the accepted quotation (if the company has Bookings): a draft for a person to review; nothing is pushed.
-  if (await dbEntitlements(tx).has('bookings')) {
+  if (await dbEntitlements(tx).has('ops_docs')) {
     const b = await createFromQuote(tx, { label: actor.label, userId: actor.userId, role: actor.role }, job as unknown as Record<string, any>, { id: cq.id, sell_amount: cq.sell_amount, currency: cq.currency }, new Date());
     await addEvent(tx, jobId, { department: 'sales', kind: 'booking.created', actor: actor.label, summary: `Booking ${b.reference} was made from the accepted quotation. Review it in Bookings.` });
   }

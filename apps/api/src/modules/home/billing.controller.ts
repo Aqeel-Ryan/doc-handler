@@ -3,11 +3,11 @@ import { withTenant } from '@marsa/db';
 import type { Deps } from '@marsa/module-consistency';
 import { listBillingInvoices, usageSummary } from '@marsa/module-workflow';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
-import { Platform } from '../../common/module.guard.ts';
+import { Core } from '../../common/module.guard.ts';
 import { AnyUser } from '../../common/permission.guard.ts';
 
 /** What the company is on and has used (docs/guides/billing.md). Owners, Managers, Finance and Accounts. Prices are shown only where they are on file. */
-@Platform()
+@Core()
 @Controller()
 export class BillingController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}

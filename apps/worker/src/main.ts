@@ -97,11 +97,12 @@ const salesEvery = Number(process.env.SALES_TICK_SECONDS ?? 60) * 1000;
 let salesBusy = false;
 // AIS: the vessel of every active shipment leg is watched without anyone starting it (docs/guides/tracking.md has the provider's limits).
 let aisWatcher: AisWatcher | null = null;
+let aisTimer: ReturnType<typeof setInterval> | null = null;
 if (process.env.AISSTREAM_API_KEY && process.env.AIS_WATCH !== 'off') {
   aisWatcher = new AisWatcher({ db: deps.db, apiKey: process.env.AISSTREAM_API_KEY, now: deps.now });
   const syncAis = () => aisWatcher!.sync().then((r) => { if (r.watching || r.needMmsi) console.log(`[ais] watching ${r.watching} vessel(s); ${r.needMmsi} without an MMSI yet${r.over ? `; ${r.over} over the cap` : ''}`); }).catch((e) => console.error(`[ais] sync failed: ${(e as Error).message}`));
   void syncAis();
-  setInterval(syncAis, 60_000);
+  aisTimer = setInterval(syncAis, 60_000);
 } else console.log('[ais] automatic vessel watching is off (no AISSTREAM_API_KEY, or AIS_WATCH=off)');
 // Alert delivery to a person's OWN linked Telegram chat and own verified email (D-52). Off for a channel that is not set up, with a line in the log of what was skipped.
 const noticeIo = { telegram: telegramFromEnv(process.env, undefined, () => undefined), mailer: smtpNoticeMailer(), base: (process.env.PUBLIC_BASE_URL ?? process.env.WEB_ORIGIN ?? 'http://localhost:3000').replace(/\/$/, '') };
@@ -182,6 +183,7 @@ const shutdown = async () => {
   if (sweepTimer) clearInterval(sweepTimer);
   if (purgeTimer) clearInterval(purgeTimer);
   clearInterval(trialTimer);
+  if (aisTimer) clearInterval(aisTimer);
   clearInterval(transshipTimer);
   if (costTimer) clearInterval(costTimer);
   clearInterval(auditTimer);

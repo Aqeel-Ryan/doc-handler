@@ -2,16 +2,16 @@ import { BadRequestException, Body, Controller, Get, HttpCode, Inject, NotFoundE
 import { z } from 'zod';
 import { can, canRestoreDeleted, mayWorkIn, visibleDepartments, type Department } from '@marsa/access';
 import { withTenant } from '@marsa/db';
-import { audit, countByTab, countBySegment, defaultSegment, segmentOf, dbEntitlements, entitledTasks, needsAction, pickOwner, sortTasks, type ModuleName, type TaskItem, codify } from '@marsa/kernel';
+import { audit, countByTab, countBySegment, defaultSegment, segmentOf, dbEntitlements, entitledTasks, needsAction, pickOwner, sortTasks, type Declared, type ModuleName, type TaskItem, codify } from '@marsa/kernel';
 import type { Deps } from '@marsa/module-consistency';
 import { STAGES } from '@marsa/module-workflow';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
-import { Platform } from '../../common/module.guard.ts';
+import { Core } from '../../common/module.guard.ts';
 import { Need, recordDenial } from '../../common/permission.guard.ts';
 import { parse } from '../../common/http.ts';
 import { jobMessageView } from '../jobs/message-view.ts';
 
-const DEPT_MODULE: Record<string, ModuleName> = { sales: 'quotes', documentation: 'documents', operations: 'documents', customs: 'customs', transport: 'bookings', accounts: 'invoices' };
+const DEPT_MODULE: Record<string, ModuleName> = { sales: 'sales', documentation: 'ops_docs', operations: 'ops_docs', customs: 'customs', transport: 'transport', accounts: 'accounts' };
 const ALERT_TITLE: Record<string, string> = {
   shipment_deleted: 'A shipment file was deleted', arrival_moved: 'An arrival moved', late_change: 'A late change was asked for', late_change_escalated: 'A late change needs attention', mail_handed_over: 'A mail was handed to you',
   chase_escalated: 'A customer has not answered', customs_hold: 'Customs is holding cargo', milestone: 'A milestone was recorded', sanctions_hit: 'A sanctions screening hit', bonded_due: 'A bonded period is ending',
@@ -25,7 +25,7 @@ const route = (o: string | null, d: string | null) => (o || d ? { origin: o, des
  * (Sales, Operations, Customs, Transport, Accounts). Nothing is stored here; each row belongs to the module that owns it. The
  * database applies the person's shipment visibility, and a module the company lacks contributes nothing.
  */
-@Platform()
+@Core()
 @Controller()
 export class TasksController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}
@@ -132,13 +132,13 @@ export async function loadTasks(deps: Deps, req: AuthedRequest) {
       (SELECT j.assignee_user_id FROM job j WHERE j.shipment_id = s.id AND j.assignee_user_id IS NOT NULL ORDER BY j.updated_at DESC LIMIT 1) AS job_assignee,
       (SELECT p.user_id FROM shipment_participant p WHERE p.shipment_id = s.id AND p.removed_at IS NULL ORDER BY p.added_at LIMIT 1) AS first_participant`;
     const items: TaskItem[] = [];
-    if (modules.includes('documents')) {
+    { // document review, problems and unlinked files are Core: every company has them
       for (const f of (await tx.query(
         `SELECT f.id, f.title, f.detail, f.deadline_at, f.opened_at AS created_at, f.assignee_user_id AS assignee, s.id AS shipment_id, s.reference, s.origin_country, s.destination_country, ${SHIP_CANDS},
                 EXISTS (SELECT 1 FROM outbound_message o WHERE o.finding_id = f.id AND o.status = 'sent') AS chased
          FROM finding f JOIN shipment s ON s.id = f.shipment_id
          WHERE f.state = 'open' AND f.mode = 'live' AND NOT s.is_retrospective AND s.archived_at IS NULL`)).rows) {
-        items.push({ id: `finding:${f.id}`, source: 'finding', module: 'documents', tab: f.chased ? 'waiting' : 'needs_you', reference: f.reference, client: null, title: f.title,
+        items.push({ id: `finding:${f.id}`, source: 'finding', module: 'core', tab: f.chased ? 'waiting' : 'needs_you', reference: f.reference, client: null, title: f.title,
           explanation: f.chased ? 'A message was sent. No reply yet.' : String(f.detail ?? '').slice(0, 240), route: route(f.origin_country, f.destination_country),
           owner: ownerOf(f.assignee, f.ops_owner, f.job_assignee, f.first_participant),
           since: new Date(f.created_at).toISOString(), deadline: f.deadline_at ? new Date(f.deadline_at).toISOString() : null, href: `/shipments/${f.shipment_id}` });
@@ -146,7 +146,7 @@ export async function loadTasks(deps: Deps, req: AuthedRequest) {
       for (const r of (await tx.query(
         `SELECT t.id, t.created_at, t.assignee_user_id AS assignee, d.id AS document_id, s.reference, s.origin_country, s.destination_country, ${SHIP_CANDS}
          FROM review_task t JOIN document d ON d.id = t.document_id JOIN shipment s ON s.id = d.shipment_id WHERE t.state = 'open' AND s.archived_at IS NULL`)).rows) {
-        items.push({ id: `review:${r.id}`, source: 'review', module: 'documents', tab: 'needs_you', reference: r.reference, client: null, title: 'Check extracted data',
+        items.push({ id: `review:${r.id}`, source: 'review', module: 'core', tab: 'needs_you', reference: r.reference, client: null, title: 'Check extracted data',
           explanation: 'Some values on this document need a person to confirm them.', route: route(r.origin_country, r.destination_country),
           owner: ownerOf(r.assignee, r.ops_owner, r.job_assignee, r.first_participant),
           since: new Date(r.created_at).toISOString(), deadline: null, href: `/review/${r.document_id}` });
@@ -157,17 +157,17 @@ export async function loadTasks(deps: Deps, req: AuthedRequest) {
           `SELECT s.id, s.reference, s.created_at, s.origin_country, s.destination_country, ${SHIP_CANDS}
            FROM shipment s WHERE s.archived_at IS NULL AND s.deleted_at IS NULL AND NOT s.is_retrospective AND NOT EXISTS (SELECT 1 FROM job j WHERE j.shipment_id = s.id)
              AND EXISTS (SELECT 1 FROM document d WHERE d.shipment_id = s.id)`)).rows) {
-          items.push({ id: `unlinked:${u.id}`, source: 'review', segment: 'review', module: 'documents', tab: 'needs_you', reference: u.reference, client: null, title: 'Documents not linked to a job',
+          items.push({ id: `unlinked:${u.id}`, source: 'review', segment: 'review', module: 'core', tab: 'needs_you', reference: u.reference, client: null, title: 'Documents not linked to a job',
             explanation: 'These documents belong to no job yet. Link them to a job, or create one.', route: route(u.origin_country, u.destination_country),
             owner: ownerOf(u.ops_owner, u.job_assignee, u.first_participant), since: new Date(u.created_at).toISOString(), deadline: null, href: `/shipments/${u.id}` });
         }
       }
     }
-    if (modules.includes('inbox')) {
+    { // the Inbox is Core
       for (const m of (await tx.query(
         `SELECT t.id, t.kind, t.summary, t.from_addr, t.subject, t.reason, t.created_at, t.assignee_user_id AS assignee, (SELECT mb.user_id FROM mailbox mb WHERE mb.id::text = t.data->>'mailbox_id') AS mailbox_user
          FROM inbound_triage t WHERE t.status = 'open'`)).rows) {
-        items.push({ id: `triage:${m.id}`, source: 'triage', module: 'inbox', tab: 'needs_you', reference: m.subject ?? 'Mail', client: m.from_addr,
+        items.push({ id: `triage:${m.id}`, source: 'triage', module: 'core', tab: 'needs_you', reference: m.subject ?? 'Mail', client: m.from_addr,
           title: m.kind === 'inbox' ? String(m.summary ?? 'Mail for a person') : m.kind === 'unreadable' ? 'Read this mail yourself' : m.kind === 'forwarded' ? 'Check a forwarded mail' : 'New request or a change to one', explanation: String(m.reason).slice(0, 240),
           route: null, owner: ownerOf(m.assignee, m.mailbox_user), since: new Date(m.created_at).toISOString(), deadline: null, href: m.kind === 'inbox' ? '/inbox' : '/jobs' });
       }
@@ -193,16 +193,15 @@ export async function loadTasks(deps: Deps, req: AuthedRequest) {
     }
     // Tasks made for this person (a difference on a supplier invoice, something Alex was asked to remember): theirs only.
     if (s) {
-      const firstModule = (modules.includes('invoices') ? 'invoices' : modules[0]) as ModuleName | undefined;
+      const firstModule: Declared = 'core';
       for (const t of (await tx.query(`SELECT id, title, detail, due_on, link, created_at FROM user_task WHERE user_id = $1 AND status = 'open'`, [s.userId])).rows) {
-        if (!firstModule) break;
-        items.push({ id: `task:${t.id}`, source: 'task', module: String(t.link ?? '').startsWith('/invoices') && modules.includes('invoices') ? 'invoices' : firstModule, tab: 'needs_you', reference: 'Task', client: null, title: t.title, explanation: String(t.detail ?? '').slice(0, 240), route: null,
+        items.push({ id: `task:${t.id}`, source: 'task', module: String(t.link ?? '').startsWith('/invoices') && modules.includes('accounts') ? 'accounts' : firstModule, tab: 'needs_you', reference: 'Task', client: null, title: t.title, explanation: String(t.detail ?? '').slice(0, 240), route: null,
           owner: { user_id: s.userId, name: active.get(s.userId) ?? 'You', explicit: true }, since: new Date(t.created_at).toISOString(), deadline: t.due_on ? new Date(`${t.due_on.toISOString?.().slice(0, 10) ?? String(t.due_on).slice(0, 10)}T12:00:00Z`).toISOString() : null, href: t.link ?? '/tasks' });
       }
     }
     // ── Alerts, drafts waiting for permission, and failures: what the Alerts page and several other screens used to hold, now rows of the same list ──
-    const firstMod = (modules.includes('invoices') ? 'invoices' : modules[0]) as ModuleName | undefined;
-    if (s && firstMod) {
+    const firstMod: Declared = 'core';
+    if (s) {
       const me = { userId: s.userId, role: s.role };
       const mine = { role: s.role, functions: s.functions };
       const workDepts = depts.filter((d) => mayWorkIn(mine, d as Department));
@@ -236,9 +235,9 @@ export async function loadTasks(deps: Deps, req: AuthedRequest) {
         }
       }
       // A booking that is ready to push waits for an approval too.
-      if (can(req.principal, 'booking.push') && modules.includes('bookings')) {
+      if (can(req.principal, 'booking.push') && modules.includes('ops_docs')) {
         for (const b of (await tx.query(`SELECT id, reference, client_name, created_at, updated_at FROM booking WHERE status = 'ready' ORDER BY created_at`)).rows) {
-          items.push({ id: `booking:${b.id}`, source: 'booking', module: 'bookings', tab: 'ready', segment: 'send', actionable: true, reference: b.reference, client: b.client_name, title: 'A booking is ready to push: it needs your approval',
+          items.push({ id: `booking:${b.id}`, source: 'booking', module: 'ops_docs', tab: 'ready', segment: 'send', actionable: true, reference: b.reference, client: b.client_name, title: 'A booking is ready to push: it needs your approval',
             explanation: 'Read it once more, then approve the push.', route: null, owner: ownerOf(null), since: new Date(b.updated_at ?? b.created_at).toISOString(), deadline: null, href: `/bookings/${b.id}` });
         }
       }
@@ -268,9 +267,9 @@ export async function loadTasks(deps: Deps, req: AuthedRequest) {
           title: b.status === 'reconnect_needed' ? `Mailbox ${b.address} needs to be connected again` : `Mailbox ${b.address} is failing to sync`, explanation: String(b.last_error ?? 'Mail is not being read until this is fixed.').slice(0, 240), route: null, owner: ownerOf(null),
           since: new Date(b.last_sync_at ?? Date.now()).toISOString(), deadline: null, href: '/account', failure: { reason: String(b.last_error ?? b.status), retry: null } });
       }
-      if (can(req.principal, 'booking.push') && modules.includes('bookings')) {
+      if (can(req.principal, 'booking.push') && modules.includes('ops_docs')) {
         for (const p of (await tx.query(`SELECT p.id, p.booking_id, p.last_error, p.status, p.created_at, b.reference FROM tms_push p JOIN booking b ON b.id = p.booking_id WHERE p.status IN ('failed', 'dead') ORDER BY p.created_at DESC LIMIT 50`)).rows) {
-          items.push({ id: `failure:push:${p.id}`, source: 'failure', module: 'bookings', tab: 'needs_you', segment: 'errors', actionable: true, reference: p.reference, client: null, title: p.status === 'dead' ? 'A booking push gave up' : 'A booking push failed',
+          items.push({ id: `failure:push:${p.id}`, source: 'failure', module: 'ops_docs', tab: 'needs_you', segment: 'errors', actionable: true, reference: p.reference, client: null, title: p.status === 'dead' ? 'A booking push gave up' : 'A booking push failed',
             explanation: String(p.last_error ?? 'The booking system did not accept it.').slice(0, 240), route: null, owner: ownerOf(null), since: new Date(p.created_at).toISOString(), deadline: null, href: `/bookings/${p.booking_id}`,
             failure: { reason: String(p.last_error ?? p.status), retry: null } });
         }

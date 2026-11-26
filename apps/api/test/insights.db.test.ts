@@ -48,11 +48,12 @@ describe('who sees which report', () => {
     expect((await get(owner, 'nonsense')).status).toBe(404);
     expect(await sql(async (t) => Number((await t.query(`SELECT count(*) AS n FROM audit_entry WHERE action = 'permission.denied' AND data->>'reason' = 'insight'`)).rows[0].n))).toBeGreaterThanOrEqual(3);
   });
-  it('a company without the Insights module has no reports', async () => {
-    await sql((t) => t.query(`UPDATE tenant_entitlement SET enabled = false WHERE module = 'insights'`));
-    expect((await owner.get('/insights')).body.reports).toEqual([]);
-    expect((await get(owner, 'jobs')).status).toBe(404);
-    await sql((t) => t.query(`UPDATE tenant_entitlement SET enabled = true WHERE module = 'insights'`));
+  it('Insights is Core, but a company without a module sees none of that module\'s reports', async () => {
+    await sql((t) => t.query(`UPDATE tenant_entitlement SET enabled = false WHERE module = 'sales'`));
+    const r = (await owner.get('/insights')).body.reports as string[];
+    expect(r).toContain('jobs'); expect(r).not.toContain('quotes'); expect(r).not.toContain('margin');
+    expect((await get(owner, 'quotes')).status).toBe(404);
+    await sql((t) => t.query(`UPDATE tenant_entitlement SET enabled = true WHERE module = 'sales'`));
   });
 });
 

@@ -10,7 +10,7 @@ import type { Deps } from '@marsa/module-consistency';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { authHttpError, messagesOnly, parse, workflowHttpError } from '../../common/http.ts';
 import { Need } from '../../common/permission.guard.ts';
-import { Platform } from '../../common/module.guard.ts';
+import { Core } from '../../common/module.guard.ts';
 
 const Invite = z.object({ email: z.string().trim().max(200), role: z.enum(ROLES), department: z.enum(DEPARTMENTS).nullable().optional(), department_id: z.string().uuid().nullable().optional() }).strict();
 const Bulk = z.object({
@@ -34,7 +34,7 @@ const NewService = z.object({
 }).strict();
 
 /** Team and roles: Owner only. Every invite, role change, scope change and deactivation is audited. */
-@Platform()
+@Core()
 @Controller('team')
 @Need('team.manage')
 export class TeamController {

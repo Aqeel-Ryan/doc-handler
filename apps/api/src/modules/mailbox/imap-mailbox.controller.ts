@@ -9,7 +9,7 @@ import {
 import type { Deps } from '@marsa/module-consistency';
 import { DEPS, RateLimiter, type AuthedRequest } from '../../common/auth.guard.ts';
 import { AnyUser, recordDenial } from '../../common/permission.guard.ts';
-import { InModule } from '../../common/module.guard.ts';
+import { Core } from '../../common/module.guard.ts';
 
 /**
  * Connect a mailbox on any IMAP/SMTP host with an app password (Zoho first). Read-only by default;
@@ -49,7 +49,7 @@ function problem(e: unknown): never {
 
 const testLimit = new RateLimiter(10, 10 * 60_000);
 
-@InModule('inbox')
+@Core()
 @Controller()
 @AnyUser()
 export class ImapMailboxController {

@@ -7,24 +7,24 @@ describe('post-login landing', () => {
     expect(landingFor({ entitled: all, defaultModule: 'customs', role: 'owner' })).toEqual({ kind: 'module', module: 'customs' });
   });
   it('a default for a module the company lacks is ignored', () => {
-    expect(landingFor({ entitled: ['inbox', 'documents'], defaultModule: 'quotes', role: 'owner' })).toEqual({ kind: 'tasks' });
+    expect(landingFor({ entitled: ['ops_docs', 'customs'], defaultModule: 'sales', role: 'owner' })).toEqual({ kind: 'tasks' });
   });
   it('then the role default', () => {
-    expect(landingPath(landingFor({ entitled: all, role: 'sales_manager' }))).toBe('/modules/quotes');
+    expect(landingPath(landingFor({ entitled: all, role: 'sales_manager' }))).toBe('/modules/sales');
     expect(landingPath(landingFor({ entitled: all, role: 'customs_declarant' }))).toBe('/modules/customs');
-    expect(landingPath(landingFor({ entitled: all, role: 'finance' }))).toBe('/modules/invoices');
+    expect(landingPath(landingFor({ entitled: all, role: 'finance' }))).toBe('/modules/accounts');
   });
   it('a staff member lands by the function of their department', () => {
-    expect(landingPath(landingFor({ entitled: all, role: 'staff', functions: ['transport'] }))).toBe('/modules/bookings');
-    expect(landingPath(landingFor({ entitled: all, role: 'staff', functions: ['documentation', 'operations'] }))).toBe('/modules/documents');
+    expect(landingPath(landingFor({ entitled: all, role: 'staff', functions: ['transport'] }))).toBe('/modules/transport');
+    expect(landingPath(landingFor({ entitled: all, role: 'staff', functions: ['documentation', 'operations'] }))).toBe('/modules/ops_docs');
   });
   it('a company with one module always lands in it, whatever the role says', () => {
-    expect(landingFor({ entitled: ['quotes'], role: 'operations' })).toEqual({ kind: 'module', module: 'quotes' });
-    expect(landingFor({ entitled: ['tracking'], role: 'owner' })).toEqual({ kind: 'module', module: 'tracking' });
+    expect(landingFor({ entitled: ['sales'], role: 'operations' })).toEqual({ kind: 'module', module: 'sales' });
+    expect(landingFor({ entitled: ['customs'], role: 'owner' })).toEqual({ kind: 'module', module: 'customs' });
   });
   it('otherwise the task list', () => {
     expect(landingPath(landingFor({ entitled: all, role: 'owner' }))).toBe('/tasks');
-    expect(landingPath(landingFor({ entitled: ['inbox', 'documents'], role: 'finance' }))).toBe('/tasks');
+    expect(landingPath(landingFor({ entitled: ['sales', 'ops_docs'], role: 'finance' }))).toBe('/tasks');
     expect(landingFor({ entitled: [], role: 'owner' })).toEqual({ kind: 'tasks' });
   });
 });

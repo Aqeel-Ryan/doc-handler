@@ -7,14 +7,14 @@ import type { Deps } from '@marsa/module-consistency';
 import { countRequest, ensureInboundAddress, inboundDomain, onboardingState, tenantForRecipient } from '@marsa/module-workflow';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { messagesOnly, parse } from '../../common/http.ts';
-import { Platform } from '../../common/module.guard.ts';
+import { Core } from '../../common/module.guard.ts';
 import { AnyUser, Public } from '../../common/permission.guard.ts';
 
 /**
  * Self-serve onboarding (docs/guides/onboarding.md): the company's own inbound address, how far the first email has got, and the signed endpoint that receives forwarded mail.
  * The endpoint is public but needs the shared secret; an unknown address and a held request answer the same "accepted" so nothing about companies is learned from it.
  */
-@Platform()
+@Core()
 @Controller()
 export class OnboardingController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}

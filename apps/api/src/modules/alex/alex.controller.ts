@@ -7,7 +7,7 @@ import { approveChange, CONFIG_KINDS, interpretRequest, logChangeRequest, propos
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { messagesOnly, parse, workflowHttpError } from '../../common/http.ts';
 import { mayViewMargin } from '../../common/margin.ts';
-import { Platform } from '../../common/module.guard.ts';
+import { Core } from '../../common/module.guard.ts';
 import { AnyUser, Need } from '../../common/permission.guard.ts';
 import { workflowActor } from '../../common/workflow-actor.ts';
 import { alexReader, ask } from './alex.service.ts';
@@ -16,7 +16,7 @@ import { alexReader, ask } from './alex.service.ts';
  * Alex (Phase 8): ask (fixed tools, as the person, with citations; drafts and tasks, never sends), and Build with Alex (configuration only: preview, plan and price impact, the Owner
  * approves through the ApprovalGate; anything needing code is logged as a change request and never executed).
  */
-@Platform()
+@Core()
 @Controller()
 export class AlexController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}

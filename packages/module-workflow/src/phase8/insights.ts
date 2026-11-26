@@ -48,14 +48,13 @@ export async function insight(tx: Tx, key: ReportKey, c: Ctx): Promise<Record<st
       };
     }
     case 'quotes': {
-      need('quotes');
+      need('sales');
       const a = await archive(tx, { from: c.from, to: c.to, withMargin: false, limit: 1 });
       const made = (await tx.query(`SELECT to_char(created_at, 'YYYY-MM') AS month, count(*)::int AS n FROM customer_quote GROUP BY 1 ORDER BY 1`)).rows;
       const decided = (await tx.query(`SELECT avg(extract(epoch FROM (COALESCE(accepted_at, closed_at) - created_at)) / 86400)::float8 AS d FROM customer_quote WHERE status IN ('accepted', 'rejected', 'expired') AND COALESCE(accepted_at, closed_at) IS NOT NULL`)).rows[0]?.d as number | null;
       return { stats: a.stats, quotationsMade: made, avgDaysToDecision: decided == null ? null : Math.round(decided * 10) / 10, definitions: { winRate: 'won / (won + lost + expired); quotations still open are not counted' } };
     }
     case 'inbox': {
-      need('inbox');
       const month = c.month ?? c.now.toISOString().slice(0, 7);
       const unmet = await unmetRequests(tx, month);
       const items = (await tx.query(`SELECT status, closed_reason, count(*)::int AS n FROM inbound_triage WHERE kind = 'inbox' GROUP BY 1, 2`)).rows;
@@ -63,7 +62,7 @@ export async function insight(tx: Tx, key: ReportKey, c: Ctx): Promise<Record<st
       return { month, unmet, items, agreement, definitions: { unmet: 'mail people closed as "not something MARSA does", by kind', agreement: 'how often the mail sorter and the rules agree (shadow mode, last 30 days)' } };
     }
     case 'documents': {
-      need('documents');
+      need('ops_docs');
       const rows = (await tx.query(
         `SELECT coalesce(d.doc_type, 'unknown') AS doc_type, count(*)::int AS fields,
                 count(*) FILTER (WHERE f.superseded_by IS NOT NULL AND EXISTS (SELECT 1 FROM extracted_field h WHERE h.id = f.superseded_by AND h.source = 'human'))::int AS corrected
@@ -79,7 +78,7 @@ export async function insight(tx: Tx, key: ReportKey, c: Ctx): Promise<Record<st
       return { made, sent, discarded: disc, waiting: made - sent - disc, usedPct: pct(sent, sent + disc), byKind: r, definitions: { used: 'drafts the automation wrote that a person then sent, over those sent or discarded; an edit before sending is not tracked' } };
     }
     case 'accounts': {
-      need('invoices');
+      need('accounts');
       const rec = await receivables(tx, c.now);
       const b = (lo: number, hi: number) => rec.filter((x) => x.days_overdue >= lo && x.days_overdue <= hi);
       const sum = (rs: typeof rec) => { const m = new Map<string, number>(); for (const x of rs) m.set(x.currency, Math.round(((m.get(x.currency) ?? 0) + x.outstanding) * 100) / 100); return [...m].map(([currency, total]) => ({ currency, total })); };
@@ -89,7 +88,7 @@ export async function insight(tx: Tx, key: ReportKey, c: Ctx): Promise<Record<st
     }
     case 'margin': {
       if (!c.mayMargin) throw new WorkflowError('not_found', 'Not found.');
-      need('quotes');
+      need('sales');
       const byMonth = (await tx.query(`SELECT to_char(accepted_at, 'YYYY-MM') AS month, count(*)::int AS won, avg(margin_pct)::float8 AS avg_margin_pct FROM customer_quote WHERE status = 'accepted' AND accepted_at IS NOT NULL GROUP BY 1 ORDER BY 1`)).rows;
       const byCustomer = (await tx.query(`SELECT j.customer_name AS customer, count(*)::int AS won, avg(q.margin_pct)::float8 AS avg_margin_pct FROM customer_quote q JOIN job j ON j.id = q.job_id WHERE q.status = 'accepted' GROUP BY 1 ORDER BY 2 DESC LIMIT 20`)).rows;
       const r1 = (n: number | null) => (n == null ? null : Math.round(n * 10) / 10);

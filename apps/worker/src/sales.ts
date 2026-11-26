@@ -59,7 +59,7 @@ function mailHooksInner(deps: Deps, reader: JsonReader | null, log: (m: string) 
       }
       // A carrier's or terminal's status mail (discharged, released by customs...) is read for facts and queued for a person to confirm. Never applied by itself.
       try {
-        if (mail.from?.toLowerCase() !== mb.address.toLowerCase() && await withTenant(deps.db, tenantId, (tx) => dbEntitlements(tx, deps.now).has('tracking'))) {
+        if (mail.from?.toLowerCase() !== mb.address.toLowerCase() && await withTenant(deps.db, tenantId, (tx) => dbEntitlements(tx, deps.now).has('ops_docs'))) {
           const read = await readStatusMail(statusReader, { subject: mail.subject, body: mail.bodyText, date: mail.date }, deps.now());
           if (read.events.length) { const r = await proposeEvents(deps.db, tenantId, read.events, 'email', read.via === 'model' ? 'system:status-mail-model' : 'system:status-mail'); if (r.added || r.unmatched) log(`[tracking] status mail read by ${read.via}: ${r.added} event(s) waiting for a person, ${r.unmatched} not tied to a shipment`); }
           else if (read.noReference) { const id = await statusMailToInbox(deps.db, tenantId, { messageId: mail.messageId, from: mail.from, date: mail.date, subject: mail.subject, body: mail.bodyText }, read.why, { mailboxId: mb.id, mailboxUserId: mb.user_id }); if (id) log(`[tracking] status mail with no usable reference put in the Inbox: ${read.why}`); }
@@ -72,6 +72,10 @@ function mailHooksInner(deps: Deps, reader: JsonReader | null, log: (m: string) 
 }
 
 /** Active companies that have the module. Every background pass uses this, so a company without a module never has its jobs run. */
+/** Every active company (for Core jobs). */
+export async function activeTenants(deps: Deps): Promise<string[]> {
+  return withoutTenant(deps.db, async (tx) => (await tx.query(`SELECT tenant_id FROM tenant_directory WHERE status = 'active'`)).rows.map((r) => r.tenant_id as string));
+}
 export async function entitledTenants(deps: Deps, module: ModuleName): Promise<string[]> {
   const all = await withoutTenant(deps.db, async (tx) => (await tx.query(`SELECT tenant_id FROM tenant_directory WHERE status = 'active'`)).rows.map((r) => r.tenant_id as string));
   const out: string[] = [];
@@ -81,7 +85,7 @@ export async function entitledTenants(deps: Deps, module: ModuleName): Promise<s
 
 /** One pass over every company: compare the jobs whose deadline has passed. Returns how many were compared. */
 export async function compareDueEverywhere(deps: Deps, now = new Date()): Promise<number> {
-  const tenants = await entitledTenants(deps, 'quotes');
+  const tenants = await entitledTenants(deps, 'sales');
   let n = 0;
   for (const t of tenants) n += (await compareDueJobs(deps.db, t, now)).length;
   return n;
@@ -90,7 +94,7 @@ export async function compareDueEverywhere(deps: Deps, now = new Date()): Promis
 /** One pass over every company: messages we sent that nobody has answered are chased (a draft for a person), then escalated. */
 export async function chaseEverywhere(deps: Deps, now = new Date()): Promise<string[]> {
   const out: string[] = [];
-  for (const t of await entitledTenants(deps, 'quotes')) {
+  for (const t of await entitledTenants(deps, 'sales')) {
     try { out.push(...(await withTenant(deps.db, t, (tx) => chaseTick(tx, now)))); } catch (e) { out.push(`could not check unanswered messages for a company: ${(e as Error).message}`); }
   }
   return out;
@@ -101,7 +105,7 @@ export async function chaseEverywhere(deps: Deps, now = new Date()): Promise<str
  * and Managers, then again if a cut-off passes. In-app alerts only. Returns what was done, for the log.
  */
 export async function escalateLateEverywhere(deps: Deps, now = new Date()): Promise<string[]> {
-  const tenants = await entitledTenants(deps, 'inbox');
+  const tenants = await activeTenants(deps); // customers' change requests are Core: every company
   const out: string[] = [];
   for (const t of tenants) {
     try {
@@ -118,7 +122,7 @@ export async function escalateLateEverywhere(deps: Deps, now = new Date()): Prom
  * vessel sailed, arrival near) and the job moves or a draft is written. Returns what was done, for the log. Drafts only.
  */
 export async function operationsEverywhere(deps: Deps, now = new Date()): Promise<string[]> {
-  const tenants = await entitledTenants(deps, 'documents');
+  const tenants = await entitledTenants(deps, 'ops_docs');
   const out: string[] = [];
   for (const t of tenants) {
     const jobs = await withTenant(deps.db, t, async (tx) => (await tx.query(
@@ -166,7 +170,7 @@ export async function customsEverywhere(deps: Deps, now = new Date()): Promise<s
  */
 export async function sanctionsEverywhere(deps: Deps, now = new Date()): Promise<string[]> {
   const out: string[] = [];
-  for (const t of await entitledTenants(deps, 'customs')) {
+  for (const t of await activeTenants(deps)) { // sanctions screening is Core: every company
     try {
       const r = await sanctions.rescreenAll(deps.db, t, 'system:screening', now);
       if (r.screened) out.push(`screened ${r.screened} shipment(s): ${r.hits} new possible match(es), ${r.open} open`);
@@ -180,7 +184,7 @@ export async function sanctionsEverywhere(deps: Deps, now = new Date()): Promise
 /** Quotes over time: a contract rate nearing its end alerts the sales people; a sent quotation whose validity passed becomes expired. Nothing is sent. */
 export async function quotesEverywhere(deps: Deps, now = new Date()): Promise<string[]> {
   const out: string[] = [];
-  for (const t of await entitledTenants(deps, 'quotes')) {
+  for (const t of await entitledTenants(deps, 'sales')) {
     try {
       const a = await rates.rateExpiryTick(deps.db, t, now);
       const e = await rates.expireQuotes(deps.db, t, now);
@@ -194,7 +198,7 @@ export async function quotesEverywhere(deps: Deps, now = new Date()): Promise<st
 /** Supplier invoices that came by email and were read as such: each becomes a purchase invoice, is matched to its job, compared with what was agreed, and its differences become tasks. */
 export async function supplierInvoicesEverywhere(deps: Deps): Promise<string[]> {
   const out: string[] = [];
-  const tenants = await withoutTenant(deps.db, async (tx) => (await tx.query(`SELECT tenant_id FROM tenant_directory WHERE status = 'active'`)).rows.map((r) => r.tenant_id as string));
+  const tenants = await entitledTenants(deps, 'accounts');
   for (const t of tenants) {
     try { const r = await invoicesFromDocuments(deps.db, t); if (r.recorded || r.problems) out.push(`${r.recorded} supplier invoice(s) from email, ${r.problems} need a person`); }
     catch (e) { console.error(`[invoices] pass failed: ${(e as Error).message}`); }
@@ -205,7 +209,7 @@ export async function supplierInvoicesEverywhere(deps: Deps): Promise<string[]> 
 /** Document checklists: documents received tick their items, reminders are drafted on working days inside the customer's business hours, cut-offs and the reminder limit raise tasks. Drafts and tasks only. */
 export async function followupsEverywhere(deps: Deps, now = new Date()): Promise<string[]> {
   const out: string[] = [];
-  for (const t of await entitledTenants(deps, 'documents')) {
+  for (const t of await entitledTenants(deps, 'ops_docs')) {
     try { out.push(...(await withTenant(deps.db, t, (tx) => followupTick(tx, now)))); }
     catch (e) { console.error(`[followups] pass failed: ${(e as Error).message}`); }
   }
@@ -215,7 +219,7 @@ export async function followupsEverywhere(deps: Deps, now = new Date()): Promise
 /** Expected documents: a company's enabled rules ("document X by cut-off minus N hours") raise a task and a draft chase for what is still missing. */
 export async function docDeadlinesEverywhere(deps: Deps, now = new Date()): Promise<string[]> {
   const out: string[] = [];
-  const tenants = await withoutTenant(deps.db, async (tx) => (await tx.query(`SELECT tenant_id FROM tenant_directory WHERE status = 'active'`)).rows.map((r) => r.tenant_id as string));
+  const tenants = await entitledTenants(deps, 'ops_docs');
   for (const t of tenants) {
     try { const r = await docDeadlinesTick(deps.db, t, now); if (r.length) out.push(`${r.length} expected document(s) missing: ${r.map((x) => `${x.rule} on ${x.shipment}`).join('; ')}`); }
     catch (e) { console.error(`[expected-documents] pass failed: ${(e as Error).message}`); }
@@ -239,7 +243,7 @@ export async function configEverywhere(deps: Deps, now = new Date()): Promise<st
 
 /** And Transport: ask for the delivery address, ask the hauliers, compare their prices, watch the appointment and the empty container's return. Drafts only. */
 export async function transportEverywhere(deps: Deps, now = new Date()): Promise<string[]> {
-  const tenants = await entitledTenants(deps, 'bookings');
+  const tenants = await entitledTenants(deps, 'transport');
   const out: string[] = [];
   for (const t of tenants) {
     const jobs = await withTenant(deps.db, t, async (tx) => (await tx.query(`SELECT id, reference FROM job WHERE status = 'open' AND current_department = 'transport' AND NOT (details ? 'paused')`)).rows as Array<{ id: string; reference: string }>);
@@ -257,7 +261,7 @@ export async function transportEverywhere(deps: Deps, now = new Date()): Promise
 
 /** And Accounts: draft the invoice from the ledger, watch it, draft payment reminders after the due date, and close a job that is paid and settled. Drafts only. */
 export async function accountsEverywhere(deps: Deps, now = new Date()): Promise<string[]> {
-  const tenants = await entitledTenants(deps, 'invoices');
+  const tenants = await entitledTenants(deps, 'accounts');
   const out: string[] = [];
   for (const t of tenants) {
     const jobs = await withTenant(deps.db, t, async (tx) => (await tx.query(`SELECT id, reference FROM job WHERE status = 'open' AND current_department = 'accounts' AND NOT (details ? 'paused')`)).rows as Array<{ id: string; reference: string }>);

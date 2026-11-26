@@ -13,7 +13,7 @@ import { clearSessionCookies, DEPS, RateLimiter, setSessionCookies, type AuthedR
 import { authHttpError, parse as parseBody } from '../../common/http.ts';
 import { AnyUser } from '../../common/permission.guard.ts';
 import { publicBaseUrl, systemMailer } from '../../common/system-mailer.ts';
-import { Platform } from '../../common/module.guard.ts';
+import { Core } from '../../common/module.guard.ts';
 
 const Register = z.object({
   company_name: z.string().trim().min(2).max(120),
@@ -45,7 +45,7 @@ let registerLimiter: RateLimiter | null = null;
 const registerLimit = () => (registerLimiter ??= new RateLimiter(Number(process.env.REGISTER_LIMIT_PER_HOUR ?? 5), 60 * 60_000));
 const meta = (req: AuthedRequest) => ({ ip: req.ip ?? null, userAgent: String(req.headers['user-agent'] ?? '') });
 
-@Platform()
+@Core()
 @Controller('auth')
 @AnyUser()
 export class AuthController {

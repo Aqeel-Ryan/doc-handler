@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { can, DEPARTMENT_INFO, mayDoFileWork, type Principal } from '@marsa/access';
 import { viewer, withoutViewer, withTenant, type Db } from '@marsa/db';
-import { dbEntitlements } from '@marsa/kernel';
+import { dbEntitlements, isModule, notLicensedLine, type Declared } from '@marsa/kernel';
 import { queries, type Deps } from '@marsa/module-consistency';
 import { bookings, getJob, listJobs, queueCounts } from '@marsa/module-workflow';
 import { unlinkChannel, type LinkedPerson } from './identity.ts';
@@ -16,6 +16,11 @@ import type { Out } from './types.ts';
  */
 export const TOOL_NAMES = ['help', 'list_shipments', 'get_shipment_status', 'get_shipment_summary', 'list_pending_docs', 'list_my_jobs', 'list_to_confirm', 'open_link', 'confirm_values_link', 'start_booking', 'unlink'] as const;
 export type ToolName = (typeof TOOL_NAMES)[number];
+/** The module each chat command belongs to, or core (every company). A command of a module the company does not have gets one plain line. apps/api/test/tools-modules.unit.test.ts fails if a command is not listed. */
+export const TOOL_MODULE: Record<ToolName, Declared> = {
+  help: 'core', unlink: 'core', list_my_jobs: 'core', list_to_confirm: 'core', list_shipments: 'core', get_shipment_summary: 'core', get_shipment_status: 'core', open_link: 'core', confirm_values_link: 'core',
+  list_pending_docs: 'ops_docs', start_booking: 'ops_docs',
+};
 export type ToolCall = { tool: ToolName; args: Record<string, string> } | { tool: 'unknown'; args: Record<string, never> };
 
 const uuid = z.string().uuid();
@@ -153,6 +158,8 @@ export async function runTool(deps: Deps, person: LinkedPerson, call: ToolCall):
   const parsed = ARG_SCHEMAS[call.tool].safeParse(call.args);
   if (!parsed.success) return [OUT_OF_SCOPE];
   const args = parsed.data as Record<string, string>;
+  const need = TOOL_MODULE[call.tool];
+  if (isModule(need) && !(await withTenant(deps.db, person.tenantId, (tx) => dbEntitlements(tx, deps.now).has(need)))) return [{ kind: 'text', text: notLicensedLine(need) }];
   return viewer.run({ userId: person.userId, scope: person.scope }, async () => {
     const principal = principalOf(person);
     switch (call.tool) {
@@ -298,8 +305,6 @@ async function valuesLink(deps: Deps, person: LinkedPerson, principal: Principal
  */
 async function startBooking(deps: Deps, person: LinkedPerson, principal: Principal, text: string): Promise<Out[]> {
   if (!can(principal, 'shipment.create')) return [refused];
-  const on = await withTenant(deps.db, person.tenantId, (tx) => dbEntitlements(tx, deps.now).has('bookings'));
-  if (!on) return [{ kind: 'text', text: 'Bookings are not part of your plan.' }];
   const now = deps.now();
   const b = await withoutViewer(() => withTenant(deps.db, person.tenantId, (tx) => bookings.createFromMail(tx, { label: `user:${person.userId}`, userId: person.userId, role: person.role },
     { text: { messageId: null, from: null, to: [], subject: text.split('\n')[0]!.slice(0, 120), body: text, date: now, inReplyTo: [], references: [] }, reader: null, now })));

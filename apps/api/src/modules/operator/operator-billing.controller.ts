@@ -7,7 +7,7 @@ import type { Deps } from '@marsa/module-consistency';
 import { assignPlan, draftBillingInvoice, endTrial, extendTrial, listBillingInvoices, savePlan, setBillingInvoiceStatus, usageSummary, type PlanInput } from '@marsa/module-workflow';
 import { DEPS } from '../../common/auth.guard.ts';
 import { messagesOnly, parse, workflowHttpError } from '../../common/http.ts';
-import { Platform } from '../../common/module.guard.ts';
+import { Core } from '../../common/module.guard.ts';
 import { Public } from '../../common/permission.guard.ts';
 import { requireOperator, type Rq } from './operator.controller.ts';
 
@@ -24,7 +24,7 @@ const PlanBody = z.object({
 }).strict();
 
 @Public()
-@Platform()
+@Core()
 @Controller('operator')
 export class OperatorBillingController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}

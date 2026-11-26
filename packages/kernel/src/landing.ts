@@ -6,11 +6,11 @@ import type { ModuleName } from './entitlements.ts';
  * single-module company never meets an empty page.
  */
 export const ROLE_DEFAULT_MODULE: Record<string, ModuleName | null> = {
-  owner: null, manager: null, viewer: null, finance: 'invoices', operations: 'documents', sales_manager: 'quotes', sales_coordinator: 'quotes', customs_declarant: 'customs', staff: null,
+  owner: null, manager: null, viewer: null, finance: 'accounts', operations: 'ops_docs', sales_manager: 'sales', sales_coordinator: 'sales', customs_declarant: 'customs', staff: null,
 };
 
 /** A staff member's department function decides their module. */
-export const FUNCTION_MODULE: Record<string, ModuleName> = { sales: 'quotes', documentation: 'documents', operations: 'documents', customs: 'customs', transport: 'bookings', accounts: 'invoices' };
+export const FUNCTION_MODULE: Record<string, ModuleName> = { sales: 'sales', documentation: 'ops_docs', operations: 'ops_docs', customs: 'customs', transport: 'transport', accounts: 'accounts' };
 
 export type Landing = { kind: 'module'; module: ModuleName } | { kind: 'tasks' };
 

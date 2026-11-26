@@ -17,7 +17,7 @@ const acting = <R>(t: string, fn: Parameters<typeof withTenant<R>>[2]) => withTe
 let seq = 0;
 const key = () => `k-${run}-${++seq}`;
 const meter = (t: string, o: Partial<Parameters<typeof countRequest>[1]> = {}, at = NOW) => acting(t, (tx) => countRequest(tx, { kind: 'email', dedupeKey: key(), ...o }, at));
-const planOf = (code: string, o: Partial<Parameters<typeof savePlan>[2]> = {}) => acting(t0, (tx) => savePlan(tx, 'test', { code, name: `Plan ${code}`, includedRequests: 5, modules: [{ module: 'inbox' }, { module: 'documents' }], ...o }));
+const planOf = (code: string, o: Partial<Parameters<typeof savePlan>[2]> = {}) => acting(t0, (tx) => savePlan(tx, 'test', { code, name: `Plan ${code}`, includedRequests: 5, modules: [{ module: 'ops_docs' }, { module: 'customs' }], ...o }));
 let t0: string;
 
 beforeAll(async () => {
@@ -87,19 +87,19 @@ describe('plans are data, with no price invented', () => {
     await expect(planOf(`p${run}b`, { modules: [{ module: 'telepathy' }] })).rejects.toMatchObject({ message: expect.stringMatching(/Unknown module/) });
   });
   it('assigning a plan puts the company\'s modules on what the plan includes plus its add-ons; the usage page says when prices are not on file', async () => {
-    await planOf(`std${run}`, { includedRequests: 100, modules: [{ module: 'inbox' }, { module: 'documents' }, { module: 'invoices', included: false, addonPrice: null }] });
+    await planOf(`std${run}`, { includedRequests: 100, modules: [{ module: 'ops_docs' }, { module: 'customs' }, { module: 'accounts', included: false, addonPrice: null }] });
     const t = await newTenant(db, 'OnPlan');
-    await acting(t, (tx) => assignPlan(tx, 'op', `std${run}`, { extraModules: ['invoices'], now: NOW }));
+    await acting(t, (tx) => assignPlan(tx, 'op', `std${run}`, { extraModules: ['accounts'], now: NOW }));
     const u = await acting(t, (tx) => usageSummary(tx, NOW));
-    expect(u.modules.filter((m) => m.enabled).map((m) => m.module).sort()).toEqual(['documents', 'inbox', 'invoices']);
-    expect(u.modules.find((m) => m.module === 'quotes')).toMatchObject({ enabled: false, included: false });
+    expect(u.modules.filter((m) => m.enabled).map((m) => m.module).sort()).toEqual(['accounts', 'customs', 'ops_docs']);
+    expect(u.modules.find((m) => m.module === 'sales')).toMatchObject({ enabled: false, included: false });
     expect(u.requests).toMatchObject({ included: 100, used: 0, overage: 0, left: 100 });
     expect(u.prices_on_file).toBe(false);
     expect(u.note).toMatch(/Prices for this plan are not on file/);
     await expect(acting(t, (tx) => assignPlan(tx, 'op', 'no-such-plan'))).rejects.toMatchObject({ message: 'No such plan.' });
   });
   it('with prices on file the page says so, and the plan row is what an invoice is made from', async () => {
-    await planOf(`priced${run}`, { currency: 'USD', basePrice: 100, overageUnitPrice: 2, includedRequests: 3, modules: [{ module: 'inbox' }] });
+    await planOf(`priced${run}`, { currency: 'USD', basePrice: 100, overageUnitPrice: 2, includedRequests: 3, modules: [{ module: 'ops_docs' }] });
     const t = await newTenant(db, 'Priced');
     await acting(t, (tx) => assignPlan(tx, 'op', `priced${run}`, { now: NOW }));
     expect((await acting(t, (tx) => usageSummary(tx, NOW))).prices_on_file).toBe(true);
@@ -108,7 +108,7 @@ describe('plans are data, with no price invented', () => {
 
 describe('quota: overage is billed, a block holds, a trial stops', () => {
   it('a plan that bills lets requests past the included ones through and counts the overage', async () => {
-    await planOf(`bill${run}`, { includedRequests: 2, overagePolicy: 'bill', currency: 'USD', basePrice: 50, overageUnitPrice: 3, modules: [{ module: 'inbox' }] });
+    await planOf(`bill${run}`, { includedRequests: 2, overagePolicy: 'bill', currency: 'USD', basePrice: 50, overageUnitPrice: 3, modules: [{ module: 'ops_docs' }] });
     const t = await newTenant(db, 'Bills');
     await acting(t, (tx) => assignPlan(tx, 'op', `bill${run}`, { now: NOW }));
     for (let i = 0; i < 5; i++) expect((await meter(t)).process).toBe(true);
@@ -116,7 +116,7 @@ describe('quota: overage is billed, a block holds, a trial stops', () => {
     expect(u.requests).toMatchObject({ used: 5, included: 2, overage: 3, held: 0, left: 0 });
   });
   it('a plan that blocks holds the next request: recorded as held, not read, and let through once the cap allows (an upgrade)', async () => {
-    await planOf(`block${run}`, { includedRequests: 2, overagePolicy: 'block', modules: [{ module: 'inbox' }] });
+    await planOf(`block${run}`, { includedRequests: 2, overagePolicy: 'block', modules: [{ module: 'ops_docs' }] });
     const t = await newTenant(db, 'Blocks');
     await acting(t, (tx) => assignPlan(tx, 'op', `block${run}`, { now: NOW }));
     expect((await meter(t)).process).toBe(true); expect((await meter(t)).process).toBe(true);
@@ -125,12 +125,12 @@ describe('quota: overage is billed, a block holds, a trial stops', () => {
     expect(await meter(t, { dedupeKey: held })).toEqual({ counted: false, process: false, reason: 'held_over_quota' });   // read again: still held
     const u = await acting(t, (tx) => usageSummary(tx, NOW));
     expect(u.requests).toMatchObject({ used: 2, held: 1 });
-    await planOf(`block${run}`, { includedRequests: 10, overagePolicy: 'block', modules: [{ module: 'inbox' }] });          // the plan is raised
+    await planOf(`block${run}`, { includedRequests: 10, overagePolicy: 'block', modules: [{ module: 'ops_docs' }] });          // the plan is raised
     expect(await meter(t, { dedupeKey: held })).toEqual({ counted: true, process: true, reason: 'counted' });             // the held one is read now, counted once
     expect(await meter(t, { dedupeKey: held })).toMatchObject({ reason: 'duplicate' });
   });
   it('the period rolls: requests of last period do not count against this one', async () => {
-    await planOf(`roll${run}`, { includedRequests: 1, overagePolicy: 'block', modules: [{ module: 'inbox' }] });
+    await planOf(`roll${run}`, { includedRequests: 1, overagePolicy: 'block', modules: [{ module: 'ops_docs' }] });
     const t = await newTenant(db, 'Rolls');
     await acting(t, (tx) => assignPlan(tx, 'op', `roll${run}`, { now: new Date('2026-09-15T00:00:00Z') }));       // billing day 15
     expect((await meter(t, {}, new Date('2026-10-20T00:00:00Z'))).process).toBe(true);
@@ -214,7 +214,7 @@ describe('the trial: 3 days from email confirmation, 25 requests, one user, no c
 
 describe('limits: users and mailboxes', () => {
   it('a plan with limits refuses one more user (open invites count) and one more new mailbox, and says why', async () => {
-    await planOf(`lim${run}`, { maxUsers: 2, maxMailboxes: 1, modules: [{ module: 'inbox' }] });
+    await planOf(`lim${run}`, { maxUsers: 2, maxMailboxes: 1, modules: [{ module: 'ops_docs' }] });
     const t = await newTenant(db, 'Limits');
     await newUser(db, t, 'owner');
     await acting(t, (tx) => assignPlan(tx, 'op', `lim${run}`, { now: NOW }));
@@ -226,19 +226,19 @@ describe('limits: users and mailboxes', () => {
 
 describe('manual invoices, from plan rows only', () => {
   it('a draft with prices not on file is incomplete and cannot be issued; with prices it is made from the plan, once per period, and goes draft, issued, paid', async () => {
-    await planOf(`man${run}`, { includedRequests: 2, modules: [{ module: 'inbox' }, { module: 'quotes', included: false, addonPrice: 40 }] });
+    await planOf(`man${run}`, { includedRequests: 2, modules: [{ module: 'ops_docs' }, { module: 'sales', included: false, addonPrice: 40 }] });
     const t = await newTenant(db, 'Invoiced');
-    await acting(t, (tx) => assignPlan(tx, 'op', `man${run}`, { extraModules: ['quotes'], now: new Date('2026-10-01T00:00:00Z') }));
+    await acting(t, (tx) => assignPlan(tx, 'op', `man${run}`, { extraModules: ['sales'], now: new Date('2026-10-01T00:00:00Z') }));
     for (let i = 0; i < 4; i++) await meter(t, {}, new Date('2026-10-10T00:00:00Z'));
     const d1 = await acting(t, (tx) => draftBillingInvoice(tx, 'op', new Date('2026-10-01T00:00:00Z')));
     expect(d1).toMatchObject({ incomplete: true });
     const lines = await acting(t, async (tx) => (await tx.query(`SELECT lines FROM billing_invoice WHERE id = $1`, [d1.id])).rows[0].lines);
-    expect(lines.map((l: { description: string; amount: number | null }) => [l.description.replace(/ man[0-9a-f]{6}/, ''), l.amount])).toEqual([['Plan Plan: 2 requests included', null], ['Requests over the 2 included (4 used)', null], ['Add-on module: quotes', 40]]);
+    expect(lines.map((l: { description: string; amount: number | null }) => [l.description.replace(/ man[0-9a-f]{6}/, ''), l.amount])).toEqual([['Plan Plan: 2 requests included', null], ['Requests over the 2 included (4 used)', null], ['Add-on module: sales', 40]]);
     await expect(acting(t, (tx) => setBillingInvoiceStatus(tx, 'op', d1.id, 'issued'))).rejects.toMatchObject({ message: expect.stringMatching(/price is not on file/) });
     await expect(acting(t, (tx) => draftBillingInvoice(tx, 'op', new Date('2026-10-01T00:00:00Z')))).rejects.toMatchObject({ message: 'There is already an invoice for that period.' });
     await acting(t, (tx) => setBillingInvoiceStatus(tx, 'op', d1.id, 'void'));
     await acting(t, (tx) => tx.query(`DELETE FROM billing_invoice`).catch(() => undefined));
-    await planOf(`man${run}`, { includedRequests: 2, currency: 'QAR', basePrice: 500, overageUnitPrice: 5, modules: [{ module: 'inbox' }, { module: 'quotes', included: false, addonPrice: 40 }] });
+    await planOf(`man${run}`, { includedRequests: 2, currency: 'QAR', basePrice: 500, overageUnitPrice: 5, modules: [{ module: 'ops_docs' }, { module: 'sales', included: false, addonPrice: 40 }] });
     const d2 = await acting(t, (tx) => draftBillingInvoice(tx, 'op', new Date('2026-11-01T00:00:00Z')));
     expect(d2.incomplete).toBe(false);
     expect(d2.subtotal).toBe(540);                                   // 500 base + 0 overage (no requests in November) + 40 add-on
@@ -283,12 +283,12 @@ describe('through the API', () => {
     const o = await newTenant(db, 'NotOperator'); const ou = await newUser(db, o, 'owner');
     expect((await (await new Client(api.base).signIn(ou.email)).get('/operator/plans')).status).toBe(401);
     expect((await op.post('/operator/plans', {})).status).toBe(403);                                // no CSRF token
-    const saved = await post('/operator/plans', { code: `api${run}`, name: 'API plan', included_requests: 50, currency: 'QAR', base_price: 900, overage_unit_price: 4, modules: [{ module: 'inbox' }, { module: 'quotes', included: false, addon_price: 60 }] });
+    const saved = await post('/operator/plans', { code: `api${run}`, name: 'API plan', included_requests: 50, currency: 'QAR', base_price: 900, overage_unit_price: 4, modules: [{ module: 'ops_docs' }, { module: 'sales', included: false, addon_price: 60 }] });
     expect(saved.status, JSON.stringify(saved.body)).toBe(200);
     expect(((await op.get('/operator/plans')).body as Array<{ code: string; base_price: number }>).find((p) => p.code === `api${run}`)).toMatchObject({ base_price: 900 });
     expect((await post('/operator/plans', { code: `api${run}x`, name: 'Bad', included_requests: 5, base_price: 5, modules: [] })).status).toBe(400);   // a price without a currency
     const co = await newTenant(db, 'Assigned');
-    expect((await post(`/operator/companies/${co}/plan`, { plan: `api${run}`, extra_modules: ['quotes'] })).status).toBe(200);
+    expect((await post(`/operator/companies/${co}/plan`, { plan: `api${run}`, extra_modules: ['sales'] })).status).toBe(200);
     expect((await op.get(`/operator/companies/${co}/usage`)).body).toMatchObject({ plan: { code: `api${run}` }, requests: { included: 50 }, prices_on_file: true });
     expect((await post(`/operator/companies/${co}/plan`, { plan: 'nope' })).status).toBe(404);
     expect(await db.query(`SELECT action FROM platform_audit WHERE action = 'plan.saved'`).then((r) => r.rowCount)).toBeGreaterThan(0);

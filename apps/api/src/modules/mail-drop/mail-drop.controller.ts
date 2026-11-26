@@ -7,14 +7,14 @@ import type { Deps } from '@marsa/module-consistency';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { Need } from '../../common/permission.guard.ts';
 import { visibleShipment } from '../../common/visibility.ts';
-import { InModule } from '../../common/module.guard.ts';
+import { Core } from '../../common/module.guard.ts';
 
 /**
  * The manual route: drop an .eml or .msg on a shipment. Same rules as a connected mailbox: headers and
  * attachments only, the body is never stored; attachments go through the normal upload path; team
  * members whose verified address is on the mail are added to the shipment.
  */
-@InModule('inbox')
+@Core()
 @Controller()
 export class MailDropController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}

@@ -21,7 +21,7 @@ const Body_ = z.object({
  * Purchase invoices (Phase 8): recorded, matched to the file by reference, compared line by line with what was agreed, differences made into tasks, and posted to the job's ledger
  * only by a person through the ApprovalGate. Accounts, Owners and Managers. Nothing is sent to anyone from here.
  */
-@InModule('invoices')
+@InModule('accounts')
 @Controller()
 export class PurchaseController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}
