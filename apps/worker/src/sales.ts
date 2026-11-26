@@ -2,10 +2,10 @@ import { withoutTenant, withTenant } from '@marsa/db';
 import { dbEntitlements, type ModuleName } from '@marsa/kernel';
 import { attachmentsToText, runWithUsage } from '@marsa/platform';
 import { hashMessageId, messageKey, normaliseAddress, replyDetector, trustedAuthentication, type MailboxRow, type ParsedMail, type SyncHooks } from '@marsa/mail';
-import { queries, type Deps } from '@marsa/module-consistency';
+import { llmModels, queries, type Deps } from '@marsa/module-consistency';
 import { lookupTariffLine } from '@marsa/module-requirements';
 import { proposeEvents, readStatusMail, type StatusReader } from '@marsa/module-tracking';
-import { docDeadlinesTick, countRequest, invoicesFromDocuments, alertRulesTick, reportsTick, rates, bondedTick, sanctions, chaseTick, compareDueJobs, escalateLateRequests, accountsTick, customsTick, handleInboundMail, operationsTick, statusMailToInbox, tariffInfoOf, transportTick, type inbox, type JsonReader } from '@marsa/module-workflow';
+import { DEFAULT_CALENDAR, followupTick, labelDocReply, docDeadlinesTick, countRequest, invoicesFromDocuments, alertRulesTick, reportsTick, rates, bondedTick, sanctions, chaseTick, compareDueJobs, escalateLateRequests, accountsTick, customsTick, handleInboundMail, operationsTick, statusMailToInbox, tariffInfoOf, transportTick, type inbox, type JsonReader } from '@marsa/module-workflow';
 
 /**
  * The Sales automation in the worker. Two things, neither of which can send a message:
@@ -47,7 +47,7 @@ function mailHooksInner(deps: Deps, reader: JsonReader | null, log: (m: string) 
           attachmentFiles: () => mail.attachments.filter((a) => !a.inline).map((a) => ({ filename: a.filename, mimeType: a.mimeType, bytes: a.bytes })),
           ...senderCheck(mail, mb.provider),
           origin: { mailboxId: mb.id, providerId },
-        }, { reader, quoteReader, now: deps.now(), mailbox: { address: mb.address, userId: mb.user_id }, files: { store: deps.store, scanner: deps.scanner }, sorter });
+        }, { reader, quoteReader, now: deps.now(), mailbox: { address: mb.address, userId: mb.user_id }, files: { store: deps.store, scanner: deps.scanner }, sorter, docReplyLabeler: (m, at, tz) => labelDocReply(deps.llm, llmModels().classify, m, at, { ...DEFAULT_CALENDAR, timezone: tz }) });
         if (out.kind === 'enquiry') log(`[sales] enquiry -> ${out.reference}: ${out.drafted} rate request(s) drafted${out.asked ? ', questions drafted for the customer' : ''}${out.note ? ` (${out.note})` : ''}`);
         else if (out.kind === 'linked') log(`[sales] mail linked to job ${out.jobId}: ${out.as} (${out.detail})`);
         else if (out.kind === 'triage') log(`[sales] mail put in front of a person: ${out.why}`);
@@ -198,6 +198,16 @@ export async function supplierInvoicesEverywhere(deps: Deps): Promise<string[]> 
   for (const t of tenants) {
     try { const r = await invoicesFromDocuments(deps.db, t); if (r.recorded || r.problems) out.push(`${r.recorded} supplier invoice(s) from email, ${r.problems} need a person`); }
     catch (e) { console.error(`[invoices] pass failed: ${(e as Error).message}`); }
+  }
+  return out;
+}
+
+/** Document checklists: documents received tick their items, reminders are drafted on working days inside the customer's business hours, cut-offs and the reminder limit raise tasks. Drafts and tasks only. */
+export async function followupsEverywhere(deps: Deps, now = new Date()): Promise<string[]> {
+  const out: string[] = [];
+  for (const t of await entitledTenants(deps, 'documents')) {
+    try { out.push(...(await withTenant(deps.db, t, (tx) => followupTick(tx, now)))); }
+    catch (e) { console.error(`[followups] pass failed: ${(e as Error).message}`); }
   }
   return out;
 }

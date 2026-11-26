@@ -6,6 +6,7 @@ import { afterSent } from './customer.ts';
 import { EMAIL_RE } from './text.ts';
 import { getThread, recordThreadMessage } from '../thread.ts';
 import { handoverEmailFailed, handoverEmailSent } from '../handover.ts';
+import { onCustomerMessageSent, onDocMessageSent } from '../followups/engine.ts';
 
 /**
  * The state changes around sending a Sales message: claiming a draft for sending, and recording the outcome.
@@ -16,7 +17,7 @@ import { handoverEmailFailed, handoverEmailSent } from '../handover.ts';
  */
 
 export interface JobMessageToSend {
-  id: string; job_id: string; kind: 'rfq' | 'handover_intro' | 'customer_quote' | 'booking_confirmation' | 'document_request' | 'arrival_notice' | 'delivery_request' | 'truck_request' | 'truck_booking' | 'invoice' | 'payment_reminder' | 'enquiry_clarification' | 'status_update' | 'amendment_request' | 'late_fee_notice' | 'quote_followup'; partner_id: string | null; partner_name: string | null;
+  id: string; job_id: string; kind: 'rfq' | 'doc_followup' | 'handover_intro' | 'customer_quote' | 'booking_confirmation' | 'document_request' | 'arrival_notice' | 'delivery_request' | 'truck_request' | 'truck_booking' | 'invoice' | 'payment_reminder' | 'enquiry_clarification' | 'status_update' | 'amendment_request' | 'late_fee_notice' | 'quote_followup'; partner_id: string | null; partner_name: string | null;
   to_addrs: string[]; cc_addrs: string[]; subject: string; body: string;
 }
 
@@ -105,6 +106,8 @@ export async function markJobMessageSent(
   }
   await afterSent(tx, actor, m);
   if (m.kind === 'handover_intro') await handoverEmailSent(tx, actor, m.id, m.cc_addrs);
+  if (!m.partner_id) await onCustomerMessageSent(tx, m.job_id);
+  if (m.kind === 'document_request' || m.kind === 'doc_followup') await onDocMessageSent(tx, m.id);
   await audit(tx, {
     actor: actor.label, action: 'message.sent', entity: 'job', entityId: m.job_id,
     data: { job_message_id: m.id, kind: m.kind, to: m.to_addrs, delivered_to: m.delivered_to, cc: m.cc_addrs, subject: m.subject, provider_message_id: sent.providerMessageId, thread_mode: sent.thread?.mode ?? null, thread_note: sent.thread?.note ?? null },

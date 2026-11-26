@@ -53,7 +53,9 @@ export async function chaseTick(tx: Tx, now: Date): Promise<string[]> {
   const sent = (await tx.query(
     `SELECT m.id, m.job_id, m.kind, m.subject, m.to_addrs, m.cc_addrs, m.sent_at, j.reference, j.customer_name, j.assignee_user_id
      FROM job_message m JOIN job j ON j.id = m.job_id
-     WHERE m.status = 'sent' AND m.replied_at IS NULL AND m.chase_of IS NULL AND m.kind = ANY($1) AND j.status = 'open' AND m.sent_at < $2 ORDER BY m.sent_at`,
+     WHERE m.status = 'sent' AND m.replied_at IS NULL AND m.chase_of IS NULL AND m.kind = ANY($1) AND j.status = 'open' AND m.sent_at < $2
+       AND NOT (m.kind = 'document_request' AND EXISTS (SELECT 1 FROM job_document_item i WHERE i.job_id = j.id AND i.status <> 'not_needed'))  -- a job with a checklist is chased by the follow-up engine
+     ORDER BY m.sent_at`,
     [CHASED_KINDS, new Date(now.getTime() - CHASE_AFTER_HOURS * H)])).rows;
   const company = sent.length ? await companyName(tx) : '';
   for (const m of sent) {

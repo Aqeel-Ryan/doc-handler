@@ -76,6 +76,8 @@ const complete = (s: FileSignalsLike) => s.requiredKnown && s.missing.length ===
 
 async function chaseIfDue(tx: Tx, job: JobRow, s: FileSignalsLike, now: Date): Promise<string | null> {
   if (!s.requiredKnown || !s.missing.length) return null;
+  // A job with a document checklist is chased by the follow-up engine (working days, promises, cut-offs); the older calendar-day reminder steps aside.
+  if ((await tx.query(`SELECT 1 FROM job_document_item WHERE job_id = $1 AND status <> 'not_needed' LIMIT 1`, [job.id])).rows[0]) return null;
   const open = (await tx.query(`SELECT 1 FROM job_message WHERE job_id = $1 AND kind = 'document_request' AND status IN ('draft', 'sending')`, [job.id])).rows[0];
   if (open) return null;
   const sent = (await tx.query(`SELECT sent_at, replied_at FROM job_message WHERE job_id = $1 AND kind = 'document_request' AND status = 'sent' ORDER BY sent_at DESC`, [job.id])).rows;

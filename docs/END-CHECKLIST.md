@@ -334,4 +334,8 @@ Native mode, the file export and the generic REST push need nothing from you. Fo
 ## F15. Customer thread, handover emails and document follow-ups (26 Nov 2026)
 
 - [ ] **Test threading on each real mailbox provider** (Outlook / Microsoft 365, Gmail, Zoho): send two emails to a test customer from one mailbox, then one more from a second mailbox that was CC'd. All three must be ONE conversation in the customer's inbox. Outlook in particular: the reply-all with a new CC person added (the fake Graph accepts it; Microsoft's behaviour is documented but not yet tried here). See [[docs/guides/customer-thread]].
+- [ ] **Confirm the follow-up defaults** (first reminder after 2 working days, then every 2, at most 3, then escalate; business hours 09:00-17:00; weekend Friday + Saturday) in Settings, or change them. See [[docs/guides/document-followups]].
+- [ ] **Enter the Qatar public holidays** (Settings, Follow-ups): the list starts empty, and no reminder avoids a holiday until you enter it.
+- [ ] **Record the model reading of customers' answers** against real replies (English and Arabic) with the usage log on, and check the rules' wording against what your customers actually write.
+- [ ] **Set each important customer's time zone** (customer, More details) when it differs from the company's.
 

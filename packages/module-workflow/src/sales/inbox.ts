@@ -20,6 +20,7 @@ import { parseForward } from './forward.ts';
 import { closeTriage, createTriage, loadOpenTriage, mightBeEnquiry, noiseReason } from './triage.ts';
 import { pauseForCancellation } from './pause.ts';
 import { recordThreadMessage } from '../thread.ts';
+import { followupsFromMail, type DocReplyLabeler } from '../followups/inbound.ts';
 import { isHaulageFollowup, recordIncomingPartnerReply, storeReplyAttachments, type AttachmentSink } from './partner-replies.ts';
 import { createLateRequest, looksLikeLateChange, noteCarrierReply } from './late-routing.ts';
 import { pendingAmendment } from './amendment-types.ts';
@@ -51,6 +52,8 @@ export type InboundOutcome =
   | { kind: 'triage'; triageId: string | null; why: string };
 
 export interface InboundContext {
+  /** A model that reads a customer's answer about documents, asked only when the rules cannot (usage-logged by its provider). */
+  docReplyLabeler?: DocReplyLabeler | null;
   reader: JsonReader | null;
   now: Date;
   /** The address of the mailbox that received it, and the person it belongs to. */
@@ -196,6 +199,10 @@ export async function handleInboundMail(db: Db, tenantId: string, mail: MailText
       await startItem(tx, outcome.triageId, { mailboxUserId: ctx.mailbox.userId, mailboxId: mail.origin?.mailboxId ?? null, intent, priority, body, summary, facts: anyFacts(read) ? read : null, route: ROUTE[intent] });
     }
   });
+  // The customer thread: a customer's reply about documents is read, and a person's own reminder seen in the mailbox resets the clock. Never lets a mail fail.
+  if (!(outcome.kind === 'ignored' && outcome.reason.startsWith('already handled'))) {
+    await followupsFromMail(db, tenantId, mail, { now: ctx.now, mailbox: ctx.mailbox, label: ctx.docReplyLabeler ?? null }).catch((e) => console.error(`[followups] ${(e as Error).message}`));
+  }
   return outcome;
 }
 
