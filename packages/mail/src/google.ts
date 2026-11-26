@@ -191,6 +191,12 @@ export class Gmail {
     return r.messages?.[0]?.id ?? null;
   }
 
+  /** The thread a message of THIS mailbox is in (Gmail thread ids exist only inside the mailbox that owns them). */
+  async threadIdOf(id: string): Promise<string | null> {
+    const r = await this.request('GET', `/gmail/v1/users/me/messages/${encodeURIComponent(id)}?format=minimal`);
+    return r.threadId ?? null;
+  }
+
   async messageIdHeader(id: string): Promise<string | null> {
     const r = await this.request('GET', `/gmail/v1/users/me/messages/${encodeURIComponent(id)}?format=metadata&metadataHeaders=Message-ID`);
     return (r.payload?.headers ?? []).find((h: { name: string }) => h.name.toLowerCase() === 'message-id')?.value ?? null;

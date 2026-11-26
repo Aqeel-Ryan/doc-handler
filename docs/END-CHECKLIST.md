@@ -330,3 +330,8 @@ Native mode, the file export and the generic REST push need nothing from you. Fo
 3. **Documents archive** in Records opens the archived shipment files (there was no other archive page).
 4. **Open question:** non-file departments (Sales, Transport, Accounts) still land on Jobs, not the new Home.
 5. **Not done in this round:** hiding every empty field and "one primary button per screen" on every page; the "documents say X, job says Y" marker beside job values is only a link beside the route.
+
+## F15. Customer thread, handover emails and document follow-ups (26 Nov 2026)
+
+- [ ] **Test threading on each real mailbox provider** (Outlook / Microsoft 365, Gmail, Zoho): send two emails to a test customer from one mailbox, then one more from a second mailbox that was CC'd. All three must be ONE conversation in the customer's inbox. Outlook in particular: the reply-all with a new CC person added (the fake Graph accepts it; Microsoft's behaviour is documented but not yet tried here). See [[docs/guides/customer-thread]].
+

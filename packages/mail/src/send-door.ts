@@ -99,6 +99,30 @@ export class OutlookSender {
     return null;
   }
 
+  /**
+   * The native reply-all on a message in this mailbox (POST /me/messages/{id}/replyAll, which needs only Mail.Send, unlike createReplyAll). The thread, its
+   * References and the subject are Outlook's own. `to` and `cc` replace the default recipients so the stored CC list is exactly what the person approved.
+   * Returns the copy found in Sent Items (its Message-ID and conversation id), or the id of the message answered when it cannot be found.
+   */
+  async replyAll(grant: ApprovalGrant, graphMessageId: string, a: { comment: string; to: string[]; cc: string[]; conversationId: string | null; exclude?: string[] }): Promise<{ id: string; internetMessageId: string | null; conversationId: string | null }> {
+    requireGrant(grant, ['email', 'job_message']);
+    const rcpt = (xs: string[]) => xs.map((address) => ({ emailAddress: { address } }));
+    const startedAt = Date.now() - 2000;
+    await this.post(`/v1.0/me/messages/${encodeURIComponent(graphMessageId)}/replyAll`, JSON.stringify({ message: { toRecipients: rcpt(a.to), ccRecipients: rcpt(a.cc) }, comment: a.comment }), 'application/json');
+    for (let attempt = 0; attempt < this.lookup.tries && a.conversationId; attempt++) {
+      if (attempt) await new Promise((r) => setTimeout(r, this.lookup.waitMs));
+      try {
+        const url = `${this.cfg.apiBase}/v1.0/me/mailFolders/sentitems/messages?${new URLSearchParams({ $filter: `conversationId eq '${a.conversationId.replace(/'/g, "''")}'`, $select: 'id,internetMessageId,conversationId,sentDateTime', $top: '10' })}`;
+        const r = await fetch(url, { headers: { authorization: `Bearer ${await this.access()}` } });
+        if (!r.ok) continue;
+        const hits = ((await r.json()) as { value?: Array<{ id: string; internetMessageId?: string; conversationId?: string; sentDateTime?: string }> }).value ?? [];
+        const mine = hits.filter((h) => h.sentDateTime && Date.parse(h.sentDateTime) >= startedAt && !(a.exclude ?? []).includes(h.internetMessageId ?? '')).sort((x, y) => Date.parse(y.sentDateTime!) - Date.parse(x.sentDateTime!))[0];
+        if (mine) return { id: mine.id, internetMessageId: mine.internetMessageId ?? null, conversationId: mine.conversationId ?? a.conversationId };
+      } catch { /* try again, then give up quietly: the message is already sent */ }
+    }
+    return { id: graphMessageId, internetMessageId: null, conversationId: a.conversationId };
+  }
+
   /** Returns the internet message id and conversation id Graph recorded. Called only after a person pressed Send. */
   async sendRaw(grant: ApprovalGrant, rfc822: Uint8Array): Promise<{ id: string; internetMessageId: string | null; conversationId: string | null }> {
     requireGrant(grant, ['email', 'job_message']);

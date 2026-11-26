@@ -19,6 +19,7 @@ import { readPartnerQuote } from './quote-model.ts';
 import { parseForward } from './forward.ts';
 import { closeTriage, createTriage, loadOpenTriage, mightBeEnquiry, noiseReason } from './triage.ts';
 import { pauseForCancellation } from './pause.ts';
+import { recordThreadMessage } from '../thread.ts';
 import { isHaulageFollowup, recordIncomingPartnerReply, storeReplyAttachments, type AttachmentSink } from './partner-replies.ts';
 import { createLateRequest, looksLikeLateChange, noteCarrierReply } from './late-routing.ts';
 import { pendingAmendment } from './amendment-types.ts';
@@ -168,6 +169,18 @@ export async function handleInboundMail(db: Db, tenantId: string, mail: MailText
       `INSERT INTO inbound_mail (tenant_id, mail_hash, from_addr, subject, received_at, mailbox, outcome, reason, job_id, intent, priority) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT DO NOTHING`,
       [hash, mail.from?.toLowerCase() ?? null, mail.subject.slice(0, 300), mail.date, ctx.mailbox.address.toLowerCase(), l.outcome, l.reason, l.jobId, intent, priority]);
     if (ai) await logShadow(tx, hash, rules, ai);
+    // The customer's own mail on a job goes into the job's thread (a thread that began with their enquiry is recorded here, in the mailbox that received it), so the next
+    // reply from us, from whoever then owns the job, answers THIS message.
+    if (l.jobId && mail.messageId && ['enquiry', 'customer_reply', 'answers', 'linked'].includes(outcome.kind) && !(outcome.kind === 'linked' && outcome.as === 'needs_review')) {
+      // The mailbox that received it (the sync says which; a caller that does not is matched by the receiving address and person).
+      const box = (await (mail.origin?.mailboxId
+        ? tx.query(`SELECT id, provider FROM mailbox WHERE id = $1`, [mail.origin.mailboxId])
+        : tx.query(`SELECT id, provider FROM mailbox WHERE user_id = $1 AND address = lower($2) AND status <> 'disconnected' ORDER BY connected_at DESC LIMIT 1`, [ctx.mailbox.userId, ctx.mailbox.address]))).rows[0];
+      await recordThreadMessage(tx, l.jobId, {
+        rfcId: mail.messageId, subject: mail.subject, from: mail.from?.toLowerCase() ?? null, to: [...mail.to, ...(mail.cc ?? [])], cc: [],
+        holder: box ? { mailboxId: box.id, userId: ctx.mailbox.userId ?? null, provider: box.provider, providerThreadId: null, providerMessageId: mail.origin?.providerId ?? null } : null,
+      });
+    }
     // What the NEW text says (the quoted history is left out, so an old thread's numbers are not read as this mail's).
     const read = extractFacts(`${mail.subject}\n${freshOf(mail).body}`, ctx.now);
     const summary = summaryOf(intent, read, mail.subject);

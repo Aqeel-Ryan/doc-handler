@@ -21,6 +21,8 @@ export class FakeGoogle {
   revoked = false;
   grantedScope = 'openid email https://www.googleapis.com/auth/gmail.readonly';
   failNext = 0;
+  /** True: the mailbox holds none of what it sent (a mailbox that never saw the conversation). */
+  hideSent = false;
 
   async start() {
     this.server = createServer((req, res) => this.handle(req).then(([status, body]) => {
@@ -79,6 +81,13 @@ export class FakeGoogle {
     if (this.failNext > 0) { this.failNext--; return [503, { error: 'backend' }]; }
     const me = '/gmail/v1/users/me';
     if (req.method === 'GET' && url.pathname === `${me}/profile`) return [200, { emailAddress: this.address, historyId: String(this.history) }];
+    if (req.method === 'GET' && url.pathname === `${me}/messages` && /rfc822msgid:/.test(url.searchParams.get('q') ?? '')) {
+      const want = url.searchParams.get('q')!.match(/rfc822msgid:(\S+)/)![1]!;
+      const idOf = (rawText: string) => rawText.match(/^Message-ID:\s*<?([^>\r\n]+)>?\s*$/im)?.[1]?.trim();
+      const hit = this.messages.find((m) => idOf(Buffer.from(m.raw, 'base64url').toString('utf8')) === want)
+        ?? (this.hideSent ? undefined : this.sent.map((x) => this.sentAsMessage(x.id)!).find((m) => idOf(Buffer.from(m.raw, 'base64url').toString('utf8')) === want));
+      return [200, hit ? { messages: [{ id: hit.id, threadId: hit.threadId }] } : { resultSizeEstimate: 0 }];
+    }
     if (req.method === 'GET' && url.pathname === `${me}/messages`) {
       const after = Number(url.searchParams.get('q')?.match(/after:(\d+)/)?.[1] ?? 0) * 1000;
       const list = this.messages.filter((m) => m.internalDate > after && !m.labelIds.includes('DRAFT')).reverse();

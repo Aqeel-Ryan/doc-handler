@@ -27,6 +27,8 @@ export class FakeGraph {
   /** Messages created through POST /me/messages and then sent (what a person sent from this mailbox). */
   created: Array<{ id: string; raw: string; internetMessageId: string; conversationId: string }> = [];
   sent: Array<{ id: string; raw: string; internetMessageId: string; conversationId: string }> = [];
+  /** Native reply-alls (POST /me/messages/{id}/replyAll): the message answered, the recipients and comment as posted, and the copy that appeared in Sent Items. */
+  replyAlls: Array<{ to: string; body: { comment?: string; message?: { toRecipients?: Array<{ emailAddress: { address: string } }>; ccRecipients?: Array<{ emailAddress: { address: string } }> } }; internetMessageId: string; conversationId: string }> = [];
   /** Small pages so paging is exercised. */
   pageSize = 2;
   /** A paging link to another host (the client must refuse it). */
@@ -107,6 +109,18 @@ export class FakeGraph {
       this.created.push(m);
       return [201, { id: m.id, internetMessageId: m.internetMessageId, conversationId: m.conversationId }];
     }
+    // The native reply-all: needs only Mail.Send (createReplyAll, which would make a draft first, needs Mail.ReadWrite). The answer appears in Sent Items in the same conversation.
+    const replyAll = url.pathname.match(/^\/v1\.0\/me\/messages\/([^/]+)\/replyAll$/);
+    if (req.method === 'POST' && replyAll) {
+      if (!this.grantedScope.includes('Mail.Send')) return [403, { error: { code: 'ErrorAccessDenied' } }];
+      const orig = this.messages.find((x) => x.id === decodeURIComponent(replyAll[1]!));
+      if (!orig) return [404, { error: { code: 'ErrorItemNotFound' } }];
+      const body = JSON.parse(raw || '{}');
+      const m = { id: `AAMk${randomUUID().replace(/-/g, '').slice(0, 16)}`, internetMessageId: `<${randomUUID()}@graph.example>`, conversationId: orig.conversationId };
+      this.replyAlls.push({ to: orig.id, body, internetMessageId: m.internetMessageId, conversationId: m.conversationId });
+      this.messages.push({ id: m.id, conversationId: m.conversationId, raw: `In-Reply-To: ${orig.internetMessageId ?? ''}\r\n\r\n${body.comment ?? ''}`, received: Math.floor(Date.now() / 1000) * 1000, parentFolderId: this.folderId('sentitems'), isDraft: false, internetMessageId: m.internetMessageId });
+      return [202, ''];
+    }
     const send = url.pathname.match(/^\/v1\.0\/me\/messages\/([^/]+)\/send$/);
     if (req.method === 'POST' && send) {
       if (!this.grantedScope.includes('Mail.Send')) return [403, { error: { code: 'ErrorAccessDenied' } }];
@@ -124,9 +138,19 @@ export class FakeGraph {
 
     if (url.pathname === '/v1.0/me/mailFolders/sentitems/messages') {
       const f = url.searchParams.get('$filter') ?? '';
+      const conv = f.match(/^conversationId eq '(.*)'$/)?.[1]?.replace(/''/g, "'");
+      if (conv) {
+        const inConv = this.messages.filter((m) => m.parentFolderId === this.folderId('sentitems') && m.conversationId === conv);
+        return [200, { value: inConv.map((m) => ({ id: m.id, internetMessageId: m.internetMessageId, conversationId: m.conversationId, sentDateTime: new Date(m.received).toISOString() })) }];
+      }
       const id = f.match(/^internetMessageId eq '(.*)'$/)?.[1]?.replace(/''/g, "'");
       const hits = this.messages.filter((m) => m.parentFolderId === this.folderId('sentitems') && (id ? m.internetMessageId === id : false));
       return [200, { value: hits.slice(0, 1).map((m) => ({ id: m.id, internetMessageId: m.internetMessageId, conversationId: m.conversationId })) }];
+    }
+    if (url.pathname === '/v1.0/me/messages' && /^internetMessageId eq /.test(url.searchParams.get('$filter') ?? '')) {
+      const want = url.searchParams.get('$filter')!.match(/^internetMessageId eq '(.*)'$/)?.[1]?.replace(/''/g, "'");
+      const hit = this.messages.find((m) => want && (m.internetMessageId === want || m.raw.split(/\r?\n/).some((h) => /^message-id:/i.test(h) && h.replace(/^[^:]*:\s*/, '').trim() === want)));
+      return [200, { value: hit ? [{ id: hit.id, conversationId: hit.conversationId }] : [] }];
     }
     if (url.pathname === '/v1.0/me/messages') {
       const since = Date.parse(url.searchParams.get('$filter')?.match(/receivedDateTime ge (\S+)/)?.[1] ?? '1970-01-01T00:00:00Z');

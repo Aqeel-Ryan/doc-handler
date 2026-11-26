@@ -4,6 +4,7 @@ import { audit } from '@marsa/kernel';
 import { lockJob, WorkflowError, type Actor } from '../jobs.ts';
 import { afterSent } from './customer.ts';
 import { EMAIL_RE } from './text.ts';
+import { getThread, recordThreadMessage } from '../thread.ts';
 
 /**
  * The state changes around sending a Sales message: claiming a draft for sending, and recording the outcome.
@@ -26,17 +27,21 @@ export const jobMessageHash = (m: { to_addrs: string[]; cc_addrs: string[]; subj
 export interface CustomerThread { references: string[]; threadId: string | null; subject: string | null }
 
 export async function customerThread(tx: Tx, jobId: string, mailboxId: string, excludeId: string): Promise<CustomerThread> {
+  // The job's own thread record first: it follows the conversation across mailboxes (a job that changed owner still replies inside it).
+  const rec = await getThread(tx, jobId);
+  if (rec?.latest_message_id) return { references: rec.refs, threadId: rec.owner_mailbox_id === mailboxId ? rec.provider_thread_id : null, subject: rec.subject };
+  // Jobs from before the record existed: rebuild it from what was sent on the job, from ANY mailbox (the mailbox is no longer part of the question).
   const sent = (await tx.query(
-    `SELECT id, subject, thread_id, rfc_message_id, reply_message_id_hash, sent_at FROM job_message
-      WHERE job_id = $1 AND id <> $2 AND status = 'sent' AND partner_id IS NULL AND coalesce(channel, 'email') = 'email' AND mailbox_id = $3 AND rfc_message_id IS NOT NULL
-      ORDER BY sent_at`, [jobId, excludeId, mailboxId])).rows;
+    `SELECT id, subject, thread_id, mailbox_id, rfc_message_id, reply_message_id_hash, sent_at FROM job_message
+      WHERE job_id = $1 AND id <> $2 AND status = 'sent' AND partner_id IS NULL AND coalesce(channel, 'email') = 'email' AND rfc_message_id IS NOT NULL
+      ORDER BY sent_at`, [jobId, excludeId])).rows;
   if (!sent.length) return { references: [], threadId: null, subject: null };
   const replies = (await tx.query(
     `SELECT message_id, created_at FROM mail_message WHERE message_id IS NOT NULL AND message_id_hash = ANY($1)`, [sent.map((r) => r.reply_message_id_hash).filter(Boolean)])).rows;
   const chain = [...sent.map((r) => ({ id: r.rfc_message_id as string, at: new Date(r.sent_at).getTime() })), ...replies.map((r) => ({ id: r.message_id as string, at: new Date(r.created_at).getTime() }))].sort((a, b) => a.at - b.at);
   return {
     references: [...new Set(chain.map((c) => c.id))].slice(-20),
-    threadId: [...sent].reverse().find((r) => r.thread_id)?.thread_id ?? null,
+    threadId: [...sent].reverse().find((r) => r.thread_id && r.mailbox_id === mailboxId)?.thread_id ?? null,
     subject: String(sent[0].subject).replace(/^(\s*re:\s*)+/i, ''),
   };
 }
@@ -74,16 +79,28 @@ export async function claimJobMessage(
 }
 
 /** The mail server accepted it: record the ids that let a reply be matched, and what it means for the job. */
+export interface ThreadRecord {
+  mode: 'reply_all' | 'reply_headers' | 'new'; note?: string | null; subject: string; from: string; restart?: boolean;
+  holder: { mailboxId: string; userId: string | null; provider: string };
+}
+
 export async function markJobMessageSent(
-  tx: Tx, actor: Actor, m: JobMessageToSend & { delivered_to: string[] }, sent: { providerMessageId: string; threadId?: string | null; rfcId: string; rfcIdHash: string },
+  tx: Tx, actor: Actor, m: JobMessageToSend & { delivered_to: string[] }, sent: { providerMessageId: string; threadId?: string | null; rfcId: string; rfcIdHash: string; thread?: ThreadRecord },
 ): Promise<void> {
   await tx.query(
-    `UPDATE job_message SET status = 'sent', provider_message_id = $2, thread_id = $3, rfc_message_id = $4, rfc_message_id_hash = $5 WHERE id = $1`,
-    [m.id, sent.providerMessageId, sent.threadId ?? null, sent.rfcId, sent.rfcIdHash]);
+    `UPDATE job_message SET status = 'sent', provider_message_id = $2, thread_id = $3, rfc_message_id = $4, rfc_message_id_hash = $5, thread_mode = $6, thread_note = $7 WHERE id = $1`,
+    [m.id, sent.providerMessageId, sent.threadId ?? null, sent.rfcId, sent.rfcIdHash, sent.thread?.mode ?? null, sent.thread?.note ?? null]);
+  // A message to the CUSTOMER starts the job's thread (when there is none yet) or extends it, and the sending mailbox now holds it.
+  if (sent.thread && !m.partner_id) {
+    await recordThreadMessage(tx, m.job_id, {
+      rfcId: sent.rfcId, subject: sent.thread.subject, from: sent.thread.from, to: m.delivered_to, cc: m.cc_addrs, restart: sent.thread.mode === 'new' && sent.thread.restart === true,
+      holder: { mailboxId: sent.thread.holder.mailboxId, userId: sent.thread.holder.userId, provider: sent.thread.holder.provider, providerThreadId: sent.threadId ?? null, providerMessageId: sent.providerMessageId },
+    });
+  }
   await afterSent(tx, actor, m);
   await audit(tx, {
     actor: actor.label, action: 'message.sent', entity: 'job', entityId: m.job_id,
-    data: { job_message_id: m.id, kind: m.kind, to: m.to_addrs, delivered_to: m.delivered_to, subject: m.subject, provider_message_id: sent.providerMessageId },
+    data: { job_message_id: m.id, kind: m.kind, to: m.to_addrs, delivered_to: m.delivered_to, cc: m.cc_addrs, subject: m.subject, provider_message_id: sent.providerMessageId, thread_mode: sent.thread?.mode ?? null, thread_note: sent.thread?.note ?? null },
   });
 }
 

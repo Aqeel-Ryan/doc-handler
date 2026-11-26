@@ -9,7 +9,7 @@ import { ApprovalError, ApprovalGate, assertMayMessage, audit, OutboundBlocked, 
 import { buildRfc822, contentHash, decryptTokens, Gmail, googleConfig, hashMessageId, MailProblem, MICROSOFT_SEND_SCOPE, microsoftConfig, normaliseAddress, ReconnectNeeded, SEND_SCOPE, encryptTokens, type ImapMailboxRow } from '@marsa/mail';
 import { ImapSender, OutlookSender } from '@marsa/mail/send';
 import { queries, type Deps } from '@marsa/module-consistency';
-import { sanctions, claimJobMessage, claimWhatsAppMessage, markJobMessageFailed, markJobMessageSent, markWhatsAppSent, WorkflowError } from '@marsa/module-workflow';
+import { sanctions, claimJobMessage, claimWhatsAppMessage, markJobMessageFailed, markJobMessageSent, markWhatsAppSent, WorkflowError, type ThreadPlan } from '@marsa/module-workflow';
 import { customerSendingOn, CUSTOMER_SENDING_OFF, customerWindow, planCustomerMessage, sendToCustomer, waTemplate, whatsAppFromEnv } from '@marsa/channels';
 import { channelTransport } from '../whatsapp/whatsapp.controller.ts';
 import { workflowActor } from '../../common/workflow-actor.ts';
@@ -18,6 +18,7 @@ import { parse, workflowHttpError } from '../../common/http.ts';
 import { Need, recordDenial, requireCan } from '../../common/permission.guard.ts';
 import { visibleFinding, visibleShipment } from '../../common/visibility.ts';
 import * as outbound from './outbound.ts';
+import { planCustomerSend, type SendMailbox } from './thread-send.ts';
 import type { AttachmentRef } from './outbound.ts';
 import { Platform } from '../../common/module.guard.ts';
 
@@ -63,7 +64,7 @@ export const MAX_ATTACHMENT_BYTES = 18 * 1024 * 1024;
 const MB = (n: number) => `${(n / 1048576).toFixed(1)} MB`;
 const Send = z.object({ content_hash: z.string().length(64), acknowledge_new_recipients: z.boolean().optional() }).strict();
 const PREPARED_MINUTES = 30;
-const SendJob = z.object({ content_hash: z.string().length(64), mailbox_id: z.string().uuid().optional() }).strict();
+const SendJob = z.object({ content_hash: z.string().length(64), mailbox_id: z.string().uuid().optional(), start_new_thread: z.boolean().optional() }).strict();
 
 /** The current file of each chosen document, on this shipment only. Refuses anything else and anything over the size limit. */
 async function attachmentRefs(tx: Tx, shipmentId: string, ids: string[]): Promise<AttachmentRef[]> {
@@ -380,10 +381,24 @@ export class SendController {
   @Post('job-messages/:id/send')
   @HttpCode(200)
   async sendJobMessage(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
-    this.person(req);
+    const u = this.person(req);
     const actor = workflowActor(req);
     const b = parse(SendJob, body);
-    const mb = await this.mailbox(req, b.mailbox_id);
+    let mb = await this.mailbox(req, b.mailbox_id);
+    const saveTokens = (mailboxId: string) => async (t: Parameters<typeof encryptTokens>[0]) => { await withTenant(this.deps.db, req.tenantId, (tx) => outbound.saveMailboxTokens(tx, mailboxId, encryptTokens(t))); };
+    // How this message is threaded, decided BEFORE anything is claimed: a message to the customer replies inside the job's conversation, from a mailbox that holds it.
+    const row = await withoutViewer(() => withTenant(this.deps.db, req.tenantId, async (tx) => (await tx.query(`SELECT job_id, partner_id, coalesce(channel, 'email') AS channel FROM job_message WHERE id = $1`, [id])).rows[0]));
+    type SendPlan = Extract<ThreadPlan, { mode: 'new' | 'reply_all' | 'reply_headers' }>;
+    let plan = { mode: 'new', subject: null, inReplyTo: null, references: [], threadId: null, graphMessageId: null, note: null } as SendPlan;
+    if (row && !row.partner_id && row.channel === 'email') {
+      const planned = await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => planCustomerSend(tx, {
+        jobId: row.job_id, userId: u.userId, mb: mb as SendMailbox, startNew: b.start_new_thread === true, saveTokens: saveTokens(mb.id),
+        loadMailbox: async (mailboxId) => (await outbound.sendingMailbox(tx, u.userId, mailboxId)) as SendMailbox | undefined,
+      })));
+      if (planned.plan.mode === 'blocked') throw new ConflictException(planned.plan.reason);
+      plan = planned.plan as SendPlan;
+      mb = planned.mb as typeof mb;
+    }
     const cfg = mb.provider === 'imap' || mb.provider === 'microsoft' ? null : googleConfig();
     const msCfg = mb.provider === 'microsoft' ? microsoftConfig() : null;
     if (mb.provider === 'google' && !cfg) throw new ConflictException('Google is not set up yet.');
@@ -402,11 +417,13 @@ export class SendController {
       await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => markJobMessageFailed(tx, id, 'not approved')));
       throw e;
     }
-    const done = (sent: { providerMessageId: string; threadId?: string | null; rfcId: string; rfcIdHash: string }) => withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => markJobMessageSent(tx, actor, claimed, { ...sent })));
-    const fail = (why: string) => withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => markJobMessageFailed(tx, id, why)));
     const cc = claimed.cc_addrs;
-    // Continue the customer's conversation when there is one (headers for IMAP / Outlook / Gmail; Gmail also needs its thread id).
-    const replyTo = { inReplyTo: claimed.thread.references.at(-1) ?? null, references: claimed.thread.references };
+    const threaded = plan.mode === 'reply_all' || plan.mode === 'reply_headers';
+    const threadInfo = (provider: string) => ({ mode: plan.mode as 'reply_all' | 'reply_headers' | 'new', note: plan.note, restart: b.start_new_thread === true, subject: claimed.delivered_subject, from: mb.address, holder: { mailboxId: mb.id, userId: mb.user_id as string, provider } });
+    const done = (sent: { providerMessageId: string; threadId?: string | null; rfcId: string; rfcIdHash: string }) => withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => markJobMessageSent(tx, actor, claimed, { ...sent, thread: claimed.partner_id ? undefined : threadInfo(mb.provider) })));
+    const fail = (why: string) => withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => markJobMessageFailed(tx, id, why)));
+    // The headers that make a reply a reply, for every provider that sends our own MIME (and Gmail also needs its thread id).
+    const replyTo = threaded ? { inReplyTo: plan.inReplyTo, references: plan.references } : { inReplyTo: null, references: [] as string[] };
     try {
       if (mb.provider === 'imap') {
         const mime = buildRfc822({ from: mb.address, to: claimed.delivered_to, cc, subject: claimed.delivered_subject, body: claimed.body, ...replyTo });
@@ -414,23 +431,29 @@ export class SendController {
         await sender.sendRaw(grant, mime.bytes, { from: mb.address, to: [...claimed.delivered_to, ...cc] });
         const sentCopy = await sender.saveSentCopy(mime.bytes);
         await done({ providerMessageId: mime.messageId, rfcId: mime.messageId, rfcIdHash: hashMessageId(mime.messageId) });
-        return { id, status: 'sent', delivered_to: claimed.delivered_to, sent_copy: sentCopy };
+        return { id, status: 'sent', delivered_to: claimed.delivered_to, sent_copy: sentCopy, thread_mode: plan.mode };
       }
       if (mb.provider === 'microsoft') {
+        // A reply inside a conversation is Outlook's own reply-all on the latest message (so the thread, References and quoted history are Outlook's); a first message is our MIME.
+        if (plan.mode === 'reply_all') {
+          const sender = new OutlookSender(msCfg!, decryptTokens(mb.token_ciphertext), saveTokens(mb.id));
+          const sent = await sender.replyAll(grant, plan.graphMessageId!, { comment: claimed.body, to: claimed.delivered_to, cc, conversationId: plan.graphConversationId ?? null, exclude: plan.references });
+          const rfcId = sent.internetMessageId ?? `<unresolved-${sent.id}@outlook.local>`;
+          await done({ providerMessageId: sent.id, threadId: sent.conversationId, rfcId, rfcIdHash: hashMessageId(rfcId) });
+          return { id, status: 'sent', delivered_to: claimed.delivered_to, thread_mode: plan.mode };
+        }
         const mime = buildRfc822({ from: mb.address, to: claimed.delivered_to, cc, subject: claimed.delivered_subject, body: claimed.body, ...replyTo });
         const sent = await this.outlookSend(req, mb, msCfg!, mime.bytes, grant);
         const rfcId = sent.internetMessageId ?? mime.messageId;
         await done({ providerMessageId: sent.id, threadId: sent.conversationId, rfcId, rfcIdHash: hashMessageId(rfcId) });
-        return { id, status: 'sent', delivered_to: claimed.delivered_to };
+        return { id, status: 'sent', delivered_to: claimed.delivered_to, thread_mode: plan.mode };
       }
       const mime = buildRfc822({ from: mb.address, to: claimed.delivered_to, cc, subject: claimed.delivered_subject, body: claimed.body, ...replyTo });
-      const gmail = new Gmail(cfg!, decryptTokens(mb.token_ciphertext), async (t) => {
-        await withTenant(this.deps.db, req.tenantId, (tx) => outbound.saveMailboxTokens(tx, mb.id, encryptTokens(t)));
-      });
-      const sent = await gmail.sendRaw(grant, mime.bytes, claimed.thread.threadId);
+      const gmail = new Gmail(cfg!, decryptTokens(mb.token_ciphertext), saveTokens(mb.id));
+      const sent = await gmail.sendRaw(grant, mime.bytes, threaded ? plan.threadId : null);
       const rfcId = (await gmail.messageIdHeader(sent.id).catch(() => null)) ?? mime.messageId;
       await done({ providerMessageId: sent.id, threadId: sent.threadId, rfcId, rfcIdHash: hashMessageId(rfcId) });
-      return { id, status: 'sent', delivered_to: claimed.delivered_to };
+      return { id, status: 'sent', delivered_to: claimed.delivered_to, thread_mode: plan.mode };
     } catch (e) {
       const auth = e instanceof ReconnectNeeded || (e instanceof MailProblem && e.kind === 'auth');
       await fail(auth ? 'reconnect needed' : 'send failed');
