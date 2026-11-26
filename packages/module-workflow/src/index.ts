@@ -35,6 +35,7 @@ export * from './sales/quote-model.ts';
 export * as inbox from './inbox/index.ts';
 export * from './sales/chase.ts';
 export * from './thread.ts';
+export * from './handover.ts';
 export * as bookings from './bookings/index.ts';
 export { parseCsv } from './sales/text.ts';
 export * as sanctions from './sanctions/index.ts';

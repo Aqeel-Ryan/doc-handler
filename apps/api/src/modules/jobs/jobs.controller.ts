@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { DEPARTMENT_INFO, DEPARTMENTS, type Department } from '@marsa/access';
 import { withoutViewer, withTenant } from '@marsa/db';
 import { queries, type Deps } from '@marsa/module-consistency';
-import { addEvent, allocateEnquiry, departmentPeople, mayAllocate, salesManagers, cancelJob, createJob, gapsBeforeMoving, getJob, handOff, jobReferences, resumeJob, listJobs, queueCounts, setStage, STAGES, updateJobDetails, type JobInput } from '@marsa/module-workflow';
+import { addEvent, allocateEnquiry, departmentPeople, mayAllocate, salesManagers, cancelJob, createJob, gapsBeforeMoving, getJob, handOff, HandoverBlocked, handOverWithEmail, handoverChecks, handoverOptions, latestHandover, retryHandover, jobReferences, resumeJob, listJobs, queueCounts, setStage, STAGES, updateJobDetails, type JobInput } from '@marsa/module-workflow';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { workflowActor } from '../../common/workflow-actor.ts';
 import { messagesOnly, parse, workflowHttpError } from '../../common/http.ts';
@@ -36,7 +36,9 @@ const JobFields = {
 const NewJob = z.object(JobFields).strict();
 const JobPatch = z.object(JobFields).strict();
 const StageBody = z.object({ stage: z.string().max(40), note: z.string().trim().max(500).optional(), /** "Move on anyway": the person has seen what is still open and says they know. */ acknowledge: z.boolean().optional() }).strict();
-const HandBody = z.object({ to: z.enum(DEPARTMENTS), note: z.string().trim().max(1000).optional(), /** One named person of that department; left out, the department's queue (as before). */ to_user_id: z.string().uuid().nullable().optional() }).strict();
+const HandBody = z.object({ to: z.enum(DEPARTMENTS), note: z.string().trim().max(1000).optional(), /** One named person of that department; left out, the department's queue (as before). */ to_user_id: z.string().uuid().nullable().optional(),
+  /** true: also introduce the new team to the customer on the email thread (a draft, approved and sent like any message); false: hand over without; left out: the earlier behaviour (no email step). */
+  introduction: z.boolean().optional(), cc_user_ids: z.array(z.string().uuid()).max(20).optional(), keep_previous: z.array(z.string().email()).max(20).nullable().optional(), start_new_thread: z.boolean().optional() }).strict();
 const AllocateBody = z.object({ user_id: z.string().uuid().nullable() }).strict();
 
 /**
@@ -216,10 +218,57 @@ export class JobsController {
     const actor = workflowActor(req);
     const b = parse(HandBody, body, messagesOnly);
     try {
-      return await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => handOff(tx, actor, id, b.to, b.note, b.to_user_id ?? null)));
+      if (b.introduction === undefined) return await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => handOff(tx, actor, id, b.to, b.note, b.to_user_id ?? null)));
+      if (!b.introduction) {
+        return await withoutViewer(() => withTenant(this.deps.db, req.tenantId, async (tx) => {
+          const from = (await tx.query(`SELECT current_department FROM job WHERE id = $1`, [id])).rows[0]?.current_department ?? b.to;
+          const r = await handOff(tx, actor, id, b.to, b.note, b.to_user_id ?? null);
+          await tx.query(`INSERT INTO job_handover (tenant_id, job_id, from_department, to_department, handed_by, handed_by_user_id, to_user_id, status) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, 'no_email')`,
+            [id, from, b.to, actor.label, actor.userId, b.to_user_id ?? null]);
+          return r;
+        }));
+      }
+      const out = await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => handOverWithEmail(tx, actor, id, { to: b.to, toUserId: b.to_user_id ?? null, ccUserIds: b.cc_user_ids ?? [], keepPrevious: b.keep_previous ?? null, startNewThread: b.start_new_thread, note: b.note })));
+      return { handover_id: out.handoverId, message_id: out.messageId, cc: out.ccAfter, handed_to: out.handedTo, email: 'pending' };
     } catch (e) {
+      if (e instanceof HandoverBlocked) throw new ConflictException({ message: e.message, error: 'Conflict', statusCode: 409, problems: e.problems });
       workflowHttpError(e);
     }
+  }
+
+  /** What the handover dialog shows for the department chosen: who can be copied, who is copied now, what is already wrong. */
+  @Need('job.handoff')
+  @Get('jobs/:id/handover-options')
+  async handoverOptionsOf(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Query('to') to: string) {
+    if (!(DEPARTMENTS as readonly string[]).includes(to)) throw new NotFoundException();
+    const actor = workflowActor(req);
+    try { return await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => handoverOptions(tx, actor, id, to as Department))); } catch (e) { workflowHttpError(e); }
+  }
+
+  /** The pre-checks for a proposed handover, without changing anything: each failure in plain words with how to fix it. */
+  @Need('job.handoff')
+  @Post('jobs/:id/handover-check')
+  @HttpCode(200)
+  async handoverCheck(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    const actor = workflowActor(req);
+    const b = parse(HandBody, body, messagesOnly);
+    try { return await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => handoverChecks(tx, actor, id, { to: b.to, toUserId: b.to_user_id ?? null, ccUserIds: b.cc_user_ids ?? [], keepPrevious: b.keep_previous ?? null, startNewThread: b.start_new_thread }))); } catch (e) { workflowHttpError(e); }
+  }
+
+  /** The latest handover of the job: pending email, failed (with the reason), complete. */
+  @Need('job.handoff')
+  @Get('jobs/:id/handover')
+  async handoverState(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    return (await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => latestHandover(tx, id)))) ?? { status: null };
+  }
+
+  /** Retry after "Handover email failed": checks the sending mailbox again and returns the message to send (through the normal Send, with its approval). */
+  @Need('job.handoff')
+  @Post('job-handovers/:id/retry')
+  @HttpCode(200)
+  async retry(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    const actor = workflowActor(req);
+    try { return await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => retryHandover(tx, actor, id))); } catch (e) { workflowHttpError(e); }
   }
 
   /** The customer asked to cancel and the job was paused (nothing is sent, no timer runs): they did not mean it. */

@@ -5,6 +5,7 @@ import { lockJob, WorkflowError, type Actor } from '../jobs.ts';
 import { afterSent } from './customer.ts';
 import { EMAIL_RE } from './text.ts';
 import { getThread, recordThreadMessage } from '../thread.ts';
+import { handoverEmailFailed, handoverEmailSent } from '../handover.ts';
 
 /**
  * The state changes around sending a Sales message: claiming a draft for sending, and recording the outcome.
@@ -15,7 +16,7 @@ import { getThread, recordThreadMessage } from '../thread.ts';
  */
 
 export interface JobMessageToSend {
-  id: string; job_id: string; kind: 'rfq' | 'customer_quote' | 'booking_confirmation' | 'document_request' | 'arrival_notice' | 'delivery_request' | 'truck_request' | 'truck_booking' | 'invoice' | 'payment_reminder' | 'enquiry_clarification' | 'status_update' | 'amendment_request' | 'late_fee_notice' | 'quote_followup'; partner_id: string | null; partner_name: string | null;
+  id: string; job_id: string; kind: 'rfq' | 'handover_intro' | 'customer_quote' | 'booking_confirmation' | 'document_request' | 'arrival_notice' | 'delivery_request' | 'truck_request' | 'truck_booking' | 'invoice' | 'payment_reminder' | 'enquiry_clarification' | 'status_update' | 'amendment_request' | 'late_fee_notice' | 'quote_followup'; partner_id: string | null; partner_name: string | null;
   to_addrs: string[]; cc_addrs: string[]; subject: string; body: string;
 }
 
@@ -57,7 +58,12 @@ export async function claimJobMessage(
     `SELECT m.id, m.job_id, m.kind, m.status, m.partner_id, p.name AS partner_name, m.to_addrs, m.cc_addrs, m.subject, m.body, m.channel, m.to_whatsapp
      FROM job_message m LEFT JOIN freight_partner p ON p.id = m.partner_id WHERE m.id = $1 FOR UPDATE OF m`, [id])).rows[0];
   if (!m) throw new WorkflowError('not_found', 'Not found.');
-  await lockJob(tx, actor, m.job_id);
+  // The introduction of a handover may also be sent (and retried) by the person who handed the job over, although the job is no longer in their department.
+  try { await lockJob(tx, actor, m.job_id); } catch (e) {
+    const mine = m.kind === 'handover_intro' && actor.userId && (await tx.query(`SELECT 1 FROM job_handover WHERE message_id = $1 AND handed_by_user_id = $2`, [id, actor.userId])).rows[0];
+    if (!mine) throw e;
+    await tx.query(`SELECT id FROM job WHERE id = $1 FOR UPDATE`, [m.job_id]);
+  }
   if (m.channel === 'whatsapp') throw new WorkflowError('conflict', 'This is a WhatsApp message: it is sent through WhatsApp, not by email.');
   if (!['draft', 'failed'].includes(m.status)) throw new WorkflowError('conflict', m.status === 'sent' ? 'This message has already been sent.' : 'This message is not ready to send.');
   if (jobMessageHash(m) !== a.contentHash) throw new WorkflowError('conflict', 'The message changed after you opened it. Read it again before sending.');
@@ -98,6 +104,7 @@ export async function markJobMessageSent(
     });
   }
   await afterSent(tx, actor, m);
+  if (m.kind === 'handover_intro') await handoverEmailSent(tx, actor, m.id, m.cc_addrs);
   await audit(tx, {
     actor: actor.label, action: 'message.sent', entity: 'job', entityId: m.job_id,
     data: { job_message_id: m.id, kind: m.kind, to: m.to_addrs, delivered_to: m.delivered_to, cc: m.cc_addrs, subject: m.subject, provider_message_id: sent.providerMessageId, thread_mode: sent.thread?.mode ?? null, thread_note: sent.thread?.note ?? null },
@@ -106,6 +113,8 @@ export async function markJobMessageSent(
 
 export async function markJobMessageFailed(tx: Tx, id: string, error: string): Promise<void> {
   await tx.query(`UPDATE job_message SET status = 'failed', error = $2 WHERE id = $1`, [id, error]);
+  const kind = (await tx.query(`SELECT kind FROM job_message WHERE id = $1`, [id])).rows[0]?.kind;
+  if (kind === 'handover_intro') await handoverEmailFailed(tx, { label: 'service:send', userId: null, role: 'staff', functions: [] }, id, error);
 }
 
 /**

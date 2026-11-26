@@ -24,6 +24,8 @@ export class FakeGraph {
   mailForbidden = false;
   grantedScope = 'openid email offline_access https://graph.microsoft.com/User.Read https://graph.microsoft.com/Mail.Read';
   failNext = 0;
+  /** The next reply-alls are refused with a server error (a send that fails after approval). */
+  failReplyAll = false;
   /** Messages created through POST /me/messages and then sent (what a person sent from this mailbox). */
   created: Array<{ id: string; raw: string; internetMessageId: string; conversationId: string }> = [];
   sent: Array<{ id: string; raw: string; internetMessageId: string; conversationId: string }> = [];
@@ -113,6 +115,7 @@ export class FakeGraph {
     const replyAll = url.pathname.match(/^\/v1\.0\/me\/messages\/([^/]+)\/replyAll$/);
     if (req.method === 'POST' && replyAll) {
       if (!this.grantedScope.includes('Mail.Send')) return [403, { error: { code: 'ErrorAccessDenied' } }];
+      if (this.failReplyAll) return [500, { error: { code: 'ErrorInternalServerError' } }];
       const orig = this.messages.find((x) => x.id === decodeURIComponent(replyAll[1]!));
       if (!orig) return [404, { error: { code: 'ErrorItemNotFound' } }];
       const body = JSON.parse(raw || '{}');
