@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { withTenant, type Db } from '@marsa/db';
+import { createPool, withTenant, type Db } from '@marsa/db';
 import { listLegs, saveLeg } from '@marsa/module-tracking';
 import { newTenant, setupDb } from './helpers.ts';
 
@@ -10,7 +10,16 @@ const run = randomUUID().slice(0, 6);
 const sql = <R>(fn: Parameters<typeof withTenant<R>>[2]) => withTenant(db, T, fn);
 
 beforeAll(async () => {
-  db = await setupDb(); T = await newTenant(db, 'PortCodes');
+  db = await setupDb();
+  // These four are airport entries in UNECE's table. A database that has loaded UN/LOCODE has them (on the old shared test database they were left by the seed and repaired by 0105);
+  // a fresh database has not loaded it, so the test puts the same rows there, exactly as the import would write them.
+  const owner = createPool(process.env.DATABASE_OWNER_URL);
+  try {
+    await owner.query(`INSERT INTO ref_unlocode (code, country, name, timezone, source, functions) VALUES
+      ('CNSHA', 'CN', 'Shanghai Hongqiao International Apt', NULL, 'unlocode', '---4----'), ('CNNGB', 'CN', 'Ningbo Lishe International Apt', NULL, 'unlocode', '---4----'),
+      ('CNSZX', 'CN', 'Shenzhen Baoan International Apt', NULL, 'unlocode', '---45---'), ('CNTAO', 'CN', 'Qingdao Jiaodong International Apt', NULL, 'unlocode', '---4----') ON CONFLICT (code) DO NOTHING`);
+  } finally { await owner.end(); }
+  T = await newTenant(db, 'PortCodes');
   ship = await sql(async (t) => (await t.query(`INSERT INTO shipment (tenant_id, reference, direction, mode, origin_country, destination_country) VALUES (app_current_tenant(), $1, 'import', 'FCL', 'CN', 'QA') RETURNING id`, [`PC-${run}`])).rows[0].id as string);
 });
 afterAll(async () => { await db.end(); });
