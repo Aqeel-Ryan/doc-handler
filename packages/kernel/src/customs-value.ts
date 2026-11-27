@@ -18,10 +18,17 @@ export interface ValueInput {
   freight: number | null; insurance: number | null; other: number | null;
   /** the country's customs currency, and the rate from the invoice currency to it (with where it came from) */
   customsCurrency: string | null; rate: { value: number; source: string; date: string } | null;
-  vatPercent: number | null; /** a configured insurance rate (percent of the goods value) used only when insurance is owed and none was entered */ insurancePercent: number | null;
+  vatPercent: number | null;
+  /** The Owner's "deemed insurance when not insured" (country profile): a percentage of the goods value is applied when insurance is owed and none was entered; rule text is only shown. Empty by default. */
+  deemedInsurance: { percent: number } | { text: string } | null;
+  /** EXW, and FCA at an inland place: what it cost to bring the goods to the loading point (inland transport to the port + loading). Entered. */
+  originCharges: number | null; inlandPlace: boolean;
+  /** DAP/DPU/DDP, and CPT/CIP with a named place beyond the port of entry: costs after arrival that are in the price, taken out only when the invoice shows them separately (with where it shows them). */
+  placeBeyondPort: boolean; postArrivalTransport: number | null; includedDutyVat: number | null; shownSeparately: boolean; separatelyEvidence: string | null;
 }
+export interface ValueFinding { ruleId: string; severity: 'critical' | 'high' | 'medium'; title: string; detail: string }
 export interface ValueResult {
-  goodsValue: number | null; freightAdded: number; insuranceAdded: number; otherAdded: number; cifInvoiceCurrency: number | null;
+  goodsValue: number | null; originAdded: number; deducted: number; findings: ValueFinding[]; freightAdded: number; insuranceAdded: number; otherAdded: number; cifInvoiceCurrency: number | null;
   customsCurrency: string | null; rate: ValueInput['rate']; cif: number | null;
   lines: Array<{ lineNo: number; value: number; cif: number | null; dutyPercent: number | null; duty: number | null }>;
   duty: number | null; vatBase: number | null; vat: number | null; problems: string[]; notes: string[];
@@ -30,7 +37,8 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 
 export function computeCustoms(i: ValueInput): ValueResult {
   const problems: string[] = [], notes: string[] = [];
-  const empty: ValueResult = { goodsValue: null, freightAdded: 0, insuranceAdded: 0, otherAdded: 0, cifInvoiceCurrency: null, customsCurrency: i.customsCurrency, rate: i.rate, cif: null, lines: [], duty: null, vatBase: null, vat: null, problems, notes };
+  const findings: ValueFinding[] = [];
+  const empty: ValueResult = { goodsValue: null, originAdded: 0, deducted: 0, findings, freightAdded: 0, insuranceAdded: 0, otherAdded: 0, cifInvoiceCurrency: null, customsCurrency: i.customsCurrency, rate: i.rate, cif: null, lines: [], duty: null, vatBase: null, vat: null, problems, notes };
   const priced = i.lines.filter((l) => l.value != null);
   if (!i.lines.length) { problems.push('There are no goods lines.'); return empty; }
   if (priced.length !== i.lines.length) problems.push('Every line needs its value.');
@@ -39,18 +47,41 @@ export function computeCustoms(i: ValueInput): ValueResult {
   const inc = i.incoterm ? INCOTERM_INCLUDES[i.incoterm] : undefined;
   if (!i.incoterm) problems.push('The Incoterm is not known, so it cannot be said what freight and insurance to add.');
   else if (!inc) problems.push(`"${i.incoterm}" is not an Incoterm 2020.`);
-  let freightAdded = 0, insuranceAdded = 0;
+  let freightAdded = 0, insuranceAdded = 0, originAdded = 0, deducted = 0;
+  const originTerm = i.incoterm === 'EXW' || (i.incoterm === 'FCA' && i.inlandPlace);
+  if (originTerm) {
+    if (i.originCharges == null) problems.push(`Origin charges (inland transport to the port and loading) are not entered, and ${i.incoterm}${i.incoterm === 'FCA' ? ' at an inland place' : ''} does not include them.`);
+    else originAdded = i.originCharges;
+  }
   if (inc) {
     if (!inc.freight) { if (i.freight == null) problems.push(`Freight is not entered, and ${i.incoterm} does not include it.`); else freightAdded = i.freight; }
     if (!inc.insurance) {
       if (i.insurance != null) insuranceAdded = i.insurance;
-      else if (i.insurancePercent != null) { insuranceAdded = r2(goods * i.insurancePercent / 100); notes.push(`Insurance is the configured ${i.insurancePercent}% of the goods value.`); }
-      else problems.push(`Insurance is not entered, and ${i.incoterm} does not include it.`);
+      else if (i.deemedInsurance && 'percent' in i.deemedInsurance) { insuranceAdded = r2(goods * i.deemedInsurance.percent / 100); notes.push(`Not insured: ${i.deemedInsurance.percent}% of the goods value is added as deemed insurance (the country's rule).`); }
+      else {
+        problems.push(`Insurance is not entered, and ${i.incoterm} does not include it.`);
+        if (i.deemedInsurance && 'text' in i.deemedInsurance) notes.push(`The country's rule for goods that are not insured: ${i.deemedInsurance.text}`);
+      }
     }
-    if (inc.delivered) notes.push(`${i.incoterm} is a delivered term: charges after arrival that are in the price may need to be taken out of the customs value.`);
+  }
+  // Terms that carry the goods beyond the port of entry: what the price pays for after arrival comes out of the customs value, but only when the invoice shows it separately.
+  const beyond = ['DAP', 'DPU', 'DDP'].includes(i.incoterm ?? '') || (['CPT', 'CIP'].includes(i.incoterm ?? '') && i.placeBeyondPort);
+  if (beyond) {
+    const wanted: Array<[string, number | null]> = [['Transport after the port of entry', i.postArrivalTransport]];
+    if (i.incoterm === 'DDP') wanted.push(['Import duty and VAT included in the price', i.includedDutyVat]);
+    const entered = wanted.filter(([, v]) => v != null && v > 0);
+    if (i.shownSeparately && i.separatelyEvidence?.trim()) {
+      for (const [label, v] of wanted) if (v == null) problems.push(`${label}: enter the amount shown separately on the invoice.`);
+      deducted = r2(entered.reduce((sum, [, v]) => sum + v!, 0));
+      if (deducted) notes.push(`Taken out of the customs value because the invoice shows them separately (${i.separatelyEvidence!.trim()}): ${entered.map(([l, v]) => `${l.toLowerCase()} ${v}`).join(', ')}.`);
+    } else {
+      if (i.shownSeparately) problems.push('Say where on the invoice the delivery costs are shown separately (the evidence).');
+      findings.push({ ruleId: 'CUSTOMS.value.delivery_not_separate', severity: 'high', title: 'Delivery after the port of entry is in the price and not shown separately on the invoice', detail: `${i.incoterm} includes costs after arrival${i.incoterm === 'DDP' ? ', and the import duty and VAT' : ''}. They are not shown separately on the invoice, so nothing was deducted and the customs value may be too high. Ask the seller for an invoice that shows them.` });
+      notes.push('No deduction was made: the delivery costs are not shown separately on the invoice.');
+    }
   }
   const otherAdded = i.other ?? 0;
-  const cifInv = r2(goods + freightAdded + insuranceAdded + otherAdded);
+  const cifInv = r2(Math.max(0, goods + originAdded + freightAdded + insuranceAdded + otherAdded - deducted));
   let cif: number | null = null;
   if (!i.currency) problems.push('The invoice currency is not known.');
   else if (!i.customsCurrency) problems.push('The customs currency of the country is not configured.');
@@ -72,5 +103,5 @@ export function computeCustoms(i: ValueInput): ValueResult {
   if (i.vatPercent == null) notes.push('No import VAT rate is configured for this country, so VAT is not estimated.');
   else if (duty != null && base != null) { vatBase = r2(base + duty); vat = r2(vatBase * i.vatPercent / 100); }
   if (base != null) notes.push('The allocation of freight and insurance to lines is by value.');
-  return { goodsValue: goods, freightAdded, insuranceAdded, otherAdded, cifInvoiceCurrency: cifInv, customsCurrency: i.customsCurrency, rate: i.rate, cif, lines, duty, vatBase, vat, problems: [...new Set(problems)], notes };
+  return { goodsValue: goods, originAdded, deducted, findings, freightAdded, insuranceAdded, otherAdded, cifInvoiceCurrency: cifInv, customsCurrency: i.customsCurrency, rate: i.rate, cif, lines, duty, vatBase, vat, problems: [...new Set(problems)], notes };
 }

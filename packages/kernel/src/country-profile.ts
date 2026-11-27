@@ -15,6 +15,7 @@ export const countryName = (c: string) => COUNTRY_NAMES[c] ?? c;
 export const TEMPLATE_COUNTRIES = ['QA', 'AE', 'SA'] as const;
 
 const NAMED = 'named in MARSA since the first customs release; not checked against the authority';
+const BRIEF = 'the MARSA customs brief (Nov 2026); to be confirmed with the authority';
 const CURRENCY = 'the national currency; the value of goods is declared in it';
 const SOP = 'a real full-container import clearance procedure supplied to MARSA (Nov 2026); to be confirmed with the authority';
 
@@ -22,14 +23,24 @@ export const PROFILE_TEMPLATES: Record<string, ProfileFields> = {
   QA: {
     system_name: { value: 'Al Nadeeb', source: NAMED, as_of: '2026-11-27' },
     customs_currency: { value: 'QAR', source: CURRENCY, as_of: '2026-11-27' },
+    duty_base: { value: 'CIF', source: BRIEF, as_of: '2026-11-27' },
+    tariff_code_length: { value: 12, source: BRIEF, as_of: '2026-11-27' },
+    weekend_days: { value: ['Fri', 'Sat'], source: 'the usual weekend of the country; to be confirmed', as_of: '2026-11-27' },
   },
   AE: {
     system_name: { value: 'Dubai Customs', source: NAMED, as_of: '2026-11-27' },
     customs_currency: { value: 'AED', source: CURRENCY, as_of: '2026-11-27' },
+    duty_base: { value: 'CIF', source: BRIEF, as_of: '2026-11-27' },
+    tariff_code_length: { value: 12, source: BRIEF, as_of: '2026-11-27' },
+    weekend_days: { value: ['Sat', 'Sun'], source: 'the usual weekend of the country; to be confirmed', as_of: '2026-11-27' },
   },
   SA: {
     system_name: { value: 'FASAH', source: NAMED, as_of: '2026-11-27' },
     customs_currency: { value: 'SAR', source: CURRENCY, as_of: '2026-11-27' },
+    duty_base: { value: 'CIF', source: BRIEF, as_of: '2026-11-27' },
+    tariff_code_length: { value: 12, source: BRIEF, as_of: '2026-11-27' },
+    weekend_days: { value: ['Fri', 'Sat'], source: 'the usual weekend of the country; to be confirmed', as_of: '2026-11-27' },
+    pre_filing_deadline_hours: { value: 48, source: 'ZATCA import instructions, as stated in the MARSA customs brief; to be confirmed (the clearance procedure supplied targets 72 hours)', as_of: '2026-11-27' },
     declaration_target_hours_before_arrival: { value: 72, source: SOP, as_of: '2026-11-27' },
     manifest_hours_before_arrival_far: { value: 72, source: SOP, as_of: '2026-11-27' },
     manifest_hours_before_arrival_near: { value: 24, source: SOP, as_of: '2026-11-27' },
@@ -50,5 +61,23 @@ export const noRulesMessage = (country: string | null) => (country ? `No rules c
 
 /** The profile fields the customs value and estimate read. A field that is not in the profile is not configured, and nothing is assumed for it. */
 export const VALUE_FIELDS = {
-  customsCurrency: 'customs_currency', importVatPercent: 'import_vat_percent', insurancePercentOfGoods: 'insurance_percent_of_goods',
+  customsCurrency: 'customs_currency', importVatPercent: 'import_vat_percent', deemedInsurance: 'deemed_insurance_when_not_insured',
 } as const;
+
+export interface ProfileFieldDef { key: string; label: string; kind: 'text' | 'number' | 'list' | 'text_list'; hint: string }
+/** Every field a profile can hold, so the Owner can enter one that is not there yet. A field that is empty is "not configured": nothing is assumed for it. */
+export const PROFILE_CATALOGUE: ProfileFieldDef[] = [
+  { key: 'system_name', label: 'National customs system', kind: 'text', hint: 'For example Al Nadeeb, FASAH, Dubai Customs / Abu Dhabi ATLP (the UAE differs by emirate).' },
+  { key: 'tariff_code_length', label: 'Tariff code length', kind: 'number', hint: 'Digits of a national tariff code.' },
+  { key: 'duty_base', label: 'Duty base', kind: 'text', hint: 'What duty is worked on, for example CIF.' },
+  { key: 'customs_currency', label: 'Customs currency', kind: 'text', hint: 'Three letters; values are declared in it.' },
+  { key: 'import_vat_percent', label: 'Import VAT rate (%)', kind: 'number', hint: 'Entered by the Owner. No default: without it VAT is not estimated.' },
+  { key: 'deemed_insurance_when_not_insured', label: 'Deemed insurance when not insured', kind: 'text', hint: 'A percentage of the goods value (a number, e.g. 1) or the rule in words. Empty: insurance must be entered.' },
+  { key: 'pre_filing_deadline_hours', label: 'Pre-filing deadline (hours before arrival)', kind: 'number', hint: 'The declaration must be filed this long before the vessel arrives.' },
+  { key: 'required_documents_import', label: 'Required documents: import', kind: 'text_list', hint: 'Your company template, separated by commas. Empty by default.' },
+  { key: 'required_documents_export', label: 'Required documents: export', kind: 'text_list', hint: 'Your company template, separated by commas. Empty by default.' },
+  { key: 'required_documents_transit', label: 'Required documents: transit', kind: 'text_list', hint: 'Your company template, separated by commas. Empty by default.' },
+  { key: 'permit_authorities', label: 'Permit authorities', kind: 'text_list', hint: 'The authorities whose permits goods may need, separated by commas.' },
+  { key: 'inspection_lanes', label: 'Inspection lanes', kind: 'text_list', hint: 'Where the system uses lanes, for example green, yellow, red.' },
+  { key: 'weekend_days', label: 'Working week: weekend days', kind: 'text_list', hint: 'For example Fri, Sat.' },
+];

@@ -11,21 +11,22 @@ export interface LineIn {
   description_en: string | null; description_ar: string | null; hs_code: string | null; origin_country: string | null;
   quantity: number | null; unit: string | null; value: number | null; net_weight_kg: number | null;
 }
-export interface LineRow extends LineIn { id: string; line_no: number; source: 'person' | 'invoice' }
-export interface ValuationRow { incoterm: string | null; currency: string | null; freight: number | null; insurance: number | null; other_costs: number | null; other_note: string | null; exchange_rate: number | null; rate_source: string | null; rate_date: string | null }
+export interface LineRow extends LineIn { id: string; line_no: number; source: 'person' | 'invoice'; code_confirmed_by: string | null; code_confirmed_at: string | null; code_override_reason: string | null }
+export interface ValuationRow { incoterm: string | null; currency: string | null; freight: number | null; insurance: number | null; other_costs: number | null; other_note: string | null; exchange_rate: number | null; rate_source: string | null; rate_date: string | null;
+  origin_charges: number | null; inland_place: boolean; place_beyond_port: boolean; post_arrival_transport: number | null; included_duty_vat: number | null; shown_separately: boolean; separately_evidence: string | null }
 
 const MAX_LINES = 500;
 const num = (v: unknown) => (v == null || v === '' ? null : Number(v));
 const day = (d: unknown) => { if (!d) return null; const x = d as Date; return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
 
 export async function getLines(tx: Tx, jobId: string): Promise<LineRow[]> {
-  return (await tx.query(`SELECT id, line_no, description_en, description_ar, hs_code, origin_country, quantity, unit, value, net_weight_kg, source FROM declaration_line WHERE job_id = $1 ORDER BY line_no`, [jobId])).rows
-    .map((r) => ({ ...r, origin_country: r.origin_country?.trim() ?? null, quantity: num(r.quantity), value: num(r.value), net_weight_kg: num(r.net_weight_kg) }));
+  return (await tx.query(`SELECT id, line_no, description_en, description_ar, hs_code, origin_country, quantity, unit, value, net_weight_kg, source, code_confirmed_by, code_confirmed_at, code_override_reason FROM declaration_line WHERE job_id = $1 ORDER BY line_no`, [jobId])).rows
+    .map((r) => ({ ...r, code_confirmed_at: r.code_confirmed_at ? new Date(r.code_confirmed_at).toISOString() : null, origin_country: r.origin_country?.trim() ?? null, quantity: num(r.quantity), value: num(r.value), net_weight_kg: num(r.net_weight_kg) }));
 }
 
 export async function getValuation(tx: Tx, jobId: string): Promise<ValuationRow | null> {
-  const r = (await tx.query(`SELECT incoterm, currency, freight, insurance, other_costs, other_note, exchange_rate, rate_source, rate_date FROM customs_valuation WHERE job_id = $1`, [jobId])).rows[0];
-  return r ? { ...r, currency: r.currency?.trim() ?? null, freight: num(r.freight), insurance: num(r.insurance), other_costs: num(r.other_costs), exchange_rate: num(r.exchange_rate), rate_date: day(r.rate_date) } : null;
+  const r = (await tx.query(`SELECT incoterm, currency, freight, insurance, other_costs, other_note, exchange_rate, rate_source, rate_date, origin_charges, inland_place, place_beyond_port, post_arrival_transport, included_duty_vat, shown_separately, separately_evidence FROM customs_valuation WHERE job_id = $1`, [jobId])).rows[0];
+  return r ? { ...r, currency: r.currency?.trim() ?? null, freight: num(r.freight), insurance: num(r.insurance), other_costs: num(r.other_costs), exchange_rate: num(r.exchange_rate), rate_date: day(r.rate_date), origin_charges: num(r.origin_charges), post_arrival_transport: num(r.post_arrival_transport), included_duty_vat: num(r.included_duty_vat) } : null;
 }
 
 async function working(tx: Tx, actor: Actor, jobId: string) {
@@ -50,11 +51,15 @@ export async function replaceLines(tx: Tx, actor: Actor, jobId: string, lines: L
   await working(tx, actor, jobId);
   if (lines.length > MAX_LINES) throw new WorkflowError('invalid', `A declaration has at most ${MAX_LINES} lines here.`);
   const rows = lines.map((l, i) => clean(l, i + 1));
+  // A line keeps its confirmation only while its code is the one that was confirmed: whoever prepares the lines cannot confirm a code, and changing it clears the confirmation.
+  const before = new Map((await getLines(tx, jobId)).map((l) => [l.line_no, l]));
   await tx.query(`DELETE FROM declaration_line WHERE job_id = $1`, [jobId]);
   for (const [i, l] of rows.entries()) {
+    const old = before.get(i + 1);
+    const keep = old && old.hs_code && old.hs_code === l.hs_code && old.code_confirmed_by ? old : null;
     await tx.query(
-      `INSERT INTO declaration_line (tenant_id, job_id, line_no, description_en, description_ar, hs_code, origin_country, quantity, unit, value, net_weight_kg, source, updated_by) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
-      [jobId, i + 1, l.description_en, l.description_ar, l.hs_code, l.origin_country, l.quantity, l.unit, l.value, l.net_weight_kg, source, actor.label]);
+      `INSERT INTO declaration_line (tenant_id, job_id, line_no, description_en, description_ar, hs_code, origin_country, quantity, unit, value, net_weight_kg, source, updated_by, code_confirmed_by, code_confirmed_at, code_override_reason) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
+      [jobId, i + 1, l.description_en, l.description_ar, l.hs_code, l.origin_country, l.quantity, l.unit, l.value, l.net_weight_kg, source, actor.label, keep?.code_confirmed_by ?? null, keep?.code_confirmed_at ?? null, keep?.code_override_reason ?? null]);
   }
   await audit(tx, { actor: actor.label, action: 'customs.lines_saved', entity: 'job', entityId: jobId, data: { lines: rows.length, source } });
   await addEvent(tx, jobId, { department: 'customs', kind: 'note', actor: actor.label, summary: `Goods lines saved (${rows.length})` });
@@ -67,16 +72,17 @@ export async function setValuation(tx: Tx, actor: Actor, jobId: string, v: Valua
   if (inc && !/^[A-Z]{3}$/.test(inc)) throw new WorkflowError('invalid', 'The Incoterm is three letters, for example FOB.');
   const cur = v.currency ? v.currency.trim().toUpperCase() : null;
   if (cur && !/^[A-Z]{3}$/.test(cur)) throw new WorkflowError('invalid', 'The currency is three letters, for example USD.');
-  for (const [k, x] of [['freight', v.freight], ['insurance', v.insurance], ['other costs', v.other_costs]] as const) if (x != null && (!Number.isFinite(x) || x < 0)) throw new WorkflowError('invalid', `The ${k} must be a number, zero or more.`);
+  for (const [k, x] of [['freight', v.freight], ['insurance', v.insurance], ['other costs', v.other_costs], ['origin charges', v.origin_charges], ['transport after the port of entry', v.post_arrival_transport], ['duty and VAT in the price', v.included_duty_vat]] as const) if (x != null && (!Number.isFinite(x) || x < 0)) throw new WorkflowError('invalid', `The ${k} must be a number, zero or more.`);
   if (v.exchange_rate != null) {
     if (!(v.exchange_rate > 0)) throw new WorkflowError('invalid', 'The exchange rate must be more than zero.');
     if (!v.rate_source?.trim() || !v.rate_date) throw new WorkflowError('invalid', 'An exchange rate needs where it comes from and its date.');
   }
   await tx.query(
-    `INSERT INTO customs_valuation (tenant_id, job_id, incoterm, currency, freight, insurance, other_costs, other_note, exchange_rate, rate_source, rate_date, updated_by) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+    `INSERT INTO customs_valuation (tenant_id, job_id, incoterm, currency, freight, insurance, other_costs, other_note, exchange_rate, rate_source, rate_date, updated_by, origin_charges, inland_place, place_beyond_port, post_arrival_transport, included_duty_vat, shown_separately, separately_evidence) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
      ON CONFLICT (tenant_id, job_id) DO UPDATE SET incoterm = EXCLUDED.incoterm, currency = EXCLUDED.currency, freight = EXCLUDED.freight, insurance = EXCLUDED.insurance, other_costs = EXCLUDED.other_costs, other_note = EXCLUDED.other_note,
-       exchange_rate = EXCLUDED.exchange_rate, rate_source = EXCLUDED.rate_source, rate_date = EXCLUDED.rate_date, updated_by = EXCLUDED.updated_by, updated_at = now()`,
-    [jobId, inc, cur, v.freight, v.insurance, v.other_costs, v.other_note?.trim() || null, v.exchange_rate, v.rate_source?.trim() || null, v.rate_date, actor.label]);
+       exchange_rate = EXCLUDED.exchange_rate, rate_source = EXCLUDED.rate_source, rate_date = EXCLUDED.rate_date, updated_by = EXCLUDED.updated_by, updated_at = now(), origin_charges = EXCLUDED.origin_charges, inland_place = EXCLUDED.inland_place,
+       place_beyond_port = EXCLUDED.place_beyond_port, post_arrival_transport = EXCLUDED.post_arrival_transport, included_duty_vat = EXCLUDED.included_duty_vat, shown_separately = EXCLUDED.shown_separately, separately_evidence = EXCLUDED.separately_evidence`,
+    [jobId, inc, cur, v.freight, v.insurance, v.other_costs, v.other_note?.trim() || null, v.exchange_rate, v.rate_source?.trim() || null, v.rate_date, actor.label, v.origin_charges, !!v.inland_place, !!v.place_beyond_port, v.post_arrival_transport, v.included_duty_vat, !!v.shown_separately, v.separately_evidence?.trim() || null]);
   await audit(tx, { actor: actor.label, action: 'customs.valuation_saved', entity: 'job', entityId: jobId, data: { incoterm: inc, currency: cur, rate_source: v.rate_source ?? null } });
   return (await getValuation(tx, jobId))!;
 }
@@ -98,4 +104,19 @@ export async function linesFromInvoice(tx: Tx, jobId: string): Promise<LineIn[]>
     description_en: f.description ?? null, description_ar: null, hs_code: f.hs_code ? f.hs_code.replace(/[\s.]/g, '') : null, origin_country: null,
     quantity: n(f.quantity), unit: f.unit?.trim().toUpperCase() ?? null, value: n(f.amount), net_weight_kg: n(f.net_weight_kg),
   })).map((l) => ({ ...l, hs_code: l.hs_code && /^\d{12}$/.test(l.hs_code) ? l.hs_code : null }));
+}
+
+export interface Header { manifest_no: string | null; rotation_no: string | null; arrival_date: string | null }
+export async function getHeader(tx: Tx, jobId: string): Promise<Header> {
+  const r = (await tx.query(`SELECT manifest_no, rotation_no, arrival_date FROM declaration_header WHERE job_id = $1`, [jobId])).rows[0];
+  return { manifest_no: r?.manifest_no ?? null, rotation_no: r?.rotation_no ?? null, arrival_date: day(r?.arrival_date) };
+}
+export async function setHeader(tx: Tx, actor: Actor, jobId: string, h: Header): Promise<Header> {
+  await working(tx, actor, jobId);
+  if (h.arrival_date && !/^\d{4}-\d{2}-\d{2}$/.test(h.arrival_date)) throw new WorkflowError('invalid', 'Give the arrival date as year-month-day.');
+  await tx.query(`INSERT INTO declaration_header (tenant_id, job_id, manifest_no, rotation_no, arrival_date, updated_by) VALUES (app_current_tenant(), $1, $2, $3, $4, $5)
+    ON CONFLICT (tenant_id, job_id) DO UPDATE SET manifest_no = EXCLUDED.manifest_no, rotation_no = EXCLUDED.rotation_no, arrival_date = EXCLUDED.arrival_date, updated_by = EXCLUDED.updated_by, updated_at = now()`,
+    [jobId, h.manifest_no?.trim() || null, h.rotation_no?.trim() || null, h.arrival_date || null, actor.label]);
+  await audit(tx, { actor: actor.label, action: 'customs.header_saved', entity: 'job', entityId: jobId, data: {} });
+  return getHeader(tx, jobId);
 }

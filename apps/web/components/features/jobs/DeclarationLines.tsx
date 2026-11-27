@@ -6,10 +6,15 @@ import { T, useTr } from '@/components/T';
 import { apiFetch, errorText } from '@/lib/client';
 
 interface Line { description_en: string | null; description_ar: string | null; hs_code: string | null; origin_country: string | null; quantity: number | null; unit: string | null; value: number | null; net_weight_kg: number | null }
-interface Valuation { incoterm: string | null; currency: string | null; freight: number | null; insurance: number | null; other_costs: number | null; other_note: string | null; exchange_rate: number | null; rate_source: string | null; rate_date: string | null }
+interface Valuation { incoterm: string | null; currency: string | null; freight: number | null; insurance: number | null; other_costs: number | null; other_note: string | null; exchange_rate: number | null; rate_source: string | null; rate_date: string | null;
+  origin_charges: number | null; inland_place: boolean; place_beyond_port: boolean; post_arrival_transport: number | null; included_duty_vat: number | null; shown_separately: boolean; separately_evidence: string | null }
+interface Help { line_no: number; library: { code12: string; confirmed_by: string; confirmed_at: string } | null; instruction: { code12: string; version: number } | null;
+  suggestions: Array<{ code12: string; description: string; certainty: 'high' | 'medium' | 'low'; why: string; prohibited: boolean; restricted: boolean }>; needs_specialist: boolean; specialist_reason: string | null; suggestion_note: string | null;
+  code_check: { status: string; message: string | null; candidates: Array<{ code12: string; description: string }> } | null }
+interface Check { rule_id: string; subject_key: string; status: 'pass' | 'fail' | 'na'; severity: 'critical' | 'high' | 'medium'; title: string; detail: string; seen: Record<string, unknown>; documents: Array<{ documentId: string; label: string }> }
 export interface LinesData {
-  lines: Array<Line & { line_no: number }>; valuation: Valuation;
-  estimate: { goodsValue: number | null; freightAdded: number; insuranceAdded: number; otherAdded: number; cifInvoiceCurrency: number | null; customsCurrency: string | null; cif: number | null; lines: Array<{ lineNo: number; value: number; cif: number | null; dutyPercent: number | null; duty: number | null }>; duty: number | null; vat: number | null; problems: string[]; notes: string[] };
+  lines: Array<Line & { line_no: number; code_confirmed_by: string | null }>; valuation: Valuation; header: { manifest_no: string | null; rotation_no: string | null; arrival_date: string | null }; help: Help[]; checks: Check[]; instruction: { version: number; text: string } | null;
+  estimate: { goodsValue: number | null; originAdded: number; deducted: number; findings: Array<{ title: string; detail: string }>; freightAdded: number; insuranceAdded: number; otherAdded: number; cifInvoiceCurrency: number | null; customsCurrency: string | null; cif: number | null; lines: Array<{ lineNo: number; value: number; cif: number | null; dutyPercent: number | null; duty: number | null }>; duty: number | null; vat: number | null; problems: string[]; notes: string[] };
   tariff: Array<{ line_no: number; status: string | null; edition: string | null; legacy: boolean; rate_note: string | null }>;
   rules: { status: 'ok' } | { status: 'no_rules'; message: string };
 }
@@ -18,11 +23,13 @@ const n = (s: string) => (s.trim() === '' ? null : Number(s));
 const money = (x: number | null, c: string | null) => (x == null ? '—' : `${x.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${c ? ` ${c}` : ''}`);
 
 /** The goods lines of the declaration, the inputs of its customs value, and the estimate: every figure is the person's or the document's, a missing one is named. */
-export function DeclarationLines({ jobId, data, canEdit }: { jobId: string; data: LinesData; canEdit: boolean }) {
+export function DeclarationLines({ jobId, data, canEdit, canConfirm }: { jobId: string; data: LinesData; canEdit: boolean; canConfirm: boolean }) {
   const tr = useTr();
   const router = useRouter();
   const [lines, setLines] = useState<Line[]>(data.lines.length ? data.lines.map(({ line_no: _n, ...l }) => l) : []);
   const [v, setV] = useState<Valuation>(data.valuation);
+  const [h, setH] = useState(data.header);
+  const [why, setWhy] = useState<Record<number, string>>({});
   const [err, setErr] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -41,6 +48,13 @@ export function DeclarationLines({ jobId, data, canEdit }: { jobId: string; data
     const found = (await r.json()) as Line[];
     if (!found.length) return setMsg(tr('The invoice has no lines that could be read.'));
     setLines(found); setMsg(tr('{n} line(s) read from the invoice. Check them, then save.', { n: String(found.length) }));
+  };
+  const confirm = async (lineNo: number) => {
+    setBusy(true); setErr(null);
+    const r = await apiFetch(`/jobs/${jobId}/declaration/lines/confirm`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ items: [{ line_no: lineNo, reason: why[lineNo]?.trim() || null }] }) });
+    setBusy(false);
+    if (!r.ok) return setErr(await errorText(r));
+    setMsg(tr('Code confirmed.')); router.refresh();
   };
   const set = (i: number, patch: Partial<Line>) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)));
   const e = data.estimate;
@@ -64,6 +78,25 @@ export function DeclarationLines({ jobId, data, canEdit }: { jobId: string; data
               <td><input className="input" value={l.net_weight_kg ?? ''} disabled={!canEdit} onChange={(x) => set(i, { net_weight_kg: n(x.target.value) })} aria-label={tr('Net kg')} dir="ltr" style={{ width: 90 }} /></td>
             </tr>))}</tbody></table>
       </div>
+      {data.help.map((hp) => {
+        const l = data.lines.find((x) => x.line_no === hp.line_no);
+        if (!l) return null;
+        return (
+          <div key={hp.line_no} className="small" style={{ marginBlockStart: 8, paddingBlockEnd: 6, borderBlockEnd: '1px solid var(--hairline)' }} data-testid="line-help" data-line={hp.line_no}>
+            <b>{tr('Line {n}', { n: String(hp.line_no) })}</b>
+            {hp.library && <div data-testid="used-before">{tr('Used before: {code}, confirmed {date}', { code: hp.library.code12, date: new Date(hp.library.confirmed_at).toLocaleDateString() })}{canEdit && <button className="button" style={{ marginInlineStart: 8 }} onClick={() => set(hp.line_no - 1, { hs_code: hp.library!.code12 })}><T>Use it</T></button>}</div>}
+            {hp.instruction && <div data-testid="from-instruction">{tr('The customer’s standing instructions (version {n}) say {code}', { n: String(hp.instruction.version), code: hp.instruction.code12 })}</div>}
+            {hp.code_check && <div className="form-error" data-testid="code-check" dir="auto">{hp.code_check.message}{hp.code_check.candidates.length > 0 && <ul style={{ margin: '4px 0', paddingInlineStart: 20 }}>{hp.code_check.candidates.map((c) => <li key={c.code12}><span dir="ltr">{c.code12}</span> {c.description}{canEdit && <button className="button" style={{ marginInlineStart: 8 }} onClick={() => set(hp.line_no - 1, { hs_code: c.code12 })}><T>Use it</T></button>}</li>)}</ul>}</div>}
+            {hp.needs_specialist && <div className="notice" role="note" data-testid="needs-specialist"><b><T>Needs specialist judgement</T></b> <span dir="auto">{hp.specialist_reason}</span></div>}
+            {hp.suggestion_note && <div className="muted" dir="auto">{hp.suggestion_note}</div>}
+            {hp.suggestions.length > 0 && <ul style={{ margin: '4px 0', paddingInlineStart: 20 }} data-testid="suggestions">{hp.suggestions.map((sg) => <li key={sg.code12}><span dir="ltr">{sg.code12}</span> · {sg.certainty === 'high' ? tr('high certainty') : sg.certainty === 'medium' ? tr('medium certainty') : tr('low certainty')} · <span dir="auto">{sg.description}</span> <span className="muted" dir="auto">({sg.why})</span>{sg.prohibited && <b> {tr('prohibited')}</b>}{sg.restricted && <b> {tr('restricted')}</b>}{canEdit && <button className="button" style={{ marginInlineStart: 8 }} onClick={() => set(hp.line_no - 1, { hs_code: sg.code12 })}><T>Use it</T></button>}</li>)}</ul>}
+            {l.code_confirmed_by ? <div className="muted"><T>The code is confirmed by the declarant.</T></div>
+              : canConfirm && l.hs_code && (
+                <div className="actions"><input className="input" placeholder={tr('Why, if it is not the suggested code')} value={why[hp.line_no] ?? ''} onChange={(x) => setWhy({ ...why, [hp.line_no]: x.target.value })} aria-label={tr('Why, if it is not the suggested code')} data-testid={`confirm-why-${hp.line_no}`} />
+                  <button className="button" disabled={busy} onClick={() => confirm(hp.line_no)} data-testid={`confirm-${hp.line_no}`}><T>Confirm the code</T></button></div>)}
+          </div>
+        );
+      })}
       {canEdit && (
         <div className="actions" style={{ marginBlockStart: 8 }}>
           <button className="button" disabled={busy} onClick={() => setLines([...lines, blank()])} data-testid="add-line"><T>Add a line</T></button>
@@ -81,15 +114,37 @@ export function DeclarationLines({ jobId, data, canEdit }: { jobId: string; data
         <label className="field"><span><T>Exchange rate to the customs currency</T></span><input className="input" value={v.exchange_rate ?? ''} disabled={!canEdit} onChange={(x) => setV({ ...v, exchange_rate: n(x.target.value) })} dir="ltr" data-testid="val-rate" /></label>
         <label className="field"><span><T>Where the rate comes from</T></span><input className="input" value={v.rate_source ?? ''} disabled={!canEdit} onChange={(x) => setV({ ...v, rate_source: x.target.value || null })} dir="auto" data-testid="val-rate-source" /></label>
         <label className="field"><span><T>Rate date</T></span><input className="input" value={v.rate_date ?? ''} disabled={!canEdit} onChange={(x) => setV({ ...v, rate_date: x.target.value || null })} dir="ltr" placeholder="2026-11-27" data-testid="val-rate-date" /></label>
+        {(v.incoterm === 'EXW' || v.incoterm === 'FCA') && <label className="field"><span><T>Origin charges up to the loading point (inland transport to the port and loading)</T></span><input className="input" value={v.origin_charges ?? ''} disabled={!canEdit} onChange={(x) => setV({ ...v, origin_charges: n(x.target.value) })} dir="ltr" data-testid="val-origin" /></label>}
+        {v.incoterm === 'FCA' && <label className="check"><input type="checkbox" checked={v.inland_place} disabled={!canEdit} onChange={(x) => setV({ ...v, inland_place: x.target.checked })} /> <T>The named place is inland</T></label>}
+        {(v.incoterm === 'CPT' || v.incoterm === 'CIP') && <label className="check"><input type="checkbox" checked={v.place_beyond_port} disabled={!canEdit} onChange={(x) => setV({ ...v, place_beyond_port: x.target.checked })} /> <T>The named place is beyond the port of entry</T></label>}
+        {['DAP', 'DPU', 'DDP'].includes(v.incoterm ?? '') || ((v.incoterm === 'CPT' || v.incoterm === 'CIP') && v.place_beyond_port) ? (
+          <>
+            <label className="field"><span><T>Transport after the port of entry</T></span><input className="input" value={v.post_arrival_transport ?? ''} disabled={!canEdit} onChange={(x) => setV({ ...v, post_arrival_transport: n(x.target.value) })} dir="ltr" data-testid="val-post" /></label>
+            {v.incoterm === 'DDP' && <label className="field"><span><T>Import duty and VAT included in the price</T></span><input className="input" value={v.included_duty_vat ?? ''} disabled={!canEdit} onChange={(x) => setV({ ...v, included_duty_vat: n(x.target.value) })} dir="ltr" data-testid="val-dutyvat" /></label>}
+            <label className="check"><input type="checkbox" checked={v.shown_separately} disabled={!canEdit} onChange={(x) => setV({ ...v, shown_separately: x.target.checked })} data-testid="val-separate" /> <T>Shown separately on the invoice</T></label>
+            {v.shown_separately && <label className="field"><span><T>Where on the invoice (page and lines)</T></span><input className="input" value={v.separately_evidence ?? ''} disabled={!canEdit} onChange={(x) => setV({ ...v, separately_evidence: x.target.value || null })} dir="auto" data-testid="val-evidence" /></label>}
+          </>
+        ) : null}
       </div>
+      <h3 style={{ marginBlockStart: 12 }}><T>Shipment details</T></h3>
+      <div className="grid-2">
+        <label className="field"><span><T>Manifest number</T></span><input className="input" value={h.manifest_no ?? ''} disabled={!canEdit} onChange={(x) => setH({ ...h, manifest_no: x.target.value || null })} dir="ltr" /></label>
+        <label className="field"><span><T>Rotation number</T></span><input className="input" value={h.rotation_no ?? ''} disabled={!canEdit} onChange={(x) => setH({ ...h, rotation_no: x.target.value || null })} dir="ltr" /></label>
+        <label className="field"><span><T>Arrival date</T></span><input className="input" value={h.arrival_date ?? ''} disabled={!canEdit} onChange={(x) => setH({ ...h, arrival_date: x.target.value || null })} dir="ltr" placeholder="2026-12-01" /></label>
+      </div>
+      {canEdit && <div className="actions"><button className="button" disabled={busy} onClick={() => put(`/jobs/${jobId}/declaration/header`, h, tr('Shipment details saved.'))}><T>Save</T></button></div>}
       {canEdit && <div className="actions"><button className="button" disabled={busy} onClick={() => put(`/jobs/${jobId}/declaration/valuation`, v, tr('Customs value inputs saved.'))} data-testid="save-valuation"><T>Save</T></button></div>}
       {msg && <p className="small" role="status">{msg}</p>}
+      {data.checks.length > 0 && (
+        <ul className="small" data-testid="checks" style={{ paddingInlineStart: 20 }}>{data.checks.map((c) => <li key={c.rule_id + c.subject_key} data-status={c.status} data-grade={c.severity}><b>{c.status === 'pass' ? tr('Pass') : c.status === 'fail' ? tr('Fail') : tr('Not applicable')}</b> · {c.severity === 'critical' ? tr('critical') : c.severity === 'high' ? tr('high') : tr('medium')} · <span dir="auto">{c.title}</span>{c.status === 'fail' && c.detail && <div className="muted" dir="auto">{c.detail}</div>}</li>)}</ul>
+      )}
       {err && <p className="form-error" role="alert">{err}</p>}
       <div data-testid="estimate" style={{ marginBlockStart: 12 }}>
         <p className="small muted" style={{ margin: 0 }}><T>Estimate: it is not what customs will charge.</T></p>
         <table><tbody>
           <tr><td><T>Goods</T></td><td dir="ltr">{money(e.goodsValue, v.currency)}</td></tr>
-          <tr><td><T>Freight and insurance added</T></td><td dir="ltr">{money(e.freightAdded + e.insuranceAdded + e.otherAdded, v.currency)}</td></tr>
+          <tr><td><T>Freight, insurance and other costs added</T></td><td dir="ltr">{money(e.originAdded + e.freightAdded + e.insuranceAdded + e.otherAdded, v.currency)}</td></tr>
+          {e.deducted > 0 && <tr><td><T>Delivery costs taken out</T></td><td dir="ltr">{money(-e.deducted, v.currency)}</td></tr>}
           <tr><td><b><T>Customs value (CIF)</T></b></td><td dir="ltr" data-testid="cif">{money(e.cif, cur)}</td></tr>
           <tr><td><T>Duty</T></td><td dir="ltr" data-testid="duty">{money(e.duty, cur)}</td></tr>
           <tr><td><T>Import VAT</T></td><td dir="ltr" data-testid="vat">{money(e.vat, cur)}</td></tr>

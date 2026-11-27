@@ -15,7 +15,7 @@ export const LEGACY_RATE_NOTE = 'source unknown – re-import from official tari
 export interface EditionInfo { id: string; name: string; source: string; country: string | null; legacy: boolean; effective_from: string | null; effective_to: string | null }
 export interface TariffForCountry {
   status: 'found' | 'not_found' | 'unavailable'; code12: string; edition: EditionInfo | null; rate_note: string | null; message?: string;
-  line?: { description_en: string | null; description_ar: string | null; duty_percent: number | null; duty_specific: { amount: number; currency: string | null; unit: string | null } | null; duty_printed: string | null; is_prohibited: boolean; is_restricted: boolean };
+  line?: { description_en: string | null; description_ar: string | null; duty_percent: number | null; duty_specific: { amount: number; currency: string | null; unit: string | null } | null; duty_printed: string | null; is_prohibited: boolean; is_restricted: boolean; unit: string | null; permit_authority: string | null; notes: string | null };
 }
 export class TariffImportError extends Error { constructor(public code: 'invalid' | 'conflict', message: string, public problems: string[] = []) { super(message); } }
 
@@ -39,11 +39,11 @@ function csv(text: string): string[][] {
 const COLS: Record<string, string[]> = {
   code: ['code', 'code12', 'hs', 'hs_code', 'tariff_code'], description_en: ['description_en', 'description', 'english'], description_ar: ['description_ar', 'arabic'],
   duty_percent: ['duty_percent', 'duty', 'rate', 'duty_rate'], duty_specific_amount: ['duty_specific_amount', 'specific_amount'], duty_specific_currency: ['duty_specific_currency', 'specific_currency'],
-  duty_specific_unit: ['duty_specific_unit', 'specific_unit', 'unit'], duty_printed: ['duty_printed', 'duty_text'], prohibited: ['prohibited', 'is_prohibited'], restricted: ['restricted', 'is_restricted'],
+  duty_specific_unit: ['duty_specific_unit', 'specific_unit'], unit: ['unit', 'uom', 'unit_of_measure'], permit_authority: ['permit_authority', 'authority', 'permit'], notes: ['notes', 'note', 'remarks'], duty_printed: ['duty_printed', 'duty_text'], prohibited: ['prohibited', 'is_prohibited'], restricted: ['restricted', 'is_restricted'],
 };
 const yes = (v: string) => /^(1|y|yes|true|x)$/i.test(v.trim());
 
-export interface ParsedTariff { lines: Array<{ code12: string; description_en: string | null; description_ar: string | null; duty_percent: number | null; amount: number | null; currency: string | null; unit: string | null; printed: string | null; prohibited: boolean; restricted: boolean }>; problems: string[]; sha256: string }
+export interface ParsedTariff { lines: Array<{ code12: string; description_en: string | null; description_ar: string | null; duty_percent: number | null; amount: number | null; currency: string | null; unit: string | null; printed: string | null; prohibited: boolean; restricted: boolean; uom: string | null; authority: string | null; notes: string | null }>; problems: string[]; sha256: string }
 
 /** Reads a tariff CSV. Every code must be exactly 12 digits (spaces and dots are removed); a row that is not, a repeated code or a rate that is not a number is a problem, with its row number. */
 export function parseTariffCsv(text: string): ParsedTariff {
@@ -65,7 +65,7 @@ export function parseTariffCsv(text: string): ParsedTariff {
     const pct = num('duty_percent'), amt = num('duty_specific_amount');
     if (pct === 'bad' || amt === 'bad') { problems.push(`${where}: the duty is not a number.`); return; }
     seen.add(code12);
-    lines.push({ code12, description_en: at1('description_en') || null, description_ar: at1('description_ar') || null, duty_percent: pct, amount: amt, currency: at1('duty_specific_currency').toUpperCase().slice(0, 3) || null, unit: at1('duty_specific_unit') || null, printed: at1('duty_printed') || null, prohibited: yes(at1('prohibited')), restricted: yes(at1('restricted')) });
+    lines.push({ code12, description_en: at1('description_en') || null, description_ar: at1('description_ar') || null, duty_percent: pct, amount: amt, currency: at1('duty_specific_currency').toUpperCase().slice(0, 3) || null, unit: at1('duty_specific_unit') || null, printed: at1('duty_printed') || null, prohibited: yes(at1('prohibited')), restricted: yes(at1('restricted')), uom: at1('unit') || null, authority: at1('permit_authority') || null, notes: at1('notes') || null });
   });
   return { lines, problems, sha256: createHash('sha256').update(text).digest('hex') };
 }
@@ -89,9 +89,9 @@ export async function importTariff(tx: Tx, actor: string, a: { country: string; 
   for (let i = 0; i < p.lines.length; i += CH) {
     const part = p.lines.slice(i, i + CH);
     await tx.query(
-      `INSERT INTO tariff_line (edition_id, code12, description_en, description_ar, duty_percent, duty_specific_amount, duty_specific_currency, duty_specific_unit, duty_printed, is_prohibited, is_restricted)
-       SELECT $1, * FROM unnest($2::text[], $3::text[], $4::text[], $5::numeric[], $6::numeric[], $7::text[], $8::text[], $9::text[], $10::boolean[], $11::boolean[])`,
-      [id, part.map((l) => l.code12), part.map((l) => l.description_en), part.map((l) => l.description_ar), part.map((l) => l.duty_percent), part.map((l) => l.amount), part.map((l) => l.currency), part.map((l) => l.unit), part.map((l) => l.printed), part.map((l) => l.prohibited), part.map((l) => l.restricted)]);
+      `INSERT INTO tariff_line (edition_id, code12, description_en, description_ar, duty_percent, duty_specific_amount, duty_specific_currency, duty_specific_unit, duty_printed, is_prohibited, is_restricted, unit, permit_authority, notes)
+       SELECT $1, * FROM unnest($2::text[], $3::text[], $4::text[], $5::numeric[], $6::numeric[], $7::text[], $8::text[], $9::text[], $10::boolean[], $11::boolean[], $12::text[], $13::text[], $14::text[])`,
+      [id, part.map((l) => l.code12), part.map((l) => l.description_en), part.map((l) => l.description_ar), part.map((l) => l.duty_percent), part.map((l) => l.amount), part.map((l) => l.currency), part.map((l) => l.unit), part.map((l) => l.printed), part.map((l) => l.prohibited), part.map((l) => l.restricted), part.map((l) => l.uom), part.map((l) => l.authority), part.map((l) => l.notes)]);
   }
   if (a.audit !== false) await audit(tx, { actor, action: 'customs.tariff_imported', entity: 'tariff_edition', entityId: id, data: { country, name: a.name, effective_from: a.effectiveFrom, lines: p.lines.length } });
   return { editionId: id, lines: p.lines.length };
@@ -115,13 +115,13 @@ export async function lookupTariffFor(tx: Tx, country: string | null, code: stri
   if (ed) {
     const r = (await tx.query(`SELECT * FROM tariff_line WHERE edition_id = $1 AND code12 = $2`, [ed.id, code12])).rows[0];
     if (!r) return { status: 'not_found', code12, edition: ed, rate_note: null, message: `Not found in ${ed.name}. Check the code.` };
-    return { status: 'found', code12, edition: ed, rate_note: null, line: { description_en: r.description_en, description_ar: r.description_ar, duty_percent: r.duty_percent == null ? null : Number(r.duty_percent), duty_specific: r.duty_specific_amount == null ? null : { amount: Number(r.duty_specific_amount), currency: r.duty_specific_currency?.trim() ?? null, unit: r.duty_specific_unit }, duty_printed: r.duty_printed, is_prohibited: r.is_prohibited, is_restricted: r.is_restricted } };
+    return { status: 'found', code12, edition: ed, rate_note: null, line: { description_en: r.description_en, description_ar: r.description_ar, duty_percent: r.duty_percent == null ? null : Number(r.duty_percent), duty_specific: r.duty_specific_amount == null ? null : { amount: Number(r.duty_specific_amount), currency: r.duty_specific_currency?.trim() ?? null, unit: r.duty_specific_unit }, duty_printed: r.duty_printed, is_prohibited: r.is_prohibited, is_restricted: r.is_restricted, unit: r.unit ?? null, permit_authority: r.permit_authority ?? null, notes: r.notes ?? null } };
   }
   const legacy = toEdition((await tx.query(`SELECT * FROM tariff_edition WHERE id = $1`, [LEGACY_EDITION_ID])).rows[0]);
   try {
     const r = lookupTariffLine(code12);
     if (r.status !== 'found') return { status: 'not_found', code12, edition: legacy, rate_note: null, message: r.message };
-    return { status: 'found', code12, edition: legacy, rate_note: LEGACY_RATE_NOTE, line: { description_en: r.description_en, description_ar: r.description_ar, duty_percent: r.duty_percent, duty_specific: null, duty_printed: r.duty_printed, is_prohibited: r.is_prohibited, is_restricted: r.is_special_goods } };
+    return { status: 'found', code12, edition: legacy, rate_note: LEGACY_RATE_NOTE, line: { description_en: r.description_en, description_ar: r.description_ar, duty_percent: r.duty_percent, duty_specific: null, duty_printed: r.duty_printed, is_prohibited: r.is_prohibited, is_restricted: r.is_special_goods, unit: null, permit_authority: null, notes: null } };
   } catch {
     return { status: 'unavailable', code12, edition: legacy, rate_note: null, message: 'The tariff database is not installed on this server.' };
   }

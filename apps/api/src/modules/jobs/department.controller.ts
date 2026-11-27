@@ -12,7 +12,7 @@ import {
 } from '@marsa/module-workflow';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { messagesOnly, parse, workflowHttpError } from '../../common/http.ts';
-import { Need } from '../../common/permission.guard.ts';
+import { Need, requireCan } from '../../common/permission.guard.ts';
 import { workflowActor } from '../../common/workflow-actor.ts';
 import { sendingInfo } from './mailbox-info.ts';
 import { jobMessageView } from './message-view.ts';
@@ -177,6 +177,9 @@ export class DepartmentController {
   async hs(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
     const actor = workflowActor(req);
     const b = parse(Hs, body, messagesOnly);
+    // Sales may enter a provisional code; confirming it in Customs is the declarant's alone (the Owner too, unless they hold the declarant role).
+    const where = await withTenant(this.deps.db, req.tenantId, (tx) => getJob(tx, actor, id));
+    if (where?.current_department === 'customs') await requireCan(this.deps, req, 'declaration.file');
     const look = safeLookup(b.code.replace(/[\s.-]/g, ''));
     await withTenant(this.deps.db, req.tenantId, (tx) => setHsCode(tx, actor, id, { code: b.code, cargoValue: b.cargo_value, cargoCurrency: b.cargo_currency }, lookupLine(look))).catch(workflowHttpError);
     const job = await withTenant(this.deps.db, req.tenantId, (tx) => getJob(tx, actor, id));

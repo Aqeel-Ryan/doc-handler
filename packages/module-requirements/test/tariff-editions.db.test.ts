@@ -34,6 +34,13 @@ describe('reading a tariff file', () => {
   it('a file with no code column is refused', () => { expect(parseTariffCsv('a,b\n1,2').problems[0]).toMatch(/must name the columns/); });
 });
 
+describe('per-code columns', () => {
+  it('unit, permit authority and notes are kept and returned with a code', () => {
+    const p = parseTariffCsv('code,description_en,duty_percent,unit,permit_authority,notes\n222222222222,Fish,5,KG,Ministry of Municipality,Chilled only\n');
+    expect(p.lines[0]).toMatchObject({ uom: 'KG', authority: 'Ministry of Municipality', notes: 'Chilled only' });
+  });
+});
+
 describe('editions and versions', () => {
   it('a file with a bad row imports nothing', async () => {
     await expect(tx((t) => importTariff(t, 'test', { country: 'QA', name: 'Bad', source: 'x', effectiveFrom: '2026-01-01', text: csv(['12,short,1']) }))).rejects.toBeInstanceOf(TariffImportError);

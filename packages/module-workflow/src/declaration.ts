@@ -30,6 +30,7 @@ export interface DeclarationData {
   goods_description: string | null; hs_code: string | null; hs_status: string | null; tariff_description: string | null;
   country_of_origin: string | null; incoterm: string | null; invoice_value: string | null; invoice_currency: string | null;
   duty_percent: number | null; duty_estimate: number | null; duty_currency: string | null;
+  regime?: string | null; mode?: string | null; port_of_entry?: string | null; manifest_no?: string | null; rotation_no?: string | null; arrival_date?: string | null;
 }
 
 /** 690890000000 -> 6908.90.00.0000 (the code is stored as 12 digits and written with its dots). */
@@ -128,11 +129,13 @@ export async function customsTick(tx: Tx, jobId: string, s: FileSignalsLike, tar
   if (!job || job.current_department !== 'customs' || job.status !== 'open') return did;
   const built = buildDeclaration(job, s, tariff, mismatchLines(jobFileMismatches(job, s, await loadPortIndex(tx))));
   const { data } = built;
+  const hdr = (await tx.query(`SELECT manifest_no, rotation_no, arrival_date FROM declaration_header WHERE job_id = $1`, [jobId])).rows[0];
+  Object.assign(data, { regime: ((job as unknown as { customs_regime?: string | null }).customs_regime) ?? null, mode: job.mode ?? null, port_of_entry: job.direction === 'export' ? job.origin_port : job.destination_port, manifest_no: hdr?.manifest_no ?? null, rotation_no: hdr?.rotation_no ?? null, arrival_date: hdr?.arrival_date ? new Date(hdr.arrival_date).toISOString().slice(0, 10) : (s.eta ?? null) });
   const missing = [...built.missing];
   const warnings = [...built.warnings];
   // When the goods are entered line by line, each line needs its 12-digit code and its value before filing.
-  const lines = (await tx.query(`SELECT line_no, hs_code, value FROM declaration_line WHERE job_id = $1 ORDER BY line_no`, [jobId])).rows as Array<{ line_no: number; hs_code: string | null; value: unknown }>;
-  for (const l of lines) { if (!l.hs_code) missing.push(`Goods line ${l.line_no}: tariff code`); if (l.value == null) missing.push(`Goods line ${l.line_no}: value`); }
+  const lines = (await tx.query(`SELECT line_no, hs_code, value, code_confirmed_by IS NOT NULL AS confirmed FROM declaration_line WHERE job_id = $1 ORDER BY line_no`, [jobId])).rows as Array<{ line_no: number; hs_code: string | null; value: unknown; confirmed: boolean }>;
+  for (const l of lines) { if (!l.hs_code) missing.push(`Goods line ${l.line_no}: tariff code`); else if (!l.confirmed) missing.push(`Goods line ${l.line_no}: tariff code confirmed by the declarant`); if (l.value == null) missing.push(`Goods line ${l.line_no}: value`); }
   // The country's rules, if its profile is on: the worksheet keeps the profile version it was prepared under. With none, it says so and no other country's rules are used.
   const rules = await rulesForJob(tx, jobId);
   if (rules.status === 'no_rules') warnings.push(rules.message);

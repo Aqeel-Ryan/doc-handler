@@ -1,14 +1,15 @@
 import { Body, Controller, ForbiddenException, Get, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query, Req } from '@nestjs/common';
 import { z } from 'zod';
+import { can } from '@marsa/access';
 import { withoutViewer, withTenant } from '@marsa/db';
-import { computeCustoms, COUNTRY_NAMES, TEMPLATE_COUNTRIES, VALUE_FIELDS } from '@marsa/kernel';
+import { COUNTRY_NAMES, TEMPLATE_COUNTRIES } from '@marsa/kernel';
 import type { Deps } from '@marsa/module-consistency';
-import { clearanceCountry, disableCountry, enabledCountries, enableCountry, getDeclaration, getLines, getValuation, latestProfile, linesFromInvoice, overrideClearanceCountry, profileHistory, replaceLines, rulesForJob, saveProfile, setValuation } from '@marsa/module-workflow';
-import { editionFor, listEditions, lookupTariffFor } from '@marsa/module-requirements';
+import { clearanceCountry, confirmLineCodes, customerKey, disableCountry, enabledCountries, enableCountry, getDeclaration, getHeader, getLines, getValuation, instructionCode, instructionHistory, instructionInsurance, latestInstruction, latestProfile, libraryHit, linesFromInvoice, listLibrary, noteSuggested, overrideClearanceCountry, profileHistory, replaceLines, rulesForJob, saveInstruction, saveProfile, setHeader, setValuation, type Rule } from '@marsa/module-workflow';
+import { checkCode, editionFor, estimateFor, listChecks, listEditions, lookupTariffFor, runCustomsChecks, suggestCodes, type EvalContext } from '@marsa/module-requirements';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { InModule } from '../../common/module.guard.ts';
 import { messagesOnly, parse, workflowHttpError } from '../../common/http.ts';
-import { Need } from '../../common/permission.guard.ts';
+import { Need, requireCan } from '../../common/permission.guard.ts';
 import { workflowActor } from '../../common/workflow-actor.ts';
 
 const Enable = z.object({ enabled: z.boolean() }).strict();
@@ -19,10 +20,19 @@ const Line = z.object({
   quantity: z.number().min(0).max(1e12).nullable(), unit: z.string().max(20).nullable(), value: z.number().min(0).max(1e12).nullable(), net_weight_kg: z.number().min(0).max(1e9).nullable(),
 }).strict();
 const Lines = z.object({ lines: z.array(Line).max(500) }).strict();
+const Money = z.number().min(0).max(1e12).nullable();
 const Valuation = z.object({
-  incoterm: z.string().max(3).nullable(), currency: z.string().max(3).nullable(), freight: z.number().min(0).max(1e12).nullable(), insurance: z.number().min(0).max(1e12).nullable(), other_costs: z.number().min(0).max(1e12).nullable(),
+  incoterm: z.string().max(3).nullable(), currency: z.string().max(3).nullable(), freight: Money, insurance: Money, other_costs: Money,
   other_note: z.string().max(300).nullable(), exchange_rate: z.number().gt(0).max(1e9).nullable(), rate_source: z.string().max(200).nullable(), rate_date: z.string().max(10).nullable(),
+  origin_charges: Money, inland_place: z.boolean(), place_beyond_port: z.boolean(), post_arrival_transport: Money, included_duty_vat: Money, shown_separately: z.boolean(), separately_evidence: z.string().max(300).nullable(),
 }).strict();
+const Header = z.object({ manifest_no: z.string().max(60).nullable(), rotation_no: z.string().max(60).nullable(), arrival_date: z.string().max(10).nullable() }).strict();
+const Confirm = z.object({ items: z.array(z.object({ line_no: z.number().int().min(1), reason: z.string().max(300).nullable().optional() }).strict()).min(1).max(500) }).strict();
+const Instr = z.object({ text: z.string().max(5000), rules: z.array(z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('product_code'), match: z.string().trim().min(2).max(200), code: z.string().max(12) }).strict(),
+  z.object({ kind: z.literal('insurance_percent'), value: z.number().min(0).max(100) }).strict(),
+  z.object({ kind: z.literal('aeo'), value: z.boolean() }).strict(),
+])).max(100) }).strict();
 const Override = z.object({ country: z.string().trim().length(2).nullable(), reason: z.string().trim().min(3).max(300) }).strict();
 
 /**
@@ -107,34 +117,41 @@ export class CustomsCountryController {
     return this.tx(req, (tx) => lookupTariffFor(tx, country.toUpperCase(), code, on ? new Date(on) : new Date()));
   }
 
-  // ── the goods lines of the declaration and its customs value ──
+  // ── the goods lines of the declaration, its customs value, code help and the customer's standing instructions ──
 
-  /** Lines, the inputs of the customs value, and the estimate worked out from them with the job's country rules and tariff edition. */
+  /** What the checks need to know about a job: its country, that country's profile when enabled, and the customer's insurance instruction. */
+  private async context(tx: Parameters<Parameters<typeof withTenant>[2]>[0], id: string): Promise<{ ctx: EvalContext; rules: Awaited<ReturnType<typeof rulesForJob>>; job: { customer_name: string | null } }> {
+    const rules = await rulesForJob(tx, id);
+    const job = (await tx.query(`SELECT customer_name FROM job WHERE id = $1`, [id])).rows[0] as { customer_name: string | null } | undefined;
+    if (!job) throw new NotFoundException('Not found.');
+    const ins = instructionInsurance(await latestInstruction(tx, job.customer_name));
+    return { rules, job, ctx: { country: rules.country, fields: rules.status === 'ok' ? rules.profile.fields : null, now: new Date(), instructionInsurancePercent: ins?.percent ?? null } };
+  }
+
   @Need('job.view')
   @Get('jobs/:id/declaration/lines')
   async lines(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
     return this.tx(req, async (tx) => {
-      if (!(await tx.query(`SELECT 1 FROM job WHERE id = $1`, [id])).rows[0]) throw new NotFoundException('Not found.');
+      const { ctx, rules, job } = await this.context(tx, id);
       const lines = await getLines(tx, id);
       const v = await getValuation(tx, id);
       const decl = await getDeclaration(tx, id);
-      const rules = await rulesForJob(tx, id);
-      const country = rules.country;
-      const f = rules.status === 'ok' ? rules.profile.fields : {};
-      const field = (k: string) => f[k]?.value;
-      const num = (x: unknown) => (typeof x === 'number' ? x : x == null || x === '' ? null : Number.isFinite(Number(x)) ? Number(x) : null);
-      const incoterm = v?.incoterm ?? decl?.data.incoterm?.trim().toUpperCase().slice(0, 3) ?? null;
-      const currency = v?.currency ?? decl?.data.invoice_currency ?? null;
-      const tariffs = await Promise.all(lines.map(async (l) => (l.hs_code ? lookupTariffFor(tx, country, l.hs_code, new Date()) : null)));
-      const result = computeCustoms({
-        incoterm, currency, freight: v?.freight ?? null, insurance: v?.insurance ?? null, other: v?.other_costs ?? null,
-        customsCurrency: typeof field(VALUE_FIELDS.customsCurrency) === 'string' ? (field(VALUE_FIELDS.customsCurrency) as string) : null,
-        rate: v?.exchange_rate != null && v.rate_source && v.rate_date ? { value: v.exchange_rate, source: v.rate_source, date: v.rate_date } : null,
-        vatPercent: num(field(VALUE_FIELDS.importVatPercent)), insurancePercent: num(field(VALUE_FIELDS.insurancePercentOfGoods)),
-        lines: lines.map((l, i) => { const t = tariffs[i]; return { lineNo: l.line_no, value: l.value, hs: l.hs_code, dutyPercent: t?.status === 'found' ? (t.line?.duty_percent ?? null) : null, specificDuty: !!t?.line?.duty_specific }; }),
-      });
-      return { lines, valuation: { incoterm, currency, freight: v?.freight ?? null, insurance: v?.insurance ?? null, other_costs: v?.other_costs ?? null, other_note: v?.other_note ?? null, exchange_rate: v?.exchange_rate ?? null, rate_source: v?.rate_source ?? null, rate_date: v?.rate_date ?? null }, estimate: result,
-        tariff: tariffs.map((t, i) => ({ line_no: lines[i]!.line_no, status: t?.status ?? null, edition: t?.edition?.name ?? null, legacy: t?.edition?.legacy ?? false, rate_note: t?.rate_note ?? null, description: t?.line?.description_en ?? null, prohibited: t?.line?.is_prohibited ?? false })), rules: rules.status === 'ok' ? { status: 'ok' } : { status: 'no_rules', message: rules.message } };
+      const e = await estimateFor(tx, id, ctx, decl?.data);
+      const ins = await latestInstruction(tx, job.customer_name);
+      const help = await Promise.all(lines.map(async (l) => {
+        const lib = await libraryHit(tx, job.customer_name, l.description_en);
+        const si = instructionCode(ins, l.description_en);
+        const sug = l.description_en && ctx.country ? await suggestCodes(tx, ctx.country, l.description_en) : null;
+        const chk = l.hs_code ? await checkCode(tx, ctx.country, l.hs_code) : null;
+        return { line_no: l.line_no, library: lib, instruction: si, suggestions: sug?.suggestions ?? [], needs_specialist: sug?.needs_specialist ?? false, specialist_reason: sug?.reason ?? null, suggestion_note: sug?.note ?? null, code_check: chk && chk.status !== 'ok' ? chk : null };
+      }));
+      return {
+        lines, header: await getHeader(tx, id), instruction: ins ? { version: ins.version, text: ins.text } : null, help,
+        valuation: v ? { ...v, incoterm: e.incoterm, currency: e.currency } : { incoterm: e.incoterm, currency: e.currency, freight: null, insurance: null, other_costs: null, other_note: null, exchange_rate: null, rate_source: null, rate_date: null, origin_charges: null, inland_place: false, place_beyond_port: false, post_arrival_transport: null, included_duty_vat: null, shown_separately: false, separately_evidence: null },
+        estimate: e.estimate, checks: await listChecks(tx, id),
+        tariff: e.tariffs.map((t, i) => ({ line_no: lines[i]!.line_no, status: t?.status ?? null, edition: t?.edition?.name ?? null, legacy: t?.edition?.legacy ?? false, rate_note: t?.rate_note ?? null, description: t?.line?.description_en ?? null, prohibited: t?.line?.is_prohibited ?? false, unit: t?.line?.unit ?? null, permit_authority: t?.line?.permit_authority ?? null, notes: t?.line?.notes ?? null })),
+        rules: rules.status === 'ok' ? { status: 'ok' } : { status: 'no_rules', message: rules.message },
+      };
     });
   }
 
@@ -143,12 +160,46 @@ export class CustomsCountryController {
   @Get('jobs/:id/declaration/lines/from-invoice')
   fromInvoice(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.tx(req, (tx) => linesFromInvoice(tx, id)); }
 
+  /** Is this code 12 digits and in the loaded tariff? An 8-digit code is flagged, with the 12-digit codes under it. */
+  @Need('job.view')
+  @Get('jobs/:id/declaration/code-check')
+  codeCheck(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Query('code') code = '') {
+    return this.tx(req, async (tx) => checkCode(tx, (await clearanceCountry(tx, id)).country, code));
+  }
+
+  private async recheck(tx: Parameters<Parameters<typeof withTenant>[2]>[0], id: string) {
+    const { ctx } = await this.context(tx, id);
+    await runCustomsChecks(tx, id, ctx, (await getDeclaration(tx, id))?.data);
+  }
+
+  /** Preparing the lines is customs work (job rights). Confirming a code is the declarant's, below. */
   @Need('job.work')
   @Put('jobs/:id/declaration/lines')
   async saveLines(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
     const b = parse(Lines, body, messagesOnly);
     const actor = workflowActor(req);
-    try { return await this.tx(req, (tx) => replaceLines(tx, actor, id, b.lines)); } catch (e) { return workflowHttpError(e); }
+    try {
+      return await this.tx(req, async (tx) => {
+        const r = await replaceLines(tx, actor, id, b.lines);
+        // remember what each line's code was suggested to be, so a different confirmed code is an override with a reason
+        const { job } = await this.context(tx, id);
+        const ins = await latestInstruction(tx, job.customer_name);
+        for (const l of r) { const lib = await libraryHit(tx, job.customer_name, l.description_en); await noteSuggested(tx, id, l.line_no, instructionCode(ins, l.description_en)?.code12 ?? lib?.code12 ?? null); }
+        await this.recheck(tx, id);
+        return r;
+      });
+    } catch (e) { return workflowHttpError(e); }
+  }
+
+  /** The declarant confirms the code on lines (or overrides what was suggested, with a reason); each confirmation updates the customer's product library. */
+  @Need('job.work')
+  @Post('jobs/:id/declaration/lines/confirm')
+  @HttpCode(200)
+  async confirm(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    await requireCan(this.deps, req, 'declaration.file');
+    const b = parse(Confirm, body, messagesOnly);
+    const actor = workflowActor(req);
+    try { await this.tx(req, async (tx) => { await confirmLineCodes(tx, actor, id, b.items.map((x) => ({ line_no: x.line_no, reason: x.reason ?? null }))); await this.recheck(tx, id); }); return { ok: true }; } catch (e) { return workflowHttpError(e); }
   }
 
   @Need('job.work')
@@ -156,6 +207,35 @@ export class CustomsCountryController {
   async saveValuation(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
     const b = parse(Valuation, body, messagesOnly);
     const actor = workflowActor(req);
-    try { return await this.tx(req, (tx) => setValuation(tx, actor, id, b)); } catch (e) { return workflowHttpError(e); }
+    try { return await this.tx(req, async (tx) => { const r = await setValuation(tx, actor, id, b); await this.recheck(tx, id); return r; }); } catch (e) { return workflowHttpError(e); }
+  }
+
+  @Need('job.work')
+  @Put('jobs/:id/declaration/header')
+  async saveHeader(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    const b = parse(Header, body, messagesOnly);
+    const actor = workflowActor(req);
+    try { return await this.tx(req, (tx) => setHeader(tx, actor, id, b)); } catch (e) { return workflowHttpError(e); }
+  }
+
+  // ── the customer's product library and standing instructions (Owner, Manager or declarant) ──
+  private mayInstruct(req: AuthedRequest) { return ['owner', 'manager'].includes(req.session?.role ?? '') || can(req.principal, 'declaration.file'); }
+
+  @Need('job.view')
+  @Get('jobs/:id/customer-customs')
+  async customerCustoms(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    return this.tx(req, async (tx) => {
+      const { job } = await this.context(tx, id);
+      return { customer: job.customer_name, key: customerKey(job.customer_name), products: await listLibrary(tx, job.customer_name), instruction: await latestInstruction(tx, job.customer_name), history: await instructionHistory(tx, job.customer_name), may_edit: this.mayInstruct(req) };
+    });
+  }
+
+  @Need('job.work')
+  @Put('jobs/:id/customer-customs/instructions')
+  async saveInstructions(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    if (!this.mayInstruct(req)) throw new ForbiddenException('Owners, Managers and declarants edit a customer’s standing instructions.');
+    const b = parse(Instr, body, messagesOnly);
+    const actor = workflowActor(req);
+    try { return await this.tx(req, async (tx) => { const { job } = await this.context(tx, id); return saveInstruction(tx, actor, job.customer_name ?? '', b.text, b.rules as Rule[]); }); } catch (e) { return workflowHttpError(e); }
   }
 }

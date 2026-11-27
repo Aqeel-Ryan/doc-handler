@@ -10,7 +10,15 @@ interface Field { value: Val; source: string; as_of: string | null }
 export interface CountryRow { country: string; name: string; enabled: boolean; has_template: boolean; profile: { version: number; fields: Record<string, Field>; created_by: string; created_at: string } | null; tariff_edition: { name: string; effective_from: string | null } | null }
 export interface EditionRow { id: string; name: string; source: string; country: string | null; legacy: boolean; effective_from: string | null; effective_to: string | null; line_count: number }
 const show = (v: Val) => (Array.isArray(v) ? v.join(', ') : v === null ? '' : String(v));
-const parse = (text: string, was: Val): Val => (Array.isArray(was) ? text.split(',').map((x) => x.trim()).filter(Boolean) : typeof was === 'number' ? (text.trim() === '' ? null : Number(text)) : typeof was === 'boolean' ? text === 'true' : text === '' ? null : text);
+/** The fields a profile can hold (the same list as packages/kernel/src/country-profile.ts), so one that is not there yet can be entered. */
+const KEYS: Array<[string, 'text' | 'number' | 'text_list']> = [['system_name', 'text'], ['tariff_code_length', 'number'], ['duty_base', 'text'], ['customs_currency', 'text'], ['import_vat_percent', 'number'], ['deemed_insurance_when_not_insured', 'text'], ['pre_filing_deadline_hours', 'number'], ['required_documents_import', 'text_list'], ['required_documents_export', 'text_list'], ['required_documents_transit', 'text_list'], ['permit_authorities', 'text_list'], ['inspection_lanes', 'text_list'], ['weekend_days', 'text_list']];
+const KIND: Record<string, string> = Object.fromEntries(KEYS);
+const parse = (key: string, text: string, was: Val): Val => {
+  const kind = KIND[key] ?? (Array.isArray(was) ? 'text_list' : typeof was === 'number' ? 'number' : 'text');
+  if (kind === 'text_list' || kind === 'list') return text.split(',').map((x) => x.trim()).filter(Boolean);
+  if (kind === 'number') return text.trim() === '' ? null : Number(text);
+  return text.trim() === '' ? null : (key === 'deemed_insurance_when_not_insured' && Number.isFinite(Number(text)) ? Number(text) : text);
+};
 
 /** The Owner's customs countries: turn a country on (its rules start from MARSA's template, every value marked unconfirmed), and edit them. An edit is a new version. */
 export function CountriesAdmin({ countries, editions }: { countries: CountryRow[]; editions: EditionRow[] }) {
@@ -28,10 +36,15 @@ export function CountriesAdmin({ countries, editions }: { countries: CountryRow[
     if (ok) setMsg(ok);
     router.refresh();
   }
-  const fieldsOf = (c: CountryRow) => draft[c.country] ?? Object.fromEntries(Object.entries(c.profile?.fields ?? {}).map(([k, f]) => [k, { ...f, text: show(f.value) }]));
+  const fieldsOf = (c: CountryRow) => draft[c.country] ?? Object.fromEntries([...KEYS.map(([k]) => k), ...Object.keys(c.profile?.fields ?? {})].filter((k, i, a) => a.indexOf(k) === i).map((k) => { const f = c.profile?.fields[k]; return [k, { value: f?.value ?? null, source: f?.source ?? '', as_of: f?.as_of ?? null, text: show(f?.value ?? null) }]; }));
   const edit = (c: CountryRow, k: string, patch: Partial<Field & { text: string }>) => setDraft((d) => ({ ...d, [c.country]: { ...fieldsOf(c), [k]: { ...fieldsOf(c)[k]!, ...patch } } }));
-  const save = (c: CountryRow) => call(`/customs/countries/${c.country}/profile`, 'POST', { fields: Object.fromEntries(Object.entries(fieldsOf(c)).map(([k, f]) => [k, { value: parse(f.text, c.profile?.fields[k]?.value ?? null), source: f.source, as_of: f.as_of }])), note: null }, tr('Saved as a new version.'));
-  const label = (k: string) => k.replace(/_/g, ' ');
+  const save = (c: CountryRow) => call(`/customs/countries/${c.country}/profile`, 'POST', { fields: Object.fromEntries(Object.entries(fieldsOf(c)).filter(([k, f]) => f.text.trim() !== '' || c.profile?.fields[k]).map(([k, f]) => [k, { value: parse(k, f.text, c.profile?.fields[k]?.value ?? null), source: f.source, as_of: f.as_of }])), note: null }, tr('Saved as a new version.'));
+  const LABEL: Record<string, string> = {
+    system_name: tr('National customs system'), tariff_code_length: tr('Tariff code length'), duty_base: tr('Duty base'), customs_currency: tr('Customs currency'), import_vat_percent: tr('Import VAT rate (%)'),
+    deemed_insurance_when_not_insured: tr('Deemed insurance when not insured'), pre_filing_deadline_hours: tr('Pre-filing deadline (hours before arrival)'), required_documents_import: tr('Required documents: import'),
+    required_documents_export: tr('Required documents: export'), required_documents_transit: tr('Required documents: transit'), permit_authorities: tr('Permit authorities'), inspection_lanes: tr('Inspection lanes'), weekend_days: tr('Working week: weekend days'),
+  };
+  const label = (k: string) => LABEL[k] ?? k.replace(/_/g, ' ');
   return (
     <div className="stack">
       {msg && <p className="small" role="status">{msg}</p>}

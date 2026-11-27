@@ -127,6 +127,17 @@ describe('profile versions', () => {
     await expect(tx((t) => saveProfile(t, OWNER, 'OM', {}, null))).rejects.toMatchObject({ code: 'conflict' });
   });
 
+  it('the profile carries duty base, code length, weekend days and, for Saudi Arabia, the 48-hour pre-filing deadline; the Owner fills lanes, permit authorities and VAT', async () => {
+    const sa = (await tx(async (t) => (await t.query(`SELECT fields FROM country_profile_version WHERE country = 'SA' AND version = 1`)).rows[0].fields)) as Record<string, { value: unknown }>;
+    expect(sa.duty_base!.value).toBe('CIF');
+    expect(sa.tariff_code_length!.value).toBe(12);
+    expect(sa.pre_filing_deadline_hours!.value).toBe(48);
+    expect(sa.weekend_days!.value).toEqual(['Fri', 'Sat']);
+    const qa = (await tx(async (t) => (await t.query(`SELECT fields FROM country_profile_version WHERE country = 'QA' AND version = 1`)).rows[0].fields)) as Record<string, { value: unknown }>;
+    expect(qa.pre_filing_deadline_hours).toBeUndefined(); // others blank until entered
+    for (const k of ['import_vat_percent', 'inspection_lanes', 'permit_authorities', 'required_documents_import', 'deemed_insurance_when_not_insured']) expect(qa[k], k).toBeUndefined(); // no default
+  });
+
   it('the starting templates mark every value as not confirmed with a source and date', async () => {
     const p = await tx(async (t) => (await t.query(`SELECT fields FROM country_profile_version WHERE country = 'SA' AND version = 1`)).rows[0].fields as Record<string, { source: string; as_of: string | null }>);
     for (const f of Object.values(p)) { expect(f.source.length).toBeGreaterThan(10); expect(f.as_of).toMatch(/^\d{4}-\d{2}-\d{2}$/); }

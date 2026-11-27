@@ -142,7 +142,9 @@ describe('HS code and duty', () => {
     await P.post(`/jobs/${j}/handoff`, { to: 'customs' });
     const c = (await C.get(`/jobs/${j}/customs`)).body;
     expect(c).toMatchObject({ hs_status: 'provisional', can_set: 'confirmed' });
-    const done = await C.post(`/jobs/${j}/hs-code`, { code: '870899000000' });
+    // confirming the code in Customs is the declarant's: a Customs team member who is not one is refused
+    expect((await C.post(`/jobs/${j}/hs-code`, { code: '870899000000' })).status).toBe(403);
+    const done = await D.post(`/jobs/${j}/hs-code`, { code: '870899000000' });
     expect(done.body).toMatchObject({ hs_status: 'confirmed', hs_set_by: 'customs' });
     expect((await O.get(`/jobs/${j}/customs`)).status).toBe(200);
     expect((await A.get(`/jobs/${j}/customs`)).status).toBe(404); // Accounts reads the duty once the job reaches it

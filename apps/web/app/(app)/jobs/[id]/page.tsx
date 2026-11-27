@@ -143,7 +143,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
         return (
           <div className="stack">
             {declaration && countryInfo && <CustomsCountryNote jobId={job.id} data={countryInfo} canSet={!!me?.permissions.includes('job.work')} />}
-            {declaration && linesInfo && <DeclarationLines jobId={job.id} data={linesInfo} canEdit={!!me?.permissions.includes('job.work') && declaration.can_work} />}
+            {declaration && linesInfo && <DeclarationLines jobId={job.id} data={linesInfo} canEdit={!!me?.permissions.includes('job.work') && declaration.can_work} canConfirm={!!me?.permissions.includes('declaration.file') && declaration.can_work} />}
             {declaration && <DeclarationPanel jobId={job.id} v={declaration} canFile={!!me?.permissions.includes('declaration.file')} />}
             {customs && <CustomsPanel jobId={job.id} c={customs} d={d} />}
             {!declaration && !customs && <p className="secondary"><T>Customs handles this step.</T></p>}

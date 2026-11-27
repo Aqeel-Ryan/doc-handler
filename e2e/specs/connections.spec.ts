@@ -51,7 +51,7 @@ test('Customs countries: the Owner turns a country on and sees its rules with th
   await expect(sa).toBeVisible();
   if ((await sa.getAttribute('data-enabled')) !== 'true') await page.getByTestId('enable-SA').click();
   await expect(page.locator('[data-testid=country-card][data-country=SA][data-enabled=true]')).toBeVisible();
-  await expect(page.locator('[data-testid=country-card][data-country=SA] input[aria-label="system name"]')).toHaveValue('FASAH');
+  await expect(page.locator('[data-testid=country-card][data-country=SA] table input').first()).toHaveValue('FASAH');
   await expect(page.getByTestId('tariff-editions')).toBeVisible();
   await page.screenshot({ path: `e2e/.results/customs-countries-${l}.png`, fullPage: true });
 });
