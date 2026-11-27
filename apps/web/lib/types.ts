@@ -87,6 +87,8 @@ export type TariffLookupResult =
       duty_printed: string | null; duty_percent: number | null;
       is_prohibited: boolean; is_special_goods: boolean;
       unit_amount: number | null; page: number;
+      /** the tariff edition this answer is from, and a note on its rates when that edition is of unknown source */
+      edition?: string | null; rate_note?: string | null;
     }
   | { status: 'not_found'; code12: string; message: string };
 

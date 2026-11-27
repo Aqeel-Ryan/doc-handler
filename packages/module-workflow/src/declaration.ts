@@ -2,6 +2,7 @@ import type { Tx } from '@marsa/db';
 import { audit, dbEntitlements } from '@marsa/kernel';
 import { addCharge } from './charges.ts';
 import { dutyEstimate } from './customs.ts';
+import { rulesForJob } from './customs-country.ts';
 import { pushToConnections } from './hub/writes.ts';
 import { addEvent, jobRow, lockJob, setStage, WorkflowError, type Actor, type JobRow } from './jobs.ts';
 import type { FileSignalsLike } from './ops.ts';
@@ -19,7 +20,7 @@ import { jobFileMismatches, mismatchLines } from './file-match.ts';
 export const CUSTOMS_AUTOMATION: Actor = { label: 'service:customs-automation', userId: null, role: 'staff', functions: ['customs'] };
 
 /** What the tariff says about the job's HS code (the caller looked it up). */
-export interface TariffInfo { found: boolean; dutyPercent: number | null; prohibited: boolean; special: boolean; description: string | null }
+export interface TariffInfo { found: boolean; dutyPercent: number | null; prohibited: boolean; special: boolean; description: string | null; /** the tariff edition this answer came from, and a note on its rates when the edition is of unknown source */ editionId?: string | null; rateNote?: string | null }
 
 export interface DeclarationData {
   importer: string | null; importer_cr_no: string | null; exporter: string | null; notify: string | null;
@@ -59,6 +60,7 @@ export function buildDeclaration(job: JobRow, s: FileSignalsLike, tariff: Tariff
   else if (job.hs_status !== 'confirmed') missing.push('HS code confirmed by Customs (it is provisional)');
   if (tariff && !tariff.found) missing.push('HS code not found in the tariff: check it');
   if (tariff?.prohibited) missing.push('The tariff line is PROHIBITED: do not file without a decision');
+  if (tariff?.found && tariff.rateNote) warnings.push(`The duty rate comes from a tariff of unknown source: ${tariff.rateNote}.`);
   if (tariff?.special) warnings.push('Special goods: a permit or approval is usually needed. Check before filing.');
   if (!has(data.importer)) missing.push('Importer name');
   if (!has(data.bl_no)) missing.push('Bill of lading number');
@@ -101,6 +103,8 @@ export interface DeclarationRow {
   id: string; status: 'draft' | 'ready' | 'submitted' | 'inspection' | 'duty_paid' | 'released'; data: DeclarationData; missing: string[]; warnings: string[];
   declaration_no: string | null; submitted_at: Date | null; submitted_by: string | null; inspection_note: string | null; duty_amount: number | null; duty_currency: string | null;
   receipt_ref: string | null; duty_paid_at: Date | null; released_at: Date | null; updated_at: Date;
+  /** the country and the profile version the worksheet was prepared under (null: no rules were configured for the country), and the tariff edition used */
+  country: string | null; profile_version_id: string | null; tariff_edition_id: string | null;
 }
 
 export async function getDeclaration(tx: Tx, jobId: string): Promise<DeclarationRow | null> {
@@ -122,15 +126,23 @@ export async function customsTick(tx: Tx, jobId: string, s: FileSignalsLike, tar
   const did: string[] = [];
   const job = await lockJob(tx, CUSTOMS_AUTOMATION, jobId).then(jobRow).catch(() => null);
   if (!job || job.current_department !== 'customs' || job.status !== 'open') return did;
-  const { data, missing, warnings } = buildDeclaration(job, s, tariff, mismatchLines(jobFileMismatches(job, s, await loadPortIndex(tx))));
+  const built = buildDeclaration(job, s, tariff, mismatchLines(jobFileMismatches(job, s, await loadPortIndex(tx))));
+  const { data, missing } = built;
+  const warnings = [...built.warnings];
+  // The country's rules, if its profile is on: the worksheet keeps the profile version it was prepared under. With none, it says so and no other country's rules are used.
+  const rules = await rulesForJob(tx, jobId);
+  if (rules.status === 'no_rules') warnings.push(rules.message);
   const cur = await getDeclaration(tx, jobId);
   const open = !cur || cur.status === 'draft' || cur.status === 'ready';
   if (open) {
     const status = missing.length ? 'draft' : 'ready';
     await tx.query(
-      `INSERT INTO customs_declaration (tenant_id, job_id, status, data, missing, warnings) VALUES (app_current_tenant(), $1, $2, $3, $4, $5)
-       ON CONFLICT (tenant_id, job_id) DO UPDATE SET status = EXCLUDED.status, data = EXCLUDED.data, missing = EXCLUDED.missing, warnings = EXCLUDED.warnings, updated_at = now()`,
-      [jobId, status, JSON.stringify(data), missing, warnings]);
+      `INSERT INTO customs_declaration (tenant_id, job_id, status, data, missing, warnings, country, profile_version_id, tariff_edition_id) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8)
+       ON CONFLICT (tenant_id, job_id) DO UPDATE SET status = EXCLUDED.status, data = EXCLUDED.data, missing = EXCLUDED.missing, warnings = EXCLUDED.warnings, updated_at = now(),
+         profile_version_id = CASE WHEN customs_declaration.profile_version_id IS NOT NULL AND customs_declaration.country IS NOT DISTINCT FROM EXCLUDED.country THEN customs_declaration.profile_version_id ELSE EXCLUDED.profile_version_id END,
+         tariff_edition_id = CASE WHEN customs_declaration.tariff_edition_id IS NOT NULL AND customs_declaration.country IS NOT DISTINCT FROM EXCLUDED.country THEN customs_declaration.tariff_edition_id ELSE EXCLUDED.tariff_edition_id END,
+         country = EXCLUDED.country`,
+      [jobId, status, JSON.stringify(data), missing, warnings, rules.country, rules.status === 'ok' ? rules.profile.id : null, tariff?.editionId ?? null]);
     if (!cur) did.push('worksheet started');
     if (job.stage === 'declaration_prep') {
       if (missing.length) { if (await noteOnce(tx, jobId, 'customs.waiting', `Declaration worksheet waits on: ${missing.join('; ')}.`)) did.push('noted what the declaration waits on'); }

@@ -3,6 +3,7 @@ type: plan
 status: current
 summary: "B0 audit for the Customs module for Qatar, the UAE and Saudi Arabia: the 19 capabilities, each marked have / partial / missing against the code, with evidence."
 known-issues:
+  - "B1 is built (country profiles, tariff editions and importer, the legacy edition, 12-digit validation): see docs/guides/customs-countries.md. B2 to B7 and the amendment items are not."
   - "Audit only, written 26 Nov 2026; nothing was changed to write it. Claims are tagged [verified] (read in the code or the data, file given) or [unverified] (inferred, or not run)."
   - "The existing tariff is ONE GCC edition built from two PDFs (13,958 twelve-digit lines, headed 2022); it is not per country and carries no effective dates. Nothing here says it is current."
 aliases: ["Customs GCC"]

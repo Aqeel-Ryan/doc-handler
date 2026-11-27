@@ -5,6 +5,7 @@ import { worksShipmentFiles } from '@/lib/roles';
 import type { AccountsViewData, CustomsViewData, DeclarationViewData, DepartmentInfo, LateAmendmentData, TransportViewData, FileViewData, JobDetailData, SalesViewData } from '@/lib/types';
 import { fmtDay } from '@/lib/format';
 import { CustomsPanel, DeclarationPanel, FilePanel } from '@/components/features/jobs/DepartmentPanels';
+import { CustomsCountryNote, type CustomsCountryData } from '@/components/features/jobs/CustomsCountryNote';
 import { JobActions } from '@/components/features/jobs/JobActions';
 import { HandoverBanner } from '@/components/features/jobs/HandoverBanner';
 import { OutsideSteps } from '@/components/features/jobs/OutsideSteps';
@@ -69,6 +70,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
     api<ReceivedReply[]>(`/jobs/${id}/received-quotes?purpose=haulage`).catch(() => [] as ReceivedReply[]),
     api<References>(`/jobs/${id}/references`).catch(() => null),
   ]);
+  const countryInfo = declaration ? await api<CustomsCountryData>(`/jobs/${id}/customs-country`).catch(() => null) : null;
   const me = await getMe();
   const managers = job.current_department === 'sales' && job.status === 'open' ? await api<SalesManagerOption[]>('/sales/managers').catch(() => null) : null;
   const info = catalogue.find((c) => c.department === job.current_department)!;
@@ -138,6 +140,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
       case 'customs':
         return (
           <div className="stack">
+            {declaration && countryInfo && <CustomsCountryNote jobId={job.id} data={countryInfo} canSet={!!me?.permissions.includes('declaration.file')} />}
             {declaration && <DeclarationPanel jobId={job.id} v={declaration} canFile={!!me?.permissions.includes('declaration.file')} />}
             {customs && <CustomsPanel jobId={job.id} c={customs} d={d} />}
             {!declaration && !customs && <p className="secondary"><T>Customs handles this step.</T></p>}

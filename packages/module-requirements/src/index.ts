@@ -7,3 +7,4 @@ export {
   type TariffLookupResult, type TariffLineFound, type TariffLineNotFound,
 } from './tariff-lookup.ts';
 export type { Requirement, RequirementContext } from '@marsa/kernel';
+export * from './tariff-editions.ts';

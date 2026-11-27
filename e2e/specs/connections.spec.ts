@@ -42,3 +42,16 @@ test('Connections: a file connection is mapped, test-run, saved and refreshed; t
   expect(conns.find((c) => c.name === `Uploaded file ${l}`)!.status).toBe('connected');
   await page.screenshot({ path: `e2e/.results/connections-${l}.png`, fullPage: true });
 });
+
+test('Customs countries: the Owner turns a country on and sees its rules with their source; turning it off keeps nothing applied', async ({ page }, info) => {
+  const l = lang(info);
+  await page.goto('/settings/customs-countries');
+  await expectDirection(page, l);
+  const sa = page.locator('[data-testid=country-card][data-country=SA]');
+  await expect(sa).toBeVisible();
+  if ((await sa.getAttribute('data-enabled')) !== 'true') await page.getByTestId('enable-SA').click();
+  await expect(page.locator('[data-testid=country-card][data-country=SA][data-enabled=true]')).toBeVisible();
+  await expect(page.locator('[data-testid=country-card][data-country=SA] input[aria-label="system name"]')).toHaveValue('FASAH');
+  await expect(page.getByTestId('tariff-editions')).toBeVisible();
+  await page.screenshot({ path: `e2e/.results/customs-countries-${l}.png`, fullPage: true });
+});

@@ -3,9 +3,9 @@ import { dbEntitlements, type ModuleName } from '@marsa/kernel';
 import { attachmentsToText, runWithUsage } from '@marsa/platform';
 import { hashMessageId, messageKey, normaliseAddress, replyDetector, trustedAuthentication, type MailboxRow, type ParsedMail, type SyncHooks } from '@marsa/mail';
 import { llmModels, queries, type Deps } from '@marsa/module-consistency';
-import { lookupTariffLine } from '@marsa/module-requirements';
+import { lookupTariffFor, tariffInfoFor } from '@marsa/module-requirements';
 import { proposeEvents, readStatusMail, type StatusReader } from '@marsa/module-tracking';
-import { DEFAULT_CALENDAR, listConnections, pullConnection, sendAutomatic, followupTick, labelDocReply, docDeadlinesTick, countRequest, invoicesFromDocuments, alertRulesTick, reportsTick, rates, bondedTick, sanctions, chaseTick, compareDueJobs, escalateLateRequests, accountsTick, customsTick, handleInboundMail, operationsTick, statusMailToInbox, tariffInfoOf, transportTick, type inbox, type JsonReader } from '@marsa/module-workflow';
+import { DEFAULT_CALENDAR, listConnections, pullConnection, sendAutomatic, followupTick, labelDocReply, docDeadlinesTick, countRequest, invoicesFromDocuments, alertRulesTick, reportsTick, rates, bondedTick, sanctions, chaseTick, compareDueJobs, escalateLateRequests, accountsTick, customsTick, clearanceCountry, handleInboundMail, operationsTick, statusMailToInbox, transportTick, type inbox, type JsonReader } from '@marsa/module-workflow';
 
 /**
  * The Sales automation in the worker. Two things, neither of which can send a message:
@@ -152,9 +152,12 @@ export async function customsEverywhere(deps: Deps, now = new Date()): Promise<s
       try {
         const signals = await queries.fileSignals(deps.db, t, j.shipment_id, deps.rules);
         if (!signals) continue;
-        let tariff = null;
-        try { tariff = j.hs_code ? tariffInfoOf(lookupTariffLine(j.hs_code)) : null; } catch { /* the tariff file is not installed here */ }
-        const did = await withTenant(deps.db, t, (tx) => customsTick(tx, j.id, signals, tariff, now));
+        const did = await withTenant(deps.db, t, async (tx) => {
+          // the tariff edition of the job's country (its UN/LOCODE prefix), else the bundled one of unknown source
+          let tariff = null;
+          try { tariff = j.hs_code ? tariffInfoFor(await lookupTariffFor(tx, (await clearanceCountry(tx, j.id)).country, j.hs_code, now)) : null; } catch { /* the tariff file is not installed here */ }
+          return customsTick(tx, j.id, signals, tariff, now);
+        });
         if (did.length) out.push(`${j.reference}: ${did.join(', ')}`);
       } catch (e) {
         console.error(`[customs] could not check ${j.reference}: ${(e as Error).message}`);

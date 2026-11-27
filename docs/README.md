@@ -25,6 +25,7 @@ MARSA reads every document on a sea-freight shipment, compares them against each
 | The leftovers of the deleted chat code | the code in `apps/api/src/modules/whatsapp/`; [[docs/plans/STALE-CHAT-CODE\|STALE-CHAT-CODE]] for what is left to clean |
 | Running one whole Sales job through the real screens with a fake mail server and screenshots | [[docs/guides/sales-flow-test\|sales-flow-test]] |
 | The data hub: the shared job record, where each field came from, who wins when sources disagree, connections to a TMS / ERP, and writes back through the ApprovalGate | [[docs/guides/data-hub\|data-hub]] |
+| Customs for Qatar, the UAE and Saudi Arabia: country profiles, the clearance country of a job, tariff editions and their import | [[docs/guides/customs-countries\|customs-countries]], [[docs/plans/CUSTOMS-GCC\|CUSTOMS-GCC]] |
 | Core and the five modules, how a licence is checked, what a module in trial, grace or off does | [[docs/guides/modules\|modules]] |
 | Making each department a module sold alone (today's 8 modules, what assumes what, which routes, jobs, tools and commands are guarded) | [[docs/plans/MODULES-STANDALONE\|MODULES-STANDALONE]] |
 | Customs for Qatar, the UAE and Saudi Arabia: what exists and what is missing, capability by capability | [[docs/plans/CUSTOMS-GCC\|CUSTOMS-GCC]] |

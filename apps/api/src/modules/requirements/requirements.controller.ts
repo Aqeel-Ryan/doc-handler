@@ -1,5 +1,5 @@
 import { Controller, Get, Param } from '@nestjs/common';
-import { lookupTariffLine } from '@marsa/module-requirements';
+import { LEGACY_EDITION_NAME, LEGACY_RATE_NOTE, lookupTariffLine } from '@marsa/module-requirements';
 import { Need } from '../../common/permission.guard.ts';
 import { InModule } from '../../common/module.guard.ts';
 
@@ -10,6 +10,8 @@ export class RequirementsController {
   @Need('shipment.view')
   @Get('customs-lookup/:code')
   customsLookup(@Param('code') code: string) {
-    return lookupTariffLine(code);
+    // This lookup is the bundled tariff: one edition of unknown source. Per-country editions are read through customs/tariff/:country/:code.
+    const r = lookupTariffLine(code);
+    return { ...r, edition: LEGACY_EDITION_NAME, rate_note: r.status === 'found' ? LEGACY_RATE_NOTE : null };
   }
 }

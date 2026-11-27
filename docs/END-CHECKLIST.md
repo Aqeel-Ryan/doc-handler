@@ -340,3 +340,7 @@ Native mode, the file export and the generic REST push need nothing from you. Fo
 - [ ] **Set each important customer's time zone** (customer, More details) when it differs from the company's.
 - [ ] **Confirm what CargoWise (and any TMS a pilot uses) requires for third-party access**: the eAdaptor endpoint and credentials, the query and shipment message formats from the customer's test environment, and whether webhooks exist. Until then the CargoWise and REST adapters run only against sandbox servers. See [[docs/guides/data-hub]].
 
+## F16. Customs for Qatar, the UAE and Saudi Arabia (27 Nov 2026)
+
+- [ ] **Load the official tariff of each country** (`pnpm tariff:import`, docs/guides/customs-countries.md): Qatar, the UAE, Saudi Arabia, each with its source and the date it takes effect. Until then every code is answered from the bundled tariff of unknown source and its rates are marked "source unknown – re-import from official tariff".
+- [ ] **Confirm each country profile** (Settings > Customs countries): the starting values are not confirmed. Enter the source and date for each, especially the Saudi figures (declaration target, manifest timing, SABER Shipment Certificate date, status set). **Confirm the Saudi 48-hour pre-arrival rule** against the 72-hour target the procedure gives.

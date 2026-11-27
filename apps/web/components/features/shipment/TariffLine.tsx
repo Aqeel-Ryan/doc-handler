@@ -1,5 +1,6 @@
 import type { Dict } from '@/lib/i18n';
 import type { TariffLookupResult } from '@/lib/types';
+import { T } from '@/components/T';
 
 /** One tariff lookup result, shown exactly as the database returns it (no duty calculation, no comparison). */
 export function TariffLine({ r, d }: { r: TariffLookupResult; d: Dict }) {
@@ -17,11 +18,12 @@ export function TariffLine({ r, d }: { r: TariffLookupResult; d: Dict }) {
         {r.hierarchy_ar && <div dir="rtl" lang="ar">{r.hierarchy_ar}</div>}
       </Row>
       <Row l={d.tariffDutyPrinted} mono>{v(r.duty_printed)}</Row>
-      <Row l={d.tariffDutyPercent} mono>{v(r.duty_percent)}</Row>
+      <Row l={d.tariffDutyPercent} mono>{v(r.duty_percent)}{r.rate_note && <div className="small muted" data-testid="tariff-rate-note"><T>source unknown – re-import from official tariff</T></div>}</Row>
       <Row l={d.tariffProhibited}>{flag(r.is_prohibited, 'danger')}</Row>
       <Row l={d.tariffSpecial}>{flag(r.is_special_goods, 'review')}</Row>
       <Row l={d.tariffUnitAmount} mono>{v(r.unit_amount)}</Row>
       <Row l={d.tariffPage} mono>{r.page}</Row>
+      {r.edition && <Row l={d.tariffEdition}>{r.edition === 'GCC – source unknown, imported before versioning' ? <T>GCC – source unknown, imported before versioning</T> : r.edition}</Row>}
     </div>
   );
 }

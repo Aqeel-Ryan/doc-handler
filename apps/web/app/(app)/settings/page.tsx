@@ -53,6 +53,13 @@ export default async function SettingsPage() {
         )}
         {isOwner && (
           <Card className="card-pad">
+            <h2 className="card-title"><T>Customs countries</T></h2>
+            <p className="secondary"><T>Which countries you clear goods in, and each country’s rules and tariff.</T></p>
+            <ButtonLink href="/settings/customs-countries"><T>Set up customs countries</T></ButtonLink>
+          </Card>
+        )}
+        {isOwner && (
+          <Card className="card-pad">
             <h2 className="card-title"><T>Connections</T></h2>
             <p className="secondary"><T>Connect your TMS or ERP, settle disagreements between sources, and approve what is written back.</T></p>
             <ButtonLink href="/settings/connections"><T>Set up connections</T></ButtonLink>
