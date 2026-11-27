@@ -24,10 +24,11 @@ export const hashPayload = (p: Record<string, unknown>) => createHash('sha256').
 export type QueueResult = { queued: string; auto: boolean } | { skipped: 'module_off' | 'nothing_new' | 'already' | 'connection_off' };
 
 /** Drops what came from this very connection and has not changed since (no loop), and queues the rest for approval. */
-export async function queueOutbound(tx: Tx, a: { connectionId: string; jobId: string; group: OutGroup; payload: Record<string, unknown>; actor?: string }): Promise<QueueResult> {
+export async function queueOutbound(tx: Tx, a: { connectionId: string; jobId: string; group: OutGroup; payload: Record<string, unknown>; actor?: string; /** The module that produced it, when it is not the group's usual one (a booking made from an accepted quote is Sales'). */ module?: ModuleName }): Promise<QueueResult> {
   const c = await getConnection(tx, a.connectionId);
   if (!c.enabled) return { skipped: 'connection_off' };
-  if (!(await dbEntitlements(tx).has(GROUP_MODULE[a.group]))) return { skipped: 'module_off' };
+  const producer = a.module ?? GROUP_MODULE[a.group];
+  if (!(await dbEntitlements(tx).has(producer))) return { skipped: 'module_off' };
   const payload: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(a.payload)) {
     if (HUB_FIELDS[k]) {
@@ -39,8 +40,8 @@ export async function queueOutbound(tx: Tx, a: { connectionId: string; jobId: st
   if (!Object.keys(payload).length) return { skipped: 'nothing_new' };
   const hash = hashPayload(payload);
   const r = await tx.query(
-    `INSERT INTO hub_outbound (tenant_id, connection_id, job_id, field_group, payload, content_hash) VALUES (app_current_tenant(), $1, $2, $3, $4, $5) ON CONFLICT DO NOTHING RETURNING id`,
-    [c.id, a.jobId, a.group, JSON.stringify(payload), hash]);
+    `INSERT INTO hub_outbound (tenant_id, connection_id, job_id, field_group, payload, content_hash, module) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING RETURNING id`,
+    [c.id, a.jobId, a.group, JSON.stringify(payload), hash, producer]);
   if (!r.rowCount) return { skipped: 'already' };
   const id = r.rows[0].id as string;
   await audit(tx, { actor: a.actor ?? 'service:hub', action: 'hub.outbound_queued', entity: 'job', entityId: a.jobId, data: { outbound: id, group: a.group, fields: Object.keys(payload), connection: c.id } });
@@ -85,7 +86,7 @@ export async function approveAndPush(tx: Tx, actor: string, outboundId: string, 
   if (!ob) throw new WorkflowError('not_found', 'Not found.');
   if (ob.status === 'sent') return { status: 'sent' };
   if (ob.status === 'cancelled') throw new WorkflowError('conflict', 'This was cancelled.');
-  if (!(await dbEntitlements(tx).has(GROUP_MODULE[ob.field_group as OutGroup]))) throw new WorkflowError('conflict', 'That module is not active, so nothing is sent for it.');
+  if (!(await dbEntitlements(tx).has((ob.module as ModuleName | null) ?? GROUP_MODULE[ob.field_group as OutGroup]))) throw new WorkflowError('conflict', 'That module is not active, so nothing is sent for it.');
   const c = await getConnection(tx, ob.connection_id);
   if (o.automatic && !((AUTO_APPROVABLE as readonly string[]).includes(ob.field_group) && c.auto_approve.includes(ob.field_group))) throw new WorkflowError('forbidden', 'This group always needs a person.');
   // A low-risk group the Owner let go: the approval recorded is the Owner's standing one (the person who set the rule); a service can never approve.
@@ -141,4 +142,17 @@ export async function sendAutomatic(tx: Tx, ctx: PushCtx): Promise<number> {
 export async function outboundView(tx: Tx, status: 'dead' | 'pending_approval') {
   return (await tx.query(
     `SELECT o.id, o.job_id, j.reference, o.field_group, o.payload, o.error, o.created_at, c.name AS connection FROM hub_outbound o JOIN job j ON j.id = o.job_id JOIN hub_connection c ON c.id = o.connection_id WHERE o.status = $1 ORDER BY o.created_at`, [status])).rows;
+}
+
+/**
+ * What a module produced goes to every enabled TMS connection of the company (each write waiting for a person's approval), but only when the module that would normally take it is OFF
+ * (when it is on, MARSA keeps it itself). Returns how many were queued.
+ */
+export async function pushToConnections(tx: Tx, a: { jobId: string; group: OutGroup; payload: Record<string, unknown>; producedBy: ModuleName; actor?: string }): Promise<number> {
+  let n = 0;
+  for (const c of (await tx.query(`SELECT id FROM hub_connection WHERE enabled`)).rows) {
+    const r = await queueOutbound(tx, { connectionId: c.id, jobId: a.jobId, group: a.group, payload: a.payload, module: a.producedBy, actor: a.actor });
+    if ('queued' in r) n++;
+  }
+  return n;
 }

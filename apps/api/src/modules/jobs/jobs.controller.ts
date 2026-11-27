@@ -3,12 +3,12 @@ import { z } from 'zod';
 import { DEPARTMENT_INFO, DEPARTMENTS, type Department } from '@marsa/access';
 import { withoutViewer, withTenant } from '@marsa/db';
 import { queries, type Deps } from '@marsa/module-consistency';
-import { addEvent, allocateEnquiry, departmentPeople, mayAllocate, salesManagers, cancelJob, createJob, gapsBeforeMoving, getJob, handOff, HandoverBlocked, handOverWithEmail, handoverChecks, handoverOptions, latestHandover, retryHandover, jobReferences, resumeJob, listJobs, queueCounts, setStage, STAGES, updateJobDetails, type JobInput } from '@marsa/module-workflow';
+import { addEvent, allocateEnquiry, departmentPeople, mayAllocate, salesManagers, cancelJob, createEntryJob, gapsBeforeMoving, getJob, handOff, HandoverBlocked, handOverWithEmail, handoverChecks, handoverOptions, latestHandover, retryHandover, jobReferences, resumeJob, listJobs, queueCounts, setStage, STAGES, updateJobDetails, type JobInput } from '@marsa/module-workflow';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { workflowActor } from '../../common/workflow-actor.ts';
 import { messagesOnly, parse, workflowHttpError } from '../../common/http.ts';
 import { AnyUser, Need } from '../../common/permission.guard.ts';
-import { Core } from '../../common/module.guard.ts';
+import { Core, InModule } from '../../common/module.guard.ts';
 
 const CancelBody = z.object({ reason: z.string().trim().max(300).optional() }).strict();
 const text = z.string().trim().max(300).nullable().optional();
@@ -33,7 +33,7 @@ const JobFields = {
   incoterm: z.string().trim().max(10).nullable().optional(),
   ready_date: day, required_by: day,
 };
-const NewJob = z.object(JobFields).strict();
+export const NewJob = z.object(JobFields).strict();
 const JobPatch = z.object(JobFields).strict();
 const StageBody = z.object({ stage: z.string().max(40), note: z.string().trim().max(500).optional(), /** "Move on anyway": the person has seen what is still open and says they know. */ acknowledge: z.boolean().optional() }).strict();
 const HandBody = z.object({ to: z.enum(DEPARTMENTS), note: z.string().trim().max(1000).optional(), /** One named person of that department; left out, the department's queue (as before). */ to_user_id: z.string().uuid().nullable().optional(),
@@ -128,13 +128,15 @@ export class JobsController {
     return job;
   }
 
+  /** A job from an enquiry: Sales' entry point. The other modules start theirs from their own requests (entry.controller.ts). */
+  @InModule('sales')
   @Need('job.create')
   @Post('jobs')
   async create(@Req() req: AuthedRequest, @Body() body: unknown) {
     const actor = workflowActor(req);
     const b = parse(NewJob, body, messagesOnly) as JobInput;
     try {
-      return await withTenant(this.deps.db, req.tenantId, (tx) => createJob(tx, actor, b, { now: this.deps.now() }));
+      return await withTenant(this.deps.db, req.tenantId, (tx) => createEntryJob(tx, actor, 'sales', b, this.deps.now()));
     } catch (e) {
       workflowHttpError(e);
     }

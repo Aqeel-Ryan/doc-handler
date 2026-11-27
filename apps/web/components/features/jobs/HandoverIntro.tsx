@@ -11,9 +11,33 @@ interface Options {
   candidates: Array<{ id: string; name: string; role_label: string; email: string | null; problems: Problem[] }>; sender: Problem[]; customer: { email: string | null };
 }
 
+export interface HandoverProblem { code: string; userId: string | null; who: string | null; text: string; fix: string }
+
+/** Each reason a handover cannot go yet, in the reader's language, with how to fix it. */
+export function useProblemText(deptLabel: string) {
+  const tr = useTr();
+    return (p: HandoverProblem): { text: string; fix: string } => {
+    const name = p.who ?? '';
+    switch (p.code) {
+      case 'deactivated': return { text: tr('{name} is deactivated.', { name: name || tr('This person') }), fix: tr('Remove them from the list, or ask an Owner to reactivate their account.') };
+      case 'no_email': return { text: tr('{name} has no email address.', { name }), fix: tr('Add an email address to their account, or remove them from the list.') };
+      case 'not_in_department': return { text: tr('{name} is not in {dept}.', { name, dept: deptLabel }), fix: tr('Choose someone from {dept}, or remove them from the list.', { dept: deptLabel }) };
+      case 'cannot_see_job': return { text: tr('{name} cannot see this job.', { name }), fix: tr('Ask an Owner to give them access to it, or remove them from the list.') };
+      case 'mailbox_not_connected': return { text: tr("{name}'s mailbox is not connected.", { name }), fix: tr('Ask {name} to connect their mailbox in Settings.', { name }) };
+      case 'mailbox_expired': return { text: tr("{name}'s mailbox sign-in has expired.", { name }), fix: tr('Ask {name} to connect their mailbox again in Settings.', { name }) };
+      case 'sender_none': return { text: tr('Your mailbox is not connected, so the introduction cannot be sent.'), fix: tr('Connect your mailbox in Settings.') };
+      case 'sender_expired': return { text: tr('Your mailbox sign-in has expired, so the introduction cannot be sent.'), fix: tr('Connect your mailbox again in Settings.') };
+      case 'sender_send_off': return { text: tr('Your mailbox is not allowed to send yet.'), fix: tr('Allow MARSA to send from your mailbox in Settings.') };
+      case 'sender_paused': return { text: tr('Sending is paused for your mailbox.'), fix: tr('Sending is paused for your mailbox: turn it on in Settings.') };
+      case 'no_customer_email': return { text: tr('This job has no customer email address, so the introduction has nowhere to go.'), fix: tr('Add the customer’s email to the job, then try again.') };
+      case 'no_thread': return { text: tr('There is no email conversation with the customer on this job yet.'), fix: tr('Choose “Start a new thread” (the introduction becomes the first email), or write to the customer first.') };
+      default: return { text: p.text, fix: p.fix };
+    }
+  };
+}
+
 /** "Copy on the customer thread": the next department's people who may see this job, the people already copied (kept unless removed), and every reason the handover cannot go yet, with how to fix it. */
 export function HandoverIntro({ jobId, to, deptLabel, person, onChange }: { jobId: string; to: string; deptLabel: string; person: string; onChange: (c: IntroChoice) => void }) {
-  const tr = useTr();
   const [opts, setOpts] = useState<Options | null>(null);
   const [on, setOn] = useState(true);
   const [cc, setCc] = useState<string[]>([]);
@@ -38,24 +62,7 @@ export function HandoverIntro({ jobId, to, deptLabel, person, onChange }: { jobI
   }, [on, opts, jobId, to, person, cc, keep, fresh]);
   useEffect(() => { onChange({ introduction: on, cc_user_ids: cc, keep_previous: keep ?? [], start_new_thread: fresh, blocked: on && (problems.length > 0 || !opts) }); }, [on, cc, keep, fresh, problems, opts]);
 
-  const say = (p: Problem): { text: string; fix: string } => {
-    const name = p.who ?? '';
-    switch (p.code) {
-      case 'deactivated': return { text: tr('{name} is deactivated.', { name: name || tr('This person') }), fix: tr('Remove them from the list, or ask an Owner to reactivate their account.') };
-      case 'no_email': return { text: tr('{name} has no email address.', { name }), fix: tr('Add an email address to their account, or remove them from the list.') };
-      case 'not_in_department': return { text: tr('{name} is not in {dept}.', { name, dept: deptLabel }), fix: tr('Choose someone from {dept}, or remove them from the list.', { dept: deptLabel }) };
-      case 'cannot_see_job': return { text: tr('{name} cannot see this job.', { name }), fix: tr('Ask an Owner to give them access to it, or remove them from the list.') };
-      case 'mailbox_not_connected': return { text: tr("{name}'s mailbox is not connected.", { name }), fix: tr('Ask {name} to connect their mailbox in Settings.', { name }) };
-      case 'mailbox_expired': return { text: tr("{name}'s mailbox sign-in has expired.", { name }), fix: tr('Ask {name} to connect their mailbox again in Settings.', { name }) };
-      case 'sender_none': return { text: tr('Your mailbox is not connected, so the introduction cannot be sent.'), fix: tr('Connect your mailbox in Settings.') };
-      case 'sender_expired': return { text: tr('Your mailbox sign-in has expired, so the introduction cannot be sent.'), fix: tr('Connect your mailbox again in Settings.') };
-      case 'sender_send_off': return { text: tr('Your mailbox is not allowed to send yet.'), fix: tr('Allow MARSA to send from your mailbox in Settings.') };
-      case 'sender_paused': return { text: tr('Sending is paused for your mailbox.'), fix: tr('Sending is paused for your mailbox: turn it on in Settings.') };
-      case 'no_customer_email': return { text: tr('This job has no customer email address, so the introduction has nowhere to go.'), fix: tr('Add the customer’s email to the job, then try again.') };
-      case 'no_thread': return { text: tr('There is no email conversation with the customer on this job yet.'), fix: tr('Choose “Start a new thread” (the introduction becomes the first email), or write to the customer first.') };
-      default: return { text: p.text, fix: p.fix };
-    }
-  };
+  const say = useProblemText(deptLabel);
   const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
   return (

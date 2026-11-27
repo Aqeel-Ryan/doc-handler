@@ -5,9 +5,12 @@ import { apiFetch, errorText } from '@/lib/client';
 import type { DepartmentInfo, JobDetailData } from '@/lib/types';
 import { T, useTr } from '@/components/T';
 import { HandoverIntro, type IntroChoice } from './HandoverIntro';
+import { HandoverOutside } from './HandoverOutside';
+
+const DEPT_MODULE: Record<string, string> = { sales: 'sales', documentation: 'ops_docs', operations: 'ops_docs', customs: 'customs', transport: 'transport', accounts: 'accounts' };
 
 /** Move between steps, and "I'm done: hand this to the next department". The server checks everything again. */
-export function JobActions({ job, catalogue }: { job: JobDetailData; catalogue: DepartmentInfo[] }) {
+export function JobActions({ job, catalogue, modules }: { job: JobDetailData; catalogue: DepartmentInfo[]; modules?: string[] }) {
   const tr = useTr();
   const router = useRouter();
   const info = catalogue.find((c) => c.department === job.current_department)!;
@@ -32,6 +35,8 @@ export function JobActions({ job, catalogue }: { job: JobDetailData; catalogue: 
   // What is still open for the step being left: shown once, with a deliberate second press to move on anyway.
   const [open, setOpen] = useState<{ stage: string; label: string; gaps: string[] } | null>(null);
   const isReturn = !!to && !info.next.includes(to);
+  // A department that is not part of the plan is handed to outside MARSA: no internal queue, an email on the thread.
+  const outside = !!to && !!modules && !modules.includes(DEPT_MODULE[to] ?? to);
   const canHand = job.status === 'open' && (isReturn || job.ready_to_hand_on);
 
   async function post(path: string, body: unknown, label?: string) {
@@ -82,9 +87,10 @@ export function JobActions({ job, catalogue }: { job: JobDetailData; catalogue: 
               </select></label>
             <label className="field"><span><T>Note for them (optional)</T></span><input className="input" value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} placeholder={tr('Anything they need to know')} /></label>
           </div>
-          {job.customer_email && !isReturn && to && <HandoverIntro jobId={job.id} to={to} deptLabel={catalogue.find((c) => c.department === to)?.short ?? to} person={person} onChange={setIntro} />}
+          {outside && <HandoverOutside jobId={job.id} to={to} deptLabel={catalogue.find((c) => c.department === to)?.short ?? to} note={note} />}
+          {!outside && job.customer_email && !isReturn && to && <HandoverIntro jobId={job.id} to={to} deptLabel={catalogue.find((c) => c.department === to)?.short ?? to} person={person} onChange={setIntro} />}
           {!canHand && <p className="small muted" style={{ margin: 0 }}><T>Finish “</T>{info.stages.at(-1)!.label}<T>” first. Then you can pass this job on.</T></p>}
-          <div><button className="button primary" disabled={busy || !canHand || !to || (!!job.customer_email && !isReturn && intro?.blocked === true)} onClick={async () => { const withIntro = !!job.customer_email && !isReturn && intro; if (await post(`/jobs/${job.id}/handoff`, { to, note: note || undefined, to_user_id: person || undefined, ...(withIntro ? { introduction: intro.introduction, cc_user_ids: intro.cc_user_ids, keep_previous: intro.keep_previous, start_new_thread: intro.start_new_thread } : {}) })) router.push('/jobs'); }}><T>Hand to</T> {catalogue.find((c) => c.department === to)?.short ?? tr('next department')}</button></div>
+          {!outside && <div><button className="button primary" disabled={busy || !canHand || !to || (!!job.customer_email && !isReturn && intro?.blocked === true)} onClick={async () => { const withIntro = !!job.customer_email && !isReturn && intro; if (await post(`/jobs/${job.id}/handoff`, { to, note: note || undefined, to_user_id: person || undefined, ...(withIntro ? { introduction: intro.introduction, cc_user_ids: intro.cc_user_ids, keep_previous: intro.keep_previous, start_new_thread: intro.start_new_thread } : {}) })) router.push('/jobs'); }}><T>Hand to</T> {catalogue.find((c) => c.department === to)?.short ?? tr('next department')}</button></div>}
         </div>
       )}
       {err && <p className="form-error" role="alert" style={{ margin: 0 }}>{err}</p>}

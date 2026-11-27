@@ -3,7 +3,6 @@ import { audit } from '@marsa/kernel';
 import { checkTarget, redact, secret, send, TmsError } from '../bookings/tms.ts';
 import { createJob, WorkflowError, type Actor } from '../jobs.ts';
 import { parseCsv } from '../sales/text.ts';
-import { firstStage } from '../stages.ts';
 import { applyFieldWrites, HUB_FIELDS, type FieldWrite } from './fields.ts';
 
 /**
@@ -143,9 +142,8 @@ export async function ingestRecords(tx: Tx, c: Connection, records: Raw[], now: 
     let jobId = ref?.job_id as string | undefined;
     if (!jobId) {
       if (!Object.keys(m.fields).length) { res.skipped++; continue; }
-      const job = await createJob(tx, HUB_ACTOR, {}, { source: 'manual', now });
+      const job = await createJob(tx, HUB_ACTOR, {}, { source: 'manual', now, department: c.entry_department as never });
       jobId = job.id;
-      if (c.entry_department !== 'sales') await tx.query(`UPDATE job SET current_department = $2, stage = $3 WHERE id = $1`, [jobId, c.entry_department, firstStage(c.entry_department as never)]);
       await tx.query(`INSERT INTO hub_external_ref (tenant_id, connection_id, entity, external_id, job_id) VALUES (app_current_tenant(), $1, 'job', $2, $3)`, [c.id, m.externalId, jobId]);
       res.created++;
     } else res.updated++;

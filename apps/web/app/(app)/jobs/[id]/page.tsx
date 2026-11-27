@@ -7,6 +7,7 @@ import { fmtDay } from '@/lib/format';
 import { CustomsPanel, DeclarationPanel, FilePanel } from '@/components/features/jobs/DepartmentPanels';
 import { JobActions } from '@/components/features/jobs/JobActions';
 import { HandoverBanner } from '@/components/features/jobs/HandoverBanner';
+import { OutsideSteps } from '@/components/features/jobs/OutsideSteps';
 import { DocumentChecklist } from '@/components/features/documents/DocumentChecklist';
 import { AllocateControl, type SalesManagerOption } from '@/components/features/jobs/AllocateControl';
 import { JobForm } from '@/components/features/jobs/JobForm';
@@ -78,7 +79,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
   const inSales = job.current_department === 'sales';
   const dept = (x: string | null) => catalogue.find((c) => c.department === x)?.short ?? x ?? '';
 
-  const steps = jobSteps(job);
+  const steps = jobSteps(job, me?.modules);
   const now = currentStep(job);
   const asked = STEP_KEYS.find((k) => k === sp.step);
   const shown: StepKey = asked && steps.some((x) => x.key === asked) ? asked : now;
@@ -175,6 +176,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
       <HandoverBanner jobId={job.id} />
       {job.details?.paused && job.status === 'open' && <PausedBanner jobId={job.id} paused={job.details.paused} canWork={job.access === 'work'} />}
 
+      <OutsideSteps jobId={job.id} canWork={job.access === 'work'} />
       <nav className="jsteps" aria-label={tr('Steps of this job')} data-testid="job-steps" style={{ ['--n' as string]: steps.length, ['--i' as string]: Math.max(0, steps.findIndex((x) => x.state === 'current')), ['--from' as string]: Math.max(0, steps.findIndex((x) => x.state === 'current') - 1) }}>
         <ol>
           {steps.map((x) => (
@@ -192,7 +194,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
       <section className="jstep-body" data-testid="job-step-body" data-step={shown} data-state={stateOf}>
         {stateOf === 'future' && <p className="secondary" data-testid="step-future"><T>This step has not started yet.</T></p>}
         {stateOf !== 'future' && stepBody(shown)}
-        {shown === now && job.status === 'open' && (shown !== 'documents' || view === 'actions') && <Card className="card-pad" data-testid="step-action"><JobActions job={job} catalogue={catalogue} /></Card>}
+        {shown === now && job.status === 'open' && (shown !== 'documents' || view === 'actions') && <Card className="card-pad" data-testid="step-action"><JobActions job={job} catalogue={catalogue} modules={me?.modules} /></Card>}
       </section>
 
       <div style={{ marginBlockStart: 24 }}>

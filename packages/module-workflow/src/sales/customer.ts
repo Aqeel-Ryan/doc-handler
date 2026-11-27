@@ -4,6 +4,7 @@ import { createFromQuote } from '../bookings/booking.ts';
 import { z } from 'zod';
 import { addCharge } from '../charges.ts';
 import { onInvoiceSent } from '../accounts.ts';
+import { pushToConnections } from '../hub/writes.ts';
 import { onTruckBookingSent } from '../transport.ts';
 import { addEvent, lockJob, WorkflowError, type Actor, type JobRow } from '../jobs.ts';
 import type { JsonReader } from './ports.ts';
@@ -221,7 +222,13 @@ export async function acceptCustomerQuote(tx: Tx, actor: Actor, jobId: string, v
   await addCharge(tx, jobId, { kind: 'freight', direction: 'receivable', description: 'Freight as quoted', counterparty: job.customer_name, amount: cq.sell_amount, currency: cq.currency, dept: 'sales', sourceRef: `customer_quote:${cq.id}`, by: actor.label });
   await addCharge(tx, jobId, { kind: 'freight', direction: 'payable', description: 'Freight as quoted by the partner', counterparty: sq.name, amount: Number(sq.total_amount), currency: sq.currency.trim(), dept: 'sales', sourceRef: `partner_quote:${job.selected_quote_id}`, by: actor.label });
   // The booking is made from the accepted quotation (if the company has Bookings): a draft for a person to review; nothing is pushed.
-  if (await dbEntitlements(tx).has('ops_docs')) {
+  if (!(await dbEntitlements(tx).has('ops_docs'))) {
+    // Operations and Documentation is not licensed: the booking is not made here. What the sale commits goes to the company's TMS (each write waits for a person's approval).
+    const sent = await pushToConnections(tx, { jobId, group: 'booking', producedBy: 'sales', actor: actor.label, payload: {
+      customer_name: job.customer_name, customer_email: job.customer_email, origin_port: job.origin_port, destination_port: job.destination_port, origin_country: job.origin_country, destination_country: job.destination_country,
+      incoterm: job.incoterm, container_type: job.container_type, container_count: job.container_count, weight_kg: job.weight_kg, volume_cbm: job.volume_cbm, commodity: job.commodity } });
+    await addEvent(tx, jobId, { department: 'sales', kind: 'booking.outside', actor: actor.label, summary: sent ? 'The quotation was accepted. The booking is for your TMS: it is waiting for approval to be sent there.' : 'The quotation was accepted. Bookings are not part of your plan here: the booking is made outside MARSA.' });
+  } else {
     const b = await createFromQuote(tx, { label: actor.label, userId: actor.userId, role: actor.role }, job as unknown as Record<string, any>, { id: cq.id, sell_amount: cq.sell_amount, currency: cq.currency }, new Date());
     await addEvent(tx, jobId, { department: 'sales', kind: 'booking.created', actor: actor.label, summary: `Booking ${b.reference} was made from the accepted quotation. Review it in Bookings.` });
   }
@@ -299,9 +306,10 @@ export async function afterSent(tx: Tx, actor: Actor, message: { id: string; job
     await tx.query(`UPDATE customer_quote SET status = 'sent' WHERE message_id = $1 AND status = 'draft'`, [message.id]);
     await tx.query(`UPDATE job SET stage = 'awaiting', updated_at = now() WHERE id = $1 AND stage = 'quote'`, [message.job_id]);
   } else if (message.kind === 'invoice') {
-    await onInvoiceSent(tx, actor, message.id, message.job_id, now);
+    // Accounts' follow-up (the invoice's due date, receivables) runs only for a company that has Accounts; otherwise the job just records that it was sent.
+    if (await dbEntitlements(tx).has('accounts')) await onInvoiceSent(tx, actor, message.id, message.job_id, now);
   } else if (message.kind === 'truck_booking') {
-    await onTruckBookingSent(tx, actor, message.job_id);
+    if (await dbEntitlements(tx).has('transport')) await onTruckBookingSent(tx, actor, message.job_id);
   } else if (message.kind === 'arrival_notice') {
     await tx.query(`UPDATE job SET stage = 'arrival_notice', updated_at = now() WHERE id = $1 AND current_department = 'operations' AND stage = 'in_transit'`, [message.job_id]);
   } else if (message.kind === 'booking_confirmation') {

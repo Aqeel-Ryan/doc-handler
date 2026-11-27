@@ -1,7 +1,8 @@
 import type { Tx } from '@marsa/db';
-import { audit } from '@marsa/kernel';
+import { audit, dbEntitlements } from '@marsa/kernel';
 import { addCharge } from './charges.ts';
 import { dutyEstimate } from './customs.ts';
+import { pushToConnections } from './hub/writes.ts';
 import { addEvent, jobRow, lockJob, setStage, WorkflowError, type Actor, type JobRow } from './jobs.ts';
 import type { FileSignalsLike } from './ops.ts';
 import { parseAmount } from './sales/text.ts';
@@ -188,6 +189,8 @@ export async function recordDutyPaid(tx: Tx, actor: Actor, jobId: string, a: { a
     await addCharge(tx, jobId, { kind: 'duty', direction: 'payable', description: `Customs duty${d.declaration_no ? `, declaration ${d.declaration_no}` : ''}`, counterparty: 'Customs authority', amount: a.amount, currency: cur, dept: 'customs', sourceRef: `duty:${jobId}`, by: actor.label });
     await addCharge(tx, jobId, { kind: 'duty', direction: 'receivable', description: `Customs duty paid on your behalf${d.declaration_no ? `, declaration ${d.declaration_no}` : ''}`, counterparty: job.customer_name, amount: a.amount, currency: cur, dept: 'customs', sourceRef: `duty-rebill:${jobId}`, by: actor.label });
   }
+  // Without Accounts the paid duty is not invoiced from here: it stays on the job's charges and, when the company has a TMS connected, waits for approval to be sent there as a disbursement.
+  if (a.amount > 0 && !(await dbEntitlements(tx).has('accounts'))) await pushToConnections(tx, { jobId, group: 'charges', producedBy: 'customs', actor: actor.label, payload: { duty_paid: a.amount, duty_currency: cur, declaration_no: d.declaration_no ?? null, receipt_ref: a.receiptRef ?? null } });
   await setStage(tx, actor, jobId, 'duty_paid', a.amount > 0 ? `duty ${cur} ${a.amount} paid` : 'no duty to pay');
   await audit(tx, { actor: actor.label, action: 'customs.duty_paid', entity: 'job', entityId: jobId, data: { amount: a.amount, currency: cur, receipt: a.receiptRef ?? null } });
 }

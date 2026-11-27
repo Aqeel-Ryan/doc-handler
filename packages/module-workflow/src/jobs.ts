@@ -100,13 +100,14 @@ export async function addEvent(tx: Tx, jobId: string, e: { department?: Departme
  * A new job always starts in Sales (an enquiry). `source` 'email' jobs are made by the mail automation
  * (actor service:…); only one job can come from one mail (unique index), so re-reading the mailbox is safe.
  */
-export async function createJob(tx: Tx, actor: Actor, input: JobInput, opts: { source?: 'manual' | 'email'; sourceMailId?: string | null; now?: Date } = {}): Promise<JobRow> {
+export async function createJob(tx: Tx, actor: Actor, input: JobInput, opts: { source?: 'manual' | 'email'; sourceMailId?: string | null; now?: Date; /** The department the job starts in (its module's entry point); Sales unless said. */ department?: Department } = {}): Promise<JobRow> {
   const source = opts.source ?? 'manual';
-  if (source === 'manual' && !mayWorkIn(asActor(actor), 'sales')) throw new WorkflowError('forbidden', 'New jobs are started by Sales.');
+  const dept: Department = opts.department ?? 'sales';
+  if (source === 'manual' && !mayWorkIn(asActor(actor), dept)) throw new WorkflowError('forbidden', dept === 'sales' ? 'New jobs are started by Sales.' : 'You cannot start a job in that department.');
   const reference = await nextReference(tx, opts.now);
   const cols = ['reference', 'current_department', 'stage', 'source', 'source_mail_id', 'created_by', 'details', 'assignee_user_id', ...JOB_FIELDS, 'pieces'];
   const vals: unknown[] = [
-    reference, 'sales', firstStage('sales'), source, opts.sourceMailId ?? null, actor.label, JSON.stringify(input.details ?? {}),
+    reference, dept, firstStage(dept), source, opts.sourceMailId ?? null, actor.label, JSON.stringify(input.details ?? {}),
     source === 'manual' ? actor.userId : null, ...JOB_FIELDS.map((f) => input[f] ?? null), input.pieces?.length ? JSON.stringify(input.pieces) : null,
   ];
   const sql = `INSERT INTO job (tenant_id, ${cols.join(', ')}) VALUES (app_current_tenant(), ${vals.map((_, i) => `$${i + 1}`).join(', ')})

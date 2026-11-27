@@ -26,11 +26,17 @@ export function needsCustoms(j: Pick<StepJob, 'origin_country' | 'destination_co
   return !(a && b && a === b);
 }
 
-/** The steps shown for this job, in order, with what each one is: done (ticked, collapsed), current (open) or future (named in the bar only). */
-export function jobSteps(j: StepJob): Step[] {
+/** The module each step belongs to. A step of a module the company does not license is not shown in the bar: it is one collapsed line (see OutsideSteps). */
+export const STEP_MODULE: Record<StepKey, string> = { enquiry: 'sales', quote: 'sales', booking: 'sales', documents: 'ops_docs', tracking: 'ops_docs', customs: 'customs', delivery: 'transport', invoice: 'accounts' };
+
+/** The steps shown for this job, in order, with what each one is: done (ticked, collapsed), current (open) or future (named in the bar only). With `modules`, only steps of licensed modules. */
+export function jobSteps(j: StepJob, modules?: readonly string[]): Step[] {
   const now = currentStep(j);
-  const keys = STEP_KEYS.filter((k) => k !== 'customs' || needsCustoms(j) || now === 'customs');
-  const at = keys.indexOf(now);
+  const licensed = (k: StepKey) => !modules || modules.includes(STEP_MODULE[k]);
+  const keys = STEP_KEYS.filter((k) => (k !== 'customs' || needsCustoms(j) || now === 'customs') && licensed(k));
+  // A job that is in a department the company does not license is shown at the next step it does license.
+  const order = STEP_KEYS.indexOf(now);
+  const at = keys.indexOf(keys.includes(now) ? now : keys.find((k) => STEP_KEYS.indexOf(k) > order) ?? keys.at(-1)!);
   const finished = j.status === 'done' || (j.current_department === 'accounts' && j.stage === 'paid');
   return keys.map((key, i) => ({ key, state: finished || i < at ? 'done' : i === at ? 'current' : 'future' }));
 }

@@ -1,4 +1,4 @@
-import { Body, Controller, ForbiddenException, Get, HttpCode, Inject, Param, ParseUUIDPipe, Post, Put, Req } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Post, Put, Req, Res } from '@nestjs/common';
 import { z } from 'zod';
 import { withoutViewer, withTenant } from '@marsa/db';
 import type { Deps } from '@marsa/module-consistency';
@@ -84,6 +84,27 @@ export class HubController {
   async sources(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
     const actor = workflowActor(req);
     return this.tx(req, async (tx) => { if (!(await getJob(tx, actor, id))) return { sources: [], conflicts: [] }; return { sources: await fieldSources(tx, id), conflicts: await openConflicts(tx, id) }; });
+  }
+
+  /**
+   * The job's charges summary as CSV, for a company whose invoicing is outside MARSA (Accounts off): what was paid and what is owed on this job, from whichever module recorded it
+   * (duties from Customs, haulage from Transport, freight from Sales). The same rows Accounts would invoice from.
+   */
+  @AnyUser()
+  @Get('jobs/:id/charges.csv')
+  async chargesCsv(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Res({ passthrough: true }) res: { setHeader(k: string, v: string): void }) {
+    const actor = workflowActor(req);
+    const out = await this.tx(req, async (tx) => {
+      const j = await getJob(tx, actor, id);
+      if (!j) return null;
+      const rows = (await tx.query(`SELECT kind, direction, description, counterparty, amount::float8 AS amount, currency, source_dept AS dept, created_at FROM job_charge WHERE job_id = $1 ORDER BY created_at`, [id])).rows;
+      return { reference: j.reference, rows };
+    });
+    if (!out) throw new NotFoundException();
+    const q = (v: unknown) => { const t = String(v ?? ''); return /^[=+\-@]/.test(t) ? `"'${t.replace(/"/g, '""')}"` : `"${t.replace(/"/g, '""')}"`; };
+    res.setHeader('content-type', 'text/csv; charset=utf-8');
+    res.setHeader('content-disposition', `attachment; filename="${out.reference}-charges.csv"`);
+    return ['kind,direction,description,counterparty,amount,currency,department,recorded', ...out.rows.map((r) => [r.kind, r.direction, r.description, r.counterparty, r.amount, r.currency, r.dept, new Date(r.created_at).toISOString()].map(q).join(','))].join('\n');
   }
 
   @Need('job.work')

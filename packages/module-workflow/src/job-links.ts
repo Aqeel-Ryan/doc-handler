@@ -1,6 +1,7 @@
 import { mayWorkIn } from '@marsa/access';
 import type { Tx } from '@marsa/db';
 import { audit } from '@marsa/kernel';
+import { defaultEntryDepartment } from './hub/entry.ts';
 import { addEvent, createJob, getJob, WorkflowError, type Actor } from './jobs.ts';
 
 const asActorOf = (a: Actor) => ({ role: a.role, functions: a.functions });
@@ -60,7 +61,7 @@ export async function linkShipmentToJob(tx: Tx, actor: Actor, shipmentId: string
 /** Make a job for a plain upload (it starts in Sales, as every job does) and link the file to it. */
 export async function createJobForShipment(tx: Tx, actor: Actor, shipmentId: string): Promise<{ id: string; reference: string }> {
   const s = await looseShipment(tx, shipmentId);
-  const job = await createJob(tx, actor, { direction: (s.direction as 'import' | 'export' | 'transit' | null) ?? null, mode: (s.mode as never) ?? null, origin_country: s.origin_country, destination_country: s.destination_country });
+  const job = await createJob(tx, actor, { direction: (s.direction as 'import' | 'export' | 'transit' | null) ?? null, mode: (s.mode as never) ?? null, origin_country: s.origin_country, destination_country: s.destination_country }, { department: await defaultEntryDepartment(tx) });
   await tx.query(`UPDATE job SET shipment_id = $2, updated_at = now() WHERE id = $1`, [job.id, shipmentId]);
   await addEvent(tx, job.id, { department: 'sales', kind: 'file_linked', summary: `Created for shipment file ${s.reference}.`, actor: actor.label });
   await audit(tx, { actor: actor.label, action: 'job.created_for_file', entity: 'job', entityId: job.id, data: { shipmentId, reference: s.reference } });

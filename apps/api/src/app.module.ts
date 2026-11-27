@@ -49,6 +49,7 @@ import { TrackingController } from './modules/tracking/tracking.controller.ts';
 import { ExpectedDocumentsController } from './modules/documents/expected-documents.controller.ts';
 import { FollowupsController } from './modules/documents/followups.controller.ts';
 import { HubController } from './modules/hub/hub.controller.ts';
+import { EntryController } from './modules/jobs/entry.controller.ts';
 import { DemoController } from './modules/demo/demo.controller.ts';
 import { OnboardingController } from './modules/home/onboarding.controller.ts';
 import { BillingController } from './modules/home/billing.controller.ts';
@@ -65,7 +66,7 @@ import { WhatsappController } from './modules/whatsapp/whatsapp.controller.ts';
 export const CONTROLLERS = [
   SystemController, AuthController, HomeController, ShipmentsController, DocumentsController, FindingsController, SettingsController, AuditController,
   RequirementsController, TeamController, CompanyDepartmentsController, CompanyAccountController, OperatorController, TriageController, LateController, TariffController, PeopleController, MailDropController, MailboxController, ImapMailboxController, SendController, LifecycleController,
-  TrackingController, JobsController, SalesController, DepartmentController, TransportController, AccountsController, WhatsappController, TasksController, ModuleHomeController, InboxController, BookingsController, PortController, SanctionsController, RatesController, PurchaseController, InsightsController, AlexController, NoticesController, BillingController, OperatorBillingController, OnboardingController, DemoController, ExpectedDocumentsController, FollowupsController, HubController,
+  TrackingController, JobsController, SalesController, DepartmentController, TransportController, AccountsController, WhatsappController, TasksController, ModuleHomeController, InboxController, BookingsController, PortController, SanctionsController, RatesController, PurchaseController, InsightsController, AlexController, NoticesController, BillingController, OperatorBillingController, OnboardingController, DemoController, ExpectedDocumentsController, FollowupsController, HubController, EntryController,
 ];
 
 @Module({})
