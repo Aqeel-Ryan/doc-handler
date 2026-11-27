@@ -6,6 +6,23 @@ const base = (o: Partial<ValueInput> = {}): ValueInput => ({
   lines: [{ lineNo: 1, value: 1000, dutyPercent: 5 }, { lineNo: 2, value: 1000, dutyPercent: 10 }], ...o,
 });
 
+describe('specific duty is never counted as zero', () => {
+  it('a specific-duty line is left out of the total, says so on the line, and the total says how many lines it excludes', () => {
+    const r = computeCustoms(base({ lines: [{ lineNo: 1, value: 1000, dutyPercent: 5 }, { lineNo: 2, value: 1000, dutyPercent: null, specificDuty: true, specificText: 'QAR 2 per kg' }] }));
+    expect(r.lines[1]).toMatchObject({ duty: null, notEstimated: 'Not estimated: specific duty (QAR 2 per kg)' });
+    expect(r.excludedSpecific).toEqual([2]);
+    expect(r.duty).toBe(192.92); // line 1 only
+    expect(r.notes).toContain('Estimate excludes 1 line with specific duty.');
+    expect(r.problems).toEqual([]);
+  });
+  it('when every line has a specific duty there is no total at all, not a zero', () => {
+    const r = computeCustoms(base({ lines: [{ lineNo: 1, value: 1000, dutyPercent: null, specificDuty: true, specificText: 'x' }] }));
+    expect(r.duty).toBeNull();
+    expect(r.excludedSpecific).toEqual([1]);
+    expect(r.notes.join(' ')).toMatch(/excludes 1 line/);
+  });
+});
+
 describe('customs value', () => {
   it('FOB: freight and insurance are added, converted at the entered rate, allocated to lines by value, and the duty follows each line', () => {
     const r = computeCustoms(base());
@@ -83,7 +100,8 @@ describe('customs value', () => {
     const r = computeCustoms(base({ currency: 'QAR', rate: null, lines: [{ lineNo: 1, value: 1000, dutyPercent: null }, { lineNo: 2, value: 1000, dutyPercent: 10, specificDuty: true }] }));
     expect(r.cif).toBe(2120);
     expect(r.duty).toBeNull();
-    expect(r.problems).toEqual(expect.arrayContaining(['Line 1 has no duty rate (its code is missing or not in the tariff).', 'Line 2 has a duty per unit, which is not estimated here.']));
+    expect(r.problems).toEqual(['Line 1 has no duty rate (its code is missing or not in the tariff).']);
+    expect(r.lines[1]!.notEstimated).toBe('Not estimated: specific duty (rate per unit)');
   });
   it('no lines, an unknown Incoterm and a line with no value are problems', () => {
     expect(computeCustoms(base({ lines: [] })).problems).toEqual(['There are no goods lines.']);

@@ -170,6 +170,7 @@ export const MESSAGE_TEMPLATES: readonly string[] = [
   "Late change: {v0}; carrier {replace}{v2}{v3}.",
   "Line {line_no} has no 12-digit code to confirm.",
   "Line {line_no}: the code is not the one suggested ({suggested}). Say why.",
+  "Line {n}: a permit needs its authority and its reference.",
   "Line {n}: give the origin as its two letters, for example CN.",
   "Line {n}: the tariff code must be 12 digits.",
   "Line {n}: the {k} must be a number, zero or more.",

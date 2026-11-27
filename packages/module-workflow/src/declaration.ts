@@ -3,6 +3,7 @@ import { audit, dbEntitlements } from '@marsa/kernel';
 import { addCharge } from './charges.ts';
 import { dutyEstimate } from './customs.ts';
 import { rulesForJob } from './customs-country.ts';
+import { instructionTrader, latestInstruction } from './customs-library.ts';
 import { pushToConnections } from './hub/writes.ts';
 import { addEvent, jobRow, lockJob, setStage, WorkflowError, type Actor, type JobRow } from './jobs.ts';
 import type { FileSignalsLike } from './ops.ts';
@@ -30,7 +31,7 @@ export interface DeclarationData {
   goods_description: string | null; hs_code: string | null; hs_status: string | null; tariff_description: string | null;
   country_of_origin: string | null; incoterm: string | null; invoice_value: string | null; invoice_currency: string | null;
   duty_percent: number | null; duty_estimate: number | null; duty_currency: string | null;
-  regime?: string | null; mode?: string | null; port_of_entry?: string | null; manifest_no?: string | null; rotation_no?: string | null; arrival_date?: string | null;
+  regime?: string | null; trader_no?: string | null; trader_source?: string | null; mode?: string | null; port_of_entry?: string | null; manifest_no?: string | null; rotation_no?: string | null; arrival_date?: string | null;
 }
 
 /** 690890000000 -> 6908.90.00.0000 (the code is stored as 12 digits and written with its dots). */
@@ -129,8 +130,9 @@ export async function customsTick(tx: Tx, jobId: string, s: FileSignalsLike, tar
   if (!job || job.current_department !== 'customs' || job.status !== 'open') return did;
   const built = buildDeclaration(job, s, tariff, mismatchLines(jobFileMismatches(job, s, await loadPortIndex(tx))));
   const { data } = built;
-  const hdr = (await tx.query(`SELECT manifest_no, rotation_no, arrival_date FROM declaration_header WHERE job_id = $1`, [jobId])).rows[0];
-  Object.assign(data, { regime: ((job as unknown as { customs_regime?: string | null }).customs_regime) ?? null, mode: job.mode ?? null, port_of_entry: job.direction === 'export' ? job.origin_port : job.destination_port, manifest_no: hdr?.manifest_no ?? null, rotation_no: hdr?.rotation_no ?? null, arrival_date: hdr?.arrival_date ? new Date(hdr.arrival_date).toISOString().slice(0, 10) : (s.eta ?? null) });
+  const hdr = (await tx.query(`SELECT manifest_no, rotation_no, arrival_date, trader_no FROM declaration_header WHERE job_id = $1`, [jobId])).rows[0];
+  const trader = instructionTrader(await latestInstruction(tx, job.customer_name));
+  Object.assign(data, { regime: ((job as unknown as { customs_regime?: string | null }).customs_regime) ?? null, mode: job.mode ?? null, port_of_entry: job.direction === 'export' ? job.origin_port : job.destination_port, trader_no: hdr?.trader_no ?? trader?.number ?? null, trader_source: hdr?.trader_no ? 'entered on the declaration' : trader ? `the customer's standing instructions, version ${trader.version}` : null, manifest_no: hdr?.manifest_no ?? null, rotation_no: hdr?.rotation_no ?? null, arrival_date: hdr?.arrival_date ? new Date(hdr.arrival_date).toISOString().slice(0, 10) : (s.eta ?? null) });
   const missing = [...built.missing];
   const warnings = [...built.warnings];
   // When the goods are entered line by line, each line needs its 12-digit code and its value before filing.

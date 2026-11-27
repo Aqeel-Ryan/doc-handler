@@ -59,7 +59,7 @@ export async function noteSuggested(tx: Tx, jobId: string, lineNo: number, code:
 }
 
 // ── standing instructions ──
-export type Rule = { kind: 'product_code'; match: string; code: string } | { kind: 'insurance_percent'; value: number } | { kind: 'aeo'; value: boolean };
+export type Rule = { kind: 'product_code'; match: string; code: string } | { kind: 'insurance_percent'; value: number } | { kind: 'aeo'; value: boolean; number?: string };
 export interface Instruction { version: number; text: string; rules: Rule[]; created_by: string; created_at: string }
 export async function latestInstruction(tx: Tx, customer: string | null): Promise<Instruction | null> {
   const r = (await tx.query(`SELECT version, text, rules, created_by, created_at FROM customer_instruction WHERE customer_key = $1 ORDER BY version DESC LIMIT 1`, [customerKey(customer)])).rows[0];
@@ -89,4 +89,10 @@ export const instructionCode = (ins: Instruction | null, description: string | n
 export const instructionInsurance = (ins: Instruction | null): { percent: number; version: number } | null => {
   const r = ins?.rules.find((x): x is Extract<Rule, { kind: 'insurance_percent' }> => x.kind === 'insurance_percent');
   return r ? { percent: r.value, version: ins!.version } : null;
+};
+
+/** The importer's AEO / preferred-trader number from the customer's standing instructions, with the version it came from. */
+export const instructionTrader = (ins: Instruction | null): { number: string; version: number } | null => {
+  const r = ins?.rules.find((x): x is Extract<Rule, { kind: 'aeo' }> => x.kind === 'aeo' && x.value && !!x.number?.trim());
+  return r ? { number: r.number!.trim(), version: ins!.version } : null;
 };

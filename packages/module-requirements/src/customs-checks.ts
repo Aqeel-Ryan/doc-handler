@@ -10,7 +10,7 @@ import { audit } from '@marsa/kernel';
 export type CustomsGrade = 'critical' | 'high' | 'medium';
 export interface CustomsCheckResult {
   ruleId: string; subject?: string; status: 'pass' | 'fail' | 'na'; severity: CustomsGrade; title: string; detail?: string;
-  seen?: Record<string, unknown>; documents?: Array<{ documentId: string; label: string }>; fieldPath?: string;
+  seen?: Record<string, unknown>; documents?: Array<{ documentId: string; label: string; docType?: string }>; fieldPath?: string;
 }
 const SEVERITY: Record<CustomsGrade, 'blocking' | 'warning' | 'info'> = { critical: 'blocking', high: 'warning', medium: 'info' };
 const GRADE: Record<string, CustomsGrade> = { blocking: 'critical', warning: 'high', info: 'medium' };
@@ -29,11 +29,13 @@ export async function syncChecks(tx: Tx, jobId: string, results: CustomsCheckRes
       const open = (await tx.query(`SELECT id, state FROM finding WHERE shipment_id = $1 AND rule_id = $2 AND subject_key = $3 ORDER BY opened_at DESC LIMIT 1`, [shipment, r.ruleId, subject])).rows[0];
       if (r.status === 'fail') {
         const fp = sha({ r: r.ruleId, s: subject, seen: r.seen ?? {} });
-        const evidence = JSON.stringify({ grade: r.severity, seen: r.seen ?? {}, documents: r.documents ?? [], source: 'customs' });
+        // the Problems list shows the evidence as the documents the check looked at, in the same shape the document checks use; the grade and the values seen are in customs_check
+        const shown = Object.entries(r.seen ?? {}).filter(([, v]) => v != null && typeof v !== 'object').map(([k, v]) => `${k}: ${String(v)}`).join(' · ');
+        const evidence = JSON.stringify((r.documents ?? []).map((d) => ({ role: 'subject', fieldId: '', documentId: d.documentId, docType: d.docType ?? 'other', path: r.fieldPath ?? '', raw: shown || null, confidence: 1, page: null, bbox: null })));
         if (!open) {
           findingId = (await tx.query(
             `INSERT INTO finding (tenant_id, shipment_id, rule_id, rule_version, fingerprint, severity, mode, field_path, subject_key, title, detail, owner_party_role, owner_contact_role, evidence)
-             VALUES (app_current_tenant(), $1, $2, 'customs-1', $3, $4, 'live', $5, $6, $7, $8, 'forwarder', 'customs', $9) ON CONFLICT (shipment_id, fingerprint) DO UPDATE SET detail = EXCLUDED.detail RETURNING id`,
+             VALUES (app_current_tenant(), $1, $2, 'customs-1', $3, $4, 'live', $5, $6, $7, $8, 'forwarder', 'docs', $9) ON CONFLICT (shipment_id, fingerprint) DO UPDATE SET detail = EXCLUDED.detail RETURNING id`,
             [shipment, r.ruleId, fp, SEVERITY[r.severity], r.fieldPath ?? r.ruleId, subject, r.title, r.detail ?? '', evidence])).rows[0].id;
         } else {
           findingId = open.id;

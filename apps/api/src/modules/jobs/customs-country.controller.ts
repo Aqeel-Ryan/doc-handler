@@ -4,7 +4,7 @@ import { can } from '@marsa/access';
 import { withoutViewer, withTenant } from '@marsa/db';
 import { COUNTRY_NAMES, TEMPLATE_COUNTRIES } from '@marsa/kernel';
 import type { Deps } from '@marsa/module-consistency';
-import { clearanceCountry, confirmLineCodes, customerKey, disableCountry, enabledCountries, enableCountry, getDeclaration, getHeader, getLines, getValuation, instructionCode, instructionHistory, instructionInsurance, latestInstruction, latestProfile, libraryHit, linesFromInvoice, listLibrary, noteSuggested, overrideClearanceCountry, profileHistory, replaceLines, rulesForJob, saveInstruction, saveProfile, setHeader, setValuation, type Rule } from '@marsa/module-workflow';
+import { clearanceCountry, confirmLineCodes, customerKey, customsEvalContext, instructionTrader, raiseCustomsTasks, disableCountry, enabledCountries, enableCountry, getDeclaration, getHeader, getLines, getValuation, instructionCode, instructionHistory, instructionInsurance, latestInstruction, latestProfile, libraryHit, linesFromInvoice, listLibrary, noteSuggested, overrideClearanceCountry, profileHistory, replaceLines, rulesForJob, saveInstruction, saveProfile, setHeader, setValuation, type Rule } from '@marsa/module-workflow';
 import { checkCode, editionFor, estimateFor, listChecks, listEditions, lookupTariffFor, runCustomsChecks, suggestCodes, type EvalContext } from '@marsa/module-requirements';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { InModule } from '../../common/module.guard.ts';
@@ -18,6 +18,7 @@ const Profile = z.object({ fields: z.record(z.string().max(60), Field), note: z.
 const Line = z.object({
   description_en: z.string().max(500).nullable(), description_ar: z.string().max(500).nullable(), hs_code: z.string().max(20).nullable(), origin_country: z.string().max(2).nullable(),
   quantity: z.number().min(0).max(1e12).nullable(), unit: z.string().max(20).nullable(), value: z.number().min(0).max(1e12).nullable(), net_weight_kg: z.number().min(0).max(1e9).nullable(),
+  permits: z.array(z.object({ authority: z.string().max(120), reference: z.string().max(120) }).strict()).max(20).default([]),
 }).strict();
 const Lines = z.object({ lines: z.array(Line).max(500) }).strict();
 const Money = z.number().min(0).max(1e12).nullable();
@@ -26,12 +27,12 @@ const Valuation = z.object({
   other_note: z.string().max(300).nullable(), exchange_rate: z.number().gt(0).max(1e9).nullable(), rate_source: z.string().max(200).nullable(), rate_date: z.string().max(10).nullable(),
   origin_charges: Money, inland_place: z.boolean(), place_beyond_port: z.boolean(), post_arrival_transport: Money, included_duty_vat: Money, shown_separately: z.boolean(), separately_evidence: z.string().max(300).nullable(),
 }).strict();
-const Header = z.object({ manifest_no: z.string().max(60).nullable(), rotation_no: z.string().max(60).nullable(), arrival_date: z.string().max(10).nullable() }).strict();
+const Header = z.object({ manifest_no: z.string().max(60).nullable(), rotation_no: z.string().max(60).nullable(), arrival_date: z.string().max(10).nullable(), trader_no: z.string().max(60).nullable().optional() }).strict();
 const Confirm = z.object({ items: z.array(z.object({ line_no: z.number().int().min(1), reason: z.string().max(300).nullable().optional() }).strict()).min(1).max(500) }).strict();
 const Instr = z.object({ text: z.string().max(5000), rules: z.array(z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('product_code'), match: z.string().trim().min(2).max(200), code: z.string().max(12) }).strict(),
   z.object({ kind: z.literal('insurance_percent'), value: z.number().min(0).max(100) }).strict(),
-  z.object({ kind: z.literal('aeo'), value: z.boolean() }).strict(),
+  z.object({ kind: z.literal('aeo'), value: z.boolean(), number: z.string().max(60).optional() }).strict(),
 ])).max(100) }).strict();
 const Override = z.object({ country: z.string().trim().length(2).nullable(), reason: z.string().trim().min(3).max(300) }).strict();
 
@@ -128,6 +129,13 @@ export class CustomsCountryController {
     return { rules, job, ctx: { country: rules.country, fields: rules.status === 'ok' ? rules.profile.fields : null, now: new Date(), instructionInsurancePercent: ins?.percent ?? null } };
   }
 
+  /** The header with the importer's trader number: what was entered, else the customer's standing instruction (and which version said so). */
+  private async headerView(tx: Parameters<Parameters<typeof withTenant>[2]>[0], id: string, ins: Awaited<ReturnType<typeof latestInstruction>>) {
+    const h = await getHeader(tx, id);
+    const t = instructionTrader(ins);
+    return h.trader_no ? h : { ...h, trader_no: t?.number ?? null, trader_source: t ? `the customer's standing instructions, version ${t.version}` : null };
+  }
+
   @Need('job.view')
   @Get('jobs/:id/declaration/lines')
   async lines(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
@@ -146,7 +154,7 @@ export class CustomsCountryController {
         return { line_no: l.line_no, library: lib, instruction: si, suggestions: sug?.suggestions ?? [], needs_specialist: sug?.needs_specialist ?? false, specialist_reason: sug?.reason ?? null, suggestion_note: sug?.note ?? null, code_check: chk && chk.status !== 'ok' ? chk : null };
       }));
       return {
-        lines, header: await getHeader(tx, id), instruction: ins ? { version: ins.version, text: ins.text } : null, help,
+        lines, shipment_id: (await tx.query(`SELECT shipment_id FROM job WHERE id = $1`, [id])).rows[0]?.shipment_id ?? null, header: await this.headerView(tx, id, ins), instruction: ins ? { version: ins.version, text: ins.text } : null, help,
         valuation: v ? { ...v, incoterm: e.incoterm, currency: e.currency } : { incoterm: e.incoterm, currency: e.currency, freight: null, insurance: null, other_costs: null, other_note: null, exchange_rate: null, rate_source: null, rate_date: null, origin_charges: null, inland_place: false, place_beyond_port: false, post_arrival_transport: null, included_duty_vat: null, shown_separately: false, separately_evidence: null },
         estimate: e.estimate, checks: await listChecks(tx, id),
         tariff: e.tariffs.map((t, i) => ({ line_no: lines[i]!.line_no, status: t?.status ?? null, edition: t?.edition?.name ?? null, legacy: t?.edition?.legacy ?? false, rate_note: t?.rate_note ?? null, description: t?.line?.description_en ?? null, prohibited: t?.line?.is_prohibited ?? false, unit: t?.line?.unit ?? null, permit_authority: t?.line?.permit_authority ?? null, notes: t?.line?.notes ?? null })),
@@ -168,8 +176,8 @@ export class CustomsCountryController {
   }
 
   private async recheck(tx: Parameters<Parameters<typeof withTenant>[2]>[0], id: string) {
-    const { ctx } = await this.context(tx, id);
-    await runCustomsChecks(tx, id, ctx, (await getDeclaration(tx, id))?.data);
+    const out = await runCustomsChecks(tx, id, await customsEvalContext(tx, id), (await getDeclaration(tx, id))?.data);
+    await raiseCustomsTasks(tx, id, out.tasks);
   }
 
   /** Preparing the lines is customs work (job rights). Confirming a code is the declarant's, below. */

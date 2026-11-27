@@ -147,7 +147,7 @@ describe('profile versions', () => {
 describe('goods lines in the worksheet', () => {
   it('a line without its 12-digit code or value keeps the worksheet from being ready', async () => {
     const id = await jobAt('QAHMD', 'QA');
-    const line = { description_en: 'Tiles', description_ar: null, origin_country: 'CN', quantity: 1, unit: 'PCS', net_weight_kg: null };
+    const line = { description_en: 'Tiles', description_ar: null, origin_country: 'CN', quantity: 1, unit: 'PCS', net_weight_kg: null, permits: [] };
     await tx((t) => replaceLines(t, people.customs!, id, [{ ...line, hs_code: '690721000000', value: 100 }, { ...line, hs_code: null, value: null }]));
     await tx((t) => customsTick(t, id, sig(), null, NOW));
     const d = (await tx((t) => getDeclaration(t, id)))!;

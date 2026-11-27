@@ -1,5 +1,5 @@
 // Loads one country's official tariff as a new edition (platform data, read by every company).
-//   pnpm tariff:import -- --country QA --name "Qatar customs tariff 2027" --source "General Authority of Customs, tariff book 2027" --from 2027-01-01 --file ./qa-2027.csv [--dry]
+//   pnpm tariff:import -- --country QA --name "Qatar customs tariff 2027" --source "General Authority of Customs, tariff book 2027" --url https://example.org/tariff-2027.csv --from 2027-01-01 --file ./qa-2027.csv [--dry]
 // The file is a CSV with a "code" column of 12-digit codes and, as available, description_en, description_ar, duty_percent, duty_specific_amount, duty_specific_currency,
 // duty_specific_unit, duty_printed, prohibited, restricted. A row that is not 12 digits stops the import (nothing partial is stored). --dry only reads and reports.
 import fs from 'node:fs';
@@ -20,7 +20,7 @@ const db = createPool();
 const c = await db.connect();
 try {
   await c.query('BEGIN');
-  const r = await importTariff(c as never, 'operator:tariff-import', { country: arg('country')!, name: arg('name')!, source: arg('source')!, effectiveFrom: arg('from')!, text, audit: false });
+  const r = await importTariff(c as never, 'operator:tariff-import', { country: arg('country')!, name: arg('name')!, source: arg('source')!, effectiveFrom: arg('from')!, text, sourceUrl: arg('url') ?? null, audit: false });
   await c.query('COMMIT');
   console.log(`Imported ${r.lines} lines as edition ${r.editionId}.`);
 } catch (e) {

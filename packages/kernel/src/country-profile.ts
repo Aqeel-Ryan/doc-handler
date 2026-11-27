@@ -77,6 +77,7 @@ export const PROFILE_CATALOGUE: ProfileFieldDef[] = [
   { key: 'required_documents_import', label: 'Required documents: import', kind: 'text_list', hint: 'Your company template, separated by commas. Empty by default.' },
   { key: 'required_documents_export', label: 'Required documents: export', kind: 'text_list', hint: 'Your company template, separated by commas. Empty by default.' },
   { key: 'required_documents_transit', label: 'Required documents: transit', kind: 'text_list', hint: 'Your company template, separated by commas. Empty by default.' },
+  { key: 'controlled_code_prefixes', label: 'Dual-use and controlled goods: code prefixes', kind: 'text_list', hint: 'Tariff code prefixes (4 to 12 digits) of dual-use or controlled goods, separated by commas. Empty by default: nothing is flagged.' },
   { key: 'permit_authorities', label: 'Permit authorities', kind: 'text_list', hint: 'The authorities whose permits goods may need, separated by commas.' },
   { key: 'inspection_lanes', label: 'Inspection lanes', kind: 'text_list', hint: 'Where the system uses lanes, for example green, yellow, red.' },
   { key: 'weekend_days', label: 'Working week: weekend days', kind: 'text_list', hint: 'For example Fri, Sat.' },

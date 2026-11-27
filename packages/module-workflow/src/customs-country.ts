@@ -1,6 +1,8 @@
 import type { Tx } from '@marsa/db';
 import { audit, countryOfPort, loadPortResolver, noRulesMessage, PROFILE_TEMPLATES, type ProfileFields } from '@marsa/kernel';
 import { addEvent, WorkflowError } from './jobs.ts';
+import { escalationPeople, raiseTask } from './followups/checklist.ts';
+import { instructionInsurance, latestInstruction } from './customs-library.ts';
 
 /**
  * Country profiles for Customs: one engine, each country's rules a profile (data). Which profile applies is derived, never guessed: from the job's customs port (its UN/LOCODE
@@ -89,4 +91,22 @@ export async function overrideClearanceCountry(tx: Tx, actor: { label: string; r
   const after = await clearanceCountry(tx, jobId);
   await audit(tx, { actor: actor.label, action: 'customs.country_override', entity: 'job', entityId: jobId, data: { from: before.country, to: after.country, reason: why } });
   await addEvent(tx, jobId, { department: 'customs', kind: 'note', actor: actor.label, summary: country ? `Customs country set to ${after.country} by hand: ${why}` : `Customs country back to the port’s country: ${why}` });
+}
+
+/** What the customs checks need to know about a job: its country, that country's profile when it is enabled, and the customer's standing instruction for insurance. */
+export async function customsEvalContext(tx: Tx, jobId: string, now = new Date()): Promise<{ country: string | null; fields: ProfileFields | null; now: Date; instructionInsurancePercent: number | null }> {
+  const rules = await rulesForJob(tx, jobId);
+  const customer = (await tx.query(`SELECT customer_name FROM job WHERE id = $1`, [jobId])).rows[0]?.customer_name as string | null;
+  const ins = instructionInsurance(await latestInstruction(tx, customer));
+  return { country: rules.country, fields: rules.status === 'ok' ? rules.profile.fields : null, now, instructionInsurancePercent: ins?.percent ?? null };
+}
+
+/** Tasks the checks ask for (the pre-filing deadline) go to the job's owner and every active Owner and Manager, once while still open. */
+export async function raiseCustomsTasks(tx: Tx, jobId: string, tasks: Array<{ title: string; detail: string; link: string }>): Promise<number> {
+  if (!tasks.length) return 0;
+  const job = (await tx.query(`SELECT assignee_user_id, handed_to_user_id FROM job WHERE id = $1`, [jobId])).rows[0];
+  const people = await escalationPeople(tx, job);
+  let n = 0;
+  for (const t of tasks) n += await raiseTask(tx, people, t.title, t.detail, t.link, 'service:customs');
+  return n;
 }

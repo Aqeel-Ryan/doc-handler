@@ -12,7 +12,7 @@ export const LEGACY_EDITION_ID = '00000000-0000-4000-8000-000000000b01';
 export const LEGACY_EDITION_NAME = 'GCC – source unknown, imported before versioning';
 export const LEGACY_RATE_NOTE = 'source unknown – re-import from official tariff';
 
-export interface EditionInfo { id: string; name: string; source: string; country: string | null; legacy: boolean; effective_from: string | null; effective_to: string | null }
+export interface EditionInfo { id: string; name: string; source: string; source_url: string | null; country: string | null; legacy: boolean; effective_from: string | null; effective_to: string | null }
 export interface TariffForCountry {
   status: 'found' | 'not_found' | 'unavailable'; code12: string; edition: EditionInfo | null; rate_note: string | null; message?: string;
   line?: { description_en: string | null; description_ar: string | null; duty_percent: number | null; duty_specific: { amount: number; currency: string | null; unit: string | null } | null; duty_printed: string | null; is_prohibited: boolean; is_restricted: boolean; unit: string | null; permit_authority: string | null; notes: string | null };
@@ -21,7 +21,7 @@ export class TariffImportError extends Error { constructor(public code: 'invalid
 
 // a pg `date` arrives as a Date at local midnight: read its local parts, not its UTC ones
 const day = (d: unknown) => { if (!d) return null; if (typeof d === 'string') return d.slice(0, 10); const x = d as Date; return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
-const toEdition = (r: Record<string, unknown>): EditionInfo => ({ id: r.id as string, name: r.name as string, source: r.source as string, country: r.country ? String(r.country).trim() : null, legacy: r.kind === 'bundled', effective_from: day(r.effective_from), effective_to: day(r.effective_to) });
+const toEdition = (r: Record<string, unknown>): EditionInfo => ({ id: r.id as string, name: r.name as string, source: r.source as string, source_url: (r.source_url as string | null) ?? null, country: r.country ? String(r.country).trim() : null, legacy: r.kind === 'bundled', effective_from: day(r.effective_from), effective_to: day(r.effective_to) });
 
 function csv(text: string): string[][] {
   const t = text.replace(/^\uFEFF/, '');
@@ -71,11 +71,12 @@ export function parseTariffCsv(text: string): ParsedTariff {
 }
 
 /** Imports one country's official tariff as a new edition. Refused while any row has a problem (nothing partial is stored). A newer edition closes the one before it on the day before. */
-export async function importTariff(tx: Tx, actor: string, a: { country: string; name: string; source: string; effectiveFrom: string; text: string; /** false for the operator script, which runs for no company: the edition itself records who imported it and when */ audit?: boolean }): Promise<{ editionId: string; lines: number }> {
+export async function importTariff(tx: Tx, actor: string, a: { country: string; name: string; source: string; effectiveFrom: string; text: string; /** where the file was published (a web address), kept beside the source text */ sourceUrl?: string | null; /** false for the operator script, which runs for no company: the edition itself records who imported it and when */ audit?: boolean }): Promise<{ editionId: string; lines: number }> {
   const country = a.country.trim().toUpperCase();
   if (!/^[A-Z]{2}$/.test(country)) throw new TariffImportError('invalid', 'Give the country as its two letters.');
   if (a.name.trim().length < 2) throw new TariffImportError('invalid', 'Give this edition a name.');
   if (!a.source.trim()) throw new TariffImportError('invalid', 'Give the source of this tariff (the authority and its document).');
+  if (a.sourceUrl && !/^https?:\/\/\S+$/i.test(a.sourceUrl.trim())) throw new TariffImportError('invalid', 'The source address must be a web address starting with http:// or https://.');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(a.effectiveFrom)) throw new TariffImportError('invalid', 'Give the date this edition takes effect.');
   const p = parseTariffCsv(a.text);
   if (p.problems.length) throw new TariffImportError('invalid', `${p.problems.length} row(s) cannot be imported.`, p.problems.slice(0, 100));
@@ -83,7 +84,7 @@ export async function importTariff(tx: Tx, actor: string, a: { country: string; 
   if ((await tx.query(`SELECT 1 FROM tariff_edition WHERE file_sha256 = $1`, [p.sha256])).rows[0]) throw new TariffImportError('conflict', 'This exact file was imported before.');
   const latest = (await tx.query(`SELECT id, effective_from FROM tariff_edition WHERE kind = 'imported' AND country = $1 ORDER BY effective_from DESC LIMIT 1`, [country])).rows[0];
   if (latest && day(latest.effective_from)! >= a.effectiveFrom) throw new TariffImportError('conflict', `An edition for ${country} that takes effect on ${day(latest.effective_from)} already exists. A new edition must take effect later.`);
-  const id = (await tx.query(`INSERT INTO tariff_edition (country, name, source, kind, effective_from, line_count, file_sha256, imported_by) VALUES ($1, $2, $3, 'imported', $4, $5, $6, $7) RETURNING id`, [country, a.name.trim(), a.source.trim(), a.effectiveFrom, p.lines.length, p.sha256, actor])).rows[0].id as string;
+  const id = (await tx.query(`INSERT INTO tariff_edition (country, name, source, kind, effective_from, line_count, file_sha256, imported_by, source_url) VALUES ($1, $2, $3, 'imported', $4, $5, $6, $7, $8) RETURNING id`, [country, a.name.trim(), a.source.trim(), a.effectiveFrom, p.lines.length, p.sha256, actor, a.sourceUrl?.trim() || null])).rows[0].id as string;
   if (latest) await tx.query(`UPDATE tariff_edition SET effective_to = ($2::date - 1) WHERE id = $1 AND effective_to IS NULL`, [latest.id, a.effectiveFrom]);
   const CH = 1000;
   for (let i = 0; i < p.lines.length; i += CH) {
@@ -98,7 +99,7 @@ export async function importTariff(tx: Tx, actor: string, a: { country: string; 
 }
 
 export async function listEditions(tx: Tx): Promise<Array<EditionInfo & { line_count: number; imported_at: string }>> {
-  return (await tx.query(`SELECT id, country, name, source, kind, effective_from, effective_to, line_count, imported_at FROM tariff_edition ORDER BY country NULLS FIRST, effective_from DESC NULLS LAST`)).rows.map((r) => ({ ...toEdition(r), line_count: r.line_count, imported_at: new Date(r.imported_at).toISOString() }));
+  return (await tx.query(`SELECT id, country, name, source, source_url, kind, effective_from, effective_to, line_count, imported_at FROM tariff_edition ORDER BY country NULLS FIRST, effective_from DESC NULLS LAST`)).rows.map((r) => ({ ...toEdition(r), line_count: r.line_count, imported_at: new Date(r.imported_at).toISOString() }));
 }
 
 /** The edition in force for a country on a day: the imported one whose period holds the day. Null when the country has none (the bundled, source-unknown edition may then answer). */

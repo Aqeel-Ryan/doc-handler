@@ -50,10 +50,16 @@ describe('editions and versions', () => {
   it('the old tariff is one edition of unknown source, with no dates, and answers only where a country has no edition of its own', async () => {
     const legacy = (await tx((t) => listEditions(t))).find((e) => e.legacy)!;
     expect(legacy).toMatchObject({ name: LEGACY_EDITION_NAME, effective_from: null, effective_to: null, country: null });
-    const r = await tx((t) => lookupTariffFor(t, 'SA', '020110000001', new Date('2026-06-01')));
+    const r = await tx((t) => lookupTariffFor(t, 'LB', '020110000001', new Date('2026-06-01')));
     expect(r.status).toBe('found');
     expect(r.edition!.name).toBe(LEGACY_EDITION_NAME);
     expect(r.rate_note).toBe(LEGACY_RATE_NOTE);
+  });
+
+  it('the source address is kept as its own field and must be a web address', async () => {
+    await expect(tx((t) => importTariff(t, 'test', { country: 'OM', name: 'Bad url', source: 'x', effectiveFrom: '2026-01-01', text: A, sourceUrl: 'not a url' }))).rejects.toMatchObject({ code: 'invalid' });
+    await tx((t) => importTariff(t, 'test', { country: 'OM', name: `OM ${run}`, source: 'Authority, tariff book', sourceUrl: 'https://example.org/om-tariff.csv', effectiveFrom: '2026-01-01', text: csv(['999999999999,Oman thing,3']) }));
+    expect((await tx((t) => listEditions(t))).find((e) => e.name === `OM ${run}`)!.source_url).toBe('https://example.org/om-tariff.csv');
   });
 
   it('an imported edition answers for its country from its date; a newer one closes it; older ones are kept', async () => {

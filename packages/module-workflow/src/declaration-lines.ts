@@ -10,6 +10,7 @@ import { parseAmount } from './sales/text.ts';
 export interface LineIn {
   description_en: string | null; description_ar: string | null; hs_code: string | null; origin_country: string | null;
   quantity: number | null; unit: string | null; value: number | null; net_weight_kg: number | null;
+  /** permits recorded for the line: the authority and the permit's reference */ permits: Array<{ authority: string; reference: string }>;
 }
 export interface LineRow extends LineIn { id: string; line_no: number; source: 'person' | 'invoice'; code_confirmed_by: string | null; code_confirmed_at: string | null; code_override_reason: string | null }
 export interface ValuationRow { incoterm: string | null; currency: string | null; freight: number | null; insurance: number | null; other_costs: number | null; other_note: string | null; exchange_rate: number | null; rate_source: string | null; rate_date: string | null;
@@ -20,7 +21,7 @@ const num = (v: unknown) => (v == null || v === '' ? null : Number(v));
 const day = (d: unknown) => { if (!d) return null; const x = d as Date; return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
 
 export async function getLines(tx: Tx, jobId: string): Promise<LineRow[]> {
-  return (await tx.query(`SELECT id, line_no, description_en, description_ar, hs_code, origin_country, quantity, unit, value, net_weight_kg, source, code_confirmed_by, code_confirmed_at, code_override_reason FROM declaration_line WHERE job_id = $1 ORDER BY line_no`, [jobId])).rows
+  return (await tx.query(`SELECT id, line_no, description_en, description_ar, hs_code, origin_country, quantity, unit, value, net_weight_kg, permits, source, code_confirmed_by, code_confirmed_at, code_override_reason FROM declaration_line WHERE job_id = $1 ORDER BY line_no`, [jobId])).rows
     .map((r) => ({ ...r, code_confirmed_at: r.code_confirmed_at ? new Date(r.code_confirmed_at).toISOString() : null, origin_country: r.origin_country?.trim() ?? null, quantity: num(r.quantity), value: num(r.value), net_weight_kg: num(r.net_weight_kg) }));
 }
 
@@ -43,7 +44,9 @@ const clean = (l: LineIn, n: number): LineIn => {
   if (origin && !/^[A-Z]{2}$/.test(origin)) throw new WorkflowError('invalid', `Line ${n}: give the origin as its two letters, for example CN.`);
   for (const [k, v] of [['quantity', l.quantity], ['value', l.value], ['weight', l.net_weight_kg]] as const) if (v != null && (!Number.isFinite(v) || v < 0)) throw new WorkflowError('invalid', `Line ${n}: the ${k} must be a number, zero or more.`);
   const t = (x: string | null) => (x?.trim() ? x.trim().slice(0, 500) : null);
-  return { description_en: t(l.description_en), description_ar: t(l.description_ar), hs_code: hs, origin_country: origin, quantity: l.quantity, unit: t(l.unit)?.slice(0, 20) ?? null, value: l.value, net_weight_kg: l.net_weight_kg };
+  const permits = (l.permits ?? []).map((p) => ({ authority: p.authority.trim().slice(0, 120), reference: p.reference.trim().slice(0, 120) })).filter((p) => p.authority && p.reference);
+  if ((l.permits ?? []).length !== permits.length) throw new WorkflowError('invalid', `Line ${n}: a permit needs its authority and its reference.`);
+  return { description_en: t(l.description_en), description_ar: t(l.description_ar), hs_code: hs, origin_country: origin, quantity: l.quantity, unit: t(l.unit)?.slice(0, 20) ?? null, value: l.value, net_weight_kg: l.net_weight_kg, permits };
 };
 
 /** The person saves the whole set of lines. Replaces what was there (a line's number is its place in the list). */
@@ -58,8 +61,8 @@ export async function replaceLines(tx: Tx, actor: Actor, jobId: string, lines: L
     const old = before.get(i + 1);
     const keep = old && old.hs_code && old.hs_code === l.hs_code && old.code_confirmed_by ? old : null;
     await tx.query(
-      `INSERT INTO declaration_line (tenant_id, job_id, line_no, description_en, description_ar, hs_code, origin_country, quantity, unit, value, net_weight_kg, source, updated_by, code_confirmed_by, code_confirmed_at, code_override_reason) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
-      [jobId, i + 1, l.description_en, l.description_ar, l.hs_code, l.origin_country, l.quantity, l.unit, l.value, l.net_weight_kg, source, actor.label, keep?.code_confirmed_by ?? null, keep?.code_confirmed_at ?? null, keep?.code_override_reason ?? null]);
+      `INSERT INTO declaration_line (tenant_id, job_id, line_no, description_en, description_ar, hs_code, origin_country, quantity, unit, value, net_weight_kg, source, updated_by, code_confirmed_by, code_confirmed_at, code_override_reason, permits) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
+      [jobId, i + 1, l.description_en, l.description_ar, l.hs_code, l.origin_country, l.quantity, l.unit, l.value, l.net_weight_kg, source, actor.label, keep?.code_confirmed_by ?? null, keep?.code_confirmed_at ?? null, keep?.code_override_reason ?? null, JSON.stringify(l.permits)]);
   }
   await audit(tx, { actor: actor.label, action: 'customs.lines_saved', entity: 'job', entityId: jobId, data: { lines: rows.length, source } });
   await addEvent(tx, jobId, { department: 'customs', kind: 'note', actor: actor.label, summary: `Goods lines saved (${rows.length})` });
@@ -102,21 +105,21 @@ export async function linesFromInvoice(tx: Tx, jobId: string): Promise<LineIn[]>
     const v = m ? parseAmount(m[0]) : null; return v == null || !Number.isFinite(v) ? null : v; };
   return [...by.entries()].sort((a, b) => a[0] - b[0]).map(([, f]) => ({
     description_en: f.description ?? null, description_ar: null, hs_code: f.hs_code ? f.hs_code.replace(/[\s.]/g, '') : null, origin_country: null,
-    quantity: n(f.quantity), unit: f.unit?.trim().toUpperCase() ?? null, value: n(f.amount), net_weight_kg: n(f.net_weight_kg),
+    quantity: n(f.quantity), unit: f.unit?.trim().toUpperCase() ?? null, value: n(f.amount), net_weight_kg: n(f.net_weight_kg), permits: [],
   })).map((l) => ({ ...l, hs_code: l.hs_code && /^\d{12}$/.test(l.hs_code) ? l.hs_code : null }));
 }
 
-export interface Header { manifest_no: string | null; rotation_no: string | null; arrival_date: string | null }
+export interface Header { manifest_no: string | null; rotation_no: string | null; arrival_date: string | null; /** the importer's AEO / preferred-trader number, and where it came from */ trader_no?: string | null; trader_source?: string | null }
 export async function getHeader(tx: Tx, jobId: string): Promise<Header> {
-  const r = (await tx.query(`SELECT manifest_no, rotation_no, arrival_date FROM declaration_header WHERE job_id = $1`, [jobId])).rows[0];
-  return { manifest_no: r?.manifest_no ?? null, rotation_no: r?.rotation_no ?? null, arrival_date: day(r?.arrival_date) };
+  const r = (await tx.query(`SELECT manifest_no, rotation_no, arrival_date, trader_no, trader_source FROM declaration_header WHERE job_id = $1`, [jobId])).rows[0];
+  return { manifest_no: r?.manifest_no ?? null, rotation_no: r?.rotation_no ?? null, arrival_date: day(r?.arrival_date), trader_no: r?.trader_no ?? null, trader_source: r?.trader_source ?? null };
 }
 export async function setHeader(tx: Tx, actor: Actor, jobId: string, h: Header): Promise<Header> {
   await working(tx, actor, jobId);
   if (h.arrival_date && !/^\d{4}-\d{2}-\d{2}$/.test(h.arrival_date)) throw new WorkflowError('invalid', 'Give the arrival date as year-month-day.');
-  await tx.query(`INSERT INTO declaration_header (tenant_id, job_id, manifest_no, rotation_no, arrival_date, updated_by) VALUES (app_current_tenant(), $1, $2, $3, $4, $5)
-    ON CONFLICT (tenant_id, job_id) DO UPDATE SET manifest_no = EXCLUDED.manifest_no, rotation_no = EXCLUDED.rotation_no, arrival_date = EXCLUDED.arrival_date, updated_by = EXCLUDED.updated_by, updated_at = now()`,
-    [jobId, h.manifest_no?.trim() || null, h.rotation_no?.trim() || null, h.arrival_date || null, actor.label]);
+  await tx.query(`INSERT INTO declaration_header (tenant_id, job_id, manifest_no, rotation_no, arrival_date, updated_by, trader_no, trader_source) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7)
+    ON CONFLICT (tenant_id, job_id) DO UPDATE SET manifest_no = EXCLUDED.manifest_no, rotation_no = EXCLUDED.rotation_no, arrival_date = EXCLUDED.arrival_date, updated_by = EXCLUDED.updated_by, updated_at = now(), trader_no = EXCLUDED.trader_no, trader_source = EXCLUDED.trader_source`,
+    [jobId, h.manifest_no?.trim() || null, h.rotation_no?.trim() || null, h.arrival_date || null, actor.label, h.trader_no?.trim() || null, h.trader_no?.trim() ? 'entered by a person' : null]);
   await audit(tx, { actor: actor.label, action: 'customs.header_saved', entity: 'job', entityId: jobId, data: {} });
   return getHeader(tx, jobId);
 }

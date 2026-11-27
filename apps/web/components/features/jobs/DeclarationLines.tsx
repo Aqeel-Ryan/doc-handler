@@ -5,7 +5,7 @@ import { Card } from '@/components/ui';
 import { T, useTr } from '@/components/T';
 import { apiFetch, errorText } from '@/lib/client';
 
-interface Line { description_en: string | null; description_ar: string | null; hs_code: string | null; origin_country: string | null; quantity: number | null; unit: string | null; value: number | null; net_weight_kg: number | null }
+interface Line { permits?: Array<{ authority: string; reference: string }>; description_en: string | null; description_ar: string | null; hs_code: string | null; origin_country: string | null; quantity: number | null; unit: string | null; value: number | null; net_weight_kg: number | null }
 interface Valuation { incoterm: string | null; currency: string | null; freight: number | null; insurance: number | null; other_costs: number | null; other_note: string | null; exchange_rate: number | null; rate_source: string | null; rate_date: string | null;
   origin_charges: number | null; inland_place: boolean; place_beyond_port: boolean; post_arrival_transport: number | null; included_duty_vat: number | null; shown_separately: boolean; separately_evidence: string | null }
 interface Help { line_no: number; library: { code12: string; confirmed_by: string; confirmed_at: string } | null; instruction: { code12: string; version: number } | null;
@@ -13,12 +13,12 @@ interface Help { line_no: number; library: { code12: string; confirmed_by: strin
   code_check: { status: string; message: string | null; candidates: Array<{ code12: string; description: string }> } | null }
 interface Check { rule_id: string; subject_key: string; status: 'pass' | 'fail' | 'na'; severity: 'critical' | 'high' | 'medium'; title: string; detail: string; seen: Record<string, unknown>; documents: Array<{ documentId: string; label: string }> }
 export interface LinesData {
-  lines: Array<Line & { line_no: number; code_confirmed_by: string | null }>; valuation: Valuation; header: { manifest_no: string | null; rotation_no: string | null; arrival_date: string | null }; help: Help[]; checks: Check[]; instruction: { version: number; text: string } | null;
-  estimate: { goodsValue: number | null; originAdded: number; deducted: number; findings: Array<{ title: string; detail: string }>; freightAdded: number; insuranceAdded: number; otherAdded: number; cifInvoiceCurrency: number | null; customsCurrency: string | null; cif: number | null; lines: Array<{ lineNo: number; value: number; cif: number | null; dutyPercent: number | null; duty: number | null }>; duty: number | null; vat: number | null; problems: string[]; notes: string[] };
+  shipment_id: string | null; lines: Array<Line & { line_no: number; code_confirmed_by: string | null }>; valuation: Valuation; header: { manifest_no: string | null; rotation_no: string | null; arrival_date: string | null; trader_no?: string | null; trader_source?: string | null }; help: Help[]; checks: Check[]; instruction: { version: number; text: string } | null;
+  estimate: { goodsValue: number | null; originAdded: number; deducted: number; findings: Array<{ title: string; detail: string }>; freightAdded: number; insuranceAdded: number; otherAdded: number; cifInvoiceCurrency: number | null; customsCurrency: string | null; cif: number | null; lines: Array<{ lineNo: number; value: number; cif: number | null; dutyPercent: number | null; duty: number | null; notEstimated: string | null }>; excludedSpecific: number[]; duty: number | null; vat: number | null; problems: string[]; notes: string[] };
   tariff: Array<{ line_no: number; status: string | null; edition: string | null; legacy: boolean; rate_note: string | null }>;
   rules: { status: 'ok' } | { status: 'no_rules'; message: string };
 }
-const blank = (): Line => ({ description_en: '', description_ar: '', hs_code: '', origin_country: '', quantity: null, unit: '', value: null, net_weight_kg: null });
+const blank = (): Line => ({ description_en: '', description_ar: '', hs_code: '', origin_country: '', quantity: null, unit: '', value: null, net_weight_kg: null, permits: [] });
 const n = (s: string) => (s.trim() === '' ? null : Number(s));
 const money = (x: number | null, c: string | null) => (x == null ? '—' : `${x.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${c ? ` ${c}` : ''}`);
 
@@ -64,7 +64,7 @@ export function DeclarationLines({ jobId, data, canEdit, canConfirm }: { jobId: 
       <h2 className="card-title"><T>Goods lines and customs value</T></h2>
       {data.rules.status === 'no_rules' && <p className="notice" role="note">{data.rules.message}</p>}
       <div style={{ overflowX: 'auto' }}>
-        <table data-testid="lines-table"><thead><tr><th>#</th><th><T>Description</T></th><th><T>Arabic description</T></th><th><T>Tariff code (12 digits)</T></th><th><T>Origin</T></th><th><T>Quantity</T></th><th><T>Unit</T></th><th><T>Value</T></th><th><T>Net kg</T></th></tr></thead>
+        <table data-testid="lines-table"><thead><tr><th>#</th><th><T>Description</T></th><th><T>Arabic description</T></th><th><T>Tariff code (12 digits)</T></th><th><T>Origin</T></th><th><T>Quantity</T></th><th><T>Unit</T></th><th><T>Value</T></th><th><T>Net kg</T></th><th><T>Permits</T></th></tr></thead>
           <tbody>{lines.map((l, i) => (
             <tr key={i} data-testid="line-row">
               <td>{i + 1}</td>
@@ -76,6 +76,7 @@ export function DeclarationLines({ jobId, data, canEdit, canConfirm }: { jobId: 
               <td><input className="input" value={l.unit ?? ''} disabled={!canEdit} onChange={(x) => set(i, { unit: x.target.value })} aria-label={tr('Unit')} dir="ltr" style={{ width: 64 }} /></td>
               <td><input className="input" value={l.value ?? ''} disabled={!canEdit} onChange={(x) => set(i, { value: n(x.target.value) })} aria-label={tr('Value')} dir="ltr" style={{ width: 110 }} data-testid={`line-value-${i}`} /></td>
               <td><input className="input" value={l.net_weight_kg ?? ''} disabled={!canEdit} onChange={(x) => set(i, { net_weight_kg: n(x.target.value) })} aria-label={tr('Net kg')} dir="ltr" style={{ width: 90 }} /></td>
+              <td><input className="input" value={(l.permits ?? []).map((p) => `${p.authority}: ${p.reference}`).join(', ')} disabled={!canEdit} onChange={(x) => set(i, { permits: x.target.value.split(',').map((t) => t.trim()).filter(Boolean).map((t) => { const k = t.indexOf(':'); return { authority: k < 0 ? t : t.slice(0, k).trim(), reference: k < 0 ? '' : t.slice(k + 1).trim() }; }) })} aria-label={tr('Permits')} placeholder={tr('Authority: reference')} dir="auto" data-testid={`line-permits-${i}`} /></td>
             </tr>))}</tbody></table>
       </div>
       {data.help.map((hp) => {
@@ -130,13 +131,14 @@ export function DeclarationLines({ jobId, data, canEdit, canConfirm }: { jobId: 
       <div className="grid-2">
         <label className="field"><span><T>Manifest number</T></span><input className="input" value={h.manifest_no ?? ''} disabled={!canEdit} onChange={(x) => setH({ ...h, manifest_no: x.target.value || null })} dir="ltr" /></label>
         <label className="field"><span><T>Rotation number</T></span><input className="input" value={h.rotation_no ?? ''} disabled={!canEdit} onChange={(x) => setH({ ...h, rotation_no: x.target.value || null })} dir="ltr" /></label>
+        <label className="field"><span><T>Importer's preferred-trader (AEO) number</T></span><input className="input" value={h.trader_no ?? ''} disabled={!canEdit} onChange={(x) => setH({ ...h, trader_no: x.target.value || null })} dir="ltr" data-testid="hdr-trader" />{h.trader_source && <span className="small muted" data-testid="hdr-trader-source" dir="auto">{h.trader_source}</span>}</label>
         <label className="field"><span><T>Arrival date</T></span><input className="input" value={h.arrival_date ?? ''} disabled={!canEdit} onChange={(x) => setH({ ...h, arrival_date: x.target.value || null })} dir="ltr" placeholder="2026-12-01" /></label>
       </div>
       {canEdit && <div className="actions"><button className="button" disabled={busy} onClick={() => put(`/jobs/${jobId}/declaration/header`, h, tr('Shipment details saved.'))}><T>Save</T></button></div>}
       {canEdit && <div className="actions"><button className="button" disabled={busy} onClick={() => put(`/jobs/${jobId}/declaration/valuation`, v, tr('Customs value inputs saved.'))} data-testid="save-valuation"><T>Save</T></button></div>}
       {msg && <p className="small" role="status">{msg}</p>}
       {data.checks.length > 0 && (
-        <ul className="small" data-testid="checks" style={{ paddingInlineStart: 20 }}>{data.checks.map((c) => <li key={c.rule_id + c.subject_key} data-status={c.status} data-grade={c.severity}><b>{c.status === 'pass' ? tr('Pass') : c.status === 'fail' ? tr('Fail') : tr('Not applicable')}</b> · {c.severity === 'critical' ? tr('critical') : c.severity === 'high' ? tr('high') : tr('medium')} · <span dir="auto">{c.title}</span>{c.status === 'fail' && c.detail && <div className="muted" dir="auto">{c.detail}</div>}</li>)}</ul>
+        <ul className="small" data-testid="checks" style={{ paddingInlineStart: 20 }}>{data.checks.map((c) => <li key={c.rule_id + c.subject_key} data-status={c.status} data-grade={c.severity}><b>{c.status === 'pass' ? tr('Pass') : c.status === 'fail' ? tr('Fail') : tr('Not applicable')}</b> · {c.severity === 'critical' ? tr('critical') : c.severity === 'high' ? tr('high') : tr('medium')} · <span dir="auto">{c.title}</span>{c.status === 'fail' && c.detail && <div className="muted" dir="auto">{c.detail}</div>}{Object.keys(c.seen).length > 0 && <div className="muted" dir="auto" data-testid="check-seen">{tr('Seen')}: {Object.entries(c.seen).filter(([, x]) => x != null && typeof x !== 'object').map(([k, x]) => `${k}: ${String(x)}`).join(' · ')}</div>}{c.documents.length > 0 && <div>{c.documents.map((d) => <a key={d.documentId} href={`/shipments/${data.shipment_id}?document=${d.documentId}`} style={{ marginInlineEnd: 8 }}>{d.label}</a>)}</div>}</li>)}</ul>
       )}
       {err && <p className="form-error" role="alert">{err}</p>}
       <div data-testid="estimate" style={{ marginBlockStart: 12 }}>
@@ -149,7 +151,8 @@ export function DeclarationLines({ jobId, data, canEdit, canConfirm }: { jobId: 
           <tr><td><T>Duty</T></td><td dir="ltr" data-testid="duty">{money(e.duty, cur)}</td></tr>
           <tr><td><T>Import VAT</T></td><td dir="ltr" data-testid="vat">{money(e.vat, cur)}</td></tr>
         </tbody></table>
-        {e.lines.length > 0 && <ul className="small" style={{ margin: '4px 0', paddingInlineStart: 20 }}>{e.lines.map((l) => <li key={l.lineNo}>{tr('Line {n}', { n: String(l.lineNo) })}: {l.dutyPercent == null ? tr('no duty rate') : `${l.dutyPercent}%`} · {money(l.duty, cur)}</li>)}</ul>}
+        {e.lines.length > 0 && <ul className="small" style={{ margin: '4px 0', paddingInlineStart: 20 }}>{e.lines.map((l) => <li key={l.lineNo} data-testid="duty-line">{tr('Line {n}', { n: String(l.lineNo) })}: {l.notEstimated ? <b dir="auto" data-testid="specific-duty">{l.notEstimated}</b> : <>{l.dutyPercent == null ? tr('no duty rate') : `${l.dutyPercent}%`} · {money(l.duty, cur)}</>}</li>)}</ul>}
+        {e.excludedSpecific.length > 0 && <p className="small" role="note" data-testid="excludes-specific">{tr('Estimate excludes {n} line(s) with specific duty', { n: String(e.excludedSpecific.length) })}</p>}
         {data.tariff.some((t) => t.legacy && t.rate_note) && <p className="small muted" data-testid="legacy-rates"><T>The duty rates come from a tariff of unknown source: source unknown – re-import from official tariff</T></p>}
         {e.problems.length > 0 && <div className="notice" role="note" data-testid="value-problems"><b><T>Not estimated yet because:</T></b><ul style={{ margin: '6px 0 0', paddingInlineStart: 20 }}>{e.problems.map((p) => <li key={p} dir="auto">{p}</li>)}</ul></div>}
         {e.notes.length > 0 && <ul className="small muted" style={{ paddingInlineStart: 20 }}>{e.notes.map((p) => <li key={p} dir="auto">{p}</li>)}</ul>}
