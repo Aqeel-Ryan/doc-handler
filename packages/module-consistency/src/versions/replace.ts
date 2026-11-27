@@ -22,7 +22,7 @@ const NUMBER_PATHS: Partial<Record<DocType, string[]>> = {
   customs_declaration: ['refs.document_no'], forwarder_invoice: ['refs.document_no'], proof_of_delivery: ['refs.document_no'], quotation: ['refs.document_no'],
   vgm_declaration: ['refs.booking_no'],
   cmr: ['refs.document_no'], air_waybill: ['refs.document_no'], sea_waybill: ['refs.bl_no'], dg_declaration: ['refs.document_no'],
-  phytosanitary_certificate: ['refs.document_no'], health_certificate: ['refs.document_no'], supplier_invoice: ['refs.document_no'],
+  phytosanitary_certificate: ['refs.document_no'], saber_shipment_certificate: ['refs.document_no'], saber_product_certificate: ['refs.document_no'], health_certificate: ['refs.document_no'], supplier_invoice: ['refs.document_no'],
 };
 const squash = (s: string | null | undefined) => (s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 

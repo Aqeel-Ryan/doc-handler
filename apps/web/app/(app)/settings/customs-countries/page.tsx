@@ -7,11 +7,11 @@ import { T } from '@/components/T';
 export default async function CustomsCountriesPage() {
   const me = await getMe();
   if (me?.user?.role !== 'owner') notFound();
-  const [countries, editions] = await Promise.all([api<CountryRow[]>('/customs/countries'), api<EditionRow[]>('/customs/tariff-editions')]);
+  const [countries, editions, settings] = await Promise.all([api<CountryRow[]>('/customs/countries'), api<EditionRow[]>('/customs/tariff-editions'), api<{ four_eyes: boolean }>('/customs/settings')]);
   return (
     <>
       <div className="page-head"><h1><T>Customs countries</T></h1></div>
-      <CountriesAdmin countries={countries} editions={editions} />
+      <CountriesAdmin countries={countries} editions={editions} fourEyes={settings.four_eyes} />
     </>
   );
 }

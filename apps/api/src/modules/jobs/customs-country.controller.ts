@@ -2,9 +2,9 @@ import { Body, Controller, ForbiddenException, Get, HttpCode, Inject, NotFoundEx
 import { z } from 'zod';
 import { can } from '@marsa/access';
 import { withoutViewer, withTenant } from '@marsa/db';
-import { COUNTRY_NAMES, TEMPLATE_COUNTRIES } from '@marsa/kernel';
+import { COUNTRY_NAMES, REGIONS, TEMPLATE_COUNTRIES } from '@marsa/kernel';
 import type { Deps } from '@marsa/module-consistency';
-import { clearanceCountry, confirmLineCodes, customerKey, customsEvalContext, instructionTrader, raiseCustomsTasks, disableCountry, enabledCountries, enableCountry, getDeclaration, getHeader, getLines, getValuation, instructionCode, instructionHistory, instructionInsurance, latestInstruction, latestProfile, libraryHit, linesFromInvoice, listLibrary, noteSuggested, overrideClearanceCountry, profileHistory, replaceLines, rulesForJob, saveInstruction, saveProfile, setHeader, setValuation, type Rule } from '@marsa/module-workflow';
+import { addBrokerAuth, approveDeclaration, clearanceRegion, fourEyesOn, listBrokerAuth, overrideClearanceRegion, revokeBrokerAuth, setFourEyes, setNationalStatus, statusHistory, statusesInText, clearanceCountry, confirmLineCodes, customerKey, customsEvalContext, instructionTrader, raiseCustomsTasks, disableCountry, enabledCountries, enableCountry, getDeclaration, getHeader, getLines, getValuation, instructionCode, instructionHistory, instructionInsurance, latestInstruction, latestProfile, libraryHit, linesFromInvoice, listLibrary, noteSuggested, overrideClearanceCountry, profileHistory, replaceLines, rulesForJob, saveInstruction, saveProfile, setHeader, setValuation, type Rule } from '@marsa/module-workflow';
 import { checkCode, editionFor, estimateFor, listChecks, listEditions, lookupTariffFor, runCustomsChecks, suggestCodes, type EvalContext } from '@marsa/module-requirements';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { InModule } from '../../common/module.guard.ts';
@@ -34,6 +34,11 @@ const Instr = z.object({ text: z.string().max(5000), rules: z.array(z.discrimina
   z.object({ kind: z.literal('insurance_percent'), value: z.number().min(0).max(100) }).strict(),
   z.object({ kind: z.literal('aeo'), value: z.boolean(), number: z.string().max(60).optional() }).strict(),
 ])).max(100) }).strict();
+const Region = z.object({ region: z.string().max(40).nullable(), reason: z.string().trim().min(3).max(300) }).strict();
+const Setting = z.object({ four_eyes: z.boolean() }).strict();
+const Status = z.object({ status: z.string().trim().min(1).max(80), evidence: z.string().max(4000).nullable().optional(), source: z.enum(['person', 'notification', 'screenshot']).optional() }).strict();
+const ReadText = z.object({ text: z.string().max(20_000) }).strict();
+const Broker = z.object({ country: z.string().length(2), port: z.string().max(10).nullable().optional(), reference: z.string().trim().min(1).max(120), valid_from: z.string().max(10).nullable().optional(), expires_on: z.string().max(10) }).strict();
 const Override = z.object({ country: z.string().trim().length(2).nullable(), reason: z.string().trim().min(3).max(300) }).strict();
 
 /**
@@ -56,7 +61,7 @@ export class CustomsCountryController {
       return Promise.all(list.map(async (c) => {
         const p = await latestProfile(tx, c);
         const ed = await editionFor(tx, c, new Date());
-        return { country: c, name: COUNTRY_NAMES[c] ?? c, enabled: on.includes(c), has_template: (TEMPLATE_COUNTRIES as readonly string[]).includes(c), profile: p ? { id: p.id, version: p.version, fields: p.fields, note: p.note, created_by: p.created_by, created_at: p.created_at } : null, tariff_edition: ed };
+        return { country: c, name: COUNTRY_NAMES[c] ?? c, enabled: on.includes(c), has_template: (TEMPLATE_COUNTRIES as readonly string[]).includes(c), regions: await Promise.all(Object.entries(REGIONS[c] ?? {}).map(async ([key, name]) => { const rp = await latestProfile(tx, c, key); return { key, name, profile: rp ? { version: rp.version, fields: rp.fields } : null }; })), profile: p ? { id: p.id, version: p.version, fields: p.fields, note: p.note, created_by: p.created_by, created_at: p.created_at } : null, tariff_edition: ed };
       }));
     });
   }
@@ -71,18 +76,18 @@ export class CustomsCountryController {
 
   @Need('job.view')
   @Get('customs/countries/:cc/profile')
-  history(@Req() req: AuthedRequest, @Param('cc') cc: string) {
+  history(@Req() req: AuthedRequest, @Param('cc') cc: string, @Query('region') region = '') {
     this.owner(req);
-    return this.tx(req, (tx) => profileHistory(tx, cc)).catch((e) => workflowHttpError(e));
+    return this.tx(req, (tx) => profileHistory(tx, cc, region)).catch((e) => workflowHttpError(e));
   }
 
   @Need('job.view')
   @Post('customs/countries/:cc/profile')
   @HttpCode(200)
-  async saveProfile(@Req() req: AuthedRequest, @Param('cc') cc: string, @Body() body: unknown) {
+  async saveProfile(@Req() req: AuthedRequest, @Param('cc') cc: string, @Body() body: unknown, @Query('region') region = '') {
     const actor = this.owner(req);
     const b = parse(Profile, body, messagesOnly);
-    try { return await this.tx(req, (tx) => saveProfile(tx, actor, cc, b.fields, b.note ?? null)); } catch (e) { return workflowHttpError(e); }
+    try { return await this.tx(req, (tx) => saveProfile(tx, actor, cc, b.fields, b.note ?? null, region)); } catch (e) { return workflowHttpError(e); }
   }
 
   @Need('job.view')
@@ -98,7 +103,9 @@ export class CustomsCountryController {
       const cc = await clearanceCountry(tx, id);
       const r = await rulesForJob(tx, id);
       const d = (await tx.query(`SELECT d.country, v.version FROM customs_declaration d LEFT JOIN country_profile_version v ON v.id = d.profile_version_id WHERE d.job_id = $1`, [id])).rows[0];
-      return { declaration: d ? { country: d.country ? String(d.country).trim() : null, profile_version: d.version ?? null } : null, country: cc.country, name: cc.country ? (COUNTRY_NAMES[cc.country] ?? cc.country) : null, source: cc.source, port: cc.port, reason: cc.reason, rules: r.status === 'ok' ? { status: 'ok', version: r.profile.version, fields: r.profile.fields } : { status: 'no_rules', message: r.message } };
+      const rg = REGIONS[cc.country ?? ''] ? await clearanceRegion(tx, id, cc.port) : null;
+      const brokerRequired = r.status === 'ok' && (r.profile.fields.broker_authorisation_required?.value === true || r.profile.fields.broker_authorisation_required?.value === 'true');
+      return { broker_required: brokerRequired, region: rg?.region ? { key: rg.region, name: REGIONS[cc.country!]![rg.region] ?? rg.region, source: rg.source, reason: rg.reason ?? null } : null, regions: cc.country ? REGIONS[cc.country] ?? null : null, declaration: d ? { country: d.country ? String(d.country).trim() : null, profile_version: d.version ?? null } : null, country: cc.country, name: cc.country ? (COUNTRY_NAMES[cc.country] ?? cc.country) : null, source: cc.source, port: cc.port, reason: cc.reason, rules: r.status === 'ok' ? { status: 'ok', version: r.profile.version, fields: r.profile.fields } : { status: 'no_rules', message: r.message } };
     });
   }
 
@@ -151,7 +158,10 @@ export class CustomsCountryController {
         const si = instructionCode(ins, l.description_en);
         const sug = l.description_en && ctx.country ? await suggestCodes(tx, ctx.country, l.description_en) : null;
         const chk = l.hs_code ? await checkCode(tx, ctx.country, l.hs_code) : null;
-        return { line_no: l.line_no, library: lib, instruction: si, suggestions: sug?.suggestions ?? [], needs_specialist: sug?.needs_specialist ?? false, specialist_reason: sug?.reason ?? null, suggestion_note: sug?.note ?? null, code_check: chk && chk.status !== 'ok' ? chk : null };
+        const ti = lines.indexOf(l);
+        const fromTariff = e.tariffs[ti]?.line?.description_ar ?? null;
+        const arabic_draft = lib?.description_ar ? { text: lib.description_ar, from: 'library' as const } : fromTariff ? { text: fromTariff, from: 'tariff' as const } : null;
+        return { line_no: l.line_no, arabic_draft, library: lib, instruction: si, suggestions: sug?.suggestions ?? [], needs_specialist: sug?.needs_specialist ?? false, specialist_reason: sug?.reason ?? null, suggestion_note: sug?.note ?? null, code_check: chk && chk.status !== 'ok' ? chk : null };
       }));
       return {
         lines, shipment_id: (await tx.query(`SELECT shipment_id FROM job WHERE id = $1`, [id])).rows[0]?.shipment_id ?? null, header: await this.headerView(tx, id, ins), instruction: ins ? { version: ins.version, text: ins.text } : null, help,
@@ -245,5 +255,90 @@ export class CustomsCountryController {
     const b = parse(Instr, body, messagesOnly);
     const actor = workflowActor(req);
     try { return await this.tx(req, async (tx) => { const { job } = await this.context(tx, id); return saveInstruction(tx, actor, job.customer_name ?? '', b.text, b.rules as Rule[]); }); } catch (e) { return workflowHttpError(e); }
+  }
+
+  // ── settings, four-eyes, the national status, authorisations, the region ──
+  @Need('job.view')
+  @Get('customs/settings')
+  async settings(@Req() req: AuthedRequest) { this.owner(req); return this.tx(req, async (tx) => ({ four_eyes: await fourEyesOn(tx) })); }
+
+  @Need('job.view')
+  @Put('customs/settings')
+  async setSettings(@Req() req: AuthedRequest, @Body() body: unknown) { const actor = this.owner(req); const b = parse(Setting, body, messagesOnly); await this.tx(req, (tx) => setFourEyes(tx, actor, b.four_eyes)); return { four_eyes: b.four_eyes }; }
+
+  /** A declarant who did not prepare the worksheet approves it for filing (with four-eyes on); both names are recorded. */
+  @Need('job.work')
+  @Post('jobs/:id/declaration/approve')
+  @HttpCode(200)
+  async approve(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    await requireCan(this.deps, req, 'declaration.file');
+    const actor = workflowActor(req);
+    try { await this.tx(req, (tx) => approveDeclaration(tx, actor, id)); return { ok: true }; } catch (e) { return workflowHttpError(e); }
+  }
+
+  @Need('job.view')
+  @Get('jobs/:id/declaration/national-status')
+  async nationalStatus(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    return this.tx(req, async (tx) => {
+      const { rules } = await this.context(tx, id);
+      const f = rules.status === 'ok' ? rules.profile.fields : {};
+      const known = Array.isArray(f.declaration_statuses?.value) ? (f.declaration_statuses!.value as string[]) : [];
+      const guide = (Array.isArray(f.declaration_status_guide?.value) ? (f.declaration_status_guide!.value as string[]) : []).map((x) => { const [status, meaning, action, escalate] = x.split('|').map((y) => y.trim()); return { status, meaning, action, escalate }; });
+      const d = (await tx.query(`SELECT national_status, national_status_at, prepared_by, approved_by, approved_at, submitted_by FROM customs_declaration WHERE job_id = $1`, [id])).rows[0];
+      return { system: typeof f.system_name?.value === 'string' ? f.system_name.value : null, statuses: known, guide, current: d?.national_status ?? null, history: await statusHistory(tx, id),
+        four_eyes: await fourEyesOn(tx), prepared_by: d?.prepared_by ?? [], approved_by: d?.approved_by ?? null, approved_at: d?.approved_at ?? null, submitted_by: d?.submitted_by ?? null };
+    });
+  }
+
+  /** The declarant records what the customs system shows now (there is no API to read it). */
+  @Need('job.work')
+  @Post('jobs/:id/declaration/national-status')
+  @HttpCode(200)
+  async setStatus(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    await requireCan(this.deps, req, 'declaration.file');
+    const b = parse(Status, body, messagesOnly);
+    const actor = workflowActor(req);
+    try { await this.tx(req, async (tx) => { const { rules } = await this.context(tx, id); const f = rules.status === 'ok' ? rules.profile.fields : {}; await setNationalStatus(tx, actor, id, b.status, Array.isArray(f.declaration_statuses?.value) ? (f.declaration_statuses!.value as string[]) : [], b.source ?? 'person', b.evidence ?? null); await this.recheck(tx, id); }); return { ok: true }; } catch (e) { return workflowHttpError(e); }
+  }
+
+  /** A forwarded notification (or pasted text) is read for the statuses of the system; the declarant confirms one by recording it. Nothing is recorded here. */
+  @Need('job.work')
+  @Post('jobs/:id/declaration/national-status/read')
+  @HttpCode(200)
+  async readStatus(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    const b = parse(ReadText, body, messagesOnly);
+    return this.tx(req, async (tx) => { const { rules } = await this.context(tx, id); const f = rules.status === 'ok' ? rules.profile.fields : {}; const known = Array.isArray(f.declaration_statuses?.value) ? (f.declaration_statuses!.value as string[]) : []; const found = statusesInText(b.text, known); return { found, newest: found[found.length - 1] ?? null, evidence: b.text.slice(0, 4000) }; });
+  }
+
+  @Need('job.view')
+  @Get('jobs/:id/customer-customs/broker')
+  async brokerList(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.tx(req, async (tx) => listBrokerAuth(tx, (await this.context(tx, id)).job.customer_name)); }
+
+  @Need('job.work')
+  @Post('jobs/:id/customer-customs/broker')
+  @HttpCode(200)
+  async brokerAdd(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    if (!this.mayInstruct(req)) throw new ForbiddenException('Owners, Managers and declarants record authorisations.');
+    const b = parse(Broker, body, messagesOnly);
+    const actor = workflowActor(req);
+    try { await this.tx(req, async (tx) => { await addBrokerAuth(tx, actor.label, (await this.context(tx, id)).job.customer_name, { country: b.country, port: b.port, reference: b.reference, validFrom: b.valid_from, expiresOn: b.expires_on }); await this.recheck(tx, id); }); return { ok: true }; } catch (e) { return workflowHttpError(e); }
+  }
+
+  @Need('job.work')
+  @Post('jobs/:id/customer-customs/broker/:authId/end')
+  @HttpCode(200)
+  async brokerEnd(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Param('authId', ParseUUIDPipe) authId: string) {
+    if (!this.mayInstruct(req)) throw new ForbiddenException('Owners, Managers and declarants record authorisations.');
+    const actor = workflowActor(req);
+    try { await this.tx(req, async (tx) => { await revokeBrokerAuth(tx, actor.label, authId); await this.recheck(tx, id); }); return { ok: true }; } catch (e) { return workflowHttpError(e); }
+  }
+
+  @Need('job.work')
+  @Post('jobs/:id/customs-region')
+  @HttpCode(200)
+  async regionOverride(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    const b = parse(Region, body, messagesOnly);
+    const actor = workflowActor(req);
+    try { await this.tx(req, (tx) => overrideClearanceRegion(tx, actor, id, b.region, b.reason)); return { ok: true }; } catch (e) { return workflowHttpError(e); }
   }
 }

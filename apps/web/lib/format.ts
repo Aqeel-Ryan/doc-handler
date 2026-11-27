@@ -5,7 +5,7 @@ export const DOC_LABEL: Record<string, string> = {
   vgm_declaration: 'VGM declaration', arrival_notice: 'Arrival notice', delivery_order: 'Delivery order',
   customs_declaration: 'Customs declaration', forwarder_invoice: 'Forwarder invoice', proof_of_delivery: 'Proof of delivery',
   cmr: 'CMR consignment note', air_waybill: 'Air waybill', sea_waybill: 'Sea waybill', dg_declaration: 'Dangerous goods declaration',
-  phytosanitary_certificate: 'Phytosanitary certificate', health_certificate: 'Health certificate', supplier_invoice: 'Supplier invoice',
+  phytosanitary_certificate: 'Phytosanitary certificate', saber_shipment_certificate: 'SABER shipment certificate', saber_product_certificate: 'SABER product certificate (PCoC)', health_certificate: 'Health certificate', supplier_invoice: 'Supplier invoice',
 };
 /**
  * Display wording for the reasons the reading pipeline stores (docs/reference/WORDING.md). The stored text stays as it is

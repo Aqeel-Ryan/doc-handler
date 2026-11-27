@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { Tx } from '@marsa/db';
-import { audit } from '@marsa/kernel';
+import { audit, evidenceItem, parseEvidence } from '@marsa/kernel';
 
 /**
  * The customs checks of a job. Each has a result (pass / fail / not applicable) with the value seen and links to the documents it looked at. A failing check also becomes a
@@ -11,6 +11,7 @@ export type CustomsGrade = 'critical' | 'high' | 'medium';
 export interface CustomsCheckResult {
   ruleId: string; subject?: string; status: 'pass' | 'fail' | 'na'; severity: CustomsGrade; title: string; detail?: string;
   seen?: Record<string, unknown>; documents?: Array<{ documentId: string; label: string; docType?: string }>; fieldPath?: string;
+  /** the result is shown, but no problem is raised: another module already reports the same mismatch */ noFinding?: boolean;
 }
 const SEVERITY: Record<CustomsGrade, 'blocking' | 'warning' | 'info'> = { critical: 'blocking', high: 'warning', medium: 'info' };
 const GRADE: Record<string, CustomsGrade> = { blocking: 'critical', warning: 'high', info: 'medium' };
@@ -25,13 +26,17 @@ export async function syncChecks(tx: Tx, jobId: string, results: CustomsCheckRes
     keys.add(`${r.ruleId}\u0000${subject}`);
     const prior = (await tx.query(`SELECT finding_id FROM customs_check WHERE job_id = $1 AND rule_id = $2 AND subject_key = $3`, [jobId, r.ruleId, subject])).rows[0];
     let findingId: string | null = prior?.finding_id ?? null;
-    if (shipment) {
+    if (shipment && r.noFinding) {
+      const was = (await tx.query(`SELECT id FROM finding WHERE shipment_id = $1 AND rule_id = $2 AND subject_key = $3 AND state = 'open' AND state_changed_by IS DISTINCT FROM 'person'`, [shipment, r.ruleId, subject])).rows[0];
+      if (was) await tx.query(`UPDATE finding SET state = 'resolved', closed_at = now(), state_changed_by = 'system:customs', state_note = 'reported by the document checks instead' WHERE id = $1`, [was.id]);
+      findingId = null;
+    } else if (shipment) {
       const open = (await tx.query(`SELECT id, state FROM finding WHERE shipment_id = $1 AND rule_id = $2 AND subject_key = $3 ORDER BY opened_at DESC LIMIT 1`, [shipment, r.ruleId, subject])).rows[0];
       if (r.status === 'fail') {
         const fp = sha({ r: r.ruleId, s: subject, seen: r.seen ?? {} });
         // the Problems list shows the evidence as the documents the check looked at, in the same shape the document checks use; the grade and the values seen are in customs_check
         const shown = Object.entries(r.seen ?? {}).filter(([, v]) => v != null && typeof v !== 'object').map(([k, v]) => `${k}: ${String(v)}`).join(' · ');
-        const evidence = JSON.stringify((r.documents ?? []).map((d) => ({ role: 'subject', fieldId: '', documentId: d.documentId, docType: d.docType ?? 'other', path: r.fieldPath ?? '', raw: shown || null, confidence: 1, page: null, bbox: null })));
+        const evidence = JSON.stringify(parseEvidence((r.documents ?? []).map((d) => evidenceItem({ documentId: d.documentId, docType: d.docType ?? 'other', path: r.fieldPath ?? '', raw: shown || null }))));
         if (!open) {
           findingId = (await tx.query(
             `INSERT INTO finding (tenant_id, shipment_id, rule_id, rule_version, fingerprint, severity, mode, field_path, subject_key, title, detail, owner_party_role, owner_contact_role, evidence)

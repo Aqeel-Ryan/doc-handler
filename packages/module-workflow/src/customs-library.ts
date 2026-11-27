@@ -7,19 +7,19 @@ import { getLines } from './declaration-lines.ts';
  * The customer's product library and standing instructions. The library holds the code a declarant confirmed for a product this customer ships; it is only ever filled by that
  * confirmation. Standing instructions are free text plus structured rules, versioned; they are applied to drafts and shown wherever they influenced a value.
  */
-export const customerKey = (name: string | null | undefined) => (name ?? '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\b(w\.?l\.?l\.?|llc|ltd|co|company|inc|fze|fzco|l\.?l\.?c\.?)\b/g, ' ').replace(/[^a-z0-9؀-ۿ]+/g, ' ').trim().replace(/\s+/g, ' ');
-export const productKey = (d: string | null | undefined) => (d ?? '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9؀-ۿ]+/g, ' ').trim().split(/\s+/).filter((t) => t.length > 1).sort().join(' ');
+export { customerKey, productKey } from '@marsa/kernel';
+import { customerKey, productKey } from '@marsa/kernel';
 
-export interface LibraryHit { code12: string; description: string; confirmed_by: string; confirmed_at: string; uses: number }
+export interface LibraryHit { code12: string; description: string; description_ar: string | null; confirmed_by: string; confirmed_at: string; uses: number }
 export async function libraryHit(tx: Tx, customer: string | null, description: string | null): Promise<LibraryHit | null> {
   const ck = customerKey(customer), pk = productKey(description);
   if (!ck || !pk) return null;
-  const r = (await tx.query(`SELECT hs_code, description_en, confirmed_by, confirmed_at, uses FROM customer_product WHERE customer_key = $1 AND description_key = $2`, [ck, pk])).rows[0];
-  return r ? { code12: r.hs_code, description: r.description_en ?? '', confirmed_by: r.confirmed_by, confirmed_at: new Date(r.confirmed_at).toISOString(), uses: r.uses } : null;
+  const r = (await tx.query(`SELECT hs_code, description_en, description_ar, confirmed_by, confirmed_at, uses FROM customer_product WHERE customer_key = $1 AND description_key = $2`, [ck, pk])).rows[0];
+  return r ? { code12: r.hs_code, description: r.description_en ?? '', description_ar: r.description_ar ?? null, confirmed_by: r.confirmed_by, confirmed_at: new Date(r.confirmed_at).toISOString(), uses: r.uses } : null;
 }
 export async function listLibrary(tx: Tx, customer: string | null): Promise<Array<LibraryHit & { id: string }>> {
-  return (await tx.query(`SELECT id, hs_code, description_en, confirmed_by, confirmed_at, uses FROM customer_product WHERE customer_key = $1 ORDER BY confirmed_at DESC LIMIT 200`, [customerKey(customer)])).rows
-    .map((r) => ({ id: r.id, code12: r.hs_code, description: r.description_en ?? '', confirmed_by: r.confirmed_by, confirmed_at: new Date(r.confirmed_at).toISOString(), uses: r.uses }));
+  return (await tx.query(`SELECT id, hs_code, description_en, description_ar, confirmed_by, confirmed_at, uses FROM customer_product WHERE customer_key = $1 ORDER BY confirmed_at DESC LIMIT 200`, [customerKey(customer)])).rows
+    .map((r) => ({ id: r.id, code12: r.hs_code, description: r.description_en ?? '', description_ar: r.description_ar ?? null, confirmed_by: r.confirmed_by, confirmed_at: new Date(r.confirmed_at).toISOString(), uses: r.uses }));
 }
 
 export interface Confirmation { line_no: number; reason?: string | null }

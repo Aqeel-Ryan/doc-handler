@@ -4,7 +4,7 @@
  * from the people who need it: the others are one click away under "Documents from other departments".
  */
 const SHIPPING = ['booking_confirmation', 'commercial_invoice', 'packing_list', 'shipping_instruction', 'draft_bill_of_lading', 'final_bill_of_lading', 'sea_waybill', 'air_waybill', 'cmr',
-  'certificate_of_origin', 'cfs_cargo_receipt', 'vgm_declaration', 'arrival_notice', 'delivery_order', 'dg_declaration', 'phytosanitary_certificate', 'health_certificate'];
+  'certificate_of_origin', 'cfs_cargo_receipt', 'vgm_declaration', 'arrival_notice', 'delivery_order', 'dg_declaration', 'phytosanitary_certificate', 'health_certificate', 'saber_shipment_certificate', 'saber_product_certificate'];
 const OWN: Record<string, string[]> = { sales: ['quotation'], customs: ['customs_declaration'], transport: ['proof_of_delivery', 'cmr'], accounts: ['forwarder_invoice', 'supplier_invoice'] };
 
 /** A document of a kind not yet known (or not yet read) stays in the main list: someone has to look at it. */

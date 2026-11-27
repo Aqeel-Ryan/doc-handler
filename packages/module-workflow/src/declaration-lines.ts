@@ -2,6 +2,7 @@ import type { Tx } from '@marsa/db';
 import { audit } from '@marsa/kernel';
 import { addEvent, jobRow, lockJob, WorkflowError, type Actor } from './jobs.ts';
 import { parseAmount } from './sales/text.ts';
+import { notePreparer } from './declaration-controls.ts';
 
 /**
  * The goods lines of a declaration and the inputs of its customs value. Worked while the job is in Customs. Lines come from the invoice's extracted lines (a person confirms them) or
@@ -64,6 +65,7 @@ export async function replaceLines(tx: Tx, actor: Actor, jobId: string, lines: L
       `INSERT INTO declaration_line (tenant_id, job_id, line_no, description_en, description_ar, hs_code, origin_country, quantity, unit, value, net_weight_kg, source, updated_by, code_confirmed_by, code_confirmed_at, code_override_reason, permits) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
       [jobId, i + 1, l.description_en, l.description_ar, l.hs_code, l.origin_country, l.quantity, l.unit, l.value, l.net_weight_kg, source, actor.label, keep?.code_confirmed_by ?? null, keep?.code_confirmed_at ?? null, keep?.code_override_reason ?? null, JSON.stringify(l.permits)]);
   }
+  await notePreparer(tx, actor, jobId);
   await audit(tx, { actor: actor.label, action: 'customs.lines_saved', entity: 'job', entityId: jobId, data: { lines: rows.length, source } });
   await addEvent(tx, jobId, { department: 'customs', kind: 'note', actor: actor.label, summary: `Goods lines saved (${rows.length})` });
   return getLines(tx, jobId);
@@ -86,6 +88,7 @@ export async function setValuation(tx: Tx, actor: Actor, jobId: string, v: Valua
        exchange_rate = EXCLUDED.exchange_rate, rate_source = EXCLUDED.rate_source, rate_date = EXCLUDED.rate_date, updated_by = EXCLUDED.updated_by, updated_at = now(), origin_charges = EXCLUDED.origin_charges, inland_place = EXCLUDED.inland_place,
        place_beyond_port = EXCLUDED.place_beyond_port, post_arrival_transport = EXCLUDED.post_arrival_transport, included_duty_vat = EXCLUDED.included_duty_vat, shown_separately = EXCLUDED.shown_separately, separately_evidence = EXCLUDED.separately_evidence`,
     [jobId, inc, cur, v.freight, v.insurance, v.other_costs, v.other_note?.trim() || null, v.exchange_rate, v.rate_source?.trim() || null, v.rate_date, actor.label, v.origin_charges, !!v.inland_place, !!v.place_beyond_port, v.post_arrival_transport, v.included_duty_vat, !!v.shown_separately, v.separately_evidence?.trim() || null]);
+  await notePreparer(tx, actor, jobId);
   await audit(tx, { actor: actor.label, action: 'customs.valuation_saved', entity: 'job', entityId: jobId, data: { incoterm: inc, currency: cur, rate_source: v.rate_source ?? null } });
   return (await getValuation(tx, jobId))!;
 }
@@ -120,6 +123,7 @@ export async function setHeader(tx: Tx, actor: Actor, jobId: string, h: Header):
   await tx.query(`INSERT INTO declaration_header (tenant_id, job_id, manifest_no, rotation_no, arrival_date, updated_by, trader_no, trader_source) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7)
     ON CONFLICT (tenant_id, job_id) DO UPDATE SET manifest_no = EXCLUDED.manifest_no, rotation_no = EXCLUDED.rotation_no, arrival_date = EXCLUDED.arrival_date, updated_by = EXCLUDED.updated_by, updated_at = now(), trader_no = EXCLUDED.trader_no, trader_source = EXCLUDED.trader_source`,
     [jobId, h.manifest_no?.trim() || null, h.rotation_no?.trim() || null, h.arrival_date || null, actor.label, h.trader_no?.trim() || null, h.trader_no?.trim() ? 'entered by a person' : null]);
+  await notePreparer(tx, actor, jobId);
   await audit(tx, { actor: actor.label, action: 'customs.header_saved', entity: 'job', entityId: jobId, data: {} });
   return getHeader(tx, jobId);
 }

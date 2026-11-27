@@ -23,6 +23,8 @@ const TITLES: Array<[RegExp, DocType]> = [
   [/^(?:SEA|OCEAN) WAYBILL$|^SEAWAYBILL$/, 'sea_waybill'],
   [/^(?:(?:MULTIMODAL )?DANGEROUS GOODS|DG)(?: DECLARATION| NOTE| FORM)$|^SHIPPER['’]?S DECLARATION FOR DANGEROUS GOODS$/, 'dg_declaration'],
   [/^PHYTOSANITARY CERTIFICATE$/, 'phytosanitary_certificate'],
+  [/^(?:SABER )?SHIPMENT CERTIFICATE(?: OF CONFORMITY)?(?: \(?SHIPMENT\)?)?$|^SABER SHIPMENT CERTIFICATE$/, 'saber_shipment_certificate'],
+  [/^(?:SABER )?PRODUCT CERTIFICATE(?: OF CONFORMITY)?$|^PCOC$/, 'saber_product_certificate'],
   [/^(?:VETERINARY |ANIMAL |EXPORT )?HEALTH CERTIFICATE$|^SANITARY CERTIFICATE$/, 'health_certificate'],
   // A shipper's letter of instruction (SLI) is the shipper's shipping instruction to the forwarder: read it as one.
   [/^SHIPPING INSTRUCTIONS?$|^(?:SHIPPER['’]?S )?LETTER OF INSTRUCTIONS?$|^SLI$/, 'shipping_instruction'],
@@ -116,7 +118,8 @@ export function classifyHeuristic(layout: LayoutDoc): Classification {
   return { docType: null, confidence: 0.4, source: 'heuristic', evidence: [...hits.keys()] };
 }
 
-export const CLASSIFIABLE: readonly DocType[] = DOC_TYPES;
+/** The types the model is asked to choose between. The SABER certificates are recognised by their title (heuristic) or set by a person: adding them here would change every recorded classify call. */
+export const CLASSIFIABLE: readonly DocType[] = DOC_TYPES.filter((t) => t !== 'saber_shipment_certificate' && t !== 'saber_product_certificate');
 export const CLASSIFY_THRESHOLD = 0.8; // SPEC §5.2
 
 export function llmConfidenceToScore(c: 'certain' | 'likely' | 'unsure'): number {

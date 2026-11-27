@@ -225,6 +225,8 @@ export const CATALOGUE: Record<CatalogueKey, CatalogueEntry> = (() => {
   };
   const CERT_COMMON = ['refs.document_no', 'dates.issue_date', ...PARTIES, 'commercial.country_of_origin', 'cargo.goods_description', 'cert.issuing_authority'];
   const CERT_OPTIONAL = ['cert.valid_until', 'routing.pol', 'routing.pod', 'routing.vessel', 'routing.voyage', 'cargo.package_count', 'cargo.package_type', 'cargo.gross_weight_kg', 'cargo.net_weight_kg', 'cargo.containers'];
+  c.saber_shipment_certificate = { reviewed: true, expected: ['refs.document_no', 'dates.issue_date', ...PARTIES, 'cargo.goods_description'], optional: ['refs.invoice_no', 'cargo.package_count', 'cargo.gross_weight_kg', 'cert.valid_until', 'cert.issuing_authority'] };
+  c.saber_product_certificate = { reviewed: true, expected: ['refs.document_no', 'dates.issue_date', ...PARTIES, 'cargo.goods_description'], optional: ['cert.valid_until', 'cert.issuing_authority'] };
   c.phytosanitary_certificate = { reviewed: true, expected: CERT_COMMON, optional: [...CERT_OPTIONAL, 'cert.treatment'] };
   c.health_certificate = { reviewed: true, expected: CERT_COMMON, optional: CERT_OPTIONAL };
   c.vgm_declaration = {

@@ -22,6 +22,8 @@ export const DOC_TYPES = [
   'sea_waybill',
   'dg_declaration',
   'phytosanitary_certificate',
+  'saber_shipment_certificate',
+  'saber_product_certificate',
   'health_certificate',
   'supplier_invoice',
 ] as const;
@@ -49,6 +51,8 @@ export const DOC_TYPE_LABEL: Record<DocType, string> = {
   sea_waybill: 'Sea waybill',
   dg_declaration: 'Dangerous goods declaration',
   phytosanitary_certificate: 'Phytosanitary certificate',
+  saber_shipment_certificate: 'SABER shipment certificate',
+  saber_product_certificate: 'SABER product certificate (PCoC)',
   health_certificate: 'Health certificate',
   supplier_invoice: 'Supplier invoice',
 };
@@ -94,6 +98,8 @@ export const DOC_ISSUER: Record<DocType, PartyRole> = {
   sea_waybill: 'carrier',
   dg_declaration: 'shipper',
   phytosanitary_certificate: 'shipper',
+  saber_shipment_certificate: 'shipper',
+  saber_product_certificate: 'shipper',
   health_certificate: 'shipper',
   supplier_invoice: 'carrier',            // what the supplier (carrier, terminal, haulier, warehouse) bills us; its kind is read from the document
 };
@@ -129,6 +135,8 @@ export const DOC_STAGE_ANCHOR: Record<DocType, DeadlineKind> = {
   sea_waybill: 'etd',
   dg_declaration: 'si_cutoff',
   phytosanitary_certificate: 'eta_pod',
+  saber_shipment_certificate: 'eta_pod',
+  saber_product_certificate: 'eta_pod',
   health_certificate: 'eta_pod',
   supplier_invoice: 'last_free_day',
 };

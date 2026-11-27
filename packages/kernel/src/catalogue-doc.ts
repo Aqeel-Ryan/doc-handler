@@ -4,7 +4,7 @@ import { DOC_TYPE_LABEL, type DocType } from './doc-types.ts';
 const KEYS: CatalogueKey[] = [
   'commercial_invoice', 'packing_list', 'bill_of_lading_house', 'bill_of_lading_master', 'arrival_notice', 'delivery_order', 'certificate_of_origin', 'booking_confirmation',
   'shipping_instruction', 'cfs_cargo_receipt', 'vgm_declaration', 'customs_declaration', 'forwarder_invoice', 'proof_of_delivery', 'quotation',
-  ...(['cmr', 'air_waybill', 'sea_waybill', 'dg_declaration', 'phytosanitary_certificate', 'health_certificate', 'supplier_invoice'] as CatalogueKey[]),
+  ...(['cmr', 'air_waybill', 'sea_waybill', 'dg_declaration', 'phytosanitary_certificate', 'health_certificate', 'supplier_invoice', 'saber_shipment_certificate', 'saber_product_certificate'] as CatalogueKey[]),
 ];
 const name = (k: CatalogueKey) => k === 'bill_of_lading_house' ? 'Bill of lading (house)' : k === 'bill_of_lading_master' ? 'Bill of lading (master)' : DOC_TYPE_LABEL[k as DocType];
 

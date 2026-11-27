@@ -28,7 +28,7 @@ export const PROFILE_TEMPLATES: Record<string, ProfileFields> = {
     weekend_days: { value: ['Fri', 'Sat'], source: 'the usual weekend of the country; to be confirmed', as_of: '2026-11-27' },
   },
   AE: {
-    system_name: { value: 'Dubai Customs', source: NAMED, as_of: '2026-11-27' },
+    system_name: { value: 'varies by emirate: see the emirate profiles', source: NAMED, as_of: '2026-11-27' },
     customs_currency: { value: 'AED', source: CURRENCY, as_of: '2026-11-27' },
     duty_base: { value: 'CIF', source: BRIEF, as_of: '2026-11-27' },
     tariff_code_length: { value: 12, source: BRIEF, as_of: '2026-11-27' },
@@ -47,6 +47,15 @@ export const PROFILE_TEMPLATES: Record<string, ProfileFields> = {
     document_pack_days_before_eta: { value: 5, source: SOP, as_of: '2026-11-27' },
     saber_shipment_certificate_required_from: { value: '2025-10-01', source: SOP, as_of: '2026-11-27' },
     declaration_statuses: { value: ['Draft', 'Under Inspection', 'Waiting for Collection Fees', 'Ready to Print', 'Fully Released'], source: SOP, as_of: '2026-11-27' },
+    declaration_status_guide: { value: [
+      'Draft | The declaration is saved in the system but not yet submitted | Complete it and submit it | Still a draft 48 hours before arrival',
+      'Under Inspection | Customs is inspecting the goods or waiting for the inspection slot | Arrange the inspection and the people for it | No inspection slot within 1 working day',
+      'Waiting for Collection Fees | The duties and fees must be paid | Get the payment approved and paid | Fees unpaid by the end of the day',
+      'Ready to Print | The declaration is cleared and the release can be printed | Print it and pay the port charges | Port charges unpaid within 1 working day',
+      'Fully Released | The goods are released | Arrange gate-out and delivery | No gate-out within 1 working day of the release',
+    ], source: SOP, as_of: '2026-11-27' },
+    draft_escalation_hours_before_arrival: { value: 48, source: SOP, as_of: '2026-11-27' },
+    broker_authorisation_required: { value: true, source: SOP, as_of: '2026-11-27' },
   },
 };
 
@@ -78,7 +87,26 @@ export const PROFILE_CATALOGUE: ProfileFieldDef[] = [
   { key: 'required_documents_export', label: 'Required documents: export', kind: 'text_list', hint: 'Your company template, separated by commas. Empty by default.' },
   { key: 'required_documents_transit', label: 'Required documents: transit', kind: 'text_list', hint: 'Your company template, separated by commas. Empty by default.' },
   { key: 'controlled_code_prefixes', label: 'Dual-use and controlled goods: code prefixes', kind: 'text_list', hint: 'Tariff code prefixes (4 to 12 digits) of dual-use or controlled goods, separated by commas. Empty by default: nothing is flagged.' },
+  { key: 'broker_authorisation_required', label: 'A broker authorisation is required to clear for a customer', kind: 'text', hint: 'Enter true where a power of attorney or licence per customer is needed.' },
   { key: 'permit_authorities', label: 'Permit authorities', kind: 'text_list', hint: 'The authorities whose permits goods may need, separated by commas.' },
   { key: 'inspection_lanes', label: 'Inspection lanes', kind: 'text_list', hint: 'Where the system uses lanes, for example green, yellow, red.' },
   { key: 'weekend_days', label: 'Working week: weekend days', kind: 'text_list', hint: 'For example Fri, Sat.' },
 ];
+
+/** Countries whose customs differ by region (the UAE by emirate): each region has its own profile that overlays the country's. */
+export const REGIONS: Record<string, Record<string, string>> = { AE: { dubai: 'Dubai', abu_dhabi: 'Abu Dhabi', sharjah: 'Sharjah', fujairah: 'Fujairah', ras_al_khaimah: 'Ras Al Khaimah' } };
+export const REGION_TEMPLATES: Record<string, Record<string, ProfileFields>> = {
+  AE: {
+    dubai: { system_name: { value: 'Dubai Customs', source: NAMED, as_of: '2026-11-27' } },
+    abu_dhabi: { system_name: { value: 'Abu Dhabi ATLP', source: NAMED, as_of: '2026-11-27' } },
+  },
+};
+/** The region a port belongs to, by UN/LOCODE (Jebel Ali is in Dubai, Khalifa Port in Abu Dhabi). This table is a starting point to confirm: a person can set the region by hand with a reason. */
+export const PORT_REGIONS: Record<string, string> = {
+  AEJEA: 'dubai', AEDXB: 'dubai', AEAUH: 'abu_dhabi', AEKHL: 'abu_dhabi', AESHJ: 'sharjah', AEKLF: 'fujairah', AEFJR: 'fujairah', AERKT: 'ras_al_khaimah',
+};
+export const regionOfPort = (code: string | null | undefined): { country: string; region: string } | null => {
+  const c = (code ?? '').trim().toUpperCase().replace(/\s+/g, '');
+  const r = PORT_REGIONS[c];
+  return r ? { country: c.slice(0, 2), region: r } : null;
+};

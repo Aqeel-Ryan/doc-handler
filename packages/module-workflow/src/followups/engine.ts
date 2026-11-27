@@ -23,7 +23,7 @@ const BAD = ['failed', 'match_conflict', 'rejected'];
 
 const DOC_AR: Record<string, string> = {
   commercial_invoice: 'الفاتورة التجارية', packing_list: 'قائمة التعبئة', draft_bill_of_lading: 'مسودة بوليصة الشحن', final_bill_of_lading: 'بوليصة الشحن النهائية', certificate_of_origin: 'شهادة المنشأ',
-  vgm_declaration: 'إقرار الوزن الإجمالي المتحقق (VGM)', shipping_instruction: 'تعليمات الشحن', booking_confirmation: 'تأكيد الحجز', dg_declaration: 'إقرار البضائع الخطرة', phytosanitary_certificate: 'الشهادة الصحية النباتية',
+  vgm_declaration: 'إقرار الوزن الإجمالي المتحقق (VGM)', shipping_instruction: 'تعليمات الشحن', booking_confirmation: 'تأكيد الحجز', dg_declaration: 'إقرار البضائع الخطرة', phytosanitary_certificate: 'الشهادة الصحية النباتية', saber_shipment_certificate: 'شهادة الشحنة (سابر)', saber_product_certificate: 'شهادة مطابقة المنتج (سابر)',
   health_certificate: 'الشهادة الصحية', supplier_invoice: 'فاتورة المورد', cmr: 'وثيقة CMR', air_waybill: 'بوليصة الشحن الجوي',
 };
 

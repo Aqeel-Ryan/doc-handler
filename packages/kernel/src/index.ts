@@ -30,3 +30,5 @@ export * from './messages.ts';
 export { MESSAGE_TEMPLATES } from './message-catalog.ts';
 export * from './country-profile.ts';
 export * from './customs-value.ts';
+export * from './evidence.ts';
+export * from './customer-key.ts';

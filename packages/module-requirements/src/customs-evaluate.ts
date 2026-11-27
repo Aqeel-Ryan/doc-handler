@@ -1,5 +1,5 @@
 import type { Tx } from '@marsa/db';
-import { computeCustoms, VALUE_FIELDS, type ValueResult } from '@marsa/kernel';
+import { computeCustoms, customerKey, VALUE_FIELDS, type ValueResult } from '@marsa/kernel';
 import { syncChecks, type CustomsCheckResult } from './customs-checks.ts';
 import { lookupTariffFor, type TariffForCountry } from './tariff-editions.ts';
 
@@ -10,6 +10,7 @@ import { lookupTariffFor, type TariffForCountry } from './tariff-editions.ts';
 export interface EvalContext {
   country: string | null; /** the latest profile of an enabled country, else null */ fields: Record<string, { value: unknown }> | null; now: Date;
   /** a customer's standing instruction for insurance, which wins over the profile's deemed insurance */ instructionInsurancePercent?: number | null;
+  /** Operations and Documentation is licensed: its document checks already report quantity mismatches, so Customs shows its own result without raising the same problem again */ opsDocs?: boolean;
 }
 const num = (x: unknown) => (x == null || x === '' ? null : Number.isFinite(Number(x)) ? Number(x) : null);
 const day = (d: unknown) => { if (!d) return null; const x = d as Date; return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
@@ -100,6 +101,8 @@ export async function runCustomsChecks(tx: Tx, jobId: string, ctx: EvalContext, 
   results.push(!inv || !invCur || !e.currency ? { ruleId: 'CUSTOMS.docs.currency', severity: 'medium', status: 'na', title: 'The currency of the declaration is the invoice currency', seen: { invoice: invCur, declaration: e.currency } }
     : { ruleId: 'CUSTOMS.docs.currency', severity: 'medium', status: invCur === e.currency ? 'pass' : 'fail', title: 'The currency of the declaration is the invoice currency', detail: invCur === e.currency ? '' : `The invoice is in ${invCur} and the declaration in ${e.currency}.`, seen: { invoice: invCur, declaration: e.currency }, documents: [link(inv)] });
 
+  results.push(...(await quantityChecks(tx, inv, pl, !!ctx.opsDocs)));
+
   // codes: 12 digits, in the tariff, confirmed by the declarant
   for (const [i, l] of lines.entries()) {
     const subject = `line:${l.line_no}`;
@@ -172,8 +175,104 @@ export async function runCustomsChecks(tx: Tx, jobId: string, ctx: EvalContext, 
     results.push({ ruleId: 'CUSTOMS.value.sanity', subject, severity: 'medium', status: ratio > 3 || ratio < 1 / 3 ? 'fail' : 'pass', title: `Line ${l.line_no}: value per kg is in line with this customer's history`, detail: ratio > 3 || ratio < 1 / 3 ? `${Math.round(per * 100) / 100} per kg against a usual ${Math.round(median * 100) / 100} for this code.` : '', seen: { per_kg: Math.round(per * 100) / 100, usual_per_kg: Math.round(median * 100) / 100, history: hist.length } });
   }
 
+  // Saudi SABER certificates: the shipment certificate for every import from the date the profile gives, the product certificate where a line needs one
+  const from = typeof f.saber_shipment_certificate_required_from?.value === 'string' ? (f.saber_shipment_certificate_required_from!.value as string) : null;
+  const sc = docOf('saber_shipment_certificate');
+  const dayOf = (raw: string | null | undefined): Date | null => { if (!raw) return null; const t = raw.trim(); const iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(t); if (iso) return new Date(Date.UTC(+iso[1]!, +iso[2]! - 1, +iso[3]!)); const dm = /^(\d{1,2})[./-](\d{1,2})[./-](\d{4})/.exec(t); if (dm) return new Date(Date.UTC(+dm[3]!, +dm[2]! - 1, +dm[1]!)); const x = Date.parse(t); return Number.isFinite(x) ? new Date(x) : null; };
+  if (from && job.direction === 'import') {
+    const when = arrival ?? ctx.now;
+    if (when >= new Date(from)) {
+      const present = !!sc;
+      results.push({ ruleId: 'CUSTOMS.saber.shipment_certificate', severity: 'critical', status: present ? 'pass' : 'fail', title: 'A SABER shipment certificate is on the file', detail: present ? '' : `Every import into ${ctx.country} from ${from} needs a SABER shipment certificate and none is on the file.`, seen: { required_from: from }, documents: sc ? [link(sc)] : [] });
+      if (!present) tasks.push({ title: `${job.reference}: the SABER shipment certificate is missing`, detail: `Every import from ${from} needs one. Ask the shipper for it now.`, link: `/jobs/${jobId}` });
+      if (sc) {
+        const ia = inv?.fields['refs.invoice_no']?.trim(), ib = sc.fields['refs.invoice_no']?.trim();
+        results.push(ia && ib ? { ruleId: 'CUSTOMS.saber.matches_invoice', severity: 'high', status: ia.toLowerCase() === ib.toLowerCase() ? 'pass' : 'fail', title: 'The SABER shipment certificate names the invoice', detail: ia.toLowerCase() === ib.toLowerCase() ? '' : `The certificate says invoice ${ib} and the invoice is ${ia}.`, seen: { certificate: ib, invoice: ia }, documents: [link(sc), ...(inv ? [link(inv)] : [])], fieldPath: 'refs.invoice_no' } : { ruleId: 'CUSTOMS.saber.matches_invoice', severity: 'high', status: 'na', title: 'The SABER shipment certificate names the invoice', detail: 'The invoice number is not readable on both documents.', seen: { certificate: ib ?? null, invoice: ia ?? null } });
+        const qs = [['cargo.package_count', 'packages', 0], ['cargo.gross_weight_kg', 'kg', WEIGHT_TOLERANCE]] as const;
+        const diffs: string[] = []; let known = 0;
+        for (const [path, unit, tol] of qs) { const x = numberIn(sc.fields[path]), y = numberIn(pl?.fields[path]); if (x == null || y == null) continue; known++; if (Math.abs(x - y) / Math.max(x, y, 1) > tol) diffs.push(`${unit}: certificate ${x}, packing list ${y}`); }
+        results.push(known ? { ruleId: 'CUSTOMS.saber.matches_quantities', severity: 'high', status: diffs.length ? 'fail' : 'pass', title: 'The SABER shipment certificate agrees with the packing list quantities', detail: diffs.join('; '), seen: { differences: diffs.length }, documents: [link(sc), ...(pl ? [link(pl)] : [])] } : { ruleId: 'CUSTOMS.saber.matches_quantities', severity: 'high', status: 'na', title: 'The SABER shipment certificate agrees with the packing list quantities', detail: 'No quantities are readable on both documents.', seen: {} });
+        const issued = dayOf(sc.fields['dates.issue_date']);
+        results.push(issued && arrival ? { ruleId: 'CUSTOMS.saber.issued_before_arrival', severity: 'high', status: issued < arrival ? 'pass' : 'fail', title: 'The SABER shipment certificate was issued before the arrival', detail: issued < arrival ? '' : `Issued ${issued.toISOString().slice(0, 10)}, arrival ${arrival.toISOString().slice(0, 10)}.`, seen: { issued: issued.toISOString().slice(0, 10), arrival: arrival.toISOString().slice(0, 10) }, documents: [link(sc)], fieldPath: 'dates.issue_date' } : { ruleId: 'CUSTOMS.saber.issued_before_arrival', severity: 'high', status: 'na', title: 'The SABER shipment certificate was issued before the arrival', detail: 'The issue date or the arrival date is not known.', seen: {} });
+      }
+    }
+  }
+  const needsPcoc = lines.some((l, i) => /saber|pcoc|saso/i.test(e.tariffs[i]?.line?.permit_authority ?? ''));
+  if (needsPcoc) {
+    const pc = docOf('saber_product_certificate');
+    const issued = dayOf(pc?.fields['dates.issue_date']);
+    results.push({ ruleId: 'CUSTOMS.saber.product_certificate', severity: 'high', status: !pc ? 'fail' : issued && arrival && issued >= arrival ? 'fail' : 'pass', title: 'A SABER product certificate (PCoC) is on the file for goods that need one', detail: !pc ? 'A line has a code that needs a product certificate and none is on the file.' : issued && arrival && issued >= arrival ? 'The product certificate was issued after the arrival.' : '', seen: { issued: issued?.toISOString().slice(0, 10) ?? null }, documents: pc ? [link(pc)] : [] });
+  }
+
+  // broker authorisation: where the country needs one per customer, it must be in force on the expected declaration date
+  const brokerRequired = f.broker_authorisation_required?.value === true || f.broker_authorisation_required?.value === 'true';
+  if (brokerRequired && ctx.country) {
+    const ck = customerKey(job.customer_name);
+    const exp = arrival ? new Date(Math.max(ctx.now.getTime(), arrival.getTime() - (hours ?? 0) * 3_600_000)) : ctx.now;
+    const on = exp.toISOString().slice(0, 10);
+    const port = ((await tx.query(`SELECT destination_port FROM job WHERE id = $1`, [jobId])).rows[0]?.destination_port as string | null)?.trim().toUpperCase() ?? null;
+    const all = (await tx.query(`SELECT reference, port, valid_from, expires_on FROM broker_authorisation WHERE customer_key = $1 AND country = $2 AND revoked_at IS NULL AND (port IS NULL OR upper(port) = $3) ORDER BY expires_on DESC`, [ck, ctx.country, port ?? ''])).rows as Array<{ reference: string; port: string | null; valid_from: Date | null; expires_on: Date }>;
+    const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const live = all.find((a) => ymd(a.expires_on) >= on && (!a.valid_from || ymd(a.valid_from) <= on));
+    results.push({ ruleId: 'CUSTOMS.broker.authorisation', severity: 'critical', status: live ? 'pass' : 'fail', title: `We are authorised to clear for ${job.customer_name ?? 'this customer'} on the declaration date`, detail: live ? '' : all.length ? `The authorisation (${all[0]!.reference}) ended on ${ymd(all[0]!.expires_on)}; the declaration is expected on ${on}.` : `No authorisation to clear for this customer in ${ctx.country} is recorded.`, seen: { expected_on: on, authorisation: live?.reference ?? null, expires_on: live ? ymd(live.expires_on) : all[0] ? ymd(all[0].expires_on) : null } });
+  }
+
+  // the status the national system shows: a draft left too close to the arrival
+  const statuses = Array.isArray(f.declaration_statuses?.value) ? (f.declaration_statuses!.value as string[]) : [];
+  const draftHours = typeof f.draft_escalation_hours_before_arrival?.value === 'number' ? (f.draft_escalation_hours_before_arrival!.value as number) : null;
+  const natural = (await tx.query(`SELECT national_status FROM customs_declaration WHERE job_id = $1`, [jobId])).rows[0]?.national_status as string | null | undefined;
+  if (statuses.length && draftHours != null && arrival && natural && natural.toLowerCase() === statuses[0]!.toLowerCase()) {
+    const left = (arrival.getTime() - draftHours * 3_600_000 - ctx.now.getTime()) / 3_600_000;
+    results.push({ ruleId: 'CUSTOMS.status.draft', severity: 'high', status: left < 0 ? 'fail' : 'pass', title: `The declaration is no longer a draft ${draftHours} hours before arrival`, detail: left < 0 ? `It is still "${natural}" and the arrival is in ${Math.round((arrival.getTime() - ctx.now.getTime()) / 3_600_000)} hours.` : '', seen: { status: natural } });
+    if (left < 0) tasks.push({ title: `${job.reference}: the declaration is still a draft in the customs system`, detail: `Submit it: the arrival is close.`, link: `/jobs/${jobId}` });
+  }
+
   await syncChecks(tx, jobId, results, 'CUSTOMS.');
   return { results, tasks };
+}
+
+const UNIT: Record<string, string> = { pc: 'PCS', pcs: 'PCS', piece: 'PCS', pieces: 'PCS', unit: 'PCS', units: 'PCS', nos: 'PCS', no: 'PCS', set: 'SET', sets: 'SET', kg: 'KG', kgs: 'KG', kilo: 'KG', kilos: 'KG', kilogram: 'KG', kilograms: 'KG', m2: 'M2', sqm: 'M2', 'sq.m': 'M2', m: 'M', mtr: 'M', meter: 'M', meters: 'M', metre: 'M', metres: 'M', l: 'L', ltr: 'L', litre: 'L', litres: 'L', liter: 'L', liters: 'L', ctn: 'CTN', ctns: 'CTN', carton: 'CTN', cartons: 'CTN', box: 'BOX', boxes: 'BOX', pkg: 'PKG', pkgs: 'PKG', package: 'PKG', packages: 'PKG', pallet: 'PLT', pallets: 'PLT', plt: 'PLT', roll: 'ROLL', rolls: 'ROLL', pair: 'PAIR', pairs: 'PAIR', dozen: 'DOZ', doz: 'DOZ' };
+export const normaliseUnit = (u: string | null | undefined): string | null => { const k = (u ?? '').trim().toLowerCase().replace(/\.$/, ''); return k ? (UNIT[k] ?? k.toUpperCase()) : null; };
+interface DocLine { no: number | null; description: string | null; hs: string | null; qty: number | null; unit: string | null }
+async function linesOfDoc(tx: Tx, documentId: string, group: 'commercial.lines' | 'packing.lines'): Promise<DocLine[]> {
+  const rows = (await tx.query(`SELECT ef.path, ef.value_raw FROM extracted_field ef JOIN document_version dv ON dv.id = ef.document_version_id AND dv.replaced_at IS NULL WHERE dv.document_id = $1 AND ef.superseded_at IS NULL AND ef.path ~ $2`, [documentId, `^${group.replace('.', '\\.')}\\[[0-9]+\\]\\.[a-z_]+$`])).rows as Array<{ path: string; value_raw: string | null }>;
+  const by = new Map<number, Record<string, string | null>>();
+  for (const r of rows) { const m = /\[(\d+)\]\.([a-z_]+)$/.exec(r.path)!; by.set(Number(m[1]), { ...(by.get(Number(m[1])) ?? {}), [m[2]!]: r.value_raw }); }
+  return [...by.entries()].sort((a, b) => a[0] - b[0]).map(([, f]) => ({ no: numberIn(f.line_no), description: f.description ?? null, hs: f.hs_code ? f.hs_code.replace(/[\s.]/g, '') : null, qty: numberIn(f.quantity), unit: normaliseUnit(f.unit) }));
+}
+const dkey = (d: string | null) => (d ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+/** Quantities: invoice against packing list, per line and in total, with units normalised. A mismatch is a high finding with both documents, unless Operations' own checks already report it. */
+async function quantityChecks(tx: Tx, inv: DocFacts | undefined, pl: DocFacts | undefined, opsDocs: boolean): Promise<CustomsCheckResult[]> {
+  const rule = 'CUSTOMS.docs.quantity';
+  const base = { ruleId: rule, severity: 'high' as const, noFinding: opsDocs };
+  const title = 'Quantities agree between the invoice and the packing list';
+  if (!inv || !pl) return [{ ...base, status: 'na', title, detail: 'Needs both the commercial invoice and the packing list.' }];
+  const a = await linesOfDoc(tx, inv.documentId, 'commercial.lines'), b = await linesOfDoc(tx, pl.documentId, 'packing.lines');
+  if (!a.length || !b.length || a.every((l) => l.qty == null) || b.every((l) => l.qty == null)) return [{ ...base, status: 'na', title, detail: 'The lines of one of the documents have no readable quantities.' }];
+  const docs = [link(inv), link(pl)];
+  const out: CustomsCheckResult[] = [];
+  const used = new Set<number>();
+  const note = opsDocs ? ' (Operations’ document checks report this too.)' : '';
+  // per line: by line number when both number their lines the same way, else by tariff code, else by description
+  a.forEach((x, i) => {
+    const j = b.findIndex((y, k) => !used.has(k) && ((x.no != null && y.no != null && x.no === y.no) || (x.hs && y.hs && x.hs === y.hs) || (dkey(x.description) && dkey(x.description) === dkey(y.description))));
+    const subject = `line:${x.no ?? i + 1}`;
+    if (j < 0) return out.push({ ...base, subject, status: 'fail', title: `Line ${x.no ?? i + 1}: the quantity is on both documents`, detail: `The invoice line "${x.description ?? ''}" has no matching line on the packing list.${note}`, seen: { invoice: x.qty, packing_list: null }, documents: docs });
+    used.add(j);
+    const y = b[j]!;
+    if (x.qty == null || y.qty == null) return;
+    const sameUnit = !x.unit || !y.unit || x.unit === y.unit;
+    const bad = !sameUnit || Math.abs(x.qty - y.qty) > 1e-9;
+    out.push({ ...base, subject, status: bad ? 'fail' : 'pass', title: `Line ${x.no ?? i + 1}: the quantity agrees between the invoice and the packing list`, detail: bad ? `The invoice says ${x.qty} ${x.unit ?? ''} and the packing list ${y.qty} ${y.unit ?? ''}.${note}` : '', seen: { invoice: `${x.qty} ${x.unit ?? ''}`.trim(), packing_list: `${y.qty} ${y.unit ?? ''}`.trim() }, documents: docs });
+  });
+  // in total, per unit
+  const sum = (ls: DocLine[]) => ls.reduce<Record<string, number>>((m, l) => { if (l.qty != null) m[l.unit ?? '(none)'] = (m[l.unit ?? '(none)'] ?? 0) + l.qty; return m; }, {});
+  const sa = sum(a), sb = sum(b);
+  const units = [...new Set([...Object.keys(sa), ...Object.keys(sb)])];
+  const diff = units.filter((u) => Math.abs((sa[u] ?? 0) - (sb[u] ?? 0)) > 1e-9);
+  out.push({ ...base, subject: 'total', status: diff.length ? 'fail' : 'pass', title: 'The total quantity agrees between the invoice and the packing list', detail: diff.length ? `${diff.map((u) => `${u}: invoice ${sa[u] ?? 0}, packing list ${sb[u] ?? 0}`).join('; ')}.${note}` : '', seen: { invoice: JSON.stringify(sa), packing_list: JSON.stringify(sb) }, documents: docs });
+  return out;
 }
 
 async function hasEdition(tx: Tx, country: string, on: Date): Promise<boolean> {

@@ -7,11 +7,11 @@ import { apiFetch, errorText } from '@/lib/client';
 
 type Val = string | number | boolean | string[] | null;
 interface Field { value: Val; source: string; as_of: string | null }
-export interface CountryRow { country: string; name: string; enabled: boolean; has_template: boolean; profile: { version: number; fields: Record<string, Field>; created_by: string; created_at: string } | null; tariff_edition: { name: string; effective_from: string | null } | null }
+export interface CountryRow { regions?: Array<{ key: string; name: string; profile: { version: number; fields: Record<string, Field> } | null }>; country: string; name: string; enabled: boolean; has_template: boolean; profile: { version: number; fields: Record<string, Field>; created_by: string; created_at: string } | null; tariff_edition: { name: string; effective_from: string | null } | null }
 export interface EditionRow { id: string; name: string; source: string; country: string | null; legacy: boolean; effective_from: string | null; effective_to: string | null; line_count: number }
 const show = (v: Val) => (Array.isArray(v) ? v.join(', ') : v === null ? '' : String(v));
 /** The fields a profile can hold (the same list as packages/kernel/src/country-profile.ts), so one that is not there yet can be entered. */
-const KEYS: Array<[string, 'text' | 'number' | 'text_list']> = [['system_name', 'text'], ['tariff_code_length', 'number'], ['duty_base', 'text'], ['customs_currency', 'text'], ['import_vat_percent', 'number'], ['deemed_insurance_when_not_insured', 'text'], ['pre_filing_deadline_hours', 'number'], ['required_documents_import', 'text_list'], ['required_documents_export', 'text_list'], ['required_documents_transit', 'text_list'], ['controlled_code_prefixes', 'text_list'], ['permit_authorities', 'text_list'], ['inspection_lanes', 'text_list'], ['weekend_days', 'text_list']];
+const KEYS: Array<[string, 'text' | 'number' | 'text_list']> = [['system_name', 'text'], ['tariff_code_length', 'number'], ['duty_base', 'text'], ['customs_currency', 'text'], ['import_vat_percent', 'number'], ['deemed_insurance_when_not_insured', 'text'], ['pre_filing_deadline_hours', 'number'], ['required_documents_import', 'text_list'], ['required_documents_export', 'text_list'], ['required_documents_transit', 'text_list'], ['controlled_code_prefixes', 'text_list'], ['broker_authorisation_required', 'text'], ['permit_authorities', 'text_list'], ['inspection_lanes', 'text_list'], ['weekend_days', 'text_list']];
 const KIND: Record<string, string> = Object.fromEntries(KEYS);
 const parse = (key: string, text: string, was: Val): Val => {
   const kind = KIND[key] ?? (Array.isArray(was) ? 'text_list' : typeof was === 'number' ? 'number' : 'text');
@@ -21,7 +21,10 @@ const parse = (key: string, text: string, was: Val): Val => {
 };
 
 /** The Owner's customs countries: turn a country on (its rules start from MARSA's template, every value marked unconfirmed), and edit them. An edit is a new version. */
-export function CountriesAdmin({ countries, editions }: { countries: CountryRow[]; editions: EditionRow[] }) {
+type Unit = { id: string; country: string; region: string; name: string; profile: { version: number; fields: Record<string, Field> } | null };
+const unitsOf = (c: CountryRow): Unit[] => [{ id: c.country, country: c.country, region: '', name: c.name, profile: c.profile }, ...(c.regions ?? []).map((r) => ({ id: `${c.country}:${r.key}`, country: c.country, region: r.key, name: r.name, profile: r.profile }))];
+
+export function CountriesAdmin({ countries, editions, fourEyes }: { countries: CountryRow[]; editions: EditionRow[]; fourEyes: boolean }) {
   const tr = useTr();
   const router = useRouter();
   const [err, setErr] = useState<string | null>(null);
@@ -36,18 +39,19 @@ export function CountriesAdmin({ countries, editions }: { countries: CountryRow[
     if (ok) setMsg(ok);
     router.refresh();
   }
-  const fieldsOf = (c: CountryRow) => draft[c.country] ?? Object.fromEntries([...KEYS.map(([k]) => k), ...Object.keys(c.profile?.fields ?? {})].filter((k, i, a) => a.indexOf(k) === i).map((k) => { const f = c.profile?.fields[k]; return [k, { value: f?.value ?? null, source: f?.source ?? '', as_of: f?.as_of ?? null, text: show(f?.value ?? null) }]; }));
-  const edit = (c: CountryRow, k: string, patch: Partial<Field & { text: string }>) => setDraft((d) => ({ ...d, [c.country]: { ...fieldsOf(c), [k]: { ...fieldsOf(c)[k]!, ...patch } } }));
-  const save = (c: CountryRow) => call(`/customs/countries/${c.country}/profile`, 'POST', { fields: Object.fromEntries(Object.entries(fieldsOf(c)).filter(([k, f]) => f.text.trim() !== '' || c.profile?.fields[k]).map(([k, f]) => [k, { value: parse(k, f.text, c.profile?.fields[k]?.value ?? null), source: f.source, as_of: f.as_of }])), note: null }, tr('Saved as a new version.'));
+  const fieldsOf = (c: Unit) => draft[c.id] ?? Object.fromEntries([...KEYS.map(([k]) => k), ...Object.keys(c.profile?.fields ?? {})].filter((k, i, a) => a.indexOf(k) === i).map((k) => { const f = c.profile?.fields[k]; return [k, { value: f?.value ?? null, source: f?.source ?? '', as_of: f?.as_of ?? null, text: show(f?.value ?? null) }]; }));
+  const edit = (c: Unit, k: string, patch: Partial<Field & { text: string }>) => setDraft((d) => ({ ...d, [c.id]: { ...fieldsOf(c), [k]: { ...fieldsOf(c)[k]!, ...patch } } }));
+  const save = (c: Unit) => call(`/customs/countries/${c.country}/profile${c.region ? `?region=${c.region}` : ''}`, 'POST', { fields: Object.fromEntries(Object.entries(fieldsOf(c)).filter(([k, f]) => f.text.trim() !== '' || c.profile?.fields[k]).map(([k, f]) => [k, { value: parse(k, f.text, c.profile?.fields[k]?.value ?? null), source: f.source, as_of: f.as_of }])), note: null }, tr('Saved as a new version.'));
   const LABEL: Record<string, string> = {
     system_name: tr('National customs system'), tariff_code_length: tr('Tariff code length'), duty_base: tr('Duty base'), customs_currency: tr('Customs currency'), import_vat_percent: tr('Import VAT rate (%)'),
     deemed_insurance_when_not_insured: tr('Deemed insurance when not insured'), pre_filing_deadline_hours: tr('Pre-filing deadline (hours before arrival)'), required_documents_import: tr('Required documents: import'),
-    required_documents_export: tr('Required documents: export'), required_documents_transit: tr('Required documents: transit'), controlled_code_prefixes: tr('Dual-use and controlled goods: code prefixes'), permit_authorities: tr('Permit authorities'), inspection_lanes: tr('Inspection lanes'), weekend_days: tr('Working week: weekend days'),
+    required_documents_export: tr('Required documents: export'), required_documents_transit: tr('Required documents: transit'), controlled_code_prefixes: tr('Dual-use and controlled goods: code prefixes'), broker_authorisation_required: tr('A broker authorisation is required to clear for a customer'), permit_authorities: tr('Permit authorities'), inspection_lanes: tr('Inspection lanes'), weekend_days: tr('Working week: weekend days'),
   };
   const label = (k: string) => LABEL[k] ?? k.replace(/_/g, ' ');
   return (
     <div className="stack">
       {msg && <p className="small" role="status">{msg}</p>}
+      <Card className="card-pad"><label className="check"><input type="checkbox" checked={fourEyes} disabled={busy} onChange={(e) => call('/customs/settings', 'PUT', { four_eyes: e.target.checked })} data-testid="four-eyes" /> <T>The person who prepared a declaration cannot approve or file it (four-eyes)</T></label></Card>
       {err && <p className="form-error" role="alert">{err}</p>}
       <p className="secondary"><T>Turn on the countries your company clears goods in. Only a turned-on country’s rules are used: for any other country, MARSA says "No rules configured" and applies nothing. The values below are a starting point, marked as not confirmed: check them with the authority and enter the source and date. A change applies to new worksheets; one already prepared keeps the version it was prepared under.</T></p>
       {countries.map((c) => (
@@ -56,20 +60,21 @@ export function CountriesAdmin({ countries, editions }: { countries: CountryRow[
             <h2 className="card-title" style={{ margin: 0 }} dir="auto">{c.name}</h2>
             <label className="check"><input type="checkbox" checked={c.enabled} disabled={busy} onChange={(e) => call(`/customs/countries/${c.country}`, 'PUT', { enabled: e.target.checked })} data-testid={`enable-${c.country}`} /> <T>On</T></label>
           </div>
-          {c.enabled && c.profile && (
-            <>
-              <p className="small muted">{tr('Version {n}', { n: String(c.profile.version) })}{c.tariff_edition ? ` · ${c.tariff_edition.name}` : ` · ${tr('no tariff loaded for this country')}`}</p>
+          {c.enabled && unitsOf(c).filter((u) => u.profile).map((u) => (
+            <div key={u.id} data-testid="profile-unit" data-unit={u.id} style={{ marginBlockStart: 12 }}>
+              {u.region && <h3 dir="auto">{u.name}</h3>}
+              <p className="small muted">{tr('Version {n}', { n: String(u.profile!.version) })}{!u.region ? (c.tariff_edition ? ` · ${c.tariff_edition.name}` : ` · ${tr('no tariff loaded for this country')}`) : ''}</p>
               <table><thead><tr><th><T>Rule</T></th><th><T>Value</T></th><th><T>Source</T></th><th><T>Date</T></th></tr></thead>
-                <tbody>{Object.entries(fieldsOf(c)).map(([k, f]) => (
+                <tbody>{Object.entries(fieldsOf(u)).map(([k, f]) => (
                   <tr key={k}>
                     <td>{label(k)}</td>
-                    <td><input className="input" value={f.text} onChange={(e) => edit(c, k, { text: e.target.value })} aria-label={label(k)} dir="auto" /></td>
-                    <td><input className="input" value={f.source} onChange={(e) => edit(c, k, { source: e.target.value })} aria-label={tr('Source')} dir="auto" /></td>
-                    <td><input className="input" value={f.as_of ?? ''} onChange={(e) => edit(c, k, { as_of: e.target.value || null })} aria-label={tr('Date')} dir="ltr" placeholder="2026-01-31" /></td>
+                    <td><input className="input" value={f.text} onChange={(e) => edit(u, k, { text: e.target.value })} aria-label={label(k)} dir="auto" /></td>
+                    <td><input className="input" value={f.source} onChange={(e) => edit(u, k, { source: e.target.value })} aria-label={tr('Source')} dir="auto" /></td>
+                    <td><input className="input" value={f.as_of ?? ''} onChange={(e) => edit(u, k, { as_of: e.target.value || null })} aria-label={tr('Date')} dir="ltr" placeholder="2026-01-31" /></td>
                   </tr>))}</tbody></table>
-              <div className="actions" style={{ marginBlockStart: 8 }}><button className="button primary" disabled={busy || !draft[c.country]} onClick={() => save(c)} data-testid={`save-profile-${c.country}`}><T>Save as a new version</T></button></div>
-            </>
-          )}
+              <div className="actions" style={{ marginBlockStart: 8 }}><button className="button primary" disabled={busy || !draft[u.id]} onClick={() => save(u)} data-testid={`save-profile-${u.id}`}><T>Save as a new version</T></button></div>
+            </div>
+          ))}
         </Card>
       ))}
       <Card className="card-pad" data-testid="tariff-editions">

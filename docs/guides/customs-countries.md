@@ -5,7 +5,7 @@ summary: "Customs for Qatar, the UAE and Saudi Arabia: one engine, each country'
 known-issues:
   - "The starting profiles carry only what MARSA can source: the national system's name for all three, and, for Saudi Arabia, the figures of one real clearance procedure (declaration target, manifest timing, SABER Shipment Certificate date, the status set). Every value is marked 'not confirmed' with its source and date. The Owner confirms them with the authority (docs/END-CHECKLIST.md F16)."
   - "No official tariff is loaded for any country yet. Until one is, a code is answered from the bundled tariff, named 'GCC – source unknown, imported before versioning', with its rates marked 'source unknown – re-import from official tariff'."
-  - "Built so far: B1, B2 and B3 (pre-filing checks). Not built: the filing pack, UAE per-emirate sub-profiles and the four-eyes approval (B4), regimes and GCC specifics (B5), the audit (B6), intake and home (B7), and the Saudi-amendment items (timeline, manifest step, statuses, SABER documents and the rest)."
+  - "Built so far: B1, B2, B3 and the first part of B4 (filing controls). Not built: the filing pack, UAE per-emirate sub-profiles and the four-eyes approval (B4), regimes and GCC specifics (B5), the audit (B6), intake and home (B7), and the Saudi-amendment items (timeline, manifest step, statuses, SABER documents and the rest)."
 aliases: ["Customs countries"]
 tags: [marsa/customs]
 ---
@@ -46,3 +46,14 @@ Each check on the job's customs step is **pass, fail or not applicable**, with t
 **Specific duty.** A line whose tariff duty is specific or mixed is never counted as zero: it shows "Not estimated: specific duty (<rate>)", is left out of the total, and the total says "Estimate excludes N lines with specific duty". If every line is specific there is no total.
 
 **Preferred-trader number.** The importer's AEO number is entered on the declaration header or comes from the customer's standing instruction (an `aeo` rule with a number); the worksheet and the screen say which. The filing pack (B4) carries it.
+
+## Filing controls (B4, first part)
+
+- **One shape of evidence.** A problem's evidence is a list of document items in the shape of `packages/kernel/src/evidence.ts`; the database refuses any other shape (`finding_evidence_shape`), so a module writing something else fails its tests.
+- **Quantities for Customs alone.** The invoice against the packing list per line and in total, with units normalised (PCS = pieces, KGS = KG...). A mismatch is a high problem with both documents. When Operations and Documentation is licensed its own checks report the mismatch, so Customs shows the result and does not raise it again.
+- **Four-eyes** (Settings > Customs countries, on by default): the person who saved a declaration's lines, value or header is its preparer and cannot approve or file it; a declarant who did not prepare it approves ("Approve for filing"); any change after the approval takes it away; both names are recorded. A worksheet nobody prepared by hand has no preparer to exclude.
+- **The status the customs system shows.** There is no API, so a declarant records it from the country's status list (Saudi Arabia: Draft, Under Inspection, Waiting for Collection Fees, Ready to Print, Fully Released), with a guide of what it means, our action and when to escalate. A pasted notification is read for the statuses in it and the declarant confirms one; a draft still showing 48 hours before arrival is a failure and a task.
+- **Broker authorisation** per customer and country or port, with its expiry: where the country needs one, it must be in force on the expected declaration date; missing or ended is critical.
+- **SABER** (Saudi Arabia): the shipment certificate and the product certificate (PCoC) are document types. A missing shipment certificate for an import from the date in the profile is critical with an immediate task; when present it must name the invoice, agree with the packing list quantities and be issued before the arrival.
+- **Emirates.** The UAE has a profile per emirate overlaying the country's, chosen from the customs port (Jebel Ali is Dubai, Khalifa Port is Abu Dhabi: the port table is a starting point to confirm); it can be set by hand with a reason.
+- **Arabic descriptions.** Drafted from the customer's library, else from the tariff's Arabic text for the code; the declarant uses or edits it; confirming the code stores it in the library for next time.

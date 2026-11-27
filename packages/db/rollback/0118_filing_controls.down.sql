@@ -1,0 +1,10 @@
+ALTER TABLE customs_declaration DROP COLUMN IF EXISTS region;
+ALTER TABLE job DROP COLUMN IF EXISTS clearance_region_reason, DROP COLUMN IF EXISTS clearance_region_source, DROP COLUMN IF EXISTS clearance_region;
+DELETE FROM country_profile_version WHERE region <> '';
+ALTER TABLE country_profile_version DROP CONSTRAINT IF EXISTS country_profile_version_region_key;
+ALTER TABLE country_profile_version ADD CONSTRAINT country_profile_version_tenant_id_country_version_key UNIQUE (tenant_id, country, version);
+ALTER TABLE country_profile_version DROP COLUMN IF EXISTS region;
+DROP TABLE IF EXISTS broker_authorisation;
+DROP TABLE IF EXISTS declaration_status_event;
+ALTER TABLE customs_declaration DROP COLUMN IF EXISTS national_status_at, DROP COLUMN IF EXISTS national_status, DROP COLUMN IF EXISTS approved_at, DROP COLUMN IF EXISTS approved_by, DROP COLUMN IF EXISTS prepared_by;
+DROP TABLE IF EXISTS customs_settings;

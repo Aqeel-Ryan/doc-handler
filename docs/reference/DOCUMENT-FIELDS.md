@@ -145,3 +145,13 @@ Types marked *not reviewed* keep their current field list as Optional only; noth
 - Expected: Supplier, Document no., Issue date, Charges currency, Charges total, Supplier invoice lines
 - Optional: Kind of supplier, Our reference, Bill of lading no., Booking no., Containers, Due date, Tax total, IBAN, Vessel, Voyage
 
+## SABER shipment certificate
+
+- Expected: Document no., Issue date, Shipper, Consignee, Goods description
+- Optional: Invoice no., Packages, Gross weight, Valid until, Issuing authority
+
+## SABER product certificate (PCoC)
+
+- Expected: Document no., Issue date, Shipper, Consignee, Goods description
+- Optional: Valid until, Issuing authority
+

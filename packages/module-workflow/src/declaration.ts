@@ -3,6 +3,7 @@ import { audit, dbEntitlements } from '@marsa/kernel';
 import { addCharge } from './charges.ts';
 import { dutyEstimate } from './customs.ts';
 import { rulesForJob } from './customs-country.ts';
+import { fourEyesForFiling } from './declaration-controls.ts';
 import { instructionTrader, latestInstruction } from './customs-library.ts';
 import { pushToConnections } from './hub/writes.ts';
 import { addEvent, jobRow, lockJob, setStage, WorkflowError, type Actor, type JobRow } from './jobs.ts';
@@ -93,7 +94,8 @@ export function worksheetText(reference: string, d: DeclarationData): string {
     row('Importer', d.importer), row('Importer CR no.', d.importer_cr_no), row('Exporter / shipper', d.exporter), row('Notify party', d.notify), '',
     row('Bill of lading no.', d.bl_no), row('Booking no.', d.booking_no), row('Invoice no.', d.invoice_no),
     row('Vessel / voyage', [d.vessel, d.voyage].filter(Boolean).join(' / ') || null), row('Port of loading', d.port_of_loading), row('Port of discharge', d.port_of_discharge),
-    row('Containers', d.containers.join(', ') || null), '',
+    row('Containers', (d.containers ?? []).join(', ') || null), '',
+    row('Port of entry', d.port_of_entry), row('Manifest / rotation', [d.manifest_no, d.rotation_no].filter(Boolean).join(' / ') || null), row('Arrival date', d.arrival_date), row('Importer trader (AEO) no.', d.trader_no), '',
     row('Goods', d.goods_description), row('HS code', d.hs_code ? `${formatHsCode(d.hs_code)} (${d.hs_status})` : null), row('Tariff line', d.tariff_description),
     row('Packages', [d.packages, d.package_type].filter(Boolean).join(' ') || null), row('Gross weight (kg)', d.gross_weight_kg), row('Net weight (kg)', d.net_weight_kg), row('Volume (cbm)', d.volume_cbm), '',
     row('Country of origin', d.country_of_origin), row('Incoterm', d.incoterm), row('Invoice value', d.invoice_value ? `${d.invoice_currency ?? ''} ${d.invoice_value}`.trim() : null),
@@ -146,12 +148,13 @@ export async function customsTick(tx: Tx, jobId: string, s: FileSignalsLike, tar
   if (open) {
     const status = missing.length ? 'draft' : 'ready';
     await tx.query(
-      `INSERT INTO customs_declaration (tenant_id, job_id, status, data, missing, warnings, country, profile_version_id, tariff_edition_id) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8)
-       ON CONFLICT (tenant_id, job_id) DO UPDATE SET status = EXCLUDED.status, data = EXCLUDED.data, missing = EXCLUDED.missing, warnings = EXCLUDED.warnings, updated_at = now(),
+      `INSERT INTO customs_declaration (tenant_id, job_id, status, data, missing, warnings, country, profile_version_id, tariff_edition_id, region) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9)
+       ON CONFLICT (tenant_id, job_id) DO UPDATE SET approved_by = CASE WHEN EXCLUDED.status = 'draft' THEN NULL ELSE customs_declaration.approved_by END, approved_at = CASE WHEN EXCLUDED.status = 'draft' THEN NULL ELSE customs_declaration.approved_at END,
+         status = EXCLUDED.status, data = EXCLUDED.data, missing = EXCLUDED.missing, warnings = EXCLUDED.warnings, updated_at = now(),
          profile_version_id = CASE WHEN customs_declaration.profile_version_id IS NOT NULL AND customs_declaration.country IS NOT DISTINCT FROM EXCLUDED.country THEN customs_declaration.profile_version_id ELSE EXCLUDED.profile_version_id END,
          tariff_edition_id = CASE WHEN customs_declaration.tariff_edition_id IS NOT NULL AND customs_declaration.country IS NOT DISTINCT FROM EXCLUDED.country THEN customs_declaration.tariff_edition_id ELSE EXCLUDED.tariff_edition_id END,
-         country = EXCLUDED.country`,
-      [jobId, status, JSON.stringify(data), missing, warnings, rules.country, rules.status === 'ok' ? rules.profile.id : null, tariff?.editionId ?? null]);
+         country = EXCLUDED.country, region = CASE WHEN customs_declaration.profile_version_id IS NOT NULL AND customs_declaration.country IS NOT DISTINCT FROM EXCLUDED.country THEN customs_declaration.region ELSE EXCLUDED.region END`,
+      [jobId, status, JSON.stringify(data), missing, warnings, rules.country, rules.status === 'ok' ? rules.profile.id : null, tariff?.editionId ?? null, rules.status === 'ok' ? (rules.region ?? null) : null]);
     if (!cur) did.push('worksheet started');
     if (job.stage === 'declaration_prep') {
       if (missing.length) { if (await noteOnce(tx, jobId, 'customs.waiting', `Declaration worksheet waits on: ${missing.join('; ')}.`)) did.push('noted what the declaration waits on'); }
@@ -184,6 +187,7 @@ export async function recordSubmitted(tx: Tx, actor: Actor, jobId: string, a: { 
   const no = a.declarationNo.trim();
   if (!no) throw new WorkflowError('invalid', 'Enter the declaration number the customs system gave you.');
   if (!['draft', 'ready'].includes(d.status)) throw new WorkflowError('conflict', 'This declaration was already recorded as filed.');
+  await fourEyesForFiling(tx, actor, jobId);
   if (d.missing.length && !a.acknowledgeMissing) throw new WorkflowError('conflict', `The worksheet still waits on: ${d.missing.join('; ')}. Tick “I know” to record it anyway.`);
   await tx.query(`UPDATE customs_declaration SET status = 'submitted', declaration_no = $2, submitted_at = now(), submitted_by = $3, updated_at = now() WHERE job_id = $1`, [jobId, no, actor.label]);
   await setStage(tx, actor, jobId, 'submitted', `declaration ${no} filed by a person${d.missing.length ? ' (with the worksheet incomplete)' : ''}`);

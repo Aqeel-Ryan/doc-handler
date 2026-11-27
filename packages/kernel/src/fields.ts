@@ -209,6 +209,8 @@ export const DOC_FIELDS: Record<DocType, FieldPath[]> = {
   air_waybill: ['refs.document_no', 'dates.issue_date', ...PARTIES, 'routing.pol', 'routing.pod', ...CARGO_TOTALS, 'cargo.goods_description', 'cargo.hs_codes'],
   sea_waybill: ['refs.bl_no', ...PARTIES, 'parties.notify_name', ...VOYAGE, 'routing.place_of_receipt', 'routing.etd', ...CARGO_TOTALS, 'cargo.goods_description', 'cargo.containers', 'dates.issue_date'],
   dg_declaration: ['refs.document_no', 'refs.booking_no', 'dates.issue_date', 'parties.shipper_name', ...VOYAGE, ...CARGO_TOTALS, 'cargo.goods_description', 'cargo.containers'],
+  saber_shipment_certificate: ['refs.document_no', 'dates.issue_date', 'refs.invoice_no', ...PARTIES, 'cargo.package_count', 'cargo.gross_weight_kg', 'cargo.goods_description'],
+  saber_product_certificate: ['refs.document_no', 'dates.issue_date', ...PARTIES, 'cargo.goods_description'],
   phytosanitary_certificate: ['refs.document_no', 'dates.issue_date', ...PARTIES, 'commercial.country_of_origin', 'routing.pol', 'routing.pod', 'cargo.package_count', 'cargo.package_type', 'cargo.gross_weight_kg', 'cargo.goods_description'],
   // A supplier's invoice to us: read for the line comparison in Accounts (module-workflow phase8), never reconciled against the shipment documents.
   supplier_invoice: ['refs.document_no', 'refs.bl_no', 'refs.booking_no', 'dates.issue_date', 'charges.currency', 'charges.total_amount', 'charges.lines', 'finance.iban'],
