@@ -127,8 +127,12 @@ export async function customsTick(tx: Tx, jobId: string, s: FileSignalsLike, tar
   const job = await lockJob(tx, CUSTOMS_AUTOMATION, jobId).then(jobRow).catch(() => null);
   if (!job || job.current_department !== 'customs' || job.status !== 'open') return did;
   const built = buildDeclaration(job, s, tariff, mismatchLines(jobFileMismatches(job, s, await loadPortIndex(tx))));
-  const { data, missing } = built;
+  const { data } = built;
+  const missing = [...built.missing];
   const warnings = [...built.warnings];
+  // When the goods are entered line by line, each line needs its 12-digit code and its value before filing.
+  const lines = (await tx.query(`SELECT line_no, hs_code, value FROM declaration_line WHERE job_id = $1 ORDER BY line_no`, [jobId])).rows as Array<{ line_no: number; hs_code: string | null; value: unknown }>;
+  for (const l of lines) { if (!l.hs_code) missing.push(`Goods line ${l.line_no}: tariff code`); if (l.value == null) missing.push(`Goods line ${l.line_no}: value`); }
   // The country's rules, if its profile is on: the worksheet keeps the profile version it was prepared under. With none, it says so and no other country's rules are used.
   const rules = await rulesForJob(tx, jobId);
   if (rules.status === 'no_rules') warnings.push(rules.message);

@@ -76,7 +76,8 @@ export async function rulesForJob(tx: Tx, jobId: string): Promise<CountryRules> 
 }
 
 /** A person with customs rights sets the country by hand (a land border, a port the code does not show), with the reason. Recorded on the job and in the audit log. */
-export async function overrideClearanceCountry(tx: Tx, actor: { label: string }, jobId: string, country: string | null, reason: string): Promise<void> {
+export async function overrideClearanceCountry(tx: Tx, actor: { label: string; role?: string; functions?: readonly string[] }, jobId: string, country: string | null, reason: string): Promise<void> {
+  if (!(actor.role === 'owner' || actor.role === 'manager' || actor.functions?.includes('customs'))) throw new WorkflowError('forbidden', 'Only Customs, a Manager or an Owner sets the customs country.');
   const why = reason.trim();
   if (why.length < 3) throw new WorkflowError('invalid', 'Say why the country is set by hand.');
   const before = await clearanceCountry(tx, jobId);

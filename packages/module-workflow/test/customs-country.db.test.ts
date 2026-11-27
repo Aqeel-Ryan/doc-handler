@@ -6,7 +6,7 @@ import { loadEnv } from '@marsa/db/env';
 import { migrate } from '../../db/src/migrate.ts';
 import { seedReferenceTables } from '../../../tools/scripts/seed.ts';
 import {
-  clearanceCountry, createJob, customsTick, disableCountry, enableCountry, getDeclaration, handOff, overrideClearanceCountry, rulesForJob, saveProfile, setStage,
+  clearanceCountry, createJob, replaceLines, customsTick, disableCountry, enableCountry, getDeclaration, handOff, overrideClearanceCountry, rulesForJob, saveProfile, setStage,
   type Actor, type FileSignalsLike,
 } from '../src/index.ts';
 
@@ -92,6 +92,7 @@ describe('overriding the country', () => {
   it('is recorded on the job and in the audit log, needs a reason, and can be undone', async () => {
     const id = await jobAt('QAHMD', 'QA');
     await expect(tx((t) => overrideClearanceCountry(t, people.customs!, id, 'SA', ' '))).rejects.toMatchObject({ code: 'invalid' });
+    await expect(tx((t) => overrideClearanceCountry(t, people.sales!, id, 'SA', 'I want Saudi rules'))).rejects.toMatchObject({ code: 'forbidden' });
     await tx((t) => overrideClearanceCountry(t, people.customs!, id, 'SA', 'Cleared at the Saudi land border'));
     expect(await tx((t) => clearanceCountry(t, id))).toMatchObject({ country: 'SA', source: 'override', reason: 'Cleared at the Saudi land border' });
     expect(await tx((t) => rulesForJob(t, id))).toMatchObject({ status: 'ok', country: 'SA', source: 'override' });
@@ -129,5 +130,21 @@ describe('profile versions', () => {
   it('the starting templates mark every value as not confirmed with a source and date', async () => {
     const p = await tx(async (t) => (await t.query(`SELECT fields FROM country_profile_version WHERE country = 'SA' AND version = 1`)).rows[0].fields as Record<string, { source: string; as_of: string | null }>);
     for (const f of Object.values(p)) { expect(f.source.length).toBeGreaterThan(10); expect(f.as_of).toMatch(/^\d{4}-\d{2}-\d{2}$/); }
+  });
+});
+
+describe('goods lines in the worksheet', () => {
+  it('a line without its 12-digit code or value keeps the worksheet from being ready', async () => {
+    const id = await jobAt('QAHMD', 'QA');
+    const line = { description_en: 'Tiles', description_ar: null, origin_country: 'CN', quantity: 1, unit: 'PCS', net_weight_kg: null };
+    await tx((t) => replaceLines(t, people.customs!, id, [{ ...line, hs_code: '690721000000', value: 100 }, { ...line, hs_code: null, value: null }]));
+    await tx((t) => customsTick(t, id, sig(), null, NOW));
+    const d = (await tx((t) => getDeclaration(t, id)))!;
+    expect(d.missing).toEqual(expect.arrayContaining(['Goods line 2: tariff code', 'Goods line 2: value']));
+    expect(d.status).toBe('draft');
+  });
+  it('lines are worked only while the job is in Customs', async () => {
+    const id = (await tx((t) => createJob(t, people.sales!, { customer_name: 'Argus', customer_email: 'sara@argus.example', direction: 'import', mode: 'FCL', origin_country: 'CN', destination_country: 'QA', commodity: 'Tiles' } as never))).id;
+    await expect(tx((t) => replaceLines(t, people.sales!, id, []))).rejects.toMatchObject({ code: 'invalid' });
   });
 });

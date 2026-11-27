@@ -68,3 +68,4 @@ export * from './file-match.ts';
 export * from './stage-guard.ts';
 export * from './assignment.ts';
 export * from './customs-country.ts';
+export * from './declaration-lines.ts';

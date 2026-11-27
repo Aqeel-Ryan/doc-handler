@@ -15,17 +15,21 @@ export const countryName = (c: string) => COUNTRY_NAMES[c] ?? c;
 export const TEMPLATE_COUNTRIES = ['QA', 'AE', 'SA'] as const;
 
 const NAMED = 'named in MARSA since the first customs release; not checked against the authority';
+const CURRENCY = 'the national currency; the value of goods is declared in it';
 const SOP = 'a real full-container import clearance procedure supplied to MARSA (Nov 2026); to be confirmed with the authority';
 
 export const PROFILE_TEMPLATES: Record<string, ProfileFields> = {
   QA: {
     system_name: { value: 'Al Nadeeb', source: NAMED, as_of: '2026-11-27' },
+    customs_currency: { value: 'QAR', source: CURRENCY, as_of: '2026-11-27' },
   },
   AE: {
     system_name: { value: 'Dubai Customs', source: NAMED, as_of: '2026-11-27' },
+    customs_currency: { value: 'AED', source: CURRENCY, as_of: '2026-11-27' },
   },
   SA: {
     system_name: { value: 'FASAH', source: NAMED, as_of: '2026-11-27' },
+    customs_currency: { value: 'SAR', source: CURRENCY, as_of: '2026-11-27' },
     declaration_target_hours_before_arrival: { value: 72, source: SOP, as_of: '2026-11-27' },
     manifest_hours_before_arrival_far: { value: 72, source: SOP, as_of: '2026-11-27' },
     manifest_hours_before_arrival_near: { value: 24, source: SOP, as_of: '2026-11-27' },
@@ -43,3 +47,8 @@ export function countryOfPort(code: string | null | undefined): string | null {
 
 /** "No rules configured for Saudi Arabia." The one sentence shown when a country is not enabled or has no profile. */
 export const noRulesMessage = (country: string | null) => (country ? `No rules configured for ${countryName(country)}.` : 'No rules configured: the customs port of this job is not known, so its country cannot be derived.');
+
+/** The profile fields the customs value and estimate read. A field that is not in the profile is not configured, and nothing is assumed for it. */
+export const VALUE_FIELDS = {
+  customsCurrency: 'customs_currency', importVatPercent: 'import_vat_percent', insurancePercentOfGoods: 'insurance_percent_of_goods',
+} as const;
