@@ -7,7 +7,7 @@ known-issues:
   - "CargoWise reading is eAdaptor-style, one level of XML (child elements of a record). A different message shape needs an adapter change."
   - "Inbound covers jobs and the fields of the job record. Quotes, charges, invoices, bookings, statuses and documents coming IN from a TMS are not read yet."
   - "Outbound writes are queued today by: an accepted quote when Operations and Documentation is off (booking), a paid duty when Accounts is off (charges), and a handover outside MARSA (status). Other modules' outputs (transport costs, document status, tracking milestones) are not queued yet."
-  - "The Connections and Modules screens are not built yet (A2c); the API is complete."
+  - "Settings > Connections lists connections, the mapping and test run, conflicts, what waits to be sent, and the source rules. Settings > Modules is read-only (state and end date); switching a module on or off from a screen, per-module trials and per-module model cost come with A3."
 tags: [marsa/workflow, marsa/integrations]
 ---
 # The data hub
@@ -28,3 +28,5 @@ tags: [marsa/workflow, marsa/integrations]
 - **Steps the company does not license** are never steps and never greyed out: one collapsed line "Handled outside MARSA" per job, each fed by a note a person wrote ("invoiced in our accounts system, INV-334, 12 Nov"), or by the TMS ("Quote – in your TMS (name)"), or "handled outside MARSA" (`GET/POST /jobs/:id/outside`). A step the company does license cannot be recorded as outside.
 - **Handover to a department the company does not license** (`POST /jobs/:id/handoff-outside`): no internal queue. An introduction is drafted on the customer thread copying the external contact (or the company's own address); it goes through the ApprovalGate like any email; the job stays where it is; the status goes to the TMS (waiting for approval) where the producing module is on.
 - **Cross-module outputs.** The quote's booking is made in MARSA only if Operations and Documentation is on; otherwise it is written to the TMS (approval needed). The invoice and truck-booking hooks run only if Accounts / Transport are on. Paid duties always land on the job's charges; with Accounts off they also wait for approval to go to the TMS as a disbursement, and `GET /jobs/:id/charges.csv` exports the charges summary.
+
+**Picking the external contact for a handover outside MARSA.** The field starts empty. A person picks from the saved contacts of the job's customer and of freight partners (`GET /jobs/:id/outside-contacts`: entered or imported by people) or types an address. Nothing is ever filled in from an address found in an incoming email or document, and a handover with no contact is refused (`outside-handover.db.test.ts` proves it with a stranger's mail on the job's file).

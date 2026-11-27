@@ -1,6 +1,6 @@
 'use client';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { T, useTr } from '@/components/T';
 import { apiFetch, errorText } from '@/lib/client';
 import { useProblemText, type HandoverProblem } from './HandoverIntro';
@@ -14,6 +14,9 @@ export function HandoverOutside({ jobId, to, deptLabel, note }: { jobId: string;
   const say = useProblemText(deptLabel);
   const router = useRouter();
   const [contacts, setContacts] = useState('');
+  // The saved contacts of this customer and of freight partners, to pick from. The field itself always starts empty: nothing is filled in from mail.
+  const [known, setKnown] = useState<Array<{ email: string; name: string; kind: string }>>([]);
+  useEffect(() => { apiFetch(`/jobs/${jobId}/outside-contacts`).then((r) => (r.ok ? r.json() : [])).then(setKnown).catch(() => undefined); }, [jobId]);
   const [fresh, setFresh] = useState(false);
   const [problems, setProblems] = useState<HandoverProblem[]>([]);
   const [err, setErr] = useState<string | null>(null);
@@ -29,7 +32,7 @@ export function HandoverOutside({ jobId, to, deptLabel, note }: { jobId: string;
   return (
     <div className="form-stack" data-testid="handover-outside">
       <p className="secondary" style={{ margin: 0 }}>{tr('{dept} is not part of your plan. The job is not put in a queue here: an introduction goes to the customer on the same email thread, copying whoever handles it.', { dept: deptLabel })}</p>
-      <label className="field"><span><T>Who handles it (email address, or your own company's address)</T></span><input className="input" value={contacts} onChange={(e) => setContacts(e.target.value)} dir="ltr" data-testid="outside-contacts" /></label>
+      <label className="field"><span><T>Who handles it (email address, or your own company's address)</T></span><input className="input" value={contacts} onChange={(e) => setContacts(e.target.value)} dir="ltr" list={`outside-known-${jobId}`} data-testid="outside-contacts" /><datalist id={`outside-known-${jobId}`}>{known.map((k) => <option key={k.email} value={k.email}>{k.name}</option>)}</datalist></label>
       {problems.length > 0 && (
         <div className="notice" role="alert" data-testid="handover-problems" style={{ margin: 0 }}>
           <b><T>This cannot be sent yet:</T></b>

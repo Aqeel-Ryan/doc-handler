@@ -143,5 +143,5 @@ export async function resolveConflict(tx: Tx, actor: { label: string }, id: stri
   await audit(tx, { actor: actor.label, action: 'hub.conflict_resolved', entity: 'job', entityId: c.job_id, data: { field: c.field, took: take, current: c.current_value, proposed: c.proposed_value, reason: reason.trim() } });
 }
 export async function openConflicts(tx: Tx, jobId?: string) {
-  return (await tx.query(`SELECT id, job_id, field, current_value, current_source, proposed_value, proposed_source, created_at FROM hub_conflict WHERE status = 'open' AND ($1::uuid IS NULL OR job_id = $1) ORDER BY created_at`, [jobId ?? null])).rows;
+  return (await tx.query(`SELECT c.id, c.job_id, j.reference, c.field, c.current_value, c.current_source, c.proposed_value, c.proposed_source, c.created_at FROM hub_conflict c JOIN job j ON j.id = c.job_id WHERE c.status = 'open' AND ($1::uuid IS NULL OR c.job_id = $1) ORDER BY c.created_at`, [jobId ?? null])).rows;
 }

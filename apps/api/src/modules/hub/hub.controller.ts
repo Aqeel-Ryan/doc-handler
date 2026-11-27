@@ -1,6 +1,7 @@
 import { Body, Controller, ForbiddenException, Get, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Post, Put, Req, Res } from '@nestjs/common';
 import { z } from 'zod';
 import { withoutViewer, withTenant } from '@marsa/db';
+import { dbEntitlements, MODULE_LABEL, MODULES } from '@marsa/kernel';
 import type { Deps } from '@marsa/module-consistency';
 import {
   ADAPTERS, approveAndPush, fetchRecords, FIELD_GROUPS, fieldSources, getConnection, getJob, listConnections, openConflicts, outboundView, previewMapping, pullConnection, resolveConflict, retryOutbound,
@@ -31,6 +32,18 @@ export class HubController {
   private admin(req: AuthedRequest) { if (!['owner', 'manager'].includes(req.session?.role ?? '')) throw new ForbiddenException('Owners and Managers do this.'); }
   private tx<R>(req: AuthedRequest, fn: Parameters<typeof withTenant<R>>[2]) { return withoutViewer(() => withTenant(this.deps.db, req.tenantId, fn)); }
   private ctx = () => ({ env: process.env, fetch, now: this.deps.now });
+
+  /** Settings > Modules (Owner): what is on, in which state, until when, and what else exists. No upsell in the daily screens: this page is the one place. */
+  @AnyUser()
+  @Get('settings/modules')
+  async modules(@Req() req: AuthedRequest) {
+    this.owner(req);
+    return this.tx(req, async (tx) => {
+      const st = await dbEntitlements(tx, this.deps.now).statuses();
+      const rows = (await tx.query(`SELECT module, ends_at FROM tenant_entitlement`)).rows;
+      return MODULES.map((m) => ({ module: m, label: MODULE_LABEL[m], status: st[m], ends_at: rows.find((r) => r.module === m)?.ends_at ? new Date(rows.find((r) => r.module === m)!.ends_at).toISOString() : null }));
+    });
+  }
 
   @AnyUser()
   @Get('hub/connections')

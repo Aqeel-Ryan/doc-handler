@@ -63,6 +63,26 @@ export class EntryController {
     return withoutViewer(() => withTenant(this.deps.db, req.tenantId, async (tx) => ((await getJob(tx, actor, id)) ? outsideView(tx, id) : { licensed: [], lines: [] })));
   }
 
+  /**
+   * The addresses a person may PICK for an outside handover: the saved contacts of this job's customer and of freight partners, as entered or imported by people. Nothing is ever filled in
+   * from an address found in an incoming email or document, and the field starts empty: a person picks one or types one.
+   */
+  @Core()
+  @AnyUser()
+  @Get('jobs/:id/outside-contacts')
+  async outsideContacts(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    const actor = workflowActor(req);
+    return withoutViewer(() => withTenant(this.deps.db, req.tenantId, async (tx) => {
+      const j = await getJob(tx, actor, id);
+      if (!j) return [];
+      const email = j.customer_email?.toLowerCase() ?? null;
+      const customer = (await tx.query(`SELECT name, unnest(emails) AS email FROM client WHERE merged_into IS NULL AND (($1::text IS NOT NULL AND ($1 = ANY(emails) OR split_part($1, '@', 2) = ANY(domains))) OR ($2::text IS NOT NULL AND lower(name) = lower($2)))`, [email, j.customer_name])).rows.map((r) => ({ email: String(r.email).toLowerCase(), name: r.name as string, kind: 'customer' as const }));
+      const partners = (await tx.query(`SELECT name, unnest(emails) AS email FROM freight_partner WHERE active ORDER BY name LIMIT 300`)).rows.map((r) => ({ email: String(r.email).toLowerCase(), name: r.name as string, kind: 'partner' as const }));
+      const seen = new Set<string>();
+      return [...customer, ...partners].filter((c) => (seen.has(c.email) ? false : (seen.add(c.email), true)));
+    }));
+  }
+
   @Core()
   @Need('job.work')
   @Post('jobs/:id/outside')

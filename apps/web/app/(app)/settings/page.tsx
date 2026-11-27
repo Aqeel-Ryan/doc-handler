@@ -46,6 +46,20 @@ export default async function SettingsPage() {
         )}
         {isOwner && (
           <Card className="card-pad">
+            <h2 className="card-title"><T>Modules</T></h2>
+            <p className="secondary"><T>What is on for your company, and until when.</T></p>
+            <ButtonLink href="/settings/modules"><T>See modules</T></ButtonLink>
+          </Card>
+        )}
+        {isOwner && (
+          <Card className="card-pad">
+            <h2 className="card-title"><T>Connections</T></h2>
+            <p className="secondary"><T>Connect your TMS or ERP, settle disagreements between sources, and approve what is written back.</T></p>
+            <ButtonLink href="/settings/connections"><T>Set up connections</T></ButtonLink>
+          </Card>
+        )}
+        {isOwner && (
+          <Card className="card-pad">
             <h2 className="card-title"><T>Document follow-ups</T></h2>
             <p className="secondary"><T>When MARSA drafts reminders for missing documents, which days are working days, public holidays, and which documents a job starts with.</T></p>
             <ButtonLink href="/settings/followups"><T>Set up follow-ups</T></ButtonLink>

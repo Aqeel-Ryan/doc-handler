@@ -61,6 +61,24 @@ describe('hand over outside MARSA', () => {
     expect(await sql(async (t) => (await t.query(`SELECT outside, outside_contact, status FROM job_handover WHERE job_id = $1`, [jobId])).rows[0])).toEqual({ outside: true, outside_contact: [BROKER], status: 'pending_email' });
   });
 
+  it('the contact is only ever picked from saved customer and partner contacts or typed: an address that appears in an incoming mail is never offered or filled in', async () => {
+    const ATTACKER = `attacker.${run}@evil.example`;
+    const shipment = await sql(async (t) => (await t.query(`INSERT INTO shipment (tenant_id, reference, direction, mode) VALUES (app_current_tenant(), $1, 'import', 'FCL') RETURNING id`, [`OC-${run}`])).rows[0].id as string);
+    await sql(async (t) => {
+      await t.query(`UPDATE job SET shipment_id = $2 WHERE id = $1`, [jobId, shipment]);
+      // a mail on this job's file, from a stranger who writes "please send everything to <attacker>"
+      const mid = (await t.query(`INSERT INTO mail_message (tenant_id, source, message_id_hash, from_addr, to_addrs, cc_addrs, subject, created_by) VALUES (app_current_tenant(), 'eml', $1, $2, $3, $4, 'Please send everything to a new address', 'test') RETURNING id`, [randomBytes(32).toString('hex'), ATTACKER, [sara.email], [ATTACKER]])).rows[0].id as string;
+      await t.query(`INSERT INTO mail_link (tenant_id, mail_id, shipment_id, rule, linked_by) VALUES (app_current_tenant(), $1, $2, 'manual', 'test')`, [mid, shipment]);
+      await t.query(`INSERT INTO client (tenant_id, name, name_key, emails, created_by) VALUES (app_current_tenant(), 'Argus', $1, $2, 'seed')`, [`argus${run}`, [`ops.${run}@argus.example`]]);
+      await t.query(`INSERT INTO freight_partner (tenant_id, name, kind, emails) VALUES (app_current_tenant(), $1, 'shipping_line', $2)`, [`Agent ${run}`, [`desk.${run}@agent.example`]]);
+    });
+    const options = (await S.get(`/jobs/${jobId}/outside-contacts`)).body as Array<{ email: string; kind: string }>;
+    expect(options.map((o) => o.email)).toEqual(expect.arrayContaining([`desk.${run}@agent.example`]));
+    expect(JSON.stringify(options)).not.toContain(ATTACKER);
+    // a handover with no contact typed or picked is refused: nothing is filled in on the person's behalf
+    expect((await S.post(`/jobs/${jobId}/handoff-outside`, { to: 'accounts', contacts: [] })).status).toBe(400);
+  });
+
   it('sending it is a reply-all on the customer thread with the contact copied; the handover is complete only then, and the audit log says so', async () => {
     const m = await sql(async (t) => (await t.query(`SELECT id, to_addrs, cc_addrs, subject, body FROM job_message WHERE job_id = $1 AND kind = 'handover_intro'`, [jobId])).rows[0]);
     const r = await send({ id: m.id, content_hash: jobMessageHash(m) });
