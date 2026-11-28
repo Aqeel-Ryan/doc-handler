@@ -22,7 +22,7 @@ export const E2E_ENV: Record<string, string> = {
   S3_ENDPOINT: process.env.S3_ENDPOINT ?? 'http://localhost:4566', S3_REGION: 'me-central-1', S3_BUCKET: process.env.S3_BUCKET ?? 'marsa-documents',
   S3_ACCESS_KEY: process.env.S3_ACCESS_KEY ?? 'marsa-dev', S3_SECRET_KEY: process.env.S3_SECRET_KEY ?? 'marsa-dev-secret', ANTHROPIC_API_KEY: '',
   INBOUND_MAIL_DOMAIN: 'in.e2e.test', INBOUND_WEBHOOK_SECRET: 'e2e-inbound-secret-0123456789abcdef',
-  LLM_COST_CEILING_PER_REQUEST: '0.005', COOKIE_INSECURE_DEV: '1', NEXT_TELEMETRY_DISABLED: '1', TZ: 'UTC',
+  LLM_COST_CEILING_PER_REQUEST: '0.005', SIGNIN_LIMIT_PER_10_MIN: '80', COOKIE_INSECURE_DEV: '1', NEXT_TELEMETRY_DISABLED: '1', TZ: 'UTC',
 };
 // Dev-only variables (packages/access/src/dev-env.ts) from the developer's shell never reach the stack: each is blanked unless this file sets it on purpose (COOKIE_INSECURE_DEV: the browser talks http to 127.0.0.1).
 const env = { ...process.env, ...Object.fromEntries(DEV_ONLY_ENV.filter((k) => !(k in E2E_ENV)).map((k) => [k, ''])), ...E2E_ENV };
