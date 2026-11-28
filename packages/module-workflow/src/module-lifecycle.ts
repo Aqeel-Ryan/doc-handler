@@ -1,6 +1,7 @@
 import type { Db, Tx } from '@marsa/db';
 import { withTenant, withoutTenant } from '@marsa/db';
-import { audit, dbEntitlements, MODULE_LABEL, MODULES, moduleStatus, type EntitlementRow, type ModuleName } from '@marsa/kernel';
+import { audit, dbEntitlements, MODULE_LABEL, MODULES, moduleStatus, unlicensedWork, type EntitlementRow, type ModuleName } from '@marsa/kernel';
+import { raiseTask } from './followups/checklist.ts';
 import { WorkflowError } from './jobs.ts';
 
 /**
@@ -9,6 +10,7 @@ import { WorkflowError } from './jobs.ts';
  */
 export const MODULE_TRIAL_DAYS = () => Math.max(1, Number(process.env.MODULE_TRIAL_DAYS ?? 14));
 const DAY = 86_400_000;
+const ROLE_LABEL_FALLBACK: Record<string, string> = { sales_manager: 'Sales manager', sales_coordinator: 'Sales coordinator', customs_declarant: 'Customs declarant', finance: 'Finance', staff: 'Staff' };
 
 const rowOf = async (tx: Tx, module: ModuleName) => (await tx.query<EntitlementRow & { trial_used_at: Date | null }>(`SELECT module, enabled, starts_at, ends_at, status, trial_used_at FROM tenant_entitlement WHERE module = $1`, [module])).rows[0] ?? null;
 const upsert = (tx: Tx, module: ModuleName, f: { enabled: boolean; status: string; ends_at: Date | null; starts_at: Date | null; trial_used_at?: Date | null }) =>
@@ -36,6 +38,27 @@ export async function switchModuleOff(tx: Tx, actor: string, module: ModuleName,
   if (moduleStatus(r ? [r] : [], module, now) === 'off') throw new WorkflowError('conflict', `${MODULE_LABEL[module]} is already off.`);
   await upsert(tx, module, { enabled: false, status: 'off', starts_at: r?.starts_at ? new Date(r.starts_at) : null, ends_at: null });
   await audit(tx, { actor, action: 'module.off', entity: 'module', entityId: module, data: { module, reason: reason ?? null } });
+  await notifyModuleOff(tx, module, now);
+}
+
+/** People whose work belongs to a module the company no longer has: their role, or all of their department's functions. */
+export async function usersAffected(tx: Tx, module: ModuleName, now: Date = new Date()): Promise<Array<{ id: string; name: string; role: string }>> {
+  const licensed = await dbEntitlements(tx, () => now).all();
+  const rows = (await tx.query(`SELECT u.id, u.display_name, u.role, d.functions FROM app_user u LEFT JOIN company_department d ON d.tenant_id = u.tenant_id AND d.id = u.company_department_id WHERE u.status = 'active'`)).rows;
+  return rows.filter((r) => unlicensedWork({ role: r.role, functions: r.functions ?? [] }, licensed).includes(module)).map((r) => ({ id: r.id, name: r.display_name, role: r.role }));
+}
+
+/**
+ * A module was switched off (or has run out): the Owners and Managers get a task saying who is affected, and each affected person gets one saying their work needs the module. The Team
+ * screen flags the same people for as long as the module stays off. Nothing is deleted or deactivated.
+ */
+export async function notifyModuleOff(tx: Tx, module: ModuleName, now: Date): Promise<number> {
+  const label = MODULE_LABEL[module];
+  const affected = await usersAffected(tx, module, now);
+  const owners = (await tx.query(`SELECT id FROM app_user WHERE status = 'active' AND role IN ('owner', 'manager')`)).rows.map((r) => r.id as string);
+  let n = await raiseTask(tx, owners, `${label} is switched off`, affected.length ? `${affected.length} ${affected.length === 1 ? 'person has' : 'people have'} work that belongs to ${label}: ${affected.map((a) => `${a.name} (${ROLE_LABEL_FALLBACK[a.role] ?? a.role})`).join(', ')}. They keep their logins; their ${label} screens are closed until the module is switched on again. Nothing was deleted.` : `Nobody's role belongs only to ${label}. Its data is kept and returns when it is switched on again.`, '/settings/modules', 'service:modules');
+  n += await raiseTask(tx, affected.map((a) => a.id), `${label} is switched off for your company`, `Your work belongs to the ${label} module, which is off, so its screens are closed to you. Ask your Owner if it is meant to come back.`, '/tasks', 'service:modules');
+  return n;
 }
 
 /** Operator: makes the module active (optionally until a date), ending a trial or a grace period. */
@@ -57,6 +80,7 @@ export async function moduleOverview(tx: Tx, now: Date) {
 const KINDS = {
   trial_3d: (m: string, when: string) => ({ subject: `${m} trial ends in 3 days`, text: `Your ${m} trial ends on ${when}. Ask for the module to be activated to keep using it. Nothing is deleted if it ends: your data stays and is back when the module is on again.` }),
   trial_1d: (m: string, when: string) => ({ subject: `${m} trial ends tomorrow`, text: `Your ${m} trial ends on ${when}. After that the ${m} data can be read but nothing is sent or changed, for a short grace period, and then the module is off. Nothing is deleted.` }),
+  off: (m: string, _w: string) => ({ subject: `${m} has switched off`, text: `The ${m} module has switched off. Its data is kept and returns when the module is switched on again. People whose work belongs to it are flagged on the Team screen.` }),
   trial_ended: (m: string, _w: string) => ({ subject: `${m} trial has ended`, text: `Your ${m} trial has ended. Its data can be read for now; nothing is sent or changed. Ask for the module to be activated to carry on.` }),
   grace_ending: (m: string, when: string) => ({ subject: `${m} will switch off on ${when}`, text: `The ${m} module switches off on ${when}. Its data is kept and returns when the module is switched on again.` }),
 };
@@ -64,7 +88,7 @@ export type WarnKind = keyof typeof KINDS;
 
 /** Sends each module's warnings once: 3 days and 1 day before its trial ends, when it ends, and 48 hours before the grace period does. To the Owners. */
 export async function sendModuleWarnings(app: Db, now: Date, mail: ((to: string, subject: string, text: string) => Promise<void>) | null, graceHours = Math.max(0, Number(process.env.TRIAL_ERASE_GRACE_HOURS ?? 168))): Promise<Record<WarnKind, number> & { failed: number }> {
-  const out = { trial_3d: 0, trial_1d: 0, trial_ended: 0, grace_ending: 0, failed: 0 };
+  const out = { trial_3d: 0, trial_1d: 0, trial_ended: 0, grace_ending: 0, off: 0, failed: 0 };
   if (!mail) return out;
   const tenants = await withoutTenant(app, async (tx) => (await tx.query(`SELECT tenant_id FROM tenant_directory WHERE status = 'active'`)).rows.map((r) => r.tenant_id as string));
   for (const t of tenants) {
@@ -79,6 +103,7 @@ export async function sendModuleWarnings(app: Db, now: Date, mail: ((to: string,
         if (left > 0 && left <= 1 * DAY) due.push({ module: r.module, kind: 'trial_1d', ends, when: ends });
         if (left <= 0 && now < graceEnd) due.push({ module: r.module, kind: 'trial_ended', ends, when: ends });
         if (left <= 0 && now < graceEnd && graceEnd.getTime() - now.getTime() <= 48 * 3_600_000) due.push({ module: r.module, kind: 'grace_ending', ends, when: graceEnd });
+        if (left <= 0 && now >= graceEnd) due.push({ module: r.module, kind: 'off', ends, when: graceEnd });
       }
       if (!due.length) return;
       const owners = (await tx.query(`SELECT email FROM app_user WHERE role = 'owner' AND status = 'active'`)).rows.map((r) => r.email as string);
@@ -88,6 +113,7 @@ export async function sendModuleWarnings(app: Db, now: Date, mail: ((to: string,
         const m = KINDS[d.kind](MODULE_LABEL[d.module], d.when.toISOString().slice(0, 16).replace('T', ' ') + ' UTC');
         let sent = 0;
         for (const to of owners) { try { await mail(to, m.subject, m.text); sent++; } catch { out.failed++; } }
+        if (d.kind === 'off') await notifyModuleOff(tx, d.module, now);
         if (sent) out[d.kind]++; else await tx.query(`DELETE FROM module_warning WHERE module = $1 AND kind = $2 AND period = $3`, [d.module, d.kind, d.ends]).catch(() => undefined);
       }
     });

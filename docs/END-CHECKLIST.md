@@ -353,3 +353,6 @@ Native mode, the file export and the generic REST push need nothing from you. Fo
 - [ ] **Ask each customs authority (Qatar Customs, ZATCA, Dubai Customs and Abu Dhabi) whether a broker API exists**; direct filing refuses until credentials and an official API are confirmed.
 - Module trial length (`MODULE_TRIAL_DAYS`, default 14) and the module-trial warning mails: confirm the number and the wording before any company is given a module trial.
 - Demo per module (fictional TMS feed, people per module): review each demo before showing it to a prospect; the scenario player still offers all scenarios whatever modules the demo has.
+- Which regimes need a guarantee in each country (MARSA asks for one for temporary admission, bonded entry and transit until a profile says otherwise), and the re-export reminder days.
+- The airport table in `packages/kernel/src/shipped-from.ts` covers the GCC and common origins only: add the airports your customers ship from; an airport not in it is "not applicable", never guessed.
+- Headless Chromium must be installed on the API server (as for the quotation) for the filing pack and audit pack PDFs.

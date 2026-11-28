@@ -33,3 +33,4 @@ export * from './customs-value.ts';
 export * from './evidence.ts';
 export * from './customer-key.ts';
 export * from './filing-pack.ts';
+export * from './shipped-from.ts';

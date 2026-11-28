@@ -5,25 +5,13 @@ import { withoutViewer, withTenant, type Db } from '@marsa/db';
 import { MODULES, type ModuleName } from '@marsa/kernel';
 import { pushToConnections, recordDutyPaid, saveConnection } from '@marsa/module-workflow';
 import { seedTenant } from '../../../tools/scripts/seed.ts';
-import { CONTROLLERS } from '../src/app.module.ts';
-import { MODULE_KEY } from '../src/common/module.guard.ts';
+import { routes } from './support/route-table.ts';
 import { Client, newUser, setupDb, startApi, testDeps } from './helpers.ts';
 
 /**
  * Modules in combination. For each pair a company has: every route of its two modules gets past the module guard, every route of the other three is refused, both entry points start a job,
  * and where the two modules touch (a paid duty and Accounts) the hand-off between them is the right one.
  */
-const PATH = 'path', METHOD = 'method', VERBS = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'], ID = '00000000-0000-4000-8000-0000000000aa';
-const routes = CONTROLLERS.flatMap((C) => {
-  const base = Reflect.getMetadata(PATH, C) ?? '';
-  return Object.getOwnPropertyNames(C.prototype).filter((k) => k !== 'constructor').flatMap((k) => {
-    const h = (C.prototype as unknown as Record<string, object>)[k]!;
-    const p = Reflect.getMetadata(PATH, h), m = Reflect.getMetadata(METHOD, h);
-    if (p === undefined || m === undefined) return [];
-    const module = (Reflect.getMetadata(MODULE_KEY, h) ?? Reflect.getMetadata(MODULE_KEY, C)) as ModuleName | 'core';
-    return [{ method: VERBS[m] ?? 'GET', url: `/${[base, p].filter(Boolean).join('/')}`.replace(/\/+/g, '/').replace(/:[A-Za-z]+/g, ID), module }];
-  });
-});
 const PAIRS: Array<[ModuleName, ModuleName]> = [['sales', 'ops_docs'], ['ops_docs', 'customs'], ['customs', 'accounts'], ['ops_docs', 'transport'], ['sales', 'customs']];
 const ENTRY: Record<ModuleName, string> = { sales: '/jobs', ops_docs: '/jobs/from-documents', customs: '/jobs/customs-request', transport: '/jobs/delivery-request', accounts: '/jobs/from-charge' };
 const DEPT: Record<ModuleName, string> = { sales: 'sales', ops_docs: 'documentation', customs: 'customs', transport: 'transport', accounts: 'accounts' };

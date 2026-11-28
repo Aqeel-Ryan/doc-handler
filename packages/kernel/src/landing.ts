@@ -1,4 +1,4 @@
-import type { ModuleName } from './entitlements.ts';
+import { ROLE_MODULE, type ModuleName } from './entitlements.ts';
 
 /**
  * Where a person lands after signing in (brief section 3): their own default module if they chose one, else their role's default, else the
@@ -24,3 +24,15 @@ export function landingFor(p: { entitled: readonly ModuleName[]; defaultModule?:
 }
 
 export const landingPath = (l: Landing): string => (l.kind === 'module' ? `/modules/${l.module}` : '/tasks');
+
+/**
+ * The modules a person's work belongs to that the company does not have (so they are flagged): a role tied to a module (Sales manager, Customs declarant, Finance), or a staff
+ * member whose department's functions all belong to modules the company has not got. Owners, Managers, Viewers and Operations are never flagged.
+ */
+export function unlicensedWork(p: { role: string; functions?: readonly string[] | null }, licensed: readonly ModuleName[]): ModuleName[] {
+  const m = ROLE_MODULE[p.role];
+  if (m) return licensed.includes(m) ? [] : [m];
+  if (p.role !== 'staff') return [];
+  const mods = [...new Set((p.functions ?? []).map((f) => FUNCTION_MODULE[f]).filter((x): x is ModuleName => !!x))];
+  return mods.length && mods.every((x) => !licensed.includes(x)) ? mods : [];
+}

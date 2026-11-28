@@ -12,6 +12,7 @@ import { tenantInfo, type Deps } from '@marsa/module-consistency';
 import { clearSessionCookies, DEPS, RateLimiter, setSessionCookies, type AuthedRequest } from '../../common/auth.guard.ts';
 import { authHttpError, parse as parseBody } from '../../common/http.ts';
 import { AnyUser } from '../../common/permission.guard.ts';
+import { registerLimitPerHour, signInLimitPer10Min } from '../../common/limits.ts';
 import { publicBaseUrl, systemMailer } from '../../common/system-mailer.ts';
 import { Core } from '../../common/module.guard.ts';
 
@@ -39,11 +40,12 @@ const MfaRequired = z.object({ required: z.boolean() }).strict();
 
 const parse = <T extends z.ZodTypeAny>(schema: T, body: unknown): z.infer<T> => parseBody(schema, body, 'Please fill in every field.');
 
-const signInLimit = new RateLimiter(Number(process.env.SIGNIN_LIMIT_PER_10_MIN ?? 20), 10 * 60_000);
+let signInLimiter: RateLimiter | null = null;
+const signInLimit = { allow: (k: string) => (signInLimiter ??= new RateLimiter(signInLimitPer10Min(), 10 * 60_000)).allow(k) };
 const resetLimit = new RateLimiter(10, 10 * 60_000);
 // Sign-ups per client address per hour (REGISTER_LIMIT_PER_HOUR, default 5). Created on first use so a test can raise it.
 let registerLimiter: RateLimiter | null = null;
-const registerLimit = () => (registerLimiter ??= new RateLimiter(Number(process.env.REGISTER_LIMIT_PER_HOUR ?? 5), 60 * 60_000));
+const registerLimit = () => (registerLimiter ??= new RateLimiter(registerLimitPerHour(), 60 * 60_000));
 const meta = (req: AuthedRequest) => ({ ip: req.ip ?? null, userAgent: String(req.headers['user-agent'] ?? '') });
 
 @Core()

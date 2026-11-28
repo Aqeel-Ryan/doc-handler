@@ -48,6 +48,7 @@ export function FilingPackView({ jobId }: { jobId: string }) {
           <div className="actions">
             <a className="button" href={`/api/proxy/jobs/${jobId}/declaration/filing-pack.csv`} data-testid="pack-csv"><T>Download CSV</T></a>
             <a className="button" href={`/api/proxy/jobs/${jobId}/declaration/filing-pack.xlsx`} data-testid="pack-xlsx"><T>Download Excel</T></a>
+            <a className="button" href={`/api/proxy/jobs/${jobId}/declaration/filing-pack.pdf`} data-testid="pack-pdf"><T>Download PDF</T></a>
             <a className="button" href={`/jobs/${jobId}/filing-pack`} target="_blank" rel="noreferrer" data-testid="pack-print"><T>Printable summary (English and Arabic)</T></a>
           </div>
         </>

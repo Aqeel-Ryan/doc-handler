@@ -1,9 +1,10 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query, Req, StreamableFile } from '@nestjs/common';
+import { ServiceUnavailableException, BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query, Req, StreamableFile } from '@nestjs/common';
 import { z } from 'zod';
 import { can } from '@marsa/access';
 import { withoutViewer, withTenant } from '@marsa/db';
 import type { Deps } from '@marsa/module-consistency';
 import { customsEvalContext, routeAuditFindings } from '@marsa/module-workflow';
+import { auditPackPdf, PdfEngineMissing } from '@marsa/module-workflow';
 import { AuditDecisionError, AuditInputError, auditDashboard, auditDeclaration, auditDetail, customerAuditPack, decideAuditCheck, getAuditSettings, listAudits, saveAuditSettings } from '@marsa/module-requirements';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { InModule } from '../../common/module.guard.ts';
@@ -54,6 +55,17 @@ export class CustomsAuditController {
     this.admin(req);
     if (!customer.trim()) throw new NotFoundException('Say which customer.');
     return this.tx(req, (tx) => customerAuditPack(tx, customer));
+  }
+
+  @Need('job.view')
+  @Get('customs/audit/pack.pdf')
+  async packPdf(@Req() req: AuthedRequest, @Query('customer') customer = '') {
+    this.admin(req);
+    if (!customer.trim()) throw new NotFoundException('Say which customer.');
+    const p = await this.tx(req, (tx) => customerAuditPack(tx, customer));
+    let bytes: Buffer;
+    try { bytes = await auditPackPdf(p.customer, p.rows, this.deps.now()); } catch (e) { if (e instanceof PdfEngineMissing) throw new ServiceUnavailableException('The PDF engine is not installed on this server. Use the CSV.'); throw e; }
+    return new StreamableFile(bytes, { type: 'application/pdf', disposition: `attachment; filename="audit-pack.pdf"` });
   }
 
   @Need('job.view')

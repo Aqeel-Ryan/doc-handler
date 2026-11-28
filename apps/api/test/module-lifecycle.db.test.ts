@@ -85,8 +85,11 @@ describe('warnings before a trial ends', () => {
     expect(new Set(sent.map((s) => s.to)).size).toBe(1);
     expect(await sendModuleWarnings(db, NOW, null)).toMatchObject({ trial_3d: 0 }); // no mailer, nothing sent
   });
-  it('after the grace period the module is off: nothing more is sent', async () => {
+  it('after the grace period the module is off: one last mail says so, then nothing more is sent', async () => {
     const gone = new Date(NOW.getTime() + 30 * 86_400_000);
+    sent.length = 0;
+    await sendModuleWarnings(db, gone, mail, 168);
+    expect(sent.map((x) => x.subject)).toEqual(['Transport has switched off']);
     sent.length = 0;
     await sendModuleWarnings(db, gone, mail, 168);
     expect(sent).toEqual([]);
@@ -127,5 +130,47 @@ describe('model cost is charged to the module its work was for', () => {
     expect(u.map((x) => [x.module, x.calls]).sort()).toEqual([['core', 1], ['customs', 1], ['sales', 1]]);
     expect(u.find((x) => x.module === 'customs')!.cost).toBeGreaterThan(u.find((x) => x.module === 'core')!.cost);
     setUsageSink(null);
+  });
+});
+
+describe('a module switched off: the Owner is told and the people it affects are flagged', () => {
+  it('the Owners get a task naming who is affected, each affected person gets one, the Team screen flags them, and switching it back on clears the flag', async () => {
+    const t2 = await newTenant(db, 'OffNotice');
+    const sql2 = <R>(fn: Parameters<typeof withTenant<R>>[2]) => withTenant(db, t2, fn);
+    await sql2((t) => t.query(`UPDATE tenant_entitlement SET enabled = (module IN ('customs', 'sales')), status = CASE WHEN module IN ('customs', 'sales') THEN 'active' ELSE 'off' END`));
+    const ownerU = await newUser(db, t2, 'owner'), declU = await newUser(db, t2, 'customs_declarant', { department: 'customs' }), salesU = await newUser(db, t2, 'sales_manager');
+    const owner = await new Client(api.base).signIn(ownerU.email);
+    expect((await owner.get('/team')).body.users.every((u: { needs_modules: unknown[] }) => u.needs_modules.length === 0)).toBe(true);
+    expect((await owner.post('/settings/modules/customs', { action: 'off' })).status).toBe(200);
+    const tasks = (await sql2((t) => t.query(`SELECT user_id, title, detail FROM user_task WHERE title LIKE 'Customs is switched off%'`))).rows;
+    const forOwner = tasks.find((x) => x.user_id === ownerU.id)!;
+    expect(forOwner.title).toBe('Customs is switched off');
+    expect(forOwner.detail).toMatch(/1 person has work that belongs to Customs/);
+    expect(forOwner.detail).toMatch(/Customs declarant/);
+    expect(forOwner.detail).toMatch(/Nothing was deleted/);
+    expect(tasks.find((x) => x.user_id === declU.id)!.title).toBe('Customs is switched off for your company');
+    expect(tasks.some((x) => x.user_id === salesU.id)).toBe(false); // Sales is still on
+    const team = (await owner.get('/team')).body.users as Array<{ id: string; needs_modules: Array<{ module: string }> }>;
+    expect(team.find((u) => u.id === declU.id)!.needs_modules).toEqual([{ module: 'customs', label: 'Customs' }]);
+    expect(team.find((u) => u.id === salesU.id)!.needs_modules).toEqual([]);
+    expect(team.find((u) => u.id === ownerU.id)!.needs_modules).toEqual([]);
+    // nobody is deactivated and the data is kept
+    expect((await sql2((t) => t.query(`SELECT count(*)::int AS n FROM app_user WHERE status = 'active'`))).rows[0].n).toBe(3);
+    await sql2((t) => t.query(`UPDATE tenant_entitlement SET enabled = true, status = 'active' WHERE module = 'customs'`));
+    expect(((await owner.get('/team')).body.users as Array<{ needs_modules: unknown[] }>).every((u) => u.needs_modules.length === 0)).toBe(true);
+  });
+  it('a module that runs out (its grace period over) does the same, once', async () => {
+    const t3 = await newTenant(db, 'RunOut');
+    const sql3 = <R>(fn: Parameters<typeof withTenant<R>>[2]) => withTenant(db, t3, fn);
+    await sql3((t) => t.query(`UPDATE tenant_entitlement SET enabled = (module = 'accounts'), status = CASE WHEN module = 'accounts' THEN 'trial' ELSE 'off' END, ends_at = CASE WHEN module = 'accounts' THEN $1::timestamptz END`, [new Date(NOW.getTime() - 9 * 86_400_000)]));
+    const ownerU = await newUser(db, t3, 'owner'); const fin = await newUser(db, t3, 'finance');
+    sent.length = 0;
+    const r = await sendModuleWarnings(db, NOW, mail, 168);
+    expect(r.off).toBeGreaterThanOrEqual(1);
+    expect(sent.map((s) => s.subject)).toContain('Accounts has switched off');
+    const tk = (await sql3((t) => t.query(`SELECT user_id, title FROM user_task WHERE title LIKE 'Accounts is switched off%'`))).rows;
+    expect(tk.map((x) => x.user_id).sort()).toEqual([ownerU.id, fin.id].sort());
+    const again = await sendModuleWarnings(db, NOW, mail, 168);
+    expect(again.off).toBe(0);
   });
 });

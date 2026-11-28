@@ -148,8 +148,10 @@ export async function customsTick(tx: Tx, jobId: string, s: FileSignalsLike, tar
   const cur = await getDeclaration(tx, jobId);
   // The regime follows the shipment unless a person chose one: goods only passing through are in transit (never import duty), exports are exports, a free-zone shipment enters the zone.
   const ship = job.shipment_id ? (await tx.query(`SELECT transit_through_country, is_free_zone FROM shipment WHERE id = $1`, [job.shipment_id])).rows[0] : null;
-  const derived: DeclarationKind = job.direction === 'transit' || ship?.transit_through_country ? 'transit' : job.direction === 'export' ? 'export' : ship?.is_free_zone ? 'free_zone_entry' : 'import';
-  if (cur && !cur.kind_manual && cur.kind !== derived && ['draft', 'ready'].includes(cur.status)) await tx.query(`UPDATE customs_declaration SET kind = $2 WHERE job_id = $1`, [jobId, derived]);
+  const admitted = !!(await tx.query(`SELECT 1 FROM declaration_header WHERE job_id = $1 AND admission_until IS NOT NULL`, [jobId])).rows[0];
+  const derived: DeclarationKind = job.direction === 'transit' || ship?.transit_through_country ? 'transit' : job.direction === 'export' ? 'export' : ship?.is_free_zone ? 'free_zone_entry' : admitted ? 'temporary_admission' : 'import';
+  // what MARSA suggests from the shipment is only a suggestion: a change of it takes a declarant's confirmation away
+  if (cur && !cur.kind_manual && cur.kind !== derived && ['draft', 'ready'].includes(cur.status)) await tx.query(`UPDATE customs_declaration SET kind = $2, regime_confirmed_by = NULL, regime_confirmed_at = NULL WHERE job_id = $1`, [jobId, derived]);
   const open = !cur || cur.status === 'draft' || cur.status === 'ready';
   if (open) {
     const status = missing.length ? 'draft' : 'ready';
@@ -261,7 +263,7 @@ export async function setDeclarationKind(tx: Tx, actor: Actor, jobId: string, ki
   if (!(DECLARATION_KINDS as readonly string[]).includes(kind)) throw new WorkflowError('invalid', 'Choose import, export, bonded entry, bonded release, transit, re-export, temporary admission or a free-zone entry or release.');
   const { d } = await working(tx, actor, jobId);
   if (!['draft', 'ready'].includes(d.status)) throw new WorkflowError('conflict', 'This declaration was already recorded as filed: the kind cannot change.');
-  await tx.query(`UPDATE customs_declaration SET kind = $2, kind_manual = true, updated_at = now() WHERE job_id = $1`, [jobId, kind]);
+  await tx.query(`UPDATE customs_declaration SET kind = $2, kind_manual = true, regime_confirmed_by = NULL, regime_confirmed_at = NULL, updated_at = now() WHERE job_id = $1`, [jobId, kind]);
   await audit(tx, { actor: actor.label, action: 'customs.declaration_kind', entity: 'job', entityId: jobId, data: { kind } });
 }
 

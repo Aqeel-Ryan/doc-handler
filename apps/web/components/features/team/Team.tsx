@@ -6,7 +6,7 @@ import { StatusPill } from '@/components/ui';
 import { T, useTr, useTrD, TD } from '@/components/T';
 
 export interface TeamData {
-  users: Array<{ id: string; email: string; display_name: string; role: string; department: string | null; company_department_id: string | null; department_name: string | null; shipment_scope: 'all' | 'assigned'; status: string; email_verified_at: string | null; last_seen_at: string | null; capabilities?: string[] }>;
+  users: Array<{ needs_modules?: Array<{ module: string; label: string }>; id: string; email: string; display_name: string; role: string; department: string | null; company_department_id: string | null; department_name: string | null; shipment_scope: 'all' | 'assigned'; status: string; email_verified_at: string | null; last_seen_at: string | null; capabilities?: string[] }>;
   invites: Array<{ id: string; email: string; role: string; department: string | null; department_name: string | null; expires_at: string }>;
   /** The company's own departments, and the functions each covers. */
   company_departments: Array<{ id: string; name: string; functions: string[]; people: number; invites: number }>;
@@ -95,6 +95,7 @@ export function UserRow({ u, roles, departments, isSelf }: { u: TeamData['users'
     <tr>
       <td><b>{u.display_name}</b>{isSelf && <span className="muted"> <T>(you)</T></span>}<div className="small muted">{u.email}</div>
         {u.email_verified_at ? <span className="small muted"><T>Email verified</T></span> : <span className="small muted"><T>Email not verified yet</T></span>}
+        {(u.needs_modules ?? []).map((m) => <div key={m.module} className="small" data-testid="needs-module" data-module={m.module}><b>{tr('Needs the {module} module, which is off', { module: m.label })}</b></div>)}
         {err && <div className="form-error" role="alert">{err}</div>}</td>
       <td>
         <label className="visually-hidden" htmlFor={`role-${u.id}`}><T>Role for</T> {u.display_name}</label>

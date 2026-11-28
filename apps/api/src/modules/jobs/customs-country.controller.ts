@@ -1,10 +1,10 @@
-import { Body, ConflictException, StreamableFile, Controller, ForbiddenException, HttpException, Get, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query, Req } from '@nestjs/common';
+import { ServiceUnavailableException, Body, ConflictException, StreamableFile, Controller, ForbiddenException, HttpException, Get, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query, Req } from '@nestjs/common';
 import { z } from 'zod';
 import { can } from '@marsa/access';
 import { withoutViewer, withTenant } from '@marsa/db';
 import { audit, buildFilingPack, COUNTRY_NAMES, FilingNotConnected, filingAdapterFor, packCsv, REGIONS, systemFor, TEMPLATE_COUNTRIES } from '@marsa/kernel';
 import { llmModels, type Deps } from '@marsa/module-consistency';
-import { decideReassessment, listReassessments, noteReassessment, recordInspectionDetail, recordLane, packXlsx, sanctions, confirmArabic, setArabicDraft, addBrokerAuth, approveDeclaration, clearanceRegion, fourEyesOn, listBrokerAuth, overrideClearanceRegion, revokeBrokerAuth, setFourEyes, setNationalStatus, statusHistory, statusesInText, clearanceCountry, confirmLineCodes, customerKey, customsEvalContext, instructionTrader, raiseCustomsTasks, disableCountry, enabledCountries, enableCountry, getDeclaration, getHeader, getLines, getValuation, instructionCode, instructionHistory, instructionInsurance, latestInstruction, latestProfile, libraryHit, linesFromInvoice, listLibrary, noteSuggested, overrideClearanceCountry, profileHistory, replaceLines, rulesForJob, saveInstruction, saveProfile, setHeader, setValuation, type Rule } from '@marsa/module-workflow';
+import { filingPackPdf as pdfOfFilingPack, PdfEngineMissing, GUARANTEE_REGIMES_DEFAULT, clearGuarantee, confirmRegime, getGuarantee, recordReExported, saveGuarantee, GUARANTEE_KINDS, decideReassessment, listReassessments, noteReassessment, recordInspectionDetail, recordLane, packXlsx, sanctions, confirmArabic, setArabicDraft, addBrokerAuth, approveDeclaration, clearanceRegion, fourEyesOn, listBrokerAuth, overrideClearanceRegion, revokeBrokerAuth, setFourEyes, setNationalStatus, statusHistory, statusesInText, clearanceCountry, confirmLineCodes, customerKey, customsEvalContext, instructionTrader, raiseCustomsTasks, disableCountry, enabledCountries, enableCountry, getDeclaration, getHeader, getLines, getValuation, instructionCode, instructionHistory, instructionInsurance, latestInstruction, latestProfile, libraryHit, linesFromInvoice, listLibrary, noteSuggested, overrideClearanceCountry, profileHistory, replaceLines, rulesForJob, saveInstruction, saveProfile, setHeader, setValuation, type Rule } from '@marsa/module-workflow';
 import { translateGoods, checkCode, editionFor, estimateFor, listChecks, listEditions, lookupTariffFor, runCustomsChecks, suggestCodes, type EvalContext } from '@marsa/module-requirements';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { InModule } from '../../common/module.guard.ts';
@@ -40,6 +40,8 @@ const Setting = z.object({ four_eyes: z.boolean() }).strict();
 const Status = z.object({ status: z.string().trim().min(1).max(80), evidence: z.string().max(4000).nullable().optional(), source: z.enum(['person', 'notification', 'screenshot']).optional() }).strict();
 const ReadText = z.object({ text: z.string().max(20_000) }).strict();
 const Broker = z.object({ country: z.string().length(2), port: z.string().max(10).nullable().optional(), reference: z.string().trim().min(1).max(120), valid_from: z.string().max(10).nullable().optional(), expires_on: z.string().max(10) }).strict();
+const GuaranteeBody = z.object({ kind: z.enum(GUARANTEE_KINDS), reference: z.string().trim().min(1).max(120), issuer: z.string().trim().max(120).nullish(), amount: z.number().finite().min(0).max(1e12), currency: z.string().trim().length(3), valid_until: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }).strict();
+const ReExported = z.object({ on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }).strict();
 const Lane = z.object({ lane: z.string().trim().min(1).max(40) }).strict();
 const Insp = z.object({ type: z.string().max(80).nullable().optional(), at: z.string().max(40).nullable().optional(), location: z.string().max(200).nullable().optional(), outcome: z.string().max(500).nullable().optional(), authority_delay: z.boolean().optional(), referral_authority: z.string().max(120).nullable().optional(), referral_expected_at: z.string().max(40).nullable().optional(), note: z.string().max(1000).nullable().optional() }).strict();
 const Reass = z.object({ kind: z.enum(['value', 'code', 'duty', 'other']), before: z.string().trim().min(1).max(300), after: z.string().trim().min(1).max(300) }).strict();
@@ -420,6 +422,17 @@ export class CustomsCountryController {
     return new StreamableFile(Buffer.from(`\uFEFF${packCsv(p)}`, 'utf8'), { type: 'text/csv; charset=utf-8', disposition: `attachment; filename="filing-pack-${p.reference}.csv"` });
   }
 
+  /** The same summary as a bilingual PDF, drawn by the headless Chromium that draws the quotation. */
+  @Need('job.view')
+  @Get('jobs/:id/declaration/filing-pack.pdf')
+  async filingPackPdf(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    const p = await this.tx(req, (tx) => this.packOf(tx, id));
+    let bytes: Buffer;
+    try { bytes = await pdfOfFilingPack(p); } catch (e) { if (e instanceof PdfEngineMissing) throw new ServiceUnavailableException('The PDF engine is not installed on this server. Use the printable page, or ask for it to be installed.'); throw e; }
+    await this.tx(req, (tx) => audit(tx, { actor: req.actor, action: 'customs.filing_pack_exported', entity: 'job', entityId: id, data: { system: p.system.key, format: 'pdf' } }));
+    return new StreamableFile(bytes, { type: 'application/pdf', disposition: `attachment; filename="filing-pack-${p.reference}.pdf"` });
+  }
+
   @Need('job.view')
   @Get('jobs/:id/declaration/filing-pack.xlsx')
   async filingPackXlsx(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
@@ -436,6 +449,55 @@ export class CustomsCountryController {
     await requireCan(this.deps, req, 'declaration.file');
     const p = await this.tx(req, (tx) => this.packOf(tx, id));
     try { return await filingAdapterFor({ key: p.system.key, name: p.system.name, country: '', extras: [] }).file(p); } catch (e) { if (e instanceof FilingNotConnected) throw new ConflictException(e.message); throw e; }
+  }
+
+  // ── the regime: suggested until a declarant confirms it; its guarantee; the day the goods left ──
+  @Need('job.view')
+  @Get('jobs/:id/declaration/regime')
+  regime(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    return this.tx(req, async (tx) => {
+      const d = (await tx.query(`SELECT kind, kind_manual, regime_confirmed_by, regime_confirmed_at FROM customs_declaration WHERE job_id = $1`, [id])).rows[0];
+      const h = (await tx.query(`SELECT admission_until, reexported_on FROM declaration_header WHERE job_id = $1`, [id])).rows[0];
+      const ymd = (x: unknown) => (x ? `${(x as Date).getFullYear()}-${String((x as Date).getMonth() + 1).padStart(2, '0')}-${String((x as Date).getDate()).padStart(2, '0')}` : null);
+      const { rules } = await this.context(tx, id);
+      const pf = rules.status === 'ok' ? rules.profile.fields : {};
+      const gr = Array.isArray(pf.guarantee_regimes?.value) && (pf.guarantee_regimes!.value as unknown[]).length ? (pf.guarantee_regimes!.value as string[]).map((x) => String(x).trim()) : [...GUARANTEE_REGIMES_DEFAULT];
+      return { guarantee_required: !!d && gr.includes(d.kind), kind: d?.kind ?? null, suggested: !!d && d.kind !== 'import' && !d.regime_confirmed_by, confirmed_by: d?.regime_confirmed_by ?? null, confirmed_at: d?.regime_confirmed_at ?? null, guarantee: await getGuarantee(tx, id), admission_until: ymd(h?.admission_until), reexported_on: ymd(h?.reexported_on) };
+    });
+  }
+
+  @Need('job.work')
+  @Post('jobs/:id/declaration/regime/confirm')
+  @HttpCode(200)
+  async confirmTheRegime(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    await requireCan(this.deps, req, 'declaration.file');
+    const actor = workflowActor(req);
+    try { await this.tx(req, async (tx) => { await confirmRegime(tx, actor, id); await this.recheck(tx, id); }); return { ok: true }; } catch (e) { return workflowHttpError(e); }
+  }
+
+  @Need('job.work')
+  @Put('jobs/:id/declaration/guarantee')
+  async putGuarantee(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    const b = parse(GuaranteeBody, body, messagesOnly);
+    const actor = workflowActor(req);
+    try { return await this.tx(req, async (tx) => { const g = await saveGuarantee(tx, actor, id, { kind: b.kind, reference: b.reference, issuer: b.issuer, amount: b.amount, currency: b.currency, validUntil: b.valid_until }); await this.recheck(tx, id); return g; }); } catch (e) { return workflowHttpError(e); }
+  }
+
+  @Need('job.work')
+  @Post('jobs/:id/declaration/guarantee/clear')
+  @HttpCode(200)
+  async removeGuarantee(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    const actor = workflowActor(req);
+    try { await this.tx(req, async (tx) => { await clearGuarantee(tx, actor, id); await this.recheck(tx, id); }); return { ok: true }; } catch (e) { return workflowHttpError(e); }
+  }
+
+  @Need('job.work')
+  @Post('jobs/:id/declaration/reexported')
+  @HttpCode(200)
+  async reExported(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    const b = parse(ReExported, body, messagesOnly);
+    const actor = workflowActor(req);
+    try { await this.tx(req, (tx) => recordReExported(tx, actor, id, b.on)); return { ok: true }; } catch (e) { return workflowHttpError(e); }
   }
 
   // ── the result: lane, inspection, what customs changed ──

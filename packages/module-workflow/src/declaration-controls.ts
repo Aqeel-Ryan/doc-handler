@@ -1,3 +1,4 @@
+import { assertRegimeConfirmed } from './regime-controls.ts';
 import type { Tx } from '@marsa/db';
 import { audit } from '@marsa/kernel';
 import { addEvent, jobRow, lockJob, WorkflowError, type Actor } from './jobs.ts';
@@ -36,6 +37,7 @@ export async function approveDeclaration(tx: Tx, actor: Actor, jobId: string): P
   if (d.status !== 'ready') throw new WorkflowError('conflict', `The worksheet still waits on: ${d.missing.join('; ')}.`);
   const drafts = (await tx.query(`SELECT line_no FROM declaration_line WHERE job_id = $1 AND arabic_status = 'draft' ORDER BY line_no`, [jobId])).rows.map((r) => r.line_no as number);
   if (drafts.length) throw new WorkflowError('conflict', `The Arabic description of line ${drafts.join(', ')} is still a draft: confirm it first.`);
+  await assertRegimeConfirmed(tx, jobId);
   if (await fourEyesOn(tx) && d.prepared_by.includes(actor.label)) throw new WorkflowError('forbidden', 'You prepared this declaration, so someone else approves it.');
   await tx.query(`UPDATE customs_declaration SET approved_by = $2, approved_at = now() WHERE job_id = $1`, [jobId, actor.label]);
   await audit(tx, { actor: actor.label, action: 'customs.declaration_approved', entity: 'job', entityId: jobId, data: { prepared_by: d.prepared_by } });

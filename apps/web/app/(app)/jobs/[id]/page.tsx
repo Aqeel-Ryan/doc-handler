@@ -6,6 +6,7 @@ import type { AccountsViewData, CustomsViewData, DeclarationViewData, Department
 import { fmtDay } from '@/lib/format';
 import { CustomsPanel, DeclarationPanel, FilePanel } from '@/components/features/jobs/DepartmentPanels';
 import { ResultRecord, type ResultData } from '@/components/features/jobs/ResultRecord';
+import { RegimePanel, type RegimeData } from '@/components/features/jobs/RegimePanel';
 import { TimelinePanel, type TimelineData } from '@/components/features/jobs/TimelinePanel';
 import { FreeTimePanel, type FreeTimeData } from '@/components/features/jobs/FreeTimePanel';
 import { PaymentsPanel, type PaymentsData } from '@/components/features/jobs/PaymentsPanel';
@@ -84,6 +85,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
   const paymentsInfo = declaration ? await api<PaymentsData>(`/jobs/${id}/payments`).catch(() => null) : null;
   const freeInfo = declaration ? await api<FreeTimeData>(`/jobs/${id}/free-time`).catch(() => null) : null;
   const timelineInfo = declaration ? await api<TimelineData>(`/jobs/${id}/timeline`).catch(() => null) : null;
+  const regimeInfo = declaration ? await api<RegimeData>(`/jobs/${id}/declaration/regime`).catch(() => null) : null;
   const me = await getMe();
   const managers = job.current_department === 'sales' && job.status === 'open' ? await api<SalesManagerOption[]>('/sales/managers').catch(() => null) : null;
   const info = catalogue.find((c) => c.department === job.current_department)!;
@@ -157,6 +159,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
             {declaration && resultInfo && declaration.declaration && !['draft', 'ready'].includes(declaration.declaration.status) && <ResultRecord jobId={job.id} data={resultInfo} canRecord={!!me?.permissions.includes('declaration.file') && declaration.can_work} />}
             {declaration && paymentsInfo && <PaymentsPanel jobId={job.id} data={paymentsInfo} canWork={!!me?.permissions.includes('job.work')} />}
             {declaration && freeInfo && <FreeTimePanel jobId={job.id} data={freeInfo} canWork={!!me?.permissions.includes('job.work')} />}
+            {declaration && regimeInfo && <RegimePanel jobId={job.id} data={regimeInfo} canDeclare={!!me?.permissions.includes('declaration.file')} />}
             {declaration && timelineInfo && <TimelinePanel jobId={job.id} data={timelineInfo} canWork={!!me?.permissions.includes('job.work')} />}
             {declaration && <FilingPackView jobId={job.id} />}
             {declaration && filingInfo?.[0] && <FilingControls jobId={job.id} data={{ national: filingInfo[0], broker: filingInfo[1] as FilingData['broker'], country: countryInfo?.country ?? null, brokerRequired: !!countryInfo?.broker_required }} canConfirm={!!me?.permissions.includes('declaration.file') && declaration.can_work} canManage={!!me?.permissions.includes('job.work')} />}

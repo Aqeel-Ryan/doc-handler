@@ -49,6 +49,8 @@ const fonts = () => (fontCss ??= `
   @font-face { font-family: 'MarsaArabic'; font-weight: 400; src: ${font('NotoNaskhArabic-Regular.ttf')}; unicode-range: U+0600-06FF, U+0750-077F, U+FB50-FDFF, U+FE70-FEFF, U+060C, U+061B, U+061F, U+0640; }
   @font-face { font-family: 'MarsaArabic'; font-weight: 700; src: ${font('NotoNaskhArabic-Bold.ttf')}; unicode-range: U+0600-06FF, U+0750-077F, U+FB50-FDFF, U+FE70-FEFF, U+060C, U+061B, U+061F, U+0640; }`);
 
+export { esc as pdfEscape, v as pdfValue, fonts as pdfFonts };
+
 /** The quotation as one HTML page: English on the left, Arabic on the right, then an Arabic summary table that runs right to left. */
 export function quoteHtml(d: QuotePdfData): string {
   const c = /^#[0-9a-f]{6}$/i.test(d.brand.color) ? d.brand.color : '#0b5d66';
@@ -108,13 +110,15 @@ async function launch(): Promise<Browser> {
   for (const o of tries) { try { return await chromium.launch({ headless: true, ...o }); } catch (e) { last = e; } }
   throw new PdfEngineMissing(`No headless Chromium for the quotation PDF (install it with \`pnpm exec playwright install chromium\`, or set PDF_CHROMIUM_PATH): ${String((last as Error)?.message ?? last).split('\n')[0]}`);
 }
-export async function renderQuotePdf(d: QuotePdfData): Promise<Buffer> {
+export const renderQuotePdf = (d: QuotePdfData): Promise<Buffer> => renderHtmlPdf(quoteHtml(d));
+/** Any page of HTML as an A4 PDF through the one shared headless Chromium (used for the quotation, the filing pack summary and the customer audit pack). */
+export async function renderHtmlPdf(html: string): Promise<Buffer> {
   browser ??= launch().catch((e) => { browser = null; throw e; });
   const b = await browser;
   if (idle) clearTimeout(idle);
   const page = await b.newPage();
   try {
-    await page.setContent(quoteHtml(d), { waitUntil: 'load' });
+    await page.setContent(html, { waitUntil: 'load' });
     await page.evaluate('document.fonts.ready');
     return await page.pdf({ format: 'A4', printBackground: true, preferCSSPageSize: true });
   } finally {

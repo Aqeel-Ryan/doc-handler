@@ -12,7 +12,7 @@ import { operatorAlertDeliverer } from './cost-alert.ts';
 import { trialLifecycle } from './trials.ts';
 import { ceilingFromEnv, recordCostAlerts, runAuditAnchoring, runAuditVerification } from '@marsa/access';
 import { AisWatcher, checkTransshipmentsEverywhere } from '@marsa/module-tracking';
-import { accountsEverywhere, chaseEverywhere, compareDueEverywhere, customsEverywhere, escalateLateEverywhere, mailHooks, operationsEverywhere, configEverywhere, docDeadlinesEverywhere, followupsEverywhere, tmsEverywhere, supplierInvoicesEverywhere, quotesEverywhere, sanctionsEverywhere, transportEverywhere } from './sales.ts';
+import { accountsEverywhere, chaseEverywhere, compareDueEverywhere, customsEverywhere, customsClearanceEverywhere, escalateLateEverywhere, mailHooks, operationsEverywhere, configEverywhere, docDeadlinesEverywhere, followupsEverywhere, tmsEverywhere, supplierInvoicesEverywhere, quotesEverywhere, sanctionsEverywhere, transportEverywhere } from './sales.ts';
 
 
 loadEnv();
@@ -156,6 +156,7 @@ const salesTimer = setInterval(async () => {
     for (const line of await operationsEverywhere(deps)) console.log(`[operations] ${line}`);
     for (const line of await escalateLateEverywhere(deps)) console.log(`[late-change] ${line}`);
     for (const line of await customsEverywhere(deps)) console.log(`[customs] ${line}`);
+    for (const line of await customsClearanceEverywhere(deps)) console.log(`[customs] ${line}`);
     for (const line of await sanctionsEverywhere(deps)) console.log(`[sanctions] ${line}`);
     for (const line of await quotesEverywhere(deps)) console.log(`[quotes] ${line}`);
     for (const line of await configEverywhere(deps)) console.log(`[config] ${line}`);

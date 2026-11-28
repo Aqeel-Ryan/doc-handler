@@ -95,7 +95,8 @@ export function CustomsAudit({ data }: { data: AuditData }) {
           <div className="actions"><button className="button primary" onClick={save} data-testid="audit-save"><T>Save</T></button></div>
           <h3><T>A customer’s audit pack</T></h3>
           <div className="actions"><input className="input" value={customer} onChange={(e) => setCustomer(e.target.value)} placeholder={tr('Customer name')} aria-label={tr('Customer name')} dir="auto" />
-            <a className="button" aria-disabled={!customer.trim()} href={customer.trim() ? `/api/proxy/customs/audit/pack.csv?customer=${encodeURIComponent(customer.trim())}` : undefined} data-testid="audit-pack"><T>Download CSV</T></a></div>
+            <a className="button" aria-disabled={!customer.trim()} href={customer.trim() ? `/api/proxy/customs/audit/pack.csv?customer=${encodeURIComponent(customer.trim())}` : undefined} data-testid="audit-pack"><T>Download CSV</T></a>
+            <a className="button" aria-disabled={!customer.trim()} href={customer.trim() ? `/api/proxy/customs/audit/pack.pdf?customer=${encodeURIComponent(customer.trim())}` : undefined} data-testid="audit-pack-pdf"><T>Download PDF</T></a></div>
         </Card>
       )}
     </div>

@@ -107,6 +107,7 @@ export function computeCustoms(i: ValueInput): ValueResult {
   });
   const excludedSpecific = lines.filter((l) => l.notEstimated).map((l) => l.lineNo);
   if (noDuty) { notes.push(`No import duty estimate: this is a ${noDuty.replace(/_/g, ' ')} declaration, which carries no import duty.`); return { goodsValue: goods, excludedSpecific: [], noDutyBecause: noDuty, originAdded, deducted, findings, freightAdded, insuranceAdded, otherAdded, cifInvoiceCurrency: cifInv, customsCurrency: i.customsCurrency, rate: i.rate, cif, lines, duty: null, vatBase: null, vat: null, problems: [...new Set(problems)], notes }; }
+  if (i.regime === 'free_zone_release' || i.regime === 'bonded_release') notes.push(`Released from the ${i.regime === 'free_zone_release' ? 'free zone' : 'bonded warehouse'} into free circulation: taxed as an import (duty and VAT as on an ordinary import).`);
   for (const l of lines.filter((x) => x.exempt)) notes.push(`Line ${l.lineNo} is duty-free: ${l.exempt}.`);
   const counted = lines.filter((l) => !l.notEstimated);
   if (excludedSpecific.length) notes.push(`Estimate excludes ${excludedSpecific.length} line${excludedSpecific.length === 1 ? '' : 's'} with specific duty.`);

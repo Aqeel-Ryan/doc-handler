@@ -116,8 +116,9 @@ export async function createJob(tx: Tx, actor: Actor, input: JobInput, opts: { s
   if (!created) throw new WorkflowError('conflict', 'A job already exists for that email.');
   const row = jobRow(created);
   await addEvent(tx, row.id, {
-    department: 'sales', kind: 'job.created', actor: actor.label,
-    summary: source === 'email' ? 'Enquiry detected in an email and a job was created.' : 'Job created.',
+    // the history says which department the job started in: a customs request is not a sales enquiry
+    department: dept, kind: 'job.created', actor: actor.label,
+    summary: source === 'email' ? (dept === 'sales' ? 'Enquiry detected in an email and a job was created.' : 'A request arrived by email and a job was created.') : 'Job created.',
     data: { source, source_mail_id: opts.sourceMailId ?? null },
   });
   await audit(tx, { actor: actor.label, action: 'job.created', entity: 'job', entityId: row.id, data: { reference, source } });

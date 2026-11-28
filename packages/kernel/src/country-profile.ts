@@ -98,6 +98,8 @@ export const PROFILE_CATALOGUE: ProfileFieldDef[] = [
   { key: 'declaration_target_hours_before_arrival', label: 'Target: declaration submitted this many hours before arrival', kind: 'number', hint: 'A target, not the legal deadline (that is the pre-filing deadline).' },
   { key: 'manifest_hours_before_arrival_far', label: 'The manifest exists this many hours before arrival (distant origins)', kind: 'number', hint: 'Used to warn when the declaration deadline is earlier than the manifest can exist.' },
   { key: 'manifest_hours_before_arrival_near', label: 'The manifest exists this many hours before arrival (nearby origins)', kind: 'number', hint: 'For the origins listed as nearby.' },
+  { key: 'guarantee_regimes', label: 'Regimes that need a guarantee', kind: 'text_list', hint: 'For example temporary_admission, bonded_entry, transit. Empty: MARSA asks for one for those three until you set it.' },
+  { key: 'reexport_alert_days', label: 'Re-export reminders (days before the date)', kind: 'text_list', hint: 'For example 30, 7, 1. Empty: 30, 7 and 1.' },
   { key: 'near_origin_countries', label: 'Nearby origin countries', kind: 'text_list', hint: 'Two-letter codes, separated by commas. Empty by default.' },
   { key: 'permit_authorities', label: 'Permit authorities', kind: 'text_list', hint: 'The authorities whose permits goods may need, separated by commas.' },
   { key: 'inspection_lanes', label: 'Inspection lanes', kind: 'text_list', hint: 'Where the system uses lanes, for example green, yellow, red.' },

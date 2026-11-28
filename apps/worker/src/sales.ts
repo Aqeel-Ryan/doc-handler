@@ -5,7 +5,7 @@ import { hashMessageId, messageKey, normaliseAddress, replyDetector, trustedAuth
 import { llmModels, queries, type Deps } from '@marsa/module-consistency';
 import { auditDeclaration, lookupTariffFor, runCustomsChecks, tariffInfoFor } from '@marsa/module-requirements';
 import { proposeEvents, readStatusMail, type StatusReader } from '@marsa/module-tracking';
-import { DEFAULT_CALENDAR, listConnections, pullConnection, sendAutomatic, followupTick, labelDocReply, docDeadlinesTick, countRequest, invoicesFromDocuments, alertRulesTick, reportsTick, rates, bondedTick, sanctions, chaseTick, compareDueJobs, escalateLateRequests, accountsTick, customsTick, freeTimeTick, manifestTick, routeAuditFindings, clearanceCountry, customsEvalContext, getDeclaration, raiseCustomsTasks, handleInboundMail, operationsTick, statusMailToInbox, transportTick, type inbox, type JsonReader } from '@marsa/module-workflow';
+import { DEFAULT_CALENDAR, listConnections, pullConnection, sendAutomatic, followupTick, reExportTick, labelDocReply, docDeadlinesTick, countRequest, invoicesFromDocuments, alertRulesTick, reportsTick, rates, bondedTick, sanctions, chaseTick, compareDueJobs, escalateLateRequests, accountsTick, customsTick, freeTimeTick, manifestTick, routeAuditFindings, clearanceCountry, customsEvalContext, getDeclaration, raiseCustomsTasks, handleInboundMail, operationsTick, statusMailToInbox, transportTick, type inbox, type JsonReader } from '@marsa/module-workflow';
 
 /**
  * The Sales automation in the worker. Two things, neither of which can send a message:
@@ -127,6 +127,28 @@ export async function operationsEverywhere(deps: Deps, now = new Date()): Promis
   for (const t of tenants) {
     const jobs = await withTenant(deps.db, t, async (tx) => (await tx.query(
       `SELECT id, reference, shipment_id FROM job WHERE status = 'open' AND current_department IN ('documentation', 'operations') AND shipment_id IS NOT NULL AND NOT (details ? 'paused')`)).rows as Array<{ id: string; reference: string; shipment_id: string }>);
+    for (const j of jobs) {
+      try {
+        const signals = await queries.fileSignals(deps.db, t, j.shipment_id, deps.rules);
+        if (!signals) continue;
+        const did = await withTenant(deps.db, t, (tx) => operationsTick(tx, j.id, signals, now));
+        if (did.length) out.push(`${j.reference}: ${did.join(', ')}`);
+      } catch (e) {
+        console.error(`[operations] could not check ${j.reference}: ${(e as Error).message}`);
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Clearance watching for every company with Customs, wherever a job has got to (not only jobs in the Customs department, and not only in companies that also have Operations):
+ * free-time clocks, the post-filing audit selection, and the manifest task before arrival. Drafts and tasks only.
+ */
+export async function customsClearanceEverywhere(deps: Deps, now = new Date()): Promise<string[]> {
+  const tenants = await entitledTenants(deps, 'customs');
+  const out: string[] = [];
+  for (const t of tenants) {
     // free-time clocks run on every open job that has one, wherever it has got to (cargo released, empty not yet back)
     const clocked = await withTenant(deps.db, t, async (tx) => (await tx.query(`SELECT DISTINCT f.job_id AS id, j.reference FROM job_free_time f JOIN job j ON j.id = f.job_id WHERE j.status = 'open'`)).rows as Array<{ id: string; reference: string }>);
     for (const c of clocked) {
@@ -137,17 +159,12 @@ export async function operationsEverywhere(deps: Deps, now = new Date()): Promis
     for (const a of toAudit) {
       try { const o = await withTenant(deps.db, t, async (tx) => { const r = await auditDeclaration(tx, a.id, await customsEvalContext(tx, a.id, now)); if (r) await routeAuditFindings(tx, { jobId: a.id, reference: r.reference, failures: r.failures, routedTo: r.routedTo }); return r; }); if (o?.selected) out.push(`${a.reference}: audited, ${o.failures} to resolve`); } catch (e) { console.error(`[customs] audit ${a.reference}: ${(e as Error).message}`); }
     }
-    for (const j of jobs) {
+    const open = await withTenant(deps.db, t, async (tx) => (await tx.query(`SELECT j.id, j.reference FROM job j WHERE j.status = 'open' AND EXISTS (SELECT 1 FROM customs_declaration d WHERE d.job_id = j.id)`)).rows as Array<{ id: string; reference: string }>);
+    for (const j of open) {
+      try { const did = await withTenant(deps.db, t, (tx) => reExportTick(tx, j.id, now)); if (did.length) out.push(`${j.reference}: ${did.join(', ')}`); } catch (e) { console.error(`[customs] re-export ${j.reference}: ${(e as Error).message}`); }
       try { const did = await withTenant(deps.db, t, (tx) => manifestTick(tx, j.id, now)); if (did.length) out.push(`${j.reference}: ${did.join(', ')}`); } catch (e) { console.error(`[customs] manifest ${j.reference}: ${(e as Error).message}`); }
-      try {
-        const signals = await queries.fileSignals(deps.db, t, j.shipment_id, deps.rules);
-        if (!signals) continue;
-        const did = await withTenant(deps.db, t, (tx) => operationsTick(tx, j.id, signals, now));
-        if (did.length) out.push(`${j.reference}: ${did.join(', ')}`);
-      } catch (e) {
-        console.error(`[operations] could not check ${j.reference}: ${(e as Error).message}`);
-      }
     }
+    try { const bn = await bondedTick(deps.db, t, now); if (bn) out.push(`${bn} bonded reminder(s)`); } catch (e) { console.error(`[customs] bonded: ${(e as Error).message}`); }
   }
   return out;
 }
@@ -192,8 +209,6 @@ export async function sanctionsEverywhere(deps: Deps, now = new Date()): Promise
     try {
       const r = await sanctions.rescreenAll(deps.db, t, 'system:screening', now);
       if (r.screened) out.push(`screened ${r.screened} shipment(s): ${r.hits} new possible match(es), ${r.open} open`);
-      const b = await bondedTick(deps.db, t, now);
-      if (b) out.push(`${b} bonded reminder(s)`);
     } catch (e) { console.error(`[sanctions] pass failed: ${(e as Error).message}`); }
   }
   return out;

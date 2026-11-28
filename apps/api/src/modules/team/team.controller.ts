@@ -5,7 +5,7 @@ import {
   rotateServiceToken, SERVICE_GRANTABLE, updateUser, listCoordinatorAssignments, setCoordinatorAssignments, setCoordinatorSeesMargins,
 } from '@marsa/access';
 import { withTenant, type Tx } from '@marsa/db';
-import { dbEntitlements, MODULE_LABEL, ROLE_MODULE, notLicensedLine } from '@marsa/kernel';
+import { dbEntitlements, MODULE_LABEL, ROLE_MODULE, notLicensedLine, unlicensedWork } from '@marsa/kernel';
 import { assertWithinLimit, fallBackDeactivatedHandovers, WorkflowError } from '@marsa/module-workflow';
 import type { Deps } from '@marsa/module-consistency';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
@@ -49,9 +49,11 @@ export class TeamController {
 
   @Get()
   async team(@Req() req: AuthedRequest) {
-    const { team, company, usage } = await withTenant(this.deps.db, req.tenantId, async (tx) => ({ team: await listTeam(tx), company: await listCompanyDepartments(tx), usage: await departmentUsage(tx) }));
+    const { team, company, usage, licensed } = await withTenant(this.deps.db, req.tenantId, async (tx) => ({ team: await listTeam(tx), company: await listCompanyDepartments(tx), usage: await departmentUsage(tx), licensed: await dbEntitlements(tx, this.deps.now).all() }));
     return {
       ...team,
+      // people whose work belongs to a module the company does not have (their logins stay; their screens for it are closed)
+      users: team.users.map((u: { role: string; department_functions?: string[] | null }) => ({ ...u, needs_modules: unlicensedWork({ role: u.role, functions: u.department_functions ?? [] }, licensed).map((m) => ({ module: m, label: MODULE_LABEL[m] })) })),
       company_departments: company.map((d) => ({ ...d, people: usage[d.id]?.people ?? 0, invites: usage[d.id]?.invites ?? 0 })),
       departments: DEPARTMENTS.map((d) => ({ department: d, label: DEPARTMENT_INFO[d].label, owns: DEPARTMENT_INFO[d].owns })),
       roles: await Promise.all(ROLES.map(async (r) => ({ role: r, label: ROLE_LABEL[r], description: ROLE_DESCRIPTION[r], module: ROLE_MODULE[r] ?? null, licensed: ROLE_MODULE[r] ? await withTenant(this.deps.db, req.tenantId, (tx) => dbEntitlements(tx, this.deps.now).has(ROLE_MODULE[r]!)) : true }))),

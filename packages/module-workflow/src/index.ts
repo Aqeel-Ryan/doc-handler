@@ -79,3 +79,5 @@ export * from './free-time.ts';
 export * from './timeline.ts';
 export * from './customs-measures.ts';
 export * from './module-lifecycle.ts';
+export * from './regime-controls.ts';
+export * from './customs-pdf.ts';
