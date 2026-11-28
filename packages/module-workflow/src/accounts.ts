@@ -3,6 +3,7 @@ import { composeDraft, customerLanguage } from './drafts/language.ts';
 import { alertDraft } from './phase8/notices.ts';
 import type { Tx } from '@marsa/db';
 import { audit } from '@marsa/kernel';
+import { assertCostsComplete } from './payments.ts';
 import { addCharge, listCharges, type ChargeInput, type ChargeRow } from './charges.ts';
 import { addEvent, jobRow, lockJob, setStage, WorkflowError, type Actor, type JobRow } from './jobs.ts';
 import { convert } from './sales/quotes.ts';
@@ -138,6 +139,7 @@ async function buildLines(tx: Tx, jobId: string): Promise<{ lines: InvoiceLine[]
 
 /** Drafts the customer invoice from the ledger; if a draft exists and the ledger changed, rebuilds it. Nothing is sent. */
 export async function draftInvoice(tx: Tx, actor: Actor, jobId: string, now = new Date()): Promise<{ invoice: InvoiceRow; changed: boolean }> {
+  await assertCostsComplete(tx, jobId); // nothing is expected until the company says what a job of its kind must have paid, with receipts
   const job = await inAccounts(tx, actor, jobId);
   const cur = await liveInvoice(tx, jobId);
   if (cur && ['issued', 'paid'].includes(cur.status)) throw new WorkflowError('conflict', `Invoice ${cur.invoice_no} is already ${cur.status === 'paid' ? 'paid' : 'issued'}.`);

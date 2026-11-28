@@ -74,3 +74,4 @@ export * from './declaration-controls.ts';
 export * from './broker-auth.ts';
 export * from './filing-export.ts';
 export * from './declaration-result.ts';
+export * from './payments.ts';

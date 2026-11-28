@@ -34,6 +34,7 @@ import { MailboxController } from './modules/mailbox/mailbox.controller.ts';
 import { PeopleController } from './modules/people/people.controller.ts';
 import { RequirementsController } from './modules/requirements/requirements.controller.ts';
 import { CustomsCountryController } from './modules/jobs/customs-country.controller.ts';
+import { PaymentsController } from './modules/jobs/payments.controller.ts';
 import { SendController } from './modules/send/send.controller.ts';
 import { SEND_JOB_MESSAGE, type SendJobMessage } from './modules/whatsapp/draft-approval.ts';
 import { SettingsController } from './modules/settings/settings.controller.ts';
@@ -66,7 +67,7 @@ import { WhatsappController } from './modules/whatsapp/whatsapp.controller.ts';
 /** Every controller; apps/api/test/routes.unit.test.ts checks each route declares its permission. */
 export const CONTROLLERS = [
   SystemController, AuthController, HomeController, ShipmentsController, DocumentsController, FindingsController, SettingsController, AuditController,
-  RequirementsController, CustomsCountryController, TeamController, CompanyDepartmentsController, CompanyAccountController, OperatorController, TriageController, LateController, TariffController, PeopleController, MailDropController, MailboxController, ImapMailboxController, SendController, LifecycleController,
+  RequirementsController, CustomsCountryController, PaymentsController, TeamController, CompanyDepartmentsController, CompanyAccountController, OperatorController, TriageController, LateController, TariffController, PeopleController, MailDropController, MailboxController, ImapMailboxController, SendController, LifecycleController,
   TrackingController, JobsController, SalesController, DepartmentController, TransportController, AccountsController, WhatsappController, TasksController, ModuleHomeController, InboxController, BookingsController, PortController, SanctionsController, RatesController, PurchaseController, InsightsController, AlexController, NoticesController, BillingController, OperatorBillingController, OnboardingController, DemoController, ExpectedDocumentsController, FollowupsController, HubController, EntryController,
 ];
 

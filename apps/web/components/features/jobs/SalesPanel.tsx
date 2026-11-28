@@ -39,6 +39,7 @@ export function SalesPanel({ jobId, v, replies = [], zone = 'Asia/Qatar' }: { jo
   // The company default is only where the field STARTS. Sales confirms the margin for this shipment (the button says which) and Accounts is told.
   const [margin, setMargin] = useState(String(v.margin.pct ?? v.settings.default_margin_pct));
   const [marginNote, setMarginNote] = useState(v.margin.note ?? '');
+  const [clearance, setClearance] = useState(false);
   const [built, setBuilt] = useState<BuildResult | null>(null);
   const [lostReason, setLostReason] = useState('');
   const [open, setOpen] = useState<string | null>(null);
@@ -250,8 +251,9 @@ export function SalesPanel({ jobId, v, replies = [], zone = 'Asia/Qatar' }: { jo
                   <p className="small" data-testid="margin-suggestion" style={{ margin: 0 }}>{v.margin_suggestion.why}. <button type="button" className="button" onClick={() => setMargin(String(v.margin_suggestion!.pct))}><T>Use</T> {v.margin_suggestion.pct}%</button> <span className="muted"><T>A suggestion only: you confirm the margin.</T></span></p>
                 )}
                 <label className="field"><span><T>Note for Accounts (optional)</T></span><input className="input" maxLength={500} value={marginNote} onChange={(e) => setMarginNote(e.target.value)} placeholder={tr('Why this margin, if it is not the usual one')} /></label>
+                <label className="check"><input type="checkbox" checked={clearance} onChange={(e) => setClearance(e.target.checked)} data-testid="clearance-included" /> <T>Clearance is included: show duties and taxes (at cost, without margin)</T></label>
                 <div className="actions">
-                  <button className="button primary" disabled={!!busy || !valid} onClick={() => call('cq', `/jobs/${jobId}/customer-quote`, { margin_pct: m, ...(marginNote.trim() ? { note: marginNote.trim() } : {}) })}>
+                  <button className="button primary" disabled={!!busy || !valid} onClick={() => call('cq', `/jobs/${jobId}/customer-quote`, { margin_pct: m, ...(marginNote.trim() ? { note: marginNote.trim() } : {}), ...(clearance ? { clearance_included: true } : {}) })}>
                     {unchanged && v.customer_quote ? tr('Redraft the quotation') : valid ? tr('Confirm {m}% and {v1} the quotation', { m, v1: v.customer_quote ? 'redraft' : 'draft' }) : tr('Draft the quotation')}
                   </button>
                 </div>

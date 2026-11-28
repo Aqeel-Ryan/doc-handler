@@ -6,6 +6,7 @@ import type { AccountsViewData, CustomsViewData, DeclarationViewData, Department
 import { fmtDay } from '@/lib/format';
 import { CustomsPanel, DeclarationPanel, FilePanel } from '@/components/features/jobs/DepartmentPanels';
 import { ResultRecord, type ResultData } from '@/components/features/jobs/ResultRecord';
+import { PaymentsPanel, type PaymentsData } from '@/components/features/jobs/PaymentsPanel';
 import { FilingPackView } from '@/components/features/jobs/FilingPackView';
 import { FilingControls, type FilingData } from '@/components/features/jobs/FilingControls';
 import { DeclarationLines, type LinesData } from '@/components/features/jobs/DeclarationLines';
@@ -78,6 +79,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
   const linesInfo = declaration ? await api<LinesData>(`/jobs/${id}/declaration/lines`).catch(() => null) : null;
   const filingInfo = declaration ? await Promise.all([api<FilingData['national']>(`/jobs/${id}/declaration/national-status`).catch(() => null), api<FilingData['broker']>(`/jobs/${id}/customer-customs/broker`).catch(() => [])]) : null;
   const resultInfo = declaration ? await api<ResultData>(`/jobs/${id}/declaration/result`).catch(() => null) : null;
+  const paymentsInfo = declaration ? await api<PaymentsData>(`/jobs/${id}/payments`).catch(() => null) : null;
   const me = await getMe();
   const managers = job.current_department === 'sales' && job.status === 'open' ? await api<SalesManagerOption[]>('/sales/managers').catch(() => null) : null;
   const info = catalogue.find((c) => c.department === job.current_department)!;
@@ -149,6 +151,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
           <div className="stack">
             {declaration && countryInfo && <CustomsCountryNote jobId={job.id} data={countryInfo} canSet={!!me?.permissions.includes('job.work')} />}
             {declaration && resultInfo && declaration.declaration && !['draft', 'ready'].includes(declaration.declaration.status) && <ResultRecord jobId={job.id} data={resultInfo} canRecord={!!me?.permissions.includes('declaration.file') && declaration.can_work} />}
+            {declaration && paymentsInfo && <PaymentsPanel jobId={job.id} data={paymentsInfo} canWork={!!me?.permissions.includes('job.work')} />}
             {declaration && <FilingPackView jobId={job.id} />}
             {declaration && filingInfo?.[0] && <FilingControls jobId={job.id} data={{ national: filingInfo[0], broker: filingInfo[1] as FilingData['broker'], country: countryInfo?.country ?? null, brokerRequired: !!countryInfo?.broker_required }} canConfirm={!!me?.permissions.includes('declaration.file') && declaration.can_work} canManage={!!me?.permissions.includes('job.work')} />}
             {declaration && linesInfo && <DeclarationLines jobId={job.id} data={linesInfo} canEdit={!!me?.permissions.includes('job.work') && declaration.can_work} canConfirm={!!me?.permissions.includes('declaration.file') && declaration.can_work} />}

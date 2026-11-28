@@ -375,7 +375,7 @@ describe('the result of a declaration', () => {
     const far = await filed();
     await D1.post(`/jobs/${far.jobId}/declaration/duty-paid`, { amount: 80, currency: 'AED', vat_amount: 8 }); // estimate 50
     const charges = await sql(async (t) => (await t.query(`SELECT description, direction FROM job_charge WHERE job_id = $1 ORDER BY description, direction`, [far.jobId])).rows);
-    expect(charges.map((c) => `${c.description.split(',')[0]}|${c.direction}`)).toEqual(expect.arrayContaining(['Customs duty|payable', 'Import VAT|payable', 'Import VAT paid on your behalf|receivable']));
+    expect(charges.map((c) => `${c.description.split(',')[0]}|${c.direction}`)).toEqual(expect.arrayContaining(['Customs duty|payable', 'Import VAT|payable', 'Import VAT paid on your behalf (at cost)|receivable']));
     const c = (await view(O, far.jobId)).checks.find((x: { rule_id: string }) => x.rule_id === 'CUSTOMS.result.duty_vs_estimate');
     expect(c).toMatchObject({ status: 'fail', severity: 'high' });
     expect(c.seen).toMatchObject({ paid: 80, estimate: 50 });
@@ -396,5 +396,13 @@ describe('the result of a declaration', () => {
     await sql((t) => t.query(`UPDATE extracted_field SET value_raw = 'D-9001' WHERE path = 'refs.document_no' AND document_version_id IN (SELECT id FROM document_version WHERE document_id = $1)`, [doc.documentId]));
     await D1.req('PUT', `/jobs/${j.jobId}/declaration/lines`, { lines: [line()] });
     expect((await view(O, j.jobId)).checks.find((x: { rule_id: string }) => x.rule_id === 'CUSTOMS.result.release_document').status).toBe('pass');
+  });
+
+  it('what was quoted for duties and taxes is shown against what was paid, on the job', async () => {
+    const j = await filed();
+    await sql((t) => t.query(`INSERT INTO customer_quote (tenant_id, job_id, version, currency, cost_amount, margin_pct, sell_amount, status, duties_basis, duty_estimate, vat_estimate, duties_currency) VALUES (app_current_tenant(), $1, 1, 'AED', 100, 10, 110, 'sent', 'estimate', 50, 5, 'AED')`, [j.jobId]));
+    await D1.post(`/jobs/${j.jobId}/declaration/duty-paid`, { amount: 60, currency: 'AED', vat_amount: 6 });
+    const ev = await sql(async (t) => (await t.query(`SELECT summary FROM job_event WHERE job_id = $1 AND kind = 'duties.vs_quote'`, [j.jobId])).rows);
+    expect(ev[0].summary).toBe('Duties and taxes: quoted AED 55.00, paid AED 66.00 (over by AED 11.00)');
   });
 });

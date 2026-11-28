@@ -40,7 +40,7 @@ export function customerQuoteMessage(job: JobRow, q: { currency: string; sell_am
       ...(q.etd ? [`Estimated sailing: ${fmtDay(q.etd)}, subject to the carrier's schedule`] : []),
       ...(q.valid_until ? [`This quotation is valid until ${fmtDay(q.valid_until)}.`] : []), '',
       'The rate is subject to space and equipment at the time of booking, and excludes duties, taxes and any charges not listed above.',
-      ...(dutyNote ? [dutyNote] : []), '',
+      ...(dutyNote ? ['', dutyNote] : []), '',
       `To confirm, reply to this email with “confirmed”, keeping ${job.reference} in the subject line, and we will make the booking straight away.`, '',
       'Best regards,', company,
     ].join('\n'),
@@ -102,7 +102,8 @@ export async function salesMarginFor(tx: Tx, jobId: string): Promise<{ pct: numb
  * The margin is Sales' own decision, confirmed per shipment: `marginPct` IS that confirmation (and is kept on the job, with who and when, for Accounts).
  * Without it the margin confirmed earlier for THIS chosen quote is used; if there is none, nothing is drafted. The company default is never applied silently.
  */
-export async function draftCustomerQuote(tx: Tx, actor: Actor, jobId: string, opts: { marginPct?: number; marginNote?: string | null; now?: Date; dutyNote?: string | null } = {}): Promise<CustomerQuoteRow> {
+export interface QuoteDuties { note: string; basis: 'estimate' | 'at_cost'; duty?: number; vat?: number; currency?: string }
+export async function draftCustomerQuote(tx: Tx, actor: Actor, jobId: string, opts: { marginPct?: number; marginNote?: string | null; now?: Date; /** Duties and taxes for a quote where the company pays customs for the customer (DDP, or clearance included): worked out from the quote's own freight. Never added to the price, never with margin. */ duties?: (sell: number, currency: string) => Promise<QuoteDuties | null> } = {}): Promise<CustomerQuoteRow> {
   const now = opts.now ?? new Date();
   const job = await lockJob(tx, actor, jobId);
   if (job.current_department !== 'sales' || job.status !== 'open') throw new WorkflowError('conflict', 'This job is not in Sales.');
@@ -141,13 +142,15 @@ export async function draftCustomerQuote(tx: Tx, actor: Actor, jobId: string, op
   await tx.query(`UPDATE job_message SET status = 'cancelled' WHERE job_id = $1 AND kind = 'customer_quote' AND status = 'draft'`, [jobId]);
   const version = ((await tx.query(`SELECT coalesce(max(version), 0) + 1 AS v FROM customer_quote WHERE job_id = $1`, [jobId])).rows[0].v as number);
   const company = await companyName(tx);
-  const msg = customerQuoteMessage(job, { currency: settings.quote_currency, sell_amount: sell, valid_until: validUntil, transit_days: sq.transit_days ?? null, etd: sq.etd_str ?? null }, company, job.customer_name, opts.dutyNote ?? null);
+  const du = opts.duties ? await opts.duties(sell, settings.quote_currency) : null;
+  const msg = customerQuoteMessage(job, { currency: settings.quote_currency, sell_amount: sell, valid_until: validUntil, transit_days: sq.transit_days ?? null, etd: sq.etd_str ?? null }, company, job.customer_name, du?.note ?? null);
   const mid = (await tx.query(
     `INSERT INTO job_message (tenant_id, job_id, kind, to_addrs, subject, body, created_by) VALUES (app_current_tenant(), $1, 'customer_quote', $2, $3, $4, $5) RETURNING id`,
     [jobId, job.customer_email ? [job.customer_email] : [], msg.subject, msg.body, actor.label])).rows[0].id as string;
   const row = (await tx.query(
     `INSERT INTO customer_quote (tenant_id, job_id, partner_quote_id, version, currency, cost_amount, margin_pct, sell_amount, valid_until, message_id, cost_basis)
      VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`, [jobId, job.selected_quote_id, version, settings.quote_currency, round2(cost), margin, sell, validUntil, mid, costBasis])).rows[0];
+  if (du) await tx.query(`UPDATE customer_quote SET duties_basis = $2, duty_estimate = $3, vat_estimate = $4, duties_currency = $5 WHERE id = $1`, [row.id, du.basis, du.duty ?? null, du.vat ?? null, du.currency ?? null]);
   if (opts.marginPct != null) {
     const changed = !held.confirmed || held.pct !== margin || (held.note ?? null) !== (opts.marginNote !== undefined ? note : held.note);
     await tx.query(`UPDATE job SET margin_pct = $2, margin_quote_id = $3, margin_set_by = $4, margin_set_at = $5, margin_note = $6 WHERE id = $1`,

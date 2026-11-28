@@ -6,11 +6,11 @@ import { audit } from '@marsa/kernel';
 import { normaliseAddress } from '@marsa/mail';
 import type { Deps } from '@marsa/module-consistency';
 import {
-  acceptCustomerQuote, applyAmendment, replyAttachment, rereadReply, draftFollowup, enterQuoteByHand, receivedReplies, cancelDraft, dismissAmendment, dutyEstimate, dutyNote, closeSourcing, draftCustomerQuote, editDraft, extendSourcing, importPartners, listPartners, parsePartnerCsv, PARTNER_TEMPLATE_CSV,
+  acceptCustomerQuote, applyAmendment, replyAttachment, rereadReply, draftFollowup, enterQuoteByHand, receivedReplies, cancelDraft, dismissAmendment, closeSourcing, draftCustomerQuote, editDraft, extendSourcing, importPartners, listPartners, parsePartnerCsv, PARTNER_TEMPLATE_CSV,
   deselectQuote, rates, redraftInLanguage, rejectCustomerQuote, removeLane, salesSettings, salesView, selectQuote, startSourcing, updatePartner, WorkflowError,
 } from '@marsa/module-workflow';
+import { quoteDuties } from './quote-duties.ts';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
-import { safeLookup } from './department.controller.ts';
 import { sendingInfo } from './mailbox-info.ts';
 import { messagesOnly, parse, workflowHttpError } from '../../common/http.ts';
 import { Need, recordDenial } from '../../common/permission.guard.ts';
@@ -39,7 +39,7 @@ const Settings = z.object({
 }).strict();
 const Extend = z.object({ hours: z.number().int().min(1).max(720) }).strict();
 // margin_pct IS Sales' confirmation of the margin for this shipment; omitted, the margin confirmed earlier for the chosen quote is reused (or nothing is drafted).
-const Margin = z.object({ margin_pct: z.number().min(0).lt(100).optional(), note: z.string().trim().max(500).optional() }).strict();
+const Margin = z.object({ margin_pct: z.number().min(0).lt(100).optional(), note: z.string().trim().max(500).optional(), clearance_included: z.boolean().optional() }).strict();
 const Draft = z.object({
   to: z.array(z.string().max(200)).max(20).optional(), cc: z.array(z.string().max(200)).max(20).optional(),
   subject: z.string().trim().min(1).max(300).optional(), body: z.string().min(1).max(20_000).optional(),
@@ -330,11 +330,8 @@ export class SalesController {
   async customerQuote(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
     const actor = workflowActor(req);
     const b = parse(Margin, body, messagesOnly);
-    // With an HS code and a cargo value known, the quotation tells the customer the duty to expect (Customs owns the code; this only reads it).
-    const hs = await withTenant(this.deps.db, req.tenantId, async (tx) => (await tx.query(`SELECT hs_code, hs_status, cargo_value, cargo_currency FROM job WHERE id = $1`, [id])).rows[0]);
-    const look = hs?.hs_code ? safeLookup(hs.hs_code) : null;
-    const note = look?.status === 'found' ? dutyNote(dutyEstimate({ dutyPercent: look.duty_percent, cargoValue: hs.cargo_value, currency: hs.cargo_currency, prohibited: look.is_prohibited }), hs.hs_code, hs.hs_status) : null;
-    return this.run(req, (tx) => draftCustomerQuote(tx, actor, id, { marginPct: b.margin_pct, marginNote: b.note, now: this.deps.now(), dutyNote: note }));
+    // Duties and taxes appear only where the company pays customs for the customer (DDP, or "clearance included"); never with margin, never added to the price.
+    return this.run(req, async (tx) => draftCustomerQuote(tx, actor, id, { marginPct: b.margin_pct, marginNote: b.note, now: this.deps.now(), duties: await quoteDuties(tx, id, !!b.clearance_included, this.deps.now()) }));
   }
 
   /** The customer said yes some other way (a phone call): record it. The booking confirmation is then drafted. */

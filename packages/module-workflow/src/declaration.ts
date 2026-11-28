@@ -215,14 +215,20 @@ export async function recordDutyPaid(tx: Tx, actor: Actor, jobId: string, a: { a
   await tx.query(`UPDATE customs_declaration SET status = 'duty_paid', duty_amount = $2, duty_currency = $3, receipt_ref = $4, vat_amount = $5, duty_paid_at = now(), updated_at = now() WHERE job_id = $1`, [jobId, a.amount, cur, a.receiptRef?.trim() || null, a.vatAmount ?? null]);
   if (a.vatAmount && a.vatAmount > 0) {
     await addCharge(tx, jobId, { kind: 'duty', direction: 'payable', description: `Import VAT${d.declaration_no ? `, declaration ${d.declaration_no}` : ''}`, counterparty: 'Customs authority', amount: a.vatAmount, currency: cur, dept: 'customs', sourceRef: `vat:${jobId}`, by: actor.label });
-    await addCharge(tx, jobId, { kind: 'duty', direction: 'receivable', description: `Import VAT paid on your behalf${d.declaration_no ? `, declaration ${d.declaration_no}` : ''}`, counterparty: job.customer_name, amount: a.vatAmount, currency: cur, dept: 'customs', sourceRef: `vat-recv:${jobId}`, by: actor.label });
+    await addCharge(tx, jobId, { kind: 'duty', direction: 'receivable', description: `Import VAT paid on your behalf (at cost)${d.declaration_no ? `, declaration ${d.declaration_no}` : ''}`, counterparty: job.customer_name, amount: a.vatAmount, currency: cur, dept: 'customs', sourceRef: `vat-recv:${jobId}`, by: actor.label });
   }
   if (a.amount > 0) {
     await addCharge(tx, jobId, { kind: 'duty', direction: 'payable', description: `Customs duty${d.declaration_no ? `, declaration ${d.declaration_no}` : ''}`, counterparty: 'Customs authority', amount: a.amount, currency: cur, dept: 'customs', sourceRef: `duty:${jobId}`, by: actor.label });
-    await addCharge(tx, jobId, { kind: 'duty', direction: 'receivable', description: `Customs duty paid on your behalf${d.declaration_no ? `, declaration ${d.declaration_no}` : ''}`, counterparty: job.customer_name, amount: a.amount, currency: cur, dept: 'customs', sourceRef: `duty-rebill:${jobId}`, by: actor.label });
+    await addCharge(tx, jobId, { kind: 'duty', direction: 'receivable', description: `Customs duty paid on your behalf (at cost)${d.declaration_no ? `, declaration ${d.declaration_no}` : ''}`, counterparty: job.customer_name, amount: a.amount, currency: cur, dept: 'customs', sourceRef: `duty-rebill:${jobId}`, by: actor.label });
   }
   // Without Accounts the paid duty is not invoiced from here: it stays on the job's charges and, when the company has a TMS connected, waits for approval to be sent there as a disbursement.
   if (a.amount > 0 && !(await dbEntitlements(tx).has('accounts'))) await pushToConnections(tx, { jobId, group: 'charges', producedBy: 'customs', actor: actor.label, payload: { duty_paid: a.amount, duty_currency: cur, declaration_no: d.declaration_no ?? null, receipt_ref: a.receiptRef ?? null } });
+  // What was quoted to the customer for duties and taxes, against what was paid: shown on the job for Sales and Finance.
+  const quoted = (await tx.query(`SELECT duty_estimate, vat_estimate, duties_currency FROM customer_quote WHERE job_id = $1 AND duties_basis = 'estimate' ORDER BY version DESC LIMIT 1`, [jobId])).rows[0];
+  if (quoted && quoted.duties_currency?.trim() === cur) {
+    const q = Number(quoted.duty_estimate ?? 0) + Number(quoted.vat_estimate ?? 0), paid = a.amount + (a.vatAmount ?? 0);
+    await addEvent(tx, jobId, { department: 'customs', kind: 'duties.vs_quote', actor: actor.label, summary: `Duties and taxes: quoted ${cur} ${q.toFixed(2)}, paid ${cur} ${paid.toFixed(2)} (${paid - q >= 0 ? 'over' : 'under'} by ${cur} ${Math.abs(paid - q).toFixed(2)})` });
+  }
   await setStage(tx, actor, jobId, 'duty_paid', a.amount > 0 ? `duty ${cur} ${a.amount} paid` : 'no duty to pay');
   await audit(tx, { actor: actor.label, action: 'customs.duty_paid', entity: 'job', entityId: jobId, data: { amount: a.amount, currency: cur, receipt: a.receiptRef ?? null } });
 }
