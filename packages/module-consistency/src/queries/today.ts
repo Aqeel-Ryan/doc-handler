@@ -1,5 +1,5 @@
 import { withTenant, type Db } from '@marsa/db';
-
+import { dbEntitlements, findingVisible } from '@marsa/kernel';
 /** Today: open problems ranked for the person to work through. Runs under the tenant's RLS scope. */
 
 const SEVERITY_WEIGHT = { blocking: 3, warning: 2, info: 1 } as const;
@@ -29,7 +29,9 @@ export async function today(db: Db, tenantId: string, now: Date) {
        LEFT JOIN document d ON d.id = f.subject_document_id
        WHERE f.state = 'open' AND f.mode = 'live' AND NOT s.is_retrospective AND s.archived_at IS NULL
          AND (f.deadline_at IS NULL OR f.deadline_at <= $1::timestamptz + interval '72 hours')`, [now])).rows;
+    const readable = await dbEntitlements(tx, () => now).readable();
     return rows
+      .filter((r) => findingVisible(r.rule_id, readable))
       .map((r) => ({ ...r, rank: rankScore(r, now) }))
       .sort((a, b) => b.rank.score - a.rank.score);
   });

@@ -92,6 +92,7 @@ export const MESSAGE_TEMPLATES: readonly string[] = [
   "Choose a person or a team.",
   "Choose a person.",
   "Choose an .eml or .msg file.",
+  "Choose at least one module.",
   "Choose between 1 hour and 30 days.",
   "Choose clearance, bonded, transit or re-export.",
   "Choose email, WhatsApp or both.",

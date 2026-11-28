@@ -8,7 +8,7 @@ import { withTenant, withoutViewer, type Db } from '@marsa/db';
 import { audit, MODULES } from '@marsa/kernel';
 import { ingestUpload, queries, type Deps } from '@marsa/module-consistency';
 import { recordMilestone } from '@marsa/module-tracking';
-import { assignPlan, createJob, customsTick, rates, draftStatusReply, getDeclaration, setDeclarationKind, handleInboundMail, importPartners, parsePartnerCsv, WorkflowError } from '@marsa/module-workflow';
+import { getConnection, pullConnection, saveConnection, assignPlan, createJob, customsTick, rates, draftStatusReply, getDeclaration, setDeclarationKind, handleInboundMail, importPartners, parsePartnerCsv, WorkflowError } from '@marsa/module-workflow';
 import { scenarioById, type Scenario, type Step } from './scenarios.ts';
 
 /**
@@ -24,17 +24,33 @@ Gulf Star Lines (fictional),quote@gulfstar.example.test,shipping_line,AE,AE,,QA,
 export const DEMO_NAME = 'Gulf Gate Logistics W.L.L (DEMO, fictional data)';
 
 /** Makes the demo company with its fictional people, clients and partners. Returns the sign-in details ONCE; nothing is kept in clear. */
-export async function createDemoCompany(db: Db, now: Date = new Date()): Promise<{ tenantId: string; people: Array<{ role: string; email: string; password: string }> }> {
+const ENTRY: Record<string, string> = { sales: 'sales', ops_docs: 'operations', customs: 'customs', transport: 'transport', accounts: 'accounts' };
+/** A fictional TMS export: what a company's booking system would send, so a department module has job data to work on without any other module having created it. */
+const MOCK_TMS = `Job No,Customer,POL,Boxes,Direction,Mode,Commodity,Destination Country,Origin Country
+TMS-DEMO-1001,Al Waha Trading W.L.L (fictional),Shanghai,2,import,FCL,Ceramic tiles,QA,CN
+TMS-DEMO-1002,Doha Fresh Foods W.L.L (fictional),Rotterdam,1,import,FCL,Frozen fish,QA,NL
+TMS-DEMO-1003,Qatar Sample Imports W.L.L (fictional),Jebel Ali,3,import,FCL,Spare parts,QA,AE
+`;
+
+/**
+ * Makes the demo company with its fictional people, clients and partners. With `modules` (a demo of one or some modules) only those modules are on, only the people who belong to them are made,
+ * and a fictional TMS feed supplies the jobs, so each module can be shown on its own. Without it, every module is on as before.
+ */
+export async function createDemoCompany(db: Db, now: Date = new Date(), only?: readonly (typeof MODULES)[number][]): Promise<{ tenantId: string; people: Array<{ role: string; email: string; password: string }> }> {
   const tenantId = (await db.query(`SELECT gen_random_uuid() AS id`)).rows[0].id as string;
   const password = `demo-${randomBytes(9).toString('base64url')}`;
   const people: Array<{ role: string; email: string; password: string }> = [];
   await withTenant(db, tenantId, async (tx) => {
     await tx.query(`INSERT INTO tenant (id, name, country) VALUES ($1, $2, 'QA')`, [tenantId, DEMO_NAME]);
-    for (const m of MODULES) await tx.query(`INSERT INTO tenant_entitlement (tenant_id, module, enabled) VALUES ($1, $2, true) ON CONFLICT DO NOTHING`, [tenantId, m]);
+    const on = new Set<string>(only ?? MODULES);
+    for (const m of MODULES) await tx.query(`INSERT INTO tenant_entitlement (tenant_id, module, enabled, status) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`, [tenantId, m, on.has(m), on.has(m) ? 'active' : 'off']);
     // Extraction v2 on: the document types the scenarios use (air waybill, CMR, health certificate, VGM) are read from the v2 catalogue. Demo flag on: the player runs only here.
     await tx.query(`INSERT INTO company_setting (tenant_id, demo, extraction_v2) VALUES ($1, true, true) ON CONFLICT (tenant_id) DO UPDATE SET demo = true, extraction_v2 = true`, [tenantId]);
     await ensureCompanyDepartments(tx, 'classic', 'system:demo');
-    for (const [role, dept, name] of [['owner', undefined, 'Demo Owner'], ['sales_manager', 'sales', 'Demo Sales'], ['operations', 'operations', 'Demo Operations'], ['staff', 'accounts', 'Demo Accounts']] as const) {
+    const everyone: Array<readonly [string, string | undefined, string, string | null]> = [['owner', undefined, 'Demo Owner', null], ['sales_manager', 'sales', 'Demo Sales', 'sales'], ['operations', 'operations', 'Demo Operations', 'ops_docs'], ['staff', 'accounts', 'Demo Accounts', 'accounts']];
+    if (only?.includes('customs')) everyone.push(['customs_declarant', 'customs', 'Demo Declarant', 'customs']);
+    if (only?.includes('transport')) everyone.push(['staff', 'transport', 'Demo Transport', 'transport']);
+    for (const [role, dept, name] of everyone.filter((x) => !only || !x[3] || only.includes(x[3] as never))) {
       const email = `${role}.${tenantId.slice(0, 8)}@demo.marsa.invalid`;
       await createUser(tx, { email, displayName: `${name} (fictional)`, role, password, verified: true, department: dept } as never, 'system:demo');
       people.push({ role, email, password });
@@ -43,6 +59,12 @@ export async function createDemoCompany(db: Db, now: Date = new Date()): Promise
     for (const [n, k] of [['Al Waha Trading W.L.L (fictional)', 'alwaha'], ['Doha Fresh Foods W.L.L (fictional)', 'dohafresh'], ['Qatar Sample Imports W.L.L (fictional)', 'qsi']]) await tx.query(`INSERT INTO client (tenant_id, name, name_key, created_by) VALUES (app_current_tenant(), $1, $2, 'system:demo')`, [n, k]);
     await importPartners(tx, parsePartnerCsv(PARTNERS).rows, 'system:demo');
     await assignPlan(tx, 'system:demo', 'internal', { note: 'demo company', now });
+    if (only) {
+      // The mock TMS feed: one file connection, read now, so the module has jobs of its own to work on.
+      const entry = ENTRY[only[0]!] ?? 'sales';
+      const conn = await saveConnection(tx, 'system:demo', { name: 'Demo TMS (fictional)', adapter: 'file', mapping: { id: 'Job No', fields: { customer_name: 'Customer', origin_port: 'POL', container_count: 'Boxes', direction: 'Direction', mode: 'Mode', commodity: 'Commodity', destination_country: 'Destination Country', origin_country: 'Origin Country' } }, entryDepartment: entry });
+      await pullConnection(tx, await getConnection(tx, conn), { env: process.env, fetch, now, text: MOCK_TMS });
+    }
     await audit(tx, { actor: 'system:demo', action: 'demo.created', entity: 'tenant', entityId: tenantId, data: {} });
   });
   return { tenantId, people };

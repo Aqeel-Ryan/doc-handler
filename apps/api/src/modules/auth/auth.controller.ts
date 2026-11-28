@@ -21,6 +21,7 @@ const Register = z.object({
   owner_name: z.string().trim().min(1).max(120),
   email: z.string().trim().max(200),
   password: z.string().max(200),
+  modules: z.array(z.enum(MODULES)).min(1).max(5).optional(),
 }).strict();
 const SignIn = z.object({ email: z.string().max(200), password: z.string().max(200) }).strict();
 const AcceptInvite = z.object({ display_name: z.string().trim().min(1).max(120), password: z.string().max(200) }).strict();
@@ -93,7 +94,7 @@ export class AuthController {
     if (!registerLimit().allow(`ip:${req.ip}`)) throw new HttpException('Too many sign-ups from here. Try again later.', 429);
     const b = parse(Register, body);
     try {
-      const s = await registerCompany(this.deps.db, { companyName: b.company_name, country: b.country, ownerName: b.owner_name, email: b.email, password: b.password }, { ...meta(req), now: this.deps.now() });
+      const s = await registerCompany(this.deps.db, { companyName: b.company_name, country: b.country, ownerName: b.owner_name, email: b.email, password: b.password, modules: b.modules }, { ...meta(req), now: this.deps.now() });
       setSessionCookies(res, s);
       await this.sendConfirmation(s.userId, s.tenantId);
       return { ok: true };

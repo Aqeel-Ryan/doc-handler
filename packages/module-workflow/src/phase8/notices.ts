@@ -1,5 +1,5 @@
 import { viewer, withTenant, withoutViewer, type Db, type Tx } from '@marsa/db';
-import { audit } from '@marsa/kernel';
+import { audit, dbEntitlements, type ModuleName } from '@marsa/kernel';
 import { receivables } from '../accounts.ts';
 import { WorkflowError } from '../jobs.ts';
 
@@ -88,8 +88,12 @@ export function noticeText(a: AlertRow, lang: Lang, base: string): { subject: st
 
 // ── queueing ──
 /** Alerts a person asked to get, on the channels they chose, once each (dedupe_key). Alerts older than 2 days, or made before they last changed their settings, are not sent. */
+/** The module whose work an alert is about; the other kinds (tasks, rules, reports, sanctions, drafts) are Core's and are always sent. */
+const NOTICE_MODULE: Partial<Record<string, ModuleName>> = { customs_hold: 'customs', arrival_moved: 'ops_docs' };
+
 export async function queueNotices(tx: Tx, base: string): Promise<number> {
   let n = 0;
+  const licensed = await dbEntitlements(tx).all();
   const rows = (await tx.query(
     `SELECT a.id, a.user_id, a.kind, a.data, a.shipment_id, a.job_id, p.telegram, p.email, u.language AS lang
        FROM user_alert a JOIN notice_pref p ON p.user_id = a.user_id JOIN app_user u ON u.id = a.user_id AND u.status = 'active'
@@ -97,6 +101,8 @@ export async function queueNotices(tx: Tx, base: string): Promise<number> {
         AND NOT EXISTS (SELECT 1 FROM notice_delivery d WHERE d.user_id = a.user_id AND d.dedupe_key = 'alert:' || a.id::text)
       ORDER BY a.created_at LIMIT 200`)).rows;
   for (const r of rows) {
+    const needs = NOTICE_MODULE[r.kind];
+    if (needs && !licensed.includes(needs)) continue; // an alert about a module the company does not have is not sent
     const t = noticeText({ id: r.id, kind: r.kind, data: r.data, shipment_id: r.shipment_id, job_id: r.job_id }, r.lang, base);
     for (const channel of ['telegram', 'email'] as const) {
       if (!r[channel]) continue;

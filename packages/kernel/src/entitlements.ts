@@ -72,3 +72,8 @@ export const notLicensedLine = (module: ModuleName): string => `That's part of t
  * which works across the shared job record) are the company's own whichever modules it has.
  */
 export const ROLE_MODULE: Readonly<Record<string, ModuleName>> = { sales_manager: 'sales', sales_coordinator: 'sales', customs_declarant: 'customs', finance: 'accounts' };
+
+/** The module a finding belongs to, from its rule: the customs checks are Customs'; the document and consistency rules are Operations & Documentation's. */
+export const moduleOfRule = (ruleId: string): ModuleName => (/^CUSTOMS\./.test(ruleId) ? 'customs' : 'ops_docs');
+/** Is a finding shown to a company whose readable modules are these? A module that is off shows nothing of its own. */
+export const findingVisible = (ruleId: string, readable: readonly ModuleName[]): boolean => readable.includes(moduleOfRule(ruleId));

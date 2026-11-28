@@ -2,7 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { hash, verify } from '@node-rs/argon2';
 import { createMfaChallenge } from './mfa.ts';
 import { withTenant, type Db, type Tx } from '@marsa/db';
-import { audit, loadKeyring, MODULES } from '@marsa/kernel';
+import { audit, loadKeyring, MODULES, type ModuleName } from '@marsa/kernel';
 import { functionsOf, resolveDepartment, ensureCompanyDepartments } from './company-departments.ts';
 import { defaultScopeFor, isDepartment, needsDepartment, type Department } from './departments.ts';
 import { ROLES, type Role } from './permissions.ts';
@@ -214,7 +214,7 @@ export async function createUser(tx: Tx, u: NewUser, createdBy: string): Promise
 
 // ── company registration ──
 
-export interface NewCompany { companyName: string; country: string; ownerName: string; email: string; password: string }
+export interface NewCompany { companyName: string; country: string; ownerName: string; email: string; password: string; /** The modules the company chose; omitted, every module is on (as before). */ modules?: readonly ModuleName[] }
 
 /**
  * A company registers itself: creates the tenant (the same module switches a new company gets from
@@ -229,13 +229,15 @@ export async function registerCompany(db: Db, c: NewCompany, meta: { ip?: string
   const email = normaliseEmail(c.email);
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new AuthError('invalid', 'That does not look like an email address.');
   checkPassword(c.password);
+  if (c.modules && (c.modules.length === 0 || c.modules.some((m) => !(MODULES as readonly string[]).includes(m)))) throw new AuthError('invalid', 'Choose at least one module.');
   if ((await db.query(`SELECT 1 FROM auth_credential WHERE email = $1`, [email])).rows[0]) throw new AuthError('exists', 'Someone already uses that email.');
   const tenantId = (await db.query(`SELECT gen_random_uuid() AS id`)).rows[0].id as string;
   const userId = await withTenant(db, tenantId, async (tx) => {
     await tx.query(`INSERT INTO tenant (id, name, country) VALUES ($1, $2, upper($3))`, [tenantId, name, c.country]);
     // Until billing decides (Phase 9) a new company starts with every module on.
+    const chosen = new Set<string>(c.modules ?? MODULES);
     for (const module of MODULES) {
-      await tx.query(`INSERT INTO tenant_entitlement (tenant_id, module, enabled) VALUES ($1, $2, true) ON CONFLICT (tenant_id, module) DO NOTHING`, [tenantId, module]);
+      await tx.query(`INSERT INTO tenant_entitlement (tenant_id, module, enabled, status) VALUES ($1, $2, $3, $4) ON CONFLICT (tenant_id, module) DO NOTHING`, [tenantId, module, chosen.has(module), chosen.has(module) ? 'active' : 'off']);
     }
     await tx.query(`INSERT INTO company_setting (tenant_id) VALUES ($1) ON CONFLICT DO NOTHING`, [tenantId]);
     // A new company starts on the trial plan (docs/guides/billing.md): its clock starts when the owner confirms their email, and it has no card. No row (a database without the plan, or REGISTER_TRIAL=off for a private install) means unmetered.
@@ -243,7 +245,7 @@ export async function registerCompany(db: Db, c: NewCompany, meta: { ip?: string
     // The usual five departments to start from; the setup wizard (departments_confirmed_at is null) lets the Owner change them.
     await ensureCompanyDepartments(tx, 'classic', 'system:registration');
     const id = await createUser(tx, { email, displayName: c.ownerName, role: 'owner', password: c.password }, 'system:registration');
-    await audit(tx, { actor: `user:${id}`, action: 'company.registered', entity: 'tenant', entityId: tenantId, data: { name, country: c.country.toUpperCase() } });
+    await audit(tx, { actor: `user:${id}`, action: 'company.registered', entity: 'tenant', entityId: tenantId, data: { name, country: c.country.toUpperCase(), modules: [...chosen] } });
     return id;
   });
   return createSession(db, userId, tenantId, meta);

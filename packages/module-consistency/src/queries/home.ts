@@ -1,5 +1,5 @@
 import { withTenant, type Tx } from '@marsa/db';
-import { actorNames, DOC_TYPE_LABEL, type DocType } from '@marsa/kernel';
+import { actorNames, dbEntitlements, DOC_TYPE_LABEL, findingVisible, type DocType } from '@marsa/kernel';
 import type { Deps } from '../deps.ts';
 import { reviewItems } from './documents.ts';
 import { today } from './today.ts';
@@ -70,6 +70,8 @@ export async function homeData(deps: Deps, tenantId: string, now: Date, actor: s
       `SELECT f.id, f.shipment_id, s.reference AS shipment_reference, f.rule_id, f.title, f.detail, f.deadline_at, f.owner_party_role, f.severity, f.evidence
        FROM finding f JOIN shipment s ON s.id = f.shipment_id
        WHERE f.state = 'open' AND f.mode = 'live' AND NOT s.is_retrospective AND s.archived_at IS NULL`)).rows;
+    const readable = await dbEntitlements(tx, () => now).readable();
+    for (let i = open.length - 1; i >= 0; i--) if (!findingVisible(open[i]!.rule_id, readable)) open.splice(i, 1);
     const latest = await latestMessageActivity(tx, open.map((f) => f.id));
     const names = await actorNames(tx, [...latest.values()].map((a) => a.actor));
 

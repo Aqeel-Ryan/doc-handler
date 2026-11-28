@@ -1,8 +1,10 @@
-import { Controller, ForbiddenException, Get, HttpCode, Inject, NotFoundException, Param, Post, Req } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, HttpCode, Inject, NotFoundException, Param, Post, Req } from '@nestjs/common';
+import { z } from 'zod';
+import { MODULES } from '@marsa/kernel';
 import type { Deps } from '@marsa/module-consistency';
 import { WorkflowError } from '@marsa/module-workflow';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
-import { workflowHttpError } from '../../common/http.ts';
+import { messagesOnly, parse, workflowHttpError } from '../../common/http.ts';
 import { Core } from '../../common/module.guard.ts';
 import { AnyUser, Public } from '../../common/permission.guard.ts';
 import { requireOperator, type Rq } from '../operator/operator.controller.ts';
@@ -37,8 +39,9 @@ export class DemoController {
   @Public()
   @Post('operator/demo')
   @HttpCode(200)
-  async make(@Req() req: Rq) {
+  async make(@Req() req: Rq, @Body() body: unknown) {
     await requireOperator(this.deps, req, true);
-    return createDemoCompany(this.deps.db, this.deps.now());
+    const b = parse(z.object({ modules: z.array(z.enum(MODULES)).min(1).max(5).optional() }).strict(), body ?? {}, messagesOnly);
+    return createDemoCompany(this.deps.db, this.deps.now(), b.modules);
   }
 }
