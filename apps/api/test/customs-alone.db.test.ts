@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { withTenant, type Db } from '@marsa/db';
-import { closePdfEngine, enableCountry, handleInboundMail, type MailText } from '@marsa/module-workflow';
+import { PROFILE_TEMPLATES } from '@marsa/kernel';
+import { closePdfEngine, enableCountry, handleInboundMail, saveProfile, type MailText } from '@marsa/module-workflow';
 import { importTariff } from '@marsa/module-requirements';
 import { seedTenant } from '../../../tools/scripts/seed.ts';
 import { routes } from './support/route-table.ts';
@@ -34,8 +35,10 @@ beforeAll(async () => {
   D1 = await new Client(api.base).signIn((await newUser(db, T, 'customs_declarant', { department: 'customs', email: `d1.${run}@alone.example` })).email);
   D2 = await new Client(api.base).signIn((await newUser(db, T, 'customs_declarant', { department: 'customs', email: `d2.${run}@alone.example` })).email);
   await sql(async (t) => {
-    await enableCountry(t, 'user:test', 'QA');
-    await importTariff(t, 'test', { country: 'QA', name: `QA ${run}`, source: 'test', effectiveFrom: '2026-01-01', audit: false, text: `code,description_en,description_ar,duty_percent\n690721000001,Ceramic floor tiles ${run},أخرى,5\n` });
+    await enableCountry(t, 'user:test', 'MA');
+    // a country of its own for this test (tariff editions are shared by every test), with the Qatar template's rules
+    await saveProfile(t, 'user:test', 'MA', Object.fromEntries(Object.entries(PROFILE_TEMPLATES.QA!).map(([k, v]) => [k, v])) as never, null);
+    await importTariff(t, 'test', { country: 'MA', name: `MA ${run}`, source: 'test', effectiveFrom: '2026-01-01', audit: false, text: `code,description_en,description_ar,duty_percent\n690721000001,Ceramic floor tiles ${run},أخرى,5\n` });
   });
 }, 120_000);
 afterAll(async () => { await closePdfEngine(); await api.close(); await db.end(); });
@@ -49,12 +52,12 @@ describe('scenario 16: Customs alone, end to end', () => {
   });
 
   it('1. a customs request by email opens a job in Customs and lands with each declarant under Needs review, with its deadline', async () => {
-    const out = await handleInboundMail(db, T, mail({ subject: 'Please clear our tiles at Hamad Port', body: 'We need customs clearance for 1x40HC of ceramic floor tiles from Shanghai, arriving next week.' }), { reader: null, now: NOW, mailbox: { address: 'customs@gulf.test', userId: null } } as never);
+    const out = await handleInboundMail(db, T, mail({ subject: 'Please clear our tiles at Casablanca', body: 'We need customs clearance for 1x40HC of ceramic floor tiles from Shanghai, arriving next week.' }), { reader: null, now: NOW, mailbox: { address: 'customs@gulf.test', userId: null } } as never);
     expect(out).toMatchObject({ kind: 'enquiry', note: 'customs request' });
     jobId = (out as { jobId: string }).jobId;
     const shipment = await sql(async (t) => (await t.query(`INSERT INTO shipment (tenant_id, reference, direction, mode) VALUES (app_current_tenant(), $1, 'import', 'FCL') RETURNING id`, [`ALONE-${run}`])).rows[0].id as string);
     // what the sender's text and attachments would have given the job once read: where it goes
-    await sql((t) => t.query(`UPDATE job SET shipment_id = $2, destination_port = 'QAHMD', destination_country = 'QA', origin_country = 'CN', direction = 'import', mode = 'FCL' WHERE id = $1`, [jobId, shipment]));
+    await sql((t) => t.query(`UPDATE job SET shipment_id = $2, destination_port = 'MACAS', destination_country = 'MA', origin_country = 'CN', direction = 'import', mode = 'FCL' WHERE id = $1`, [jobId, shipment]));
     for (const d of [D1, D2]) {
       const mine = ((await d.get('/tasks')).body.tasks ?? (await d.get('/tasks')).body.items ?? []) as Array<{ title: string; module: string; segment?: string; deadline: string | null }>;
       const t = mine.find((x) => x.title.startsWith('New customs request'));
