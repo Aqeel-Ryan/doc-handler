@@ -1,7 +1,7 @@
 import { createPool, type Db } from '@marsa/db';
 import type { NoticeMailer } from '@marsa/mail/notice';
 import type { Deps } from '@marsa/module-consistency';
-import { eraseDueTrials, sendTrialWarnings } from '@marsa/module-workflow';
+import { eraseDueTrials, sendModuleWarnings, sendTrialWarnings } from '@marsa/module-workflow';
 
 /**
  * The trial's life in the worker (docs/guides/trials.md): the two warning emails (the last trial day, and 48 hours before erasure) are always sent when a mailer exists; the ERASURE is behind
@@ -16,6 +16,8 @@ export async function trialLifecycle(deps: Deps, io: TrialIo, now = new Date(), 
   const mail = io.mailer ? (to: string, subject: string, text: string) => io.mailer!.send({ to, subject, text }) : null;
   const w = await sendTrialWarnings(deps.db, now, mail, Math.max(0, Number(env.TRIAL_ERASE_GRACE_HOURS ?? 168)));
   if (w.lastDay || w.erasure || w.failed) out.push(`trial warnings: ${w.lastDay} last-day, ${w.erasure} before erasure${w.failed ? `, ${w.failed} not sent` : ''}`);
+  const mw = await sendModuleWarnings(deps.db, now, mail, Math.max(0, Number(env.TRIAL_ERASE_GRACE_HOURS ?? 168)));
+  if (mw.trial_3d || mw.trial_1d || mw.trial_ended || mw.grace_ending || mw.failed) out.push(`module warnings: ${mw.trial_3d} at 3 days, ${mw.trial_1d} at 1 day, ${mw.trial_ended} ended, ${mw.grace_ending} before switch-off${mw.failed ? `, ${mw.failed} not sent` : ''}`);
   if (env.TRIAL_ERASE_ENABLED !== 'on') return out;
   const ownerUrl = env.DATABASE_OWNER_URL;
   const owner = io.owner ?? (ownerUrl ? createPool(ownerUrl) : null);

@@ -78,3 +78,4 @@ export * from './payments.ts';
 export * from './free-time.ts';
 export * from './timeline.ts';
 export * from './customs-measures.ts';
+export * from './module-lifecycle.ts';

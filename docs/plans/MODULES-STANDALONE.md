@@ -73,3 +73,11 @@ Goal: Core plus five department modules (Sales, Operations and Documentation, Cu
   - **Handover to an unlicensed department** becomes an email to an external contact through the ApprovalGate (the handover email built in the threading round is the base).
 - **Per-module metering:** `llm_usage.task` names the work; attributing to a module needs a new column or a mapping from task name to module (additive).
 - **Unknown until A1 starts (unverified):** how many web components read `me.modules`; how the onboarding and demo tenants choose modules; the exact `plan_module` check list after migration 0050.
+
+## A3 built: switching modules on and off, per-module trials, metering (27-28 Nov 2026)
+
+- **Switching.** Settings > Modules (Owner): start a module's trial (once per module, `MODULE_TRIAL_DAYS`, default 14) or switch it off. Switching off keeps every row; switching on again brings it back. The operator can activate (optionally until a date), start a trial or switch off for a company (`POST /operator/companies/:id/modules/:module`). Each change is in the company's audit log (`module.trial_started`, `module.off`, `module.activated`) and the operator's in the platform audit.
+- **Trial, grace, off.** A trial that ends is read-only (grace, `TRIAL_ERASE_GRACE_HOURS`, default 7 days) and then off. A module trial never erases anything; only the company-level trial erasure does, as before.
+- **Warnings.** The worker's trial job mails the Owners once each: 3 days before the end, 1 day before, when it ends, and 48 hours before the grace period ends (`module_warning` keeps what was sent).
+- **Roles.** Sales manager and coordinator need Sales, Customs declarant needs Customs, Finance needs Accounts: inviting or changing someone to such a role while the module is off is refused with the not-licensed line, and the Team screen's role list says which roles are licensed.
+- **Metering.** Every model call is stored with its module (`llm_usage.module`): the caller may name it, else the task name decides (customs: HS suggestion, declaration draft, goods translation; accounts: supplier invoice, invoice-line match; sales: partner quote); document reading, mail sorting and the assistant are Core, and an unknown task name is Core, never a guess. The operator's company usage shows model cost per module.

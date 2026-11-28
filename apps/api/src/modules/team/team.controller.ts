@@ -4,7 +4,8 @@ import {
   AuthError, bulkInvite, createInvite, DEPARTMENT_INFO, DEPARTMENTS, createServiceAccount, departmentUsage, listCompanyDepartments, listTeam, MATRIX, PERMISSIONS, revokeInvite, revokeServiceAccount, ROLE_DESCRIPTION, ROLE_LABEL, ROLES,
   rotateServiceToken, SERVICE_GRANTABLE, updateUser, listCoordinatorAssignments, setCoordinatorAssignments, setCoordinatorSeesMargins,
 } from '@marsa/access';
-import { withTenant } from '@marsa/db';
+import { withTenant, type Tx } from '@marsa/db';
+import { dbEntitlements, MODULE_LABEL, ROLE_MODULE, notLicensedLine } from '@marsa/kernel';
 import { assertWithinLimit, fallBackDeactivatedHandovers, WorkflowError } from '@marsa/module-workflow';
 import type { Deps } from '@marsa/module-consistency';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
@@ -33,6 +34,12 @@ const NewService = z.object({
   permissions: z.array(z.enum(SERVICE_GRANTABLE as [string, ...string[]])).min(1),
 }).strict();
 
+/** A role that belongs to a department's module can be given only while the company has that module. */
+async function assertRoleLicensed(tx: Tx, role: string | undefined, now: () => Date) {
+  const m = role ? ROLE_MODULE[role] : undefined;
+  if (m && !(await dbEntitlements(tx, now).has(m))) throw new ConflictException(`${notLicensedLine(m)} The ${MODULE_LABEL[m]} roles can be given once it is on.`);
+}
+
 /** Team and roles: Owner only. Every invite, role change, scope change and deactivation is audited. */
 @Core()
 @Controller('team')
@@ -47,7 +54,7 @@ export class TeamController {
       ...team,
       company_departments: company.map((d) => ({ ...d, people: usage[d.id]?.people ?? 0, invites: usage[d.id]?.invites ?? 0 })),
       departments: DEPARTMENTS.map((d) => ({ department: d, label: DEPARTMENT_INFO[d].label, owns: DEPARTMENT_INFO[d].owns })),
-      roles: ROLES.map((r) => ({ role: r, label: ROLE_LABEL[r], description: ROLE_DESCRIPTION[r] })),
+      roles: await Promise.all(ROLES.map(async (r) => ({ role: r, label: ROLE_LABEL[r], description: ROLE_DESCRIPTION[r], module: ROLE_MODULE[r] ?? null, licensed: ROLE_MODULE[r] ? await withTenant(this.deps.db, req.tenantId, (tx) => dbEntitlements(tx, this.deps.now).has(ROLE_MODULE[r]!)) : true }))),
       matrix: PERMISSIONS.filter((p) => p !== 'amounts.view').map((p) => ({ permission: p, grants: MATRIX[p] })),
       service_permissions: SERVICE_GRANTABLE,
     };
@@ -78,7 +85,7 @@ export class TeamController {
   async invite(@Req() req: AuthedRequest, @Body() body: unknown) {
     const b = parse(Invite, body, messagesOnly);
     try {
-      const r = await withTenant(this.deps.db, req.tenantId, async (tx) => { await assertWithinLimit(tx, 'users'); return createInvite(tx, b.email, b.role, req.actor, this.deps.now(), b.department ?? null, b.department_id ?? null); });
+      const r = await withTenant(this.deps.db, req.tenantId, async (tx) => { await assertRoleLicensed(tx, b.role, this.deps.now); await assertWithinLimit(tx, 'users'); return createInvite(tx, b.email, b.role, req.actor, this.deps.now(), b.department ?? null, b.department_id ?? null); });
       return { token: r.token, expires_at: r.expiresAt, role: b.role, department: b.department ?? null, department_id: b.department_id ?? null, email: b.email.toLowerCase() };
     } catch (e) {
       if (e instanceof WorkflowError) return workflowHttpError(e);
@@ -112,7 +119,7 @@ export class TeamController {
     const b = parse(UserPatch, body, messagesOnly);
     let after;
     try {
-      after = await withTenant(this.deps.db, req.tenantId, (tx) => updateUser(tx, id, { ...b, departmentId: b.department_id, canDeclare: b.can_declare, canReleaseSanctions: b.can_release_sanctions }, req.actor));
+      after = await withTenant(this.deps.db, req.tenantId, async (tx) => { await assertRoleLicensed(tx, b.role, this.deps.now); return updateUser(tx, id, { ...b, departmentId: b.department_id, canDeclare: b.can_declare, canReleaseSanctions: b.can_release_sanctions }, req.actor); });
     } catch (e) {
       if ((e as { message?: string }).message?.startsWith('last_owner')) {
         throw new ConflictException('The last Owner cannot be removed or changed. Make someone else an Owner first.');

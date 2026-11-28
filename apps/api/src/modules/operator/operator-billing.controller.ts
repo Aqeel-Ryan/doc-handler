@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { withoutTenant, withTenant } from '@marsa/db';
 import { MODULES } from '@marsa/kernel';
 import type { Deps } from '@marsa/module-consistency';
-import { assignPlan, draftBillingInvoice, endTrial, extendTrial, listBillingInvoices, savePlan, setBillingInvoiceStatus, usageSummary, type PlanInput } from '@marsa/module-workflow';
+import { modelCostByModule, activateModule, startModuleTrial, switchModuleOff, assignPlan, draftBillingInvoice, endTrial, extendTrial, listBillingInvoices, savePlan, setBillingInvoiceStatus, usageSummary, type PlanInput } from '@marsa/module-workflow';
 import { DEPS } from '../../common/auth.guard.ts';
 import { messagesOnly, parse, workflowHttpError } from '../../common/http.ts';
 import { Core } from '../../common/module.guard.ts';
@@ -71,10 +71,30 @@ export class OperatorBillingController {
     try { await withTenant(this.deps.db, id, (tx) => assignPlan(tx, `operator:${op.operatorId}`, b.plan, { extraModules: b.extra_modules, note: b.note, now: this.deps.now() })); return { ok: true }; } catch (e) { return workflowHttpError(e); }
   }
 
+  /** Per module: activate (a purchase, optionally until a date), start its trial, or switch it off. Each is in the company's audit log and the platform's. */
+  @Post('companies/:id/modules/:module')
+  @HttpCode(200)
+  async setModule(@Req() req: Rq, @Param('id', ParseUUIDPipe) id: string, @Param('module') module: string, @Body() body: unknown) {
+    const op = await requireOperator(this.deps, req, true);
+    const b = parse(z.object({ action: z.enum(['activate', 'trial', 'off']), until: z.string().datetime().nullish(), reason: z.string().max(300).nullish() }).strict(), body, messagesOnly);
+    if (!(MODULES as readonly string[]).includes(module)) throw new NotFoundException('There is no such module.');
+    const m = module as (typeof MODULES)[number];
+    const actor = `operator:${op.operatorId}`;
+    try {
+      await withTenant(this.deps.db, id, async (tx) => {
+        if (b.action === 'activate') await activateModule(tx, actor, m, this.deps.now(), b.until ? new Date(b.until) : null);
+        else if (b.action === 'trial') await startModuleTrial(tx, actor, m, this.deps.now());
+        else await switchModuleOff(tx, actor, m, this.deps.now(), b.reason);
+      });
+      await withoutTenant(this.deps.db, (tx) => tx.query(`INSERT INTO platform_audit (operator_id, actor, action, tenant_id, data) VALUES ($1, $2, $3, $4, $5)`, [op.operatorId, actor, `module.${b.action}`, id, JSON.stringify({ module: m })]));
+      return { ok: true };
+    } catch (e) { return workflowHttpError(e); }
+  }
+
   @Get('companies/:id/usage')
   async usage(@Req() req: Rq, @Param('id', ParseUUIDPipe) id: string) {
     await requireOperator(this.deps, req, false);
-    try { return await withTenant(this.deps.db, id, (tx) => usageSummary(tx, this.deps.now())); } catch (e) { return workflowHttpError(e); }
+    try { const now = this.deps.now(); return await withTenant(this.deps.db, id, async (tx) => ({ ...(await usageSummary(tx, now)), model_cost_by_module: await modelCostByModule(tx, new Date(now.getTime() - 30 * 86_400_000), new Date(now.getTime() + 1000)) })); } catch (e) { return workflowHttpError(e); }
   }
 
   @Post('companies/:id/trial/extend')

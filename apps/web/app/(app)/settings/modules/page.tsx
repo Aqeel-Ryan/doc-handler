@@ -2,8 +2,9 @@ import { notFound } from 'next/navigation';
 import { api, me as getMe, getTr } from '@/lib/api';
 import { Card } from '@/components/ui';
 import { T } from '@/components/T';
+import { ModuleSwitch } from '@/components/features/settings/ModuleSwitch';
 
-interface Mod { module: string; label: string; status: 'trial' | 'active' | 'grace' | 'off'; ends_at: string | null }
+interface Mod { module: string; label: string; status: 'trial' | 'active' | 'grace' | 'off'; ends_at: string | null; trial_available: boolean }
 
 /** Settings > Modules (Owner only): which modules are on, in which state, until when, and what else exists. The one place that mentions what is not licensed. */
 export default async function ModulesPage() {
@@ -24,10 +25,11 @@ export default async function ModulesPage() {
             <h2 className="card-title">{m.module === 'sales' ? tr('Sales') : m.module === 'ops_docs' ? tr('Operations & Documentation') : m.module === 'customs' ? tr('Customs') : m.module === 'transport' ? tr('Transport') : tr('Accounts')}</h2>
             <p className="secondary" style={{ margin: 0 }}>{contains(m.module)}</p>
             <p style={{ marginBlockEnd: 0 }}><b>{state(m)}</b>{m.ends_at && m.status !== 'off' ? ` · ${tr('until {date}', { date: date(m.ends_at) })}` : ''}</p>
+            <ModuleSwitch module={m.module} status={m.status} trialAvailable={m.trial_available} />
           </Card>
         ))}
       </div>
-      <p className="small muted" style={{ marginBlockStart: 16 }}><T>To change what is on, contact your MARSA account manager.</T></p>
+      <p className="small muted" style={{ marginBlockStart: 16 }}><T>To make a module permanent, contact your MARSA account manager.</T></p>
     </>
   );
 }

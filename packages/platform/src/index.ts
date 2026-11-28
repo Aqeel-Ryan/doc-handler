@@ -24,7 +24,7 @@ export { loadReferenceData } from './reference-db.ts';
 export { installUsageSink } from './llm/usage-db.ts';
 export { runBatch, BatchTimeout, type BatchItem, type BatchOutcome } from './llm/batch.ts';
 export { callObserver, type CallObservation } from './llm/cassette.ts';
-export { BATCH_DISCOUNT_DEFAULT, DEFAULT_PRICES, costOf, priceFor, recordUsage, type Price, fileSink, hasUsageSink, runWithUsage, setUsageSink, tracked, usageFetch, UsageSinkMissing, type UsageEntry, type UsageSink } from './llm/usage.ts';
+export { BATCH_DISCOUNT_DEFAULT, DEFAULT_PRICES, costOf, priceFor, recordUsage, type Price, fileSink, hasUsageSink, moduleOfTask, TASK_MODULE, runWithUsage, setUsageSink, tracked, usageFetch, UsageSinkMissing, type UsageEntry, type UsageSink } from './llm/usage.ts';
 export { CassetteJsonReader, AIR_ROAD_CASSETTE_DIR, airRoadReaderFromEnv, ALEX_CASSETTE_DIR, alexReaderFromEnv, SORTER_CASSETTE_DIR, STATUS_CASSETTE_DIR, sorterReaderFromEnv, statusReaderFromEnv, type JsonReaderMode } from './llm/cassette-json.ts';
 export { ClaudeJsonReader, jsonReaderFromEnv, quoteReaderFromEnv, type JsonReaderPort, type JsonTask } from './llm/claude-json.ts';
 export { attachmentsToText, layoutToText, type AttachmentLike } from './ocr/attachment-text.ts';

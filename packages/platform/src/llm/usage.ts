@@ -7,15 +7,27 @@ import fs from 'node:fs';
  * The tenant and the task come from the context (runWithUsage / tracked). Cost comes from DEFAULT_PRICES (Anthropic's page, 19-21 Nov 2026) or the LLM_PRICES override; a model with no price has cost null, never invented.
  * apps/api/test/llm-usage.unit.test.ts fails if any code outside this folder reaches the SDK.
  */
-export interface UsageEntry { at: Date; tenantId: string | null; task: string; model: string; inputTokens: number; outputTokens: number; cost: number | null; currency: string | null; status: number; /** The call went through the Batch API (priced at the batch discount). */ batch?: boolean }
+export interface UsageEntry { at: Date; tenantId: string | null; task: string; model: string; inputTokens: number; outputTokens: number; cost: number | null; currency: string | null; status: number; /** The module the call is charged to (set by the caller, else worked out from the task name). */ module?: string; /** The call went through the Batch API (priced at the batch discount). */ batch?: boolean }
 export type UsageSink = (e: UsageEntry) => void | Promise<void>;
 export class UsageSinkMissing extends Error { constructor() { super('A model call was refused: no usage sink is installed, so it could not be recorded (install one with setUsageSink).'); } }
 
 let sink: UsageSink | null = null;
 export const setUsageSink = (s: UsageSink | null) => { sink = s; };
+/**
+ * The module a model call is charged to. Document reading, mail sorting, status mail and the assistant are Core (every company has them); the rest belongs to the department the work is for.
+ * A call may name its module itself (runWithUsage({ module })); otherwise the task name decides, and an unknown name is Core, never guessed to be a department.
+ */
+export const TASK_MODULE: ReadonlyArray<readonly [RegExp, string]> = [
+  [/^(hs[-_ ]suggestion|declaration[-_ ]draft|translate[-_ ]goods|customs)/i, 'customs'],
+  [/^(supplier[-_ ]invoice|structure supplier_invoice|invoice[-_ ]line)/i, 'accounts'],
+  [/^(partner[-_ ]quote|customer[-_ ]reply|quote)/i, 'sales'],
+  [/^(truck|transport)/i, 'transport'],
+];
+export const moduleOfTask = (task: string): string => TASK_MODULE.find(([re]) => re.test(task))?.[1] ?? 'core';
+
 export const hasUsageSink = () => sink !== null;
 
-interface Ctx { tenantId?: string | null; task?: string }
+interface Ctx { tenantId?: string | null; task?: string; module?: string }
 const als = new AsyncLocalStorage<Ctx>();
 /** Runs `fn` with the tenant (and optionally a task) every model call inside it is recorded against. */
 export const runWithUsage = <T>(ctx: Ctx, fn: () => T): T => als.run({ ...als.getStore(), ...ctx }, fn);
@@ -77,7 +89,7 @@ export function usageFetch(base: typeof fetch = fetch, env: NodeJS.ProcessEnv = 
     let model = reqModel, inT = 0, outT = 0;
     try { const j = (await res.clone().json()) as { model?: string; usage?: { input_tokens?: number; output_tokens?: number } }; model = j.model ?? reqModel; inT = j.usage?.input_tokens ?? 0; outT = j.usage?.output_tokens ?? 0; } catch { /* an error body */ }
     const { cost, currency } = costOf(model, inT, outT, env);
-    await sink({ at: new Date(), tenantId: ctx.tenantId ?? null, task: ctx.task ?? 'unnamed', model, inputTokens: inT, outputTokens: outT, cost, currency, status: res.status });
+    await sink({ at: new Date(), tenantId: ctx.tenantId ?? null, task: ctx.task ?? 'unnamed', module: ctx.module ?? moduleOfTask(ctx.task ?? ''), model, inputTokens: inT, outputTokens: outT, cost, currency, status: res.status });
     return res;
   };
 }

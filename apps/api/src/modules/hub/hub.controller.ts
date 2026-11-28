@@ -1,10 +1,10 @@
 import { Body, Controller, ForbiddenException, Get, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Post, Put, Req, Res } from '@nestjs/common';
 import { z } from 'zod';
 import { withoutViewer, withTenant } from '@marsa/db';
-import { dbEntitlements, MODULE_LABEL, MODULES } from '@marsa/kernel';
+import { isModule } from '@marsa/kernel';
 import type { Deps } from '@marsa/module-consistency';
 import {
-  ADAPTERS, approveAndPush, fetchRecords, FIELD_GROUPS, fieldSources, getConnection, getJob, listConnections, openConflicts, outboundView, previewMapping, pullConnection, resolveConflict, retryOutbound,
+  ADAPTERS, approveAndPush, moduleOverview, startModuleTrial, switchModuleOff, fetchRecords, FIELD_GROUPS, fieldSources, getConnection, getJob, listConnections, openConflicts, outboundView, previewMapping, pullConnection, resolveConflict, retryOutbound,
   saveConnection, SOURCE_KINDS, setSourceRule, sourceRules, type Connection,
 } from '@marsa/module-workflow';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
@@ -38,11 +38,21 @@ export class HubController {
   @Get('settings/modules')
   async modules(@Req() req: AuthedRequest) {
     this.owner(req);
-    return this.tx(req, async (tx) => {
-      const st = await dbEntitlements(tx, this.deps.now).statuses();
-      const rows = (await tx.query(`SELECT module, ends_at FROM tenant_entitlement`)).rows;
-      return MODULES.map((m) => ({ module: m, label: MODULE_LABEL[m], status: st[m], ends_at: rows.find((r) => r.module === m)?.ends_at ? new Date(rows.find((r) => r.module === m)!.ends_at).toISOString() : null }));
-    });
+    return this.tx(req, (tx) => moduleOverview(tx, this.deps.now()));
+  }
+
+  /** The Owner starts a module's trial (once each) or switches a module off. Making a module active is a purchase and goes through the platform operator. */
+  @AnyUser()
+  @Post('settings/modules/:module')
+  @HttpCode(200)
+  async switchModule(@Req() req: AuthedRequest, @Param('module') module: string, @Body() body: unknown) {
+    this.owner(req);
+    const b = parse(z.object({ action: z.enum(['trial', 'off']), reason: z.string().trim().max(300).nullish() }).strict(), body, messagesOnly);
+    if (!isModule(module)) throw new NotFoundException('There is no such module.');
+    try {
+      await this.tx(req, async (tx) => { if (b.action === 'trial') await startModuleTrial(tx, req.actor, module, this.deps.now()); else await switchModuleOff(tx, req.actor, module, this.deps.now(), b.reason); });
+      return { ok: true };
+    } catch (e) { return workflowHttpError(e); }
   }
 
   @AnyUser()

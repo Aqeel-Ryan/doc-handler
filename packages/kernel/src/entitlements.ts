@@ -66,3 +66,9 @@ export function dbEntitlements(tx: Tx, now: () => Date = () => new Date()): Enti
 
 /** The one line a person gets when something needs a module their company does not have. */
 export const notLicensedLine = (module: ModuleName): string => `That's part of the ${MODULE_LABEL[module]} module, which isn't active for your company.`;
+
+/**
+ * The roles that belong to one department's module. A company cannot invite someone into, or move someone to, a role whose module it does not have; the other roles (Owner, Manager, Viewer, Staff, and Operations,
+ * which works across the shared job record) are the company's own whichever modules it has.
+ */
+export const ROLE_MODULE: Readonly<Record<string, ModuleName>> = { sales_manager: 'sales', sales_coordinator: 'sales', customs_declarant: 'customs', finance: 'accounts' };

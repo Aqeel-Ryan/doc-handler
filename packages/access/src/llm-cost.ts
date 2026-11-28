@@ -6,7 +6,7 @@ import { withTenant, withoutTenant, type Db } from '@marsa/db';
  * (LLM_COST_CEILING_PER_REQUEST, in the currency of the prices; unset: no alert). Cost is null for a model with no price, and a company with calls but no priced
  * calls shows "n/a", never zero. Rows of different currencies are never added together.
  */
-export interface LlmCostRow { tenantId: string; company: string; task: string; model: string; calls: number; batchCalls: number; inputTokens: number; outputTokens: number; unpricedCalls: number; cost: number; currency: string | null }
+export interface LlmCostRow { tenantId: string; company: string; task: string; module: string; model: string; calls: number; batchCalls: number; inputTokens: number; outputTokens: number; unpricedCalls: number; cost: number; currency: string | null }
 export interface LlmCostCompany { tenantId: string; company: string; currency: string | null; calls: number; cost: number; unpricedCalls: number; requests: number; costPerRequest: number | null; overCeiling: boolean }
 export interface LlmCostReport { from: string; to: string; ceiling: number | null; rows: LlmCostRow[]; companies: LlmCostCompany[]; alerts: LlmCostCompany[] }
 
@@ -23,12 +23,12 @@ export async function llmCostReport(db: Db, opts: { from: Date; to: Date; ceilin
   for (const d of dirs) {
     const { u, requests } = await withTenant(db, d.tenant_id, async (tx) => ({
       u: (await tx.query(
-        `SELECT task, model, trim(currency) AS currency, count(*)::int AS calls, count(*) FILTER (WHERE batch)::int AS batch_calls, coalesce(sum(input_tokens), 0)::float8 AS input_tokens, coalesce(sum(output_tokens), 0)::float8 AS output_tokens,
+        `SELECT task, coalesce(module, 'core') AS module, model, trim(currency) AS currency, count(*)::int AS calls, count(*) FILTER (WHERE batch)::int AS batch_calls, coalesce(sum(input_tokens), 0)::float8 AS input_tokens, coalesce(sum(output_tokens), 0)::float8 AS output_tokens,
                 count(*) FILTER (WHERE cost IS NULL)::int AS unpriced, coalesce(sum(cost), 0)::float8 AS cost
-           FROM llm_usage WHERE at >= $1 AND at < $2 GROUP BY task, model, trim(currency) ORDER BY 9 DESC, task`, [opts.from, opts.to])).rows,
+           FROM llm_usage WHERE at >= $1 AND at < $2 GROUP BY task, 2, model, trim(currency) ORDER BY 10 DESC, task`, [opts.from, opts.to])).rows,
       requests: Number((await tx.query(`SELECT count(*)::int AS n FROM usage_request WHERE counted AND at >= $1 AND at < $2`, [opts.from, opts.to])).rows[0]?.n ?? 0),
     }));
-    for (const r of u) rows.push({ tenantId: d.tenant_id, company: d.name, task: r.task, model: r.model, calls: r.calls, batchCalls: r.batch_calls, inputTokens: r.input_tokens, outputTokens: r.output_tokens, unpricedCalls: r.unpriced, cost: r.cost, currency: r.currency });
+    for (const r of u) rows.push({ tenantId: d.tenant_id, company: d.name, task: r.task, module: r.module, model: r.model, calls: r.calls, batchCalls: r.batch_calls, inputTokens: r.input_tokens, outputTokens: r.output_tokens, unpricedCalls: r.unpriced, cost: r.cost, currency: r.currency });
     const byCur = new Map<string | null, { calls: number; cost: number; unpriced: number }>();
     for (const r of u) { const c = byCur.get(r.currency) ?? { calls: 0, cost: 0, unpriced: 0 }; c.calls += r.calls; c.cost += r.cost; c.unpriced += r.unpriced; byCur.set(r.currency, c); }
     for (const [currency, c] of byCur) {

@@ -351,3 +351,4 @@ Native mode, the file export and the generic REST push need nothing from you. Fo
 - [ ] **Review the Arabic goods descriptions the model drafts** for the first weeks: a declarant confirms every one, and the confirmed text is what the customer's library reuses.
 - [ ] **Have a licensed declarant review the filing-pack field mappings** for Al Nadeeb, FASAH, Dubai Customs and Abu Dhabi ATLP (field names and order in `packages/kernel/src/filing-pack.ts`). Until then every pack says it is unreviewed.
 - [ ] **Ask each customs authority (Qatar Customs, ZATCA, Dubai Customs and Abu Dhabi) whether a broker API exists**; direct filing refuses until credentials and an official API are confirmed.
+- Module trial length (`MODULE_TRIAL_DAYS`, default 14) and the module-trial warning mails: confirm the number and the wording before any company is given a module trial.
