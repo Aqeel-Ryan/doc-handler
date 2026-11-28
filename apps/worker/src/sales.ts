@@ -5,7 +5,7 @@ import { hashMessageId, messageKey, normaliseAddress, replyDetector, trustedAuth
 import { llmModels, queries, type Deps } from '@marsa/module-consistency';
 import { lookupTariffFor, runCustomsChecks, tariffInfoFor } from '@marsa/module-requirements';
 import { proposeEvents, readStatusMail, type StatusReader } from '@marsa/module-tracking';
-import { DEFAULT_CALENDAR, listConnections, pullConnection, sendAutomatic, followupTick, labelDocReply, docDeadlinesTick, countRequest, invoicesFromDocuments, alertRulesTick, reportsTick, rates, bondedTick, sanctions, chaseTick, compareDueJobs, escalateLateRequests, accountsTick, customsTick, clearanceCountry, customsEvalContext, getDeclaration, raiseCustomsTasks, handleInboundMail, operationsTick, statusMailToInbox, transportTick, type inbox, type JsonReader } from '@marsa/module-workflow';
+import { DEFAULT_CALENDAR, listConnections, pullConnection, sendAutomatic, followupTick, labelDocReply, docDeadlinesTick, countRequest, invoicesFromDocuments, alertRulesTick, reportsTick, rates, bondedTick, sanctions, chaseTick, compareDueJobs, escalateLateRequests, accountsTick, customsTick, freeTimeTick, clearanceCountry, customsEvalContext, getDeclaration, raiseCustomsTasks, handleInboundMail, operationsTick, statusMailToInbox, transportTick, type inbox, type JsonReader } from '@marsa/module-workflow';
 
 /**
  * The Sales automation in the worker. Two things, neither of which can send a message:
@@ -127,6 +127,11 @@ export async function operationsEverywhere(deps: Deps, now = new Date()): Promis
   for (const t of tenants) {
     const jobs = await withTenant(deps.db, t, async (tx) => (await tx.query(
       `SELECT id, reference, shipment_id FROM job WHERE status = 'open' AND current_department IN ('documentation', 'operations') AND shipment_id IS NOT NULL AND NOT (details ? 'paused')`)).rows as Array<{ id: string; reference: string; shipment_id: string }>);
+    // free-time clocks run on every open job that has one, wherever it has got to (cargo released, empty not yet back)
+    const clocked = await withTenant(deps.db, t, async (tx) => (await tx.query(`SELECT DISTINCT f.job_id AS id, j.reference FROM job_free_time f JOIN job j ON j.id = f.job_id WHERE j.status = 'open'`)).rows as Array<{ id: string; reference: string }>);
+    for (const c of clocked) {
+      try { const did = await withTenant(deps.db, t, (tx) => freeTimeTick(tx, c.id, now)); if (did.length) out.push(`${c.reference}: ${did.join(', ')}`); } catch (e) { console.error(`[customs] free time ${c.reference}: ${(e as Error).message}`); }
+    }
     for (const j of jobs) {
       try {
         const signals = await queries.fileSignals(deps.db, t, j.shipment_id, deps.rules);

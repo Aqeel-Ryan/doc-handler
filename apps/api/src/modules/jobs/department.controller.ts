@@ -313,7 +313,7 @@ export class DepartmentController {
   @HttpCode(200)
   kind(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
     const b = parse(Kind, body, messagesOnly);
-    return this.step(req, id, (tx, actor) => setDeclarationKind(tx, actor, id, b.kind));
+    return this.step(req, id, async (tx, actor) => { await setDeclarationKind(tx, actor, id, b.kind); await this.recheck(tx, id); });
   }
 
   /**

@@ -12,13 +12,17 @@ export const INCOTERM_INCLUDES: Record<string, CostIncluded> = {
   DAP: { freight: true, insurance: true, delivered: true }, DPU: { freight: true, insurance: true, delivered: true }, DDP: { freight: true, insurance: true, delivered: true },
 };
 
-export interface ValueLine { lineNo: number; value: number | null; dutyPercent: number | null; /** the tariff line has a per-unit (specific or mixed) duty this estimate does not compute; the text is the rate as the tariff states it */ specificDuty?: boolean; specificText?: string | null; hs?: string | null }
+/** Regimes that carry no import duty: goods in transit, re-exported, exported, in a bonded warehouse or free zone, or admitted temporarily. */
+export const NO_IMPORT_DUTY_REGIMES: readonly string[] = ['transit', 're_export', 'export', 'bonded_entry', 'free_zone_entry', 'temporary_admission'];
+export interface ValueLine { /** duty-free for this reason (for example a GCC certificate of origin): counted as no duty, with the reason on the line */ exemptReason?: string | null; lineNo: number; value: number | null; dutyPercent: number | null; /** the tariff line has a per-unit (specific or mixed) duty this estimate does not compute; the text is the rate as the tariff states it */ specificDuty?: boolean; specificText?: string | null; hs?: string | null }
 export interface ValueInput {
   incoterm: string | null; currency: string | null; lines: ValueLine[];
   freight: number | null; insurance: number | null; other: number | null;
   /** the country's customs currency, and the rate from the invoice currency to it (with where it came from) */
   customsCurrency: string | null; rate: { value: number; source: string; date: string } | null;
   vatPercent: number | null;
+  /** The declaration's regime: where it carries no import duty, no duty or VAT is estimated at all. */
+  regime?: string | null;
   /** The Owner's "deemed insurance when not insured" (country profile): a percentage of the goods value is applied when insurance is owed and none was entered; rule text is only shown. Empty by default. */
   deemedInsurance: { percent: number } | { text: string } | null;
   /** EXW, and FCA at an inland place: what it cost to bring the goods to the loading point (inland transport to the port + loading). Entered. */
@@ -30,7 +34,8 @@ export interface ValueFinding { ruleId: string; severity: 'critical' | 'high' | 
 export interface ValueResult {
   goodsValue: number | null; originAdded: number; deducted: number; findings: ValueFinding[]; freightAdded: number; insuranceAdded: number; otherAdded: number; cifInvoiceCurrency: number | null;
   customsCurrency: string | null; rate: ValueInput['rate']; cif: number | null;
-  lines: Array<{ lineNo: number; value: number; cif: number | null; dutyPercent: number | null; duty: number | null; notEstimated: string | null }>;
+  lines: Array<{ lineNo: number; value: number; cif: number | null; dutyPercent: number | null; duty: number | null; notEstimated: string | null; exempt: string | null }>;
+  /** why no import duty is estimated (the regime), else null */ noDutyBecause: string | null;
   /** lines whose duty is specific or mixed: never counted as zero, left out of the total */ excludedSpecific: number[];
   duty: number | null; vatBase: number | null; vat: number | null; problems: string[]; notes: string[];
 }
@@ -39,8 +44,9 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 export function computeCustoms(i: ValueInput): ValueResult {
   const problems: string[] = [], notes: string[] = [];
   const findings: ValueFinding[] = [];
-  const empty: ValueResult = { goodsValue: null, originAdded: 0, deducted: 0, findings, freightAdded: 0, insuranceAdded: 0, otherAdded: 0, cifInvoiceCurrency: null, customsCurrency: i.customsCurrency, rate: i.rate, cif: null, lines: [], excludedSpecific: [], duty: null, vatBase: null, vat: null, problems, notes };
+  const empty: ValueResult = { goodsValue: null, originAdded: 0, deducted: 0, findings, freightAdded: 0, insuranceAdded: 0, otherAdded: 0, cifInvoiceCurrency: null, customsCurrency: i.customsCurrency, rate: i.rate, cif: null, lines: [], excludedSpecific: [], noDutyBecause: null, duty: null, vatBase: null, vat: null, problems, notes };
   const priced = i.lines.filter((l) => l.value != null);
+  const noDuty = i.regime && NO_IMPORT_DUTY_REGIMES.includes(i.regime) ? i.regime : null;
   if (!i.lines.length) { problems.push('There are no goods lines.'); return empty; }
   if (priced.length !== i.lines.length) problems.push('Every line needs its value.');
   if (!priced.length) return empty;
@@ -94,10 +100,14 @@ export function computeCustoms(i: ValueInput): ValueResult {
     const share = goods > 0 ? l.value! / goods : 0;
     const lineCif = base == null ? null : r2(base * share);
     const specific = !!l.specificDuty;
-    if (l.dutyPercent == null && !specific) problems.push(`Line ${l.lineNo} has no duty rate (its code is missing or not in the tariff).`);
-    return { lineNo: l.lineNo, value: l.value!, cif: lineCif, dutyPercent: specific ? null : l.dutyPercent, duty: specific || lineCif == null || l.dutyPercent == null ? null : r2(lineCif * l.dutyPercent / 100), notEstimated: specific ? `Not estimated: specific duty (${l.specificText ?? 'rate per unit'})` : null };
+    if (!noDuty && !l.exemptReason && l.dutyPercent == null && !specific) problems.push(`Line ${l.lineNo} has no duty rate (its code is missing or not in the tariff).`);
+    if (noDuty) return { lineNo: l.lineNo, value: l.value!, cif: lineCif, dutyPercent: null, duty: null, notEstimated: null, exempt: null };
+    if (l.exemptReason) return { lineNo: l.lineNo, value: l.value!, cif: lineCif, dutyPercent: 0, duty: lineCif == null ? null : 0, notEstimated: null, exempt: l.exemptReason };
+    return { lineNo: l.lineNo, value: l.value!, cif: lineCif, dutyPercent: specific ? null : l.dutyPercent, duty: specific || lineCif == null || l.dutyPercent == null ? null : r2(lineCif * l.dutyPercent / 100), notEstimated: specific ? `Not estimated: specific duty (${l.specificText ?? 'rate per unit'})` : null, exempt: null };
   });
   const excludedSpecific = lines.filter((l) => l.notEstimated).map((l) => l.lineNo);
+  if (noDuty) { notes.push(`No import duty estimate: this is a ${noDuty.replace(/_/g, ' ')} declaration, which carries no import duty.`); return { goodsValue: goods, excludedSpecific: [], noDutyBecause: noDuty, originAdded, deducted, findings, freightAdded, insuranceAdded, otherAdded, cifInvoiceCurrency: cifInv, customsCurrency: i.customsCurrency, rate: i.rate, cif, lines, duty: null, vatBase: null, vat: null, problems: [...new Set(problems)], notes }; }
+  for (const l of lines.filter((x) => x.exempt)) notes.push(`Line ${l.lineNo} is duty-free: ${l.exempt}.`);
   const counted = lines.filter((l) => !l.notEstimated);
   if (excludedSpecific.length) notes.push(`Estimate excludes ${excludedSpecific.length} line${excludedSpecific.length === 1 ? '' : 's'} with specific duty.`);
   const duty = base != null && !counted.some((l) => l.duty == null) && counted.length > 0 ? r2(counted.reduce((s, l) => s + l.duty!, 0)) : null;
@@ -105,5 +115,5 @@ export function computeCustoms(i: ValueInput): ValueResult {
   if (i.vatPercent == null) notes.push('No import VAT rate is configured for this country, so VAT is not estimated.');
   else if (duty != null && base != null) { vatBase = r2(base + duty); vat = r2(vatBase * i.vatPercent / 100); }
   if (base != null) notes.push('The allocation of freight and insurance to lines is by value.');
-  return { goodsValue: goods, excludedSpecific, originAdded, deducted, findings, freightAdded, insuranceAdded, otherAdded, cifInvoiceCurrency: cifInv, customsCurrency: i.customsCurrency, rate: i.rate, cif, lines, duty, vatBase, vat, problems: [...new Set(problems)], notes };
+  return { goodsValue: goods, excludedSpecific, noDutyBecause: null, originAdded, deducted, findings, freightAdded, insuranceAdded, otherAdded, cifInvoiceCurrency: cifInv, customsCurrency: i.customsCurrency, rate: i.rate, cif, lines, duty, vatBase, vat, problems: [...new Set(problems)], notes };
 }

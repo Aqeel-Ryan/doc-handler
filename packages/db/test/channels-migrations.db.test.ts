@@ -60,6 +60,9 @@ it('0062 to 0091 roll back and apply again, newest first (each rollback assumes 
   try {
     // Newest first: 0108 removes the handover introductions, whose kind the older constraint does not know. The owner role is subject to row-level security, which would hide other companies' rows from that DELETE; inside this never-committed transaction it is switched off for the table.
     await c.query('ALTER TABLE job_message NO FORCE ROW LEVEL SECURITY');
+    // 0122 first: it widened the kinds of a customs declaration, and the older constraint does not know them (its rollback puts those rows back to import)
+    await c.query('ALTER TABLE customs_declaration NO FORCE ROW LEVEL SECURITY');
+    await c.query(read('rollback/0122_regimes.down.sql'));
     await c.query(read('rollback/0109_document_followups.down.sql'));
     await c.query(read('rollback/0108_handover_email.down.sql'));
     for (const m of later) await c.query(read(`rollback/${m}.down.sql`));

@@ -28,7 +28,7 @@ beforeAll(async () => {
   api = await startApi(testDeps(db));
   O = await new Client(api.base).signIn((await newUser(db, T, 'owner', { email: `owner.${run}@us.example` })).email);
   await sql(async (t) => {
-    for (const c of ['SA', 'BH']) await enableCountry(t, 'user:test', c);
+    for (const c of ['SA', 'OM']) await enableCountry(t, 'user:test', c);
     await importTariff(t, 'test', { country: 'SA', name: `SA ${run}`, source: 'test tariff', effectiveFrom: '2026-01-01', audit: false, text: 'code,description_en,duty_percent,permit_authority,prohibited,restricted,duty_specific_amount,duty_specific_currency,duty_specific_unit\n690721000001,Ceramic floor tiles,5,,,,,,\n380891000001,Pesticide,5,Ministry of Environment,,yes,,,\n930120000001,Rocket launchers,0,,yes,,,,\n220300000001,Beer,,,,,12,SAR,litre\n' });
   });
 });
@@ -109,7 +109,7 @@ describe('codes, permits, controlled goods', () => {
   });
 
   it('a country with no tariff loaded says no rule is configured: the code check is not applicable and no rate is guessed', async () => {
-    const { jobId } = await newJob('BHKBS', 'BH');
+    const { jobId } = await newJob('OMSLL', 'OM');
     await save(jobId, [line()]);
     const c = (await check(jobId, 'CUSTOMS.code.valid', 'line:1'))!;
     expect(c.status).toBe('na');
@@ -179,7 +179,7 @@ describe('sanctions, value sanity, deadline', () => {
     await sql((t) => t.query(`INSERT INTO deadline (tenant_id, shipment_id, kind, due_at, timezone) VALUES (app_current_tenant(), $1, 'eta_final', now() + interval '10 days', 'UTC')`, [far.shipment]));
     await save(far.jobId, [line()]);
     expect((await check(far.jobId, 'CUSTOMS.deadline.prefiling'))!.status).toBe('pass');
-    const kw = await newJob('BHKBS', 'BH');
+    const kw = await newJob('OMSLL', 'OM');
     await save(kw.jobId, [line()]);
     expect((await check(kw.jobId, 'CUSTOMS.deadline.prefiling'))!.status).toBe('na');
   });

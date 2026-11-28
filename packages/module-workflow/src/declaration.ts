@@ -110,6 +110,7 @@ export interface DeclarationRow {
   receipt_ref: string | null; duty_paid_at: Date | null; released_at: Date | null; updated_at: Date;
   /** the country and the profile version the worksheet was prepared under (null: no rules were configured for the country), and the tariff edition used */
   country: string | null; profile_version_id: string | null; tariff_edition_id: string | null;
+  kind: string; kind_manual: boolean;
 }
 
 export async function getDeclaration(tx: Tx, jobId: string): Promise<DeclarationRow | null> {
@@ -145,17 +146,21 @@ export async function customsTick(tx: Tx, jobId: string, s: FileSignalsLike, tar
   const rules = await rulesForJob(tx, jobId);
   if (rules.status === 'no_rules') warnings.push(rules.message);
   const cur = await getDeclaration(tx, jobId);
+  // The regime follows the shipment unless a person chose one: goods only passing through are in transit (never import duty), exports are exports, a free-zone shipment enters the zone.
+  const ship = job.shipment_id ? (await tx.query(`SELECT transit_through_country, is_free_zone FROM shipment WHERE id = $1`, [job.shipment_id])).rows[0] : null;
+  const derived: DeclarationKind = job.direction === 'transit' || ship?.transit_through_country ? 'transit' : job.direction === 'export' ? 'export' : ship?.is_free_zone ? 'free_zone_entry' : 'import';
+  if (cur && !cur.kind_manual && cur.kind !== derived && ['draft', 'ready'].includes(cur.status)) await tx.query(`UPDATE customs_declaration SET kind = $2 WHERE job_id = $1`, [jobId, derived]);
   const open = !cur || cur.status === 'draft' || cur.status === 'ready';
   if (open) {
     const status = missing.length ? 'draft' : 'ready';
     await tx.query(
-      `INSERT INTO customs_declaration (tenant_id, job_id, status, data, missing, warnings, country, profile_version_id, tariff_edition_id, region) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9)
+      `INSERT INTO customs_declaration (tenant_id, job_id, status, data, missing, warnings, country, profile_version_id, tariff_edition_id, region, kind) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
        ON CONFLICT (tenant_id, job_id) DO UPDATE SET approved_by = CASE WHEN EXCLUDED.status = 'draft' THEN NULL ELSE customs_declaration.approved_by END, approved_at = CASE WHEN EXCLUDED.status = 'draft' THEN NULL ELSE customs_declaration.approved_at END,
          status = EXCLUDED.status, data = EXCLUDED.data, missing = EXCLUDED.missing, warnings = EXCLUDED.warnings, updated_at = now(),
          profile_version_id = CASE WHEN customs_declaration.profile_version_id IS NOT NULL AND customs_declaration.country IS NOT DISTINCT FROM EXCLUDED.country THEN customs_declaration.profile_version_id ELSE EXCLUDED.profile_version_id END,
          tariff_edition_id = CASE WHEN customs_declaration.tariff_edition_id IS NOT NULL AND customs_declaration.country IS NOT DISTINCT FROM EXCLUDED.country THEN customs_declaration.tariff_edition_id ELSE EXCLUDED.tariff_edition_id END,
          country = EXCLUDED.country, region = CASE WHEN customs_declaration.profile_version_id IS NOT NULL AND customs_declaration.country IS NOT DISTINCT FROM EXCLUDED.country THEN customs_declaration.region ELSE EXCLUDED.region END`,
-      [jobId, status, JSON.stringify(data), missing, warnings, rules.country, rules.status === 'ok' ? rules.profile.id : null, tariff?.editionId ?? null, rules.status === 'ok' ? (rules.region ?? null) : null]);
+      [jobId, status, JSON.stringify(data), missing, warnings, rules.country, rules.status === 'ok' ? rules.profile.id : null, tariff?.editionId ?? null, rules.status === 'ok' ? (rules.region ?? null) : null, derived]);
     if (!cur) did.push('worksheet started');
     if (job.stage === 'declaration_prep') {
       if (missing.length) { if (await noteOnce(tx, jobId, 'customs.waiting', `Declaration worksheet waits on: ${missing.join('; ')}.`)) did.push('noted what the declaration waits on'); }
@@ -248,15 +253,15 @@ export function tariffInfoOf(r: { status: string; duty_percent?: number | null; 
   return { found: true, dutyPercent: r.duty_percent ?? null, prohibited: !!r.is_prohibited, special: !!r.is_special_goods, description: r.description_en ?? null };
 }
 
-export const DECLARATION_KINDS = ['import', 'bonded_entry', 'bonded_release', 'transit', 're_export', 'export'] as const;
+export const DECLARATION_KINDS = ['import', 'bonded_entry', 'bonded_release', 'transit', 're_export', 'export', 'temporary_admission', 'free_zone_entry', 'free_zone_release'] as const;
 export type DeclarationKind = (typeof DECLARATION_KINDS)[number];
-const KIND_LABEL: Record<DeclarationKind, string> = { import: 'Import clearance', bonded_entry: 'Entry into a bonded warehouse', bonded_release: 'Release from a bonded warehouse', transit: 'Transit', re_export: 'Re-export', export: 'Export clearance' };
+const KIND_LABEL: Record<DeclarationKind, string> = { import: 'Import clearance', bonded_entry: 'Entry into a bonded warehouse', bonded_release: 'Release from a bonded warehouse', transit: 'Transit', re_export: 'Re-export', export: 'Export clearance', temporary_admission: 'Temporary admission', free_zone_entry: 'Entry into a free zone', free_zone_release: 'Release from a free zone' };
 
 export async function setDeclarationKind(tx: Tx, actor: Actor, jobId: string, kind: DeclarationKind): Promise<void> {
-  if (!(DECLARATION_KINDS as readonly string[]).includes(kind)) throw new WorkflowError('invalid', 'Choose import, export, bonded entry, bonded release, transit or re-export.');
+  if (!(DECLARATION_KINDS as readonly string[]).includes(kind)) throw new WorkflowError('invalid', 'Choose import, export, bonded entry, bonded release, transit, re-export, temporary admission or a free-zone entry or release.');
   const { d } = await working(tx, actor, jobId);
   if (!['draft', 'ready'].includes(d.status)) throw new WorkflowError('conflict', 'This declaration was already recorded as filed: the kind cannot change.');
-  await tx.query(`UPDATE customs_declaration SET kind = $2, updated_at = now() WHERE job_id = $1`, [jobId, kind]);
+  await tx.query(`UPDATE customs_declaration SET kind = $2, kind_manual = true, updated_at = now() WHERE job_id = $1`, [jobId, kind]);
   await audit(tx, { actor: actor.label, action: 'customs.declaration_kind', entity: 'job', entityId: jobId, data: { kind } });
 }
 

@@ -12,6 +12,7 @@ export interface LineIn {
   description_en: string | null; description_ar: string | null; hs_code: string | null; origin_country: string | null;
   quantity: number | null; unit: string | null; value: number | null; net_weight_kg: number | null;
   /** permits recorded for the line: the authority and the permit's reference */ permits: Array<{ authority: string; reference: string }>;
+  /** goods that first entered another GCC state: where duty was already paid (two letters) and the proof */ duty_paid_in?: string | null; duty_paid_proof?: string | null;
 }
 export interface LineRow extends LineIn { id: string; line_no: number; source: 'person' | 'invoice'; code_confirmed_by: string | null; code_confirmed_at: string | null; code_override_reason: string | null; arabic_status: 'draft' | 'confirmed' | null; arabic_source: 'person' | 'library' | 'model' | null }
 export interface ValuationRow { incoterm: string | null; currency: string | null; freight: number | null; insurance: number | null; other_costs: number | null; other_note: string | null; exchange_rate: number | null; rate_source: string | null; rate_date: string | null;
@@ -22,8 +23,8 @@ const num = (v: unknown) => (v == null || v === '' ? null : Number(v));
 const day = (d: unknown) => { if (!d) return null; const x = d as Date; return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
 
 export async function getLines(tx: Tx, jobId: string): Promise<LineRow[]> {
-  return (await tx.query(`SELECT id, line_no, description_en, description_ar, hs_code, origin_country, quantity, unit, value, net_weight_kg, permits, source, code_confirmed_by, code_confirmed_at, code_override_reason, arabic_status, arabic_source FROM declaration_line WHERE job_id = $1 ORDER BY line_no`, [jobId])).rows
-    .map((r) => ({ ...r, code_confirmed_at: r.code_confirmed_at ? new Date(r.code_confirmed_at).toISOString() : null, origin_country: r.origin_country?.trim() ?? null, quantity: num(r.quantity), value: num(r.value), net_weight_kg: num(r.net_weight_kg) }));
+  return (await tx.query(`SELECT id, line_no, description_en, description_ar, hs_code, origin_country, quantity, unit, value, net_weight_kg, permits, duty_paid_in, duty_paid_proof, source, code_confirmed_by, code_confirmed_at, code_override_reason, arabic_status, arabic_source FROM declaration_line WHERE job_id = $1 ORDER BY line_no`, [jobId])).rows
+    .map((r) => ({ ...r, duty_paid_in: r.duty_paid_in?.trim() ?? null, code_confirmed_at: r.code_confirmed_at ? new Date(r.code_confirmed_at).toISOString() : null, origin_country: r.origin_country?.trim() ?? null, quantity: num(r.quantity), value: num(r.value), net_weight_kg: num(r.net_weight_kg) }));
 }
 
 export async function getValuation(tx: Tx, jobId: string): Promise<ValuationRow | null> {
@@ -39,6 +40,7 @@ async function working(tx: Tx, actor: Actor, jobId: string) {
 }
 
 const clean = (l: LineIn, n: number): LineIn => {
+  // (the permits and the duty-paid fields are tidied with the rest)
   const hs = l.hs_code ? l.hs_code.replace(/[\s.]/g, '') : null;
   if (hs && !/^\d{12}$/.test(hs)) throw new WorkflowError('invalid', `Line ${n}: the tariff code must be 12 digits.`);
   const origin = l.origin_country ? l.origin_country.trim().toUpperCase() : null;
@@ -47,7 +49,9 @@ const clean = (l: LineIn, n: number): LineIn => {
   const t = (x: string | null) => (x?.trim() ? x.trim().slice(0, 500) : null);
   const permits = (l.permits ?? []).map((p) => ({ authority: p.authority.trim().slice(0, 120), reference: p.reference.trim().slice(0, 120) })).filter((p) => p.authority && p.reference);
   if ((l.permits ?? []).length !== permits.length) throw new WorkflowError('invalid', `Line ${n}: a permit needs its authority and its reference.`);
-  return { description_en: t(l.description_en), description_ar: t(l.description_ar), hs_code: hs, origin_country: origin, quantity: l.quantity, unit: t(l.unit)?.slice(0, 20) ?? null, value: l.value, net_weight_kg: l.net_weight_kg, permits };
+  const out = { description_en: t(l.description_en), description_ar: t(l.description_ar), hs_code: hs, origin_country: origin, quantity: l.quantity, unit: t(l.unit)?.slice(0, 20) ?? null, value: l.value, net_weight_kg: l.net_weight_kg, permits, duty_paid_in: l.duty_paid_in ? l.duty_paid_in.trim().toUpperCase() : null, duty_paid_proof: t(l.duty_paid_proof ?? null) };
+  if (out.duty_paid_in && !/^[A-Z]{2}$/.test(out.duty_paid_in)) throw new WorkflowError('invalid', `Line ${n}: give the country where duty was paid as its two letters.`);
+  return out;
 };
 
 /** The person saves the whole set of lines. Replaces what was there (a line's number is its place in the list). */
@@ -66,8 +70,8 @@ export async function replaceLines(tx: Tx, actor: Actor, jobId: string, lines: L
     const arStatus = !l.description_ar ? null : sameAr ? old!.arabic_status : 'draft';
     const arSource = !l.description_ar ? null : sameAr ? old!.arabic_source : 'person';
     await tx.query(
-      `INSERT INTO declaration_line (tenant_id, job_id, line_no, description_en, description_ar, hs_code, origin_country, quantity, unit, value, net_weight_kg, source, updated_by, code_confirmed_by, code_confirmed_at, code_override_reason, permits, arabic_status, arabic_source) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)`,
-      [jobId, i + 1, l.description_en, l.description_ar, l.hs_code, l.origin_country, l.quantity, l.unit, l.value, l.net_weight_kg, source, actor.label, keep?.code_confirmed_by ?? null, keep?.code_confirmed_at ?? null, keep?.code_override_reason ?? null, JSON.stringify(l.permits), arStatus, arSource]);
+      `INSERT INTO declaration_line (tenant_id, job_id, line_no, description_en, description_ar, hs_code, origin_country, quantity, unit, value, net_weight_kg, source, updated_by, code_confirmed_by, code_confirmed_at, code_override_reason, permits, arabic_status, arabic_source, duty_paid_in, duty_paid_proof) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)`,
+      [jobId, i + 1, l.description_en, l.description_ar, l.hs_code, l.origin_country, l.quantity, l.unit, l.value, l.net_weight_kg, source, actor.label, keep?.code_confirmed_by ?? null, keep?.code_confirmed_at ?? null, keep?.code_override_reason ?? null, JSON.stringify(l.permits), arStatus, arSource, l.duty_paid_in ?? null, l.duty_paid_proof ?? null]);
   }
   await notePreparer(tx, actor, jobId);
   await audit(tx, { actor: actor.label, action: 'customs.lines_saved', entity: 'job', entityId: jobId, data: { lines: rows.length, source } });
@@ -116,17 +120,18 @@ export async function linesFromInvoice(tx: Tx, jobId: string): Promise<LineIn[]>
   })).map((l) => ({ ...l, hs_code: l.hs_code && /^\d{12}$/.test(l.hs_code) ? l.hs_code : null }));
 }
 
-export interface Header { manifest_no: string | null; rotation_no: string | null; arrival_date: string | null; /** the importer's AEO / preferred-trader number, and where it came from */ trader_no?: string | null; trader_source?: string | null }
+export interface Header { zone_name?: string | null; admission_until?: string | null; manifest_no: string | null; rotation_no: string | null; arrival_date: string | null; /** the importer's AEO / preferred-trader number, and where it came from */ trader_no?: string | null; trader_source?: string | null }
 export async function getHeader(tx: Tx, jobId: string): Promise<Header> {
-  const r = (await tx.query(`SELECT manifest_no, rotation_no, arrival_date, trader_no, trader_source FROM declaration_header WHERE job_id = $1`, [jobId])).rows[0];
-  return { manifest_no: r?.manifest_no ?? null, rotation_no: r?.rotation_no ?? null, arrival_date: day(r?.arrival_date), trader_no: r?.trader_no ?? null, trader_source: r?.trader_source ?? null };
+  const r = (await tx.query(`SELECT manifest_no, rotation_no, arrival_date, trader_no, trader_source, zone_name, admission_until FROM declaration_header WHERE job_id = $1`, [jobId])).rows[0];
+  return { zone_name: r?.zone_name ?? null, admission_until: day(r?.admission_until), manifest_no: r?.manifest_no ?? null, rotation_no: r?.rotation_no ?? null, arrival_date: day(r?.arrival_date), trader_no: r?.trader_no ?? null, trader_source: r?.trader_source ?? null };
 }
 export async function setHeader(tx: Tx, actor: Actor, jobId: string, h: Header): Promise<Header> {
   await working(tx, actor, jobId);
+  if (h.admission_until && !/^\d{4}-\d{2}-\d{2}$/.test(h.admission_until)) throw new WorkflowError('invalid', 'Give the date the goods must leave again as year-month-day.');
   if (h.arrival_date && !/^\d{4}-\d{2}-\d{2}$/.test(h.arrival_date)) throw new WorkflowError('invalid', 'Give the arrival date as year-month-day.');
-  await tx.query(`INSERT INTO declaration_header (tenant_id, job_id, manifest_no, rotation_no, arrival_date, updated_by, trader_no, trader_source) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7)
-    ON CONFLICT (tenant_id, job_id) DO UPDATE SET manifest_no = EXCLUDED.manifest_no, rotation_no = EXCLUDED.rotation_no, arrival_date = EXCLUDED.arrival_date, updated_by = EXCLUDED.updated_by, updated_at = now(), trader_no = EXCLUDED.trader_no, trader_source = EXCLUDED.trader_source`,
-    [jobId, h.manifest_no?.trim() || null, h.rotation_no?.trim() || null, h.arrival_date || null, actor.label, h.trader_no?.trim() || null, h.trader_no?.trim() ? 'entered by a person' : null]);
+  await tx.query(`INSERT INTO declaration_header (tenant_id, job_id, manifest_no, rotation_no, arrival_date, updated_by, trader_no, trader_source, zone_name, admission_until) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9)
+    ON CONFLICT (tenant_id, job_id) DO UPDATE SET manifest_no = EXCLUDED.manifest_no, rotation_no = EXCLUDED.rotation_no, arrival_date = EXCLUDED.arrival_date, updated_by = EXCLUDED.updated_by, updated_at = now(), trader_no = EXCLUDED.trader_no, trader_source = EXCLUDED.trader_source, zone_name = EXCLUDED.zone_name, admission_until = EXCLUDED.admission_until`,
+    [jobId, h.manifest_no?.trim() || null, h.rotation_no?.trim() || null, h.arrival_date || null, actor.label, h.trader_no?.trim() || null, h.trader_no?.trim() ? 'entered by a person' : null, h.zone_name?.trim() || null, h.admission_until || null]);
   await notePreparer(tx, actor, jobId);
   await audit(tx, { actor: actor.label, action: 'customs.header_saved', entity: 'job', entityId: jobId, data: {} });
   return getHeader(tx, jobId);

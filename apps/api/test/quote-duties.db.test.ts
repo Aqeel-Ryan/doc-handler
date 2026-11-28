@@ -35,7 +35,7 @@ beforeAll(async () => {
   await sql(async (t) => {
     await enableCountry(t, 'user:test', 'JO');
     await saveProfile(t, 'user:test', 'JO', { customs_currency: { value: 'USD', source: 'test', as_of: '2026-11-28' }, import_vat_percent: { value: 10, source: 'test', as_of: '2026-11-28' } }, null);
-    await importTariff(t, 'test', { country: 'JO', name: `JO ${run}`, source: 'test', effectiveFrom: '2026-01-01', audit: false, text: 'code,description_en,duty_percent\n690721000001,Ceramic floor tiles,5\n' });
+    await importTariff(t, 'test', { country: 'JO', name: `JO ${run}`, source: 'test', effectiveFrom: '2026-01-01', audit: false, text: `code,description_en,duty_percent\n690721000001,Ceramic floor tiles ${run},5\n` });
     await t.query(`INSERT INTO customer_product (tenant_id, customer_key, description_key, description_en, hs_code, confirmed_by) VALUES (app_current_tenant(), $1, $2, 'Ceramic floor tiles', '690721000001', 'user:test')`, [customerKey(`Duty Customer ${run}`), productKey('Ceramic floor tiles')]);
   });
 });

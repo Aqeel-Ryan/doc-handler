@@ -1,5 +1,5 @@
 import type { Tx } from '@marsa/db';
-import { computeCustoms, customerKey, VALUE_FIELDS, type ValueResult } from '@marsa/kernel';
+import { computeCustoms, customerKey, DOC_TYPE_LABEL, VALUE_FIELDS, type ValueResult } from '@marsa/kernel';
 import { syncChecks, type CustomsCheckResult } from './customs-checks.ts';
 import { lookupTariffFor, type TariffForCountry } from './tariff-editions.ts';
 
@@ -19,6 +19,8 @@ export interface Estimate { incoterm: string | null; currency: string | null; es
 
 export async function estimateFor(tx: Tx, jobId: string, ctx: EvalContext, declData?: { incoterm?: string | null; invoice_currency?: string | null } | null): Promise<Estimate> {
   const lines = (await tx.query(`SELECT line_no, hs_code, value FROM declaration_line WHERE job_id = $1 ORDER BY line_no`, [jobId])).rows.map((r) => ({ line_no: r.line_no as number, hs_code: r.hs_code as string | null, value: num(r.value) }));
+  const regime = ((await tx.query(`SELECT kind FROM customs_declaration WHERE job_id = $1`, [jobId])).rows[0]?.kind as string | undefined) ?? null;
+  const exempt = await dutyExemptions(tx, jobId, ctx, regime);
   const v = (await tx.query(`SELECT * FROM customs_valuation WHERE job_id = $1`, [jobId])).rows[0];
   const f = ctx.fields ?? {};
   const field = (k: string) => f[k]?.value;
@@ -31,10 +33,10 @@ export async function estimateFor(tx: Tx, jobId: string, ctx: EvalContext, declD
     incoterm, currency, freight: num(v?.freight), insurance: num(v?.insurance), other: num(v?.other_costs),
     customsCurrency: typeof field(VALUE_FIELDS.customsCurrency) === 'string' ? (field(VALUE_FIELDS.customsCurrency) as string) : null,
     rate: v?.exchange_rate != null && v.rate_source && v.rate_date ? { value: Number(v.exchange_rate), source: v.rate_source as string, date: day(v.rate_date)! } : null,
-    vatPercent: num(field(VALUE_FIELDS.importVatPercent)), deemedInsurance: deemed,
+    vatPercent: num(field(VALUE_FIELDS.importVatPercent)), deemedInsurance: deemed, regime,
     originCharges: num(v?.origin_charges), inlandPlace: !!v?.inland_place, placeBeyondPort: !!v?.place_beyond_port, postArrivalTransport: num(v?.post_arrival_transport), includedDutyVat: num(v?.included_duty_vat),
     shownSeparately: !!v?.shown_separately, separatelyEvidence: v?.separately_evidence ?? null,
-    lines: lines.map((l, i) => { const t = tariffs[i]; const sd = t?.line?.duty_specific; return { lineNo: l.line_no, value: l.value, hs: l.hs_code, dutyPercent: t?.status === 'found' && !sd ? (t.line?.duty_percent ?? null) : null, specificDuty: !!sd, specificText: sd ? `${sd.currency ? `${sd.currency} ` : ''}${sd.amount}${sd.unit ? ` per ${sd.unit}` : ''}${t?.line?.duty_percent ? ` and ${t.line.duty_percent}%` : ''}` : null }; }),
+    lines: lines.map((l, i) => { const t = tariffs[i]; const sd = t?.line?.duty_specific; return { exemptReason: exempt.get(l.line_no) ?? null, lineNo: l.line_no, value: l.value, hs: l.hs_code, dutyPercent: t?.status === 'found' && !sd ? (t.line?.duty_percent ?? null) : null, specificDuty: !!sd, specificText: sd ? `${sd.currency ? `${sd.currency} ` : ''}${sd.amount}${sd.unit ? ` per ${sd.unit}` : ''}${t?.line?.duty_percent ? ` and ${t.line.duty_percent}%` : ''}` : null }; }),
   });
   return { incoterm, currency, estimate, tariffs, lines };
 }
@@ -217,6 +219,32 @@ export async function runCustomsChecks(tx: Tx, jobId: string, ctx: EvalContext, 
     results.push({ ruleId: 'CUSTOMS.broker.authorisation', severity: 'critical', status: live ? 'pass' : 'fail', title: `We are authorised to clear for ${job.customer_name ?? 'this customer'} on the declaration date`, detail: live ? '' : all.length ? `The authorisation (${all[0]!.reference}) ended on ${ymd(all[0]!.expires_on)}; the declaration is expected on ${on}.` : `No authorisation to clear for this customer in ${ctx.country} is recorded.`, seen: { expected_on: on, authorisation: live?.reference ?? null, expires_on: live ? ymd(live.expires_on) : all[0] ? ymd(all[0].expires_on) : null } });
   }
 
+  // GCC origin: shipped directly from the origin country; goods first entered elsewhere in the GCC: proof of duty paid and the Owner's rule
+  const jobRow = (await tx.query(`SELECT origin_port, destination_country FROM job WHERE id = $1`, [jobId])).rows[0] as { origin_port: string | null; destination_country: string | null };
+  const pol = /^[A-Za-z]{2}[A-Za-z0-9]{3}$/.test(jobRow.origin_port?.trim() ?? '') ? jobRow.origin_port!.trim().slice(0, 2).toUpperCase() : null;
+  const kindNow = (await tx.query(`SELECT kind FROM customs_declaration WHERE job_id = $1`, [jobId])).rows[0]?.kind as string | undefined;
+  if (jobRow.destination_country && GCC.includes(jobRow.destination_country.trim()) && (!kindNow || ['import', 'bonded_release', 'free_zone_release'].includes(kindNow))) {
+    for (const o of origins.filter((x) => GCC.includes(x))) {
+      results.push({ ruleId: 'CUSTOMS.origin.gcc_direct', subject: `origin:${o}`, severity: 'high', status: !pol ? 'na' : pol === o ? 'pass' : 'fail', title: `GCC-origin goods (${o}) were shipped directly from ${o}`, detail: !pol ? 'The port of loading is not known as a UN/LOCODE, so direct shipment cannot be checked: the duty exemption is not applied.' : pol === o ? '' : `The port of loading is in ${pol}, not in ${o}: the duty exemption does not apply.`, seen: { origin: o, port_of_loading_country: pol } });
+    }
+    const paidRule = typeof f.gcc_duty_paid_rule_text?.value === 'string' ? (f.gcc_duty_paid_rule_text!.value as string).trim() : '';
+    for (const l of (await tx.query(`SELECT line_no, duty_paid_in, duty_paid_proof FROM declaration_line WHERE job_id = $1 AND duty_paid_in IS NOT NULL ORDER BY line_no`, [jobId])).rows as Array<{ line_no: number; duty_paid_in: string; duty_paid_proof: string | null }>) {
+      const ok = !!paidRule && !!l.duty_paid_proof?.trim();
+      results.push({ ruleId: 'CUSTOMS.origin.duty_paid_elsewhere', subject: `line:${l.line_no}`, severity: 'medium', status: ok ? 'pass' : 'fail', title: `Line ${l.line_no}: duty already paid in ${l.duty_paid_in.trim()} is shown and the rule for it is set`, detail: ok ? '' : !paidRule ? 'No rule is entered for goods that first entered another GCC state: enter it in the country’s rules. Nothing is assumed, so the duty is estimated in full.' : 'Give the proof that the duty was paid (a receipt or the other state’s declaration).', seen: { paid_in: l.duty_paid_in.trim(), proof: l.duty_paid_proof ?? null } });
+    }
+  }
+  // the documents this regime needs (the company's own template per regime; empty by default)
+  const need = Array.isArray(f[`required_documents_${kindNow ?? 'import'}`]?.value) ? (f[`required_documents_${kindNow ?? 'import'}`]!.value as string[]) : [];
+  for (const label of need) {
+    const type = (Object.entries(DOC_TYPE_LABEL).find(([, l]) => l.toLowerCase() === String(label).trim().toLowerCase()) ?? [])[0];
+    results.push(!type ? { ruleId: 'CUSTOMS.docs.required', subject: String(label), severity: 'medium', status: 'na', title: `${label} is on the file`, detail: 'This is not a document type MARSA reads, so it cannot be checked.', seen: {} }
+      : { ruleId: 'CUSTOMS.docs.required', subject: String(label), severity: 'high', status: docs.some((d) => d.docType === type) ? 'pass' : 'fail', title: `${label} is on the file`, detail: docs.some((d) => d.docType === type) ? '' : `The ${kindNow ?? 'import'} documents you require include a ${label}, and there is none on the file.`, seen: { regime: kindNow ?? 'import' }, documents: docs.filter((d) => d.docType === type).map(link) });
+  }
+  // free zone and temporary admission need their own fields
+  const hdr = (await tx.query(`SELECT zone_name, admission_until FROM declaration_header WHERE job_id = $1`, [jobId])).rows[0] as { zone_name: string | null; admission_until: Date | null } | undefined;
+  if (kindNow === 'free_zone_entry' || kindNow === 'free_zone_release') results.push({ ruleId: 'CUSTOMS.regime.zone', severity: 'high', status: hdr?.zone_name?.trim() ? 'pass' : 'fail', title: 'The free zone is named', detail: hdr?.zone_name?.trim() ? '' : 'A free-zone declaration names the zone.', seen: { zone: hdr?.zone_name ?? null } });
+  if (kindNow === 'temporary_admission') results.push({ ruleId: 'CUSTOMS.regime.admission', severity: 'high', status: hdr?.admission_until ? 'pass' : 'fail', title: 'The date the goods must leave again is recorded', detail: hdr?.admission_until ? '' : 'Temporary admission needs the date by which the goods go back out.', seen: { until: hdr?.admission_until ?? null } });
+
   // the result against the estimate, and the release document against what was recorded
   const res = (await tx.query(`SELECT status, declaration_no, duty_amount, duty_currency, vat_amount FROM customs_declaration WHERE job_id = $1`, [jobId])).rows[0] as { status: string; declaration_no: string | null; duty_amount: unknown; duty_currency: string | null; vat_amount: unknown } | undefined;
   if (res && ['duty_paid', 'released'].includes(res.status)) {
@@ -301,6 +329,31 @@ async function quantityChecks(tx: Tx, inv: DocFacts | undefined, pl: DocFacts | 
   const units = [...new Set([...Object.keys(sa), ...Object.keys(sb)])];
   const diff = units.filter((u) => Math.abs((sa[u] ?? 0) - (sb[u] ?? 0)) > 1e-9);
   out.push({ ...base, subject: 'total', status: diff.length ? 'fail' : 'pass', title: 'The total quantity agrees between the invoice and the packing list', detail: diff.length ? `${diff.map((u) => `${u}: invoice ${sa[u] ?? 0}, packing list ${sb[u] ?? 0}`).join('; ')}.${note}` : '', seen: { invoice: JSON.stringify(sa), packing_list: JSON.stringify(sb) }, documents: docs });
+  return out;
+}
+
+/**
+ * Lines that carry no duty and why. GCC-origin goods into a GCC country are duty-free only with a valid GCC certificate of origin for that origin AND direct shipment from the origin
+ * country; goods that first entered another GCC state are only treated as duty paid where the Owner entered the rule (nothing is invented) and the line has its proof. Only regimes that pay duty.
+ */
+async function dutyExemptions(tx: Tx, jobId: string, ctx: EvalContext, regime: string | null): Promise<Map<number, string>> {
+  const out = new Map<number, string>();
+  if (regime && !['import', 'bonded_release', 'free_zone_release'].includes(regime)) return out;
+  const job = (await tx.query(`SELECT shipment_id, destination_country, origin_port FROM job WHERE id = $1`, [jobId])).rows[0] as { shipment_id: string | null; destination_country: string | null; origin_port: string | null } | undefined;
+  if (!job || !job.destination_country || !GCC.includes(job.destination_country.trim())) return out;
+  const lines = (await tx.query(`SELECT line_no, origin_country, duty_paid_in, duty_paid_proof FROM declaration_line WHERE job_id = $1`, [jobId])).rows as Array<{ line_no: number; origin_country: string | null; duty_paid_in: string | null; duty_paid_proof: string | null }>;
+  const docs = await documentsOf(tx, job.shipment_id);
+  const coo = docs.find((d) => d.docType === 'certificate_of_origin');
+  const cooCountry = iso2(coo?.fields['commercial.country_of_origin'] ?? null);
+  const f = ctx.fields ?? {};
+  const originRule = typeof f.gcc_origin_rule_text?.value === 'string' ? (f.gcc_origin_rule_text!.value as string) : '';
+  const paidRule = typeof f.gcc_duty_paid_rule_text?.value === 'string' ? (f.gcc_duty_paid_rule_text!.value as string).trim() : '';
+  const pol = /^[A-Za-z]{2}[A-Za-z0-9]{3}$/.test(job.origin_port?.trim() ?? '') ? job.origin_port!.trim().slice(0, 2).toUpperCase() : null;
+  for (const l of lines) {
+    const o = l.origin_country?.trim();
+    if (l.duty_paid_in && GCC.includes(l.duty_paid_in.trim()) && paidRule && l.duty_paid_proof?.trim()) { out.set(l.line_no, `duty was already paid on first entry in ${l.duty_paid_in.trim()} (${l.duty_paid_proof.trim()}); your rule: ${paidRule}`); continue; }
+    if (o && GCC.includes(o) && coo && cooCountry && GCC.includes(cooCountry) && cooCountry === o && pol === o) out.set(l.line_no, `GCC origin (${o}) with a GCC certificate of origin, shipped directly from ${o}${originRule ? `; your value-added rule: ${originRule}` : ''}`);
+  }
   return out;
 }
 

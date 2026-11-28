@@ -19,6 +19,7 @@ const Line = z.object({
   description_en: z.string().max(500).nullable(), description_ar: z.string().max(500).nullable(), hs_code: z.string().max(20).nullable(), origin_country: z.string().max(2).nullable(),
   quantity: z.number().min(0).max(1e12).nullable(), unit: z.string().max(20).nullable(), value: z.number().min(0).max(1e12).nullable(), net_weight_kg: z.number().min(0).max(1e9).nullable(),
   permits: z.array(z.object({ authority: z.string().max(120), reference: z.string().max(120) }).strict()).max(20).default([]),
+  duty_paid_in: z.string().max(2).nullable().optional(), duty_paid_proof: z.string().max(300).nullable().optional(),
 }).strict();
 const Lines = z.object({ lines: z.array(Line).max(500) }).strict();
 const Money = z.number().min(0).max(1e12).nullable();
@@ -27,7 +28,7 @@ const Valuation = z.object({
   other_note: z.string().max(300).nullable(), exchange_rate: z.number().gt(0).max(1e9).nullable(), rate_source: z.string().max(200).nullable(), rate_date: z.string().max(10).nullable(),
   origin_charges: Money, inland_place: z.boolean(), place_beyond_port: z.boolean(), post_arrival_transport: Money, included_duty_vat: Money, shown_separately: z.boolean(), separately_evidence: z.string().max(300).nullable(),
 }).strict();
-const Header = z.object({ manifest_no: z.string().max(60).nullable(), rotation_no: z.string().max(60).nullable(), arrival_date: z.string().max(10).nullable(), trader_no: z.string().max(60).nullable().optional() }).strict();
+const Header = z.object({ manifest_no: z.string().max(60).nullable(), rotation_no: z.string().max(60).nullable(), arrival_date: z.string().max(10).nullable(), trader_no: z.string().max(60).nullable().optional(), zone_name: z.string().max(120).nullable().optional(), admission_until: z.string().max(10).nullable().optional() }).strict();
 const Confirm = z.object({ items: z.array(z.object({ line_no: z.number().int().min(1), reason: z.string().max(300).nullable().optional() }).strict()).min(1).max(500) }).strict();
 const Instr = z.object({ text: z.string().max(5000), rules: z.array(z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('product_code'), match: z.string().trim().min(2).max(200), code: z.string().max(12) }).strict(),
@@ -238,7 +239,7 @@ export class CustomsCountryController {
   async saveHeader(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
     const b = parse(Header, body, messagesOnly);
     const actor = workflowActor(req);
-    try { return await this.tx(req, (tx) => setHeader(tx, actor, id, b)); } catch (e) { return workflowHttpError(e); }
+    try { return await this.tx(req, async (tx) => { const r = await setHeader(tx, actor, id, b); await this.recheck(tx, id); return r; }); } catch (e) { return workflowHttpError(e); }
   }
 
   // ── the customer's product library and standing instructions (Owner, Manager or declarant) ──

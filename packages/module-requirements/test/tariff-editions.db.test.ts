@@ -57,9 +57,9 @@ describe('editions and versions', () => {
   });
 
   it('the source address is kept as its own field and must be a web address', async () => {
-    await expect(tx((t) => importTariff(t, 'test', { country: 'OM', name: 'Bad url', source: 'x', effectiveFrom: '2026-01-01', text: A, sourceUrl: 'not a url' }))).rejects.toMatchObject({ code: 'invalid' });
-    await tx((t) => importTariff(t, 'test', { country: 'OM', name: `OM ${run}`, source: 'Authority, tariff book', sourceUrl: 'https://example.org/om-tariff.csv', effectiveFrom: '2026-01-01', text: csv(['999999999999,Oman thing,3']) }));
-    expect((await tx((t) => listEditions(t))).find((e) => e.name === `OM ${run}`)!.source_url).toBe('https://example.org/om-tariff.csv');
+    await expect(tx((t) => importTariff(t, 'test', { country: 'EG', name: 'Bad url', source: 'x', effectiveFrom: '2026-01-01', text: A, sourceUrl: 'not a url' }))).rejects.toMatchObject({ code: 'invalid' });
+    await tx((t) => importTariff(t, 'test', { country: 'EG', name: `EG ${run}`, source: 'Authority, tariff book', sourceUrl: 'https://example.org/om-tariff.csv', effectiveFrom: '2026-01-01', text: csv(['999999999999,Oman thing,3']) }));
+    expect((await tx((t) => listEditions(t))).find((e) => e.name === `EG ${run}`)!.source_url).toBe('https://example.org/om-tariff.csv');
   });
 
   it('an imported edition answers for its country from its date; a newer one closes it; older ones are kept', async () => {
