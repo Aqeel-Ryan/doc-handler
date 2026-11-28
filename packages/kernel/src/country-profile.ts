@@ -90,6 +90,7 @@ export const PROFILE_CATALOGUE: ProfileFieldDef[] = [
   { key: 'controlled_code_prefixes', label: 'Dual-use and controlled goods: code prefixes', kind: 'text_list', hint: 'Tariff code prefixes (4 to 12 digits) of dual-use or controlled goods, separated by commas. Empty by default: nothing is flagged.' },
   { key: 'broker_authorisation_required', label: 'A broker authorisation is required to clear for a customer', kind: 'text', hint: 'Enter true where a power of attorney or licence per customer is needed.' },
   { key: 'arabic_description_required', label: 'Every goods line needs an Arabic description', kind: 'text', hint: 'Enter true where the national system needs an Arabic description per line.' },
+  { key: 'estimate_tolerance_percent', label: 'How far the duty paid may be from the estimate (%)', kind: 'number', hint: 'Beyond this a problem is raised. Empty: 5.' },
   { key: 'permit_authorities', label: 'Permit authorities', kind: 'text_list', hint: 'The authorities whose permits goods may need, separated by commas.' },
   { key: 'inspection_lanes', label: 'Inspection lanes', kind: 'text_list', hint: 'Where the system uses lanes, for example green, yellow, red.' },
   { key: 'weekend_days', label: 'Working week: weekend days', kind: 'text_list', hint: 'For example Fri, Sat.' },

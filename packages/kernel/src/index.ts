@@ -32,3 +32,4 @@ export * from './country-profile.ts';
 export * from './customs-value.ts';
 export * from './evidence.ts';
 export * from './customer-key.ts';
+export * from './filing-pack.ts';

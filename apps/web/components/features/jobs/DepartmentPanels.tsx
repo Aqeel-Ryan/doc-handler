@@ -281,11 +281,12 @@ export function DeclarationPanel({ jobId, v, canFile = true }: { jobId: string; 
                     <label className="field"><span><T>Customs asked a question or wants to inspect</T></span><input className="input" name="note" /></label>
                     <div><button className="button" type="submit" disabled={!!busy}><T>Record the query</T></button></div>
                   </form>
-                  <form className="form-stack" onSubmit={form((f) => call('duty', `/jobs/${jobId}/declaration/duty-paid`, { amount: Number(f.get('amount')), currency: String(f.get('currency') ?? ''), receipt_ref: String(f.get('receipt') ?? '') || null }))}>
+                  <form className="form-stack" onSubmit={form((f) => call('duty', `/jobs/${jobId}/declaration/duty-paid`, { amount: Number(f.get('amount')), currency: String(f.get('currency') ?? ''), receipt_ref: String(f.get('receipt') ?? '') || null, vat_amount: String(f.get('vat') ?? '').trim() === '' ? null : Number(f.get('vat')) }))}>
                     <div className="grid-2">
                       <label className="field"><span><T>Duty paid (0 if none)</T></span><input className="input" name="amount" type="number" min={0} step="any" required /></label>
                       <div className="grid-2" style={{ gap: 8 }}>
                         <label className="field"><span><T>Currency</T></span><input className="input" name="currency" maxLength={3} defaultValue={d.duty_currency ?? 'QAR'} /></label>
+                        <label className="field"><span><T>Import VAT paid (if any)</T></span><input className="input" name="vat" inputMode="decimal" dir="ltr" /></label>
                         <label className="field"><span><T>Receipt no.</T></span><input className="input" name="receipt" /></label>
                       </div>
                     </div>

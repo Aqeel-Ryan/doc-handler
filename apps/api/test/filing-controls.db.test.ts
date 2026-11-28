@@ -268,3 +268,133 @@ describe('Arabic descriptions', () => {
     expect(await arabicOf(O, b.jobId)).toMatchObject({ arabic_status: 'confirmed', arabic_source: 'library' });
   });
 });
+
+describe('the filing pack', () => {
+  const pack = async (c: Client, jobId: string) => (await c.get(`/jobs/${jobId}/declaration/filing-pack`));
+  const keys = (p: { header: Array<{ key: string }> }) => p.header.map((f) => f.key);
+
+  it('is in the national system’s own naming and order, says it is unreviewed, and names what is missing', async () => {
+    const sa = await newJob('SADMM', 'SA');
+    await D1.req('PUT', `/jobs/${sa.jobId}/declaration/lines`, { lines: [line({ description_ar: null })] });
+    await sql((t) => t.query(`UPDATE customs_declaration SET status = 'draft' WHERE job_id = $1`, [sa.jobId]));
+    const r = await pack(O, sa.jobId);
+    expect(r.status).toBe(200);
+    expect(r.body.system).toEqual({ key: 'SA', name: 'FASAH' });
+    expect(r.body.reviewed).toBe(false);
+    expect(r.body.reviewNote).toMatch(/not been reviewed by a licensed declarant/);
+    expect(keys(r.body)).toEqual(expect.arrayContaining(['bill_number', 'manifest_no', 'trader_no']));
+    expect(r.body.missing).toEqual(expect.arrayContaining(['Manifest number', 'Line 1: Goods description (Arabic)']));
+    const dubai = (await pack(O, (await newJob('AEJEA', 'AE').then(async (j) => { await D1.req('PUT', `/jobs/${j.jobId}/declaration/lines`, { lines: [line()] }); return j; })).jobId)).body;
+    expect(dubai.system).toEqual({ key: 'AE:dubai', name: 'Dubai Customs' });
+    expect(keys(dubai)).not.toContain('bill_number'); // Saudi's own field stays out of the Emirates pack
+    expect(dubai.header.find((f: { key: string }) => f.key === 'manifest_no').required).toBe(false);
+  });
+
+  it('an unconfirmed Arabic draft is not put in the pack; the confirmed text is', async () => {
+    const a = await newJob('SADMM', 'SA');
+    await D1.req('PUT', `/jobs/${a.jobId}/declaration/lines`, { lines: [line({ description_ar: 'بلاط سيراميك' })] });
+    const f = (await pack(O, a.jobId)).body.lines[0].fields.find((x: { key: string }) => x.key === 'description_ar');
+    expect(f).toMatchObject({ value: '', missing: true });
+    await D2.post(`/jobs/${a.jobId}/declaration/lines/1/arabic-confirm`, {});
+    expect((await pack(O, a.jobId)).body.lines[0].fields.find((x: { key: string }) => x.key === 'description_ar').value).toBe('بلاط سيراميك');
+  });
+
+  it('exports CSV and an Excel workbook with the same rows; the sanctions block stops the pack', async () => {
+    const a = await newJob('SADMM', 'SA');
+    await D1.req('PUT', `/jobs/${a.jobId}/declaration/lines`, { lines: [line()] });
+    const csv = await O.getRaw(`/jobs/${a.jobId}/declaration/filing-pack.csv`);
+    expect(csv.status).toBe(200);
+    const text = await csv.text();
+    expect(text).toContain('"section","line","key","label","value","source"');
+    expect(text).toContain('"line","1","hs_code"');
+    const xlsx = await O.getRaw(`/jobs/${a.jobId}/declaration/filing-pack.xlsx`);
+    expect(xlsx.status).toBe(200);
+    expect(Buffer.from(await xlsx.arrayBuffer()).subarray(0, 2).toString()).toBe('PK');
+    const scr = await sql(async (t) => (await t.query(`INSERT INTO sanction_screening (tenant_id, shipment_id, parties_hash, subjects, lists, threshold, result, screened_by) VALUES (app_current_tenant(), $1, $2, '[]', '[]', 0.85, 'hit', 'test') RETURNING id`, [a.shipment, 'b'.repeat(64)])).rows[0].id);
+    await sql((t) => t.query(`INSERT INTO sanction_hit (tenant_id, shipment_id, screening_id, fingerprint, subject_role, subject_name, list_name, list_version, list_date, entry_ref, entry_name, matched_on, matched_text, score, status) VALUES (app_current_tenant(), $1, $2, $3, 'consignee', 'X', 'L', '1', '2026-01-01', 'e', 'X', 'name', 'x', 0.99, 'open')`, [a.shipment, scr, 'c'.repeat(64)]));
+    expect((await pack(O, a.jobId)).status).toBe(409);
+  });
+
+  it('direct filing refuses, naming the system, and only a declarant may even ask', async () => {
+    const a = await newJob('SADMM', 'SA');
+    await D1.req('PUT', `/jobs/${a.jobId}/declaration/lines`, { lines: [line()] });
+    expect((await O.post(`/jobs/${a.jobId}/declaration/file-direct`, {})).status).toBe(403);
+    const r = await D2.post(`/jobs/${a.jobId}/declaration/file-direct`, {});
+    expect(r.status).toBe(409);
+    expect(JSON.stringify(r.body)).toMatch(/Direct filing in FASAH is not connected/);
+  });
+});
+
+describe('the result of a declaration', () => {
+  const valuation = { incoterm: 'CIF', currency: 'AED', freight: null, insurance: null, other_costs: null, other_note: null, exchange_rate: null, rate_source: null, rate_date: null, origin_charges: null, inland_place: false, place_beyond_port: false, post_arrival_transport: null, included_duty_vat: null, shown_separately: false, separately_evidence: null };
+  async function filed(no = 'D-77') {
+    const j = await newJob('AEJEA', 'AE');
+    await D1.req('PUT', `/jobs/${j.jobId}/declaration/valuation`, valuation);
+    await D1.req('PUT', `/jobs/${j.jobId}/declaration/lines`, { lines: [line()] }); // 1000 at 5% = 50 duty
+    await sql((t) => t.query(`UPDATE customs_declaration SET status = 'submitted', declaration_no = $2 WHERE job_id = $1`, [j.jobId, no]));
+    return j;
+  }
+  const tasks = (jobId: string, like: string) => sql(async (t) => (await t.query(`SELECT count(*)::int AS n FROM user_task WHERE link = $1 AND title LIKE $2`, [`/jobs/${jobId}`, like])).rows[0].n as number);
+
+  it('the lane is recorded by the declarant from the system’s lanes when the profile lists them', async () => {
+    const j = await filed();
+    expect((await O.post(`/jobs/${j.jobId}/declaration/lane`, { lane: 'green' })).status).toBe(403);
+    // Dubai's profile lists green and red (the edit above): a lane the system does not use is refused, the others are recorded in the system's own spelling
+    expect((await D1.post(`/jobs/${j.jobId}/declaration/lane`, { lane: 'yellow' })).status).toBe(400);
+    expect((await D1.post(`/jobs/${j.jobId}/declaration/lane`, { lane: 'RED' })).status).toBe(200);
+    expect((await O.get(`/jobs/${j.jobId}/declaration/result`)).body.result.lane).toBe('red');
+  });
+
+  it('an inspection is recorded in detail; a delay caused by an authority raises "check demurrage exemption eligibility"; a referral keeps its authority and time', async () => {
+    const j = await filed();
+    expect((await D1.post(`/jobs/${j.jobId}/declaration/inspection-detail`, {})).status).toBe(400);
+    const r = await D1.post(`/jobs/${j.jobId}/declaration/inspection-detail`, { type: 'Physical inspection', at: '2026-12-02T09:00:00Z', location: 'Terminal 2 yard', outcome: 'Sample taken for the lab', authority_delay: true, referral_authority: 'Ministry of Health', referral_expected_at: '2026-12-05T00:00:00Z' });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    const d = (await O.get(`/jobs/${j.jobId}/declaration/result`)).body.result;
+    expect(d).toMatchObject({ inspection_type: 'Physical inspection', inspection_location: 'Terminal 2 yard', authority_delay: true, referral_authority: 'Ministry of Health' });
+    expect(await tasks(j.jobId, '%check demurrage exemption eligibility')).toBeGreaterThan(0);
+  });
+
+  it('when customs changes the value, a task tells the owner and the customer before paying; paying is refused until a declarant has decided, with a reason', async () => {
+    const j = await filed();
+    const n = await D1.post(`/jobs/${j.jobId}/declaration/reassessment`, { kind: 'value', before: 'USD 1000', after: 'USD 1300' });
+    expect(n.status, JSON.stringify(n.body)).toBe(200);
+    expect(await tasks(j.jobId, '%Tell the customer before paying')).toBeGreaterThan(0);
+    const early = await D1.post(`/jobs/${j.jobId}/declaration/duty-paid`, { amount: 65, currency: 'AED' });
+    expect(early.status).toBe(409);
+    expect(JSON.stringify(early.body)).toMatch(/not been decided/);
+    expect((await D1.post(`/jobs/${j.jobId}/declaration/reassessment/${n.body.id}/decide`, { decision: 'object', reason: ' ' })).status).toBe(400);
+    expect((await O.post(`/jobs/${j.jobId}/declaration/reassessment/${n.body.id}/decide`, { decision: 'accept', reason: 'fine' })).status).toBe(403);
+    expect((await D1.post(`/jobs/${j.jobId}/declaration/reassessment/${n.body.id}/decide`, { decision: 'object', reason: 'Our invoice shows USD 1000; we are sending the proof' })).status).toBe(200);
+    expect((await D1.post(`/jobs/${j.jobId}/declaration/duty-paid`, { amount: 65, currency: 'AED', vat_amount: 10 })).status).toBe(200);
+    const re = (await O.get(`/jobs/${j.jobId}/declaration/result`)).body.reassessments;
+    expect(re[0]).toMatchObject({ decision: 'object', decided_by: expect.stringMatching(/^user:/) });
+  });
+
+  it('duty and VAT paid land on the job’s charges; a paid duty far from the estimate is a finding, one close to it passes', async () => {
+    const far = await filed();
+    await D1.post(`/jobs/${far.jobId}/declaration/duty-paid`, { amount: 80, currency: 'AED', vat_amount: 8 }); // estimate 50
+    const charges = await sql(async (t) => (await t.query(`SELECT description, direction FROM job_charge WHERE job_id = $1 ORDER BY description, direction`, [far.jobId])).rows);
+    expect(charges.map((c) => `${c.description.split(',')[0]}|${c.direction}`)).toEqual(expect.arrayContaining(['Customs duty|payable', 'Import VAT|payable', 'Import VAT paid on your behalf|receivable']));
+    const c = (await view(O, far.jobId)).checks.find((x: { rule_id: string }) => x.rule_id === 'CUSTOMS.result.duty_vs_estimate');
+    expect(c).toMatchObject({ status: 'fail', severity: 'high' });
+    expect(c.seen).toMatchObject({ paid: 80, estimate: 50 });
+    const near = await filed();
+    await D1.post(`/jobs/${near.jobId}/declaration/duty-paid`, { amount: 51, currency: 'AED' });
+    expect((await view(O, near.jobId)).checks.find((x: { rule_id: string }) => x.rule_id === 'CUSTOMS.result.duty_vs_estimate').status).toBe('pass');
+  });
+
+  it('the release document on the file is matched to the declaration number recorded', async () => {
+    const j = await filed('D-9001');
+    await D1.post(`/jobs/${j.jobId}/declaration/duty-paid`, { amount: 50, currency: 'AED' });
+    expect((await view(O, j.jobId)).checks.find((x: { rule_id: string }) => x.rule_id === 'CUSTOMS.result.release_document').status).toBe('na');
+    const doc = await addDocument(db, T, j.shipment, 'customs_declaration', { 'refs.document_no': ['D-9002', 'reference'] });
+    await D1.req('PUT', `/jobs/${j.jobId}/declaration/lines`, { lines: [line()] });
+    const bad = (await view(O, j.jobId)).checks.find((x: { rule_id: string }) => x.rule_id === 'CUSTOMS.result.release_document');
+    expect(bad).toMatchObject({ status: 'fail' });
+    expect(bad.documents[0].documentId).toBe(doc.documentId);
+    await sql((t) => t.query(`UPDATE extracted_field SET value_raw = 'D-9001' WHERE path = 'refs.document_no' AND document_version_id IN (SELECT id FROM document_version WHERE document_id = $1)`, [doc.documentId]));
+    await D1.req('PUT', `/jobs/${j.jobId}/declaration/lines`, { lines: [line()] });
+    expect((await view(O, j.jobId)).checks.find((x: { rule_id: string }) => x.rule_id === 'CUSTOMS.result.release_document').status).toBe('pass');
+  });
+});

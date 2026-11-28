@@ -1,10 +1,10 @@
-import { Body, ConflictException, Controller, ForbiddenException, HttpException, Get, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query, Req } from '@nestjs/common';
+import { Body, ConflictException, StreamableFile, Controller, ForbiddenException, HttpException, Get, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query, Req } from '@nestjs/common';
 import { z } from 'zod';
 import { can } from '@marsa/access';
 import { withoutViewer, withTenant } from '@marsa/db';
-import { COUNTRY_NAMES, REGIONS, TEMPLATE_COUNTRIES } from '@marsa/kernel';
+import { audit, buildFilingPack, COUNTRY_NAMES, FilingNotConnected, filingAdapterFor, packCsv, REGIONS, systemFor, TEMPLATE_COUNTRIES } from '@marsa/kernel';
 import { llmModels, type Deps } from '@marsa/module-consistency';
-import { confirmArabic, setArabicDraft, addBrokerAuth, approveDeclaration, clearanceRegion, fourEyesOn, listBrokerAuth, overrideClearanceRegion, revokeBrokerAuth, setFourEyes, setNationalStatus, statusHistory, statusesInText, clearanceCountry, confirmLineCodes, customerKey, customsEvalContext, instructionTrader, raiseCustomsTasks, disableCountry, enabledCountries, enableCountry, getDeclaration, getHeader, getLines, getValuation, instructionCode, instructionHistory, instructionInsurance, latestInstruction, latestProfile, libraryHit, linesFromInvoice, listLibrary, noteSuggested, overrideClearanceCountry, profileHistory, replaceLines, rulesForJob, saveInstruction, saveProfile, setHeader, setValuation, type Rule } from '@marsa/module-workflow';
+import { decideReassessment, listReassessments, noteReassessment, recordInspectionDetail, recordLane, packXlsx, sanctions, confirmArabic, setArabicDraft, addBrokerAuth, approveDeclaration, clearanceRegion, fourEyesOn, listBrokerAuth, overrideClearanceRegion, revokeBrokerAuth, setFourEyes, setNationalStatus, statusHistory, statusesInText, clearanceCountry, confirmLineCodes, customerKey, customsEvalContext, instructionTrader, raiseCustomsTasks, disableCountry, enabledCountries, enableCountry, getDeclaration, getHeader, getLines, getValuation, instructionCode, instructionHistory, instructionInsurance, latestInstruction, latestProfile, libraryHit, linesFromInvoice, listLibrary, noteSuggested, overrideClearanceCountry, profileHistory, replaceLines, rulesForJob, saveInstruction, saveProfile, setHeader, setValuation, type Rule } from '@marsa/module-workflow';
 import { translateGoods, checkCode, editionFor, estimateFor, listChecks, listEditions, lookupTariffFor, runCustomsChecks, suggestCodes, type EvalContext } from '@marsa/module-requirements';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { InModule } from '../../common/module.guard.ts';
@@ -39,6 +39,10 @@ const Setting = z.object({ four_eyes: z.boolean() }).strict();
 const Status = z.object({ status: z.string().trim().min(1).max(80), evidence: z.string().max(4000).nullable().optional(), source: z.enum(['person', 'notification', 'screenshot']).optional() }).strict();
 const ReadText = z.object({ text: z.string().max(20_000) }).strict();
 const Broker = z.object({ country: z.string().length(2), port: z.string().max(10).nullable().optional(), reference: z.string().trim().min(1).max(120), valid_from: z.string().max(10).nullable().optional(), expires_on: z.string().max(10) }).strict();
+const Lane = z.object({ lane: z.string().trim().min(1).max(40) }).strict();
+const Insp = z.object({ type: z.string().max(80).nullable().optional(), at: z.string().max(40).nullable().optional(), location: z.string().max(200).nullable().optional(), outcome: z.string().max(500).nullable().optional(), authority_delay: z.boolean().optional(), referral_authority: z.string().max(120).nullable().optional(), referral_expected_at: z.string().max(40).nullable().optional(), note: z.string().max(1000).nullable().optional() }).strict();
+const Reass = z.object({ kind: z.enum(['value', 'code', 'duty', 'other']), before: z.string().trim().min(1).max(300), after: z.string().trim().min(1).max(300) }).strict();
+const Decide = z.object({ decision: z.enum(['accept', 'object']), reason: z.string().trim().min(3).max(500) }).strict();
 const Override = z.object({ country: z.string().trim().length(2).nullable(), reason: z.string().trim().min(3).max(300) }).strict();
 
 /**
@@ -376,5 +380,112 @@ export class CustomsCountryController {
     const b = parse(z.object({ text: z.string().max(500).nullable().optional() }).strict(), body, messagesOnly);
     const actor = workflowActor(req);
     try { await this.tx(req, async (tx) => { await confirmArabic(tx, actor, id, Number(n), b.text ?? null); await this.recheck(tx, id); }); return { ok: true }; } catch (e) { return workflowHttpError(e); }
+  }
+
+  // ── the filing pack: what a declarant keys into the national system ──
+  private async packOf(tx: Parameters<Parameters<typeof withTenant>[2]>[0], id: string) {
+    const { ctx, rules, job } = await this.context(tx, id);
+    const j = (await tx.query(`SELECT reference, shipment_id FROM job WHERE id = $1`, [id])).rows[0] as { reference: string; shipment_id: string | null };
+    const decl = await getDeclaration(tx, id);
+    if (!decl) throw new ConflictException('The worksheet is not prepared yet.');
+    if (j.shipment_id) { const block = await sanctions.shipmentBlock(tx, j.shipment_id); if (block) throw new ConflictException(`The pack was not produced. ${block}`); }
+    const lines = await getLines(tx, id);
+    const e = await estimateFor(tx, id, ctx, decl.data);
+    const v = await getValuation(tx, id);
+    const f = rules.status === 'ok' ? rules.profile.fields : {};
+    const kind = (await tx.query(`SELECT kind FROM customs_declaration WHERE job_id = $1`, [id])).rows[0]?.kind as string | null;
+    const header = await this.headerView(tx, id, await latestInstruction(tx, job.customer_name));
+    return buildFilingPack({
+      system: systemFor(rules.country, rules.status === 'ok' ? (rules.region ?? null) : null), reference: j.reference, now: new Date(), kind: kind ?? 'import',
+      customsCurrency: typeof f.customs_currency?.value === 'string' ? f.customs_currency.value : null, data: decl.data as unknown as Record<string, unknown>, header,
+      valuation: v ? { incoterm: e.incoterm, currency: e.currency, freight: v.freight, insurance: v.insurance, exchange_rate: v.exchange_rate, rate_source: v.rate_source, rate_date: v.rate_date } : null,
+      lines, estimate: e.estimate, arabicRequired: f.arabic_description_required?.value === true || f.arabic_description_required?.value === 'true',
+    });
+  }
+
+  @Need('job.view')
+  @Get('jobs/:id/declaration/filing-pack')
+  async filingPack(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    const p = await this.tx(req, (tx) => this.packOf(tx, id));
+    await this.tx(req, (tx) => audit(tx, { actor: req.actor, action: 'customs.filing_pack_viewed', entity: 'job', entityId: id, data: { system: p.system.key } }));
+    return p;
+  }
+
+  @Need('job.view')
+  @Get('jobs/:id/declaration/filing-pack.csv')
+  async filingPackCsv(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    const p = await this.tx(req, (tx) => this.packOf(tx, id));
+    await this.tx(req, (tx) => audit(tx, { actor: req.actor, action: 'customs.filing_pack_exported', entity: 'job', entityId: id, data: { system: p.system.key, format: 'csv' } }));
+    return new StreamableFile(Buffer.from(`\uFEFF${packCsv(p)}`, 'utf8'), { type: 'text/csv; charset=utf-8', disposition: `attachment; filename="filing-pack-${p.reference}.csv"` });
+  }
+
+  @Need('job.view')
+  @Get('jobs/:id/declaration/filing-pack.xlsx')
+  async filingPackXlsx(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    const p = await this.tx(req, (tx) => this.packOf(tx, id));
+    await this.tx(req, (tx) => audit(tx, { actor: req.actor, action: 'customs.filing_pack_exported', entity: 'job', entityId: id, data: { system: p.system.key, format: 'xlsx' } }));
+    return new StreamableFile(await packXlsx(p), { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', disposition: `attachment; filename="filing-pack-${p.reference}.xlsx"` });
+  }
+
+  /** Direct filing: no national system is connected. This refuses, naming the system, until credentials and an official API are confirmed. */
+  @Need('job.work')
+  @Post('jobs/:id/declaration/file-direct')
+  @HttpCode(200)
+  async fileDirect(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    await requireCan(this.deps, req, 'declaration.file');
+    const p = await this.tx(req, (tx) => this.packOf(tx, id));
+    try { return await filingAdapterFor({ key: p.system.key, name: p.system.name, country: '', extras: [] }).file(p); } catch (e) { if (e instanceof FilingNotConnected) throw new ConflictException(e.message); throw e; }
+  }
+
+  // ── the result: lane, inspection, what customs changed ──
+  @Need('job.view')
+  @Get('jobs/:id/declaration/result')
+  async result(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    return this.tx(req, async (tx) => {
+      const { rules } = await this.context(tx, id);
+      const f = rules.status === 'ok' ? rules.profile.fields : {};
+      const d = (await tx.query(`SELECT lane, inspection_type, inspection_at, inspection_location, inspection_outcome, authority_delay, referral_authority, referral_expected_at, vat_amount, duty_amount, duty_currency FROM customs_declaration WHERE job_id = $1`, [id])).rows[0] ?? null;
+      return { lanes: Array.isArray(f.inspection_lanes?.value) ? f.inspection_lanes!.value : [], result: d, reassessments: await listReassessments(tx, id) };
+    });
+  }
+
+  @Need('job.work')
+  @Post('jobs/:id/declaration/lane')
+  @HttpCode(200)
+  async lane(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    await requireCan(this.deps, req, 'declaration.file');
+    const b = parse(Lane, body, messagesOnly);
+    const actor = workflowActor(req);
+    try { await this.tx(req, async (tx) => { const { rules } = await this.context(tx, id); const f = rules.status === 'ok' ? rules.profile.fields : {}; await recordLane(tx, actor, id, b.lane, Array.isArray(f.inspection_lanes?.value) ? (f.inspection_lanes!.value as string[]) : []); }); return { ok: true }; } catch (e) { return workflowHttpError(e); }
+  }
+
+  @Need('job.work')
+  @Post('jobs/:id/declaration/inspection-detail')
+  @HttpCode(200)
+  async inspection(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    await requireCan(this.deps, req, 'declaration.file');
+    const b = parse(Insp, body, messagesOnly);
+    const actor = workflowActor(req);
+    try { await this.tx(req, (tx) => recordInspectionDetail(tx, actor, id, { type: b.type, at: b.at, location: b.location, outcome: b.outcome, authorityDelay: b.authority_delay, referralAuthority: b.referral_authority, referralExpectedAt: b.referral_expected_at, note: b.note })); return { ok: true }; } catch (e) { return workflowHttpError(e); }
+  }
+
+  @Need('job.work')
+  @Post('jobs/:id/declaration/reassessment')
+  @HttpCode(200)
+  async reassessment(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    await requireCan(this.deps, req, 'declaration.file');
+    const b = parse(Reass, body, messagesOnly);
+    const actor = workflowActor(req);
+    try { return { id: await this.tx(req, (tx) => noteReassessment(tx, actor, id, b)) }; } catch (e) { return workflowHttpError(e); }
+  }
+
+  @Need('job.work')
+  @Post('jobs/:id/declaration/reassessment/:rid/decide')
+  @HttpCode(200)
+  async decide(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Param('rid', ParseUUIDPipe) rid: string, @Body() body: unknown) {
+    await requireCan(this.deps, req, 'declaration.file');
+    const b = parse(Decide, body, messagesOnly);
+    const actor = workflowActor(req);
+    try { await this.tx(req, (tx) => decideReassessment(tx, actor, id, rid, b.decision, b.reason)); return { ok: true }; } catch (e) { return workflowHttpError(e); }
   }
 }

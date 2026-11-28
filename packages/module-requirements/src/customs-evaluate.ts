@@ -217,6 +217,26 @@ export async function runCustomsChecks(tx: Tx, jobId: string, ctx: EvalContext, 
     results.push({ ruleId: 'CUSTOMS.broker.authorisation', severity: 'critical', status: live ? 'pass' : 'fail', title: `We are authorised to clear for ${job.customer_name ?? 'this customer'} on the declaration date`, detail: live ? '' : all.length ? `The authorisation (${all[0]!.reference}) ended on ${ymd(all[0]!.expires_on)}; the declaration is expected on ${on}.` : `No authorisation to clear for this customer in ${ctx.country} is recorded.`, seen: { expected_on: on, authorisation: live?.reference ?? null, expires_on: live ? ymd(live.expires_on) : all[0] ? ymd(all[0].expires_on) : null } });
   }
 
+  // the result against the estimate, and the release document against what was recorded
+  const res = (await tx.query(`SELECT status, declaration_no, duty_amount, duty_currency, vat_amount FROM customs_declaration WHERE job_id = $1`, [jobId])).rows[0] as { status: string; declaration_no: string | null; duty_amount: unknown; duty_currency: string | null; vat_amount: unknown } | undefined;
+  if (res && ['duty_paid', 'released'].includes(res.status)) {
+    const tol = typeof f.estimate_tolerance_percent?.value === 'number' ? (f.estimate_tolerance_percent!.value as number) : 5;
+    const cc = typeof f.customs_currency?.value === 'string' ? (f.customs_currency!.value as string) : null;
+    const cmp = (rule: string, name: string, actual: number | null, est: number | null) => {
+      if (actual == null || est == null || (cc && res.duty_currency?.trim() !== cc)) return results.push({ ruleId: rule, severity: 'high', status: 'na', title: `The ${name} paid is close to the estimate`, detail: est == null ? 'There was no estimate to compare with.' : 'The amount was paid in another currency than the estimate.', seen: { paid: actual, estimate: est } });
+      const off = est === 0 ? actual > 0 : Math.abs(actual - est) / est * 100 > tol;
+      results.push({ ruleId: rule, severity: 'high', status: off ? 'fail' : 'pass', title: `The ${name} paid is close to the estimate`, detail: off ? `${name[0]!.toUpperCase()}${name.slice(1)} paid ${actual}, estimate ${est} (more than ${tol}% apart). Find out why before the customer is invoiced.` : '', seen: { paid: actual, estimate: est, tolerance_percent: tol } });
+    };
+    cmp('CUSTOMS.result.duty_vs_estimate', 'duty', res.duty_amount == null ? null : Number(res.duty_amount), e.estimate.duty);
+    if (res.vat_amount != null) cmp('CUSTOMS.result.vat_vs_estimate', 'import VAT', Number(res.vat_amount), e.estimate.vat);
+    if (res.declaration_no) {
+      const rel = docOf('customs_declaration');
+      const no = rel?.fields['refs.document_no']?.replace(/\s+/g, '').toLowerCase(), want = res.declaration_no.replace(/\s+/g, '').toLowerCase();
+      results.push(!rel || !no ? { ruleId: 'CUSTOMS.result.release_document', severity: 'medium', status: 'na', title: 'The release document on the file carries the declaration number recorded', detail: rel ? 'The document has no readable number.' : 'No customs declaration or release document has been uploaded yet.', seen: { recorded: res.declaration_no } }
+        : { ruleId: 'CUSTOMS.result.release_document', severity: 'medium', status: no === want ? 'pass' : 'fail', title: 'The release document on the file carries the declaration number recorded', detail: no === want ? '' : `The document says ${rel.fields['refs.document_no']} and ${res.declaration_no} was recorded.`, seen: { recorded: res.declaration_no, document: rel.fields['refs.document_no'] ?? null }, documents: [{ documentId: rel.documentId, label: 'Customs declaration', docType: rel.docType }], fieldPath: 'refs.document_no' });
+    }
+  }
+
   // the Arabic description of every line, where the country needs one: confirmed by a declarant
   if (f.arabic_description_required?.value === true || f.arabic_description_required?.value === 'true') {
     const ar = (await tx.query(`SELECT line_no, description_ar, arabic_status FROM declaration_line WHERE job_id = $1 ORDER BY line_no`, [jobId])).rows as Array<{ line_no: number; description_ar: string | null; arabic_status: string | null }>;

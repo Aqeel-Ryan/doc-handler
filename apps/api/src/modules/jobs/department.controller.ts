@@ -4,9 +4,9 @@ import { visibleDepartments } from '@marsa/access';
 import { withoutViewer, withTenant } from '@marsa/db';
 import { audit } from '@marsa/kernel';
 import { queries, type Deps } from '@marsa/module-consistency';
-import { lookupTariffLine, type TariffLookupResult } from '@marsa/module-requirements';
+import { lookupTariffLine, runCustomsChecks, type TariffLookupResult } from '@marsa/module-requirements';
 import {
-  customsTick, dutyEstimate, flagHs, lateAmendmentView, setCutoffs, followUp, getDeclaration, getJob, jobMessages, OPS_AUTOMATION, OPS_KINDS, operationsTick, recordDutyPaid, recordInspection, recordReleased, recordSubmitted,
+  customsEvalContext, raiseCustomsTasks, customsTick, dutyEstimate, flagHs, lateAmendmentView, setCutoffs, followUp, getDeclaration, getJob, jobMessages, OPS_AUTOMATION, OPS_KINDS, operationsTick, recordDutyPaid, recordInspection, recordReleased, recordSubmitted,
   declarationPack, DECLARATION_KINDS, NO_RULE, REGIMES, rulesFor, sanctions, setDeclarationKind, setRegime,
   setHsCode, tariffInfoOf, worksheetText, WorkflowError, jobFileMismatches, loadPortIndex, type FileSignalsLike, type JobDetail,
 } from '@marsa/module-workflow';
@@ -29,7 +29,7 @@ const Regime = z.object({ regime: z.enum(REGIMES).nullable(), bonded_warehouse: 
 const Kind = z.object({ kind: z.enum(DECLARATION_KINDS) }).strict();
 const Filed = z.object({ declaration_no: z.string().trim().min(1).max(60), acknowledge_missing: z.boolean().optional() }).strict();
 const Inspection = z.object({ note: z.string().trim().min(1).max(1000) }).strict();
-const Duty = z.object({ amount: z.number().min(0).max(1e12), currency: z.string().trim().length(3), receipt_ref: z.string().trim().max(80).nullable().optional() }).strict();
+const Duty = z.object({ amount: z.number().min(0).max(1e12), currency: z.string().trim().length(3), receipt_ref: z.string().trim().max(80).nullable().optional(), vat_amount: z.number().min(0).max(1e12).nullable().optional() }).strict();
 
 /** The tariff is a data file that may not be installed on every server; its absence is an answer, not a crash. */
 export function safeLookup(code: string): TariffLookupResult | { status: 'unavailable'; message: string } {
@@ -200,6 +200,12 @@ export class DepartmentController {
 
   // ── the customs declaration worksheet (Customs prepares and records; MARSA files nothing) ──
 
+  /** After a step that changes the result, the checks are worked out again (the paid duty against the estimate, the release document). */
+  private async recheck(tx: Parameters<Parameters<typeof withTenant>[2]>[0], id: string) {
+    const out = await runCustomsChecks(tx, id, await customsEvalContext(tx, id), (await getDeclaration(tx, id))?.data);
+    await raiseCustomsTasks(tx, id, out.tasks);
+  }
+
   private async declarationView(req: AuthedRequest, id: string) {
     const actor = workflowActor(req);
     const seen = visibleDepartments({ role: actor.role, functions: actor.functions });
@@ -270,7 +276,7 @@ export class DepartmentController {
   @HttpCode(200)
   dutyPaid(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
     const b = parse(Duty, body, messagesOnly);
-    return this.step(req, id, (tx, actor) => recordDutyPaid(tx, actor, id, { amount: b.amount, currency: b.currency, receiptRef: b.receipt_ref }));
+    return this.step(req, id, async (tx, actor) => { await recordDutyPaid(tx, actor, id, { amount: b.amount, currency: b.currency, receiptRef: b.receipt_ref, vatAmount: b.vat_amount }); await this.recheck(tx, id); });
   }
 
   @InModule('customs')

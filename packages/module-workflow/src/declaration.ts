@@ -4,6 +4,7 @@ import { addCharge } from './charges.ts';
 import { dutyEstimate } from './customs.ts';
 import { rulesForJob } from './customs-country.ts';
 import { fourEyesForFiling } from './declaration-controls.ts';
+import { assertNoOpenReassessment } from './declaration-result.ts';
 import { instructionTrader, latestInstruction } from './customs-library.ts';
 import { pushToConnections } from './hub/writes.ts';
 import { addEvent, jobRow, lockJob, setStage, WorkflowError, type Actor, type JobRow } from './jobs.ts';
@@ -203,13 +204,19 @@ export async function recordInspection(tx: Tx, actor: Actor, jobId: string, note
 }
 
 /** Duty paid. Becomes two charges for Accounts: the duty paid to customs (we owe it back to whoever paid) and the same amount re-billed to the customer. Zero duty is a valid answer. */
-export async function recordDutyPaid(tx: Tx, actor: Actor, jobId: string, a: { amount: number; currency: string; receiptRef?: string | null }) {
+export async function recordDutyPaid(tx: Tx, actor: Actor, jobId: string, a: { amount: number; currency: string; receiptRef?: string | null; vatAmount?: number | null }) {
   const { job, d } = await working(tx, actor, jobId);
+  await assertNoOpenReassessment(tx, jobId);
+  if (a.vatAmount != null && !(a.vatAmount >= 0)) throw new WorkflowError('invalid', 'The VAT cannot be negative.');
   if (!['submitted', 'inspection'].includes(d.status)) throw new WorkflowError('conflict', 'Record the declaration as filed first.');
   if (!(a.amount >= 0)) throw new WorkflowError('invalid', 'The duty cannot be negative.');
   if (!/^[A-Za-z]{3}$/.test(a.currency)) throw new WorkflowError('invalid', 'The currency is a 3-letter code such as QAR.');
   const cur = a.currency.toUpperCase();
-  await tx.query(`UPDATE customs_declaration SET status = 'duty_paid', duty_amount = $2, duty_currency = $3, receipt_ref = $4, duty_paid_at = now(), updated_at = now() WHERE job_id = $1`, [jobId, a.amount, cur, a.receiptRef?.trim() || null]);
+  await tx.query(`UPDATE customs_declaration SET status = 'duty_paid', duty_amount = $2, duty_currency = $3, receipt_ref = $4, vat_amount = $5, duty_paid_at = now(), updated_at = now() WHERE job_id = $1`, [jobId, a.amount, cur, a.receiptRef?.trim() || null, a.vatAmount ?? null]);
+  if (a.vatAmount && a.vatAmount > 0) {
+    await addCharge(tx, jobId, { kind: 'duty', direction: 'payable', description: `Import VAT${d.declaration_no ? `, declaration ${d.declaration_no}` : ''}`, counterparty: 'Customs authority', amount: a.vatAmount, currency: cur, dept: 'customs', sourceRef: `vat:${jobId}`, by: actor.label });
+    await addCharge(tx, jobId, { kind: 'duty', direction: 'receivable', description: `Import VAT paid on your behalf${d.declaration_no ? `, declaration ${d.declaration_no}` : ''}`, counterparty: job.customer_name, amount: a.vatAmount, currency: cur, dept: 'customs', sourceRef: `vat-recv:${jobId}`, by: actor.label });
+  }
   if (a.amount > 0) {
     await addCharge(tx, jobId, { kind: 'duty', direction: 'payable', description: `Customs duty${d.declaration_no ? `, declaration ${d.declaration_no}` : ''}`, counterparty: 'Customs authority', amount: a.amount, currency: cur, dept: 'customs', sourceRef: `duty:${jobId}`, by: actor.label });
     await addCharge(tx, jobId, { kind: 'duty', direction: 'receivable', description: `Customs duty paid on your behalf${d.declaration_no ? `, declaration ${d.declaration_no}` : ''}`, counterparty: job.customer_name, amount: a.amount, currency: cur, dept: 'customs', sourceRef: `duty-rebill:${jobId}`, by: actor.label });
