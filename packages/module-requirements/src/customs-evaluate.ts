@@ -68,7 +68,7 @@ const link = (d: DocFacts) => ({ documentId: d.documentId, label: LABEL[d.docTyp
  * Works out and records the checks of a job: every check is pass, fail or not applicable, with the value seen and the documents it looked at. A failing check is also a problem in the
  * Problems list. Returns what the caller should raise as tasks (the pre-filing deadline).
  */
-export async function runCustomsChecks(tx: Tx, jobId: string, ctx: EvalContext, declData?: { incoterm?: string | null; invoice_currency?: string | null } | null): Promise<CheckOutcome> {
+export async function runCustomsChecks(tx: Tx, jobId: string, ctx: EvalContext, declData?: { incoterm?: string | null; invoice_currency?: string | null } | null, persist = true): Promise<CheckOutcome> {
   const e = await estimateFor(tx, jobId, ctx, declData);
   const job = (await tx.query(`SELECT id, reference, shipment_id, customer_name, direction, destination_country, hs_code FROM job WHERE id = $1`, [jobId])).rows[0] as { id: string; reference: string; shipment_id: string | null; customer_name: string | null; direction: string; destination_country: string | null };
   const results: CustomsCheckResult[] = [];
@@ -284,7 +284,7 @@ export async function runCustomsChecks(tx: Tx, jobId: string, ctx: EvalContext, 
     if (left < 0) tasks.push({ title: `${job.reference}: the declaration is still a draft in the customs system`, detail: `Submit it: the arrival is close.`, link: `/jobs/${jobId}` });
   }
 
-  await syncChecks(tx, jobId, results, 'CUSTOMS.');
+  if (persist) await syncChecks(tx, jobId, results, 'CUSTOMS.');
   return { results, tasks };
 }
 

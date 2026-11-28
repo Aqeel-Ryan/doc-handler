@@ -14,6 +14,7 @@ export default async function SettingsPage() {
   const me = await getMe();
   const can = (p: string) => !!me?.permissions.includes(p);
   const isOwner = me?.user?.role === 'owner';
+  const isManager = me?.user?.role === 'manager';
   const palletLimits = isOwner && can('team.manage') ? await api<{ limits: Record<string, number>; defaults: Record<string, number> }>('/settings/pallet-limits').catch(() => null) : null;
   const [switches, rules, purge, mailboxes] = await Promise.all([
     can('team.manage') ? Promise.all([api<{ enabled: boolean }>('/settings/extraction-v2'), api<{ enabled: boolean; alert_hours: number; dwell_hours: number }>('/settings/tracking')]) : Promise.resolve(null),
@@ -56,6 +57,13 @@ export default async function SettingsPage() {
             <h2 className="card-title"><T>Customs countries</T></h2>
             <p className="secondary"><T>Which countries you clear goods in, and each country’s rules and tariff.</T></p>
             <ButtonLink href="/settings/customs-countries"><T>Set up customs countries</T></ButtonLink>
+          </Card>
+        )}
+        {(isOwner || isManager) && (
+          <Card className="card-pad">
+            <h2 className="card-title"><T>Audit</T></h2>
+            <p className="secondary"><T>What is audited after filing, the findings to resolve and the dashboard.</T></p>
+            <ButtonLink href="/customs-audit"><T>Open the audit</T></ButtonLink>
           </Card>
         )}
         {isOwner && (

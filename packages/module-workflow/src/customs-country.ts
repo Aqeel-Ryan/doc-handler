@@ -141,3 +141,11 @@ export async function overrideClearanceRegion(tx: Tx, actor: { label: string; ro
   await audit(tx, { actor: actor.label, action: 'customs.region_override', entity: 'job', entityId: jobId, data: { from: before.region, to: after.region, reason: why } });
   await addEvent(tx, jobId, { department: 'customs', kind: 'note', actor: actor.label, summary: region ? `Customs region set to ${region} by hand: ${why}` : `Customs region back to the port’s region: ${why}` });
 }
+
+/** An audit found failures: a task for the declarant who filed the declaration (a filing by MARSA's own automation has no person: the Owners and Managers get it). */
+export async function routeAuditFindings(tx: Tx, o: { jobId: string; reference: string; failures: number; routedTo: string | null }): Promise<void> {
+  if (!o.failures) return;
+  const uid = o.routedTo?.startsWith('user:') ? o.routedTo.slice(5) : null;
+  const people = uid && (await tx.query(`SELECT 1 FROM app_user WHERE id = $1 AND status = 'active'`, [uid])).rows[0] ? [uid] : await escalationPeople(tx, { assignee_user_id: null, handed_to_user_id: null });
+  await raiseTask(tx, people, `${o.reference}: the audit found ${o.failures} thing${o.failures === 1 ? '' : 's'} to confirm or override`, 'This declaration was audited after filing. Open the audit, and for each finding confirm it or override it with a reason.', '/customs-audit', 'service:audit');
+}

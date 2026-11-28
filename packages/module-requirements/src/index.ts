@@ -12,3 +12,4 @@ export * from './code-suggest.ts';
 export * from './customs-checks.ts';
 export * from './customs-evaluate.ts';
 export * from './translate-goods.ts';
+export * from './customs-audit.ts';

@@ -3,9 +3,9 @@ import { dbEntitlements, type ModuleName } from '@marsa/kernel';
 import { attachmentsToText, runWithUsage } from '@marsa/platform';
 import { hashMessageId, messageKey, normaliseAddress, replyDetector, trustedAuthentication, type MailboxRow, type ParsedMail, type SyncHooks } from '@marsa/mail';
 import { llmModels, queries, type Deps } from '@marsa/module-consistency';
-import { lookupTariffFor, runCustomsChecks, tariffInfoFor } from '@marsa/module-requirements';
+import { auditDeclaration, lookupTariffFor, runCustomsChecks, tariffInfoFor } from '@marsa/module-requirements';
 import { proposeEvents, readStatusMail, type StatusReader } from '@marsa/module-tracking';
-import { DEFAULT_CALENDAR, listConnections, pullConnection, sendAutomatic, followupTick, labelDocReply, docDeadlinesTick, countRequest, invoicesFromDocuments, alertRulesTick, reportsTick, rates, bondedTick, sanctions, chaseTick, compareDueJobs, escalateLateRequests, accountsTick, customsTick, freeTimeTick, clearanceCountry, customsEvalContext, getDeclaration, raiseCustomsTasks, handleInboundMail, operationsTick, statusMailToInbox, transportTick, type inbox, type JsonReader } from '@marsa/module-workflow';
+import { DEFAULT_CALENDAR, listConnections, pullConnection, sendAutomatic, followupTick, labelDocReply, docDeadlinesTick, countRequest, invoicesFromDocuments, alertRulesTick, reportsTick, rates, bondedTick, sanctions, chaseTick, compareDueJobs, escalateLateRequests, accountsTick, customsTick, freeTimeTick, routeAuditFindings, clearanceCountry, customsEvalContext, getDeclaration, raiseCustomsTasks, handleInboundMail, operationsTick, statusMailToInbox, transportTick, type inbox, type JsonReader } from '@marsa/module-workflow';
 
 /**
  * The Sales automation in the worker. Two things, neither of which can send a message:
@@ -131,6 +131,11 @@ export async function operationsEverywhere(deps: Deps, now = new Date()): Promis
     const clocked = await withTenant(deps.db, t, async (tx) => (await tx.query(`SELECT DISTINCT f.job_id AS id, j.reference FROM job_free_time f JOIN job j ON j.id = f.job_id WHERE j.status = 'open'`)).rows as Array<{ id: string; reference: string }>);
     for (const c of clocked) {
       try { const did = await withTenant(deps.db, t, (tx) => freeTimeTick(tx, c.id, now)); if (did.length) out.push(`${c.reference}: ${did.join(', ')}`); } catch (e) { console.error(`[customs] free time ${c.reference}: ${(e as Error).message}`); }
+    }
+    // filed declarations nobody has looked at yet: chosen for audit or not, once
+    const toAudit = await withTenant(deps.db, t, async (tx) => (await tx.query(`SELECT d.job_id AS id, j.reference FROM customs_declaration d JOIN job j ON j.id = d.job_id LEFT JOIN declaration_audit a ON a.job_id = d.job_id WHERE d.status NOT IN ('draft', 'ready') AND a.id IS NULL LIMIT 50`)).rows as Array<{ id: string; reference: string }>);
+    for (const a of toAudit) {
+      try { const o = await withTenant(deps.db, t, async (tx) => { const r = await auditDeclaration(tx, a.id, await customsEvalContext(tx, a.id, now)); if (r) await routeAuditFindings(tx, { jobId: a.id, reference: r.reference, failures: r.failures, routedTo: r.routedTo }); return r; }); if (o?.selected) out.push(`${a.reference}: audited, ${o.failures} to resolve`); } catch (e) { console.error(`[customs] audit ${a.reference}: ${(e as Error).message}`); }
     }
     for (const j of jobs) {
       try {
