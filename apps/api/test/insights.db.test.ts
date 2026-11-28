@@ -31,7 +31,7 @@ afterAll(async () => { await api.close(); await db.end(); });
 
 describe('who sees which report', () => {
   it('the index lists only the reports a role may open; margin only with margin.view', async () => {
-    expect(((await owner.get('/insights')).body.reports as string[]).sort()).toEqual(['accounts', 'automation', 'documents', 'inbox', 'jobs', 'margin', 'quotes']);
+    expect(((await owner.get('/insights')).body.reports as string[]).sort()).toEqual(['accounts', 'automation', 'customs', 'documents', 'inbox', 'jobs', 'margin', 'quotes']);
     const s = (await sales.get('/insights')).body.reports as string[];
     expect(s).toEqual(expect.arrayContaining(['jobs', 'quotes', 'margin']));
     expect(s).not.toContain('automation'); expect(s).not.toContain('accounts');

@@ -20,6 +20,9 @@ import { parseForward } from './forward.ts';
 import { closeTriage, createTriage, loadOpenTriage, mightBeEnquiry, noiseReason } from './triage.ts';
 import { pauseForCancellation } from './pause.ts';
 import { recordThreadMessage } from '../thread.ts';
+import { etaOf } from '../timeline.ts';
+import { escalationPeople } from '../followups/checklist.ts';
+import { alertTask } from '../phase8/notices.ts';
 import { followupsFromMail, type DocReplyLabeler } from '../followups/inbound.ts';
 import { isHaulageFollowup, recordIncomingPartnerReply, storeReplyAttachments, type AttachmentSink } from './partner-replies.ts';
 import { createLateRequest, looksLikeLateChange, noteCarrierReply } from './late-routing.ts';
@@ -94,6 +97,44 @@ async function senderKind(tx: Tx, addr: string): Promise<'staff' | 'partner' | n
   if ((await tx.query(`SELECT 1 FROM freight_partner WHERE $1 = ANY (emails) LIMIT 1`, [addr])).rows[0]) return 'partner';
   if ((await tx.query(`SELECT 1 FROM app_user WHERE lower(email) = $1 AND status = 'active' LIMIT 1`, [addr])).rows[0]) return 'staff';
   return null;
+}
+
+const CUSTOMS_WORDS = /\b(customs|clearance|clear(?:ing)? (?:the )?(?:cargo|shipment|container|goods)|declaration|import permit|duty|duties|hs ?code|tariff code|bill of lading|b\/l)\b|تخليص|جمرك|بيان جمركي|رسوم/i;
+export const looksLikeCustomsRequest = (m: { subject: string; body: string }): boolean => CUSTOMS_WORDS.test(`${m.subject}\n${m.body.slice(0, 3000)}`) || looksLikeEnquiry({ from: null, subject: m.subject, body: m.body });
+const uuidOfHash = (h: string) => `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32).padEnd(12, '0')}`;
+export const CUSTOMS_INTAKE: Actor = { label: 'service:customs-intake', userId: null, role: 'staff', functions: ['customs'] };
+
+/** The customs request of a Customs-only company: a new job in Customs, or a note on the job the mail's reference names. A task for every active declarant (or the Owners and Managers when there are none), with its deadline. */
+async function openCustomsRequest(tx: Tx, mail: MailText, from: string | null, mailHash: string, ctx: InboundContext): Promise<InboundOutcome> {
+  const ref = REF.exec(mail.subject)?.[0]?.toUpperCase();
+  const existing = ref ? (await tx.query(`SELECT * FROM job WHERE reference = $1`, [ref])).rows[0] as JobRow | undefined : undefined;
+  let job: JobRow;
+  let fresh = false;
+  if (existing) job = jobRow(existing);
+  else {
+    try {
+      job = await createJob(tx, CUSTOMS_INTAKE, { customer_email: from ?? undefined, customer_name: mail.fromName ?? undefined, commodity: undefined, details: { from, subject: mail.subject.slice(0, 200), intake: 'email' } }, { source: 'email', sourceMailId: uuidOfHash(mailHash), now: ctx.now, department: 'customs' });
+      fresh = true;
+    } catch (e) {
+      if (e instanceof WorkflowError && e.code === 'conflict') return { kind: 'ignored', reason: 'already handled: this mail already made its job' };
+      throw e;
+    }
+  }
+  await recordMail(tx, job.id, mailHash, 'enquiry', 'customs_request', from, fresh ? 'customs request' : 'named the job by its reference');
+  await addEvent(tx, job.id, { department: 'customs', kind: 'customs.request', actor: CUSTOMS_INTAKE.label, summary: `${fresh ? 'Customs request' : 'A new mail'} from ${from ?? 'an unknown sender'}: ${mail.subject.slice(0, 160)}` });
+  // The deadline shown: the pre-filing deadline when the arrival is known, else the next working day.
+  const eta = await etaOf(tx, job.id);
+  const next = new Date(ctx.now.getTime() + 86_400_000);
+  const due = (eta && eta > ctx.now ? new Date(Math.min(eta.getTime() - 48 * 3_600_000, next.getTime())) : next).toISOString().slice(0, 10);
+  const users = (await tx.query(`SELECT id FROM app_user WHERE status = 'active' AND role = 'customs_declarant'`)).rows.map((r) => r.id as string);
+  const people = users.length ? users : await escalationPeople(tx, { assignee_user_id: null, handed_to_user_id: null });
+  const title = `New customs request ${job.reference}: ${mail.subject.slice(0, 120)}`;
+  for (const u of people) {
+    if ((await tx.query(`SELECT 1 FROM user_task WHERE user_id = $1 AND link = $2 AND title = $3 AND status = 'open'`, [u, `/jobs/${job.id}`, title])).rows[0]) continue;
+    await tx.query(`INSERT INTO user_task (tenant_id, user_id, title, detail, link, due_on, created_by) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, 'service:customs-intake')`, [u, title, `From ${from ?? 'an unknown sender'}. Read the request, attach its documents to the job's file and start the declaration.`, `/jobs/${job.id}`, due]);
+    await alertTask(tx, u, title, `/jobs/${job.id}`);
+  }
+  return { kind: 'enquiry', jobId: job.id, reference: job.reference, drafted: 0, note: 'customs request' };
 }
 
 /** Does the company have a module a mailed enquiry or booking request starts a job in? (Sales, or Operations and Documentation; Core alone, Customs, Transport and Accounts do not: their jobs start from their own entry points.) */
@@ -222,6 +263,8 @@ async function processInbound(db: Db, tenantId: string, mail: MailText, ctx: Inb
     // Jobs belong to Quotes and Bookings, not to Inbox. A company with neither never has a job opened from a mail: shipment-looking mail becomes an
     // item for a person (Inbox's own job), and mail that does not look like a shipment is left alone and not stored (company policy).
     if (!(await mayOpenJobs(tx))) {
+      // A company with Customs only: a mail asking for a clearance opens a job in Customs (or lands on the job its reference names) and the declarants are told, with the deadline.
+      if (await dbEntitlements(tx).has('customs') && looksLikeCustomsRequest({ subject: mail.subject, body: mail.body }) && !isReplySubject(mail.subject)) return openCustomsRequest(tx, mail, from, mailHash, ctx);
       if (!looksLikeEnquiry({ from, subject: mail.subject, body: mail.body })) return { kind: 'ignored', reason: 'not a shipment mail' };
       const id = await createTriage(tx, { kind: 'new_or_change', mailHash, from, subject: mail.subject, receivedAt: mail.date, reason: 'Looks like a shipment request. Your plan has no Sales or Operations and Documentation module, so no job was opened: a person handles it.', data: { no_job_module: true } });
       return { kind: 'triage', triageId: id, why: 'no Sales or Operations and Documentation module: a person handles it' } as InboundOutcome;

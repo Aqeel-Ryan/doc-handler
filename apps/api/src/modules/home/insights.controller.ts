@@ -24,6 +24,7 @@ export async function mayOpenReport(deps: Deps, req: AuthedRequest, key: ReportK
     case 'documents': return true;
     case 'automation': return admin;
     case 'accounts': return admin || s.functions.includes('accounts') || s.role === 'finance';
+    case 'customs': return admin || s.functions.includes('customs') || s.role === 'customs_declarant';
     case 'margin': return mayViewMargin(deps, req);
   }
 }
@@ -38,7 +39,7 @@ export class InsightsController {
   @Get('insights')
   async index(@Req() req: AuthedRequest) {
     const modules = await withTenant(this.deps.db, req.tenantId, (tx) => dbEntitlements(tx, this.deps.now).all());
-    const needs: Partial<Record<ReportKey, string>> = { quotes: 'sales', accounts: 'accounts', margin: 'sales', documents: 'ops_docs' };
+    const needs: Partial<Record<ReportKey, string>> = { quotes: 'sales', accounts: 'accounts', margin: 'sales', documents: 'ops_docs', customs: 'customs' };
     const mine: string[] = [];
     for (const k of REPORTS) if (await mayOpenReport(this.deps, req, k) && (!needs[k] || modules.includes(needs[k]! as never))) mine.push(k);
     return { reports: mine };

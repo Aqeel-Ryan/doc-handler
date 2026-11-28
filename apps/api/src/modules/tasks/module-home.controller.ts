@@ -5,6 +5,7 @@ import type { Deps } from '@marsa/module-consistency';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { recordDenial, Need } from '../../common/permission.guard.ts';
 import { Core } from '../../common/module.guard.ts';
+import { clocksOf, clearanceTimeline } from '@marsa/module-workflow';
 import { loadTasks } from './tasks.controller.ts';
 
 interface Kpi { label: string; value: number; href?: string }
@@ -73,10 +74,47 @@ export class ModuleHomeController {
         default: return [];
       }
     });
+    const customs = module === 'customs' ? await withTenant(this.deps.db, req.tenantId, (tx) => customsHome(tx, this.deps.now(), req.session?.userId ?? null)) : undefined;
     return {
-      module, label: MODULE_LABEL[module], kpis,
+      module, label: MODULE_LABEL[module], kpis, customs,
       counts: { needs_you: mine.filter((t) => t.tab === 'needs_you').length, waiting: mine.filter((t) => t.tab === 'waiting').length, ready: mine.filter((t) => t.tab === 'ready').length },
       tasks: mine.slice(0, 12), actions: ACTIONS[module],
     };
   }
+}
+
+/** What a declarant opens Customs for: their declarations by status, what is due in the next 48 hours, the audit findings waiting for them, and the clearance board. */
+async function customsHome(tx: Parameters<Parameters<typeof withTenant>[2]>[0], now: Date, userId: string | null) {
+  const me = userId ? `user:${userId}` : null;
+  const byStatus = (await tx.query(`SELECT d.status, count(*)::int AS n FROM customs_declaration d JOIN job j ON j.id = d.job_id WHERE j.status = 'open' AND ($1::text IS NULL OR j.assignee_user_id = $2 OR $1 = ANY(d.prepared_by) OR d.submitted_by = $1) GROUP BY 1`, [me, userId])).rows as Array<{ status: string; n: number }>;
+  const soon = new Date(now.getTime() + 48 * 3_600_000);
+  const deadlines: Array<{ reference: string; job_id: string; what: string; due: string }> = [];
+  for (const r of (await tx.query(`SELECT j.id, j.reference, c.seen FROM customs_check c JOIN job j ON j.id = c.job_id WHERE c.rule_id = 'CUSTOMS.deadline.prefiling' AND c.status = 'fail' AND j.status = 'open'`)).rows) {
+    const d = (r.seen as { deadline?: string }).deadline;
+    if (d && new Date(d) <= soon) deadlines.push({ reference: r.reference, job_id: r.id, what: 'Pre-filing deadline', due: d });
+  }
+  for (const r of (await tx.query(`SELECT DISTINCT j.id, j.reference FROM job_free_time f JOIN job j ON j.id = f.job_id WHERE j.status = 'open'`)).rows) {
+    for (const c of await clocksOf(tx, r.id, now)) { const end = new Date(`${c.last_free_day}T23:59:59Z`); if (end <= soon) deadlines.push({ reference: r.reference, job_id: r.id, what: `Free time: ${c.kind.replace('_', ' ')}`, due: end.toISOString() }); }
+  }
+  deadlines.sort((a, b) => a.due.localeCompare(b.due));
+  const auditOpen = Number((await tx.query(`SELECT count(*) AS n FROM declaration_audit_check WHERE status = 'fail' AND decision IS NULL AND ($1::text IS NULL OR routed_to = $1)`, [me])).rows[0].n);
+  // The board: jobs arriving within 7 days and cargo already in port that has not left it, the closest to running out of free time first.
+  const jobs = (await tx.query(`SELECT j.id, j.reference, j.stage, j.customer_name, u.display_name AS owner FROM job j LEFT JOIN app_user u ON u.id = j.assignee_user_id
+    WHERE j.status = 'open' AND j.current_department IN ('customs', 'operations', 'documentation') AND EXISTS (SELECT 1 FROM customs_declaration d WHERE d.job_id = j.id) ORDER BY j.updated_at DESC LIMIT 60`)).rows;
+  const board = [];
+  for (const j of jobs) {
+    const t = await clearanceTimeline(tx, j.id, now);
+    const eta = t.eta ? new Date(t.eta) : null;
+    const gone = t.steps.find((x) => x.key === 'gate_out')?.state === 'done';
+    const inWindow = eta && eta.getTime() - now.getTime() <= 7 * 86_400_000 && eta.getTime() - now.getTime() >= -14 * 86_400_000;
+    if (gone || !inWindow) continue;
+    const clocks = await clocksOf(tx, j.id, now);
+    const risk = clocks.length ? Math.min(...clocks.map((c) => c.days_left)) : null;
+    const fail = (await tx.query(`SELECT title FROM customs_check WHERE job_id = $1 AND status = 'fail' ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 ELSE 2 END LIMIT 1`, [j.id])).rows[0]?.title as string | undefined;
+    const late = t.steps.find((x) => x.state === 'late');
+    const next = late ?? t.steps.find((x) => x.state === 'open' && x.due) ?? t.steps.find((x) => x.state === 'open');
+    board.push({ job_id: j.id, reference: j.reference, customer: j.customer_name, stage: j.stage, eta: t.eta, free_days_left: risk, blocker: fail ?? late?.label ?? null, owner: j.owner ?? null, next_action: next?.label ?? null, next_due: next?.due ?? null });
+  }
+  board.sort((a, b) => (a.free_days_left ?? 9999) - (b.free_days_left ?? 9999) || String(a.eta).localeCompare(String(b.eta)));
+  return { by_status: byStatus, deadlines, audit_open: auditOpen, board: board.slice(0, 30) };
 }

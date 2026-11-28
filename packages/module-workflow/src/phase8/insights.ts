@@ -2,6 +2,7 @@ import type { Tx } from '@marsa/db';
 import { visibleDepartments } from '@marsa/access';
 import { archive } from '../rates/lifecycle.ts';
 import { receivables } from '../accounts.ts';
+import { customsMeasures } from '../customs-measures.ts';
 import { agreementReport } from '../inbox/shadow.ts';
 import { unmetRequests } from '../inbox/items.ts';
 import { WorkflowError, type Actor } from '../jobs.ts';
@@ -13,7 +14,9 @@ import { WorkflowError, type Actor } from '../jobs.ts';
  *  - Margin figures exist only in the `margin` report and only for people who may see margins (`mayMargin`); no other report carries cost or margin.
  *  - Every figure says what it counts. Nothing is an estimate unless it says so.
  */
-export const REPORTS = ['jobs', 'quotes', 'inbox', 'documents', 'automation', 'accounts', 'margin'] as const;
+/** The reports someone can ask to have made on a schedule (and that the assistant is told about): fixed, so that adding a report does not change what the assistant is asked. */
+export const SCHEDULABLE_REPORTS = ['jobs', 'quotes', 'inbox', 'documents', 'automation', 'accounts', 'margin'] as const;
+export const REPORTS = [...SCHEDULABLE_REPORTS, 'customs'] as const;
 export type ReportKey = (typeof REPORTS)[number];
 export interface Ctx { actor: Actor; now: Date; mayMargin: boolean; modules: string[]; month?: string; from?: string; to?: string }
 const pct = (a: number, b: number) => (b ? Math.round((a / b) * 1000) / 10 : null);
@@ -76,6 +79,10 @@ export async function insight(tx: Tx, key: ReportKey, c: Ctx): Promise<Record<st
          FROM job_message WHERE created_by LIKE 'service:%' GROUP BY kind ORDER BY made DESC`)).rows;
       const made = r.reduce((a, x) => a + x.made, 0), sent = r.reduce((a, x) => a + x.sent, 0), disc = r.reduce((a, x) => a + x.discarded, 0);
       return { made, sent, discarded: disc, waiting: made - sent - disc, usedPct: pct(sent, sent + disc), byKind: r, definitions: { used: 'drafts the automation wrote that a person then sent, over those sent or discarded; an edit before sending is not tracked' } };
+    }
+    case 'customs': {
+      need('customs');
+      return customsMeasures(tx);
     }
     case 'accounts': {
       need('accounts');

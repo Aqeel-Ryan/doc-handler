@@ -5,7 +5,7 @@ import { hashMessageId, messageKey, normaliseAddress, replyDetector, trustedAuth
 import { llmModels, queries, type Deps } from '@marsa/module-consistency';
 import { auditDeclaration, lookupTariffFor, runCustomsChecks, tariffInfoFor } from '@marsa/module-requirements';
 import { proposeEvents, readStatusMail, type StatusReader } from '@marsa/module-tracking';
-import { DEFAULT_CALENDAR, listConnections, pullConnection, sendAutomatic, followupTick, labelDocReply, docDeadlinesTick, countRequest, invoicesFromDocuments, alertRulesTick, reportsTick, rates, bondedTick, sanctions, chaseTick, compareDueJobs, escalateLateRequests, accountsTick, customsTick, freeTimeTick, routeAuditFindings, clearanceCountry, customsEvalContext, getDeclaration, raiseCustomsTasks, handleInboundMail, operationsTick, statusMailToInbox, transportTick, type inbox, type JsonReader } from '@marsa/module-workflow';
+import { DEFAULT_CALENDAR, listConnections, pullConnection, sendAutomatic, followupTick, labelDocReply, docDeadlinesTick, countRequest, invoicesFromDocuments, alertRulesTick, reportsTick, rates, bondedTick, sanctions, chaseTick, compareDueJobs, escalateLateRequests, accountsTick, customsTick, freeTimeTick, manifestTick, routeAuditFindings, clearanceCountry, customsEvalContext, getDeclaration, raiseCustomsTasks, handleInboundMail, operationsTick, statusMailToInbox, transportTick, type inbox, type JsonReader } from '@marsa/module-workflow';
 
 /**
  * The Sales automation in the worker. Two things, neither of which can send a message:
@@ -138,6 +138,7 @@ export async function operationsEverywhere(deps: Deps, now = new Date()): Promis
       try { const o = await withTenant(deps.db, t, async (tx) => { const r = await auditDeclaration(tx, a.id, await customsEvalContext(tx, a.id, now)); if (r) await routeAuditFindings(tx, { jobId: a.id, reference: r.reference, failures: r.failures, routedTo: r.routedTo }); return r; }); if (o?.selected) out.push(`${a.reference}: audited, ${o.failures} to resolve`); } catch (e) { console.error(`[customs] audit ${a.reference}: ${(e as Error).message}`); }
     }
     for (const j of jobs) {
+      try { const did = await withTenant(deps.db, t, (tx) => manifestTick(tx, j.id, now)); if (did.length) out.push(`${j.reference}: ${did.join(', ')}`); } catch (e) { console.error(`[customs] manifest ${j.reference}: ${(e as Error).message}`); }
       try {
         const signals = await queries.fileSignals(deps.db, t, j.shipment_id, deps.rules);
         if (!signals) continue;

@@ -7,7 +7,7 @@ import { receivables } from '../accounts.ts';
 import { WorkflowError, type Actor } from '../jobs.ts';
 import { sanctionsGuard } from '../sanctions/guard.ts';
 import type { JsonRead } from './alex-tools.ts';
-import { insight, REPORTS, type ReportKey } from './insights.ts';
+import { insight, SCHEDULABLE_REPORTS as REPORTS, type ReportKey } from './insights.ts';
 
 /**
  * Build with Alex: CONFIGURATION ONLY. A person describes what they want; Alex turns it into one of five kinds of setting (a custom column, a saved view, a scheduled report, an alert

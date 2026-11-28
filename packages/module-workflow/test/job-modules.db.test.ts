@@ -66,9 +66,17 @@ describe('who may open a job from a mail', () => {
     });
   }
 
-  it('Customs / Transport / Accounts alone: no job from a mailed enquiry either', async () => {
-    const t = await company(['customs', 'transport', 'accounts']);
+  it('Transport / Accounts alone: no job from a mailed enquiry either', async () => {
+    const t = await company(['transport', 'accounts']);
     expect((await handleInboundMail(db, t, enquiry(), { reader: null, now: NOW, mailbox })).kind).toBe('triage');
     expect(await jobs(t)).toBe(0);
+  });
+
+  it('Customs alone: a mailed request opens its job in Customs, never in Sales', async () => {
+    const t = await company(['customs']);
+    const out = await handleInboundMail(db, t, enquiry(), { reader: null, now: NOW, mailbox });
+    expect(out).toMatchObject({ kind: 'enquiry', note: 'customs request' });
+    expect(await jobs(t)).toBe(1);
+    expect((await withTenant(db, t, (tx) => tx.query(`SELECT current_department FROM job`))).rows[0].current_department).toBe('customs');
   });
 });

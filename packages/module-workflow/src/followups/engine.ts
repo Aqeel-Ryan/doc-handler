@@ -1,4 +1,6 @@
 import type { Tx } from '@marsa/db';
+import { etaOf } from '../timeline.ts';
+import { rulesForJob } from '../customs-country.ts';
 import { audit } from '@marsa/kernel';
 import { composeDraft, customerLanguage, type Msg } from '../drafts/language.ts';
 import { addEvent, type Actor } from '../jobs.ts';
@@ -163,6 +165,20 @@ export async function followupTick(tx: Tx, now: Date): Promise<string[]> {
       const base = it.last_followup_at ?? it.requested_at ?? now;
       const eff = scheduleNext(new Date(base), settings.repeatEveryDays, cutoff.at, cal);
       if (eff < new Date(it.next_followup_at) && eff > now) { await tx.query(`UPDATE job_document_item SET next_followup_at = $2 WHERE id = $1`, [it.id, eff]); it.next_followup_at = eff; }
+    }
+    // The arrival sets deadlines too: documents are wanted this many days before it (the country's profile), whichever is sooner than the usual rhythm; two days before it
+    // anything still open goes to the job's owner and the Owners and Managers.
+    const eta = await etaOf(tx, id);
+    if (eta) {
+      const rules = await rulesForJob(tx, id);
+      const packDays = rules.status === 'ok' && typeof rules.profile.fields.document_pack_days_before_eta?.value === 'number' ? (rules.profile.fields.document_pack_days_before_eta.value as number) : null;
+      if (packDays != null) {
+        const wanted = new Date(eta.getTime() - packDays * 86_400_000);
+        for (const it of active) if (!it.next_followup_at || new Date(it.next_followup_at) > (wanted > now ? wanted : now)) { const when = wanted > now ? wanted : now; await tx.query(`UPDATE job_document_item SET next_followup_at = $2 WHERE id = $1`, [it.id, when]); it.next_followup_at = when; }
+      }
+      if (now.getTime() >= eta.getTime() - 2 * 86_400_000 && now < eta) {
+        await raiseTask(tx, await escalationPeople(tx, j), `${j.reference}: documents still missing two days before arrival`, `Still missing: ${active.map((i) => docLabel(i.doc_type)).join(', ')}. The vessel arrives on ${eta.toISOString().slice(0, 10)}.`, `/jobs/${id}`);
+      }
     }
     const due = active.filter((i) => i.next_followup_at && new Date(i.next_followup_at) <= now);
     if (!due.length || !inSendWindow(now, cal)) { await refreshOpenDraft(tx, id, active); continue; }

@@ -4,6 +4,7 @@ import { api, me as getMe, getTr } from '@/lib/api';
 import { ButtonLink, Card, EmptyState } from '@/components/ui';
 import { TaskCard, type TaskRow } from '@/components/features/tasks/TaskCard';
 import { T, TD } from '@/components/T';
+import { CustomsHome, type CustomsHomeData } from '@/components/features/jobs/CustomsHome';
 import { QuotesBoard, type QuoteActivity, type QuoteKpis } from '@/components/features/bookings/QuotesBoard';
 import type { BoardRow } from '@/components/features/bookings/ListBoard';
 
@@ -12,6 +13,7 @@ interface Home {
   kpis: Array<{ label: string; value: number; href?: string }>;
   counts: { needs_you: number; waiting: number; ready: number };
   tasks: TaskRow[];
+  customs?: CustomsHomeData;
   actions: Array<{ label: string; href: string; primary?: boolean }>;
 }
 
@@ -50,6 +52,7 @@ export default async function ModuleHome({ params }: { params: Promise<{ module:
         </div>
       )}
       <h2 className="card-title" style={{ marginBlockEnd: 8 }}><T>Needs you (</T>{h.counts.needs_you}<T>) · Waiting on others (</T>{h.counts.waiting}<T>) · Ready to send (</T>{h.counts.ready})</h2>
+      {h.customs && <CustomsHome d={h.customs} />}
       {h.tasks.length === 0 ? <EmptyState title={tr('Nothing to do here right now.')} /> : <div className="stack">{h.tasks.map((t) => <TaskCard key={t.id} t={t} people={people && (['owner', 'manager'].includes(me?.user?.role ?? '') || t.owner.user_id === me?.user?.id) ? people : undefined} />)}</div>}
       {h.actions.filter((a) => !a.primary).length > 0 && (
         <p className="secondary" style={{ marginBlockStart: 16 }}><T>Also:</T> {h.actions.filter((a) => !a.primary).map((a, i) => <span key={a.href}>{i ? ' · ' : ''}<Link href={a.href}><TD>{a.label}</TD></Link></span>)}</p>

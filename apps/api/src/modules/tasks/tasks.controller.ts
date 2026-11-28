@@ -196,8 +196,8 @@ export async function loadTasks(deps: Deps, req: AuthedRequest) {
     if (s) {
       const firstModule: Declared = 'core';
       for (const t of (await tx.query(`SELECT id, title, detail, due_on, link, created_at FROM user_task WHERE user_id = $1 AND status = 'open'`, [s.userId])).rows) {
-        items.push({ id: `task:${t.id}`, source: 'task', module: String(t.link ?? '').startsWith('/invoices') && modules.includes('accounts') ? 'accounts' : firstModule, tab: 'needs_you', reference: 'Task', client: null, title: t.title, explanation: String(t.detail ?? '').slice(0, 240), route: null,
-          owner: { user_id: s.userId, name: active.get(s.userId) ?? 'You', explicit: true }, since: new Date(t.created_at).toISOString(), deadline: t.due_on ? new Date(`${t.due_on.toISOString?.().slice(0, 10) ?? String(t.due_on).slice(0, 10)}T12:00:00Z`).toISOString() : null, href: t.link ?? '/tasks' });
+        items.push({ id: `task:${t.id}`, source: 'task', module: String(t.link ?? '').startsWith('/invoices') && modules.includes('accounts') ? 'accounts' : /^New customs request|the audit found/.test(String(t.title)) && modules.includes('customs') ? 'customs' : firstModule, segment: /^New customs request|the audit found/.test(String(t.title)) ? 'review' : undefined, tab: 'needs_you', reference: 'Task', client: null, title: t.title, explanation: String(t.detail ?? '').slice(0, 240), route: null,
+          owner: { user_id: s.userId, name: active.get(s.userId) ?? 'You', explicit: true }, since: new Date(t.created_at).toISOString(), deadline: t.due_on ? new Date(`${t.due_on instanceof Date ? `${t.due_on.getFullYear()}-${String(t.due_on.getMonth() + 1).padStart(2, '0')}-${String(t.due_on.getDate()).padStart(2, '0')}` : String(t.due_on).slice(0, 10)}T12:00:00Z`).toISOString() : null, href: t.link ?? '/tasks' });
       }
     }
     // ── Alerts, drafts waiting for permission, and failures: what the Alerts page and several other screens used to hold, now rows of the same list ──
