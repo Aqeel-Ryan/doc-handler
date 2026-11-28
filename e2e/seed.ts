@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createOperator, createUser } from '@marsa/access';
 import { createPool, withTenant } from '@marsa/db';
-import { handleInboundMail, type MailText } from '@marsa/module-workflow';
+import { getConnection, handleInboundMail, pullConnection, saveConnection, type MailText } from '@marsa/module-workflow';
 import { seedReferenceTables, seedTenant } from '../tools/scripts/seed.ts';
 
 export const PASSWORD = 'correct horse battery';
@@ -158,8 +158,25 @@ async function main() {
     await use('classify', 'e2e-unpriced-model', 100, 10, null);
     for (let k = 0; k < 2; k++) await t.query(`INSERT INTO usage_request (tenant_id, dedupe_key, kind, counted, reason, at) VALUES (app_current_tenant(), $1, 'email', true, 'e2e', now())`, [`e2e-cost-${k}`]);
   });
+  // One company per module with ONLY that module on, fed by a fictional TMS file, for the standalone journeys (e2e/specs/standalone.spec.ts).
+  const solo: Record<string, { email: string }> = {};
+  const TMS = 'Job No,Customer,POL,Boxes,Direction,Mode,Commodity,Destination Country,Origin Country\nSOLO-1,Al Waha Trading W.L.L (fictional),Shanghai,2,import,FCL,Ceramic tiles,QA,CN\nSOLO-2,Doha Fresh Foods W.L.L (fictional),Rotterdam,1,import,FCL,Frozen fish,QA,NL\n';
+  const ENTRY: Record<string, string> = { sales: 'sales', ops_docs: 'operations', customs: 'customs', transport: 'transport', accounts: 'accounts' };
+  for (const m of ['sales', 'ops_docs', 'customs', 'transport', 'accounts'] as const) {
+    const t = randomUUID();
+    await seedTenant(db, t, `E2E ${m} only`, { modules: [m] });
+    const email = `owner.${m}@e2e.test`;
+    await withTenant(db, t, async (x) => {
+      const id = await createUser(x, { email, displayName: `Owner ${m}`, role: 'owner', password: PASSWORD, verified: true }, 'e2e');
+      await x.query(`UPDATE app_user SET verification_required = false WHERE id = $1`, [id]);
+      await x.query(`INSERT INTO company_setting (tenant_id, departments_confirmed_at) VALUES (app_current_tenant(), now()) ON CONFLICT (tenant_id) DO UPDATE SET departments_confirmed_at = now()`);
+      const conn = await saveConnection(x, 'system:e2e', { name: 'Demo TMS (fictional)', adapter: 'file', mapping: { id: 'Job No', fields: { customer_name: 'Customer', origin_port: 'POL', container_count: 'Boxes', direction: 'Direction', mode: 'Mode', commodity: 'Commodity', destination_country: 'Destination Country', origin_country: 'Origin Country' } }, entryDepartment: ENTRY[m]! });
+      await pullConnection(x, await getConnection(x, conn), { env: process.env, fetch, now: new Date(), text: TMS });
+    });
+    solo[m] = { email };
+  }
   await createOperator(db, 'operator@e2e.test', 'E2E Operator', 'operator password 123');
-  fs.writeFileSync(path.join(root, 'e2e/.state.json'), JSON.stringify({ password: PASSWORD, tenantId, teamId, users: { owner, kim, lee, sam, demo }, ships, sx, qj, aj, ck, inv, items, subjects: SUBJECTS }, null, 2));
+  fs.writeFileSync(path.join(root, 'e2e/.state.json'), JSON.stringify({ password: PASSWORD, tenantId, teamId, users: { owner, kim, lee, sam, demo }, ships, sx, qj, aj, ck, inv, items, subjects: SUBJECTS, solo }, null, 2));
   await db.end();
   console.log('e2e seeded');
 }

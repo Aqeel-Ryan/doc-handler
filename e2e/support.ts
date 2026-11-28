@@ -14,6 +14,7 @@ export interface State {
   inv: Record<'en' | 'ar', string>;
   items: Record<'en' | 'ar', Record<string, string>>;
   subjects: Record<'en' | 'ar', Record<string, string>>;
+  solo: Record<string, { email: string }>;
 }
 export const state = (): State => JSON.parse(fs.readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '.state.json'), 'utf8'));
 export type Lang = 'en' | 'ar';
