@@ -10,6 +10,7 @@ export const JOB_MODULES: Record<string, Declared> = {
   compareDueEverywhere: 'sales', chaseEverywhere: 'sales', quotesEverywhere: 'sales',
   operationsEverywhere: 'ops_docs', followupsEverywhere: 'ops_docs', docDeadlinesEverywhere: 'ops_docs',
   customsEverywhere: 'customs', customsClearanceEverywhere: 'customs',
+  jobClocksEverywhere: 'core', // free-time clocks: the job record is shared, so every company's people are told
   transportEverywhere: 'transport',
   accountsEverywhere: 'accounts', supplierInvoicesEverywhere: 'accounts',
   checkTransshipmentsEverywhere: 'ops_docs', // in @marsa/module-tracking; it skips companies without the module
@@ -33,7 +34,7 @@ export const TICK_MODULES: Record<string, Declared> = {
   chaseTick: 'sales', rateExpiryTick: 'sales',
   operationsTick: 'ops_docs', followupTick: 'ops_docs', docDeadlinesTick: 'ops_docs',
   customsTick: 'customs', bondedTick: 'customs',
-  freeTimeTick: 'customs',   // free-time alerts (B5)
+  freeTimeTick: 'core',      // free-time alerts (B5): Core, in jobClocksEverywhere
   reExportTick: 'customs',   // the re-export deadline of temporarily admitted goods (B5 follow-up)
   manifestTick: 'customs',   // the daily manifest task and its escalation (B7)
   transportTick: 'transport', accountsTick: 'accounts',

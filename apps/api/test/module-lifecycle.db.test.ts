@@ -116,7 +116,7 @@ describe('roles tied to a department that is not licensed', () => {
 
 describe('model cost is charged to the module its work was for', () => {
   it('names map to modules, an unknown name is Core, and the operator sees the cost per module', async () => {
-    expect(['hs-suggestion', 'declaration-draft', 'translate-goods'].map(moduleOfTask)).toEqual(['customs', 'customs', 'customs']);
+    expect(['hs-suggestion', 'declaration-draft', 'translate-goods', 'generate goods_arabic'].map(moduleOfTask)).toEqual(['customs', 'customs', 'customs', 'customs']);
     expect(['supplier-invoice-scan', 'structure supplier_invoice', 'invoice-line-match'].map(moduleOfTask)).toEqual(['accounts', 'accounts', 'accounts']);
     expect(moduleOfTask('partner-quote')).toBe('sales');
     expect(['classify', 'structure-digital', 'vision-read', 'alex-tool-choice', 'something new', ''].map(moduleOfTask)).toEqual(Array(6).fill('core'));

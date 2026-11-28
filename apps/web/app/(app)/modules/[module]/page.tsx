@@ -34,6 +34,8 @@ export default async function ModuleHome({ params }: { params: Promise<{ module:
       actions={canCreate ? <Link className="button primary" href="/jobs/new"><T>New enquiry</T></Link> : null} />;
   }
   const h = await api<Home>(`/modules/${module}/home`);
+  const ENTRY_LABEL: Record<string, string> = { customs: tr('New customs request'), transport: tr('New delivery request'), accounts: tr('New job to bill'), ops_docs: tr('New job from documents or a booking') };
+  const startJob = me?.permissions.includes('job.create') && ENTRY_LABEL[module] ? <p><Link className="button primary" href={`/jobs/new?start=${module}`} data-testid="start-job">{ENTRY_LABEL[module]}</Link></p> : null;
   const people = me?.permissions.includes('assignment.manage') && me.user?.role !== 'sales_manager' && me.user?.role !== 'sales_coordinator' ? await api<Array<{ id: string; display_name: string }>>('/team/people') : undefined;
   return (
     <>
@@ -52,6 +54,7 @@ export default async function ModuleHome({ params }: { params: Promise<{ module:
         </div>
       )}
       <h2 className="card-title" style={{ marginBlockEnd: 8 }}><T>Needs you (</T>{h.counts.needs_you}<T>) · Waiting on others (</T>{h.counts.waiting}<T>) · Ready to send (</T>{h.counts.ready})</h2>
+      {startJob}
       {h.customs && <CustomsHome d={h.customs} />}
       {h.tasks.length === 0 ? <EmptyState title={tr('Nothing to do here right now.')} /> : <div className="stack">{h.tasks.map((t) => <TaskCard key={t.id} t={t} people={people && (['owner', 'manager'].includes(me?.user?.role ?? '') || t.owner.user_id === me?.user?.id) ? people : undefined} />)}</div>}
       {h.actions.filter((a) => !a.primary).length > 0 && (

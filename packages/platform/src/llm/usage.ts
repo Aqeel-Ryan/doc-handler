@@ -18,7 +18,7 @@ export const setUsageSink = (s: UsageSink | null) => { sink = s; };
  * A call may name its module itself (runWithUsage({ module })); otherwise the task name decides, and an unknown name is Core, never guessed to be a department.
  */
 export const TASK_MODULE: ReadonlyArray<readonly [RegExp, string]> = [
-  [/^(hs[-_ ]suggestion|declaration[-_ ]draft|translate[-_ ]goods|customs)/i, 'customs'],
+  [/^(hs[-_ ]suggestion|declaration[-_ ]draft|translate[-_ ]goods|generate goods_arabic|customs)/i, 'customs'],
   [/^(supplier[-_ ]invoice|structure supplier_invoice|invoice[-_ ]line)/i, 'accounts'],
   [/^(partner[-_ ]quote|customer[-_ ]reply|quote)/i, 'sales'],
   [/^(truck|transport)/i, 'transport'],

@@ -28,7 +28,7 @@ const FIELDS: Array<{ key: keyof JobItem; label: string; type?: 'text' | 'number
 const pieceLines = (p?: JobItem['pieces']) => (p ?? []).map((x) => `${x.qty} x ${x.length_cm} x ${x.width_cm} x ${x.height_cm} cm${x.weight_kg ? `, ${x.weight_kg} kg each` : ''}`).join('\n');
 
 /** New enquiry, or edit of the details of a job (the same fields the email reader fills in). */
-export function JobForm({ job }: { job?: JobItem }) {
+export function JobForm({ job, endpoint = '/jobs' }: { job?: JobItem; /** where a NEW job is posted: Sales' enquiry by default, or another module's entry point */ endpoint?: string }) {
   const tr = useTr();
   const trd = useTrD();
   const router = useRouter();
@@ -50,7 +50,7 @@ export function JobForm({ job }: { job?: JobItem }) {
       body.pieces = pcs.length ? pcs : null;
       setBusy(true);
       setErr(null);
-      const r = await apiFetch(job ? `/jobs/${job.id}` : '/jobs', { method: job ? 'PATCH' : 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+      const r = await apiFetch(job ? `/jobs/${job.id}` : endpoint, { method: job ? 'PATCH' : 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
       setBusy(false);
       if (!r.ok) return setErr(await errorText(r));
       const saved = await r.json();

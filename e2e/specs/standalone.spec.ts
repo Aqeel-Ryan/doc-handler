@@ -36,6 +36,16 @@ for (const m of MODULES) {
       if (other === m) expect(r.status, `${other} (own) ${PROBE[other]}`).toBe(200);
       else expect(r.status, `${other} ${PROBE[other]} must be refused`).toBe(403);
     }
+    if (m !== 'sales') {
+      // the module's own entry point is on its home, and a job started there opens in that module
+      await page.getByTestId('start-job').click();
+      await expect(page.getByTestId('new-job-title')).toBeVisible();
+      await page.fill('input[name=customer_name]', `Standalone ${m} ${l} ${Date.now()}`);
+      await page.fill('input[name=destination_country]', 'QA');
+      await page.locator('button[type=submit]').first().click();
+      await page.waitForURL(/\/jobs\/[0-9a-f-]{36}$/, { timeout: 30_000 });
+      await page.goto(`/modules/${m}`);
+    }
     if (m === 'customs') {
       await expect(page.getByTestId('customs-home')).toBeVisible();
       await expect(page.getByTestId('board')).toBeVisible();

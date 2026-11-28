@@ -142,18 +142,29 @@ export async function operationsEverywhere(deps: Deps, now = new Date()): Promis
 }
 
 /**
+ * Free-time clocks (port storage, demurrage, detention) and the empty container's return, for EVERY company: the job record is shared, so whoever works a job (Customs, Operations,
+ * Transport) is told when its free days run out. Core: it does not need any module.
+ */
+export async function jobClocksEverywhere(deps: Deps, now = new Date()): Promise<string[]> {
+  const out: string[] = [];
+  for (const t of await activeTenants(deps)) {
+    // on every open job that has a clock, wherever it has got to (cargo released, empty not yet back)
+    const clocked = await withTenant(deps.db, t, async (tx) => (await tx.query(`SELECT DISTINCT f.job_id AS id, j.reference FROM job_free_time f JOIN job j ON j.id = f.job_id WHERE j.status = 'open'`)).rows as Array<{ id: string; reference: string }>);
+    for (const c of clocked) {
+      try { const did = await withTenant(deps.db, t, (tx) => freeTimeTick(tx, c.id, now)); if (did.length) out.push(`${c.reference}: ${did.join(', ')}`); } catch (e) { console.error(`[customs] free time ${c.reference}: ${(e as Error).message}`); }
+    }
+  }
+  return out;
+}
+
+/**
  * Clearance watching for every company with Customs, wherever a job has got to (not only jobs in the Customs department, and not only in companies that also have Operations):
- * free-time clocks, the post-filing audit selection, and the manifest task before arrival. Drafts and tasks only.
+ * the post-filing audit selection, the manifest task before arrival, and the re-export deadline of goods admitted temporarily. Drafts and tasks only.
  */
 export async function customsClearanceEverywhere(deps: Deps, now = new Date()): Promise<string[]> {
   const tenants = await entitledTenants(deps, 'customs');
   const out: string[] = [];
   for (const t of tenants) {
-    // free-time clocks run on every open job that has one, wherever it has got to (cargo released, empty not yet back)
-    const clocked = await withTenant(deps.db, t, async (tx) => (await tx.query(`SELECT DISTINCT f.job_id AS id, j.reference FROM job_free_time f JOIN job j ON j.id = f.job_id WHERE j.status = 'open'`)).rows as Array<{ id: string; reference: string }>);
-    for (const c of clocked) {
-      try { const did = await withTenant(deps.db, t, (tx) => freeTimeTick(tx, c.id, now)); if (did.length) out.push(`${c.reference}: ${did.join(', ')}`); } catch (e) { console.error(`[customs] free time ${c.reference}: ${(e as Error).message}`); }
-    }
     // filed declarations nobody has looked at yet: chosen for audit or not, once
     const toAudit = await withTenant(deps.db, t, async (tx) => (await tx.query(`SELECT d.job_id AS id, j.reference FROM customs_declaration d JOIN job j ON j.id = d.job_id LEFT JOIN declaration_audit a ON a.job_id = d.job_id WHERE d.status NOT IN ('draft', 'ready') AND a.id IS NULL LIMIT 50`)).rows as Array<{ id: string; reference: string }>);
     for (const a of toAudit) {
@@ -169,16 +180,19 @@ export async function customsClearanceEverywhere(deps: Deps, now = new Date()): 
   return out;
 }
 
+const NO_FILE_SIGNALS = { requiredKnown: false, received: 0, total: 0, missing: [], toReview: 0, problems: [], blocking: 0, etd: null, eta: null, documents: [], facts: {}, containers: [] } as never;
+
 /** The same for Customs jobs: the declaration worksheet is refreshed and checked, and the last free day watched. Prepares and warns; never files. */
 export async function customsEverywhere(deps: Deps, now = new Date()): Promise<string[]> {
   const tenants = await entitledTenants(deps, 'customs');
   const out: string[] = [];
   for (const t of tenants) {
     const jobs = await withTenant(deps.db, t, async (tx) => (await tx.query(
-      `SELECT id, reference, shipment_id, hs_code FROM job WHERE status = 'open' AND current_department = 'customs' AND shipment_id IS NOT NULL AND NOT (details ? 'paused')`)).rows as Array<{ id: string; reference: string; shipment_id: string; hs_code: string | null }>);
+      `SELECT id, reference, shipment_id, hs_code FROM job WHERE status = 'open' AND current_department = 'customs' AND NOT (details ? 'paused')`)).rows as Array<{ id: string; reference: string; shipment_id: string | null; hs_code: string | null }>);
     for (const j of jobs) {
       try {
-        const signals = await queries.fileSignals(deps.db, t, j.shipment_id, deps.rules);
+        // A customs request that came by email or from a TMS has no shipment file yet: it is still worked (the deadline task, the worksheet), from what the job itself holds.
+        const signals = j.shipment_id ? await queries.fileSignals(deps.db, t, j.shipment_id, deps.rules) : NO_FILE_SIGNALS;
         if (!signals) continue;
         const did = await withTenant(deps.db, t, async (tx) => {
           // the tariff edition of the job's country (its UN/LOCODE prefix), else the bundled one of unknown source

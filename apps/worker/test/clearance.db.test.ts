@@ -6,7 +6,7 @@ import type { Deps } from '@marsa/module-consistency';
 import { createUser } from '@marsa/access';
 import { migrate } from '../../../packages/db/src/migrate.ts';
 import { seedReferenceTables, seedTenant } from '../../../tools/scripts/seed.ts';
-import { customsClearanceEverywhere } from '../src/sales.ts';
+import { customsClearanceEverywhere, customsEverywhere, jobClocksEverywhere } from '../src/sales.ts';
 
 /**
  * The clearance pass is Customs' own: a company with ONLY Customs (no Operations and Documentation) still gets the free-time alert, the manifest task, the audit selection and the re-export
@@ -40,16 +40,25 @@ beforeAll(async () => {
 afterAll(async () => db.end());
 
 describe('the clearance pass', () => {
-  it('a Customs-only company gets the free-time alert and the manifest task from it', async () => {
-    const out = (await customsClearanceEverywhere(deps, NOW)).filter((l) => l.startsWith(`CLR-${only.slice(0, 6)}`)).join(' | ');
+  it('a Customs-only company gets the free-time alert and the manifest task from the passes', async () => {
+    const out = [...(await customsClearanceEverywhere(deps, NOW)), ...(await jobClocksEverywhere(deps, NOW))].filter((l) => l.startsWith(`CLR-${only.slice(0, 6)}`)).join(' | ');
     expect(out).toMatch(/free time|alerted/i);
     expect(out).toMatch(/manifest/);
     const titles = (await rows<{ title: string }>(only, `SELECT title FROM user_task`)).map((r) => r.title).join(' | ');
     expect(titles).toMatch(/free time left/);
     expect(titles).toMatch(/find the manifest number/);
   });
-  it('a company without Customs gets nothing from it', async () => {
+  it('a company without Customs gets no Customs work from the clearance pass (free time is Core and is for everyone)', async () => {
     await customsClearanceEverywhere(deps, NOW);
-    expect(await rows(none, `SELECT 1 FROM user_task`)).toHaveLength(0);
+    await jobClocksEverywhere(deps, NOW);
+    const titles = (await rows<{ title: string }>(none, `SELECT title FROM user_task`)).map((r) => r.title);
+    expect(titles.some((x) => /free time left/.test(x))).toBe(true);          // the clocks are for everyone
+    expect(titles.filter((x) => !/free time left/.test(x))).toEqual([]);      // and nothing else: no manifest task, no audit, no re-export alert
+  });
+  it('a customs job that came by email or from a TMS has no shipment file and is still worked: its worksheet is started', async () => {
+    const j = await withTenant(db, only, async (x) => (await x.query(`INSERT INTO job (tenant_id, reference, current_department, stage, status, source, created_by, direction, destination_country, destination_port) VALUES (app_current_tenant(), $1, 'customs', 'declaration_prep', 'open', 'email', 'test', 'import', 'SA', 'SADMM') RETURNING id`, [`NS-${only.slice(0, 6)}`])).rows[0].id as string);
+    expect(await rows(only, `SELECT 1 FROM customs_declaration WHERE job_id = $1`, [j])).toHaveLength(0);
+    await customsEverywhere(deps, NOW);
+    expect(await rows(only, `SELECT 1 FROM customs_declaration WHERE job_id = $1`, [j])).toHaveLength(1);
   });
 });

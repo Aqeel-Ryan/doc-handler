@@ -159,6 +159,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
             {declaration && resultInfo && declaration.declaration && !['draft', 'ready'].includes(declaration.declaration.status) && <ResultRecord jobId={job.id} data={resultInfo} canRecord={!!me?.permissions.includes('declaration.file') && declaration.can_work} />}
             {declaration && paymentsInfo && <PaymentsPanel jobId={job.id} data={paymentsInfo} canWork={!!me?.permissions.includes('job.work')} />}
             {declaration && freeInfo && <FreeTimePanel jobId={job.id} data={freeInfo} canWork={!!me?.permissions.includes('job.work')} />}
+            {me && !me.modules.includes('accounts') && <p className="small"><a href={`/api/proxy/jobs/${job.id}/charges.csv`} data-testid="charges-csv"><T>Download the charges summary (CSV)</T></a> <span className="muted"><T>Your invoicing is outside MARSA: this lists what was paid and what is owed on this job.</T></span></p>}
             {declaration && regimeInfo && <RegimePanel jobId={job.id} data={regimeInfo} canDeclare={!!me?.permissions.includes('declaration.file')} />}
             {declaration && timelineInfo && <TimelinePanel jobId={job.id} data={timelineInfo} canWork={!!me?.permissions.includes('job.work')} />}
             {declaration && <FilingPackView jobId={job.id} />}

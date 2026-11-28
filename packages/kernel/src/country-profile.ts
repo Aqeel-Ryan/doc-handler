@@ -78,8 +78,8 @@ export interface ProfileFieldDef { key: string; label: string; kind: 'text' | 'n
 /** Every field a profile can hold, so the Owner can enter one that is not there yet. A field that is empty is "not configured": nothing is assumed for it. */
 export const PROFILE_CATALOGUE: ProfileFieldDef[] = [
   { key: 'system_name', label: 'National customs system', kind: 'text', hint: 'For example Al Nadeeb, FASAH, Dubai Customs / Abu Dhabi ATLP (the UAE differs by emirate).' },
-  { key: 'tariff_code_length', label: 'Tariff code length', kind: 'number', hint: 'Digits of a national tariff code.' },
-  { key: 'duty_base', label: 'Duty base', kind: 'text', hint: 'What duty is worked on, for example CIF.' },
+  { key: 'tariff_code_length', label: 'Tariff code length', kind: 'number', hint: 'Digits of a national tariff code. Reference only: MARSA checks codes at 12 digits whatever is entered here.' },
+  { key: 'duty_base', label: 'Duty base', kind: 'text', hint: 'What duty is worked on, for example CIF. Reference only: MARSA estimates duty on the CIF value whatever is entered here.' },
   { key: 'customs_currency', label: 'Customs currency', kind: 'text', hint: 'Three letters; values are declared in it.' },
   { key: 'import_vat_percent', label: 'Import VAT rate (%)', kind: 'number', hint: 'Entered by the Owner. No default: without it VAT is not estimated.' },
   { key: 'deemed_insurance_when_not_insured', label: 'Deemed insurance when not insured', kind: 'text', hint: 'A percentage of the goods value (a number, e.g. 1) or the rule in words. Empty: insurance must be entered.' },
@@ -101,7 +101,7 @@ export const PROFILE_CATALOGUE: ProfileFieldDef[] = [
   { key: 'guarantee_regimes', label: 'Regimes that need a guarantee', kind: 'text_list', hint: 'For example temporary_admission, bonded_entry, transit. Empty: MARSA asks for one for those three until you set it.' },
   { key: 'reexport_alert_days', label: 'Re-export reminders (days before the date)', kind: 'text_list', hint: 'For example 30, 7, 1. Empty: 30, 7 and 1.' },
   { key: 'near_origin_countries', label: 'Nearby origin countries', kind: 'text_list', hint: 'Two-letter codes, separated by commas. Empty by default.' },
-  { key: 'permit_authorities', label: 'Permit authorities', kind: 'text_list', hint: 'The authorities whose permits goods may need, separated by commas.' },
+  { key: 'permit_authorities', label: 'Permit authorities', kind: 'text_list', hint: 'The authorities whose permits goods may need, separated by commas. Reference only: for the declarant; no check reads this list.' },
   { key: 'inspection_lanes', label: 'Inspection lanes', kind: 'text_list', hint: 'Where the system uses lanes, for example green, yellow, red.' },
   { key: 'weekend_days', label: 'Working week: weekend days', kind: 'text_list', hint: 'For example Fri, Sat.' },
 ];

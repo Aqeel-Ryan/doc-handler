@@ -6,6 +6,7 @@ import type { Tx } from '@marsa/db';
  */
 const pct = (a: number, b: number) => (b ? Math.round((a / b) * 1000) / 10 : null);
 const avg = (xs: number[]) => (xs.length ? Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 10) / 10 : null);
+const DAY_NO: Record<string, number> = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 };
 function workingDays(a: Date, b: Date, weekend: number[] = [5, 6]): number {
   let n = 0; const d = new Date(Date.UTC(a.getUTCFullYear(), a.getUTCMonth(), a.getUTCDate()));
   const end = Date.UTC(b.getUTCFullYear(), b.getUTCMonth(), b.getUTCDate());
@@ -15,19 +16,28 @@ function workingDays(a: Date, b: Date, weekend: number[] = [5, 6]): number {
 
 export async function customsMeasures(tx: Tx): Promise<Record<string, unknown>> {
   const rows = (await tx.query(
-    `SELECT d.job_id, d.status, d.submitted_at, d.released_at, d.inspection_at, d.vat_amount, d.duty_amount,
+    `SELECT d.job_id, d.country, d.status, d.submitted_at, d.released_at, d.inspection_at, d.vat_amount, d.duty_amount,
             (SELECT min(dl.due_at) FROM deadline dl WHERE dl.shipment_id = j.shipment_id AND dl.kind IN ('eta_final', 'eta_pod')) AS eta,
             (SELECT arrival_date FROM declaration_header h WHERE h.job_id = d.job_id) AS arrival_header,
             (SELECT gate_out_at FROM release_chain r WHERE r.job_id = d.job_id) AS gate_out,
             (SELECT count(*) FROM declaration_reassessment x WHERE x.job_id = d.job_id) AS reassessments,
             (SELECT min(i.issued_at) FROM customer_invoice i WHERE i.job_id = d.job_id AND i.status IN ('issued', 'paid')) AS invoiced
        FROM customs_declaration d JOIN job j ON j.id = d.job_id WHERE d.status NOT IN ('draft', 'ready')`)).rows as Array<Record<string, unknown>>;
+  // the working week is the country's own (its profile's weekend days); Friday and Saturday only where the profile says nothing
+  const weekends = new Map<string, number[]>();
+  for (const c of new Set(rows.map((r) => (r.country ? String(r.country).trim() : '')).filter(Boolean))) {
+    const f = (await tx.query(`SELECT fields FROM country_profile_version WHERE country = $1 AND region = '' ORDER BY version DESC LIMIT 1`, [c])).rows[0]?.fields as Record<string, { value?: unknown }> | undefined;
+    const v = f?.weekend_days?.value;
+    const days = Array.isArray(v) ? v.map((x) => DAY_NO[String(x).trim().slice(0, 3).toLowerCase()]).filter((n): n is number => n !== undefined) : [];
+    if (days.length) weekends.set(c, days);
+  }
+  const weekendOf = (r: Record<string, unknown>) => weekends.get(r.country ? String(r.country).trim() : '') ?? [5, 6];
   const eta = (r: Record<string, unknown>) => (r.arrival_header ? new Date(r.arrival_header as string) : r.eta ? new Date(r.eta as string) : null);
   const withEta = rows.filter((r) => eta(r) && r.submitted_at);
   const before = withEta.filter((r) => new Date(r.submitted_at as string) < eta(r)!);
   const rel = rows.filter((r) => eta(r) && r.released_at && !r.inspection_at).map((r) => (new Date(r.released_at as string).getTime() - eta(r)!.getTime()) / 3_600_000).filter((h) => h >= 0);
-  const gate = rows.filter((r) => eta(r) && r.gate_out).map((r) => workingDays(eta(r)!, new Date(r.gate_out as string)));
-  const toInvoice = rows.filter((r) => r.gate_out && r.invoiced).map((r) => workingDays(new Date(r.gate_out as string), new Date(r.invoiced as string)));
+  const gate = rows.filter((r) => eta(r) && r.gate_out).map((r) => workingDays(eta(r)!, new Date(r.gate_out as string), weekendOf(r)));
+  const toInvoice = rows.filter((r) => r.gate_out && r.invoiced).map((r) => workingDays(new Date(r.gate_out as string), new Date(r.invoiced as string), weekendOf(r)));
   const pay = (await tx.query(`SELECT count(*) FILTER (WHERE posted_at IS NOT NULL AND posted_at - paid_at <= interval '24 hours')::int AS ok, count(*)::int AS n FROM payment_request WHERE status = 'paid'`)).rows[0] as { ok: number; n: number };
   const packs = (await tx.query(
     `SELECT count(*)::int AS n, count(*) FILTER (WHERE ok)::int AS ok FROM (
@@ -53,7 +63,7 @@ export async function customsMeasures(tx: Tx): Promise<Record<string, unknown>> 
       documentPackBeforeArrivalMinus3: 'invoice and packing list on the file three days before the arrival, of the files whose arrival is known',
       firstTimeRightDeclarations: 'released or paid declarations that customs did not change (no reassessment recorded)',
       hoursFromArrivalToRelease: 'arrival to release, declarations with no inspection',
-      workingDaysFromArrivalToGateOut: 'working days, weekend days skipped (Friday and Saturday)',
+      workingDaysFromArrivalToGateOut: 'working days, the weekend days of the declaration\'s country skipped (Friday and Saturday where its profile says nothing)',
       costPostingWithin24Hours: 'payments posted to their job within 24 hours of being paid',
       workingDaysFromGateOutToInvoice: 'working days from the recorded gate-out to the first issued invoice',
       emptiesReturnedWithinFreeDays: 'returned on or before the last detention free day',

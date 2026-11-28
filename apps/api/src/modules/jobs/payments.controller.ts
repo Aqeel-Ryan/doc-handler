@@ -4,7 +4,7 @@ import { withoutViewer, withTenant } from '@marsa/db';
 import type { Deps } from '@marsa/module-consistency';
 import { chainOf, clearanceTimeline, recordChainStep, clearClock, clocksOf, recordDepositRefund, recordReturn, returnsOf, setClock, approvePayment, cancelPayment, expectedDisbursements, listPayments, markPaid, missingDisbursements, paymentSettings, recordAdvance, requestPayment, saveExpectedDisbursements, savePaymentSettings, unpostedPayments } from '@marsa/module-workflow';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
-import { InModule } from '../../common/module.guard.ts';
+import { Core, InModule } from '../../common/module.guard.ts';
 import { messagesOnly, parse, workflowHttpError } from '../../common/http.ts';
 import { Need } from '../../common/permission.guard.ts';
 import { workflowActor } from '../../common/workflow-actor.ts';
@@ -105,6 +105,7 @@ export class PaymentsController {
   async unposted(@Req() req: AuthedRequest) { this.admin(req); return this.tx(req, (tx) => unpostedPayments(tx)); }
 
   // ── free time: port storage, demurrage and detention, and the empty's return ──
+  @Core() // the job record is shared: free time, the container's return and the release chain belong to whoever works the job, not to Customs alone
   @Need('job.view')
   @Get('jobs/:id/free-time')
   async freeTime(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
@@ -114,6 +115,7 @@ export class PaymentsController {
     });
   }
 
+  @Core() // the job record is shared: free time, the container's return and the release chain belong to whoever works the job, not to Customs alone
   @Need('job.work')
   @Put('jobs/:id/free-time')
   async setFree(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
@@ -122,6 +124,7 @@ export class PaymentsController {
     try { await this.tx(req, (tx) => setClock(tx, actor, id, { kind: b.kind, startEvent: b.start_event, startDate: b.start_date, freeDays: b.free_days, source: b.source, sourceRef: b.source_ref })); return { ok: true }; } catch (e) { return workflowHttpError(e); }
   }
 
+  @Core() // the job record is shared: free time, the container's return and the release chain belong to whoever works the job, not to Customs alone
   @Need('job.work')
   @Post('jobs/:id/free-time/:kind/clear')
   @HttpCode(200)
@@ -130,6 +133,7 @@ export class PaymentsController {
     try { await this.tx(req, (tx) => clearClock(tx, actor, id, kind)); return { ok: true }; } catch (e) { return workflowHttpError(e); }
   }
 
+  @Core() // the job record is shared: free time, the container's return and the release chain belong to whoever works the job, not to Customs alone
   @Need('job.work')
   @Post('jobs/:id/container-return')
   @HttpCode(200)
@@ -139,6 +143,7 @@ export class PaymentsController {
     try { await this.tx(req, (tx) => recordReturn(tx, actor, id, { containerNo: b.container_no, returnedOn: b.returned_on, interchangeRef: b.interchange_ref, depositAmount: b.deposit_amount, depositCurrency: b.deposit_currency })); return { ok: true }; } catch (e) { return workflowHttpError(e); }
   }
 
+  @Core() // the job record is shared: free time, the container's return and the release chain belong to whoever works the job, not to Customs alone
   @Need('job.work')
   @Post('jobs/:id/container-return/:rid/deposit-refunded')
   @HttpCode(200)
@@ -149,6 +154,7 @@ export class PaymentsController {
   }
 
   // ── the clearance timeline and the release chain ──
+  @Core() // the job record is shared: free time, the container's return and the release chain belong to whoever works the job, not to Customs alone
   @Need('job.view')
   @Get('jobs/:id/timeline')
   async timeline(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
@@ -158,6 +164,7 @@ export class PaymentsController {
     });
   }
 
+  @Core() // the job record is shared: free time, the container's return and the release chain belong to whoever works the job, not to Customs alone
   @Need('job.work')
   @Post('jobs/:id/chain/:step')
   @HttpCode(200)

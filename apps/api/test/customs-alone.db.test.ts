@@ -34,8 +34,8 @@ beforeAll(async () => {
   D1 = await new Client(api.base).signIn((await newUser(db, T, 'customs_declarant', { department: 'customs', email: `d1.${run}@alone.example` })).email);
   D2 = await new Client(api.base).signIn((await newUser(db, T, 'customs_declarant', { department: 'customs', email: `d2.${run}@alone.example` })).email);
   await sql(async (t) => {
-    await enableCountry(t, 'user:test', 'AE');
-    await importTariff(t, 'test', { country: 'AE', name: `AE ${run}`, source: 'test', effectiveFrom: '2026-01-01', audit: false, text: 'code,description_en,description_ar,duty_percent\n690721000001,Ceramic floor tiles,أخرى,5\n' });
+    await enableCountry(t, 'user:test', 'QA');
+    await importTariff(t, 'test', { country: 'QA', name: `QA ${run}`, source: 'test', effectiveFrom: '2026-01-01', audit: false, text: `code,description_en,description_ar,duty_percent\n690721000001,Ceramic floor tiles ${run},أخرى,5\n` });
   });
 }, 120_000);
 afterAll(async () => { await closePdfEngine(); await api.close(); await db.end(); });
@@ -49,12 +49,12 @@ describe('scenario 16: Customs alone, end to end', () => {
   });
 
   it('1. a customs request by email opens a job in Customs and lands with each declarant under Needs review, with its deadline', async () => {
-    const out = await handleInboundMail(db, T, mail({ subject: 'Please clear our tiles at Jebel Ali', body: 'We need customs clearance for 1x40HC of ceramic floor tiles from Shanghai, arriving next week.' }), { reader: null, now: NOW, mailbox: { address: 'customs@gulf.test', userId: null } } as never);
+    const out = await handleInboundMail(db, T, mail({ subject: 'Please clear our tiles at Hamad Port', body: 'We need customs clearance for 1x40HC of ceramic floor tiles from Shanghai, arriving next week.' }), { reader: null, now: NOW, mailbox: { address: 'customs@gulf.test', userId: null } } as never);
     expect(out).toMatchObject({ kind: 'enquiry', note: 'customs request' });
     jobId = (out as { jobId: string }).jobId;
     const shipment = await sql(async (t) => (await t.query(`INSERT INTO shipment (tenant_id, reference, direction, mode) VALUES (app_current_tenant(), $1, 'import', 'FCL') RETURNING id`, [`ALONE-${run}`])).rows[0].id as string);
     // what the sender's text and attachments would have given the job once read: where it goes
-    await sql((t) => t.query(`UPDATE job SET shipment_id = $2, destination_port = 'AEJEA', destination_country = 'AE', origin_country = 'CN', direction = 'import', mode = 'FCL' WHERE id = $1`, [jobId, shipment]));
+    await sql((t) => t.query(`UPDATE job SET shipment_id = $2, destination_port = 'QAHMD', destination_country = 'QA', origin_country = 'CN', direction = 'import', mode = 'FCL' WHERE id = $1`, [jobId, shipment]));
     for (const d of [D1, D2]) {
       const mine = ((await d.get('/tasks')).body.tasks ?? (await d.get('/tasks')).body.items ?? []) as Array<{ title: string; module: string; segment?: string; deadline: string | null }>;
       const t = mine.find((x) => x.title.startsWith('New customs request'));
@@ -66,7 +66,7 @@ describe('scenario 16: Customs alone, end to end', () => {
   });
 
   it('2. the declarant prepares the draft; the checks run and say what they found, with the estimate from the loaded tariff', async () => {
-    const val = await D1.req('PUT', `/jobs/${jobId}/declaration/valuation`, { incoterm: 'CIF', currency: 'AED', freight: null, insurance: null, other_costs: null, other_note: null, exchange_rate: null, rate_source: null, rate_date: null, origin_charges: null, inland_place: false, place_beyond_port: false, post_arrival_transport: null, included_duty_vat: null, shown_separately: false, separately_evidence: null }); expect(val.status, JSON.stringify(val.body)).toBe(200);
+    const val = await D1.req('PUT', `/jobs/${jobId}/declaration/valuation`, { incoterm: 'CIF', currency: 'QAR', freight: null, insurance: null, other_costs: null, other_note: null, exchange_rate: null, rate_source: null, rate_date: null, origin_charges: null, inland_place: false, place_beyond_port: false, post_arrival_transport: null, included_duty_vat: null, shown_separately: false, separately_evidence: null }); expect(val.status, JSON.stringify(val.body)).toBe(200);
     expect((await D1.req('PUT', `/jobs/${jobId}/declaration/lines`, { lines: [line] })).status).toBe(200);
     const v = (await D1.get(`/jobs/${jobId}/declaration/lines`)).body;
     expect(v.checks.length).toBeGreaterThan(3);
@@ -97,11 +97,11 @@ describe('scenario 16: Customs alone, end to end', () => {
   });
 
   it('5. the approver files it by hand in the national system and records the number; the result is recorded: duty and VAT paid, the lane, release', async () => {
-    expect((await D2.post(`/jobs/${jobId}/declaration/filed`, { declaration_no: 'AE-2026-0001' })).status).toBe(200);
-    expect((await D2.post(`/jobs/${jobId}/declaration/duty-paid`, { amount: 50, currency: 'AED', vat_amount: 2.5, receipt_ref: 'RCPT-1' })).status).toBe(200);
+    expect((await D2.post(`/jobs/${jobId}/declaration/filed`, { declaration_no: 'QA-2026-0001' })).status).toBe(200);
+    expect((await D2.post(`/jobs/${jobId}/declaration/duty-paid`, { amount: 50, currency: 'QAR', vat_amount: 2.5, receipt_ref: 'RCPT-1' })).status).toBe(200);
     expect((await D2.post(`/jobs/${jobId}/declaration/released`, {})).status).toBe(200);
     const d = (await sql((t) => t.query(`SELECT status, declaration_no, duty_amount FROM customs_declaration WHERE job_id = $1`, [jobId]))).rows[0];
-    expect(d).toMatchObject({ status: 'released', declaration_no: 'AE-2026-0001' });
+    expect(d).toMatchObject({ status: 'released', declaration_no: 'QA-2026-0001' });
     expect(Number(d.duty_amount)).toBe(50);
   });
 
