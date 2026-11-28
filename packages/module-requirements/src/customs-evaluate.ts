@@ -217,6 +217,15 @@ export async function runCustomsChecks(tx: Tx, jobId: string, ctx: EvalContext, 
     results.push({ ruleId: 'CUSTOMS.broker.authorisation', severity: 'critical', status: live ? 'pass' : 'fail', title: `We are authorised to clear for ${job.customer_name ?? 'this customer'} on the declaration date`, detail: live ? '' : all.length ? `The authorisation (${all[0]!.reference}) ended on ${ymd(all[0]!.expires_on)}; the declaration is expected on ${on}.` : `No authorisation to clear for this customer in ${ctx.country} is recorded.`, seen: { expected_on: on, authorisation: live?.reference ?? null, expires_on: live ? ymd(live.expires_on) : all[0] ? ymd(all[0].expires_on) : null } });
   }
 
+  // the Arabic description of every line, where the country needs one: confirmed by a declarant
+  if (f.arabic_description_required?.value === true || f.arabic_description_required?.value === 'true') {
+    const ar = (await tx.query(`SELECT line_no, description_ar, arabic_status FROM declaration_line WHERE job_id = $1 ORDER BY line_no`, [jobId])).rows as Array<{ line_no: number; description_ar: string | null; arabic_status: string | null }>;
+    for (const l of ar) {
+      const ok = !!l.description_ar && l.arabic_status === 'confirmed';
+      results.push({ ruleId: 'CUSTOMS.arabic.description', subject: `line:${l.line_no}`, severity: 'high', status: ok ? 'pass' : 'fail', title: `Line ${l.line_no}: the Arabic description is confirmed by the declarant`, detail: ok ? '' : !l.description_ar ? 'The line has no Arabic description.' : 'The Arabic description is still a draft.', seen: { status: l.arabic_status } });
+    }
+  }
+
   // the status the national system shows: a draft left too close to the arrival
   const statuses = Array.isArray(f.declaration_statuses?.value) ? (f.declaration_statuses!.value as string[]) : [];
   const draftHours = typeof f.draft_escalation_hours_before_arrival?.value === 'number' ? (f.draft_escalation_hours_before_arrival!.value as number) : null;

@@ -56,6 +56,7 @@ export const PROFILE_TEMPLATES: Record<string, ProfileFields> = {
     ], source: SOP, as_of: '2026-11-27' },
     draft_escalation_hours_before_arrival: { value: 48, source: SOP, as_of: '2026-11-27' },
     broker_authorisation_required: { value: true, source: SOP, as_of: '2026-11-27' },
+    arabic_description_required: { value: true, source: SOP, as_of: '2026-11-27' },
   },
 };
 
@@ -88,6 +89,7 @@ export const PROFILE_CATALOGUE: ProfileFieldDef[] = [
   { key: 'required_documents_transit', label: 'Required documents: transit', kind: 'text_list', hint: 'Your company template, separated by commas. Empty by default.' },
   { key: 'controlled_code_prefixes', label: 'Dual-use and controlled goods: code prefixes', kind: 'text_list', hint: 'Tariff code prefixes (4 to 12 digits) of dual-use or controlled goods, separated by commas. Empty by default: nothing is flagged.' },
   { key: 'broker_authorisation_required', label: 'A broker authorisation is required to clear for a customer', kind: 'text', hint: 'Enter true where a power of attorney or licence per customer is needed.' },
+  { key: 'arabic_description_required', label: 'Every goods line needs an Arabic description', kind: 'text', hint: 'Enter true where the national system needs an Arabic description per line.' },
   { key: 'permit_authorities', label: 'Permit authorities', kind: 'text_list', hint: 'The authorities whose permits goods may need, separated by commas.' },
   { key: 'inspection_lanes', label: 'Inspection lanes', kind: 'text_list', hint: 'Where the system uses lanes, for example green, yellow, red.' },
   { key: 'weekend_days', label: 'Working week: weekend days', kind: 'text_list', hint: 'For example Fri, Sat.' },

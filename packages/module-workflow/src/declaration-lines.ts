@@ -1,5 +1,5 @@
 import type { Tx } from '@marsa/db';
-import { audit } from '@marsa/kernel';
+import { audit, customerKey, productKey } from '@marsa/kernel';
 import { addEvent, jobRow, lockJob, WorkflowError, type Actor } from './jobs.ts';
 import { parseAmount } from './sales/text.ts';
 import { notePreparer } from './declaration-controls.ts';
@@ -13,7 +13,7 @@ export interface LineIn {
   quantity: number | null; unit: string | null; value: number | null; net_weight_kg: number | null;
   /** permits recorded for the line: the authority and the permit's reference */ permits: Array<{ authority: string; reference: string }>;
 }
-export interface LineRow extends LineIn { id: string; line_no: number; source: 'person' | 'invoice'; code_confirmed_by: string | null; code_confirmed_at: string | null; code_override_reason: string | null }
+export interface LineRow extends LineIn { id: string; line_no: number; source: 'person' | 'invoice'; code_confirmed_by: string | null; code_confirmed_at: string | null; code_override_reason: string | null; arabic_status: 'draft' | 'confirmed' | null; arabic_source: 'person' | 'library' | 'model' | null }
 export interface ValuationRow { incoterm: string | null; currency: string | null; freight: number | null; insurance: number | null; other_costs: number | null; other_note: string | null; exchange_rate: number | null; rate_source: string | null; rate_date: string | null;
   origin_charges: number | null; inland_place: boolean; place_beyond_port: boolean; post_arrival_transport: number | null; included_duty_vat: number | null; shown_separately: boolean; separately_evidence: string | null }
 
@@ -22,7 +22,7 @@ const num = (v: unknown) => (v == null || v === '' ? null : Number(v));
 const day = (d: unknown) => { if (!d) return null; const x = d as Date; return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
 
 export async function getLines(tx: Tx, jobId: string): Promise<LineRow[]> {
-  return (await tx.query(`SELECT id, line_no, description_en, description_ar, hs_code, origin_country, quantity, unit, value, net_weight_kg, permits, source, code_confirmed_by, code_confirmed_at, code_override_reason FROM declaration_line WHERE job_id = $1 ORDER BY line_no`, [jobId])).rows
+  return (await tx.query(`SELECT id, line_no, description_en, description_ar, hs_code, origin_country, quantity, unit, value, net_weight_kg, permits, source, code_confirmed_by, code_confirmed_at, code_override_reason, arabic_status, arabic_source FROM declaration_line WHERE job_id = $1 ORDER BY line_no`, [jobId])).rows
     .map((r) => ({ ...r, code_confirmed_at: r.code_confirmed_at ? new Date(r.code_confirmed_at).toISOString() : null, origin_country: r.origin_country?.trim() ?? null, quantity: num(r.quantity), value: num(r.value), net_weight_kg: num(r.net_weight_kg) }));
 }
 
@@ -61,9 +61,13 @@ export async function replaceLines(tx: Tx, actor: Actor, jobId: string, lines: L
   for (const [i, l] of rows.entries()) {
     const old = before.get(i + 1);
     const keep = old && old.hs_code && old.hs_code === l.hs_code && old.code_confirmed_by ? old : null;
+    // The Arabic description stays as confirmed only while its text is unchanged; typing or editing it makes it a draft a declarant confirms.
+    const sameAr = !!old && (old.description_ar ?? '') === (l.description_ar ?? '');
+    const arStatus = !l.description_ar ? null : sameAr ? old!.arabic_status : 'draft';
+    const arSource = !l.description_ar ? null : sameAr ? old!.arabic_source : 'person';
     await tx.query(
-      `INSERT INTO declaration_line (tenant_id, job_id, line_no, description_en, description_ar, hs_code, origin_country, quantity, unit, value, net_weight_kg, source, updated_by, code_confirmed_by, code_confirmed_at, code_override_reason, permits) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
-      [jobId, i + 1, l.description_en, l.description_ar, l.hs_code, l.origin_country, l.quantity, l.unit, l.value, l.net_weight_kg, source, actor.label, keep?.code_confirmed_by ?? null, keep?.code_confirmed_at ?? null, keep?.code_override_reason ?? null, JSON.stringify(l.permits)]);
+      `INSERT INTO declaration_line (tenant_id, job_id, line_no, description_en, description_ar, hs_code, origin_country, quantity, unit, value, net_weight_kg, source, updated_by, code_confirmed_by, code_confirmed_at, code_override_reason, permits, arabic_status, arabic_source) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)`,
+      [jobId, i + 1, l.description_en, l.description_ar, l.hs_code, l.origin_country, l.quantity, l.unit, l.value, l.net_weight_kg, source, actor.label, keep?.code_confirmed_by ?? null, keep?.code_confirmed_at ?? null, keep?.code_override_reason ?? null, JSON.stringify(l.permits), arStatus, arSource]);
   }
   await notePreparer(tx, actor, jobId);
   await audit(tx, { actor: actor.label, action: 'customs.lines_saved', entity: 'job', entityId: jobId, data: { lines: rows.length, source } });
@@ -126,4 +130,25 @@ export async function setHeader(tx: Tx, actor: Actor, jobId: string, h: Header):
   await notePreparer(tx, actor, jobId);
   await audit(tx, { actor: actor.label, action: 'customs.header_saved', entity: 'job', entityId: jobId, data: {} });
   return getHeader(tx, jobId);
+}
+
+/** The drafted Arabic description of a line (from the customer's library, which a declarant confirmed before, or a model's translation of the invoice line). A library text counts as confirmed; a model's stays a draft. */
+export async function setArabicDraft(tx: Tx, actor: Actor, jobId: string, lineNo: number, text: string, source: 'library' | 'model'): Promise<void> {
+  await working(tx, actor, jobId);
+  const r = await tx.query(`UPDATE declaration_line SET description_ar = $3, arabic_status = $4, arabic_source = $5, updated_by = $6, updated_at = now() WHERE job_id = $1 AND line_no = $2`, [jobId, lineNo, text.slice(0, 500), source === 'library' ? 'confirmed' : 'draft', source, actor.label]);
+  if (!r.rowCount) throw new WorkflowError('not_found', `There is no line ${lineNo}.`);
+  await notePreparer(tx, actor, jobId);
+}
+
+/** A declarant confirms the Arabic description of a line, as it stands or with their own text. It goes to the customer's library with the code (once the code is confirmed too). The caller has checked that the person is a declarant. */
+export async function confirmArabic(tx: Tx, actor: Actor, jobId: string, lineNo: number, text: string | null): Promise<void> {
+  const job = await working(tx, actor, jobId);
+  const l = (await getLines(tx, jobId)).find((x) => x.line_no === lineNo);
+  if (!l) throw new WorkflowError('not_found', `There is no line ${lineNo}.`);
+  const final = (text ?? l.description_ar ?? '').trim();
+  if (!final) throw new WorkflowError('invalid', `Line ${lineNo} has no Arabic description to confirm.`);
+  if (!/[\u0600-\u06FF]/.test(final)) throw new WorkflowError('invalid', 'The Arabic description must be in Arabic.');
+  await tx.query(`UPDATE declaration_line SET description_ar = $3, arabic_status = 'confirmed', arabic_source = CASE WHEN $3 <> COALESCE(description_ar, '') THEN 'person' ELSE arabic_source END WHERE job_id = $1 AND line_no = $2`, [jobId, lineNo, final.slice(0, 500)]);
+  if (l.hs_code && l.code_confirmed_by) await tx.query(`UPDATE customer_product SET description_ar = $3 WHERE customer_key = $1 AND description_key = $2`, [customerKey(job.customer_name), productKey(l.description_en), final.slice(0, 500)]);
+  await audit(tx, { actor: actor.label, action: 'customs.arabic_confirmed', entity: 'job', entityId: jobId, data: { line: lineNo, edited: text != null } });
 }

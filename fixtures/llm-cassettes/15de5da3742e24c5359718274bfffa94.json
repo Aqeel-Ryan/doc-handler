@@ -1,0 +1,40 @@
+{
+  "label": "classify",
+  "recordedAt": "2026-11-28T08:12:09.165Z",
+  "latencyMs": 2119,
+  "response": {
+    "status": "ok",
+    "output": {
+      "docType": "saber_shipment_certificate",
+      "confidence": "certain",
+      "candidates": [
+        {
+          "docType": "saber_shipment_certificate",
+          "confidence": "certain"
+        },
+        {
+          "docType": "saber_product_certificate",
+          "confidence": "unsure"
+        },
+        {
+          "docType": "certificate_of_origin",
+          "confidence": "unsure"
+        }
+      ],
+      "cues": [
+        "CERTIFICATE OF CONFORMITY",
+        "Consignment certificate for goods exported to the Kingdom of Saudi Arabia",
+        "Valid for one shipment only",
+        "Issued under the Saudi technical regulations conformity assessment programme"
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "classify-2026-10-15.1",
+      "repairAttempted": false,
+      "inputTokens": 1747,
+      "outputTokens": 179
+    }
+  }
+}

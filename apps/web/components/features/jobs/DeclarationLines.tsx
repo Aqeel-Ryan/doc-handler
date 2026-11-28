@@ -8,7 +8,7 @@ import { apiFetch, errorText } from '@/lib/client';
 interface Line { permits?: Array<{ authority: string; reference: string }>; description_en: string | null; description_ar: string | null; hs_code: string | null; origin_country: string | null; quantity: number | null; unit: string | null; value: number | null; net_weight_kg: number | null }
 interface Valuation { incoterm: string | null; currency: string | null; freight: number | null; insurance: number | null; other_costs: number | null; other_note: string | null; exchange_rate: number | null; rate_source: string | null; rate_date: string | null;
   origin_charges: number | null; inland_place: boolean; place_beyond_port: boolean; post_arrival_transport: number | null; included_duty_vat: number | null; shown_separately: boolean; separately_evidence: string | null }
-interface Help { arabic_draft?: { text: string; from: 'library' | 'tariff' } | null; line_no: number; library: { code12: string; confirmed_by: string; confirmed_at: string } | null; instruction: { code12: string; version: number } | null;
+interface Help { arabic?: { status: 'draft' | 'confirmed' | null; source: string | null; library: string | null; tariff_reference: string | null }; line_no: number; library: { code12: string; confirmed_by: string; confirmed_at: string } | null; instruction: { code12: string; version: number } | null;
   suggestions: Array<{ code12: string; description: string; certainty: 'high' | 'medium' | 'low'; why: string; prohibited: boolean; restricted: boolean }>; needs_specialist: boolean; specialist_reason: string | null; suggestion_note: string | null;
   code_check: { status: string; message: string | null; candidates: Array<{ code12: string; description: string }> } | null }
 interface Check { rule_id: string; subject_key: string; status: 'pass' | 'fail' | 'na'; severity: 'critical' | 'high' | 'medium'; title: string; detail: string; seen: Record<string, unknown>; documents: Array<{ documentId: string; label: string }> }
@@ -49,6 +49,20 @@ export function DeclarationLines({ jobId, data, canEdit, canConfirm }: { jobId: 
     if (!found.length) return setMsg(tr('The invoice has no lines that could be read.'));
     setLines(found); setMsg(tr('{n} line(s) read from the invoice. Check them, then save.', { n: String(found.length) }));
   };
+  const draftArabic = async (lineNo: number) => {
+    setBusy(true); setErr(null);
+    const r = await apiFetch(`/jobs/${jobId}/declaration/lines/${lineNo}/arabic-draft`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+    setBusy(false);
+    if (!r.ok) return setErr(await errorText(r));
+    router.refresh();
+  };
+  const confirmAr = async (lineNo: number) => {
+    setBusy(true); setErr(null);
+    const r = await apiFetch(`/jobs/${jobId}/declaration/lines/${lineNo}/arabic-confirm`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+    setBusy(false);
+    if (!r.ok) return setErr(await errorText(r));
+    router.refresh();
+  };
   const confirm = async (lineNo: number) => {
     setBusy(true); setErr(null);
     const r = await apiFetch(`/jobs/${jobId}/declaration/lines/confirm`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ items: [{ line_no: lineNo, reason: why[lineNo]?.trim() || null }] }) });
@@ -85,7 +99,15 @@ export function DeclarationLines({ jobId, data, canEdit, canConfirm }: { jobId: 
         return (
           <div key={hp.line_no} className="small" style={{ marginBlockStart: 8, paddingBlockEnd: 6, borderBlockEnd: '1px solid var(--hairline)' }} data-testid="line-help" data-line={hp.line_no}>
             <b>{tr('Line {n}', { n: String(hp.line_no) })}</b>
-            {hp.arabic_draft && !l.description_ar && canEdit && <div data-testid="arabic-draft"><span dir="rtl" lang="ar">{hp.arabic_draft.text}</span> <span className="muted">({hp.arabic_draft.from === 'library' ? tr('from the customer’s library') : tr('from the tariff')})</span><button className="button" style={{ marginInlineStart: 8 }} onClick={() => set(hp.line_no - 1, { description_ar: hp.arabic_draft!.text })}><T>Use this Arabic description</T></button></div>}
+            <div data-testid="arabic" data-status={hp.arabic?.status ?? ''}>
+              <span className="muted"><T>Arabic description</T>: </span>
+              {l.description_ar ? <span dir="rtl" lang="ar">{l.description_ar}</span> : <span className="muted">—</span>}
+              {hp.arabic?.status === 'draft' && <b> · <T>draft – confirm</T></b>}
+              {hp.arabic?.status === 'confirmed' && <span> · <T>confirmed</T></span>}
+              {hp.arabic?.tariff_reference && <span className="muted"> · {tr('the tariff’s own text, for reference only')}: <span dir="rtl" lang="ar">{hp.arabic.tariff_reference}</span></span>}
+              {canEdit && !l.description_ar && <button className="button" style={{ marginInlineStart: 8 }} disabled={busy} onClick={() => draftArabic(hp.line_no)} data-testid={`arabic-draft-${hp.line_no}`}><T>Draft the Arabic description</T></button>}
+              {canConfirm && l.description_ar && hp.arabic?.status !== 'confirmed' && <button className="button" style={{ marginInlineStart: 8 }} disabled={busy} onClick={() => confirmAr(hp.line_no)} data-testid={`arabic-confirm-${hp.line_no}`}><T>Confirm the Arabic description</T></button>}
+            </div>
             {hp.library && <div data-testid="used-before">{tr('Used before: {code}, confirmed {date}', { code: hp.library.code12, date: new Date(hp.library.confirmed_at).toLocaleDateString() })}{canEdit && <button className="button" style={{ marginInlineStart: 8 }} onClick={() => set(hp.line_no - 1, { hs_code: hp.library!.code12 })}><T>Use it</T></button>}</div>}
             {hp.instruction && <div data-testid="from-instruction">{tr('The customer’s standing instructions (version {n}) say {code}', { n: String(hp.instruction.version), code: hp.instruction.code12 })}</div>}
             {hp.code_check && <div className="form-error" data-testid="code-check" dir="auto">{hp.code_check.message}{hp.code_check.candidates.length > 0 && <ul style={{ margin: '4px 0', paddingInlineStart: 20 }}>{hp.code_check.candidates.map((c) => <li key={c.code12}><span dir="ltr">{c.code12}</span> {c.description}{canEdit && <button className="button" style={{ marginInlineStart: 8 }} onClick={() => set(hp.line_no - 1, { hs_code: c.code12 })}><T>Use it</T></button>}</li>)}</ul>}</div>}

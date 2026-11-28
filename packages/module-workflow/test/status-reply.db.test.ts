@@ -43,14 +43,14 @@ const draftBody = (jobId: string) => tx(async (t) => (await t.query(`SELECT body
 
 describe('the status reply carries live data', () => {
   it('vessel, voyage, ports, the dates (and that one moved), when it was last updated and from where', async () => {
-    const job = await jobWith([{ vessel: 'MSC AURORA', voyage: 'FA441W', from: 'BUSAN', to: 'HAMAD PORT', sd: '2026-11-05T00:00:00Z', ld: '2026-11-06T00:00:00Z', sa: '2026-11-25T00:00:00Z', la: '2026-11-28T00:00:00Z', upd: '2026-11-11T09:00:00Z', src: 'aisstream' }]);
+    const job = await jobWith([{ vessel: 'MSC AURORA', voyage: 'FA441W', from: 'BUSAN', to: 'HAMAD PORT', sd: '2026-11-05T00:00:00Z', ld: '2026-11-06T00:00:00Z', sa: '2026-12-25T00:00:00Z', la: '2026-12-28T00:00:00Z', upd: '2026-11-11T09:00:00Z', src: 'aisstream' }]);
     expect(await tx((t) => draftStatusReply(t, job))).toBe(true);
     const [m] = await draftBody(job.id);
     expect(m).toMatchObject({ status: 'draft', kind: 'status_update', to_addrs: ['buyer@argus.example'] });
     expect(m.body).toContain('What we hold about the journey:');
     expect(m.body).toContain('MSC AURORA FA441W, BUSAN to HAMAD PORT');
     expect(m.body).toContain('sailed 6 November 2026 (changed from the first schedule)');
-    expect(m.body).toContain('expected to arrive 28 November 2026 (changed from the first schedule)');
+    expect(m.body).toContain('expected to arrive 28 December 2026 (changed from the first schedule)');
     expect(m.body).toContain('Bill of lading HBL-9001');
     expect(m.body).toContain('Last updated 11 November 2026, from live vessel tracking. Dates can still move.');
   });

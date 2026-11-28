@@ -3,12 +3,17 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { withTenant, type Db } from '@marsa/db';
 import { enableCountry } from '@marsa/module-workflow';
 import { importTariff } from '@marsa/module-requirements';
+import { CassetteLlmProvider, ClaudeLlmProvider, fileSink, setUsageSink } from '@marsa/platform';
+import { CASSETTE_DIR, llmModels } from '@marsa/module-consistency';
 import { Client, newTenant, newUser, setupDb, startApi, testDeps } from './helpers.ts';
 import { addDocument } from './document-fixture.ts';
 
 /** Controls on filing: four-eyes, the national status, broker authorisation, SABER certificates, the UAE's emirates, Arabic descriptions. */
 const run = randomUUID().slice(0, 8);
 let db: Db, T: string, api: Awaited<ReturnType<typeof startApi>>, O: Client, D1: Client, D2: Client;
+let modelCalls = 0;
+// The model is a recording (MARSA_RECORD=1 EVAL_LLM_MODE=fill records what is missing: paid, synthetic text only); every call is counted.
+const live = (process.env.EVAL_LLM_MODE ?? 'cassette') !== 'cassette';
 const sql = <R>(fn: Parameters<typeof withTenant<R>>[2]) => withTenant(db, T, fn);
 const line = (o: Record<string, unknown> = {}) => ({ description_en: 'Floor tiles', description_ar: null, hs_code: '690721000001', origin_country: 'CN', quantity: 10, unit: 'M2', value: 1000, net_weight_kg: 500, permits: [], ...o });
 async function newJob(port: string, country: string, customer = 'Argus') {
@@ -23,13 +28,17 @@ const check = async (c: Client, jobId: string, rule: string, subject = '') => (a
 beforeAll(async () => {
   db = await setupDb();
   T = await newTenant(db, 'Filing');
-  api = await startApi(testDeps(db));
+  if (live) setUsageSink(fileSink);
+  const deps = testDeps(db);
+  const cassette = new CassetteLlmProvider(live ? new ClaudeLlmProvider({ extractModel: llmModels().extract, classifyModel: llmModels().classify }) : null, CASSETTE_DIR, live ? 'fill' : 'cassette', llmModels());
+  deps.llm = { id: cassette.id, structure: cassette.structure.bind(cassette), classify: cassette.classify.bind(cassette), generate: (r) => { modelCalls++; return cassette.generate(r); } } as typeof deps.llm;
+  api = await startApi(deps);
   O = await new Client(api.base).signIn((await newUser(db, T, 'owner', { email: `owner.${run}@us.example` })).email);
   D1 = await new Client(api.base).signIn((await newUser(db, T, 'customs_declarant', { department: 'customs', email: `d1.${run}@us.example` })).email);
   D2 = await new Client(api.base).signIn((await newUser(db, T, 'customs_declarant', { department: 'customs', email: `d2.${run}@us.example` })).email);
   await sql(async (t) => {
     for (const c of ['SA', 'AE']) await enableCountry(t, 'user:test', c);
-    await importTariff(t, 'test', { country: 'AE', name: `AE ${run}`, source: 'test', effectiveFrom: '2026-01-01', audit: false, text: 'code,description_en,description_ar,duty_percent\n690721000001,Ceramic floor tiles,بلاط سيراميك للأرضيات,5\n' });
+    await importTariff(t, 'test', { country: 'AE', name: `AE ${run}`, source: 'test', effectiveFrom: '2026-01-01', audit: false, text: 'code,description_en,description_ar,duty_percent\n690721000001,Ceramic floor tiles,أخرى,5\n' });
   });
 });
 afterAll(async () => { await api.close(); await db.end(); });
@@ -199,15 +208,63 @@ describe('the UAE by emirate', () => {
 });
 
 describe('Arabic descriptions', () => {
-  it('the Arabic description is drafted from the tariff, confirmed with the code, kept in the customer’s library and offered next time', async () => {
-    const customer = `Arabic ${run}`;
+  const customer = `Arabic ${run}`;
+  const tiles = (o: Record<string, unknown> = {}) => line({ description_en: 'Glazed ceramic floor tiles 60x60 cm', ...o });
+  const arabicOf = async (c: Client, jobId: string) => (await view(c, jobId)).lines[0];
+
+  it('a line whose tariff text is just "other" gets a real translation of the goods, as a draft that must be confirmed; the tariff text is shown for reference only', async () => {
     const a = await newJob('AEJEA', 'AE', customer);
-    await D1.req('PUT', `/jobs/${a.jobId}/declaration/lines`, { lines: [line()] });
-    expect((await view(O, a.jobId)).help[0].arabic_draft).toEqual({ text: 'بلاط سيراميك للأرضيات', from: 'tariff' });
-    await D1.req('PUT', `/jobs/${a.jobId}/declaration/lines`, { lines: [line({ description_ar: 'بلاط سيراميك للأرضيات (معدّل)' })] });
+    await D1.req('PUT', `/jobs/${a.jobId}/declaration/lines`, { lines: [tiles()] });
+    const before = (await view(O, a.jobId)).help[0].arabic;
+    expect(before).toMatchObject({ status: null, tariff_reference: 'أخرى' });
+    const calls = modelCalls;
+    const r = await D1.post(`/jobs/${a.jobId}/declaration/lines/1/arabic-draft`, {});
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(modelCalls).toBe(calls + 1);
+    expect(r.body).toMatchObject({ from: 'model', status: 'draft' });
+    expect(r.body.text).toMatch(/[\u0600-\u06FF]/);
+    expect(r.body.text).not.toBe('أخرى');
+    expect(r.body.text.length).toBeGreaterThan(8);
+    const l = await arabicOf(O, a.jobId);
+    expect(l).toMatchObject({ description_ar: r.body.text, arabic_status: 'draft', arabic_source: 'model' });
+  });
+
+  it('an unconfirmed draft blocks approval and is a failing check; the declarant confirms it and approval goes through', async () => {
+    const a = await newJob('SADMM', 'SA', customer);
+    await D1.req('PUT', `/jobs/${a.jobId}/declaration/lines`, { lines: [tiles()] });
+    await D1.post(`/jobs/${a.jobId}/declaration/lines/1/arabic-draft`, {});
+    await sql((t) => t.query(`UPDATE customs_declaration SET status = 'ready', missing = '{}' WHERE job_id = $1`, [a.jobId]));
+    expect((await check(O, a.jobId, 'CUSTOMS.arabic.description', 'line:1')).status).toBe('fail');
+    const blocked = await D2.post(`/jobs/${a.jobId}/declaration/approve`, {});
+    expect(blocked.status).toBe(409);
+    expect(JSON.stringify(blocked.body)).toMatch(/still a draft/);
+    expect((await D1.post(`/jobs/${a.jobId}/declaration/lines/1/arabic-confirm`, {})).status).toBe(200); // the preparer is a declarant too, and may confirm text
+    expect((await check(O, a.jobId, 'CUSTOMS.arabic.description', 'line:1')).status).toBe('pass');
+    expect((await D2.post(`/jobs/${a.jobId}/declaration/approve`, {})).status).toBe(200);
+  });
+
+  it('typing or editing the text makes it a draft again; a declarant can confirm their own text', async () => {
+    const a = await newJob('SADMM', 'SA', customer);
+    await D1.req('PUT', `/jobs/${a.jobId}/declaration/lines`, { lines: [tiles({ description_ar: 'بلاط سيراميك مزجج للأرضيات 60×60 سم' })] });
+    expect(await arabicOf(O, a.jobId)).toMatchObject({ arabic_status: 'draft', arabic_source: 'person' });
+    expect((await D2.post(`/jobs/${a.jobId}/declaration/lines/1/arabic-confirm`, { text: 'بلاط سيراميك مزجج للأرضيات (60×60 سم)' })).status).toBe(200);
+    expect(await arabicOf(O, a.jobId)).toMatchObject({ description_ar: 'بلاط سيراميك مزجج للأرضيات (60×60 سم)', arabic_status: 'confirmed' });
+    expect((await D2.post(`/jobs/${a.jobId}/declaration/lines/1/arabic-confirm`, { text: 'plain English' })).status).toBe(400);
+    await D1.req('PUT', `/jobs/${a.jobId}/declaration/lines`, { lines: [tiles({ description_ar: 'بلاط سيراميك مزجج للأرضيات (60×60 سم) جديد' })] });
+    expect((await arabicOf(O, a.jobId)).arabic_status).toBe('draft');
+  });
+
+  it('what a declarant confirmed goes to the customer’s library, and a library hit beats the model: no model call is made', async () => {
+    const a = await newJob('AEJEA', 'AE', `Lib ${run}`);
+    await D1.req('PUT', `/jobs/${a.jobId}/declaration/lines`, { lines: [tiles({ description_ar: 'بلاط سيراميك مزجج للأرضيات 60×60' })] });
+    await D2.post(`/jobs/${a.jobId}/declaration/lines/1/arabic-confirm`, {});
     await D2.post(`/jobs/${a.jobId}/declaration/lines/confirm`, { items: [{ line_no: 1 }] });
-    const b = await newJob('AEJEA', 'AE', customer);
-    await D1.req('PUT', `/jobs/${b.jobId}/declaration/lines`, { lines: [line()] });
-    expect((await view(O, b.jobId)).help[0].arabic_draft).toEqual({ text: 'بلاط سيراميك للأرضيات (معدّل)', from: 'library' });
+    const b = await newJob('AEJEA', 'AE', `Lib ${run}`);
+    await D1.req('PUT', `/jobs/${b.jobId}/declaration/lines`, { lines: [tiles()] });
+    const calls = modelCalls;
+    const r = await D1.post(`/jobs/${b.jobId}/declaration/lines/1/arabic-draft`, {});
+    expect(r.body).toEqual({ text: 'بلاط سيراميك مزجج للأرضيات 60×60', from: 'library', status: 'confirmed' });
+    expect(modelCalls).toBe(calls);
+    expect(await arabicOf(O, b.jobId)).toMatchObject({ arabic_status: 'confirmed', arabic_source: 'library' });
   });
 });

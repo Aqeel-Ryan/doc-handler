@@ -1,11 +1,11 @@
-import { Body, Controller, ForbiddenException, Get, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query, Req } from '@nestjs/common';
+import { Body, ConflictException, Controller, ForbiddenException, HttpException, Get, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query, Req } from '@nestjs/common';
 import { z } from 'zod';
 import { can } from '@marsa/access';
 import { withoutViewer, withTenant } from '@marsa/db';
 import { COUNTRY_NAMES, REGIONS, TEMPLATE_COUNTRIES } from '@marsa/kernel';
-import type { Deps } from '@marsa/module-consistency';
-import { addBrokerAuth, approveDeclaration, clearanceRegion, fourEyesOn, listBrokerAuth, overrideClearanceRegion, revokeBrokerAuth, setFourEyes, setNationalStatus, statusHistory, statusesInText, clearanceCountry, confirmLineCodes, customerKey, customsEvalContext, instructionTrader, raiseCustomsTasks, disableCountry, enabledCountries, enableCountry, getDeclaration, getHeader, getLines, getValuation, instructionCode, instructionHistory, instructionInsurance, latestInstruction, latestProfile, libraryHit, linesFromInvoice, listLibrary, noteSuggested, overrideClearanceCountry, profileHistory, replaceLines, rulesForJob, saveInstruction, saveProfile, setHeader, setValuation, type Rule } from '@marsa/module-workflow';
-import { checkCode, editionFor, estimateFor, listChecks, listEditions, lookupTariffFor, runCustomsChecks, suggestCodes, type EvalContext } from '@marsa/module-requirements';
+import { llmModels, type Deps } from '@marsa/module-consistency';
+import { confirmArabic, setArabicDraft, addBrokerAuth, approveDeclaration, clearanceRegion, fourEyesOn, listBrokerAuth, overrideClearanceRegion, revokeBrokerAuth, setFourEyes, setNationalStatus, statusHistory, statusesInText, clearanceCountry, confirmLineCodes, customerKey, customsEvalContext, instructionTrader, raiseCustomsTasks, disableCountry, enabledCountries, enableCountry, getDeclaration, getHeader, getLines, getValuation, instructionCode, instructionHistory, instructionInsurance, latestInstruction, latestProfile, libraryHit, linesFromInvoice, listLibrary, noteSuggested, overrideClearanceCountry, profileHistory, replaceLines, rulesForJob, saveInstruction, saveProfile, setHeader, setValuation, type Rule } from '@marsa/module-workflow';
+import { translateGoods, checkCode, editionFor, estimateFor, listChecks, listEditions, lookupTariffFor, runCustomsChecks, suggestCodes, type EvalContext } from '@marsa/module-requirements';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { InModule } from '../../common/module.guard.ts';
 import { messagesOnly, parse, workflowHttpError } from '../../common/http.ts';
@@ -159,9 +159,10 @@ export class CustomsCountryController {
         const sug = l.description_en && ctx.country ? await suggestCodes(tx, ctx.country, l.description_en) : null;
         const chk = l.hs_code ? await checkCode(tx, ctx.country, l.hs_code) : null;
         const ti = lines.indexOf(l);
-        const fromTariff = e.tariffs[ti]?.line?.description_ar ?? null;
-        const arabic_draft = lib?.description_ar ? { text: lib.description_ar, from: 'library' as const } : fromTariff ? { text: fromTariff, from: 'tariff' as const } : null;
-        return { line_no: l.line_no, arabic_draft, library: lib, instruction: si, suggestions: sug?.suggestions ?? [], needs_specialist: sug?.needs_specialist ?? false, specialist_reason: sug?.reason ?? null, suggestion_note: sug?.note ?? null, code_check: chk && chk.status !== 'ok' ? chk : null };
+        // the tariff's Arabic names a category (often just "other"): shown for reference, never put into the description
+        const tariff_reference = e.tariffs[ti]?.line?.description_ar ?? null;
+        const arabic = { status: l.arabic_status, source: l.arabic_source, library: lib?.description_ar ?? null, tariff_reference };
+        return { line_no: l.line_no, arabic, library: lib, instruction: si, suggestions: sug?.suggestions ?? [], needs_specialist: sug?.needs_specialist ?? false, specialist_reason: sug?.reason ?? null, suggestion_note: sug?.note ?? null, code_check: chk && chk.status !== 'ok' ? chk : null };
       }));
       return {
         lines, shipment_id: (await tx.query(`SELECT shipment_id FROM job WHERE id = $1`, [id])).rows[0]?.shipment_id ?? null, header: await this.headerView(tx, id, ins), instruction: ins ? { version: ins.version, text: ins.text } : null, help,
@@ -340,5 +341,40 @@ export class CustomsCountryController {
     const b = parse(Region, body, messagesOnly);
     const actor = workflowActor(req);
     try { await this.tx(req, (tx) => overrideClearanceRegion(tx, actor, id, b.region, b.reason)); return { ok: true }; } catch (e) { return workflowHttpError(e); }
+  }
+
+  /**
+   * Drafts the Arabic description of a line: first the customer's library (a declarant confirmed it before: it counts as confirmed), else a model's translation of the invoice line,
+   * which stays a draft until a declarant confirms it. The tariff's Arabic text is never used as the description.
+   */
+  @Need('job.work')
+  @Post('jobs/:id/declaration/lines/:n/arabic-draft')
+  @HttpCode(200)
+  async arabicDraft(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Param('n') n: string) {
+    const lineNo = Number(n);
+    const actor = workflowActor(req);
+    try {
+      return await this.tx(req, async (tx) => {
+        const { job } = await this.context(tx, id);
+        const l = (await getLines(tx, id)).find((x) => x.line_no === lineNo);
+        if (!l) throw new NotFoundException('Not found.');
+        const lib = await libraryHit(tx, job.customer_name, l.description_en);
+        if (lib?.description_ar) { await setArabicDraft(tx, actor, id, lineNo, lib.description_ar, 'library'); return { text: lib.description_ar, from: 'library', status: 'confirmed' }; }
+        const t = await translateGoods(this.deps.llm, llmModels().classify, l.description_en ?? '');
+        if (t.status !== 'ok') throw new ConflictException(t.reason);
+        await setArabicDraft(tx, actor, id, lineNo, t.text, 'model');
+        return { text: t.text, from: 'model', status: 'draft' };
+      });
+    } catch (e) { if (e instanceof HttpException) throw e; return workflowHttpError(e); }
+  }
+
+  @Need('job.work')
+  @Post('jobs/:id/declaration/lines/:n/arabic-confirm')
+  @HttpCode(200)
+  async arabicConfirm(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Param('n') n: string, @Body() body: unknown) {
+    await requireCan(this.deps, req, 'declaration.file');
+    const b = parse(z.object({ text: z.string().max(500).nullable().optional() }).strict(), body, messagesOnly);
+    const actor = workflowActor(req);
+    try { await this.tx(req, async (tx) => { await confirmArabic(tx, actor, id, Number(n), b.text ?? null); await this.recheck(tx, id); }); return { ok: true }; } catch (e) { return workflowHttpError(e); }
   }
 }

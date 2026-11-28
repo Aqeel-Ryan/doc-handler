@@ -46,7 +46,7 @@ export async function confirmLineCodes(tx: Tx, actor: Actor, jobId: string, item
         `INSERT INTO customer_product (tenant_id, customer_key, description_key, description_en, description_ar, hs_code, confirmed_by, last_job_id) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7)
          ON CONFLICT (tenant_id, customer_key, description_key) DO UPDATE SET hs_code = EXCLUDED.hs_code, description_en = EXCLUDED.description_en, description_ar = COALESCE(EXCLUDED.description_ar, customer_product.description_ar),
            confirmed_by = EXCLUDED.confirmed_by, confirmed_at = now(), last_job_id = EXCLUDED.last_job_id, uses = customer_product.uses + 1`,
-        [ck, pk, l.description_en, l.description_ar, l.hs_code, actor.label, jobId]);
+        [ck, pk, l.description_en, l.arabic_status === 'confirmed' ? l.description_ar : null, l.hs_code, actor.label, jobId]);
     }
     await audit(tx, { actor: actor.label, action: 'customs.code_confirmed', entity: 'job', entityId: jobId, data: { line: l.line_no, code: l.hs_code, override: !!reason, reason } });
   }

@@ -118,8 +118,8 @@ export function classifyHeuristic(layout: LayoutDoc): Classification {
   return { docType: null, confidence: 0.4, source: 'heuristic', evidence: [...hits.keys()] };
 }
 
-/** The types the model is asked to choose between. The SABER certificates are recognised by their title (heuristic) or set by a person: adding them here would change every recorded classify call. */
-export const CLASSIFIABLE: readonly DocType[] = DOC_TYPES.filter((t) => t !== 'saber_shipment_certificate' && t !== 'saber_product_certificate');
+/** The types the model is asked to choose between (the SABER certificates included; their title is also recognised by the heuristic, as a fallback). */
+export const CLASSIFIABLE: readonly DocType[] = DOC_TYPES;
 export const CLASSIFY_THRESHOLD = 0.8; // SPEC §5.2
 
 export function llmConfidenceToScore(c: 'certain' | 'likely' | 'unsure'): number {
