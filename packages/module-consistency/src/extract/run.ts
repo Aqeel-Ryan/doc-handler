@@ -1,4 +1,5 @@
 import { withTenant, type Tx } from '@marsa/db';
+import { recordSuggestion, withAiTrace, type AiCall } from '@marsa/kernel';
 import {
   audit, DOC_FAMILIES, DocType, EXTRACTION_SCHEMA_VERSION, fieldTypeOf, type DocFamily, type DocumentFieldView, type LayoutDoc, type LlmStructuredOutput,
   type NormalisedValue, type ShipmentContext,
@@ -136,12 +137,14 @@ async function runPipeline(deps: Deps, tenantId: string, documentVersionId: stri
       return;
     }
   } else {
-    const decided = await classifyDocument(deps, layout, heuristic, (fn) => clock.time('classify_s', fn));
+    const { result: decided, calls: classifyCalls } = await withAiTrace(() => classifyDocument(deps, layout, heuristic, (fn) => clock.time('classify_s', fn)));
     await withTenant(deps.db, tenantId, async (tx) => {
       await tx.query(
         `UPDATE document SET doc_type = $2, doc_type_confidence = $3, doc_type_source = $4, doc_family = $5 WHERE id = $1`,
         [loaded.doc_id, decided.docType, decided.confidence, decided.source, decided.family]);
       await audit(tx, { actor: 'system:extract', action: 'document.classified', entity: 'document', entityId: loaded.doc_id, data: { ...decided.report } });
+      // the AI decision trail: what the document was taken to be, by the model when it was asked and by the title and layout rules when it was not
+      await recordSuggestion(tx, { kind: 'document_classification', subjectType: 'document', subjectId: loaded.doc_id, shipmentId: loaded.shipment_id, source: decided.source === 'llm' ? 'model' : 'rules', calls: decided.source === 'llm' ? classifyCalls : [], promptVersion: decided.source === 'llm' ? undefined : 'classify-heuristic', model: decided.source === 'llm' ? undefined : null, inputRefs: { document_id: loaded.doc_id, pages_read: 1 }, output: { doc_type: decided.docType, outcome: decided.outcome, candidates: decided.report.candidates }, certainty: Math.round(decided.confidence * 100) / 100 });
     });
     if (decided.outcome === 'triage') {
       await toReview(deps, tenantId, loaded.doc_id, 'classification_triage', {
@@ -169,6 +172,7 @@ async function runPipeline(deps: Deps, tenantId: string, documentVersionId: stri
 
   let extractionId: string;
   let firstReadModel: string | null = null;
+  let structCalls: AiCall[] = [];
   let output: LlmStructuredOutput;
   clock.extractCached = !!cached;
   if (cached) {
@@ -178,7 +182,8 @@ async function runPipeline(deps: Deps, tenantId: string, documentVersionId: stri
   } else {
     let r;
     try {
-      r = await clock.time('extract_s', () => useV2 ? deps.llm.structureV2!(layout, dt, schemaVersion, v2StructureSpec(dt)) : deps.llm.structure(layout, dt, schemaVersion));
+      const traced = await withAiTrace(() => clock.time('extract_s', () => useV2 ? deps.llm.structureV2!(layout, dt, schemaVersion, v2StructureSpec(dt)) : deps.llm.structure(layout, dt, schemaVersion)));
+      r = traced.result; structCalls = traced.calls;
     } catch (err) {
       // No model configured (no recorded output, no credentials): a person keys the fields in.
       // Transient failures (network, rate limits) rethrow so the queue retries.
@@ -249,7 +254,7 @@ async function runPipeline(deps: Deps, tenantId: string, documentVersionId: stri
   const other = otherDetails(layout, output, candidates);
 
   await withTenant(deps.db, tenantId, async (tx) => {
-    const fieldIds = await persistFields(tx, documentVersionId, extractionId, candidates, layout, firstReadModel);
+    const fieldIds = await persistFields(tx, documentVersionId, extractionId, candidates, layout, firstReadModel, { documentId: loaded.doc_id, shipmentId: loaded.shipment_id, calls: structCalls });
     if (second?.asked) {
       await audit(tx, { actor: 'system:extract', action: 'document.second_read', entity: 'document', entityId: loaded.doc_id,
         data: { asked: second.asked, accepted: second.accepted, ...second.usage } });
@@ -353,7 +358,7 @@ async function openTask(tx: Tx, documentId: string, kind: string, reason: Record
 }
 
 /** Inserts model-sourced rows; a path already corrected by a human keeps the human value. */
-async function persistFields(tx: Tx, versionId: string, extractionId: string, cands: FieldCandidate[], layout: LayoutDoc, firstReadModel: string | null): Promise<Map<string, string>> {
+async function persistFields(tx: Tx, versionId: string, extractionId: string, cands: FieldCandidate[], layout: LayoutDoc, firstReadModel: string | null, trail?: { documentId: string; shipmentId: string | null; calls: AiCall[] }): Promise<Map<string, string>> {
   const ids = new Map<string, string>();
   const human = new Set((await tx.query<{ path: string }>(
     `SELECT path FROM extracted_field WHERE document_version_id = $1 AND superseded_at IS NULL AND source = 'human'`, [versionId])).rows.map((r) => r.path));
@@ -367,6 +372,8 @@ async function persistFields(tx: Tx, versionId: string, extractionId: string, ca
       [versionId, extractionId, c.path, c.raw, c.norm ? JSON.stringify(c.norm) : null, c.type, c.confidence,
         JSON.stringify(c.reasons), c.page, c.bbox ? JSON.stringify(c.bbox) : null, c.blockIds, c.critical, snippetFor(layout, c.blockIds), c.readModel ?? firstReadModel, c.escalatedBecause ?? []]);
     ids.set(c.path, r.rows[0]!.id);
+    // the AI decision trail: each value the model read, with where on the document and how sure it was, until a person confirms or corrects it
+    if (trail) await recordSuggestion(tx, { kind: 'extraction_value', subjectType: 'extracted_field', subjectId: r.rows[0]!.id, shipmentId: trail.shipmentId, source: 'model', calls: trail.calls, model: c.readModel ?? firstReadModel, inputRefs: { document_id: trail.documentId, document_version_id: versionId, extraction_id: extractionId, page: c.page, block_ids: c.blockIds }, output: { path: c.path, value: c.raw }, certainty: c.confidence });
   }
   return ids;
 }

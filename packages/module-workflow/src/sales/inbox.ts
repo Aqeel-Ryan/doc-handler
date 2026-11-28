@@ -1,3 +1,4 @@
+import { decideSuggestion, recordSuggestion, withAiTrace } from '@marsa/kernel';
 import { createHash } from 'node:crypto';
 import { withTenant, type Db } from '@marsa/db';
 import { getPolicies } from '@marsa/access';
@@ -20,6 +21,7 @@ import { parseForward } from './forward.ts';
 import { closeTriage, createTriage, loadOpenTriage, mightBeEnquiry, noiseReason } from './triage.ts';
 import { pauseForCancellation } from './pause.ts';
 import { recordThreadMessage } from '../thread.ts';
+import { rulesForJob } from '../customs-country.ts';
 import { etaOf } from '../timeline.ts';
 import { escalationPeople } from '../followups/checklist.ts';
 import { alertTask } from '../phase8/notices.ts';
@@ -125,7 +127,10 @@ async function openCustomsRequest(tx: Tx, mail: MailText, from: string | null, m
   // The deadline shown: the pre-filing deadline when the arrival is known, else the next working day.
   const eta = await etaOf(tx, job.id);
   const next = new Date(ctx.now.getTime() + 86_400_000);
-  const due = (eta && eta > ctx.now ? new Date(Math.min(eta.getTime() - 48 * 3_600_000, next.getTime())) : next).toISOString().slice(0, 10);
+  // the pre-filing deadline of the clearance country (its profile), when the arrival is known; else the next day. No country's hours are assumed.
+  const rules = await rulesForJob(tx, job.id).catch(() => null);
+  const preHours = rules && rules.status === 'ok' && typeof rules.profile.fields.pre_filing_deadline_hours?.value === 'number' ? (rules.profile.fields.pre_filing_deadline_hours.value as number) : null;
+  const due = (eta && eta > ctx.now && preHours != null ? new Date(Math.min(eta.getTime() - preHours * 3_600_000, next.getTime())) : next).toISOString().slice(0, 10);
   const users = (await tx.query(`SELECT id FROM app_user WHERE status = 'active' AND role = 'customs_declarant'`)).rows.map((r) => r.id as string);
   const people = users.length ? users : await escalationPeople(tx, { assignee_user_id: null, handed_to_user_id: null });
   const title = `New customs request ${job.reference}: ${mail.subject.slice(0, 120)}`;
@@ -577,7 +582,9 @@ async function handleLinked(tx: Tx, links: JobLink[], mail: MailText, fresh: Mai
     // 'change': carried on below as an amendment.
   }
 
-  const intents = await classifyInbound(readable(fresh), ctx.reader);
+  const { result: intents, calls: intentCalls } = await withAiTrace(() => classifyInbound(readable(fresh), ctx.reader));
+  // the AI decision trail: what the mail was taken to be doing (an amendment, a cancellation, a question, documents), by the model when one is set up, else by the rules
+  await recordSuggestion(tx, { kind: 'reply_classification', subjectType: 'mail', subjectId: mailHash, jobId: job.id, source: intents.by === 'rules' ? 'rules' : 'model', calls: intents.by === 'rules' ? [] : intentCalls, promptVersion: intents.by === 'rules' ? 'inbound-rules-1' : undefined, model: intents.by === 'rules' ? null : undefined, inputRefs: { mail_hash: mailHash, job_id: job.id, subject: 'the mail (not copied here)' }, output: { kinds: intents.kinds, reason: intents.reason }, certainty: intents.by === 'rules' ? 'fixed phrases' : 'model read' });
   const details: string[] = [];
   let proposed = false;
   // What the message answered adds context: a reply to the quotation is read for accept / decline / question, a reply to our questions is applied, and so on.
@@ -589,9 +596,10 @@ async function handleLinked(tx: Tx, links: JobLink[], mail: MailText, fresh: Mai
     const body = readable(fresh).body;
     const explicitAsk = /\b(when|where|status|eta|etd|sail|sailing|track|update on|how long)\b/i.test(body);
     if (answered.kind === 'customer_quote') {
-      const rr = await readReply(readable(fresh), ctx.reader);
+      const { result: rr, calls: replyCalls } = await withAiTrace(() => readReply(readable(fresh), ctx.reader));
+      await recordSuggestion(tx, { kind: 'reply_classification', subjectType: 'job_reply', subjectId: job.id, jobId: job.id, source: ctx.reader && replyCalls.length ? 'model' : 'rules', calls: replyCalls, promptVersion: ctx.reader && replyCalls.length ? undefined : 'reply-rules-1', model: ctx.reader && replyCalls.length ? undefined : null, inputRefs: { mail_hash: mailHash, job_id: job.id }, output: { reply: rr }, certainty: rr ? 'read' : 'no answer to the quotation' });
       const blockers = intents.kinds.filter((k) => k === 'amendment' || k === 'cancellation');
-      if (rr === 'accepted' && !blockers.length && dept === 'sales' && job.status === 'open') { await acceptCustomerQuote(tx, AUTOMATION, job.id, 'email'); details.push('quotation accepted'); }
+      if (rr === 'accepted' && !blockers.length && dept === 'sales' && job.status === 'open') { await acceptCustomerQuote(tx, AUTOMATION, job.id, 'email'); await decideSuggestion(tx, { kind: 'reply_classification', subjectType: 'job_reply', subjectId: job.id, decision: 'accepted', by: 'system:auto-apply', output: { applied: 'quotation accepted' } }); details.push('quotation accepted'); }
       else if (rr === 'declined' && dept === 'sales' && job.status === 'open') { await rejectCustomerQuote(tx, AUTOMATION, job.id); details.push('quotation declined'); consumed.add('cancellation'); }
       else {
         await addEvent(tx, job.id, { department: 'sales', kind: 'quote.reply', actor: AUTOMATION.label, summary: rr === 'accepted' ? 'The customer says yes to the quotation but also asks for something else (shown on this job). A person confirms before it is booked.' : rr === 'question' ? 'The customer replied with a question or asked for a better price. Please read their email.' : 'The customer replied. Please read their email.' });

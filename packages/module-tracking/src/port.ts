@@ -1,7 +1,7 @@
 import { checkEvent } from './sanity.ts';
 import { createHash } from 'node:crypto';
 import { withTenant, type Db, type Tx } from '@marsa/db';
-import { audit, requireGrant, type ApprovalGrant } from '@marsa/kernel';
+import { audit, decideSuggestion, recordSuggestion, requireGrant, type AiCall, type ApprovalGrant } from '@marsa/kernel';
 import { TrackingError } from './legs.ts';
 import { MILESTONE_KINDS, MILESTONE_LABEL, recordMilestone, type MilestoneKind, type MilestoneSource, type RecordResult } from './milestones.ts';
 
@@ -142,7 +142,7 @@ export async function matchShipment(tx: Tx, e: Pick<PortEventInput, 'containerNo
 
 export interface ProposeResult { added: number; unmatched: number; duplicates: number; rejected: Array<{ kind: string; containerNo: string | null; reason: string }> }
 /** Puts events in the queue: matched ones wait for a person ('proposed'), the rest are kept as 'unmatched'. The same fact twice is kept once. */
-export async function proposeEvents(db: Db, tenantId: string, events: PortEventInput[], source: EventSource, actor: string, now: Date = new Date()): Promise<ProposeResult> {
+export async function proposeEvents(db: Db, tenantId: string, events: PortEventInput[], source: EventSource, actor: string, now: Date = new Date(), ai?: { via: 'rules' | 'model'; calls: AiCall[]; mailRef: string | null }): Promise<ProposeResult> {
   return withTenant(db, tenantId, async (tx) => {
     const r: ProposeResult = { added: 0, unmatched: 0, duplicates: 0, rejected: [] };
     for (const e of events) {
@@ -155,6 +155,8 @@ export async function proposeEvents(db: Db, tenantId: string, events: PortEventI
          VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) ON CONFLICT (tenant_id, dedupe) DO NOTHING RETURNING id`,
         [source, e.kind, e.occurredAt, e.containerNo ? squash(e.containerNo) : null, e.blNo ?? null, e.bookingNo ?? null, e.vessel ?? null, e.voyage ?? null, e.cause?.slice(0, 300) ?? null, shipmentId, shipmentId ? 'proposed' : 'unmatched', dedupeKey(e), e.location?.slice(0, 120) ?? null]);
       if (!ins.rowCount) r.duplicates++; else if (shipmentId) r.added++; else r.unmatched++;
+      // the AI decision trail: a status read out of a mail waits for a person to confirm it
+      if (ai && ins.rows[0]) await recordSuggestion(tx, { kind: 'status_reading', subjectType: 'port_event', subjectId: ins.rows[0].id, shipmentId, source: ai.via === 'model' ? 'model' : 'rules', calls: ai.via === 'model' ? ai.calls : [], promptVersion: ai.via === 'model' ? 'status-mail-1' : 'status-parser-1', model: ai.via === 'model' ? undefined : null, inputRefs: { mail_message_id: ai.mailRef, container_no: e.containerNo ?? null, bl_no: e.blNo ?? null }, output: { kind: e.kind, occurred_at: e.occurredAt, container_no: e.containerNo ?? null }, certainty: ai.via === 'model' ? 'model read, a person confirms' : 'fixed phrase matched' });
     }
     if (r.added || r.unmatched || r.rejected.length) await audit(tx, { actor, action: 'port.events_received', entity: 'shipment', entityId: null, data: { source, added: r.added, unmatched: r.unmatched, duplicates: r.duplicates, rejected: r.rejected.length } });
     return r;
@@ -187,11 +189,13 @@ export async function confirmEvent(db: Db, tenantId: string, id: string, actor: 
   await withTenant(db, tenantId, (tx) => tx.query(
     `UPDATE port_event SET status = 'applied', milestone_id = $2, decided_by = $3, decided_at = $4, note = $5 WHERE id = $1`,
     [id, r.id, actor, now, r.status === 'recorded' ? null : r.status === 'duplicate' ? 'Already on record: nothing added.' : `A different time is already on record (${r.existing?.occurredAt.toISOString().slice(0, 16)}Z from ${r.existing?.source}); not overwritten.`]));
+  await withTenant(db, tenantId, (tx) => decideSuggestion(tx, { kind: 'status_reading', subjectType: 'port_event', subjectId: id, decision: 'accepted', by: actor, output: { kind: ev.kind, occurred_at: ev.occurred_at } }));
   return { ...r, shipmentId: ev.shipment_id, kind: (r.kind ?? ev.kind) as MilestoneKind, location: ev.location ?? null, container: ev.container_no ?? null, at: ev.occurred_at as Date };
 }
 export async function dismissEvent(db: Db, tenantId: string, id: string, actor: string, now: Date = new Date()): Promise<void> {
   const r = await withTenant(db, tenantId, (tx) => tx.query(`UPDATE port_event SET status = 'dismissed', decided_by = $2, decided_at = $3 WHERE id = $1 AND status IN ('proposed', 'unmatched') RETURNING id`, [id, actor, now]));
   if (!r.rowCount) throw new TrackingError('That event was already decided.');
+  await withTenant(db, tenantId, (tx) => decideSuggestion(tx, { kind: 'status_reading', subjectType: 'port_event', subjectId: id, decision: 'overridden', by: actor, reason: 'dismissed: not a status to record' }));
 }
 
 // ───────────────────────── adapters ─────────────────────────

@@ -64,7 +64,7 @@ export class CustomsAuditController {
     if (!customer.trim()) throw new NotFoundException('Say which customer.');
     const p = await this.tx(req, (tx) => customerAuditPack(tx, customer));
     let bytes: Buffer;
-    try { bytes = await auditPackPdf(p.customer, p.rows, this.deps.now()); } catch (e) { if (e instanceof PdfEngineMissing) throw new ServiceUnavailableException('The PDF engine is not installed on this server. Use the CSV.'); throw e; }
+    try { bytes = await auditPackPdf(p.customer, p.rows, this.deps.now(), p.trail); } catch (e) { if (e instanceof PdfEngineMissing) throw new ServiceUnavailableException('The PDF engine is not installed on this server. Use the CSV.'); throw e; }
     return new StreamableFile(bytes, { type: 'application/pdf', disposition: `attachment; filename="audit-pack.pdf"` });
   }
 
@@ -73,7 +73,8 @@ export class CustomsAuditController {
   async packCsv(@Req() req: AuthedRequest, @Query('customer') customer = '') {
     this.admin(req);
     const p = await this.tx(req, (tx) => customerAuditPack(tx, customer));
-    const csv = p.rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
+    const q = (rows: string[][]) => rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
+    const csv = p.trail.length > 1 ? `${q(p.rows)}\n\n${q(p.trail)}` : q(p.rows);
     return new StreamableFile(Buffer.from(`\uFEFF${csv}`, 'utf8'), { type: 'text/csv; charset=utf-8', disposition: `attachment; filename="audit-pack.csv"` });
   }
 

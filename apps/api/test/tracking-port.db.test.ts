@@ -148,6 +148,19 @@ describe('the queue of port events', () => {
     expect(c.body.status).toBe('duplicate'); // the departure was entered by hand earlier
     expect(((await ops.get('/tracking/port-events?status=all')).body as Array<{ id: string; note: string }>).find((e) => e.id === ev.id)!.note).toMatch(/Already on record/);
   });
+  it('a status read from a mail leaves a trail: confirming accepts it, dismissing overrides it', async () => {
+    const calls = [{ label: 'status_mail', model: 'claude-haiku-5-5', promptVersion: null, recordingId: 'a'.repeat(32), usageIds: [] }];
+    await proposeEvents(db, T, [{ kind: 'discharged', occurredAt: new Date('2026-11-15T10:00:00Z'), bookingNo: '777000111' }, { kind: 'arrived', occurredAt: new Date('2026-11-16T10:00:00Z'), bookingNo: '777000111' }], 'email', 'system:status-mail-model', new Date(), { via: 'model', calls, mailRef: '<m-1@carrier.test>' });
+    const list = (await ops.get('/tracking/port-events')).body as Array<{ id: string; kind: string; occurred_at: string }>;
+    const dis = list.find((e) => e.kind === 'discharged' && e.occurred_at.startsWith('2026-11-15'))!, arr = list.find((e) => e.kind === 'arrived' && e.occurred_at.startsWith('2026-11-16'))!;
+    const rec = async (id: string) => withTenant(db, T, async (tx) => (await tx.query(`SELECT * FROM ai_suggestion WHERE kind = 'status_reading' AND subject_id = $1`, [id])).rows[0]);
+    expect(await rec(dis.id)).toMatchObject({ source: 'model', model: 'claude-haiku-5-5', recording_id: 'a'.repeat(32), decision: 'pending', subject_type: 'port_event' });
+    expect((await rec(dis.id)).input_refs).toMatchObject({ mail_message_id: '<m-1@carrier.test>' });
+    await ops.post(`/tracking/port-events/${dis.id}/confirm`, {});
+    await ops.post(`/tracking/port-events/${arr.id}/dismiss`, {});
+    expect(await rec(dis.id)).toMatchObject({ decision: 'accepted' });
+    expect(await rec(arr.id)).toMatchObject({ decision: 'overridden' });
+  });
   it('a person can dismiss an event', async () => {
     await proposeEvents(db, T, [{ kind: 'discharged', occurredAt: new Date('2026-11-14T10:00:00Z'), bookingNo: '777000111' }], 'email', 'system:status-mail');
     const ev = ((await ops.get('/tracking/port-events')).body as Array<{ id: string; kind: string }>).find((e) => e.kind === 'discharged')!;

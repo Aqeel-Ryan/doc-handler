@@ -1,5 +1,5 @@
 import type { Tx } from '@marsa/db';
-import { computeCustoms, customerKey, DOC_TYPE_LABEL, GUARANTEE_REGIMES_DEFAULT, shippedFrom, VALUE_FIELDS, type ValueResult } from '@marsa/kernel';
+import { countryInText, computeCustoms, customerKey, DOC_TYPE_LABEL, GUARANTEE_REGIMES_DEFAULT, shippedFrom, VALUE_FIELDS, type ValueResult } from '@marsa/kernel';
 import { syncChecks, type CustomsCheckResult } from './customs-checks.ts';
 import { lookupTariffFor, type TariffForCountry } from './tariff-editions.ts';
 
@@ -33,7 +33,7 @@ export async function estimateFor(tx: Tx, jobId: string, ctx: EvalContext, declD
     incoterm, currency, freight: num(v?.freight), insurance: num(v?.insurance), other: num(v?.other_costs),
     customsCurrency: typeof field(VALUE_FIELDS.customsCurrency) === 'string' ? (field(VALUE_FIELDS.customsCurrency) as string) : null,
     rate: v?.exchange_rate != null && v.rate_source && v.rate_date ? { value: Number(v.exchange_rate), source: v.rate_source as string, date: day(v.rate_date)! } : null,
-    vatPercent: num(field(VALUE_FIELDS.importVatPercent)), deemedInsurance: deemed, regime,
+    vatPercent: num(field(VALUE_FIELDS.importVatPercent)), deemedInsurance: deemed, regime, dutyBase: String(ctx.fields?.duty_base?.value ?? '').trim().toUpperCase() === 'FOB' ? 'FOB' : 'CIF',
     originCharges: num(v?.origin_charges), inlandPlace: !!v?.inland_place, placeBeyondPort: !!v?.place_beyond_port, postArrivalTransport: num(v?.post_arrival_transport), includedDutyVat: num(v?.included_duty_vat),
     shownSeparately: !!v?.shown_separately, separatelyEvidence: v?.separately_evidence ?? null,
     lines: lines.map((l, i) => { const t = tariffs[i]; const sd = t?.line?.duty_specific; return { exemptReason: exempt.get(l.line_no) ?? null, lineNo: l.line_no, value: l.value, hs: l.hs_code, dutyPercent: t?.status === 'found' && !sd ? (t.line?.duty_percent ?? null) : null, specificDuty: !!sd, specificText: sd ? `${sd.currency ? `${sd.currency} ` : ''}${sd.amount}${sd.unit ? ` per ${sd.unit}` : ''}${t?.line?.duty_percent ? ` and ${t.line.duty_percent}%` : ''}` : null }; }),
@@ -44,11 +44,11 @@ export async function estimateFor(tx: Tx, jobId: string, ctx: EvalContext, declD
 export interface CheckTask { title: string; detail: string; link: string }
 export interface CheckOutcome { results: CustomsCheckResult[]; tasks: CheckTask[] }
 
-const GCC = ['QA', 'AE', 'SA', 'KW', 'BH', 'OM'];
+/** The countries of the customs bloc a destination belongs to, from the clearance country's profile (nothing here names a country). */
+const listOf = (v: unknown): string[] => (Array.isArray(v) ? v.map((x) => String(x).trim().toUpperCase()).filter(Boolean) : []);
 const WEIGHT_TOLERANCE = 0.005;
 const numberIn = (raw: unknown): number | null => { const m = typeof raw === 'string' ? /-?\d[\d,]*\.?\d*/.exec(raw) : null; if (!m) return null; const x = Number(m[0].replace(/,/g, '')); return Number.isFinite(x) ? x : null; };
-const COUNTRY_NAMES: Record<string, string> = { qatar: 'QA', 'united arab emirates': 'AE', uae: 'AE', 'saudi arabia': 'SA', ksa: 'SA', kuwait: 'KW', bahrain: 'BH', oman: 'OM', china: 'CN', india: 'IN', turkey: 'TR', germany: 'DE', japan: 'JP', 'south korea': 'KR', korea: 'KR', italy: 'IT', spain: 'ES', france: 'FR', 'united states': 'US', usa: 'US', 'united kingdom': 'GB', uk: 'GB', pakistan: 'PK', egypt: 'EG', thailand: 'TH', vietnam: 'VN', malaysia: 'MY', indonesia: 'ID' };
-const iso2 = (raw: string | null): string | null => { if (!raw) return null; const t = raw.trim(); if (/^[A-Za-z]{2}$/.test(t)) return t.toUpperCase(); return COUNTRY_NAMES[t.toLowerCase().replace(/\s+/g, ' ')] ?? null; };
+const iso2 = (raw: string | null): string | null => { if (!raw) return null; const t = raw.trim(); if (/^[A-Za-z]{2}$/.test(t)) return t.toUpperCase(); return countryInText(t); };
 
 interface DocFacts { documentId: string; docType: string; fields: Record<string, string | null> }
 async function documentsOf(tx: Tx, shipmentId: string | null): Promise<DocFacts[]> {
@@ -77,6 +77,8 @@ export async function runCustomsChecks(tx: Tx, jobId: string, ctx: EvalContext, 
   const docOf = (...types: string[]) => types.map((t) => docs.find((d) => d.docType === t)).find(Boolean);
   const lines = (await tx.query(`SELECT line_no, description_en, hs_code, origin_country, value, net_weight_kg, code_confirmed_by, permits FROM declaration_line WHERE job_id = $1 ORDER BY line_no`, [jobId])).rows as Array<{ line_no: number; description_en: string | null; hs_code: string | null; origin_country: string | null; value: unknown; net_weight_kg: unknown; code_confirmed_by: string | null; permits: Array<{ authority: string; reference: string }> }>;
   const f = ctx.fields ?? {};
+  const bloc = listOf(f.bloc_countries?.value);
+  const blocName = typeof f.bloc_name?.value === 'string' && f.bloc_name.value.trim() ? f.bloc_name.value.trim() : 'the bloc';
 
   // value: delivery costs shown separately (from the customs value)
   if (lines.length) {
@@ -133,16 +135,26 @@ export async function runCustomsChecks(tx: Tx, jobId: string, ctx: EvalContext, 
       : { ruleId: 'CUSTOMS.controlled', subject, severity: 'high', status: 'na', title: `Line ${l.line_no}: not on the dual-use or controlled-goods list`, detail: 'No dual-use or controlled-goods list is entered for this country.', seen: { code: l.hs_code } });
   }
 
+  // what the profile says about the tariff and its permits is checked against what this engine can do, never silently ignored
+  const wantLen = typeof f.tariff_code_length?.value === 'number' ? (f.tariff_code_length.value as number) : null;
+  if (wantLen != null && wantLen !== 12 && ctx.country) results.push({ ruleId: 'CUSTOMS.profile.code_length', severity: 'high', status: 'fail', title: `The tariff of ${ctx.country} uses ${wantLen}-digit codes`, detail: `MARSA reads 12-digit codes only: codes of ${wantLen} digits cannot be checked here.`, seen: { profile_length: wantLen } });
+  const dutyBase = String(f.duty_base?.value ?? '').trim().toUpperCase();
+  if (dutyBase && dutyBase !== 'CIF' && dutyBase !== 'FOB' && ctx.country) results.push({ ruleId: 'CUSTOMS.profile.duty_base', severity: 'high', status: 'fail', title: `The duty base of ${ctx.country} is “${dutyBase}”`, detail: 'MARSA estimates duty on CIF or FOB values only: the estimate is on CIF.', seen: { profile_duty_base: dutyBase } });
+  const known = listOf(f.permit_authorities?.value).map((x) => x.toLowerCase());
+  if (known.length) for (const [i, l] of lines.entries()) {
+    const auth = e.tariffs[i]?.line?.permit_authority?.trim();
+    if (auth) results.push({ ruleId: 'CUSTOMS.permit.authority_known', subject: `line:${l.line_no}`, severity: 'medium', status: known.some((k) => auth.toLowerCase().includes(k)) ? 'pass' : 'fail', title: `Line ${l.line_no}: the permit authority is one the country's profile lists`, detail: known.some((k) => auth.toLowerCase().includes(k)) ? '' : `The tariff names “${auth}” and the profile's list (${known.join(', ')}) does not include it. Check the permit.`, seen: { authority: auth } });
+  }
   // origin: the claim against the certificate, and GCC-origin goods need a GCC certificate of origin
   const coo = docOf('certificate_of_origin');
   const cooCountry = iso2(coo?.fields['commercial.country_of_origin'] ?? null);
   const origins = [...new Set(lines.map((l) => l.origin_country).filter(Boolean))] as string[];
-  const gccDest = !!job.destination_country && GCC.includes(job.destination_country);
+  const gccDest = !!job.destination_country && bloc.includes(job.destination_country);
   for (const o of origins) {
     const subject = `origin:${o}`;
     if (coo && cooCountry) results.push({ ruleId: 'CUSTOMS.origin.certificate', subject, severity: 'high', status: cooCountry === o ? 'pass' : 'fail', title: `Origin ${o} agrees with the certificate of origin`, detail: cooCountry === o ? '' : `The lines say ${o} and the certificate of origin says ${cooCountry}.`, seen: { claimed: o, certificate: cooCountry }, documents: [link(coo)], fieldPath: 'commercial.country_of_origin' });
     else results.push({ ruleId: 'CUSTOMS.origin.certificate', subject, severity: 'high', status: 'na', title: `Origin ${o} agrees with the certificate of origin`, detail: coo ? 'The certificate of origin has no readable country.' : 'There is no certificate of origin on the file.', seen: { claimed: o } });
-    if (GCC.includes(o) && gccDest) results.push({ ruleId: 'CUSTOMS.origin.gcc_certificate', subject, severity: 'high', status: coo && cooCountry && GCC.includes(cooCountry) ? 'pass' : 'fail', title: `GCC-origin goods (${o}) have a GCC certificate of origin`, detail: coo && cooCountry && GCC.includes(cooCountry) ? '' : 'GCC origin is not enough on its own: the duty exemption needs a valid GCC certificate of origin. Without one the goods pay duty.', seen: { claimed: o, certificate: cooCountry }, documents: coo ? [link(coo)] : [] });
+    if (bloc.includes(o) && gccDest) results.push({ ruleId: 'CUSTOMS.origin.gcc_certificate', subject, severity: 'high', status: coo && cooCountry && bloc.includes(cooCountry) ? 'pass' : 'fail', title: `${blocName}-origin goods (${o}) have a ${blocName} certificate of origin`, detail: coo && cooCountry && bloc.includes(cooCountry) ? '' : `${blocName} origin is not enough on its own: the duty exemption needs a valid ${blocName} certificate of origin. Without one the goods pay duty.`, seen: { claimed: o, certificate: cooCountry }, documents: coo ? [link(coo)] : [] });
   }
 
   // sanctions already screened: an open hit on the file
@@ -177,33 +189,36 @@ export async function runCustomsChecks(tx: Tx, jobId: string, ctx: EvalContext, 
     results.push({ ruleId: 'CUSTOMS.value.sanity', subject, severity: 'medium', status: ratio > 3 || ratio < 1 / 3 ? 'fail' : 'pass', title: `Line ${l.line_no}: value per kg is in line with this customer's history`, detail: ratio > 3 || ratio < 1 / 3 ? `${Math.round(per * 100) / 100} per kg against a usual ${Math.round(median * 100) / 100} for this code.` : '', seen: { per_kg: Math.round(per * 100) / 100, usual_per_kg: Math.round(median * 100) / 100, history: hist.length } });
   }
 
-  // Saudi SABER certificates: the shipment certificate for every import from the date the profile gives, the product certificate where a line needs one
-  const from = typeof f.saber_shipment_certificate_required_from?.value === 'string' ? (f.saber_shipment_certificate_required_from!.value as string) : null;
-  const sc = docOf('saber_shipment_certificate');
+  // A conformity scheme the country's profile names (for example Saudi SABER): the shipment certificate for every import from the date the profile gives, the product certificate where a line needs one. Nothing here names the scheme.
+  const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
+  const scheme = str(f.conformity_scheme?.value), key = scheme?.toLowerCase().replace(/[^a-z0-9]+/g, '_') ?? '';
+  const shipDoc = str(f.conformity_shipment_doc?.value), prodDoc = str(f.conformity_product_doc?.value), authRe = str(f.conformity_authority_pattern?.value);
+  const from = scheme ? (str(f.conformity_required_from?.value) ?? str(f.saber_shipment_certificate_required_from?.value)) : null;
+  const sc = shipDoc ? docOf(shipDoc) : undefined;
   const dayOf = (raw: string | null | undefined): Date | null => { if (!raw) return null; const t = raw.trim(); const iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(t); if (iso) return new Date(Date.UTC(+iso[1]!, +iso[2]! - 1, +iso[3]!)); const dm = /^(\d{1,2})[./-](\d{1,2})[./-](\d{4})/.exec(t); if (dm) return new Date(Date.UTC(+dm[3]!, +dm[2]! - 1, +dm[1]!)); const x = Date.parse(t); return Number.isFinite(x) ? new Date(x) : null; };
-  if (from && job.direction === 'import') {
+  if (from && scheme && shipDoc && job.direction === 'import') {
     const when = arrival ?? ctx.now;
     if (when >= new Date(from)) {
       const present = !!sc;
-      results.push({ ruleId: 'CUSTOMS.saber.shipment_certificate', severity: 'critical', status: present ? 'pass' : 'fail', title: 'A SABER shipment certificate is on the file', detail: present ? '' : `Every import into ${ctx.country} from ${from} needs a SABER shipment certificate and none is on the file.`, seen: { required_from: from }, documents: sc ? [link(sc)] : [] });
-      if (!present) tasks.push({ title: `${job.reference}: the SABER shipment certificate is missing`, detail: `Every import from ${from} needs one. Ask the shipper for it now.`, link: `/jobs/${jobId}` });
+      results.push({ ruleId: `CUSTOMS.${key}.shipment_certificate`, severity: 'critical', status: present ? 'pass' : 'fail', title: `A ${scheme} shipment certificate is on the file`, detail: present ? '' : `Every import into ${ctx.country} from ${from} needs a ${scheme} shipment certificate and none is on the file.`, seen: { required_from: from }, documents: sc ? [link(sc)] : [] });
+      if (!present) tasks.push({ title: `${job.reference}: the ${scheme} shipment certificate is missing`, detail: `Every import from ${from} needs one. Ask the shipper for it now.`, link: `/jobs/${jobId}` });
       if (sc) {
         const ia = inv?.fields['refs.invoice_no']?.trim(), ib = sc.fields['refs.invoice_no']?.trim();
-        results.push(ia && ib ? { ruleId: 'CUSTOMS.saber.matches_invoice', severity: 'high', status: ia.toLowerCase() === ib.toLowerCase() ? 'pass' : 'fail', title: 'The SABER shipment certificate names the invoice', detail: ia.toLowerCase() === ib.toLowerCase() ? '' : `The certificate says invoice ${ib} and the invoice is ${ia}.`, seen: { certificate: ib, invoice: ia }, documents: [link(sc), ...(inv ? [link(inv)] : [])], fieldPath: 'refs.invoice_no' } : { ruleId: 'CUSTOMS.saber.matches_invoice', severity: 'high', status: 'na', title: 'The SABER shipment certificate names the invoice', detail: 'The invoice number is not readable on both documents.', seen: { certificate: ib ?? null, invoice: ia ?? null } });
+        results.push(ia && ib ? { ruleId: `CUSTOMS.${key}.matches_invoice`, severity: 'high', status: ia.toLowerCase() === ib.toLowerCase() ? 'pass' : 'fail', title: `The ${scheme} shipment certificate names the invoice`, detail: ia.toLowerCase() === ib.toLowerCase() ? '' : `The certificate says invoice ${ib} and the invoice is ${ia}.`, seen: { certificate: ib, invoice: ia }, documents: [link(sc), ...(inv ? [link(inv)] : [])], fieldPath: 'refs.invoice_no' } : { ruleId: `CUSTOMS.${key}.matches_invoice`, severity: 'high', status: 'na', title: `The ${scheme} shipment certificate names the invoice`, detail: 'The invoice number is not readable on both documents.', seen: { certificate: ib ?? null, invoice: ia ?? null } });
         const qs = [['cargo.package_count', 'packages', 0], ['cargo.gross_weight_kg', 'kg', WEIGHT_TOLERANCE]] as const;
         const diffs: string[] = []; let known = 0;
         for (const [path, unit, tol] of qs) { const x = numberIn(sc.fields[path]), y = numberIn(pl?.fields[path]); if (x == null || y == null) continue; known++; if (Math.abs(x - y) / Math.max(x, y, 1) > tol) diffs.push(`${unit}: certificate ${x}, packing list ${y}`); }
-        results.push(known ? { ruleId: 'CUSTOMS.saber.matches_quantities', severity: 'high', status: diffs.length ? 'fail' : 'pass', title: 'The SABER shipment certificate agrees with the packing list quantities', detail: diffs.join('; '), seen: { differences: diffs.length }, documents: [link(sc), ...(pl ? [link(pl)] : [])] } : { ruleId: 'CUSTOMS.saber.matches_quantities', severity: 'high', status: 'na', title: 'The SABER shipment certificate agrees with the packing list quantities', detail: 'No quantities are readable on both documents.', seen: {} });
+        results.push(known ? { ruleId: `CUSTOMS.${key}.matches_quantities`, severity: 'high', status: diffs.length ? 'fail' : 'pass', title: `The ${scheme} shipment certificate agrees with the packing list quantities`, detail: diffs.join('; '), seen: { differences: diffs.length }, documents: [link(sc), ...(pl ? [link(pl)] : [])] } : { ruleId: `CUSTOMS.${key}.matches_quantities`, severity: 'high', status: 'na', title: `The ${scheme} shipment certificate agrees with the packing list quantities`, detail: 'No quantities are readable on both documents.', seen: {} });
         const issued = dayOf(sc.fields['dates.issue_date']);
-        results.push(issued && arrival ? { ruleId: 'CUSTOMS.saber.issued_before_arrival', severity: 'high', status: issued < arrival ? 'pass' : 'fail', title: 'The SABER shipment certificate was issued before the arrival', detail: issued < arrival ? '' : `Issued ${issued.toISOString().slice(0, 10)}, arrival ${arrival.toISOString().slice(0, 10)}.`, seen: { issued: issued.toISOString().slice(0, 10), arrival: arrival.toISOString().slice(0, 10) }, documents: [link(sc)], fieldPath: 'dates.issue_date' } : { ruleId: 'CUSTOMS.saber.issued_before_arrival', severity: 'high', status: 'na', title: 'The SABER shipment certificate was issued before the arrival', detail: 'The issue date or the arrival date is not known.', seen: {} });
+        results.push(issued && arrival ? { ruleId: `CUSTOMS.${key}.issued_before_arrival`, severity: 'high', status: issued < arrival ? 'pass' : 'fail', title: `The ${scheme} shipment certificate was issued before the arrival`, detail: issued < arrival ? '' : `Issued ${issued.toISOString().slice(0, 10)}, arrival ${arrival.toISOString().slice(0, 10)}.`, seen: { issued: issued.toISOString().slice(0, 10), arrival: arrival.toISOString().slice(0, 10) }, documents: [link(sc)], fieldPath: 'dates.issue_date' } : { ruleId: `CUSTOMS.${key}.issued_before_arrival`, severity: 'high', status: 'na', title: `The ${scheme} shipment certificate was issued before the arrival`, detail: 'The issue date or the arrival date is not known.', seen: {} });
       }
     }
   }
-  const needsPcoc = lines.some((l, i) => /saber|pcoc|saso/i.test(e.tariffs[i]?.line?.permit_authority ?? ''));
-  if (needsPcoc) {
-    const pc = docOf('saber_product_certificate');
+  const needsPcoc = !!scheme && !!authRe && lines.some((l, i) => new RegExp(authRe, 'i').test(e.tariffs[i]?.line?.permit_authority ?? ''));
+  if (needsPcoc && prodDoc) {
+    const pc = docOf(prodDoc);
     const issued = dayOf(pc?.fields['dates.issue_date']);
-    results.push({ ruleId: 'CUSTOMS.saber.product_certificate', severity: 'high', status: !pc ? 'fail' : issued && arrival && issued >= arrival ? 'fail' : 'pass', title: 'A SABER product certificate (PCoC) is on the file for goods that need one', detail: !pc ? 'A line has a code that needs a product certificate and none is on the file.' : issued && arrival && issued >= arrival ? 'The product certificate was issued after the arrival.' : '', seen: { issued: issued?.toISOString().slice(0, 10) ?? null }, documents: pc ? [link(pc)] : [] });
+    results.push({ ruleId: `CUSTOMS.${key}.product_certificate`, severity: 'high', status: !pc ? 'fail' : issued && arrival && issued >= arrival ? 'fail' : 'pass', title: `A ${scheme} product certificate (PCoC) is on the file for goods that need one`, detail: !pc ? 'A line has a code that needs a product certificate and none is on the file.' : issued && arrival && issued >= arrival ? 'The product certificate was issued after the arrival.' : '', seen: { issued: issued?.toISOString().slice(0, 10) ?? null }, documents: pc ? [link(pc)] : [] });
   }
 
   // broker authorisation: where the country needs one per customer, it must be in force on the expected declaration date
@@ -224,14 +239,14 @@ export async function runCustomsChecks(tx: Tx, jobId: string, ctx: EvalContext, 
   const sf = shippedFrom({ mode: jobRow.mode, portOfLoading: jobRow.origin_port, airportOfDeparture: docOf('air_waybill')?.fields['routing.airport_departure'] ?? null, cmrPlaceTakenOver: docOf('cmr')?.fields['routing.place_of_receipt'] ?? null });
   const pol = sf.country;
   const kindNow = (await tx.query(`SELECT kind FROM customs_declaration WHERE job_id = $1`, [jobId])).rows[0]?.kind as string | undefined;
-  if (jobRow.destination_country && GCC.includes(jobRow.destination_country.trim()) && (!kindNow || ['import', 'bonded_release', 'free_zone_release'].includes(kindNow))) {
-    for (const o of origins.filter((x) => GCC.includes(x))) {
-      results.push({ ruleId: 'CUSTOMS.origin.gcc_direct', subject: `origin:${o}`, severity: 'high', status: !pol ? 'na' : pol === o ? 'pass' : 'fail', title: `GCC-origin goods (${o}) were shipped directly from ${o}`, detail: !pol ? `${sf.missing} Direct shipment cannot be checked: the duty exemption is not applied.` : pol === o ? '' : `By ${sf.mode === 'sea' ? 'sea' : sf.mode === 'air' ? 'air' : 'road'}, ${sf.basis} is in ${pol}, not in ${o}: the duty exemption does not apply.`, seen: { origin: o, shipped_from_country: pol, travel_mode: sf.mode, basis: sf.basis, port_of_loading_country: sf.mode === 'sea' ? pol : null } });
+  if (jobRow.destination_country && bloc.includes(jobRow.destination_country.trim()) && (!kindNow || ['import', 'bonded_release', 'free_zone_release'].includes(kindNow))) {
+    for (const o of origins.filter((x) => bloc.includes(x))) {
+      results.push({ ruleId: 'CUSTOMS.origin.gcc_direct', subject: `origin:${o}`, severity: 'high', status: !pol ? 'na' : pol === o ? 'pass' : 'fail', title: `${blocName}-origin goods (${o}) were shipped directly from ${o}`, detail: !pol ? `${sf.missing} Direct shipment cannot be checked: the duty exemption is not applied.` : pol === o ? '' : `By ${sf.mode === 'sea' ? 'sea' : sf.mode === 'air' ? 'air' : 'road'}, ${sf.basis} is in ${pol}, not in ${o}: the duty exemption does not apply.`, seen: { origin: o, shipped_from_country: pol, travel_mode: sf.mode, basis: sf.basis, port_of_loading_country: sf.mode === 'sea' ? pol : null } });
     }
     const paidRule = typeof f.gcc_duty_paid_rule_text?.value === 'string' ? (f.gcc_duty_paid_rule_text!.value as string).trim() : '';
     for (const l of (await tx.query(`SELECT line_no, duty_paid_in, duty_paid_proof FROM declaration_line WHERE job_id = $1 AND duty_paid_in IS NOT NULL ORDER BY line_no`, [jobId])).rows as Array<{ line_no: number; duty_paid_in: string; duty_paid_proof: string | null }>) {
       const ok = !!paidRule && !!l.duty_paid_proof?.trim();
-      results.push({ ruleId: 'CUSTOMS.origin.duty_paid_elsewhere', subject: `line:${l.line_no}`, severity: 'medium', status: ok ? 'pass' : 'fail', title: `Line ${l.line_no}: duty already paid in ${l.duty_paid_in.trim()} is shown and the rule for it is set`, detail: ok ? '' : !paidRule ? 'No rule is entered for goods that first entered another GCC state: enter it in the country’s rules. Nothing is assumed, so the duty is estimated in full.' : 'Give the proof that the duty was paid (a receipt or the other state’s declaration).', seen: { paid_in: l.duty_paid_in.trim(), proof: l.duty_paid_proof ?? null } });
+      results.push({ ruleId: 'CUSTOMS.origin.duty_paid_elsewhere', subject: `line:${l.line_no}`, severity: 'medium', status: ok ? 'pass' : 'fail', title: `Line ${l.line_no}: duty already paid in ${l.duty_paid_in.trim()} is shown and the rule for it is set`, detail: ok ? '' : !paidRule ? `No rule is entered for goods that first entered another ${blocName} state: enter it in the country’s rules. Nothing is assumed, so the duty is estimated in full.` : 'Give the proof that the duty was paid (a receipt or the other state’s declaration).', seen: { paid_in: l.duty_paid_in.trim(), proof: l.duty_paid_proof ?? null } });
     }
   }
   // the documents this regime needs (the company's own template per regime; empty by default)
@@ -352,21 +367,23 @@ async function quantityChecks(tx: Tx, inv: DocFacts | undefined, pl: DocFacts | 
  */
 async function dutyExemptions(tx: Tx, jobId: string, ctx: EvalContext, regime: string | null): Promise<Map<number, string>> {
   const out = new Map<number, string>();
+  const f = ctx.fields ?? {};
+  const bloc = listOf(f.bloc_countries?.value);
+  const blocName = typeof f.bloc_name?.value === 'string' && f.bloc_name.value.trim() ? f.bloc_name.value.trim() : 'the bloc';
   if (regime && !['import', 'bonded_release', 'free_zone_release'].includes(regime)) return out;
   const job = (await tx.query(`SELECT shipment_id, destination_country, origin_port, mode FROM job WHERE id = $1`, [jobId])).rows[0] as { shipment_id: string | null; destination_country: string | null; origin_port: string | null; mode: string | null } | undefined;
-  if (!job || !job.destination_country || !GCC.includes(job.destination_country.trim())) return out;
+  if (!job || !job.destination_country || !bloc.includes(job.destination_country.trim())) return out;
   const lines = (await tx.query(`SELECT line_no, origin_country, duty_paid_in, duty_paid_proof FROM declaration_line WHERE job_id = $1`, [jobId])).rows as Array<{ line_no: number; origin_country: string | null; duty_paid_in: string | null; duty_paid_proof: string | null }>;
   const docs = await documentsOf(tx, job.shipment_id);
   const coo = docs.find((d) => d.docType === 'certificate_of_origin');
   const cooCountry = iso2(coo?.fields['commercial.country_of_origin'] ?? null);
-  const f = ctx.fields ?? {};
   const originRule = typeof f.gcc_origin_rule_text?.value === 'string' ? (f.gcc_origin_rule_text!.value as string) : '';
   const paidRule = typeof f.gcc_duty_paid_rule_text?.value === 'string' ? (f.gcc_duty_paid_rule_text!.value as string).trim() : '';
   const pol = shippedFrom({ mode: job.mode, portOfLoading: job.origin_port, airportOfDeparture: docs.find((d) => d.docType === 'air_waybill')?.fields['routing.airport_departure'] ?? null, cmrPlaceTakenOver: docs.find((d) => d.docType === 'cmr')?.fields['routing.place_of_receipt'] ?? null }).country;
   for (const l of lines) {
     const o = l.origin_country?.trim();
-    if (l.duty_paid_in && GCC.includes(l.duty_paid_in.trim()) && paidRule && l.duty_paid_proof?.trim()) { out.set(l.line_no, `duty was already paid on first entry in ${l.duty_paid_in.trim()} (${l.duty_paid_proof.trim()}); your rule: ${paidRule}`); continue; }
-    if (o && GCC.includes(o) && coo && cooCountry && GCC.includes(cooCountry) && cooCountry === o && pol === o) out.set(l.line_no, `GCC origin (${o}) with a GCC certificate of origin, shipped directly from ${o}${originRule ? `; your value-added rule: ${originRule}` : ''}`);
+    if (l.duty_paid_in && bloc.includes(l.duty_paid_in.trim()) && paidRule && l.duty_paid_proof?.trim()) { out.set(l.line_no, `duty was already paid on first entry in ${l.duty_paid_in.trim()} (${l.duty_paid_proof.trim()}); your rule: ${paidRule}`); continue; }
+    if (o && bloc.includes(o) && coo && cooCountry && bloc.includes(cooCountry) && cooCountry === o && pol === o) out.set(l.line_no, `${blocName} origin (${o}) with a ${blocName} certificate of origin, shipped directly from ${o}${originRule ? `; your value-added rule: ${originRule}` : ''}`);
   }
   return out;
 }

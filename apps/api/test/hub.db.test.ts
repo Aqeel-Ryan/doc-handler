@@ -19,6 +19,7 @@ let O: Client;
 const ME = `user:${randomUUID()}`;
 const calls: Array<{ method: string; url: string; body: string; headers: Record<string, unknown> }> = [];
 let mode: 'ok' | 'fail' = 'ok';
+let pullMode: 'ok' | 'fail' = 'ok';
 const RECORDS = [
   { ref: `T-${run}-1`, customer: 'Argus Trading', email: 'buyer@argus.example', from: 'Busan', to: 'Hamad Port', kg: 18_000, incoterm: 'FOB' },
   { ref: `T-${run}-2`, customer: 'Beta Foods', email: 'ops@beta.example', from: 'Shanghai', to: 'Jebel Ali', kg: 6_500, incoterm: 'CIF' },
@@ -41,6 +42,7 @@ beforeAll(async () => {
       const body = Buffer.concat(chunks).toString('utf8');
       calls.push({ method: req.method ?? '', url: req.url ?? '', body, headers: req.headers });
       if (req.url?.startsWith('/cw')) { res.writeHead(200, { 'content-type': 'application/xml' }); return void res.end(XML); }
+      if (req.method === 'GET' && pullMode === 'fail') { res.writeHead(503); return void res.end('maintenance'); }
       if (req.method === 'GET') { res.writeHead(200, { 'content-type': 'application/json' }); return void res.end(JSON.stringify({ data: RECORDS })); }
       if (mode === 'fail') { res.writeHead(500); return void res.end('boom'); }
       res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ id: `X-${calls.length}` }));
@@ -100,6 +102,11 @@ describe('when sources disagree', () => {
     expect((await jobBy(RECORDS[1]!.ref)).weight_kg).toBe(6400);
     const c = (await tx((t) => openConflicts(t, j.id)))[0]!;
     expect(c).toMatchObject({ field: 'weight_kg', current_value: '6400', proposed_value: '6500', current_source: 'document:bl' });
+    // the disagreement is a problem on the Tasks screen, with both values and where each came from, until a person settles it
+    const row = ((await O.get('/tasks')).body.tasks as Array<{ id: string; title: string; explanation: string; segment: string; source: string }>).find((x) => x.id === `conflict:${c.id}`)!;
+    expect(row).toMatchObject({ source: 'finding', segment: 'review', title: 'The sources disagree on weight kg' });
+    expect(row.explanation).toContain('document:bl: 6400');
+    expect(row.explanation).toMatch(/tms:[^:]+: 6500/); // the proposed value and its source: the TMS connection
     // the same disagreement again does not raise a second conflict
     await tx((t) => ingestRecords(t, rest, [RECORDS[1]!], new Date()));
     expect(await tx((t) => openConflicts(t, j.id))).toHaveLength(1);
@@ -107,6 +114,7 @@ describe('when sources disagree', () => {
     await expect(tx((t) => resolveConflict(t, { label: ME }, c.id, 'proposed', ''))).rejects.toThrow(WorkflowError);
     await tx((t) => resolveConflict(t, { label: ME }, c.id, 'current', 'the bill of lading is right'));
     expect(await tx((t) => openConflicts(t, j.id))).toHaveLength(0);
+    expect(((await O.get('/tasks')).body.tasks as Array<{ id: string }>).some((x) => x.id === `conflict:${c.id}`)).toBe(false);
     expect((await jobBy(RECORDS[1]!.ref)).weight_kg).toBe(6400);
   });
 
@@ -199,6 +207,30 @@ describe('modules: a module that is off sends nothing, inbound keeps flowing', (
     expect(await queueOutbound2(j.id, 'status', { status: 'arrived' })).toMatchObject({ queued: expect.any(String) });
   });
   void retryOutbound;
+});
+
+describe('what goes wrong is visible: a failed pull is an error with its reason and a Retry', () => {
+  it('Tasks > Errors says why the pull failed and offers Retry; Retry that works clears it', async () => {
+    pullMode = 'fail';
+    const r = await tx((t) => pullConnection(t, rest, { env: ctx().env, fetch, now: new Date() }));
+    expect(r).toHaveProperty('error');
+    const failed = ((await O.get('/tasks')).body.tasks as Array<{ id: string; title: string; segment: string; failure: { reason: string; retry: { method: string; path: string } | null } }>).find((x) => x.id === `failure:pull:${rest.id}`)!;
+    expect(failed).toMatchObject({ segment: 'errors', title: 'Pulling from Sandbox REST failed' });
+    expect(failed.failure.reason).toMatch(/503|maintenance|answered/i);
+    expect(failed.failure.retry).toEqual({ method: 'POST', path: `/hub/connections/${rest.id}/refresh` });
+    expect((await O.post(failed.failure.retry!.path, {})).status).toBe(200); // it fails again: still there
+    expect(((await O.get('/tasks')).body.tasks as Array<{ id: string }>).some((x) => x.id === `failure:pull:${rest.id}`)).toBe(true);
+    pullMode = 'ok';
+    const ok = await O.post(failed.failure.retry!.path, {});
+    expect(ok.status).toBe(200);
+    expect(((await O.get('/tasks')).body.tasks as Array<{ id: string }>).some((x) => x.id === `failure:pull:${rest.id}`)).toBe(false);
+  });
+  it('a file connection that failed has no Retry (it waits for a file)', async () => {
+    await tx((t) => t.query(`UPDATE hub_connection SET status = 'error', last_error = 'The file had no rows.' WHERE id = $1`, [file]));
+    const row = ((await O.get('/tasks')).body.tasks as Array<{ id: string; failure: { retry: unknown } }>).find((x) => x.id === `failure:pull:${file}`)!;
+    expect(row.failure.retry).toBeNull();
+    await tx((t) => t.query(`UPDATE hub_connection SET status = 'connected', last_error = NULL WHERE id = $1`, [file]));
+  });
 });
 
 const queueOutbound2 = (jobId: string, group: 'booking' | 'status' | 'customs' | 'transport' | 'charges' | 'quote', payload: Record<string, unknown>) => tx((t) => queueOutbound(t, { connectionId: rest.id, jobId, group, payload }));

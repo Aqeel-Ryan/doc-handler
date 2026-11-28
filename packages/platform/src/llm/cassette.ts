@@ -1,3 +1,4 @@
+import { collectUsageIds, noteAiCall } from '@marsa/kernel';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import { tracked } from './usage.ts';
@@ -106,7 +107,15 @@ export class CassetteLlmProvider implements LlmProvider {
     return this.through(key, label, call);
   }
 
+  /** Every call, replayed or live, is noted for the AI decision trail with the recording it came from and the usage rows it wrote. */
   private async through<T>(key: string, label: string, call: () => Promise<T>): Promise<T> {
+    const { result, usageIds } = await collectUsageIds(() => this.answer(key, label, call));
+    const meta = (result as { meta?: { model?: string; promptVersion?: string } } | null)?.meta;
+    noteAiCall({ label, model: meta?.model ?? null, promptVersion: meta?.promptVersion ?? null, recordingId: key, usageIds });
+    return result;
+  }
+
+  private async answer<T>(key: string, label: string, call: () => Promise<T>): Promise<T> {
     const file = path.join(this.dir, `${key}.json`);
     // fill and fallback both answer from a recording when there is one; only fill writes a new one (fallback never writes what a customer sent).
     if ((this.mode === 'fill' || this.mode === 'fallback') && fs.existsSync(file)) return replay(file, label) as T;

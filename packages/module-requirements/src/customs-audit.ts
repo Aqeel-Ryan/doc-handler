@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { Tx } from '@marsa/db';
-import { audit, customerKey, productKey } from '@marsa/kernel';
+import { actorNames, audit, customerKey, productKey } from '@marsa/kernel';
 import { runCustomsChecks, type EvalContext } from './customs-evaluate.ts';
 import type { CustomsCheckResult } from './customs-checks.ts';
 import { editionFor } from './tariff-editions.ts';
@@ -61,6 +61,28 @@ async function auditOnlyChecks(tx: Tx, jobId: string, f: Awaited<ReturnType<type
   for (const l of (await tx.query(`SELECT line_no, description_en, hs_code FROM declaration_line WHERE job_id = $1 ORDER BY line_no`, [jobId])).rows as Array<{ line_no: number; description_en: string | null; hs_code: string | null }>) {
     const lib = ck && l.description_en ? (await tx.query(`SELECT hs_code FROM customer_product WHERE customer_key = $1 AND description_key = $2`, [ck, productKey(l.description_en)])).rows[0]?.hs_code as string | undefined : undefined;
     out.push({ ruleId: 'AUDIT.code.matches_library', subject: `line:${l.line_no}`, severity: 'high', status: !lib ? 'na' : lib === l.hs_code ? 'pass' : 'fail', title: `Line ${l.line_no}: the code is the one confirmed for this customer's product`, detail: !lib ? 'No code was confirmed for this product before.' : lib === l.hs_code ? '' : `The customer's library has ${lib} for this product and the declaration says ${l.hs_code}.`, seen: { declared: l.hs_code, library: lib ?? null } });
+  }
+  // The customer's standing instruction IN FORCE ON THE FILING DAY (a later version does not count against a declaration filed before it): the code it fixes for a product, the insurance it fixes, the trader number.
+  const ins = ck ? (await tx.query(`SELECT version, rules FROM customer_instruction WHERE customer_key = $1 AND created_at <= $2 ORDER BY version DESC LIMIT 1`, [ck, f.submitted_at ?? new Date()])).rows[0] as { version: number; rules: Array<Record<string, unknown>> } | undefined : undefined;
+  if (ins) {
+    const decl = (await tx.query(`SELECT line_no, description_en, hs_code, value FROM declaration_line WHERE job_id = $1 ORDER BY line_no`, [jobId])).rows as Array<{ line_no: number; description_en: string | null; hs_code: string | null; value: unknown }>;
+    for (const r of ins.rules) {
+      if (r.kind === 'product_code' && typeof r.match === 'string' && typeof r.code === 'string' && productKey(r.match)) {
+        for (const l of decl.filter((x) => productKey(x.description_en ?? '').includes(productKey(r.match as string)))) {
+          out.push({ ruleId: 'AUDIT.instruction.product_code', subject: `line:${l.line_no}`, severity: 'high', status: l.hs_code === r.code ? 'pass' : 'fail', title: `Line ${l.line_no}: the code is the one the customer's standing instruction fixes for this product`, detail: l.hs_code === r.code ? '' : `The instruction (version ${ins.version}, in force when this was filed) fixes ${r.code} for “${r.match}”; the declaration says ${l.hs_code ?? 'no code'}.`, seen: { instruction_version: ins.version, instructed: r.code, declared: l.hs_code } });
+        }
+      } else if (r.kind === 'insurance_percent' && typeof r.value === 'number') {
+        const v = (await tx.query(`SELECT insurance FROM customs_valuation WHERE job_id = $1`, [jobId])).rows[0]?.insurance;
+        const goods = decl.reduce((a, l) => a + (l.value == null ? 0 : Number(l.value)), 0);
+        if (goods > 0) {
+          const pct = v == null ? null : Math.round((Number(v) / goods) * 10_000) / 100;
+          out.push({ ruleId: 'AUDIT.instruction.insurance', severity: 'medium', status: pct != null && Math.abs(pct - r.value) <= 0.05 ? 'pass' : 'fail', title: 'The insurance is the percentage the customer\'s standing instruction fixes', detail: pct != null && Math.abs(pct - r.value) <= 0.05 ? '' : `The instruction (version ${ins.version}) fixes ${r.value}% of the goods value; the declaration has ${pct == null ? 'no insurance entered' : `${pct}%`}.`, seen: { instruction_version: ins.version, instructed_percent: r.value, declared_percent: pct } });
+        }
+      } else if (r.kind === 'aeo' && r.value === true && typeof r.number === 'string' && r.number.trim()) {
+        const tn = (await tx.query(`SELECT trader_no FROM declaration_header WHERE job_id = $1`, [jobId])).rows[0]?.trader_no as string | null | undefined;
+        out.push({ ruleId: 'AUDIT.instruction.trader', severity: 'medium', status: (tn ?? '').trim() === r.number.trim() ? 'pass' : 'fail', title: 'The trader number is the one the customer\'s standing instruction gives', detail: (tn ?? '').trim() === r.number.trim() ? '' : `The instruction (version ${ins.version}) gives ${r.number.trim()}; the declaration has ${tn?.trim() || 'none'}.`, seen: { instruction_version: ins.version, instructed: r.number.trim(), declared: tn ?? null } });
+      }
+    }
   }
   const ed = f.country && f.submitted_at ? await editionFor(tx, f.country, f.submitted_at) : null;
   out.push({ ruleId: 'AUDIT.tariff.edition', severity: 'medium', status: !ed || !f.tariff_edition_id ? 'na' : ed.id === f.tariff_edition_id ? 'pass' : 'fail', title: 'The tariff edition used was the one in force on the filing day', detail: !ed || !f.tariff_edition_id ? 'No tariff edition was recorded or is loaded for that day.' : ed.id === f.tariff_edition_id ? '' : `The declaration was prepared on another edition than ${ed.name}, which was in force when it was filed.`, seen: { used: f.tariff_edition_id, in_force: ed?.id ?? null } });
@@ -137,10 +159,16 @@ export async function auditDashboard(tx: Tx) {
 }
 
 /** One customer's audit pack: every audited declaration of theirs with its checks (rows for the CSV and the printable page). */
-export async function customerAuditPack(tx: Tx, customer: string): Promise<{ customer: string; rows: string[][] }> {
+export async function customerAuditPack(tx: Tx, customer: string): Promise<{ customer: string; rows: string[][]; trail: string[][] }> {
   const key = customerKey(customer);
   const rows = (await tx.query(
     `SELECT j.reference, a.declaration_no, a.audited_at, c.rule_id, c.subject_key, c.status, c.severity, c.title, c.detail, c.decision, c.decision_reason
        FROM declaration_audit a JOIN job j ON j.id = a.job_id JOIN declaration_audit_check c ON c.audit_id = a.id WHERE a.customer_key = $1 AND a.selected ORDER BY a.audited_at, c.rule_id, c.subject_key`, [key])).rows;
-  return { customer, rows: [['job', 'declaration', 'audited', 'check', 'subject', 'result', 'grade', 'title', 'detail', 'decision', 'reason'], ...rows.map((r) => [r.reference, r.declaration_no ?? '', r.audited_at ? new Date(r.audited_at).toISOString().slice(0, 10) : '', r.rule_id, r.subject_key, r.status, r.severity, r.title, r.detail, r.decision ?? '', r.decision_reason ?? ''])] };
+  // the AI decision trail of the audited declarations: what was suggested, by what, how sure, and what a person decided
+  const ai = (await tx.query(
+    `SELECT j.reference, s.kind, s.source, s.model, s.prompt_version, s.certainty, s.output, s.decision, s.decided_by, s.decided_at, s.decision_reason, s.recording_id
+       FROM ai_suggestion s JOIN job j ON j.id = s.job_id JOIN declaration_audit a ON a.job_id = j.id WHERE a.customer_key = $1 AND a.selected ORDER BY j.reference, s.created_at, s.id`, [key])).rows;
+  const names = await actorNames(tx, ai.map((r) => r.decided_by).filter(Boolean) as string[]);
+  const trail = [['job', 'ai kind', 'suggested by', 'model', 'prompt', 'certainty', 'suggestion', 'decision', 'decided by', 'decided at', 'reason', 'recording'], ...ai.map((r) => [r.reference, r.kind, r.source, r.model ?? '', r.prompt_version ?? '', r.certainty ?? '', JSON.stringify(r.output), r.decision, r.decided_by ? names.get(r.decided_by)?.name ?? r.decided_by : '', r.decided_at ? new Date(r.decided_at).toISOString().slice(0, 16) : '', r.decision_reason ?? '', r.recording_id ?? ''])];
+  return { customer, trail, rows: [['job', 'declaration', 'audited', 'check', 'subject', 'result', 'grade', 'title', 'detail', 'decision', 'reason'], ...rows.map((r) => [r.reference, r.declaration_no ?? '', r.audited_at ? new Date(r.audited_at).toISOString().slice(0, 10) : '', r.rule_id, r.subject_key, r.status, r.severity, r.title, r.detail, r.decision ?? '', r.decision_reason ?? ''])] };
 }

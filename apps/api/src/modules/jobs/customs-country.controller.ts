@@ -5,7 +5,8 @@ import { withoutViewer, withTenant } from '@marsa/db';
 import { audit, buildFilingPack, COUNTRY_NAMES, FilingNotConnected, filingAdapterFor, packCsv, REGIONS, systemFor, TEMPLATE_COUNTRIES } from '@marsa/kernel';
 import { llmModels, type Deps } from '@marsa/module-consistency';
 import { filingPackPdf as pdfOfFilingPack, PdfEngineMissing, GUARANTEE_REGIMES_DEFAULT, clearGuarantee, confirmRegime, getGuarantee, recordReExported, saveGuarantee, GUARANTEE_KINDS, decideReassessment, listReassessments, noteReassessment, recordInspectionDetail, recordLane, packXlsx, sanctions, confirmArabic, setArabicDraft, addBrokerAuth, approveDeclaration, clearanceRegion, fourEyesOn, listBrokerAuth, overrideClearanceRegion, revokeBrokerAuth, setFourEyes, setNationalStatus, statusHistory, statusesInText, clearanceCountry, confirmLineCodes, customerKey, customsEvalContext, instructionTrader, raiseCustomsTasks, disableCountry, enabledCountries, enableCountry, getDeclaration, getHeader, getLines, getValuation, instructionCode, instructionHistory, instructionInsurance, latestInstruction, latestProfile, libraryHit, linesFromInvoice, listLibrary, noteSuggested, overrideClearanceCountry, profileHistory, replaceLines, rulesForJob, saveInstruction, saveProfile, setHeader, setValuation, type Rule } from '@marsa/module-workflow';
-import { translateGoods, checkCode, editionFor, estimateFor, listChecks, listEditions, lookupTariffFor, runCustomsChecks, suggestCodes, type EvalContext } from '@marsa/module-requirements';
+import { recordSuggestion, withAiTrace } from '@marsa/kernel';
+import { TRANSLATE_GOODS_PROMPT_VERSION, translateGoods, checkCode, editionFor, estimateFor, listChecks, listEditions, lookupTariffFor, runCustomsChecks, suggestCodes, type EvalContext } from '@marsa/module-requirements';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { InModule } from '../../common/module.guard.ts';
 import { messagesOnly, parse, workflowHttpError } from '../../common/http.ts';
@@ -193,6 +194,16 @@ export class CustomsCountryController {
     return this.tx(req, async (tx) => checkCode(tx, (await clearanceCountry(tx, id)).country, code));
   }
 
+  /** The AI decision trail for a line's suggested code: the customer's standing instruction or confirmed history when one names it, else the tariff match's top three (one record per distinct answer). */
+  private async recordCodeSuggestion(tx: Parameters<Parameters<typeof withTenant>[2]>[0], jobId: string, l: { id: string; line_no: number; description_en: string | null }, instruction: string | null, library: string | null) {
+    const { ctx } = await this.context(tx, jobId);
+    let output: unknown = null, certainty: string | null = null, source: 'rules' | 'library' = 'rules', version = 'tariff-match-1';
+    if (instruction || library) { output = { code12: instruction ?? library, from: instruction ? 'the customer\'s standing instruction' : 'the customer\'s confirmed history' }; certainty = 'high'; source = 'library'; version = 'customer-history-1'; }
+    else if (l.description_en && ctx.country) { const sug = await suggestCodes(tx, ctx.country, l.description_en); if (sug.suggestions.length) { output = { top: sug.suggestions.slice(0, 3).map((x) => ({ code12: x.code12, certainty: x.certainty, why: x.why })), needs_specialist: sug.needs_specialist }; certainty = sug.suggestions[0]!.certainty; } }
+    if (!output) return;
+    await recordSuggestion(tx, { kind: 'tariff_code', subjectType: 'declaration_line', subjectId: l.id, jobId, source, promptVersion: version, model: null, inputRefs: { job_id: jobId, line_no: l.line_no, country: ctx.country, tariff_edition: 'the edition in force on the job date' }, output, certainty });
+  }
+
   private async recheck(tx: Parameters<Parameters<typeof withTenant>[2]>[0], id: string) {
     const out = await runCustomsChecks(tx, id, await customsEvalContext(tx, id), (await getDeclaration(tx, id))?.data);
     await raiseCustomsTasks(tx, id, out.tasks);
@@ -210,7 +221,12 @@ export class CustomsCountryController {
         // remember what each line's code was suggested to be, so a different confirmed code is an override with a reason
         const { job } = await this.context(tx, id);
         const ins = await latestInstruction(tx, job.customer_name);
-        for (const l of r) { const lib = await libraryHit(tx, job.customer_name, l.description_en); await noteSuggested(tx, id, l.line_no, instructionCode(ins, l.description_en)?.code12 ?? lib?.code12 ?? null); }
+        for (const l of r) {
+          const lib = await libraryHit(tx, job.customer_name, l.description_en);
+          const si = instructionCode(ins, l.description_en);
+          await noteSuggested(tx, id, l.line_no, si?.code12 ?? lib?.code12 ?? null);
+          await this.recordCodeSuggestion(tx, id, l, si?.code12 ?? null, lib?.code12 ?? null);
+        }
         await this.recheck(tx, id);
         return r;
       });
@@ -367,9 +383,10 @@ export class CustomsCountryController {
         if (!l) throw new NotFoundException('Not found.');
         const lib = await libraryHit(tx, job.customer_name, l.description_en);
         if (lib?.description_ar) { await setArabicDraft(tx, actor, id, lineNo, lib.description_ar, 'library'); return { text: lib.description_ar, from: 'library', status: 'confirmed' }; }
-        const t = await translateGoods(this.deps.llm, llmModels().classify, l.description_en ?? '');
+        const { result: t, calls } = await withAiTrace(() => translateGoods(this.deps.llm, llmModels().classify, l.description_en ?? ''));
         if (t.status !== 'ok') throw new ConflictException(t.reason);
         await setArabicDraft(tx, actor, id, lineNo, t.text, 'model');
+        await recordSuggestion(tx, { kind: 'arabic_translation', subjectType: 'declaration_line', subjectId: l.id, jobId: id, source: 'model', calls, promptVersion: TRANSLATE_GOODS_PROMPT_VERSION, inputRefs: { job_id: id, line_no: lineNo, description_en: 'the invoice line (not copied here)' }, output: { arabic: t.text }, certainty: 'draft: a declarant confirms it' });
         return { text: t.text, from: 'model', status: 'draft' };
       });
     } catch (e) { if (e instanceof HttpException) throw e; return workflowHttpError(e); }

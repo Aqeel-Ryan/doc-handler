@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { withTenant, type Db } from '@marsa/db';
+import { customerKey } from '@marsa/kernel';
 import { auditDeclaration } from '@marsa/module-requirements';
 import { customsEvalContext } from '@marsa/module-workflow';
 import { Client, newTenant, newUser, setupDb, startApi, testDeps } from './helpers.ts';
@@ -78,6 +79,31 @@ describe('auditing a filed declaration', () => {
     expect(after).toMatchObject({ decision: 'overridden', decision_reason: expect.stringMatching(/second consignment/), decided_by: `user:${d1Id}` });
   });
 
+  it('a filed declaration that contradicts the customer’s standing instruction in force when it was filed is a graded finding; a later version does not count against it; one that follows it passes', async () => {
+    await O.req('PUT', '/customs/audit/settings', settings({ sample_percent: 100 }));
+    const customer = `Instructed ${run}`;
+    const mk = async (rules: unknown[], at: string) => sql(async (t) => { const v = Number((await t.query(`SELECT coalesce(max(version), 0) + 1 AS v FROM customer_instruction WHERE customer_key = $1`, [customerKey(customer)])).rows[0].v); await t.query(`INSERT INTO customer_instruction (tenant_id, customer_key, version, text, rules, created_by, created_at) VALUES (app_current_tenant(), $1, $2, 'standing', $3, 'user:t', $4)`, [customerKey(customer), v, JSON.stringify(rules), at]); return v; });
+    await mk([{ kind: 'product_code', match: 'floor tiles', code: '690721000002' }, { kind: 'insurance_percent', value: 0.5 }, { kind: 'aeo', value: true, number: 'AEO-777' }], new Date(Date.now() - 86_400_000).toISOString());
+    const j = await filedJob(customer, 'China');                    // filed now, with code …001, no insurance and no trader number
+    await mk([{ kind: 'product_code', match: 'floor tiles', code: '690721000001' }], new Date(Date.now() + 86_400_000).toISOString()); // a LATER version that would have agreed
+    expect((await O.post(`/jobs/${j}/audit`, {})).body).toMatchObject({ selected: true });
+    const mine = (await D1.get('/customs/audit')).body.find((a: { job_id: string }) => a.job_id === j);
+    const checks = (await D1.get(`/customs/audit/${mine.id}`)).body.checks as Array<{ rule_id: string; subject_key: string; status: string; severity: string; detail: string; routed_to: string | null; seen: Record<string, unknown> }>;
+    const code = checks.find((c) => c.rule_id === 'AUDIT.instruction.product_code' && c.subject_key === 'line:1')!;
+    expect(code).toMatchObject({ status: 'fail', severity: 'high', routed_to: `user:${d1Id}` });
+    expect(code.detail).toMatch(/version 1, in force when this was filed\) fixes 690721000002/);
+    expect(code.seen).toMatchObject({ instruction_version: 1, instructed: '690721000002', declared: '690721000001' });
+    expect(checks.find((c) => c.rule_id === 'AUDIT.instruction.insurance')).toMatchObject({ status: 'fail' });
+    expect(checks.find((c) => c.rule_id === 'AUDIT.instruction.trader')).toMatchObject({ status: 'fail' });
+    // a declaration that follows its instruction passes
+    const customer2 = `Followed ${run}`;
+    await sql(async (t) => t.query(`INSERT INTO customer_instruction (tenant_id, customer_key, version, text, rules, created_by, created_at) VALUES (app_current_tenant(), $1, 1, 'standing', $2, 'user:t', now() - interval '1 day')`, [customerKey(customer2), JSON.stringify([{ kind: 'product_code', match: 'floor tiles', code: '690721000001' }])]));
+    const k = await filedJob(customer2, 'China');
+    await O.post(`/jobs/${k}/audit`, {});
+    const mine2 = (await D1.get('/customs/audit')).body.find((a: { job_id: string }) => a.job_id === k) ?? (await sql(async (t) => ({ id: (await t.query(`SELECT id FROM declaration_audit WHERE job_id = $1`, [k])).rows[0].id })));
+    expect(((await D1.get(`/customs/audit/${mine2.id}`)).body.checks as Array<{ rule_id: string; status: string }>).find((c) => c.rule_id === 'AUDIT.instruction.product_code')!.status).toBe('pass');
+  });
+
   it('a manager can decide a finding that went to someone else; confirming needs no reason', async () => {
     const j = await filedJob();
     await O.post(`/jobs/${j}/audit`, {});
@@ -124,6 +150,22 @@ describe('the dashboard and the customer pack', () => {
     const csv = await O.getRaw(`/customs/audit/pack.csv?customer=${encodeURIComponent(customer)}`);
     expect(csv.status).toBe(200);
     expect(await csv.text()).toContain('CUSTOMS.origin.certificate');
+    // the AI decision trail of the audited declarations is part of the pack
+    await sql(async (t) => {
+      const jid = (await t.query(`SELECT a.job_id FROM declaration_audit a WHERE a.customer_key = $1 AND a.selected LIMIT 1`, [customerKey(customer)])).rows[0].job_id as string;
+      const { recordSuggestion, decideSuggestion } = await import('@marsa/kernel');
+      await recordSuggestion(t, { kind: 'tariff_code', subjectType: 'declaration_line', subjectId: `audit-${run}`, jobId: jid, source: 'rules', promptVersion: 'tariff-match-1', model: null, inputRefs: { job_id: jid }, output: { code12: '690721000001' }, certainty: 'high' });
+      await decideSuggestion(t, { kind: 'tariff_code', subjectType: 'declaration_line', subjectId: `audit-${run}`, decision: 'accepted', by: `user:${d1Id}` });
+    });
+    const p2 = (await O.get(`/customs/audit/pack?customer=${encodeURIComponent(customer)}`)).body;
+    expect(p.trail[0]).toEqual(['job', 'ai kind', 'suggested by', 'model', 'prompt', 'certainty', 'suggestion', 'decision', 'decided by', 'decided at', 'reason', 'recording']);
+    const t = p2.trail.filter((r: string[]) => r[1] === 'tariff_code');
+    expect(t.length).toBeGreaterThan(0);
+    const decided = t.find((r: string[]) => r[7] === 'accepted');
+    expect(decided![2]).toBe('rules');
+    expect(decided![8]).toBeTruthy(); // by whom (a name, not an id)
+    expect(decided![8]).not.toMatch(/^user:/);
+    expect((await (await O.getRaw(`/customs/audit/pack.csv?customer=${encodeURIComponent(customer)}`)).text())).toContain('"ai kind"');
     expect((await D1.get(`/customs/audit/pack?customer=x`)).status).toBe(403);
   });
 });

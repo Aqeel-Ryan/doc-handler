@@ -26,6 +26,7 @@ MARSA reads every document on a sea-freight shipment, compares them against each
 | Running one whole Sales job through the real screens with a fake mail server and screenshots | [[docs/guides/sales-flow-test\|sales-flow-test]] |
 | The data hub: the shared job record, where each field came from, who wins when sources disagree, connections to a TMS / ERP, and writes back through the ApprovalGate | [[docs/guides/data-hub\|data-hub]] |
 | Customs for Qatar, the UAE and Saudi Arabia: country profiles, the clearance country of a job, tariff editions and their import | [[docs/guides/customs-countries\|customs-countries]], [[docs/plans/CUSTOMS-GCC\|CUSTOMS-GCC]] |
+| What a model suggested to a person and what they decided (the AI decision trail) | [[docs/guides/ai-decision-trail\|ai-decision-trail]] |
 | Core and the five modules, how a licence is checked, what a module in trial, grace or off does | [[docs/guides/modules\|modules]] |
 | Making each department a module sold alone (today's 8 modules, what assumes what, which routes, jobs, tools and commands are guarded) | [[docs/plans/MODULES-STANDALONE\|MODULES-STANDALONE]] |
 | Customs for Qatar, the UAE and Saudi Arabia: what exists and what is missing, capability by capability | [[docs/plans/CUSTOMS-GCC\|CUSTOMS-GCC]] |

@@ -1,5 +1,5 @@
 import type { Tx } from '@marsa/db';
-import { audit } from '@marsa/kernel';
+import { decideSuggestion, audit } from '@marsa/kernel';
 import { addEvent, jobRow, lockJob, WorkflowError, type Actor } from './jobs.ts';
 import { getLines } from './declaration-lines.ts';
 
@@ -40,6 +40,8 @@ export async function confirmLineCodes(tx: Tx, actor: Actor, jobId: string, item
     const reason = it.reason?.trim() || null;
     if (suggested && suggested !== l.hs_code && !reason) throw new WorkflowError('invalid', `Line ${l.line_no}: the code is not the one suggested (${suggested}). Say why.`);
     await tx.query(`UPDATE declaration_line SET code_confirmed_by = $2, code_confirmed_at = now(), code_override_reason = $3 WHERE id = $1`, [l.id, actor.label, reason]);
+    // the AI decision trail: the suggestion for this line is accepted, or overridden with the reason given above
+    await decideSuggestion(tx, { kind: 'tariff_code', subjectType: 'declaration_line', subjectId: l.id, decision: suggested && suggested !== l.hs_code ? 'overridden' : 'accepted', by: actor.label, reason, output: { code12: l.hs_code } });
     const ck = customerKey(job.customer_name), pk = productKey(l.description_en);
     if (ck && pk) {
       await tx.query(

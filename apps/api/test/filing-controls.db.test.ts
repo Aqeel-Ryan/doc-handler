@@ -406,3 +406,66 @@ describe('the result of a declaration', () => {
     expect(ev[0].summary).toBe('Duties and taxes: quoted AED 55.00, paid AED 66.00 (over by AED 11.00)');
   });
 });
+
+describe('the AI decision trail on a declaration', () => {
+  const customer = `Trail ${run}`;
+  const trail = async (c: Client, jobId: string) => (await c.get(`/jobs/${jobId}/ai-trail`)).body.items as Array<{ kind: string; source: string; model: string | null; prompt_version: string | null; certainty: string | null; recording_id: string | null; usage_ids: string[]; decision: string; decided_by_name: string | null; decision_reason: string | null; line: string; input_refs: Record<string, unknown>; output: Record<string, unknown> }>;
+
+  it('a code suggested from the tariff is recorded with its certainty and what it rested on; confirming it accepts it, and the item says so by name', async () => {
+    const a = await newJob('AEJEA', 'AE', customer);
+    await D1.req('PUT', `/jobs/${a.jobId}/declaration/lines`, { lines: [line({ description_en: 'ceramic floor tiles' })] });
+    const before = (await trail(O, a.jobId)).filter((x) => x.kind === 'tariff_code');
+    expect(before).toHaveLength(1);
+    expect(before[0]).toMatchObject({ source: 'rules', decision: 'pending', prompt_version: 'tariff-match-1' });
+    expect(before[0]!.certainty).toMatch(/high|medium|low/);
+    expect(before[0]!.input_refs).toMatchObject({ job_id: a.jobId, line_no: 1, country: 'AE' });
+    expect(JSON.stringify(before[0]!.output)).toContain('690721000001');
+    expect(before[0]!.line).toMatch(/not decided yet/);
+    expect((await D1.post(`/jobs/${a.jobId}/declaration/lines/confirm`, { items: [{ line_no: 1 }] })).status).toBe(200);
+    const after = (await trail(O, a.jobId)).filter((x) => x.kind === 'tariff_code');
+    expect(after[0]).toMatchObject({ decision: 'accepted' });
+    expect(after[0]!.decided_by_name).toBeTruthy();
+    expect(after[0]!.line).toMatch(/^Suggested by a rule, confirmed by /);
+  });
+
+  it('a different code is an override: refused without a reason, recorded with it', async () => {
+    const a = await newJob('AEJEA', 'AE', customer);
+    await D1.req('PUT', `/jobs/${a.jobId}/declaration/lines`, { lines: [line({ description_en: 'ceramic floor tiles' })] });
+    await sql((t) => t.query(`UPDATE declaration_line SET hs_code = '690721000009' WHERE job_id = $1`, [a.jobId]));
+    expect((await D1.post(`/jobs/${a.jobId}/declaration/lines/confirm`, { items: [{ line_no: 1 }] })).status).toBeGreaterThanOrEqual(400);
+    expect((await trail(O, a.jobId)).find((x) => x.kind === 'tariff_code')!.decision).toBe('pending'); // refused: nothing decided
+    expect((await D1.post(`/jobs/${a.jobId}/declaration/lines/confirm`, { items: [{ line_no: 1, reason: 'the customer\u2019s product is the 09 variant' }] })).status).toBe(200);
+    const t = (await trail(O, a.jobId)).find((x) => x.kind === 'tariff_code')!;
+    expect(t).toMatchObject({ decision: 'overridden', decision_reason: 'the customer\u2019s product is the 09 variant' });
+    expect(t.line).toMatch(/overridden by .*: the customer/);
+  });
+
+  it('the decision helper itself refuses an override of a code without a reason', async () => {
+    const { decideSuggestion, recordSuggestion } = await import('@marsa/kernel');
+    await sql(async (t) => {
+      await recordSuggestion(t, { kind: 'tariff_code', subjectType: 'declaration_line', subjectId: 'x-1', source: 'rules', inputRefs: {}, output: {} });
+      await expect(decideSuggestion(t, { kind: 'tariff_code', subjectType: 'declaration_line', subjectId: 'x-1', decision: 'overridden', by: 'user:t', reason: '  ' })).rejects.toThrow(/Say why/);
+      expect(await decideSuggestion(t, { kind: 'tariff_code', subjectType: 'declaration_line', subjectId: 'x-1', decision: 'overridden', by: 'user:t', reason: 'because' })).toBeTruthy();
+      expect(await decideSuggestion(t, { kind: 'tariff_code', subjectType: 'declaration_line', subjectId: 'nothing-suggested', decision: 'accepted', by: 'user:t' })).toBeNull(); // a value typed from nothing is not an AI decision
+    });
+  });
+
+  it('an Arabic translation is recorded with the model, the prompt version and the recording; confirming it as it stands accepts it, changing it edits it', async () => {
+    const a = await newJob('AEJEA', 'AE', customer);
+    await D1.req('PUT', `/jobs/${a.jobId}/declaration/lines`, { lines: [line({ description_en: 'Glazed ceramic floor tiles 60x60 cm' })] });
+    expect((await D1.post(`/jobs/${a.jobId}/declaration/lines/1/arabic-draft`, {})).status).toBe(200);
+    const x = (await trail(O, a.jobId)).find((i) => i.kind === 'arabic_translation')!;
+    expect(x).toMatchObject({ source: 'model', decision: 'pending', prompt_version: 'goods-ar-1' });
+    expect(x.model).toMatch(/claude/);
+    expect(x.recording_id).toMatch(/^[0-9a-f]{32}$/);
+    expect(JSON.stringify(x.output)).toMatch(/[\u0600-\u06FF]/);
+    expect(x.input_refs).toMatchObject({ job_id: a.jobId, line_no: 1 });
+    expect((await D1.post(`/jobs/${a.jobId}/declaration/lines/1/arabic-confirm`, { text: 'بلاط سيراميك أرضي مزجج' })).status).toBe(200);
+    expect((await trail(O, a.jobId)).find((i) => i.kind === 'arabic_translation')).toMatchObject({ decision: 'edited' });
+    const b = await newJob('AEJEA', 'AE', customer);
+    await D1.req('PUT', `/jobs/${b.jobId}/declaration/lines`, { lines: [line({ description_en: 'Glazed ceramic floor tiles 60x60 cm' })] });
+    await D1.post(`/jobs/${b.jobId}/declaration/lines/1/arabic-draft`, {});
+    expect((await D1.post(`/jobs/${b.jobId}/declaration/lines/1/arabic-confirm`, {})).status).toBe(200);
+    expect((await trail(O, b.jobId)).find((i) => i.kind === 'arabic_translation')).toMatchObject({ decision: 'accepted' });
+  });
+});

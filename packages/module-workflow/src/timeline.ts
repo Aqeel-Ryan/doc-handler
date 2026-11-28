@@ -102,11 +102,16 @@ export async function manifestTick(tx: Tx, jobId: string, now = new Date()): Pro
   const have = (await tx.query(`SELECT manifest_no FROM declaration_header WHERE job_id = $1`, [jobId])).rows[0]?.manifest_no as string | null | undefined;
   const decl = (await tx.query(`SELECT status FROM customs_declaration WHERE job_id = $1`, [jobId])).rows[0] as { status: string } | undefined;
   if (have?.trim() || (decl && !['draft', 'ready'].includes(decl.status))) return did;
+  // the windows are the clearance country's own (its profile); a country whose profile has none has no manifest task
+  const rules = await rulesForJob(tx, jobId);
+  const num = (k: string): number | null => { const v = rules.status === 'ok' ? rules.profile.fields[k]?.value : null; return typeof v === 'number' ? v : null; };
+  const startsAt = num('manifest_task_starts_hours_before_arrival'), escalateAt = num('manifest_escalation_hours_before_arrival');
+  if (startsAt == null) return did;
   const left = (eta.getTime() - now.getTime()) / H;
-  if (left > 72 || left < -24) return did;
+  if (left > startsAt || left < -24) return did;
   const people = await escalationPeople(tx, { assignee_user_id: job.assignee_user_id ?? null, handed_to_user_id: job.handed_to_user_id ?? null });
   const day = now.toISOString().slice(0, 10);
   if (await raiseTask(tx, people, `${job.reference}: find the manifest number (${day})`, 'Ask the shipping line or the terminal operator for the manifest number, the date and the operator. The bill number is the carrier prefix and the B/L number.', `/jobs/${jobId}`, 'service:manifest')) did.push('manifest task');
-  if (left <= 24 && await raiseTask(tx, people, `${job.reference}: the manifest is still missing one day before arrival`, 'The declaration cannot be filed without it. Chase the line and the terminal now.', `/jobs/${jobId}`, 'service:manifest')) did.push('manifest escalated');
+  if (escalateAt != null && left <= escalateAt && await raiseTask(tx, people, `${job.reference}: the manifest is still missing ${escalateAt} hours before arrival`, 'The declaration cannot be filed without it. Chase the line and the terminal now.', `/jobs/${jobId}`, 'service:manifest')) did.push('manifest escalated');
   return did;
 }

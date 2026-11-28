@@ -176,8 +176,9 @@ export async function followupTick(tx: Tx, now: Date): Promise<string[]> {
         const wanted = new Date(eta.getTime() - packDays * 86_400_000);
         for (const it of active) if (!it.next_followup_at || new Date(it.next_followup_at) > (wanted > now ? wanted : now)) { const when = wanted > now ? wanted : now; await tx.query(`UPDATE job_document_item SET next_followup_at = $2 WHERE id = $1`, [it.id, when]); it.next_followup_at = when; }
       }
-      if (now.getTime() >= eta.getTime() - 2 * 86_400_000 && now < eta) {
-        await raiseTask(tx, await escalationPeople(tx, j), `${j.reference}: documents still missing two days before arrival`, `Still missing: ${active.map((i) => docLabel(i.doc_type)).join(', ')}. The vessel arrives on ${eta.toISOString().slice(0, 10)}.`, `/jobs/${id}`);
+      const escalateDays = rules.status === 'ok' && typeof rules.profile.fields.document_escalation_days_before_eta?.value === 'number' ? (rules.profile.fields.document_escalation_days_before_eta.value as number) : null;
+      if (escalateDays != null && now.getTime() >= eta.getTime() - escalateDays * 86_400_000 && now < eta) {
+        await raiseTask(tx, await escalationPeople(tx, j), `${j.reference}: documents still missing ${escalateDays} day${escalateDays === 1 ? '' : 's'} before arrival`, `Still missing: ${active.map((i) => docLabel(i.doc_type)).join(', ')}. The vessel arrives on ${eta.toISOString().slice(0, 10)}.`, `/jobs/${id}`);
       }
     }
     const due = active.filter((i) => i.next_followup_at && new Date(i.next_followup_at) <= now);

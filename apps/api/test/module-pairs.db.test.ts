@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { withoutViewer, withTenant, type Db } from '@marsa/db';
 import { MODULES, type ModuleName } from '@marsa/kernel';
-import { pushToConnections, recordDutyPaid, saveConnection } from '@marsa/module-workflow';
+import { markPaid, pushToConnections, recordDutyPaid, saveConnection } from '@marsa/module-workflow';
 import { seedTenant } from '../../../tools/scripts/seed.ts';
 import { routes } from './support/route-table.ts';
 import { Client, newUser, setupDb, startApi, testDeps } from './helpers.ts';
@@ -74,6 +74,31 @@ describe('where two modules touch', () => {
     expect(await charges(t, jobId)).toHaveLength(2);
     expect(await pending(t)).toBe(1);
     expect((await c.get(`/jobs/${jobId}/charges.csv`)).status).toBe(200);
+  });
+
+  it('Customs alone with a TMS: duty, import VAT and a fee each go as a separate charge line, as pass-through disbursements', async () => {
+    const { t, c } = await company(['customs']);
+    await tx(t, (x) => saveConnection(x, `user:${randomUUID()}`, { name: 'Our TMS', adapter: 'rest', settings: { url: 'https://tms.example/jobs' } }));
+    const jobId = await declaredJob(t, c);
+    await tx(t, (x) => recordDutyPaid(x, actor, jobId, { amount: 120, currency: 'QAR', receiptRef: 'R-1', vatAmount: 18 }));
+    // a port fee paid for the cargo
+    const pid = await tx(t, async (x) => (await x.query(`INSERT INTO payment_request (tenant_id, job_id, purpose, payee, amount, currency, status, requested_by, approved_by, approved_at, bill_no) VALUES (app_current_tenant(), $1, 'port', 'Port Authority', 75, 'QAR', 'approved', 'user:t', 'user:u', now(), 'BILL-7') RETURNING id`, [jobId])).rows[0].id as string);
+    await tx(t, (x) => markPaid(x, actor, jobId, pid, 'RC-9'));
+    const pushed = await tx(t, async (x) => (await x.query(`SELECT payload FROM hub_outbound WHERE job_id = $1 AND field_group = 'charges' ORDER BY created_at`, [jobId])).rows.map((r) => r.payload as { charge_lines: Array<{ kind: string; amount: number; currency: string; pass_through: boolean; description: string }>; duty_paid?: number; vat_paid?: number | null }));
+    expect(pushed).toHaveLength(2);
+    expect(pushed[0]!.charge_lines.map((l) => [l.kind, l.amount, l.currency, l.pass_through])).toEqual([['duty', 120, 'QAR', true], ['vat', 18, 'QAR', true]]);
+    expect(pushed[0]).toMatchObject({ duty_paid: 120, vat_paid: 18 });
+    expect(pushed[0]!.charge_lines[1]!.description).toMatch(/^Import VAT/);
+    expect(pushed[1]!.charge_lines).toEqual([expect.objectContaining({ kind: 'fee', purpose: 'port', amount: 75, currency: 'QAR', pass_through: true, description: 'Port Authority, bill BILL-7' })]);
+  });
+
+  it('Customs + Accounts: a paid fee is for Accounts to invoice and is not sent to the TMS', async () => {
+    const { t, c } = await company(['customs', 'accounts']);
+    await tx(t, (x) => saveConnection(x, `user:${randomUUID()}`, { name: 'Our TMS', adapter: 'rest', settings: { url: 'https://tms.example/jobs' } }));
+    const jobId = await declaredJob(t, c);
+    const pid = await tx(t, async (x) => (await x.query(`INSERT INTO payment_request (tenant_id, job_id, purpose, payee, amount, currency, status, requested_by, approved_by, approved_at) VALUES (app_current_tenant(), $1, 'terminal', 'Terminal', 40, 'QAR', 'approved', 'user:t', 'user:u', now()) RETURNING id`, [jobId])).rows[0].id as string);
+    await tx(t, (x) => markPaid(x, actor, jobId, pid, 'RC-1'));
+    expect(await pending(t)).toBe(0);
   });
 
   it('Sales + Customs: what Sales produces is Sales’; Operations’ data is not produced here, so nothing of it is queued', async () => {

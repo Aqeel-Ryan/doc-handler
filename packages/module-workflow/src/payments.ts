@@ -1,6 +1,7 @@
 import type { Tx } from '@marsa/db';
-import { audit } from '@marsa/kernel';
+import { dbEntitlements, audit } from '@marsa/kernel';
 import { addCharge } from './charges.ts';
+import { pushToConnections } from './hub/writes.ts';
 import { clearanceCountry } from './customs-country.ts';
 import { addEvent, jobRow, lockJob, WorkflowError, type Actor } from './jobs.ts';
 
@@ -103,6 +104,8 @@ export async function markPaid(tx: Tx, actor: Actor, jobId: string, id: string, 
     await addCharge(tx, jobId, { kind, direction: 'payable', description: `${p.payee}${p.bill_no ? `, bill ${p.bill_no}` : ''}${p.declaration_no ? `, declaration ${p.declaration_no}` : ''}`, counterparty: p.payee, amount: p.amount, currency: p.currency, dept: 'customs', sourceRef: `payment:${id}`, by: actor.label });
     await addCharge(tx, jobId, { kind, direction: 'receivable', description: `${p.payee} paid on your behalf (at cost)`, counterparty: job.customer_name, amount: p.amount, currency: p.currency, dept: 'customs', sourceRef: `payment-recv:${id}`, by: actor.label });
     await tx.query(`UPDATE payment_request SET posted_at = now() WHERE id = $1`, [id]);
+    // a fee paid for the cargo (port, terminal, shipping line) is its own charge line for the company's other system when Accounts is not here to invoice it
+    if (!(await dbEntitlements(tx).has('accounts'))) await pushToConnections(tx, { jobId, group: 'charges', producedBy: 'customs', actor: actor.label, payload: { charge_lines: [{ kind: 'fee', purpose: p.purpose, description: `${p.payee}${p.bill_no ? `, bill ${p.bill_no}` : ''}`, amount: Number(p.amount), currency: String(p.currency).trim(), pass_through: true, government_fee: p.purpose === 'port' }], declaration_no: p.declaration_no ?? null, receipt_ref: receiptRef.trim() } });
   } else if ((await tx.query(`SELECT 1 FROM customs_declaration WHERE job_id = $1 AND duty_amount IS NOT NULL`, [jobId])).rows[0]) {
     await tx.query(`UPDATE payment_request SET posted_at = now() WHERE id = $1`, [id]);
   }

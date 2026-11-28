@@ -1,5 +1,5 @@
 import { withoutTenant, withTenant } from '@marsa/db';
-import { dbEntitlements, type ModuleName } from '@marsa/kernel';
+import { dbEntitlements, withAiTrace, type ModuleName } from '@marsa/kernel';
 import { attachmentsToText, runWithUsage } from '@marsa/platform';
 import { hashMessageId, messageKey, normaliseAddress, replyDetector, trustedAuthentication, type MailboxRow, type ParsedMail, type SyncHooks } from '@marsa/mail';
 import { llmModels, queries, type Deps } from '@marsa/module-consistency';
@@ -60,8 +60,8 @@ function mailHooksInner(deps: Deps, reader: JsonReader | null, log: (m: string) 
       // A carrier's or terminal's status mail (discharged, released by customs...) is read for facts and queued for a person to confirm. Never applied by itself.
       try {
         if (mail.from?.toLowerCase() !== mb.address.toLowerCase() && await withTenant(deps.db, tenantId, (tx) => dbEntitlements(tx, deps.now).has('ops_docs'))) {
-          const read = await readStatusMail(statusReader, { subject: mail.subject, body: mail.bodyText, date: mail.date }, deps.now());
-          if (read.events.length) { const r = await proposeEvents(deps.db, tenantId, read.events, 'email', read.via === 'model' ? 'system:status-mail-model' : 'system:status-mail'); if (r.added || r.unmatched) log(`[tracking] status mail read by ${read.via}: ${r.added} event(s) waiting for a person, ${r.unmatched} not tied to a shipment`); }
+          const { result: read, calls: readCalls } = await withAiTrace(() => readStatusMail(statusReader, { subject: mail.subject, body: mail.bodyText, date: mail.date }, deps.now()));
+          if (read.events.length) { const r = await proposeEvents(deps.db, tenantId, read.events, 'email', read.via === 'model' ? 'system:status-mail-model' : 'system:status-mail', deps.now(), { via: read.via === 'model' ? 'model' : 'rules', calls: readCalls, mailRef: mail.messageId }); if (r.added || r.unmatched) log(`[tracking] status mail read by ${read.via}: ${r.added} event(s) waiting for a person, ${r.unmatched} not tied to a shipment`); }
           else if (read.noReference) { const id = await statusMailToInbox(deps.db, tenantId, { messageId: mail.messageId, from: mail.from, date: mail.date, subject: mail.subject, body: mail.bodyText }, read.why, { mailboxId: mb.id, mailboxUserId: mb.user_id }); if (id) log(`[tracking] status mail with no usable reference put in the Inbox: ${read.why}`); }
         }
       } catch (e) {

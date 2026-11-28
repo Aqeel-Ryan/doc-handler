@@ -2,12 +2,12 @@ import type { Tx } from '@marsa/db';
 
 /**
  * The measures a clearance team is run by, each with what it counts (nothing is an estimate unless it says so). Counted over filed declarations; an unknown date leaves the job out of the
- * figure instead of being guessed. Working days skip the weekend days of the country's profile (Friday and Saturday where the profile says nothing).
+ * figure instead of being guessed. Working days skip the weekend days of the country's profile (Saturday and Sunday where the profile says nothing).
  */
 const pct = (a: number, b: number) => (b ? Math.round((a / b) * 1000) / 10 : null);
 const avg = (xs: number[]) => (xs.length ? Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 10) / 10 : null);
 const DAY_NO: Record<string, number> = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 };
-function workingDays(a: Date, b: Date, weekend: number[] = [5, 6]): number {
+function workingDays(a: Date, b: Date, weekend: number[] = [0, 6]): number {
   let n = 0; const d = new Date(Date.UTC(a.getUTCFullYear(), a.getUTCMonth(), a.getUTCDate()));
   const end = Date.UTC(b.getUTCFullYear(), b.getUTCMonth(), b.getUTCDate());
   while (d.getTime() < end) { d.setUTCDate(d.getUTCDate() + 1); if (!weekend.includes(d.getUTCDay())) n++; }
@@ -31,7 +31,7 @@ export async function customsMeasures(tx: Tx): Promise<Record<string, unknown>> 
     const days = Array.isArray(v) ? v.map((x) => DAY_NO[String(x).trim().slice(0, 3).toLowerCase()]).filter((n): n is number => n !== undefined) : [];
     if (days.length) weekends.set(c, days);
   }
-  const weekendOf = (r: Record<string, unknown>) => weekends.get(r.country ? String(r.country).trim() : '') ?? [5, 6];
+  const weekendOf = (r: Record<string, unknown>) => weekends.get(r.country ? String(r.country).trim() : '') ?? [0, 6];
   const eta = (r: Record<string, unknown>) => (r.arrival_header ? new Date(r.arrival_header as string) : r.eta ? new Date(r.eta as string) : null);
   const withEta = rows.filter((r) => eta(r) && r.submitted_at);
   const before = withEta.filter((r) => new Date(r.submitted_at as string) < eta(r)!);
@@ -63,7 +63,7 @@ export async function customsMeasures(tx: Tx): Promise<Record<string, unknown>> 
       documentPackBeforeArrivalMinus3: 'invoice and packing list on the file three days before the arrival, of the files whose arrival is known',
       firstTimeRightDeclarations: 'released or paid declarations that customs did not change (no reassessment recorded)',
       hoursFromArrivalToRelease: 'arrival to release, declarations with no inspection',
-      workingDaysFromArrivalToGateOut: 'working days, the weekend days of the declaration\'s country skipped (Friday and Saturday where its profile says nothing)',
+      workingDaysFromArrivalToGateOut: 'working days, the weekend days of the declaration\'s country skipped (Saturday and Sunday where its profile says nothing)',
       costPostingWithin24Hours: 'payments posted to their job within 24 hours of being paid',
       workingDaysFromGateOutToInvoice: 'working days from the recorded gate-out to the first issued invoice',
       emptiesReturnedWithinFreeDays: 'returned on or before the last detention free day',

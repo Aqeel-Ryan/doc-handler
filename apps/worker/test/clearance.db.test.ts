@@ -4,6 +4,7 @@ import { createPool, withTenant, type Db } from '@marsa/db';
 import { loadEnv } from '@marsa/db/env';
 import type { Deps } from '@marsa/module-consistency';
 import { createUser } from '@marsa/access';
+import { enableCountry } from '@marsa/module-workflow';
 import { migrate } from '../../../packages/db/src/migrate.ts';
 import { seedReferenceTables, seedTenant } from '../../../tools/scripts/seed.ts';
 import { customsClearanceEverywhere, customsEverywhere, jobClocksEverywhere } from '../src/sales.ts';
@@ -33,6 +34,7 @@ beforeAll(async () => {
   only = randomUUID(); none = randomUUID();
   await seedTenant(db, only, `Clearance only ${only.slice(0, 6)}`, { modules: ['customs'] });
   await seedTenant(db, none, `Clearance none ${none.slice(0, 6)}`, { modules: ['sales'] });
+  for (const t of [only, none]) await withTenant(db, t, (x) => enableCountry(x, 'user:test', 'SA')); // the Saudi profile: it is what gives the manifest task its windows
   for (const t of [only, none]) await withTenant(db, t, (x) => createUser(x, { email: `o.${randomUUID().slice(0, 6)}@clr.test`, displayName: 'Owner', role: 'owner', password: 'a-long-password-1', verified: true }, 'test'));
   await job(only, `CLR-${only.slice(0, 6)}`); await job(none, `CLR-${none.slice(0, 6)}`);
   deps = { db, now: () => NOW, rules: null } as unknown as Deps;

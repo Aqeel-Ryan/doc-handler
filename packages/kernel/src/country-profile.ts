@@ -21,6 +21,8 @@ const SOP = 'a real full-container import clearance procedure supplied to MARSA 
 
 export const PROFILE_TEMPLATES: Record<string, ProfileFields> = {
   QA: {
+    bloc_name: { value: 'GCC', source: BRIEF, as_of: '2026-11-28' },
+    bloc_countries: { value: ['QA', 'AE', 'SA', 'KW', 'BH', 'OM'], source: BRIEF, as_of: '2026-11-28' },
     system_name: { value: 'Al Nadeeb', source: NAMED, as_of: '2026-11-27' },
     customs_currency: { value: 'QAR', source: CURRENCY, as_of: '2026-11-27' },
     duty_base: { value: 'CIF', source: BRIEF, as_of: '2026-11-27' },
@@ -28,6 +30,8 @@ export const PROFILE_TEMPLATES: Record<string, ProfileFields> = {
     weekend_days: { value: ['Fri', 'Sat'], source: 'the usual weekend of the country; to be confirmed', as_of: '2026-11-27' },
   },
   AE: {
+    bloc_name: { value: 'GCC', source: BRIEF, as_of: '2026-11-28' },
+    bloc_countries: { value: ['QA', 'AE', 'SA', 'KW', 'BH', 'OM'], source: BRIEF, as_of: '2026-11-28' },
     system_name: { value: 'varies by emirate: see the emirate profiles', source: NAMED, as_of: '2026-11-27' },
     customs_currency: { value: 'AED', source: CURRENCY, as_of: '2026-11-27' },
     duty_base: { value: 'CIF', source: BRIEF, as_of: '2026-11-27' },
@@ -35,6 +39,8 @@ export const PROFILE_TEMPLATES: Record<string, ProfileFields> = {
     weekend_days: { value: ['Sat', 'Sun'], source: 'the usual weekend of the country; to be confirmed', as_of: '2026-11-27' },
   },
   SA: {
+    bloc_name: { value: 'GCC', source: BRIEF, as_of: '2026-11-28' },
+    bloc_countries: { value: ['QA', 'AE', 'SA', 'KW', 'BH', 'OM'], source: BRIEF, as_of: '2026-11-28' },
     system_name: { value: 'FASAH', source: NAMED, as_of: '2026-11-27' },
     customs_currency: { value: 'SAR', source: CURRENCY, as_of: '2026-11-27' },
     duty_base: { value: 'CIF', source: BRIEF, as_of: '2026-11-27' },
@@ -45,7 +51,14 @@ export const PROFILE_TEMPLATES: Record<string, ProfileFields> = {
     manifest_hours_before_arrival_far: { value: 72, source: SOP, as_of: '2026-11-27' },
     manifest_hours_before_arrival_near: { value: 24, source: SOP, as_of: '2026-11-27' },
     document_pack_days_before_eta: { value: 5, source: SOP, as_of: '2026-11-27' },
-    saber_shipment_certificate_required_from: { value: '2025-10-01', source: SOP, as_of: '2026-11-27' },
+    conformity_scheme: { value: 'SABER', source: SOP, as_of: '2026-11-28' },
+    conformity_required_from: { value: '2025-10-01', source: SOP, as_of: '2026-11-27' },
+    conformity_shipment_doc: { value: 'saber_shipment_certificate', source: SOP, as_of: '2026-11-28' },
+    conformity_product_doc: { value: 'saber_product_certificate', source: SOP, as_of: '2026-11-28' },
+    conformity_authority_pattern: { value: 'saber|pcoc|saso', source: SOP, as_of: '2026-11-28' },
+    manifest_task_starts_hours_before_arrival: { value: 72, source: SOP, as_of: '2026-11-28' },
+    manifest_escalation_hours_before_arrival: { value: 24, source: SOP, as_of: '2026-11-28' },
+    document_escalation_days_before_eta: { value: 2, source: SOP, as_of: '2026-11-28' },
     declaration_statuses: { value: ['Draft', 'Under Inspection', 'Waiting for Collection Fees', 'Ready to Print', 'Fully Released'], source: SOP, as_of: '2026-11-27' },
     declaration_status_guide: { value: [
       'Draft | The declaration is saved in the system but not yet submitted | Complete it and submit it | Still a draft 48 hours before arrival',
@@ -78,8 +91,8 @@ export interface ProfileFieldDef { key: string; label: string; kind: 'text' | 'n
 /** Every field a profile can hold, so the Owner can enter one that is not there yet. A field that is empty is "not configured": nothing is assumed for it. */
 export const PROFILE_CATALOGUE: ProfileFieldDef[] = [
   { key: 'system_name', label: 'National customs system', kind: 'text', hint: 'For example Al Nadeeb, FASAH, Dubai Customs / Abu Dhabi ATLP (the UAE differs by emirate).' },
-  { key: 'tariff_code_length', label: 'Tariff code length', kind: 'number', hint: 'Digits of a national tariff code. Reference only: MARSA checks codes at 12 digits whatever is entered here.' },
-  { key: 'duty_base', label: 'Duty base', kind: 'text', hint: 'What duty is worked on, for example CIF. Reference only: MARSA estimates duty on the CIF value whatever is entered here.' },
+  { key: 'tariff_code_length', label: 'Tariff code length', kind: 'number', hint: 'Digits of a national tariff code. MARSA reads 12-digit codes: another length is a failing check.' },
+  { key: 'duty_base', label: 'Duty base', kind: 'text', hint: 'What duty is worked on, for example CIF. CIF or FOB: the duty is estimated on that value.' },
   { key: 'customs_currency', label: 'Customs currency', kind: 'text', hint: 'Three letters; values are declared in it.' },
   { key: 'import_vat_percent', label: 'Import VAT rate (%)', kind: 'number', hint: 'Entered by the Owner. No default: without it VAT is not estimated.' },
   { key: 'deemed_insurance_when_not_insured', label: 'Deemed insurance when not insured', kind: 'text', hint: 'A percentage of the goods value (a number, e.g. 1) or the rule in words. Empty: insurance must be entered.' },
@@ -100,8 +113,18 @@ export const PROFILE_CATALOGUE: ProfileFieldDef[] = [
   { key: 'manifest_hours_before_arrival_near', label: 'The manifest exists this many hours before arrival (nearby origins)', kind: 'number', hint: 'For the origins listed as nearby.' },
   { key: 'guarantee_regimes', label: 'Regimes that need a guarantee', kind: 'text_list', hint: 'For example temporary_admission, bonded_entry, transit. Empty: MARSA asks for one for those three until you set it.' },
   { key: 'reexport_alert_days', label: 'Re-export reminders (days before the date)', kind: 'text_list', hint: 'For example 30, 7, 1. Empty: 30, 7 and 1.' },
+  { key: 'bloc_name', label: 'Customs bloc name', kind: 'text', hint: 'For example GCC. Used in messages about origin goods.' },
+  { key: 'bloc_countries', label: 'Countries of the customs bloc', kind: 'text_list', hint: 'Two-letter codes. Goods of these origins shipped directly from them, with a certificate of origin, are duty-free when the destination is in the list. Empty: no such exemption.' },
+  { key: 'conformity_scheme', label: 'Conformity scheme', kind: 'text', hint: 'The name of a certificate scheme the country requires (for example SABER). Empty: none.' },
+  { key: 'conformity_required_from', label: 'Conformity certificate required from', kind: 'text', hint: 'The date from which every import needs the shipment certificate, as year-month-day.' },
+  { key: 'conformity_shipment_doc', label: 'Conformity: shipment certificate document type', kind: 'text', hint: 'The document type MARSA reads it as.' },
+  { key: 'conformity_product_doc', label: 'Conformity: product certificate document type', kind: 'text', hint: 'The document type MARSA reads it as.' },
+  { key: 'conformity_authority_pattern', label: 'Conformity: which tariff permit authorities need the product certificate', kind: 'text', hint: 'Words separated by | matched against the permit authority of a tariff line.' },
+  { key: 'manifest_task_starts_hours_before_arrival', label: 'Manifest task: daily from this many hours before arrival', kind: 'number', hint: 'Empty: no manifest task.' },
+  { key: 'manifest_escalation_hours_before_arrival', label: 'Manifest task: escalate to the Owners this many hours before arrival', kind: 'number', hint: '' },
+  { key: 'document_escalation_days_before_eta', label: 'Missing documents: escalate this many days before arrival', kind: 'number', hint: 'Empty: no such escalation.' },
   { key: 'near_origin_countries', label: 'Nearby origin countries', kind: 'text_list', hint: 'Two-letter codes, separated by commas. Empty by default.' },
-  { key: 'permit_authorities', label: 'Permit authorities', kind: 'text_list', hint: 'The authorities whose permits goods may need, separated by commas. Reference only: for the declarant; no check reads this list.' },
+  { key: 'permit_authorities', label: 'Permit authorities', kind: 'text_list', hint: 'The authorities whose permits goods may need, separated by commas. A tariff line whose permit authority is not in this list is flagged.' },
   { key: 'inspection_lanes', label: 'Inspection lanes', kind: 'text_list', hint: 'Where the system uses lanes, for example green, yellow, red.' },
   { key: 'weekend_days', label: 'Working week: weekend days', kind: 'text_list', hint: 'For example Fri, Sat.' },
 ];

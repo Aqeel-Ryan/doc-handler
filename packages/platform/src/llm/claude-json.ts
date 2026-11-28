@@ -1,3 +1,4 @@
+import { collectUsageIds, noteAiCall } from '@marsa/kernel';
 import { samplingParams } from './sampling.ts';
 import { internalLlmMode } from '@marsa/kernel';
 import { tracked } from './usage.ts';
@@ -50,6 +51,12 @@ export class ClaudeJsonReader implements JsonReaderPort {
   }
 
   async readJson(task: JsonTask): Promise<unknown | null> {
+    const { result, usageIds } = await collectUsageIds(() => this.ask(task));
+    noteAiCall({ label: task.name, model: this.opts.model, promptVersion: null, recordingId: null, usageIds });
+    return result;
+  }
+
+  private async ask(task: JsonTask): Promise<unknown | null> {
     try {
       const res = await tracked(task.name, () => this.client.beta.messages.create({
         model: this.opts.model,

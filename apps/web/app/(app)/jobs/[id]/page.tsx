@@ -6,6 +6,7 @@ import type { AccountsViewData, CustomsViewData, DeclarationViewData, Department
 import { fmtDay } from '@/lib/format';
 import { CustomsPanel, DeclarationPanel, FilePanel } from '@/components/features/jobs/DepartmentPanels';
 import { ResultRecord, type ResultData } from '@/components/features/jobs/ResultRecord';
+import { AiTrailPanel, type TrailItem } from '@/components/features/jobs/AiTrailPanel';
 import { RegimePanel, type RegimeData } from '@/components/features/jobs/RegimePanel';
 import { TimelinePanel, type TimelineData } from '@/components/features/jobs/TimelinePanel';
 import { FreeTimePanel, type FreeTimeData } from '@/components/features/jobs/FreeTimePanel';
@@ -86,6 +87,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
   const freeInfo = declaration ? await api<FreeTimeData>(`/jobs/${id}/free-time`).catch(() => null) : null;
   const timelineInfo = declaration ? await api<TimelineData>(`/jobs/${id}/timeline`).catch(() => null) : null;
   const regimeInfo = declaration ? await api<RegimeData>(`/jobs/${id}/declaration/regime`).catch(() => null) : null;
+  const trail = await api<{ items: TrailItem[] }>(`/jobs/${id}/ai-trail`).catch(() => ({ items: [] as TrailItem[] }));
   const me = await getMe();
   const managers = job.current_department === 'sales' && job.status === 'open' ? await api<SalesManagerOption[]>('/sales/managers').catch(() => null) : null;
   const info = catalogue.find((c) => c.department === job.current_department)!;
@@ -160,6 +162,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
             {declaration && paymentsInfo && <PaymentsPanel jobId={job.id} data={paymentsInfo} canWork={!!me?.permissions.includes('job.work')} />}
             {declaration && freeInfo && <FreeTimePanel jobId={job.id} data={freeInfo} canWork={!!me?.permissions.includes('job.work')} />}
             {me && !me.modules.includes('accounts') && <p className="small"><a href={`/api/proxy/jobs/${job.id}/charges.csv`} data-testid="charges-csv"><T>Download the charges summary (CSV)</T></a> <span className="muted"><T>Your invoicing is outside MARSA: this lists what was paid and what is owed on this job.</T></span></p>}
+            <AiTrailPanel items={trail.items.filter((i) => i.kind === 'tariff_code' || i.kind === 'arabic_translation' || i.kind === 'reply_classification' || i.kind === 'status_reading' || i.kind === 'document_classification')} />
             {declaration && regimeInfo && <RegimePanel jobId={job.id} data={regimeInfo} canDeclare={!!me?.permissions.includes('declaration.file')} />}
             {declaration && timelineInfo && <TimelinePanel jobId={job.id} data={timelineInfo} canWork={!!me?.permissions.includes('job.work')} />}
             {declaration && <FilingPackView jobId={job.id} />}

@@ -34,3 +34,5 @@ export * from './evidence.ts';
 export * from './customer-key.ts';
 export * from './filing-pack.ts';
 export * from './shipped-from.ts';
+export * from './ai-trace.ts';
+export * from './ai-trail.ts';

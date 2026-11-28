@@ -1,5 +1,5 @@
 import type { Tx } from '@marsa/db';
-import { audit, customerKey, productKey } from '@marsa/kernel';
+import { audit, customerKey, decideSuggestion, productKey } from '@marsa/kernel';
 import { addEvent, jobRow, lockJob, WorkflowError, type Actor } from './jobs.ts';
 import { parseAmount } from './sales/text.ts';
 import { notePreparer } from './declaration-controls.ts';
@@ -156,4 +156,5 @@ export async function confirmArabic(tx: Tx, actor: Actor, jobId: string, lineNo:
   await tx.query(`UPDATE declaration_line SET description_ar = $3, arabic_status = 'confirmed', arabic_source = CASE WHEN $3 <> COALESCE(description_ar, '') THEN 'person' ELSE arabic_source END WHERE job_id = $1 AND line_no = $2`, [jobId, lineNo, final.slice(0, 500)]);
   if (l.hs_code && l.code_confirmed_by) await tx.query(`UPDATE customer_product SET description_ar = $3 WHERE customer_key = $1 AND description_key = $2`, [customerKey(job.customer_name), productKey(l.description_en), final.slice(0, 500)]);
   await audit(tx, { actor: actor.label, action: 'customs.arabic_confirmed', entity: 'job', entityId: jobId, data: { line: lineNo, edited: text != null } });
+  await decideSuggestion(tx, { kind: 'arabic_translation', subjectType: 'declaration_line', subjectId: l.id, decision: final === (l.description_ar ?? '').trim() ? 'accepted' : 'edited', by: actor.label, output: { arabic: final } });
 }

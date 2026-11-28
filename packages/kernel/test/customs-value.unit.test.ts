@@ -109,3 +109,14 @@ describe('customs value', () => {
     expect(computeCustoms(base({ lines: [{ lineNo: 1, value: null, dutyPercent: 5 }] })).problems).toContain('Every line needs its value.');
   });
 });
+
+describe('the duty base is the country profile’s', () => {
+  const lines = [{ lineNo: 1, value: 1000, dutyPercent: 10 }];
+  it('CIF (the default) charges duty on goods plus freight and insurance; FOB on the goods alone, and says so', () => {
+    const cif = computeCustoms(base({ lines, incoterm: 'FOB', freight: 100, insurance: 20, customsCurrency: 'USD', currency: 'USD' }));
+    expect(cif.cif).toBe(1120); expect(cif.duty).toBe(112);
+    const fob = computeCustoms(base({ lines, incoterm: 'FOB', freight: 100, insurance: 20, customsCurrency: 'USD', currency: 'USD', dutyBase: 'FOB' }));
+    expect(fob.cif).toBe(1000); expect(fob.duty).toBe(100);
+    expect(fob.notes.join(' ')).toMatch(/without freight and insurance \(FOB\)/);
+  });
+});

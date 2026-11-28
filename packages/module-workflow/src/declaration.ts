@@ -229,7 +229,14 @@ export async function recordDutyPaid(tx: Tx, actor: Actor, jobId: string, a: { a
     await addCharge(tx, jobId, { kind: 'duty', direction: 'receivable', description: `Customs duty paid on your behalf (at cost)${d.declaration_no ? `, declaration ${d.declaration_no}` : ''}`, counterparty: job.customer_name, amount: a.amount, currency: cur, dept: 'customs', sourceRef: `duty-rebill:${jobId}`, by: actor.label });
   }
   // Without Accounts the paid duty is not invoiced from here: it stays on the job's charges and, when the company has a TMS connected, waits for approval to be sent there as a disbursement.
-  if (a.amount > 0 && !(await dbEntitlements(tx).has('accounts'))) await pushToConnections(tx, { jobId, group: 'charges', producedBy: 'customs', actor: actor.label, payload: { duty_paid: a.amount, duty_currency: cur, declaration_no: d.declaration_no ?? null, receipt_ref: a.receiptRef ?? null } });
+  if ((a.amount > 0 || (a.vatAmount ?? 0) > 0) && !(await dbEntitlements(tx).has('accounts'))) {
+    // duty and VAT go as separate charge lines (each a pass-through disbursement), so the other system can book them apart
+    const lines = [
+      ...(a.amount > 0 ? [{ kind: 'duty', description: `Customs duty${d.declaration_no ? `, declaration ${d.declaration_no}` : ''}`, amount: a.amount, currency: cur, pass_through: true }] : []),
+      ...((a.vatAmount ?? 0) > 0 ? [{ kind: 'vat', description: `Import VAT${d.declaration_no ? `, declaration ${d.declaration_no}` : ''}`, amount: a.vatAmount!, currency: cur, pass_through: true }] : []),
+    ];
+    await pushToConnections(tx, { jobId, group: 'charges', producedBy: 'customs', actor: actor.label, payload: { charge_lines: lines, duty_paid: a.amount, duty_currency: cur, vat_paid: a.vatAmount ?? null, declaration_no: d.declaration_no ?? null, receipt_ref: a.receiptRef ?? null } });
+  }
   // What was quoted to the customer for duties and taxes, against what was paid: shown on the job for Sales and Finance.
   const quoted = (await tx.query(`SELECT duty_estimate, vat_estimate, duties_currency FROM customer_quote WHERE job_id = $1 AND duties_basis = 'estimate' ORDER BY version DESC LIMIT 1`, [jobId])).rows[0];
   if (quoted && quoted.duties_currency?.trim() === cur) {

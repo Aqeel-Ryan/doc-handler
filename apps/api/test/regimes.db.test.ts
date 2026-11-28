@@ -33,7 +33,7 @@ beforeAll(async () => {
   D = await new Client(api.base).signIn((await newUser(db, T, 'customs_declarant', { department: 'customs' })).email);
   await sql(async (t) => {
     await enableCountry(t, 'user:test', 'BH');
-    await saveProfile(t, 'user:test', 'BH', { customs_currency: { value: 'BHD', source: 'test', as_of: '2026-11-28' } }, null);
+    await saveProfile(t, 'user:test', 'BH', { customs_currency: { value: 'BHD', source: 'test', as_of: '2026-11-28' }, bloc_name: { value: 'GCC', source: 'test', as_of: '2026-11-28' }, bloc_countries: { value: ['QA', 'AE', 'SA', 'KW', 'BH', 'OM'], source: 'test', as_of: '2026-11-28' } }, null);
     await importTariff(t, 'test', { country: 'BH', name: `BH ${run}`, source: 'test', effectiveFrom: '2026-01-01', audit: false, text: `code,description_en,duty_percent\n690721000001,Ceramic floor tiles ${run},5\n` });
   });
 });
@@ -245,7 +245,7 @@ describe('a guarantee for the regimes that suspend duty, and the re-export deadl
     expect(await sql((t) => reExportTick(t, j.jobId, at('2027-01-10')))).toEqual([]);
   });
   it('the profile can set its own reminder days (they win over 30, 7 and 1), and a call can override them', async () => {
-    await sql((t) => saveProfile(t, 'user:test', 'BH', { customs_currency: { value: 'BHD', source: 'test', as_of: '2026-11-28' }, reexport_alert_days: { value: ['21'], source: 'test', as_of: '2026-11-28' } }, null));
+    await sql((t) => saveProfile(t, 'user:test', 'BH', { customs_currency: { value: 'BHD', source: 'test', as_of: '2026-11-28' }, bloc_countries: { value: ['QA', 'AE', 'SA', 'KW', 'BH', 'OM'], source: 'test', as_of: '2026-11-28' }, reexport_alert_days: { value: ['21'], source: 'test', as_of: '2026-11-28' } }, null));
     const k = await admitted('2026-12-31');
     expect(await sql((t) => reExportTick(t, k.jobId, new Date('2026-12-05T09:00:00Z')))).toEqual([]);                                // 26 days left: the default would alert, the profile's 21 does not yet
     expect(await sql((t) => reExportTick(t, k.jobId, new Date('2026-12-12T09:00:00Z')))).toEqual(['re-export alert at 21 days']);

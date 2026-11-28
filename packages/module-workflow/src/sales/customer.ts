@@ -1,5 +1,5 @@
 import type { Tx } from '@marsa/db';
-import { audit, dbEntitlements } from '@marsa/kernel';
+import { audit, dbEntitlements, decideSuggestion } from '@marsa/kernel';
 import { createFromQuote } from '../bookings/booking.ts';
 import { z } from 'zod';
 import { addCharge } from '../charges.ts';
@@ -213,6 +213,11 @@ export async function readReply(mail: { subject: string; body: string }, reader:
  * person sends that confirmation.
  */
 export async function acceptCustomerQuote(tx: Tx, actor: Actor, jobId: string, via: 'email' | 'person'): Promise<{ messageId: string | null }> {
+  if (via === 'person') {
+    // the AI decision trail: a person records the customer's yes; it agrees with what the reply was taken to mean, or it does not
+    const read = (await tx.query(`SELECT output->>'reply' AS reply FROM ai_suggestion WHERE kind = 'reply_classification' AND subject_type = 'job_reply' AND subject_id = $1 AND decision = 'pending' ORDER BY created_at DESC LIMIT 1`, [jobId])).rows[0]?.reply as string | undefined;
+    await decideSuggestion(tx, { kind: 'reply_classification', subjectType: 'job_reply', subjectId: jobId, decision: read === 'accepted' ? 'accepted' : 'overridden', by: actor.label, reason: read === 'accepted' ? null : 'a person recorded the acceptance', output: { applied: 'quotation accepted' } });
+  }
   const job = await lockJob(tx, actor, jobId);
   if (job.current_department !== 'sales' || job.status !== 'open') throw new WorkflowError('conflict', 'This job is not in Sales.');
   const cq = await latestCustomerQuote(tx, jobId);

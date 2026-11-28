@@ -14,7 +14,7 @@ export const INCOTERM_INCLUDES: Record<string, CostIncluded> = {
 
 /** Regimes that carry no import duty: goods in transit, re-exported, exported, in a bonded warehouse or free zone, or admitted temporarily. */
 export const NO_IMPORT_DUTY_REGIMES: readonly string[] = ['transit', 're_export', 'export', 'bonded_entry', 'free_zone_entry', 'temporary_admission'];
-export interface ValueLine { /** duty-free for this reason (for example a GCC certificate of origin): counted as no duty, with the reason on the line */ exemptReason?: string | null; lineNo: number; value: number | null; dutyPercent: number | null; /** the tariff line has a per-unit (specific or mixed) duty this estimate does not compute; the text is the rate as the tariff states it */ specificDuty?: boolean; specificText?: string | null; hs?: string | null }
+export interface ValueLine { /** duty-free for this reason (for example a bloc certificate of origin): counted as no duty, with the reason on the line */ exemptReason?: string | null; lineNo: number; value: number | null; dutyPercent: number | null; /** the tariff line has a per-unit (specific or mixed) duty this estimate does not compute; the text is the rate as the tariff states it */ specificDuty?: boolean; specificText?: string | null; hs?: string | null }
 export interface ValueInput {
   incoterm: string | null; currency: string | null; lines: ValueLine[];
   freight: number | null; insurance: number | null; other: number | null;
@@ -23,6 +23,8 @@ export interface ValueInput {
   vatPercent: number | null;
   /** The declaration's regime: where it carries no import duty, no duty or VAT is estimated at all. */
   regime?: string | null;
+  /** What the country's duty is charged on: the value with freight and insurance (CIF, the default) or without them (FOB). From the country profile. */
+  dutyBase?: 'CIF' | 'FOB';
   /** The Owner's "deemed insurance when not insured" (country profile): a percentage of the goods value is applied when insurance is owed and none was entered; rule text is only shown. Empty by default. */
   deemedInsurance: { percent: number } | { text: string } | null;
   /** EXW, and FCA at an inland place: what it cost to bring the goods to the loading point (inland transport to the port + loading). Entered. */
@@ -89,12 +91,15 @@ export function computeCustoms(i: ValueInput): ValueResult {
   }
   const otherAdded = i.other ?? 0;
   const cifInv = r2(Math.max(0, goods + originAdded + freightAdded + insuranceAdded + otherAdded - deducted));
+  // the value duty is charged on: with freight and insurance (CIF) or without them (FOB), as the country's profile says
+  const baseInv = i.dutyBase === 'FOB' ? r2(Math.max(0, cifInv - freightAdded - insuranceAdded)) : cifInv;
+  if (i.dutyBase === 'FOB') notes.push('This country charges duty on the value without freight and insurance (FOB), as its profile says.');
   let cif: number | null = null;
   if (!i.currency) problems.push('The invoice currency is not known.');
   else if (!i.customsCurrency) problems.push('The customs currency of the country is not configured.');
-  else if (i.currency === i.customsCurrency) cif = cifInv;
+  else if (i.currency === i.customsCurrency) cif = baseInv;
   else if (!i.rate) problems.push(`No exchange rate from ${i.currency} to ${i.customsCurrency} is entered. Enter the rate, where it comes from and its date.`);
-  else cif = r2(cifInv * i.rate.value);
+  else cif = r2(baseInv * i.rate.value);
   const base = cif ?? null;
   const lines = priced.map((l) => {
     const share = goods > 0 ? l.value! / goods : 0;

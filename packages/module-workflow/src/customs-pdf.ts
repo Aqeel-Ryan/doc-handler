@@ -33,7 +33,7 @@ export function filingPackHtml(p: FilingPack): string {
 export const filingPackPdf = (p: FilingPack): Promise<Buffer> => renderHtmlPdf(filingPackHtml(p));
 
 /** The rows are those of customerAuditPack: a header row, then job, declaration, audited, check, subject, result, grade, title, detail, decision, reason. */
-export function auditPackHtml(customer: string, rowsIn: string[][], generatedAt: Date): string {
+export function auditPackHtml(customer: string, rowsIn: string[][], generatedAt: Date, trail: string[][] = []): string {
   const [, ...data] = rowsIn;
   const GRADE: Record<string, string> = { critical: 'critical · حرج', high: 'high · مرتفع', medium: 'medium · متوسط', low: 'low · منخفض' };
   const RESULT: Record<string, string> = { pass: 'pass · مطابق', fail: 'fail · غير مطابق', na: 'n/a · لا ينطبق' };
@@ -43,6 +43,7 @@ export function auditPackHtml(customer: string, rowsIn: string[][], generatedAt:
     <h1>Post-filing audit pack · ملف تدقيق ما بعد التقديم</h1>
     <p class="note">${v(customer)} · ${esc(generatedAt.toISOString().slice(0, 16).replace('T', ' '))} UTC · ${byJob.size} declaration${byJob.size === 1 ? '' : 's'} · ${data.length} checks</p>
     ${[...byJob.entries()].map(([title, rs]) => `<h2>${v(title)}</h2><table><thead><tr><th>Check · الفحص</th><th>Result · النتيجة</th><th>Grade · الدرجة</th><th>Detail · التفاصيل</th><th>Decision · القرار</th></tr></thead><tbody>${rs.map((r) => `<tr><td>${v(r[7])}</td><td>${esc(RESULT[r[5] ?? ''] ?? r[5] ?? '')}</td><td>${esc(GRADE[r[6] ?? ''] ?? r[6] ?? '')}</td><td>${v(r[8])}</td><td>${v([r[9], r[10]].filter(Boolean).join(': '))}</td></tr>`).join('')}</tbody></table>`).join('')}
+    ${trail.length > 1 ? `<h2>AI decision trail · سجل قرارات الذكاء الاصطناعي</h2><table><thead><tr><th>Job</th><th>Kind</th><th>By · الجهة</th><th>Certainty</th><th>Decision · القرار</th></tr></thead><tbody>${trail.slice(1).map((r) => `<tr><td>${v(r[0])}</td><td>${esc(r[1] ?? '')}</td><td>${esc([r[2], r[3]].filter(Boolean).join(' '))}</td><td>${esc(r[5] ?? '')}</td><td>${esc([r[7], r[8] ? `by ${r[8]}` : '', r[9], r[10]].filter(Boolean).join(' · '))}</td></tr>`).join('')}</tbody></table>` : ''}
     <p class="note">Prepared by MARSA from the checks recorded on each declaration. · أعدّها MARSA من الفحوصات المسجّلة على كل بيان.</p>`);
 }
-export const auditPackPdf = (customer: string, rows: string[][], at: Date): Promise<Buffer> => renderHtmlPdf(auditPackHtml(customer, rows, at));
+export const auditPackPdf = (customer: string, rows: string[][], at: Date, trail: string[][] = []): Promise<Buffer> => renderHtmlPdf(auditPackHtml(customer, rows, at, trail));

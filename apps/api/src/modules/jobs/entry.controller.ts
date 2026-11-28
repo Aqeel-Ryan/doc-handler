@@ -1,6 +1,7 @@
 import { Body, ConflictException, Controller, Get, HttpCode, Inject, Param, ParseUUIDPipe, Post, Req } from '@nestjs/common';
 import { z } from 'zod';
 import { DEPARTMENTS } from '@marsa/access';
+import { actorNames, trailFor, trailLine } from '@marsa/kernel';
 import { withoutViewer, withTenant } from '@marsa/db';
 import type { Deps } from '@marsa/module-consistency';
 import { createEntryJob, createJobForShipment, getJob, HandoverBlocked, handOverOutside, outsideView, recordOutside, STEPS, type JobInput } from '@marsa/module-workflow';
@@ -52,6 +53,26 @@ export class EntryController {
       try { return await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => createJobForShipment(tx, actor, shipment))); } catch (e) { workflowHttpError(e); }
     }
     return this.start(req, 'ops_docs', body);
+  }
+
+  /**
+   * The AI decision trail of a job: every suggestion made for it (tariff codes, Arabic translations, document classification and reading, status reading, mail reading) with what it rested on,
+   * how sure it was, and what a person decided. Core: it is part of the job record, whichever modules the company has.
+   */
+  @Core()
+  @Need('job.view')
+  @Get('jobs/:id/ai-trail')
+  async aiTrail(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    return withoutViewer(() => withTenant(this.deps.db, req.tenantId, async (tx) => {
+      const j = (await tx.query(`SELECT shipment_id FROM job WHERE id = $1`, [id])).rows[0];
+      if (!j) return { items: [] };
+      const rows = (await tx.query(`SELECT id FROM ai_suggestion WHERE job_id = $1 OR ($2::uuid IS NOT NULL AND shipment_id = $2) ORDER BY created_at, id`, [id, j.shipment_id])).rows.map((r) => r.id as string);
+      const all = (await trailFor(tx, { jobId: id })).concat(j.shipment_id ? await trailFor(tx, { shipmentId: j.shipment_id }) : []);
+      const seen = new Set<string>();
+      const items = all.filter((r) => rows.includes(r.id) && !seen.has(r.id) && seen.add(r.id));
+      const names = await actorNames(tx, items.map((r) => r.decided_by).filter(Boolean) as string[]);
+      return { items: items.map((r) => ({ ...r, decided_by_name: r.decided_by ? names.get(r.decided_by)?.name ?? r.decided_by : null, line: trailLine(r, (a) => names.get(a)?.name ?? a) })) };
+    }));
   }
 
   /** The steps of this job that the company does not license: one line each, from a note a person wrote, the TMS, or "handled outside MARSA". */

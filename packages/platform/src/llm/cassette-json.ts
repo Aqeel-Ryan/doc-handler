@@ -1,3 +1,4 @@
+import { collectUsageIds, noteAiCall } from '@marsa/kernel';
 import { internalLlmMode } from '@marsa/kernel';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -56,6 +57,12 @@ export class CassetteJsonReader implements JsonReaderPort {
   }
 
   async readJson(t: JsonTask): Promise<unknown | null> {
+    const { result, usageIds } = await collectUsageIds(() => this.answer(t));
+    noteAiCall({ label: t.name, model: this.model, promptVersion: null, recordingId: CassetteJsonReader.key(this.model, t), usageIds });
+    return result;
+  }
+
+  private async answer(t: JsonTask): Promise<unknown | null> {
     if (this.memo.has(this.file(t))) return this.memo.get(this.file(t)) ?? null;
     if (this.mode === 'fill' && fs.existsSync(this.file(t))) return (JSON.parse(fs.readFileSync(this.file(t), 'utf8')) as { answer: unknown }).answer;
     if (this.mode === 'cassette') {

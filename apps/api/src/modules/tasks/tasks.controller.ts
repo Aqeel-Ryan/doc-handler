@@ -10,7 +10,7 @@ import { Core } from '../../common/module.guard.ts';
 import { Need, recordDenial } from '../../common/permission.guard.ts';
 import { parse } from '../../common/http.ts';
 import { jobMessageView } from '../jobs/message-view.ts';
-import { outboundView } from '@marsa/module-workflow';
+import { openConflicts, outboundView } from '@marsa/module-workflow';
 
 const DEPT_MODULE: Record<string, ModuleName> = { sales: 'sales', documentation: 'ops_docs', operations: 'ops_docs', customs: 'customs', transport: 'transport', accounts: 'accounts' };
 const ALERT_TITLE: Record<string, string> = {
@@ -286,6 +286,17 @@ export async function loadTasks(deps: Deps, req: AuthedRequest) {
             explanation: String(o.error ?? 'The system did not accept it.').slice(0, 240), route: null, owner: ownerOf(null), since: new Date(o.created_at).toISOString(), deadline: null, href: `/settings/connections`,
             failure: { reason: String(o.error ?? 'failed'), retry: { method: 'POST', path: `/hub/outbound/${o.id}/retry` } } });
         }
+      }
+      // Two sources disagree (the TMS and a document, say): a problem with both values and where each came from, until a person decides. Nothing is overwritten meanwhile.
+      for (const c of await openConflicts(tx)) {
+        items.push({ id: `conflict:${c.id}`, source: 'finding', module: 'core', tab: 'needs_you', segment: 'review', reference: c.reference, client: null, title: `The sources disagree on ${String(c.field).replace(/_/g, ' ')}`,
+          explanation: `${c.current_source}: ${c.current_value ?? 'empty'} · ${c.proposed_source}: ${c.proposed_value ?? 'empty'}. Choose which one is right.`.slice(0, 240), route: null, owner: ownerOf(null), since: new Date(c.created_at).toISOString(), deadline: null, href: `/jobs/${c.job_id}` });
+      }
+      // A pull from the company's TMS that failed: an error with the reason, and Retry where pulling again is harmless (a file connection waits for a file, so it has none).
+      for (const k of (await tx.query(`SELECT id, name, adapter, last_error, last_sync_at FROM hub_connection WHERE enabled AND status = 'error'`)).rows) {
+        items.push({ id: `failure:pull:${k.id}`, source: 'failure', module: 'core', tab: 'needs_you', segment: 'errors', actionable: true, reference: k.name, client: null, title: `Pulling from ${k.name} failed`,
+          explanation: String(k.last_error ?? 'The system did not answer.').slice(0, 240), route: null, owner: ownerOf(null), since: new Date(k.last_sync_at ?? Date.now()).toISOString(), deadline: null, href: `/settings/connections`,
+          failure: { reason: String(k.last_error ?? 'The system did not answer.'), retry: k.adapter === 'file' ? null : { method: 'POST', path: `/hub/connections/${k.id}/refresh` } } });
       }
       // The people who may not decide a problem still see it (read-only, in Everything else); those who may decide see it in Needs review.
       for (const it of items) if ((it.source === 'finding' || it.source === 'review') && !mayResolve) { it.segment = 'other'; it.actionable = false; }

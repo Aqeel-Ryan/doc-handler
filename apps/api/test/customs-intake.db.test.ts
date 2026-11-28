@@ -111,7 +111,7 @@ describe('the clearance timeline, the manifest step and the document deadlines',
     await sql((tx) => followupTick(tx, NOW));
     const next = (await sql((tx) => tx.query(`SELECT next_followup_at FROM job_document_item WHERE job_id = $1`, [j.jobId]))).rows[0].next_followup_at as Date;
     expect(next.getTime()).toBeLessThanOrEqual(NOW.getTime()); // brought forward from ten days away: the pack deadline has passed
-    expect(Number((await sql((tx) => tx.query(`SELECT count(*) AS n FROM user_task WHERE link = $1 AND title LIKE '%two days before arrival%'`, [`/jobs/${j.jobId}`]))).rows[0].n)).toBeGreaterThan(0);
+    expect(Number((await sql((tx) => tx.query(`SELECT count(*) AS n FROM user_task WHERE link = $1 AND title LIKE '%2 days before arrival%'`, [`/jobs/${j.jobId}`]))).rows[0].n)).toBeGreaterThan(0);
     const far = await saJob(24 * 12); // twelve days out: the pack is due in seven, so the reminder is brought forward to then, not to now
     await sql((tx) => tx.query(`INSERT INTO job_document_item (tenant_id, job_id, doc_type, status, requested_at, next_followup_at, created_by) VALUES (app_current_tenant(), $1, 'packing_list', 'requested', $2, $3, 'test')`, [far.jobId, NOW, new Date(NOW.getTime() + 20 * 86_400_000)]));
     await sql((tx) => followupTick(tx, NOW));
@@ -122,7 +122,7 @@ describe('the clearance timeline, the manifest step and the document deadlines',
   it('the Customs home shows my declarations by status, what is due in 48 hours, audit findings waiting and the clearance board; the Insights report carries the measures', async () => {
     const j = await saJob(30);
     await D.req('PUT', `/jobs/${j.jobId}/declaration/lines`, { lines: [{ description_en: 'Tiles', description_ar: null, hs_code: null, origin_country: 'CN', quantity: 1, unit: null, value: 100, net_weight_kg: null, permits: [] }] });
-    await sql((t) => t.query(`INSERT INTO job_free_time (tenant_id, job_id, kind, start_event, start_date, free_days, source, set_by) VALUES (app_current_tenant(), $1, 'port_storage', 'Discharge', '2026-11-26', 4, 'entered', 'test')`, [j.jobId]));
+    await sql((t) => t.query(`INSERT INTO job_free_time (tenant_id, job_id, kind, start_event, start_date, free_days, source, set_by) VALUES (app_current_tenant(), $1, 'port_storage', 'Discharge', $2, 4, 'entered', 'test')`, [j.jobId, new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10)])); // two days ago with four free days: one left today (the API runs on the real clock)
     const home = (await D.get('/modules/customs/home')).body;
     expect(home.customs.by_status.find((x: { status: string }) => x.status === 'draft').n).toBeGreaterThan(0);
     const row = home.customs.board.find((b: { job_id: string }) => b.job_id === j.jobId);
