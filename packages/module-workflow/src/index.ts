@@ -84,3 +84,8 @@ export * from './customs-pdf.ts';
 export * from './status-age.ts';
 export * from './phase8/supplier-checks.ts';
 export * from './working-calendar.ts';
+export * from './email-templates/kinds.ts';
+export * from './email-templates/render.ts';
+export * from './email-templates/engine.ts';
+export * from './email-templates/draft.ts';
+export { senderVars } from './email-templates/sender.ts';

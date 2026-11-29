@@ -1,8 +1,10 @@
 import type { Tx } from '@marsa/db';
+import { composeFromTemplates } from './email-templates/engine.ts';
+import { senderVars } from './email-templates/sender.ts';
 import { DEPARTMENT_INFO, functionsOf, visibleDepartments, type Department, type Role } from '@marsa/access';
 import { audit } from '@marsa/kernel';
 import { alertTask } from './phase8/notices.ts';
-import { composeDraft, customerLanguage, type DraftLanguage } from './drafts/language.ts';
+import { customerLanguage, type DraftLanguage } from './drafts/language.ts';
 import { addEvent, handOff, WorkflowError, type Actor } from './jobs.ts';
 import { departmentPeople } from './assignment.ts';
 import { companyName } from './sales/sourcing.ts';
@@ -142,19 +144,22 @@ export async function handoverChecks(tx: Tx, actor: Actor, jobId: string, i: Han
 const DEPT_AR: Record<Department, string> = { sales: 'المبيعات', documentation: 'المستندات', operations: 'العمليات', customs: 'التخليص الجمركي', transport: 'النقل', accounts: 'الحسابات' };
 
 /** The customer-facing introduction. Short, no internal notes. */
-export function introMessage(a: { reference: string; customer: string | null; person: string | null; dept: Department; company: string; subject: string }): { en: () => { subject: string; body: string }; ar: () => { subject: string; body: string } } {
+/** The sentence saying who takes over, in one language (a merge field of the handover template as well as the code's own wording). */
+export function handoverLine(a: { reference: string; person: string | null; dept: Department }, l: 'en' | 'ar'): string {
   const team = DEPARTMENT_INFO[a.dept].short;
+  if (l === 'en') return a.person ? `From now on ${a.person} of our ${team} team will look after your shipment ${a.reference}.` : `From now on our ${team} team will look after your shipment ${a.reference}.`;
+  return a.person ? `من الآن سيتولى ${a.person} من فريق ${DEPT_AR[a.dept]} لدينا متابعة شحنتكم ${a.reference}.` : `من الآن سيتولى فريق ${DEPT_AR[a.dept]} لدينا متابعة شحنتكم ${a.reference}.`;
+}
+export function introMessage(a: { reference: string; customer: string | null; person: string | null; dept: Department; company: string; subject: string }): { en: () => { subject: string; body: string }; ar: () => { subject: string; body: string } } {
   return {
     en: () => ({
       subject: a.subject,
-      body: [`Dear ${a.customer ?? 'Sir/Madam'},`, '',
-        a.person ? `From now on ${a.person} of our ${team} team will look after your shipment ${a.reference}.` : `From now on our ${team} team will look after your shipment ${a.reference}.`,
+      body: [`Dear ${a.customer ?? 'Sir/Madam'},`, '', handoverLine(a, 'en'),
         'They are copied on this email and will continue the conversation on this thread.', '', 'Best regards,', a.company].join('\n'),
     }),
     ar: () => ({
       subject: a.subject,
-      body: [`السيد/السيدة ${a.customer ?? 'الفاضل'}،`, '',
-        a.person ? `من الآن سيتولى ${a.person} من فريق ${DEPT_AR[a.dept]} لدينا متابعة شحنتكم ${a.reference}.` : `من الآن سيتولى فريق ${DEPT_AR[a.dept]} لدينا متابعة شحنتكم ${a.reference}.`,
+      body: [`السيد/السيدة ${a.customer ?? 'الفاضل'}،`, '', handoverLine(a, 'ar'),
         'وهو في نسخة من هذه الرسالة وسيتابع المراسلة في هذا الخيط.', '', 'مع أطيب التحيات،', a.company].join('\n'),
     }),
   };
@@ -169,11 +174,16 @@ export async function handOverWithEmail(tx: Tx, actor: Actor, jobId: string, i: 
   const res = await handOff(tx, actor, jobId, i.to, i.note, i.toUserId ?? null);
   const lang = await customerLanguage(tx, j);
   const subject = thread?.subject ? `Re: ${thread.subject}` : `[${j.reference}] Your shipment`;
-  const msg = composeDraft('handover_intro', lang, introMessage({ reference: j.reference, customer: j.customer_name, person: res.handedTo ?? null, dept: i.to, company: await companyName(tx), subject }));
+  const sender = await senderVars(tx, actor.userId ?? null);
+  const facts = { reference: j.reference, customer: j.customer_name, person: res.handedTo ?? null, dept: i.to, company: await companyName(tx), subject };
+  const msg = await composeFromTemplates(tx, {
+    kind: 'handover_intro', lang, userId: actor.userId ?? null, threadSubject: thread?.subject ?? null, fallback: introMessage(facts),
+    vars: (l) => ({ customer_name: facts.customer ?? (l === 'en' ? 'Sir/Madam' : 'الفاضل'), job_number: facts.reference, company_name: facts.company, handed_to: facts.person, team_name: l === 'en' ? DEPARTMENT_INFO[i.to].short : DEPT_AR[i.to], handover_line: handoverLine(facts, l), ...sender }),
+  });
   const mid = (await tx.query(
     `INSERT INTO job_message (tenant_id, job_id, kind, to_addrs, cc_addrs, subject, body, created_by, language, spec)
      VALUES (app_current_tenant(), $1, 'handover_intro', $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
-    [jobId, [j.customer_email], checks.cc_after, msg.subject, msg.body, actor.label, lang, JSON.stringify({ kind: 'handover_intro', to: i.to })])).rows[0].id as string;
+    [jobId, [j.customer_email], [...new Set([...checks.cc_after, ...msg.defaultCc])], msg.subject, msg.body, actor.label, lang, JSON.stringify({ kind: 'handover_intro', to: i.to, template: msg.used, ...(msg.empty.length ? { blocked_fields: msg.empty } : {}) })])).rows[0].id as string;
   const hid = (await tx.query(
     `INSERT INTO job_handover (tenant_id, job_id, from_department, to_department, handed_by, handed_by_user_id, to_user_id, cc_before, cc_after, status, message_id)
      VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, 'pending_email', $9) RETURNING id`,

@@ -1,3 +1,4 @@
+import { emptyFieldLabel } from '../email-templates/render.ts';
 import { createHash } from 'node:crypto';
 import type { Tx } from '@marsa/db';
 import { audit } from '@marsa/kernel';
@@ -56,7 +57,7 @@ export async function claimJobMessage(
   tx: Tx, actor: Actor, id: string, a: { contentHash: string; mailboxId: string; hourlyCap: number },
 ): Promise<JobMessageToSend & { delivered_to: string[]; delivered_subject: string; thread: CustomerThread }> {
   const m = (await tx.query(
-    `SELECT m.id, m.job_id, m.kind, m.status, m.partner_id, p.name AS partner_name, m.to_addrs, m.cc_addrs, m.subject, m.body, m.channel, m.to_whatsapp
+    `SELECT m.id, m.job_id, m.kind, m.status, m.partner_id, p.name AS partner_name, m.to_addrs, m.cc_addrs, m.subject, m.body, m.channel, m.to_whatsapp, m.spec
      FROM job_message m LEFT JOIN freight_partner p ON p.id = m.partner_id WHERE m.id = $1 FOR UPDATE OF m`, [id])).rows[0];
   if (!m) throw new WorkflowError('not_found', 'Not found.');
   // The introduction of a handover may also be sent (and retried) by the person who handed the job over, although the job is no longer in their department.
@@ -68,6 +69,9 @@ export async function claimJobMessage(
   if (m.channel === 'whatsapp') throw new WorkflowError('conflict', 'This is a WhatsApp message: it is sent through WhatsApp, not by email.');
   if (!['draft', 'failed'].includes(m.status)) throw new WorkflowError('conflict', m.status === 'sent' ? 'This message has already been sent.' : 'This message is not ready to send.');
   if (jobMessageHash(m) !== a.contentHash) throw new WorkflowError('conflict', 'The message changed after you opened it. Read it again before sending.');
+  // A template that used a required field with no value (for example a job with no number) made the draft, but it is not sent half blank: the person fills the text in (editing the draft clears this) or fixes the job.
+  const blocked = (m.spec as { blocked_fields?: string[] } | null)?.blocked_fields;
+  if (blocked?.length) { const names = blocked.map((f) => `“${emptyFieldLabel(f)}”`).join(', '); throw new WorkflowError('invalid', `This email cannot be sent yet: a field its template needs is empty (${names}). Fill it in on the draft, or correct the job, then send.`); }
   const bad = (m.to_addrs as string[]).find((x) => !EMAIL_RE.test(x));
   if (!m.to_addrs.length || bad) throw new WorkflowError('invalid', bad ? `“${bad}” is not an email address.` : 'Add an address to send this to.');
   const lastHour = (await tx.query(

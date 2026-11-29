@@ -2,6 +2,8 @@ import type { Tx } from '@marsa/db';
 import { etaOf } from '../timeline.ts';
 import { rulesForJob } from '../customs-country.ts';
 import { audit } from '@marsa/kernel';
+import { composeFromTemplates } from '../email-templates/engine.ts';
+import { senderVars } from '../email-templates/sender.ts';
 import { composeDraft, customerLanguage, type Msg } from '../drafts/language.ts';
 import { addEvent, type Actor } from '../jobs.ts';
 import { companyName } from '../sales/sourcing.ts';
@@ -35,9 +37,11 @@ interface Refs { reference: string; booking: string | null; bl: string | null; c
 const refLine = (r: Refs) => [`${r.reference}`, r.booking ? `booking ${r.booking}` : null, r.bl ? `B/L ${r.bl}` : null].filter(Boolean).join(', ');
 const refLineAr = (r: Refs) => [`${r.reference}`, r.booking ? `الحجز ${r.booking}` : null, r.bl ? `بوليصة الشحن ${r.bl}` : null].filter(Boolean).join('، ');
 
+const docLineEn = (i: ListItem) => `  - ${docLabel(i.doc_type)}${i.problem ? ' (the copy we received could not be read: please send it again)' : ''}`;
+const docLineAr = (i: ListItem) => `  - ${DOC_AR[i.doc_type] ?? docLabel(i.doc_type)}${i.problem ? ' (تعذّرت قراءة النسخة التي وصلتنا: يرجى إرسالها مرة أخرى)' : ''}`;
+export const requestedDocumentsText = (items: ListItem[], l: 'en' | 'ar') => items.map(l === 'en' ? docLineEn : docLineAr).join('\n');
 export function listMessage(kind: 'request' | 'followup', items: ListItem[], r: Refs, subject: string): { en: () => Msg; ar: () => Msg } {
-  const en = (i: ListItem) => `  - ${docLabel(i.doc_type)}${i.problem ? ' (the copy we received could not be read: please send it again)' : ''}`;
-  const ar = (i: ListItem) => `  - ${DOC_AR[i.doc_type] ?? docLabel(i.doc_type)}${i.problem ? ' (تعذّرت قراءة النسخة التي وصلتنا: يرجى إرسالها مرة أخرى)' : ''}`;
+  const en = docLineEn, ar = docLineAr;
   return {
     en: () => ({ subject, body: [`Dear ${r.customer ?? 'Sir/Madam'},`, '',
       kind === 'request' ? `To go ahead with ${refLine(r)} we need these documents:` : `We are still waiting for these documents for ${refLine(r)}:`, '',
@@ -47,6 +51,13 @@ export function listMessage(kind: 'request' | 'followup', items: ListItem[], r: 
       ...items.map(ar), '', 'نرجو الرد على هذه الرسالة مع إرفاقها.', ...(kind === 'followup' ? ['وإن كنتم قد أرسلتموها بالفعل فنرجو تجاهل هذه الرسالة.'] : []), '', 'مع أطيب التحيات،', r.company].join('\n') }),
   };
 }
+
+
+/** The merge fields of a request or reminder for one language. */
+const fieldValues = (r: Refs, items: ListItem[], sender: { sender_name: string | null; sender_role: string | null }) => (l: 'en' | 'ar'): Record<string, string | null> => ({
+  customer_name: r.customer ?? (l === 'en' ? 'Sir/Madam' : 'الفاضل'), job_number: r.reference, job_reference_line: l === 'en' ? refLine(r) : refLineAr(r), bl_number: r.bl, booking_number: r.booking,
+  company_name: r.company, requested_documents: requestedDocumentsText(items, l), ...sender,
+});
 
 async function refsOf(tx: Tx, j: Awaited<ReturnType<typeof jobFacts>>): Promise<Refs> {
   const s = j.shipment_id ? (await tx.query(`SELECT booking_no, bl_no FROM shipment WHERE id = $1`, [j.shipment_id])).rows[0] : null;
@@ -60,11 +71,16 @@ async function writeDraft(tx: Tx, actor: Actor, jobId: string, kind: 'document_r
   const thread = await getThread(tx, jobId);
   const refs = await refsOf(tx, j);
   const subject = thread?.subject ? `Re: ${thread.subject}` : `[${j.reference}] ${kind === 'doc_followup' ? 'Documents still needed' : 'Documents needed'}`;
-  const msg = composeDraft(kind, lang, listMessage(kind === 'doc_followup' ? 'followup' : 'request', items, refs, subject));
-  const spec = JSON.stringify({ kind, docs: items.map((i) => i.doc_type) });
+  // The words: the person's own template, else the company's, else the code's own wording (the system default, the same text as email-templates/kinds.ts).
+  const fallback = listMessage(kind === 'doc_followup' ? 'followup' : 'request', items, refs, subject);
+  const msg = await composeFromTemplates(tx, {
+    kind: kind === 'doc_followup' ? 'document_followup' : 'document_request', lang, userId: actor.userId ?? null, threadSubject: thread?.subject ?? null, fallback,
+    vars: fieldValues(refs, items, await senderVars(tx, actor.userId ?? null)),
+  });
+  const spec = JSON.stringify({ kind, docs: items.map((i) => i.doc_type), template: msg.used, ...(msg.empty.length ? { blocked_fields: msg.empty } : {}) });
   const r = await tx.query(
-    `INSERT INTO job_message (tenant_id, job_id, kind, to_addrs, subject, body, created_by, language, spec) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8)
-     ON CONFLICT DO NOTHING RETURNING id`, [jobId, kind, [j.customer_email], msg.subject, msg.body, actor.label, lang, spec]);
+    `INSERT INTO job_message (tenant_id, job_id, kind, to_addrs, cc_addrs, subject, body, created_by, language, spec) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9)
+     ON CONFLICT DO NOTHING RETURNING id`, [jobId, kind, [j.customer_email], msg.defaultCc, msg.subject, msg.body, actor.label, lang, spec]);
   return r.rows[0]?.id ?? null;
 }
 

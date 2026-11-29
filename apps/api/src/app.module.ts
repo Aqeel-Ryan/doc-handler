@@ -39,6 +39,7 @@ import { CustomsAuditController } from './modules/jobs/customs-audit.controller.
 import { SendController } from './modules/send/send.controller.ts';
 import { SEND_JOB_MESSAGE, type SendJobMessage } from './modules/whatsapp/draft-approval.ts';
 import { SettingsController } from './modules/settings/settings.controller.ts';
+import { EmailTemplatesController } from './modules/settings/email-templates.controller.ts';
 import { ShipmentsController } from './modules/shipments/shipments.controller.ts';
 import { SystemController } from './modules/system/system.controller.ts';
 import { TeamController } from './modules/team/team.controller.ts';
@@ -67,7 +68,7 @@ import { WhatsappController } from './modules/whatsapp/whatsapp.controller.ts';
 
 /** Every controller; apps/api/test/routes.unit.test.ts checks each route declares its permission. */
 export const CONTROLLERS = [
-  SystemController, AuthController, HomeController, ShipmentsController, DocumentsController, FindingsController, SettingsController, AuditController,
+  SystemController, AuthController, HomeController, ShipmentsController, DocumentsController, FindingsController, SettingsController, EmailTemplatesController, AuditController,
   RequirementsController, CustomsCountryController, PaymentsController, CustomsAuditController, TeamController, CompanyDepartmentsController, CompanyAccountController, OperatorController, TriageController, LateController, TariffController, PeopleController, MailDropController, MailboxController, ImapMailboxController, SendController, LifecycleController,
   TrackingController, JobsController, SalesController, DepartmentController, TransportController, AccountsController, WhatsappController, TasksController, ModuleHomeController, InboxController, BookingsController, PortController, SanctionsController, RatesController, PurchaseController, InsightsController, AlexController, NoticesController, BillingController, OperatorBillingController, OnboardingController, DemoController, ExpectedDocumentsController, FollowupsController, HubController, EntryController,
 ];

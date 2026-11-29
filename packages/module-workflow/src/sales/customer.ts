@@ -281,6 +281,7 @@ export async function editDraft(tx: Tx, actor: Actor, messageId: string, patch: 
   const map: Record<string, unknown> = { to_addrs: patch.to, cc_addrs: patch.cc, subject: patch.subject, body: patch.body };
   for (const [k, v] of Object.entries(map)) if (v !== undefined) { vals.push(v); sets.push(`${k} = $${vals.length}`); }
   if (sets.length) await tx.query(`UPDATE job_message SET ${sets.join(', ')} WHERE id = $1`, vals);
+  if (patch.body !== undefined || patch.subject !== undefined) await tx.query(`UPDATE job_message SET spec = spec - 'blocked_fields' WHERE id = $1 AND spec ? 'blocked_fields'`, [messageId]); // the person has read and filled in the text
   return (await jobMessages(tx, m.job_id)).find((x) => x.id === messageId)!;
 }
 

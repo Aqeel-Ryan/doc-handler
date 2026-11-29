@@ -106,6 +106,24 @@ describe('1. each guarded rollback refuses while user data would be lost, and sa
     await withTenant(db, T, (t) => t.query(`DELETE FROM company_vat_number`));
   });
 
+  it('0135: a template, a version in its history and a signature are each enough to refuse, and nothing is deleted', async () => {
+    const uid = randomUUID();
+    const seeds: Array<[string, string, string]> = [
+      ['a template', `INSERT INTO email_template (tenant_id, kind, lang, scope, subject, body, updated_by) VALUES (app_current_tenant(), 'document_request', 'en', 'company', 's', 'b', 'user:test')`, 'email_template'],
+      ['a version', `INSERT INTO email_template_version (tenant_id, kind, lang, scope, version, action, changed_by) VALUES (app_current_tenant(), 'document_request', 'en', 'company', 1, 'save', 'user:test')`, 'email_template_version'],
+      ['a signature', `INSERT INTO user_email_signature (tenant_id, user_id, signature) VALUES (app_current_tenant(), '${uid}', 'Aisha')`, 'user_email_signature'],
+    ];
+    for (const [what, insert, table] of seeds) {
+      await withTenant(db, T, (t) => t.query(insert));
+      expect(await attempt(file('0135')), what).toMatch(/Cannot roll back 0135: (email_template|email_template_version|user_email_signature) holds/);
+      expect((await withTenant(db, T, (t) => t.query(`SELECT count(*)::int AS n FROM ${table}`))).rows[0].n).toBeGreaterThan(0);
+    }
+    // clear what this test made (the app role may not delete history, so as the owner, row-level security off for the moment)
+    await c.query('BEGIN');
+    for (const t of ['email_template', 'email_template_version', 'user_email_signature']) { await c.query(`ALTER TABLE ${t} NO FORCE ROW LEVEL SECURITY`); await c.query(`DELETE FROM ${t} WHERE tenant_id = $1`, [T]); await c.query(`ALTER TABLE ${t} FORCE ROW LEVEL SECURITY`); }
+    await c.query('COMMIT');
+  });
+
   it('0132: a stored code that is not 12 digits keeps the twelve-digit checks from coming back, and nothing is deleted', async () => {
     const job = await withTenant(db, T, async (t) => (await t.query(`INSERT INTO job (tenant_id, reference, current_department, stage, created_by, hs_code) VALUES (app_current_tenant(), $1, 'customs', 'new', 'user:test', '6907210000') RETURNING id`, [`RB-${run}`])).rows[0].id as string);
     expect(await attempt(file('0132'))).toMatch(/Cannot roll back 0132: job\.hs_code holds \d+ code\(s\) that are not 12 digits/);
