@@ -99,6 +99,13 @@ describe('1. each guarded rollback refuses while user data would be lost, and sa
     await withTenant(db, T, (t) => t.query(`DELETE FROM supplier_contact WHERE supplier_key = $1`, [`gps-${run}`]));
   });
 
+  it('0134: a company\u2019s own VAT number is enough to refuse, and nothing is deleted', async () => {
+    await withTenant(db, T, (t) => t.query(`INSERT INTO company_vat_number (tenant_id, country, vat_no, created_by) VALUES (app_current_tenant(), 'SA', '311111111111113', 'user:test')`));
+    expect(await attempt(file('0134'))).toMatch(/Cannot roll back 0134: company_vat_number holds/);
+    expect((await withTenant(db, T, (t) => t.query(`SELECT count(*)::int AS n FROM company_vat_number`))).rows[0].n).toBe(1);
+    await withTenant(db, T, (t) => t.query(`DELETE FROM company_vat_number`));
+  });
+
   it('0132: a stored code that is not 12 digits keeps the twelve-digit checks from coming back, and nothing is deleted', async () => {
     const job = await withTenant(db, T, async (t) => (await t.query(`INSERT INTO job (tenant_id, reference, current_department, stage, created_by, hs_code) VALUES (app_current_tenant(), $1, 'customs', 'new', 'user:test', '6907210000') RETURNING id`, [`RB-${run}`])).rows[0].id as string);
     expect(await attempt(file('0132'))).toMatch(/Cannot roll back 0132: job\.hs_code holds \d+ code\(s\) that are not 12 digits/);

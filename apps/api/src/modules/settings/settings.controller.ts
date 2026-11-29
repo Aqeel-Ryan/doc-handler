@@ -1,13 +1,13 @@
-import { BadRequestException, Body, ConflictException, Controller, Delete, Get, HttpCode, Inject, Param, ParseUUIDPipe, Post, Req } from '@nestjs/common';
+import { BadRequestException, Body, ForbiddenException, ConflictException, Controller, Delete, Get, HttpCode, Inject, Param, ParseUUIDPipe, Post, Put, Req } from '@nestjs/common';
 import { z } from 'zod';
 import { AI_SORTING_MODES, getPolicies, MAIL_BODY_STORAGE, setPolicies } from '@marsa/access';
 import { withoutViewer, withTenant } from '@marsa/db';
 import {
-  extractionV2Enabled, palletLimits, setPalletLimits, purgeAllDue, purgeCandidates, purgeShipment, setExtractionV2, setRetention, setTolerance, toleranceView, type Deps,
+  extractionV2Enabled, listOwnVats, saveOwnVats, palletLimits, setPalletLimits, purgeAllDue, purgeCandidates, purgeShipment, setExtractionV2, setRetention, setTolerance, toleranceView, type Deps,
 } from '@marsa/module-consistency';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { mapErrors, parse } from '../../common/http.ts';
-import { Need, requireCan } from '../../common/permission.guard.ts';
+import { AnyUser, Need, requireCan } from '../../common/permission.guard.ts';
 import * as S from '../../schemas.ts';
 import { Core } from '../../common/module.guard.ts';
 
@@ -18,6 +18,22 @@ const Policies = z.object({ mail_body_storage: z.enum(MAIL_BODY_STORAGE).optiona
 @Controller()
 export class SettingsController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}
+
+  /** The company's OWN VAT / tax numbers, one per country entity: an invoice whose seller's number is one of these is our own, any other makes it a supplier's (the title cannot tell). The Owner's. */
+  @AnyUser()
+  @Get('settings/vat-numbers')
+  async ownVats(@Req() req: AuthedRequest) {
+    if (req.session?.role !== 'owner' && req.session?.role !== 'manager') throw new ForbiddenException('Only an Owner or Manager sees the company\u2019s VAT numbers.');
+    return withTenant(this.deps.db, req.tenantId, (tx) => listOwnVats(tx));
+  }
+
+  @AnyUser()
+  @Put('settings/vat-numbers')
+  async saveOwn(@Req() req: AuthedRequest, @Body() body: unknown) {
+    if (req.session?.role !== 'owner') throw new ForbiddenException('Only an Owner changes the company\u2019s VAT numbers.');
+    const b = parse(z.object({ numbers: z.array(z.object({ country: z.string().trim().length(2), vat_no: z.string().trim().min(5).max(30) }).strict()).max(20) }).strict(), body);
+    try { return await withTenant(this.deps.db, req.tenantId, (tx) => saveOwnVats(tx, req.actor, b.numbers)); } catch (e) { if ((e as { code?: string }).code === 'invalid') throw new BadRequestException((e as Error).message); throw e; }
+  }
 
   @Need('settings.templates_rules')
   @Get('settings/tolerances')

@@ -5,7 +5,7 @@ summary: "A0 audit for standalone department modules: today's 8 modules against 
 known-issues:
   - "Audit only, written 26 Nov 2026. Nothing in the product was changed to write it. Every claim is tagged [verified] (read in the code, file:line given) or [unverified] (inferred, or not run)."
   - "The web (apps/web) was audited for the places it assumes a module; the screens themselves were not all opened in a browser."
-  - "Customs alone (customs-alone.db.test.ts) is not yet driven wholly through HTTP as a signed-in person: it still creates the shipment, sets the job's country fields and marks a declaration ready with SQL. The other four modules are (modules-alone-http.db.test.ts)."
+  - "Customs alone (customs-alone.db.test.ts) is not driven wholly through HTTP as a signed-in person, and cannot be yet: it sets the job's countries and ports with SQL (no route edits them; the mail reading would) and marks the declaration ready with SQL (saving the header over HTTP leaves it in draft, and no route sets ready). Tried and reverted on 30 Nov 2026. The other four modules are driven through HTTP (modules-alone-http.db.test.ts)."
   - "The leak check lists which tables are the shared core's and which a module's by hand (support/tenant-leak.ts); a new table that a module-alone flow writes to must be added to one list, or the test names it. Tables no flow writes to are not classified."
 aliases: ["Standalone modules"]
 tags: [marsa/workflow, marsa/billing]

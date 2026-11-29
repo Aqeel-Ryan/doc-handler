@@ -3431,4 +3431,6 @@ export const AR: Record<string, string> = {
   "Bank": "البنك",
   "IBAN": "رقم الآيبان (IBAN)",
   "SWIFT": "رمز سويفت (SWIFT)",
+  "Only an Owner changes the company’s VAT numbers.": "المالك وحده يغيّر أرقام ضريبة القيمة المضافة للشركة.",
+  "Only an Owner or Manager sees the company’s VAT numbers.": "المالك أو المدير فقط يطّلع على أرقام ضريبة القيمة المضافة للشركة.",
 };

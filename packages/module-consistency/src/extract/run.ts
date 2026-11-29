@@ -15,6 +15,8 @@ import { regionsFor, visionEscalate } from './vision-escalate.ts';
 import { EXTRACTION_SCHEMA_VERSION_V2, v2Spec, v2StructureSpec } from '../extract-v2/spec.ts';
 import { applyToShipment, type AppliedField } from './apply.ts';
 import { documentVerifiers, fieldVerifiers } from '../verify/tier-a.ts';
+import { decodeZatcaQr } from '@marsa/kernel';
+import { decideDirection, findSellerVat, INVOICE_TYPES, listOwnVats, normaliseVat } from './direction.ts';
 import { CassetteMissing, decodeQr, ObjectMissing, OcrCassetteMissing, renderForVision, visionImages } from '@marsa/platform';
 import { refreshReplacementProposal } from '../versions/replace.ts';
 import { applyDualRead, dualReadPaths, type DualReadOutcome } from './dual-read.ts';
@@ -159,6 +161,26 @@ async function runPipeline(deps: Deps, tenantId: string, documentVersionId: stri
       docType = DOC_FAMILIES[decided.family!].schemaType; // shared field catalogue
     }
   }
+  // ── whose invoice: the seller's VAT number decides, not the title (extract/direction.ts) ──
+  let qrFound: Awaited<ReturnType<typeof decodeQr>> | undefined;
+  if (docType && !pendingSubtype && (INVOICE_TYPES as readonly string[]).includes(docType) && loaded.doc_type_source !== 'user' && loaded.doc_type_source !== 'human_triage') {
+    qrFound = await decodeQr(bytes, loaded.mime_type);
+    let qrVat: string | null = null;
+    if (qrFound) { try { qrVat = decodeZatcaQr(qrFound.text).vatNo; } catch { /* a QR that is not an e-invoice names no seller */ } }
+    const seller = findSellerVat(layout, qrVat);
+    const own = (await withTenant(deps.db, tenantId, (tx) => listOwnVats(tx))).map((o) => normaliseVat(o.vat_no));
+    const verdict = decideDirection(seller, own);
+    const want = verdict.outcome === 'own' ? 'forwarder_invoice' : verdict.outcome === 'supplier' ? 'supplier_invoice' : null;
+    const was = docType;
+    await withTenant(deps.db, tenantId, async (tx) => {
+      if (want && want !== was) await tx.query(`UPDATE document SET doc_type = $2, doc_type_confidence = 1, doc_type_source = 'heuristic' WHERE id = $1`, [loaded.doc_id, want]);
+      await audit(tx, { actor: 'system:extract', action: 'document.direction', entity: 'document', entityId: loaded.doc_id, data: { outcome: verdict.outcome, reason: verdict.reason, from: was, to: want ?? was, sellerVat: seller.shown, via: seller.from } });
+      await recordSuggestion(tx, { kind: 'document_classification', subjectType: 'document', subjectId: loaded.doc_id, shipmentId: loaded.shipment_id, source: 'rules', calls: [], promptVersion: 'direction-by-vat-2026-11-30.1',
+        inputRefs: { document_id: loaded.doc_id, seller_vat: seller.shown, via: seller.from }, output: { direction: verdict.outcome, doc_type: want ?? was, overridden_from: want && want !== was ? was : null, reason: verdict.reason }, certainty: verdict.outcome === 'unconfirmed' ? 'unsure' : 'certain' } as never);
+      if (verdict.outcome === 'unconfirmed') await openTask(tx, loaded.doc_id, 'manual_verification', { message: `Direction unconfirmed (own invoice or a supplier's?): ${verdict.reason}`, kind: 'direction_unconfirmed' });
+    });
+    if (want) docType = want;
+  }
   const dt = docType!;
 
   // ── structure (cache on content hash) ──
@@ -221,7 +243,7 @@ async function runPipeline(deps: Deps, tenantId: string, documentVersionId: stri
   // Format checks (container check digit, reference shape, dates, amounts, weights, currency, one value in two fields): a failure is the `failed_check` trigger below and keeps the value out of auto-apply.
   // A supplier invoice may carry an e-invoice QR code: its text is decoded from the page image by code (never asked of the model), so the checks compare exactly what the code holds.
   if (dt === 'supplier_invoice') {
-    const qr = await decodeQr(bytes, loaded.mime_type);
+    const qr = qrFound !== undefined ? qrFound : await decodeQr(bytes, loaded.mime_type);
     if (qr) candidates.push({ path: 'invoice.qr_text', type: 'text', raw: qr.text, norm: { t: 'text', v: qr.text, commercial: qr.text }, confidence: 1, reasons: ['decoded from the QR code on the page'], page: qr.page, bbox: null, blockIds: [], critical: false, decoded: true });
   }
   applyChecks(candidates);

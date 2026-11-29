@@ -34,3 +34,4 @@ export { findingFacts, shipmentRefs, type FindingFacts } from './findings/correc
 export { triageHolds, acceptAgreeingHolds, type HeldTriage, type HeldValue } from './review/holds.ts';
 export * as realScans from './eval/real-scans.ts';
 export { palletLimits, setPalletLimits, DEFAULT_PALLET_LIMITS } from './reconcile/plausibility.ts';
+export { listOwnVats, saveOwnVats, findSellerVat, decideDirection, normaliseVat, type OwnVat } from './extract/direction.ts';
