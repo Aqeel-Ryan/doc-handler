@@ -5,7 +5,7 @@ import { hashMessageId, messageKey, normaliseAddress, replyDetector, trustedAuth
 import { llmModels, queries, type Deps } from '@marsa/module-consistency';
 import { auditDeclaration, lookupTariffFor, runCustomsChecks, tariffInfoFor } from '@marsa/module-requirements';
 import { proposeEvents, readStatusMail, type StatusReader } from '@marsa/module-tracking';
-import { DEFAULT_CALENDAR, listConnections, pullConnection, sendAutomatic, followupTick, reExportTick, labelDocReply, docDeadlinesTick, countRequest, invoicesFromDocuments, alertRulesTick, reportsTick, rates, bondedTick, sanctions, chaseTick, compareDueJobs, escalateLateRequests, accountsTick, customsTick, freeTimeTick, manifestTick, routeAuditFindings, clearanceCountry, customsEvalContext, getDeclaration, raiseCustomsTasks, handleInboundMail, operationsTick, statusMailToInbox, transportTick, type inbox, type JsonReader } from '@marsa/module-workflow';
+import { DEFAULT_CALENDAR, listConnections, pullConnection, sendAutomatic, followupTick, reExportTick, statusAgeTick, labelDocReply, docDeadlinesTick, countRequest, invoicesFromDocuments, alertRulesTick, reportsTick, rates, bondedTick, sanctions, chaseTick, compareDueJobs, escalateLateRequests, accountsTick, customsTick, freeTimeTick, manifestTick, routeAuditFindings, clearanceCountry, customsEvalContext, getDeclaration, raiseCustomsTasks, handleInboundMail, operationsTick, statusMailToInbox, transportTick, type inbox, type JsonReader } from '@marsa/module-workflow';
 
 /**
  * The Sales automation in the worker. Two things, neither of which can send a message:
@@ -172,6 +172,7 @@ export async function customsClearanceEverywhere(deps: Deps, now = new Date()): 
     }
     const open = await withTenant(deps.db, t, async (tx) => (await tx.query(`SELECT j.id, j.reference FROM job j WHERE j.status = 'open' AND EXISTS (SELECT 1 FROM customs_declaration d WHERE d.job_id = j.id)`)).rows as Array<{ id: string; reference: string }>);
     for (const j of open) {
+      try { const did = await withTenant(deps.db, t, (tx) => statusAgeTick(tx, j.id, now)); if (did.length) out.push(`${j.reference}: ${did.join(', ')}`); } catch (e) { console.error(`[customs] status age ${j.reference}: ${(e as Error).message}`); }
       try { const did = await withTenant(deps.db, t, (tx) => reExportTick(tx, j.id, now)); if (did.length) out.push(`${j.reference}: ${did.join(', ')}`); } catch (e) { console.error(`[customs] re-export ${j.reference}: ${(e as Error).message}`); }
       try { const did = await withTenant(deps.db, t, (tx) => manifestTick(tx, j.id, now)); if (did.length) out.push(`${j.reference}: ${did.join(', ')}`); } catch (e) { console.error(`[customs] manifest ${j.reference}: ${(e as Error).message}`); }
     }

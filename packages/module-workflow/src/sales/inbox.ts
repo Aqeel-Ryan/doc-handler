@@ -267,7 +267,9 @@ async function processInbound(db: Db, tenantId: string, mail: MailText, ctx: Inb
 
     // Jobs belong to Quotes and Bookings, not to Inbox. A company with neither never has a job opened from a mail: shipment-looking mail becomes an
     // item for a person (Inbox's own job), and mail that does not look like a shipment is left alone and not stored (company policy).
-    if (!(await mayOpenJobs(tx))) {
+    // A reply to a message this company's own people sent (a haulier answering a truck request, a customer answering a document request) is matched to its job whatever modules the company has.
+    const answersUs = chain.length > 0 && !!(await tx.query(`SELECT 1 FROM job_message WHERE rfc_message_id_hash = ANY($1) LIMIT 1`, [chain])).rows[0];
+    if (!answersUs && !(await mayOpenJobs(tx))) {
       // A company with Customs only: a mail asking for a clearance opens a job in Customs (or lands on the job its reference names) and the declarants are told, with the deadline.
       if (await dbEntitlements(tx).has('customs') && looksLikeCustomsRequest({ subject: mail.subject, body: mail.body }) && !isReplySubject(mail.subject)) return openCustomsRequest(tx, mail, from, mailHash, ctx);
       if (!looksLikeEnquiry({ from, subject: mail.subject, body: mail.body })) return { kind: 'ignored', reason: 'not a shipment mail' };

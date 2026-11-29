@@ -15,7 +15,7 @@ import { sendingInfo } from './mailbox-info.ts';
 import { messagesOnly, parse, workflowHttpError } from '../../common/http.ts';
 import { Need, recordDenial } from '../../common/permission.guard.ts';
 import { workflowActor } from '../../common/workflow-actor.ts';
-import { InModule } from '../../common/module.guard.ts';
+import { assertModuleFor, InAnyModule, InModule } from '../../common/module.guard.ts';
 import { mayViewMargin, withoutMargins } from '../../common/margin.ts';
 
 const HandQuoteBody = z.object({
@@ -61,6 +61,13 @@ export class SalesController {
       await recordDenial(this.deps, req, 'partner.manage', { reason: 'not_sales' });
       throw new ForbiddenException('The freight partners are managed by Sales.');
     }
+  }
+
+  /** A reply belongs to the module of what it answers: a freight partner's to Sales, a haulier's to Transport. */
+  private async assertReplyModule(req: AuthedRequest, jobId: string, replyId: string) {
+    const purpose = await withTenant(this.deps.db, req.tenantId, async (tx) => (await tx.query(`SELECT purpose FROM partner_reply WHERE id = $1 AND job_id = $2`, [replyId, jobId])).rows[0]?.purpose as string | undefined);
+    if (!purpose) throw new NotFoundException('Not found.');
+    await assertModuleFor(this.deps, req, purpose === 'haulage' ? 'transport' : 'sales');
   }
 
   private run<T>(req: AuthedRequest, fn: Parameters<typeof withTenant<T>>[2]) {
@@ -240,17 +247,21 @@ export class SalesController {
   }
 
   /** The partners' replies on this job: what was extracted, their own words, and what we have drafted back. */
+  @InAnyModule('sales', 'transport') // the replies of freight partners are Sales', those of hauliers Transport's: the handler checks which
   @Need('job.view')
   @Get('jobs/:id/received-quotes')
   async received(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Query('purpose') purpose?: string) {
+    await assertModuleFor(this.deps, req, purpose === 'haulage' ? 'transport' : 'sales');
     const actor = workflowActor(req);
     return this.run(req, (tx) => receivedReplies(tx, actor, id, purpose === 'haulage' ? 'haulage' : 'freight'));
   }
 
   /** The partner's own file (their rate sheet), as they sent it. Downloaded, never shown inline: it is a file from outside. */
+  @InAnyModule('sales', 'transport') // the replies of freight partners are Sales', those of hauliers Transport's: the handler checks which
   @Need('job.view')
   @Get('jobs/:id/replies/:replyId/attachments/:attachmentId')
   async attachment(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Param('replyId', ParseUUIDPipe) replyId: string, @Param('attachmentId', ParseUUIDPipe) attachmentId: string, @Res() res: Response) {
+    await this.assertReplyModule(req, id, replyId);
     const actor = workflowActor(req);
     const a = await this.run(req, (tx) => replyAttachment(tx, actor, id, replyId, attachmentId));
     let bytes: Uint8Array;
@@ -267,10 +278,12 @@ export class SalesController {
   }
 
   /** The price from a reply that could not be read, entered by a person who read the email. */
+  @InAnyModule('sales', 'transport') // the replies of freight partners are Sales', those of hauliers Transport's: the handler checks which
   @Need('job.work')
   @Post('jobs/:id/replies/:replyId/quote')
   @HttpCode(200)
   async handQuote(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Param('replyId', ParseUUIDPipe) replyId: string, @Body() body: unknown) {
+    await this.assertReplyModule(req, id, replyId);
     const actor = workflowActor(req);
     const b = parse(HandQuoteBody, body, messagesOnly);
     await this.run(req, (tx) => enterQuoteByHand(tx, actor, id, replyId, b));
@@ -278,19 +291,23 @@ export class SalesController {
   }
 
   /** Reads the stored reply again with today's rules: adds the quote if none was read, or corrects one the rules read wrongly. */
+  @InAnyModule('sales', 'transport') // the replies of freight partners are Sales', those of hauliers Transport's: the handler checks which
   @Need('job.work')
   @Post('jobs/:id/replies/:replyId/reread')
   @HttpCode(200)
   async reread(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Param('replyId', ParseUUIDPipe) replyId: string) {
+    await this.assertReplyModule(req, id, replyId);
     const actor = workflowActor(req);
     return this.run(req, (tx) => rereadReply(tx, actor, id, replyId, this.deps.now()));
   }
 
   /** A draft answer to the partner (a person edits and sends it). Their next reply is read like the first. */
+  @InAnyModule('sales', 'transport') // the replies of freight partners are Sales', those of hauliers Transport's: the handler checks which
   @Need('job.work')
   @Post('jobs/:id/replies/:replyId/followup')
   @HttpCode(200)
   async followup(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Param('replyId', ParseUUIDPipe) replyId: string, @Body() body: unknown) {
+    await this.assertReplyModule(req, id, replyId);
     const actor = workflowActor(req);
     const b = parse(FollowupBody, body ?? {}, messagesOnly);
     return this.run(req, (tx) => draftFollowup(tx, actor, id, replyId, b.text));

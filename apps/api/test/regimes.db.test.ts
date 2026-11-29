@@ -222,6 +222,12 @@ describe('a guarantee for the regimes that suspend duty, and the re-export deadl
     expect(short.detail).toMatch(/valid until 2027-03-31, but the goods must leave by 2027-06-30/);
     await D.req('PUT', `/jobs/${j.jobId}/declaration/guarantee`, { kind: 'bank_guarantee', reference: 'BG-1', issuer: 'Doha Bank', amount: 500, currency: 'BHD', valid_until: '2027-07-31' });
     expect((await check(j.jobId, 'CUSTOMS.regime.guarantee')).status).toBe('pass');
+    // beside the guarantee: what duty the loaded tariff would charge if the goods were released (1000 at 5%), for information only
+    expect((await O.get(`/jobs/${j.jobId}/declaration/regime`)).body.duty_secured).toEqual({ duty: 50, vat: null, total: 50, currency: 'BHD', guarantee_amount: 500, guarantee_currency: 'BHD', covered_percent: 1000 });
+    await D.req('PUT', `/jobs/${j.jobId}/declaration/guarantee`, { kind: 'bank_guarantee', reference: 'BG-1', issuer: 'Doha Bank', amount: 20, currency: 'BHD', valid_until: '2027-07-31' });
+    expect((await O.get(`/jobs/${j.jobId}/declaration/regime`)).body.duty_secured).toMatchObject({ total: 50, guarantee_amount: 20, covered_percent: 40 });
+    expect((await check(j.jobId, 'CUSTOMS.regime.guarantee')).status).toBe('pass'); // information only: a smaller guarantee changes no check
+    await D.req('PUT', `/jobs/${j.jobId}/declaration/guarantee`, { kind: 'bank_guarantee', reference: 'BG-1', issuer: 'Doha Bank', amount: 500, currency: 'BHD', valid_until: '2027-07-31' });
     expect((await D.req('PUT', `/jobs/${j.jobId}/declaration/guarantee`, { kind: 'bank_guarantee', reference: '', amount: 1, currency: 'BHD', valid_until: '2027-07-31' })).status).toBe(400);
     expect((await D.post(`/jobs/${j.jobId}/declaration/guarantee/clear`, {})).status).toBe(200);
     expect((await check(j.jobId, 'CUSTOMS.regime.guarantee')).status).toBe('fail');

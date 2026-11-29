@@ -6,7 +6,7 @@ import { T, useTr } from '@/components/T';
 import { apiFetch, errorText } from '@/lib/client';
 
 export interface RegimeData {
-  guarantee_required: boolean; kind: string | null; suggested: boolean; confirmed_by: string | null; confirmed_at: string | null;
+  duty_secured: { duty: number; vat: number | null; total: number; currency: string; guarantee_amount: number; guarantee_currency: string; covered_percent: number | null } | null; guarantee_required: boolean; kind: string | null; suggested: boolean; confirmed_by: string | null; confirmed_at: string | null;
   guarantee: { kind: string; reference: string; issuer: string | null; amount: number; currency: string; valid_until: string } | null; admission_until: string | null; reexported_on: string | null;
 }
 
@@ -44,6 +44,7 @@ export function RegimePanel({ jobId, data, canDeclare }: { jobId: string; data: 
             <label className="field"><span><T>Currency</T></span><input className="input" name="g-cur" maxLength={3} value={g.currency} onChange={(e) => setG({ ...g, currency: e.target.value.toUpperCase() })} /></label>
             <label className="field"><span><T>Valid until</T></span><input className="input" name="g-until" placeholder={tr("YYYY-MM-DD")} value={g.valid_until} onChange={(e) => setG({ ...g, valid_until: e.target.value })} /></label>
           </div>
+          {data.duty_secured && <p className="small" data-testid="duty-secured">{tr('Duty secured (estimate): the duty and VAT due if these goods were released into the country come to {total} {currency}; the guarantee is {amount} {gcurrency}.', { total: String(data.duty_secured.total), currency: data.duty_secured.currency, amount: String(data.duty_secured.guarantee_amount), gcurrency: data.duty_secured.guarantee_currency })}{data.duty_secured.covered_percent != null ? ` ${tr('It covers {percent}% of it.', { percent: String(data.duty_secured.covered_percent) })}` : ''} <span className="muted"><T>For information only: it does not change any check.</T></span></p>}
           <div className="actions"><button className="button" onClick={() => call('guarantee', 'PUT', { kind: g.kind, reference: g.reference, issuer: g.issuer || null, amount: Number(g.amount), currency: g.currency, valid_until: g.valid_until })} data-testid="guarantee-save"><T>Save the guarantee</T></button>{data.guarantee && <button className="button" onClick={() => call('guarantee/clear', 'POST')}><T>Remove it</T></button>}</div>
         </div>
       )}

@@ -17,9 +17,9 @@ const day = (d: unknown) => { if (!d) return null; const x = d as Date; return `
 
 export interface Estimate { incoterm: string | null; currency: string | null; estimate: ValueResult; tariffs: Array<TariffForCountry | null>; lines: Array<{ line_no: number; hs_code: string | null; value: number | null }> }
 
-export async function estimateFor(tx: Tx, jobId: string, ctx: EvalContext, declData?: { incoterm?: string | null; invoice_currency?: string | null } | null): Promise<Estimate> {
+export async function estimateFor(tx: Tx, jobId: string, ctx: EvalContext, declData?: { incoterm?: string | null; invoice_currency?: string | null } | null, regimeOverride?: string): Promise<Estimate> {
   const lines = (await tx.query(`SELECT line_no, hs_code, value FROM declaration_line WHERE job_id = $1 ORDER BY line_no`, [jobId])).rows.map((r) => ({ line_no: r.line_no as number, hs_code: r.hs_code as string | null, value: num(r.value) }));
-  const regime = ((await tx.query(`SELECT kind FROM customs_declaration WHERE job_id = $1`, [jobId])).rows[0]?.kind as string | undefined) ?? null;
+  const regime = regimeOverride ?? ((await tx.query(`SELECT kind FROM customs_declaration WHERE job_id = $1`, [jobId])).rows[0]?.kind as string | undefined) ?? null;
   const exempt = await dutyExemptions(tx, jobId, ctx, regime);
   const v = (await tx.query(`SELECT * FROM customs_valuation WHERE job_id = $1`, [jobId])).rows[0];
   const f = ctx.fields ?? {};

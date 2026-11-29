@@ -479,7 +479,18 @@ export class CustomsCountryController {
       const { rules } = await this.context(tx, id);
       const pf = rules.status === 'ok' ? rules.profile.fields : {};
       const gr = Array.isArray(pf.guarantee_regimes?.value) && (pf.guarantee_regimes!.value as unknown[]).length ? (pf.guarantee_regimes!.value as string[]).map((x) => String(x).trim()) : [...GUARANTEE_REGIMES_DEFAULT];
-      return { guarantee_required: !!d && gr.includes(d.kind), kind: d?.kind ?? null, suggested: !!d && d.kind !== 'import' && !d.regime_confirmed_by, confirmed_by: d?.regime_confirmed_by ?? null, confirmed_at: d?.regime_confirmed_at ?? null, guarantee: await getGuarantee(tx, id), admission_until: ymd(h?.admission_until), reexported_on: ymd(h?.reexported_on) };
+      // Information only: what duty and VAT would be due if these goods were released into the country, from the loaded tariff, beside what the guarantee covers. No tariff, no figure.
+      const g = await getGuarantee(tx, id);
+      let secured: { duty: number; vat: number | null; total: number; currency: string; guarantee_amount: number; guarantee_currency: string; covered_percent: number | null } | null = null;
+      if (g && d && gr.includes(d.kind)) {
+        const { ctx } = await this.context(tx, id);
+        const hyp = (await estimateFor(tx, id, ctx, (await getDeclaration(tx, id))?.data, 'import')).estimate;
+        if (hyp.duty != null && hyp.customsCurrency) {
+          const total = Math.round((hyp.duty + (hyp.vat ?? 0)) * 100) / 100;
+          secured = { duty: hyp.duty, vat: hyp.vat, total, currency: hyp.customsCurrency, guarantee_amount: g.amount, guarantee_currency: g.currency, covered_percent: g.currency === hyp.customsCurrency && total > 0 ? Math.round((g.amount / total) * 1000) / 10 : null };
+        }
+      }
+      return { duty_secured: secured, guarantee_required: !!d && gr.includes(d.kind), kind: d?.kind ?? null, suggested: !!d && d.kind !== 'import' && !d.regime_confirmed_by, confirmed_by: d?.regime_confirmed_by ?? null, confirmed_at: d?.regime_confirmed_at ?? null, guarantee: g, admission_until: ymd(h?.admission_until), reexported_on: ymd(h?.reexported_on) };
     });
   }
 

@@ -81,3 +81,4 @@ export * from './customs-measures.ts';
 export * from './module-lifecycle.ts';
 export * from './regime-controls.ts';
 export * from './customs-pdf.ts';
+export * from './status-age.ts';

@@ -35,6 +35,7 @@ export const TICK_MODULES: Record<string, Declared> = {
   operationsTick: 'ops_docs', followupTick: 'ops_docs', docDeadlinesTick: 'ops_docs',
   customsTick: 'customs', bondedTick: 'customs',
   freeTimeTick: 'core',      // free-time alerts (B5): Core, in jobClocksEverywhere
+  statusAgeTick: 'customs',  // status held too long: the country profile's escalation rules
   reExportTick: 'customs',   // the re-export deadline of temporarily admitted goods (B5 follow-up)
   manifestTick: 'customs',   // the daily manifest task and its escalation (B7)
   transportTick: 'transport', accountsTick: 'accounts',
@@ -49,6 +50,7 @@ export const QUEUE_JOB_MODULES: Record<string, Declared> = { extract: 'core', re
 export const TRIGGERED_WORK: Record<string, { module: Declared; where: string }> = {
   'customs deadline tasks and pre-filing deadline': { module: 'customs', where: 'customsTick (customsEverywhere)' },
   're-export deadline alerts': { module: 'customs', where: 'reExportTick (customsClearanceEverywhere)' },
+  'status-age escalation (inspection slot, fees, port charges, gate-out)': { module: 'customs', where: 'statusAgeTick (customsClearanceEverywhere)' },
   'free-time alerts': { module: 'customs', where: 'freeTimeTick (customsEverywhere)' },
   'manifest daily task and escalation': { module: 'customs', where: 'manifestTick (customsEverywhere)' },
   'post-filing audit sampling': { module: 'customs', where: 'auditDeclaration in customsEverywhere' },

@@ -5,7 +5,7 @@ import { withTenant, type Db } from '@marsa/db';
 import { MODULES, type ModuleName } from '@marsa/kernel';
 import { seedTenant } from '../../../tools/scripts/seed.ts';
 import { CONTROLLERS } from '../src/app.module.ts';
-import { MODULE_KEY } from '../src/common/module.guard.ts';
+import { MODULE_KEY, MODULES_ANY_KEY } from '../src/common/module.guard.ts';
 import { Client, newUser, setupDb, startApi, testDeps } from './helpers.ts';
 
 /**
@@ -27,7 +27,7 @@ const routes = CONTROLLERS.flatMap((C) => {
     if (p === undefined || m === undefined) return [];
     const module = (Reflect.getMetadata(MODULE_KEY, h) ?? Reflect.getMetadata(MODULE_KEY, C)) as ModuleName | 'platform';
     const url = `/${[base, p].filter(Boolean).join('/')}`.replace(/\/+/g, '/').replace(/:[A-Za-z]+/g, ID);
-    return [{ method: VERBS[m] ?? 'GET', url, module }];
+    return [{ method: VERBS[m] ?? 'GET', url, module, any: (Reflect.getMetadata(MODULES_ANY_KEY, h) as ModuleName[] | undefined) ?? null }];
   });
 });
 
@@ -49,7 +49,7 @@ afterAll(async () => { await api.close(); await db.end(); });
 
 describe('a company without a module gets 403 on every one of its endpoints', () => {
   for (const mod of MODULES) {
-    const mine = routes.filter((r) => r.module === mod);
+    const mine = routes.filter((r) => r.module === mod && !r.any); // the few routes two modules share have their own test below
     it(`${mod}: ${mine.length} route(s)`, async () => {
       const everythingButThis = await clientFor(`no-${mod}`, MODULES.filter((m) => m !== mod));
       for (const r of mine) {
@@ -66,6 +66,19 @@ describe('a company without a module gets 403 on every one of its endpoints', ()
       }
     });
   }
+
+  it('the routes Sales and Transport share: refused to a company with neither, open to a company with either, and each reply is for its own module', async () => {
+    const shared = routes.filter((r) => r.any);
+    expect(shared.length).toBe(5);
+    const neither = await clientFor('no-sales-no-transport', MODULES.filter((m) => m !== 'sales' && m !== 'transport'));
+    for (const r of shared) expect((await neither.req(r.method, r.url, r.method === 'GET' ? undefined : {})).status, `${r.method} ${r.url}`).toBe(403);
+    const transportOnly = await clientFor('only-transport-shared', ['transport']), salesOnly = await clientFor('only-sales-shared', ['sales']);
+    const list = shared.find((r) => r.url.endsWith('/received-quotes'))!;
+    expect((await transportOnly.req('GET', `${list.url}?purpose=haulage`)).status).toBe(404); // past the guard (no such job)
+    expect((await transportOnly.req('GET', list.url)).status).toBe(403);                      // the freight replies are Sales'
+    expect((await salesOnly.req('GET', list.url)).status).toBe(404);
+    expect((await salesOnly.req('GET', `${list.url}?purpose=haulage`)).status).toBe(403);     // the haulage replies are Transport's
+  });
 
   it('a company with no module still reaches the platform (sign-in state, shipments list)', async () => {
     const c = await clientFor('none', []);

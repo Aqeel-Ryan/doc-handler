@@ -31,8 +31,9 @@ describe.each(PAIRS)('%s + %s', (a, b) => {
     const { c } = await company([a, b]);
     for (const r of routes.filter((x) => x.module !== 'core')) {
       const res = await c.req(r.method, r.url, r.method === 'GET' ? undefined : {});
-      const mine = r.module === a || r.module === b;
-      if (mine) expect(JSON.stringify(res.body), `${r.method} ${r.url}`).not.toContain('not part of your plan');
+      const mine = r.module === a || r.module === b || !!r.any?.some((m) => m === a || m === b); // a route two modules share is open to a company with either
+      if (r.any && mine) expect(res.status, `${r.method} ${r.url}`).toBeLessThan(500); // shared: what it is asked for decides (covered in modules.db.test.ts)
+      else if (mine) expect(JSON.stringify(res.body), `${r.method} ${r.url}`).not.toContain('not part of your plan');
       else expect(res.status, `${r.method} ${r.url} (${r.module})`).toBe(403);
     }
   });

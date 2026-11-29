@@ -17,6 +17,19 @@ import { recordDenial } from './permission.guard.ts';
  */
 export const MODULE_KEY = 'marsa:module';
 export const InModule = (m: ModuleName) => SetMetadata(MODULE_KEY, m);
+/**
+ * A handler that two modules share (the replies of freight partners belong to Sales and the replies of hauliers to Transport): licensed if the company has ANY of them. The first is the one the
+ * route is counted under; the handler itself must then check the module of what it is asked for (assertModuleFor). Used sparingly: every use is listed in routes.unit.test.ts.
+ */
+export const MODULES_ANY_KEY = 'marsa:modules-any';
+export const InAnyModule = (...m: ModuleName[]) => (target: object, key?: string | symbol, desc?: PropertyDescriptor) => { SetMetadata(MODULE_KEY, m[0])(target, key as never, desc as never); SetMetadata(MODULES_ANY_KEY, m)(target, key as never, desc as never); };
+/** The 403 a company gets for a module it does not have (the same one the guard gives). */
+export async function assertModuleFor(deps: Deps, req: AuthedRequest, mod: ModuleName): Promise<void> {
+  const st = await withTenant(deps.db, req.tenantId, async (tx) => (await dbEntitlements(tx, deps.now).statuses())[mod]);
+  if (st === 'trial' || st === 'active' || (st === 'grace' && ['GET', 'HEAD'].includes(req.method))) return;
+  await recordDenial(deps, req, `module.${mod}`, { reason: st === 'grace' ? 'module_read_only' : 'module_not_licensed' });
+  throw new ForbiddenException({ statusCode: 403, error: 'Forbidden', reason: st === 'grace' ? 'module_read_only' : 'module_not_licensed', module: mod, message: st === 'grace' ? `${MODULE_LABEL[mod]} is in its grace period: it can be read, not changed.` : 'This is not part of your plan.', code: st === 'grace' ? undefined : 'This is not part of your plan.', params: {} });
+}
 export const Core = () => SetMetadata(MODULE_KEY, CORE);
 
 @Injectable()
@@ -37,6 +50,12 @@ export class ModuleGuard implements CanActivate {
     if (!mod) {
       await recordDenial(this.deps, req, 'undeclared_module');
       throw new ForbiddenException('This action is not available.');
+    }
+    const any = this.reflector.getAllAndOverride<ModuleName[] | undefined>(MODULES_ANY_KEY, [ctx.getHandler(), ctx.getClass()]);
+    if (any?.length) {
+      const sts = await withTenant(this.deps.db, req.tenantId, async (tx) => dbEntitlements(tx, this.deps.now).statuses());
+      if (any.some((m) => sts[m] === 'trial' || sts[m] === 'active' || (sts[m] === 'grace' && ['GET', 'HEAD'].includes(req.method)))) return true;
+      await assertModuleFor(this.deps, req, any[0]!);
     }
     if (!isModule(mod)) { await recordDenial(this.deps, req, 'undeclared_module'); throw new ForbiddenException('This action is not available.'); }
     const st = await withTenant(this.deps.db, req.tenantId, async (tx) => (await dbEntitlements(tx, this.deps.now).statuses())[mod]);

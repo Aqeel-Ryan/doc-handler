@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { describe, expect, it } from 'vitest';
 import { CONTROLLERS } from '../src/app.module.ts';
 import { MODULES } from '@marsa/kernel';
-import { MODULE_KEY } from '../src/common/module.guard.ts';
+import { MODULE_KEY, MODULES_ANY_KEY } from '../src/common/module.guard.ts';
 import { NEED_KEY } from '../src/common/permission.guard.ts';
 
 // Nest's own metadata keys (@nestjs/common/constants).
@@ -43,5 +43,18 @@ describe('every API route belongs to a module or to the platform', () => {
     const used = new Set(routes.map((r) => r.module));
     for (const m of MODULES) expect(used.has(m), m).toBe(true);
     expect(used.has('core')).toBe(true);
+  });
+});
+
+describe('the few routes two modules share', () => {
+  // A reply from a freight partner is Sales' and a reply from a haulier is Transport's: the guard lets in a company with either, and the handler checks which one the reply is for.
+  const shared = CONTROLLERS.flatMap((C) => Object.getOwnPropertyNames(C.prototype).flatMap((k) => {
+    const h = (C.prototype as unknown as Record<string, object>)[k]!;
+    const any = Reflect.getMetadata(MODULES_ANY_KEY, h) as string[] | undefined;
+    return any ? [{ route: `${C.name}.${k}`, any }] : [];
+  }));
+  it('are exactly these, each declaring two real modules', () => {
+    expect(shared.map((s) => s.route).sort()).toEqual(['SalesController.attachment', 'SalesController.followup', 'SalesController.handQuote', 'SalesController.received', 'SalesController.reread']);
+    for (const s of shared) { expect(s.any).toEqual(['sales', 'transport']); for (const m of s.any) expect(MODULES as readonly string[]).toContain(m); }
   });
 });
