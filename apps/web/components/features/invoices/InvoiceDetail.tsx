@@ -8,9 +8,11 @@ import { useTr } from '@/components/T';
 
 interface Line { line_no: number; description: string; category: string; amount: number; currency: string; expected_amount: number | null; expected_currency: string | null; expected_source: string | null; result: string | null; diff: number | null; note: string | null; decision: string | null }
 export interface Inv { id: string; supplier_name: string; supplier_kind: string; invoice_no: string; currency: string; total: number; status: string; match_status: string; match_note: string | null; job_id: string | null; job_reference: string | null; content_hash: string; lines: Line[] }
+export interface InvFinding { id: string; rule_id: string; subject_key: string; severity: 'critical' | 'high' | 'medium' | 'info'; title: string; detail: string; decision: 'accepted' | 'overridden' | null; decision_reason: string | null }
+export interface InvRequest { status: string; to_addrs: string[]; subject: string; body: string }
 const post = (path: string, body: unknown) => apiFetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 
-export function InvoiceDetail({ inv, t }: { inv: Inv; t: Record<string, string> }) {
+export function InvoiceDetail({ inv, t, findings = [], request = null }: { inv: Inv; t: Record<string, string>; findings?: InvFinding[]; request?: InvRequest | null }) {
   const tr = useTr();
   const router = useRouter();
   const [err, setErr] = useState<string | null>(null);
@@ -27,6 +29,29 @@ export function InvoiceDetail({ inv, t }: { inv: Inv; t: Record<string, string> 
         <div className="actions"><input className="input" name="assign-job" placeholder={tr('job id')} value={job} onChange={(e) => setJob(e.target.value)} /><button className="button" disabled={busy || !job} onClick={() => go(() => post(`/invoices/purchase/${inv.id}/assign`, { job_id: job }))}>{t.iv_assign}</button></div>
       )}
       {inv.status !== 'posted' && inv.job_id && <div className="actions" style={{ marginBlock: 8 }}><button className="button" data-testid="check-invoice" disabled={busy} onClick={() => go(() => post(`/invoices/purchase/${inv.id}/check`, {}), (b) => setMissing(b.missing ?? []))}>{t.iv_check}</button></div>}
+      {request && request.status === 'draft' && (
+        <div className="notice" data-testid="supplier-request">
+          <b>{tr('This invoice matches no job. A request to the supplier is drafted; you send it and say so here.')}</b>
+          <p className="small" dir="auto" style={{ whiteSpace: 'pre-wrap' }}>{request.to_addrs.length ? `${tr('To')}: ${request.to_addrs.join(', ')}\n` : ''}{request.subject}\n\n{request.body}</p>
+          <button className="button" disabled={busy} data-testid="request-sent" onClick={() => go(() => post(`/invoices/purchase/${inv.id}/request/sent`, {}))}>{tr('I sent it')}</button>
+        </div>
+      )}
+      {findings.length > 0 && (
+        <div data-testid="invoice-findings" style={{ marginBlock: 8 }}>
+          <h3 style={{ marginBlock: '8px 4px' }}>{tr('Checks on the invoice')}</h3>
+          <ul style={{ margin: 0, paddingInlineStart: 20 }}>{findings.map((f) => (
+            <li key={f.id} data-testid="invoice-finding" data-rule={f.rule_id} data-severity={f.severity} data-decision={f.decision ?? ''}>
+              <b>{f.severity === 'critical' ? '‼ ' : f.severity === 'high' ? '! ' : ''}<span dir="auto">{f.title}</span></b>
+              <div className="small" dir="auto">{f.detail}</div>
+              {f.decision ? <div className="small muted">{f.decision === 'accepted' ? tr('Accepted') : tr('Overridden')}{f.decision_reason ? `: ${f.decision_reason}` : ''}</div>
+                : inv.status !== 'posted' && f.severity !== 'info' && <span className="actions">
+                  <button className="button" onClick={() => go(() => post(`/invoices/purchase/${inv.id}/findings/${f.id}/decide`, { decision: 'accepted' }))}>{tr('Accept')}</button>
+                  <button className="button" onClick={() => { const reason = window.prompt(tr('Why is it all right?')); if (reason) void go(() => post(`/invoices/purchase/${inv.id}/findings/${f.id}/decide`, { decision: 'overridden', reason })); }}>{tr('Override with a reason')}</button>
+                  {f.rule_id === 'SUP.cost_not_billed' && <button className="button primary" data-testid="bill-late-cost" onClick={() => go(() => post(`/invoices/purchase/${inv.id}/bill-late-cost`, {}))}>{tr('Bill it to the customer')}</button>}
+                </span>}
+            </li>))}</ul>
+        </div>
+      )}
       <table data-testid="invoice-lines"><thead><tr><th>#</th><th>{t.iv_desc}</th><th>{t.iv_cat}</th><th>{t.iv_amount}</th><th>{t.iv_agreed}</th><th>{t.iv_result}</th><th /></tr></thead><tbody>
         {inv.lines.map((l) => (
           <tr key={l.line_no} data-testid="invoice-line" data-result={l.result ?? ''} data-decision={l.decision ?? ''}>

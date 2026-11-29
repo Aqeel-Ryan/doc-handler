@@ -37,3 +37,4 @@ export * from './shipped-from.ts';
 export * from './ai-trace.ts';
 export * from './ai-trail.ts';
 export * from './working-time.ts';
+export * from './zatca-qr.ts';

@@ -34,7 +34,7 @@ export interface InvoiceRow {
 const fixInvoice = (r: Record<string, unknown>): InvoiceRow => ({ ...(r as unknown as InvoiceRow), currency: String(r.currency).trim(), total: Number(r.total), paid_amount: Number(r.paid_amount), due_date: dateOnly(r.due_date), lines: r.lines as InvoiceLine[] });
 
 export async function liveInvoice(tx: Tx, jobId: string): Promise<InvoiceRow | null> {
-  const r = (await tx.query(`SELECT * FROM customer_invoice WHERE job_id = $1 ORDER BY (status IN ('draft', 'issued')) DESC, created_at DESC LIMIT 1`, [jobId])).rows[0];
+  const r = (await tx.query(`SELECT * FROM customer_invoice WHERE job_id = $1 AND NOT supplementary ORDER BY (status IN ('draft', 'issued')) DESC, created_at DESC LIMIT 1`, [jobId])).rows[0];
   return r && r.status !== 'void' ? fixInvoice(r) : null;
 }
 

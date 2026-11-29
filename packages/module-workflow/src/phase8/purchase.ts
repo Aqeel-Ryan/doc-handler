@@ -1,5 +1,5 @@
 import { withTenant, type Db, type Tx } from '@marsa/db';
-import { audit, ApprovalGate, pgApprovalStore, type ApprovalGrant } from '@marsa/kernel';
+import { audit, decodeZatcaQr, ZATCA_COUNTRY, ApprovalGate, pgApprovalStore, type ApprovalGrant } from '@marsa/kernel';
 import { addCharge } from '../charges.ts';
 import { addEvent, WorkflowError } from '../jobs.ts';
 import { convert } from '../sales/quotes.ts';
@@ -7,6 +7,7 @@ import { alertTask } from './notices.ts';
 import { fxRates } from '../sales/sourcing.ts';
 import { round2 } from '../sales/text.ts';
 import { sanctionsGuard } from '../sanctions/guard.ts';
+import { assertNoOpenCritical, findingsOf, GOV_FEE_WORDS, jobsBySupplierRef, refreshFindings, rememberSupplierRef, requestFromSupplier, supplierKeyOf } from './supplier-checks.ts';
 import { createHash } from 'node:crypto';
 
 /**
@@ -26,8 +27,10 @@ export const SUPPLIER_KINDS = ['carrier', 'terminal', 'haulier', 'warehouse', 'a
 const AT_COST_WORDS = /\b(duty|duties|vat|tax|taxes|customs|tariff|clearance fee|excise)\b|رسوم جمركية|ضريبة|جمرك/i;
 const CHARGE_KIND: Record<Category, 'freight' | 'duty' | 'transport' | 'handling' | 'other'> = { freight: 'freight', origin: 'handling', destination: 'handling', haulage: 'transport', storage: 'handling', demurrage: 'handling', handling: 'handling', duty: 'duty', tax: 'duty', other: 'other' };
 
-export interface InvoiceLineIn { description: string; category: Category; amount: number; taxAmount?: number }
-export interface InvoiceIn { supplierKind: (typeof SUPPLIER_KINDS)[number]; supplierName: string; partnerId?: string | null; invoiceNo: string; invoiceDate?: string | null; currency: string; lines: InvoiceLineIn[]; refs: { job_reference?: string | null; bl_no?: string | null; booking_no?: string | null; container_no?: string | null } }
+export interface InvoiceLineIn { description: string; category: Category; amount: number; taxAmount?: number; qty?: number | null; unitPrice?: number | null; basis?: string | null; vatPercent?: number | null; /** a government fee (a port due, a customs fee): passed through at cost, no VAT. Worked out from the words when left out. */ governmentFee?: boolean }
+export interface InvoiceIn { supplierKind: (typeof SUPPLIER_KINDS)[number]; supplierName: string; partnerId?: string | null; invoiceNo: string; invoiceDate?: string | null; currency: string; lines: InvoiceLineIn[]; refs: { job_reference?: string | null; bl_no?: string | null; booking_no?: string | null; container_no?: string | null; declaration_no?: string | null; supplier_job_no?: string | null };
+  /** what the invoice itself states: the supplier's VAT number and country, its total and VAT, the e-invoice QR text, the bank details printed on it */
+  sellerVatNo?: string | null; sellerCountry?: string | null; statedTotal?: number | null; statedVat?: number | null; qrPayload?: string | null; bank?: { holder?: string | null; iban?: string | null; account?: string | null; bank?: string | null; swift?: string | null } | null }
 
 const norm = (s: string | null | undefined) => (s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
@@ -43,6 +46,9 @@ export function guessCategory(description: string): Category {
   return 'other';
 }
 
+/** The country a Saudi e-invoice QR belongs to, when the text decodes as one (the adapter knows); else nothing. */
+function qrCountry(qr: string | null | undefined): string | null { if (!qr?.trim()) return null; try { decodeZatcaQr(qr); return ZATCA_COUNTRY; } catch { return null; } }
+
 export async function recordPurchaseInvoice(tx: Tx, actor: string, i: InvoiceIn, source: 'manual' | 'csv' | 'document' = 'manual', documentId: string | null = null): Promise<string> {
   const no = i.invoiceNo.trim(), name = i.supplierName.trim();
   if (name.length < 2) throw new WorkflowError('invalid', 'Name the supplier.');
@@ -53,22 +59,25 @@ export async function recordPurchaseInvoice(tx: Tx, actor: string, i: InvoiceIn,
   const total = round2(i.lines.reduce((a, l) => a + l.amount + (l.taxAmount ?? 0), 0));
   const dup = (await tx.query(`SELECT 1 FROM purchase_invoice WHERE lower(btrim(supplier_name)) = lower($1) AND lower(btrim(invoice_no)) = lower($2) AND status <> 'rejected'`, [name, no])).rows[0];
   if (dup) throw new WorkflowError('conflict', `${name} invoice ${no} is already recorded.`);
-  const id = (await tx.query(`INSERT INTO purchase_invoice (tenant_id, supplier_kind, supplier_name, partner_id, invoice_no, invoice_date, currency, total, refs, source, created_by, document_id) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
-    [i.supplierKind, name, i.partnerId ?? null, no, i.invoiceDate ?? null, i.currency.toUpperCase(), total, JSON.stringify(i.refs), source, actor, documentId])).rows[0].id as string;
+  const id = (await tx.query(`INSERT INTO purchase_invoice (tenant_id, supplier_kind, supplier_name, partner_id, invoice_no, invoice_date, currency, total, refs, source, created_by, document_id, supplier_key, seller_vat_no, seller_country, stated_total, stated_vat, qr_payload, bank) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18) RETURNING id`,
+    [i.supplierKind, name, i.partnerId ?? null, no, i.invoiceDate ?? null, i.currency.toUpperCase(), total, JSON.stringify(i.refs), source, actor, documentId, supplierKeyOf(name), i.sellerVatNo?.trim() || null, i.sellerCountry?.trim().toUpperCase() || qrCountry(i.qrPayload), i.statedTotal ?? null, i.statedVat ?? null, i.qrPayload?.trim() || null, i.bank ? JSON.stringify(i.bank) : null])).rows[0].id as string;
   let n = 0;
-  for (const l of i.lines) await tx.query(`INSERT INTO purchase_invoice_line (tenant_id, invoice_id, line_no, description, category, amount, currency, tax_amount) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7)`, [id, ++n, l.description.trim().slice(0, 300), l.category, round2(l.amount), i.currency.toUpperCase(), round2(l.taxAmount ?? 0)]);
+  for (const l of i.lines) await tx.query(`INSERT INTO purchase_invoice_line (tenant_id, invoice_id, line_no, description, category, amount, currency, tax_amount, qty, unit_price, basis, vat_percent, government_fee) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`, [id, ++n, l.description.trim().slice(0, 300), l.category, round2(l.amount), i.currency.toUpperCase(), round2(l.taxAmount ?? 0), l.qty ?? null, l.unitPrice ?? null, l.basis?.trim() || null, l.vatPercent ?? null, l.governmentFee ?? GOV_FEE_WORDS.test(l.description)]);
   await audit(tx, { actor, action: 'purchase_invoice.recorded', entity: 'purchase_invoice', entityId: id, data: { supplier: name, invoice_no: no, total, lines: n } });
   await matchInvoice(tx, id, actor);
+  await refreshFindings(tx, actor, id);
   return id;
 }
 
 /** Finds the job by its references. Exactly one: matched. Otherwise it is said, and a person assigns it. */
 export async function matchInvoice(tx: Tx, id: string, actor: string): Promise<{ status: 'matched' | 'unmatched' | 'ambiguous'; jobIds: string[] }> {
-  const inv = (await tx.query(`SELECT refs, job_id, match_status FROM purchase_invoice WHERE id = $1`, [id])).rows[0];
+  const inv = (await tx.query(`SELECT refs, job_id, match_status, supplier_name FROM purchase_invoice WHERE id = $1`, [id])).rows[0];
   if (!inv) throw new WorkflowError('not_found', 'Not found.');
   const refs = inv.refs as Record<string, string | null>;
   const found = new Map<string, string>();
   const add = (rows: Array<{ id: string }>, why: string) => { for (const r of rows) if (!found.has(r.id)) found.set(r.id, why); };
+  if (refs.declaration_no) add((await tx.query(`SELECT job_id AS id FROM customs_declaration WHERE regexp_replace(upper(coalesce(declaration_no, '')), '[^A-Z0-9]', '', 'g') = $1`, [norm(refs.declaration_no)])).rows, `declaration ${refs.declaration_no}`);
+  if (refs.supplier_job_no) add((await jobsBySupplierRef(tx, inv.supplier_name, refs.supplier_job_no)).map((id) => ({ id })), `the supplier's job number ${refs.supplier_job_no}`);
   if (refs.job_reference) add((await tx.query(`SELECT id FROM job WHERE upper(reference) = upper($1)`, [refs.job_reference.trim()])).rows, `job reference ${refs.job_reference}`);
   if (refs.bl_no) add((await tx.query(`SELECT j.id FROM job j JOIN shipment s ON s.id = j.shipment_id WHERE regexp_replace(upper(coalesce(s.bl_no, '')), '[^A-Z0-9]', '', 'g') = $1`, [norm(refs.bl_no)])).rows, `B/L ${refs.bl_no}`);
   if (refs.booking_no) add((await tx.query(`SELECT j.id FROM job j JOIN shipment s ON s.id = j.shipment_id WHERE regexp_replace(upper(coalesce(s.booking_no, '')), '[^A-Z0-9]', '', 'g') = $1`, [norm(refs.booking_no)])).rows, `booking ${refs.booking_no}`);
@@ -81,6 +90,10 @@ export async function matchInvoice(tx: Tx, id: string, actor: string): Promise<{
     await tx.query(`UPDATE purchase_invoice SET job_id = $2, match_status = $3, match_note = $4 WHERE id = $1`, [id, ids.length === 1 ? ids[0] : null, status, note]);
     await audit(tx, { actor, action: 'purchase_invoice.matched', entity: 'purchase_invoice', entityId: id, data: { status, jobs: ids.length } });
   }
+  // the supplier's own job number is kept on our job once the invoice is tied to it by something else
+  if (ids.length === 1 && refs.supplier_job_no) await rememberSupplierRef(tx, ids[0]!, inv.supplier_name, refs.supplier_job_no, id);
+  // nothing matched: a person is told, and a request to the supplier is drafted (a person sends it)
+  if (!ids.length) await requestFromSupplier(tx, actor, id);
   return { status, jobIds: ids };
 }
 
@@ -93,6 +106,10 @@ export async function assignInvoice(tx: Tx, actor: string, id: string, jobId: st
   await tx.query(`UPDATE purchase_invoice SET job_id = $2, match_status = 'matched', match_note = 'Assigned by a person.', status = 'received', checked_at = NULL WHERE id = $1`, [id, jobId]);
   await tx.query(`UPDATE purchase_invoice_line SET expected_amount = NULL, expected_currency = NULL, expected_source = NULL, charge_id = NULL, result = NULL, diff = NULL, note = NULL, decision = NULL, decided_by = NULL WHERE invoice_id = $1`, [id]);
   await audit(tx, { actor, action: 'purchase_invoice.assigned', entity: 'purchase_invoice', entityId: id, data: { job_id: jobId } });
+  const r = (await tx.query(`SELECT refs, supplier_name FROM purchase_invoice WHERE id = $1`, [id])).rows[0];
+  if (r?.refs?.supplier_job_no) await rememberSupplierRef(tx, jobId, r.supplier_name, r.refs.supplier_job_no, id);
+  await tx.query(`UPDATE supplier_request_draft SET status = 'cancelled' WHERE invoice_id = $1 AND status = 'draft'`, [id]);
+  await refreshFindings(tx, actor, id);
 }
 
 interface Expected { category: Category; label: string; amount: number; currency: string; source: string; chargeId?: string }
@@ -136,6 +153,7 @@ export async function checkInvoice(tx: Tx, actor: string, id: string): Promise<C
   if (!inv) throw new WorkflowError('not_found', 'Not found.');
   if (inv.status === 'posted') throw new WorkflowError('conflict', 'This invoice is already posted.');
   if (!inv.job_id) throw new WorkflowError('conflict', 'Match the invoice to a job first.');
+  await refreshFindings(tx, actor, id);
   const lines = (await tx.query(`SELECT * FROM purchase_invoice_line WHERE invoice_id = $1 ORDER BY line_no`, [id])).rows;
   const expected = await expectedFor(tx, inv.job_id);
   const rates = await fxRates(tx);
@@ -144,7 +162,7 @@ export async function checkInvoice(tx: Tx, actor: string, id: string): Promise<C
   for (const l of lines) {
     const lc = String(l.currency).trim();
     let result = 'unexpected', diff: number | null = null, note = '', exp: Expected | null = null;
-    const atCost = l.category === 'duty' || l.category === 'tax' || AT_COST_WORDS.test(l.description);
+    const atCost = l.category === 'duty' || l.category === 'tax' || l.government_fee || AT_COST_WORDS.test(l.description);
     if (atCost) {
       result = 'at_cost';
       note = `A duty, tax or customs cost: it is passed through at the price paid, with no margin, and is not part of ${inv.supplier_name}'s freight cost.${['carrier', 'terminal', 'haulier', 'warehouse'].includes(inv.supplier_kind) ? ` A ${inv.supplier_kind} would not normally bill this: check why it is here.` : ''}`;
@@ -218,6 +236,7 @@ export async function postInvoice(tx: Tx, actor: { label: string }, id: string, 
   if (!inv) throw new WorkflowError('not_found', 'Not found.');
   if (inv.status === 'posted') throw new WorkflowError('conflict', 'This invoice is already posted.');
   if (inv.status !== 'checked') throw new WorkflowError('conflict', 'Check the invoice against what was agreed first.');
+  await assertNoOpenCritical(tx, id);
   const lines = (await tx.query(`SELECT * FROM purchase_invoice_line WHERE invoice_id = $1 ORDER BY line_no`, [id])).rows;
   const undecided = lines.filter((l) => ['over', 'under', 'unexpected', 'not_compared'].includes(l.result) && !l.decision);
   if (undecided.length) throw new WorkflowError('conflict', `${undecided.length} line${undecided.length === 1 ? '' : 's'} still need a decision (accept or dispute): ${undecided.map((l) => l.line_no).join(', ')}.`);
@@ -252,7 +271,9 @@ export async function getPurchaseInvoice(tx: Tx, id: string) {
   const inv = (await tx.query(`SELECT i.*, to_char(i.invoice_date, 'YYYY-MM-DD') AS invoice_date_s, j.reference AS job_reference FROM purchase_invoice i LEFT JOIN job j ON j.id = i.job_id WHERE i.id = $1`, [id])).rows[0];
   if (!inv) return null;
   const lines = (await tx.query(`SELECT line_no, description, category, amount::float8 AS amount, trim(currency) AS currency, tax_amount::float8 AS tax_amount, expected_amount::float8 AS expected_amount, trim(expected_currency) AS expected_currency, expected_source, result, diff::float8 AS diff, note, decision, decided_by FROM purchase_invoice_line WHERE invoice_id = $1 ORDER BY line_no`, [id])).rows;
-  return { ...inv, invoice_date: inv.invoice_date_s, total: Number(inv.total), currency: String(inv.currency).trim(), lines };
+  const request = (await tx.query(`SELECT id, to_addrs, subject, body, status, created_at, sent_by, sent_at FROM supplier_request_draft WHERE invoice_id = $1 ORDER BY created_at DESC LIMIT 1`, [id])).rows[0] ?? null;
+  const bank = (await tx.query(`SELECT holder, iban, account, bank, swift, confirmed_by, confirmed_at FROM supplier_bank WHERE supplier_key = $1`, [inv.supplier_key ?? supplierKeyOf(inv.supplier_name)])).rows[0] ?? null;
+  return { ...inv, invoice_date: inv.invoice_date_s, total: Number(inv.total), currency: String(inv.currency).trim(), lines, findings: await findingsOf(tx, id), supplier_request: request, supplier_bank: bank };
 }
 
 /** Parses a CSV of supplier invoice lines (one row per line; the rows with the same supplier and invoice number are one invoice). Returns the invoices and a per-row report. */

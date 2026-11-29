@@ -1,0 +1,11 @@
+DELETE FROM country_profile_version WHERE created_by = 'system:migration' AND note = 'VAT number format (migration 0131)';
+DELETE FROM customer_invoice WHERE supplementary;
+DROP INDEX IF EXISTS customer_invoice_live_uq;
+CREATE UNIQUE INDEX customer_invoice_live_uq ON customer_invoice (tenant_id, job_id) WHERE status IN ('draft', 'issued');
+ALTER TABLE customer_invoice DROP COLUMN IF EXISTS source_purchase_invoice, DROP COLUMN IF EXISTS supplementary;
+DROP TABLE IF EXISTS supplier_request_draft;
+DROP TABLE IF EXISTS supplier_bank;
+DROP TABLE IF EXISTS job_supplier_ref;
+DROP TABLE IF EXISTS purchase_invoice_finding;
+ALTER TABLE purchase_invoice_line DROP COLUMN IF EXISTS government_fee, DROP COLUMN IF EXISTS vat_percent, DROP COLUMN IF EXISTS basis, DROP COLUMN IF EXISTS unit_price, DROP COLUMN IF EXISTS qty;
+ALTER TABLE purchase_invoice DROP COLUMN IF EXISTS supplier_key, DROP COLUMN IF EXISTS bank, DROP COLUMN IF EXISTS qr_payload, DROP COLUMN IF EXISTS stated_vat, DROP COLUMN IF EXISTS stated_total, DROP COLUMN IF EXISTS seller_country, DROP COLUMN IF EXISTS seller_vat_no;

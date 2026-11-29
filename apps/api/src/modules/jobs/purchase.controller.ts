@@ -1,20 +1,22 @@
-import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, Inject, NotFoundException, Param, ParseIntPipe, ParseUUIDPipe, Post, Query, Req, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, Inject, NotFoundException, Param, ParseIntPipe, ParseUUIDPipe, Post, Put, Query, Req, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { z } from 'zod';
 import { withoutViewer, withTenant } from '@marsa/db';
 import { ApprovalError, ApprovalGate, pgApprovalStore } from '@marsa/kernel';
 import type { Deps } from '@marsa/module-consistency';
-import { invoicesFromDocuments, assignInvoice, checkInvoice, CATEGORIES, decideLine, getPurchaseInvoice, guessCategory, listPurchaseInvoices, parseCsv, parseInvoiceCsv, postInvoice, postingHash, recordPurchaseInvoice, SUPPLIER_KINDS, sanctions, WorkflowError } from '@marsa/module-workflow';
+import { billLateCost, confirmSupplierBank, decideFinding, getSupplierBank, markRequestSent, invoicesFromDocuments, assignInvoice, checkInvoice, CATEGORIES, decideLine, getPurchaseInvoice, guessCategory, listPurchaseInvoices, parseCsv, parseInvoiceCsv, postInvoice, postingHash, recordPurchaseInvoice, SUPPLIER_KINDS, sanctions, WorkflowError } from '@marsa/module-workflow';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { InModule } from '../../common/module.guard.ts';
 import { messagesOnly, parse, workflowHttpError } from '../../common/http.ts';
 import { Need, recordDenial } from '../../common/permission.guard.ts';
 
-const Line = z.object({ description: z.string().trim().min(1).max(300), category: z.enum(CATEGORIES).optional(), amount: z.number().finite().min(-1e12).max(1e12), tax_amount: z.number().finite().min(0).max(1e12).optional() }).strict();
+const Line = z.object({ description: z.string().trim().min(1).max(300), category: z.enum(CATEGORIES).optional(), amount: z.number().finite().min(-1e12).max(1e12), tax_amount: z.number().finite().min(0).max(1e12).optional(), qty: z.number().finite().min(0).max(1e9).nullish(), unit_price: z.number().finite().min(-1e12).max(1e12).nullish(), basis: z.string().trim().max(60).nullish(), vat_percent: z.number().finite().min(0).max(100).nullish(), government_fee: z.boolean().optional() }).strict();
 const Body_ = z.object({
   supplier_kind: z.enum(SUPPLIER_KINDS), supplier_name: z.string().trim().min(2).max(200), partner_id: z.string().uuid().nullish(), invoice_no: z.string().trim().min(1).max(80), invoice_date: z.string().max(10).nullish(),
   currency: z.string().trim().length(3), lines: z.array(Line).min(1).max(200),
-  refs: z.object({ job_reference: z.string().max(60).nullish(), bl_no: z.string().max(60).nullish(), booking_no: z.string().max(60).nullish(), container_no: z.string().max(20).nullish() }).strict().default({}),
+  seller_vat_no: z.string().trim().max(40).nullish(), seller_country: z.string().trim().length(2).nullish(), stated_total: z.number().finite().min(0).max(1e12).nullish(), stated_vat: z.number().finite().min(0).max(1e12).nullish(), qr_payload: z.string().max(4000).nullish(),
+  bank: z.object({ holder: z.string().max(120).nullish(), iban: z.string().max(60).nullish(), account: z.string().max(60).nullish(), bank: z.string().max(120).nullish(), swift: z.string().max(20).nullish() }).strict().nullish(),
+  refs: z.object({ declaration_no: z.string().max(60).nullish(), supplier_job_no: z.string().max(60).nullish(), job_reference: z.string().max(60).nullish(), bl_no: z.string().max(60).nullish(), booking_no: z.string().max(60).nullish(), container_no: z.string().max(20).nullish() }).strict().default({}),
 }).strict();
 
 /**
@@ -74,7 +76,7 @@ export class PurchaseController {
   async record(@Req() req: AuthedRequest, @Body() body: unknown) {
     await this.accountsOnly(req);
     const b = parse(Body_, body, messagesOnly);
-    const id = await this.run(req, (tx) => recordPurchaseInvoice(tx, req.actor, { supplierKind: b.supplier_kind, supplierName: b.supplier_name, partnerId: b.partner_id, invoiceNo: b.invoice_no, invoiceDate: b.invoice_date, currency: b.currency, refs: b.refs, lines: b.lines.map((l) => ({ description: l.description, category: l.category ?? guessCategory(l.description), amount: l.amount, taxAmount: l.tax_amount })) }));
+    const id = await this.run(req, (tx) => recordPurchaseInvoice(tx, req.actor, { supplierKind: b.supplier_kind, supplierName: b.supplier_name, partnerId: b.partner_id, invoiceNo: b.invoice_no, invoiceDate: b.invoice_date, currency: b.currency, refs: b.refs, sellerVatNo: b.seller_vat_no, sellerCountry: b.seller_country, statedTotal: b.stated_total, statedVat: b.stated_vat, qrPayload: b.qr_payload, bank: b.bank, lines: b.lines.map((l) => ({ description: l.description, category: l.category ?? guessCategory(l.description), amount: l.amount, taxAmount: l.tax_amount, qty: l.qty, unitPrice: l.unit_price, basis: l.basis, vatPercent: l.vat_percent, governmentFee: l.government_fee })) }));
     return { id };
   }
 
@@ -121,6 +123,58 @@ export class PurchaseController {
     if (!req.session) throw new ForbiddenException('Only a person decides.');
     const b = parse(z.object({ decision: z.enum(['accept', 'dispute']) }).strict(), body, messagesOnly);
     await this.run(req, (tx) => decideLine(tx, req.actor, id, no, b.decision));
+    return { ok: true };
+  }
+
+  /** A person decides a finding of the invoice (accepts it, or overrides it with a reason); a critical one only an Owner or Finance. */
+  @Need('job.view')
+  @Post('invoices/purchase/:id/findings/:fid/decide')
+  @HttpCode(200)
+  async decideAFinding(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Param('fid', ParseUUIDPipe) fid: string, @Body() body: unknown) {
+    await this.accountsOnly(req);
+    if (!req.session) throw new ForbiddenException('Only a person decides.');
+    const b = parse(z.object({ decision: z.enum(['accepted', 'overridden']), reason: z.string().max(500).default('') }).strict(), body, messagesOnly);
+    await this.run(req, (tx) => decideFinding(tx, { label: req.actor, role: req.session!.role }, id, fid, b.decision, b.reason));
+    return { ok: true };
+  }
+
+  /** The request to the supplier, sent by a person, is recorded as sent. */
+  @Need('job.work')
+  @Post('invoices/purchase/:id/request/sent')
+  @HttpCode(200)
+  async requestSent(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    await this.accountsOnly(req);
+    if (!req.session) throw new ForbiddenException('Only a person records a send.');
+    await this.run(req, (tx) => markRequestSent(tx, req.actor, id));
+    return { ok: true };
+  }
+
+  /** A cost that arrived after the customer was invoiced: with Accounts a supplementary invoice is drafted; without, it waits for approval to go to the TMS. */
+  @Need('job.work')
+  @Post('invoices/purchase/:id/bill-late-cost')
+  @HttpCode(200)
+  async lateCost(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    await this.accountsOnly(req);
+    if (!req.session) throw new ForbiddenException('Only a person bills a cost.');
+    return this.run(req, (tx) => billLateCost(tx, { label: req.actor }, id, this.deps.now()));
+  }
+
+  /** The supplier's bank details, stored once: an Owner or Finance confirms them; an invoice never changes them. */
+  @Need('job.view')
+  @Get('suppliers/bank')
+  async bankOf(@Req() req: AuthedRequest, @Query('name') name = '') {
+    await this.accountsOnly(req);
+    return this.run(req, (tx) => getSupplierBank(tx, name));
+  }
+
+  @Need('job.view')
+  @Put('suppliers/bank')
+  @HttpCode(200)
+  async confirmBank(@Req() req: AuthedRequest, @Body() body: unknown) {
+    await this.accountsOnly(req);
+    if (!req.session) throw new ForbiddenException('Only a person confirms bank details.');
+    const b = parse(z.object({ supplier_name: z.string().trim().min(2).max(200), holder: z.string().max(120).nullish(), iban: z.string().max(60).nullish(), account: z.string().max(60).nullish(), bank: z.string().max(120).nullish(), swift: z.string().max(20).nullish() }).strict(), body, messagesOnly);
+    await this.run(req, (tx) => confirmSupplierBank(tx, { label: req.actor, role: req.session!.role }, b.supplier_name, b));
     return { ok: true };
   }
 

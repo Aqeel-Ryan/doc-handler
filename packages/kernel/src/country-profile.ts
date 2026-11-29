@@ -68,6 +68,7 @@ export const PROFILE_TEMPLATES: Record<string, ProfileFields> = {
       'Fully Released | The goods are released | Arrange gate-out and delivery | No gate-out within 1 working day of the release',
     ], source: SOP, as_of: '2026-11-27' },
     draft_escalation_hours_before_arrival: { value: 48, source: SOP, as_of: '2026-11-27' },
+    vat_number_pattern: { value: '^3[0-9]{13}3$', source: 'ZATCA VAT registration number format: 15 digits, starting and ending with 3; to be confirmed with the authority', as_of: '2026-11-29' },
     timezone: { value: 'Asia/Riyadh', source: 'the country\'s time zone', as_of: '2026-11-29' },
     status_age_rules: { value: [
       'Under Inspection | 24h | inspection_slot_recorded | declarants+owners | No inspection slot yet | Customs is inspecting or waiting for a slot and none is recorded after one working day. Arrange the inspection and the people for it.',
@@ -130,6 +131,7 @@ export const PROFILE_CATALOGUE: ProfileFieldDef[] = [
   { key: 'manifest_task_starts_hours_before_arrival', label: 'Manifest task: daily from this many hours before arrival', kind: 'number', hint: 'Empty: no manifest task.' },
   { key: 'manifest_escalation_hours_before_arrival', label: 'Manifest task: escalate to the Owners this many hours before arrival', kind: 'number', hint: '' },
   { key: 'document_escalation_days_before_eta', label: 'Missing documents: escalate this many days before arrival', kind: 'number', hint: 'Empty: no such escalation.' },
+  { key: 'vat_number_pattern', label: 'VAT number format', kind: 'text', hint: 'A pattern (regular expression) a supplier VAT number must match, for example ^3[0-9]{13}3$. Empty: not checked.' },
   { key: 'timezone', label: 'Time zone', kind: 'text', hint: 'For example Asia/Riyadh. The end of the day and the working week are counted in it.' },
   { key: 'status_age_rules', label: 'Status-age escalation rules', kind: 'text_list', hint: 'One rule per line: status | 24h or eod | unless (inspection_slot_recorded, duty_paid, port_charges_paid, gate_out or -) | declarants+owners+job | title | what to do. No commas.' },
   { key: 'near_origin_countries', label: 'Nearby origin countries', kind: 'text_list', hint: 'Two-letter codes, separated by commas. Empty by default.' },

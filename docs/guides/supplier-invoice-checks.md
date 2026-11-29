@@ -1,0 +1,20 @@
+---
+type: guide
+status: current
+summary: "What MARSA checks on a supplier invoice: matching by reference, arithmetic and VAT, government fees, the Saudi e-invoice QR, the VAT number's format, bank details stored once, a cost that arrived after the customer was invoiced."
+known-issues:
+  - "The VAT number, the QR text and the bank details are entered with the invoice (the form, the API, a CSV); the reading of an emailed invoice does not yet take them from the document, and a QR printed on a page is not decoded from the image."
+  - "The request to a supplier for a bill of lading or declaration number is a draft a person sends and records as sent: an unmatched invoice has no job conversation to thread it on, so MARSA sends nothing."
+  - "Without Accounts a supplier invoice cannot be recorded here at all (the screens are Accounts'); a late cost then goes to the TMS from Customs or Transport, whichever the company has."
+  - "Tested on anonymised figures from a Saudi clearing agent's invoice; the real images are not in the repository."
+aliases: ["Supplier invoice checks"]
+tags: [marsa/accounts]
+---
+# Supplier invoice checks
+
+Code: `packages/module-workflow/src/phase8/supplier-checks.ts` (the checks), `purchase.ts` (recording, matching, posting), `packages/kernel/src/zatca-qr.ts` (the e-invoice adapter), migration 0131.
+
+- **Matching** (never by amount or date): our job reference, B/L, booking, container, the customs declaration number, and the supplier's own job number (stored on our job the first time an invoice ties it to one: `job_supplier_ref`, per supplier). Several jobs: a person chooses. None: a task for Accounts and a drafted request to the supplier for the bill of lading or declaration number.
+- **Findings** (`purchase_invoice_finding`, each with a rule id, a grade, what was seen, and the decision of the person: accepted, or overridden with a reason): `SUP.line.arithmetic` (quantity x price), `SUP.line.vat` (the VAT of a line), `SUP.line.government_fee` (a port due or customs fee is a disbursement at cost with no VAT), `SUP.total.amount` and `SUP.total.vat` (the invoice's own totals against its lines), `SUP.basis.quantity` (the same "per shipment" basis with different quantities), `SUP.vat_number.format` (the pattern in the profile of the supplier's country: `vat_number_pattern`, Saudi Arabia 15 digits starting and ending with 3), `SUP.qr.*` (the QR against the invoice, field by field), `SUP.bank.new` and `SUP.bank.changed`, `SUP.cost_not_billed`.
+- **Bank details** (`supplier_bank`): an Owner or Finance enters or confirms them once. An invoice with other details is a **critical** finding that stops the invoice being posted until an Owner or Finance decides it; nothing an invoice says ever changes what is on file.
+- **A cost that arrived after the customer was invoiced**: a high finding "Cost not billed: SAR 460". With Accounts: *Bill it to the customer* adds the cost as a receivable at the price paid and drafts a **supplementary invoice** (`customer_invoice.supplementary`) beside the first, which stays the job's live invoice. Without Accounts: a charge line waits for approval to go to the TMS.
