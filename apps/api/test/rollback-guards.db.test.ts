@@ -140,14 +140,104 @@ describe('2. every rollback from 0121 on, run on a database with whatever the ot
   }
 });
 
-describe('3. a rollback that drops or deletes carries a guard', () => {
-  // 0122 only changes a column's allowed values and moves rows back to the older kind: nothing is deleted. Older rollbacks (before 0121) predate this rule.
-  const NO_DELETE = new Set(['0122']);
+describe('3. a rollback that drops, deletes or rewrites carries a guard', () => {
+  // Every rollback from 0121 on. 0122 used to be exempt ("nothing is deleted") although it drops five columns and turns declarations into imports: part 4 seeded data and found it; it is guarded now.
   for (const f of from(121)) {
     it(f, () => {
       const sql = read(f).replace(/--.*$/gm, '');
       const destroys = /\bDROP\s+TABLE\b|\bDROP\s+COLUMN\b|\bDELETE\s+FROM\b|\bTRUNCATE\b/i.test(sql);
-      if (destroys && !NO_DELETE.has(f.slice(0, 4))) expect(sql, `${f} needs a guard`).toMatch(/RAISE EXCEPTION 'Cannot roll back/);
+      if (destroys) expect(sql, `${f} needs a guard`).toMatch(/RAISE EXCEPTION 'Cannot roll back/);
     });
   }
+});
+
+/**
+ * 4. The guards of 0121 to 0127 against DATA, not against an empty table. For every table a migration made and every column it added, one row a person could have made is put in place with plain
+ * SQL (inside this test's transaction, which is always rolled back), and the migration's rollback is run on it: it must refuse, name that table or column, and leave what was put there exactly as it was.
+ * A rollback that runs without refusing, or that refuses for a different reason, fails here, so a guard cannot be "nothing to delete" only because the table happened to be empty.
+ */
+describe('4. each guard refuses on data a person made, table by table and column by column (0121 to 0127)', () => {
+  let n = 0;
+  const open = async (...tables: string[]) => { for (const t of tables) await c.query(`ALTER TABLE ${t} NO FORCE ROW LEVEL SECURITY`); };
+  const job = async () => { await open('job'); return (await c.query(`INSERT INTO job (tenant_id, reference, current_department, stage, created_by) VALUES ($1, $2, 'customs', 'new', 'user:seed') RETURNING id`, [T, `RB-${run}-${++n}`])).rows[0].id as string; };
+  const declaration = async (j: string, set = '') => { await open('customs_declaration'); await c.query(`INSERT INTO customs_declaration (tenant_id, job_id) VALUES ($1, $2)`, [T, j]); if (set) await c.query(`UPDATE customs_declaration SET ${set} WHERE job_id = $1`, [j]); };
+  const header = async (j: string, set: string) => { await open('declaration_header'); await c.query(`INSERT INTO declaration_header (tenant_id, job_id, updated_by) VALUES ($1, $2, 'user:seed')`, [T, j]); await c.query(`UPDATE declaration_header SET ${set} WHERE job_id = $1`, [j]); };
+  const line = async (j: string, set: string) => { await open('declaration_line'); await c.query(`INSERT INTO declaration_line (tenant_id, job_id, line_no, updated_by) VALUES ($1, $2, 1, 'user:seed')`, [T, j]); await c.query(`UPDATE declaration_line SET ${set} WHERE job_id = $1`, [j]); };
+  const quote = async (j: string, set: string) => { await open('customer_quote'); await c.query(`INSERT INTO customer_quote (tenant_id, job_id, currency, cost_amount, margin_pct, sell_amount) VALUES ($1, $2, 'USD', 100, 10, 110)`, [T, j]); await c.query(`UPDATE customer_quote SET ${set} WHERE job_id = $1`, [j]); };
+  const settings = async (set: string) => { await open('customs_settings'); await c.query(`INSERT INTO customs_settings (tenant_id, updated_by) VALUES ($1, 'user:seed') ON CONFLICT (tenant_id) DO NOTHING`, [T]); await c.query(`UPDATE customs_settings SET ${set} WHERE tenant_id = $1`, [T]); };
+  const into = async (table: string, cols: string, vals: string, args: unknown[] = []) => { await open(table); await c.query(`INSERT INTO ${table} (tenant_id, ${cols}) VALUES ($1, ${vals})`, [T, ...args]); };
+
+  /** What each rollback guards, so that a case starts with all of it empty (other tests of the run leave data in the same tables, and the guard names the first it finds): rows to delete, values to clear. Inside the transaction that is rolled back. */
+  const GUARDED: Record<string, { tables: string[]; clear: Array<[string, string, string]> }> = {
+    '0121': { tables: ['payment_request', 'job_advance', 'expected_disbursement', 'payment_limit'], clear: [['customer_quote', 'duties_currency', 'NULL'], ['customer_quote', 'vat_estimate', 'NULL'], ['customer_quote', 'duty_estimate', 'NULL'], ['customer_quote', 'duties_basis', 'NULL'], ['customs_settings', 'advance_currency', 'NULL'], ['customs_settings', 'advance_threshold', 'NULL']] },
+    '0122': { tables: [], clear: [['declaration_line', 'duty_paid_in', 'NULL'], ['declaration_line', 'duty_paid_proof', 'NULL'], ['declaration_header', 'zone_name', 'NULL'], ['declaration_header', 'admission_until', 'NULL'], ['customs_declaration', 'kind_manual', 'false'], ['customs_declaration', 'kind', `CASE WHEN kind IN ('temporary_admission', 'free_zone_entry', 'free_zone_release') THEN 'import' ELSE kind END`]] },
+    '0123': { tables: ['container_return', 'job_free_time'], clear: [] },
+    '0124': { tables: ['declaration_audit_check', 'declaration_audit', 'customs_audit_settings'], clear: [] },
+    '0125': { tables: ['release_chain'], clear: [] },
+    '0126': { tables: ['module_warning'], clear: [['llm_usage', 'module', 'NULL'], ['tenant_entitlement', 'trial_used_at', 'NULL']] },
+    '0127': { tables: ['declaration_guarantee'], clear: [['declaration_header', 'reexported_on', 'NULL'], ['customs_declaration', 'regime_confirmed_by', 'NULL'], ['customs_declaration', 'regime_confirmed_at', 'NULL']] },
+  };
+  const empty = async (mig: string) => {
+    const g = GUARDED[mig]!;
+    for (const t of g.tables) { await open(t); await c.query(`DELETE FROM ${t}`); }
+    for (const [t, col, v] of g.clear) { await open(t); await c.query(`UPDATE ${t} SET ${col} = ${v}`); }
+  };
+
+  /** [migration, what a person made, how it is put in place (given a job), how it is found again, the words the refusal must contain] */
+  const cases: Array<[string, string, (j: string) => Promise<void>, string, RegExp]> = [
+    ['0121', 'a payment limit', async () => into('payment_limit', 'role, max_amount, currency', `'manager', 1000, 'USD'`), `SELECT count(*) AS n FROM payment_limit WHERE role = 'manager'`, /payment_limit holds/],
+    ['0121', 'an advance from a customer', async (j) => into('job_advance', 'job_id, amount, currency, received_on, recorded_by', `$2, 500, 'USD', '2026-11-01', 'user:seed'`, [j]), `SELECT count(*) AS n FROM job_advance`, /job_advance holds/],
+    ['0121', 'a payment request', async (j) => into('payment_request', 'job_id, purpose, payee, amount, currency, requested_by', `$2, 'duty', 'Customs', 100, 'USD', 'user:seed'`, [j]), `SELECT count(*) AS n FROM payment_request`, /payment_request holds/],
+    ['0121', 'an expected disbursement', async () => into('expected_disbursement', 'country, regime, purpose', `'MA', 'import', 'duty'`), `SELECT count(*) AS n FROM expected_disbursement`, /expected_disbursement holds/],
+    ['0121', 'a duties basis on a quote', async (j) => quote(j, `duties_basis = 'estimate'`), `SELECT count(*) AS n FROM customer_quote WHERE duties_basis IS NOT NULL`, /customer_quote\.duties_basis holds/],
+    ['0121', 'a duty estimate on a quote', async (j) => quote(j, `duty_estimate = 12`), `SELECT count(*) AS n FROM customer_quote WHERE duty_estimate IS NOT NULL`, /customer_quote\.duty_estimate holds/],
+    ['0121', 'a VAT estimate on a quote', async (j) => quote(j, `vat_estimate = 3`), `SELECT count(*) AS n FROM customer_quote WHERE vat_estimate IS NOT NULL`, /customer_quote\.vat_estimate holds/],
+    ['0121', 'a duties currency on a quote', async (j) => quote(j, `duties_currency = 'USD'`), `SELECT count(*) AS n FROM customer_quote WHERE duties_currency IS NOT NULL`, /customer_quote\.duties_currency holds/],
+    ['0121', 'an advance threshold in the Customs settings', async () => settings(`advance_threshold = 5000`), `SELECT count(*) AS n FROM customs_settings WHERE advance_threshold IS NOT NULL`, /customs_settings\.advance_threshold holds/],
+    ['0121', 'an advance currency in the Customs settings', async () => settings(`advance_currency = 'USD'`), `SELECT count(*) AS n FROM customs_settings WHERE advance_currency IS NOT NULL`, /customs_settings\.advance_currency holds/],
+    ['0122', 'a regime chosen by hand', async (j) => declaration(j, 'kind_manual = true'), `SELECT count(*) AS n FROM customs_declaration WHERE kind_manual`, /regime a person chose by hand/],
+    ['0122', 'a temporary admission', async (j) => declaration(j, `kind = 'temporary_admission'`), `SELECT count(*) AS n FROM customs_declaration WHERE kind = 'temporary_admission'`, /temporary admission or a free-zone/],
+    ['0122', 'a free-zone entry', async (j) => declaration(j, `kind = 'free_zone_entry'`), `SELECT count(*) AS n FROM customs_declaration WHERE kind = 'free_zone_entry'`, /temporary admission or a free-zone/],
+    ['0122', 'a free-zone release', async (j) => declaration(j, `kind = 'free_zone_release'`), `SELECT count(*) AS n FROM customs_declaration WHERE kind = 'free_zone_release'`, /temporary admission or a free-zone/],
+    ['0122', 'the free zone a declaration is in', async (j) => header(j, `zone_name = 'Hamriyah'`), `SELECT count(*) AS n FROM declaration_header WHERE zone_name IS NOT NULL`, /declaration_header\.zone_name holds/],
+    ['0122', 'the date a temporary admission ends', async (j) => header(j, `admission_until = '2027-01-31'`), `SELECT count(*) AS n FROM declaration_header WHERE admission_until IS NOT NULL`, /declaration_header\.admission_until holds/],
+    ['0122', 'the country duty was paid in', async (j) => line(j, `duty_paid_in = 'AE'`), `SELECT count(*) AS n FROM declaration_line WHERE duty_paid_in IS NOT NULL`, /declaration_line\.duty_paid_in holds/],
+    ['0122', 'the proof that duty was paid', async (j) => line(j, `duty_paid_proof = 'receipt 118'`), `SELECT count(*) AS n FROM declaration_line WHERE duty_paid_proof IS NOT NULL`, /declaration_line\.duty_paid_proof holds/],
+    ['0123', 'a free-time clock', async (j) => into('job_free_time', 'job_id, kind, start_event, start_date, free_days, source, set_by', `$2, 'demurrage', 'discharge', '2026-11-01', 7, 'entered', 'user:seed'`, [j]), `SELECT count(*) AS n FROM job_free_time`, /job_free_time holds/],
+    ['0123', 'a container return', async (j) => into('container_return', 'job_id, returned_on, interchange_ref, recorded_by', `$2, '2026-11-10', 'IR-1', 'user:seed'`, [j]), `SELECT count(*) AS n FROM container_return`, /container_return holds/],
+    ['0124', 'the audit settings', async () => into('customs_audit_settings', 'updated_by', `'user:seed'`), `SELECT count(*) AS n FROM customs_audit_settings`, /customs_audit_settings holds/],
+    ['0124', 'a declaration selected for audit', async (j) => into('declaration_audit', 'job_id, selected', `$2, true`, [j]), `SELECT count(*) AS n FROM declaration_audit`, /declaration_audit holds/],
+    ['0124', 'one check of an audit', async (j) => { await into('declaration_audit', 'job_id, selected', `$2, true`, [j]); await open('declaration_audit_check'); await c.query(`INSERT INTO declaration_audit_check (tenant_id, audit_id, rule_id, status, severity, title) SELECT $1, id, 'A.1', 'fail', 'high', 'seeded' FROM declaration_audit WHERE job_id = $2`, [T, j]); }, `SELECT count(*) AS n FROM declaration_audit_check`, /(declaration_audit_check|declaration_audit) holds/],
+    ['0125', 'a release chain', async (j) => into('release_chain', 'job_id, updated_by', `$2, 'user:seed'`, [j]), `SELECT count(*) AS n FROM release_chain`, /release_chain holds/],
+    ['0126', 'a module warning that was sent', async () => into('module_warning', 'module, kind, period', `'customs', 'trial_3d', now()`), `SELECT count(*) AS n FROM module_warning`, /module_warning holds/],
+    ['0126', 'the module a model call is charged to', async () => into('llm_usage', 'task, model, module', `'seed', 'claude-haiku-5-5', 'customs'`), `SELECT count(*) AS n FROM llm_usage WHERE module = 'customs'`, /llm_usage\.module holds/],
+    ['0126', 'the day a trial was used', async () => { await open('tenant_entitlement'); await c.query(`INSERT INTO tenant_entitlement (tenant_id, module, enabled, trial_used_at) VALUES ($1, 'customs', true, now()) ON CONFLICT (tenant_id, module) DO UPDATE SET trial_used_at = now()`, [T]); }, `SELECT count(*) AS n FROM tenant_entitlement WHERE trial_used_at IS NOT NULL`, /tenant_entitlement\.trial_used_at holds/],
+    ['0127', 'a guarantee for a regime', async (j) => into('declaration_guarantee', 'job_id, kind, reference, amount, currency, valid_until, updated_by', `$2, 'bank_guarantee', 'BG-1', 100, 'USD', '2027-01-01', 'user:seed'`, [j]), `SELECT count(*) AS n FROM declaration_guarantee`, /declaration_guarantee holds/],
+    ['0127', 'the date goods were re-exported', async (j) => header(j, `reexported_on = '2026-11-20'`), `SELECT count(*) AS n FROM declaration_header WHERE reexported_on IS NOT NULL`, /declaration_header\.reexported_on holds/],
+    ['0127', 'who confirmed a regime', async (j) => declaration(j, `regime_confirmed_by = 'user:seed'`), `SELECT count(*) AS n FROM customs_declaration WHERE regime_confirmed_by = 'user:seed'`, /customs_declaration\.regime_confirmed_by holds/],
+    ['0127', 'when a regime was confirmed', async (j) => declaration(j, `regime_confirmed_at = now()`), `SELECT count(*) AS n FROM customs_declaration WHERE regime_confirmed_at IS NOT NULL`, /customs_declaration\.regime_confirmed_at holds/],
+  ];
+
+  for (const [mig, what, seed, find, words] of cases) {
+    it(`${mig}: ${what} makes the rollback refuse, and it is still there`, async () => {
+      await c.query('BEGIN');
+      try {
+        await empty(mig);
+        await seed(await job());
+        const had = Number((await c.query(find)).rows[0].n);
+        expect(had, 'the data was put in place').toBeGreaterThan(0);
+        await c.query('SAVEPOINT r');
+        let refused: string | null = null;
+        try { await c.query(read(file(mig))); } catch (e) { refused = (e as Error).message; await c.query('ROLLBACK TO SAVEPOINT r'); }
+        expect(refused, `${mig} ran on ${what} without refusing`).toMatch(new RegExp(`Cannot roll back ${mig}: `));
+        expect(refused).toMatch(words);
+        await open('job', 'customer_quote', 'customs_settings', 'customs_declaration', 'declaration_header', 'declaration_line');
+        expect(Number((await c.query(find)).rows[0].n), 'nothing was deleted or changed').toBe(had);
+      } finally { await c.query('ROLLBACK'); }
+    });
+  }
+  it('every migration from 0121 to 0127 is covered, and each case above ends in a refusal that names its own migration', () => {
+    expect(new Set(cases.map((x) => x[0]))).toEqual(new Set(['0121', '0122', '0123', '0124', '0125', '0126', '0127']));
+    expect(cases.length).toBeGreaterThanOrEqual(30);
+  });
 });

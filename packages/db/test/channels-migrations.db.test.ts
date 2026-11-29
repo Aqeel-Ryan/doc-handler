@@ -77,6 +77,10 @@ it('0062 to 0091 roll back and apply again, newest first (each rollback assumes 
     await c.query(read('rollback/0131_supplier_invoice_checks.down.sql'));
     // 0122 next: it widened the kinds of a customs declaration, and the older constraint does not know them (its rollback puts those rows back to import)
     await c.query('ALTER TABLE customs_declaration NO FORCE ROW LEVEL SECURITY');
+    // 0122's guard refuses a regime chosen by hand, a free-zone or temporary-admission declaration and the columns it drops when they hold values (tested with data in rollback-guards.db.test.ts); the other tests of this run made some: clear it here
+    for (const t of ['declaration_header', 'declaration_line']) await c.query(`ALTER TABLE ${t} NO FORCE ROW LEVEL SECURITY`);
+    await c.query(`UPDATE customs_declaration SET kind = 'import', kind_manual = false WHERE kind IN ('temporary_admission', 'free_zone_entry', 'free_zone_release') OR kind_manual`);
+    await c.query('UPDATE declaration_header SET zone_name = NULL, admission_until = NULL'); await c.query('UPDATE declaration_line SET duty_paid_in = NULL, duty_paid_proof = NULL');
     await c.query(read('rollback/0122_regimes.down.sql'));
     await c.query(read('rollback/0109_document_followups.down.sql'));
     await c.query(read('rollback/0108_handover_email.down.sql'));

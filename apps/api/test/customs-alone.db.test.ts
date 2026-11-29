@@ -6,6 +6,7 @@ import { closePdfEngine, enableCountry, handleInboundMail, saveProfile, type Mai
 import { importTariff } from '@marsa/module-requirements';
 import { seedTenant } from '../../../tools/scripts/seed.ts';
 import { routes } from './support/route-table.ts';
+import { assertNoLeak, closeOwner, snapshot, type Snapshot } from './support/tenant-leak.ts';
 import { Client, newUser, setupDb, startApi, testDeps } from './helpers.ts';
 
 /**
@@ -15,6 +16,7 @@ import { Client, newUser, setupDb, startApi, testDeps } from './helpers.ts';
  */
 const run = randomUUID().slice(0, 8);
 let db: Db, api: Awaited<ReturnType<typeof startApi>>, T: string, O: Client, D1: Client, D2: Client;
+let before: Snapshot;   // every company's row count in every tenant table, once the company is set up
 const NOW = new Date('2026-11-28T09:00:00Z');
 const sql = <R>(fn: Parameters<typeof withTenant<R>>[2]) => withTenant(db, T, fn);
 const mail = (o: Partial<MailText> & { subject: string; body: string }): MailText => ({ messageId: `<${randomUUID()}@customer.test>`, from: 'sara@argus.example', fromName: 'Sara Khan', to: ['customs@gulf.test'], date: NOW, inReplyTo: [], references: [], ...o } as MailText);
@@ -40,8 +42,9 @@ beforeAll(async () => {
     await saveProfile(t, 'user:test', 'MA', Object.fromEntries(Object.entries(PROFILE_TEMPLATES.QA!).map(([k, v]) => [k, v])) as never, null);
     await importTariff(t, 'test', { country: 'MA', name: `MA ${run}`, source: 'test', effectiveFrom: '2026-01-01', audit: false, text: `code,description_en,description_ar,duty_percent\n690721000001,Ceramic floor tiles ${run},أخرى,5\n` });
   });
+  before = await snapshot();
 }, 120_000);
-afterAll(async () => { await closePdfEngine(); await api.close(); await db.end(); });
+afterAll(async () => { await closePdfEngine(); await api.close(); await closeOwner(); await db.end(); });
 
 describe('scenario 16: Customs alone, end to end', () => {
   let jobId = '';
@@ -123,5 +126,9 @@ describe('scenario 16: Customs alone, end to end', () => {
     await noOtherModule([O, D1, D2], 'at the end');
     const events = (await sql((t) => t.query(`SELECT DISTINCT department FROM job_event WHERE job_id = $1 AND department IS NOT NULL`, [jobId]))).rows.map((r) => r.department);
     expect(events.every((d) => d === 'customs')).toBe(true);
+  });
+
+  it('8. the generic leak check: over the whole scenario no other company\u2019s rows changed in any tenant table, and this company gained rows only in the shared core\u2019s tables and Customs\u2019', async () => {
+    assertNoLeak(before, await snapshot(), T, 'customs');
   });
 });
