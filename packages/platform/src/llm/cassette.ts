@@ -129,11 +129,7 @@ export class CassetteLlmProvider implements LlmProvider {
     const response = await tracked(label, call);   // the task name every usage record carries
     const latencyMs = Math.round(performance.now() - t0);
     observe(label, response, latencyMs, false);
-    // MARSA_USAGE_LOG=<file>: one line per paid call (what it was, the model's own token counts), so a recording run can be checked against the Anthropic console.
-    if (process.env.MARSA_USAGE_LOG && (this.mode === 'record' || this.mode === 'fill')) {
-      const m = (response as { meta?: { inputTokens?: number; outputTokens?: number; model?: string } }).meta;
-      fs.appendFileSync(process.env.MARSA_USAGE_LOG, `${JSON.stringify({ label, model: m?.model ?? null, in: m?.inputTokens ?? 0, out: m?.outputTokens ?? 0, status: (response as { status?: string }).status ?? null })}\n`);
-    }
+    // Usage is NOT written here: every call goes through usageFetch, whose sink records it exactly once (llm_usage for a company; MARSA_USAGE_LOG for a run with none). Writing it again here counted each recorded call twice.
     if ((this.mode === 'record' || this.mode === 'fill') && (response as { status?: string }).status === 'ok') {
       fs.writeFileSync(file, JSON.stringify({ label, recordedAt: new Date().toISOString(), latencyMs, response }, null, 2) + '\n');
     }

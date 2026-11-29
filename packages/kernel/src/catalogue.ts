@@ -108,6 +108,8 @@ export const GROUPS_V2: Record<string, GroupDef> = {
       unit_price: { type: 'money', label: 'Unit price', hint: 'Price per unit (number only); empty if not printed.' },
       amount: { type: 'money', label: 'Amount', hint: 'Line amount BEFORE any tax, in the invoice currency (number only).' },
       tax_amount: { type: 'money', label: 'Tax on the line', hint: 'VAT or other tax charged on this line (number only); empty if none is printed for the line.' },
+      vat_percent: { type: 'money', label: 'VAT rate of the line', hint: 'The VAT or tax rate printed for this line, as a number without the % sign (15 for 15%); 0 if the line says exempt or no VAT; empty if no rate is printed.' },
+      basis: { type: 'text', label: 'Charged per', hint: 'The unit the price is charged per, as printed ("per container", "per shipment", "per day", "per CBM"); empty if not printed.' },
     },
   },
 };
@@ -142,7 +144,17 @@ export const SCALARS_V2: Record<string, { type: FieldType; label: string; hint: 
   'refs.job_reference': { type: 'reference', label: 'Our reference', hint: 'The reference of the customer of this invoice as printed ("Your ref", "Customer ref", "File no."), such as a job or file number. Not the invoice number.' },
   'dates.due_date': { type: 'date', label: 'Due date', hint: 'Payment due date as printed, if any.' },
   'invoice.tax_total': { type: 'money', label: 'Tax total', hint: 'Total VAT or tax on the invoice (number only); empty if none.' },
+  'parties.supplier_vat_no': { type: 'reference', label: 'Supplier VAT no.', hint: 'The tax registration (VAT) number of the company that issued the invoice, as printed near its name or in the header or footer ("VAT No", "Tax Reg", "TRN"). Not the customer\'s number. Empty if none is printed.' },
+  'finance.bank_holder': { type: 'party_name', label: 'Account holder', hint: 'The name of the bank account to pay into, as printed beside the bank details. Empty if no bank details are printed.' },
+  'finance.bank_name': { type: 'text', label: 'Bank', hint: 'The name of the bank to pay into, as printed. Empty if none.' },
+  'finance.account_no': { type: 'reference', label: 'Account no.', hint: 'The bank account number as printed, when it is not an IBAN. Empty if none.' },
+  'finance.swift': { type: 'reference', label: 'SWIFT code', hint: 'The bank\'s SWIFT or BIC code as printed. Empty if none.' },
+  // Never asked of the model: read from the QR code printed on the page (jsQR), so it is exactly what the code holds. The Saudi e-invoice QR is a base64 text.
+  'invoice.qr_text': { type: 'text', label: 'QR code text', hint: 'The text held by the QR code printed on the invoice (decoded from the page image, not read by the model).' },
 };
+
+/** Fields filled by code from the page, never asked of the model (so they are not in its schema, its guide or its validator). */
+export const DECODED_PATHS: ReadonlySet<string> = new Set(['invoice.qr_text']);
 
 export type CatalogueKey = DocType | 'bill_of_lading_master' | 'bill_of_lading_house';
 export interface CatalogueEntry { expected: string[]; optional: string[]; reviewed: boolean }
@@ -237,7 +249,7 @@ export const CATALOGUE: Record<CatalogueKey, CatalogueEntry> = (() => {
   c.supplier_invoice = {
     reviewed: true,
     expected: ['parties.supplier_name', 'refs.document_no', 'dates.issue_date', 'charges.currency', 'charges.total_amount', 'invoice.lines'],
-    optional: ['invoice.supplier_kind', 'refs.job_reference', 'refs.bl_no', 'refs.booking_no', 'cargo.containers', 'dates.due_date', 'invoice.tax_total', 'finance.iban', 'routing.vessel', 'routing.voyage'],
+    optional: ['invoice.supplier_kind', 'refs.job_reference', 'refs.bl_no', 'refs.booking_no', 'cargo.containers', 'dates.due_date', 'invoice.tax_total', 'parties.supplier_vat_no', 'invoice.qr_text', 'finance.iban', 'finance.bank_holder', 'finance.bank_name', 'finance.account_no', 'finance.swift', 'routing.vessel', 'routing.voyage'],
   };
   for (const t of Object.keys(DOC_TYPE_LABEL) as DocType[]) c[t] ??= legacy(t);
   return c as Record<CatalogueKey, CatalogueEntry>;

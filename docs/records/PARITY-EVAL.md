@@ -12,16 +12,16 @@ Written by `UPDATE_GOLDEN_BASELINE=1 pnpm test:golden`; do not edit by hand. Gat
 
 | | Found | Rate |
 |---|---|---|
-| All | 466/480 | 97% (466/480) |
+| All | 468/480 | 98% (468/480) |
 
 ## By kind of file
 
 | Kind | Found | Rate |
 |---|---|---|
 | pdf | 96/96 | 100% (96/96) |
-| scan-lowdpi | 89/96 | 93% (89/96) |
-| scan-photo | 92/96 | 96% (92/96) |
-| scan-skew | 93/96 | 97% (93/96) |
+| scan-lowdpi | 91/96 | 95% (91/96) |
+| scan-photo | 94/96 | 98% (94/96) |
+| scan-skew | 91/96 | 95% (91/96) |
 | scan-speckle | 96/96 | 100% (96/96) |
 
 ## By document type
@@ -34,7 +34,7 @@ Written by `UPDATE_GOLDEN_BASELINE=1 pnpm test:golden`; do not edit by hand. Gat
 | health_certificate | 25/25 | 100% (25/25) |
 | phytosanitary_certificate | 30/30 | 100% (30/30) |
 | sea_waybill | 63/65 | 97% (63/65) |
-| supplier_invoice | 180/190 | 95% (180/190) |
+| supplier_invoice | 182/190 | 96% (182/190) |
 | vgm_declaration | 40/40 | 100% (40/40) |
 
 ## What was missed
@@ -44,7 +44,6 @@ Written by `UPDATE_GOLDEN_BASELINE=1 pnpm test:golden`; do not edit by hand. Gat
 - DGD-104_dg_declaration.scan-photo.png: dg.items.packing_group=III
 - SIN-108_supplier_invoice.scan-skew.png: invoice.lines.description=Ocean freight 40HC
 - SIN-108_supplier_invoice.scan-lowdpi.png: refs.document_no=GSL-INV-26-0412, refs.job_reference=J-26-00777, invoice.lines.description=Documentation fee
-- SIN-108_supplier_invoice.scan-photo.png: invoice.lines.description=Ocean freight 40HC
-- SIN-109_supplier_invoice.scan-skew.png: invoice.lines.amount=1250.00
-- SIN-109_supplier_invoice.scan-lowdpi.png: invoice.lines.description=Terminal handling charge 40HC, invoice.lines.description=Customs duty paid on behalf of consignee
-- SIN-109_supplier_invoice.scan-photo.png: refs.job_reference=J-26-00777, cargo.containers.number=MSKU1234565
+- SIN-109_supplier_invoice.scan-skew.png: invoice.lines.description=Terminal handling charge 40HC, invoice.lines.amount=1250.00
+- SIN-109_supplier_invoice.scan-photo.png: cargo.containers.number=MSKU1234565
+- SIN-110_supplier_invoice.scan-skew.png: invoice.lines.amount=300.00

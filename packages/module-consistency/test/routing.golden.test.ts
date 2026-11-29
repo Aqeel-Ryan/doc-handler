@@ -119,7 +119,9 @@ async function runMode(mode: Mode): Promise<ModeResult> {
 beforeAll(async () => {
   if (EVAL_MODE !== 'cassette') setUsageSink(fileSink); // a live call needs a usage record (MARSA_USAGE_LOG)
   db = await setupDb();
-  for (const m of MODES) results[m] = await runMode(m);
+  // EVAL_MODES=haiku-only,routed records only those modes (to spend in stages under a cap); the assertions below need all three, so use it for a recording run only.
+  const only = process.env.EVAL_MODES?.split(',').map((x) => x.trim()).filter(Boolean);
+  for (const m of MODES) if (!only || only.includes(m)) results[m] = await runMode(m);
 }, 1_800_000);
 afterAll(async () => { setUsageSink(null); await db?.end(); });
 

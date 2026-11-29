@@ -1,0 +1,237 @@
+{
+  "label": "structure supplier_invoice",
+  "recordedAt": "2026-11-29T20:49:16.624Z",
+  "latencyMs": 6360,
+  "response": {
+    "status": "ok",
+    "output": {
+      "parties.supplier_name": {
+        "value": "GULF CLEARANCE SERVICES CO",
+        "block_ids": [
+          "b2"
+        ],
+        "confidence": "certain"
+      },
+      "refs.document_no": {
+        "value": "GCS-26-3323",
+        "block_ids": [
+          "b4",
+          "b5"
+        ],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": "22-Sep-2026",
+        "block_ids": [
+          "b6",
+          "b7"
+        ],
+        "confidence": "certain"
+      },
+      "charges.currency": {
+        "value": "SAR",
+        "block_ids": [
+          "b12",
+          "b13"
+        ],
+        "confidence": "certain"
+      },
+      "charges.total_amount": {
+        "value": "460.00",
+        "block_ids": [
+          "b31",
+          "b32"
+        ],
+        "confidence": "certain"
+      },
+      "invoice.lines": [
+        {
+          "line_no": {
+            "value": "1",
+            "block_ids": [
+              "b22"
+            ],
+            "confidence": "likely"
+          },
+          "description": {
+            "value": "Demurrage",
+            "block_ids": [
+              "b21"
+            ],
+            "confidence": "certain"
+          },
+          "quantity": {
+            "value": "1",
+            "block_ids": [
+              "b22"
+            ],
+            "confidence": "certain"
+          },
+          "unit_price": {
+            "value": "400.00",
+            "block_ids": [
+              "b23"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "400.00",
+            "block_ids": [
+              "b24"
+            ],
+            "confidence": "certain"
+          },
+          "tax_amount": {
+            "value": "60.00",
+            "block_ids": [
+              "b26"
+            ],
+            "confidence": "certain"
+          },
+          "vat_percent": {
+            "value": "15",
+            "block_ids": [
+              "b25"
+            ],
+            "confidence": "certain"
+          },
+          "basis": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "invoice.supplier_kind": {
+        "value": "agent",
+        "block_ids": [
+          "b1",
+          "b2"
+        ],
+        "confidence": "unsure"
+      },
+      "refs.job_reference": {
+        "value": "J-26-00206",
+        "block_ids": [
+          "b10",
+          "b11"
+        ],
+        "confidence": "certain"
+      },
+      "refs.bl_no": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "refs.booking_no": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.containers": [],
+      "dates.due_date": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "invoice.tax_total": {
+        "value": "60.00",
+        "block_ids": [
+          "b29",
+          "b30"
+        ],
+        "confidence": "certain"
+      },
+      "parties.supplier_vat_no": {
+        "value": "300000000000003",
+        "block_ids": [
+          "b3"
+        ],
+        "confidence": "certain"
+      },
+      "finance.iban": {
+        "value": "SA0380000000608010167519",
+        "block_ids": [
+          "b36"
+        ],
+        "confidence": "certain"
+      },
+      "finance.bank_holder": {
+        "value": "GULF CLEARANCE SERVICES CO",
+        "block_ids": [
+          "b34"
+        ],
+        "confidence": "certain"
+      },
+      "finance.bank_name": {
+        "value": "SAMPLE NATIONAL BANK",
+        "block_ids": [
+          "b35"
+        ],
+        "confidence": "certain"
+      },
+      "finance.account_no": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "finance.swift": {
+        "value": "SMPLSARI",
+        "block_ids": [
+          "b37"
+        ],
+        "confidence": "certain"
+      },
+      "routing.vessel": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.voyage": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "other_details": [
+        {
+          "label": "Title",
+          "value": "CUSTOMS CLEARANCE TAX INVOICE",
+          "block_ids": [
+            "b1"
+          ]
+        },
+        {
+          "label": "Bill to",
+          "value": "DEMO FORWARDER CO",
+          "block_ids": [
+            "b8",
+            "b9"
+          ]
+        },
+        {
+          "label": "Subtotal",
+          "value": "400.00",
+          "block_ids": [
+            "b27",
+            "b28"
+          ]
+        },
+        {
+          "label": "Disclaimer",
+          "value": "Made-up document for software testing. Not a real invoice.",
+          "block_ids": [
+            "b38"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 7971,
+      "outputTokens": 1809
+    }
+  }
+}

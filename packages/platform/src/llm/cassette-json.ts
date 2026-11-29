@@ -22,7 +22,6 @@ export class CassetteJsonReader implements JsonReaderPort {
   readonly id: string;
   failures = 0;
   misses = 0;
-  private logged = { calls: 0, input_tokens: 0, output_tokens: 0 };
   usage = { calls: 0, input_tokens: 0, output_tokens: 0 };
 
   constructor(private readonly inner: JsonReaderPort | null, private readonly dir: string, private readonly mode: JsonReaderMode, private readonly model: string) {
@@ -75,10 +74,7 @@ export class CassetteJsonReader implements JsonReaderPort {
     const answer = await this.inner.readJson(t);
     this.failures = this.inner.failures ?? 0;
     if (this.inner.usage) this.usage = { ...this.inner.usage };
-    if (process.env.MARSA_USAGE_LOG && (this.mode === 'record' || this.mode === 'fill') && this.inner.usage) {
-      const prev = this.logged; this.logged = { ...this.inner.usage };
-      fs.appendFileSync(process.env.MARSA_USAGE_LOG, `${JSON.stringify({ label: t.name, model: this.model, in: this.logged.input_tokens - prev.input_tokens, out: this.logged.output_tokens - prev.output_tokens, status: answer === null ? 'no_answer' : 'ok' })}\n`);
-    }
+    // Usage is recorded once, by usageFetch's sink, not here (see cassette.ts).
     if ((this.mode === 'record' || this.mode === 'fill') && answer !== null && (this.inner.failures ?? 0) === before) {
       fs.writeFileSync(this.file(t), `${JSON.stringify({ task: t.name, model: this.model, recorded_at: new Date().toISOString(), answer }, null, 2)}\n`);
     }

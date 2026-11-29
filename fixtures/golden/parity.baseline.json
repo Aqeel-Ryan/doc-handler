@@ -1,7 +1,7 @@
 {
   "corpus": "synthetic",
   "overall": {
-    "hits": 466,
+    "hits": 468,
     "total": 480
   },
   "perVariant": {
@@ -10,15 +10,15 @@
       "total": 96
     },
     "scan-lowdpi": {
-      "hits": 89,
+      "hits": 91,
       "total": 96
     },
     "scan-photo": {
-      "hits": 92,
+      "hits": 94,
       "total": 96
     },
     "scan-skew": {
-      "hits": 93,
+      "hits": 91,
       "total": 96
     },
     "scan-speckle": {
@@ -52,7 +52,7 @@
       "total": 65
     },
     "supplier_invoice": {
-      "hits": 180,
+      "hits": 182,
       "total": 190
     },
     "vgm_declaration": {

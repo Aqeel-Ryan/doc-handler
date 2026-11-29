@@ -24,6 +24,8 @@ export interface FieldCandidate {
   /** Set when a stronger model confirmed this value (model routing): the model, and the triggers that asked for it. Stored per field. */
   readModel?: string;
   escalatedBecause?: string[];
+  /** Read by code from the page (a QR code), not by a model: it has no place in the AI decision trail. */
+  decoded?: boolean;
 }
 
 const MODEL_CONFIDENCE = { certain: 0.99, likely: 0.85, unsure: 0.5 } as const;

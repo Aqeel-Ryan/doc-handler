@@ -24,8 +24,10 @@
     "@types/luxon": "3.4.2",
     "@types/pdfkit": "^0.17.7",
     "@types/pg": "8.11.10",
+    "@types/qrcode": "1.5.5",
     "pdfkit": "0.15.2",
     "pg": "8.13.1",
+    "qrcode": "1.5.4",
     "sharp": "0.35.5"
   }
 }

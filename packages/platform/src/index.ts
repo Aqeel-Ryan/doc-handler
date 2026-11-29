@@ -17,6 +17,7 @@ export { PdfTextLayerOcr, renderLayoutForModel } from './ocr/pdf-text-layer.ts';
 export { preprocessImage, estimateSkew, flattenIllumination, noiseLevel, NOISY_ABOVE, type PreprocessOptions, type PreprocessResult } from './ocr/image-preprocess.ts';
 export { splitPages } from './ocr/page-split.ts';
 export { rasterisePdf, HIRES_LONG_SIDE } from './ocr/pdf-raster.ts';
+export { decodeQr, type QrFound } from './ocr/qr.ts';
 export { renderForVision, type VisionRegion, type VisionRender } from './ocr/crop.ts';
 export { cropRegion, cropBox, cropKey, storedCrops, CROP_MAX_BYTES, type CropOptions, type CropResult, type CropSource } from './ocr/crop.ts';
 export { ClamAvScanner, NoopScanner, scannerFromEnv } from './malware.ts';

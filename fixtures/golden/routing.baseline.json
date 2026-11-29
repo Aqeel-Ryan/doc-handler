@@ -5,7 +5,7 @@
       "classify": 0,
       "structure-digital": 96,
       "structure-scan": 218,
-      "supplier-invoice-scan": 134,
+      "supplier-invoice-scan": 137,
       "vision-read": 0
     },
     "sonnet-only": {
@@ -19,7 +19,7 @@
       "classify": 0,
       "structure-digital": 96,
       "structure-scan": 227,
-      "supplier-invoice-scan": 145,
+      "supplier-invoice-scan": 147,
       "vision-read": 0
     }
   }

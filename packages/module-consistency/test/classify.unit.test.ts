@@ -134,6 +134,8 @@ describe('supplier invoices are recognised by their title, and a plain invoice s
     ['HAULAGE INVOICE', 'supplier_invoice'], ['TRUCKING INVOICE', 'supplier_invoice'], ['WAREHOUSE TAX INVOICE', 'supplier_invoice'], ['SUPPLIER INVOICE', 'supplier_invoice'],
     // OCR often drops the spaces
     ['TERMINALINVOICE', 'supplier_invoice'], ['HAULAGEINVOICE', 'supplier_invoice'], ['FREIGHTINVOICE', 'supplier_invoice'],
+    // a clearing agent's own title (a bare "TAX INVOICE" cannot be told from the forwarder's: known issue in docs/guides/supplier-invoice-checks.md)
+    ['CUSTOMS CLEARANCE TAX INVOICE', 'supplier_invoice'], ['CLEARANCE INVOICE', 'supplier_invoice'], ['CUSTOMS BROKERAGE INVOICE', 'supplier_invoice'], ['CUSTOMSCLEARANCE TAX INVOICE', 'supplier_invoice'],
     ['INVOICE', 'forwarder_invoice'], ['TAX INVOICE', 'forwarder_invoice'], ['COMMERCIAL INVOICE', 'commercial_invoice'],
   ])('%s is %s', (title, expected) => expect(type(title)).toBe(expected));
   it('body text that mentions a freight invoice is not a title', () => {

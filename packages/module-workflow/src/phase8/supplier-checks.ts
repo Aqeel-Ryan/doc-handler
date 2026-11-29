@@ -74,7 +74,6 @@ export async function invoiceFindings(tx: Tx, invoiceId: string): Promise<Findin
     let bad = false;
     if (pattern) { try { bad = !new RegExp(pattern).test(inv.seller_vat_no.trim()); } catch { out.push({ rule: 'SUP.vat_number.pattern', severity: 'medium', title: `The VAT number format in the ${country} profile is not a valid pattern`, detail: `“${pattern}” cannot be read as a pattern, so the VAT number was not checked. Correct it in Settings > Countries.` }); } }
     if (!pattern) out.push({ rule: 'SUP.vat_number.unchecked', severity: 'info', title: `The supplier’s VAT number was not checked: ${country} has no format`, detail: `The ${country} profile has no VAT number format, so “${inv.seller_vat_no.trim()}” is not checked. Add one in Settings > Countries.`, seen: { vat_no: inv.seller_vat_no.trim() } });
-    if (!pattern) out.push({ rule: 'SUP.vat_number.unchecked', severity: 'info', title: `The supplier’s VAT number was not checked: ${country} has no format`, detail: `The ${country} profile has no VAT number format, so “${inv.seller_vat_no.trim()}” is not checked. Add one in Settings > Countries.`, seen: { vat_no: inv.seller_vat_no.trim() } });
     if (pattern && bad) out.push({ rule: 'SUP.vat_number.format', severity: 'high', title: `The supplier’s VAT number is not in the format of ${country}`, detail: `“${inv.seller_vat_no.trim()}” does not match what the ${country} profile gives (${pattern}).`, seen: { vat_no: inv.seller_vat_no.trim(), pattern } });
   }
   // ── the e-invoice QR against what was read

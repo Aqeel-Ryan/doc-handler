@@ -109,7 +109,7 @@ One style everywhere (Review, the shipment page, the summary, messages): **sente
 | A list and its items | the list in the plural (HS codes, Containers, Invoice lines); one item in the singular (HS code) | |
 | Slashes | none in a label (write "and") | Size/type |
 
-**Fixed abbreviations** (always capitals): HS, IMO, ETD, ETA, SI, VGM, IBAN, CR, SCAC, CFS, CY. Everything else is spelled out.
+**Fixed abbreviations** (always capitals): HS, IMO, ETD, ETA, SI, VGM, IBAN, VAT, SWIFT, QR, CR, SCAC, CFS, CY. Everything else is spelled out.
 
 Before and after: B/L no. → Bill of lading no.; Carrier SCAC → Carrier SCAC code; ETA port of discharge → ETA at port of discharge; ETA final → ETA at final destination; Qty → Quantity; Size/type → Size and type; Line → Line no.; Leg → Leg no.; Load port → Port of loading; Discharge port → Port of discharge; IMO → IMO no.; VGM → Verified gross mass (VGM); Tare → Tare weight; the HS code under a list of HS codes → HS code.
 

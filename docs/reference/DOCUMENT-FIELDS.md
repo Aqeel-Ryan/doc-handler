@@ -33,7 +33,7 @@ Types marked *not reviewed* keep their current field list as Optional only; noth
 
 **Dangerous goods items** (`dg.items`, matched by `un_number`): UN no., Proper shipping name, Class, Packing group, Flash point, Packages, Quantity
 
-**Supplier invoice lines** (`invoice.lines`, matched by `line_no`): Line no., Charge, Quantity, Unit price, Amount, Tax on the line
+**Supplier invoice lines** (`invoice.lines`, matched by `line_no`): Line no., Charge, Quantity, Unit price, Amount, Tax on the line, VAT rate of the line, Charged per
 
 ## Commercial invoice
 
@@ -143,7 +143,7 @@ Types marked *not reviewed* keep their current field list as Optional only; noth
 ## Supplier invoice
 
 - Expected: Supplier, Document no., Issue date, Charges currency, Charges total, Supplier invoice lines
-- Optional: Kind of supplier, Our reference, Bill of lading no., Booking no., Containers, Due date, Tax total, IBAN, Vessel, Voyage
+- Optional: Kind of supplier, Our reference, Bill of lading no., Booking no., Containers, Due date, Tax total, Supplier VAT no., QR code text, IBAN, Account holder, Bank, Account no., SWIFT code, Vessel, Voyage
 
 ## SABER shipment certificate
 

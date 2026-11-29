@@ -15,7 +15,7 @@ import { regionsFor, visionEscalate } from './vision-escalate.ts';
 import { EXTRACTION_SCHEMA_VERSION_V2, v2Spec, v2StructureSpec } from '../extract-v2/spec.ts';
 import { applyToShipment, type AppliedField } from './apply.ts';
 import { documentVerifiers, fieldVerifiers } from '../verify/tier-a.ts';
-import { CassetteMissing, ObjectMissing, OcrCassetteMissing, renderForVision, visionImages } from '@marsa/platform';
+import { CassetteMissing, decodeQr, ObjectMissing, OcrCassetteMissing, renderForVision, visionImages } from '@marsa/platform';
 import { refreshReplacementProposal } from '../versions/replace.ts';
 import { applyDualRead, dualReadPaths, type DualReadOutcome } from './dual-read.ts';
 
@@ -219,6 +219,11 @@ async function runPipeline(deps: Deps, tenantId: string, documentVersionId: stri
 
   let candidates = useV2 ? postprocessWith(v2Spec(dt), layout, output) : postprocess(dt, layout, output);
   // Format checks (container check digit, reference shape, dates, amounts, weights, currency, one value in two fields): a failure is the `failed_check` trigger below and keeps the value out of auto-apply.
+  // A supplier invoice may carry an e-invoice QR code: its text is decoded from the page image by code (never asked of the model), so the checks compare exactly what the code holds.
+  if (dt === 'supplier_invoice') {
+    const qr = await decodeQr(bytes, loaded.mime_type);
+    if (qr) candidates.push({ path: 'invoice.qr_text', type: 'text', raw: qr.text, norm: { t: 'text', v: qr.text, commercial: qr.text }, confidence: 1, reasons: ['decoded from the QR code on the page'], page: qr.page, bbox: null, blockIds: [], critical: false, decoded: true });
+  }
   applyChecks(candidates);
   // A scan is cross-checked against the page image first, so a disagreement can be a routing trigger.
   const dual = layout.source === 'ocr' ? await clock.time('vision_s', () => dualRead(deps, bytes, loaded.mime_type, dt, candidates)) : null;
@@ -373,7 +378,7 @@ async function persistFields(tx: Tx, versionId: string, extractionId: string, ca
         JSON.stringify(c.reasons), c.page, c.bbox ? JSON.stringify(c.bbox) : null, c.blockIds, c.critical, snippetFor(layout, c.blockIds), c.readModel ?? firstReadModel, c.escalatedBecause ?? []]);
     ids.set(c.path, r.rows[0]!.id);
     // the AI decision trail: each value the model read, with where on the document and how sure it was, until a person confirms or corrects it
-    if (trail) await recordSuggestion(tx, { kind: 'extraction_value', subjectType: 'extracted_field', subjectId: r.rows[0]!.id, shipmentId: trail.shipmentId, source: 'model', calls: trail.calls, model: c.readModel ?? firstReadModel, inputRefs: { document_id: trail.documentId, document_version_id: versionId, extraction_id: extractionId, page: c.page, block_ids: c.blockIds }, output: { path: c.path, value: c.raw }, certainty: c.confidence });
+    if (trail && !c.decoded) await recordSuggestion(tx, { kind: 'extraction_value', subjectType: 'extracted_field', subjectId: r.rows[0]!.id, shipmentId: trail.shipmentId, source: 'model', calls: trail.calls, model: c.readModel ?? firstReadModel, inputRefs: { document_id: trail.documentId, document_version_id: versionId, extraction_id: extractionId, page: c.page, block_ids: c.blockIds }, output: { path: c.path, value: c.raw }, certainty: c.confidence });
   }
   return ids;
 }

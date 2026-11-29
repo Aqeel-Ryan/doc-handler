@@ -85,3 +85,23 @@ Model: `claude-haiku-5-5`. Synthetic mails only (D-08). Tokens are the model's o
 | Record, before the "شاحنتين" gate fix | 13 | 35,398 | 3,226 | no (re-recorded) |
 | Record, final (`fixtures/air-road-cassettes`, `recording-usage-2026-11-21-air-road.jsonl`) | 14 | 38,088 | 3,784 | yes |
 | **Total** | **40** | **108,155** | **11,119** | about $0.016 estimated at the built-in Haiku prices |
+
+## 29 Nov 2026: supplier invoices read from email (catalogue extended with the supplier's VAT number, the bank details, per-line VAT rate and basis)
+
+Approved paid re-recording, **synthetic documents only** (D-08): the parity corpus's three supplier invoices (a PDF and four scans each) and six new made-up invoices ([[fixtures/supplier-invoice-qr/README]]). Cap set by the owner: USD 1.00, raised to 1.25 before the last stage; real spend **USD 0.99**. Every call is in `docs/records/recording-usage-2026-11-29.jsonl` (one line per call, with the run it belongs to). Tokens are the model's own counts; cost is **estimated** from the built-in prices (Haiku 5.5 0.10 / 0.50, Sonnet 5.5 2 / 10 USD per million tokens), check it against the console.
+
+| Recording | Model | Calls | Input tokens | Output tokens | Est. USD | Kept |
+|---|---|---|---|---|---|---|
+| Parity gate re-recorded: structure of 15 documents | Haiku | 15 | 118,036 | 41,839 | 0.05 | yes |
+| Same: vision escalation of the scans' flagged fields | Sonnet | 10 | 67,496 | 3,134 | 0.17 | yes |
+| Routing eval, haiku-only and routed modes: structure | Haiku | 15 | 118,036 | 40,853 | 0.05 | yes |
+| Same: vision escalation | Sonnet | 10 | 69,482 | 3,258 | 0.15 | yes |
+| Emailed invoices, first run: the invoices were titled "TAX INVOICE" and were classified as the forwarder's own invoice, so they were read as the wrong type | Haiku 7, Sonnet 1 | 8 | 31,673 | 7,777 | 0.02 | **no**, cassettes deleted |
+| Emailed invoices, final run: 6 invoices (the angled photo and five PDFs) | Haiku 7, Sonnet 1 | 8 | 66,216 | 12,724 | 0.05 | yes |
+| Routing eval, sonnet-only mode: 15 invoices read by Sonnet alone | Sonnet | 16 | 128,209 | 26,774 | 0.52 | yes |
+| **Total** | Haiku 44, Sonnet 38 | **82** | 599,148 | 136,359 | **0.99** | 74 calls kept |
+
+OCR for the new photo was recorded with the local sidecar (no model cost). Results: the parity baseline moved from 466 to 468 of 480 fields (the skewed scans from 93 to 91 of 96, the others up: re-reading the same documents with the larger schema, **estimated** model noise); the routing baseline's supplier-invoice scan rows moved from 134 to 137 (Haiku only) and from 145 to 147 (routed), refreshed with `UPDATE_GOLDEN_BASELINE=1`.
+
+**A correction to the figures above this section.** Until this round the recording layers wrote a second line to `MARSA_USAGE_LOG` for every recorded call, so any log made with `MARSA_RECORD=1` or `EVAL_LLM_MODE=fill` listed each call twice and its totals were double. The first totals of this round were read from such a log (raw sum USD 1.46 for what really cost 0.99). `llm_usage`, the table used for per-module cost and charging, was never affected: a test now proves one call is one row on every path (`packages/module-consistency/test/llm-usage-once.db.test.ts`, [[docs/guides/usage-logging]]). The tables of the earlier sections were read from logs written before the fix; where a count there came from a recording run it may be double what was spent, so treat them as upper bounds.
+

@@ -1,0 +1,44 @@
+{
+  "label": "generate vision_escalation",
+  "recordedAt": "2026-11-29T20:35:48.981Z",
+  "latencyMs": 5419,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "parties.supplier_name",
+          "value": "SAMPLE PORT TERMINAL SERVICES WLL"
+        },
+        {
+          "path": "charges.total_amount",
+          "value": "3,670.00"
+        },
+        {
+          "path": "invoice.lines[0].line_no",
+          "value": ""
+        },
+        {
+          "path": "invoice.lines[0].quantity",
+          "value": "2"
+        },
+        {
+          "path": "invoice.lines[0].amount",
+          "value": "1,820.00"
+        },
+        {
+          "path": "invoice.supplier_kind",
+          "value": "terminal"
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "vision-escalation-2026-11-21.1",
+      "repairAttempted": false,
+      "inputTokens": 5889,
+      "outputTokens": 645
+    }
+  }
+}

@@ -59,7 +59,7 @@ async function oneDocument(tx: Tx, documentId: string, shipmentId: string | null
   const by = (p: string) => f.find((x) => x.path === p);
   const groups = new Map<number, Record<string, Field>>();
   for (const x of f) { const m = /^invoice\.lines\[(\d+)\]\.([a-z_]+)$/.exec(x.path); if (m) { const i = Number(m[1]); (groups.get(i) ?? groups.set(i, {}).get(i)!)[m[2]!] = x; } }
-  const lines = [...groups.entries()].sort((a, b) => a[0] - b[0]).map(([, g]) => ({ description: txt(g.description), amount: num(g.amount), tax: num(g.tax_amount) ?? 0 })).filter((l) => l.description && l.amount != null);
+  const lines = [...groups.entries()].sort((a, b) => a[0] - b[0]).map(([, g]) => ({ description: txt(g.description), amount: num(g.amount), tax: num(g.tax_amount) ?? 0, qty: num(g.quantity), unitPrice: num(g.unit_price), vatPercent: num(g.vat_percent), basis: txt(g.basis) || null })).filter((l) => l.description && l.amount != null);
   const supplier = txt(by('parties.supplier_name')), no = txt(by('refs.document_no')), currency = txt(by('charges.currency')).toUpperCase();
   const total = num(by('charges.total_amount'));
   const intake = async (outcome: 'recorded' | 'duplicate' | 'unreadable' | 'not_adding_up', note: string | null, invoiceId: string | null) => {
@@ -77,7 +77,9 @@ async function oneDocument(tx: Tx, documentId: string, shipmentId: string | null
   const container = (f.find((x) => /^cargo\.containers\[\d+\]\.number$/.test(x.path)));
   const input: InvoiceIn = {
     supplierKind: kindFrom(`${txt(by('invoice.supplier_kind'))} ${supplier}`), supplierName: supplier, invoiceNo: no, invoiceDate: iso(by('dates.issue_date')), currency,
-    lines: lines.map((l) => ({ description: l.description, category: guessCategory(l.description), amount: l.amount!, taxAmount: l.tax })),
+    lines: lines.map((l) => ({ description: l.description, category: guessCategory(l.description), amount: l.amount!, taxAmount: l.tax, qty: l.qty, unitPrice: l.unitPrice, vatPercent: l.vatPercent, basis: l.basis })),
+    sellerVatNo: txt(by('parties.supplier_vat_no')) || null, statedTotal: total, statedVat: num(by('invoice.tax_total')), qrPayload: txt(by('invoice.qr_text')) || null,
+    bank: { holder: txt(by('finance.bank_holder')) || null, iban: txt(by('finance.iban')) || null, account: txt(by('finance.account_no')) || null, bank: txt(by('finance.bank_name')) || null, swift: txt(by('finance.swift')) || null },
     refs: { job_reference: txt(by('refs.job_reference')) || null, bl_no: txt(by('refs.bl_no')) || null, booking_no: txt(by('refs.booking_no')) || null, container_no: container ? txt(container) : null },
   };
   let id: string;
