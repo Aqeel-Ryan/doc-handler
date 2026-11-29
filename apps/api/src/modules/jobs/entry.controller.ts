@@ -64,6 +64,8 @@ export class EntryController {
   @Get('jobs/:id/ai-trail')
   async aiTrail(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
     return withoutViewer(() => withTenant(this.deps.db, req.tenantId, async (tx) => {
+      // the same door as the job itself: a person who may not see this job (its department, its scope) gets nothing
+      if (!(await getJob(tx, workflowActor(req), id))) return { items: [] };
       const j = (await tx.query(`SELECT shipment_id FROM job WHERE id = $1`, [id])).rows[0];
       if (!j) return { items: [] };
       const rows = (await tx.query(`SELECT id FROM ai_suggestion WHERE job_id = $1 OR ($2::uuid IS NOT NULL AND shipment_id = $2) ORDER BY created_at, id`, [id, j.shipment_id])).rows.map((r) => r.id as string);

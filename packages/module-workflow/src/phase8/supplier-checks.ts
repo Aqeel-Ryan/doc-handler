@@ -67,11 +67,14 @@ export async function invoiceFindings(tx: Tx, invoiceId: string): Promise<Findin
   if (inv.qr_payload) {
     try { qr = decodeZatcaQr(inv.qr_payload); if (!country) country = ZATCA_COUNTRY; } catch (e) { out.push({ rule: 'SUP.qr.unreadable', severity: 'high', title: 'The QR code on the invoice cannot be read', detail: `${(e as ZatcaQrError).message} The invoice is checked on what is printed only.` }); }
   }
+  if (inv.seller_vat_no && !country) out.push({ rule: 'SUP.vat_number.unchecked', severity: 'info', title: 'The supplier’s VAT number was not checked', detail: 'The supplier’s country is not known, so its VAT number has no format to be checked against. Give the supplier’s country with the invoice.', seen: { vat_no: inv.seller_vat_no.trim() } });
   if (inv.seller_vat_no && country) {
     const f = (await tx.query(`SELECT fields FROM country_profile_version WHERE country = $1 AND region = '' ORDER BY version DESC LIMIT 1`, [country])).rows[0]?.fields as Record<string, { value?: unknown }> | undefined;
     const pattern = typeof f?.vat_number_pattern?.value === 'string' ? (f.vat_number_pattern.value as string) : null;
     let bad = false;
-    if (pattern) { try { bad = !new RegExp(pattern).test(inv.seller_vat_no.trim()); } catch { bad = false; } }
+    if (pattern) { try { bad = !new RegExp(pattern).test(inv.seller_vat_no.trim()); } catch { out.push({ rule: 'SUP.vat_number.pattern', severity: 'medium', title: `The VAT number format in the ${country} profile is not a valid pattern`, detail: `“${pattern}” cannot be read as a pattern, so the VAT number was not checked. Correct it in Settings > Countries.` }); } }
+    if (!pattern) out.push({ rule: 'SUP.vat_number.unchecked', severity: 'info', title: `The supplier’s VAT number was not checked: ${country} has no format`, detail: `The ${country} profile has no VAT number format, so “${inv.seller_vat_no.trim()}” is not checked. Add one in Settings > Countries.`, seen: { vat_no: inv.seller_vat_no.trim() } });
+    if (!pattern) out.push({ rule: 'SUP.vat_number.unchecked', severity: 'info', title: `The supplier’s VAT number was not checked: ${country} has no format`, detail: `The ${country} profile has no VAT number format, so “${inv.seller_vat_no.trim()}” is not checked. Add one in Settings > Countries.`, seen: { vat_no: inv.seller_vat_no.trim() } });
     if (pattern && bad) out.push({ rule: 'SUP.vat_number.format', severity: 'high', title: `The supplier’s VAT number is not in the format of ${country}`, detail: `“${inv.seller_vat_no.trim()}” does not match what the ${country} profile gives (${pattern}).`, seen: { vat_no: inv.seller_vat_no.trim(), pattern } });
   }
   // ── the e-invoice QR against what was read

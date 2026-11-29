@@ -213,7 +213,7 @@ describe('the whole Sales flow, from the enquiry email to the hand-off', () => {
     // the AI decision trail: the mail was read (here by the rules: no model is set up), and the yes it was taken for was applied by the system, which the record says
     const trail = (await tx((t) => t.query(`SELECT subject_type, source, decision, decided_by, output FROM ai_suggestion WHERE kind = 'reply_classification' AND job_id = $1 ORDER BY created_at`, [jobId]))).rows;
     expect(trail.some((r) => r.subject_type === 'mail' && r.source === 'rules')).toBe(true);
-    expect(trail.filter((r) => r.subject_type === 'job_reply').map((r) => [r.output.reply, r.decision, r.decided_by])).toEqual([['question', 'pending', null], ['accepted', 'accepted', 'system:auto-apply']]);
+    expect(trail.filter((r) => r.subject_type === 'job_reply').map((r) => [r.output.reply, r.decision, r.decided_by])).toEqual([['question', 'overridden', 'system:superseded'], ['accepted', 'accepted', 'system:auto-apply']]);
     const booking = (await tx((t) => jobMessages(t, jobId))).find((m) => m.kind === 'booking_confirmation')!;
     expect(booking).toMatchObject({ status: 'draft', partner_name: 'Pacific Cargo', to_addrs: ['quote@pacific.example'] });
     expect(booking.body).toMatch(/Consignee \/ customer: Sara Khan \(sara@argus\.example\)/);

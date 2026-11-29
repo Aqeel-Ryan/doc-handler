@@ -20,9 +20,15 @@ export interface NewSuggestion {
   source: 'model' | 'rules' | 'library';
   calls?: AiCall[]; model?: string | null; promptVersion?: string | null;
   inputRefs: Record<string, unknown>; output: unknown; certainty?: string | number | null;
+  /** the same suggestion again (same output, still undecided) is not recorded twice: the earlier record stands */
+  dedupe?: boolean;
 }
 
 export async function recordSuggestion(tx: Tx, s: NewSuggestion): Promise<string> {
+  const latest = (await tx.query(`SELECT id, output FROM ai_suggestion WHERE kind = $1 AND subject_type = $2 AND subject_id = $3 AND decision = 'pending' ORDER BY created_at DESC LIMIT 1`, [s.kind, s.subjectType, s.subjectId])).rows[0] as { id: string; output: unknown } | undefined;
+  if (latest && s.dedupe && JSON.stringify(latest.output) === JSON.stringify(s.output ?? null)) return latest.id;
+  // a newer suggestion for the same thing replaces an undecided older one (the older one stays on record, marked as replaced)
+  if (latest) await tx.query(`UPDATE ai_suggestion SET decision = 'overridden', decided_by = 'system:superseded', decided_at = now(), decision_reason = 'replaced by a newer suggestion' WHERE kind = $1 AND subject_type = $2 AND subject_id = $3 AND decision = 'pending'`, [s.kind, s.subjectType, s.subjectId]);
   const call = s.calls?.[s.calls.length - 1];
   const usage = [...new Set((s.calls ?? []).flatMap((c) => c.usageIds))];
   return (await tx.query(

@@ -11,6 +11,8 @@ import { addEvent, jobRow, lockJob, WorkflowError, type Actor } from './jobs.ts'
  * A deadline that cannot be met (the declaration due before the manifest can exist) is a warning, never a block.
  */
 export const H = 3_600_000;
+/** The daily manifest task stops this long after the arrival (the cargo is here; the manifest is then a matter for the declaration itself). */
+const STOP_AFTER_ARRIVAL_HOURS = 24;
 export async function etaOf(tx: Tx, jobId: string): Promise<Date | null> {
   const h = (await tx.query(`SELECT arrival_date FROM declaration_header WHERE job_id = $1`, [jobId])).rows[0]?.arrival_date as Date | undefined;
   if (h) return new Date(Date.UTC(h.getFullYear(), h.getMonth(), h.getDate()));
@@ -108,7 +110,7 @@ export async function manifestTick(tx: Tx, jobId: string, now = new Date()): Pro
   const startsAt = num('manifest_task_starts_hours_before_arrival'), escalateAt = num('manifest_escalation_hours_before_arrival');
   if (startsAt == null) return did;
   const left = (eta.getTime() - now.getTime()) / H;
-  if (left > startsAt || left < -24) return did;
+  if (left > startsAt || left < -STOP_AFTER_ARRIVAL_HOURS) return did;
   const people = await escalationPeople(tx, { assignee_user_id: job.assignee_user_id ?? null, handed_to_user_id: job.handed_to_user_id ?? null });
   const day = now.toISOString().slice(0, 10);
   if (await raiseTask(tx, people, `${job.reference}: find the manifest number (${day})`, 'Ask the shipping line or the terminal operator for the manifest number, the date and the operator. The bill number is the carrier prefix and the B/L number.', `/jobs/${jobId}`, 'service:manifest')) did.push('manifest task');

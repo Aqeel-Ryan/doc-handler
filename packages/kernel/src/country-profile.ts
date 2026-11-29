@@ -132,6 +132,7 @@ export const PROFILE_CATALOGUE: ProfileFieldDef[] = [
   { key: 'manifest_escalation_hours_before_arrival', label: 'Manifest task: escalate to the Owners this many hours before arrival', kind: 'number', hint: '' },
   { key: 'document_escalation_days_before_eta', label: 'Missing documents: escalate this many days before arrival', kind: 'number', hint: 'Empty: no such escalation.' },
   { key: 'vat_number_pattern', label: 'VAT number format', kind: 'text', hint: 'A pattern (regular expression) a supplier VAT number must match, for example ^3[0-9]{13}3$. Empty: not checked.' },
+  { key: 'pre_filing_warning_lead_hours', label: 'Warn this many hours before the pre-filing deadline', kind: 'number', hint: 'An unfiled declaration is flagged this long before its deadline. Empty: 24.' },
   { key: 'timezone', label: 'Time zone', kind: 'text', hint: 'For example Asia/Riyadh. The end of the day and the working week are counted in it.' },
   { key: 'status_age_rules', label: 'Status-age escalation rules', kind: 'text_list', hint: 'One rule per line: status | 24h or eod | unless (inspection_slot_recorded, duty_paid, port_charges_paid, gate_out or -) | declarants+owners+job | title | what to do. No commas.' },
   { key: 'near_origin_countries', label: 'Nearby origin countries', kind: 'text_list', hint: 'Two-letter codes, separated by commas. Empty by default.' },

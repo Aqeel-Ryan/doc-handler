@@ -1615,6 +1615,7 @@ export const AR: Record<string, string> = {
   "Replacement": "البديل",
   "Replacing…": "جارٍ الاستبدال…",
   "Replied": "تم الرد",
+  "Warn this many hours before the pre-filing deadline": "التنبيه قبل موعد التقديم المسبق بهذا العدد من الساعات",
   "A cost that arrived after the customer was invoiced ({currency} {amount}) waits for approval to go to your TMS.": "تكلفة وصلت بعد فوترة العميل ({currency} {amount}) تنتظر الموافقة لإرسالها إلى نظام TMS لديكم.",
   "A critical finding is decided by an Owner or Finance.": "الملاحظة الحرجة يقرر فيها المالك أو المالية.",
   "An IBAN is two letters, two digits and the account number, without spaces.": "الآيبان حرفان ورقمان ثم رقم الحساب، دون مسافات.",

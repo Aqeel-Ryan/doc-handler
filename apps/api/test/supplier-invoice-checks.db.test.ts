@@ -195,7 +195,7 @@ describe('14 and 15. the Saudi e-invoice QR and the VAT number', () => {
       expect(await rules(r.body.id), bad).toEqual(['SUP.vat_number.format']);
     }
     const other = await rec({ seller_country: 'CN', seller_vat_no: '91440300MA5D9XXXXX' });
-    expect(await rules(other.body.id)).toEqual([]);
+    expect(await rules(other.body.id)).toEqual(['SUP.vat_number.unchecked']);
     const f = ((await one((await rec({ seller_country: 'SA', seller_vat_no: '12345' })).body.id)).findings as Array<{ detail: string }>)[0]!;
     expect(f.detail).toMatch(/does not match what the SA profile gives \(\^3\[0-9\]\{13\}3\$\)/);
   });

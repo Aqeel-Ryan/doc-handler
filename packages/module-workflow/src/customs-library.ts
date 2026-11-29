@@ -41,7 +41,10 @@ export async function confirmLineCodes(tx: Tx, actor: Actor, jobId: string, item
     if (suggested && suggested !== l.hs_code && !reason) throw new WorkflowError('invalid', `Line ${l.line_no}: the code is not the one suggested (${suggested}). Say why.`);
     await tx.query(`UPDATE declaration_line SET code_confirmed_by = $2, code_confirmed_at = now(), code_override_reason = $3 WHERE id = $1`, [l.id, actor.label, reason]);
     // the AI decision trail: the suggestion for this line is accepted, or overridden with the reason given above
-    await decideSuggestion(tx, { kind: 'tariff_code', subjectType: 'declaration_line', subjectId: l.id, decision: suggested && suggested !== l.hs_code ? 'overridden' : 'accepted', by: actor.label, reason, output: { code12: l.hs_code } });
+    const pending = (await tx.query(`SELECT output FROM ai_suggestion WHERE kind = 'tariff_code' AND subject_type = 'declaration_line' AND subject_id = $1 AND decision = 'pending' ORDER BY created_at DESC LIMIT 1`, [`${jobId}:${l.line_no}`])).rows[0]?.output as { code12?: string; top?: Array<{ code12: string }> } | undefined;
+    const proposed = pending?.code12 ?? pending?.top?.[0]?.code12 ?? null;       // what the trail says was suggested: the customer's history, or the tariff match's first
+    const differs = !!proposed && proposed !== l.hs_code;
+    await decideSuggestion(tx, { kind: 'tariff_code', subjectType: 'declaration_line', subjectId: `${jobId}:${l.line_no}`, decision: suggested && suggested !== l.hs_code ? 'overridden' : differs ? (reason ? 'overridden' : 'edited') : 'accepted', by: actor.label, reason, output: { code12: l.hs_code } });
     const ck = customerKey(job.customer_name), pk = productKey(l.description_en);
     if (ck && pk) {
       await tx.query(

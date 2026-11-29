@@ -47,6 +47,8 @@ export interface CheckOutcome { results: CustomsCheckResult[]; tasks: CheckTask[
 /** The countries of the customs bloc a destination belongs to, from the clearance country's profile (nothing here names a country). */
 const listOf = (v: unknown): string[] => (Array.isArray(v) ? v.map((x) => String(x).trim().toUpperCase()).filter(Boolean) : []);
 const WEIGHT_TOLERANCE = 0.005;
+/** How long before the pre-filing deadline an unfiled declaration is flagged, when the profile does not say (its `pre_filing_warning_lead_hours`). */
+const DEFAULT_WARNING_LEAD_HOURS = 24;
 const numberIn = (raw: unknown): number | null => { const m = typeof raw === 'string' ? /-?\d[\d,]*\.?\d*/.exec(raw) : null; if (!m) return null; const x = Number(m[0].replace(/,/g, '')); return Number.isFinite(x) ? x : null; };
 const iso2 = (raw: string | null): string | null => { if (!raw) return null; const t = raw.trim(); if (/^[A-Za-z]{2}$/.test(t)) return t.toUpperCase(); return countryInText(t); };
 
@@ -171,7 +173,8 @@ export async function runCustomsChecks(tx: Tx, jobId: string, ctx: EvalContext, 
     const dueAt = new Date(arrival.getTime() - hours * 3_600_000);
     const left = (dueAt.getTime() - ctx.now.getTime()) / 3_600_000;
     const done = !!filed && !['draft', 'ready'].includes(filed);
-    const status = done ? 'pass' : left < 24 ? 'fail' : 'pass';
+    const lead = typeof f.pre_filing_warning_lead_hours?.value === 'number' ? (f.pre_filing_warning_lead_hours.value as number) : DEFAULT_WARNING_LEAD_HOURS;
+    const status = done ? 'pass' : left < lead ? 'fail' : 'pass';
     const grade = left < 0 ? 'critical' : 'high';
     results.push({ ruleId: 'CUSTOMS.deadline.prefiling', severity: grade, status, title: `The declaration is filed ${hours} hours before arrival`, detail: status === 'fail' ? (left < 0 ? `The deadline passed ${Math.round(-left)} hours ago (arrival ${arrival.toISOString().slice(0, 16).replace('T', ' ')} UTC, ${hours} hours before).` : `The deadline is in ${Math.round(left)} hours.`) : '', seen: { arrival: arrival.toISOString(), deadline: dueAt.toISOString(), hours_left: Math.round(left), declaration: filed ?? null } });
     if (status === 'fail') tasks.push({ title: `${job.reference}: file the declaration ${left < 0 ? 'now, the pre-filing deadline has passed' : `within ${Math.max(1, Math.round(left))} hours`}`, detail: `Arrival ${arrival.toISOString().slice(0, 16).replace('T', ' ')} UTC; the country requires filing ${hours} hours before.`, link: `/jobs/${jobId}` });

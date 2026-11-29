@@ -165,10 +165,16 @@ export async function customerAuditPack(tx: Tx, customer: string): Promise<{ cus
     `SELECT j.reference, a.declaration_no, a.audited_at, c.rule_id, c.subject_key, c.status, c.severity, c.title, c.detail, c.decision, c.decision_reason
        FROM declaration_audit a JOIN job j ON j.id = a.job_id JOIN declaration_audit_check c ON c.audit_id = a.id WHERE a.customer_key = $1 AND a.selected ORDER BY a.audited_at, c.rule_id, c.subject_key`, [key])).rows;
   // the AI decision trail of the audited declarations: what was suggested, by what, how sure, and what a person decided
+  // everything suggested to people on the audited jobs: tied to the job, or to its shipment (a document's type, a status read from a mail); the values read from documents are summed, not listed
   const ai = (await tx.query(
     `SELECT j.reference, s.kind, s.source, s.model, s.prompt_version, s.certainty, s.output, s.decision, s.decided_by, s.decided_at, s.decision_reason, s.recording_id
-       FROM ai_suggestion s JOIN job j ON j.id = s.job_id JOIN declaration_audit a ON a.job_id = j.id WHERE a.customer_key = $1 AND a.selected ORDER BY j.reference, s.created_at, s.id`, [key])).rows;
+       FROM ai_suggestion s JOIN job j ON (s.job_id = j.id OR (s.shipment_id IS NOT NULL AND s.shipment_id = j.shipment_id)) JOIN declaration_audit a ON a.job_id = j.id
+      WHERE a.customer_key = $1 AND a.selected AND s.kind <> 'extraction_value' ORDER BY j.reference, s.created_at, s.id`, [key])).rows;
+  const sums = (await tx.query(
+    `SELECT j.reference, count(*)::int AS n, count(*) FILTER (WHERE s.decision = 'accepted')::int AS accepted, count(*) FILTER (WHERE s.decision = 'edited')::int AS edited, count(*) FILTER (WHERE s.decision = 'pending')::int AS pending, min(s.model) AS model
+       FROM ai_suggestion s JOIN job j ON j.shipment_id = s.shipment_id JOIN declaration_audit a ON a.job_id = j.id
+      WHERE a.customer_key = $1 AND a.selected AND s.kind = 'extraction_value' GROUP BY j.reference ORDER BY j.reference`, [key])).rows;
   const names = await actorNames(tx, ai.map((r) => r.decided_by).filter(Boolean) as string[]);
-  const trail = [['job', 'ai kind', 'suggested by', 'model', 'prompt', 'certainty', 'suggestion', 'decision', 'decided by', 'decided at', 'reason', 'recording'], ...ai.map((r) => [r.reference, r.kind, r.source, r.model ?? '', r.prompt_version ?? '', r.certainty ?? '', JSON.stringify(r.output), r.decision, r.decided_by ? names.get(r.decided_by)?.name ?? r.decided_by : '', r.decided_at ? new Date(r.decided_at).toISOString().slice(0, 16) : '', r.decision_reason ?? '', r.recording_id ?? ''])];
+  const trail = [['job', 'ai kind', 'suggested by', 'model', 'prompt', 'certainty', 'suggestion', 'decision', 'decided by', 'decided at', 'reason', 'recording'], ...sums.map((r) => [r.reference, 'extraction_value', 'model', r.model ?? '', '', '', `${r.n} values read from the documents`, `accepted ${r.accepted}, corrected ${r.edited}, not reviewed ${r.pending}`, '', '', '', '']), ...ai.map((r) => [r.reference, r.kind, r.source, r.model ?? '', r.prompt_version ?? '', r.certainty ?? '', JSON.stringify(r.output), r.decision, r.decided_by ? names.get(r.decided_by)?.name ?? r.decided_by : '', r.decided_at ? new Date(r.decided_at).toISOString().slice(0, 16) : '', r.decision_reason ?? '', r.recording_id ?? ''])];
   return { customer, trail, rows: [['job', 'declaration', 'audited', 'check', 'subject', 'result', 'grade', 'title', 'detail', 'decision', 'reason'], ...rows.map((r) => [r.reference, r.declaration_no ?? '', r.audited_at ? new Date(r.audited_at).toISOString().slice(0, 10) : '', r.rule_id, r.subject_key, r.status, r.severity, r.title, r.detail, r.decision ?? '', r.decision_reason ?? ''])] };
 }
