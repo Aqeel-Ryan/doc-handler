@@ -22,6 +22,7 @@ import { closeTriage, createTriage, loadOpenTriage, mightBeEnquiry, noiseReason 
 import { pauseForCancellation } from './pause.ts';
 import { recordThreadMessage } from '../thread.ts';
 import { rulesForJob } from '../customs-country.ts';
+import { workingDaysAfter } from '../working-calendar.ts';
 import { etaOf } from '../timeline.ts';
 import { escalationPeople } from '../followups/checklist.ts';
 import { alertTask } from '../phase8/notices.ts';
@@ -126,9 +127,9 @@ async function openCustomsRequest(tx: Tx, mail: MailText, from: string | null, m
   await addEvent(tx, job.id, { department: 'customs', kind: 'customs.request', actor: CUSTOMS_INTAKE.label, summary: `${fresh ? 'Customs request' : 'A new mail'} from ${from ?? 'an unknown sender'}: ${mail.subject.slice(0, 160)}` });
   // The deadline shown: the pre-filing deadline when the arrival is known, else the next working day.
   const eta = await etaOf(tx, job.id);
-  const next = new Date(ctx.now.getTime() + 86_400_000);
-  // the pre-filing deadline of the clearance country (its profile), when the arrival is known; else the next day. No country's hours are assumed.
+  // the pre-filing deadline of the clearance country (its profile), when the arrival is known; else the next working day of that calendar (its weekend and the company's holidays). No country's hours are assumed.
   const rules = await rulesForJob(tx, job.id).catch(() => null);
+  const next = rules && rules.status === 'ok' ? await workingDaysAfter(tx, rules.profile.fields, ctx.now, 1) : new Date(ctx.now.getTime() + 86_400_000);
   const preHours = rules && rules.status === 'ok' && typeof rules.profile.fields.pre_filing_deadline_hours?.value === 'number' ? (rules.profile.fields.pre_filing_deadline_hours.value as number) : null;
   const due = (eta && eta > ctx.now && preHours != null ? new Date(Math.min(eta.getTime() - preHours * 3_600_000, next.getTime())) : next).toISOString().slice(0, 10);
   const users = (await tx.query(`SELECT id FROM app_user WHERE status = 'active' AND role = 'customs_declarant'`)).rows.map((r) => r.id as string);

@@ -1,5 +1,6 @@
 import type { Tx } from '@marsa/db';
-import { audit, customerKey, decideSuggestion, productKey } from '@marsa/kernel';
+import { audit, customerKey, decideSuggestion, isTariffCode, productKey } from '@marsa/kernel';
+import { tariffCodeLength } from './customs-country.ts';
 import { addEvent, jobRow, lockJob, WorkflowError, type Actor } from './jobs.ts';
 import { parseAmount } from './sales/text.ts';
 import { notePreparer } from './declaration-controls.ts';
@@ -39,10 +40,10 @@ async function working(tx: Tx, actor: Actor, jobId: string) {
   return job;
 }
 
-const clean = (l: LineIn, n: number): LineIn => {
+const clean = (l: LineIn, n: number, len: number | null): LineIn => {
   // (the permits and the duty-paid fields are tidied with the rest)
   const hs = l.hs_code ? l.hs_code.replace(/[\s.]/g, '') : null;
-  if (hs && !/^\d{12}$/.test(hs)) throw new WorkflowError('invalid', `Line ${n}: the tariff code must be 12 digits.`);
+  if (hs && !isTariffCode(hs, len)) throw new WorkflowError('invalid', `Line ${n}: the tariff code must have the number of digits this country uses.`);
   const origin = l.origin_country ? l.origin_country.trim().toUpperCase() : null;
   if (origin && !/^[A-Z]{2}$/.test(origin)) throw new WorkflowError('invalid', `Line ${n}: give the origin as its two letters, for example CN.`);
   for (const [k, v] of [['quantity', l.quantity], ['value', l.value], ['weight', l.net_weight_kg]] as const) if (v != null && (!Number.isFinite(v) || v < 0)) throw new WorkflowError('invalid', `Line ${n}: the ${k} must be a number, zero or more.`);
@@ -58,7 +59,8 @@ const clean = (l: LineIn, n: number): LineIn => {
 export async function replaceLines(tx: Tx, actor: Actor, jobId: string, lines: LineIn[], source: 'person' | 'invoice' = 'person'): Promise<LineRow[]> {
   await working(tx, actor, jobId);
   if (lines.length > MAX_LINES) throw new WorkflowError('invalid', `A declaration has at most ${MAX_LINES} lines here.`);
-  const rows = lines.map((l, i) => clean(l, i + 1));
+  const len = await tariffCodeLength(tx, jobId);
+  const rows = lines.map((l, i) => clean(l, i + 1, len));
   // A line keeps its confirmation only while its code is the one that was confirmed: whoever prepares the lines cannot confirm a code, and changing it clears the confirmation.
   const before = new Map((await getLines(tx, jobId)).map((l) => [l.line_no, l]));
   await tx.query(`DELETE FROM declaration_line WHERE job_id = $1`, [jobId]);
@@ -103,6 +105,7 @@ export async function setValuation(tx: Tx, actor: Actor, jobId: string, v: Valua
 
 /** The lines the invoice's reading found (commercial.lines of the job file's invoice), as proposals for the declarant to confirm. Nothing is saved. */
 export async function linesFromInvoice(tx: Tx, jobId: string): Promise<LineIn[]> {
+  const len = await tariffCodeLength(tx, jobId);
   const shipment = (await tx.query(`SELECT shipment_id FROM job WHERE id = $1`, [jobId])).rows[0]?.shipment_id as string | null;
   if (!shipment) return [];
   const rows = (await tx.query(
@@ -117,7 +120,7 @@ export async function linesFromInvoice(tx: Tx, jobId: string): Promise<LineIn[]>
   return [...by.entries()].sort((a, b) => a[0] - b[0]).map(([, f]) => ({
     description_en: f.description ?? null, description_ar: null, hs_code: f.hs_code ? f.hs_code.replace(/[\s.]/g, '') : null, origin_country: null,
     quantity: n(f.quantity), unit: f.unit?.trim().toUpperCase() ?? null, value: n(f.amount), net_weight_kg: n(f.net_weight_kg), permits: [],
-  })).map((l) => ({ ...l, hs_code: l.hs_code && /^\d{12}$/.test(l.hs_code) ? l.hs_code : null }));
+  })).map((l) => ({ ...l, hs_code: l.hs_code && isTariffCode(l.hs_code, len) ? l.hs_code : null }));
 }
 
 export interface Header { zone_name?: string | null; admission_until?: string | null; manifest_no: string | null; rotation_no: string | null; arrival_date: string | null; /** the importer's AEO / preferred-trader number, and where it came from */ trader_no?: string | null; trader_source?: string | null }

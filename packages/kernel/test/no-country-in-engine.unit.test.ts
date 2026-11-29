@@ -17,6 +17,7 @@ const ENGINE = [
   'packages/module-workflow/src/payments.ts', 'packages/module-workflow/src/broker-auth.ts', 'packages/module-workflow/src/customs-library.ts', 'packages/module-workflow/src/customs-measures.ts',
   'packages/module-workflow/src/customs-pdf.ts', 'packages/module-workflow/src/status-age.ts', 'packages/module-workflow/src/customs.ts', 'packages/module-workflow/src/customs-rules.ts',
   'packages/module-workflow/src/bonded.ts', 'packages/module-workflow/src/filing-export.ts', 'packages/module-workflow/src/phase8/supplier-checks.ts', 'packages/module-requirements/src/tariff-editions.ts',
+  'apps/api/src/modules/jobs/quote-duties.ts',
 ];
 /** The customs request intake sits in the general mail handler; its function is part of the engine. */
 const SLICES: Array<{ file: string; from: string }> = [{ file: 'packages/module-workflow/src/sales/inbox.ts', from: 'async function openCustomsRequest' }];
@@ -28,6 +29,7 @@ export const FORBIDDEN: Array<[string, RegExp]> = [
   ['a conformity scheme name', /\bSABER\b/],
   ['a bloc name', /\bGCC\b/],
   ['a country-sized number of hours', /\b(24|48|72)\s*\*\s*3_?600_?000\b/],
+  ['a tariff code length written into the engine (it is the profile’s tariff_code_length)', /\\d\{12\}|\\d\{8\}|[!=]==?\s*12\b|\b12[- ]digits?\b/],
   ['a window of hours written into a comparison', /[<>]=?\s*-?(24|48|72)\b/],
 ];
 /** Data names, not rules: the name of the edition the tariff bundled before versioning was filed under (it is a stored value that existing data carries). */
@@ -66,5 +68,8 @@ describe('the general customs engine names no country', () => {
     expect(violations('const h = rules.profile.hours; // 48 stays out', 'f')).toEqual([]);
     expect(violations('if (left > startsAt || left < -24) return;', 'f')).toHaveLength(1);
     expect(violations('const due = hours >= 72;', 'f')).toHaveLength(1);
+    expect(violations('if (!/^\\d{12}$/.test(code)) throw new Error();', 'f')).toHaveLength(1);
+    expect(violations('return code.length === 12;', 'f')).toHaveLength(1);
+    expect(violations("msg = 'Find the 12-digit code';", 'f')).toHaveLength(1);
   });
 });

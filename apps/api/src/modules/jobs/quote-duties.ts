@@ -1,5 +1,5 @@
 import type { Tx } from '@marsa/db';
-import { computeCustoms, VALUE_FIELDS } from '@marsa/kernel';
+import { computeCustoms, isTariffCode, tariffCodeLengthOf, VALUE_FIELDS } from '@marsa/kernel';
 import { convert, fxRates, libraryHit, rulesForJob, type QuoteDuties } from '@marsa/module-workflow';
 import { lookupTariffFor } from '@marsa/module-requirements';
 
@@ -19,8 +19,8 @@ export async function quoteDuties(tx: Tx, jobId: string, clearanceIncluded: bool
     const value = job.cargo_value == null ? null : Number(job.cargo_value);
     if (!value || !job.cargo_currency || !job.commodity) return atCost('the goods value and description are not known yet');
     const lib = await libraryHit(tx, job.customer_name, job.commodity);
-    const code = lib?.code12 ?? (job.hs_code && /^\d{12}$/.test(job.hs_code) ? job.hs_code : null);
-    if (!code) return atCost('no 12-digit tariff code is confirmed for these goods');
+    const code = lib?.code12 ?? (job.hs_code && isTariffCode(job.hs_code, tariffCodeLengthOf(rules.profile.fields)) ? job.hs_code : null);
+    if (!code) return atCost('no tariff code is confirmed for these goods');
     const t = await lookupTariffFor(tx, rules.country, code, now);
     if (t.status !== 'found' || !t.line || t.line.duty_percent == null || t.line.duty_specific || t.line.is_prohibited) return atCost('the tariff rate for this code is not available');
     const f = rules.profile.fields;

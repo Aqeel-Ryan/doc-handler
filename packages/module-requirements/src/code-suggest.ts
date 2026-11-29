@@ -1,10 +1,11 @@
 import type { Tx } from '@marsa/db';
+import { isTariffCode } from '@marsa/kernel';
 import { editionFor, type EditionInfo } from './tariff-editions.ts';
 
 /**
  * Tariff code help. Suggestions come only from the tariff loaded for the job's country: top three, each with the words that matched and a certainty. Nothing is ever pre-selected:
- * a person picks, and goods that are novel, ambiguous or sensitive are flagged "needs specialist judgement". An old 8-digit code, or any code that is not 12 digits or not in the
- * tariff, is flagged with "find the 12-digit code" and, for an 8-digit one, the 12-digit codes under it.
+ * a person picks, and goods that are novel, ambiguous or sensitive are flagged "needs specialist judgement". A shorter code, a code of the wrong length for the country (its profile's `tariff_code_length`) or a code not in the
+ * tariff is flagged with "find the full code" and, for a shorter one, the full codes under it.
  */
 export interface Suggestion { code12: string; description: string; certainty: 'high' | 'medium' | 'low'; score: number; why: string; prohibited: boolean; restricted: boolean }
 export interface SuggestResult { edition: EditionInfo | null; suggestions: Suggestion[]; needs_specialist: boolean; reason: string | null; preselected: null; note: string | null }
@@ -41,20 +42,22 @@ export async function suggestCodes(tx: Tx, country: string | null, description: 
   return { edition: ed, suggestions, needs_specialist: reasons.length > 0, reason: reasons.length ? reasons.join(' ') : null, preselected: null, note: null };
 }
 
-export interface CodeCheck { status: 'ok' | 'not_12_digits' | 'old_8_digit' | 'not_in_tariff' | 'no_tariff'; message: string | null; candidates: Array<{ code12: string; description: string }> }
+export interface CodeCheck { status: 'ok' | 'wrong_length' | 'short_code' | 'not_in_tariff' | 'no_tariff'; message: string | null; candidates: Array<{ code12: string; description: string }> }
 
-/** Is this a usable 12-digit code in the country's tariff? An 8-digit code is the old length: the 12-digit codes under it are offered. */
-export async function checkCode(tx: Tx, country: string | null, raw: string, on = new Date()): Promise<CodeCheck> {
+/** Is this a usable code in the country's tariff? `length` is the country profile's code length. A shorter code (a heading, or an older length) is not accepted: the full codes under it are offered. */
+export async function checkCode(tx: Tx, country: string | null, raw: string, on = new Date(), length: number | null = null): Promise<CodeCheck> {
   const code = raw.replace(/[\s.]/g, '');
   const ed = await editionFor(tx, country, on);
-  if (/^\d{8}$/.test(code)) {
+  const full = length ? `${length}-digit code` : 'full tariff code';
+  if (length && /^\d{6,}$/.test(code) && code.length < length) {
     const c = ed ? (await tx.query(`SELECT code12, description_en FROM tariff_line WHERE edition_id = $1 AND code12 LIKE $2 ORDER BY code12 LIMIT 12`, [ed.id, `${code}%`])).rows.map((r) => ({ code12: r.code12 as string, description: (r.description_en as string | null) ?? '' })) : [];
-    return { status: 'old_8_digit', message: `${code} is an 8-digit code, the old length. Find the 12-digit code.${c.length ? '' : ' None under it is in the loaded tariff.'}`, candidates: c };
+    return { status: 'short_code', message: `${code} has ${code.length} digits, a shorter length than the ${length} this country's tariff uses. Find the ${full}.${c.length ? '' : ' None under it is in the loaded tariff.'}`, candidates: c };
   }
-  if (!/^\d{12}$/.test(code)) return { status: 'not_12_digits', message: `"${raw}" is not 12 digits. Find the 12-digit code.`, candidates: [] };
+  if (!isTariffCode(code, length)) return { status: 'wrong_length', message: `"${raw}" is not a ${length ? `${length}-digit code` : 'tariff code (digits only)'}. Find the ${full}.`, candidates: [] };
   if (!ed) return { status: 'no_tariff', message: country ? `No official tariff is loaded for ${country}, so the code cannot be checked.` : 'The customs country is not known, so the code cannot be checked.', candidates: [] };
   const hit = (await tx.query(`SELECT 1 FROM tariff_line WHERE edition_id = $1 AND code12 = $2`, [ed.id, code])).rows[0];
   if (hit) return { status: 'ok', message: null, candidates: [] };
-  const near = (await tx.query(`SELECT code12, description_en FROM tariff_line WHERE edition_id = $1 AND code12 LIKE $2 ORDER BY code12 LIMIT 8`, [ed.id, `${code.slice(0, 8)}%`])).rows.map((r) => ({ code12: r.code12 as string, description: (r.description_en as string | null) ?? '' }));
-  return { status: 'not_in_tariff', message: `${code} is not in the ${ed.name} tariff. Find the 12-digit code.`, candidates: near };
+  const near = (await tx.query(`SELECT code12, description_en FROM tariff_line WHERE edition_id = $1 AND code12 LIKE $2 ORDER BY code12 LIMIT 8`, [ed.id, `${code.slice(0, Math.max(6, code.length - 4))}%`])).rows.map((r) => ({ code12: r.code12 as string, description: (r.description_en as string | null) ?? '' }));
+  return { status: 'not_in_tariff', message: `${code} is not in the ${ed.name} tariff. Find the ${full}.`, candidates: near };
 }
+

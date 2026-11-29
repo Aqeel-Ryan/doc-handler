@@ -172,7 +172,7 @@ export function CustomsPanel({ jobId, c, d }: { jobId: string; c: CustomsViewDat
           post(`/jobs/${jobId}/hs-code`, { code: String(f.get('code') ?? ''), cargo_value: v ? Number(v) : null, cargo_currency: String(f.get('currency') ?? '').trim() || null });
         }}>
           <div className="grid-2">
-            <label className="field"><span>{c.can_set === 'confirmed' ? tr('Confirm the 12-digit tariff code') : tr('Provisional tariff code (12 digits), for an early duty estimate')}</span><input className="input" name="code" defaultValue={c.hs_code ?? ''} placeholder="8708.99.00.0000" inputMode="numeric" /></label>
+            <label className="field"><span>{c.can_set === 'confirmed' ? tr('Confirm the tariff code') : tr('Provisional tariff code, for an early duty estimate')}</span><input className="input" name="code" defaultValue={c.hs_code ?? ''} placeholder="8708.99.00.0000" inputMode="numeric" /></label>
             <div className="grid-2" style={{ gap: 8 }}>
               <label className="field"><span><T>Cargo value</T></span><input className="input" name="value" type="number" min={0} step="any" defaultValue={c.cargo_value ?? ''} /></label>
               <label className="field"><span><T>Currency</T></span><input className="input" name="currency" maxLength={3} defaultValue={c.cargo_currency ?? 'USD'} /></label>

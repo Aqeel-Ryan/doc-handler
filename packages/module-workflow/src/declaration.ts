@@ -1,5 +1,5 @@
 import type { Tx } from '@marsa/db';
-import { audit, dbEntitlements } from '@marsa/kernel';
+import { audit, dbEntitlements, dottedCode } from '@marsa/kernel';
 import { addCharge } from './charges.ts';
 import { dutyEstimate } from './customs.ts';
 import { rulesForJob } from './customs-country.ts';
@@ -36,8 +36,8 @@ export interface DeclarationData {
   regime?: string | null; trader_no?: string | null; trader_source?: string | null; mode?: string | null; port_of_entry?: string | null; manifest_no?: string | null; rotation_no?: string | null; arrival_date?: string | null;
 }
 
-/** 690890000000 -> 6908.90.00.0000 (the code is stored as 12 digits and written with its dots). */
-export const formatHsCode = (code: string): string => (/^\d{12}$/.test(code) ? `${code.slice(0, 4)}.${code.slice(4, 6)}.${code.slice(6, 8)}.${code.slice(8)}` : code);
+/** 690890000000 -> 6908.90.00.0000 (a code is stored as digits and written with its dots). */
+export const formatHsCode = (code: string): string => dottedCode(code);
 
 const has = (s: string | null | undefined): s is string => !!s && s.trim() !== '';
 const docState = (s: FileSignalsLike, re: RegExp) => s.documents.find((d) => re.test(d.label))?.state ?? null;
@@ -139,7 +139,7 @@ export async function customsTick(tx: Tx, jobId: string, s: FileSignalsLike, tar
   Object.assign(data, { regime: ((job as unknown as { customs_regime?: string | null }).customs_regime) ?? null, mode: job.mode ?? null, port_of_entry: job.direction === 'export' ? job.origin_port : job.destination_port, trader_no: hdr?.trader_no ?? trader?.number ?? null, trader_source: hdr?.trader_no ? 'entered on the declaration' : trader ? `the customer's standing instructions, version ${trader.version}` : null, manifest_no: hdr?.manifest_no ?? null, rotation_no: hdr?.rotation_no ?? null, arrival_date: hdr?.arrival_date ? new Date(hdr.arrival_date).toISOString().slice(0, 10) : (s.eta ?? null) });
   const missing = [...built.missing];
   const warnings = [...built.warnings];
-  // When the goods are entered line by line, each line needs its 12-digit code and its value before filing.
+  // When the goods are entered line by line, each line needs its tariff code and its value before filing.
   const lines = (await tx.query(`SELECT line_no, hs_code, value, code_confirmed_by IS NOT NULL AS confirmed FROM declaration_line WHERE job_id = $1 ORDER BY line_no`, [jobId])).rows as Array<{ line_no: number; hs_code: string | null; value: unknown; confirmed: boolean }>;
   for (const l of lines) { if (!l.hs_code) missing.push(`Goods line ${l.line_no}: tariff code`); else if (!l.confirmed) missing.push(`Goods line ${l.line_no}: tariff code confirmed by the declarant`); if (l.value == null) missing.push(`Goods line ${l.line_no}: value`); }
   // The country's rules, if its profile is on: the worksheet keeps the profile version it was prepared under. With none, it says so and no other country's rules are used.

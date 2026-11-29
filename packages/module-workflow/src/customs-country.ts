@@ -1,5 +1,5 @@
 import type { Tx } from '@marsa/db';
-import { audit, countryOfPort, dbEntitlements, loadPortResolver, noRulesMessage, PROFILE_TEMPLATES, REGIONS, REGION_TEMPLATES, regionOfPort, type ProfileFields } from '@marsa/kernel';
+import { audit, countryOfPort, dbEntitlements, loadPortResolver, noRulesMessage, PROFILE_TEMPLATES, REGIONS, REGION_TEMPLATES, regionOfPort, tariffCodeLengthOf, type ProfileFields } from '@marsa/kernel';
 import { addEvent, WorkflowError } from './jobs.ts';
 import { escalationPeople, raiseTask } from './followups/checklist.ts';
 import { instructionInsurance, latestInstruction } from './customs-library.ts';
@@ -100,6 +100,12 @@ export async function overrideClearanceCountry(tx: Tx, actor: { label: string; r
   const after = await clearanceCountry(tx, jobId);
   await audit(tx, { actor: actor.label, action: 'customs.country_override', entity: 'job', entityId: jobId, data: { from: before.country, to: after.country, reason: why } });
   await addEvent(tx, jobId, { department: 'customs', kind: 'note', actor: actor.label, summary: country ? `Customs country set to ${after.country} by hand: ${why}` : `Customs country back to the port’s country: ${why}` });
+}
+
+/** How many digits a tariff code has in this job's country (its profile); null when there is no profile or it does not say. */
+export async function tariffCodeLength(tx: Tx, jobId: string): Promise<number | null> {
+  const rules = await rulesForJob(tx, jobId);
+  return rules.status === 'ok' ? tariffCodeLengthOf(rules.profile.fields) : null;
 }
 
 /** What the customs checks need to know about a job: its country, that country's profile when it is enabled, and the customer's standing instruction for insurance. */

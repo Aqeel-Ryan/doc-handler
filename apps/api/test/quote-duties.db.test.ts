@@ -73,7 +73,7 @@ describe('duties and taxes on a quotation', () => {
   it('unknown goods, no confirmed code or no goods value: "at cost", with no amount', async () => {
     const noCode = await quote(await salesJob({ incoterm: 'DDP', commodity: 'Mystery goods' }));
     expect(noCode).toMatchObject({ basis: 'at_cost', duty: null, vat: null });
-    expect(noCode.body).toMatch(/Duties and taxes: at cost\. We will invoice what customs charges, exactly as paid and without any margin\. \(no 12-digit tariff code is confirmed/);
+    expect(noCode.body).toMatch(/Duties and taxes: at cost\. We will invoice what customs charges, exactly as paid and without any margin\. \(no tariff code is confirmed/);
     const noValue = await quote(await salesJob({ incoterm: 'DDP', cargoValue: null }));
     expect(noValue.basis).toBe('at_cost');
     const noRules = await quote(await salesJob({ incoterm: 'DDP', port: 'XXXXX' }));

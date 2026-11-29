@@ -77,12 +77,12 @@ describe('documents against each other', () => {
 });
 
 describe('codes, permits, controlled goods', () => {
-  it('a code not in the tariff fails with "find the 12-digit code"; a code in it passes; a prohibited line is critical', async () => {
+  it('a code not in the tariff fails with "find the full code"; a code in it passes; a prohibited line is critical', async () => {
     const { jobId } = await newJob('SADMM', 'SA');
     await save(jobId, [line({ hs_code: '111111111111' }), line(), line({ hs_code: '930120000001' })]);
     const bad = (await check(jobId, 'CUSTOMS.code.valid', 'line:1'))!;
     expect(bad.status).toBe('fail');
-    expect(bad.detail).toMatch(/Find the 12-digit code/);
+    expect(bad.detail).toMatch(/Find the full code/);
     expect((await check(jobId, 'CUSTOMS.code.valid', 'line:2'))!.status).toBe('pass');
     expect((await check(jobId, 'CUSTOMS.permit.required', 'line:3'))).toMatchObject({ status: 'fail', severity: 'critical' });
   });

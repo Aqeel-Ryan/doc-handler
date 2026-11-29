@@ -73,10 +73,10 @@ export function safeFrom(from: string | null | undefined, fallback = '/review'):
   return from && /^\/(?!\/)[\w\-./?=&%#,]*$/.test(from) ? from : fallback;
 }
 
-/** A 12-digit tariff code as it is written: 690890000000 -> 6908.90.00.0000. Anything that is not 12 digits is left as it is. */
+/** A tariff code as it is written: 690890000000 -> 6908.90.00.0000 (any length of 8 digits or more). Anything shorter is left as it is. */
 export const formatHs = (code: string | null | undefined): string => {
   const d = String(code ?? '').replace(/\D/g, '');
-  return d.length === 12 ? `${d.slice(0, 4)}.${d.slice(4, 6)}.${d.slice(6, 8)}.${d.slice(8)}` : String(code ?? '');
+  return d.length >= 8 ? `${d.slice(0, 4)}.${d.slice(4, 6)}.${d.slice(6, 8)}${d.length > 8 ? `.${d.slice(8)}` : ''}` : String(code ?? '');
 };
 
 /** Old binary Word and Excel files (.doc, .xls): MARSA reads .docx, .xlsx, PDF, CSV and photos, not these. */

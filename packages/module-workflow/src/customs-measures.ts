@@ -1,16 +1,17 @@
 import type { Tx } from '@marsa/db';
+import { holidaySet } from './working-calendar.ts';
 
 /**
  * The measures a clearance team is run by, each with what it counts (nothing is an estimate unless it says so). Counted over filed declarations; an unknown date leaves the job out of the
- * figure instead of being guessed. Working days skip the weekend days of the country's profile (Saturday and Sunday where the profile says nothing).
+ * figure instead of being guessed. Working days skip the weekend days of the country's profile (Saturday and Sunday where the profile says nothing) and the company's holidays.
  */
 const pct = (a: number, b: number) => (b ? Math.round((a / b) * 1000) / 10 : null);
 const avg = (xs: number[]) => (xs.length ? Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 10) / 10 : null);
 const DAY_NO: Record<string, number> = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 };
-function workingDays(a: Date, b: Date, weekend: number[] = [0, 6]): number {
+function workingDays(a: Date, b: Date, weekend: number[] = [0, 6], holidays: ReadonlySet<string> = new Set()): number {
   let n = 0; const d = new Date(Date.UTC(a.getUTCFullYear(), a.getUTCMonth(), a.getUTCDate()));
   const end = Date.UTC(b.getUTCFullYear(), b.getUTCMonth(), b.getUTCDate());
-  while (d.getTime() < end) { d.setUTCDate(d.getUTCDate() + 1); if (!weekend.includes(d.getUTCDay())) n++; }
+  while (d.getTime() < end) { d.setUTCDate(d.getUTCDate() + 1); if (!weekend.includes(d.getUTCDay()) && !holidays.has(d.toISOString().slice(0, 10))) n++; }
   return n;
 }
 
@@ -31,13 +32,14 @@ export async function customsMeasures(tx: Tx): Promise<Record<string, unknown>> 
     const days = Array.isArray(v) ? v.map((x) => DAY_NO[String(x).trim().slice(0, 3).toLowerCase()]).filter((n): n is number => n !== undefined) : [];
     if (days.length) weekends.set(c, days);
   }
+  const holidays = await holidaySet(tx);
   const weekendOf = (r: Record<string, unknown>) => weekends.get(r.country ? String(r.country).trim() : '') ?? [0, 6];
   const eta = (r: Record<string, unknown>) => (r.arrival_header ? new Date(r.arrival_header as string) : r.eta ? new Date(r.eta as string) : null);
   const withEta = rows.filter((r) => eta(r) && r.submitted_at);
   const before = withEta.filter((r) => new Date(r.submitted_at as string) < eta(r)!);
   const rel = rows.filter((r) => eta(r) && r.released_at && !r.inspection_at).map((r) => (new Date(r.released_at as string).getTime() - eta(r)!.getTime()) / 3_600_000).filter((h) => h >= 0);
-  const gate = rows.filter((r) => eta(r) && r.gate_out).map((r) => workingDays(eta(r)!, new Date(r.gate_out as string), weekendOf(r)));
-  const toInvoice = rows.filter((r) => r.gate_out && r.invoiced).map((r) => workingDays(new Date(r.gate_out as string), new Date(r.invoiced as string), weekendOf(r)));
+  const gate = rows.filter((r) => eta(r) && r.gate_out).map((r) => workingDays(eta(r)!, new Date(r.gate_out as string), weekendOf(r), holidays));
+  const toInvoice = rows.filter((r) => r.gate_out && r.invoiced).map((r) => workingDays(new Date(r.gate_out as string), new Date(r.invoiced as string), weekendOf(r), holidays));
   const pay = (await tx.query(`SELECT count(*) FILTER (WHERE posted_at IS NOT NULL AND posted_at - paid_at <= interval '24 hours')::int AS ok, count(*)::int AS n FROM payment_request WHERE status = 'paid'`)).rows[0] as { ok: number; n: number };
   const packs = (await tx.query(
     `SELECT count(*)::int AS n, count(*) FILTER (WHERE ok)::int AS ok FROM (

@@ -1,4 +1,5 @@
 import type { Tx } from '@marsa/db';
+import { holidaySet } from './working-calendar.ts';
 import { audit, endOfDayPassed, weekendNumbers, workingHoursBetween } from '@marsa/kernel';
 import { escalationPeople, raiseTask } from './followups/checklist.ts';
 import { rulesForJob } from './customs-country.ts';
@@ -53,11 +54,12 @@ export async function statusAgeTick(tx: Tx, jobId: string, now = new Date()): Pr
   const f = rules.profile.fields;
   const lines = Array.isArray(f.status_age_rules?.value) ? (f.status_age_rules!.value as unknown[]).map(String) : [];
   const weekend = weekendNumbers(f.weekend_days?.value), tz = typeof f.timezone?.value === 'string' ? (f.timezone.value as string) : 'UTC';
+  const holidays = await holidaySet(tx);
   for (const line of lines) {
     const r = parseAgeRule(line);
     if (!r || r.status.toLowerCase() !== d.national_status.trim().toLowerCase()) continue;
     const at = new Date(d.national_status_at);
-    const due = r.endOfDay ? endOfDayPassed(at, now, tz) : workingHoursBetween(at, now, weekend, tz) >= (r.hours ?? 0);
+    const due = r.endOfDay ? endOfDayPassed(at, now, tz) : workingHoursBetween(at, now, weekend, tz, holidays) >= (r.hours ?? 0);
     if (!due || await satisfied(tx, jobId, r.unless)) continue;
     const key = `${r.title}@${at.toISOString()}`;
     if ((await tx.query(`SELECT 1 FROM job_event WHERE job_id = $1 AND kind = 'customs.status_age' AND data->>'key' = $2`, [jobId, key])).rows[0]) continue;

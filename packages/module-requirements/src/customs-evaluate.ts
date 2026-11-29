@@ -1,5 +1,5 @@
 import type { Tx } from '@marsa/db';
-import { countryInText, computeCustoms, customerKey, DOC_TYPE_LABEL, GUARANTEE_REGIMES_DEFAULT, shippedFrom, VALUE_FIELDS, type ValueResult } from '@marsa/kernel';
+import { countryInText, codeWords, computeCustoms, customerKey, DOC_TYPE_LABEL, GUARANTEE_REGIMES_DEFAULT, isTariffCode, shippedFrom, tariffCodeLengthOf, VALUE_FIELDS, type ValueResult } from '@marsa/kernel';
 import { syncChecks, type CustomsCheckResult } from './customs-checks.ts';
 import { lookupTariffFor, type TariffForCountry } from './tariff-editions.ts';
 
@@ -109,14 +109,15 @@ export async function runCustomsChecks(tx: Tx, jobId: string, ctx: EvalContext, 
 
   results.push(...(await quantityChecks(tx, inv, pl, !!ctx.opsDocs)));
 
-  // codes: 12 digits, in the tariff, confirmed by the declarant
+  // codes: the country's length, in the tariff, confirmed by the declarant
+  const codeLen = tariffCodeLengthOf(f);
   for (const [i, l] of lines.entries()) {
     const subject = `line:${l.line_no}`;
     const t = e.tariffs[i];
     const bad = !l.hs_code ? { status: 'missing' as const, message: `Line ${l.line_no} has no tariff code.` } : null;
-    if (bad) { results.push({ ruleId: 'CUSTOMS.code.valid', subject, severity: 'high', status: 'fail', title: `Line ${l.line_no}: a 12-digit tariff code`, detail: `${bad.message} Find the 12-digit code.`, seen: { code: null } }); continue; }
+    if (bad) { results.push({ ruleId: 'CUSTOMS.code.valid', subject, severity: 'high', status: 'fail', title: `Line ${l.line_no}: ${codeWords(codeLen)}`, detail: `${bad.message} Find the full code.`, seen: { code: null } }); continue; }
     if (!ctx.country || !(await hasEdition(tx, ctx.country, ctx.now))) results.push({ ruleId: 'CUSTOMS.code.valid', subject, severity: 'high', status: 'na', title: `Line ${l.line_no}: the code is in the tariff`, detail: 'No official tariff is loaded for this country: no rule configured, no rate is guessed.', seen: { code: l.hs_code } });
-    else results.push({ ruleId: 'CUSTOMS.code.valid', subject, severity: 'high', status: t?.status === 'found' ? 'pass' : 'fail', title: `Line ${l.line_no}: the code is in the tariff`, detail: t?.status === 'found' ? '' : `${l.hs_code} is not in the ${t?.edition?.name ?? 'loaded'} tariff. Find the 12-digit code.`, seen: { code: l.hs_code, edition: t?.edition?.name ?? null } });
+    else results.push({ ruleId: 'CUSTOMS.code.valid', subject, severity: 'high', status: t?.status === 'found' ? 'pass' : 'fail', title: `Line ${l.line_no}: the code is in the tariff`, detail: t?.status === 'found' ? '' : `${l.hs_code} is not in the ${t?.edition?.name ?? 'loaded'} tariff. Find the full code.`, seen: { code: l.hs_code, edition: t?.edition?.name ?? null } });
     results.push({ ruleId: 'CUSTOMS.code.confirmed', subject, severity: 'medium', status: l.code_confirmed_by ? 'pass' : 'fail', title: `Line ${l.line_no}: the declarant has confirmed the code`, detail: l.code_confirmed_by ? '' : 'A declarant confirms the code before the declaration is filed.', seen: { code: l.hs_code, confirmed_by: l.code_confirmed_by } });
 
     // permits: a restricted or permit-required code needs a permit attached for its authority; a prohibited one cannot be filed
@@ -138,8 +139,9 @@ export async function runCustomsChecks(tx: Tx, jobId: string, ctx: EvalContext, 
   }
 
   // what the profile says about the tariff and its permits is checked against what this engine can do, never silently ignored
-  const wantLen = typeof f.tariff_code_length?.value === 'number' ? (f.tariff_code_length.value as number) : null;
-  if (wantLen != null && wantLen !== 12 && ctx.country) results.push({ ruleId: 'CUSTOMS.profile.code_length', severity: 'high', status: 'fail', title: `The tariff of ${ctx.country} uses ${wantLen}-digit codes`, detail: `MARSA reads 12-digit codes only: codes of ${wantLen} digits cannot be checked here.`, seen: { profile_length: wantLen } });
+  // the profile's code length is the rule for every line: a line of another length fails with the length named; a profile that gives none is said so
+  if (ctx.country && codeLen == null) results.push({ ruleId: 'CUSTOMS.profile.code_length', severity: 'high', status: 'fail', title: `The tariff of ${ctx.country} has no code length in its profile`, detail: 'Set the tariff code length in Settings > Countries: until then codes are only checked to be digits.', seen: { profile_length: null } });
+  for (const [, l] of lines.entries()) if (codeLen != null && l.hs_code && !isTariffCode(l.hs_code, codeLen)) results.push({ ruleId: 'CUSTOMS.code.length', subject: `line:${l.line_no}`, severity: 'high', status: 'fail', title: `Line ${l.line_no}: the code has the wrong number of digits`, detail: `${l.hs_code} has ${l.hs_code.length} digits; the tariff of ${ctx.country ?? 'this country'} uses ${codeLen}.`, seen: { code: l.hs_code, expected_length: codeLen } });
   const dutyBase = String(f.duty_base?.value ?? '').trim().toUpperCase();
   if (dutyBase && dutyBase !== 'CIF' && dutyBase !== 'FOB' && ctx.country) results.push({ ruleId: 'CUSTOMS.profile.duty_base', severity: 'high', status: 'fail', title: `The duty base of ${ctx.country} is “${dutyBase}”`, detail: 'MARSA estimates duty on CIF or FOB values only: the estimate is on CIF.', seen: { profile_duty_base: dutyBase } });
   const known = listOf(f.permit_authorities?.value).map((x) => x.toLowerCase());

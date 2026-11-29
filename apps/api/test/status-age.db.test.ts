@@ -49,6 +49,16 @@ describe('the four Saudi rules are profile data', () => {
     expect(await sql((t) => statusAgeTick(t, j, at('2026-12-05T20:00:00Z')))).toEqual([]);           // Saturday evening
     expect(await sql((t) => statusAgeTick(t, j, at('2026-12-06T12:00:00Z')))).toEqual(['escalated: No inspection slot yet']); // Sunday 15:00
   });
+  it('a day of the company’s holiday list does not count either', async () => {
+    await sql((t) => t.query(`INSERT INTO public_holiday (tenant_id, day, name) VALUES (app_current_tenant(), '2026-12-09', 'Company holiday') ON CONFLICT DO NOTHING`));
+    const j = await job('SADMM', 'SA', 'Under Inspection', '2026-12-08T08:00:00Z'); // Tuesday 11:00 in Riyadh
+    expect(await sql((t) => statusAgeTick(t, j, at('2026-12-09T20:00:00Z')))).toEqual([]);           // Wednesday evening: without the holiday this is far past one working day
+    expect(await sql((t) => statusAgeTick(t, j, at('2026-12-10T07:00:00Z')))).toEqual([]);           // Thursday 10:00: 23 working hours
+    expect(await sql((t) => statusAgeTick(t, j, at('2026-12-10T08:30:00Z')))).toEqual(['escalated: No inspection slot yet']);
+    await sql((t) => t.query(`DELETE FROM public_holiday WHERE day = '2026-12-09'`));
+    const k = await job('SADMM', 'SA', 'Under Inspection', '2026-12-08T08:00:00Z');                   // the same job without the holiday is due on the Wednesday
+    expect(await sql((t) => statusAgeTick(t, k, at('2026-12-09T08:30:00Z')))).toEqual(['escalated: No inspection slot yet']);
+  });
   it('2. Waiting for Collection Fees: unpaid by the end of the local day', async () => {
     const j = await job('SADMM', 'SA', 'Waiting for Collection Fees', '2026-12-02T08:00:00Z');
     expect(await sql((t) => statusAgeTick(t, j, at('2026-12-02T20:59:00Z')))).toEqual([]);

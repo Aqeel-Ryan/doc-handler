@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { withTenant, type Db } from '@marsa/db';
 import { PROFILE_TEMPLATES } from '@marsa/kernel';
-import { enableCountry, handleInboundMail, manifestTick, saveProfile, type MailText } from '@marsa/module-workflow';
+import { runCustomsChecks } from '@marsa/module-requirements';
+import { customsEvalContext, enableCountry, handleInboundMail, manifestTick, saveProfile, type MailText } from '@marsa/module-workflow';
 import { Client, newTenant, newUser, setupDb, startApi, testDeps } from './helpers.ts';
 import { addDocument } from './document-fixture.ts';
 
@@ -91,12 +92,19 @@ describe('the bloc, the conformity scheme, the code length and the permits come 
     await D.req('PUT', `/jobs/${j.jobId}/declaration/lines`, { lines: [{ ...line, origin_country: 'MA' }] });
     expect((await check(j.jobId, 'CUSTOMS.confmark.shipment_certificate'))?.status).toBe('pass');
   });
-  it('a profile whose tariff has other than 12 digits or an unknown duty base says so, never silently', async () => {
-    const j = await tn({ tariff_code_length: 10, duty_base: 'transaction value' });
-    expect((await check(j.jobId, 'CUSTOMS.profile.code_length'))).toMatchObject({ status: 'fail' });
+  it('the code length is the profile’s: a line of another length is refused, and when the profile changes under a saved line the check fails with both lengths; a profile with none says so; an unknown duty base says so, never silently', async () => {
+    const j = await tn({ tariff_code_length: 12, duty_base: 'transaction value' });
     expect((await check(j.jobId, 'CUSTOMS.profile.duty_base'))?.detail).toMatch(/CIF or FOB/);
-    const ok = await tn({ tariff_code_length: 12, duty_base: 'CIF' });
-    expect(await check(ok.jobId, 'CUSTOMS.profile.code_length')).toBeUndefined();
+    expect(await check(j.jobId, 'CUSTOMS.code.length', 'line:1')).toBeUndefined();
+    // the profile now says 10: the saved 12-digit line fails, naming both; a new 12-digit line is refused at the door
+    await sql((t) => saveProfile(t, 'user:test', 'TN', { customs_currency: { value: 'TND', source: 'test', as_of: '2026-11-28' }, tariff_code_length: { value: 10, source: 'test', as_of: '2026-11-28' } } as never, null));
+    await sql(async (t) => { await runCustomsChecks(t, j.jobId, await customsEvalContext(t, j.jobId, NOW)); });
+    expect((await check(j.jobId, 'CUSTOMS.code.length', 'line:1'))).toMatchObject({ status: 'fail', detail: expect.stringMatching(/12 digits.*uses 10/) });
+    expect((await D.req('PUT', `/jobs/${j.jobId}/declaration/lines`, { lines: [{ ...line, origin_country: 'MA' }] })).status).toBe(400);
+    expect((await D.req('PUT', `/jobs/${j.jobId}/declaration/lines`, { lines: [{ ...line, origin_country: 'MA', hs_code: '6907210000' }] })).status).toBe(200);
+    expect(await check(j.jobId, 'CUSTOMS.code.length', 'line:1')).toBeUndefined();
+    const none = await tn({ tariff_code_length: null });
+    expect((await check(none.jobId, 'CUSTOMS.profile.code_length'))).toMatchObject({ status: 'fail', title: expect.stringMatching(/no code length/) });
   });
   it('the templates of Qatar, the UAE and Saudi Arabia carry the bloc; only Saudi Arabia carries the scheme and the manifest windows', () => {
     for (const c of ['QA', 'AE', 'SA']) expect(PROFILE_TEMPLATES[c]!.bloc_countries!.value).toEqual(['QA', 'AE', 'SA', 'KW', 'BH', 'OM']);

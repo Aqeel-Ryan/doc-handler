@@ -14,3 +14,7 @@ tags: [marsa/ops]
 - Fixing a mistake in a migration that has not run anywhere yet is fine; check first (`select name from schema_migration`) on every database you care about.
 
 Why: during the documents build, 0018 and 0019 were edited after they were applied to the test database, and the test database had to be put right by hand. This rule and the checksum make that impossible to do quietly.
+
+## Rollbacks never delete what people made
+
+Every rollback from 0121 on that drops a table or a column, or deletes rows, starts with a guard: it counts what a person made or confirmed (any row in a table it drops, any value in a column it drops, a country profile version a person built on, a declaration pinned to a version) and raises `Cannot roll back NNNN: ...` with the reason, deleting nothing. It looks at every company's rows (it takes row-level security off for the count and puts it back), and it is meant to run inside a transaction. To go back anyway, export what the message names and remove it deliberately, then roll back. Three tests keep this true: `apps/api/test/rollback-guards.db.test.ts` runs the guarded rollbacks against data they must protect, runs every rollback from 0121 on against whatever the other tests left (it must refuse or delete no row), and fails any rollback file that drops or deletes without a guard. A new migration's rollback needs its guard in the same commit.

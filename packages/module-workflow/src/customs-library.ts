@@ -34,7 +34,7 @@ export async function confirmLineCodes(tx: Tx, actor: Actor, jobId: string, item
   for (const it of items) {
     const l = lines.find((x) => x.line_no === it.line_no);
     if (!l) throw new WorkflowError('not_found', `There is no line ${it.line_no}.`);
-    if (!l.hs_code) throw new WorkflowError('invalid', `Line ${l.line_no} has no 12-digit code to confirm.`);
+    if (!l.hs_code) throw new WorkflowError('invalid', `Line ${l.line_no} has no tariff code to confirm.`);
     const hit = await libraryHit(tx, job.customer_name, l.description_en);
     const suggested = ((await tx.query(`SELECT code_suggested FROM declaration_line WHERE id = $1`, [l.id])).rows[0]?.code_suggested as string | null) ?? hit?.code12 ?? null;
     const reason = it.reason?.trim() || null;
@@ -77,7 +77,7 @@ export async function saveInstruction(tx: Tx, actor: Actor, customer: string, te
   const ck = customerKey(customer);
   if (!ck) throw new WorkflowError('invalid', 'Say which customer these instructions are for.');
   for (const r of rules) {
-    if (r.kind === 'product_code' && (!r.match?.trim() || !/^\d{12}$/.test(r.code))) throw new WorkflowError('invalid', 'A product rule needs the product and its 12-digit code.');
+    if (r.kind === 'product_code' && (!r.match?.trim() || !/^\d{6,}$/.test(r.code))) throw new WorkflowError('invalid', 'A product rule needs the product and its tariff code (digits only; the code is checked against the country of each job it is used on).');
     if (r.kind === 'insurance_percent' && !(r.value >= 0 && r.value <= 100)) throw new WorkflowError('invalid', 'The insurance percentage is between 0 and 100.');
   }
   const next = ((await latestInstruction(tx, customer))?.version ?? 0) + 1;

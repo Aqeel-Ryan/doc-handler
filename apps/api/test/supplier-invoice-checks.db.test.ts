@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { withTenant, type Db } from '@marsa/db';
 import { encodeZatcaQr } from '@marsa/kernel';
-import { enableCountry, saveConnection } from '@marsa/module-workflow';
+import { enableCountry } from '@marsa/module-workflow';
 import { Client, newTenant, newUser, setupDb, startApi, testDeps } from './helpers.ts';
 
 /**
@@ -201,24 +201,17 @@ describe('14 and 15. the Saudi e-invoice QR and the VAT number', () => {
   });
 });
 
-describe('with Accounts off: a late cost goes to the TMS, waiting for approval', () => {
-  it('a charge line “cost not billed” is queued for approval to the company’s TMS', async () => {
+describe('with Accounts off: supplier invoices are Accounts-only, so nothing here is reachable', () => {
+  it('every supplier-invoice route is refused for a company without Accounts, and billing a late cost is refused too', async () => {
     const t2 = await newTenant(db, 'NoAccounts');
-    await withTenant(db, t2, async (t) => { await t.query(`UPDATE tenant_entitlement SET enabled = true, status = 'active' WHERE module = 'accounts'`); });
-    const u = await newUser(db, t2, 'owner');
-    const c = await new Client(api.base).signIn(u.email);
-    await withTenant(db, t2, (t) => saveConnection(t, 'user:test', { name: 'Our TMS', adapter: 'rest', settings: { url: 'https://tms.example/jobs' } }));
-    const shipment = (await c.post('/shipments', { reference: `LC-${run}` })).body.id as string;
-    const jobId = await withTenant(db, t2, async (t) => (await t.query(`INSERT INTO job (tenant_id, reference, current_department, stage, created_by, customer_name, shipment_id, direction, mode) VALUES (app_current_tenant(), $1, 'accounts', 'charges', 'test', 'Argus', $2, 'import', 'FCL') RETURNING id`, [`J-LC-${run}`, shipment])).rows[0].id as string);
-    await withTenant(db, t2, (t) => t.query(`INSERT INTO customer_invoice (tenant_id, job_id, invoice_no, status, currency, lines, total, issued_at) VALUES (app_current_tenant(), $1, 'X-1', 'issued', 'SAR', '[]', 10, now() - interval '1 day')`, [jobId]));
-    const r = await c.post('/invoices/purchase', { supplier_kind: 'terminal', supplier_name: 'Late Co', invoice_no: `L-${run}`, currency: 'SAR', lines: [{ description: 'Storage', amount: 200 }], refs: { job_reference: `J-LC-${run}` } });
-    await withTenant(db, t2, (t) => t.query(`UPDATE tenant_entitlement SET enabled = false, status = 'off' WHERE module = 'accounts'`)); // Accounts is not licensed when the person acts
-    await withTenant(db, t2, (t) => t.query(`UPDATE tenant_entitlement SET enabled = true, status = 'active' WHERE module = 'ops_docs'`));
+    await withTenant(db, t2, async (t) => { await t.query(`UPDATE tenant_entitlement SET enabled = false, status = 'off' WHERE module = 'accounts'`); await t.query(`UPDATE tenant_entitlement SET enabled = true, status = 'active' WHERE module = 'customs'`); });
+    const c = await new Client(api.base).signIn((await newUser(db, t2, 'owner')).email);
+    const body = { supplier_kind: 'terminal', supplier_name: 'Late Co', invoice_no: `L-${run}`, currency: 'SAR', lines: [{ description: 'Storage', amount: 200 }] };
+    for (const [m, path] of [['POST', '/invoices/purchase'], ['GET', '/invoices/purchase'], ['PUT', '/suppliers/bank'], ['POST', `/invoices/purchase/${randomUUID()}/bill-late-cost`], ['POST', `/invoices/purchase/${randomUUID()}/request/sent`]] as const) {
+      const r = await c.req(m, path, m === 'GET' ? undefined : body);
+      expect([402, 403], `${m} ${path}`).toContain(r.status);
+    }
     const { billLateCost } = await import('@marsa/module-workflow');
-    const out = await withTenant(db, t2, (t) => billLateCost(t, { label: 'user:t' }, r.body.id as string, NOW));
-    expect(out).toMatchObject({ via: 'tms', amount: 200, currency: 'SAR', queued: 1 });
-    const q = (await withTenant(db, t2, (t) => t.query(`SELECT field_group, status, payload FROM hub_outbound WHERE job_id = $1`, [jobId]))).rows;
-    expect(q).toEqual([expect.objectContaining({ field_group: 'charges', status: 'pending_approval' })]);
-    expect(q[0]!.payload.charge_lines).toEqual([{ kind: 'cost_not_billed', description: 'Late Co invoice ' + `L-${run}`, amount: 200, currency: 'SAR', pass_through: true }]);
+    await expect(withTenant(db, t2, (t) => billLateCost(t, { label: 'user:t' }, randomUUID(), NOW))).rejects.toThrow();
   });
 });

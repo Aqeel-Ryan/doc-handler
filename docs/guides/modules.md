@@ -20,7 +20,7 @@ tags: [marsa/billing, marsa/workflow]
 | `ops_docs` | the document checklist and chasing, expected documents, the general consistency checks (R-rules, plausibility, leg-aware), bookings to carriers / TMS, tracking and transshipment, pre-notification |
 | `customs` | declarations, tariff, code suggestions, filing, post-filing audit |
 | `transport` | trucking, deliveries, hauliers (it was sold with Bookings before; migration 0110 gave Transport to every company that had Bookings) |
-| `accounts` | charges, customer invoices, supplier invoices, receivables |
+| `accounts` | charges, customer invoices, supplier invoices (the checks on them, supplier bank details, a late cost billed on a supplementary invoice: all Accounts-only, there is no path to a TMS without it), receivables |
 
 **Every route declares its module** (`@InModule('sales')`) **or Core** (`@Core()`); `ModuleGuard` enforces it for every signed-in request. Every worker job is in `apps/worker/src/job-modules.ts`, every assistant tool in `ALEX_TOOL_MODULE`, every chat command in `TOOL_MODULE`. `apps/api/test/routes.unit.test.ts`, `apps/api/test/tools-modules.unit.test.ts` and `apps/worker/test/job-modules.unit.test.ts` fail the build if one is missing; the checkers are proved against a fixture that declares nothing.
 

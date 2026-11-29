@@ -2,7 +2,6 @@ import type { Tx } from '@marsa/db';
 import { audit, customerKey, decodeZatcaQr, dbEntitlements, ZATCA_COUNTRY, ZatcaQrError } from '@marsa/kernel';
 import { addCharge } from '../charges.ts';
 import { addEvent, WorkflowError } from '../jobs.ts';
-import { pushToConnections } from '../hub/writes.ts';
 import { alertTask } from './notices.ts';
 import { round2 } from '../sales/text.ts';
 
@@ -201,10 +200,9 @@ export async function markRequestSent(tx: Tx, actor: string, invoiceId: string):
 
 // ── a cost found after the customer was invoiced
 /**
- * With Accounts: the cost goes on the job as a receivable charge at cost (no margin is invented) and a SUPPLEMENTARY customer invoice is drafted for it, beside the first. Without Accounts: it goes to the
- * company's TMS as a charge line, waiting for a person's approval. Called by a person.
+ * With Accounts: the cost goes on the job as a receivable charge at cost (no margin is invented) and a SUPPLEMENTARY customer invoice is drafted for it, beside the first. Supplier invoices are Accounts-only, so there is no other path. Called by a person.
  */
-export async function billLateCost(tx: Tx, actor: { label: string }, invoiceId: string, now = new Date()): Promise<{ via: 'supplementary_invoice' | 'tms'; amount: number; currency: string; invoiceNo?: string; queued?: number }> {
+export async function billLateCost(tx: Tx, actor: { label: string }, invoiceId: string, now = new Date()): Promise<{ via: 'supplementary_invoice'; amount: number; currency: string; invoiceNo: string }> {
   const inv = (await tx.query(`SELECT i.*, j.customer_name, j.customer_email, j.reference AS job_reference FROM purchase_invoice i JOIN job j ON j.id = i.job_id WHERE i.id = $1`, [invoiceId])).rows[0];
   if (!inv?.job_id) throw new WorkflowError('conflict', 'The invoice is not matched to a job.');
   const f = (await tx.query(`SELECT id FROM purchase_invoice_finding WHERE invoice_id = $1 AND rule_id = 'SUP.cost_not_billed'`, [invoiceId])).rows[0];
@@ -229,12 +227,7 @@ export async function billLateCost(tx: Tx, actor: { label: string }, invoiceId: 
     await audit(tx, { actor: actor.label, action: 'invoice.supplementary_drafted', entity: 'job', entityId: inv.job_id, data: { invoice_no: invoiceNo, amount, purchase_invoice: invoiceId } });
     return { via: 'supplementary_invoice', amount, currency, invoiceNo };
   }
-  // Without Accounts the charge lines of a job come from the modules that pay costs for it (Customs for the fees at the border, Transport for the truck): the cost goes through whichever of them the company has.
-  const e = dbEntitlements(tx);
-  const producer = (await e.has('customs')) ? 'customs' : (await e.has('transport')) ? 'transport' : null;
-  if (!producer) throw new WorkflowError('conflict', 'This company has no module that sends charges to a TMS, so the cost cannot be sent there: record it in your TMS by hand.');
-  const queued = await pushToConnections(tx, { jobId: inv.job_id, group: 'charges', producedBy: producer, actor: actor.label, payload: { charge_lines: [{ kind: 'cost_not_billed', description: `${inv.supplier_name} invoice ${inv.invoice_no}`, amount, currency, pass_through: true }], supplier_invoice_no: inv.invoice_no } });
-  await addEvent(tx, inv.job_id, { department: 'accounts', kind: 'accounts.late_cost_pushed', actor: actor.label, summary: `A cost that arrived after the customer was invoiced (${currency} ${amount}) waits for approval to go to your TMS.` });
-  return { via: 'tms', amount, currency, queued };
+  // Supplier invoices belong to Accounts (every route that reaches here is an Accounts route): without it there is no invoice to check and nothing to bill.
+  throw new WorkflowError('conflict', 'Supplier invoices belong to the Accounts module, which this company does not have.');
 }
 

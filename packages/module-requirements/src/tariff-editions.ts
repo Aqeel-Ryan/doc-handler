@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { Tx } from '@marsa/db';
-import { audit } from '@marsa/kernel';
+import { audit, isTariffCode, tariffCodeLengthOf } from '@marsa/kernel';
 import { lookupTariffLine, normaliseTariffCode } from './tariff-lookup.ts';
 
 /**
@@ -45,8 +45,8 @@ const yes = (v: string) => /^(1|y|yes|true|x)$/i.test(v.trim());
 
 export interface ParsedTariff { lines: Array<{ code12: string; description_en: string | null; description_ar: string | null; duty_percent: number | null; amount: number | null; currency: string | null; unit: string | null; printed: string | null; prohibited: boolean; restricted: boolean; uom: string | null; authority: string | null; notes: string | null }>; problems: string[]; sha256: string }
 
-/** Reads a tariff CSV. Every code must be exactly 12 digits (spaces and dots are removed); a row that is not, a repeated code or a rate that is not a number is a problem, with its row number. */
-export function parseTariffCsv(text: string): ParsedTariff {
+/** Reads a tariff CSV. Every code must be exactly `length` digits, the country profile's tariff code length (with none given: digits only, 6 or more; spaces and dots are removed); a row that is not, a repeated code or a rate that is not a number is a problem, with its row number. */
+export function parseTariffCsv(text: string, length: number | null = null): ParsedTariff {
   const rows = csv(text);
   const problems: string[] = [];
   const head = (rows[0] ?? []).map((h) => h.trim().toLowerCase().replace(/[\s-]+/g, '_'));
@@ -59,7 +59,7 @@ export function parseTariffCsv(text: string): ParsedTariff {
     const at1 = (k: string) => (ix[k]! >= 0 ? (r[ix[k]!] ?? '').trim() : '');
     const where = `Row ${n + 2}`;
     const code12 = normaliseTariffCode(at1('code'));
-    if (!/^\d{12}$/.test(code12)) { problems.push(`${where}: "${at1('code')}" is not a 12-digit code.`); return; }
+    if (!isTariffCode(code12, length)) { problems.push(`${where}: "${at1('code')}" is not a ${length ? `${length}-digit code` : 'tariff code (digits only)'}.`); return; }
     if (seen.has(code12)) { problems.push(`${where}: ${code12} appears twice.`); return; }
     const num = (k: string): number | null | 'bad' => { const v = at1(k).replace('%', '').trim(); if (!v) return null; if (/^(free|exempt)$/i.test(v)) return 0; const x = Number(v); return Number.isFinite(x) && x >= 0 ? x : 'bad'; };
     const pct = num('duty_percent'), amt = num('duty_specific_amount');
@@ -78,7 +78,8 @@ export async function importTariff(tx: Tx, actor: string, a: { country: string; 
   if (!a.source.trim()) throw new TariffImportError('invalid', 'Give the source of this tariff (the authority and its document).');
   if (a.sourceUrl && !/^https?:\/\/\S+$/i.test(a.sourceUrl.trim())) throw new TariffImportError('invalid', 'The source address must be a web address starting with http:// or https://.');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(a.effectiveFrom)) throw new TariffImportError('invalid', 'Give the date this edition takes effect.');
-  const p = parseTariffCsv(a.text);
+  const profile = (await tx.query(`SELECT fields FROM country_profile_version WHERE country = $1 AND region = '' ORDER BY version DESC LIMIT 1`, [country])).rows[0]?.fields as Parameters<typeof tariffCodeLengthOf>[0];
+  const p = parseTariffCsv(a.text, tariffCodeLengthOf(profile));
   if (p.problems.length) throw new TariffImportError('invalid', `${p.problems.length} row(s) cannot be imported.`, p.problems.slice(0, 100));
   if (!p.lines.length) throw new TariffImportError('invalid', 'There is nothing to import: no rows.');
   if ((await tx.query(`SELECT 1 FROM tariff_edition WHERE file_sha256 = $1`, [p.sha256])).rows[0]) throw new TariffImportError('conflict', 'This exact file was imported before.');

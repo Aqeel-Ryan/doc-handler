@@ -20,7 +20,7 @@ beforeAll(async () => {
   await sql(async (t) => {
     await enableCountry(t, 'user:test', 'KW');
     const p = (await t.query(`SELECT fields FROM country_profile_version WHERE country = 'KW' AND version = 1`)).rows[0].fields;
-    await saveProfile(t, 'user:test', 'KW', { ...p, customs_currency: { value: 'KWD', source: 'national currency', as_of: '2026-11-27' } }, null);
+    await saveProfile(t, 'user:test', 'KW', { ...p, customs_currency: { value: 'KWD', source: 'national currency', as_of: '2026-11-27' }, tariff_code_length: { value: 12, source: 'test', as_of: '2026-11-27' } }, null);
     await importTariff(t, 'test', { country: 'KW', name: `KW ${run}`, source: 'test tariff', effectiveFrom: '2026-01-01', text: `code,description_en,duty_percent,prohibited,unit,permit_authority\n${HS1},Cars,5,,u,\n${HS2},Widgets,10,,,\n690721000001,Ceramic floor tiles glazed,5,,m2,\n690721000002,Ceramic wall tiles unglazed,5,,m2,\n930120000001,Military weapons rocket launchers,0,yes,,Ministry of Interior\n`, audit: false });
   });
   D = await new Client(api.base).signIn((await newUser(db, T, 'customs_declarant', { department: 'customs', email: `declarant.${run}@us.example` })).email);
@@ -166,10 +166,10 @@ describe('tariff codes: help, confirmation and the product library', () => {
     expect(h.suggestions[0]).toMatchObject({ code12: '930120000001', prohibited: true });
   });
 
-  it('an 8-digit code is flagged with "find the 12-digit code" and the 12-digit codes under it are offered', async () => {
+  it('a shorter code than the country’s is flagged with "find the 12-digit code" and the full codes under it are offered', async () => {
     await O.req('PUT', `/jobs/${jobId}/declaration/lines`, { lines: [line('ceramic tiles', '69072100')] });
     const r = await O.get(`/jobs/${jobId}/declaration/code-check?code=69072100`);
-    expect(r.body.status).toBe('old_8_digit');
+    expect(r.body.status).toBe('short_code');
     expect(r.body.message).toMatch(/Find the 12-digit code/);
     expect(r.body.candidates.map((c: { code12: string }) => c.code12)).toEqual(['690721000001', '690721000002']);
     expect((await O.get(`/jobs/${jobId}/declaration/code-check?code=999999999999`)).body.status).toBe('not_in_tariff');

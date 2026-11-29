@@ -8,7 +8,7 @@ import { parseCsv } from './sales/text.ts';
  * Customs requirements (which documents and permits a kind of goods needs) come ONLY from what the company uploads. MARSA ships none and invents none.
  * Where no uploaded rule covers the goods, the answer is the plain words NO_RULE, never a guess.
  *
- * CSV columns (English headers): hs (a prefix of 2 to 12 digits; spaces and dots are fine), direction (import, export or any), regime (clearance, bonded, transit,
+ * CSV columns (English headers): hs (a prefix of 2 digits or more; spaces and dots are fine), direction (import, export or any), regime (clearance, bonded, transit,
  * re_export or any), documents (| separated), permits (| separated), note. A row needs an hs and at least one document or permit. The longest matching prefix wins.
  */
 export const NO_RULE = 'No rule configured';
@@ -35,7 +35,7 @@ export function parseRulesCsv(grid: string[][]): { rules: RuleInput[]; problems:
     const hs = (cell('hs') ?? '').replace(/[\s.-]/g, '');
     const country = (cell('country') ?? '').toUpperCase() || null;
     if (country && !/^[A-Z]{2}$/.test(country)) return void problems.push({ line, message: `“${cell('country')}” is not a two-letter country code.` });
-    if (hs ? !/^\d{2,12}$/.test(hs) : !country) return void problems.push({ line, message: hs ? `“${cell('hs')}” is not an HS prefix (2 to 12 digits).` : 'Give an hs prefix or a country.' });
+    if (hs ? !/^\d{2,}$/.test(hs) : !country) return void problems.push({ line, message: hs ? `“${cell('hs')}” is not an HS prefix (2 digits or more).` : 'Give an hs prefix or a country.' });
     const key = cell('key') || null, satisfiedBy = list(cell('satisfied_by'));
     if (satisfiedBy.length && !key) return void problems.push({ line, message: 'A rule with satisfied_by needs a key (like commercial_invoice).' });
     if (key && !/^[a-z][a-z0-9_]{1,40}$/.test(key)) return void problems.push({ line, message: `The key “${key}” should be lower case letters, digits and underscores.` });

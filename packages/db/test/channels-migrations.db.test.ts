@@ -62,6 +62,13 @@ it('0062 to 0091 roll back and apply again, newest first (each rollback assumes 
     await c.query('ALTER TABLE job_message NO FORCE ROW LEVEL SECURITY');
     // 0131 first of all: its tables point at purchase_invoice, which an older rollback drops (and its rollback removes supplementary invoices, which row-level security would hide from the owner role)
     await c.query('ALTER TABLE customer_invoice NO FORCE ROW LEVEL SECURITY');
+    // The guards of 0128-0131 refuse to remove what people made, and the other tests of this run have made some: clear it here, inside this transaction that is rolled back (the guards themselves are tested in rollback-guards.db.test.ts).
+    for (const t of ['customer_invoice', 'purchase_invoice', 'purchase_invoice_line', 'purchase_invoice_finding', 'supplier_bank', 'job_supplier_ref', 'supplier_request_draft', 'ai_suggestion', 'country_profile_version', 'customs_declaration']) await c.query(`ALTER TABLE ${t} NO FORCE ROW LEVEL SECURITY`);
+    await c.query('UPDATE customs_declaration SET profile_version_id = NULL');
+    await c.query('DELETE FROM customer_invoice WHERE supplementary');
+    await c.query('DELETE FROM purchase_invoice');
+    await c.query('DELETE FROM supplier_bank'); await c.query('DELETE FROM job_supplier_ref'); await c.query('DELETE FROM ai_suggestion');
+    await c.query("DELETE FROM country_profile_version WHERE created_by <> 'system:migration'");
     await c.query(read('rollback/0131_supplier_invoice_checks.down.sql'));
     // 0122 next: it widened the kinds of a customs declaration, and the older constraint does not know them (its rollback puts those rows back to import)
     await c.query('ALTER TABLE customs_declaration NO FORCE ROW LEVEL SECURITY');

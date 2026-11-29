@@ -1,6 +1,7 @@
 import type { Department } from '@marsa/access';
 import type { Tx } from '@marsa/db';
-import { audit } from '@marsa/kernel';
+import { audit, isTariffCode } from '@marsa/kernel';
+import { tariffCodeLength } from './customs-country.ts';
 import { addEvent, jobRow, lockJob, WorkflowError, type Actor, type JobRow } from './jobs.ts';
 import { round2 } from './sales/text.ts';
 
@@ -29,7 +30,8 @@ export async function setHsCode(
   tx: Tx, actor: Actor, jobId: string, a: { code: string; cargoValue?: number | null; cargoCurrency?: string | null }, lookup: string | null,
 ): Promise<JobRow> {
   const code = normaliseHs(a.code);
-  if (!/^\d{12}$/.test(code)) throw new WorkflowError('invalid', 'Enter the 12-digit tariff code (spaces and dots are fine).');
+  const len = await tariffCodeLength(tx, jobId);
+  if (!isTariffCode(code, len)) throw new WorkflowError('invalid', 'Enter the tariff code with the number of digits this country uses (spaces and dots are fine).');
   if (a.cargoValue != null && !(a.cargoValue > 0)) throw new WorkflowError('invalid', 'The cargo value must be more than zero.');
   if (a.cargoCurrency && !/^[A-Za-z]{3}$/.test(a.cargoCurrency)) throw new WorkflowError('invalid', 'The currency is a 3-letter code such as USD.');
   const job = jobRow(await lockJob(tx, actor, jobId));

@@ -2,9 +2,9 @@ import { ServiceUnavailableException, Body, ConflictException, StreamableFile, C
 import { z } from 'zod';
 import { can } from '@marsa/access';
 import { withoutViewer, withTenant } from '@marsa/db';
-import { audit, buildFilingPack, COUNTRY_NAMES, FilingNotConnected, filingAdapterFor, packCsv, REGIONS, systemFor, TEMPLATE_COUNTRIES } from '@marsa/kernel';
+import { audit, buildFilingPack, COUNTRY_NAMES, FilingNotConnected, filingAdapterFor, packCsv, REGIONS, systemFor, TEMPLATE_COUNTRIES, tariffCodeLengthOf } from '@marsa/kernel';
 import { llmModels, type Deps } from '@marsa/module-consistency';
-import { filingPackPdf as pdfOfFilingPack, PdfEngineMissing, GUARANTEE_REGIMES_DEFAULT, clearGuarantee, confirmRegime, getGuarantee, recordReExported, saveGuarantee, GUARANTEE_KINDS, decideReassessment, listReassessments, noteReassessment, recordInspectionDetail, recordLane, packXlsx, sanctions, confirmArabic, setArabicDraft, addBrokerAuth, approveDeclaration, clearanceRegion, fourEyesOn, listBrokerAuth, overrideClearanceRegion, revokeBrokerAuth, setFourEyes, setNationalStatus, statusHistory, statusesInText, clearanceCountry, confirmLineCodes, customerKey, customsEvalContext, instructionTrader, raiseCustomsTasks, disableCountry, enabledCountries, enableCountry, getDeclaration, getHeader, getLines, getValuation, instructionCode, instructionHistory, instructionInsurance, latestInstruction, latestProfile, libraryHit, linesFromInvoice, listLibrary, noteSuggested, overrideClearanceCountry, profileHistory, replaceLines, rulesForJob, saveInstruction, saveProfile, setHeader, setValuation, type Rule } from '@marsa/module-workflow';
+import { tariffCodeLength, filingPackPdf as pdfOfFilingPack, PdfEngineMissing, GUARANTEE_REGIMES_DEFAULT, clearGuarantee, confirmRegime, getGuarantee, recordReExported, saveGuarantee, GUARANTEE_KINDS, decideReassessment, listReassessments, noteReassessment, recordInspectionDetail, recordLane, packXlsx, sanctions, confirmArabic, setArabicDraft, addBrokerAuth, approveDeclaration, clearanceRegion, fourEyesOn, listBrokerAuth, overrideClearanceRegion, revokeBrokerAuth, setFourEyes, setNationalStatus, statusHistory, statusesInText, clearanceCountry, confirmLineCodes, customerKey, customsEvalContext, instructionTrader, raiseCustomsTasks, disableCountry, enabledCountries, enableCountry, getDeclaration, getHeader, getLines, getValuation, instructionCode, instructionHistory, instructionInsurance, latestInstruction, latestProfile, libraryHit, linesFromInvoice, listLibrary, noteSuggested, overrideClearanceCountry, profileHistory, replaceLines, rulesForJob, saveInstruction, saveProfile, setHeader, setValuation, type Rule } from '@marsa/module-workflow';
 import { decideSuggestion, recordSuggestion, withAiTrace } from '@marsa/kernel';
 import { TRANSLATE_GOODS_PROMPT_VERSION, translateGoods, checkCode, editionFor, estimateFor, listChecks, listEditions, lookupTariffFor, runCustomsChecks, suggestCodes, type EvalContext } from '@marsa/module-requirements';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
@@ -165,7 +165,7 @@ export class CustomsCountryController {
         const lib = await libraryHit(tx, job.customer_name, l.description_en);
         const si = instructionCode(ins, l.description_en);
         const sug = l.description_en && ctx.country ? await suggestCodes(tx, ctx.country, l.description_en) : null;
-        const chk = l.hs_code ? await checkCode(tx, ctx.country, l.hs_code) : null;
+        const chk = l.hs_code ? await checkCode(tx, ctx.country, l.hs_code, new Date(), tariffCodeLengthOf(ctx.fields)) : null;
         const ti = lines.indexOf(l);
         // the tariff's Arabic names a category (often just "other"): shown for reference, never put into the description
         const tariff_reference = e.tariffs[ti]?.line?.description_ar ?? null;
@@ -187,11 +187,11 @@ export class CustomsCountryController {
   @Get('jobs/:id/declaration/lines/from-invoice')
   fromInvoice(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) { return this.tx(req, (tx) => linesFromInvoice(tx, id)); }
 
-  /** Is this code 12 digits and in the loaded tariff? An 8-digit code is flagged, with the 12-digit codes under it. */
+  /** Is this code the length the country's profile gives, and in the loaded tariff? A shorter code is flagged, with the full codes under it. */
   @Need('job.view')
   @Get('jobs/:id/declaration/code-check')
   codeCheck(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Query('code') code = '') {
-    return this.tx(req, async (tx) => checkCode(tx, (await clearanceCountry(tx, id)).country, code));
+    return this.tx(req, async (tx) => checkCode(tx, (await clearanceCountry(tx, id)).country, code, new Date(), await tariffCodeLength(tx, id)));
   }
 
   /** The AI decision trail for a line's suggested code: the customer's standing instruction or confirmed history when one names it, else the tariff match's top three (one record per distinct answer). */

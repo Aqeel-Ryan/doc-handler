@@ -78,13 +78,13 @@ export function DeclarationLines({ jobId, data, canEdit, canConfirm }: { jobId: 
       <h2 className="card-title"><T>Goods lines and customs value</T></h2>
       {data.rules.status === 'no_rules' && <p className="notice" role="note">{data.rules.message}</p>}
       <div style={{ overflowX: 'auto' }}>
-        <table data-testid="lines-table"><thead><tr><th>#</th><th><T>Description</T></th><th><T>Arabic description</T></th><th><T>Tariff code (12 digits)</T></th><th><T>Origin</T></th><th><T>Quantity</T></th><th><T>Unit</T></th><th><T>Value</T></th><th><T>Net kg</T></th><th><T>Permits</T></th></tr></thead>
+        <table data-testid="lines-table"><thead><tr><th>#</th><th><T>Description</T></th><th><T>Arabic description</T></th><th><T>Tariff code</T></th><th><T>Origin</T></th><th><T>Quantity</T></th><th><T>Unit</T></th><th><T>Value</T></th><th><T>Net kg</T></th><th><T>Permits</T></th></tr></thead>
           <tbody>{lines.map((l, i) => (
             <tr key={i} data-testid="line-row">
               <td>{i + 1}</td>
               <td><input className="input" value={l.description_en ?? ''} disabled={!canEdit} onChange={(x) => set(i, { description_en: x.target.value })} aria-label={tr('Description')} dir="auto" data-testid={`line-desc-${i}`} /></td>
               <td><input className="input" value={l.description_ar ?? ''} disabled={!canEdit} onChange={(x) => set(i, { description_ar: x.target.value })} aria-label={tr('Arabic description')} dir="rtl" /></td>
-              <td><input className="input" value={l.hs_code ?? ''} disabled={!canEdit} onChange={(x) => set(i, { hs_code: x.target.value })} aria-label={tr('Tariff code (12 digits)')} dir="ltr" data-testid={`line-hs-${i}`} /></td>
+              <td><input className="input" value={l.hs_code ?? ''} disabled={!canEdit} onChange={(x) => set(i, { hs_code: x.target.value })} aria-label={tr('Tariff code')} dir="ltr" data-testid={`line-hs-${i}`} /></td>
               <td><input className="input" value={l.origin_country ?? ''} maxLength={2} disabled={!canEdit} onChange={(x) => set(i, { origin_country: x.target.value.toUpperCase() })} aria-label={tr('Origin')} dir="ltr" style={{ width: 56 }} /></td>
               <td><input className="input" value={l.quantity ?? ''} disabled={!canEdit} onChange={(x) => set(i, { quantity: n(x.target.value) })} aria-label={tr('Quantity')} dir="ltr" style={{ width: 80 }} /></td>
               <td><input className="input" value={l.unit ?? ''} disabled={!canEdit} onChange={(x) => set(i, { unit: x.target.value })} aria-label={tr('Unit')} dir="ltr" style={{ width: 64 }} /></td>

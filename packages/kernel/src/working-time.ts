@@ -13,11 +13,11 @@ function localParts(at: Date, timeZone: string): { day: number; ymd: string } {
 }
 export const localDay = (at: Date, timeZone = 'UTC') => localParts(at, timeZone).ymd;
 
-/** Whole working hours from `from` to `to` (0 when `to` is not later). A minute on a weekend day does not count. */
-export function workingHoursBetween(from: Date, to: Date, weekend: readonly number[], timeZone = 'UTC'): number {
+/** Whole working hours from `from` to `to` (0 when `to` is not later). A minute on a weekend day, or on a day of the company's holiday list (`holidays`, as YYYY-MM-DD), does not count. */
+export function workingHoursBetween(from: Date, to: Date, weekend: readonly number[], timeZone = 'UTC', holidays: ReadonlySet<string> = new Set()): number {
   if (to <= from) return 0;
   let minutes = 0;
-  for (let t = from.getTime(); t < to.getTime(); t += 60_000) if (!weekend.includes(localParts(new Date(t), timeZone).day)) minutes++;
+  for (let t = from.getTime(); t < to.getTime(); t += 60_000) { const l = localParts(new Date(t), timeZone); if (!weekend.includes(l.day) && !holidays.has(l.ymd)) minutes++; }
   return Math.floor(minutes / 60);
 }
 /** Has the local day `from` fell in ended by `now`? (the end of the day, not of the working day) */

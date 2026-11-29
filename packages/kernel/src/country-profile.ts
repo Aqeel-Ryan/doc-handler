@@ -8,6 +8,14 @@
 export interface ProfileField { value: string | number | boolean | string[] | null; source: string; as_of: string | null }
 export type ProfileFields = Record<string, ProfileField>;
 
+/** The length of a national tariff code, from the country's profile (null: the profile does not say). */
+export const tariffCodeLengthOf = (f: Record<string, { value: unknown }> | null | undefined): number | null => (typeof f?.tariff_code_length?.value === 'number' && f.tariff_code_length.value >= 6 ? (f.tariff_code_length.value as number) : null);
+/** Digits only, and exactly the profile's length when it says one; with none, at least the 6 digits every national tariff shares. */
+export const isTariffCode = (code: string, length: number | null): boolean => /^\d+$/.test(code) && (length == null ? code.length >= 6 : code.length === length);
+export const codeWords = (length: number | null): string => (length ? `${length}-digit tariff code` : 'tariff code');
+/** 690890000000 -> 6908.90.00.0000: the first four digits, two, two, then the rest (any length of 8 or more). Shorter codes are left as they are. */
+export const dottedCode = (code: string): string => (/^\d{8,}$/.test(code) ? `${code.slice(0, 4)}.${code.slice(4, 6)}.${code.slice(6, 8)}${code.length > 8 ? `.${code.slice(8)}` : ''}` : code);
+
 export const COUNTRY_NAMES: Record<string, string> = { QA: 'Qatar', AE: 'the United Arab Emirates', SA: 'Saudi Arabia', KW: 'Kuwait', BH: 'Bahrain', OM: 'Oman' };
 export const countryName = (c: string) => COUNTRY_NAMES[c] ?? c;
 
@@ -99,7 +107,7 @@ export interface ProfileFieldDef { key: string; label: string; kind: 'text' | 'n
 /** Every field a profile can hold, so the Owner can enter one that is not there yet. A field that is empty is "not configured": nothing is assumed for it. */
 export const PROFILE_CATALOGUE: ProfileFieldDef[] = [
   { key: 'system_name', label: 'National customs system', kind: 'text', hint: 'For example Al Nadeeb, FASAH, Dubai Customs / Abu Dhabi ATLP (the UAE differs by emirate).' },
-  { key: 'tariff_code_length', label: 'Tariff code length', kind: 'number', hint: 'Digits of a national tariff code. MARSA reads 12-digit codes: another length is a failing check.' },
+  { key: 'tariff_code_length', label: 'Tariff code length', kind: 'number', hint: 'Digits of a national tariff code. Every code on a declaration, in a tariff file and in a rule is checked against it.' },
   { key: 'duty_base', label: 'Duty base', kind: 'text', hint: 'What duty is worked on, for example CIF. CIF or FOB: the duty is estimated on that value.' },
   { key: 'customs_currency', label: 'Customs currency', kind: 'text', hint: 'Three letters; values are declared in it.' },
   { key: 'import_vat_percent', label: 'Import VAT rate (%)', kind: 'number', hint: 'Entered by the Owner. No default: without it VAT is not estimated.' },

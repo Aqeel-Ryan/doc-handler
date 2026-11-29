@@ -22,13 +22,13 @@ beforeAll(async () => {
 afterAll(async () => db.end());
 
 describe('reading a tariff file', () => {
-  it('every code must be exactly 12 digits; the problems say which row', () => {
-    const p = parseTariffCsv(csv(['870323100001,ok,5', '8703231000,short,5', '87032310000A,letters,5', '870323100001,again,5', '111111111111,bad duty,abc']));
+  it('every code must be exactly the country’s length (here 12); the problems say which row', () => {
+    const p = parseTariffCsv(csv(['870323100001,ok,5', '8703231000,short,5', '87032310000A,letters,5', '870323100001,again,5', '111111111111,bad duty,abc']), 12);
     expect(p.lines.map((l) => l.code12)).toEqual(['870323100001']);
     expect(p.problems).toEqual(['Row 3: "8703231000" is not a 12-digit code.', 'Row 4: "87032310000A" is not a 12-digit code.', 'Row 5: 870323100001 appears twice.', 'Row 6: the duty is not a number.']);
   });
   it('dots and spaces in a code are removed; "free" is 0', () => {
-    const p = parseTariffCsv(csv(['8703.23.10 0001,Cars,free']));
+    const p = parseTariffCsv(csv(['8703.23.10 0001,Cars,free']), 12);
     expect(p.lines[0]).toMatchObject({ code12: '870323100001', duty_percent: 0 });
   });
   it('a file with no code column is refused', () => { expect(parseTariffCsv('a,b\n1,2').problems[0]).toMatch(/must name the columns/); });

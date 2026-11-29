@@ -149,7 +149,7 @@ export class PurchaseController {
     return { ok: true };
   }
 
-  /** A cost that arrived after the customer was invoiced: with Accounts a supplementary invoice is drafted; without, it waits for approval to go to the TMS. */
+  /** A cost that arrived after the customer was invoiced: a supplementary invoice is drafted (supplier invoices are Accounts-only). */
   @Need('job.work')
   @Post('invoices/purchase/:id/bill-late-cost')
   @HttpCode(200)

@@ -63,7 +63,7 @@ export function buildFilingPack(i: PackInput): FilingPack {
     field('customs_value', `Customs value (CIF)${cc ? `, ${cc}` : ''}`, 'القيمة الجمركية (CIF)', i.estimate?.cif, { required: true, source: 'MARSA estimate: check it' }),
   ];
   const lines = i.lines.map((l) => ({ no: l.line_no, fields: [
-    field('hs_code', 'Tariff code (12 digits)', 'رمز التعرفة (12 رقماً)', l.hs_code, { required: true }),
+    field('hs_code', 'Tariff code', 'رمز التعرفة', l.hs_code, { required: true }),
     field('description_en', 'Goods description', 'وصف البضاعة', l.description_en, { required: true }),
     field('description_ar', 'Goods description (Arabic)', 'وصف البضاعة بالعربية', l.arabic_status === 'draft' ? '' : l.description_ar, { required: i.arabicRequired, source: l.arabic_status === 'draft' ? 'draft: not confirmed yet' : null }),
     field('origin_country', 'Country of origin', 'بلد المنشأ', l.origin_country, { required: true }),
