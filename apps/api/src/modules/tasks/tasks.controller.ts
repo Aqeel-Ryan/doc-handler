@@ -10,7 +10,7 @@ import { Core } from '../../common/module.guard.ts';
 import { Need, recordDenial } from '../../common/permission.guard.ts';
 import { parse } from '../../common/http.ts';
 import { jobMessageView } from '../jobs/message-view.ts';
-import { openConflicts, outboundView } from '@marsa/module-workflow';
+import { openConflicts, outboundView, rulesForJob, workingDaysAfter } from '@marsa/module-workflow';
 
 const DEPT_MODULE: Record<string, ModuleName> = { sales: 'sales', documentation: 'ops_docs', operations: 'ops_docs', customs: 'customs', transport: 'transport', accounts: 'accounts' };
 const ALERT_TITLE: Record<string, string> = {
@@ -288,9 +288,16 @@ export async function loadTasks(deps: Deps, req: AuthedRequest) {
         }
       }
       // Two sources disagree (the TMS and a document, say): a problem with both values and where each came from, until a person decides. Nothing is overwritten meanwhile.
+      // Its owner is the job's owner, else an Owner or Manager; it is due one working day after it was raised (the country's weekend, the company's holidays); one click keeps A, keeps B or edits.
+      const managers = (await tx.query(`SELECT id FROM app_user WHERE status = 'active' AND role = 'manager' ORDER BY created_at`)).rows.map((r) => r.id as string);
       for (const c of await openConflicts(tx)) {
-        items.push({ id: `conflict:${c.id}`, source: 'finding', module: 'core', tab: 'needs_you', segment: 'review', reference: c.reference, client: null, title: `The sources disagree on ${String(c.field).replace(/_/g, ' ')}`,
-          explanation: `${c.current_source}: ${c.current_value ?? 'empty'} · ${c.proposed_source}: ${c.proposed_value ?? 'empty'}. Choose which one is right.`.slice(0, 240), route: null, owner: ownerOf(null), since: new Date(c.created_at).toISOString(), deadline: null, href: `/jobs/${c.job_id}` });
+        const rules = await rulesForJob(tx, c.job_id).catch(() => null);
+        const due = await workingDaysAfter(tx, rules && rules.status === 'ok' ? rules.profile.fields : null, new Date(c.created_at), 1);
+        const field = String(c.field).replace(/_/g, ' ');
+        items.push({ id: `conflict:${c.id}`, source: 'finding', module: 'core', tab: 'needs_you', segment: 'review', actionable: true, reference: c.reference, client: null, title: `The sources disagree on ${field}`,
+          explanation: `${c.current_source}: ${c.current_value ?? 'empty'} · ${c.proposed_source}: ${c.proposed_value ?? 'empty'}. Choose which one is right.`.slice(0, 240), route: null,
+          owner: ownerOf(c.assignee_user_id, c.handed_to_user_id, ...managers), since: new Date(c.created_at).toISOString(), deadline: due.toISOString(), href: `/jobs/${c.job_id}`,
+          conflict: { id: c.id, field: c.field, label: field, a: { value: c.current_value, source: c.current_source }, b: { value: c.proposed_value, source: c.proposed_source } } });
       }
       // A pull from the company's TMS that failed: an error with the reason, and Retry where pulling again is harmless (a file connection waits for a file, so it has none).
       for (const k of (await tx.query(`SELECT id, name, adapter, last_error, last_sync_at FROM hub_connection WHERE enabled AND status = 'error'`)).rows) {

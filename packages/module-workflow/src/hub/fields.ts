@@ -128,20 +128,28 @@ export async function fieldSources(tx: Tx, jobId: string): Promise<Array<{ field
   return (await tx.query(`SELECT field, source_kind, source_ref, updated_at FROM job_field_source WHERE job_id = $1 ORDER BY field`, [jobId])).rows.map((r) => ({ ...r, updated_at: new Date(r.updated_at).toISOString() }));
 }
 
-/** A person settles a conflict: keep what is there, or take what was proposed. The reason is kept. */
-export async function resolveConflict(tx: Tx, actor: { label: string }, id: string, take: 'current' | 'proposed', reason: string): Promise<void> {
-  if (reason.trim().length < 3) throw new WorkflowError('invalid', 'Say why, in a few words.');
+/** A person settles a conflict in one click: keep what is there (A), take what was proposed (B), or type the right value (edit). A reason is optional; with none, the choice itself is recorded. */
+export async function resolveConflict(tx: Tx, actor: { label: string }, id: string, take: 'current' | 'proposed' | 'edit', reason?: string | null, value?: string | null): Promise<void> {
   const c = (await tx.query(`SELECT * FROM hub_conflict WHERE id = $1 AND status = 'open' FOR UPDATE`, [id])).rows[0];
   if (!c) throw new WorkflowError('not_found', 'Not found.');
-  if (take === 'proposed') {
-    const def = HUB_FIELDS[c.field]!;
-    await tx.query(`UPDATE job SET ${c.field} = $2, updated_at = now() WHERE id = $1`, [c.job_id, def.type === 'number' ? Number(c.proposed_value) : c.proposed_value]);
-    const [kind, ref] = String(c.proposed_source).split(':') as [SourceKind, string | undefined];
-    await setProvenance(tx, c.job_id, c.field, c.proposed_value, { kind, ref: ref ?? null });
+  const def = HUB_FIELDS[c.field]!;
+  const why = reason?.trim() || (take === 'current' ? `kept ${c.current_source}` : take === 'proposed' ? `took ${c.proposed_source}` : 'corrected by hand');
+  let finalValue: string | null = take === 'proposed' ? c.proposed_value : c.current_value;
+  if (take === 'edit') {
+    const v = value?.trim() ?? '';
+    if (!v) throw new WorkflowError('invalid', 'Type the right value.');
+    if (def.type === 'number' && !Number.isFinite(Number(v))) throw new WorkflowError('invalid', 'This field is a number.');
+    if (def.type === 'date' && !/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new WorkflowError('invalid', 'Give the date as year-month-day.');
+    finalValue = v;
   }
-  await tx.query(`UPDATE hub_conflict SET status = 'resolved', resolution = $2, reason = $3, resolved_by = $4, resolved_at = now() WHERE id = $1`, [id, take === 'proposed' ? 'took_proposed' : 'kept_current', reason.trim(), actor.label]);
-  await audit(tx, { actor: actor.label, action: 'hub.conflict_resolved', entity: 'job', entityId: c.job_id, data: { field: c.field, took: take, current: c.current_value, proposed: c.proposed_value, reason: reason.trim() } });
+  if (take !== 'current') {
+    await tx.query(`UPDATE job SET ${c.field} = $2, updated_at = now() WHERE id = $1`, [c.job_id, def.type === 'number' ? Number(finalValue) : finalValue]);
+    if (take === 'edit') await setProvenance(tx, c.job_id, c.field, finalValue, { kind: 'person', ref: actor.label });
+    else { const [kind, ref] = String(c.proposed_source).split(':') as [SourceKind, string | undefined]; await setProvenance(tx, c.job_id, c.field, c.proposed_value, { kind, ref: ref ?? null }); }
+  }
+  await tx.query(`UPDATE hub_conflict SET status = 'resolved', resolution = $2, reason = $3, resolved_by = $4, resolved_at = now() WHERE id = $1`, [id, take === 'proposed' ? 'took_proposed' : take === 'edit' ? 'edited' : 'kept_current', why, actor.label]);
+  await audit(tx, { actor: actor.label, action: 'hub.conflict_resolved', entity: 'job', entityId: c.job_id, data: { field: c.field, took: take, current: c.current_value, proposed: c.proposed_value, value: finalValue, reason: why } });
 }
 export async function openConflicts(tx: Tx, jobId?: string) {
-  return (await tx.query(`SELECT c.id, c.job_id, j.reference, c.field, c.current_value, c.current_source, c.proposed_value, c.proposed_source, c.created_at FROM hub_conflict c JOIN job j ON j.id = c.job_id WHERE c.status = 'open' AND ($1::uuid IS NULL OR c.job_id = $1) ORDER BY c.created_at`, [jobId ?? null])).rows;
+  return (await tx.query(`SELECT c.id, c.job_id, j.reference, c.field, c.current_value, c.current_source, c.proposed_value, c.proposed_source, c.created_at, j.assignee_user_id, j.handed_to_user_id FROM hub_conflict c JOIN job j ON j.id = c.job_id WHERE c.status = 'open' AND ($1::uuid IS NULL OR c.job_id = $1) ORDER BY c.created_at`, [jobId ?? null])).rows;
 }

@@ -138,8 +138,8 @@ export class HubController {
   @Post('hub/conflicts/:id/resolve')
   @HttpCode(200)
   async resolve(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
-    const b = parse(z.object({ take: z.enum(['current', 'proposed']), reason: z.string().trim().min(3).max(300) }).strict(), body, messagesOnly);
-    try { await this.tx(req, (tx) => resolveConflict(tx, { label: req.actor }, id, b.take, b.reason)); return { ok: true }; } catch (e) { workflowHttpError(e); }
+    const b = parse(z.object({ take: z.enum(['current', 'proposed', 'edit']), reason: z.string().trim().max(300).nullish(), value: z.string().trim().max(300).nullish() }).strict(), body, messagesOnly);
+    try { await this.tx(req, (tx) => resolveConflict(tx, { label: req.actor }, id, b.take, b.reason, b.value)); return { ok: true }; } catch (e) { workflowHttpError(e); }
   }
 
   @Need('booking.push')

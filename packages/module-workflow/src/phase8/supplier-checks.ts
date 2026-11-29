@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { Tx } from '@marsa/db';
 import { audit, customerKey, decodeZatcaQr, dbEntitlements, ZATCA_COUNTRY, ZatcaQrError } from '@marsa/kernel';
 import { addCharge } from '../charges.ts';
@@ -142,22 +143,49 @@ export async function assertNoOpenCritical(tx: Tx, invoiceId: string): Promise<v
 // ── bank details, stored once
 export interface Bank { holder?: string | null; iban?: string | null; account?: string | null; bank?: string | null; swift?: string | null }
 export async function getSupplierBank(tx: Tx, supplierName: string) {
-  return (await tx.query(`SELECT supplier_name, holder, iban, account, bank, swift, confirmed_by, confirmed_at FROM supplier_bank WHERE supplier_key = $1`, [supplierKeyOf(supplierName)])).rows[0] ?? null;
+  return (await tx.query(`SELECT supplier_name, holder, iban, account, bank, swift, confirmed_by, confirmed_at, confirm_reason FROM supplier_bank WHERE supplier_key = $1`, [supplierKeyOf(supplierName)])).rows[0] ?? null;
 }
-/** An Owner or Finance enters or confirms the supplier's bank details. The only way they change: an invoice never does it. */
-export async function confirmSupplierBank(tx: Tx, actor: { label: string; role: string }, supplierName: string, b: Bank): Promise<void> {
+const sameBank = (a: Bank | null | undefined, b: Bank | null | undefined) => {
+  const n = (x?: string | null) => (x ?? '').replace(/\s+/g, '').toUpperCase();
+  return !!a && !!b && n(a.iban) === n(b.iban) && n(a.account) === n(b.account) && n(a.holder) === n(b.holder) && n(a.bank) === n(b.bank) && n(a.swift) === n(b.swift);
+};
+/**
+ * An Owner or Finance enters or confirms the supplier's bank details. The only way they change: an invoice never does it. The first time needs no reason; replacing details that were confirmed
+ * before needs one (what changed and why: a call-back, a letter), and it is kept with the record and in the audit log with the old and the new details.
+ */
+export async function confirmSupplierBank(tx: Tx, actor: { label: string; role: string }, supplierName: string, b: Bank, reason?: string | null): Promise<void> {
   if (!['owner', 'finance'].includes(actor.role)) throw new WorkflowError('forbidden', 'Only an Owner or Finance confirms a supplier’s bank details.');
   if (!(b.iban?.trim() || b.account?.trim())) throw new WorkflowError('invalid', 'Give an IBAN or an account number.');
   if (b.iban?.trim() && !/^[A-Za-z]{2}\d{2}[A-Za-z0-9]{10,30}$/.test(b.iban.replace(/\s+/g, ''))) throw new WorkflowError('invalid', 'An IBAN is two letters, two digits and the account number, without spaces.');
   const key = supplierKeyOf(supplierName);
   const was = await getSupplierBank(tx, supplierName);
+  const changed = !!was && !sameBank(was, b);
+  const why = reason?.trim() || null;
+  if (changed && (!why || why.length < 5)) throw new WorkflowError('invalid', 'Say why these new details replace the confirmed ones (for example: confirmed by phone with the supplier).');
   await tx.query(
-    `INSERT INTO supplier_bank (tenant_id, supplier_key, supplier_name, holder, iban, account, bank, swift, confirmed_by) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8)
-     ON CONFLICT (tenant_id, supplier_key) DO UPDATE SET holder = EXCLUDED.holder, iban = EXCLUDED.iban, account = EXCLUDED.account, bank = EXCLUDED.bank, swift = EXCLUDED.swift, confirmed_by = EXCLUDED.confirmed_by, confirmed_at = now()`,
-    [key, supplierName.trim(), b.holder?.trim() || null, b.iban?.replace(/\s+/g, '').toUpperCase() || null, b.account?.trim() || null, b.bank?.trim() || null, b.swift?.trim() || null, actor.label]);
-  await audit(tx, { actor: actor.label, action: 'supplier.bank_confirmed', entity: 'supplier', entityId: null, data: { supplier: supplierName.trim(), changed: !!was, from: was?.iban ?? was?.account ?? null, to: b.iban ?? b.account ?? null } });
+    `INSERT INTO supplier_bank (tenant_id, supplier_key, supplier_name, holder, iban, account, bank, swift, confirmed_by, confirm_reason) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9)
+     ON CONFLICT (tenant_id, supplier_key) DO UPDATE SET holder = EXCLUDED.holder, iban = EXCLUDED.iban, account = EXCLUDED.account, bank = EXCLUDED.bank, swift = EXCLUDED.swift, confirmed_by = EXCLUDED.confirmed_by, confirm_reason = EXCLUDED.confirm_reason, confirmed_at = now()`,
+    [key, supplierName.trim(), b.holder?.trim() || null, b.iban?.replace(/\s+/g, '').toUpperCase() || null, b.account?.trim() || null, b.bank?.trim() || null, b.swift?.trim() || null, actor.label, why]);
+  await audit(tx, { actor: actor.label, action: changed ? 'supplier.bank_changed' : 'supplier.bank_confirmed', entity: 'supplier', entityId: null,
+    data: { supplier: supplierName.trim(), reason: why, from: was ? { holder: was.holder, iban: was.iban, account: was.account, bank: was.bank, swift: was.swift } : null, to: { holder: b.holder ?? null, iban: b.iban?.replace(/\s+/g, '').toUpperCase() ?? null, account: b.account ?? null, bank: b.bank ?? null, swift: b.swift ?? null } } });
   // an invoice already waiting on those details is looked at again
   for (const r of (await tx.query(`SELECT id FROM purchase_invoice WHERE supplier_key = $1 AND status <> 'posted'`, [key])).rows) await refreshFindings(tx, actor.label, r.id);
+}
+/** "Confirm new details": the details printed on THIS invoice become the confirmed record, by an Owner or Finance, with a reason. */
+export async function confirmBankFromInvoice(tx: Tx, actor: { label: string; role: string }, invoiceId: string, reason: string): Promise<void> {
+  const inv = (await tx.query(`SELECT supplier_name, bank FROM purchase_invoice WHERE id = $1`, [invoiceId])).rows[0];
+  if (!inv) throw new WorkflowError('not_found', 'Not found.');
+  if (!inv.bank) throw new WorkflowError('conflict', 'This invoice carries no bank details.');
+  await confirmSupplierBank(tx, actor, inv.supplier_name, inv.bank as Bank, reason);
+}
+export async function listSuppliers(tx: Tx) {
+  return (await tx.query(
+    `WITH s AS (SELECT supplier_key, max(supplier_name) AS name FROM (SELECT supplier_key, supplier_name FROM purchase_invoice WHERE supplier_key IS NOT NULL UNION ALL SELECT supplier_key, supplier_name FROM supplier_bank UNION ALL SELECT supplier_key, supplier_name FROM supplier_contact) x GROUP BY supplier_key)
+     SELECT s.supplier_key, s.name, b.holder, b.iban, b.account, b.bank, b.swift, b.confirmed_by, b.confirmed_at, b.confirm_reason,
+            (SELECT count(*)::int FROM purchase_invoice i WHERE i.supplier_key = s.supplier_key) AS invoices,
+            (SELECT count(*)::int FROM purchase_invoice i WHERE i.supplier_key = s.supplier_key AND i.bank IS NOT NULL AND i.status <> 'posted') AS open_with_bank,
+            COALESCE((SELECT json_agg(json_build_object('id', c.id, 'name', c.name, 'email', c.email) ORDER BY c.created_at) FROM supplier_contact c WHERE c.supplier_key = s.supplier_key), '[]'::json) AS contacts
+       FROM s LEFT JOIN supplier_bank b ON b.supplier_key = s.supplier_key ORDER BY s.name`)).rows;
 }
 
 // ── the supplier's own job number, kept on our job
@@ -173,29 +201,135 @@ export async function supplierRefsOf(tx: Tx, jobId: string) {
   return (await tx.query(`SELECT supplier_key, ref, created_at FROM job_supplier_ref WHERE job_id = $1 ORDER BY created_at`, [jobId])).rows;
 }
 
-// ── an invoice that matches no job: a task, and a request to the supplier (a draft a person sends)
+// ── an invoice that matches no job: a task, and a request to the supplier (a draft; a person approves and sends it like any other message)
+const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+export interface SupplierContact { id: string | null; name: string | null; email: string; source: 'saved' | 'partner' }
+
+/** The people at a supplier that someone saved: the supplier's own contacts, and the emails on the freight partner an invoice is linked to. Never an address from an incoming mail. */
+export async function savedContacts(tx: Tx, supplierName: string, partnerId: string | null = null): Promise<SupplierContact[]> {
+  const own = (await tx.query(`SELECT id, name, email FROM supplier_contact WHERE supplier_key = $1 ORDER BY created_at`, [supplierKeyOf(supplierName)])).rows.map((r) => ({ id: r.id as string, name: r.name as string | null, email: String(r.email).toLowerCase(), source: 'saved' as const }));
+  const partner = partnerId ? ((await tx.query(`SELECT emails FROM freight_partner WHERE id = $1`, [partnerId])).rows[0]?.emails as string[] | null) ?? [] : [];
+  const seen = new Set(own.map((c) => c.email));
+  return [...own, ...partner.map((e) => String(e).toLowerCase()).filter((e) => EMAIL.test(e) && !seen.has(e)).map((email) => ({ id: null, name: null, email, source: 'partner' as const }))];
+}
+export async function addSupplierContact(tx: Tx, actor: string, supplierName: string, c: { name?: string | null; email: string }): Promise<void> {
+  const email = c.email.trim().toLowerCase();
+  const bad = c.email.trim();
+  if (!EMAIL.test(email)) throw new WorkflowError('invalid', `“${bad}” is not an email address.`);
+  if (supplierName.trim().length < 2) throw new WorkflowError('invalid', 'Say which supplier this person works for.');
+  await tx.query(`INSERT INTO supplier_contact (tenant_id, supplier_key, supplier_name, name, email, created_by) VALUES (app_current_tenant(), $1, $2, $3, $4, $5) ON CONFLICT (tenant_id, supplier_key, email) DO UPDATE SET name = COALESCE(EXCLUDED.name, supplier_contact.name)`, [supplierKeyOf(supplierName), supplierName.trim(), c.name?.trim() || null, email, actor]);
+  await audit(tx, { actor, action: 'supplier.contact_added', entity: 'supplier', entityId: null, data: { supplier: supplierName.trim(), email } });
+  // a request waiting for somebody to ask: with one contact it has its recipient now
+  for (const r of (await tx.query(`SELECT d.invoice_id FROM supplier_request_draft d JOIN purchase_invoice i ON i.id = d.invoice_id WHERE d.status = 'draft' AND cardinality(d.to_addrs) = 0 AND i.supplier_key = $1`, [supplierKeyOf(supplierName)])).rows) await defaultRecipient(tx, r.invoice_id);
+}
+export async function removeSupplierContact(tx: Tx, actor: string, id: string): Promise<void> {
+  const r = await tx.query(`DELETE FROM supplier_contact WHERE id = $1 RETURNING supplier_name, email`, [id]);
+  if (!r.rowCount) throw new WorkflowError('not_found', 'Not found.');
+  await audit(tx, { actor, action: 'supplier.contact_removed', entity: 'supplier', entityId: null, data: { supplier: r.rows[0].supplier_name, email: r.rows[0].email } });
+}
+
+/** With exactly one saved contact the request is addressed to that person; with none or several, a person chooses (or adds one). */
+async function defaultRecipient(tx: Tx, invoiceId: string): Promise<void> {
+  const inv = (await tx.query(`SELECT supplier_name, partner_id FROM purchase_invoice WHERE id = $1`, [invoiceId])).rows[0];
+  if (!inv) return;
+  const cs = await savedContacts(tx, inv.supplier_name, inv.partner_id);
+  if (cs.length === 1) await tx.query(`UPDATE supplier_request_draft SET to_addrs = $2 WHERE invoice_id = $1 AND status = 'draft' AND cardinality(to_addrs) = 0`, [invoiceId, [cs[0]!.email]]);
+}
+
 export async function requestFromSupplier(tx: Tx, actor: string, invoiceId: string): Promise<string | null> {
-  const inv = (await tx.query(`SELECT i.id, i.supplier_name, i.invoice_no, i.match_status, i.job_id, i.partner_id, p.emails FROM purchase_invoice i LEFT JOIN freight_partner p ON p.id = i.partner_id WHERE i.id = $1`, [invoiceId])).rows[0];
+  const inv = (await tx.query(`SELECT i.id, i.supplier_name, i.invoice_no, i.match_status, i.job_id, i.partner_id FROM purchase_invoice i WHERE i.id = $1`, [invoiceId])).rows[0];
   if (!inv || inv.job_id || inv.match_status === 'matched') return null;
-  const open = (await tx.query(`SELECT id FROM supplier_request_draft WHERE invoice_id = $1 AND status = 'draft'`, [invoiceId])).rows[0];
+  const open = (await tx.query(`SELECT id FROM supplier_request_draft WHERE invoice_id = $1 AND status IN ('draft', 'sending', 'failed')`, [invoiceId])).rows[0];
   if (open) return open.id as string;
   const subject = `Your invoice ${inv.invoice_no}: which shipment is it for?`;
-  const body = `Dear ${inv.supplier_name} team,\n\nWe received your invoice ${inv.invoice_no} but cannot tell which shipment it is for. Please send us the bill of lading number or the customs declaration number (and the container number, if you have it) it relates to, so we can match it and process it.\n\nThank you.`;
-  const id = (await tx.query(`INSERT INTO supplier_request_draft (tenant_id, invoice_id, to_addrs, subject, body, created_by) VALUES (app_current_tenant(), $1, $2, $3, $4, $5) RETURNING id`, [invoiceId, (inv.emails as string[] | null) ?? [], subject, body, actor])).rows[0].id as string;
-  const title = `${inv.supplier_name} invoice ${inv.invoice_no} matches no job`;
+  const body = `Dear ${inv.supplier_name} team,\n\nWe received your invoice ${inv.invoice_no} but cannot tell which shipment it is for. Please send us the bill of lading number or the customs declaration number (and the container number, if you have it) it relates to, and we will match and process it.\n\nThank you.`;
+  const id = (await tx.query(`INSERT INTO supplier_request_draft (tenant_id, invoice_id, to_addrs, subject, body, created_by) VALUES (app_current_tenant(), $1, '{}', $2, $3, $4) RETURNING id`, [invoiceId, subject, body, actor])).rows[0].id as string;
+  await defaultRecipient(tx, invoiceId);
+  const contacts = await savedContacts(tx, inv.supplier_name, inv.partner_id);
+  const title = contacts.length === 0 ? `${inv.supplier_name} invoice ${inv.invoice_no} matches no job: add a contact at ${inv.supplier_name} to ask`
+    : contacts.length > 1 ? `${inv.supplier_name} invoice ${inv.invoice_no} matches no job: choose who to ask at ${inv.supplier_name}` : `${inv.supplier_name} invoice ${inv.invoice_no} matches no job`;
+  const detail = contacts.length === 0 ? 'No job has its references, and nobody is saved as a contact for this supplier: add one on the invoice, then read the request MARSA drafted and send it. MARSA never takes an address from an incoming mail.'
+    : contacts.length > 1 ? 'No job has its references. Choose which saved contact the request goes to, read it, then send it. Or assign the invoice to a job.' : 'No job has its references. Assign it to a job, or read the request MARSA drafted for the supplier and send it.';
   for (const u of (await tx.query(`SELECT id FROM app_user WHERE status = 'active' AND (department = 'accounts' OR role IN ('owner', 'manager', 'finance'))`)).rows) {
     if ((await tx.query(`SELECT 1 FROM user_task WHERE user_id = $1 AND link = $2 AND title = $3 AND status = 'open'`, [u.id, `/invoices/${invoiceId}`, title])).rows[0]) continue;
-    await tx.query(`INSERT INTO user_task (tenant_id, user_id, title, detail, link, created_by) VALUES (app_current_tenant(), $1, $2, $3, $4, $5)`, [u.id, title, 'No job has its references. Assign it to a job, or send the supplier the request MARSA drafted for the bill of lading or declaration number.', `/invoices/${invoiceId}`, 'service:supplier-invoices']);
+    await tx.query(`INSERT INTO user_task (tenant_id, user_id, title, detail, link, created_by) VALUES (app_current_tenant(), $1, $2, $3, $4, $5)`, [u.id, title, detail, `/invoices/${invoiceId}`, actor]);
     await alertTask(tx, u.id, title, `/invoices/${invoiceId}`);
   }
   await audit(tx, { actor, action: 'purchase_invoice.supplier_request_drafted', entity: 'purchase_invoice', entityId: invoiceId, data: { draft: id } });
   return id;
 }
-/** A person sends the request themselves (MARSA sends nothing to a supplier: there is no job conversation to thread it on) and records that it went. */
-export async function markRequestSent(tx: Tx, actor: string, invoiceId: string): Promise<void> {
-  const r = await tx.query(`UPDATE supplier_request_draft SET status = 'sent', sent_by = $2, sent_at = now() WHERE invoice_id = $1 AND status = 'draft' RETURNING id`, [invoiceId, actor]);
+
+/** A person picks who the request goes to, among the supplier's SAVED contacts only (an address from anywhere else is refused). */
+export async function chooseRequestRecipients(tx: Tx, actor: string, invoiceId: string, emails: string[]): Promise<void> {
+  const inv = (await tx.query(`SELECT supplier_name, partner_id FROM purchase_invoice WHERE id = $1`, [invoiceId])).rows[0];
+  if (!inv) throw new WorkflowError('not_found', 'Not found.');
+  const saved = new Set((await savedContacts(tx, inv.supplier_name, inv.partner_id)).map((c) => c.email));
+  const picked = [...new Set(emails.map((e) => e.trim().toLowerCase()))];
+  if (!picked.length) throw new WorkflowError('invalid', 'Choose at least one contact.');
+  const bad = picked.find((e) => !saved.has(e));
+  if (bad) throw new WorkflowError('invalid', `“${bad}” is not a saved contact of this supplier. Add the contact first.`);
+  const r = await tx.query(`UPDATE supplier_request_draft SET to_addrs = $2 WHERE invoice_id = $1 AND status IN ('draft', 'failed') RETURNING id`, [invoiceId, picked]);
   if (!r.rowCount) throw new WorkflowError('conflict', 'There is no request waiting.');
-  await audit(tx, { actor, action: 'purchase_invoice.supplier_request_sent', entity: 'purchase_invoice', entityId: invoiceId, data: {} });
+  await audit(tx, { actor, action: 'purchase_invoice.supplier_request_addressed', entity: 'purchase_invoice', entityId: invoiceId, data: { to: picked } });
+}
+
+/** What the person saw and approves: any edit changes it, so the approval no longer applies. */
+export const requestHash = (m: { to_addrs: string[]; subject: string; body: string }) => createHash('sha256').update(JSON.stringify(['supplier_request', m.to_addrs, m.subject, m.body])).digest('hex');
+
+export async function getSupplierRequest(tx: Tx, invoiceId: string) {
+  const r = (await tx.query(`SELECT id, status, to_addrs, subject, body, sent_at, replied_at, error FROM supplier_request_draft WHERE invoice_id = $1 AND status <> 'cancelled' ORDER BY created_at DESC LIMIT 1`, [invoiceId])).rows[0];
+  return r ? { ...r, content_hash: requestHash(r) } : null;
+}
+
+export interface SupplierRequestToSend { id: string; invoice_id: string; delivered_to: string[]; delivered_subject: string; body: string; thread: { inReplyTo: string | null; references: string[]; threadId: string | null } }
+/** A person approved this request: lock it for sending. Only a person in Accounts (or an Owner / Manager); the hash must match what they read; the recipients must be saved contacts of the supplier; the mailbox's hourly cap holds. */
+export async function claimSupplierRequest(tx: Tx, actor: { label: string; role?: string; functions?: readonly string[] }, invoiceId: string, a: { contentHash: string; mailboxId: string; hourlyCap: number }): Promise<SupplierRequestToSend> {
+  if (!(actor.role === 'owner' || actor.role === 'manager' || actor.role === 'finance' || actor.functions?.includes('accounts'))) throw new WorkflowError('forbidden', 'Only Accounts, a Manager or an Owner sends a request to a supplier.');
+  const d = (await tx.query(`SELECT d.*, i.supplier_name, i.partner_id FROM supplier_request_draft d JOIN purchase_invoice i ON i.id = d.invoice_id WHERE d.invoice_id = $1 AND d.status IN ('draft', 'failed') FOR UPDATE OF d`, [invoiceId])).rows[0];
+  if (!d) throw new WorkflowError('conflict', 'There is no request waiting.');
+  if (requestHash(d) !== a.contentHash) throw new WorkflowError('conflict', 'The request changed after you opened it. Read it again before sending.');
+  const to = d.to_addrs as string[];
+  if (!to.length) throw new WorkflowError('invalid', 'Choose or add a contact to send this to.');
+  const saved = new Set((await savedContacts(tx, d.supplier_name, d.partner_id)).map((c) => c.email));
+  const bad = to.find((e) => !saved.has(e.toLowerCase()));
+  if (bad) throw new WorkflowError('invalid', `“${bad}” is not a saved contact of ${d.supplier_name}.`);
+  const lastHour = (await tx.query(
+    `SELECT (SELECT count(*) FROM job_message WHERE mailbox_id = $1 AND status IN ('sent', 'sending') AND sent_at > now() - interval '1 hour')
+          + (SELECT count(*) FROM outbound_message WHERE mailbox_id = $1 AND status IN ('sent', 'sending') AND sent_at > now() - interval '1 hour')
+          + (SELECT count(*) FROM supplier_request_draft WHERE mailbox_id = $1 AND status IN ('sent', 'sending') AND sent_at > now() - interval '1 hour') AS n`, [a.mailboxId])).rows[0].n;
+  if (Number(lastHour) >= a.hourlyCap) throw new WorkflowError('conflict', `This mailbox already sent ${a.hourlyCap} messages in the last hour. Try again later.`);
+  // a second request about the same invoice continues the first one's thread
+  const prior = (await tx.query(`SELECT rfc_message_id, thread_id, subject, reply_message_id_hash FROM supplier_request_draft WHERE invoice_id = $1 AND status = 'sent' AND rfc_message_id IS NOT NULL ORDER BY sent_at`, [invoiceId])).rows;
+  const subject = prior.length && !/^\s*re:/i.test(d.subject) ? `Re: ${String(prior[0].subject).replace(/^(\s*re:\s*)+/i, '')}` : d.subject as string;
+  const ok = await tx.query(`UPDATE supplier_request_draft SET status = 'sending', approved_by = $2, mailbox_id = $3, delivered_to = $4, delivered_subject = $5, sent_at = now(), error = NULL WHERE id = $1 AND status IN ('draft', 'failed') RETURNING id`, [d.id, actor.label, a.mailboxId, to, subject]);
+  if (!ok.rowCount) throw new WorkflowError('conflict', 'This request is already being sent.');
+  return { id: d.id, invoice_id: invoiceId, delivered_to: to, delivered_subject: subject, body: d.body, thread: { inReplyTo: prior.length ? prior[prior.length - 1].rfc_message_id : null, references: prior.map((p) => p.rfc_message_id as string), threadId: prior.length ? prior[prior.length - 1].thread_id : null } };
+}
+export async function markSupplierRequestSent(tx: Tx, actor: { label: string }, m: SupplierRequestToSend, sent: { providerMessageId: string; threadId?: string | null; rfcId: string; rfcIdHash: string }): Promise<void> {
+  await tx.query(`UPDATE supplier_request_draft SET status = 'sent', provider_message_id = $2, thread_id = $3, rfc_message_id = $4, rfc_message_id_hash = $5, sent_by = $6 WHERE id = $1`, [m.id, sent.providerMessageId, sent.threadId ?? null, sent.rfcId, sent.rfcIdHash, actor.label]);
+  await audit(tx, { actor: actor.label, action: 'purchase_invoice.supplier_request_sent', entity: 'purchase_invoice', entityId: m.invoice_id, data: { to: m.delivered_to, subject: m.delivered_subject, provider_message_id: sent.providerMessageId } });
+}
+export async function markSupplierRequestFailed(tx: Tx, id: string, error: string): Promise<void> {
+  await tx.query(`UPDATE supplier_request_draft SET status = 'failed', error = $2 WHERE id = $1`, [id, error]);
+}
+
+/**
+ * A mail that answers a request MARSA's people sent to a supplier (by the reply chain, never by who it is from): the reply is recorded on the request and Accounts get a task to read it and assign the
+ * invoice. The mail itself becomes an Inbox item for a person; nothing is read or applied by itself.
+ */
+export async function matchSupplierReply(tx: Tx, chainHashes: string[], mailHash: string): Promise<{ invoiceId: string; supplier: string; invoiceNo: string } | null> {
+  if (!chainHashes.length) return null;
+  const d = (await tx.query(`SELECT d.id, d.invoice_id, i.supplier_name, i.invoice_no FROM supplier_request_draft d JOIN purchase_invoice i ON i.id = d.invoice_id WHERE d.rfc_message_id_hash = ANY($1) AND d.status = 'sent' ORDER BY d.sent_at DESC LIMIT 1`, [chainHashes])).rows[0];
+  if (!d) return null;
+  await tx.query(`UPDATE supplier_request_draft SET replied_at = COALESCE(replied_at, now()), reply_message_id_hash = COALESCE(reply_message_id_hash, $2) WHERE id = $1`, [d.id, mailHash]);
+  const title = `${d.supplier_name} answered about invoice ${d.invoice_no}`;
+  for (const u of (await tx.query(`SELECT id FROM app_user WHERE status = 'active' AND (department = 'accounts' OR role IN ('owner', 'manager', 'finance'))`)).rows) {
+    if ((await tx.query(`SELECT 1 FROM user_task WHERE user_id = $1 AND link = $2 AND title = $3 AND status = 'open'`, [u.id, `/invoices/${d.invoice_id}`, title])).rows[0]) continue;
+    await tx.query(`INSERT INTO user_task (tenant_id, user_id, title, detail, link, created_by) VALUES (app_current_tenant(), $1, $2, $3, $4, 'service:supplier-invoices')`, [u.id, title, 'Read the reply in the Inbox, then assign the invoice to its job.', `/invoices/${d.invoice_id}`]);
+    await alertTask(tx, u.id, title, `/invoices/${d.invoice_id}`);
+  }
+  await audit(tx, { actor: 'service:supplier-invoices', action: 'purchase_invoice.supplier_replied', entity: 'purchase_invoice', entityId: d.invoice_id, data: {} });
+  return { invoiceId: d.invoice_id, supplier: d.supplier_name, invoiceNo: d.invoice_no };
 }
 
 // ── a cost found after the customer was invoiced

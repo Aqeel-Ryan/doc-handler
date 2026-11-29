@@ -7,7 +7,7 @@ import { alertTask } from './notices.ts';
 import { fxRates } from '../sales/sourcing.ts';
 import { round2 } from '../sales/text.ts';
 import { sanctionsGuard } from '../sanctions/guard.ts';
-import { assertNoOpenCritical, findingsOf, GOV_FEE_WORDS, jobsBySupplierRef, refreshFindings, rememberSupplierRef, requestFromSupplier, supplierKeyOf } from './supplier-checks.ts';
+import { assertNoOpenCritical, findingsOf, GOV_FEE_WORDS, jobsBySupplierRef, refreshFindings, rememberSupplierRef, requestFromSupplier, requestHash, savedContacts, supplierKeyOf } from './supplier-checks.ts';
 import { createHash } from 'node:crypto';
 
 /**
@@ -108,7 +108,7 @@ export async function assignInvoice(tx: Tx, actor: string, id: string, jobId: st
   await audit(tx, { actor, action: 'purchase_invoice.assigned', entity: 'purchase_invoice', entityId: id, data: { job_id: jobId } });
   const r = (await tx.query(`SELECT refs, supplier_name FROM purchase_invoice WHERE id = $1`, [id])).rows[0];
   if (r?.refs?.supplier_job_no) await rememberSupplierRef(tx, jobId, r.supplier_name, r.refs.supplier_job_no, id);
-  await tx.query(`UPDATE supplier_request_draft SET status = 'cancelled' WHERE invoice_id = $1 AND status = 'draft'`, [id]);
+  await tx.query(`UPDATE supplier_request_draft SET status = 'cancelled' WHERE invoice_id = $1 AND status IN ('draft', 'failed')`, [id]);
   await refreshFindings(tx, actor, id);
 }
 
@@ -271,9 +271,10 @@ export async function getPurchaseInvoice(tx: Tx, id: string) {
   const inv = (await tx.query(`SELECT i.*, to_char(i.invoice_date, 'YYYY-MM-DD') AS invoice_date_s, j.reference AS job_reference FROM purchase_invoice i LEFT JOIN job j ON j.id = i.job_id WHERE i.id = $1`, [id])).rows[0];
   if (!inv) return null;
   const lines = (await tx.query(`SELECT line_no, description, category, amount::float8 AS amount, trim(currency) AS currency, tax_amount::float8 AS tax_amount, expected_amount::float8 AS expected_amount, trim(expected_currency) AS expected_currency, expected_source, result, diff::float8 AS diff, note, decision, decided_by FROM purchase_invoice_line WHERE invoice_id = $1 ORDER BY line_no`, [id])).rows;
-  const request = (await tx.query(`SELECT id, to_addrs, subject, body, status, created_at, sent_by, sent_at FROM supplier_request_draft WHERE invoice_id = $1 ORDER BY created_at DESC LIMIT 1`, [id])).rows[0] ?? null;
+  const request = (await tx.query(`SELECT id, to_addrs, subject, body, status, created_at, sent_by, sent_at, replied_at, error FROM supplier_request_draft WHERE invoice_id = $1 ORDER BY created_at DESC LIMIT 1`, [id])).rows[0] ?? null;
+  const sup = request ? { ...request, content_hash: requestHash(request), contacts: await savedContacts(tx, inv.supplier_name, inv.partner_id ?? null) } : null;
   const bank = (await tx.query(`SELECT holder, iban, account, bank, swift, confirmed_by, confirmed_at FROM supplier_bank WHERE supplier_key = $1`, [inv.supplier_key ?? supplierKeyOf(inv.supplier_name)])).rows[0] ?? null;
-  return { ...inv, invoice_date: inv.invoice_date_s, total: Number(inv.total), currency: String(inv.currency).trim(), lines, findings: await findingsOf(tx, id), supplier_request: request, supplier_bank: bank };
+  return { ...inv, invoice_date: inv.invoice_date_s, total: Number(inv.total), currency: String(inv.currency).trim(), lines, findings: await findingsOf(tx, id), supplier_request: sup, supplier_bank: bank };
 }
 
 /** Parses a CSV of supplier invoice lines (one row per line; the rows with the same supplier and invoice number are one invoice). Returns the invoices and a per-row report. */

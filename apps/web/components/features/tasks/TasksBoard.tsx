@@ -19,6 +19,7 @@ export interface BoardTask {
   alert?: AlertData & { kind: string };
   draft?: { id: string; job_id: string; kind: string; to: string[]; subject: string; body: string; content_hash: string };
   failure?: { reason: string; retry: { method: 'POST'; path: string } | null };
+  conflict?: { id: string; field: string; label: string; a: { value: string | null; source: string }; b: { value: string | null; source: string } };
 }
 export interface TaskActivity { at: string; summary: string; href: string }
 export interface SegmentCount { total: number; actionable: number; urgent: number }
@@ -95,6 +96,45 @@ function FailureRow({ t }: { t: BoardTask }) {
         {t.failure?.retry && <button className="button small" disabled={busy || done} onClick={retry} data-testid="failure-retry">{done ? tr('Queued again') : tr('Try again')}</button>}
         <Link className="button small" href={t.href}><T>Open</T></Link>
       </span>
+      {err && <p className="form-error tk-extra" role="alert">{err}</p>}
+    </li>
+  );
+}
+
+/** Two sources disagree on a field: both values and where each came from, settled in one click (keep A, keep B) or by typing the right value. */
+function ConflictRow({ t }: { t: BoardTask }) {
+  const tr = useTr();
+  const router = useRouter();
+  const c = t.conflict!;
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState('');
+  async function settle(take: 'current' | 'proposed' | 'edit') {
+    setBusy(true); setErr(null);
+    const r = await apiFetch(`/hub/conflicts/${c.id}/resolve`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(take === 'edit' ? { take, value } : { take }) });
+    setBusy(false);
+    if (!r.ok) return setErr(await errorText(r));
+    router.refresh();
+  }
+  const shown = (v: string | null) => v ?? tr('empty');
+  return (
+    <li data-testid="task-row" data-source="conflict" data-tone={t.tab} onClick={() => router.push(t.href)}>
+      <span className="tk-ic"><Icon name="alert" size={18} /></span>
+      <span className="tk-who"><Link href={t.href} onClick={(e) => e.stopPropagation()} className="tk-ref">{t.reference}</Link><small dir="auto">{t.client ?? ''}</small></span>
+      <span className="tk-what"><b dir="auto">{t.title_code ? <TD vars={t.title_params}>{t.title_code}</TD> : t.title}</b><small dir="auto">{t.explanation}</small></span>
+      <span className="tk-owner" onClick={(e) => e.stopPropagation()}>
+        <button className="button small" disabled={busy} onClick={() => settle('current')} data-testid="conflict-keep-a" title={c.a.source}>{tr('Keep A: {v}', { v: shown(c.a.value) })}</button>
+        <button className="button small" disabled={busy} onClick={() => settle('proposed')} data-testid="conflict-keep-b" title={c.b.source}>{tr('Keep B: {v}', { v: shown(c.b.value) })}</button>
+        <button className="button small" disabled={busy} onClick={() => setEditing(!editing)} aria-expanded={editing} data-testid="conflict-edit"><T>Edit</T></button>
+        <span className="bk-who" title={t.owner.name} aria-label={tr('Owner: {name}', { name: t.owner.name })} style={{ background: `hsl(${hue(t.owner.name)} 38% 42%)` }}>{initials(t.owner.name)}</span>
+      </span>
+      {editing && (
+        <div className="tk-extra" onClick={(e) => e.stopPropagation()}>
+          <input aria-label={tr('The right value')} dir="auto" value={value} onChange={(e) => setValue(e.target.value)} data-testid="conflict-value" />
+          <button className="button primary small" disabled={busy || !value.trim()} onClick={() => settle('edit')} data-testid="conflict-save"><T>Save</T></button>
+        </div>
+      )}
       {err && <p className="form-error tk-extra" role="alert">{err}</p>}
     </li>
   );
@@ -184,6 +224,7 @@ export function TasksBoard({ tasks, segments, activity, meId, canAssign, isManag
               {slice.map((x) => {
                 if (x.source === 'draft') return <DraftRow key={x.id} t={x} />;
                 if (x.source === 'failure') return <FailureRow key={x.id} t={x} />;
+                if (x.conflict) return <ConflictRow key={x.id} t={x} />;
                 if (x.source === 'alert' && x.alert) return <AlertRow key={x.id} a={{ ...x.alert, data: x.alert.data as AlertData['data'] }} zone={zone} t={t} />;
                 const canHand = !!people && ['finding', 'review', 'triage', 'job'].includes(x.source) && (isManager || x.owner.user_id === meId) && canAssign;
                 return (

@@ -110,12 +110,31 @@ describe('when sources disagree', () => {
     // the same disagreement again does not raise a second conflict
     await tx((t) => ingestRecords(t, rest, [RECORDS[1]!], new Date()));
     expect(await tx((t) => openConflicts(t, j.id))).toHaveLength(1);
-    // a person settles it, with a reason
-    await expect(tx((t) => resolveConflict(t, { label: ME }, c.id, 'proposed', ''))).rejects.toThrow(WorkflowError);
-    await tx((t) => resolveConflict(t, { label: ME }, c.id, 'current', 'the bill of lading is right'));
+    // it has an owner (the job's owner, else an Owner or Manager), a deadline of one working day, and both values for the one-click choice
+    const full = ((await O.get('/tasks')).body.tasks as Array<{ id: string; owner: { user_id: string; name: string }; deadline: string | null; since: string; conflict?: { a: { value: string; source: string }; b: { value: string; source: string }; field: string } }>).find((x) => x.id === `conflict:${c.id}`)!;
+    expect(full.owner.user_id).toBeTruthy();
+    expect(new Date(full.deadline!).getTime()).toBeGreaterThan(new Date(full.since).getTime());
+    expect(new Date(full.deadline!).getTime() - new Date(full.since).getTime()).toBeLessThanOrEqual(4 * 86_400_000); // one working day: at most over a weekend and a holiday
+    expect(full.conflict).toMatchObject({ field: 'weight_kg', a: { value: '6400', source: 'document:bl' }, b: { value: '6500' } });
+    // one click: edit to a value that is not a number is refused; the right value typed is taken as a person's
+    expect((await O.post(`/hub/conflicts/${c.id}/resolve`, { take: 'edit', value: 'heavy' })).status).toBe(400);
+    expect((await O.post(`/hub/conflicts/${c.id}/resolve`, { take: 'edit', value: '6450' })).status).toBe(200);
     expect(await tx((t) => openConflicts(t, j.id))).toHaveLength(0);
     expect(((await O.get('/tasks')).body.tasks as Array<{ id: string }>).some((x) => x.id === `conflict:${c.id}`)).toBe(false);
-    expect((await jobBy(RECORDS[1]!.ref)).weight_kg).toBe(6400);
+    expect((await jobBy(RECORDS[1]!.ref)).weight_kg).toBe(6450);
+    expect((await tx((t) => t.query(`SELECT source_kind FROM job_field_source WHERE job_id = $1 AND field = 'weight_kg'`, [j.id]))).rows[0].source_kind).toBe('person');
+    // keep A: no reason needed, the choice is recorded
+    await tx((t) => ingestRecords(t, rest, [RECORDS[1]!], new Date()));
+    const c2 = (await tx((t) => openConflicts(t, j.id)))[0]!;
+    expect((await O.post(`/hub/conflicts/${c2.id}/resolve`, { take: 'current' })).status).toBe(200);
+    expect((await jobBy(RECORDS[1]!.ref)).weight_kg).toBe(6450);
+    expect((await tx((t) => t.query(`SELECT resolution, reason FROM hub_conflict WHERE id = $1`, [c2.id]))).rows[0]).toMatchObject({ resolution: 'kept_current', reason: expect.stringMatching(/^kept /) });
+    // keep B: the proposed value is taken, with its source
+    await tx((t) => ingestRecords(t, rest, [RECORDS[1]!], new Date()));
+    const c3 = (await tx((t) => openConflicts(t, j.id)))[0]!;
+    expect((await O.post(`/hub/conflicts/${c3.id}/resolve`, { take: 'proposed' })).status).toBe(200);
+    expect((await jobBy(RECORDS[1]!.ref)).weight_kg).toBe(6500);
+    void resolveConflict; void WorkflowError; void ME;
   });
 
   it('the TMS wins commercial fields over MARSA’s own value, by the rule; the Owner can change the rule', async () => {

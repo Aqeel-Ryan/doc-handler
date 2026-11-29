@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { withoutViewer, withTenant } from '@marsa/db';
 import { ApprovalError, ApprovalGate, pgApprovalStore } from '@marsa/kernel';
 import type { Deps } from '@marsa/module-consistency';
-import { billLateCost, confirmSupplierBank, decideFinding, getSupplierBank, markRequestSent, invoicesFromDocuments, assignInvoice, checkInvoice, CATEGORIES, decideLine, getPurchaseInvoice, guessCategory, listPurchaseInvoices, parseCsv, parseInvoiceCsv, postInvoice, postingHash, recordPurchaseInvoice, SUPPLIER_KINDS, sanctions, WorkflowError } from '@marsa/module-workflow';
+import { billLateCost, confirmSupplierBank, decideFinding, getSupplierBank, addSupplierContact, chooseRequestRecipients, confirmBankFromInvoice, listSuppliers, removeSupplierContact, invoicesFromDocuments, assignInvoice, checkInvoice, CATEGORIES, decideLine, getPurchaseInvoice, guessCategory, listPurchaseInvoices, parseCsv, parseInvoiceCsv, postInvoice, postingHash, recordPurchaseInvoice, SUPPLIER_KINDS, sanctions, WorkflowError } from '@marsa/module-workflow';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { InModule } from '../../common/module.guard.ts';
 import { messagesOnly, parse, workflowHttpError } from '../../common/http.ts';
@@ -138,14 +138,56 @@ export class PurchaseController {
     return { ok: true };
   }
 
-  /** The request to the supplier, sent by a person, is recorded as sent. */
+  /** Who the request to the supplier goes to: one or more of the supplier's SAVED contacts (never an address from a mail). Sending it is the Send route, with the approval. */
   @Need('job.work')
-  @Post('invoices/purchase/:id/request/sent')
+  @Post('invoices/purchase/:id/request/recipients')
   @HttpCode(200)
-  async requestSent(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
+  async requestRecipients(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
     await this.accountsOnly(req);
-    if (!req.session) throw new ForbiddenException('Only a person records a send.');
-    await this.run(req, (tx) => markRequestSent(tx, req.actor, id));
+    if (!req.session) throw new ForbiddenException('Only a person addresses a request.');
+    const b = parse(z.object({ emails: z.array(z.string().max(200)).min(1).max(10) }).strict(), body);
+    await this.run(req, (tx) => chooseRequestRecipients(tx, req.actor, id, b.emails));
+    return { ok: true };
+  }
+
+  /** The people saved at suppliers, and the suppliers with their confirmed bank details (an Owner or Finance confirms those). */
+  @Need('job.view')
+  @Get('suppliers')
+  async suppliers(@Req() req: AuthedRequest) {
+    await this.accountsOnly(req);
+    return this.run(req, (tx) => listSuppliers(tx));
+  }
+
+  @Need('job.work')
+  @Post('suppliers/contacts')
+  @HttpCode(200)
+  async addContact(@Req() req: AuthedRequest, @Body() body: unknown) {
+    await this.accountsOnly(req);
+    if (!req.session) throw new ForbiddenException('Only a person saves a contact.');
+    const b = parse(z.object({ supplier_name: z.string().trim().min(2).max(200), name: z.string().max(120).nullish(), email: z.string().trim().max(200) }).strict(), body);
+    await this.run(req, (tx) => addSupplierContact(tx, req.actor, b.supplier_name, { name: b.name, email: b.email }));
+    return { ok: true };
+  }
+
+  @Need('job.work')
+  @Post('suppliers/contacts/:id/remove')
+  @HttpCode(200)
+  async removeContact(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    await this.accountsOnly(req);
+    if (!req.session) throw new ForbiddenException('Only a person removes a contact.');
+    await this.run(req, (tx) => removeSupplierContact(tx, req.actor, id));
+    return { ok: true };
+  }
+
+  /** "Confirm new details": the bank details printed on this invoice become the confirmed record. An Owner or Finance, with a reason; the audit log keeps the old and the new. */
+  @Need('job.view')
+  @Post('invoices/purchase/:id/bank/confirm')
+  @HttpCode(200)
+  async confirmBankOfInvoice(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    await this.accountsOnly(req);
+    if (!req.session) throw new ForbiddenException('Only a person confirms bank details.');
+    const b = parse(z.object({ reason: z.string().max(500) }).strict(), body);
+    await this.run(req, (tx) => confirmBankFromInvoice(tx, { label: req.actor, role: req.session!.role }, id, b.reason));
     return { ok: true };
   }
 
@@ -173,8 +215,8 @@ export class PurchaseController {
   async confirmBank(@Req() req: AuthedRequest, @Body() body: unknown) {
     await this.accountsOnly(req);
     if (!req.session) throw new ForbiddenException('Only a person confirms bank details.');
-    const b = parse(z.object({ supplier_name: z.string().trim().min(2).max(200), holder: z.string().max(120).nullish(), iban: z.string().max(60).nullish(), account: z.string().max(60).nullish(), bank: z.string().max(120).nullish(), swift: z.string().max(20).nullish() }).strict(), body, messagesOnly);
-    await this.run(req, (tx) => confirmSupplierBank(tx, { label: req.actor, role: req.session!.role }, b.supplier_name, b));
+    const b = parse(z.object({ supplier_name: z.string().trim().min(2).max(200), holder: z.string().max(120).nullish(), iban: z.string().max(60).nullish(), account: z.string().max(60).nullish(), bank: z.string().max(120).nullish(), swift: z.string().max(20).nullish(), reason: z.string().max(500).nullish() }).strict(), body, messagesOnly);
+    await this.run(req, (tx) => confirmSupplierBank(tx, { label: req.actor, role: req.session!.role }, b.supplier_name, b, b.reason));
     return { ok: true };
   }
 

@@ -60,15 +60,13 @@ describe('9. matching: by what identifies the shipment, never by amount or date'
     const r = await rec({ invoice_date: '2026-11-20', lines: [{ description: 'Terminal handling', amount: 1000, tax_amount: 150 }] });
     expect(await one(r.body.id)).toMatchObject({ match_status: 'unmatched', job_id: null });
   });
-  it('an invoice that matches no job is a task for Accounts and a drafted request to the supplier for the bill of lading or declaration number; a person sends it; assigning cancels it', async () => {
+  it('an invoice that matches no job is a task for Accounts and a drafted request to the supplier for the bill of lading or declaration number; with no saved contact the task asks for one; assigning cancels it', async () => {
     const r = await rec({ supplier_name: 'Lonely Lines', refs: {} });
     const inv = await one(r.body.id);
-    expect(inv.supplier_request).toMatchObject({ status: 'draft', subject: expect.stringMatching(/which shipment/i) });
+    expect(inv.supplier_request).toMatchObject({ status: 'draft', to_addrs: [], subject: expect.stringMatching(/which shipment/i) });
     expect(inv.supplier_request.body).toMatch(/bill of lading number or the customs declaration number/);
-    expect((await sql((t) => t.query(`SELECT count(*)::int AS n FROM user_task WHERE link = $1 AND title LIKE '%matches no job'`, [`/invoices/${r.body.id}`]))).rows[0].n).toBeGreaterThan(0);
-    expect((await sql((t) => t.query(`SELECT count(*)::int AS n FROM job_message WHERE kind LIKE '%request%' AND created_at > now() - interval '1 minute'`))).rows[0].n).toBe(0); // nothing is queued to send: MARSA sends nothing
-    expect((await A.post(`/invoices/purchase/${r.body.id}/request/sent`, {})).status).toBe(200);
-    expect((await one(r.body.id)).supplier_request).toMatchObject({ status: 'sent' });
+    expect((await sql((t) => t.query(`SELECT count(*)::int AS n FROM user_task WHERE link = $1 AND title LIKE '%add a contact at Lonely Lines to ask'`, [`/invoices/${r.body.id}`]))).rows[0].n).toBeGreaterThan(0);
+    expect((await sql((t) => t.query(`SELECT count(*)::int AS n FROM job_message WHERE kind LIKE '%request%' AND created_at > now() - interval '1 minute'`))).rows[0].n).toBe(0); // nothing is queued to send by itself
     const r2 = await rec({ supplier_name: 'Lonely Lines', refs: {} });
     const j = await job();
     await A.post(`/invoices/purchase/${r2.body.id}/assign`, { job_id: j.id });
@@ -173,6 +171,28 @@ describe('13. the supplier’s bank details are stored once and never changed by
   });
 });
 
+describe('4. confirming bank details: who, why, and what the record shows', () => {
+  it('"confirm new details" takes the details from the invoice, needs a reason, is for an Owner or Finance, replaces the record, and the audit log keeps the old and the new with the reason', async () => {
+    const a = { iban: 'SA0380000000608010167519', holder: 'Reasoned Co' }, b = { iban: 'SA4420000001234567891234', holder: 'Reasoned Co' };
+    expect((await F.req('PUT', '/suppliers/bank', { supplier_name: 'Reasoned Co', ...a })).status).toBe(200);          // the first time: no reason needed
+    const inv = await rec({ supplier_name: 'Reasoned Co', bank: b });
+    expect((await one(inv.body.id)).findings).toEqual([expect.objectContaining({ rule_id: 'SUP.bank.changed', severity: 'critical' })]);
+    expect((await A.post(`/invoices/purchase/${inv.body.id}/bank/confirm`, { reason: 'phoned the supplier' })).status).toBe(403); // not Accounts staff
+    expect((await F.post(`/invoices/purchase/${inv.body.id}/bank/confirm`, { reason: '' })).status).toBe(400);
+    expect((await F.req('PUT', '/suppliers/bank', { supplier_name: 'Reasoned Co', ...b })).status).toBe(400);              // typing the new details over the old ones needs a reason too
+    expect((await F.get('/suppliers/bank?name=Reasoned Co')).body.iban).toBe(a.iban);
+    expect((await F.post(`/invoices/purchase/${inv.body.id}/bank/confirm`, { reason: 'confirmed by phone with the supplier’s accountant' })).status).toBe(200);
+    expect((await F.get('/suppliers/bank?name=Reasoned Co')).body).toMatchObject({ iban: b.iban, confirm_reason: 'confirmed by phone with the supplier’s accountant', confirmed_by: expect.stringMatching(/^user:/) });
+    expect((await one(inv.body.id)).findings).toEqual([]);                                                               // compared against the confirmed record: it now agrees
+    const audit = (await sql((t) => t.query(`SELECT action, data FROM audit_entry WHERE action = 'supplier.bank_changed' AND data->>'supplier' = 'Reasoned Co'`))).rows;
+    expect(audit).toHaveLength(1);
+    expect(audit[0]!.data).toMatchObject({ reason: expect.stringMatching(/phone/), from: { iban: a.iban }, to: { iban: b.iban } });
+    // the supplier screen lists the supplier with what is on file
+    const sup = ((await F.get('/suppliers')).body as Array<{ name: string; iban: string; confirm_reason: string }>).find((x) => x.name === 'Reasoned Co');
+    expect(sup).toMatchObject({ iban: b.iban, confirm_reason: expect.stringMatching(/phone/) });
+  });
+});
+
 describe('14 and 15. the Saudi e-invoice QR and the VAT number', () => {
   const qr = (o: Partial<Parameters<typeof encodeZatcaQr>[0]> = {}) => encodeZatcaQr({ seller: 'Gulf Port Services', vatNo: '300012345600003', timestamp: '2026-11-20T10:15:30Z', total: '1150.00', vat: '150.00', ...o });
   it('a QR that agrees with the invoice says nothing; each field that disagrees is its own high finding; an unreadable QR is one too', async () => {
@@ -207,7 +227,7 @@ describe('with Accounts off: supplier invoices are Accounts-only, so nothing her
     await withTenant(db, t2, async (t) => { await t.query(`UPDATE tenant_entitlement SET enabled = false, status = 'off' WHERE module = 'accounts'`); await t.query(`UPDATE tenant_entitlement SET enabled = true, status = 'active' WHERE module = 'customs'`); });
     const c = await new Client(api.base).signIn((await newUser(db, t2, 'owner')).email);
     const body = { supplier_kind: 'terminal', supplier_name: 'Late Co', invoice_no: `L-${run}`, currency: 'SAR', lines: [{ description: 'Storage', amount: 200 }] };
-    for (const [m, path] of [['POST', '/invoices/purchase'], ['GET', '/invoices/purchase'], ['PUT', '/suppliers/bank'], ['POST', `/invoices/purchase/${randomUUID()}/bill-late-cost`], ['POST', `/invoices/purchase/${randomUUID()}/request/sent`]] as const) {
+    for (const [m, path] of [['POST', '/invoices/purchase'], ['GET', '/invoices/purchase'], ['PUT', '/suppliers/bank'], ['POST', `/invoices/purchase/${randomUUID()}/bill-late-cost`], ['POST', `/invoices/purchase/${randomUUID()}/request/send`], ['POST', '/suppliers/contacts']] as const) {
       const r = await c.req(m, path, m === 'GET' ? undefined : body);
       expect([402, 403], `${m} ${path}`).toContain(r.status);
     }

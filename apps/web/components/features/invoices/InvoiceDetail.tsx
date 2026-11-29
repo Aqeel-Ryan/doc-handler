@@ -9,16 +9,19 @@ import { useTr } from '@/components/T';
 interface Line { line_no: number; description: string; category: string; amount: number; currency: string; expected_amount: number | null; expected_currency: string | null; expected_source: string | null; result: string | null; diff: number | null; note: string | null; decision: string | null }
 export interface Inv { id: string; supplier_name: string; supplier_kind: string; invoice_no: string; currency: string; total: number; status: string; match_status: string; match_note: string | null; job_id: string | null; job_reference: string | null; content_hash: string; lines: Line[] }
 export interface InvFinding { id: string; rule_id: string; subject_key: string; severity: 'critical' | 'high' | 'medium' | 'info'; title: string; detail: string; decision: 'accepted' | 'overridden' | null; decision_reason: string | null }
-export interface InvRequest { status: string; to_addrs: string[]; subject: string; body: string }
+export interface InvRequest { status: string; to_addrs: string[]; subject: string; body: string; content_hash: string; replied_at: string | null; error: string | null; contacts: Array<{ id: string | null; name: string | null; email: string; source: string }> }
+export interface BankDetails { holder?: string | null; iban?: string | null; account?: string | null; bank?: string | null; swift?: string | null }
 const post = (path: string, body: unknown) => apiFetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 
-export function InvoiceDetail({ inv, t, findings = [], request = null }: { inv: Inv; t: Record<string, string>; findings?: InvFinding[]; request?: InvRequest | null }) {
+export function InvoiceDetail({ inv, t, findings = [], request = null, bankOnInvoice = null, bankOnFile = null, canConfirmBank = false }: { inv: Inv; t: Record<string, string>; findings?: InvFinding[]; request?: InvRequest | null; bankOnInvoice?: BankDetails | null; bankOnFile?: (BankDetails & { confirmed_by?: string; confirm_reason?: string | null }) | null; canConfirmBank?: boolean }) {
   const tr = useTr();
   const router = useRouter();
   const [err, setErr] = useState<string | null>(null);
   const [job, setJob] = useState('');
   const [missing, setMissing] = useState<Array<{ label: string; amount: number; currency: string }>>([]);
   const [busy, setBusy] = useState(false);
+  const [contact, setContact] = useState('');
+  const [bankReason, setBankReason] = useState('');
   async function go(fn: () => Promise<Response>, after?: (b: any) => void) { setBusy(true); setErr(null); const r = await fn(); setBusy(false); if (!r.ok) return setErr(await errorText(r)); after?.(await r.json().catch(() => ({}))); router.refresh(); }
   const needs = ['over', 'under', 'unexpected', 'not_compared'];
   return (
@@ -29,11 +32,34 @@ export function InvoiceDetail({ inv, t, findings = [], request = null }: { inv: 
         <div className="actions"><input className="input" name="assign-job" placeholder={tr('job id')} value={job} onChange={(e) => setJob(e.target.value)} /><button className="button" disabled={busy || !job} onClick={() => go(() => post(`/invoices/purchase/${inv.id}/assign`, { job_id: job }))}>{t.iv_assign}</button></div>
       )}
       {inv.status !== 'posted' && inv.job_id && <div className="actions" style={{ marginBlock: 8 }}><button className="button" data-testid="check-invoice" disabled={busy} onClick={() => go(() => post(`/invoices/purchase/${inv.id}/check`, {}), (b) => setMissing(b.missing ?? []))}>{t.iv_check}</button></div>}
-      {request && request.status === 'draft' && (
+      {request && ['draft', 'failed'].includes(request.status) && (
         <div className="notice" data-testid="supplier-request">
-          <b>{tr('This invoice matches no job. A request to the supplier is drafted; you send it and say so here.')}</b>
+          <b>{tr('This invoice matches no job. A request to the supplier is drafted. You choose who it goes to, read it, and send it; the send needs your approval, like every message.')}</b>
+          {request.contacts.length === 0 && <p className="small" data-testid="no-contact">{tr('Nobody is saved as a contact for this supplier. Add one to send the request. MARSA never takes an address from an incoming mail.')}</p>}
+          {request.contacts.map((c) => (
+            <label key={c.email} className="small" style={{ display: 'block' }}><input type="checkbox" name="request-to" checked={request.to_addrs.includes(c.email)} disabled={busy}
+              onChange={(e) => { const next = e.target.checked ? [...request.to_addrs, c.email] : request.to_addrs.filter((x) => x !== c.email); if (next.length) void go(() => post(`/invoices/purchase/${inv.id}/request/recipients`, { emails: next })); }} /> <span dir="auto">{c.name ? `${c.name} · ` : ''}{c.email}</span></label>
+          ))}
+          <div className="actions">
+            <input className="input" name="new-contact" type="email" dir="ltr" placeholder={tr('Email of a contact at the supplier')} value={contact} onChange={(e) => setContact(e.target.value)} />
+            <button className="button" data-testid="save-contact" disabled={busy || !contact} onClick={() => go(() => post('/suppliers/contacts', { supplier_name: inv.supplier_name, email: contact }), () => setContact(''))}>{tr('Save contact')}</button>
+          </div>
           <p className="small" dir="auto" style={{ whiteSpace: 'pre-wrap' }}>{request.to_addrs.length ? `${tr('To')}: ${request.to_addrs.join(', ')}\n` : ''}{request.subject}\n\n{request.body}</p>
-          <button className="button" disabled={busy} data-testid="request-sent" onClick={() => go(() => post(`/invoices/purchase/${inv.id}/request/sent`, {}))}>{tr('I sent it')}</button>
+          {request.error && <p className="form-error" role="alert">{request.error}</p>}
+          <button className="button primary" disabled={busy || request.to_addrs.length === 0} data-testid="send-request" onClick={() => go(() => post(`/invoices/purchase/${inv.id}/request/send`, { content_hash: request.content_hash }))}>{tr('Approve and send')}</button>
+        </div>
+      )}
+      {request && request.status === 'sent' && <p className="small" data-testid="request-sent" role="status">{request.replied_at ? tr('The supplier answered. Read the reply in the Inbox, then assign the invoice.') : tr('The request was sent to the supplier. Their answer comes to the Inbox.')}</p>}
+      {bankOnInvoice && (bankOnInvoice.iban || bankOnInvoice.account) && (
+        <div className="notice" data-testid="bank-compare" style={{ marginBlock: 8 }}>
+          <b>{tr('Bank details on this invoice')}</b>: <span dir="ltr">{[bankOnInvoice.holder, bankOnInvoice.iban ?? bankOnInvoice.account, bankOnInvoice.bank, bankOnInvoice.swift].filter(Boolean).join(' · ')}</span>
+          <br /><b>{tr('Confirmed bank details')}</b>: {bankOnFile ? <span dir="ltr">{[bankOnFile.holder, bankOnFile.iban ?? bankOnFile.account, bankOnFile.bank, bankOnFile.swift].filter(Boolean).join(' · ')}</span> : tr('none yet')}
+          {canConfirmBank && inv.status !== 'posted' && (!bankOnFile || (bankOnFile.iban ?? bankOnFile.account) !== (bankOnInvoice.iban ?? bankOnInvoice.account)) && (
+            <div className="actions">
+              {bankOnFile && <input className="input" name="bank-reason" dir="auto" placeholder={tr('Why these details replace the confirmed ones')} value={bankReason} onChange={(e) => setBankReason(e.target.value)} />}
+              <button className="button" data-testid="confirm-new-bank" disabled={busy || (!!bankOnFile && bankReason.trim().length < 5)} onClick={() => go(() => post(`/invoices/purchase/${inv.id}/bank/confirm`, { reason: bankReason }), () => setBankReason(''))}>{tr('Confirm new details')}</button>
+            </div>
+          )}
         </div>
       )}
       {findings.length > 0 && (

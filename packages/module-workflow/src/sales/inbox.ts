@@ -23,6 +23,7 @@ import { pauseForCancellation } from './pause.ts';
 import { recordThreadMessage } from '../thread.ts';
 import { rulesForJob } from '../customs-country.ts';
 import { workingDaysAfter } from '../working-calendar.ts';
+import { matchSupplierReply } from '../phase8/supplier-checks.ts';
 import { etaOf } from '../timeline.ts';
 import { escalationPeople } from '../followups/checklist.ts';
 import { alertTask } from '../phase8/notices.ts';
@@ -265,6 +266,15 @@ async function processInbound(db: Db, tenantId: string, mail: MailText, ctx: Inb
     // The mail's ancestry, nearest parent first (In-Reply-To, then References newest to oldest).
     const chain = [...new Set([...mail.inReplyTo, ...[...mail.references].reverse()].map(hashId))];
     const mailHash = hashId(mailKey(mail));
+
+    // A reply to a request one of our people sent to a SUPPLIER about an invoice (by the reply chain, never by the sender): Accounts are told and a person reads it. Supplier invoices are Accounts-only.
+    if (chain.length && await dbEntitlements(tx).has('accounts')) {
+      const hit = await matchSupplierReply(tx, chain, mailHash);
+      if (hit) {
+        const id = await createTriage(tx, { kind: 'inbox', mailHash, from, subject: mail.subject, receivedAt: mail.date, reason: `${hit.supplier} answered our request about invoice ${hit.invoiceNo}. Read it, then assign the invoice to its job.` });
+        return { kind: 'triage', triageId: id, why: `an answer from ${hit.supplier} about invoice ${hit.invoiceNo}: a person reads it` } as InboundOutcome;
+      }
+    }
 
     // Jobs belong to Quotes and Bookings, not to Inbox. A company with neither never has a job opened from a mail: shipment-looking mail becomes an
     // item for a person (Inbox's own job), and mail that does not look like a shipment is left alone and not stored (company policy).

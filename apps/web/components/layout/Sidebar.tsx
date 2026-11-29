@@ -75,6 +75,7 @@ export function Sidebar({ me, counts, lang }: { me: Me | null; counts: { today: 
   rec(has('customs') && (can('sanctions.manage') || can('sanctions.release') || inDept('customs')), '/sanctions', tr('Sanctions'), 'ban');
   rec(inDept('accounts') && has('accounts'), '/receivables', tr('Receivables'), 'wallet');
   rec((inDept('accounts') || can('margin.manage')) && has('accounts'), '/invoices', tr('Supplier invoices'), 'fileText');
+  rec((inDept('accounts') || can('margin.manage')) && has('accounts'), '/suppliers', tr('Suppliers'), 'users');
   rec(fileWork, '/shipments?archived=1', tr('Documents archive'), 'archive');
   rec((seesAllDepartments || me?.user?.role === 'sales_manager'), '/insights', tr('Reports'), 'chart');
   admin(inDept('sales') && can('margin.view') && can('margin.manage') && has('sales'), '/margin-rules', tr('Margin rules'), 'coins');

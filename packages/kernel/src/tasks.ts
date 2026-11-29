@@ -28,6 +28,8 @@ export interface TaskItem {
   draft?: { id: string; job_id: string; kind: string; to: string[]; subject: string; body: string; content_hash: string };
   /** A failure: why, and (only where repeating it is safe) how to try again. */
   failure?: { reason: string; retry: { method: 'POST'; path: string } | null };
+  /** Two sources disagree on a field of the job: both values with where each came from, settled in one click (keep A, keep B, or type the right one). */
+  conflict?: { id: string; field: string; label: string; a: { value: string | null; source: string }; b: { value: string | null; source: string } };
   /** The module the row belongs to, or core (shown to every company). */
   module: Declared;
   tab: TaskTab;

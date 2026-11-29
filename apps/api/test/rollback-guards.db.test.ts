@@ -91,6 +91,14 @@ describe('1. each guarded rollback refuses while user data would be lost, and sa
     expect((await withTenant(db, T, (t) => t.query(`SELECT count(*)::int AS n FROM supplier_bank WHERE supplier_key = $1`, [`gps-${run}`]))).rows[0].n).toBe(1);
   });
 
+  it('0133: a saved supplier contact and a typed conflict resolution are each enough to refuse, and nothing is deleted', async () => {
+    const msg = /Cannot roll back 0133: there are saved supplier contacts/;
+    await withTenant(db, T, (t) => t.query(`INSERT INTO supplier_contact (tenant_id, supplier_key, supplier_name, email, created_by) VALUES (app_current_tenant(), $1, 'Gulf Port Services', $2, 'user:test')`, [`gps-${run}`, `ops-${run}@gps.example`]));
+    expect(await attempt(file('0133'))).toMatch(msg);
+    expect((await withTenant(db, T, (t) => t.query(`SELECT count(*)::int AS n FROM supplier_contact WHERE supplier_key = $1`, [`gps-${run}`]))).rows[0].n).toBe(1);
+    await withTenant(db, T, (t) => t.query(`DELETE FROM supplier_contact WHERE supplier_key = $1`, [`gps-${run}`]));
+  });
+
   it('0132: a stored code that is not 12 digits keeps the twelve-digit checks from coming back, and nothing is deleted', async () => {
     const job = await withTenant(db, T, async (t) => (await t.query(`INSERT INTO job (tenant_id, reference, current_department, stage, created_by, hs_code) VALUES (app_current_tenant(), $1, 'customs', 'new', 'user:test', '6907210000') RETURNING id`, [`RB-${run}`])).rows[0].id as string);
     expect(await attempt(file('0132'))).toMatch(/Cannot roll back 0132: job\.hs_code holds \d+ code\(s\) that are not 12 digits/);

@@ -9,7 +9,7 @@ import { ApprovalError, ApprovalGate, assertMayMessage, audit, OutboundBlocked, 
 import { buildRfc822, contentHash, decryptTokens, Gmail, googleConfig, hashMessageId, MailProblem, MICROSOFT_SEND_SCOPE, microsoftConfig, normaliseAddress, ReconnectNeeded, SEND_SCOPE, encryptTokens, type ImapMailboxRow } from '@marsa/mail';
 import { ImapSender, OutlookSender } from '@marsa/mail/send';
 import { queries, type Deps } from '@marsa/module-consistency';
-import { sanctions, claimJobMessage, claimWhatsAppMessage, markJobMessageFailed, markJobMessageSent, markWhatsAppSent, WorkflowError, type ThreadPlan } from '@marsa/module-workflow';
+import { sanctions, claimJobMessage, claimSupplierRequest, claimWhatsAppMessage, markJobMessageFailed, markSupplierRequestFailed, markSupplierRequestSent, markJobMessageSent, markWhatsAppSent, WorkflowError, type ThreadPlan } from '@marsa/module-workflow';
 import { customerSendingOn, CUSTOMER_SENDING_OFF, customerWindow, planCustomerMessage, sendToCustomer, waTemplate, whatsAppFromEnv } from '@marsa/channels';
 import { channelTransport } from '../whatsapp/whatsapp.controller.ts';
 import { workflowActor } from '../../common/workflow-actor.ts';
@@ -20,7 +20,7 @@ import { visibleFinding, visibleShipment } from '../../common/visibility.ts';
 import * as outbound from './outbound.ts';
 import { planCustomerSend, type SendMailbox } from './thread-send.ts';
 import type { AttachmentRef } from './outbound.ts';
-import { Core } from '../../common/module.guard.ts';
+import { Core, InModule } from '../../common/module.guard.ts';
 
 /**
  * Sending. THE ONLY CODE PATH THAT SENDS: POST /messages/:id/send, by a signed-in person, for one message
@@ -462,6 +462,73 @@ export class SendController {
         throw new ConflictException('Your mail provider asked you to sign in again. Reconnect your mailbox, then send.');
       }
       throw new HttpException('The message was not sent: your mail provider did not accept it. Nothing was sent twice.', 502);
+    }
+  }
+
+  /**
+   * A person approved the request MARSA drafted to a SUPPLIER whose invoice matches no job: send exactly what is stored. The same rules as every other send: a person only, their own mailbox with
+   * sending allowed, the hourly cap, the hash of what they read, one claim so a double click cannot send twice, the ApprovalGate grant. The recipients are the supplier's saved contacts, never an
+   * address taken from a mail. A second request about the same invoice continues the first one's thread, and the supplier's reply finds the invoice by that thread.
+   */
+  @Need('message.approve_send')
+  @InModule('accounts')
+  @Post('invoices/purchase/:id/request/send')
+  @HttpCode(200)
+  async sendSupplierRequest(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    this.person(req);
+    const actor = workflowActor(req);
+    const b = parse(SendJob, body);
+    const mb = await this.mailbox(req, b.mailbox_id);
+    const saveTokens = (mailboxId: string) => async (t: Parameters<typeof encryptTokens>[0]) => { await withTenant(this.deps.db, req.tenantId, (tx) => outbound.saveMailboxTokens(tx, mailboxId, encryptTokens(t))); };
+    const cfg = mb.provider === 'imap' || mb.provider === 'microsoft' ? null : googleConfig();
+    const msCfg = mb.provider === 'microsoft' ? microsoftConfig() : null;
+    if (mb.provider === 'google' && !cfg) throw new ConflictException('Google is not set up yet.');
+    if (mb.provider === 'microsoft' && !msCfg) throw new ConflictException('Microsoft is not set up yet.');
+    let claimed;
+    try {
+      claimed = await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => claimSupplierRequest(tx, actor, id, { contentHash: b.content_hash, mailboxId: mb.id, hourlyCap: mb.hourly_send_cap })));
+    } catch (e) {
+      if (e instanceof WorkflowError && e.code === 'forbidden') await recordDenial(this.deps, req, 'message.approve_send', { supplier_request: id });
+      workflowHttpError(e);
+    }
+    let grant: ApprovalGrant;
+    try { grant = await this.grant(req, 'email', 'supplier_request', claimed.id, b.content_hash); } catch (e) {
+      await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => markSupplierRequestFailed(tx, claimed.id, 'not approved')));
+      throw e;
+    }
+    const done = (sent: { providerMessageId: string; threadId?: string | null; rfcId: string; rfcIdHash: string }) => withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => markSupplierRequestSent(tx, actor, claimed, sent)));
+    const fail = (why: string) => withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => markSupplierRequestFailed(tx, claimed.id, why)));
+    const mime = () => buildRfc822({ from: mb.address, to: claimed.delivered_to, cc: [], subject: claimed.delivered_subject, body: claimed.body, inReplyTo: claimed.thread.inReplyTo, references: claimed.thread.references });
+    try {
+      if (mb.provider === 'imap') {
+        const m = mime();
+        const sender = new ImapSender(mb as ImapMailboxRow);
+        await sender.sendRaw(grant, m.bytes, { from: mb.address, to: claimed.delivered_to });
+        const sentCopy = await sender.saveSentCopy(m.bytes);
+        await done({ providerMessageId: m.messageId, rfcId: m.messageId, rfcIdHash: hashMessageId(m.messageId) });
+        return { id: claimed.id, status: 'sent', delivered_to: claimed.delivered_to, sent_copy: sentCopy };
+      }
+      if (mb.provider === 'microsoft') {
+        const m = mime();
+        const sent = await this.outlookSend(req, mb, msCfg!, m.bytes, grant);
+        const rfcId = sent.internetMessageId ?? m.messageId;
+        await done({ providerMessageId: sent.id, threadId: sent.conversationId, rfcId, rfcIdHash: hashMessageId(rfcId) });
+        return { id: claimed.id, status: 'sent', delivered_to: claimed.delivered_to };
+      }
+      const m = mime();
+      const gmail = new Gmail(cfg!, decryptTokens(mb.token_ciphertext), saveTokens(mb.id));
+      const sent = await gmail.sendRaw(grant, m.bytes, claimed.thread.threadId);
+      const rfcId = (await gmail.messageIdHeader(sent.id).catch(() => null)) ?? m.messageId;
+      await done({ providerMessageId: sent.id, threadId: sent.threadId, rfcId, rfcIdHash: hashMessageId(rfcId) });
+      return { id: claimed.id, status: 'sent', delivered_to: claimed.delivered_to };
+    } catch (e) {
+      const auth = e instanceof ReconnectNeeded || (e instanceof MailProblem && e.kind === 'auth');
+      await fail(auth ? 'reconnect needed' : 'send failed');
+      if (auth) {
+        await withTenant(this.deps.db, req.tenantId, (tx) => (e instanceof MailProblem ? outbound.markReconnectNeeded(tx, mb.id, e.message) : outbound.markReconnectNeeded(tx, mb.id, e instanceof Error ? e.message.slice(0, 300) : undefined)));
+        throw new ConflictException('Your mail provider asked you to sign in again. Reconnect your mailbox, then send.');
+      }
+      throw new HttpException('The request was not sent: your mail provider did not accept it. Nothing was sent twice.', 502);
     }
   }
 

@@ -69,6 +69,11 @@ it('0062 to 0091 roll back and apply again, newest first (each rollback assumes 
     await c.query('DELETE FROM purchase_invoice');
     await c.query('DELETE FROM supplier_bank'); await c.query('DELETE FROM job_supplier_ref'); await c.query('DELETE FROM ai_suggestion');
     await c.query("DELETE FROM country_profile_version WHERE created_by <> 'system:migration'");
+    // 0133 before 0131: its guard refuses to drop a saved contact, a typed conflict resolution, a bank confirmation reason or a sent request (tested in rollback-guards.db.test.ts); clear those here, in this never-committed transaction
+    for (const t of ['supplier_contact', 'hub_conflict']) await c.query(`ALTER TABLE ${t} NO FORCE ROW LEVEL SECURITY`);
+    await c.query('DELETE FROM supplier_contact'); await c.query('DELETE FROM supplier_request_draft'); await c.query("DELETE FROM hub_conflict WHERE resolution = 'edited'");
+    await c.query(read('rollback/0133_supplier_contacts_requests.down.sql'));
+    expect(await exists('supplier_contact')).toBe(false);
     await c.query(read('rollback/0131_supplier_invoice_checks.down.sql'));
     // 0122 next: it widened the kinds of a customs declaration, and the older constraint does not know them (its rollback puts those rows back to import)
     await c.query('ALTER TABLE customs_declaration NO FORCE ROW LEVEL SECURITY');
