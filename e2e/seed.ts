@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createOperator, createUser } from '@marsa/access';
 import { createPool, withTenant } from '@marsa/db';
-import { getConnection, handleInboundMail, pullConnection, saveConnection, type MailText } from '@marsa/module-workflow';
+import { draftStatusReply, getConnection, handleInboundMail, jobRow, pullConnection, saveConnection, type MailText } from '@marsa/module-workflow';
 import { seedReferenceTables, seedTenant } from '../tools/scripts/seed.ts';
 
 export const PASSWORD = 'correct horse battery';
@@ -123,6 +123,23 @@ async function main() {
       ck[lang] = { job: jid };
     }
   });
+  // Two Sales jobs per language for the email-template journey, both Kim's. The first has a status update drafted by the system (the real drafting code). On the second, the draft is marked the way the drafting code
+  // marks one whose template used a required field with no value (spec.blocked_fields), so the journey can show the block and its removal.
+  const tp: Record<string, { job: string; reference: string; blocked: string; blockedReference: string }> = {};
+  await tx(async (t) => {
+    for (const lang of ['en', 'ar'] as const) {
+      const made: Array<{ id: string; reference: string }> = [];
+      for (const n of [1, 2]) {
+        const reference = `JOB-TP${n}-${lang.toUpperCase()}`;
+        const row = (await t.query(`INSERT INTO job (tenant_id, reference, current_department, stage, created_by, customer_name, customer_email, direction, mode, origin_port, origin_country, destination_port, destination_country, status, assignee_user_id)
+          VALUES (app_current_tenant(), $1, 'sales', 'enquiry', 'seed', $2, $3, 'import', 'FCL', 'Busan', 'KR', 'Hamad', 'QA', 'open', $4) RETURNING *`, [reference, `Template Customer ${lang.toUpperCase()}`, `tp.${lang}@client.example`, kim.id])).rows[0];
+        if (!(await draftStatusReply(t, jobRow(row)))) throw new Error('the status update was not drafted');
+        made.push({ id: row.id as string, reference });
+      }
+      await t.query(`UPDATE job_message SET spec = spec || '{"blocked_fields": ["job_number"]}'::jsonb WHERE job_id = $1 AND kind = 'status_update'`, [made[1]!.id]);
+      tp[lang] = { job: made[0]!.id, reference: made[0]!.reference, blocked: made[1]!.id, blockedReference: made[1]!.reference };
+    }
+  });
   const inv: Record<string, string> = {};
   await tx(async (t) => {
     for (const lang of ['en', 'ar'] as const) inv[lang] = (await t.query(`INSERT INTO shipment (tenant_id, reference, booking_no, bl_no) VALUES (app_current_tenant(), $1, 'BKG-SYN-77', 'SWB-SYN-3001') RETURNING id`, [`INV-${lang.toUpperCase()}-1`])).rows[0].id as string;
@@ -176,7 +193,7 @@ async function main() {
     for (let k = 0; k < 2; k++) await t.query(`INSERT INTO usage_request (tenant_id, dedupe_key, kind, counted, reason, at) VALUES (app_current_tenant(), $1, 'email', true, 'e2e', now())`, [`e2e-cost-${k}`]);
   });
   await createOperator(db, 'operator@e2e.test', 'E2E Operator', 'operator password 123');
-  fs.writeFileSync(path.join(root, 'e2e/.state.json'), JSON.stringify({ password: PASSWORD, tenantId, teamId, users: { owner, kim, lee, sam, demo }, ships, sx, qj, aj, ck, inv, items, subjects: SUBJECTS, solo }, null, 2));
+  fs.writeFileSync(path.join(root, 'e2e/.state.json'), JSON.stringify({ password: PASSWORD, tenantId, teamId, users: { owner, kim, lee, sam, demo }, ships, sx, qj, aj, ck, tp, inv, items, subjects: SUBJECTS, solo }, null, 2));
   await db.end();
   console.log('e2e seeded');
 }

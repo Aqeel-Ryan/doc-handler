@@ -301,14 +301,15 @@ export function MessageList({ messages, canWork, open, setOpen, call, busy, canS
               {(m.status === 'draft' || m.status === 'failed') && canWork && (
                 <>
                   <button className="button" onClick={() => { if (open === m.id) setDirty(null); setOpen(open === m.id ? null : m.id); }}>{open === m.id ? tr('Close') : m.channel === 'whatsapp' ? tr('Read') : tr('Read and edit')}</button>
-                  <button className="button primary" disabled={!!busy || !canSend || dirty === m.id} title={dirty === m.id ? tr('You have changes that are not saved. Save them first, or close without saving.') : undefined} onClick={() => call(`send-${m.id}`, m.channel === 'whatsapp' ? `/job-messages/${m.id}/send-whatsapp` : `/job-messages/${m.id}/send`, { content_hash: m.content_hash })}>{busy === `send-${m.id}` ? tr('Sending…') : tr('Send')}</button>
+                  <button className="button primary" disabled={!!busy || !canSend || dirty === m.id || !!m.spec?.blocked_fields?.length} title={m.spec?.blocked_fields?.length ? tr('A field its template needs is empty. Edit the text to fill it in first.') : dirty === m.id ? tr('You have changes that are not saved. Save them first, or close without saving.') : undefined} onClick={() => call(`send-${m.id}`, m.channel === 'whatsapp' ? `/job-messages/${m.id}/send-whatsapp` : `/job-messages/${m.id}/send`, { content_hash: m.content_hash })}>{busy === `send-${m.id}` ? tr('Sending…') : tr('Send')}</button>
                 </>
               )}
             </span>
           </div>
           {dirty === m.id && open === m.id && <p className="small muted" style={{ margin: '8px 0 0' }}><T>You have changes that are not saved. Save them to send the edited version.</T></p>}
+          {m.status === 'draft' && !!m.spec?.blocked_fields?.length && <p className="form-error" role="alert" data-testid="blocked-fields">{tr('This email cannot be sent yet: a field its template needs is empty ({v0}). Edit the text to fill it in, then send.', { v0: m.spec.blocked_fields.map((f) => `{{${f}}}`).join(', ') })}</p>}
           {open === m.id && m.channel === 'whatsapp' && (<div style={{ marginBlockStart: 8 }}><pre className="small" dir="auto" data-testid="wa-body" style={{ whiteSpace: 'pre-wrap', fontFamily: 'inherit' }}>{m.body}</pre><p className="small muted"><T>Goes as written if the customer wrote to us in the last 24 hours; otherwise only as our approved message template. Nothing is sent until you press Send, and sending to customers by WhatsApp stays off until Meta business verification is done.</T></p></div>)}
-          {open === m.id && m.channel !== 'whatsapp' && (m.status === 'draft' || m.status === 'failed') && <DraftEditor key={`${m.id}:${m.language ?? ''}:${m.subject}`} m={m} onDone={() => { setDirty(null); setOpen(null); }} onDirty={(d) => setDirty(d ? m.id : null)} call={call} busy={busy} />}
+          {open === m.id && m.channel !== 'whatsapp' && (m.status === 'draft' || m.status === 'failed') && <DraftEditor key={`${m.id}:${m.language ?? ''}:${m.content_hash}`} m={m} onDone={() => { setDirty(null); setOpen(null); }} onDirty={(d) => setDirty(d ? m.id : null)} call={call} busy={busy} />}
           {open !== m.id && m.status === 'draft' && <pre className="small" dir="auto" style={{ whiteSpace: 'pre-wrap', margin: '8px 0 0', color: 'var(--ink-secondary)', fontFamily: 'inherit', maxBlockSize: 120, overflow: 'hidden' }}>{m.channel === 'whatsapp' ? m.body : m.subject}</pre>}
         </li>
       ))}
@@ -332,7 +333,7 @@ export function DraftEditor({ m, onDone, onDirty, call, busy }: { m: SalesMessag
           </select>
           <span className="hint-text"><T>Choosing a language writes the draft again: any edits you made to the text are replaced.</T></span></label>
       )}
-      {m.job_id && ['document_request', 'doc_followup', 'handover_intro'].includes(m.kind) && (
+      {m.job_id && (['document_request', 'doc_followup', 'handover_intro', 'chase'].includes(m.kind) || (m.kind === 'status_update' && m.channel !== 'whatsapp')) && (
         <label className="field"><span><T>Template</T></span>
           <select className="input" name={`draft-template-${m.id}`} value={m.spec?.template?.[0]?.source === 'code' || !m.spec?.template?.length ? 'default' : (m.spec!.template![0]!.source as string)} disabled={!!busy || changed}
             onChange={async (e) => { await call(`tpl-${m.id}`, `/job-messages/${m.id}/template`, { layer: e.target.value }); }}>

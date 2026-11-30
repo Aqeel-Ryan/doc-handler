@@ -25,16 +25,35 @@ export function templateProblems(kind: string, t: { subject: string; body: strin
   return [...placeholderProblems(kind, t.subject, 'Subject'), ...placeholderProblems(kind, t.body, 'Body'), ...placeholderProblems(kind, t.signature ?? '', 'Signature')];
 }
 
+const SOLO = /^\s*\{\{\s*([^{}]*?)\s*\}\}\s*$/;
+const blank = (v: string | null | undefined) => v === undefined || v === null || String(v).trim() === '';
+
+/**
+ * A line that holds nothing but one field, and whose field is empty, is left out (an optional paragraph or line: a note about a revised request, a "Delivery wanted" line). When that leaves two blank
+ * lines in a row, one goes too, so the gap a paragraph had does not stay behind. A field inside a sentence is replaced by nothing, as before.
+ */
+function dropEmptyLines(text: string, vars: Record<string, string | null | undefined>): string {
+  const out: string[] = []; let collapse = false;
+  for (const line of text.split('\n')) {
+    const m = SOLO.exec(line);
+    if (m && blank(vars[m[1]!])) { collapse = out.length === 0 || out[out.length - 1]!.trim() === ''; continue; }
+    if (collapse && line.trim() === '') { collapse = false; continue; }
+    collapse = false; out.push(line);
+  }
+  return out.join('\n');
+}
+
 /** The text with its fields replaced; `empty` names the required fields the text uses that have no value (the draft is then blocked at send time, never sent half blank). */
 export function renderText(kind: string, text: string, vars: Record<string, string | null | undefined>): { text: string; empty: string[] } {
   const required = new Set(fieldsOf(kind).filter((f) => f.required).map((f) => f.name));
   const empty = new Set<string>();
-  const out = text.replace(TOKEN, (_m, n: string) => {
+  const fill = (t: string) => t.replace(TOKEN, (_m, n: string) => {
     const v = vars[n];
-    if (v === undefined || v === null || String(v).trim() === '') { if (required.has(n)) empty.add(n); return ''; }
+    if (blank(v)) { if (required.has(n)) empty.add(n); return ''; }
     return String(v);
   });
-  return { text: out, empty: [...empty] };
+  fill(text);   // which required fields are empty, from the whole text (a dropped line still counts)
+  return { text: fill(dropEmptyLines(text, vars)), empty: [...empty] };
 }
 
 export function renderMsg(kind: string, t: { subject: string; body: string }, vars: Record<string, string | null | undefined>): EmailMsg & { empty: string[] } {

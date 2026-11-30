@@ -12,7 +12,10 @@ import { settleLateRequests } from './late-routing.ts';
 import { AUTOMATION, companyName, startSourcing } from './sourcing.ts';
 import { countryName, parseLooseDate } from './text.ts';
 import { templateFor } from '../phase8/config.ts';
-import { composeDraft, customerLanguage, DraftLanguageMissing } from '../drafts/language.ts';
+import { customerLanguage, DraftLanguageMissing, type DraftLanguage } from '../drafts/language.ts';
+import { composeFromTemplates, type Composed } from '../email-templates/engine.ts';
+import { fieldValues, jobFactsForEmail } from '../email-templates/facts.ts';
+import { senderVars } from '../email-templates/sender.ts';
 import { alertDraft } from '../phase8/notices.ts';
 import { noticePreferenceFor } from '../bookings/clients.ts';
 
@@ -467,17 +470,81 @@ export function statusMessage(job: JobRow, company: string, live: LiveStatus | n
   };
 }
 
+/** Where the job stands, in the customer's language (the stage's own sentence). */
+const whereItStands = (job: JobRow, l: 'en' | 'ar') => l === 'en' ? (FOR_CUSTOMER[job.stage] ?? (STAGES[job.current_department]?.find((x) => x.key === job.stage)?.label ?? 'being handled')) : (FOR_CUSTOMER_AR[job.stage] ?? 'قيد المتابعة');
+const CUSTOMS_MILESTONES = new Set(['held by customs', 'released by customs']);
+export interface MilestoneSpec { label: string; at: string; container?: string | null }
+
+/** The wording the code has for a milestone status update, in both languages: the status update with the latest milestone put in front of "where it stands". */
+export function milestoneMessages(job: JobRow, company: string, live: LiveStatus | null, m: { label: string; at: Date; container?: string | null }) {
+  const day = m.at.toISOString().slice(0, 10);
+  const line = `${m.label}${m.container ? ` (container ${m.container})` : ''} on ${day}.`;
+  const lineAr = `${m.label} ${m.container ? `(الحاوية ${m.container}) ` : ''}بتاريخ ${day}.`;
+  const en = statusMessage(job, company, live, m.at), ar = statusMessageAr(job, company, live, m.at);
+  const said = MILESTONE_FOR_CUSTOMER[m.label.toLowerCase()];
+  if (said) {
+    en.body = en.body.replace(/Where it stands: [^\n]*/, `Where it stands: ${said.en}`);
+    ar.body = ar.body.replace(/الوضع الآن: [^\n]*/, `الوضع الآن: ${said.ar}`);
+  }
+  return {
+    en: { subject: en.subject, body: en.body.replace('Where it stands:', `Latest: ${line}\n\nWhere it stands:`) },
+    ar: { subject: ar.subject, body: ar.body.replace('الوضع الآن:', `آخر مستجد: ${lineAr}\n\nالوضع الآن:`) },
+    said, line, lineAr,
+  };
+}
+
+/** The merge fields of a status update in one language, from what MARSA holds about the job. */
+export function statusFields(job: JobRow, live: LiveStatus | null, today: Date, l: 'en' | 'ar', o: { status?: string; latest?: string | null } = {}): Record<string, string | null> {
+  const arrow = l === 'en' ? '→' : '←';
+  return {
+    route: `${place(job.origin_country, job.origin_port)} ${arrow} ${place(job.destination_country, job.destination_port)}`,
+    status_line: o.status ?? whereItStands(job, l),
+    journey_lines: (l === 'en' ? liveStatusLines(live, today) : liveStatusLinesAr(live, today)).join('\n'),
+    latest_update: o.latest ?? null,
+  };
+}
+
+/**
+ * The words of a status update for a customer, from what the draft is about (`spec`: a plain answer, a milestone, a transshipment notice): the person's own template, else the company's, else the code's
+ * own wording. A milestone about customs (held, released) uses the customs status template; every other status update uses the status update template. `only` is the Template dropdown.
+ */
+export async function composeStatusEmail(tx: Tx, job: JobRow, spec: Record<string, any>, o: { lang: DraftLanguage; userId: string | null; only?: 'user' | 'company' | 'default'; company?: string; live?: LiveStatus | null }): Promise<Composed> {
+  const company = o.company ?? await companyName(tx);
+  const live = o.live !== undefined ? o.live : await liveStatus(tx, job);
+  let en: { subject: string; body: string }, ar: { subject: string; body: string };
+  let kind = 'status_update', today = new Date();
+  const status: { en?: string; ar?: string } = {}, latest: { en?: string; ar?: string } = {};
+  if (spec.kind === 'transshipment_notice') {
+    const m = transshipmentMessage(job, company, live, spec as TransshipmentSpec); en = m.en; ar = m.ar;
+    const t = transshipmentSentence(spec as TransshipmentSpec); status.en = t.en; status.ar = t.ar;
+  } else if (spec.milestone) {
+    const ms = { label: String(spec.milestone.label), at: new Date(spec.milestone.at), container: (spec.milestone.container as string | null) ?? null };
+    const m = milestoneMessages(job, company, live, ms); en = m.en; ar = m.ar; today = ms.at;
+    if (CUSTOMS_MILESTONES.has(ms.label.toLowerCase())) kind = 'customs_status';
+    if (m.said) { status.en = m.said.en; status.ar = m.said.ar; }
+    latest.en = `Latest: ${m.line}`; latest.ar = `آخر مستجد: ${m.lineAr}`;
+  } else {
+    // the company-wide notification wording (Settings > Notifications) keeps working underneath the email templates
+    const custom = async (l: 'en' | 'ar', std: { subject: string; body: string }) => (await templateFor(tx, 'status_update', l, { customer: job.customer_name ?? '', reference: job.reference, company, status: std.body.split(l === 'en' ? 'Where it stands: ' : 'الوضع الآن: ')[1]?.split('\n')[0] ?? '' })) ?? std;
+    en = await custom('en', statusMessage(job, company, live)); ar = await custom('ar', statusMessageAr(job, company, live));
+  }
+  const facts = { ...(await jobFactsForEmail(tx, job.id)), reference: job.reference, customer: job.customer_name };   // the job given is the truth
+  const base = fieldValues(facts, await senderVars(tx, o.userId));
+  return composeFromTemplates(tx, {
+    kind, lang: o.lang, userId: o.userId, only: o.only, fallback: { en: () => en, ar: () => ar },
+    vars: (l) => ({ ...base(l), ...statusFields(job, live, today, l, { status: status[l], latest: latest[l] }) }),
+  });
+}
+const templateSpec = (spec: Record<string, unknown>, c: Composed) => JSON.stringify({ ...spec, template: c.used, ...(c.empty.length ? { blocked_fields: c.empty } : {}) });
+
 /** A drafted answer to "where is my shipment?". One open draft per job; a person reviews it and sends it. */
 export async function draftStatusReply(tx: Tx, job: JobRow): Promise<boolean> {
-  const company = await companyName(tx);
-  const live = await liveStatus(tx, job);
   const lang = await customerLanguage(tx, job);
-  const custom = async (l: 'en' | 'ar', std: { subject: string; body: string }) => (await templateFor(tx, 'status_update', l, { customer: job.customer_name ?? '', reference: job.reference, company, status: std.body.split(l === 'en' ? 'Where it stands: ' : 'الوضع الآن: ')[1]?.split('\n')[0] ?? '' })) ?? std;
-  const en = await custom('en', statusMessage(job, company, live)), ar = await custom('ar', statusMessageAr(job, company, live));
-  const m = composeDraft('status update', lang, { en: () => en, ar: () => ar });
+  const spec = { kind: 'status_update' };
+  const m = await composeStatusEmail(tx, job, spec, { lang, userId: null });
   const r = await tx.query(
-    `INSERT INTO job_message (tenant_id, job_id, kind, to_addrs, subject, body, created_by, language, spec) VALUES (app_current_tenant(), $1, 'status_update', $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING RETURNING id`,
-    [job.id, job.customer_email ? [job.customer_email] : [], m.subject, m.body, AUTOMATION.label, lang, JSON.stringify({ kind: 'status_update' })]);
+    `INSERT INTO job_message (tenant_id, job_id, kind, to_addrs, cc_addrs, subject, body, created_by, language, spec) VALUES (app_current_tenant(), $1, 'status_update', $2, $3, $4, $5, $6, $7, $8) ON CONFLICT DO NOTHING RETURNING id`,
+    [job.id, job.customer_email ? [job.customer_email] : [], m.defaultCc, m.subject, m.body, AUTOMATION.label, lang, templateSpec(spec, m)]);
   if (r.rowCount) await alertDraft(tx, { id: job.id, reference: job.reference, assignee_user_id: (job as { assignee_user_id?: string | null }).assignee_user_id ?? null }, { id: r.rows[0].id, kind: 'status_update' });
   return !!r.rowCount;
 }
@@ -521,14 +588,11 @@ export async function draftTransshipmentNotice(tx: Tx, shipmentId: string, spec:
     const on = pref ? !!(await tx.query(`SELECT transshipment_updates FROM client WHERE id = $1`, [pref.clientId])).rows[0]?.transshipment_updates : false;
     if (!on) return false;
   }
-  const company = await companyName(tx);
   const lang = await customerLanguage(tx, job);
-  const live = await liveStatus(tx, job);
-  const m = transshipmentMessage(job, company, live, spec);
-  const base = composeDraft('status update', lang, { en: () => m.en, ar: () => m.ar });
+  const base = await composeStatusEmail(tx, job, spec as unknown as Record<string, unknown>, { lang, userId: null });
   const made = (await tx.query(
-    `INSERT INTO job_message (tenant_id, job_id, kind, to_addrs, subject, body, created_by, channel, language, spec) VALUES (app_current_tenant(), $1, 'status_update', $2, $3, $4, $5, 'email', $6, $7) ON CONFLICT DO NOTHING RETURNING id`,
-    [job.id, [job.customer_email], base.subject, base.body, AUTOMATION.label, lang, JSON.stringify(spec)])).rowCount ?? 0;
+    `INSERT INTO job_message (tenant_id, job_id, kind, to_addrs, cc_addrs, subject, body, created_by, channel, language, spec) VALUES (app_current_tenant(), $1, 'status_update', $2, $3, $4, $5, $6, 'email', $7, $8) ON CONFLICT DO NOTHING RETURNING id`,
+    [job.id, [job.customer_email], base.defaultCc, base.subject, base.body, AUTOMATION.label, lang, templateSpec(spec as unknown as Record<string, unknown>, base)])).rowCount ?? 0;
   // one literal per sentence: each is a message template with an Arabic entry, so the timeline shows it in the reader's language
   if (made && spec.what === 'hub') await addEvent(tx, job.id, { department: null, kind: 'tracking.notice_drafted', actor: AUTOMATION.label, summary: `The cargo was discharged at a transshipment port: a status update to the customer is drafted for you to review and send.` });
   if (made && spec.what !== 'hub') await addEvent(tx, job.id, { department: null, kind: 'tracking.notice_drafted', actor: AUTOMATION.label, summary: `The connection changed: a status update to the customer is drafted for you to review and send.` });
@@ -564,20 +628,11 @@ export async function draftMilestoneNotice(tx: Tx, shipmentId: string, milestone
   const wantsEmail = !pref || pref.channel !== 'whatsapp' || !wantsWa;
   let made = 0;
   if (wantsEmail) {
-    const live = await liveStatus(tx, job);
-    const en = statusMessage(job, company, live, milestone.at), ar = statusMessageAr(job, company, live, milestone.at);
-    const said = MILESTONE_FOR_CUSTOMER[milestone.label.toLowerCase()];
-    if (said) {
-      en.body = en.body.replace(/Where it stands: [^\n]*/, `Where it stands: ${said.en}`);
-      ar.body = ar.body.replace(/الوضع الآن: [^\n]*/, `الوضع الآن: ${said.ar}`);
-    }
-    const base = composeDraft('status update', lang, {
-      en: () => ({ subject: en.subject, body: en.body.replace('Where it stands:', `Latest: ${line}\n\nWhere it stands:`) }),
-      ar: () => ({ subject: ar.subject, body: ar.body.replace('الوضع الآن:', `آخر مستجد: ${milestone.label} ${milestone.container ? `(الحاوية ${milestone.container}) ` : ''}بتاريخ ${milestone.at.toISOString().slice(0, 10)}.\n\nالوضع الآن:`) }),
-    });
+    const spec = { kind: 'status_update', milestone: { label: milestone.label, at: milestone.at.toISOString(), container: milestone.container ?? null } };
+    const base = await composeStatusEmail(tx, job, spec, { lang, userId: null, company });
     made += (await tx.query(
-      `INSERT INTO job_message (tenant_id, job_id, kind, to_addrs, subject, body, created_by, channel, language, spec) VALUES (app_current_tenant(), $1, 'status_update', $2, $3, $4, $5, 'email', $6, $7) ON CONFLICT DO NOTHING`,
-      [job.id, [job.customer_email], base.subject, base.body, AUTOMATION.label, lang, JSON.stringify({ kind: 'status_update' })])).rowCount ?? 0;
+      `INSERT INTO job_message (tenant_id, job_id, kind, to_addrs, cc_addrs, subject, body, created_by, channel, language, spec) VALUES (app_current_tenant(), $1, 'status_update', $2, $3, $4, $5, $6, 'email', $7, $8) ON CONFLICT DO NOTHING`,
+      [job.id, [job.customer_email], base.defaultCc, base.subject, base.body, AUTOMATION.label, lang, templateSpec(spec, base)])).rowCount ?? 0;
   }
   if (wantsWa) {
     // The WhatsApp text is built from the English milestone name and has no Arabic template: it is not made in another language (D-64), never sent in English instead.

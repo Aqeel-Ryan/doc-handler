@@ -20,6 +20,7 @@ const EMAIL = /^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+$/;
 export function assertKind(kind: string, lang: string) {
   if (!EMAIL_KINDS[kind]) throw new WorkflowError('not_found', 'Not found.');
   if (lang !== 'en' && lang !== 'ar') throw new WorkflowError('invalid', 'The language is English or Arabic.');
+  if (!EMAIL_KINDS[kind]!.languages.includes(lang)) throw new WorkflowError('invalid', 'This email is only written in English.');
 }
 
 export async function emailLayersOf(tx: Tx, kind: string, lang: 'en' | 'ar', userId: string | null): Promise<{ company: Layer | null; user: Layer | null }> {
@@ -84,7 +85,7 @@ export async function setEmailLocked(tx: Tx, w: Who, kind: string, lang: string,
   let row = (await tx.query(`SELECT * FROM email_template WHERE kind = $1 AND lang = $2 AND scope = 'company' FOR UPDATE`, [kind, lang])).rows[0];
   if (!row) {
     if (!locked) throw new WorkflowError('not_found', 'The company has no template of its own for this email.');
-    const d = EMAIL_KINDS[kind]!.defaults[lang as 'en' | 'ar'];   // locking the default wording makes it the company's
+    const d = EMAIL_KINDS[kind]!.defaults[lang as 'en' | 'ar']!;   // locking the default wording makes it the company's
     row = (await tx.query(`INSERT INTO email_template (tenant_id, kind, lang, scope, subject, body, updated_by) VALUES (app_current_tenant(), $1, $2, 'company', $3, $4, $5) RETURNING *`, [kind, lang, d.subject, d.body, w.label])).rows[0];
   }
   const version = row.version + 1;
@@ -104,10 +105,35 @@ export async function resetEmailTemplate(tx: Tx, w: Who, scope: 'company' | 'use
   await recordVersion(tx, w, scope, userId, kind, lang, cur.version + 1, 'reset', {});
 }
 
-export async function emailTemplateHistory(tx: Tx, w: Who, scope: 'company' | 'user', kind: string, lang: string) {
+/**
+ * Whose personal template is being asked for: the person's own, or (an Owner or Manager only, to read, never to change) another person's. Anyone else asking for another person's is refused. A read of someone else's is written to the audit log.
+ */
+async function ownerOfPersonal(tx: Tx, w: Who, ofUser: string | null | undefined, what: string): Promise<string | null> {
+  if (!ofUser || ofUser === w.userId) return w.userId;
+  if (!isManager(w)) throw new WorkflowError('forbidden', 'Only an Owner or Manager reads another person’s templates.');
+  if (!(await tx.query(`SELECT 1 FROM app_user WHERE id = $1`, [ofUser])).rows[0]) throw new WorkflowError('not_found', 'Not found.');
+  await audit(tx, { actor: w.label, action: 'email_template.read_other', entity: 'user', entityId: ofUser, data: { what } });
+  return ofUser;
+}
+
+/** Another person's own template for an email (read only; an Owner or Manager). */
+export async function personalTemplateOf(tx: Tx, w: Who, ofUser: string, kind: string, lang: string): Promise<Layer | null> {
+  assertKind(kind, lang);
+  const userId = await ownerOfPersonal(tx, w, ofUser, `${kind}/${lang}`);
+  return (await emailLayersOf(tx, kind, lang as 'en' | 'ar', userId)).user;
+}
+
+/** Who has made templates of their own, and for which emails (an Owner or Manager; names and email types only, no wording). */
+export async function peopleWithTemplates(tx: Tx, w: Who): Promise<Array<{ user_id: string; name: string; kind: string; lang: string; version: number; updated_at: string }>> {
+  if (!isManager(w)) throw new WorkflowError('forbidden', 'Only an Owner or Manager sees which people have templates of their own.');
+  return (await tx.query(`SELECT t.user_id, u.display_name AS name, t.kind, t.lang, t.version, t.updated_at FROM email_template t JOIN app_user u ON u.id = t.user_id WHERE t.scope = 'user' ORDER BY u.display_name, t.kind, t.lang`)).rows
+    .map((r) => ({ user_id: r.user_id, name: r.name, kind: r.kind, lang: r.lang, version: r.version, updated_at: new Date(r.updated_at).toISOString() }));
+}
+
+export async function emailTemplateHistory(tx: Tx, w: Who, scope: 'company' | 'user', kind: string, lang: string, ofUser?: string | null) {
   assertKind(kind, lang);
   if (scope === 'company' && !isManager(w)) throw new WorkflowError('forbidden', 'Only an Owner or Manager sees the company’s template history.');
-  const userId = scope === 'user' ? w.userId : null;
+  const userId = scope === 'user' ? await ownerOfPersonal(tx, w, ofUser, `${kind}/${lang}/history`) : null;
   return (await tx.query(`SELECT version, action, subject, body, signature, default_cc, locked, changed_by, changed_at FROM email_template_version WHERE kind = $1 AND lang = $2 AND scope = $3 AND user_id IS NOT DISTINCT FROM $4 ORDER BY version DESC, id DESC LIMIT 100`, [kind, lang, scope, userId])).rows;
 }
 
@@ -120,7 +146,8 @@ export async function saveEmailSignature(tx: Tx, w: Who, signature: string): Pro
 }
 
 // ── drafting ──
-export interface Used { lang: 'en' | 'ar'; source: 'user' | 'company' | 'code'; templateId: string | null; version: number | null }
+/** `signature` says whose signature the draft carries: the sender's own, the company's locked one, the template's own block, or none (then the sender's is added when they send; see sendSignature). */
+export interface Used { lang: 'en' | 'ar'; source: 'user' | 'company' | 'code'; templateId: string | null; version: number | null; signature?: 'user' | 'company' | 'template' | 'none' }
 export interface Composed extends DraftMsg { used: Used[]; empty: string[]; defaultCc: string[] }
 
 /**
@@ -140,6 +167,8 @@ export async function composeFromTemplates(tx: Tx, o: {
     let t = await resolveEmailTemplate(tx, o.kind, l, o.userId);
     if (o.only) {
       const { company, user } = await emailLayersOf(tx, o.kind, l, o.userId);
+      // a locked company template cannot be stepped round by choosing another layer for one draft
+      if (company?.locked && o.only !== 'company') throw new WorkflowError('conflict', 'The company has locked the wording of this email: only the company’s template can be used.');
       const pick = o.only === 'default' ? null : o.only === 'company' ? company : user;
       if (o.only !== 'default' && !pick) throw new WorkflowError('not_found', o.only === 'company' ? 'The company has no template of its own for this email.' : 'You have no template of your own for this email.');
       t = pick ? { ...pick, source: o.only as 'user' | 'company' } : null;
@@ -147,10 +176,12 @@ export async function composeFromTemplates(tx: Tx, o: {
     if (!t) { used.push({ lang: l, source: 'code', templateId: null, version: null }); return o.fallback[l]; }
     const r = renderMsg(o.kind, t, o.vars(l));
     r.empty.forEach((e) => empty.add(e));
-    const sig = t.source === 'company' && t.locked ? t.signature : (mine ?? t.signature);
+    const locked = t.source === 'company' && t.locked;
+    const sig = locked ? t.signature : (mine ?? t.signature);
+    const whose = !sig ? 'none' : locked ? 'company' : mine ? 'user' : 'template';
     const body = sig ? `${r.body.replace(/\s+$/, '')}\n\n${renderText(o.kind, sig, o.vars(l)).text}` : r.body;
     if (!defaultCc.length) defaultCc = t.defaultCc;
-    used.push({ lang: l, source: t.source, templateId: t.id, version: t.version });
+    used.push({ lang: l, source: t.source, templateId: t.id, version: t.version, signature: whose });
     return () => ({ subject: r.subject, body });
   };
   const need = o.lang === 'both' ? (['en', 'ar'] as const) : ([o.lang] as const);

@@ -1,42 +1,23 @@
 import type { Tx } from '@marsa/db';
 import { audit } from '@marsa/kernel';
-import { customerLanguage } from '../drafts/language.ts';
+import { customerLanguage, type DraftLanguage } from '../drafts/language.ts';
 import { handoverLine, introMessage } from '../handover.ts';
 import { DEPARTMENT_INFO, type Department } from '@marsa/access';
 import { listMessage, requestedDocumentsText, type ListItem } from '../followups/engine.ts';
+import { composeStatusEmail, liveStatus, statusFields } from '../sales/followups.ts';
+import { composeChaseEmail } from '../sales/chase.ts';
 import { getThread } from '../thread.ts';
-import { lockJob, WorkflowError, type Actor } from '../jobs.ts';
-import { etaOf } from '../timeline.ts';
-import { companyName } from '../sales/sourcing.ts';
+import { jobRow, lockJob, WorkflowError, type Actor } from '../jobs.ts';
 import { composeFromTemplates } from './engine.ts';
+import { fieldValues, jobFactsForEmail } from './facts.ts';
+export { fieldValues, jobFactsForEmail, type JobFacts } from './facts.ts';
 import { EMAIL_KINDS } from './kinds.ts';
 import { sampleVars } from './render.ts';
 import { senderVars } from './sender.ts';
 
 const DEPT_AR: Record<string, string> = { sales: 'المبيعات', documentation: 'المستندات', operations: 'العمليات', customs: 'التخليص الجمركي', transport: 'النقل', accounts: 'الحسابات' };
-export interface JobFacts { reference: string; customer: string | null; booking: string | null; bl: string | null; company: string; port: string | null; eta: string | null; containers: string | null }
-
-/** What MARSA already holds about the job, nothing more: the merge fields are filled from this and from the sender. */
-export async function jobFactsForEmail(tx: Tx, jobId: string): Promise<JobFacts> {
-  const j = (await tx.query(`SELECT j.reference, j.customer_name, j.destination_port, j.shipment_id FROM job j WHERE j.id = $1`, [jobId])).rows[0];
-  if (!j) throw new WorkflowError('not_found', 'Not found.');
-  const s = j.shipment_id ? (await tx.query(`SELECT booking_no, bl_no, (SELECT string_agg(DISTINCT container_no, ', ') FROM leg_container c WHERE c.shipment_id = shipment.id) AS containers FROM shipment WHERE id = $1`, [j.shipment_id])).rows[0] : null;
-  const eta = await etaOf(tx, jobId).catch(() => null);
-  return { reference: j.reference, customer: j.customer_name, booking: s?.booking_no ?? null, bl: s?.bl_no ?? null, company: await companyName(tx), port: j.destination_port ?? null, eta: eta ? eta.toISOString().slice(0, 10) : null, containers: s?.containers ?? null };
-}
-
-const refLine = (f: JobFacts, l: 'en' | 'ar') => [f.reference, f.booking ? (l === 'en' ? `booking ${f.booking}` : `الحجز ${f.booking}`) : null, f.bl ? (l === 'en' ? `B/L ${f.bl}` : `بوليصة الشحن ${f.bl}`) : null].filter(Boolean).join(l === 'en' ? ', ' : '، ');
-
 export async function openItems(tx: Tx, jobId: string): Promise<ListItem[]> {
   return (await tx.query(`SELECT doc_type, status = 'received_problem' AS problem FROM job_document_item WHERE job_id = $1 AND status IN ('requested', 'promised', 'received_problem') ORDER BY created_at`, [jobId])).rows as ListItem[];
-}
-
-/** The merge fields of an email type for one job and one language, filled from the job and the sender. */
-export function fieldValues(f: JobFacts, sender: { sender_name: string | null; sender_role: string | null }, extra: Record<string, string | null> = {}) {
-  return (l: 'en' | 'ar'): Record<string, string | null> => ({
-    customer_name: f.customer ?? (l === 'en' ? 'Sir/Madam' : 'الفاضل'), job_number: f.reference, job_reference_line: refLine(f, l), bl_number: f.bl, booking_number: f.booking, container_numbers: f.containers,
-    eta: f.eta, port_of_discharge: f.port, company_name: f.company, ...sender, ...extra,
-  });
 }
 
 /** A preview of a template (the text being edited, or the saved layer) with a real job's data, or sample data when no job is chosen. Only a job the person may see is read. */
@@ -45,12 +26,18 @@ export async function previewTemplate(tx: Tx, actor: Actor, a: { kind: string; l
   if (!def) throw new WorkflowError('not_found', 'Not found.');
   const { renderMsg } = await import('./render.ts');
   if (!a.jobId) return { ...renderMsg(a.kind, a, sampleVars(a.kind, a.lang)), sample: true };
-  await lockJob(tx, actor, a.jobId).catch(() => { throw new WorkflowError('not_found', 'Not found.'); });
+  const job = await lockJob(tx, actor, a.jobId).catch(() => { throw new WorkflowError('not_found', 'Not found.'); });
   const f = await jobFactsForEmail(tx, a.jobId);
-  const items = await openItems(tx, a.jobId);
-  const extra: Record<string, string | null> = { requested_documents: items.length ? requestedDocumentsText(items, a.lang) : sampleVars(a.kind, a.lang).requested_documents ?? null };
   const sender = await senderVars(tx, actor.userId ?? null);
-  return { ...renderMsg(a.kind, a, { ...fieldValues(f, sender, extra)(a.lang), ...(a.kind === 'handover_intro' ? { handover_line: sampleVars(a.kind, a.lang).handover_line, handed_to: sampleVars(a.kind, a.lang).handed_to, team_name: sampleVars(a.kind, a.lang).team_name } : {}) }), sample: false };
+  // What MARSA holds about this job fills the fields it has (an empty one stays empty, never invented); a field that belongs to this email alone (a partner's name, a deadline) shows its sample.
+  const vars: Record<string, string | null> = { ...sampleVars(a.kind, a.lang) };
+  for (const [k, v] of Object.entries(fieldValues(f, sender)(a.lang))) if (k in vars) vars[k] = v;
+  if (a.kind === 'document_request' || a.kind === 'document_followup') {
+    const items = await openItems(tx, a.jobId);
+    if (items.length) vars.requested_documents = requestedDocumentsText(items, a.lang);
+  }
+  if (a.kind === 'status_update' || a.kind === 'customs_status') Object.assign(vars, statusFields(job, await liveStatus(tx, job), new Date(), a.lang, { latest: vars.latest_update }));
+  return { ...renderMsg(a.kind, a, vars), sample: false };
 }
 
 /** The "Template" dropdown on a draft: write the draft again from the layer chosen (their own, the company's or the default). Only a draft, only for the types that have templates. The draft's recipients are not touched. */
@@ -59,7 +46,16 @@ export async function redraftWithLayer(tx: Tx, actor: Actor, messageId: string, 
   if (!m) throw new WorkflowError('not_found', 'Not found.');
   await lockJob(tx, actor, m.job_id);
   if (m.status !== 'draft') throw new WorkflowError('conflict', 'Only a draft can be written again.');
-  const spec = (m.spec ?? {}) as { kind?: string; docs?: string[]; to?: Department };
+  const spec = (m.spec ?? {}) as { kind?: string; docs?: string[]; to?: Department; of?: string; step?: number };
+  // A status update (a plain answer, a milestone, a customs milestone, a transshipment notice) and a chaser: written again from the facts the draft records about itself.
+  if ((m.kind === 'status_update' && (spec.kind === 'status_update' || spec.kind === 'transshipment_notice')) || (m.kind === 'chase' && spec.kind === 'chase')) {
+    const job = jobRow((await tx.query(`SELECT * FROM job WHERE id = $1`, [m.job_id])).rows[0]);
+    const lang = (m.language as DraftLanguage | null) ?? (await customerLanguage(tx, job));
+    const out = m.kind === 'chase'
+      ? await composeChaseEmail(tx, job, { of: spec.of!, step: spec.step! }, { lang, userId: actor.userId ?? null, only: layer })
+      : await composeStatusEmail(tx, job, spec as Record<string, unknown>, { lang, userId: actor.userId ?? null, only: layer });
+    return store(tx, actor, messageId, out);
+  }
   const key = m.kind === 'document_request' && spec.docs ? 'document_request' : m.kind === 'doc_followup' ? 'document_followup' : m.kind === 'handover_intro' && spec.kind === 'handover_intro' ? 'handover_intro' : null;
   if (!key) throw new WorkflowError('invalid', 'This email has no templates: it is written by MARSA’s own wording.');
   const lang = (await customerLanguage(tx, (await tx.query(`SELECT customer_email, customer_name FROM job WHERE id = $1`, [m.job_id])).rows[0])) ?? 'en';

@@ -3,6 +3,7 @@ export * from './ingest.ts';
 export * from './google.ts';
 export * from './sync.ts';
 export * from './mime.ts';
+export * from './html.ts';
 export * from './replies.ts';
 export * from './mailboxes.ts';
 export * from './secret.ts';

@@ -6,6 +6,8 @@ import { addEvent, lockJob, WorkflowError, type Actor, type JobRow } from '../jo
 import { matchPartners } from './partners.ts';
 import { convert, rankQuotes, totalFor, type FxRates, type RankedQuote, type ReadDecline, type ReadQuote } from './quotes.ts';
 import { dateOnly, money } from './text.ts';
+import { composeFromTemplates, type Composed } from '../email-templates/engine.ts';
+import { senderVars } from '../email-templates/sender.ts';
 
 /**
  * Sourcing: ask every partner on the route for a rate, collect the replies until the deadline (or until everyone has
@@ -78,6 +80,32 @@ export function rfqMessage(job: JobRow, partnerName: string, company: string, de
   };
 }
 
+const REVISED_NOTICE = 'The details of this shipment have CHANGED. Please disregard any rate you gave on the earlier request and quote again on the details below.';
+/** The merge fields of a rate request to a partner (what rfqMessage writes into the sentence around them). */
+export function rfqFields(job: JobRow, partnerName: string, company: string, deadline: Date, zone: { zone: string; label: string }, revised = false): Record<string, string | null> {
+  const route = `${place(job.origin_country, job.origin_port)} → ${place(job.destination_country, job.destination_port)}`;
+  const lines = [
+    `Route: ${route}`,
+    `Load: ${loadLine(job)}`,
+    `Cargo: ${job.commodity ?? 'General cargo'}`,
+    ...(job.weight_kg || job.volume_cbm ? [`Weight / volume: ${[job.weight_kg ? `${Number(job.weight_kg).toLocaleString('en-US')} kg` : null, job.volume_cbm ? `${job.volume_cbm} cbm` : null].filter(Boolean).join(' · ')}`] : []),
+    ...(job.incoterm ? [`Incoterm: ${job.incoterm}`] : []),
+    ...(job.ready_date ? [`Cargo ready: ${fmtDay(day(job.ready_date)!)}`] : []),
+    ...(job.required_by ? [`Needed at destination by: ${fmtDay(day(job.required_by)!)}`] : []),
+  ];
+  return {
+    job_number: job.reference, partner_name: partnerName, company_name: company, request_title: revised ? 'REVISED rate request' : 'Rate request', route,
+    load_suffix: job.container_count ? `, ${job.container_count} × ${job.container_type ?? 'container'}` : job.mode ? `, ${job.mode}` : '',
+    revised_notice: revised ? REVISED_NOTICE : null, shipment_details: lines.join('\n'), reply_deadline: fmtDeadline(deadline, zone),
+  };
+}
+
+/** The rate request to a partner as a draft: the sender's own template, else the company's, else the code's wording (rfqMessage). */
+export async function composeRfqEmail(tx: Tx, userId: string | null, job: JobRow, partnerName: string, company: string, deadline: Date, zone: { zone: string; label: string }, revised = false): Promise<Composed> {
+  const sender = await senderVars(tx, userId);
+  return composeFromTemplates(tx, { kind: 'partner_request', lang: 'en', userId, fallback: { en: () => rfqMessage(job, partnerName, company, deadline, zone, revised) }, vars: () => ({ ...rfqFields(job, partnerName, company, deadline, zone, revised), ...sender }) });
+}
+
 const MISSING: Array<[keyof JobRow, string]> = [['origin_country', 'origin country'], ['destination_country', 'destination country'], ['mode', 'FCL or LCL']];
 
 export interface SourcingResult { drafted: number; alreadyDrafted: number; partners: string[]; noPartners: boolean; deadline: Date }
@@ -103,12 +131,12 @@ export async function startSourcing(tx: Tx, actor: Actor, jobId: string, now = n
   let drafted = 0;
   const names: string[] = [];
   for (const p of partners) {
-    const m = rfqMessage(job, p.name, company, deadline, zone, opts.revised);
+    const m = await composeRfqEmail(tx, actor.userId ?? null, job, p.name, company, deadline, zone, opts.revised);
     const r = await tx.query(
-      `INSERT INTO job_message (tenant_id, job_id, kind, partner_id, to_addrs, subject, body, created_by)
-       VALUES (app_current_tenant(), $1, 'rfq', $2, $3, $4, $5, $6)
+      `INSERT INTO job_message (tenant_id, job_id, kind, partner_id, to_addrs, cc_addrs, subject, body, created_by, spec)
+       VALUES (app_current_tenant(), $1, 'rfq', $2, $3, $4, $5, $6, $7, $8)
        ON CONFLICT (tenant_id, job_id, partner_id) WHERE kind = 'rfq' AND status IN ('draft', 'sending', 'sent') DO NOTHING`,
-      [jobId, p.id, p.emails, m.subject, m.body, actor.label]);
+      [jobId, p.id, p.emails, m.defaultCc, m.subject, m.body, actor.label, JSON.stringify({ template: m.used, ...(m.empty.length ? { blocked_fields: m.empty } : {}) })]);
     if (r.rowCount) { drafted++; names.push(p.name); }
   }
   await tx.query(`UPDATE job SET rfq_deadline = $2, stage = CASE WHEN stage = 'enquiry' THEN 'sourcing' ELSE stage END, updated_at = now() WHERE id = $1`, [jobId, deadline]);

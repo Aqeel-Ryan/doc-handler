@@ -4,6 +4,8 @@ import { audit, customerKey, decodeZatcaQr, dbEntitlements, ZATCA_COUNTRY, Zatca
 import { addCharge } from '../charges.ts';
 import { addEvent, WorkflowError } from '../jobs.ts';
 import { alertTask } from './notices.ts';
+import { composeFromTemplates } from '../email-templates/engine.ts';
+import { emptyFieldLabel } from '../email-templates/render.ts';
 import { round2 } from '../sales/text.ts';
 
 /**
@@ -240,9 +242,13 @@ export async function requestFromSupplier(tx: Tx, actor: string, invoiceId: stri
   if (!inv || inv.job_id || inv.match_status === 'matched') return null;
   const open = (await tx.query(`SELECT id FROM supplier_request_draft WHERE invoice_id = $1 AND status IN ('draft', 'sending', 'failed')`, [invoiceId])).rows[0];
   if (open) return open.id as string;
-  const subject = `Your invoice ${inv.invoice_no}: which shipment is it for?`;
-  const body = `Dear ${inv.supplier_name} team,\n\nWe received your invoice ${inv.invoice_no} but cannot tell which shipment it is for. Please send us the bill of lading number or the customs declaration number (and the container number, if you have it) it relates to, and we will match and process it.\n\nThank you.`;
-  const id = (await tx.query(`INSERT INTO supplier_request_draft (tenant_id, invoice_id, to_addrs, subject, body, created_by) VALUES (app_current_tenant(), $1, '{}', $2, $3, $4) RETURNING id`, [invoiceId, subject, body, actor])).rows[0].id as string;
+  const wording = (supplier: string, invoiceNo: string) => ({
+    subject: `Your invoice ${invoiceNo}: which shipment is it for?`,
+    body: `Dear ${supplier} team,\n\nWe received your invoice ${invoiceNo} but cannot tell which shipment it is for. Please send us the bill of lading number or the customs declaration number (and the container number, if you have it) it relates to, and we will match and process it.\n\nThank you.`,
+  });
+  // The words: the company's template, else the code's own wording (supplierRequestMessage). It is drafted by the system, so no person's own template applies to it.
+  const msg = await composeFromTemplates(tx, { kind: 'supplier_request', lang: 'en', userId: null, fallback: { en: () => wording(inv.supplier_name, inv.invoice_no) }, vars: () => ({ supplier_name: inv.supplier_name, invoice_number: inv.invoice_no, company_name: null }) });
+  const id = (await tx.query(`INSERT INTO supplier_request_draft (tenant_id, invoice_id, to_addrs, subject, body, created_by, template, blocked_fields) VALUES (app_current_tenant(), $1, '{}', $2, $3, $4, $5, $6) RETURNING id`, [invoiceId, msg.subject, msg.body, actor, JSON.stringify(msg.used), msg.empty])).rows[0].id as string;
   await defaultRecipient(tx, invoiceId);
   const contacts = await savedContacts(tx, inv.supplier_name, inv.partner_id);
   const title = contacts.length === 0 ? `${inv.supplier_name} invoice ${inv.invoice_no} matches no job: add a contact at ${inv.supplier_name} to ask`
@@ -275,6 +281,18 @@ export async function chooseRequestRecipients(tx: Tx, actor: string, invoiceId: 
 /** What the person saw and approves: any edit changes it, so the approval no longer applies. */
 export const requestHash = (m: { to_addrs: string[]; subject: string; body: string }) => createHash('sha256').update(JSON.stringify(['supplier_request', m.to_addrs, m.subject, m.body])).digest('hex');
 
+/** The sender's own signature goes on a request to a supplier too: the same rule as every email (see signForSend in sales/send-state.ts). Returns true when it added the signature and the person must read the request again. */
+export async function signSupplierRequestForSend(tx: Tx, actor: { label: string; userId?: string | null }, invoiceId: string, contentHash: string): Promise<boolean> {
+  if (!actor.userId) return false;
+  const d = (await tx.query(`SELECT id, status, to_addrs, subject, body FROM supplier_request_draft WHERE invoice_id = $1 AND status IN ('draft', 'failed') FOR UPDATE`, [invoiceId])).rows[0];
+  if (!d || requestHash(d) !== contentHash) return false;
+  const sig = ((await tx.query(`SELECT signature FROM user_email_signature WHERE user_id = $1`, [actor.userId])).rows[0]?.signature as string | undefined)?.trim();
+  if (!sig || String(d.body).trimEnd().endsWith(sig)) return false;
+  await tx.query(`UPDATE supplier_request_draft SET body = $2 WHERE id = $1`, [d.id, `${String(d.body).trimEnd()}\n\n${sig}`]);
+  await audit(tx, { actor: actor.label, action: 'email_template.signature_added', entity: 'supplier_request', entityId: d.id, data: {} });
+  return true;
+}
+
 export async function getSupplierRequest(tx: Tx, invoiceId: string) {
   const r = (await tx.query(`SELECT id, status, to_addrs, subject, body, sent_at, replied_at, error FROM supplier_request_draft WHERE invoice_id = $1 AND status <> 'cancelled' ORDER BY created_at DESC LIMIT 1`, [invoiceId])).rows[0];
   return r ? { ...r, content_hash: requestHash(r) } : null;
@@ -287,6 +305,8 @@ export async function claimSupplierRequest(tx: Tx, actor: { label: string; role?
   const d = (await tx.query(`SELECT d.*, i.supplier_name, i.partner_id FROM supplier_request_draft d JOIN purchase_invoice i ON i.id = d.invoice_id WHERE d.invoice_id = $1 AND d.status IN ('draft', 'failed') FOR UPDATE OF d`, [invoiceId])).rows[0];
   if (!d) throw new WorkflowError('conflict', 'There is no request waiting.');
   if (requestHash(d) !== a.contentHash) throw new WorkflowError('conflict', 'The request changed after you opened it. Read it again before sending.');
+  // A template that used a required field with no value made the draft, but it is not sent half blank. The text of this request is not edited by hand: correct the invoice, or the template, and ask again.
+  if ((d.blocked_fields as string[] | null)?.length) throw new WorkflowError('invalid', `This email cannot be sent yet: a field its template needs is empty (${(d.blocked_fields as string[]).map((f) => `“${emptyFieldLabel(f)}”`).join(', ')}). Correct the invoice or the template, then ask again.`);
   const to = d.to_addrs as string[];
   if (!to.length) throw new WorkflowError('invalid', 'Choose or add a contact to send this to.');
   const saved = new Set((await savedContacts(tx, d.supplier_name, d.partner_id)).map((c) => c.email));

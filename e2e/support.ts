@@ -11,6 +11,7 @@ export interface State {
   qj: Record<'en' | 'ar', string>;
   aj: Record<'en' | 'ar', string>;
   ck: Record<'en' | 'ar', { job: string }>;
+  tp: Record<'en' | 'ar', { job: string; reference: string; blocked: string; blockedReference: string }>;
   inv: Record<'en' | 'ar', string>;
   items: Record<'en' | 'ar', Record<string, string>>;
   subjects: Record<'en' | 'ar', Record<string, string>>;

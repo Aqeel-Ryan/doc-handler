@@ -4,7 +4,8 @@ import { Card } from '@/components/ui';
 import { T, useTr } from '@/components/T';
 import { apiFetch, errorText } from '@/lib/client';
 
-export interface KindRow { kind: string; label: string; module: string; languages: Record<'en' | 'ar', { applies: 'default' | 'company' | 'user'; company: boolean; locked: boolean; yours: boolean }> }
+export interface KindRow { kind: string; label: string; module: string; languages: Partial<Record<'en' | 'ar', { applies: 'default' | 'company' | 'user'; company: boolean; locked: boolean; yours: boolean }>> }
+interface Person { user_id: string; name: string; kind: string; lang: 'en' | 'ar'; version: number }
 interface Layer { subject: string; body: string; signature: string | null; defaultCc: string[]; locked: boolean; version: number }
 interface Detail { fields: Array<{ name: string; label: string; required: boolean }>; default: { subject: string; body: string }; company: Layer | null; yours: Layer | null; signature: string | null; applies: string; can_edit_company: boolean }
 interface Preview { subject: string; body: string; empty: string[]; sample: boolean }
@@ -22,6 +23,17 @@ export function EmailTemplates({ kinds, jobs }: { kinds: KindRow[]; jobs: Array<
   const [preview, setPreview] = useState<Preview | null>(null);
   const [msg, setMsg] = useState<string | null>(null); const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false);
   const [list, setList] = useState(kinds);
+  // An Owner or Manager may read (never change) the templates people made for themselves.
+  const [people, setPeople] = useState<Person[]>([]);
+  const [theirs, setTheirs] = useState<{ who: string; subject: string; body: string; versions: number } | null>(null);
+  useEffect(() => { void (async () => { const r = await apiFetch('/settings/email-templates/people'); if (r.ok) setPeople((await r.json()) as Person[]); })(); }, []);
+  async function readTheirs(p: Person) {
+    const r = await apiFetch(`/settings/email-templates/${p.kind}/${p.lang}/of/${p.user_id}`);
+    const h = await apiFetch(`/settings/email-templates/${p.kind}/${p.lang}/history?scope=user&user_id=${p.user_id}`);
+    if (!r.ok) { setErr(await errorText(r)); return; }
+    const t = ((await r.json()) as { template: { subject: string; body: string } | null }).template;
+    setTheirs(t ? { who: p.name, subject: t.subject, body: t.body, versions: h.ok ? ((await h.json()) as unknown[]).length : 0 } : null);
+  }
   const call = async (path: string, method: string, b?: unknown) => apiFetch(path, { method, headers: { 'content-type': 'application/json' }, body: b === undefined ? undefined : JSON.stringify(b) });
 
   async function load(k: string, l: 'en' | 'ar', sc = scope) {
@@ -43,13 +55,13 @@ export function EmailTemplates({ kinds, jobs }: { kinds: KindRow[]; jobs: Array<
     if (r.ok && scope === 'user') await call('/settings/email-signature', 'PUT', { signature: sig });
     setBusy(false);
     if (!r.ok) return setErr(await errorText(r));
-    setMsg(tr('Saved.')); await load(kind!, lang); await refreshList();
+    await load(kind!, lang); await refreshList(); setMsg(tr('Saved.'));   // after the reload, which clears the message
   }
   async function reset() {
     if (!window.confirm(tr('Go back to the default wording? Your changes stay in the history.'))) return;
     setBusy(true); const r = await call(`/settings/email-templates/${kind}/${lang}/${scope}`, 'DELETE'); setBusy(false);
     if (!r.ok) return setErr(await errorText(r));
-    setMsg(tr('Back to the default.')); await load(kind!, lang); await refreshList();
+    await load(kind!, lang); await refreshList(); setMsg(tr('Back to the default.'));
   }
   async function lock(locked: boolean) {
     setBusy(true); const r = await call(`/settings/email-templates/${kind}/${lang}/lock`, 'POST', { locked }); setBusy(false);
@@ -63,7 +75,11 @@ export function EmailTemplates({ kinds, jobs }: { kinds: KindRow[]; jobs: Array<
     setPreview((await r.json()) as Preview);
   }
   const insert = (n: string) => setBody((b) => `${b}{{${n}}}`);
-  const NAMES: Record<string, string> = { document_request: tr('Request for documents'), document_followup: tr('Reminder for documents still missing'), handover_intro: tr('Introduction of the next department to the customer') };
+  const NAMES: Record<string, string> = {
+    document_request: tr('Request for documents'), document_followup: tr('Reminder for documents still missing'), handover_intro: tr('Introduction of the next department to the customer'),
+    status_update: tr('Status update to the customer'), customs_status: tr('Customs status notice to the customer'), chase: tr('Chaser for a message nobody answered'),
+    partner_request: tr('Request for a rate to a freight partner'), truck_request: tr('Request for a truck price to a haulier'), supplier_request: tr('Request to a supplier for the shipment an invoice is for'),
+  };
   const nameOf = (k: string, fallback: string) => NAMES[k] ?? fallback;
   const word = (a: string) => (a === 'user' ? tr('Yours') : a === 'company' ? tr('Company') : tr('Default'));
   const lockedByCompany = !!d?.company?.locked;
@@ -77,15 +93,31 @@ export function EmailTemplates({ kinds, jobs }: { kinds: KindRow[]; jobs: Array<
           {list.map((k) => (
             <li key={k.kind} data-testid={`tpl-${k.kind}`}>
               <b>{nameOf(k.kind, k.label)}</b>{' '}
-              {(['en', 'ar'] as const).map((l) => (
+              {(['en', 'ar'] as const).filter((l) => k.languages[l]).map((l) => (
                 <button key={l} className="button small" aria-pressed={kind === k.kind && lang === l} onClick={() => { setKind(k.kind); setLang(l); }}>
-                  {l === 'en' ? tr('English') : tr('Arabic')}: {word(k.languages[l].applies)}{k.languages[l].locked ? ` · ${tr('locked')}` : ''}
+                  {l === 'en' ? tr('English') : tr('Arabic')}: {word(k.languages[l]!.applies)}{k.languages[l]!.locked ? ` · ${tr('locked')}` : ''}
                 </button>
               ))}
             </li>
           ))}
         </ul>
       </Card>
+      {people.length > 0 && (
+        <Card className="card-pad" data-testid="people-templates">
+          <h2 className="card-title"><T>People's own templates (read only)</T></h2>
+          <p className="secondary"><T>As an Owner or Manager you can read the templates people made for themselves and their history. You cannot change them.</T></p>
+          <ul className="plain-list">
+            {people.map((p) => <li key={`${p.user_id}${p.kind}${p.lang}`}><button className="button small" onClick={() => readTheirs(p)} data-testid={`person-tpl-${p.kind}-${p.lang}`}>{p.name} · {nameOf(p.kind, p.kind)} · {p.lang === 'en' ? tr('English') : tr('Arabic')}</button></li>)}
+          </ul>
+          {theirs && (
+            <div className="card-pad" data-testid="person-tpl-text">
+              <b>{theirs.who}</b> · {theirs.versions} <T>versions in the history</T>
+              <p dir="auto"><b>{theirs.subject}</b></p>
+              <pre dir="auto" style={{ whiteSpace: 'pre-wrap', fontFamily: 'inherit' }}>{theirs.body}</pre>
+            </div>
+          )}
+        </Card>
+      )}
       {kind && d && (
         <Card className="card-pad" data-testid="email-template-editor">
           <h2 className="card-title">{nameOf(kind, kind)} · {lang === 'en' ? tr('English') : tr('Arabic')}</h2>

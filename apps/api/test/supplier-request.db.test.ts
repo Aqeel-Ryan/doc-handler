@@ -113,3 +113,54 @@ describe('2. the request to a supplier', () => {
     expect([402, 403]).toContain((await c.post(`/invoices/purchase/${randomUUID()}/request/send`, { content_hash: 'a'.repeat(64) })).status);
   });
 });
+
+describe('4. the request to a supplier is worded by an email template', () => {
+  const oldWords = (supplier: string, no: string) => `Dear ${supplier} team,\n\nWe received your invoice ${no} but cannot tell which shipment it is for. Please send us the bill of lading number or the customs declaration number (and the container number, if you have it) it relates to, and we will match and process it.\n\nThank you.`;
+  const recorded = (id: string) => sql(async (t) => (await t.query(`SELECT template, blocked_fields FROM supplier_request_draft WHERE invoice_id = $1`, [id])).rows[0]);
+  it('with no template the request is word for word what it was before; the company’s template changes only the words and is recorded on the draft', async () => {
+    const plain = await invoice('Template Ltd');
+    const inv = await one(plain);
+    expect(inv.supplier_request.body).toBe(oldWords('Template Ltd', inv.invoice_no));
+    expect(inv.supplier_request.subject).toBe(`Your invoice ${inv.invoice_no}: which shipment is it for?`);
+    expect(await recorded(plain)).toMatchObject({ template: [expect.objectContaining({ source: 'code' })], blocked_fields: [] });
+    expect((await O.req('PUT', '/settings/email-templates/supplier_request/en/company', { subject: 'Invoice {{invoice_number}}: which shipment?', body: 'Hello {{supplier_name}} team, which shipment is {{invoice_number}} for?' })).status).toBe(200);
+    const id = await invoice('Template Two Ltd');
+    const two = await one(id);
+    expect(two.supplier_request.subject).toBe(`Invoice ${two.invoice_no}: which shipment?`);
+    expect(two.supplier_request.body).toBe(`Hello Template Two Ltd team, which shipment is ${two.invoice_no} for?`);
+    expect(await recorded(id)).toMatchObject({ template: [expect.objectContaining({ source: 'company', lang: 'en' })] });
+    // English only: there is no Arabic template for a supplier
+    expect((await O.req('PUT', '/settings/email-templates/supplier_request/ar/company', { subject: 'x', body: 'y' })).status).toBe(400);
+    await O.req('DELETE', '/settings/email-templates/supplier_request/en/company');
+  });
+  it('a required field a template could not fill blocks the send, names the field, and sends nothing', async () => {
+    const id = await invoice('Blocked Ltd');
+    await A.post('/suppliers/contacts', { supplier_name: 'Blocked Ltd', email: 'ops@blocked.example' });
+    await sql((t) => t.query(`UPDATE supplier_request_draft SET blocked_fields = ARRAY['invoice_number'] WHERE invoice_id = $1`, [id]));
+    const inv = await one(id);
+    const before = fake.sent.length;
+    const r = await A.post(`/invoices/purchase/${id}/request/send`, { content_hash: inv.supplier_request.content_hash });
+    expect(r.status).toBe(400);
+    expect(JSON.stringify(r.body)).toMatch(/cannot be sent yet: a field its template needs is empty \(“The supplier’s invoice number”\)\. Correct the invoice or the template, then ask again\./);
+    expect(fake.sent.length).toBe(before);
+  });
+  it('the sender’s signature is on a request to a supplier too: written onto the draft, read again, then sent once', async () => {
+    expect((await A.req('PUT', '/settings/email-signature', { signature: 'Accounts desk — Noor\nDirect 4455 1111' })).status).toBe(200);
+    const id = await invoice('Signed Ltd');
+    await A.post('/suppliers/contacts', { supplier_name: 'Signed Ltd', email: 'billing@signed.example' });
+    const first = await one(id);
+    const before = fake.sent.length;
+    const r = await A.post(`/invoices/purchase/${id}/request/send`, { content_hash: first.supplier_request.content_hash });
+    expect(r.status).toBe(409);
+    expect(JSON.stringify(r.body)).toMatch(/Your signature was added at the end of this message/);
+    expect(fake.sent.length).toBe(before);
+    const second = await one(id);
+    expect(second.supplier_request.body).toBe(`${oldWords('Signed Ltd', second.invoice_no)}\n\nAccounts desk — Noor\nDirect 4455 1111`);
+    expect(second.supplier_request.content_hash).not.toBe(first.supplier_request.content_hash);
+    expect((await A.post(`/invoices/purchase/${id}/request/send`, { content_hash: second.supplier_request.content_hash })).status).toBe(200);
+    const raw = fake.sent[before]!.raw;
+    const text = Buffer.from(raw.split('\r\n\r\n').slice(1).join('').replace(/\s+/g, ''), 'base64').toString('utf8').replace(/\r\n/g, '\n');
+    expect(text).toBe(second.supplier_request.body);
+    expect(text.match(/Accounts desk — Noor/g)).toHaveLength(1);
+  });
+});

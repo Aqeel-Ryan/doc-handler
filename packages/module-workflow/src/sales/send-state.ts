@@ -20,6 +20,8 @@ import { onCustomerMessageSent, onDocMessageSent } from '../followups/engine.ts'
 export interface JobMessageToSend {
   id: string; job_id: string; kind: 'rfq' | 'doc_followup' | 'handover_intro' | 'customer_quote' | 'booking_confirmation' | 'document_request' | 'arrival_notice' | 'delivery_request' | 'truck_request' | 'truck_booking' | 'invoice' | 'payment_reminder' | 'enquiry_clarification' | 'status_update' | 'amendment_request' | 'late_fee_notice' | 'quote_followup'; partner_id: string | null; partner_name: string | null;
   to_addrs: string[]; cc_addrs: string[]; subject: string; body: string;
+  /** The language the draft was written in ('en', 'ar', 'both'); an Arabic or two-language email goes out as text and HTML. */
+  language?: 'en' | 'ar' | 'both' | null;
 }
 
 /** What the person saw and approved. Any edit afterwards changes it, so the approval no longer applies. */
@@ -57,7 +59,7 @@ export async function claimJobMessage(
   tx: Tx, actor: Actor, id: string, a: { contentHash: string; mailboxId: string; hourlyCap: number },
 ): Promise<JobMessageToSend & { delivered_to: string[]; delivered_subject: string; thread: CustomerThread }> {
   const m = (await tx.query(
-    `SELECT m.id, m.job_id, m.kind, m.status, m.partner_id, p.name AS partner_name, m.to_addrs, m.cc_addrs, m.subject, m.body, m.channel, m.to_whatsapp, m.spec
+    `SELECT m.id, m.job_id, m.kind, m.status, m.partner_id, p.name AS partner_name, m.to_addrs, m.cc_addrs, m.subject, m.body, m.channel, m.to_whatsapp, m.spec, m.language
      FROM job_message m LEFT JOIN freight_partner p ON p.id = m.partner_id WHERE m.id = $1 FOR UPDATE OF m`, [id])).rows[0];
   if (!m) throw new WorkflowError('not_found', 'Not found.');
   // The introduction of a handover may also be sent (and retried) by the person who handed the job over, although the job is no longer in their department.
@@ -87,6 +89,25 @@ export async function claimJobMessage(
      WHERE id = $1 AND status IN ('draft', 'failed') RETURNING id`, [id, actor.label, a.mailboxId, deliveredTo, deliveredSubject]);
   if (!claimed.rowCount) throw new WorkflowError('conflict', 'This message is already being sent.');
   return { ...m, delivered_to: deliveredTo, delivered_subject: deliveredSubject, thread };
+}
+
+/**
+ * The sender's own signature goes on EVERY email they send, written from a template or not. A draft is approved as the person read it, so the signature is never added behind their back: when the person
+ * pressing Send has a signature and the draft does not end with it (and no template already decided it: their own, or a locked company one), it is written onto the draft and the Send is answered with "read it again"
+ * (the hash they approved no longer matches). They read it, press Send again, and that is what goes. Returns true when it added the signature.
+ */
+export async function signForSend(tx: Tx, actor: Actor, id: string, contentHash: string): Promise<boolean> {
+  if (!actor.userId) return false;
+  const m = (await tx.query(`SELECT m.id, m.job_id, m.status, m.channel, m.to_addrs, m.cc_addrs, m.subject, m.body, m.to_whatsapp, m.spec FROM job_message m WHERE m.id = $1 FOR UPDATE OF m`, [id])).rows[0];
+  if (!m || m.channel === 'whatsapp' || !['draft', 'failed'].includes(m.status) || jobMessageHash(m) !== contentHash) return false;   // the claim says what is wrong with it
+  try { await lockJob(tx, actor, m.job_id); } catch { return false; }
+  const used = ((m.spec as { template?: Array<{ signature?: string }> } | null)?.template ?? []);
+  if (used.some((u) => u.signature === 'user' || u.signature === 'company' || u.signature === 'template')) return false;   // a template already decided it
+  const sig = ((await tx.query(`SELECT signature FROM user_email_signature WHERE user_id = $1`, [actor.userId])).rows[0]?.signature as string | undefined)?.trim();
+  if (!sig || String(m.body).trimEnd().endsWith(sig)) return false;
+  await tx.query(`UPDATE job_message SET body = $2 WHERE id = $1`, [id, `${String(m.body).trimEnd()}\n\n${sig}`]);
+  await audit(tx, { actor: actor.label, action: 'email_template.signature_added', entity: 'job_message', entityId: id, data: {} });
+  return true;
 }
 
 /** The mail server accepted it: record the ids that let a reply be matched, and what it means for the job. */

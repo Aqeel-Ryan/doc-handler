@@ -4,6 +4,8 @@ import { addCharge } from './charges.ts';
 import { addEvent, jobRow, lockJob, setStage, WorkflowError, type Actor, type JobRow } from './jobs.ts';
 import { EMAIL_RE, parseCsv, round2 } from './sales/text.ts';
 import { companyName, companyZone, fmtDeadline, loadLine, marginFor, rankFor } from './sales/sourcing.ts';
+import { composeFromTemplates, type Composed } from './email-templates/engine.ts';
+import { senderVars } from './email-templates/sender.ts';
 
 /**
  * Transport: trucks, port appointments, delivery, the empty container's return. When a released job reaches Transport:
@@ -149,6 +151,22 @@ export function truckRequestMessage(job: JobRow, o: OrderRow, haulier: string, c
   };
 }
 
+/** The merge fields of a truck request to a haulier. */
+export function truckRequestFields(job: JobRow, o: OrderRow, haulier: string, company: string, deadline: Date, zone: { zone: string; label: string }): Record<string, string | null> {
+  return {
+    job_number: job.reference, haulier_name: haulier, company_name: company, pickup_port: o.pickup_port ?? 'port', delivery_area: o.delivery_area ?? 'delivery address',
+    collect_from: o.pickup_port ?? place(job.destination_country, job.destination_port), deliver_to: o.delivery_address ?? o.delivery_area, equipment: o.equipment ?? loadLine(job),
+    cargo_summary: `${job.commodity ?? 'General cargo'}${job.weight_kg ? `, ${Number(job.weight_kg).toLocaleString('en-US')} kg` : ''}`,
+    delivery_wanted: o.delivery_date ? `Delivery wanted: ${fmtDay(o.delivery_date)}` : null, reply_deadline: fmtDeadline(deadline, zone),
+  };
+}
+
+/** The truck request as a draft: the sender's own template, else the company's, else the code's wording (truckRequestMessage). */
+export async function composeTruckRequestEmail(tx: Tx, userId: string | null, job: JobRow, o: OrderRow, haulier: string, company: string, deadline: Date, zone: { zone: string; label: string }): Promise<Composed> {
+  const sender = await senderVars(tx, userId);
+  return composeFromTemplates(tx, { kind: 'truck_request', lang: 'en', userId, fallback: { en: () => truckRequestMessage(job, o, haulier, company, deadline, zone) }, vars: () => ({ ...truckRequestFields(job, o, haulier, company, deadline, zone), ...sender }) });
+}
+
 export function truckBookingMessage(job: JobRow, o: OrderRow, haulier: string, company: string, price: string): { subject: string; body: string } {
   return {
     subject: `[${job.reference}] Truck booking: ${o.pickup_port ?? 'port'} to ${o.delivery_area ?? 'delivery address'}`,
@@ -202,10 +220,11 @@ export async function prepareHaulage(tx: Tx, actor: Actor, jobId: string, now = 
   const [company, zone] = [await companyName(tx), await companyZone(tx)];
   const names: string[] = [];
   for (const h of hauliers) {
-    const m = truckRequestMessage(job, order, h.name, company, deadline, zone);
+    const m = await composeTruckRequestEmail(tx, actor.userId ?? null, job, order, h.name, company, deadline, zone);
     const r = await tx.query(
-      `INSERT INTO job_message (tenant_id, job_id, kind, partner_id, to_addrs, subject, body, created_by) VALUES (app_current_tenant(), $1, 'truck_request', $2, $3, $4, $5, $6)
-       ON CONFLICT (tenant_id, job_id, partner_id) WHERE kind = 'truck_request' AND status IN ('draft', 'sending', 'sent') DO NOTHING`, [jobId, h.id, h.emails, m.subject, m.body, actor.label]);
+      `INSERT INTO job_message (tenant_id, job_id, kind, partner_id, to_addrs, cc_addrs, subject, body, created_by, spec) VALUES (app_current_tenant(), $1, 'truck_request', $2, $3, $4, $5, $6, $7, $8)
+       ON CONFLICT (tenant_id, job_id, partner_id) WHERE kind = 'truck_request' AND status IN ('draft', 'sending', 'sent') DO NOTHING`,
+      [jobId, h.id, h.emails, m.defaultCc, m.subject, m.body, actor.label, JSON.stringify({ template: m.used, ...(m.empty.length ? { blocked_fields: m.empty } : {}) })]);
     if (r.rowCount) names.push(h.name);
   }
   if (names.length) {

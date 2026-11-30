@@ -6,10 +6,10 @@ import { z } from 'zod';
 import { can, isCustomerRecipient, isParticipant, mayDoFileWork } from '@marsa/access';
 import { withoutViewer, withTenant, type Tx } from '@marsa/db';
 import { ApprovalError, ApprovalGate, assertMayMessage, audit, OutboundBlocked, pgApprovalStore, type ApprovalGrant, type ApprovalKind } from '@marsa/kernel';
-import { buildRfc822, contentHash, decryptTokens, Gmail, googleConfig, hashMessageId, MailProblem, MICROSOFT_SEND_SCOPE, microsoftConfig, normaliseAddress, ReconnectNeeded, SEND_SCOPE, encryptTokens, type ImapMailboxRow } from '@marsa/mail';
+import { buildRfc822, renderEmailHtml, contentHash, decryptTokens, Gmail, googleConfig, hashMessageId, MailProblem, MICROSOFT_SEND_SCOPE, microsoftConfig, normaliseAddress, ReconnectNeeded, SEND_SCOPE, encryptTokens, type ImapMailboxRow } from '@marsa/mail';
 import { ImapSender, OutlookSender } from '@marsa/mail/send';
 import { queries, type Deps } from '@marsa/module-consistency';
-import { sanctions, claimJobMessage, claimSupplierRequest, claimWhatsAppMessage, markJobMessageFailed, markSupplierRequestFailed, markSupplierRequestSent, markJobMessageSent, markWhatsAppSent, WorkflowError, type ThreadPlan } from '@marsa/module-workflow';
+import { sanctions, claimJobMessage, signForSend, signSupplierRequestForSend, claimSupplierRequest, claimWhatsAppMessage, markJobMessageFailed, markSupplierRequestFailed, markSupplierRequestSent, markJobMessageSent, markWhatsAppSent, WorkflowError, type ThreadPlan } from '@marsa/module-workflow';
 import { customerSendingOn, CUSTOMER_SENDING_OFF, customerWindow, planCustomerMessage, sendToCustomer, waTemplate, whatsAppFromEnv } from '@marsa/channels';
 import { channelTransport } from '../whatsapp/whatsapp.controller.ts';
 import { workflowActor } from '../../common/workflow-actor.ts';
@@ -76,6 +76,8 @@ async function attachmentRefs(tx: Tx, shipmentId: string, ids: string[]): Promis
   return ids.map((id) => rows.find((r) => r.document_id === id)!);
 }
 const attachmentKey = (a: AttachmentRef) => `${a.document_id}:${a.version_id}:${a.sha256}`;
+/** An Arabic or two-language email goes out as text AND HTML, both made from the one approved text (packages/mail/src/html.ts). English stays plain text. */
+const htmlFor = (m: { body: string; language?: string | null }) => (m.language === 'ar' || m.language === 'both' ? renderEmailHtml(m.body, m.language) : undefined);
 const MIME_BY_EXT: Record<string, string> = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', tif: 'image/tiff', tiff: 'image/tiff', msg: 'application/vnd.ms-outlook', eml: 'message/rfc822' };
 const mimeOf = (name: string) => MIME_BY_EXT[name.split('.').pop()?.toLowerCase() ?? ''] ?? 'application/octet-stream';
 @Core()
@@ -384,6 +386,8 @@ export class SendController {
     const u = this.person(req);
     const actor = workflowActor(req);
     const b = parse(SendJob, body);
+    // The sender's own signature goes on every email they send. It is never added behind their back: it is written onto the draft and they are asked to read it again.
+    if (await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => signForSend(tx, actor, id, b.content_hash)))) throw new ConflictException('Your signature was added at the end of this message. Read it again, then send.');
     let mb = await this.mailbox(req, b.mailbox_id);
     const saveTokens = (mailboxId: string) => async (t: Parameters<typeof encryptTokens>[0]) => { await withTenant(this.deps.db, req.tenantId, (tx) => outbound.saveMailboxTokens(tx, mailboxId, encryptTokens(t))); };
     // How this message is threaded, decided BEFORE anything is claimed: a message to the customer replies inside the job's conversation, from a mailbox that holds it.
@@ -426,7 +430,7 @@ export class SendController {
     const replyTo = threaded ? { inReplyTo: plan.inReplyTo, references: plan.references } : { inReplyTo: null, references: [] as string[] };
     try {
       if (mb.provider === 'imap') {
-        const mime = buildRfc822({ from: mb.address, to: claimed.delivered_to, cc, subject: claimed.delivered_subject, body: claimed.body, ...replyTo });
+        const mime = buildRfc822({ from: mb.address, to: claimed.delivered_to, cc, subject: claimed.delivered_subject, body: claimed.body, html: htmlFor(claimed), ...replyTo });
         const sender = new ImapSender(mb as ImapMailboxRow);
         await sender.sendRaw(grant, mime.bytes, { from: mb.address, to: [...claimed.delivered_to, ...cc] });
         const sentCopy = await sender.saveSentCopy(mime.bytes);
@@ -442,13 +446,13 @@ export class SendController {
           await done({ providerMessageId: sent.id, threadId: sent.conversationId, rfcId, rfcIdHash: hashMessageId(rfcId) });
           return { id, status: 'sent', delivered_to: claimed.delivered_to, thread_mode: plan.mode };
         }
-        const mime = buildRfc822({ from: mb.address, to: claimed.delivered_to, cc, subject: claimed.delivered_subject, body: claimed.body, ...replyTo });
+        const mime = buildRfc822({ from: mb.address, to: claimed.delivered_to, cc, subject: claimed.delivered_subject, body: claimed.body, html: htmlFor(claimed), ...replyTo });
         const sent = await this.outlookSend(req, mb, msCfg!, mime.bytes, grant);
         const rfcId = sent.internetMessageId ?? mime.messageId;
         await done({ providerMessageId: sent.id, threadId: sent.conversationId, rfcId, rfcIdHash: hashMessageId(rfcId) });
         return { id, status: 'sent', delivered_to: claimed.delivered_to, thread_mode: plan.mode };
       }
-      const mime = buildRfc822({ from: mb.address, to: claimed.delivered_to, cc, subject: claimed.delivered_subject, body: claimed.body, ...replyTo });
+      const mime = buildRfc822({ from: mb.address, to: claimed.delivered_to, cc, subject: claimed.delivered_subject, body: claimed.body, html: htmlFor(claimed), ...replyTo });
       const gmail = new Gmail(cfg!, decryptTokens(mb.token_ciphertext), saveTokens(mb.id));
       const sent = await gmail.sendRaw(grant, mime.bytes, threaded ? plan.threadId : null);
       const rfcId = (await gmail.messageIdHeader(sent.id).catch(() => null)) ?? mime.messageId;
@@ -478,6 +482,7 @@ export class SendController {
     this.person(req);
     const actor = workflowActor(req);
     const b = parse(SendJob, body);
+    if (await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => signSupplierRequestForSend(tx, actor, id, b.content_hash)))) throw new ConflictException('Your signature was added at the end of this message. Read it again, then send.');
     const mb = await this.mailbox(req, b.mailbox_id);
     const saveTokens = (mailboxId: string) => async (t: Parameters<typeof encryptTokens>[0]) => { await withTenant(this.deps.db, req.tenantId, (tx) => outbound.saveMailboxTokens(tx, mailboxId, encryptTokens(t))); };
     const cfg = mb.provider === 'imap' || mb.provider === 'microsoft' ? null : googleConfig();

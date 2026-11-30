@@ -4,7 +4,7 @@ import { withTenant } from '@marsa/db';
 import { dbEntitlements } from '@marsa/kernel';
 import type { Deps } from '@marsa/module-consistency';
 import {
-  EMAIL_KINDS, emailLayersOf, emailTemplateHistory, previewTemplate, redraftWithLayer, resetEmailTemplate, saveEmailSignature, saveEmailTemplate, setEmailLocked, userSignature,
+  EMAIL_KINDS, emailLayersOf, emailTemplateHistory, peopleWithTemplates, personalTemplateOf, previewTemplate, redraftWithLayer, resetEmailTemplate, saveEmailSignature, saveEmailTemplate, setEmailLocked, userSignature,
   type Who,
 } from '@marsa/module-workflow';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
@@ -49,7 +49,7 @@ export class EmailTemplatesController {
       const out = [];
       for (const k of Object.values(EMAIL_KINDS).filter((x) => on(x.module))) {
         const langs: Record<string, unknown> = {};
-        for (const l of ['en', 'ar'] as const) { const { company, user } = await emailLayersOf(tx, k.key, l, w.userId); langs[l] = { applies: company?.locked ? 'company' : user ? 'user' : company ? 'company' : 'default', company: !!company, locked: !!company?.locked, yours: !!user }; }
+        for (const l of k.languages) { const { company, user } = await emailLayersOf(tx, k.key, l, w.userId); langs[l] = { applies: company?.locked ? 'company' : user ? 'user' : company ? 'company' : 'default', company: !!company, locked: !!company?.locked, yours: !!user }; }
         out.push({ kind: k.key, label: k.label, module: k.module, languages: langs });
       }
       return out;
@@ -61,9 +61,10 @@ export class EmailTemplatesController {
   async one(@Req() req: AuthedRequest, @Param('kind') kind: string, @Param('lang') lang: string) {
     const w = this.who(req); const k = await this.kind(req, kind);
     if (lang !== 'en' && lang !== 'ar') throw new ForbiddenException('This action is not available.');
+    if (!k.languages.includes(lang)) throw new ForbiddenException('This email is only written in English.');
     return this.tx(req, async (tx) => {
       const { company, user } = await emailLayersOf(tx, kind, lang, w.userId);
-      return { kind, label: k.label, lang, version: k.version, fields: k.fields.map(({ name, label, required }) => ({ name, label, required })), default: k.defaults[lang], company, yours: user, signature: await userSignature(tx, w.userId),
+      return { kind, label: k.label, lang, version: k.version, fields: k.fields.map(({ name, label, required }) => ({ name, label, required })), default: k.defaults[lang]!, company, yours: user, signature: await userSignature(tx, w.userId),
         applies: company?.locked ? 'company' : user ? 'user' : company ? 'company' : 'default', can_edit_company: w.role === 'owner' || w.role === 'manager' };
     });
   }
@@ -98,10 +99,27 @@ export class EmailTemplatesController {
 
   @AnyUser()
   @Get('settings/email-templates/:kind/:lang/history')
-  async history(@Req() req: AuthedRequest, @Param('kind') kind: string, @Param('lang') lang: string, @Query('scope') scope: string) {
+  async history(@Req() req: AuthedRequest, @Param('kind') kind: string, @Param('lang') lang: string, @Query('scope') scope: string, @Query('user_id') ofUser?: string) {
     const w = this.who(req); await this.kind(req, kind);
     if (scope !== 'company' && scope !== 'user') throw new ForbiddenException('This action is not available.');
-    return this.run(() => this.tx(req, (tx) => emailTemplateHistory(tx, w, scope, kind, lang)));
+    if (ofUser !== undefined && !z.string().uuid().safeParse(ofUser).success) throw new ForbiddenException('This action is not available.');
+    return this.run(() => this.tx(req, (tx) => emailTemplateHistory(tx, w, scope, kind, lang, ofUser)));
+  }
+
+  /** An Owner or Manager only: which people have made templates of their own (names and email types; no wording). */
+  @AnyUser()
+  @Get('settings/email-templates/people')
+  async people(@Req() req: AuthedRequest) {
+    const w = this.who(req);
+    return this.run(() => this.tx(req, (tx) => peopleWithTemplates(tx, w)));
+  }
+
+  /** An Owner or Manager can READ another person's own template and its history (history: GET .../history?scope=user&user_id=...). They cannot change or reset it: those routes only ever act on the person signed in. */
+  @AnyUser()
+  @Get('settings/email-templates/:kind/:lang/of/:userId')
+  async ofPerson(@Req() req: AuthedRequest, @Param('kind') kind: string, @Param('lang') lang: string, @Param('userId', ParseUUIDPipe) userId: string) {
+    const w = this.who(req); await this.kind(req, kind);
+    return this.run(() => this.tx(req, async (tx) => ({ kind, lang, user_id: userId, template: await personalTemplateOf(tx, w, userId, kind, lang) })));
   }
 
   /** The preview: the text being edited, rendered with a real job the person may see, or with sample data. */
@@ -109,8 +127,9 @@ export class EmailTemplatesController {
   @Post('settings/email-templates/:kind/:lang/preview')
   @HttpCode(200)
   async preview(@Req() req: AuthedRequest, @Param('kind') kind: string, @Param('lang') lang: string, @Body() body: unknown) {
-    this.who(req); await this.kind(req, kind);
+    this.who(req); const k = await this.kind(req, kind);
     if (lang !== 'en' && lang !== 'ar') throw new ForbiddenException('This action is not available.');
+    if (!k.languages.includes(lang)) throw new ForbiddenException('This email is only written in English.');
     const b = parse(Preview, body);
     return this.run(() => this.tx(req, (tx) => previewTemplate(tx, workflowActor(req), { kind, lang, subject: b.subject, body: b.body, jobId: b.job_id })));
   }
@@ -128,7 +147,7 @@ export class EmailTemplatesController {
   }
 
   /** The Template dropdown on a draft: write it again from the layer chosen. Recipients, mailbox and thread are not touched, and it is still only a draft. */
-  @Need('message.draft')
+  @Need('job.work')   // the same right as editing the draft by hand (Sales staff have it; message.draft is Documentation, Operations and Customs only)
   @Post('job-messages/:id/template')
   @HttpCode(200)
   async redraft(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {

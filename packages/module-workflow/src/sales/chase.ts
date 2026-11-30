@@ -1,7 +1,9 @@
-import { composeDraft, customerLanguage } from '../drafts/language.ts';
+import { customerLanguage, type DraftLanguage } from '../drafts/language.ts';
+import { composeFromTemplates, type Composed } from '../email-templates/engine.ts';
+import { senderVars } from '../email-templates/sender.ts';
 import type { Tx } from '@marsa/db';
 import { audit } from '@marsa/kernel';
-import { addEvent } from '../jobs.ts';
+import { addEvent, WorkflowError } from '../jobs.ts';
 import { AUTOMATION, companyName } from './sourcing.ts';
 
 /**
@@ -47,6 +49,36 @@ export function chaseMessage(m: { kind: string; subject: string; sent_at: Date }
   };
 }
 
+/** The merge fields of a chaser in one language. */
+export function chaseFields(m: { kind: string; subject: string; sent_at: Date }, job: { reference: string; customer_name: string | null }, company: string, step: number, l: 'en' | 'ar'): Record<string, string | null> {
+  const en = l === 'en';
+  const plain = m.subject.replace(/^\s*(Re|رد):\s*/i, '');
+  return {
+    customer_name: job.customer_name ?? (en ? 'Sir/Madam' : 'الفاضل'), job_number: job.reference, company_name: company,
+    original_subject: plain, reply_subject: (en ? chaseMessage(m, job, company, step) : chaseMessageAr(m, job, company, step)).subject,
+    what_we_sent: (en ? KIND_WORDS : KIND_WORDS_AR)[m.kind] ?? (en ? 'our message' : 'رسالتنا'), sent_date: m.sent_at.toISOString().slice(0, 10), reminder_number: String(step),
+    reminder_request: step > 1
+      ? (en ? 'We would be grateful for a short reply so we can keep this moving.' : 'نكون ممتنين لردّ قصير حتى نواصل العمل.')
+      : (en ? 'Could you let us know when you can? If you have already replied, please ignore this note.' : 'هل يمكنكم إفادتنا متى يناسبكم ذلك؟ وإن كنتم قد ردّدتم بالفعل فنرجو تجاهل هذه الرسالة.'),
+  };
+}
+
+/**
+ * The words of a chaser: the person's own template, else the company's, else the code's own wording. `of` is the message being chased. `only` is the Template dropdown.
+ */
+export async function composeChaseEmail(tx: Tx, job: { reference: string; customer_name: string | null }, c: { of: string; step: number }, o: { lang: DraftLanguage; userId: string | null; only?: 'user' | 'company' | 'default'; company?: string }): Promise<Composed> {
+  const orig = (await tx.query(`SELECT kind, subject, sent_at FROM job_message WHERE id = $1`, [c.of])).rows[0];
+  if (!orig) throw new WorkflowError('not_found', 'The message this reminder is about is gone.');
+  const company = o.company ?? await companyName(tx);
+  const m = { kind: orig.kind as string, subject: orig.subject as string, sent_at: new Date(orig.sent_at) };
+  const sender = await senderVars(tx, o.userId);
+  return composeFromTemplates(tx, {
+    kind: 'chase', lang: o.lang, userId: o.userId, only: o.only,
+    fallback: { en: () => chaseMessage(m, job, company, c.step), ar: () => chaseMessageAr(m, job, company, c.step) },
+    vars: (l) => ({ ...chaseFields(m, job, company, c.step, l), ...sender }),
+  });
+}
+
 /** One pass over the whole company (the worker calls it every minute). Returns what was done, for the log. */
 export async function chaseTick(tx: Tx, now: Date): Promise<string[]> {
   const out: string[] = [];
@@ -80,11 +112,11 @@ export async function chaseTick(tx: Tx, now: Date): Promise<string[]> {
     if (now.getTime() < lastAt + CHASE_AFTER_HOURS * H) continue;
     const step = sentChases.length + 1;
     const lang = await customerLanguage(tx, { customer_email: (m.to_addrs as string[])[0] ?? null, customer_name: m.customer_name });
-    const orig = { kind: m.kind, subject: m.subject, sent_at: new Date(m.sent_at) }, who = { reference: m.reference, customer_name: m.customer_name };
-    const c = composeDraft('chase', lang, { en: () => chaseMessage(orig, who, company, step), ar: () => chaseMessageAr(orig, who, company, step) });
+    const who = { reference: m.reference, customer_name: m.customer_name };
+    const c = await composeChaseEmail(tx, who, { of: m.id, step }, { lang, userId: null, company });
     await tx.query(
       `INSERT INTO job_message (tenant_id, job_id, kind, to_addrs, cc_addrs, subject, body, created_by, chase_of, chase_step, language, spec) VALUES (app_current_tenant(), $1, 'chase', $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-      [m.job_id, m.to_addrs, m.cc_addrs, c.subject, c.body, AUTOMATION.label, m.id, step, lang, JSON.stringify({ kind: 'chase', of: m.id, step })]);
+      [m.job_id, m.to_addrs, [...new Set([...(m.cc_addrs as string[]), ...c.defaultCc])], c.subject, c.body, AUTOMATION.label, m.id, step, lang, JSON.stringify({ kind: 'chase', of: m.id, step, template: c.used, ...(c.empty.length ? { blocked_fields: c.empty } : {}) })]);
     await addEvent(tx, m.job_id, { department: null, kind: 'chase.drafted', actor: AUTOMATION.label, summary: `No answer to ${KIND_WORDS[m.kind] ?? 'our message'} yet: reminder ${step} is drafted for you to review and send.` });
     out.push(`drafted reminder ${step} for ${m.reference}`);
   }

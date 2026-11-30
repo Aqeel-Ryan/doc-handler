@@ -124,6 +124,16 @@ describe('1. each guarded rollback refuses while user data would be lost, and sa
     await c.query('COMMIT');
   });
 
+  it('0136: a supplier request that records which template wrote it, or which field blocked it, refuses the rollback, and nothing is deleted', async () => {
+    const inv = await withTenant(db, T, async (t) => (await t.query(`INSERT INTO purchase_invoice (tenant_id, supplier_kind, supplier_name, supplier_key, invoice_no, currency, total, created_by) VALUES (app_current_tenant(), 'terminal', 'RB Ltd', $1, $2, 'SAR', 10, 'user:test') RETURNING id`, [`rb-${run}`, `RB-${run}`])).rows[0].id as string);
+    await withTenant(db, T, (t) => t.query(`INSERT INTO supplier_request_draft (tenant_id, invoice_id, to_addrs, subject, body, created_by, template) VALUES (app_current_tenant(), $1, '{}', 's', 'b', 'user:test', '[{"source":"company"}]'::jsonb)`, [inv]));
+    expect(await attempt(file('0136'))).toMatch(/Cannot roll back 0136: supplier_request_draft holds \d+ request\(s\) that record which template wrote them/);
+    expect((await withTenant(db, T, (t) => t.query(`SELECT count(*)::int AS n FROM supplier_request_draft WHERE invoice_id = $1`, [inv]))).rows[0].n).toBe(1);
+    await c.query('BEGIN');   // clear what this test made (as the owner, row-level security off for the moment)
+    for (const t of ['supplier_request_draft', 'purchase_invoice']) { await c.query(`ALTER TABLE ${t} NO FORCE ROW LEVEL SECURITY`); await c.query(`DELETE FROM ${t} WHERE tenant_id = $1`, [T]); await c.query(`ALTER TABLE ${t} FORCE ROW LEVEL SECURITY`); }
+    await c.query('COMMIT');
+  });
+
   it('0132: a stored code that is not 12 digits keeps the twelve-digit checks from coming back, and nothing is deleted', async () => {
     const job = await withTenant(db, T, async (t) => (await t.query(`INSERT INTO job (tenant_id, reference, current_department, stage, created_by, hs_code) VALUES (app_current_tenant(), $1, 'customs', 'new', 'user:test', '6907210000') RETURNING id`, [`RB-${run}`])).rows[0].id as string);
     expect(await attempt(file('0132'))).toMatch(/Cannot roll back 0132: job\.hs_code holds \d+ code\(s\) that are not 12 digits/);
