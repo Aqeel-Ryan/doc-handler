@@ -46,6 +46,7 @@
     "details:labels": "tsx tools/scripts/other-detail-labels.ts",
     "eval:inbound": "pnpm --filter @marsa/worker exec tsx scripts/eval-inbound.ts",
     "report:auto-answers": "pnpm --filter @marsa/worker exec tsx scripts/report-auto-answers.ts",
+    "report:arrived-without-clocks": "pnpm --filter @marsa/worker exec tsx scripts/report-arrived-without-clocks.ts",
     "eval:unseen": "pnpm --filter @marsa/worker exec tsx test/eval-unseen.ts",
     "reprocess:unseen-mail": "pnpm --filter @marsa/worker exec tsx scripts/reprocess-unseen-mail.ts",
     "server-strings:generate": "node tools/dev/server-strings-write.mjs",

@@ -95,21 +95,29 @@ export async function recordDepositRefund(tx: Tx, actor: Actor, jobId: string, i
 }
 
 
-const ROAD_AFTER = `EXISTS (SELECT 1 FROM shipment_leg r WHERE r.shipment_id = $1 AND r.mode IN ('road', 'rail') AND r.sequence > coalesce($2::int, (SELECT max(sequence) FROM shipment_leg WHERE shipment_id = $1 AND mode IN ('sea', 'air'))))`;
-
 /**
- * The cargo arrived at its port of discharge and goes on by road or rail: the free-time clocks start there (port storage, demurrage, detention), dated by the arrival, at that port. The days are never
- * assumed: a last free day read from the arrival notice for that port gives the port-storage days; every other clock waits for a person (or a document) to enter its days, and a task says so, once.
+ * The cargo arrived at its port of discharge by sea: the free-time clocks start there (port storage, demurrage, detention), dated by the arrival, at that port. The days are never assumed: a last free
+ * day read from the arrival notice for that port gives the port-storage days; every other clock waits for a person (or a document) to enter its days, and a task says so, once.
+ * It is only a SEA arrival at the PORT OF DISCHARGE: never a transshipment hub (a sea or air leg follows), never an air, road or rail arrival, and never an event that is not known to be at the port (with
+ * legs saved, the event must be attached to the sea leg that ends there). A shipment with no legs saved is taken as a sea arrival only for a job that is FCL or LCL.
  * Idempotent: a clock that already exists (entered by a person, or given by a document) is left as it is. Returns the clocks it started.
  */
-export async function startArrivalClocks(tx: Tx, shipmentId: string, a: { legSequence?: number | null; at: Date; place?: string | null }): Promise<Array<{ jobId: string; kind: Clock }>> {
-  if (!(await tx.query(`SELECT ${ROAD_AFTER} AS yes`, [shipmentId, a.legSequence ?? null])).rows[0]?.yes) return [];   // a plain sea arrival: nothing is started here
+export async function startArrivalClocks(tx: Tx, shipmentId: string, a: { legSequence?: number | null; legMode?: string | null; at: Date; place?: string | null }): Promise<Array<{ jobId: string; kind: Clock }>> {
+  if (a.legMode && a.legMode !== 'sea') return [];   // an air, road or rail arrival
+  const legs = (await tx.query(`SELECT sequence, mode FROM shipment_leg WHERE shipment_id = $1`, [shipmentId])).rows as Array<{ sequence: number; mode: string }>;
+  let seaLeg = false;
+  if (legs.length) {
+    const mine = legs.find((l) => l.sequence === (a.legSequence ?? -1));
+    if (!mine || mine.mode !== 'sea') return [];                                                                       // not known to be the end of a sea leg
+    if (legs.some((l) => l.sequence > mine.sequence && (l.mode === 'sea' || l.mode === 'air'))) return [];           // a hub: the journey goes on by vessel or flight
+    seaLeg = true;
+  }
   const start = a.at.toISOString().slice(0, 10);
   const place = a.place?.trim().slice(0, 120) || null;
   const lfd = (await tx.query(`SELECT due_at FROM deadline WHERE shipment_id = $1 AND kind = 'last_free_day' ORDER BY due_at LIMIT 1`, [shipmentId])).rows[0]?.due_at as Date | undefined;
   const lfdDay = lfd ? new Date(lfd).toISOString().slice(0, 10) : null;
   const started: Array<{ jobId: string; kind: Clock }> = [];
-  for (const job of (await tx.query(`SELECT id, reference, assignee_user_id, handed_to_user_id FROM job WHERE shipment_id = $1 AND status = 'open'`, [shipmentId])).rows) {
+  for (const job of (await tx.query(`SELECT id, reference, assignee_user_id, handed_to_user_id FROM job WHERE shipment_id = $1 AND status = 'open' AND (mode IN ('FCL', 'LCL') OR (mode IS NULL AND $2::boolean))`, [shipmentId, seaLeg])).rows) {
     const need: string[] = [];
     for (const kind of CLOCKS) {
       const fromDoc = kind === 'port_storage' && lfdDay && lfdDay >= start ? daysBetween(start, lfdDay) + 1 : null;
@@ -125,8 +133,39 @@ export async function startArrivalClocks(tx: Tx, shipmentId: string, a: { legSeq
       const where = place ?? 'the port of discharge', still = need.join(', ') || 'none';
       await addEvent(tx, job.id, { department: null, kind: 'freetime.started', actor: 'service:tracking', summary: `Free time started by the arrival at ${where} on ${start}. The days still to be entered: ${still}.` });
       if (need.length) await raiseTask(tx, await escalationPeople(tx, { assignee_user_id: job.assignee_user_id ?? null, handed_to_user_id: job.handed_to_user_id ?? null }), `${job.reference}: enter the free days (${need.join(', ')})`,
-        `The cargo arrived${place ? ` at ${place}` : ''} on ${start} and goes on by road. The clocks started that day. Enter the free days from the document: MARSA assumes none.`, `/jobs/${job.id}`, 'service:tracking');
+        `The cargo arrived${place ? ` at ${place}` : ''} on ${start}. The clocks started that day. Enter the free days from the document: MARSA assumes none.`, `/jobs/${job.id}`, 'service:tracking');
     }
   }
   return started;
+}
+
+export interface ArrivedWithoutClocks { job_id: string; reference: string; customer: string | null; stage: string; department: string; owner: string | null; port: string | null; arrived_on: string; days_since: number; last_free_day_on_notice: string | null }
+
+/**
+ * Jobs that had ALREADY arrived at their port of discharge by sea and have no free-time clock at all: the clocks start by themselves at an arrival from now on, and nothing is back-filled, so
+ * these are listed for staff to add the days by hand (Job > Free time). Open jobs only; a job whose empty is back (a container return is recorded) is left out, and so is one that has any clock.
+ * Read-only: it changes nothing. `lastFreeDayOnNotice` is the last free day a document gave, when there is one, so the days can be worked out.
+ */
+export async function arrivedWithoutClocks(tx: Tx, now = new Date()): Promise<ArrivedWithoutClocks[]> {
+  const rows = (await tx.query(
+    `SELECT j.id, j.reference, j.customer_name, j.stage, j.current_department, u.display_name AS owner, m.location, m.occurred_at,
+            (SELECT min(d.due_at) FROM deadline d WHERE d.shipment_id = j.shipment_id AND d.kind = 'last_free_day') AS lfd
+       FROM job j
+       JOIN LATERAL (
+         SELECT m.location, m.occurred_at FROM shipment_milestone m LEFT JOIN shipment_leg l ON l.id = m.leg_id
+          WHERE m.shipment_id = j.shipment_id AND m.kind IN ('arrived', 'discharged')
+            AND ((m.leg_id IS NULL AND NOT EXISTS (SELECT 1 FROM shipment_leg x WHERE x.shipment_id = j.shipment_id))
+              OR (l.mode = 'sea' AND NOT EXISTS (SELECT 1 FROM shipment_leg x WHERE x.shipment_id = j.shipment_id AND x.mode IN ('sea', 'air') AND x.sequence > l.sequence)))
+          ORDER BY m.occurred_at LIMIT 1) m ON true
+       LEFT JOIN app_user u ON u.id = j.assignee_user_id
+      WHERE j.status = 'open' AND j.shipment_id IS NOT NULL
+        AND (j.mode IN ('FCL', 'LCL') OR (j.mode IS NULL AND EXISTS (SELECT 1 FROM shipment_leg x WHERE x.shipment_id = j.shipment_id AND x.mode = 'sea')))
+        AND NOT EXISTS (SELECT 1 FROM job_free_time f WHERE f.job_id = j.id)
+        AND NOT EXISTS (SELECT 1 FROM container_return r WHERE r.job_id = j.id)
+      ORDER BY m.occurred_at, j.reference`)).rows;
+  return rows.map((r) => ({
+    job_id: r.id, reference: r.reference, customer: r.customer_name, stage: r.stage, department: r.current_department, owner: r.owner ?? null, port: r.location ?? null,
+    arrived_on: new Date(r.occurred_at).toISOString().slice(0, 10), days_since: Math.floor((now.getTime() - new Date(r.occurred_at).getTime()) / 86_400_000),
+    last_free_day_on_notice: r.lfd ? new Date(r.lfd).toISOString().slice(0, 10) : null,
+  }));
 }

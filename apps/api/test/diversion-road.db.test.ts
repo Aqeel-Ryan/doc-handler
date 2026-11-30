@@ -245,50 +245,117 @@ describe('B. planned: discharge Sohar, truck through the UAE and Saudi Arabia to
   });
 });
 
-describe('a sea arrival with no road leg after it is as it was: no clocks are started', () => {
-  it('Hamad is the end of the journey; the arrival is notified and nothing is started', async () => {
-    const p = await shipment({ destPort: 'Hamad Port', legs: [{ sequence: 1, mode: 'sea', kind: 'main', loadPort: 'Shanghai', dischargePort: 'Hamad Port', latestArrival: d('2026-11-24T06:00:00Z') }] });
-    expect(await post(p.sid, { kind: 'discharged', occurred_at: '2026-11-24T08:00:00Z', location: 'Hamad Port' })).toMatchObject({ kind: 'discharged', notifiable: true, customer_draft: true });
-    expect(await sql((t) => clocksOf(t, p.jid, NOW))).toEqual([]);
-  });
-  it('a plain sea arrival at Hamad (QAHMD) is exactly as before round 1: the notice and the alert, and NO clock of any kind (before round 1 only a person ever started one)', async () => {
-    const freeTimeRows = (jid: string) => sql(async (t) => (await t.query(`SELECT count(*)::int AS n FROM job_free_time WHERE job_id = $1`, [jid])).rows[0].n as number);
+describe('free-time clocks start at EVERY sea arrival at the port of discharge, and never anywhere else', () => {
+  const freeTimeRows = (jid: string) => sql(async (t) => (await t.query(`SELECT count(*)::int AS n FROM job_free_time WHERE job_id = $1`, [jid])).rows[0].n as number);
+  const sea = (to: string, o: Partial<Leg> = {}): Leg => ({ sequence: 1, mode: 'sea', kind: 'main', loadPort: 'Shanghai', dischargePort: to, latestArrival: d('2026-11-24T06:00:00Z'), ...o });
+
+  it('a plain sea arrival at Hamad (QAHMD) starts the three clocks exactly as it does with a road leg: dated by the arrival, at that port, the days entered by a person or read from the notice, never assumed', async () => {
     // with the one sea leg saved, and with no legs saved at all (how many shipments are): the same
-    for (const legs of [[{ sequence: 1, mode: 'sea', kind: 'main', loadPort: 'Shanghai', dischargePort: 'Hamad Port', latestArrival: d('2026-11-24T06:00:00Z') }], []] as Leg[][]) {
+    for (const legs of [[sea('Hamad Port')], []]) {
       const p = await shipment({ destPort: 'Hamad Port', legs });
       // the port is written as the code, then as the name: both are Hamad
       const arrived = await post(p.sid, { kind: 'arrived', occurred_at: '2026-11-24T08:00:00Z', location: 'QAHMD' });
       expect(arrived, JSON.stringify(arrived)).toMatchObject({ status: 'recorded', kind: 'arrived', hub: false, notifiable: true, customer_draft: true, locationCode: 'QAHMD' });
-      const discharged = await post(p.sid, { kind: 'discharged', occurred_at: '2026-11-24T09:00:00Z', location: 'Hamad Port' });
-      expect(discharged).toMatchObject({ status: 'recorded', kind: 'discharged', hub: false, notifiable: true, locationCode: 'QAHMD' });
-      // what the customer and the team get is what they always got
+      expect(await post(p.sid, { kind: 'discharged', occurred_at: '2026-11-24T09:00:00Z', location: 'Hamad Port' })).toMatchObject({ status: 'recorded', kind: 'discharged', notifiable: true });
+      // the notice and the alerts are what they always were
       expect((await drafts(p.jid))[0]).toMatch(/Where it stands: Your cargo has arrived at the port of discharge\./);
       expect((await alerts(p.sid)).sort()).toEqual(['arrived', 'discharged']);
-      expect(await tasks('Unrecognised port')).toEqual([]);
-      // and no clock: no row, no "days needed", no task asking for days, no timeline line, nothing for the tick to do
-      expect(await freeTimeRows(p.jid)).toBe(0);
-      expect(await sql((t) => clocksOf(t, p.jid, NOW))).toEqual([]);
-      expect(await sql(async (t) => (await t.query(`SELECT count(*)::int AS n FROM job_event WHERE job_id = $1 AND kind = 'freetime.started'`, [p.jid])).rows[0].n)).toBe(0);
-      expect(await sql((t) => freeTimeTick(t, p.jid, NOW))).toEqual([]);
+      // and the clocks: one each, none with days that nobody gave
+      const clocks = await sql((t) => clocksOf(t, p.jid, NOW));
+      expect(clocks.map((c) => [c.kind, c.source, c.state, c.start_date, c.start_place, c.free_days])).toEqual([
+        ['demurrage', 'milestone', 'days_needed', '2026-11-24', 'QAHMD', null], ['detention', 'milestone', 'days_needed', '2026-11-24', 'QAHMD', null], ['port_storage', 'milestone', 'days_needed', '2026-11-24', 'QAHMD', null]]);   // the place as the first report wrote it
+      expect(await sql(async (t) => (await t.query(`SELECT count(*)::int AS n FROM job_event WHERE job_id = $1 AND kind = 'freetime.started'`, [p.jid])).rows[0].n)).toBe(1);   // the second arrival report started nothing twice
+      expect(await sql((t) => freeTimeTick(t, p.jid, NOW))).toEqual([]);   // a clock with no days is left alone
     }
-    expect((await tasks('enter the free days')).filter((x) => /Hamad/.test(x))).toEqual([]);
-    // the manual way is untouched: a person sets a clock with its days (never assumed), and it is theirs
-    const p = await shipment({ destPort: 'Hamad Port', legs: [{ sequence: 1, mode: 'sea', kind: 'main', loadPort: 'Shanghai', dischargePort: 'Hamad Port', latestArrival: d('2026-11-24T06:00:00Z') }] });
-    await post(p.sid, { kind: 'discharged', occurred_at: '2026-11-24T09:00:00Z', location: 'Hamad Port' });
-    expect((await owner.req('PUT', `/jobs/${p.jid}/free-time`, { kind: 'detention', start_event: 'Discharge at Hamad', start_date: '2026-11-24', free_days: 7, source: 'entered' })).status).toBe(200);
-    expect((await owner.req('PUT', `/jobs/${p.jid}/free-time`, { kind: 'demurrage', start_event: 'Discharge at Hamad', start_date: '2026-11-24', source: 'entered' })).status).toBe(400);   // no days: refused, as before
-    const clocks = await sql((t) => clocksOf(t, p.jid, NOW));
-    expect(clocks.map((c) => [c.kind, c.source, c.free_days, c.start_place, c.state])).toEqual([['detention', 'entered', 7, null, 'last_days']]);   // 24 to 30 November; today (the 29th) is two days from the end
+    expect((await tasks('enter the free days')).filter((x) => x.includes('port storage, demurrage, detention')).length).toBeGreaterThanOrEqual(2);   // one task for each person, for each of the two jobs
   });
-  it('a real hub is still a hub: a discharge before the last sea leg is not an arrival, with or without a truck at the end', async () => {
-    const h = await shipment({ destPort: 'Doha', legs: [
-      { sequence: 1, mode: 'sea', kind: 'main', loadPort: 'Shanghai', dischargePort: 'Jebel Ali', latestArrival: d('2026-11-20T06:00:00Z') },
-      { sequence: 2, mode: 'sea', kind: 'feeder', loadPort: 'Jebel Ali', dischargePort: 'Hamad Port', latestArrival: d('2026-11-25T06:00:00Z') },
-      { sequence: 3, mode: 'road', kind: 'on_carriage', loadPort: 'Hamad Port', dischargePort: 'Doha', latestArrival: d('2026-11-26T06:00:00Z') }] });
-    expect(await post(h.sid, { kind: 'discharged', occurred_at: '2026-11-20T08:00:00Z', location: 'Jebel Ali' })).toMatchObject({ kind: 'transshipment_discharged', legSequence: 1, hub: true, notifiable: false, customer_draft: false });
-    expect(await sql((t) => clocksOf(t, h.jid, NOW))).toEqual([]);
-    expect(await post(h.sid, { kind: 'discharged', occurred_at: '2026-11-25T08:00:00Z', location: 'Hamad Port' })).toMatchObject({ kind: 'discharged', legSequence: 2, hub: false, notifiable: true });
-    expect((await sql((t) => clocksOf(t, h.jid, NOW))).map((c) => c.start_place)).toEqual(['Hamad Port', 'Hamad Port', 'Hamad Port']);
+  it('the days come from the arrival notice when it gives a last free day for that port, and from a person otherwise; a manual clock is never overwritten', async () => {
+    const p = await shipment({ destPort: 'Hamad Port', legs: [sea('Hamad Port')] });
+    await sql((t) => t.query(`INSERT INTO deadline (tenant_id, shipment_id, kind, due_at, timezone) VALUES (app_current_tenant(), $1, 'last_free_day', $2, 'Asia/Qatar')`, [p.sid, d('2026-11-29T23:59:00Z')]));
+    // a person had already set the detention clock by hand, before the arrival
+    expect((await owner.req('PUT', `/jobs/${p.jid}/free-time`, { kind: 'detention', start_event: 'Gate-out at Hamad', start_date: '2026-11-25', free_days: 6, source: 'entered' })).status).toBe(200);
+    await post(p.sid, { kind: 'discharged', occurred_at: '2026-11-24T09:00:00Z', location: 'Hamad Port' });
+    const clocks = await sql((t) => clocksOf(t, p.jid, NOW));
+    expect(clocks.map((c) => [c.kind, c.source, c.state, c.free_days, c.start_date])).toEqual([
+      ['demurrage', 'milestone', 'days_needed', null, '2026-11-24'],
+      ['detention', 'entered', 'last_days', 6, '2026-11-25'],         // theirs, untouched
+      ['port_storage', 'document', 'last_days', 6, '2026-11-24']]);   // from the notice: 24 to 29 November
+    // no days, no clock: a person cannot start one without giving them
+    expect((await owner.req('PUT', `/jobs/${p.jid}/free-time`, { kind: 'demurrage', start_event: 'Discharge at Hamad', start_date: '2026-11-24', source: 'entered' })).status).toBe(400);
+    expect((await owner.req('PUT', `/jobs/${p.jid}/free-time`, { kind: 'demurrage', start_event: 'Discharge at Hamad', start_date: '2026-11-24', free_days: 7, source: 'entered' })).status).toBe(200);
+    expect((await sql((t) => clocksOf(t, p.jid, NOW))).find((c) => c.kind === 'demurrage')).toMatchObject({ free_days: 7, state: 'last_days', source: 'entered', start_place: 'Hamad Port' });
+  });
+
+  it('never at a transshipment hub: a discharge before the last sea leg starts nothing, whether it is called discharged or arrived, with or without a truck at the end', async () => {
+    for (const road of [false, true]) {
+      const h = await shipment({ destPort: 'Doha', legs: [
+        sea('Jebel Ali', { latestArrival: d('2026-11-20T06:00:00Z') }),
+        { sequence: 2, mode: 'sea', kind: 'feeder', loadPort: 'Jebel Ali', dischargePort: 'Hamad Port', latestArrival: d('2026-11-25T06:00:00Z') },
+        ...(road ? [{ sequence: 3, mode: 'road', kind: 'on_carriage', loadPort: 'Hamad Port', dischargePort: 'Doha', latestArrival: d('2026-11-26T06:00:00Z') }] : [])] });
+      expect(await post(h.sid, { kind: 'discharged', occurred_at: '2026-11-20T08:00:00Z', location: 'Jebel Ali' })).toMatchObject({ kind: 'transshipment_discharged', legSequence: 1, hub: true, notifiable: false, customer_draft: false });
+      expect(await post(h.sid, { kind: 'arrived', occurred_at: '2026-11-20T07:00:00Z', location: 'Jebel Ali', container_no: 'TGHU3456780' })).toMatchObject({ kind: 'transshipment_discharged', hub: true, notifiable: false });
+      expect(await freeTimeRows(h.jid)).toBe(0);
+      expect(await tasks('enter the free days')).not.toContain(expect.stringContaining(h.jid));
+      // the arrival at the last sea port is where they start, at that port
+      expect(await post(h.sid, { kind: 'discharged', occurred_at: '2026-11-25T08:00:00Z', location: 'Hamad Port' })).toMatchObject({ kind: 'discharged', legSequence: 2, hub: false, notifiable: true });
+      expect((await sql((t) => clocksOf(t, h.jid, NOW))).map((c) => c.start_place)).toEqual(['Hamad Port', 'Hamad Port', 'Hamad Port']);
+    }
+  });
+  it('and never where the port is not known: an arrival with no place on a shipment with legs, an unrecognised place, the end of a truck leg, an air arrival, a job that is not by sea', async () => {
+    const legged = await shipment({ destPort: 'Doha', legs: [sea('Jebel Ali'), { sequence: 2, mode: 'sea', kind: 'feeder', loadPort: 'Jebel Ali', dischargePort: 'Hamad Port', latestArrival: d('2026-11-25T06:00:00Z') }] });
+    expect(await post(legged.sid, { kind: 'arrived', occurred_at: '2026-11-20T08:00:00Z' })).toMatchObject({ status: 'recorded', legSequence: null });   // no place: attached to no leg
+    expect(await freeTimeRows(legged.jid)).toBe(0);
+    const odd = await shipment({ destPort: 'Hamad Port', legs: [sea('Hamad Port')] });
+    expect(await post(odd.sid, { kind: 'discharged', occurred_at: '2026-11-24T08:00:00Z', location: 'Somewhere Else' })).toMatchObject({ kind: 'unrecognised_discharge' });
+    expect(await freeTimeRows(odd.jid)).toBe(0);
+    const truck = await shipment({ destPort: 'Doha', legs: [sea('Fujairah', { latestArrival: d('2026-11-22T06:00:00Z') }), { sequence: 2, mode: 'road', kind: 'on_carriage', loadPort: 'Fujairah', dischargePort: 'Doha', latestArrival: d('2026-11-28T12:00:00Z') }] });
+    await sql((t) => t.query(`DELETE FROM job_free_time WHERE job_id = $1`, [truck.jid]));
+    expect(await post(truck.sid, { kind: 'arrived', occurred_at: '2026-11-28T10:00:00Z', location: 'Doha' })).toMatchObject({ legMode: 'road', notifiable: true });
+    expect(await freeTimeRows(truck.jid)).toBe(0);   // the truck's arrival is a delivery place, not a port
+    const air = await shipment({ destPort: 'Doha', legs: [{ sequence: 1, mode: 'air', kind: 'main', loadPort: 'DXB', dischargePort: 'DOH', latestArrival: d('2026-11-24T06:00:00Z') }] });
+    await sql((t) => t.query(`UPDATE job SET mode = 'AIR' WHERE id = $1`, [air.jid]));
+    await post(air.sid, { kind: 'arrived', occurred_at: '2026-11-24T08:00:00Z', location: 'DOH' });
+    expect(await freeTimeRows(air.jid)).toBe(0);
+    const notSea = await shipment({ destPort: 'Hamad Port', legs: [] });
+    await sql((t) => t.query(`UPDATE job SET mode = 'AIR' WHERE id = $1`, [notSea.jid]));
+    await post(notSea.sid, { kind: 'arrived', occurred_at: '2026-11-24T08:00:00Z', location: 'Hamad Port' });
+    expect(await freeTimeRows(notSea.jid)).toBe(0);
+  });
+});
+
+describe('jobs that had already arrived are listed, not back-filled', () => {
+  it('the report lists an open job that arrived at its sea port with no clock, and leaves out one with a clock, a hub, a returned empty, a closed job, and a job that is not by sea', async () => {
+    const { arrivedWithoutClocks } = await import('@marsa/module-workflow');
+    const old = (jid: string, sid: string) => sql(async (t) => { await t.query(`DELETE FROM job_free_time WHERE job_id = $1`, [jid]); return sid; });
+    const mk = async (o: { legs: Leg[]; at?: string; place?: string; kind?: string }) => {
+      const x = await shipment({ destPort: 'Hamad Port', legs: o.legs });
+      // an arrival recorded BEFORE the clocks existed: written straight in, as it would be in an existing database
+      await sql(async (t) => {
+        const leg = o.legs.length ? (await t.query(`SELECT id FROM shipment_leg WHERE shipment_id = $1 ORDER BY sequence LIMIT 1`, [x.sid])).rows[0].id as string : null;
+        await t.query(`INSERT INTO shipment_milestone (tenant_id, shipment_id, kind, occurred_at, source, recorded_by, location, leg_id) VALUES (app_current_tenant(), $1, $2, $3, 'manual', 'user:old', $4, $5)`, [x.sid, o.kind ?? 'discharged', o.at ?? '2026-11-20T08:00:00Z', o.place ?? 'Hamad Port', leg]);
+      });
+      return x;
+    };
+    const arrived = await mk({ legs: [{ sequence: 1, mode: 'sea', kind: 'main', loadPort: 'Shanghai', dischargePort: 'Hamad Port', latestArrival: d('2026-11-20T06:00:00Z') }] });
+    await sql((t) => t.query(`INSERT INTO deadline (tenant_id, shipment_id, kind, due_at, timezone) VALUES (app_current_tenant(), $1, 'last_free_day', $2, 'Asia/Qatar')`, [arrived.sid, d('2026-11-27T23:59:00Z')]));
+    const noLegs = await mk({ legs: [], place: 'Hamad Port' });
+    const withClock = await mk({ legs: [{ sequence: 1, mode: 'sea', kind: 'main', loadPort: 'Shanghai', dischargePort: 'Hamad Port', latestArrival: d('2026-11-20T06:00:00Z') }] });
+    await owner.req('PUT', `/jobs/${withClock.jid}/free-time`, { kind: 'detention', start_event: 'Discharge', start_date: '2026-11-20', free_days: 7, source: 'entered' });
+    const hub = await mk({ legs: [{ sequence: 1, mode: 'sea', kind: 'main', loadPort: 'Shanghai', dischargePort: 'Jebel Ali', latestArrival: d('2026-11-20T06:00:00Z') }, { sequence: 2, mode: 'sea', kind: 'feeder', loadPort: 'Jebel Ali', dischargePort: 'Hamad Port', latestArrival: d('2026-11-25T06:00:00Z') }] });
+    const emptyBack = await mk({ legs: [{ sequence: 1, mode: 'sea', kind: 'main', loadPort: 'Shanghai', dischargePort: 'Hamad Port', latestArrival: d('2026-11-20T06:00:00Z') }] });
+    await sql((t) => t.query(`INSERT INTO container_return (tenant_id, job_id, returned_on, interchange_ref, recorded_by) VALUES (app_current_tenant(), $1, '2026-11-26', 'EIR-1', 'user:test')`, [emptyBack.jid]));
+    const closed = await mk({ legs: [{ sequence: 1, mode: 'sea', kind: 'main', loadPort: 'Shanghai', dischargePort: 'Hamad Port', latestArrival: d('2026-11-20T06:00:00Z') }] });
+    await sql((t) => t.query(`UPDATE job SET status = 'done' WHERE id = $1`, [closed.jid]));
+    const air = await mk({ legs: [{ sequence: 1, mode: 'air', kind: 'main', loadPort: 'DXB', dischargePort: 'DOH', latestArrival: d('2026-11-20T06:00:00Z') }], place: 'DOH' });
+    void old;
+    const report = await sql((t) => arrivedWithoutClocks(t, NOW));
+    const ids = report.map((r) => r.job_id);
+    expect(ids).toEqual(expect.arrayContaining([arrived.jid, noLegs.jid]));
+    for (const left of [withClock, emptyBack, closed, air]) expect(ids, 'left out').not.toContain(left.jid);
+    expect(ids).not.toContain(hub.jid);   // its only arrival is at a hub
+    expect(report.find((r) => r.job_id === arrived.jid)).toMatchObject({ port: 'Hamad Port', arrived_on: '2026-11-20', days_since: 9, last_free_day_on_notice: '2026-11-27', stage: 'in_transit', department: 'operations' });
+    // listing changes nothing: no clock appeared
+    expect(await sql(async (t) => (await t.query(`SELECT count(*)::int AS n FROM job_free_time WHERE job_id = ANY($1)`, [[arrived.jid, noLegs.jid]])).rows[0].n)).toBe(0);
   });
 });
 
@@ -310,7 +377,8 @@ describe('C. unplanned: B/L to Hamad, the carrier’s email ends the voyage at F
     const r = (await ops.post(`/tracking/port-events/${e!.id}/confirm`, {})).body;
     expect(r).toMatchObject({ status: 'recorded', kind: 'unrecognised_discharge', hub: false, notifiable: false, customer_draft: false, unrecognised: true });
     expect(await kinds(sid)).toEqual(['unrecognised_discharge']);
-    expect((await tasks('Unrecognised port')).length).toBe(1);
+    const ref = await sql(async (t) => (await t.query(`SELECT reference FROM shipment WHERE id = $1`, [sid])).rows[0].reference as string);
+    expect((await tasks(`${ref}: Unrecognised port`)).length).toBe(1);   // this shipment's own
     expect(await drafts(jid)).toEqual([]);
     expect(await alerts(sid)).toEqual([]);
     expect(await sql((t) => clocksOf(t, jid, NOW))).toEqual([]);   // nothing started: it is not known to be the port of discharge

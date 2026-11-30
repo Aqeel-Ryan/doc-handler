@@ -43,8 +43,8 @@ export class PortController {
    */
   private async notify(req: AuthedRequest, shipmentId: string, r: RecordResult, at: Date, container: string | null, location: string | null) {
     if (r.status !== 'recorded' || !r.kind) return false;
-    // The cargo reached its port of discharge and goes on by road or rail: the free-time clocks start there (the days are entered by a person, never assumed).
-    if (r.notifiable && (r.kind === 'arrived' || r.kind === 'discharged') && (r.legMode === 'sea' || r.legMode === 'air')) await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => startArrivalClocks(tx, shipmentId, { legSequence: r.legSequence ?? null, at, place: r.location ?? location }))).catch(() => undefined);
+    // The cargo reached its port of discharge by sea: the free-time clocks start there (the days are entered by a person, never assumed). Never at a transshipment hub (that is not notifiable), never by air, road or rail.
+    if (r.notifiable && (r.kind === 'arrived' || r.kind === 'discharged') && (r.legMode === 'sea' || r.legMode == null)) await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => startArrivalClocks(tx, shipmentId, { legSequence: r.legSequence ?? null, legMode: r.legMode ?? null, at, place: r.location ?? location }))).catch(() => undefined);
     if (r.kind === 'departed' && (r.legSequence ?? 1) === 1) await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => onVesselDeparted(tx, shipmentId, at))).catch(() => false);
     if (r.hubChanged) return withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => draftTransshipmentNotice(tx, shipmentId, { kind: 'transshipment_notice', what: 'hub_changed', container, location, at: at.toISOString() }))).catch(() => false);
     if (r.hub) {
