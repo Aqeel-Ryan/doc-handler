@@ -3,7 +3,7 @@ import { audit } from '@marsa/kernel';
 import { escalationPeople, raiseTask } from './followups/checklist.ts';
 import { missingDisbursements } from './payments.ts';
 import { rulesForJob } from './customs-country.ts';
-import { addEvent, jobRow, lockJob, WorkflowError, type Actor } from './jobs.ts';
+import { addEvent, customsEntryOf, dischargePortOf, jobRow, lockJob, WorkflowError, type Actor } from './jobs.ts';
 
 /**
  * The clearance timeline of a job, counted from the arrival (ETA): the document pack complete, the manifest, the declaration, the arrival, the release, the gate-out, the costs, the invoice
@@ -31,9 +31,15 @@ const num = (v: unknown) => (typeof v === 'number' ? v : null);
 export interface TimelineStep { key: string; label: string; due: string | null; state: 'done' | 'open' | 'late' | 'later'; note: string | null }
 export interface Timeline { eta: string | null; steps: TimelineStep[]; warnings: string[] }
 
+function arrivalNote(j: { destination_port: string | null; discharge_port: string | null; customs_entry_point: string | null }): string | null {
+  const entry = customsEntryOf(j), sea = dischargePortOf(j);
+  if (!entry) return null;
+  return sea && sea.trim().toLowerCase() !== entry.trim().toLowerCase() ? `Customs entry: ${entry}. Sea discharge: ${sea}.` : null;
+}
+
 export async function clearanceTimeline(tx: Tx, jobId: string, now = new Date()): Promise<Timeline> {
   const eta = await etaOf(tx, jobId);
-  const job = (await tx.query(`SELECT shipment_id, origin_country, direction FROM job WHERE id = $1`, [jobId])).rows[0] as { shipment_id: string | null; origin_country: string | null; direction: string };
+  const job = (await tx.query(`SELECT shipment_id, origin_country, direction, destination_port, discharge_port, customs_entry_point FROM job WHERE id = $1`, [jobId])).rows[0] as { shipment_id: string | null; origin_country: string | null; direction: string; destination_port: string | null; discharge_port: string | null; customs_entry_point: string | null };
   const rules = await rulesForJob(tx, jobId);
   const f = rules.status === 'ok' ? rules.profile.fields : {};
   const packDays = num(f.document_pack_days_before_eta?.value), declHours = num(f.declaration_target_hours_before_arrival?.value);
@@ -57,7 +63,8 @@ export async function clearanceTimeline(tx: Tx, jobId: string, now = new Date())
     mk('pack', 'Document pack complete', at(packDays == null ? null : packDays * 24), ['commercial_invoice', 'packing_list'].every((d) => docs.has(d)) && (docs.has('final_bill_of_lading') || docs.has('draft_bill_of_lading') || docs.has('air_waybill') || docs.has('sea_waybill'))),
     mk('manifest', 'Manifest confirmed', manifestAt, !!hdr?.manifest_no?.trim(), manifestAt ? null : 'The profile has no manifest timing.'),
     mk('declaration', 'Declaration submitted', declDue, !!decl && !['draft', 'ready'].includes(decl.status), declDue ? null : 'The profile has no declaration deadline.'),
-    mk('arrival', 'Arrival', eta, !!eta && eta <= now),
+    // The clearance arrival is at the CUSTOMS ENTRY POINT; when the sea discharge port is another place, it is named too.
+    mk('arrival', 'Arrival', eta, !!eta && eta <= now, arrivalNote(job)),
     mk('released', 'Released', null, decl?.status === 'released'),
     mk('delivery_order', 'Delivery order accepted', null, !!chain?.delivery_order_at),
     mk('port_invoices', 'Port and terminal invoices paid', null, !!chain?.port_invoices_paid_at),

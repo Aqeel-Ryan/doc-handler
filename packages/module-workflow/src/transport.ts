@@ -1,7 +1,7 @@
 import type { Tx } from '@marsa/db';
 import { audit } from '@marsa/kernel';
 import { addCharge } from './charges.ts';
-import { addEvent, jobRow, lockJob, setStage, WorkflowError, type Actor, type JobRow } from './jobs.ts';
+import { addEvent, dischargePortOf, jobRow, lockJob, setStage, WorkflowError, type Actor, type JobRow } from './jobs.ts';
 import { EMAIL_RE, parseCsv, round2 } from './sales/text.ts';
 import { companyName, companyZone, fmtDeadline, loadLine, marginFor, rankFor } from './sales/sourcing.ts';
 import { composeFromTemplates, type Composed } from './email-templates/engine.ts';
@@ -39,11 +39,14 @@ export async function getOrder(tx: Tx, jobId: string): Promise<OrderRow | null> 
   return r ? fixOrder(r) : null;
 }
 
+/** Where a truck collects when the order has no pickup port: the SEA discharge port (the country is only added while it is the destination). */
+const pickupFallback = (job: JobRow): string => { const d = dischargePortOf(job); return d && d !== job.destination_port ? d : place(job.destination_country, job.destination_port); };
+
 async function ensureOrder(tx: Tx, job: JobRow): Promise<OrderRow> {
   const equipment = job.container_count ? `${job.container_count} × ${job.container_type ?? 'container'}` : job.mode === 'LCL' ? 'LCL' : null;
   // The truck collects from where the sea journey ends (the last sea or air leg's discharge port); the job's destination is where it delivers, which can be in another country. With no legs saved, the old rule.
   const sea = (await tx.query(`SELECT l.discharge_port FROM shipment_leg l JOIN job j ON j.shipment_id = l.shipment_id WHERE j.id = $1 AND l.mode IN ('sea', 'air') AND l.discharge_port IS NOT NULL ORDER BY l.sequence DESC LIMIT 1`, [job.id])).rows[0]?.discharge_port as string | undefined;
-  await tx.query(`INSERT INTO transport_order (tenant_id, job_id, pickup_port, equipment) VALUES (app_current_tenant(), $1, $2, $3) ON CONFLICT DO NOTHING`, [job.id, sea ?? job.destination_port, equipment]);
+  await tx.query(`INSERT INTO transport_order (tenant_id, job_id, pickup_port, equipment) VALUES (app_current_tenant(), $1, $2, $3) ON CONFLICT DO NOTHING`, [job.id, sea ?? dischargePortOf(job), equipment]);
   return (await getOrder(tx, job.id))!;
 }
 
@@ -142,7 +145,7 @@ export function truckRequestMessage(job: JobRow, o: OrderRow, haulier: string, c
     subject: `[${job.reference}] Truck request: ${o.pickup_port ?? 'port'} to ${o.delivery_area ?? 'delivery address'}`,
     body: [
       `Dear ${haulier} team,`, '', 'Please quote for this delivery:', '',
-      `Collect from: ${o.pickup_port ?? place(job.destination_country, job.destination_port)}`,
+      `Collect from: ${o.pickup_port ?? pickupFallback(job)}`,
       `Deliver to: ${o.delivery_address ?? o.delivery_area}`,
       `Equipment: ${o.equipment ?? loadLine(job)}`,
       `Cargo: ${job.commodity ?? 'General cargo'}${job.weight_kg ? `, ${Number(job.weight_kg).toLocaleString('en-US')} kg` : ''}`,
@@ -157,7 +160,7 @@ export function truckRequestMessage(job: JobRow, o: OrderRow, haulier: string, c
 export function truckRequestFields(job: JobRow, o: OrderRow, haulier: string, company: string, deadline: Date, zone: { zone: string; label: string }): Record<string, string | null> {
   return {
     job_number: job.reference, haulier_name: haulier, partner_name: haulier, company_name: company, pickup_port: o.pickup_port ?? 'port', delivery_area: o.delivery_area ?? 'delivery address',
-    collect_from: o.pickup_port ?? place(job.destination_country, job.destination_port), deliver_to: o.delivery_address ?? o.delivery_area, equipment: o.equipment ?? loadLine(job),
+    collect_from: o.pickup_port ?? pickupFallback(job), deliver_to: o.delivery_address ?? o.delivery_area, equipment: o.equipment ?? loadLine(job),
     cargo_summary: `${job.commodity ?? 'General cargo'}${job.weight_kg ? `, ${Number(job.weight_kg).toLocaleString('en-US')} kg` : ''}`,
     delivery_wanted: o.delivery_date ? `Delivery wanted: ${fmtDay(o.delivery_date)}` : null, reply_deadline: fmtDeadline(deadline, zone),
   };
@@ -174,7 +177,7 @@ export function truckBookingMessage(job: JobRow, o: OrderRow, haulier: string, c
     subject: `[${job.reference}] Truck booking: ${o.pickup_port ?? 'port'} to ${o.delivery_area ?? 'delivery address'}`,
     body: [
       `Dear ${haulier} team,`, '', `Thank you for your quote. Please book this delivery at ${price}:`, '',
-      `Our reference: ${job.reference}`, `Collect from: ${o.pickup_port ?? place(job.destination_country, job.destination_port)}`, `Deliver to: ${o.delivery_address}`,
+      `Our reference: ${job.reference}`, `Collect from: ${o.pickup_port ?? pickupFallback(job)}`, `Deliver to: ${o.delivery_address}`,
       `Contact on site: ${[o.contact_name, o.contact_phone].filter(Boolean).join(', ') || 'to follow'}`, `Equipment: ${o.equipment ?? loadLine(job)}`,
       ...(o.delivery_date ? [`Delivery wanted: ${fmtDay(o.delivery_date)}`] : []),
       ...(o.appointment_at ? [`Port appointment: ${new Date(o.appointment_at).toISOString().slice(0, 16).replace('T', ' ')} UTC${o.appointment_ref ? `, ref ${o.appointment_ref}` : ''}`] : []), '',

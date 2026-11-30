@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { withTenant, type Db } from '@marsa/db';
 import { countryOfPort, loadPortResolver } from '@marsa/kernel';
 import { checkTransshipments, listLegs, listMilestones, parseStatusMail, proposeEvents, saveLeg, setTrackingSettings, voyageState } from '@marsa/module-tracking';
-import { addCharge, clearanceCountry, clearanceTimeline, clocksOf, customsTick, draftInvoice, enableCountry, etaOf, freeTimeTick, getOrder, importHauliers, ledger, listCharges, setDeliveryDetails } from '@marsa/module-workflow';
+import { addCharge, arrivalNoticeMessage, clearanceCountry, clearanceTimeline, clocksOf, customsTick, draftInvoice, enableCountry, etaOf, freeTimeTick, getOrder, importHauliers, ledger, listCharges, setDeliveryDetails } from '@marsa/module-workflow';
 import { Client, newTenant, newUser, setupDb, startApi, testDeps } from './helpers.ts';
 
 /**
@@ -510,5 +510,92 @@ describe('where the duty is paid: a job field, no default, required before an im
     await sql((t) => customsTick(t, tr.jid, SIG, null, NOW));
     const t2 = await sql(async (t) => (await t.query(`SELECT missing, kind FROM customs_declaration WHERE job_id = $1`, [tr.jid])).rows[0]);
     expect(t2.kind).toBe('transit'); expect(t2.missing).not.toContain(ASK);
+  });
+});
+
+/**
+ * Round 2a: job.destination_port was three things. It is now three fields: the final destination (what the customer sees), the SEA discharge port (the last sea leg: arrival, clocks, the truck's pickup)
+ * and the customs entry point (a port or a border post: the customs country). Existing jobs have all three equal to what they had; readers fall back to the destination when a field is empty.
+ */
+describe('round 2a: final destination, sea discharge port, customs entry point', () => {
+  const ports = (jid: string) => sql(async (t) => (await t.query(`SELECT destination_port AS dest, discharge_port AS sea, customs_entry_point AS customs FROM job WHERE id = $1`, [jid])).rows[0] as { dest: string; sea: string; customs: string });
+  const notice = (jid: string) => sql(async (t) => arrivalNoticeMessage((await t.query(`SELECT * FROM job WHERE id = $1`, [jid])).rows[0] as never, 'Marsa Test', null).body);
+  const noticeSubject = (jid: string) => sql(async (t) => arrivalNoticeMessage((await t.query(`SELECT * FROM job WHERE id = $1`, [jid])).rows[0] as never, 'Marsa Test', null).subject);
+  const sea = (disch: string, extra: Partial<Leg> = {}): Leg => ({ sequence: 1, mode: 'sea', kind: 'main', vessel: 'MSC AURORA', imo: '9234567', voyage: 'FA612E', loadPort: 'Shanghai', dischargePort: disch, latestDeparture: d('2026-11-05T08:00:00Z'), latestArrival: d('2026-11-22T06:00:00Z'), ...extra });
+  const road = (from: string, to: string): Leg => ({ sequence: 2, mode: 'road', kind: 'on_carriage', carrier: 'Gulf Haulage', loadPort: from, dischargePort: to, latestArrival: d('2026-11-28T12:00:00Z') });
+
+  it('plain Hamad import, unchanged: the three are the same port, Qatar clears it, the notice names it once and says nothing about going on', async () => {
+    const { sid, jid } = await shipment({ destPort: 'Hamad', legs: [sea('Hamad')] });
+    expect(await ports(jid)).toEqual({ dest: 'Hamad', sea: 'Hamad', customs: 'Hamad' });
+    expect((await sql((t) => clearanceCountry(t, jid))).country).toBe('QA');
+    const body = await notice(jid);
+    expect(body).toMatch(/due to arrive at Hamad, Qatar shortly\./);
+    expect(body).not.toMatch(/goes on from there/);
+    expect(await noticeSubject(jid)).toMatch(/Arrival notice: Hamad, Qatar$/);
+    expect(await post(sid, { kind: 'discharged', occurred_at: '2026-11-22T08:00:00Z', location: 'Hamad' })).toMatchObject({ kind: 'discharged', notifiable: true, customer_draft: true });
+    expect((await sql((t) => clocksOf(t, jid, NOW))).map((c) => c.kind)).toEqual(['demurrage', 'detention', 'port_storage']);
+    expect(await ports(jid)).toEqual({ dest: 'Hamad', sea: 'Hamad', customs: 'Hamad' });
+  });
+
+  it('A: discharge Fujairah, delivery Doha by road: destination Doha, sea port Fujairah, customs Doha; the notice, the timeline and the country read the right one', async () => {
+    const { jid } = await shipment({ destPort: 'Doha', legs: [sea('Fujairah'), road('Fujairah', 'Doha')] });
+    expect(await ports(jid)).toEqual({ dest: 'Doha', sea: 'Fujairah', customs: 'Doha' });
+    expect((await sql((t) => clearanceCountry(t, jid))).country).toBe('QA');
+    expect(await noticeSubject(jid)).toBe(`[${await sql(async (t) => (await t.query(`SELECT reference FROM job WHERE id = $1`, [jid])).rows[0].reference as string)}] Arrival notice: Fujairah`);
+    expect(await notice(jid)).toMatch(/due to arrive at Fujairah shortly, and goes on from there to Doha, Qatar\./);
+    const arrival = (await sql((t) => clearanceTimeline(t, jid, NOW))).steps.find((x) => x.key === 'arrival')!;
+    expect(arrival.note).toBe('Customs entry: Doha. Sea discharge: Fujairah.');
+  });
+
+  it('B: discharge Sohar, delivery Doha through two borders: sea port Sohar, customs Doha, the truck collects at Sohar', async () => {
+    const { jid } = await shipment({ destPort: 'Doha', legs: [sea('Sohar'), road('Sohar', 'Doha')] });
+    expect(await ports(jid)).toEqual({ dest: 'Doha', sea: 'Sohar', customs: 'Doha' });
+    await sql(async (t) => { await importHauliers(t, [{ haulier: 'Oman Gulf Haulage 2a', emails: ['sohar2a@omangulf.example'], country: 'OM', port: 'Sohar', area: 'Doha', equipment: null, line: 9 }], 'user:test'); });
+    await sql((t) => t.query(`UPDATE job SET current_department = 'transport', stage = 'planning' WHERE id = $1`, [jid]));
+    await sql((t) => setDeliveryDetails(t, ownerActor(), jid, { address: 'Warehouse 12, Doha', area: 'Doha' }, NOW));
+    expect((await sql((t) => getOrder(t, jid)))?.pickup_port).toBe('Sohar');
+  });
+
+  it('the legs move the sea port when a person changes the discharge port of the sea leg, and the road leg keeps customs at the destination', async () => {
+    const { sid, jid } = await shipment({ destPort: 'Doha', legs: [sea('Fujairah'), road('Fujairah', 'Doha')] });
+    await saveLeg(db, T, sid, sea('Sohar') as never, 'manual', 'user:test', NOW);
+    expect(await ports(jid)).toEqual({ dest: 'Doha', sea: 'Sohar', customs: 'Doha' });
+  });
+
+  it('a border post a person typed as the customs entry point decides the country, and a later leg change never moves it', async () => {
+    const { sid, jid } = await shipment({ destPort: 'Doha', legs: [sea('Fujairah'), road('Fujairah', 'Doha')] });
+    expect((await owner.patch(`/jobs/${jid}`, { customs_entry_point: 'Hatta' })).status).toBe(200);
+    expect(await ports(jid)).toEqual({ dest: 'Doha', sea: 'Fujairah', customs: 'Hatta' });
+    expect((await sql((t) => clearanceCountry(t, jid))).country).toBe('AE');
+    await saveLeg(db, T, sid, sea('Sohar') as never, 'manual', 'user:test', NOW);
+    expect(await ports(jid)).toEqual({ dest: 'Doha', sea: 'Sohar', customs: 'Hatta' });
+  });
+
+  it('C: a carrier’s notice ends the voyage at Fujairah: nothing is rewritten; a person who accepts it sets the sea port, and the customs entry point and the destination stay where they were', async () => {
+    const { sid, jid } = await shipment({ destPort: 'Hamad Port', legs: [sea('Hamad Port')] });
+    expect(await post(sid, { kind: 'discharged', occurred_at: '2026-11-24T08:00:00Z', location: 'Fujairah' })).toMatchObject({ kind: 'unrecognised_discharge', notifiable: false });
+    expect(await ports(jid)).toEqual({ dest: 'Hamad Port', sea: 'Hamad Port', customs: 'Hamad Port' });
+    expect((await owner.patch(`/jobs/${jid}`, { discharge_port: 'Fujairah' })).status).toBe(200);
+    expect(await ports(jid)).toEqual({ dest: 'Hamad Port', sea: 'Fujairah', customs: 'Hamad Port' });
+    expect((await sql((t) => clearanceCountry(t, jid))).country).toBe('QA');
+    expect(await notice(jid)).toMatch(/due to arrive at Fujairah shortly, and goes on from there to Hamad Port/);
+  });
+
+  it('a new job has all three equal to the destination; changing the destination moves the two that followed it, never one a person set', async () => {
+    const made = await owner.post('/jobs', { customer_name: 'Argus Trading', direction: 'import', mode: 'FCL', origin_country: 'CN', destination_country: 'QA', destination_port: 'Hamad' });
+    expect(made.status).toBe(201);
+    const jid = (made.body as { id: string }).id;
+    expect(await ports(jid)).toEqual({ dest: 'Hamad', sea: 'Hamad', customs: 'Hamad' });
+    expect((await owner.patch(`/jobs/${jid}`, { destination_port: 'Doha' })).status).toBe(200);
+    expect(await ports(jid)).toEqual({ dest: 'Doha', sea: 'Doha', customs: 'Doha' });
+    expect((await owner.patch(`/jobs/${jid}`, { customs_entry_point: 'Hatta' })).status).toBe(200);
+    expect((await owner.patch(`/jobs/${jid}`, { destination_port: 'Khor' })).status).toBe(200);
+    expect(await ports(jid)).toEqual({ dest: 'Khor', sea: 'Khor', customs: 'Hatta' });
+  });
+
+  it('a job with no discharge port or customs entry point of its own (made with SQL, as older code paths did) reads the destination', async () => {
+    const jid = await sql(async (t) => (await t.query(`INSERT INTO job (tenant_id, reference, current_department, stage, created_by, destination_port, destination_country, direction) VALUES (app_current_tenant(), $1, 'operations', 'new', 'test', 'Hamad', 'QA', 'import') RETURNING id`, [`J2A-${run}-${randomUUID().slice(0, 4)}`])).rows[0].id as string);
+    expect((await sql((t) => clearanceCountry(t, jid))).country).toBe('QA');
+    expect(await notice(jid)).toMatch(/due to arrive at Hamad, Qatar/);
   });
 });

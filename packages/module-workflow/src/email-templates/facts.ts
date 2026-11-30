@@ -7,7 +7,7 @@ export interface JobFacts { reference: string; customer: string | null; booking:
 
 /** What MARSA already holds about the job, nothing more: the merge fields are filled from this and from the sender. */
 export async function jobFactsForEmail(tx: Tx, jobId: string): Promise<JobFacts> {
-  const j = (await tx.query(`SELECT j.reference, j.customer_name, j.destination_port, j.shipment_id FROM job j WHERE j.id = $1`, [jobId])).rows[0];
+  const j = (await tx.query(`SELECT j.reference, j.customer_name, COALESCE(j.discharge_port, j.destination_port) AS destination_port, j.shipment_id FROM job j WHERE j.id = $1`, [jobId])).rows[0];
   if (!j) throw new WorkflowError('not_found', 'Not found.');
   const s = j.shipment_id ? (await tx.query(`SELECT booking_no, bl_no, (SELECT string_agg(DISTINCT container_no, ', ') FROM leg_container c WHERE c.shipment_id = shipment.id) AS containers FROM shipment WHERE id = $1`, [j.shipment_id])).rows[0] : null;
   const eta = await etaOf(tx, jobId).catch(() => null);

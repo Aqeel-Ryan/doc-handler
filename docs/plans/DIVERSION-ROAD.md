@@ -3,7 +3,7 @@ type: plan
 status: current
 summary: "Diversion and road delivery: the Step 0 audit (30 Nov 2026) of what MARSA did when cargo is discharged at a port other than the planned one, or at a sea port followed by road delivery across GCC borders, the decisions taken, what round 1 built, and what is open for round 2."
 known-issues:
-  - "ROUND 2 IS ON HOLD until the pilot shows diverted cargo (decided 1 Dec 2026). Nothing of it is built: reading a carrier's notice for 'terminated', 'liberty clause', 'diverted to' and a surcharge (a notice is still read as a plain discharge at the new port and becomes an unrecognised discharge with a task); the proposal that changes the legs after a diversion; splitting job.destination_port (the place of delivery, the port of discharge and the customs entry point are still read from the legs and the one field); a declaration per country; haulier matching by country and transit lines on a truck request. See 'Round 2: on hold'."
+  - "ROUND 2A IS BUILT (1 Dec 2026; migration 0139): job.destination_port is now three fields, see 'Round 2a: three ports'. ROUND 2B IS ON HOLD until we have REAL diversion notices (and the pilot shows diverted cargo): reading a carrier's notice for 'terminated', 'liberty clause', 'diverted to' and a surcharge (a notice is still read as a plain discharge at the new port and becomes an unrecognised discharge with a task), and the proposal that changes the legs after a diversion. Also not built: a declaration per country, haulier matching by country and transit lines on a truck request. A person who accepts a diversion edits the job's sea discharge port by hand."
   - "The audit tables below describe MARSA BEFORE round 1 (30 Nov 2026). What round 1 changed is in 'Round 1: what was built'; the gap table marks each gap built, partly built or open."
   - "The border posts are NOT a confirmed list: UN/LOCODE release 2025-1 has no entry with the border-crossing function (B) for Qatar, Saudi Arabia, the UAE or Oman, and does not hold Ghuwaifat or Batha at all. The road terminals it does hold (function 3) are loaded, and the whole list is marked 'pending declarant confirmation' in END-CHECKLIST. Nothing was invented."
   - "Claims in the audit are tagged [run] (a scratch test called the real functions and routes on the test database) or [read] (read in the code). Reading real or recorded documents was not part of it, so what a B/L, booking or arrival notice would produce is [read]."
@@ -39,10 +39,24 @@ Round 1 is the six small fixes, the clocks at the sea arrival, the border posts 
 | G11 release notices | "Released by UAE customs at Fujairah for transit": the place and the country of that place, "for transit" when it is not the job's customs country; a held cargo is worded the same way. The plain "Customs has released your cargo" is said only when the release is in the job's own customs country, or when no place was recorded (nothing is claimed then). A place named whose country is not known is named without a country. English and Arabic. |
 | Merge fields (item 6) | `partner_name` on the partner-, haulier- and supplier-facing types and on the chaser; none of those three types has `customer_name`, and on a reminder to a partner `customer_name` is empty (it used to hold the partner's name). A saved template that still uses it is warned about, naming `partner_name`. See [[docs/guides/email-templates]]. |
 
-### Round 2: on hold until the pilot shows diverted cargo
+### Round 2a: three ports (built, 1 Dec 2026, migration 0139)
+
+`job.destination_port` did three jobs. It is now three fields on the job:
+
+| Field | Means | Read by |
+|---|---|---|
+| `destination_port` | The **final destination**: what the customer sees (the route, the quotation, the enquiry). Unchanged. | customer wording, the route lines, the booking, rates |
+| `discharge_port` | The **sea discharge port**: the end of the last sea leg. Set from the legs when they are saved (a person can also edit it); empty means the destination. | the arrival notice ("arrive at X, and goes on from there to Y"), the truck order's pickup, the final-port test for a discharge, the document check (POD), the email merge field {port} |
+| `customs_entry_point` | Where customs is cleared: a **port or a border post**. Follows the destination (the discharge port when the journey ends by sea) until a person types one; a typed border post is never moved. Empty means the destination. | the clearance country, the broker authorisation, the timeline's Arrival note |
+
+The migration filled all three from the current value for jobs that had one; its rollback refuses while any job's sea port or customs entry point differs from its destination. A job made by an older path with the two empty reads the destination (every reader falls back), so a plain Hamad import is unchanged. Free-time clocks and arrival keep reading the legs (the last sea leg), as in round 1. Found on the way: a destination typed as a five-letter word such as "Hamad" or "Hatta" was read as a UN/LOCODE and gave the country "HA"; the port table is now asked first.
+
+Not done here (still reading `destination_port`, the final destination, on purpose): rates and margin (priced to the destination), the destination tariff lookup by port, the partner lanes, and the tracking page. The entry point on the declaration header (G4 step 1) is not built.
+
+### Round 2b: on hold until we have real diversion notices
 
 - **Reading the carrier's notice**: "terminated at", "liberty clause", "diverted to", "port omission", "discharged at X instead of Y", the surcharge amount in the text (G8 step 1), and what a confirmed diversion does (G8 step 2: end leg 1 at the new place, add the road leg to the old destination, draft the customer notice, ask for the carrier's invoice). Until then a notice is an unrecognised discharge with a task, and the diversion surcharge is added by a person.
-- **Splitting `job.destination_port`** into the place of delivery, the port of discharge and the customs entry point, with the entry point on the declaration header (G4 step 1) and the transit countries on the shipment (G4 step 2).
+- **The customs entry point on the declaration header** (the three job fields are built, round 2a; G4 step 1) and the transit countries on the shipment (G4 step 2).
 - **A declaration per country** (G4 step 3): not decided; transit stays a record.
 - A default start for the empty's return place (the clocks themselves now start at every sea arrival).
 - **Haulier matching by country** and transit lines on the truck request (G13); **"customer's own truck"** (G12); a bill-to marker on a charge (G10).

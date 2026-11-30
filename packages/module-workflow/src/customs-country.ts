@@ -62,13 +62,15 @@ export async function saveProfile(tx: Tx, actor: string, country: string, fields
 
 /** The country this job is cleared in: an override a person set (with a reason), else the UN/LOCODE prefix of the customs port (import: where it arrives; export: where it leaves). */
 export async function clearanceCountry(tx: Tx, jobId: string): Promise<{ country: string | null; source: 'port' | 'override' | null; port: string | null; reason: string | null }> {
-  const j = (await tx.query(`SELECT direction, origin_port, destination_port, clearance_country, clearance_country_source, clearance_country_reason FROM job WHERE id = $1`, [jobId])).rows[0];
+  const j = (await tx.query(`SELECT direction, origin_port, destination_port, customs_entry_point, clearance_country, clearance_country_source, clearance_country_reason FROM job WHERE id = $1`, [jobId])).rows[0];
   if (!j) throw new WorkflowError('not_found', 'Job not found.');
   if (j.clearance_country && j.clearance_country_source === 'override') return { country: String(j.clearance_country).trim(), source: 'override', port: null, reason: j.clearance_country_reason };
-  const raw = (j.direction === 'export' ? j.origin_port : j.destination_port) as string | null;
+  const raw = (j.direction === 'export' ? j.origin_port : (j.customs_entry_point ?? j.destination_port)) as string | null;
   if (!raw) return { country: null, source: null, port: null, reason: null };
-  let code = countryOfPort(raw) ? raw.trim().toUpperCase().replace(/\s+/g, '') : null;
-  if (!code) { const r = (await loadPortResolver(tx)).resolve(raw); code = r.status === 'known' ? r.code : null; }
+  // A known port first (a five-letter name such as "Hamad" or "Hatta" looks like a UN/LOCODE and used to give a made-up country, "HA"); only text the port table does not know is read as a code itself.
+  const r = (await loadPortResolver(tx)).resolve(raw);
+  let code: string | null = r.status === 'known' ? r.code : null;
+  if (!code && countryOfPort(raw)) code = raw.trim().toUpperCase().replace(/\s+/g, '');
   const country = countryOfPort(code);
   return { country, source: country ? 'port' : null, port: code, reason: null };
 }

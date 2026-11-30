@@ -175,6 +175,27 @@ describe('1. each guarded rollback refuses while user data would be lost, and sa
     expect(await attempt(file('0138'), async () => { await clearTheOthers(); await c.query(`DELETE FROM shipment_milestone WHERE kind = 'border_crossed'`); })).toBeNull();   // other files' crossings too, in this transaction only
   });
 
+  it('0139: the migration fills all three ports from the current value; the rollback refuses while a job\u2019s sea port or customs entry point differs from its destination, and runs when they all agree', async () => {
+    const mk = (dest: string | null) => withTenant(db, T, async (t) => (await t.query(`INSERT INTO job (tenant_id, reference, current_department, stage, created_by, destination_port) VALUES (app_current_tenant(), $1, 'operations', 'new', 'user:test', $2) RETURNING id`, [`RB39-${run}-${randomUUID().slice(0, 4)}`, dest])).rows[0].id as string);
+    const a = await mk('Hamad'), none = await mk(null);
+    // the migration's own UPDATE, run as the migration runs it, on jobs whose new columns are empty, inside a transaction that is rolled back
+    const stmt = /UPDATE job SET[^;]*;/.exec(fs.readFileSync(path.resolve(dir, '../migrations/0139_job_three_ports.sql'), 'utf8'))![0];
+    await c.query('BEGIN');
+    await c.query(`ALTER TABLE job NO FORCE ROW LEVEL SECURITY`);
+    await c.query(`UPDATE job SET discharge_port = NULL, customs_entry_point = NULL WHERE id = ANY($1)`, [[a, none]]);
+    await c.query(stmt);
+    const rows = (await c.query(`SELECT id, destination_port AS d, discharge_port AS s, customs_entry_point AS c FROM job WHERE id = ANY($1) ORDER BY destination_port NULLS LAST`, [[a, none]])).rows;
+    await c.query('ROLLBACK');
+    expect(rows).toEqual([{ id: a, d: 'Hamad', s: 'Hamad', c: 'Hamad' }, { id: none, d: null, s: null, c: null }]);
+    // a job whose sea port is not its destination: the rollback refuses (every company's jobs are counted, so the message only has to name 0139), and nothing is deleted
+    await withTenant(db, T, (t) => t.query(`UPDATE job SET discharge_port = 'Fujairah' WHERE id = $1`, [a]));
+    expect(await attempt(file('0139'))).toMatch(/Cannot roll back 0139: \d+ job\(s\) have a sea discharge port or a customs entry point that is not their destination/);
+    await withTenant(db, T, (t) => t.query(`UPDATE job SET discharge_port = NULL, customs_entry_point = 'Hatta' WHERE id = $1`, [a]));
+    expect(await attempt(file('0139'))).toMatch(/Cannot roll back 0139: /);
+    expect((await withTenant(db, T, (t) => t.query(`SELECT discharge_port, customs_entry_point FROM job WHERE id = $1`, [a]))).rows[0]).toEqual({ discharge_port: null, customs_entry_point: 'Hatta' });
+    // with every job agreeing (other files' too, cleared inside the transaction that is rolled back) it runs
+    expect(await attempt(file('0139'), async () => { await c.query(`ALTER TABLE job NO FORCE ROW LEVEL SECURITY`); await c.query(`UPDATE job SET discharge_port = NULL, customs_entry_point = NULL`); })).toBeNull();
+  });
   it('0132: a stored code that is not 12 digits keeps the twelve-digit checks from coming back, and nothing is deleted', async () => {
     const job = await withTenant(db, T, async (t) => (await t.query(`INSERT INTO job (tenant_id, reference, current_department, stage, created_by, hs_code) VALUES (app_current_tenant(), $1, 'customs', 'new', 'user:test', '6907210000') RETURNING id`, [`RB-${run}`])).rows[0].id as string);
     expect(await attempt(file('0132'))).toMatch(/Cannot roll back 0132: job\.hs_code holds \d+ code\(s\) that are not 12 digits/);

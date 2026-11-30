@@ -1,6 +1,6 @@
 import type { Tx } from '@marsa/db';
 import { audit } from '@marsa/kernel';
-import { addEvent, handOff, jobRow, lockJob, setStage, type Actor, type JobRow } from './jobs.ts';
+import { addEvent, dischargePortOf, handOff, jobRow, lockJob, setStage, type Actor, type JobRow } from './jobs.ts';
 import { companyName } from './sales/sourcing.ts';
 import { loadPortIndex } from './sales/ports.ts';
 import { jobFileMismatches, mismatchLines } from './file-match.ts';
@@ -52,11 +52,15 @@ export function documentRequestMessage(job: JobRow, company: string, missing: st
 export function arrivalNoticeMessage(job: JobRow, company: string, eta: string | null): { subject: string; body: string } {
   const named = (c: string | null, p: string | null) => [p, countryName(c)].filter(Boolean).join(', ');
   const route = `${named(job.origin_country, job.origin_port)} → ${named(job.destination_country, job.destination_port)}`;
+  // The notice is about the SEA arrival: the discharge port. When the cargo goes on from there, the final destination (what the customer sees in the route) is named too.
+  const dis = dischargePortOf(job);
+  const goesOn = !!dis && !!job.destination_port && dis.trim().toLowerCase() !== job.destination_port.trim().toLowerCase();
+  const arrivesAt = goesOn ? dis! : named(job.destination_country, job.destination_port);
   return {
-    subject: `[${job.reference}] Arrival notice: ${named(job.destination_country, job.destination_port)}`,
+    subject: `[${job.reference}] Arrival notice: ${arrivesAt}`,
     body: [
       `Dear ${job.customer_name ?? 'Sir/Madam'},`, '',
-      `Your shipment ${job.reference} (${route}) is due to arrive at ${named(job.destination_country, job.destination_port)}${eta ? ` on ${fmtDay(eta)}` : ' shortly'}.`, '',
+      `Your shipment ${job.reference} (${route}) is due to arrive at ${arrivesAt}${eta ? ` on ${fmtDay(eta)}` : ' shortly'}${goesOn ? `, and goes on from there to ${named(job.destination_country, job.destination_port)}` : ''}.`, '',
       `Cargo: ${job.commodity ?? 'General cargo'}`,
       'Before it arrives, please confirm who will receive the cargo and whether you want us to arrange customs clearance and delivery. Port storage charges start after the free time, so a quick answer saves you money.', '',
       'Best regards,', company,

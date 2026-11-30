@@ -68,7 +68,7 @@ export async function resolveEvent(tx: Tx, shipmentId: string, i: { kind: Milest
   const finalCode = async (): Promise<string | null> => {
     const fromLeg = finalPortLeg(legs)?.discharge_locode ?? null;
     if (fromLeg) return fromLeg;
-    const dest = (await tx.query(`SELECT destination_port FROM job WHERE shipment_id = $1 ORDER BY created_at LIMIT 1`, [shipmentId])).rows[0]?.destination_port as string | undefined;
+    const dest = (await tx.query(`SELECT COALESCE(discharge_port, destination_port) AS p FROM job WHERE shipment_id = $1 ORDER BY created_at LIMIT 1`, [shipmentId])).rows[0]?.p as string | undefined;
     return dest ? portCodeOf(resolver, dest, 'sea') : null;
   };
   const unrecognised: EventResolution = { ...base, kind: 'unrecognised_discharge', locationCode: code, hub: false, notifiable: false, unrecognised: true };
@@ -318,4 +318,21 @@ export async function checkTransshipmentsEverywhere(db: Db, now: Date = new Date
     if (r.rolled || r.dwell) out.push(`${t}: ${r.rolled} possibly rolled, ${r.dwell} long dwell at a hub`);
   }
   return out;
+}
+
+/**
+ * Round 2a: the job's SEA DISCHARGE PORT is the discharge port of the last sea/air leg once legs are saved (the final destination, what the customer sees, is untouched). The CUSTOMS ENTRY POINT
+ * follows while nobody has set it (it still equals the destination or the old discharge port): the discharge port when the journey ends by sea, the destination when a road or rail leg follows
+ * (customs is cleared where the cargo is delivered, as in round 1). A border post a person typed is never moved.
+ */
+export async function syncJobPortsFromLegs(tx: Tx, shipmentId: string): Promise<void> {
+  const legs = (await tx.query(`SELECT sequence, mode, discharge_port FROM shipment_leg WHERE shipment_id = $1 ORDER BY sequence`, [shipmentId])).rows as Array<{ sequence: number; mode: string; discharge_port: string | null }>;
+  const fin = finalPortLeg(legs);
+  if (!fin || fin.mode !== 'sea' || !fin.discharge_port?.trim()) return;
+  const onward = legs.some((l) => l.sequence > fin.sequence && (l.mode === 'road' || l.mode === 'rail'));
+  await tx.query(
+    `UPDATE job SET customs_entry_point = CASE WHEN customs_entry_point IS NULL OR customs_entry_point IS NOT DISTINCT FROM destination_port OR customs_entry_point IS NOT DISTINCT FROM discharge_port
+                                               THEN (CASE WHEN $3 THEN destination_port ELSE $2 END) ELSE customs_entry_point END,
+                     discharge_port = $2
+      WHERE shipment_id = $1`, [shipmentId, fin.discharge_port.trim(), onward]);
 }

@@ -1,6 +1,7 @@
 import { withTenant, type Db, type Tx } from '@marsa/db';
 import { audit, canonicalPortCode, loadPortResolver, type PortResolver } from '@marsa/kernel';
 import type { TrackingProvider } from './provider.ts';
+import { syncJobPortsFromLegs } from './transshipment.ts';
 
 export const LEG_MODES = ['sea', 'air', 'road', 'rail'] as const;
 export const LEG_KINDS = ['pre_carriage', 'main', 'feeder', 'on_carriage'] as const;
@@ -139,6 +140,7 @@ export async function saveLeg(db: Db, tenantId: string, shipmentId: string, inpu
         [shipmentId, row.id, field, oldAt, newAt, deltaHours, source, actor, now]);
       changes.push({ field, oldAt, newAt, deltaHours });
     }
+    await syncJobPortsFromLegs(tx, shipmentId);
     await audit(tx, { actor, action: 'shipment.leg_saved', entity: 'shipment', entityId: shipmentId, data: { sequence: input.sequence, source, changes: changes.length } });
     const limit = (await tx.query(`SELECT tracking_alert_hours FROM company_setting`)).rows[0]?.tracking_alert_hours ?? DEFAULT_ALERT_HOURS;
     let alerted = 0;

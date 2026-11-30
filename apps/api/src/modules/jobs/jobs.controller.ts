@@ -24,7 +24,7 @@ const JobFields = {
   customer_email: z.string().trim().toLowerCase().email('That is not an email address').max(200).nullable().optional(),
   direction: z.enum(['import', 'export', 'transit']).nullable().optional(),
   mode: z.enum(['FCL', 'LCL', 'AIR', 'FTL', 'LTL']).nullable().optional(),
-  origin_country: country, origin_port: text, destination_country: country, destination_port: text,
+  origin_country: country, origin_port: text, destination_country: country, destination_port: text, discharge_port: text, customs_entry_point: text,
   commodity: text, container_type: text,
   container_count: z.number().int().positive().max(10_000).nullable().optional(),
   pallet_count: z.number().int().positive().max(100_000).nullable().optional(),

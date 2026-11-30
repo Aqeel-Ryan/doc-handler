@@ -32,13 +32,13 @@ function portDiffers(ports: PortIndex | null, doc: string | null | undefined, jo
   return !!(d.code && j?.code && !samePortCode(d.code, j.code));
 }
 
-export function jobFileMismatches(job: Pick<JobRow, 'origin_port' | 'origin_country' | 'destination_port' | 'destination_country' | 'weight_kg' | 'container_count' | 'commodity' | 'incoterm'>, s: FileSignalsLike | null, ports: PortIndex | null): Mismatch[] {
+export function jobFileMismatches(job: Pick<JobRow, 'origin_port' | 'origin_country' | 'destination_port' | 'destination_country' | 'weight_kg' | 'container_count' | 'commodity' | 'incoterm'> & { discharge_port?: string | null }, s: FileSignalsLike | null, ports: PortIndex | null): Mismatch[] {
   const f = s?.facts ?? {};
   const out: Mismatch[] = [];
   if (!s) return out;
   // The destination is the port of discharge OR, on a transshipment B/L, the place of delivery: a POD that is a hub (Jebel Ali for Hamad, Hamad for Kuwait) is fine when the place of delivery is the job's
   // destination. When neither matches it is still raised.
-  if (portDiffers(ports, f['routing.pod'], job.destination_port, job.destination_country) && (!f['routing.place_of_delivery']?.trim() || portDiffers(ports, f['routing.place_of_delivery'], job.destination_port, job.destination_country))) out.push({ field: 'destination', label: 'Destination', job: place(job.destination_port, job.destination_country), documents: f['routing.pod']!.trim() });
+  if (portDiffers(ports, f['routing.pod'], job.discharge_port ?? job.destination_port, job.discharge_port && job.discharge_port !== job.destination_port ? null : job.destination_country) && (!f['routing.place_of_delivery']?.trim() || portDiffers(ports, f['routing.place_of_delivery'], job.destination_port, job.destination_country))) out.push({ field: 'destination', label: 'Destination', job: place(job.destination_port, job.destination_country), documents: f['routing.pod']!.trim() });
   if (portDiffers(ports, f['routing.pol'], job.origin_port, job.origin_country)) out.push({ field: 'origin', label: 'Origin', job: place(job.origin_port, job.origin_country), documents: f['routing.pol']!.trim() });
   const jw = num(job.weight_kg), dw = num(f['cargo.gross_weight_kg']);
   if (jw && dw && Math.abs(dw - jw) / jw > WEIGHT_TOLERANCE) out.push({ field: 'weight', label: 'Gross weight', job: `${jw.toLocaleString('en-US')} kg`, documents: `${dw.toLocaleString('en-US')} kg` });

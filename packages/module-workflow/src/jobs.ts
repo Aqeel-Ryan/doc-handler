@@ -47,7 +47,12 @@ export interface JobInput {
   origin_country?: string | null;
   origin_port?: string | null;
   destination_country?: string | null;
+  /** The FINAL DESTINATION, what the customer sees (round 2a of docs/plans/DIVERSION-ROAD.md; migration 0139). */
   destination_port?: string | null;
+  /** The SEA port the cargo is discharged at: the end of the last sea leg once legs are saved. Drives the arrival, the free-time clocks and the truck's pickup. Empty: the destination. */
+  discharge_port?: string | null;
+  /** Where customs is cleared, a port or a border post. Drives the customs country. Empty: the destination. */
+  customs_entry_point?: string | null;
   commodity?: string | null;
   container_type?: string | null;
   container_count?: number | null;
@@ -83,6 +88,13 @@ export const JOB_FIELDS = [
   'commodity', 'container_type', 'container_count', 'pallet_count', 'weight_kg', 'volume_cbm', 'incoterm', 'ready_date', 'required_by',
 ] as const;
 
+/** The two ports that follow the destination until somebody says otherwise. destination_port stays the final destination, what the customer sees. */
+export const PORT_FIELDS = ['discharge_port', 'customs_entry_point'] as const;
+/** The sea discharge port of a job: its own, else the destination. */
+export const dischargePortOf = (j: { discharge_port?: string | null; destination_port?: string | null }): string | null => j.discharge_port ?? j.destination_port ?? null;
+/** The customs entry point of a job: its own, else the destination. */
+export const customsEntryOf = (j: { customs_entry_point?: string | null; destination_port?: string | null }): string | null => j.customs_entry_point ?? j.destination_port ?? null;
+
 export async function nextReference(tx: Tx, now = new Date()): Promise<string> {
   const year = now.getUTCFullYear();
   const name = `job:${year}`;
@@ -107,10 +119,10 @@ export async function createJob(tx: Tx, actor: Actor, input: JobInput, opts: { s
   const dept: Department = opts.department ?? 'sales';
   if (source === 'manual' && !mayWorkIn(asActor(actor), dept)) throw new WorkflowError('forbidden', dept === 'sales' ? 'New jobs are started by Sales.' : 'You cannot start a job in that department.');
   const reference = await nextReference(tx, opts.now);
-  const cols = ['reference', 'current_department', 'stage', 'source', 'source_mail_id', 'created_by', 'details', 'assignee_user_id', ...JOB_FIELDS, 'pieces'];
+  const cols = ['reference', 'current_department', 'stage', 'source', 'source_mail_id', 'created_by', 'details', 'assignee_user_id', ...JOB_FIELDS, ...PORT_FIELDS, 'pieces'];
   const vals: unknown[] = [
     reference, dept, firstStage(dept), source, opts.sourceMailId ?? null, actor.label, JSON.stringify(input.details ?? {}),
-    source === 'manual' ? actor.userId : null, ...JOB_FIELDS.map((f) => input[f] ?? null), input.pieces?.length ? JSON.stringify(input.pieces) : null,
+    source === 'manual' ? actor.userId : null, ...JOB_FIELDS.map((f) => input[f] ?? null), ...PORT_FIELDS.map((f) => input[f] ?? input.destination_port ?? null), input.pieces?.length ? JSON.stringify(input.pieces) : null,
   ];
   const sql = `INSERT INTO job (tenant_id, ${cols.join(', ')}) VALUES (app_current_tenant(), ${vals.map((_, i) => `$${i + 1}`).join(', ')})
     ON CONFLICT (tenant_id, source_mail_id) WHERE source_mail_id IS NOT NULL DO NOTHING RETURNING *`;
@@ -227,6 +239,12 @@ export async function updateJobDetails(tx: Tx, actor: Actor, id: string, patch: 
   const vals: unknown[] = [id];
   for (const f of JOB_FIELDS) {
     if (patch[f] !== undefined && patch[f] !== before[f]) { vals.push(patch[f]); sets.push(`${f} = $${vals.length}`); }
+  }
+  // The discharge port and the customs entry point: what a person says (a value that differs from what the job has), else they follow the destination while they still equal it.
+  const destChanged = patch.destination_port !== undefined && patch.destination_port !== before.destination_port;
+  for (const f of PORT_FIELDS) {
+    if (patch[f] !== undefined && patch[f] !== before[f]) { vals.push(patch[f]); sets.push(`${f} = $${vals.length}`); }
+    else if (destChanged && (before[f] ?? null) === (before.destination_port ?? null)) { vals.push(patch.destination_port ?? null); sets.push(`${f} = $${vals.length}`); }
   }
   if (patch.pieces !== undefined && JSON.stringify(patch.pieces ?? null) !== JSON.stringify(before.pieces ?? null)) { vals.push(patch.pieces?.length ? JSON.stringify(patch.pieces) : null); sets.push(`pieces = $${vals.length}`); }
   if (!sets.length) return before;

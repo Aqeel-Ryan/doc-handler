@@ -232,7 +232,7 @@ export async function runCustomsChecks(tx: Tx, jobId: string, ctx: EvalContext, 
     const ck = customerKey(job.customer_name);
     const exp = arrival ? new Date(Math.max(ctx.now.getTime(), arrival.getTime() - (hours ?? 0) * 3_600_000)) : ctx.now;
     const on = exp.toISOString().slice(0, 10);
-    const port = ((await tx.query(`SELECT destination_port FROM job WHERE id = $1`, [jobId])).rows[0]?.destination_port as string | null)?.trim().toUpperCase() ?? null;
+    const port = ((await tx.query(`SELECT COALESCE(customs_entry_point, destination_port) AS p FROM job WHERE id = $1`, [jobId])).rows[0]?.p as string | null)?.trim().toUpperCase() ?? null;
     const all = (await tx.query(`SELECT reference, port, valid_from, expires_on FROM broker_authorisation WHERE customer_key = $1 AND country = $2 AND revoked_at IS NULL AND (port IS NULL OR upper(port) = $3) ORDER BY expires_on DESC`, [ck, ctx.country, port ?? ''])).rows as Array<{ reference: string; port: string | null; valid_from: Date | null; expires_on: Date }>;
     const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     const live = all.find((a) => ymd(a.expires_on) >= on && (!a.valid_from || ymd(a.valid_from) <= on));
