@@ -599,3 +599,65 @@ describe('round 2a: final destination, sea discharge port, customs entry point',
     expect(await notice(jid)).toMatch(/due to arrive at Hamad, Qatar/);
   });
 });
+
+describe('LCL: only the warehouse storage clock at a sea arrival; FCL keeps all three', () => {
+  const HAMAD: Leg = { sequence: 1, mode: 'sea', kind: 'main', vessel: 'MSC AURORA', imo: '9234567', voyage: 'FA612E', loadPort: 'Shanghai', dischargePort: 'Hamad Port', latestDeparture: d('2026-11-05T08:00:00Z'), latestArrival: d('2026-11-22T06:00:00Z') };
+  const clocks = (jid: string) => sql(async (t) => (await t.query(`SELECT kind, free_days, source, start_place FROM job_free_time WHERE job_id = $1 ORDER BY kind`, [jid])).rows as Array<{ kind: string; free_days: number | null; source: string; start_place: string | null }>);
+  const lcl = async (lfd?: string) => {
+    const x = await shipment({ destPort: 'Hamad Port', legs: [HAMAD] });
+    await sql((t) => t.query(`UPDATE job SET mode = 'LCL' WHERE id = $1`, [x.jid]));
+    if (lfd) await sql((t) => t.query(`INSERT INTO deadline (tenant_id, shipment_id, kind, due_at, timezone) VALUES (app_current_tenant(), $1, 'last_free_day', $2, 'Asia/Qatar')`, [x.sid, d(lfd)]));
+    return x;
+  };
+
+  it('an LCL arrival starts the warehouse storage clock only, with "days needed" and one task when no days are known; no demurrage, no detention', async () => {
+    const { sid, jid } = await lcl();
+    expect(await post(sid, { kind: 'discharged', occurred_at: '2026-11-22T08:00:00Z', location: 'Hamad Port' })).toMatchObject({ kind: 'discharged', notifiable: true });
+    expect(await clocks(jid)).toEqual([{ kind: 'port_storage', free_days: null, source: 'milestone', start_place: 'Hamad Port' }]);
+    expect((await sql((t) => clocksOf(t, jid, NOW))).map((c) => [c.kind, c.state])).toEqual([['port_storage', 'days_needed']]);
+    const ref = await sql(async (t) => (await t.query(`SELECT reference FROM job WHERE id = $1`, [jid])).rows[0].reference as string);
+    const asked = await tasks(`${ref}: enter the free`);   // one per person on the job
+    expect(asked.length).toBeGreaterThan(0);
+    for (const title of asked) expect(title).toBe(`${ref}: enter the free days (port storage)`);
+    const ev = await sql(async (t) => (await t.query(`SELECT summary FROM job_event WHERE job_id = $1 AND kind = 'freetime.started'`, [jid])).rows.map((r) => r.summary as string));
+    expect(ev).toHaveLength(1);
+    expect(ev[0]).toMatch(/The days still to be entered: port storage\./);
+    expect(ev[0]).not.toMatch(/demurrage|detention/);
+  });
+
+  it('an LCL arrival with a last free day on the notice: the storage days come from the notice and nothing is asked for', async () => {
+    const { sid, jid } = await lcl('2026-11-28T20:59:00Z');
+    await post(sid, { kind: 'discharged', occurred_at: '2026-11-22T08:00:00Z', location: 'Hamad Port' });
+    expect(await clocks(jid)).toEqual([{ kind: 'port_storage', free_days: 7, source: 'document', start_place: 'Hamad Port' }]);
+  });
+
+  it('a person can still set a detention clock on an LCL job by hand (manual clocks still work)', async () => {
+    const { sid, jid } = await lcl();
+    await post(sid, { kind: 'discharged', occurred_at: '2026-11-22T08:00:00Z', location: 'Hamad Port' });
+    expect((await owner.req('PUT', `/jobs/${jid}/free-time`, { kind: 'detention', start_event: 'Container released', start_date: '2026-11-22', free_days: 5, source: 'entered' })).status).toBe(200);
+    expect((await clocks(jid)).map((c) => c.kind)).toEqual(['detention', 'port_storage']);
+  });
+
+  it('FCL is unchanged: all three clocks', async () => {
+    const x = await shipment({ destPort: 'Hamad Port', legs: [HAMAD] });
+    await post(x.sid, { kind: 'discharged', occurred_at: '2026-11-22T08:00:00Z', location: 'Hamad Port' });
+    expect((await clocks(x.jid)).map((c) => c.kind)).toEqual(['demurrage', 'detention', 'port_storage']);
+  });
+
+  it('the report says which clocks each job needs: warehouse storage for LCL, all three otherwise', async () => {
+    const { arrivedWithoutClocks } = await import('@marsa/module-workflow');
+    const old = async (mode: 'LCL' | 'FCL') => {
+      const x = await shipment({ destPort: 'Hamad Port', legs: [HAMAD] });
+      await sql(async (t) => {
+        await t.query(`UPDATE job SET mode = $2 WHERE id = $1`, [x.jid, mode]);
+        const leg = (await t.query(`SELECT id FROM shipment_leg WHERE shipment_id = $1`, [x.sid])).rows[0].id as string;
+        await t.query(`INSERT INTO shipment_milestone (tenant_id, shipment_id, kind, occurred_at, source, recorded_by, location, leg_id) VALUES (app_current_tenant(), $1, 'discharged', '2026-11-20T08:00:00Z', 'manual', 'user:old', 'Hamad Port', $2)`, [x.sid, leg]);
+      });
+      return x.jid;
+    };
+    const [l, f] = [await old('LCL'), await old('FCL')];
+    const report = await sql((t) => arrivedWithoutClocks(t, NOW));
+    expect(report.find((r) => r.job_id === l)).toMatchObject({ mode: 'LCL', clocks_to_add: 'port storage' });
+    expect(report.find((r) => r.job_id === f)).toMatchObject({ mode: 'FCL', clocks_to_add: 'port storage, demurrage, detention' });
+  });
+});
