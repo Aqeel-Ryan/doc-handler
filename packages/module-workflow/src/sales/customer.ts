@@ -267,7 +267,7 @@ export interface JobMessageRow {
 
 export async function jobMessages(tx: Tx, jobId: string): Promise<JobMessageRow[]> {
   return (await tx.query(
-    `SELECT m.id, m.job_id, m.kind, m.status, m.partner_id, p.name AS partner_name, m.to_addrs, m.cc_addrs, m.subject, m.body, m.created_by, m.created_at, m.sent_at, m.replied_at, m.error, m.channel, m.to_whatsapp, m.wa_template
+    `SELECT m.id, m.job_id, m.kind, m.status, m.partner_id, p.name AS partner_name, m.to_addrs, m.cc_addrs, m.subject, m.body, m.created_by, m.created_at, m.sent_at, m.replied_at, m.error, m.channel, m.to_whatsapp, m.wa_template, m.spec, m.language
      FROM job_message m LEFT JOIN freight_partner p ON p.id = m.partner_id WHERE m.job_id = $1 AND m.status <> 'cancelled' ORDER BY m.created_at, p.name`, [jobId])).rows;
 }
 

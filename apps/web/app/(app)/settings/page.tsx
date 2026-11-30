@@ -73,6 +73,11 @@ export default async function SettingsPage() {
             <ButtonLink href="/settings/connections"><T>Set up connections</T></ButtonLink>
           </Card>
         )}
+        <Card className="card-pad">
+          <h2 className="card-title"><T>Email templates</T></h2>
+          <p className="secondary"><T>The wording of the emails MARSA drafts for you: your own version, the company's, or the default. Every email is still a draft you approve.</T></p>
+          <ButtonLink href="/settings/email-templates"><T>Edit email templates</T></ButtonLink>
+        </Card>
         {isOwner && (
           <Card className="card-pad">
             <h2 className="card-title"><T>Document follow-ups</T></h2>

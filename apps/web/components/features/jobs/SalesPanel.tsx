@@ -332,6 +332,14 @@ export function DraftEditor({ m, onDone, onDirty, call, busy }: { m: SalesMessag
           </select>
           <span className="hint-text"><T>Choosing a language writes the draft again: any edits you made to the text are replaced.</T></span></label>
       )}
+      {m.job_id && ['document_request', 'doc_followup', 'handover_intro'].includes(m.kind) && (
+        <label className="field"><span><T>Template</T></span>
+          <select className="input" name={`draft-template-${m.id}`} value={m.spec?.template?.[0]?.source === 'code' || !m.spec?.template?.length ? 'default' : (m.spec!.template![0]!.source as string)} disabled={!!busy || changed}
+            onChange={async (e) => { await call(`tpl-${m.id}`, `/job-messages/${m.id}/template`, { layer: e.target.value }); }}>
+            <option value="user">{tr('Yours')}</option><option value="company">{tr('Company')}</option><option value="default">{tr('Default')}</option>
+          </select>
+          <span className="hint-text"><T>Choosing a template writes the draft again: any edits you made to the text are replaced.</T></span></label>
+      )}
       <label className="field"><span><T>To</T></span><input className="input" value={to} onChange={(e) => setTo(e.target.value)} /></label>
       <label className="field"><span><T>Subject</T></span><input className="input" value={subject} onChange={(e) => setSubject(e.target.value)} /></label>
       <label className="field"><span><T>Message</T></span><textarea className="input" rows={14} value={body} onChange={(e) => setBody(e.target.value)} style={{ fontFamily: 'inherit' }} /></label>

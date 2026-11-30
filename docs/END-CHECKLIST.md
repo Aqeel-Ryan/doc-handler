@@ -30,6 +30,7 @@ Only items that need you are left, **in the order you set**. Everything else is 
 | 9 | Mailbox connection for the pilot customer (Microsoft Entra application, access policy for shared mailboxes) | The customer's administrator | G, [[docs/guides/MICROSOFT-SETUP]] |
 | 10 | Operator alerts (`OPERATOR_ALERT_EMAIL`, `OPERATOR_ALERT_TELEGRAM_CHAT`, `LLM_COST_CEILING_PER_REQUEST`), an error tracker or pager, a production malware scanner | Cost, audit-break and failure alerts reach no one until set | F14 item 4, L, PRE-DEPLOY-CHECKLIST |
 | 11 | Billing numbers and payment route; the pilot company's rate sheets and quotation branding| Yours | F13, F9, F10 |
+| 12a | **Email templates before the pilot**: an Owner reads the three default templates (Settings > Email templates), edits the company's wording, locks any legal text or disclaimer, and has each person set a signature. The rest of the email types are still written by the code ([[docs/guides/email-templates]]). | Locked wording only protects what you have locked; people's own signatures are empty until they set them | email-templates |
 | 12 | Channels you want on day one: Telegram, WhatsApp, tracking vendor, a TMS | Only those the pilot uses | B, C, I, F6 |
 
 ---

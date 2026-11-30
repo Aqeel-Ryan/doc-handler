@@ -184,7 +184,7 @@ export interface SalesMessage {
   id: string; kind: 'rfq' | 'customer_quote' | 'booking_confirmation' | 'document_request' | 'arrival_notice' | 'delivery_request' | 'truck_request' | 'truck_booking' | 'invoice' | 'payment_reminder' | 'enquiry_clarification' | 'status_update' | 'amendment_request' | 'late_fee_notice' | 'quote_followup'; status: 'draft' | 'sending' | 'sent' | 'failed'; partner_name: string | null;
   to_addrs: string[]; cc_addrs: string[]; subject: string; body: string; sent_at: string | null; replied_at: string | null; error: string | null; content_hash: string;
   channel?: 'email' | 'whatsapp'; to_whatsapp?: string | null; wa_template?: boolean | null;
-  job_id?: string; language?: 'en' | 'ar' | 'both' | null; spec?: { kind?: string } | null;
+  job_id?: string; language?: 'en' | 'ar' | 'both' | null; spec?: { kind?: string; template?: Array<{ lang: 'en' | 'ar'; source: 'user' | 'company' | 'code' }>; blocked_fields?: string[] } | null;
 }
 export interface SalesQuote {
   id: string; partner_name: string; currency: string; unit_amount: number; unit: string; total_amount: number; converted: number | null; quote_currency: string;
