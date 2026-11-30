@@ -30,7 +30,7 @@ export class FakeGraph {
   created: Array<{ id: string; raw: string; internetMessageId: string; conversationId: string }> = [];
   sent: Array<{ id: string; raw: string; internetMessageId: string; conversationId: string }> = [];
   /** Native reply-alls (POST /me/messages/{id}/replyAll): the message answered, the recipients and comment as posted, and the copy that appeared in Sent Items. */
-  replyAlls: Array<{ to: string; body: { comment?: string; message?: { toRecipients?: Array<{ emailAddress: { address: string } }>; ccRecipients?: Array<{ emailAddress: { address: string } }> } }; internetMessageId: string; conversationId: string }> = [];
+  replyAlls: Array<{ to: string; body: { comment?: string; message?: { body?: { contentType: string; content: string }; toRecipients?: Array<{ emailAddress: { address: string } }>; ccRecipients?: Array<{ emailAddress: { address: string } }> } }; internetMessageId: string; conversationId: string }> = [];
   /** Small pages so paging is exercised. */
   pageSize = 2;
   /** A paging link to another host (the client must refuse it). */
@@ -119,9 +119,10 @@ export class FakeGraph {
       const orig = this.messages.find((x) => x.id === decodeURIComponent(replyAll[1]!));
       if (!orig) return [404, { error: { code: 'ErrorItemNotFound' } }];
       const body = JSON.parse(raw || '{}');
+      if (body.comment !== undefined && body.message?.body !== undefined) return [400, { error: { code: 'ErrorInvalidRequest', message: 'Specify either a comment or the body of the message, not both.' } }];   // as the docs say
       const m = { id: `AAMk${randomUUID().replace(/-/g, '').slice(0, 16)}`, internetMessageId: `<${randomUUID()}@graph.example>`, conversationId: orig.conversationId };
       this.replyAlls.push({ to: orig.id, body, internetMessageId: m.internetMessageId, conversationId: m.conversationId });
-      this.messages.push({ id: m.id, conversationId: m.conversationId, raw: `In-Reply-To: ${orig.internetMessageId ?? ''}\r\n\r\n${body.comment ?? ''}`, received: Math.floor(Date.now() / 1000) * 1000, parentFolderId: this.folderId('sentitems'), isDraft: false, internetMessageId: m.internetMessageId });
+      this.messages.push({ id: m.id, conversationId: m.conversationId, raw: `In-Reply-To: ${orig.internetMessageId ?? ''}\r\n\r\n${body.comment ?? body.message?.body?.content ?? ''}`, received: Math.floor(Date.now() / 1000) * 1000, parentFolderId: this.folderId('sentitems'), isDraft: false, internetMessageId: m.internetMessageId });
       return [202, ''];
     }
     const send = url.pathname.match(/^\/v1\.0\/me\/messages\/([^/]+)\/send$/);

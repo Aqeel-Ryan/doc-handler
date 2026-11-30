@@ -9,6 +9,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import pg from 'pg';
 import { DEV_ONLY_ENV } from '../packages/access/src/dev-env.ts';
+import { keepAwake } from '../tools/dev/keep-awake.ts';
+
+keepAwake();   // a long browser run must not be slept under (tools/dev/keep-awake.ts)
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const ports = { api: 4100, web: 3100 };

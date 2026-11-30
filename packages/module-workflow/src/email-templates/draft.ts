@@ -7,6 +7,7 @@ import { listMessage, requestedDocumentsText, type ListItem } from '../followups
 import { composeStatusEmail, liveStatus, statusFields } from '../sales/followups.ts';
 import { composeChaseEmail } from '../sales/chase.ts';
 import { getThread } from '../thread.ts';
+import { signDraft } from '../sales/send-state.ts';
 import { jobRow, lockJob, WorkflowError, type Actor } from '../jobs.ts';
 import { composeFromTemplates } from './engine.ts';
 import { fieldValues, jobFactsForEmail } from './facts.ts';
@@ -85,8 +86,10 @@ export async function redraftWithLayer(tx: Tx, actor: Actor, messageId: string, 
 }
 
 async function store(tx: Tx, actor: Actor, messageId: string, out: { subject: string; body: string; used: unknown; empty: string[]; defaultCc: string[] }) {
-  await tx.query(`UPDATE job_message SET subject = $2, body = $3, spec = (coalesce(spec, '{}'::jsonb) - 'blocked_fields' || $4::jsonb) WHERE id = $1`,
+  await tx.query(`UPDATE job_message SET subject = $2, body = $3, spec = (coalesce(spec, '{}'::jsonb) - 'blocked_fields' - 'signed' || $4::jsonb) WHERE id = $1`,
     [messageId, out.subject, out.body, JSON.stringify({ template: out.used, ...(out.empty.length ? { blocked_fields: out.empty } : {}) })]);
+  await signDraft(tx, messageId, actor.userId ?? null);   // the new text carries the signature, as a new draft does
   await audit(tx, { actor: actor.label, action: 'email_template.draft_rewritten', entity: 'job_message', entityId: messageId, data: { used: out.used } });
-  return { subject: out.subject, body: out.body, used: out.used };
+  const stored = (await tx.query(`SELECT body FROM job_message WHERE id = $1`, [messageId])).rows[0];
+  return { subject: out.subject, body: stored.body as string, used: out.used };
 }

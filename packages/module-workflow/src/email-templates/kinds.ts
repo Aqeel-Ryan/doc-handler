@@ -84,6 +84,7 @@ Object.assign(EMAIL_KINDS, {
   chase: {
     key: 'chase', languages: ['en', 'ar'], label: 'Chaser for a message nobody answered', module: 'core', version: 1,
     fields: [...pickC('customer_name', 'job_number'), ...SENDER, pickC('company_name')[0]!,
+      F('recipient_name', 'Who the reminder is to: the customer’s name, or on a reminder about a rate request the partner’s name (never the customer’s)', false, 'Argus Trading', 'شركة أرغوس للتجارة'),
       F('reply_subject', 'Subject of the message being chased, as a reply', true, 'Re: [J-26-00777] Our quotation', 'رد: [J-26-00777] Our quotation'),
       F('original_subject', 'Subject of the message being chased', false, '[J-26-00777] Our quotation'),
       F('what_we_sent', 'What was sent (our quotation, our request for documents...)', false, 'our quotation', 'عرض سعرنا'),
@@ -91,8 +92,8 @@ Object.assign(EMAIL_KINDS, {
       F('reminder_number', 'Which reminder this is (1, 2)', false, '1'),
       F('reminder_request', 'The request in the reminder (a gentle one first, a firmer one after)', false, 'Could you let us know when you can? If you have already replied, please ignore this note.', 'هل يمكنكم إفادتنا متى يناسبكم ذلك؟ وإن كنتم قد ردّدتم بالفعل فنرجو تجاهل هذه الرسالة.')],
     defaults: {
-      en: { subject: '{{reply_subject}}', body: 'Dear {{customer_name}},\n\nWe wrote to you on {{sent_date}} with {{what_we_sent}} about {{job_number}}, and we have not had an answer yet.\n\n{{reminder_request}}\n\nBest regards,\n{{company_name}}' },
-      ar: { subject: '{{reply_subject}}', body: 'السيد/السيدة {{customer_name}}،\n\nكتبنا إليكم بتاريخ {{sent_date}} بشأن {{what_we_sent}} المتعلق بـ {{job_number}}، ولم نتلقَّ رداً بعد.\n\n{{reminder_request}}\n\nمع أطيب التحيات،\n{{company_name}}' },
+      en: { subject: '{{reply_subject}}', body: 'Dear {{recipient_name}},\n\nWe wrote to you on {{sent_date}} with {{what_we_sent}} about {{job_number}}, and we have not had an answer yet.\n\n{{reminder_request}}\n\nBest regards,\n{{company_name}}' },
+      ar: { subject: '{{reply_subject}}', body: 'السيد/السيدة {{recipient_name}}،\n\nكتبنا إليكم بتاريخ {{sent_date}} بشأن {{what_we_sent}} المتعلق بـ {{job_number}}، ولم نتلقَّ رداً بعد.\n\n{{reminder_request}}\n\nمع أطيب التحيات،\n{{company_name}}' },
     },
   },
   partner_request: {

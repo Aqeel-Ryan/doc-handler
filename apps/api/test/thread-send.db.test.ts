@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { withTenant, type Db } from '@marsa/db';
+import { textOfHtml } from '@marsa/mail';
 import { jobMessageHash } from '@marsa/module-workflow';
 import { FakeGraph } from '../../../packages/mail/test/fake-graph.ts';
 import { Client, newTenant, newUser, setupDb, startApi, testDeps } from './helpers.ts';
@@ -25,11 +26,11 @@ const connect = async (c: Client, address: string) => {
 };
 const kinds = ['status_update', 'enquiry_clarification', 'payment_reminder', 'delivery_request', 'invoice'] as const;
 let n = 0;
-const draft = (cc: string[] = []) => withTenant(db, T, async (tx) => {
-  const subject = `Update ${++n}`, body = `Body ${n}`;
+const draft = (cc: string[] = [], language: string | null = null) => withTenant(db, T, async (tx) => {
+  const subject = `Update ${++n}`, body = language === 'ar' ? `السيد/السيدة الفاضل،\n\nنص ${n}\n\nمع أطيب التحيات` : `Body ${n}`;
   const id = (await tx.query(
-    `INSERT INTO job_message (tenant_id, job_id, kind, to_addrs, cc_addrs, subject, body, created_by) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, 'test') RETURNING id`,
-    [jobId, kinds[n % kinds.length], [CUSTOMER], cc, subject, body])).rows[0].id as string;
+    `INSERT INTO job_message (tenant_id, job_id, kind, to_addrs, cc_addrs, subject, body, created_by, language) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, 'test', $7) RETURNING id`,
+    [jobId, kinds[n % kinds.length], [CUSTOMER], cc, subject, body, language])).rows[0].id as string;
   return { id, content_hash: jobMessageHash({ to_addrs: [CUSTOMER], cc_addrs: cc, subject, body }) };
 });
 const send = (c: Client, m: { id: string; content_hash: string }, extra: Record<string, unknown> = {}) => c.post(`/job-messages/${m.id}/send`, { content_hash: m.content_hash, ...extra });
@@ -81,6 +82,25 @@ describe('Outlook thread continuity', () => {
     expect(r.body.message).not.toHaveProperty('body'); // Graph refuses comment and body together; only the comment is used
     expect((await row(m.id)).thread_mode).toBe('reply_all');
     expect(fake.forbiddenWrites().map((x) => x.path.replace(/\/messages\/[^/]+\//, '/messages/{id}/'))).toEqual(['/v1.0/me/sendMail', '/v1.0/me/messages/{id}/replyAll']);
+  });
+
+  it('an Arabic reply goes through the same reply-all as HTML (message.body, contentType html, no comment), carrying the approved text; an English one stays a plain comment', async () => {
+    const before = fake.replyAlls.length;
+    const m = await draft(CC, 'ar');
+    expect((await send(S, m)).body).toMatchObject({ status: 'sent', thread_mode: 'reply_all' });
+    expect(fake.replyAlls).toHaveLength(before + 1);
+    const r = fake.replyAlls.at(-1)!;
+    expect(r.body).not.toHaveProperty('comment'); // Graph refuses comment and body together
+    expect(r.body.message?.body?.contentType).toBe('html');
+    expect(r.body.message?.body?.content).toContain('dir="rtl"');
+    expect(textOfHtml(r.body.message!.body!.content)).toContain(`نص ${n}`);
+    expect(r.body.message?.toRecipients?.map((x) => x.emailAddress.address)).toEqual([CUSTOMER]);
+    expect(r.body.message?.ccRecipients?.map((x) => x.emailAddress.address)).toEqual(CC);
+    const en = await draft(CC);
+    expect((await send(S, en)).body).toMatchObject({ status: 'sent' });
+    expect(fake.replyAlls.at(-1)!.body).toMatchObject({ comment: `Body ${n}` });
+    expect(fake.replyAlls.at(-1)!.body.message).not.toHaveProperty('body');
+    fake.replyAlls.length = before; // the next test counts from the first two
   });
 
   it('after the job changes owner the new owner replies INSIDE the same conversation (their mailbox holds it)', async () => {

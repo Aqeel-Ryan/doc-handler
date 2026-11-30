@@ -102,13 +102,18 @@ export class OutlookSender {
   /**
    * The native reply-all on a message in this mailbox (POST /me/messages/{id}/replyAll, which needs only Mail.Send, unlike createReplyAll). The thread, its
    * References and the subject are Outlook's own. `to` and `cc` replace the default recipients so the stored CC list is exactly what the person approved.
+   * English goes as the plain-text `comment`. Arabic and two-language replies pass `html`, the HTML form of the SAME approved text (renderEmailHtml of the body), sent as the `message.body`
+   * with contentType "html": the docs of message: replyAll say to give "either a comment or the body property of the message parameter" (both is a 400), under Mail.Send alone. Graph then
+   * carries one body (HTML), not a text and an HTML part.
    * Returns the copy found in Sent Items (its Message-ID and conversation id), or the id of the message answered when it cannot be found.
    */
-  async replyAll(grant: ApprovalGrant, graphMessageId: string, a: { comment: string; to: string[]; cc: string[]; conversationId: string | null; exclude?: string[] }): Promise<{ id: string; internetMessageId: string | null; conversationId: string | null }> {
+  async replyAll(grant: ApprovalGrant, graphMessageId: string, a: { comment: string; html?: string; to: string[]; cc: string[]; conversationId: string | null; exclude?: string[] }): Promise<{ id: string; internetMessageId: string | null; conversationId: string | null }> {
     requireGrant(grant, ['email', 'job_message']);
     const rcpt = (xs: string[]) => xs.map((address) => ({ emailAddress: { address } }));
     const startedAt = Date.now() - 2000;
-    await this.post(`/v1.0/me/messages/${encodeURIComponent(graphMessageId)}/replyAll`, JSON.stringify({ message: { toRecipients: rcpt(a.to), ccRecipients: rcpt(a.cc) }, comment: a.comment }), 'application/json');
+    await this.post(`/v1.0/me/messages/${encodeURIComponent(graphMessageId)}/replyAll`, JSON.stringify(a.html === undefined
+      ? { message: { toRecipients: rcpt(a.to), ccRecipients: rcpt(a.cc) }, comment: a.comment }
+      : { message: { toRecipients: rcpt(a.to), ccRecipients: rcpt(a.cc), body: { contentType: 'html', content: a.html } } }), 'application/json');
     for (let attempt = 0; attempt < this.lookup.tries && a.conversationId; attempt++) {
       if (attempt) await new Promise((r) => setTimeout(r, this.lookup.waitMs));
       try {

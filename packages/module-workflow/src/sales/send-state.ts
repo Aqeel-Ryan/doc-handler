@@ -92,22 +92,45 @@ export async function claimJobMessage(
 }
 
 /**
- * The sender's own signature goes on EVERY email they send, written from a template or not. A draft is approved as the person read it, so the signature is never added behind their back: when the person
- * pressing Send has a signature and the draft does not end with it (and no template already decided it: their own, or a locked company one), it is written onto the draft and the Send is answered with "read it again"
- * (the hash they approved no longer matches). They read it, press Send again, and that is what goes. Returns true when it added the signature.
+ * The sender's own signature goes on EVERY email they send, written from a template or not. It is put on the draft when the draft is made (the trigger job_message_sign_draft, migration 0137, and
+ * signDraft below when the Template dropdown writes a draft again), so the person who approves reads the text that will go. A draft is approved as the person read it, so Send never changes it unnoticed:
+ * it asks the person to read it again only when the signature on the draft is not the sender's signature as it is NOW (they changed it in Settings since, or somebody other than the person it was
+ * written for is sending), and then it swaps the one it added for theirs. A template that already decided the signature (the person's own, a locked company one, the template's own block) is left as it is.
+ * Returns true when it changed the draft.
  */
 export async function signForSend(tx: Tx, actor: Actor, id: string, contentHash: string): Promise<boolean> {
   if (!actor.userId) return false;
   const m = (await tx.query(`SELECT m.id, m.job_id, m.status, m.channel, m.to_addrs, m.cc_addrs, m.subject, m.body, m.to_whatsapp, m.spec FROM job_message m WHERE m.id = $1 FOR UPDATE OF m`, [id])).rows[0];
   if (!m || m.channel === 'whatsapp' || !['draft', 'failed'].includes(m.status) || jobMessageHash(m) !== contentHash) return false;   // the claim says what is wrong with it
   try { await lockJob(tx, actor, m.job_id); } catch { return false; }
-  const used = ((m.spec as { template?: Array<{ signature?: string }> } | null)?.template ?? []);
-  if (used.some((u) => u.signature === 'user' || u.signature === 'company' || u.signature === 'template')) return false;   // a template already decided it
-  const sig = ((await tx.query(`SELECT signature FROM user_email_signature WHERE user_id = $1`, [actor.userId])).rows[0]?.signature as string | undefined)?.trim();
-  if (!sig || String(m.body).trimEnd().endsWith(sig)) return false;
-  await tx.query(`UPDATE job_message SET body = $2 WHERE id = $1`, [id, `${String(m.body).trimEnd()}\n\n${sig}`]);
-  await audit(tx, { actor: actor.label, action: 'email_template.signature_added', entity: 'job_message', entityId: id, data: {} });
+  const spec = (m.spec ?? {}) as { template?: Array<{ signature?: string }>; signed?: { user_id: string; text: string } };
+  if ((spec.template ?? []).some((u) => u.signature === 'user' || u.signature === 'company' || u.signature === 'template')) return false;   // a template already decided it
+  const sig = ((await tx.query(`SELECT signature FROM user_email_signature WHERE user_id = $1`, [actor.userId])).rows[0]?.signature as string | undefined)?.trim() || null;
+  const body = String(m.body).trimEnd();
+  const added = spec.signed?.text && body.endsWith(spec.signed.text) ? spec.signed.text : null;   // what the draft got when it was made
+  if (sig ? body.endsWith(sig) : !added) return false;
+  const base = added ? body.slice(0, body.length - added.length).trimEnd() : body;
+  const { signed: _old, ...rest } = spec;
+  await tx.query(`UPDATE job_message SET body = $2, spec = $3 WHERE id = $1`,
+    [id, sig ? `${base}\n\n${sig}` : base, JSON.stringify(sig ? { ...rest, signed: { user_id: actor.userId, text: sig } } : rest)]);
+  await audit(tx, { actor: actor.label, action: 'email_template.signature_added', entity: 'job_message', entityId: id, data: { replaced: !!added } });
   return true;
+}
+
+/**
+ * The same rule as the trigger that signs a new draft, for a draft written again (the Template dropdown): the signature of the person who asked (or the job's assignee when nobody did),
+ * unless the template that wrote it decided the signature or the text already ends with it. Whatever signature the earlier text carried is gone with that text.
+ */
+export async function signDraft(tx: Tx, id: string, userId: string | null): Promise<void> {
+  const m = (await tx.query(`SELECT m.body, m.spec, j.assignee_user_id FROM job_message m JOIN job j ON j.id = m.job_id WHERE m.id = $1 AND m.status = 'draft' AND m.channel = 'email' FOR UPDATE OF m`, [id])).rows[0];
+  if (!m) return;
+  const spec = (m.spec ?? {}) as { template?: Array<{ signature?: string }> };
+  if ((spec.template ?? []).some((u) => u.signature === 'user' || u.signature === 'company' || u.signature === 'template')) return;
+  const uid = userId ?? (m.assignee_user_id as string | null);
+  if (!uid) return;
+  const sig = ((await tx.query(`SELECT signature FROM user_email_signature WHERE user_id = $1`, [uid])).rows[0]?.signature as string | undefined)?.trim();
+  if (!sig || String(m.body).trimEnd().endsWith(sig)) return;
+  await tx.query(`UPDATE job_message SET body = $2, spec = coalesce(spec, '{}'::jsonb) || $3::jsonb WHERE id = $1`, [id, `${String(m.body).trimEnd()}\n\n${sig}`, JSON.stringify({ signed: { user_id: uid, text: sig } })]);
 }
 
 /** The mail server accepted it: record the ids that let a reply be matched, and what it means for the job. */

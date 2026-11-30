@@ -9,6 +9,7 @@
 import { createPool } from '../../packages/db/src/index.ts';
 import { loadEnv } from '../../packages/db/src/env.ts';
 import { migrate } from '../../packages/db/src/migrate.ts';
+import { keepAwake } from './keep-awake.ts';
 
 const RUN_LOCK = 727_001;
 const STALE_MS = 24 * 3_600_000;
@@ -16,6 +17,7 @@ const small = (url: string) => { const was = process.env.PG_POOL_MAX; process.en
 const withDb = (url: string, name: string) => { const u = new URL(url); u.pathname = `/${name}`; return u.toString(); };
 
 export default async function setup() {
+  keepAwake();   // the machine must not idle-sleep under the run: a sleep shows up as a test that "took" minutes (tools/dev/keep-awake.ts)
   loadEnv();
   const toTest = (url: string | undefined) => {
     if (!url) return url;

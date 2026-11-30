@@ -441,7 +441,7 @@ export class SendController {
         // A reply inside a conversation is Outlook's own reply-all on the latest message (so the thread, References and quoted history are Outlook's); a first message is our MIME.
         if (plan.mode === 'reply_all') {
           const sender = new OutlookSender(msCfg!, decryptTokens(mb.token_ciphertext), saveTokens(mb.id));
-          const sent = await sender.replyAll(grant, plan.graphMessageId!, { comment: claimed.body, to: claimed.delivered_to, cc, conversationId: plan.graphConversationId ?? null, exclude: plan.references });
+          const sent = await sender.replyAll(grant, plan.graphMessageId!, { comment: claimed.body, html: htmlFor(claimed), to: claimed.delivered_to, cc, conversationId: plan.graphConversationId ?? null, exclude: plan.references });
           const rfcId = sent.internetMessageId ?? `<unresolved-${sent.id}@outlook.local>`;
           await done({ providerMessageId: sent.id, threadId: sent.conversationId, rfcId, rfcIdHash: hashMessageId(rfcId) });
           return { id, status: 'sent', delivered_to: claimed.delivered_to, thread_mode: plan.mode };

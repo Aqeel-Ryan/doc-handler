@@ -11,5 +11,5 @@ export default defineWorkspace([
   // once first (globalSetup), so an empty database (CI) is never migrated by several files at once.
   { test: { name: 'db', include: ['packages/*/test/**/*.db.test.ts', 'apps/*/test/**/*.db.test.ts'], environment: 'node', fileParallelism: false, poolOptions: { forks: { singleFork: true }, threads: { singleThread: true } }, testTimeout: 60_000, hookTimeout: 60_000, setupFiles, globalSetup: ['tools/dev/vitest.global-setup.ts'] } },
   // Golden corpus (recorded model output). Run on request only: pnpm test:golden
-  { test: { name: 'golden', include: ['packages/*/test/**/*.golden.test.ts'], environment: 'node', fileParallelism: false, testTimeout: 180_000, hookTimeout: 180_000, setupFiles } },
+  { test: { name: 'golden', include: ['packages/*/test/**/*.golden.test.ts'], environment: 'node', fileParallelism: false, testTimeout: 180_000, hookTimeout: 180_000, setupFiles, globalSetup: ['tools/dev/vitest.keep-awake.ts'] } },
 ]);

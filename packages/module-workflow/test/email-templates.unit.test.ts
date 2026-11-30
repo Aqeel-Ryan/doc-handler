@@ -182,3 +182,52 @@ describe('a line that holds only an empty field leaves the text', () => {
     expect(renderText('document_request', 'A\n\n{{requested_documents}}\n\nB', { requested_documents: '' })).toEqual({ text: 'A\n\nB', empty: ['requested_documents'] });
   });
 });
+
+describe('what a partner, a haulier or a supplier is never shown: our customer', () => {
+  const CUSTOMER = 'ZZ Customer Trading Co', EMAIL = 'buyer@zz-customer.example', zone = { zone: 'Asia/Qatar', label: 'Qatar' }, deadline = new Date('2026-12-05T11:00:00Z');
+  const secret = job({ customer_name: CUSTOMER, customer_email: EMAIL });
+  const clean = (what: string, m: { subject: string; body: string }) => {
+    for (const bad of [CUSTOMER, 'ZZ Customer', EMAIL, 'zz-customer']) expect(`${m.subject}\n${m.body}`, `${what} shows “${bad}”`).not.toContain(bad);
+  };
+  /** The one field that may carry the customer into a partner-facing email, and why. A template that does not use it cannot show them. */
+  const ASKS_FOR_CUSTOMER: Record<string, string[]> = { chase: ['customer_name'] };   // on a reminder to a partner it holds the PARTNER's name; see below
+
+  it('no partner-, haulier- or supplier-facing email has a customer field, except the ones listed here', () => {
+    for (const key of ['partner_request', 'truck_request', 'supplier_request', 'chase']) {
+      const names = EMAIL_KINDS[key]!.fields.map((f) => f.name).filter((n) => /customer|consignee|shipper|buyer|client|contact_(name|email|phone)/i.test(n));
+      expect(names, key).toEqual(ASKS_FOR_CUSTOMER[key] ?? []);
+    }
+  });
+  it('the default of partner_request, truck_request and supplier_request has no customer field in it, and a render for a job with a customer shows nothing of them', () => {
+    for (const key of ['partner_request', 'truck_request', 'supplier_request']) {
+      const d = EMAIL_KINDS[key]!.defaults.en;
+      expect(`${d.subject}${d.body}`, key).not.toMatch(/\{\{\s*customer/);
+      clean(`${key} sample`, renderMsg(key, d, sampleVars(key, 'en')));
+    }
+    clean('partner_request', rfqMessage(secret, 'Gulf Freight Partners', 'Demo Forwarder W.L.L', deadline, zone, true));
+    clean('partner_request fields', { subject: '', body: JSON.stringify(rfqFields(secret, 'Gulf Freight Partners', 'Demo Forwarder W.L.L', deadline, zone, true)) });
+    const order = { pickup_port: 'Hamad Port', delivery_area: 'Industrial Area', delivery_address: 'Warehouse 12, Industrial Area', equipment: '40HC', delivery_date: '2026-12-07' } as never;
+    clean('truck_request', truckRequestMessage(secret, order, 'Al Noor Transport', 'Demo Forwarder W.L.L', deadline, zone));
+    clean('truck_request fields', { subject: '', body: JSON.stringify(truckRequestFields(secret, order, 'Al Noor Transport', 'Demo Forwarder W.L.L', deadline, zone)) });
+  });
+  const rfq = { kind: 'rfq', subject: '[J-26-00777] Rate request', sent_at: new Date('2026-12-01T09:00:00Z') };
+  it('a reminder about a rate request greets the partner by name, or "Dear Partner", and never the customer; the default and the code agree', () => {
+    for (const [name, greeting, arGreeting] of [['Gulf Freight Partners', 'Dear Gulf Freight Partners team,', 'السيد/السيدة Gulf Freight Partners،'], [null, 'Dear Partner,', 'السيد/السيدة الشريك الكريم،'], ['  ', 'Dear Partner,', 'السيد/السيدة الشريك الكريم،']] as const) {
+      const to = { reference: 'J-26-00777', customer_name: CUSTOMER, partner: { name } };
+      for (const step of [1, 2]) {
+        const en = chaseMessage(rfq, to, 'Demo Forwarder W.L.L', step), ar = chaseMessageAr(rfq, to, 'Demo Forwarder W.L.L', step);
+        expect(en.body.startsWith(`${greeting}\n`)).toBe(true);
+        expect(ar.body.startsWith(`${arGreeting}\n`)).toBe(true);
+        clean('chase en', en); clean('chase ar', ar);
+        sameAs('chase', 'en', chaseFields(rfq, to, 'Demo Forwarder W.L.L', step, 'en'), en);
+        sameAs('chase', 'ar', chaseFields(rfq, to, 'Demo Forwarder W.L.L', step, 'ar'), ar);
+        // a company template still written with {{customer_name}} gets the partner's name on this email, not the customer's
+        clean('chase fields', { subject: '', body: JSON.stringify(chaseFields(rfq, to, 'Demo Forwarder W.L.L', step, 'en')) });
+        expect(renderMsg('chase', { subject: '{{reply_subject}}', body: 'Dear {{customer_name}},' }, chaseFields(rfq, to, 'Demo Forwarder W.L.L', step, 'en')).body).toBe(`Dear ${chaseFields(rfq, to, 'Demo Forwarder W.L.L', step, 'en').recipient_name},`);
+      }
+    }
+  });
+  it('a reminder to the customer still greets the customer', () => {
+    expect(chaseMessage({ ...rfq, kind: 'customer_quote' }, { reference: 'J-1', customer_name: CUSTOMER }, 'Co', 1).body.startsWith(`Dear ${CUSTOMER},\n`)).toBe(true);
+  });
+});

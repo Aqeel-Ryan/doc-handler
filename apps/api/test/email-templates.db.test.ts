@@ -13,6 +13,8 @@ import { Client, newTenant, newUser, setupDb, startApi, testDeps } from './helpe
  */
 const run = randomUUID().slice(0, 8);
 let db: Db, T: string, api: Awaited<ReturnType<typeof startApi>>, fake: FakeGoogle;
+/** A's signature (set in the first test that uses it); a draft the system makes for a job assigned to A carries it from the start. */
+const SIG = 'Aisha — Documentation\nDirect 4455 0000';
 let O: Client, M: Client, A: Client, B: Client, S: Client, ownerId: string, aId: string, aEmail: string, bEmail: string;
 const body = { customer_name: 'Argus Trading', customer_email: 'sara@argus.example', direction: 'import', mode: 'FCL', origin_country: 'KR', destination_country: 'QA', commodity: 'Auto parts', container_count: 1, container_type: '40HC', origin_port: 'KRPUS', destination_port: 'Hamad' };
 const url = (k: string, l: string, s?: string) => `/settings/email-templates/${k}/${l}${s ? `/${s}` : ''}`;
@@ -310,13 +312,13 @@ describe('customer status updates and customs status notices', () => {
     const make = async () => { await cancelDrafts(jobId, 'status_update'); await withTenant(db, T, async (tx) => expect(await draftStatusReply(tx, await jobOf(jobId).then((j) => j))).toBe(true)); return latest(jobId, 'status_update'); };
     const company = await withTenant(db, T, (tx) => companyName(tx));
     const plain = await make();
-    expect(plain.body).toBe(statusMessage(await jobOf(jobId), company, null).body);
+    expect(plain.body).toBe(`${statusMessage(await jobOf(jobId), company, null).body}\n\n${SIG}`);   // signed from the start: the job's assignee has a signature
     expect(plain.spec.template).toEqual([expect.objectContaining({ source: 'code' })]);
     // the company's template applies to the draft the system writes (nobody is the sender yet)
     expect((await put(M, 'status_update', 'en', 'company', { subject: '[{{job_number}}] News', body: 'Company news for {{customer_name}}: {{status_line}} ({{route}}) — {{company_name}}' })).status).toBe(200);
     const c = await make();
     expect(c.subject).toMatch(/^\[JOB-[\d-]+\] News$/);
-    expect(c.body).toMatch(/^Company news for Argus Trading: .+ \(.+ → .+\) — .+$/);
+    expect(c.body).toMatch(/^Company news for Argus Trading: .+ \(.+ → .+\) — .+\n\nAisha — Documentation\nDirect 4455 0000$/);
     expect(c.spec.template).toEqual([expect.objectContaining({ source: 'company', lang: 'en' })]);
     // a person's own template, chosen on the draft with the Template dropdown
     expect((await put(A, 'status_update', 'en', 'user', { subject: 'Mine {{job_number}}', body: 'Hi {{customer_name}}, it is {{status_line}} — {{sender_name}}' })).status).toBe(200);
@@ -365,7 +367,7 @@ describe('chasers', () => {
     const plain = await latest(j, 'chase');
     const job = await jobOf(j);
     const orig = { kind: 'customer_quote', subject: '[X] Our quotation', sent_at: new Date(sent.sent_at) };
-    expect(plain.body).toBe(chaseMessage(orig, { reference: job.reference, customer_name: job.customer_name }, company, 1).body);
+    expect(plain.body).toBe(`${chaseMessage(orig, { reference: job.reference, customer_name: job.customer_name }, company, 1).body}\n\n${SIG}`);
     expect(plain.subject).toBe('Re: [X] Our quotation');
     await put(M, 'chase', 'en', 'company', { subject: 'Reminder: {{original_subject}}', body: 'Dear {{customer_name}}, still waiting for {{what_we_sent}} (sent {{sent_date}}) about {{job_number}}.\n\n{{reminder_request}}\n{{company_name}}' });
     await cancelDrafts(j, 'chase');
@@ -380,6 +382,20 @@ describe('chasers', () => {
     await put(M, 'chase', 'en', 'company', { subject: '{{reply_subject}}', body: 'About {{job_number}}' });
     expect((await withTenant(db, T, (tx) => composeChaseEmail(tx, { reference: '', customer_name: 'X' }, { of: sent.id, step: 1 }, { lang: 'en', userId: null }))).empty).toEqual(['job_number']);
     await M.req('DELETE', url('chase', 'en', 'company'));
+  });
+  it('a reminder on a rate request goes to the partner by the partner’s name, in English, and never shows the customer', async () => {
+    const j = (await A.post('/jobs/from-documents', body)).body.id as string;
+    const job = await jobOf(j);
+    const partnerId = await withTenant(db, T, async (tx) => (await tx.query(`INSERT INTO freight_partner (tenant_id, name, emails) VALUES (app_current_tenant(), 'Chaser Freight Partners', ARRAY['rates@chaser-partners.example']) RETURNING id`)).rows[0].id as string);
+    await withTenant(db, T, (tx) => tx.query(`INSERT INTO job_message (tenant_id, job_id, kind, partner_id, to_addrs, subject, body, created_by, status, sent_at) VALUES (app_current_tenant(), $1, 'rfq', $2, ARRAY['rates@chaser-partners.example'], '[X] Rate request', 'r', 'user:test', 'sent', now() - interval '4 days')`, [j, partnerId]));
+    expect((await withTenant(db, T, (tx) => chaseTick(tx, new Date()))).filter((l) => l.includes(`drafted reminder 1 for ${job.reference}`))).toHaveLength(1);
+    const c = await latest(j, 'chase');
+    expect(c.body.startsWith('Dear Chaser Freight Partners team,\n')).toBe(true);
+    expect(`${c.subject}\n${c.body}`).not.toContain(job.customer_name as string);
+    // the Template dropdown writes it again with the same greeting
+    const again = (await A.post(`/job-messages/${c.id}/template`, { layer: 'default' })).body.body as string;
+    expect(again.startsWith('Dear Chaser Freight Partners team,\n')).toBe(true);
+    expect(again).not.toContain(job.customer_name as string);
   });
 });
 
@@ -422,36 +438,84 @@ describe('the sender’s signature is on every email they send, templated or not
   let jobId: string;
   const draft = async (o: { language?: string; body: string; kind?: string }) => withTenant(db, T, async (tx) => (await tx.query(
     `INSERT INTO job_message (tenant_id, job_id, kind, to_addrs, subject, body, created_by, language) VALUES (app_current_tenant(), $1, $2, ARRAY['sara@argus.example'], '[X] Notice', $3, 'service:test', $4) RETURNING id`, [jobId, o.kind ?? 'arrival_notice', o.body, o.language ?? 'en'])).rows[0].id as string);
-  it('a type with no template (an arrival notice): sending as a person with a signature first writes it onto the draft and asks them to read it again; then it goes, signed once', async () => {
+  const assign = (j: string, user: string | null) => withTenant(db, T, (tx) => tx.query(`UPDATE job SET assignee_user_id = $2 WHERE id = $1`, [j, user]));
+  const signedBy = async (id: string) => withTenant(db, T, async (tx) => (await tx.query(`SELECT body, spec FROM job_message WHERE id = $1`, [id])).rows[0]);
+  it('a type with no template (an arrival notice) is signed when the draft is made, so the person reads the final text and sends it with one click, signed once', async () => {
     jobId = (await A.post('/jobs/from-documents', body)).body.id as string;
-    await A.req('PUT', '/settings/email-signature', { signature: 'Aisha — Documentation\nDirect 4455 0000' });
+    await A.req('PUT', '/settings/email-signature', { signature: SIG });
     await connectMailbox(A, aEmail);
+    await assign(jobId, aId);                                                // nobody signed in makes this draft: the job's assignee is who will read and send it
     const id = await draft({ body: 'Your cargo arrives on 2026-12-05.' });
+    const d = await view(A, jobId, id);
+    expect(d.body).toBe(`Your cargo arrives on 2026-12-05.\n\n${SIG}`);       // the approver sees the signature already
+    expect((await signedBy(id)).spec.signed).toEqual({ user_id: aId, text: SIG });
+    const before = fake.sent.length;
+    const ok = await A.post(`/job-messages/${id}/send`, { content_hash: d.content_hash });
+    expect(ok.status, JSON.stringify(ok.body)).toBe(200);                    // no "read it again"
+    const sent = mimeParts(fake.sent[before]!.raw);
+    expect(sent).toHaveLength(1);                                           // English stays plain text
+    expect(sent[0]!.text).toBe(`Your cargo arrives on 2026-12-05.\n\n${SIG}`);
+    expect(sent[0]!.text.match(/Aisha — Documentation/g)).toHaveLength(1);  // once
+  });
+  it('a draft a signed-in person makes carries THEIR signature, whoever the job is assigned to', async () => {
+    await assign(jobId, null);
+    const id = await withTenant(db, T, async (tx) => {
+      await tx.query(`SELECT set_config('app.user_id', $1, true)`, [aId]);
+      return (await tx.query(`INSERT INTO job_message (tenant_id, job_id, kind, to_addrs, subject, body, created_by) VALUES (app_current_tenant(), $1, 'arrival_notice', ARRAY['sara@argus.example'], '[X] Notice', 'Made by a person.', 'user:test') RETURNING id`, [jobId])).rows[0].id as string;
+    });
+    expect((await signedBy(id)).body).toBe(`Made by a person.\n\n${SIG}`);
+    expect((await A.post(`/job-messages/${id}/send`, { content_hash: (await view(A, jobId, id)).content_hash })).status).toBe(200);
+  });
+  it('the signature is asked about again only when it changed after the draft was made: edited in Settings, or somebody else is sending', async () => {
+    await assign(jobId, aId);
+    const id = await draft({ body: 'Second notice.' });
     const first = await view(A, jobId, id);
+    expect(first.body).toBe(`Second notice.\n\n${SIG}`);
+    const NEW = 'Aisha K. — Documentation Lead';
+    await A.req('PUT', '/settings/email-signature', { signature: NEW });
     const before = fake.sent.length;
     const r = await A.post(`/job-messages/${id}/send`, { content_hash: first.content_hash });
     expect(r.status).toBe(409);
     expect(JSON.stringify(r.body)).toMatch(/Your signature was added at the end of this message\. Read it again, then send\./);
     expect(fake.sent.length).toBe(before);                                  // nothing went
     const second = await view(A, jobId, id);
-    expect(second.body).toBe('Your cargo arrives on 2026-12-05.\n\nAisha — Documentation\nDirect 4455 0000');
-    expect(second.content_hash).not.toBe(first.content_hash);              // what they approve is what they read
+    expect(second.body).toBe(`Second notice.\n\n${NEW}`);                   // swapped, not stacked
+    expect(second.content_hash).not.toBe(first.content_hash);
     expect((await A.post(`/job-messages/${id}/send`, { content_hash: first.content_hash })).status).toBe(409);   // the old approval does not apply
-    const ok = await A.post(`/job-messages/${id}/send`, { content_hash: second.content_hash });
-    expect(ok.status, JSON.stringify(ok.body)).toBe(200);
-    const sent = mimeParts(fake.sent[before]!.raw);
-    expect(sent).toHaveLength(1);                                           // English stays plain text
-    expect(sent[0]!.text).toBe('Your cargo arrives on 2026-12-05.\n\nAisha — Documentation\nDirect 4455 0000');
-    expect(sent[0]!.text.match(/Aisha — Documentation/g)).toHaveLength(1);  // once
+    expect((await A.post(`/job-messages/${id}/send`, { content_hash: second.content_hash })).status).toBe(200);
+    await A.req('PUT', '/settings/email-signature', { signature: SIG });
   });
-  it('a person with no signature is not interrupted; a person who already ended the text with it is not asked again', async () => {
+  it('a person with no signature who sends a draft written for someone else is asked once, and the other person’s signature is taken off', async () => {
     await connectMailbox(B, bEmail);
+    await assign(jobId, aId);
+    const id = await draft({ body: 'Third notice.' });
+    const first = await view(B, jobId, id);
+    expect(first.body).toBe(`Third notice.\n\n${SIG}`);
+    expect((await B.post(`/job-messages/${id}/send`, { content_hash: first.content_hash })).status).toBe(409);
+    const second = await view(B, jobId, id);
+    expect(second.body).toBe('Third notice.');
+    const before = fake.sent.length;
+    expect((await B.post(`/job-messages/${id}/send`, { content_hash: second.content_hash })).status).toBe(200);
+    expect(fake.sent.length).toBe(before + 1);
+  });
+  it('a person with no signature is not interrupted on a draft nobody signed; a person who already ended the text with their signature is not asked again', async () => {
+    await assign(jobId, null);
     const id = await draft({ body: 'Plain notice.' });
     const before = fake.sent.length;
     expect((await B.post(`/job-messages/${id}/send`, { content_hash: (await view(B, jobId, id)).content_hash })).status).toBe(200);
     expect(fake.sent.length).toBe(before + 1);
-    const signed = await draft({ body: 'Notice.\n\nAisha — Documentation\nDirect 4455 0000' });
+    const signed = await draft({ body: `Notice.\n\n${SIG}` });
     expect((await A.post(`/job-messages/${signed}/send`, { content_hash: (await view(A, jobId, signed)).content_hash })).status).toBe(200);
+  });
+  it('a draft written again from the Template dropdown keeps the signature', async () => {
+    const j = (await A.post('/jobs/from-documents', body)).body.id as string;
+    await A.get(`/jobs/${j}/checklist`);
+    const m = (await A.post(`/jobs/${j}/checklist/request`)).body.message_id as string;
+    const one = await view(A, j, m);
+    expect(one.body.endsWith(`\n\n${SIG}`)).toBe(true);
+    const again = (await A.post(`/job-messages/${m}/template`, { layer: 'default' })).body.body as string;
+    expect(again.endsWith(`\n\n${SIG}`)).toBe(true);
+    expect(again.match(/Aisha — Documentation/g)).toHaveLength(1);
   });
   it('a locked company template’s signature is the company’s: the sender’s own is not added after it, and nobody is asked to read it again', async () => {
     expect((await M.req('PUT', url('document_request', 'en', 'company'), { subject: 'Company [{{job_number}}]', body: 'Company wording {{customer_name}}\n{{requested_documents}}', signature: 'Legal: this email is confidential.' })).status).toBe(200);
@@ -472,6 +536,7 @@ describe('the sender’s signature is on every email they send, templated or not
 describe('an Arabic email goes out as text and HTML made from the one approved text', () => {
   it('the HTML is right to left with the references kept in order; the plain part is the approved text; the two are the same words', async () => {
     const j = (await A.post('/jobs/from-documents', body)).body.id as string;
+    await withTenant(db, T, (tx) => tx.query(`UPDATE job SET assignee_user_id = NULL WHERE id = $1`, [j]));   // nobody's signature goes on this one
     const text = 'السيد/السيدة شركة أرغوس للتجارة،\n\nلمتابعة J-26-00777، الحجز BKG-SYN-77، بوليصة الشحن SWB-SYN-3001 نحتاج إلى المستندات التالية:\n\n  - الفاتورة التجارية\n  - قائمة التعبئة (الحاوية MSKU1234565, TGHU3456786)\n\nالوصول المتوقع 2026-12-05 في ميناء Hamad Port.\n\nمع أطيب التحيات،\nDemo Forwarder W.L.L';
     const id = await withTenant(db, T, async (tx) => (await tx.query(`INSERT INTO job_message (tenant_id, job_id, kind, to_addrs, subject, body, created_by, language) VALUES (app_current_tenant(), $1, 'arrival_notice', ARRAY['sara@argus.example'], '[J-26-00777] إشعار', $2, 'service:test', 'ar') RETURNING id`, [j, text])).rows[0].id as string);
     const before = fake.sent.length;
@@ -490,6 +555,7 @@ describe('an Arabic email goes out as text and HTML made from the one approved t
   });
   it('two languages in one email: the English block left to right, the Arabic block right to left, still the approved text', async () => {
     const j = (await A.post('/jobs/from-documents', body)).body.id as string;
+    await withTenant(db, T, (tx) => tx.query(`UPDATE job SET assignee_user_id = NULL WHERE id = $1`, [j]));   // nobody's signature goes on this one
     const text = `Dear Argus, job J-26-00777.\n\n————————————\n\nالسيد أرغوس، الشحنة J-26-00777.`.replace('\n\n————————————\n\n', '\n\n————————————\n\n');
     const id = await withTenant(db, T, async (tx) => (await tx.query(`INSERT INTO job_message (tenant_id, job_id, kind, to_addrs, subject, body, created_by, language) VALUES (app_current_tenant(), $1, 'arrival_notice', ARRAY['sara@argus.example'], '[J] Notice', $2, 'service:test', 'both') RETURNING id`, [j, text])).rows[0].id as string);
     const before = fake.sent.length;
