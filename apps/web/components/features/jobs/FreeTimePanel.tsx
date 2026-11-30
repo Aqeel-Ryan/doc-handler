@@ -6,7 +6,7 @@ import { T, useTr } from '@/components/T';
 import { apiFetch, errorText } from '@/lib/client';
 
 export interface FreeTimeData {
-  clocks: Array<{ id: string; kind: 'port_storage' | 'demurrage' | 'detention'; start_event: string; start_date: string; free_days: number; source: string; source_ref: string | null; last_free_day: string; days_left: number; state: 'running' | 'last_days' | 'exceeded' }>;
+  clocks: Array<{ id: string; kind: 'port_storage' | 'demurrage' | 'detention'; start_event: string; start_date: string; start_place?: string | null; free_days: number | null; source: string; source_ref: string | null; last_free_day: string | null; days_left: number | null; state: 'running' | 'last_days' | 'exceeded' | 'days_needed' }>;
   returns: Array<{ id: string; container_no: string | null; returned_on: string; interchange_ref: string; deposit_amount: number | null; deposit_currency: string | null; deposit_refunded_on: string | null }>;
 }
 
@@ -18,6 +18,7 @@ export function FreeTimePanel({ jobId, data, canWork }: { jobId: string; data: F
   const [busy, setBusy] = useState(false);
   const [f, setF] = useState({ kind: 'port_storage', start_event: '', start_date: '', free_days: '', doc: '' });
   const [r, setR] = useState({ ref: '', on: '', container: '', deposit: '', cur: '' });
+  const [days, setDays] = useState<Record<string, string>>({});   // the days of a clock the arrival started, by clock
   const send = async (path: string, method: string, body: unknown) => {
     setBusy(true); setErr(null);
     const res = await apiFetch(path, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -31,8 +32,17 @@ export function FreeTimePanel({ jobId, data, canWork }: { jobId: string; data: F
       <h2 className="card-title"><T>Free time</T></h2>
       {data.clocks.length === 0 && <p className="muted"><T>No free-time clock yet. Enter the free days from the document: MARSA assumes none.</T></p>}
       {data.clocks.map((c) => (
+        c.state === 'days_needed' ? (
+          <p key={c.id} data-testid="clock" data-state={c.state} style={{ margin: '4px 0' }}>
+            <b>{name(c.kind)}</b>: <span dir="auto">{tr('started {date} ({event}): the free days are not entered yet', { date: c.start_date, event: c.start_event })}</span>
+            {canWork && <>
+              {' '}<input className="input" style={{ inlineSize: 80 }} value={days[c.id] ?? ''} onChange={(e) => setDays({ ...days, [c.id]: e.target.value })} inputMode="numeric" dir="ltr" aria-label={tr('Free days')} data-testid="clock-days" />
+              {' '}<button className="button" disabled={busy || !(Number(days[c.id]) > 0)} data-testid="clock-days-save" onClick={() => send(`/jobs/${jobId}/free-time`, 'PUT', { kind: c.kind, start_event: c.start_event, start_date: c.start_date, free_days: Number(days[c.id]), source: 'entered' })}><T>Enter the days</T></button>
+            </>}
+          </p>
+        ) :
         <p key={c.id} data-testid="clock" data-state={c.state} style={{ margin: '4px 0' }}>
-          <b>{name(c.kind)}</b>: {c.state === 'exceeded' ? <b>{tr('used up on {date}', { date: c.last_free_day })}</b> : tr('{n} day(s) left, last free day {date}', { n: String(c.days_left), date: c.last_free_day })} · <span className="muted" dir="auto">{tr('{days} free days from {event}', { days: String(c.free_days), event: c.start_event })}{c.source_ref ? ` (${c.source_ref})` : ''}</span>
+          <b>{name(c.kind)}</b>: {c.state === 'exceeded' ? <b>{tr('used up on {date}', { date: c.last_free_day ?? '' })}</b> : tr('{n} day(s) left, last free day {date}', { n: String(c.days_left), date: c.last_free_day ?? '' })} · <span className="muted" dir="auto">{tr('{days} free days from {event}', { days: String(c.free_days ?? ''), event: c.start_event })}{c.source_ref ? ` (${c.source_ref})` : ''}</span>
           {canWork && <button className="button" style={{ marginInlineStart: 8 }} disabled={busy} onClick={() => send(`/jobs/${jobId}/free-time/${c.kind}/clear`, 'POST', {})}><T>Remove</T></button>}
         </p>
       ))}

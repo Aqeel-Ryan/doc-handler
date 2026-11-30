@@ -94,7 +94,7 @@ async function customsHome(tx: Parameters<Parameters<typeof withTenant>[2]>[0], 
     if (d && new Date(d) <= soon) deadlines.push({ reference: r.reference, job_id: r.id, what: 'Pre-filing deadline', due: d });
   }
   for (const r of (await tx.query(`SELECT DISTINCT j.id, j.reference FROM job_free_time f JOIN job j ON j.id = f.job_id WHERE j.status = 'open'`)).rows) {
-    for (const c of await clocksOf(tx, r.id, now)) { const end = new Date(`${c.last_free_day}T23:59:59Z`); if (end <= soon) deadlines.push({ reference: r.reference, job_id: r.id, what: `Free time: ${c.kind.replace('_', ' ')}`, due: end.toISOString() }); }
+    for (const c of await clocksOf(tx, r.id, now)) { if (!c.last_free_day) continue; const end = new Date(`${c.last_free_day}T23:59:59Z`); if (end <= soon) deadlines.push({ reference: r.reference, job_id: r.id, what: `Free time: ${c.kind.replace('_', ' ')}`, due: end.toISOString() }); }
   }
   deadlines.sort((a, b) => a.due.localeCompare(b.due));
   const auditOpen = Number((await tx.query(`SELECT count(*) AS n FROM declaration_audit_check WHERE status = 'fail' AND decision IS NULL AND ($1::text IS NULL OR routed_to = $1)`, [me])).rows[0].n);
@@ -109,7 +109,8 @@ async function customsHome(tx: Parameters<Parameters<typeof withTenant>[2]>[0], 
     const inWindow = eta && eta.getTime() - now.getTime() <= 7 * 86_400_000 && eta.getTime() - now.getTime() >= -14 * 86_400_000;
     if (gone || !inWindow) continue;
     const clocks = await clocksOf(tx, j.id, now);
-    const risk = clocks.length ? Math.min(...clocks.map((c) => c.days_left)) : null;
+    const counted = clocks.filter((c) => c.days_left !== null) as Array<{ days_left: number }>;
+    const risk = counted.length ? Math.min(...counted.map((c) => c.days_left)) : null;
     const fail = (await tx.query(`SELECT title FROM customs_check WHERE job_id = $1 AND status = 'fail' ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 ELSE 2 END LIMIT 1`, [j.id])).rows[0]?.title as string | undefined;
     const late = t.steps.find((x) => x.state === 'late');
     const next = late ?? t.steps.find((x) => x.state === 'open' && x.due) ?? t.steps.find((x) => x.state === 'open');

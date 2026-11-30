@@ -1,12 +1,12 @@
 ---
 type: plan
 status: current
-summary: "Step 0 audit (no code changed): what MARSA does today when cargo is discharged at a port other than the planned one, or at a sea port followed by road delivery across GCC borders. Four scenarios, run against the current code, thirteen gaps, and the smallest change for each."
+summary: "Diversion and road delivery: the Step 0 audit (30 Nov 2026) of what MARSA did when cargo is discharged at a port other than the planned one, or at a sea port followed by road delivery across GCC borders, the decisions taken, what round 1 built, and what is open for round 2."
 known-issues:
-  - "Audit only, written 30 Nov 2026. Nothing was built or changed. Claims are tagged [run] (a scratch test called the real functions and routes on the test database; the scratch file was deleted and nothing is committed) or [read] (read in the code, not run)."
-  - "Not run: reading real or recorded documents. The golden and OCR runs are not available on this machine, so everything about what a B/L, booking or arrival notice would produce is [read] from packages/module-consistency/src/extract/apply.ts and packages/module-workflow/src/file-match.ts."
-  - "The test database's port table has Sohar, Doha, Hamad, Jebel Ali and Dammam but NOT Fujairah (AEFJR, AEKLF) or any land border post [run]. The deployed table is the full UN/LOCODE release after `pnpm unlocode:import` (END-CHECKLIST F10), which should contain Fujairah; that was not checked (it needs a download). Where the answer depends on it the note says what happens both ways."
-  - "Four decisions are the owner's before anything is built: see 'Decisions for the owner' at the end."
+  - "ROUND 2 IS OPEN (not built): reading a carrier's notice for 'terminated', 'liberty clause', 'diverted to' and a surcharge (a notice is still read as a plain discharge at the new port and becomes an unrecognised discharge with a task); the proposal that changes the legs after a diversion; splitting job.destination_port (the place of delivery, the port of discharge and the customs entry point are still read from the legs and the one field); a declaration per country; the same clocks at a plain sea arrival with no road leg; haulier matching by country and transit lines on a truck request. See 'Round 2: open'."
+  - "The audit tables below describe MARSA BEFORE round 1 (30 Nov 2026). What round 1 changed is in 'Round 1: what was built'; the gap table marks each gap built, partly built or open."
+  - "The border posts are NOT a confirmed list: UN/LOCODE release 2025-1 has no entry with the border-crossing function (B) for Qatar, Saudi Arabia, the UAE or Oman, and does not hold Ghuwaifat or Batha at all. The road terminals it does hold (function 3) are loaded, and the whole list is marked 'pending declarant confirmation' in END-CHECKLIST. Nothing was invented."
+  - "Claims in the audit are tagged [run] (a scratch test called the real functions and routes on the test database) or [read] (read in the code). Reading real or recorded documents was not part of it, so what a B/L, booking or arrival notice would produce is [read]."
 aliases: ["Diversion and road", "Diversion road audit"]
 tags: [marsa/tracking, marsa/customs, marsa/plan]
 ---
@@ -14,9 +14,44 @@ tags: [marsa/tracking, marsa/customs, marsa/plan]
 
 Question: what does MARSA do when cargo is discharged at a port other than the planned one, followed by road delivery across GCC borders? Background: [[docs/plans/TRANSSHIPMENT]] (legs and hubs), [[docs/guides/customs-countries]] (clearance country, regimes, free time), [[docs/plans/CUSTOMS-GCC]] (the audit of Customs).
 
+## Decisions (30 Nov 2026) and round 1
+
+Round 1 is the six small fixes, the clocks at the sea arrival, the border posts from the data, and three decisions. Only what is listed was built.
+
+| Decision | What it is | Where |
+|---|---|---|
+| Transit declarations | **Record only.** A transit is a record on a border crossing (milestone `border_crossed`): number, office, guarantee (reference, amount and currency, valid until), the dates the transit was issued and is valid until, and the document (one of the shipment's own documents and/or its reference). A container may cross several borders, each its own record. MARSA files nothing and builds no transit filing pack; a record with a field it does not hold (`filing_pack`...) is refused. | `module-tracking/src/milestones.ts` (`normaliseTransit`), migration 0138, Tracking screen |
+| Duty | A per-job field **"duty paid at": first GCC entry or destination**, no default, set by Customs, Manager or Owner. An import declaration (and a release taxed as an import) is not "ready" until it is set; transit, export, free-zone entry and temporary admission do not ask. It is on the worksheet. | `job.duty_paid_at`, `setDutyPaidAt`, `PUT /jobs/:id/duty-paid-at`, Customs step |
+| Diversion surcharge | A **charge line on the job, "to recharge to the customer, needs approval"** (kind `diversion`, receivable, status needs_approval). It is never put on an invoice by itself and never dropped: the invoice is not drafted and not sent while it waits (and it cannot reach the "invoiced" stage); Accounts, a Manager or an Owner approves it (it then goes on the invoice) or declines it with a reason (it stays on the job as declined, with who and why). Recording the same carrier invoice twice adds one line. | `charges.ts` (`addDiversionSurcharge`, `decideRecharge`), migration 0138, Accounts screen |
+
+### Round 1: what was built
+
+| Gap | Built |
+|---|---|
+| G1 final port is the last sea (or air) leg | `finalPortLeg` in `module-tracking/src/transshipment.ts`: a discharge on the last sea leg is the arrival (notice, alert, stage); a discharge on an earlier leg is still a hub; a road leg after the sea leg is on-carriage and is never a hub, so the rolled and long-dwell checker looks only at legs that end at a hub. The same rule in the arrival-notice reader (`apply.ts`) and in the journey-level actuals (`estimates.ts`: the sea arrival no longer sets the truck's arrival). Truck departure from the port is a plain `departed` on the road leg. |
+| G2 port data | Fujairah (AEFJR) and the road terminals the data holds (QAABS Abu Samra, SASAL Salwa, AESIL Sila, AEHAT Hatta) are in the seed and in the test fixtures, with their function code kept; a road terminal is not mistaken for a sea port. Naming a leg by hand still follows the leg. The full import (`pnpm unlocode:import`) loads every place the release holds, road terminals included. |
+| G3 truck pickup | `ensureOrder` takes the pickup port from the last sea or air leg's discharge port when legs exist; `destination_port` stays the delivery place. |
+| G5 ETA | `etaOf` returns the road leg's own ETA when a road or rail leg follows the sea journey, so the clearance timeline, the manifest step and document chasing count from the road. With none, the documents' ETAs as before. |
+| G6 border crossings | Several crossings of one container (the place is part of the key for `border_crossed`), each with its optional transit record. |
+| G7 wording by leg mode | A road arrival reads "arrived at its place of delivery", a truck's departure "left the port by road"; no "connecting vessel" text for a truck leg. |
+| G9 clocks (part) | At the arrival at the last sea port when the journey goes on by road or rail, the three free-time clocks start at that port on the day of the arrival. Port storage gets its days from a last free day read from the arrival notice when there is one; every other clock waits with its days empty ("days needed") and a task asks for them once. MARSA assumes no number of days. A plain sea arrival with no road leg starts nothing (open for round 2). |
+| G10 (part) | Charge kind `diversion` and the approval above. |
+| G11 release notices | "Released by UAE customs at Fujairah for transit": the place and the country of that place, "for transit" when it is not the job's customs country; a held cargo is worded the same way. The plain "Customs has released your cargo" is said only when the release is in the job's own customs country, or when no place was recorded (nothing is claimed then). A place named whose country is not known is named without a country. English and Arabic. |
+| Merge fields (item 6) | `partner_name` on the partner-, haulier- and supplier-facing types and on the chaser; none of those three types has `customer_name`, and on a reminder to a partner `customer_name` is empty (it used to hold the partner's name). A saved template that still uses it is warned about, naming `partner_name`. See [[docs/guides/email-templates]]. |
+
+### Round 2: open
+
+- **Reading the carrier's notice**: "terminated at", "liberty clause", "diverted to", "port omission", "discharged at X instead of Y", the surcharge amount in the text (G8 step 1), and what a confirmed diversion does (G8 step 2: end leg 1 at the new place, add the road leg to the old destination, draft the customer notice, ask for the carrier's invoice). Until then a notice is an unrecognised discharge with a task, and the diversion surcharge is added by a person.
+- **Splitting `job.destination_port`** into the place of delivery, the port of discharge and the customs entry point, with the entry point on the declaration header (G4 step 1) and the transit countries on the shipment (G4 step 2).
+- **A declaration per country** (G4 step 3): not decided; transit stays a record.
+- **Free-time clocks at a plain sea arrival** (no road leg) and a default start for the empty's return place.
+- **Haulier matching by country** and transit lines on the truck request (G13); **"customer's own truck"** (G12); a bill-to marker on a charge (G10).
+- **The border-post list** is the declarant's (END-CHECKLIST), as is the full list of customs offices.
+- Messages raised by the transit validation and the template warnings are English on an Arabic screen.
+
 ## The short answer
 
-MARSA can store the right journey (a sea leg followed by a road on-carriage leg) but almost nothing downstream understands it. Four things break the scenarios, in this order:
+(Before round 1.) MARSA can store the right journey (a sea leg followed by a road on-carriage leg) but almost nothing downstream understands it. Four things break the scenarios, in this order:
 
 1. **A sea discharge before a road leg is treated as a transshipment hub** (no arrival, no customer notice, no arrival alert, and a "long dwell at the hub" task about a truck). [run]
 2. **One field, `job.destination_port`, decides three things that differ here**: the customs country, the haulier's pickup port and the route shown to the customer. Whatever it is set to, one of the three is wrong. [run]
@@ -25,7 +60,7 @@ MARSA can store the right journey (a sea leg followed by a road on-carriage leg)
 
 Everything else (border crossings, wording, free time, costs, "customer's own truck") is smaller.
 
-## What exists today (the facts the scenarios run on)
+## What existed on 30 Nov 2026 (the facts the scenarios ran on)
 
 | Area | What the code does | Tag |
 |---|---|---|
@@ -128,6 +163,10 @@ G1, G2, G3, G5, G7 and G11 are all small, independent of any decision, and remov
 2. **Where duty is collected.** In the GCC, whether duty is taken at the first entry or at the destination changes which country's profile applies to the goods. The line field "duty paid in another GCC state" exists and needs a rule entered by the Owner. Which applies for the pilot?
 3. **Who pays a diversion.** By default is the surcharge (and the onward carriage) the consignee's, ours to re-bill, or decided case by case? G8 and G10 depend on it.
 4. **Reference data.** Which list of border posts and customs offices is authoritative (UN/LOCODE has few road posts)? Nothing may be invented: the owner or the customs agent supplies it.
+
+## The border-crossing function in UN/LOCODE (checked in the data, 30 Nov 2026)
+
+UNECE release 2025-1 (116,533 lines, three CSV parts; fetched into a fresh directory and read, not kept). The function column is eight characters; position 8 is the border-crossing function **B** (for example `ADPAS Pas de la Casa --3----B`, `BEBSR Baasrode 123----B`): 489 places carry it, in 40-odd countries (India 73, the United States 65, the Czech Republic 56...). **None of them is in Qatar, Saudi Arabia, the UAE or Oman.** What those four countries do have is function 3 (road terminal): Qatar 18, Saudi Arabia 40, the UAE 31, Oman 19 places, among them QAABS Abu Samra, SASAL Salwá, AESIL Sila and AEHAT Hatta. Not in the release at all: Al Ghuwaifat, Batha, Khor Fakkan. Fujairah is there as AEFJR "Al Fujayrah" (port and airport, `1--4----`). So "load the entries with the border-crossing function for these four countries" has nothing to load; the function-3 places the data holds were added instead, flagged as road terminals, and the list is the declarant's to confirm (END-CHECKLIST F10).
 
 ## How this was gathered
 

@@ -18,6 +18,10 @@ export const dottedCode = (code: string): string => (/^\d{8,}$/.test(code) ? `${
 
 export const COUNTRY_NAMES: Record<string, string> = { QA: 'Qatar', AE: 'the United Arab Emirates', SA: 'Saudi Arabia', KW: 'Kuwait', BH: 'Bahrain', OM: 'Oman' };
 export const countryName = (c: string) => COUNTRY_NAMES[c] ?? c;
+/** How a country's customs is named to a customer ("released by UAE customs"), in English and in Arabic. Data, so the engine never has a country's name in it. */
+export const COUNTRY_CUSTOMS_ADJECTIVE: Record<string, { en: string; ar: string }> = {
+  QA: { en: 'Qatari', ar: 'القطرية' }, AE: { en: 'UAE', ar: 'الإماراتية' }, SA: { en: 'Saudi', ar: 'السعودية' }, OM: { en: 'Omani', ar: 'العُمانية' }, KW: { en: 'Kuwaiti', ar: 'الكويتية' }, BH: { en: 'Bahraini', ar: 'البحرينية' },
+};
 
 /** The countries MARSA has a starting template for. Any other country can still be enabled and filled in by the Owner. */
 export const TEMPLATE_COUNTRIES = ['QA', 'AE', 'SA'] as const;

@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { withoutViewer, withTenant } from '@marsa/db';
 import { ApprovalError, ApprovalGate, pgApprovalStore } from '@marsa/kernel';
 import type { Deps } from '@marsa/module-consistency';
-import { draftMilestoneNotice, draftTransshipmentNotice, onVesselDeparted, parseCsv, sanctions } from '@marsa/module-workflow';
+import { draftMilestoneNotice, draftTransshipmentNotice, onVesselDeparted, parseCsv, sanctions, startArrivalClocks } from '@marsa/module-workflow';
 import {
   assignEvent, cancelPrenotification, confirmEvent, dismissEvent, exportPrenotification, listEvents, listMilestones, listPrenotifications, MILESTONE_KINDS, parsePortCsv, portAdapterFor, portSettings,
   listEstimates, preparePrenotification, proposeEvents, reportEstimate, setTrustOrder, trustOrder, recordMilestone, removeMilestone, sandboxScript, setPortSettings, TrackingError, type MilestoneKind, type RecordResult,
@@ -18,7 +18,7 @@ import { visibleShipment } from '../../common/visibility.ts';
 
 const Kind = z.enum(MILESTONE_KINDS);
 const When = z.string().refine((s) => !Number.isNaN(Date.parse(s)), 'Give a date, like 2026-11-12 or 2026-11-12T14:00:00Z.');
-const MilestoneBody = z.object({ kind: Kind, occurred_at: When, container_no: z.string().max(20).nullish(), cause: z.string().max(300).nullish(), detail: z.string().max(300).nullish(), location: z.string().max(120).nullish(), leg: z.number().int().min(1).nullish() }).strict();
+const MilestoneBody = z.object({ kind: Kind, occurred_at: When, container_no: z.string().max(20).nullish(), cause: z.string().max(300).nullish(), detail: z.string().max(300).nullish(), location: z.string().max(120).nullish(), transit: z.record(z.string(), z.unknown()).nullish(), leg: z.number().int().min(1).nullish() }).strict();
 const PreBody = z.object({ direction: z.enum(['pickup', 'delivery']), container_no: z.string().max(20), pin: z.string().max(40).nullish(), truck_plate: z.string().max(30).nullish(), slot_at: When.nullish(), terminal: z.string().max(80).nullish() }).strict();
 const SettingsBody = z.object({ adapter: z.enum(['manual', 'csv', 'sandbox', 'pcs']), settings: z.record(z.string(), z.string().max(300)).default({}) }).strict();
 const EstimateBody = z.object({ sequence: z.number().int().min(1).default(1), field: z.enum(['departure', 'arrival']), at: When, source: z.enum(['manual', 'carrier', 'port']).default('manual'), detail: z.string().max(300).nullish() }).strict();
@@ -43,7 +43,9 @@ export class PortController {
    */
   private async notify(req: AuthedRequest, shipmentId: string, r: RecordResult, at: Date, container: string | null, location: string | null) {
     if (r.status !== 'recorded' || !r.kind) return false;
-    if (r.kind === 'departed') await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => onVesselDeparted(tx, shipmentId, at))).catch(() => false);
+    // The cargo reached its port of discharge and goes on by road or rail: the free-time clocks start there (the days are entered by a person, never assumed).
+    if (r.notifiable && (r.kind === 'arrived' || r.kind === 'discharged') && (r.legMode === 'sea' || r.legMode === 'air')) await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => startArrivalClocks(tx, shipmentId, { legSequence: r.legSequence ?? null, at, place: r.location ?? location }))).catch(() => undefined);
+    if (r.kind === 'departed' && (r.legSequence ?? 1) === 1) await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => onVesselDeparted(tx, shipmentId, at))).catch(() => false);
     if (r.hubChanged) return withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => draftTransshipmentNotice(tx, shipmentId, { kind: 'transshipment_notice', what: 'hub_changed', container, location, at: at.toISOString() }))).catch(() => false);
     if (r.hub) {
       if (r.kind !== 'transshipment_discharged') return false;
@@ -51,7 +53,7 @@ export class PortController {
     }
     if (!r.notifiable || !NOTIFY.includes(r.kind)) return false;
     const label = ({ arrived: 'Arrived', discharged: 'Discharged', customs_released: 'Released by customs', delivered: 'Delivered' } as Record<string, string>)[r.kind]!;
-    return withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => draftMilestoneNotice(tx, shipmentId, { label, at, container }))).catch(() => false);
+    return withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => draftMilestoneNotice(tx, shipmentId, { label, at, container, kind: r.kind, location: r.location ?? location, locationCode: r.locationCode ?? null, legMode: r.legMode ?? null }))).catch(() => false);
   }
 
   @Need('shipment.view')
@@ -69,7 +71,7 @@ export class PortController {
     const b = parse(MilestoneBody, body, messagesOnly);
     await visibleShipment(this.deps, req, id);
     const at = new Date(b.occurred_at);
-    const r = await wrap(() => withoutViewer(() => recordMilestone(this.deps.db, req.tenantId, id, { kind: b.kind, occurredAt: at, containerNo: b.container_no, source: 'manual', cause: b.cause, detail: b.detail, location: b.location, legSequence: b.leg }, req.actor, this.deps.now())));
+    const r = await wrap(() => withoutViewer(() => recordMilestone(this.deps.db, req.tenantId, id, { kind: b.kind, occurredAt: at, containerNo: b.container_no, source: 'manual', cause: b.cause, detail: b.detail, location: b.location, legSequence: b.leg, transit: b.transit ?? null }, req.actor, this.deps.now())));
     return { ...r, customer_draft: await this.notify(req, id, r, at, b.container_no ?? null, b.location ?? null) };
   }
 

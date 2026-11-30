@@ -41,7 +41,9 @@ export async function getOrder(tx: Tx, jobId: string): Promise<OrderRow | null> 
 
 async function ensureOrder(tx: Tx, job: JobRow): Promise<OrderRow> {
   const equipment = job.container_count ? `${job.container_count} × ${job.container_type ?? 'container'}` : job.mode === 'LCL' ? 'LCL' : null;
-  await tx.query(`INSERT INTO transport_order (tenant_id, job_id, pickup_port, equipment) VALUES (app_current_tenant(), $1, $2, $3) ON CONFLICT DO NOTHING`, [job.id, job.destination_port, equipment]);
+  // The truck collects from where the sea journey ends (the last sea or air leg's discharge port); the job's destination is where it delivers, which can be in another country. With no legs saved, the old rule.
+  const sea = (await tx.query(`SELECT l.discharge_port FROM shipment_leg l JOIN job j ON j.shipment_id = l.shipment_id WHERE j.id = $1 AND l.mode IN ('sea', 'air') AND l.discharge_port IS NOT NULL ORDER BY l.sequence DESC LIMIT 1`, [job.id])).rows[0]?.discharge_port as string | undefined;
+  await tx.query(`INSERT INTO transport_order (tenant_id, job_id, pickup_port, equipment) VALUES (app_current_tenant(), $1, $2, $3) ON CONFLICT DO NOTHING`, [job.id, sea ?? job.destination_port, equipment]);
   return (await getOrder(tx, job.id))!;
 }
 
@@ -154,7 +156,7 @@ export function truckRequestMessage(job: JobRow, o: OrderRow, haulier: string, c
 /** The merge fields of a truck request to a haulier. */
 export function truckRequestFields(job: JobRow, o: OrderRow, haulier: string, company: string, deadline: Date, zone: { zone: string; label: string }): Record<string, string | null> {
   return {
-    job_number: job.reference, haulier_name: haulier, company_name: company, pickup_port: o.pickup_port ?? 'port', delivery_area: o.delivery_area ?? 'delivery address',
+    job_number: job.reference, haulier_name: haulier, partner_name: haulier, company_name: company, pickup_port: o.pickup_port ?? 'port', delivery_area: o.delivery_area ?? 'delivery address',
     collect_from: o.pickup_port ?? place(job.destination_country, job.destination_port), deliver_to: o.delivery_address ?? o.delivery_area, equipment: o.equipment ?? loadLine(job),
     cargo_summary: `${job.commodity ?? 'General cargo'}${job.weight_kg ? `, ${Number(job.weight_kg).toLocaleString('en-US')} kg` : ''}`,
     delivery_wanted: o.delivery_date ? `Delivery wanted: ${fmtDay(o.delivery_date)}` : null, reply_deadline: fmtDeadline(deadline, zone),

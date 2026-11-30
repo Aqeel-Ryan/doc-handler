@@ -184,7 +184,7 @@ export interface SalesMessage {
   id: string; kind: 'rfq' | 'customer_quote' | 'booking_confirmation' | 'document_request' | 'arrival_notice' | 'delivery_request' | 'truck_request' | 'truck_booking' | 'invoice' | 'payment_reminder' | 'enquiry_clarification' | 'status_update' | 'amendment_request' | 'late_fee_notice' | 'quote_followup'; status: 'draft' | 'sending' | 'sent' | 'failed'; partner_name: string | null;
   to_addrs: string[]; cc_addrs: string[]; subject: string; body: string; sent_at: string | null; replied_at: string | null; error: string | null; content_hash: string;
   channel?: 'email' | 'whatsapp'; to_whatsapp?: string | null; wa_template?: boolean | null;
-  job_id?: string; language?: 'en' | 'ar' | 'both' | null; spec?: { kind?: string; template?: Array<{ lang: 'en' | 'ar'; source: 'user' | 'company' | 'code' }>; blocked_fields?: string[] } | null;
+  job_id?: string; language?: 'en' | 'ar' | 'both' | null; spec?: { kind?: string; template?: Array<{ lang: 'en' | 'ar'; source: 'user' | 'company' | 'code'; warnings?: string[] }>; blocked_fields?: string[] } | null;
 }
 export interface SalesQuote {
   id: string; partner_name: string; currency: string; unit_amount: number; unit: string; total_amount: number; converted: number | null; quote_currency: string;
@@ -233,7 +233,7 @@ export interface CustomsViewData {
   /** From the company's own tariff database and uploaded rules only: "No rule configured" where there is nothing. */
   duty_message: string | null;
   rules: { status: 'none'; message: string; reason: string } | { status: 'rules'; hs_prefix: string; documents: string[]; permits: string[]; notes: string[]; sources: Array<{ set: string; version: string; line: number }> };
-  through_country: boolean; regime: 'clearance' | 'bonded' | 'transit' | 're_export' | null; bonded_warehouse: string | null; bonded_until: string | null; can_regime: boolean;
+  through_country: boolean; duty_paid_at: 'first_gcc_entry' | 'destination' | null; regime: 'clearance' | 'bonded' | 'transit' | 're_export' | null; bonded_warehouse: string | null; bonded_until: string | null; can_regime: boolean;
 }
 
 export interface DeclarationViewData {
@@ -253,11 +253,12 @@ export interface TransportViewData {
 export interface HaulierData { id: string; name: string; emails: string[]; active: boolean; areas: Array<{ id: string; port: string; area: string | null; equipment: string | null }> }
 
 export interface AccountsViewData {
+  can_decide_recharge?: boolean;
   can_work: boolean; stage: string;
   /** What Sales told Accounts: the margin they confirmed for this shipment (null: none confirmed yet). */
   sales_margin: { pct: number; default_pct: number; custom: boolean; set_by: string | null; set_at: string | null; note: string | null } | null;
   ledger: { currency: string; receivable: number | null; payable: number | null; profit: number | null; margin_pct: number | null; unconverted: string[];
-    charges: Array<{ id: string; kind: string; direction: 'receivable' | 'payable'; description: string; counterparty: string | null; amount: number; currency: string; supplier_invoice_ref: string | null; settled_at: string | null; settled_ref: string | null }> };
+    charges: Array<{ id: string; kind: string; direction: 'receivable' | 'payable'; description: string; counterparty: string | null; amount: number; currency: string; supplier_invoice_ref: string | null; settled_at: string | null; settled_ref: string | null; recharge_status?: 'needs_approval' | 'approved' | 'declined' | null; recharge_by?: string | null; recharge_note?: string | null }> };
   invoice: { invoice_no: string; status: 'draft' | 'issued' | 'paid' | 'void'; currency: string; total: number; due_date: string | null; paid_amount: number } | null;
   payments: Array<{ amount: number; received_on: string; reference: string | null }>;
   messages: SalesMessage[]; mailbox: SalesViewData['mailbox'];

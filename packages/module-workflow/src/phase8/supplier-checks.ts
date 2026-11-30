@@ -247,7 +247,7 @@ export async function requestFromSupplier(tx: Tx, actor: string, invoiceId: stri
     body: `Dear ${supplier} team,\n\nWe received your invoice ${invoiceNo} but cannot tell which shipment it is for. Please send us the bill of lading number or the customs declaration number (and the container number, if you have it) it relates to, and we will match and process it.\n\nThank you.`,
   });
   // The words: the company's template, else the code's own wording (supplierRequestMessage). It is drafted by the system, so no person's own template applies to it.
-  const msg = await composeFromTemplates(tx, { kind: 'supplier_request', lang: 'en', userId: null, fallback: { en: () => wording(inv.supplier_name, inv.invoice_no) }, vars: () => ({ supplier_name: inv.supplier_name, invoice_number: inv.invoice_no, company_name: null }) });
+  const msg = await composeFromTemplates(tx, { kind: 'supplier_request', lang: 'en', userId: null, fallback: { en: () => wording(inv.supplier_name, inv.invoice_no) }, vars: () => ({ supplier_name: inv.supplier_name, partner_name: inv.supplier_name, invoice_number: inv.invoice_no, company_name: null }) });
   const id = (await tx.query(`INSERT INTO supplier_request_draft (tenant_id, invoice_id, to_addrs, subject, body, created_by, template, blocked_fields) VALUES (app_current_tenant(), $1, '{}', $2, $3, $4, $5, $6) RETURNING id`, [invoiceId, msg.subject, msg.body, actor, JSON.stringify(msg.used), msg.empty])).rows[0].id as string;
   await defaultRecipient(tx, invoiceId);
   const contacts = await savedContacts(tx, inv.supplier_name, inv.partner_id);

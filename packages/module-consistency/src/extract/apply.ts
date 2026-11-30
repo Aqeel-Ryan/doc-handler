@@ -173,12 +173,15 @@ export async function applyToShipment(
 
 /** When this arrival notice is for a port that is a hub on the saved journey (not the final port): which leg, and which port. Null when it is the final port, or when nothing says otherwise. */
 async function hubNotice(tx: Tx, shipmentId: string, fields: Map<string, AppliedField>, ref: ReferenceData): Promise<{ legId: string; legSequence: number; port: string } | null> {
-  const legs = (await tx.query(`SELECT id, sequence, discharge_locode FROM shipment_leg WHERE shipment_id = $1 ORDER BY sequence`, [shipmentId])).rows;
+  const legs = (await tx.query(`SELECT id, sequence, mode, discharge_locode FROM shipment_leg WHERE shipment_id = $1 ORDER BY sequence`, [shipmentId])).rows;
   if (legs.length < 2) return null;
-  const finalCode: string | null = legs.at(-1)!.discharge_locode ?? null;
+  // The port of discharge is where the last SEA (or air) leg ends: a road leg after it is the on-carriage, so an arrival notice for that port is the notice for the final port, not a hub's.
+  const seaIdx = legs.map((l) => l.mode).lastIndexOf('sea'), airIdx = legs.map((l) => l.mode).lastIndexOf('air');
+  const finIdx = Math.max(seaIdx, airIdx) >= 0 ? Math.max(seaIdx, airIdx) : legs.length - 1;
+  const finalCode: string | null = legs[finIdx]!.discharge_locode ?? null;
   const raw = (fields.get('routing.pod')?.confidence ?? 0) >= APPLY_MIN ? fields.get('routing.pod')!.raw : null;
   const code = raw ? ref.placeByName(raw)?.code ?? null : null;
   if (!finalCode || !code || samePortCode(code, finalCode)) return null;
-  const leg = legs.slice(0, -1).find((l) => samePortCode(l.discharge_locode, code));
+  const leg = legs.slice(0, finIdx).find((l) => samePortCode(l.discharge_locode, code));
   return leg ? { legId: leg.id, legSequence: leg.sequence, port: code } : null;
 }

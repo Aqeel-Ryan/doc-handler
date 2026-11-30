@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chaseFields, chaseMessage, chaseMessageAr, EMAIL_KINDS, fieldValues, liveStatusLines, milestoneMessages, rfqFields, rfqMessage, statusFields, statusMessage, statusMessageAr, transshipmentMessage, truckRequestFields, truckRequestMessage, type EmailMsg, type JobRow, placeholderProblems, renderMsg, renderText, sampleVars, templateProblems } from '../src/index.ts';
+import { templateWarnings, chaseFields, chaseMessage, chaseMessageAr, EMAIL_KINDS, fieldValues, liveStatusLines, milestoneMessages, rfqFields, rfqMessage, statusFields, statusMessage, statusMessageAr, transshipmentMessage, truckRequestFields, truckRequestMessage, type EmailMsg, type JobRow, placeholderProblems, renderMsg, renderText, sampleVars, templateProblems } from '../src/index.ts';
 import { introMessage } from '../src/handover.ts';
 import { listMessage } from '../src/followups/engine.ts';
 
@@ -221,13 +221,53 @@ describe('what a partner, a haulier or a supplier is never shown: our customer',
         clean('chase en', en); clean('chase ar', ar);
         sameAs('chase', 'en', chaseFields(rfq, to, 'Demo Forwarder W.L.L', step, 'en'), en);
         sameAs('chase', 'ar', chaseFields(rfq, to, 'Demo Forwarder W.L.L', step, 'ar'), ar);
-        // a company template still written with {{customer_name}} gets the partner's name on this email, not the customer's
+        // {{customer_name}} is the customer's and nothing else: on a reminder to a partner it is EMPTY, and the partner's name is {{partner_name}}
         clean('chase fields', { subject: '', body: JSON.stringify(chaseFields(rfq, to, 'Demo Forwarder W.L.L', step, 'en')) });
-        expect(renderMsg('chase', { subject: '{{reply_subject}}', body: 'Dear {{customer_name}},' }, chaseFields(rfq, to, 'Demo Forwarder W.L.L', step, 'en')).body).toBe(`Dear ${chaseFields(rfq, to, 'Demo Forwarder W.L.L', step, 'en').recipient_name},`);
+        const f = chaseFields(rfq, to, 'Demo Forwarder W.L.L', step, 'en');
+        expect(f.customer_name).toBeNull();
+        expect(f.partner_name).toBe(name?.trim() || null);
+        expect(renderMsg('chase', { subject: '{{reply_subject}}', body: 'Dear {{partner_name}} / {{customer_name}}.' }, f).body).toBe(`Dear ${name?.trim() ?? ''} / .`);
       }
     }
   });
   it('a reminder to the customer still greets the customer', () => {
     expect(chaseMessage({ ...rfq, kind: 'customer_quote' }, { reference: 'J-1', customer_name: CUSTOMER }, 'Co', 1).body.startsWith(`Dear ${CUSTOMER},\n`)).toBe(true);
+  });
+});
+
+
+describe('merge fields of the types that go to a partner, a haulier or a supplier', () => {
+  const PARTNER_TYPES = ['partner_request', 'truck_request', 'supplier_request'];
+  it('none of them has customer_name; each has partner_name (a partner is never shown the customer)', () => {
+    for (const k of PARTNER_TYPES) {
+      const names = EMAIL_KINDS[k]!.fields.map((f) => f.name);
+      expect(names, k).not.toContain('customer_name');
+      expect(names, k).toContain('partner_name');
+    }
+    expect(EMAIL_KINDS.chase!.fields.map((f) => f.name)).toEqual(expect.arrayContaining(['partner_name', 'recipient_name', 'customer_name']));
+  });
+  it('saving one with {{customer_name}} is refused and the message names {{partner_name}}', () => {
+    for (const k of PARTNER_TYPES) {
+      const p = templateProblems(k, { subject: 'x', body: 'Dear {{customer_name}}' });
+      expect(p, k).toHaveLength(1);
+      expect(p[0], k).toMatch(/“\{\{customer_name\}\}” is not a field of this email \(did you mean \{\{partner_name\}\}\?\)/);
+    }
+  });
+  it('a template already saved with it (saved before the field was taken away) is warned about, naming partner_name; one without it is not', () => {
+    for (const k of PARTNER_TYPES) {
+      expect(templateWarnings(k, { subject: 'S', body: 'Dear {{customer_name}}' }), k).toEqual(['{{customer_name}} is not part of this email, which goes to a partner. Use {{partner_name}}.']);
+      expect(templateWarnings(k, { subject: 'S {{partner_name}}', body: 'Dear {{partner_name}}' }), k).toEqual([]);
+    }
+    expect(templateWarnings('chase', { subject: 'S', body: 'Dear {{customer_name}}' })[0]).toMatch(/Use \{\{partner_name\}\}/);
+    expect(templateWarnings('chase', { subject: 'S', body: 'Dear {{recipient_name}}' })).toEqual([]);
+    expect(templateWarnings('document_request', { subject: 'S', body: 'Dear {{customer_name}}' })).toEqual([]);   // a customer's email: the field is right
+  });
+  it('the code fills partner_name for each of them, and the customer’s name is nowhere in what it fills', () => {
+    const zone = { zone: 'Asia/Qatar', label: 'Qatar' }, deadline = new Date('2026-12-05T11:00:00Z');
+    const j = job({ customer_name: 'SECRET CUSTOMER LTD' });
+    const order = { pickup_port: 'Hamad Port', delivery_area: 'Industrial Area', delivery_address: 'Warehouse 12', equipment: '40HC', delivery_date: null } as never;
+    expect(rfqFields(j, 'Gulf Freight', 'Co', deadline, zone).partner_name).toBe('Gulf Freight');
+    expect(truckRequestFields(j, order, 'Al Noor', 'Co', deadline, zone).partner_name).toBe('Al Noor');
+    for (const f of [rfqFields(j, 'Gulf Freight', 'Co', deadline, zone), truckRequestFields(j, order, 'Al Noor', 'Co', deadline, zone)]) expect(JSON.stringify(f)).not.toContain('SECRET CUSTOMER');
   });
 });

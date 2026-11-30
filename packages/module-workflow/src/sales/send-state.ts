@@ -1,3 +1,4 @@
+import { pendingRecharges } from '../charges.ts';
 import { emptyFieldLabel } from '../email-templates/render.ts';
 import { createHash } from 'node:crypto';
 import type { Tx } from '@marsa/db';
@@ -69,6 +70,7 @@ export async function claimJobMessage(
     await tx.query(`SELECT id FROM job WHERE id = $1 FOR UPDATE`, [m.job_id]);
   }
   if (m.channel === 'whatsapp') throw new WorkflowError('conflict', 'This is a WhatsApp message: it is sent through WhatsApp, not by email.');
+  if (m.kind === 'invoice' && (await pendingRecharges(tx, m.job_id))) throw new WorkflowError('conflict', 'A diversion surcharge is waiting for approval. Approve recharging it to the customer, or decline it, before the invoice goes.');
   if (!['draft', 'failed'].includes(m.status)) throw new WorkflowError('conflict', m.status === 'sent' ? 'This message has already been sent.' : 'This message is not ready to send.');
   if (jobMessageHash(m) !== a.contentHash) throw new WorkflowError('conflict', 'The message changed after you opened it. Read it again before sending.');
   // A template that used a required field with no value (for example a job with no number) made the draft, but it is not sent half blank: the person fills the text in (editing the draft clears this) or fixes the job.

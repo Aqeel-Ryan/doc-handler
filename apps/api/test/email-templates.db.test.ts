@@ -565,3 +565,45 @@ describe('an Arabic email goes out as text and HTML made from the one approved t
     expect(html!.text).toMatch(/<div dir="ltr" lang="en"/); expect(html!.text).toMatch(/<div dir="rtl" lang="ar"/);
   });
 });
+
+// ───────────────────────── partner_name, and no customer_name for a partner ─────────────────────────
+describe('a template saved before customer_name was taken away from the types that go to a partner, a haulier or a supplier', () => {
+  const OLD = { subject: '[{{job_number}}] Rates for {{customer_name}}', body: 'Dear {{customer_name}},\n\nShipment:\n{{shipment_details}}\n\nBy {{reply_deadline}}.' };
+  it('is refused if someone tries to save one now, naming partner_name', async () => {
+    for (const k of ['partner_request', 'truck_request', 'supplier_request']) {
+      const r = await put(M, k, 'en', 'company', { subject: 'x', body: 'Dear {{customer_name}}' });
+      expect(r.status, k).toBe(400);
+      expect(JSON.stringify(r.body), k).toMatch(/did you mean \{\{partner_name\}\}\?/);
+    }
+    expect((await put(M, 'partner_request', 'en', 'company', { subject: 'x {{partner_name}}', body: 'Dear {{partner_name}}, {{shipment_details}} {{reply_deadline}}' })).status).toBe(200);
+    await M.req('DELETE', url('partner_request', 'en', 'company'));
+  });
+  it('one that is already saved is warned about in the editor, naming partner_name, and on the draft made from it; the customer is never filled in', async () => {
+    await withTenant(db, T, (t) => t.query(`INSERT INTO email_template (tenant_id, kind, lang, scope, subject, body, updated_by) VALUES (app_current_tenant(), 'partner_request', 'en', 'company', $1, $2, 'user:old')`, [OLD.subject, OLD.body]));
+    const d = (await A.get(url('partner_request', 'en'))).body;
+    expect(d.warnings.company).toEqual(['{{customer_name}} is not part of this email, which goes to a partner. Use {{partner_name}}.']);
+    expect(d.warnings.yours).toEqual([]);
+    const job = await jobOf((await A.post('/jobs/from-documents', body)).body.id as string);
+    const out = await withTenant(db, T, (tx) => composeRfqEmail(tx, null, job, 'Gulf Freight', 'Co', deadline, zone));
+    expect(out.subject).toMatch(/^\[JOB-[\d-]+\] Rates for $/);                    // empty, and never the customer's name
+    expect(out.body).toMatch(/^Dear ,\n\nShipment:/);
+    expect(out.body + out.subject).not.toContain('Argus');
+    expect(out.used).toEqual([expect.objectContaining({ source: 'company', warnings: ['{{customer_name}} is not part of this email, which goes to a partner. Use {{partner_name}}.'] })]);
+    await withTenant(db, T, (t) => t.query(`DELETE FROM email_template WHERE kind = 'partner_request' AND updated_by = 'user:old'`));
+  });
+  it('the chaser keeps customer_name for customers; on a reminder to a partner it is empty and the saved template is warned about, naming partner_name', async () => {
+    const j = (await A.post('/jobs/from-documents', body)).body.id as string;
+    const partner = await withTenant(db, T, async (t) => (await t.query(`INSERT INTO freight_partner (tenant_id, name, kind, country, emails) VALUES (app_current_tenant(), 'Gulf Freight Partners', 'other', 'QA', ARRAY['rates@gulf.example']) RETURNING id`)).rows[0].id as string);
+    const rfq = await withTenant(db, T, async (t) => (await t.query(`INSERT INTO job_message (tenant_id, job_id, kind, partner_id, to_addrs, subject, body, created_by, status, sent_at) VALUES (app_current_tenant(), $1, 'rfq', $2, ARRAY['rates@gulf.example'], '[X] Rate request', 'q', 'user:test', 'sent', now() - interval '4 days') RETURNING id`, [j, partner])).rows[0].id as string);
+    const quote = await withTenant(db, T, async (t) => (await t.query(`INSERT INTO job_message (tenant_id, job_id, kind, to_addrs, subject, body, created_by, status, sent_at) VALUES (app_current_tenant(), $1, 'customer_quote', ARRAY['sara@argus.example'], '[X] Our quotation', 'q', 'user:test', 'sent', now() - interval '4 days') RETURNING id`, [j])).rows[0].id as string);
+    await withTenant(db, T, (t) => t.query(`INSERT INTO email_template (tenant_id, kind, lang, scope, subject, body, updated_by) VALUES (app_current_tenant(), 'chase', 'en', 'company', '{{reply_subject}}', 'Dear {{customer_name}} / {{partner_name}}: still waiting for {{what_we_sent}}.', 'user:old')`));
+    const job = await jobOf(j);
+    const toPartner = await withTenant(db, T, (tx) => composeChaseEmail(tx, job, { of: rfq, step: 1 }, { lang: 'en', userId: null }));
+    expect(toPartner.body).toBe('Dear  / Gulf Freight Partners: still waiting for our request for a price.');   // the customer's name is not there
+    expect(toPartner.body).not.toContain('Argus');
+    expect(toPartner.used[0]!.warnings?.[0]).toMatch(/Use \{\{partner_name\}\}/);
+    const toCustomer = await withTenant(db, T, (tx) => composeChaseEmail(tx, job, { of: quote, step: 1 }, { lang: 'en', userId: null }));
+    expect(toCustomer.body).toBe('Dear Argus Trading / : still waiting for our quotation.');
+    await withTenant(db, T, (t) => t.query(`DELETE FROM email_template WHERE updated_by = 'user:old'`));
+  });
+});

@@ -47,7 +47,7 @@ export async function customsMeasures(tx: Tx): Promise<Record<string, unknown>> 
          FROM job j WHERE j.shipment_id IS NOT NULL AND EXISTS (SELECT 1 FROM customs_declaration c WHERE c.job_id = j.id AND c.status NOT IN ('draft', 'ready'))
           AND COALESCE((SELECT arrival_date FROM declaration_header h WHERE h.job_id = j.id)::timestamptz, (SELECT min(dl.due_at) FROM deadline dl WHERE dl.shipment_id = j.shipment_id AND dl.kind IN ('eta_final', 'eta_pod'))) IS NOT NULL) x`)).rows[0] as { n: number; ok: number };
   const empties = (await tx.query(
-    `SELECT count(*)::int AS n, count(*) FILTER (WHERE r.returned_on <= f.start_date + f.free_days - 1)::int AS ok FROM container_return r JOIN job_free_time f ON f.job_id = r.job_id AND f.kind = 'detention'`)).rows[0] as { n: number; ok: number };
+    `SELECT count(*)::int AS n, count(*) FILTER (WHERE r.returned_on <= f.start_date + f.free_days - 1)::int AS ok FROM container_return r JOIN job_free_time f ON f.job_id = r.job_id AND f.kind = 'detention' AND f.free_days IS NOT NULL`)).rows[0] as { n: number; ok: number };
   const firstTime = rows.filter((r) => r.status === 'released' || r.status === 'duty_paid');
   return {
     filed: rows.length,

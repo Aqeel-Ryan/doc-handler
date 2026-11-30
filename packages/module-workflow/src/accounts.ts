@@ -4,7 +4,7 @@ import { alertDraft } from './phase8/notices.ts';
 import type { Tx } from '@marsa/db';
 import { audit } from '@marsa/kernel';
 import { assertCostsComplete } from './payments.ts';
-import { addCharge, listCharges, type ChargeInput, type ChargeRow } from './charges.ts';
+import { addCharge, billable, listCharges, pendingRecharges, type ChargeInput, type ChargeRow } from './charges.ts';
 import { addEvent, jobRow, lockJob, setStage, WorkflowError, type Actor, type JobRow } from './jobs.ts';
 import { convert } from './sales/quotes.ts';
 import { companyName, fxRates, salesSettings } from './sales/sourcing.ts';
@@ -52,7 +52,7 @@ export async function ledger(tx: Tx, jobId: string): Promise<Ledger> {
   for (const c of charges) {
     const v = convert(c.amount, c.currency, settings.quote_currency, rates);
     if (v == null) { unconverted.push(`${c.description} (${c.currency})`); continue; }
-    if (c.direction === 'receivable') rec += v; else pay += v;
+    if (c.direction === 'receivable') { if (billable(c)) rec += v; } else pay += v;   // a surcharge waiting for approval (or declined) is not what the customer owes
   }
   const ok = unconverted.length === 0;
   return {
@@ -128,7 +128,8 @@ async function noteOnce(tx: Tx, jobId: string, kind: string, summary: string): P
 async function buildLines(tx: Tx, jobId: string): Promise<{ lines: InvoiceLine[]; total: number; currency: string }> {
   const [charges, settings, rates] = [await listCharges(tx, jobId), await salesSettings(tx), await fxRates(tx)];
   const lines: InvoiceLine[] = [];
-  for (const c of charges.filter((x) => x.direction === 'receivable')) {
+  if (await pendingRecharges(tx, jobId)) throw new WorkflowError('conflict', 'A diversion surcharge is waiting for approval. Approve recharging it to the customer, or decline it with a reason, before the invoice is drafted.');
+  for (const c of charges.filter(billable)) {
     const v = convert(c.amount, c.currency, settings.quote_currency, rates);
     if (v == null) throw new WorkflowError('invalid', `There is no exchange rate from ${c.currency} to ${settings.quote_currency} for “${c.description}”. Add the rate, or change the invoice currency in Settings.`);
     lines.push({ charge_id: c.id, description: c.description, amount: c.amount, currency: c.currency, rate: c.currency === settings.quote_currency ? 1 : round2(v / c.amount * 1e6) / 1e6, converted: round2(v) });

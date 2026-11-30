@@ -1,3 +1,4 @@
+import { pendingRecharges } from './charges.ts';
 import type { Tx } from '@marsa/db';
 import { getDeclaration } from './declaration.ts';
 import { jobFileMismatches, mismatchLines } from './file-match.ts';
@@ -62,6 +63,7 @@ export async function gapsBeforeMoving(tx: Tx, job: JobRow, toStage: string, s: 
     case 'accounts': {
       const inv = (await tx.query(`SELECT status FROM customer_invoice WHERE job_id = $1 AND status <> 'void' ORDER BY created_at DESC LIMIT 1`, [job.id])).rows[0] as { status: string } | undefined;
       if (toStage === 'invoiced' && !(inv && ['issued', 'paid'].includes(inv.status))) gaps.push('No invoice has been issued to the customer.');
+      if (toStage === 'invoiced' && (await pendingRecharges(tx, job.id))) gaps.push('A diversion surcharge is waiting for approval: approve recharging it to the customer, or decline it.');
       if (toStage === 'paid' && inv?.status !== 'paid') gaps.push('The customer\'s invoice is not recorded as paid.');
       if (toStage === 'paid') {
         const open = (await tx.query(`SELECT count(*)::int AS n FROM job_charge WHERE job_id = $1 AND direction = 'payable' AND settled_at IS NULL`, [job.id])).rows[0]?.n ?? 0;

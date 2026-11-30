@@ -220,7 +220,11 @@ describe('Operations & Documentation alone', () => {
       await send(D, draft);
       expect(fakeSentCount()).toBe(1);
       // time passes with the answer still missing: the reminder is drafted, never sent (the clock is the worker's, not a person's)
-      const lines = await tx(t, (x) => followupTick(x, new Date('2026-12-02T08:00:00Z')));
+      // a few days after the request went: the request is sent on the real clock, so the tick is placed relative to it, on a Sunday to Wednesday (the company's working days) at 08:00 UTC, whatever the hour and day the suite runs
+      const later = new Date(Date.now() + 3 * 86_400_000);
+      while (![0, 1, 2, 3].includes(later.getUTCDay())) later.setUTCDate(later.getUTCDate() + 1);
+      later.setUTCHours(8, 0, 0, 0);
+      const lines = await tx(t, (x) => followupTick(x, later));
       expect(lines.some((l) => /reminder drafted/.test(l))).toBe(true);
       // the reminder is waiting on the person's Tasks screen as a draft; nothing was sent by the clock
       const waiting = ((await D.get('/tasks')).body.tasks as Array<{ source: string; draft?: { id: string; kind: string; status?: string; content_hash: string; to: string[] } }>).filter((x) => x.source === 'draft' && x.draft?.kind === 'doc_followup');

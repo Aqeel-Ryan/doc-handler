@@ -50,7 +50,7 @@ export class PortResolver {
   constructor(refs: Array<{ code: string; country: string; name: string; source?: string | null; functions?: string | null }>, private readonly aliases: Map<string, string>) {
     for (const r of refs) {
       const names = String(r.name).split('|').map((x) => x.trim()).filter(Boolean);
-      const ref: PortRef = { code: r.code, country: r.country.trim(), name: titleCase(names[0] ?? r.code), names, seed: r.source === 'seed', seaPort: (r.functions ?? '')[0] === '1' || r.source === 'seed' };
+      const ref: PortRef = { code: r.code, country: r.country.trim(), name: titleCase(names[0] ?? r.code), names, seed: r.source === 'seed', seaPort: (r.functions ?? '')[0] === '1' || (r.source === 'seed' && !r.functions) };   // a curated place with no function is a port we chose; one the seed marks as a road terminal is not
       this.byCode.set(r.code, ref);
       for (const n of names) for (const fk of nameForms(n)) { const l = this.byFull.get(fk) ?? this.byFull.set(fk, []).get(fk)!; if (!l.some((x) => x.code === ref.code)) l.push(ref); }
       for (const n of names) { const k = aliasKey(n); const list = this.byName.get(k) ?? this.byName.set(k, []).get(k)!; if (!list.some((x) => x.code === ref.code)) list.push(ref); }

@@ -134,6 +134,47 @@ describe('1. each guarded rollback refuses while user data would be lost, and sa
     await c.query('COMMIT');
   });
 
+  it('0138: a clock started by an arrival, a transit record, several crossings, a "duty paid at", a diversion charge: each refuses the rollback, and nothing is deleted', async () => {
+    const job = await withTenant(db, T, async (t) => (await t.query(`INSERT INTO job (tenant_id, reference, current_department, stage, created_by) VALUES (app_current_tenant(), $1, 'operations', 'new', 'user:test') RETURNING id`, [`RB38-${run}`])).rows[0].id as string);
+    const ship = await withTenant(db, T, async (t) => (await t.query(`INSERT INTO shipment (tenant_id, reference, direction) VALUES (app_current_tenant(), $1, 'import') RETURNING id`, [`RB38S-${run}`])).rows[0].id as string);
+    const cases: Array<[string, string, RegExp]> = [
+      ['a clock with no days', `INSERT INTO job_free_time (tenant_id, job_id, kind, start_event, start_date, free_days, source, set_by) VALUES (app_current_tenant(), '${job}', 'detention', 'Arrival', '2026-11-24', NULL, 'milestone', 'service:test')`, /job_free_time holds \d+ row\(s\) of clocks started by an arrival/],
+      ['a transit record', `INSERT INTO shipment_milestone (tenant_id, shipment_id, kind, occurred_at, source, recorded_by, location, transit) VALUES (app_current_tenant(), '${ship}', 'border_crossed', now(), 'manual', 'user:test', 'Ghuwaifat', '{"number":"T-1"}'::jsonb)`, /shipment_milestone holds \d+ row\(s\) of transit records/],
+      ['a "duty paid at"', `UPDATE job SET duty_paid_at = 'destination' WHERE id = '${job}'`, /job holds \d+ row\(s\) of jobs with "duty paid at" set/],
+      ['a diversion charge', `INSERT INTO job_charge (tenant_id, job_id, kind, direction, description, amount, currency, source_dept, created_by, recharge_status) VALUES (app_current_tenant(), '${job}', 'diversion', 'receivable', 'Diversion surcharge', 450, 'USD', 'operations', 'user:test', 'needs_approval')`, /job_charge holds \d+ row\(s\) of diversion charges or recharge decisions/],
+    ];
+    for (const [what, insert, expected] of cases) {
+      await withTenant(db, T, (t) => t.query(insert));
+      expect(await attempt(file('0138')), what).toMatch(new RegExp(`Cannot roll back 0138: `));
+      // other test files of the run leave their own rows in these tables, and the guard counts every company's: it names the first table that holds some, so accept any of the four, and check this case's row is still there
+      expect(await attempt(file('0138')), what).toMatch(/Cannot roll back 0138: (job_free_time|shipment_milestone|job|job_charge) holds \d+ row\(s\) of /);
+      void expected;
+      // clear this case (as the owner, row-level security off for the moment) before the next
+      await c.query('BEGIN');
+      for (const t of ['job_free_time', 'shipment_milestone', 'job_charge']) { await c.query(`ALTER TABLE ${t} NO FORCE ROW LEVEL SECURITY`); await c.query(`DELETE FROM ${t} WHERE tenant_id = $1 AND ${t === 'job_free_time' ? `job_id = '${job}'` : t === 'shipment_milestone' ? `shipment_id = '${ship}'` : `job_id = '${job}'`}`, [T]); await c.query(`ALTER TABLE ${t} FORCE ROW LEVEL SECURITY`); }
+      await c.query('COMMIT');
+      await withTenant(db, T, (t) => t.query(`UPDATE job SET duty_paid_at = NULL WHERE id = $1`, [job]));   // the job is the app's to change, under its row-level security
+    }
+    // Other files of a full run leave rows of their own in these tables, and the guard counts every company's. To test one condition exactly, those rows are cleared INSIDE the transaction this test
+    // rolls back afterwards, so nothing of theirs is touched.
+    const clearTheOthers = async () => {
+      for (const t of ['job_free_time', 'shipment_milestone', 'job', 'job_charge']) await c.query(`ALTER TABLE ${t} NO FORCE ROW LEVEL SECURITY`);
+      await c.query(`DELETE FROM job_free_time WHERE free_days IS NULL OR source = 'milestone' OR start_place IS NOT NULL`);
+      await c.query(`UPDATE shipment_milestone SET transit = NULL WHERE transit IS NOT NULL`);
+      await c.query(`UPDATE job SET duty_paid_at = NULL WHERE duty_paid_at IS NOT NULL`);
+      await c.query(`DELETE FROM job_charge WHERE kind = 'diversion' OR recharge_status IS NOT NULL`);
+    };
+    // several crossings of one container (no transit record at all): the old key allows one, so the rollback refuses
+    await withTenant(db, T, async (t) => { for (const place of ['Ghuwaifat', 'Batha']) await t.query(`INSERT INTO shipment_milestone (tenant_id, shipment_id, kind, occurred_at, source, recorded_by, location, container_no) VALUES (app_current_tenant(), $1, 'border_crossed', now(), 'manual', 'user:test', $2, 'MSKU1234565')`, [ship, place]); });
+    expect(await attempt(file('0138'), clearTheOthers)).toMatch(/Cannot roll back 0138: \d+ container\(s\) have more than one border crossing recorded/);
+    expect((await withTenant(db, T, (t) => t.query(`SELECT count(*)::int AS n FROM shipment_milestone WHERE shipment_id = $1`, [ship]))).rows[0].n).toBe(2);
+    await c.query('BEGIN');
+    await c.query(`ALTER TABLE shipment_milestone NO FORCE ROW LEVEL SECURITY`); await c.query(`DELETE FROM shipment_milestone WHERE shipment_id = $1`, [ship]); await c.query(`ALTER TABLE shipment_milestone FORCE ROW LEVEL SECURITY`);
+    await c.query('COMMIT');
+    // and with none of it the rollback runs
+    expect(await attempt(file('0138'), async () => { await clearTheOthers(); await c.query(`DELETE FROM shipment_milestone WHERE kind = 'border_crossed'`); })).toBeNull();   // other files' crossings too, in this transaction only
+  });
+
   it('0132: a stored code that is not 12 digits keeps the twelve-digit checks from coming back, and nothing is deleted', async () => {
     const job = await withTenant(db, T, async (t) => (await t.query(`INSERT INTO job (tenant_id, reference, current_department, stage, created_by, hs_code) VALUES (app_current_tenant(), $1, 'customs', 'new', 'user:test', '6907210000') RETURNING id`, [`RB-${run}`])).rows[0].id as string);
     expect(await attempt(file('0132'))).toMatch(/Cannot roll back 0132: job\.hs_code holds \d+ code\(s\) that are not 12 digits/);

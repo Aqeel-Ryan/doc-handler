@@ -1,4 +1,4 @@
-import { EMAIL_KINDS, type Field, type EmailMsg } from './kinds.ts';
+import { EMAIL_KINDS, PARTNER_FACING, type Field, type EmailMsg } from './kinds.ts';
 
 /** Merge fields are {{name}}, replaced by plain text and nothing else: no expression, no lookup, no code. Only the fields of the email type exist. */
 const TOKEN = /\{\{\s*([^{}]*?)\s*\}\}/g;
@@ -12,7 +12,8 @@ export function placeholderProblems(kind: string, text: string, where: string): 
   for (const m of text.matchAll(TOKEN)) {
     const n = m[1]!;
     if (!names.includes(n)) {
-      const near = names.find((x) => x.startsWith(n.slice(0, 4)) || n.startsWith(x.slice(0, 4)));
+      // the customer's name is not on an email to a partner, a haulier or a supplier: say what to use instead
+      const near = n === 'customer_name' && (PARTNER_FACING as readonly string[]).includes(kind) ? 'partner_name' : names.find((x) => x.startsWith(n.slice(0, 4)) || n.startsWith(x.slice(0, 4)));
       out.push(`${where}: “{{${n}}}” is not a field of this email${near ? ` (did you mean {{${near}}}?)` : ''}. The fields are: ${names.map((x) => `{{${x}}}`).join(', ')}.`);
     }
   }
@@ -70,4 +71,17 @@ export function sampleVars(kind: string, lang: 'en' | 'ar'): Record<string, stri
 export function emptyFieldLabel(name: string): string {
   for (const k of Object.values(EMAIL_KINDS)) { const f = k.fields.find((x) => x.name === name); if (f) return f.label; }
   return name;
+}
+
+/**
+ * Warnings about a template that is already SAVED (it passed when it was saved, or was saved before a field was taken away). Not errors: the email still drafts, with the field empty.
+ * The customer's name is never on an email to a partner, a haulier or a supplier, and on a reminder to a partner it is empty too: the warning names {{partner_name}}.
+ */
+export function templateWarnings(kind: string, t: { subject: string; body: string; signature?: string | null }): string[] {
+  const text = `${t.subject}\n${t.body}\n${t.signature ?? ''}`;
+  const uses = (name: string) => [...text.matchAll(TOKEN)].some((m) => m[1] === name);
+  const out: string[] = [];
+  if (uses('customer_name') && (PARTNER_FACING as readonly string[]).includes(kind)) out.push('{{customer_name}} is not part of this email, which goes to a partner. Use {{partner_name}}.');
+  if (uses('customer_name') && kind === 'chase') out.push('{{customer_name}} is empty on a reminder to a partner (a partner never sees the customer’s name). Use {{partner_name}}, or {{recipient_name}} for whoever the reminder is to.');
+  return out;
 }

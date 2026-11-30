@@ -13,6 +13,8 @@ import { AUTOMATION, companyName, startSourcing } from './sourcing.ts';
 import { countryName, parseLooseDate } from './text.ts';
 import { templateFor } from '../phase8/config.ts';
 import { customerLanguage, DraftLanguageMissing, type DraftLanguage } from '../drafts/language.ts';
+import { COUNTRY_CUSTOMS_ADJECTIVE, countryOfPort } from '@marsa/kernel';
+import { clearanceCountry } from '../customs-country.ts';
 import { composeFromTemplates, type Composed } from '../email-templates/engine.ts';
 import { fieldValues, jobFactsForEmail } from '../email-templates/facts.ts';
 import { senderVars } from '../email-templates/sender.ts';
@@ -472,16 +474,50 @@ export function statusMessage(job: JobRow, company: string, live: LiveStatus | n
 
 /** Where the job stands, in the customer's language (the stage's own sentence). */
 const whereItStands = (job: JobRow, l: 'en' | 'ar') => l === 'en' ? (FOR_CUSTOMER[job.stage] ?? (STAGES[job.current_department]?.find((x) => x.key === job.stage)?.label ?? 'being handled')) : (FOR_CUSTOMER_AR[job.stage] ?? 'قيد المتابعة');
-const CUSTOMS_MILESTONES = new Set(['held by customs', 'released by customs']);
-export interface MilestoneSpec { label: string; at: string; container?: string | null }
+const CUSTOMS_KINDS = new Set(['customs_held', 'customs_inspection', 'customs_released']);
+const KIND_OF_LABEL: Record<string, string> = { 'held by customs': 'customs_held', 'customs inspection': 'customs_inspection', 'released by customs': 'customs_released', arrived: 'arrived', discharged: 'discharged', delivered: 'delivered', 'gate-out': 'gate_out', departed: 'departed' };
+/** What a milestone draft remembers about the fact, so it can be written again (another language, another template) with the same words. `place` is where it happened as typed, `country` the country of that place when it is known. */
+export interface MilestoneSpec { label: string; at: string; container?: string | null; kind?: string | null; place?: string | null; country?: string | null; legMode?: string | null }
+const kindOf = (m: { label: string; kind?: string | null }): string | null => m.kind ?? KIND_OF_LABEL[m.label.toLowerCase()] ?? null;
+export const isCustomsMilestone = (m: { label: string; kind?: string | null }) => CUSTOMS_KINDS.has(kindOf(m) ?? '');
+
+/**
+ * The sentence the customer reads about a milestone, and the label of the line "Latest: ...". A customs fact names whose customs and where: "released by UAE customs at Fujairah for transit". The plain
+ * "Customs has released your cargo" is only said when the release is in the job's own customs country, or when no place was recorded at all (nothing is claimed about another country then).
+ * `clearance` is the job's customs country. A place that is named but whose country is not known is named without a country, and never called the job's customs.
+ */
+export function milestoneWords(m: { label: string; kind?: string | null; place?: string | null; country?: string | null; legMode?: string | null }, clearance: string | null): { said: { en: string; ar: string } | undefined; label: { en: string; ar: string } } {
+  const k = kindOf(m), place = m.place?.trim() || null;
+  const plain = MILESTONE_FOR_CUSTOMER[m.label.toLowerCase()] ?? (k ? MILESTONE_FOR_CUSTOMER[k] : undefined);
+  if ((k === 'customs_released' || k === 'customs_held') && place) {
+    const here = !!m.country && !!clearance && m.country === clearance;
+    if (!here) {
+      const adj = m.country ? COUNTRY_CUSTOMS_ADJECTIVE[m.country] : undefined;
+      const foreign = !!m.country && !!clearance && m.country !== clearance;   // another country's customs, and the cargo goes on: a transit
+      if (k === 'customs_released') {
+        const en = `released by ${adj ? `${adj.en} customs` : 'customs'} at ${place}${foreign ? ' for transit' : ''}`;
+        const ar = `${adj ? `أفرجت الجمارك ${adj.ar}` : 'أفرجت الجمارك'} عن بضاعتكم في ${place}${foreign ? ' للعبور' : ''}`;
+        return { said: { en: `Your cargo has been ${en}.`, ar: `${ar}.` }, label: { en: en[0]!.toUpperCase() + en.slice(1), ar } };
+      }
+      const en = `held by ${adj ? `${adj.en} customs` : 'customs'} at ${place}`;
+      const ar = `${adj ? `تحتجز الجمارك ${adj.ar}` : 'تحتجز الجمارك'} بضاعتكم في ${place}`;
+      return { said: { en: `Your cargo is ${en} for checks and we are following it up.`, ar: `${ar} للفحص ونتابع الأمر.` }, label: { en: en[0]!.toUpperCase() + en.slice(1), ar } };
+    }
+  }
+  // the cargo reached its place of delivery by road: it did not arrive at a port, and a truck did not sail
+  if ((k === 'arrived' || k === 'discharged') && (m.legMode === 'road' || m.legMode === 'rail')) return { said: { en: 'Your cargo has arrived at its place of delivery.', ar: 'وصلت بضاعتكم إلى مكان التسليم.' }, label: { en: m.label, ar: m.label } };
+  if (k === 'departed' && (m.legMode === 'road' || m.legMode === 'rail')) return { said: { en: 'Your cargo has left the port by road and is on its way.', ar: 'غادرت بضاعتكم الميناء بالشاحنة وهي في الطريق.' }, label: { en: m.label, ar: m.label } };
+  return { said: plain, label: { en: m.label, ar: m.label } };
+}
 
 /** The wording the code has for a milestone status update, in both languages: the status update with the latest milestone put in front of "where it stands". */
-export function milestoneMessages(job: JobRow, company: string, live: LiveStatus | null, m: { label: string; at: Date; container?: string | null }) {
+export function milestoneMessages(job: JobRow, company: string, live: LiveStatus | null, m: { label: string; at: Date; container?: string | null; kind?: string | null; place?: string | null; country?: string | null; legMode?: string | null }, clearance: string | null = null) {
   const day = m.at.toISOString().slice(0, 10);
-  const line = `${m.label}${m.container ? ` (container ${m.container})` : ''} on ${day}.`;
-  const lineAr = `${m.label} ${m.container ? `(الحاوية ${m.container}) ` : ''}بتاريخ ${day}.`;
+  const w = milestoneWords(m, clearance);
+  const line = `${w.label.en}${m.container ? ` (container ${m.container})` : ''} on ${day}.`;
+  const lineAr = `${w.label.ar} ${m.container ? `(الحاوية ${m.container}) ` : ''}بتاريخ ${day}.`;
   const en = statusMessage(job, company, live, m.at), ar = statusMessageAr(job, company, live, m.at);
-  const said = MILESTONE_FOR_CUSTOMER[m.label.toLowerCase()];
+  const said = w.said;
   if (said) {
     en.body = en.body.replace(/Where it stands: [^\n]*/, `Where it stands: ${said.en}`);
     ar.body = ar.body.replace(/الوضع الآن: [^\n]*/, `الوضع الآن: ${said.ar}`);
@@ -518,9 +554,9 @@ export async function composeStatusEmail(tx: Tx, job: JobRow, spec: Record<strin
     const m = transshipmentMessage(job, company, live, spec as TransshipmentSpec); en = m.en; ar = m.ar;
     const t = transshipmentSentence(spec as TransshipmentSpec); status.en = t.en; status.ar = t.ar;
   } else if (spec.milestone) {
-    const ms = { label: String(spec.milestone.label), at: new Date(spec.milestone.at), container: (spec.milestone.container as string | null) ?? null };
-    const m = milestoneMessages(job, company, live, ms); en = m.en; ar = m.ar; today = ms.at;
-    if (CUSTOMS_MILESTONES.has(ms.label.toLowerCase())) kind = 'customs_status';
+    const ms = { ...(spec.milestone as MilestoneSpec), at: new Date(spec.milestone.at), container: (spec.milestone.container as string | null) ?? null };
+    const m = milestoneMessages(job, company, live, ms, (await clearanceCountry(tx, job.id)).country); en = m.en; ar = m.ar; today = ms.at;
+    if (isCustomsMilestone(ms)) kind = 'customs_status';
     if (m.said) { status.en = m.said.en; status.ar = m.said.ar; }
     latest.en = `Latest: ${m.line}`; latest.ar = `آخر مستجد: ${m.lineAr}`;
   } else {
@@ -615,20 +651,24 @@ const MILESTONE_FOR_CUSTOMER: Record<string, { en: string; ar: string }> = {
  * journey, for a person to read and send. One open draft per job: a milestone that comes while a draft is waiting adds nothing, so a customer is never sent a stack.
  * Returns true when a draft was made.
  */
-export async function draftMilestoneNotice(tx: Tx, shipmentId: string, milestone: { label: string; at: Date; container?: string | null }): Promise<boolean> {
+export async function draftMilestoneNotice(tx: Tx, shipmentId: string, milestone: { label: string; at: Date; container?: string | null; kind?: string | null; location?: string | null; locationCode?: string | null; legMode?: string | null }): Promise<boolean> {
   const row = (await tx.query(`SELECT * FROM job WHERE shipment_id = $1 AND status = 'open' AND customer_email IS NOT NULL ORDER BY created_at LIMIT 1`, [shipmentId])).rows[0];
   if (!row) return false;
   const job = jobRow(row);
   const company = await companyName(tx);
   const lang = await customerLanguage(tx, job);
-  const line = `${milestone.label}${milestone.container ? ` (container ${milestone.container})` : ''} on ${milestone.at.toISOString().slice(0, 10)}.`;
+  // what the draft says about where it happened and whose customs it was: the place as typed, and its country when the port table knows it
+  const place = milestone.location?.trim() || null;
+  const country = milestone.locationCode ? countryOfPort(milestone.locationCode) : null;
+  const words = milestoneWords({ label: milestone.label, kind: milestone.kind, place, country, legMode: milestone.legMode }, (await clearanceCountry(tx, job.id)).country);
+  const line = `${words.label.en}${milestone.container ? ` (container ${milestone.container})` : ''} on ${milestone.at.toISOString().slice(0, 10)}.`;
   // How this customer wants notices: email (the default), WhatsApp, or both. Telegram is never a customer channel. A WhatsApp preference with no usable number falls back to email.
   const pref = await noticePreferenceFor(tx, job.customer_email);
   const wantsWa = !!pref && pref.channel !== 'email' && !!pref.whatsapp;
   const wantsEmail = !pref || pref.channel !== 'whatsapp' || !wantsWa;
   let made = 0;
   if (wantsEmail) {
-    const spec = { kind: 'status_update', milestone: { label: milestone.label, at: milestone.at.toISOString(), container: milestone.container ?? null } };
+    const spec = { kind: 'status_update', milestone: { label: milestone.label, at: milestone.at.toISOString(), container: milestone.container ?? null, kind: milestone.kind ?? null, place, country, legMode: milestone.legMode ?? null } satisfies MilestoneSpec };
     const base = await composeStatusEmail(tx, job, spec, { lang, userId: null, company });
     made += (await tx.query(
       `INSERT INTO job_message (tenant_id, job_id, kind, to_addrs, cc_addrs, subject, body, created_by, channel, language, spec) VALUES (app_current_tenant(), $1, 'status_update', $2, $3, $4, $5, $6, 'email', $7, $8) ON CONFLICT DO NOTHING`,

@@ -127,6 +127,23 @@ async function noteOnce(tx: Tx, jobId: string, kind: string, summary: string): P
 
 const fmtDay = (d: string | Date) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
+export const DUTY_PAID_AT = ['first_gcc_entry', 'destination'] as const;
+export type DutyPaidAt = (typeof DUTY_PAID_AT)[number];
+export const DUTY_PAID_AT_MISSING = 'Where the duty is paid (at the first entry into the customs bloc, or at the destination)';
+
+/** A person with customs rights records where the duty is paid for this job (or takes it back). No default: until it is set, an import declaration is not ready. */
+export async function setDutyPaidAt(tx: Tx, actor: Actor, jobId: string, value: string | null): Promise<void> {
+  if (!(actor.role === 'owner' || actor.role === 'manager' || actor.functions?.includes('customs'))) throw new WorkflowError('forbidden', 'Only Customs, a Manager or an Owner records where the duty is paid.');
+  if (value !== null && !(DUTY_PAID_AT as readonly string[]).includes(value)) throw new WorkflowError('invalid', 'Choose where the duty is paid: at the first entry or at the destination.');
+  const job = jobRow(await lockJob(tx, actor, jobId));
+  if (job.status !== 'open') throw new WorkflowError('conflict', 'This job is closed.');
+  const before = (job as unknown as { duty_paid_at?: string | null }).duty_paid_at ?? null;
+  if (before === value) return;
+  await tx.query(`UPDATE job SET duty_paid_at = $2, updated_at = now() WHERE id = $1`, [jobId, value]);
+  await audit(tx, { actor: actor.label, action: 'customs.duty_paid_at', entity: 'job', entityId: jobId, data: { from: before, to: value } });
+  await addEvent(tx, jobId, { department: 'customs', kind: 'note', actor: actor.label, summary: value ? `Duty is paid ${value === 'destination' ? 'at the destination' : 'at the first entry'}.` : 'Where the duty is paid was cleared.' });
+}
+
 /** One look at one job in Customs: refresh the worksheet and its checklist, say what it waits on, watch the last free day. Returns what it did. */
 export async function customsTick(tx: Tx, jobId: string, s: FileSignalsLike, tariff: TariffInfo | null, now = new Date()): Promise<string[]> {
   const did: string[] = [];
@@ -150,6 +167,9 @@ export async function customsTick(tx: Tx, jobId: string, s: FileSignalsLike, tar
   const ship = job.shipment_id ? (await tx.query(`SELECT transit_through_country, is_free_zone FROM shipment WHERE id = $1`, [job.shipment_id])).rows[0] : null;
   const admitted = !!(await tx.query(`SELECT 1 FROM declaration_header WHERE job_id = $1 AND admission_until IS NOT NULL`, [jobId])).rows[0];
   const derived: DeclarationKind = job.direction === 'transit' || ship?.transit_through_country ? 'transit' : job.direction === 'export' ? 'export' : ship?.is_free_zone ? 'free_zone_entry' : admitted ? 'temporary_admission' : 'import';
+  // Where the duty is paid is a decision a person records on the job, with no default: an import (or a release that is taxed as one) is not ready until it is. The kinds without import duty do not ask.
+  if (['import', 'bonded_release', 'free_zone_release'].includes(cur?.kind_manual ? cur.kind : derived) && !(job as unknown as { duty_paid_at?: string | null }).duty_paid_at) missing.push(DUTY_PAID_AT_MISSING);
+  Object.assign(data, { duty_paid_at: (job as unknown as { duty_paid_at?: string | null }).duty_paid_at ?? null });
   // what MARSA suggests from the shipment is only a suggestion: a change of it takes a declarant's confirmation away
   if (cur && !cur.kind_manual && cur.kind !== derived && ['draft', 'ready'].includes(cur.status)) await tx.query(`UPDATE customs_declaration SET kind = $2, regime_confirmed_by = NULL, regime_confirmed_at = NULL WHERE job_id = $1`, [jobId, derived]);
   const open = !cur || cur.status === 'draft' || cur.status === 'ready';

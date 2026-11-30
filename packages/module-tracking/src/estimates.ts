@@ -70,7 +70,8 @@ export async function reportEstimate(db: Db, tenantId: string, shipmentId: strin
 async function actualFor(db: Db, tenantId: string, shipmentId: string, seq: number, field: EstimateField, legsCount: number): Promise<Date | null> {
   const kinds = field === 'departure' ? ['departed'] : ['arrived', 'discharged'];
   if ((field === 'departure' && seq !== 1) || (field === 'arrival' && seq !== legsCount)) return null; // milestones describe the whole journey: first departure, last arrival
-  const rows = (await withTenant(db, tenantId, (tx) => tx.query(`SELECT kind, min(occurred_at) AS at FROM shipment_milestone WHERE shipment_id = $1 AND kind = ANY($2) GROUP BY kind`, [shipmentId, kinds]))).rows as Array<{ kind: string; at: Date }>;
+  // A fact tied to another leg is not this leg's (the arrival at the sea port is not the arrival of the truck that follows it); a fact with no leg describes the whole journey.
+  const rows = (await withTenant(db, tenantId, (tx) => tx.query(`SELECT kind, min(occurred_at) AS at FROM shipment_milestone WHERE shipment_id = $1 AND kind = ANY($2) AND (leg_id IS NULL OR leg_id IN (SELECT id FROM shipment_leg WHERE shipment_id = $1 AND sequence = $3)) GROUP BY kind`, [shipmentId, kinds, seq]))).rows as Array<{ kind: string; at: Date }>;
   for (const k of kinds) { const r = rows.find((x) => x.kind === k); if (r) return r.at; }
   return null;
 }

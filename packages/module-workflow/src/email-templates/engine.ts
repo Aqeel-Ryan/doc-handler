@@ -3,7 +3,7 @@ import { audit } from '@marsa/kernel';
 import { composeDraft, DIVIDER, type DraftLanguage, type Msg as DraftMsg } from '../drafts/language.ts';
 import { WorkflowError } from '../jobs.ts';
 import { EMAIL_KINDS, type EmailMsg } from './kinds.ts';
-import { renderMsg, renderText, templateProblems } from './render.ts';
+import { renderMsg, renderText, templateProblems, templateWarnings } from './render.ts';
 
 /**
  * Email templates in three layers, most specific first: the person's own, the company's (an Owner or Manager can LOCK it, and then nobody overrides it: legal wording, a disclaimer), then the system
@@ -147,7 +147,7 @@ export async function saveEmailSignature(tx: Tx, w: Who, signature: string): Pro
 
 // ── drafting ──
 /** `signature` says whose signature the draft carries: the sender's own, the company's locked one, the template's own block, or none (then the sender's is added when they send; see sendSignature). */
-export interface Used { lang: 'en' | 'ar'; source: 'user' | 'company' | 'code'; templateId: string | null; version: number | null; signature?: 'user' | 'company' | 'template' | 'none' }
+export interface Used { lang: 'en' | 'ar'; source: 'user' | 'company' | 'code'; templateId: string | null; version: number | null; signature?: 'user' | 'company' | 'template' | 'none'; /** what a saved template uses that this email no longer has (templateWarnings): shown on the draft */ warnings?: string[] }
 export interface Composed extends DraftMsg { used: Used[]; empty: string[]; defaultCc: string[] }
 
 /**
@@ -181,7 +181,8 @@ export async function composeFromTemplates(tx: Tx, o: {
     const whose = !sig ? 'none' : locked ? 'company' : mine ? 'user' : 'template';
     const body = sig ? `${r.body.replace(/\s+$/, '')}\n\n${renderText(o.kind, sig, o.vars(l)).text}` : r.body;
     if (!defaultCc.length) defaultCc = t.defaultCc;
-    used.push({ lang: l, source: t.source, templateId: t.id, version: t.version, signature: whose });
+    const warnings = templateWarnings(o.kind, t);
+    used.push({ lang: l, source: t.source, templateId: t.id, version: t.version, signature: whose, ...(warnings.length ? { warnings } : {}) });
     return () => ({ subject: r.subject, body });
   };
   const need = o.lang === 'both' ? (['en', 'ar'] as const) : ([o.lang] as const);

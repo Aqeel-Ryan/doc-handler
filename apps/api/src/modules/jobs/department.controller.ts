@@ -1,4 +1,4 @@
-import { Body, ConflictException, Controller, Get, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Post, Req } from '@nestjs/common';
+import { Body, ConflictException, Controller, Get, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Post, Put, Req } from '@nestjs/common';
 import { z } from 'zod';
 import { visibleDepartments } from '@marsa/access';
 import { withoutViewer, withTenant } from '@marsa/db';
@@ -6,7 +6,7 @@ import { audit } from '@marsa/kernel';
 import { queries, type Deps } from '@marsa/module-consistency';
 import { lookupTariffLine, runCustomsChecks, type TariffLookupResult } from '@marsa/module-requirements';
 import {
-  customsEvalContext, raiseCustomsTasks, customsTick, dutyEstimate, flagHs, lateAmendmentView, setCutoffs, followUp, getDeclaration, getJob, jobMessages, OPS_AUTOMATION, OPS_KINDS, operationsTick, recordDutyPaid, recordInspection, recordReleased, recordSubmitted,
+  customsEvalContext, raiseCustomsTasks, customsTick, dutyEstimate, flagHs, lateAmendmentView, setCutoffs, followUp, getDeclaration, getJob, jobMessages, OPS_AUTOMATION, OPS_KINDS, operationsTick, recordDutyPaid, setDutyPaidAt, recordInspection, recordReleased, recordSubmitted,
   declarationPack, DECLARATION_KINDS, NO_RULE, REGIMES, rulesFor, sanctions, setDeclarationKind, setRegime,
   setHsCode, tariffInfoOf, worksheetText, WorkflowError, jobFileMismatches, loadPortIndex, type FileSignalsLike, type JobDetail,
 } from '@marsa/module-workflow';
@@ -144,7 +144,7 @@ export class DepartmentController {
     const lookup = job.hs_code ? safeLookup(job.hs_code) : null;
     const estimate = lookup?.status === 'found' ? dutyEstimate({ dutyPercent: lookup.duty_percent, cargoValue: job.cargo_value, currency: job.cargo_currency, prohibited: lookup.is_prohibited }) : null;
     const work = job.access === 'work';
-    const extra = await withTenant(this.deps.db, req.tenantId, (tx) => tx.query(`SELECT customs_regime, bonded_warehouse, to_char(bonded_until, 'YYYY-MM-DD') AS bonded_until, direction, (SELECT s.transit_through_country FROM shipment s WHERE s.id = job.shipment_id) AS through_country FROM job WHERE id = $1`, [job.id])).then((r) => r.rows[0] ?? {});
+    const extra = await withTenant(this.deps.db, req.tenantId, (tx) => tx.query(`SELECT customs_regime, bonded_warehouse, to_char(bonded_until, 'YYYY-MM-DD') AS bonded_until, direction, duty_paid_at, (SELECT s.transit_through_country FROM shipment s WHERE s.id = job.shipment_id) AS through_country FROM job WHERE id = $1`, [job.id])).then((r) => r.rows[0] ?? {});
     const rules = await withTenant(this.deps.db, req.tenantId, (tx) => rulesFor(tx, { hs: job.hs_code, direction: extra.direction ?? null, regime: extra.customs_regime ?? 'clearance' }));
     return {
       hs_code: job.hs_code, hs_status: job.hs_status, hs_set_by: job.hs_set_by, hs_flag: job.hs_flag, cargo_value: job.cargo_value, cargo_currency: job.cargo_currency,
@@ -153,6 +153,7 @@ export class DepartmentController {
       duty_message: lookup?.status === 'found' ? null : NO_RULE, rules,
       // The cargo passes THROUGH this country (a hub here), separate from an import into it. MARSA applies no rule for it: rules come only from the company's own upload.
       through_country: !!extra.through_country,
+      duty_paid_at: extra.duty_paid_at ?? null,
       regime: extra.customs_regime ?? null, bonded_warehouse: extra.bonded_warehouse ?? null, bonded_until: extra.bonded_until ?? null,
       can_set: work && job.status === 'open' ? (job.current_department === 'customs' ? 'confirmed' : job.current_department === 'sales' && job.hs_status !== 'confirmed' ? 'provisional' : null) : null,
       can_flag: work && job.status === 'open' && (job.current_department === 'documentation' || job.current_department === 'operations'),
@@ -285,6 +286,21 @@ export class DepartmentController {
   @HttpCode(200)
   released(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
     return this.step(req, id, (tx, actor) => recordReleased(tx, actor, id));
+  }
+
+  /** Where the duty is paid: first entry or destination, set by Customs, never defaulted. An import declaration is not ready without it. */
+  @InModule('customs')
+  @Need('job.work')
+  @Put('jobs/:id/duty-paid-at')
+  @HttpCode(200)
+  async dutyPaidAt(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    const actor = workflowActor(req);
+    const b = parse(z.object({ value: z.enum(['first_gcc_entry', 'destination']).nullable() }).strict(), body, messagesOnly);
+    const job = await withTenant(this.deps.db, req.tenantId, (tx) => getJob(tx, actor, id));
+    if (!job) throw new NotFoundException('Not found.');
+    if (job.access !== 'work') throw new WorkflowError('forbidden', 'You cannot work on that job.');
+    await withTenant(this.deps.db, req.tenantId, (tx) => setDutyPaidAt(tx, actor, id, b.value)).catch(workflowHttpError);
+    return { duty_paid_at: b.value };
   }
 
   @InModule('customs')

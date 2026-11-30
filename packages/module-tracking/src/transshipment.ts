@@ -13,6 +13,14 @@ import type { MilestoneKind } from './milestones.ts';
  */
 export const HUB_KINDS = ['transshipment_discharged', 'transshipment_loaded', 'hub_departed'] as const;
 export const isHubKind = (k: string): boolean => (HUB_KINDS as readonly string[]).includes(k);
+/**
+ * The leg that ends at the port of discharge: the LAST SEA OR AIR leg. A road or rail leg after it is the on-carriage to the place of delivery, never part of the sea journey, so the sea leg's
+ * arrival is the shipment's arrival at its port (docs/plans/DIVERSION-ROAD.md, G1). A journey with no sea or air leg (a truck all the way) ends at its last leg.
+ */
+export function finalPortLeg<T extends { sequence: number; mode: string }>(legs: T[]): T | undefined {
+  for (let i = legs.length - 1; i >= 0; i--) if (legs[i]!.mode === 'sea' || legs[i]!.mode === 'air') return legs[i];
+  return legs.at(-1);
+}
 /** The facts a customer is told about when they happen at the FINAL port. */
 export const FINAL_NOTIFY: MilestoneKind[] = ['arrived', 'discharged'];
 const DISCHARGE_LIKE = ['arrived', 'discharged', 'transshipment_discharged'];
@@ -38,6 +46,8 @@ export interface EventResolution {
   hubChanged: { planned: string | null; actual: string; legSequence: number } | null;
   /** A place was named, it is not the final port, and it matches no leg: recorded as written (kind unrecognised_discharge), never an arrival. */
   unrecognised?: boolean;
+  /** The mode of the leg the event belongs to (sea, air, road, rail), when there is one: a truck leg is worded as a truck, never as a vessel. */
+  legMode?: LegMode | null;
 }
 
 /**
@@ -56,7 +66,7 @@ export async function resolveEvent(tx: Tx, shipmentId: string, i: { kind: Milest
    * keeps the behaviour from before legs existed.
    */
   const finalCode = async (): Promise<string | null> => {
-    const fromLeg = legs.at(-1)?.discharge_locode ?? null;
+    const fromLeg = finalPortLeg(legs)?.discharge_locode ?? null;
     if (fromLeg) return fromLeg;
     const dest = (await tx.query(`SELECT destination_port FROM job WHERE shipment_id = $1 ORDER BY created_at LIMIT 1`, [shipmentId])).rows[0]?.destination_port as string | undefined;
     return dest ? portCodeOf(resolver, dest, 'sea') : null;
@@ -67,35 +77,38 @@ export async function resolveEvent(tx: Tx, shipmentId: string, i: { kind: Milest
     if (namedDischarge && !(code && code === (await finalCode()))) return unrecognised;
     return { ...base, locationCode: code, notifiable: base.notifiable && !isHubKind(i.kind) };
   }
-  const first = legs[0]!, last = legs.at(-1)!;
+  const first = legs[0]!, fin = finalPortLeg(legs)!;
+  const beforeFinal = (l: LegRow) => l.sequence < fin.sequence;   // a leg that ends at a hub
   const taken = async (kind: string, legId: string) => !!(await tx.query(`SELECT 1 FROM shipment_milestone WHERE shipment_id = $1 AND kind = $2 AND leg_id = $3 AND COALESCE(container_no, '') = COALESCE($4, '')`, [shipmentId, kind, legId, i.containerNo ?? null])).rows[0];
 
   let leg: LegRow | undefined;
   if (i.legSequence) leg = legs.find((l) => l.sequence === i.legSequence);
   else if (code && DISCHARGE_LIKE.includes(i.kind)) {
     const m = legs.filter((l) => samePortCode(l.discharge_locode, code, l.mode));
-    for (const l of m) { if (!(await taken(i.kind === 'transshipment_discharged' || l !== last ? 'transshipment_discharged' : i.kind, l.id))) { leg = l; break; } }
+    for (const l of m) { if (!(await taken(i.kind === 'transshipment_discharged' || beforeFinal(l) ? 'transshipment_discharged' : i.kind, l.id))) { leg = l; break; } }
     leg ??= m.at(-1);
   } else if (code && DEPART_LIKE.includes(i.kind)) {
     const m = legs.filter((l) => samePortCode(l.load_locode, code, l.mode));
-    for (const l of m) { if (!(await taken(l === first && i.kind === 'departed' ? 'departed' : i.kind === 'transshipment_loaded' ? 'transshipment_loaded' : 'hub_departed', l.id))) { leg = l; break; } }
+    for (const l of m) { if (!(await taken(l === first && i.kind === 'departed' ? 'departed' : l.sequence > fin.sequence ? 'departed' : i.kind === 'transshipment_loaded' ? 'transshipment_loaded' : 'hub_departed', l.id))) { leg = l; break; } }
     leg ??= m.at(-1);
   }
 
   if (leg) {
-    const isLast = leg.sequence === last.sequence, isFirst = leg.sequence === first.sequence;
+    const isFirst = leg.sequence === first.sequence, onCarriage = leg.sequence > fin.sequence;
     let kind = i.kind;
-    if (DISCHARGE_LIKE.includes(i.kind) && i.kind !== 'transshipment_discharged' && !isLast) kind = 'transshipment_discharged';
-    if (i.kind === 'departed' && !isFirst) kind = 'hub_departed';
+    // a discharge on a leg that ends at a hub is a hub discharge; at the final sea port (or after it, at the place of delivery) it is the arrival
+    if (DISCHARGE_LIKE.includes(i.kind) && i.kind !== 'transshipment_discharged' && beforeFinal(leg)) kind = 'transshipment_discharged';
+    // the truck leaving the port of discharge is the on-carriage's own departure, not the "transshipment port" departure of a vessel
+    if (i.kind === 'departed' && !isFirst && !onCarriage) kind = 'hub_departed';
     const hub = isHubKind(kind);
-    return { kind, legId: leg.id, legSequence: leg.sequence, locationCode: code, hub, notifiable: !hub && FINAL_NOTIFY.includes(kind) && isLast, hubChanged: null };
+    return { kind, legId: leg.id, legSequence: leg.sequence, locationCode: code, hub, notifiable: !hub && FINAL_NOTIFY.includes(kind) && leg.sequence >= fin.sequence, hubChanged: null, legMode: leg.mode };
   }
 
   // A hub discharge at a port the plan does not name (the carrier changed the hub): kept, attached to the first hub the plan expects, flagged for a person.
   if (code && i.kind === 'transshipment_discharged') {
-    const planned = legs.slice(0, -1).find((l) => l.discharge_locode);
+    const planned = legs.filter(beforeFinal).find((l) => l.discharge_locode);
     if (planned && !samePortCode(planned.discharge_locode, code, planned.mode)) {
-      return { kind: i.kind, legId: planned.id, legSequence: planned.sequence, locationCode: code, hub: true, notifiable: false, hubChanged: { planned: planned.discharge_locode, actual: code, legSequence: planned.sequence } };
+      return { kind: i.kind, legId: planned.id, legSequence: planned.sequence, locationCode: code, hub: true, notifiable: false, hubChanged: { planned: planned.discharge_locode, actual: code, legSequence: planned.sequence }, legMode: planned.mode };
     }
   }
   if (namedDischarge && !(code && code === (await finalCode()))) return unrecognised;
@@ -175,7 +188,7 @@ export async function voyageStateIn(tx: Tx, shipmentId: string): Promise<VoyageS
   const seqOf = new Map(legRows.map((l) => [l.id as string, l.sequence as number]));
   const overrides = (await tx.query(`SELECT * FROM leg_container WHERE shipment_id = $1`, [shipmentId])).rows;
   const ms = (await tx.query(`SELECT kind, container_no, leg_id FROM shipment_milestone WHERE shipment_id = $1 AND kind = ANY($2)`, [shipmentId, ['arrived', 'discharged', 'transshipment_discharged']])).rows as Array<{ kind: string; container_no: string | null; leg_id: string | null }>;
-  const lastSeq = legs.at(-1)!.sequence;
+  const lastSeq = legs.at(-1)!.sequence, finSeq = finalPortLeg(legs)!.sequence;
   const containers = new Set<string>([...overrides.map((o) => o.container_no as string), ...ms.filter((m) => m.container_no).map((m) => m.container_no as string)]);
   /** A container is on leg k+1 once it was discharged at the hub that ends leg k; it is done once it arrived or was discharged at the final port. */
   const legOf = (c: string | null): { leg: number; arrived: boolean } => {
@@ -185,7 +198,10 @@ export async function voyageStateIn(tx: Tx, shipmentId: string): Promise<VoyageS
       if (m.container_no && !c) continue;
       const seq = m.leg_id ? seqOf.get(m.leg_id) : undefined;
       if (m.kind === 'transshipment_discharged' && seq) leg = Math.max(leg, Math.min(seq + 1, lastSeq));
-      if ((m.kind === 'arrived' || m.kind === 'discharged') && (seq === undefined || seq === lastSeq)) arrived = true;
+      if ((m.kind === 'arrived' || m.kind === 'discharged') && (seq === undefined || seq >= finSeq)) {
+        arrived = true;   // at the port of discharge (the last sea leg), or later, at the place of delivery
+        if (seq !== undefined && seq === finSeq) leg = Math.max(leg, Math.min(finSeq + 1, lastSeq));   // the cargo is now on the on-carriage, if there is one
+      }
     }
     return { leg, arrived };
   };
@@ -261,7 +277,9 @@ export async function checkTransshipments(db: Db, tenantId: string, now: Date = 
       const legs = (await tx.query(`SELECT * FROM shipment_leg WHERE shipment_id = $1 ORDER BY sequence`, [s.id])).rows;
       const ms = (await tx.query(`SELECT kind, container_no, leg_id, occurred_at FROM shipment_milestone WHERE shipment_id = $1`, [s.id])).rows as Array<{ kind: string; container_no: string | null; leg_id: string | null; occurred_at: Date }>;
       const overrides = (await tx.query(`SELECT leg_id, container_no, actual_departure, latest_departure FROM leg_container WHERE shipment_id = $1`, [s.id])).rows;
-      for (let k = 0; k < legs.length - 1; k++) {
+      // only the legs that end at a hub: the sea leg that ends at the port of discharge, and any road leg after it, are not a connection to wait for
+      const finIdx = legs.findIndex((l) => l.id === finalPortLeg(legs as Array<{ id: string; sequence: number; mode: string }>)!.id);
+      for (let k = 0; k < finIdx; k++) {
         const hubLeg = legs[k]!, next = legs[k + 1]!;
         const hubName = hubLeg.discharge_port ?? hubLeg.discharge_locode ?? 'the hub';
         const discharged = ms.filter((m) => m.kind === 'transshipment_discharged' && m.leg_id === hubLeg.id);

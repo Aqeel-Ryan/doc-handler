@@ -84,7 +84,8 @@ Object.assign(EMAIL_KINDS, {
   chase: {
     key: 'chase', languages: ['en', 'ar'], label: 'Chaser for a message nobody answered', module: 'core', version: 1,
     fields: [...pickC('customer_name', 'job_number'), ...SENDER, pickC('company_name')[0]!,
-      F('recipient_name', 'Who the reminder is to: the customer’s name, or on a reminder about a rate request the partner’s name (never the customer’s)', false, 'Argus Trading', 'شركة أرغوس للتجارة'),
+      F('recipient_name', 'Who the reminder is to: the customer’s name, or on a reminder to a partner the partner’s name (never the customer’s)', false, 'Argus Trading', 'شركة أرغوس للتجارة'),
+      F('partner_name', 'Partner name, on a reminder to a freight partner (empty on a reminder to a customer)', false, 'Gulf Freight Partners'),
       F('reply_subject', 'Subject of the message being chased, as a reply', true, 'Re: [J-26-00777] Our quotation', 'رد: [J-26-00777] Our quotation'),
       F('original_subject', 'Subject of the message being chased', false, '[J-26-00777] Our quotation'),
       F('what_we_sent', 'What was sent (our quotation, our request for documents...)', false, 'our quotation', 'عرض سعرنا'),
@@ -112,6 +113,7 @@ Object.assign(EMAIL_KINDS, {
     key: 'truck_request', languages: ['en'], label: 'Request for a truck price to a haulier', module: 'transport', version: 1,
     fields: [...pickC('job_number'), ...SENDER, pickC('company_name')[0]!,
       F('haulier_name', 'Haulier name', true, 'Al Noor Transport'),
+      F('partner_name', 'Partner name: the same as the haulier’s', false, 'Al Noor Transport'),
       F('pickup_port', 'Collect from (port, as in the subject)', false, 'Hamad Port'),
       F('delivery_area', 'Delivery area (as in the subject)', false, 'Industrial Area'),
       F('collect_from', 'Collect from', true, 'Hamad Port'),
@@ -126,8 +128,11 @@ Object.assign(EMAIL_KINDS, {
     key: 'supplier_request', languages: ['en'], label: 'Request to a supplier for the shipment an invoice is for', module: 'accounts', version: 1,
     fields: [...SENDER, pickC('company_name')[0]!,
       F('supplier_name', 'Supplier name', true, 'Pacific Lines Ltd'),
+      F('partner_name', 'Partner name: the same as the supplier’s', false, 'Pacific Lines Ltd'),
       F('invoice_number', 'The supplier’s invoice number', true, 'INV-2291')],
     defaults: { en: { subject: 'Your invoice {{invoice_number}}: which shipment is it for?', body: 'Dear {{supplier_name}} team,\n\nWe received your invoice {{invoice_number}} but cannot tell which shipment it is for. Please send us the bill of lading number or the customs declaration number (and the container number, if you have it) it relates to, and we will match and process it.\n\nThank you.' } },
   },
 } satisfies Record<string, KindDef>);
+/** The types written to a freight partner, a haulier or a supplier. They have no customer_name: the customer is ours to know, not theirs. A saved template that still uses it is warned about, naming partner_name. */
+export const PARTNER_FACING = ['partner_request', 'truck_request', 'supplier_request'] as const;
 export const EMAIL_KIND_KEYS = Object.keys(EMAIL_KINDS);

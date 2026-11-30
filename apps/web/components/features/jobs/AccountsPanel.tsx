@@ -65,7 +65,20 @@ export function AccountsPanel({ jobId, v }: { jobId: string; v: AccountsViewData
                 )}</td>
               <td>{c.counterparty ?? '—'}</td>
               <td><b>{money(c.amount, c.currency)}</b></td>
-              <td className="small">{c.direction === 'payable' ? (c.settled_at ? <StatusPill tone="ok"><T>Paid</T>{c.settled_ref ? ` · ${c.settled_ref}` : ''}</StatusPill> : c.supplier_invoice_ref ? <StatusPill tone="wait"><T>Invoice</T> {c.supplier_invoice_ref}</StatusPill> : <StatusPill tone="need"><T>Awaiting their invoice</T></StatusPill>) : '—'}</td>
+              <td className="small">{c.recharge_status === 'needs_approval' ? (
+                <div data-testid="recharge-pending">
+                  <StatusPill tone="need"><T>To recharge to the customer: needs approval</T></StatusPill>
+                  {v.can_decide_recharge && (
+                    <form className="actions" style={{ justifyContent: 'flex-start', marginBlockStart: 6, flexWrap: 'wrap' }} onSubmit={(e) => e.preventDefault()}>
+                      <input className="input" name={`why-${c.id}`} placeholder={tr('Reason (needed to decline)')} aria-label={tr('Reason (needed to decline)')} data-testid="recharge-note" />
+                      <button className="button primary" type="button" disabled={!!busy} data-testid="recharge-approve" onClick={() => call(`rc-${c.id}`, `/jobs/${jobId}/accounts/charges/${c.id}/recharge`, { decision: 'approve' })}><T>Approve recharging</T></button>
+                      <button className="button" type="button" disabled={!!busy} data-testid="recharge-decline" onClick={(e) => { const note = (e.currentTarget.form?.elements.namedItem(`why-${c.id}`) as HTMLInputElement | null)?.value ?? ''; void call(`rc-${c.id}`, `/jobs/${jobId}/accounts/charges/${c.id}/recharge`, { decision: 'decline', note }); }}><T>Decline</T></button>
+                    </form>
+                  )}
+                </div>
+              ) : c.recharge_status === 'approved' ? <StatusPill tone="ok"><T>Approved for the customer's invoice</T></StatusPill>
+                : c.recharge_status === 'declined' ? <span data-testid="recharge-declined"><StatusPill tone="wait"><T>Declined: not recharged</T></StatusPill>{c.recharge_note ? <div className="small muted" dir="auto">{c.recharge_note}</div> : null}</span>
+                : c.direction === 'payable' ? (c.settled_at ? <StatusPill tone="ok"><T>Paid</T>{c.settled_ref ? ` · ${c.settled_ref}` : ''}</StatusPill> : c.supplier_invoice_ref ? <StatusPill tone="wait"><T>Invoice</T> {c.supplier_invoice_ref}</StatusPill> : <StatusPill tone="need"><T>Awaiting their invoice</T></StatusPill>) : '—'}</td>
             </tr>))}
           </tbody>
         </table></div>
@@ -78,7 +91,7 @@ export function AccountsPanel({ jobId, v }: { jobId: string; v: AccountsViewData
               <div className="grid-2" style={{ gap: 8 }}><label className="field"><span><T>Amount</T></span><input className="input" name="amount" type="number" min={0} step="any" required /></label><label className="field"><span><T>Currency</T></span><input className="input" name="cur" maxLength={3} defaultValue={l.currency} /></label></div>
               <div className="grid-2" style={{ gap: 8 }}>
                 <label className="field"><span><T>Is it</T></span><select className="input" name="dir"><option value="receivable"><T>Charged to the customer</T></option><option value="payable"><T>A cost we pay</T></option></select></label>
-                <label className="field"><span><T>Kind</T></span><select className="input" name="kind"><option value="handling"><T>Handling</T></option><option value="other"><T>Other</T></option><option value="freight"><T>Freight</T></option><option value="transport"><T>Transport</T></option><option value="duty"><T>Duty</T></option></select></label>
+                <label className="field"><span><T>Kind</T></span><select className="input" name="kind"><option value="handling"><T>Handling</T></option><option value="other"><T>Other</T></option><option value="freight"><T>Freight</T></option><option value="diversion"><T>Diversion surcharge (needs approval)</T></option><option value="transport"><T>Transport</T></option><option value="duty"><T>Duty</T></option></select></label>
               </div>
             </div>
             <div><button className="button" type="submit" disabled={!!busy}><T>Add</T></button></div>

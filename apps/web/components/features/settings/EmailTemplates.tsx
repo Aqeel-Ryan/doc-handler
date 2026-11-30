@@ -7,7 +7,7 @@ import { apiFetch, errorText } from '@/lib/client';
 export interface KindRow { kind: string; label: string; module: string; languages: Partial<Record<'en' | 'ar', { applies: 'default' | 'company' | 'user'; company: boolean; locked: boolean; yours: boolean }>> }
 interface Person { user_id: string; name: string; kind: string; lang: 'en' | 'ar'; version: number }
 interface Layer { subject: string; body: string; signature: string | null; defaultCc: string[]; locked: boolean; version: number }
-interface Detail { fields: Array<{ name: string; label: string; required: boolean }>; default: { subject: string; body: string }; company: Layer | null; yours: Layer | null; signature: string | null; applies: string; can_edit_company: boolean }
+interface Detail { fields: Array<{ name: string; label: string; required: boolean }>; default: { subject: string; body: string }; company: Layer | null; yours: Layer | null; warnings?: { company: string[]; yours: string[] }; signature: string | null; applies: string; can_edit_company: boolean }
 interface Preview { subject: string; body: string; empty: string[]; sample: boolean }
 
 /** Settings > Email templates: a list by email type (Default, Company or Yours, per language), and one editor with the fields of that email only, a preview, one Save and one Reset. */
@@ -126,6 +126,7 @@ export function EmailTemplates({ kinds, jobs }: { kinds: KindRow[]; jobs: Array<
             <button className="button small" aria-pressed={scope === 'company'} onClick={() => setScope('company')}><T>Company</T></button>
           </div>}
           {lockedByCompany && scope === 'user' && <p className="small" role="status"><T>The company has locked this template: you cannot change it for yourself.</T></p>}
+          {(scope === 'company' ? d.warnings?.company : d.warnings?.yours)?.map((w) => <p key={w} className="notice" role="note" data-testid="tpl-warning">{w}</p>)}
           <label className="field"><span><T>Subject</T></span><input className="input" dir={lang === 'ar' ? 'rtl' : 'ltr'} value={subject} disabled={!canEditHere} onChange={(e) => setSubject(e.target.value)} data-testid="tpl-subject" /></label>
           <label className="field"><span><T>Message</T></span><textarea className="input" rows={12} dir={lang === 'ar' ? 'rtl' : 'ltr'} value={body} disabled={!canEditHere} onChange={(e) => setBody(e.target.value)} data-testid="tpl-body" style={{ fontFamily: 'inherit' }} /></label>
           <div className="small"><T>Fields you can use in this email (click to add):</T>{' '}

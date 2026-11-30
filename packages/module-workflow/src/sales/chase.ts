@@ -69,8 +69,8 @@ export function chaseFields(m: { kind: string; subject: string; sent_at: Date },
   const en = l === 'en';
   const plain = m.subject.replace(/^\s*(Re|رد):\s*/i, '');
   return {
-    // customer_name is kept so a company template written with it still works; on a reminder to a partner it holds the partner's name, never the customer's
-    recipient_name: chaseRecipient(job, l), customer_name: chaseRecipient(job, l), job_number: job.reference, company_name: company,
+    // customer_name is the CUSTOMER's name, and nothing else: on a reminder to a partner it is empty (the partner never sees it); the partner's name is partner_name
+    recipient_name: chaseRecipient(job, l), customer_name: job.partner ? null : chaseRecipient(job, l), partner_name: job.partner?.name?.trim() || null, job_number: job.reference, company_name: company,
     original_subject: plain, reply_subject: (en ? chaseMessage(m, job, company, step) : chaseMessageAr(m, job, company, step)).subject,
     what_we_sent: (en ? KIND_WORDS : KIND_WORDS_AR)[m.kind] ?? (en ? 'our message' : 'رسالتنا'), sent_date: m.sent_at.toISOString().slice(0, 10), reminder_number: String(step),
     reminder_request: step > 1

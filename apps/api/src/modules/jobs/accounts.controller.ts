@@ -4,7 +4,7 @@ import { visibleDepartments } from '@marsa/access';
 import { withTenant } from '@marsa/db';
 import { audit } from '@marsa/kernel';
 import type { Deps } from '@marsa/module-consistency';
-import { addManualCharge, draftInvoice, getJob, jobMessages, ledger, liveInvoice, paySupplier, receivables, recordPayment, recordSupplierInvoice, salesMarginFor } from '@marsa/module-workflow';
+import { addDiversionSurcharge, addManualCharge, decideRecharge, draftInvoice, getJob, jobMessages, ledger, liveInvoice, paySupplier, receivables, recordPayment, recordSupplierInvoice, salesMarginFor } from '@marsa/module-workflow';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { messagesOnly, parse, workflowHttpError } from '../../common/http.ts';
 import { Need, recordDenial } from '../../common/permission.guard.ts';
@@ -14,7 +14,7 @@ import { jobMessageView } from './message-view.ts';
 import { InModule } from '../../common/module.guard.ts';
 
 const Charge = z.object({
-  kind: z.enum(['handling', 'other', 'freight', 'transport', 'duty']), direction: z.enum(['receivable', 'payable']), description: z.string().trim().min(1).max(300),
+  kind: z.enum(['handling', 'other', 'freight', 'transport', 'duty', 'diversion']), direction: z.enum(['receivable', 'payable']), description: z.string().trim().min(1).max(300),
   counterparty: z.string().trim().max(160).nullable().optional(), amount: z.number().positive().max(1e12), currency: z.string().trim().length(3),
 }).strict();
 const Ref = z.object({ ref: z.string().trim().max(80).nullable().optional() }).strict();
@@ -47,7 +47,7 @@ export class AccountsController {
       messages: (await jobMessages(tx, id)).filter((m) => m.kind === 'invoice' || m.kind === 'payment_reminder'),
       payments: (await tx.query(`SELECT p.amount, p.received_on, p.reference FROM invoice_payment p JOIN customer_invoice i ON i.id = p.invoice_id WHERE i.job_id = $1 ORDER BY p.recorded_at`, [id])).rows.map((r) => ({ amount: Number(r.amount), received_on: r.received_on, reference: r.reference })),
     }));
-    return { ...data, messages: data.messages.map(jobMessageView), can_work: job.access === 'work' && job.current_department === 'accounts' && job.status === 'open', stage: job.stage, ...(await sendingInfo(this.deps.db, req.tenantId, actor.userId)) };
+    return { ...data, messages: data.messages.map(jobMessageView), can_work: job.access === 'work' && job.current_department === 'accounts' && job.status === 'open', stage: job.stage, can_decide_recharge: job.access === 'work' && job.status === 'open' && (actor.role === 'owner' || actor.role === 'manager' || actor.functions.includes('accounts')), ...(await sendingInfo(this.deps.db, req.tenantId, actor.userId)) };
   }
 
   @Need('job.view')
@@ -60,11 +60,22 @@ export class AccountsController {
     return this.view(req, id);
   }
 
+  /** Approve recharging a diversion surcharge to the customer, or decline it with a reason (the line stays, declined). Accounts, a Manager or an Owner. */
+  @Need('job.work')
+  @Post('jobs/:id/accounts/charges/:chargeId/recharge')
+  @HttpCode(200)
+  recharge(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Param('chargeId', ParseUUIDPipe) chargeId: string, @Body() body: unknown) {
+    const b = parse(z.object({ decision: z.enum(['approve', 'decline']), note: z.string().trim().max(500).nullable().optional() }).strict(), body, messagesOnly);
+    return this.act(req, id, (tx, a) => decideRecharge(tx, a, id, chargeId, { decision: b.decision, note: b.note }));
+  }
+
   @Need('job.work')
   @Post('jobs/:id/accounts/charges')
   @HttpCode(200)
   charge(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
     const b = parse(Charge, body, messagesOnly);
+    // a diversion surcharge is never an ordinary charge: it is a line to recharge to the customer that needs a decision first
+    if (b.kind === 'diversion') return this.act(req, id, (tx, a) => addDiversionSurcharge(tx, a, id, { amount: b.amount, currency: b.currency, description: b.description, counterparty: b.counterparty }));
     return this.act(req, id, (tx, a) => addManualCharge(tx, a, id, { kind: b.kind, direction: b.direction, description: b.description, counterparty: b.counterparty, amount: b.amount, currency: b.currency }));
   }
 

@@ -18,6 +18,11 @@ export async function etaOf(tx: Tx, jobId: string): Promise<Date | null> {
   if (h) return new Date(Date.UTC(h.getFullYear(), h.getMonth(), h.getDate()));
   const s = (await tx.query(`SELECT shipment_id FROM job WHERE id = $1`, [jobId])).rows[0]?.shipment_id as string | null;
   if (!s) return null;
+  // A road or rail leg after the sea journey is how the cargo reaches the clearance point (the border, or the place of delivery): its ETA, not the sea arrival, is when the clearance is due.
+  // The leg's own estimate or actual wins; with none, the ETAs of the documents are all there is.
+  const road = (await tx.query(`SELECT coalesce(actual_arrival, latest_arrival, scheduled_arrival) AS at FROM shipment_leg
+    WHERE shipment_id = $1 AND mode IN ('road', 'rail') AND sequence > coalesce((SELECT max(sequence) FROM shipment_leg WHERE shipment_id = $1 AND mode IN ('sea', 'air')), 0) ORDER BY sequence DESC LIMIT 1`, [s])).rows[0]?.at as Date | null | undefined;
+  if (road) return new Date(road);
   const d = (await tx.query(`SELECT due_at FROM deadline WHERE shipment_id = $1 AND kind IN ('eta_final', 'eta_pod') ORDER BY due_at LIMIT 1`, [s])).rows[0]?.due_at as Date | undefined;
   return d ? new Date(d) : null;
 }

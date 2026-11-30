@@ -4,7 +4,7 @@ import { withTenant } from '@marsa/db';
 import { dbEntitlements } from '@marsa/kernel';
 import type { Deps } from '@marsa/module-consistency';
 import {
-  EMAIL_KINDS, emailLayersOf, emailTemplateHistory, peopleWithTemplates, personalTemplateOf, previewTemplate, redraftWithLayer, resetEmailTemplate, saveEmailSignature, saveEmailTemplate, setEmailLocked, userSignature,
+  EMAIL_KINDS, emailLayersOf, emailTemplateHistory, peopleWithTemplates, personalTemplateOf, previewTemplate, templateWarnings, redraftWithLayer, resetEmailTemplate, saveEmailSignature, saveEmailTemplate, setEmailLocked, userSignature,
   type Who,
 } from '@marsa/module-workflow';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
@@ -64,7 +64,7 @@ export class EmailTemplatesController {
     if (!k.languages.includes(lang)) throw new ForbiddenException('This email is only written in English.');
     return this.tx(req, async (tx) => {
       const { company, user } = await emailLayersOf(tx, kind, lang, w.userId);
-      return { kind, label: k.label, lang, version: k.version, fields: k.fields.map(({ name, label, required }) => ({ name, label, required })), default: k.defaults[lang]!, company, yours: user, signature: await userSignature(tx, w.userId),
+      return { kind, label: k.label, lang, version: k.version, fields: k.fields.map(({ name, label, required }) => ({ name, label, required })), default: k.defaults[lang]!, company, yours: user, warnings: { company: company ? templateWarnings(kind, company) : [], yours: user ? templateWarnings(kind, user) : [] }, signature: await userSignature(tx, w.userId),
         applies: company?.locked ? 'company' : user ? 'user' : company ? 'company' : 'default', can_edit_company: w.role === 'owner' || w.role === 'manager' };
     });
   }

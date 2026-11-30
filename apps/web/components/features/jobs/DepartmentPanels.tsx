@@ -113,10 +113,10 @@ export function CustomsPanel({ jobId, c, d }: { jobId: string; c: CustomsViewDat
   const router = useRouter();
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  async function post(path: string, body: unknown) {
+  async function post(path: string, body: unknown, method = 'POST') {
     setBusy(true);
     setErr(null);
-    const r = await apiFetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const r = await apiFetch(path, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     setBusy(false);
     if (!r.ok) return setErr(await errorText(r));
     router.refresh();
@@ -144,6 +144,15 @@ export function CustomsPanel({ jobId, c, d }: { jobId: string; c: CustomsViewDat
               <p className="small" style={{ margin: '4px 0 0' }}><T>Documents:</T> {c.rules.documents.join('; ') || '-'}<br /><T>Permits:</T> {c.rules.permits.join('; ') || '-'}{c.rules.notes.length ? <><br /><T>Notes:</T> {c.rules.notes.join(' / ')}</> : null}</p>
               <p className="small muted" style={{ margin: '2px 0 0' }}><T>From your upload:</T> {c.rules.sources.map((s) => `${s.set} ${s.version}, line ${s.line}`).join('; ')} <T>(code prefix</T> {c.rules.hs_prefix}).</p>
             </>}
+      </div>
+      <div style={{ marginBlockStart: 12 }} data-testid="duty-paid-at">
+        <b><T>Where the duty is paid</T></b>{' '}<span data-testid="duty-paid-at-now">{c.duty_paid_at === 'destination' ? tr('At the destination') : c.duty_paid_at === 'first_gcc_entry' ? tr('At the first entry into the customs bloc') : tr('Not recorded: an import declaration is not ready without it')}</span>
+        {c.can_regime && (
+          <select className="input" style={{ marginInlineStart: 8, inlineSize: 'auto' }} aria-label={tr('Where the duty is paid')} data-testid="duty-paid-at-select" value={c.duty_paid_at ?? ''} disabled={busy}
+            onChange={(e) => { void post(`/jobs/${jobId}/duty-paid-at`, { value: e.target.value || null }, 'PUT'); }}>
+            <option value="">{tr('Not recorded')}</option><option value="first_gcc_entry">{tr('At the first entry into the customs bloc')}</option><option value="destination">{tr('At the destination')}</option>
+          </select>
+        )}
       </div>
       <div style={{ marginBlockStart: 12 }}>
         <b><T>Procedure</T></b>{' '}{c.through_country && <span className="chip" data-testid="through-country"><T>Passing through, not imported</T></span>}{' '}<span data-testid="regime-now">{c.regime ?? tr('not recorded')}{c.regime === 'bonded' ? tr(' · {v0} · until {v1}', { v0: c.bonded_warehouse ?? '-', v1: c.bonded_until ?? 'not recorded' }) : ''}</span>
