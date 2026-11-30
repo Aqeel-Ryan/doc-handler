@@ -251,6 +251,35 @@ describe('a sea arrival with no road leg after it is as it was: no clocks are st
     expect(await post(p.sid, { kind: 'discharged', occurred_at: '2026-11-24T08:00:00Z', location: 'Hamad Port' })).toMatchObject({ kind: 'discharged', notifiable: true, customer_draft: true });
     expect(await sql((t) => clocksOf(t, p.jid, NOW))).toEqual([]);
   });
+  it('a plain sea arrival at Hamad (QAHMD) is exactly as before round 1: the notice and the alert, and NO clock of any kind (before round 1 only a person ever started one)', async () => {
+    const freeTimeRows = (jid: string) => sql(async (t) => (await t.query(`SELECT count(*)::int AS n FROM job_free_time WHERE job_id = $1`, [jid])).rows[0].n as number);
+    // with the one sea leg saved, and with no legs saved at all (how many shipments are): the same
+    for (const legs of [[{ sequence: 1, mode: 'sea', kind: 'main', loadPort: 'Shanghai', dischargePort: 'Hamad Port', latestArrival: d('2026-11-24T06:00:00Z') }], []] as Leg[][]) {
+      const p = await shipment({ destPort: 'Hamad Port', legs });
+      // the port is written as the code, then as the name: both are Hamad
+      const arrived = await post(p.sid, { kind: 'arrived', occurred_at: '2026-11-24T08:00:00Z', location: 'QAHMD' });
+      expect(arrived, JSON.stringify(arrived)).toMatchObject({ status: 'recorded', kind: 'arrived', hub: false, notifiable: true, customer_draft: true, locationCode: 'QAHMD' });
+      const discharged = await post(p.sid, { kind: 'discharged', occurred_at: '2026-11-24T09:00:00Z', location: 'Hamad Port' });
+      expect(discharged).toMatchObject({ status: 'recorded', kind: 'discharged', hub: false, notifiable: true, locationCode: 'QAHMD' });
+      // what the customer and the team get is what they always got
+      expect((await drafts(p.jid))[0]).toMatch(/Where it stands: Your cargo has arrived at the port of discharge\./);
+      expect((await alerts(p.sid)).sort()).toEqual(['arrived', 'discharged']);
+      expect(await tasks('Unrecognised port')).toEqual([]);
+      // and no clock: no row, no "days needed", no task asking for days, no timeline line, nothing for the tick to do
+      expect(await freeTimeRows(p.jid)).toBe(0);
+      expect(await sql((t) => clocksOf(t, p.jid, NOW))).toEqual([]);
+      expect(await sql(async (t) => (await t.query(`SELECT count(*)::int AS n FROM job_event WHERE job_id = $1 AND kind = 'freetime.started'`, [p.jid])).rows[0].n)).toBe(0);
+      expect(await sql((t) => freeTimeTick(t, p.jid, NOW))).toEqual([]);
+    }
+    expect((await tasks('enter the free days')).filter((x) => /Hamad/.test(x))).toEqual([]);
+    // the manual way is untouched: a person sets a clock with its days (never assumed), and it is theirs
+    const p = await shipment({ destPort: 'Hamad Port', legs: [{ sequence: 1, mode: 'sea', kind: 'main', loadPort: 'Shanghai', dischargePort: 'Hamad Port', latestArrival: d('2026-11-24T06:00:00Z') }] });
+    await post(p.sid, { kind: 'discharged', occurred_at: '2026-11-24T09:00:00Z', location: 'Hamad Port' });
+    expect((await owner.req('PUT', `/jobs/${p.jid}/free-time`, { kind: 'detention', start_event: 'Discharge at Hamad', start_date: '2026-11-24', free_days: 7, source: 'entered' })).status).toBe(200);
+    expect((await owner.req('PUT', `/jobs/${p.jid}/free-time`, { kind: 'demurrage', start_event: 'Discharge at Hamad', start_date: '2026-11-24', source: 'entered' })).status).toBe(400);   // no days: refused, as before
+    const clocks = await sql((t) => clocksOf(t, p.jid, NOW));
+    expect(clocks.map((c) => [c.kind, c.source, c.free_days, c.start_place, c.state])).toEqual([['detention', 'entered', 7, null, 'last_days']]);   // 24 to 30 November; today (the 29th) is two days from the end
+  });
   it('a real hub is still a hub: a discharge before the last sea leg is not an arrival, with or without a truck at the end', async () => {
     const h = await shipment({ destPort: 'Doha', legs: [
       { sequence: 1, mode: 'sea', kind: 'main', loadPort: 'Shanghai', dischargePort: 'Jebel Ali', latestArrival: d('2026-11-20T06:00:00Z') },
