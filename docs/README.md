@@ -35,6 +35,7 @@ MARSA reads every document on a sea-freight shipment, compares them against each
 | Requested documents: the job's checklist, reminders on working days, promises, cut-offs, reading the customer's answer | [[docs/guides/document-followups\|document-followups]] |
 | Emails to a customer: one thread per job, from whichever mailbox, how each provider threads | [[docs/guides/customer-thread\|customer-thread]] |
 | Transshipment: legs, hub events, rolled and dwell tasks, the leg-aware checks | [[docs/plans/TRANSSHIPMENT\|TRANSSHIPMENT]], [[docs/guides/tracking\|Tracking]] |
+| Cargo discharged at a port other than planned, or a sea port followed by road delivery across GCC borders (audit, gaps, smallest fixes) | [[docs/plans/DIVERSION-ROAD\|DIVERSION-ROAD]] |
 | Operations and Documentation screens: what Alerts, jobs, shipment files and bookings are, Tasks segments, enquiry allocation, handover to a person, the docked assistant | [[docs/plans/OPS-UI-STRUCTURE\|OPS-UI-STRUCTURE]] |
 | Port codes: Shanghai CNSHA/CNSGH, sea versus air, the seed audit against UN/LOCODE | [[docs/plans/PORT-CODES\|PORT-CODES]] |
 | The UI clean-up: what every sidebar entry and panel is for, and what was moved or removed | [[docs/plans/UI-CLEANUP\|UI-CLEANUP]], [[docs/plans/ui-cleanup/COMPARE\|COMPARE]] |
