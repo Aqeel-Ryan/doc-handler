@@ -21,9 +21,14 @@ The docs are an Obsidian vault (the repo root). Don't read them all; most are hi
 - When something you change makes a note wrong, fix the note, or add a `known-issues` entry if you can't fix it now. When a plan is done, set `status: archived` and move it to `docs/archive/`.
 - Generated notes: don't edit them by hand.
   - `docs/reference/DOCUMENT-FIELDS.md`: edit `packages/kernel/src/catalogue.ts` (frontmatter in `catalogue-doc.ts`), then run `pnpm docs:fields`. A unit test fails if they drift.
+  - `docs/reference/ENVIRONMENT.md`: edit `.env.example`, then run `pnpm docs:env`.
   - `docs/design/built/*.md`: written by `tools/dev/*-check.ts`.
   - The results section of `docs/plans/OCR-BAKEOFF.md`: written by `pnpm ocr:bakeoff`, between its markers.
 - Moving a note: update every `docs/...` path in code comments, `.env.example` and the scripts above too (`git grep "docs/<NAME>"`). Exception: never edit an applied migration in `packages/db/migrations/`, even a comment (`docs/reference/MIGRATIONS-RULE.md`).
+
+## Docs: the gate
+
+`pnpm lint` runs `tools/dev/check-docs.mjs` (also `pnpm docs:check`). It fails on a note with bad frontmatter, a wikilink that does not resolve, a note not linked from `docs/README.md`, a code path, `pnpm` script, env var, D-number or migration that does not exist, and a drifted generated note. A false positive goes in `tools/dev/check-docs.allow.json` with a reason; an entry that stops matching also fails. Records and `docs/archive/` skip the code checks.
 
 ## Knowledge graph
 

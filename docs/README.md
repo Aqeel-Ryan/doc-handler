@@ -38,6 +38,8 @@ MARSA reads every document on a sea-freight shipment, compares them against each
 | Operations and Documentation screens: what Alerts, jobs, shipment files and bookings are, Tasks segments, enquiry allocation, handover to a person, the docked assistant | [[docs/plans/OPS-UI-STRUCTURE\|OPS-UI-STRUCTURE]] |
 | Port codes: Shanghai CNSHA/CNSGH, sea versus air, the seed audit against UN/LOCODE | [[docs/plans/PORT-CODES\|PORT-CODES]] |
 | The UI clean-up: what every sidebar entry and panel is for, and what was moved or removed | [[docs/plans/UI-CLEANUP\|UI-CLEANUP]], [[docs/plans/ui-cleanup/COMPARE\|COMPARE]] |
+| Every environment variable (generated from `.env.example`) | [[docs/reference/ENVIRONMENT\|ENVIRONMENT]] |
+| Why `pnpm lint` fails on a note, and how to fix it | [[docs/guides/docs-gate\|docs-gate]] |
 | Adding a migration | [[docs/reference/MIGRATIONS-RULE\|MIGRATIONS-RULE]] |
 | Adding real scans or phone photos to the test corpus (privacy rules, answer-key format, redaction checklist) | [[docs/guides/real-scan-intake\|real-scan-intake]] |
 | Working on OCR | [[services/ocr/README\|OCR sidecars]], [[docs/plans/OCR-BAKEOFF\|OCR-BAKEOFF]] |
@@ -71,7 +73,7 @@ Outside `docs/`: [[services/ocr/README|OCR sidecars]], [[tools/customs-lookup/RE
 
 ## Everything else
 
-Records: [[docs/records/ARCHITECTURE-AUDIT|ARCHITECTURE-AUDIT]] (Phase 0 audit and Logentic-parity mapping, 19 Nov 2026), [[docs/records/JEV-EVALUATION|JEV-EVALUATION]] (classifier model test), [[docs/records/TRACKING-OPTIONS|TRACKING-OPTIONS]] (tracking vendors; owner still to choose).
+Records: [[docs/records/MAIL-SORTING-EVAL|MAIL-SORTING-EVAL]], [[docs/records/STATUS-MAIL-EVAL|STATUS-MAIL-EVAL]], [[docs/records/OCR-NOISE-CALIBRATION|OCR-NOISE-CALIBRATION]], [[docs/records/OCR-PATH-CHOICE|OCR-PATH-CHOICE]], [[docs/records/QATAR-RULES-PROVENANCE|QATAR-RULES-PROVENANCE]], [[docs/records/ARCHITECTURE-AUDIT|ARCHITECTURE-AUDIT]] (Phase 0 audit and Logentic-parity mapping, 19 Nov 2026), [[docs/records/JEV-EVALUATION|JEV-EVALUATION]] (classifier model test), [[docs/records/TRACKING-OPTIONS|TRACKING-OPTIONS]] (tracking vendors; owner still to choose).
 
 Browser-check reports: [[docs/design/built/checks|checks]], [[docs/design/built/connect-checks|connect-checks]], [[docs/design/built/ui-clean-checks|ui-clean-checks]], [[docs/design/built/v2-checks|v2-checks]].
 
