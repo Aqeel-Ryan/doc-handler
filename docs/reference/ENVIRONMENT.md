@@ -58,6 +58,7 @@ tags: [marsa/ops]
 | `WEB_ORIGIN` | commented out | `http://localhost:3000` | API port, and the web address: allowed to call the API (CORS) and where links in the chat point. Defaults shown. |
 | `TRUSTED_ORIGINS` | commented out |  | Extra origins allowed to make changes through the web app (comma-separated), e.g. the pnpm wa:tunnel web URL. |
 | `PG_POOL_MAX` | commented out | `10` | Postgres connections per process. |
+| `TRUST_PROXY` | commented out | `loopback` | How many proxy hops the API trusts for the client address (rate limits and session records count per address). A number, an address list, or loopback (default). Cloud Run: 2 (Google's front end, then the web service). deploy/gen-service-yaml.sh sets it. |
 | `TEST_DATABASE_URL` | commented out |  | Tests use the separate marsa_test database (pnpm test:db:create once), derived from the URLs above. Override only if yours lives elsewhere; a database name not ending in _test is refused. |
 | `TEST_DATABASE_OWNER_URL` | commented out |  | Tests use the separate marsa_test database (pnpm test:db:create once), derived from the URLs above. Override only if yours lives elsewhere; a database name not ending in _test is refused. |
 | `CUSTOMS_LOOKUP_DB` | commented out |  | GCC tariff lookup (read-only). Defaults to packages/module-requirements/data/marsa_customs_lookup.sqlite. |

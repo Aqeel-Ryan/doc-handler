@@ -1,16 +1,15 @@
-# gcloud builds submit --config deploy/cloudbuild.yaml --substitutions=_REPO=me-central1-docker.pkg.dev/<project>/marsa .
-# Builds the four targets of deploy/Dockerfile and pushes them. The shared install layer is cached from the first build.
+# Build and push only the images in _TARGETS (default: all four). Pick them from what changed:
+#   gcloud builds submit --config deploy/cloudbuild.yaml \
+#     --substitutions=_REPO=me-central1-docker.pkg.dev/<project>/marsa,_TARGETS="$(deploy/changed-targets.sh <deployed-commit>)" .
+# An empty _TARGETS builds nothing. Each build reuses the layers of the image already in the registry (--cache-from), so an unchanged install layer is not rebuilt.
 substitutions:
   _REPO: me-central1-docker.pkg.dev/PROJECT/marsa
+  _TARGETS: api worker migrate web
 options:
   machineType: E2_HIGHCPU_8
   logging: CLOUD_LOGGING_ONLY
 steps:
-  - id: api
-    name: gcr.io/cloud-builders/docker
-    env: ['DOCKER_BUILDKIT=1']
-    args: ['build', '-f', 'deploy/Dockerfile', '--target', 'api', '--build-arg', 'BUILDKIT_INLINE_CACHE=1', '-t', '${_REPO}/api:latest', '.']
-  - id: others
+  - id: build
     name: gcr.io/cloud-builders/docker
     env: ['DOCKER_BUILDKIT=1']
     entrypoint: bash
@@ -18,11 +17,8 @@ steps:
       - -c
       - |
         set -e
-        for t in worker migrate web; do
-          docker build -f deploy/Dockerfile --target $$t -t ${_REPO}/$$t:latest .
+        for t in $_TARGETS; do
+          docker pull ${_REPO}/$$t:latest || true
+          docker build -f deploy/Dockerfile --target $$t --build-arg BUILDKIT_INLINE_CACHE=1 --cache-from ${_REPO}/$$t:latest -t ${_REPO}/$$t:latest .
+          docker push ${_REPO}/$$t:latest
         done
-images:
-  - ${_REPO}/api:latest
-  - ${_REPO}/worker:latest
-  - ${_REPO}/migrate:latest
-  - ${_REPO}/web:latest

@@ -23,3 +23,6 @@ fixtures/booking_confirmations
 *.dump
 *.sql.gz
 backups
+# End-to-end tests and the working notes are not run in an image (test-corpus-* stay: the demo scenarios read them)
+e2e
+deployment-sesh.md

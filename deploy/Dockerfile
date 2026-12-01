@@ -10,9 +10,12 @@ ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH CI=true
 RUN corepack enable && corepack prepare pnpm@9.15.0 --activate
 WORKDIR /app
 
+# Dependencies come from the lockfile alone: `pnpm fetch` fills the store and is cached until pnpm-lock.yaml changes, so editing source does not download everything again.
 FROM base AS deps
+COPY pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm fetch
 COPY . .
-RUN pnpm install --frozen-lockfile
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --offline --frozen-lockfile
 
 # ---- API: Cloud Run sets PORT; it must listen on all interfaces (HOST) ----
 FROM deps AS api
@@ -44,8 +47,11 @@ FROM deps AS web-build
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN pnpm --filter @marsa/web build
 
-FROM web-build AS web
-ENV NODE_ENV=production
+# Next's standalone output holds only the files the server needs (output: 'standalone' in apps/web/next.config.mjs, traced from the repo root), so this image has no node_modules of the repo.
+FROM base AS web
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=8080 HOSTNAME=0.0.0.0
+COPY --from=web-build --chown=node:node /app/apps/web/.next/standalone ./
+COPY --from=web-build --chown=node:node /app/apps/web/.next/static ./apps/web/.next/static
 USER node
 EXPOSE 8080
-CMD ["sh", "-c", "cd apps/web && exec node_modules/.bin/next start -p ${PORT:-8080} -H 0.0.0.0"]
+CMD ["node", "apps/web/server.js"]

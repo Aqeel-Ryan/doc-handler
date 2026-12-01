@@ -26,6 +26,8 @@ const ctx = new AsyncLocalStorage<Context>();
 export const withContext = <T>(c: Context, fn: () => T): T => ctx.run({ ...ctx.getStore(), ...c }, fn);
 export const currentContext = (): Context => ctx.getStore() ?? {};
 
+/** Cloud Logging ranks an entry by `severity`; a line without it shows as DEFAULT. Same lines otherwise (`level` stays for anything already reading it). */
+const SEVERITY: Record<Level, string> = { debug: 'DEBUG', info: 'INFO', warn: 'WARNING', error: 'ERROR' };
 const LEVELS: Record<Level, number> = { debug: 10, info: 20, warn: 30, error: 40 };
 /** Keys that are never written, whatever a caller passes (defence in depth; callers should not pass them at all). */
 const REDACT = /pass(word)?|secret|token|authorization|cookie|api[_-]?key|mfa|otp|iban|email|body|text|content/i;
@@ -36,7 +38,7 @@ export function consoleObservability(opts: { write?: (line: string) => void; min
   const min = LEVELS[opts.min ?? 'info'], now = opts.now ?? (() => new Date());
   const emit = (kind: string, rest: Record<string, unknown>, level: Level = 'info') => {
     if (LEVELS[level] < min) return;
-    write(JSON.stringify({ t: now().toISOString(), kind, level, ...currentContext(), ...rest }));
+    write(JSON.stringify({ t: now().toISOString(), kind, level, severity: SEVERITY[level], ...currentContext(), ...rest }));
   };
   const err = (e: unknown) => (e instanceof Error ? { name: e.name, message: e.message.slice(0, 300) } : { message: String(e).slice(0, 300) });
   return {

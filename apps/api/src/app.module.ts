@@ -65,6 +65,7 @@ import { PurchaseController } from './modules/jobs/purchase.controller.ts';
 import { RatesController } from './modules/jobs/rates.controller.ts';
 import { SanctionsController } from './modules/jobs/sanctions.controller.ts';
 import { WhatsappController } from './modules/whatsapp/whatsapp.controller.ts';
+import { trustProxySetting } from './trust-proxy.ts';
 
 /** Every controller; apps/api/test/routes.unit.test.ts checks each route declares its permission. */
 export const CONTROLLERS = [
@@ -102,8 +103,8 @@ function requestObservability(req: { method: string; originalUrl?: string; url: 
 export async function createApp(deps: Deps) {
   assertSafeAuthConfig();
   const app = await NestFactory.create<NestExpressApplication>(ApiModule.with(deps), { logger: ['error', 'warn', 'log'], rawBody: true });
-  // The web server proxies browser calls; trust its X-Forwarded-For only from loopback (rate limits per client).
-  app.set('trust proxy', 'loopback');
+  // The web server proxies browser calls; trust its X-Forwarded-For only from loopback, or the hops TRUST_PROXY names on Cloud Run (rate limits per client).
+  app.set('trust proxy', trustProxySetting(process.env.TRUST_PROXY));
   app.useGlobalFilters(new CodedErrorFilter());   // message codes beside the English (D-63)
   app.disable('x-powered-by');   // do not announce the framework
   app.enableCors({ origin: process.env.WEB_ORIGIN ?? 'http://localhost:3000', credentials: true });

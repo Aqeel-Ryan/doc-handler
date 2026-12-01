@@ -8,8 +8,13 @@ describe('observability behind an interface', () => {
     const { out, o } = lines();
     withContext({ requestId: 'r-1', tenantId: 't-1' }, () => o.log('info', 'document read', { fields: 12 }));
     o.log('warn', 'outside any context');
-    expect(out[0]).toEqual({ t: '2026-11-21T10:00:00.000Z', kind: 'log', level: 'info', requestId: 'r-1', tenantId: 't-1', message: 'document read', fields: 12 });
+    expect(out[0]).toEqual({ t: '2026-11-21T10:00:00.000Z', kind: 'log', level: 'info', severity: 'INFO', requestId: 'r-1', tenantId: 't-1', message: 'document read', fields: 12 });
     expect(out[1]).not.toHaveProperty('requestId');
+  });
+  it('every line carries a Cloud Logging severity (warn is WARNING, an error span or captured error is ERROR)', async () => {
+    const { out, o } = lines();
+    o.log('warn', 'w'); o.metric('m', 1); o.captureError(new Error('e')); await o.span('s', async () => { throw new Error('x'); }).catch(() => {});
+    expect(out.map((l) => l.severity)).toEqual(['WARNING', 'INFO', 'ERROR', 'ERROR']);
   });
   it('the context follows async work and nests; it does not leak out', async () => {
     const { out, o } = lines();

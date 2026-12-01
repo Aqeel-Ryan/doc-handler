@@ -23,8 +23,14 @@ const FRAMED_HEADERS = [
   { key: 'Content-Security-Policy', value: "frame-ancestors 'self'; base-uri 'self'; form-action 'self'" },
 ];
 
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
 /** @type {import('next').NextConfig} */
 export default {
+  // A small self-contained server for the web image (deploy/Dockerfile). The trace starts at the repo root so pnpm's linked packages are found.
+  output: 'standalone',
+  outputFileTracingRoot: path.join(path.dirname(fileURLToPath(import.meta.url)), '../..'),
   reactStrictMode: true,
   poweredByHeader: false,
   async headers() {

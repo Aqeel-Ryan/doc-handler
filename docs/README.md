@@ -43,6 +43,7 @@ MARSA reads every document on a sea-freight shipment, compares them against each
 | Adding a migration | [[docs/reference/MIGRATIONS-RULE\|MIGRATIONS-RULE]] |
 | Adding real scans or phone photos to the test corpus (privacy rules, answer-key format, redaction checklist) | [[docs/guides/real-scan-intake\|real-scan-intake]] |
 | Working on OCR | [[services/ocr/README\|OCR sidecars]], [[docs/plans/OCR-BAKEOFF\|OCR-BAKEOFF]] |
+| Deploying the Sales module to GCP (plan, phases, who does what) | [[docs/DEPLOYMENT\|DEPLOYMENT]] |
 | Preparing for real customers | [[docs/reference/PRE-DEPLOY-CHECKLIST\|PRE-DEPLOY-CHECKLIST]] |
 | Deciding whether the first pilot can start | [[docs/plans/PILOT-READINESS\|PILOT-READINESS]], then [[docs/END-CHECKLIST\|END-CHECKLIST]] ("Start here"), and what was frozen on 30 Nov 2026: [[docs/records/FREEZE-2026-11-30\|FREEZE-2026-11-30]] |
 | Running the platform: restore, rollback, keys, queue, outage, exposure | [[docs/guides/runbooks\|runbooks]], [[docs/records/RESTORE-DRILL\|RESTORE-DRILL]] |
