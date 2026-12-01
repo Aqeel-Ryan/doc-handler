@@ -32,12 +32,12 @@ import { LateAmendmentPanel } from '@/components/features/jobs/LateAmendmentPane
 import type { ReceivedReply } from '@/components/features/jobs/ReceivedQuotes';
 import { EnquiryMail } from '@/components/features/jobs/EnquiryMail';
 import { SalesPanel } from '@/components/features/jobs/SalesPanel';
-import { salesProgress } from '@/lib/sales-progress';
+import { salesProgress, type StepKey as SalesStepKey } from '@/lib/sales-progress';
 import { documentationNow, transportNow } from '@/lib/dept-progress';
 import { Card, Details, Icon, StatusPill } from '@/components/ui';
 import { T, TD } from '@/components/T';
 import { uiText } from '@/lib/tr';
-import { currentStep, jobSteps, STEP_KEYS, type StepKey } from '@/lib/job-steps';
+import { currentStep, jobSteps, STEP_KEYS, STEP_MODULE, type StepKey } from '@/lib/job-steps';
 import { ShipmentFileView } from '@/components/features/shipment/ShipmentFileView';
 import { Ship } from '@/components/assistant/Ship';
 import { TrackingStep } from '@/components/features/tracking/TrackingStep';
@@ -57,7 +57,7 @@ interface References { shipment: { id: string; reference: string } | null; booki
  * One job, one page. At the top: the job number, the customer and the route, and a bar of steps. The step being worked on is open with one action; finished steps are ticked, later ones are named.
  * The shipment file (documents, problems, timeline) is the Documents step and tracking is the Tracking step: nobody has to leave the job for them. Everything not needed every day is under "More details".
  */
-export default async function JobPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ step?: string; tab?: string; view?: string }> }) {
+export default async function JobPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ step?: string; tab?: string; view?: string; sstep?: string }> }) {
   const tr = await getTr();
   const { id } = await params;
   const sp = await searchParams;
@@ -103,6 +103,12 @@ export default async function JobPage({ params, searchParams }: { params: Promis
   const now = currentStep(job);
   const asked = STEP_KEYS.find((k) => k === sp.step);
   const shown: StepKey = asked && steps.some((x) => x.key === asked) ? asked : now;
+  // The bar of a Sales job shows the Sales work (Partner quotes, Compare and choose, Quote the customer, Booking), not the whole shipment. It is used while Sales holds the job, and always for a Sales-only company
+  // (which has no later steps). Once the job has gone on and the company licenses more, the bar shows the shipment's steps again.
+  const salesOnly = steps.every((x) => STEP_MODULE[x.key] === 'sales');
+  const salesBar = sales && ((inSales && job.status === 'open') || salesOnly) ? salesProgress(sales) : null;
+  const salesNow: SalesStepKey = salesBar ? (salesBar.current === 'handover' ? 'booking' : salesBar.current) : 'partners';
+  const salesTab: SalesStepKey = (['partners', 'compare', 'customer', 'booking'] as const).find((k) => k === sp.sstep) ?? salesNow;
   const stateOf = steps.find((x) => x.key === shown)?.state ?? 'current';
   const canFile = !!job.shipment_id && worksShipmentFiles(me);
   // The Documents step is split in two: Information (what to look up) and Actions (what is also in Tasks: problems to settle, documents to review, messages to send). Information is shown first.
@@ -129,7 +135,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
           <div className="stack">
             <LateRequestsPanel requests={lateReqs} canWork={job.access === 'work'} />
             {late?.proposal && <LateAmendmentPanel jobId={job.id} d={late} />}
-            {sales ? <SalesPanel jobId={job.id} v={sales} replies={replies} /> : <p className="secondary"><T>Sales handled this step.</T></p>}
+            {sales ? <SalesPanel jobId={job.id} v={sales} replies={replies} tab={salesTab} /> : <p className="secondary"><T>Sales handled this step.</T></p>}
             {(inSales || job.allocation) && <Card className="card-pad"><AllocateControl jobId={job.id} current={job.allocation} managers={managers} /></Card>}
             {(() => {
               const dd = (job.details ?? {}) as { from?: string; subject?: string; mail_where?: { received_at?: string | null } };
@@ -209,7 +215,21 @@ export default async function JobPage({ params, searchParams }: { params: Promis
       {job.status === 'open' && job.current_department === 'sales' && job.access === 'work' && me?.modules.includes('sales') && <JobOutcome jobId={job.id} canWon={job.stage === 'booked' && !me.modules.includes('ops_docs')} />}
 
       <OutsideSteps jobId={job.id} canWork={job.access === 'work'} />
-      <nav className="jsteps" aria-label={tr('Steps of this job')} data-testid="job-steps" style={{ ['--n' as string]: steps.length, ['--i' as string]: Math.max(0, steps.findIndex((x) => x.state === 'current')), ['--from' as string]: Math.max(0, steps.findIndex((x) => x.state === 'current') - 1) }}>
+      {salesBar ? (
+        <nav className="jsteps" aria-label={tr('Steps of this job')} data-testid="job-steps" style={{ ['--n' as string]: salesBar.steps.length, ['--i' as string]: salesBar.steps.findIndex((x) => x.key === salesNow), ['--from' as string]: Math.max(0, salesBar.steps.findIndex((x) => x.key === salesNow) - 1) }}>
+          <ol>
+            {salesBar.steps.map((x) => (
+              <li key={x.key} data-state={x.status === 'todo' ? 'future' : x.status} data-step={x.key} aria-current={x.key === salesTab ? 'step' : undefined}>
+                <Link href={`/jobs/${job.id}?sstep=${x.key}`} scroll={false} data-testid={`stab-${x.key}`}>
+                  <span className="jstep-dot" aria-hidden>{x.status === 'done' ? <Icon name="check" size={14} /> : null}</span>
+                  <span className="jstep-name"><TD>{x.title}</TD></span>
+                </Link>
+              </li>
+            ))}
+          </ol>
+          {!salesBar.left && <span className="jship" aria-hidden data-testid="job-ship"><Ship size={40} className="ship-sail-job" /></span>}
+        </nav>
+      ) : <nav className="jsteps" aria-label={tr('Steps of this job')} data-testid="job-steps" style={{ ['--n' as string]: steps.length, ['--i' as string]: Math.max(0, steps.findIndex((x) => x.state === 'current')), ['--from' as string]: Math.max(0, steps.findIndex((x) => x.state === 'current') - 1) }}>
         <ol>
           {steps.map((x) => (
             <li key={x.key} data-state={x.state} data-step={x.key} aria-current={x.key === shown ? 'step' : undefined}>
@@ -222,6 +242,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
         </ol>
         {steps.some((x) => x.state === 'current') && <span className="jship" aria-hidden data-testid="job-ship"><Ship size={40} className="ship-sail-job" /></span>}
       </nav>
+      }
 
       <section className="jstep-body" data-testid="job-step-body" data-step={shown} data-state={stateOf}>
         {stateOf === 'future' && <p className="secondary" data-testid="step-future"><T>This step has not started yet.</T></p>}

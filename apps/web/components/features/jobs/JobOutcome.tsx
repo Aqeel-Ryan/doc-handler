@@ -25,8 +25,9 @@ export function JobOutcome({ jobId, canWon }: { jobId: string; canWon: boolean }
     <div style={{ display: 'grid', gap: 8, marginBlockEnd: 16 }} data-testid="job-outcome">
       {err && <span className="form-error" role="alert">{err}</span>}
       {!asking && (
-        <div className="actions">
+        <div className="actions" style={{ alignItems: 'center' }}>
           {canWon && <button className="button primary" type="button" disabled={busy} data-testid="mark-won" onClick={() => setAsking('won')}><T>Mark as won</T></button>}
+          <span className="small muted"><T>Customer not going ahead? This closes the job and records why.</T></span>
           <button className="button" type="button" disabled={busy} data-testid="mark-lost" onClick={() => setAsking('lost')}><T>Mark as lost</T></button>
         </div>
       )}

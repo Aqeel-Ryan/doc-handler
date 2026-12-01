@@ -26,6 +26,12 @@ PUBLIC=${PUBLIC_BASE_URL:-$WEB}
 case $PUBLIC in https://*) ;; *) echo "PUBLIC_BASE_URL must be https (got $PUBLIC)" >&2; exit 2;; esac
 secret() { printf '        - name: %s\n          valueFrom: {secretKeyRef: {name: %s, key: latest}}\n' "$1" "$1"; }
 val()    { printf '        - {name: %s, value: "%s"}\n' "$1" "$2"; }
+# Images are referenced by DIGEST, not by :latest. Cloud Run makes a new revision only when the service spec changes, and an unchanged "...:latest" is no change, so a rebuilt image would never go live.
+# The digest of what is in the registry now is looked up here; if it cannot be (no gcloud, no access) the :latest tag is used and you must force a revision yourself.
+image() { # name -> registry path with the digest
+  local d; d=$(gcloud artifacts docker images describe "$IMG/$1:latest" --project "$P" --format='value(image_summary.digest)' 2>/dev/null || true)
+  if [ -n "$d" ]; then printf '%s/%s@%s' "$IMG" "$1" "$d"; else printf '%s/%s:latest' "$IMG" "$1"; fi
+}
 SA=marsa-run@$P.iam.gserviceaccount.com
 CLOUDSQL=$P:$R:marsa-db
 
@@ -83,7 +89,7 @@ api|worker)
       timeoutSeconds: 300
       containers:
       - name: app
-        image: $IMG/$kind:latest
+        image: $(image $kind)
         ports: [{containerPort: 8080}]
         resources: {limits: {cpu: "1", memory: 1Gi}}
         env:
@@ -102,7 +108,7 @@ web)
       timeoutSeconds: 300
       containers:
       - name: app
-        image: $IMG/web:latest
+        image: $(image web)
         ports: [{containerPort: 8080}]
         resources: {limits: {cpu: "1", memory: 512Mi}}
         env:
@@ -133,7 +139,7 @@ spec:
           timeoutSeconds: 900
           containers:
           - name: migrate
-            image: $IMG/migrate:latest
+            image: $(image migrate)
             resources: {limits: {cpu: "1", memory: 512Mi}}
             env:
 $(secret DATABASE_OWNER_URL | sed 's/^/    /')

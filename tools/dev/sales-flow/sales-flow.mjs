@@ -36,7 +36,7 @@ async function openJob(name, note, findings = [], check) {
 }
 /** The partner quotes as they stand once one is chosen: the ones not chosen may be read, nothing more. */
 async function lockedCheck(findings) {
-  await page.locator('#step-partners .jstep-head button').click().catch(() => {});
+  await page.locator('[data-testid="stab-partners"]').click().catch(() => {});
   await page.waitForTimeout(300);
   const cards = await page.locator('.received-reply').evaluateAll((els) => els.map((e) => ({ name: e.querySelector('b')?.textContent ?? '', chosen: e.hasAttribute('data-chosen'), buttons: [...e.querySelectorAll('button')].filter((b) => !b.disabled && b.offsetParent).map((b) => b.textContent.trim()) })));
   for (const c of cards) {
@@ -150,7 +150,7 @@ const steps = [
     await expectPill(/Draft the quotation/, f);
     await facts(f, ['customer']);
     await lockedCheck(f);
-    await page.locator('#step-partners .jstep-head button').click().catch(() => {});
+    await page.locator('[data-testid="stab-partners"]').click().catch(() => {});
     await rec.shot(page, 'quote-chosen', '', f);
   }],
   // 5 ─ the customer's quotation: margin, draft, read
