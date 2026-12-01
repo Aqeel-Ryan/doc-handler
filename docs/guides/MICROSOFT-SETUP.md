@@ -79,6 +79,13 @@ What is read: every folder except **Junk Email**, **Deleted Items** and **Drafts
 
 **The Inbox** shows your mail live from Outlook and stores none of it. So that the Inbox does not ask Outlook again on every click, the MARSA server holds the list for 20 seconds, and a mail you opened (with its files) for 60 seconds, **in its own memory only**: never in a database, a file, Redis or a log, and dropped when the mailbox is disconnected (D-68). `INBOX_LIVE_CACHE_SECONDS=0` turns this off, and **Refresh** in the Inbox reads the list again at once.
 
+## When Microsoft is slow or throttles
+Every read from Graph has a time limit, and a read that times out, cannot connect, or is answered 429, 502, 503 or 504 is tried again (waiting for Microsoft's `Retry-After`, at most 10 seconds). A refusal (401, 403) is never retried: it ends in **Reconnect needed**. A call slower than 2 seconds is logged as `[graph] slow GET …` with the message id hidden, so a spike can be traced to one call. All optional, defaults shown:
+- `GRAPH_TIMEOUT_MS=15000`: how long one Graph request may take (a message download gets twice this).
+- `GRAPH_RETRIES=2`: tries after the first; 0 turns retrying off.
+- `GRAPH_SLOW_MS=2000`: the slow-call log threshold.
+- `OUTLOOK_FOLDER_CACHE_SECONDS=3600`: how long MARSA remembers the ids of the Junk Email, Deleted Items and Drafts folders (which it never reads) for a mailbox, so the Inbox does not look them up on every visit; 0 turns it off.
+
 ## Reconnect needed
 MARSA shows **Reconnect needed** when Microsoft stops accepting its sign-in: after a password change, when the person or an administrator removes MARSA's access, when sign-in rules change (for example multi-factor), or after about 90 days without any reading. The person presses **Reconnect**.
 
