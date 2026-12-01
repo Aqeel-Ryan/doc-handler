@@ -12,7 +12,7 @@ tags: [marsa/docs]
 | Check | Fails when | Fix |
 |---|---|---|
 | frontmatter | `type`, `status` or `summary` is missing, keys are out of order, `status` is not `current`/`stale`/`archived`, or a note is in `docs/archive/` without being `archived` (or the reverse) | Edit the frontmatter |
-| wikilinks | `[[target]]` does not resolve from the vault root | Fix the link, or move the note and update every path (`git grep "docs/<NAME>"`) |
+| wikilinks | A wikilink does not resolve from the vault root | Fix the link, or move the note and update every path (`git grep "docs/<NAME>"`) |
 | reachability | A note outside `docs/archive/` is not linked from [[docs/README]] | Add it to the right row or list |
 | code-paths | A backticked `apps/`, `packages/`, `services/` or `tools/` path does not exist | Fix the path, or say it was deleted |
 | commands | A backticked `pnpm <name>` is not a script in any `package.json` | Fix the command |
