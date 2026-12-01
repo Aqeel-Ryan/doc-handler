@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { withTenant, type Db } from '@marsa/db';
 import { countryOfPort, loadPortResolver } from '@marsa/kernel';
 import { checkTransshipments, listLegs, listMilestones, parseStatusMail, proposeEvents, saveLeg, setTrackingSettings, voyageState } from '@marsa/module-tracking';
-import { addCharge, arrivalNoticeMessage, clearanceCountry, clearanceTimeline, clocksOf, customsTick, draftInvoice, enableCountry, etaOf, freeTimeTick, getOrder, importHauliers, ledger, listCharges, setDeliveryDetails } from '@marsa/module-workflow';
+import { addCharge, arrivalNoticeMessage, clearanceCountry, destinationTariffFor, saveTariffLine, clearanceTimeline, clocksOf, customsTick, draftInvoice, enableCountry, etaOf, freeTimeTick, getOrder, importHauliers, ledger, listCharges, setDeliveryDetails } from '@marsa/module-workflow';
 import { Client, newTenant, newUser, setupDb, startApi, testDeps } from './helpers.ts';
 
 /**
@@ -659,5 +659,38 @@ describe('LCL: only the warehouse storage clock at a sea arrival; FCL keeps all 
     const report = await sql((t) => arrivedWithoutClocks(t, NOW));
     expect(report.find((r) => r.job_id === l)).toMatchObject({ mode: 'LCL', clocks_to_add: 'port storage' });
     expect(report.find((r) => r.job_id === f)).toMatchObject({ mode: 'FCL', clocks_to_add: 'port storage, demurrage, detention' });
+  });
+});
+
+describe('the destination tariff prices the port the cargo is discharged at', () => {
+  const lines = (jid: string) => sql(async (t) => destinationTariffFor(t, (await t.query(`SELECT * FROM job WHERE id = $1`, [jid])).rows[0] as never));
+  const sea = (disch: string): Leg => ({ sequence: 1, mode: 'sea', kind: 'main', vessel: 'MSC AURORA', imo: '9234567', voyage: 'FA612E', loadPort: 'Shanghai', dischargePort: disch, latestDeparture: d('2026-11-05T08:00:00Z'), latestArrival: d('2026-11-22T06:00:00Z') });
+  const road: Leg = { sequence: 2, mode: 'road', kind: 'on_carriage', carrier: 'Gulf Haulage', loadPort: 'Fujairah', dischargePort: 'Doha', latestArrival: d('2026-11-28T12:00:00Z') };
+  beforeAll(async () => {
+    await sql(async (t) => {
+      for (const [port, label, amount] of [['Fujairah', 'THC Fujairah', 120], ['Fujairah', 'Delivery order Fujairah', 40], ['Doha', 'THC Doha', 999], ['Hamad', 'THC Hamad', 200]] as const) {
+        await saveTariffLine(t, ownerActor(), { port, mode: 'FCL', label, basis: label.startsWith('Delivery') ? 'per_bl' : 'per_container', currency: 'USD', amount });
+      }
+    });
+  });
+  it('Fujairah discharge, Doha destination: the Fujairah charges are priced, never Doha\u2019s', async () => {
+    const { jid } = await shipment({ destPort: 'Doha', legs: [sea('Fujairah'), road] });
+    const r = await lines(jid);
+    expect(r).toMatchObject({ portKnown: true, port: 'Fujairah' });
+    expect(r.lines.map((l) => [l.label, l.total])).toEqual([['Delivery order Fujairah', 40], ['THC Fujairah', 120]]);
+  });
+  it('plain Hamad is unchanged: the Hamad charges, for the one container', async () => {
+    const { jid } = await shipment({ destPort: 'Hamad', legs: [sea('Hamad')] });
+    const r = await lines(jid);
+    expect(r).toMatchObject({ portKnown: true, port: 'Hamad' });
+    expect(r.lines.map((l) => [l.label, l.total])).toEqual([['THC Hamad', 200]]);
+  });
+  it('a job with no sea port of its own (made with SQL) falls back to the destination, as every other reader does', async () => {
+    const jid = await sql(async (t) => (await t.query(`INSERT INTO job (tenant_id, reference, current_department, stage, created_by, destination_port, mode, container_type, container_count) VALUES (app_current_tenant(), $1, 'sales', 'new', 'test', 'Hamad', 'FCL', '40HC', 2) RETURNING id`, [`JT-${run}-${randomUUID().slice(0, 4)}`])).rows[0].id as string);
+    expect((await lines(jid)).lines.map((l) => [l.label, l.total])).toEqual([['THC Hamad', 400]]);
+  });
+  it('a discharge port with no lines is not priced from the destination: the port is unknown, and says which port it looked for', async () => {
+    const { jid } = await shipment({ destPort: 'Doha', legs: [sea('Sohar'), { ...road, loadPort: 'Sohar' }] });
+    expect(await lines(jid)).toEqual({ lines: [], portKnown: false, port: 'Sohar' });
   });
 });

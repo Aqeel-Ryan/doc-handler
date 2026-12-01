@@ -175,7 +175,7 @@ export async function rankFor(tx: Tx, job: JobRow, now: Date, purpose: 'freight'
   // Freight quotes are compared on what the Incoterm makes ours to pay (EXW: origin + freight + destination; FOB/FCA: freight + destination;
   // CFR/CIF: destination). A quote that does not price a needed part is incomplete, never cheaper. Haulage is one price for the job.
   const compared = new Map<string, Compared>();
-  const ours = purpose === 'freight' ? { ...(await destinationTariffFor(tx, job)), port: job.destination_port } : null;
+  const ours = purpose === 'freight' ? (await destinationTariffFor(tx, job)) : null;
   if (purpose === 'freight') for (const q of quotes) {
     compared.set(q.id, comparedPrice(job.incoterm, { amount: Number(q.total_amount), currency: q.currency }, { charges: q.charges ?? [], charge_notes: q.charge_notes ?? [] },
       (amount, currency) => convert(amount, currency, settings.quote_currency, rates), /Entered by hand/.test(q.notes ?? ''), ours));
