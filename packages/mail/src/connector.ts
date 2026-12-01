@@ -114,7 +114,9 @@ export async function syncAllMailboxes(deps: Deps, cfgs: ProviderConfigs, hooks:
     const provider = await withoutViewer(() => withTenant(deps.db, r.tenant_id, async (tx) =>
       (await tx.query(`SELECT provider FROM mailbox WHERE id = $1 AND status = 'connected'`, [r.mailbox_id])).rows[0]?.provider as string | undefined));
     if (!provider || (provider === 'google' && !cfgs.google) || (provider === 'microsoft' && !cfgs.microsoft)) continue;
-    out.push({ mailbox: r.mailbox_id as string, provider, ...(await connectorFor(deps, provider, cfgs).sync(r.tenant_id, r.mailbox_id, new Date(), hooks)) });
+    const t0 = Date.now();
+    const res = await connectorFor(deps, provider, cfgs).sync(r.tenant_id, r.mailbox_id, new Date(), hooks);
+    out.push({ mailbox: r.mailbox_id as string, provider, ...res, ms: Date.now() - t0 });
   }
   return out;
 }

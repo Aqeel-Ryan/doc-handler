@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { api, me as getMe, t, getTr } from '@/lib/api';
-import { worksShipmentFiles } from '@/lib/roles';
+import { mayAllocateEnquiry, worksShipmentFiles } from '@/lib/roles';
 import type { AccountsViewData, CustomsViewData, DeclarationViewData, DepartmentInfo, LateAmendmentData, TransportViewData, FileViewData, JobDetailData, SalesViewData } from '@/lib/types';
 import { fmtDay } from '@/lib/format';
 import { CustomsPanel, DeclarationPanel, FilePanel } from '@/components/features/jobs/DepartmentPanels';
@@ -89,7 +89,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
   const regimeInfo = declaration ? await api<RegimeData>(`/jobs/${id}/declaration/regime`).catch(() => null) : null;
   const trail = await api<{ items: TrailItem[] }>(`/jobs/${id}/ai-trail`).catch(() => ({ items: [] as TrailItem[] }));
   const me = await getMe();
-  const managers = job.current_department === 'sales' && job.status === 'open' ? await api<SalesManagerOption[]>('/sales/managers').catch(() => null) : null;
+  const managers = job.current_department === 'sales' && job.status === 'open' && mayAllocateEnquiry(me) ? await api<SalesManagerOption[]>('/sales/managers').catch(() => null) : null;
   const info = catalogue.find((c) => c.department === job.current_department)!;
   const progress = sales && job.current_department === 'sales' && job.status === 'open' ? salesProgress(sales) : null;
   const docNow = job.current_department === 'documentation' && job.status === 'open' ? documentationNow(file, job.stage) : null;

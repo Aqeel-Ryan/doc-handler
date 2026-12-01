@@ -16,3 +16,11 @@ export const worksShipmentFiles = (me: MeLike | null): boolean =>
 /** Tracking is for Operations and Transport as well. */
 export const worksTracking = (me: MeLike | null): boolean =>
   !me?.user || me.user.role !== 'staff' || (me.departments ?? []).some((d) => d === 'operations' || d === 'customs' || d === 'transport');
+
+/**
+ * Whether this person may allocate an enquiry to a Sales manager. The server decides (GET /sales/managers answers 403 to anyone else, and each refusal is
+ * written to the audit log), so the page asks only when the answer will be yes. Must match ALLOCATORS in packages/module-workflow/src/assignment.ts
+ * (a test compares them).
+ */
+export const ALLOCATOR_ROLES: readonly string[] = ['owner', 'manager', 'sales_manager'];
+export const mayAllocateEnquiry = (me: MeLike | null): boolean => !!me?.user && ALLOCATOR_ROLES.includes(me.user.role);

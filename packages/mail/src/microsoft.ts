@@ -102,11 +102,48 @@ export interface OutlookMessageRef { id: string; conversationId: string | null; 
 const SKIP_FOLDERS = ['junkemail', 'deleteditems', 'drafts'] as const;
 const PAGE = 100;
 
+/** A Graph answer that was not 2xx. `status` tells "that folder does not exist" (404) from "try again later". */
+export class GraphHttpError extends Error {
+  constructor(readonly status: number, path: string) { super(`Graph GET ${path} ${status}`); }
+}
+
+const num = (v: string | undefined, d: number) => (v !== undefined && v !== '' && Number.isFinite(Number(v)) ? Number(v) : d);
+/** How long one Graph request may take (a message download gets more room). GRAPH_TIMEOUT_MS. */
+const graphTimeoutMs = (bytes: boolean) => Math.max(1, num(process.env.GRAPH_TIMEOUT_MS, 15_000)) * (bytes ? 2 : 1);
+/** How many times a GET that timed out, hit a network error, or got 429/502/503/504 is tried again. GRAPH_RETRIES; 0 turns retries off. */
+const graphRetries = () => Math.max(0, Math.floor(num(process.env.GRAPH_RETRIES, 2)));
+/** A call slower than this is logged (path only, ids masked), so a multi-second spike can be traced to one call. GRAPH_SLOW_MS. */
+const graphSlowMs = () => num(process.env.GRAPH_SLOW_MS, 2_000);
+const RETRY_STATUS = new Set([429, 502, 503, 504]);
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+/** Retry-After in seconds (or a date), capped so a person is never left waiting on a long throttle; null when absent. */
+function retryAfterMs(h: string | null): number | null {
+  if (!h) return null;
+  const s = Number(h);
+  const ms = Number.isFinite(s) ? s * 1000 : Date.parse(h) - Date.now();
+  return Number.isFinite(ms) ? Math.min(Math.max(0, ms), 10_000) : null;
+}
+const maskPath = (p: string) => p.replace(/\/messages\/[^/]+/, '/messages/:id').replace(/\/attachments\/[^/]+/, '/attachments/:id');
+
+/**
+ * The ids of the folders whose mail is never read (junk, deleted, drafts) hardly ever change, but finding them costs three Graph calls, and a new
+ * client is built for every request. So they are remembered per mailbox (OUTLOOK_FOLDER_CACHE_SECONDS, default one hour; 0 turns it off). The
+ * promise is stored, so two requests arriving together share one lookup. Only a complete answer is kept: if a lookup failed for any reason other
+ * than "no such folder", the answer is used once and forgotten, so a hiccup can never leave junk mail un-skipped for an hour.
+ */
+const folderCache = new Map<string, { until: number; ids: Promise<Set<string>> }>();
+const folderCacheMs = () => Math.max(0, num(process.env.OUTLOOK_FOLDER_CACHE_SECONDS, 3600)) * 1000;
+/** For tests and for a mailbox that is disconnected. */
+export function clearOutlookCaches(cacheKey?: string): void {
+  if (cacheKey) folderCache.delete(cacheKey); else folderCache.clear();
+}
+
 /** A Graph mail client for one mailbox. Refreshes its access token and reports new tokens through onTokens. */
 export class Outlook {
   private skip: Set<string> | null = null;
 
-  constructor(private readonly cfg: MicrosoftConfig, private tokens: Tokens, private readonly onTokens: (t: Tokens) => Promise<void>) {}
+  /** `cacheKey` (the mailbox's tenant and id) lets what is learned about the mailbox, the folder ids, outlive this client. */
+  constructor(private readonly cfg: MicrosoftConfig, private tokens: Tokens, private readonly onTokens: (t: Tokens) => Promise<void>, private readonly cacheKey: string | null = null) {}
 
   private async access(): Promise<string> {
     this.tokens = await freshMicrosoftTokens(this.cfg, this.tokens, this.onTokens);
@@ -116,16 +153,40 @@ export class Outlook {
   /**
    * The single door to Graph: GET only, and only to the configured Graph host (a paging link that points
    * anywhere else is refused, so the access token never leaves for another host).
+   * A request that times out, fails at the network, or is answered 429/502/503/504 is tried again (GET is safe to repeat), waiting for Retry-After when
+   * Graph gives it. A request that is refused (401/403) stops at once and forgets what was cached for the mailbox.
    */
   private async get(pathOrUrl: string, as: 'json' | 'bytes' = 'json'): Promise<any> {
     const url = pathOrUrl.startsWith('http') ? pathOrUrl : `${this.cfg.apiBase}${pathOrUrl}`;
     if (new URL(url).origin !== new URL(this.cfg.apiBase).origin) throw new Error('Graph returned a link to another host');
-    const r = await fetch(url, { method: 'GET', headers: { authorization: `Bearer ${await this.access()}` } });
-    if (r.status === 401) throw new ReconnectNeeded('access token refused');
-    // 403 on the mailbox: the person or their administrator withdrew access to mail.
-    if (r.status === 403) throw new ReconnectNeeded('mail access refused');
-    if (!r.ok) throw new Error(`Graph GET ${new URL(url).pathname} ${r.status}`);
-    return as === 'bytes' ? new Uint8Array(await r.arrayBuffer()) : r.json();
+    const pathname = new URL(url).pathname;
+    const started = Date.now();
+    for (let attempt = 0; ; attempt++) {
+      let wait: number | null = null;
+      try {
+        const r = await fetch(url, { method: 'GET', headers: { authorization: `Bearer ${await this.access()}` }, signal: AbortSignal.timeout(graphTimeoutMs(as === 'bytes')) });
+        if (r.status === 401 || r.status === 403) {
+          // 401: the access token was refused. 403 on the mailbox: the person or their administrator withdrew access to mail.
+          if (this.cacheKey) folderCache.delete(this.cacheKey);
+          throw new ReconnectNeeded(r.status === 401 ? 'access token refused' : 'mail access refused');
+        }
+        if (RETRY_STATUS.has(r.status) && attempt < graphRetries()) { wait = retryAfterMs(r.headers.get('retry-after')); await r.arrayBuffer().catch(() => undefined); }
+        else if (!r.ok) throw new GraphHttpError(r.status, pathname);
+        else {
+          const out = as === 'bytes' ? new Uint8Array(await r.arrayBuffer()) : await r.json();
+          const ms = Date.now() - started;
+          if (ms >= graphSlowMs()) console.warn(`[graph] slow GET ${maskPath(pathname)}: ${ms}ms${attempt ? `, after ${attempt} retr${attempt === 1 ? 'y' : 'ies'}` : ''}`);
+          return out;
+        }
+      } catch (e) {
+        if (e instanceof ReconnectNeeded || e instanceof GraphHttpError) throw e;
+        const name = (e as { name?: string })?.name;
+        const transient = name === 'TimeoutError' || name === 'AbortError' || (e instanceof TypeError && e.message === 'fetch failed');   // fetch reports a network failure as this TypeError
+        if (!transient) throw e;
+        if (attempt >= graphRetries()) throw new Error(`Graph GET ${maskPath(pathname)} ${name === 'TimeoutError' || name === 'AbortError' ? `timed out after ${graphTimeoutMs(as === 'bytes')}ms` : 'could not be reached'}`);
+      }
+      await sleep(wait ?? 250 * 2 ** attempt + Math.floor(Math.random() * 100));
+    }
   }
 
   /** For tests of the read-only rule: anything but GET is refused before the network. */
@@ -140,15 +201,41 @@ export class Outlook {
     return String(me.mail || me.userPrincipalName || '');
   }
 
+  /** The folder ids to leave out. Remembered per mailbox for a while (see folderCache); a client without a cache key keeps them only for itself. */
   private async skipFolders(): Promise<Set<string>> {
     if (this.skip) return this.skip;
-    const ids = new Set<string>();
-    for (const name of SKIP_FOLDERS) {
-      // A mailbox without one of these folders (rare) just has nothing to skip there.
-      const f = await this.get(`/v1.0/me/mailFolders/${name}?$select=id`).catch((e) => { if (e instanceof ReconnectNeeded) throw e; return null; });
-      if (f?.id) ids.add(String(f.id));
+    const ttl = this.cacheKey ? folderCacheMs() : 0;
+    const hit = this.cacheKey && ttl ? folderCache.get(this.cacheKey) : undefined;
+    if (hit && hit.until > Date.now()) {
+      const ids = await hit.ids.catch(() => this.lookupSkipFolders().then((r) => r.ids));
+      this.skip = ids;
+      return ids;
     }
-    return (this.skip = ids);
+    const lookup = this.lookupSkipFolders();
+    if (this.cacheKey && ttl) {
+      const key = this.cacheKey;
+      const ids = lookup.then((r) => r.ids);
+      ids.catch(() => undefined);   // whoever awaits `lookup` sees a failure; this copy must not surface as an unhandled rejection
+      const entry = { until: Date.now() + ttl, ids };
+      folderCache.set(key, entry);
+      // Forget it again if the answer was incomplete or the lookup failed: only a complete answer is kept.
+      void lookup.then((r) => { if (!r.complete && folderCache.get(key) === entry) folderCache.delete(key); }, () => { if (folderCache.get(key) === entry) folderCache.delete(key); });
+    }
+    const ids = (await lookup).ids;
+    this.skip = ids;
+    return ids;
+  }
+
+  /** The three lookups together. `complete` is false when one failed for a reason other than "no such folder" (that folder is then not skipped this once). */
+  private async lookupSkipFolders(): Promise<{ ids: Set<string>; complete: boolean }> {
+    let complete = true;
+    const found = await Promise.all(SKIP_FOLDERS.map((name) => this.get(`/v1.0/me/mailFolders/${name}?$select=id`).catch((e) => {
+      if (e instanceof ReconnectNeeded) throw e;
+      // A mailbox without one of these folders (rare) just has nothing to skip there. Any other failure also skips nothing, but is not remembered.
+      if (!(e instanceof GraphHttpError && e.status === 404)) complete = false;
+      return null;
+    })));
+    return { ids: new Set(found.flatMap((f) => (f?.id ? [String(f.id)] : []))), complete };
   }
 
   /** Messages received at or after `since`, oldest first, across every folder except junk, deleted and drafts. */
@@ -192,6 +279,11 @@ export class Outlook {
     const page: { value?: Array<Record<string, unknown>> } = await this.get(`/v1.0/me/messages?${q}`);
     const m = page.value?.[0];
     return m ? { id: String(m.id), conversationId: m.conversationId ? String(m.conversationId) : null, receivedAt: new Date(String(m.receivedDateTime)) } : null;
+  }
+
+  /** Just the message's MIME: one call, for the Inbox, which needs neither the conversation nor the arrival time that `message` also asks for. */
+  async raw(id: string): Promise<Uint8Array> {
+    return this.get(`/v1.0/me/messages/${encodeURIComponent(id)}/$value`, 'bytes');
   }
 
   async message(id: string): Promise<{ raw: Uint8Array; conversationId: string | null; receivedAt: Date }> {

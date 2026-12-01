@@ -38,7 +38,7 @@ export function outlookFor(db: Db, cfg: MicrosoftConfig, mb: MailboxRow): Outloo
   if (!mb.token_ciphertext) throw new ReconnectNeeded('no stored token');
   return new Outlook(cfg, decryptTokens(mb.token_ciphertext), async (t) => {
     await withTenant(db, mb.tenant_id, (tx) => tx.query(`UPDATE mailbox SET token_ciphertext = $2, updated_at = now() WHERE id = $1`, [mb.id, encryptTokens(t)]));
-  });
+  }, `${mb.tenant_id}:${mb.id}`);
 }
 
 export interface MicrosoftConnectInput { tenantId: string; userId: string; actor: string; tokens: Tokens; purpose?: 'read' | 'send' }

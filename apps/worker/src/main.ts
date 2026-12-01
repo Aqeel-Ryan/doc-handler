@@ -81,7 +81,7 @@ const mailTimer = mailOn ? setInterval(async () => {
   if (mailBusy) return;
   mailBusy = true;
   try {
-    for (const r of await syncAllMailboxes(deps, mailCfg, hooks)) if (r.processed || r.stoppedBy === 'error' || r.stoppedBy === 'reconnect') console.log(`[mail] ${r.mailbox} (${r.provider}): ${r.processed} read, ${r.attachmentsAdded} attachments${r.stoppedBy ? `, stopped: ${r.stoppedBy}` : ''}`);
+    for (const r of await syncAllMailboxes(deps, mailCfg, hooks)) if (r.processed || r.stoppedBy === 'error' || r.stoppedBy === 'reconnect' || r.ms > 5000) console.log(`[mail] ${r.mailbox} (${r.provider}): ${r.processed} read, ${r.attachmentsAdded} attachments, ${r.ms}ms${r.stoppedBy ? `, stopped: ${r.stoppedBy}` : ''}`);
   } catch (e) {
     console.error(`[mail] sync failed: ${(e as Error).message}`);
   } finally {

@@ -123,8 +123,9 @@ describe('Outlook connector', () => {
       },
       async addMail(raw, at) { fake.add(raw, { at: at?.getTime() }); },
       mailboxWrites() { return fake.forbiddenWrites().length; },
-      async failNextRead() { fake.failNext = 1; },
-      async recover() {},
+      // The Outlook client tries a 503 again (GRAPH_RETRIES), so one failed answer is no longer a failed read: the server keeps failing until recover().
+      async failNextRead() { fake.failNext = 1000; },
+      async recover() { fake.failNext = 0; },
     };
   });
 });

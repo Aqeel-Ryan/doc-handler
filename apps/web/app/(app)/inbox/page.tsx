@@ -10,6 +10,7 @@ import { MailboxChooser } from '@/components/features/inbox/MailboxChooser';
 import { MailGrid } from '@/components/features/inbox/MailGrid';
 import { DocChooser, type DocItem } from '@/components/features/inbox/DocChooser';
 import { ReplyComposer } from '@/components/features/inbox/ReplyComposer';
+import { mayAllocateEnquiry } from '@/lib/roles';
 
 interface MailRow { mailbox: string; job?: { reference: string; state: 'needs_you' | 'waiting' | 'done' } | null; id: string; from: string | null; fromName: string | null; subject: string; preview: string; receivedAt: string; hasAttachments: boolean; isRead: boolean }
 interface MailList { mailboxes: Array<{ id: string; address: string; provider: string; owner: string }>; mailbox: string | null; rows: MailRow[]; error: string | null; unread: number }
@@ -57,6 +58,9 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
   const keep = { scope: mine ? 'mine' : undefined, status: closed ? 'closed' : undefined, mailbox: sp.mailbox, tab };
   const qs = (o: Record<string, string | undefined>) => '/inbox?' + Object.entries({ ...keep, q: q || undefined, ...o }).filter(([, v]) => v).map(([k, v]) => `${k}=${encodeURIComponent(v!)}`).join('&');
 
+  // A mail opened from the list carries its mailbox in the address (`mb`), so it can be read at the same time as the list instead of after it.
+  // (An address with `m` but no `mb` still works: the mailbox is then found in the list, below.)
+  const openAtOnce = sp.m && sp.mb ? api<MailBody>(`/inbox/mail/message?mailbox=${sp.mb}&id=${encodeURIComponent(sp.m)}`).catch(() => null) : null;
   const [me, d, people, todo, mail] = await Promise.all([
     getMe(), getT(), api<Person[]>('/team/people'),
     api<InboxRow[]>(`/inbox/items?scope=${mine ? 'mine' : 'all'}&status=${closed ? 'closed' : 'open'}${tab === 'todo' && q ? `&q=${encodeURIComponent(q)}` : ''}`),
@@ -67,14 +71,14 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
   const rows = tab === 'todo' ? mail.rows.filter((r) => r.job?.state === 'needs_you') : mail.rows;
   const todoCount = todo.length + mail.rows.filter((r) => r.job?.state === 'needs_you').length;
   const mailboxId = sp.mb ?? mail.rows.find((r) => r.id === sp.m)?.mailbox ?? '';
-  const open = sp.m && mailboxId ? await api<MailBody>(`/inbox/mail/message?mailbox=${mailboxId}&id=${encodeURIComponent(sp.m)}`).catch(() => null) : null;
+  const open = openAtOnce ? await openAtOnce : sp.m && mailboxId ? await api<MailBody>(`/inbox/mail/message?mailbox=${mailboxId}&id=${encodeURIComponent(sp.m)}`).catch(() => null) : null;
   const itemId = tab === 'todo' && !sp.m ? sp.item ?? todo[0]?.id : undefined;
   const item = itemId ? await api<ItemDetail>(`/inbox/items/${itemId}`).catch(() => null) : null;
   const jobs = open?.jobs ?? [];
   const ji = Math.min(Math.max(0, Number(sp.j) || 0), Math.max(0, jobs.length - 1));
   const job = jobs[ji] ?? null;
   // Only the people who may allocate are sent the list of Sales managers (everyone else just sees the name).
-  const managers = job && job.current_department === 'sales' && job.status === 'open' ? await api<SalesManagerOption[]>('/sales/managers').catch(() => null) : null;
+  const managers = job && job.current_department === 'sales' && job.status === 'open' && mayAllocateEnquiry(me) ? await api<SalesManagerOption[]>('/sales/managers').catch(() => null) : null;
   const msg = open?.message ?? null;
   const files = msg?.attachments ?? [];
   const docN = sp.doc !== undefined && /^\d+$/.test(sp.doc) && Number(sp.doc) < files.length ? Number(sp.doc) : null;

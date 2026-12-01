@@ -24,6 +24,11 @@ export class FakeGraph {
   mailForbidden = false;
   grantedScope = 'openid email offline_access https://graph.microsoft.com/User.Read https://graph.microsoft.com/Mail.Read';
   failNext = 0;
+  /** The next N requests are answered 429 with a Retry-After of `retryAfter` seconds (Graph throttling). */
+  throttleNext = 0;
+  retryAfter = '0';
+  /** The next request waits this many milliseconds before it is answered (a slow Graph call). */
+  delayNextMs = 0;
   /** The next reply-alls are refused with a server error (a send that fails after approval). */
   failReplyAll = false;
   /** Messages created through POST /me/messages and then sent (what a person sent from this mailbox). */
@@ -38,7 +43,7 @@ export class FakeGraph {
 
   async start() {
     this.server = createServer((req, res) => this.handle(req).then(([status, body, type]) => {
-      res.writeHead(status, { 'content-type': type ?? 'application/json' });
+      res.writeHead(status, { 'content-type': type ?? 'application/json', ...(status === 429 ? { 'retry-after': this.retryAfter } : {}) });
       res.end(typeof body === 'string' || body instanceof Buffer ? body : JSON.stringify(body));
     }));
     await new Promise<void>((r) => this.server.listen(0, '127.0.0.1', r));
@@ -93,6 +98,8 @@ export class FakeGraph {
       return [200, { access_token: this.accessToken, refresh_token: `ms-rt-${randomUUID().slice(0, 6)}`, expires_in: 3600, scope: this.grantedScope }];
     }
     if (req.headers.authorization !== `Bearer ${this.accessToken}`) return [401, { error: { code: 'InvalidAuthenticationToken' } }];
+    if (this.delayNextMs > 0) { const d = this.delayNextMs; this.delayNextMs = 0; await new Promise<void>((r) => setTimeout(r, d)); }
+    if (this.throttleNext > 0) { this.throttleNext--; return [429, { error: { code: 'TooManyRequests' } }]; }
     if (this.failNext > 0) { this.failNext--; return [503, { error: { code: 'ServiceUnavailable' } }]; }
     // Sending with only Mail.Send, as Microsoft allows it: sendMail with the MIME. 202, no body; the copy appears in Sent Items.
     if (req.method === 'POST' && url.pathname === '/v1.0/me/sendMail') {

@@ -59,7 +59,7 @@ export async function liveMessage(deps: Deps, cfgs: ProviderConfigs, tenantId: s
   if (!mb || mb.status !== 'connected') return null;
   try {
     let raw: Uint8Array;
-    if (mb.provider === 'microsoft') { if (!cfgs.microsoft) return null; raw = (await outlookFor(deps.db, cfgs.microsoft, mb).message(id)).raw; }
+    if (mb.provider === 'microsoft') { if (!cfgs.microsoft) return null; raw = await outlookFor(deps.db, cfgs.microsoft, mb).raw(id); }
     else if (mb.provider === 'google') { if (!cfgs.google) return null; raw = (await gmailFor(deps.db, cfgs.google, mb).raw(id)).raw; }
     else return null;
     const m = await parseEml(raw);
@@ -89,7 +89,7 @@ export async function liveAttachment(deps: Deps, cfgs: ProviderConfigs, tenantId
   if (!mb || mb.status !== 'connected') return null;
   try {
     let raw: Uint8Array;
-    if (mb.provider === 'microsoft') { if (!cfgs.microsoft) return null; raw = (await outlookFor(deps.db, cfgs.microsoft, mb).message(id)).raw; }
+    if (mb.provider === 'microsoft') { if (!cfgs.microsoft) return null; raw = await outlookFor(deps.db, cfgs.microsoft, mb).raw(id); }
     else if (mb.provider === 'google') { if (!cfgs.google) return null; raw = (await gmailFor(deps.db, cfgs.google, mb).raw(id)).raw; }
     else return null;
     const a = visible(await parseEml(raw))[index];
