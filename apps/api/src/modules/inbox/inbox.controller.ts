@@ -54,10 +54,10 @@ export class InboxController {
     return (await this.run(req, (tx) => listMailboxes(tx, all, req.session?.userId ?? null))).filter((m) => m.status === 'connected') as Array<{ id: string; address: string; provider: string; display_name: string }>;
   }
 
-  /** Every recent mail of a connected mailbox, newest first, read live from the provider and never stored. */
+  /** Every recent mail of a connected mailbox, newest first, read live from the provider and never stored. The provider's list is held in this process's memory for a few seconds (D-68); `refresh=1` reads it again. */
   @Need('job.view')
   @Get('inbox/mail')
-  async mail(@Req() req: AuthedRequest, @Query('mailbox') mailboxId?: string, @Query('skip') skip?: string, @Query('q') q?: string) {
+  async mail(@Req() req: AuthedRequest, @Query('mailbox') mailboxId?: string, @Query('skip') skip?: string, @Query('q') q?: string, @Query('refresh') refresh?: string) {
     const boxes = await this.readable(req);
     const mailboxes = boxes.map((b) => ({ id: b.id, address: b.address, provider: b.provider, owner: b.display_name }));
     // "all" (the default) merges every mailbox the person may read; a search always covers all of them (like the mailbox chooser says).
@@ -65,7 +65,7 @@ export class InboxController {
     const chosen = q?.trim() || !ids.length ? boxes : boxes.filter((b) => ids.includes(b.id));
     if (!chosen.length) return { mailboxes, mailbox: null, rows: [], error: 'not_connected' as const, unread: 0 };
     const cfgs = { google: googleConfig(), microsoft: microsoftConfig() };
-    const parts = await Promise.all(chosen.map(async (b) => ({ b, r: await liveList(this.deps, cfgs, req.tenantId, b.id, { limit: 40, skip: Math.max(0, Number(skip) || 0), q: q?.trim() || undefined }) })));
+    const parts = await Promise.all(chosen.map(async (b) => ({ b, r: await liveList(this.deps, cfgs, req.tenantId, b.id, { limit: 40, skip: Math.max(0, Number(skip) || 0), q: q?.trim() || undefined }, { fresh: refresh === '1' }) })));
     const ok = parts.filter((p) => p.r.ok);
     if (!ok.length) return { mailboxes, mailbox: chosen[0]!.id, rows: [], error: (parts[0]!.r as { reason: string }).reason, unread: 0 };
     const all = ok.flatMap((p) => (p.r as { rows: Array<{ id: string; from: string | null; subject: string; preview: string; receivedAt: string; isRead: boolean }> }).rows.map((x) => ({ ...x, mailbox: p.b.id })))
@@ -85,7 +85,7 @@ export class InboxController {
     return { mailboxes, mailbox: ids.length ? ids.join(',') : 'all', rows, error: null, unread: rows.filter((r) => !r.isRead).length };
   }
 
-  /** One attachment of a mail, shown in the viewer (PDF and pictures inline, anything else as a download). Read live; sealed so it cannot run anything in the page. */
+  /** One attachment of a mail, shown in the viewer (PDF and pictures inline, anything else as a download). Read live (from the mail held in memory for a minute, D-68); sealed so it cannot run anything in the page. */
   @Need('job.view')
   @Get('inbox/mail/attachment')
   async mailAttachment(@Req() req: AuthedRequest, @Res() res: Response, @Query('mailbox', ParseUUIDPipe) mailboxId: string, @Query('id') id: string, @Query('n') n: string, @Query('download') download?: string) {

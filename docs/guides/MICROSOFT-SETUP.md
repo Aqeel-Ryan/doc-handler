@@ -77,6 +77,8 @@ Policies can take up to an hour to take effect. Adding a mailbox later means add
 
 What is read: every folder except **Junk Email**, **Deleted Items** and **Drafts** (Sent Items included, as with Gmail).
 
+**The Inbox** shows your mail live from Outlook and stores none of it. So that the Inbox does not ask Outlook again on every click, the MARSA server holds the list for 20 seconds, and a mail you opened (with its files) for 60 seconds, **in its own memory only**: never in a database, a file, Redis or a log, and dropped when the mailbox is disconnected (D-68). `INBOX_LIVE_CACHE_SECONDS=0` turns this off, and **Refresh** in the Inbox reads the list again at once.
+
 ## Reconnect needed
 MARSA shows **Reconnect needed** when Microsoft stops accepting its sign-in: after a password change, when the person or an administrator removes MARSA's access, when sign-in rules change (for example multi-factor), or after about 90 days without any reading. The person presses **Reconnect**.
 

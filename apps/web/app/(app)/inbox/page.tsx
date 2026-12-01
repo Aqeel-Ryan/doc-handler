@@ -48,7 +48,7 @@ function checksOf(job: JobBrief, tr: (t: string) => string): { done: Array<{ tit
 }
 
 /** The Inbox: every mailbox read live ("All"), and what needs a person ("To do"); the mail, its files, the assistant's draft and the job's details side by side. */
-export default async function InboxPage({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string; mailbox?: string; m?: string; mb?: string; item?: string; skip?: string; j?: string; scope?: string; status?: string; doc?: string; rdoc?: string; thread?: string; reply?: string }> }) {
+export default async function InboxPage({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string; mailbox?: string; m?: string; mb?: string; item?: string; skip?: string; j?: string; scope?: string; status?: string; doc?: string; rdoc?: string; thread?: string; reply?: string; refresh?: string }> }) {
   const tr = await getTr();
   const sp = await searchParams;
   const tab = sp.tab === 'todo' ? 'todo' : 'all';
@@ -64,7 +64,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
   const [me, d, people, todo, mail] = await Promise.all([
     getMe(), getT(), api<Person[]>('/team/people'),
     api<InboxRow[]>(`/inbox/items?scope=${mine ? 'mine' : 'all'}&status=${closed ? 'closed' : 'open'}${tab === 'todo' && q ? `&q=${encodeURIComponent(q)}` : ''}`),
-    api<MailList>(`/inbox/mail?${[sp.mailbox && `mailbox=${sp.mailbox}`, q && `q=${encodeURIComponent(q)}`, sp.skip && `skip=${sp.skip}`].filter(Boolean).join('&')}`),
+    api<MailList>(`/inbox/mail?${[sp.mailbox && `mailbox=${sp.mailbox}`, q && `q=${encodeURIComponent(q)}`, sp.skip && `skip=${sp.skip}`, sp.refresh === '1' && 'refresh=1'].filter(Boolean).join('&')}`),
   ]);
   const labels = Object.fromEntries(Object.entries(d).filter(([k]) => /^(ib|ic|cr|uc|bk_from_item)/.test(k))) as Record<string, string>;
 
@@ -100,6 +100,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
         <h1><T>Inbox</T></h1>
         {mail.mailboxes.length > 0 && <MailboxChooser boxes={mail.mailboxes} selected={selected} base={base} />}
         {mail.unread > 0 && <span className="mv-new">{mail.unread} <T>new</T></span>}
+        {mail.mailboxes.length > 0 && <Link className="muted small" href={qs({ ...here, refresh: '1' })}><T>Refresh</T></Link>}
       </header>
       <div className="mv-tabs" role="tablist">
         <Link role="tab" aria-selected={tab === 'todo'} href={qs({ tab: 'todo', m: undefined, item: undefined })}><T>To do</T> <b>{todoCount}</b></Link>

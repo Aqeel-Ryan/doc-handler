@@ -20,3 +20,4 @@ export * from './connector.ts';
 export * from './recent.ts';
 export * from './find.ts';
 export * from './live.ts';
+export * from './live-cache.ts';

@@ -56,5 +56,7 @@ Restart the API and the worker (`pnpm dev:api`, `pnpm dev:worker`). The worker l
 3. Send yourself a mail that mentions a shipment reference, with a PDF attached. Within two minutes it shows in the shipment's timeline and the PDF is added.
 4. To try sending: Account → **Allow MARSA to send from this mailbox** (a second Google consent), then open a problem → **Read and send**. The message goes to the real recipient, so try it first with an address of your own.
 
+**The Inbox** shows your mail live from Google and stores none of it. So that the Inbox does not ask Google again on every click, the MARSA server holds the list for 20 seconds, and a mail you opened (with its files) for 60 seconds, **in its own memory only**: never in a database, a file, Redis or a log, and dropped when the mailbox is disconnected (D-68). `INBOX_LIVE_CACHE_SECONDS=0` turns this off, and **Refresh** in the Inbox reads the list again at once.
+
 ## Before customers (see docs/reference/PRE-DEPLOY-CHECKLIST.md)
 Publishing the app and Google's verification of the Gmail scopes (restricted scopes need a third-party security assessment) are required before people outside the test-user list can connect.

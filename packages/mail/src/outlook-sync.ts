@@ -5,6 +5,7 @@ import { decryptTokens, encryptTokens, ReconnectNeeded, type Tokens } from './go
 import { MailboxConflict } from './imap-sync.ts';
 import { attachmentFilter, findLinks, ingestMail, messageKey } from './ingest.ts';
 import { backoffMinutes, readGate } from './mailbox-core.ts';
+import { clearLiveCache } from './live-cache.ts';
 import { Outlook, type MicrosoftConfig, type OutlookMessageRef } from './microsoft.ts';
 import { hashMessageId, normaliseAddress, parseEml } from './parse.ts';
 import { loadMailbox, WORKER_ACTOR, type MailboxRow, type Preview, type SyncHooks, type SyncResult } from './sync.ts';
@@ -201,11 +202,13 @@ export async function linkUnmatchedOutlook(deps: Deps, cfg: MicrosoftConfig, ten
  * so the person removes MARSA's access themselves in their Microsoft account (the UI says where).
  */
 export async function disconnectOutlook(deps: Deps, tenantId: string, mailboxId: string, actor: string) {
-  return withoutViewer(() => withTenant(deps.db, tenantId, async (tx) => {
+  const done = await withoutViewer(() => withTenant(deps.db, tenantId, async (tx) => {
     const mb = await loadMailbox(tx, mailboxId);
     if (!mb) return false;
     await tx.query(`UPDATE mailbox SET status = 'disconnected', token_ciphertext = NULL, send_allowed = false, updated_at = now() WHERE id = $1`, [mailboxId]);
     await audit(tx, { actor, action: 'mailbox.disconnected', entity: 'mailbox', entityId: mailboxId, data: { address: mb.address, provider: 'microsoft' } });
     return true;
   }));
+  clearLiveCache(tenantId, mailboxId);   // nothing of this mailbox stays in the Inbox's short-lived memory (D-68)
+  return done;
 }

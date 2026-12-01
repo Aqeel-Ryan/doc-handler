@@ -2,6 +2,7 @@
 // (END-CHECKLIST N). apps/web/test/i18n-parity.unit.test.ts fails when a string in the source has no entry here, or an entry here is no longer used.
 // A string that stays as it is (a brand, a code) has itself as its Arabic.
 export const AR: Record<string, string> = {
+  "Refresh": "تحديث",
   "{n} unread alerts": "{n} تنبيهات غير مقروءة",
   "{n} in all": "{n} في المجموع",
   "The four figures are what is on your desk. The big number is what needs you; click one to open its list.": "الأرقام الأربعة هي ما على مكتبكم. الرقم الكبير هو ما يحتاجكم؛ اضغطوا على أحدها لفتح قائمته.",

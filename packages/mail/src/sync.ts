@@ -6,6 +6,7 @@ import {
 } from './google.ts';
 import { attachmentFilter, findLinks, ingestMail, messageKey } from './ingest.ts';
 import { backoffMinutes, readGate } from './mailbox-core.ts';
+import { clearLiveCache } from './live-cache.ts';
 import { hashMessageId, normaliseAddress, parseEml } from './parse.ts';
 
 /**
@@ -109,7 +110,7 @@ export async function startMailbox(deps: Deps, tenantId: string, mailboxId: stri
 }
 
 export async function disconnectMailbox(deps: Deps, cfg: GoogleConfig | null, tenantId: string, mailboxId: string, actor: string) {
-  return withoutViewer(() => withTenant(deps.db, tenantId, async (tx) => {
+  const done = await withoutViewer(() => withTenant(deps.db, tenantId, async (tx) => {
     const mb = await loadMailbox(tx, mailboxId);
     if (!mb) return false;
     if (cfg && mb.token_ciphertext) {
@@ -120,6 +121,8 @@ export async function disconnectMailbox(deps: Deps, cfg: GoogleConfig | null, te
     await audit(tx, { actor, action: 'mailbox.disconnected', entity: 'mailbox', entityId: mailboxId, data: { address: mb.address } });
     return true;
   }));
+  clearLiveCache(tenantId, mailboxId);   // nothing of this mailbox stays in the Inbox's short-lived memory (D-68)
+  return done;
 }
 
 export interface SyncResult { processed: number; linked: number; attachmentsAdded: number; stoppedBy: null | 'paused' | 'backoff' | 'cap' | 'reconnect' | 'error' | 'not_active' }
