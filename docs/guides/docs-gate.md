@@ -35,6 +35,8 @@ There is no hand-kept map of notes to code. A note owns every existing `apps/`, 
 - `--strict` exits 1 when anything is listed, for a hook or CI step. It is off by default because a code change often leaves a note true.
 - `--all` includes `stale` notes.
 
+**Pre-push hook.** `pnpm hooks:install` (once per clone) points git at `.githooks/`; its `pre-push` runs `pnpm docs:stale --since <what the remote already has>` and prints the list. It never blocks a push.
+
 It is a prompt to look, not proof. Only a note that cites code by path can be matched, so a guide that never names a file is never flagged.
 
 ## Not checked

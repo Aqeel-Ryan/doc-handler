@@ -1,0 +1,13 @@
+#!/bin/sh
+# Prints the notes whose cited code changed in what you are about to push and that were not touched.
+# Information only: it never blocks a push. Install: pnpm hooks:install. Details: docs/guides/docs-gate.md.
+zero=0000000000000000000000000000000000000000
+base=""
+while read -r _local_ref _local_sha _remote_ref remote_sha; do
+  [ -n "$remote_sha" ] && [ "$remote_sha" != "$zero" ] && base="$remote_sha"
+done
+[ -z "$base" ] && base=$(git rev-parse --verify -q origin/main)
+[ -z "$base" ] && exit 0
+git cat-file -e "$base^{commit}" 2>/dev/null || exit 0
+node "$(git rev-parse --show-toplevel)/tools/dev/docs-stale.mjs" --since "$base" || true
+exit 0
