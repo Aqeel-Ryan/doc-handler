@@ -19,7 +19,7 @@ export default async function ActivityPage() {
   return (
     <>
       <AutoRefresh seconds={15} />
-      <div className="page-head"><h1>Live activity</h1><p>Signed in = a live session that did something in the last {r.windowMinutes} minutes. Jobs and requests are for the last 24 hours. Refreshes every 15 seconds.</p></div>
+      <div className="page-head"><h1>Companies</h1><p>Who is signed in and what they are doing right now. Updates every 15 seconds.</p></div>
       <div className="stack">
         <Card className="card-pad" data-testid="activity-totals">
           <b>{t.activeNow}</b> signed in now · <b>{t.jobsCreated24h}</b> jobs started · <b>{t.requests24h}</b> requests read · <b>{t.held24h}</b> held · <b>{t.mailboxesWithProblems}</b> mailboxes with trouble · {t.companies} companies

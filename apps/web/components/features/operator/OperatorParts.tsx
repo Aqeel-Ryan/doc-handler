@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { apiFetch, errorText } from '@/lib/client';
@@ -68,8 +69,11 @@ const MODULE_CHOICES: Array<[string, string]> = [['sales', 'Sales'], ['ops_docs'
  * The company starts on the internal plan (no limits, never invoiced) until a plan is chosen on its page.
  */
 export function NewCompany() {
+  return <div style={{ marginBlockEnd: 16 }}><Link className="button primary" href="/operator/companies/new" data-testid="new-company">+ New Company</Link></div>;
+}
+
+export function NewCompanyForm() {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [link, setLink] = useState<{ url: string; company: string; expires: string } | null>(null);
@@ -79,13 +83,12 @@ export function NewCompany() {
         <b>{link.company} is set up.</b>
         <span>Send the Owner this link. It works once, until {new Date(link.expires).toLocaleDateString()}, and lets them choose their own password. It is shown only now.</span>
         <input className="input" readOnly value={link.url} onFocus={(e) => e.currentTarget.select()} aria-label="Invite link" />
-        <div className="actions"><button className="button" type="button" onClick={() => { setLink(null); setOpen(false); router.refresh(); }}>Done</button></div>
+        <div className="actions"><button className="button" type="button" onClick={() => { router.push('/operator'); router.refresh(); }}>Done</button></div>
       </div>
     );
   }
-  if (!open) return <button className="button primary" type="button" data-testid="new-company" onClick={() => setOpen(true)}>New company</button>;
   return (
-    <form className="form-stack" noValidate style={{ maxInlineSize: 460, marginBlockEnd: 16 }} onSubmit={async (e) => {
+    <form className="form-stack" noValidate style={{ maxInlineSize: 460 }} onSubmit={async (e) => {
       e.preventDefault();
       const f = new FormData(e.currentTarget);
       const modules = f.getAll('module').map(String);
@@ -108,7 +111,7 @@ export function NewCompany() {
       {err && <p className="form-error" role="alert" style={{ margin: 0 }}>{err}</p>}
       <div className="actions">
         <button className="button primary" type="submit" disabled={busy}>{busy ? 'Creating…' : 'Create company'}</button>
-        <button className="button" type="button" onClick={() => { setOpen(false); setErr(null); }}>Cancel</button>
+        <Link className="button" href="/operator">Cancel</Link>
       </div>
     </form>
   );

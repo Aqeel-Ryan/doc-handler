@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation';
 import { operatorApi } from '@/lib/api';
 import { fmtDay, fmtInZone } from '@/lib/format';
 import { BackLink } from '@/components/layout/BackLink';
+import { VerticalTabs } from '@/components/features/operator/VerticalTabs';
 import { ReasonAction } from '@/components/features/operator/OperatorParts';
 import { Card, StatusPill } from '@/components/ui';
 import { CompanyBilling, type Invoice, type Usage } from '@/components/features/operator/OperatorBilling';
@@ -25,7 +26,8 @@ export default async function OperatorCompany({ params }: { params: Promise<{ id
     <>
       <BackLink href="/operator">Companies</BackLink>
       <div className="page-head"><h1>{c.name}</h1><StatusPill tone={c.status === 'active' ? 'ok' : c.status === 'suspended' ? 'need' : 'neutral'}>{c.status}</StatusPill></div>
-      <div className="stack">
+      <VerticalTabs tabs={[
+        { key: 'company', label: 'Company', content: (
         <Card className="card-pad">
           <h2 className="card-title">Company</h2>
           <dl className="confirm-grid" style={{ marginBlockStart: 12 }}>
@@ -39,9 +41,9 @@ export default async function OperatorCompany({ params }: { params: Promise<{ id
             {c.status === 'active' && <ReasonAction label="Close" danger path={`${base}/close`} help={`Deactivates every account. The data is kept ${d.retention_days} days, then can be deleted.`} />}
             {(c.status === 'suspended' || c.status === 'closed') && <ReasonAction label="Reopen" path={`${base}/reopen`} help="Restores access. People the closure deactivated come back; people who left stay left." />}
           </div>
-        </Card>
-        {billing && <Card className="card-pad"><h2 className="card-title">Plan, usage and invoices</h2><CompanyBilling id={id} usage={billing[0]} plans={billing[1]} invoices={billing[2]} /></Card>}
-        {c.status !== 'purged' && (
+        </Card>) },
+        ...(billing ? [{ key: 'plan', label: 'Plan & usage', content: <Card className="card-pad"><h2 className="card-title">Plan, usage and invoices</h2><CompanyBilling id={id} usage={billing[0]} plans={billing[1]} invoices={billing[2]} /></Card> }] : []),
+        ...(c.status !== 'purged' ? [{ key: 'people', label: 'People', content: (
           <Card>
             <div className="card-pad" style={{ paddingBlockEnd: 0 }}><h2 className="card-title">People</h2></div>
             <div className="table-wrap"><table>
@@ -60,8 +62,8 @@ export default async function OperatorCompany({ params }: { params: Promise<{ id
                 </tr>
               ))}</tbody>
             </table></div>
-          </Card>
-        )}
+          </Card>) }] : []),
+        { key: 'trail', label: 'What operators did here', content: (
         <Card>
           <div className="card-pad" style={{ paddingBlockEnd: 0 }}><h2 className="card-title">What operators did here</h2></div>
           {d.trail.length === 0 ? <p className="secondary card-pad" style={{ margin: 0 }}>Nothing yet.</p> : (
@@ -70,8 +72,8 @@ export default async function OperatorCompany({ params }: { params: Promise<{ id
               <tbody>{d.trail.map((t, i) => <tr key={i}><td className="small nowrap">{fmtInZone(t.at)}</td><td className="small">{t.actor}</td><td>{t.action}</td><td className="small">{String(t.data.reason ?? '')}</td></tr>)}</tbody>
             </table></div>
           )}
-        </Card>
-      </div>
+        </Card>) },
+      ]} />
     </>
   );
 }
