@@ -7,18 +7,6 @@ export async function tenantInfo(tx: Tx) {
   return (await tx.query(`SELECT id, name, country FROM tenant LIMIT 1`)).rows[0] ?? null;
 }
 
-/** Sandbox is ON unless the Owner switched to Live. */
-export async function sandboxOn(tx: Tx): Promise<boolean> {
-  return (await tx.query(`SELECT sandbox_mode FROM company_setting LIMIT 1`)).rows[0]?.sandbox_mode ?? true;
-}
-
-export async function setSandbox(tx: Tx, sandbox: boolean, actor: string): Promise<void> {
-  const before = await sandboxOn(tx);
-  await tx.query(
-    `INSERT INTO company_setting (tenant_id, sandbox_mode, updated_by) VALUES (app_current_tenant(), $1, $2)
-     ON CONFLICT (tenant_id) DO UPDATE SET sandbox_mode = EXCLUDED.sandbox_mode, updated_at = now(), updated_by = EXCLUDED.updated_by`, [sandbox, actor]);
-  if (before !== sandbox) await audit(tx, { actor, action: sandbox ? 'settings.sandbox_on' : 'settings.live_on', entity: 'settings', entityId: 'sandbox_mode', data: { from: before, to: sandbox } });
-}
 
 /**
  * Purge retention in days (default 5 years). Shortening needs confirmShorter; without it nothing

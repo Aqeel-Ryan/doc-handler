@@ -86,8 +86,7 @@ export function replyDetector(deps: Deps): SyncHooks {
     async beforeIngest(tenantId: string, mb: MailboxRow, mail: ParsedMail, threadId: string | null) {
       const chain = [...mail.inReplyTo, ...mail.references].map(hashMessageId);
       const fromSelf = !!mail.from && mail.from === mb.address;
-      // IMAP only: in Sandbox the message comes back to the sender's own inbox, so a person may answer it
-      // from the same address. That counts as a reply, unless it is our own copy (its Message-ID is one we
+      // IMAP only: a person may answer from the same address a message was sent from (a shared mailbox, or a test setup where everyone uses one). That counts as a reply, unless it is our own copy (its Message-ID is one we
       // sent) or names no message we sent. Google mailboxes keep the original rule (any mail from self is ours).
       if (fromSelf && (mb as MailboxRow & { provider?: string }).provider !== 'imap') return; // our own copy, not a reply
       if (fromSelf) {

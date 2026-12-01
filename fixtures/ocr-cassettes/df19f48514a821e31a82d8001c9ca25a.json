@@ -1,0 +1,257 @@
+{
+ "chose": {
+  "path": "cleaned",
+  "cleaned": 0.921,
+  "raw": 0.888
+ },
+ "engine": "paddle-server",
+ "preprocess": {
+  "width": 1040,
+  "height": 1472,
+  "oriented": {
+   "width": 1040,
+   "height": 1472
+  },
+  "scaled": {
+   "width": 1040,
+   "height": 1472
+  },
+  "deskewDegrees": 0,
+  "steps": [
+   "exif-orient",
+   "grayscale",
+   "normalise",
+   "flatten"
+  ]
+ },
+ "response": {
+  "engine": "paddle-server",
+  "engine_version": "3.7.0",
+  "width": 1040,
+  "height": 1472,
+  "rotated": 0,
+  "ms": 22100,
+  "lines": [
+   {
+    "text": "HEALTH CERTIFICATE",
+    "bbox": [
+     46,
+     46,
+     347,
+     80
+    ],
+    "conf": 0.967
+   },
+   {
+    "text": "Certificate No",
+    "bbox": [
+     45,
+     130,
+     159,
+     158
+    ],
+    "conf": 0.872
+   },
+   {
+    "text": "HLT-SYN-106",
+    "bbox": [
+     354,
+     129,
+     489,
+     156
+    ],
+    "conf": 0.981
+   },
+   {
+    "text": "Date",
+    "bbox": [
+     44,
+     174,
+     93,
+     205
+    ],
+    "conf": 0.987
+   },
+   {
+    "text": "10-Sep-2026",
+    "bbox": [
+     354,
+     175,
+     486,
+     203
+    ],
+    "conf": 0.982
+   },
+   {
+    "text": "Exporter",
+    "bbox": [
+     45,
+     221,
+     125,
+     249
+    ],
+    "conf": 0.945
+   },
+   {
+    "text": "NOVA GEAR TRADING CO LTD",
+    "bbox": [
+     353,
+     222,
+     641,
+     246
+    ],
+    "conf": 0.949
+   },
+   {
+    "text": "Constgnee",
+    "bbox": [
+     46,
+     268,
+     143,
+     293
+    ],
+    "conf": 0.795
+   },
+   {
+    "text": "QATAR SAMPLE IMPORTS WLL",
+    "bbox": [
+     355,
+     266,
+     649,
+     293
+    ],
+    "conf": 0.966
+   },
+   {
+    "text": "Country of origin",
+    "bbox": [
+     46,
+     312,
+     191,
+     339
+    ],
+    "conf": 0.898
+   },
+   {
+    "text": "REPUBLIC OF KOREA",
+    "bbox": [
+     356,
+     311,
+     561,
+     338
+    ],
+    "conf": 0.95
+   },
+   {
+    "text": "Description",
+    "bbox": [
+     44,
+     354,
+     143,
+     385
+    ],
+    "conf": 0.922
+   },
+   {
+    "text": "FROZEN FISH FILLETS",
+    "bbox": [
+     355,
+     356,
+     569,
+     383
+    ],
+    "conf": 0.969
+   },
+   {
+    "text": "Issuing authoriy",
+    "bbox": [
+     47,
+     403,
+     184,
+     431
+    ],
+    "conf": 0.934
+   },
+   {
+    "text": "SAMPLE VETERINARY SERVICE",
+    "bbox": [
+     355,
+     401,
+     652,
+     428
+    ],
+    "conf": 0.981
+   },
+   {
+    "text": "Valid until",
+    "bbox": [
+     46,
+     448,
+     130,
+     476
+    ],
+    "conf": 0.87
+   },
+   {
+    "text": "10-0ct-2026",
+    "bbox": [
+     356,
+     448,
+     483,
+     474
+    ],
+    "conf": 0.968
+   },
+   {
+    "text": "Packages",
+    "bbox": [
+     44,
+     491,
+     126,
+     522
+    ],
+    "conf": 0.942
+   },
+   {
+    "text": "50CARTONS",
+    "bbox": [
+     354,
+     492,
+     483,
+     519
+    ],
+    "conf": 0.99
+   },
+   {
+    "text": "Gross.weight",
+    "bbox": [
+     44,
+     538,
+     155,
+     568
+    ],
+    "conf": 0.887
+   },
+   {
+    "text": "600KGS",
+    "bbox": [
+     348,
+     535,
+     448,
+     566
+    ],
+    "conf": 0.971
+   },
+   {
+    "text": "e- os  ",
+    "bbox": [
+     46,
+     1393,
+     445,
+     1425
+    ],
+    "conf": 0.501
+   }
+  ]
+ }
+}

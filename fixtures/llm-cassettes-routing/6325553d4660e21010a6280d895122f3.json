@@ -1,0 +1,40 @@
+{
+  "label": "classify",
+  "recordedAt": "2026-11-21T15:54:00.078Z",
+  "latencyMs": 2445,
+  "response": {
+    "status": "ok",
+    "output": {
+      "docType": "cmr",
+      "confidence": "certain",
+      "candidates": [
+        {
+          "docType": "cmr",
+          "confidence": "certain"
+        },
+        {
+          "docType": "proof_of_delivery",
+          "confidence": "unsure"
+        }
+      ],
+      "cues": [
+        "CMRCONSIGNMENTNOTE",
+        "CMR No",
+        "CMR-SYN-101",
+        "Carrier",
+        "Place of taking over",
+        "Place of delivery",
+        "Vehicle",
+        "TRK4471/TRL9902"
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "classify-2026-10-15.1",
+      "repairAttempted": false,
+      "inputTokens": 1693,
+      "outputTokens": 134
+    }
+  }
+}

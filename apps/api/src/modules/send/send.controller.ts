@@ -5,31 +5,33 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { can, isCustomerRecipient, isParticipant, mayDoFileWork } from '@marsa/access';
 import { withoutViewer, withTenant, type Tx } from '@marsa/db';
-import { assertMayMessage, audit, OutboundBlocked } from '@marsa/kernel';
-import { buildRfc822, contentHash, decryptTokens, Gmail, googleConfig, hashMessageId, MailProblem, MICROSOFT_SEND_SCOPE, microsoftConfig, normaliseAddress, ReconnectNeeded, SEND_SCOPE, encryptTokens, type ImapMailboxRow } from '@marsa/mail';
+import { ApprovalError, ApprovalGate, assertMayMessage, audit, OutboundBlocked, pgApprovalStore, type ApprovalGrant, type ApprovalKind } from '@marsa/kernel';
+import { buildRfc822, renderEmailHtml, contentHash, decryptTokens, Gmail, googleConfig, hashMessageId, MailProblem, MICROSOFT_SEND_SCOPE, microsoftConfig, normaliseAddress, ReconnectNeeded, SEND_SCOPE, encryptTokens, type ImapMailboxRow } from '@marsa/mail';
 import { ImapSender, OutlookSender } from '@marsa/mail/send';
-import { queries, sandboxOn, type Deps } from '@marsa/module-consistency';
-import { claimJobMessage, markJobMessageFailed, markJobMessageSent, WorkflowError } from '@marsa/module-workflow';
+import { queries, type Deps } from '@marsa/module-consistency';
+import { sanctions, claimJobMessage, signForSend, signSupplierRequestForSend, claimSupplierRequest, claimWhatsAppMessage, markJobMessageFailed, markSupplierRequestFailed, markSupplierRequestSent, markJobMessageSent, markWhatsAppSent, WorkflowError, type ThreadPlan } from '@marsa/module-workflow';
+import { customerSendingOn, CUSTOMER_SENDING_OFF, customerWindow, planCustomerMessage, sendToCustomer, waTemplate, whatsAppFromEnv } from '@marsa/channels';
+import { channelTransport } from '../whatsapp/whatsapp.controller.ts';
 import { workflowActor } from '../../common/workflow-actor.ts';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { parse, workflowHttpError } from '../../common/http.ts';
 import { Need, recordDenial, requireCan } from '../../common/permission.guard.ts';
 import { visibleFinding, visibleShipment } from '../../common/visibility.ts';
 import * as outbound from './outbound.ts';
+import { planCustomerSend, type SendMailbox } from './thread-send.ts';
 import type { AttachmentRef } from './outbound.ts';
+import { Core, InModule } from '../../common/module.guard.ts';
 
 /**
  * Sending. THE ONLY CODE PATH THAT SENDS: POST /messages/:id/send, by a signed-in person, for one message
  * they prepared and saw. Nothing schedules a send; reminders only create drafts. apps/api/test/no-auto-send.unit.test.ts
  * proves no other file reaches Gmail's send.
  *
- *   prepare  → the server records exactly what will be sent and its content hash, the Sandbox redirection,
+ *   prepare  → the server records exactly what will be sent and its content hash,
  *              and which recipients have never appeared on this shipment.
  *   send     → the person presents that hash (an edit means a new prepare), ticks new recipients,
  *              and the server sends once (idempotency key; double clicks and retries cannot send twice),
  *              within the hourly cap, unless sending is paused. Every send is recorded.
- * Sandbox (default ON; only the Owner switches it off, with a typed confirmation, in Settings) delivers to the
- * Owner's own address with "[SANDBOX]" in the subject.
  * Google mailboxes send through Gmail; IMAP mailboxes (Zoho and others) through their SMTP server, then
  * save a copy in their Sent folder if that setting is on. Everything before delivery is the same.
  */
@@ -62,7 +64,7 @@ export const MAX_ATTACHMENT_BYTES = 18 * 1024 * 1024;
 const MB = (n: number) => `${(n / 1048576).toFixed(1)} MB`;
 const Send = z.object({ content_hash: z.string().length(64), acknowledge_new_recipients: z.boolean().optional() }).strict();
 const PREPARED_MINUTES = 30;
-const SendJob = z.object({ content_hash: z.string().length(64), mailbox_id: z.string().uuid().optional() }).strict();
+const SendJob = z.object({ content_hash: z.string().length(64), mailbox_id: z.string().uuid().optional(), start_new_thread: z.boolean().optional() }).strict();
 
 /** The current file of each chosen document, on this shipment only. Refuses anything else and anything over the size limit. */
 async function attachmentRefs(tx: Tx, shipmentId: string, ids: string[]): Promise<AttachmentRef[]> {
@@ -74,8 +76,11 @@ async function attachmentRefs(tx: Tx, shipmentId: string, ids: string[]): Promis
   return ids.map((id) => rows.find((r) => r.document_id === id)!);
 }
 const attachmentKey = (a: AttachmentRef) => `${a.document_id}:${a.version_id}:${a.sha256}`;
+/** An Arabic or two-language email goes out as text AND HTML, both made from the one approved text (packages/mail/src/html.ts). English stays plain text. */
+const htmlFor = (m: { body: string; language?: string | null }) => (m.language === 'ar' || m.language === 'both' ? renderEmailHtml(m.body, m.language) : undefined);
 const MIME_BY_EXT: Record<string, string> = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', tif: 'image/tiff', tiff: 'image/tiff', msg: 'application/vnd.ms-outlook', eml: 'message/rfc822' };
 const mimeOf = (name: string) => MIME_BY_EXT[name.split('.').pop()?.toLowerCase() ?? ''] ?? 'application/octet-stream';
+@Core()
 @Controller()
 export class SendController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}
@@ -105,6 +110,17 @@ export class SendController {
     return f;
   }
 
+  /** The person pressing Send is the approval: record it against the exact content, spend it, and hand the adapter its grant. */
+  private async grant(req: AuthedRequest, kind: ApprovalKind, subjectType: string, subjectId: string, contentHash: string): Promise<ApprovalGrant> {
+    try {
+      return await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) =>
+        new ApprovalGate(pgApprovalStore(tx), this.deps.now, undefined, sanctions.sanctionsGuard(tx)).approveAndConsume({ kind, subjectType, subjectId, contentHash, actor: req.actor })));
+    } catch (e) {
+      if (e instanceof ApprovalError) throw new ConflictException(`Nothing was sent: ${e.message}.`);
+      throw e;
+    }
+  }
+
   private async mailbox(req: AuthedRequest, mailboxId?: string | null) {
     const u = this.person(req);
     const mb = await withTenant(this.deps.db, req.tenantId, (tx) => outbound.sendingMailbox(tx, u.userId, mailboxId));
@@ -125,7 +141,6 @@ export class SendController {
     const finding = file?.findings.find((x) => x.id === id);
     if (!file || !finding) throw new NotFoundException();
     const status = await withTenant(this.deps.db, req.tenantId, async (tx) => ({
-      sandbox: await sandboxOn(tx), owner: await outbound.ownerAddress(tx),
       mailboxes: req.session ? await outbound.composeMailboxes(tx, req.session.userId) : [],
       saved: req.session ? await outbound.savedDraft(tx, id, req.session.userId) : null,
       documents: await outbound.shipmentDocuments(tx, f.shipment_id),
@@ -138,7 +153,6 @@ export class SendController {
       cc: saved?.cc_addrs ?? [], bcc: saved?.bcc_addrs ?? [],
       subject: saved ? saved.subject : `${file.shipment.reference}: ${finding.title}`, body: saved ? saved.body : finding.draft.text,
       attachment_ids: saved?.attachment_ids ?? [], saved: !!saved, saved_at: saved?.updated_at ?? null, mailbox_id: saved?.mailbox_id ?? null,
-      sandbox: status.sandbox, sandbox_to: status.owner,
       mailboxes: status.mailboxes.map((m) => ({ id: m.id, address: m.address, provider: m.provider, status: m.status, can_send: sendable(m) })),
       // kept for the earlier single-mailbox shape
       mailbox: status.mailboxes[0] ? { address: status.mailboxes[0].address, status: status.mailboxes[0].status, send_allowed: status.mailboxes[0].send_allowed, send_paused: status.mailboxes[0].send_paused } : null,
@@ -204,9 +218,6 @@ export class SendController {
     if ([...to, ...cc, ...bcc].some((a) => !a)) throw new BadRequestException('One of the addresses is not an email address.');
     return withoutViewer(() => withTenant(this.deps.db, req.tenantId, async (tx) => {
       if (await outbound.idempotencyKeyUsed(tx, b.idempotency_key)) throw new ConflictException('This confirmation was already used. Start again from the message.');
-      const sandbox = await sandboxOn(tx);
-      const owner = await outbound.ownerAddress(tx);
-      if (sandbox && !owner) throw new ConflictException('Sandbox needs an Owner address to deliver to.');
       const known = await outbound.knownAddresses(tx, f.shipment_id);
       const newRecipients = [...to, ...cc, ...bcc].filter((a) => !known.has(a!)) as string[];
       const files = await attachmentRefs(tx, f.shipment_id, b.attachment_ids);
@@ -216,18 +227,18 @@ export class SendController {
       }
       const view = {
         from: mb.address as string, to: to as string[], cc: cc as string[], bcc: bcc as string[], subject: b.subject, body: b.body,
-        attachments: files.map(attachmentKey), sandbox,
-        delivered_to: sandbox ? [owner!] : (to as string[]), delivered_subject: sandbox ? `[SANDBOX] ${b.subject}` : b.subject,
+        attachments: files.map(attachmentKey),
+        delivered_to: to as string[], delivered_subject: b.subject,
       };
       const hash = contentHash(view);
       const id = await outbound.recordPrepared(tx, {
         shipmentId: f.shipment_id, findingId: f.id, mailboxId: mb.id, createdBy: `user:${u.userId}`, idempotencyKey: b.idempotency_key,
-        from: view.from, to: view.to, cc: view.cc, bcc: view.bcc, attachments: files, subject: view.subject, body: view.body, contentHash: hash, newRecipients, sandbox,
+        from: view.from, to: view.to, cc: view.cc, bcc: view.bcc, attachments: files, subject: view.subject, body: view.body, contentHash: hash, newRecipients,
         deliveredTo: view.delivered_to, deliveredSubject: view.delivered_subject, alsoFindingIds: also,
       });
       return {
         id, content_hash: hash, ...view, attachments: files.map((a) => ({ document_id: a.document_id, filename: a.filename, size_bytes: a.size_bytes })),
-        delivered_cc: sandbox ? [] : view.cc, new_recipients: newRecipients,
+        delivered_cc: view.cc, new_recipients: newRecipients,
       };
     }));
   }
@@ -241,11 +252,11 @@ export class SendController {
     const b = parse(Send, body);
     const row = await withTenant(this.deps.db, req.tenantId, (tx) => outbound.outboundById(tx, id));
     if (!row || row.created_by !== `user:${u.userId}`) throw new NotFoundException();
-    if (row.status === 'sent' || row.status === 'sending') return { id, status: row.status, sent_at: row.sent_at, sandbox: row.sandbox, delivered_to: row.delivered_to };
+    if (row.status === 'sent' || row.status === 'sending') return { id, status: row.status, sent_at: row.sent_at, delivered_to: row.delivered_to };
     if (row.status !== 'prepared') throw new ConflictException('This message could not be sent. Start again from the message.');
     if (Date.now() - new Date(row.prepared_at).getTime() > PREPARED_MINUTES * 60_000) throw new ConflictException('This confirmation is too old. Review the message again.');
     const files = (row.attachments ?? []) as AttachmentRef[];
-    const recomputed = contentHash({ from: row.from_addr, to: row.to_addrs, cc: row.cc_addrs, bcc: row.bcc_addrs, subject: row.subject, body: row.body, attachments: files.map(attachmentKey), sandbox: row.sandbox, delivered_to: row.delivered_to, delivered_subject: row.delivered_subject });
+    const recomputed = contentHash({ from: row.from_addr, to: row.to_addrs, cc: row.cc_addrs, bcc: row.bcc_addrs, subject: row.subject, body: row.body, attachments: files.map(attachmentKey), delivered_to: row.delivered_to, delivered_subject: row.delivered_subject });
     if (b.content_hash !== row.content_hash || recomputed !== row.content_hash) {
       await recordDenial(this.deps, req, 'message.approve_send', { reason: 'content_hash_mismatch', outbound: id });
       throw new ConflictException('The message changed after you reviewed it. Review it again before sending.');
@@ -256,8 +267,6 @@ export class SendController {
     // Fresh checks right before sending (state may have changed since prepare).
     await this.gate(req, row.finding_id);
     const mb = await this.mailbox(req, row.mailbox_id);
-    const sandboxNow = await withTenant(this.deps.db, req.tenantId, sandboxOn);
-    if (sandboxNow !== row.sandbox) throw new ConflictException('Sandbox mode changed. Review the message again.');
     const cfg = mb.provider === 'imap' || mb.provider === 'microsoft' ? null : googleConfig();
     const msCfg = mb.provider === 'microsoft' ? microsoftConfig() : null;
     if (mb.provider === 'google' && !cfg) throw new ConflictException('Google is not set up yet.');
@@ -277,19 +286,24 @@ export class SendController {
     if (claimed === 'cap') throw new HttpException(`This mailbox already sent ${mb.hourly_send_cap} messages in the last hour. Try again later.`, 429);
     if (claimed === 'taken') {
       const now = await withTenant(this.deps.db, req.tenantId, (tx) => outbound.outboundStatus(tx, id));
-      return { id, status: now.status, sent_at: now.sent_at, sandbox: row.sandbox, delivered_to: row.delivered_to };
+      return { id, status: now.status, sent_at: now.sent_at, delivered_to: row.delivered_to };
     }
 
-    if (mb.provider === 'imap') return this.sendImap(req, row, mb as ImapMailboxRow, attached);
+    let grant: ApprovalGrant;
+    try { grant = await this.grant(req, 'email', 'outbound_message', id, row.content_hash); } catch (e) {
+      await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => outbound.markFailed(tx, id, 'not approved')));
+      throw e;
+    }
+    if (mb.provider === 'imap') return this.sendImap(req, row, mb as ImapMailboxRow, attached, grant);
     if (mb.provider === 'microsoft') {
-      const mime = buildRfc822({ from: row.from_addr, to: row.delivered_to, cc: row.sandbox ? [] : row.cc_addrs, bcc: row.sandbox ? [] : row.bcc_addrs, bccHeader: true, subject: row.delivered_subject, body: row.body, attachments: attached });
+      const mime = buildRfc822({ from: row.from_addr, to: row.delivered_to, cc: row.cc_addrs, bcc: row.bcc_addrs, bccHeader: true, subject: row.delivered_subject, body: row.body, attachments: attached });
       try {
-        const sent = await this.outlookSend(req, mb, msCfg!, mime.bytes);
+        const sent = await this.outlookSend(req, mb, msCfg!, mime.bytes, grant);
         const rfcId = sent.internetMessageId ?? mime.messageId;
         await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => outbound.markSent(
           tx, row, { providerMessageId: sent.id, threadId: sent.conversationId, rfcId, rfcIdHash: hashMessageId(rfcId) }, req.actor,
           { provider: 'microsoft', provider_message_id: sent.id, thread_id: sent.conversationId })));
-        return { id, status: 'sent', sandbox: row.sandbox, delivered_to: row.delivered_to, provider_message_id: sent.id };
+        return { id, status: 'sent', delivered_to: row.delivered_to, provider_message_id: sent.id };
       } catch (e) {
         await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => outbound.markFailed(tx, id, e instanceof ReconnectNeeded ? 'reconnect needed' : 'send failed')));
         if (e instanceof ReconnectNeeded) {
@@ -299,17 +313,17 @@ export class SendController {
         throw new HttpException('The message was not sent: Microsoft did not accept it. Nothing was sent twice.', 502);
       }
     }
-    const mime = buildRfc822({ from: row.from_addr, to: row.delivered_to, cc: row.sandbox ? [] : row.cc_addrs, bcc: row.sandbox ? [] : row.bcc_addrs, bccHeader: true, subject: row.delivered_subject, body: row.body, attachments: attached });
+    const mime = buildRfc822({ from: row.from_addr, to: row.delivered_to, cc: row.cc_addrs, bcc: row.bcc_addrs, bccHeader: true, subject: row.delivered_subject, body: row.body, attachments: attached });
     try {
       const gmail = new Gmail(cfg!, decryptTokens(mb.token_ciphertext), async (t) => {
         await withTenant(this.deps.db, req.tenantId, (tx) => outbound.saveMailboxTokens(tx, mb.id, encryptTokens(t)));
       });
-      const sent = await gmail.sendRaw(mime.bytes);
+      const sent = await gmail.sendRaw(grant, mime.bytes);
       const rfcId = (await gmail.messageIdHeader(sent.id).catch(() => null)) ?? mime.messageId;
       await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => outbound.markSent(
         tx, row, { providerMessageId: sent.id, threadId: sent.threadId, rfcId, rfcIdHash: hashMessageId(rfcId) }, req.actor,
         { provider_message_id: sent.id, thread_id: sent.threadId })));
-      return { id, status: 'sent', sandbox: row.sandbox, delivered_to: row.delivered_to, provider_message_id: sent.id };
+      return { id, status: 'sent', delivered_to: row.delivered_to, provider_message_id: sent.id };
     } catch (e) {
       await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => outbound.markFailed(tx, id, e instanceof ReconnectNeeded ? 'reconnect needed' : 'send failed')));
       if (e instanceof ReconnectNeeded) {
@@ -326,16 +340,16 @@ export class SendController {
    * (In-Reply-To / References: earlier sends and the replies to them, in the order MARSA saw them; a
    * reply's own Date header comes from the sender's clock). Then a copy in Sent, if on.
    */
-  private async sendImap(req: AuthedRequest, row: Record<string, any>, mb: ImapMailboxRow, attached: Array<{ filename: string; contentType: string; bytes: Uint8Array }>) {
+  private async sendImap(req: AuthedRequest, row: Record<string, any>, mb: ImapMailboxRow, attached: Array<{ filename: string; contentType: string; bytes: Uint8Array }>, grant: ApprovalGrant) {
     const id = row.id as string;
     const chain = await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => outbound.conversationChain(tx, row.finding_id, mb.id, id)));
     const references = chain.slice(-20);
     const inReplyTo = references.at(-1) ?? null;
-    const mime = buildRfc822({ from: mb.address, to: row.delivered_to, cc: row.sandbox ? [] : row.cc_addrs, subject: row.delivered_subject, body: row.body, inReplyTo, references, attachments: attached });
+    const mime = buildRfc822({ from: mb.address, to: row.delivered_to, cc: row.cc_addrs, subject: row.delivered_subject, body: row.body, inReplyTo, references, attachments: attached });
     const sender = new ImapSender(mb);
     try {
       // Blind copies go in the envelope only, never in the headers.
-      await sender.sendRaw(mime.bytes, { from: mb.address, to: [...row.delivered_to, ...(row.sandbox ? [] : [...row.cc_addrs, ...row.bcc_addrs])] });
+      await sender.sendRaw(grant, mime.bytes, { from: mb.address, to: [...row.delivered_to, ...row.cc_addrs, ...row.bcc_addrs] });
     } catch (e) {
       await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => outbound.markFailed(tx, id, e instanceof MailProblem && e.kind === 'auth' ? 'reconnect needed' : 'send failed')));
       if (e instanceof MailProblem && e.kind === 'auth') {
@@ -349,30 +363,46 @@ export class SendController {
       tx, row as Parameters<typeof outbound.markSent>[1],
       { providerMessageId: mime.messageId, rfcId: mime.messageId, rfcIdHash: hashMessageId(mime.messageId), sentCopy, inReplyTo }, req.actor,
       { provider: 'imap', message_id: mime.messageId, sent_copy: sentCopy, in_reply_to: inReplyTo })));
-    return { id, status: 'sent', sandbox: row.sandbox, delivered_to: row.delivered_to, provider_message_id: mime.messageId, sent_copy: sentCopy };
+    return { id, status: 'sent', delivered_to: row.delivered_to, provider_message_id: mime.messageId, sent_copy: sentCopy };
   }
 
   /** Outlook delivery (Graph). The refreshed tokens are saved on the mailbox. Called only from the two send routes, after a person pressed Send. */
-  private async outlookSend(req: AuthedRequest, mb: { id: string; token_ciphertext: string }, cfg: NonNullable<ReturnType<typeof microsoftConfig>>, bytes: Uint8Array) {
+  private async outlookSend(req: AuthedRequest, mb: { id: string; token_ciphertext: string }, cfg: NonNullable<ReturnType<typeof microsoftConfig>>, bytes: Uint8Array, grant: ApprovalGrant) {
     const sender = new OutlookSender(cfg, decryptTokens(mb.token_ciphertext), async (t) => {
       await withTenant(this.deps.db, req.tenantId, (tx) => outbound.saveMailboxTokens(tx, mb.id, encryptTokens(t)));
     });
-    return sender.sendRaw(bytes);
+    return sender.sendRaw(grant, bytes);
   }
 
   /**
    * A person approved a Sales draft (rate request, quotation or booking confirmation) with one click: send exactly what is stored.
-   * Same rules as every other send: a person only, their own mailbox with sending allowed, Sandbox redirection, the hourly cap, the
+   * Same rules as every other send: a person only, their own mailbox with sending allowed, the hourly cap, the
    * content hash of what they read, and a claim so a double click cannot send twice. Only the Sales department (or an Owner / Manager).
    */
   @Need('message.approve_send')
   @Post('job-messages/:id/send')
   @HttpCode(200)
   async sendJobMessage(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
-    this.person(req);
+    const u = this.person(req);
     const actor = workflowActor(req);
     const b = parse(SendJob, body);
-    const mb = await this.mailbox(req, b.mailbox_id);
+    // The sender's own signature goes on every email they send. It is never added behind their back: it is written onto the draft and they are asked to read it again.
+    if (await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => signForSend(tx, actor, id, b.content_hash)))) throw new ConflictException('Your signature was added at the end of this message. Read it again, then send.');
+    let mb = await this.mailbox(req, b.mailbox_id);
+    const saveTokens = (mailboxId: string) => async (t: Parameters<typeof encryptTokens>[0]) => { await withTenant(this.deps.db, req.tenantId, (tx) => outbound.saveMailboxTokens(tx, mailboxId, encryptTokens(t))); };
+    // How this message is threaded, decided BEFORE anything is claimed: a message to the customer replies inside the job's conversation, from a mailbox that holds it.
+    const row = await withoutViewer(() => withTenant(this.deps.db, req.tenantId, async (tx) => (await tx.query(`SELECT job_id, partner_id, coalesce(channel, 'email') AS channel FROM job_message WHERE id = $1`, [id])).rows[0]));
+    type SendPlan = Extract<ThreadPlan, { mode: 'new' | 'reply_all' | 'reply_headers' }>;
+    let plan = { mode: 'new', subject: null, inReplyTo: null, references: [], threadId: null, graphMessageId: null, note: null } as SendPlan;
+    if (row && !row.partner_id && row.channel === 'email') {
+      const planned = await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => planCustomerSend(tx, {
+        jobId: row.job_id, userId: u.userId, mb: mb as SendMailbox, startNew: b.start_new_thread === true, saveTokens: saveTokens(mb.id),
+        loadMailbox: async (mailboxId) => (await outbound.sendingMailbox(tx, u.userId, mailboxId)) as SendMailbox | undefined,
+      })));
+      if (planned.plan.mode === 'blocked') throw new ConflictException(planned.plan.reason);
+      plan = planned.plan as SendPlan;
+      mb = planned.mb as typeof mb;
+    }
     const cfg = mb.provider === 'imap' || mb.provider === 'microsoft' ? null : googleConfig();
     const msCfg = mb.provider === 'microsoft' ? microsoftConfig() : null;
     if (mb.provider === 'google' && !cfg) throw new ConflictException('Google is not set up yet.');
@@ -380,40 +410,54 @@ export class SendController {
     let claimed;
     try {
       claimed = await withoutViewer(() => withTenant(this.deps.db, req.tenantId, async (tx) => claimJobMessage(tx, actor, id, {
-        contentHash: b.content_hash, mailboxId: mb.id, hourlyCap: mb.hourly_send_cap, sandbox: await sandboxOn(tx), ownerAddress: await outbound.ownerAddress(tx),
+        contentHash: b.content_hash, mailboxId: mb.id, hourlyCap: mb.hourly_send_cap,
       })));
     } catch (e) {
       if (e instanceof WorkflowError && e.code === 'forbidden') await recordDenial(this.deps, req, 'message.approve_send', { job_message: id });
       workflowHttpError(e);
     }
-    const sandbox = claimed.sandbox;
-    const done = (sent: { providerMessageId: string; threadId?: string | null; rfcId: string; rfcIdHash: string }) => withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => markJobMessageSent(tx, actor, claimed, { ...sent, sandbox })));
+    let grant: ApprovalGrant;
+    try { grant = await this.grant(req, 'job_message', 'job_message', id, b.content_hash); } catch (e) {
+      await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => markJobMessageFailed(tx, id, 'not approved')));
+      throw e;
+    }
+    const cc = claimed.cc_addrs;
+    const threaded = plan.mode === 'reply_all' || plan.mode === 'reply_headers';
+    const threadInfo = (provider: string) => ({ mode: plan.mode as 'reply_all' | 'reply_headers' | 'new', note: plan.note, restart: b.start_new_thread === true, subject: claimed.delivered_subject, from: mb.address, holder: { mailboxId: mb.id, userId: mb.user_id as string, provider } });
+    const done = (sent: { providerMessageId: string; threadId?: string | null; rfcId: string; rfcIdHash: string }) => withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => markJobMessageSent(tx, actor, claimed, { ...sent, thread: claimed.partner_id ? undefined : threadInfo(mb.provider) })));
     const fail = (why: string) => withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => markJobMessageFailed(tx, id, why)));
-    const cc = sandbox ? [] : claimed.cc_addrs;
+    // The headers that make a reply a reply, for every provider that sends our own MIME (and Gmail also needs its thread id).
+    const replyTo = threaded ? { inReplyTo: plan.inReplyTo, references: plan.references } : { inReplyTo: null, references: [] as string[] };
     try {
       if (mb.provider === 'imap') {
-        const mime = buildRfc822({ from: mb.address, to: claimed.delivered_to, cc, subject: claimed.delivered_subject, body: claimed.body });
+        const mime = buildRfc822({ from: mb.address, to: claimed.delivered_to, cc, subject: claimed.delivered_subject, body: claimed.body, html: htmlFor(claimed), ...replyTo });
         const sender = new ImapSender(mb as ImapMailboxRow);
-        await sender.sendRaw(mime.bytes, { from: mb.address, to: [...claimed.delivered_to, ...cc] });
+        await sender.sendRaw(grant, mime.bytes, { from: mb.address, to: [...claimed.delivered_to, ...cc] });
         const sentCopy = await sender.saveSentCopy(mime.bytes);
         await done({ providerMessageId: mime.messageId, rfcId: mime.messageId, rfcIdHash: hashMessageId(mime.messageId) });
-        return { id, status: 'sent', sandbox, delivered_to: claimed.delivered_to, sent_copy: sentCopy };
+        return { id, status: 'sent', delivered_to: claimed.delivered_to, sent_copy: sentCopy, thread_mode: plan.mode };
       }
       if (mb.provider === 'microsoft') {
-        const mime = buildRfc822({ from: mb.address, to: claimed.delivered_to, cc, subject: claimed.delivered_subject, body: claimed.body });
-        const sent = await this.outlookSend(req, mb, msCfg!, mime.bytes);
+        // A reply inside a conversation is Outlook's own reply-all on the latest message (so the thread, References and quoted history are Outlook's); a first message is our MIME.
+        if (plan.mode === 'reply_all') {
+          const sender = new OutlookSender(msCfg!, decryptTokens(mb.token_ciphertext), saveTokens(mb.id));
+          const sent = await sender.replyAll(grant, plan.graphMessageId!, { comment: claimed.body, html: htmlFor(claimed), to: claimed.delivered_to, cc, conversationId: plan.graphConversationId ?? null, exclude: plan.references });
+          const rfcId = sent.internetMessageId ?? `<unresolved-${sent.id}@outlook.local>`;
+          await done({ providerMessageId: sent.id, threadId: sent.conversationId, rfcId, rfcIdHash: hashMessageId(rfcId) });
+          return { id, status: 'sent', delivered_to: claimed.delivered_to, thread_mode: plan.mode };
+        }
+        const mime = buildRfc822({ from: mb.address, to: claimed.delivered_to, cc, subject: claimed.delivered_subject, body: claimed.body, html: htmlFor(claimed), ...replyTo });
+        const sent = await this.outlookSend(req, mb, msCfg!, mime.bytes, grant);
         const rfcId = sent.internetMessageId ?? mime.messageId;
         await done({ providerMessageId: sent.id, threadId: sent.conversationId, rfcId, rfcIdHash: hashMessageId(rfcId) });
-        return { id, status: 'sent', sandbox, delivered_to: claimed.delivered_to };
+        return { id, status: 'sent', delivered_to: claimed.delivered_to, thread_mode: plan.mode };
       }
-      const mime = buildRfc822({ from: mb.address, to: claimed.delivered_to, cc, subject: claimed.delivered_subject, body: claimed.body });
-      const gmail = new Gmail(cfg!, decryptTokens(mb.token_ciphertext), async (t) => {
-        await withTenant(this.deps.db, req.tenantId, (tx) => outbound.saveMailboxTokens(tx, mb.id, encryptTokens(t)));
-      });
-      const sent = await gmail.sendRaw(mime.bytes);
+      const mime = buildRfc822({ from: mb.address, to: claimed.delivered_to, cc, subject: claimed.delivered_subject, body: claimed.body, html: htmlFor(claimed), ...replyTo });
+      const gmail = new Gmail(cfg!, decryptTokens(mb.token_ciphertext), saveTokens(mb.id));
+      const sent = await gmail.sendRaw(grant, mime.bytes, threaded ? plan.threadId : null);
       const rfcId = (await gmail.messageIdHeader(sent.id).catch(() => null)) ?? mime.messageId;
       await done({ providerMessageId: sent.id, threadId: sent.threadId, rfcId, rfcIdHash: hashMessageId(rfcId) });
-      return { id, status: 'sent', sandbox, delivered_to: claimed.delivered_to };
+      return { id, status: 'sent', delivered_to: claimed.delivered_to, thread_mode: plan.mode };
     } catch (e) {
       const auth = e instanceof ReconnectNeeded || (e instanceof MailProblem && e.kind === 'auth');
       await fail(auth ? 'reconnect needed' : 'send failed');
@@ -423,6 +467,109 @@ export class SendController {
       }
       throw new HttpException('The message was not sent: your mail provider did not accept it. Nothing was sent twice.', 502);
     }
+  }
+
+  /**
+   * A person approved the request MARSA drafted to a SUPPLIER whose invoice matches no job: send exactly what is stored. The same rules as every other send: a person only, their own mailbox with
+   * sending allowed, the hourly cap, the hash of what they read, one claim so a double click cannot send twice, the ApprovalGate grant. The recipients are the supplier's saved contacts, never an
+   * address taken from a mail. A second request about the same invoice continues the first one's thread, and the supplier's reply finds the invoice by that thread.
+   */
+  @Need('message.approve_send')
+  @InModule('accounts')
+  @Post('invoices/purchase/:id/request/send')
+  @HttpCode(200)
+  async sendSupplierRequest(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    this.person(req);
+    const actor = workflowActor(req);
+    const b = parse(SendJob, body);
+    if (await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => signSupplierRequestForSend(tx, actor, id, b.content_hash)))) throw new ConflictException('Your signature was added at the end of this message. Read it again, then send.');
+    const mb = await this.mailbox(req, b.mailbox_id);
+    const saveTokens = (mailboxId: string) => async (t: Parameters<typeof encryptTokens>[0]) => { await withTenant(this.deps.db, req.tenantId, (tx) => outbound.saveMailboxTokens(tx, mailboxId, encryptTokens(t))); };
+    const cfg = mb.provider === 'imap' || mb.provider === 'microsoft' ? null : googleConfig();
+    const msCfg = mb.provider === 'microsoft' ? microsoftConfig() : null;
+    if (mb.provider === 'google' && !cfg) throw new ConflictException('Google is not set up yet.');
+    if (mb.provider === 'microsoft' && !msCfg) throw new ConflictException('Microsoft is not set up yet.');
+    let claimed;
+    try {
+      claimed = await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => claimSupplierRequest(tx, actor, id, { contentHash: b.content_hash, mailboxId: mb.id, hourlyCap: mb.hourly_send_cap })));
+    } catch (e) {
+      if (e instanceof WorkflowError && e.code === 'forbidden') await recordDenial(this.deps, req, 'message.approve_send', { supplier_request: id });
+      workflowHttpError(e);
+    }
+    let grant: ApprovalGrant;
+    try { grant = await this.grant(req, 'email', 'supplier_request', claimed.id, b.content_hash); } catch (e) {
+      await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => markSupplierRequestFailed(tx, claimed.id, 'not approved')));
+      throw e;
+    }
+    const done = (sent: { providerMessageId: string; threadId?: string | null; rfcId: string; rfcIdHash: string }) => withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => markSupplierRequestSent(tx, actor, claimed, sent)));
+    const fail = (why: string) => withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => markSupplierRequestFailed(tx, claimed.id, why)));
+    const mime = () => buildRfc822({ from: mb.address, to: claimed.delivered_to, cc: [], subject: claimed.delivered_subject, body: claimed.body, inReplyTo: claimed.thread.inReplyTo, references: claimed.thread.references });
+    try {
+      if (mb.provider === 'imap') {
+        const m = mime();
+        const sender = new ImapSender(mb as ImapMailboxRow);
+        await sender.sendRaw(grant, m.bytes, { from: mb.address, to: claimed.delivered_to });
+        const sentCopy = await sender.saveSentCopy(m.bytes);
+        await done({ providerMessageId: m.messageId, rfcId: m.messageId, rfcIdHash: hashMessageId(m.messageId) });
+        return { id: claimed.id, status: 'sent', delivered_to: claimed.delivered_to, sent_copy: sentCopy };
+      }
+      if (mb.provider === 'microsoft') {
+        const m = mime();
+        const sent = await this.outlookSend(req, mb, msCfg!, m.bytes, grant);
+        const rfcId = sent.internetMessageId ?? m.messageId;
+        await done({ providerMessageId: sent.id, threadId: sent.conversationId, rfcId, rfcIdHash: hashMessageId(rfcId) });
+        return { id: claimed.id, status: 'sent', delivered_to: claimed.delivered_to };
+      }
+      const m = mime();
+      const gmail = new Gmail(cfg!, decryptTokens(mb.token_ciphertext), saveTokens(mb.id));
+      const sent = await gmail.sendRaw(grant, m.bytes, claimed.thread.threadId);
+      const rfcId = (await gmail.messageIdHeader(sent.id).catch(() => null)) ?? m.messageId;
+      await done({ providerMessageId: sent.id, threadId: sent.threadId, rfcId, rfcIdHash: hashMessageId(rfcId) });
+      return { id: claimed.id, status: 'sent', delivered_to: claimed.delivered_to };
+    } catch (e) {
+      const auth = e instanceof ReconnectNeeded || (e instanceof MailProblem && e.kind === 'auth');
+      await fail(auth ? 'reconnect needed' : 'send failed');
+      if (auth) {
+        await withTenant(this.deps.db, req.tenantId, (tx) => (e instanceof MailProblem ? outbound.markReconnectNeeded(tx, mb.id, e.message) : outbound.markReconnectNeeded(tx, mb.id, e instanceof Error ? e.message.slice(0, 300) : undefined)));
+        throw new ConflictException('Your mail provider asked you to sign in again. Reconnect your mailbox, then send.');
+      }
+      throw new HttpException('The request was not sent: your mail provider did not accept it. Nothing was sent twice.', 502);
+    }
+  }
+
+  /**
+   * A person approved a WhatsApp status update to a CUSTOMER. Rules, in this order, and nothing is spent until they all pass:
+   *   1. a person, with the right to send;  2. sending to customers is switched on (WA_CUSTOMER_SENDING=on, after Meta business verification);
+   *   3. the hash of the text they read still matches;  4. the 24-hour rule: free text only inside the window,
+   *   else only the approved template, else the message is NOT sent;  6. the ApprovalGate grant for exactly this text (kind customer_notification), required by the adapter.
+   * Telegram is never a customer channel (the adapter refuses it whatever the grant).
+   */
+  @Need('message.approve_send')
+  @Post('job-messages/:id/send-whatsapp')
+  @HttpCode(200)
+  async sendWhatsApp(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    this.person(req);
+    const actor = workflowActor(req);
+    const b = parse(z.object({ content_hash: z.string().length(64) }).strict(), body);
+    if (!customerSendingOn()) throw new ConflictException(CUSTOMER_SENDING_OFF);
+    const adapter = whatsAppFromEnv(process.env, channelTransport.current, () => undefined);
+    if (!adapter) throw new ConflictException('WhatsApp is not set up yet (see the setup steps in the end checklist).');
+    let claimed;
+    try {
+      claimed = await withoutViewer(() => withTenant(this.deps.db, req.tenantId, async (tx) => claimWhatsAppMessage(tx, actor, id, { contentHash: b.content_hash })));
+    } catch (e) {
+      if (e instanceof WorkflowError && e.code === 'forbidden') await recordDenial(this.deps, req, 'message.approve_send', { job_message: id });
+      workflowHttpError(e);
+    }
+    const fail = (why: string) => withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => markJobMessageFailed(tx, id, why)));
+    const plan = planCustomerMessage({ lastInboundAt: await customerWindow(this.deps.db, claimed.to_whatsapp), now: this.deps.now(), template: waTemplate() });
+    if (plan.mode === 'blocked') { await fail('outside the 24-hour window and no template'); throw new ConflictException(`Nothing was sent: ${plan.reason}`); }
+    let grant: ApprovalGrant;
+    try { grant = await this.grant(req, 'customer_notification', 'job_message', id, b.content_hash); } catch (e) { await fail('not approved'); throw e; }
+    const d = await sendToCustomer(adapter, claimed.to_whatsapp, claimed.body, plan, grant);
+    if (!d.sent) { await fail('send failed'); throw new HttpException('The message was not sent: WhatsApp did not accept it. Nothing was sent twice.', 502); }
+    await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => markWhatsAppSent(tx, actor, claimed, { providerMessageId: d.providerMessageId, template: d.template })));
+    return { id, status: 'sent', channel: 'whatsapp', template: d.template, window_open: plan.mode === 'text' };
   }
 
   /** Messages sent through MARSA on a shipment (timeline and Waiting on others use the same rows). */

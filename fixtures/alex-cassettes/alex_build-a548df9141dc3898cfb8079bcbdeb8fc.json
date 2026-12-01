@@ -1,0 +1,10 @@
+{
+  "task": "alex_build",
+  "model": "claude-haiku-5-5",
+  "recorded_at": "2026-11-21T11:01:50.252Z",
+  "answer": {
+    "kind": "unsupported",
+    "why_code": "integration",
+    "why": "Connecting MARSA to the customs broker's portal is an integration with another system, which is outside what can be configured here."
+  }
+}

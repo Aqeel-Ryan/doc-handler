@@ -1,0 +1,63 @@
+{
+  "corpus": "synthetic",
+  "overall": {
+    "hits": 120,
+    "total": 120
+  },
+  "scanned": {
+    "hits": 12,
+    "total": 12
+  },
+  "perField": {
+    "shipper_name": {
+      "hits": 10,
+      "total": 10
+    },
+    "consignee_name": {
+      "hits": 10,
+      "total": 10
+    },
+    "goods_description": {
+      "hits": 10,
+      "total": 10
+    },
+    "hs_code": {
+      "hits": 10,
+      "total": 10
+    },
+    "package_count": {
+      "hits": 10,
+      "total": 10
+    },
+    "gross_weight_kg": {
+      "hits": 10,
+      "total": 10
+    },
+    "net_weight_kg": {
+      "hits": 10,
+      "total": 10
+    },
+    "volume_cbm": {
+      "hits": 10,
+      "total": 10
+    },
+    "incoterm": {
+      "hits": 10,
+      "total": 10
+    },
+    "currency": {
+      "hits": 10,
+      "total": 10
+    },
+    "country_of_origin": {
+      "hits": 10,
+      "total": 10
+    },
+    "container_numbers": {
+      "hits": 10,
+      "total": 10
+    }
+  },
+  "controlOpenFindings": 0,
+  "unrecorded": []
+}

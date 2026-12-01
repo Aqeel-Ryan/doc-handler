@@ -5,10 +5,11 @@ import { fmtBytes } from '@/lib/addresses';
 import { apiFetch, errorText } from '@/lib/client';
 import { withMsg } from '@/lib/flash';
 import { Icon } from '@/components/ui';
+import { T, useTr } from '@/components/T';
 
 export interface SendForm { mailbox_id?: string | null; to: string[]; cc: string[]; bcc: string[]; subject: string; body: string; attachment_ids: string[] }
 interface Prepared {
-  id: string; content_hash: string; from: string; to: string[]; cc: string[]; bcc: string[]; subject: string; body: string; sandbox: boolean;
+  id: string; content_hash: string; from: string; to: string[]; cc: string[]; bcc: string[]; subject: string; body: string;
   delivered_to: string[]; delivered_subject: string; new_recipients: string[]; attachments: Array<{ document_id: string; filename: string; size_bytes: number }>;
 }
 
@@ -18,6 +19,7 @@ interface Prepared {
  * (it checks the content hash), so an edit after this point means a new confirmation.
  */
 export function SendDialog({ findingId, alsoFindingIds = [], shipmentId, form, backTo, onClose, onSent }: { findingId: string; alsoFindingIds?: string[]; shipmentId: string; form: SendForm; backTo: string; onClose: () => void; onSent?: (said: string) => void }) {
+  const tr = useTr();
   const router = useRouter();
   const ref = useRef<HTMLDialogElement>(null);
   const [p, setP] = useState<Prepared | null>(null);
@@ -54,7 +56,7 @@ export function SendDialog({ findingId, alsoFindingIds = [], shipmentId, form, b
     setBusy(false);
     if (!r.ok) return setErr(await errorText(r));
     const b = await r.json();
-    const said = b.sandbox ? `Sent in Sandbox: delivered to ${(b.delivered_to as string[]).join(', ')} only. The customer received nothing.` : `Sent to ${(b.delivered_to as string[]).join(', ')}.`;
+    const said = `Sent to ${(b.delivered_to as string[]).join(', ')}.`;
     if (onSent) { onSent(said); return; }
     router.push(withMsg(backTo || `/shipments/${shipmentId}`, said));
     router.refresh();
@@ -64,27 +66,24 @@ export function SendDialog({ findingId, alsoFindingIds = [], shipmentId, form, b
   return (
     <dialog ref={ref} className="send-dialog" aria-labelledby="send-title" onCancel={(e) => { if (busy) e.preventDefault(); else onClose(); }} onClose={onClose}>
       <div className="dlg-body">
-        <h2 id="send-title" className="card-title">Send this message?</h2>
-        {!p && !err && <p className="secondary" role="status">Preparing…</p>}
+        <h2 id="send-title" className="card-title"><T>Send this message?</T></h2>
+        {!p && !err && <p className="secondary" role="status"><T>Preparing…</T></p>}
         {p && (
           <>
             <dl className="confirm-grid">
-              <dt>From</dt><dd>{p.from}</dd>
-              <dt>To</dt><dd>{p.to.join(', ')}</dd>
-              {p.cc.length > 0 && <><dt>Cc</dt><dd>{p.cc.join(', ')}</dd></>}
-              {p.bcc.length > 0 && <><dt>Bcc</dt><dd>{p.bcc.join(', ')}</dd></>}
-              <dt>Subject</dt><dd>{p.subject}</dd>
-              <dt>Attachments</dt>
-              <dd>{p.attachments.length ? <ul style={{ margin: 0, paddingInlineStart: 18 }}>{p.attachments.map((a) => <li key={a.document_id}>{a.filename} <span className="muted">({fmtBytes(a.size_bytes)})</span></li>)}</ul> : 'None'}</dd>
+              <dt><T>From</T></dt><dd>{p.from}</dd>
+              <dt><T>To</T></dt><dd>{p.to.join(', ')}</dd>
+              {p.cc.length > 0 && <><dt><T>Cc</T></dt><dd>{p.cc.join(', ')}</dd></>}
+              {p.bcc.length > 0 && <><dt><T>Bcc</T></dt><dd>{p.bcc.join(', ')}</dd></>}
+              <dt><T>Subject</T></dt><dd>{p.subject}</dd>
+              <dt><T>Attachments</T></dt>
+              <dd>{p.attachments.length ? <ul style={{ margin: 0, paddingInlineStart: 18 }}>{p.attachments.map((a) => <li key={a.document_id}>{a.filename} <span className="muted">({fmtBytes(a.size_bytes)})</span></li>)}</ul> : tr('None')}</dd>
             </dl>
-            <details className="disclosure"><summary>Message text</summary><pre className="mail-preview">{p.body}</pre></details>
-            {p.sandbox && (
-              <p className="banner sandbox" style={{ margin: 0, borderRadius: 12 }}><Icon name="alert" />Sandbox: this goes to {p.delivered_to.join(', ')} only, as “{p.delivered_subject}”. The customer gets nothing.</p>
-            )}
+            <details className="disclosure"><summary><T>Message text</T></summary><pre className="mail-preview">{p.body}</pre></details>
             {needTick && (
               <div className="notice" role="alert" style={{ margin: 0 }}>
-                <p style={{ margin: '0 0 6px' }}><b>New recipient{p.new_recipients.length > 1 ? 's' : ''}:</b> {p.new_recipients.join(', ')} {p.new_recipients.length > 1 ? 'have' : 'has'} never appeared on this shipment.</p>
-                <label className="check-row"><input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} />Yes, send to {p.new_recipients.length > 1 ? 'them' : 'this address'}.</label>
+                <p style={{ margin: '0 0 6px' }}><b><T>New recipient</T>{p.new_recipients.length > 1 ? 's' : ''}:</b> {p.new_recipients.join(', ')} {p.new_recipients.length > 1 ? tr('have') : tr('has')} <T>never appeared on this shipment.</T></p>
+                <label className="check-row"><input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} /><T>Yes, send to</T> {p.new_recipients.length > 1 ? tr('them') : tr('this address')}.</label>
               </div>
             )}
           </>
@@ -92,8 +91,8 @@ export function SendDialog({ findingId, alsoFindingIds = [], shipmentId, form, b
         {err && <p className="form-error" role="alert">{err}</p>}
       </div>
       <div className="dlg-foot">
-        <button className="button" disabled={busy} onClick={() => { ref.current?.close(); }}>{p ? 'Back to editing' : 'Close'}</button>
-        <button className="button primary" disabled={!p || busy || (needTick && !ack)} onClick={send}><Icon name="send" />{busy ? 'Sending…' : 'Send'}</button>
+        <button className="button" disabled={busy} onClick={() => { ref.current?.close(); }}>{p ? tr('Back to editing') : tr('Close')}</button>
+        <button className="button primary" disabled={!p || busy || (needTick && !ack)} onClick={send}><Icon name="send" />{busy ? tr('Sending…') : tr('Send')}</button>
       </div>
     </dialog>
   );

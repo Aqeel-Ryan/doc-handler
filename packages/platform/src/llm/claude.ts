@@ -1,4 +1,6 @@
+import { samplingParams } from './sampling.ts';
 import Anthropic from '@anthropic-ai/sdk';
+import { anthropicClient } from './vertex.ts';
 import { DOC_TYPE_LABEL, type DocType, type GenerateRequest, type LayoutDoc, type LlmCallMeta, type LlmClassification, type LlmProvider, type LlmResult, type LlmStructuredOutput, type StructureSpec } from '@marsa/kernel';
 import { z } from 'zod';
 import { renderLayoutForModel } from '../ocr/pdf-text-layer.ts';
@@ -45,7 +47,7 @@ export class ClaudeLlmProvider implements LlmProvider {
   private readonly client: Anthropic;
 
   constructor(private readonly opts: ClaudeOptions) {
-    this.client = opts.client ?? new Anthropic();
+    this.client = opts.client ?? anthropicClient();
   }
 
   async structure(layout: LayoutDoc, docType: string, schemaVersion: string): Promise<LlmResult<LlmStructuredOutput>> {
@@ -151,11 +153,12 @@ ${renderLayoutForModel(firstPage)}`,
   /** Generic structured call: JSON Schema output, our own validation, one repair retry (GenerateRequest). */
   async generate<T>(req: GenerateRequest<T>): Promise<LlmResult<T>> {
     const meta: LlmCallMeta = { provider: this.id, model: req.model, promptVersion: req.promptVersion, repairAttempted: false };
-    const messages: Anthropic.Beta.Messages.BetaMessageParam[] = [{ role: 'user', content: req.user }];
+    const messages: Anthropic.Beta.Messages.BetaMessageParam[] = [{ role: 'user', content: req.images?.length
+      ? [...req.images.flatMap((im) => [{ type: 'text' as const, text: im.label }, { type: 'image' as const, source: { type: 'base64' as const, media_type: im.mimeType, data: Buffer.from(im.bytes).toString('base64') } }]), { type: 'text' as const, text: req.user }]
+      : req.user }];
     const send = () => this.client.beta.messages.create({
-      model: req.model, max_tokens: req.maxTokens ?? 16000, system: req.system, messages,
+      model: req.model, ...samplingParams(req.model), max_tokens: req.maxTokens ?? 16000, system: req.system, messages,
       output_config: { effort: req.effort, format: { type: 'json_schema', schema: req.schema } },
-      ...(SUPPORTS_FALLBACKS.has(req.model) ? { betas: ['server-side-fallback-2026-06-01'], fallbacks: [{ model: 'claude-opus-4-8' }] } : {}),
     });
     for (let attempt = 0; attempt < 2; attempt++) {
       const res = await send();
@@ -190,14 +193,13 @@ ${renderLayoutForModel(firstPage)}`,
     try {
       return await this.client.beta.messages.create({
         model,
+        ...samplingParams(model),
         max_tokens: maxTokens,
         // Unconstrained: the schema goes in the prompt and the zod validator + repair retry enforce it.
         system: constrained ? SYSTEM : `${SYSTEM}\n\nReturn only a JSON object (no code fence) matching this JSON Schema:\n${key}`,
         messages,
         output_config: constrained ? { effort, format: { type: 'json_schema', schema } } : { effort },
-        // Server-side refusal fallback (array form). A fallback run is recorded via res.model in the extraction row.
-        // Haiku rejects the parameter (400); a Haiku refusal comes back as status 'refused'.
-        ...(SUPPORTS_FALLBACKS.has(model) ? { betas: ['server-side-fallback-2026-06-01'], fallbacks: [{ model: 'claude-opus-4-8' }] } : {}),
+        // No server-side refusal fallback: it routed to Opus, and there is no Opus in the live pipeline (docs/guides/model-routing.md). A refusal comes back as status 'refused' and goes to a person.
       });
     } catch (err) {
       // Large doc types (final B/L) exceed the structured-output grammar limits. Fall back once per schema.
@@ -213,4 +215,3 @@ ${renderLayoutForModel(firstPage)}`,
 const stripFence = (t: string) => t.trim().replace(/^```(?:json)?\s*|\s*```$/g, '');
 const TOO_LARGE_TO_CONSTRAIN = new Set<string>();
 
-const SUPPORTS_FALLBACKS = new Set(['claude-fable-5-1', 'claude-opus-5-5', 'claude-opus-5', 'claude-sonnet-5-5']);

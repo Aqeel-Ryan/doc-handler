@@ -1,5 +1,6 @@
 import { withTenant, type Tx } from '@marsa/db';
-import { audit, DocType, familyOf, fieldTypeOf, GROUPS_V2, inferDateOrder, isCriticalPath, normaliseValue, typeOfPath, type FieldType } from '@marsa/kernel';
+import { recordExample } from './evidence.ts';
+import { audit, decideSuggestion, DocType, familyOf, fieldTypeOf, GROUPS_V2, inferDateOrder, isCriticalPath, normaliseValue, typeOfPath, type FieldType } from '@marsa/kernel';
 import type { Deps } from '../deps.ts';
 import { markWrongOnDocument } from '../review/job.ts';
 import { applyToShipment } from './apply.ts';
@@ -85,7 +86,7 @@ export async function submitFieldReview(deps: Deps, tenantId: string, documentId
           norm = { t: 'code', v: raw.replace(/\s+/g, '').toUpperCase() };
         } else throw new ReviewError(`${d.path}: ${parsed.error}`);
       }
-      const prev = old ? (await tx.query(`SELECT page, bbox, block_ids FROM extracted_field WHERE id = $1`, [old.id])).rows[0] : null;
+      const prev = old ? (await tx.query(`SELECT page, bbox, block_ids, snippet FROM extracted_field WHERE id = $1`, [old.id])).rows[0] : null;
       if (old) await tx.query(`UPDATE extracted_field SET superseded_at = now() WHERE id = $1`, [old.id]);
       if (raw === null) {
         await audit(tx, { actor, action: 'field.removed', entity: 'extracted_field', entityId: old?.id ?? null, data: { path: d.path } });
@@ -93,14 +94,18 @@ export async function submitFieldReview(deps: Deps, tenantId: string, documentId
       }
       const ins = await tx.query<{ id: string }>(
         `INSERT INTO extracted_field (tenant_id, document_version_id, extraction_id, path, value_raw, value_norm, value_type,
-           confidence, confidence_reasons, page, bbox, block_ids, source, is_critical)
-         VALUES (app_current_tenant(), $1, NULL, $2, $3, $4, $5, 1, $6, $7, $8, $9, 'human', $10) RETURNING id`,
+           confidence, confidence_reasons, page, bbox, block_ids, source, is_critical, snippet)
+         VALUES (app_current_tenant(), $1, NULL, $2, $3, $4, $5, 1, $6, $7, $8, $9, 'human', $10, $11) RETURNING id`,
         [doc.version_id, d.path, raw, JSON.stringify(norm), type,
           JSON.stringify([d.value === undefined ? `confirmed by ${actor}` : `corrected by ${actor}`]),
           d.value === undefined ? prev?.page ?? null : null,
           d.value === undefined && prev?.bbox ? JSON.stringify(prev.bbox) : null,
-          d.value === undefined ? prev?.block_ids ?? [] : [], isCriticalPath(d.path)]);
+          d.value === undefined ? prev?.block_ids ?? [] : [], isCriticalPath(d.path), prev?.snippet ?? null]);
+      // What the person decided, with what was read and where, kept for this company's own future readings (never shared across companies).
+      await recordExample(tx, { versionId: doc.version_id, docType: doc.doc_type, path: d.path, read: old?.raw ?? null, correct: raw, snippet: prev?.snippet ?? null, page: prev?.page ?? null, bbox: prev?.bbox ?? null, by: actor });
       if (old) await tx.query(`UPDATE extracted_field SET superseded_by = $2 WHERE id = $1`, [old.id, ins.rows[0]!.id]);
+      // the AI decision trail: what the model read is confirmed as it stands or corrected by this person
+      if (old) await decideSuggestion(tx, { kind: 'extraction_value', subjectType: 'extracted_field', subjectId: old.id, decision: d.value === undefined || raw === old.raw ? 'accepted' : 'edited', by: actor, output: { path: d.path, value: raw } });
       await audit(tx, {
         actor, action: d.value === undefined ? 'field.confirmed' : 'field.corrected', entity: 'extracted_field', entityId: ins.rows[0]!.id,
         data: { path: d.path, from: old?.raw ?? null, to: raw },
@@ -181,6 +186,7 @@ export async function setDocumentType(deps: Deps, tenantId: string, documentId: 
     await tx.query(`UPDATE document SET doc_type = $2, doc_type_source = 'human_triage', doc_type_confidence = 1, status = 'received', status_detail = NULL WHERE id = $1`, [documentId, dt]);
     await tx.query(`UPDATE review_task SET state = 'done', completed_at = now(), completed_by = $2 WHERE document_id = $1 AND kind = 'classification_triage' AND state = 'open'`, [documentId, actor]);
     await audit(tx, { actor, action: 'document.type_set', entity: 'document', entityId: documentId, data: { from: d.doc_type, to: dt } });
+    await decideSuggestion(tx, { kind: 'document_classification', subjectType: 'document', subjectId: documentId, decision: d.doc_type === dt ? 'accepted' : 'overridden', by: actor, output: { doc_type: dt } });
     return (await tx.query(`SELECT id FROM document_version WHERE document_id = $1 ORDER BY version_no DESC LIMIT 1`, [documentId])).rows[0].id as string;
   });
   await deps.queue.enqueue({ type: 'extract', tenantId, documentVersionId: versionId });

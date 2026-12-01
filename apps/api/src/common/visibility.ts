@@ -1,4 +1,5 @@
 import { CallHandler, ExecutionContext, Injectable, NestInterceptor, NotFoundException } from '@nestjs/common';
+import { runWithUsage } from '@marsa/platform';
 import { Observable } from 'rxjs';
 import { viewer } from '@marsa/db';
 import { queries, type Deps } from '@marsa/module-consistency';
@@ -15,9 +16,10 @@ import type { AuthedRequest } from './auth.guard.ts';
 export class ViewerInterceptor implements NestInterceptor {
   intercept(ctx: ExecutionContext, next: CallHandler): Observable<unknown> {
     const req = ctx.switchToHttp().getRequest<AuthedRequest>();
-    if (!req.session) return next.handle();
+    // Every model call made while this request runs is recorded against the company.
+    if (!req.session) return new Observable((sub) => runWithUsage({ tenantId: req.tenantId ?? null }, () => next.handle().subscribe(sub)));
     const v = { userId: req.session.userId, scope: req.session.scope };
-    return new Observable((sub) => viewer.run(v, () => next.handle().subscribe(sub)));
+    return new Observable((sub) => runWithUsage({ tenantId: req.tenantId }, () => viewer.run(v, () => next.handle().subscribe(sub))));
   }
 }
 

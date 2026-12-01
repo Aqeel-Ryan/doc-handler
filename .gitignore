@@ -26,6 +26,8 @@ graphify-out/
 .claude/
 notes/
 fixtures/corpora/
+# Real customer scans and photos with their answer keys: private, never committed (docs/guides/real-scan-intake.md)
+fixtures/real-scans/
 
 # Sample and reference data: needed locally to run the app and tests, never committed.
 # Get them from a teammate (see docs/guides/running-locally.md).
@@ -46,3 +48,12 @@ __pycache__/
 .obsidian/plugins/
 .obsidian/themes/
 .trash/
+.env.test
+
+# end-to-end run output
+e2e/.logs/
+e2e/.results/
+e2e/.report/
+e2e/.state.json
+e2e/.auth/
+tmp/

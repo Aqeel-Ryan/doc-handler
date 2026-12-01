@@ -6,6 +6,7 @@ import type { Deps } from '@marsa/module-consistency';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { authHttpError, messagesOnly, parse } from '../../common/http.ts';
 import { Need } from '../../common/permission.guard.ts';
+import { Core } from '../../common/module.guard.ts';
 
 const Save = z.object({
   departments: z.array(z.object({ id: z.string().uuid().nullish(), name: z.string().max(200), functions: z.array(z.string().max(40)).max(10) }).strict()).min(1).max(12),
@@ -18,6 +19,7 @@ const Save = z.object({
  * Transport, Accounts) share a department. Owner only. Saved layouts are audited. Nothing else changes by itself: jobs keep
  * moving through the functions, and each person sees the jobs of the functions their department covers.
  */
+@Core()
 @Controller('company/departments')
 @Need('team.manage')
 export class CompanyDepartmentsController {

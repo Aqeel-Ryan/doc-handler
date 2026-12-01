@@ -1,0 +1,35 @@
+{
+  "label": "classify",
+  "recordedAt": "2026-11-19T13:34:58.385Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "docType": "certificate_of_origin",
+      "confidence": "certain",
+      "candidates": [
+        {
+          "docType": "certificate_of_origin",
+          "confidence": "certain"
+        },
+        {
+          "docType": "commercial_invoice",
+          "confidence": "unsure"
+        }
+      ],
+      "cues": [
+        "Certificate of Origin-Non-Preferential-certificate services",
+        "CERTIFICATEOF ORIGIN",
+        "The Chamber certifies that the goods described above originate in the country stated.",
+        "Certificate of originnon-preferential"
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "classify-2026-10-15.1",
+      "repairAttempted": false,
+      "inputTokens": 1867,
+      "outputTokens": 144
+    }
+  }
+}

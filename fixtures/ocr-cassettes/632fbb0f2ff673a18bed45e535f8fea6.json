@@ -1,0 +1,387 @@
+{
+ "chose": {
+  "path": "cleaned",
+  "cleaned": 0.89,
+  "raw": 0.785
+ },
+ "engine": "paddle-server",
+ "preprocess": {
+  "width": 1040,
+  "height": 1472,
+  "oriented": {
+   "width": 1040,
+   "height": 1472
+  },
+  "scaled": {
+   "width": 1040,
+   "height": 1472
+  },
+  "deskewDegrees": 0,
+  "steps": [
+   "exif-orient",
+   "grayscale",
+   "normalise",
+   "flatten"
+  ]
+ },
+ "response": {
+  "engine": "paddle-server",
+  "engine_version": "3.7.0",
+  "width": 1040,
+  "height": 1472,
+  "rotated": 0,
+  "ms": 23700,
+  "lines": [
+   {
+    "text": "DANGEROUS GOODS DECLARATION",
+    "bbox": [
+     46,
+     46,
+     543,
+     81
+    ],
+    "conf": 0.978
+   },
+   {
+    "text": "Declaration No",
+    "bbox": [
+     46,
+     130,
+     170,
+     158
+    ],
+    "conf": 0.896
+   },
+   {
+    "text": "DGD-5YN-104",
+    "bbox": [
+     355,
+     126,
+     498,
+     157
+    ],
+    "conf": 0.966
+   },
+   {
+    "text": "BookingNo",
+    "bbox": [
+     44,
+     174,
+     144,
+     205
+    ],
+    "conf": 0.96
+   },
+   {
+    "text": "BKG-SYN-77",
+    "bbox": [
+     355,
+     172,
+     481,
+     202
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "Shipoer",
+    "bbox": [
+     45,
+     220,
+     115,
+     250
+    ],
+    "conf": 0.961
+   },
+   {
+    "text": "NOVAGEAR TRADING CO LTD",
+    "bbox": [
+     354,
+     223,
+     640,
+     247
+    ],
+    "conf": 0.942
+   },
+   {
+    "text": "Vessel",
+    "bbox": [
+     45,
+     267,
+     104,
+     293
+    ],
+    "conf": 0.989
+   },
+   {
+    "text": "MSC AURORA",
+    "bbox": [
+     352,
+     266,
+     492,
+     293
+    ],
+    "conf": 0.973
+   },
+   {
+    "text": "Voyage",
+    "bbox": [
+     42,
+     311,
+     115,
+     342
+    ],
+    "conf": 0.966
+   },
+   {
+    "text": "FA441W",
+    "bbox": [
+     353,
+     310,
+     438,
+     339
+    ],
+    "conf": 0.981
+   },
+   {
+    "text": "Port of loading",
+    "bbox": [
+     45,
+     357,
+     172,
+     385
+    ],
+    "conf": 0.943
+   },
+   {
+    "text": "BUSAN",
+    "bbox": [
+     353,
+     355,
+     431,
+     384
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "Port of dischaste",
+    "bbox": [
+     47,
+     402,
+     187,
+     430
+    ],
+    "conf": 0.896
+   },
+   {
+    "text": "HAMAD PORT",
+    "bbox": [
+     355,
+     402,
+     494,
+     429
+    ],
+    "conf": 0.959
+   },
+   {
+    "text": "Packages",
+    "bbox": [
+     46,
+     448,
+     127,
+     476
+    ],
+    "conf": 0.993
+   },
+   {
+    "text": "50 CARTONS",
+    "bbox": [
+     355,
+     447,
+     483,
+     475
+    ],
+    "conf": 0.938
+   },
+   {
+    "text": "Gross weight",
+    "bbox": [
+     44,
+     492,
+     156,
+     522
+    ],
+    "conf": 0.928
+   },
+   {
+    "text": "600KGS",
+    "bbox": [
+     350,
+     492,
+     447,
+     520
+    ],
+    "conf": 0.952
+   },
+   {
+    "text": "Date",
+    "bbox": [
+     46,
+     538,
+     96,
+     565
+    ],
+    "conf": 0.984
+   },
+   {
+    "text": "14-Sep-2026",
+    "bbox": [
+     350,
+     537,
+     483,
+     565
+    ],
+    "conf": 0.989
+   },
+   {
+    "text": "UN NO",
+    "bbox": [
+     46,
+     610,
+     102,
+     636
+    ],
+    "conf": 0.93
+   },
+   {
+    "text": "Proper shipping namt",
+    "bbox": [
+     189,
+     610,
+     351,
+     636
+    ],
+    "conf": 0.852
+   },
+   {
+    "text": "Class",
+    "bbox": [
+     631,
+     610,
+     675,
+     637
+    ],
+    "conf": 0.881
+   },
+   {
+    "text": "PG",
+    "bbox": [
+     725,
+     609,
+     753,
+     637
+    ],
+    "conf": 0.878
+   },
+   {
+    "text": "Flash point",
+    "bbox": [
+     824,
+     607,
+     914,
+     639
+    ],
+    "conf": 0.928
+   },
+   {
+    "text": "UN1760",
+    "bbox": [
+     47,
+     648,
+     123,
+     670
+    ],
+    "conf": 0.968
+   },
+   {
+    "text": "CORROSIVE LIQUID.N.O.S.",
+    "bbox": [
+     191,
+     647,
+     432,
+     671
+    ],
+    "conf": 0.927
+   },
+   {
+    "text": "8",
+    "bbox": [
+     632,
+     646,
+     655,
+     672
+    ],
+    "conf": 0.994
+   },
+   {
+    "text": "UN1993",
+    "bbox": [
+     44,
+     686,
+     122,
+     717
+    ],
+    "conf": 0.993
+   },
+   {
+    "text": "FLAMMABLE LIQUID. N.O.S.",
+    "bbox": [
+     191,
+     690,
+     440,
+     714
+    ],
+    "conf": 0.906
+   },
+   {
+    "text": "3",
+    "bbox": [
+     625,
+     685,
+     660,
+     717
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "m",
+    "bbox": [
+     720,
+     686,
+     754,
+     718
+    ],
+    "conf": 0.333
+   },
+   {
+    "text": "23CC.C",
+    "bbox": [
+     825,
+     684,
+     911,
+     719
+    ],
+    "conf": 0.867
+   },
+   {
+    "text": "Mode-de ir ota est taeal s",
+    "bbox": [
+     46,
+     1393,
+     445,
+     1425
+    ],
+    "conf": 0.532
+   }
+  ]
+ }
+}

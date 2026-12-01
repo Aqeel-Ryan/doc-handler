@@ -7,7 +7,7 @@ const DOMAIN_TABLES = [
   'tenant', 'tenant_entitlement', 'lane_checklist', 'party', 'contact', 'entity_alias', 'shipment', 'deadline',
   'ingest_envelope', 'document', 'document_version', 'extraction', 'extracted_field', 'verification_result',
   'review_task', 'finding', 'suppressed_candidate', 'calibration_event', 'rule_tenant_state', 'scheduled_action', 'audit_entry',
-  'agent_case', 'agent_decision', 'person_channel', 'channel_message', 'chat_intake',
+  'person_channel', 'channel_message', 'chat_intake',
 ];
 
 let db: Db;

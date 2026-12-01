@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { fmtInZone } from '@/lib/format';
 import type { Dict } from '@/lib/i18n';
 import type { Finding, FindingActivity } from '@/lib/types';
+import { T, useTr } from '@/components/T';
 
 const ACTION_LABEL: Record<string, keyof Dict> = {
   commented: 'commented', accepted: 'accept', waived: 'waive', false_positive: 'falsePositive', open: 'reopenedBy', approved: 'approve',
@@ -20,6 +21,7 @@ function actorName(actor: string) {
 }
 
 export function FindingActions({ f, d, activity = [], canDecide = true, canComment = true }: { f: Pick<Finding, 'id' | 'state'>; d: Dict; activity?: FindingActivity[]; canDecide?: boolean; canComment?: boolean }) {
+  const tr = useTr();
   const router = useRouter();
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -55,7 +57,7 @@ export function FindingActions({ f, d, activity = [], canDecide = true, canComme
           {activity.map((a, i) => (
             <li key={i}>
               <span className="mono muted">{fmtInZone(a.at)}</span>{' '}
-              <b>{a.actor_name ?? actorName(a.actor)}</b>{a.actor_unverified && <span className="unverified" title="Recorded before sign-in existed: the name was not checked">unverified</span>}{' '}
+              <b>{a.actor_name ?? actorName(a.actor)}</b>{a.actor_unverified && <span className="unverified" title={tr('Recorded before sign-in existed: the name was not checked')}><T>unverified</T></span>}{' '}
               <span className="muted">{ACTION_LABEL[a.action] ? String(d[ACTION_LABEL[a.action]!]).toLowerCase() : a.action}</span>
               {a.text && a.action !== 'approved' && <div className="thread-text">{a.text}</div>}
             </li>

@@ -1,0 +1,2 @@
+DROP TABLE IF EXISTS declaration_reassessment;
+ALTER TABLE customs_declaration DROP COLUMN IF EXISTS referral_expected_at, DROP COLUMN IF EXISTS referral_authority, DROP COLUMN IF EXISTS authority_delay, DROP COLUMN IF EXISTS inspection_outcome, DROP COLUMN IF EXISTS inspection_location, DROP COLUMN IF EXISTS inspection_at, DROP COLUMN IF EXISTS inspection_type, DROP COLUMN IF EXISTS vat_amount, DROP COLUMN IF EXISTS lane;

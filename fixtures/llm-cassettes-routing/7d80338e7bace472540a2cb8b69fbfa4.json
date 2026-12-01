@@ -1,0 +1,34 @@
+{
+  "label": "generate second_read",
+  "recordedAt": "2026-11-21T16:08:38.334Z",
+  "latencyMs": 2001,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "parties.shipper_name",
+          "value": "NOVAGEAR TRADING COLTD",
+          "block_ids": [
+            "b7"
+          ]
+        },
+        {
+          "path": "cert.issuing_authority",
+          "value": "SAMPLE VETERINARY SERVICE",
+          "block_ids": [
+            "b15"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "second-read-2026-11-10.1",
+      "repairAttempted": false,
+      "inputTokens": 957,
+      "outputTokens": 102
+    }
+  }
+}

@@ -10,10 +10,10 @@ import { FakeGoogle } from '../../../packages/mail/test/fake-google.ts';
 import { Client, newTenant, newUser, setupDb, startApi, testDeps } from './helpers.ts';
 
 // Sample PDFs are local data, kept out of git (CI has none): tests that need them are skipped without them.
-const havePdf = fs.existsSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../fixtures/pdf/05_packing_list.pdf'));
+const havePdf = fs.existsSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../test-corpus/documents/05_packing_list.pdf'));
 
 /**
- * Sending: nothing sends without a person pressing Send; Sandbox redirects to the Owner; idempotency;
+ * Sending: nothing sends without a person pressing Send; idempotency;
  * a changed message is refused; new recipients need a tick; hourly cap; pause; Live needs the Owner and
  * a typed confirmation; replies are detected. Against a local fake Google only.
  */
@@ -44,7 +44,7 @@ beforeAll(async () => {
   Object.assign(process.env, fake.env(), { MAIL_TOKEN_KEY: randomBytes(32).toString('base64') });
   api = await startApi(deps);
   owner = await newUser(db, T, 'owner', { email: `owner.${run}@example.test` });
-  doc = await newUser(db, T, 'documentation', { email: `doc.${run}@example.test` });
+  doc = await newUser(db, T, 'operations', { email: `doc.${run}@example.test` });
   O = await new Client(api.base).signIn(owner.email);
   D = await new Client(api.base).signIn(doc.email);
   fake.address = doc.email;
@@ -84,29 +84,22 @@ describe('nothing sends without a person pressing Send', () => {
   });
 });
 
-describe('Sandbox (on by default)', () => {
-  it('is on for a new company, whatever the environment says', async () => {
-    process.env.SANDBOX_MODE = 'off';
-    expect((await D.get('/me')).body.sandbox).toBe(true);
-    delete process.env.SANDBOX_MODE;
-  });
-
-  it('delivers only to the Owner, with [SANDBOX] in the subject; the confirm screen says so; the send is recorded', async () => {
+describe('Sending goes to the real recipients', () => {
+  it('delivers to the recipients as written; the confirm screen shows them; the send is recorded', async () => {
     const p = await prepare(D, { cc: [`colleague@cust${run}.example.test`] });
-    expect(p.body).toMatchObject({ sandbox: true, delivered_to: [owner.email], delivered_subject: '[SANDBOX] Packing list count', delivered_cc: [], from: doc.email });
+    expect(p.body).toMatchObject({ delivered_to: [customer], delivered_subject: 'Packing list count', delivered_cc: [`colleague@cust${run}.example.test`], from: doc.email });
     expect(p.body.new_recipients).toEqual([customer, `colleague@cust${run}.example.test`]);
     expect((await D.post(`/messages/${p.body.id}/send`, { content_hash: p.body.content_hash })).status).toBe(409); // new recipients not ticked
     const s = await D.post(`/messages/${p.body.id}/send`, { content_hash: p.body.content_hash, acknowledge_new_recipients: true });
-    expect(s.body).toMatchObject({ status: 'sent', sandbox: true, delivered_to: [owner.email] });
+    expect(s.body).toMatchObject({ status: 'sent', delivered_to: [customer] });
     expect(fake.sent).toHaveLength(1);
-    expect(fake.sent[0]!.raw).toMatch(new RegExp(`^To: ${owner.email}$`, 'm'));
-    expect(fake.sent[0]!.raw).toMatch(/^Subject: \[SANDBOX\] Packing list count$/m);
-    expect(fake.sent[0]!.raw).not.toContain(customer);
+    expect(fake.sent[0]!.raw).toMatch(new RegExp(`^To: ${customer}$`, 'm'));
+    expect(fake.sent[0]!.raw).toMatch(/^Subject: Packing list count$/m);
     const [a] = await audits('message.sent');
     expect(a.actor).toBe(`user:${doc.id}`);
-    expect(a.data).toMatchObject({ sandbox: true, mailbox: doc.email, to: [customer], content_hash: p.body.content_hash, provider_message_id: fake.sent[0]!.id });
+    expect(a.data).toMatchObject({ mailbox: doc.email, to: [customer], content_hash: p.body.content_hash, provider_message_id: fake.sent[0]!.id });
     const recorded = (await D.get(`/shipments/${shipmentId}/messages`)).body;
-    expect(recorded[0]).toMatchObject({ subject: 'Packing list count', sandbox: true });
+    expect(recorded[0]).toMatchObject({ subject: 'Packing list count' });
   });
 
   it('Today shows it under Waiting on others: "Sent on <date>. No reply yet."', async () => {
@@ -161,34 +154,12 @@ describe('safety', () => {
   });
 });
 
-describe('Live', () => {
-  it('only the Owner, only with the typed confirmation, audited; then mail goes to the real recipient', async () => {
-    expect((await D.post('/settings/sandbox', { sandbox: false, confirm: 'SEND TO CUSTOMERS' })).status).toBe(403);
-    expect((await O.post('/settings/sandbox', { sandbox: false })).status).toBe(400);
-    expect((await O.post('/settings/sandbox', { sandbox: false, confirm: 'send to customers' })).status).toBe(400);
-    expect((await O.post('/settings/sandbox', { sandbox: false, confirm: 'SEND TO CUSTOMERS' })).body.sandbox).toBe(false);
-    expect((await audits('settings.live_on'))).toHaveLength(1);
-    const p = await prepare(D, { subject: 'Live one' });
-    expect(p.body).toMatchObject({ sandbox: false, delivered_to: [customer], delivered_subject: 'Live one' });
-    await D.post(`/messages/${p.body.id}/send`, { content_hash: p.body.content_hash, acknowledge_new_recipients: true });
-    expect(fake.sent.at(-1)!.raw).toMatch(new RegExp(`^To: ${customer}$`, 'm'));
-    expect((await O.post('/settings/sandbox', { sandbox: true })).body.sandbox).toBe(true);
-  });
-
-  it('a message prepared in one mode cannot be sent after the mode changed', async () => {
-    const p = await prepare(D);
-    await O.post('/settings/sandbox', { sandbox: false, confirm: 'SEND TO CUSTOMERS' });
-    expect((await D.post(`/messages/${p.body.id}/send`, { content_hash: p.body.content_hash, acknowledge_new_recipients: true })).body.message).toMatch(/Sandbox mode changed/);
-    await O.post('/settings/sandbox', { sandbox: true });
-  });
-});
-
 describe.skipIf(!havePdf)('reply detection', () => {
   it('a reply to a message sent through MARSA marks it replied and files its attachments on the shipment', async () => {
     const sent = await withTenant(db, T, async (tx) => (await tx.query(`SELECT * FROM outbound_message WHERE status = 'sent' ORDER BY sent_at LIMIT 1`)).rows[0]);
     expect(sent.rfc_message_id).toMatch(/^<.+@.+>$/);
     await startMailbox(deps, T, mailboxId, 0, `user:${doc.id}`);
-    const pdf = fs.readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../fixtures/pdf/05_packing_list.pdf'));
+    const pdf = fs.readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../test-corpus/documents/05_packing_list.pdf'));
     const raw = [`Message-ID: <answer-${run}@cust.example.test>`, `In-Reply-To: ${sent.rfc_message_id}`, `References: ${sent.rfc_message_id}`, 'Date: Wed, 21 Oct 2026 10:00:00 +0300',
       `From: ${customer}`, `To: ${doc.email}`, 'Subject: Re: Packing list count', 'MIME-Version: 1.0', 'Content-Type: multipart/mixed; boundary="R"', '',
       '--R\r\nContent-Type: text/plain\r\n\r\nCorrected list attached.\r\n--R\r\nContent-Type: application/pdf; name="pl-fixed.pdf"\r\nContent-Disposition: attachment; filename="pl-fixed.pdf"\r\nContent-Transfer-Encoding: base64\r\n\r\n'

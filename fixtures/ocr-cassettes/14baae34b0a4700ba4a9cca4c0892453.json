@@ -1,0 +1,274 @@
+{
+ "chose": {
+  "path": "raw",
+  "cleaned": 0.911,
+  "raw": 0.911
+ },
+ "engine": "paddle-server",
+ "preprocess": {
+  "width": 520,
+  "height": 736,
+  "oriented": {
+   "width": 520,
+   "height": 736
+  },
+  "scaled": {
+   "width": 520,
+   "height": 736
+  },
+  "deskewDegrees": 0,
+  "steps": [
+   "none"
+  ]
+ },
+ "response": {
+  "engine": "paddle-server",
+  "engine_version": "3.7.0",
+  "width": 520,
+  "height": 736,
+  "rotated": 0,
+  "ms": 3047,
+  "lines": [
+   {
+    "text": "CMRCONSIGNMENTNOTE",
+    "bbox": [
+     24,
+     24,
+     207,
+     38
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "CMR No",
+    "bbox": [
+     21,
+     64,
+     59,
+     79
+    ],
+    "conf": 0.953
+   },
+   {
+    "text": "CMR-SYN-101",
+    "bbox": [
+     176,
+     62,
+     247,
+     79
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "Date",
+    "bbox": [
+     21,
+     87,
+     47,
+     102
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "12-5ep-2026",
+    "bbox": [
+     178,
+     88,
+     240,
+     99
+    ],
+    "conf": 0.971
+   },
+   {
+    "text": "Sender",
+    "bbox": [
+     21,
+     110,
+     55,
+     124
+    ],
+    "conf": 0.933
+   },
+   {
+    "text": "NOVAGEARTRADINGCOLTD",
+    "bbox": [
+     177,
+     110,
+     320,
+     123
+    ],
+    "conf": 0.994
+   },
+   {
+    "text": "Consignee",
+    "bbox": [
+     22,
+     134,
+     67,
+     145
+    ],
+    "conf": 0.946
+   },
+   {
+    "text": "QATAR SAMPLE IMPORTS WLL",
+    "bbox": [
+     179,
+     132,
+     324,
+     145
+    ],
+    "conf": 0.956
+   },
+   {
+    "text": "Carrier",
+    "bbox": [
+     21,
+     155,
+     55,
+     169
+    ],
+    "conf": 0.972
+   },
+   {
+    "text": "SAMPLEROAD HAULAGELLC",
+    "bbox": [
+     178,
+     155,
+     319,
+     168
+    ],
+    "conf": 0.974
+   },
+   {
+    "text": "Place of taking over",
+    "bbox": [
+     21,
+     178,
+     105,
+     191
+    ],
+    "conf": 0.965
+   },
+   {
+    "text": "DAMMAM",
+    "bbox": [
+     178,
+     177,
+     229,
+     191
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "Place of delivery",
+    "bbox": [
+     21,
+     201,
+     90,
+     215
+    ],
+    "conf": 0.968
+   },
+   {
+    "text": "DOHA",
+    "bbox": [
+     177,
+     199,
+     211,
+     214
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "Vehicle",
+    "bbox": [
+     21,
+     223,
+     56,
+     237
+    ],
+    "conf": 0.959
+   },
+   {
+    "text": "TRK4471/TRL9902",
+    "bbox": [
+     178,
+     223,
+     279,
+     236
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "Packages",
+    "bbox": [
+     21,
+     246,
+     64,
+     260
+    ],
+    "conf": 0.992
+   },
+   {
+    "text": "50CARTONS",
+    "bbox": [
+     178,
+     245,
+     241,
+     259
+    ],
+    "conf": 0.992
+   },
+   {
+    "text": "Gross weight",
+    "bbox": [
+     22,
+     270,
+     77,
+     281
+    ],
+    "conf": 0.892
+   },
+   {
+    "text": "600KGS",
+    "bbox": [
+     177,
+     267,
+     222,
+     281
+    ],
+    "conf": 0.943
+   },
+   {
+    "text": "Goods",
+    "bbox": [
+     21,
+     290,
+     55,
+     305
+    ],
+    "conf": 0.991
+   },
+   {
+    "text": "AUTO PARTS",
+    "bbox": [
+     177,
+     290,
+     240,
+     304
+    ],
+    "conf": 0.965
+   },
+   {
+    "text": "Sade- douent tar soane tstiNut areal sh",
+    "bbox": [
+     22,
+     696,
+     221,
+     709
+    ],
+    "conf": 0.635
+   }
+  ]
+ }
+}

@@ -18,14 +18,24 @@ const TITLES: Array<[RegExp, DocType]> = [
   [/^(?:(?:IMPORT|EXPORT) )?CUSTOMS DECLARATION(?: DATA SHEET)?$|^(?:IMPORT|EXPORT) DECLARATION$|^BILL OF ENTRY$/, 'customs_declaration'],
   [/^PROOF OF DELIVERY$/, 'proof_of_delivery'],
   [/^QUOTATION$/, 'quotation'],
+  [/^(?:INTERNATIONAL )?CONSIGNMENT NOTE(?: \(?CMR\)?)?$|^CMR(?: CONSIGNMENT NOTE)?$|^INTERNATIONAL (?:ROAD )?WAYBILL$/, 'cmr'],
+  [/^(?:MASTER |HOUSE )?AIR WAYBILL$|^AIRWAYBILL$|^AWB$/, 'air_waybill'],
+  [/^(?:SEA|OCEAN) WAYBILL$|^SEAWAYBILL$/, 'sea_waybill'],
+  [/^(?:(?:MULTIMODAL )?DANGEROUS GOODS|DG)(?: DECLARATION| NOTE| FORM)$|^SHIPPER['’]?S DECLARATION FOR DANGEROUS GOODS$/, 'dg_declaration'],
+  [/^PHYTOSANITARY CERTIFICATE$/, 'phytosanitary_certificate'],
+  [/^(?:SABER )?SHIPMENT CERTIFICATE(?: OF CONFORMITY)?(?: \(?SHIPMENT\)?)?$|^SABER SHIPMENT CERTIFICATE$/, 'saber_shipment_certificate'],
+  [/^(?:SABER )?PRODUCT CERTIFICATE(?: OF CONFORMITY)?$|^PCOC$/, 'saber_product_certificate'],
+  [/^(?:VETERINARY |ANIMAL |EXPORT )?HEALTH CERTIFICATE$|^SANITARY CERTIFICATE$/, 'health_certificate'],
   // A shipper's letter of instruction (SLI) is the shipper's shipping instruction to the forwarder: read it as one.
   [/^SHIPPING INSTRUCTIONS?$|^(?:SHIPPER['’]?S )?LETTER OF INSTRUCTIONS?$|^SLI$/, 'shipping_instruction'],
   [/^(?:DRAFT ?)?BILLS? ?OF ?LA(?:N)?DING$/, 'final_bill_of_lading'], // family only; draft vs final from billOfLadingCues
+  // What a supplier bills us: the title says whose invoice it is. A plain "INVOICE" stays the forwarder's.
+  [/^(?:(?:(?:OCEAN|SEA|AIR)\s*)?FREIGHT|CARRIER|TERMINAL(?:\s*HANDLING)?|CUSTOMS(?:\s*(?:CLEARANCE|BROKERAGE))?|CLEARANCE|CLEARING|BROKERAGE|HAULAGE|HAULIER|TRUCKING|TRANSPORT|WAREHOUS(?:E|ING)|STORAGE|SHIPPING\s*LINE|AGENCY|PORT)(?:\s*(?:SERVICES?|CHARGES?))?\s*(?:TAX\s*)?INVOICE$|^SUPPLIER\s*INVOICE$|^DEBIT\s*NOTE$/, 'supplier_invoice'],
   [/^(?:TAX )?INVOICE$/, 'forwarder_invoice'],
 ];
 
-/** Types recognised as a title but outside the Qatar v1 set. */
-const KNOWN_UNSUPPORTED = /^(?:DANGEROUS GOODS|DG)(?: DECLARATION| NOTE)?$|^(?:MULTIMODAL )?DANGEROUS GOODS FORM$/;
+/** Types recognised as a title but not read by MARSA. None now: the dangerous goods declaration became a supported type in Phase 3. */
+const KNOWN_UNSUPPORTED = /^(?!)$/;
 
 export interface Classification {
   docType: DocType | null;
@@ -108,6 +118,7 @@ export function classifyHeuristic(layout: LayoutDoc): Classification {
   return { docType: null, confidence: 0.4, source: 'heuristic', evidence: [...hits.keys()] };
 }
 
+/** The types the model is asked to choose between (the SABER certificates included; their title is also recognised by the heuristic, as a fallback). */
 export const CLASSIFIABLE: readonly DocType[] = DOC_TYPES;
 export const CLASSIFY_THRESHOLD = 0.8; // SPEC §5.2
 

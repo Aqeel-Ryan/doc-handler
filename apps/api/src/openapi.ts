@@ -1,9 +1,8 @@
-import { zodToJsonSchema } from 'zod-to-json-schema';
-import type { ZodTypeAny } from 'zod';
+import { z } from 'zod';
 import * as S from './schemas.ts';
 
-const body = (schema: ZodTypeAny, mime = 'application/json') => ({
-  requestBody: { required: true, content: { [mime]: { schema: zodToJsonSchema(schema, { target: 'openApi3' }) } } },
+const body = (schema: z.ZodType, mime = 'application/json') => ({
+  requestBody: { required: true, content: { [mime]: { schema: z.toJSONSchema(schema, { target: "openapi-3.0", unrepresentable: "any" }) } } },
 });
 const ok = { responses: { 200: { description: 'OK' } } };
 
@@ -30,7 +29,7 @@ export function openApiDocument() {
           summary: 'Upload a document (multipart: file + optional doc_type)',
           requestBody: {
             required: true,
-            content: { 'multipart/form-data': { schema: { type: 'object', properties: { file: { type: 'string', format: 'binary' }, ...(zodToJsonSchema(S.UploadFields, { target: 'openApi3' }) as { properties: object }).properties } } } },
+            content: { 'multipart/form-data': { schema: { type: 'object', properties: { file: { type: 'string', format: 'binary' }, ...(z.toJSONSchema(S.UploadFields, { target: "openapi-3.0", unrepresentable: "any" }) as { properties: object }).properties } } } },
           },
           ...ok,
         },

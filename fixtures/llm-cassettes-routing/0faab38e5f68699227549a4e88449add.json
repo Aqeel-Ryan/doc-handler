@@ -1,0 +1,34 @@
+{
+  "label": "generate second_read",
+  "recordedAt": "2026-11-21T16:00:57.287Z",
+  "latencyMs": 3401,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "parties.shipper_name",
+          "value": "NOVAGEAR TRADING CO LTD",
+          "block_ids": [
+            "b7"
+          ]
+        },
+        {
+          "path": "parties.consignee_name",
+          "value": "QATAR SAMPLEIMPORTS WLL",
+          "block_ids": [
+            "b9"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "second-read-2026-11-10.1",
+      "repairAttempted": false,
+      "inputTokens": 1033,
+      "outputTokens": 104
+    }
+  }
+}

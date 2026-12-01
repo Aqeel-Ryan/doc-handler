@@ -1,0 +1,254 @@
+{
+  "label": "structure booking_confirmation",
+  "recordedAt": "2026-11-19T13:55:33.800Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.booking_no": {
+        "value": "MEDUDX446211",
+        "block_ids": [
+          "b5"
+        ],
+        "confidence": "certain"
+      },
+      "parties.shipper_name": {
+        "value": "Delta Polymers FZC",
+        "block_ids": [
+          "b9"
+        ],
+        "confidence": "likely"
+      },
+      "parties.consignee_name": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "parties.notify_name": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.vessel": {
+        "value": "MSC POSITANO",
+        "block_ids": [
+          "b16"
+        ],
+        "confidence": "certain"
+      },
+      "routing.voyage": {
+        "value": "FA539A",
+        "block_ids": [
+          "b17"
+        ],
+        "confidence": "certain"
+      },
+      "routing.imo": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.pol": {
+        "value": "Jebel Ali (AEJEA)",
+        "block_ids": [
+          "b18"
+        ],
+        "confidence": "certain"
+      },
+      "routing.pod": {
+        "value": "Karachi (PKKHI)",
+        "block_ids": [
+          "b19"
+        ],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.scac": {
+        "value": "MSCU",
+        "block_ids": [
+          "b2"
+        ],
+        "confidence": "certain"
+      },
+      "routing.place_of_receipt": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.etd": {
+        "value": "2026-10-02",
+        "block_ids": [
+          "b23"
+        ],
+        "confidence": "certain"
+      },
+      "routing.eta_pod": {
+        "value": "2026-10-06",
+        "block_ids": [
+          "b24"
+        ],
+        "confidence": "certain"
+      },
+      "cutoffs.si": {
+        "value": "2026-09-30 14:00",
+        "block_ids": [
+          "b33",
+          "b34"
+        ],
+        "confidence": "certain"
+      },
+      "cutoffs.vgm": {
+        "value": "2026-09-29 12:00",
+        "block_ids": [
+          "b37",
+          "b38"
+        ],
+        "confidence": "certain"
+      },
+      "cutoffs.cargo": {
+        "value": "2026-10-01 10:00",
+        "block_ids": [
+          "b43",
+          "b44"
+        ],
+        "confidence": "certain"
+      },
+      "cutoffs.timezone_note": {
+        "value": "all times local at port of loading",
+        "block_ids": [
+          "b26"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "1000 Bags",
+        "block_ids": [
+          "b71"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.package_type": {
+        "value": "Bags",
+        "block_ids": [
+          "b71"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "25,400.00 kg",
+        "block_ids": [
+          "b71"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.volume_cbm": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.goods_description": {
+        "value": "Polypropylene granules, injection moulding grade",
+        "block_ids": [
+          "b70"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.containers": [],
+      "other_details": [
+        {
+          "label": "Booking party",
+          "value": "Gulf Line Shipping LLC",
+          "block_ids": [
+            "b8"
+          ]
+        },
+        {
+          "label": "Shipper address",
+          "value": "Jebel Ali Free Zone, Dubai, UAE; Warehouse Q4-18, Hamriyah Free Zone",
+          "block_ids": [
+            "b10",
+            "b11"
+          ]
+        },
+        {
+          "label": "Service contract",
+          "value": "SC-MSCU-2026-062",
+          "block_ids": [
+            "b25"
+          ]
+        },
+        {
+          "label": "Booking desk",
+          "value": "dxb.booking@mscu.com",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Equipment 1",
+          "value": "22G1 Empty, pick-up depot DP World Jebel Ali T2, release from 2026-09-27",
+          "block_ids": [
+            "b50",
+            "b51",
+            "b52",
+            "b53",
+            "b54",
+            "b55",
+            "b56",
+            "b57",
+            "b58",
+            "b59"
+          ]
+        },
+        {
+          "label": "Equipment 2",
+          "value": "22G1 Empty, pick-up depot DP World Jebel Ali T2, release from 2026-09-27",
+          "block_ids": [
+            "b60",
+            "b61",
+            "b62",
+            "b63",
+            "b64",
+            "b65",
+            "b66",
+            "b67",
+            "b68",
+            "b69"
+          ]
+        },
+        {
+          "label": "Estimated cargo weight",
+          "value": "25,400.00 kg",
+          "block_ids": [
+            "b71"
+          ]
+        },
+        {
+          "label": "Late SI fee note",
+          "value": "Late shipping instructions are subject to a late SI fee per bill of lading.",
+          "block_ids": [
+            "b72"
+          ]
+        },
+        {
+          "label": "Amendment fee",
+          "value": "USD 75 amendment fee for amendments after cut-off",
+          "block_ids": [
+            "b72"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 6381,
+      "outputTokens": 2700
+    }
+  }
+}

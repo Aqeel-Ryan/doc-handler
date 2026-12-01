@@ -1,0 +1,3 @@
+/** How a customer's name becomes the key its customs data (product library, standing instructions, broker authorisations) is kept under. */
+export const customerKey = (name: string | null | undefined) => (name ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\b(w\.?l\.?l\.?|llc|ltd|co|company|inc|fze|fzco|l\.?l\.?c\.?)\b/g, ' ').replace(/[^a-z0-9\u0600-\u06ff]+/g, ' ').trim().replace(/\s+/g, ' ');
+export const productKey = (d: string | null | undefined) => (d ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, ' ').trim().split(/\s+/).filter((t) => t.length > 1).sort().join(' ');

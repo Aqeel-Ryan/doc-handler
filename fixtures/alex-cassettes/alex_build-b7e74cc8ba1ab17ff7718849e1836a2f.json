@@ -1,0 +1,9 @@
+{
+  "task": "alex_build",
+  "model": "claude-haiku-5-5",
+  "recorded_at": "2026-11-21T11:01:52.440Z",
+  "answer": {
+    "kind": "unclear",
+    "why": "What exactly should I set up for next week? Please tell me which item you want (for example a report, an alert, a saved view, a custom field, or a message template) and the details, such as the days or the cadence."
+  }
+}

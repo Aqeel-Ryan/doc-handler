@@ -1,0 +1,10 @@
+{
+  "task": "alex_build",
+  "model": "claude-haiku-5-5",
+  "recorded_at": "2026-11-21T10:59:32.555Z",
+  "answer": {
+    "kind": "unsupported",
+    "why_code": "other",
+    "why": "Sending the weekly report to customers is outside what MARSA configures. A scheduled report is made in the app for the owner or manager with an alert, and nothing is emailed to customers. Automatic customer messages can only be the status update or payment reminder wording, not reports."
+  }
+}

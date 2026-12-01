@@ -2,12 +2,14 @@
 type: record
 status: current
 summary: "29 Oct 2026 comparison of vessel-tracking sources (AIS, carriers, aggregators) with a recommendation; the owner still has to choose."
+known-issues:
+  - "Does not mention the live AIS feed (packages/module-tracking/src/aisstream.ts) added 31 Oct"
 aliases: ["Tracking options"]
 tags: [marsa/tracking]
 ---
 # Vessel tracking: what to connect
 
-MARSA's tracking module (`packages/module-tracking`) keeps legs, the history of every departure and arrival change, and arrival alerts. It ships with **Manual** (a person types the dates) and a **Fake** provider for tests. **No live provider is connected.** (Since 31 Oct the Tracking page can also watch vessels you name by MMSI through a free aisstream.io AIS feed when `AISSTREAM_API_KEY` is set, `packages/module-tracking/src/aisstream.ts`. That is a prototype, not a `TrackingProvider`: it gives positions, not arrival dates on a leg, and it is not one of the options compared below.) This note compares three kinds of real source. I searched the web on 29 Oct 2026; **prices are mostly not published**, so where a figure is missing it says so. Nothing here was bought or called.
+MARSA's tracking module (`packages/module-tracking`) keeps legs, the history of every departure and arrival change, and arrival alerts. It ships with **Manual** (a person types the dates) and a **Fake** provider for tests. **No live provider is connected.** This note compares three kinds of real source. I searched the web on 29 Oct 2026; **prices are mostly not published**, so where a figure is missing it says so. Nothing here was bought or called.
 
 **Hamad Port: I could not confirm coverage for any of them from public pages.** That is the first thing to test with every vendor (below).
 

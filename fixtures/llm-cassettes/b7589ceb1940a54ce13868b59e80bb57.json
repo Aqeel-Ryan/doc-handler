@@ -1,0 +1,211 @@
+{
+  "label": "structure vgm_declaration",
+  "recordedAt": "2026-11-19T13:52:33.473Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.booking_no": {
+        "value": "249904457",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "parties.shipper_name": {
+        "value": "Arabian Chemical Supplies LLC",
+        "block_ids": [
+          "b1"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.containers": [
+        {
+          "number": {
+            "value": "MSKU4457011",
+            "block_ids": [
+              "b11"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": "22G1",
+            "block_ids": [
+              "b12"
+            ],
+            "confidence": "certain"
+          }
+        },
+        {
+          "number": {
+            "value": "MRKU6044571",
+            "block_ids": [
+              "b17"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": "22G1",
+            "block_ids": [
+              "b18"
+            ],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "cargo.vgm_kg": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.tare_kg": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "other_details": [
+        {
+          "label": "Document title",
+          "value": "VERIFIED GROSS MASS DECLARATION (SOLAS VI/2)",
+          "block_ids": [
+            "b3"
+          ]
+        },
+        {
+          "label": "Company address and TRN",
+          "value": "Plot 44B, Dubai Industrial City · Dubai, United Arab Emirates · TRN 100118844700003",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Tare kg (MSKU4457011)",
+          "value": "2,250.00",
+          "block_ids": [
+            "b13"
+          ]
+        },
+        {
+          "label": "Cargo kg (MSKU4457011)",
+          "value": "10,800.00",
+          "block_ids": [
+            "b14"
+          ]
+        },
+        {
+          "label": "VGM kg (MSKU4457011)",
+          "value": "13,050.00",
+          "block_ids": [
+            "b15"
+          ]
+        },
+        {
+          "label": "Method (MSKU4457011)",
+          "value": "Method 2",
+          "block_ids": [
+            "b16"
+          ]
+        },
+        {
+          "label": "Tare kg (MRKU6044571)",
+          "value": "2,250.00",
+          "block_ids": [
+            "b19"
+          ]
+        },
+        {
+          "label": "Cargo kg (MRKU6044571)",
+          "value": "10,800.00",
+          "block_ids": [
+            "b20"
+          ]
+        },
+        {
+          "label": "VGM kg (MRKU6044571)",
+          "value": "13,050.00",
+          "block_ids": [
+            "b21"
+          ]
+        },
+        {
+          "label": "Method (MRKU6044571)",
+          "value": "Method 2",
+          "block_ids": [
+            "b22"
+          ]
+        },
+        {
+          "label": "Weighing party",
+          "value": "Arabian Chemical Supplies LLC",
+          "block_ids": [
+            "b23"
+          ]
+        },
+        {
+          "label": "Weighbridge reference",
+          "value": "WB/4457/2026",
+          "block_ids": [
+            "b24"
+          ]
+        },
+        {
+          "label": "Declaration date and time",
+          "value": "03/10/2026 17:00",
+          "block_ids": [
+            "b25"
+          ]
+        },
+        {
+          "label": "VGM cut-off",
+          "value": "04/10/2026 13:00",
+          "block_ids": [
+            "b26"
+          ]
+        },
+        {
+          "label": "Authorised person",
+          "value": "Khalid Rahman",
+          "block_ids": [
+            "b29"
+          ]
+        },
+        {
+          "label": "Position",
+          "value": "HSE & Documentation",
+          "block_ids": [
+            "b30"
+          ]
+        },
+        {
+          "label": "Notice",
+          "value": "A container without a submitted VGM will not be loaded.",
+          "block_ids": [
+            "b32"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 3643,
+      "outputTokens": 2382
+    }
+  }
+}

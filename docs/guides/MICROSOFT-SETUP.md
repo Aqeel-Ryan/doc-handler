@@ -49,6 +49,27 @@ MICROSOFT_CLIENT_SECRET=<the secret value>
 
 Restart the API and the worker. The worker log no longer lists Microsoft under "not set up yet".
 
+## 4b. Shared mailboxes: limit the app to the mailboxes you name (Exchange Online)
+
+Shared mailboxes are on for pilots (company setting `shared_mailboxes_enabled`). A Microsoft app with application permissions can read **every** mailbox in the organisation unless an administrator restricts it. Do this before connecting a shared mailbox. It is done by the customer's Microsoft 365 administrator, in Exchange Online PowerShell (works the same on a Mac: `pwsh` after `brew install powershell`, then `Install-Module ExchangeOnlineManagement`):
+
+```powershell
+Connect-ExchangeOnline
+
+# 1. A mail-enabled security group that holds exactly the mailboxes MARSA may read.
+New-DistributionGroup -Name "MARSA Mailboxes" -Type Security -Members "shipping@customer.com","docs@customer.com"
+
+# 2. Allow the MARSA app (its Application / client ID) to reach only that group.
+New-ApplicationAccessPolicy -AppId <MICROSOFT_CLIENT_ID> -PolicyScopeGroupId "MARSA Mailboxes" -AccessRight RestrictAccess `
+  -Description "MARSA reads only these mailboxes"
+
+# 3. Check it. The first must say Granted, the second Denied.
+Test-ApplicationAccessPolicy -Identity shipping@customer.com -AppId <MICROSOFT_CLIENT_ID>
+Test-ApplicationAccessPolicy -Identity someone.else@customer.com -AppId <MICROSOFT_CLIENT_ID>
+```
+
+Policies can take up to an hour to take effect. Adding a mailbox later means adding it to the group. Microsoft's current guidance for this (Application RBAC for Exchange Online) may differ from the policy cmdlets above; have the administrator confirm against Microsoft's own documentation before relying on it. Until the policy is in place, connect shared mailboxes only for a pilot where the whole tenant is trusted with the app.
+
 ## 5. Try it
 1. Sign in to MARSA → user menu → **Account** → **Your email** → **Connect Outlook** → choose your account → accept the read access.
 2. MARSA shows a dry run of your last 14 days (nothing stored). Choose **From now on** → **Start**.

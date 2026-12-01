@@ -1,0 +1,46 @@
+{
+  "label": "generate second_read",
+  "recordedAt": "2026-11-21T16:08:48.062Z",
+  "latencyMs": 1500,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "cargo.containers[0].seal",
+          "value": "SL1001",
+          "block_ids": [
+            "b16"
+          ]
+        },
+        {
+          "path": "cargo.vgm_kg",
+          "value": "4,620 KGS",
+          "block_ids": [
+            "b6"
+          ]
+        },
+        {
+          "path": "cargo.tare_kg",
+          "value": "3,900 KGS",
+          "block_ids": [
+            "b8"
+          ]
+        },
+        {
+          "path": "cargo.gross_weight_kg",
+          "value": "",
+          "block_ids": []
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "second-read-2026-11-10.1",
+      "repairAttempted": false,
+      "inputTokens": 1012,
+      "outputTokens": 151
+    }
+  }
+}

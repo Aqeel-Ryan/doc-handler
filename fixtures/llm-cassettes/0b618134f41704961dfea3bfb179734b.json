@@ -1,0 +1,42 @@
+{
+  "label": "classify",
+  "recordedAt": "2026-11-19T23:03:48.656Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "docType": "dg_declaration",
+      "confidence": "certain",
+      "candidates": [
+        {
+          "docType": "dg_declaration",
+          "confidence": "certain"
+        },
+        {
+          "docType": "vgm_declaration",
+          "confidence": "unsure"
+        },
+        {
+          "docType": "booking_confirmation",
+          "confidence": "unsure"
+        }
+      ],
+      "cues": [
+        "DANGEROUSGOODSDECLARATION",
+        "Declaration No",
+        "UN NO",
+        "Proper sthipping namit",
+        "Class",
+        "PG",
+        "Flash point"
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "classify-2026-10-15.1",
+      "repairAttempted": false,
+      "inputTokens": 1783,
+      "outputTokens": 143
+    }
+  }
+}

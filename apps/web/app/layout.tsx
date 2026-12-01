@@ -6,7 +6,9 @@ import '@fontsource/figtree/600.css';
 import '@fontsource/figtree/700.css';
 import type { Metadata, Viewport } from 'next';
 import { lang } from '@/lib/api';
+import { LangProvider } from '@/components/T';
 
+// eslint-disable-next-line marsa/no-hardcoded-ui-text -- page metadata for search engines and the browser tab: static, English, not interface text
 export const metadata: Metadata = { title: 'MARSA', description: 'Checks that every document on a shipment agrees, and writes the follow-up messages.' };
 export const viewport: Viewport = { width: 'device-width', initialScale: 1 };
 
@@ -14,7 +16,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const l = await lang();
   return (
     <html lang={l} dir={l === 'ar' ? 'rtl' : 'ltr'}>
-      <body>{children}</body>
+      <body><LangProvider lang={l}>{children}</LangProvider></body>
     </html>
   );
 }

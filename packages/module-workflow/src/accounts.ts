@@ -1,6 +1,10 @@
+import { templateFor } from './phase8/config.ts';
+import { composeDraft, customerLanguage } from './drafts/language.ts';
+import { alertDraft } from './phase8/notices.ts';
 import type { Tx } from '@marsa/db';
 import { audit } from '@marsa/kernel';
-import { addCharge, listCharges, type ChargeInput, type ChargeRow } from './charges.ts';
+import { assertCostsComplete } from './payments.ts';
+import { addCharge, billable, listCharges, pendingRecharges, type ChargeInput, type ChargeRow } from './charges.ts';
 import { addEvent, jobRow, lockJob, setStage, WorkflowError, type Actor, type JobRow } from './jobs.ts';
 import { convert } from './sales/quotes.ts';
 import { companyName, fxRates, salesSettings } from './sales/sourcing.ts';
@@ -30,7 +34,7 @@ export interface InvoiceRow {
 const fixInvoice = (r: Record<string, unknown>): InvoiceRow => ({ ...(r as unknown as InvoiceRow), currency: String(r.currency).trim(), total: Number(r.total), paid_amount: Number(r.paid_amount), due_date: dateOnly(r.due_date), lines: r.lines as InvoiceLine[] });
 
 export async function liveInvoice(tx: Tx, jobId: string): Promise<InvoiceRow | null> {
-  const r = (await tx.query(`SELECT * FROM customer_invoice WHERE job_id = $1 ORDER BY (status IN ('draft', 'issued')) DESC, created_at DESC LIMIT 1`, [jobId])).rows[0];
+  const r = (await tx.query(`SELECT * FROM customer_invoice WHERE job_id = $1 AND NOT supplementary ORDER BY (status IN ('draft', 'issued')) DESC, created_at DESC LIMIT 1`, [jobId])).rows[0];
   return r && r.status !== 'void' ? fixInvoice(r) : null;
 }
 
@@ -48,7 +52,7 @@ export async function ledger(tx: Tx, jobId: string): Promise<Ledger> {
   for (const c of charges) {
     const v = convert(c.amount, c.currency, settings.quote_currency, rates);
     if (v == null) { unconverted.push(`${c.description} (${c.currency})`); continue; }
-    if (c.direction === 'receivable') rec += v; else pay += v;
+    if (c.direction === 'receivable') { if (billable(c)) rec += v; } else pay += v;   // a surcharge waiting for approval (or declined) is not what the customer owes
   }
   const ok = unconverted.length === 0;
   return {
@@ -93,6 +97,19 @@ export function reminderMessage(job: JobRow, inv: Pick<InvoiceRow, 'invoice_no' 
   };
 }
 
+/** The same reminder in Arabic (D-64). */
+export function reminderMessageAr(job: JobRow, inv: Pick<InvoiceRow, 'invoice_no' | 'currency' | 'due_date'>, outstanding: number, daysOverdue: number, company: string, instructions: string | null, round: number): { subject: string; body: string } {
+  return {
+    subject: `[${job.reference}] ${round > 1 ? 'تذكير: ' : ''}الفاتورة ${inv.invoice_no} متأخرة السداد`,
+    body: [
+      `السيد/السيدة ${job.customer_name ?? 'الفاضل'}،`, '',
+      `كان موعد استحقاق فاتورتنا ${inv.invoice_no} للشحنة ${job.reference} بتاريخ ${inv.due_date ? fmtDay(inv.due_date) : 'تاريخ استحقاقها'}، وما زال مبلغ ${money(outstanding, inv.currency)} مستحقاً (متأخرة ${daysOverdue} يوماً).`, '',
+      round > 1 ? 'هذا تذكير. نرجو ترتيب الدفع خلال هذا الأسبوع، أو إبلاغنا بموعد متوقع للدفع.' : 'نرجو ترتيب الدفع، أو إبلاغنا إن كان لديكم أي استفسار عن الفاتورة.',
+      ...(instructions ? ['', 'طريقة الدفع:', instructions] : []), '', 'وإن كنتم قد دفعتم فشكراً لكم، ونرجو تجاهل هذه الرسالة.', '', 'مع أطيب التحيات،', company,
+    ].join('\n'),
+  };
+}
+
 async function inAccounts(tx: Tx, actor: Actor, jobId: string) {
   const job = jobRow(await lockJob(tx, actor, jobId));
   if (job.current_department !== 'accounts') throw new WorkflowError('invalid', 'This is done while the job is in Accounts.');
@@ -111,7 +128,8 @@ async function noteOnce(tx: Tx, jobId: string, kind: string, summary: string): P
 async function buildLines(tx: Tx, jobId: string): Promise<{ lines: InvoiceLine[]; total: number; currency: string }> {
   const [charges, settings, rates] = [await listCharges(tx, jobId), await salesSettings(tx), await fxRates(tx)];
   const lines: InvoiceLine[] = [];
-  for (const c of charges.filter((x) => x.direction === 'receivable')) {
+  if (await pendingRecharges(tx, jobId)) throw new WorkflowError('conflict', 'A diversion surcharge is waiting for approval. Approve recharging it to the customer, or decline it with a reason, before the invoice is drafted.');
+  for (const c of charges.filter(billable)) {
     const v = convert(c.amount, c.currency, settings.quote_currency, rates);
     if (v == null) throw new WorkflowError('invalid', `There is no exchange rate from ${c.currency} to ${settings.quote_currency} for “${c.description}”. Add the rate, or change the invoice currency in Settings.`);
     lines.push({ charge_id: c.id, description: c.description, amount: c.amount, currency: c.currency, rate: c.currency === settings.quote_currency ? 1 : round2(v / c.amount * 1e6) / 1e6, converted: round2(v) });
@@ -122,6 +140,7 @@ async function buildLines(tx: Tx, jobId: string): Promise<{ lines: InvoiceLine[]
 
 /** Drafts the customer invoice from the ledger; if a draft exists and the ledger changed, rebuilds it. Nothing is sent. */
 export async function draftInvoice(tx: Tx, actor: Actor, jobId: string, now = new Date()): Promise<{ invoice: InvoiceRow; changed: boolean }> {
+  await assertCostsComplete(tx, jobId); // nothing is expected until the company says what a job of its kind must have paid, with receipts
   const job = await inAccounts(tx, actor, jobId);
   const cur = await liveInvoice(tx, jobId);
   if (cur && ['issued', 'paid'].includes(cur.status)) throw new WorkflowError('conflict', `Invoice ${cur.invoice_no} is already ${cur.status === 'paid' ? 'paid' : 'issued'}.`);
@@ -249,9 +268,15 @@ export async function accountsTick(tx: Tx, jobId: string, now = new Date()): Pro
       if (!open && sent.length >= MAX_REMINDERS) { if (await noteOnce(tx, jobId, 'accounts.reminder_limit', `Reminded ${MAX_REMINDERS} times and ${money(outstanding, inv.currency)} is still unpaid. Please call the customer.`)) did.push('noted the reminder limit'); }
       else if (!open && due) {
         const instr = (await tx.query(`SELECT payment_instructions FROM company_setting`)).rows[0]?.payment_instructions ?? null;
-        const m = reminderMessage(job, inv, outstanding, days, await companyName(tx), instr, sent.length + 1);
-        const r = await tx.query(`INSERT INTO job_message (tenant_id, job_id, kind, to_addrs, subject, body, created_by) VALUES (app_current_tenant(), $1, 'payment_reminder', $2, $3, $4, $5) ON CONFLICT DO NOTHING`, [jobId, job.customer_email ? [job.customer_email] : [], m.subject, m.body, A.label]);
-        if (r.rowCount) { await addEvent(tx, jobId, { department: 'accounts', kind: 'accounts.reminder_drafted', actor: A.label, summary: `A payment reminder to the customer is drafted (${days} days overdue). Review it and send it.` }); did.push('drafted a payment reminder'); }
+        const company = await companyName(tx);
+        // The company's own wording, if an admin approved a template (Build with Alex); otherwise the standard text, in the customer's language (D-64).
+        const lang = await customerLanguage(tx, job);
+        const vars = { customer: job.customer_name ?? '', reference: job.reference, company, invoice_no: inv.invoice_no, amount: money(outstanding, inv.currency), due_date: inv.due_date ? fmtDay(inv.due_date) : '', days_overdue: String(days) };
+        const en = (await templateFor(tx, 'payment_reminder', 'en', vars)) ?? reminderMessage(job, inv, outstanding, days, company, instr, sent.length + 1);
+        const ar = (await templateFor(tx, 'payment_reminder', 'ar', vars)) ?? reminderMessageAr(job, inv, outstanding, days, company, instr, sent.length + 1);
+        const m = composeDraft('payment reminder', lang, { en: () => en, ar: () => ar });
+        const r = await tx.query(`INSERT INTO job_message (tenant_id, job_id, kind, to_addrs, subject, body, created_by, language, spec) VALUES (app_current_tenant(), $1, 'payment_reminder', $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING RETURNING id`, [jobId, job.customer_email ? [job.customer_email] : [], m.subject, m.body, A.label, lang, JSON.stringify({ kind: 'payment_reminder', invoice_no: inv.invoice_no, outstanding, days, round: sent.length + 1 })]);
+        if (r.rowCount) { await alertDraft(tx, { id: jobId, reference: job.reference, assignee_user_id: (job as { assignee_user_id?: string | null }).assignee_user_id ?? null }, { id: r.rows[0].id, kind: 'payment_reminder' }); await addEvent(tx, jobId, { department: 'accounts', kind: 'accounts.reminder_drafted', actor: A.label, summary: `A payment reminder to the customer is drafted (${days} days overdue). Review it and send it.` }); did.push('drafted a payment reminder'); }
       }
     }
   }

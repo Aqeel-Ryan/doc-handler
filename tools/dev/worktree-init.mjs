@@ -25,7 +25,7 @@ if (fs.existsSync(target) && !args.includes('--force')) {
 const off = slot * 100;
 const p = {
   PG_PORT: 5432 + off, REDIS_PORT: 6379 + off, S3_PORT: 4566 + off,
-  OCR_PADDLE_PORT: 8702 + off, OCR_PADDLE_MOBILE_PORT: 8704 + off,
+  OCR_TESSERACT_PORT: 8701 + off, OCR_PADDLE_PORT: 8702 + off, OCR_PADDLE_MOBILE_PORT: 8704 + off,
   PORT: 4000 + slot * 10, WEB_PORT: 3000 + slot * 10,
 };
 const lines = [

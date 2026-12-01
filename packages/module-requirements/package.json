@@ -5,5 +5,5 @@
   "type": "module",
   "exports": { ".": "./src/index.ts" },
   "scripts": { "typecheck": "tsc -p . --noEmit" },
-  "dependencies": { "@marsa/kernel": "workspace:*" }
+  "dependencies": { "@marsa/db": "workspace:*", "@marsa/kernel": "workspace:*" }
 }

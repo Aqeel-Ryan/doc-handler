@@ -3,8 +3,10 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { apiFetch, errorText } from '@/lib/client';
 import { PasswordInput } from '@/components/features/auth/PasswordInput';
+import { T, useTr } from '@/components/T';
 
 export function AcceptInviteForm({ token }: { token: string }) {
+  const tr = useTr();
   const router = useRouter();
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -23,10 +25,10 @@ export function AcceptInviteForm({ token }: { token: string }) {
       router.replace('/today');
       router.refresh();
     }}>
-      <label className="field"><span>Your name</span><input className="input" name="name" autoComplete="name" placeholder="First and last name" required autoFocus /></label>
-      <PasswordInput name="password" label="Choose a password" autoComplete="new-password" placeholder="At least 10 characters" />
+      <label className="field"><span><T>Your name</T></span><input className="input" name="name" autoComplete="name" placeholder={tr('First and last name')} required autoFocus /></label>
+      <PasswordInput name="password" label={tr('Choose a password')} autoComplete="new-password" placeholder={tr('At least 10 characters')} />
       {err && <p className="form-error" role="alert" style={{ margin: 0 }}>{err}</p>}
-      <button className="button primary block" type="submit" disabled={busy}>{busy ? 'Creating…' : 'Create my account'}</button>
+      <button className="button primary block" type="submit" disabled={busy}>{busy ? tr('Creating…') : tr('Create my account')}</button>
     </form>
   );
 }

@@ -1,6 +1,7 @@
 'use client';
 import { useMemo, useState } from 'react';
 import { apiFetch, errorText } from '@/lib/client';
+import { T, useTr, TD } from '@/components/T';
 
 export interface CompanyDept { id: string; name: string; functions: string[]; people: number; invites: number }
 export interface FunctionInfo { function: string; label: string; short: string; owns: string; next: string[] }
@@ -27,6 +28,7 @@ export function layoutFromTemplate(t: LayoutTemplate, current: CompanyDept[]): R
 export function DepartmentEditor({ data, startFrom, confirm, saveLabel, onSaved }: {
   data: DepartmentsData; startFrom?: LayoutTemplate | null; confirm: boolean; saveLabel: string; onSaved: (saved: CompanyDept[]) => void;
 }) {
+  const tr = useTr();
   const [rows, setRows] = useState<Row[]>(() => (startFrom ? layoutFromTemplate(startFrom, data.departments) : data.departments.map(fromSaved)));
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -55,34 +57,34 @@ export function DepartmentEditor({ data, startFrom, confirm, saveLabel, onSaved 
       <div className="dept-grid">
         {rows.map((r, i) => (
           <fieldset key={r.uid} className="dept-card">
-            <legend className="visually-hidden">Department {i + 1}</legend>
-            <label className="field"><span>Department name</span>
+            <legend className="visually-hidden"><T>Department</T> {i + 1}</legend>
+            <label className="field"><span><T>Department name</T></span>
               <input className="input" value={r.name} maxLength={80} onChange={(e) => set(r.uid, { name: e.target.value })} />
             </label>
-            <div className="field-label">Does this work</div>
+            <div className="field-label"><T>Does this work</T></div>
             {data.functions.map((f) => (
               <label key={f.function} className="check-row">
                 <input type="checkbox" checked={r.functions.includes(f.function)} onChange={(e) => toggle(r.uid, f.function, e.target.checked)} />
-                <span><b>{f.short}</b><span className="small muted"> · {f.owns}</span></span>
+                <span><b><TD>{f.short}</TD></b><span className="small muted"> · <TD>{f.owns}</TD></span></span>
               </label>
             ))}
             <div className="dept-foot">
-              <span className="small muted">{r.people ? `${r.people} ${r.people === 1 ? 'person' : 'people'}` : 'No one yet'}{r.invites ? ` · ${r.invites} invited` : ''}</span>
-              <button className="button" type="button" disabled={rows.length === 1 || r.people > 0 || r.invites > 0} title={r.people || r.invites ? 'Move the people out first' : undefined}
-                onClick={() => setRows((rs) => rs.filter((x) => x.uid !== r.uid))}>Remove</button>
+              <span className="small muted">{r.people ? `${r.people} ${r.people === 1 ? 'person' : 'people'}` : tr('No one yet')}{r.invites ? tr(' · {invites} invited', { invites: r.invites }) : ''}</span>
+              <button className="button" type="button" disabled={rows.length === 1 || r.people > 0 || r.invites > 0} title={r.people || r.invites ? tr('Move the people out first') : undefined}
+                onClick={() => setRows((rs) => rs.filter((x) => x.uid !== r.uid))}><T>Remove</T></button>
             </div>
           </fieldset>
         ))}
       </div>
-      <div><button className="button" type="button" onClick={() => setRows((rs) => [...rs, { uid: uid(), id: null, name: '', functions: [], people: 0, invites: 0 }])}>Add a department</button></div>
+      <div><button className="button" type="button" onClick={() => setRows((rs) => [...rs, { uid: uid(), id: null, name: '', functions: [], people: 0, invites: 0 }])}><T>Add a department</T></button></div>
       {loose.length > 0 && (
         <p className="notice" role="status" style={{ margin: 0 }}>
-          Not in any department yet: <b>{loose.map((f) => f.short).join(', ')}</b>. Every function needs a department, or jobs would get stuck there.
+          <T>Not in any department yet:</T> <b>{loose.map((f) => <span key={f.short}><TD>{f.short}</TD> </span>)}</b><T>. Every function needs a department, or jobs would get stuck there.</T>
         </p>
       )}
-      {blocked.length > 0 && <p className="notice" role="status" style={{ margin: 0 }}>{blocked.map((d) => `“${d.name}”`).join(', ')} still ha{blocked.length === 1 ? 's' : 've'} people or invites. Move them first.</p>}
+      {blocked.length > 0 && <p className="notice" role="status" style={{ margin: 0 }}>{blocked.map((d) => `“${d.name}”`).join(', ')} <T>still ha</T>{blocked.length === 1 ? 's' : tr('ve')} <T>people or invites. Move them first.</T></p>}
       {err && <p className="form-error" role="alert" style={{ margin: 0 }}>{err}</p>}
-      <div><button className="button primary" type="button" disabled={busy || loose.length > 0 || blocked.length > 0 || rows.some((r) => r.name.trim().length < 2 || !r.functions.length)} onClick={save}>{busy ? 'Saving…' : saveLabel}</button></div>
+      <div><button className="button primary" type="button" disabled={busy || loose.length > 0 || blocked.length > 0 || rows.some((r) => r.name.trim().length < 2 || !r.functions.length)} onClick={save}>{busy ? tr('Saving…') : saveLabel}</button></div>
     </div>
   );
 }

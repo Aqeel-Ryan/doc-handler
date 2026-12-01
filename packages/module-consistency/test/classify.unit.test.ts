@@ -112,3 +112,33 @@ describe('bill of lading: family first, then draft vs final from the markings', 
     expect(await decide(layout, llmSays([['final_bill_of_lading', 'likely'], ['commercial_invoice', 'unsure']]))).toMatchObject({ outcome: 'triage' });
   });
 });
+
+describe('Phase 3 document types are recognised by their title', () => {
+  const type = (title: string) => classifyHeuristic(layoutOf([title, 'Shipper', 'Consignee'])).docType;
+  it.each([
+    ['CMR CONSIGNMENT NOTE', 'cmr'], ['INTERNATIONAL CONSIGNMENT NOTE (CMR)', 'cmr'], ['AIR WAYBILL', 'air_waybill'], ['MASTER AIR WAYBILL', 'air_waybill'],
+    ['SEA WAYBILL', 'sea_waybill'], ['OCEAN WAYBILL', 'sea_waybill'], ['DANGEROUS GOODS DECLARATION', 'dg_declaration'], ['DG DECLARATION', 'dg_declaration'],
+    ["SHIPPER'S DECLARATION FOR DANGEROUS GOODS", 'dg_declaration'], ['PHYTOSANITARY CERTIFICATE', 'phytosanitary_certificate'],
+    ['HEALTH CERTIFICATE', 'health_certificate'], ['VETERINARY HEALTH CERTIFICATE', 'health_certificate'],
+  ])('%s is %s', (title, expected) => expect(type(title)).toBe(expected));
+  it('a sea waybill is not read as a bill of lading, and body text is not a title', () => {
+    expect(type('SEA WAYBILL')).not.toBe('final_bill_of_lading');
+    expect(classifyHeuristic(layoutOf(['COMMERCIAL INVOICE', 'Attached: air waybill and health certificate'])).docType).toBe('commercial_invoice');
+  });
+});
+
+describe('supplier invoices are recognised by their title, and a plain invoice stays the forwarder\'s', () => {
+  const type = (title: string) => classifyHeuristic(layoutOf([title, 'Invoice No', 'Your ref'])).docType;
+  it.each([
+    ['FREIGHT INVOICE', 'supplier_invoice'], ['OCEAN FREIGHT INVOICE', 'supplier_invoice'], ['TERMINAL INVOICE', 'supplier_invoice'], ['TERMINAL HANDLING INVOICE', 'supplier_invoice'],
+    ['HAULAGE INVOICE', 'supplier_invoice'], ['TRUCKING INVOICE', 'supplier_invoice'], ['WAREHOUSE TAX INVOICE', 'supplier_invoice'], ['SUPPLIER INVOICE', 'supplier_invoice'],
+    // OCR often drops the spaces
+    ['TERMINALINVOICE', 'supplier_invoice'], ['HAULAGEINVOICE', 'supplier_invoice'], ['FREIGHTINVOICE', 'supplier_invoice'],
+    // a clearing agent's own title (a bare "TAX INVOICE" cannot be told from the forwarder's: known issue in docs/guides/supplier-invoice-checks.md)
+    ['CUSTOMS CLEARANCE TAX INVOICE', 'supplier_invoice'], ['CLEARANCE INVOICE', 'supplier_invoice'], ['CUSTOMS BROKERAGE INVOICE', 'supplier_invoice'], ['CUSTOMSCLEARANCE TAX INVOICE', 'supplier_invoice'],
+    ['INVOICE', 'forwarder_invoice'], ['TAX INVOICE', 'forwarder_invoice'], ['COMMERCIAL INVOICE', 'commercial_invoice'],
+  ])('%s is %s', (title, expected) => expect(type(title)).toBe(expected));
+  it('body text that mentions a freight invoice is not a title', () => {
+    expect(classifyHeuristic(layoutOf(['COMMERCIAL INVOICE', 'Freight invoice to follow'])).docType).toBe('commercial_invoice');
+  });
+});

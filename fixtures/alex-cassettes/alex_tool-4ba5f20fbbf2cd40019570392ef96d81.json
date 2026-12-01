@@ -1,0 +1,9 @@
+{
+  "task": "alex_tool",
+  "model": "claude-haiku-5-5",
+  "recorded_at": "2026-11-21T10:38:13.245Z",
+  "answer": {
+    "tool": "find_job",
+    "ref": "J-26-00042"
+  }
+}

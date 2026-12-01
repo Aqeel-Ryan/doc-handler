@@ -1,0 +1,267 @@
+{
+  "label": "structure customs_declaration",
+  "recordedAt": "2026-11-19T13:58:35.097Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.document_no": {
+        "value": "EX-2026-4465-01",
+        "block_ids": [
+          "b12"
+        ],
+        "confidence": "certain"
+      },
+      "refs.bl_no": {
+        "value": "GLS4465HBL01",
+        "block_ids": [
+          "b82"
+        ],
+        "confidence": "likely"
+      },
+      "refs.invoice_no": {
+        "value": "INV-44652",
+        "block_ids": [
+          "b79"
+        ],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": "Emirates Foods Trading LLC",
+        "block_ids": [
+          "b32",
+          "b33",
+          "b34",
+          "b35"
+        ],
+        "confidence": "likely"
+      },
+      "parties.consignee_cr_no": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.pol": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.pod": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "commercial.country_of_origin": {
+        "value": "Brazil",
+        "block_ids": [
+          "b42"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.hs_codes": [
+        {
+          "value": "0202.30.00.00.00",
+          "block_ids": [
+            "b52"
+          ],
+          "confidence": "certain"
+        }
+      ],
+      "cargo.goods_description": {
+        "value": "Frozen boneless beef cuts, -18C",
+        "block_ids": [
+          "b55",
+          "b56",
+          "b57",
+          "b58",
+          "b59"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "1240 Cartons",
+        "block_ids": [
+          "b63",
+          "b64"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "Cartons",
+        "block_ids": [
+          "b64"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "26,100.00 kg",
+        "block_ids": [
+          "b67"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.net_weight_kg": {
+        "value": "24,800.00 kg",
+        "block_ids": [
+          "b70"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.containers": [
+        {
+          "number": {
+            "value": "MNBU0446510",
+            "block_ids": [
+              "b91"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        },
+        {
+          "number": {
+            "value": "CGMU7712041",
+            "block_ids": [
+              "b93"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "commercial.currency": {
+        "value": "USD",
+        "block_ids": [
+          "b73"
+        ],
+        "confidence": "certain"
+      },
+      "commercial.total_amount": {
+        "value": "6,014.00",
+        "block_ids": [
+          "b74"
+        ],
+        "confidence": "likely"
+      },
+      "other_details": [
+        {
+          "label": "Declaration type",
+          "value": "Export",
+          "block_ids": [
+            "b16",
+            "b17"
+          ]
+        },
+        {
+          "label": "Declarant / broker",
+          "value": "Gulf Line Shipping LLC",
+          "block_ids": [
+            "b21",
+            "b22",
+            "b23",
+            "b24"
+          ]
+        },
+        {
+          "label": "Agent code",
+          "value": "44718",
+          "block_ids": [
+            "b27",
+            "b28"
+          ]
+        },
+        {
+          "label": "Business code",
+          "value": "BC-4465-DXB",
+          "block_ids": [
+            "b37",
+            "b38"
+          ]
+        },
+        {
+          "label": "Country of destination",
+          "value": "Hamad Port",
+          "block_ids": [
+            "b46",
+            "b47"
+          ]
+        },
+        {
+          "label": "Incoterm",
+          "value": "CFR",
+          "block_ids": [
+            "b76"
+          ]
+        },
+        {
+          "label": "Vessel / voyage",
+          "value": "CMA CGM TENERE 0FA2W",
+          "block_ids": [
+            "b86",
+            "b87",
+            "b88",
+            "b89"
+          ]
+        },
+        {
+          "label": "Attached documents",
+          "value": "commercial invoice, packing list, bill of lading, certificate of origin",
+          "block_ids": [
+            "b95",
+            "b96",
+            "b97",
+            "b98",
+            "b99",
+            "b100",
+            "b101",
+            "b102",
+            "b103",
+            "b104"
+          ]
+        },
+        {
+          "label": "Notice",
+          "value": "Data sheet only — not a filed declaration. Filing is performed by the licensed broker under their own credentials.",
+          "block_ids": [
+            "b105"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 5528,
+      "outputTokens": 2308
+    }
+  }
+}

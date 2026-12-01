@@ -25,7 +25,8 @@ export async function newTenant(db: Db, name = 'API Test'): Promise<string> {
 
 export async function newUser(db: Db, tenantId: string, role: Role, opts: { scope?: 'all' | 'assigned'; verified?: boolean; email?: string; department?: Department } = {}) {
   const email = opts.email ?? `${role}.${randomUUID().slice(0, 8)}@test.local`;
-  const id = await withTenant(db, tenantId, (tx) => createUser(tx, { email, displayName: `${role} user`, role, password: PASSWORD, scope: opts.scope, verified: opts.verified, department: opts.department }, 'system:test'));
+  const id = await withTenant(db, tenantId, (tx) => createUser(tx, { email, displayName: `${role} user`, role, password: PASSWORD, scope: opts.scope, verified: opts.verified ?? true, department: opts.department }, 'system:test'));
+  if (opts.verified === false) await withTenant(db, tenantId, (tx) => tx.query(`UPDATE app_user SET verification_required = false WHERE id = $1`, [id]));
   return { id, email };
 }
 
@@ -76,8 +77,11 @@ export class Client {
     return { status: res.status, body: json, headers: res.headers };
   }
 
+  /** A GET whose body is not JSON (a PDF): the raw response. */
+  getRaw(path: string) { return fetch(`${this.base}${path}`, { headers: { cookie: [...this.cookies].map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('; ') } }); }
   get(path: string) { return this.req('GET', path); }
   post(path: string, body?: unknown, extra?: Record<string, string>) { return this.req('POST', path, body ?? {}, extra); }
+  patch(path: string, body?: unknown) { return this.req('PATCH', path, body ?? {}); }
 
   async signIn(email: string, password = PASSWORD) {
     const r = await this.post('/auth/sign-in', { email, password });

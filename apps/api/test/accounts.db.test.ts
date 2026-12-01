@@ -21,10 +21,10 @@ beforeAll(async () => {
   O = await mk('owner'); S = await mk('staff', 'sales'); P = await mk('staff', 'operations'); C = await mk('staff', 'customs'); R = await mk('staff', 'transport'); A = await mk('staff', 'accounts');
   jobId = (await S.post('/jobs', { customer_name: 'Argus', customer_email: 'sara@argus.example', direction: 'import', mode: 'LCL', origin_country: 'KR', destination_country: 'QA' })).body.id;
   await charge('freight', 'receivable', 1000, 'USD', 'Argus', 'q'); await charge('freight', 'payable', 700, 'USD', 'Pacific Cargo', 'p');
-  await S.post(`/jobs/${jobId}/stage`, { stage: 'booked' }); await S.post(`/jobs/${jobId}/handoff`, { to: 'documentation' });
-  await P.post(`/jobs/${jobId}/stage`, { stage: 'documents' }); await P.post(`/jobs/${jobId}/handoff`, { to: 'operations' }); await P.post(`/jobs/${jobId}/stage`, { stage: 'delivery_order' }); await P.post(`/jobs/${jobId}/handoff`, { to: 'customs' });
-  await C.post(`/jobs/${jobId}/stage`, { stage: 'released' }); await C.post(`/jobs/${jobId}/handoff`, { to: 'transport' });
-  await R.post(`/jobs/${jobId}/stage`, { stage: 'empty_return' }); await R.post(`/jobs/${jobId}/handoff`, { to: 'accounts' });
+  await S.post(`/jobs/${jobId}/stage`, { stage: 'booked', acknowledge: true }); await S.post(`/jobs/${jobId}/handoff`, { to: 'documentation' });
+  await P.post(`/jobs/${jobId}/stage`, { stage: 'documents', acknowledge: true }); await P.post(`/jobs/${jobId}/handoff`, { to: 'operations' }); await P.post(`/jobs/${jobId}/stage`, { stage: 'delivery_order', acknowledge: true }); await P.post(`/jobs/${jobId}/handoff`, { to: 'customs' });
+  await C.post(`/jobs/${jobId}/stage`, { stage: 'released', acknowledge: true }); await C.post(`/jobs/${jobId}/handoff`, { to: 'transport' });
+  await R.post(`/jobs/${jobId}/stage`, { stage: 'empty_return', acknowledge: true }); await R.post(`/jobs/${jobId}/handoff`, { to: 'accounts' });
 });
 afterAll(async () => { await api.close(); await db.end(); });
 

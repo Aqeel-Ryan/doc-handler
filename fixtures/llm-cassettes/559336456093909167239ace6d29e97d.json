@@ -1,0 +1,226 @@
+{
+  "label": "structure customs_declaration",
+  "recordedAt": "2026-11-19T19:54:28.570Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.document_no": {
+        "value": "EX-2026-4476-01",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "refs.bl_no": {
+        "value": "GLS4476HBL01",
+        "block_ids": [
+          "b36"
+        ],
+        "confidence": "certain"
+      },
+      "refs.invoice_no": {
+        "value": "INV-44762",
+        "block_ids": [
+          "b34"
+        ],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "unsure"
+      },
+      "parties.consignee_name": {
+        "value": "Hajar Ceramics Trading LLC",
+        "block_ids": [
+          "b12"
+        ],
+        "confidence": "likely"
+      },
+      "parties.consignee_cr_no": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.pol": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.pod": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "commercial.country_of_origin": {
+        "value": "United Arab Emirates",
+        "block_ids": [
+          "b16"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.hs_codes": [
+        {
+          "value": "6907.21.00.00.00",
+          "block_ids": [
+            "b20"
+          ],
+          "confidence": "certain"
+        }
+      ],
+      "cargo.goods_description": {
+        "value": "Glazed porcelain floor tiles, 60 x60 cm",
+        "block_ids": [
+          "b22"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "40Pallets",
+        "block_ids": [
+          "b24"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "Pallets",
+        "block_ids": [
+          "b24"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "44,200.00 kg",
+        "block_ids": [
+          "b26"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.net_weight_kg": {
+        "value": "42,600.00kg",
+        "block_ids": [
+          "b28"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.containers": [
+        {
+          "number": {
+            "value": "CMAU4476010",
+            "block_ids": [
+              "b40"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        },
+        {
+          "number": {
+            "value": "TCLU8029478",
+            "block_ids": [
+              "b40"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "commercial.currency": {
+        "value": "USD",
+        "block_ids": [
+          "b30"
+        ],
+        "confidence": "certain"
+      },
+      "commercial.total_amount": {
+        "value": "50,360.00",
+        "block_ids": [
+          "b30"
+        ],
+        "confidence": "certain"
+      },
+      "other_details": [
+        {
+          "label": "Declaration type",
+          "value": "Export",
+          "block_ids": [
+            "b8"
+          ]
+        },
+        {
+          "label": "Declarant / broker",
+          "value": "Gulf Line Shipping LLc . Agent code 44718",
+          "block_ids": [
+            "b10"
+          ]
+        },
+        {
+          "label": "Business code",
+          "value": "BC-4476-RAK",
+          "block_ids": [
+            "b14"
+          ]
+        },
+        {
+          "label": "Country of destination",
+          "value": "Saudi Arabia",
+          "block_ids": [
+            "b18"
+          ]
+        },
+        {
+          "label": "Incoterm",
+          "value": "CFR",
+          "block_ids": [
+            "b32"
+          ]
+        },
+        {
+          "label": "vessel / voyage",
+          "value": "CMA CGM FIDELIO OMK3RW1MA",
+          "block_ids": [
+            "b38"
+          ]
+        },
+        {
+          "label": "Attached documents",
+          "value": "commercial invoice, packing list, bill of lading, certificate of origin",
+          "block_ids": [
+            "b41"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 5259,
+      "outputTokens": 1963
+    }
+  }
+}

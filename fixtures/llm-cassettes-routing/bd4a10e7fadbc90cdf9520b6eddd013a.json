@@ -1,0 +1,27 @@
+{
+  "label": "generate second_read",
+  "recordedAt": "2026-11-21T16:08:36.183Z",
+  "latencyMs": 1894,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "cert.issuing_authority",
+          "value": "SAMPLE VETERINARY SERVICE",
+          "block_ids": [
+            "b16"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "second-read-2026-11-10.1",
+      "repairAttempted": false,
+      "inputTokens": 938,
+      "outputTokens": 57
+    }
+  }
+}

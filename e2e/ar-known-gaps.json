@@ -1,0 +1,61 @@
+{
+ "/audit": [
+  "MARSA",
+  "Values to confirm",
+  "document",
+  "shipment"
+ ],
+ "/billing": [
+  "No plan is assigned to this company: usage is recorded, nothing is limited or billed."
+ ],
+ "/expected-documents": [
+  "Packing list"
+ ],
+ "/insights": [
+  "closed"
+ ],
+ "/jobs/:id": [
+  "Booking confirmed",
+  "Compare quotes",
+  "Documentation",
+  "Enquiry received",
+  "Getting partner quotes",
+  "Sales and customer service"
+ ],
+ "/review/done": [
+  "Consignee",
+  "Packages",
+  "Packing list",
+  "Review",
+  "To review"
+ ],
+ "/setup": [
+  "Accounts",
+  "Customs clearance",
+  "Documentation",
+  "Operations",
+  "Sales and customer service",
+  "Transport"
+ ],
+ "/team": [
+  "Customs declarant",
+  "Delete old records",
+  "Finance",
+  "Manager",
+  "Operations",
+  "Sales and customer service",
+  "Sales coordinator",
+  "Sales manager",
+  "Team member",
+  "Viewer",
+  "Yes"
+ ],
+ "/today": [
+  "Accounts",
+  "Customs clearance",
+  "Documentation",
+  "Operations",
+  "Sales and customer service",
+  "Transport"
+ ]
+}

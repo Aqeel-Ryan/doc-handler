@@ -1,0 +1,243 @@
+{
+  "label": "structure supplier_invoice",
+  "recordedAt": "2026-11-21T16:00:25.206Z",
+  "latencyMs": 6415,
+  "response": {
+    "status": "ok",
+    "output": {
+      "parties.supplier_name": {
+        "value": "SAMPLE ROAD HAULAGE LLC",
+        "block_ids": [
+          "b7"
+        ],
+        "confidence": "certain"
+      },
+      "refs.document_no": {
+        "value": "SRH-5521",
+        "block_ids": [
+          "b3"
+        ],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": "18-Sep-2026",
+        "block_ids": [
+          "b5"
+        ],
+        "confidence": "certain"
+      },
+      "charges.currency": {
+        "value": "QAR",
+        "block_ids": [
+          "b15"
+        ],
+        "confidence": "certain"
+      },
+      "charges.total_amount": {
+        "value": "1,700.00",
+        "block_ids": [
+          "b26"
+        ],
+        "confidence": "certain"
+      },
+      "invoice.lines": [
+        {
+          "line_no": {
+            "value": "1",
+            "block_ids": [],
+            "confidence": "likely"
+          },
+          "description": {
+            "value": "Trucking Hamad Port to Doha Warehouse",
+            "block_ids": [
+              "b19"
+            ],
+            "confidence": "certain"
+          },
+          "quantity": {
+            "value": "2",
+            "block_ids": [
+              "b20"
+            ],
+            "confidence": "certain"
+          },
+          "unit_price": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "1,400.00",
+            "block_ids": [
+              "b21"
+            ],
+            "confidence": "certain"
+          },
+          "tax_amount": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        },
+        {
+          "line_no": {
+            "value": "2",
+            "block_ids": [],
+            "confidence": "likely"
+          },
+          "description": {
+            "value": "Waiting time 4 hours",
+            "block_ids": [
+              "b22"
+            ],
+            "confidence": "certain"
+          },
+          "quantity": {
+            "value": "4",
+            "block_ids": [
+              "b23"
+            ],
+            "confidence": "certain"
+          },
+          "unit_price": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "300.00",
+            "block_ids": [
+              "b24"
+            ],
+            "confidence": "certain"
+          },
+          "tax_amount": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "invoice.supplier_kind": {
+        "value": "haulier",
+        "block_ids": [
+          "b1",
+          "b7"
+        ],
+        "confidence": "certain"
+      },
+      "refs.job_reference": {
+        "value": "J-26-00777",
+        "block_ids": [
+          "b11"
+        ],
+        "confidence": "certain"
+      },
+      "refs.bl_no": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "refs.booking_no": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.containers": [
+        {
+          "number": {
+            "value": "MSKU1234565",
+            "block_ids": [
+              "b13"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "packages": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "weight_kg": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "volume_cbm": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "goods_description": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "hs_code": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "dates.due_date": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "invoice.tax_total": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "finance.iban": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.vessel": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.voyage": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "other_details": [
+        {
+          "label": "Bill to",
+          "value": "DEMOFORWARDER W.L.L",
+          "block_ids": [
+            "b9"
+          ]
+        },
+        {
+          "label": "Note",
+          "value": "Made-up document for software testing. Not a real shipment.",
+          "block_ids": [
+            "b27"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 6357,
+      "outputTokens": 1269
+    }
+  }
+}

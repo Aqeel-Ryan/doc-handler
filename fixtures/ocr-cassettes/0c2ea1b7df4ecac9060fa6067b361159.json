@@ -1,0 +1,344 @@
+{
+ "chose": {
+  "path": "raw",
+  "cleaned": 0.895,
+  "raw": 0.906
+ },
+ "engine": "paddle-server",
+ "preprocess": {
+  "width": 1040,
+  "height": 1472,
+  "oriented": {
+   "width": 1040,
+   "height": 1472
+  },
+  "scaled": {
+   "width": 1040,
+   "height": 1472
+  },
+  "deskewDegrees": 0,
+  "steps": [
+   "none"
+  ]
+ },
+ "response": {
+  "engine": "paddle-server",
+  "engine_version": "3.7.0",
+  "width": 1040,
+  "height": 1472,
+  "rotated": 0,
+  "ms": 8378,
+  "lines": [
+   {
+    "text": "TERMINAL INVOICE",
+    "bbox": [
+     46,
+     46,
+     320,
+     80
+    ],
+    "conf": 0.981
+   },
+   {
+    "text": "Invoice No",
+    "bbox": [
+     45,
+     130,
+     138,
+     158
+    ],
+    "conf": 0.922
+   },
+   {
+    "text": "SPT-26-8891",
+    "bbox": [
+     355,
+     128,
+     482,
+     156
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "Date",
+    "bbox": [
+     45,
+     174,
+     93,
+     202
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "16-Sep-2026",
+    "bbox": [
+     357,
+     174,
+     484,
+     202
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "Issued by",
+    "bbox": [
+     42,
+     218,
+     128,
+     249
+    ],
+    "conf": 0.923
+   },
+   {
+    "text": "SAMPLEPORTTERMINALSERVICESWLL",
+    "bbox": [
+     358,
+     221,
+     741,
+     245
+    ],
+    "conf": 0.987
+   },
+   {
+    "text": "Bill to",
+    "bbox": [
+     43,
+     264,
+     101,
+     294
+    ],
+    "conf": 0.95
+   },
+   {
+    "text": "DEMOFORWARDERW.LL",
+    "bbox": [
+     354,
+     265,
+     607,
+     289
+    ],
+    "conf": 0.985
+   },
+   {
+    "text": "Your ref",
+    "bbox": [
+     44,
+     312,
+     119,
+     337
+    ],
+    "conf": 0.896
+   },
+   {
+    "text": "J-26-00777",
+    "bbox": [
+     355,
+     309,
+     474,
+     337
+    ],
+    "conf": 0.969
+   },
+   {
+    "text": "B/L No",
+    "bbox": [
+     44,
+     355,
+     111,
+     384
+    ],
+    "conf": 0.772
+   },
+   {
+    "text": "SWB-SYN-3001",
+    "bbox": [
+     356,
+     357,
+     509,
+     381
+    ],
+    "conf": 0.945
+   },
+   {
+    "text": "Container",
+    "bbox": [
+     42,
+     398,
+     131,
+     430
+    ],
+    "conf": 0.949
+   },
+   {
+    "text": "MSKU1234565",
+    "bbox": [
+     355,
+     400,
+     497,
+     428
+    ],
+    "conf": 0.982
+   },
+   {
+    "text": "Currency",
+    "bbox": [
+     42,
+     445,
+     126,
+     477
+    ],
+    "conf": 0.993
+   },
+   {
+    "text": "QAR",
+    "bbox": [
+     355,
+     446,
+     406,
+     475
+    ],
+    "conf": 0.988
+   },
+   {
+    "text": "Desctiption",
+    "bbox": [
+     43,
+     517,
+     136,
+     544
+    ],
+    "conf": 0.845
+   },
+   {
+    "text": "Qty.",
+    "bbox": [
+     631,
+     519,
+     672,
+     547
+    ],
+    "conf": 0.846
+   },
+   {
+    "text": "Amoum",
+    "bbox": [
+     798,
+     518,
+     867,
+     544
+    ],
+    "conf": 0.813
+   },
+   {
+    "text": "Terminal handling charge 4OHC",
+    "bbox": [
+     46,
+     555,
+     331,
+     579
+    ],
+    "conf": 0.946
+   },
+   {
+    "text": "2",
+    "bbox": [
+     622,
+     554,
+     661,
+     582
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "1,820.00",
+    "bbox": [
+     798,
+     554,
+     891,
+     582
+    ],
+    "conf": 0.933
+   },
+   {
+    "text": "Storage 3 days",
+    "bbox": [
+     46,
+     596,
+     183,
+     623
+    ],
+    "conf": 0.992
+   },
+   {
+    "text": "3",
+    "bbox": [
+     633,
+     598,
+     655,
+     622
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "600.00",
+    "bbox": [
+     799,
+     594,
+     880,
+     625
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "Customs duty paid on behalf of consignee",
+    "bbox": [
+     47,
+     639,
+     422,
+     663
+    ],
+    "conf": 0.963
+   },
+   {
+    "text": "1,250.00",
+    "bbox": [
+     800,
+     638,
+     888,
+     666
+    ],
+    "conf": 0.974
+   },
+   {
+    "text": "TOTALQAR",
+    "bbox": [
+     45,
+     680,
+     157,
+     705
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "3,670.00",
+    "bbox": [
+     800,
+     679,
+     891,
+     707
+    ],
+    "conf": 0.938
+   },
+   {
+    "text": "ae- docunsent tur soteare tstngNut  eal s",
+    "bbox": [
+     48,
+     1395,
+     444,
+     1418
+    ],
+    "conf": 0.632
+   }
+  ]
+ }
+}

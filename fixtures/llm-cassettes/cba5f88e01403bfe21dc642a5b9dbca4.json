@@ -1,0 +1,218 @@
+{
+  "label": "structure shipping_instruction",
+  "recordedAt": "2026-11-19T13:59:22.197Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.booking_no": {
+        "value": "249871553",
+        "block_ids": [
+          "b9"
+        ],
+        "confidence": "certain"
+      },
+      "parties.shipper_name": {
+        "value": "ABC Trading LLC",
+        "block_ids": [
+          "b11"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": "Shree Metals Private Limited",
+        "block_ids": [
+          "b13"
+        ],
+        "confidence": "certain"
+      },
+      "parties.notify_name": {
+        "value": "SAME AS CONSIGNEE",
+        "block_ids": [
+          "b15"
+        ],
+        "confidence": "certain"
+      },
+      "routing.vessel": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.voyage": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.imo": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.pol": {
+        "value": "Jebel Ali (AEJEA)",
+        "block_ids": [
+          "b17"
+        ],
+        "confidence": "certain"
+      },
+      "routing.pod": {
+        "value": "Nhava Sheva (INNSA)",
+        "block_ids": [
+          "b19"
+        ],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.place_of_receipt": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "460 Cartons",
+        "block_ids": [
+          "b27"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "Cartons",
+        "block_ids": [
+          "b27"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "18,240.00 kg",
+        "block_ids": [
+          "b29"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.volume_cbm": {
+        "value": "52.400 CBM",
+        "block_ids": [
+          "b31"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.goods_description": {
+        "value": "Aluminium extrusion profiles, mill finish",
+        "block_ids": [
+          "b23"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.hs_codes": [
+        {
+          "value": "7604.21.00.00.00",
+          "block_ids": [
+            "b25"
+          ],
+          "confidence": "certain"
+        }
+      ],
+      "cargo.containers": [],
+      "other_details": [
+        {
+          "label": "Our ref",
+          "value": "SLI/4471 · 15-Sep-2026",
+          "block_ids": [
+            "b4"
+          ]
+        },
+        {
+          "label": "Shipper address and TRN",
+          "value": "Warehouse 14, Ras Al Khor Industrial 2 · Dubai, United Arab Emirates · TRN 100288471900003",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Addressed to",
+          "value": "Gulf Line Shipping LLC",
+          "block_ids": [
+            "b5"
+          ]
+        },
+        {
+          "label": "Incoterm",
+          "value": "FOB",
+          "block_ids": [
+            "b20",
+            "b21"
+          ]
+        },
+        {
+          "label": "Freight terms",
+          "value": "Collect",
+          "block_ids": [
+            "b32",
+            "b33"
+          ]
+        },
+        {
+          "label": "B/L type required",
+          "value": "Express release / seaway bill",
+          "block_ids": [
+            "b34",
+            "b35"
+          ]
+        },
+        {
+          "label": "Marks and numbers",
+          "value": "ABC/SM/2026-88",
+          "block_ids": [
+            "b37"
+          ]
+        },
+        {
+          "label": "Marks and numbers (port)",
+          "value": "NHAVA SHEVA",
+          "block_ids": [
+            "b38"
+          ]
+        },
+        {
+          "label": "Carton numbering",
+          "value": "C/NO. 1-460",
+          "block_ids": [
+            "b39"
+          ]
+        },
+        {
+          "label": "Authorised by",
+          "value": "Rahul Menon, Documentation",
+          "block_ids": [
+            "b40"
+          ]
+        },
+        {
+          "label": "Contact",
+          "value": "rahul.menon@abctrading.ae · +971 50 447 1882",
+          "block_ids": [
+            "b41"
+          ]
+        },
+        {
+          "label": "Instruction note",
+          "value": "Shipper's letter of instruction — please issue documents strictly as above.",
+          "block_ids": [
+            "b42"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 5066,
+      "outputTokens": 1704
+    }
+  }
+}

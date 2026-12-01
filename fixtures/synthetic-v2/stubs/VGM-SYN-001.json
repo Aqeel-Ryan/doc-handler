@@ -1,0 +1,200 @@
+{
+  "docType": "vgm_declaration",
+  "name": "VGM-SYN-001",
+  "response": {
+    "refs.booking_no": {
+      "value": "BKG-SYN-77",
+      "block_ids": [
+        "b1"
+      ],
+      "confidence": "certain"
+    },
+    "parties.shipper_name": {
+      "value": "NOVA GEAR TRADING CO LTD",
+      "block_ids": [
+        "b2"
+      ],
+      "confidence": "certain"
+    },
+    "cargo.containers": [
+      {
+        "number": {
+          "value": "MSKU1234565",
+          "block_ids": [
+            "b8"
+          ],
+          "confidence": "certain"
+        },
+        "seal": {
+          "value": "SL1001",
+          "block_ids": [
+            "b9"
+          ],
+          "confidence": "certain"
+        },
+        "size_type": {
+          "value": "",
+          "block_ids": [],
+          "confidence": "certain"
+        },
+        "packages": {
+          "value": "",
+          "block_ids": [],
+          "confidence": "certain"
+        },
+        "weight_kg": {
+          "value": "",
+          "block_ids": [],
+          "confidence": "certain"
+        },
+        "volume_cbm": {
+          "value": "",
+          "block_ids": [],
+          "confidence": "certain"
+        },
+        "goods_description": {
+          "value": "",
+          "block_ids": [],
+          "confidence": "certain"
+        },
+        "hs_code": {
+          "value": "",
+          "block_ids": [],
+          "confidence": "certain"
+        }
+      },
+      {
+        "number": {
+          "value": "MSKU2345671",
+          "block_ids": [
+            "b10"
+          ],
+          "confidence": "certain"
+        },
+        "seal": {
+          "value": "SL1002",
+          "block_ids": [
+            "b11"
+          ],
+          "confidence": "certain"
+        },
+        "size_type": {
+          "value": "",
+          "block_ids": [],
+          "confidence": "certain"
+        },
+        "packages": {
+          "value": "",
+          "block_ids": [],
+          "confidence": "certain"
+        },
+        "weight_kg": {
+          "value": "",
+          "block_ids": [],
+          "confidence": "certain"
+        },
+        "volume_cbm": {
+          "value": "",
+          "block_ids": [],
+          "confidence": "certain"
+        },
+        "goods_description": {
+          "value": "",
+          "block_ids": [],
+          "confidence": "certain"
+        },
+        "hs_code": {
+          "value": "",
+          "block_ids": [],
+          "confidence": "certain"
+        }
+      },
+      {
+        "number": {
+          "value": "TGHU3456780",
+          "block_ids": [
+            "b12"
+          ],
+          "confidence": "certain"
+        },
+        "seal": {
+          "value": "SL1003",
+          "block_ids": [
+            "b13"
+          ],
+          "confidence": "certain"
+        },
+        "size_type": {
+          "value": "",
+          "block_ids": [],
+          "confidence": "certain"
+        },
+        "packages": {
+          "value": "",
+          "block_ids": [],
+          "confidence": "certain"
+        },
+        "weight_kg": {
+          "value": "",
+          "block_ids": [],
+          "confidence": "certain"
+        },
+        "volume_cbm": {
+          "value": "",
+          "block_ids": [],
+          "confidence": "certain"
+        },
+        "goods_description": {
+          "value": "",
+          "block_ids": [],
+          "confidence": "certain"
+        },
+        "hs_code": {
+          "value": "",
+          "block_ids": [],
+          "confidence": "certain"
+        }
+      }
+    ],
+    "cargo.vgm_kg": {
+      "value": "4,620 KGS",
+      "block_ids": [
+        "b3"
+      ],
+      "confidence": "certain"
+    },
+    "cargo.tare_kg": {
+      "value": "3,900 KGS",
+      "block_ids": [
+        "b4"
+      ],
+      "confidence": "certain"
+    },
+    "cargo.gross_weight_kg": {
+      "value": "600 KGS",
+      "block_ids": [
+        "b5"
+      ],
+      "confidence": "certain"
+    },
+    "cargo.vgm_method": {
+      "value": "METHOD 2",
+      "block_ids": [
+        "b6"
+      ],
+      "confidence": "certain"
+    },
+    "dates.issue_date": {
+      "value": "14-Sep-2026",
+      "block_ids": [
+        "b7"
+      ],
+      "confidence": "certain"
+    },
+    "refs.document_no": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    }
+  }
+}

@@ -1,0 +1,296 @@
+{
+  "label": "structure supplier_invoice",
+  "recordedAt": "2026-11-21T15:52:37.511Z",
+  "latencyMs": 9972,
+  "response": {
+    "status": "ok",
+    "output": {
+      "parties.supplier_name": {
+        "value": "SAMPLE PORT TERMINAL SERVICES WLL",
+        "block_ids": [
+          "b7"
+        ],
+        "confidence": "certain"
+      },
+      "refs.document_no": {
+        "value": "SPT-26-8891",
+        "block_ids": [
+          "b3"
+        ],
+        "confidence": "likely"
+      },
+      "dates.issue_date": {
+        "value": "16-5ep-2026",
+        "block_ids": [
+          "b5"
+        ],
+        "confidence": "unsure"
+      },
+      "charges.currency": {
+        "value": "QAR",
+        "block_ids": [
+          "b17"
+        ],
+        "confidence": "certain"
+      },
+      "charges.total_amount": {
+        "value": "3.670.00",
+        "block_ids": [
+          "b30"
+        ],
+        "confidence": "likely"
+      },
+      "invoice.lines": [
+        {
+          "line_no": {
+            "value": "1",
+            "block_ids": [
+              "b21",
+              "b22",
+              "b23"
+            ],
+            "confidence": "likely"
+          },
+          "description": {
+            "value": "Terminat handllng charge AOHC",
+            "block_ids": [
+              "b21"
+            ],
+            "confidence": "likely"
+          },
+          "quantity": {
+            "value": "2",
+            "block_ids": [
+              "b22"
+            ],
+            "confidence": "likely"
+          },
+          "unit_price": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "likely"
+          },
+          "amount": {
+            "value": "1820.00",
+            "block_ids": [
+              "b23"
+            ],
+            "confidence": "likely"
+          },
+          "tax_amount": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        },
+        {
+          "line_no": {
+            "value": "2",
+            "block_ids": [
+              "b24",
+              "b25",
+              "b26"
+            ],
+            "confidence": "likely"
+          },
+          "description": {
+            "value": "Storage 3 days",
+            "block_ids": [
+              "b24"
+            ],
+            "confidence": "certain"
+          },
+          "quantity": {
+            "value": "3",
+            "block_ids": [
+              "b25"
+            ],
+            "confidence": "likely"
+          },
+          "unit_price": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "likely"
+          },
+          "amount": {
+            "value": "600.00",
+            "block_ids": [
+              "b26"
+            ],
+            "confidence": "likely"
+          },
+          "tax_amount": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        },
+        {
+          "line_no": {
+            "value": "3",
+            "block_ids": [
+              "b27",
+              "b28"
+            ],
+            "confidence": "likely"
+          },
+          "description": {
+            "value": "Customs duty pald on behalf of conslgnee",
+            "block_ids": [
+              "b27"
+            ],
+            "confidence": "likely"
+          },
+          "quantity": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "unit_price": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "1.250.00",
+            "block_ids": [
+              "b28"
+            ],
+            "confidence": "likely"
+          },
+          "tax_amount": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "invoice.supplier_kind": {
+        "value": "terminal",
+        "block_ids": [
+          "b1",
+          "b7"
+        ],
+        "confidence": "likely"
+      },
+      "refs.job_reference": {
+        "value": "1-26-00777",
+        "block_ids": [
+          "b10",
+          "b11"
+        ],
+        "confidence": "likely"
+      },
+      "refs.bl_no": {
+        "value": "SWB-SYN-3O01",
+        "block_ids": [
+          "b12",
+          "b13"
+        ],
+        "confidence": "likely"
+      },
+      "refs.booking_no": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.containers": [
+        {
+          "number": {
+            "value": "MSKU1234565",
+            "block_ids": [
+              "b15"
+            ],
+            "confidence": "likely"
+          },
+          "seal": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "packages": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "weight_kg": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "volume_cbm": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "goods_description": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "hs_code": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "dates.due_date": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "invoice.tax_total": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "finance.iban": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.vessel": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.voyage": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "other_details": [
+        {
+          "label": "Bill to",
+          "value": "-DEMO FORWARDERW.LL",
+          "block_ids": [
+            "b8",
+            "b9"
+          ]
+        },
+        {
+          "label": "Container",
+          "value": "MSKU1234565",
+          "block_ids": [
+            "b14",
+            "b15"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 6392,
+      "outputTokens": 2589
+    }
+  }
+}

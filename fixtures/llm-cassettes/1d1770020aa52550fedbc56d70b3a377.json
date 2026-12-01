@@ -1,0 +1,220 @@
+{
+  "label": "structure shipping_instruction",
+  "recordedAt": "2026-11-19T13:55:38.201Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.booking_no": {
+        "value": "MEDUDX446211",
+        "block_ids": [
+          "b16"
+        ],
+        "confidence": "certain"
+      },
+      "parties.shipper_name": {
+        "value": "Delta Polymers FZC",
+        "block_ids": [
+          "b2",
+          "b18",
+          "b19",
+          "b20"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": "Karachi Plastics Industries (Pvt) Ltd",
+        "block_ids": [
+          "b22",
+          "b23",
+          "b24",
+          "b25",
+          "b26"
+        ],
+        "confidence": "certain"
+      },
+      "parties.notify_name": {
+        "value": "SAME AS CONSIGNEE",
+        "block_ids": [
+          "b29",
+          "b30",
+          "b31"
+        ],
+        "confidence": "certain"
+      },
+      "routing.vessel": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.voyage": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.imo": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.pol": {
+        "value": "Jebel Ali (AEJEA)",
+        "block_ids": [
+          "b35",
+          "b36",
+          "b37"
+        ],
+        "confidence": "certain"
+      },
+      "routing.pod": {
+        "value": "Karachi (PKKHI)",
+        "block_ids": [
+          "b41",
+          "b42"
+        ],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.place_of_receipt": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "1000 Bags",
+        "block_ids": [
+          "b59",
+          "b60"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "Bags",
+        "block_ids": [
+          "b60"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "25,400.00 kg",
+        "block_ids": [
+          "b63"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.volume_cbm": {
+        "value": "46.200 CBM",
+        "block_ids": [
+          "b65"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.goods_description": {
+        "value": "Polypropylene granules, injection moulding grade",
+        "block_ids": [
+          "b48",
+          "b49",
+          "b50",
+          "b51",
+          "b52"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.hs_codes": [
+        {
+          "value": "3902.10.00.00.00",
+          "block_ids": [
+            "b55"
+          ],
+          "confidence": "certain"
+        }
+      ],
+      "cargo.containers": [],
+      "other_details": [
+        {
+          "label": "Our ref",
+          "value": "SLI/4462 · 2026-09-15",
+          "block_ids": [
+            "b10"
+          ]
+        },
+        {
+          "label": "To",
+          "value": "Gulf Line Shipping LLC",
+          "block_ids": [
+            "b11"
+          ]
+        },
+        {
+          "label": "Shipper address",
+          "value": "Hamriyah Free Zone · Sharjah, United Arab Emirates · TRN 100612044700003",
+          "block_ids": [
+            "b3",
+            "b4",
+            "b5"
+          ]
+        },
+        {
+          "label": "Freight terms",
+          "value": "Collect",
+          "block_ids": [
+            "b68"
+          ]
+        },
+        {
+          "label": "Incoterm",
+          "value": "FOB",
+          "block_ids": [
+            "b44"
+          ]
+        },
+        {
+          "label": "B/L type required",
+          "value": "Express release / seaway bill",
+          "block_ids": [
+            "b71",
+            "b72",
+            "b73",
+            "b74",
+            "b75",
+            "b76"
+          ]
+        },
+        {
+          "label": "Marks and numbers",
+          "value": "DP/KPI/4462 KARACHI BAG 1-1000",
+          "block_ids": [
+            "b78",
+            "b79",
+            "b80"
+          ]
+        },
+        {
+          "label": "Authorised by",
+          "value": "Imran Sheikh, Shipping",
+          "block_ids": [
+            "b81"
+          ]
+        },
+        {
+          "label": "Contact",
+          "value": "imran@deltapolymers.ae · +971 50 612 0447",
+          "block_ids": [
+            "b82"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 5274,
+      "outputTokens": 1185
+    }
+  }
+}

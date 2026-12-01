@@ -1,0 +1,184 @@
+{
+  "label": "structure delivery_order",
+  "recordedAt": "2026-11-19T13:58:46.718Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.document_no": {
+        "value": "DO-4465-01",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "refs.bl_no": {
+        "value": "GLS4465HBL01",
+        "block_ids": [
+          "b8"
+        ],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": "Al Noor Foodstuff Company W.L.L.",
+        "block_ids": [
+          "b10"
+        ],
+        "confidence": "certain"
+      },
+      "routing.vessel": {
+        "value": "CMA CGM TENERE",
+        "block_ids": [
+          "b14"
+        ],
+        "confidence": "likely"
+      },
+      "routing.voyage": {
+        "value": "0FA2W",
+        "block_ids": [
+          "b14"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.package_count": {
+        "value": "1240 Cartons",
+        "block_ids": [
+          "b20"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "Cartons",
+        "block_ids": [
+          "b20"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.volume_cbm": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.goods_description": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.containers": [
+        {
+          "number": {
+            "value": "MNBU0446510",
+            "block_ids": [
+              "b18"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        },
+        {
+          "number": {
+            "value": "CGMU7712041",
+            "block_ids": [
+              "b18"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "routing.last_free_day": {
+        "value": "13-Oct-2026",
+        "block_ids": [
+          "b26"
+        ],
+        "confidence": "certain"
+      },
+      "other_details": [
+        {
+          "label": "Issuer",
+          "value": "Gulf Line Shipping LLC",
+          "block_ids": [
+            "b1"
+          ]
+        },
+        {
+          "label": "Issuer contact",
+          "value": "Freight Forwarding & Customs Clearance · Office 1204, Jebel Ali Free Zone, Dubai, UAE · TRN 100447188200003 · +971 4 881 4471",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Valid to",
+          "value": "14-Oct-2026",
+          "block_ids": [
+            "b4"
+          ]
+        },
+        {
+          "label": "Authorised person",
+          "value": "Suresh Nair",
+          "block_ids": [
+            "b12"
+          ]
+        },
+        {
+          "label": "Terminal",
+          "value": "DP World Jebel Ali Terminal 2",
+          "block_ids": [
+            "b16"
+          ]
+        },
+        {
+          "label": "Customs release reference",
+          "value": "CR-2026-4465-88",
+          "block_ids": [
+            "b22"
+          ]
+        },
+        {
+          "label": "Charges",
+          "value": "Settled in full",
+          "block_ids": [
+            "b24"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 4138,
+      "outputTokens": 995
+    }
+  }
+}

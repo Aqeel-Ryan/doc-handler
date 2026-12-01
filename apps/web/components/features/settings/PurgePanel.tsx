@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { fmtInZone } from '@/lib/format';
 import { RetentionControl } from '@/components/features/settings/RetentionControl';
+import { T, useTr } from '@/components/T';
 
 export interface PurgePreview {
   retentionDays: number;
@@ -17,6 +18,7 @@ export interface PurgePreview {
  * number of shipments typed back, so a stale screen cannot purge more than it showed.
  */
 export function PurgePanel({ p }: { p: PurgePreview }) {
+  const tr = useTr();
   const router = useRouter();
   const [typed, setTyped] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
@@ -43,16 +45,16 @@ export function PurgePanel({ p }: { p: PurgePreview }) {
       <div className="body">
         <RetentionControl days={p.retentionDays} />
         <p className="small" style={{ marginBlockEnd: 0 }}>
-          Deleting removes the stored files and all document, reading and problem data. A record of the reference, dates,
+          <T>Deleting removes the stored files and all document, reading and problem data. A record of the reference, dates,
           document count and who deleted it is kept. The audit trail is not changed, so earlier entries keep what they recorded.
-          A file also attached to another shipment is kept for that shipment.
+          A file also attached to another shipment is kept for that shipment.</T>
         </p>
         {p.archivedNotDue.count > 0 && (
-          <p className="muted small">{p.archivedNotDue.count} more archived shipment(s) are not yet past retention.</p>
+          <p className="muted small">{p.archivedNotDue.count} <T>more archived shipment(s) are not yet past retention.</T></p>
         )}
       </div>
       <table>
-        <thead><tr><th>Due for purge (dry run)</th><th>Archived</th><th>Documents</th><th>Findings</th><th></th></tr></thead>
+        <thead><tr><th><T>Due for purge (dry run)</T></th><th><T>Archived</T></th><th><T>Documents</T></th><th><T>Problems</T></th><th></th></tr></thead>
         <tbody>
           {p.candidates.map((c) => (
             <tr key={c.id}>
@@ -62,29 +64,29 @@ export function PurgePanel({ p }: { p: PurgePreview }) {
               <td>{c.findings}</td>
               <td style={{ textAlign: 'end' }}>
                 <button className="btn small danger" disabled={!!busy} onClick={() => post(`shipments/${c.id}`, undefined, c.id)}>
-                  {busy === c.id ? 'Purging…' : 'Purge'}
+                  {busy === c.id ? tr('Purging…') : tr('Purge')}
                 </button>
               </td>
             </tr>
           ))}
-          {n === 0 && <tr><td colSpan={5} className="empty">Nothing is due for purge.</td></tr>}
+          {n === 0 && <tr><td colSpan={5} className="empty"><T>Nothing is due for purge.</T></td></tr>}
         </tbody>
       </table>
       {n > 1 && (
         <div className="body">
           <form className="inline" onSubmit={(e) => { e.preventDefault(); post('all', { expected_count: Number(typed) }, 'all'); }}>
-            <span className="small">Type <b>{n}</b> to purge all listed shipments:</span>
-            <input className="mono" style={{ inlineSize: 60 }} value={typed} onChange={(e) => setTyped(e.target.value)} aria-label="Number of shipments to purge" />
-            <button className="btn small danger" type="submit" disabled={!!busy || Number(typed) !== n}>{busy === 'all' ? 'Purging…' : `Purge ${n}`}</button>
+            <span className="small"><T>Type</T> <b>{n}</b> <T>to purge all listed shipments:</T></span>
+            <input className="mono" style={{ inlineSize: 60 }} value={typed} onChange={(e) => setTyped(e.target.value)} aria-label={tr('Number of shipments to purge')} />
+            <button className="btn small danger" type="submit" disabled={!!busy || Number(typed) !== n}>{busy === 'all' ? tr('Purging…') : tr('Purge {n}', { n })}</button>
           </form>
         </div>
       )}
       {msg && <div className="body"><div className="notice info" role="status">{msg}</div></div>}
       {p.history.length > 0 && (
         <details className="body">
-          <summary className="small muted" style={{ cursor: 'pointer' }}>Purge history ({p.history.length})</summary>
+          <summary className="small muted" style={{ cursor: 'pointer' }}><T>Purge history (</T>{p.history.length})</summary>
           <table>
-            <thead><tr><th>Reference</th><th>Created</th><th>Archived</th><th>Purged</th><th>Docs</th><th>Files</th></tr></thead>
+            <thead><tr><th><T>Reference</T></th><th><T>Created</T></th><th><T>Archived</T></th><th><T>Purged</T></th><th><T>Docs</T></th><th><T>Files</T></th></tr></thead>
             <tbody>
               {p.history.map((h, i) => (
                 <tr key={i} className="small">
@@ -93,7 +95,7 @@ export function PurgePanel({ p }: { p: PurgePreview }) {
                   <td>{fmtInZone(h.archived_at)}</td>
                   <td>{fmtInZone(h.purged_at)} · {h.purged_by}</td>
                   <td>{h.documents}</td>
-                  <td>{h.files_deleted}{h.pending ? ` (${h.pending} pending)` : ''}</td>
+                  <td>{h.files_deleted}{h.pending ? tr(' ({pending} pending)', { pending: h.pending }) : ''}</td>
                 </tr>
               ))}
             </tbody>

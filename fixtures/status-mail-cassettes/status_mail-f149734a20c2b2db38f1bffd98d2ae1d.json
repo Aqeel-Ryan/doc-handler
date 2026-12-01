@@ -1,0 +1,9 @@
+{
+  "task": "status_mail",
+  "model": "claude-haiku-5-5",
+  "recorded_at": "2026-11-20T09:42:53.855Z",
+  "answer": {
+    "is_status": true,
+    "events": []
+  }
+}

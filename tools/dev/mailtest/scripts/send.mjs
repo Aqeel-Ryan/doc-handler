@@ -9,7 +9,7 @@ import nodemailer from 'nodemailer';
 import { CA_FILE, PORTS, resolveAddress, passwordFor, parseArgs, many } from './lib.mjs';
 
 /** Sends one message. Returns the Message-ID used. */
-export async function sendMail({ from, to, cc, subject, text, html, attachments = [], inReplyTo, references, messageId }) {
+export async function sendMail({ from, to, cc, subject, text, html, attachments = [], inReplyTo, references, messageId, headers, fromName }) {
   const sender = resolveAddress(from);
   const transport = nodemailer.createTransport({
     host: '127.0.0.1', port: PORTS.submission, secure: false, requireTLS: true,
@@ -19,10 +19,10 @@ export async function sendMail({ from, to, cc, subject, text, html, attachments 
   const domain = sender.split('@')[1];
   const id = messageId ?? `<mailtest.${Date.now().toString(36)}.${Math.random().toString(36).slice(2, 8)}@${domain}>`;
   const info = await transport.sendMail({
-    from: sender,
+    from: fromName ? { name: fromName, address: sender } : sender,
     to: many(to).map(resolveAddress),
     cc: many(cc).map(resolveAddress),
-    subject, text, html, attachments,
+    subject, text, html, attachments, headers,
     messageId: id,
     inReplyTo,
     references: references ?? (inReplyTo ? [inReplyTo] : undefined),

@@ -1,0 +1,275 @@
+{
+  "label": "structure customs_declaration",
+  "recordedAt": "2026-11-19T22:59:53.754Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.document_no": {
+        "value": "GLS/TV/2026/4476",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "likely"
+      },
+      "refs.bl_no": {
+        "value": "GLS4476HBL01",
+        "block_ids": [
+          "b6"
+        ],
+        "confidence": "likely"
+      },
+      "refs.invoice_no": {
+        "value": "GLS/TV/2026/4476",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "likely"
+      },
+      "dates.issue_date": {
+        "value": "2026-11-10",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "likely"
+      },
+      "parties.consignee_name": {
+        "value": "Hajar Ceramics Trading LLC",
+        "block_ids": [
+          "b5"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_cr_no": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.pol": {
+        "value": "AEJEA",
+        "block_ids": [
+          "b14"
+        ],
+        "confidence": "unsure"
+      },
+      "routing.pod": {
+        "value": "SADMM",
+        "block_ids": [
+          "b14"
+        ],
+        "confidence": "unsure"
+      },
+      "routing.place_of_delivery": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "commercial.country_of_origin": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.hs_codes": [],
+      "cargo.goods_description": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.net_weight_kg": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.containers": [],
+      "commercial.currency": {
+        "value": "AED",
+        "block_ids": [
+          "b53"
+        ],
+        "confidence": "certain"
+      },
+      "commercial.total_amount": {
+        "value": "7,935.35",
+        "block_ids": [
+          "b54"
+        ],
+        "confidence": "certain"
+      },
+      "other_details": [
+        {
+          "label": "Supplier TRN",
+          "value": "100447188200003",
+          "block_ids": [
+            "b5"
+          ]
+        },
+        {
+          "label": "Company header",
+          "value": "Gulf Line Shipping LLC",
+          "block_ids": [
+            "b1"
+          ]
+        },
+        {
+          "label": "Company address and contact",
+          "value": "Freight Forwarding &CustomhsClearance-Ofice 1204, Jebel Ali Free Zone, Dubai, UAE-TRN 100447188200003.+9714 8814471",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Document title",
+          "value": "TAXINVOICE",
+          "block_ids": [
+            "b3"
+          ]
+        },
+        {
+          "label": "Job reference",
+          "value": "MRS-4476",
+          "block_ids": [
+            "b6"
+          ]
+        },
+        {
+          "label": "Payment terms",
+          "value": "30days",
+          "block_ids": [
+            "b6"
+          ]
+        },
+        {
+          "label": "Line Ocean freight, basis AEJEAto SADMM, net",
+          "value": "3,600.00 AED, VAT 0%, 0.00",
+          "block_ids": [
+            "b13",
+            "b14",
+            "b15",
+            "b16",
+            "b17",
+            "b18"
+          ]
+        },
+        {
+          "label": "Line Terminal handling,origin, 2containers, net",
+          "value": "AED 1,212.00, VAT 0%, 0.00",
+          "block_ids": [
+            "b19",
+            "b20",
+            "b21",
+            "b22",
+            "b23",
+            "b24"
+          ]
+        },
+        {
+          "label": "Line Inland haulage RAK to Jebel Ali, 2containers, net",
+          "value": "AED 2,276.00, VAT 0%, 0.00",
+          "block_ids": [
+            "b25",
+            "b26",
+            "b27",
+            "b28",
+            "b29",
+            "b30"
+          ]
+        },
+        {
+          "label": "Line Documentation fee, Per B/L, net",
+          "value": "AED 275.00, VAT 5%, 13.75",
+          "block_ids": [
+            "b31",
+            "b32",
+            "b33",
+            "b34",
+            "b35",
+            "b36"
+          ]
+        },
+        {
+          "label": "Line Customs declaration, Per declaration, net",
+          "value": "AED 440.00, VAT 5%, 22.00",
+          "block_ids": [
+            "b37",
+            "b38",
+            "b39",
+            "b40",
+            "b41",
+            "b42"
+          ]
+        },
+        {
+          "label": "Line VGM submission, 2containers, net",
+          "value": "AED 92.00, VAT 5%, 4.60",
+          "block_ids": [
+            "b43",
+            "b44",
+            "b45",
+            "b46",
+            "b47",
+            "b48"
+          ]
+        },
+        {
+          "label": "Net total",
+          "value": "7,895.00",
+          "block_ids": [
+            "b49",
+            "b50"
+          ]
+        },
+        {
+          "label": "VAT 5%",
+          "value": "40.35",
+          "block_ids": [
+            "b51",
+            "b52"
+          ]
+        },
+        {
+          "label": "Zero-rated note",
+          "value": "Zero-rated lines relate to international transport of goods and directly related services.",
+          "block_ids": [
+            "b55"
+          ]
+        },
+        {
+          "label": "Bank details",
+          "value": "Bank:EmiratesNBD.A/C101-4471882-01.IBANAE07026000101447188201.SWIFTEBILAEAD",
+          "block_ids": [
+            "b56"
+          ]
+        },
+        {
+          "label": "Footer reference",
+          "value": "Tax invoice GLS/T/2026/4476·Gulf Line Shipping LLC-TRN100447188200003",
+          "block_ids": [
+            "b57"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 5388,
+      "outputTokens": 2620
+    }
+  }
+}

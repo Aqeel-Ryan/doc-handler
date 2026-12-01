@@ -1,0 +1,9 @@
+{
+  "task": "alex_build",
+  "model": "claude-haiku-5-5",
+  "recorded_at": "2026-11-21T10:59:05.392Z",
+  "answer": {
+    "kind": "custom_field",
+    "proposal": "{\"entity\":\"booking\",\"label\":\"الأولوية\",\"field_type\":\"choice\",\"choices\":[\"منخفضة\",\"عادية\",\"عاجلة\"]}"
+  }
+}

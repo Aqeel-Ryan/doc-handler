@@ -1,6 +1,6 @@
 import type { Tx } from '@marsa/db';
 import { audit } from '@marsa/kernel';
-import { WorkflowError, type Actor, type JobRow } from '../jobs.ts';
+import { dischargePortOf, WorkflowError, type Actor, type JobRow } from '../jobs.ts';
 import { revenueTons } from './quote-charges.ts';
 import { round2 } from './text.ts';
 
@@ -64,10 +64,11 @@ export async function importTariff(tx: Tx, actor: Actor, rows: string[][]): Prom
   return { saved, problems };
 }
 
-/** The tariff lines that apply to this job's destination, priced for the job. Empty when the port is not in the tariff. */
-export async function destinationTariffFor(tx: Tx, job: Pick<JobRow, 'destination_port' | 'mode' | 'container_type' | 'container_count' | 'volume_cbm' | 'weight_kg'>): Promise<{ lines: PricedTariffLine[]; portKnown: boolean }> {
+/** The tariff lines that apply to the port this job is DISCHARGED at (its sea discharge port, else its destination): THC, delivery order and the like are paid where the cargo is unloaded. Priced for the job. Empty when the port is not in the tariff. */
+export async function destinationTariffFor(tx: Tx, job: Pick<JobRow, 'destination_port' | 'mode' | 'container_type' | 'container_count' | 'volume_cbm' | 'weight_kg'> & { discharge_port?: string | null }): Promise<{ lines: PricedTariffLine[]; portKnown: boolean; port: string | null }> {
   const all = await listTariff(tx);
-  const here = all.filter((l) => portKey(l.port) === portKey(job.destination_port));
+  const port = dischargePortOf(job);
+  const here = all.filter((l) => portKey(l.port) === portKey(port));
   const ct = (job.container_type ?? '').toUpperCase().replace(/\s+/g, '').replace('HQ', 'HC');
   const lines = here
     .filter((l) => (!l.mode || l.mode === job.mode) && (!l.container_type || l.container_type === ct))
@@ -75,5 +76,5 @@ export async function destinationTariffFor(tx: Tx, job: Pick<JobRow, 'destinatio
       const qty = l.basis === 'per_container' ? (job.container_count ?? 1) : l.basis === 'per_cbm' ? revenueTons({ volume_cbm: job.volume_cbm == null ? null : Number(job.volume_cbm), weight_kg: job.weight_kg == null ? null : Number(job.weight_kg) }) : 1;
       return { label: l.label, currency: l.currency, amount: l.amount, basis: l.basis, total: round2(l.amount * qty) };
     });
-  return { lines, portKnown: here.length > 0 };
+  return { lines, portKnown: here.length > 0, port };
 }

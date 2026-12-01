@@ -1,0 +1,17 @@
+{
+  "label": "vision supplier_invoice",
+  "recordedAt": "2026-11-29T20:48:35.895Z",
+  "latencyMs": 3822,
+  "response": {
+    "status": "ok",
+    "output": {},
+    "meta": {
+      "provider": "anthropic-vision",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "vision-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 2685,
+      "outputTokens": 4
+    }
+  }
+}

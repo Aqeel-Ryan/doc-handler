@@ -1,0 +1,289 @@
+{
+  "label": "structure shipping_instruction",
+  "recordedAt": "2026-11-19T19:53:32.895Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.booking_no": {
+        "value": "DXB0447609",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "parties.shipper_name": {
+        "value": "Hajar Ceramics Trading LLC",
+        "block_ids": [
+          "b7"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": "AI Masah Building Supplies Co.",
+        "block_ids": [
+          "b8"
+        ],
+        "confidence": "certain"
+      },
+      "parties.notify_name": {
+        "value": "Same as consignee",
+        "block_ids": [
+          "b16"
+        ],
+        "confidence": "certain"
+      },
+      "routing.vessel": {
+        "value": "CMA CGM FIDELIO",
+        "block_ids": [
+          "b23"
+        ],
+        "confidence": "certain"
+      },
+      "routing.voyage": {
+        "value": "0MK3RW1MA",
+        "block_ids": [
+          "b24"
+        ],
+        "confidence": "certain"
+      },
+      "routing.imo": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.pol": {
+        "value": "AEJEA",
+        "block_ids": [
+          "b25"
+        ],
+        "confidence": "certain"
+      },
+      "routing.pod": {
+        "value": "SADMM",
+        "block_ids": [
+          "b26"
+        ],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.place_of_receipt": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "40 Pallets",
+        "block_ids": [
+          "b48"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "Pallets",
+        "block_ids": [
+          "b48"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "44,200.00 kg",
+        "block_ids": [
+          "b48"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.volume_cbm": {
+        "value": "38.400 CBM",
+        "block_ids": [
+          "b48"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.goods_description": {
+        "value": "Glazed porcelain floor tiles, 60 × 60 cm",
+        "block_ids": [
+          "b46"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.hs_codes": [
+        {
+          "value": "6907.21.00.00.00",
+          "block_ids": [
+            "b47"
+          ],
+          "confidence": "certain"
+        }
+      ],
+      "cargo.containers": [
+        {
+          "number": {
+            "value": "CMAU4476010",
+            "block_ids": [
+              "b33"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": "CM0447601",
+            "block_ids": [
+              "b34"
+            ],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": "22G1",
+            "block_ids": [
+              "b35"
+            ],
+            "confidence": "certain"
+          }
+        },
+        {
+          "number": {
+            "value": "TCLU8029478",
+            "block_ids": [
+              "b39"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": "CM0447602",
+            "block_ids": [
+              "b40"
+            ],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": "22G1",
+            "block_ids": [
+              "b41"
+            ],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "other_details": [
+        {
+          "label": "Forwarder",
+          "value": "Gulf Line Shipping LLC",
+          "block_ids": [
+            "b1"
+          ]
+        },
+        {
+          "label": "Forwarder address and contact",
+          "value": "Freight Forwarding & Custormhs Clearance.Ofice 1204, Jebel Ali Free Zone, Dubai, UAE.TRN100447188200003. +971 4 881 4471",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Document title",
+          "value": "SHIPPING INSTRUCTION",
+          "block_ids": [
+            "b3"
+          ]
+        },
+        {
+          "label": "Shipper address",
+          "value": "Warehouse 7, AI Hamra Industrial Zone, Ras AI Khaimah, United Arab Emirates",
+          "block_ids": [
+            "b9",
+            "b11"
+          ]
+        },
+        {
+          "label": "Consignee address",
+          "value": "King Saud Street, 2nd Industrial City, Dammam 34326. Saudi Arabia",
+          "block_ids": [
+            "b10",
+            "b12"
+          ]
+        },
+        {
+          "label": "Freight terms",
+          "value": "Prepaid",
+          "block_ids": [
+            "b17"
+          ]
+        },
+        {
+          "label": "B/L type",
+          "value": "Original 3/3",
+          "block_ids": [
+            "b18"
+          ]
+        },
+        {
+          "label": "Container 1 packages",
+          "value": "20 Pallets",
+          "block_ids": [
+            "b36"
+          ]
+        },
+        {
+          "label": "Container 1 gross kg",
+          "value": "22,100.00",
+          "block_ids": [
+            "b37"
+          ]
+        },
+        {
+          "label": "Container 1 CBM",
+          "value": "19.200",
+          "block_ids": [
+            "b38"
+          ]
+        },
+        {
+          "label": "Container 2 packages",
+          "value": "20Pallets",
+          "block_ids": [
+            "b42"
+          ]
+        },
+        {
+          "label": "Container 2 gross kg",
+          "value": "22,100.00",
+          "block_ids": [
+            "b43"
+          ]
+        },
+        {
+          "label": "Container 2 CBM",
+          "value": "19.200",
+          "block_ids": [
+            "b44"
+          ]
+        },
+        {
+          "label": "SI submitted",
+          "value": "2026-11-05 16:40",
+          "block_ids": [
+            "b49"
+          ]
+        },
+        {
+          "label": "SI cut-off",
+          "value": "2026-11-06 12:00",
+          "block_ids": [
+            "b49"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 5236,
+      "outputTokens": 2547
+    }
+  }
+}

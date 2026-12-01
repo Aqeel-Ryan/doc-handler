@@ -1,0 +1,338 @@
+{
+ "chose": {
+  "path": "cleaned",
+  "cleaned": 0.923,
+  "raw": 0.918
+ },
+ "engine": "paddle-server",
+ "preprocess": {
+  "width": 1130,
+  "height": 1600,
+  "oriented": {
+   "width": 520,
+   "height": 736
+  },
+  "scaled": {
+   "width": 1130,
+   "height": 1600
+  },
+  "deskewDegrees": 0,
+  "steps": [
+   "exif-orient",
+   "grayscale",
+   "normalise",
+   "upscale 2.17",
+   "flatten"
+  ]
+ },
+ "response": {
+  "engine": "paddle-server",
+  "engine_version": "3.7.0",
+  "width": 1130,
+  "height": 1600,
+  "rotated": 0,
+  "ms": 7786,
+  "lines": [
+   {
+    "text": "TERMINAL INVOICE",
+    "bbox": [
+     49,
+     49,
+     349,
+     87
+    ],
+    "conf": 0.969
+   },
+   {
+    "text": "Inyobce No",
+    "bbox": [
+     48,
+     139,
+     151,
+     175
+    ],
+    "conf": 0.845
+   },
+   {
+    "text": "SPT-26-8891",
+    "bbox": [
+     386,
+     138,
+     525,
+     170
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "Date",
+    "bbox": [
+     47,
+     188,
+     102,
+     223
+    ],
+    "conf": 0.97
+   },
+   {
+    "text": "16-5ep-2026",
+    "bbox": [
+     385,
+     188,
+     526,
+     220
+    ],
+    "conf": 0.951
+   },
+   {
+    "text": "Issued by",
+    "bbox": [
+     46,
+     236,
+     142,
+     274
+    ],
+    "conf": 0.87
+   },
+   {
+    "text": "SAMPLE PORT TERMINAL SERVICES WLL",
+    "bbox": [
+     387,
+     241,
+     807,
+     268
+    ],
+    "conf": 0.942
+   },
+   {
+    "text": "Billto",
+    "bbox": [
+     47,
+     288,
+     109,
+     319
+    ],
+    "conf": 0.874
+   },
+   {
+    "text": "-DEMO FORWARDERW.LL",
+    "bbox": [
+     381,
+     288,
+     662,
+     318
+    ],
+    "conf": 0.942
+   },
+   {
+    "text": "Your rel",
+    "bbox": [
+     46,
+     335,
+     131,
+     371
+    ],
+    "conf": 0.832
+   },
+   {
+    "text": "1-26-00777",
+    "bbox": [
+     384,
+     337,
+     517,
+     368
+    ],
+    "conf": 0.987
+   },
+   {
+    "text": "B几LNo",
+    "bbox": [
+     47,
+     387,
+     121,
+     420
+    ],
+    "conf": 0.673
+   },
+   {
+    "text": "SWB-SYN-3O01",
+    "bbox": [
+     385,
+     385,
+     556,
+     416
+    ],
+    "conf": 0.953
+   },
+   {
+    "text": "Contaner",
+    "bbox": [
+     47,
+     437,
+     141,
+     469
+    ],
+    "conf": 0.895
+   },
+   {
+    "text": "MSKU1234565",
+    "bbox": [
+     384,
+     433,
+     542,
+     467
+    ],
+    "conf": 0.993
+   },
+   {
+    "text": "Currency",
+    "bbox": [
+     48,
+     486,
+     137,
+     518
+    ],
+    "conf": 0.969
+   },
+   {
+    "text": "QAR",
+    "bbox": [
+     383,
+     483,
+     442,
+     517
+    ],
+    "conf": 0.908
+   },
+   {
+    "text": "Description",
+    "bbox": [
+     49,
+     564,
+     151,
+     592
+    ],
+    "conf": 0.862
+   },
+   {
+    "text": "9",
+    "bbox": [
+     675,
+     564,
+     736,
+     595
+    ],
+    "conf": 0.744
+   },
+   {
+    "text": "Anoum",
+    "bbox": [
+     864,
+     560,
+     945,
+     595
+    ],
+    "conf": 0.92
+   },
+   {
+    "text": "Terminat handllng charge AOHC",
+    "bbox": [
+     50,
+     605,
+     363,
+     632
+    ],
+    "conf": 0.893
+   },
+   {
+    "text": "2",
+    "bbox": [
+     671,
+     600,
+     719,
+     632
+    ],
+    "conf": 0.96
+   },
+   {
+    "text": "1820.00",
+    "bbox": [
+     867,
+     602,
+     977,
+     634
+    ],
+    "conf": 0.97
+   },
+   {
+    "text": "Storage 3 days",
+    "bbox": [
+     50,
+     650,
+     199,
+     678
+    ],
+    "conf": 0.971
+   },
+   {
+    "text": "3",
+    "bbox": [
+     689,
+     652,
+     708,
+     672
+    ],
+    "conf": 0.995
+   },
+   {
+    "text": "600.00",
+    "bbox": [
+     868,
+     646,
+     958,
+     679
+    ],
+    "conf": 0.925
+   },
+   {
+    "text": "Customs duty pald on behalf of conslgnee",
+    "bbox": [
+     50,
+     694,
+     463,
+     724
+    ],
+    "conf": 0.941
+   },
+   {
+    "text": "1.250.00",
+    "bbox": [
+     868,
+     690,
+     967,
+     726
+    ],
+    "conf": 0.958
+   },
+   {
+    "text": "TOTAL QAR",
+    "bbox": [
+     49,
+     738,
+     173,
+     769
+    ],
+    "conf": 0.944
+   },
+   {
+    "text": "3.670.00",
+    "bbox": [
+     867,
+     738,
+     978,
+     770
+    ],
+    "conf": 0.968
+   }
+  ]
+ }
+}

@@ -1,0 +1,270 @@
+{
+  "label": "structure customs_declaration",
+  "recordedAt": "2026-11-19T14:02:11.020Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.document_no": {
+        "value": "EX-2026-4476-01",
+        "block_ids": [
+          "b9",
+          "b92"
+        ],
+        "confidence": "certain"
+      },
+      "refs.bl_no": {
+        "value": "GLS4476HBL01",
+        "block_ids": [
+          "b60"
+        ],
+        "confidence": "certain"
+      },
+      "refs.invoice_no": {
+        "value": "INV-44762",
+        "block_ids": [
+          "b57"
+        ],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": "Hajar Ceramics Trading LLC",
+        "block_ids": [
+          "b22"
+        ],
+        "confidence": "likely"
+      },
+      "parties.consignee_cr_no": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.pol": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.pod": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "commercial.country_of_origin": {
+        "value": "United Arab Emirates",
+        "block_ids": [
+          "b27",
+          "b28",
+          "b29"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.hs_codes": [
+        {
+          "value": "6907.21.00.00.00",
+          "block_ids": [
+            "b35"
+          ],
+          "confidence": "certain"
+        }
+      ],
+      "cargo.goods_description": {
+        "value": "Glazed porcelain floor tiles, 60 x 60 cm",
+        "block_ids": [
+          "b37",
+          "b38",
+          "b39",
+          "b40"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "40 Pallets",
+        "block_ids": [
+          "b44",
+          "b45"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "Pallets",
+        "block_ids": [
+          "b45"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "44,200.00 kg",
+        "block_ids": [
+          "b47",
+          "b48"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.net_weight_kg": {
+        "value": "42,600.00 kg",
+        "block_ids": [
+          "b50",
+          "b51"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.containers": [
+        {
+          "number": {
+            "value": "CMAU4476010",
+            "block_ids": [
+              "b66"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        },
+        {
+          "number": {
+            "value": "TCLU8029478",
+            "block_ids": [
+              "b67"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "commercial.currency": {
+        "value": "USD",
+        "block_ids": [
+          "b53"
+        ],
+        "confidence": "certain"
+      },
+      "commercial.total_amount": {
+        "value": "50,360.00",
+        "block_ids": [
+          "b53"
+        ],
+        "confidence": "certain"
+      },
+      "other_details": [
+        {
+          "label": "Declaration type",
+          "value": "Export",
+          "block_ids": [
+            "b13"
+          ]
+        },
+        {
+          "label": "Declarant / broker",
+          "value": "Gulf Line Shipping LLC",
+          "block_ids": [
+            "b16",
+            "b17"
+          ]
+        },
+        {
+          "label": "Agent code",
+          "value": "44718",
+          "block_ids": [
+            "b19"
+          ]
+        },
+        {
+          "label": "Business code",
+          "value": "BC-4476-RAK",
+          "block_ids": [
+            "b24"
+          ]
+        },
+        {
+          "label": "Country of destination",
+          "value": "Saudi Arabia",
+          "block_ids": [
+            "b32"
+          ]
+        },
+        {
+          "label": "Incoterm",
+          "value": "CFR",
+          "block_ids": [
+            "b55"
+          ]
+        },
+        {
+          "label": "Vessel / voyage",
+          "value": "CMA CGM FIDELIO 0MK3RW1MA",
+          "block_ids": [
+            "b63",
+            "b64"
+          ]
+        },
+        {
+          "label": "Attached documents",
+          "value": "commercial invoice, packing list, bill of lading, certificate of origin",
+          "block_ids": [
+            "b68",
+            "b69",
+            "b70",
+            "b71",
+            "b72",
+            "b73",
+            "b74",
+            "b75",
+            "b76"
+          ]
+        },
+        {
+          "label": "Notice",
+          "value": "Data sheet only — not a filed declaration. Filing is performed by the licensed broker under their own credentials.",
+          "block_ids": [
+            "b77",
+            "b78",
+            "b79",
+            "b80",
+            "b81",
+            "b82",
+            "b83",
+            "b84",
+            "b85",
+            "b86",
+            "b87",
+            "b88"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 5509,
+      "outputTokens": 2113
+    }
+  }
+}

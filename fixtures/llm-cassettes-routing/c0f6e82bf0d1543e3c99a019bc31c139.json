@@ -1,0 +1,52 @@
+{
+  "label": "generate vision_escalation",
+  "recordedAt": "2026-11-21T19:05:49.426Z",
+  "latencyMs": 2596,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "parties.consignee_name",
+          "value": "QATAR SAMPLE IMPORTS WLL"
+        },
+        {
+          "path": "cargo.containers[0].seal",
+          "value": "SL1001"
+        },
+        {
+          "path": "cargo.containers[0].size_type",
+          "value": "40HC"
+        },
+        {
+          "path": "cargo.containers[0].goods_description",
+          "value": "AUTO PARTS"
+        },
+        {
+          "path": "cargo.containers[1].seal",
+          "value": "SL1002"
+        },
+        {
+          "path": "cargo.containers[1].size_type",
+          "value": "40HC"
+        },
+        {
+          "path": "cargo.containers[1].goods_description",
+          "value": "AUTO PARTS"
+        },
+        {
+          "path": "cargo.package_type",
+          "value": "CARTONS"
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "vision-escalation-2026-11-21.1",
+      "repairAttempted": false,
+      "inputTokens": 7233,
+      "outputTokens": 239
+    }
+  }
+}

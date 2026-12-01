@@ -1,0 +1,32 @@
+{
+  "label": "generate vision_escalation",
+  "recordedAt": "2026-11-29T20:43:00.389Z",
+  "latencyMs": 2667,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "invoice.lines[0].line_no",
+          "value": ""
+        },
+        {
+          "path": "invoice.lines[1].line_no",
+          "value": ""
+        },
+        {
+          "path": "invoice.supplier_kind",
+          "value": "HAULAGE"
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "vision-escalation-2026-11-21.1",
+      "repairAttempted": false,
+      "inputTokens": 2028,
+      "outputTokens": 238
+    }
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "label": "classify",
+  "recordedAt": "2026-11-28T08:12:10.849Z",
+  "latencyMs": 1682,
+  "response": {
+    "status": "ok",
+    "output": {
+      "docType": "certificate_of_origin",
+      "confidence": "certain",
+      "candidates": [
+        {
+          "docType": "certificate_of_origin",
+          "confidence": "certain"
+        },
+        {
+          "docType": "commercial_invoice",
+          "confidence": "unsure"
+        }
+      ],
+      "cues": [
+        "CERTIFICATE OF ORIGIN",
+        "Country of origin: China",
+        "Exporter: Example Ceramics Co Ltd"
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "classify-2026-10-15.1",
+      "repairAttempted": false,
+      "inputTokens": 1509,
+      "outputTokens": 113
+    }
+  }
+}

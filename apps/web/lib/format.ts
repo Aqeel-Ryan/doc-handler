@@ -4,6 +4,8 @@ export const DOC_LABEL: Record<string, string> = {
   final_bill_of_lading: 'Final B/L', certificate_of_origin: 'Certificate of origin', cfs_cargo_receipt: 'CFS cargo receipt',
   vgm_declaration: 'VGM declaration', arrival_notice: 'Arrival notice', delivery_order: 'Delivery order',
   customs_declaration: 'Customs declaration', forwarder_invoice: 'Forwarder invoice', proof_of_delivery: 'Proof of delivery',
+  cmr: 'CMR consignment note', air_waybill: 'Air waybill', sea_waybill: 'Sea waybill', dg_declaration: 'Dangerous goods declaration',
+  phytosanitary_certificate: 'Phytosanitary certificate', saber_shipment_certificate: 'SABER shipment certificate', saber_product_certificate: 'SABER product certificate (PCoC)', health_certificate: 'Health certificate', supplier_invoice: 'Supplier invoice',
 };
 /**
  * Display wording for the reasons the reading pipeline stores (docs/reference/WORDING.md). The stored text stays as it is
@@ -93,4 +95,18 @@ export function relHours(iso: string | Date | null, now = Date.now()): { text: s
 }
 export function qar(n: number | null | undefined): string {
   return n == null ? '—' : `QAR ${Number(n).toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
+}
+
+/**
+ * A time typed into a "datetime-local" box (2026-11-20T10:00) is a wall-clock time with no zone. People type it in the zone the screens show (Qatar by default), not in whatever zone this
+ * browser happens to be in, so it is converted to the instant it means in THAT zone (an offset worked out for that day, so a zone with summer time is right too).
+ */
+export function localToIso(local: string, tz = 'Asia/Qatar'): string {
+  const [d = '', t = '00:00'] = local.split('T');
+  const [y = 1970, m = 1, day = 1] = d.split('-').map(Number);
+  const [hh = 0, mm = 0] = t.split(':').map(Number);
+  const guess = Date.UTC(y, m - 1, day, hh, mm);
+  const z = zoned(new Date(guess), tz);
+  const shown = Date.UTC(z.y, z.m - 1, z.d, Number(z.hh), Number(z.mm));
+  return new Date(guess - (shown - guess)).toISOString();
 }

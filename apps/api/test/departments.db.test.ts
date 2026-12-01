@@ -40,7 +40,7 @@ describe('a company registers itself', () => {
     const me = (await owner.get('/me')).body;
     expect(me.user).toMatchObject({ role: 'owner', display_name: 'Noor' });
     expect(me.tenant.name).toBe('Al Noor Freight');
-    expect(me.sandbox).toBe(true);
+    expect(me.sandbox).toBeUndefined();
     expect(me.departments).toEqual(['sales', 'documentation', 'operations', 'customs', 'transport', 'accounts']);
     expect(me.setup).toEqual({ departments_confirmed: false, needs_setup: true });
     tenantId = me.tenant.id;

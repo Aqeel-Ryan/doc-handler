@@ -1,0 +1,27 @@
+{
+  "label": "generate second_read",
+  "recordedAt": "2026-11-21T16:01:21.019Z",
+  "latencyMs": 1893,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "parties.shipper_name",
+          "value": "NOVA GEAR TRADINGCO LTD",
+          "block_ids": [
+            "b5"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "second-read-2026-11-10.1",
+      "repairAttempted": false,
+      "inputTokens": 894,
+      "outputTokens": 57
+    }
+  }
+}

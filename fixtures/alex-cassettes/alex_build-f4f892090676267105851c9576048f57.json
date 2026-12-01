@@ -1,0 +1,9 @@
+{
+  "task": "alex_build",
+  "model": "claude-haiku-5-5",
+  "recorded_at": "2026-11-21T10:58:59.040Z",
+  "answer": {
+    "kind": "custom_field",
+    "proposal": "{\"entity\":\"job\",\"label\":\"Priority\",\"field_type\":\"choice\",\"choices\":[\"low\",\"normal\",\"urgent\"]}"
+  }
+}

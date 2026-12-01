@@ -8,7 +8,7 @@ tags: [marsa/workflow]
 # Departments, jobs, Sales, Operations and Customs
 
 How a freight forwarder's work is split between departments in MARSA, and how a customer enquiry becomes a booking with as
-little typing as possible. Built on migrations 0026 (departments, jobs), 0027 (Sales), 0028 (HS code, Operations messages), 0029 (customs declaration, charges ledger), 0030 (Transport) and 0031 (Accounts); later work is named in the sections below (0032 company departments, 0034 to 0038 inbound mail and late changes, 0039 to 0046 partner replies, quotes and the mail ledger, 0047 margin). Package: `@marsa/module-workflow`.
+little typing as possible. Built on migrations 0026 (departments, jobs), 0027 (Sales), 0028 (HS code, Operations messages), 0029 (customs declaration, charges ledger), 0030 (Transport) and 0031 (Accounts). Package: `@marsa/module-workflow`.
 
 ## Company departments (migration 0032)
 
@@ -52,11 +52,6 @@ One job per customer enquiry, moving `Sales → Documentation → Operations →
 (`stages.ts`). A person finishes their last step and presses **Hand to …**; going back to the department that passed it on is
 always allowed. Sales → Documentation opens the shipment file. Every step, automatic or human, is on the job's timeline
 (automatic ones say "Automatic") and in the audit log as `service:sales-automation`.
-
-### The job page: the enquiry and "What happened"
-
-- **The enquiry** (top of the job page): who wrote, when, and the subject, always visible. A new job remembers **where** its enquiry lives (mailbox, message id and the provider's id, in `details.mail_where`), never its text. **View the original mail** (`GET /jobs/:id/enquiry-mail`, permission `job.work`) fetches it from the mailbox for that click and shows From, To, Cc, date, the text (30,000 characters at most, then "Shortened") and the attachment names. Nothing is stored, so the rule that MARSA keeps no customer mail text holds. A job made by hand, or opened before this was kept, says so instead. A lapsed mailbox sign-in answers "reconnect it in Settings".
-- **What happened** (the timeline) is one dropdown per day, newest day first, all closed until opened, in the company's time zone. Each line says whether it was automatic or a person, and which department. It is plain `<details>`, so it works without scripting and by keyboard.
 
 ## The Sales flow
 
@@ -112,10 +107,24 @@ The same change means different things depending on how far the job has gone, an
 - **The message:** a draft to the carrier we booked with (the partner the booking confirmation went to, else the chosen quote's), worded for the level: update the instructions / can you accept it and can the vessel still be made / how to amend the B/L, the fee and the manifest. A person sends it; the carrier's reply is flagged for a person to read.
 - **Apply** (one click, by the department that holds the job) updates **MARSA's record only**: the job's details and what we hold for the parties and the VGM. It does not change a B/L, a manifest or a declaration, and it does not revise partner requests (the cargo is booked). **Dismiss** withdraws the drafted message. A newer request replaces an earlier one (one draft to the carrier).
 
+## The job page as Sales sees it
+
+The Sales part of the job is four steps, each a section that opens and closes: **1 Partner quotes** (requests and the replies), **2 Compare and choose**, **3 Quote the customer**, **4 Booking**. The step being worked on is open and the others are folded to one line (what was done, in a chip: "Quotes in", "Chosen", "Accepted"); the next one opens by itself when the job moves on, and a job that has gone to another department is all folded. The same reading (`apps/web/lib/sales-progress.ts`, with tests) writes the header status ("Requests ready to send", "Waiting for partners (3 of 4 replied)", "Choose a quote", "Draft the quotation", "Quotation ready to send", "Waiting for the customer", "Send the booking confirmation", "Booking confirmed: hand the job on") and the chip of each step, so they cannot disagree; amber means Sales has something to do, blue means it is waiting. Once a quote is chosen the other partners' quotes are closed: they can be read, not answered or read again (choose another to reopen them), and the chosen one cannot be read again once a quotation exists. After a choice, step 3 shows the partner's carrier, rate, transit, sailing date and validity. The job's stage in the database still moves as before (a customer's acceptance does not move it; the booking confirmation does), and the page says what is true now.
+
+The other departments' headers are worked out the same way (`apps/web/lib/dept-progress.ts`): Documentation says "Ask the customer for the documents", "Waiting for documents (3 of 4 received)", "Review the documents", "Documents in order: hand the job on"; Transport follows the delivery order (details, hauliers asked and replied, choose, book, appointment, out for delivery, delivered, empty returned). Operations and Customs show their stage name, which already follows what is recorded. Recording that a declaration was filed needs the declarant capability: a Customs person without it is told so on the page instead of getting an error. Entering the delivery address withdraws the draft that asks the customer for it; choosing a haulier withdraws the other truck requests that are still drafts. A status update drafted from a milestone (arrived, discharged, released) says what the milestone says, not the older stage.
+
+**Documents against the job.** The consistency engine compares the documents with each other; `packages/module-workflow/src/file-match.ts` also compares them with the job Sales quoted: destination and origin port (by UN/LOCODE, only when both are known), gross weight (more than a fifth apart), container count, goods (no word in common) and Incoterm. A difference is shown on the Documents card and the header ("The documents differ from the job (2)"), keeps the file from calling itself in order and from passing the job to Operations by itself, and is a "missing" item on Customs' worksheet. A value that is absent on either side, or a port the table does not know, says nothing.
+
+**"Done: move to ..." asks first.** `packages/module-workflow/src/stage-guard.ts` lists what is still open for the step being left (documents missing or to review, documents that differ from the job, no tariff code or filing, no departure or arrival recorded, no truck booked, no invoice issued, supplier charges unpaid). The server answers 409 `incomplete` with the list; the screen shows it with "Move on anyway" and "Not yet"; moving on anyway is written on the job's history (`stage.moved_anyway`). Going back, or Sales' own steps, never ask.
+
+A vessel recorded as departed (by a person, or a confirmed port event) moves a job waiting at "Awaiting departure" to "In transit"; before, only the sailing date printed on the documents did. A job at any other step is left where it is.
+
+Tariff codes are written with their dots (6908.90.00.0000) on screen and in the worksheet; times typed for a milestone, an appointment or a pre-notification slot are read in the zone the screens show (Qatar by default) and shown back in it. A partner's reply with an old `.doc` / `.xls` file names it and says to ask for `.docx`, `.xlsx` or PDF (the old formats are not read).
+
 ## What never happens by itself
 
 Nothing is sent without a person pressing Send. The automation writes drafts and timeline entries only. Sending a draft is
-`POST /job-messages/:id/send`, in the send controller: a person, their own mailbox with sending allowed, Sandbox redirection
+`POST /job-messages/:id/send`, in the send controller: a person, their own mailbox with sending allowed
 (default on: mail goes to the Owner), the hourly cap, the content hash of what they read, and a claim so a double click sends once.
 `apps/api/test/no-auto-send.unit.test.ts` proves it structurally. Outlook, Google and IMAP/SMTP mailboxes can all send once the person allows it.
 
@@ -169,21 +178,8 @@ When the customer has paid in full and every supplier is paid, the job is closed
 
 ## Partner rate sheets
 
-A partner's reply is read from its body and its PDF, CSV or photo attachments (text layer, or OCR when live). A sheet with several container
-sizes is read for the size on the job; a price taken from a sheet is marked "check against the attachment". Excel files are not read yet.
-
-## Mail that needs a person: show, merge, make a job, ignore
-
-Everything MARSA will not act on by itself waits on the Jobs page as a card with the reason it stopped (for example "Documents, no request", "Follows a mail already waiting", "Reply on an unknown conversation", "From a freight partner", "Sender could not be verified", "Could not be read (language)"). The reason is stored as a `cause` on the card. Four things can be done without leaving MARSA (`apps/api/src/modules/jobs/triage.controller.ts`, all `job.work`):
-
-| Action | Route | What it does |
-|---|---|---|
-| **Show mail** | `GET /inbound-triage/:id/mail` | Fetches the mail from the mailbox now (never stored): sender, recipients, date, subject, text up to 30,000 characters, attachment names. It is found by the provider id kept when the mail was queued, else by its Message-ID, else by a search; the current provider id is written back, because Outlook's changes when a mail is moved. "Not found any more" says to look by sender, subject and date. |
-| **Merge into a job** | `GET /inbound-triage/:id/merge-targets`, `POST /inbound-triage/:id/merge` | The open jobs the mail most likely belongs to, scored by rules: a conversation already on the job (8), a `JOB-` reference named (10), the customer's own reference (7), a container, booking or B/L number the job holds (6), the customer's own address (4) or company (2), a mentioned port or the goods (2 each). With a language model the best few are weighed, and it picks one only when confident. Merging reads the mail **exactly as a mail from that job's customer**: changes become proposals the job's people approve, documents are noted and filed on the shipment if one is open, a question gets a drafted reply, and a cancellation pauses the job. The person's choice stands in for the sender checks. Nothing is sent. A closed job refuses a merge. |
-| **Make a new job** | `POST /inbound-triage/:id/make-job` | Opens a job from the mail as an enquiry. |
-| **Ignore** | `POST /inbound-triage/:id/dismiss` | Closes the card; the ledger keeps the reason. |
-
-A card that is a possible reroute asks instead: *new shipment* (`POST /inbound-triage/:id/as-new`) or *change to JOB-x* (`.../as-change`). Merge and Show mail need the mail to still be in a connected mailbox. Tests: `packages/module-workflow/test/merge-triage.db.test.ts`.
+A partner's reply is read from its body and its PDF, Word (.docx), Excel (.xlsx), CSV or photo attachments (PDF text layer or OCR when live; Word and Excel by `packages/platform/src/ocr/office-text.ts`, which keeps a table row as one line). The old binary `.doc` and `.xls` formats are not read. A sheet with several container
+sizes is read for the size on the job; a price taken from a sheet is marked "check against the attachment". A quotation laid out as a table with no colons ("Carrier   MSC") is read too.
 
 ## Sending from Outlook
 
@@ -192,7 +188,7 @@ from our MIME, then send it) in `packages/mail/src/send-door.ts`; reading Outloo
 
 ## Not built yet
 
-Excel rate sheets; chasing a partner that has not replied; price negotiation rounds; looking an HS code up by description (the tariff lookup is by exact 12-digit code);
+legacy `.doc` / `.xls` attachments; chasing a partner that has not replied; price negotiation rounds; looking an HS code up by description (the tariff lookup is by exact 12-digit code);
 reading supplier invoices automatically (Accounts records their numbers by hand); several invoices per job or credit notes; taking the delivery address from the
 customer's reply automatically (a person enters it); bank-statement matching. Document-request drafts go to the customer by default (the person can change the address).
 

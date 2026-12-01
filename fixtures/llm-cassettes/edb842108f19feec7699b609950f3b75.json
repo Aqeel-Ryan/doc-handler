@@ -1,0 +1,232 @@
+{
+  "label": "structure commercial_invoice",
+  "recordedAt": "2026-11-19T14:01:21.577Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.invoice_no": {
+        "value": "INV-44762",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": "2026-10-27",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "likely"
+      },
+      "parties.shipper_name": {
+        "value": "Hajar Ceramics Trading LLC",
+        "block_ids": [
+          "b1",
+          "b7"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": "Al Masah Building Supplies Co.",
+        "block_ids": [
+          "b8"
+        ],
+        "confidence": "certain"
+      },
+      "routing.vessel": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.voyage": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.pol": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "unsure"
+      },
+      "cargo.package_count": {
+        "value": "40 Pallets",
+        "block_ids": [
+          "b30"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "Pallets",
+        "block_ids": [
+          "b30"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "44,200.00 kg",
+        "block_ids": [
+          "b39"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.volume_cbm": {
+        "value": "38.400 CBM",
+        "block_ids": [
+          "b39"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.net_weight_kg": {
+        "value": "42,600.00 kg",
+        "block_ids": [
+          "b39"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.hs_codes": [
+        {
+          "value": "6907.21.00.00.00",
+          "block_ids": [
+            "b29"
+          ],
+          "confidence": "certain"
+        }
+      ],
+      "commercial.currency": {
+        "value": "USD",
+        "block_ids": [
+          "b18"
+        ],
+        "confidence": "certain"
+      },
+      "commercial.total_amount": {
+        "value": "50,360.00",
+        "block_ids": [
+          "b38"
+        ],
+        "confidence": "certain"
+      },
+      "commercial.incoterm": {
+        "value": "CFR",
+        "block_ids": [
+          "b17"
+        ],
+        "confidence": "certain"
+      },
+      "commercial.country_of_origin": {
+        "value": "United Arab Emirates",
+        "block_ids": [
+          "b19"
+        ],
+        "confidence": "certain"
+      },
+      "commercial.lines": [
+        {
+          "description": {
+            "value": "Glazed porcelain floor tiles, 60 x 60 cm",
+            "block_ids": [
+              "b28"
+            ],
+            "confidence": "certain"
+          },
+          "quantity": {
+            "value": "40 Pallets",
+            "block_ids": [
+              "b30"
+            ],
+            "confidence": "certain"
+          },
+          "unit_price": {
+            "value": "1,210.00",
+            "block_ids": [
+              "b31"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "48,400.00",
+            "block_ids": [
+              "b32"
+            ],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "other_details": [
+        {
+          "label": "Seller address",
+          "value": "Warehouse 7, Al Hamra Industrial Zone · Ras Al Khaimah, United Arab Emirates",
+          "block_ids": [
+            "b2",
+            "b9",
+            "b11"
+          ]
+        },
+        {
+          "label": "TRN",
+          "value": "100662091400003",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Buyer address",
+          "value": "King Saud Street, 2nd Industrial City · Dammam 34326, Saudi Arabia",
+          "block_ids": [
+            "b10",
+            "b12"
+          ]
+        },
+        {
+          "label": "Booking / B/L ref",
+          "value": "DXB0447609",
+          "block_ids": [
+            "b16",
+            "b20"
+          ]
+        },
+        {
+          "label": "Subtotal",
+          "value": "48,400.00",
+          "block_ids": [
+            "b34"
+          ]
+        },
+        {
+          "label": "Freight",
+          "value": "1,960.00",
+          "block_ids": [
+            "b36"
+          ]
+        },
+        {
+          "label": "Marks and numbers",
+          "value": "HCT/AMB/4476 / DAMMAM / PLT 1-40",
+          "block_ids": [
+            "b40"
+          ]
+        },
+        {
+          "label": "Certification",
+          "value": "We certify that the above particulars are true and correct.",
+          "block_ids": [
+            "b41"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 5442,
+      "outputTokens": 2073
+    }
+  }
+}

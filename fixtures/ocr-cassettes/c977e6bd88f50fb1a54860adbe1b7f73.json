@@ -1,0 +1,314 @@
+{
+ "chose": {
+  "path": "raw",
+  "cleaned": 0.707,
+  "raw": 0.982
+ },
+ "engine": "paddle-server",
+ "preprocess": {
+  "width": 1240,
+  "height": 1754,
+  "oriented": {
+   "width": 1240,
+   "height": 1754
+  },
+  "scaled": {
+   "width": 1240,
+   "height": 1754
+  },
+  "deskewDegrees": 0,
+  "steps": [
+   "none"
+  ]
+ },
+ "response": {
+  "engine": "paddle-server",
+  "engine_version": "3.7.0",
+  "width": 1240,
+  "height": 1754,
+  "rotated": 0,
+  "ms": 7930,
+  "lines": [
+   {
+    "text": "AIR WAYBILL",
+    "bbox": [
+     56,
+     56,
+     272,
+     93
+    ],
+    "conf": 0.982
+   },
+   {
+    "text": "MAWB No",
+    "bbox": [
+     56,
+     158,
+     157,
+     184
+    ],
+    "conf": 0.986
+   },
+   {
+    "text": "157-12345675",
+    "bbox": [
+     428,
+     153,
+     580,
+     183
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "HAWB No",
+    "bbox": [
+     55,
+     212,
+     155,
+     238
+    ],
+    "conf": 0.99
+   },
+   {
+    "text": "HAWB-SYN-77",
+    "bbox": [
+     427,
+     208,
+     593,
+     238
+    ],
+    "conf": 1
+   },
+   {
+    "text": "Shipper",
+    "bbox": [
+     54,
+     263,
+     135,
+     294
+    ],
+    "conf": 0.981
+   },
+   {
+    "text": "NOVA GEAR TRADING CO LTD",
+    "bbox": [
+     428,
+     264,
+     762,
+     289
+    ],
+    "conf": 0.964
+   },
+   {
+    "text": "Consignee",
+    "bbox": [
+     54,
+     318,
+     159,
+     349
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "QATAR SAMPLE IMPORTS WLL",
+    "bbox": [
+     430,
+     318,
+     766,
+     344
+    ],
+    "conf": 0.98
+   },
+   {
+    "text": "Airline",
+    "bbox": [
+     53,
+     369,
+     123,
+     402
+    ],
+    "conf": 0.959
+   },
+   {
+    "text": "SAMPLE AIRLINES CARGO",
+    "bbox": [
+     428,
+     371,
+     717,
+     397
+    ],
+    "conf": 0.992
+   },
+   {
+    "text": "Airport of departure",
+    "bbox": [
+     56,
+     426,
+     248,
+     455
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "ICN",
+    "bbox": [
+     426,
+     425,
+     472,
+     457
+    ],
+    "conf": 0.994
+   },
+   {
+    "text": "Airport of destination",
+    "bbox": [
+     58,
+     482,
+     259,
+     507
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "DOH",
+    "bbox": [
+     426,
+     478,
+     486,
+     511
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "Flight",
+    "bbox": [
+     50,
+     530,
+     119,
+     566
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "QR 8123 / 13-Sep-2026",
+    "bbox": [
+     427,
+     532,
+     688,
+     565
+    ],
+    "conf": 0.962
+   },
+   {
+    "text": "No of pieces",
+    "bbox": [
+     55,
+     589,
+     178,
+     616
+    ],
+    "conf": 0.988
+   },
+   {
+    "text": "50",
+    "bbox": [
+     426,
+     588,
+     462,
+     623
+    ],
+    "conf": 0.994
+   },
+   {
+    "text": "Gross weight",
+    "bbox": [
+     56,
+     642,
+     182,
+     669
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "600 KGS",
+    "bbox": [
+     427,
+     642,
+     530,
+     673
+    ],
+    "conf": 0.936
+   },
+   {
+    "text": "Chargeable weight",
+    "bbox": [
+     56,
+     696,
+     233,
+     725
+    ],
+    "conf": 0.984
+   },
+   {
+    "text": "720 KGS",
+    "bbox": [
+     426,
+     695,
+     527,
+     727
+    ],
+    "conf": 0.933
+   },
+   {
+    "text": "Handling",
+    "bbox": [
+     55,
+     750,
+     146,
+     780
+    ],
+    "conf": 1
+   },
+   {
+    "text": "GEN, HEA",
+    "bbox": [
+     426,
+     750,
+     541,
+     781
+    ],
+    "conf": 0.972
+   },
+   {
+    "text": "Nature of goods",
+    "bbox": [
+     56,
+     806,
+     210,
+     832
+    ],
+    "conf": 0.995
+   },
+   {
+    "text": "AUTO PARTS",
+    "bbox": [
+     427,
+     802,
+     574,
+     833
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "Made-up document for software testing. Not a real shipment.",
+    "bbox": [
+     58,
+     1664,
+     524,
+     1687
+    ],
+    "conf": 0.982
+   }
+  ]
+ }
+}

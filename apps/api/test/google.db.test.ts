@@ -27,7 +27,7 @@ const ref = `GG-${run.toUpperCase()}`;
 let shipmentId: string;
 
 // Sample PDFs are local data, kept out of git (CI has none): tests that need them are skipped without them.
-const PDF = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../fixtures/pdf/05_packing_list.pdf');
+const PDF = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../test-corpus/documents/05_packing_list.pdf');
 const havePdf = fs.existsSync(PDF);
 const corpus = havePdf ? fs.readFileSync(PDF) : Buffer.alloc(0);
 // A valid PDF with a unique trailing comment, so every attachment has different bytes.
@@ -54,7 +54,7 @@ beforeAll(async () => {
   (deps.queue as unknown as { handler: unknown }).handler = async () => {};
   fake = await new FakeGoogle().start();
   api = await startApi(deps);
-  user = await newUser(db, T, 'documentation', { email: `doc.${run}@example.test` });
+  user = await newUser(db, T, 'operations', { email: `doc.${run}@example.test` });
   fake.address = user.email;
   c = await new Client(api.base).signIn(user.email);
   shipmentId = (await c.post('/shipments', { reference: ref })).body.id;
@@ -88,7 +88,7 @@ describe('connect (read-only consent), on Google\'s own page', () => {
     expect(st.notice).toMatch(/visible to everyone who can see that shipment/);
     mailboxId = st.mailbox.id;
     const row = await mbox();
-    expect(row.token_ciphertext).toMatch(/^v1\./);
+    expect(row.token_ciphertext).toMatch(/^v2\.default\./);
     expect(row.token_ciphertext).not.toContain('rt-1');
     expect((await c.get('/me')).body.user.email_verified_at).not.toBeNull();
   });

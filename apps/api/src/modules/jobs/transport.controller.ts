@@ -14,6 +14,7 @@ import { Need, recordDenial } from '../../common/permission.guard.ts';
 import { workflowActor } from '../../common/workflow-actor.ts';
 import { sendingInfo } from './mailbox-info.ts';
 import { jobMessageView } from './message-view.ts';
+import { InModule } from '../../common/module.guard.ts';
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Dates look like 2026-12-31').nullable().optional();
 const Details = z.object({
@@ -26,6 +27,7 @@ const Import = z.object({ csv: z.string().min(1).max(2_000_000) }).strict();
 const TRANSPORT_KINDS = ['delivery_request', 'truck_request', 'truck_booking'];
 
 /** Trucks, port appointments, delivery and the empty container's return. Prices and the haulier directory are Transport's (and the Owner's and Managers'). */
+@InModule('transport')
 @Controller()
 export class TransportController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}

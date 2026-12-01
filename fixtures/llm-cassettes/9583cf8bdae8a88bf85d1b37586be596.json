@@ -1,0 +1,233 @@
+{
+  "label": "structure shipping_instruction",
+  "recordedAt": "2026-11-19T13:54:21.606Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.booking_no": {
+        "value": "ONEDXB445901",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "parties.shipper_name": {
+        "value": "Hassan Brothers Trading LLC",
+        "block_ids": [
+          "b7"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": "Mombasa General Supplies Ltd",
+        "block_ids": [
+          "b8"
+        ],
+        "confidence": "certain"
+      },
+      "parties.notify_name": {
+        "value": "Mombasa General Supplies Ltd",
+        "block_ids": [
+          "b16"
+        ],
+        "confidence": "certain"
+      },
+      "routing.vessel": {
+        "value": "ONE CYGNUS",
+        "block_ids": [
+          "b23"
+        ],
+        "confidence": "certain"
+      },
+      "routing.voyage": {
+        "value": "022E",
+        "block_ids": [
+          "b24"
+        ],
+        "confidence": "certain"
+      },
+      "routing.imo": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.pol": {
+        "value": "AEJEA",
+        "block_ids": [
+          "b25"
+        ],
+        "confidence": "certain"
+      },
+      "routing.pod": {
+        "value": "KEMBA",
+        "block_ids": [
+          "b26"
+        ],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.place_of_receipt": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "720 Cartons",
+        "block_ids": [
+          "b36",
+          "b42"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "Cartons",
+        "block_ids": [
+          "b36",
+          "b42"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "12,800.00 kg",
+        "block_ids": [
+          "b42"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.volume_cbm": {
+        "value": "64.800 CBM",
+        "block_ids": [
+          "b42"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.goods_description": {
+        "value": "Household plastic articles, assorted",
+        "block_ids": [
+          "b40"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.hs_codes": [
+        {
+          "value": "3924.90.00.00.00",
+          "block_ids": [
+            "b41"
+          ],
+          "confidence": "certain"
+        }
+      ],
+      "cargo.containers": [
+        {
+          "number": {
+            "value": "ONEU4459013",
+            "block_ids": [
+              "b33"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": "KE4459001",
+            "block_ids": [
+              "b34"
+            ],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": "45G1",
+            "block_ids": [
+              "b35"
+            ],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "other_details": [
+        {
+          "label": "Issuer",
+          "value": "Gulf Line Shipping LLC",
+          "block_ids": [
+            "b1"
+          ]
+        },
+        {
+          "label": "Issuer address and TRN",
+          "value": "Freight Forwarding & Customs Clearance · Office 1204, Jebel Ali Free Zone, Dubai, UAE · TRN 100447188200003 · +971 4 881 4471",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Document title",
+          "value": "SHIPPING INSTRUCTION",
+          "block_ids": [
+            "b3"
+          ]
+        },
+        {
+          "label": "Addressed to",
+          "value": "To Ocean Network Express",
+          "block_ids": [
+            "b4"
+          ]
+        },
+        {
+          "label": "Shipper address",
+          "value": "Shop 22, Deira Naif Road, Dubai, United Arab Emirates",
+          "block_ids": [
+            "b9",
+            "b11"
+          ]
+        },
+        {
+          "label": "Consignee address",
+          "value": "Nyerere Avenue, Industrial Area, Mombasa 80100, Kenya",
+          "block_ids": [
+            "b10",
+            "b12"
+          ]
+        },
+        {
+          "label": "Freight terms",
+          "value": "Prepaid",
+          "block_ids": [
+            "b17"
+          ]
+        },
+        {
+          "label": "B/L type",
+          "value": "Express release",
+          "block_ids": [
+            "b18"
+          ]
+        },
+        {
+          "label": "Description of goods label",
+          "value": "Description of goods (to appear on the bill of lading)",
+          "block_ids": [
+            "b39"
+          ]
+        },
+        {
+          "label": "SI submission",
+          "value": "SI submitted 11-Oct-2026 2000 hrs against cut-off 12-Oct-2026 1000 hrs",
+          "block_ids": [
+            "b43"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 5154,
+      "outputTokens": 2058
+    }
+  }
+}

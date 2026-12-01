@@ -6,19 +6,22 @@
 //     PDFs and images (png/jpg/tif). --fresh-tenant processes into a new throwaway tenant, so files
 //     already uploaded elsewhere are not de-duplicated and nothing comes from the extraction cache
 //     (use it for timing runs). Prints seconds per pipeline stage per document.
+import { internalLlmMode } from '@marsa/kernel';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createPool, withTenant } from '@marsa/db';
-import { createDeps, handleJob, ingestUpload, InlineQueue, reconcileShipment } from '@marsa/module-consistency';
+import { createDeps, handleJob, ingestUpload, InlineQueue, reconcileShipment, setExtractionV2 } from '@marsa/module-consistency';
+import { fileSink, setUsageSink } from '@marsa/platform';
 import { loadEnv } from '../../packages/db/src/env.ts';
 import { randomUUID } from 'node:crypto';
 import { DEV_TENANT_ID, seedReferenceTables, seedTenant } from './seed.ts';
 
 loadEnv();
+setUsageSink(fileSink);   // a model call needs a usage record: these runs write theirs to MARSA_USAGE_LOG
 // D-08 / D-33: only synthetic documents may reach a model. Outside cassette mode, refuse any directory
 // that is not under a synthetic corpus (Argus and qa hold a real bill of lading; test-corpus holds real documents).
-const MODEL_ALLOWED = ['fixtures/corpora/synthetic', 'test-corpus-synthetic', 'fixtures/synthetic-v2'].map((d) => path.resolve(d) + path.sep);
-const llmMode = process.env.LLM_MODE ?? 'cassette';
+const MODEL_ALLOWED = ['fixtures/corpora/synthetic', 'test-corpus-synthetic', 'test-corpus-parity', 'fixtures/synthetic-v2'].map((d) => path.resolve(d) + path.sep);
+const llmMode = internalLlmMode();
 {
   const target = path.resolve(process.argv.slice(2).find((a) => !a.startsWith('--')) ?? 'fixtures/corpora/argus/documents') + path.sep;
   if (llmMode !== 'cassette' && !MODEL_ALLOWED.some((d) => target.startsWith(d))) {
@@ -36,6 +39,7 @@ const db = createPool();
 await seedReferenceTables();
 await seedTenant(db, TENANT, TENANT === DEV_TENANT_ID ? 'Demo Forwarder W.L.L' : `Timing run ${TENANT.slice(0, 8)}`);
 if (TENANT !== DEV_TENANT_ID) console.log(`fresh tenant ${TENANT}`);
+if (flags.has('--v2')) await setExtractionV2(db, TENANT, true, 'user:corpus-runner'); // the Phase 3 document types are read from the v2 catalogue
 const queue = new InlineQueue();
 const deps = await createDeps({ db, queue });
 queue.handler = (job) => handleJob(deps, job);
@@ -44,8 +48,8 @@ const shipmentId = await withTenant(db, TENANT, async (tx) =>
   (await tx.query(`INSERT INTO shipment (tenant_id, reference) VALUES ($1, $2) RETURNING id`, [TENANT, reference])).rows[0].id);
 console.log(`shipment ${reference} (${shipmentId})`);
 
-for (const file of fs.readdirSync(dir).filter((f) => /\.(pdf|png|jpe?g|tiff?)$/i.test(f)).sort()) {
-  const r = await ingestUpload(deps, { tenantId: TENANT, shipmentId, filename: file, bytes: fs.readFileSync(path.join(dir, file)), actor: 'user:corpus-runner' });
+for (const file of fs.readdirSync(fs.existsSync(path.join(dir, 'documents')) ? path.join(dir, 'documents') : dir).filter((f) => /\.(pdf|png|jpe?g|tiff?)$/i.test(f)).sort()) {
+  const r = await ingestUpload(deps, { tenantId: TENANT, shipmentId, filename: file, bytes: fs.readFileSync(path.join(fs.existsSync(path.join(dir, 'documents')) ? path.join(dir, 'documents') : dir, file)), actor: 'user:corpus-runner' });
   console.log(`  uploaded ${file}${r.duplicate ? ' (duplicate)' : ''}`);
 }
 await reconcileShipment(deps, TENANT, shipmentId);

@@ -1,7 +1,7 @@
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import type { BBox } from '@marsa/kernel';
-import { INK, png, type Rgb } from '../../../fixtures/agent-cases/whatsapp/files.ts';
+import { INK, png, type Rgb } from './image-fixtures.ts';
 import { CROP_MAX_BYTES, cropBox, cropKey, cropRegion, storedCrops } from '../src/ocr/crop.ts';
 import { MemoryObjectStore } from '../src/storage/s3.ts';
 

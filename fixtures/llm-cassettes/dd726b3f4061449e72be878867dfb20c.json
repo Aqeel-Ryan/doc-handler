@@ -1,0 +1,96 @@
+{
+  "label": "generate vision_escalation",
+  "recordedAt": "2026-11-29T20:48:42.002Z",
+  "latencyMs": 5480,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "invoice.lines[0].line_no",
+          "value": ""
+        },
+        {
+          "path": "invoice.lines[0].quantity",
+          "value": "1"
+        },
+        {
+          "path": "invoice.lines[0].unit_price",
+          "value": "800.00"
+        },
+        {
+          "path": "invoice.lines[0].amount",
+          "value": "800.00"
+        },
+        {
+          "path": "invoice.lines[0].tax_amount",
+          "value": "120.00"
+        },
+        {
+          "path": "invoice.lines[0].vat_percent",
+          "value": "15"
+        },
+        {
+          "path": "invoice.lines[1].line_no",
+          "value": ""
+        },
+        {
+          "path": "invoice.lines[1].quantity",
+          "value": "1"
+        },
+        {
+          "path": "invoice.lines[1].unit_price",
+          "value": "200.00"
+        },
+        {
+          "path": "invoice.lines[1].amount",
+          "value": "200.00"
+        },
+        {
+          "path": "invoice.lines[1].tax_amount",
+          "value": "30.00"
+        },
+        {
+          "path": "invoice.lines[1].vat_percent",
+          "value": "15"
+        },
+        {
+          "path": "invoice.lines[2].line_no",
+          "value": ""
+        },
+        {
+          "path": "invoice.lines[2].quantity",
+          "value": "1"
+        },
+        {
+          "path": "invoice.lines[2].unit_price",
+          "value": "150.00"
+        },
+        {
+          "path": "invoice.lines[2].amount",
+          "value": "150.00"
+        },
+        {
+          "path": "invoice.lines[2].tax_amount",
+          "value": "0.00"
+        },
+        {
+          "path": "invoice.lines[2].vat_percent",
+          "value": "0"
+        },
+        {
+          "path": "invoice.supplier_kind",
+          "value": ""
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "vision-escalation-2026-11-21.1",
+      "repairAttempted": false,
+      "inputTokens": 15337,
+      "outputTokens": 486
+    }
+  }
+}

@@ -1,0 +1,10 @@
+# Weekly pull requests for dependency and GitHub Actions updates. Each is reviewed and merged by a person; nothing is merged automatically.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 5
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }

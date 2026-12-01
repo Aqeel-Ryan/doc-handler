@@ -1,12 +1,13 @@
 id: R3.shipper_name
-version: "1.0.0"
+version: "1.1.0"
 title: Shipper name consistent across documents
 type: field_compare
 severity: warning
 compare:
   field: parties.shipper_name
-  documents: [booking_confirmation, commercial_invoice, shipping_instruction, cfs_cargo_receipt, draft_bill_of_lading,
-              final_bill_of_lading, certificate_of_origin, vgm_declaration]
+  documents: [booking_confirmation, commercial_invoice, shipping_instruction, cfs_cargo_receipt,
+              draft_bill_of_lading, final_bill_of_lading, certificate_of_origin, vgm_declaration, cmr,
+              air_waybill, sea_waybill, dg_declaration, phytosanitary_certificate, health_certificate]
   reference_priority: [final_bill_of_lading, draft_bill_of_lading, shipping_instruction, booking_confirmation]
 normalise: commercial
 confidence: { min_field_confidence: 0.95, combine: min }

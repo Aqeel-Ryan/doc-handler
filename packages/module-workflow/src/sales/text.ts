@@ -96,13 +96,9 @@ export function money(n: number, currency: string): string {
 
 export const EMAIL_RE = /^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+$/;
 
-/** Country names (and a few common spellings) -> ISO 3166 alpha-2. Enough for freight enquiries; extend as needed. */
-export const COUNTRY_CODES: Record<string, string> = {
-  qatar: 'QA', uae: 'AE', 'united arab emirates': 'AE', dubai: 'AE', 'abu dhabi': 'AE', 'saudi arabia': 'SA', ksa: 'SA', saudi: 'SA', kuwait: 'KW', bahrain: 'BH', oman: 'OM',
-  india: 'IN', pakistan: 'PK', bangladesh: 'BD', 'sri lanka': 'LK', china: 'CN', 'hong kong': 'HK', taiwan: 'TW', japan: 'JP', korea: 'KR', 'south korea': 'KR', singapore: 'SG',
-  malaysia: 'MY', indonesia: 'ID', thailand: 'TH', vietnam: 'VN', philippines: 'PH', turkey: 'TR', egypt: 'EG', 'united kingdom': 'GB', uk: 'GB', england: 'GB', germany: 'DE',
-  netherlands: 'NL', belgium: 'BE', france: 'FR', italy: 'IT', spain: 'ES', usa: 'US', 'united states': 'US', america: 'US', canada: 'CA', australia: 'AU', brazil: 'BR', 'south africa': 'ZA',
-};
+/** Country names to ISO codes: kept in the kernel with the port index (module-tracking reads the same table). */
+export { COUNTRY_CODES } from '@marsa/kernel';
+import { COUNTRY_CODES } from '@marsa/kernel';
 
 /**
  * A calendar date from the database as 'YYYY-MM-DD'. node-postgres turns a `date` column into a Date at LOCAL midnight, so

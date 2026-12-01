@@ -1,0 +1,76 @@
+{
+  "label": "generate second_read",
+  "recordedAt": "2026-11-21T16:08:19.698Z",
+  "latencyMs": 4270,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "dg.items[0].un_number",
+          "value": "UN1760",
+          "block_ids": [
+            "b24"
+          ]
+        },
+        {
+          "path": "dg.items[0].proper_shipping_name",
+          "value": "CORROSIVE LIQUID, N.O.S.",
+          "block_ids": [
+            "b25"
+          ]
+        },
+        {
+          "path": "dg.items[0].class",
+          "value": "8",
+          "block_ids": [
+            "b30"
+          ]
+        },
+        {
+          "path": "dg.items[0].packing_group",
+          "value": "II",
+          "block_ids": [
+            "b31"
+          ]
+        },
+        {
+          "path": "dg.items[1].un_number",
+          "value": "UN1993",
+          "block_ids": [
+            "b29"
+          ]
+        },
+        {
+          "path": "dg.items[1].proper_shipping_name",
+          "value": "FLAMMABLE LIQUID, N.O.S.",
+          "block_ids": [
+            "b32"
+          ]
+        },
+        {
+          "path": "dg.items[1].class",
+          "value": "3",
+          "block_ids": [
+            "b33"
+          ]
+        },
+        {
+          "path": "dg.items[1].flash_point",
+          "value": "23CC.C.",
+          "block_ids": [
+            "b35"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "second-read-2026-11-10.1",
+      "repairAttempted": false,
+      "inputTokens": 1237,
+      "outputTokens": 322
+    }
+  }
+}

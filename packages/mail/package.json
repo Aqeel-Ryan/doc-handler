@@ -5,7 +5,9 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./send": "./src/send-door.ts"
+    "./send": "./src/send-door.ts",
+    "./system": "./src/system-mailer.ts",
+    "./notice": "./src/notice-mailer.ts"
   },
   "scripts": {
     "typecheck": "tsc -p . --noEmit"
@@ -17,7 +19,7 @@
     "@marsa/kernel": "workspace:*",
     "@marsa/module-consistency": "workspace:*",
     "nodemailer": "10.0.16",
-    "postal-mime": "3.0.1"
+    "postal-mime": "4.2.1"
   },
   "devDependencies": {
     "@types/nodemailer": "8.0.2",

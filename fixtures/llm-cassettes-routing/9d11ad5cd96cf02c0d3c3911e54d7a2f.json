@@ -1,0 +1,39 @@
+{
+  "label": "generate second_read",
+  "recordedAt": "2026-11-21T16:08:12.018Z",
+  "latencyMs": 2184,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "refs.bl_no",
+          "value": "SWB-SYN-3001",
+          "block_ids": [
+            "b3"
+          ]
+        },
+        {
+          "path": "parties.consignee_name",
+          "value": "QATARSAMPLEIMPORTS WLL",
+          "block_ids": [
+            "b7"
+          ]
+        },
+        {
+          "path": "routing.legs[0].sequence",
+          "value": "",
+          "block_ids": []
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "second-read-2026-11-10.1",
+      "repairAttempted": false,
+      "inputTokens": 1108,
+      "outputTokens": 124
+    }
+  }
+}

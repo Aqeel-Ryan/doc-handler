@@ -8,7 +8,7 @@ import { FakeGoogle } from '../../../packages/mail/test/fake-google.ts';
 import { Client, newTenant, newUser, setupDb, startApi, testDeps } from './helpers.ts';
 
 /**
- * The Sales flow through the real routes and a fake Gmail: partners, the enquiry, the drafts, the one-click send (Sandbox
+ * The Sales flow through the real routes and a fake Gmail: partners, the enquiry, the drafts, the one-click send (to the real recipient,
  * redirect, content hash, double click, who may), then the replies coming back through the same matching the worker uses.
  */
 const run = randomUUID().slice(0, 8);
@@ -112,7 +112,6 @@ describe('from an enquiry to drafts, and a person’s click to send', () => {
     await S.post('/mail/google/callback', { code: 'good-code', state: sendUrl.searchParams.get('state') });
     const v = await salesView();
     expect(v.mailbox).toMatchObject({ connected: true, can_send: true, address: sales.email });
-    expect(v.sandbox).toBe(true);
   });
 
   it('Operations cannot send Sales mail even with a mailbox of their own: the job is not theirs', async () => {
@@ -121,19 +120,18 @@ describe('from an enquiry to drafts, and a person’s click to send', () => {
     expect(fake.sent).toHaveLength(0);
   });
 
-  it('one click sends exactly what is stored, redirected to the Owner while Sandbox is on', async () => {
+  it('one click sends exactly what is stored, to the partner address', async () => {
     const m = await draft('rfq', 'Han River');
     const r = await send(S, m);
-    expect(r.body).toMatchObject({ status: 'sent', sandbox: true, delivered_to: [owner.email] });
+    expect(r.body).toMatchObject({ status: 'sent', delivered_to: [`rates@hanriver${run}.example`] });
     expect(fake.sent).toHaveLength(1);
-    expect(fake.sent[0]!.raw).toMatch(new RegExp(`^To: ${owner.email}$`, 'm'));
+    expect(fake.sent[0]!.raw).toMatch(new RegExp(`^To: rates@hanriver${run}.example$`, 'm'));
     // The subject carries the route (→), so it is MIME-encoded in the raw mail; the stored record shows what was delivered.
-    const rec = await withTenant(db, T, async (tx) => (await tx.query(`SELECT subject, delivered_subject, delivered_to, sandbox FROM job_message WHERE id = $1`, [m.id])).rows[0]);
-    expect(rec).toMatchObject({ delivered_subject: `[SANDBOX] ${rec.subject}`, delivered_to: [owner.email], sandbox: true });
-    expect(fake.sent[0]!.raw).not.toContain(`hanriver${run}`);
+    const rec = await withTenant(db, T, async (tx) => (await tx.query(`SELECT subject, delivered_subject, delivered_to FROM job_message WHERE id = $1`, [m.id])).rows[0]);
+    expect(rec).toMatchObject({ delivered_subject: rec.subject, delivered_to: [`rates@hanriver${run}.example`] });
     const [a] = await audits('message.sent');
     expect(a).toMatchObject({ actor: `user:${sales.id}` });
-    expect(a!.data).toMatchObject({ kind: 'rfq', sandbox: true, to: [`rates@hanriver${run}.example`] });
+    expect(a!.data).toMatchObject({ kind: 'rfq', to: [`rates@hanriver${run}.example`] });
     expect(await draft('rfq', 'Han River')).toMatchObject({ status: 'sent' });
   });
 

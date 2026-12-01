@@ -1,0 +1,238 @@
+{
+ "chose": {
+  "path": "cleaned",
+  "cleaned": 0.98,
+  "raw": 0.957
+ },
+ "engine": "paddle-server",
+ "preprocess": {
+  "width": 1444,
+  "height": 1897,
+  "oriented": {
+   "width": 1315,
+   "height": 1806
+  },
+  "scaled": {
+   "width": 1315,
+   "height": 1806
+  },
+  "deskewDegrees": 4.2,
+  "steps": [
+   "exif-orient",
+   "grayscale",
+   "normalise",
+   "flatten",
+   "deskew 4.2°"
+  ]
+ },
+ "response": {
+  "engine": "paddle-server",
+  "engine_version": "3.7.0",
+  "width": 1444,
+  "height": 1897,
+  "rotated": 0,
+  "ms": 7961,
+  "lines": [
+   {
+    "text": "VERIFIED GROSS MASS DECLARATION",
+    "bbox": [
+     256,
+     127,
+     794,
+     164
+    ],
+    "conf": 0.975
+   },
+   {
+    "text": "Booking No",
+    "bbox": [
+     246,
+     225,
+     351,
+     259
+    ],
+    "conf": 0.985
+   },
+   {
+    "text": "BKG-SYN-77",
+    "bbox": [
+     572,
+     225,
+     702,
+     255
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "Shipper",
+    "bbox": [
+     239,
+     278,
+     317,
+     316
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "NOVA GEAR TRADING CO LTD",
+    "bbox": [
+     570,
+     280,
+     867,
+     308
+    ],
+    "conf": 0.958
+   },
+   {
+    "text": "VGM",
+    "bbox": [
+     235,
+     331,
+     291,
+     368
+    ],
+    "conf": 0.987
+   },
+   {
+    "text": "4,620 KGS",
+    "bbox": [
+     564,
+     332,
+     678,
+     366
+    ],
+    "conf": 0.97
+   },
+   {
+    "text": "Tare",
+    "bbox": [
+     233,
+     389,
+     283,
+     421
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "3,900 KGS",
+    "bbox": [
+     563,
+     385,
+     678,
+     420
+    ],
+    "conf": 0.943
+   },
+   {
+    "text": "Method",
+    "bbox": [
+     230,
+     442,
+     306,
+     473
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "METHOD 2",
+    "bbox": [
+     560,
+     440,
+     682,
+     473
+    ],
+    "conf": 0.976
+   },
+   {
+    "text": "Date",
+    "bbox": [
+     224,
+     495,
+     278,
+     531
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "14-Sep-2026",
+    "bbox": [
+     559,
+     494,
+     697,
+     528
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "Container",
+    "bbox": [
+     220,
+     582,
+     304,
+     612
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "Seal",
+    "bbox": [
+     726,
+     582,
+     770,
+     612
+    ],
+    "conf": 0.991
+   },
+   {
+    "text": "MSKU1234565",
+    "bbox": [
+     217,
+     624,
+     362,
+     653
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "SL1001",
+    "bbox": [
+     722,
+     621,
+     806,
+     658
+    ],
+    "conf": 0.993
+   },
+   {
+    "text": "TGHU3456780",
+    "bbox": [
+     212,
+     672,
+     368,
+     708
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "SL1002",
+    "bbox": [
+     720,
+     670,
+     807,
+     708
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "Made-up document for software testing Not a real shipment.",
+    "bbox": [
+     137,
+     1733,
+     604,
+     1762
+    ],
+    "conf": 0.979
+   }
+  ]
+ }
+}

@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { apiFetch, errorText } from '@/lib/client';
 import type { ImapPreset, MailStatus } from '@/lib/types';
 import { Icon } from '@/components/ui';
+import { T, useTr } from '@/components/T';
 
 type Security = 'tls' | 'starttls';
 interface Settings { imap_host: string; imap_port: number; imap_security: Security; smtp_host: string; smtp_port: number; smtp_security: Security; username: string }
@@ -19,6 +20,7 @@ const blank: Settings = { imap_host: '', imap_port: 993, imap_security: 'tls', s
  * never shown again.
  */
 export function ConnectImap({ s }: { s: MailStatus }) {
+  const tr = useTr();
   const router = useRouter();
   const existing = s.mailbox?.provider === 'imap' ? s.mailbox : null;
   const [email, setEmail] = useState(existing?.address ?? '');
@@ -64,8 +66,8 @@ export function ConnectImap({ s }: { s: MailStatus }) {
         setErr(null);
         const f = new FormData(e.currentTarget);
         const password = String(f.get('app_password') ?? '');
-        if (!existing && !password) return setErr({ text: 'Enter the app password.' });
-        if (!v.imap_host || !v.smtp_host) return setErr({ text: 'Fill in the IMAP and SMTP server names.' });
+        if (!existing && !password) return setErr({ text: tr('Enter the app password.') });
+        if (!v.imap_host || !v.smtp_host) return setErr({ text: tr('Fill in the IMAP and SMTP server names.') });
         setBusy(true);
         const r = await apiFetch('/mail/imap/connect', {
           method: 'POST', headers: { 'content-type': 'application/json' },
@@ -80,21 +82,21 @@ export function ConnectImap({ s }: { s: MailStatus }) {
         router.refresh();
       }}>
         <div className="field">
-          <label className="field-label" htmlFor="mail-address">Email address</label>
+          <label className="field-label" htmlFor="mail-address"><T>Email address</T></label>
           <input id="mail-address" className="input" type="email" autoComplete="email" value={email} required
             onChange={(e) => { const a = e.target.value; setEmail(a); setFound(null); if (!userTouched) setV((x) => ({ ...x, username: a.trim() })); }} onBlur={(e) => detect(e.target.value.trim())} readOnly={!!existing} />
-          {checking && <span className="hint-text" role="status">Checking where this mailbox is…</span>}
+          {checking && <span className="hint-text" role="status"><T>Checking where this mailbox is…</T></span>}
         </div>
 
         {blocked ? (
           <div className="notice" role="alert" style={{ margin: 0 }}>
             {found!.message}
-            {(found!.kind === 'google' || found!.kind === 'microsoft') && <div style={{ marginBlockStart: 8 }}><Link href="/account#mailbox">Back to your account</Link></div>}
+            {(found!.kind === 'google' || found!.kind === 'microsoft') && <div style={{ marginBlockStart: 8 }}><Link href="/account#mailbox"><T>Back to your account</T></Link></div>}
           </div>
         ) : (
           <>
             <fieldset className="field" style={{ border: 0, padding: 0, margin: 0 }}>
-              <legend className="field-label" style={{ marginBlockEnd: 6 }}>Your mail provider</legend>
+              <legend className="field-label" style={{ marginBlockEnd: 6 }}><T>Your mail provider</T></legend>
               {s.imap_presets.map((p) => (
                 <label key={p.id} className="check-row">
                   <input type="radio" name="preset" checked={preset === p.id} onChange={() => choose(p)} />
@@ -102,57 +104,57 @@ export function ConnectImap({ s }: { s: MailStatus }) {
                 </label>
               ))}
               {found?.kind === 'zoho' && found.zoho_region && found.zoho_region !== 'zoho.com' && (
-                <p className="notice info" style={{ margin: 0 }}>Your mail is in Zoho&apos;s {found.zoho_region} data centre. Copy the server names from Zoho (see the steps).</p>
+                <p className="notice info" style={{ margin: 0 }}><T>Your mail is in Zoho&apos;s</T> {found.zoho_region} <T>data centre. Copy the server names from Zoho (see the steps).</T></p>
               )}
             </fieldset>
 
             {found?.source && found.source !== 'preset' && (
               <p className="notice info" style={{ margin: 0 }}>
-                These settings come from {SOURCE[found.source] ?? found.source}. Check them before you connect.
-                {found.check_domains.length > 0 && <> The servers are on <b>{found.check_domains.join(', ')}</b>, not on your own domain: make sure that is your mail provider.</>}
+                <T>These settings come from</T> {SOURCE[found.source] ?? found.source}<T>. Check them before you connect.</T>
+                {found.check_domains.length > 0 && <> <T>The servers are on</T> <b>{found.check_domains.join(', ')}</b><T>, not on your own domain: make sure that is your mail provider.</T></>}
               </p>
             )}
-            {found?.kind === 'other' && !found.settings && <p className="notice info" style={{ margin: 0 }}>No server settings were found for this address. Copy them from your mail provider&apos;s help pages.</p>}
+            {found?.kind === 'other' && !found.settings && <p className="notice info" style={{ margin: 0 }}><T>No server settings were found for this address. Copy them from your mail provider&apos;s help pages.</T></p>}
 
             <div className="server-grid">
               <div className="field">
-                <label className="field-label" htmlFor="imap-host">IMAP server (reading)</label>
+                <label className="field-label" htmlFor="imap-host"><T>IMAP server (reading)</T></label>
                 <input id="imap-host" className="input" value={v.imap_host} onChange={(e) => set('imap_host', e.target.value.trim())} autoCapitalize="off" spellCheck={false} />
               </div>
               <div className="field">
-                <label className="field-label" htmlFor="imap-port">Port</label>
+                <label className="field-label" htmlFor="imap-port"><T>Port</T></label>
                 <input id="imap-port" className="input" inputMode="numeric" value={v.imap_port} onChange={(e) => set('imap_port', Number(e.target.value.replace(/\D/g, '')) || 0)} />
               </div>
               <div className="field">
-                <label className="field-label" htmlFor="imap-sec">Encryption</label>
+                <label className="field-label" htmlFor="imap-sec"><T>Encryption</T></label>
                 <select id="imap-sec" className="input" value={v.imap_security} onChange={(e) => set('imap_security', e.target.value)}>
-                  <option value="tls">SSL/TLS</option><option value="starttls">STARTTLS</option>
+                  <option value="tls"><T>SSL/TLS</T></option><option value="starttls"><T>STARTTLS</T></option>
                 </select>
               </div>
               <div className="field">
-                <label className="field-label" htmlFor="smtp-host">SMTP server (sending)</label>
+                <label className="field-label" htmlFor="smtp-host"><T>SMTP server (sending)</T></label>
                 <input id="smtp-host" className="input" value={v.smtp_host} onChange={(e) => set('smtp_host', e.target.value.trim())} autoCapitalize="off" spellCheck={false} />
               </div>
               <div className="field">
-                <label className="field-label" htmlFor="smtp-port">Port</label>
+                <label className="field-label" htmlFor="smtp-port"><T>Port</T></label>
                 <input id="smtp-port" className="input" inputMode="numeric" value={v.smtp_port} onChange={(e) => {
                   const port = Number(e.target.value.replace(/\D/g, '')) || 0;
                   setV((x) => ({ ...x, smtp_port: port, smtp_security: port === 587 ? 'starttls' : port === 465 ? 'tls' : x.smtp_security }));
                 }} />
               </div>
               <div className="field">
-                <label className="field-label" htmlFor="smtp-sec">Encryption</label>
+                <label className="field-label" htmlFor="smtp-sec"><T>Encryption</T></label>
                 <select id="smtp-sec" className="input" value={v.smtp_security} onChange={(e) => set('smtp_security', e.target.value)}>
-                  <option value="tls">SSL/TLS</option><option value="starttls">STARTTLS</option>
+                  <option value="tls"><T>SSL/TLS</T></option><option value="starttls"><T>STARTTLS</T></option>
                 </select>
               </div>
             </div>
-            {zoho && <p className="hint-text secondary" style={{ margin: 0, fontSize: 14 }}>Zoho sends on port 465 (SSL/TLS) or 587 (STARTTLS). Both work.</p>}
+            {zoho && <p className="hint-text secondary" style={{ margin: 0, fontSize: 14 }}><T>Zoho sends on port 465 (SSL/TLS) or 587 (STARTTLS). Both work.</T></p>}
 
             <div className="field">
-              <label className="field-label" htmlFor="mail-username">Username</label>
+              <label className="field-label" htmlFor="mail-username"><T>Username</T></label>
               <input id="mail-username" className="input" value={v.username} onChange={(e) => { setUserTouched(true); set('username', e.target.value.trim()); }} autoComplete="username" autoCapitalize="off" spellCheck={false} />
-              <span className="hint-text">Usually your full email address.</span>
+              <span className="hint-text"><T>Usually your full email address.</T></span>
             </div>
             <div>
               <AppPassword optional={!!existing} />
@@ -161,32 +163,32 @@ export function ConnectImap({ s }: { s: MailStatus }) {
             {err && (
               <div className="form-error" role="alert">
                 {err.text}
-                {err.reason === 'auth' && zoho && <> In Zoho, an app password is needed if you use two-factor sign-in.</>}
+                {err.reason === 'auth' && zoho && <> <T>In Zoho, an app password is needed if you use two-factor sign-in.</T></>}
               </div>
             )}
             <div className="actions">
-              <button className="button primary" type="submit" disabled={busy || !email}><Icon name="mail" />{busy ? 'Testing the connection…' : 'Test connection'}</button>
-              <Link className="button" href="/account#mailbox">Cancel</Link>
+              <button className="button primary" type="submit" disabled={busy || !email}><Icon name="mail" />{busy ? tr('Testing the connection…') : tr('Test connection')}</button>
+              <Link className="button" href="/account#mailbox"><T>Cancel</T></Link>
             </div>
-            <p className="secondary small" style={{ margin: 0 }}>Test connection signs in and opens your inbox read-only. Nothing is read or stored until you press Start on the next screen.</p>
+            <p className="secondary small" style={{ margin: 0 }}><T>Test connection signs in and opens your inbox read-only. Nothing is read or stored until you press Start on the next screen.</T></p>
           </>
         )}
       </form>
 
       <aside className="card card-pad form-stack" aria-labelledby="zoho-steps">
-        <h2 id="zoho-steps" className="card-title" style={{ margin: 0 }}>Zoho Mail: before you connect</h2>
+        <h2 id="zoho-steps" className="card-title" style={{ margin: 0 }}><T>Zoho Mail: before you connect</T></h2>
         <ol className="steps-list">
-          <li><b>Turn on IMAP.</b> In Zoho Mail open Settings → Mail Accounts → your address → IMAP, tick <b>IMAP Access</b>, and save.</li>
-          <li><b>Create an app password</b> if you use two-factor sign-in (or sign in with Google, Apple or your company&apos;s login): Zoho Accounts → Security → App Passwords → Generate New Password. Call it &ldquo;MARSA&rdquo; and paste it here without spaces (Zoho shows it only once). Your normal password does not work then.</li>
-          <li><b>In a company account,</b> your administrator&apos;s email policy must allow IMAP. If Test connection says to ask your administrator, that is what to ask for.</li>
-          <li><b>Another Zoho region</b> (for example zoho.eu or zoho.in): copy the server names from Zoho: Settings → Mail Accounts → your address → <b>Server Configuration Details</b>.</li>
+          <li><b><T>Turn on IMAP.</T></b> <T>In Zoho Mail open Settings → Mail Accounts → your address → IMAP, tick</T> <b><T>IMAP Access</T></b><T>, and save.</T></li>
+          <li><b><T>Create an app password</T></b> <T>if you use two-factor sign-in (or sign in with Google, Apple or your company&apos;s login): Zoho Accounts → Security → App Passwords → Generate New Password. Call it &ldquo;MARSA&rdquo; and paste it here without spaces (Zoho shows it only once). Your normal password does not work then.</T></li>
+          <li><b><T>In a company account,</T></b> <T>your administrator&apos;s email policy must allow IMAP. If Test connection says to ask your administrator, that is what to ask for.</T></li>
+          <li><b><T>Another Zoho region</T></b> <T>(for example zoho.eu or zoho.in): copy the server names from Zoho: Settings → Mail Accounts → your address →</T> <b><T>Server Configuration Details</T></b>.</li>
         </ol>
-        <h2 className="card-title" style={{ margin: 0 }}>What MARSA does with it</h2>
+        <h2 className="card-title" style={{ margin: 0 }}><T>What MARSA does with it</T></h2>
         <ul className="steps-list">
-          <li>Reads your inbox without marking anything read, moving or deleting it.</li>
-          <li>Keeps the sender, recipients, date, subject and attachments of mail about your shipments, never the text.</li>
-          <li>Sends only after you allow it, and only when you press <b>Send now</b> on one message.</li>
-          <li>Your app password is stored encrypted and never shown again. Disconnecting deletes it.</li>
+          <li><T>Reads your inbox without marking anything read, moving or deleting it.</T></li>
+          <li><T>Keeps the sender, recipients, date, subject and attachments of mail about your shipments, never the text.</T></li>
+          <li><T>Sends only after you allow it, and only when you press</T> <b><T>Send now</T></b> <T>on one message.</T></li>
+          <li><T>Your app password is stored encrypted and never shown again. Disconnecting deletes it.</T></li>
         </ul>
       </aside>
     </div>
@@ -194,17 +196,18 @@ export function ConnectImap({ s }: { s: MailStatus }) {
 }
 
 function AppPassword({ optional }: { optional: boolean }) {
+  const tr = useTr();
   const [show, setShow] = useState(false);
   return (
     <div className="field">
-      <label className="field-label" htmlFor="app_password">App password</label>
+      <label className="field-label" htmlFor="app_password"><T>App password</T></label>
       <div style={{ position: 'relative' }}>
         <input id="app_password" className="input" name="app_password" type={show ? 'text' : 'password'} autoComplete="off" spellCheck={false}
-          placeholder={optional ? 'Leave empty to keep the saved one' : undefined} aria-describedby="app-password-hint" style={{ paddingInlineEnd: 84 }} />
+          placeholder={optional ? tr('Leave empty to keep the saved one') : undefined} aria-describedby="app-password-hint" style={{ paddingInlineEnd: 84 }} />
         <button type="button" className="button field-toggle" onClick={() => setShow(!show)} aria-pressed={show}
-          style={{ position: 'absolute', insetInlineEnd: 6, insetBlockStart: 0, minBlockSize: 44 }}>{show ? 'Hide' : 'Show'}</button>
+          style={{ position: 'absolute', insetInlineEnd: 6, insetBlockStart: 0, minBlockSize: 44 }}>{show ? tr('Hide') : tr('Show')}</button>
       </div>
-      <span id="app-password-hint" className="hint-text">Stored encrypted. MARSA never shows it again.</span>
+      <span id="app-password-hint" className="hint-text"><T>Stored encrypted. MARSA never shows it again.</T></span>
     </div>
   );
 }

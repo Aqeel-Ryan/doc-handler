@@ -1,0 +1,354 @@
+{
+ "chose": {
+  "path": "raw",
+  "cleaned": 0.652,
+  "raw": 0.981
+ },
+ "engine": "paddle-server",
+ "preprocess": {
+  "width": 1240,
+  "height": 1754,
+  "oriented": {
+   "width": 1240,
+   "height": 1754
+  },
+  "scaled": {
+   "width": 1240,
+   "height": 1754
+  },
+  "deskewDegrees": 0,
+  "steps": [
+   "none"
+  ]
+ },
+ "response": {
+  "engine": "paddle-server",
+  "engine_version": "3.7.0",
+  "width": 1240,
+  "height": 1754,
+  "rotated": 0,
+  "ms": 8457,
+  "lines": [
+   {
+    "text": "TERMINAL INVOICE",
+    "bbox": [
+     56,
+     57,
+     378,
+     91
+    ],
+    "conf": 0.957
+   },
+   {
+    "text": "Invoice No",
+    "bbox": [
+     55,
+     155,
+     162,
+     185
+    ],
+    "conf": 0.992
+   },
+   {
+    "text": "SPT-26-8891",
+    "bbox": [
+     426,
+     153,
+     575,
+     183
+    ],
+    "conf": 1
+   },
+   {
+    "text": "Date",
+    "bbox": [
+     52,
+     209,
+     109,
+     241
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "16-Sep-2026",
+    "bbox": [
+     427,
+     208,
+     576,
+     238
+    ],
+    "conf": 1
+   },
+   {
+    "text": "Issued by",
+    "bbox": [
+     54,
+     263,
+     150,
+     293
+    ],
+    "conf": 0.95
+   },
+   {
+    "text": "SAMPLE PORT TERMINAL SERVICES WLL",
+    "bbox": [
+     427,
+     263,
+     881,
+     291
+    ],
+    "conf": 0.969
+   },
+   {
+    "text": "Bill to",
+    "bbox": [
+     54,
+     316,
+     118,
+     348
+    ],
+    "conf": 0.956
+   },
+   {
+    "text": "DEMO FORWARDER W.L.L",
+    "bbox": [
+     430,
+     320,
+     716,
+     342
+    ],
+    "conf": 0.956
+   },
+   {
+    "text": "Your ref",
+    "bbox": [
+     55,
+     373,
+     140,
+     400
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "J-26-00777",
+    "bbox": [
+     427,
+     371,
+     562,
+     398
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "B/L No",
+    "bbox": [
+     55,
+     428,
+     128,
+     455
+    ],
+    "conf": 0.966
+   },
+   {
+    "text": "SWB-SYN-3001",
+    "bbox": [
+     428,
+     426,
+     604,
+     453
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "Container",
+    "bbox": [
+     53,
+     480,
+     153,
+     509
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "MSKU1234565",
+    "bbox": [
+     426,
+     478,
+     590,
+     508
+    ],
+    "conf": 1
+   },
+   {
+    "text": "Currency",
+    "bbox": [
+     53,
+     534,
+     146,
+     564
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "QAR",
+    "bbox": [
+     424,
+     532,
+     483,
+     565
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "Description",
+    "bbox": [
+     55,
+     620,
+     159,
+     647
+    ],
+    "conf": 0.961
+   },
+   {
+    "text": "Qty",
+    "bbox": [
+     754,
+     619,
+     795,
+     651
+    ],
+    "conf": 0.976
+   },
+   {
+    "text": "Amount",
+    "bbox": [
+     957,
+     623,
+     1030,
+     646
+    ],
+    "conf": 1
+   },
+   {
+    "text": "Terminal handling charge 40HC",
+    "bbox": [
+     58,
+     663,
+     392,
+     690
+    ],
+    "conf": 0.985
+   },
+   {
+    "text": "2",
+    "bbox": [
+     757,
+     664,
+     776,
+     692
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "1,820.00",
+    "bbox": [
+     955,
+     662,
+     1057,
+     694
+    ],
+    "conf": 0.995
+   },
+   {
+    "text": "Storage 3 days",
+    "bbox": [
+     55,
+     711,
+     216,
+     741
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "3",
+    "bbox": [
+     757,
+     714,
+     777,
+     743
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "600.00",
+    "bbox": [
+     954,
+     711,
+     1045,
+     742
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "Customs duty paid on behalf of consignee",
+    "bbox": [
+     58,
+     764,
+     502,
+     789
+    ],
+    "conf": 0.974
+   },
+   {
+    "text": "1",
+    "bbox": [
+     755,
+     765,
+     773,
+     790
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "1,250.00",
+    "bbox": [
+     955,
+     762,
+     1055,
+     794
+    ],
+    "conf": 0.993
+   },
+   {
+    "text": "TOTAL QAR",
+    "bbox": [
+     58,
+     813,
+     186,
+     840
+    ],
+    "conf": 0.993
+   },
+   {
+    "text": "3,670.00",
+    "bbox": [
+     955,
+     811,
+     1058,
+     843
+    ],
+    "conf": 0.985
+   },
+   {
+    "text": "Made-up document for software testing. Not a real shipment",
+    "bbox": [
+     58,
+     1665,
+     524,
+     1687
+    ],
+    "conf": 0.982
+   }
+  ]
+ }
+}

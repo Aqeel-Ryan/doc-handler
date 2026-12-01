@@ -1,3 +1,4 @@
+import { requireGrant, type ApprovalGrant } from '@marsa/kernel';
 import { ForbiddenMailboxWrite, ReconnectNeeded, type Tokens } from './google.ts';
 import { freshMicrosoftTokens, MICROSOFT_SEND_SCOPE, type MicrosoftConfig } from './microsoft.ts';
 import { findSentFolder, openImap, type ImapOptions } from './imap.ts';
@@ -18,7 +19,8 @@ export class ImapSender {
   }
 
   /** Hands one message to the SMTP server. From must be the mailbox address. Called only after a person pressed Send. */
-  async sendRaw(rfc822: Uint8Array, envelope: { from: string; to: string[] }): Promise<void> {
+  async sendRaw(grant: ApprovalGrant, rfc822: Uint8Array, envelope: { from: string; to: string[] }): Promise<void> {
+    requireGrant(grant, ['email', 'job_message']);
     if (envelope.from !== this.mb.address) throw new ForbiddenMailboxWrite('From must be the mailbox address');
     const tr = await smtpTransport(smtpEndpoint(this.mb), imapLogin(this.mb), this.opts);
     try {
@@ -97,8 +99,38 @@ export class OutlookSender {
     return null;
   }
 
+  /**
+   * The native reply-all on a message in this mailbox (POST /me/messages/{id}/replyAll, which needs only Mail.Send, unlike createReplyAll). The thread, its
+   * References and the subject are Outlook's own. `to` and `cc` replace the default recipients so the stored CC list is exactly what the person approved.
+   * English goes as the plain-text `comment`. Arabic and two-language replies pass `html`, the HTML form of the SAME approved text (renderEmailHtml of the body), sent as the `message.body`
+   * with contentType "html": the docs of message: replyAll say to give "either a comment or the body property of the message parameter" (both is a 400), under Mail.Send alone. Graph then
+   * carries one body (HTML), not a text and an HTML part.
+   * Returns the copy found in Sent Items (its Message-ID and conversation id), or the id of the message answered when it cannot be found.
+   */
+  async replyAll(grant: ApprovalGrant, graphMessageId: string, a: { comment: string; html?: string; to: string[]; cc: string[]; conversationId: string | null; exclude?: string[] }): Promise<{ id: string; internetMessageId: string | null; conversationId: string | null }> {
+    requireGrant(grant, ['email', 'job_message']);
+    const rcpt = (xs: string[]) => xs.map((address) => ({ emailAddress: { address } }));
+    const startedAt = Date.now() - 2000;
+    await this.post(`/v1.0/me/messages/${encodeURIComponent(graphMessageId)}/replyAll`, JSON.stringify(a.html === undefined
+      ? { message: { toRecipients: rcpt(a.to), ccRecipients: rcpt(a.cc) }, comment: a.comment }
+      : { message: { toRecipients: rcpt(a.to), ccRecipients: rcpt(a.cc), body: { contentType: 'html', content: a.html } } }), 'application/json');
+    for (let attempt = 0; attempt < this.lookup.tries && a.conversationId; attempt++) {
+      if (attempt) await new Promise((r) => setTimeout(r, this.lookup.waitMs));
+      try {
+        const url = `${this.cfg.apiBase}/v1.0/me/mailFolders/sentitems/messages?${new URLSearchParams({ $filter: `conversationId eq '${a.conversationId.replace(/'/g, "''")}'`, $select: 'id,internetMessageId,conversationId,sentDateTime', $top: '10' })}`;
+        const r = await fetch(url, { headers: { authorization: `Bearer ${await this.access()}` } });
+        if (!r.ok) continue;
+        const hits = ((await r.json()) as { value?: Array<{ id: string; internetMessageId?: string; conversationId?: string; sentDateTime?: string }> }).value ?? [];
+        const mine = hits.filter((h) => h.sentDateTime && Date.parse(h.sentDateTime) >= startedAt && !(a.exclude ?? []).includes(h.internetMessageId ?? '')).sort((x, y) => Date.parse(y.sentDateTime!) - Date.parse(x.sentDateTime!))[0];
+        if (mine) return { id: mine.id, internetMessageId: mine.internetMessageId ?? null, conversationId: mine.conversationId ?? a.conversationId };
+      } catch { /* try again, then give up quietly: the message is already sent */ }
+    }
+    return { id: graphMessageId, internetMessageId: null, conversationId: a.conversationId };
+  }
+
   /** Returns the internet message id and conversation id Graph recorded. Called only after a person pressed Send. */
-  async sendRaw(rfc822: Uint8Array): Promise<{ id: string; internetMessageId: string | null; conversationId: string | null }> {
+  async sendRaw(grant: ApprovalGrant, rfc822: Uint8Array): Promise<{ id: string; internetMessageId: string | null; conversationId: string | null }> {
+    requireGrant(grant, ['email', 'job_message']);
     const head = Buffer.from(rfc822.subarray(0, 8192)).toString('utf8');
     const messageId = head.match(/^Message-ID:\s*(.+)$/im)?.[1]?.trim() ?? null;
     const subject = head.match(/^Subject:\s*(.+)$/im)?.[1]?.trim() ?? null;

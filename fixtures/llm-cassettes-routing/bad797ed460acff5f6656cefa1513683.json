@@ -1,0 +1,122 @@
+{
+  "label": "structure cmr",
+  "recordedAt": "2026-11-21T15:47:09.322Z",
+  "latencyMs": 4508,
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.document_no": {
+        "value": "CMR-SYN-101",
+        "block_ids": [
+          "b3"
+        ],
+        "confidence": "certain"
+      },
+      "parties.shipper_name": {
+        "value": "NOVAGEARTRADINGCOLTD",
+        "block_ids": [
+          "b7"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": "QATAR SAMPLE IMPORTS WLL",
+        "block_ids": [
+          "b9"
+        ],
+        "confidence": "certain"
+      },
+      "parties.carrier_name": {
+        "value": "SAMPLEROAD HAULAGELLC",
+        "block_ids": [
+          "b11"
+        ],
+        "confidence": "certain"
+      },
+      "routing.place_of_receipt": {
+        "value": "DAMMAM",
+        "block_ids": [
+          "b13"
+        ],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": "DOHA",
+        "block_ids": [
+          "b15"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "50CARTONS",
+        "block_ids": [
+          "b19"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "600KGS",
+        "block_ids": [
+          "b21"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.goods_description": {
+        "value": "AUTO PARTS",
+        "block_ids": [
+          "b23"
+        ],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": "12-5ep-2026",
+        "block_ids": [
+          "b5"
+        ],
+        "confidence": "likely"
+      },
+      "refs.vehicle_reg": {
+        "value": "TRK4471/TRL9902",
+        "block_ids": [
+          "b17"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "CARTONS",
+        "block_ids": [
+          "b19"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.volume_cbm": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.hs_codes": [],
+      "refs.invoice_no": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "other_details": [
+        {
+          "label": "Unlabelled garbled text",
+          "value": "Sade- douent tar soane tstiNut areal sh",
+          "block_ids": [
+            "b24"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 4014,
+      "outputTokens": 1161
+    }
+  }
+}

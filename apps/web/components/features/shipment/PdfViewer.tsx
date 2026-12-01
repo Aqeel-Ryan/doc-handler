@@ -1,8 +1,11 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { previewKind, previewProblem, type PreviewKind } from '@/lib/preview';
+import { T, useTr } from '@/components/T';
 
 type BBox = { x0: number; y0: number; x1: number; y1: number };
+/** A box for every value read on the page: drawn faintly so a person sees what MARSA read and what it missed. A click picks that value. */
+export interface PageBox { key: string; page: number; bbox: BBox; label: string }
 
 /**
  * The document beside the values. PDFs are drawn with pdf.js, images are shown as images. When a preview cannot be shown the page says why in
@@ -11,7 +14,8 @@ type BBox = { x0: number; y0: number; x1: number; y1: number };
  */
 const ZMIN = 0.5, ZMAX = 3, ZSTEP = 0.1;
 const clampZ = (z: number) => Math.round(Math.min(ZMAX, Math.max(ZMIN, z)) * 10) / 10;
-export function PdfViewer({ url, page, bbox, mime, filename }: { url: string; page: number; bbox: BBox | null; mime?: string | null; filename?: string | null }) {
+export function PdfViewer({ url, page, bbox, mime, filename, boxes, onPickBox }: { url: string; page: number; bbox: BBox | null; mime?: string | null; filename?: string | null; boxes?: PageBox[]; onPickBox?: (key: string) => void }) {
+  const tr = useTr();
   const kind: PreviewKind = previewKind(mime, filename);
   const canvas = useRef<HTMLCanvasElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
@@ -108,27 +112,31 @@ export function PdfViewer({ url, page, bbox, mime, filename }: { url: string; pa
     }
   }, [bbox, size]);
 
-  const open = <a className="button small" href={url} target="_blank" rel="noopener noreferrer">Open original</a>;
+  const open = <a className="button small" href={url} target="_blank" rel="noopener noreferrer"><T>Open original</T></a>;
   if (problem) {
     return (
       <div className="pdf-wrap preview-problem" role="status">
-        <p><b>No preview.</b> {problem}</p>
-        <p className="small muted">{filename ?? 'The file'} is stored as uploaded. {open}</p>
+        <p><b><T>No preview.</T></b> {problem}</p>
+        <p className="small muted">{filename ?? tr('The file')} <T>is stored as uploaded.</T> {open}</p>
       </div>
     );
   }
+  const all = size && boxes?.filter((b) => b.page === page).map((b) => (
+    <button key={b.key} type="button" className="hl-all" title={b.label} aria-label={tr('Show {label}', { label: b.label })} onClick={() => onPickBox?.(b.key)}
+      style={{ left: b.bbox.x0 * size.w - 2, top: b.bbox.y0 * size.h - 2, width: (b.bbox.x1 - b.bbox.x0) * size.w + 4, height: (b.bbox.y1 - b.bbox.y0) * size.h + 4 }} />
+  ));
   const hl = bbox && size && (
     <div className="hl" style={{ left: bbox.x0 * size.w - 3, top: bbox.y0 * size.h - 3, width: (bbox.x1 - bbox.x0) * size.w + 6, height: (bbox.y1 - bbox.y0) * size.h + 6 }} />
   );
   const pct = Math.round(zoom * 100);
   const bar = (
-    <div className="zoom-bar" role="group" aria-label="Zoom">
-      <button type="button" className="icon-btn" aria-label="Zoom out" disabled={zoom <= ZMIN} onClick={() => setZoom((z) => clampZ(z - ZSTEP))}>−</button>
-      <input type="range" min={ZMIN * 100} max={ZMAX * 100} step={ZSTEP * 100} value={pct} aria-label="Zoom level" aria-valuetext={`${pct}%`}
+    <div className="zoom-bar" role="group" aria-label={tr('Zoom')}>
+      <button type="button" className="icon-btn" aria-label={tr('Zoom out')} disabled={zoom <= ZMIN} onClick={() => setZoom((z) => clampZ(z - ZSTEP))}>−</button>
+      <input type="range" min={ZMIN * 100} max={ZMAX * 100} step={ZSTEP * 100} value={pct} aria-label={tr('Zoom level')} aria-valuetext={`${pct}%`}
         onChange={(e) => setZoom(clampZ(Number(e.target.value) / 100))} />
-      <button type="button" className="icon-btn" aria-label="Zoom in" disabled={zoom >= ZMAX} onClick={() => setZoom((z) => clampZ(z + ZSTEP))}>+</button>
+      <button type="button" className="icon-btn" aria-label={tr('Zoom in')} disabled={zoom >= ZMAX} onClick={() => setZoom((z) => clampZ(z + ZSTEP))}>+</button>
       <span className="zoom-pct mono" aria-hidden>{pct}%</span>
-      <button type="button" className="button small" disabled={zoom === 1} onClick={() => setZoom(1)} title="Fit the page to the width">Fit</button>
+      <button type="button" className="button small" disabled={zoom === 1} onClick={() => setZoom(1)} title={tr('Fit the page to the width')}><T>Fit</T></button>
       <span className="zoom-open">{open}</span>
     </div>
   );
@@ -137,9 +145,10 @@ export function PdfViewer({ url, page, bbox, mime, filename }: { url: string; pa
       <div className="pdf-wrap">
         <div className="pdf-scroll" ref={wrap}>
           <div className="pdf-page img-page" style={size ? { width: size.w, height: size.h } : undefined}>
-            <img src={url} alt={filename ? `Scan: ${filename}` : 'The uploaded document'} style={{ display: 'block', width: '100%', height: 'auto' }}
+            <img src={url} alt={filename ? tr('Scan: {filename}', { filename }) : tr('The uploaded document')} style={{ display: 'block', width: '100%', height: 'auto' }}
               onLoad={(e) => { const i = e.currentTarget; if (i.naturalWidth) setRatio(i.naturalHeight / i.naturalWidth); }}
               onError={() => setProblem(previewProblem('image', '404', null))} />
+            {all}
             {hl}
           </div>
         </div>
@@ -150,9 +159,10 @@ export function PdfViewer({ url, page, bbox, mime, filename }: { url: string; pa
   return (
     <div className="pdf-wrap">
       <div className="pdf-scroll" ref={wrap}>
-        {!doc && <p className="small muted" style={{ margin: 12 }} role="status">Loading the document…</p>}
+        {!doc && <p className="small muted" style={{ margin: 12 }} role="status"><T>Loading the document…</T></p>}
         <div className="pdf-page" style={size ? { width: size.w, height: size.h } : undefined}>
           <canvas ref={canvas} />
+          {all}
           {hl}
         </div>
       </div>

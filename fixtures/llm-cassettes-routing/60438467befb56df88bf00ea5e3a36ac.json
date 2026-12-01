@@ -1,0 +1,48 @@
+{
+  "label": "generate vision_escalation",
+  "recordedAt": "2026-11-21T19:05:46.142Z",
+  "latencyMs": 1914,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "cargo.gross_weight_kg",
+          "value": "600 KGS"
+        },
+        {
+          "path": "routing.flights[0].sequence",
+          "value": ""
+        },
+        {
+          "path": "routing.flights[0].flight_no",
+          "value": "QR 8123"
+        },
+        {
+          "path": "routing.flights[0].date",
+          "value": "13-Sep-2026"
+        },
+        {
+          "path": "cargo.handling_codes[0].code",
+          "value": "GEN"
+        },
+        {
+          "path": "cargo.handling_codes[1].code",
+          "value": "HEA"
+        },
+        {
+          "path": "cargo.package_count",
+          "value": "50"
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "vision-escalation-2026-11-21.1",
+      "repairAttempted": false,
+      "inputTokens": 3590,
+      "outputTokens": 188
+    }
+  }
+}

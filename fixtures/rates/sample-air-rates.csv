@@ -1,0 +1,10 @@
+Mode,Origin,Destination,Break kg,Rate,Currency,Minimum,Transit,Carrier,Valid from,Valid to,Notes
+AIR,Incheon,Doha,0,6.80,USD,150,2,Sample Air Cargo (synthetic),2026-10-01,2027-03-31,made-up rate
+AIR,Incheon,Doha,45,5.90,USD,150,2,Sample Air Cargo (synthetic),2026-10-01,2027-03-31,
+AIR,Incheon,Doha,100,5.10,USD,150,2,Sample Air Cargo (synthetic),2026-10-01,2027-03-31,
+AIR,Incheon,Doha,300,4.40,USD,150,2,Sample Air Cargo (synthetic),2026-10-01,2027-03-31,
+AIR,Incheon,Doha,500,3.90,USD,150,2,Sample Air Cargo (synthetic),2026-10-01,2027-03-31,
+AIR,Incheon,Doha,1000,3.50,USD,150,2,Sample Air Cargo (synthetic),2026-10-01,2027-03-31,
+AIR,Dubai,Doha,0,2.10,USD,90,1,Sample Air Cargo (synthetic),2026-10-01,2027-03-31,
+AIR,Dubai,Doha,100,1.80,USD,90,1,Sample Air Cargo (synthetic),2026-10-01,2027-03-31,
+AIR,Dubai,Doha,abc,1.50,USD,90,1,Sample Air Cargo (synthetic),2026-10-01,2027-03-31,a bad break: skipped

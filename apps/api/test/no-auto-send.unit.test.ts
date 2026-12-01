@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { TELEGRAM_APPROVABLE as TELEGRAM_APPROVABLE_KINDS } from '@marsa/module-workflow';
 
 /**
  * MARSA never sends a message by itself. Proven structurally:
@@ -80,7 +81,12 @@ describe('no code path from the draft generator or any scheduler can send', () =
   });
 
   it('IMAP/SMTP: SMTP delivery and the Sent-folder copy exist only in the send door, which only the Send route imports', () => {
-    expect(all.filter((f) => /\.sendMail\(/.test(text.get(f)!)).map(rel)).toEqual(['packages/mail/src/send-door.ts']);
+    // The only other sendMail is the sign-in mailer (confirm your email, reset your password) to the account holder: no shipment content,
+    // imported only by the API's own system-mailer.ts, never reachable from the worker or the chat.
+    // The third is the notice mailer (D-52): a person's OWN alerts to their OWN verified address, when they asked. Its limits are pinned in the next test.
+    expect(all.filter((f) => /\.sendMail\(/.test(text.get(f)!)).map(rel).sort()).toEqual(['packages/mail/src/notice-mailer.ts', 'packages/mail/src/send-door.ts', 'packages/mail/src/system-mailer.ts']);
+    expect(all.filter((f) => /from\s+['"](?:@marsa\/mail\/system|[^'"]*system-mailer\.ts)['"]/.test(text.get(f)!)).map(rel).sort()).toEqual(['apps/api/src/common/system-mailer.ts', 'apps/api/src/modules/auth/auth.controller.ts']);
+    expect([...reachable('apps/worker/src/main.ts')].map(rel)).not.toContain('packages/mail/src/system-mailer.ts');
     expect(all.filter((f) => /\.appendTo\(/.test(text.get(f)!)).map(rel)).toEqual(['packages/mail/src/send-door.ts']);
     expect(all.filter((f) => /mayAppend:\s*true/.test(text.get(f)!)).map(rel)).toEqual(['packages/mail/src/send-door.ts']);
     expect(all.filter((f) => /from\s+['"](?:@marsa\/mail\/send|[^'"]*send-door\.ts)['"]/.test(text.get(f)!)).map(rel)).toEqual(['apps/api/src/modules/send/send.controller.ts']);
@@ -88,6 +94,36 @@ describe('no code path from the draft generator or any scheduler can send', () =
     const r = [...reachable('apps/worker/src/main.ts')].map(rel);
     expect(r).toContain('packages/mail/src/imap-sync.ts');
     expect(r).not.toContain('packages/mail/src/send-door.ts');
+  });
+
+  // Alert delivery (D-52) is INTERNAL ONLY. Its two doors are the notice mailer and the Telegram adapter, both used by one file in the worker, and the recipient is always read from the person's account.
+  it('alert delivery: the notice mailer is used only by the worker\'s notice pass, the operator\'s cost alert (an address from the server\'s own configuration) and the trial-erasure confirmation to the account holder, which take every address from the person\'s own account', () => {
+    expect(all.filter((f) => /from\s+['"](?:@marsa\/mail\/notice|[^'"]*notice-mailer\.ts)['"]/.test(text.get(f)!)).map(rel).sort()).toEqual(['apps/worker/src/cost-alert.ts', 'apps/worker/src/main.ts', 'apps/worker/src/notices.ts', 'apps/worker/src/trials.ts', 'tools/scripts/trial-erase.ts']);   // trials.ts only takes the type: the warnings and the erasure confirmation go to the account holder
+    expect(all.filter((f) => /smtpNoticeMailer\(/.test(text.get(f)!)).map(rel).sort()).toEqual(['apps/worker/src/main.ts', 'packages/mail/src/notice-mailer.ts', 'tools/scripts/trial-erase.ts']);
+    // the API never sends these (it only stores a person's preferences), and the mailer has no attachment, cc or bcc: one recipient, a subject and plain text
+    expect([...reachable('apps/api/src/main.ts')].map(rel)).not.toContain('packages/mail/src/notice-mailer.ts');
+    const mailer = text.get(path.join(root, 'packages/mail/src/notice-mailer.ts'))!;
+    expect(mailer).not.toMatch(/attachments|\bcc\b|bcc|replyTo/);
+    // the addresses come from the account (pendingDeliveries reads app_user.email and person_channel), never from an alert's data or a document
+    const mod = text.get(path.join(root, 'packages/module-workflow/src/phase8/notices.ts'))!;
+    expect(mod).toMatch(/u\.email_verified_at/);
+    expect(mod).toMatch(/pc\.kind = 'telegram' AND pc\.verified_at IS NOT NULL AND pc\.opted_in_at IS NOT NULL/);
+    expect(mod).not.toMatch(/\.data\??\.(email|to|address|telegram)\b|d\.(email|to|address)\b/);
+    // Telegram: only a person's own chat. Every send in the notice pass is audience 'person'; the adapter refuses 'external' whatever the grant.
+    const pass = text.get(path.join(root, 'apps/worker/src/notices.ts'))!;
+    expect(pass).not.toMatch(/audience:\s*'external'|grant/);
+    expect(pass).toMatch(/personByUser\(/);
+  });
+
+  it('a draft approved from Telegram is sent only through the Send route (no second send path), after two taps, for the two customer drafts', () => {
+    const hook = text.get(path.join(root, 'apps/api/src/modules/whatsapp/draft-approval.ts'))!;
+    expect(hook).not.toMatch(/claimJobMessage|markJobMessageSent|sendRaw|new ApprovalGate|approveAndConsume|INSERT INTO outbound_message/);
+    expect(hook).toMatch(/TELEGRAM_APPROVABLE/);
+    expect(TELEGRAM_APPROVABLE_KINDS).toEqual(['status_update', 'payment_reminder']);
+    // the hook is wired in one place, from the one provider app.module builds out of the Send route
+    expect(all.filter((f) => /SEND_JOB_MESSAGE/.test(text.get(f)!)).map(rel).sort()).toEqual(['apps/api/src/app.module.ts', 'apps/api/src/modules/whatsapp/draft-approval.ts', 'apps/api/src/modules/whatsapp/whatsapp.controller.ts']);
+    // the worker's Telegram polling (local development) has no approval hook: a tap there cannot send
+    expect(text.get(path.join(root, 'apps/worker/src/telegram-poll.ts'))).not.toMatch(/onButton|draftApprovalHook/);
   });
 
   it('only the Send route creates outgoing messages; nothing schedules one', () => {

@@ -1,0 +1,608 @@
+{
+ "chose": {
+  "path": "cleaned",
+  "cleaned": 0.962,
+  "raw": 0.959
+ },
+ "engine": "paddle-server",
+ "preprocess": {
+  "width": 2297,
+  "height": 3224,
+  "oriented": {
+   "width": 2264,
+   "height": 3200
+  },
+  "scaled": {
+   "width": 2264,
+   "height": 3200
+  },
+  "deskewDegrees": -0.6,
+  "steps": [
+   "exif-orient",
+   "grayscale",
+   "normalise",
+   "flatten",
+   "deskew -0.6°"
+  ]
+ },
+ "response": {
+  "engine": "paddle-server",
+  "engine_version": "3.7.0",
+  "width": 2297,
+  "height": 3224,
+  "rotated": 0,
+  "ms": 11579,
+  "lines": [
+   {
+    "text": "Gulf Line Shipping LLC",
+    "bbox": [
+     229,
+     199,
+     825,
+     254
+    ],
+    "conf": 0.97
+   },
+   {
+    "text": "Freight FonWarding& CustorhsClearance· Ofice 1204, Jebel Ali Free Zone, Dubai, UAE:TRN 100447188200003.+9714 881 4471",
+    "bbox": [
+     225,
+     240,
+     1811,
+     282
+    ],
+    "conf": 0.906
+   },
+   {
+    "text": "TAX INVOICE",
+    "bbox": [
+     225,
+     347,
+     504,
+     395
+    ],
+    "conf": 0.979
+   },
+   {
+    "text": "GLS/TV/2026/4476·2026-11-10",
+    "bbox": [
+     1601,
+     347,
+     2066,
+     387
+    ],
+    "conf": 0.962
+   },
+   {
+    "text": "To:HajarCeramics Trading LLC-SupplierTRN: 100447188200003",
+    "bbox": [
+     225,
+     427,
+     1228,
+     467
+    ],
+    "conf": 0.963
+   },
+   {
+    "text": "Job reference: MRS-4476 · B/L GLS4476HBL01 — Payment terms: 30 days",
+    "bbox": [
+     225,
+     472,
+     1326,
+     512
+    ],
+    "conf": 0.958
+   },
+   {
+    "text": "Descrlption",
+    "bbox": [
+     223,
+     536,
+     417,
+     584
+    ],
+    "conf": 0.969
+   },
+   {
+    "text": "Basis",
+    "bbox": [
+     742,
+     536,
+     843,
+     582
+    ],
+    "conf": 0.992
+   },
+   {
+    "text": "Ccy",
+    "bbox": [
+     1103,
+     534,
+     1186,
+     590
+    ],
+    "conf": 0.964
+   },
+   {
+    "text": "Net",
+    "bbox": [
+     1254,
+     534,
+     1332,
+     586
+    ],
+    "conf": 0.994
+   },
+   {
+    "text": "VAT",
+    "bbox": [
+     1577,
+     532,
+     1667,
+     586
+    ],
+    "conf": 0.994
+   },
+   {
+    "text": "VAT amt",
+    "bbox": [
+     1751,
+     534,
+     1904,
+     584
+    ],
+    "conf": 0.944
+   },
+   {
+    "text": "Ocean freight",
+    "bbox": [
+     221,
+     598,
+     435,
+     651
+    ],
+    "conf": 0.99
+   },
+   {
+    "text": "AEJEA to SADMM",
+    "bbox": [
+     744,
+     602,
+     1021,
+     645
+    ],
+    "conf": 0.92
+   },
+   {
+    "text": "AED",
+    "bbox": [
+     1101,
+     596,
+     1194,
+     649
+    ],
+    "conf": 0.976
+   },
+   {
+    "text": "3,600.00",
+    "bbox": [
+     1408,
+     598,
+     1553,
+     649
+    ],
+    "conf": 0.984
+   },
+   {
+    "text": "0%",
+    "bbox": [
+     1575,
+     596,
+     1651,
+     653
+    ],
+    "conf": 0.989
+   },
+   {
+    "text": "0.00",
+    "bbox": [
+     1986,
+     596,
+     2074,
+     651
+    ],
+    "conf": 0.994
+   },
+   {
+    "text": "Terminal handling, origin",
+    "bbox": [
+     225,
+     669,
+     588,
+     711
+    ],
+    "conf": 0.964
+   },
+   {
+    "text": "2 containers",
+    "bbox": [
+     737,
+     665,
+     931,
+     714
+    ],
+    "conf": 0.97
+   },
+   {
+    "text": "AED",
+    "bbox": [
+     1103,
+     661,
+     1194,
+     715
+    ],
+    "conf": 0.965
+   },
+   {
+    "text": "1,212.00",
+    "bbox": [
+     1408,
+     665,
+     1555,
+     715
+    ],
+    "conf": 0.974
+   },
+   {
+    "text": "0%",
+    "bbox": [
+     1579,
+     665,
+     1649,
+     715
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "0.00",
+    "bbox": [
+     1986,
+     661,
+     2074,
+     715
+    ],
+    "conf": 0.995
+   },
+   {
+    "text": "Inland haulage RAK to Jebel Ali",
+    "bbox": [
+     227,
+     731,
+     690,
+     772
+    ],
+    "conf": 0.953
+   },
+   {
+    "text": "2containers",
+    "bbox": [
+     737,
+     727,
+     931,
+     776
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "AED",
+    "bbox": [
+     1103,
+     727,
+     1196,
+     780
+    ],
+    "conf": 0.952
+   },
+   {
+    "text": "2,276.00",
+    "bbox": [
+     1410,
+     731,
+     1553,
+     776
+    ],
+    "conf": 0.98
+   },
+   {
+    "text": "0%",
+    "bbox": [
+     1577,
+     725,
+     1651,
+     782
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "0.00",
+    "bbox": [
+     1986,
+     727,
+     2074,
+     782
+    ],
+    "conf": 0.995
+   },
+   {
+    "text": "Documentation fee",
+    "bbox": [
+     225,
+     798,
+     508,
+     840
+    ],
+    "conf": 0.967
+   },
+   {
+    "text": "PerB/L",
+    "bbox": [
+     738,
+     792,
+     863,
+     842
+    ],
+    "conf": 0.986
+   },
+   {
+    "text": "AED",
+    "bbox": [
+     1103,
+     792,
+     1194,
+     844
+    ],
+    "conf": 0.981
+   },
+   {
+    "text": "275.00",
+    "bbox": [
+     1432,
+     794,
+     1555,
+     844
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "5%",
+    "bbox": [
+     1577,
+     796,
+     1651,
+     844
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "13.75",
+    "bbox": [
+     1970,
+     792,
+     2074,
+     844
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "Customs declaration",
+    "bbox": [
+     225,
+     860,
+     530,
+     903
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "Per declaration",
+    "bbox": [
+     742,
+     860,
+     971,
+     903
+    ],
+    "conf": 0.98
+   },
+   {
+    "text": "AED",
+    "bbox": [
+     1101,
+     856,
+     1194,
+     909
+    ],
+    "conf": 0.978
+   },
+   {
+    "text": "440.00",
+    "bbox": [
+     1429,
+     854,
+     1556,
+     909
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "5%",
+    "bbox": [
+     1579,
+     858,
+     1649,
+     909
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "22.00",
+    "bbox": [
+     1970,
+     856,
+     2074,
+     909
+    ],
+    "conf": 0.994
+   },
+   {
+    "text": "VGM submission",
+    "bbox": [
+     225,
+     925,
+     481,
+     967
+    ],
+    "conf": 0.984
+   },
+   {
+    "text": "2 containers",
+    "bbox": [
+     736,
+     925,
+     929,
+     967
+    ],
+    "conf": 0.965
+   },
+   {
+    "text": "AED",
+    "bbox": [
+     1103,
+     919,
+     1194,
+     971
+    ],
+    "conf": 0.982
+   },
+   {
+    "text": "92.00",
+    "bbox": [
+     1452,
+     921,
+     1555,
+     973
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "5%",
+    "bbox": [
+     1577,
+     919,
+     1651,
+     975
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "4.60",
+    "bbox": [
+     1986,
+     921,
+     2076,
+     975
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "Net total",
+    "bbox": [
+     223,
+     1042,
+     361,
+     1086
+    ],
+    "conf": 0.983
+   },
+   {
+    "text": "7,895.00",
+    "bbox": [
+     1930,
+     1044,
+     2072,
+     1088
+    ],
+    "conf": 0.986
+   },
+   {
+    "text": "VAT5%",
+    "bbox": [
+     217,
+     1100,
+     361,
+     1155
+    ],
+    "conf": 0.995
+   },
+   {
+    "text": "40.35",
+    "bbox": [
+     1970,
+     1102,
+     2076,
+     1155
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "Total due AED",
+    "bbox": [
+     225,
+     1173,
+     457,
+     1215
+    ],
+    "conf": 0.979
+   },
+   {
+    "text": "7,935.35",
+    "bbox": [
+     1926,
+     1171,
+     2074,
+     1221
+    ],
+    "conf": 0.982
+   },
+   {
+    "text": "Zero-rated lines relate to international transport of goods and directly related services.",
+    "bbox": [
+     225,
+     1257,
+     1458,
+     1298
+    ],
+    "conf": 0.975
+   },
+   {
+    "text": "Bank: Emirates NBD.A/C101-4471882-01.IBAN AE07 026000101447188201.SWIFT EBILAEAD",
+    "bbox": [
+     227,
+     1300,
+     1711,
+     1340
+    ],
+    "conf": 0.946
+   },
+   {
+    "text": "Tax invoice GLS/TV/2026/4476.Guf Line Shipping LLC.TRN100447188200003",
+    "bbox": [
+     207,
+     3051,
+     1107,
+     3085
+    ],
+    "conf": 0.913
+   }
+  ]
+ }
+}

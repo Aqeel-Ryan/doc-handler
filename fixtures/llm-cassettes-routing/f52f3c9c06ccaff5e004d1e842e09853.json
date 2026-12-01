@@ -1,0 +1,28 @@
+{
+  "label": "generate vision_escalation",
+  "recordedAt": "2026-11-21T19:05:51.985Z",
+  "latencyMs": 2295,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "parties.consignee_name",
+          "value": "QATAR SAMPLE IMPORTS WLL"
+        },
+        {
+          "path": "routing.legs[0].sequence",
+          "value": ""
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "vision-escalation-2026-11-21.1",
+      "repairAttempted": false,
+      "inputTokens": 3359,
+      "outputTokens": 69
+    }
+  }
+}

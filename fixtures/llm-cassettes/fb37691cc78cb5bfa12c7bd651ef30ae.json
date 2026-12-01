@@ -1,0 +1,24 @@
+{
+  "label": "vision arrival_notice",
+  "recordedAt": "2026-11-19T13:35:49.238Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "parties.consignee_name": "Al Masah Building Supplies Co.",
+      "cargo.package_count": "40 Pallets",
+      "cargo.gross_weight_kg": "44,200.00 kg",
+      "cargo.containers": [
+        "CMAU4476010",
+        "TCLU8029478"
+      ]
+    },
+    "meta": {
+      "provider": "anthropic-vision",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "vision-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 2999,
+      "outputTokens": 99
+    }
+  }
+}

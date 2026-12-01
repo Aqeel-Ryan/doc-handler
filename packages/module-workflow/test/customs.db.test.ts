@@ -6,7 +6,7 @@ import { loadEnv } from '@marsa/db/env';
 import { migrate } from '../../db/src/migrate.ts';
 import { seedReferenceTables } from '../../../tools/scripts/seed.ts';
 import {
-  createJob, customsTick, getDeclaration, getJob, handOff, listCharges, recordDutyPaid, recordInspection, recordReleased, recordSubmitted, setHsCode, setStage, tariffInfoOf, worksheetText,
+  createJob, customsTick, getDeclaration, getJob, handOff, listCharges, recordDutyPaid, recordInspection, recordReleased, recordSubmitted, setDutyPaidAt, setHsCode, setStage, tariffInfoOf, worksheetText, DUTY_PAID_AT_MISSING,
   type Actor, type FileSignalsLike, type TariffInfo,
 } from '../src/index.ts';
 
@@ -54,7 +54,8 @@ describe('the declaration worksheet is assembled and checked', () => {
     expect(await tx((t) => customsTick(t, jobId, sig(), TARIFF, NOW))).toEqual(['worksheet started', 'noted what the declaration waits on']);
     const d = (await tx((t) => getDeclaration(t, jobId)))!;
     expect(d.status).toBe('draft');
-    expect(d.missing).toEqual(['HS code confirmed by Customs (it is provisional)']);
+    // where the duty is paid is a decision Customs records, with no default: an import worksheet waits on it too
+    expect(d.missing).toEqual(['HS code confirmed by Customs (it is provisional)', DUTY_PAID_AT_MISSING]);
     expect(d.data).toMatchObject({ importer: 'ARGUS MIDDLE EAST W.L.L', bl_no: 'GLBL12345', gross_weight_kg: '1200', invoice_value: '20,000.00', invoice_currency: 'USD', duty_percent: 5, duty_estimate: 1000, duty_currency: 'USD', containers: ['MSCU1234567'] });
     expect((await events('customs.waiting'))[0]).toMatchObject({ actor: 'service:customs-automation' });
   });
@@ -82,6 +83,7 @@ describe('the declaration worksheet is assembled and checked', () => {
 
   it('Customs confirms the HS code; the worksheet is then complete and "ready to file", with the duty estimate; the CR number is only a warning', async () => {
     await tx((t) => setHsCode(t, people.customs!, jobId, { code: '870830000000' }, 'Brake pads, duty 5%'));
+    await tx((t) => setDutyPaidAt(t, people.customs!, jobId, 'destination'));
     await tx((t) => customsTick(t, jobId, sig({ facts: { ...FACTS, 'parties.consignee_cr_no': null } }), TARIFF, NOW));
     const d = (await tx((t) => getDeclaration(t, jobId)))!;
     expect(d).toMatchObject({ status: 'ready', missing: [] });
@@ -90,7 +92,7 @@ describe('the declaration worksheet is assembled and checked', () => {
     expect((await tx((t) => getJob(t, people.customs!, jobId)))!.stage).toBe('declaration_prep'); // a person files it: it never moves by itself
     const text = worksheetText('JOB-X', d.data);
     expect(text).toMatch(/Importer\s+ARGUS MIDDLE EAST W.L.L/);
-    expect(text).toMatch(/HS code\s+870830000000 \(confirmed\)/);
+    expect(text).toMatch(/HS code\s+8708.30.00.0000 \(confirmed\)/);
     expect(text).toMatch(/Duty \(estimate\)\s+USD 1000/);
   });
 });
@@ -165,6 +167,7 @@ describe('the free time and the other ways through', () => {
     await tx((t) => setStage(t, people.operations!, j, 'delivery_order'));
     await tx((t) => handOff(t, people.operations!, j, 'customs'));
     await tx((t) => setHsCode(t, people.customs!, j, { code: '870830000000' }, null));
+    await tx((t) => setDutyPaidAt(t, people.customs!, j, 'first_gcc_entry'));
     expect(tariffInfoOf({ status: 'unavailable' })).toBeNull();
     await tx((t) => customsTick(t, j, sig(), null, NOW));
     expect((await tx((t) => getDeclaration(t, j)))!.status).toBe('ready');

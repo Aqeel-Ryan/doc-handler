@@ -53,3 +53,6 @@ export function objectStoreFromEnv(): ObjectStore {
     ? new GcsObjectStore(process.env.GCS_BUCKET ?? 'marsa-documents')
     : S3ObjectStore.fromEnv();
 }
+
+/** A bucket handle for the data-sync tool (tools/scripts/data-sync.ts). Signs in with the caller's Google credentials. */
+export const openDataBucket = (name: string) => new Storage().bucket(name);

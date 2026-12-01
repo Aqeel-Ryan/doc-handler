@@ -21,6 +21,11 @@ export interface FieldCandidate {
   bbox: BBox | null;
   blockIds: string[];
   critical: boolean;
+  /** Set when a stronger model confirmed this value (model routing): the model, and the triggers that asked for it. Stored per field. */
+  readModel?: string;
+  escalatedBecause?: string[];
+  /** Read by code from the page (a QR code), not by a model: it has no place in the AI decision trail. */
+  decoded?: boolean;
 }
 
 const MODEL_CONFIDENCE = { certain: 0.99, likely: 0.85, unsure: 0.5 } as const;
@@ -32,6 +37,7 @@ export function squash(s: string): string {
   return collapseWhitespace(s).replace(/\s/g, '').toUpperCase();
 }
 
+export const unionBoxes = (boxes: BBox[]): BBox | null => union(boxes);
 function union(boxes: BBox[]): BBox | null {
   if (boxes.length === 0) return null;
   return {

@@ -1,0 +1,121 @@
+{
+  "label": "structure proof_of_delivery",
+  "recordedAt": "2026-11-19T13:36:52.521Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.document_no": {
+        "value": "211-922100200",
+        "block_ids": [
+          "b3"
+        ],
+        "confidence": "unsure"
+      },
+      "dates.issue_date": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": "Al Masah Building Supplies Co.",
+        "block_ids": [
+          "b6"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "40 Pallets",
+        "block_ids": [
+          "b15"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "Pallets",
+        "block_ids": [
+          "b15"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "other_details": [
+        {
+          "label": "Document title",
+          "value": "Proor ot delivery",
+          "block_ids": [
+            "b24"
+          ]
+        },
+        {
+          "label": "Delivery address",
+          "value": "King Saud Street, 2nd Induatrial City, Damman 34326, Saudi Arabia",
+          "block_ids": [
+            "b7",
+            "b9"
+          ]
+        },
+        {
+          "label": "Containers",
+          "value": "CMAU4476010TCLU8029478",
+          "block_ids": [
+            "b11"
+          ]
+        },
+        {
+          "label": "Seala intact on arrival",
+          "value": "Ye8",
+          "block_ids": [
+            "b13"
+          ]
+        },
+        {
+          "label": "Condition",
+          "value": "Apparent good order and condition",
+          "block_ids": [
+            "b17"
+          ]
+        },
+        {
+          "label": "Delivered on",
+          "value": "2026-11-1510:20",
+          "block_ids": [
+            "b19"
+          ]
+        },
+        {
+          "label": "Received by",
+          "value": "Faieal Al Qahtani",
+          "block_ids": [
+            "b21"
+          ]
+        },
+        {
+          "label": "Unlabelled header value",
+          "value": "VIOOM8 TY",
+          "block_ids": [
+            "b1"
+          ]
+        },
+        {
+          "label": "Unlabelled header value",
+          "value": "9",
+          "block_ids": [
+            "b2"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 2968,
+      "outputTokens": 1326
+    }
+  }
+}

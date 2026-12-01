@@ -1,0 +1,115 @@
+{
+  "label": "structure proof_of_delivery",
+  "recordedAt": "2026-11-19T13:51:46.980Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.document_no": {
+        "value": "POD-4453-01",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": "08-Oct-2026",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "likely"
+      },
+      "parties.consignee_name": {
+        "value": "Sharjah Textile Mills LLC",
+        "block_ids": [
+          "b8"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "310 Rolls",
+        "block_ids": [
+          "b16"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "Rolls",
+        "block_ids": [
+          "b16"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "other_details": [
+        {
+          "label": "Transport company",
+          "value": "Al Sahra Transport LLC",
+          "block_ids": [
+            "b1"
+          ]
+        },
+        {
+          "label": "Service",
+          "value": "Container haulage · Jebel Ali · +971 4 881 2044",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Delivery address",
+          "value": "Baniyas Road, Deira",
+          "block_ids": [
+            "b10"
+          ]
+        },
+        {
+          "label": "Container",
+          "value": "CMAU4453015",
+          "block_ids": [
+            "b12"
+          ]
+        },
+        {
+          "label": "Seals intact on arrival",
+          "value": "Yes",
+          "block_ids": [
+            "b14"
+          ]
+        },
+        {
+          "label": "Condition",
+          "value": "Apparent good order and condition",
+          "block_ids": [
+            "b18"
+          ]
+        },
+        {
+          "label": "Delivered on",
+          "value": "08-Oct-2026 0600 hrs",
+          "block_ids": [
+            "b20"
+          ]
+        },
+        {
+          "label": "Received by",
+          "value": "Deepa Krishnan",
+          "block_ids": [
+            "b22"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 2996,
+      "outputTokens": 552
+    }
+  }
+}

@@ -1,0 +1,260 @@
+[
+ {
+  "id": "air-en-1",
+  "lang": "en",
+  "subject": "Urgent air freight quote Incheon to Doha",
+  "body": "Hello,\nPlease quote air freight from Incheon Airport to Doha. URGENT, needed this week.\n3 pallets 120x80x100 cm, 150 kg each\n2 cartons 60x50x40 cm, 25 kg each\nCargo: spare parts. Incoterm FOB.\nThanks, Sara",
+  "expect": {
+   "mode": "AIR",
+   "origin_port": "Incheon",
+   "destination_port": "Doha",
+   "urgency": "urgent",
+   "pieces": [
+    {
+     "qty": 3,
+     "length_cm": 120,
+     "width_cm": 80,
+     "height_cm": 100,
+     "weight_kg": 150
+    },
+    {
+     "qty": 2,
+     "length_cm": 60,
+     "width_cm": 50,
+     "height_cm": 40,
+     "weight_kg": 25
+    }
+   ]
+  }
+ },
+ {
+  "id": "air-en-2",
+  "lang": "en",
+  "subject": "Air rates Dubai to Doha",
+  "body": "Dear team, we need an air cargo rate from Dubai to Doha for 4 boxes, each 50 x 40 x 30 cm, total weight 90 kg. Not urgent. Goods: electronics accessories.",
+  "expect": {
+   "mode": "AIR",
+   "origin_port": "Dubai",
+   "destination_port": "Doha",
+   "urgency": null,
+   "pieces": [
+    {
+     "qty": 4,
+     "length_cm": 50,
+     "width_cm": 40,
+     "height_cm": 30,
+     "weight_kg": null
+    }
+   ],
+   "weight_kg": 90
+  }
+ },
+ {
+  "id": "air-en-3",
+  "lang": "en",
+  "subject": "By air please",
+  "body": "Can you send us your price for sending 1 crate 1.2 x 0.8 x 1.0 m, 210 kg by air from Incheon to Doha? Needed ASAP, the machine is stopped.",
+  "expect": {
+   "mode": "AIR",
+   "origin_port": "Incheon",
+   "destination_port": "Doha",
+   "urgency": "urgent",
+   "pieces": [
+    {
+     "qty": 1,
+     "length_cm": 120,
+     "width_cm": 80,
+     "height_cm": 100,
+     "weight_kg": null
+    }
+   ],
+   "weight_kg": 210
+  }
+ },
+ {
+  "id": "air-en-4",
+  "lang": "en",
+  "subject": "Airfreight enquiry",
+  "body": "Hi, airfreight quote Doha - Dubai, 12 cartons of 40x30x30 cm at 8 kg each. Cargo ready 2 Dec. Incoterm EXW.",
+  "expect": {
+   "mode": "AIR",
+   "origin_port": "Doha",
+   "destination_port": "Dubai",
+   "urgency": null,
+   "pieces": [
+    {
+     "qty": 12,
+     "length_cm": 40,
+     "width_cm": 30,
+     "height_cm": 30,
+     "weight_kg": 8
+    }
+   ]
+  }
+ },
+ {
+  "id": "air-en-5",
+  "lang": "en",
+  "subject": "Quote request",
+  "body": "We would like a quotation for transporting medical consumables by air, Incheon airport to Doha airport. 5 pieces, 100x60x60 cm each, gross weight 320 kg in total. Please advise transit time.",
+  "expect": {
+   "mode": "AIR",
+   "origin_port": "Incheon",
+   "destination_port": "Doha",
+   "urgency": null,
+   "pieces": [
+    {
+     "qty": 5,
+     "length_cm": 100,
+     "width_cm": 60,
+     "height_cm": 60,
+     "weight_kg": null
+    }
+   ],
+   "weight_kg": 320
+  }
+ },
+ {
+  "id": "air-ar-1",
+  "lang": "ar",
+  "subject": "عرض سعر شحن جوي",
+  "body": "السلام عليكم، نريد عرض سعر لشحن جوي من انشون إلى الدوحة، عاجل. ٣ منصات بأبعاد ١٢٠×٨٠×١٠٠ سم، الوزن الإجمالي ١٢٠٠ كجم. البضاعة: قطع غيار.",
+  "expect": {
+   "mode": "AIR",
+   "origin_port": "Incheon",
+   "destination_port": "Doha",
+   "urgency": "urgent",
+   "pieces": [
+    {
+     "qty": 3,
+     "length_cm": 120,
+     "width_cm": 80,
+     "height_cm": 100,
+     "weight_kg": null
+    }
+   ],
+   "weight_kg": 1200
+  }
+ },
+ {
+  "id": "air-ar-2",
+  "lang": "ar",
+  "subject": "طلب سعر",
+  "body": "نرجو تزويدنا بسعر الشحن الجوي من دبي إلى الدوحة لعدد ٦ كراتين، كل كرتونة ٥٠×٤٠×٣٠ سم ووزنها ١٥ كجم.",
+  "expect": {
+   "mode": "AIR",
+   "origin_port": "Dubai",
+   "destination_port": "Doha",
+   "urgency": null,
+   "pieces": [
+    {
+     "qty": 6,
+     "length_cm": 50,
+     "width_cm": 40,
+     "height_cm": 30,
+     "weight_kg": 15
+    }
+   ]
+  }
+ },
+ {
+  "id": "air-ar-3",
+  "lang": "ar",
+  "subject": "شحنة مستعجلة",
+  "body": "نحتاج شحن جوي مستعجل من الدوحة إلى دبي، صندوق واحد ٨٠×٦٠×٦٠ سم، ٩٥ كجم.",
+  "expect": {
+   "mode": "AIR",
+   "origin_port": "Doha",
+   "destination_port": "Dubai",
+   "urgency": "urgent",
+   "pieces": [
+    {
+     "qty": 1,
+     "length_cm": 80,
+     "width_cm": 60,
+     "height_cm": 60,
+     "weight_kg": null
+    }
+   ],
+   "weight_kg": 95
+  }
+ },
+ {
+  "id": "road-en-1",
+  "lang": "en",
+  "subject": "Truck quote Dammam to Doha",
+  "body": "Need 2 full trucks (tautliner) from Dammam to Doha by road. Cargo: building materials, 40 tons.",
+  "expect": {
+   "mode": "FTL",
+   "origin_port": "Dammam",
+   "destination_port": "Doha",
+   "container_count": 2,
+   "weight_kg": 40000
+  }
+ },
+ {
+  "id": "road-en-2",
+  "lang": "en",
+  "subject": "LTL Dammam to Doha",
+  "body": "Please quote a part load by truck from Dammam to Doha: 6 pallets, 2,400 kg. Cargo: tiles.",
+  "expect": {
+   "mode": "LTL",
+   "origin_port": "Dammam",
+   "destination_port": "Doha",
+   "pallet_count": 6,
+   "weight_kg": 2400
+  }
+ },
+ {
+  "id": "road-en-3",
+  "lang": "en",
+  "subject": "Haulage rate",
+  "body": "Quote for one full truck load, Dubai to Doha, 22 tons of packaged food. Urgent.",
+  "expect": {
+   "mode": "FTL",
+   "origin_port": "Dubai",
+   "destination_port": "Doha",
+   "container_count": 1,
+   "weight_kg": 22000,
+   "urgency": "urgent"
+  }
+ },
+ {
+  "id": "road-ar-1",
+  "lang": "ar",
+  "subject": "عرض سعر شاحنة",
+  "body": "نحتاج عرض سعر لنقل بري بشاحنة كاملة من الدمام إلى الدوحة، الوزن ٢٠ طن",
+  "expect": {
+   "mode": "FTL",
+   "origin_port": "Dammam",
+   "destination_port": "Doha",
+   "weight_kg": 20000
+  }
+ },
+ {
+  "id": "road-ar-2",
+  "lang": "ar",
+  "subject": "شحنة جزئية",
+  "body": "نرجو سعر شحنة جزئية بالشاحنة من دبي إلى الدوحة، ٤ منصات، الوزن ١٨٠٠ كجم",
+  "expect": {
+   "mode": "LTL",
+   "origin_port": "Dubai",
+   "destination_port": "Doha",
+   "pallet_count": 4,
+   "weight_kg": 1800
+  }
+ },
+ {
+  "id": "road-ar-3",
+  "lang": "ar",
+  "subject": "نقل بري",
+  "body": "نحتاج شاحنتين لنقل مواد بناء من الدمام إلى الدوحة، عاجل",
+  "expect": {
+   "mode": "FTL",
+   "origin_port": "Dammam",
+   "destination_port": "Doha",
+   "container_count": 2,
+   "urgency": "urgent"
+  }
+ }
+]

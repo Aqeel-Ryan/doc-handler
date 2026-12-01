@@ -49,7 +49,7 @@ beforeAll(async () => {
   (deps.queue as unknown as { handler: unknown }).handler = async () => {};
   fake = await new FakeGraph().start();
   api = await startApi(deps);
-  user = await newUser(db, T, 'documentation', { email: `ol.${run}@example.test` });
+  user = await newUser(db, T, 'operations', { email: `ol.${run}@example.test` });
   fake.address = user.email;
   c = await new Client(api.base).signIn(user.email);
   await c.post('/shipments', { reference: ref });
@@ -95,7 +95,7 @@ describe("connect (read-only), on Microsoft's own page", () => {
     expect(st.mailbox).toMatchObject({ provider: 'microsoft', status: 'connected', sync_state: 'preview', send_allowed: false });
     mailboxId = st.mailbox.id;
     const row = await mbox();
-    expect(row.token_ciphertext).toMatch(/^v1\./);
+    expect(row.token_ciphertext).toMatch(/^v2\.default\./);
     expect(row.token_ciphertext).not.toContain('ms-rt-1');
     expect((await c.get('/me')).body.user.email_verified_at).not.toBeNull();
   });
@@ -206,7 +206,7 @@ describe('Reconnect needed', () => {
 
 describe('one mailbox per person', () => {
   it('a person with another provider connected is told to disconnect it first', async () => {
-    const other = await newUser(db, T, 'documentation', { email: `imap.${run}@example.test` });
+    const other = await newUser(db, T, 'operations', { email: `imap.${run}@example.test` });
     await withTenant(db, T, (tx) => tx.query(
       `INSERT INTO mailbox (tenant_id, user_id, provider, address) VALUES (app_current_tenant(), $1, 'imap', $2)`, [other.id, other.email]));
     const oc = await new Client(api.base).signIn(other.email);

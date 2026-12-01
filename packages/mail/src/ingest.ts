@@ -36,10 +36,11 @@ export function attachmentFilter(a: MailAttachment): AttachmentOutcome['outcome'
   return null;
 }
 
-/** References the company holds, per active shipment: our reference, booking, B/L and container numbers. */
+/** References the company holds, per active shipment: our reference, the reference of a job on it, booking, B/L and container numbers. */
 async function heldReferences(tx: Tx): Promise<Map<string, Set<string>>> {
   const rows = (await tx.query(
     `SELECT s.id, upper(s.reference) AS ref FROM shipment s WHERE s.archived_at IS NULL
+     UNION SELECT s.id, upper(j.reference) FROM job j JOIN shipment s ON s.id = j.shipment_id WHERE s.archived_at IS NULL
      UNION SELECT s.id, upper(s.booking_no) FROM shipment s WHERE s.archived_at IS NULL AND s.booking_no IS NOT NULL
      UNION SELECT s.id, upper(s.bl_no) FROM shipment s WHERE s.archived_at IS NULL AND s.bl_no IS NOT NULL
      UNION SELECT d.shipment_id, upper(regexp_replace(f.value_raw, '\\s', '', 'g'))

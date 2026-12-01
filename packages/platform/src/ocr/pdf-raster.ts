@@ -17,7 +17,9 @@ export interface RasterPage {
   height: number;
 }
 
-export async function rasterisePdf(bytes: Uint8Array, opts: { countOnly?: boolean } = {}): Promise<RasterPage[]> {
+/** `longSide`: the pixels of the page's longest side (default 2000, about 180 dpi on A4; the higher-resolution OCR read asks for HIRES_LONG_SIDE, about 290 dpi). */
+export const HIRES_LONG_SIDE = 3200;
+export async function rasterisePdf(bytes: Uint8Array, opts: { countOnly?: boolean; longSide?: number } = {}): Promise<RasterPage[]> {
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
   const doc = await pdfjs.getDocument({
     data: new Uint8Array(bytes), // pdf.js transfers the buffer; never hand it ours
@@ -34,7 +36,7 @@ export async function rasterisePdf(bytes: Uint8Array, opts: { countOnly?: boolea
       }
       const page = await doc.getPage(p);
       const base = page.getViewport({ scale: 1 });
-      const vp = page.getViewport({ scale: TARGET_LONG_SIDE / Math.max(base.width, base.height) });
+      const vp = page.getViewport({ scale: (opts.longSide ?? TARGET_LONG_SIDE) / Math.max(base.width, base.height) });
       const w = Math.round(vp.width);
       const h = Math.round(vp.height);
       const factory = (doc as unknown as { canvasFactory: { create(w: number, h: number): { canvas: { toBuffer(t: string): Buffer }; context: unknown } } }).canvasFactory;

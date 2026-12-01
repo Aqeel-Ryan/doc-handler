@@ -1,0 +1,5 @@
+Code,Name,Section,Basis,Amount,Currency,Mode
+BRD,Border crossing (GCC),cross-border,per truck,250,AED,FTL
+BRL,Border crossing (GCC) part load,cross-border,per pallet,15,AED,LTL
+CUS,Customs transit document,cross-border,flat,120,AED,
+FSR,Fuel adjustment,freight,percent,5,,FTL

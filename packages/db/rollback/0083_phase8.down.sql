@@ -1,0 +1,25 @@
+-- Rolls back 0083. Purchase invoices, Alex's log, tasks and every Build-with-Alex configuration are dropped; the two widened CHECKs go back (rows of the new kinds removed first).
+ALTER TABLE user_alert NO FORCE ROW LEVEL SECURITY;
+DELETE FROM user_alert WHERE kind IN ('rule_alert', 'report_ready');
+ALTER TABLE user_alert FORCE ROW LEVEL SECURITY;
+ALTER TABLE user_alert DROP CONSTRAINT user_alert_kind_check;
+ALTER TABLE user_alert ADD CONSTRAINT user_alert_kind_check CHECK (kind IN ('shipment_deleted', 'arrival_moved', 'late_change', 'late_change_escalated', 'mail_handed_over', 'chase_escalated', 'customs_hold', 'milestone', 'sanctions_hit', 'bonded_due', 'rate_expiring'));
+ALTER TABLE approval NO FORCE ROW LEVEL SECURITY;
+DELETE FROM approval WHERE kind IN ('purchase_invoice_post', 'config_change');
+ALTER TABLE approval FORCE ROW LEVEL SECURITY;
+ALTER TABLE approval DROP CONSTRAINT approval_kind_check;
+ALTER TABLE approval ADD CONSTRAINT approval_kind_check CHECK (kind IN ('email', 'job_message', 'whatsapp_external', 'telegram_external', 'customer_notification', 'tms_push', 'customs_filing', 'port_prenotification'));
+DROP TABLE plan_limit;
+DROP TABLE change_request;
+DROP TABLE config_change;
+DROP TABLE notification_template;
+DROP TABLE alert_rule;
+DROP TABLE report_snapshot;
+DROP TABLE scheduled_report;
+DROP TABLE saved_view;
+DROP TABLE custom_value;
+DROP TABLE custom_field;
+DROP TABLE alex_message;
+DROP TABLE user_task;
+DROP TABLE purchase_invoice_line;
+DROP TABLE purchase_invoice;

@@ -6,9 +6,11 @@ import {
   type OperatorSession,
 } from '@marsa/access';
 import type { Deps } from '@marsa/module-consistency';
+import { withTenant } from '@marsa/db';
 import { DEPS, RateLimiter, readCookie } from '../../common/auth.guard.ts';
 import { authHttpError, messagesOnly, parse } from '../../common/http.ts';
 import { Public } from '../../common/permission.guard.ts';
+import { Core } from '../../common/module.guard.ts';
 
 /**
  * The platform operator (the app owner) is not a person of any company: own sign-in, own session cookie, own audit trail. The company
@@ -23,20 +25,24 @@ const signInLimit = new RateLimiter(10, 10 * 60_000);
 const SignIn = z.object({ email: z.string().trim().max(200), password: z.string().max(200) }).strict();
 const Reason = z.object({ reason: z.string().max(500) }).strict();
 
-type Rq = { headers: Record<string, string | string[] | undefined>; method: string; ip?: string };
+export type Rq = { headers: Record<string, string | string[] | undefined>; method: string; ip?: string };
+
+/** The operator's session, checked (and the CSRF token on a change). Used by every /operator route. */
+export async function requireOperator(deps: Deps, req: Rq, change: boolean): Promise<OperatorSession> {
+  const token = readCookie(req, OPERATOR_COOKIE());
+  const op = token ? await operatorSession(deps.db, token, deps.now()) : null;
+  if (!op) throw new UnauthorizedException('Please sign in.');
+  if (change && !sameHash(sha256(String(req.headers['x-csrf-token'] ?? '')), op.csrfHash)) throw new ForbiddenException('Your page is out of date. Reload it and try again.');
+  return op;
+}
 
 @Public()
+@Core()
 @Controller('operator')
 export class OperatorController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}
 
-  private async operator(req: Rq, change: boolean): Promise<OperatorSession> {
-    const token = readCookie(req, OPERATOR_COOKIE());
-    const op = token ? await operatorSession(this.deps.db, token, this.deps.now()) : null;
-    if (!op) throw new UnauthorizedException('Please sign in.');
-    if (change && !sameHash(sha256(String(req.headers['x-csrf-token'] ?? '')), op.csrfHash)) throw new ForbiddenException('Your page is out of date. Reload it and try again.');
-    return op;
-  }
+  private operator(req: Rq, change: boolean): Promise<OperatorSession> { return requireOperator(this.deps, req, change); }
 
   @Post('sign-in')
   @HttpCode(200)
@@ -84,7 +90,9 @@ export class OperatorController {
     await this.operator(req, false);
     const d = await companyDetail(this.deps.db, id);
     if (!d) throw new NotFoundException();
-    return { company: d.company, users: d.users, trail: d.trail, retention_days: RETENTION_DAYS };
+    // A trial company's data is visible to the trial user alone: the operator sees that it exists, its status and its usage, not who is in it.
+    const trial = d.company.status !== 'purged' && (await withTenant(this.deps.db, id, async (tx) => (await tx.query(`SELECT 1 FROM tenant_plan t JOIN plan p ON p.id = t.plan_id WHERE p.kind = 'trial'`)).rows[0]));
+    return { company: d.company, users: trial ? [] : d.users, trail: d.trail, retention_days: RETENTION_DAYS, trial: !!trial, people_hidden: !!trial };
   }
 
   private async companyAction(req: Rq, id: string, action: 'suspend' | 'close' | 'reopen', body: unknown) {

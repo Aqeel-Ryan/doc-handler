@@ -1,0 +1,28 @@
+{
+  "label": "generate vision_escalation",
+  "recordedAt": "2026-11-21T17:25:42.815Z",
+  "latencyMs": 2346,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "invoice.lines[0].line_no",
+          "value": ""
+        },
+        {
+          "path": "invoice.lines[1].line_no",
+          "value": ""
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "vision-escalation-2026-11-21.1",
+      "repairAttempted": false,
+      "inputTokens": 3278,
+      "outputTokens": 54
+    }
+  }
+}

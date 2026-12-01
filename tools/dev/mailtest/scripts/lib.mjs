@@ -28,6 +28,14 @@ export const PORTS = { imaps: 993, imap: 143, smtps: 465, submission: 587, webma
 export const USERS = [
   'owner@marsa.local', 'sales.a@marsa.local', 'sales.b@marsa.local',
   'customer@client.test', 'shipper@shipper.test', 'agent@forwarder.test',
+  // Three freight partners for the Sales flow test: each answers a rate request from its own address.
+  'rates@gulfbridge.test', 'rates@jebelcrest.test', 'rates@najdmeridian.test',
+  // One mailbox per department that sends mail, for the department flow tests (Documentation and Operations share one, as they do in the app).
+  'ops@marsa.local', 'customs@marsa.local', 'transport@marsa.local', 'accounts@marsa.local',
+  // A haulier and a supplier that answer Transport and Accounts.
+  'dispatch@haulier.test', 'billing@supplier.test',
+  // More customers, so each run of the Sales flow test has a customer MARSA has not met (the same customer asking the same thing twice is flagged a duplicate).
+  'customer2@client.test', 'customer3@client.test', 'customer4@client.test', 'customer5@client.test', 'customer6@client.test', 'customer7@client.test', 'customer8@client.test',
 ];
 
 /** "sales.a" -> sales.a@marsa.local, "customer" -> customer@client.test; full addresses pass through. */

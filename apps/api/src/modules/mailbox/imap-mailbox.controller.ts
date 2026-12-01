@@ -2,12 +2,14 @@ import { BadRequestException, Body, ConflictException, Controller, ForbiddenExce
 import { z } from 'zod';
 import { can } from '@marsa/access';
 import { withTenant } from '@marsa/db';
+import { assertCanAddMailbox } from '@marsa/module-workflow';
 import {
   allowImapSending, connectImapMailbox, detectMailHost, googleConfig, isProduction, MailboxConflict, MailProblem, mailKey, setSaveSentCopy, type ServerSettings,
 } from '@marsa/mail';
 import type { Deps } from '@marsa/module-consistency';
 import { DEPS, RateLimiter, type AuthedRequest } from '../../common/auth.guard.ts';
 import { AnyUser, recordDenial } from '../../common/permission.guard.ts';
+import { Core } from '../../common/module.guard.ts';
 
 /**
  * Connect a mailbox on any IMAP/SMTP host with an app password (Zoho first). Read-only by default;
@@ -47,6 +49,7 @@ function problem(e: unknown): never {
 
 const testLimit = new RateLimiter(10, 10 * 60_000);
 
+@Core()
 @Controller()
 @AnyUser()
 export class ImapMailboxController {
@@ -91,6 +94,7 @@ export class ImapMailboxController {
     const found = await detectMailHost(b.email, { googleSetUp: !!googleConfig() }).catch(() => null);
     if (found?.message) throw new BadRequestException({ statusCode: 400, message: found.message, reason: found.kind });
     this.limit(u.userId);
+    try { await withTenant(this.deps.db, req.tenantId, (tx) => assertCanAddMailbox(tx, u.userId, 'imap')); } catch (e) { throw new ConflictException((e as Error).message); }
     const settings: ServerSettings = { imap_host: b.imap_host, imap_port: b.imap_port, imap_security: b.imap_security, smtp_host: b.smtp_host, smtp_port: b.smtp_port, smtp_security: b.smtp_security, username: b.username };
     try {
       const mb = await connectImapMailbox(this.deps, {

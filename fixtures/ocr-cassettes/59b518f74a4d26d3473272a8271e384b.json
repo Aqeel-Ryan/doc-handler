@@ -1,0 +1,377 @@
+{
+ "chose": {
+  "path": "cleaned",
+  "cleaned": 0.886,
+  "raw": 0.785
+ },
+ "engine": "paddle-server",
+ "preprocess": {
+  "width": 1040,
+  "height": 1472,
+  "oriented": {
+   "width": 1040,
+   "height": 1472
+  },
+  "scaled": {
+   "width": 1040,
+   "height": 1472
+  },
+  "deskewDegrees": 0,
+  "steps": [
+   "exif-orient",
+   "grayscale",
+   "normalise",
+   "flatten"
+  ]
+ },
+ "response": {
+  "engine": "paddle-server",
+  "engine_version": "3.7.0",
+  "width": 1040,
+  "height": 1472,
+  "rotated": 0,
+  "ms": 7962,
+  "lines": [
+   {
+    "text": "DANGEROUS GOODS DECLARATION",
+    "bbox": [
+     46,
+     45,
+     543,
+     81
+    ],
+    "conf": 0.979
+   },
+   {
+    "text": "Declaration No",
+    "bbox": [
+     46,
+     129,
+     169,
+     157
+    ],
+    "conf": 0.928
+   },
+   {
+    "text": "DGD-5YN-104",
+    "bbox": [
+     355,
+     126,
+     498,
+     157
+    ],
+    "conf": 0.964
+   },
+   {
+    "text": "BookingNo",
+    "bbox": [
+     44,
+     174,
+     144,
+     205
+    ],
+    "conf": 0.959
+   },
+   {
+    "text": "BKG-SYN-77",
+    "bbox": [
+     355,
+     172,
+     481,
+     202
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "Shipoer",
+    "bbox": [
+     43,
+     219,
+     114,
+     251
+    ],
+    "conf": 0.892
+   },
+   {
+    "text": "NOVA GEAR TRADING CO LTD",
+    "bbox": [
+     353,
+     223,
+     639,
+     247
+    ],
+    "conf": 0.928
+   },
+   {
+    "text": "Vessel",
+    "bbox": [
+     45,
+     267,
+     104,
+     293
+    ],
+    "conf": 0.99
+   },
+   {
+    "text": "MSC AURORA",
+    "bbox": [
+     352,
+     266,
+     492,
+     293
+    ],
+    "conf": 0.974
+   },
+   {
+    "text": "Voyage",
+    "bbox": [
+     42,
+     311,
+     115,
+     342
+    ],
+    "conf": 0.966
+   },
+   {
+    "text": "FA441W",
+    "bbox": [
+     353,
+     310,
+     438,
+     339
+    ],
+    "conf": 0.984
+   },
+   {
+    "text": "Port of loading",
+    "bbox": [
+     45,
+     357,
+     172,
+     385
+    ],
+    "conf": 0.949
+   },
+   {
+    "text": "BUSAN",
+    "bbox": [
+     353,
+     355,
+     431,
+     384
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "Port of dischasse",
+    "bbox": [
+     48,
+     404,
+     187,
+     428
+    ],
+    "conf": 0.903
+   },
+   {
+    "text": "HAMAD PORT",
+    "bbox": [
+     355,
+     401,
+     494,
+     429
+    ],
+    "conf": 0.976
+   },
+   {
+    "text": "Packages",
+    "bbox": [
+     46,
+     448,
+     127,
+     476
+    ],
+    "conf": 0.992
+   },
+   {
+    "text": "50 CARTONS",
+    "bbox": [
+     355,
+     447,
+     483,
+     475
+    ],
+    "conf": 0.933
+   },
+   {
+    "text": "Gross weight",
+    "bbox": [
+     44,
+     492,
+     156,
+     522
+    ],
+    "conf": 0.929
+   },
+   {
+    "text": "600KGS",
+    "bbox": [
+     351,
+     492,
+     447,
+     520
+    ],
+    "conf": 0.903
+   },
+   {
+    "text": "Date",
+    "bbox": [
+     46,
+     538,
+     95,
+     565
+    ],
+    "conf": 0.985
+   },
+   {
+    "text": "14-Sep-2026",
+    "bbox": [
+     350,
+     537,
+     483,
+     565
+    ],
+    "conf": 0.988
+   },
+   {
+    "text": "UN NO",
+    "bbox": [
+     46,
+     610,
+     102,
+     636
+    ],
+    "conf": 0.928
+   },
+   {
+    "text": "Proper shipping namt",
+    "bbox": [
+     190,
+     611,
+     350,
+     635
+    ],
+    "conf": 0.879
+   },
+   {
+    "text": "Class",
+    "bbox": [
+     631,
+     610,
+     675,
+     638
+    ],
+    "conf": 0.92
+   },
+   {
+    "text": "PG",
+    "bbox": [
+     725,
+     609,
+     753,
+     639
+    ],
+    "conf": 0.985
+   },
+   {
+    "text": "Flash point",
+    "bbox": [
+     823,
+     607,
+     913,
+     638
+    ],
+    "conf": 0.917
+   },
+   {
+    "text": "UN1760",
+    "bbox": [
+     47,
+     648,
+     123,
+     670
+    ],
+    "conf": 0.962
+   },
+   {
+    "text": "CORROSIVE LIQUID.N.O.S.",
+    "bbox": [
+     191,
+     647,
+     432,
+     671
+    ],
+    "conf": 0.93
+   },
+   {
+    "text": "8",
+    "bbox": [
+     631,
+     644,
+     658,
+     673
+    ],
+    "conf": 0.991
+   },
+   {
+    "text": "1",
+    "bbox": [
+     724,
+     646,
+     749,
+     671
+    ],
+    "conf": 0.213
+   },
+   {
+    "text": "E66INN",
+    "bbox": [
+     44,
+     686,
+     123,
+     717
+    ],
+    "conf": 0.752
+   },
+   {
+    "text": "E",
+    "bbox": [
+     624,
+     685,
+     660,
+     717
+    ],
+    "conf": 0.763
+   },
+   {
+    "text": "m",
+    "bbox": [
+     720,
+     686,
+     754,
+     719
+    ],
+    "conf": 0.564
+   },
+   {
+    "text": " e hsa aas  n-",
+    "bbox": [
+     46,
+     1393,
+     445,
+     1424
+    ],
+    "conf": 0.479
+   }
+  ]
+ }
+}

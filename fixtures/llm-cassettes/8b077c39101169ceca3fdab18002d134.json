@@ -1,0 +1,43 @@
+{
+  "label": "classify",
+  "recordedAt": "2026-11-19T19:55:37.793Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "docType": "proof_of_delivery",
+      "confidence": "certain",
+      "candidates": [
+        {
+          "docType": "proof_of_delivery",
+          "confidence": "certain"
+        },
+        {
+          "docType": "delivery_order",
+          "confidence": "unsure"
+        },
+        {
+          "docType": "cmr",
+          "confidence": "unsure"
+        }
+      ],
+      "cues": [
+        "Proor ot delivery",
+        "Delivered to",
+        "Receiver signature",
+        "Driver signature",
+        "Delivered on",
+        "Recaived by",
+        "Packages delivered",
+        "Apparent good order and condition"
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "classify-2026-10-15.1",
+      "repairAttempted": false,
+      "inputTokens": 1684,
+      "outputTokens": 146
+    }
+  }
+}

@@ -142,7 +142,7 @@ for (const w of [1360, 390]) {
     check('summary pills fully rounded', s.pillRadius === '999px', String(s.pillRadius));
     check('nav active = accent 12% on white', s.navActive === 'rgb(226, 237, 238)' || /color\(srgb 0\.88/.test(String(s.navActive)) || String(s.navActive).includes('0.886'), String(s.navActive));
     check('search 12px radius', s.searchRadius === '12px', String(s.searchRadius));
-    check('white sidebar', s.sidebarBg === 'rgb(255, 255, 255)', String(s.sidebarBg));
+    check('dark navy sidebar', s.sidebarBg === 'rgb(23, 48, 59)', String(s.sidebarBg));
     check('every visible control at least 44px tall', s.small.length === 0, JSON.stringify(s.small.slice(0, 5)));
   }
   if (w === 390) {

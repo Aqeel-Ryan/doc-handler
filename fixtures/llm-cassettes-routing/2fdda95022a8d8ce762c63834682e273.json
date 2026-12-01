@@ -1,0 +1,27 @@
+{
+  "label": "generate second_read",
+  "recordedAt": "2026-11-21T16:09:27.077Z",
+  "latencyMs": 5231,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "invoice.supplier_kind",
+          "value": "HAULAGEINVOICE",
+          "block_ids": [
+            "b1"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "second-read-2026-11-10.1",
+      "repairAttempted": false,
+      "inputTokens": 959,
+      "outputTokens": 52
+    }
+  }
+}

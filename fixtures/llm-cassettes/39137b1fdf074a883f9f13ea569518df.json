@@ -1,0 +1,191 @@
+{
+  "label": "structure certificate_of_origin",
+  "recordedAt": "2026-11-19T13:54:40.654Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.document_no": {
+        "value": "COO/DXB/2026/4459",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "refs.invoice_no": {
+        "value": "INV-44592",
+        "block_ids": [
+          "b29"
+        ],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": "19-Sep-2026",
+        "block_ids": [
+          "b32"
+        ],
+        "confidence": "likely"
+      },
+      "parties.shipper_name": {
+        "value": "Hassan Brothers Trading LLC",
+        "block_ids": [
+          "b7"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": "Mombasa General Supplies Ltd",
+        "block_ids": [
+          "b8"
+        ],
+        "confidence": "certain"
+      },
+      "routing.vessel": {
+        "value": "ONE CYGNUS",
+        "block_ids": [
+          "b17"
+        ],
+        "confidence": "likely"
+      },
+      "routing.voyage": {
+        "value": "022E",
+        "block_ids": [
+          "b17"
+        ],
+        "confidence": "likely"
+      },
+      "commercial.country_of_origin": {
+        "value": "China",
+        "block_ids": [
+          "b16"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "720 Cartons",
+        "block_ids": [
+          "b27"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "Cartons",
+        "block_ids": [
+          "b27"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "12,800.00",
+        "block_ids": [
+          "b28"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.hs_codes": [
+        {
+          "value": "3924.90.00.00.00",
+          "block_ids": [
+            "b26"
+          ],
+          "confidence": "certain"
+        }
+      ],
+      "other_details": [
+        {
+          "label": "Certificate title",
+          "value": "Certificate of Origin · Non-Preferential · certificate services",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Issuing body",
+          "value": "Dubai Chamber of Commerce",
+          "block_ids": [
+            "b1"
+          ]
+        },
+        {
+          "label": "Exporter address",
+          "value": "Shop 22, Deira Naif Road, Dubai, United Arab Emirates",
+          "block_ids": [
+            "b9",
+            "b11"
+          ]
+        },
+        {
+          "label": "Consignee address",
+          "value": "Nyerere Avenue, Industrial Area, Mombasa 80100, Kenya",
+          "block_ids": [
+            "b10",
+            "b12"
+          ]
+        },
+        {
+          "label": "Destination",
+          "value": "Mombasa, KE",
+          "block_ids": [
+            "b18"
+          ]
+        },
+        {
+          "label": "Transport mode",
+          "value": "Sea",
+          "block_ids": [
+            "b17"
+          ]
+        },
+        {
+          "label": "Goods description",
+          "value": "Household plastic articles, assorted",
+          "block_ids": [
+            "b25"
+          ]
+        },
+        {
+          "label": "Line number",
+          "value": "1",
+          "block_ids": [
+            "b24"
+          ]
+        },
+        {
+          "label": "Invoice date",
+          "value": "17-Sep-2026",
+          "block_ids": [
+            "b29"
+          ]
+        },
+        {
+          "label": "Marks and numbers",
+          "value": "HBT/MGS/4459 / MOMBASA / C/NO 1-720",
+          "block_ids": [
+            "b30"
+          ]
+        },
+        {
+          "label": "Certification statement",
+          "value": "The Chamber certifies that the goods described above originate in the country stated.",
+          "block_ids": [
+            "b31"
+          ]
+        },
+        {
+          "label": "Place of certification",
+          "value": "Dubai",
+          "block_ids": [
+            "b32"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": true,
+      "inputTokens": 8388,
+      "outputTokens": 2200
+    }
+  }
+}

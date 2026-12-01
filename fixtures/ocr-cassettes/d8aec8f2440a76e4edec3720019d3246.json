@@ -1,0 +1,392 @@
+{
+ "engine": "paddle-server",
+ "preprocess": {
+  "width": 1436,
+  "height": 2015,
+  "oriented": {
+   "width": 1415,
+   "height": 2000
+  },
+  "scaled": {
+   "width": 1415,
+   "height": 2000
+  },
+  "deskewDegrees": -0.6,
+  "steps": [
+   "exif-orient",
+   "grayscale",
+   "normalise",
+   "deskew -0.6°"
+  ]
+ },
+ "response": {
+  "engine": "paddle-server",
+  "engine_version": "3.7.0",
+  "width": 1436,
+  "height": 2015,
+  "rotated": 0,
+  "ms": 9653,
+  "lines": [
+   {
+    "text": "Hajar Ceramics Trading LLC",
+    "bbox": [
+     143,
+     125,
+     595,
+     159
+    ],
+    "conf": 0.943
+   },
+   {
+    "text": "Warenouse 7, Al Hamra Industrial Zone.Ras AlKhaimah, United Arab Emirates.TRN 100662091400003",
+    "bbox": [
+     145,
+     151,
+     930,
+     176
+    ],
+    "conf": 0.889
+   },
+   {
+    "text": "PACKING LIST",
+    "bbox": [
+     142,
+     219,
+     332,
+     246
+    ],
+    "conf": 0.958
+   },
+   {
+    "text": "PL-44762·2026-10-27·InvOlceINV-44762",
+    "bbox": [
+     899,
+     218,
+     1289,
+     239
+    ],
+    "conf": 0.924
+   },
+   {
+    "text": "Consignee: Al Masah Building Supplies Co.",
+    "bbox": [
+     142,
+     268,
+     536,
+     293
+    ],
+    "conf": 0.933
+   },
+   {
+    "text": "Destination: Dammam (SADMM)",
+    "bbox": [
+     141,
+     295,
+     441,
+     320
+    ],
+    "conf": 0.967
+   },
+   {
+    "text": "Contalner",
+    "bbox": [
+     140,
+     338,
+     243,
+     364
+    ],
+    "conf": 0.956
+   },
+   {
+    "text": "Seal",
+    "bbox": [
+     355,
+     335,
+     408,
+     365
+    ],
+    "conf": 0.982
+   },
+   {
+    "text": "Packagos",
+    "bbox": [
+     527,
+     332,
+     634,
+     367
+    ],
+    "conf": 0.96
+   },
+   {
+    "text": "Gross kg",
+    "bbox": [
+     719,
+     335,
+     816,
+     366
+    ],
+    "conf": 0.963
+   },
+   {
+    "text": "Net kg",
+    "bbox": [
+     921,
+     335,
+     993,
+     368
+    ],
+    "conf": 0.977
+   },
+   {
+    "text": "CBM",
+    "bbox": [
+     1123,
+     335,
+     1180,
+     364
+    ],
+    "conf": 0.99
+   },
+   {
+    "text": "CMAU4476010",
+    "bbox": [
+     141,
+     377,
+     285,
+     403
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "CM0447601",
+    "bbox": [
+     357,
+     377,
+     471,
+     403
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "20 Pallets",
+    "bbox": [
+     530,
+     375,
+     629,
+     406
+    ],
+    "conf": 0.941
+   },
+   {
+    "text": "22,100.00",
+    "bbox": [
+     804,
+     375,
+     901,
+     407
+    ],
+    "conf": 0.985
+   },
+   {
+    "text": "21,300.00",
+    "bbox": [
+     1005,
+     374,
+     1104,
+     406
+    ],
+    "conf": 0.989
+   },
+   {
+    "text": "19.200",
+    "bbox": [
+     1222,
+     374,
+     1294,
+     407
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "TCLU8029478",
+    "bbox": [
+     141,
+     418,
+     279,
+     443
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "CM0447602",
+    "bbox": [
+     357,
+     417,
+     474,
+     443
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "20 Pallets",
+    "bbox": [
+     530,
+     416,
+     629,
+     446
+    ],
+    "conf": 0.977
+   },
+   {
+    "text": "22,100.00",
+    "bbox": [
+     804,
+     416,
+     901,
+     447
+    ],
+    "conf": 0.992
+   },
+   {
+    "text": "21,300.00",
+    "bbox": [
+     1006,
+     418,
+     1103,
+     447
+    ],
+    "conf": 0.987
+   },
+   {
+    "text": "19.200",
+    "bbox": [
+     1222,
+     416,
+     1294,
+     447
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "TOTAL",
+    "bbox": [
+     140,
+     457,
+     216,
+     485
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "40 Pallets",
+    "bbox": [
+     532,
+     457,
+     627,
+     485
+    ],
+    "conf": 0.959
+   },
+   {
+    "text": "44,200.00",
+    "bbox": [
+     804,
+     456,
+     901,
+     487
+    ],
+    "conf": 0.966
+   },
+   {
+    "text": "42,600.00",
+    "bbox": [
+     1007,
+     457,
+     1102,
+     485
+    ],
+    "conf": 0.991
+   },
+   {
+    "text": "38.400",
+    "bbox": [
+     1220,
+     456,
+     1294,
+     487
+    ],
+    "conf": 0.995
+   },
+   {
+    "text": "Descriptlon of goods",
+    "bbox": [
+     141,
+     511,
+     349,
+     538
+    ],
+    "conf": 0.881
+   },
+   {
+    "text": "Glazed porcelain fioor tiles, 60 x 60 cm",
+    "bbox": [
+     141,
+     538,
+     496,
+     563
+    ],
+    "conf": 0.911
+   },
+   {
+    "text": "Marke and numbors",
+    "bbox": [
+     141,
+     564,
+     338,
+     589
+    ],
+    "conf": 0.919
+   },
+   {
+    "text": "HCT/AMB/4476",
+    "bbox": [
+     141,
+     589,
+     290,
+     616
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "DAMMAM",
+    "bbox": [
+     141,
+     615,
+     241,
+     641
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "PLT1-40",
+    "bbox": [
+     140,
+     641,
+     233,
+     667
+    ],
+    "conf": 0.995
+   },
+   {
+    "text": "Packing list PL-44762·prepared by Omar Haddad",
+    "bbox": [
+     127,
+     1907,
+     480,
+     1938
+    ],
+    "conf": 0.956
+   }
+  ]
+ }
+}

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import {
-  FIELD_CATALOGUE, GROUPS_V2, OTHER_DETAILS_KEY, SCALARS_V2, shownPaths, type FieldDef, type LlmStructuredOutput, type StructureSpec,
+  DECODED_PATHS, FIELD_CATALOGUE, GROUPS_V2, OTHER_DETAILS_KEY, SCALARS_V2, shownPaths, type FieldDef, type LlmStructuredOutput, type StructureSpec,
 } from '@marsa/kernel';
 import { FieldValueZ, OTHER_DETAILS_GUIDE, OTHER_DETAILS_JSON, OtherDetailsZ } from '@marsa/platform';
 import type { FieldSpec } from '../extract/postprocess.ts';
@@ -29,7 +29,7 @@ function defOf(path: string): FieldDef {
 }
 
 export function v2Spec(docType: string, variant: Variant = null): FieldSpec {
-  return { paths: shownPaths(docType, variant), def: defOf };
+  return { paths: shownPaths(docType, variant).filter((p) => !DECODED_PATHS.has(p)), def: defOf };
 }
 
 const FIELD_VALUE_JSON = {

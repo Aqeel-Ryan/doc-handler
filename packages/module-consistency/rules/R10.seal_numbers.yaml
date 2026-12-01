@@ -1,0 +1,19 @@
+id: R10.seal_numbers
+version: "1.0.0"
+title: Seal numbers consistent across documents
+type: set_compare
+severity: blocking
+compare:
+  field: cargo.containers[*].seal
+  documents: [packing_list, shipping_instruction, cfs_cargo_receipt, vgm_declaration, draft_bill_of_lading, final_bill_of_lading, sea_waybill,
+              dg_declaration, arrival_notice, delivery_order, customs_declaration, phytosanitary_certificate, health_certificate]
+  reference_priority: [final_bill_of_lading, sea_waybill, cfs_cargo_receipt, vgm_declaration, draft_bill_of_lading]
+normalise: numeric_text
+confidence: { min_field_confidence: 0.95, combine: min }
+owner: { party_role: subject_document_issuer, contact_role: docs }
+deadline: { anchor: subject_document_stage, lead_hours: 6 }
+cost_if_unresolved:
+  amount_qar: 700
+  note: "A seal number that differs between documents holds the container at inspection until it is explained."
+message: { template_key: mismatch_container_v1 }
+notes: Only container seals. The cost figure is a rough planning estimate for sorting problems, not a charge from any authority.

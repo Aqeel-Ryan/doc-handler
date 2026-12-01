@@ -1,0 +1,180 @@
+[
+ {
+  "id": "h01",
+  "lang": "en",
+  "q": "Could you give the bookings screen an extra box where we note the haulier's name?",
+  "expect": {
+   "kind": "custom_field",
+   "entity": "booking",
+   "type": "text",
+   "label": "haulier"
+  }
+ },
+ {
+  "id": "h02",
+  "lang": "en",
+  "q": "Shipments need a number field for declared value",
+  "expect": {
+   "kind": "custom_field",
+   "entity": "shipment",
+   "type": "number",
+   "label": "value"
+  }
+ },
+ {
+  "id": "h03",
+  "lang": "en",
+  "q": "A pick-list on jobs called Region: Doha, Dammam, Jebel Ali",
+  "expect": {
+   "kind": "custom_field",
+   "entity": "job",
+   "type": "choice",
+   "label": "region",
+   "choices": 3
+  }
+ },
+ {
+  "id": "h04",
+  "lang": "ar",
+  "q": "أضف حقل نص في الشحنات باسم «اسم الوكيل»",
+  "expect": {
+   "kind": "custom_field",
+   "entity": "shipment",
+   "type": "text"
+  }
+ },
+ {
+  "id": "h05",
+  "lang": "en",
+  "q": "keep a list of idle jobs in accounting, over 14 days with nothing happening, called Slow accounts",
+  "expect": {
+   "kind": "saved_view",
+   "page": "jobs",
+   "department": "accounts",
+   "idleDays": 14,
+   "name": "slow"
+  }
+ },
+ {
+  "id": "h06",
+  "lang": "en",
+  "q": "I'd like a bookmark for every task",
+  "expect": {
+   "kind": "saved_view",
+   "page": "tasks"
+  }
+ },
+ {
+  "id": "h07",
+  "lang": "ar",
+  "q": "احفظ عرضاً للشحنات المغلقة",
+  "expect": {
+   "kind": "saved_view",
+   "page": "shipments",
+   "status": "closed"
+  }
+ },
+ {
+  "id": "h08",
+  "lang": "en",
+  "q": "every Friday I want the unmet requests report",
+  "expect": {
+   "kind": "scheduled_report",
+   "report": "inbox",
+   "cadence": "weekly"
+  }
+ },
+ {
+  "id": "h09",
+  "lang": "en",
+  "q": "daily snapshot of how automated we are please",
+  "expect": {
+   "kind": "scheduled_report",
+   "report": "automation",
+   "cadence": "daily"
+  }
+ },
+ {
+  "id": "h10",
+  "lang": "ar",
+  "q": "أرسل لي تقرير المهمات والمواعيد كل شهر",
+  "expect": {
+   "kind": "scheduled_report",
+   "report": "jobs",
+   "cadence": "monthly"
+  }
+ },
+ {
+  "id": "h11",
+  "lang": "en",
+  "q": "if nobody has touched a customs job for 3 days, let me know",
+  "expect": {
+   "kind": "alert_rule",
+   "rule": "job_idle",
+   "thresholdDays": 3,
+   "department": "customs"
+  }
+ },
+ {
+  "id": "h12",
+  "lang": "en",
+  "q": "notify me when a quote has been waiting on the customer for 5 days",
+  "expect": {
+   "kind": "alert_rule",
+   "rule": "quote_unanswered",
+   "thresholdDays": 5
+  }
+ },
+ {
+  "id": "h13",
+  "lang": "ar",
+  "q": "نبهني إذا بقيت شحنة بلا مستندات لثلاثة أيام",
+  "expect": {
+   "kind": "alert_rule",
+   "rule": "shipment_no_documents",
+   "thresholdDays": 3
+  }
+ },
+ {
+  "id": "h14",
+  "lang": "en",
+  "q": "rewrite the status update: subject \"Where is {{reference}}\" body \"Hi {{customer}}. {{status}} Regards, {{company}}\"",
+  "expect": {
+   "kind": "notification_template",
+   "key": "status_update",
+   "tlang": "en"
+  }
+ },
+ {
+  "id": "h15",
+  "lang": "en",
+  "q": "push our prices up by 2% on every quote automatically",
+  "expect": {
+   "kind": "unsupported"
+  }
+ },
+ {
+  "id": "h16",
+  "lang": "en",
+  "q": "integrate with our customs broker's portal",
+  "expect": {
+   "kind": "unsupported"
+  }
+ },
+ {
+  "id": "h17",
+  "lang": "ar",
+  "q": "أنشئ شاشة جديدة لمتابعة السائقين",
+  "expect": {
+   "kind": "unsupported"
+  }
+ },
+ {
+  "id": "h18",
+  "lang": "en",
+  "q": "set up the thing for next week",
+  "expect": {
+   "kind": "unclear"
+  }
+ }
+]

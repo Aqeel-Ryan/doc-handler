@@ -7,6 +7,7 @@ import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { messagesOnly, parse, workflowHttpError } from '../../common/http.ts';
 import { Need } from '../../common/permission.guard.ts';
 import { workflowActor } from '../../common/workflow-actor.ts';
+import { Core } from '../../common/module.guard.ts';
 
 const Resolve = z.object({ resolution: z.enum(['handled', 'not_a_change']), note: z.string().trim().max(300).optional() }).strict();
 
@@ -20,6 +21,7 @@ const Handling = z.object({
  * A customer's request to change or cancel a job that has left Sales, handed to the department that holds it: the queue, "I'm on it", and closing it.
  * (The alerts and the escalation are created by the mail flow and the worker's timer.)
  */
+@Core()
 @Controller()
 export class LateController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}

@@ -13,6 +13,8 @@ export interface ReadQuote {
   kind: 'quote';
   currency: string; unit_amount: number; unit: QuoteUnit; transit_days: number | null; etd: string | null; valid_until: string | null;
   carrier: string | null; notes: string | null; confidence: 'certain' | 'likely' | 'unsure'; read_by: string;
+  /** Direct, or via a transshipment port, ONLY when the partner's own words say so. */
+  routing?: 'direct' | 'via_hub'; via_port?: string | null;
   /** The rate basis as the partner wrote it ("W/M", "40HC", "trip"). */
   unit_said?: string;
   /** Every charge line, what is not included, and the partner's own schedule warnings (rules: the same whoever read the price). */
@@ -140,15 +142,27 @@ export function heuristicQuote(mail: { subject: string; body: string; attachment
   const transit = /(?:transit(?:\s*time)?|t\/t|tt)[^\d\n]{0,15}(\d{1,3})\s*(?:(?:-|–|to)\s*(\d{1,3})\s*)?days?/i.exec(text) ?? /(\d{1,3})\s*(?:(?:-|–|to)\s*(\d{1,3})\s*)?days?\s*transit/i.exec(text);
   const D = String.raw`((?:end|eom)(?: of)?\s+[A-Za-z]{3,9}(?:,?\s+\d{4})?|\d{1,2}[\s/.-]+[A-Za-z]{3,9}\.?[\s/.,-]+(?:\d{4}|\d{2}(?![:\d]))|\d{4}-\d{2}-\d{2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9}(?:,?\s+\d{4})?|[A-Za-z]{3,9}\.?\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{4})?)`;
   const dt = (re: RegExp) => { const m = re.exec(text); return m ? parseLooseDate(m[1]!, today) : null; };
-  const carrier = /\bcarrier\s*[:-]\s*([A-Za-z0-9 &./-]{2,40})/i.exec(text) ?? /(?:line|vessel|service)\s*[:-]\s*([A-Za-z0-9 &./-]{2,40})/i.exec(text); // "Carrier:" says it outright; the others are a fallback
+  // "Carrier: ONE" says it outright; the others are a fallback. A quotation as a PDF or Word table has no colon: a label at the start of a line, then the value (starting with a capital or a
+  // digit, so "Carrier will confirm" is not read as a carrier). The text has its runs of spaces already collapsed, so a space is all that is left between label and value.
+  const carrier = /\bcarrier\s*[:-]\s*([A-Za-z0-9 &./-]{2,40})/i.exec(text) ?? /(?:line|vessel|service)\s*[:-]\s*([A-Za-z0-9 &./-]{2,40})/i.exec(text)
+    ?? /^[ \t]*(?:[Cc]arrier|CARRIER|[Ss]hipping [Ll]ine|[Oo]cean [Cc]arrier)[ \t]+([A-Z0-9][A-Za-z0-9 &./-]{1,39})/m.exec(text); // no i flag: the value must really start with a capital or a digit
+  const route = routingSaid(text);
   return {
-    kind: 'quote', currency: found.currency, unit_amount: found.amount, unit: found.unit, ...(found.said ? { unit_said: found.said } : {}),
+    kind: 'quote', currency: found.currency, unit_amount: found.amount, unit: found.unit, ...(found.said ? { unit_said: found.said } : {}), ...(route ?? {}),
     transit_days: transit ? Math.max(+transit[1]!, +(transit[2] ?? 0)) : null,
     extras,
     etd: dt(new RegExp(String.raw`(?:etd|sailing|sails|departure|departs|vessel departs)[^.\n\d]{0,25}${D}`, 'i')),
     valid_until: dt(new RegExp(String.raw`(?:valid(?:ity)?|good)\s*[:-]?\s*(?:until|till|through|to|thru)?\s*${D}`, 'i')),
     carrier: carrier ? carrier[1]!.trim().replace(/\s+/g, ' ') : null, notes: conditionsOf(text, priceNote ?? (confidence === 'unsure' ? 'Read from a rate sheet: check the price against the attachment.' : null)), confidence, read_by: 'rules',
   };
+}
+
+/** The routing a partner states: "via Jebel Ali", "T/S at Salalah", "transhipment Jebel Ali" is via a hub; "direct service" or "direct sailing" is direct. Nothing said, nothing recorded. */
+export function routingSaid(text: string): { routing: 'direct' | 'via_hub'; via_port: string | null } | null {
+  const via = /\b(?:[Vv]ia|[Vv]\/[Aa]|[Tt]\/[Ss](?:\s+(?:at|in|via))?|[Tt]rans-?ship(?:ment|ped)?(?:\s+(?:at|in|via))?|[Cc]onnecting (?:at|in|via))\s*[:-]?\s*([A-Z][A-Za-z]+(?:\s+[A-Z][A-Za-z]+){0,2})/.exec(text);
+  if (via && !/^(?:The|This|Our|Your|Weekly|Daily)$/i.test(via[1]!)) return { routing: 'via_hub', via_port: via[1]!.trim().slice(0, 100) };
+  if (/\bdirect\s+(?:service|sailing|vessel|ship|call)\b|\bno\s+trans-?ship(?:ment)?\b/i.test(text)) return { routing: 'direct', via_port: null };
+  return null;
 }
 
 /** The conditions a rate comes with (what is not included, subject-to clauses, packing limits), kept as the partner wrote them, for a person to read. */

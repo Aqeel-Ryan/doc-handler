@@ -1,0 +1,32 @@
+{
+  "label": "generate vision_escalation",
+  "recordedAt": "2026-11-21T19:06:07.142Z",
+  "latencyMs": 3030,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "cargo.gross_weight_kg",
+          "value": "600 KGS"
+        },
+        {
+          "path": "cert.valid_until",
+          "value": "10-Oct-2026"
+        },
+        {
+          "path": "cert.treatment",
+          "value": "HEAT TREATMENT 56 C 30 MIN"
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "vision-escalation-2026-11-21.1",
+      "repairAttempted": false,
+      "inputTokens": 1638,
+      "outputTokens": 101
+    }
+  }
+}

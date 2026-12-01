@@ -1,0 +1,10 @@
+{
+  "task": "alex_build",
+  "model": "claude-haiku-5-5",
+  "recorded_at": "2026-11-21T10:59:30.373Z",
+  "answer": {
+    "kind": "unsupported",
+    "why_code": "new_screen",
+    "why": "Building a new dashboard screen is a new screen or workflow, which MARSA cannot configure. You can ask for a saved view, a scheduled report, or an alert rule instead."
+  }
+}

@@ -1,0 +1,149 @@
+{
+  "label": "structure phytosanitary_certificate",
+  "recordedAt": "2026-11-21T19:05:04.781Z",
+  "latencyMs": 5095,
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.document_no": {
+        "value": "PHY-SYN-105",
+        "block_ids": [
+          "b2",
+          "b3"
+        ],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": "10-Sep-2026",
+        "block_ids": [
+          "b4",
+          "b5"
+        ],
+        "confidence": "certain"
+      },
+      "parties.shipper_name": {
+        "value": "NOVA GEAR TRADING CO LTD",
+        "block_ids": [
+          "b6",
+          "b7"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": "QATAR SAMPLE IMPORTS WLL",
+        "block_ids": [
+          "b8",
+          "b9"
+        ],
+        "confidence": "certain"
+      },
+      "commercial.country_of_origin": {
+        "value": "REPUBLIC OF KOREA",
+        "block_ids": [
+          "b10",
+          "b11"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.goods_description": {
+        "value": "WOODEN PALLETS",
+        "block_ids": [
+          "b12",
+          "b13"
+        ],
+        "confidence": "certain"
+      },
+      "cert.issuing_authority": {
+        "value": "SAMPLE PLANT QUARANTINE SERVICE",
+        "block_ids": [
+          "b14",
+          "b15"
+        ],
+        "confidence": "certain"
+      },
+      "cert.valid_until": {
+        "value": "10-0ct-2026",
+        "block_ids": [
+          "b16",
+          "b17"
+        ],
+        "confidence": "likely"
+      },
+      "routing.pol": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.pod": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.vessel": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.voyage": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "50CARTONS",
+        "block_ids": [
+          "b20",
+          "b21"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "CARTONS",
+        "block_ids": [
+          "b20",
+          "b21"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "600KGS",
+        "block_ids": [
+          "b22",
+          "b23"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.net_weight_kg": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.containers": [],
+      "cert.treatment": {
+        "value": "HEAT TREATMENT 56C30 MIN",
+        "block_ids": [
+          "b18",
+          "b19"
+        ],
+        "confidence": "likely"
+      },
+      "other_details": [
+        {
+          "label": "unlabelled text",
+          "value": "e- os",
+          "block_ids": [
+            "b24"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 5662,
+      "outputTokens": 1309
+    }
+  }
+}

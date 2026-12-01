@@ -1,0 +1,37 @@
+{
+  "label": "classify",
+  "recordedAt": "2026-11-21T15:47:04.800Z",
+  "latencyMs": 1683,
+  "response": {
+    "status": "ok",
+    "output": {
+      "docType": "cmr",
+      "confidence": "certain",
+      "candidates": [
+        {
+          "docType": "cmr",
+          "confidence": "certain"
+        },
+        {
+          "docType": "sea_waybill",
+          "confidence": "unsure"
+        }
+      ],
+      "cues": [
+        "CMRCONSIGNMENTNOTE",
+        "CMR No",
+        "Place of taking over",
+        "Place of delivery",
+        "Carrier"
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "classify-2026-10-15.1",
+      "repairAttempted": false,
+      "inputTokens": 1693,
+      "outputTokens": 124
+    }
+  }
+}

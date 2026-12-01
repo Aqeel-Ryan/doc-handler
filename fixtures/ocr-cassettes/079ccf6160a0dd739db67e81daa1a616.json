@@ -1,0 +1,364 @@
+{
+ "chose": {
+  "path": "raw",
+  "cleaned": 0.902,
+  "raw": 0.907
+ },
+ "engine": "paddle-server",
+ "preprocess": {
+  "width": 520,
+  "height": 736,
+  "oriented": {
+   "width": 520,
+   "height": 736
+  },
+  "scaled": {
+   "width": 520,
+   "height": 736
+  },
+  "deskewDegrees": 0,
+  "steps": [
+   "none"
+  ]
+ },
+ "response": {
+  "engine": "paddle-server",
+  "engine_version": "3.7.0",
+  "width": 520,
+  "height": 736,
+  "rotated": 0,
+  "ms": 3362,
+  "lines": [
+   {
+    "text": "SEAWAYBILL",
+    "bbox": [
+     23,
+     24,
+     117,
+     38
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "Waybll No",
+    "bbox": [
+     22,
+     64,
+     68,
+     78
+    ],
+    "conf": 0.855
+   },
+   {
+    "text": "SWB-SYN-3001",
+    "bbox": [
+     176,
+     61,
+     256,
+     78
+    ],
+    "conf": 0.992
+   },
+   {
+    "text": "Shipper",
+    "bbox": [
+     20,
+     85,
+     56,
+     102
+    ],
+    "conf": 0.895
+   },
+   {
+    "text": "NOVA GEAR TRADING CO LTD",
+    "bbox": [
+     176,
+     85,
+     320,
+     100
+    ],
+    "conf": 0.945
+   },
+   {
+    "text": "Consignee",
+    "bbox": [
+     22,
+     111,
+     67,
+     122
+    ],
+    "conf": 0.963
+   },
+   {
+    "text": "QATARSAMPLEIMPORTS WLL",
+    "bbox": [
+     178,
+     110,
+     323,
+     123
+    ],
+    "conf": 0.973
+   },
+   {
+    "text": "Vessel",
+    "bbox": [
+     22,
+     134,
+     53,
+     145
+    ],
+    "conf": 0.927
+   },
+   {
+    "text": "MSCAURORA",
+    "bbox": [
+     177,
+     133,
+     245,
+     144
+    ],
+    "conf": 0.995
+   },
+   {
+    "text": "Voyage",
+    "bbox": [
+     22,
+     157,
+     56,
+     168
+    ],
+    "conf": 0.977
+   },
+   {
+    "text": "FA441W",
+    "bbox": [
+     178,
+     156,
+     217,
+     167
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "Port of loading",
+    "bbox": [
+     21,
+     176,
+     87,
+     192
+    ],
+    "conf": 0.953
+   },
+   {
+    "text": "BUSAN",
+    "bbox": [
+     177,
+     177,
+     215,
+     191
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "Port of dischargte",
+    "bbox": [
+     23,
+     202,
+     90,
+     213
+    ],
+    "conf": 0.913
+   },
+   {
+    "text": "HAMAD PORT",
+    "bbox": [
+     179,
+     201,
+     246,
+     212
+    ],
+    "conf": 0.959
+   },
+   {
+    "text": "Packages",
+    "bbox": [
+     20,
+     222,
+     63,
+     238
+    ],
+    "conf": 0.953
+   },
+   {
+    "text": "50CARTONS",
+    "bbox": [
+     179,
+     224,
+     240,
+     235
+    ],
+    "conf": 0.995
+   },
+   {
+    "text": "Gross weight",
+    "bbox": [
+     22,
+     247,
+     76,
+     258
+    ],
+    "conf": 0.928
+   },
+   {
+    "text": "600KGS",
+    "bbox": [
+     177,
+     245,
+     223,
+     259
+    ],
+    "conf": 0.989
+   },
+   {
+    "text": "Description",
+    "bbox": [
+     23,
+     270,
+     71,
+     281
+    ],
+    "conf": 0.976
+   },
+   {
+    "text": "AUTOPARTS",
+    "bbox": [
+     177,
+     269,
+     239,
+     280
+    ],
+    "conf": 0.991
+   },
+   {
+    "text": "Jssue date",
+    "bbox": [
+     22,
+     292,
+     65,
+     303
+    ],
+    "conf": 0.865
+   },
+   {
+    "text": "15-Sep-2026",
+    "bbox": [
+     177,
+     290,
+     240,
+     304
+    ],
+    "conf": 0.985
+   },
+   {
+    "text": "Contanet",
+    "bbox": [
+     21,
+     325,
+     61,
+     341
+    ],
+    "conf": 0.934
+   },
+   {
+    "text": "Seal",
+    "bbox": [
+     178,
+     327,
+     199,
+     339
+    ],
+    "conf": 0.858
+   },
+   {
+    "text": "Type",
+    "bbox": [
+     334,
+     326,
+     360,
+     341
+    ],
+    "conf": 0.969
+   },
+   {
+    "text": "MSKU1234565",
+    "bbox": [
+     22,
+     344,
+     89,
+     358
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "5L1001",
+    "bbox": [
+     179,
+     344,
+     215,
+     358
+    ],
+    "conf": 0.969
+   },
+   {
+    "text": "40HC",
+    "bbox": [
+     335,
+     344,
+     367,
+     359
+    ],
+    "conf": 0.984
+   },
+   {
+    "text": "TGHU3456780",
+    "bbox": [
+     21,
+     365,
+     92,
+     379
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "5L1002",
+    "bbox": [
+     178,
+     366,
+     216,
+     380
+    ],
+    "conf": 0.94
+   },
+   {
+    "text": "40HC",
+    "bbox": [
+     334,
+     365,
+     368,
+     382
+    ],
+    "conf": 0.977
+   },
+   {
+    "text": "Sade- douent tar soane tstiNut areal sh",
+    "bbox": [
+     22,
+     696,
+     221,
+     709
+    ],
+    "conf": 0.635
+   }
+  ]
+ }
+}

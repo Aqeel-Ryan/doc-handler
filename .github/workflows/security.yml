@@ -1,0 +1,24 @@
+name: security
+# Dependency and secret scanning (brief section 8). Free tools only: pnpm's own audit against the npm advisory database, and tools/dev/secret-scan.mjs (a tripwire over tracked files).
+# Runs on every push and pull request, and weekly so a newly published advisory on an unchanged lockfile still shows.
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: '17 5 * * 1'
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 9.15.0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - name: Secrets in tracked files
+        run: node tools/dev/secret-scan.mjs
+      - name: Dependencies: any high or critical advisory not listed in docs/records/AUDIT-ACCEPTED.json fails the run
+        run: node tools/dev/audit-gate.mjs
+      - name: All dependencies, any severity (report only)
+        run: pnpm audit --audit-level=low || true

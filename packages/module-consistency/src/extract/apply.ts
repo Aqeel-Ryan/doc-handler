@@ -1,6 +1,6 @@
 import { DateTime } from 'luxon';
 import type { Tx } from '@marsa/db';
-import { audit, normaliseNumericText, type DeadlineKind, type DocType, type LayoutDoc, type LocalDateTime, type NormalisedValue, type ReferenceData } from '@marsa/kernel';
+import { audit, normaliseNumericText, samePortCode, type DeadlineKind, type DocType, type LayoutDoc, type LocalDateTime, type NormalisedValue, type ReferenceData } from '@marsa/kernel';
 
 /**
  * Applies confident extracted values to the shipment: deadlines (the clock everything hangs
@@ -131,9 +131,19 @@ export async function applyToShipment(
   if (sources.length === 0) return issues;
   const mode = (set.mode as string | undefined) ?? ship.mode;
   const cutoffZone = resolveCutoffZone(fields, ref);
+  // An arrival notice from a hub agent (transshipment): its last free day and final ETA are about the hub, not about the shipment. They are accepted only from a notice tied to the FINAL port of
+  // discharge. A hub notice's last free day is kept on that leg as information; its ETA is not used. With one leg (or no legs saved) nothing says it is a hub: as before.
+  const hub = args.docType === 'arrival_notice' ? await hubNotice(tx, args.shipmentId, fields, ref) : null;
   for (const s of sources) {
     const f = fields.get(s.path);
     if (!f?.norm || f.confidence < APPLY_MIN) continue;
+    if (hub && (s.kind === 'last_free_day' || s.kind === 'eta_final')) {
+      if (s.kind === 'last_free_day' && f.norm.t === 'date') {
+        await tx.query(`UPDATE shipment_leg SET info_last_free_day = $2 WHERE id = $1`, [hub.legId, f.norm.v]);
+        await audit(tx, { actor: 'system:extract', action: 'deadline.hub_info', entity: 'shipment', entityId: args.shipmentId, data: { kind: s.kind, leg: hub.legSequence, port: hub.port, raw: f.raw } });
+      }
+      continue;
+    }
     let zone: string | null;
     let basis: string;
     if (s.zone === 'cutoff') {
@@ -159,4 +169,19 @@ export async function applyToShipment(
     await audit(tx, { actor: 'system:extract', action: 'deadline.set', entity: 'shipment', entityId: args.shipmentId, data: { kind, dueAt: at.toISOString(), zone, basis, raw: f.raw, fieldId: f.id } });
   }
   return issues;
+}
+
+/** When this arrival notice is for a port that is a hub on the saved journey (not the final port): which leg, and which port. Null when it is the final port, or when nothing says otherwise. */
+async function hubNotice(tx: Tx, shipmentId: string, fields: Map<string, AppliedField>, ref: ReferenceData): Promise<{ legId: string; legSequence: number; port: string } | null> {
+  const legs = (await tx.query(`SELECT id, sequence, mode, discharge_locode FROM shipment_leg WHERE shipment_id = $1 ORDER BY sequence`, [shipmentId])).rows;
+  if (legs.length < 2) return null;
+  // The port of discharge is where the last SEA (or air) leg ends: a road leg after it is the on-carriage, so an arrival notice for that port is the notice for the final port, not a hub's.
+  const seaIdx = legs.map((l) => l.mode).lastIndexOf('sea'), airIdx = legs.map((l) => l.mode).lastIndexOf('air');
+  const finIdx = Math.max(seaIdx, airIdx) >= 0 ? Math.max(seaIdx, airIdx) : legs.length - 1;
+  const finalCode: string | null = legs[finIdx]!.discharge_locode ?? null;
+  const raw = (fields.get('routing.pod')?.confidence ?? 0) >= APPLY_MIN ? fields.get('routing.pod')!.raw : null;
+  const code = raw ? ref.placeByName(raw)?.code ?? null : null;
+  if (!finalCode || !code || samePortCode(code, finalCode)) return null;
+  const leg = legs.slice(0, finIdx).find((l) => samePortCode(l.discharge_locode, code));
+  return leg ? { legId: leg.id, legSequence: leg.sequence, port: code } : null;
 }

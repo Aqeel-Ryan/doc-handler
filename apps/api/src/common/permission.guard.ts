@@ -1,6 +1,6 @@
 import { CanActivate, ExecutionContext, ForbiddenException, Inject, Injectable, SetMetadata } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { can, FILE_WORK_PERMISSIONS, MATRIX, mayDoFileWork, type Permission, type Principal, type Resource } from '@marsa/access';
+import { can, CAPABILITY_FOR, FILE_WORK_PERMISSIONS, MATRIX, mayDoFileWork, type Permission, type Principal, type Resource } from '@marsa/access';
 import { withTenant } from '@marsa/db';
 import { audit } from '@marsa/kernel';
 import type { Deps } from '@marsa/module-consistency';
@@ -23,6 +23,7 @@ export const Public = () => SetMetadata(NEED_KEY, 'public');
 /** Could this principal hold the permission in some situation? (The handler checks the situation.) */
 export function mayEver(p: Principal, perm: Permission): boolean {
   if (p.kind === 'service') return can(p, perm);
+  if (CAPABILITY_FOR[perm] && p.capabilities?.includes(CAPABILITY_FOR[perm]!)) return true;
   return (MATRIX[perm]?.[p.role] ?? 'no') !== 'no';
 }
 
@@ -40,6 +41,9 @@ export async function requireCan(deps: Deps, req: AuthedRequest, perm: Permissio
   throw new ForbiddenException('Your role does not allow this.');
 }
 
+/** The check the guard makes for a route that names this permission (also used where a person acts through a chat button instead of a web request). */
+export const mayUse = (principal: Parameters<typeof mayEver>[0], perm: Permission) => mayEver(principal, perm) && (mayDoFileWork(principal) || !FILE_WORK_PERMISSIONS.includes(perm));
+
 @Injectable()
 export class PermissionGuard implements CanActivate {
   constructor(@Inject(Reflector) private readonly reflector: Reflector, @Inject(DEPS) private readonly deps: Deps) {}
@@ -55,7 +59,7 @@ export class PermissionGuard implements CanActivate {
       throw new ForbiddenException('This action is not available.');
     }
     // Documents, problems and follow-up are the shipment file's work: a team member does them only in Operations or Customs.
-    const allowed = need.filter((perm) => mayEver(req.principal, perm) && (mayDoFileWork(req.principal) || !FILE_WORK_PERMISSIONS.includes(perm)));
+    const allowed = need.filter((perm) => mayUse(req.principal, perm));
     if (allowed.length) return true;
     await recordDenial(this.deps, req, need.join('|'));
     throw new ForbiddenException('Your role does not allow this.');

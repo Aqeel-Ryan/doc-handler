@@ -1,0 +1,80 @@
+{
+  "label": "generate vision_escalation",
+  "recordedAt": "2026-11-21T17:25:22.029Z",
+  "latencyMs": 4013,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "parties.supplier_name",
+          "value": "GULF STAR SHIPPING LINE LLC"
+        },
+        {
+          "path": "invoice.lines[0].line_no",
+          "value": ""
+        },
+        {
+          "path": "invoice.lines[0].quantity",
+          "value": "2"
+        },
+        {
+          "path": "invoice.lines[0].amount",
+          "value": "3,600.00"
+        },
+        {
+          "path": "invoice.lines[1].line_no",
+          "value": ""
+        },
+        {
+          "path": "invoice.lines[1].quantity",
+          "value": "2"
+        },
+        {
+          "path": "invoice.lines[1].amount",
+          "value": "420.00"
+        },
+        {
+          "path": "invoice.lines[2].line_no",
+          "value": ""
+        },
+        {
+          "path": "invoice.lines[2].quantity",
+          "value": "1"
+        },
+        {
+          "path": "invoice.lines[2].amount",
+          "value": "60.00"
+        },
+        {
+          "path": "invoice.supplier_kind",
+          "value": ""
+        },
+        {
+          "path": "refs.job_reference",
+          "value": "J-26-00777"
+        },
+        {
+          "path": "refs.booking_no",
+          "value": "BKG-SYN-77"
+        },
+        {
+          "path": "routing.vessel",
+          "value": "MSC AURORA"
+        },
+        {
+          "path": "routing.voyage",
+          "value": "FA441W"
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "vision-escalation-2026-11-21.1",
+      "repairAttempted": false,
+      "inputTokens": 10496,
+      "outputTokens": 378
+    }
+  }
+}

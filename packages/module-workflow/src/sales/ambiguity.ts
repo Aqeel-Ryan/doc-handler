@@ -31,9 +31,11 @@ const BLOCKING_FIELDS: readonly string[] = [...ROUTE_FIELDS, ...EQUIPMENT_FIELDS
 const portLabel = (p: Place) => `${p.port ?? p.code} (${p.code})`;
 
 /** A port the customer named only by a city or area that more than one port in our table answers to ("Doha"). */
-function placeAmbiguity(field: 'origin_port' | 'destination_port', said: string | null | undefined, ports: PortIndex): Ambiguity | null {
+function placeAmbiguity(field: 'origin_port' | 'destination_port', said: string | null | undefined, ports: PortIndex, mode?: string | null): Ambiguity | null {
   const first = (said ?? '').split(',')[0]?.trim();
   if (!first) return null;
+  // By air or road a place is a city or an airport, not a seaport: a name the table gives to exactly one place ("Doha") is that place, not a question.
+  if ((mode === 'AIR' || mode === 'FTL' || mode === 'LTL') && ports.resolve(first)?.port) return null;
   const hits = ports.candidates(first);
   if (hits.length < 2) return null;
   return { field, said: first, options: hits.map((p) => ({ value: p.port ?? p.code ?? '', label: portLabel(p) })).sort((a, b) => a.label.localeCompare(b.label)), note: `“${first}” could be more than one port` };
@@ -103,8 +105,8 @@ export function findAmbiguities(text: string, e: JobInput, ports: PortIndex, sai
   const questions: Ambiguity[] = [];
   const assumptions: Assumption[] = [];
   const ask = (a: Ambiguity | null) => { if (a && !questions.some((x) => x.field === a.field)) questions.push(a); };
-  ask(placeAmbiguity('origin_port', said.origin ?? e.origin_port, ports));
-  ask(placeAmbiguity('destination_port', said.destination ?? e.destination_port, ports));
+  ask(placeAmbiguity('origin_port', said.origin ?? e.origin_port, ports, e.mode));
+  ask(placeAmbiguity('destination_port', said.destination ?? e.destination_port, ports, e.mode));
   if (e.mode === 'LCL' && e.container_count) ask({ field: 'mode', said: 'LCL with containers', options: [{ value: 'FCL', label: 'Full container (FCL)' }, { value: 'LCL', label: 'Part container (LCL)' }], note: 'It names containers but says LCL' });
   const conv = conventionsFor(country);
   assumptions.push(...dateAssumptions(text, e, conv.monthFirst));
@@ -136,6 +138,9 @@ export function missingFor(j: JobInput, doubtful: string[] = []): Missing[] {
   if (j.destination_country && !j.destination_port) need('destination_port', 'port of discharge', 'Which port or city should it be delivered to?', false);
   if (j.mode === 'FCL' && !(j.container_type && j.container_count)) need('container_type', 'container size and number', 'Which container size (for example 20GP, 40HC) and how many?', true);
   if (j.mode === 'LCL' && !(j.volume_cbm || j.weight_kg)) need('volume_cbm', 'weight and volume', 'What is the total volume (cbm) and weight (kg)?', true);
+  // Air is charged on the chargeable weight (the greater of actual and volumetric): a weight or a volume is needed, both are better. A part-load truck is charged per kg, pallet or CBM.
+  if ((j.mode === 'AIR' || j.mode === 'LTL') && !(j.volume_cbm || j.weight_kg || (j.mode === 'LTL' && j.pallet_count))) need('weight_kg', 'weight and volume', j.mode === 'AIR' ? 'What is the total weight (kg) and volume (cbm) of the cargo?' : 'What is the weight (kg), the number of pallets or the volume (cbm)?', true);
+  if (j.mode === 'AIR' && (j.volume_cbm || j.weight_kg) && !(j.volume_cbm && j.weight_kg)) need(j.volume_cbm ? 'weight_kg' : 'volume_cbm', j.volume_cbm ? 'weight' : 'volume', j.volume_cbm ? 'What is the actual weight (kg)? The chargeable weight is the greater of the actual and the volumetric weight.' : 'What is the volume (cbm)? The chargeable weight is the greater of the actual and the volumetric weight.', false);
   if (j.mode === 'LCL' && (j.volume_cbm || j.weight_kg) && !(j.volume_cbm && j.weight_kg)) need(j.volume_cbm ? 'weight_kg' : 'volume_cbm', j.volume_cbm ? 'weight' : 'volume', j.volume_cbm ? 'What is the total weight (kg)?' : 'What is the total volume (cbm)?', false);
   if (!j.commodity) need('commodity', 'the cargo', 'What is the cargo?', false);
   if (!j.mode && !j.weight_kg && !j.container_type) need('weight_kg', 'size of the shipment', 'What is the size of the shipment (containers, or weight and volume)?', false);

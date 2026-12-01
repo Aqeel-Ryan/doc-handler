@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { JobInput } from '../jobs.ts';
+import type { JobInput, JobPiece } from '../jobs.ts';
 import type { JsonReader, MailText, PortIndex } from './ports.ts';
 import { findAmbiguities, type Ambiguity, type Assumption } from './ambiguity.ts';
 import { externalIds, extractIds } from './identifiers.ts';
@@ -22,6 +22,8 @@ export interface ReadEnquiry extends JobInput {
   assumptions: Assumption[];
   /** Things a person must check before anything is sent: dangerous or reefer cargo, more than one container size or shipment in one mail, air freight. Never acted on by the automation. */
   flags?: string[];
+  /** How soon the customer needs it, when they say ("urgent", "ASAP", "عاجل"). Kept on the job; it changes nothing by itself. */
+  urgency?: 'urgent' | null;
   /** The customer's own reference for this shipment (PO, our ref), to tell a repeat from a duplicate. */
   customer_ref: string | null;
   /** Not job columns, but what a LATE change is usually about: the consignee, notify party or shipper on the documents, and the VGM weight. */
@@ -30,7 +32,7 @@ export interface ReadEnquiry extends JobInput {
   ids: string[];
 }
 
-const KEYWORDS = /\b(quote|quotation|quoting|rate|rates|enquiry|inquiry|price|pricing|freight|shipment|shipping|fcl|lcl|container|cbm|teu|feu|booking)\b/i;
+const KEYWORDS = /\b(quote|quotation|quoting|rate|rates|enquiry|inquiry|price|pricing|freight|shipment|shipping|fcl|lcl|ftl|ltl|container|cbm|teu|feu|booking|airfreight|awb|pallets?|trucks?)\b|شحن\s*(?:ال)?جوي|شحن\s*بري|شاحنة|شاحنات|شاحنت(?:ين|ان)|منصات/i;
 const NOT_AN_ENQUIRY = /\b(unsubscribe|newsletter|out of office|automatic reply|auto-?reply|delivery status notification|undeliverable|invoice\s+no|payment advice)\b/i;
 const NO_REPLY = /(^|[^a-z])(no-?reply|donotreply|mailer-daemon|postmaster|notifications?)@/i;
 
@@ -100,6 +102,39 @@ export const ENQUIRY_SCHEMA = {
   additionalProperties: false,
 };
 
+
+// ── air and road enquiries (their own reader, so the sea reader's recordings stay valid) ──
+const AIR_RE = /\b(?:air\s*freight|airfreight|by\s+air|air\s+cargo|air\s+shipment|airway\s*bill|awb|airport)\b|شحن\s*(?:ال)?جوي|(?:ال)?شحن\s*الجوي|بالطائرة|شحنة\s*جوية|جوًّا|جوا\b|مطار/i;
+const ROAD_RE = /\b(?:road\s+freight|by\s+road|by\s+truck|trucking|haulage|ftl|ltl|full\s+truck(?:\s*load)?|part\s*load|truck\s*load|trucks?)\b|شحن\s*بري|نقل\s*بري|بالشاحنة|شاحنة|شاحنات|شاحنت(?:ين|ان)/i;
+const SEA_RE = /\b(?:fcl|lcl|container|teu|feu|ocean|sea\s+freight|vessel|20\s*gp|40\s*(?:gp|hc|hq))\b|حاوية|بحري|سفينة/i;
+/** True for a mail about air or road cargo (and not about a container): those go to the cargo reader. */
+export const looksAirOrRoad = (text: string): boolean => (AIR_RE.test(text) || ROAD_RE.test(text)) && !(SEA_RE.test(text) && !AIR_RE.test(text));
+
+const CargoZ = EnquiryZ.extend({
+  mode: nullable(z.enum(['FCL', 'LCL', 'AIR', 'FTL', 'LTL'])),
+  pieces: z.array(z.object({ qty: z.number().int().min(0).max(100000), length_cm: z.number().min(0).max(10000), width_cm: z.number().min(0).max(10000), height_cm: z.number().min(0).max(10000), weight_kg: z.number().min(0).max(1e6) }).strict()).max(50).optional(),
+  urgency: z.enum(['urgent', 'standard', 'not_stated']).optional(),
+  pallet_count: z.number().int().min(0).max(100000).optional(),
+}).strict();
+export const ENQUIRY_CARGO_SCHEMA = {
+  ...ENQUIRY_SCHEMA,
+  properties: {
+    ...ENQUIRY_SCHEMA.properties,
+    mode: field({ type: 'string', enum: ['FCL', 'LCL', 'AIR', 'FTL', 'LTL'] }),
+    // Plain (not nullable) on purpose, like the fields above: the API refuses more than 16 optional fields. Empty list / 0 / "not_stated" mean "not stated".
+    pieces: { type: 'array', description: 'the cargo piece by piece when the sender lists sizes: qty identical pieces, each length x width x height in CENTIMETRES (convert metres and millimetres), weight_kg the weight of ONE piece (0 when not stated); empty list when no sizes are given', items: { type: 'object', properties: { qty: { type: 'integer' }, length_cm: { type: 'number' }, width_cm: { type: 'number' }, height_cm: { type: 'number' }, weight_kg: { type: 'number' } }, required: ['qty', 'length_cm', 'width_cm', 'height_cm', 'weight_kg'], additionalProperties: false } },
+    urgency: { type: 'string', enum: ['urgent', 'standard', 'not_stated'], description: 'urgent only when the sender says it is urgent, ASAP, express or needed immediately (including the Arabic words عاجل, مستعجل); standard when they say it is not urgent; otherwise not_stated' },
+    pallet_count: { type: 'integer', description: 'number of pallets when stated, else 0' },
+  },
+  required: [...ENQUIRY_SCHEMA.required, 'pieces', 'urgency', 'pallet_count'],
+};
+const CARGO_INSTRUCTIONS = `You read an email, in English or Arabic, received by a freight forwarder and decide whether the sender is asking for a quote for moving cargo by AIR or by ROAD (truck).
+Copy only what the email actually says. Never guess a value: use null when it is not stated. Weights in kilograms (convert tonnes), volumes in cubic metres, piece sizes in centimetres.
+mode: AIR for air freight; FTL for a full truck; LTL for a part load on a truck; FCL or LCL only for sea containers. The origin and destination (origin_port, destination_port) are the airport or place named, in English (for example Incheon, Doha, Dammam); put the country as an ISO 3166 alpha-2 code.
+List the cargo piece by piece in pieces when the email gives sizes ("3 pallets 120x80x100 cm", "2 x 60x50x40 cm, 25 kg each"); weight_kg is the weight of ONE piece. The total weight goes in weight_kg only when the email gives a total.
+When a value could mean two things, still give your best reading but list its field in unsure_fields.
+Set is_enquiry to false for newsletters, invoices, receipts, automatic replies, replies to a quote already sent, and anything that is not a request to move cargo.`;
+
 const INSTRUCTIONS = `You read an email received by a freight forwarder and decide whether the sender is asking for a quote for moving cargo.
 Copy only what the email actually says. Never guess a value: use null when it is not stated. Weights in kilograms (convert tonnes), volumes in cubic metres.
 Countries are ISO 3166 alpha-2 codes. Dates are YYYY-MM-DD; a day and month with no year means the next time that date comes.
@@ -137,16 +172,21 @@ export async function readEnquiry(mail: MailText, ctx: EnquiryContext): Promise<
 
 async function readEnquiryFrom(mail: MailText, ctx: EnquiryContext, purpose: 'enquiry' | 'fields' = 'enquiry'): Promise<ReadEnquiry | null> {
   if (ctx.reader) {
+    const cargo = looksAirOrRoad(`${mail.subject}\n${mail.body.slice(0, 6000)}`);
     const raw = await ctx.reader.readJson({
-      name: purpose === 'fields' ? 'enquiry_fields' : 'enquiry', instructions: purpose === 'fields' ? FIELDS_INSTRUCTIONS : INSTRUCTIONS, schema: ENQUIRY_SCHEMA,
+      name: cargo ? 'enquiry_cargo' : purpose === 'fields' ? 'enquiry_fields' : 'enquiry',
+      instructions: cargo ? CARGO_INSTRUCTIONS : purpose === 'fields' ? FIELDS_INSTRUCTIONS : INSTRUCTIONS, schema: cargo ? ENQUIRY_CARGO_SCHEMA : ENQUIRY_SCHEMA,
       text: `Received ${ctx.today.toISOString().slice(0, 10)}\nFrom: ${mail.fromName ?? ''} <${mail.from ?? ''}>\nSubject: ${mail.subject}\n\n${mail.body.slice(0, 8000)}`,
     }).catch(() => null);
-    const parsed = EnquiryZ.safeParse(raw);
+    const parsed = (cargo ? CargoZ : EnquiryZ).safeParse(raw);
     if (parsed.success) {
-      if (purpose === 'enquiry' && !parsed.data.is_enquiry) return null;
-      const { is_enquiry: _is, confidence, unsure_fields, consignee_name, notify_party, shipper_name, vgm_kg, ...rest } = parsed.data;
+      const data = parsed.data as z.infer<typeof CargoZ>;
+      if (purpose === 'enquiry' && !data.is_enquiry) return null;
+      const { is_enquiry: _is, confidence, unsure_fields, consignee_name, notify_party, shipper_name, vgm_kg, pieces: rawPieces, urgency, pallet_count, ...rest } = data;
       const extra = Object.fromEntries(Object.entries({ consignee_name, notify_party, shipper_name, vgm_kg }).filter(([, v]) => v != null && v !== '' && v !== 0));
-      return finish(mail, { ...clean(rest), confidence, read_by: ctx.reader.id, ambiguities: [], assumptions: [], customer_ref: null, extra: extra as Record<string, string | number>, ids: [] }, ctx, {}, unsure_fields ?? []);
+      const pieces: JobPiece[] = (rawPieces ?? []).filter((p) => p.qty > 0 && p.length_cm > 0 && p.width_cm > 0 && p.height_cm > 0).map((p) => ({ qty: p.qty, length_cm: p.length_cm, width_cm: p.width_cm, height_cm: p.height_cm, weight_kg: p.weight_kg > 0 ? p.weight_kg : null }));
+      const cargoFields: JobInput = { ...(pieces.length ? { pieces } : {}), ...(pallet_count ? { pallet_count } : {}) };
+      return finish(mail, { ...clean(rest), ...cargoFields, ...(urgency === 'urgent' ? { urgency: 'urgent' as const } : {}), confidence, read_by: ctx.reader.id, ambiguities: [], assumptions: [], customer_ref: null, extra: extra as Record<string, string | number>, ids: [] }, ctx, {}, unsure_fields ?? []);
     }
   }
   return heuristicRead(mail, ctx, purpose);
@@ -192,28 +232,105 @@ const domainName = (addr: string): string | undefined => {
 
 export const heuristicEnquiry = (mail: MailText, ctx: EnquiryContext): ReadEnquiry | null => heuristicRead(mail, ctx, 'enquiry');
 
+
+// ── the deterministic reader's air and road parts (English and Arabic) ──
+const AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
+/** Arabic-Indic digits and separators to plain ones, so one set of patterns reads both. */
+export const plainDigits = (t: string): string => t.replace(/[٠-٩]/g, (c) => String(AR_DIGITS.indexOf(c))).replace(/٫/g, '.').replace(/٬/g, ',');
+
+/** Arabic names of the places in the loaded table, to their English name. The spellings people use vary; one that is not here is read by the model, or asked of a person. Not a rule or a rate. */
+const AR_PLACES: Array<[string, string]> = [
+  ['جبل علي', 'Jebel Ali'], ['أبو ظبي', 'Abu Dhabi'], ['ابو ظبي', 'Abu Dhabi'], ['رأس لفان', 'Ras Laffan'], ['ميناء حمد', 'Hamad'], ['حمد', 'Hamad'], ['مسيعيد', 'Mesaieed'], ['الدوحة', 'Doha'], ['دبي', 'Dubai'],
+  ['الشارقة', 'Sharjah'], ['خليفة', 'Khalifa Port'], ['جدة', 'Jeddah'], ['الدمام', 'Dammam'], ['صلالة', 'Salalah'], ['صحار', 'Sohar'], ['بوسان', 'Busan'], ['إنتشون', 'Incheon'], ['انتشون', 'Incheon'], ['إنشون', 'Incheon'], ['انشون', 'Incheon'],
+  ['شنغهاي', 'Shanghai'], ['نينغبو', 'Ningbo'], ['يانتيان', 'Yantian'], ['شنتشن', 'Shenzhen'], ['تشينغداو', 'Qingdao'], ['طوكيو', 'Tokyo'], ['يوكوهاما', 'Yokohama'], ['كوبي', 'Kobe'], ['مومباي', 'Mundra'], ['موندرا', 'Mundra'],
+  ['اسطنبول', 'Istanbul'], ['إسطنبول', 'Istanbul'], ['مرسين', 'Mersin'], ['هامبورغ', 'Hamburg'], ['روتردام', 'Rotterdam'], ['أنتويرب', 'Antwerp'], ['سنغافورة', 'Singapore'], ['كراتشي', 'Karachi'], ['ممباسا', 'Mombasa'], ['كولومبو', 'Colombo'], ['تشيناي', 'Chennai'],
+];
+/** For finding the route: airport words and IATA brackets out, Arabic place names and "من ... إلى" turned into English, so the English route readers see one shape. */
+export function routeText(t: string): string {
+  let x = plainDigits(t).replace(/\(\s*[A-Z]{3}\s*\)/g, ' ').replace(/\b(?:international|intl)\s+airport\b|\bairport\b|\bairfield\b|مطار/gi, ' ');
+  for (const [ar, en] of [...AR_PLACES].sort((a, b) => b[0].length - a[0].length)) x = x.split(ar).join(` ${en} `);
+  return x.replace(/(^|\s)من(?=\s)/g, ' from').replace(/(^|\s)(?:إلى|الى|إلي)(?=\s)/g, ' to').replace(/[ \t]{2,}/g, ' ');
+}
+
+const URGENT_RE = /\b(?:urgent(?:ly)?|asap|as soon as possible|rush|express|emergency|immediately|same[- ]day|next[- ]day)\b|عاجل|مستعجل|بأسرع وقت|فوراً|فورا|طارئ/i;
+const NOT_URGENT_RE = /\b(?:not urgent|no rush|non[- ]urgent)\b|غير\s*عاجل/i;
+const UNIT_CM = (u: string | undefined): number => (/^mm|^ملم/i.test(u ?? '') ? 0.1 : /^(?:m|متر|م)$/i.test(u ?? '') ? 100 : /^in/i.test(u ?? '') ? 2.54 : 1);
+const PIECE_WORD = String.raw`(?:pcs?|pieces?|pallets?|plts?|cartons?|ctns?|boxes|crates|packages?|pkgs?|items?|units?|قطعة|قطع|طرد|طرود|منصة|منصات|صندوق|صناديق|كرتونة|كراتين)`;
+
+/** "3 pallets 120x80x100 cm", "2 x 60x50x40 cm, 25 kg each", "طرد 50×40×30 سم": one entry per size. A size with no unit is read as cm only when it is plausible for a piece. */
+export function readPieces(text: string): JobPiece[] {
+  const t = plainDigits(text);
+  const out: JobPiece[] = [];
+  // An optional "2 x" in front is the quantity: "2 x 60 x 50 x 40 cm" is two pieces of 60 x 50 x 40.
+  const DIM = /(?:(\d{1,5})\s*[x×*]\s*)?(\d+(?:[.,]\d+)?)\s*[x×*]\s*(\d+(?:[.,]\d+)?)\s*[x×*]\s*(\d+(?:[.,]\d+)?)\s*(cm|mm|m|in(?:ch(?:es)?)?|سم|ملم|متر|م)?(?![\w])/gi;
+  const n = (v: string) => parseAmount(v) ?? NaN;
+  for (const m of t.matchAll(DIM)) {
+    const k = UNIT_CM(m[5]);
+    const [l, w, h] = [n(m[2]!) * k, n(m[3]!) * k, n(m[4]!) * k];
+    if (![l, w, h].every((v) => v > 0) || (!m[5] && [l, w, h].some((v) => v > 600))) continue;
+    const before = t.slice(Math.max(0, m.index! - 45), m.index!);
+    const qm = m[1] ? null : new RegExp(String.raw`(\d{1,5})\s*(?:[x×*]\s*)?${PIECE_WORD}?\s*[,;،]?\s*(?:of|@|at|each|كل|بأبعاد|أبعاد|:|-)?\s*(?:${PIECE_WORD})?\s*(?:of|@|at|each|بأبعاد|أبعاد|:|-)?\s*$`, 'i').exec(before);
+    const qty = m[1] ? +m[1] : qm ? +qm[1]! : 1;
+    const after = t.slice(m.index! + m[0].length, m.index! + m[0].length + 40);
+    const wm = /^[\s,;،(-]*(?:at|@|weighing|weight|وزن|الوزن|ووزنها|وزنها|ووزنه|وزنه)?\s*(\d[\d,.]*)\s*(kgs?|kilograms?|كجم|كغم|كغ|كيلو)\s*(each|per\s+(?:piece|pallet|pc|box|carton)|\/\s*(?:pc|piece|pallet)|لكل)?/i.exec(after);
+    // A weight is one piece's only when the mail says "each" / "per piece"; otherwise it is a total and is read as the total weight.
+    const eachBefore = /(?:\beach|كل)\s*(?:كرتونة|طرد|قطعة|منصة|صندوق|carton|box|pallet|piece)?\s*$/i.test(before);
+    const perPiece = wm && (wm[3] || eachBefore) ? n(wm[1]!) : NaN;
+    out.push({ qty, length_cm: Math.round(l * 100) / 100, width_cm: Math.round(w * 100) / 100, height_cm: Math.round(h * 100) / 100, weight_kg: perPiece > 0 ? perPiece : null });
+  }
+  return out;
+}
+
+function cargoMode(text: string): { mode: 'AIR' | 'FTL' | 'LTL'; trucks?: number; truckType?: string } | null {
+  if (!looksAirOrRoad(text)) return null;
+  if (AIR_RE.test(text)) return { mode: 'AIR' };
+  const WORDS: Record<string, number> = { one: 1, a: 1, an: 1, two: 2, three: 3, four: 4, five: 5 };
+  const tm = /\b(\d{1,3}|one|a|an|two|three|four|five)\s*(?:x\s*)?(?:full\s*)?(?:trucks?|lorr(?:y|ies)|truck\s*load)|(\d{1,3})\s*(?:شاحنات|شاحنة)|(شاحنتين|شاحنتان)/i.exec(text);
+  const trucks = tm ? [tm[0], String(tm[3] ? 2 : tm[2] ? +tm[2] : (WORDS[tm[1]!.toLowerCase()] ?? +tm[1]!))] as unknown as RegExpExecArray : null;
+  const type = /\b(tautliner|flat-?bed|curtain-?sider|reefer|box truck|13\.6\s*m)\b/i.exec(text)?.[1];
+  if (/\bftl\b|full\s+truck(?:\s*load)?|truck\s*load\b|شاحنة\s*كاملة/i.test(text) || (trucks && +trucks[1]! >= 1 && !/\bltl\b|part\s*load/i.test(text))) return { mode: 'FTL', trucks: trucks ? +trucks[1]! : undefined, truckType: type?.toUpperCase() };
+  if (/\bltl\b|part\s*load|less than (?:a )?truck|groupage|شحنة\s*جزئية|مشتركة|pallets?|منصات|منصة/i.test(text)) return { mode: 'LTL' };
+  return null;
+}
+
 /**
  * The deterministic reader. For a fresh enquiry it wants a place and some sign of cargo (an enquiry that names no route at all is still
  * kept, with what it does say, so the follow-up can ask for the rest); for the details in a later mail it takes whatever is stated.
  */
 function heuristicRead(mail: MailText, ctx: EnquiryContext, purpose: 'enquiry' | 'fields'): ReadEnquiry | null {
-  const text = `${mail.subject}\n${mail.body.slice(0, 8000)}`;
-  const route = findRoute(text, ctx.ports);
-  const places = route ? null : findSinglePlaces(text, ctx.ports, purpose === "fields");
+  // Arabic words, Arabic-Indic digits and Arabic place names are read only in a mail about air or road cargo; a sea mail is read as it always was (an Arabic sea enquiry goes to a person).
+  const rawText = `${mail.subject}\n${mail.body.slice(0, 8000)}`;
+  const cargoMail = looksAirOrRoad(rawText);
+  const text = cargoMail ? plainDigits(rawText) : rawText;
+  const rtext = cargoMail ? routeText(text) : text;
+  const route = findRoute(rtext, ctx.ports);
+  const places = route ? null : findSinglePlaces(rtext, ctx.ports, purpose === "fields");
   const e: ReadEnquiry = { confidence: route ? 'likely' : 'unsure', read_by: 'rules', ambiguities: [], assumptions: [], customer_ref: null, extra: {}, ids: [] };
   if (route) Object.assign(e, { origin_country: route.from.country, origin_port: route.from.port ?? undefined, destination_country: route.to.country, destination_port: route.to.port ?? undefined });
   if (places?.from) Object.assign(e, { origin_country: places.from.place.country, origin_port: places.from.place.port ?? undefined });
   if (places?.to) Object.assign(e, { destination_country: places.to.place.country, destination_port: places.to.place.port ?? undefined });
 
-  if (/\bFCL\b|full container/i.test(text)) e.mode = 'FCL';
+  const cm = cargoMode(text);
+  if (cm) {
+    e.mode = cm.mode;
+    if (cm.mode === 'FTL') { if (cm.trucks) e.container_count = cm.trucks; if (cm.truckType) e.container_type = cm.truckType; }
+  } else if (/\bFCL\b|full container/i.test(text)) e.mode = 'FCL';
   else if (/\bLCL\b|less than (a )?container|part ?load|consol/i.test(text)) e.mode = 'LCL';
+  if (URGENT_RE.test(text) && !NOT_URGENT_RE.test(text)) e.urgency = 'urgent';
+  if (cm?.mode === 'AIR' || cm?.mode === 'LTL') {
+    const pcs = readPieces(text);
+    if (pcs.length) e.pieces = pcs;
+    const pal = /(\d{1,5})\s*(?:pallets?\b|plts?\b|منصات|منصة)/i.exec(text);
+    if (pal && cm.mode === 'LTL') e.pallet_count = +pal[1]!;
+  }
 
   const cont = /(\d{1,3})\s*[x×*]\s*(20|40|45)\s*['’]?\s*(GP|DC|HC|HQ|FT|RF|OT)?\b/i.exec(text) ?? /\b(\d{1,3})\s+(20|40|45)\s*(GP|DC|HC|HQ|FT|RF|OT)\b/i.exec(text);
   const single = /\b(20|40|45)\s*['’]?\s*(GP|DC|HC|HQ|FT|RF|OT)\b/i.exec(text);
   if (cont) { e.container_count = +cont[1]!; e.container_type = `${cont[2]}${(cont[3] ?? 'GP').toUpperCase().replace('HQ', 'HC')}`; e.mode ??= 'FCL'; }
   else if (single) { e.container_count = 1; e.container_type = `${single[1]}${single[2]!.toUpperCase().replace('HQ', 'HC')}`; e.mode ??= 'FCL'; }
 
-  const w = /(\d[\d,.]*)\s*(?:metric\s+)?(kgs?|kilograms?|tons?|tonnes?|mts?)\b/i.exec(text);
+  // Pieces' own weights ("25 kg each") are read apart, so a total weight is the first figure that is not one of them.
+  const w = (cargoMail ? /(\d[\d,.]*)\s*(?:metric\s+)?(kgs?|kilograms?|tons?|tonnes?|mts?|كجم|كغم|كغ|كيلوغرام|كيلو|طن)(?![A-Za-z])/i : /(\d[\d,.]*)\s*(?:metric\s+)?(kgs?|kilograms?|tons?|tonnes?|mts?)\b/i).exec(text);
   // "18 tons each", "450 kg per pallet", "0.05 cbm each": a figure for ONE unit is multiplied by the units, and the reading is stated (an assumption the
   // customer sees and can correct), never taken as the total without saying so.
   const pieces = /(\d{1,5})\s*(pallets?|plts?|cartons?|ctns?|packages?|pkgs?|pieces|pcs|boxes|crates|drums|bags|bundles|rolls|coils)\b/i.exec(text);
@@ -227,7 +344,7 @@ function heuristicRead(mail: MailText, ctx: EnquiryContext, purpose: 'enquiry' |
   if (w) {
     const n = parseAmount(w[1]!);
     if (n) {
-      const one = /^k/i.test(w[2]!) ? n : n * 1000;
+      const one = /^(?:k|كجم|كغم|كغ|كيلو)/i.test(w[2]!) ? n : n * 1000;
       const per = perUnit(text.slice(w.index + w[0].length, w.index + w[0].length + 24));
       e.weight_kg = per && per.n > 1 ? one * per.n : one;
       if (per && per.n > 1) e.assumptions.push({ field: 'weight_kg', said: `${w[0].trim()} each`, taken: { value: String(one * per.n), label: `${(one * per.n).toLocaleString('en-US')} kg in total (${per.of})` }, alternatives: [{ value: String(one), label: `${one.toLocaleString('en-US')} kg in total` }], note: `“${w[0].trim()}” is given per unit: multiplied by ${per.of}` });
@@ -250,6 +367,16 @@ function heuristicRead(mail: MailText, ctx: EnquiryContext, purpose: 'enquiry' |
         e.volume_cbm = Math.round(each * count * 1000) / 1000;
         e.assumptions.push({ field: 'volume_cbm', said: d[0].trim(), taken: { value: String(e.volume_cbm), label: `${e.volume_cbm} cbm (${count} x ${d[0].trim()})` }, alternatives: [], note: `worked out from the dimensions${count > 1 ? ` of ${count} ${pieces![2]!.toLowerCase()}` : ''}` });
       }
+    }
+  }
+  // Pieces listed with their sizes are the better source: the volume is their sum, and the weight is theirs when every piece states one. The readings taken above for the same figures are dropped.
+  if (e.pieces?.length) {
+    const cm3 = e.pieces.reduce((n, p) => n + p.qty * p.length_cm * p.width_cm * p.height_cm, 0);
+    e.volume_cbm = Math.round(cm3 / 1000) / 1000;
+    e.assumptions = e.assumptions.filter((a) => a.field !== 'volume_cbm');
+    if (e.pieces.every((p) => p.weight_kg != null && p.weight_kg > 0)) {
+      e.weight_kg = Math.round(e.pieces.reduce((n, p) => n + p.qty * p.weight_kg!, 0) * 1000) / 1000;
+      e.assumptions = e.assumptions.filter((a) => a.field !== 'weight_kg');
     }
   }
   const inc = /\b(EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP)\b/.exec(text.toUpperCase());
@@ -336,11 +463,15 @@ export function enquiryFlags(text: string, ports: PortIndex): string[] {
   if (reefer) out.push(`Temperature-controlled cargo is mentioned (“${reefer[0].trim()}”): a reefer container and its set temperature must be in the rate requests.`);
   const oog = /\b(?:out of gauge|oog|over-?siz(?:e|ed)|over-?dimension(?:al|ed)?|flat ?rack|open ?top|break ?bulk|heavy lift|project cargo)\b/i.exec(t);
   if (oog) out.push(`Out-of-gauge or special equipment is mentioned (“${oog[0]}”): standard container rates will not apply.`);
-  const air = /\b(?:air ?freight|by air|air cargo|airway bill|awb)\b/i.exec(t);
-  if (air) out.push(`Air freight is asked for (“${air[0]}”): this job is set up for sea freight; check what the customer wants.`);
-  // More than one container size: a job holds one.
-  const sizes = [...t.matchAll(/(\d{1,3})\s*[x×*]\s*(20|40|45)\s*['’]?\s*(GP|DC|HC|HQ|FT|RF|OT)?\b/gi)].map((m) => `${m[1]} x ${m[2]}${(m[3] ?? 'GP').toUpperCase().replace('HQ', 'HC')}`);
-  if (new Set(sizes.map((x) => x.split(' x ')[1])).size > 1) out.push(`More than one container size is asked for (${[...new Set(sizes)].join(', ')}): this job holds the first only. Open a second job or ask for rates for each.`);
+  // More than one container size: a job holds one. The same container is often written twice ("2 x 40'HC" in the subject, "2 x 40' High Cube" in the text): a mention with no type
+  // ("40'") fits any type of the same size, and "High Cube" is HC, so only a different size (20 and 40) or two different types of one size (40HC and 40GP) are flagged.
+  const SIZE_TYPE = String.raw`(?:\s*(GP|DC|HC|HQ|FT|RF|OT)\b|\s+(high[\s-]*cube|standard|general[\s-]*purpose|dry)\b)?`;
+  const sized = [...t.matchAll(new RegExp(String.raw`(\d{1,3})\s*[x×*]\s*(20|40|45)\s*['’]?${SIZE_TYPE}`, 'gi'))].map((m) => ({
+    qty: m[1]!, size: m[2]!, type: m[3] ? m[3].toUpperCase().replace('HQ', 'HC') : m[4] ? (/high/i.test(m[4]) ? 'HC' : 'GP') : null,
+  }));
+  const typesOf = (size: string) => new Set(sized.filter((x) => x.size === size && x.type).map((x) => x.type));
+  const conflict = new Set(sized.map((x) => x.size)).size > 1 || [...new Set(sized.map((x) => x.size))].some((sz) => typesOf(sz).size > 1);
+  if (conflict) out.push(`More than one container size is asked for (${[...new Set(sized.map((x) => `${x.qty} x ${x.size}${x.type ?? ''}`))].join(', ')}): this job holds the first only. Open a second job or ask for rates for each.`);
   // More than one route: a second shipment in the same mail.
   const names = ports.names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+'));
   if (names.length) {

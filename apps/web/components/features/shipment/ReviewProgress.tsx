@@ -1,3 +1,5 @@
+'use client';
+import { useTr } from '@/components/T';
 export type SegState = 'done' | 'current' | 'skipped' | 'todo';
 /** More items than this: one continuous bar instead of a segment each. */
 export const MAX_SEGMENTS = 12;
@@ -18,6 +20,7 @@ const Plain: LinkLike = ({ children, ...p }) => <a {...p}>{children}</a>;
 /** The "Item N of M" progress: a segment per item, or one continuous bar above MAX_SEGMENTS.
  *  `hrefs[i]` makes segment i a link back to that item (only items already visited have one). */
 export function SegmentedBar({ states, index, hrefs, Link = Plain }: { states: SegState[]; index: number; hrefs?: Array<string | null>; Link?: LinkLike }) {
+  const tr = useTr();
   const total = states.length;
   const done = states.filter((s) => s === 'done').length;
   const skipped = states.filter((s) => s === 'skipped').length;
@@ -34,12 +37,12 @@ export function SegmentedBar({ states, index, hrefs, Link = Plain }: { states: S
         <>
           {/* The segments hold links, so the progress values sit on a hidden element beside them. */}
           <div className="visually-hidden" {...meter}>{text}</div>
-          <div className="seg-bar" role="group" aria-label="Items in this review">
+          <div className="seg-bar" role="group" aria-label={tr('Items in this review')}>
             {states.map((s, i) => {
               const href = hrefs?.[i];
               const name = `Item ${i + 1}: ${WORD[s]}`;
               return href
-                ? <Link key={i} href={href} className={`seg ${s} go`} data-state={s} aria-label={`${name}. Go back to it`} title={`Item ${i + 1}: go back`} />
+                ? <Link key={i} href={href} className={`seg ${s} go`} data-state={s} aria-label={tr('{name}. Go back to it', { name })} title={tr('Item {v0}: go back', { v0: i + 1 })} />
                 : <i key={i} className={`seg ${s}`} data-state={s} role="img" aria-label={name} />;
             })}
           </div>

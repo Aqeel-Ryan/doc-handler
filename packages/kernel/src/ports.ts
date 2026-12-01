@@ -30,6 +30,8 @@ export interface LayoutDoc {
   needsOcr: boolean;
   /** Milliseconds spent on image cleanup (rasterise + preprocess) and on the OCR engine. Image OCR only. */
   timings?: { cleanupMs: number; ocrMs: number };
+  /** Pages that measured noisy (above NOISY_ABOVE) and were smoothed; a routing trigger for a stronger second read. Image OCR only. */
+  noisyPages?: number[];
 }
 
 export interface OcrProvider {
@@ -89,7 +91,7 @@ export type LlmResult<T> =
 /** What extraction v2 asks for: the JSON schema sent to the model, the validator for its answer, and the field guide in the prompt. Built by the module that owns the catalogue. */
 export interface StructureSpec {
   schema: Record<string, unknown>;
-  validator: { safeParse(x: unknown): { success: true; data: LlmStructuredOutput } | { success: false; error: { issues: Array<{ path: Array<string | number>; message: string }> } } };
+  validator: { safeParse(x: unknown): { success: true; data: LlmStructuredOutput } | { success: false; error: { issues: Array<{ path: Array<PropertyKey>; message: string }> } } };
   guide: string;
 }
 
@@ -108,6 +110,8 @@ export interface GenerateRequest<T> {
   schema: Record<string, unknown>;
   validate: (x: unknown) => { success: true; data: T } | { success: false; error: string };
   maxTokens?: number;
+  /** Page images sent before `user`, each preceded by its label (vision escalation: the full page for context, then the cropped region of each flagged field). Part of the cassette key. */
+  images?: Array<{ label: string; bytes: Uint8Array; mimeType: 'image/png' | 'image/jpeg' }>;
 }
 
 export interface LlmProvider {

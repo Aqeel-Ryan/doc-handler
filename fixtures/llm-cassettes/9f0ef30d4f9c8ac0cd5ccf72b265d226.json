@@ -1,0 +1,16 @@
+{
+  "label": "vision supplier_invoice",
+  "recordedAt": "2026-11-21T10:20:44.856Z",
+  "response": {
+    "status": "ok",
+    "output": {},
+    "meta": {
+      "provider": "anthropic-vision",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "vision-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 902,
+      "outputTokens": 45
+    }
+  }
+}

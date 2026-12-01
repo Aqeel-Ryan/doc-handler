@@ -1,5 +1,5 @@
 id: R4.hs_code
-version: "1.0.0"
+version: "1.1.0"
 title: HS codes consistent across documents
 # Consistency only: the same goods must carry the same code on every document. This rule never
 # judges whether a code is the right classification for the goods (SPEC §13) — no plausibility,
@@ -9,7 +9,7 @@ severity: blocking
 compare:
   field: cargo.hs_codes[*]
   documents: [commercial_invoice, packing_list, shipping_instruction, draft_bill_of_lading, final_bill_of_lading,
-              certificate_of_origin, customs_declaration]
+              certificate_of_origin, customs_declaration, air_waybill, sea_waybill, cmr]
   reference_priority: [customs_declaration, final_bill_of_lading, shipping_instruction]
 # Compared at the 6-digit international level; national 8/12-digit extensions legitimately differ by document.
 normalise: hs_prefix

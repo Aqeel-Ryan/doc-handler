@@ -1,6 +1,6 @@
 import { DOC_ISSUER, DOC_TYPE_LABEL, findingFingerprint, type DocType } from '@marsa/kernel';
 import type { Candidate, EvidenceItem, Outcome, Snapshot, SnapshotField } from '../reconcile/engine.ts';
-import { containersOf, legsOf, linesOf, numOf, type FieldRow } from './model.ts';
+import { containersOf, groupItems, legsOf, linesOf, numOf, textOf, type FieldRow } from './model.ts';
 import { matchContainers, matchLines, samePlace, sameName, sumOf, withinTolerance, type PairingQuestion } from './match.ts';
 
 /**
@@ -124,7 +124,7 @@ export function evaluateV2(snap: Pick<Snapshot, 'documents' | 'fields'>, decisio
   const bl = doc(...BL);
   if (bl) {
     const ref = containersOf(rowsOf(bl.id));
-    for (const type of ['packing_list', 'arrival_notice'] as const) {
+    for (const type of ['packing_list', 'arrival_notice', 'sea_waybill', 'dg_declaration'] as const) {
       const d = doc(type);
       if (!d || !ref.length) continue;
       const other = containersOf(rowsOf(d.id));
@@ -167,11 +167,75 @@ export function evaluateV2(snap: Pick<Snapshot, 'documents' | 'fields'>, decisio
     if (finalLeg && a) {
       const subject = 'arrival_notice:final_leg';
       const port = samePlace(a.dischargePort, finalLeg.dischargePort), vessel = sameName(a.vessel, finalLeg.vessel);
-      const bad = port === false || vessel === false || (!!a.voyage && !!finalLeg.voyage && a.voyage !== finalLeg.voyage);
-      if (!bad) ok('V2.leg.arrival', subject);
-      else emit({ rule: 'V2.leg.arrival', subject, severity: 'blocking', title: 'Arrival notice does not match the final leg of the journey',
+      // A different vessel, or a different port, is a real discrepancy. The SAME vessel with a new voyage number is what happens at the end of a rotation: it is not a transshipment and not a
+      // reason to hold the file, so it is shown as a warning only.
+      const hard = port === false || vessel === false, voyageOnly = !hard && !!a.voyage && !!finalLeg.voyage && a.voyage !== finalLeg.voyage;
+      if (!hard && !voyageOnly) ok('V2.leg.arrival', subject);
+      else emit({ rule: 'V2.leg.arrival', subject, severity: hard ? 'blocking' : 'warning', title: hard ? 'Arrival notice does not match the final leg of the journey' : 'The voyage number on the arrival notice is new: the same vessel, a different voyage',
         detail: `The arrival notice shows ${a.vessel ?? '?'}${a.voyage ? ` ${a.voyage}` : ''} into ${a.dischargePort ?? '?'}; the final leg on the ${label(legsDoc.docType)} is ${finalLeg.vessel ?? '?'}${finalLeg.voyage ? ` ${finalLeg.voyage}` : ''} into ${finalLeg.dischargePort ?? '?'}.`,
         path: 'routing.vessel', subjectDoc: an, evidence: [ev('subject', an.id, 'arrival_notice', 'routing.vessel'), ev('reference', legsDoc.id, legsDoc.docType, 'routing.legs')], values: [a.vessel, a.voyage, a.dischargePort, finalLeg.vessel, finalLeg.voyage, finalLeg.dischargePort] });
+    }
+  }
+  // ── a port of transshipment is not the port of discharge: if the two are the same, one of them is wrong ──
+  for (const d of [bl, booking].filter((x): x is NonNullable<typeof x> => !!x)) {
+    const rows = rowsOf(d.id);
+    const hubs = (textOf(rows.find((r) => r.path === 'routing.port_of_transshipment')) ?? '').split(/[;\n]+/).map((x) => x.trim()).filter(Boolean);
+    const pod = textOf(rows.find((r) => r.path === 'routing.pod')) ?? (legsOf(rows).at(-1)?.dischargePort ?? null);
+    for (const hub of hubs) {
+      const subject = `${d.docType}:hub:${hub.toUpperCase()}`;
+      if (samePlace(hub, pod) === true) {
+        emit({ rule: 'V2.leg.hub', subject, title: `The port of transshipment on the ${label(d.docType)} is the same as the port of discharge`, detail: `The ${label(d.docType)} names ${hub} as the port of transshipment and ${pod} as the port of discharge. Cargo is not transshipped at its own destination: check which of the two is wrong.`,
+          path: 'routing.port_of_transshipment', subjectDoc: d, evidence: [ev('subject', d.id, d.docType, 'routing.port_of_transshipment'), ev('reference', d.id, d.docType, 'routing.pod')], values: [hub, pod] });
+      } else ok('V2.leg.hub', subject);
+    }
+  }
+  // ── air waybill: pieces against the packages on the other documents; chargeable weight is never below gross ──
+  const awb = doc('air_waybill');
+  if (awb) {
+    const rows = rowsOf(awb.id);
+    const pieces = numOf(rows.find((r) => r.path === 'cargo.pieces'));
+    const gross = numOf(rows.find((r) => r.path === 'cargo.gross_weight_kg')), chargeable = numOf(rows.find((r) => r.path === 'cargo.chargeable_weight_kg'));
+    if (gross != null && chargeable != null) {
+      const subject = 'air_waybill:chargeable_weight';
+      if (chargeable + 1e-9 >= gross * (1 - tolerance)) ok('V2.air.chargeable', subject);
+      else emit({ rule: 'V2.air.chargeable', subject, severity: 'blocking', title: 'Chargeable weight on the air waybill is below the gross weight',
+        detail: `The air waybill shows a chargeable weight of ${num(chargeable)} kg and a gross weight of ${num(gross)} kg. The chargeable weight is the greater of the gross and the volumetric weight, so it cannot be lower than the gross weight.`,
+        path: 'cargo.chargeable_weight_kg', subjectDoc: awb, evidence: [ev('subject', awb.id, 'air_waybill', 'cargo.chargeable_weight_kg'), ev('reference', awb.id, 'air_waybill', 'cargo.gross_weight_kg')], values: [chargeable, gross] });
+    }
+    if (pieces != null) {
+      for (const type of ['packing_list', 'commercial_invoice', 'cmr'] as const) {
+        const d = doc(type);
+        const other = d ? numOf(rowsOf(d.id).find((r) => r.path === 'cargo.package_count')) : null;
+        if (!d || other == null) continue;
+        const subject = `air_waybill:pieces_vs_${type}`;
+        if (pieces === other) ok('V2.air.pieces', subject);
+        else emit({ rule: 'V2.air.pieces', subject, severity: 'blocking', title: `Pieces on the air waybill differ from the packages on the ${label(type)}`,
+          detail: `The air waybill shows ${pieces} pieces; the ${label(type)} shows ${other} packages.`, path: 'cargo.pieces', subjectDoc: awb,
+          evidence: [ev('subject', awb.id, 'air_waybill', 'cargo.pieces'), ev('reference', d.id, type, 'cargo.package_count')], values: [pieces, other] });
+      }
+    }
+  }
+
+  // ── dangerous goods declaration: each item is written in the standard form (a UN number, a packing group of I, II or III, a class of 1 to 9) ──
+  const dg = doc('dg_declaration');
+  if (dg) {
+    const items = groupItems(rowsOf(dg.id), 'dg.items');
+    for (const { index, f } of items) {
+      const un = textOf(f.un_number)?.toUpperCase().replace(/\s/g, '') ?? null;
+      const pg = textOf(f.packing_group)?.toUpperCase().replace(/^PG\.?\s*/, '') ?? null;
+      const cls = textOf(f.class);
+      const checks: Array<[string, string, boolean | null, string, FieldRow | undefined]> = [
+        ['un', 'UN number', un == null ? null : /^(UN)?\d{4}$/.test(un), `UN number "${un}" is not in the form UN followed by four digits.`, f.un_number],
+        ['pg', 'Packing group', pg == null ? null : /^(I|II|III)$/.test(pg), `Packing group "${pg}" is not I, II or III.`, f.packing_group],
+        ['class', 'Class', cls == null ? null : /^[1-9](\.[1-6][A-Z]?)?(\s*\(.*\))?$/.test(cls.trim()), `Class "${cls}" is not a hazard class from 1 to 9 (with a division such as 2.1 where it applies).`, f.class],
+      ];
+      for (const [k, name, valid, why, row] of checks) {
+        if (valid == null) continue;
+        const subject = `dg_declaration:item${index}:${k}`;
+        if (valid) { ok('V2.dg.format', subject); continue; }
+        emit({ rule: 'V2.dg.format', subject, severity: 'blocking', title: `${name} on dangerous goods item ${index + 1} is not in the standard form`, detail: `${why} Check the declaration against the shipper's paperwork.`,
+          path: `dg.items[${index}].${k === 'un' ? 'un_number' : k === 'pg' ? 'packing_group' : 'class'}`, subjectDoc: dg, evidence: [ev('subject', dg.id, 'dg_declaration', '', row as SnapshotField | undefined)], values: [row?.raw ?? null] });
+      }
     }
   }
   return { outcomes: out, questions };

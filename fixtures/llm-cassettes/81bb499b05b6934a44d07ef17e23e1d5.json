@@ -1,0 +1,19 @@
+{
+  "label": "generate goods_arabic",
+  "recordedAt": "2026-11-28T08:14:27.055Z",
+  "latencyMs": 2780,
+  "response": {
+    "status": "ok",
+    "output": {
+      "arabic": "بلاط أرضيات من السيراميك المزجج مقاس 60×60 سم"
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "goods-ar-1",
+      "repairAttempted": false,
+      "inputTokens": 348,
+      "outputTokens": 41
+    }
+  }
+}

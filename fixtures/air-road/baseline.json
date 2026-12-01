@@ -1,0 +1,11 @@
+{
+  "cases": 14,
+  "rules": {
+    "hit": 75,
+    "total": 75
+  },
+  "model": {
+    "hit": 71,
+    "total": 75
+  }
+}

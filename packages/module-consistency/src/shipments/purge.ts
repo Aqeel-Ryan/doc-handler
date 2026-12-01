@@ -136,13 +136,11 @@ async function purgeRows(tx: Tx, shipmentId: string, actor: string, now: Date) {
   await tx.query(`DELETE FROM document WHERE id = ANY($1)`, [docIds]);
   const envelopeIds = [...new Set(versions.map((v) => v.envelope_id))];
   await tx.query(`DELETE FROM ingest_envelope e WHERE e.id = ANY($1) AND NOT EXISTS (SELECT 1 FROM document_version v WHERE v.envelope_id = e.id)`, [envelopeIds]);
-  // Chat messages that carried or answered this shipment's decision cards hold the problem's text. The chat log is
-  // append-only (the app may not delete from it), so each row is blanked and unlinked; the decisions themselves go with
-  // the shipment, by cascade. The person's other chat messages are untouched.
+  // Chat messages (WhatsApp, Telegram) that are about this shipment, or name its reference, hold its details in their text. The chat log is
+  // append-only (the app may not delete from it), so each such row is blanked; the person's other messages are untouched.
   await tx.query(
-    `UPDATE channel_message SET decision_id = NULL, body = $2
-     WHERE decision_id IN (SELECT id FROM agent_decision WHERE shipment_id = $1)`,
-    [shipmentId, JSON.stringify({ type: 'text', text: PURGED_CHAT_TEXT })]);
+    `UPDATE channel_message SET body = $2, shipment_id = NULL WHERE shipment_id = $1 OR strpos(upper(body::text), upper($3)) > 0`,
+    [shipmentId, JSON.stringify({ type: 'text', text: PURGED_CHAT_TEXT }), String(ship.reference)]);
   await tx.query(`DELETE FROM shipment WHERE id = $1`, [shipmentId]);
 
   // A stored file still used by a document on another shipment (duplicate upload) is not deleted.

@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "files": [
+    {
+      "path": "packages/module-requirements/data/marsa_customs_lookup.sqlite",
+      "sha256": "9248dca2d081a8698e75a91dabcbbb2ab27ef903e65d5b6fe1ff812c2864827c",
+      "bytes": 25276416
+    }
+  ]
+}

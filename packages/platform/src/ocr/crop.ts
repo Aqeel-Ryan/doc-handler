@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import sharp from 'sharp';
 import type { BBox, ObjectStore } from '@marsa/kernel';
 import { ObjectMissing } from '../storage/s3.ts';
-import { rasterisePdf } from './pdf-raster.ts';
+import { HIRES_LONG_SIDE, rasterisePdf } from './pdf-raster.ts';
 
 /**
  * The reading-check picture (CORR5, gate G1): a crop of one printed value's region on its page, small enough for a
@@ -23,6 +23,8 @@ export interface CropOptions {
   padX?: number;
   /** Vertical margin, as a share of the value's own height, capped at 0.6% of the page height (default 0.15). */
   padY?: number;
+  /** Cap on the vertical margin, as a share of the page height (default 0.006; the vision escalation asks for more context). */
+  maxPadY?: number;
 }
 
 export interface CropResult { png: Uint8Array; width: number; height: number; /** The crop's box on the page, in pixels. */ box: { left: number; top: number; width: number; height: number } }
@@ -35,7 +37,7 @@ export function cropBox(bbox: BBox, width: number, height: number, opts: CropOpt
   const x0 = Math.min(bbox.x0, bbox.x1), x1 = Math.max(bbox.x0, bbox.x1), y0 = Math.min(bbox.y0, bbox.y1), y1 = Math.max(bbox.y0, bbox.y1);
   const padX = Math.round((opts.padX ?? 0.02) * width);
   const ownHeight = (y1 - y0) * height;
-  const padY = Math.min(Math.round((opts.padY ?? 0.15) * ownHeight), Math.round(0.006 * height));
+  const padY = Math.min(Math.round((opts.padY ?? 0.15) * ownHeight), Math.round((opts.maxPadY ?? 0.006) * height));
   const left = Math.max(0, Math.floor(x0 * width) - padX);
   const top = Math.max(0, Math.floor(y0 * height) - padY);
   const right = Math.min(width, Math.ceil(x1 * width) + padX);
@@ -95,8 +97,8 @@ export interface CropSource {
 }
 
 /**
- * A picture port backed by the object store: the crop is made once and kept at
- * a fixed key, so asking for the same crop again reuses it without rendering the page.
+ * A port for the crop, backed by the object store: the crop is made once and kept at
+ * a fixed key, so raising the same card again reuses it without rendering the page.
  */
 export function storedCrops(store: ObjectStore) {
   return {
@@ -115,4 +117,40 @@ export function storedCrops(store: ObjectStore) {
       return { objectKey, mimeType: 'image/png' };
     },
   };
+}
+
+export interface VisionRegion { id: string; page: number; bbox: BBox }
+export interface VisionRender {
+  /** The full page, scaled to the model's preferred size, for context. */
+  pages: Map<number, { bytes: Uint8Array; mimeType: 'image/jpeg' }>;
+  /** The region of each flagged field, cut from the page rendered at high resolution and enlarged when small, so the characters are legible. */
+  crops: Map<string, { bytes: Uint8Array; mimeType: 'image/png' }>;
+}
+const CONTEXT_LONG_SIDE = 1568;
+const CROP_MIN_WIDTH = 900;
+
+/**
+ * Page images for the vision escalation: the full pages (context) and one crop per region. A PDF is rendered once at HIRES_LONG_SIDE, an image
+ * is turned upright by its EXIF orientation. A region with no valid bbox, or on a page that does not exist, has no crop (the model still gets the page).
+ */
+export async function renderForVision(bytes: Uint8Array, mimeType: string | null, pageNumbers: readonly number[], regions: readonly VisionRegion[]): Promise<VisionRender> {
+  const full = new Map<number, Buffer>();
+  if (isPdf(mimeType)) for (const p of await rasterisePdf(bytes, { longSide: HIRES_LONG_SIDE })) full.set(p.page, Buffer.from(p.png));
+  else if (isImage(mimeType)) full.set(1, await sharp(Buffer.from(bytes), { failOn: 'none' }).rotate().png().toBuffer());
+  const out: VisionRender = { pages: new Map(), crops: new Map() };
+  for (const n of new Set(pageNumbers)) {
+    const img = full.get(n);
+    if (img) out.pages.set(n, { bytes: new Uint8Array(await sharp(img).resize({ width: CONTEXT_LONG_SIDE, height: CONTEXT_LONG_SIDE, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 88 }).toBuffer()), mimeType: 'image/jpeg' });
+  }
+  for (const r of regions) {
+    const img = full.get(r.page);
+    if (!img || !validBbox(r.bbox)) continue;
+    const meta = await sharp(img).metadata();
+    const box = cropBox(r.bbox, meta.width!, meta.height!, { padX: 0.03, padY: 0.6, maxPadY: 0.012 });
+    if (box.width < 2 || box.height < 2) continue;
+    const width = Math.min(MAX_WIDTH, Math.max(box.width, CROP_MIN_WIDTH));
+    const png = await sharp(img).extract(box).resize({ width, kernel: 'lanczos3' }).png({ compressionLevel: 9 }).toBuffer();
+    out.crops.set(r.id, { bytes: new Uint8Array(png), mimeType: 'image/png' });
+  }
+  return out;
 }

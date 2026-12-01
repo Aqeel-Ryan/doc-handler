@@ -3,6 +3,7 @@ import 'leaflet/dist/leaflet.css';
 import { useEffect, useRef, useState } from 'react';
 import type { CircleMarker, Map as LeafletMap } from 'leaflet';
 import { Card } from '@/components/ui';
+import { T, useTr } from '@/components/T';
 
 /** One aisstream.io message as the API relays it (packages/module-tracking/src/aisstream.ts). */
 interface AisMessage { MessageType: string; MetaData: Record<string, any>; Message: Record<string, Record<string, any>> }
@@ -16,6 +17,7 @@ const KEEP = 50;
  * aisstream.io key and relays every message. Shows each vessel on a map, its latest position and static data, and the raw messages.
  */
 export function LiveTracking() {
+  const tr = useTr();
   const [input, setInput] = useState('');
   const [watching, setWatching] = useState<string[]>([]);
   const [status, setStatus] = useState<string | null>(null);
@@ -50,7 +52,7 @@ export function LiveTracking() {
     e.preventDefault();
     const ids = [...new Set(input.split(/[\s,]+/).filter(Boolean))];
     const bad = ids.filter((s) => !/^\d{9}$/.test(s));
-    if (!ids.length || bad.length) return setStatus(bad.length ? `Not an MMSI (9 digits): ${bad.join(', ')}` : 'Type at least one MMSI.');
+    if (!ids.length || bad.length) return setStatus(bad.length ? `Not a vessel number (9 digits): ${bad.join(', ')}` : 'Type at least one vessel number.');
     setVessels({}); setRaw([]); setWatching(ids);
   }
 
@@ -60,12 +62,12 @@ export function LiveTracking() {
       <Card className="card-pad">
         <form onSubmit={start} style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'end' }}>
           <label className="field" style={{ flex: '1 1 260px' }}>
-            <span>Vessel MMSI</span>
+            <span><T>Vessel number</T></span>
             <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="e.g. 636091234, 477123400" inputMode="numeric" />
-            <span className="hint-text">9 digits each; separate several with commas. Live data from aisstream.io.</span>
+            <span className="hint-text"><T>9 digits each; separate several with commas. Live data from aisstream.io.</T></span>
           </label>
-          <button className="button primary" type="submit">Track</button>
-          {watching.length > 0 && <button className="button" type="button" onClick={() => { setWatching([]); setStatus(null); }}>Stop</button>}
+          <button className="button primary" type="submit"><T>Track</T></button>
+          {watching.length > 0 && <button className="button" type="button" onClick={() => { setWatching([]); setStatus(null); }}><T>Stop</T></button>}
         </form>
         {status && <p className="hint-text" role="status" style={{ marginBlockEnd: 0 }}>{status}</p>}
       </Card>
@@ -74,7 +76,7 @@ export function LiveTracking() {
 
       {list.map((v) => (
         <Card key={v.mmsi} className="card-pad">
-          <h2 className="card-title">{v.name || 'Unknown name'} <span className="hint-text">MMSI {v.mmsi}</span></h2>
+          <h2 className="card-title">{v.name || tr('Unknown name')} <span className="hint-text"><T>Vessel number</T> {v.mmsi}</span></h2>
           <dl style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: '8px 16px', marginBlockEnd: 0 }}>
             <Fact k="Position" v={v.lat !== undefined ? `${v.lat.toFixed(4)}, ${v.lon!.toFixed(4)}` : undefined} />
             <Fact k="Speed" v={v.position?.Sog !== undefined ? `${v.position.Sog} kn` : undefined} />
@@ -92,7 +94,7 @@ export function LiveTracking() {
       {raw.length > 0 && (
         <Card className="card-pad">
           <details>
-            <summary><b>Raw messages</b> <span className="hint-text">(latest {raw.length})</span></summary>
+            <summary><b><T>Raw messages</T></b> <span className="hint-text"><T>(latest</T> {raw.length})</span></summary>
             <pre style={{ maxBlockSize: 420, overflow: 'auto', fontSize: 13 }}>{raw.map((m) => JSON.stringify(m, null, 2)).join('\n\n')}</pre>
           </details>
         </Card>
@@ -107,6 +109,7 @@ function Fact({ k, v }: { k: string; v?: string | number }) {
 
 /** OpenStreetMap tiles through Leaflet, loaded in the browser only. One dot per vessel; the map follows the newest positions. */
 function VesselMap({ vessels }: { vessels: Vessel[] }) {
+  const tr = useTr();
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<LeafletMap | null>(null);
   const markers = useRef(new Map<string, CircleMarker>());
@@ -129,7 +132,7 @@ function VesselMap({ vessels }: { vessels: Vessel[] }) {
     const seen = vessels.filter((v) => v.lat !== undefined);
     for (const v of seen) {
       const at: [number, number] = [v.lat!, v.lon!];
-      const label = `${v.name || 'MMSI ' + v.mmsi}${v.position?.Sog !== undefined ? ` · ${v.position.Sog} kn` : ''}`;
+      const label = `${v.name || 'Vessel ' + v.mmsi}${v.position?.Sog !== undefined ? ` · ${v.position.Sog} kn` : ''}`;
       const m = markers.current.get(v.mmsi);
       if (m) m.setLatLng(at).setTooltipContent(label);
       else markers.current.set(v.mmsi, L.circleMarker(at, { radius: 8, color: '#0b5cad', fillOpacity: 0.8 }).bindTooltip(label, { permanent: true, direction: 'right' }).addTo(map.current));
@@ -139,5 +142,5 @@ function VesselMap({ vessels }: { vessels: Vessel[] }) {
     else if (seen.length > 1) map.current.fitBounds(L.latLngBounds(seen.map((v) => [v.lat!, v.lon!] as [number, number])), { padding: [40, 40], maxZoom: 9 });
   }, [L, vessels]);
 
-  return <div ref={el} style={{ blockSize: 420 }} aria-label="Map of tracked vessels" />;
+  return <div ref={el} className="map-box" style={{ blockSize: 420 }} aria-label={tr('Map of tracked vessels')} data-testid="vessel-map" />;
 }

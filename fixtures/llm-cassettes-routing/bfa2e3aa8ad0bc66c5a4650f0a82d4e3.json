@@ -1,0 +1,68 @@
+{
+  "label": "generate vision_escalation",
+  "recordedAt": "2026-11-21T17:19:25.636Z",
+  "latencyMs": 3840,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "cargo.containers[0].number",
+          "value": "MSKU1234565"
+        },
+        {
+          "path": "parties.supplier_name",
+          "value": "SAMPLE ROAD HAULAGE LLC"
+        },
+        {
+          "path": "invoice.lines[0].line_no",
+          "value": ""
+        },
+        {
+          "path": "invoice.lines[0].description",
+          "value": "Trucking Hamad Port to Doha warehouse"
+        },
+        {
+          "path": "invoice.lines[0].quantity",
+          "value": "2"
+        },
+        {
+          "path": "invoice.lines[0].amount",
+          "value": "1,400.00"
+        },
+        {
+          "path": "invoice.lines[1].line_no",
+          "value": ""
+        },
+        {
+          "path": "invoice.lines[1].description",
+          "value": "Waiting time 4 hours"
+        },
+        {
+          "path": "invoice.lines[1].quantity",
+          "value": "4"
+        },
+        {
+          "path": "invoice.lines[1].amount",
+          "value": "300.00"
+        },
+        {
+          "path": "invoice.supplier_kind",
+          "value": ""
+        },
+        {
+          "path": "refs.job_reference",
+          "value": "J-26-00777"
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "vision-escalation-2026-11-21.1",
+      "repairAttempted": false,
+      "inputTokens": 8638,
+      "outputTokens": 334
+    }
+  }
+}

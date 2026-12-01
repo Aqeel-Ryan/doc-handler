@@ -24,12 +24,16 @@ jobs:
       PGPASSWORD: postgres
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }   # the baseline guard compares with the base commit
       - uses: pnpm/action-setup@v4
         with: { version: 9.15.0 }
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: pnpm }
       - run: pnpm install --frozen-lockfile
 
+      - name: Golden baselines only move down with a written entry in docs/EVAL_REPORT.md
+        env: { BASELINE_BASE: '${{ github.event.pull_request.base.sha || github.event.before }}' }
+        run: node tools/dev/baseline-guard.mjs
       - name: Module boundaries (SPEC §2)
         run: node tools/dev/check-boundaries.mjs
       - name: Lint
@@ -48,9 +52,81 @@ jobs:
         run: pnpm exec vitest run --project unit
       - name: Tenant isolation, RLS, audit, retrospective isolation, delta, calibration (every commit)
         run: pnpm exec vitest run --project db
-      - name: Golden corpus gate — Argus lifecycle (a rule change that alters output fails here)
+      - name: Accuracy gate — synthetic corpus vs baseline (reading got worse, above all on scans, fails here; D-50)
         run: pnpm exec vitest run --project golden
 
       - name: Web build
         run: pnpm --filter @marsa/web build
         env: { NEXT_TELEMETRY_DISABLED: '1' }
+
+  # Browser journeys (Playwright) in English and Arabic (right to left), against a real stack: Postgres, Redis, MinIO, the API, the worker and the built web app.
+  # Documents are read from recorded model answers (LLM_MODE=cassette): no model is called, no OCR service is needed (PDFs carry their text).
+  e2e:
+    runs-on: ubuntu-latest
+    needs: check
+    services:
+      postgres:
+        image: postgres:16.6
+        env: { POSTGRES_USER: postgres, POSTGRES_PASSWORD: postgres, POSTGRES_DB: marsa }
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d marsa" --health-interval 2s --health-retries 30
+      redis:
+        image: redis:7.4.1
+        ports: ['6379:6379']
+    env:
+      LLM_MODE: cassette
+      PGPASSWORD: postgres
+      CI: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 9.15.0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - name: Database roles
+        run: psql -h localhost -U postgres -d marsa -v ON_ERROR_STOP=1 -f packages/db/bootstrap/roles.sql
+      - name: Object store (MinIO, as docker-compose runs it; the app creates the bucket)
+        run: |
+          docker run -d --name minio -p 4566:9000 -e MINIO_ROOT_USER=marsa-dev -e MINIO_ROOT_PASSWORD=marsa-dev-secret bitnamilegacy/minio:2025.7.23-debian-12-r5
+          for i in $(seq 1 30); do curl -sf http://localhost:4566/minio/health/live && break; sleep 2; done
+      - name: Browser
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Web build
+        run: pnpm --filter @marsa/web build
+        env: { NEXT_TELEMETRY_DISABLED: '1' }
+      - name: End-to-end journeys (English and Arabic)
+        run: pnpm e2e
+        env: { E2E_SKIP_BUILD: '1' }
+      - name: Keep the screenshots, traces and server logs when something fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-results
+          path: |
+            e2e/.results
+            e2e/.report
+            e2e/.logs
+          retention-days: 7
+
+  # The production API image must really contain Chromium (the quotation PDF mixes Arabic and Latin on one line, and answers 503 without it). Build the image the way deploy does, render a
+  # bilingual quotation INSIDE the container with the same code the API runs, and fail unless the Latin tokens and the shaped Arabic are in the PDF's text. The PDF is kept to look at.
+  container-pdf:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the API image (deploy/Dockerfile, target api)
+        run: docker build -f deploy/Dockerfile --target api -t marsa-api .
+      - name: Render a bilingual quotation PDF inside the container
+        run: docker run --name pdf-smoke marsa-api pnpm exec tsx tools/scripts/pdf-smoke.ts /tmp/quote-smoke.pdf
+      - name: Take the PDF out of the container
+        if: always()
+        run: docker cp pdf-smoke:/tmp/quote-smoke.pdf ./quote-smoke.pdf || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: quote-smoke-pdf
+          path: quote-smoke.pdf
+          if-no-files-found: ignore
+          retention-days: 7

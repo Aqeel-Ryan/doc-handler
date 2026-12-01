@@ -1,0 +1,109 @@
+{
+  "label": "generate second_read",
+  "recordedAt": "2026-11-21T16:08:15.285Z",
+  "latencyMs": 3174,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "routing.pol",
+          "value": "BUSAN",
+          "block_ids": [
+            "b12"
+          ]
+        },
+        {
+          "path": "routing.pod",
+          "value": "HAMAD PORT",
+          "block_ids": [
+            "b14"
+          ]
+        },
+        {
+          "path": "cargo.containers[0].number",
+          "value": "MSKU1234565",
+          "block_ids": [
+            "b29"
+          ]
+        },
+        {
+          "path": "cargo.containers[0].seal",
+          "value": "SL1001",
+          "block_ids": [
+            "b28"
+          ]
+        },
+        {
+          "path": "cargo.containers[0].size_type",
+          "value": "40HC",
+          "block_ids": [
+            "b26"
+          ]
+        },
+        {
+          "path": "cargo.containers[1].number",
+          "value": "TGHU3456780",
+          "block_ids": [
+            "b32"
+          ]
+        },
+        {
+          "path": "cargo.containers[1].seal",
+          "value": "SL1002",
+          "block_ids": [
+            "b31"
+          ]
+        },
+        {
+          "path": "routing.legs[0].sequence",
+          "value": "",
+          "block_ids": []
+        },
+        {
+          "path": "routing.legs[0].vessel",
+          "value": "MSC AURORA",
+          "block_ids": [
+            "b8"
+          ]
+        },
+        {
+          "path": "routing.legs[0].voyage",
+          "value": "FA441W",
+          "block_ids": [
+            "b10"
+          ]
+        },
+        {
+          "path": "routing.legs[0].load_port",
+          "value": "BUSAN",
+          "block_ids": [
+            "b12"
+          ]
+        },
+        {
+          "path": "routing.legs[0].discharge_port",
+          "value": "HAMAD PORT",
+          "block_ids": [
+            "b14"
+          ]
+        },
+        {
+          "path": "cargo.package_type",
+          "value": "CARTONS",
+          "block_ids": [
+            "b16"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "second-read-2026-11-10.1",
+      "repairAttempted": false,
+      "inputTokens": 1320,
+      "outputTokens": 475
+    }
+  }
+}

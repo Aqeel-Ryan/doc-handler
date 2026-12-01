@@ -1,0 +1,114 @@
+{
+  "docType": "phytosanitary_certificate",
+  "name": "PHY-SYN-001",
+  "response": {
+    "refs.document_no": {
+      "value": "PHY-SYN-001",
+      "block_ids": [
+        "b1"
+      ],
+      "confidence": "certain"
+    },
+    "dates.issue_date": {
+      "value": "10-Sep-2026",
+      "block_ids": [
+        "b2"
+      ],
+      "confidence": "certain"
+    },
+    "parties.shipper_name": {
+      "value": "NOVA GEAR TRADING CO LTD",
+      "block_ids": [
+        "b3"
+      ],
+      "confidence": "certain"
+    },
+    "parties.consignee_name": {
+      "value": "QATAR SAMPLE IMPORTS WLL",
+      "block_ids": [
+        "b4"
+      ],
+      "confidence": "certain"
+    },
+    "commercial.country_of_origin": {
+      "value": "REPUBLIC OF KOREA",
+      "block_ids": [
+        "b5"
+      ],
+      "confidence": "certain"
+    },
+    "cargo.goods_description": {
+      "value": "WOODEN PALLETS",
+      "block_ids": [
+        "b6"
+      ],
+      "confidence": "certain"
+    },
+    "cert.issuing_authority": {
+      "value": "SAMPLE PLANT QUARANTINE SERVICE",
+      "block_ids": [
+        "b7"
+      ],
+      "confidence": "certain"
+    },
+    "cert.valid_until": {
+      "value": "10-Oct-2026",
+      "block_ids": [
+        "b8"
+      ],
+      "confidence": "certain"
+    },
+    "routing.pol": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    },
+    "routing.pod": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    },
+    "routing.vessel": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    },
+    "routing.voyage": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    },
+    "cargo.package_count": {
+      "value": "50 CARTONS",
+      "block_ids": [
+        "b10"
+      ],
+      "confidence": "certain"
+    },
+    "cargo.package_type": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    },
+    "cargo.gross_weight_kg": {
+      "value": "600 KGS",
+      "block_ids": [
+        "b11"
+      ],
+      "confidence": "certain"
+    },
+    "cargo.net_weight_kg": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    },
+    "cargo.containers": [],
+    "cert.treatment": {
+      "value": "HEAT TREATMENT 56 C 30 MIN",
+      "block_ids": [
+        "b9"
+      ],
+      "confidence": "certain"
+    }
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "label": "generate vision_escalation",
+  "recordedAt": "2026-11-21T19:04:56.405Z",
+  "latencyMs": 2856,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "parties.shipper_name",
+          "value": "NOVA GEAR TRADING CO LTD"
+        },
+        {
+          "path": "parties.consignee_name",
+          "value": "QATAR SAMPLE IMPORTS WLL"
+        },
+        {
+          "path": "parties.carrier_name",
+          "value": "SAMPLE ROAD HAULAGE LLC"
+        },
+        {
+          "path": "routing.place_of_receipt",
+          "value": "DAMMAM"
+        },
+        {
+          "path": "routing.place_of_delivery",
+          "value": "DOHA"
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "vision-escalation-2026-11-21.1",
+      "repairAttempted": false,
+      "inputTokens": 5057,
+      "outputTokens": 174
+    }
+  }
+}

@@ -2,6 +2,7 @@
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { apiFetch, errorText } from '@/lib/client';
+import { T } from '@/components/T';
 
 export function StartReading() {
   const router = useRouter();
@@ -16,12 +17,12 @@ export function StartReading() {
       router.refresh();
     }}>
       <fieldset style={{ border: 0, padding: 0, margin: 0, display: 'grid', gap: 4 }}>
-        <legend className="field-label">Which mail should MARSA read?</legend>
-        <label className="check-row"><input type="radio" name="days" checked={days === 0} onChange={() => setDays(0)} />From now on (recommended)</label>
-        <label className="check-row"><input type="radio" name="days" checked={days === 14} onChange={() => setDays(14)} />Also the last 14 days</label>
+        <legend className="field-label"><T>Which mail should MARSA read?</T></legend>
+        <label className="check-row"><input type="radio" name="days" checked={days === 0} onChange={() => setDays(0)} /><T>From now on (recommended)</T></label>
+        <label className="check-row"><input type="radio" name="days" checked={days === 14} onChange={() => setDays(14)} /><T>Also the last 14 days</T></label>
       </fieldset>
       {err && <p className="form-error" role="alert">{err}</p>}
-      <div><button className="button primary" type="submit">Start</button></div>
+      <div><button className="button primary" type="submit"><T>Start</T></button></div>
     </form>
   );
 }

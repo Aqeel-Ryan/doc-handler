@@ -1,0 +1,207 @@
+{
+  "label": "structure dg_declaration",
+  "recordedAt": "2026-11-21T15:56:34.567Z",
+  "latencyMs": 14680,
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.document_no": {
+        "value": "DGD-SYN-104",
+        "block_ids": [
+          "b2"
+        ],
+        "confidence": "certain"
+      },
+      "parties.shipper_name": {
+        "value": "NOVA GEAR TRADING CO LTD",
+        "block_ids": [
+          "b6"
+        ],
+        "confidence": "certain"
+      },
+      "dg.items": [
+        {
+          "un_number": {
+            "value": "UN1760",
+            "block_ids": [
+              "b29"
+            ],
+            "confidence": "certain"
+          },
+          "proper_shipping_name": {
+            "value": "CORROSIVE LIQUID, N.O.S.",
+            "block_ids": [
+              "b30"
+            ],
+            "confidence": "certain"
+          },
+          "class": {
+            "value": "8",
+            "block_ids": [
+              "b27"
+            ],
+            "confidence": "likely"
+          },
+          "packing_group": {
+            "value": "1",
+            "block_ids": [
+              "b28"
+            ],
+            "confidence": "likely"
+          },
+          "flash_point": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "unsure"
+          },
+          "packages": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "quantity": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        },
+        {
+          "un_number": {
+            "value": "UN1993",
+            "block_ids": [
+              "b34"
+            ],
+            "confidence": "certain"
+          },
+          "proper_shipping_name": {
+            "value": "FLAMMABLE LIQUID, N.O.S.",
+            "block_ids": [
+              "b35"
+            ],
+            "confidence": "certain"
+          },
+          "class": {
+            "value": "3",
+            "block_ids": [
+              "b33"
+            ],
+            "confidence": "likely"
+          },
+          "packing_group": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "likely"
+          },
+          "flash_point": {
+            "value": "23CC.C",
+            "block_ids": [
+              "b32"
+            ],
+            "confidence": "unsure"
+          },
+          "packages": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "quantity": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "cargo.package_count": {
+        "value": "50 CARTONS",
+        "block_ids": [
+          "b16"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "600 KGS",
+        "block_ids": [
+          "b18"
+        ],
+        "confidence": "certain"
+      },
+      "refs.booking_no": {
+        "value": "BKG-SYN-77",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "refs.bl_no": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": "14-Sep-2026",
+        "block_ids": [
+          "b20"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.vessel": {
+        "value": "MSC AURORA",
+        "block_ids": [
+          "b8"
+        ],
+        "confidence": "certain"
+      },
+      "routing.voyage": {
+        "value": "FA441W",
+        "block_ids": [
+          "b10"
+        ],
+        "confidence": "certain"
+      },
+      "routing.pol": {
+        "value": "BUSAN",
+        "block_ids": [
+          "b12"
+        ],
+        "confidence": "certain"
+      },
+      "routing.pod": {
+        "value": "HAMAD PORT",
+        "block_ids": [
+          "b14"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "CARTONS",
+        "block_ids": [
+          "b16"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.containers": [],
+      "other_details": [
+        {
+          "label": "Note",
+          "value": "Made-up document for software testing Not a real shipment.",
+          "block_ids": [
+            "b36"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": true,
+      "inputTokens": 14094,
+      "outputTokens": 2374
+    }
+  }
+}

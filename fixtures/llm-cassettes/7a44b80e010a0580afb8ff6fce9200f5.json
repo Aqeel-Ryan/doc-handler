@@ -1,0 +1,263 @@
+{
+  "label": "structure shipping_instruction",
+  "recordedAt": "2026-11-19T13:56:13.083Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.booking_no": {
+        "value": "MEDUDX446211",
+        "block_ids": [
+          "b11"
+        ],
+        "confidence": "certain"
+      },
+      "parties.shipper_name": {
+        "value": "Delta Polymers FZC",
+        "block_ids": [
+          "b14"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": "Karachi Plastics Industries (Pvt) Ltd",
+        "block_ids": [
+          "b15"
+        ],
+        "confidence": "certain"
+      },
+      "parties.notify_name": {
+        "value": "SAME AS CONSIGNEE",
+        "block_ids": [
+          "b23"
+        ],
+        "confidence": "certain"
+      },
+      "routing.vessel": {
+        "value": "MSC POSITANO",
+        "block_ids": [
+          "b30"
+        ],
+        "confidence": "certain"
+      },
+      "routing.voyage": {
+        "value": "FA539A",
+        "block_ids": [
+          "b31"
+        ],
+        "confidence": "certain"
+      },
+      "routing.imo": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.pol": {
+        "value": "AEJEA",
+        "block_ids": [
+          "b32"
+        ],
+        "confidence": "certain"
+      },
+      "routing.pod": {
+        "value": "PKKHI",
+        "block_ids": [
+          "b33"
+        ],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.place_of_receipt": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "1000 Bags",
+        "block_ids": [
+          "b57"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "Bags",
+        "block_ids": [
+          "b57"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "25,400.00 kg",
+        "block_ids": [
+          "b57"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.volume_cbm": {
+        "value": "46.200 CBM",
+        "block_ids": [
+          "b57"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.goods_description": {
+        "value": "Polypropylene granules, injection moulding grade",
+        "block_ids": [
+          "b55"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.hs_codes": [
+        {
+          "value": "3902.10.00.00.00",
+          "block_ids": [
+            "b56"
+          ],
+          "confidence": "certain"
+        }
+      ],
+      "cargo.containers": [
+        {
+          "number": {
+            "value": "MSCU4462019",
+            "block_ids": [
+              "b40"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": "PK4462001",
+            "block_ids": [
+              "b41"
+            ],
+            "confidence": "likely"
+          },
+          "size_type": {
+            "value": "22G1",
+            "block_ids": [
+              "b42"
+            ],
+            "confidence": "certain"
+          }
+        },
+        {
+          "number": {
+            "value": "MEDU8812045",
+            "block_ids": [
+              "b47"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": "PK4462002",
+            "block_ids": [
+              "b48"
+            ],
+            "confidence": "likely"
+          },
+          "size_type": {
+            "value": "22G1",
+            "block_ids": [
+              "b49"
+            ],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "other_details": [
+        {
+          "label": "Freight terms",
+          "value": "Collect",
+          "block_ids": [
+            "b24"
+          ]
+        },
+        {
+          "label": "B/L type",
+          "value": "Express release",
+          "block_ids": [
+            "b25"
+          ]
+        },
+        {
+          "label": "Shipper address",
+          "value": "Warehouse Q4-18, Hamriyah Free Zone, Sharjah, United Arab Emirates",
+          "block_ids": [
+            "b16",
+            "b18"
+          ]
+        },
+        {
+          "label": "Consignee address",
+          "value": "Plot 88, S.I.T.E. Area, Karachi 75700, Pakistan",
+          "block_ids": [
+            "b17",
+            "b19"
+          ]
+        },
+        {
+          "label": "Forwarder",
+          "value": "GULF LINE SHIPPING LLC, Freight Forwarding & Customs Clearance",
+          "block_ids": [
+            "b1",
+            "b2",
+            "b3",
+            "b4",
+            "b5"
+          ]
+        },
+        {
+          "label": "Forwarder address",
+          "value": "Office 1204, Jebel Ali Free Zone, Dubai, UAE",
+          "block_ids": [
+            "b5"
+          ]
+        },
+        {
+          "label": "Forwarder TRN",
+          "value": "100447188200003",
+          "block_ids": [
+            "b5"
+          ]
+        },
+        {
+          "label": "Container package amounts",
+          "value": "500 Bags, 12,700.00 kg, 23.100 CBM (MSCU4462019); 500 Bags, 12,700.00 kg, 23.100 CBM (MEDU8812045)",
+          "block_ids": [
+            "b43",
+            "b45",
+            "b46",
+            "b50",
+            "b52",
+            "b53"
+          ]
+        },
+        {
+          "label": "SI submission",
+          "value": "2026-09-30 00:00",
+          "block_ids": [
+            "b58"
+          ]
+        },
+        {
+          "label": "Cut-off",
+          "value": "2026-09-30 14:00",
+          "block_ids": [
+            "b58"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 5269,
+      "outputTokens": 2309
+    }
+  }
+}

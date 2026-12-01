@@ -1,0 +1,41 @@
+{
+  "label": "classify",
+  "recordedAt": "2026-11-19T23:02:17.930Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "docType": "cmr",
+      "confidence": "certain",
+      "candidates": [
+        {
+          "docType": "cmr",
+          "confidence": "certain"
+        },
+        {
+          "docType": "sea_waybill",
+          "confidence": "unsure"
+        },
+        {
+          "docType": "delivery_order",
+          "confidence": "unsure"
+        }
+      ],
+      "cues": [
+        "CMRCONSIGNMENTNOTE",
+        "CMR No",
+        "Place of taking over",
+        "Place of delivery",
+        "Vehicle",
+        "TRK4471/TRL9902"
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "classify-2026-10-15.1",
+      "repairAttempted": false,
+      "inputTokens": 1674,
+      "outputTokens": 141
+    }
+  }
+}

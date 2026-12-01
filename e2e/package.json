@@ -1,0 +1,16 @@
+{
+  "name": "@marsa/e2e",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@marsa/access": "workspace:^",
+    "@marsa/db": "workspace:*",
+    "@marsa/module-workflow": "workspace:*",
+    "pg": "8.13.1"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.10.2",
+    "@playwright/test": "1.63.0",
+    "@types/pg": "8.11.10"
+  }
+}

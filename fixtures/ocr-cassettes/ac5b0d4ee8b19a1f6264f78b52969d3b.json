@@ -1,0 +1,344 @@
+{
+ "chose": {
+  "path": "raw",
+  "cleaned": 0.864,
+  "raw": 0.906
+ },
+ "engine": "paddle-server",
+ "preprocess": {
+  "width": 1040,
+  "height": 1472,
+  "oriented": {
+   "width": 1040,
+   "height": 1472
+  },
+  "scaled": {
+   "width": 1040,
+   "height": 1472
+  },
+  "deskewDegrees": 0,
+  "steps": [
+   "none"
+  ]
+ },
+ "response": {
+  "engine": "paddle-server",
+  "engine_version": "3.7.0",
+  "width": 1040,
+  "height": 1472,
+  "rotated": 0,
+  "ms": 26897,
+  "lines": [
+   {
+    "text": "FREIGHT INVOICE",
+    "bbox": [
+     46,
+     46,
+     296,
+     80
+    ],
+    "conf": 0.972
+   },
+   {
+    "text": "Invoice No",
+    "bbox": [
+     45,
+     129,
+     138,
+     158
+    ],
+    "conf": 0.912
+   },
+   {
+    "text": "GSL-1NV-26-0412",
+    "bbox": [
+     355,
+     129,
+     529,
+     156
+    ],
+    "conf": 0.966
+   },
+   {
+    "text": "Date",
+    "bbox": [
+     44,
+     173,
+     95,
+     204
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "14-Sep-2026",
+    "bbox": [
+     356,
+     174,
+     484,
+     202
+    ],
+    "conf": 0.989
+   },
+   {
+    "text": "Issued by",
+    "bbox": [
+     41,
+     218,
+     128,
+     250
+    ],
+    "conf": 0.926
+   },
+   {
+    "text": "GULFSTARSHIPPINGLINELLC",
+    "bbox": [
+     356,
+     221,
+     651,
+     245
+    ],
+    "conf": 0.975
+   },
+   {
+    "text": "Bill to",
+    "bbox": [
+     43,
+     264,
+     101,
+     294
+    ],
+    "conf": 0.95
+   },
+   {
+    "text": "DEMOFORWARDERW.L.L",
+    "bbox": [
+     355,
+     266,
+     608,
+     290
+    ],
+    "conf": 0.963
+   },
+   {
+    "text": "Your ref",
+    "bbox": [
+     45,
+     312,
+     119,
+     337
+    ],
+    "conf": 0.905
+   },
+   {
+    "text": "J-26-00777",
+    "bbox": [
+     355,
+     309,
+     474,
+     337
+    ],
+    "conf": 0.969
+   },
+   {
+    "text": "Booking No",
+    "bbox": [
+     43,
+     354,
+     145,
+     384
+    ],
+    "conf": 0.964
+   },
+   {
+    "text": "BKG-SYN-77",
+    "bbox": [
+     356,
+     356,
+     479,
+     381
+    ],
+    "conf": 0.948
+   },
+   {
+    "text": "Vessel",
+    "bbox": [
+     44,
+     399,
+     107,
+     430
+    ],
+    "conf": 0.964
+   },
+   {
+    "text": "MSCAURORAFA441W",
+    "bbox": [
+     356,
+     400,
+     570,
+     427
+    ],
+    "conf": 0.958
+   },
+   {
+    "text": "Currency",
+    "bbox": [
+     42,
+     445,
+     126,
+     477
+    ],
+    "conf": 0.993
+   },
+   {
+    "text": "USD",
+    "bbox": [
+     355,
+     446,
+     404,
+     474
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "Desctiption",
+    "bbox": [
+     43,
+     517,
+     136,
+     544
+    ],
+    "conf": 0.845
+   },
+   {
+    "text": "Qty.",
+    "bbox": [
+     629,
+     517,
+     673,
+     549
+    ],
+    "conf": 0.785
+   },
+   {
+    "text": "Amoum",
+    "bbox": [
+     798,
+     519,
+     867,
+     544
+    ],
+    "conf": 0.923
+   },
+   {
+    "text": "Ocean freight 4OHC",
+    "bbox": [
+     48,
+     557,
+     228,
+     578
+    ],
+    "conf": 0.915
+   },
+   {
+    "text": "2",
+    "bbox": [
+     627,
+     553,
+     661,
+     582
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "3,600.00",
+    "bbox": [
+     797,
+     552,
+     896,
+     583
+    ],
+    "conf": 0.986
+   },
+   {
+    "text": "Bunker adjustment factor",
+    "bbox": [
+     48,
+     597,
+     277,
+     621
+    ],
+    "conf": 0.965
+   },
+   {
+    "text": "2",
+    "bbox": [
+     633,
+     598,
+     655,
+     623
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "420.00",
+    "bbox": [
+     798,
+     596,
+     878,
+     624
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "Documentation fee",
+    "bbox": [
+     46,
+     638,
+     222,
+     665
+    ],
+    "conf": 0.986
+   },
+   {
+    "text": "60.00",
+    "bbox": [
+     799,
+     636,
+     865,
+     665
+    ],
+    "conf": 0.993
+   },
+   {
+    "text": "TOTALUSD",
+    "bbox": [
+     45,
+     681,
+     155,
+     705
+    ],
+    "conf": 0.995
+   },
+   {
+    "text": "4,080.00",
+    "bbox": [
+     799,
+     679,
+     894,
+     707
+    ],
+    "conf": 0.966
+   },
+   {
+    "text": "ae- docunsent tur soteare tstngNut  eal s",
+    "bbox": [
+     48,
+     1395,
+     444,
+     1418
+    ],
+    "conf": 0.632
+   }
+  ]
+ }
+}

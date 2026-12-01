@@ -7,7 +7,9 @@ import { mapErrors, parse } from '../../common/http.ts';
 import { Need, requireCan } from '../../common/permission.guard.ts';
 import { visibleFinding } from '../../common/visibility.ts';
 import * as S from '../../schemas.ts';
+import { Core } from '../../common/module.guard.ts';
 
+@Core()
 @Controller()
 export class FindingsController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}

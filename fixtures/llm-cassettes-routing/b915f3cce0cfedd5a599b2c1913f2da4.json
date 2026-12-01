@@ -1,0 +1,40 @@
+{
+  "label": "generate vision_escalation",
+  "recordedAt": "2026-11-21T17:14:35.736Z",
+  "latencyMs": 1924,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "dg.items[0].class",
+          "value": "8"
+        },
+        {
+          "path": "dg.items[0].packing_group",
+          "value": "II"
+        },
+        {
+          "path": "dg.items[0].flash_point",
+          "value": "23 C c.c."
+        },
+        {
+          "path": "dg.items[1].class",
+          "value": "3"
+        },
+        {
+          "path": "dates.issue_date",
+          "value": "14-Sep-2026"
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "vision-escalation-2026-11-21.1",
+      "repairAttempted": false,
+      "inputTokens": 6298,
+      "outputTokens": 127
+    }
+  }
+}

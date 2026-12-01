@@ -9,7 +9,7 @@ import { newTenant, newUser, setupDb, testDeps } from './helpers.ts';
 let db: Db, T: string, deps: ReturnType<typeof testDeps>, user: { id: string };
 const NOW = new Date('2026-10-10T08:00:00Z');
 const at = (h: number) => new Date(NOW.getTime() + h * 3_600_000);
-beforeAll(async () => { db = await setupDb(); T = await newTenant(db, 'Tracking'); deps = testDeps(db, () => NOW); user = await newUser(db, T, 'documentation'); });
+beforeAll(async () => { db = await setupDb(); T = await newTenant(db, 'Tracking'); deps = testDeps(db, () => NOW); user = await newUser(db, T, 'operations'); });
 afterAll(async () => db.end());
 
 const shipment = async (people = true) => {
@@ -22,9 +22,9 @@ const alerts = (s: string) => withTenant(db, T, async (tx) => (await tx.query(`S
 
 describe('tracking is a company setting, off by default', () => {
   it('starts off with a 12 hour threshold; changes are validated and audited', async () => {
-    expect(await trackingSettings(db, T)).toEqual({ enabled: false, alertHours: 12 });
+    expect(await trackingSettings(db, T)).toEqual({ enabled: false, alertHours: 12, dwellHours: 72 });
     await setTrackingSettings(db, T, { enabled: true, alertHours: 6 }, 'user:test');
-    expect(await trackingSettings(db, T)).toEqual({ enabled: true, alertHours: 6 });
+    expect(await trackingSettings(db, T)).toEqual({ enabled: true, alertHours: 6, dwellHours: 72 });
     await expect(setTrackingSettings(db, T, { alertHours: 0 }, 'user:test')).rejects.toThrow(/between 1 and 720/);
     await setTrackingSettings(db, T, { alertHours: 12 }, 'user:test');
     const n = await withTenant(db, T, async (tx) => (await tx.query(`SELECT count(*)::int AS n FROM audit_entry WHERE action = 'settings.tracking_changed'`)).rows[0].n);

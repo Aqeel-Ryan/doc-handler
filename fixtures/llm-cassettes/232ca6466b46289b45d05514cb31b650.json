@@ -1,0 +1,189 @@
+{
+  "label": "structure certificate_of_origin",
+  "recordedAt": "2026-11-19T13:51:14.420Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.document_no": {
+        "value": "COO/DXB/2026/4453",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "refs.invoice_no": {
+        "value": "INV-44532",
+        "block_ids": [
+          "b29"
+        ],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": "19-Sep-2026",
+        "block_ids": [
+          "b32"
+        ],
+        "confidence": "likely"
+      },
+      "parties.shipper_name": {
+        "value": "Sharjah Textile Mill LLC",
+        "block_ids": [
+          "b7"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": "TO ORDER OF EMIRATES NBD BANK PJSC",
+        "block_ids": [
+          "b8"
+        ],
+        "confidence": "likely"
+      },
+      "routing.vessel": {
+        "value": "CMA CGM MUSCA",
+        "block_ids": [
+          "b17"
+        ],
+        "confidence": "likely"
+      },
+      "routing.voyage": {
+        "value": "0TX4W",
+        "block_ids": [
+          "b17"
+        ],
+        "confidence": "unsure"
+      },
+      "commercial.country_of_origin": {
+        "value": "United Arab Emirates",
+        "block_ids": [
+          "b16"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "310 Rolls",
+        "block_ids": [
+          "b27"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.package_type": {
+        "value": "Rolls",
+        "block_ids": [
+          "b27"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "15,500.00",
+        "block_ids": [
+          "b28"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.hs_codes": [
+        {
+          "value": "5208.11.00.00.00",
+          "block_ids": [
+            "b26"
+          ],
+          "confidence": "certain"
+        }
+      ],
+      "other_details": [
+        {
+          "label": "Issuing body",
+          "value": "Dubai Chamber of Commerce",
+          "block_ids": [
+            "b1"
+          ]
+        },
+        {
+          "label": "Certificate type",
+          "value": "Certificate of Origin · Non-Preferential · certificate services",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Exporter address",
+          "value": "Industrial Area 12, Street 7",
+          "block_ids": [
+            "b9"
+          ]
+        },
+        {
+          "label": "Exporter address",
+          "value": "Sharjah, United Arab Emirates",
+          "block_ids": [
+            "b11"
+          ]
+        },
+        {
+          "label": "Consignee address",
+          "value": "Baniyas Road, Deira",
+          "block_ids": [
+            "b10"
+          ]
+        },
+        {
+          "label": "Consignee address",
+          "value": "Dubai, United Arab Emirates",
+          "block_ids": [
+            "b12"
+          ]
+        },
+        {
+          "label": "Destination",
+          "value": "Colombo, LK",
+          "block_ids": [
+            "b18"
+          ]
+        },
+        {
+          "label": "Transport mode",
+          "value": "Sea",
+          "block_ids": [
+            "b17"
+          ]
+        },
+        {
+          "label": "Goods description",
+          "value": "Woven cotton fabric, unbleached, 180 GSM",
+          "block_ids": [
+            "b25"
+          ]
+        },
+        {
+          "label": "Invoice date",
+          "value": "17-Sep-2026",
+          "block_ids": [
+            "b29"
+          ]
+        },
+        {
+          "label": "Marks and numbers",
+          "value": "STM/CAI/4453 / COLOMBO / ROLL 1-310",
+          "block_ids": [
+            "b30"
+          ]
+        },
+        {
+          "label": "Certified at",
+          "value": "Dubai",
+          "block_ids": [
+            "b32"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 3676,
+      "outputTokens": 2005
+    }
+  }
+}

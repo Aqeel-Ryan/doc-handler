@@ -1,0 +1,110 @@
+{
+  "label": "generate second_read",
+  "recordedAt": "2026-11-21T16:08:04.830Z",
+  "latencyMs": 4601,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "parties.shipper_name",
+          "value": "NOVA GEAR TRADING CO LTD",
+          "block_ids": [
+            "b6"
+          ]
+        },
+        {
+          "path": "parties.consignee_name",
+          "value": "QATAR SAMPLE IMPORTS WLL",
+          "block_ids": [
+            "b8"
+          ]
+        },
+        {
+          "path": "routing.airport_departure",
+          "value": "ICN",
+          "block_ids": [
+            "b13"
+          ]
+        },
+        {
+          "path": "routing.airport_destination",
+          "value": "DOH",
+          "block_ids": [
+            "b15"
+          ]
+        },
+        {
+          "path": "cargo.pieces",
+          "value": "50",
+          "block_ids": [
+            "b18"
+          ]
+        },
+        {
+          "path": "cargo.gross_weight_kg",
+          "value": "600 KGS",
+          "block_ids": [
+            "b20"
+          ]
+        },
+        {
+          "path": "cargo.chargeable_weight_kg",
+          "value": "720 KGS",
+          "block_ids": [
+            "b22"
+          ]
+        },
+        {
+          "path": "cargo.goods_description",
+          "value": "AUTO PARTS",
+          "block_ids": [
+            "b26"
+          ]
+        },
+        {
+          "path": "refs.hawb_no",
+          "value": "HAWB-SYN-77",
+          "block_ids": [
+            "b4"
+          ]
+        },
+        {
+          "path": "parties.carrier_name",
+          "value": "SAMPLE AIRLINES CARGO",
+          "block_ids": [
+            "b10"
+          ]
+        },
+        {
+          "path": "routing.flights[0].sequence",
+          "value": "",
+          "block_ids": []
+        },
+        {
+          "path": "routing.flights[0].from_airport",
+          "value": "",
+          "block_ids": []
+        },
+        {
+          "path": "routing.flights[0].to_airport",
+          "value": "",
+          "block_ids": []
+        },
+        {
+          "path": "cargo.package_count",
+          "value": "",
+          "block_ids": []
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "second-read-2026-11-10.1",
+      "repairAttempted": false,
+      "inputTokens": 1386,
+      "outputTokens": 510
+    }
+  }
+}

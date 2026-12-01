@@ -1,0 +1,10 @@
+{
+  "task": "alex_build",
+  "model": "claude-haiku-5-5",
+  "recorded_at": "2026-11-21T10:59:29.280Z",
+  "answer": {
+    "kind": "unsupported",
+    "why_code": "calculation",
+    "why": "Automatically adding a 3% fuel surcharge to every quote is a new price calculation rule, which MARSA cannot set up as configuration."
+  }
+}

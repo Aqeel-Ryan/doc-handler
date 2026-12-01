@@ -110,6 +110,7 @@ export async function syncAllMailboxes(deps: Deps, cfgs: ProviderConfigs, hooks:
   const rows = (await deps.db.query(`SELECT r.mailbox_id, r.tenant_id FROM mailbox_registry r JOIN tenant_directory d ON d.tenant_id = r.tenant_id WHERE d.status = 'active'`)).rows;
   const out = [];
   for (const r of rows) {
+    // The Inbox is Core: every company's connected mailboxes are read.
     const provider = await withoutViewer(() => withTenant(deps.db, r.tenant_id, async (tx) =>
       (await tx.query(`SELECT provider FROM mailbox WHERE id = $1 AND status = 'connected'`, [r.mailbox_id])).rows[0]?.provider as string | undefined));
     if (!provider || (provider === 'google' && !cfgs.google) || (provider === 'microsoft' && !cfgs.microsoft)) continue;

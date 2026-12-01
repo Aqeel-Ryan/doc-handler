@@ -1,0 +1,310 @@
+{
+  "label": "structure sea_waybill",
+  "recordedAt": "2026-11-21T15:48:21.275Z",
+  "latencyMs": 7680,
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.bl_no": {
+        "value": "SWB-SYN-3001",
+        "block_ids": [
+          "b3"
+        ],
+        "confidence": "certain"
+      },
+      "parties.shipper_name": {
+        "value": "NOVA GEAR TRADING CO LTD",
+        "block_ids": [
+          "b5"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": "QATAR SAMPLEIMPORTS WLL",
+        "block_ids": [
+          "b7"
+        ],
+        "confidence": "certain"
+      },
+      "routing.vessel": {
+        "value": "MSC AURORA",
+        "block_ids": [
+          "b9"
+        ],
+        "confidence": "certain"
+      },
+      "routing.voyage": {
+        "value": "FA441W",
+        "block_ids": [
+          "b11"
+        ],
+        "confidence": "certain"
+      },
+      "routing.pol": {
+        "value": "BUSAN",
+        "block_ids": [
+          "b13"
+        ],
+        "confidence": "certain"
+      },
+      "routing.pod": {
+        "value": "HAMAD PORT",
+        "block_ids": [
+          "b15"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "50 CARTONS",
+        "block_ids": [
+          "b17",
+          "b18"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "600 KGS",
+        "block_ids": [
+          "b20"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.goods_description": {
+        "value": "PARTS",
+        "block_ids": [
+          "b22"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.containers": [
+        {
+          "number": {
+            "value": "MSKU1234565",
+            "block_ids": [
+              "b28"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": "SL1001",
+            "block_ids": [
+              "b29"
+            ],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": "40HC",
+            "block_ids": [
+              "b30"
+            ],
+            "confidence": "certain"
+          },
+          "packages": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "weight_kg": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "volume_cbm": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "goods_description": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "hs_code": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        },
+        {
+          "number": {
+            "value": "TGHU3456780",
+            "block_ids": [
+              "b31"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": "SL1002",
+            "block_ids": [
+              "b32"
+            ],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": "40HC",
+            "block_ids": [
+              "b33"
+            ],
+            "confidence": "certain"
+          },
+          "packages": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "weight_kg": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "volume_cbm": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "goods_description": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "hs_code": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "dates.issue_date": {
+        "value": "15-Sep-2026",
+        "block_ids": [
+          "b24"
+        ],
+        "confidence": "certain"
+      },
+      "parties.notify_name": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.imo": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.place_of_receipt": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.etd": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.legs": [
+        {
+          "sequence": {
+            "value": "1",
+            "block_ids": [
+              "b9"
+            ],
+            "confidence": "likely"
+          },
+          "vessel": {
+            "value": "MSC AURORA",
+            "block_ids": [
+              "b9"
+            ],
+            "confidence": "certain"
+          },
+          "imo": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "voyage": {
+            "value": "FA441W",
+            "block_ids": [
+              "b11"
+            ],
+            "confidence": "certain"
+          },
+          "load_port": {
+            "value": "BUSAN",
+            "block_ids": [
+              "b13"
+            ],
+            "confidence": "certain"
+          },
+          "discharge_port": {
+            "value": "HAMAD PORT",
+            "block_ids": [
+              "b15"
+            ],
+            "confidence": "certain"
+          },
+          "departure": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "arrival": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "cargo.package_type": {
+        "value": "CARTONS",
+        "block_ids": [
+          "b18"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.net_weight_kg": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.volume_cbm": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.hs_codes": [],
+      "routing.scac": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "refs.booking_no": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "other_details": [
+        {
+          "label": "Document note",
+          "value": "Made-up document for software testing. Not a real shipment.",
+          "block_ids": [
+            "b34"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 7896,
+      "outputTokens": 2259
+    }
+  }
+}

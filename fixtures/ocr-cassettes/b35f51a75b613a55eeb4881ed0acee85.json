@@ -1,0 +1,388 @@
+{
+ "chose": {
+  "path": "cleaned",
+  "cleaned": 0.965,
+  "raw": 0.965
+ },
+ "engine": "paddle-server",
+ "preprocess": {
+  "width": 2297,
+  "height": 3224,
+  "oriented": {
+   "width": 2264,
+   "height": 3200
+  },
+  "scaled": {
+   "width": 2264,
+   "height": 3200
+  },
+  "deskewDegrees": -0.6,
+  "steps": [
+   "exif-orient",
+   "grayscale",
+   "normalise",
+   "flatten",
+   "deskew -0.6°"
+  ]
+ },
+ "response": {
+  "engine": "paddle-server",
+  "engine_version": "3.7.0",
+  "width": 2297,
+  "height": 3224,
+  "rotated": 0,
+  "ms": 23382,
+  "lines": [
+   {
+    "text": "Dubai Chamber of Commerce",
+    "bbox": [
+     237,
+     212,
+     939,
+     260
+    ],
+    "conf": 0.978
+   },
+   {
+    "text": "Certificate of Origin- Non-Preferential- certificate services",
+    "bbox": [
+     235,
+     270,
+     927,
+     304
+    ],
+    "conf": 0.959
+   },
+   {
+    "text": "CERTIFICATE OF ORIGIN",
+    "bbox": [
+     227,
+     367,
+     740,
+     411
+    ],
+    "conf": 0.979
+   },
+   {
+    "text": "No.COO/DXB/2026/4476",
+    "bbox": [
+     1689,
+     367,
+     2064,
+     401
+    ],
+    "conf": 0.995
+   },
+   {
+    "text": "EXPORTER",
+    "bbox": [
+     227,
+     459,
+     371,
+     488
+    ],
+    "conf": 0.986
+   },
+   {
+    "text": "CONSIGNEE",
+    "bbox": [
+     1166,
+     459,
+     1320,
+     488
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "Hajar Ceramics Trading LLC",
+    "bbox": [
+     225,
+     500,
+     646,
+     542
+    ],
+    "conf": 0.967
+   },
+   {
+    "text": "AI Masah Building Supplies Co.",
+    "bbox": [
+     1162,
+     502,
+     1619,
+     540
+    ],
+    "conf": 0.96
+   },
+   {
+    "text": "Warehouse 7. Al Hamra Industrial Zone",
+    "bbox": [
+     227,
+     546,
+     802,
+     580
+    ],
+    "conf": 0.951
+   },
+   {
+    "text": "King Saud Street, 2nd Industrial City",
+    "bbox": [
+     1162,
+     544,
+     1693,
+     584
+    ],
+    "conf": 0.955
+   },
+   {
+    "text": "Ras AI Khaimah, United Arab Emirates",
+    "bbox": [
+     227,
+     588,
+     794,
+     623
+    ],
+    "conf": 0.961
+   },
+   {
+    "text": "Dammam 34326. Saudi Arabia",
+    "bbox": [
+     1166,
+     588,
+     1613,
+     623
+    ],
+    "conf": 0.948
+   },
+   {
+    "text": "COUNTRY OF ORIGIN",
+    "bbox": [
+     225,
+     645,
+     495,
+     681
+    ],
+    "conf": 0.945
+   },
+   {
+    "text": "TRANSPORT",
+    "bbox": [
+     696,
+     649,
+     855,
+     677
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "DESTINATION",
+    "bbox": [
+     1164,
+     649,
+     1338,
+     677
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "United Arab Emirates",
+    "bbox": [
+     227,
+     691,
+     541,
+     730
+    ],
+    "conf": 0.98
+   },
+   {
+    "text": "Sea· CMA CGM FIDELIO",
+    "bbox": [
+     698,
+     693,
+     1077,
+     727
+    ],
+    "conf": 0.917
+   },
+   {
+    "text": "Dammam.SA",
+    "bbox": [
+     1164,
+     693,
+     1374,
+     727
+    ],
+    "conf": 0.971
+   },
+   {
+    "text": "0MK3RW1MA",
+    "bbox": [
+     698,
+     737,
+     907,
+     766
+    ],
+    "conf": 0.987
+   },
+   {
+    "text": "#",
+    "bbox": [
+     223,
+     830,
+     259,
+     870
+    ],
+    "conf": 0.92
+   },
+   {
+    "text": "Description of goods",
+    "bbox": [
+     311,
+     828,
+     646,
+     868
+    ],
+    "conf": 0.991
+   },
+   {
+    "text": "HS code",
+    "bbox": [
+     1065,
+     826,
+     1208,
+     868
+    ],
+    "conf": 0.931
+   },
+   {
+    "text": "Quantity",
+    "bbox": [
+     1432,
+     824,
+     1577,
+     875
+    ],
+    "conf": 0.971
+   },
+   {
+    "text": "Gross kg",
+    "bbox": [
+     1751,
+     822,
+     1912,
+     879
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "1",
+    "bbox": [
+     225,
+     893,
+     257,
+     933
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "Glazed porcelain floor tiles, 60 x 60 cm",
+    "bbox": [
+     315,
+     897,
+     877,
+     931
+    ],
+    "conf": 0.952
+   },
+   {
+    "text": "6907.22.00.00.00",
+    "bbox": [
+     1067,
+     893,
+     1328,
+     933
+    ],
+    "conf": 0.977
+   },
+   {
+    "text": "40 Pallets",
+    "bbox": [
+     1429,
+     888,
+     1588,
+     935
+    ],
+    "conf": 0.945
+   },
+   {
+    "text": "44,200.00",
+    "bbox": [
+     1912,
+     893,
+     2066,
+     935
+    ],
+    "conf": 0.978
+   },
+   {
+    "text": "Invoice reference: INV-44762 dated 2026-10-27",
+    "bbox": [
+     229,
+     981,
+     917,
+     1010
+    ],
+    "conf": 0.975
+   },
+   {
+    "text": "Marks and numbers: HCT/AMB/4476/DAMMAM/PLT1-40",
+    "bbox": [
+     225,
+     1018,
+     1097,
+     1054
+    ],
+    "conf": 0.966
+   },
+   {
+    "text": "The Chamber certifies that the goods described above originate in the country stated.",
+    "bbox": [
+     223,
+     1058,
+     1452,
+     1100
+    ],
+    "conf": 0.979
+   },
+   {
+    "text": "Certified at Dubai on 2026-10-29",
+    "bbox": [
+     229,
+     1104,
+     702,
+     1138
+    ],
+    "conf": 0.977
+   },
+   {
+    "text": "Authorised signature and Chamber stamp",
+    "bbox": [
+     227,
+     1203,
+     832,
+     1245
+    ],
+    "conf": 0.982
+   },
+   {
+    "text": "Certificate ot originnon-preterential",
+    "bbox": [
+     207,
+     3059,
+     628,
+     3087
+    ],
+    "conf": 0.929
+   }
+  ]
+ }
+}

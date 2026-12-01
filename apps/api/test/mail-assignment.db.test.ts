@@ -40,7 +40,7 @@ beforeAll(async () => {
   A = await newUser(db, T, 'sales_manager', { email: `sales.a@${domain}`, verified: true });
   B = await newUser(db, T, 'sales_manager', { email: `sales.b@${domain}`, verified: true });
   O = await newUser(db, T, 'owner', { email: `owner@${domain}`, verified: true });
-  U = await newUser(db, T, 'documentation', { email: `ops@ag${run}.example.test`, verified: false }); // same address as the agent, but unverified
+  U = await newUser(db, T, 'operations', { email: `ops@ag${run}.example.test`, verified: false }); // same address as the agent, but unverified
   shipment = await withTenant(db, T, async (tx) => (await tx.query(`INSERT INTO shipment (tenant_id, reference) VALUES (app_current_tenant(), $1) RETURNING id`, [ref])).rows[0].id);
 });
 afterAll(async () => { await api.close(); await db.end(); });
@@ -110,7 +110,7 @@ describe('a mail with our reference in the subject', () => {
 
   it('the same address in another tenant never matches', async () => {
     const T2 = await newTenant(db, 'Other');
-    const other = await newUser(db, T2, 'documentation', { email: `ops2@ag${run}.example.test`, verified: true });
+    const other = await newUser(db, T2, 'operations', { email: `ops2@ag${run}.example.test`, verified: true });
     const s3 = await withTenant(db, T, async (tx) => (await tx.query(`INSERT INTO shipment (tenant_id, reference) VALUES (app_current_tenant(), $1) RETURNING id`, [`${ref}-XT`])).rows[0].id);
     const raw = new TextDecoder().decode(fixture('reference-in-subject.eml', `${ref}-XT`))
       .replace('<ref-1@', '<ref-xt@').replace(`ops@ag${run}.example.test`, other.email);

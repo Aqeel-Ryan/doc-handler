@@ -1,0 +1,22 @@
+{
+  "label": "vision customs_declaration",
+  "recordedAt": "2026-11-19T22:59:55.901Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "parties.consignee_name": null,
+      "cargo.hs_codes": [],
+      "cargo.package_count": null,
+      "cargo.gross_weight_kg": null,
+      "cargo.containers": []
+    },
+    "meta": {
+      "provider": "anthropic-vision",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "vision-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 3073,
+      "outputTokens": 63
+    }
+  }
+}

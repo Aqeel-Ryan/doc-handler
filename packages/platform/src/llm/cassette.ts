@@ -1,7 +1,9 @@
+import { collectUsageIds, noteAiCall } from '@marsa/kernel';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
+import { tracked } from './usage.ts';
 import path from 'node:path';
-import type { GenerateRequest, LayoutDoc, LlmProvider, LlmResult, LlmStructuredOutput, VisionImage, VisionReadOutput, VisionReader } from '@marsa/kernel';
+import type { GenerateRequest, LayoutDoc, LlmProvider, LlmResult, LlmStructuredOutput, StructureSpec, VisionImage, VisionReadOutput, VisionReader } from '@marsa/kernel';
 import { renderLayoutForModel } from '../ocr/pdf-text-layer.ts';
 import { CLASSIFY_PROMPT_VERSION, PROMPT_VERSION } from './claude.ts';
 import { VISION_PROMPT_VERSION } from './claude-vision.ts';
@@ -21,9 +23,23 @@ import { VISION_PROMPT_VERSION } from './claude-vision.ts';
  * Golden-corpus tests run in cassette mode: they test our rules, normalisation and gating
  * against fixed model output. Extraction accuracy is measured separately (nightly, live).
  */
-export type LlmMode = 'live' | 'record' | 'cassette' | 'fill';
+export type LlmMode = 'live' | 'record' | 'cassette' | 'fill' | 'fallback';
 
 export class CassetteMissing extends Error {}
+
+/** What the eval harness sees of every call, replayed or live: the label, the model that answered, its tokens and how long the live call took (kept in the cassette file, so a replay reports the recorded latency). */
+export interface CallObservation { label: string; model: string | null; inputTokens: number; outputTokens: number; latencyMs: number | null; replayed: boolean }
+export const callObserver: { fn: ((o: CallObservation) => void) | null } = { fn: null };
+const observe = (label: string, response: unknown, latencyMs: number | null, replayed: boolean) => {
+  if (!callObserver.fn) return;
+  const m = (response as { meta?: { inputTokens?: number; outputTokens?: number; model?: string } } | undefined)?.meta;
+  callObserver.fn({ label, model: m?.model ?? null, inputTokens: m?.inputTokens ?? 0, outputTokens: m?.outputTokens ?? 0, latencyMs, replayed });
+};
+const replay = (file: string, label: string) => {
+  const j = JSON.parse(fs.readFileSync(file, 'utf8')) as { response: unknown; latencyMs?: number };
+  observe(label, j.response, j.latencyMs ?? null, true);
+  return j.response;
+};
 
 /** The model each operation runs on; part of every cassette key. */
 export interface CassetteModels {
@@ -46,7 +62,7 @@ export class CassetteLlmProvider implements LlmProvider {
 
   /** Generic structured call, keyed on purpose, model, prompt version and the exact text and schema sent. */
   async generate<T>(req: GenerateRequest<T>): Promise<LlmResult<T>> {
-    const body = createHash('sha256').update(JSON.stringify([req.system, req.user, req.schema, req.effort])).digest('hex');
+    const body = createHash('sha256').update(JSON.stringify([req.system, req.user, req.schema, req.effort, ...(req.images?.length ? [req.images.map((i) => [i.label, createHash('sha256').update(i.bytes).digest('hex')])] : [])])).digest('hex');
     const key = CassetteLlmProvider.key(['generate', req.purpose, `model:${req.model}`, req.promptVersion, body]);
     return this.through(key, `generate ${req.purpose}`, () => {
       const inner = this.need();
@@ -62,6 +78,17 @@ export class CassetteLlmProvider implements LlmProvider {
   async structure(layout: LayoutDoc, docType: string, schemaVersion: string): Promise<LlmResult<LlmStructuredOutput>> {
     const key = CassetteLlmProvider.key(['structure', `model:${this.models.extract}`, docType, schemaVersion, PROMPT_VERSION, renderLayoutForModel(layout)]);
     return this.through(key, `structure ${docType}`, () => this.need().structure(layout, docType, schemaVersion));
+  }
+
+  /** Extraction v2 (the document catalogue's own schema). The key covers the schema and the guide, so a new field changes it and the recording misses. */
+  async structureV2(layout: LayoutDoc, docType: string, schemaVersion: string, spec: StructureSpec): Promise<LlmResult<LlmStructuredOutput>> {
+    const shape = createHash('sha256').update(JSON.stringify([spec.schema, spec.guide])).digest('hex');
+    const key = CassetteLlmProvider.key(['structureV2', `model:${this.models.extract}`, docType, schemaVersion, PROMPT_VERSION, shape, renderLayoutForModel(layout)]);
+    return this.through(key, `structure ${docType}`, () => {
+      const inner = this.need();
+      if (!inner.structureV2) throw new Error(`provider ${inner.id} cannot do extraction v2`);
+      return inner.structureV2(layout, docType, schemaVersion, spec);
+    });
   }
 
   async classify(layout: LayoutDoc, allowed: readonly string[]) {
@@ -80,18 +107,31 @@ export class CassetteLlmProvider implements LlmProvider {
     return this.through(key, label, call);
   }
 
+  /** Every call, replayed or live, is noted for the AI decision trail with the recording it came from and the usage rows it wrote. */
   private async through<T>(key: string, label: string, call: () => Promise<T>): Promise<T> {
+    const { result, usageIds } = await collectUsageIds(() => this.answer(key, label, call));
+    const meta = (result as { meta?: { model?: string; promptVersion?: string } } | null)?.meta;
+    noteAiCall({ label, model: meta?.model ?? null, promptVersion: meta?.promptVersion ?? null, recordingId: key, usageIds });
+    return result;
+  }
+
+  private async answer<T>(key: string, label: string, call: () => Promise<T>): Promise<T> {
     const file = path.join(this.dir, `${key}.json`);
-    if (this.mode === 'fill' && fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf8')).response as T;
+    // fill and fallback both answer from a recording when there is one; only fill writes a new one (fallback never writes what a customer sent).
+    if ((this.mode === 'fill' || this.mode === 'fallback') && fs.existsSync(file)) return replay(file, label) as T;
     if (this.mode === 'cassette') {
       if (!fs.existsSync(file)) {
         throw new CassetteMissing(`no recorded LLM response for ${label} (${key}); run "pnpm llm:record" with ANTHROPIC_API_KEY set`);
       }
-      return JSON.parse(fs.readFileSync(file, 'utf8')).response as T;
+      return replay(file, label) as T;
     }
-    const response = await call();
+    const t0 = performance.now();
+    const response = await tracked(label, call);   // the task name every usage record carries
+    const latencyMs = Math.round(performance.now() - t0);
+    observe(label, response, latencyMs, false);
+    // Usage is NOT written here: every call goes through usageFetch, whose sink records it exactly once (llm_usage for a company; MARSA_USAGE_LOG for a run with none). Writing it again here counted each recorded call twice.
     if ((this.mode === 'record' || this.mode === 'fill') && (response as { status?: string }).status === 'ok') {
-      fs.writeFileSync(file, JSON.stringify({ label, recordedAt: new Date().toISOString(), response }, null, 2) + '\n');
+      fs.writeFileSync(file, JSON.stringify({ label, recordedAt: new Date().toISOString(), latencyMs, response }, null, 2) + '\n');
     }
     return response;
   }

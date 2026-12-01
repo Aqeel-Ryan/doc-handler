@@ -9,6 +9,7 @@ import { fill, type Dict } from '@/lib/i18n';
 import type { Draft } from '@/lib/types';
 import { SendDialog } from '../send/SendDialog';
 import { Icon } from '@/components/ui';
+import { T, useTr } from '@/components/T';
 
 export interface SavedDraft { finding_id: string; subject: string; body: string; to: string[] }
 export interface DraftContext { shipmentId: string; reference: string; title: string; to: string[]; mailboxId: string | null; sendReady: boolean; canSend: boolean; canDraft: boolean; saved: SavedDraft | null }
@@ -18,6 +19,7 @@ export interface DraftContext { shipmentId: string; reference: string; title: st
  * Save keeps the draft) and Copy (to send it yourself: the problem then waits on others). Nothing sends itself.
  */
 export function DraftMessage({ findingId, draft, toLabel, d, ctx }: { findingId: string; draft: Draft; toLabel: string; d: Dict; ctx: DraftContext }) {
+  const tr = useTr();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState(false);
@@ -42,21 +44,21 @@ export function DraftMessage({ findingId, draft, toLabel, d, ctx }: { findingId:
 
   return (
     <section id={`draft-${findingId}`} className="chase" aria-label={fill(d.draftTo, { name: toLabel })}>
-      <div className="chase-head"><b>{fill(d.draftTo, { name: toLabel })}</b><span>{ctx.saved ? 'Your saved draft' : draft.channel}</span></div>
+      <div className="chase-head"><b>{fill(d.draftTo, { name: toLabel })}</b><span>{ctx.saved ? tr('Your saved draft') : draft.channel}</span></div>
       <div className="chase-body" dir="auto">{body}</div>
       <div className="chase-foot">
         {ctx.canSend && (
           to.length > 0
-            ? <button className="btn primary" disabled={!canSendNow || busy} onClick={() => setDialog(true)} title={!ctx.sendReady ? 'Connect a mailbox in Account to send from MARSA' : undefined}><Icon name="send" size={18} />Send</button>
-            : <Link className="btn primary" href={edit}><Icon name="send" size={18} />Send</Link>
+            ? <button className="btn primary" disabled={!canSendNow || busy} onClick={() => setDialog(true)} title={!ctx.sendReady ? tr('Connect a mailbox in Account to send from MARSA') : undefined}><Icon name="send" size={18} /><T>Send</T></button>
+            : <Link className="btn primary" href={edit}><Icon name="send" size={18} /><T>Send</T></Link>
         )}
-        {ctx.canDraft && <Link className="btn" href={edit}><Icon name="edit" size={18} />Edit</Link>}
-        {ctx.canDraft && <button className="btn" disabled={busy} onClick={copy}><Icon name="copy" size={18} />Copy</button>}
-        {draft.approved_at && <span className="chase-note ok">Copied {fmtInZone(draft.approved_at)}</span>}
+        {ctx.canDraft && <Link className="btn" href={edit}><Icon name="edit" size={18} /><T>Edit</T></Link>}
+        {ctx.canDraft && <button className="btn" disabled={busy} onClick={copy}><Icon name="copy" size={18} /><T>Copy</T></button>}
+        {draft.approved_at && <span className="chase-note ok"><T>Copied</T> {fmtInZone(draft.approved_at)}</span>}
         {!draft.approved_at && <span className="chase-note">{d.nothingSends}</span>}
       </div>
-      {ctx.canSend && !ctx.sendReady && <p className="small muted" style={{ margin: '0 14px 12px' }}>Connect a mailbox in Account to send from MARSA. <Link href="/account#mailbox">Go to Account</Link>. Edit and Copy still work.</p>}
-      {ctx.canSend && ctx.sendReady && to.length === 0 && <p className="small muted" style={{ margin: '0 14px 12px' }}>No email address on file for the recipient. Edit adds one.</p>}
+      {ctx.canSend && !ctx.sendReady && <p className="small muted" style={{ margin: '0 14px 12px' }}><T>Connect a mailbox in Account to send from MARSA.</T> <Link href="/account#mailbox"><T>Go to Account</T></Link><T>. Edit and Copy still work.</T></p>}
+      {ctx.canSend && ctx.sendReady && to.length === 0 && <p className="small muted" style={{ margin: '0 14px 12px' }}><T>No email address on file for the recipient. Edit adds one.</T></p>}
       {err && <div className="notice" style={{ margin: 8 }}>{err}</div>}
       {dialog && <SendDialog findingId={findingId} shipmentId={ctx.shipmentId} form={{ mailbox_id: ctx.mailboxId, to, cc: [], bcc: [], subject, body, attachment_ids: [] }} backTo={here} onClose={() => setDialog(false)} />}
     </section>

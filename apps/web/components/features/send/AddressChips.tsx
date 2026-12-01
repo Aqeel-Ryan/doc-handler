@@ -2,9 +2,11 @@
 import { useId, useState } from 'react';
 import { dedupe, isEmail, splitAddresses } from '@/lib/addresses';
 import { Icon } from '@/components/ui';
+import { useTr } from '@/components/T';
 
 /** Addresses as chips. Typing a comma, semicolon or Enter (or leaving the field) adds them; a bad address stays in the box with a note. */
 export function AddressChips({ label, value, onChange, required }: { label: string; value: string[]; onChange: (v: string[]) => void; required?: boolean }) {
+  const tr = useTr();
   const id = useId();
   const [text, setText] = useState('');
   const [bad, setBad] = useState<string | null>(null);
@@ -21,11 +23,11 @@ export function AddressChips({ label, value, onChange, required }: { label: stri
 
   return (
     <div className="field">
-      <label className="field-label" htmlFor={id}>{label}{required ? '' : ' (optional)'}</label>
+      <label className="field-label" htmlFor={id}>{label}{required ? '' : tr(' (optional)')}</label>
       <div className={`chip-box ${bad ? 'bad' : ''}`}>
         {value.map((a) => (
           <span key={a} className="chip addr-chip">{a}
-            <button type="button" aria-label={`Remove ${a}`} onClick={() => onChange(value.filter((x) => x !== a))}><Icon name="x" size={14} /></button>
+            <button type="button" aria-label={tr('Remove {a}', { a })} onClick={() => onChange(value.filter((x) => x !== a))}><Icon name="x" size={14} /></button>
           </span>
         ))}
         <input

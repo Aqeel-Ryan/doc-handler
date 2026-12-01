@@ -79,9 +79,15 @@ export const FindingHandling = z.object({ handling: z.enum(['ask', 'internal', '
 export const ShipmentContactBody = z.object({ name: z.string().max(200).nullable().optional(), email: z.string().max(200) }).strict();
 export const ExpectedDocument = z.object({ doc_type: DocType }).strict();
 const When = z.string().datetime({ offset: true }).nullable().optional();
-export const TrackingSettings = z.object({ enabled: z.boolean().optional(), alert_hours: z.number().int().min(1).max(720).optional() }).strict();
+export const TrackingSettings = z.object({ enabled: z.boolean().optional(), alert_hours: z.number().int().min(1).max(720).optional(), dwell_hours: z.number().int().min(1).max(2160).optional() }).strict();
 export const LegBody = z.object({
-  vessel: z.string().max(100).nullable().optional(), imo: z.string().max(20).nullable().optional(), voyage: z.string().max(40).nullable().optional(),
+  vessel: z.string().max(100).nullable().optional(), imo: z.string().max(20).nullable().optional(), mmsi: z.string().regex(/^\d{9}$/, 'An MMSI is 9 digits.').nullable().optional(), voyage: z.string().max(40).nullable().optional(),
   load_port: z.string().max(100).nullable().optional(), discharge_port: z.string().max(100).nullable().optional(),
   scheduled_departure: When, latest_departure: When, scheduled_arrival: When, latest_arrival: When,
+  mode: z.enum(['sea', 'air', 'road', 'rail']).optional(), kind: z.enum(['pre_carriage', 'main', 'feeder', 'on_carriage']).nullable().optional(), carrier: z.string().max(100).nullable().optional(),
+  actual_departure: When, actual_arrival: When,
+}).strict();
+export const LegContainerBody = z.object({
+  vessel: z.string().max(100).nullable().optional(), imo: z.string().max(20).nullable().optional(), voyage: z.string().max(40).nullable().optional(), carrier: z.string().max(100).nullable().optional(),
+  scheduled_departure: When, latest_departure: When, actual_departure: When, scheduled_arrival: When, latest_arrival: When, actual_arrival: When,
 }).strict();

@@ -1,0 +1,233 @@
+[
+ {
+  "area": "Sales job: status",
+  "kind": "fix",
+  "before": "The header always said \"Sales · <stage name>\" in amber, even when Sales was only waiting, and after the customer accepted it still said \"Awaiting customer\".",
+  "after": "One status reading drives the header, the step headings and the stepper: \"Requests ready to send\", \"Waiting for partners (3 of 4 replied)\", \"Draft the quotation\", \"Quotation ready to send\", \"Waiting for the customer\", \"Send the booking confirmation\", \"Booking confirmed: hand the job on\". Amber = Sales has something to do, blue = waiting.",
+  "see": "Section 2, header pill on every step"
+ },
+ {
+  "area": "Sales job: layout",
+  "kind": "fix",
+  "before": "Every card stayed open; a finished job was about 7,500 px tall.",
+  "after": "Four sections (Partner quotes, Compare and choose, Quote the customer, Booking). Only the current one is open; finished ones fold to one line with a result chip. A finished job is about 1,500 px.",
+  "see": "Section 2, page height on each step"
+ },
+ {
+  "area": "Sales job: received quotes",
+  "kind": "fix",
+  "before": "After one quote was chosen, Reply / Read again / Enter price still worked on the other partners' quotes.",
+  "after": "The others become read-only \"Not chosen\". The chosen one cannot be read again once a quotation exists.",
+  "see": "Section 2, step 4 onward (checks on locked buttons)"
+ },
+ {
+  "area": "Partner quotes in PDF / Word",
+  "kind": "fix",
+  "before": "Word files were not read at all; in table-style PDFs the carrier was missed, so carrier, validity and similar fields did not reach the quotation step.",
+  "after": "Word (.docx) and Excel (.xlsx) are read; a table layout without colons is read too. Partner, carrier, rate, transit, sailing date and validity show at the top of the quotation step.",
+  "see": "Section 2, step 3 checks and step 5"
+ },
+ {
+  "area": "Customer quotation email",
+  "kind": "new",
+  "before": "Price and validity only.",
+  "after": "Adds the transit time and the estimated sailing date from the chosen partner quote, when they were given.",
+  "see": "Section 4"
+ },
+ {
+  "area": "Customer name",
+  "kind": "fix",
+  "before": "The sender's display name was dropped for mailbox mail, so the customer became \"Client\" (from the domain) and the quotation said \"Dear Client\".",
+  "after": "The display name is kept: the job names the customer, and the quotation addresses them.",
+  "see": "Section 2 and 4 (customer name on the job and in the email)"
+ },
+ {
+  "area": "Incomplete enquiries",
+  "kind": "fix",
+  "before": "A vague enquiry showed \"Not started\" and offered \"Prepare the rate requests\" as the main action.",
+  "after": "\"Questions ready to send\" then \"Waiting for the customer's answers\"; the rate requests are explained as waiting for the answers.",
+  "see": "Scenario run (tmp/ui-flow, --scenario incomplete)"
+ },
+ {
+  "area": "False warning",
+  "kind": "fix",
+  "before": "\"More than one container size\" fired on \"2 x 40'HC\" plus \"2 x 40' High Cube\".",
+  "after": "Only a really different size or type is flagged.",
+  "see": "Quotes list, enquiry flags (unit tests)"
+ },
+ {
+  "area": "Sandbox",
+  "kind": "removed",
+  "before": "An Owner setting redirected every send to the Owner's own address with [SANDBOX] in the subject; WhatsApp customer sending was refused while it was on.",
+  "after": "Removed everywhere (code, Settings card, send dialog banner, audit label, tests, docs; decision D-65). Every send goes to the recipients written on the message, after a person presses Send, within the hourly cap.",
+  "see": "Section 3, Settings"
+ },
+ {
+  "area": "Role-restricted pages",
+  "kind": "fix",
+  "before": "Typing the address of a page the role may not use (for example Expected documents as Operations) crashed with a server error.",
+  "after": "A plain \"This page is not available\" page with a way back.",
+  "see": "Section 3, first screen"
+ },
+ {
+  "area": "Margin rules",
+  "kind": "fix",
+  "before": "The Mode choices (FCL, LCL, AIR, FTL, LTL) had no values: saving a rule with a mode was rejected by the server (400) and the console reported an error. The same slip existed in two more places.",
+  "after": "Values added; the rule saves.",
+  "see": "Sweep findings (console error on Margin rules disappears)"
+ },
+ {
+  "area": "Customs sidebar",
+  "kind": "fix",
+  "before": "Every job page raised a duplicate-key error in the browser for Customs staff (the \"2 Issues\" badge).",
+  "after": "No error.",
+  "see": "Section 3, Customs job page (browser errors before and after)"
+ },
+ {
+  "area": "Text spacing",
+  "kind": "fix",
+  "before": "Joined sentences such as \"No HS code yet.Cargo: ...\" and \"...guess.The rate requests...\".",
+  "after": "The space is kept in English and Arabic.",
+  "see": "Section 3, job pages"
+ },
+ {
+  "area": "Documentation: header",
+  "kind": "fix",
+  "before": "\"Documentation · Shipment file opened\" in amber from the first screen to the last, whatever was asked or received.",
+  "after": "Follows the documents: \"Ask the customer for the documents\", \"Waiting for documents (3 of 4 received)\", \"Review the documents (2 to review)\", \"Documents in order: hand the job on\".",
+  "see": "Section 2, Documentation steps"
+ },
+ {
+  "area": "Transport: header",
+  "kind": "fix",
+  "before": "\"Transport · Planning delivery\" until the job left, even after a haulier replied or the truck was booked.",
+  "after": "Follows the delivery: Enter the delivery details, Waiting for hauliers (1 of 3 replied), Choose a haulier, Book the truck, Truck booked: set the port appointment, Out for delivery, Delivered: record the empty container return, Empty container returned: hand the job on.",
+  "see": "Section 2, Transport steps"
+ },
+ {
+  "area": "Transport: first minute",
+  "kind": "fix",
+  "before": "The page said \"The delivery order opens when the job reaches Transport\" while the job was already in Transport, with no form, for up to a minute.",
+  "after": "Says MARSA is opening the order and looks again by itself every 15 seconds.",
+  "see": "Section 2, Transport step 1"
+ },
+ {
+  "area": "Transport: leftover drafts",
+  "kind": "fix",
+  "before": "After the delivery address was entered, the draft that asks the customer for it stayed; after one haulier was chosen, the truck requests to the others stayed as drafts with a Send button.",
+  "after": "Both are withdrawn automatically.",
+  "see": "Section 2, Transport steps 3 and 7 (drafts list)"
+ },
+ {
+  "area": "Operations: customer update on arrival",
+  "kind": "fix",
+  "before": "The status update drafted after \"Arrived\" said \"Your cargo is on its way.\" (the stage was older than the milestone).",
+  "after": "The milestone wins: \"Your cargo has arrived at the port of discharge.\" (also Departed, Discharged, Customs held/released, Gate-out, Delivered, in English and Arabic).",
+  "see": "Section 2, Operations step 5"
+ },
+ {
+  "area": "Customs: filing",
+  "kind": "fix",
+  "before": "The \"Record that it was filed\" form was shown to every Customs person, but only a declarant may use it: pressing it gave \"Your role does not allow this.\"",
+  "after": "A person who may not file sees why and what to do (ask a declarant, or the Owner ticks the box in Team). The flow grants it on the Team screen.",
+  "see": "Section 2, Customs steps 4 and 5"
+ },
+ {
+  "area": "Accounts: charges table",
+  "kind": "fix",
+  "before": "At normal width the supplier invoice box and the Record / Paid buttons were cut off at the right edge; every cell wrapped a word per line.",
+  "after": "The supplier invoice box and buttons sit under each charge.",
+  "see": "Section 2, Accounts steps 1 and 2"
+ },
+ {
+  "area": "Phone width",
+  "kind": "fix",
+  "before": "The Customs rules table pushed the page 75 px wider than a phone; a long header status pushed job pages 11 to 33 px wider.",
+  "after": "The table scrolls inside its card; the header status wraps.",
+  "see": "Section 5, sweep (mobile findings)"
+ },
+ {
+  "area": "Bad addresses",
+  "kind": "fix",
+  "before": "A mistyped job address (/jobs/abc) showed a server error.",
+  "after": "The plain \"This page is not available\" page.",
+  "see": "Section 3"
+ },
+ {
+  "area": "Tasks: next step",
+  "kind": "fix",
+  "before": "A task read \"Next step: declaration_prep\": the stage's code, not its name.",
+  "after": "\"Next step: Preparing declaration\".",
+  "see": "Tasks and Insights (Most repeated tasks)"
+ },
+ {
+  "area": "Arabic",
+  "kind": "fix",
+  "before": "The Review screen showed the field names (Gross weight, Packages...) in English in Arabic; Insights showed \"FCL or LCL\" in English.",
+  "after": "Field names on the Review screen and known labels on Insights are translated (the browser tests for Arabic pass).",
+  "see": "Browser tests (rtl)"
+ },
+ {
+  "area": "Phone width: Expected documents",
+  "kind": "fix",
+  "before": "The Expected documents table (Owner) pushed the page 279 px wider than a phone.",
+  "after": "The table scrolls inside its card.",
+  "see": "Section 5, Owner sweep"
+ },
+ {
+  "area": "Vessel tracking subscription",
+  "kind": "fix",
+  "before": "The list of vessels sent to the AIS service came in a different order from one run to the next (a test failed at random).",
+  "after": "A fixed order.",
+  "see": "Database tests"
+ },
+ {
+  "area": "Documents against the job",
+  "kind": "new",
+  "before": "Documents for another consignment passed as \"in order\": the file said \"No open problems\", Customs' worksheet took the documents' goods and destination, and the job moved on by itself.",
+  "after": "The job page names what differs (destination, origin, weight more than a fifth apart, container count, goods, Incoterm), the header says \"The documents differ from the job (N)\", the file no longer calls itself in order or passes the job on by itself, and Customs' worksheet lists each difference as missing before filing.",
+  "see": "Section 2, the newest Documentation run, steps 4 and 7"
+ },
+ {
+  "area": "\"Done\" asks first",
+  "kind": "new",
+  "before": "\"Done: move to ...\" moved the job on whatever was still open (documents missing, no tariff code, no truck booked, no invoice).",
+  "after": "The screen lists what is open for that step and waits for \"Move on anyway\" (or \"Not yet\"); moving on anyway is written on the job's history. Documentation, Operations, Customs, Transport and Accounts each have their own checks.",
+  "see": "Section 2, Documentation step 7 (\"Done asks first\")"
+ },
+ {
+  "area": "Tariff code",
+  "kind": "fix",
+  "before": "6908.90.00.0000 was shown as 690890000000.",
+  "after": "Shown with its dots on screen and on the Customs worksheet (stored as 12 digits).",
+  "see": "Section 2, Customs step 2"
+ },
+ {
+  "area": "Times typed for a milestone, appointment or pre-notification",
+  "kind": "fix",
+  "before": "Typed 10:00 (the browser's time) and shown as 07:00 (UTC).",
+  "after": "Read and shown in the zone the screens use (Qatar by default): typed 10:00, shown 10:00.",
+  "see": "Section 2, Operations step 2, Transport appointment"
+ },
+ {
+  "area": "Old Word and Excel files",
+  "kind": "fix",
+  "before": "A partner's price in a .doc or .xls was silently not read.",
+  "after": "The file is named with a note: ask for .docx, .xlsx or PDF, or enter the price by hand. (The old formats are still not read.)",
+  "see": "Received partner quotes"
+ },
+ {
+  "area": "Recording \"Departed\"",
+  "kind": "fix",
+  "before": "A departure recorded on the Tracking page left the job at \"Awaiting departure\" until someone pressed Done (the move followed only the sailing date printed on the documents).",
+  "after": "Recording the departure moves the job to \"In transit\" and says so on the job's history; a job at any other step is left alone.",
+  "see": "Operations, Tracking, job history"
+ },
+ {
+  "area": "Reading new documents with the model",
+  "kind": "new",
+  "before": "LLM_MODE=replay: only documents with a recorded answer could be read; a new document was not read.",
+  "after": "LLM_MODE=fallback: recorded answers are used when there are any (free, identical every time); a document with no recording goes to the model; nothing is written to the repository's fixtures. Decision D-66.",
+  "see": "Documentation: a document that has never been seen"
+ }
+]

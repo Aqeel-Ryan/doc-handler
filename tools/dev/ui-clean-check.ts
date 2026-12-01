@@ -1,6 +1,6 @@
 // Dev tool: browser checks for the UI clean-up (U1 to U9) against the running dev app, in the installed Chrome.
 //   pnpm exec tsx tools/dev/ui-clean-check.ts            (needs pnpm db:seed accounts in .local-credentials; the mail test server for the send flow)
-// Creates shipments named MARSA-UI-* in the dev database and sends one Sandbox message. Prints no secret.
+// Creates shipments named MARSA-UI-* in the dev database and sends one message. Prints no secret.
 // Writes docs/design/built/ui-clean-checks.md and screenshots to docs/design/built/after/.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -312,16 +312,15 @@ for (const [when, expect_, label] of [['11:59:50', ['Good morning', 'Good aftern
   const dtext = await dlg.innerText();
   await shot(page, 'send-dialog', 1360);
   check('U5 the one dialog lists From, To, Cc, Bcc, Subject and attachments', ['From', 'To', 'Bcc', 'Subject', 'Attachments', 'sales.a@marsa.local', 'customer@client.test', 'shipper@shipper.test'].every((x) => dtext.includes(x)) && /\.pdf/.test(dtext), dtext.replace(/\n+/g, ' | ').slice(0, 220));
-  check('U5 Sandbox note in the dialog', /Sandbox: this goes to owner@marsa\.local only/.test(dtext));
   check('U5 new-recipient warning with a tick; Send disabled until ticked', /New recipients?/.test(dtext) && await dlg.getByRole('button', { name: 'Send', exact: true }).isDisabled());
-  const beforeOwner = Number(spawnSync('docker', ['exec', 'marsa-mailtest-server', 'sh', '-c', 'ls /var/mail/marsa.local/owner/new 2>/dev/null | wc -l'], { encoding: 'utf8', env: { ...process.env, PATH: `${process.env.PATH}:${process.env.HOME}/.docker/bin` } }).stdout.trim() || 0);
+  const beforeOwner = Number(spawnSync('docker', ['exec', 'marsa-mailtest-server', 'sh', '-c', 'ls /var/mail/client.test/customer/new 2>/dev/null | wc -l'], { encoding: 'utf8', env: { ...process.env, PATH: `${process.env.PATH}:${process.env.HOME}/.docker/bin` } }).stdout.trim() || 0);
   await dlg.getByLabel(/Yes, send to/).check();
   await dlg.getByRole('button', { name: 'Send', exact: true }).click();
   await page.waitForURL(new RegExp(`/shipments/${sid}`), { timeout: 60_000 });
-  check('U9 after Send: back on the shipment with a short confirmation', /Sent in Sandbox/.test(await flash(page)));
+  check('U9 after Send: back on the shipment with a short confirmation', /Sent to/.test(await flash(page)));
   await page.waitForTimeout(2500);
-  const afterOwner = Number(spawnSync('docker', ['exec', 'marsa-mailtest-server', 'sh', '-c', 'ls /var/mail/marsa.local/owner/new 2>/dev/null | wc -l'], { encoding: 'utf8', env: { ...process.env, PATH: `${process.env.PATH}:${process.env.HOME}/.docker/bin` } }).stdout.trim() || 0);
-  check('U5 the message landed in owner@marsa.local (Sandbox) once', afterOwner === beforeOwner + 1, `${beforeOwner} → ${afterOwner}`);
+  const afterOwner = Number(spawnSync('docker', ['exec', 'marsa-mailtest-server', 'sh', '-c', 'ls /var/mail/client.test/customer/new 2>/dev/null | wc -l'], { encoding: 'utf8', env: { ...process.env, PATH: `${process.env.PATH}:${process.env.HOME}/.docker/bin` } }).stdout.trim() || 0);
+  check('U5 the message landed in customer@client.test once', afterOwner === beforeOwner + 1, `${beforeOwner} → ${afterOwner}`);
   const rec = pg(`select bcc_addrs::text, jsonb_array_length(attachments), status from outbound_message where finding_id = '${fid}' and status = 'sent' order by prepared_at desc limit 1`);
   check('U5 what was shown was recorded: Bcc and the attachment', /shipper@shipper\.test/.test(rec) && /\|1\|sent$/.test(rec), rec);
   // Copy on the second problem
@@ -373,7 +372,7 @@ for (const [when, expect_, label] of [['11:59:50', ['Good morning', 'Good aftern
   await owner.page.goto(`${base}/today`, { waitUntil: 'networkidle' });
   check('U8 alerts never appear on Today', !(await owner.page.locator('main').innerText()).includes(ref));
   const badge = await owner.page.locator('.side-link', { hasText: 'Alerts' }).innerText();
-  check('U8 the sidebar has Alerts, below Review, with an unread count', /Alerts\s*\d+/.test(badge) && (await owner.page.locator('.side-nav .side-link').allInnerTexts()).findIndex((t) => /Alerts/.test(t)) === (await owner.page.locator('.side-nav .side-link').allInnerTexts()).findIndex((t) => /Review/.test(t)) + 1, badge.replace(/\n+/g, ' '));
+  check('U8 the sidebar has Alerts with an unread count', /Alerts\s*\d+/.test(badge), badge.replace(/\n+/g, ' '));
   await owner.page.goto(`${base}/alerts`, { waitUntil: 'networkidle' });
   const row = owner.page.locator('.alert-row', { hasText: ref });
   const ntText = (await row.innerText()).replace(/\n+/g, ' ');

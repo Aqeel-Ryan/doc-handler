@@ -27,7 +27,7 @@ const PROD = () => process.env.NODE_ENV === 'production';
 export const SESSION_COOKIE = () => (PROD() ? '__Host-marsa_session' : 'marsa_session');
 export const CSRF_COOKIE = () => (PROD() ? '__Host-marsa_csrf' : 'marsa_csrf');
 
-const PUBLIC = [/^\/health$/, /^\/openapi\.json$/, /^\/auth\/(sign-in|config|dev-reset|register)$/, /^\/auth\/invite\/[^/]+$/, /^\/operator(\/|$)/, /^\/webhooks\/whatsapp$/];
+const PUBLIC = [/^\/health$/, /^\/openapi\.json$/, /^\/auth\/(sign-in|sign-in\/mfa|config|register|forgot-password)$/, /^\/auth\/(invite|verify-email|reset-password)\/[^/]+$/, /^\/operator(\/|$)/, /^\/webhooks\/(whatsapp|telegram|inbound-email)$/];
 
 export function readCookie(req: { headers: Record<string, string | string[] | undefined> }, name: string): string | null {
   const raw = String(req.headers.cookie ?? '');
@@ -71,7 +71,7 @@ export class AuthGuard implements CanActivate {
       }
       Object.assign(req, {
         session: s, service: null, sessionToken: cookie, tenantId: s.tenantId, actor: `user:${s.userId}`,
-        principal: { kind: 'user', userId: s.userId, tenantId: s.tenantId, role: s.role, department: s.department, functions: s.functions } satisfies Principal,
+        principal: { kind: 'user', userId: s.userId, tenantId: s.tenantId, role: s.role, department: s.department, functions: s.functions, capabilities: s.capabilities } satisfies Principal,
       });
       return true;
     }

@@ -1,0 +1,40 @@
+{
+  "label": "generate vision_escalation",
+  "recordedAt": "2026-11-21T17:23:33.735Z",
+  "latencyMs": 2677,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "parties.consignee_name",
+          "value": "QATAR SAMPLE IMPORTS WLL"
+        },
+        {
+          "path": "parties.carrier_name",
+          "value": "SAMPLE AIRLINES CARGO"
+        },
+        {
+          "path": "routing.flights[0].from_airport",
+          "value": "ICN"
+        },
+        {
+          "path": "routing.flights[0].to_airport",
+          "value": "DOH"
+        },
+        {
+          "path": "cargo.package_count",
+          "value": "50"
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "vision-escalation-2026-11-21.1",
+      "repairAttempted": false,
+      "inputTokens": 5073,
+      "outputTokens": 154
+    }
+  }
+}

@@ -10,10 +10,13 @@
   },
   "dependencies": {
     "@marsa/access": "workspace:^",
+    "@marsa/channels": "workspace:*",
     "@marsa/db": "workspace:*",
+    "@marsa/kernel": "workspace:*",
     "@marsa/mail": "workspace:^",
     "@marsa/module-consistency": "workspace:*",
     "@marsa/module-requirements": "workspace:*",
+    "@marsa/module-tracking": "workspace:*",
     "@marsa/module-workflow": "workspace:*",
     "@marsa/platform": "workspace:*",
     "bullmq": "5.34.4"

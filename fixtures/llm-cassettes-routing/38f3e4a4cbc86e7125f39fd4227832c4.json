@@ -1,0 +1,48 @@
+{
+  "label": "generate vision_escalation",
+  "recordedAt": "2026-11-21T17:15:52.359Z",
+  "latencyMs": 6099,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "parties.supplier_name",
+          "value": "DEMO FORWARDER W.L.L"
+        },
+        {
+          "path": "charges.total_amount",
+          "value": "1,700.00"
+        },
+        {
+          "path": "invoice.lines[0].line_no",
+          "value": ""
+        },
+        {
+          "path": "invoice.lines[0].description",
+          "value": "Trucking Hamad Port to Doha warehouse"
+        },
+        {
+          "path": "invoice.lines[0].quantity",
+          "value": "4"
+        },
+        {
+          "path": "invoice.lines[0].amount",
+          "value": "300.00"
+        },
+        {
+          "path": "invoice.supplier_kind",
+          "value": "HAULAGE INVOICE"
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "vision-escalation-2026-11-21.1",
+      "repairAttempted": false,
+      "inputTokens": 6102,
+      "outputTokens": 209
+    }
+  }
+}

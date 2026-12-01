@@ -1,4 +1,5 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { allKeys, requireGrant, type ApprovalGrant } from '@marsa/kernel';
 import { decryptJson, encryptJson, mailKey } from './secret.ts';
 
 /**
@@ -71,10 +72,13 @@ export function signState(sessionId: string, purpose: 'read' | 'send', env: Node
 export function checkState(state: string, sessionId: string, env: NodeJS.ProcessEnv = process.env): 'read' | 'send' | null {
   const [purpose, nonce, mac] = state.split('.');
   if ((purpose !== 'read' && purpose !== 'send') || !nonce || !mac) return null;
-  const want = createHmac('sha256', tokenKey(env)!).update(`${sessionId}.${purpose}.${nonce}`).digest('base64url');
+  // Any loaded key: a state signed just before a rotation still checks out.
   const a = Buffer.from(mac);
-  const b = Buffer.from(want);
-  return a.length === b.length && timingSafeEqual(a, b) ? purpose : null;
+  for (const key of allKeys('MAIL', env)) {
+    const b = Buffer.from(createHmac('sha256', key).update(`${sessionId}.${purpose}.${nonce}`).digest('base64url'));
+    if (a.length === b.length && timingSafeEqual(a, b)) return purpose;
+  }
+  return null;
 }
 
 // ── errors ──
@@ -187,13 +191,20 @@ export class Gmail {
     return r.messages?.[0]?.id ?? null;
   }
 
+  /** The thread a message of THIS mailbox is in (Gmail thread ids exist only inside the mailbox that owns them). */
+  async threadIdOf(id: string): Promise<string | null> {
+    const r = await this.request('GET', `/gmail/v1/users/me/messages/${encodeURIComponent(id)}?format=minimal`);
+    return r.threadId ?? null;
+  }
+
   async messageIdHeader(id: string): Promise<string | null> {
     const r = await this.request('GET', `/gmail/v1/users/me/messages/${encodeURIComponent(id)}?format=metadata&metadataHeaders=Message-ID`);
     return (r.payload?.headers ?? []).find((h: { name: string }) => h.name.toLowerCase() === 'message-id')?.value ?? null;
   }
 
   /** The only write. Called only from the send path after a person pressed Send (see send.ts). */
-  async sendRaw(rfc822: Uint8Array, threadId?: string | null): Promise<{ id: string; threadId: string }> {
+  async sendRaw(grant: ApprovalGrant, rfc822: Uint8Array, threadId?: string | null): Promise<{ id: string; threadId: string }> {
+    requireGrant(grant, ['email', 'job_message']);
     return this.request('POST', '/gmail/v1/users/me/messages/send', { raw: Buffer.from(rfc822).toString('base64url'), ...(threadId ? { threadId } : {}) });
   }
 

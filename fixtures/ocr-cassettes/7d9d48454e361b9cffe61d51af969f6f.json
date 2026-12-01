@@ -1,0 +1,562 @@
+{
+ "engine": "paddle-server",
+ "preprocess": {
+  "width": 1436,
+  "height": 2015,
+  "oriented": {
+   "width": 1415,
+   "height": 2000
+  },
+  "scaled": {
+   "width": 1415,
+   "height": 2000
+  },
+  "deskewDegrees": -0.6,
+  "steps": [
+   "exif-orient",
+   "grayscale",
+   "normalise",
+   "deskew -0.6°"
+  ]
+ },
+ "response": {
+  "engine": "paddle-server",
+  "engine_version": "3.7.0",
+  "width": 1436,
+  "height": 2015,
+  "rotated": 0,
+  "ms": 11762,
+  "lines": [
+   {
+    "text": "Gulf Line Shipping LLC",
+    "bbox": [
+     147,
+     131,
+     496,
+     165
+    ],
+    "conf": 0.975
+   },
+   {
+    "text": "Freight Forwarding &Customs Clearance-Office 1204, Jebel Ali Free Zone, Dubai, UAE.TRN 100447188200003.+971 48814471",
+    "bbox": [
+     147,
+     169,
+     1136,
+     190
+    ],
+    "conf": 0.931
+   },
+   {
+    "text": "DRAFT BILLOFLADING—NOT NEGOTIABLE",
+    "bbox": [
+     143,
+     230,
+     727,
+     256
+    ],
+    "conf": 0.965
+   },
+   {
+    "text": "UNTIL APPROVED",
+    "bbox": [
+     143,
+     257,
+     376,
+     282
+    ],
+    "conf": 0.983
+   },
+   {
+    "text": "B/LNo.GLS4476HBL01",
+    "bbox": [
+     1066,
+     253,
+     1289,
+     278
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "SHIPPER",
+    "bbox": [
+     141,
+     311,
+     216,
+     334
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "B/LNUMBER/TYPE",
+    "bbox": [
+     727,
+     311,
+     881,
+     332
+    ],
+    "conf": 0.988
+   },
+   {
+    "text": "Hajar Ceramics Trading LLC",
+    "bbox": [
+     141,
+     337,
+     404,
+     365
+    ],
+    "conf": 0.975
+   },
+   {
+    "text": "GLS4476HBL01",
+    "bbox": [
+     727,
+     338,
+     880,
+     364
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "Warehouse 7, Al Hamra Industrial Zone",
+    "bbox": [
+     141,
+     365,
+     502,
+     390
+    ],
+    "conf": 0.956
+   },
+   {
+    "text": "Original 3/3",
+    "bbox": [
+     724,
+     361,
+     839,
+     394
+    ],
+    "conf": 0.979
+   },
+   {
+    "text": "Ras AI Khaimah, United Arab Emirates",
+    "bbox": [
+     142,
+     394,
+     495,
+     416
+    ],
+    "conf": 0.942
+   },
+   {
+    "text": "Place and date: Dubai,2026-11-09",
+    "bbox": [
+     727,
+     392,
+     1046,
+     417
+    ],
+    "conf": 0.96
+   },
+   {
+    "text": "CONSIGNEE",
+    "bbox": [
+     141,
+     431,
+     241,
+     452
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "NOTIFY PARTY",
+    "bbox": [
+     725,
+     429,
+     848,
+     451
+    ],
+    "conf": 0.957
+   },
+   {
+    "text": "AI Masah Building Supplies Co.",
+    "bbox": [
+     141,
+     457,
+     428,
+     482
+    ],
+    "conf": 0.942
+   },
+   {
+    "text": "Same as consignee",
+    "bbox": [
+     727,
+     457,
+     911,
+     484
+    ],
+    "conf": 0.975
+   },
+   {
+    "text": "King Saud Street, 2nd Industrial City",
+    "bbox": [
+     141,
+     485,
+     472,
+     510
+    ],
+    "conf": 0.955
+   },
+   {
+    "text": "Dammam 34326.SaudiArabia",
+    "bbox": [
+     142,
+     513,
+     421,
+     534
+    ],
+    "conf": 0.959
+   },
+   {
+    "text": "VESSEL",
+    "bbox": [
+     138,
+     546,
+     208,
+     572
+    ],
+    "conf": 0.993
+   },
+   {
+    "text": "VOYAGE",
+    "bbox": [
+     432,
+     546,
+     507,
+     572
+    ],
+    "conf": 0.994
+   },
+   {
+    "text": "PORT OF LOADING",
+    "bbox": [
+     725,
+     547,
+     878,
+     572
+    ],
+    "conf": 0.936
+   },
+   {
+    "text": "PORT OF DISCHARGE",
+    "bbox": [
+     1020,
+     547,
+     1192,
+     572
+    ],
+    "conf": 0.943
+   },
+   {
+    "text": "CMA CGMFIDELIO",
+    "bbox": [
+     141,
+     577,
+     329,
+     602
+    ],
+    "conf": 0.965
+   },
+   {
+    "text": "0MK3RW1MA",
+    "bbox": [
+     434,
+     577,
+     570,
+     602
+    ],
+    "conf": 0.972
+   },
+   {
+    "text": "Jebel Ali AEJEA",
+    "bbox": [
+     725,
+     576,
+     879,
+     602
+    ],
+    "conf": 0.945
+   },
+   {
+    "text": "Dammam SADMM",
+    "bbox": [
+     1020,
+     576,
+     1195,
+     602
+    ],
+    "conf": 0.977
+   },
+   {
+    "text": "No. and kind of",
+    "bbox": [
+     707,
+     635,
+     861,
+     661
+    ],
+    "conf": 0.995
+   },
+   {
+    "text": "Container / Seal",
+    "bbox": [
+     142,
+     662,
+     300,
+     688
+    ],
+    "conf": 0.932
+   },
+   {
+    "text": "Marks and numbers",
+    "bbox": [
+     438,
+     662,
+     634,
+     688
+    ],
+    "conf": 0.995
+   },
+   {
+    "text": "packages",
+    "bbox": [
+     704,
+     661,
+     808,
+     691
+    ],
+    "conf": 1
+   },
+   {
+    "text": "Gross weight kg",
+    "bbox": [
+     948,
+     658,
+     1113,
+     692
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "Measurement",
+    "bbox": [
+     1136,
+     662,
+     1275,
+     688
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "CMAU4476010/CM0447601",
+    "bbox": [
+     143,
+     705,
+     410,
+     727
+    ],
+    "conf": 0.995
+   },
+   {
+    "text": "HCT/AMB/4476",
+    "bbox": [
+     435,
+     701,
+     586,
+     727
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "40Pallets",
+    "bbox": [
+     706,
+     703,
+     804,
+     729
+    ],
+    "conf": 0.991
+   },
+   {
+    "text": "44,200.00",
+    "bbox": [
+     1017,
+     700,
+     1117,
+     730
+    ],
+    "conf": 0.968
+   },
+   {
+    "text": "38.400",
+    "bbox": [
+     1220,
+     701,
+     1293,
+     729
+    ],
+    "conf": 0.997
+   },
+   {
+    "text": "TCLU8029478/CM0447602",
+    "bbox": [
+     141,
+     743,
+     406,
+     768
+    ],
+    "conf": 0.995
+   },
+   {
+    "text": "DAMMAMPLT1-40",
+    "bbox": [
+     438,
+     743,
+     625,
+     768
+    ],
+    "conf": 0.995
+   },
+   {
+    "text": "DESCRIPTION OF GOODS (said to contain)",
+    "bbox": [
+     142,
+     796,
+     561,
+     821
+    ],
+    "conf": 0.935
+   },
+   {
+    "text": "Glazed porcelain floor tiles, 60x60 cm",
+    "bbox": [
+     141,
+     822,
+     497,
+     848
+    ],
+    "conf": 0.956
+   },
+   {
+    "text": "HS6907.21.00.00.00",
+    "bbox": [
+     142,
+     850,
+     337,
+     871
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "FREIGHT AND CHARGES",
+    "bbox": [
+     143,
+     895,
+     332,
+     913
+    ],
+    "conf": 0.961
+   },
+   {
+    "text": "SHIPPED ON BOARD",
+    "bbox": [
+     435,
+     893,
+     595,
+     914
+    ],
+    "conf": 0.954
+   },
+   {
+    "text": "NUMBER OF ORIGINALS",
+    "bbox": [
+     728,
+     893,
+     914,
+     914
+    ],
+    "conf": 0.958
+   },
+   {
+    "text": "Prepaid",
+    "bbox": [
+     141,
+     921,
+     218,
+     948
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "2026-11-09",
+    "bbox": [
+     435,
+     922,
+     543,
+     945
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "THREE(3)",
+    "bbox": [
+     724,
+     917,
+     834,
+     950
+    ],
+    "conf": 0.946
+   },
+   {
+    "text": "Received by the carrier the goods as specified above in apparent good order and condition unless otherwise stated, to be",
+    "bbox": [
+     143,
+     973,
+     1230,
+     999
+    ],
+    "conf": 0.977
+   },
+   {
+    "text": "transported to such place as agreed, authorised or permitted herein and subject to all the terms and conditions appearing on the",
+    "bbox": [
+     142,
+     1002,
+     1288,
+     1024
+    ],
+    "conf": 0.961
+   },
+   {
+    "text": "front and reverse of this bill of lading.",
+    "bbox": [
+     142,
+     1028,
+     475,
+     1053
+    ],
+    "conf": 0.96
+   },
+   {
+    "text": "House bil of lading GLS4476HBL01 issued by Gulf Line Shipping LLC as contractual carrier",
+    "bbox": [
+     130,
+     1909,
+     760,
+     1931
+    ],
+    "conf": 0.962
+   }
+  ]
+ }
+}

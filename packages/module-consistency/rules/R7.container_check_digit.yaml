@@ -1,12 +1,13 @@
 id: R7.container_check_digit
-version: "1.1.0"
+version: "1.2.0"
 title: Container number passes ISO 6346
 type: format
 severity: blocking
 field: cargo.containers[*].number
 verifier: iso6346
 documents: [booking_confirmation, packing_list, shipping_instruction, cfs_cargo_receipt, vgm_declaration,
-            draft_bill_of_lading, final_bill_of_lading, arrival_notice, delivery_order, customs_declaration]
+            draft_bill_of_lading, final_bill_of_lading, arrival_notice, delivery_order, customs_declaration,
+            sea_waybill, dg_declaration, phytosanitary_certificate, health_certificate]
 confidence: { min_field_confidence: 0.95, combine: min }
 owner: { party_role: subject_document_issuer, contact_role: docs }
 deadline: { anchor: subject_document_stage, lead_hours: 6 }

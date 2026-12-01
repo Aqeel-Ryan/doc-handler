@@ -20,15 +20,35 @@ MARSA reads every document on a sea-freight shipment, compares them against each
 | Changing behaviour the spec or a decision covers | [[docs/reference/DECISIONS\|DECISIONS]] first, then [[docs/reference/SPEC\|SPEC]] (its constraints C1-C8 still bind) |
 | Writing any text the user sees | [[docs/reference/WORDING\|WORDING]] |
 | Changing extracted fields or document types | [[docs/reference/DOCUMENT-FIELDS\|DOCUMENT-FIELDS]] (generated), [[docs/plans/EXTRACTION-V2-EVAL-PLAN\|EXTRACTION-V2-EVAL-PLAN]] |
-| Working on jobs, departments, the Sales flow, mail that needs a person, margin | [[docs/reference/DEPARTMENTS-AND-SALES\|DEPARTMENTS-AND-SALES]] |
-| Working on the WhatsApp chat (linking a number, what it answers, Meta setup) | [[docs/reference/WHATSAPP-CHAT\|WHATSAPP-CHAT]] |
-| The older, bigger agentic chat from `main` (cards, files from the chat, Telegram). Code deleted 19 Nov 2026; history only | [[docs/plans/STALE-CHAT-CODE\|STALE-CHAT-CODE]] (what is left to tidy), then [[docs/archive/AGENT-PROTOTYPE\|AGENT-PROTOTYPE]] and the notes under Everything else |
+| Working on jobs, departments or the Sales flow | [[docs/reference/DEPARTMENTS-AND-SALES\|DEPARTMENTS-AND-SALES]] |
+| WhatsApp or Telegram: how chats reach MARSA, who a chat is, what the bot may do | [[docs/guides/channels\|channels]] |
+| The leftovers of the deleted chat code | the code in `apps/api/src/modules/whatsapp/`; [[docs/plans/STALE-CHAT-CODE\|STALE-CHAT-CODE]] for what is left to clean |
+| Running one whole Sales job through the real screens with a fake mail server and screenshots | [[docs/guides/sales-flow-test\|sales-flow-test]] |
+| The data hub: the shared job record, where each field came from, who wins when sources disagree, connections to a TMS / ERP, and writes back through the ApprovalGate | [[docs/guides/data-hub\|data-hub]] |
+| Customs for Qatar, the UAE and Saudi Arabia: country profiles, the clearance country of a job, tariff editions and their import | [[docs/guides/customs-countries\|customs-countries]], [[docs/plans/CUSTOMS-GCC\|CUSTOMS-GCC]] |
+| What a model suggested to a person and what they decided (the AI decision trail) | [[docs/guides/ai-decision-trail\|ai-decision-trail]] |
+| Editing the wording of the emails MARSA drafts (a person's own, the company's, the default; merge fields; locking) | [[docs/guides/email-templates\|email-templates]] |
+| What MARSA checks on a supplier invoice (references, arithmetic, QR, bank details, a late cost) | [[docs/guides/supplier-invoice-checks\|supplier-invoice-checks]] |
+| Core and the five modules, how a licence is checked, what a module in trial, grace or off does | [[docs/guides/modules\|modules]] |
+| Making each department a module sold alone (today's 8 modules, what assumes what, which routes, jobs, tools and commands are guarded) | [[docs/plans/MODULES-STANDALONE\|MODULES-STANDALONE]] |
+| Customs for Qatar, the UAE and Saudi Arabia: what exists and what is missing, capability by capability | [[docs/plans/CUSTOMS-GCC\|CUSTOMS-GCC]] |
+| Requested documents: the job's checklist, reminders on working days, promises, cut-offs, reading the customer's answer | [[docs/guides/document-followups\|document-followups]] |
+| Emails to a customer: one thread per job, from whichever mailbox, how each provider threads | [[docs/guides/customer-thread\|customer-thread]] |
+| Transshipment: legs, hub events, rolled and dwell tasks, the leg-aware checks | [[docs/plans/TRANSSHIPMENT\|TRANSSHIPMENT]], [[docs/guides/tracking\|Tracking]] |
+| Cargo discharged at a port other than planned, or a sea port followed by road delivery across GCC borders (audit, gaps, smallest fixes) | [[docs/plans/DIVERSION-ROAD\|DIVERSION-ROAD]] |
+| Operations and Documentation screens: what Alerts, jobs, shipment files and bookings are, Tasks segments, enquiry allocation, handover to a person, the docked assistant | [[docs/plans/OPS-UI-STRUCTURE\|OPS-UI-STRUCTURE]] |
+| Port codes: Shanghai CNSHA/CNSGH, sea versus air, the seed audit against UN/LOCODE | [[docs/plans/PORT-CODES\|PORT-CODES]] |
+| The UI clean-up: what every sidebar entry and panel is for, and what was moved or removed | [[docs/plans/UI-CLEANUP\|UI-CLEANUP]], [[docs/plans/ui-cleanup/COMPARE\|COMPARE]] |
 | Adding a migration | [[docs/reference/MIGRATIONS-RULE\|MIGRATIONS-RULE]] |
+| Adding real scans or phone photos to the test corpus (privacy rules, answer-key format, redaction checklist) | [[docs/guides/real-scan-intake\|real-scan-intake]] |
 | Working on OCR | [[services/ocr/README\|OCR sidecars]], [[docs/plans/OCR-BAKEOFF\|OCR-BAKEOFF]] |
-| Deploying to Google Cloud (Cloud Run, Cloud SQL, GCS) | [[docs/guides/DEPLOY-GCP\|DEPLOY-GCP]] |
 | Preparing for real customers | [[docs/reference/PRE-DEPLOY-CHECKLIST\|PRE-DEPLOY-CHECKLIST]] |
-| Leaving, closing a company, the platform operator, the purge | [[docs/reference/COMPANY-LIFECYCLE\|COMPANY-LIFECYCLE]] |
-| Getting the whole picture of the product to brainstorm | [[docs/records/MARSA-BUILD-OVERVIEW\|MARSA-BUILD-OVERVIEW]] (a dated snapshot) |
+| Deciding whether the first pilot can start | [[docs/PILOT-READINESS\|PILOT-READINESS]], then [[docs/END-CHECKLIST\|END-CHECKLIST]] ("Start here"), and what was frozen on 30 Nov 2026: [[docs/records/FREEZE-2026-11-30\|FREEZE-2026-11-30]] |
+| Running the platform: restore, rollback, keys, queue, outage, exposure | [[docs/guides/runbooks\|runbooks]], [[docs/records/RESTORE-DRILL\|RESTORE-DRILL]] |
+| Security review, load test, accessibility audit | [[docs/records/ASVS-L2-REVIEW\|ASVS-L2-REVIEW]], [[docs/records/LOAD-TEST\|LOAD-TEST]], [[docs/records/WCAG-AUDIT\|WCAG-AUDIT]] |
+| Seeing what is done and what is next in the parity build | [[docs/PROGRESS\|PROGRESS]], [[docs/guides/bookings\|Bookings]], [[docs/guides/tracking\|Tracking]], [[docs/guides/customs-sanctions\|Customs and sanctions]], [[docs/guides/quotes\|Quotes]], [[docs/guides/invoices-insights-alex\|Invoices, Insights, Alex]], [[docs/guides/billing\|Billing and metering]], [[docs/guides/trials\|Trials]], [[docs/guides/public-tools\|Public tools]], [[docs/guides/onboarding\|Onboarding]], [[docs/guides/demo\|Demo company]], [[docs/guides/expected-documents\|Expected documents]], [[docs/guides/usage-logging\|Usage logging]], [[docs/guides/model-routing\|Model routing]], [[docs/records/DATA-RESIDENCY\|DATA-RESIDENCY]], [[docs/records/PARITY-EVAL\|PARITY-EVAL]], [[docs/records/RECORDING-USAGE\|RECORDING-USAGE]], [[docs/plans/PHASE-2-DESIGN\|PHASE-2-DESIGN]], [[docs/records/OCR-PREPROCESS-AB\|OCR-PREPROCESS-AB]], [[docs/records/ALEX-TOOL-CHOICE-EVAL]], [[docs/records/ALEX-BUILD-EVAL]], [[docs/records/SKIPPED-TESTS]], [[docs/records/AIR-ROAD-ENQUIRY-EVAL\|Air and road enquiry eval]], [[docs/records/ARABIC-UI\|Arabic in the interface]] |
+| What MARSA still needs from outside (services, access, data) | [[docs/EXTERNAL_DEPENDENCIES\|EXTERNAL_DEPENDENCIES]] |
+| What only the owner can do (accounts, tokens, live tests, pushes), with commands | [[docs/END-CHECKLIST\|END-CHECKLIST]] |
 | Answering the owner's open questions | [[docs/plans/WHAT-I-NEED-FROM-YOU\|WHAT-I-NEED-FROM-YOU]] |
 
 ## How the docs are organised
@@ -44,14 +64,12 @@ MARSA reads every document on a sea-freight shipment, compares them against each
 
 Outside `docs/`: [[services/ocr/README|OCR sidecars]], [[tools/customs-lookup/README|customs lookup]], the mail test module ([[tools/dev/mailtest/GUIDE|guide]], [[tools/dev/mailtest/REMOVE|remove]], [[tools/dev/mailtest/RESULTS|last results]]), and the test data: [[test-corpus/README-AND-ANSWER-KEY|Argus corpus]], [[test-corpus-synthetic/README|synthetic corpus]] and its [[test-corpus-synthetic/ANSWER-KEY|answer key]], [[fixtures/synthetic-v2/README|v2 fixtures]].
 
-**Frontmatter.** Keys in this order: `type`, `status`, `summary` (one line), optional `known-issues`, `aliases`, `tags` (`marsa/...`). `status` is `current`, `stale` (useful, but parts are out of date: listed in `known-issues`) or `archived`. `type` is `index`, `reference`, `decision-log`, `guide`, `plan` or `record`.
+**Frontmatter.** `status` is `current`, `stale` (useful, but parts are out of date: listed in `known-issues`) or `archived`. `type` is `index`, `reference`, `decision-log`, `guide`, `plan` or `record`.
 
 ## Everything else
 
-Records: [[docs/records/JEV-EVALUATION|JEV-EVALUATION]] (classifier model test), [[docs/records/TRACKING-OPTIONS|TRACKING-OPTIONS]] (tracking vendors; owner still to choose).
-
-The agentic chat built on `main` (code deleted 19 Nov 2026; kept as history): [[docs/archive/WHATSAPP-USE-CASES|WHATSAPP-USE-CASES]] (the spec), [[docs/archive/WHATSAPP-PLAN|WHATSAPP-PLAN]], [[docs/archive/WHATSAPP-SETUP|WHATSAPP-SETUP]], [[docs/archive/WHATSAPP-EVAL|WHATSAPP-EVAL]] (its eval report), [[docs/archive/TELEGRAM-PLAN|TELEGRAM-PLAN]] and [[docs/archive/TELEGRAM-SETUP|TELEGRAM-SETUP]]. All are `status: archived`.
+Records: [[docs/records/ARCHITECTURE-AUDIT|ARCHITECTURE-AUDIT]] (Phase 0 audit and Logentic-parity mapping, 19 Nov 2026), [[docs/records/JEV-EVALUATION|JEV-EVALUATION]] (classifier model test), [[docs/records/TRACKING-OPTIONS|TRACKING-OPTIONS]] (tracking vendors; owner still to choose).
 
 Browser-check reports: [[docs/design/built/checks|checks]], [[docs/design/built/connect-checks|connect-checks]], [[docs/design/built/ui-clean-checks|ui-clean-checks]], [[docs/design/built/v2-checks|v2-checks]].
 
-Archive: [[docs/archive/BUILD-PROGRESS|BUILD-PROGRESS]], [[docs/archive/NEXT-OCR-AND-UI|NEXT-OCR-AND-UI]], [[docs/archive/UI-AND-ACCESS-FINDINGS|UI-AND-ACCESS-FINDINGS]], [[docs/archive/UI-AND-ACCESS-PLAN|UI-AND-ACCESS-PLAN]], [[docs/archive/STATE-OF-DOCUMENTS|STATE-OF-DOCUMENTS]], [[docs/archive/DEV-DB-RESET|DEV-DB-RESET]], [[docs/archive/AGENT-CHAT-RECORD-2026-11-10|AGENT-CHAT-RECORD]].
+Archive: [[docs/archive/AGENT-PROTOTYPE|AGENT-PROTOTYPE]], [[docs/archive/BUILD-PROGRESS|BUILD-PROGRESS]], [[docs/archive/NEXT-OCR-AND-UI|NEXT-OCR-AND-UI]], [[docs/archive/UI-AND-ACCESS-FINDINGS|UI-AND-ACCESS-FINDINGS]], [[docs/archive/UI-AND-ACCESS-PLAN|UI-AND-ACCESS-PLAN]], [[docs/archive/STATE-OF-DOCUMENTS|STATE-OF-DOCUMENTS]], [[docs/archive/DEV-DB-RESET|DEV-DB-RESET]].

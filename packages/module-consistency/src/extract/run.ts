@@ -1,16 +1,23 @@
 import { withTenant, type Tx } from '@marsa/db';
+import { recordSuggestion, withAiTrace, type AiCall } from '@marsa/kernel';
 import {
   audit, DOC_FAMILIES, DocType, EXTRACTION_SCHEMA_VERSION, fieldTypeOf, type DocFamily, type DocumentFieldView, type LayoutDoc, type LlmStructuredOutput,
   type NormalisedValue, type ShipmentContext,
 } from '@marsa/kernel';
 import type { Deps } from '../deps.ts';
+import { snippetFor } from './evidence.ts';
 import { classifyDocument, classifyHeuristic, type ClassificationReport } from './classify.ts';
 import { gate, otherDetails, postprocess, postprocessWith, type FieldCandidate } from './postprocess.ts';
-import { secondRead, secondReadable, secondReadModel } from './second-read.ts';
+import { secondRead } from './second-read.ts';
+import { planEscalation } from './escalate.ts';
+import { applyChecks } from './validators.ts';
+import { regionsFor, visionEscalate } from './vision-escalate.ts';
 import { EXTRACTION_SCHEMA_VERSION_V2, v2Spec, v2StructureSpec } from '../extract-v2/spec.ts';
 import { applyToShipment, type AppliedField } from './apply.ts';
 import { documentVerifiers, fieldVerifiers } from '../verify/tier-a.ts';
-import { CassetteMissing, ObjectMissing, OcrCassetteMissing, visionImages } from '@marsa/platform';
+import { decodeZatcaQr } from '@marsa/kernel';
+import { decideDirection, findSellerVat, INVOICE_TYPES, listOwnVats, normaliseVat } from './direction.ts';
+import { CassetteMissing, decodeQr, ObjectMissing, OcrCassetteMissing, renderForVision, visionImages } from '@marsa/platform';
 import { refreshReplacementProposal } from '../versions/replace.ts';
 import { applyDualRead, dualReadPaths, type DualReadOutcome } from './dual-read.ts';
 
@@ -53,6 +60,9 @@ export class StageClock {
     };
   }
 }
+
+/** Types the v1 schema cannot represent: read with the v2 catalogue whatever the company's setting. */
+const V2_ONLY = new Set<string>(['supplier_invoice']);
 
 export async function processDocumentVersion(deps: Deps, tenantId: string, documentVersionId: string): Promise<void> {
   const clock = new StageClock();
@@ -129,12 +139,14 @@ async function runPipeline(deps: Deps, tenantId: string, documentVersionId: stri
       return;
     }
   } else {
-    const decided = await classifyDocument(deps, layout, heuristic, (fn) => clock.time('classify_s', fn));
+    const { result: decided, calls: classifyCalls } = await withAiTrace(() => classifyDocument(deps, layout, heuristic, (fn) => clock.time('classify_s', fn)));
     await withTenant(deps.db, tenantId, async (tx) => {
       await tx.query(
         `UPDATE document SET doc_type = $2, doc_type_confidence = $3, doc_type_source = $4, doc_family = $5 WHERE id = $1`,
         [loaded.doc_id, decided.docType, decided.confidence, decided.source, decided.family]);
       await audit(tx, { actor: 'system:extract', action: 'document.classified', entity: 'document', entityId: loaded.doc_id, data: { ...decided.report } });
+      // the AI decision trail: what the document was taken to be, by the model when it was asked and by the title and layout rules when it was not
+      await recordSuggestion(tx, { kind: 'document_classification', subjectType: 'document', subjectId: loaded.doc_id, shipmentId: loaded.shipment_id, source: decided.source === 'llm' ? 'model' : 'rules', calls: decided.source === 'llm' ? classifyCalls : [], promptVersion: decided.source === 'llm' ? undefined : 'classify-heuristic', model: decided.source === 'llm' ? undefined : null, inputRefs: { document_id: loaded.doc_id, pages_read: 1 }, output: { doc_type: decided.docType, outcome: decided.outcome, candidates: decided.report.candidates }, certainty: Math.round(decided.confidence * 100) / 100 });
     });
     if (decided.outcome === 'triage') {
       await toReview(deps, tenantId, loaded.doc_id, 'classification_triage', {
@@ -149,27 +161,51 @@ async function runPipeline(deps: Deps, tenantId: string, documentVersionId: stri
       docType = DOC_FAMILIES[decided.family!].schemaType; // shared field catalogue
     }
   }
+  // ── whose invoice: the seller's VAT number decides, not the title (extract/direction.ts) ──
+  let qrFound: Awaited<ReturnType<typeof decodeQr>> | undefined;
+  if (docType && !pendingSubtype && (INVOICE_TYPES as readonly string[]).includes(docType) && loaded.doc_type_source !== 'user' && loaded.doc_type_source !== 'human_triage') {
+    qrFound = await decodeQr(bytes, loaded.mime_type);
+    let qrVat: string | null = null;
+    if (qrFound) { try { qrVat = decodeZatcaQr(qrFound.text).vatNo; } catch { /* a QR that is not an e-invoice names no seller */ } }
+    const seller = findSellerVat(layout, qrVat);
+    const own = (await withTenant(deps.db, tenantId, (tx) => listOwnVats(tx))).map((o) => normaliseVat(o.vat_no));
+    const verdict = decideDirection(seller, own);
+    const want = verdict.outcome === 'own' ? 'forwarder_invoice' : verdict.outcome === 'supplier' ? 'supplier_invoice' : null;
+    const was = docType;
+    await withTenant(deps.db, tenantId, async (tx) => {
+      if (want && want !== was) await tx.query(`UPDATE document SET doc_type = $2, doc_type_confidence = 1, doc_type_source = 'heuristic' WHERE id = $1`, [loaded.doc_id, want]);
+      await audit(tx, { actor: 'system:extract', action: 'document.direction', entity: 'document', entityId: loaded.doc_id, data: { outcome: verdict.outcome, reason: verdict.reason, from: was, to: want ?? was, sellerVat: seller.shown, via: seller.from } });
+      await recordSuggestion(tx, { kind: 'document_classification', subjectType: 'document', subjectId: loaded.doc_id, shipmentId: loaded.shipment_id, source: 'rules', calls: [], promptVersion: 'direction-by-vat-2026-11-30.1',
+        inputRefs: { document_id: loaded.doc_id, seller_vat: seller.shown, via: seller.from }, output: { direction: verdict.outcome, doc_type: want ?? was, overridden_from: want && want !== was ? was : null, reason: verdict.reason }, certainty: verdict.outcome === 'unconfirmed' ? 'unsure' : 'certain' } as never);
+      if (verdict.outcome === 'unconfirmed') await openTask(tx, loaded.doc_id, 'manual_verification', { message: `Direction unconfirmed (own invoice or a supplier's?): ${verdict.reason}`, kind: 'direction_unconfirmed' });
+    });
+    if (want) docType = want;
+  }
   const dt = docType!;
 
   // ── structure (cache on content hash) ──
   await withTenant(deps.db, tenantId, (tx) => tx.query(`UPDATE document SET status = 'extracting' WHERE id = $1`, [loaded.doc_id]));
-  // Extraction v2 only when the company switched it on (default off) and the provider can do it; otherwise v1, unchanged.
-  const useV2 = !!deps.llm.structureV2 && await withTenant(deps.db, tenantId, async (tx) => !!(await tx.query(`SELECT extraction_v2 FROM company_setting`)).rows[0]?.extraction_v2);
+  // Extraction v2 when the company switched it on (default off) and the provider can do it, or always for a type only v2 can read (the supplier invoice, whose lines v1 has no schema for); otherwise v1, unchanged.
+  const useV2 = !!deps.llm.structureV2 && (V2_ONLY.has(dt) || await withTenant(deps.db, tenantId, async (tx) => !!(await tx.query(`SELECT extraction_v2 FROM company_setting`)).rows[0]?.extraction_v2));
   const schemaVersion = useV2 ? EXTRACTION_SCHEMA_VERSION_V2 : EXTRACTION_SCHEMA_VERSION;
   const cached = await withTenant(deps.db, tenantId, async (tx) => (await tx.query(
-    `SELECT id, raw_output FROM extraction WHERE content_sha256 = $1 AND doc_type = $2 AND schema_version = $3 AND status = 'succeeded'`,
+    `SELECT id, raw_output, model FROM extraction WHERE content_sha256 = $1 AND doc_type = $2 AND schema_version = $3 AND status = 'succeeded'`,
     [loaded.content_sha256, dt, schemaVersion])).rows[0]);
 
   let extractionId: string;
+  let firstReadModel: string | null = null;
+  let structCalls: AiCall[] = [];
   let output: LlmStructuredOutput;
   clock.extractCached = !!cached;
   if (cached) {
     extractionId = cached.id;
+    firstReadModel = cached.model ?? null;
     output = cached.raw_output;
   } else {
     let r;
     try {
-      r = await clock.time('extract_s', () => useV2 ? deps.llm.structureV2!(layout, dt, schemaVersion, v2StructureSpec(dt)) : deps.llm.structure(layout, dt, schemaVersion));
+      const traced = await withAiTrace(() => clock.time('extract_s', () => useV2 ? deps.llm.structureV2!(layout, dt, schemaVersion, v2StructureSpec(dt)) : deps.llm.structure(layout, dt, schemaVersion)));
+      r = traced.result; structCalls = traced.calls;
     } catch (err) {
       // No model configured (no recorded output, no credentials): a person keys the fields in.
       // Transient failures (network, rate limits) rethrow so the queue retries.
@@ -200,26 +236,52 @@ async function runPipeline(deps: Deps, tenantId: string, documentVersionId: stri
       return;
     }
     output = r.output;
+    firstReadModel = r.meta.model ?? null;
   }
 
   let candidates = useV2 ? postprocessWith(v2Spec(dt), layout, output) : postprocess(dt, layout, output);
-  // Second read of held critical fields by a stronger model, when switched on (D-43). Accepts only agreement.
-  const srModel = secondReadModel();
+  // Format checks (container check digit, reference shape, dates, amounts, weights, currency, one value in two fields): a failure is the `failed_check` trigger below and keeps the value out of auto-apply.
+  // A supplier invoice may carry an e-invoice QR code: its text is decoded from the page image by code (never asked of the model), so the checks compare exactly what the code holds.
+  if (dt === 'supplier_invoice') {
+    const qr = qrFound !== undefined ? qrFound : await decodeQr(bytes, loaded.mime_type);
+    if (qr) candidates.push({ path: 'invoice.qr_text', type: 'text', raw: qr.text, norm: { t: 'text', v: qr.text, commercial: qr.text }, confidence: 1, reasons: ['decoded from the QR code on the page'], page: qr.page, bbox: null, blockIds: [], critical: false, decoded: true });
+  }
+  applyChecks(candidates);
+  // A scan is cross-checked against the page image first, so a disagreement can be a routing trigger.
+  const dual = layout.source === 'ocr' ? await clock.time('vision_s', () => dualRead(deps, bytes, loaded.mime_type, dt, candidates)) : null;
+  // Model routing: only the fields with a trigger go to the task's escalation model (Sonnet by default for scans); accepted only on agreement (D-43). Its model is logged per field.
+  const plan = planEscalation(dt, layout, candidates);
   let second: Awaited<ReturnType<typeof secondRead>> | null = null;
-  if (srModel && candidates.some(secondReadable)) {
+  if (plan) {
     try {
-      second = await secondRead(deps.llm, srModel, layout, dt, candidates);
-      candidates = second.candidates;
+      // A scan: the stronger model reads the page IMAGE (full page + a close-up per flagged field), because it cannot fix an error in OCR text it is handed. If the image cannot be rendered or read, the text second read runs as before.
+      if (layout.source === 'ocr') {
+        try {
+          const pagesAsked = [...new Set(candidates.filter((c) => plan.paths.has(c.path) && c.page !== null).map((c) => c.page!))];
+          if (plan.absent.size) for (let p = 1; p <= Math.min(layout.pageCount || 1, 3); p++) pagesAsked.push(p);
+          const render = await renderForVision(bytes, loaded.mime_type, pagesAsked.slice(0, 4), regionsFor(candidates, new Set(plan.paths.keys())));
+          second = await clock.time('vision_s', () => visionEscalate(deps.llm, plan.model, render, dt, candidates, plan.paths, plan.absent));
+          if (second.asked) candidates = second.candidates; else second = null;
+        } catch (err) {
+          if (!(err instanceof CassetteMissing)) throw err;
+          second = null;
+        }
+      }
+      if (!second) {
+        second = await secondRead(deps.llm, plan.model, layout, dt, candidates, (c) => plan.paths.has(c.path), plan.paths, plan.absent, { replaceOnDisagree: true });
+        candidates = second.candidates;
+      }
     } catch (err) {
       if (!(err instanceof CassetteMissing)) throw err;
     }
   }
+  // Checked again on what the escalation left: a corrected value that passes is released, a value still failing stays held whoever confirmed it.
+  applyChecks(candidates);
   // Everything else printed on the document, for people to read: never a field, never reconciled.
   const other = otherDetails(layout, output, candidates);
-  const dual = layout.source === 'ocr' ? await clock.time('vision_s', () => dualRead(deps, bytes, loaded.mime_type, dt, candidates)) : null;
 
   await withTenant(deps.db, tenantId, async (tx) => {
-    const fieldIds = await persistFields(tx, documentVersionId, extractionId, candidates);
+    const fieldIds = await persistFields(tx, documentVersionId, extractionId, candidates, layout, firstReadModel, { documentId: loaded.doc_id, shipmentId: loaded.shipment_id, calls: structCalls });
     if (second?.asked) {
       await audit(tx, { actor: 'system:extract', action: 'document.second_read', entity: 'document', entityId: loaded.doc_id,
         data: { asked: second.asked, accepted: second.accepted, ...second.usage } });
@@ -323,7 +385,7 @@ async function openTask(tx: Tx, documentId: string, kind: string, reason: Record
 }
 
 /** Inserts model-sourced rows; a path already corrected by a human keeps the human value. */
-async function persistFields(tx: Tx, versionId: string, extractionId: string, cands: FieldCandidate[]): Promise<Map<string, string>> {
+async function persistFields(tx: Tx, versionId: string, extractionId: string, cands: FieldCandidate[], layout: LayoutDoc, firstReadModel: string | null, trail?: { documentId: string; shipmentId: string | null; calls: AiCall[] }): Promise<Map<string, string>> {
   const ids = new Map<string, string>();
   const human = new Set((await tx.query<{ path: string }>(
     `SELECT path FROM extracted_field WHERE document_version_id = $1 AND superseded_at IS NULL AND source = 'human'`, [versionId])).rows.map((r) => r.path));
@@ -332,11 +394,13 @@ async function persistFields(tx: Tx, versionId: string, extractionId: string, ca
     if (human.has(c.path)) continue;
     const r = await tx.query<{ id: string }>(
       `INSERT INTO extracted_field (tenant_id, document_version_id, extraction_id, path, value_raw, value_norm, value_type,
-         confidence, confidence_reasons, page, bbox, block_ids, source, is_critical)
-       VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'llm', $12) RETURNING id`,
+         confidence, confidence_reasons, page, bbox, block_ids, source, is_critical, snippet, read_model, escalated_because)
+       VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'llm', $12, $13, $14, $15) RETURNING id`,
       [versionId, extractionId, c.path, c.raw, c.norm ? JSON.stringify(c.norm) : null, c.type, c.confidence,
-        JSON.stringify(c.reasons), c.page, c.bbox ? JSON.stringify(c.bbox) : null, c.blockIds, c.critical]);
+        JSON.stringify(c.reasons), c.page, c.bbox ? JSON.stringify(c.bbox) : null, c.blockIds, c.critical, snippetFor(layout, c.blockIds), c.readModel ?? firstReadModel, c.escalatedBecause ?? []]);
     ids.set(c.path, r.rows[0]!.id);
+    // the AI decision trail: each value the model read, with where on the document and how sure it was, until a person confirms or corrects it
+    if (trail && !c.decoded) await recordSuggestion(tx, { kind: 'extraction_value', subjectType: 'extracted_field', subjectId: r.rows[0]!.id, shipmentId: trail.shipmentId, source: 'model', calls: trail.calls, model: c.readModel ?? firstReadModel, inputRefs: { document_id: trail.documentId, document_version_id: versionId, extraction_id: extractionId, page: c.page, block_ids: c.blockIds }, output: { path: c.path, value: c.raw }, certainty: c.confidence });
   }
   return ids;
 }

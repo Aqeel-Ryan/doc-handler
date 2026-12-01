@@ -1,0 +1,231 @@
+{
+  "label": "structure commercial_invoice",
+  "recordedAt": "2026-11-19T13:50:37.965Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.invoice_no": {
+        "value": "INV-44532",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": "17-Sep-2026",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "likely"
+      },
+      "parties.shipper_name": {
+        "value": "Sharjah Textile Mills LLC",
+        "block_ids": [
+          "b1",
+          "b7"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": "TO ORDER OF EMIRATES NBD BANK PJSC",
+        "block_ids": [
+          "b8"
+        ],
+        "confidence": "likely"
+      },
+      "routing.vessel": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.voyage": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.pol": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "310 Rolls",
+        "block_ids": [
+          "b30"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.package_type": {
+        "value": "Rolls",
+        "block_ids": [
+          "b30"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "15,500.00 kg",
+        "block_ids": [
+          "b41"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.volume_cbm": {
+        "value": "58.000 CBM",
+        "block_ids": [
+          "b43"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.net_weight_kg": {
+        "value": "15,190.00 kg",
+        "block_ids": [
+          "b42"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.hs_codes": [
+        {
+          "value": "5208.11.00.00.00",
+          "block_ids": [
+            "b29"
+          ],
+          "confidence": "certain"
+        }
+      ],
+      "commercial.currency": {
+        "value": "USD",
+        "block_ids": [
+          "b18"
+        ],
+        "confidence": "certain"
+      },
+      "commercial.total_amount": {
+        "value": "30,622.05",
+        "block_ids": [
+          "b40"
+        ],
+        "confidence": "certain"
+      },
+      "commercial.incoterm": {
+        "value": "CIF",
+        "block_ids": [
+          "b13",
+          "b17"
+        ],
+        "confidence": "likely"
+      },
+      "commercial.country_of_origin": {
+        "value": "United Arab Emirates",
+        "block_ids": [
+          "b19"
+        ],
+        "confidence": "certain"
+      },
+      "commercial.lines": [
+        {
+          "description": {
+            "value": "Woven cotton fabric, unbleached, 180 GSM",
+            "block_ids": [
+              "b28"
+            ],
+            "confidence": "certain"
+          },
+          "quantity": {
+            "value": "310 Rolls",
+            "block_ids": [
+              "b30"
+            ],
+            "confidence": "certain"
+          },
+          "unit_price": {
+            "value": "94.00",
+            "block_ids": [
+              "b31"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "29,140.00",
+            "block_ids": [
+              "b32"
+            ],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "other_details": [
+        {
+          "label": "Seller address",
+          "value": "Industrial Area 12, Street 7 · Sharjah, United Arab Emirates · TRN 100445312000003",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Buyer address",
+          "value": "Baniyas Road, Deira Dubai, United Arab Emirates",
+          "block_ids": [
+            "b10",
+            "b11",
+            "b12"
+          ]
+        },
+        {
+          "label": "Booking / B/L ref",
+          "value": "DXB0445307",
+          "block_ids": [
+            "b20"
+          ]
+        },
+        {
+          "label": "Subtotal",
+          "value": "29,140.00",
+          "block_ids": [
+            "b34"
+          ]
+        },
+        {
+          "label": "Freight",
+          "value": "1,450.00",
+          "block_ids": [
+            "b36"
+          ]
+        },
+        {
+          "label": "Insurance",
+          "value": "32.05",
+          "block_ids": [
+            "b38"
+          ]
+        },
+        {
+          "label": "Marks and numbers",
+          "value": "STM/CAI/4453 / COLOMBO / ROLL 1-310",
+          "block_ids": [
+            "b44"
+          ]
+        },
+        {
+          "label": "Documentary credit",
+          "value": "ILC/NBD/2026/44531 issued by Emirates NBD Bank PJSC",
+          "block_ids": [
+            "b45"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 5489,
+      "outputTokens": 1294
+    }
+  }
+}

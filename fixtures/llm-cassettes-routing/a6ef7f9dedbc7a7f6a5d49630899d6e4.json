@@ -1,0 +1,34 @@
+{
+  "label": "generate second_read",
+  "recordedAt": "2026-11-21T16:08:46.424Z",
+  "latencyMs": 1527,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "dates.issue_date",
+          "value": "14-Sep-2026",
+          "block_ids": [
+            "b14"
+          ]
+        },
+        {
+          "path": "cargo.gross_weight_kg",
+          "value": "4,620 KGS",
+          "block_ids": [
+            "b8"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "second-read-2026-11-10.1",
+      "repairAttempted": false,
+      "inputTokens": 942,
+      "outputTokens": 86
+    }
+  }
+}

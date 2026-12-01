@@ -1,11 +1,11 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createPool, type Db } from '@marsa/db';
-import type { LlmProvider, OcrProvider, ReferenceData, VisionReader } from '@marsa/kernel';
+import { createPool, withTenant, type Db } from '@marsa/db';
+import { dbEntitlements, internalLlmMode, type LlmProvider, type OcrProvider, type ReferenceData, type VisionReader } from '@marsa/kernel';
 import type { Deps, Job, JobQueue } from './deps.ts';
 import {
   CassetteLlmProvider, CassetteVisionReader, ClaudeLlmProvider, ClaudeVisionReader, ImageOcr, loadReferenceData, PdfTextLayerOcr,
-  RoutingOcr, objectStoreFromEnv, scannerFromEnv, type LlmMode, type OcrMode,
+  RoutingOcr, primaryModel, objectStoreFromEnv, scannerFromEnv, type OcrMode,
 } from '@marsa/platform';
 import { loadRules } from './reconcile/rules-loader.ts';
 import { processDocumentVersion } from './extract/run.ts';
@@ -22,6 +22,7 @@ export const OCR_CASSETTE_DIR = path.join(repoRoot, 'fixtures', 'ocr-cassettes')
  * scripts call loadEnv() after their imports, and .env.local (pnpm worktree:init) may move the ports.
  */
 export const ocrEngines = (): Record<string, string> => ({
+  tesseract: `http://localhost:${process.env.OCR_TESSERACT_PORT ?? 8701}/ocr`,
   'paddle-server': `http://localhost:${process.env.OCR_PADDLE_PORT ?? 8702}/ocr?model=server`,
   'paddle-mobile': `http://localhost:${process.env.OCR_PADDLE_MOBILE_PORT ?? 8704}/ocr?model=mobile`,
 });
@@ -29,21 +30,21 @@ export const ocrEngines = (): Record<string, string> => ({
 /** Model per operation (D-32: Haiku 5.5 for v1 extraction). Live calls and cassette keys both use these. */
 export function llmModels() {
   return {
-    extract: process.env.LLM_EXTRACT_MODEL ?? 'claude-haiku-5-5',
-    classify: process.env.LLM_CLASSIFY_MODEL ?? 'claude-haiku-5-5',
-    vision: process.env.LLM_VISION_MODEL ?? 'claude-haiku-5-5',
+    extract: primaryModel('structure-digital'),
+    classify: primaryModel('classify'),
+    vision: primaryModel('vision-read'),
   };
 }
 
 export function llmFromEnv(): LlmProvider {
-  const mode = (process.env.LLM_MODE ?? 'cassette') as LlmMode;
+  const mode = internalLlmMode();
   const m = llmModels();
   const inner = mode === 'cassette' ? null : new ClaudeLlmProvider({ extractModel: m.extract, classifyModel: m.classify });
   return new CassetteLlmProvider(inner, CASSETTE_DIR, mode, { extract: m.extract, classify: m.classify });
 }
 
 export function visionFromEnv(): VisionReader {
-  const mode = (process.env.LLM_MODE ?? 'cassette') as LlmMode;
+  const mode = internalLlmMode();
   const m = llmModels();
   const inner = mode === 'cassette' ? null : new ClaudeVisionReader({ model: m.vision });
   return new CassetteVisionReader(inner, CASSETTE_DIR, mode, m.vision);
@@ -82,6 +83,9 @@ export async function createDeps(opts: { db?: Db; queue: JobQueue; llm?: LlmProv
 }
 
 export async function handleJob(deps: Deps, job: Job): Promise<void> {
-  if (job.type === 'extract') await processDocumentVersion(deps, job.tenantId, job.documentVersionId);
-  else await reconcileShipment(deps, job.tenantId, job.shipmentId);
+  // Reading a document is Core: every company has it (Customs alone reads the documents its declaration needs). Comparing the documents of a shipment with each other
+  // (the general consistency checks) belongs to Operations and Documentation.
+  if (job.type === 'extract') { await processDocumentVersion(deps, job.tenantId, job.documentVersionId); return; }
+  if (!(await withTenant(deps.db, job.tenantId, (tx) => dbEntitlements(tx, deps.now).has('ops_docs')))) return;
+  await reconcileShipment(deps, job.tenantId, job.shipmentId);
 }

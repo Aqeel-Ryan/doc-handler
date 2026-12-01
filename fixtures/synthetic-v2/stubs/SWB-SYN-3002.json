@@ -1,0 +1,293 @@
+{
+  "docType": "sea_waybill",
+  "name": "SWB-SYN-3002",
+  "response": {
+    "refs.bl_no": {
+      "value": "SWB-SYN-3001",
+      "block_ids": [
+        "b1"
+      ],
+      "confidence": "certain"
+    },
+    "parties.shipper_name": {
+      "value": "NOVA GEAR TRADING CO LTD",
+      "block_ids": [
+        "b2"
+      ],
+      "confidence": "certain"
+    },
+    "parties.consignee_name": {
+      "value": "DOHA SAMPLE TRADING WLL",
+      "block_ids": [
+        "b3"
+      ],
+      "confidence": "certain"
+    },
+    "routing.vessel": {
+      "value": "MSC AURORA",
+      "block_ids": [
+        "b4"
+      ],
+      "confidence": "certain"
+    },
+    "routing.voyage": {
+      "value": "FA441W",
+      "block_ids": [
+        "b5"
+      ],
+      "confidence": "certain"
+    },
+    "routing.pol": {
+      "value": "BUSAN",
+      "block_ids": [
+        "b6"
+      ],
+      "confidence": "certain"
+    },
+    "routing.pod": {
+      "value": "HAMAD PORT",
+      "block_ids": [
+        "b7"
+      ],
+      "confidence": "certain"
+    },
+    "cargo.package_count": {
+      "value": "50 CARTONS",
+      "block_ids": [
+        "b8"
+      ],
+      "confidence": "certain"
+    },
+    "cargo.gross_weight_kg": {
+      "value": "640 KGS",
+      "block_ids": [
+        "b9"
+      ],
+      "confidence": "certain"
+    },
+    "cargo.goods_description": {
+      "value": "AUTO PARTS",
+      "block_ids": [
+        "b10"
+      ],
+      "confidence": "certain"
+    },
+    "cargo.containers": [
+      {
+        "number": {
+          "value": "MSKU1234565",
+          "block_ids": [
+            "b12"
+          ],
+          "confidence": "certain"
+        },
+        "seal": {
+          "value": "SL1001",
+          "block_ids": [
+            "b13"
+          ],
+          "confidence": "certain"
+        },
+        "size_type": {
+          "value": "40HC",
+          "block_ids": [
+            "b14"
+          ],
+          "confidence": "certain"
+        },
+        "packages": {
+          "value": "20 CARTONS",
+          "block_ids": [
+            "b15"
+          ],
+          "confidence": "certain"
+        },
+        "weight_kg": {
+          "value": "300 KGS",
+          "block_ids": [
+            "b16"
+          ],
+          "confidence": "certain"
+        },
+        "volume_cbm": {
+          "value": "",
+          "block_ids": [],
+          "confidence": "certain"
+        },
+        "goods_description": {
+          "value": "",
+          "block_ids": [],
+          "confidence": "certain"
+        },
+        "hs_code": {
+          "value": "",
+          "block_ids": [],
+          "confidence": "certain"
+        }
+      },
+      {
+        "number": {
+          "value": "MSKU2345671",
+          "block_ids": [
+            "b17"
+          ],
+          "confidence": "certain"
+        },
+        "seal": {
+          "value": "SL9999",
+          "block_ids": [
+            "b18"
+          ],
+          "confidence": "certain"
+        },
+        "size_type": {
+          "value": "40HC",
+          "block_ids": [
+            "b19"
+          ],
+          "confidence": "certain"
+        },
+        "packages": {
+          "value": "20 CARTONS",
+          "block_ids": [
+            "b20"
+          ],
+          "confidence": "certain"
+        },
+        "weight_kg": {
+          "value": "200 KGS",
+          "block_ids": [
+            "b21"
+          ],
+          "confidence": "certain"
+        },
+        "volume_cbm": {
+          "value": "",
+          "block_ids": [],
+          "confidence": "certain"
+        },
+        "goods_description": {
+          "value": "",
+          "block_ids": [],
+          "confidence": "certain"
+        },
+        "hs_code": {
+          "value": "",
+          "block_ids": [],
+          "confidence": "certain"
+        }
+      },
+      {
+        "number": {
+          "value": "TGHU3456780",
+          "block_ids": [
+            "b22"
+          ],
+          "confidence": "certain"
+        },
+        "seal": {
+          "value": "SL1003",
+          "block_ids": [
+            "b23"
+          ],
+          "confidence": "certain"
+        },
+        "size_type": {
+          "value": "40HC",
+          "block_ids": [
+            "b24"
+          ],
+          "confidence": "certain"
+        },
+        "packages": {
+          "value": "10 CARTONS",
+          "block_ids": [
+            "b25"
+          ],
+          "confidence": "certain"
+        },
+        "weight_kg": {
+          "value": "100 KGS",
+          "block_ids": [
+            "b26"
+          ],
+          "confidence": "certain"
+        },
+        "volume_cbm": {
+          "value": "",
+          "block_ids": [],
+          "confidence": "certain"
+        },
+        "goods_description": {
+          "value": "",
+          "block_ids": [],
+          "confidence": "certain"
+        },
+        "hs_code": {
+          "value": "",
+          "block_ids": [],
+          "confidence": "certain"
+        }
+      }
+    ],
+    "dates.issue_date": {
+      "value": "15-Sep-2026",
+      "block_ids": [
+        "b11"
+      ],
+      "confidence": "certain"
+    },
+    "parties.notify_name": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    },
+    "routing.imo": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    },
+    "routing.place_of_receipt": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    },
+    "routing.place_of_delivery": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    },
+    "routing.etd": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    },
+    "routing.legs": [],
+    "cargo.package_type": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    },
+    "cargo.net_weight_kg": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    },
+    "cargo.volume_cbm": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    },
+    "cargo.hs_codes": [],
+    "routing.scac": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    },
+    "refs.booking_no": {
+      "value": "",
+      "block_ids": [],
+      "confidence": "certain"
+    }
+  }
+}

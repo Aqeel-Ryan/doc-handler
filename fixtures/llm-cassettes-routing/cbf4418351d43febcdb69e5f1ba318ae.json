@@ -1,0 +1,41 @@
+{
+  "label": "generate second_read",
+  "recordedAt": "2026-11-21T16:08:25.432Z",
+  "latencyMs": 5619,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "dg.items[0].packing_group",
+          "value": "11",
+          "block_ids": [
+            "b30"
+          ]
+        },
+        {
+          "path": "dg.items[1].packing_group",
+          "value": "1I",
+          "block_ids": [
+            "b34"
+          ]
+        },
+        {
+          "path": "dg.items[1].flash_point",
+          "value": "23 Cc.C.",
+          "block_ids": [
+            "b35"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "second-read-2026-11-10.1",
+      "repairAttempted": false,
+      "inputTokens": 1115,
+      "outputTokens": 117
+    }
+  }
+}

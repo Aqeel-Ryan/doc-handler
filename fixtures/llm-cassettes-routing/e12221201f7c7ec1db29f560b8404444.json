@@ -1,0 +1,24 @@
+{
+  "label": "vision vgm_declaration",
+  "recordedAt": "2026-11-21T15:58:03.044Z",
+  "latencyMs": 2099,
+  "response": {
+    "status": "ok",
+    "output": {
+      "parties.shipper_name": "NOVA GEAR TRADING CO LTD",
+      "cargo.containers": [
+        "MSKU1234565",
+        "TGHU3456780"
+      ],
+      "cargo.gross_weight_kg": "4,620 KGS"
+    },
+    "meta": {
+      "provider": "anthropic-vision",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "vision-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 2897,
+      "outputTokens": 81
+    }
+  }
+}

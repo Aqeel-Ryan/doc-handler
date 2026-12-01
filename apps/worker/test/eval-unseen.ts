@@ -1,7 +1,7 @@
 // Runs an UNSEEN set of inbound mails through the real inbound path, once with the rules only and once with the live model, and scores each case
 // against the set's answer key. Each case runs against a fresh company holding the set's fixture jobs; the company is purged afterwards.
 // Nothing is tuned here: this only measures.   pnpm eval:unseen <folder> [--mode rules|live|both] [--only E01,A09] [--out results.json]
-// With --mode live the mails' text goes to the model provider (docs/reference/DECISIONS.md D-08): use fictional sets only.
+// With --mode live the mails' text goes to the model provider (docs/DECISIONS.md D-08): use fictional sets only.
 import { randomUUID } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';

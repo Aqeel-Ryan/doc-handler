@@ -1,0 +1,19 @@
+{
+  "task": "status_mail",
+  "model": "claude-haiku-5-5",
+  "recorded_at": "2026-11-25T12:41:16.949Z",
+  "answer": {
+    "is_status": true,
+    "events": [
+      {
+        "kind": "customs_held",
+        "date": "2026-11-15",
+        "container_no": null,
+        "bl_no": null,
+        "booking_no": "777000111",
+        "cause": "the certificate of origin is missing",
+        "location": null
+      }
+    ]
+  }
+}

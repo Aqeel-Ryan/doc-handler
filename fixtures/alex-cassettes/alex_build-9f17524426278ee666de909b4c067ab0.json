@@ -1,0 +1,9 @@
+{
+  "task": "alex_build",
+  "model": "claude-haiku-5-5",
+  "recorded_at": "2026-11-21T10:59:39.002Z",
+  "answer": {
+    "kind": "unclear",
+    "why": "Which entity should the new column go on (job, shipment or booking), and what should it be called and what type of data does it hold (text, number, date or choice)?"
+  }
+}

@@ -1,0 +1,1082 @@
+[
+ {
+  "file": "CMR-101_cmr.pdf",
+  "doc_type": "cmr",
+  "document": "CMR-101",
+  "variant": "pdf",
+  "scanned": false,
+  "fields": {
+   "refs.document_no": "CMR-SYN-101",
+   "parties.shipper_name": "NOVA GEAR TRADING CO LTD",
+   "parties.consignee_name": "QATAR SAMPLE IMPORTS WLL",
+   "parties.carrier_name": "SAMPLE ROAD HAULAGE LLC",
+   "cargo.package_count": "50",
+   "cargo.gross_weight_kg": "600",
+   "refs.vehicle_reg": "TRK 4471"
+  }
+ },
+ {
+  "file": "CMR-101_cmr.scan-skew.png",
+  "doc_type": "cmr",
+  "document": "CMR-101",
+  "variant": "scan-skew",
+  "scanned": true,
+  "fields": {
+   "refs.document_no": "CMR-SYN-101",
+   "parties.shipper_name": "NOVA GEAR TRADING CO LTD",
+   "parties.consignee_name": "QATAR SAMPLE IMPORTS WLL",
+   "parties.carrier_name": "SAMPLE ROAD HAULAGE LLC",
+   "cargo.package_count": "50",
+   "cargo.gross_weight_kg": "600",
+   "refs.vehicle_reg": "TRK 4471"
+  }
+ },
+ {
+  "file": "CMR-101_cmr.scan-speckle.png",
+  "doc_type": "cmr",
+  "document": "CMR-101",
+  "variant": "scan-speckle",
+  "scanned": true,
+  "fields": {
+   "refs.document_no": "CMR-SYN-101",
+   "parties.shipper_name": "NOVA GEAR TRADING CO LTD",
+   "parties.consignee_name": "QATAR SAMPLE IMPORTS WLL",
+   "parties.carrier_name": "SAMPLE ROAD HAULAGE LLC",
+   "cargo.package_count": "50",
+   "cargo.gross_weight_kg": "600",
+   "refs.vehicle_reg": "TRK 4471"
+  }
+ },
+ {
+  "file": "CMR-101_cmr.scan-lowdpi.png",
+  "doc_type": "cmr",
+  "document": "CMR-101",
+  "variant": "scan-lowdpi",
+  "scanned": true,
+  "fields": {
+   "refs.document_no": "CMR-SYN-101",
+   "parties.shipper_name": "NOVA GEAR TRADING CO LTD",
+   "parties.consignee_name": "QATAR SAMPLE IMPORTS WLL",
+   "parties.carrier_name": "SAMPLE ROAD HAULAGE LLC",
+   "cargo.package_count": "50",
+   "cargo.gross_weight_kg": "600",
+   "refs.vehicle_reg": "TRK 4471"
+  }
+ },
+ {
+  "file": "CMR-101_cmr.scan-photo.png",
+  "doc_type": "cmr",
+  "document": "CMR-101",
+  "variant": "scan-photo",
+  "scanned": true,
+  "fields": {
+   "refs.document_no": "CMR-SYN-101",
+   "parties.shipper_name": "NOVA GEAR TRADING CO LTD",
+   "parties.consignee_name": "QATAR SAMPLE IMPORTS WLL",
+   "parties.carrier_name": "SAMPLE ROAD HAULAGE LLC",
+   "cargo.package_count": "50",
+   "cargo.gross_weight_kg": "600",
+   "refs.vehicle_reg": "TRK 4471"
+  }
+ },
+ {
+  "file": "AWB-102_air_waybill.pdf",
+  "doc_type": "air_waybill",
+  "document": "AWB-102",
+  "variant": "pdf",
+  "scanned": false,
+  "fields": {
+   "refs.mawb_no": "157-12345675",
+   "refs.hawb_no": "HAWB-SYN-77",
+   "parties.shipper_name": "NOVA GEAR TRADING CO LTD",
+   "parties.consignee_name": "QATAR SAMPLE IMPORTS WLL",
+   "routing.airport_departure": "ICN",
+   "routing.airport_destination": "DOH",
+   "cargo.pieces": "50",
+   "cargo.gross_weight_kg": "600",
+   "cargo.chargeable_weight_kg": "720"
+  }
+ },
+ {
+  "file": "AWB-102_air_waybill.scan-skew.png",
+  "doc_type": "air_waybill",
+  "document": "AWB-102",
+  "variant": "scan-skew",
+  "scanned": true,
+  "fields": {
+   "refs.mawb_no": "157-12345675",
+   "refs.hawb_no": "HAWB-SYN-77",
+   "parties.shipper_name": "NOVA GEAR TRADING CO LTD",
+   "parties.consignee_name": "QATAR SAMPLE IMPORTS WLL",
+   "routing.airport_departure": "ICN",
+   "routing.airport_destination": "DOH",
+   "cargo.pieces": "50",
+   "cargo.gross_weight_kg": "600",
+   "cargo.chargeable_weight_kg": "720"
+  }
+ },
+ {
+  "file": "AWB-102_air_waybill.scan-speckle.png",
+  "doc_type": "air_waybill",
+  "document": "AWB-102",
+  "variant": "scan-speckle",
+  "scanned": true,
+  "fields": {
+   "refs.mawb_no": "157-12345675",
+   "refs.hawb_no": "HAWB-SYN-77",
+   "parties.shipper_name": "NOVA GEAR TRADING CO LTD",
+   "parties.consignee_name": "QATAR SAMPLE IMPORTS WLL",
+   "routing.airport_departure": "ICN",
+   "routing.airport_destination": "DOH",
+   "cargo.pieces": "50",
+   "cargo.gross_weight_kg": "600",
+   "cargo.chargeable_weight_kg": "720"
+  }
+ },
+ {
+  "file": "AWB-102_air_waybill.scan-lowdpi.png",
+  "doc_type": "air_waybill",
+  "document": "AWB-102",
+  "variant": "scan-lowdpi",
+  "scanned": true,
+  "fields": {
+   "refs.mawb_no": "157-12345675",
+   "refs.hawb_no": "HAWB-SYN-77",
+   "parties.shipper_name": "NOVA GEAR TRADING CO LTD",
+   "parties.consignee_name": "QATAR SAMPLE IMPORTS WLL",
+   "routing.airport_departure": "ICN",
+   "routing.airport_destination": "DOH",
+   "cargo.pieces": "50",
+   "cargo.gross_weight_kg": "600",
+   "cargo.chargeable_weight_kg": "720"
+  }
+ },
+ {
+  "file": "AWB-102_air_waybill.scan-photo.png",
+  "doc_type": "air_waybill",
+  "document": "AWB-102",
+  "variant": "scan-photo",
+  "scanned": true,
+  "fields": {
+   "refs.mawb_no": "157-12345675",
+   "refs.hawb_no": "HAWB-SYN-77",
+   "parties.shipper_name": "NOVA GEAR TRADING CO LTD",
+   "parties.consignee_name": "QATAR SAMPLE IMPORTS WLL",
+   "routing.airport_departure": "ICN",
+   "routing.airport_destination": "DOH",
+   "cargo.pieces": "50",
+   "cargo.gross_weight_kg": "600",
+   "cargo.chargeable_weight_kg": "720"
+  }
+ },
+ {
+  "file": "SWB-103_sea_waybill.pdf",
+  "doc_type": "sea_waybill",
+  "document": "SWB-103",
+  "variant": "pdf",
+  "scanned": false,
+  "fields": {
+   "refs.bl_no": "SWB-SYN-3001",
+   "parties.shipper_name": "NOVA GEAR TRADING CO LTD",
+   "parties.consignee_name": "QATAR SAMPLE IMPORTS WLL",
+   "routing.vessel": "MSC AURORA",
+   "routing.voyage": "FA441W",
+   "routing.pol": "BUSAN",
+   "routing.pod": "HAMAD PORT",
+   "cargo.package_count": "50",
+   "cargo.gross_weight_kg": "600",
+   "cargo.containers.number": [
+    "MSKU1234565",
+    "TGHU3456780"
+   ],
+   "cargo.containers.seal": [
+    "SL1001",
+    "SL1002"
+   ]
+  }
+ },
+ {
+  "file": "SWB-103_sea_waybill.scan-skew.png",
+  "doc_type": "sea_waybill",
+  "document": "SWB-103",
+  "variant": "scan-skew",
+  "scanned": true,
+  "fields": {
+   "refs.bl_no": "SWB-SYN-3001",
+   "parties.shipper_name": "NOVA GEAR TRADING CO LTD",
+   "parties.consignee_name": "QATAR SAMPLE IMPORTS WLL",
+   "routing.vessel": "MSC AURORA",
+   "routing.voyage": "FA441W",
+   "routing.pol": "BUSAN",
+   "routing.pod": "HAMAD PORT",
+   "cargo.package_count": "50",
+   "cargo.gross_weight_kg": "600",
+   "cargo.containers.number": [
+    "MSKU1234565",
+    "TGHU3456780"
+   ],
+   "cargo.containers.seal": [
+    "SL1001",
+    "SL1002"
+   ]
+  }
+ },
+ {
+  "file": "SWB-103_sea_waybill.scan-speckle.png",
+  "doc_type": "sea_waybill",
+  "document": "SWB-103",
+  "variant": "scan-speckle",
+  "scanned": true,
+  "fields": {
+   "refs.bl_no": "SWB-SYN-3001",
+   "parties.shipper_name": "NOVA GEAR TRADING CO LTD",
+   "parties.consignee_name": "QATAR SAMPLE IMPORTS WLL",
+   "routing.vessel": "MSC AURORA",
+   "routing.voyage": "FA441W",
+   "routing.pol": "BUSAN",
+   "routing.pod": "HAMAD PORT",
+   "cargo.package_count": "50",
+   "cargo.gross_weight_kg": "600",
+   "cargo.containers.number": [
+    "MSKU1234565",
+    "TGHU3456780"
+   ],
+   "cargo.containers.seal": [
+    "SL1001",
+    "SL1002"
+   ]
+  }
+ },
+ {
+  "file": "SWB-103_sea_waybill.scan-lowdpi.png",
+  "doc_type": "sea_waybill",
+  "document": "SWB-103",
+  "variant": "scan-lowdpi",
+  "scanned": true,
+  "fields": {
+   "refs.bl_no": "SWB-SYN-3001",
+   "parties.shipper_name": "NOVA GEAR TRADING CO LTD",
+   "parties.consignee_name": "QATAR SAMPLE IMPORTS WLL",
+   "routing.vessel": "MSC AURORA",
+   "routing.voyage": "FA441W",
+   "routing.pol": "BUSAN",
+   "routing.pod": "HAMAD PORT",
+   "cargo.package_count": "50",
+   "cargo.gross_weight_kg": "600",
+   "cargo.containers.number": [
+    "MSKU1234565",
+    "TGHU3456780"
+   ],
+   "cargo.containers.seal": [
+    "SL1001",
+    "SL1002"
+   ]
+  }
+ },
+ {
+  "file": "SWB-103_sea_waybill.scan-photo.png",
+  "doc_type": "sea_waybill",
+  "document": "SWB-103",
+  "variant": "scan-photo",
+  "scanned": true,
+  "fields": {
+   "refs.bl_no": "SWB-SYN-3001",
+   "parties.shipper_name": "NOVA GEAR TRADING CO LTD",
+   "parties.consignee_name": "QATAR SAMPLE IMPORTS WLL",
+   "routing.vessel": "MSC AURORA",
+   "routing.voyage": "FA441W",
+   "routing.pol": "BUSAN",
+   "routing.pod": "HAMAD PORT",
+   "cargo.package_count": "50",
+   "cargo.gross_weight_kg": "600",
+   "cargo.containers.number": [
+    "MSKU1234565",
+    "TGHU3456780"
+   ],
+   "cargo.containers.seal": [
+    "SL1001",
+    "SL1002"
+   ]
+  }
+ },
+ {
+  "file": "DGD-104_dg_declaration.pdf",
+  "doc_type": "dg_declaration",
+  "document": "DGD-104",
+  "variant": "pdf",
+  "scanned": false,
+  "fields": {
+   "refs.document_no": "DGD-SYN-104",
+   "parties.shipper_name": "NOVA GEAR TRADING CO LTD",
+   "cargo.package_count": "50",
+   "cargo.gross_weight_kg": "600",
+   "dg.items.un_number": [
+    "UN1760",
+    "UN1993"
+   ],
+   "dg.items.class": [
+    "8",
+    "3"
+   ],
+   "dg.items.packing_group": [
+    "II",
+    "III"
+   ]
+  }
+ },
+ {
+  "file": "DGD-104_dg_declaration.scan-skew.png",
+  "doc_type": "dg_declaration",
+  "document": "DGD-104",
+  "variant": "scan-skew",
+  "scanned": true,
+  "fields": {
+   "refs.document_no": "DGD-SYN-104",
+   "parties.shipper_name": "NOVA GEAR TRADING CO LTD",
+   "cargo.package_count": "50",
+   "cargo.gross_weight_kg": "600",
+   "dg.items.un_number": [
+    "UN1760",
+    "UN1993"
+   ],
+   "dg.items.class": [
+    "8",
+    "3"
+   ],
+   "dg.items.packing_group": [
+    "II",
+    "III"
+   ]
+  }
+ },
+ {
+  "file": "DGD-104_dg_declaration.scan-speckle.png",
+  "doc_type": "dg_declaration",
+  "document": "DGD-104",
+  "variant": "scan-speckle",
+  "scanned": true,
+  "fields": {
+   "refs.document_no": "DGD-SYN-104",
+   "parties.shipper_name": "NOVA GEAR TRADING CO LTD",
+   "cargo.package_count": "50",
+   "cargo.gross_weight_kg": "600",
+   "dg.items.un_number": [
+    "UN1760",
+    "UN1993"
+   ],
+   "dg.items.class": [
+    "8",
+    "3"
+   ],
+   "dg.items.packing_group": [
+    "II",
+    "III"
+   ]
+  }
+ },
+ {
+  "file": "DGD-104_dg_declaration.scan-lowdpi.png",
+  "doc_type": "dg_declaration",
+  "document": "DGD-104",
+  "variant": "scan-lowdpi",
+  "scanned": true,
+  "fields": {
+   "refs.document_no": "DGD-SYN-104",
+   "parties.shipper_name": "NOVA GEAR TRADING CO LTD",
+   "cargo.package_count": "50",
+   "cargo.gross_weight_kg": "600",
+   "dg.items.un_number": [
+    "UN1760",
+    "UN1993"
+   ],
+   "dg.items.class": [
+    "8",
+    "3"
+   ],
+   "dg.items.packing_group": [
+    "II",
+    "III"
+   ]
+  }
+ },
+ {
+  "file": "DGD-104_dg_declaration.scan-photo.png",
+  "doc_type": "dg_declaration",
+  "document": "DGD-104",
+  "variant": "scan-photo",
+  "scanned": true,
+  "fields": {
+   "refs.document_no": "DGD-SYN-104",
+   "parties.shipper_name": "NOVA GEAR TRADING CO LTD",
+   "cargo.package_count": "50",
+   "cargo.gross_weight_kg": "600",
+   "dg.items.un_number": [
+    "UN1760",
+    "UN1993"
+   ],
+   "dg.items.class": [
+    "8",
+    "3"
+   ],
+   "dg.items.packing_group": [
+    "II",
+    "III"
+   ]
+  }
+ },
+ {
+  "file": "PHY-105_phytosanitary_certificate.pdf",
+  "doc_type": "phytosanitary_certificate",
+  "document": "PHY-105",
+  "variant": "pdf",
+  "scanned": false,
+  "fields": {
+   "refs.document_no": "PHY-SYN-105",
+   "parties.shipper_name": "NOVA GEAR TRADING CO LTD",
+   "parties.consignee_name": "QATAR SAMPLE IMPORTS WLL",
+   "commercial.country_of_origin": "REPUBLIC OF KOREA",
+   "cert.issuing_authority": "SAMPLE PLANT QUARANTINE SERVICE",
+   "cert.valid_until": "10-Oct-2026"
+  }
+ },
+ {
+  "file": "PHY-105_phytosanitary_certificate.scan-skew.png",
+  "doc_type": "phytosanitary_certificate",
+  "document": "PHY-105",
+  "variant": "scan-skew",
+  "scanned": true,
+  "fields": {
+   "refs.document_no": "PHY-SYN-105",
+   "parties.shipper_name": "NOVA GEAR TRADING CO LTD",
+   "parties.consignee_name": "QATAR SAMPLE IMPORTS WLL",
+   "commercial.country_of_origin": "REPUBLIC OF KOREA",
+   "cert.issuing_authority": "SAMPLE PLANT QUARANTINE SERVICE",
+   "cert.valid_until": "10-Oct-2026"
+  }
+ },
+ {
+  "file": "PHY-105_phytosanitary_certificate.scan-speckle.png",
+  "doc_type": "phytosanitary_certificate",
+  "document": "PHY-105",
+  "variant": "scan-speckle",
+  "scanned": true,
+  "fields": {
+   "refs.document_no": "PHY-SYN-105",
+   "parties.shipper_name": "NOVA GEAR TRADING CO LTD",
+   "parties.consignee_name": "QATAR SAMPLE IMPORTS WLL",
+   "commercial.country_of_origin": "REPUBLIC OF KOREA",
+   "cert.issuing_authority": "SAMPLE PLANT QUARANTINE SERVICE",
+   "cert.valid_until": "10-Oct-2026"
+  }
+ },
+ {
+  "file": "PHY-105_phytosanitary_certificate.scan-lowdpi.png",
+  "doc_type": "phytosanitary_certificate",
+  "document": "PHY-105",
+  "variant": "scan-lowdpi",
+  "scanned": true,
+  "fields": {
+   "refs.document_no": "PHY-SYN-105",
+   "parties.shipper_name": "NOVA GEAR TRADING CO LTD",
+   "parties.consignee_name": "QATAR SAMPLE IMPORTS WLL",
+   "commercial.country_of_origin": "REPUBLIC OF KOREA",
+   "cert.issuing_authority": "SAMPLE PLANT QUARANTINE SERVICE",
+   "cert.valid_until": "10-Oct-2026"
+  }
+ },
+ {
+  "file": "PHY-105_phytosanitary_certificate.scan-photo.png",
+  "doc_type": "phytosanitary_certificate",
+  "document": "PHY-105",
+  "variant": "scan-photo",
+  "scanned": true,
+  "fields": {
+   "refs.document_no": "PHY-SYN-105",
+   "parties.shipper_name": "NOVA GEAR TRADING CO LTD",
+   "parties.consignee_name": "QATAR SAMPLE IMPORTS WLL",
+   "commercial.country_of_origin": "REPUBLIC OF KOREA",
+   "cert.issuing_authority": "SAMPLE PLANT QUARANTINE SERVICE",
+   "cert.valid_until": "10-Oct-2026"
+  }
+ },
+ {
+  "file": "HLT-106_health_certificate.pdf",
+  "doc_type": "health_certificate",
+  "document": "HLT-106",
+  "variant": "pdf",
+  "scanned": false,
+  "fields": {
+   "refs.document_no": "HLT-SYN-106",
+   "parties.shipper_name": "NOVA GEAR TRADING CO LTD",
+   "parties.consignee_name": "QATAR SAMPLE IMPORTS WLL",
+   "commercial.country_of_origin": "REPUBLIC OF KOREA",
+   "cert.issuing_authority": "SAMPLE VETERINARY SERVICE"
+  }
+ },
+ {
+  "file": "HLT-106_health_certificate.scan-skew.png",
+  "doc_type": "health_certificate",
+  "document": "HLT-106",
+  "variant": "scan-skew",
+  "scanned": true,
+  "fields": {
+   "refs.document_no": "HLT-SYN-106",
+   "parties.shipper_name": "NOVA GEAR TRADING CO LTD",
+   "parties.consignee_name": "QATAR SAMPLE IMPORTS WLL",
+   "commercial.country_of_origin": "REPUBLIC OF KOREA",
+   "cert.issuing_authority": "SAMPLE VETERINARY SERVICE"
+  }
+ },
+ {
+  "file": "HLT-106_health_certificate.scan-speckle.png",
+  "doc_type": "health_certificate",
+  "document": "HLT-106",
+  "variant": "scan-speckle",
+  "scanned": true,
+  "fields": {
+   "refs.document_no": "HLT-SYN-106",
+   "parties.shipper_name": "NOVA GEAR TRADING CO LTD",
+   "parties.consignee_name": "QATAR SAMPLE IMPORTS WLL",
+   "commercial.country_of_origin": "REPUBLIC OF KOREA",
+   "cert.issuing_authority": "SAMPLE VETERINARY SERVICE"
+  }
+ },
+ {
+  "file": "HLT-106_health_certificate.scan-lowdpi.png",
+  "doc_type": "health_certificate",
+  "document": "HLT-106",
+  "variant": "scan-lowdpi",
+  "scanned": true,
+  "fields": {
+   "refs.document_no": "HLT-SYN-106",
+   "parties.shipper_name": "NOVA GEAR TRADING CO LTD",
+   "parties.consignee_name": "QATAR SAMPLE IMPORTS WLL",
+   "commercial.country_of_origin": "REPUBLIC OF KOREA",
+   "cert.issuing_authority": "SAMPLE VETERINARY SERVICE"
+  }
+ },
+ {
+  "file": "HLT-106_health_certificate.scan-photo.png",
+  "doc_type": "health_certificate",
+  "document": "HLT-106",
+  "variant": "scan-photo",
+  "scanned": true,
+  "fields": {
+   "refs.document_no": "HLT-SYN-106",
+   "parties.shipper_name": "NOVA GEAR TRADING CO LTD",
+   "parties.consignee_name": "QATAR SAMPLE IMPORTS WLL",
+   "commercial.country_of_origin": "REPUBLIC OF KOREA",
+   "cert.issuing_authority": "SAMPLE VETERINARY SERVICE"
+  }
+ },
+ {
+  "file": "VGM-107_vgm_declaration.pdf",
+  "doc_type": "vgm_declaration",
+  "document": "VGM-107",
+  "variant": "pdf",
+  "scanned": false,
+  "fields": {
+   "refs.booking_no": "BKG-SYN-77",
+   "parties.shipper_name": "NOVA GEAR TRADING CO LTD",
+   "cargo.vgm_kg": "4620",
+   "cargo.tare_kg": "3900",
+   "cargo.containers.number": [
+    "MSKU1234565",
+    "TGHU3456780"
+   ],
+   "cargo.containers.seal": [
+    "SL1001",
+    "SL1002"
+   ]
+  }
+ },
+ {
+  "file": "VGM-107_vgm_declaration.scan-skew.png",
+  "doc_type": "vgm_declaration",
+  "document": "VGM-107",
+  "variant": "scan-skew",
+  "scanned": true,
+  "fields": {
+   "refs.booking_no": "BKG-SYN-77",
+   "parties.shipper_name": "NOVA GEAR TRADING CO LTD",
+   "cargo.vgm_kg": "4620",
+   "cargo.tare_kg": "3900",
+   "cargo.containers.number": [
+    "MSKU1234565",
+    "TGHU3456780"
+   ],
+   "cargo.containers.seal": [
+    "SL1001",
+    "SL1002"
+   ]
+  }
+ },
+ {
+  "file": "VGM-107_vgm_declaration.scan-speckle.png",
+  "doc_type": "vgm_declaration",
+  "document": "VGM-107",
+  "variant": "scan-speckle",
+  "scanned": true,
+  "fields": {
+   "refs.booking_no": "BKG-SYN-77",
+   "parties.shipper_name": "NOVA GEAR TRADING CO LTD",
+   "cargo.vgm_kg": "4620",
+   "cargo.tare_kg": "3900",
+   "cargo.containers.number": [
+    "MSKU1234565",
+    "TGHU3456780"
+   ],
+   "cargo.containers.seal": [
+    "SL1001",
+    "SL1002"
+   ]
+  }
+ },
+ {
+  "file": "VGM-107_vgm_declaration.scan-lowdpi.png",
+  "doc_type": "vgm_declaration",
+  "document": "VGM-107",
+  "variant": "scan-lowdpi",
+  "scanned": true,
+  "fields": {
+   "refs.booking_no": "BKG-SYN-77",
+   "parties.shipper_name": "NOVA GEAR TRADING CO LTD",
+   "cargo.vgm_kg": "4620",
+   "cargo.tare_kg": "3900",
+   "cargo.containers.number": [
+    "MSKU1234565",
+    "TGHU3456780"
+   ],
+   "cargo.containers.seal": [
+    "SL1001",
+    "SL1002"
+   ]
+  }
+ },
+ {
+  "file": "VGM-107_vgm_declaration.scan-photo.png",
+  "doc_type": "vgm_declaration",
+  "document": "VGM-107",
+  "variant": "scan-photo",
+  "scanned": true,
+  "fields": {
+   "refs.booking_no": "BKG-SYN-77",
+   "parties.shipper_name": "NOVA GEAR TRADING CO LTD",
+   "cargo.vgm_kg": "4620",
+   "cargo.tare_kg": "3900",
+   "cargo.containers.number": [
+    "MSKU1234565",
+    "TGHU3456780"
+   ],
+   "cargo.containers.seal": [
+    "SL1001",
+    "SL1002"
+   ]
+  }
+ },
+ {
+  "file": "SIN-108_supplier_invoice.pdf",
+  "doc_type": "supplier_invoice",
+  "document": "SIN-108",
+  "variant": "pdf",
+  "scanned": false,
+  "fields": {
+   "parties.supplier_name": "GULF STAR SHIPPING LINE LLC",
+   "refs.document_no": "GSL-INV-26-0412",
+   "dates.issue_date": "14-Sep-2026",
+   "refs.job_reference": "J-26-00777",
+   "refs.booking_no": "BKG-SYN-77",
+   "charges.currency": "USD",
+   "charges.total_amount": "4080.00",
+   "invoice.lines.description": [
+    "Ocean freight 40HC",
+    "Bunker adjustment factor",
+    "Documentation fee"
+   ],
+   "invoice.lines.amount": [
+    "3600.00",
+    "420.00",
+    "60.00"
+   ]
+  }
+ },
+ {
+  "file": "SIN-108_supplier_invoice.scan-skew.png",
+  "doc_type": "supplier_invoice",
+  "document": "SIN-108",
+  "variant": "scan-skew",
+  "scanned": true,
+  "fields": {
+   "parties.supplier_name": "GULF STAR SHIPPING LINE LLC",
+   "refs.document_no": "GSL-INV-26-0412",
+   "dates.issue_date": "14-Sep-2026",
+   "refs.job_reference": "J-26-00777",
+   "refs.booking_no": "BKG-SYN-77",
+   "charges.currency": "USD",
+   "charges.total_amount": "4080.00",
+   "invoice.lines.description": [
+    "Ocean freight 40HC",
+    "Bunker adjustment factor",
+    "Documentation fee"
+   ],
+   "invoice.lines.amount": [
+    "3600.00",
+    "420.00",
+    "60.00"
+   ]
+  }
+ },
+ {
+  "file": "SIN-108_supplier_invoice.scan-speckle.png",
+  "doc_type": "supplier_invoice",
+  "document": "SIN-108",
+  "variant": "scan-speckle",
+  "scanned": true,
+  "fields": {
+   "parties.supplier_name": "GULF STAR SHIPPING LINE LLC",
+   "refs.document_no": "GSL-INV-26-0412",
+   "dates.issue_date": "14-Sep-2026",
+   "refs.job_reference": "J-26-00777",
+   "refs.booking_no": "BKG-SYN-77",
+   "charges.currency": "USD",
+   "charges.total_amount": "4080.00",
+   "invoice.lines.description": [
+    "Ocean freight 40HC",
+    "Bunker adjustment factor",
+    "Documentation fee"
+   ],
+   "invoice.lines.amount": [
+    "3600.00",
+    "420.00",
+    "60.00"
+   ]
+  }
+ },
+ {
+  "file": "SIN-108_supplier_invoice.scan-lowdpi.png",
+  "doc_type": "supplier_invoice",
+  "document": "SIN-108",
+  "variant": "scan-lowdpi",
+  "scanned": true,
+  "fields": {
+   "parties.supplier_name": "GULF STAR SHIPPING LINE LLC",
+   "refs.document_no": "GSL-INV-26-0412",
+   "dates.issue_date": "14-Sep-2026",
+   "refs.job_reference": "J-26-00777",
+   "refs.booking_no": "BKG-SYN-77",
+   "charges.currency": "USD",
+   "charges.total_amount": "4080.00",
+   "invoice.lines.description": [
+    "Ocean freight 40HC",
+    "Bunker adjustment factor",
+    "Documentation fee"
+   ],
+   "invoice.lines.amount": [
+    "3600.00",
+    "420.00",
+    "60.00"
+   ]
+  }
+ },
+ {
+  "file": "SIN-108_supplier_invoice.scan-photo.png",
+  "doc_type": "supplier_invoice",
+  "document": "SIN-108",
+  "variant": "scan-photo",
+  "scanned": true,
+  "fields": {
+   "parties.supplier_name": "GULF STAR SHIPPING LINE LLC",
+   "refs.document_no": "GSL-INV-26-0412",
+   "dates.issue_date": "14-Sep-2026",
+   "refs.job_reference": "J-26-00777",
+   "refs.booking_no": "BKG-SYN-77",
+   "charges.currency": "USD",
+   "charges.total_amount": "4080.00",
+   "invoice.lines.description": [
+    "Ocean freight 40HC",
+    "Bunker adjustment factor",
+    "Documentation fee"
+   ],
+   "invoice.lines.amount": [
+    "3600.00",
+    "420.00",
+    "60.00"
+   ]
+  }
+ },
+ {
+  "file": "SIN-109_supplier_invoice.pdf",
+  "doc_type": "supplier_invoice",
+  "document": "SIN-109",
+  "variant": "pdf",
+  "scanned": false,
+  "fields": {
+   "parties.supplier_name": "SAMPLE PORT TERMINAL SERVICES WLL",
+   "refs.document_no": "SPT-26-8891",
+   "dates.issue_date": "16-Sep-2026",
+   "refs.job_reference": "J-26-00777",
+   "refs.bl_no": "SWB-SYN-3001",
+   "cargo.containers.number": [
+    "MSKU1234565"
+   ],
+   "charges.currency": "QAR",
+   "charges.total_amount": "3670.00",
+   "invoice.lines.description": [
+    "Terminal handling charge 40HC",
+    "Storage 3 days",
+    "Customs duty paid on behalf of consignee"
+   ],
+   "invoice.lines.amount": [
+    "1820.00",
+    "600.00",
+    "1250.00"
+   ]
+  }
+ },
+ {
+  "file": "SIN-109_supplier_invoice.scan-skew.png",
+  "doc_type": "supplier_invoice",
+  "document": "SIN-109",
+  "variant": "scan-skew",
+  "scanned": true,
+  "fields": {
+   "parties.supplier_name": "SAMPLE PORT TERMINAL SERVICES WLL",
+   "refs.document_no": "SPT-26-8891",
+   "dates.issue_date": "16-Sep-2026",
+   "refs.job_reference": "J-26-00777",
+   "refs.bl_no": "SWB-SYN-3001",
+   "cargo.containers.number": [
+    "MSKU1234565"
+   ],
+   "charges.currency": "QAR",
+   "charges.total_amount": "3670.00",
+   "invoice.lines.description": [
+    "Terminal handling charge 40HC",
+    "Storage 3 days",
+    "Customs duty paid on behalf of consignee"
+   ],
+   "invoice.lines.amount": [
+    "1820.00",
+    "600.00",
+    "1250.00"
+   ]
+  }
+ },
+ {
+  "file": "SIN-109_supplier_invoice.scan-speckle.png",
+  "doc_type": "supplier_invoice",
+  "document": "SIN-109",
+  "variant": "scan-speckle",
+  "scanned": true,
+  "fields": {
+   "parties.supplier_name": "SAMPLE PORT TERMINAL SERVICES WLL",
+   "refs.document_no": "SPT-26-8891",
+   "dates.issue_date": "16-Sep-2026",
+   "refs.job_reference": "J-26-00777",
+   "refs.bl_no": "SWB-SYN-3001",
+   "cargo.containers.number": [
+    "MSKU1234565"
+   ],
+   "charges.currency": "QAR",
+   "charges.total_amount": "3670.00",
+   "invoice.lines.description": [
+    "Terminal handling charge 40HC",
+    "Storage 3 days",
+    "Customs duty paid on behalf of consignee"
+   ],
+   "invoice.lines.amount": [
+    "1820.00",
+    "600.00",
+    "1250.00"
+   ]
+  }
+ },
+ {
+  "file": "SIN-109_supplier_invoice.scan-lowdpi.png",
+  "doc_type": "supplier_invoice",
+  "document": "SIN-109",
+  "variant": "scan-lowdpi",
+  "scanned": true,
+  "fields": {
+   "parties.supplier_name": "SAMPLE PORT TERMINAL SERVICES WLL",
+   "refs.document_no": "SPT-26-8891",
+   "dates.issue_date": "16-Sep-2026",
+   "refs.job_reference": "J-26-00777",
+   "refs.bl_no": "SWB-SYN-3001",
+   "cargo.containers.number": [
+    "MSKU1234565"
+   ],
+   "charges.currency": "QAR",
+   "charges.total_amount": "3670.00",
+   "invoice.lines.description": [
+    "Terminal handling charge 40HC",
+    "Storage 3 days",
+    "Customs duty paid on behalf of consignee"
+   ],
+   "invoice.lines.amount": [
+    "1820.00",
+    "600.00",
+    "1250.00"
+   ]
+  }
+ },
+ {
+  "file": "SIN-109_supplier_invoice.scan-photo.png",
+  "doc_type": "supplier_invoice",
+  "document": "SIN-109",
+  "variant": "scan-photo",
+  "scanned": true,
+  "fields": {
+   "parties.supplier_name": "SAMPLE PORT TERMINAL SERVICES WLL",
+   "refs.document_no": "SPT-26-8891",
+   "dates.issue_date": "16-Sep-2026",
+   "refs.job_reference": "J-26-00777",
+   "refs.bl_no": "SWB-SYN-3001",
+   "cargo.containers.number": [
+    "MSKU1234565"
+   ],
+   "charges.currency": "QAR",
+   "charges.total_amount": "3670.00",
+   "invoice.lines.description": [
+    "Terminal handling charge 40HC",
+    "Storage 3 days",
+    "Customs duty paid on behalf of consignee"
+   ],
+   "invoice.lines.amount": [
+    "1820.00",
+    "600.00",
+    "1250.00"
+   ]
+  }
+ },
+ {
+  "file": "SIN-110_supplier_invoice.pdf",
+  "doc_type": "supplier_invoice",
+  "document": "SIN-110",
+  "variant": "pdf",
+  "scanned": false,
+  "fields": {
+   "parties.supplier_name": "SAMPLE ROAD HAULAGE LLC",
+   "refs.document_no": "SRH-5521",
+   "dates.issue_date": "18-Sep-2026",
+   "refs.job_reference": "J-26-00777",
+   "cargo.containers.number": [
+    "MSKU1234565"
+   ],
+   "charges.currency": "QAR",
+   "charges.total_amount": "1700.00",
+   "invoice.lines.description": [
+    "Trucking Hamad Port to Doha warehouse",
+    "Waiting time 4 hours"
+   ],
+   "invoice.lines.amount": [
+    "1400.00",
+    "300.00"
+   ]
+  }
+ },
+ {
+  "file": "SIN-110_supplier_invoice.scan-skew.png",
+  "doc_type": "supplier_invoice",
+  "document": "SIN-110",
+  "variant": "scan-skew",
+  "scanned": true,
+  "fields": {
+   "parties.supplier_name": "SAMPLE ROAD HAULAGE LLC",
+   "refs.document_no": "SRH-5521",
+   "dates.issue_date": "18-Sep-2026",
+   "refs.job_reference": "J-26-00777",
+   "cargo.containers.number": [
+    "MSKU1234565"
+   ],
+   "charges.currency": "QAR",
+   "charges.total_amount": "1700.00",
+   "invoice.lines.description": [
+    "Trucking Hamad Port to Doha warehouse",
+    "Waiting time 4 hours"
+   ],
+   "invoice.lines.amount": [
+    "1400.00",
+    "300.00"
+   ]
+  }
+ },
+ {
+  "file": "SIN-110_supplier_invoice.scan-speckle.png",
+  "doc_type": "supplier_invoice",
+  "document": "SIN-110",
+  "variant": "scan-speckle",
+  "scanned": true,
+  "fields": {
+   "parties.supplier_name": "SAMPLE ROAD HAULAGE LLC",
+   "refs.document_no": "SRH-5521",
+   "dates.issue_date": "18-Sep-2026",
+   "refs.job_reference": "J-26-00777",
+   "cargo.containers.number": [
+    "MSKU1234565"
+   ],
+   "charges.currency": "QAR",
+   "charges.total_amount": "1700.00",
+   "invoice.lines.description": [
+    "Trucking Hamad Port to Doha warehouse",
+    "Waiting time 4 hours"
+   ],
+   "invoice.lines.amount": [
+    "1400.00",
+    "300.00"
+   ]
+  }
+ },
+ {
+  "file": "SIN-110_supplier_invoice.scan-lowdpi.png",
+  "doc_type": "supplier_invoice",
+  "document": "SIN-110",
+  "variant": "scan-lowdpi",
+  "scanned": true,
+  "fields": {
+   "parties.supplier_name": "SAMPLE ROAD HAULAGE LLC",
+   "refs.document_no": "SRH-5521",
+   "dates.issue_date": "18-Sep-2026",
+   "refs.job_reference": "J-26-00777",
+   "cargo.containers.number": [
+    "MSKU1234565"
+   ],
+   "charges.currency": "QAR",
+   "charges.total_amount": "1700.00",
+   "invoice.lines.description": [
+    "Trucking Hamad Port to Doha warehouse",
+    "Waiting time 4 hours"
+   ],
+   "invoice.lines.amount": [
+    "1400.00",
+    "300.00"
+   ]
+  }
+ },
+ {
+  "file": "SIN-110_supplier_invoice.scan-photo.png",
+  "doc_type": "supplier_invoice",
+  "document": "SIN-110",
+  "variant": "scan-photo",
+  "scanned": true,
+  "fields": {
+   "parties.supplier_name": "SAMPLE ROAD HAULAGE LLC",
+   "refs.document_no": "SRH-5521",
+   "dates.issue_date": "18-Sep-2026",
+   "refs.job_reference": "J-26-00777",
+   "cargo.containers.number": [
+    "MSKU1234565"
+   ],
+   "charges.currency": "QAR",
+   "charges.total_amount": "1700.00",
+   "invoice.lines.description": [
+    "Trucking Hamad Port to Doha warehouse",
+    "Waiting time 4 hours"
+   ],
+   "invoice.lines.amount": [
+    "1400.00",
+    "300.00"
+   ]
+  }
+ }
+]

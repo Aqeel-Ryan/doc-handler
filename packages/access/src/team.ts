@@ -14,7 +14,7 @@ import type { Role } from './permissions.ts';
 export async function listTeam(tx: Tx) {
   return {
     users: (await tx.query(
-      `SELECT u.id, u.email, u.display_name, u.role, u.department, u.company_department_id, d.name AS department_name, d.functions AS department_functions, u.shipment_scope, u.status, u.email_verified_at, u.created_at,
+      `SELECT u.id, u.email, u.display_name, u.role, u.department, u.company_department_id, d.name AS department_name, d.functions AS department_functions, u.shipment_scope, u.status, u.email_verified_at, u.created_at, u.capabilities,
               (SELECT max(last_seen_at) FROM auth_session s WHERE s.user_id = u.id) AS last_seen_at
        FROM app_user u LEFT JOIN company_department d ON d.tenant_id = u.tenant_id AND d.id = u.company_department_id ORDER BY u.status, u.display_name`)).rows,
     invites: (await tx.query(
@@ -39,7 +39,7 @@ export async function revokeInvite(tx: Tx, id: string, actor: string): Promise<b
   return true;
 }
 
-export interface UserPatch { role?: Role; department?: Department | null; departmentId?: string | null; shipment_scope?: 'all' | 'assigned'; status?: 'active' | 'deactivated' }
+export interface UserPatch { role?: Role; department?: Department | null; departmentId?: string | null; shipment_scope?: 'all' | 'assigned'; status?: 'active' | 'deactivated'; canDeclare?: boolean; canReleaseSanctions?: boolean }
 
 /**
  * Applies only the fields that change; null when there is no such user. Deactivation also signs the
@@ -69,6 +69,21 @@ export async function updateUser(tx: Tx, id: string, patch: UserPatch, actor: st
   if (patch.status && patch.status !== before.status) want.deactivated_reason = patch.status === 'deactivated' ? 'owner' : null;
   for (const k of ['role', 'department', 'company_department_id', 'shipment_scope', 'status', 'deactivated_reason']) {
     if (want[k] !== undefined && want[k] !== before[k]) { vals.push(want[k]); sets.push(`${k} = $${vals.length}`); }
+  }
+  if (patch.canDeclare !== undefined) {
+    const had = ((await tx.query(`SELECT capabilities FROM app_user WHERE id = $1`, [id])).rows[0]?.capabilities ?? []) as string[];
+    const has = had.includes('declarant');
+    if (patch.canDeclare !== has) {
+      await tx.query(`UPDATE app_user SET capabilities = $2 WHERE id = $1`, [id, patch.canDeclare ? [...had, 'declarant'] : had.filter((c) => c !== 'declarant')]);
+      await audit(tx, { actor, action: patch.canDeclare ? 'user.declarant_granted' : 'user.declarant_revoked', entity: 'user', entityId: id });
+    }
+  }
+  if (patch.canReleaseSanctions !== undefined) {
+    const had = ((await tx.query(`SELECT capabilities FROM app_user WHERE id = $1`, [id])).rows[0]?.capabilities ?? []) as string[];
+    if (patch.canReleaseSanctions !== had.includes('sanctions_officer')) {
+      await tx.query(`UPDATE app_user SET capabilities = $2 WHERE id = $1`, [id, patch.canReleaseSanctions ? [...had, 'sanctions_officer'] : had.filter((c) => c !== 'sanctions_officer')]);
+      await audit(tx, { actor, action: patch.canReleaseSanctions ? 'user.sanctions_officer_granted' : 'user.sanctions_officer_revoked', entity: 'user', entityId: id });
+    }
   }
   if (!sets.length) return before;
   const after = (await tx.query(`UPDATE app_user SET ${sets.join(', ')} WHERE id = $1 RETURNING id, role, department, company_department_id, shipment_scope, status`, vals)).rows[0];

@@ -18,7 +18,7 @@ import { openQuestions, pendingAmendment, type PendingAmendment } from './follow
 
 export interface QuoteView {
   id: string; partner_name: string; currency: string; unit_amount: number; unit: string; total_amount: number; converted: number | null; quote_currency: string;
-  transit_days: number | null; etd: string | null; valid_until: string | null; carrier: string | null; notes: string | null; eligible: boolean; reasons: string[]; flags: string[];
+  transit_days: number | null; etd: string | null; valid_until: string | null; carrier: string | null; /** direct, or via a transshipment port: only what the partner or the rate sheet said */ routing: 'direct' | 'via_hub' | null; via_port: string | null; notes: string | null; eligible: boolean; reasons: string[]; flags: string[];
   selected: boolean; confidence: string;
 }
 export interface MessageView extends Omit<JobMessageRow, 'created_at' | 'sent_at' | 'replied_at'> { created_at: Date; sent_at: Date | null; replied_at: Date | null; content_hash: string }
@@ -48,7 +48,7 @@ export async function salesView(tx: Tx, actor: Actor, jobId: string, now = new D
     messages: messages.map((m) => ({ ...m, content_hash: jobMessageHash(m) })),
     quotes: rank.ranked.map((r) => ({
       id: r.stored.id, partner_name: r.stored.partner_name, currency: r.stored.currency, unit_amount: Number(r.stored.unit_amount), unit: r.stored.unit, total_amount: Number(r.stored.total_amount),
-      converted: r.converted, quote_currency: rank.currency, transit_days: r.stored.transit_days, etd: r.stored.etd, valid_until: r.stored.valid_until, carrier: r.stored.carrier, notes: r.stored.notes,
+      converted: r.converted, quote_currency: rank.currency, transit_days: r.stored.transit_days, etd: r.stored.etd, valid_until: r.stored.valid_until, carrier: r.stored.carrier, routing: r.stored.routing ?? null, via_port: r.stored.via_port ?? null, notes: r.stored.notes,
       eligible: r.eligible, reasons: r.reasons, flags: r.notes, unit_said: r.stored.unit_said ?? null, compared_rule: r.compared?.rule ?? null, compared_parts: r.compared?.parts ?? [], incomplete: r.compared?.incomplete ?? [], warnings: r.stored.warnings ?? [], charge_notes: r.stored.charge_notes ?? [], other_charges: sectionTotals(r.stored.charges ?? []).filter((t) => t.section !== 'freight'), selected: r.stored.id === job.selected_quote_id, confidence: r.stored.confidence,
     })),
     suggested_id: rank.best?.stored.id ?? null, selected_id: job.selected_quote_id, customer_quote: customerQuote, margin: shipmentMargin(job, settings.default_margin_pct),

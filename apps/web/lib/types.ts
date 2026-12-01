@@ -87,11 +87,15 @@ export type TariffLookupResult =
       duty_printed: string | null; duty_percent: number | null;
       is_prohibited: boolean; is_special_goods: boolean;
       unit_amount: number | null; page: number;
+      /** the tariff edition this answer is from, and a note on its rates when that edition is of unknown source */
+      edition?: string | null; rate_note?: string | null;
     }
   | { status: 'not_found'; code12: string; message: string };
 
 /** GET /me: who is signed in and what they may do (the server enforces the same list). */
 export interface Me {
+  /** A demo company: its data is fictional. */
+  demo?: boolean;
   user: { id: string; email: string; display_name: string; role: string; department: string | null; department_id?: string | null; department_name?: string | null; functions?: string[]; shipment_scope: 'all' | 'assigned'; onboarding_done_at: string | null; email_verified_at: string | null; timezone: string | null; tour_hidden_at: string | null } | null;
   service: string | null;
   tenant: { id: string; name: string };
@@ -100,9 +104,11 @@ export interface Me {
   /** An Owner whose company has not yet confirmed its departments is taken through the setup wizard. */
   setup?: { departments_confirmed: boolean; needs_setup: boolean };
   permissions: string[];
+  modules: string[];
+  mfa?: { enabled: boolean; required: boolean };
+  landing?: string;
+  default_module?: string | null;
   settings_scope?: 'all' | 'templates' | null;
-  sandbox: boolean;
-  dev_reset: boolean;
 }
 
 /** GET /home: the three groups on Today. */
@@ -156,8 +162,9 @@ export interface DepartmentInfo { department: string; label: string; short: stri
 
 export interface JobItem {
   id: string; reference: string; customer_name: string | null; customer_email: string | null; direction: string | null; mode: string | null;
-  origin_country: string | null; origin_port: string | null; destination_country: string | null; destination_port: string | null;
-  commodity: string | null; container_type: string | null; container_count: number | null; weight_kg: number | null; volume_cbm: number | null;
+  origin_country: string | null; origin_port: string | null; destination_country: string | null; destination_port: string | null; discharge_port?: string | null; customs_entry_point?: string | null;
+  commodity: string | null; container_type: string | null; container_count: number | null; pallet_count?: number | null; weight_kg: number | null; volume_cbm: number | null;
+  pieces?: Array<{ qty: number; length_cm: number; width_cm: number; height_cm: number; weight_kg?: number | null }> | null;
   incoterm: string | null; ready_date: string | null; required_by: string | null;
   current_department: string; stage: string; stage_label: string; status: string; source: 'manual' | 'email'; shipment_id: string | null;
   access: 'work' | 'view'; created_at: string; updated_at: string;
@@ -166,31 +173,36 @@ export interface JobItem {
 }
 export interface JobDetailData extends JobItem {
   handoffs: Array<{ id: string; from_department: string; to_department: string; handed_by: string; note: string | null; created_at: string }>;
-  events: Array<{ id: string; department: string | null; kind: string; summary: string; actor: string; created_at: string }>;
+  events: Array<{ id: string; department: string | null; kind: string; summary: string; code?: string; params?: Record<string, string>; actor: string; created_at: string }>;
   can_hand_to: string[];
   ready_to_hand_on: boolean;
+  allocation: { user_id: string; name: string; by: string | null; at: string | null } | null;
+  handed_person: { user_id: string; name: string; department: string; by: string | null; at: string | null } | null;
 }
 
 export interface SalesMessage {
   id: string; kind: 'rfq' | 'customer_quote' | 'booking_confirmation' | 'document_request' | 'arrival_notice' | 'delivery_request' | 'truck_request' | 'truck_booking' | 'invoice' | 'payment_reminder' | 'enquiry_clarification' | 'status_update' | 'amendment_request' | 'late_fee_notice' | 'quote_followup'; status: 'draft' | 'sending' | 'sent' | 'failed'; partner_name: string | null;
   to_addrs: string[]; cc_addrs: string[]; subject: string; body: string; sent_at: string | null; replied_at: string | null; error: string | null; content_hash: string;
+  channel?: 'email' | 'whatsapp'; to_whatsapp?: string | null; wa_template?: boolean | null;
+  job_id?: string; language?: 'en' | 'ar' | 'both' | null; spec?: { kind?: string; template?: Array<{ lang: 'en' | 'ar'; source: 'user' | 'company' | 'code'; warnings?: string[] }>; blocked_fields?: string[] } | null;
 }
 export interface SalesQuote {
   id: string; partner_name: string; currency: string; unit_amount: number; unit: string; total_amount: number; converted: number | null; quote_currency: string;
-  transit_days: number | null; etd: string | null; valid_until: string | null; carrier: string | null; notes: string | null; eligible: boolean; reasons: string[]; flags: string[]; selected: boolean;
+  transit_days: number | null; etd: string | null; valid_until: string | null; carrier: string | null; routing?: 'direct' | 'via_hub' | null; via_port?: string | null; notes: string | null; eligible: boolean; reasons: string[]; flags: string[]; selected: boolean;
   warnings?: string[]; charge_notes?: string[]; other_charges?: Array<{ section: string; currency: string; total: number }>;
   unit_said?: string | null; compared_rule?: string | null; compared_parts?: Array<{ component: string; amount: number | null; source?: string }>; incomplete?: string[];
 }
 /** The margin Sales confirmed for a shipment. `confirmed` is true only for the partner quote that is chosen now. */
 export interface ShipmentMarginData { default_pct: number; pct: number | null; confirmed: boolean; set_by: string | null; set_at: string | null; note: string | null }
 export interface SalesViewData {
+  /** A margin rule's suggestion for the chosen quote (only for people who may see margins). Sales still confirms the margin. */
+  margin_suggestion?: { pct: number; why: string; ruleId: string } | null;
   margin: ShipmentMarginData;
   stage: string; can_work: boolean; deadline: string | null;
   settings: { default_margin_pct: number; rfq_wait_hours: number; quote_currency: string; quote_valid_days: number };
   partners_on_route: string[]; messages: SalesMessage[]; quotes: SalesQuote[]; suggested_id: string | null; selected_id: string | null;
   customer_quote: { cost_basis?: string | null; id: string; version: number; currency: string; cost_amount: number; margin_pct: number; sell_amount: number; valid_until: string | null; status: string } | null;
   mailbox: { connected: false } | { connected: true; id: string; address: string; provider: string; can_send: boolean };
-  sandbox: boolean;
   /** What could mean two things in the enquiry (left blank, asked of the customer), what is still missing, and changes the customer asked for. */
   open_questions: Array<{ field: string; said: string; options: Array<{ value: string; label: string }>; note?: string }>;
   /** Readings taken (numeric dates, "tons"): stated to the customer and corrected when they say otherwise. */
@@ -210,20 +222,24 @@ export interface FileSignalsData {
 }
 export type FileViewData =
   | { level: 'summary'; has_file: boolean; at_risk: boolean; risk_reasons: string[]; chases: { sent: number; open_draft: boolean }; missing: number; open_problems: number; received: number; total: number }
-  | { level: 'full'; shipment_id: string | null; can_work: boolean; at_risk: boolean; risk_reasons: string[]; chases: { sent: number; last_sent_at: string | null; last_replied_at: string | null; open_draft: boolean };
-      signals: FileSignalsData | null; messages: SalesMessage[]; mailbox: SalesViewData['mailbox']; sandbox: boolean };
+  | { level: 'full'; /** What the documents say that differs from the job itself (another port, other goods, half the weight). */ mismatches: Array<{ field: string; label: string; job: string; documents: string }>; shipment_id: string | null; can_work: boolean; at_risk: boolean; risk_reasons: string[]; chases: { sent: number; last_sent_at: string | null; last_replied_at: string | null; open_draft: boolean };
+      signals: FileSignalsData | null; messages: SalesMessage[]; mailbox: SalesViewData['mailbox'] };
 
 export interface CustomsViewData {
   hs_code: string | null; hs_status: 'provisional' | 'confirmed' | null; hs_set_by: string | null; hs_flag: string | null; cargo_value: number | null; cargo_currency: string | null; commodity: string | null;
   lookup: TariffLookupResult | { status: 'unavailable'; message: string } | null;
   estimate: { percent: number; amount: number; currency: string; note: string } | null;
   can_set: 'provisional' | 'confirmed' | null; can_flag: boolean;
+  /** From the company's own tariff database and uploaded rules only: "No rule configured" where there is nothing. */
+  duty_message: string | null;
+  rules: { status: 'none'; message: string; reason: string } | { status: 'rules'; hs_prefix: string; documents: string[]; permits: string[]; notes: string[]; sources: Array<{ set: string; version: string; line: number }> };
+  through_country: boolean; duty_paid_at: 'first_gcc_entry' | 'destination' | null; regime: 'clearance' | 'bonded' | 'transit' | 're_export' | null; bonded_warehouse: string | null; bonded_until: string | null; can_regime: boolean;
 }
 
 export interface DeclarationViewData {
   stage: string; can_work: boolean; worksheet: string | null;
   declaration: { status: 'draft' | 'ready' | 'submitted' | 'inspection' | 'duty_paid' | 'released'; missing: string[]; warnings: string[]; declaration_no: string | null; inspection_note: string | null;
-    duty_amount: number | null; duty_currency: string | null; receipt_ref: string | null } | null;
+    duty_amount: number | null; duty_currency: string | null; receipt_ref: string | null; kind?: 'import' | 'export' | 'bonded_entry' | 'bonded_release' | 'transit' | 're_export' } | null;
 }
 
 export interface TransportViewData {
@@ -232,19 +248,20 @@ export interface TransportViewData {
     contact_name: string | null; contact_phone: string | null; delivery_date: string | null; equipment: string | null; haulage_deadline: string | null; appointment_at: string | null; appointment_ref: string | null;
     gate_pass_ref: string | null; delivered_at: string | null; pod_note: string | null; empty_depot: string | null; empty_return_by: string | null } | null;
   quotes: Array<{ id: string; partner_name: string; currency: string; unit_amount: number; unit: string; total_amount: number; converted: number | null; quote_currency: string; eligible: boolean; reasons: string[]; notes: string | null; selected: boolean }>;
-  suggested_id: string | null; messages: SalesMessage[]; mailbox: SalesViewData['mailbox']; sandbox: boolean;
+  suggested_id: string | null; messages: SalesMessage[]; mailbox: SalesViewData['mailbox'];
 }
 export interface HaulierData { id: string; name: string; emails: string[]; active: boolean; areas: Array<{ id: string; port: string; area: string | null; equipment: string | null }> }
 
 export interface AccountsViewData {
+  can_decide_recharge?: boolean;
   can_work: boolean; stage: string;
   /** What Sales told Accounts: the margin they confirmed for this shipment (null: none confirmed yet). */
   sales_margin: { pct: number; default_pct: number; custom: boolean; set_by: string | null; set_at: string | null; note: string | null } | null;
   ledger: { currency: string; receivable: number | null; payable: number | null; profit: number | null; margin_pct: number | null; unconverted: string[];
-    charges: Array<{ id: string; kind: string; direction: 'receivable' | 'payable'; description: string; counterparty: string | null; amount: number; currency: string; supplier_invoice_ref: string | null; settled_at: string | null; settled_ref: string | null }> };
+    charges: Array<{ id: string; kind: string; direction: 'receivable' | 'payable'; description: string; counterparty: string | null; amount: number; currency: string; supplier_invoice_ref: string | null; settled_at: string | null; settled_ref: string | null; recharge_status?: 'needs_approval' | 'approved' | 'declined' | null; recharge_by?: string | null; recharge_note?: string | null }> };
   invoice: { invoice_no: string; status: 'draft' | 'issued' | 'paid' | 'void'; currency: string; total: number; due_date: string | null; paid_amount: number } | null;
   payments: Array<{ amount: number; received_on: string; reference: string | null }>;
-  messages: SalesMessage[]; mailbox: SalesViewData['mailbox']; sandbox: boolean;
+  messages: SalesMessage[]; mailbox: SalesViewData['mailbox'];
 }
 export interface ReceivableData { job_id: string; reference: string; customer_name: string | null; invoice_no: string; currency: string; total: number; paid_amount: number; outstanding: number; due_date: string | null; days_overdue: number }
 
@@ -265,5 +282,5 @@ export interface LateProposal {
 }
 export interface LateAmendmentData {
   proposal: LateProposal | null; messages?: SalesMessage[]; can_work?: boolean;
-  mailbox?: { connected: boolean; can_send?: boolean }; sandbox?: boolean;
+  mailbox?: { connected: boolean; can_send?: boolean };
 }

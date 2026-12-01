@@ -1,0 +1,216 @@
+{
+  "label": "structure vgm_declaration",
+  "recordedAt": "2026-11-19T13:59:46.307Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.booking_no": {
+        "value": "249871553",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "parties.shipper_name": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "unsure"
+      },
+      "cargo.containers": [
+        {
+          "number": {
+            "value": "MSKU4471880",
+            "block_ids": [
+              "b11"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "unsure"
+          },
+          "size_type": {
+            "value": "45G1",
+            "block_ids": [
+              "b12"
+            ],
+            "confidence": "certain"
+          }
+        },
+        {
+          "number": {
+            "value": "TGHU6204415",
+            "block_ids": [
+              "b17"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "unsure"
+          },
+          "size_type": {
+            "value": "45G1",
+            "block_ids": [
+              "b18"
+            ],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "cargo.vgm_kg": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "unsure"
+      },
+      "cargo.tare_kg": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "unsure"
+      },
+      "cargo.gross_weight_kg": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "unsure"
+      },
+      "other_details": [
+        {
+          "label": "Company",
+          "value": "ABC Trading LLC",
+          "block_ids": [
+            "b1"
+          ]
+        },
+        {
+          "label": "Company address and TRN",
+          "value": "Warehouse 14, Ras Al Khor Industrial 2 · Dubai, United Arab Emirates · TRN 100288471900003",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Document title",
+          "value": "VERIFIED GROSS MASS DECLARATION (SOLAS VI/2)",
+          "block_ids": [
+            "b3"
+          ]
+        },
+        {
+          "label": "MSKU4471880 tare kg",
+          "value": "3,750.00",
+          "block_ids": [
+            "b13"
+          ]
+        },
+        {
+          "label": "MSKU4471880 cargo kg",
+          "value": "9,120.00",
+          "block_ids": [
+            "b14"
+          ]
+        },
+        {
+          "label": "MSKU4471880 VGM kg",
+          "value": "12,870.00",
+          "block_ids": [
+            "b15"
+          ]
+        },
+        {
+          "label": "MSKU4471880 method",
+          "value": "Method 2",
+          "block_ids": [
+            "b16"
+          ]
+        },
+        {
+          "label": "TGHU6204415 tare kg",
+          "value": "3,750.00",
+          "block_ids": [
+            "b19"
+          ]
+        },
+        {
+          "label": "TGHU6204415 cargo kg",
+          "value": "9,120.00",
+          "block_ids": [
+            "b20"
+          ]
+        },
+        {
+          "label": "TGHU6204415 VGM kg",
+          "value": "12,870.00",
+          "block_ids": [
+            "b21"
+          ]
+        },
+        {
+          "label": "TGHU6204415 method",
+          "value": "Method 2",
+          "block_ids": [
+            "b22"
+          ]
+        },
+        {
+          "label": "Weighing party",
+          "value": "ABC Trading LLC",
+          "block_ids": [
+            "b23"
+          ]
+        },
+        {
+          "label": "Weighbridge reference",
+          "value": "WB/4471/2026",
+          "block_ids": [
+            "b24"
+          ]
+        },
+        {
+          "label": "Declaration date and time",
+          "value": "07-Oct-2026 1800 hrs",
+          "block_ids": [
+            "b25"
+          ]
+        },
+        {
+          "label": "VGM cut-off",
+          "value": "08-Oct-2026 1400 hrs",
+          "block_ids": [
+            "b26"
+          ]
+        },
+        {
+          "label": "Authorised person",
+          "value": "Rahul Menon",
+          "block_ids": [
+            "b29"
+          ]
+        },
+        {
+          "label": "Position",
+          "value": "Documentation",
+          "block_ids": [
+            "b30"
+          ]
+        },
+        {
+          "label": "Service term",
+          "value": "A container without a submitted VGM will not be loaded.",
+          "block_ids": [
+            "b32"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 3643,
+      "outputTokens": 2148
+    }
+  }
+}

@@ -1,0 +1,237 @@
+{
+  "model": "anthropic:claude-haiku-5-5:claude-haiku-5-5",
+  "rows": [
+    {
+      "id": "en01",
+      "via": "rules",
+      "right": 1,
+      "expected": 1,
+      "wrong": 0,
+      "noReference": false
+    },
+    {
+      "id": "en02",
+      "via": "rules",
+      "right": 1,
+      "expected": 1,
+      "wrong": 0,
+      "noReference": false
+    },
+    {
+      "id": "en03",
+      "via": "rules",
+      "right": 1,
+      "expected": 1,
+      "wrong": 0,
+      "noReference": false
+    },
+    {
+      "id": "en04",
+      "via": "rules",
+      "right": 1,
+      "expected": 1,
+      "wrong": 0,
+      "noReference": false
+    },
+    {
+      "id": "en05",
+      "via": "rules",
+      "right": 1,
+      "expected": 1,
+      "wrong": 0,
+      "noReference": false
+    },
+    {
+      "id": "en06",
+      "via": "model",
+      "right": 1,
+      "expected": 1,
+      "wrong": 0,
+      "noReference": false
+    },
+    {
+      "id": "en07",
+      "via": "model",
+      "right": 1,
+      "expected": 1,
+      "wrong": 0,
+      "noReference": false
+    },
+    {
+      "id": "en08",
+      "via": "model",
+      "right": 1,
+      "expected": 1,
+      "wrong": 0,
+      "noReference": false
+    },
+    {
+      "id": "en09",
+      "via": "model",
+      "right": 1,
+      "expected": 1,
+      "wrong": 0,
+      "noReference": false
+    },
+    {
+      "id": "en10",
+      "via": "model",
+      "right": 1,
+      "expected": 1,
+      "wrong": 0,
+      "noReference": false
+    },
+    {
+      "id": "en11",
+      "via": "model",
+      "right": 2,
+      "expected": 2,
+      "wrong": 0,
+      "noReference": false
+    },
+    {
+      "id": "en12",
+      "via": "model",
+      "right": 1,
+      "expected": 1,
+      "wrong": 0,
+      "noReference": false
+    },
+    {
+      "id": "ar01",
+      "via": "rules",
+      "right": 1,
+      "expected": 1,
+      "wrong": 0,
+      "noReference": false
+    },
+    {
+      "id": "ar02",
+      "via": "model",
+      "right": 1,
+      "expected": 1,
+      "wrong": 0,
+      "noReference": false
+    },
+    {
+      "id": "ar03",
+      "via": "rules",
+      "right": 1,
+      "expected": 1,
+      "wrong": 0,
+      "noReference": false
+    },
+    {
+      "id": "ar04",
+      "via": "model",
+      "right": 1,
+      "expected": 1,
+      "wrong": 0,
+      "noReference": false
+    },
+    {
+      "id": "ar05",
+      "via": "model",
+      "right": 1,
+      "expected": 1,
+      "wrong": 0,
+      "noReference": false
+    },
+    {
+      "id": "ar06",
+      "via": "model",
+      "right": 1,
+      "expected": 1,
+      "wrong": 0,
+      "noReference": false
+    },
+    {
+      "id": "ar07",
+      "via": "model",
+      "right": 1,
+      "expected": 1,
+      "wrong": 0,
+      "noReference": false
+    },
+    {
+      "id": "nr01",
+      "via": "none",
+      "right": 0,
+      "expected": 0,
+      "wrong": 0,
+      "noReference": true
+    },
+    {
+      "id": "nr02",
+      "via": "none",
+      "right": 0,
+      "expected": 0,
+      "wrong": 0,
+      "noReference": true
+    },
+    {
+      "id": "nr03",
+      "via": "none",
+      "right": 0,
+      "expected": 0,
+      "wrong": 0,
+      "noReference": true
+    },
+    {
+      "id": "nr04",
+      "via": "none",
+      "right": 0,
+      "expected": 0,
+      "wrong": 0,
+      "noReference": true
+    },
+    {
+      "id": "ns01",
+      "via": "none",
+      "right": 0,
+      "expected": 0,
+      "wrong": 0,
+      "noReference": false
+    },
+    {
+      "id": "ns02",
+      "via": "none",
+      "right": 0,
+      "expected": 0,
+      "wrong": 0,
+      "noReference": false
+    },
+    {
+      "id": "ns03",
+      "via": "none",
+      "right": 0,
+      "expected": 0,
+      "wrong": 0,
+      "noReference": false
+    },
+    {
+      "id": "ns04",
+      "via": "none",
+      "right": 0,
+      "expected": 0,
+      "wrong": 0,
+      "noReference": false
+    },
+    {
+      "id": "tr01",
+      "via": "rules",
+      "right": 1,
+      "expected": 1,
+      "wrong": 0,
+      "noReference": false
+    },
+    {
+      "id": "tr02",
+      "via": "none",
+      "right": 0,
+      "expected": 0,
+      "wrong": 0,
+      "noReference": false
+    }
+  ]
+}

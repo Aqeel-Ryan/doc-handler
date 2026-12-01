@@ -1,0 +1,351 @@
+{
+  "label": "structure supplier_invoice",
+  "recordedAt": "2026-11-29T20:48:56.866Z",
+  "latencyMs": 8113,
+  "response": {
+    "status": "ok",
+    "output": {
+      "parties.supplier_name": {
+        "value": "GULF CLEARANCE SERVICES CO",
+        "block_ids": [
+          "b2"
+        ],
+        "confidence": "certain"
+      },
+      "refs.document_no": {
+        "value": "GCS-26-3320",
+        "block_ids": [
+          "b5"
+        ],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": "22-Sep-2026",
+        "block_ids": [
+          "b7"
+        ],
+        "confidence": "certain"
+      },
+      "charges.currency": {
+        "value": "SAR",
+        "block_ids": [
+          "b13"
+        ],
+        "confidence": "certain"
+      },
+      "charges.total_amount": {
+        "value": "1,150.00",
+        "block_ids": [
+          "b46"
+        ],
+        "confidence": "certain"
+      },
+      "invoice.lines": [
+        {
+          "line_no": {
+            "value": "1",
+            "block_ids": [
+              "b21",
+              "b22"
+            ],
+            "confidence": "certain"
+          },
+          "description": {
+            "value": "Documentation",
+            "block_ids": [
+              "b21"
+            ],
+            "confidence": "certain"
+          },
+          "quantity": {
+            "value": "1",
+            "block_ids": [
+              "b22"
+            ],
+            "confidence": "certain"
+          },
+          "unit_price": {
+            "value": "100.00",
+            "block_ids": [
+              "b23"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "100.00",
+            "block_ids": [
+              "b24"
+            ],
+            "confidence": "certain"
+          },
+          "tax_amount": {
+            "value": "15.00",
+            "block_ids": [
+              "b26"
+            ],
+            "confidence": "certain"
+          },
+          "vat_percent": {
+            "value": "15",
+            "block_ids": [
+              "b25"
+            ],
+            "confidence": "certain"
+          },
+          "basis": {
+            "value": "per shipment",
+            "block_ids": [
+              "b27"
+            ],
+            "confidence": "certain"
+          }
+        },
+        {
+          "line_no": {
+            "value": "2",
+            "block_ids": [
+              "b28",
+              "b29"
+            ],
+            "confidence": "certain"
+          },
+          "description": {
+            "value": "Customs clearance",
+            "block_ids": [
+              "b28"
+            ],
+            "confidence": "certain"
+          },
+          "quantity": {
+            "value": "3",
+            "block_ids": [
+              "b29"
+            ],
+            "confidence": "certain"
+          },
+          "unit_price": {
+            "value": "200.00",
+            "block_ids": [
+              "b30"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "600.00",
+            "block_ids": [
+              "b31"
+            ],
+            "confidence": "certain"
+          },
+          "tax_amount": {
+            "value": "90.00",
+            "block_ids": [
+              "b33"
+            ],
+            "confidence": "certain"
+          },
+          "vat_percent": {
+            "value": "15",
+            "block_ids": [
+              "b32"
+            ],
+            "confidence": "certain"
+          },
+          "basis": {
+            "value": "per shipment",
+            "block_ids": [
+              "b34"
+            ],
+            "confidence": "certain"
+          }
+        },
+        {
+          "line_no": {
+            "value": "3",
+            "block_ids": [
+              "b35",
+              "b36"
+            ],
+            "confidence": "certain"
+          },
+          "description": {
+            "value": "Port dues (government fee)",
+            "block_ids": [
+              "b35"
+            ],
+            "confidence": "certain"
+          },
+          "quantity": {
+            "value": "1",
+            "block_ids": [
+              "b36"
+            ],
+            "confidence": "certain"
+          },
+          "unit_price": {
+            "value": "300.00",
+            "block_ids": [
+              "b37"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "300.00",
+            "block_ids": [
+              "b38"
+            ],
+            "confidence": "certain"
+          },
+          "tax_amount": {
+            "value": "45.00",
+            "block_ids": [
+              "b40"
+            ],
+            "confidence": "certain"
+          },
+          "vat_percent": {
+            "value": "15",
+            "block_ids": [
+              "b39"
+            ],
+            "confidence": "certain"
+          },
+          "basis": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "invoice.supplier_kind": {
+        "value": "agent",
+        "block_ids": [
+          "b1",
+          "b2"
+        ],
+        "confidence": "likely"
+      },
+      "refs.job_reference": {
+        "value": "J-26-00203",
+        "block_ids": [
+          "b11"
+        ],
+        "confidence": "certain"
+      },
+      "refs.bl_no": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "refs.booking_no": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.containers": [],
+      "dates.due_date": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "invoice.tax_total": {
+        "value": "150.00",
+        "block_ids": [
+          "b44"
+        ],
+        "confidence": "certain"
+      },
+      "parties.supplier_vat_no": {
+        "value": "300000000000003",
+        "block_ids": [
+          "b3"
+        ],
+        "confidence": "certain"
+      },
+      "finance.iban": {
+        "value": "SA0380000000608010167519",
+        "block_ids": [
+          "b50"
+        ],
+        "confidence": "certain"
+      },
+      "finance.bank_holder": {
+        "value": "GULF CLEARANCE SERVICES CO",
+        "block_ids": [
+          "b48"
+        ],
+        "confidence": "certain"
+      },
+      "finance.bank_name": {
+        "value": "SAMPLE NATIONAL BANK",
+        "block_ids": [
+          "b49"
+        ],
+        "confidence": "certain"
+      },
+      "finance.account_no": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "finance.swift": {
+        "value": "SMPLSARI",
+        "block_ids": [
+          "b51"
+        ],
+        "confidence": "certain"
+      },
+      "routing.vessel": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.voyage": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "other_details": [
+        {
+          "label": "Bill to",
+          "value": "DEMO FORWARDER CO",
+          "block_ids": [
+            "b8",
+            "b9"
+          ]
+        },
+        {
+          "label": "Subtotal",
+          "value": "1,000.00",
+          "block_ids": [
+            "b41",
+            "b42"
+          ]
+        },
+        {
+          "label": "VAT total",
+          "value": "150.00",
+          "block_ids": [
+            "b43",
+            "b44"
+          ]
+        },
+        {
+          "label": "Note",
+          "value": "Made-up document for software testing. Not a real invoice.",
+          "block_ids": [
+            "b52"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 8099,
+      "outputTokens": 2473
+    }
+  }
+}

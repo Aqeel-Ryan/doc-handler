@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { DOC_LABEL } from '@/lib/format';
 import type { Dict } from '@/lib/i18n';
 import { Icon } from '@/components/ui';
+import { T, useTr } from '@/components/T';
 
 interface Line { name: string; text: string; tone: 'ok' | 'need' | 'wait'; link?: { href: string; label: string } }
 
@@ -16,6 +17,7 @@ interface Line { name: string; text: string; tone: 'ok' | 'need' | 'wait'; link?
  * uploaded too, and progress shows in a panel at the bottom right (like Drive's upload panel).
  */
 export function Upload({ shipmentId, d, onUploaded, variant = 'zone' }: { shipmentId: string; d: Dict; onUploaded?: (r: { name: string; documentId: string }) => void; variant?: 'zone' | 'button' }) {
+  const tr = useTr();
   const router = useRouter();
   const files = useRef<HTMLInputElement>(null);
   const camera = useRef<HTMLInputElement>(null);
@@ -61,7 +63,7 @@ export function Upload({ shipmentId, d, onUploaded, variant = 'zone' }: { shipme
   const add = (l: Line) => { setClosed(false); setFolded(false); setLines((prev) => [...prev.filter((x) => x.name !== l.name), l]); };
 
   async function sendMail(file: File) {
-    add({ name: file.name, text: 'Reading the email…', tone: 'wait' });
+    add({ name: file.name, text: tr('Reading the email…'), tone: 'wait' });
     const fd = new FormData();
     fd.append('file', file);
     const r = await apiFetch(`/shipments/${shipmentId}/mail`, { method: 'POST', body: fd });
@@ -78,7 +80,7 @@ export function Upload({ shipmentId, d, onUploaded, variant = 'zone' }: { shipme
 
   async function sendOne(file: File, confirmLarge = false) {
     if (/\.(eml|msg)$/i.test(file.name)) return sendMail(file);
-    add({ name: file.name, text: 'Uploading…', tone: 'wait' });
+    add({ name: file.name, text: tr('Uploading…'), tone: 'wait' });
     const fd = new FormData();
     fd.append('file', file);
     if (type) fd.append('doc_type', type);
@@ -87,20 +89,20 @@ export function Upload({ shipmentId, d, onUploaded, variant = 'zone' }: { shipme
     if (r.status === 409 && !confirmLarge) {
       const message = await errorText(r);
       setLarge({ file, message });
-      add({ name: file.name, text: 'Waiting for your answer below.', tone: 'need' });
+      add({ name: file.name, text: tr('Waiting for your answer below.'), tone: 'need' });
       return;
     }
     if (!r.ok) return add({ name: file.name, text: await errorText(r), tone: 'need' });
     const body = await r.json();
     if (body.sameShipment) {
-      add({ name: file.name, tone: 'need', text: 'This file was already uploaded to this shipment. Nothing new was added.' });
+      add({ name: file.name, tone: 'need', text: tr('This file was already uploaded to this shipment. Nothing new was added.') });
     } else if (body.duplicate) {
       add({
-        name: file.name, tone: 'need', text: 'This file was already uploaded. It is added here too; MARSA checks whether it belongs.',
+        name: file.name, tone: 'need', text: tr('This file was already uploaded. It is added here too; MARSA checks whether it belongs.'),
         link: body.earlier ? { href: `/shipments/${body.earlier.shipmentId}`, label: `See the earlier upload on ${body.earlier.reference}` } : undefined,
       });
     } else {
-      add({ name: file.name, text: 'Received. MARSA is reading it.', tone: 'ok' });
+      add({ name: file.name, text: tr('Received. MARSA is reading it.'), tone: 'ok' });
     }
     onUploaded?.({ name: file.name, documentId: body.documentId });
   }
@@ -128,10 +130,10 @@ export function Upload({ shipmentId, d, onUploaded, variant = 'zone' }: { shipme
   );
   const largeAsk = large && (
     <div className="notice" role="alert" style={variant === 'button' ? { margin: 0, borderRadius: 0 } : undefined}>
-      <p style={{ margin: '0 0 8px' }}><b>{large.file.name}</b> is long: {large.message}. Read it anyway?</p>
+      <p style={{ margin: '0 0 8px' }}><b>{large.file.name}</b> <T>is long:</T> {large.message}<T>. Read it anyway?</T></p>
       <div className="actions">
-        <button className="button primary" type="button" onClick={async () => { const f = large.file; setLarge(null); await sendOne(f, true); router.refresh(); }}>Read it anyway</button>
-        <button className="button" type="button" onClick={() => { add({ name: large.file.name, text: 'Not uploaded.', tone: 'need' }); setLarge(null); }}>Not now</button>
+        <button className="button primary" type="button" onClick={async () => { const f = large.file; setLarge(null); await sendOne(f, true); router.refresh(); }}><T>Read it anyway</T></button>
+        <button className="button" type="button" onClick={() => { add({ name: large.file.name, text: tr('Not uploaded.'), tone: 'need' }); setLarge(null); }}><T>Not now</T></button>
       </div>
     </div>
   );
@@ -144,24 +146,24 @@ export function Upload({ shipmentId, d, onUploaded, variant = 'zone' }: { shipme
     return (
       <>
         <details className="add-doc" ref={menu}>
-          <summary className="button primary small-btn"><Icon name="plus" size={18} />Add document</summary>
+          <summary className="button primary small-btn"><Icon name="plus" size={18} /><T>Add document</T></summary>
           <div className="add-doc-menu">
-            <button className="button primary" type="button" onClick={() => { closeMenu(); files.current?.click(); }}>Choose files</button>
-            <button className="button" type="button" onClick={() => { closeMenu(); camera.current?.click(); }}><Icon name="camera" />Take a photo</button>
+            <button className="button primary" type="button" onClick={() => { closeMenu(); files.current?.click(); }}><T>Choose files</T></button>
+            <button className="button" type="button" onClick={() => { closeMenu(); camera.current?.click(); }}><Icon name="camera" /><T>Take a photo</T></button>
             {typeSelect}
-            <span className="small muted">PDFs, photos (JPG, PNG, TIFF) or a saved email (.eml, .msg). You can also drop files anywhere on this page.</span>
+            <span className="small muted"><T>PDFs, photos (JPG, PNG, TIFF) or a saved email (.eml, .msg). You can also drop files anywhere on this page.</T></span>
           </div>
         </details>
         {inputs}
-        {drag && <div className="drop-overlay" aria-hidden><div><Icon name="upload" size={32} /><b>Drop to add to this shipment</b></div></div>}
+        {drag && <div className="drop-overlay" aria-hidden><div><Icon name="upload" size={32} /><b><T>Drop to add to this shipment</T></b></div></div>}
         {(lines.length > 0 || large) && !closed && (
-          <div className="upload-panel" role="region" aria-label="Uploads">
+          <div className="upload-panel" role="region" aria-label={tr('Uploads')}>
             <div className="upload-panel-head">
-              <b aria-live="polite">{large && !waiting ? 'One file needs your answer' : title}</b>
-              <button type="button" className="icon-btn" aria-label={folded ? 'Show uploads' : 'Hide uploads'} aria-expanded={!folded} onClick={() => setFolded(!folded)}>
+              <b aria-live="polite">{large && !waiting ? tr('One file needs your answer') : title}</b>
+              <button type="button" className="icon-btn" aria-label={folded ? tr('Show uploads') : tr('Hide uploads')} aria-expanded={!folded} onClick={() => setFolded(!folded)}>
                 <span style={{ display: 'inline-flex', transform: folded ? 'rotate(180deg)' : undefined }}><Icon name="chevronDown" /></span>
               </button>
-              <button type="button" className="icon-btn" aria-label="Close" disabled={waiting > 0 || !!large} title={waiting ? 'Wait for uploads to finish' : undefined} onClick={() => { setClosed(true); setLines([]); }}><Icon name="x" /></button>
+              <button type="button" className="icon-btn" aria-label={tr('Close')} disabled={waiting > 0 || !!large} title={waiting ? tr('Wait for uploads to finish') : undefined} onClick={() => { setClosed(true); setLines([]); }}><Icon name="x" /></button>
             </div>
             {!folded && (
               <>
@@ -192,12 +194,12 @@ export function Upload({ shipmentId, d, onUploaded, variant = 'zone' }: { shipme
         onDrop={(e) => { e.preventDefault(); setDrag(false); send(e.dataTransfer.files); }}
       >
         <span className="icon-disc accent"><Icon name="upload" /></span>
-        <b>Drag your files here</b>
+        <b><T>Drag your files here</T></b>
         <div className="buttons">
-          <button className="button primary" type="button" onClick={() => files.current?.click()}>Choose files</button>
-          <button className="button" type="button" onClick={() => camera.current?.click()}><Icon name="camera" />Take a photo</button>
+          <button className="button primary" type="button" onClick={() => files.current?.click()}><T>Choose files</T></button>
+          <button className="button" type="button" onClick={() => camera.current?.click()}><Icon name="camera" /><T>Take a photo</T></button>
         </div>
-        <span className="small muted">PDFs and photos (JPG, PNG or TIFF) both work. You can also drop a saved email (.eml or .msg): its attachments are added and the email is linked, without its text being kept.</span>
+        <span className="small muted"><T>PDFs and photos (JPG, PNG or TIFF) both work. You can also drop a saved email (.eml or .msg): its attachments are added and the email is linked, without its text being kept.</T></span>
         {typeSelect}
         {inputs}
       </div>

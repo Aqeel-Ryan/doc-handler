@@ -2,6 +2,8 @@
 type: guide
 status: current
 summary: "Connect Zoho or any IMAP mailbox with an app password; what MARSA can see; details for the IT person."
+known-issues:
+  - "Says Microsoft 365 / Outlook is not supported; Outlook now connects through Graph (docs/guides/MICROSOFT-SETUP), just not over IMAP"
 aliases: ["Zoho setup", "IMAP setup"]
 tags: [marsa/setup, marsa/mail]
 ---
@@ -9,7 +11,7 @@ tags: [marsa/setup, marsa/mail]
 
 For the person connecting their own mailbox, and for a company's IT person who wants to know what MARSA can and cannot do. About 5 minutes.
 
-MARSA connects with an **app password**: a separate password made only for MARSA, which you can delete at any time without changing your normal password. MARSA does not connect Microsoft 365 / Outlook this way, because Microsoft does not accept passwords for this: an Outlook mailbox uses "Connect Outlook" instead, which reads through Microsoft Graph (see [[docs/guides/MICROSOFT-SETUP]]). A Google mailbox uses "Connect Google" instead (see [[docs/guides/GOOGLE-SETUP]]).
+MARSA connects with an **app password**: a separate password made only for MARSA, which you can delete at any time without changing your normal password. MARSA does not support Microsoft 365 / Outlook this way, because Microsoft does not accept passwords for this; drop those emails onto the shipment as files for now. A Google mailbox uses "Connect Google" instead (see [[docs/guides/GOOGLE-SETUP]]).
 
 ## 1. In Zoho: turn on IMAP
 
@@ -52,13 +54,13 @@ You need one if you use two-factor sign-in, or if you sign in to Zoho with Googl
 | IMAP is turned off for this mailbox | Step 1 above |
 | The mail server's security certificate could not be verified | The server name is wrong (for example a region mismatch). Copy it again from Server Configuration Details |
 | MARSA could not reach the mail server | Check the server name and port. If they are right, try again later |
-| This mailbox is on Microsoft 365 / on Google | Not connected this way: use Connect Outlook ([[docs/guides/MICROSOFT-SETUP]]) or Connect Google (see the top of this page) |
+| This mailbox is on Microsoft 365 / on Google | Not connected this way (see the top of this page) |
 
 ## 4. Sending (optional, separate step)
 
 MARSA can only read until you allow sending. On **Account → Your email**, press **Allow MARSA to send from this mailbox**. MARSA checks that the SMTP server accepts the app password and sends nothing.
 
-After that, a message is sent only when a person opens it, reads exactly what will be sent on **Check before sending**, and presses **Send now**. MARSA never sends by itself. While the company is in **Sandbox** (the default), every message goes to the Owner's own address with "[SANDBOX]" in the subject, never to a customer.
+After that, a message is sent only when a person opens it, reads exactly what will be sent on **Check before sending**, and presses **Send now**. MARSA never sends by itself. Every message goes to the recipients written on it, so try it first with an address of your own.
 
 **Save a copy in Sent** (on by default): MARSA puts a copy of each message it sent in your Sent folder, so you can see it in Zoho. Some mail servers already save a copy of everything sent through them. If you see each MARSA message twice in Sent, turn this off on the Account page.
 

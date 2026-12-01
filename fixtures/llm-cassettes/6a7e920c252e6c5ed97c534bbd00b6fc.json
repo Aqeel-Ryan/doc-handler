@@ -1,0 +1,136 @@
+{
+  "label": "structure proof_of_delivery",
+  "recordedAt": "2026-11-19T14:02:42.250Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.document_no": {
+        "value": "POD-4476-01",
+        "block_ids": [
+          "b8"
+        ],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": "2026-11-15",
+        "block_ids": [
+          "b8"
+        ],
+        "confidence": "likely"
+      },
+      "parties.consignee_name": {
+        "value": "Al Masah Building Supplies Co.",
+        "block_ids": [
+          "b13",
+          "b14",
+          "b15"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "40 Pallets",
+        "block_ids": [
+          "b28",
+          "b29"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "Pallets",
+        "block_ids": [
+          "b29"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "other_details": [
+        {
+          "label": "Company",
+          "value": "AL SHOULA HAULAGE EST.",
+          "block_ids": [
+            "b1",
+            "b2",
+            "b3"
+          ]
+        },
+        {
+          "label": "Header contact",
+          "value": "Container haulage · Dammam · +966 13 812 4476",
+          "block_ids": [
+            "b4",
+            "b5"
+          ]
+        },
+        {
+          "label": "Delivery address",
+          "value": "King Saud Street, 2nd Industrial City, Dammam 34326, Saudi Arabia",
+          "block_ids": [
+            "b16",
+            "b17",
+            "b18",
+            "b19",
+            "b20",
+            "b21"
+          ]
+        },
+        {
+          "label": "Containers",
+          "value": "CMAU4476010 · TCLU8029478",
+          "block_ids": [
+            "b23",
+            "b24"
+          ]
+        },
+        {
+          "label": "Seals intact on arrival",
+          "value": "Yes",
+          "block_ids": [
+            "b25",
+            "b26"
+          ]
+        },
+        {
+          "label": "Condition",
+          "value": "Apparent good order and condition",
+          "block_ids": [
+            "b31",
+            "b32",
+            "b33",
+            "b34"
+          ]
+        },
+        {
+          "label": "Delivered on",
+          "value": "2026-11-15 10:20",
+          "block_ids": [
+            "b35",
+            "b36",
+            "b37"
+          ]
+        },
+        {
+          "label": "Received by",
+          "value": "Faisal Al Qahtani",
+          "block_ids": [
+            "b38",
+            "b39",
+            "b40",
+            "b41"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 3147,
+      "outputTokens": 1584
+    }
+  }
+}

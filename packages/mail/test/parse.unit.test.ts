@@ -63,7 +63,7 @@ describe('fromAuthenticationFailed', () => {
 });
 
 describe('outgoing mail', () => {
-  const view = { from: 'a@x.test', to: ['b@y.test'], cc: [], subject: 'S', body: 'B', attachments: [], sandbox: true, delivered_to: ['o@x.test'], delivered_subject: '[SANDBOX] S' };
+  const view = { from: 'a@x.test', to: ['b@y.test'], cc: [], subject: 'S', body: 'B', attachments: [], delivered_to: ['o@x.test'], delivered_subject: 'S' };
 
   it('any edit changes the content hash', () => {
     const h = contentHash(view);
@@ -84,5 +84,16 @@ describe('outgoing mail', () => {
 
   it('hashes Message-IDs case-insensitively', () => {
     expect(hashMessageId(' <ABC@x.test> ')).toBe(hashMessageId('<abc@x.test>'));
+  });
+});
+
+describe('the sender display name', () => {
+  it('is kept beside the address, so the customer is named by a person, not by the domain', async () => {
+    const raw = new TextEncoder().encode('From: "Sara Al Noor" <sara@client.test>\r\nTo: sales@x.test\r\nSubject: Hi\r\nMessage-ID: <a@client.test>\r\n\r\nHello\r\n');
+    const m = await parseEml(raw);
+    expect(m.from).toBe('sara@client.test');
+    expect(m.fromName).toBe('Sara Al Noor');
+    const bare = await parseEml(new TextEncoder().encode('From: sara@client.test\r\nTo: sales@x.test\r\nSubject: Hi\r\n\r\nHello\r\n'));
+    expect(bare.fromName).toBeNull();
   });
 });

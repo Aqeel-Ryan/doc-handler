@@ -1,0 +1,275 @@
+{
+  "label": "structure customs_declaration",
+  "recordedAt": "2026-11-19T13:53:06.652Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.document_no": {
+        "value": "EX-2026-4457-01",
+        "block_ids": [
+          "b12"
+        ],
+        "confidence": "likely"
+      },
+      "refs.bl_no": {
+        "value": "GLS4457HBL01",
+        "block_ids": [
+          "b86"
+        ],
+        "confidence": "unsure"
+      },
+      "refs.invoice_no": {
+        "value": "INV-44572",
+        "block_ids": [
+          "b83"
+        ],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": "Arabian Chemical Supplies LLC",
+        "block_ids": [
+          "b32",
+          "b33",
+          "b34",
+          "b35"
+        ],
+        "confidence": "likely"
+      },
+      "parties.consignee_cr_no": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.pol": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.pod": {
+        "value": "Jeddah Islamic Port",
+        "block_ids": [
+          "b48",
+          "b49",
+          "b50"
+        ],
+        "confidence": "likely"
+      },
+      "routing.place_of_delivery": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "commercial.country_of_origin": {
+        "value": "United Arab Emirates",
+        "block_ids": [
+          "b42",
+          "b43",
+          "b44"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.hs_codes": [
+        {
+          "value": "2815.12.00.00.00",
+          "block_ids": [
+            "b55"
+          ],
+          "confidence": "certain"
+        }
+      ],
+      "cargo.goods_description": {
+        "value": "Sodium hydroxide solution, 48% aqueous",
+        "block_ids": [
+          "b58",
+          "b59",
+          "b60",
+          "b61",
+          "b62"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "80 IBC Totes",
+        "block_ids": [
+          "b66",
+          "b67",
+          "b68"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "IBC Totes",
+        "block_ids": [
+          "b67",
+          "b68"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "21,600.00 kg",
+        "block_ids": [
+          "b71"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.net_weight_kg": {
+        "value": "20,800.00 kg",
+        "block_ids": [
+          "b74"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.containers": [
+        {
+          "number": {
+            "value": "MSKU4457011",
+            "block_ids": [
+              "b94"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        },
+        {
+          "number": {
+            "value": "MRKU6044571",
+            "block_ids": [
+              "b96"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "commercial.currency": {
+        "value": "USD",
+        "block_ids": [
+          "b77"
+        ],
+        "confidence": "certain"
+      },
+      "commercial.total_amount": {
+        "value": "21,440.00",
+        "block_ids": [
+          "b78"
+        ],
+        "confidence": "certain"
+      },
+      "other_details": [
+        {
+          "label": "Authority",
+          "value": "DUBAI CUSTOMS",
+          "block_ids": [
+            "b1",
+            "b2"
+          ]
+        },
+        {
+          "label": "Declaration type",
+          "value": "Export",
+          "block_ids": [
+            "b16",
+            "b17"
+          ]
+        },
+        {
+          "label": "Declarant / broker",
+          "value": "Gulf Line Shipping LLC",
+          "block_ids": [
+            "b21",
+            "b22",
+            "b23",
+            "b24"
+          ]
+        },
+        {
+          "label": "Agent code",
+          "value": "44718",
+          "block_ids": [
+            "b27",
+            "b28"
+          ]
+        },
+        {
+          "label": "Business code",
+          "value": "BC-4457-DXB",
+          "block_ids": [
+            "b37",
+            "b38"
+          ]
+        },
+        {
+          "label": "Incoterm",
+          "value": "DAP",
+          "block_ids": [
+            "b80"
+          ]
+        },
+        {
+          "label": "Vessel / voyage",
+          "value": "MAERSK JALAN 618S",
+          "block_ids": [
+            "b90",
+            "b91",
+            "b92"
+          ]
+        },
+        {
+          "label": "Attached documents",
+          "value": "commercial invoice, packing list, bill of lading, certificate of origin",
+          "block_ids": [
+            "b97",
+            "b98",
+            "b99",
+            "b100",
+            "b101",
+            "b102",
+            "b103",
+            "b104",
+            "b105",
+            "b106",
+            "b107"
+          ]
+        },
+        {
+          "label": "Notice",
+          "value": "Data sheet only — not a filed declaration. Filing is performed by the licensed broker under their own credentials.",
+          "block_ids": [
+            "b108"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 5554,
+      "outputTokens": 2434
+    }
+  }
+}

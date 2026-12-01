@@ -1,0 +1,6 @@
+ref,type,name,name_ar,aliases,country,dob,id_numbers,remarks
+SYN-001,individual,Mohammed Al Rashid,محمد الراشد,Abu Rashid|M. Rashid,QA,1970-01-01,P1234567,SYNTHETIC TEST ENTRY - not a real person
+SYN-002,entity,Northern Star Shipping Co,,Northstar Marine,XX,,REG-77001;REG-77002,SYNTHETIC TEST ENTRY - not a real company
+SYN-003,vessel,Ocean Phantom,,,XX,,IMO9999990,SYNTHETIC TEST ENTRY - not a real vessel
+SYN-004,individual,Khalid Hussein Farouk,خالد حسين فاروق,,XX,1980-05-05,,SYNTHETIC TEST ENTRY - not a real person
+SYN-005,entity,Zephyr Meridian Trading,مؤسسة زفير ميريديان,Zephyr Trading,XX,,,SYNTHETIC TEST ENTRY - not a real company

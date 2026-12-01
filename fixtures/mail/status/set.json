@@ -1,0 +1,459 @@
+[
+ {
+  "id": "en01",
+  "lang": "en",
+  "subject": "Discharge notice",
+  "body": "Dear partner, container MSKU1234565 was discharged on 12 Nov 2026 at Hamad Port. Regards, Terminal ops",
+  "date": "2026-11-12T09:00:00Z",
+  "is_status": true,
+  "has_reference": true,
+  "expected": [
+   {
+    "kind": "discharged",
+    "date": "2026-11-12",
+    "container_no": "MSKU1234565",
+    "bl_no": null,
+    "booking_no": null
+   }
+  ]
+ },
+ {
+  "id": "en02",
+  "lang": "en",
+  "subject": "Vessel departure - booking 249871553",
+  "body": "Please note the vessel has sailed on 2026-11-05 from Jebel Ali.",
+  "date": "2026-11-05T16:00:00Z",
+  "is_status": true,
+  "has_reference": true,
+  "expected": [
+   {
+    "kind": "departed",
+    "date": "2026-11-05",
+    "container_no": null,
+    "bl_no": null,
+    "booking_no": "249871553"
+   }
+  ]
+ },
+ {
+  "id": "en03",
+  "lang": "en",
+  "subject": "Customs update",
+  "body": "B/L HBL-A-9001: customs hold placed on 13/11/2026 due to documents under review.",
+  "date": "2026-11-13T08:00:00Z",
+  "is_status": true,
+  "has_reference": true,
+  "expected": [
+   {
+    "kind": "customs_held",
+    "date": "2026-11-13",
+    "container_no": null,
+    "bl_no": "HBL-A-9001",
+    "booking_no": null
+   }
+  ]
+ },
+ {
+  "id": "en04",
+  "lang": "en",
+  "subject": "Released",
+  "body": "Container TGHU3456780 released by customs on 14 Nov 2026.",
+  "date": "2026-11-14T10:00:00Z",
+  "is_status": true,
+  "has_reference": true,
+  "expected": [
+   {
+    "kind": "customs_released",
+    "date": "2026-11-14",
+    "container_no": "TGHU3456780",
+    "bl_no": null,
+    "booking_no": null
+   }
+  ]
+ },
+ {
+  "id": "en05",
+  "lang": "en",
+  "subject": "Gate out",
+  "body": "Container TGHU3456780 gate-out completed Nov 15, 2026. Truck TRK 4471.",
+  "date": "2026-11-15T12:00:00Z",
+  "is_status": true,
+  "has_reference": true,
+  "expected": [
+   {
+    "kind": "gate_out",
+    "date": "2026-11-15",
+    "container_no": "TGHU3456780",
+    "bl_no": null,
+    "booking_no": null
+   }
+  ]
+ },
+ {
+  "id": "en06",
+  "lang": "en",
+  "subject": "Update on your cargo",
+  "body": "Good news: the units for booking 249871553 finished coming off the ship yesterday and are now in the yard. Date of discharge 12 November 2026.",
+  "date": "2026-11-13T07:00:00Z",
+  "is_status": true,
+  "has_reference": true,
+  "expected": [
+   {
+    "kind": "discharged",
+    "date": "2026-11-12",
+    "container_no": null,
+    "bl_no": null,
+    "booking_no": "249871553"
+   }
+  ]
+ },
+ {
+  "id": "en07",
+  "lang": "en",
+  "subject": "RE: MSKU1234565",
+  "body": "Our vessel docked this morning. Your box MSKU1234565 is on the quay awaiting the customs window.",
+  "date": "2026-11-14T06:30:00Z",
+  "is_status": true,
+  "has_reference": true,
+  "expected": [
+   {
+    "kind": "arrived",
+    "date": "2026-11-14",
+    "container_no": "MSKU1234565",
+    "bl_no": null,
+    "booking_no": null
+   }
+  ]
+ },
+ {
+  "id": "en08",
+  "lang": "en",
+  "subject": "Examination required",
+  "body": "Customs examiners have requested to open container TGHU3456780 on 16 Nov 2026. We will advise on timing.",
+  "date": "2026-11-16T08:00:00Z",
+  "is_status": true,
+  "has_reference": true,
+  "expected": [
+   {
+    "kind": "customs_inspection",
+    "date": "2026-11-16",
+    "container_no": "TGHU3456780",
+    "bl_no": null,
+    "booking_no": null
+   }
+  ]
+ },
+ {
+  "id": "en09",
+  "lang": "en",
+  "subject": "Customs clearance",
+  "body": "Bill of lading HBL-A-9001 is cleared and the cargo may now be collected. Cleared 17 Nov 2026.",
+  "date": "2026-11-17T09:00:00Z",
+  "is_status": true,
+  "has_reference": true,
+  "expected": [
+   {
+    "kind": "customs_released",
+    "date": "2026-11-17",
+    "container_no": null,
+    "bl_no": "HBL-A-9001",
+    "booking_no": null
+   }
+  ]
+ },
+ {
+  "id": "en10",
+  "lang": "en",
+  "subject": "Proof of delivery",
+  "body": "The consignee signed for the goods on 18 Nov 2026. Container MSKU1234565, booking 249871553.",
+  "date": "2026-11-18T15:00:00Z",
+  "is_status": true,
+  "has_reference": true,
+  "expected": [
+   {
+    "kind": "delivered",
+    "date": "2026-11-18",
+    "container_no": "MSKU1234565",
+    "bl_no": null,
+    "booking_no": "249871553"
+   }
+  ]
+ },
+ {
+  "id": "en11",
+  "lang": "en",
+  "subject": "Two boxes",
+  "body": "MSKU1234565 and TGHU3456780 were both put on board on 5 Nov 2026 (booking 249871553).",
+  "date": "2026-11-05T20:00:00Z",
+  "is_status": true,
+  "has_reference": true,
+  "expected": [
+   {
+    "kind": "departed",
+    "date": "2026-11-05",
+    "container_no": "MSKU1234565",
+    "bl_no": null,
+    "booking_no": "249871553"
+   },
+   {
+    "kind": "departed",
+    "date": "2026-11-05",
+    "container_no": "TGHU3456780",
+    "bl_no": null,
+    "booking_no": "249871553"
+   }
+  ]
+ },
+ {
+  "id": "en12",
+  "lang": "en",
+  "subject": "Delay at port",
+  "body": "Booking 777000111 is held at customs from 15 Nov 2026 because the certificate of origin is missing.",
+  "date": "2026-11-15T11:00:00Z",
+  "is_status": true,
+  "has_reference": true,
+  "expected": [
+   {
+    "kind": "customs_held",
+    "date": "2026-11-15",
+    "container_no": null,
+    "bl_no": null,
+    "booking_no": "777000111"
+   }
+  ]
+ },
+ {
+  "id": "ar01",
+  "lang": "ar",
+  "subject": "إشعار تفريغ",
+  "body": "تم التفريغ للحاوية MSKU1234565 بتاريخ 2026-11-12 في ميناء حمد.",
+  "date": "2026-11-12T09:00:00Z",
+  "is_status": true,
+  "has_reference": true,
+  "expected": [
+   {
+    "kind": "discharged",
+    "date": "2026-11-12",
+    "container_no": "MSKU1234565",
+    "bl_no": null,
+    "booking_no": null
+   }
+  ]
+ },
+ {
+  "id": "ar02",
+  "lang": "ar",
+  "subject": "مغادرة السفينة",
+  "body": "أبحرت السفينة بتاريخ 2026-11-05 للحجز رقم 249871553.",
+  "date": "2026-11-05T16:00:00Z",
+  "is_status": true,
+  "has_reference": true,
+  "expected": [
+   {
+    "kind": "departed",
+    "date": "2026-11-05",
+    "container_no": null,
+    "bl_no": null,
+    "booking_no": "249871553"
+   }
+  ]
+ },
+ {
+  "id": "ar03",
+  "lang": "ar",
+  "subject": "حجز جمركي",
+  "body": "حجز جمركي على البوليصة HBL-A-9001 بتاريخ 2026-11-13 بسبب مراجعة المستندات.",
+  "date": "2026-11-13T08:00:00Z",
+  "is_status": true,
+  "has_reference": true,
+  "expected": [
+   {
+    "kind": "customs_held",
+    "date": "2026-11-13",
+    "container_no": null,
+    "bl_no": "HBL-A-9001",
+    "booking_no": null
+   }
+  ]
+ },
+ {
+  "id": "ar04",
+  "lang": "ar",
+  "subject": "تحديث",
+  "body": "نفيدكم بأن الحاوية TGHU3456780 خرجت من الجمارك وأصبحت جاهزة للاستلام بتاريخ 2026-11-14.",
+  "date": "2026-11-14T10:00:00Z",
+  "is_status": true,
+  "has_reference": true,
+  "expected": [
+   {
+    "kind": "customs_released",
+    "date": "2026-11-14",
+    "container_no": "TGHU3456780",
+    "bl_no": null,
+    "booking_no": null
+   }
+  ]
+ },
+ {
+  "id": "ar05",
+  "lang": "ar",
+  "subject": "وصول",
+  "body": "رست السفينة صباح اليوم 2026-11-14 والحاوية MSKU1234565 على الرصيف.",
+  "date": "2026-11-14T06:30:00Z",
+  "is_status": true,
+  "has_reference": true,
+  "expected": [
+   {
+    "kind": "arrived",
+    "date": "2026-11-14",
+    "container_no": "MSKU1234565",
+    "bl_no": null,
+    "booking_no": null
+   }
+  ]
+ },
+ {
+  "id": "ar06",
+  "lang": "ar",
+  "subject": "تسليم",
+  "body": "استلم المرسل إليه البضاعة بتاريخ 2026-11-18، الحاوية MSKU1234565.",
+  "date": "2026-11-18T15:00:00Z",
+  "is_status": true,
+  "has_reference": true,
+  "expected": [
+   {
+    "kind": "delivered",
+    "date": "2026-11-18",
+    "container_no": "MSKU1234565",
+    "bl_no": null,
+    "booking_no": null
+   }
+  ]
+ },
+ {
+  "id": "ar07",
+  "lang": "ar",
+  "subject": "فحص",
+  "body": "طلبت الجمارك فتح الحاوية TGHU3456780 للفحص يوم 2026-11-16.",
+  "date": "2026-11-16T08:00:00Z",
+  "is_status": true,
+  "has_reference": true,
+  "expected": [
+   {
+    "kind": "customs_inspection",
+    "date": "2026-11-16",
+    "container_no": "TGHU3456780",
+    "bl_no": null,
+    "booking_no": null
+   }
+  ]
+ },
+ {
+  "id": "nr01",
+  "lang": "en",
+  "subject": "Discharge update",
+  "body": "Hello, your shipment was discharged yesterday and we are arranging the next step.",
+  "date": "2026-11-13T09:00:00Z",
+  "is_status": true,
+  "has_reference": false,
+  "expected": []
+ },
+ {
+  "id": "nr02",
+  "lang": "en",
+  "subject": "Customs hold",
+  "body": "Customs has placed a hold on your cargo. Please call us.",
+  "date": "2026-11-13T09:00:00Z",
+  "is_status": true,
+  "has_reference": false,
+  "expected": []
+ },
+ {
+  "id": "nr03",
+  "lang": "ar",
+  "subject": "تحديث الشحنة",
+  "body": "تم التفريغ للشحنة ونعمل على الخطوة التالية.",
+  "date": "2026-11-13T09:00:00Z",
+  "is_status": true,
+  "has_reference": false,
+  "expected": []
+ },
+ {
+  "id": "nr04",
+  "lang": "en",
+  "subject": "Vessel news",
+  "body": "The vessel left port this morning and is on its way to you.",
+  "date": "2026-11-13T09:00:00Z",
+  "is_status": true,
+  "has_reference": false,
+  "expected": []
+ },
+ {
+  "id": "ns01",
+  "lang": "en",
+  "subject": "Newsletter",
+  "body": "Our November newsletter: new reefer services, port fees update and an invitation to our annual conference.",
+  "date": "2026-11-10T09:00:00Z",
+  "is_status": false,
+  "has_reference": false,
+  "expected": []
+ },
+ {
+  "id": "ns02",
+  "lang": "en",
+  "subject": "Rate request",
+  "body": "Hi, please quote 1x40HC from Jebel Ali to Hamad Port, ready 20 Nov.",
+  "date": "2026-11-10T09:00:00Z",
+  "is_status": false,
+  "has_reference": false,
+  "expected": []
+ },
+ {
+  "id": "ns03",
+  "lang": "ar",
+  "subject": "عرض سعر",
+  "body": "نرجو تزويدنا بسعر شحن حاوية 40 قدم من جبل علي إلى ميناء حمد.",
+  "date": "2026-11-10T09:00:00Z",
+  "is_status": false,
+  "has_reference": false,
+  "expected": []
+ },
+ {
+  "id": "ns04",
+  "lang": "en",
+  "subject": "Invoice",
+  "body": "Please find invoice INV-2291 attached for November services. Payment due in 30 days.",
+  "date": "2026-11-10T09:00:00Z",
+  "is_status": false,
+  "has_reference": false,
+  "expected": []
+ },
+ {
+  "id": "tr01",
+  "lang": "en",
+  "subject": "Status",
+  "body": "The cargo under booking no. 9-88-1177 has been delivered to the consignee on 18 Nov 2026.",
+  "date": "2026-11-18T15:00:00Z",
+  "is_status": true,
+  "has_reference": true,
+  "expected": [
+   {
+    "kind": "delivered",
+    "date": "2026-11-18",
+    "container_no": null,
+    "bl_no": null,
+    "booking_no": "9-88-1177"
+   }
+  ]
+ },
+ {
+  "id": "tr02",
+  "lang": "en",
+  "subject": "Fwd: arrival",
+  "body": "FYI from the line: ETA for MSKU1234565 is 20 Nov (estimate only, not yet arrived).",
+  "date": "2026-11-15T15:00:00Z",
+  "is_status": false,
+  "has_reference": true,
+  "expected": []
+ }
+]

@@ -50,8 +50,8 @@ beforeAll(async () => {
   Object.assign(process.env, fake.env(), { MAIL_TOKEN_KEY: randomBytes(32).toString('base64') });
   api = await startApi(deps);
   owner = await newUser(db, T, 'owner', { email: `owner.${run}@example.test` });
-  doc = await newUser(db, T, 'documentation', { email: `doc.${run}@example.test` });
-  other = await newUser(db, T, 'documentation', { email: `other.${run}@example.test` });
+  doc = await newUser(db, T, 'operations', { email: `doc.${run}@example.test` });
+  other = await newUser(db, T, 'operations', { email: `other.${run}@example.test` });
   O = await new Client(api.base).signIn(owner.email);
   D = await new Client(api.base).signIn(doc.email);
   X = await new Client(api.base).signIn(other.email);
@@ -106,13 +106,13 @@ describe('the form: From, To, Cc, Bcc, Subject, Body, Attachments', () => {
 });
 
 describe('Send: one dialog, and exactly what it showed goes out', () => {
-  it('Sandbox: the dialog data names From, To, Cc, Bcc, Subject, attachments; delivery goes to the Owner only with the files attached; Bcc is not in any header', async () => {
+  it('the dialog data names From, To, Cc, Bcc, Subject, attachments; delivery goes to the real recipients with the files attached', async () => {
     const att = await addDocument(shipmentId, 'booking.pdf', pdf);
     const p = await prepare(D, { cc: [`cc@cust${run}.example.test`], bcc: [`secret@cust${run}.example.test`], attachment_ids: [att.id] });
     expect(p.status).toBe(200);
     expect(p.body).toMatchObject({
       from: doc.email, to: [customer], cc: [`cc@cust${run}.example.test`], bcc: [`secret@cust${run}.example.test`], subject: 'Packing list count',
-      sandbox: true, delivered_to: [owner.email], delivered_subject: '[SANDBOX] Packing list count',
+      delivered_to: [customer], delivered_subject: 'Packing list count',
     });
     expect(p.body.attachments).toEqual([{ document_id: att.id, filename: 'booking.pdf', size_bytes: pdf.length }]);
     expect(p.body.new_recipients).toEqual([customer, `cc@cust${run}.example.test`, `secret@cust${run}.example.test`]);
@@ -120,15 +120,12 @@ describe('Send: one dialog, and exactly what it showed goes out', () => {
     expect((await send(D, p, false)).status).toBe(409); // the new-recipient tick
     expect(fake.sent.length).toBe(before);
     const s = await send(D, p, true);
-    expect(s.body).toMatchObject({ status: 'sent', sandbox: true });
+    expect(s.body).toMatchObject({ status: 'sent', delivered_to: [customer] });
     const raw = fake.sent[before]!.raw;
-    expect(raw).toMatch(new RegExp(`^To: ${owner.email}$`, 'm'));
+    expect(raw).toMatch(new RegExp(`^To: ${customer}$`, 'm'));
     expect(raw).toMatch(/^Content-Type: multipart\/mixed; boundary=/m);
     expect(raw).toMatch(/filename="booking\.pdf"/);
     expect(raw).toContain(pdf.toString('base64'));
-    expect(raw).not.toMatch(/^Bcc:/m);
-    expect(raw).not.toContain(`secret@cust${run}`);
-    expect(raw).not.toContain(customer);
     const [a] = (await audits('message.sent')).slice(-1);
     expect(a!.data).toMatchObject({ bcc: [`secret@cust${run}.example.test`], attachments: [{ filename: 'booking.pdf', sha256: sha(pdf) }] });
   });
@@ -165,21 +162,17 @@ describe('Send: one dialog, and exactly what it showed goes out', () => {
     expect((await D.get(`/findings/${findingId}/compose`)).body.saved).toBe(false);
   });
 
-  it('Live: To and Cc get the message; Bcc goes in the Gmail header only then; Sandbox is switched back on', async () => {
-    expect((await O.post('/settings/sandbox', { sandbox: false, confirm: 'SEND TO CUSTOMERS' })).status).toBe(200);
-    try {
+  it('To and Cc get the message; Bcc goes in the Gmail header', async () => {
+    {
       const before = fake.sent.length;
       const p = await prepare(D, { cc: [`cc2@cust${run}.example.test`], bcc: [`blind@cust${run}.example.test`] });
-      expect(p.body).toMatchObject({ sandbox: false, delivered_to: [customer] });
+      expect(p.body).toMatchObject({ delivered_to: [customer] });
       expect((await send(D, p)).status).toBe(200);
       const raw = fake.sent[before]!.raw;
       expect(raw).toMatch(new RegExp(`^To: ${customer}$`, 'm'));
       expect(raw).toMatch(new RegExp(`^Cc: cc2@cust${run}.example.test$`, 'm'));
       expect(raw).toMatch(new RegExp(`^Bcc: blind@cust${run}.example.test$`, 'm'));
-    } finally {
-      await O.post('/settings/sandbox', { sandbox: true });
     }
-    expect((await D.get('/me')).body.sandbox).toBe(true);
   });
 
   it('only a person with a connected, allowed mailbox can send; someone else\'s mailbox cannot be chosen', async () => {

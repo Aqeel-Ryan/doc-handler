@@ -788,7 +788,7 @@ describe('late changes: what it touches, the next cut-off, the carrier’s messa
     const c = await lateJob(who, 'late eight');
     const person = randomUUID();
     await tx(async (t) => {
-      await t.query(`INSERT INTO app_user (id, tenant_id, email, display_name, role, shipment_scope, department) VALUES ($1, app_current_tenant(), $2, 'Docs Person', 'documentation', 'all', 'documentation')`, [person, `docs-${person}@late.example`]);
+      await t.query(`INSERT INTO app_user (id, tenant_id, email, display_name, role, shipment_scope, department) VALUES ($1, app_current_tenant(), $2, 'Docs Person', 'operations', 'all', 'documentation')`, [person, `docs-${person}@late.example`]);
       await t.query(`INSERT INTO app_user (tenant_id, email, display_name, role, shipment_scope) VALUES (app_current_tenant(), $1, 'Boss', 'manager', 'all')`, [`boss-${person}@late.example`]);
     });
     const me: Actor = { ...docsPerson, userId: person };
@@ -820,7 +820,7 @@ describe('late changes: what it touches, the next cut-off, the carrier’s messa
     const who = 'late9@late.example';
     const c = await lateJob(who, 'late nine');
     const person = randomUUID();
-    await tx((t) => t.query(`INSERT INTO app_user (id, tenant_id, email, display_name, role, shipment_scope, department) VALUES ($1, app_current_tenant(), $2, 'Ops', 'documentation', 'all', 'operations')`, [person, `ops-${person}@late.example`]));
+    await tx((t) => t.query(`INSERT INTO app_user (id, tenant_id, email, display_name, role, shipment_scope, department) VALUES ($1, app_current_tenant(), $2, 'Ops', 'operations', 'all', 'operations')`, [person, `ops-${person}@late.example`]));
     const me: Actor = { ...docsPerson, userId: person };
     await ask(c, who, 'The port of discharge must be changed to Dammam, and the HS code is wrong.');
     const [req] = await tx((t) => listLateRequests(t, me, { jobId: c.id }));
@@ -849,7 +849,7 @@ describe('late changes: what it touches, the next cut-off, the carrier’s messa
     const who = 'late10@late.example';
     const c = await lateJob(who, 'late ten');
     const person = randomUUID();
-    await tx((t) => t.query(`INSERT INTO app_user (id, tenant_id, email, display_name, role, shipment_scope, department) VALUES ($1, app_current_tenant(), $2, 'Docs', 'documentation', 'all', 'documentation')`, [person, `docs10-${person}@late.example`]));
+    await tx((t) => t.query(`INSERT INTO app_user (id, tenant_id, email, display_name, role, shipment_scope, department) VALUES ($1, app_current_tenant(), $2, 'Docs', 'operations', 'all', 'documentation')`, [person, `docs10-${person}@late.example`]));
     await ask(c, who, 'Please change the consignee to Gulf Home Trading WLL.');
     const draft = (await carrierDraft(c.id))!;
     const rfc = `<amend-${randomUUID()}@marsa.test>`;

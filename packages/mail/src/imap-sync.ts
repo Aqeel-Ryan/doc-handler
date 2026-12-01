@@ -218,7 +218,7 @@ export async function syncImap(deps: Deps, tenantId: string, mailboxId: string, 
       if (known) { cursor = Math.max(cursor, m.uid); await save(); continue; } // read before (e.g. after a UIDVALIDITY change)
       const wanted = mail.attachments.filter((a) => !attachmentFilter(a)).length;
       if (wanted && used + wanted > mb.daily_cap) { res.stoppedBy = 'cap'; break; }
-      await hooks.beforeIngest?.(tenantId, mb, mail, null, `${validity}:${m.uid}`);
+      if ((await hooks.beforeIngest?.(tenantId, mb, mail, null, `${validity}:${m.uid}`)) === 'hold') { res.stoppedBy = 'cap'; break; }
       const r = await withoutViewer(() => ingestMail(deps, mail, {
         tenantId, actor: WORKER_ACTOR, source: 'imap', mailboxId: mb.id, mailboxOwnerId: mb.user_id, providerId: `${validity}:${m.uid}`, threadKey: null,
       }));

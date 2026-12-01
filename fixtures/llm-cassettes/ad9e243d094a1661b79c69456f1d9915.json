@@ -1,0 +1,269 @@
+{
+  "label": "structure arrival_notice",
+  "recordedAt": "2026-11-19T13:58:42.845Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.bl_no": {
+        "value": "GLS4465HBL01",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": "03-Oct-2026",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "likely"
+      },
+      "parties.consignee_name": {
+        "value": "Al Noor Foodstuff Company W.L.L.",
+        "block_ids": [
+          "b5"
+        ],
+        "confidence": "certain"
+      },
+      "routing.vessel": {
+        "value": "CMA CGM TENERE",
+        "block_ids": [
+          "b10"
+        ],
+        "confidence": "certain"
+      },
+      "routing.voyage": {
+        "value": "0FA2W",
+        "block_ids": [
+          "b10"
+        ],
+        "confidence": "certain"
+      },
+      "routing.pod": {
+        "value": "Hamad Port (QAHMD)",
+        "block_ids": [
+          "b12"
+        ],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.eta_pod": {
+        "value": "08-Oct-2026",
+        "block_ids": [
+          "b14"
+        ],
+        "confidence": "certain"
+      },
+      "routing.eta_final": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "routing.last_free_day": {
+        "value": "13-Oct-2026",
+        "block_ids": [
+          "b26"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "1240 Cartons",
+        "block_ids": [
+          "b20"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "Cartons",
+        "block_ids": [
+          "b20"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "26,100.00 kg",
+        "block_ids": [
+          "b22"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.volume_cbm": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.goods_description": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.containers": [
+        {
+          "number": {
+            "value": "MNBU0446510",
+            "block_ids": [
+              "b18"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        },
+        {
+          "number": {
+            "value": "CGMU7712041",
+            "block_ids": [
+              "b18"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "charges.currency": {
+        "value": "AED",
+        "block_ids": [
+          "b29",
+          "b32"
+        ],
+        "confidence": "likely"
+      },
+      "charges.total_amount": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "charges.lines": [
+        {
+          "description": {
+            "value": "Destination terminal handling",
+            "block_ids": [
+              "b31"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "1,450.00",
+            "block_ids": [
+              "b33"
+            ],
+            "confidence": "certain"
+          }
+        },
+        {
+          "description": {
+            "value": "Documentation and delivery order",
+            "block_ids": [
+              "b34"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "275.00",
+            "block_ids": [
+              "b36"
+            ],
+            "confidence": "certain"
+          }
+        },
+        {
+          "description": {
+            "value": "Customs clearance",
+            "block_ids": [
+              "b37"
+            ],
+            "confidence": "certain"
+          },
+          "amount": {
+            "value": "450.00",
+            "block_ids": [
+              "b39"
+            ],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "other_details": [
+        {
+          "label": "Company",
+          "value": "Gulf Line Shipping LLC",
+          "block_ids": [
+            "b1"
+          ]
+        },
+        {
+          "label": "Company details",
+          "value": "Freight Forwarding & Customs Clearance · Office 1204, Jebel Ali Free Zone, Dubai, UAE · TRN 100447188200003 · +971 4 881 4471",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Consignee address",
+          "value": "Street 210, Industrial Area",
+          "block_ids": [
+            "b6"
+          ]
+        },
+        {
+          "label": "Terminal",
+          "value": "Hamad Port Container Terminal",
+          "block_ids": [
+            "b16"
+          ]
+        },
+        {
+          "label": "Free time granted",
+          "value": "5 days from discharge",
+          "block_ids": [
+            "b24"
+          ]
+        },
+        {
+          "label": "Notice",
+          "value": "The delivery order will be released on receipt of payment and customs clearance. Demurrage and detention accrue from the day after the last free day at the carrier's published tariff.",
+          "block_ids": [
+            "b40",
+            "b41"
+          ]
+        },
+        {
+          "label": "Notice",
+          "value": "Arrival notice — please arrange clearance and payment before the last free day.",
+          "block_ids": [
+            "b42"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 5369,
+      "outputTokens": 2057
+    }
+  }
+}

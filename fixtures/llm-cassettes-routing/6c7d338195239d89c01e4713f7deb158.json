@@ -1,0 +1,35 @@
+{
+  "label": "generate second_read",
+  "recordedAt": "2026-11-21T16:09:29.125Z",
+  "latencyMs": 1977,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "invoice.lines[0].line_no",
+          "value": "",
+          "block_ids": []
+        },
+        {
+          "path": "invoice.lines[1].line_no",
+          "value": "",
+          "block_ids": []
+        },
+        {
+          "path": "invoice.supplier_kind",
+          "value": "",
+          "block_ids": []
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "second-read-2026-11-10.1",
+      "repairAttempted": false,
+      "inputTokens": 1013,
+      "outputTokens": 98
+    }
+  }
+}

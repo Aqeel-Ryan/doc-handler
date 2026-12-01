@@ -1,0 +1,52 @@
+{
+  "label": "generate vision_escalation",
+  "recordedAt": "2026-11-21T19:06:10.315Z",
+  "latencyMs": 6651,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "parties.supplier_name",
+          "value": "SAMPLE ROAD HAULAGE LLC"
+        },
+        {
+          "path": "invoice.lines[0].line_no",
+          "value": ""
+        },
+        {
+          "path": "invoice.lines[0].quantity",
+          "value": "2"
+        },
+        {
+          "path": "invoice.lines[0].amount",
+          "value": "1,400.00"
+        },
+        {
+          "path": "invoice.lines[1].line_no",
+          "value": ""
+        },
+        {
+          "path": "invoice.lines[1].quantity",
+          "value": "4"
+        },
+        {
+          "path": "invoice.lines[1].amount",
+          "value": "300.00"
+        },
+        {
+          "path": "invoice.supplier_kind",
+          "value": "HAULAGE INVOICE"
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "vision-escalation-2026-11-21.1",
+      "repairAttempted": false,
+      "inputTokens": 6924,
+      "outputTokens": 224
+    }
+  }
+}

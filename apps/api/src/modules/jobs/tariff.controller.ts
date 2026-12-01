@@ -7,6 +7,7 @@ import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { messagesOnly, parse, workflowHttpError } from '../../common/http.ts';
 import { Need } from '../../common/permission.guard.ts';
 import { workflowActor } from '../../common/workflow-actor.ts';
+import { InModule } from '../../common/module.guard.ts';
 
 const Line = z.object({
   port: z.string().trim().min(1).max(120), mode: z.enum(['FCL', 'LCL']).nullable().optional(), container_type: z.string().trim().max(12).nullable().optional(),
@@ -15,6 +16,7 @@ const Line = z.object({
 const Import = z.object({ csv: z.string().min(1).max(500_000) }).strict();
 
 /** Our own charges at the destination port: what makes a FOB/FCA quote complete, and what the customer quotation's cost follows. Sales' managers and Owners. */
+@InModule('customs')
 @Controller()
 export class TariffController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}

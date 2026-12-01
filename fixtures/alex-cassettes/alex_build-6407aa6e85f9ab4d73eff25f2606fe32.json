@@ -1,0 +1,9 @@
+{
+  "task": "alex_build",
+  "model": "claude-haiku-5-5",
+  "recorded_at": "2026-11-21T10:59:25.254Z",
+  "answer": {
+    "kind": "notification_template",
+    "proposal": "{\"template_key\":\"payment_reminder\",\"lang\":\"en\",\"subject\":\"Reminder {{reference}}\",\"body\":\"Dear {{customer}}, {{amount}} is overdue.\"}"
+  }
+}

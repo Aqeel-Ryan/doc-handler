@@ -1,0 +1,9 @@
+{
+  "task": "alex_build",
+  "model": "claude-haiku-5-5",
+  "recorded_at": "2026-11-21T10:58:58.018Z",
+  "answer": {
+    "kind": "custom_field",
+    "proposal": "{\"entity\":\"shipment\",\"label\":\"ETA revisions\",\"field_type\":\"number\"}"
+  }
+}

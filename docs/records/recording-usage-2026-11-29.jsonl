@@ -1,0 +1,82 @@
+{"run": "parity re-record (Haiku structure, Sonnet vision escalation)", "kept": true, "label": "structure supplier_invoice", "model": "claude-haiku-5-5", "in": 7886, "out": 1585}
+{"run": "parity re-record (Haiku structure, Sonnet vision escalation)", "kept": true, "label": "structure supplier_invoice", "model": "claude-haiku-5-5", "in": 7886, "out": 3380}
+{"run": "parity re-record (Haiku structure, Sonnet vision escalation)", "kept": true, "label": "generate vision_escalation", "model": "claude-sonnet-5-5", "in": 7276, "out": 254}
+{"run": "parity re-record (Haiku structure, Sonnet vision escalation)", "kept": true, "label": "structure supplier_invoice", "model": "claude-haiku-5-5", "in": 7885, "out": 2063}
+{"run": "parity re-record (Haiku structure, Sonnet vision escalation)", "kept": true, "label": "structure supplier_invoice", "model": "claude-haiku-5-5", "in": 7862, "out": 2583}
+{"run": "parity re-record (Haiku structure, Sonnet vision escalation)", "kept": true, "label": "generate vision_escalation", "model": "claude-sonnet-5-5", "in": 5926, "out": 342}
+{"run": "parity re-record (Haiku structure, Sonnet vision escalation)", "kept": true, "label": "structure supplier_invoice", "model": "claude-haiku-5-5", "in": 7885, "out": 3387}
+{"run": "parity re-record (Haiku structure, Sonnet vision escalation)", "kept": true, "label": "generate vision_escalation", "model": "claude-sonnet-5-5", "in": 10628, "out": 416}
+{"run": "parity re-record (Haiku structure, Sonnet vision escalation)", "kept": true, "label": "structure supplier_invoice", "model": "claude-haiku-5-5", "in": 7895, "out": 2379}
+{"run": "parity re-record (Haiku structure, Sonnet vision escalation)", "kept": true, "label": "structure supplier_invoice", "model": "claude-haiku-5-5", "in": 7897, "out": 3162}
+{"run": "parity re-record (Haiku structure, Sonnet vision escalation)", "kept": true, "label": "generate vision_escalation", "model": "claude-sonnet-5-5", "in": 5889, "out": 645}
+{"run": "parity re-record (Haiku structure, Sonnet vision escalation)", "kept": true, "label": "structure supplier_invoice", "model": "claude-haiku-5-5", "in": 7894, "out": 2354}
+{"run": "parity re-record (Haiku structure, Sonnet vision escalation)", "kept": true, "label": "structure supplier_invoice", "model": "claude-haiku-5-5", "in": 7872, "out": 2824}
+{"run": "parity re-record (Haiku structure, Sonnet vision escalation)", "kept": true, "label": "generate vision_escalation", "model": "claude-sonnet-5-5", "in": 6578, "out": 407}
+{"run": "parity re-record (Haiku structure, Sonnet vision escalation)", "kept": true, "label": "structure supplier_invoice", "model": "claude-haiku-5-5", "in": 7894, "out": 5305}
+{"run": "parity re-record (Haiku structure, Sonnet vision escalation)", "kept": true, "label": "generate vision_escalation", "model": "claude-sonnet-5-5", "in": 11153, "out": 396}
+{"run": "parity re-record (Haiku structure, Sonnet vision escalation)", "kept": true, "label": "structure supplier_invoice", "model": "claude-haiku-5-5", "in": 7836, "out": 2079}
+{"run": "parity re-record (Haiku structure, Sonnet vision escalation)", "kept": true, "label": "structure supplier_invoice", "model": "claude-haiku-5-5", "in": 7836, "out": 3363}
+{"run": "parity re-record (Haiku structure, Sonnet vision escalation)", "kept": true, "label": "generate vision_escalation", "model": "claude-sonnet-5-5", "in": 5790, "out": 192}
+{"run": "parity re-record (Haiku structure, Sonnet vision escalation)", "kept": true, "label": "structure supplier_invoice", "model": "claude-haiku-5-5", "in": 7837, "out": 2060}
+{"run": "parity re-record (Haiku structure, Sonnet vision escalation)", "kept": true, "label": "generate vision_escalation", "model": "claude-sonnet-5-5", "in": 3590, "out": 74}
+{"run": "parity re-record (Haiku structure, Sonnet vision escalation)", "kept": true, "label": "structure supplier_invoice", "model": "claude-haiku-5-5", "in": 7837, "out": 2076}
+{"run": "parity re-record (Haiku structure, Sonnet vision escalation)", "kept": true, "label": "generate vision_escalation", "model": "claude-sonnet-5-5", "in": 2028, "out": 74}
+{"run": "parity re-record (Haiku structure, Sonnet vision escalation)", "kept": true, "label": "structure supplier_invoice", "model": "claude-haiku-5-5", "in": 7834, "out": 3239}
+{"run": "parity re-record (Haiku structure, Sonnet vision escalation)", "kept": true, "label": "generate vision_escalation", "model": "claude-sonnet-5-5", "in": 8638, "out": 334}
+{"run": "routing eval: haiku-only and routed modes", "kept": true, "label": "structure supplier_invoice", "model": "claude-haiku-5-5", "in": 7886, "out": 1586}
+{"run": "routing eval: haiku-only and routed modes", "kept": true, "label": "structure supplier_invoice", "model": "claude-haiku-5-5", "in": 7886, "out": 2888}
+{"run": "routing eval: haiku-only and routed modes", "kept": true, "label": "structure supplier_invoice", "model": "claude-haiku-5-5", "in": 7885, "out": 2021}
+{"run": "routing eval: haiku-only and routed modes", "kept": true, "label": "structure supplier_invoice", "model": "claude-haiku-5-5", "in": 7862, "out": 2506}
+{"run": "routing eval: haiku-only and routed modes", "kept": true, "label": "structure supplier_invoice", "model": "claude-haiku-5-5", "in": 7885, "out": 2758}
+{"run": "routing eval: haiku-only and routed modes", "kept": true, "label": "structure supplier_invoice", "model": "claude-haiku-5-5", "in": 7895, "out": 2327}
+{"run": "routing eval: haiku-only and routed modes", "kept": true, "label": "structure supplier_invoice", "model": "claude-haiku-5-5", "in": 7897, "out": 3441}
+{"run": "routing eval: haiku-only and routed modes", "kept": true, "label": "structure supplier_invoice", "model": "claude-haiku-5-5", "in": 7894, "out": 2351}
+{"run": "routing eval: haiku-only and routed modes", "kept": true, "label": "structure supplier_invoice", "model": "claude-haiku-5-5", "in": 7872, "out": 2912}
+{"run": "routing eval: haiku-only and routed modes", "kept": true, "label": "structure supplier_invoice", "model": "claude-haiku-5-5", "in": 7894, "out": 4064}
+{"run": "routing eval: haiku-only and routed modes", "kept": true, "label": "structure supplier_invoice", "model": "claude-haiku-5-5", "in": 7836, "out": 2040}
+{"run": "routing eval: haiku-only and routed modes", "kept": true, "label": "structure supplier_invoice", "model": "claude-haiku-5-5", "in": 7836, "out": 3552}
+{"run": "routing eval: haiku-only and routed modes", "kept": true, "label": "structure supplier_invoice", "model": "claude-haiku-5-5", "in": 7837, "out": 2055}
+{"run": "routing eval: haiku-only and routed modes", "kept": true, "label": "structure supplier_invoice", "model": "claude-haiku-5-5", "in": 7837, "out": 2072}
+{"run": "routing eval: haiku-only and routed modes", "kept": true, "label": "structure supplier_invoice", "model": "claude-haiku-5-5", "in": 7834, "out": 4280}
+{"run": "routing eval: haiku-only and routed modes", "kept": true, "label": "generate vision_escalation", "model": "claude-sonnet-5-5", "in": 9879, "out": 405}
+{"run": "routing eval: haiku-only and routed modes", "kept": true, "label": "generate vision_escalation", "model": "claude-sonnet-5-5", "in": 4907, "out": 346}
+{"run": "routing eval: haiku-only and routed modes", "kept": true, "label": "generate vision_escalation", "model": "claude-sonnet-5-5", "in": 9209, "out": 309}
+{"run": "routing eval: haiku-only and routed modes", "kept": true, "label": "generate vision_escalation", "model": "claude-sonnet-5-5", "in": 5658, "out": 475}
+{"run": "routing eval: haiku-only and routed modes", "kept": true, "label": "generate vision_escalation", "model": "claude-sonnet-5-5", "in": 3974, "out": 96}
+{"run": "routing eval: haiku-only and routed modes", "kept": true, "label": "generate vision_escalation", "model": "claude-sonnet-5-5", "in": 7694, "out": 408}
+{"run": "routing eval: haiku-only and routed modes", "kept": true, "label": "generate vision_escalation", "model": "claude-sonnet-5-5", "in": 11639, "out": 473}
+{"run": "routing eval: haiku-only and routed modes", "kept": true, "label": "generate vision_escalation", "model": "claude-sonnet-5-5", "in": 5247, "out": 151}
+{"run": "routing eval: haiku-only and routed modes", "kept": true, "label": "generate vision_escalation", "model": "claude-sonnet-5-5", "in": 2028, "out": 238}
+{"run": "routing eval: haiku-only and routed modes", "kept": true, "label": "generate vision_escalation", "model": "claude-sonnet-5-5", "in": 9247, "out": 357}
+{"run": "emailed-invoice test, first run (documents classified as forwarder_invoice: DISCARDED, cassettes deleted)", "kept": false, "label": "structure forwarder_invoice", "model": "claude-haiku-5-5", "in": 4117, "out": 1975}
+{"run": "emailed-invoice test, first run (documents classified as forwarder_invoice: DISCARDED, cassettes deleted)", "kept": false, "label": "vision forwarder_invoice", "model": "claude-haiku-5-5", "in": 2777, "out": 28}
+{"run": "emailed-invoice test, first run (documents classified as forwarder_invoice: DISCARDED, cassettes deleted)", "kept": false, "label": "generate vision_escalation", "model": "claude-sonnet-5-5", "in": 4506, "out": 120}
+{"run": "emailed-invoice test, first run (documents classified as forwarder_invoice: DISCARDED, cassettes deleted)", "kept": false, "label": "structure forwarder_invoice", "model": "claude-haiku-5-5", "in": 4011, "out": 1331}
+{"run": "emailed-invoice test, first run (documents classified as forwarder_invoice: DISCARDED, cassettes deleted)", "kept": false, "label": "structure forwarder_invoice", "model": "claude-haiku-5-5", "in": 4132, "out": 1928}
+{"run": "emailed-invoice test, first run (documents classified as forwarder_invoice: DISCARDED, cassettes deleted)", "kept": false, "label": "structure forwarder_invoice", "model": "claude-haiku-5-5", "in": 4120, "out": 790}
+{"run": "emailed-invoice test, first run (documents classified as forwarder_invoice: DISCARDED, cassettes deleted)", "kept": false, "label": "structure forwarder_invoice", "model": "claude-haiku-5-5", "in": 4006, "out": 780}
+{"run": "emailed-invoice test, first run (documents classified as forwarder_invoice: DISCARDED, cassettes deleted)", "kept": false, "label": "structure forwarder_invoice", "model": "claude-haiku-5-5", "in": 4004, "out": 825}
+{"run": "emailed-invoice test, final run (6 made-up invoices)", "kept": true, "label": "structure supplier_invoice", "model": "claude-haiku-5-5", "in": 8086, "out": 2610}
+{"run": "emailed-invoice test, final run (6 made-up invoices)", "kept": true, "label": "vision supplier_invoice", "model": "claude-haiku-5-5", "in": 2685, "out": 4}
+{"run": "emailed-invoice test, final run (6 made-up invoices)", "kept": true, "label": "generate vision_escalation", "model": "claude-sonnet-5-5", "in": 15337, "out": 486}
+{"run": "emailed-invoice test, final run (6 made-up invoices)", "kept": true, "label": "structure supplier_invoice", "model": "claude-haiku-5-5", "in": 7978, "out": 1760}
+{"run": "emailed-invoice test, final run (6 made-up invoices)", "kept": true, "label": "structure supplier_invoice", "model": "claude-haiku-5-5", "in": 8099, "out": 2473}
+{"run": "emailed-invoice test, final run (6 made-up invoices)", "kept": true, "label": "structure supplier_invoice", "model": "claude-haiku-5-5", "in": 8087, "out": 2422}
+{"run": "emailed-invoice test, final run (6 made-up invoices)", "kept": true, "label": "structure supplier_invoice", "model": "claude-haiku-5-5", "in": 7973, "out": 1160}
+{"run": "emailed-invoice test, final run (6 made-up invoices)", "kept": true, "label": "structure supplier_invoice", "model": "claude-haiku-5-5", "in": 7971, "out": 1809}
+{"run": "routing eval: sonnet-only mode (single-logged: written after the double-write fix)", "kept": true, "label": "structure supplier_invoice", "model": "claude-sonnet-5-5", "in": 7886, "out": 1573}
+{"run": "routing eval: sonnet-only mode (single-logged: written after the double-write fix)", "kept": true, "label": "structure supplier_invoice", "model": "claude-sonnet-5-5", "in": 7886, "out": 1573}
+{"run": "routing eval: sonnet-only mode (single-logged: written after the double-write fix)", "kept": true, "label": "structure supplier_invoice", "model": "claude-sonnet-5-5", "in": 7885, "out": 1572}
+{"run": "routing eval: sonnet-only mode (single-logged: written after the double-write fix)", "kept": true, "label": "structure supplier_invoice", "model": "claude-sonnet-5-5", "in": 7862, "out": 1532}
+{"run": "routing eval: sonnet-only mode (single-logged: written after the double-write fix)", "kept": true, "label": "structure supplier_invoice", "model": "claude-sonnet-5-5", "in": 7885, "out": 1572}
+{"run": "routing eval: sonnet-only mode (single-logged: written after the double-write fix)", "kept": true, "label": "structure supplier_invoice", "model": "claude-sonnet-5-5", "in": 7895, "out": 1809}
+{"run": "routing eval: sonnet-only mode (single-logged: written after the double-write fix)", "kept": true, "label": "structure supplier_invoice", "model": "claude-sonnet-5-5", "in": 7897, "out": 2222}
+{"run": "routing eval: sonnet-only mode (single-logged: written after the double-write fix)", "kept": true, "label": "structure supplier_invoice", "model": "claude-sonnet-5-5", "in": 10173, "out": 1816}
+{"run": "routing eval: sonnet-only mode (single-logged: written after the double-write fix)", "kept": true, "label": "structure supplier_invoice", "model": "claude-sonnet-5-5", "in": 7894, "out": 1811}
+{"run": "routing eval: sonnet-only mode (single-logged: written after the double-write fix)", "kept": true, "label": "structure supplier_invoice", "model": "claude-sonnet-5-5", "in": 7872, "out": 1767}
+{"run": "routing eval: sonnet-only mode (single-logged: written after the double-write fix)", "kept": true, "label": "structure supplier_invoice", "model": "claude-sonnet-5-5", "in": 7894, "out": 1808}
+{"run": "routing eval: sonnet-only mode (single-logged: written after the double-write fix)", "kept": true, "label": "structure supplier_invoice", "model": "claude-sonnet-5-5", "in": 7836, "out": 1544}
+{"run": "routing eval: sonnet-only mode (single-logged: written after the double-write fix)", "kept": true, "label": "structure supplier_invoice", "model": "claude-sonnet-5-5", "in": 7836, "out": 1546}
+{"run": "routing eval: sonnet-only mode (single-logged: written after the double-write fix)", "kept": true, "label": "structure supplier_invoice", "model": "claude-sonnet-5-5", "in": 7837, "out": 1548}
+{"run": "routing eval: sonnet-only mode (single-logged: written after the double-write fix)", "kept": true, "label": "structure supplier_invoice", "model": "claude-sonnet-5-5", "in": 7837, "out": 1504}
+{"run": "routing eval: sonnet-only mode (single-logged: written after the double-write fix)", "kept": true, "label": "structure supplier_invoice", "model": "claude-sonnet-5-5", "in": 7834, "out": 1577}

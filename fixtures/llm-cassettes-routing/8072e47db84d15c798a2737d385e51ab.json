@@ -1,0 +1,173 @@
+{
+  "label": "structure vgm_declaration",
+  "recordedAt": "2026-11-21T15:57:53.412Z",
+  "latencyMs": 4805,
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.booking_no": {
+        "value": "BKG-SYN-77",
+        "block_ids": [
+          "b3"
+        ],
+        "confidence": "certain"
+      },
+      "parties.shipper_name": {
+        "value": "NOVA GEAR TRADING CO LTD",
+        "block_ids": [
+          "b6"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.containers": [
+        {
+          "number": {
+            "value": "MSKU1234565",
+            "block_ids": [
+              "b15"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": "SL1001",
+            "block_ids": [
+              "b18"
+            ],
+            "confidence": "likely"
+          },
+          "size_type": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "packages": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "weight_kg": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "volume_cbm": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "goods_description": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "hs_code": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        },
+        {
+          "number": {
+            "value": "TGHU3456780",
+            "block_ids": [
+              "b17"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": "SL1002",
+            "block_ids": [
+              "b19"
+            ],
+            "confidence": "likely"
+          },
+          "size_type": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "packages": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "weight_kg": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "volume_cbm": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "goods_description": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "hs_code": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "cargo.vgm_kg": {
+        "value": "4,620 KGS",
+        "block_ids": [
+          "b7"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.tare_kg": {
+        "value": "3,900 KGS",
+        "block_ids": [
+          "b9"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.vgm_method": {
+        "value": "METHOD 2",
+        "block_ids": [
+          "b11"
+        ],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": "14-Sep-2026",
+        "block_ids": [
+          "b13"
+        ],
+        "confidence": "certain"
+      },
+      "refs.document_no": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "other_details": [
+        {
+          "label": "Note",
+          "value": "Made-up document for software testing. Not a real shipment.",
+          "block_ids": [
+            "b20"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 4057,
+      "outputTokens": 894
+    }
+  }
+}

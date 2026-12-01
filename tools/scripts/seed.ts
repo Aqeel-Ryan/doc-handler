@@ -6,7 +6,8 @@ import pg from 'pg';
 import { createUser, hashPassword, type Department, type Role } from '@marsa/access';
 import { createPool, withTenant } from '@marsa/db';
 import { loadEnv } from '../../packages/db/src/env.ts';
-import { readCsv } from '@marsa/kernel';
+import { MODULES, readCsv, type ModuleName } from '@marsa/kernel';
+import { importRules, parseRulesFile } from '@marsa/module-workflow';
 
 loadEnv();
 export const DEV_TENANT_ID = '00000000-0000-4000-8000-000000000001';
@@ -17,9 +18,10 @@ export async function seedReferenceTables(ownerUrl = process.env.DATABASE_OWNER_
   try {
     await c.query('BEGIN');
     for (const r of readCsv('unlocode.csv')) {
-      await c.query(`INSERT INTO ref_unlocode (code, country, name, timezone) VALUES ($1, $2, $3, $4)
-        ON CONFLICT (code) DO UPDATE SET country = EXCLUDED.country, name = EXCLUDED.name, timezone = EXCLUDED.timezone`,
-        [r.code, r.country, r.names, r.timezone || null]);
+      await c.query(`INSERT INTO ref_unlocode (code, country, name, timezone, functions) VALUES ($1, $2, $3, $4, $5)
+        ON CONFLICT (code) DO UPDATE SET country = EXCLUDED.country, timezone = EXCLUDED.timezone, source = 'seed', functions = COALESCE(EXCLUDED.functions, ref_unlocode.functions),
+          name = (SELECT string_agg(n, '|' ORDER BY o) FROM (SELECT n, min(o) AS o FROM unnest(string_to_array(EXCLUDED.name, '|') || string_to_array(ref_unlocode.name, '|')) WITH ORDINALITY AS u(n, o) GROUP BY n) x)`,
+        [r.code, r.country, r.names, r.timezone || null, r.functions || null]);
     }
     for (const r of readCsv('scac.csv')) await c.query(`INSERT INTO ref_scac VALUES ($1, $2) ON CONFLICT (code) DO NOTHING`, [r.code, r.name]);
     for (const r of readCsv('currency.csv')) await c.query(`INSERT INTO ref_currency VALUES ($1, $2, $3) ON CONFLICT (code) DO NOTHING`, [r.code, r.name, Number(r.minor_units)]);
@@ -36,10 +38,12 @@ export async function seedReferenceTables(ownerUrl = process.env.DATABASE_OWNER_
   }
 }
 
-export async function seedTenant(db: pg.Pool, tenantId: string, name: string, opts: { requirements?: boolean } = {}) {
+export async function seedTenant(db: pg.Pool, tenantId: string, name: string, opts: { requirements?: boolean; modules?: readonly ModuleName[] } = {}) {
   await withTenant(db, tenantId, async (tx) => {
     await tx.query(`INSERT INTO tenant (id, name, country) VALUES ($1, $2, 'QA') ON CONFLICT (id) DO NOTHING`, [tenantId, name]);
-    for (const [module, enabled] of [['consistency', true], ['requirements', opts.requirements ?? true], ['tracking', false]] as const) {
+    // Every module on by default; a test or pilot turns individual ones off with opts.modules.
+    for (const module of MODULES) {
+      const enabled = opts.modules ? opts.modules.includes(module) : module === 'customs' ? (opts.requirements ?? true) : true;
       await tx.query(`INSERT INTO tenant_entitlement (tenant_id, module, enabled) VALUES ($1, $2, $3)
         ON CONFLICT (tenant_id, module) DO UPDATE SET enabled = EXCLUDED.enabled`, [tenantId, module, enabled]);
     }
@@ -48,6 +52,13 @@ export async function seedTenant(db: pg.Pool, tenantId: string, name: string, op
       VALUES ($1, 'import', 'QA', $2) ON CONFLICT DO NOTHING`,
       [tenantId, ['commercial_invoice', 'packing_list', 'certificate_of_origin', 'final_bill_of_lading']]);
   });
+  // The company's document requirements live in its rules store, not in code. Dev and tests load the Qatar import set from a fixture, as a company would upload it.
+  const customsOn = opts.modules ? opts.modules.includes('customs') : (opts.requirements ?? true);
+  if (customsOn) {
+    const bytes = fs.readFileSync(path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', '..', 'fixtures/rules/qatar-import-documents.csv'));
+    const p = parseRulesFile(bytes);
+    await importRules(db, tenantId, { name: 'Qatar import documents (fixture)', version: 'fixture', sha256: p.sha256, rules: p.rules }, 'system:seed').catch((e) => { if (!/already uploaded/.test(String(e.message))) throw e; });
+  }
 }
 
 /** Development accounts. Existing shipments are NOT assigned to anyone (they stay unassigned). */

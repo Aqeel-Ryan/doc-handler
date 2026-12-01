@@ -1,0 +1,48 @@
+{
+  "label": "generate vision_escalation",
+  "recordedAt": "2026-11-21T19:05:21.939Z",
+  "latencyMs": 2570,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "cargo.gross_weight_kg",
+          "value": "600 KGS"
+        },
+        {
+          "path": "dg.items[0].proper_shipping_name",
+          "value": "CORROSIVE LIQUID, N.O.S."
+        },
+        {
+          "path": "dg.items[0].class",
+          "value": "8"
+        },
+        {
+          "path": "dg.items[0].packing_group",
+          "value": "II"
+        },
+        {
+          "path": "dg.items[1].proper_shipping_name",
+          "value": "FLAMMABLE LIQUID, N.O.S."
+        },
+        {
+          "path": "dg.items[1].class",
+          "value": "3"
+        },
+        {
+          "path": "dg.items[1].flash_point",
+          "value": "23 C c.c."
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "vision-escalation-2026-11-21.1",
+      "repairAttempted": false,
+      "inputTokens": 6783,
+      "outputTokens": 218
+    }
+  }
+}

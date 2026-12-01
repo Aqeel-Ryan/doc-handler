@@ -51,7 +51,7 @@ Wording for review items lives in `apps/web/lib/words.ts` (`itemWords`, `docName
 | Review screen | needs a person to check / could not be read / type unknown (document status) | To review / Enter values by hand / Type not identified |
 | Review screen | Reasons under a value (model: uncertain, no valid source block cited…) | Only recorded causes in words about the document (Low scan quality around this value; Day and month order is not clear on this document). Other recorded reasons stay under Show details. |
 | Review screen | a check failed (under a value) | Reported under Problems after you confirm |
-| Sidebar / banner | Sandbox: messages go to you, not to customers. (top of every page) | Removed from the top of every page (Sandbox itself unchanged; the note stays inside the compose form and the send dialog) |
+| Sidebar / banner | Sandbox: messages go to you, not to customers. (top of every page) | Removed with the Sandbox itself (D-65) |
 | Mailbox | MARSA could not read the mailbox right now. | The mailbox did not respond. Try again in a moment. |
 | Mailbox | Mail … that MARSA could not link to a shipment. | Mail … with no shipment reference. |
 | Shipment page | Check it → | Review → |
@@ -109,7 +109,7 @@ One style everywhere (Review, the shipment page, the summary, messages): **sente
 | A list and its items | the list in the plural (HS codes, Containers, Invoice lines); one item in the singular (HS code) | |
 | Slashes | none in a label (write "and") | Size/type |
 
-**Fixed abbreviations** (always capitals): HS, IMO, ETD, ETA, SI, VGM, IBAN, CR, SCAC, CFS, CY. Everything else is spelled out.
+**Fixed abbreviations** (always capitals): HS, IMO, ETD, ETA, SI, VGM, IBAN, VAT, SWIFT, QR, CR, SCAC, CFS, CY. Everything else is spelled out.
 
 Before and after: B/L no. → Bill of lading no.; Carrier SCAC → Carrier SCAC code; ETA port of discharge → ETA at port of discharge; ETA final → ETA at final destination; Qty → Quantity; Size/type → Size and type; Line → Line no.; Leg → Leg no.; Load port → Port of loading; Discharge port → Port of discharge; IMO → IMO no.; VGM → Verified gross mass (VGM); Tare → Tare weight; the HS code under a list of HS codes → HS code.
 

@@ -2,6 +2,8 @@
 type: guide
 status: current
 summary: "Install (including a new Mac), run, sign in, first walkthrough, tests, reset and troubleshooting on your own machine."
+known-issues:
+  - "\"LLM_MODE=record pnpm corpus:argus\" conflicts with D-33 (only synthetic documents may reach a model)"
 aliases: ["Running locally", "Mac setup"]
 tags: [marsa/setup]
 ---
@@ -19,7 +21,7 @@ This guide covers setup, passwords, running the app on your own machine, and a f
 | pnpm | 9.15.0 (pinned in `package.json`) | `pnpm -v` (run `corepack enable` if missing) |
 | Docker with Compose | any recent | `docker compose version` |
 
-Free ports: `5432` (Postgres), `6379` (Redis), `4566` (MinIO file storage), `8702` (OCR), `4000` (API), `3000` (web).
+Free ports: `5432` (Postgres), `6379` (Redis), `4566` (MinIO file storage), `8701` and `8702` (OCR), `4000` (API), `3000` (web).
 
 ### New Mac: install the tools first
 
@@ -78,6 +80,23 @@ Sample documents and reference data are kept out of the repository. Git never sh
 | `packages/module-requirements/data/marsa_customs_lookup.sqlite` | GCC tariff lookup | The tariff panel and its tests. Or rebuild it: `python3 tools/customs-lookup/build/build_db.py packages/module-requirements/data/marsa_customs_lookup.sqlite` |
 | `tools/customs-lookup/source/*.pdf` | The GCC tariff and customs guide the lookup was built from | Reference only |
 | `fixtures/scans/*.jpeg` | Scanned bills of lading | `pnpm ocr:bakeoff` |
+
+**Fetching them (from 19 Nov 2026).** They live in a private Google Cloud Storage bucket in `me-central1`. With access to it:
+
+```bash
+gcloud auth application-default login          # once; opens a browser
+export MARSA_DATA_BUCKET=<bucket name>          # or put it in .env
+pnpm data:fetch                                 # downloads what is missing, checks every SHA-256 against tools/data/manifest.json
+```
+
+A fresh clone then passes its tests. Whoever holds files the bucket does not yet have runs `pnpm data:manifest` (lists them with their hashes; commit `tools/data/manifest.json`) and `pnpm data:push` (uploads them; refuses a bucket outside me-central1). One-time bucket setup, for the owner:
+
+```bash
+gcloud storage buckets create gs://<bucket name> --location=me-central1 --uniform-bucket-level-access --public-access-prevention
+gcloud storage buckets add-iam-policy-binding gs://<bucket name> --member=user:<developer email> --role=roles/storage.objectViewer
+```
+
+These can include real customer documents (the Argus corpus), so grant `objectViewer` per person, never public, and never to a build that publishes artefacts.
 
 Run `cp .env.example .env` once. The defaults work on a laptop, including the S3 credentials (`marsa-dev` / `marsa-dev-secret`). If you have an older `.env` that says `S3_ACCESS_KEY=test`, change both S3 keys to match `.env.example`, or the API and worker crash at startup with `InvalidAccessKeyId`.
 
@@ -138,7 +157,7 @@ Every step is safe to run again.
 | Postgres | `localhost:5432` |
 | Redis | `localhost:6379` |
 | MinIO (S3) | `localhost:4566` |
-| OCR: PaddleOCR | `localhost:8702` (`/health` returns `{"ok": true}`) |
+| OCR: Tesseract / PaddleOCR | `localhost:8701` / `localhost:8702` (`/health` returns `{"ok": true}`) |
 
 All three of `marsa-api`, `marsa-worker` and `marsa-web` should show `online` in `pnpm stack:status`, with their uptime growing and no restarts. The dev servers listen on 127.0.0.1 only. Set `HOST=0.0.0.0` to open them to your network.
 
@@ -201,7 +220,7 @@ Main pages:
 
 Words used in the app: **Needs you** (a problem due soon, or a document to check), **Waiting on others** (you approved or sent something and it is not fixed yet), **Documents don't agree** (two documents show different values for the same thing), **Message ready for your OK** (a draft; nothing sends itself).
 
-By default **Sandbox** mode is on, so messages are not delivered to real recipients. Google mailboxes stay "Not set up yet" until you follow [[docs/guides/GOOGLE-SETUP]].
+There is no Sandbox: a message goes to the recipients written on it (decision D-65). For local work use the mail test server ([[tools/dev/mailtest/GUIDE|guide]]), where every address is local. Google mailboxes stay "Not set up yet" until you follow [[docs/guides/GOOGLE-SETUP]].
 
 ### OCR
 
@@ -222,10 +241,8 @@ curl -X POST --data-binary @scan.png "localhost:8702/ocr?lang=en,ar"
 
 ```bash
 pnpm corpus:argus                  # runs the 14-document Argus shipment, replaying recorded model output
-pnpm llm:record                    # calls Claude on the synthetic shipments and records new cassettes
+LLM_MODE=record pnpm corpus:argus  # calls Claude and records new cassettes
 ```
-
-`LLM_MODE=record pnpm corpus:argus` is refused: only synthetic documents may reach a model (D-33, [[docs/reference/DECISIONS]]).
 
 ## 6. Tests
 
@@ -245,6 +262,7 @@ The tests do not touch your dev data and refuse live network calls.
 | Wipe the local database and files | `docker compose --profile ocr down -v` (**erases everything**), then `pnpm stack:up` |
 | Wipe the database, keep the containers | `pnpm db:reset --yes` (**deletes every row**; re-runs migrations, reseeds the dev tenant and empties the job queues; refuses non-local databases and production) |
 | Back up the dev database first | `mkdir -p backups && docker compose exec -T postgres pg_dump -U postgres -d marsa -Fc > backups/marsa-$(date +%Y%m%d).dump`; restore with `docker compose exec -T postgres pg_restore -U postgres -d marsa --clean < backups/<file>.dump` |
+| Test databases | Each DB test run makes its own database (`marsa_run<time>_test`), migrates it and drops it afterwards, so runs cannot slow each other down and test data never piles up; leftovers of a crashed run older than a day are dropped by the next run. `TEST_ADMIN_URL` (default `postgres:postgres` on `PG_PORT`) must be able to create databases; if it cannot, the run falls back to the shared `marsa_test`, one run at a time. `marsa_test` itself is no longer used by default and can be dropped. |
 | Reset the test database | `docker compose exec -T postgres psql -U postgres -c "DROP DATABASE marsa_test" -c "CREATE DATABASE marsa_test OWNER marsa_owner"`; the next test run applies every migration |
 
 Mail accounts connected in the app must be connected again after a wipe. After a wipe, `pnpm db:seed` creates new random passwords, or keeps the ones in `.local-credentials` for accounts that still match.
@@ -266,16 +284,7 @@ Mail accounts connected in the app must be connected again after a wipe. After a
 | Every document says "Automatic extraction is not configured" | Expected with the default settings. See section 2 for `LLM_MODE=live`. |
 | A document stays "being read" | The worker is not running. Check `pnpm stack:status`. Stuck documents are re-queued after 10 minutes. |
 | Tariff lookup shows "(HTTP 500)" | Build the lookup file once: `python3 tools/customs-lookup/build/build_db.py packages/module-requirements/data/marsa_customs_lookup.sqlite` |
-| OCR containers use a lot of memory | PaddleOCR is limited to 3 GB. Stop the OCR sidecars if you do not need them: `docker compose --profile ocr stop ocr-paddle`. |
-
-## Optional extras
-
-None of these is needed to run MARSA locally; each shows "Not set up yet" on the Account page until its values are in `.env` (every key is listed, commented out, in `.env.example`).
-
-- **Gmail, Outlook, Zoho / IMAP mailboxes:** [[docs/guides/GOOGLE-SETUP]], [[docs/guides/MICROSOFT-SETUP]], [[docs/guides/ZOHO-AND-IMAP-SETUP]]. They need `MAIL_TOKEN_KEY`.
-- **Live vessel positions:** `AISSTREAM_API_KEY` (free key from aisstream.io) for the Tracking page.
-- **WhatsApp chat:** the four `WA_*` values from Meta. Without them the Account page says it is not set up. It needs a public https address and Meta business verification, so it is not for a first run.
-- **Running in the cloud (Cloud Run, Cloud SQL, a GCS bucket):** [[docs/guides/DEPLOY-GCP]]. Locally the documents live in MinIO; `STORAGE_BACKEND=gcs` switches them to Google Cloud Storage.
+| OCR containers use a lot of memory | PaddleOCR is limited to 3 GB. Stop the OCR sidecars if you do not need them: `docker compose --profile ocr stop ocr-paddle ocr-tesseract`. |
 
 ## 9. Before real customers
 

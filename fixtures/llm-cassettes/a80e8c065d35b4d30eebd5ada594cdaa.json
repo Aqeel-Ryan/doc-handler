@@ -1,0 +1,48 @@
+{
+  "label": "generate vision_escalation",
+  "recordedAt": "2026-11-21T17:25:06.873Z",
+  "latencyMs": 4589,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "cargo.containers[0].number",
+          "value": "MSKU1234565"
+        },
+        {
+          "path": "cargo.containers[1].number",
+          "value": "TGHU3456780"
+        },
+        {
+          "path": "cargo.containers[0].seal",
+          "value": "SL1001"
+        },
+        {
+          "path": "cargo.containers[1].seal",
+          "value": "SL1002"
+        },
+        {
+          "path": "cargo.vgm_kg",
+          "value": "4,620 KGS"
+        },
+        {
+          "path": "cargo.tare_kg",
+          "value": "3,900 KGS"
+        },
+        {
+          "path": "cargo.gross_weight_kg",
+          "value": ""
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "vision-escalation-2026-11-21.1",
+      "repairAttempted": false,
+      "inputTokens": 6276,
+      "outputTokens": 195
+    }
+  }
+}

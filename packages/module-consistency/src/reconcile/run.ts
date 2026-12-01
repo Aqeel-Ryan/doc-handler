@@ -4,6 +4,7 @@ import { resolveRequirements } from '@marsa/module-requirements';
 import type { Deps } from '../deps.ts';
 import { effectiveRules } from '../settings/settings.ts';
 import { evaluateV2 } from '../extract-v2/checks.ts';
+import { evaluatePlausibility } from './plausibility.ts';
 import { pairingDecisions, syncPairingTasks } from '../extract-v2/pairing.ts';
 import { evaluate, type Candidate, type Outcome, type Snapshot, type SnapshotDocument, type SnapshotField } from './engine.ts';
 
@@ -35,6 +36,10 @@ export async function reconcileShipment(deps: Deps, tenantId: string, shipmentId
       outcomes.push(...v2.outcomes);
       await syncPairingTasks(tx, snap.documents.filter((d) => d.docType === 'packing_list').map((d) => d.id), v2.questions);
     }
+    // Plausibility (every company): a count that no document disagrees with and that still cannot be right. A warning, never a block.
+    const job = (await tx.query(`SELECT container_count, container_type FROM job WHERE shipment_id = $1 ORDER BY created_at LIMIT 1`, [shipmentId])).rows[0];
+    const limits = (await tx.query(`SELECT pallet_limits FROM company_setting`)).rows[0]?.pallet_limits ?? null;
+    outcomes.push(...evaluatePlausibility(snap, { containerCount: job?.container_count ?? null, containerType: job?.container_type ?? null, limits }));
     return applyDelta(tx, shipmentId, ship.is_retrospective, outcomes);
   });
 }
@@ -93,7 +98,7 @@ export async function requirementsFor(tx: Tx, tenantId: string, ship: Record<str
     tenantId, direction: ship.direction, mode: ship.mode, originCountry: ship.origin_country,
     destinationCountry: ship.destination_country, isFreeZone: ship.is_free_zone,
   };
-  if (await dbEntitlements(tx).has('requirements')) return resolveRequirements(ctx);
+  if (await dbEntitlements(tx).has('customs')) return resolveRequirements(tx, ctx);
   const r = await tx.query<{ doc_types: string[] }>(
     `SELECT doc_types FROM lane_checklist
      WHERE direction = $1 AND (origin_country IS NULL OR origin_country = $2)

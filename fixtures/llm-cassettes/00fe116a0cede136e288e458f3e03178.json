@@ -1,0 +1,193 @@
+{
+  "label": "structure delivery_order",
+  "recordedAt": "2026-11-19T19:55:04.616Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.document_no": {
+        "value": "DO-4476-01",
+        "block_ids": [
+          "b4",
+          "b32"
+        ],
+        "confidence": "certain"
+      },
+      "refs.bl_no": {
+        "value": "GLS4476HBL01",
+        "block_ids": [
+          "b8"
+        ],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "unsure"
+      },
+      "parties.consignee_name": {
+        "value": "AI Masah Building Supplies Co.",
+        "block_ids": [
+          "b10"
+        ],
+        "confidence": "certain"
+      },
+      "routing.vessel": {
+        "value": "CMA CGM FIDELIO",
+        "block_ids": [
+          "b14"
+        ],
+        "confidence": "likely"
+      },
+      "routing.voyage": {
+        "value": "0MK3RW1MA",
+        "block_ids": [
+          "b14"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.package_count": {
+        "value": "40 Pallets",
+        "block_ids": [
+          "b20"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "Pallets",
+        "block_ids": [
+          "b20"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.volume_cbm": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.goods_description": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "cargo.containers": [
+        {
+          "number": {
+            "value": "CMAU4476010",
+            "block_ids": [
+              "b18"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        },
+        {
+          "number": {
+            "value": "TCLU8029478",
+            "block_ids": [
+              "b18"
+            ],
+            "confidence": "certain"
+          },
+          "seal": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          },
+          "size_type": {
+            "value": null,
+            "block_ids": [],
+            "confidence": "certain"
+          }
+        }
+      ],
+      "routing.last_free_day": {
+        "value": "2026-11-19",
+        "block_ids": [
+          "b26"
+        ],
+        "confidence": "certain"
+      },
+      "other_details": [
+        {
+          "label": "Issuer",
+          "value": "Gulf Line Shipping LLC",
+          "block_ids": [
+            "b1"
+          ]
+        },
+        {
+          "label": "Issuer address and contact",
+          "value": "Freight Fonwarding & Customhs Clearance.Office 1204, Jebel Ali Free Zone, Dubai, UAE.TRN 100447188200003·+971 4 881 4471",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "valid to",
+          "value": "2026-11-20",
+          "block_ids": [
+            "b4"
+          ]
+        },
+        {
+          "label": "Authorised person",
+          "value": "Faisal Al Qahtani",
+          "block_ids": [
+            "b12"
+          ]
+        },
+        {
+          "label": "Terminal",
+          "value": "King Abdulaziz Port, Dammam",
+          "block_ids": [
+            "b16"
+          ]
+        },
+        {
+          "label": "Customs release reference",
+          "value": "SA-CR-2026-4476-12",
+          "block_ids": [
+            "b22"
+          ]
+        },
+        {
+          "label": "Charges",
+          "value": "Settled in full",
+          "block_ids": [
+            "b24"
+          ]
+        },
+        {
+          "label": "Notice",
+          "value": "Please deliver the above containers to the party named. This delivery order expires on the date shown above and is issued subject to settlement of all charges.",
+          "block_ids": [
+            "b27",
+            "b28"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 4144,
+      "outputTokens": 1994
+    }
+  }
+}

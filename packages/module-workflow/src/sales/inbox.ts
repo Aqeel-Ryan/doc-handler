@@ -1,5 +1,12 @@
+import { decideSuggestion, recordSuggestion, withAiTrace } from '@marsa/kernel';
 import { createHash } from 'node:crypto';
 import { withTenant, type Db } from '@marsa/db';
+import { getPolicies } from '@marsa/access';
+import { dbEntitlements } from '@marsa/kernel';
+import { INTENT_LABEL, sortMail, type Intent, type Sorted } from '../inbox/intent.ts';
+import { logShadow, type MailSorter } from '../inbox/shadow.ts';
+import { startItem } from '../inbox/items.ts';
+import { anyFacts, extractFacts, ROUTE, summaryOf } from '../inbox/facts.ts';
 import { addEvent, createJob, jobRow, WorkflowError, type Actor, type JobRow } from '../jobs.ts';
 import { closeHaulage, TRANSPORT_AUTOMATION } from '../transport.ts';
 import { acceptCustomerQuote, readReply, rejectCustomerQuote, type Reply } from './customer.ts';
@@ -13,6 +20,14 @@ import { readPartnerQuote } from './quote-model.ts';
 import { parseForward } from './forward.ts';
 import { closeTriage, createTriage, loadOpenTriage, mightBeEnquiry, noiseReason } from './triage.ts';
 import { pauseForCancellation } from './pause.ts';
+import { recordThreadMessage } from '../thread.ts';
+import { rulesForJob } from '../customs-country.ts';
+import { workingDaysAfter } from '../working-calendar.ts';
+import { matchSupplierReply } from '../phase8/supplier-checks.ts';
+import { etaOf } from '../timeline.ts';
+import { escalationPeople } from '../followups/checklist.ts';
+import { alertTask } from '../phase8/notices.ts';
+import { followupsFromMail, type DocReplyLabeler } from '../followups/inbound.ts';
 import { isHaulageFollowup, recordIncomingPartnerReply, storeReplyAttachments, type AttachmentSink } from './partner-replies.ts';
 import { createLateRequest, looksLikeLateChange, noteCarrierReply } from './late-routing.ts';
 import { pendingAmendment } from './amendment-types.ts';
@@ -44,6 +59,8 @@ export type InboundOutcome =
   | { kind: 'triage'; triageId: string | null; why: string };
 
 export interface InboundContext {
+  /** A model that reads a customer's answer about documents, asked only when the rules cannot (usage-logged by its provider). */
+  docReplyLabeler?: DocReplyLabeler | null;
   reader: JsonReader | null;
   now: Date;
   /** The address of the mailbox that received it, and the person it belongs to. */
@@ -52,6 +69,8 @@ export interface InboundContext {
   quoteReader?: JsonReader | null;
   /** Where a partner's attached rate sheet is kept, and the scanner it passes first. Absent: attachments are not kept (names only). */
   files?: AttachmentSink;
+  /** Shadow sorting by a model (company policy ai_sorting_mode). Absent: only the rules sort. */
+  sorter?: MailSorter | null;
 }
 
 /** Same as @marsa/mail hashMessageId (a test pins them together). */
@@ -83,6 +102,59 @@ async function senderKind(tx: Tx, addr: string): Promise<'staff' | 'partner' | n
   if ((await tx.query(`SELECT 1 FROM app_user WHERE lower(email) = $1 AND status = 'active' LIMIT 1`, [addr])).rows[0]) return 'staff';
   return null;
 }
+
+const CUSTOMS_WORDS = /\b(customs|clearance|clear(?:ing)? (?:the )?(?:cargo|shipment|container|goods)|declaration|import permit|duty|duties|hs ?code|tariff code|bill of lading|b\/l)\b|تخليص|جمرك|بيان جمركي|رسوم/i;
+export const looksLikeCustomsRequest = (m: { subject: string; body: string }): boolean => CUSTOMS_WORDS.test(`${m.subject}\n${m.body.slice(0, 3000)}`) || looksLikeEnquiry({ from: null, subject: m.subject, body: m.body });
+const uuidOfHash = (h: string) => `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32).padEnd(12, '0')}`;
+export const CUSTOMS_INTAKE: Actor = { label: 'service:customs-intake', userId: null, role: 'staff', functions: ['customs'] };
+
+/** The customs request of a Customs-only company: a new job in Customs, or a note on the job the mail's reference names. A task for every active declarant (or the Owners and Managers when there are none), with its deadline. */
+async function openCustomsRequest(tx: Tx, mail: MailText, from: string | null, mailHash: string, ctx: InboundContext): Promise<InboundOutcome> {
+  const ref = REF.exec(mail.subject)?.[0]?.toUpperCase();
+  const existing = ref ? (await tx.query(`SELECT * FROM job WHERE reference = $1`, [ref])).rows[0] as JobRow | undefined : undefined;
+  let job: JobRow;
+  let fresh = false;
+  if (existing) job = jobRow(existing);
+  else {
+    try {
+      job = await createJob(tx, CUSTOMS_INTAKE, { customer_email: from ?? undefined, customer_name: mail.fromName ?? undefined, commodity: undefined, details: { from, subject: mail.subject.slice(0, 200), intake: 'email' } }, { source: 'email', sourceMailId: uuidOfHash(mailHash), now: ctx.now, department: 'customs' });
+      fresh = true;
+    } catch (e) {
+      if (e instanceof WorkflowError && e.code === 'conflict') return { kind: 'ignored', reason: 'already handled: this mail already made its job' };
+      throw e;
+    }
+  }
+  await recordMail(tx, job.id, mailHash, 'enquiry', 'customs_request', from, fresh ? 'customs request' : 'named the job by its reference');
+  await addEvent(tx, job.id, { department: 'customs', kind: 'customs.request', actor: CUSTOMS_INTAKE.label, summary: `${fresh ? 'Customs request' : 'A new mail'} from ${from ?? 'an unknown sender'}: ${mail.subject.slice(0, 160)}` });
+  // The deadline shown: the pre-filing deadline when the arrival is known, else the next working day.
+  const eta = await etaOf(tx, job.id);
+  // the pre-filing deadline of the clearance country (its profile), when the arrival is known; else the next working day of that calendar (its weekend and the company's holidays). No country's hours are assumed.
+  const rules = await rulesForJob(tx, job.id).catch(() => null);
+  const next = rules && rules.status === 'ok' ? await workingDaysAfter(tx, rules.profile.fields, ctx.now, 1) : new Date(ctx.now.getTime() + 86_400_000);
+  const preHours = rules && rules.status === 'ok' && typeof rules.profile.fields.pre_filing_deadline_hours?.value === 'number' ? (rules.profile.fields.pre_filing_deadline_hours.value as number) : null;
+  const due = (eta && eta > ctx.now && preHours != null ? new Date(Math.min(eta.getTime() - preHours * 3_600_000, next.getTime())) : next).toISOString().slice(0, 10);
+  const users = (await tx.query(`SELECT id FROM app_user WHERE status = 'active' AND role = 'customs_declarant'`)).rows.map((r) => r.id as string);
+  const people = users.length ? users : await escalationPeople(tx, { assignee_user_id: null, handed_to_user_id: null });
+  const title = `New customs request ${job.reference}: ${mail.subject.slice(0, 120)}`;
+  for (const u of people) {
+    if ((await tx.query(`SELECT 1 FROM user_task WHERE user_id = $1 AND link = $2 AND title = $3 AND status = 'open'`, [u, `/jobs/${job.id}`, title])).rows[0]) continue;
+    await tx.query(`INSERT INTO user_task (tenant_id, user_id, title, detail, link, due_on, created_by) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, 'service:customs-intake')`, [u, title, `From ${from ?? 'an unknown sender'}. Read the request, attach its documents to the job's file and start the declaration.`, `/jobs/${job.id}`, due]);
+    await alertTask(tx, u, title, `/jobs/${job.id}`);
+  }
+  return { kind: 'enquiry', jobId: job.id, reference: job.reference, drafted: 0, note: 'customs request' };
+}
+
+/** Does the company have a module a mailed enquiry or booking request starts a job in? (Sales, or Operations and Documentation; Core alone, Customs, Transport and Accounts do not: their jobs start from their own entry points.) */
+export async function mayOpenJobs(tx: Tx): Promise<boolean> {
+  const e = dbEntitlements(tx);
+  return (await e.has('sales')) || (await e.has('ops_docs'));
+}
+
+/** The kinds of mail that are about a shipment and that the Sales flow does not act on itself: when it sets one aside it is still shown to a person. (A request for a price or a booking that Sales judged not to be one stays set aside: that is Sales' own call.) */
+const ITEM_INTENTS = new Set<Intent>(['pre_alert', 'booking_confirmation', 'bl_instruction', 'status_enquiry', 'complaint', 'document_delivery']);
+
+/** Staff on these addresses are not "our own domain": everyone uses them. */
+const WEBMAIL = new Set(['gmail.com', 'googlemail.com', 'outlook.com', 'hotmail.com', 'live.com', 'yahoo.com', 'icloud.com', 'me.com', 'proton.me', 'protonmail.com', 'aol.com']);
 
 /** What a mail ended as, for the ledger. */
 export function ledgerOf(o: InboundOutcome): { outcome: 'handled' | 'job' | 'person' | 'noise'; reason: string; jobId: string | null } {
@@ -116,6 +188,26 @@ export async function handleInboundMail(db: Db, tenantId: string, mail: MailText
       return { kind: 'triage', triageId: id, why } as InboundOutcome;
     });
   }
+  // Sort it first (rules; a model beside them in shadow mode), because a mail the Sales flow does not act on is still an Inbox item when it is about a shipment.
+  const facts = { from: mail.from?.toLowerCase() ?? null, subject: mail.subject, body: mail.body, attachmentNames: mail.attachmentNames };
+  const sortedAs = await withTenant(db, tenantId, async (tx) => {
+    const policy = await getPolicies(tx);
+    const staff = (await tx.query(`SELECT DISTINCT split_part(lower(email), '@', 2) AS d FROM app_user WHERE status = 'active'`)).rows.map((r) => r.d as string).filter((d) => d && !WEBMAIL.has(d));
+    const rules: Sorted = sortMail({ ...facts, internalDomains: staff });
+    let ai: Awaited<ReturnType<MailSorter>> = null;
+    if (policy.ai_sorting_mode !== 'off' && ctx.sorter) ai = await ctx.sorter(facts).catch(() => null);
+    // 'active' is the owner's switch: only then does the model's kind replace the rules'. Shadow and off never change anything.
+    const useAi = policy.ai_sorting_mode === 'active' && !!ai;
+    return { policy, rules, ai, intent: useAi ? ai!.intent : rules.intent, priority: useAi ? ai!.priority : rules.priority };
+  });
+  const { policy, rules, ai, intent, priority } = sortedAs;
+  // A shipment-kind mail the Sales flow set aside as "not for this flow" (an Operations mailbox, a pre-alert from an agent, a status question) is NOT dropped:
+  // it becomes an item for a person, who hands it to the right team. Our own sent mail, mail with no sender and mail already handled stay out.
+  if (outcome.kind === 'ignored' && ITEM_INTENTS.has(intent) && !/^(already handled|sent from our own mailbox|the mail has no sender)/.test(outcome.reason)) {
+    const why = `Sorted as ${INTENT_LABEL[intent].toLowerCase()}; the Sales flow did not act on it (${outcome.reason.slice(0, 160)}). A person decides.`;
+    const id = await withTenant(db, tenantId, (tx) => createTriage(tx, { kind: 'inbox', mailHash: hash, from: mail.from?.toLowerCase() ?? null, subject: mail.subject, receivedAt: mail.date, reason: why }));
+    if (id) outcome = { kind: 'triage', triageId: id, why };
+  }
   // A mail put in front of a person is kept with WHERE it lives (its Message-ID, mailbox and the provider's id), never its text, so "Show mail" and
   // "Merge" fetch it directly later, however old, instead of searching the mailbox for it.
   if (outcome.kind === 'triage' && outcome.triageId && (mail.messageId || mail.origin)) {
@@ -123,9 +215,42 @@ export async function handleInboundMail(db: Db, tenantId: string, mail: MailText
     await withTenant(db, tenantId, (tx) => tx.query(`UPDATE inbound_triage SET data = data || $2::jsonb WHERE id = $1`, [outcome.triageId, JSON.stringify(where)]));
   }
   const l = ledgerOf(outcome);
-  await withTenant(db, tenantId, (tx) => tx.query(
-    `INSERT INTO inbound_mail (tenant_id, mail_hash, from_addr, subject, received_at, mailbox, outcome, reason, job_id) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT DO NOTHING`,
-    [hash, mail.from?.toLowerCase() ?? null, mail.subject.slice(0, 300), mail.date, ctx.mailbox.address.toLowerCase(), l.outcome, l.reason, l.jobId]));
+  await withTenant(db, tenantId, async (tx) => {
+    await tx.query(
+      `INSERT INTO inbound_mail (tenant_id, mail_hash, from_addr, subject, received_at, mailbox, outcome, reason, job_id, intent, priority) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT DO NOTHING`,
+      [hash, mail.from?.toLowerCase() ?? null, mail.subject.slice(0, 300), mail.date, ctx.mailbox.address.toLowerCase(), l.outcome, l.reason, l.jobId, intent, priority]);
+    if (ai) await logShadow(tx, hash, rules, ai);
+    // The customer's own mail on a job goes into the job's thread (a thread that began with their enquiry is recorded here, in the mailbox that received it), so the next
+    // reply from us, from whoever then owns the job, answers THIS message.
+    if (l.jobId && mail.messageId && ['enquiry', 'customer_reply', 'answers', 'linked'].includes(outcome.kind) && !(outcome.kind === 'linked' && outcome.as === 'needs_review')) {
+      // The mailbox that received it (the sync says which; a caller that does not is matched by the receiving address and person).
+      const box = (await (mail.origin?.mailboxId
+        ? tx.query(`SELECT id, provider FROM mailbox WHERE id = $1`, [mail.origin.mailboxId])
+        : tx.query(`SELECT id, provider FROM mailbox WHERE user_id = $1 AND address = lower($2) AND status <> 'disconnected' ORDER BY connected_at DESC LIMIT 1`, [ctx.mailbox.userId, ctx.mailbox.address]))).rows[0];
+      await recordThreadMessage(tx, l.jobId, {
+        rfcId: mail.messageId, subject: mail.subject, from: mail.from?.toLowerCase() ?? null, to: [...mail.to, ...(mail.cc ?? [])], cc: [],
+        holder: box ? { mailboxId: box.id, userId: ctx.mailbox.userId ?? null, provider: box.provider, providerThreadId: null, providerMessageId: mail.origin?.providerId ?? null } : null,
+      });
+    }
+    // What the NEW text says (the quoted history is left out, so an old thread's numbers are not read as this mail's).
+    const read = extractFacts(`${mail.subject}\n${freshOf(mail).body}`, ctx.now);
+    const summary = summaryOf(intent, read, mail.subject);
+    if (outcome.kind === 'linked' && (intent === 'pre_alert' || intent === 'booking_confirmation') && anyFacts(read)) {
+      // A pre-alert or booking confirmation on a job we hold: it goes on the job's timeline with what it says, for Operations to see. Nothing is changed on the job by it.
+      await tx.query(
+        `INSERT INTO job_event (tenant_id, job_id, department, kind, summary, data, actor) VALUES (app_current_tenant(), $1, 'operations', $2, $3, $4, 'system:inbox')`,
+        [outcome.jobId, intent, summary, JSON.stringify({ facts: read, from: mail.from?.toLowerCase() ?? null, subject: mail.subject.slice(0, 200) })]);
+    }
+    if (outcome.kind === 'triage' && outcome.triageId) {
+      // The text of an item's mail is kept only as the policy says, and never for mail that is not about a shipment.
+      const body = policy.mail_body_storage === 'items_only' && intent !== 'not_shipment' ? mail.body.slice(0, 20000) : null;
+      await startItem(tx, outcome.triageId, { mailboxUserId: ctx.mailbox.userId, mailboxId: mail.origin?.mailboxId ?? null, intent, priority, body, summary, facts: anyFacts(read) ? read : null, route: ROUTE[intent] });
+    }
+  });
+  // The customer thread: a customer's reply about documents is read, and a person's own reminder seen in the mailbox resets the clock. Never lets a mail fail.
+  if (!(outcome.kind === 'ignored' && outcome.reason.startsWith('already handled'))) {
+    await followupsFromMail(db, tenantId, mail, { now: ctx.now, mailbox: ctx.mailbox, label: ctx.docReplyLabeler ?? null }).catch((e) => console.error(`[followups] ${(e as Error).message}`));
+  }
   return outcome;
 }
 
@@ -141,6 +266,27 @@ async function processInbound(db: Db, tenantId: string, mail: MailText, ctx: Inb
     // The mail's ancestry, nearest parent first (In-Reply-To, then References newest to oldest).
     const chain = [...new Set([...mail.inReplyTo, ...[...mail.references].reverse()].map(hashId))];
     const mailHash = hashId(mailKey(mail));
+
+    // A reply to a request one of our people sent to a SUPPLIER about an invoice (by the reply chain, never by the sender): Accounts are told and a person reads it. Supplier invoices are Accounts-only.
+    if (chain.length && await dbEntitlements(tx).has('accounts')) {
+      const hit = await matchSupplierReply(tx, chain, mailHash);
+      if (hit) {
+        const id = await createTriage(tx, { kind: 'inbox', mailHash, from, subject: mail.subject, receivedAt: mail.date, reason: `${hit.supplier} answered our request about invoice ${hit.invoiceNo}. Read it, then assign the invoice to its job.` });
+        return { kind: 'triage', triageId: id, why: `an answer from ${hit.supplier} about invoice ${hit.invoiceNo}: a person reads it` } as InboundOutcome;
+      }
+    }
+
+    // Jobs belong to Quotes and Bookings, not to Inbox. A company with neither never has a job opened from a mail: shipment-looking mail becomes an
+    // item for a person (Inbox's own job), and mail that does not look like a shipment is left alone and not stored (company policy).
+    // A reply to a message this company's own people sent (a haulier answering a truck request, a customer answering a document request) is matched to its job whatever modules the company has.
+    const answersUs = chain.length > 0 && !!(await tx.query(`SELECT 1 FROM job_message WHERE rfc_message_id_hash = ANY($1) LIMIT 1`, [chain])).rows[0];
+    if (!answersUs && !(await mayOpenJobs(tx))) {
+      // A company with Customs only: a mail asking for a clearance opens a job in Customs (or lands on the job its reference names) and the declarants are told, with the deadline.
+      if (await dbEntitlements(tx).has('customs') && looksLikeCustomsRequest({ subject: mail.subject, body: mail.body }) && !isReplySubject(mail.subject)) return openCustomsRequest(tx, mail, from, mailHash, ctx);
+      if (!looksLikeEnquiry({ from, subject: mail.subject, body: mail.body })) return { kind: 'ignored', reason: 'not a shipment mail' };
+      const id = await createTriage(tx, { kind: 'new_or_change', mailHash, from, subject: mail.subject, receivedAt: mail.date, reason: 'Looks like a shipment request. Your plan has no Sales or Operations and Documentation module, so no job was opened: a person handles it.', data: { no_job_module: true } });
+      return { kind: 'triage', triageId: id, why: 'no Sales or Operations and Documentation module: a person handles it' } as InboundOutcome;
+    }
 
     // 1. Is it the answer to something we sent? By the reply chain first, then by the job reference and who sent it.
     let msg = chain.length ? (await tx.query(
@@ -284,12 +430,12 @@ async function handleStaffForward(tx: Tx, mail: MailText, mailHash: string, staf
 
 /** A new job from an enquiry. `related` is the old job whose thread it arrived on, when it did; `forwardedBy` the colleague who passed it on. */
 async function openEnquiry(tx: Tx, src: MailSource, enquiry: ReadEnquiry, ctx: InboundContext, related: JobRow | null, forwardedBy: string | null = null): Promise<InboundOutcome> {
-  const { confidence, read_by, ambiguities, assumptions, customer_ref, extra: _extra, ids: quoted, flags = [], ...fields } = enquiry;
+  const { confidence, read_by, ambiguities, assumptions, customer_ref, extra: _extra, ids: quoted, flags = [], urgency, ...fields } = enquiry;
   let job: JobRow;
   try {
     job = await createJob(tx, AUTOMATION, {
       ...fields,
-      details: { from: src.from, subject: src.subject.slice(0, 200), ...(src.where ? { mail_where: src.where } : {}), read_by, confidence, ids: quoted, customer_ref, open_questions: { ambiguities, assumptions }, ...(flags.length ? { flags } : {}), ...(related ? { related_job: related.reference } : {}), ...(forwardedBy ? { forwarded_by: forwardedBy } : {}) },
+      details: { from: src.from, subject: src.subject.slice(0, 200), ...(urgency ? { urgency } : {}), ...(src.where ? { mail_where: src.where } : {}), read_by, confidence, ids: quoted, customer_ref, open_questions: { ambiguities, assumptions }, ...(flags.length ? { flags } : {}), ...(related ? { related_job: related.reference } : {}), ...(forwardedBy ? { forwarded_by: forwardedBy } : {}) },
     }, { source: 'email', sourceMailId: src.uuid, now: ctx.now });
   } catch (e) {
     if (e instanceof WorkflowError && e.code === 'conflict') return { kind: 'ignored', reason: 'already handled: this mail already made its job' };
@@ -449,7 +595,9 @@ async function handleLinked(tx: Tx, links: JobLink[], mail: MailText, fresh: Mai
     // 'change': carried on below as an amendment.
   }
 
-  const intents = await classifyInbound(readable(fresh), ctx.reader);
+  const { result: intents, calls: intentCalls } = await withAiTrace(() => classifyInbound(readable(fresh), ctx.reader));
+  // the AI decision trail: what the mail was taken to be doing (an amendment, a cancellation, a question, documents), by the model when one is set up, else by the rules
+  await recordSuggestion(tx, { kind: 'reply_classification', subjectType: 'mail', subjectId: mailHash, jobId: job.id, source: intents.by === 'rules' ? 'rules' : 'model', calls: intents.by === 'rules' ? [] : intentCalls, promptVersion: intents.by === 'rules' ? 'inbound-rules-1' : undefined, model: intents.by === 'rules' ? null : undefined, inputRefs: { mail_hash: mailHash, job_id: job.id, subject: 'the mail (not copied here)' }, output: { kinds: intents.kinds, reason: intents.reason }, certainty: intents.by === 'rules' ? 'fixed phrases' : 'model read' });
   const details: string[] = [];
   let proposed = false;
   // What the message answered adds context: a reply to the quotation is read for accept / decline / question, a reply to our questions is applied, and so on.
@@ -461,9 +609,10 @@ async function handleLinked(tx: Tx, links: JobLink[], mail: MailText, fresh: Mai
     const body = readable(fresh).body;
     const explicitAsk = /\b(when|where|status|eta|etd|sail|sailing|track|update on|how long)\b/i.test(body);
     if (answered.kind === 'customer_quote') {
-      const rr = await readReply(readable(fresh), ctx.reader);
+      const { result: rr, calls: replyCalls } = await withAiTrace(() => readReply(readable(fresh), ctx.reader));
+      await recordSuggestion(tx, { kind: 'reply_classification', subjectType: 'job_reply', subjectId: job.id, jobId: job.id, source: ctx.reader && replyCalls.length ? 'model' : 'rules', calls: replyCalls, promptVersion: ctx.reader && replyCalls.length ? undefined : 'reply-rules-1', model: ctx.reader && replyCalls.length ? undefined : null, inputRefs: { mail_hash: mailHash, job_id: job.id }, output: { reply: rr }, certainty: rr ? 'read' : 'no answer to the quotation' });
       const blockers = intents.kinds.filter((k) => k === 'amendment' || k === 'cancellation');
-      if (rr === 'accepted' && !blockers.length && dept === 'sales' && job.status === 'open') { await acceptCustomerQuote(tx, AUTOMATION, job.id, 'email'); details.push('quotation accepted'); }
+      if (rr === 'accepted' && !blockers.length && dept === 'sales' && job.status === 'open') { await acceptCustomerQuote(tx, AUTOMATION, job.id, 'email'); await decideSuggestion(tx, { kind: 'reply_classification', subjectType: 'job_reply', subjectId: job.id, decision: 'accepted', by: 'system:auto-apply', output: { applied: 'quotation accepted' } }); details.push('quotation accepted'); }
       else if (rr === 'declined' && dept === 'sales' && job.status === 'open') { await rejectCustomerQuote(tx, AUTOMATION, job.id); details.push('quotation declined'); consumed.add('cancellation'); }
       else {
         await addEvent(tx, job.id, { department: 'sales', kind: 'quote.reply', actor: AUTOMATION.label, summary: rr === 'accepted' ? 'The customer says yes to the quotation but also asks for something else (shown on this job). A person confirms before it is booked.' : rr === 'question' ? 'The customer replied with a question or asked for a better price. Please read their email.' : 'The customer replied. Please read their email.' });
@@ -663,6 +812,7 @@ const TRACKED_FIELDS = ['mode', 'origin_country', 'origin_port', 'destination_co
 export async function resolveTriage(tx: Tx, actor: Actor, id: string, action: 'dismiss' | 'make_job' | 'as_new' | 'as_change', now = new Date()): Promise<{ jobId: string | null }> {
   const t = await loadOpenTriage(tx, actor, id);
   const data = t.data as Record<string, unknown>;
+  if (action !== 'dismiss' && !(await mayOpenJobs(tx))) throw new WorkflowError('forbidden', 'Opening a job needs the Sales or Operations and Documentation module.');
   if (action === 'dismiss') { await closeTriage(tx, actor, id, 'dismissed'); return { jobId: null }; }
   if (action === 'make_job') {
     if (t.kind === 'new_or_change') throw new WorkflowError('invalid', 'Say whether it is a new shipment or a change.');
@@ -777,4 +927,18 @@ export async function mergeTargets(tx: Tx, actor: Actor, id: string, mail: MailT
   }
   if (by === 'rules' && !top.some((s) => s.best) && top[0] && top[0].score >= 6 && (!top[1] || top[0].score - top[1].score >= 3)) top[0].best = true;
   return { suggestions: top, jobs, by };
+}
+
+/**
+ * A carrier's status mail that could not be read into facts we can tie to a shipment (no container, B/L or booking number) is never dropped: it becomes an Inbox item
+ * for a person, who reads it and enters the milestone by hand if it matters. Idempotent per mail (the same mail hash as the ledger's: a mail already in front of a person
+ * is not made twice).
+ */
+export async function statusMailToInbox(db: Db, tenantId: string, mail: Pick<MailText, 'messageId' | 'from' | 'date' | 'subject' | 'body'>, why: string, origin: { mailboxId?: string | null; mailboxUserId?: string | null } = {}): Promise<string | null> {
+  const hash = hashId(inboundMailKey(mail));
+  return withTenant(db, tenantId, async (tx) => {
+    const id = await createTriage(tx, { kind: 'inbox', mailHash: hash, from: mail.from?.toLowerCase() ?? null, subject: mail.subject, receivedAt: mail.date, reason: `A status mail we could not tie to a shipment: ${why}. A person reads it.` });
+    if (id) await startItem(tx, id, { mailboxUserId: origin.mailboxUserId ?? null, mailboxId: origin.mailboxId ?? null, intent: null, priority: 'normal', body: null, summary: 'Status mail with no usable reference', route: 'operations' });
+    return id;
+  });
 }

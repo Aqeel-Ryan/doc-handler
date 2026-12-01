@@ -1,0 +1,194 @@
+{
+  "label": "structure certificate_of_origin",
+  "recordedAt": "2026-11-19T19:54:09.810Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.document_no": {
+        "value": "No.COO/DXB/2026/4476",
+        "block_ids": [
+          "b4"
+        ],
+        "confidence": "certain"
+      },
+      "refs.invoice_no": {
+        "value": "INV-44762",
+        "block_ids": [
+          "b30"
+        ],
+        "confidence": "certain"
+      },
+      "dates.issue_date": {
+        "value": "2026-10-29",
+        "block_ids": [
+          "b33"
+        ],
+        "confidence": "likely"
+      },
+      "parties.shipper_name": {
+        "value": "Hajar Ceramics Trading LLC",
+        "block_ids": [
+          "b7"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": "AI Masah Building Supplies Co.",
+        "block_ids": [
+          "b8"
+        ],
+        "confidence": "certain"
+      },
+      "routing.vessel": {
+        "value": "CMA CGM FIDELIO",
+        "block_ids": [
+          "b17"
+        ],
+        "confidence": "likely"
+      },
+      "routing.voyage": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "certain"
+      },
+      "commercial.country_of_origin": {
+        "value": "United Arab Emirates",
+        "block_ids": [
+          "b16"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_count": {
+        "value": "40 Pallets",
+        "block_ids": [
+          "b28"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "Pallets",
+        "block_ids": [
+          "b28"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "44,200.00",
+        "block_ids": [
+          "b29"
+        ],
+        "confidence": "likely"
+      },
+      "cargo.hs_codes": [
+        {
+          "value": "6907.22.00.00.00",
+          "block_ids": [
+            "b27"
+          ],
+          "confidence": "certain"
+        }
+      ],
+      "other_details": [
+        {
+          "label": "Chamber name",
+          "value": "Dubai Chamber of Commerce",
+          "block_ids": [
+            "b1"
+          ]
+        },
+        {
+          "label": "Document title",
+          "value": "Certificate of Origin-Non-Preferential-certificate services",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Exporter address",
+          "value": "Warehouse 7, AI Hamra Industrial Zone",
+          "block_ids": [
+            "b9"
+          ]
+        },
+        {
+          "label": "Exporter address",
+          "value": "Ras AI Khaimah, United Arab Emirates",
+          "block_ids": [
+            "b11"
+          ]
+        },
+        {
+          "label": "Consignee address",
+          "value": "King Saud Street, 2nd Industrial City",
+          "block_ids": [
+            "b10"
+          ]
+        },
+        {
+          "label": "Consignee address",
+          "value": "Dammam 34326. Saudi Arabia",
+          "block_ids": [
+            "b12"
+          ]
+        },
+        {
+          "label": "Destination",
+          "value": "Dammam.SA",
+          "block_ids": [
+            "b18"
+          ]
+        },
+        {
+          "label": "Reference code",
+          "value": "0MK3RW1MA",
+          "block_ids": [
+            "b19"
+          ]
+        },
+        {
+          "label": "Goods description",
+          "value": "Glazed porcelain floor tiles, 60 × 60 cm",
+          "block_ids": [
+            "b26"
+          ]
+        },
+        {
+          "label": "Invoice date",
+          "value": "2026-10-27",
+          "block_ids": [
+            "b30"
+          ]
+        },
+        {
+          "label": "Marks and numbers",
+          "value": "HCT/AMB/4476 / DAMMAM / PLT 1-40",
+          "block_ids": [
+            "b31"
+          ]
+        },
+        {
+          "label": "Certification statement",
+          "value": "The Chamber certifies that the goods described above originate in the country stated.",
+          "block_ids": [
+            "b32"
+          ]
+        },
+        {
+          "label": "Place of certification",
+          "value": "Certified at Dubai",
+          "block_ids": [
+            "b33"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 3697,
+      "outputTokens": 1080
+    }
+  }
+}

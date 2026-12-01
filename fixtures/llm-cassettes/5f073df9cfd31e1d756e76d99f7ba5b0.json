@@ -1,0 +1,32 @@
+{
+  "label": "generate vision_escalation",
+  "recordedAt": "2026-11-21T17:25:14.452Z",
+  "latencyMs": 2990,
+  "response": {
+    "status": "ok",
+    "output": {
+      "fields": [
+        {
+          "path": "invoice.supplier_kind",
+          "value": "GULF STAR SHIPPING LINE LLC"
+        },
+        {
+          "path": "routing.vessel",
+          "value": "MSC AURORA"
+        },
+        {
+          "path": "routing.voyage",
+          "value": "FA441W"
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "promptVersion": "vision-escalation-2026-11-21.1",
+      "repairAttempted": false,
+      "inputTokens": 3507,
+      "outputTokens": 94
+    }
+  }
+}

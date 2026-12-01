@@ -3,6 +3,7 @@ import { apiFetch } from '@/lib/client';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { fmtInZone } from '@/lib/format';
+import { T, useTr } from '@/components/T';
 
 export interface ToleranceRule {
   id: string; title: string; severity: string; field: string | null;
@@ -14,6 +15,7 @@ export interface ToleranceRule {
 const show = (t: { type: string; value: number }) => (t.type === 'relative' ? `${+(t.value * 100).toFixed(4)} %` : `± ${t.value}`);
 
 export function ToleranceRow({ r, canEdit = true }: { r: ToleranceRule; canEdit?: boolean }) {
+  const tr = useTr();
   const router = useRouter();
   const eff = r.override ?? r.default;
   const [value, setValue] = useState(String(eff.type === 'relative' ? +(eff.value * 100).toFixed(4) : eff.value));
@@ -42,15 +44,15 @@ export function ToleranceRow({ r, canEdit = true }: { r: ToleranceRule; canEdit?
         {!canEdit ? <span className="mono small">{show(eff)}</span> : <>
         <form className="inline" onSubmit={(e) => { e.preventDefault(); call('POST'); }}>
           <input className="mono" style={{ inlineSize: 90 }} value={value} onChange={(e) => { setValue(e.target.value); setErr(null); }}
-            inputMode="decimal" aria-label={`${r.title} tolerance`} />
-          <span className="muted small">{r.default.type === 'relative' ? '%' : 'absolute'}</span>
-          <button className="btn small primary" disabled={busy} type="submit">Save</button>
-          {r.override && <button className="btn small" type="button" disabled={busy} onClick={() => call('DELETE')}>Reset to default</button>}
+            inputMode="decimal" aria-label={tr('{title} tolerance', { title: r.title })} />
+          <span className="muted small">{r.default.type === 'relative' ? '%' : tr('absolute')}</span>
+          <button className="btn small primary" disabled={busy} type="submit"><T>Save</T></button>
+          {r.override && <button className="btn small" type="button" disabled={busy} onClick={() => call('DELETE')}><T>Reset to default</T></button>}
         </form>
         {err && <div className="small" role="alert" style={{ color: 'var(--danger)' }}>{err}</div>}
         </>}
       </td>
-      <td className="small muted">{r.override ? `${r.override.by ?? '?'} · ${fmtInZone(r.override.at)}` : 'default'}</td>
+      <td className="small muted">{r.override ? `${r.override.by ?? '?'} · ${fmtInZone(r.override.at)}` : tr('default')}</td>
     </tr>
   );
 }

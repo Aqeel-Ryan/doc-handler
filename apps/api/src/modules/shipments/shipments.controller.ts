@@ -6,16 +6,20 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
 import { withoutViewer, withTenant } from '@marsa/db';
 import { actorNames, audit } from '@marsa/kernel';
+import { createJobForShipment, jobOfShipment, linkShipmentToJob } from '@marsa/module-workflow';
+import { workflowActor } from '../../common/workflow-actor.ts';
 import {
   addExpectedDocument, createShipment, extractionV2Enabled, ingestUpload, queries, reconcileShipment, reextractPreview, reextractShipment, removeExpectedDocument,
   retryExtraction, saveShipmentContact, setShipmentArchived, shipmentContacts, updateShipment, type Deps,
 } from '@marsa/module-consistency';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
-import { mapErrors, parse } from '../../common/http.ts';
+import { mapErrors, parse, workflowHttpError } from '../../common/http.ts';
 import { Need } from '../../common/permission.guard.ts';
 import { visibleShipment } from '../../common/visibility.ts';
 import * as S from '../../schemas.ts';
+import { Core, InModule } from '../../common/module.guard.ts';
 
+@Core()
 @Controller()
 export class ShipmentsController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}
@@ -37,6 +41,32 @@ export class ShipmentsController {
     // Generic on purpose: says the reference is taken, nothing about a shipment the person may not see.
     if (!s) throw new ConflictException('That reference is already in use. Choose another one.');
     return s;
+  }
+
+  /** The job this file belongs to, if the person may see that job (the screens open the file inside its job). Null for a plain upload, or a job in another department. */
+  @Need('shipment.view')
+  @Get('shipments/:id/job')
+  async jobOf(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    if (!req.session) return null;
+    return withTenant(this.deps.db, req.tenantId, (tx) => jobOfShipment(tx, workflowActor(req), id));
+  }
+
+  /** A plain upload (a file with no job) is linked to an existing job, or a job is made for it. Audit-logged; the same job permissions as everywhere. */
+  @Need('finding.resolve')
+  @Post('shipments/:id/link-job')
+  @HttpCode(200)
+  async linkJob(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: { job_id?: unknown }) {
+    if (typeof body?.job_id !== 'string' || !/^[0-9a-f-]{36}$/i.test(body.job_id)) throw new BadRequestException('Choose a job.');
+    const jobId = body.job_id;
+    try { await withTenant(this.deps.db, req.tenantId, (tx) => linkShipmentToJob(tx, workflowActor(req), id, jobId)); } catch (e) { return workflowHttpError(e); }
+    return { ok: true, job_id: jobId };
+  }
+
+  @Need('finding.resolve')
+  @Post('shipments/:id/create-job')
+  @HttpCode(200)
+  async createJob(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    try { return await withTenant(this.deps.db, req.tenantId, (tx) => createJobForShipment(tx, workflowActor(req), id)); } catch (e) { return workflowHttpError(e); }
   }
 
   @Need('shipment.view')
@@ -81,6 +111,7 @@ export class ShipmentsController {
   }
 
 
+  @Core()
   @Need('document.upload')
   @Post('shipments/:id/documents')
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 25 * 1024 * 1024 } }))
@@ -105,6 +136,7 @@ export class ShipmentsController {
     }
   }
 
+  @InModule('ops_docs')
   @Need('finding.resolve')
   @Post('shipments/:id/reconcile')
   @HttpCode(200)
@@ -113,6 +145,7 @@ export class ShipmentsController {
     return withoutViewer(() => reconcileShipment(this.deps, req.tenantId, id));
   }
 
+  @Core()
   @Need('finding.resolve')
   @Post('shipments/:id/retry-extraction')
   @HttpCode(200)
@@ -141,6 +174,7 @@ export class ShipmentsController {
   }
 
   /** "Add expected document": a manual entry for this shipment's Documents checklist. Requirements themselves still come only from the rules. */
+  @InModule('ops_docs')
   @Need('document.upload')
   @Post('shipments/:id/expected-documents')
   @HttpCode(200)
@@ -150,6 +184,7 @@ export class ShipmentsController {
     return withoutViewer(() => addExpectedDocument(this.deps, req.tenantId, id, b.doc_type, req.actor));
   }
 
+  @InModule('ops_docs')
   @Need('document.upload')
   @Delete('shipments/:id/expected-documents/:docType')
   async removeExpected(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Param('docType') docType: string) {
@@ -179,6 +214,7 @@ export class ShipmentsController {
     }
   }
 
+  @Core()
   @Need('team.manage')
   @Get('shipments/:id/reextract')
   async reextractInfo(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
@@ -187,6 +223,7 @@ export class ShipmentsController {
   }
 
   /** Owner only: read this shipment's documents again with the extraction that is on. Never automatic. */
+  @Core()
   @Need('team.manage')
   @Post('shipments/:id/reextract')
   @HttpCode(200)

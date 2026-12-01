@@ -1,0 +1,272 @@
+{
+ "engine": "paddle-server",
+ "preprocess": {
+  "width": 1436,
+  "height": 2015,
+  "oriented": {
+   "width": 1415,
+   "height": 2000
+  },
+  "scaled": {
+   "width": 1415,
+   "height": 2000
+  },
+  "deskewDegrees": -0.6,
+  "steps": [
+   "exif-orient",
+   "grayscale",
+   "normalise",
+   "deskew -0.6°"
+  ]
+ },
+ "response": {
+  "engine": "paddle-server",
+  "engine_version": "3.7.0",
+  "width": 1436,
+  "height": 2015,
+  "rotated": 0,
+  "ms": 8505,
+  "lines": [
+   {
+    "text": "VIOOM8 TY",
+    "bbox": [
+     141,
+     122,
+     262,
+     148
+    ],
+    "conf": 0.515
+   },
+   {
+    "text": "9 ",
+    "bbox": [
+     141,
+     149,
+     693,
+     175
+    ],
+    "conf": 0.382
+   },
+   {
+    "text": "211-922100200",
+    "bbox": [
+     1041,
+     205,
+     1291,
+     232
+    ],
+    "conf": 0.365
+   },
+   {
+    "text": "Detail",
+    "bbox": [
+     543,
+     268,
+     626,
+     291
+    ],
+    "conf": 0.828
+   },
+   {
+    "text": "Delivered to",
+    "bbox": [
+     137,
+     307,
+     295,
+     334
+    ],
+    "conf": 0.971
+   },
+   {
+    "text": "Al Masah Building Supplies Co.",
+    "bbox": [
+     543,
+     306,
+     911,
+     335
+    ],
+    "conf": 0.931
+   },
+   {
+    "text": "King Saud Street, 2nd Induatrial City, Damman 34326, Saudi",
+    "bbox": [
+     542,
+     344,
+     1254,
+     375
+    ],
+    "conf": 0.893
+   },
+   {
+    "text": "Delivery address",
+    "bbox": [
+     138,
+     374,
+     342,
+     400
+    ],
+    "conf": 0.978
+   },
+   {
+    "text": "Arabia",
+    "bbox": [
+     542,
+     373,
+     627,
+     400
+    ],
+    "conf": 0.984
+   },
+   {
+    "text": "Containers",
+    "bbox": [
+     138,
+     412,
+     272,
+     442
+    ],
+    "conf": 0.946
+   },
+   {
+    "text": "CMAU4476010TCLU8029478",
+    "bbox": [
+     545,
+     414,
+     854,
+     440
+    ],
+    "conf": 0.966
+   },
+   {
+    "text": "Seala intact on arrival",
+    "bbox": [
+     138,
+     453,
+     425,
+     481
+    ],
+    "conf": 0.89
+   },
+   {
+    "text": "Ye8",
+    "bbox": [
+     542,
+     453,
+     593,
+     482
+    ],
+    "conf": 0.777
+   },
+   {
+    "text": "Packages delivered",
+    "bbox": [
+     140,
+     495,
+     368,
+     520
+    ],
+    "conf": 0.955
+   },
+   {
+    "text": "40 Pallets",
+    "bbox": [
+     541,
+     490,
+     675,
+     523
+    ],
+    "conf": 0.829
+   },
+   {
+    "text": "Condition",
+    "bbox": [
+     138,
+     535,
+     259,
+     562
+    ],
+    "conf": 0.976
+   },
+   {
+    "text": "Apparent good order and condition",
+    "bbox": [
+     545,
+     536,
+     952,
+     562
+    ],
+    "conf": 0.969
+   },
+   {
+    "text": "Delivered on",
+    "bbox": [
+     138,
+     576,
+     294,
+     602
+    ],
+    "conf": 0.964
+   },
+   {
+    "text": "2026-11-1510:20",
+    "bbox": [
+     546,
+     574,
+     747,
+     601
+    ],
+    "conf": 0.989
+   },
+   {
+    "text": "Received by",
+    "bbox": [
+     137,
+     613,
+     284,
+     646
+    ],
+    "conf": 0.949
+   },
+   {
+    "text": "Faieal Al Qahtani",
+    "bbox": [
+     543,
+     616,
+     757,
+     641
+    ],
+    "conf": 0.866
+   },
+   {
+    "text": "Receivor signature",
+    "bbox": [
+     142,
+     716,
+     363,
+     741
+    ],
+    "conf": 0.914
+   },
+   {
+    "text": "Driver signature",
+    "bbox": [
+     622,
+     717,
+     824,
+     742
+    ],
+    "conf": 0.934
+   },
+   {
+    "text": "Proor ot delivery",
+    "bbox": [
+     127,
+     1912,
+     289,
+     1932
+    ],
+    "conf": 0.836
+   }
+  ]
+ }
+}

@@ -1,9 +1,11 @@
 import type { Tx } from '@marsa/db';
 import { audit } from '@marsa/kernel';
 import { addCharge } from './charges.ts';
-import { addEvent, jobRow, lockJob, setStage, WorkflowError, type Actor, type JobRow } from './jobs.ts';
+import { addEvent, dischargePortOf, jobRow, lockJob, setStage, WorkflowError, type Actor, type JobRow } from './jobs.ts';
 import { EMAIL_RE, parseCsv, round2 } from './sales/text.ts';
 import { companyName, companyZone, fmtDeadline, loadLine, marginFor, rankFor } from './sales/sourcing.ts';
+import { composeFromTemplates, type Composed } from './email-templates/engine.ts';
+import { senderVars } from './email-templates/sender.ts';
 
 /**
  * Transport: trucks, port appointments, delivery, the empty container's return. When a released job reaches Transport:
@@ -37,9 +39,14 @@ export async function getOrder(tx: Tx, jobId: string): Promise<OrderRow | null> 
   return r ? fixOrder(r) : null;
 }
 
+/** Where a truck collects when the order has no pickup port: the SEA discharge port (the country is only added while it is the destination). */
+const pickupFallback = (job: JobRow): string => { const d = dischargePortOf(job); return d && d !== job.destination_port ? d : place(job.destination_country, job.destination_port); };
+
 async function ensureOrder(tx: Tx, job: JobRow): Promise<OrderRow> {
   const equipment = job.container_count ? `${job.container_count} × ${job.container_type ?? 'container'}` : job.mode === 'LCL' ? 'LCL' : null;
-  await tx.query(`INSERT INTO transport_order (tenant_id, job_id, pickup_port, equipment) VALUES (app_current_tenant(), $1, $2, $3) ON CONFLICT DO NOTHING`, [job.id, job.destination_port, equipment]);
+  // The truck collects from where the sea journey ends (the last sea or air leg's discharge port); the job's destination is where it delivers, which can be in another country. With no legs saved, the old rule.
+  const sea = (await tx.query(`SELECT l.discharge_port FROM shipment_leg l JOIN job j ON j.shipment_id = l.shipment_id WHERE j.id = $1 AND l.mode IN ('sea', 'air') AND l.discharge_port IS NOT NULL ORDER BY l.sequence DESC LIMIT 1`, [job.id])).rows[0]?.discharge_port as string | undefined;
+  await tx.query(`INSERT INTO transport_order (tenant_id, job_id, pickup_port, equipment) VALUES (app_current_tenant(), $1, $2, $3) ON CONFLICT DO NOTHING`, [job.id, sea ?? dischargePortOf(job), equipment]);
   return (await getOrder(tx, job.id))!;
 }
 
@@ -138,7 +145,7 @@ export function truckRequestMessage(job: JobRow, o: OrderRow, haulier: string, c
     subject: `[${job.reference}] Truck request: ${o.pickup_port ?? 'port'} to ${o.delivery_area ?? 'delivery address'}`,
     body: [
       `Dear ${haulier} team,`, '', 'Please quote for this delivery:', '',
-      `Collect from: ${o.pickup_port ?? place(job.destination_country, job.destination_port)}`,
+      `Collect from: ${o.pickup_port ?? pickupFallback(job)}`,
       `Deliver to: ${o.delivery_address ?? o.delivery_area}`,
       `Equipment: ${o.equipment ?? loadLine(job)}`,
       `Cargo: ${job.commodity ?? 'General cargo'}${job.weight_kg ? `, ${Number(job.weight_kg).toLocaleString('en-US')} kg` : ''}`,
@@ -149,12 +156,28 @@ export function truckRequestMessage(job: JobRow, o: OrderRow, haulier: string, c
   };
 }
 
+/** The merge fields of a truck request to a haulier. */
+export function truckRequestFields(job: JobRow, o: OrderRow, haulier: string, company: string, deadline: Date, zone: { zone: string; label: string }): Record<string, string | null> {
+  return {
+    job_number: job.reference, haulier_name: haulier, partner_name: haulier, company_name: company, pickup_port: o.pickup_port ?? 'port', delivery_area: o.delivery_area ?? 'delivery address',
+    collect_from: o.pickup_port ?? pickupFallback(job), deliver_to: o.delivery_address ?? o.delivery_area, equipment: o.equipment ?? loadLine(job),
+    cargo_summary: `${job.commodity ?? 'General cargo'}${job.weight_kg ? `, ${Number(job.weight_kg).toLocaleString('en-US')} kg` : ''}`,
+    delivery_wanted: o.delivery_date ? `Delivery wanted: ${fmtDay(o.delivery_date)}` : null, reply_deadline: fmtDeadline(deadline, zone),
+  };
+}
+
+/** The truck request as a draft: the sender's own template, else the company's, else the code's wording (truckRequestMessage). */
+export async function composeTruckRequestEmail(tx: Tx, userId: string | null, job: JobRow, o: OrderRow, haulier: string, company: string, deadline: Date, zone: { zone: string; label: string }): Promise<Composed> {
+  const sender = await senderVars(tx, userId);
+  return composeFromTemplates(tx, { kind: 'truck_request', lang: 'en', userId, fallback: { en: () => truckRequestMessage(job, o, haulier, company, deadline, zone) }, vars: () => ({ ...truckRequestFields(job, o, haulier, company, deadline, zone), ...sender }) });
+}
+
 export function truckBookingMessage(job: JobRow, o: OrderRow, haulier: string, company: string, price: string): { subject: string; body: string } {
   return {
     subject: `[${job.reference}] Truck booking: ${o.pickup_port ?? 'port'} to ${o.delivery_area ?? 'delivery address'}`,
     body: [
       `Dear ${haulier} team,`, '', `Thank you for your quote. Please book this delivery at ${price}:`, '',
-      `Our reference: ${job.reference}`, `Collect from: ${o.pickup_port ?? place(job.destination_country, job.destination_port)}`, `Deliver to: ${o.delivery_address}`,
+      `Our reference: ${job.reference}`, `Collect from: ${o.pickup_port ?? pickupFallback(job)}`, `Deliver to: ${o.delivery_address}`,
       `Contact on site: ${[o.contact_name, o.contact_phone].filter(Boolean).join(', ') || 'to follow'}`, `Equipment: ${o.equipment ?? loadLine(job)}`,
       ...(o.delivery_date ? [`Delivery wanted: ${fmtDay(o.delivery_date)}`] : []),
       ...(o.appointment_at ? [`Port appointment: ${new Date(o.appointment_at).toISOString().slice(0, 16).replace('T', ' ')} UTC${o.appointment_ref ? `, ref ${o.appointment_ref}` : ''}`] : []), '',
@@ -183,6 +206,8 @@ export async function setDeliveryDetails(tx: Tx, actor: Actor, jobId: string, d:
   await tx.query(
     `UPDATE transport_order SET delivery_address = $2, delivery_area = $3, contact_name = $4, contact_phone = $5, delivery_date = $6, equipment = coalesce($7, equipment), pickup_port = coalesce($8, pickup_port), updated_at = now() WHERE job_id = $1`,
     [jobId, d.address.trim(), d.area.trim(), d.contactName?.trim() || null, d.contactPhone?.trim() || null, d.deliveryDate || null, d.equipment?.trim() || null, d.pickupPort?.trim() || null]);
+  // The address is known now: the draft that asks the customer for it is no longer needed (a customer must not be asked for what we already hold).
+  await tx.query(`UPDATE job_message SET status = 'cancelled' WHERE job_id = $1 AND kind = 'delivery_request' AND status = 'draft'`, [jobId]);
   await addEvent(tx, jobId, { department: 'transport', kind: 'transport.details', actor: actor.label, summary: `Delivery details recorded: ${d.address.trim()}${d.deliveryDate ? `, wanted ${fmtDay(d.deliveryDate)}` : ''}.` });
   return prepareHaulage(tx, actor, job.id, now);
 }
@@ -200,10 +225,11 @@ export async function prepareHaulage(tx: Tx, actor: Actor, jobId: string, now = 
   const [company, zone] = [await companyName(tx), await companyZone(tx)];
   const names: string[] = [];
   for (const h of hauliers) {
-    const m = truckRequestMessage(job, order, h.name, company, deadline, zone);
+    const m = await composeTruckRequestEmail(tx, actor.userId ?? null, job, order, h.name, company, deadline, zone);
     const r = await tx.query(
-      `INSERT INTO job_message (tenant_id, job_id, kind, partner_id, to_addrs, subject, body, created_by) VALUES (app_current_tenant(), $1, 'truck_request', $2, $3, $4, $5, $6)
-       ON CONFLICT (tenant_id, job_id, partner_id) WHERE kind = 'truck_request' AND status IN ('draft', 'sending', 'sent') DO NOTHING`, [jobId, h.id, h.emails, m.subject, m.body, actor.label]);
+      `INSERT INTO job_message (tenant_id, job_id, kind, partner_id, to_addrs, cc_addrs, subject, body, created_by, spec) VALUES (app_current_tenant(), $1, 'truck_request', $2, $3, $4, $5, $6, $7, $8)
+       ON CONFLICT (tenant_id, job_id, partner_id) WHERE kind = 'truck_request' AND status IN ('draft', 'sending', 'sent') DO NOTHING`,
+      [jobId, h.id, h.emails, m.defaultCc, m.subject, m.body, actor.label, JSON.stringify({ template: m.used, ...(m.empty.length ? { blocked_fields: m.empty } : {}) })]);
     if (r.rowCount) names.push(h.name);
   }
   if (names.length) {
@@ -245,6 +271,8 @@ export async function bookHaulier(tx: Tx, actor: Actor, jobId: string): Promise<
   const r = await tx.query(`INSERT INTO job_message (tenant_id, job_id, kind, partner_id, to_addrs, subject, body, created_by) VALUES (app_current_tenant(), $1, 'truck_booking', $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING RETURNING id`, [jobId, q.partner_id, q.emails, m.subject, m.body, actor.label]);
   if (!r.rowCount) throw new WorkflowError('conflict', 'A booking is already drafted.');
   await tx.query(`UPDATE transport_order SET haulier_id = $2, updated_at = now() WHERE job_id = $1`, [jobId, q.partner_id]);
+  // One haulier is chosen: truck requests still waiting as drafts to the others must not go out any more.
+  await tx.query(`UPDATE job_message SET status = 'cancelled' WHERE job_id = $1 AND kind = 'truck_request' AND status = 'draft'`, [jobId]);
   await addEvent(tx, jobId, { department: 'transport', kind: 'transport.booking_drafted', actor: actor.label, summary: `Booking to ${q.name} drafted (${price}). Review it and send it.` });
   return r.rows[0].id as string;
 }

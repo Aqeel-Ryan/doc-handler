@@ -1,0 +1,235 @@
+{
+  "label": "structure shipping_instruction",
+  "recordedAt": "2026-11-19T14:01:13.877Z",
+  "response": {
+    "status": "ok",
+    "output": {
+      "refs.booking_no": {
+        "value": "DXB0447609",
+        "block_ids": [
+          "b9"
+        ],
+        "confidence": "certain"
+      },
+      "parties.shipper_name": {
+        "value": "Hajar Ceramics Trading LLC",
+        "block_ids": [
+          "b1",
+          "b11"
+        ],
+        "confidence": "certain"
+      },
+      "parties.consignee_name": {
+        "value": "Al Masah Building Supplies Co.",
+        "block_ids": [
+          "b13"
+        ],
+        "confidence": "certain"
+      },
+      "parties.notify_name": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "unsure"
+      },
+      "routing.vessel": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "unsure"
+      },
+      "routing.voyage": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "unsure"
+      },
+      "routing.imo": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "unsure"
+      },
+      "routing.pol": {
+        "value": "Jebel Ali (AEJEA)",
+        "block_ids": [
+          "b18"
+        ],
+        "confidence": "certain"
+      },
+      "routing.pod": {
+        "value": "Dammam (SADMM)",
+        "block_ids": [
+          "b20"
+        ],
+        "confidence": "certain"
+      },
+      "routing.place_of_delivery": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "unsure"
+      },
+      "routing.place_of_receipt": {
+        "value": null,
+        "block_ids": [],
+        "confidence": "unsure"
+      },
+      "cargo.package_count": {
+        "value": "40 Pallets",
+        "block_ids": [
+          "b28"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.package_type": {
+        "value": "Pallets",
+        "block_ids": [
+          "b28"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.gross_weight_kg": {
+        "value": "44,200.00 kg",
+        "block_ids": [
+          "b30"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.volume_cbm": {
+        "value": "38.400 CBM",
+        "block_ids": [
+          "b32"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.goods_description": {
+        "value": "Glazed porcelain floor tiles, 60 x 60 cm",
+        "block_ids": [
+          "b24"
+        ],
+        "confidence": "certain"
+      },
+      "cargo.hs_codes": [
+        {
+          "value": "6907.21.00.00.00",
+          "block_ids": [
+            "b26"
+          ],
+          "confidence": "certain"
+        }
+      ],
+      "cargo.containers": [],
+      "other_details": [
+        {
+          "label": "Letter of instruction title",
+          "value": "SHIPPER'S LETTER OF INSTRUCTION",
+          "block_ids": [
+            "b3"
+          ]
+        },
+        {
+          "label": "Our ref",
+          "value": "SLI/4476 · 2026-10-28",
+          "block_ids": [
+            "b4"
+          ]
+        },
+        {
+          "label": "To",
+          "value": "Gulf Line Shipping LLC",
+          "block_ids": [
+            "b5"
+          ]
+        },
+        {
+          "label": "Shipper address",
+          "value": "Warehouse 7, Al Hamra Industrial Zone · Ras Al Khaimah, United Arab Emirates · TRN 100662091400003",
+          "block_ids": [
+            "b2"
+          ]
+        },
+        {
+          "label": "Consignee address",
+          "value": "King Saud Street, 2nd Industrial City, Dammam",
+          "block_ids": [
+            "b14"
+          ]
+        },
+        {
+          "label": "Consignee postal code and country",
+          "value": "34326, Saudi Arabia",
+          "block_ids": [
+            "b16"
+          ]
+        },
+        {
+          "label": "Incoterm",
+          "value": "CFR",
+          "block_ids": [
+            "b22"
+          ]
+        },
+        {
+          "label": "Freight terms",
+          "value": "Prepaid",
+          "block_ids": [
+            "b34"
+          ]
+        },
+        {
+          "label": "B/L type required",
+          "value": "Original — 3/3 originals",
+          "block_ids": [
+            "b36"
+          ]
+        },
+        {
+          "label": "Marks and numbers",
+          "value": "HCT/AMB/4476",
+          "block_ids": [
+            "b38"
+          ]
+        },
+        {
+          "label": "Marks and numbers",
+          "value": "DAMMAM",
+          "block_ids": [
+            "b39"
+          ]
+        },
+        {
+          "label": "Marks and numbers",
+          "value": "PLT 1-40",
+          "block_ids": [
+            "b40"
+          ]
+        },
+        {
+          "label": "Authorised by",
+          "value": "Omar Haddad, Logistics coordinator",
+          "block_ids": [
+            "b41"
+          ]
+        },
+        {
+          "label": "Contact",
+          "value": "omar.haddad@hajarceramics.ae · +971 50 447 6021",
+          "block_ids": [
+            "b42"
+          ]
+        },
+        {
+          "label": "Instruction note",
+          "value": "Shipper's letter of instruction — please issue documents strictly as above.",
+          "block_ids": [
+            "b43"
+          ]
+        }
+      ]
+    },
+    "meta": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "promptVersion": "extract-2026-11-13.1",
+      "repairAttempted": false,
+      "inputTokens": 5128,
+      "outputTokens": 2217
+    }
+  }
+}

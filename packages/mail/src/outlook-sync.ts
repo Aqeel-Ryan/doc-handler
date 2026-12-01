@@ -136,7 +136,7 @@ export async function syncOutlook(deps: Deps, cfg: MicrosoftConfig, tenantId: st
       const mail = await parseEml(msg.raw);
       const wanted = mail.attachments.filter((a) => !attachmentFilter(a)).length;
       if (wanted && used + wanted > mb.daily_cap) { res.stoppedBy = 'cap'; break; }
-      await hooks.beforeIngest?.(tenantId, mb, mail, msg.conversationId, ref.id);
+      if ((await hooks.beforeIngest?.(tenantId, mb, mail, msg.conversationId, ref.id)) === 'hold') { res.stoppedBy = 'cap'; break; }
       const r = await withoutViewer(() => ingestMail(deps, mail, {
         tenantId, actor: WORKER_ACTOR, source: 'microsoft', mailboxId: mb.id, mailboxOwnerId: mb.user_id, providerId: ref.id, threadKey: msg.conversationId,
       }));

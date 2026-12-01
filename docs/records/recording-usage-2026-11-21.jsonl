@@ -1,0 +1,30 @@
+{"label":"structure supplier_invoice","model":"claude-haiku-5-5","in":6406,"out":1710,"status":"ok"}
+{"label":"structure supplier_invoice","model":"claude-haiku-5-5","in":6382,"out":2640,"status":"ok"}
+{"label":"vision supplier_invoice","model":"claude-haiku-5-5","in":902,"out":45,"status":"ok"}
+{"label":"structure supplier_invoice","model":"claude-haiku-5-5","in":6405,"out":2641,"status":"ok"}
+{"label":"vision supplier_invoice","model":"claude-haiku-5-5","in":2685,"out":4,"status":"ok"}
+{"label":"structure supplier_invoice","model":"claude-haiku-5-5","in":6406,"out":2616,"status":"ok"}
+{"label":"vision supplier_invoice","model":"claude-haiku-5-5","in":2741,"out":4,"status":"ok"}
+{"label":"structure supplier_invoice","model":"claude-haiku-5-5","in":6405,"out":1704,"status":"ok"}
+{"label":"vision supplier_invoice","model":"claude-haiku-5-5","in":2629,"out":4,"status":"ok"}
+{"label":"structure supplier_invoice","model":"claude-haiku-5-5","in":6415,"out":1984,"status":"ok"}
+{"label":"structure supplier_invoice","model":"claude-haiku-5-5","in":6392,"out":2762,"status":"ok"}
+{"label":"vision supplier_invoice","model":"claude-haiku-5-5","in":902,"out":45,"status":"ok"}
+{"label":"structure supplier_invoice","model":"claude-haiku-5-5","in":6414,"out":4011,"status":"ok"}
+{"label":"vision supplier_invoice","model":"claude-haiku-5-5","in":2685,"out":4,"status":"ok"}
+{"label":"structure supplier_invoice","model":"claude-haiku-5-5","in":6417,"out":2820,"status":"ok"}
+{"label":"vision supplier_invoice","model":"claude-haiku-5-5","in":2741,"out":50,"status":"ok"}
+{"label":"structure supplier_invoice","model":"claude-haiku-5-5","in":6414,"out":1952,"status":"ok"}
+{"label":"vision supplier_invoice","model":"claude-haiku-5-5","in":2629,"out":45,"status":"ok"}
+{"label":"structure supplier_invoice","model":"claude-haiku-5-5","in":6356,"out":1720,"status":"ok"}
+{"label":"structure supplier_invoice","model":"claude-haiku-5-5","in":6357,"out":1838,"status":"ok"}
+{"label":"vision supplier_invoice","model":"claude-haiku-5-5","in":902,"out":48,"status":"ok"}
+{"label":"structure supplier_invoice","model":"claude-haiku-5-5","in":6354,"out":4508,"status":"ok"}
+{"label":"vision supplier_invoice","model":"claude-haiku-5-5","in":2685,"out":4,"status":"ok"}
+{"label":"structure supplier_invoice","model":"claude-haiku-5-5","in":6356,"out":3000,"status":"ok"}
+{"label":"vision supplier_invoice","model":"claude-haiku-5-5","in":2741,"out":49,"status":"ok"}
+{"label":"structure supplier_invoice","model":"claude-haiku-5-5","in":6357,"out":1282,"status":"ok"}
+{"label":"vision supplier_invoice","model":"claude-haiku-5-5","in":2629,"out":4,"status":"ok"}
+{"label":"classify","model":"claude-haiku-5-5","in":1693,"out":104,"status":"ok"}
+{"label":"classify","model":"claude-haiku-5-5","in":1802,"out":134,"status":"ok"}
+{"label":"classify","model":"claude-haiku-5-5","in":1709,"out":183,"status":"ok"}

@@ -47,10 +47,22 @@ export function linesOf(rows: FieldRow[], group: 'commercial.lines' | 'packing.l
 export interface Leg {
   sequence: number; vessel: string | null; imo: string | null; voyage: string | null; loadPort: string | null; dischargePort: string | null;
   departure: string | null; arrival: string | null; /** built from the single vessel/voyage/port values of a document without legs */ synthetic: boolean;
+  /** sea unless the leg is a flight (from an air waybill's routing). A flight's "voyage" is its flight number. */
+  mode?: 'sea' | 'air';
 }
 const dateOf = (f: FieldRow | undefined) => (f?.norm?.t === 'date' && typeof f.norm.v === 'string' ? f.norm.v : textOf(f));
 /** Journey legs of one document. A document with only the single routing values (the current extraction) gives one synthetic leg. */
+/** The flights on an air waybill's routing, in order, as air legs: the airport where one ends is where the next begins (a hub airport works exactly like a sea hub). Flight numbers lose their space ("EK 323" is EK323). */
+export function flightLegsOf(rows: FieldRow[]): Leg[] {
+  return groupItems(rows, 'routing.flights').map(({ index, f }) => ({
+    sequence: numOf(f.sequence) ?? index + 1, vessel: null, imo: null, voyage: textOf(f.flight_no)?.toUpperCase().replace(/\s+/g, '') ?? null,
+    loadPort: textOf(f.from_airport)?.toUpperCase() ?? null, dischargePort: textOf(f.to_airport)?.toUpperCase() ?? null, departure: dateOf(f.date), arrival: dateOf(f.date), synthetic: false, mode: 'air' as const,
+  })).sort((a, b) => a.sequence - b.sequence);
+}
+
 export function legsOf(rows: FieldRow[]): Leg[] {
+  const flights = flightLegsOf(rows);
+  if (flights.length && !groupItems(rows, 'routing.legs').length) return flights;
   const items = groupItems(rows, 'routing.legs');
   if (items.length) {
     return items.map(({ index, f }) => ({

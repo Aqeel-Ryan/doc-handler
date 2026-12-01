@@ -7,11 +7,13 @@ import type { Deps } from '@marsa/module-consistency';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { Need, requireCan } from '../../common/permission.guard.ts';
 import { visibleShipment } from '../../common/visibility.ts';
+import { Core } from '../../common/module.guard.ts';
 
 const AddPerson = z.object({ user_id: z.string().uuid() }).strict();
 const BulkAssign = z.object({ shipment_ids: z.array(z.string().uuid()).min(1).max(500), user_id: z.string().uuid() }).strict();
 
 /** Who is on a shipment, and adding or removing people. */
+@Core()
 @Controller()
 export class PeopleController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}

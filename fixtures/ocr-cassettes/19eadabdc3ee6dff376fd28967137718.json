@@ -1,0 +1,368 @@
+{
+ "chose": {
+  "path": "cleaned",
+  "cleaned": 0.964,
+  "raw": 0.962
+ },
+ "engine": "paddle-server",
+ "preprocess": {
+  "width": 2297,
+  "height": 3224,
+  "oriented": {
+   "width": 2264,
+   "height": 3200
+  },
+  "scaled": {
+   "width": 2264,
+   "height": 3200
+  },
+  "deskewDegrees": -0.6,
+  "steps": [
+   "exif-orient",
+   "grayscale",
+   "normalise",
+   "flatten",
+   "deskew -0.6°"
+  ]
+ },
+ "response": {
+  "engine": "paddle-server",
+  "engine_version": "3.7.0",
+  "width": 2297,
+  "height": 3224,
+  "rotated": 0,
+  "ms": 21216,
+  "lines": [
+   {
+    "text": "Hajar Ceramics Trading LLC",
+    "bbox": [
+     227,
+     193,
+     953,
+     256
+    ],
+    "conf": 0.971
+   },
+   {
+    "text": "Warehouse 7. Al Hamra Industrial Zone·Ras AiKhaimah, United Arab Emirates·TRN 100662091400003",
+    "bbox": [
+     225,
+     244,
+     1489,
+     280
+    ],
+    "conf": 0.92
+   },
+   {
+    "text": "VERIFIED GROSS MASS DECLARATION (SOLAS",
+    "bbox": [
+     225,
+     347,
+     1210,
+     395
+    ],
+    "conf": 0.976
+   },
+   {
+    "text": "VV/2)",
+    "bbox": [
+     217,
+     385,
+     331,
+     445
+    ],
+    "conf": 0.869
+   },
+   {
+    "text": "Booking DXB0447609",
+    "bbox": [
+     1737,
+     383,
+     2066,
+     431
+    ],
+    "conf": 0.989
+   },
+   {
+    "text": "Container",
+    "bbox": [
+     223,
+     480,
+     391,
+     528
+    ],
+    "conf": 0.948
+   },
+   {
+    "text": "Type",
+    "bbox": [
+     564,
+     478,
+     664,
+     532
+    ],
+    "conf": 0.985
+   },
+   {
+    "text": "Tare kg",
+    "bbox": [
+     782,
+     478,
+     915,
+     530
+    ],
+    "conf": 0.986
+   },
+   {
+    "text": "Cargo kg",
+    "bbox": [
+     1085,
+     480,
+     1242,
+     530
+    ],
+    "conf": 0.968
+   },
+   {
+    "text": "VGM kg",
+    "bbox": [
+     1404,
+     478,
+     1545,
+     530
+    ],
+    "conf": 0.955
+   },
+   {
+    "text": "Method",
+    "bbox": [
+     1731,
+     476,
+     1864,
+     528
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "CMAU4476010",
+    "bbox": [
+     225,
+     546,
+     457,
+     588
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "22G1",
+    "bbox": [
+     566,
+     544,
+     662,
+     590
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "2,200.00",
+    "bbox": [
+     911,
+     542,
+     1059,
+     592
+    ],
+    "conf": 0.982
+   },
+   {
+    "text": "22,100.00",
+    "bbox": [
+     1218,
+     542,
+     1380,
+     592
+    ],
+    "conf": 0.942
+   },
+   {
+    "text": "24,300.00",
+    "bbox": [
+     1543,
+     542,
+     1703,
+     592
+    ],
+    "conf": 0.972
+   },
+   {
+    "text": "Method 1",
+    "bbox": [
+     1731,
+     542,
+     1882,
+     592
+    ],
+    "conf": 0.953
+   },
+   {
+    "text": "TCLU8029478",
+    "bbox": [
+     225,
+     607,
+     447,
+     649
+    ],
+    "conf": 0.998
+   },
+   {
+    "text": "22G1",
+    "bbox": [
+     568,
+     607,
+     662,
+     653
+    ],
+    "conf": 0.999
+   },
+   {
+    "text": "2,200.00",
+    "bbox": [
+     915,
+     609,
+     1057,
+     653
+    ],
+    "conf": 0.972
+   },
+   {
+    "text": "22,880.00",
+    "bbox": [
+     1216,
+     607,
+     1382,
+     655
+    ],
+    "conf": 0.977
+   },
+   {
+    "text": "25,080.00",
+    "bbox": [
+     1543,
+     607,
+     1705,
+     657
+    ],
+    "conf": 0.986
+   },
+   {
+    "text": "Method 1",
+    "bbox": [
+     1733,
+     609,
+     1880,
+     653
+    ],
+    "conf": 0.952
+   },
+   {
+    "text": "Weighing party: Emirates Weighbridge Services LLC",
+    "bbox": [
+     223,
+     691,
+     989,
+     737
+    ],
+    "conf": 0.971
+   },
+   {
+    "text": "Weighbridge reference: WB/4476/2026",
+    "bbox": [
+     225,
+     737,
+     796,
+     778
+    ],
+    "conf": 0.985
+   },
+   {
+    "text": "Declaration date and time: 2026-11-06 09:30",
+    "bbox": [
+     225,
+     778,
+     877,
+     818
+    ],
+    "conf": 0.984
+   },
+   {
+    "text": "VGMcut-off:2026-11-0618:00",
+    "bbox": [
+     225,
+     820,
+     680,
+     860
+    ],
+    "conf": 0.986
+   },
+   {
+    "text": "I declare that the verified gross mass stated above has been determined in accordance with SOLAS Chapter VI Regulation 2",
+    "bbox": [
+     223,
+     885,
+     2016,
+     925
+    ],
+    "conf": 0.961
+   },
+   {
+    "text": "and is accurate to the best of my knowledge.",
+    "bbox": [
+     225,
+     927,
+     873,
+     967
+    ],
+    "conf": 0.969
+   },
+   {
+    "text": "Authorised person: Omar Haddad",
+    "bbox": [
+     225,
+     969,
+     720,
+     1010
+    ],
+    "conf": 0.975
+   },
+   {
+    "text": "Position:Logistics coordinator",
+    "bbox": [
+     223,
+     1007,
+     666,
+     1052
+    ],
+    "conf": 0.971
+   },
+   {
+    "text": "Signature",
+    "bbox": [
+     221,
+     1106,
+     381,
+     1163
+    ],
+    "conf": 0.996
+   },
+   {
+    "text": "A container without a submitted VGM will not be loaded.",
+    "bbox": [
+     207,
+     3057,
+     820,
+     3085
+    ],
+    "conf": 0.955
+   }
+  ]
+ }
+}
