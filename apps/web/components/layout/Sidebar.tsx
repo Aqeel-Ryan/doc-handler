@@ -8,6 +8,7 @@ import type { Me } from '@/lib/types';
 import { Icon, type IconName } from '@/components/ui';
 import { uiText } from '@/lib/tr';
 import { T, useTr, TD } from '@/components/T';
+import { BrandMark } from '@/components/layout/BrandMark';
 
 
 /** Module links that are not already a link of their own, and the departments whose daily work they are. */
@@ -90,7 +91,7 @@ export function Sidebar({ me, counts, lang }: { me: Me | null; counts: { today: 
   const inside = (rows: Array<[string, string, IconName]>) => rows.some(([href]) => path.startsWith(href.split('?')[0]!) && !(href.includes('?') && !path.includes('archived')) );
   return (
     <nav className="sidebar" aria-label={tr('Main')}>
-      <Link href="/today" className="brand-row" aria-label={tr('MARSA home')}><span className="brand-mark" aria-hidden>M</span><T>MARSA</T></Link>
+      <Link href="/today" className="brand-row" aria-label={tr('MARSA home')}><BrandMark /><T>MARSA</T></Link>
       {can('job.create') && inDept('sales') && has('sales') ? (
         <Link href="/jobs/new" className="button primary block"><Icon name="plus" /><T>New enquiry</T></Link>
       ) : can('shipment.create') && fileWork ? (

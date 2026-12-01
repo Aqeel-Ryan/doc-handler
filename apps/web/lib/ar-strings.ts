@@ -1395,7 +1395,7 @@ export const AR: Record<string, string> = {
   "One person per line: email, then their department": "شخص واحد في كل سطر: البريد الإلكتروني ثم قسمه",
   "One row per port and area a haulier serves; a blank area or equipment means any.": "صف لكل ميناء ومنطقة يخدمها الناقل؛ المنطقة أو المعدّة الفارغة تعني أي منطقة أو معدّة.",
   "One row per route. Rows with the same partner name are one partner.": "صف لكل مسار. الصفوف التي لها اسم الشريك نفسه شريك واحد.",
-  "One workspace for every freight file, from first quote to final invoice.": "مساحة عمل واحدة لكل ملفات الشحن، من أول عرض إلى الفاتورة الأخيرة.",
+  "More shipments. Better margins. Nothing missed.": "شحنات أكثر. هوامش ربح أفضل. لا شيء يفوتكم.",
   "Only .eml and .msg files can be dropped here.": "يمكن إسقاط ملفات .eml و.msg فقط هنا.",
   "Only Documentation and Operations flag the cargo description, while they have the job.": "التوثيق والعمليات فقط ينبّهان إلى وصف البضاعة، ما دامت المهمة عندهما.",
   "Only Sales deals with this mail.": "المبيعات وحدها تتعامل مع هذه الرسالة.",

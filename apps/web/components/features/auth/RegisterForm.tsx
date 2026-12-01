@@ -45,7 +45,7 @@ export function RegisterForm({ only = null }: { only?: string | null }) {
       <label className="field"><span><T>Your work email</T></span><input className="input" name="email" type="email" autoComplete="username" placeholder={tr('name@yourcompany.com')} required /></label>
       <fieldset className="field" data-testid="register-modules" style={{ border: 0, padding: 0, margin: 0 }}>
         <legend><T>What do you want to use?</T></legend>
-        {MODULE_CHOICES.map(([k, label, what]) => <label key={k} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', marginBlock: 4 }}><input type="checkbox" name="module" value={k} defaultChecked={!only || only === k} data-testid={`register-module-${k}`} /><span><b>{label}</b><br /><span className="small muted">{what}</span></span></label>)}
+        {MODULE_CHOICES.map(([k, label, what]) => <label key={k} className="check-row"><input type="checkbox" name="module" value={k} defaultChecked={!only || only === k} data-testid={`register-module-${k}`} /><span><b>{label}</b><br /><span className="small muted">{what}</span></span></label>)}
         <span className="small muted"><T>Everything else (Inbox, document reading, Tasks, Jobs, the assistant) is always included. You can start another module's trial later.</T></span>
       </fieldset>
       <PasswordInput name="password" label={tr('Choose a password')} autoComplete="new-password" placeholder={tr('At least 10 characters')} />

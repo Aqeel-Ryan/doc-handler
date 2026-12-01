@@ -82,7 +82,8 @@ h2 { font-size: 22px; font-weight: 700; line-height: 1.25; margin: 0; }
 .sidebar a { text-decoration: none; color: inherit; }
 .brand-row { display: flex; align-items: center; gap: 10px; padding-inline: 8px; font-weight: 700; letter-spacing: 1.6px; font-size: 16px; }
 .sidebar .brand-row { color: #fff; }
-.brand-mark { inline-size: 32px; block-size: 32px; border-radius: 9px; background: var(--accent); color: #fff; display: grid; place-items: center; font-size: 16px; letter-spacing: 0; }
+.brand-mark { inline-size: 34px; block-size: 30px; flex: none; color: var(--ink); }
+.sidebar .brand-mark { color: #fff; }
 .sidebar .button.primary { background: #fff; color: var(--rail); border-color: #fff; }
 .sidebar .button.primary:hover { background: var(--accent-12); }
 .sidebar .dept-label { padding-inline: 12px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--rail-muted); }
@@ -236,6 +237,7 @@ main { background: var(--ground); margin-block: 10px; margin-inline-end: 10px; b
 .steps-list { margin: 0; padding-inline-start: 22px; display: grid; gap: 10px; line-height: 1.5; }
 .check-row { display: flex; gap: 10px; align-items: flex-start; min-block-size: var(--control); padding-block: 8px; }
 .check-row input { inline-size: 22px; block-size: 22px; margin: 0; flex: none; }
+.field .check-row input { min-block-size: 0; padding: 0; } /* a checkbox inside a .field is not a text box: no full width, no padding */
 
 /* ── empty state, notices, banners ── */
 .empty-state { display: grid; justify-items: center; gap: 8px; text-align: center; padding: 32px 20px; color: var(--ink-secondary); }
@@ -491,7 +493,7 @@ form.inline input, form.inline select { border: 1px solid var(--border-input); b
 .auth-aside h1 { font-size: 30px; }
 .auth-aside p { color: #C9D3D6; margin: 0; }
 .auth-aside .brand-row { padding: 0; }
-.auth-aside .brand-mark { background: #fff; color: var(--ink); }
+.auth-aside .brand-mark { color: #fff; }
 .auth-points { list-style: none; padding: 0; margin: 0; display: grid; gap: 18px; }
 .auth-points li { display: grid; grid-template-columns: 36px 1fr; gap: 12px; }
 .auth-points b { display: block; }
