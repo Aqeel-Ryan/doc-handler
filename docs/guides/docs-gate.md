@@ -27,6 +27,16 @@ Records (`docs/records/`) and `docs/archive/` are dated snapshots: they only get
 
 `tools/dev/check-docs.allow.json` lists false positives, grouped by check, each with a `value` and a `reason`. Use it only when the note is right and the checker cannot know: a name the customer chooses, a file generated from local data, or history that records code deleted on a stated date. An entry that no longer matches anything fails the gate, so the list cannot go stale. Review its diff in every change.
 
+## Which notes may be stale: `pnpm docs:stale`
+
+There is no hand-kept map of notes to code. A note owns every existing `apps/`, `packages/`, `services/` or `tools/` path it names in backticks, the same paths the gate verifies. `pnpm docs:stale` lists `current` notes whose owned code was committed after the note was, oldest drift first. It ignores test files, generated notes and drift under a day (`--min-days N`).
+
+- `pnpm docs:stale --since origin/main`: before a push or a review, the notes whose cited code changed in that range while the note did not. Read each one against the code, then fix it or add a `known-issues` line.
+- `--strict` exits 1 when anything is listed, for a hook or CI step. It is off by default because a code change often leaves a note true.
+- `--all` includes `stale` notes.
+
+It is a prompt to look, not proof. Only a note that cites code by path can be matched, so a guide that never names a file is never flagged.
+
 ## Not checked
 
 Prose. The gate proves that names, paths, commands and numbers exist; it does not prove that a sentence about behaviour is true. A full audit of every note against the code is deferred until development resumes.
