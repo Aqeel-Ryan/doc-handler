@@ -21,8 +21,7 @@ MARSA reads every document on a sea-freight shipment, compares them against each
 | Writing any text the user sees | [[docs/reference/WORDING\|WORDING]] |
 | Changing extracted fields or document types | [[docs/reference/DOCUMENT-FIELDS\|DOCUMENT-FIELDS]] (generated), [[docs/plans/EXTRACTION-V2-EVAL-PLAN\|EXTRACTION-V2-EVAL-PLAN]] |
 | Working on jobs, departments or the Sales flow | [[docs/reference/DEPARTMENTS-AND-SALES\|DEPARTMENTS-AND-SALES]] |
-| WhatsApp or Telegram: how chats reach MARSA, who a chat is, what the bot may do | [[docs/guides/channels\|channels]] |
-| The leftovers of the deleted chat code | the code in `apps/api/src/modules/whatsapp/`; [[docs/plans/STALE-CHAT-CODE\|STALE-CHAT-CODE]] for what is left to clean |
+| WhatsApp or Telegram (parked: not supported, code kept) | [[docs/guides/channels\|channels]]; the first, deleted chat code: [[docs/archive/STALE-CHAT-CODE\|STALE-CHAT-CODE]] |
 | Running one whole Sales job through the real screens with a fake mail server and screenshots | [[docs/guides/sales-flow-test\|sales-flow-test]] |
 | The data hub: the shared job record, where each field came from, who wins when sources disagree, connections to a TMS / ERP, and writes back through the ApprovalGate | [[docs/guides/data-hub\|data-hub]] |
 | Customs for Qatar, the UAE and Saudi Arabia: country profiles, the clearance country of a job, tariff editions and their import | [[docs/guides/customs-countries\|customs-countries]], [[docs/plans/CUSTOMS-GCC\|CUSTOMS-GCC]] |
@@ -43,11 +42,13 @@ MARSA reads every document on a sea-freight shipment, compares them against each
 | Adding real scans or phone photos to the test corpus (privacy rules, answer-key format, redaction checklist) | [[docs/guides/real-scan-intake\|real-scan-intake]] |
 | Working on OCR | [[services/ocr/README\|OCR sidecars]], [[docs/plans/OCR-BAKEOFF\|OCR-BAKEOFF]] |
 | Preparing for real customers | [[docs/reference/PRE-DEPLOY-CHECKLIST\|PRE-DEPLOY-CHECKLIST]] |
-| Deciding whether the first pilot can start | [[docs/PILOT-READINESS\|PILOT-READINESS]], then [[docs/END-CHECKLIST\|END-CHECKLIST]] ("Start here"), and what was frozen on 30 Nov 2026: [[docs/records/FREEZE-2026-11-30\|FREEZE-2026-11-30]] |
+| Deciding whether the first pilot can start | [[docs/plans/PILOT-READINESS\|PILOT-READINESS]], then [[docs/END-CHECKLIST\|END-CHECKLIST]] ("Start here"), and what was frozen on 30 Nov 2026: [[docs/records/FREEZE-2026-11-30\|FREEZE-2026-11-30]] |
 | Running the platform: restore, rollback, keys, queue, outage, exposure | [[docs/guides/runbooks\|runbooks]], [[docs/records/RESTORE-DRILL\|RESTORE-DRILL]] |
 | Security review, load test, accessibility audit | [[docs/records/ASVS-L2-REVIEW\|ASVS-L2-REVIEW]], [[docs/records/LOAD-TEST\|LOAD-TEST]], [[docs/records/WCAG-AUDIT\|WCAG-AUDIT]] |
-| Seeing what is done and what is next in the parity build | [[docs/PROGRESS\|PROGRESS]], [[docs/guides/bookings\|Bookings]], [[docs/guides/tracking\|Tracking]], [[docs/guides/customs-sanctions\|Customs and sanctions]], [[docs/guides/quotes\|Quotes]], [[docs/guides/invoices-insights-alex\|Invoices, Insights, Alex]], [[docs/guides/billing\|Billing and metering]], [[docs/guides/trials\|Trials]], [[docs/guides/public-tools\|Public tools]], [[docs/guides/onboarding\|Onboarding]], [[docs/guides/demo\|Demo company]], [[docs/guides/expected-documents\|Expected documents]], [[docs/guides/usage-logging\|Usage logging]], [[docs/guides/model-routing\|Model routing]], [[docs/records/DATA-RESIDENCY\|DATA-RESIDENCY]], [[docs/records/PARITY-EVAL\|PARITY-EVAL]], [[docs/records/RECORDING-USAGE\|RECORDING-USAGE]], [[docs/plans/PHASE-2-DESIGN\|PHASE-2-DESIGN]], [[docs/records/OCR-PREPROCESS-AB\|OCR-PREPROCESS-AB]], [[docs/records/ALEX-TOOL-CHOICE-EVAL]], [[docs/records/ALEX-BUILD-EVAL]], [[docs/records/SKIPPED-TESTS]], [[docs/records/AIR-ROAD-ENQUIRY-EVAL\|Air and road enquiry eval]], [[docs/records/ARABIC-UI\|Arabic in the interface]] |
-| What MARSA still needs from outside (services, access, data) | [[docs/EXTERNAL_DEPENDENCIES\|EXTERNAL_DEPENDENCIES]] |
+| Seeing what is done and what is next in the parity build | [[docs/plans/PROGRESS\|PROGRESS]], [[docs/guides/bookings\|Bookings]], [[docs/guides/tracking\|Tracking]], [[docs/guides/customs-sanctions\|Customs and sanctions]], [[docs/guides/quotes\|Quotes]], [[docs/guides/invoices-insights-alex\|Invoices, Insights, Alex]], [[docs/guides/billing\|Billing and metering]], [[docs/guides/trials\|Trials]], [[docs/guides/public-tools\|Public tools]], [[docs/guides/onboarding\|Onboarding]], [[docs/guides/demo\|Demo company]], [[docs/guides/expected-documents\|Expected documents]], [[docs/guides/usage-logging\|Usage logging]], [[docs/guides/model-routing\|Model routing]], [[docs/records/DATA-RESIDENCY\|DATA-RESIDENCY]], [[docs/records/PARITY-EVAL\|PARITY-EVAL]], [[docs/records/RECORDING-USAGE\|RECORDING-USAGE]], [[docs/plans/PHASE-2-DESIGN\|PHASE-2-DESIGN]], [[docs/records/OCR-PREPROCESS-AB\|OCR-PREPROCESS-AB]], [[docs/records/ALEX-TOOL-CHOICE-EVAL]], [[docs/records/ALEX-BUILD-EVAL]], [[docs/records/SKIPPED-TESTS]], [[docs/records/AIR-ROAD-ENQUIRY-EVAL\|Air and road enquiry eval]], [[docs/records/ARABIC-UI\|Arabic in the interface]] |
+| Leaving, closing a company, the platform operator | [[docs/reference/COMPANY-LIFECYCLE\|COMPANY-LIFECYCLE]] |
+| The original parity brief (product rules, intent only), and the 18 Nov 2026 build overview | [[docs/reference/LOGENTIC-PARITY-BRIEF\|LOGENTIC-PARITY-BRIEF]], [[docs/records/MARSA-BUILD-OVERVIEW\|MARSA-BUILD-OVERVIEW]] |
+| What MARSA still needs from outside (services, access, data) | [[docs/reference/EXTERNAL_DEPENDENCIES\|EXTERNAL_DEPENDENCIES]] |
 | What only the owner can do (accounts, tokens, live tests, pushes), with commands | [[docs/END-CHECKLIST\|END-CHECKLIST]] |
 | Answering the owner's open questions | [[docs/plans/WHAT-I-NEED-FROM-YOU\|WHAT-I-NEED-FROM-YOU]] |
 
@@ -61,6 +62,8 @@ MARSA reads every document on a sea-freight shipment, compares them against each
 | `docs/records/` | Dated snapshots that still answer a question (evaluations, vendor research) | True on their date |
 | `docs/archive/` | Finished plans, old logs, superseded notes | History only. Don't act on it |
 | `docs/design/` | UI mocks, screenshots, and browser-check reports written by `tools/dev/*-check.ts` | Reports are true on their run date |
+
+Two notes stay at the `docs/` root because code, CI and an applied migration cite them by path: [[docs/END-CHECKLIST|END-CHECKLIST]] and [[docs/EVAL_REPORT|EVAL_REPORT]] (rewritten by the golden test).
 
 Outside `docs/`: [[services/ocr/README|OCR sidecars]], [[tools/customs-lookup/README|customs lookup]], the mail test module ([[tools/dev/mailtest/GUIDE|guide]], [[tools/dev/mailtest/REMOVE|remove]], [[tools/dev/mailtest/RESULTS|last results]]), and the test data: [[test-corpus/README-AND-ANSWER-KEY|Argus corpus]], [[test-corpus-synthetic/README|synthetic corpus]] and its [[test-corpus-synthetic/ANSWER-KEY|answer key]], [[fixtures/synthetic-v2/README|v2 fixtures]].
 

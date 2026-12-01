@@ -4,7 +4,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
  * Observability behind an interface (brief section 8): structured logs carrying the request and tenant ids, metrics, spans, and error capture. The product code talks only to `Observability`;
  * what receives it is a choice made at start-up. Today: JSON lines on stdout (`consoleObservability`, what a log shipper reads), or nothing (`noopObservability`). An error tracker, a metrics
  * backend or a tracer (Sentry, OpenTelemetry, Cloud Monitoring) is one more implementation of this interface and needs no change to a caller: none is chosen or paid for here
- * (docs/EXTERNAL_DEPENDENCIES.md). No log line, metric tag or span attribute may carry a document's content, a customer's address or a secret: callers pass ids and counts.
+ * (docs/reference/EXTERNAL_DEPENDENCIES.md). No log line, metric tag or span attribute may carry a document's content, a customer's address or a secret: callers pass ids and counts.
  */
 export type Level = 'debug' | 'info' | 'warn' | 'error';
 export interface Fields { [k: string]: string | number | boolean | null | undefined }

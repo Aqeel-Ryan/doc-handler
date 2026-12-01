@@ -234,7 +234,7 @@ On Haiku 5.5, extraction held 76 critical values on 59 of 113 synthetic document
 - **The signed-in decision pages move** to `/decisions/confirm/:id` and `/decisions/not-an-error/:id` (D-35 unchanged: a Send or Not an error tap opens them; they link back to the shipment). The API moves from `/cockpit*` to `/decisions*`.
 - **Channels:** nothing writes `chosen_via = 'cockpit'` now; the database still accepts it for old rows, so no migration. The case timeline stays in the API (`GET /decisions/cases/:shipmentId`) with no page yet.
 - If you disagree: restore the page and `CockpitView` from the commit before this one; the API only needs the paths renamed back.
-- **Superseded (19 Nov 2026):** the chat code described here was deleted ([[docs/plans/STALE-CHAT-CODE]]). WhatsApp stays as outlook-connector built it; Telegram will be rebuilt as an internal-only channel on a new `packages/channels` (Phase 2), through the ApprovalGate. Kept as history.
+- **Superseded (19 Nov 2026):** the chat code described here was deleted ([[docs/archive/STALE-CHAT-CODE]]). WhatsApp stays as outlook-connector built it; Telegram will be rebuilt as an internal-only channel on a new `packages/channels` (Phase 2), through the ApprovalGate. Kept as history.
 
 ### D-46 — Chat channels: one handler for the simulator and WhatsApp (prototype, Nov 2026)
 - **One port, two adapters.** `packages/channels` holds the `PersonChannel` port, the simulator adapter and the WhatsApp Cloud API adapter, the webhook's signature check and parser, and the tables. What a message means lives in `packages/agent/src/chat.ts`. The simulator posts to `/sim/whatsapp/inbound`, which runs the same `handleInbound` as the webhook, so a flow that works in the simulator works on a phone.
@@ -244,7 +244,7 @@ On Haiku 5.5, extraction held 76 critical values on 59 of 113 synthetic document
 - **Idempotency.** A message Meta delivers twice is handled once (unique provider id). Card delivery holds an advisory lock per channel, so a poll and a webhook never send the same card twice.
 - **Not yet:** adding a number from the web (a script comes next), questions in your own words, voice notes, moving webhook handling onto the job queue.
 - If you disagree: the simulator can go back to reading cards directly (the commit before this one); the tables and the webhook are unused without WhatsApp settings.
-- **Superseded (19 Nov 2026):** the chat code described here was deleted ([[docs/plans/STALE-CHAT-CODE]]). WhatsApp stays as outlook-connector built it; Telegram will be rebuilt as an internal-only channel on a new `packages/channels` (Phase 2), through the ApprovalGate. Kept as history.
+- **Superseded (19 Nov 2026):** the chat code described here was deleted ([[docs/archive/STALE-CHAT-CODE]]). WhatsApp stays as outlook-connector built it; Telegram will be rebuilt as an internal-only channel on a new `packages/channels` (Phase 2), through the ApprovalGate. Kept as history.
 
 ### D-47 — outlook-connector merged into main; agent migrations renumbered (Nov 2026)
 - `outlook-connector` (Outlook, departments and the five-department workflow, demo seed, tariff HS database) merged into `main` after the agent prototype. Every conflict was additive and both sides were kept: API controllers, public routes (`/auth/register` and `/webhooks/whatsapp`), module-boundary lists (`module-workflow`, `agent`, `channels`), scripts and dependencies.
@@ -261,7 +261,7 @@ On Haiku 5.5, extraction held 76 critical values on 59 of 113 synthetic document
 - **Sends.** Nothing reaches an outside party from the chat (D-35): Check and send opens the signed-in confirm page. No reply goes to a number that isn't linked, and a webhook delivered twice has one effect.
 - **Status.** Every hard gate of the plan holds (`docs/evals/WHATSAPP-EVAL.md` (deleted 19 Nov 2026; in git history)). The phone test on Meta's test number is blocked: Meta locked the test WhatsApp Business Account pending business verification (code 131031), and there is no company to verify for the demo. The simulator runs the same code. The open points the eval lists for the owner stand: purge reach for forwarded files and card images, managers seeing only their own unfiled forwards, the push backstop covering only the latest batch, the sender's email in `message.reply_received`, and the unbuilt "already sent" rule.
 - If you disagree: the chat falls back to all-at-once delivery by reverting this commit; migration 0034 has a rollback.
-- **Superseded (19 Nov 2026):** the chat code described here was deleted ([[docs/plans/STALE-CHAT-CODE]]). WhatsApp stays as outlook-connector built it; Telegram will be rebuilt as an internal-only channel on a new `packages/channels` (Phase 2), through the ApprovalGate. Kept as history.
+- **Superseded (19 Nov 2026):** the chat code described here was deleted ([[docs/archive/STALE-CHAT-CODE]]). WhatsApp stays as outlook-connector built it; Telegram will be rebuilt as an internal-only channel on a new `packages/channels` (Phase 2), through the ApprovalGate. Kept as history.
 
 ### D-49 — Telegram as a second chat channel (prototype, Nov 2026)
 - **Why.** The WhatsApp phone test is blocked (D-48: Meta wants business verification, and the demo has no company to verify). A Telegram bot needs no verification and, with long polling, no public address. Built from `docs/TELEGRAM-PLAN.md` (deleted 19 Nov 2026; in git history); set up with `docs/TELEGRAM-SETUP.md` (deleted 19 Nov 2026; in git history).
@@ -270,7 +270,7 @@ On Haiku 5.5, extraction held 76 critical values on 59 of 113 synthetic document
 - **Tunnel sign-in fix.** Behind a cloudflared tunnel the sign-in redirect went to `https://<tunnel>:3000`, because Next fills `x-forwarded-port` with its own port. `publicOrigin` now keeps that port only over plain http.
 - **Status.** Phone test (T-G2, 17 Nov 2026): linking, cards, buttons, `/status`, `/clear` and the links through the tunnel work. The webhook mode (T9) is not built.
 - If you disagree: revert this commit; migrations 0035 and 0036 have rollbacks.
-- **Superseded (19 Nov 2026):** the chat code described here was deleted ([[docs/plans/STALE-CHAT-CODE]]). WhatsApp stays as outlook-connector built it; Telegram will be rebuilt as an internal-only channel on a new `packages/channels` (Phase 2), through the ApprovalGate. Kept as history.
+- **Superseded (19 Nov 2026):** the chat code described here was deleted ([[docs/archive/STALE-CHAT-CODE]]). WhatsApp stays as outlook-connector built it; Telegram will be rebuilt as an internal-only channel on a new `packages/channels` (Phase 2), through the ApprovalGate. Kept as history.
 
 ### D-50 — The accuracy gate runs on the synthetic corpus, against a committed baseline (Nov 2026)
 What D-33 blocked: the golden gate ran the Argus lifecycle, but Argus is built on a real bill of lading, so its model output could never be recorded, and the test was skipped. Nothing guarded reading quality in CI.

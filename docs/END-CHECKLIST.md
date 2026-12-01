@@ -15,7 +15,7 @@ Working rule (19 Nov 2026): everything that does not need you is built; everythi
 
 ## Start here: what blocks the first pilot, in order (22 Nov 2026)
 
-Only items that need you are left, **in the order you set**. Everything else is built and recorded: the dependency upgrades, key versioning, the audit chain and its anchoring (off until you create the bucket, item 3), air and road enquiries by mail, the keyboard suite, the air settings screen, Arabic in the interface (as far as [[docs/records/ARABIC-UI]] says), `LLM_MODE=replay` as the default. The lettered sections below keep the detail and the exact Mac commands. The gate that uses this list is [[docs/PILOT-READINESS]].
+Only items that need you are left, **in the order you set**. Everything else is built and recorded: the dependency upgrades, key versioning, the audit chain and its anchoring (off until you create the bucket, item 3), air and road enquiries by mail, the keyboard suite, the air settings screen, Arabic in the interface (as far as [[docs/records/ARABIC-UI]] says), `LLM_MODE=replay` as the default. The lettered sections below keep the detail and the exact Mac commands. The gate that uses this list is [[docs/plans/PILOT-READINESS]].
 
 | # | Do | Why it comes here | Detail |
 |---|---|---|---|

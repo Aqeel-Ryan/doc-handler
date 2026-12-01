@@ -4,7 +4,7 @@ status: current
 summary: "How a booking is made from an email, how the client is matched, what is missing, and how it is pushed (native, file, REST, CargoWise). Phase 4, first cut."
 known-issues:
   - "Packing-list lines are read into a booking only when a packing list has been read on its shipment file; there is no screen button yet (POST /bookings/:id/packing-list exists)."
-  - "CargoWise needs the customer's XML message template (docs/EXTERNAL_DEPENDENCIES.md); without it the adapter refuses."
+  - "CargoWise needs the customer's XML message template (docs/reference/EXTERNAL_DEPENDENCIES.md); without it the adapter refuses."
 tags: [marsa/bookings]
 ---
 # Bookings
@@ -26,7 +26,7 @@ tags: [marsa/bookings]
 | `native` (default) | MARSA is the system of record: the booking is booked and its file is what the rest of MARSA works on | nothing |
 | `file` | A JSON and a CSV of the booking are made for a TMS that imports files | nothing |
 | `rest` | POSTs the booking as JSON to `url` with an `Idempotency-Key`; https and a public address only | `url`, and `secret_env` naming an environment variable |
-| `cargowise` | POSTs the XML message in `template` to `url` with Basic authentication | `url`, `username_env`, `password_env`, and the customer's XML message (see [[docs/EXTERNAL_DEPENDENCIES]]) |
+| `cargowise` | POSTs the XML message in `template` to `url` with Basic authentication | `url`, `username_env`, `password_env`, and the customer's XML message (see [[docs/reference/EXTERNAL_DEPENDENCIES]]) |
 
 Secrets are never stored in the database: a setting names an environment variable (`TMS_API_KEY`), and a value that looks like a secret is refused. Logs hide the headers. A push is tried three times with a short backoff on the one approval; if it still fails it is dead-lettered, the booking shows **Sync failed**, and a person presses **Retry** (a new approval). The same content is never pushed twice.
 
@@ -36,4 +36,4 @@ A booking on a shipment file follows that file's scope (participants; coordinato
 
 ## Related
 
-[[docs/PROGRESS]] (Phase 4), [[docs/guides/channels]], [[docs/reference/DECISIONS]].
+[[docs/plans/PROGRESS]] (Phase 4), [[docs/guides/channels]], [[docs/reference/DECISIONS]].

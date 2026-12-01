@@ -1,3 +1,10 @@
+---
+type: reference
+status: stale
+summary: "The original brief that started the Logentic-parity build, kept as the source of its product rules. Intent, not a description of the code; it still names Telegram and WhatsApp sends, which are parked."
+aliases: ["Parity brief"]
+tags: [marsa/plan]
+---
 # MARSA — Logentic-parity build (paste this whole file into Claude Code, run from the Marsa-Qatar repo root)
 
 You are working inside the existing MARSA repository (freight-forwarding SaaS for Qatar first, then the GCC). Your job is to extend MARSA so it matches — and where sensible exceeds — the functionality of Logentic (logentic.nl, AI agent "Alex" for freight forwarders and customs brokers), using **our existing architecture**, and to make every feature production-grade for real paying companies.
@@ -13,7 +20,7 @@ Read this entire prompt before writing any code. Work in the phases at the botto
 3. **Scanned documents are the norm.** Most inbound documents will be scans, phone photos, skewed/low-DPI PDFs, stamps and handwriting. OCR + extraction quality on scans is the #1 feature. Every extracted field must carry: value, confidence, source document, page, bounding box, and the raw OCR snippet, so the reviewer can see exactly where it came from.
 4. **Arabic is a first-class feature, not a translation afterthought.** Full RTL layout, Arabic UI strings, Arabic + English document extraction (including mixed-language documents), bilingual outbound drafts and bilingual PDFs (quotes, notices). Dates, numbers and currency formatted per locale. QAR default currency, multi-currency supported.
 5. **Every solution is a separately sellable module** (see §3). A company that bought one module must get a complete, polished product for that module alone.
-6. **Production grade.** Multi-tenant, secure, observable, tested, migratable, backed up. No "demo-only" shortcuts. If something genuinely needs a third-party contract or credentials we don't have (e.g. a port-system API), build the full adapter interface, the admin config screen, the sandbox/test harness and a file/manual-entry fallback that works today — and list it in `docs/EXTERNAL_DEPENDENCIES.md`. Do not fake live data.
+6. **Production grade.** Multi-tenant, secure, observable, tested, migratable, backed up. No "demo-only" shortcuts. If something genuinely needs a third-party contract or credentials we don't have (e.g. a port-system API), build the full adapter interface, the admin config screen, the sandbox/test harness and a file/manual-entry fallback that works today — and list it in `docs/reference/EXTERNAL_DEPENDENCIES.md`. Do not fake live data.
 
 ---
 
@@ -112,7 +119,7 @@ Platform (always present, not sold separately): tenants, users & roles, shipment
 ## 4. Localisation of EU-specific Logentic features to Qatar / GCC
 
 Build these as **country-configurable** so Qatar ships first and other GCC states are config + data, not code:
-- **Port community system (Portbase equivalent):** adapter interface `PortSystemAdapter` (events in: arrival, discharge, hold, release, gate-out; actions out: pre-notification create/update). Qatar first (Hamad Port). We may not have API access yet → implement the interface, an admin credentials screen, a sandbox harness, and a working fallback (email/CSV/manual event entry that drives the same pipeline). List exact access needed in `docs/EXTERNAL_DEPENDENCIES.md`. No scraping of port or customs portals.
+- **Port community system (Portbase equivalent):** adapter interface `PortSystemAdapter` (events in: arrival, discharge, hold, release, gate-out; actions out: pre-notification create/update). Qatar first (Hamad Port). We may not have API access yet → implement the interface, an admin credentials screen, a sandbox harness, and a working fallback (email/CSV/manual event entry that drives the same pipeline). List exact access needed in `docs/reference/EXTERNAL_DEPENDENCIES.md`. No scraping of port or customs portals.
 - **Customs system (DMS/AGS equivalent):** adapter `CustomsSystemAdapter` per country; v1 output = a declaration pack the declarant enters/uploads into the national system (structured export + printable sheet), plus manual entry of the returned declaration number and status. Direct submission only behind the ApprovalGate and only once a real integration path exists.
 - **Terminology mapping:** EORI → importer/exporter customs code / CR number (configurable per country); MRN → declaration number; T1/NCTS → GCC transit declaration; EU TARIC → the tariff file the founder uploads per country (HS length configurable — never assume digit count); VAT/GST handling per country config (some GCC states have VAT, some don't — config, not code); excise per country config. EU-only regimes (ICS2, EMCS, CBAM, UK CDS) are **not** built; keep the declaration model extensible.
 - **Sanctions screening:** pluggable list sources (UN consolidated list and others the founder selects), list version + date stored with every screening result; fuzzy name matching with Arabic transliteration variants; hit → file blocked from outbound actions and compliance owner notified (blocking is a flag; release requires a named user).
@@ -202,7 +209,7 @@ Create one **Channels layer** that email, WhatsApp and Telegram all plug into, s
 **Working rules for you (Claude Code):**
 - Ask me before: destructive migrations, adding a paid third-party service, changing auth, or any decision listed as open in §5.
 - When a fact about a customs rule, tariff, port process or partner API is unknown, stop and ask or add it to `EXTERNAL_DEPENDENCIES.md` — never invent it.
-- Commit in small, reviewable steps with clear messages; keep a running `docs/PROGRESS.md` (done / in progress / blocked / decisions needed).
+- Commit in small, reviewable steps with clear messages; keep a running `docs/plans/PROGRESS.md` (done / in progress / blocked / decisions needed).
 - Use Mac-specific commands when giving me terminal instructions.
 
 Start now with Phase 0.

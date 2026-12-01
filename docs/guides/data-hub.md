@@ -3,7 +3,7 @@ type: guide
 status: current
 summary: "The data hub: the job record shared by every module and fed by MARSA, the company's TMS / ERP and email and documents; field provenance, who wins when sources disagree, and writes back to the TMS through the ApprovalGate."
 known-issues:
-  - "The REST and CargoWise adapters have only been run against local sandbox servers. A real CargoWise (or any TMS) connection needs the customer's test environment and credentials: docs/EXTERNAL_DEPENDENCIES.md; until then it refuses with 'not connected'."
+  - "The REST and CargoWise adapters have only been run against local sandbox servers. A real CargoWise (or any TMS) connection needs the customer's test environment and credentials: docs/reference/EXTERNAL_DEPENDENCIES.md; until then it refuses with 'not connected'."
   - "CargoWise reading is eAdaptor-style, one level of XML (child elements of a record). A different message shape needs an adapter change."
   - "Inbound covers jobs and the fields of the job record. Quotes, charges, invoices, bookings, statuses and documents coming IN from a TMS are not read yet."
   - "Outbound writes are queued today by: an accepted quote when Operations and Documentation is off (booking), a paid duty when Accounts is off (charges), and a handover outside MARSA (status). Other modules' outputs (transport costs, document status, tracking milestones) are not queued yet."

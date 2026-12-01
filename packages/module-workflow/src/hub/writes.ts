@@ -67,7 +67,7 @@ export async function pushTo(c: Connection, grant: ApprovalGrant, o: { group: Ou
     const r = await send(ctx.fetch, url, { 'content-type': 'application/json', 'idempotency-key': o.key, ...(key ? { [c.settings.header ?? 'authorization']: c.settings.header ? key : `Bearer ${key}` } : {}) }, JSON.stringify(body), o.reference);
     return { externalRef: r.externalRef, text: r.response };
   }
-  if (!c.settings.push_template) throw new TmsError('not_configured', 'CargoWise needs the XML message from the customer\'s CargoWise test environment (see docs/EXTERNAL_DEPENDENCIES.md). None is set.');
+  if (!c.settings.push_template) throw new TmsError('not_configured', 'CargoWise needs the XML message from the customer\'s CargoWise test environment (see docs/reference/EXTERNAL_DEPENDENCIES.md). None is set.');
   const flat: Record<string, unknown> = { reference: o.reference, group: o.group, ...o.payload };
   const unknown = [...c.settings.push_template.matchAll(/\{\{\s*([a-z_]+)\s*\}\}/g)].map((m) => m[1]!).filter((k) => !(k in flat));
   if (unknown.length) throw new TmsError('not_configured', `The message uses placeholders MARSA has no value for: ${[...new Set(unknown)].join(', ')}.`);

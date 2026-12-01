@@ -10,7 +10,7 @@ import { applyFieldWrites, HUB_FIELDS, type FieldWrite } from './fields.ts';
  *   file       CSV (or a spreadsheet saved as CSV) a person uploads, in a documented column format that the company maps; and a CSV of what MARSA produced
  *   rest       the company's own endpoint, GET for records and POST for what MARSA writes, with a field mapping
  *   cargowise  eAdaptor-style XML: a query message in, shipment records out, mapped by tag name. The real message comes from the customer's CargoWise test environment
- *              (docs/EXTERNAL_DEPENDENCIES.md); until credentials exist the adapter refuses ("not connected").
+ *              (docs/reference/EXTERNAL_DEPENDENCIES.md); until credentials exist the adapter refuses ("not connected").
  * Secrets are never stored: settings name an environment variable. A sync is idempotent (the TMS's own id is kept), records are written under the source rules (fields.ts) and every one is
  * audit-logged. Inbound data keeps flowing whatever modules the company has: a licence never decides which job data is visible.
  */
@@ -114,7 +114,7 @@ export async function fetchRecords(c: Connection, ctx: PullCtx): Promise<Raw[]> 
     return list as Raw[];
   }
   // cargowise
-  if (!c.settings.query_template) throw new TmsError('not_configured', 'CargoWise needs the XML query message from the customer\'s CargoWise test environment (see docs/EXTERNAL_DEPENDENCIES.md). None is set.');
+  if (!c.settings.query_template) throw new TmsError('not_configured', 'CargoWise needs the XML query message from the customer\'s CargoWise test environment (see docs/reference/EXTERNAL_DEPENDENCIES.md). None is set.');
   const user = secret(c.settings.username_env, ctx.env), pass = secret(c.settings.password_env, ctx.env);
   const body = c.settings.query_template.replace(/\{\{\s*since\s*\}\}/g, ctx.since ? ctx.since.toISOString() : '');
   const r = await send(ctx.fetch, url, { 'content-type': 'application/xml', ...(user && pass ? { authorization: `Basic ${Buffer.from(`${user}:${pass}`).toString('base64')}` } : {}) }, body, 'query');

@@ -10,11 +10,11 @@ tags: [marsa/ops, marsa/plan]
 ---
 # MARSA architecture audit (Phase 0)
 
-19 Nov 2026. Branch `outlook-connector`, commit `51a6cb6`. Read-only audit for the Logentic-parity brief. No feature code was written. Sources: the code, `docs/reference/DECISIONS.md` headers, `docs/MARSA-BUILD-OVERVIEW.md`, migrations, `.github/workflows/ci.yml`, `deploy/`.
+19 Nov 2026. Branch `outlook-connector`, commit `51a6cb6`. Read-only audit for the Logentic-parity brief. No feature code was written. Sources: the code, `docs/reference/DECISIONS.md` headers, `docs/records/MARSA-BUILD-OVERVIEW.md`, migrations, `.github/workflows/ci.yml`, `deploy/`.
 
 > [!note] Where the brief and the repo differ
 > - The brief says "Marsa-Qatar repo root". This checkout is `NewGenOS`. `marsa-qatar/` inside it holds only `fixtures/llm-cassettes`. I have not touched git remotes or the copy-to-doc-handler workflow.
-> - The brief says Telegram is an existing integration. It is **not wired**: main's Telegram/WhatsApp chat code is unwired after the merge and queued for deletion ([[docs/plans/STALE-CHAT-CODE]]). Only the outlook-connector WhatsApp code is live, and it is blocked on Meta business verification (`docs/WHATSAPP-PLAN.md`, since deleted).
+> - The brief says Telegram is an existing integration. It is **not wired**: main's Telegram/WhatsApp chat code is unwired after the merge and queued for deletion ([[docs/archive/STALE-CHAT-CODE]]). Only the outlook-connector WhatsApp code is live, and it is blocked on Meta business verification (`docs/WHATSAPP-PLAN.md`, since deleted).
 > - The brief's Section 5 lists "four open decisions". The audit could not find them in one place; the five I can identify are in Section 8.
 
 ## 1. Stack
@@ -147,7 +147,7 @@ I need your answers, or I will ship the safest default for each (save text only 
 The brief's 10 phases stand, with these changes from the audit:
 
 - **Phase 1 first step:** generalise `assertMayMessage` into `ApprovalGate` with the failing-without-approval test, then entitlements (8 modules), then roles. Reuse `job`/`finding`/`review_task` through a read-only `task` view instead of a new table.
-- **Phase 1 also:** delete the dead chat code per [[docs/plans/STALE-CHAT-CODE]] and decide Telegram wiring.
+- **Phase 1 also:** delete the dead chat code per [[docs/archive/STALE-CHAT-CODE]] and decide Telegram wiring.
 - **Phase 2:** add audit hash chain, MFA and email verification here or in Phase 1 (needs your approval: auth change).
 - **Phase 5 before 7:** tracking has no data source; the vendor choice in [[docs/records/TRACKING-OPTIONS]] blocks it.
 - **Each phase** adds its CI gates (Playwright, eval) so CI grows with the code.

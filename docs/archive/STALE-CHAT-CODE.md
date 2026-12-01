@@ -1,10 +1,7 @@
 ---
 type: plan
-status: current
-summary: "Main's WhatsApp/Telegram chat code was deleted on 19 Nov 2026. What is left: migrations that cannot be edited, and shared files to check."
-known-issues:
-  - "Shared files (GenerateRequest in packages/kernel/src/ports.ts and packages/platform/src/llm/, packages/mail/src/replies.ts, the comment in apps/api/src/schemas.ts, .gitignore entries) not yet checked for chat-only code"
-  - "fixtures/llm-cassettes entries used only by the deleted agent tests are still there"
+status: archived
+summary: "Clean-up of the first WhatsApp/Telegram chat code (deleted 19 Nov 2026). Superseded: the chat channels were rebuilt as packages/channels, and chat is now parked."
 aliases: ["Stale chat code", "Chat cleanup"]
 tags: [marsa/plan, marsa/chat]
 ---

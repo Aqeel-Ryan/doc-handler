@@ -1,3 +1,10 @@
+---
+type: reference
+status: current
+summary: "Leaving, closing and the platform operator: what a person, a company Owner and the app owner can do, and what each does to the data (migration 0033)."
+aliases: ["Company lifecycle"]
+tags: [marsa/ops]
+---
 # Leaving, closing and the platform operator
 
 Migration 0033. Nothing here deletes data at the moment it is asked for; deletion is a separate, later, scripted step.

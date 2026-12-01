@@ -6,7 +6,7 @@ import { TrackingError } from './legs.ts';
 import { MILESTONE_KINDS, MILESTONE_LABEL, recordMilestone, type MilestoneKind, type MilestoneSource, type RecordResult } from './milestones.ts';
 
 /**
- * The port side of tracking. MARSA has no API access to a port community system yet (docs/EXTERNAL_DEPENDENCIES.md), so everything runs through the fallback that
+ * The port side of tracking. MARSA has no API access to a port community system yet (docs/reference/EXTERNAL_DEPENDENCIES.md), so everything runs through the fallback that
  * will also be the pipeline once access exists: events come in by (1) a carrier's or terminal's status mail, read by rules, (2) a CSV a person uploads, (3) a
  * person's own entry, and (4) a sandbox that plays a scripted sequence for tests and demos. Each becomes a port_event; a mail's or a file's event waits for a person
  * ("proposed"), then becomes a milestone with the same history and alerts as any other. Only facts are kept (kind, time, numbers), never a mail's text.
@@ -204,7 +204,7 @@ export interface PrenotificationPack { reference: string; direction: 'pickup' | 
 export interface PrenotifyResult { exported: boolean; reference: string; pack: string; note: string }
 
 /**
- * A port system, seen from MARSA. `pcs` (a real port community system) is NOT connected: it needs the company's access (docs/EXTERNAL_DEPENDENCIES.md) and refuses
+ * A port system, seen from MARSA. `pcs` (a real port community system) is NOT connected: it needs the company's access (docs/reference/EXTERNAL_DEPENDENCIES.md) and refuses
  * with a plain message. The other three never leave MARSA. Every way out takes an ApprovalGrant first.
  */
 export interface PortSystemAdapter {
@@ -242,7 +242,7 @@ export class PcsPortAdapter implements PortSystemAdapter {
   readonly live = true;
   async prenotify(grant: ApprovalGrant, _pack: PrenotificationPack): Promise<PrenotifyResult> {
     requireGrant(grant, ['port_prenotification']);
-    throw new TrackingError('The port community system is not connected: it needs your access to it (see docs/EXTERNAL_DEPENDENCIES.md). Use the exported pack and enter it there.');
+    throw new TrackingError('The port community system is not connected: it needs your access to it (see docs/reference/EXTERNAL_DEPENDENCIES.md). Use the exported pack and enter it there.');
   }
 }
 export const portAdapterFor = (kind: string): PortSystemAdapter => (kind === 'sandbox' ? new SandboxPortAdapter() : kind === 'pcs' ? new PcsPortAdapter() : kind === 'csv' ? new CsvPortAdapter() : new ManualPortAdapter());

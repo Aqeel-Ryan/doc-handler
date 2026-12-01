@@ -1,3 +1,10 @@
+---
+type: record
+status: stale
+summary: "Build overview written 18 Nov 2026 from the repository, as context for brainstorming with an AI assistant. True on that date; the code has moved since."
+aliases: ["Build overview"]
+tags: [marsa/record]
+---
 # MARSA: a freight-forwarder operating system. Build overview for ideation
 
 *Written 18 Nov 2026 from the repository itself (docs, code, migrations, tests). Use it as context for brainstorming with an AI assistant. Section 14 lists what is open, and section 15 suggests where to start.*

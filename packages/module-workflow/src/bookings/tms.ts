@@ -14,7 +14,7 @@ import { getBooking, type BookingActor, type BookingRow } from './booking.ts';
  *   file       a JSON and a CSV of the booking, for a TMS that imports files; nothing leaves MARSA.
  *   rest       POSTs the booking as JSON to the company's own endpoint, with an Idempotency-Key.
  *   cargowise  POSTs an XML message to the customer's CargoWise eAdaptor. The XML message itself comes from the customer's CargoWise test environment
- *              (docs/EXTERNAL_DEPENDENCIES.md): it is a template with {{placeholders}}, because MARSA does not invent another company's schema.
+ *              (docs/reference/EXTERNAL_DEPENDENCIES.md): it is a template with {{placeholders}}, because MARSA does not invent another company's schema.
  */
 export interface BookingPayload {
   reference: string; client: string | null; shipper: string | null; consignee: string | null; notify: string | null; direction: string | null; mode: string | null;
@@ -98,7 +98,7 @@ export class CargoWiseAdapter implements TmsAdapter {
   constructor(private readonly s: TmsSettings, private readonly env: NodeJS.ProcessEnv = process.env, private readonly doFetch: typeof fetch = fetch) {}
   async pushBooking(grant: ApprovalGrant, payload: BookingPayload, idempotencyKey: string): Promise<PushResult> {
     requireGrant(grant, ['tms_push']);
-    if (!this.s.template) throw new TmsError('not_configured', 'CargoWise needs the XML message from the customer\'s CargoWise test environment (see docs/EXTERNAL_DEPENDENCIES.md). None is set.');
+    if (!this.s.template) throw new TmsError('not_configured', 'CargoWise needs the XML message from the customer\'s CargoWise test environment (see docs/reference/EXTERNAL_DEPENDENCIES.md). None is set.');
     const url = checkTarget(this.s.url, this.env);
     const user = secret(this.s.username_env, this.env), pass = secret(this.s.password_env, this.env);
     const xml = fillTemplate(this.s.template, payload);

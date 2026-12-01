@@ -1,4 +1,4 @@
 {
-  "note": "High and critical advisories in production dependencies that are known and NOT yet fixed. tools/dev/audit-gate.mjs fails CI on any high or critical advisory not listed here. An entry is a debt, not an approval: each is on the pilot-readiness checklist (docs/PILOT-READINESS.md). Empty on 21 Nov 2026: sharp 0.35.5, postal-mime 4.2.1, multer 2.5.0 (override, under Nest 10.4.22) and zod 4.6.7 cleared the last eight.",
+  "note": "High and critical advisories in production dependencies that are known and NOT yet fixed. tools/dev/audit-gate.mjs fails CI on any high or critical advisory not listed here. An entry is a debt, not an approval: each is on the pilot-readiness checklist (docs/plans/PILOT-READINESS.md). Empty on 21 Nov 2026: sharp 0.35.5, postal-mime 4.2.1, multer 2.5.0 (override, under Nest 10.4.22) and zod 4.6.7 cleared the last eight.",
   "accepted": []
 }

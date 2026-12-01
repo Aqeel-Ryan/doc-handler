@@ -7,7 +7,7 @@ tags: [marsa/plan]
 ---
 # Phase 2: ingestion and extraction engine
 
-Order of work. Each step ships with tests and a line in [[docs/PROGRESS]].
+Order of work. Each step ships with tests and a line in [[docs/plans/PROGRESS]].
 
 1. **Real-scan corpus intake: built.** `pnpm real:intake | real:check | real:eval`, folder layout, answer-key format and redaction checklist in [[docs/guides/real-scan-intake]]. Measures OCR only; no model ever touches these files. First use: your ~50 scans and phone photos give the baseline every later step is judged against.
 2. **Channels layer** on a new `packages/channels`: **built** ([[docs/guides/channels]]); the table decision below was carried out as 0058.

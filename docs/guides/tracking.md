@@ -4,7 +4,7 @@ status: current
 summary: "Phase 5: milestones on a shipment, the queue of port events (status mail, CSV, sandbox, a person), customer drafts, ETA deviation, customs hold alerts and port pre-notifications, with no port-system vendor."
 known-issues:
   - "Transshipment (legs per container, hub events, rolled and dwell tasks) is described in docs/plans/TRANSSHIPMENT.md; the bullet below about a removed milestone no longer holds: actuals are kept beside the estimate and are cleared when the milestone is removed."
-  - "No port community system is connected (docs/EXTERNAL_DEPENDENCIES.md): the 'pcs' adapter refuses with a plain message and a pre-notification is exported as a pack for a person to enter."
+  - "No port community system is connected (docs/reference/EXTERNAL_DEPENDENCIES.md): the 'pcs' adapter refuses with a plain message and a pre-notification is exported as a pack for a person to enter."
   - "Status mails are read by rules in English and a few Arabic phrases; a mail with no container, B/L or booking number gives nothing."
 tags: [marsa/tracking]
 ---
@@ -25,7 +25,7 @@ tags: [marsa/tracking]
 | A **CSV** (Event, Date, Container or B/L or Booking, Vessel, Voyage, Reason) | `/tracking/events`: every row is checked, bad rows are explained, good ones queue |
 | A **person** | On the shipment's tracking page: applied at once |
 | The **sandbox** | Plays a scripted discharge, hold, release, gate-out into the same queue; only when the company's adapter is `sandbox` |
-| The real **port community system** | Not connected: needs the company's access (docs/EXTERNAL_DEPENDENCIES.md). The adapter interface, the settings screen and the queue are ready for it |
+| The real **port community system** | Not connected: needs the company's access (docs/reference/EXTERNAL_DEPENDENCIES.md). The adapter interface, the settings screen and the queue are ready for it |
 
 A proposed event waits for a person to **confirm** (it becomes a milestone), **dismiss**, or, when it matched no shipment, **tie to a shipment**. A shipment is matched only when exactly one holds the number: its booking or B/L number, or a container read from one of its documents.
 

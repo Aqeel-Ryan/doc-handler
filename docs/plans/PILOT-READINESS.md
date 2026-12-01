@@ -51,7 +51,7 @@ Status words: **met** (a test, a run or a record shows it), **not met**, **unver
 
 | Requirement | Status | Evidence |
 |---|---|---|
-| Full unit, database, golden and browser (English and Arabic) suites green on the final commit | **met** | the closing run recorded in [[docs/PROGRESS]] |
+| Full unit, database, golden and browser (English and Arabic) suites green on the final commit | **met** | the closing run recorded in [[docs/plans/PROGRESS]] |
 | Accessibility: WCAG 2.1 AA, automated | **see record** | [[docs/records/WCAG-AUDIT]] |
 | Accessibility: keyboard only, every module home, Tasks, File page, review, public tools, English and Arabic | **met (automated)** | `keyboard.spec.ts`, 40 tests, [[docs/records/WCAG-AUDIT]] |
 | Accessibility: screen-reader pass (VoiceOver, Arabic and English) | **not met** | needs a person |
