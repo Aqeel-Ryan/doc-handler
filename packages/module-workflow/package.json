@@ -13,7 +13,7 @@
     "@marsa/access": "workspace:*",
     "@marsa/db": "workspace:*",
     "@marsa/kernel": "workspace:*",
-    "read-excel-file": "5.8.5",
+    "read-excel-file": "9.3.20",
     "zod": "4.6.7",
     "playwright-core": "1.63.0",
     "write-excel-file": "2.0.2"
