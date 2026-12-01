@@ -13,6 +13,7 @@
 #   PG_POOL_MAX         connections per instance (default 8 for the api, 5 for the worker). Total = api max instances x api pool + worker pool
 #                       (+ 1 for a migration run); keep it under the Cloud SQL tier's max_connections.
 #   MAIL_SYNC_SECONDS   how often the worker polls mailboxes (default 60)
+#   REGISTER_MODULES    which modules the public sign-up form may switch on (default sales; all; none closes sign-up). Set the same on api and web.
 #   TRUST_PROXY         how many proxy hops the api trusts for the client address (default 2: Cloud Run's front end, then the web service; see apps/api/src/trust-proxy.ts)
 # The model is off (LLM_MODE=replay) until the owner decides D-08 in writing (docs/reference/DECISIONS.md).
 set -euo pipefail
@@ -88,6 +89,7 @@ api|worker)
         env:
 $(app_env)
 $(val PG_POOL_MAX "$pool")
+$(val REGISTER_MODULES "${REGISTER_MODULES:-sales}")
 $(if [ "$kind" = api ]; then val TRUST_PROXY "${TRUST_PROXY:-2}"; else val MAIL_SYNC_SECONDS "${MAIL_SYNC_SECONDS:-60}"; fi)
 $(clamav)
 YAML
@@ -105,6 +107,7 @@ web)
         resources: {limits: {cpu: "1", memory: 512Mi}}
         env:
 $(val API_URL "$API")
+$(val REGISTER_MODULES "${REGISTER_MODULES:-sales}")
 $(val TRUSTED_ORIGINS "$PUBLIC")
 $(val PUBLIC_BASE_URL "$PUBLIC")
 YAML

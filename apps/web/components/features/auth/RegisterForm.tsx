@@ -10,15 +10,16 @@ const COUNTRIES: Array<[string, string]> = [
   ['IN', 'India'], ['PK', 'Pakistan'], ['GB', 'United Kingdom'], ['US', 'United States'], ['SG', 'Singapore'], ['CN', 'China'],
 ];
 
-export function RegisterForm({ only = null }: { only?: string | null }) {
+export function RegisterForm({ only = null, allowed = null }: { only?: string | null; allowed?: string[] | null }) {
   const tr = useTr();
   const router = useRouter();
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const MODULE_CHOICES: Array<[string, string, string]> = [
+  const ALL_CHOICES: Array<[string, string, string]> = [
     ['sales', tr('Sales'), tr('Enquiries, rate sheets, quotes and follow-ups')], ['ops_docs', tr('Operations & Documentation'), tr('Document checklist and chasing, consistency checks, bookings, tracking')],
     ['customs', tr('Customs'), tr('Declarations, tariff codes, duties and the filing pack')], ['transport', tr('Transport'), tr('Trucking: hauliers, truck bookings, delivery')], ['accounts', tr('Accounts'), tr('Charges, invoices and payables')],
   ];
+  const MODULE_CHOICES = allowed ? ALL_CHOICES.filter(([k]) => allowed.includes(k)) : ALL_CHOICES;
   return (
     <form className="form-stack" noValidate onSubmit={async (e) => {
       e.preventDefault();

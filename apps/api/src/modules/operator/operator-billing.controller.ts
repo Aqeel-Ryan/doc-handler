@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Post, Query, Req } from '@nestjs/common';
-import { llmCostReport } from '@marsa/access';
+import { gcpCostReport, llmCostReport } from '@marsa/access';
 import { z } from 'zod';
 import { withoutTenant, withTenant } from '@marsa/db';
 import { MODULES } from '@marsa/kernel';
@@ -44,6 +44,15 @@ export class OperatorBillingController {
     const d = Math.min(Math.max(Math.floor(Number(days)) || 30, 1), 365);
     const to = this.deps.now();
     return { days: d, ...(await llmCostReport(this.deps.db, { from: new Date(to.getTime() - d * 86_400_000), to })) };
+  }
+
+  /** What the platform costs on Google Cloud (from the billing export in BigQuery) and each company's allocated share. Off with a reason until GCP_BILLING_TABLE is set. Read-only. */
+  @Get('gcp-cost')
+  async gcpCost(@Req() req: Rq, @Query('days') days?: string) {
+    await requireOperator(this.deps, req, false);
+    const d = Math.min(Math.max(Math.floor(Number(days)) || 30, 1), 365);
+    const to = this.deps.now();
+    return { days: d, ...(await gcpCostReport(this.deps.db, { from: new Date(to.getTime() - d * 86_400_000), to })) };
   }
 
   @Post('plans')

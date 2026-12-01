@@ -1,8 +1,9 @@
 import { Body, Controller, ForbiddenException, Get, HttpCode, HttpException, Inject, NotFoundException, Param, ParseUUIDPipe, Post, Req, Res, UnauthorizedException } from '@nestjs/common';
 import type { Response } from 'express';
 import { z } from 'zod';
+import { MODULES } from '@marsa/kernel';
 import {
-  AuthError, companyDetail, listCompanies, operatorSession, operatorSetCompany, operatorSetUserStatus, operatorSignIn, operatorSignOut, RETENTION_DAYS, sameHash, sha256,
+  AuthError, companyDetail, createCompanyForOwner, platformActivity, listCompanies, operatorSession, operatorSetCompany, operatorSetUserStatus, operatorSignIn, operatorSignOut, RETENTION_DAYS, sameHash, sha256,
   type OperatorSession,
 } from '@marsa/access';
 import type { Deps } from '@marsa/module-consistency';
@@ -23,6 +24,10 @@ export const OPERATOR_CSRF_COOKIE = () => (PROD() ? '__Host-marsa_operator_csrf'
 const signInLimit = new RateLimiter(10, 10 * 60_000);
 
 const SignIn = z.object({ email: z.string().trim().max(200), password: z.string().max(200) }).strict();
+const NewCompany = z.object({
+  company_name: z.string().trim().min(2).max(120), country: z.string().trim().length(2), owner_email: z.string().trim().max(200),
+  modules: z.array(z.enum(MODULES)).min(1).max(5), plan_code: z.string().trim().max(60).optional(),
+}).strict();
 const Reason = z.object({ reason: z.string().max(500) }).strict();
 
 export type Rq = { headers: Record<string, string | string[] | undefined>; method: string; ip?: string };
@@ -83,6 +88,30 @@ export class OperatorController {
     return (await listCompanies(this.deps.db)).map((c) => ({
       id: c.tenantId, name: c.name, status: c.status, status_reason: c.statusReason, purge_after: c.purgeAfter, created_at: c.createdAt, people: c.people, owners: c.owners,
     }));
+  }
+
+  /**
+   * The owner of the product sets a company up for a customer: the company with the chosen modules, and an INVITE for its first Owner (a one-time link, valid a few days, shown once).
+   * No password passes through the operator. The change is written to the platform audit trail.
+   */
+  @Post('companies') @HttpCode(200)
+  async create(@Req() req: Rq, @Body() body: unknown) {
+    const op = await this.operator(req, true);
+    const b = parse(NewCompany, body, messagesOnly);
+    try {
+      const r = await createCompanyForOwner(this.deps.db, { companyName: b.company_name, country: b.country, ownerEmail: b.owner_email, modules: b.modules, planCode: b.plan_code }, `operator:${op.operatorId}`, this.deps.now());
+      await this.deps.db.query(`INSERT INTO platform_audit (operator_id, actor, action, tenant_id, data) VALUES ($1, $2, 'company.created', $3, $4)`, [op.operatorId, `operator:${op.operatorId}`, r.tenantId, JSON.stringify({ name: b.company_name, modules: b.modules, plan: b.plan_code ?? 'internal' })]);
+      return { id: r.tenantId, invite_path: `/invite/${r.inviteToken}`, invite_expires_at: r.inviteExpiresAt };
+    } catch (e) {
+      authHttpError(e);
+    }
+  }
+
+  /** What is happening now, per company: who is signed in, jobs and requests in the last day, mailboxes with trouble. Counts and times only. */
+  @Get('activity')
+  async activity(@Req() req: Rq) {
+    await this.operator(req, false);
+    return platformActivity(this.deps.db, this.deps.now());
   }
 
   @Get('companies/:id')

@@ -26,6 +26,7 @@ import { JobTimeline } from '@/components/features/jobs/JobTimeline';
 import { AccountsPanel } from '@/components/features/jobs/AccountsPanel';
 import { TransportPanel } from '@/components/features/jobs/TransportPanel';
 import { PausedBanner } from '@/components/features/jobs/PausedBanner';
+import { JobOutcome } from '@/components/features/jobs/JobOutcome';
 import { LateRequestsPanel, type LateRequestData } from '@/components/features/jobs/LateRequestsPanel';
 import { LateAmendmentPanel } from '@/components/features/jobs/LateAmendmentPanel';
 import type { ReceivedReply } from '@/components/features/jobs/ReceivedQuotes';
@@ -205,6 +206,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
       {job.handed_person && job.status === 'open' && <p className="secondary" data-testid="handed-to" style={{ margin: '0 0 12px' }}><T>Handed to</T> <b dir="auto">{job.handed_person.name}</b> ({dept(job.handed_person.department)})</p>}
       <HandoverBanner jobId={job.id} />
       {job.details?.paused && job.status === 'open' && <PausedBanner jobId={job.id} paused={job.details.paused} canWork={job.access === 'work'} />}
+      {job.status === 'open' && job.current_department === 'sales' && job.access === 'work' && me?.modules.includes('sales') && <JobOutcome jobId={job.id} canWon={job.stage === 'booked' && !me.modules.includes('ops_docs')} />}
 
       <OutsideSteps jobId={job.id} canWork={job.access === 'work'} />
       <nav className="jsteps" aria-label={tr('Steps of this job')} data-testid="job-steps" style={{ ['--n' as string]: steps.length, ['--i' as string]: Math.max(0, steps.findIndex((x) => x.state === 'current')), ['--from' as string]: Math.max(0, steps.findIndex((x) => x.state === 'current') - 1) }}>

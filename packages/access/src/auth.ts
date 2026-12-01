@@ -24,7 +24,7 @@ export const MIN_PASSWORD = 10;
 const ARGON = { algorithm: 2, memoryCost: 19_456, timeCost: 2, parallelism: 1 } as const;
 
 export class AuthError extends Error {
-  constructor(readonly code: 'invalid' | 'locked' | 'weak_password' | 'expired' | 'used' | 'exists' | 'last_owner' | 'not_found' | 'forbidden' | 'unverified' | 'mfa_required', message: string) {
+  constructor(readonly code: 'invalid' | 'locked' | 'weak_password' | 'expired' | 'used' | 'exists' | 'last_owner' | 'not_found' | 'forbidden' | 'unverified' | 'mfa_required', message: string, readonly reason?: string) {
     super(message);
   }
 }
@@ -77,7 +77,7 @@ export async function beginSignIn(db: Db, email: string, password: string, meta:
   }
   const ok = await verify(c.password_hash, password).catch(() => false);
   const co = (await db.query(`SELECT status FROM tenant_directory WHERE tenant_id = $1`, [c.tenant_id])).rows[0]?.status ?? 'active';
-  if (ok && co !== 'active') throw new AuthError('forbidden', co === 'suspended' ? 'This company account is suspended. Contact the MARSA team.' : 'This company account has been closed. Contact the MARSA team if that is a mistake.');
+  if (ok && co !== 'active') throw new AuthError('forbidden', co === 'suspended' ? 'This company account is suspended. Contact the MARSA team.' : 'This company account has been closed. Contact the MARSA team if that is a mistake.', co === 'suspended' ? 'company_suspended' : 'company_closed');
   if (!ok || c.status !== 'active') {
     const failed = c.failed_count + 1;
     const lock = failed >= LOCK_AFTER_FAILURES;
@@ -216,6 +216,21 @@ export async function createUser(tx: Tx, u: NewUser, createdBy: string): Promise
 
 export interface NewCompany { companyName: string; country: string; ownerName: string; email: string; password: string; /** The modules the company chose; omitted, every module is on (as before). */ modules?: readonly ModuleName[] }
 
+/** The company itself, inside its own tenant transaction: the row, the module switches, the settings, the trial plan and the usual five departments. No person is created here. */
+async function provisionCompany(tx: Tx, tenantId: string, name: string, country: string, modules: readonly string[] | undefined, startOn: 'trial' | 'none' = 'trial'): Promise<void> {
+    await tx.query(`INSERT INTO tenant (id, name, country) VALUES ($1, $2, upper($3))`, [tenantId, name, country]);
+    // Until billing decides (Phase 9) a new company starts with every module on.
+    const chosen = new Set<string>(modules ?? MODULES);
+    for (const module of MODULES) {
+      await tx.query(`INSERT INTO tenant_entitlement (tenant_id, module, enabled, status) VALUES ($1, $2, $3, $4) ON CONFLICT (tenant_id, module) DO NOTHING`, [tenantId, module, chosen.has(module), chosen.has(module) ? 'active' : 'off']);
+    }
+    await tx.query(`INSERT INTO company_setting (tenant_id) VALUES ($1) ON CONFLICT DO NOTHING`, [tenantId]);
+    // A new company starts on the trial plan (docs/guides/billing.md): its clock starts when the owner confirms their email, and it has no card. No row (a database without the plan, or REGISTER_TRIAL=off for a private install) means unmetered.
+    if (startOn === 'trial' && process.env.REGISTER_TRIAL !== 'off') await tx.query(`INSERT INTO tenant_plan (tenant_id, plan_id, status, changed_by) SELECT $1, id, 'trial', 'system:registration' FROM plan WHERE code = 'trial' AND kind = 'trial' AND active ON CONFLICT DO NOTHING`, [tenantId]);
+    // The usual five departments to start from; the setup wizard (departments_confirmed_at is null) lets the Owner change them.
+    await ensureCompanyDepartments(tx, 'classic', 'system:registration');
+}
+
 /**
  * A company registers itself: creates the tenant (the same module switches a new company gets from
  * the seed), its first Owner, and signs that person in. Anyone can call it, so the API rate-limits it. The Owner
@@ -233,22 +248,38 @@ export async function registerCompany(db: Db, c: NewCompany, meta: { ip?: string
   if ((await db.query(`SELECT 1 FROM auth_credential WHERE email = $1`, [email])).rows[0]) throw new AuthError('exists', 'Someone already uses that email.');
   const tenantId = (await db.query(`SELECT gen_random_uuid() AS id`)).rows[0].id as string;
   const userId = await withTenant(db, tenantId, async (tx) => {
-    await tx.query(`INSERT INTO tenant (id, name, country) VALUES ($1, $2, upper($3))`, [tenantId, name, c.country]);
-    // Until billing decides (Phase 9) a new company starts with every module on.
+    await provisionCompany(tx, tenantId, name, c.country, c.modules);
     const chosen = new Set<string>(c.modules ?? MODULES);
-    for (const module of MODULES) {
-      await tx.query(`INSERT INTO tenant_entitlement (tenant_id, module, enabled, status) VALUES ($1, $2, $3, $4) ON CONFLICT (tenant_id, module) DO NOTHING`, [tenantId, module, chosen.has(module), chosen.has(module) ? 'active' : 'off']);
-    }
-    await tx.query(`INSERT INTO company_setting (tenant_id) VALUES ($1) ON CONFLICT DO NOTHING`, [tenantId]);
-    // A new company starts on the trial plan (docs/guides/billing.md): its clock starts when the owner confirms their email, and it has no card. No row (a database without the plan, or REGISTER_TRIAL=off for a private install) means unmetered.
-    if (process.env.REGISTER_TRIAL !== 'off') await tx.query(`INSERT INTO tenant_plan (tenant_id, plan_id, status, changed_by) SELECT $1, id, 'trial', 'system:registration' FROM plan WHERE code = 'trial' AND kind = 'trial' AND active ON CONFLICT DO NOTHING`, [tenantId]);
-    // The usual five departments to start from; the setup wizard (departments_confirmed_at is null) lets the Owner change them.
-    await ensureCompanyDepartments(tx, 'classic', 'system:registration');
     const id = await createUser(tx, { email, displayName: c.ownerName, role: 'owner', password: c.password }, 'system:registration');
     await audit(tx, { actor: `user:${id}`, action: 'company.registered', entity: 'tenant', entityId: tenantId, data: { name, country: c.country.toUpperCase(), modules: [...chosen] } });
     return id;
   });
   return createSession(db, userId, tenantId, meta);
+}
+
+/**
+ * The platform operator sets a company up for a customer (the owner of the product creates companies; nobody signs themselves up). The company exists with the chosen modules and the usual departments,
+ * and its first Owner is an INVITE: a one-time link the customer opens to choose their own password, so no password passes through the operator. The token is returned once and is not kept in the clear.
+ */
+export async function createCompanyForOwner(db: Db, c: { companyName: string; country: string; ownerEmail: string; modules: readonly string[]; planCode?: string }, actor: string, now = new Date()): Promise<{ tenantId: string; inviteToken: string; inviteExpiresAt: Date }> {
+  const name = c.companyName.trim();
+  if (name.length < 2 || name.length > 120) throw new AuthError('invalid', 'Enter the company name.');
+  if (!/^[A-Za-z]{2}$/.test(c.country)) throw new AuthError('invalid', 'Choose the country.');
+  const email = normaliseEmail(c.ownerEmail);
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new AuthError('invalid', 'That does not look like an email address.');
+  if (c.modules.length === 0 || c.modules.some((m) => !(MODULES as readonly string[]).includes(m))) throw new AuthError('invalid', 'Choose at least one module.');
+  if ((await db.query(`SELECT 1 FROM auth_credential WHERE email = $1`, [email])).rows[0]) throw new AuthError('exists', 'Someone already uses that email.');
+  const tenantId = (await db.query(`SELECT gen_random_uuid() AS id`)).rows[0].id as string;
+  const inv = await withTenant(db, tenantId, async (tx) => {
+    await provisionCompany(tx, tenantId, name, c.country, c.modules, 'none');
+    // A company the owner sets up is on a plan the owner chooses (default: internal, no limits, never invoiced), not the self-service trial, which erases a company's data when it ends.
+    const plan = (await tx.query(`SELECT id FROM plan WHERE code = $1 AND kind <> 'trial'`, [c.planCode ?? 'internal'])).rows[0];
+    if (!plan) throw new AuthError('invalid', 'Unknown plan.');
+    await tx.query(`INSERT INTO tenant_plan (tenant_id, plan_id, status, changed_by) VALUES ($1, $2, 'active', $3)`, [tenantId, plan.id, actor]);
+    await audit(tx, { actor, action: 'company.created_by_operator', entity: 'tenant', entityId: tenantId, data: { name, country: c.country.toUpperCase(), modules: [...c.modules] } });
+    return createInvite(tx, email, 'owner', actor, now);
+  });
+  return { tenantId, inviteToken: inv.token, inviteExpiresAt: inv.expiresAt };
 }
 
 // ── invites (copied by the Owner; never emailed) ──

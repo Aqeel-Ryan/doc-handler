@@ -1,12 +1,12 @@
 ---
 type: plan
 status: current
-summary: "Plan to deploy the Sales module of MARSA to GCP me-central1: what is decided, what was verified, the phases, and what each person does. Written 1 Dec 2026 against main e537aa7."
+summary: "Plan to deploy the Sales module of MARSA to GCP me-central1: what is decided, what was verified, the phases, and what each person does. Written 1 Dec 2026 against main e537aa7; progress in section 8."
 known-issues:
-  - "Nothing in this plan is built yet. It describes intent, and the code facts were checked on 1 Dec 2026 only; re-check each before relying on it."
-  - "Typecheck and tests were not run after the merge of main (9479ae8) or the three Inbox commits on aqeel/inbox-outlook-phase1."
+  - "Section 3 (Findings) is the state on 1 Dec 2026 and is partly out of date: since then the deploy files (Phase 1), Sales-only sign-up, the Sales end state, billing enforcement, the three operator additions (Phase 3) and the error contract and OpenAPI file (Phase 4) were built. Section 8 says what is done and what was verified."
+  - "Phase 1 and Phase 2 were deployed to staging (project marsa-dev-515123) on 1 Dec 2026. Phases 3 and 4 are on branch deploy/phase3 and are NOT deployed there yet."
   - "Vertex AI Claude in me-central1 (Doha) is unverified and probably unavailable."
-  - "Phase 1 is coded on branch deploy/phase1 (2 Dec 2026) but nothing ran on GCP. TRUST_PROXY=2 is a reasoned hop count for Cloud Run, verified only against Express locally; check it on the first staging deploy by signing in from two networks. The web image was built, not booted; the api, worker and migrate images were not built; deploy/db-roles.sh and the four generated YAMLs were not run against GCP."
+  - "TRUST_PROXY=2 is a reasoned hop count for Cloud Run, verified only against Express locally. Check it by signing in from two networks and reading the session's ip."
 aliases: ["Deployment plan", "Sales deployment"]
 tags: [marsa/ops, marsa/deployment]
 ---
@@ -129,3 +129,25 @@ Unverified, check early: that every service in section 4 is available in `me-cen
 - Redis becomes a setting; keep Memorystore for launch.
 - `INBOX_LIVE_CACHE_SECONDS` stays at its default of 20, no session affinity.
 - Worker mail poll 60 s in the deploy config.
+
+## 8. Progress (2 Dec 2026)
+
+**Phase 1: done and deployed.** Notes under Phase 1 above.
+
+**Phase 2: staging deployed** to GCP project `marsa-dev-515123` (name `marsa-dev`), `me-central1`: Cloud SQL `marsa-db` (Postgres 16, db-g1-small, daily backup and point-in-time recovery, public IP with no authorised networks, reached by the Cloud SQL connector), Memorystore `marsa-redis` (basic 1 GB, `maxmemory-policy=noeviction`), bucket `marsa-dev-515123-documents`, Artifact Registry `marsa` and a Docker Hub proxy `dockerhub` (for ClamAV), service account `marsa-run`, six secrets (`SYSTEM_MAIL_URL` is a placeholder until an SMTP provider exists), migration job run, UN/LOCODE imported, operator created, services `marsa-api`, `marsa-web`, `marsa-worker` running. Things that were not in the plan and bit on the first deploy:
+- **Services are private by default on Cloud Run.** `gcloud run services replace` does not set who may call. Web and API both need `roles/run.invoker` for `allUsers` (the web calls the API without a Google token; the app does its own sign-in). The worker stays private. If an organisation policy forbids `allUsers`, use `gcloud run services update --no-invoker-iam`.
+- **The API checks its bucket at start** (`storage.buckets.get`). `roles/storage.objectAdmin` does not include it; the service account also needs `roles/storage.legacyBucketReader` on the bucket, or the API exits before it listens and Cloud Run reports only "failed to start and listen on the port".
+- `deploy/db-roles.sh` ran as written against Cloud SQL through the Cloud SQL Auth Proxy.
+- Reading logs: the app container is `labels.container_name="app"`; ClamAV logs are loud and hide it.
+- Cost while it runs: the database, Redis, and two always-on services (API and worker, each with a 3 GiB ClamAV sidecar).
+
+**Phase 3: built on branch `deploy/phase3`, not yet deployed.**
+- **Sales-only sign-up.** `REGISTER_MODULES` (default `sales`; `all`; `none` closes sign-up). The API refuses anything else with `module_not_open` or `signup_closed`; the form offers only what is open. `registerCompany` itself still defaults to every module (many tests rely on that); the limit is on the public route.
+- **Sales end state.** `won` and `lost` now exist: `POST /jobs/:id/won` (needs the booking confirmed, and only for a company without Operations; one with Operations hands on and gets `hand_to_operations`) and `POST /jobs/:id/lost` (any open Sales job). Buttons on the job page.
+- **Billing and company state** (`apps/api/src/common/plan-gate.ts`): changes are refused on a cancelled plan (402 `plan_cancelled`), on `past_due` after `PAST_DUE_GRACE_DAYS` (default 7; 402 `plan_past_due`), and for a suspended or closed company (403). Reading always works. Sign-in for a suspended or closed company is refused with `company_suspended` or `company_closed`. **Decision for the owner:** the 7-day grace and "reads stay open" are my defaults, not yours.
+- **Operator console:** *New company* (chosen modules, internal plan by default, first Owner gets a one-time invite link, no password passes through the operator); *Live activity* (signed in now, jobs and requests in 24 h, mailboxes with trouble; counts only, refreshes every 15 s); *Cloud cost* (BigQuery billing export through the service account's own token, per service, and a per-company **allocation** by share of requests, labelled as an allocation). Cloud cost shows "not set up" until the billing export is switched on and `GCP_BILLING_TABLE` is set; the service account then needs BigQuery Job User on the project and Data Viewer on the dataset.
+- A Sales-only company: the module and plan tests cover the sign-up, the Sales routes, the closed gate on other modules and the end state over HTTP. It has not been clicked through in a browser.
+
+**Phase 4: built on branch `deploy/phase3`.** Every API error now has a stable `error_code` beside the unchanged `message`, `reason`, `code` and `params` ([[docs/reference/API-ERRORS]]). `GET /openapi.json` is generated from the real routes (all of them, with module, needs, path parameters and the error shape); request bodies are described only for the routes that had them written out, because the other handlers check their bodies inside the code.
+
+**Phase 5: not started** (owner items). Still open: D-08; Entra app and publisher verification; SMTP and a domain; the backup restore drill; alerting; plan prices; two-step sign-in; a penetration test; a load test on the real deployment. Also open: a log-based alert on `severity>=ERROR`, an uptime check on `/health`, and Cloud SQL private IP.

@@ -29,7 +29,9 @@ Delivery order released). The old Review queue is shared by Documentation, Opera
 
 ## Who sees what
 
-A company registers itself at `/register` (the person becomes its **Owner**), sets up its departments, then invites people. A
+A company registers itself at `/register` (the person becomes its **Owner**), sets up its departments, then invites people. A Public sign-up is Sales only unless the owner opens more (`REGISTER_MODULES`, default `sales`, `none` closes it); the platform operator can also create a company for a customer with chosen modules, which gives the first Owner a one-time invite link instead of a password.
+
+**How a Sales job ends.** A company that has Operations hands a booked job on (the win is recorded and the job stays open until Accounts closes it). A company without Operations closes a job at "Booking confirmed" with **Mark as won** (`POST /jobs/:id/won`), and any open Sales job can be closed with **Mark as lost** (`POST /jobs/:id/lost`); both are done by a person, leave an event and an audit row, and show on the job as Won or Lost.
 **Team member** (role `staff`) must have one **department**. The table shows the usual five (each covers the function of the same name; the default "Operations and documentation" covers Documentation and Operations):
 
 | Department | Owns | Sees by default |

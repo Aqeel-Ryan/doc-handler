@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { operatorApi } from '@/lib/api';
 import { fmtDay } from '@/lib/format';
 import { Card, EmptyState, StatusPill } from '@/components/ui';
+import { NewCompany } from '@/components/features/operator/OperatorParts';
 
 interface Company { id: string; name: string | null; status: 'active' | 'suspended' | 'closed' | 'purged'; status_reason: string | null; purge_after: string | null; created_at: string; people: number; owners: Array<{ id: string; email: string; displayName: string }> }
 const TONE = { active: 'ok', suspended: 'need', closed: 'neutral', purged: 'neutral' } as const;
@@ -12,6 +13,7 @@ export default async function OperatorHome() {
   return (
     <>
       <div className="page-head"><h1>Companies</h1></div>
+      <NewCompany />
       {companies.length === 0 ? <Card><EmptyState title="No companies yet." icon="box" /></Card> : (
         <Card>
           <div className="table-wrap"><table>

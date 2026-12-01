@@ -11,7 +11,9 @@ export class SystemController {
     return { ok: true };
   }
   @Public()
-  @Get('openapi.json') openapi() {
-    return openApiDocument();
+  @Get('openapi.json') async openapi() {
+    // Imported here, not at the top: the module list imports this controller.
+    const { CONTROLLERS } = await import('../../app.module.ts');
+    return openApiDocument(CONTROLLERS);
   }
 }

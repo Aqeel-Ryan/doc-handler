@@ -48,6 +48,7 @@ export function authHttpError(e: unknown): never {
     if (e.code === 'locked') throw new HttpException(e.message, 429);
     if (e.code === 'not_found') throw new NotFoundException(e.message);
     if (e.code === 'expired' || e.code === 'used') throw new HttpException(e.message, 410);
+    if (e.code === 'forbidden' && e.reason) throw new ForbiddenException({ statusCode: 403, error: 'Forbidden', reason: e.reason, message: e.message });
     if (e.code === 'forbidden' || e.code === 'last_owner' || e.code === 'unverified' || e.code === 'mfa_required') throw new ForbiddenException(e.message);
   }
   throw e;

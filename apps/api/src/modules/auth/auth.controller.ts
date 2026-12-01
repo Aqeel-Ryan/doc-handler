@@ -1,5 +1,6 @@
 import { BadRequestException, Body, Controller, Get, HttpCode, HttpException, Inject, Param, Post, Req, Res, UnauthorizedException } from '@nestjs/common';
 import type { Response } from 'express';
+import { modulesForSignUp } from './register-modules.ts';
 import { z } from 'zod';
 import { departmentsConfirmed,
   acceptInvite, beginSignIn, changePassword, completeMfaSignIn, confirmMfaSetup, DEPARTMENT_INFO, disableMfa, inviteInfo, mfaStatus, permissionsFor, registerCompany, requestPasswordReset, resetPassword, ROLE_DESCRIPTION, ROLE_LABEL,
@@ -95,8 +96,10 @@ export class AuthController {
   async register(@Req() req: AuthedRequest, @Res({ passthrough: true }) res: Response, @Body() body: unknown) {
     if (!registerLimit().allow(`ip:${req.ip}`)) throw new HttpException('Too many sign-ups from here. Try again later.', 429);
     const b = parse(Register, body);
+    const mods = modulesForSignUp(b.modules);
+    if (!mods.ok) throw new HttpException({ statusCode: 403, error: 'Forbidden', reason: mods.reason === 'closed' ? 'signup_closed' : 'module_not_open', message: mods.message }, 403);
     try {
-      const s = await registerCompany(this.deps.db, { companyName: b.company_name, country: b.country, ownerName: b.owner_name, email: b.email, password: b.password, modules: b.modules }, { ...meta(req), now: this.deps.now() });
+      const s = await registerCompany(this.deps.db, { companyName: b.company_name, country: b.country, ownerName: b.owner_name, email: b.email, password: b.password, modules: mods.modules }, { ...meta(req), now: this.deps.now() });
       setSessionCookies(res, s);
       await this.sendConfirmation(s.userId, s.tenantId);
       return { ok: true };

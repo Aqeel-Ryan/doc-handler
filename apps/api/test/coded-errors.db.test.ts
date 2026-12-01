@@ -35,3 +35,23 @@ describe('message codes on the API', () => {
     expect(e.params).toEqual({ name: 'Han River' });
   });
 });
+
+describe('a stable error_code on every error', () => {
+  it('a missing session, an unknown route, a wrong password and a bad body each carry an identifier a client can branch on', async () => {
+    const anon = await new Client(api.base).get('/jobs');
+    expect(anon.status).toBe(401);
+    expect(anon.body.error_code).toBe('unauthenticated');
+    expect((await new Client(api.base).get('/no-such-route')).body).toMatchObject({ statusCode: 404, error_code: 'not_found' });
+    expect((await new Client(api.base).post('/auth/sign-in', { email: 'nobody@nowhere.test', password: 'whatever12345' })).body.error_code).toBe('bad_request');
+    const owner = await new Client(api.base).signIn((await newUser(db, T, 'owner')).email);
+    expect((await owner.post('/jobs', { customer_name: 'X', origin_country: 'QATAR' })).body.error_code).toBe('bad_request');
+  });
+  it('the English sentence and the message template stay exactly as they were beside it', async () => {
+    const r = await new Client(api.base).post('/auth/sign-in', { email: 'nobody@nowhere.test', password: 'whatever12345' });
+    expect(r.body).toMatchObject({ message: 'That email and password do not match.', code: 'That email and password do not match.', error_code: 'bad_request' });
+  });
+  it('a reason a route already gave becomes the identifier; a bad id in the path is a plain bad_request', async () => {
+    const owner = await new Client(api.base).signIn((await newUser(db, T, 'owner')).email);
+    expect((await owner.get('/jobs/not-a-uuid')).body.error_code).toBe('bad_request');
+  });
+});

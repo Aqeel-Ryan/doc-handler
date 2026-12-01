@@ -3,12 +3,13 @@ import { z } from 'zod';
 import { DEPARTMENT_INFO, DEPARTMENTS, type Department } from '@marsa/access';
 import { withoutViewer, withTenant } from '@marsa/db';
 import { queries, type Deps } from '@marsa/module-consistency';
-import { addEvent, allocateEnquiry, departmentPeople, mayAllocate, salesManagers, cancelJob, createEntryJob, gapsBeforeMoving, getJob, handOff, HandoverBlocked, handOverWithEmail, handoverChecks, handoverOptions, latestHandover, retryHandover, jobReferences, resumeJob, listJobs, queueCounts, setStage, STAGES, updateJobDetails, type JobInput } from '@marsa/module-workflow';
+import { closeSalesJob, addEvent, allocateEnquiry, departmentPeople, mayAllocate, salesManagers, cancelJob, createEntryJob, gapsBeforeMoving, getJob, handOff, HandoverBlocked, handOverWithEmail, handoverChecks, handoverOptions, latestHandover, retryHandover, jobReferences, resumeJob, listJobs, queueCounts, setStage, STAGES, updateJobDetails, type JobInput } from '@marsa/module-workflow';
 import { DEPS, type AuthedRequest } from '../../common/auth.guard.ts';
 import { workflowActor } from '../../common/workflow-actor.ts';
 import { messagesOnly, parse, workflowHttpError } from '../../common/http.ts';
 import { AnyUser, Need } from '../../common/permission.guard.ts';
 import { Core, InModule } from '../../common/module.guard.ts';
+import { dbEntitlements } from '@marsa/kernel';
 
 const CancelBody = z.object({ reason: z.string().trim().max(300).optional() }).strict();
 const text = z.string().trim().max(300).nullable().optional();
@@ -282,6 +283,39 @@ export class JobsController {
     try {
       await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => resumeJob(tx, actor, id)));
       return { ok: true };
+    } catch (e) {
+      workflowHttpError(e);
+    }
+  }
+
+  /** Sales: the customer accepted and the booking is confirmed. A company that has Operations hands the job on instead; this is for one that does not. */
+  @InModule('sales')
+  @Need('job.work')
+  @Post('jobs/:id/won')
+  @HttpCode(200)
+  async won(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    const actor = workflowActor(req);
+    const b = parse(CancelBody, body, messagesOnly);
+    try {
+      return await withoutViewer(() => withTenant(this.deps.db, req.tenantId, async (tx) => {
+        if (await dbEntitlements(tx, this.deps.now).has('ops_docs')) throw new ConflictException({ statusCode: 409, error: 'Conflict', reason: 'hand_to_operations', message: 'Your company has Operations. Hand this job to Operations instead of closing it as won.' });
+        return closeSalesJob(tx, actor, id, 'won', b.reason);
+      }));
+    } catch (e) {
+      workflowHttpError(e);
+    }
+  }
+
+  /** Sales: the customer declined or went quiet. Any open Sales job can be closed as lost. */
+  @InModule('sales')
+  @Need('job.work')
+  @Post('jobs/:id/lost')
+  @HttpCode(200)
+  async lost(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    const actor = workflowActor(req);
+    const b = parse(CancelBody, body, messagesOnly);
+    try {
+      return await withoutViewer(() => withTenant(this.deps.db, req.tenantId, (tx) => closeSalesJob(tx, actor, id, 'lost', b.reason)));
     } catch (e) {
       workflowHttpError(e);
     }

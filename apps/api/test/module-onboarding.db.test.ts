@@ -27,7 +27,9 @@ const sign = async (company: string, modules?: string[]) => {
 };
 const mods = async (t: string) => Object.fromEntries((await withTenant(db, t, (tx) => tx.query(`SELECT module, enabled, status FROM tenant_entitlement`))).rows.map((r) => [r.module, r.enabled ? r.status : 'off']));
 
-describe('signing up with the modules you chose', () => {
+describe('signing up with the modules you chose (every module open for sign-up)', () => {
+  beforeAll(() => { process.env.REGISTER_MODULES = 'all'; });
+  afterAll(() => { delete process.env.REGISTER_MODULES; });
   it('only the chosen modules are on, the others can be tried later, and nobody lands on a screen they do not have', async () => {
     const { c, r } = await sign('Customs Only Co', ['customs']);
     expect(r.status, JSON.stringify(r.body)).toBe(200);
@@ -39,7 +41,7 @@ describe('signing up with the modules you chose', () => {
     expect(list.find((m) => m.module === 'sales')).toMatchObject({ status: 'off', trial_available: true });
     expect((await c.get('/quotes')).status).toBeGreaterThanOrEqual(403);
   });
-  it('two modules: both on; none or an unknown module is refused; no choice means every module as before', async () => {
+  it('two modules: both on; none or an unknown module is refused; no choice means every module that is open', async () => {
     const two = await sign('Two Co', ['sales', 'accounts']);
     expect(two.r.status).toBe(200);
     expect((await two.c.get('/me')).body.modules.sort()).toEqual(['accounts', 'sales']);
@@ -47,6 +49,26 @@ describe('signing up with the modules you chose', () => {
     expect((await sign('Bogus Co', ['bogus'])).r.status).toBe(400);
     const all = await sign('All Co');
     expect((await all.c.get('/me')).body.modules.sort()).toEqual(['accounts', 'customs', 'ops_docs', 'sales', 'transport']);
+  });
+});
+
+describe('public sign-up is Sales only unless the owner opens more', () => {
+  afterAll(() => { delete process.env.REGISTER_MODULES; });
+  it('with no setting: no choice gives Sales only; Sales is accepted; any other module is refused with a stable reason', async () => {
+    delete process.env.REGISTER_MODULES;
+    const plain = await sign('Plain Sales Co');
+    expect(plain.r.status, JSON.stringify(plain.r.body)).toBe(200);
+    expect((await plain.c.get('/me')).body.modules).toEqual(['sales']);
+    expect((await sign('Chose Sales Co', ['sales'])).r.status).toBe(200);
+    const more = await sign('Too Much Co', ['sales', 'customs']);
+    expect(more.r.status).toBe(403);
+    expect(more.r.body).toMatchObject({ reason: 'module_not_open' });
+  });
+  it('REGISTER_MODULES=none closes sign-up for everyone', async () => {
+    process.env.REGISTER_MODULES = 'none';
+    const r = await sign('Closed Co', ['sales']);
+    expect(r.r.status).toBe(403);
+    expect(r.r.body).toMatchObject({ reason: 'signup_closed' });
   });
 });
 

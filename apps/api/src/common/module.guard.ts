@@ -1,10 +1,11 @@
-import { CanActivate, ExecutionContext, ForbiddenException, Inject, Injectable, SetMetadata } from '@nestjs/common';
+import { CanActivate, ExecutionContext, ForbiddenException, HttpException, Inject, Injectable, SetMetadata } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { withTenant } from '@marsa/db';
 import { CORE, dbEntitlements, isModule, MODULE_LABEL, type Declared, type ModuleName } from '@marsa/kernel';
 import type { Deps } from '@marsa/module-consistency';
 import { DEPS, type AuthedRequest } from './auth.guard.ts';
 import { recordDenial } from './permission.guard.ts';
+import { gateChange } from './plan-gate.ts';
 
 /**
  * Every route belongs to exactly one sellable module or to Core (every company has it). Checked on the server for every signed-in request:
@@ -45,6 +46,16 @@ export class ModuleGuard implements CanActivate {
       const blocked = await withTenant(this.deps.db, req.tenantId, async (tx) => !!(await tx.query(
         `SELECT 1 FROM company_setting cs WHERE cs.mfa_required AND NOT EXISTS (SELECT 1 FROM user_mfa m WHERE m.user_id = $1 AND m.confirmed_at IS NOT NULL)`, [req.session!.userId])).rows[0]);
       if (blocked) throw new ForbiddenException('Your company requires two-step sign-in. Set it up on your Account page first.');
+    }
+    // Billing and company state gate every CHANGE (reads always work). Sign-in, sign-out and the account pages stay open so a company can still get in and see why.
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && !/^\/(auth|me|health)(\/|$)/.test(req.path)) {
+      const st = await withTenant(this.deps.db, req.tenantId, async (tx) => (await tx.query(
+        `SELECT (SELECT status FROM tenant_directory WHERE tenant_id = app_current_tenant()) AS company, p.status AS plan, p.changed_at FROM (SELECT 1) one LEFT JOIN tenant_plan p ON true LIMIT 1`)).rows[0] as { company: string | null; plan: string | null; changed_at: Date | null } | undefined);
+      const gate = gateChange({ company: st?.company ?? null, plan: st?.plan ?? null, planChangedAt: st?.changed_at ?? null }, this.deps.now());
+      if (!gate.ok) {
+        await recordDenial(this.deps, req, gate.reason);
+        throw new HttpException({ statusCode: gate.status, error: gate.status === 402 ? 'Payment Required' : 'Forbidden', reason: gate.reason, message: gate.message }, gate.status);
+      }
     }
     if (mod === CORE) return true;
     if (!mod) {
