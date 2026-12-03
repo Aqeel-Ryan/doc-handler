@@ -113,13 +113,14 @@ describe('every charge a quote gives is itemised, and the partner’s own warnin
       'The 04 Dec sailing arrives after your required date of 27 Dec.',
       'Even the 27 Nov sailing would arrive around 29 Dec.',
       'If the 27 Dec date is firm, LCL will not make it.',
+      'Rates are subject to space and carrier acceptance at time of booking and to any GRI / PSS announced by the carrier before sailing.', // a "subject to" caveat is a warning (Round 4 rule change)
     ]);
   });
   it('Han River: the LONGER end of "30-32 days" is the transit time, and the conditions do not repeat the charge lines', () => {
     const q = quote(HAN);
     expect(q).toMatchObject({ unit_amount: 50, unit: 'per_cbm', transit_days: 32, routing: 'via_hub', via_port: 'Jebel Ali' });
     expect(q.charges).toHaveLength(4);
-    expect(q.warnings).toHaveLength(4);
+    expect(q.warnings).toHaveLength(5);
     expect(q.notes).toMatch(/subject to space/);
     expect(q.notes).toMatch(/Minimum charge applies below 2 cbm/);
     expect(q.notes).toMatch(/excluding insurance/);
@@ -197,7 +198,8 @@ describe('messy real-world quotes: what is and is not the price', () => {
   });
   it('several options are flagged, never silently reduced to one; a dotted "3.700" is not guessed', () => {
     expect(read('Option 1: MSC direct USD 2100/40HC 22 days\nOption 2: CMA via JEA USD 1850/40HC 30 days', FCL)).toMatchObject({ kind: 'options', options: [{ currency: 'USD', unit_amount: 2100, unit: 'per_container', unit_said: '40HC' }, { unit_amount: 1850, unit_said: '40HC' }] });
-    expect(rq('All-in USD 3.700 per 40HC', FCL)).toMatchObject({ confidence: 'unsure', notes: expect.stringMatching(/could be 3.7 or 3700/) });
+    // "3.700" is 3.7 or 3,700: both are offered as a choice and NOTHING is taken (Round 4 rule change)
+    expect(read('All-in USD 3.700 per 40HC', FCL)).toMatchObject({ kind: 'options', reason: 'ambiguous_figure', options: [{ unit_amount: 3.7, label: '3.700 (three point seven)' }, { unit_amount: 3700, label: '3,700 (three thousand seven hundred)' }] });
   });
   it('European decimals, and mails that are not a quote at all', () => {
     expect(rq('EUR 48,50 / cbm')).toMatchObject({ currency: 'EUR', unit_amount: 48.5 });

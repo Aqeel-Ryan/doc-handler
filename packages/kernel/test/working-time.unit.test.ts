@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_CALENDAR, workingHoursPassed, workingMinutesBetween, type WorkingCalendar } from '../src/working-time.ts';
+import { DEFAULT_CALENDAR, addWorkingHours, addWorkingMinutes, nextWorkingMoment, workingHoursPassed, workingMinutesBetween, type WorkingCalendar } from '../src/working-time.ts';
 
 // Qatar is UTC+3 all year. Thursday 3 Dec 2026 08:00 local = 05:00 UTC.
 const at = (iso: string) => new Date(iso);
@@ -29,5 +29,50 @@ describe('working time', () => {
   });
   it('an unknown time zone falls back to UTC rather than failing', () => {
     expect(workingMinutesBetween(at('2026-12-03T08:00:00Z'), at('2026-12-03T09:00:00Z'), { ...cal, timeZone: 'Not/AZone' })).toBe(60);
+  });
+});
+
+describe('adding working time (the inverse of counting it)', () => {
+  const iso = (d: Date) => d.toISOString();
+  it('Thursday 15:00 + 4 working hours with Friday and Saturday off = Sunday 10:00 local', () => {
+    expect(iso(addWorkingHours(at('2026-12-03T12:00:00Z'), 4, cal))).toBe('2026-12-06T07:00:00.000Z');
+  });
+  it('is the inverse of workingMinutesBetween', () => {
+    const from = at('2026-12-03T12:00:00Z');
+    for (const m of [1, 59, 120, 121, 240, 600, 2880]) expect(workingMinutesBetween(from, addWorkingMinutes(from, m, cal), cal)).toBe(m);
+  });
+  it('a holiday is skipped', () => {
+    const withHoliday = { ...cal, holidays: new Set(['2026-12-06']) };
+    expect(iso(addWorkingHours(at('2026-12-03T12:00:00Z'), 4, withHoliday))).toBe('2026-12-07T07:00:00.000Z');   // Mon 10:00 local
+  });
+  it('a start outside the hours begins counting at the next working start', () => {
+    expect(iso(addWorkingHours(at('2026-12-04T09:00:00Z'), 1, cal))).toBe('2026-12-06T06:00:00.000Z');          // Friday noon -> Sun 08:00 + 1h = 09:00 local
+    expect(iso(addWorkingHours(at('2026-12-03T16:00:00Z'), 1, cal))).toBe('2026-12-06T06:00:00.000Z');          // Thu 19:00 local
+    expect(iso(addWorkingHours(at('2026-12-03T01:00:00Z'), 1, cal))).toBe('2026-12-03T06:00:00.000Z');          // Thu 04:00 local -> 09:00
+  });
+  it('a count that ends exactly at closing time answers the closing time; zero answers the start', () => {
+    expect(iso(addWorkingHours(at('2026-12-03T05:00:00Z'), 9, cal))).toBe('2026-12-03T14:00:00.000Z');
+    const z = at('2026-12-04T09:00:00Z');
+    expect(addWorkingHours(z, 0, cal)).toBe(z);
+  });
+  it('48 working hours cross the weekend (nine working hours a day)', () => {
+    // 9 working hours a day: 48h = 5 days (45h) + 3h. Thu, Sun, Mon, Tue, Wed = 45h, then Thu 08-11
+    expect(iso(addWorkingHours(at('2026-12-03T05:00:00Z'), 48, cal))).toBe('2026-12-10T08:00:00.000Z');
+  });
+  it('honours the time zone: Qatar has no daylight saving, New York does', () => {
+    const ny: WorkingCalendar = { workingDays: [1, 2, 3, 4, 5], start: '08:00', end: '17:00', timeZone: 'America/New_York' };
+    // Fri 6 Mar 2026 15:00 EST (20:00Z) + 4h: 2h Friday, then Mon 9 Mar 08:00-10:00 EDT (clocks went forward on Sunday 8 Mar) = 14:00Z
+    expect(iso(addWorkingHours(at('2026-03-06T20:00:00Z'), 4, ny))).toBe('2026-03-09T14:00:00.000Z');
+    // the same wall-clock request in November (EST again) lands an hour later in UTC
+    expect(iso(addWorkingHours(at('2026-11-06T20:00:00Z'), 4, ny))).toBe('2026-11-09T15:00:00.000Z');
+  });
+  it('nextWorkingMoment: the same moment inside hours, the next working start otherwise', () => {
+    const inside = at('2026-12-03T06:00:00Z');
+    expect(nextWorkingMoment(inside, cal)).toBe(inside);
+    expect(iso(nextWorkingMoment(at('2026-12-04T09:00:00Z'), cal))).toBe('2026-12-06T05:00:00.000Z');
+    expect(iso(nextWorkingMoment(at('2026-12-03T14:00:00Z'), cal))).toBe('2026-12-06T05:00:00.000Z');           // closing time itself is not working
+  });
+  it('a calendar with no working days falls back to clock time rather than looping', () => {
+    expect(iso(addWorkingHours(at('2026-12-03T05:00:00Z'), 2, { ...cal, workingDays: [] }))).toBe('2026-12-03T07:00:00.000Z');
   });
 });

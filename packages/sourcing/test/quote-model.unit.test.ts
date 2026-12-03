@@ -27,7 +27,7 @@ const base: ModelQuote = {
     { section: 'origin', label: 'CFS / THC', currency: 'USD', amount: 14, basis: 'per_cbm', basis_said: 'W/M', qty: 7.5, stated_total: 105, all_in: false, part: false },
     { section: 'origin', label: 'B/L fee', currency: 'USD', amount: 45, basis: 'per_bl', basis_said: 'B/L', qty: 0, stated_total: 0, all_in: false, part: false },
   ],
-  options: [], warnings: ['The 04 Dec sailing arrives after your required date of 27 Dec.'], not_included: ['Destination charges at Hamad Port are NOT included.'], conditions: 'Rates are subject to space.', confidence: 'certain',
+  options: [], warnings: ['The 04 Dec sailing arrives after your required date of 27 Dec.', 'Rates are subject to space.'], not_included: ['Destination charges at Hamad Port are NOT included.'], conditions: 'Rates are subject to space.', confidence: 'certain',
 };
 
 /** A fake JsonReader: the pattern of packages/intake/test/fixtures/ports.ts. 'fail' counts as a failed call (an API error). */
@@ -66,7 +66,7 @@ describe('the model reads a partner quote; the rules check it', () => {
     expect(r.read).toMatchObject({ kind: 'quote', currency: 'USD', unit_amount: 50, unit: 'per_cbm', unit_said: 'W/M', transit_days: 32, etd: '2026-12-04', valid_until: '2026-11-30', confidence: 'certain', read_by: 'rules+model' });
     const q = r.read as PartnerQuoteRead;
     expect(q.charges.map((c) => [c.section, c.label, !!(c as ChargeLine).part])).toEqual([['freight', 'All-in ocean freight', false], ['freight', 'BAF', true], ['origin', 'CFS / THC', false], ['origin', 'B/L fee', false]]);
-    expect(q.warnings).toEqual(['The 04 Dec sailing arrives after your required date of 27 Dec.']);
+    expect(q.warnings).toEqual(['The 04 Dec sailing arrives after your required date of 27 Dec.', 'Rates are subject to space.']);
     expect(q.charge_notes).toContain('Destination charges at Hamad Port are NOT included.');
     const priced = priceCharges({ charges: q.charges as ChargeLine[], warnings: [], charge_notes: [] }, { volume_cbm: 7.5, weight_kg: 3200, container_count: null });
     expect(sectionTotals(priced.charges)).toEqual([{ section: 'freight', currency: 'USD', total: 375 }, { section: 'origin', currency: 'USD', total: 150 }]);
@@ -113,7 +113,7 @@ describe('the model reads a partner quote; the rules check it', () => {
   it('a partner warning the rules can see and the model left out is added, and said', async () => {
     const r = await readWith({ ...base, warnings: [] }, HAN);
     expect(r.notes.join(' ')).toMatch(/The mail warns “The 04 Dec sailing arrives after your required date of 27 Dec\.”: the model did not list it/);
-    expect(r.read).toMatchObject({ kind: 'quote', confidence: 'unsure', warnings: ['The 04 Dec sailing arrives after your required date of 27 Dec.'] });
+    expect(r.read).toMatchObject({ kind: 'quote', confidence: 'unsure', warnings: ['The 04 Dec sailing arrives after your required date of 27 Dec.', 'Rates are subject to space.'] });
   });
   it('A FORMAT THE RULES CANNOT READ: the model reads it, and it stands because every figure is in the mail', async () => {
     const body = 'We can move the box at 1850 USD flat. ETD 28 Nov.';

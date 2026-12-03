@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import { appearsIn, numbersIn as figuresIn, parseLooseDate, round2 } from '@spot/intake';
 import type { Coverage, PartnerDecline, PartnerOptions, PartnerQuoteRead, QuoteUnit } from '../contracts.ts';
-import { scheduleWarnings, type ChargeBasis, type ChargeLine, type ChargeSection } from './charges.ts';
-import { coverageSaid, routingSaid } from './coverage.ts';
+import { expiredWarning, scheduleWarnings, type ChargeBasis, type ChargeLine, type ChargeSection } from './charges.ts';
+import { coverageSaid, limitedSaid, routingSaid } from './coverage.ts';
 import { CURRENCIES } from './currencies.ts';
 import type { RulesRead } from './rules.ts';
 
@@ -108,9 +108,14 @@ export function groundWhere(m: ModelQuote, text: string): { routing: 'direct' | 
   if (!coverage && asked) {
     if (!m.coverage_text || !appearsIn(m.coverage_text, text)) notes.push(`The coverage the model gave (“${m.coverage_text}”) is not in the mail: it was left out.`);
     else {
-      const placeOk = !m.covers_to || appearsIn(m.covers_to, text);
-      if (!placeOk) notes.push(`The place the model gave for where the rate stops (“${m.covers_to}”) is not in the mail: it was left out.`);
-      const c: Coverage = { from: nullIfEmpty(m.coverage_from), to: nullIfEmpty(m.coverage_to), covers_to: placeOk ? m.covers_to.trim() || null : null, text: m.coverage_text.trim().slice(0, 200) };
+      // The model's place is kept ONLY when the partner's own phrase states it as a delivery place ("DAP Doha", "delivered to Doha", "up to Jebel Ali only"): a place that is merely mentioned is not where the rate stops.
+      const stated = coverageSaid(m.coverage_text)?.covers_to ?? null;
+      const inMail = !m.covers_to || appearsIn(m.covers_to, text);
+      const isDelivery = !!m.covers_to && !!stated && (appearsIn(m.covers_to, stated) || appearsIn(stated, m.covers_to));
+      const placeOk = inMail && isDelivery;
+      if (m.covers_to && !inMail) notes.push(`The place the model gave for where the rate stops (“${m.covers_to}”) is not in the mail: it was left out.`);
+      else if (m.covers_to && !isDelivery) notes.push(`The place the model gave (“${m.covers_to}”) is not stated in the mail as where the rate is delivered or stops: it was left out.`);
+      const c: Coverage = { from: nullIfEmpty(m.coverage_from), to: nullIfEmpty(m.coverage_to), covers_to: placeOk ? m.covers_to.trim() : null, text: m.coverage_text.trim().slice(0, 200), ...(limitedSaid(m.coverage_text) ? { limited: true } : {}) };
       if (c.from || c.to || c.covers_to) coverage = c;
     }
   } else if (coverage && asked && (nullIfEmpty(m.coverage_from) ?? coverage.from) !== coverage.from || coverage && (nullIfEmpty(m.coverage_to) ?? coverage.to) !== coverage.to) notes.push('The model and the rules read the coverage differently: the rules’ reading, from the partner’s words, was kept.');
@@ -191,7 +196,8 @@ const isoDate = (s: string, today: Date) => (s ? parseLooseDate(s, today) : null
 
 /** The model's reading as the structure the rest of the flow uses. */
 export function toRead(m: ModelQuote, text: string, today: Date, notes: string[], by: PartnerQuoteRead['read_by']): PartnerQuoteRead {
-  const warnings = [...new Set([...m.warnings, ...scheduleWarnings(text).filter((w) => !m.warnings.some((h) => h.toLowerCase().includes(w.toLowerCase().slice(0, 40))))])];
+  const expired = expiredWarning(isoDate(m.valid_until, today), today);
+  const warnings = [...new Set([...(expired ? [expired] : []), ...m.warnings, ...scheduleWarnings(text).filter((w) => !m.warnings.some((h) => h.toLowerCase().includes(w.toLowerCase().slice(0, 40))))])];
   // A partner's own subtotal ("Origin local charges total: 180") is a check on their lines, never another charge: kept out of the lines, said beside them.
   const isSubtotal = (c: ModelQuote['charges'][number]) => c.section !== 'freight' && /\b(sub-?)?total\b|\bttl\b/i.test(c.label) && m.charges.filter((o) => o.section === c.section && o !== c).length >= 1;
   const subtotals = m.charges.filter(isSubtotal);
@@ -216,6 +222,8 @@ const asOption = (r: PartnerQuoteRead, label: string): PartnerOptions['options']
 
 /** Puts the model's reading and the rules' reading together: agreement is taken, a disagreement about the price takes nothing. */
 export function combine(m: ModelQuote, text: string, rules: RulesRead, today: Date): ModelCombined {
+  // One figure written d.ddd ("USD 3.700"): 3.7 or 3,700. Neither the rules' value nor the model's is taken; both readings go to a person, whatever the model said.
+  if (rules?.kind === 'options' && rules.reason === 'ambiguous_figure') return { read: rules, checks: { blocking: [], notes: [rules.why ?? 'A figure was written with a dot and three digits: it could be two different prices.'] } };
   if (m.outcome === 'other') {
     // The model says there is no price. If the rules found one anyway, that is a disagreement: nothing is taken, a person looks.
     if (rules?.kind === 'quote') return { read: { kind: 'options', options: [asOption(rules, 'Read by the rules (the model says the mail has no price)')], read_by: 'model+rules disagree', why: 'The model says this mail contains no price, but the rules read one.' }, checks: { blocking: ['The model says there is no price; the rules read one.'], notes: [] } };

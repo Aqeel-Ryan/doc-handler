@@ -103,11 +103,21 @@ describe('coverage: where the rate stops, from the partner’s own words, on bot
     }
     expect((await rules('USD 2,000 per 40HC, valid until further notice, up to 30 days', 'FCL')).coverage).toBeNull();
   });
-  it('model path: coverage the model read is kept when its phrase and place are in the mail and the rules read nothing', async () => {
+  it('model path: coverage the model read is kept when its phrase is in the mail and the rules read nothing; its PLACE only when the phrase states a delivery place', async () => {
     const body = 'USD 2,000 per 40HC. Our rate covers the move from the shipper’s factory gate to Dammam Dry Port.';
     expect((await rules(body, 'FCL')).coverage).toBeNull();
     const r = await viaModel(body, 'FCL', { unit: 'per_container', unit_amount: 2000, unit_said: '40HC', coverage_from: 'door', coverage_to: 'port', covers_to: 'Dammam Dry Port', coverage_text: 'from the shipper’s factory gate to Dammam Dry Port' });
-    expect(r.q.coverage).toEqual({ from: 'door', to: 'port', covers_to: 'Dammam Dry Port', text: 'from the shipper’s factory gate to Dammam Dry Port' });
+    // a place that is merely mentioned is not where the rate stops (Round 4 rule change): from and to stay, the place does not
+    expect(r.q.coverage).toEqual({ from: 'door', to: 'port', covers_to: null, text: 'from the shipper’s factory gate to Dammam Dry Port' });
+    expect(r.notes.join(' ')).toMatch(/not stated in the mail as where the rate is delivered or stops/);
+  });
+  it('model path: the place is kept when the mail states it as a delivery place (delivered to, final delivery, up to)', async () => {
+    for (const phrase of ['delivered to Dammam Dry Port', 'final delivery Dammam Dry Port', 'up to Dammam Dry Port']) {
+      const body = `USD 2,000 per 40HC, ${phrase}.`;
+      const r = await viaModel(body, 'FCL', { unit: 'per_container', unit_amount: 2000, unit_said: '40HC', coverage_to: 'port', covers_to: 'Dammam Dry Port', coverage_text: phrase });
+      // the rules already read these words themselves: either way the place is kept
+      expect(r.q.coverage?.covers_to, phrase).toBe('Dammam Dry Port');
+    }
   });
   it('model path: the rules’ own reading wins, and survives, when both read it', async () => {
     const r = await viaModel('USD 2,000 per 40HC, port to port', 'FCL', { unit: 'per_container', unit_amount: 2000, unit_said: '40HC', coverage_from: 'door', coverage_to: 'door', coverage_text: 'port to port' });

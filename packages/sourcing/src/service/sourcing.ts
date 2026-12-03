@@ -1,8 +1,8 @@
 import type { Tx } from '@spot/db';
-import { addTimeline, audit } from '@spot/kernel';
+import { addTimeline, addWorkingHours, audit } from '@spot/kernel';
 import { assertCanStartPartnerRequests } from '@spot/intake/service';
 import { withdrawPartnerDrafts } from './chase.ts';
-import { alertAssignee, companyInfo, loadRfqContext } from './context.ts';
+import { alertAssignee, companyCalendar, companyInfo, loadRfqContext } from './context.ts';
 import { assertNoCustomer } from './customer-guard.ts';
 import { EMAIL_RE, SourcingError, clip } from './errors.ts';
 import { matchPartners, type MatchResult, type PartnerMatch } from './partners.ts';
@@ -58,7 +58,7 @@ export async function startSourcing(tx: Tx, actor: string, rfqId: string, opts: 
     return { drafted: [], alreadyDrafted: [], noPartners: true, match, deadline: ctx.rfqDeadline };
   }
 
-  const deadline = ctx.rfqDeadline && ctx.rfqDeadline > now ? ctx.rfqDeadline : new Date(now.getTime() + company.waitHours * 3_600_000);
+  const deadline = ctx.rfqDeadline && ctx.rfqDeadline > now ? ctx.rfqDeadline : addWorkingHours(now, company.waitHours, await companyCalendar(tx));   // the wait counts in WORKING hours
   const input = toRequestInput(ctx.facts);
   const drafted: StartSourcingResult['drafted'] = [];
   const alreadyDrafted: StartSourcingResult['alreadyDrafted'] = [];
@@ -124,7 +124,7 @@ export async function discardRequestDraft(tx: Tx, actor: string, messageId: stri
   await addTimeline(tx, { rfqId: m.rfq_id, actor, kind: 'draft.discarded', data: { kind: m.kind, partner_id: m.partner_id } });
 }
 
-/** Waits longer for partners: the deadline moves on from now (or from the deadline when it is still ahead) by `hours` (default: the company's wait). */
+/** Waits longer for partners: the deadline moves on from now (or from the deadline when it is still ahead) by `hours` working hours (default: the company's wait). */
 export async function extendSourcing(tx: Tx, actor: string, rfqId: string, opts: { hours?: number; now?: Date } = {}): Promise<{ deadline: Date }> {
   const now = opts.now ?? new Date();
   const ctx = await loadRfqContext(tx, rfqId, null, true);
@@ -132,7 +132,7 @@ export async function extendSourcing(tx: Tx, actor: string, rfqId: string, opts:
   const hours = opts.hours ?? (await companyInfo(tx)).waitHours;
   if (!Number.isFinite(hours) || hours < 1 || hours > 720) throw new SourcingError('invalid', 'Wait between 1 and 720 hours.');
   const from = ctx.rfqDeadline && ctx.rfqDeadline > now ? ctx.rfqDeadline : now;
-  const deadline = new Date(from.getTime() + hours * 3_600_000);
+  const deadline = addWorkingHours(from, hours, await companyCalendar(tx));   // working hours
   await tx.query(`UPDATE rfq SET rfq_deadline = $2, stage = 'sourcing', updated_at = now() WHERE id = $1`, [rfqId, deadline]);
   await addTimeline(tx, { rfqId, actor, kind: 'sourcing.extended', data: { hours, deadline: deadline.toISOString() } });
   await audit(tx, { actor, action: 'sourcing.extended', entity: 'rfq', entityId: rfqId, data: { hours } });

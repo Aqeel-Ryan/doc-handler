@@ -45,8 +45,12 @@ export async function world(worlds: string[], name = 'Gulf Forwarding Co'): Prom
   worlds.push(t);
   const user = await withTenant(appDb(), t, async (tx) => (await tx.query(
     `INSERT INTO app_user (tenant_id, email, display_name, role, handle) VALUES (app_current_tenant(), $1, 'Sara Coordinator', 'coordinator', 'sara') RETURNING id`, [`sara-${randomUUID().slice(0, 8)}@${randomUUID().slice(0, 6)}.test`])).rows[0].id as string);
+  // Waits count in working hours; the tests that are not about the calendar work round the clock, so an hour is an hour. Calendar tests call workWeek().
+  await withTenant(appDb(), t, (tx) => tx.query(`UPDATE company_setting SET working_days = '{0,1,2,3,4,5,6}', working_start = '00:00', working_end = '24:00'`));
   return { t, user };
 }
+/** The company's usual week: Sunday to Thursday, 08:00 to 17:00 in Qatar. */
+export const workWeek = (tx: Tx) => tx.query(`UPDATE company_setting SET working_days = '{0,1,2,3,4}', working_start = '08:00', working_end = '17:00', timezone = 'Asia/Qatar'`);
 
 /** Distinctive customer facts: if any of them reaches a partner, a test finds it. */
 export const CUSTOMER = {

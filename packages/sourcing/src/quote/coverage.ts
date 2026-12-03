@@ -1,11 +1,15 @@
 import type { Coverage } from '../contracts.ts';
+import { CURRENCIES } from './currencies.ts';
+
+/** What a person sees when the partner said nothing about where the rate stops: the data stays null, and the lane is taken as asked. Web and compare use this one text. */
+export const COVERAGE_NOT_STATED_TEXT = 'Coverage not stated (taken as the lane asked)';
 
 /**
  * Where the partner's rate stops, and how the cargo goes, from the partner's OWN WORDS only. Nothing is inferred from the mode, the lane or the Incoterm:
  * a mail that does not say it leaves coverage and routing null.
  */
 
-const PLACE = String.raw`([A-Z][A-Za-z'’.-]+(?:[ \t]+[A-Z][A-Za-z'’.-]+){0,3})`;
+const PLACE = String.raw`([A-Z][A-Za-z'’-]*(?:\.[A-Za-z]+)*(?:[ \t]+[A-Z][A-Za-z'’-]*(?:\.[A-Za-z]+)*){0,3})`;
 const NOT_PLACE = /^(?:The|This|That|Our|Your|Please|Rate|Rates|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec|January|February|March|April|June|July|August|September|October|November|December|Further|Notice|Email|Mail|Phone|Whatsapp|Link|Portal|Weekly|Daily|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\b/i;
 
 const kindOfPlace = (place: string): 'port' | 'airport' | 'door' | null =>
@@ -13,14 +17,19 @@ const kindOfPlace = (place: string): 'port' | 'airport' | 'door' | null =>
 
 const placeOf = (raw: string | undefined): string | null => {
   const p = (raw ?? '').trim().replace(/[.,;:]+$/, '');
-  return p && /^[A-Z]/.test(p) && !NOT_PLACE.test(p) ? p.slice(0, 80) : null;
+  // "up to QAR 5,000,000" (a signature's insured amount) is a sum of money, not a place
+  return p && /^[A-Z]/.test(p) && !NOT_PLACE.test(p) && !CURRENCIES.includes(p.split(/\s+/)[0]!) ? p.slice(0, 80) : null;
 };
 
 /** A word matched in any case, spelled out, so a regex that also holds a capitalised place need not be case-insensitive. */
 const ci = (w: string): string => w.replace(/[a-z]/gi, (c) => `[${c.toLowerCase()}${c.toUpperCase()}]`).replace(/ /g, '\\s+');
 type Kind = 'port' | 'airport' | 'door';
 interface Rule { re: RegExp; from?: Kind; to?: Kind; place?: number; placeKind?: boolean }
+/** "delivery to Doha" followed by "is not included" is the opposite of a delivery place. */
+const NOT_BEFORE_PLACE = String.raw`(?![^.\n]{0,30}\b(?:not\s+(?:included|covered)|excluded)\b)`;
 
+/** "up to Jebel Ali only": a place, then "only". */
+const PLACE_ONLY = new RegExp(String.raw`\b(?:${ci('up to')}|${ci('valid to')}|${ci('valid up to')}|${ci('until')}|${ci('till')}|${ci('to')})[ \t]+${PLACE}[ \t]+${ci('only')}\b`);
 // The first rule that finds its words fills what it states; a later rule only fills what is still open.
 const RULES: Rule[] = [
   { re: /\bdoor[\s-]*to[\s-]*door\b|\bD2D\b|\bdoor\s*\/\s*door\b/i, from: 'door', to: 'door' },
@@ -29,18 +38,37 @@ const RULES: Rule[] = [
   { re: /من\s+الباب\s+إلى\s+الباب/, from: 'door', to: 'door' },
   { re: /من\s+مطار\s+إلى\s+مطار/, from: 'airport', to: 'airport' },
   { re: /من\s+ميناء\s+إلى\s+ميناء/, from: 'port', to: 'port' },
-  { re: /شامل\s+التوصيل/, to: 'door' },
+  { re: /(?<!غير\s)(?<!غير\s\s)شامل\s+التوصيل/, to: 'door' },
   // "rate valid to Jebel Ali only": the rate stops at that port. (Case-insensitive keywords are spelled out by ci(): the place must keep its capitals.)
   { re: new RegExp(String.raw`\b${ci('rates?')}\s+(?:${ci('is')}\s+|${ci('are')}\s+)?${ci('valid')}\s+(?:${ci('to')}|${ci('up to')}|${ci('until')}|${ci('till')})\s+${PLACE}\s+${ci('only')}\b`), to: 'port', place: 1, placeKind: true },
+  { re: PLACE_ONLY, to: 'port', place: 1, placeKind: true },
   { re: new RegExp(String.raw`\b(?:${ci('excluding')}|${ci('excl')}\.?|${ci('not including')}|${ci('not incl')}\.?|${ci('exclusive of')}|${ci('without')})\s+(?:${ci('the')}\s+)?(?:${ci('inland')}|${ci('trucking')}|${ci('haulage')}|${ci('local delivery')}|${ci('delivery')}|${ci('onward delivery')}|${ci('onward carriage')}|${ci('last-mile')})(?:\s+(?:${ci('haulage')}|${ci('trucking')}|${ci('transport')}|${ci('delivery')}|${ci('charges?')}))?(?:\s+(?:${ci('to')}|${ci('at')}|${ci('beyond')})\s+${PLACE})?`), to: 'port', place: 1 },
   { re: new RegExp(String.raw`\bDAP[ \t]+${PLACE}`), to: 'door', place: 1, placeKind: true },
-  { re: new RegExp(String.raw`\b${ci('delivered')}\s+${ci('to')}\s+${PLACE}|\b${ci('delivery')}\s+${ci('to')}\s+${PLACE}`), to: 'door', place: 1, placeKind: true },
+  { re: new RegExp(String.raw`\b(?:${ci('delivered')}|${ci('delivery')}|${ci('door delivery')}|${ci('final delivery')})[ \t]+(?:${ci('to')}[ \t]+|${ci('at')}[ \t]+)?${PLACE}${NOT_BEFORE_PLACE}`), to: 'door', place: 1, placeKind: true },
+  { re: new RegExp(String.raw`\b${ci('to')}[ \t]+${PLACE}[ \t]+${ci('door')}\b`), to: 'door', place: 1, placeKind: true },
+  // Limiting words that name no separate place: "port to port only", "CY only", "ميناء ... فقط", "غير شامل التوصيل". The port is where the rate stops.
+  { re: /\bCY\s+only\b|\bCFS\s+only\b/i, to: 'port' },
+  { re: /\bport[\s-]*to[\s-]*port\s+only\b/i, from: 'port', to: 'port' },
+  { re: /حتى\s+(?:ميناء\s+)?[\u0600-\u06FF]+(?:\s+[\u0600-\u06FF]+){0,2}\s+فقط/, to: 'port' },
+  { re: /غير\s+شامل(?:ة)?\s+(?:ال)?(?:توصيل|تسليم)|لا\s+يشمل\s+(?:ال)?(?:توصيل|تسليم)/, to: 'port' },
   { re: /\bto[\s-]door\b/i, to: 'door' },
   { re: /\bex[\s-]*works\s+pick-?\s*up\b|\bEXW\s+pick-?\s*up\b|\bpick-?\s*up\s+(?:at|from)\s+(?:the\s+)?(?:shipper'?s?|supplier'?s?)\s+(?:door|warehouse|premises|factory)/i, from: 'door' },
   { re: new RegExp(String.raw`\b(?:${ci('until')}|${ci('up')}\s+${ci('to')}|${ci('up')}\s+${ci('until')})\s+${PLACE}`), place: 1, placeKind: true },
 ];
 
-/** The partner's own words about where the rate starts and stops. Null when the text does not say. */
+/** The partner's OWN words that the rate stops before the destination. Nothing else sets `limited` (no place alone, no mode, no Incoterm does). */
+const LIMITING: RegExp[] = [
+  PLACE_ONLY,
+  new RegExp(String.raw`\b(?:${ci('excluding')}|${ci('excl')}\.?|${ci('not including')}|${ci('not incl')}\.?|${ci('exclusive of')}|${ci('without')})\s+(?:${ci('the')}\s+)?(?:${ci('inland')}|${ci('trucking')}|${ci('haulage')}|${ci('local delivery')}|${ci('delivery')}|${ci('onward delivery')}|${ci('onward carriage')}|${ci('last-mile')})`),
+  /\b(?:inland|onward|final|local|door)\s+(?:delivery|haulage|trucking|carriage)\b[^.\n]{0,40}\b(?:not\s+(?:included|covered)|excluded)\b/i,
+  /\bport[\s-]*to[\s-]*port\s+only\b|\bP2P\s+only\b|\b(?:CY|CFS)\s+only\b/i,
+  /حتى\s+(?:ميناء\s+)?[\u0600-\u06FF]+(?:\s+[\u0600-\u06FF]+){0,2}\s+فقط/,
+  /غير\s+شامل(?:ة)?\s+(?:ال)?(?:توصيل|تسليم)|لا\s+يشمل\s+(?:ال)?(?:توصيل|تسليم)/,
+];
+/** Does the text hold a limiting phrase of the partner's own? */
+export const limitedSaid = (text: string): boolean => LIMITING.some((re) => re.test(text));
+
+/** The partner's own words about where the rate starts and stops. Null when the text does not say. `limited: true` only from their limiting words. */
 export function coverageSaid(text: string): Coverage | null {
   let from: Kind | null = null;
   let to: Kind | null = null;
@@ -64,7 +92,7 @@ export function coverageSaid(text: string): Coverage | null {
     }
   }
   if (!from && !to && !coversTo) return null;
-  return { from, to, covers_to: coversTo, text: phrases.join('; ').slice(0, 200) };
+  return { from, to, covers_to: coversTo, text: phrases.join('; ').slice(0, 200), ...(limitedSaid(text) ? { limited: true } : {}) };
 }
 
 const VIA = /\b(?:[Vv]ia|[Vv]\/[Aa]|[Tt]\/[Ss](?:\s+(?:at|in|via))?|[Tt]rans-?ship(?:ment|ped)?(?:\s+(?:at|in|via))?|[Cc]onnecting (?:at|in|via))[ \t]*[:-]?[ \t]*([A-Z][A-Za-z]+(?:[ \t]+[A-Z][A-Za-z]+){0,2})/;

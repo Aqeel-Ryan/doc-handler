@@ -51,3 +51,37 @@ export function workingMinutesBetween(from: Date, to: Date, cal: WorkingCalendar
 
 /** Has `hours` working hours passed since `from`? */
 export const workingHoursPassed = (from: Date, now: Date, hours: number, cal: WorkingCalendar = DEFAULT_CALENDAR): boolean => workingMinutesBetween(from, now, cal, hours * 60) >= hours * 60;
+
+/** The longest walk (in days) before a calendar with no working time at all gives up. */
+const MAX_WALK_DAYS = 800;
+const noWorkingTime = (cal: WorkingCalendar) => cal.workingDays.length === 0 || minutesOf(cal.start) >= minutesOf(cal.end);
+
+/** The first moment at or after `from` that is inside working time (`from` itself when it already is). A calendar with no working time at all answers `from`. */
+export function nextWorkingMoment(from: Date, cal: WorkingCalendar = DEFAULT_CALENDAR): Date {
+  if (noWorkingTime(cal)) return from;
+  const f = formatter(cal.timeZone), s = minutesOf(cal.start), e = minutesOf(cal.end);
+  const first = Math.floor(from.getTime() / 60_000) * 60_000;
+  if (isWorking(f, first, cal, s, e)) return from;
+  for (let t = first + 60_000, i = 0; i < MAX_WALK_DAYS * 1440; t += 60_000, i++) if (isWorking(f, t, cal, s, e)) return new Date(t);
+  return from;
+}
+
+/**
+ * The inverse of workingMinutesBetween: the moment by which `minutes` working minutes have passed since `from` (the same calendar: working days, hours,
+ * time zone, holidays). Minutes outside working time do not count, so a start at night or on a day off begins counting at the next working start, and the
+ * answer for a count that ends exactly when the day ends is that closing time. 0 answers `from`. A calendar with no working time answers clock time.
+ */
+export function addWorkingMinutes(from: Date, minutes: number, cal: WorkingCalendar = DEFAULT_CALENDAR): Date {
+  const need = Math.ceil(minutes);
+  if (!(need > 0)) return from;
+  if (noWorkingTime(cal)) return new Date(from.getTime() + need * 60_000);
+  const f = formatter(cal.timeZone), s = minutesOf(cal.start), e = minutesOf(cal.end);
+  let t = Math.floor(from.getTime() / 60_000) * 60_000, n = 0;
+  for (let i = 0; i < MAX_WALK_DAYS * 1440; i++, t += 60_000) {
+    if (isWorking(f, t, cal, s, e) && ++n >= need) return new Date(t + 60_000);
+  }
+  return new Date(from.getTime() + need * 60_000);
+}
+
+/** `hours` working hours after `from`; see addWorkingMinutes. */
+export const addWorkingHours = (from: Date, hours: number, cal: WorkingCalendar = DEFAULT_CALENDAR): Date => addWorkingMinutes(from, hours * 60, cal);

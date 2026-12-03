@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ClaudeJsonReader, setUsageSink } from '../../llm/src/index.ts';
-import { CASES, HARD_CASES } from '../../../fixtures/partner-cases/index.ts';
+import { AFFECTED_IDS, CASES, HARD_CASES, STOP_CASES } from '../../../fixtures/partner-cases/index.ts';
 import { runCase, type Key } from '../../../fixtures/partner-cases/run.ts';
 
 const dir = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../../../fixtures/partner-cases');
@@ -19,15 +19,27 @@ const replay = new ClaudeJsonReader({ mode: 'replay' });
 const plain = (k: Key): Key => JSON.parse(JSON.stringify(k)) as Key;
 
 describe('the case file', () => {
-  it('has exactly 45 cases with unique ids', () => {
-    expect(CASES).toHaveLength(45);
-    expect(new Set(CASES.map((c) => c.id)).size).toBe(45);
+  it('has exactly 49 cases (30 ordinary, 4 stop-short, 15 hard) with unique ids', () => {
+    expect(CASES).toHaveLength(49);
+    expect(new Set(CASES.map((c) => c.id)).size).toBe(49);
   });
   it('covers all five modes', () => { expect([...new Set(CASES.map((c) => c.lane.mode))].sort()).toEqual(['AIR', 'FCL', 'FTL', 'LCL', 'LTL']); });
-  it('has the 15 hard cases, the last 15, each with a "hard-" id', () => {
+  it('has the 15 hard cases, the last 15, each with a "hard-" id, and the 4 "stop-" cases before them', () => {
     expect(HARD_CASES).toHaveLength(15);
-    expect(CASES.slice(30).map((c) => c.id).every((id) => id.startsWith('hard-'))).toBe(true);
-    expect(CASES.slice(0, 30).some((c) => c.id.startsWith('hard-'))).toBe(false);
+    expect(STOP_CASES).toHaveLength(4);
+    expect(CASES.slice(34).map((c) => c.id).every((id) => id.startsWith('hard-'))).toBe(true);
+    expect(CASES.slice(30, 34).map((c) => c.id).every((id) => id.startsWith('stop-'))).toBe(true);
+    expect(CASES.slice(0, 30).some((c) => /^(hard|stop)-/.test(c.id))).toBe(false);
+  });
+  it('marks every stop-short case (truth.stopShort), and affected.json names only real cases, including every stop- case', () => {
+    expect(CASES.filter((c) => c.truth.stopShort).map((c) => c.id).sort()).toEqual(['hard-coverage-jebel-ali', ...STOP_CASES.map((c) => c.id)].sort());
+    expect(AFFECTED_IDS.every((id) => CASES.some((c) => c.id === id))).toBe(true);
+    expect(STOP_CASES.every((c) => AFFECTED_IDS.includes(c.id))).toBe(true);
+    expect(AFFECTED_IDS).toContain('hard-dotted-figure');
+  });
+  it('reads the dotted figure as two options and takes neither, rules alone', async () => {
+    const { key } = await runCase(CASES.find((c) => c.id === 'hard-dotted-figure')!, null);
+    expect(key).toMatchObject({ outcome: 'options', options: 2, unit_amount: null });
   });
   it('covers the outcomes: a quote, options, a decline and nothing', () => { expect([...new Set(CASES.map((c) => c.truth.outcome))].sort()).toEqual(['declined', 'nothing', 'options', 'quote']); });
   it('holds no API key pattern in the cases, the fixture folder or the partner-quote cassettes', () => {
@@ -51,11 +63,15 @@ describe('every recorded case', () => {
     return;
   }
   it('has a record of what it did', () => { expect(Object.keys(observed).sort()).toEqual(CASES.map((c) => c.id).sort()); });
+  // A case with no model reading yet (its cassette is not recorded: ONLY=affected SPOT_RECORD=1 ...) is PENDING RE-RECORD: its rules reading is still held still, its whole-flow check waits for the recording.
+  const pending = CASES.filter((c) => observed[c.id]?.modelStatus === 'no cassette').map((c) => c.id);
+  if (pending.length) it.skip(`PENDING RE-RECORD (${pending.length}: whole-flow check skipped until the cassette is recorded): ${pending.join(', ')}`, () => undefined);
+  it('only a case a Round 4 change can touch is pending re-record', () => { for (const id of pending) expect(AFFECTED_IDS, id).toContain(id); });
   it.each(CASES.map((c) => [c.id, c] as const))('%s: the rules alone and the whole flow with the recorded model do what they did when recorded', async (_id, c) => {
     const o = observed[c.id]!;
     const rules = await runCase(c, null);
     expect(plain(rules.key), 'rules alone').toEqual(o.rules);
-    if (o.withModel) {
+    if (o.withModel && o.modelStatus !== 'no cassette') {
       const before = replay.failures;
       const full = await runCase(c, replay);
       expect(replay.failures, 'the cassette is missing or the call failed').toBe(before);

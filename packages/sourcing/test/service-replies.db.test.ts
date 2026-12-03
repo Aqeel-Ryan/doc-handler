@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { PartnerReplyRead } from '../src/contracts.ts';
 import {
-  correctQuote, draftFollowup, enterQuoteByHand, listQuotes, listReplies, partnerForSender, pasteReply, recordPartnerReply, replyFile, rereadReply, startSourcing,
+  correctQuote, draftFollowup, enterQuoteByHand, listQuotes, listReplies, partnerForSender, pasteReply, pickReplyOption, recordPartnerReply, replyFile, rereadReply, startSourcing,
   MAX_FILES, REPLY_BODY_CAP, type ReplyDeps, type ReplyInput,
 } from '../src/service/index.ts';
 import { addPlaces, appDb, bytes, cleanup, CUSTOMER_STRINGS, FakeStore, fakeScanner, markSent, mkPartner, mkRfq, NOW, quoteRead, readerReturning, route, totalFor, withTenant, world, type World } from './service-kit.ts';
@@ -401,6 +401,69 @@ describe('a second company cannot see or touch the first\'s partners, replies or
       const rs = await listReplies(tx, s.rfq.id);
       expect(rs).toHaveLength(1);
       expect(rs[0]).toMatchObject({ partner_name: 'Han River', outcome: 'quote', files: [{ filename: 'q.pdf', status: 'stored' }], quotes: [{ currency: 'USD', unit_amount: 1850, total_amount: 3700, coverage: { to: 'door' } }] });
+    });
+  });
+});
+
+// ───────────────────────── Round 5: coverage.limited survives, and the one-click choice on an ambiguous figure ─────────────────────────
+
+describe('a coverage the reader marked limited keeps that mark', () => {
+  it('limited: true is stored with the quote; absent stays absent', async () => {
+    const w = await world(worlds);
+    await as(w, async (tx) => {
+      const s = await setup(tx, w);
+      const a = await recordPartnerReply(tx, input(s, { messageId: '<lim1@han.example>' }), deps(quoteRead({ coverage: { from: 'port', to: 'port', covers_to: 'Jebel Ali', text: 'up to Jebel Ali only', limited: true } })));
+      expect((await tx.query(`SELECT coverage FROM partner_quote WHERE id = $1`, [a.quoteId])).rows[0]!.coverage).toEqual({ from: 'port', to: 'port', covers_to: 'Jebel Ali', text: 'up to Jebel Ali only', limited: true });
+      const b = await recordPartnerReply(tx, input(s, { messageId: '<lim2@han.example>', body: 'second' }), deps(quoteRead({ coverage: { from: 'port', to: 'door', covers_to: null, text: 'port to door', limited: false } })));
+      expect((await tx.query(`SELECT coverage FROM partner_quote WHERE id = $1`, [b.quoteId])).rows[0]!.coverage).toEqual({ from: 'port', to: 'door', covers_to: null, text: 'port to door' });
+    });
+  });
+});
+
+describe('pickReplyOption: the person chooses between two readings of one figure', () => {
+  const ambiguous = (): PartnerReplyRead => ({
+    kind: 'options', read_by: 'rules', reason: 'ambiguous_figure', why: 'two readings',
+    options: [{ currency: 'USD', unit_amount: 3.7, unit: 'per_container', label: '3.700 (three point seven)' }, { currency: 'USD', unit_amount: 3700, unit: 'per_container', label: '3,700 (three thousand seven hundred)' }],
+  } as PartnerReplyRead);
+  it('creates the quote from the chosen option (read, unsure, entered by the person), makes the reply a quote, writes quote.picked, keeps the reason in the note', async () => {
+    const w = await world(worlds);
+    await as(w, async (tx) => {
+      const s = await setup(tx, w);
+      const r = await recordPartnerReply(tx, input(s, { messageId: '<amb1@han.example>', body: 'USD 3.700 per container' }), deps(ambiguous));
+      expect(r).toMatchObject({ outcome: 'options', quoteId: null });
+      expect(JSON.parse((await tx.query(`SELECT note FROM partner_reply WHERE id = $1`, [r.replyId])).rows[0]!.note).reason).toBe('ambiguous_figure');
+      const p = await pickReplyOption(tx, `user:${w.user}`, r.replyId, 1, { totalFor, rfqId: s.rfq.id });
+      expect(p.total).toBe(7400);   // 3,700 x 2 containers
+      const q = (await tx.query(`SELECT * FROM partner_quote WHERE rfq_id = $1`, [s.rfq.id])).rows;
+      expect(q).toHaveLength(1);
+      expect(q[0]).toMatchObject({ reply_id: r.replyId, unit_amount: 3700, unit: 'per_container', source: 'read', confidence: 'unsure', entered_by: `user:${w.user}`, status: 'received' });
+      expect((await tx.query(`SELECT outcome, note FROM partner_reply WHERE id = $1`, [r.replyId])).rows[0]).toMatchObject({ outcome: 'quote' });
+      expect((await tx.query(`SELECT actor, data FROM timeline_event WHERE rfq_id = $1 AND kind = 'quote.picked'`, [s.rfq.id])).rows).toEqual([expect.objectContaining({ actor: `user:${w.user}`, data: expect.objectContaining({ option: 1, quote_id: q[0]!.id, unit_amount: 3700 }) })]);
+    });
+  });
+  it('a second pick is refused (conflict) and makes no second quote', async () => {
+    const w = await world(worlds);
+    await as(w, async (tx) => {
+      const s = await setup(tx, w);
+      const r = await recordPartnerReply(tx, input(s, { messageId: '<amb2@han.example>' }), deps(ambiguous));
+      await pickReplyOption(tx, `user:${w.user}`, r.replyId, 0, { totalFor });
+      await expect(pickReplyOption(tx, `user:${w.user}`, r.replyId, 1, { totalFor })).rejects.toMatchObject({ code: 'conflict' });
+      expect((await tx.query(`SELECT 1 FROM partner_quote WHERE rfq_id = $1`, [s.rfq.id])).rowCount).toBe(1);
+    });
+  });
+  it('options of any other kind, a quote reply, a bad index, another RFQ and a missing reply are refused', async () => {
+    const w = await world(worlds);
+    await as(w, async (tx) => {
+      const s = await setup(tx, w);
+      const other = await recordPartnerReply(tx, input(s, { messageId: '<o@han.example>' }), deps({ kind: 'options', options: [{ currency: 'USD', unit_amount: 1800, unit: 'per_container', label: 'via Salalah' }], read_by: 'model' } as PartnerReplyRead));
+      await expect(pickReplyOption(tx, `user:${w.user}`, other.replyId, 0, { totalFor })).rejects.toMatchObject({ code: 'conflict' });
+      const quote = await recordPartnerReply(tx, input(s, { messageId: '<q@han.example>', body: 'q' }), deps(quoteRead()));
+      await expect(pickReplyOption(tx, `user:${w.user}`, quote.replyId, 0, { totalFor })).rejects.toMatchObject({ code: 'conflict' });
+      const amb = await recordPartnerReply(tx, input(s, { messageId: '<a@han.example>', body: 'a' }), deps(ambiguous));
+      await expect(pickReplyOption(tx, `user:${w.user}`, amb.replyId, 5, { totalFor })).rejects.toMatchObject({ code: 'invalid' });
+      await expect(pickReplyOption(tx, `user:${w.user}`, amb.replyId, 0, { totalFor, rfqId: '00000000-0000-4000-8000-000000000000' })).rejects.toMatchObject({ code: 'not_found' });
+      await expect(pickReplyOption(tx, `user:${w.user}`, '00000000-0000-4000-8000-000000000000', 0, { totalFor })).rejects.toMatchObject({ code: 'not_found' });
+      expect((await tx.query(`SELECT 1 FROM partner_quote WHERE rfq_id = $1 AND confidence = 'unsure'`, [s.rfq.id])).rowCount).toBe(0);
     });
   });
 });

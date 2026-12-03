@@ -1,6 +1,6 @@
 import type { Tx } from '@spot/db';
-import { addTimeline, audit } from '@spot/kernel';
-import { alertAssignee, companyInfo, loadRfqContext } from './context.ts';
+import { addTimeline, addWorkingHours, audit, nextWorkingMoment } from '@spot/kernel';
+import { alertAssignee, companyCalendar, companyInfo, loadRfqContext } from './context.ts';
 import { SOURCING_ACTOR } from './errors.ts';
 import { partnerReminderMessage, toRequestInput } from './request-text.ts';
 
@@ -9,17 +9,18 @@ import { partnerReminderMessage, toRequestInput } from './request-text.ts';
  * open and still sourcing: when the company's wait (rfq_wait_hours) has passed since it was sent, a reminder is DRAFTED; when CHASE_LAST_WAIT_HOURS have passed since the
  * last reminder, a second; at most MAX_UNANSWERED_REMINDERS. A person sends a reminder (Round 4): the next one is not drafted while one still waits as a draft. After the
  * last reminder and one more wait with no answer, the person who has the RFQ gets ONE alert (chase_exhausted) and the chase for that partner stops.
- * A reply stops it (recordPartnerReply sets chase_stopped_at). Hours are clock hours, as the company's wait setting has always been.
+ * A reply stops it (recordPartnerReply sets chase_stopped_at). Hours are WORKING hours (the company's working days, hours, time zone and holidays: the same calendar as
+ * the unclaimed alert), and a reminder is never due outside working time: when the wait ends at night or on a day off, it falls due at the next working start.
  */
 export const CHASE_LAST_WAIT_HOURS = 72;
 export const MAX_UNANSWERED_REMINDERS = 2;
-const H = 3_600_000;
 
 export interface ChaseResult { reminded: number; exhausted: number; actions: string[] }
 
 export async function chaseTick(tx: Tx, now: Date): Promise<ChaseResult> {
   const out: ChaseResult = { reminded: 0, exhausted: 0, actions: [] };
   const company = await companyInfo(tx);
+  const cal = await companyCalendar(tx);
   const due = (await tx.query(
     `SELECT m.id, m.rfq_id, m.partner_id, m.lane_id, m.subject, m.language, coalesce(m.sent_at, m.updated_at) AS sent_at, m.reminders_sent, m.mailbox_id, p.name AS partner_name, p.emails AS partner_emails, r.reference, r.assignee_id,
             (SELECT max(x.sent_at) FROM rfq_message x WHERE x.rfq_id = m.rfq_id AND x.partner_id = m.partner_id AND x.kind = 'partner_reminder' AND x.status = 'sent') AS last_sent_reminder,
@@ -35,7 +36,7 @@ export async function chaseTick(tx: Tx, now: Date): Promise<ChaseResult> {
     const sentAt = new Date(m.sent_at).getTime();
     const lastAt = Math.max(m.last_reminder_at ? new Date(m.last_reminder_at).getTime() : 0, m.last_sent_reminder ? new Date(m.last_sent_reminder).getTime() : 0);
     if (n >= MAX_UNANSWERED_REMINDERS) {
-      if (now.getTime() < lastAt + CHASE_LAST_WAIT_HOURS * H) continue;
+      if (now < nextWorkingMoment(addWorkingHours(new Date(lastAt), CHASE_LAST_WAIT_HOURS, cal), cal)) continue;
       await tx.query(`UPDATE rfq_message SET chase_stopped_at = $2, updated_at = now() WHERE id = $1`, [m.id, now]);
       await alertAssignee(tx, m.rfq_id, m.assignee_id, 'chase_exhausted', `${m.reference}: ${m.partner_name} has not answered after ${n} reminders. Please call.`);
       await addTimeline(tx, { rfqId: m.rfq_id, actor: SOURCING_ACTOR, kind: 'chase.exhausted', data: { partner: m.partner_name, partner_id: m.partner_id, reminders: n } });
@@ -43,8 +44,8 @@ export async function chaseTick(tx: Tx, now: Date): Promise<ChaseResult> {
       out.exhausted++; out.actions.push(`chase exhausted: ${m.reference} / ${m.partner_name}`);
       continue;
     }
-    const wait = n === 0 ? company.waitHours * H : CHASE_LAST_WAIT_HOURS * H;
-    if (now.getTime() < (n === 0 ? sentAt : lastAt) + wait) continue;
+    const dueAt = nextWorkingMoment(addWorkingHours(new Date(n === 0 ? sentAt : lastAt), n === 0 ? company.waitHours : CHASE_LAST_WAIT_HOURS, cal), cal);
+    if (now < dueAt) continue;
     const ctx = await loadRfqContext(tx, m.rfq_id, m.lane_id);
     const input = toRequestInput(ctx.facts);
     const step = n + 1;

@@ -1,4 +1,5 @@
 import type { Tx } from '@spot/db';
+import type { WorkingCalendar } from '@spot/kernel';
 import type { Mode } from '../contracts.ts';
 import { placeName } from './partners.ts';
 import { SourcingError } from './errors.ts';
@@ -52,4 +53,12 @@ export async function alertAssignee(tx: Tx, rfqId: string, assigneeId: string | 
   if (!assigneeId) return false;
   await tx.query(`INSERT INTO alert (tenant_id, user_id, kind, rfq_id, text) VALUES (app_current_tenant(), $1, $2, $3, $4)`, [assigneeId, kind, rfqId, text.slice(0, 300)]);
   return true;
+}
+
+/** The company's working calendar (working days, hours, time zone, holidays): the one the unclaimed alert counts with. Chase waits and the partner deadline count in it. */
+export async function companyCalendar(tx: Tx): Promise<WorkingCalendar> {
+  const s = (await tx.query(`SELECT working_days, working_start, working_end, timezone FROM company_setting`)).rows[0];
+  const holidays = new Set((await tx.query(`SELECT to_char(day, 'YYYY-MM-DD') AS d FROM company_holiday`)).rows.map((r) => r.d as string));
+  if (!s) return { workingDays: [0, 1, 2, 3, 4], start: '08:00', end: '17:00', timeZone: 'UTC', holidays };
+  return { workingDays: s.working_days, start: String(s.working_start).slice(0, 5), end: String(s.working_end).slice(0, 5), timeZone: s.timezone, holidays };
 }

@@ -150,19 +150,40 @@ export function readCharges(input: string): QuoteExtras {
 }
 
 const SCHEDULE = /\b(?:miss(?:es|ed)?\b|will not make|won'?t make|not make it|cannot make|can ?not meet|arrives? after|would arrive|after your required|later than (?:your|the) required|too late|rolled|roll-?over|no space|fully booked|shut ?out|blank sailing|omit(?:s|ted)?|delay(?:ed|s)?|congestion|next (?:vessel|sailing) only)\b/i;
+/**
+ * The partner's own caveats about the price or the schedule: "ETD subject to vessel space", "schedule not guaranteed", "subject to equipment availability", "rate subject to
+ * change", "subject to PSS / GRI / peak season surcharge USD 300", and the Arabic equivalents. A quote carrying one is never the suggestion (compare treats every warning as the sender's).
+ */
+const CAVEAT = new RegExp([
+  String.raw`\bsubject\s+to\s+(?:[\w/-]+\s+){0,2}?(?:space|equipment|availability|slots?|allocation)\b`,
+  String.raw`\b(?:schedules?|sailings?|etd|eta|departures?)\b[^.\n]{0,40}\b(?:not\s+guaranteed|tentative|not\s+confirmed)\b|\bnot\s+guaranteed\b`,
+  String.raw`\b(?:rates?|prices?|offer)\b[^.\n]{0,25}\bsubject\s+to\s+(?:change|review|revision|reconfirmation|confirmation)\b|\bsubject\s+to\s+(?:change\s+without|rate\s+change|reconfirmation)\b`,
+  String.raw`\bsubject\s+to\s+(?:[\w/&-]+\s+){0,4}?(?:pss|gri|ebs|lss|baf|caf|peak(?:[- ]season)?|surcharges?|war[- ]risk|congestion)\b`,
+  'يخضع\\s+(?:لل|ل)(?:ال)?(?:توفر|رسوم|زيادة|تغيير|تغير)',
+  '(?:رهن|مرهون|مشروط|حسب)\\S*\\s+(?:ب|ل)?(?:ال)?توفر',
+  'الجدول\\S*\\s+(?:الزمني\\s+)?غير\\s+مضمون|غير\\s+مضمون',
+  '(?:الأسعار|السعر|الاسعار)\\s+(?:قابل|عرضة)\\S*\\s+(?:لل|ل)?(?:ال)?(?:تغيير|تغير|تعديل)',
+].join('|'), 'i');
 
-/** The partner's own sentences about the schedule not working. Wrapped lines are joined first, so a sentence broken over two lines is read whole. */
+/** The partner's own sentences about the schedule not working or the price being conditional. Wrapped lines are joined first, so a sentence broken over two lines is read whole. */
 export function scheduleWarnings(input: string): string[] {
   const text = withoutListMarkers(input);
   const out: string[] = [];
   for (const para of text.split(/\n\s*\n/)) {
     const joined = para.split('\n').map((l) => l.trim()).filter(Boolean).join(' ');
-    for (const s of joined.split(/(?<=[.!?])\s+(?=[A-Z0-9])/)) {
+    for (const s of joined.split(/(?<=[.!?؟])\s+(?=[A-Z0-9\u0600-\u06FF])/)) {
       const t = s.trim();
-      if (t.length > 8 && t.length <= 320 && SCHEDULE.test(t) && !out.includes(t)) out.push(t);
+      if (t.length > 8 && t.length <= 320 && (SCHEDULE.test(t) || CAVEAT.test(t)) && !out.includes(t)) out.push(t);
     }
   }
   return out.slice(0, 8);
+}
+
+/** A validity already past ("valid until 15 November 2026", read on 1 December 2026) is a warning in the sender's column, so the quote is never the suggestion. Null when not past or not a date. */
+export function expiredWarning(validUntil: string | null, today: Date): string | null {
+  if (!validUntil || !/^\d{4}-\d{2}-\d{2}$/.test(validUntil)) return null;
+  const now = today.toISOString().slice(0, 10);
+  return validUntil < now ? `Quote expired: its validity (${validUntil}) is already past (read on ${now}). Ask the partner to reconfirm the rate.` : null;
 }
 
 /** What the job holds, as far as a charge's basis needs it. Anything missing is simply not multiplied by (counted as 1). */
