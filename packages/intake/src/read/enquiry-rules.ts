@@ -8,6 +8,9 @@ import type { Assumption, Flag, Mode, Piece, PossibleSecondLeg } from './types.t
 
 export const KEYWORDS = /\b(quote|quotation|quoting|rate|rates|enquiry|inquiry|price|pricing|freight|shipment|shipping|fcl|lcl|ftl|ltl|container|cbm|teu|feu|booking|airfreight|awb|pallets?|trucks?|rfq)\b|عرض\s*سعر|سعر|أسعار|شحن|شحنة|حاوية|حاويات|شاحنة|شاحنات|شاحنت(?:ين|ان)|منصات/i;
 export const NOT_AN_ENQUIRY = /\b(unsubscribe|newsletter|out of office|automatic reply|auto-?reply|delivery status notification|undeliverable|invoice\s+no|payment advice)\b|إلغاء الاشتراك|رد تلقائي|خارج المكتب/i;
+/** Mail that offers us rates or bills us: not a request to move cargo, unless it also asks for a quote. A card for a person (labelled by the classifier), never an RFQ and never dropped. */
+export const OFFER_OR_BILL = /\b(?:statement of account|please remit|remit to|payment (?:is )?due|(?:our|your) invoice|invoice\s+(?:no\.?|number|#)?\s*\d+|our (?:new )?(?:rates|tariff)|new rates effective|rates (?:effective|valid)|valid until|dear partner|we are pleased to (?:offer|announce))\b|فاتورة رقم|كشف حساب|أسعارنا|عزيزي الشريك|صالحة حتى/i;
+const ASK_CUE = /\b(?:please quote|pls quote|kindly quote|quote (?:me|us|for)|rfq|rate request|request (?:for )?(?:a )?(?:quote|quotation|rate)|please advise (?:the )?(?:rate|price)|kindly share|share your (?:best )?rates?|looking for rates?|need (?:a )?(?:rates?|quote)|your best rates?)\b|نرجو\s*(?:عرض|تزويدنا)|مطلوب\s*سعر|نحتاج\s*سعر/i;
 const NO_REPLY = /(^|[^a-z])(no-?reply|donotreply|mailer-daemon|postmaster|notifications?)@/i;
 
 /** The cheap gate. True when the mail is worth reading closely. */
@@ -15,6 +18,7 @@ export function looksLikeEnquiry(m: { from?: string | null; subject: string; bod
   if (m.from && NO_REPLY.test(m.from)) return false;
   const text = `${m.subject}\n${m.body.slice(0, 6000)}`;
   if (NOT_AN_ENQUIRY.test(text)) return false;
+  if (OFFER_OR_BILL.test(text) && !ASK_CUE.test(text)) return false;
   return KEYWORDS.test(text);
 }
 
@@ -70,9 +74,11 @@ export function readPieces(text: string): Piece[] {
 const WORDS: Record<string, number> = { one: 1, a: 1, an: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
 
 function roadMode(text: string): { mode: 'FTL' | 'LTL'; trucks?: number; truckType?: string } | null {
-  const tm = /\b(\d{1,3}|one|a|an|two|three|four|five)\s*(?:x\s*)?(?:full\s*)?(?:trucks?|lorr(?:y|ies)|truck\s*load)|(\d{1,3})\s*(?:شاحنات|شاحنة)|(شاحنتين|شاحنتان)/i.exec(text);
-  const trucks = tm ? (tm[3] ? 2 : tm[2] ? +tm[2] : (WORDS[tm[1]!.toLowerCase()] ?? +tm[1]!)) : undefined;
+  const tm = /\b(\d{1,3}|one|a|an|two|three|four|five)\s*(?:x\s*)?(?:full\s*)?(?:(?:flatbed|tautliner|curtain-?sider|reefer|box|open|covered)\s+)?(?:trucks?|lorr(?:y|ies)|truck\s*load)|(\d{1,3})\s*(?:شاحنات|شاحنة)|(شاحنتين|شاحنتان)|(شاحنة\s*واحدة)/i.exec(text);
+  const trucks = tm ? (tm[3] ? 2 : tm[4] ? 1 : tm[2] ? +tm[2] : (WORDS[tm[1]!.toLowerCase()] ?? +tm[1]!)) : undefined;
   const type = /\b(tautliner|flat-?bed|curtain-?sider|reefer|box truck|13\.6\s*m)\b/i.exec(text)?.[1];
+  // "less than a truck load" is a part load, whatever else the words say
+  if (/less than (?:a )?truck(?:\s*load)?|\bltl\b|part\s*load|groupage/i.test(text) && !/\bftl\b|full\s+truck/i.test(text)) return { mode: 'LTL' };
   if (/\bftl\b|full\s+truck(?:\s*load)?|truck\s*load\b|شاحنة\s*كاملة/i.test(text) || (trucks && trucks >= 1 && !/\bltl\b|part\s*load/i.test(text))) return { mode: 'FTL', trucks, truckType: type?.toUpperCase() };
   if (/\bltl\b|part\s*load|less than (?:a )?truck|groupage|شحنة\s*جزئية|مشتركة|pallets?|منصات|منصة/i.test(text)) return { mode: 'LTL' };
   return null;
@@ -91,8 +97,14 @@ export function readContainers(text: string): ContainerRead | null {
   if (rev) return { count: +rev[2]!, size: rev[1]!, type: normType(rev[3]) };
   const ar = /(\d{1,3})\s*حاوي(?:ة|ات)\s*(?:بحجم\s*|من\s*)?(20|40|45)|(حاويتين|حاويتان)\s*(?:بحجم\s*|من\s*)?(20|40|45)/.exec(text);
   if (ar) return { count: ar[3] ? 2 : +ar[1]!, size: (ar[3] ? ar[4] : ar[2])!, type: null };
+  const wc = new RegExp(String.raw`\b(one|two|three|four|five|six|seven|eight|nine|ten)\s*(?:x\s*)?(20|40|45)\s*['’]?\s*(?:ft|feet|foot)?[\s-]*${TYPE}?\b`, 'i').exec(text);
+  if (wc) return { count: WORDS[wc[1]!.toLowerCase()]!, size: wc[2]!, type: normType(wc[3]) };
   const single = new RegExp(String.raw`\b(20|40|45)\s*['’]?\s*(?:ft|feet|foot)?\s*${TYPE}\b`, 'i').exec(text);
-  if (single) return { count: 1, size: single[1]!, type: normType(single[2]) };
+  if (single) {
+    // "40HC, 5 containers": the type is named once and the number of containers on its own
+    const n = /\b(\d{1,3})\s*(?:x\s*)?(?:containers?|boxes|units)\b/i.exec(text);
+    return { count: n ? +n[1]! : 1, size: single[1]!, type: normType(single[2]) };
+  }
   const bare = /\b(?:one\s+|a\s+|1\s+)?(20|40|45)\s*(?:ft|feet|foot|')\s*(?:container|box|fcl)/i.exec(text);
   if (bare) return { count: 1, size: bare[1]!, type: null };
   return null;

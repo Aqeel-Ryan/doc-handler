@@ -3,7 +3,7 @@ import type { JsonReader, PortResolver } from '@spot/kernel';
 import { stripQuoted } from '@spot/mail';
 import { BLOCKING_FIELDS, FIELD_LABEL, blocks, missingFor, modeContradiction, placeQuestion, type Missing } from './ambiguity.ts';
 import { enquiryFlags, findSecondLeg, looksLikeEnquiry, readFacts, type Facts } from './enquiry-rules.ts';
-import { appearsIn, datesIn, numberAppears } from './ground.ts';
+import { appearsIn, countWordsIn, datesIn, incotermSpelled, numberAppears } from './ground.ts';
 import { externalIds, extractIds } from './identifiers.ts';
 import { resolvePlace, routeText } from './route.ts';
 import { EMAIL_RE, plainDigits } from './text.ts';
@@ -140,7 +140,8 @@ export function groundModel(m: ModelEnquiry, text: string, today: Date): Partial
   const out: Partial<Facts> = {};
   const first = (s: string) => s.split(',')[0]!.trim();
   const place = (s: string) => (appearsIn(s, text) ? s.trim() : s.includes(',') && appearsIn(first(s), text) ? first(s) : undefined);
-  const counts = (n: number) => n > 0 && numberAppears(n, text, [1]) ? n : undefined;
+  const words = countWordsIn(text);
+  const counts = (n: number) => n > 0 && (numberAppears(n, text, [1]) || words.has(n)) ? n : undefined;
   if (m.customer_name && appearsIn(m.customer_name, text)) out.customerName = m.customer_name.trim();
   if (m.mode !== 'none' && MODE_WORDS[m.mode].test(text)) out.mode = m.mode;
   const o = m.origin ? place(m.origin) : undefined; if (o) out.originText = o;
@@ -152,9 +153,9 @@ export function groundModel(m: ModelEnquiry, text: string, today: Date): Partial
   if (m.truck_type && appearsIn(m.truck_type, text)) out.truckType = m.truck_type.toUpperCase();
   const pa = counts(m.pallets); if (pa) out.pallets = pa;
   const pi = counts(m.pieces); if (pi) out.pieceCount = pi;
-  if (m.weight_kg > 0 && numberAppears(m.weight_kg, text, [1, 1000, 907.185])) out.weightKg = m.weight_kg;
+  if (m.weight_kg > 0 && numberAppears(m.weight_kg, text, [1, 1000, 907.185, 0.45359237])) out.weightKg = m.weight_kg;   // kilograms, tonnes, US tons, or pounds
   if (m.volume_cbm > 0 && numberAppears(m.volume_cbm, text, [1])) out.volumeCbm = m.volume_cbm;
-  if (m.incoterm && new RegExp(`\\b${m.incoterm.replace(/[^A-Za-z]/g, '')}\\b`, 'i').test(text) && /^(EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP)$/i.test(m.incoterm)) out.incoterm = m.incoterm.toUpperCase();
+  if (m.incoterm && (new RegExp(`\\b${m.incoterm.replace(/[^A-Za-z]/g, '')}\\b`, 'i').test(text) || incotermSpelled(m.incoterm, text)) && /^(EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP)$/i.test(m.incoterm)) out.incoterm = m.incoterm.toUpperCase();
   const dates = datesIn(text, today);
   if (/^\d{4}-\d{2}-\d{2}$/.test(m.ready_date) && dates.has(m.ready_date)) out.readyDate = m.ready_date;
   if (/^\d{4}-\d{2}-\d{2}$/.test(m.needed_by) && dates.has(m.needed_by)) out.neededBy = m.needed_by;
@@ -195,7 +196,9 @@ export async function askModel<T>(taskName: string, instructions: string, schema
   const failed = (reader.failures ?? 0) > before;
   return { data: failed ? null : parse(raw), failed };
 }
-const parseModel = (raw: unknown): ModelEnquiry | null => { const p = ModelZ.safeParse(raw); return p.success ? p.data : null; };
+/** The exact text the model is given for an enquiry: one function, so the recording run and the product ask the same question (and meet the same cassette). */
+export const enquiryModelText = (mail: MailText): string => `From: ${mail.fromName ?? ''} <${mail.from ?? ''}>\nSubject: ${mail.subject}\n\n${mail.body}`;
+export const parseModel = (raw: unknown): ModelEnquiry | null => { const p = ModelZ.safeParse(raw); return p.success ? p.data : null; };
 
 /** Merge: a rule's value stands; the model fills only what the rules left blank. */
 export function mergeFacts(rules: Facts, model: Partial<Facts>): Facts {
@@ -215,10 +218,10 @@ export async function readEnquiry(mail: MailText, ctx: EnquiryContext): Promise<
   const rulesQualify = qualifies(rules);
   if (rulesQualify && (complete(rules) || !ctx.reader)) return { status: 'read', read: assemble(rules, text, mail, ctx, { readBy: 'rules', confidence: rules.routeFound ? 'likely' : 'unsure', modelFailed: false }) };
 
-  const { data, failed } = await askModel('enquiry', ENQUIRY_INSTRUCTIONS, ENQUIRY_SCHEMA, `From: ${mail.fromName ?? ''} <${mail.from ?? ''}>\nSubject: ${mail.subject}\n\n${mail.body}`, ctx, parseModel);
+  const { data, failed } = await askModel('enquiry', ENQUIRY_INSTRUCTIONS, ENQUIRY_SCHEMA, enquiryModelText(mail), ctx, parseModel);
   if (data) {
-    // the model says "not an enquiry": believed only when the rules found no route of their own
-    if (!data.is_enquiry && !rules.routeFound) return { status: 'not_enquiry', by: 'model', reason: 'the model read it as not a request to move cargo' };
+    // the model says "not an enquiry": the mail is not made an RFQ and is NOT dropped either: the caller keeps a card for a person (by: 'model')
+    if (!data.is_enquiry) return { status: 'not_enquiry', by: 'model', reason: 'the model read it as not a request to move cargo' };
     const merged = mergeFacts(rules, groundModel(data, text, ctx.today));
     const unsure = data.unsure_fields;
     return { status: 'read', read: assemble(merged, text, mail, ctx, { readBy: rulesQualify ? 'rules+model' : 'model', confidence: data.confidence, modelFailed: false, unsure }) };

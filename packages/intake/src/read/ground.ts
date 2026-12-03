@@ -47,3 +47,24 @@ export function datesIn(text: string, today: Date): Set<string> {
   for (const m of t.matchAll(/\b(?:end|eom)(?: of)?\s+[A-Za-z]{3,9}\.?(?:,?\s+\d{4})?/gi)) { const d = parseLooseDate(m[0], today); if (d) out.add(d); }
   return out;
 }
+
+/** Counts written as words ("three containers", "شاحنة واحدة"): the figure a spelled-out number stands for. */
+const COUNT_WORDS: Array<[RegExp, number]> = [
+  [/\bone\b|\bsingle\b|(?<![\p{L}])واحد(?:ة)?(?![\p{L}])/iu, 1], [/\btwo\b|\bpair of\b|(?<![\p{L}])اثنان|(?<![\p{L}])اثنين|حاويتين|حاويتان|شاحنتين|شاحنتان/iu, 2], [/\bthree\b|(?<![\p{L}])ثلاث(?:ة)?(?![\p{L}])/iu, 3],
+  [/\bfour\b|(?<![\p{L}])أربع(?:ة)?(?![\p{L}])/iu, 4], [/\bfive\b|(?<![\p{L}])خمس(?:ة)?(?![\p{L}])/iu, 5], [/\bsix\b|(?<![\p{L}])ست(?:ة)?(?![\p{L}])/iu, 6],
+  [/\bseven\b|(?<![\p{L}])سبع(?:ة)?(?![\p{L}])/iu, 7], [/\beight\b|(?<![\p{L}])ثماني(?:ة)?(?![\p{L}])/iu, 8], [/\bnine\b|(?<![\p{L}])تسع(?:ة)?(?![\p{L}])/iu, 9],
+  [/\bten\b|(?<![\p{L}])عشر(?:ة)?(?![\p{L}])/iu, 10], [/\beleven\b/i, 11], [/\btwelve\b|\bdozen\b/i, 12],
+];
+export function countWordsIn(text: string): Set<number> {
+  const out = new Set<number>();
+  for (const [re, n] of COUNT_WORDS) if (re.test(text)) out.add(n);
+  return out;
+}
+
+/** An Incoterm written out in words ("ex works", "free on board", "cost, insurance and freight"). */
+const INCOTERM_WORDS: Record<string, RegExp> = {
+  EXW: /\bex[\s-]*works?\b/i, FCA: /\bfree\s+carrier\b/i, FAS: /\bfree\s+alongside(?:\s+ship)?\b/i, FOB: /\bfree\s+on\s+board\b/i, CFR: /\bcost\s+and\s+freight\b/i,
+  CIF: /\bcost,?\s+insurance,?\s+(?:and\s+)?freight\b/i, CPT: /\bcarriage\s+paid\s+to\b/i, CIP: /\bcarriage\s+and\s+insurance\s+paid\b/i, DAP: /\bdelivered\s+at\s+place\b/i,
+  DPU: /\bdelivered\s+at\s+place\s+unloaded\b/i, DDP: /\bdelivered\s+duty\s+paid\b/i,
+};
+export const incotermSpelled = (code: string, text: string): boolean => !!INCOTERM_WORDS[code.toUpperCase()]?.test(text);

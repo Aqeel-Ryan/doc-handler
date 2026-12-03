@@ -83,6 +83,9 @@ Extract the customer company, the contact name and email, the route, the cargo, 
 Copy only what the mail actually says, in the words written. Never guess and never invent an email address: use "" or 0 when a value is not stated.
 mode: FCL full containers, LCL part container, AIR air freight, FTL full truck, LTL part truck load, none when not said.`;
 
+export const plainModelText = (mail: MailText): string => `Subject: ${mail.subject}\n\n${mail.body}`;
+export const parsePlain = (raw: unknown) => { const p = PlainZ.safeParse(raw); return p.success ? p.data : null; };
+
 /** The people-and-place facts of a plain request. `mail.body` is the NEW text of the inside mail. */
 export async function readPlainRequest(mail: MailText, ctx: PlainRequestContext): Promise<PlainRequestRead> {
   const text = `${mail.subject}\n${mail.body.slice(0, 8000)}`;
@@ -96,7 +99,7 @@ export async function readPlainRequest(mail: MailText, ctx: PlainRequestContext)
 
   const decided = !!(customerName && merged.mode && merged.originText && merged.destText);
   if (!decided && ctx.reader) {
-    const { data, failed } = await askModel('plain-request', PLAIN_REQUEST_INSTRUCTIONS, PLAIN_REQUEST_SCHEMA, `Subject: ${mail.subject}\n\n${mail.body}`, ctx, (raw) => { const p = PlainZ.safeParse(raw); return p.success ? p.data : null; });
+    const { data, failed } = await askModel('plain-request', PLAIN_REQUEST_INSTRUCTIONS, PLAIN_REQUEST_SCHEMA, plainModelText(mail), ctx, parsePlain);
     modelFailed = failed;
     if (data) {
       const g = groundModel(data, text, ctx.today);

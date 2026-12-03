@@ -11,7 +11,7 @@ const iso = (y: number, m: number, d: number): string | null => {
  * country's convention and states it); a two-digit year is 20xx; a missing year means the next time that day comes round after `today`.
  */
 export function parseLooseDate(s: string, today: Date): string | null {
-  const t = s.trim().replace(/(\d)(st|nd|rd|th)\b/gi, '$1');
+  const t = s.trim().replace(/^the\s+/i, '').replace(/(\d)(st|nd|rd|th)\b/gi, '$1').replace(/^(\d{1,2})\s+of\s+/i, '$1 ');
   let m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t);
   if (m) return iso(+m[1]!, +m[2]!, +m[3]!);
   m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/.exec(t);
@@ -52,7 +52,9 @@ export function parseMonthFirst(s: string): string | null {
 }
 
 /** Where a date may be written in a mail (the pattern the ready and needed-by readers capture). */
-export const DATE_SOURCE = String.raw`(\d{4}-\d{2}-\d{2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{1,2}[\s/.-]+[A-Za-z]{3,9}\.?[\s/.,-]+(?:\d{4}|\d{2}(?![:\d]))|\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9}(?:,?\s+\d{4})?|[A-Za-z]{3,9}\.?\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{4})?|\d{1,2}[/.]\d{1,2}(?![/.\d]))`;
+/** A month as written: the full name or the usual short form (so that "ready 03" is not read as a month and a day). */
+const MONTH_NAME = String.raw`(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)`;
+export const DATE_SOURCE = String.raw`(\d{4}-\d{2}-\d{2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{1,2}(?:st|nd|rd|th)?[\s/.-]+(?:of\s+)?${MONTH_NAME}\.?[\s/.,-]+(?:\d{4}|\d{2}(?![:\d]))|(?:the\s+)?\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?${MONTH_NAME}(?:,?\s+\d{4})?|${MONTH_NAME}\.?\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{4})?|\d{1,2}[/.]\d{1,2}(?![/.\d]))`;
 
 /** "1,850", "1.850,50", "1850.5" -> number. */
 export function parseAmount(s: string): number | null {

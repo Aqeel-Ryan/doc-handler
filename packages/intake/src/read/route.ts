@@ -79,13 +79,18 @@ function placeAfter(s: string, r: PortResolver): string {
   return cut;
 }
 
+/** "Need LCL to Hamad", "Groupage Dammam to Doha", "Air to Doha": the words for the kind of shipment are not part of the place. */
+const MODE_WORD = /^(?:lcl|fcl|ftl|ltl|air|sea|road|groupage|consol|consolidation|part|full|freight|cargo|shipment)$/i;
+function dropModeWords(s: string): string { const w = s.split(/\s+/).filter(Boolean); while (w.length && MODE_WORD.test(w[0]!)) w.shift(); return w.join(' '); }
+
 const plausible = (s: string) => !!s && !/^\d/.test(s) && !NOT_A_PLACE.test(s.trim()) && s.split(/\s+/).length <= 5 && /\p{L}/u.test(s);
 
 /** Every "from X to Y", "ex X - Y" or "X to Y" in the text, in order. The texts are as written; a name the resolver does not know is still a route when a cue word says so. */
 export function findRoutes(raw: string, r: PortResolver): Array<{ from: string; to: string }> {
   const flat = raw.replace(/\n\s*\n/g, ' ; ').replace(/\s+/g, ' ');
   const out: Array<{ from: string; to: string }> = [];
-  const add = (from: string, to: string) => {
+  const add = (fromRaw: string, to: string) => {
+    const from = dropModeWords(fromRaw);
     if (!plausible(from) || !plausible(to) || squash(from) === squash(to)) return;
     if (!out.some((o) => squash(o.from) === squash(from) && squash(o.to) === squash(to))) out.push({ from, to });
   };

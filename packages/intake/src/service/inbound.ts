@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { withTenant, type Db, type Tx } from '@spot/db';
 import { addTimeline, AUTOMATION, audit, loadPortResolver, type JsonReader } from '@spot/kernel';
 import {
-  classifyInside, insideStanding, likelyDuplicate, linkKeys, makeInsideCheck, matchCustomer, mightBeEnquiry, needsPerson, noiseReason, readEnquiry, readPlainRequest,
+  classifyInside, classifyMail, KIND_WORDS, insideStanding, likelyDuplicate, linkKeys, makeInsideCheck, matchCustomer, mightBeEnquiry, needsPerson, noiseReason, readEnquiry, readPlainRequest,
   refsInNewText, type AllotUser, type CustomerCandidate, type DupRfq, type EnquiryRead, type InboundMail, type ReadPlace, type TriageKind,
 } from '../read/index.ts';
 import { decideAssignment, type AllotResult, type AssignmentRule } from './assignment.ts';
@@ -60,11 +60,11 @@ export async function handleInbound(db: Db, tenantId: string, mail: InboundMail,
   }
 }
 
-async function openTriage(tx: Tx, ledgerId: string, mail: InboundMail, n: { kind: TriageKind; reason: string }): Promise<string> {
+async function openTriage(tx: Tx, ledgerId: string, mail: InboundMail, n: { kind: TriageKind; reason: string; label?: 'probably_not_rfq' | null; modelKind?: string | null }): Promise<string> {
   const row = (await tx.query(
-    `INSERT INTO triage_item (tenant_id, ledger_id, mailbox_id, provider_ref, kind, from_addr, from_name, subject, received_at, reason)
-     VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
-    [ledgerId, mail.mailboxId, mail.providerId, n.kind, cut(mail.from.address, 320).toLowerCase(), cut(mail.from.name, 200) || null, cut(mail.subject, 300), mail.receivedAt, n.reason])).rows[0];
+    `INSERT INTO triage_item (tenant_id, ledger_id, mailbox_id, provider_ref, kind, from_addr, from_name, subject, received_at, reason, label, model_kind)
+     VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
+    [ledgerId, mail.mailboxId, mail.providerId, n.kind, cut(mail.from.address, 320).toLowerCase(), cut(mail.from.name, 200) || null, cut(mail.subject, 300), mail.receivedAt, n.reason, n.label ?? null, n.modelKind ?? null])).rows[0];
   return row.id as string;
 }
 const finish = (tx: Tx, ledgerId: string, outcome: 'handled' | 'rfq' | 'person' | 'noise', reason: string, rfqId: string | null = null, intent: string | null = null) =>
@@ -88,7 +88,7 @@ async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reade
   // one mail at a time per company: two mailboxes holding the same mail must not both make an RFQ
   await tx.query(`SELECT pg_advisory_xact_lock(hashtext(app_current_tenant()::text || ':inbound'))`);
   const ctx = await loadContext(tx, mail);
-  const person = async (n: { kind: TriageKind; reason: string }): Promise<InboundOutcome> => {
+  const person = async (n: { kind: TriageKind; reason: string; label?: 'probably_not_rfq' | null; modelKind?: string | null }): Promise<InboundOutcome> => {
     const triageId = await openTriage(tx, ledgerId, mail, n);
     await finish(tx, ledgerId, 'person', n.reason);
     return { outcome: 'person', triageId, reason: n.reason };
@@ -181,12 +181,24 @@ async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reade
       // a person chose to make an RFQ from it: take what can be read (nothing guessed) and leave the rest blank
       read = (await readPlainRequest({ from: mail.from.address, fromName: mail.from.name, subject: mail.subject, body: mail.text }, { ...ectx, isInsideAddress: ctx.isInside })).enquiry;
     } else if (res.status === 'failed') return person(needsPerson('processing_failed', res.reason));
-    else if (res.status === 'unread') return person(needsPerson('unreadable', res.reason));
-    else if (res.status === 'not_enquiry') {
-      const maybe = mightBeEnquiry({ from: mail.from.address, subject: mail.subject, body: mail.text }, resolver);
-      if (maybe) return person(needsPerson('unreadable', maybe));
-      const reason = `not an enquiry (${res.reason})`; await finish(tx, ledgerId, 'noise', reason); return { outcome: 'noise', reason };
-    } else read = res.read;
+    else if (res.status === 'read') read = res.read;
+    else {
+      // The rules cannot decide (unread, or "might be an enquiry"). The classifier may turn the card into an RFQ (only when every value it read is in the mail)
+      // or label it "probably not an RFQ"; it never marks noise, and a failed call changes nothing.
+      // the model's own "not an enquiry" never drops mail: it stays a card (the classifier then labels it)
+      const maybe = res.status === 'not_enquiry' ? (res.by === 'model' ? 'The model read it as not a request to move cargo, but a person should confirm.' : mightBeEnquiry({ from: mail.from.address, subject: mail.subject, body: mail.text }, resolver)) : null;
+      if (res.status === 'not_enquiry' && !maybe) { const reason = `not an enquiry (${res.reason})`; await finish(tx, ledgerId, 'noise', reason); return { outcome: 'noise', reason }; }
+      const cls = await classifyMail({ from: mail.from.address, fromName: mail.from.name, subject: mail.subject, body: mail.text }, ectx);
+      if (cls.status === 'opinion' && cls.read) {
+        read = cls.read;
+        notes.push({ field: 'mail', text: 'The rules could not read this mail; the classifier read it as a new enquiry and every value it read is in the mail.' });
+      } else {
+        const base = res.status === 'unread' ? res.reason : maybe;
+        const said = cls.status === 'opinion' && cls.kind !== 'unclear' ? ` The classifier reads it as ${KIND_WORDS[cls.kind]}.` : '';
+        const n = needsPerson('unreadable', `${base ?? ''}${said}`.trim() || undefined);
+        return person(cls.status === 'opinion' ? { ...n, label: cls.label, modelKind: cls.kind } : n);
+      }
+    }
     // the sender's display name is the CONTACT; the company comes from the signature, else the email domain, else (public webmail) the contact's own name
     names = deriveNames({ readName: read.customerName, senderName: mail.from.name, email: mail.from.address });
     customer = { name: names.companyFromText, email: mail.from.address.toLowerCase(), contactName: names.contactName };

@@ -14,3 +14,4 @@ export * from './customer-match.ts';
 export * from './duplicate.ts';
 export * from './triage.ts';
 export * from './link.ts';
+export * from './classify.ts';
