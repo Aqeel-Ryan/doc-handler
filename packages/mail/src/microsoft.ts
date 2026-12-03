@@ -292,4 +292,24 @@ export class Outlook {
     const raw: Uint8Array = await this.get(`${path}/$value`, 'bytes');
     return { raw, conversationId: meta.conversationId ?? null, receivedAt: new Date(String(meta.receivedDateTime)) };
   }
+
+  /**
+   * `message`, plus the internet headers Graph holds for the mail (internetMessageHeaders, in message order, the top one stamped last by Microsoft) and the
+   * transport headers property PidTagTransportMessageHeaders (0x007D), asked for in the SAME call as the metadata. If Graph refuses that form of the
+   * request the plain metadata is read instead and `headers` is empty (the MIME itself still carries its headers).
+   */
+  async messageWithHeaders(id: string): Promise<{ raw: Uint8Array; conversationId: string | null; receivedAt: Date; headers: Array<{ name: string; value: string }>; transportHeaders: string | null }> {
+    const path = `/v1.0/me/messages/${encodeURIComponent(id)}`;
+    const q = new URLSearchParams({ $select: 'conversationId,receivedDateTime,internetMessageHeaders', $expand: "singleValueExtendedProperties($filter=id eq 'String 0x007D')" });
+    let meta: any;
+    try { meta = await this.get(`${path}?${q}`); } catch (e) {
+      if (!(e instanceof GraphHttpError) || e.status === 404) throw e;
+      meta = await this.get(`${path}?$select=conversationId,receivedDateTime`);
+    }
+    const raw: Uint8Array = await this.get(`${path}/$value`, 'bytes');
+    const headers = (Array.isArray(meta.internetMessageHeaders) ? meta.internetMessageHeaders : [])
+      .filter((h: any) => h && typeof h.name === 'string' && typeof h.value === 'string').map((h: any) => ({ name: h.name as string, value: h.value as string }));
+    const prop = (Array.isArray(meta.singleValueExtendedProperties) ? meta.singleValueExtendedProperties : []).find((p: any) => /0x007d$/i.test(String(p?.id)));
+    return { raw, conversationId: meta.conversationId ?? null, receivedAt: new Date(String(meta.receivedDateTime)), headers, transportHeaders: typeof prop?.value === 'string' ? prop.value : null };
+  }
 }

@@ -107,6 +107,8 @@ export async function consumeState(db: { query: (q: string, p?: unknown[]) => Pr
 export class ReconnectNeeded extends Error {}
 export class ForbiddenMailboxWrite extends Error {}
 export class HistoryExpired extends Error {}
+/** The mail is not (or no longer) in the mailbox. */
+export class MailNotFound extends Error {}
 
 export function authorizeUrl(cfg: GoogleConfig, state: string, scopes: string[], loginHint?: string): string {
   const u = new URL(cfg.authUrl);
@@ -164,6 +166,7 @@ export class Gmail {
     });
     if (r.status === 401) throw new ReconnectNeeded('access token refused');
     if (r.status === 404 && path.includes('/history')) throw new HistoryExpired('history cursor too old');
+    if (r.status === 404) throw new MailNotFound(`Gmail ${method} ${path.split('?')[0]!.replace(/messages\/[^/]+/, 'messages/:id')} 404`);
     if (!r.ok) throw new Error(`Gmail ${method} ${path.split('?')[0]} ${r.status}`);
     return r.json();
   }

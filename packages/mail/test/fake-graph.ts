@@ -7,7 +7,11 @@ import { randomUUID } from 'node:crypto';
  * test can prove which calls were made (and that nothing but GET ever reached the mailbox). Like Graph, it
  * reports arrival times to the second, pages with @odata.nextLink, and serves a message's MIME at /$value.
  */
-export interface FakeGraphMessage { id: string; conversationId: string; raw: string; received: number; parentFolderId: string; isDraft: boolean; internetMessageId?: string }
+export interface FakeGraphMessage { id: string; conversationId: string; raw: string; received: number; parentFolderId: string; isDraft: boolean; internetMessageId?: string;
+  /** What Graph returns as internetMessageHeaders (default: the headers of `raw`). `null`: Graph returns none. */
+  headers?: Array<{ name: string; value: string }> | null;
+  /** PidTagTransportMessageHeaders (0x007D), when the test wants it. */
+  transport?: string }
 
 const FOLDERS = ['inbox', 'sentitems', 'junkemail', 'deleteditems', 'drafts'] as const;
 type Folder = (typeof FOLDERS)[number];
@@ -63,10 +67,11 @@ export class FakeGraph {
   folderId(f: Folder) { return `folder-${f}`; }
 
   /** Adds a mail to the mailbox (newest last). Arrival time is kept to the second, as Graph reports it. */
-  add(raw: string, o: { at?: number; folder?: Folder; conversationId?: string; isDraft?: boolean } = {}): FakeGraphMessage {
+  add(raw: string, o: { at?: number; folder?: Folder; conversationId?: string; isDraft?: boolean; headers?: FakeGraphMessage['headers']; transport?: string } = {}): FakeGraphMessage {
     const m = {
       id: `AAMk${randomUUID().replace(/-/g, '').slice(0, 16)}`, conversationId: o.conversationId ?? `conv-${randomUUID().slice(0, 8)}`,
       raw, received: Math.floor((o.at ?? Date.now()) / 1000) * 1000, parentFolderId: this.folderId(o.folder ?? 'inbox'), isDraft: o.isDraft ?? false,
+      ...(o.headers !== undefined ? { headers: o.headers } : {}), ...(o.transport ? { transport: o.transport } : {}),
     };
     this.messages.push(m);
     return m;
@@ -182,7 +187,13 @@ export class FakeGraph {
       const m = this.messages.find((x) => x.id === decodeURIComponent(one[1]!));
       if (!m) return [404, { error: { code: 'ErrorItemNotFound' } }];
       if (one[2]) return [200, Buffer.from(m.raw), 'message/rfc822'];
-      return [200, { id: m.id, conversationId: m.conversationId, receivedDateTime: new Date(m.received).toISOString().replace('.000Z', 'Z') }];
+      const sel = url.searchParams.get('$select') ?? '';
+      const own = m.raw.split(/\r?\n\r?\n/)[0]!.replace(/\r?\n[ \t]+/g, ' ').split(/\r?\n/).filter((l) => l.includes(':')).map((l) => ({ name: l.slice(0, l.indexOf(':')), value: l.slice(l.indexOf(':') + 1).trim() }));
+      return [200, {
+        id: m.id, conversationId: m.conversationId, receivedDateTime: new Date(m.received).toISOString().replace('.000Z', 'Z'),
+        ...(sel.includes('internetMessageHeaders') && m.headers !== null ? { internetMessageHeaders: m.headers ?? own } : {}),
+        ...(url.searchParams.get('$expand')?.includes('0x007D') && m.transport ? { singleValueExtendedProperties: [{ id: 'String 0x007D', value: m.transport }] } : {}),
+      }];
     }
     return [404, { error: { code: `not implemented in fake: ${req.method} ${url.pathname}` } }];
   }

@@ -90,7 +90,7 @@ export class FakeGoogle {
     }
     if (req.method === 'GET' && url.pathname === `${me}/messages`) {
       const after = Number(url.searchParams.get('q')?.match(/after:(\d+)/)?.[1] ?? 0) * 1000;
-      const list = this.messages.filter((m) => m.internalDate > after && !m.labelIds.includes('DRAFT')).reverse();
+      const list = this.messages.filter((m) => m.internalDate > after && !m.labelIds.some((l) => ['DRAFT', 'SPAM', 'TRASH'].includes(l))).reverse();   // like Gmail, spam and trash are left out unless asked for
       return [200, { messages: list.map((m) => ({ id: m.id, threadId: m.threadId })), resultSizeEstimate: list.length }];
     }
     if (req.method === 'GET' && url.pathname === `${me}/history`) {

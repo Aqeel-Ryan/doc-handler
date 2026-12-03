@@ -39,13 +39,15 @@ export const actorOf = (v: MailActor) => `user:${v.userId}`;
 export interface MailboxView {
   id: string; kind: 'personal' | 'common'; provider: 'google' | 'microsoft' | 'imap'; address: string; status: string; statusReason: string | null;
   userId: string; ownerName: string; sendAllowed: boolean; paused: boolean; lastSyncAt: Date | null; connectedAt: Date;
+  /** 'preview' reads nothing; 'active' reads from windowStart on. */
+  syncState: 'preview' | 'active'; windowStart: Date | null; lastError: string | null;
 }
 
-const VIEW_SQL = `SELECT m.id, m.kind, m.provider, m.address, m.status, m.status_reason, m.user_id, u.display_name, m.send_allowed, m.paused, m.last_sync_at, m.connected_at
+const VIEW_SQL = `SELECT m.id, m.kind, m.provider, m.address, m.status, m.status_reason, m.user_id, u.display_name, m.send_allowed, m.paused, m.last_sync_at, m.connected_at, m.sync_state, m.window_start, m.last_error
   FROM mailbox m JOIN app_user u ON u.id = m.user_id`;
 const toView = (r: Record<string, any>): MailboxView => ({
   id: r.id, kind: r.kind, provider: r.provider, address: r.address, status: r.status, statusReason: r.status_reason ?? null, userId: r.user_id, ownerName: r.display_name,
-  sendAllowed: r.send_allowed, paused: r.paused, lastSyncAt: r.last_sync_at ?? null, connectedAt: r.connected_at,
+  sendAllowed: r.send_allowed, paused: r.paused, lastSyncAt: r.last_sync_at ?? null, connectedAt: r.connected_at, syncState: r.sync_state, windowStart: r.window_start ?? null, lastError: r.last_error ?? null,
 });
 
 /**
@@ -252,6 +254,17 @@ export async function setAllowSend(tx: Tx, viewer: MailActor, id: string, allowe
 export async function pauseMailbox(tx: Tx, viewer: MailActor, id: string, paused: boolean): Promise<void> {
   await loadForChange(tx, viewer, id);
   await setPaused(tx, id, paused, actorOf(viewer));
+}
+
+/**
+ * Starts reading a connected mailbox: mail that arrives from `since` (default: now) on becomes RFQs or cards for a person. Older mail is never read.
+ * Until it is started a mailbox reads nothing ("preview"). The person who owns the mailbox (or the Owner) starts it, and it is audited.
+ */
+export async function startReading(tx: Tx, viewer: MailActor, id: string, since?: Date | null): Promise<void> {
+  await loadForChange(tx, viewer, id);
+  const r = await tx.query(`UPDATE mailbox SET sync_state = 'active', window_start = COALESCE($2, window_start, now()), cursor = NULL, cursor_validity = NULL, updated_at = now() WHERE id = $1 AND status = 'connected' RETURNING address`, [id, since ?? null]);
+  if (!r.rowCount) throw new MailboxError('invalid_input', 'Connect the mailbox first.');
+  await audit(tx, { actor: actorOf(viewer), action: 'mailbox.reading_started', entity: 'mailbox', entityId: id, data: { address: r.rows[0].address, since: since ?? null } });
 }
 
 /**
