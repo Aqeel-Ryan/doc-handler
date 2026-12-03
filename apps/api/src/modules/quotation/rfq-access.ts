@@ -24,7 +24,7 @@ export function mustEdit(req: AuthedRequest, r: Record<string, any>, what = 'Thi
 export function quotingError(e: unknown): never {
   if (e instanceof QuotingError) {
     const status = e.code === 'not_found' ? 404 : e.code === 'conflict' ? 409 : e.code === 'invalid' ? 400 : 422;
-    throw new Coded(status, e.code, e.message);
+    throw new Coded(status, e.code, e.message, e.params);
   }
   throw e;
 }

@@ -7,7 +7,7 @@ import { NotReady } from '@spot/intake/service';
 import { runWithUsage } from '@spot/llm';
 import { readPartnerReply, totalFor } from '@spot/sourcing/quote';
 import {
-  closeSourcing, correctQuote, discardRequestDraft, draftFollowup, editRequestDraft, enterQuoteByHand, extendSourcing, listQuotes, listReplies, partnersStillHolding, pasteReply, replyFile, rereadReply, startSourcing, suggestPartners,
+  closeSourcing, correctQuote, discardRequestDraft, draftFollowup, editRequestDraft, enterQuoteByHand, extendSourcing, listQuotes, listReplies, partnersStillHolding, pasteReply, pickReplyOption, replyFile, rereadReply, startSourcing, suggestPartners,
 } from '@spot/sourcing/service';
 import type { AuthedRequest } from '../../common/auth.guard.ts';
 import { DEPS, type Deps } from '../../common/deps.ts';
@@ -23,6 +23,13 @@ const quoteBody = z.object({
   carrier: z.string().trim().max(120).nullable().optional(), notes: z.string().trim().max(1000).nullable().optional(),
   routing: z.enum(['direct', 'via_hub']).nullable().optional(), via_port: z.string().trim().max(120).nullable().optional(),
   coverage: z.object({ from: z.enum(['port', 'airport', 'door']).nullable(), to: z.enum(['port', 'airport', 'door']).nullable(), covers_to: z.string().trim().max(120).nullable(), text: z.string().trim().max(300).nullable() }).nullable().optional(),
+  /** What the typed price covers (freight is the default when absent on entry). At least one must be ticked. */
+  covers: z.object({ origin: z.boolean(), freight: z.boolean(), destination: z.boolean() }).optional(),
+  /** Charge lines the person typed, by section. */
+  hand_charges: z.array(z.object({
+    section: z.enum(['origin', 'freight', 'destination', 'other']), label: z.string().trim().min(1).max(120), amount: z.number().positive().max(1e9),
+    currency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/), basis: z.enum(['flat', 'per_container', 'per_cbm', 'per_kg', 'per_truck', 'per_pallet', 'per_bl', 'per_shipment', 'per_awb']).default('flat'),
+  })).max(40).optional(),
 });
 
 /** Partner requests, their replies and the quotes read from them, for one RFQ. The RFQ must be one the person may see (else 404); changes need the RFQ to be theirs. Nothing here sends mail. */
@@ -64,8 +71,12 @@ export class SourcingController {
         `SELECT m.id, m.status, m.partner_id, p.name AS partner_name, m.kind, m.to_addrs, m.subject, m.body, m.language, m.reminders_sent, m.chase_stopped_at, m.created_at, m.sent_at
          FROM rfq_message m JOIN freight_partner p ON p.id = m.partner_id AND p.tenant_id = m.tenant_id
          WHERE m.rfq_id = $1 AND m.kind IN ('partner_request', 'partner_reminder', 'partner_followup') AND m.status <> 'cancelled' ORDER BY m.created_at`, [id])).rows;
+      // "Close and compare" is offered only when closeSourcing would allow it: the RFQ is open and at sourcing, and a price has come in or the deadline has passed (the rule of closeSourcing)
+      const received = Number((await tx.query(`SELECT count(*) AS n FROM partner_quote WHERE rfq_id = $1 AND status = 'received'`, [id])).rows[0].n);
+      const passed = !!r.rfq_deadline && new Date(r.rfq_deadline) <= this.deps.now();
+      const canClose = r.status === 'open' && r.stage === 'sourcing' && (received > 0 || passed);
       return {
-        stage: r.stage, startedAt: r.sourcing_started_at, deadline: r.rfq_deadline,
+        stage: r.stage, startedAt: r.sourcing_started_at, deadline: r.rfq_deadline, canClose,
         suggestions: await suggestPartners(tx, id).catch(() => []),
         requests: messages.map((m) => ({ id: m.id, status: m.status, kind: m.kind, partnerId: m.partner_id, partnerName: m.partner_name, to: m.to_addrs, subject: m.subject, body: m.body, language: m.language, remindersSent: m.reminders_sent, chaseStopped: !!m.chase_stopped_at, sentAt: m.sent_at })),
         replies: await listReplies(tx, id), quotes: await listQuotes(tx, id), holding: await partnersStillHolding(tx, id),
@@ -114,6 +125,14 @@ export class SourcingController {
   reread(@Req() req: AuthedRequest, @Param('id') id: string, @Param('rid') rid: string) {
     if (!UUID.test(rid)) throw notFound();
     return this.run(req, id, true, (tx) => runWithUsage({ tenantId: req.tenantId }, () => rereadReply(tx, req.actor, rid, this.replyDeps())));
+  }
+
+  /** The one-click choice on a reply read as options because one figure was ambiguous (3.700): creates the quote from the chosen option. 409 for any other options reply and for a second pick. */
+  @Post('replies/:rid/pick') @HttpCode(200)
+  pick(@Req() req: AuthedRequest, @Param('id') id: string, @Param('rid') rid: string, @Body() body: unknown) {
+    if (!UUID.test(rid)) throw notFound();
+    const b = parse(z.object({ index: z.number().int().min(0).max(20) }), body, 'Choose one of the options.');
+    return this.run(req, id, true, (tx) => pickReplyOption(tx, req.actor, rid, b.index, { totalFor, rfqId: id, now: this.deps.now() }));
   }
 
   @Post('replies/:rid/followup') @HttpCode(200)

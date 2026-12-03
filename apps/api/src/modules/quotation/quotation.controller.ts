@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { withTenant } from '@spot/db';
 import { can } from '@spot/access';
 import { addTimeline } from '@spot/kernel';
+import { ackSatisfied, unpricedItems } from '@spot/quoting';
 import { draftQuotation, getQuotation, listTemplates, marginPreview, previewTemplate, quotationPdf, restoreTemplate, reviseQuotation, saveTemplate, withdrawQuotation } from '@spot/quoting/service';
 import { draftView } from '@spot/quoting/send';
 import type { AuthedRequest } from '../../common/auth.guard.ts';
@@ -30,11 +31,15 @@ export class QuotationController {
     return runOnRfq(this.deps, req, id, false, async (tx, r) => {
       const q = await getQuotation(tx, id);
       const preview = r.chosen_option_id ? await marginPreview(tx, id) : null;
-      const opt = r.chosen_option_id ? (await tx.query(`SELECT id, price, trim(currency) AS currency, to_char(valid_until, 'YYYY-MM-DD') AS valid_until, routing, complete, eligible, status FROM quote_option WHERE id = $1`, [r.chosen_option_id])).rows[0] : null;
+      const opt = r.chosen_option_id ? (await tx.query(`SELECT id, price, trim(currency) AS currency, to_char(valid_until, 'YYYY-MM-DD') AS valid_until, routing, complete, eligible, status, incomplete_reasons FROM quote_option WHERE id = $1`, [r.chosen_option_id])).rows[0] : null;
+      // an incomplete option is usable when every component it leaves unpriced was acknowledged when it was chosen (and none of its reasons can never be acknowledged)
+      const u = opt && !opt.complete ? unpricedItems(opt.incomplete_reasons) : null;
+      const incompleteUsable = !!u && u.blocking.length === 0 && ackSatisfied(u.items, (r.chosen_ack?.components ?? []) as string[]).ok;
+      const unpriced = u?.items ?? [];
       const draft = q.current?.messageId ? await draftView(tx, id, q.current.messageId, this.deps.now()) : null;
       return {
-        stage: r.stage, status: r.status, chosen: opt ? { optionId: opt.id, cost: opt.price, currency: opt.currency, validUntil: opt.valid_until, routing: opt.routing, usable: opt.complete && opt.eligible && opt.status === 'current' } : null,
-        margin: preview ? { suggestedPct: preview.suggestion.pct, source: preview.suggestion.source, note: preview.suggestion.note ?? null, minimumPct: preview.minimum, mode: preview.suggestion.mode } : null,
+        stage: r.stage, status: r.status, chosen: opt ? { unpriced, optionId: opt.id, cost: opt.price, currency: opt.currency, validUntil: opt.valid_until, routing: opt.routing, usable: opt.eligible && opt.status === 'current' && opt.price != null && (opt.complete || incompleteUsable), acknowledgement: r.chosen_ack ?? null } : null,
+        margin: preview ? { suggestedPct: preview.suggestion.pct, source: preview.suggestion.source, note: preview.suggestion.note ?? null, minimumPct: preview.minimum, mode: preview.suggestion.mode, result: preview.result } : null,
         quotation: q.current, history: q.history, draft, paymentTerms: false,
       };
     });
@@ -43,14 +48,14 @@ export class QuotationController {
   /** Makes the draft: the margin must be confirmed in the body (there is no default). Returns the quotation, its draft, and the minimum-margin warning when it applies. */
   @Post() @HttpCode(200)
   async make(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) {
-    const b = parse(quoteBody, body, 'Confirm the margin (0 to 99.99 percent) and choose the language of the quotation.');
+    const b = parse(quoteBody, body, 'Confirm the markup on cost (0 to 99.99 percent) and choose the language of the quotation.');
     return this.draft(req, id, b, false);
   }
 
   /** A new version over one that was already sent. */
   @Post('revise') @HttpCode(200)
   async revise(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) {
-    const b = parse(quoteBody, body, 'Confirm the margin (0 to 99.99 percent) and choose the language of the quotation.');
+    const b = parse(quoteBody, body, 'Confirm the markup on cost (0 to 99.99 percent) and choose the language of the quotation.');
     return this.draft(req, id, b, true);
   }
 

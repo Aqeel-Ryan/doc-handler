@@ -11,6 +11,7 @@ import { chaseTick, partnerForSender, recordPartnerReply } from '@spot/sourcing/
 import type { MalwareScanner, ObjectStore } from '@spot/storage';
 import type { LinkedMailHook } from '@spot/intake/service';
 import type { InboundMail } from '@spot/intake';
+import { combineLinkedMail, customerReplyHook } from './customer-reply.ts';
 
 /** The mailboxes that are connected, switched on for reading and not paused, company by company. */
 export async function readableMailboxes(db: Db): Promise<Array<{ tenantId: string; mailboxId: string }>> {
@@ -67,7 +68,7 @@ export async function pollAll(db: Db, o: PollAllOptions): Promise<number> {
       const res = await pollMailbox(db, mailboxId, async (item) => {
         const mail = await toInbound(item);
         // handleInbound catches its own failures and turns them into a card for a person; only a database outage reaches here, and then the mail is read again.
-        await runWithUsage({ tenantId }, () => handleInbound(db, tenantId, mail, { reader: o.reader, now: o.now, onLinkedMail: partnerReplyHook(o), readAttachment: readAttachmentText }));
+        await runWithUsage({ tenantId }, () => handleInbound(db, tenantId, mail, { reader: o.reader, now: o.now, onLinkedMail: combineLinkedMail(partnerReplyHook(o), customerReplyHook({ reader: o.reader, now: o.now })), readAttachment: readAttachmentText }));
       }, o.poll);
       delivered += res.delivered;
     } catch (e) {

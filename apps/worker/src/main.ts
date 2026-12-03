@@ -5,6 +5,7 @@ import { assertRuntimeRole, createPool } from '@spot/db';
 import { loadEnv } from '@spot/db/env';
 import { installUsageSink, jsonReaderFromEnv } from '@spot/llm';
 import { objectStoreFromEnv, scannerFromEnv } from '@spot/storage';
+import { afterSalesTick } from '@spot/outcome/service';
 import { alertUnclaimedAll, chaseAll, pollAll, sweepAll } from './intake.ts';
 
 loadEnv();
@@ -18,7 +19,7 @@ let files = null;
 try { files = { store: objectStoreFromEnv(process.env), scanner: scannerFromEnv(process.env) }; await files.store.ensureReady(); } catch (e) { console.error(`[worker] file storage is not available: ${(e as Error).message}. Partner replies are kept as text; their attachments are not.`); files = null; }
 
 const every = (name: string, seconds: number) => ({ name, seconds });
-const PASSES = [every('poll', Number(process.env.WORKER_POLL_SECONDS ?? 30)), every('chase', Number(process.env.WORKER_CHASE_SECONDS ?? 900)), every('unclaimed', Number(process.env.WORKER_UNCLAIMED_SECONDS ?? 300)), every('sweep', Number(process.env.WORKER_SWEEP_SECONDS ?? 300))];
+const PASSES = [every('poll', Number(process.env.WORKER_POLL_SECONDS ?? 30)), every('chase', Number(process.env.WORKER_CHASE_SECONDS ?? 900)), every('unclaimed', Number(process.env.WORKER_UNCLAIMED_SECONDS ?? 300)), every('sweep', Number(process.env.WORKER_SWEEP_SECONDS ?? 300)), every('aftersales', Number(process.env.WORKER_AFTERSALES_SECONDS ?? 900))];
 const queue = new Queue('spot', { connection: { ...connection } });
 for (const p of PASSES) await queue.upsertJobScheduler(p.name, { every: p.seconds * 1000 }, { name: p.name });
 
@@ -31,6 +32,7 @@ const worker = new Worker('spot', async (job) => {
   } else if (job.name === 'unclaimed') await alertUnclaimedAll(db);
   else if (job.name === 'sweep') await sweepAll(db);
   else if (job.name === 'chase') await chaseAll(db);
+  else if (job.name === 'aftersales') await afterSalesTick(db, new Date());
 }, { connection: { ...connection } });
 worker.on('failed', (j, e) => console.error(`[worker] ${j?.name} failed: ${e.message}`));
 console.log('worker started');

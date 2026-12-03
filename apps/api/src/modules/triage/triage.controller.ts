@@ -95,4 +95,22 @@ export class TriageController {
       return { ok: true };
     });
   }
+
+  /**
+   * Undo of "Not for us": the card opens again. Only a card THIS person closed as not for us, in the last 10 minutes; anything else answers 404 (as for a card that is not there).
+   */
+  @Post(':id/reopen') @HttpCode(200)
+  async reopen(@Req() req: AuthedRequest, @Param('id') id: string) {
+    if (!UUID.test(id)) throw notFound();
+    return withTenant(this.deps.db, req.tenantId, async (tx) => {
+      const r = await tx.query(
+        `UPDATE triage_item SET state = 'open', resolved_by = NULL, resolved_at = NULL
+         WHERE id = $1 AND state = 'not_for_us' AND resolved_by = $2 AND resolved_at > now() - interval '10 minutes' RETURNING ledger_id`, [id, req.actor]);
+      if (!r.rowCount) throw notFound();
+      if (r.rows[0].ledger_id) await tx.query(`UPDATE inbound_ledger SET reason = replace(reason, ' | decided by a person: not for us', '') WHERE id = $1`, [r.rows[0].ledger_id]);
+      await audit(tx, { actor: req.actor, action: 'triage.reopened', entity: 'triage_item', entityId: id });
+      await addTimeline(tx, { rfqId: null, actor: req.actor, kind: 'triage.reopened', data: { id } });
+      return { ok: true };
+    });
+  }
 }

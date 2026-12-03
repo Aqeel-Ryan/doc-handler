@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Patch, Post, Query, Req } from '@nestjs/common';
 import { z } from 'zod';
 import { withTenant, type Tx } from '@spot/db';
-import { addTimeline, audit, canEditRfq, loadPortResolver, rfqVisibleSql, timelineFor, type Viewer } from '@spot/kernel';
+import { addTimeline, audit, canEditRfq, loadPortResolver, portModeOfLane, rfqVisibleSql, timelineFor, type Viewer } from '@spot/kernel';
 import { claimRfq, confirmCustomerName, createRfq, NameError, passOnRfq, pasteView, reassignRfq, readerContext, releaseHold, RfqError, rfqReadiness, setReplyBasis, upsertQuestionsDraft } from '@spot/intake/service';
 import { readPlainRequest } from '@spot/intake';
 import { runWithUsage } from '@spot/llm';
@@ -54,7 +54,7 @@ const laneSchema = z.object({
 const cargoShape = {
   goods: text(2000), weightKg: num, volumeCbm: num, pieces, dangerousGoods: z.boolean().optional(), reefer: z.boolean().optional(), outOfGauge: z.boolean().optional(),
   incoterm: z.preprocess((v) => (v === '' ? null : v), z.enum(INCOTERMS).nullable().optional()), customerRole: z.enum(['buyer', 'seller']).nullable().optional(),
-  readyDate: isoDate, neededBy: isoDate, transshipmentPref: pref, viaHub: z.preprocess((v) => (v === '' ? null : v), CODE.nullable().optional()),
+  readyDate: isoDate, neededBy: isoDate, transshipmentPref: pref, viaHub: z.preprocess((v) => (typeof v === 'string' && v.trim() === '' ? null : v), z.string().trim().max(200).nullable().optional()),
 };
 const createSchema = z.object({
   customer: z.object({ id: z.string().uuid().optional(), name: z.string().trim().max(200).optional(), email: z.string().trim().toLowerCase().email().optional(), contactName: z.string().trim().max(120).optional() }).optional(),
@@ -90,6 +90,26 @@ export class RfqsController {
     for (const c of codes) {
       if (c && !(await tx.query(`SELECT 1 FROM ref_unlocode WHERE code = $1`, [c])).rowCount) throw new Coded(422, 'unknown_place', `${c} is not a place in the UN/LOCODE table.`);
     }
+  }
+
+  /**
+   * "Via a named hub": a name or a code. A code that is in the UN/LOCODE table stands; anything else goes through the same place resolver as the origin and the destination
+   * (the sea ports for FCL and LCL, else the lane's own mode). The resolver never guesses: an unknown or ambiguous name is refused (422) with the suggestions, so a person picks the place.
+   * Empty clears it (null).
+   */
+  private async resolveHub(tx: Tx, written: string | null | undefined, laneMode: (typeof MODES)[number]): Promise<string | null | undefined> {
+    if (written === undefined || written === null) return written;
+    const text = written.trim();
+    if (!text) return null;
+    const asCode = text.toUpperCase();
+    if (CODE.safeParse(asCode).success && (await tx.query(`SELECT 1 FROM ref_unlocode WHERE code = $1`, [asCode])).rowCount) return asCode;
+    const x = (await loadPortResolver(tx)).resolve(text, null, portModeOfLane(laneMode));
+    if (x.status === 'known') return x.code;
+    throw new Coded(422, 'unknown_place', 'Pick the place from the list.', { field: 'viaHub', text, suggestions: x.status === 'uncertain' ? x.suggestions : [] });
+  }
+
+  private hubNeeded(pref: string | undefined | null, hub: string | null | undefined) {
+    if (pref === 'via_hub' && !hub) throw new Coded(422, 'hub_needed', 'Name the hub, or choose another transshipment option.');
   }
 
   @Get()
@@ -143,7 +163,9 @@ export class RfqsController {
     const b = parse(createSchema, body);
     const cargo = b.cargo ?? {};
     return withTenant(this.deps.db, req.tenantId, async (tx) => {
-      await this.checkPlaces(tx, [b.lane.originLocode, b.lane.destLocode, cargo.viaHub]);
+      const viaHub = await this.resolveHub(tx, cargo.viaHub, b.lane.mode);
+      this.hubNeeded(cargo.transshipmentPref, viaHub);
+      await this.checkPlaces(tx, [b.lane.originLocode, b.lane.destLocode]);
       let customerId: string | null = null, contactId: string | null = null, nameRead: string | null = null;
       const c = b.customer;
       const contactFor = async (cid: string) => {
@@ -170,7 +192,7 @@ export class RfqsController {
         source: b.source, actor: req.actor, createdById: req.session.id, customerId, contactId, customerEmail: c?.email ?? null, customerNameRead: nameRead,
         customerPickNeeded: !customerId && (c?.name || c?.email) ? 'customer' : null,
         goods: cargo.goods ?? null, weightKg: cargo.weightKg ?? null, volumeCbm: cargo.volumeCbm ?? null, pieces: cargo.pieces ?? [], dangerousGoods: cargo.dangerousGoods, reefer: cargo.reefer, outOfGauge: cargo.outOfGauge,
-        incoterm, customerRole: cargo.customerRole, readyDate: cargo.readyDate ?? null, neededBy: cargo.neededBy ?? null, transshipmentPref: cargo.transshipmentPref, viaHubLocode: cargo.viaHub ?? null,
+        incoterm, customerRole: cargo.customerRole, readyDate: cargo.readyDate ?? null, neededBy: cargo.neededBy ?? null, transshipmentPref: cargo.transshipmentPref, viaHubLocode: viaHub ?? null,
         lane: { mode: b.lane.mode, originText: b.lane.originText ?? null, originLocode: b.lane.originLocode ?? null, destText: b.lane.destText ?? null, destLocode: b.lane.destLocode ?? null, equipment: b.lane.equipment ?? {} },
         assignment: { assigneeId: req.session.id, how: null, note: null },
       });
@@ -211,7 +233,7 @@ export class RfqsController {
           requestedBy: r.requested_by_name || r.requested_by_email ? { name: r.requested_by_name, email: r.requested_by_email } : null, forwardedByEmail: r.forwarded_by_email, source: r.source,
           unverifiedSender: r.unverified_sender, howArrived: arrivedOf({ source: r.source, assigned_how: r.assigned_how, requested_by_name: r.requested_by_name, requested_by_email: r.requested_by_email, forwarded_by_email: r.forwarded_by_email, creator_name: nm.get(r.created_by_id) ?? null }),
           cargo: { goods: r.goods, weightKg: r.weight_kg, volumeCbm: r.volume_cbm, pieces: r.pieces, dangerousGoods: r.dangerous_goods, reefer: r.reefer, outOfGauge: r.out_of_gauge, incoterm: r.incoterm, customerRole: r.customer_role, readyDate: r.ready_date, neededBy: r.needed_by },
-          transshipment: { pref: r.transshipment_pref, viaHub: r.via_hub_locode }, flags: r.flags, assumptions: r.assumptions, openQuestions: r.open_questions, heldReason: r.held_reason,
+          transshipment: { pref: r.transshipment_pref, viaHub: r.via_hub_locode, viaHubName: r.via_hub_locode ? (resolver.ref(r.via_hub_locode)?.name ?? null) : null }, flags: r.flags, assumptions: r.assumptions, openQuestions: r.open_questions, heldReason: r.held_reason,
           possibleDuplicateOf: dup, replyToRequester: r.reply_to_requester, canEdit: this.editable(req, r), canClaim: r.assignee_id === null, canPassOn: req.session.role === 'owner' || r.assignee_id === req.session.id,
         },
         lanes, messages, timeline, readiness,
@@ -225,10 +247,13 @@ export class RfqsController {
     return withTenant(this.deps.db, req.tenantId, async (tx) => {
       const r = await this.visible(req, tx, id);
       this.mustEdit(req, r);
-      await this.checkPlaces(tx, [b.lane?.originLocode, b.lane?.destLocode, b.viaHub]);
+      await this.checkPlaces(tx, [b.lane?.originLocode, b.lane?.destLocode]);
+      const laneMode = b.lane?.mode ?? ((await tx.query(`SELECT mode FROM rfq_lane WHERE rfq_id = $1 AND seq = 1`, [id])).rows[0]?.mode as (typeof MODES)[number] | undefined) ?? 'FCL';
+      const viaHub = await this.resolveHub(tx, b.viaHub, laneMode);
+      this.hubNeeded(b.transshipmentPref ?? r.transshipment_pref, viaHub === undefined ? r.via_hub_locode : viaHub);
       const cols: Record<string, unknown> = {
         goods: b.goods, weight_kg: b.weightKg, volume_cbm: b.volumeCbm, pieces: b.pieces === undefined ? undefined : JSON.stringify(b.pieces), dangerous_goods: b.dangerousGoods, reefer: b.reefer, out_of_gauge: b.outOfGauge,
-        incoterm: b.incoterm, ready_date: b.readyDate, needed_by: b.neededBy, transshipment_pref: b.transshipmentPref, via_hub_locode: b.viaHub,
+        incoterm: b.incoterm, ready_date: b.readyDate, needed_by: b.neededBy, transshipment_pref: b.transshipmentPref, via_hub_locode: viaHub,
       };
       if (b.customerRole !== undefined) { cols.customer_role = b.customerRole; cols.customer_role_set_by = b.customerRole ? req.actor : null; }
       const keys = Object.keys(cols).filter((k) => cols[k] !== undefined);

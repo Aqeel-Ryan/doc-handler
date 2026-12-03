@@ -1,9 +1,10 @@
-import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Patch, Post, Put, Req } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Patch, Post, Put, Query, Req } from '@nestjs/common';
 import { z } from 'zod';
 import { can } from '@spot/access';
 import { withTenant, type Tx } from '@spot/db';
 import { canEditRfq, rfqVisibleSql, type Viewer } from '@spot/kernel';
-import { chooseOption, createMarginRule, deleteMarginRule, getComparison, listMarginRules, marginPreview, QuotingError, reorderMarginRules, runComparison, updateMarginRule } from '@spot/quoting/service';
+import { chooseOption, createMarginRule, deleteMarginRule, EXAMPLE_COST, getComparison, listMarginRules, marginPreview, QuotingError, reorderMarginRules, runComparison, updateMarginRule } from '@spot/quoting/service';
+import { markupResult } from '@spot/quoting';
 import type { AuthedRequest } from '../../common/auth.guard.ts';
 import { DEPS, type Deps } from '../../common/deps.ts';
 import { Coded, forbidden, notFound } from '../../common/errors.ts';
@@ -14,7 +15,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const quotingError = (e: unknown): never => {
   if (e instanceof QuotingError) {
     const status = e.code === 'not_found' ? 404 : e.code === 'conflict' ? 409 : e.code === 'invalid' ? 400 : 422;
-    throw new Coded(status, e.code, e.message);
+    throw new Coded(status, e.code, e.message, e.params);
   }
   throw e;
 };
@@ -49,14 +50,18 @@ export class CompareController {
     return this.run(req, id, true, async (tx) => { await runComparison(tx, req.actor, id, { now: this.deps.now() }); return getComparison(tx, id); });
   }
 
-  /** Choose one option for the quotation. Refused (422) with the stored reason for an incomplete or not-eligible one; 409 once a quotation was sent. */
+  /**
+   * Choose one option for the quotation. A complete, eligible one is chosen as it is. An INCOMPLETE one needs `acknowledgedReasons`: the components it does not price ("destination") or their
+   * reason codes; without all of them the answer is 422 with `params.unpriced` listing what is not priced. An ineligible option, or one whose freight is unpriced, is 422 whatever is sent.
+   * 409 once a quotation was sent.
+   */
   @Post('compare/choose') @HttpCode(200)
   async choose(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) {
-    const b = parse(z.object({ optionId: z.string().uuid() }), body, 'Choose one of the options.');
-    return this.run(req, id, true, async (tx) => { const chosen = await chooseOption(tx, req.actor, id, b.optionId); return { chosen, comparison: await getComparison(tx, id) }; });
+    const b = parse(z.object({ optionId: z.string().uuid(), acknowledgedReasons: z.array(z.string().trim().max(60)).max(20).default([]) }), body, 'Choose one of the options.');
+    return this.run(req, id, true, async (tx) => { const chosen = await chooseOption(tx, req.actor, id, b.optionId, b.acknowledgedReasons, { now: this.deps.now() }); return { chosen, comparison: await getComparison(tx, id) }; });
   }
 
-  /** The margin SUGGESTED for this RFQ, the company's minimum for its mode, and the cost of the chosen option. A suggestion only: the quotation step confirms. */
+  /** The markup on cost SUGGESTED for this RFQ, the company's minimum for its mode, the cost of the chosen option, and what that markup comes to (`result`: sell, profit, margin of the sell price). A suggestion only: the quotation step confirms. */
   @Get('margin') margin(@Req() req: AuthedRequest, @Param('id') id: string) { return this.run(req, id, false, (tx) => marginPreview(tx, id)); }
 }
 
@@ -69,18 +74,26 @@ const ruleBody = z.object({
 @Controller('margin-rules')
 export class MarginRulesController {
   constructor(@Inject(DEPS) private readonly deps: Deps) {}
-  private must(req: AuthedRequest) { if (!can(req.session, 'margin.manage')) throw forbidden('Only the Owner can change margin rules.'); }
+  private must(req: AuthedRequest) { if (!can(req.session, 'margin.manage')) throw forbidden('Only the Owner can change markup rules.'); }
   private in<T>(req: AuthedRequest, fn: (tx: Tx) => Promise<T>) { return withTenant(this.deps.db, req.tenantId, fn).catch(quotingError); }
 
   @Get() async list(@Req() req: AuthedRequest) {
     return this.in(req, async (tx) => {
       const s = (await tx.query(`SELECT default_margin_pct, min_margin_pct FROM company_setting`)).rows[0] ?? {};
-      return { items: await listMarginRules(tx), defaultPct: Number(s.default_margin_pct ?? 12), minimumPct: s.min_margin_pct ?? {}, canEdit: can(req.session, 'margin.manage') };
+      const defaultPct = Number(s.default_margin_pct ?? 12);
+      return { items: await listMarginRules(tx), defaultPct, defaultExample: markupResult(EXAMPLE_COST, defaultPct), exampleCost: EXAMPLE_COST, minimumPct: s.min_margin_pct ?? {}, canEdit: can(req.session, 'margin.manage') };
     });
+  }
+
+  /** What a markup on cost comes to: `?cost=1000&pct=12` gives sell, profit and the margin of the sell price (the one definition, `markupResult`). For showing next to any place a markup is typed. */
+  @Get('preview') preview(@Query('cost') cost: string | undefined, @Query('pct') pct: string | undefined) {
+    const c = Number(cost), p = Number(pct);
+    if (cost === undefined || pct === undefined || cost.trim() === '' || pct.trim() === '' || !Number.isFinite(c) || !Number.isFinite(p) || c <= 0 || c > 1e12 || p < 0 || p >= 100) throw new Coded(400, 'invalid', 'Give a cost above zero and a markup on cost from 0 up to (not including) 100 percent.');
+    return markupResult(c, p);
   }
   @Post() create(@Req() req: AuthedRequest, @Body() body: unknown) {
     this.must(req);
-    const b = parse(ruleBody, body, 'That margin rule is not valid.');
+    const b = parse(ruleBody, body, 'That markup rule is not valid.');
     return this.in(req, (tx) => createMarginRule(tx, req.actor, b));
   }
   @Put('order') @HttpCode(200)
@@ -92,7 +105,7 @@ export class MarginRulesController {
   @Patch(':rid') patch(@Req() req: AuthedRequest, @Param('rid') rid: string, @Body() body: unknown) {
     this.must(req);
     if (!UUID.test(rid)) throw notFound();
-    const b = parse(ruleBody, body, 'That margin rule is not valid.');
+    const b = parse(ruleBody, body, 'That markup rule is not valid.');
     return this.in(req, (tx) => updateMarginRule(tx, req.actor, rid, b));
   }
   @Delete(':rid') @HttpCode(200)
