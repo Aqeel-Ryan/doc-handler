@@ -1,3 +1,4 @@
+import { DEFAULT_VOLUMETRIC_DIVISOR } from '@spot/kernel';
 import { airFreight, chargeableWeight, revenueTons, round, round2, type Chargeable } from './arith.ts';
 import type { LineBasis, Section, SheetCargo, SheetLine, SheetMode, SheetSurcharge, SurchargeKind } from './types.ts';
 
@@ -51,7 +52,7 @@ export function quantityOf(basis: LineBasis | 'percent_of_freight', mode: SheetM
     }
     case 'per_kg': {
       if (mode === 'AIR') {
-        const ch = chargeableWeight({ actualKg: pos(c.weightKg) ?? pos(e.kg), volumeCbm: pos(c.volumeCbm) ?? pos(e.cbm) }) ?? (pos(e.chargeable_kg) ? { actualKg: pos(e.chargeable_kg)!, volumetricKg: null, chargeableKg: pos(e.chargeable_kg)!, basis: 'actual' as const, kgPerCbm: 167 } : null);
+        const ch = chargeableWeight({ actualKg: pos(c.weightKg) ?? pos(e.kg), volumeCbm: pos(c.volumeCbm) ?? pos(e.cbm), divisor: c.volumetricDivisor ?? DEFAULT_VOLUMETRIC_DIVISOR }) ?? (pos(e.chargeable_kg) ? { actualKg: pos(e.chargeable_kg)!, volumetricKg: null, chargeableKg: pos(e.chargeable_kg)!, basis: 'actual' as const, divisor: c.volumetricDivisor ?? DEFAULT_VOLUMETRIC_DIVISOR } : null);
         return ch == null ? miss('weight or volume', 'no_weight') : { ok: true, q: { qty: ch.chargeableKg, unit: 'kg' }, chargeable: ch, tons: null };
       }
       const kg = pos(c.weightKg) ?? pos(e.kg);

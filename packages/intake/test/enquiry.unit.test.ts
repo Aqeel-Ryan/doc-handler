@@ -29,7 +29,7 @@ describe('each of the five modes read alone, English', () => {
     expect(e.cargo).toMatchObject({ urgency: 'urgent', incoterm: 'FOB', readyDate: '2026-11-20', goods: 'spare parts', weightKg: 500 });
     expect(e.cargo.pieces).toEqual([{ qty: 3, length_cm: 120, width_cm: 80, height_cm: 100, weight_kg: 150 }, { qty: 2, length_cm: 60, width_cm: 50, height_cm: 40, weight_kg: 25 }]);
     expect(e.equipment.pieces).toBe(5);
-    expect(e.equipment.chargeable_kg).toBe(Math.max(500, Math.round(e.cargo.volumeCbm! * 167 * 100) / 100));
+    expect(e.equipment.chargeable_kg).toBe(Math.max(500, Math.round(e.cargo.volumeCbm! * (1_000_000 / 6000) * 1000) / 1000));
     expect(e.assumptions.some((a) => a.field === 'chargeable_kg')).toBe(true);
   });
   it('FTL: trucks and type, places by road', () => {
@@ -264,5 +264,16 @@ describe('the model: rules first, every value checked against the mail', () => {
     await readEnquiry(m('Quote', vague), ctx({ reader: r }));
     expect(Object.keys((r.calls[0]!.schema as { properties: object }).properties)).not.toContain('text');
     expect(TODAY.toISOString().slice(0, 10)).toBe('2026-11-12');
+  });
+});
+
+describe('the chargeable weight assumption uses the company divisor', () => {
+  const air = (c = ctx()) => rules('Urgent air freight quote', 'Please quote air freight from Incheon Airport to Doha.\n3 pallets 120x80x100 cm, 150 kg each\n2 cartons 60x50x40 cm, 25 kg each\nCargo: spare parts. Incoterm FOB.', c);
+  it('states 6000 by default and 5000 when the company sets it', () => {
+    const a = air().assumptions.find((x) => x.field === 'chargeable_kg')!;
+    expect(a.text).toContain('6000 cm³ per kg');
+    const b = air(ctx({ volumetricDivisor: 5000 })).assumptions.find((x) => x.field === 'chargeable_kg')!;
+    expect(b.text).toContain('5000 cm³ per kg');
+    expect(air(ctx({ volumetricDivisor: 5000 })).equipment.chargeable_kg).toBeGreaterThan(air().equipment.chargeable_kg as number);
   });
 });

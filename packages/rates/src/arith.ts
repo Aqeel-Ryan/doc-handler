@@ -3,35 +3,19 @@
  * and a missing weight, volume or break is reported, never filled in. (A port of the old air-road.ts: the golden tests keep its hand-worked numbers.)
  *
  * AIR  weight breaks: per lane, a rate per kg for each break (from 0 kg, from 45 kg, from 100 kg ... as the sheet's own rows say) and an optional minimum charge. The chargeable weight is
- *      the greater of the actual weight and the volume x 167 kg per cbm (1,000,000 cm3 / 6000 cm3 per kg, rounded the way the trade quotes it). The break that applies is the highest whose
+ *      the greater of the actual weight and the volume divided by the company's volumetric divisor (cm3 per kg, in Settings; see chargeableWeight in @spot/kernel). The break that applies is the highest whose
  *      start is at or below the chargeable weight.
  * FTL  one rate per truck for a truck type on a lane, times the number of trucks.
  * LTL  a rate per kg, per pallet or per cbm, with an optional minimum charge.
  * GCC border-crossing charges are surcharge lines on the sheet (per truck, per shipment ...), applied only when the lane crosses a border.
  */
-export const AIR_KG_PER_CBM = 167;
-
 export const round = (n: number, dp: number): number => { const f = 10 ** dp; return Math.round((n + Number.EPSILON) * f) / f; };
 export const round2 = (n: number): number => round(n, 2);
 
 /** Weight or measure: LCL is charged on the greater of the volume in cbm and the weight in tonnes, never under 1. */
 export const revenueTons = (cbm: number | null, kg: number | null): number => Math.max(cbm ?? 0, (kg ?? 0) / 1000, 1);
 
-/** Volumetric weight of a volume in cbm: `kgPerCbm` (default 167). A divisor, when the caller has one (cm3 per kg), gives 1,000,000 / divisor. */
-export const volumetricKg = (volumeCbm: number, kgPerCbm: number = AIR_KG_PER_CBM): number => volumeCbm * kgPerCbm;
-
-export interface Chargeable { actualKg: number; volumetricKg: number | null; chargeableKg: number; basis: 'actual' | 'volumetric'; kgPerCbm: number }
-
-/** The chargeable weight: the greater of the actual weight and the volumetric weight. Null when the cargo gives neither. */
-export function chargeableWeight(i: { actualKg: number | null; volumeCbm: number | null; kgPerCbm?: number; divisor?: number }): Chargeable | null {
-  const factor = i.kgPerCbm ?? (i.divisor != null ? (i.divisor > 0 ? 1_000_000 / i.divisor : NaN) : AIR_KG_PER_CBM);
-  if (!(factor > 0)) throw new RangeError('The volumetric divisor must be above zero.');
-  const actual = i.actualKg != null && i.actualKg > 0 ? i.actualKg : null;
-  const vol = i.volumeCbm != null && i.volumeCbm > 0 ? i.volumeCbm * factor : null;
-  if (actual === null && vol === null) return null;
-  const useVol = vol !== null && (actual === null || vol > actual);
-  return { actualKg: actual ?? 0, volumetricKg: vol === null ? null : round(vol, 3), chargeableKg: round(useVol ? vol! : actual!, 3), basis: useVol ? 'volumetric' : 'actual', kgPerCbm: round(factor, 4) };
-}
+export { chargeableWeight, type Chargeable } from '@spot/kernel';
 
 export interface WeightBreak { fromKg: number; ratePerKg: number }
 

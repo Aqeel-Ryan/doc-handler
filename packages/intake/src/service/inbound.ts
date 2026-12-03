@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { withTenant, type Db, type Tx } from '@spot/db';
-import { addTimeline, AUTOMATION, audit, loadPortResolver, type JsonReader } from '@spot/kernel';
+import { addTimeline, AUTOMATION, audit, loadPortResolver, volumetricDivisor, type JsonReader } from '@spot/kernel';
 import {
   classifyInside, classifyMail, isOfferOrBill, KIND_WORDS, insideStanding, likelyDuplicate, linkKeys, makeInsideCheck, matchCustomer, mightBeEnquiry, needsPerson, noiseReason, readEnquiry, readPlainRequest,
   refsInNewText, type AllotUser, type CustomerCandidate, type DupRfq, type EnquiryRead, type InboundMail, type ReadPlace, type TriageKind,
@@ -89,7 +89,8 @@ async function loadContext(tx: Tx, mail: InboundMail) {
   const allotUsers: AllotUser[] = users.map((u) => ({ id: u.id, email: u.email, name: u.display_name, handle: u.handle, active: u.status === 'active' }));
   const isInside = makeInsideCheck({ userEmails: users.filter((u) => u.status === 'active').map((u) => u.email), companyDomains: domains });
   const resolver = (await loadPortResolver(tx));
-  return { company, settings, users, allotUsers, isInside, mailbox, resolver };
+  const divisor = await volumetricDivisor(tx);
+  return { company, settings, users, allotUsers, isInside, mailbox, resolver, volumetricDivisor: divisor };
 }
 
 /** `force`: a person pressed "make an RFQ from it" on a card. They decide, so the sender check, the noise rules and link-first are not applied, and what cannot be read stays blank. */
@@ -153,7 +154,7 @@ async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reade
   const users: AllotUser[] = ctx.allotUsers;
   const commonMailbox = ctx.settings.common_mailbox_address ?? '';
   const resolver = ctx.resolver;
-  const ectx = { reader, resolver, companyCountry: ctx.company.country, today: now };
+  const ectx = { reader, resolver, companyCountry: ctx.company.country, today: now, volumetricDivisor: ctx.volumetricDivisor };
 
   let read: EnquiryRead | null = null;
   let source: NewRfq['source'] = ctx.mailbox?.kind === 'common' ? 'common_mailbox' : 'own_mailbox';
@@ -398,5 +399,5 @@ export const pieceLines = (pieces: Array<{ qty: number; length_cm: number; width
 /** What the readers need about the company, for a read that is not a mailbox mail (the paste box). */
 export async function readerContext(tx: Tx) {
   const c = await loadContext(tx, { mailboxId: '00000000-0000-0000-0000-000000000000' } as InboundMail);
-  return { companyCountry: c.company.country, resolver: c.resolver, isInside: c.isInside };
+  return { companyCountry: c.company.country, resolver: c.resolver, isInside: c.isInside, volumetricDivisor: c.volumetricDivisor };
 }

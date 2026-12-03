@@ -1,5 +1,5 @@
 import type { Tx } from '@spot/db';
-import { addTimeline, audit, portModeOfLane, samePortCode } from '@spot/kernel';
+import { addTimeline, audit, portModeOfLane, samePortCode, volumetricDivisor } from '@spot/kernel';
 import { coverageSaid } from '@spot/sourcing/quote';
 import { loadRfqContext } from '@spot/sourcing/service';
 import { breakRow, applicableSurcharges, normEquipment, priceFromSheet, quantityOf, type PriceStep } from '../price.ts';
@@ -73,7 +73,7 @@ export async function sheetQuotesFor(tx: Tx, rfqId: string, o: { actor: string; 
   const oCountry = countryOf(lane.originLocode), dCountry = countryOf(lane.destLocode);
   const eq = lane.equipment;
   const laneKey = lane.mode === 'FCL' ? normEquipment(eq.container_type) : lane.mode === 'FTL' ? normEquipment(eq.truck_type) : null;
-  const cargo: SheetCargo = { weightKg: ctx.weightKg == null ? null : Number(ctx.weightKg), volumeCbm: ctx.volumeCbm == null ? null : Number(ctx.volumeCbm), equipment: eq };
+  const cargo: SheetCargo = { weightKg: ctx.weightKg == null ? null : Number(ctx.weightKg), volumeCbm: ctx.volumeCbm == null ? null : Number(ctx.volumeCbm), equipment: eq, volumetricDivisor: await volumetricDivisor(tx) };
 
   const sheets = (await tx.query(
     `SELECT id, name, version, trim(currency) AS currency, to_char(valid_from, 'YYYY-MM-DD') AS valid_from, to_char(valid_to, 'YYYY-MM-DD') AS valid_to FROM rate_sheet WHERE status = 'active' AND mode = $1 ORDER BY lower(name)`, [lane.mode])).rows;

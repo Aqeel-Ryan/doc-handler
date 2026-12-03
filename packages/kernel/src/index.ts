@@ -9,3 +9,4 @@ export * from './reference-data/index.ts';
 export * from './json-reader.ts';
 export * from './working-time.ts';
 export * from './arabic-count.ts';
+export * from './chargeable.ts';

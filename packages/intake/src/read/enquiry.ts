@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { JsonReader, PortResolver } from '@spot/kernel';
+import { chargeableWeight, DEFAULT_VOLUMETRIC_DIVISOR, type JsonReader, type PortResolver } from '@spot/kernel';
 import { stripQuoted } from '@spot/mail';
 import { BLOCKING_FIELDS, FIELD_LABEL, blocks, missingFor, modeContradiction, placeQuestion, type Missing } from './ambiguity.ts';
 import { enquiryFlags, findSecondLeg, looksLikeEnquiry, readFacts, type Facts } from './enquiry-rules.ts';
@@ -27,6 +27,8 @@ export interface EnquiryContext {
   /** ISO 3166 alpha-2 of the company: decides numeric dates (month/day only for US and PH) and tons. */
   companyCountry: string;
   today: Date;
+  /** The company's volumetric divisor (cm3 per kg, from Settings) for the chargeable weight of an air enquiry. The readers have no database: the caller loads it. */
+  volumetricDivisor?: number;
 }
 
 export interface EnquiryRead {
@@ -286,10 +288,12 @@ export function assemble(f: Facts, text: string, mail: MailText | null, ctx: Enq
       if (f.pieceCount) equipment.pieces = f.pieceCount;
       if (f.chargeableKg) equipment.chargeable_kg = f.chargeableKg;
       else if (weightKg && volumeCbm) {
-        // the chargeable weight is the greater of the actual and the volumetric weight (167 kg per cbm): arithmetic, and stated
-        const vol = Math.round(volumeCbm * 167 * 100) / 100;
-        equipment.chargeable_kg = Math.max(weightKg, vol);
-        assumptions.push({ field: 'chargeable_kg', said: `${weightKg} kg, ${volumeCbm} cbm`, text: `Chargeable weight worked out as the greater of ${weightKg} kg actual and ${vol} kg volumetric (167 kg per cbm): ${equipment.chargeable_kg} kg`, taken: { value: String(equipment.chargeable_kg), label: `${equipment.chargeable_kg} kg` }, alternatives: [], note: 'worked out from the weight and volume' });
+        // the chargeable weight is the greater of the actual and the volumetric weight (the company's divisor): the one function in the kernel, and stated
+        const divisor = ctx.volumetricDivisor ?? DEFAULT_VOLUMETRIC_DIVISOR;
+        const ch = chargeableWeight({ actualKg: weightKg, volumeCbm, divisor })!;
+        const vol = ch.volumetricKg!;
+        equipment.chargeable_kg = ch.chargeableKg;
+        assumptions.push({ field: 'chargeable_kg', said: `${weightKg} kg, ${volumeCbm} cbm`, text: `Chargeable weight worked out as the greater of ${weightKg} kg actual and ${vol} kg volumetric (${volumeCbm} cbm at ${divisor} cm³ per kg): ${equipment.chargeable_kg} kg`, taken: { value: String(equipment.chargeable_kg), label: `${equipment.chargeable_kg} kg` }, alternatives: [], note: 'worked out from the weight and volume' });
       }
       break;
     }

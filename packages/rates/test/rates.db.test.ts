@@ -166,7 +166,7 @@ describe('a quote from a sheet, for each of the five modes', () => {
       expect(Number(q!.total_amount)).toBe(342);
     });
   });
-  it('AIR with weight breaks: 600 kg and 4.32 cbm is 721.44 chargeable; the 500 kg break (line 6) at 3.90 = 2,813.62; minimum on the lane; the break row is the line it traces to', async () => {
+  it('AIR with weight breaks: 600 kg and 4.32 cbm is 720 chargeable (divisor 6000); the 500 kg break (line 6) at 3.90 = 2,808.00; minimum on the lane; the break row is the line it traces to', async () => {
     const w = await world(worlds);
     await as(w, async (tx) => {
       await activeSheet(tx, w, sheet('Air DEFRA DOH', 'AIR', [
@@ -179,8 +179,8 @@ describe('a quote from a sheet, for each of the five modes', () => {
       expect(qs).toHaveLength(1);
       expect(qs[0]).toMatchObject({ unit: 'per_kg', sheet_line_no: 6 });
       expect(Number(qs[0]!.unit_amount)).toBe(3.9);
-      expect(Number(qs[0]!.total_amount)).toBe(2813.62);
-      expect((qs[0]!.charges as any[])[0].sheet).toMatchObject({ line_no: 6, quantity: 721.44, break_from_kg: 500 });
+      expect(Number(qs[0]!.total_amount)).toBe(2808);
+      expect((qs[0]!.charges as any[])[0].sheet).toMatchObject({ line_no: 6, quantity: 720, break_from_kg: 500 });
       // a lighter cargo is a different break row, so the earlier quote is set aside and the new one stands
       await tx.query(`UPDATE rfq SET weight_kg = 10, volume_cbm = NULL WHERE id = $1`, [rfq.id]);
       const again = await sheetQuotesFor(tx, rfq.id, { actor: actor(w), now: NOW });

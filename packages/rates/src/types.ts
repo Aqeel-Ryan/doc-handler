@@ -32,4 +32,4 @@ export interface SheetSurcharge {
 }
 
 /** What the RFQ holds about the cargo: the lane's equipment (as the RFQ stores it) and the totals. */
-export interface SheetCargo { weightKg: number | null; volumeCbm: number | null; equipment: Record<string, unknown> }
+export interface SheetCargo { weightKg: number | null; volumeCbm: number | null; equipment: Record<string, unknown>; /** The company's volumetric divisor (cm3 per kg); the kernel's default when not given. */ volumetricDivisor?: number }

@@ -1,29 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { AIR_KG_PER_CBM, airFreight, chargeableWeight, normaliseBreaks, revenueTons, roadFreight, surchargeTotal, volumetricKg } from '../src/arith.ts';
+import { airFreight, chargeableWeight, normaliseBreaks, revenueTons, roadFreight, surchargeTotal } from '../src/arith.ts';
 
 /** Golden figures for air and road pricing, worked by hand (ported from the old air-road tests, with their numbers). Every rate here is made up for the test. */
-describe('chargeable weight', () => {
-  it('Spot uses 167 kg per cbm: 1 cbm is 167 kg; the old 6000 cm3 per kg divisor still gives the old figures', () => {
-    expect(AIR_KG_PER_CBM).toBe(167);
-    expect(volumetricKg(1)).toBe(167);
-    expect(volumetricKg(1, 1_000_000 / 6000)).toBeCloseTo(166.6667, 4);
+describe('chargeable weight (the kernel function, re-exported)', () => {
+  it('is the greater of actual and volumetric: 600 kg actual, 4.32 cbm at divisor 6000 = 720 kg volumetric', () => {
+    expect(chargeableWeight({ actualKg: 600, volumeCbm: 4.32, divisor: 6000 })).toMatchObject({ chargeableKg: 720, basis: 'volumetric', volumetricKg: 720, actualKg: 600 });
   });
-  it('is the greater of actual and volumetric: 600 kg actual, 4.32 cbm x 167 = 721.44 kg volumetric, so 721.44 volumetric', () => {
-    expect(chargeableWeight({ actualKg: 600, volumeCbm: 4.32 })).toMatchObject({ chargeableKg: 721.44, basis: 'volumetric', volumetricKg: 721.44, actualKg: 600 });
-  });
-  it('the old divisor 6000 gives the old hand-worked 720 kg for the same cargo', () => {
-    expect(chargeableWeight({ actualKg: 600, volumeCbm: 4.32, divisor: 6000 })).toMatchObject({ chargeableKg: 720, basis: 'volumetric', volumetricKg: 720 });
+  it('1 cbm is 166.667 kg at divisor 6000', () => {
+    expect(chargeableWeight({ actualKg: null, volumeCbm: 1, divisor: 6000 })).toMatchObject({ chargeableKg: 166.667, volumetricKg: 166.667, basis: 'volumetric' });
   });
   it('actual wins when it is heavier: 900 kg actual, 4.32 cbm', () => {
-    expect(chargeableWeight({ actualKg: 900, volumeCbm: 4.32 })).toMatchObject({ chargeableKg: 900, basis: 'actual' });
+    expect(chargeableWeight({ actualKg: 900, volumeCbm: 4.32, divisor: 6000 })).toMatchObject({ chargeableKg: 900, basis: 'actual' });
   });
   it('a different divisor: 5000 gives 864 kg for the same volume', () => {
     expect(chargeableWeight({ actualKg: 600, volumeCbm: 4.32, divisor: 5000 })!.chargeableKg).toBe(864);
   });
   it('only one of the two is enough; neither is null', () => {
-    expect(chargeableWeight({ actualKg: 250.3, volumeCbm: null })!.chargeableKg).toBe(250.3);
-    expect(chargeableWeight({ actualKg: null, volumeCbm: 1.2 })).toMatchObject({ chargeableKg: 200.4, basis: 'volumetric' });
-    expect(chargeableWeight({ actualKg: null, volumeCbm: null })).toBeNull();
+    expect(chargeableWeight({ actualKg: 250.3, volumeCbm: null, divisor: 6000 })!.chargeableKg).toBe(250.3);
+    expect(chargeableWeight({ actualKg: null, volumeCbm: 1.2, divisor: 6000 })).toMatchObject({ chargeableKg: 200, basis: 'volumetric' });
+    expect(chargeableWeight({ actualKg: null, volumeCbm: null, divisor: 6000 })).toBeNull();
     expect(() => chargeableWeight({ actualKg: 1, volumeCbm: 1, divisor: 0 })).toThrow(/divisor/);
   });
 });

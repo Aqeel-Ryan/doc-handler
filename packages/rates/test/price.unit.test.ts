@@ -40,16 +40,16 @@ describe('priceFromSheet: hand-worked figures', () => {
   describe('air with weight breaks, chargeable weight and a minimum', () => {
     const rows = [[0, 6.8, 150], [45, 5.9, null], [100, 5.1, null], [300, 4.4, null], [500, 3.9, null], [1000, 3.5, null]].map(([f, r, m], i) => line({ lineNo: i + 2, basis: 'per_kg', amount: r as number, breakFrom: f as number, minCharge: m as number | null, originLocode: 'DEFRA', destLocode: 'QADOH' }));
     const air = (cargo: { weightKg: number | null; volumeCbm: number | null }, surcharges: SheetSurcharge[] = []) => priceFromSheet({ ...base, mode: 'AIR', line: rows[0]!, group: rows, cargo: { ...cargo, equipment: {} }, surcharges });
-    it('600 kg and 4.32 cbm: chargeable 4.32 x 167 = 721.44 kg, the 500 kg break (line 6): 721.44 x 3.90 = 2,813.62; fuel 0.85 per kg adds 613.22', () => {
+    it('600 kg and 4.32 cbm: chargeable 4.32 cbm / 6000 cm3 per kg = 720 kg, the 500 kg break (line 6): 720 x 3.90 = 2,808.00; fuel 0.85 per kg adds 612.00', () => {
       const r = air({ weightKg: 600, volumeCbm: 4.32 }, [sur({ lineNo: 9, basis: 'per_kg', amount: 0.85, label: 'Fuel' })]);
-      expect(r).toMatchObject({ ok: true, unit: 'per_kg', unitAmount: 3.9, freight: 3426.84 });
+      expect(r).toMatchObject({ ok: true, unit: 'per_kg', unitAmount: 3.9, freight: 3420 });
       if (r.ok) {
-        expect(r.chargeable).toMatchObject({ chargeableKg: 721.44, basis: 'volumetric' });
-        expect(r.steps[0]).toMatchObject({ kind: 'rate', lineNo: 6, qty: 721.44, amount: 3.9, total: 2813.62, breakFromKg: 500 });
-        expect(r.steps[1]).toMatchObject({ kind: 'surcharge', lineNo: 9, qty: 721.44, total: 613.22 });
+        expect(r.chargeable).toMatchObject({ chargeableKg: 720, basis: 'volumetric' });
+        expect(r.steps[0]).toMatchObject({ kind: 'rate', lineNo: 6, qty: 720, amount: 3.9, total: 2808, breakFromKg: 500 });
+        expect(r.steps[1]).toMatchObject({ kind: 'surcharge', lineNo: 9, qty: 720, total: 612 });
       }
     });
-    it('900 kg and 1 cbm: actual wins (167 kg volumetric): 900 x 3.90 = 3,510.00', () => {
+    it('900 kg and 1 cbm: actual wins (166.667 kg volumetric): 900 x 3.90 = 3,510.00', () => {
       expect(air({ weightKg: 900, volumeCbm: 1 })).toMatchObject({ ok: true, freight: 3510 });
     });
     it('10 kg: 10 x 6.80 = 68 is under the 150 minimum of the lane: freight 150, and the minimum step says so', () => {
