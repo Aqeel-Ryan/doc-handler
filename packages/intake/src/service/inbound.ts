@@ -23,7 +23,13 @@ export type InboundOutcome =
   | { outcome: 'noise'; reason: string }
   | { outcome: 'duplicate_mail'; reason: string };
 
-export interface InboundOptions { reader: JsonReader | null; now?: Date }
+/**
+ * What a mail that belongs to an RFQ may do beyond being noted: the sourcing package registers a hook that stores a partner's reply and reads its quote.
+ * Returns what to write in the ledger (a reason and an intent), or null when the mail is not for it. A hook that throws is rolled back to a savepoint, so the
+ * mail is still noted ("handled") and a person is told; it never fails the whole intake.
+ */
+export type LinkedMailHook = (tx: Tx, mail: InboundMail, rfq: { id: string; reference: string; assignee_id: string | null }) => Promise<{ reason: string; intent: string } | null>;
+export interface InboundOptions { reader: JsonReader | null; now?: Date; onLinkedMail?: LinkedMailHook }
 interface MailboxRow { id: string; kind: 'personal' | 'common'; user_id: string; address: string }
 
 export const messageKey = (m: Pick<InboundMail, 'messageId' | 'mailboxId' | 'providerId'>) =>
@@ -49,7 +55,7 @@ export async function handleInbound(db: Db, tenantId: string, mail: InboundMail,
   if (!ledgerId) return { outcome: 'duplicate_mail', reason: 'This mail was already taken in.' };
   // 2. processing; a failure is never silent
   try {
-    return await withTenant(db, tenantId, (tx) => processInbound(tx, mail, ledgerId, o.reader, now));
+    return await withTenant(db, tenantId, (tx) => processInbound(tx, mail, ledgerId, o.reader, now, undefined, o.onLinkedMail));
   } catch (err) {
     const reason = `Processing failed: ${cut(err instanceof Error ? err.message : String(err), 200)}`;
     return withTenant(db, tenantId, async (tx) => {
@@ -84,7 +90,7 @@ async function loadContext(tx: Tx, mail: InboundMail) {
 }
 
 /** `force`: a person pressed "make an RFQ from it" on a card. They decide, so the sender check, the noise rules and link-first are not applied, and what cannot be read stays blank. */
-async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reader: JsonReader | null, now: Date, force?: { userId: string }): Promise<InboundOutcome> {
+async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reader: JsonReader | null, now: Date, force?: { userId: string }, onLinkedMail?: LinkedMailHook): Promise<InboundOutcome> {
   // one mail at a time per company: two mailboxes holding the same mail must not both make an RFQ
   await tx.query(`SELECT pg_advisory_xact_lock(hashtext(app_current_tenant()::text || ':inbound'))`);
   const ctx = await loadContext(tx, mail);
@@ -108,9 +114,9 @@ async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reade
     if (r) { linked = r; how = l.kind === 'thread' ? 'the same conversation' : 'a reply or a copy of a mail we already hold'; break; }
   }
   if (!linked && !force) {
-    for (const ref of refsInNewText(mail.text)) {
+    for (const ref of [...new Set([...refsInNewText(mail.subject), ...refsInNewText(mail.text)])]) {   // our reference rides in the subject of what we send
       const r = (await tx.query(`SELECT id, reference, assignee_id FROM rfq WHERE reference = $1`, [ref])).rows[0];
-      if (r) { linked = r; how = `its reference ${ref} in the new text`; break; }
+      if (r) { linked = r; how = `its reference ${ref} in the subject or new text`; break; }
     }
   }
   if (linked) {
@@ -118,8 +124,21 @@ async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reade
     if (keys.thread) await tx.query(`INSERT INTO rfq_mail_link (tenant_id, rfq_id, kind, key_hash) VALUES (app_current_tenant(), $1, 'thread', $2) ON CONFLICT DO NOTHING`, [linked.id, keys.thread]);
     await addTimeline(tx, { rfqId: linked.id, actor: AUTOMATION, kind: 'mail.arrived', data: { from: mail.from.address, subject: cut(mail.subject, 200), unverified: !mail.senderCheck.verified } });
     if (linked.assignee_id) await tx.query(`INSERT INTO alert (tenant_id, user_id, kind, rfq_id, text) VALUES (app_current_tenant(), $1, 'mail_on_rfq', $2, $3)`, [linked.assignee_id, linked.id, `${linked.reference}: a new mail arrived on this RFQ.`]);
-    const reason = `belongs to ${linked.reference} (${how}); nothing was changed on it`;
-    await finish(tx, ledgerId, 'handled', reason, linked.id, 'linked');
+    let reason = `belongs to ${linked.reference} (${how}); nothing was changed on it`;
+    let intent = 'linked';
+    if (onLinkedMail) {
+      await tx.query('SAVEPOINT linked_hook');
+      try {
+        const done = await onLinkedMail(tx, mail, linked);
+        await tx.query('RELEASE SAVEPOINT linked_hook');
+        if (done) { reason = `belongs to ${linked.reference} (${how}); ${done.reason}`; intent = done.intent; }
+      } catch (err) {
+        await tx.query('ROLLBACK TO SAVEPOINT linked_hook');
+        reason = `belongs to ${linked.reference} (${how}); it could not be read further: ${cut(err instanceof Error ? err.message : String(err), 120)}`;
+        if (linked.assignee_id) await tx.query(`INSERT INTO alert (tenant_id, user_id, kind, rfq_id, text) VALUES (app_current_tenant(), $1, 'review_open', $2, $3)`, [linked.assignee_id, linked.id, `${linked.reference}: a mail on this RFQ could not be read; please look at it.`]);
+      }
+    }
+    await finish(tx, ledgerId, 'handled', reason, linked.id, intent);
     return { outcome: 'handled', rfqId: linked.id, reason };
   }
 
