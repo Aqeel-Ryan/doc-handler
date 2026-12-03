@@ -1,0 +1,176 @@
+import { parseAmount, parseLooseDate, round2 } from '@spot/intake';
+import type { Mode, PartnerDecline, PartnerOptions, PartnerQuoteRead, QuoteUnit, ReplyMail } from '../contracts.ts';
+import { readCharges, saidBasis } from './charges.ts';
+import { coverageSaid, routingSaid } from './coverage.ts';
+import { CURRENCIES, CURRENCY_ALT, codeOk, normaliseCurrencyWords, toIso } from './currencies.ts';
+import { chargeText, rulesText } from './text.ts';
+
+/** The rules' reading of a partner's reply: no model. What the model path checks against, and the whole reading when there is no model. */
+export type RulesRead = PartnerQuoteRead | PartnerDecline | PartnerOptions | null;
+export type RulesLane = { mode: Mode; equipment: Record<string, unknown> };
+
+const DECLINE = /\b(unable to (?:offer|quote|assist|support)|cannot (?:offer|quote|assist|support)|can'?t (?:offer|quote)|not able to (?:offer|quote)|no (?:space|capacity|service|equipment)|fully booked|regret to|do not (?:cover|serve|handle) this)\b|نعتذر عن (?:تقديم|عرض)|لا يمكننا (?:تقديم|عرض)/i;
+
+const CBM = /cbm|cubic|m3|m³|cu\.?m|w\s*\/\s*m|r\s*\/\s*t|rev(?:enue)?\.?\s*ton|frt\s*ton/i;
+const unitOf = (u: string): QuoteUnit =>
+  CBM.test(u) ? 'per_cbm' // W/M (weight or measure) and R/T (revenue ton): the LCL unit, charged like a cbm
+    : /^\s*(?:kgs?|kilo)/i.test(u) ? 'per_kg'
+    : /pallet|plt/i.test(u) ? 'per_pallet'
+    : /truck|trip|load|trailer|vehicle|move/i.test(u) ? 'per_truck'
+    : 'per_container';
+
+const PER_UNIT = String.raw`(?:\s*(?:/|per|a|each|\bx)\s*(20\s*['’]?\s*(?:gp|dc|ft|hc)?|40\s*['’]?\s*(?:gp|dc|ft|hc|hq)?|45\s*['’]?\s*(?:hc|hq)?|container|cntr|ctr|box|teu|feu|truck(?:load)?|trip|load|trailer|vehicle|move|kgs?|kilo(?:gram)?s?|pallets?|plt|cbm|cubic\s+met(?:er|re)|m3|m³|cu\.?m|w\s*\/\s*m|r\s*\/\s*t|rev(?:enue)?\.?\s*ton|frt\s*ton)|\s+(w\s*\/\s*m|r\s*\/\s*t)\b)`;
+
+interface Cand { currency: string; amount: number; unit: QuoteUnit; said?: string; line: string; seg: string; stale: boolean; odd: boolean }
+type Found = { currency: string; amount: number; unit: QuoteUnit; said?: string };
+
+export function heuristicQuote(mail: ReplyMail, today: Date, lane: RulesLane | null): RulesRead {
+  const text = normaliseCurrencyWords(rulesText(mail));
+  const cur = `(${CURRENCY_ALT}|US\\$|\\$|€|£)`;
+  const num = String.raw`(\d[\d,.']*\d|\d)`;
+  let found: Found | null = null;
+  let options: PartnerOptions['options'] | null = null;
+  let priceNote: string | null = null;
+  let priceUncertain = false;
+  const extras = readCharges(chargeText(mail));
+  // What the charge reader placed under origin, destination or other local charges is not the freight, whatever its line looks like.
+  const notFreight = new Set(extras.charges.filter((c) => c.section !== 'freight').map((c) => `${c.currency}|${c.amount}`));
+  // "USD 1,850 per 40HC", "$1850/cbm", "1,850 USD per container". EVERY price on a line is looked at with the words just before it, so
+  // "O/F USD 1850/40HC + THC USD 180" is the freight and not the THC; a minimum, an expired earlier rate and a local charge are not the price.
+  const reA = new RegExp(`${cur}[ \\t]*${num}${PER_UNIT}`, 'gi');
+  const reB = new RegExp(`${num}[ \\t]*${cur}(?![A-Za-z])${PER_UNIT}`, 'gi');
+  const LOCAL = /\b(local|origin chg|dest(?:ination)?\s*(?:chg|charges?)|thc|d\/o|cfs|handling|customs clearance|documentation|doc fee|doc|dthc|othc|waiting|detention|demurrage|storage)\b/i;
+  const TOTALISH = /=>|→|\ball-?in(?:clusive)?\b|\btotal\b|\bttl\b|\bnett?\b|\bsum\b|\bgrand\b/i;
+  const PART = /\b(o\/f|ocean freight|air freight|freight|baf|caf|lss|pss|ebs|surcharge|bunker)\b/i;
+  const STALE = /\b(previous(?:ly)?|old|expired|earlier|former|was|last (?:time|quote|rate|month|week))\b/i;
+  const ON_TOP = /\b(?:subj(?:ect)?\.? to|plus|additional|extra|on top)\b[^\d\n]{0,25}$|\+\s*(?:\w+\s){0,2}$/i;
+  const cands: Cand[] = [];
+  const onTop: string[] = [];
+  for (const line of text.split('\n')) {
+    const ms = [...[...line.matchAll(reA)].map((m) => ({ i: m.index!, len: m[0].length, c: m[1]!, n: m[2]!, u: m[3] ?? m[4]! })), ...[...line.matchAll(reB)].map((m) => ({ i: m.index!, len: m[0].length, c: m[2]!, n: m[1]!, u: m[3] ?? m[4]! }))].filter((m) => codeOk(m.c)).sort((a, b) => a.i - b.i);
+    let prevEnd = 0;
+    for (const m of ms) {
+      if (m.i < prevEnd) continue;
+      const seg = line.slice(prevEnd, m.i);
+      prevEnd = m.i + m.len;
+      const amount = parseAmount(m.n);
+      if (!amount) continue;
+      const currency = toIso(m.c);
+      const label = (seg.replace(/[\s:;,(=>→\-–@+]+$/g, '').split(/[:;(,+]|\.\s/).pop() ?? '').trim();
+      if (LOCAL.test(label || seg) || notFreight.has(`${currency}|${round2(amount)}`)) continue;
+      if (/\bmin(?:imum)?\.?(?: charge| freight)?\s*:?\s*$/i.test(seg)) continue;
+      if (ON_TOP.test(seg) && /\b(pss|gri|ebs|lss|baf|caf|surcharge|bunker|war risk|congestion)\b/i.test(seg)) { onTop.push(`${label || 'Surcharge'} ${currency} ${amount} on top of the rate`); continue; }
+      cands.push({ currency, amount, unit: unitOf(m.u), said: saidBasis(m.u), line, seg, stale: STALE.test(seg) && !/\b(new|revised|now|same as|still)\b/i.test(seg), odd: /^\d{1,3}\.\d{3}$/.test(m.n) });
+    }
+  }
+  const live = cands.some((c) => !c.stale) ? cands.filter((c) => !c.stale) : cands;
+  if (live.length) {
+    const totalish = live.find((c) => TOTALISH.test(c.seg)) ?? live.find((c) => TOTALISH.test(c.line));
+    const distinct = new Set(live.map((c) => `${c.currency}${c.amount}${c.unit}`));
+    let pick: Cand | null = null;
+    if (totalish) pick = totalish;
+    else if (distinct.size === 1) pick = live[0]!;
+    else if (live.every((c) => c.currency === live[0]!.currency && c.unit === live[0]!.unit && PART.test(c.seg || c.line))) {
+      found = { currency: live[0]!.currency, unit: live[0]!.unit, said: live[0]!.said, amount: round2(live.reduce((t, c) => t + c.amount, 0)) };
+      priceNote = `Added up the parts the mail lists (${live.map((c) => c.amount).join(' + ')}): check the total.`; priceUncertain = true;
+    } else {
+      // Several different prices that are neither parts of one rate nor a total: options. Nothing is taken; a person chooses.
+      const seen = new Set<string>();
+      options = live.filter((c) => { const k = `${c.currency}${c.amount}${c.unit}`; if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 8)
+        .map((c) => ({ currency: c.currency, unit_amount: c.amount, unit: c.unit, ...(c.said ? { unit_said: c.said } : {}), label: c.line.trim().slice(0, 140) }));
+    }
+    if (pick) {
+      found = pick;
+      // "3.700": three thousand seven hundred (as written in much of Europe) or 3.7? Not guessed silently.
+      if (pick.odd) { priceNote = `“${pick.amount}” was written with a dot and three digits: it could be ${pick.amount} or ${round2(pick.amount * 1000)}. Check it.`; priceUncertain = true; }
+    }
+  }
+  if (onTop.length) priceNote = [priceNote, `${onTop.join('; ')}.`].filter(Boolean).join(' ');
+  if (options) return { kind: 'options', options, read_by: 'rules' };
+  if (!found) {
+    // A lump sum: "total USD 3,700", "all-in 3700 USD", "rate: USD 3,700", "QAR 850 all inclusive"
+    const l = new RegExp(String.raw`(?:total|all-?in|lump\s*sum|rate|offer|quote|price)[^\d\n$€£]{0,20}${cur}[ \t]*${num}`, 'i').exec(text)
+      ?? new RegExp(String.raw`(?:total|all-?in|lump\s*sum|rate|offer|quote|price)[^\d\n$€£]{0,20}${num}[ \t]*${cur}(?![A-Za-z])`, 'i').exec(text)
+      ?? new RegExp(String.raw`${cur}[ \t]*${num}[^\d\n]{0,15}(?:all[- ]?in(?:clusive)?|total|lump\s*sum|nett?)\b`, 'i').exec(text)
+      ?? new RegExp(String.raw`${num}[ \t]*${cur}(?![A-Za-z])[^\d\n]{0,15}(?:all[- ]?in(?:clusive)?|total|lump\s*sum|nett?)\b`, 'i').exec(text);
+    if (l) {
+      const isCur = (s: string) => CURRENCIES.concat(['US$', '$', '€', '£']).some((c) => c.toLowerCase() === s.toLowerCase());
+      const [curTok, amtTok] = isCur(l[1]!) ? [l[1]!, l[2]!] : [l[2]!, l[1]!];
+      const n = parseAmount(amtTok);
+      if (n && n >= 50 && codeOk(curTok) && !notFreight.has(`${toIso(curTok)}|${round2(n)}`)) found = { currency: toIso(curTok), amount: n, unit: 'lump_sum' }; // a freight total is never under 50
+    }
+  }
+  // A rate sheet: a table with one row per container size (or an LCL rate per cbm), the currency in a heading.
+  let confidence: PartnerQuoteRead['confidence'] = 'likely';
+  if (found && priceUncertain) confidence = 'unsure';
+  if (!found) {
+    const t = tableRate(text, lane);
+    if (t) { found = t; confidence = 'unsure'; }
+  }
+  if (!found) return DECLINE.test(text) ? { kind: 'declined', reason: DECLINE.exec(text)?.[0] ?? null, read_by: 'rules' } : null;
+
+  // "30-32 days": the LONGER end is kept, because the transit time is used to check the customer's deadline.
+  const transit = /(?:transit(?:\s*time)?|t\/t|tt)[^\d\n]{0,15}(\d{1,3})\s*(?:(?:-|–|to)\s*(\d{1,3})\s*)?days?/i.exec(text) ?? /(\d{1,3})\s*(?:(?:-|–|to)\s*(\d{1,3})\s*)?days?\s*transit/i.exec(text);
+  const D = String.raw`((?:end|eom)(?: of)?\s+[A-Za-z]{3,9}(?:,?\s+\d{4})?|\d{1,2}[\s/.-]+[A-Za-z]{3,9}\.?[\s/.,-]+(?:\d{4}|\d{2}(?![:\d]))|\d{4}-\d{2}-\d{2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9}(?:,?\s+\d{4})?|[A-Za-z]{3,9}\.?\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{4})?)`;
+  const dt = (re: RegExp) => { const m = re.exec(text); return m ? parseLooseDate(m[1]!, today) : null; };
+  // "Carrier: ONE" says it outright; the others are a fallback. A quotation as a PDF or Word table has no colon: a label at the start of a line, then the value (starting with a capital or a
+  // digit, so "Carrier will confirm" is not read as a carrier). The text has its runs of spaces already collapsed, so a space is all that is left between label and value.
+  const carrier = /\bcarrier\s*[:-]\s*([A-Za-z0-9 &./-]{2,40})/i.exec(text) ?? /(?:line|vessel|service)\s*[:-]\s*([A-Za-z0-9 &./-]{2,40})/i.exec(text)
+    ?? /^[ \t]*(?:[Cc]arrier|CARRIER|[Ss]hipping [Ll]ine|[Oo]cean [Cc]arrier|[Aa]irline)[ \t]+([A-Z0-9][A-Za-z0-9 &./-]{1,39})/m.exec(text); // no i flag: the value must really start with a capital or a digit
+  const route = routingSaid(text);
+  return {
+    kind: 'quote', currency: found.currency, unit_amount: found.amount, unit: found.unit, ...(found.said ? { unit_said: found.said } : {}),
+    transit_days: transit ? Math.max(+transit[1]!, +(transit[2] ?? 0)) : null,
+    etd: dt(new RegExp(String.raw`(?:etd|sailing|sails|departure|departs|vessel departs)[^.\n\d]{0,25}${D}`, 'i')),
+    valid_until: dt(new RegExp(String.raw`(?:valid(?:ity)?|good)\s*[:-]?\s*(?:until|till|through|to|thru)?\s*${D}`, 'i')),
+    carrier: carrier ? carrier[1]!.trim().replace(/\s+/g, ' ') : null, notes: conditionsOf(text, priceNote ?? (confidence === 'unsure' ? 'Read from a rate sheet: check the price against the attachment.' : null)),
+    routing: route?.routing ?? null, via_port: route?.via_port ?? null, coverage: coverageSaid(text),
+    charges: extras.charges, charge_notes: extras.charge_notes, warnings: extras.warnings,
+    confidence, read_by: 'rules',
+  };
+}
+
+/** The conditions a rate comes with (what is not included, subject-to clauses, packing limits), kept as the partner wrote them, for a person to read. */
+function conditionsOf(text: string, lead: string | null): string | null {
+  const COND = /\b(subj(?:ect)? to|not incl|excl|origin local|local chg|dest(?:ination)? chg|palleti[sz]ed|max(?:imum)? \d|must be|min(?:imum)? \d|non[- ]?dg|dg\b|space|surcharge)/i;
+  const lines = text.split('\n').map((l) => l.trim()).filter((l) => l.length > 3 && l.length < 200 && COND.test(l) && !/^cargo\b/i.test(l) && !/=>|→/.test(l) && !new RegExp(`(?<![A-Za-z])(?:${CURRENCIES.join('|')})(?![A-Za-z]) ?\\d|\\$ ?\\d`).test(l) && !/\b(?:charges?|chgs?)\b[^.]{0,60}$/i.test(l.replace(/not incl.*$/i, '')));
+  const out = [lead, ...lines].filter(Boolean).join(' · ');
+  return out ? out.slice(0, 500) : null;
+}
+
+const norm = (t: string) => t.toUpperCase().replace(/[^A-Z0-9]/g, '').replace('HQ', 'HC');
+
+/**
+ * Reads a rate table: lines such as "40HC   2,200", "40' HC: USD 2200", "LCL per cbm 85". Picks the row for the container type
+ * the lane asked for; a lump of rows with no container type is not guessed at. The currency is the first one named anywhere on the sheet.
+ */
+function tableRate(text: string, lane: RulesLane | null): Found | null {
+  const cur = new RegExp(`(${CURRENCY_ALT})|(US\\$|\\$|€|£)`, 'i').exec(text);
+  if (!cur || !codeOk(cur[1] ?? 'USD')) return null;
+  const currency = cur[2] ? toIso(cur[2]) : toIso(cur[1]!);
+  const num = /(\d{1,3}(?:[,.]\d{3})+(?:[.,]\d{1,2})?|\d{2,6}(?:[.,]\d{1,2})?)/;
+  const containerType = typeof lane?.equipment.container_type === 'string' ? lane.equipment.container_type : null;
+  if (lane?.mode === 'LCL') {
+    for (const line of text.split('\n')) {
+      if (!/\b(lcl|cbm|cubic|w\/m|m3)\b/i.test(line)) continue;
+      const m = num.exec(line.replace(/\b\d+\s*(days?|kg|kgs)\b/gi, ''));
+      const n = m ? parseAmount(m[1]!) : null;
+      if (n && n >= 5 && n < 2000) return { currency, amount: n, unit: 'per_cbm' };
+    }
+  }
+  if (lane?.mode === 'FCL' && containerType) {
+    const want = norm(containerType);
+    for (const line of text.split('\n')) {
+      const row = /\b(20|40|45)\s*['’]?\s*(GP|DC|HC|HQ|FT|STD|DRY)?\b/i.exec(line);
+      if (!row) continue;
+      const type = norm(`${row[1]}${row[2] ?? ''}`);
+      const sameSize = type.startsWith(want.slice(0, 2));
+      if (!(type === want || (sameSize && (!row[2] || /^(GP|DC|STD|DRY|FT)$/i.test(row[2]) && /GP|DC/.test(want))))) continue;
+      const rest = line.slice((row.index ?? 0) + row[0].length);
+      const m = num.exec(rest);
+      const n = m ? parseAmount(m[1]!) : null;
+      if (n && n >= 100) return { currency, amount: n, unit: 'per_container' };
+    }
+  }
+  return null;
+}

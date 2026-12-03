@@ -1,0 +1,23 @@
+/** The 3-letter currency codes a partner's price may be written in. One list: the rules, the charge reader and the model's answer are all checked against it. */
+export const CURRENCIES: readonly string[] = [
+  'USD', 'EUR', 'GBP', 'AED', 'QAR', 'SAR', 'KWD', 'BHD', 'OMR', 'INR', 'CNY', 'SGD', 'JPY', 'KRW',
+  'EGP', 'JOD', 'TRY', 'PKR', 'BDT', 'LKR', 'THB', 'MYR', 'VND', 'IDR', 'AUD', 'NZD', 'CAD', 'CHF', 'SEK', 'NOK', 'DKK', 'ZAR',
+];
+
+export const CURRENCY_SYMBOLS: Record<string, string> = { '$': 'USD', 'US$': 'USD', '€': 'EUR', '£': 'GBP' };
+
+/** A symbol or a code as written, as the 3-letter code. */
+export const toIso = (c: string): string => CURRENCY_SYMBOLS[c] ?? c.toUpperCase();
+
+/** The code list as a regex alternation, never matching inside a longer word ("SUSD", "TRYING"). */
+export const CURRENCY_ALT = `(?<![A-Za-z])(?:${CURRENCIES.join('|')})(?![A-Za-z])`;
+
+/** "try" is also an English word: only the capitals are a currency. Every other code is read in any case ("usd"). */
+export const codeOk = (token: string): boolean => token.toUpperCase() !== 'TRY' || token === 'TRY';
+
+/** How people write currencies: "QR 900", "Dhs 500", "US dollars". A bare "riyals" is left alone (Qatari or Saudi: not guessed). */
+export function normaliseCurrencyWords(text: string): string {
+  return text
+    .replace(/\bQ\.?R\.?S?\.?(?= ?\d)|\bqatari riyals?\b/gi, 'QAR').replace(/\bS\.?R\.?(?= ?\d)|\bsaudi riyals?\b/gi, 'SAR')
+    .replace(/\b(?:Dhs?\.?(?= ?\d)|(?:uae )?dirhams?\b)/gi, 'AED').replace(/\bUS ?dollars?\b/gi, 'USD');
+}

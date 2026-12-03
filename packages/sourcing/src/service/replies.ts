@@ -1,0 +1,395 @@
+import { createHash, randomUUID } from 'node:crypto';
+import type { Tx } from '@spot/db';
+import { addTimeline, audit, type JsonReader } from '@spot/kernel';
+import type { Coverage, ObjectStorePort, PartnerReplyRead, QuoteCharge, QuoteUnit, ReadPartnerReply, ScannerPort, TotalFor } from '../contracts.ts';
+import { alertAssignee, companyInfo, loadRfqContext, type RfqContext } from './context.ts';
+import { assertNoCustomer } from './customer-guard.ts';
+import { clip, SOURCING_ACTOR, SourcingError } from './errors.ts';
+import { partnerFollowupMessage, toRequestInput, type FollowupAsk } from './request-text.ts';
+
+/**
+ * What partners answered: the mail (its text capped at 20,000 characters, its files kept after a malware scan), what was read from it, and what a person entered
+ * or corrected. A reply is never silently dropped: a file that is refused is recorded with why; a mail that could not be read is an alert for a person.
+ */
+export const REPLY_BODY_CAP = 20_000;
+export const MAX_FILES = 10;
+export const MAX_FILE_BYTES_TOTAL = 20 * 1024 * 1024;
+const ALLOWED_EXT = new Set(['pdf', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'tif', 'tiff', 'bmp', 'heic', 'xls', 'xlsx', 'csv', 'doc', 'docx', 'txt', 'eml']);
+const BAD_MIME = /x-msdownload|x-dosexec|x-executable|x-sh\b|x-bat|javascript|ecmascript|text\/html|image\/svg|x-msi|java-archive/i;
+const TEXT_EXT = new Set(['txt', 'csv', 'eml']);
+const UNITS: readonly QuoteUnit[] = ['per_container', 'per_cbm', 'per_kg', 'per_truck', 'per_pallet', 'lump_sum'];
+const PLACE_KINDS = ['port', 'airport', 'door'];
+
+export interface ReplyAttachment { filename: string; mime: string; bytes: Uint8Array }
+export interface ReplyInput { rfqId: string; partnerId: string; from: string | null; subject: string; body: string; messageId: string | null; receivedAt: Date; attachments: ReplyAttachment[] }
+export interface ReplyDeps { readReply: ReadPartnerReply; store: ObjectStorePort; scanner: ScannerPort; totalFor: TotalFor; reader: JsonReader | null; now?: Date }
+export interface StoredFile { id: string | null; filename: string; status: 'stored' | 'refused_malware' | 'refused_limit' | 'refused_type'; reason: string | null }
+export interface ReplyResult { replyId: string; duplicate: boolean; outcome: ReplyOutcome; quoteId: string | null; truncated: boolean; files: StoredFile[]; notes: string[] }
+export type ReplyOutcome = 'quote' | 'options' | 'declined' | 'question' | 'nothing';
+
+const sha256 = (b: Uint8Array | string) => createHash('sha256').update(b).digest('hex');
+const ext = (name: string) => (/\.([A-Za-z0-9]{1,8})$/.exec(name)?.[1] ?? '').toLowerCase();
+const safeName = (n: string) => clip(Array.from(n.replace(/^.*[\\/]/, '')).filter((c) => c.charCodeAt(0) > 31 && c.charCodeAt(0) !== 127).join('').trim() || 'file', 200);
+/** JSON with the keys in order, so two objects that say the same thing compare equal (Postgres keeps jsonb keys in its own order). */
+const canon = (v: unknown): string => JSON.stringify(v, (_k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b))) : x));
+const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+const isDate = (s: unknown): s is string => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().slice(0, 10) === s;
+
+// ───────────────────────── the quote: validated, whoever it comes from ─────────────────────────
+
+export interface QuoteFields {
+  currency: string; unit_amount: number; unit: QuoteUnit; unit_said?: string | null; transit_days?: number | null; etd?: string | null; valid_until?: string | null;
+  carrier?: string | null; notes?: string | null; routing?: 'direct' | 'via_hub' | null; via_port?: string | null; coverage?: Coverage | null;
+  charges?: QuoteCharge[]; charge_notes?: string[]; warnings?: string[]; confidence?: 'certain' | 'likely' | 'unsure';
+}
+interface CleanQuote { currency: string; unit_amount: number; unit: QuoteUnit; unit_said: string | null; transit_days: number | null; etd: string | null; valid_until: string | null; carrier: string | null; notes: string | null; routing: 'direct' | 'via_hub' | null; via_port: string | null; coverage: Coverage | null; charges: QuoteCharge[]; charge_notes: string[]; warnings: string[]; confidence: 'certain' | 'likely' | 'unsure' }
+
+const str = (v: unknown, n: number): string | null => (typeof v === 'string' && v.trim() ? clip(v.trim(), n) : null);
+
+function cleanCoverage(c: unknown): Coverage | null {
+  if (!c || typeof c !== 'object') return null;
+  const o = c as Record<string, unknown>;
+  const place = (v: unknown) => (typeof v === 'string' && PLACE_KINDS.includes(v) ? (v as 'port' | 'airport' | 'door') : null);
+  const cov: Coverage = { from: place(o.from), to: place(o.to), covers_to: str(o.covers_to, 120), text: str(o.text, 300) };
+  return cov.from || cov.to || cov.covers_to || cov.text ? cov : null;
+}
+
+/** Checks a quote. `lenient` (a quote READ from a mail): a date or transit time that cannot be used becomes "not stated" with a warning; a person's entry is refused instead. */
+export function cleanQuote(q: QuoteFields, lenient: boolean): CleanQuote {
+  const warnings = [...(q.warnings ?? [])];
+  const bad = (m: string): never => { throw new SourcingError('invalid', m); };
+  const currency = typeof q.currency === 'string' ? q.currency.trim().toUpperCase() : '';
+  if (!/^[A-Z]{3}$/.test(currency)) bad('The currency must be a three-letter code, for example USD.');
+  if (typeof q.unit_amount !== 'number' || !Number.isFinite(q.unit_amount) || q.unit_amount <= 0) bad('The amount must be a number above zero.');
+  if (!UNITS.includes(q.unit)) bad(`The unit must be one of: ${UNITS.join(', ')}.`);
+  const date = (v: unknown, what: string): string | null => {
+    if (v == null || v === '') return null;
+    if (isDate(v)) return v;
+    if (!lenient) bad(`${what} must be a date written YYYY-MM-DD.`);
+    warnings.push(`${what} could not be read as a date and was left out.`);
+    return null;
+  };
+  let transit: number | null = null;
+  if (q.transit_days != null) {
+    if (Number.isInteger(q.transit_days) && q.transit_days > 0 && q.transit_days <= 365) transit = q.transit_days;
+    else if (!lenient) bad('The transit time must be a whole number of days, between 1 and 365.');
+    else warnings.push('The transit time could not be used and was left out.');
+  }
+  const etd = date(q.etd, 'The departure date'), validUntil = date(q.valid_until, 'The validity date');
+  const routing = q.routing === 'direct' || q.routing === 'via_hub' ? q.routing : null;
+  if (q.routing != null && !routing && !lenient) bad('The routing must be direct or via_hub.');
+  const charges = (Array.isArray(q.charges) ? q.charges : []).filter((c) => c && typeof c.label === 'string' && Number.isFinite(c.amount)).slice(0, 60);
+  return {
+    currency, unit_amount: q.unit_amount, unit: q.unit, unit_said: str(q.unit_said, 120), transit_days: transit, etd, valid_until: validUntil,
+    carrier: str(q.carrier, 120), notes: str(q.notes, 2000), routing, via_port: str(q.via_port, 80), coverage: cleanCoverage(q.coverage), charges,
+    charge_notes: (Array.isArray(q.charge_notes) ? q.charge_notes : []).filter((x) => typeof x === 'string').slice(0, 30).map((x) => clip(x, 300)),
+    warnings: warnings.slice(0, 30).map((x) => clip(String(x), 300)), confidence: q.confidence === 'certain' || q.confidence === 'unsure' ? q.confidence : 'likely',
+  };
+}
+
+function totalOf(totalFor: TotalFor, c: Pick<CleanQuote, 'unit' | 'unit_amount'>, ctx: RfqContext): number | null {
+  let t: number | null = null;
+  try { t = totalFor(c.unit, c.unit_amount, { mode: ctx.lane.mode, equipment: ctx.lane.equipment }, { weightKg: ctx.weightKg, volumeCbm: ctx.volumeCbm }); } catch { t = null; }
+  return t != null && Number.isFinite(t) && t > 0 ? round2(t) : null;
+}
+
+/** Inserts the quote and supersedes the same partner's earlier received quotes for the lane. Returns the new id. */
+async function insertQuote(tx: Tx, o: { ctx: RfqContext; partnerId: string; replyId: string | null; q: CleanQuote; total: number | null; source: 'read' | 'hand'; readBy: string | null; enteredBy: string | null; receivedAt: Date }): Promise<string> {
+  const { q } = o;
+  const id = (await tx.query(
+    `INSERT INTO partner_quote (tenant_id, rfq_id, lane_id, partner_id, reply_id, currency, unit_amount, unit, unit_said, total_amount, transit_days, etd, valid_until, carrier, notes,
+        routing, via_port, coverage, charges, charge_notes, warnings, source, confidence, read_by, entered_by, received_at)
+     VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25) RETURNING id`,
+    [o.ctx.id, o.ctx.lane.id, o.partnerId, o.replyId, q.currency, q.unit_amount, q.unit, q.unit_said, o.total, q.transit_days, q.etd, q.valid_until, q.carrier, q.notes, q.routing, q.via_port,
+      q.coverage ? JSON.stringify(q.coverage) : null, JSON.stringify(q.charges), JSON.stringify(q.charge_notes), JSON.stringify(q.warnings), o.source, q.confidence, o.readBy, o.enteredBy, o.receivedAt])).rows[0].id as string;
+  await tx.query(`UPDATE partner_quote SET status = 'superseded' WHERE rfq_id = $1 AND partner_id = $2 AND lane_id IS NOT DISTINCT FROM $3 AND status = 'received' AND id <> $4`, [o.ctx.id, o.partnerId, o.ctx.lane.id, id]);
+  return id;
+}
+
+// ───────────────────────── recording a reply ─────────────────────────
+
+async function requestFor(tx: Tx, rfqId: string, partnerId: string): Promise<{ id: string; lane_id: string | null } | null> {
+  return ((await tx.query(
+    `SELECT id, lane_id FROM rfq_message WHERE rfq_id = $1 AND partner_id = $2 AND kind = 'partner_request' AND status <> 'cancelled' ORDER BY (status = 'sent') DESC, created_at DESC LIMIT 1`, [rfqId, partnerId])).rows[0] as { id: string; lane_id: string | null } | undefined) ?? null;
+}
+
+interface Applied { outcome: ReplyOutcome; quoteId: string | null; note: string | null; readBy: string | null; notes: string[] }
+
+/** Turns what the reader found into rows: one quote; or options for a person to pick; or a decline; or nothing. */
+async function applyRead(tx: Tx, o: { ctx: RfqContext; partnerId: string; replyId: string; read: PartnerReplyRead; totalFor: TotalFor; receivedAt: Date }): Promise<Applied> {
+  const { read } = o;
+  const notes: string[] = [];
+  if (read?.kind === 'quote') {
+    try {
+      const q = cleanQuote({ ...read, charges: read.charges, warnings: read.warnings }, true);
+      const quoteId = await insertQuote(tx, { ctx: o.ctx, partnerId: o.partnerId, replyId: o.replyId, q, total: totalOf(o.totalFor, q, o.ctx), source: 'read', readBy: read.read_by, enteredBy: null, receivedAt: o.receivedAt });
+      return { outcome: 'quote', quoteId, note: null, readBy: read.read_by, notes };
+    } catch (e) {
+      if (!(e instanceof SourcingError)) throw e;
+      notes.push(`The quote that was read could not be used: ${e.message}`);
+      return { outcome: 'nothing', quoteId: null, note: clip(notes[0]!, 500), readBy: read.read_by, notes };
+    }
+  }
+  if (read?.kind === 'options') return { outcome: 'options', quoteId: null, note: JSON.stringify({ options: read.options, why: read.why ?? null }), readBy: read.read_by, notes };
+  if (read?.kind === 'declined') return { outcome: 'declined', quoteId: null, note: read.reason ? clip(read.reason, 500) : null, readBy: read.read_by, notes };
+  return { outcome: 'nothing', quoteId: null, note: null, readBy: null, notes };
+}
+
+async function textOfStored(files: Array<{ filename: string; bytes: Uint8Array }>): Promise<string | undefined> {
+  const parts: string[] = [];
+  for (const f of files) if (TEXT_EXT.has(ext(f.filename)) && f.bytes.length <= 200_000) parts.push(clip(Buffer.from(f.bytes).toString('utf8'), 10_000));
+  return parts.length ? clip(parts.join('\n\n'), REPLY_BODY_CAP) : undefined;
+}
+
+async function readSafely(deps: ReplyDeps, mail: { subject: string; body: string; attachments?: string }, ctx: RfqContext, today: Date): Promise<{ read: PartnerReplyRead; notes: string[] }> {
+  try {
+    const r = await deps.readReply(mail, { reader: deps.reader, today, lane: { mode: ctx.lane.mode, equipment: ctx.lane.equipment }, incoterm: ctx.incoterm });
+    return { read: r.read, notes: r.notes ?? [] };
+  } catch {
+    return { read: null, notes: ['The reply could not be read automatically.'] };
+  }
+}
+
+/** Stops chasing this partner and withdraws an unsent reminder: they answered. */
+async function markReplied(tx: Tx, rfqId: string, partnerId: string, requestId: string | null, now: Date): Promise<void> {
+  if (requestId) await tx.query(`UPDATE rfq_message SET chase_stopped_at = coalesce(chase_stopped_at, $2), updated_at = now() WHERE id = $1`, [requestId, now]);
+  await tx.query(`UPDATE rfq_message SET status = 'cancelled', updated_at = now() WHERE rfq_id = $1 AND partner_id = $2 AND kind = 'partner_reminder' AND status = 'draft'`, [rfqId, partnerId]);
+}
+
+async function recordReply(tx: Tx, actor: string, source: 'mail' | 'pasted', input: ReplyInput, deps: ReplyDeps): Promise<ReplyResult> {
+  const now = deps.now ?? new Date();
+  const partner = (await tx.query(`SELECT id, name FROM freight_partner WHERE id = $1`, [input.partnerId])).rows[0];
+  if (!partner) throw new SourcingError('not_found', 'That partner could not be found.');
+  const req = await requestFor(tx, input.rfqId, input.partnerId);
+  const ctx = await loadRfqContext(tx, input.rfqId, req?.lane_id ?? null);
+  const hash = source === 'pasted' ? sha256(`paste:${input.body.trim()}`) : input.messageId ? sha256(input.messageId.trim().replace(/^<|>$/g, '').toLowerCase()) : null;
+  if (hash) {
+    const dup = (await tx.query(`SELECT id, outcome, truncated FROM partner_reply WHERE rfq_id = $1 AND partner_id = $2 AND mail_hash = $3`, [input.rfqId, input.partnerId, hash])).rows[0];
+    if (dup) return { replyId: dup.id, duplicate: true, outcome: dup.outcome, quoteId: null, truncated: dup.truncated, files: [], notes: ['This reply was already recorded.'] };
+  }
+  const body = clip(input.body, REPLY_BODY_CAP);
+  const truncated = Array.from(input.body.split('\u0000').join('')).length > REPLY_BODY_CAP;
+  const replyId = (await tx.query(
+    `INSERT INTO partner_reply (tenant_id, rfq_id, partner_id, request_id, source, mail_hash, from_addr, subject, body, truncated, received_at)
+     VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
+    [input.rfqId, input.partnerId, req?.id ?? null, source, hash, input.from ? clip(input.from.trim().toLowerCase(), 320) : null, clip(input.subject, 300), body, truncated, input.receivedAt])).rows[0].id as string;
+
+  // files: type, then limits, then the malware scan; every file leaves a row, stored or refused with its reason
+  const tenantId = (await tx.query(`SELECT app_current_tenant() AS t`)).rows[0].t as string;
+  const files: StoredFile[] = [];
+  const kept: Array<{ filename: string; bytes: Uint8Array }> = [];
+  let storedCount = 0, storedBytes = 0;
+  const record = async (a: ReplyAttachment, fileId: string, name: string, status: StoredFile['status'], reason: string | null, key: string | null, scan: string | null) => {
+    await tx.query(
+      `INSERT INTO partner_reply_file (id, tenant_id, reply_id, filename, mime_type, bytes, sha256, object_key, status, scan) VALUES ($1, app_current_tenant(), $2, $3, $4, $5, $6, $7, $8, $9)`,
+      [fileId, replyId, name, clip(a.mime || 'application/octet-stream', 120), a.bytes.length, sha256(a.bytes), key, status, scan]);
+    files.push({ id: fileId, filename: name, status, reason });
+  };
+  for (const a of input.attachments) {
+    const name = safeName(a.filename), fileId = randomUUID();
+    const e = ext(name);
+    if (!ALLOWED_EXT.has(e) || BAD_MIME.test(a.mime ?? '')) { await record(a, fileId, name, 'refused_type', `A ${e ? `.${e}` : 'file without a type'} file is not accepted (PDF, images, Excel, CSV, Word, text and .eml are).`, null, null); continue; }
+    if (storedCount >= MAX_FILES) { await record(a, fileId, name, 'refused_limit', `Only ${MAX_FILES} files are kept for a reply.`, null, null); continue; }
+    if (storedBytes + a.bytes.length > MAX_FILE_BYTES_TOTAL) { await record(a, fileId, name, 'refused_limit', 'The files of one reply may total 20 MB.', null, null); continue; }
+    let scan: Awaited<ReturnType<ScannerPort['scan']>> | null = null;
+    try { scan = await deps.scanner.scan(a.bytes); } catch { scan = null; }
+    if (!scan) { await record(a, fileId, name, 'refused_malware', 'The file could not be scanned, so it was not kept.', null, `${deps.scanner.id}: failed`); continue; }
+    if (!scan.clean) { await record(a, fileId, name, 'refused_malware', `The malware scan refused this file${scan.signature ? ` (${scan.signature})` : ''}.`, null, `${deps.scanner.id}: ${scan.signature ?? 'infected'}`); continue; }
+    const key = `partner-replies/${tenantId}/${replyId}/${fileId}-${name.replace(/[^A-Za-z0-9._-]+/g, '_')}`;
+    await deps.store.put(key, a.bytes, clip(a.mime || 'application/octet-stream', 120));
+    await record(a, fileId, name, 'stored', null, key, `${deps.scanner.id}: ${scan.result}`);
+    storedCount++; storedBytes += a.bytes.length; kept.push({ filename: name, bytes: a.bytes });
+  }
+
+  const { read, notes: readNotes } = await readSafely(deps, { subject: input.subject, body, attachments: await textOfStored(kept) }, ctx, now);
+  const applied = await applyRead(tx, { ctx, partnerId: input.partnerId, replyId, read, totalFor: deps.totalFor, receivedAt: input.receivedAt });
+  await tx.query(`UPDATE partner_reply SET outcome = $2, read_by = $3, note = $4 WHERE id = $1`, [replyId, applied.outcome, applied.readBy, applied.note]);
+  await markReplied(tx, input.rfqId, input.partnerId, req?.id ?? null, now);
+
+  const q = applied.quoteId ? (await tx.query(`SELECT currency, unit_amount, unit, total_amount FROM partner_quote WHERE id = $1`, [applied.quoteId])).rows[0] : null;
+  const refused = files.filter((f) => f.status !== 'stored').length;
+  await addTimeline(tx, { rfqId: input.rfqId, actor, kind: 'partner.replied', data: { partner: partner.name, partner_id: input.partnerId, reply_id: replyId, outcome: applied.outcome, source, files: storedCount, files_refused: refused, truncated, ...(q ? { currency: q.currency, unit_amount: q.unit_amount, unit: q.unit, total_amount: q.total_amount } : {}) } });
+  await audit(tx, { actor, action: 'partner.reply_recorded', entity: 'rfq', entityId: input.rfqId, data: { reply_id: replyId, partner_id: input.partnerId, outcome: applied.outcome } });
+  const needsPerson = applied.outcome === 'nothing' || applied.outcome === 'options';
+  await alertAssignee(tx, input.rfqId, ctx.assigneeId, needsPerson ? 'review_open' : 'partner_replied',
+    needsPerson ? `${ctx.reference}: the reply from ${partner.name} needs a person to read it.` : `${ctx.reference}: ${partner.name} ${applied.outcome === 'declined' ? 'declined' : 'sent a quote'}.`);
+  return { replyId, duplicate: false, outcome: applied.outcome, quoteId: applied.quoteId, truncated, files, notes: [...readNotes, ...applied.notes] };
+}
+
+/** A reply that came by mail from the partner (the mail worker links it to the RFQ and the partner, see partnerForSender). */
+export async function recordPartnerReply(tx: Tx, input: ReplyInput, deps: ReplyDeps): Promise<ReplyResult> {
+  return recordReply(tx, SOURCING_ACTOR, 'mail', input, deps);
+}
+
+/** A coordinator pastes a reply they got somewhere else. The same reading, source 'pasted'. */
+export async function pasteReply(tx: Tx, actor: string, rfqId: string, partnerId: string, text: string, deps: ReplyDeps): Promise<ReplyResult> {
+  if (!text.trim()) throw new SourcingError('invalid', 'Paste the partner’s reply first.');
+  return recordReply(tx, actor, 'pasted', { rfqId, partnerId, from: null, subject: '', body: text, messageId: null, receivedAt: deps.now ?? new Date(), attachments: [] }, deps);
+}
+
+/** Reads a stored reply again (a better reader, a corrected lane). A quote a person entered or corrected is never overwritten: that is a conflict. */
+export async function rereadReply(tx: Tx, actor: string, replyId: string, deps: ReplyDeps): Promise<{ outcome: ReplyOutcome; quoteId: string | null; notes: string[] }> {
+  const rep = (await tx.query(`SELECT id, rfq_id, partner_id, request_id, subject, body, received_at, outcome FROM partner_reply WHERE id = $1 FOR UPDATE`, [replyId])).rows[0];
+  if (!rep) throw new SourcingError('not_found', 'That reply could not be found.');
+  const hand = (await tx.query(`SELECT 1 FROM partner_quote WHERE reply_id = $1 AND entered_by IS NOT NULL AND status <> 'superseded'`, [replyId])).rowCount;
+  if (hand) throw new SourcingError('conflict', 'A person has entered or corrected the quote for this reply, so it is not read again.');
+  const req = rep.request_id ? ((await tx.query(`SELECT id, lane_id FROM rfq_message WHERE id = $1`, [rep.request_id])).rows[0] as { id: string; lane_id: string | null } | undefined) : undefined;
+  const ctx = await loadRfqContext(tx, rep.rfq_id, req?.lane_id ?? null);
+  const stored = (await tx.query(`SELECT filename, object_key FROM partner_reply_file WHERE reply_id = $1 AND status = 'stored' ORDER BY created_at, id`, [replyId])).rows;
+  const kept: Array<{ filename: string; bytes: Uint8Array }> = [];
+  for (const f of stored) if (TEXT_EXT.has(ext(f.filename))) { try { kept.push({ filename: f.filename, bytes: await deps.store.get(f.object_key) }); } catch { /* a file that cannot be fetched is not read */ } }
+  const now = deps.now ?? new Date();
+  const { read, notes } = await readSafely(deps, { subject: rep.subject ?? '', body: rep.body, attachments: await textOfStored(kept) }, ctx, now);
+  if (!read) {
+    // nothing readable this time: what a person or the first reading found stands
+    return { outcome: rep.outcome, quoteId: null, notes: [...notes, 'Nothing new could be read; the reply keeps its earlier outcome.'] };
+  }
+  await tx.query(`UPDATE partner_quote SET status = 'superseded' WHERE reply_id = $1 AND status = 'received' AND $2::boolean`, [replyId, read.kind === 'quote']);
+  const applied = await applyRead(tx, { ctx, partnerId: rep.partner_id, replyId, read, totalFor: deps.totalFor, receivedAt: new Date(rep.received_at) });
+  await tx.query(`UPDATE partner_reply SET outcome = $2, read_by = $3, note = $4 WHERE id = $1`, [replyId, applied.outcome, applied.readBy, applied.note]);
+  await addTimeline(tx, { rfqId: rep.rfq_id, actor, kind: 'partner.reply_reread', data: { reply_id: replyId, outcome: applied.outcome, was: rep.outcome } });
+  return { outcome: applied.outcome, quoteId: applied.quoteId, notes: [...notes, ...applied.notes] };
+}
+
+// ───────────────────────── people entering and fixing quotes ─────────────────────────
+
+/** A person types a quote (a rate given by phone, or one the reader could not read). Source 'hand', entered_by recorded. Supersedes that partner's earlier received quote for the lane. */
+export async function enterQuoteByHand(tx: Tx, actor: string, rfqId: string, partnerId: string, q: QuoteFields & { laneId?: string | null; receivedAt?: Date }, opts: { totalFor: TotalFor; replyId?: string | null; now?: Date }): Promise<{ quoteId: string; total: number | null }> {
+  const clean = cleanQuote(q, false);
+  const partner = (await tx.query(`SELECT name FROM freight_partner WHERE id = $1`, [partnerId])).rows[0];
+  if (!partner) throw new SourcingError('not_found', 'That partner could not be found.');
+  const replyId = opts.replyId ?? null;
+  let laneId = q.laneId ?? null;
+  if (replyId) {
+    const rep = (await tx.query(`SELECT rfq_id, partner_id, request_id FROM partner_reply WHERE id = $1`, [replyId])).rows[0];
+    if (!rep || rep.rfq_id !== rfqId || rep.partner_id !== partnerId) throw new SourcingError('not_found', 'That reply could not be found for this partner and RFQ.');
+    if (!laneId && rep.request_id) laneId = ((await tx.query(`SELECT lane_id FROM rfq_message WHERE id = $1`, [rep.request_id])).rows[0]?.lane_id as string | null) ?? null;
+  }
+  const ctx = await loadRfqContext(tx, rfqId, laneId);
+  const now = opts.now ?? new Date();
+  const total = totalOf(opts.totalFor, clean, ctx);
+  const quoteId = await insertQuote(tx, { ctx, partnerId, replyId, q: { ...clean, confidence: clean.confidence === 'likely' ? 'certain' : clean.confidence }, total, source: 'hand', readBy: null, enteredBy: actor, receivedAt: q.receivedAt ?? now });
+  if (replyId) await tx.query(`UPDATE partner_reply SET outcome = 'quote', read_by = 'person' WHERE id = $1`, [replyId]);
+  await markReplied(tx, rfqId, partnerId, (await requestFor(tx, rfqId, partnerId))?.id ?? null, now);
+  await addTimeline(tx, { rfqId, actor, kind: 'quote.entered', data: { partner: partner.name, partner_id: partnerId, quote_id: quoteId, currency: clean.currency, unit_amount: clean.unit_amount, unit: clean.unit, total_amount: total } });
+  await audit(tx, { actor, action: 'quote.entered', entity: 'rfq', entityId: rfqId, data: { quote_id: quoteId, partner_id: partnerId } });
+  return { quoteId, total };
+}
+
+export type QuotePatch = Partial<QuoteFields>;
+const PATCHABLE = ['currency', 'unit_amount', 'unit', 'unit_said', 'transit_days', 'etd', 'valid_until', 'carrier', 'notes', 'routing', 'via_port', 'coverage'] as const;
+
+/** A person fixes a quote that was read. The old values are recorded on the timeline. Only a received quote can be corrected. */
+export async function correctQuote(tx: Tx, actor: string, quoteId: string, patch: QuotePatch, opts: { totalFor: TotalFor }): Promise<{ quoteId: string; total: number | null; changed: string[] }> {
+  const cur = (await tx.query(
+    `SELECT id, rfq_id, lane_id, partner_id, status, currency, unit_amount, unit, unit_said, total_amount, transit_days, to_char(etd, 'YYYY-MM-DD') AS etd, to_char(valid_until, 'YYYY-MM-DD') AS valid_until,
+            carrier, notes, routing, via_port, coverage, charges, charge_notes, warnings, confidence FROM partner_quote WHERE id = $1 FOR UPDATE`, [quoteId])).rows[0];
+  if (!cur) throw new SourcingError('not_found', 'That quote could not be found.');
+  if (cur.status !== 'received') throw new SourcingError('conflict', `A ${cur.status} quote cannot be corrected.`);
+  const merged = cleanQuote({ ...cur, currency: String(cur.currency).trim(), ...Object.fromEntries(PATCHABLE.filter((k) => k in patch).map((k) => [k, patch[k]])) } as QuoteFields, false);
+  const ctx = await loadRfqContext(tx, cur.rfq_id, cur.lane_id);
+  const total = totalOf(opts.totalFor, merged, ctx);
+  const was: Record<string, unknown> = {}, now: Record<string, unknown> = {};
+  for (const k of [...PATCHABLE, 'total_amount'] as const) {
+    const before = k === 'currency' ? String(cur.currency).trim() : cur[k], after = k === 'total_amount' ? total : (merged as unknown as Record<string, unknown>)[k];
+    if (canon(before ?? null) !== canon(after ?? null)) { was[k] = before ?? null; now[k] = after ?? null; }
+  }
+  const changed = Object.keys(was).filter((k) => k !== 'total_amount');
+  if (!changed.length) return { quoteId, total, changed: [] };
+  await tx.query(
+    `UPDATE partner_quote SET currency = $2, unit_amount = $3, unit = $4, unit_said = $5, total_amount = $6, transit_days = $7, etd = $8, valid_until = $9, carrier = $10, notes = $11, routing = $12, via_port = $13, coverage = $14,
+        entered_by = $15, confidence = 'certain' WHERE id = $1`,
+    [quoteId, merged.currency, merged.unit_amount, merged.unit, merged.unit_said, total, merged.transit_days, merged.etd, merged.valid_until, merged.carrier, merged.notes, merged.routing, merged.via_port, merged.coverage ? JSON.stringify(merged.coverage) : null, actor]);
+  await addTimeline(tx, { rfqId: cur.rfq_id, actor, kind: 'quote.corrected', data: { quote_id: quoteId, partner_id: cur.partner_id, was, now } });
+  await audit(tx, { actor, action: 'quote.corrected', entity: 'rfq', entityId: cur.rfq_id, data: { quote_id: quoteId, fields: changed } });
+  return { quoteId, total, changed };
+}
+
+// ───────────────────────── reading back ─────────────────────────
+
+export interface ReplyFileView { id: string; filename: string; mime_type: string; bytes: number; status: string; scan: string | null }
+export interface QuoteView { id: string; rfq_id: string; lane_id: string | null; partner_id: string; partner_name: string; reply_id: string | null; currency: string; unit_amount: number; unit: QuoteUnit; unit_said: string | null; total_amount: number | null; transit_days: number | null; etd: string | null; valid_until: string | null; carrier: string | null; notes: string | null; routing: 'direct' | 'via_hub' | null; via_port: string | null; coverage: Coverage | null; charges: QuoteCharge[]; charge_notes: string[]; warnings: string[]; status: string; source: 'read' | 'hand'; confidence: string; read_by: string | null; entered_by: string | null; received_at: Date }
+export interface ReplyView { id: string; partner_id: string; partner_name: string; request_id: string | null; source: 'mail' | 'pasted'; from_addr: string | null; subject: string | null; body: string; truncated: boolean; received_at: Date; outcome: ReplyOutcome; read_by: string | null; note: string | null; files: ReplyFileView[]; quotes: QuoteView[] }
+
+const QUOTE_SQL = `SELECT q.id, q.rfq_id, q.lane_id, q.partner_id, p.name AS partner_name, q.reply_id, trim(q.currency) AS currency, q.unit_amount, q.unit, q.unit_said, q.total_amount, q.transit_days,
+  to_char(q.etd, 'YYYY-MM-DD') AS etd, to_char(q.valid_until, 'YYYY-MM-DD') AS valid_until, q.carrier, q.notes, q.routing, q.via_port, q.coverage, q.charges, q.charge_notes, q.warnings, q.status, q.source, q.confidence, q.read_by, q.entered_by, q.received_at
+  FROM partner_quote q JOIN freight_partner p ON p.id = q.partner_id AND p.tenant_id = q.tenant_id`;
+
+/** Every quote of an RFQ (read or entered), newest first. */
+export async function listQuotes(tx: Tx, rfqId: string): Promise<QuoteView[]> {
+  return (await tx.query(`${QUOTE_SQL} WHERE q.rfq_id = $1 ORDER BY q.received_at DESC, q.created_at DESC`, [rfqId])).rows as QuoteView[];
+}
+
+/** The replies of an RFQ, newest first, each with its files (never the storage key) and the quotes read from or entered for it. */
+export async function listReplies(tx: Tx, rfqId: string): Promise<ReplyView[]> {
+  const reps = (await tx.query(
+    `SELECT r.id, r.partner_id, p.name AS partner_name, r.request_id, r.source, r.from_addr, r.subject, r.body, r.truncated, r.received_at, r.outcome, r.read_by, r.note
+     FROM partner_reply r JOIN freight_partner p ON p.id = r.partner_id AND p.tenant_id = r.tenant_id WHERE r.rfq_id = $1 ORDER BY r.received_at DESC, r.created_at DESC`, [rfqId])).rows;
+  const files = (await tx.query(`SELECT f.id, f.reply_id, f.filename, f.mime_type, f.bytes, f.status, f.scan FROM partner_reply_file f JOIN partner_reply r ON r.id = f.reply_id AND r.tenant_id = f.tenant_id WHERE r.rfq_id = $1 ORDER BY f.created_at, f.id`, [rfqId])).rows;
+  const quotes = await listQuotes(tx, rfqId);
+  return reps.map((r) => ({
+    ...r,
+    files: files.filter((f) => f.reply_id === r.id).map(({ reply_id: _r, ...f }) => f),
+    quotes: quotes.filter((q) => q.reply_id === r.id),
+  })) as ReplyView[];
+}
+
+/** What the API needs to stream a stored file. A refused file has no object. */
+export async function replyFile(tx: Tx, replyId: string, fileId: string): Promise<{ filename: string; mime_type: string; object_key: string }> {
+  const f = (await tx.query(`SELECT filename, mime_type, object_key, status FROM partner_reply_file WHERE id = $1 AND reply_id = $2`, [fileId, replyId])).rows[0];
+  if (!f) throw new SourcingError('not_found', 'That file could not be found.');
+  if (f.status !== 'stored' || !f.object_key) throw new SourcingError('conflict', 'This file was refused and is not kept.');
+  return { filename: f.filename, mime_type: f.mime_type, object_key: f.object_key };
+}
+
+/** Which partner sent this mail? The one whose addresses contain it (lower case, exact), else null. */
+export async function partnerForSender(tx: Tx, fromAddress: string): Promise<{ id: string; name: string; active: boolean } | null> {
+  const a = fromAddress.trim().toLowerCase();
+  if (!a) return null;
+  return ((await tx.query(`SELECT id, name, active FROM freight_partner WHERE $1 = ANY(emails) ORDER BY active DESC, created_at LIMIT 1`, [a])).rows[0] as { id: string; name: string; active: boolean } | undefined) ?? null;
+}
+
+// ───────────────────────── asking again ─────────────────────────
+
+/**
+ * A draft to the partner asking for what the reply left out (validity, routing, coverage, ...), or the person's own text. Never the customer. One open follow-up per
+ * partner and RFQ: asking twice refreshes the draft. Nothing is sent.
+ */
+export async function draftFollowup(tx: Tx, actor: string, replyId: string, text?: string): Promise<{ messageId: string; updated: boolean; asks: FollowupAsk[] }> {
+  const rep = (await tx.query(`SELECT id, rfq_id, partner_id, request_id, outcome FROM partner_reply WHERE id = $1`, [replyId])).rows[0];
+  if (!rep) throw new SourcingError('not_found', 'That reply could not be found.');
+  if (rep.outcome === 'declined' && !text) throw new SourcingError('conflict', 'This partner declined: there is nothing to ask.');
+  const partner = (await tx.query(`SELECT name, emails, language FROM freight_partner WHERE id = $1`, [rep.partner_id])).rows[0];
+  const req = rep.request_id ? ((await tx.query(`SELECT subject, lane_id, mailbox_id FROM rfq_message WHERE id = $1`, [rep.request_id])).rows[0] as { subject: string; lane_id: string | null; mailbox_id: string | null } | undefined) : undefined;
+  const ctx = await loadRfqContext(tx, rep.rfq_id, req?.lane_id ?? null);
+  const q = (await tx.query(`SELECT transit_days, etd, valid_until, carrier, routing, coverage, confidence FROM partner_quote WHERE reply_id = $1 AND status <> 'superseded' ORDER BY created_at DESC LIMIT 1`, [replyId])).rows[0];
+  const asks: FollowupAsk[] = [];
+  if (!q) asks.push('rate', 'currency_unit');
+  else {
+    if (!q.valid_until) asks.push('validity');
+    if (!q.transit_days) asks.push('transit');
+    if (!q.etd) asks.push('departure');
+    if (!q.carrier) asks.push('carrier');
+    if (!q.routing) asks.push('routing');
+    if (!q.coverage || (!q.coverage.from && !q.coverage.to)) asks.push('coverage');
+  }
+  if (!asks.length && !text) throw new SourcingError('invalid', 'Nothing is missing from this reply. Write what you want to ask.');
+  const company = await companyInfo(tx);
+  const lang = partner.language === 'ar' ? 'ar' : 'en';
+  const composed = partnerFollowupMessage({ reference: ctx.reference, lane: toRequestInput(ctx.facts).lane, partner: { name: partner.name }, company: company.name, language: lang, asks, requestSubject: req?.subject ?? null });
+  const body = text ? clip(text, 20_000) : composed.body;
+  await assertNoCustomer(tx, rep.rfq_id, [composed.subject, body], partner.emails);
+  const open = (await tx.query(`SELECT id FROM rfq_message WHERE rfq_id = $1 AND partner_id = $2 AND kind = 'partner_followup' AND status = 'draft'`, [rep.rfq_id, rep.partner_id])).rows[0];
+  if (open) {
+    await tx.query(`UPDATE rfq_message SET subject = $2, body = $3, to_addrs = $4, language = $5, updated_at = now() WHERE id = $1`, [open.id, composed.subject, body, partner.emails, lang]);
+    await addTimeline(tx, { rfqId: rep.rfq_id, actor, kind: 'draft.updated', data: { kind: 'partner_followup', partner_id: rep.partner_id } });
+    return { messageId: open.id, updated: true, asks };
+  }
+  const id = (await tx.query(
+    `INSERT INTO rfq_message (tenant_id, rfq_id, kind, recipient_basis, to_addrs, subject, body, language, mailbox_id, partner_id, lane_id, created_by)
+     VALUES (app_current_tenant(), $1, 'partner_followup', 'partner', $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+    [rep.rfq_id, partner.emails, composed.subject, body, lang, ctx.sourceMailboxId, rep.partner_id, ctx.lane.id, actor])).rows[0].id as string;
+  await addTimeline(tx, { rfqId: rep.rfq_id, actor, kind: 'draft.created', data: { kind: 'partner_followup', partner_id: rep.partner_id } });
+  return { messageId: id, updated: false, asks };
+}
+
