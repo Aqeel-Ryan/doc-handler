@@ -79,6 +79,9 @@ importers:
       '@spot/quoting':
         specifier: workspace:*
         version: link:../../packages/quoting
+      '@spot/rates':
+        specifier: workspace:*
+        version: link:../../packages/rates
       '@spot/sanctions':
         specifier: workspace:*
         version: link:../../packages/sanctions
@@ -381,6 +384,18 @@ importers:
       '@spot/filetext':
         specifier: workspace:*
         version: link:../filetext
+
+  packages/rates:
+    dependencies:
+      '@spot/db':
+        specifier: workspace:*
+        version: link:../db
+      '@spot/kernel':
+        specifier: workspace:*
+        version: link:../kernel
+      '@spot/sourcing':
+        specifier: workspace:*
+        version: link:../sourcing
 
   packages/sanctions:
     dependencies:

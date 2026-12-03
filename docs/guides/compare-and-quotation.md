@@ -19,6 +19,8 @@ updated: 2026-12-03
 4. **Make the quotation.** The selling price is the priced cost plus the markup, as usual. For an incomplete option the quotation says what is not included, one line per part: "Destination charges not included" (Arabic: رسوم الوجهة غير مشمولة) and "Origin charges not included" (رسوم المنشأ غير مشمولة), in the mail and on the PDF, in the language(s) of the quotation. Spot never says that something is included when it was not priced.
 5. **Confirm the markup on cost.** Press **Use this markup** or type one. Beside it Spot shows the selling price, the margin of the selling price and the profit.
 
+6. **Read the exchange-rate line.** When a partner's price is in another currency, the row under the price says which rate it rests on, for example "USD to QAR 3.64, as of 3 Dec, entered by Sara". If a rate is older than the company's limit (7 days to start with; see [exchange-rates.md](exchange-rates.md)), the row also shows a warning: "Exchange rate USD to QAR is 12 days old (limit 7): check it." The option is still compared, ranked and choosable. The same warning is shown on the quotation draft when the chosen option used that rate. It is for you only: it is never on the PDF or in the mail. A price in a currency with no rate at all is not ranked, and the row says so.
+
 ## What Spot never does here
 
 - It never lets you choose an option that is not eligible: expired; via a hub when the customer asked for direct only; routing not stated when the customer asked for direct only; leaving before the cargo is ready; arriving after the date it is needed. An acknowledgement does not change that.

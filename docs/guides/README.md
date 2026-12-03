@@ -56,11 +56,13 @@ Every build round adds or updates the guide of each screen it changes, in the sa
 | Account (name, language, password, two-step sign-in) | /account | [account.md](account.md) |
 | Language switch | menu on your name | [language-switch.md](language-switch.md) |
 | Audit log (Owner only) | /audit | [audit-log.md](audit-log.md) |
-| Rate sheets, Destination tariff (placeholder pages) | /rate-sheets, /destination-tariff | [coming-soon-screens.md](coming-soon-screens.md) |
+| Rate sheets (upload and check a CSV, versions, activate; the "Use my rate sheets" button) | /rate-sheets | [rate-sheets.md](rate-sheets.md) |
+| Destination tariff (placeholder page) | /destination-tariff | [coming-soon-screens.md](coming-soon-screens.md) |
 | Markup rules and the markup on cost | /margin-rules, Settings | [markup-rules.md](markup-rules.md) |
 | Outcome (step 4 of the RFQ page: won, lost, pause, cancel, reopen, hand-over sheet) | /rfqs/&lt;id&gt; | [outcome.md](outcome.md) |
 | Archive (closed RFQs and the numbers) | /archive | [archive.md](archive.md) |
 | Compare, choose and quotation (incomplete options, what a hand-entered price covers) | /rfqs/<id> | [compare-and-quotation.md](compare-and-quotation.md) |
+| Exchange rates (the company's own rates, the age warning) | /exchange-rates | [exchange-rates.md](exchange-rates.md) |
 
 Not given a guide on purpose: the page at /design (a specimen of the app's colours and parts, not in the menu) and /freight-partners (it redirects to Partners).
 
@@ -75,6 +77,6 @@ Left out of the guides because the code could not confirm them, or because the a
 - **Receiving mail end to end.** That a reply or a request really arrives from Google, Microsoft or an IMAP server was not run. The guides rely on the code and the plan notes.
 - **Arabic screen text.** Whether every Arabic string reads well was not checked (see `docs/LATER-ARABIC.md`).
 - **The exact format of an RFQ reference**, and what the status "Closed" covers beyond "nothing else applies".
-- **Rate sheets, second lanes, scanned files.** Not built; only mentioned as "not built yet".
+- **Second lanes, scanned files, Excel (.xlsx) rate sheets.** Not built; rate sheets read CSV only for now.
 - **What happens to an existing account when an invite link is used for an email that already has one.**
 - **Layout on a phone or tablet** beyond the fact that under 900 pixels the left menu becomes a top bar with a **Menu** button.
