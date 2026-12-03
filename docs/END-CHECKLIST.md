@@ -52,3 +52,7 @@ Each item is something only a person can do. Added as it comes up.
 - [ ] The webhook URL and verify token set in Meta (`WA_VERIFY_TOKEN`), the app secret (`WA_APP_SECRET`), the phone number id (`WA_PHONE_NUMBER_ID`) and a system-user token (`WA_TOKEN`). The exact list, including any further variable, is in `docs/plans/AQEEL.md`.
 - [ ] Message templates (English and Arabic) submitted and approved: needed for alerts outside the 24-hour window. Names and texts are in `docs/plans/AQEEL.md`.
 - [ ] A decision on "prices on WhatsApp" (off by default), and on the conversation retention (30 days by default).
+- [ ] Do not submit any message template to Meta until the owner has confirmed the English and a native Arabic speaker has read the Arabic. Six templates in all: the five in `docs/plans/AQEEL.md` and "You have {{1}} more updates in MARSA Spot." (English and Arabic).
+- [ ] `WA_*` variables stay in `.env`, commented out, until the WhatsApp round.
+- [ ] The two redirect URLs (`GOOGLE_REDIRECT_URI`, `MICROSOFT_REDIRECT_URI`) use `/api/proxy/mailboxes/...` (plural).
+- [ ] An IMAP mailbox needs the company's mail server named in `TRUSTED_AUTH_SERVERS`, or no partner reply from it is read as a quote.
