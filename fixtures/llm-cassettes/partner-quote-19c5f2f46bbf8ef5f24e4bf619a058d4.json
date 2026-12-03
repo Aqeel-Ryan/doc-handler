@@ -1,0 +1,43 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 3174,
+  "output_tokens": 255,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 1150,
+    "unit": "per_truck",
+    "unit_said": "per truck",
+    "transit_days": 4,
+    "etd": "",
+    "valid_until": "2026-12-25",
+    "carrier": "",
+    "routing": "none",
+    "via_port": "",
+    "coverage_from": "door",
+    "coverage_to": "door",
+    "covers_to": "الدوحة",
+    "coverage_text": "door to door",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "Freight Jeddah to Doha",
+        "currency": "USD",
+        "amount": 1150,
+        "basis": "per_truck",
+        "basis_said": "per truck",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-03T22:43:06.846Z"
+}

@@ -1,0 +1,43 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 3199,
+  "output_tokens": 278,
+  "answer": {
+    "outcome": "quote",
+    "currency": "INR",
+    "unit_amount": 265,
+    "unit": "per_kg",
+    "unit_said": "kg",
+    "transit_days": 0,
+    "etd": "",
+    "valid_until": "2026-12-31",
+    "carrier": "",
+    "routing": "none",
+    "via_port": "",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "",
+    "coverage_text": "",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "GSA rate DEL-DOH all in",
+        "currency": "INR",
+        "amount": 265,
+        "basis": "per_kg",
+        "basis_said": "kg",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "Space not guaranteed, subject to availability at time of booking. Flights may be rescheduled by the airline.",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-03T22:42:52.535Z"
+}

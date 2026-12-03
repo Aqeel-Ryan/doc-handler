@@ -1,0 +1,52 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 3248,
+  "output_tokens": 349,
+  "answer": {
+    "outcome": "options",
+    "currency": "",
+    "unit_amount": 0,
+    "unit": "none",
+    "unit_said": "",
+    "transit_days": 0,
+    "etd": "",
+    "valid_until": "2026-12-18",
+    "carrier": "",
+    "routing": "none",
+    "via_port": "",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "",
+    "coverage_text": "CFS to CFS",
+    "charges": [],
+    "options": [
+      {
+        "currency": "USD",
+        "unit_amount": 55,
+        "unit": "per_cbm",
+        "unit_said": "per cbm",
+        "label": "Option A - weekly consol via Jebel Ali, transit 30 days"
+      },
+      {
+        "currency": "USD",
+        "unit_amount": 78,
+        "unit": "per_cbm",
+        "unit_said": "per cbm",
+        "label": "Option B - direct service to Hamad, transit 18 days"
+      },
+      {
+        "currency": "USD",
+        "unit_amount": 95,
+        "unit": "per_cbm",
+        "unit_said": "per cbm",
+        "label": "Option C - express direct, transit 12 days"
+      }
+    ],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-03T22:42:35.005Z"
+}

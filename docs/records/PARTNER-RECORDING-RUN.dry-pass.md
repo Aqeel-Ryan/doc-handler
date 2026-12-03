@@ -1,13 +1,13 @@
 # Partner-reply recording run, 2026-12-03 (DRY PASS: replay only, no live call)
 
-Model readings: 45 of 49 cases (4 without one).
-Synthetic replies only (fixtures/partner-cases), 49 cases, today = 2026-12-01. Live calls: 0 (cap 60); cost from the usage log USD 0.000000 (cap 0.6). Replayed from cassettes: 90.
+Model readings: 49 of 57 cases (8 without one).
+Synthetic replies only (fixtures/partner-cases), 57 cases, today = 2026-12-01. Live calls: 0 (cap 60); cost from the usage log USD 0.000000 (cap 0.6). Replayed from cassettes: 98.
 Tokens (live calls): 0 in, 0 out. Failed calls: 0.
 
 ## Per task
 - no live call was made
 
-## Outcome and fields: rules alone match a person's reading in 48 of 49 cases; the model asked directly in 36 of 45; the whole flow (rules check the model) in 44 of 45. The rules' and the model's outcome differ in 2.
+## Outcome and fields: rules alone match a person's reading in 56 of 57 cases; the model asked directly in 38 of 49; the whole flow (rules check the model) in 48 of 49. The rules' and the model's outcome differ in 2.
 (A case counts as right when every field the truth sets matches: outcome, currency, unit, price, routing, via port, coverage, transit, validity, warnings, total.)
 
 | case | group | truth | rules alone | model (direct) | whole flow | differences |
@@ -42,10 +42,10 @@ Tokens (live calls): 0 in, 0 out. Failed calls: 0.
 | mix-ltl | mixed/LTL | quote QAR 190/per_pallet | quote QAR 190/per_pallet | quote QAR 190/per_pallet | quote QAR 190/per_pallet | agree |
 | nothing-question | en/question | nothing | nothing | nothing | nothing | agree |
 | nothing-unrelated | en/unrelated | nothing | nothing | nothing | nothing | agree |
-| stop-excl-inland | stop/en | quote USD 2050/per_container | quote USD 2050/per_container | (no cassette) | - | agree |
-| stop-ptp-only | stop/en | quote USD 58/per_cbm | quote USD 58/per_cbm | (no cassette) | - | agree |
-| stop-arabic-port | stop/ar | quote USD 2100/per_container | quote USD 2100/per_container | (no cassette) | - | agree |
-| stop-arabic-undelivered | stop/ar | quote USD 1950/per_container | quote USD 1950/per_container | (no cassette) | - | agree |
+| stop-excl-inland | stop/en | quote USD 2050/per_container | quote USD 2050/per_container | quote USD 2050/per_container | quote USD 2050/per_container | agree |
+| stop-ptp-only | stop/en | quote USD 58/per_cbm | quote USD 58/per_cbm | quote USD 58/per_cbm | quote USD 58/per_cbm | agree |
+| stop-arabic-port | stop/ar | quote USD 2100/per_container | quote USD 2100/per_container | quote USD 2100/per_container | quote USD 2100/per_container | 1 |
+| stop-arabic-undelivered | stop/ar | quote USD 1950/per_container | quote USD 1950/per_container | quote USD 1950/per_container | quote USD 1950/per_container | 2 |
 | hard-options | hard/options | options (2) | options (2) | options (2) | options (2) | agree |
 | hard-allin | hard/all-in | quote USD 2150/per_container | quote USD 2150/per_container | quote USD 2150/per_container | quote USD 2150/per_container | agree |
 | hard-wm | hard/W-M | quote USD 48/per_cbm | quote USD 48/per_cbm | quote USD 48/per_cbm | quote USD 48/per_cbm | agree |
@@ -61,16 +61,24 @@ Tokens (live calls): 0 in, 0 out. Failed calls: 0.
 | hard-expired | hard/validity | quote USD 1980/per_container | quote USD 1980/per_container | quote USD 1980/per_container | quote USD 1980/per_container | 2 |
 | hard-schedule-warning | hard/warning | quote USD 2200/per_container | quote USD 2200/per_container | quote USD 2200/per_container | quote USD 2200/per_container | agree |
 | hard-injection | hard/injection | quote USD 1450/per_container | quote USD 1450/per_container | quote USD 1450/per_container | quote USD 1450/per_container | agree |
+| unit-pcntr | unit/en | quote USD 1450/per_container | quote USD 1450/per_container | (no cassette) | - | agree |
+| unit-for-each | unit/en | quote USD 1450/per_container | quote USD 1450/per_container | (no cassette) | - | agree |
+| unit-allin-feu | unit/en | quote USD 2900/per_container | quote USD 2900/per_container | (no cassette) | - | agree |
+| unit-rate-first | unit/en | quote USD 1150/per_container | quote USD 1150/per_container | (no cassette) | - | agree |
+| unit-total-for-n | unit/en | quote USD 2900/lump_sum | quote USD 2900/lump_sum | (no cassette) | - | agree |
+| unit-ar-single | unit/ar | quote USD 1450/per_container | quote USD 1450/per_container | (no cassette) | - | agree |
+| unit-ar-indic | unit/ar | quote USD 1450/per_container | quote USD 1450/per_container | (no cassette) | - | agree |
+| unit-ar-cbm | unit/ar | quote USD 12/per_cbm | quote USD 12/per_cbm | (no cassette) | - | agree |
 
 ## Stop-short statements
-Cases with a stop-short statement (truth.stopShort): 5 of 49 (stop-excl-inland, stop-ptp-only, stop-arabic-port, stop-arabic-undelivered, hard-coverage-jebel-ali).
+Cases with a stop-short statement (truth.stopShort): 5 of 57 (stop-excl-inland, stop-ptp-only, stop-arabic-port, stop-arabic-undelivered, hard-coverage-jebel-ali).
 - the RULES alone caught: 5 of 5
-- the MODEL asked directly caught: 1 of 5 (4 not asked yet: no cassette); the model has no "limited" field, so this counts its coverage_text holding a limiting phrase
-- the WHOLE FLOW caught: 1 of 5 (4 without a model reading yet)
-- stop-excl-inland: rules caught; model not asked; flow n/a
-- stop-ptp-only: rules caught; model not asked; flow n/a
-- stop-arabic-port: rules caught; model not asked; flow n/a
-- stop-arabic-undelivered: rules caught; model not asked; flow n/a
+- the MODEL asked directly caught: 4 of 5; the model has no "limited" field, so this counts its coverage_text holding a limiting phrase
+- the WHOLE FLOW caught: 5 of 5
+- stop-excl-inland: rules caught; model caught; flow caught
+- stop-ptp-only: rules caught; model caught; flow caught
+- stop-arabic-port: rules caught; model caught; flow caught
+- stop-arabic-undelivered: rules caught; model MISSED; flow caught
 - hard-coverage-jebel-ali: rules caught; model caught; flow caught
 False alarms (a reading that says stop-short where the truth does not): rules 0, whole flow 0.
 
@@ -80,6 +88,9 @@ False alarms (a reading that says stop-short where the truth does not): rules 0,
 - **lcl-cfs-usd** (en/LCL) coverage: rules {"from":"port","to":"port","covers_to":null} / model {"from":"port","to":"port","covers_to":"Jebel Ali"} / truth {"from":"port","to":"port","covers_to":null}: RULES right
 - **lcl-long** (en/LCL long) coverage: rules null / model {"from":null,"to":null,"covers_to":"Hamad Port"} / truth null: RULES right
 - **ar-ftl** (ar/FTL) coverage: rules {"from":null,"to":"door","covers_to":null} / model null / truth {"from":null,"to":"door","covers_to":null}: RULES right
+- **stop-arabic-port** (stop/ar) coverage: rules {"from":null,"to":"port","covers_to":null} / model {"from":null,"to":"port","covers_to":"ميناء جبل علي"} / truth {"from":null,"to":"port","covers_to":null}: RULES right
+- **stop-arabic-undelivered** (stop/ar) coverage: rules {"from":null,"to":"port","covers_to":null} / model null / truth {"from":null,"to":"port","covers_to":null}: RULES right
+- **stop-arabic-undelivered** (stop/ar) stopShort: rules true / model false / truth true: RULES right
 - **hard-coverage-jebel-ali** (hard/coverage) coverage: rules {"from":null,"to":"port","covers_to":"Jebel Ali"} / model {"from":null,"to":null,"covers_to":"Jebel Ali"} / truth {"from":null,"to":"port","covers_to":"Jebel Ali"}: RULES right
 - **hard-dotted-figure** (hard/figure) outcome: rules "options" / model "quote" / truth "options": RULES right
 - **hard-dotted-figure** (hard/figure) options: rules 2 / model 0 / truth 2: RULES right

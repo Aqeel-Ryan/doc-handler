@@ -1,0 +1,45 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 3296,
+  "output_tokens": 293,
+  "answer": {
+    "outcome": "quote",
+    "currency": "SAR",
+    "unit_amount": 5100,
+    "unit": "per_container",
+    "unit_said": "للحاوية الواحدة",
+    "transit_days": 28,
+    "etd": "",
+    "valid_until": "2026-12-22",
+    "carrier": "",
+    "routing": "none",
+    "via_port": "",
+    "coverage_from": "",
+    "coverage_to": "port",
+    "covers_to": "الدمام",
+    "coverage_text": "السعر حتى ميناء الدمام فقط",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "40HC freight",
+        "currency": "SAR",
+        "amount": 5100,
+        "basis": "per_container",
+        "basis_said": "للحاوية الواحدة",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [
+      "غير شامل التوصيل إلى الدوحة"
+    ],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-03T22:42:22.428Z"
+}

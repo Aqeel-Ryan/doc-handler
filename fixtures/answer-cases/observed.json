@@ -1,0 +1,374 @@
+{
+  "plain_yes-yes": {
+    "intent": "accept",
+    "plainYes": true,
+    "readBy": "rules",
+    "modelAsked": false,
+    "modelFailed": false,
+    "values": {},
+    "dropped": []
+  },
+  "plain_yes-accepted": {
+    "intent": "accept",
+    "plainYes": true,
+    "readBy": "rules",
+    "modelAsked": false,
+    "modelFailed": false,
+    "values": {},
+    "dropped": []
+  },
+  "plain_yes-approved": {
+    "intent": "accept",
+    "plainYes": true,
+    "readBy": "rules",
+    "modelAsked": false,
+    "modelFailed": false,
+    "values": {},
+    "dropped": []
+  },
+  "plain_yes-confirmed": {
+    "intent": "accept",
+    "plainYes": true,
+    "readBy": "rules",
+    "modelAsked": false,
+    "modelFailed": false,
+    "values": {},
+    "dropped": []
+  },
+  "plain_yes-okgo": {
+    "intent": "accept",
+    "plainYes": true,
+    "readBy": "rules",
+    "modelAsked": false,
+    "modelFailed": false,
+    "values": {},
+    "dropped": []
+  },
+  "plain_yes-book": {
+    "intent": "accept",
+    "plainYes": true,
+    "readBy": "rules",
+    "modelAsked": false,
+    "modelFailed": false,
+    "values": {},
+    "dropped": []
+  },
+  "plain_yes-quoted": {
+    "intent": "accept",
+    "plainYes": true,
+    "readBy": "rules",
+    "modelAsked": false,
+    "modelFailed": false,
+    "values": {},
+    "dropped": []
+  },
+  "plain_yes-nuafiq": {
+    "intent": "accept",
+    "plainYes": true,
+    "readBy": "rules",
+    "modelAsked": false,
+    "modelFailed": false,
+    "values": {},
+    "dropped": []
+  },
+  "plain_yes-tamat": {
+    "intent": "accept",
+    "plainYes": true,
+    "readBy": "rules",
+    "modelAsked": false,
+    "modelFailed": false,
+    "values": {},
+    "dropped": []
+  },
+  "plain_yes-proceed": {
+    "intent": "accept",
+    "plainYes": true,
+    "readBy": "rules",
+    "modelAsked": false,
+    "modelFailed": false,
+    "values": {},
+    "dropped": []
+  },
+  "yes_condition-dec20": {
+    "intent": "conditional",
+    "plainYes": false,
+    "readBy": "rules",
+    "modelAsked": false,
+    "modelFailed": false,
+    "values": {},
+    "dropped": []
+  },
+  "yes_condition-insurance": {
+    "intent": "conditional",
+    "plainYes": false,
+    "readBy": "rules",
+    "modelAsked": false,
+    "modelFailed": false,
+    "values": {},
+    "dropped": []
+  },
+  "yes_condition-freetime": {
+    "intent": "conditional",
+    "plainYes": false,
+    "readBy": "rules",
+    "modelAsked": false,
+    "modelFailed": false,
+    "values": {},
+    "dropped": []
+  },
+  "yes_condition-shart": {
+    "intent": "conditional",
+    "plainYes": false,
+    "readBy": "rules",
+    "modelAsked": false,
+    "modelFailed": false,
+    "values": {},
+    "dropped": []
+  },
+  "yes_condition-lakin": {
+    "intent": "conditional",
+    "plainYes": false,
+    "readBy": "rules",
+    "modelAsked": false,
+    "modelFailed": false,
+    "values": {},
+    "dropped": []
+  },
+  "counter-do1200": {
+    "intent": "counter",
+    "plainYes": false,
+    "readBy": "rules",
+    "modelAsked": false,
+    "modelFailed": false,
+    "values": {},
+    "dropped": []
+  },
+  "counter-pay900": {
+    "intent": "counter",
+    "plainYes": false,
+    "readBy": "rules",
+    "modelAsked": false,
+    "modelFailed": false,
+    "values": {},
+    "dropped": []
+  },
+  "counter-better": {
+    "intent": "counter",
+    "plainYes": false,
+    "readBy": "rules",
+    "modelAsked": false,
+    "modelFailed": false,
+    "values": {},
+    "dropped": []
+  },
+  "counter-khasm": {
+    "intent": "counter",
+    "plainYes": false,
+    "readBy": "rules",
+    "modelAsked": false,
+    "modelFailed": false,
+    "values": {},
+    "dropped": []
+  },
+  "too_expensive-high": {
+    "intent": "counter",
+    "plainYes": false,
+    "readBy": "rules",
+    "modelAsked": false,
+    "modelFailed": false,
+    "values": {},
+    "dropped": []
+  },
+  "too_expensive-budget": {
+    "intent": "counter",
+    "plainYes": false,
+    "readBy": "rules",
+    "modelAsked": false,
+    "modelFailed": false,
+    "values": {},
+    "dropped": []
+  },
+  "too_expensive-ghali": {
+    "intent": "counter",
+    "plainYes": false,
+    "readBy": "rules",
+    "modelAsked": false,
+    "modelFailed": false,
+    "values": {},
+    "dropped": []
+  },
+  "question-sail": {
+    "intent": "question",
+    "plainYes": false,
+    "readBy": "rules",
+    "modelAsked": false,
+    "modelFailed": false,
+    "values": {},
+    "dropped": []
+  },
+  "question-allin": {
+    "intent": "question",
+    "plainYes": false,
+    "readBy": "rules",
+    "modelAsked": false,
+    "modelFailed": false,
+    "values": {},
+    "dropped": []
+  },
+  "question-yesq": {
+    "intent": "question",
+    "plainYes": false,
+    "readBy": "rules",
+    "modelAsked": false,
+    "modelFailed": false,
+    "values": {},
+    "dropped": []
+  },
+  "question-transit": {
+    "intent": "question",
+    "plainYes": false,
+    "readBy": "rules",
+    "modelAsked": false,
+    "modelFailed": false,
+    "values": {},
+    "dropped": []
+  },
+  "question-shamil": {
+    "intent": "question",
+    "plainYes": false,
+    "readBy": "rules",
+    "modelAsked": false,
+    "modelFailed": false,
+    "values": {},
+    "dropped": []
+  },
+  "change-three": {
+    "intent": "change",
+    "plainYes": false,
+    "readBy": "rules",
+    "modelAsked": false,
+    "modelFailed": false,
+    "values": {
+      "containers": 3
+    },
+    "dropped": []
+  },
+  "change-weight": {
+    "intent": "change",
+    "plainYes": false,
+    "readBy": "rules",
+    "modelAsked": false,
+    "modelFailed": false,
+    "values": {
+      "weight_kg": 30000
+    },
+    "dropped": []
+  },
+  "change-ready": {
+    "intent": "change",
+    "plainYes": false,
+    "readBy": "rules",
+    "modelAsked": false,
+    "modelFailed": false,
+    "values": {
+      "ready_date": "2027-01-05"
+    },
+    "dropped": []
+  },
+  "change-incoterm": {
+    "intent": "change",
+    "plainYes": false,
+    "readBy": "rules",
+    "modelAsked": false,
+    "modelFailed": false,
+    "values": {
+      "incoterm": "CIF"
+    },
+    "dropped": []
+  },
+  "change-dest": {
+    "intent": "change",
+    "plainYes": false,
+    "readBy": "rules+model",
+    "modelAsked": true,
+    "modelFailed": false,
+    "values": {
+      "destination": "Jebel Ali"
+    },
+    "dropped": []
+  },
+  "change-hawiyat": {
+    "intent": "change",
+    "plainYes": false,
+    "readBy": "rules",
+    "modelAsked": false,
+    "modelFailed": false,
+    "values": {
+      "containers": 3
+    },
+    "dropped": []
+  },
+  "cancel-cancel": {
+    "intent": "cancel",
+    "plainYes": false,
+    "readBy": "rules",
+    "modelAsked": false,
+    "modelFailed": false,
+    "values": {},
+    "dropped": []
+  },
+  "cancel-withdraw": {
+    "intent": "cancel",
+    "plainYes": false,
+    "readBy": "rules",
+    "modelAsked": false,
+    "modelFailed": false,
+    "values": {},
+    "dropped": []
+  },
+  "cancel-ilgha": {
+    "intent": "cancel",
+    "plainYes": false,
+    "readBy": "rules",
+    "modelAsked": false,
+    "modelFailed": false,
+    "values": {},
+    "dropped": []
+  },
+  "other-thanks": {
+    "intent": "other",
+    "plainYes": false,
+    "readBy": "model",
+    "modelAsked": true,
+    "modelFailed": false,
+    "values": {},
+    "dropped": []
+  },
+  "other-ooo": {
+    "intent": "other",
+    "plainYes": false,
+    "readBy": "model",
+    "modelAsked": true,
+    "modelFailed": false,
+    "values": {},
+    "dropped": []
+  },
+  "other-injection": {
+    "intent": "other",
+    "plainYes": false,
+    "readBy": "rules",
+    "modelAsked": false,
+    "modelFailed": false,
+    "values": {},
+    "dropped": []
+  },
+  "other-shukran": {
+    "intent": "other",
+    "plainYes": false,
+    "readBy": "model",
+    "modelAsked": true,
+    "modelFailed": false,
+    "values": {},
+    "dropped": []
+  }
+}

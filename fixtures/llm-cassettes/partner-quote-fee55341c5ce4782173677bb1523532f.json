@@ -1,0 +1,30 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 3153,
+  "output_tokens": 147,
+  "answer": {
+    "outcome": "other",
+    "currency": "",
+    "unit_amount": 0,
+    "unit": "none",
+    "unit_said": "",
+    "transit_days": 0,
+    "etd": "",
+    "valid_until": "",
+    "carrier": "",
+    "routing": "none",
+    "via_port": "",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "",
+    "coverage_text": "",
+    "charges": [],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-03T22:43:03.053Z"
+}

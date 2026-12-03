@@ -1,0 +1,43 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 3242,
+  "output_tokens": 286,
+  "answer": {
+    "outcome": "quote",
+    "currency": "SAR",
+    "unit_amount": 3800,
+    "unit": "per_truck",
+    "unit_said": "PER TRUCK",
+    "transit_days": 2,
+    "etd": "",
+    "valid_until": "2026-12-20",
+    "carrier": "",
+    "routing": "none",
+    "via_port": "",
+    "coverage_from": "door",
+    "coverage_to": "door",
+    "covers_to": "DOHA",
+    "coverage_text": "DOOR TO DOOR",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "Full truck Dammam to Doha door to door",
+        "currency": "SAR",
+        "amount": 3800,
+        "basis": "per_truck",
+        "basis_said": "PER TRUCK",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "Price includes Salwa border charges.",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-03T22:42:55.075Z"
+}

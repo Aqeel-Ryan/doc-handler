@@ -1,0 +1,43 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 3186,
+  "output_tokens": 253,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 1150,
+    "unit": "per_container",
+    "unit_said": "40hc",
+    "transit_days": 16,
+    "etd": "2026-12-03",
+    "valid_until": "2026-12-20",
+    "carrier": "",
+    "routing": "via_hub",
+    "via_port": "jebel ali",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "hamad",
+    "coverage_text": "",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "o/f",
+        "currency": "USD",
+        "amount": 1150,
+        "basis": "per_container",
+        "basis_said": "per 40hc",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": false,
+        "part": false
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "likely"
+  },
+  "recorded_at": "2026-12-03T22:42:14.766Z"
+}

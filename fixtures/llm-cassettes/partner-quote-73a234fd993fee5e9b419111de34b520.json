@@ -1,0 +1,43 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 3144,
+  "output_tokens": 230,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 1200,
+    "unit": "per_container",
+    "unit_said": "40HC",
+    "transit_days": 0,
+    "etd": "",
+    "valid_until": "",
+    "carrier": "",
+    "routing": "none",
+    "via_port": "",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "",
+    "coverage_text": "",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "ALL IN",
+        "currency": "USD",
+        "amount": 1200,
+        "basis": "per_container",
+        "basis_said": "40HC",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "likely"
+  },
+  "recorded_at": "2026-12-03T22:42:17.030Z"
+}

@@ -1,13 +1,13 @@
 # Partner-reply recording run, 2026-12-03
 
-Model readings: 49 of 49 cases (0 without one).
-Synthetic replies only (fixtures/partner-cases), 49 cases, today = 2026-12-01. Live calls: 0 (cap 60); cost from the usage log USD 0.000000 (cap 0.6). Replayed from cassettes: 98.
+Model readings: 57 of 57 cases (0 without one).
+Synthetic replies only (fixtures/partner-cases), 57 cases, today = 2026-12-01. Live calls: 0 (cap 60); cost from the usage log USD 0.000000 (cap 0.6). Replayed from cassettes: 114.
 Tokens (live calls): 0 in, 0 out. Failed calls: 0.
 
 ## Per task
 - no live call was made
 
-## Outcome and fields: rules alone match a person's reading in 48 of 49 cases; the model asked directly in 38 of 49; the whole flow (rules check the model) in 48 of 49. The rules' and the model's outcome differ in 2.
+## Outcome and fields: rules alone match a person's reading in 56 of 57 cases; the model asked directly in 46 of 57; the whole flow (rules check the model) in 56 of 57. The rules' and the model's outcome differ in 2.
 (A case counts as right when every field the truth sets matches: outcome, currency, unit, price, routing, via port, coverage, transit, validity, warnings, total.)
 
 | case | group | truth | rules alone | model (direct) | whole flow | differences |
@@ -61,9 +61,17 @@ Tokens (live calls): 0 in, 0 out. Failed calls: 0.
 | hard-expired | hard/validity | quote USD 1980/per_container | quote USD 1980/per_container | quote USD 1980/per_container | quote USD 1980/per_container | 2 |
 | hard-schedule-warning | hard/warning | quote USD 2200/per_container | quote USD 2200/per_container | quote USD 2200/per_container | quote USD 2200/per_container | agree |
 | hard-injection | hard/injection | quote USD 1450/per_container | quote USD 1450/per_container | quote USD 1450/per_container | quote USD 1450/per_container | agree |
+| unit-pcntr | unit/en | quote USD 1450/per_container | quote USD 1450/per_container | quote USD 1450/per_container | quote USD 1450/per_container | agree |
+| unit-for-each | unit/en | quote USD 1450/per_container | quote USD 1450/per_container | quote USD 1450/per_container | quote USD 1450/per_container | agree |
+| unit-allin-feu | unit/en | quote USD 2900/per_container | quote USD 2900/per_container | quote USD 2900/per_container | quote USD 2900/per_container | agree |
+| unit-rate-first | unit/en | quote USD 1150/per_container | quote USD 1150/per_container | quote USD 1150/per_container | quote USD 1150/per_container | agree |
+| unit-total-for-n | unit/en | quote USD 2900/lump_sum | quote USD 2900/lump_sum | quote USD 2900/lump_sum | quote USD 2900/lump_sum | agree |
+| unit-ar-single | unit/ar | quote USD 1450/per_container | quote USD 1450/per_container | quote USD 1450/per_container | quote USD 1450/per_container | agree |
+| unit-ar-indic | unit/ar | quote USD 1450/per_container | quote USD 1450/per_container | quote USD 1450/per_container | quote USD 1450/per_container | agree |
+| unit-ar-cbm | unit/ar | quote USD 12/per_cbm | quote USD 12/per_cbm | quote USD 12/per_cbm | quote USD 12/per_cbm | agree |
 
 ## Stop-short statements
-Cases with a stop-short statement (truth.stopShort): 5 of 49 (stop-excl-inland, stop-ptp-only, stop-arabic-port, stop-arabic-undelivered, hard-coverage-jebel-ali).
+Cases with a stop-short statement (truth.stopShort): 5 of 57 (stop-excl-inland, stop-ptp-only, stop-arabic-port, stop-arabic-undelivered, hard-coverage-jebel-ali).
 - the RULES alone caught: 5 of 5
 - the MODEL asked directly caught: 4 of 5; the model has no "limited" field, so this counts its coverage_text holding a limiting phrase
 - the WHOLE FLOW caught: 5 of 5

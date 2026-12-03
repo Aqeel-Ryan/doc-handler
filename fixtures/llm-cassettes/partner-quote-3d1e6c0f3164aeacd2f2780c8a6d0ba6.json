@@ -1,0 +1,43 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 3211,
+  "output_tokens": 252,
+  "answer": {
+    "outcome": "quote",
+    "currency": "EUR",
+    "unit_amount": 85,
+    "unit": "per_cbm",
+    "unit_said": "per cbm",
+    "transit_days": 25,
+    "etd": "",
+    "valid_until": "2026-12-30",
+    "carrier": "",
+    "routing": "none",
+    "via_port": "",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "",
+    "coverage_text": "",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "LCL freight incl. THC at port of loading",
+        "currency": "EUR",
+        "amount": 85,
+        "basis": "per_cbm",
+        "basis_said": "per cbm",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "likely"
+  },
+  "recorded_at": "2026-12-03T22:42:29.838Z"
+}

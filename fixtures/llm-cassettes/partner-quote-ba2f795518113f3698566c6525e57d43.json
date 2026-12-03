@@ -1,0 +1,46 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 3264,
+  "output_tokens": 320,
+  "answer": {
+    "outcome": "quote",
+    "currency": "AED",
+    "unit_amount": 6500,
+    "unit": "per_truck",
+    "unit_said": "للشاحنة",
+    "transit_days": 2,
+    "etd": "",
+    "valid_until": "2026-12-18",
+    "carrier": "",
+    "routing": "none",
+    "via_port": "",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "منفذ أبو سمرة الحدودي",
+    "coverage_text": "السعر حتى منفذ أبو سمرة الحدودي فقط",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "سعر الشاحنة الكاملة من دبي",
+        "currency": "AED",
+        "amount": 6500,
+        "basis": "per_truck",
+        "basis_said": "للشاحنة",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [
+      "التوصيل داخل قطر",
+      "رسوم الجمارك"
+    ],
+    "conditions": "",
+    "confidence": "likely"
+  },
+  "recorded_at": "2026-12-03T22:42:58.100Z"
+}

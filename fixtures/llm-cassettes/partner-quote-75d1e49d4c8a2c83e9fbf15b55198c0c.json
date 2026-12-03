@@ -1,0 +1,43 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 3254,
+  "output_tokens": 293,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 68,
+    "unit": "per_cbm",
+    "unit_said": "W/M",
+    "transit_days": 28,
+    "etd": "",
+    "valid_until": "2026-12-31",
+    "carrier": "",
+    "routing": "none",
+    "via_port": "",
+    "coverage_from": "port",
+    "coverage_to": "port",
+    "covers_to": "Doha",
+    "coverage_text": "SHENZHEN CFS TO DOHA CFS",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "LCL freight THC/BAF included",
+        "currency": "USD",
+        "amount": 68,
+        "basis": "per_cbm",
+        "basis_said": "W/M",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "MIN 1 W/M. ETD every Wednesday.",
+    "confidence": "likely"
+  },
+  "recorded_at": "2026-12-03T22:42:27.138Z"
+}

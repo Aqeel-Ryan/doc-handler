@@ -1,0 +1,43 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 3255,
+  "output_tokens": 321,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 2.15,
+    "unit": "per_kg",
+    "unit_said": "للكيلوغرام",
+    "transit_days": 1,
+    "etd": "",
+    "valid_until": "2026-12-31",
+    "carrier": "",
+    "routing": "none",
+    "via_port": "",
+    "coverage_from": "airport",
+    "coverage_to": "airport",
+    "covers_to": "الدوحة",
+    "coverage_text": "من مطار القاهرة إلى مطار الدوحة",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "الشحن الجوي",
+        "currency": "USD",
+        "amount": 2.15,
+        "basis": "per_kg",
+        "basis_said": "للكيلوغرام",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "الحد الأدنى 90 دولار أمريكي (minimum charge USD 90). الرحلات يومية.",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-03T22:42:44.799Z"
+}

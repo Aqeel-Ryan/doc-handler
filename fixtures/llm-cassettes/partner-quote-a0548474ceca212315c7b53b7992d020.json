@@ -1,0 +1,46 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 3206,
+  "output_tokens": 307,
+  "answer": {
+    "outcome": "quote",
+    "currency": "EUR",
+    "unit_amount": 72,
+    "unit": "per_cbm",
+    "unit_said": "per cbm",
+    "transit_days": 26,
+    "etd": "",
+    "valid_until": "",
+    "carrier": "",
+    "routing": "none",
+    "via_port": "",
+    "coverage_from": "port",
+    "coverage_to": "port",
+    "covers_to": "Hamad Port",
+    "coverage_text": "port to port only, excluding inland delivery and customs clearance in Qatar",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "LCL Antwerp - Hamad Port",
+        "currency": "EUR",
+        "amount": 72,
+        "basis": "per_cbm",
+        "basis_said": "per cbm",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [
+      "inland delivery in Qatar",
+      "customs clearance in Qatar"
+    ],
+    "conditions": "min 1 cbm",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-03T22:42:38.020Z"
+}

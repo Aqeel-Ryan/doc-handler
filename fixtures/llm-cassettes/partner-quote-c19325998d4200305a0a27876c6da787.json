@@ -1,0 +1,91 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 3252,
+  "output_tokens": 624,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 3.85,
+    "unit": "per_kg",
+    "unit_said": "per kg (chargeable wt)",
+    "transit_days": 2,
+    "etd": "",
+    "valid_until": "2026-12-15",
+    "carrier": "",
+    "routing": "direct",
+    "via_port": "",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "DOH",
+    "coverage_text": "",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "Minimum",
+        "currency": "USD",
+        "amount": 85,
+        "basis": "per_shipment",
+        "basis_said": "per shipment",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": false,
+        "part": false
+      },
+      {
+        "section": "freight",
+        "label": "+45kg",
+        "currency": "USD",
+        "amount": 3.85,
+        "basis": "per_kg",
+        "basis_said": "per kg",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": false,
+        "part": false
+      },
+      {
+        "section": "freight",
+        "label": "+100kg",
+        "currency": "USD",
+        "amount": 3.4,
+        "basis": "per_kg",
+        "basis_said": "per kg",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": false,
+        "part": false
+      },
+      {
+        "section": "freight",
+        "label": "+300kg",
+        "currency": "USD",
+        "amount": 3.1,
+        "basis": "per_kg",
+        "basis_said": "per kg",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": false,
+        "part": false
+      },
+      {
+        "section": "freight",
+        "label": "+500kg",
+        "currency": "USD",
+        "amount": 2.85,
+        "basis": "per_kg",
+        "basis_said": "per kg",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": false,
+        "part": false
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "Minimum 85.00 per shipment; rate tiers by chargeable weight (+45kg 3.85, +100kg 3.40, +300kg 3.10, +500kg 2.85). Fuel & security included.",
+    "confidence": "likely"
+  },
+  "recorded_at": "2026-12-03T22:42:41.837Z"
+}

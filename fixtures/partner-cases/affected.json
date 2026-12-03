@@ -1,5 +1,5 @@
 {
-  "note": "Cases whose reading a Round 4 reader change can alter (warnings, schedule caveats, validity past, transit without the word transit, Arabic per-container and decline phrases, dotted figures, coverage and stop-short, plus every case whose reading changed in the previous recording report). ONLY=affected records just these; a case with a cassette costs no call.",
+  "note": "Cases whose reading a Round 4 reader change can alter (warnings, schedule caveats, validity past, transit without the word transit, Arabic per-container and decline phrases, dotted figures, coverage and stop-short, plus every case whose reading changed in the previous recording report). ONLY=affected records just these; a case with a cassette costs no call. Round 6 adds the 8 'unit-' cases (per-container phrasings): they have no cassette yet, so ONLY=affected makes up to 8 live calls for them and none for the others.",
   "ids": [
     "fcl-direct-nothc",
     "fcl-via-thc",
@@ -39,6 +39,14 @@
     "hard-pss",
     "hard-air-breaks",
     "hard-expired",
-    "hard-schedule-warning"
+    "hard-schedule-warning",
+    "unit-pcntr",
+    "unit-for-each",
+    "unit-allin-feu",
+    "unit-rate-first",
+    "unit-total-for-n",
+    "unit-ar-single",
+    "unit-ar-indic",
+    "unit-ar-cbm"
   ]
 }

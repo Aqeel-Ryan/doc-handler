@@ -1,0 +1,43 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 3177,
+  "output_tokens": 275,
+  "answer": {
+    "outcome": "quote",
+    "currency": "QAR",
+    "unit_amount": 2300,
+    "unit": "lump_sum",
+    "unit_said": "Total lump sum",
+    "transit_days": 3,
+    "etd": "",
+    "valid_until": "",
+    "carrier": "",
+    "routing": "none",
+    "via_port": "",
+    "coverage_from": "",
+    "coverage_to": "door",
+    "covers_to": "الدوحة",
+    "coverage_text": "شامل التوصيل إلى باب المستلم في الدوحة",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "Total lump sum for 2 pallets",
+        "currency": "QAR",
+        "amount": 2300,
+        "basis": "flat",
+        "basis_said": "lump sum",
+        "qty": 0,
+        "stated_total": 2300,
+        "all_in": true,
+        "part": false
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-03T22:43:17.152Z"
+}

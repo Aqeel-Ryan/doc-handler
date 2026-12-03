@@ -1,0 +1,45 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 3277,
+  "output_tokens": 256,
+  "answer": {
+    "outcome": "quote",
+    "currency": "EUR",
+    "unit_amount": 1450,
+    "unit": "lump_sum",
+    "unit_said": "per consignment",
+    "transit_days": 1,
+    "etd": "",
+    "valid_until": "2026-12-22",
+    "carrier": "",
+    "routing": "direct",
+    "via_port": "",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "",
+    "coverage_text": "",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "All-in lump sum per consignment",
+        "currency": "EUR",
+        "amount": 1450,
+        "basis": "per_shipment",
+        "basis_said": "per consignment",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false
+      }
+    ],
+    "options": [],
+    "warnings": [
+      "space is tight"
+    ],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-03T22:42:47.136Z"
+}

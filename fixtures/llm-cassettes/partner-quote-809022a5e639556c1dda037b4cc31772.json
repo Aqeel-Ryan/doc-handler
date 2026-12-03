@@ -1,0 +1,43 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 3221,
+  "output_tokens": 307,
+  "answer": {
+    "outcome": "quote",
+    "currency": "SAR",
+    "unit_amount": 0.65,
+    "unit": "per_kg",
+    "unit_said": "للكيلو",
+    "transit_days": 2,
+    "etd": "",
+    "valid_until": "",
+    "carrier": "",
+    "routing": "none",
+    "via_port": "",
+    "coverage_from": "",
+    "coverage_to": "door",
+    "covers_to": "الدوحة",
+    "coverage_text": "التوصيل إلى باب المستلم",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "الشحن الجزئي من الدمام إلى الدوحة",
+        "currency": "SAR",
+        "amount": 0.65,
+        "basis": "per_kg",
+        "basis_said": "للكيلو",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "الحد الأدنى 400 ريال سعودي (minimum charge SAR 400)",
+    "confidence": "likely"
+  },
+  "recorded_at": "2026-12-03T22:43:13.045Z"
+}

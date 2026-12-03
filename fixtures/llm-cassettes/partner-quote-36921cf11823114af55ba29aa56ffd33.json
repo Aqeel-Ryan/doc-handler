@@ -1,0 +1,43 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 3175,
+  "output_tokens": 236,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 2900,
+    "unit": "per_container",
+    "unit_said": "FEU",
+    "transit_days": 26,
+    "etd": "",
+    "valid_until": "",
+    "carrier": "",
+    "routing": "none",
+    "via_port": "",
+    "coverage_from": "port",
+    "coverage_to": "port",
+    "covers_to": "",
+    "coverage_text": "port to port",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "all-in freight",
+        "currency": "USD",
+        "amount": 2900,
+        "basis": "per_container",
+        "basis_said": "per FEU",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-03T22:51:09.236Z"
+}

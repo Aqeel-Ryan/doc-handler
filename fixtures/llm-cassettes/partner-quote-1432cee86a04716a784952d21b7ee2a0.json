@@ -1,0 +1,43 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 3154,
+  "output_tokens": 239,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 12,
+    "unit": "per_cbm",
+    "unit_said": "للمتر المكعب",
+    "transit_days": 30,
+    "etd": "",
+    "valid_until": "",
+    "carrier": "",
+    "routing": "none",
+    "via_port": "",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "",
+    "coverage_text": "",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "freight",
+        "currency": "USD",
+        "amount": 12,
+        "basis": "per_cbm",
+        "basis_said": "للمتر المكعب",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-03T22:51:22.018Z"
+}

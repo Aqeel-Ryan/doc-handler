@@ -1,0 +1,47 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 3235,
+  "output_tokens": 307,
+  "answer": {
+    "outcome": "quote",
+    "currency": "EUR",
+    "unit_amount": 2150,
+    "unit": "per_container",
+    "unit_said": "per container",
+    "transit_days": 21,
+    "etd": "",
+    "valid_until": "2026-12-15",
+    "carrier": "",
+    "routing": "none",
+    "via_port": "",
+    "coverage_from": "port",
+    "coverage_to": "port",
+    "covers_to": "Jebel Ali",
+    "coverage_text": "CY/CY",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "Ocean freight Hamburg - Jebel Ali 1x40HC",
+        "currency": "EUR",
+        "amount": 2150,
+        "basis": "per_container",
+        "basis_said": "per container",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false
+      }
+    ],
+    "options": [],
+    "warnings": [
+      "rate valid to Jebel Ali only, onward delivery to Doha is not included"
+    ],
+    "not_included": [
+      "onward delivery to Doha"
+    ],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-03T22:42:19.943Z"
+}

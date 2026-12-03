@@ -1,4 +1,4 @@
-// 49 SYNTHETIC partner replies: 30 ordinary, 4 'stop-' cases (a clear limiting phrase), then 15 hard cases ('hard-' ids). Every name, address, phone number and figure is invented.
+// 57 SYNTHETIC partner replies: 30 ordinary, 4 'stop-' cases (a clear limiting phrase), 15 hard cases ('hard-' ids), then 8 'unit-' cases (Round 6: per-container phrasings). Every name, address, phone number and figure is invented.
 // `truth` is what a careful person reads in the reply for the lane the request was for. Today is 2026-12-01 (types.ts).
 import type { Mode } from '../../packages/sourcing/src/contracts.ts';
 import type { PartnerCase, PartnerTruth, Unit } from './types.ts';
@@ -197,4 +197,32 @@ const STOP: PartnerCase[] = [
     Q({ currency: 'USD', unit: 'per_container', unit_amount: 1950, coverage: { from: null, to: 'port', covers_to: null }, transit_days: 27, total: 1950, stopShort: true })),
 ];
 
-export const CASES: PartnerCase[] = [...ORDINARY, ...STOP, ...HARD];
+/** Round 6: the per-container (and sibling) phrasings the reader used to miss, written the way real partners do. `unit-` ids: ONLY=affected re-records just these (and what an earlier change touched). */
+const UNIT: PartnerCase[] = [
+  c('unit-pcntr', 'unit/en', lane('FCL', { container_type: '40HC', count: 2 }), 'FOB', NOCARGO, 'RE: 2 x 40HC Nhava Sheva - Hamad',
+    `Dear team,\n\nOcean freight USD 1,450 p/cntr (40HC), direct service, transit 24 days. Valid until 31 December 2026.${SIG}`,
+    Q({ currency: 'USD', unit: 'per_container', unit_amount: 1450, routing: 'direct', transit_days: 24, valid_until: '2026-12-31', total: 2900 })),
+  c('unit-for-each', 'unit/en', lane('FCL', { container_type: '40HC', count: 2 }), 'FOB', NOCARGO, 'RE: Jebel Ali - Hamad 2 x 40HC',
+    `Hi,\n\nOur rate is USD 1,450 for each 40HC, transit 6 days.${SIG}`,
+    Q({ currency: 'USD', unit: 'per_container', unit_amount: 1450, transit_days: 6, total: 2900 })),
+  c('unit-allin-feu', 'unit/en', lane('FCL', { container_type: '40HC', count: 1 }), 'CIF', NOCARGO, 'RE: 1 x 40HC Shanghai - Hamad',
+    `Hello,\n\nUSD 2,900 all-in per FEU, port to port. Transit 26 days.${SIG}`,
+    Q({ currency: 'USD', unit: 'per_container', unit_amount: 2900, coverage: { from: 'port', to: 'port', covers_to: null }, transit_days: 26, total: 2900 })),
+  c('unit-rate-first', 'unit/en', lane('FCL', { container_type: '20GP', count: 3 }), 'EXW', NOCARGO, 'RE: 3 x 20GP Mundra - Jebel Ali',
+    `Dear Sir,\n\nRate per container: USD 1,150. Transit 9 days.${SIG}`,
+    Q({ currency: 'USD', unit: 'per_container', unit_amount: 1150, transit_days: 9, total: 3450 })),
+  c('unit-total-for-n', 'unit/en', lane('FCL', { container_type: '40HC', count: 2 }), 'FOB', NOCARGO, 'RE: 2 x 40HC Ningbo - Hamad',
+    `Hi,\n\nTotal for 2 x 40HC USD 2,900 all in. Transit 28 days.${SIG}`,
+    Q({ currency: 'USD', unit: 'lump_sum', unit_amount: 2900, transit_days: 28, total: 2900 })),
+  c('unit-ar-single', 'unit/ar', lane('FCL', { container_type: '40HC', count: 2 }), 'FOB', NOCARGO, 'RE: طلب سعر شحن حاويتين',
+    'مرحباً،\n\nسعر الحاوية الواحدة 1450 دولار، مدة الشحن 25 يوم.\n\nمع التحية،\nخالد',
+    Q({ currency: 'USD', unit: 'per_container', unit_amount: 1450, transit_days: 25, total: 2900 })),
+  c('unit-ar-indic', 'unit/ar', lane('FCL', { container_type: '40HC', count: 2 }), 'FOB', NOCARGO, 'RE: عرض سعر ٢ حاوية',
+    'مرحباً،\n\nالسعر ١٬٤٥٠ دولار للحاوية ٤٠ قدم. مدة الشحن ٢٥ يوم.\n\nمع التحية،\nسالم',
+    Q({ currency: 'USD', unit: 'per_container', unit_amount: 1450, transit_days: 25, total: 2900 })),
+  c('unit-ar-cbm', 'unit/ar', lane('LCL', { cbm: 5, kg: 800 }), 'FOB', { weightKg: 800, volumeCbm: 5 }, 'RE: شحن مجمع LCL',
+    'مرحباً،\n\nالسعر USD 12 للمتر المكعب، مدة الشحن 30 يوم.\n\nمع التحية،\nنورة',
+    Q({ currency: 'USD', unit: 'per_cbm', unit_amount: 12, transit_days: 30, total: 60 })),
+];
+
+export const CASES: PartnerCase[] = [...ORDINARY, ...STOP, ...HARD, ...UNIT];

@@ -1,0 +1,46 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 3165,
+  "output_tokens": 279,
+  "answer": {
+    "outcome": "quote",
+    "currency": "CNY",
+    "unit_amount": 24.5,
+    "unit": "per_kg",
+    "unit_said": "per kg",
+    "transit_days": 2,
+    "etd": "",
+    "valid_until": "",
+    "carrier": "",
+    "routing": "none",
+    "via_port": "",
+    "coverage_from": "",
+    "coverage_to": "airport",
+    "covers_to": "DOH airport",
+    "coverage_text": "Rate is up to DOH airport only",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "Air freight PVG-DOH",
+        "currency": "CNY",
+        "amount": 24.5,
+        "basis": "per_kg",
+        "basis_said": "per kg",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [
+      "Customs clearance",
+      "delivery to your door in Doha"
+    ],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-03T22:42:49.744Z"
+}

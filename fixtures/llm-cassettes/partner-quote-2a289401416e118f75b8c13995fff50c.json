@@ -1,0 +1,43 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 3188,
+  "output_tokens": 278,
+  "answer": {
+    "outcome": "quote",
+    "currency": "AED",
+    "unit_amount": 450,
+    "unit": "per_pallet",
+    "unit_said": "per pallet",
+    "transit_days": 3,
+    "etd": "",
+    "valid_until": "",
+    "carrier": "",
+    "routing": "none",
+    "via_port": "",
+    "coverage_from": "",
+    "coverage_to": "",
+    "covers_to": "DOH",
+    "coverage_text": "",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "Freight DXB to DOH",
+        "currency": "AED",
+        "amount": 450,
+        "basis": "per_pallet",
+        "basis_said": "per pallet",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "Minimum 3 pallets. Consolidates Tue/Fri. Schedule subject to change without notice.",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-03T22:43:09.783Z"
+}
