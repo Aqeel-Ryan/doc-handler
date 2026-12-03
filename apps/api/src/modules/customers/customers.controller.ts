@@ -1,0 +1,92 @@
+import { Body, Controller, Get, HttpCode, Inject, Param, Patch, Post, Query, Req } from '@nestjs/common';
+import { z } from 'zod';
+import { withTenant, type Tx } from '@spot/db';
+import { audit } from '@spot/kernel';
+import { can } from '@spot/access';
+import type { AuthedRequest } from '../../common/auth.guard.ts';
+import { DEPS, type Deps } from '../../common/deps.ts';
+import { Coded, forbidden, notFound } from '../../common/errors.ts';
+import { parse } from '../../common/zod.ts';
+
+const UUID = /^[0-9a-f-]{36}$/i;
+export const normName = (s: string) => s.toLowerCase().replace(/[^a-z0-9؀-ۿ]+/g, ' ').trim();
+const contactSchema = z.object({ name: z.string().trim().min(1).max(120), email: z.string().trim().toLowerCase().email().optional(), phone: z.string().trim().max(40).optional() });
+
+async function shape(tx: Tx, rows: Array<Record<string, any>>) {
+  const ids = rows.map((r) => r.id);
+  const contacts = ids.length ? (await tx.query(`SELECT id, customer_id, name, email, phone FROM customer_contact WHERE customer_id = ANY($1::uuid[]) ORDER BY name`, [ids])).rows : [];
+  return rows.map((r) => ({
+    id: r.id, name: r.name, country: r.country, language: r.language, accountOwner: r.account_owner_id ? { id: r.account_owner_id, name: r.owner_name } : null,
+    contacts: contacts.filter((k) => k.customer_id === r.id).map((k) => ({ id: k.id, name: k.name, email: k.email, phone: k.phone })),
+  }));
+}
+const SELECT = `SELECT c.*, u.display_name AS owner_name FROM customer c LEFT JOIN app_user u ON u.id = c.account_owner_id AND u.tenant_id = c.tenant_id`;
+
+@Controller('customers')
+export class CustomersController {
+  constructor(@Inject(DEPS) private readonly deps: Deps) {}
+
+  @Get()
+  async list(@Req() req: AuthedRequest, @Query('q') q?: string) {
+    return withTenant(this.deps.db, req.tenantId, async (tx) => {
+      const term = (q ?? '').trim();
+      const rows = term
+        ? (await tx.query(`${SELECT} WHERE c.name_norm LIKE $1 OR c.id IN (SELECT customer_id FROM customer_contact WHERE email ILIKE $2 OR name ILIKE $2) ORDER BY c.name LIMIT 50`, [`%${normName(term)}%`, `%${term}%`])).rows
+        : (await tx.query(`${SELECT} ORDER BY c.name LIMIT 200`)).rows;
+      return shape(tx, rows);
+    });
+  }
+
+  @Get(':id')
+  async one(@Req() req: AuthedRequest, @Param('id') id: string) {
+    if (!UUID.test(id)) throw notFound();
+    return withTenant(this.deps.db, req.tenantId, async (tx) => {
+      const r = (await tx.query(`${SELECT} WHERE c.id = $1`, [id])).rows;
+      if (!r.length) throw notFound();
+      return (await shape(tx, r))[0];
+    });
+  }
+
+  @Post() @HttpCode(201)
+  async create(@Req() req: AuthedRequest, @Body() body: unknown) {
+    const b = parse(z.object({ name: z.string().trim().min(1).max(200), country: z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/).optional(), language: z.enum(['en', 'ar', 'both']).optional(), contacts: z.array(contactSchema).max(20).optional() }), body);
+    return withTenant(this.deps.db, req.tenantId, async (tx) => {
+      const norm = normName(b.name);
+      if ((await tx.query(`SELECT 1 FROM customer WHERE name_norm = $1`, [norm])).rowCount) throw new Coded(409, 'exists', 'A customer with that name already exists.');
+      const id = (await tx.query(`INSERT INTO customer (tenant_id, name, name_norm, country, language, created_by) VALUES (app_current_tenant(), $1, $2, $3, $4, $5) RETURNING id`, [b.name, norm, b.country ?? null, b.language ?? 'en', req.actor])).rows[0].id as string;
+      for (const k of b.contacts ?? []) await tx.query(`INSERT INTO customer_contact (tenant_id, customer_id, name, email, phone) VALUES (app_current_tenant(), $1, $2, $3, $4)`, [id, k.name, k.email ?? null, k.phone ?? null]);
+      await audit(tx, { actor: req.actor, action: 'customer.created', entity: 'customer', entityId: id, data: { name: b.name } });
+      return { id };
+    });
+  }
+
+  @Patch(':id')
+  async patch(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) {
+    if (!UUID.test(id)) throw notFound();
+    const b = parse(z.object({ name: z.string().trim().min(1).max(200).optional(), country: z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/).nullable().optional(), language: z.enum(['en', 'ar', 'both']).optional(), accountOwnerId: z.string().uuid().nullable().optional() }).strict(), body);
+    if (b.accountOwnerId !== undefined && !can(req.session, 'settings.manage')) throw forbidden('Only the Owner sets a customer\'s account owner.');
+    return withTenant(this.deps.db, req.tenantId, async (tx) => {
+      const before = (await tx.query(`SELECT name, country, language, account_owner_id FROM customer WHERE id = $1`, [id])).rows[0];
+      if (!before) throw notFound();
+      if (b.accountOwnerId && !(await tx.query(`SELECT 1 FROM app_user WHERE id = $1 AND status = 'active'`, [b.accountOwnerId])).rowCount) throw new Coded(422, 'unknown_user', 'Choose an active person.');
+      const set: string[] = []; const vals: unknown[] = [];
+      const add = (c: string, v: unknown) => { if (v !== undefined) { set.push(`${c} = $${vals.length + 2}`); vals.push(v); } };
+      add('name', b.name); if (b.name) add('name_norm', normName(b.name)); add('country', b.country); add('language', b.language); add('account_owner_id', b.accountOwnerId);
+      if (set.length) await tx.query(`UPDATE customer SET ${set.join(', ')} WHERE id = $1`, [id, ...vals]);
+      await audit(tx, { actor: req.actor, action: b.name && b.name !== before.name ? 'customer.renamed' : 'customer.changed', entity: 'customer', entityId: id, data: { before, after: b } });
+      return { ok: true };
+    });
+  }
+
+  @Post(':id/contacts') @HttpCode(201)
+  async addContact(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) {
+    if (!UUID.test(id)) throw notFound();
+    const b = parse(contactSchema, body);
+    return withTenant(this.deps.db, req.tenantId, async (tx) => {
+      if (!(await tx.query(`SELECT 1 FROM customer WHERE id = $1`, [id])).rowCount) throw notFound();
+      const cid = (await tx.query(`INSERT INTO customer_contact (tenant_id, customer_id, name, email, phone) VALUES (app_current_tenant(), $1, $2, $3, $4) RETURNING id`, [id, b.name, b.email ?? null, b.phone ?? null])).rows[0].id;
+      await audit(tx, { actor: req.actor, action: 'customer.contact_added', entity: 'customer', entityId: id, data: { contactId: cid } });
+      return { id: cid };
+    });
+  }
+}

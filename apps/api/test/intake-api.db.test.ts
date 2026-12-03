@@ -1,0 +1,220 @@
+import 'reflect-metadata';
+import type { Server } from 'node:http';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { acceptInvite, createCompany } from '@spot/access';
+import { withTenant } from '@spot/db';
+import { appDb, closeDbs, ownerDb } from '../../../tools/dev/testkit.ts';
+import { createApp } from '../src/app.module.ts';
+
+import type { MailItem } from '@spot/mail';
+const fakeMail: Record<string, MailItem | null> = {};
+let server: Server, base = '', tenant = '';
+let owner = { cookie: '', csrf: '', id: '' }, sara = { cookie: '', csrf: '', id: '' }, omar = { cookie: '', csrf: '', id: '' };
+const PW = 'correct-horse-battery';
+const cookieOf = (h: Headers) => (h.get('set-cookie') ?? '').split(';')[0]!;
+async function call(method: string, path: string, who?: { cookie: string; csrf: string }, body?: unknown) {
+  const r = await fetch(base + path, { method, headers: { 'content-type': 'application/json', ...(who ? { cookie: who.cookie, 'x-csrf-token': who.csrf } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const t = await r.text();
+  return { status: r.status, json: t ? JSON.parse(t) : null, headers: r.headers };
+}
+async function signIn(email: string) {
+  const si = await call('POST', '/auth/sign-in', undefined, { email, password: PW });
+  const cookie = cookieOf(si.headers);
+  const me = (await call('GET', '/me', { cookie, csrf: '' })).json;
+  return { cookie, csrf: me.csrf as string, id: me.user.id as string };
+}
+
+beforeAll(async () => {
+  await ownerDb().query(`INSERT INTO ref_unlocode (code, country, name, functions, source) VALUES ('CNSHA','CN','Shanghai','1-------','test'), ('QAHMD','QA','BGN/PCGN1956 - HAMAD','1-------','test'), ('QADOH','QA','Doha','1--45---','test'), ('KWDOH','KW','Doha','1-------','test') ON CONFLICT DO NOTHING`);
+  const app = await createApp({ db: appDb(), now: () => new Date(), fetchOriginal: async (_db, _mb, ref) => fakeMail[ref] ?? null });
+  await app.listen(0, '127.0.0.1');
+  server = app.getHttpServer();
+  base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  const c = await createCompany(appDb(), { name: 'Intake API Freight', country: 'QA', ownerEmail: 'owner@intake.test' }, 'system:test');
+  tenant = c.tenantId;
+  await acceptInvite(appDb(), c.inviteToken, 'Olivia Owner', PW);
+  owner = await signIn('owner@intake.test');
+  for (const [email, name, key] of [['sara@intake.test', 'Sara Coordinator', 'sara'], ['omar@intake.test', 'Omar Coordinator', 'omar']] as const) {
+    const inv = (await call('POST', '/team/invites', owner, { email, role: 'coordinator' })).json;
+    await acceptInvite(appDb(), inv.token, name, PW);
+    if (key === 'sara') sara = await signIn(email); else omar = await signIn(email);
+  }
+});
+afterAll(async () => {
+  server?.close();
+  // the lanes and the starter aliases point at the shared places: they go first, then the places
+  await withTenant(appDb(), tenant, async (tx) => { await tx.query(`DELETE FROM rfq_lane`); await tx.query(`DELETE FROM company_port_alias`); }).catch(() => undefined);
+  await ownerDb().query(`DELETE FROM ref_unlocode WHERE source = 'test' AND code IN ('CNSHA','QAHMD','QADOH','KWDOH')`).catch(() => undefined);
+  await closeDbs();
+});
+
+const form = (extra: Record<string, unknown> = {}) => ({
+  customer: { name: 'ABC Trading', email: 'ahmed@abc-trading.test', contactName: 'Ahmed' },
+  lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 2 } },
+  cargo: { goods: 'Tiles', weightKg: '24000', pieces: '3 x 120 x 80 x 100 cm, 150 kg each\n2 x 60 x 60 x 60 cm', transshipmentPref: 'direct' },
+  incoterm: 'FOB', source: 'form', ...extra,
+});
+
+describe('New RFQ from the form', () => {
+  it('creates one RFQ with one lane, assigned to the creator, with a customer and contact made from a name and email; a customer role from the lane', async () => {
+    const r = await call('POST', '/rfqs', sara, form());
+    expect(r.status).toBe(201); expect(r.json.reference).toMatch(/^RFQ-\d{4}-0001$/);
+    const one = (await call('GET', `/rfqs/${r.json.id}`, sara)).json;
+    expect(one.rfq).toMatchObject({ customer: { name: 'ABC Trading' }, contact: { email: 'ahmed@abc-trading.test' }, assignee: { id: sara.id }, assignedHow: 'created', status: 'open', stage: 'new', canEdit: true });
+    expect(one.rfq.cargo).toMatchObject({ goods: 'Tiles', incoterm: 'FOB', customerRole: 'buyer' });   // CN to QA, company in QA: an import
+    expect(one.rfq.cargo.pieces).toEqual(['3 x 120 x 80 x 100 cm, 150 kg each', '2 x 60 x 60 x 60 cm']);
+    expect(one.rfq.transshipment.pref).toBe('direct_only');
+    expect(one.lanes).toHaveLength(1);
+    expect(one.lanes[0]).toMatchObject({ mode: 'FCL', origin: { status: 'known', locode: 'CNSHA' }, dest: { status: 'known', locode: 'QAHMD' } });
+    expect(one.timeline.map((t: { kind: string }) => t.kind)).toEqual(expect.arrayContaining(['rfq.created', 'rfq.assigned']));
+  });
+  it('a place that is not confirmed stays as written and is shown as uncertain with suggestions; it is never guessed', async () => {
+    const r = await call('POST', '/rfqs', sara, form({ lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Doha port', equipment: {} } }));
+    const one = (await call('GET', `/rfqs/${r.json.id}`, sara)).json;
+    expect(one.lanes[0].dest).toMatchObject({ status: 'uncertain', text: 'Doha port', locode: null });
+    expect(one.lanes[0].dest.suggestions.length).toBeGreaterThan(0);
+  });
+  it('a place code the table does not hold is refused; only one lane is accepted; a second lane is a later round', async () => {
+    const bad = await call('POST', '/rfqs', sara, form({ lane: { mode: 'FCL', originLocode: 'ZZZZZ', equipment: {} } }));
+    expect(bad.status).toBe(422); expect(bad.json.error.code).toBe('unknown_place');
+    const two = await call('POST', '/rfqs', sara, form({ lanes: [{}, {}] }));
+    expect(two.status).toBe(201);   // an unknown top-level key is ignored, never a second lane
+  });
+  it('a new company name with no email is held for the coordinator to pick; two customers with one name are never merged', async () => {
+    const r = await call('POST', '/rfqs', sara, form({ customer: { name: 'XYZ Logistics' } }));
+    const one = (await call('GET', `/rfqs/${r.json.id}`, sara)).json;
+    expect(one.rfq.customer).toBeNull(); expect(one.rfq.customerPickNeeded).toBe('customer');
+  });
+  it('the five modes are accepted alone, with their own equipment', async () => {
+    const eq: Record<string, Record<string, unknown>> = { FCL: { containerType: '40HC', count: 1 }, LCL: { cbm: 7.5, kg: 3000 }, AIR: { pieces: 3, chargeableKg: 720 }, FTL: { trucks: 2, truckType: 'curtain' }, LTL: { pallets: 6, kg: 2100, cbm: 8 } };
+    for (const mode of Object.keys(eq)) {
+      const r = await call('POST', '/rfqs', sara, form({ lane: { mode, originText: 'Shanghai', destText: 'Hamad', equipment: eq[mode] } }));
+      expect(r.status, mode).toBe(201);
+      expect((await call('GET', `/rfqs/${r.json.id}`, sara)).json.lanes[0]).toMatchObject({ mode, equipment: eq[mode] });
+    }
+  });
+});
+
+describe('the board, claim, pass on, reassign', () => {
+  let unassigned = '';
+  it('an unassigned RFQ can be claimed by any coordinator, once; the other is told it is taken', async () => {
+    unassigned = (await withTenant(appDb(), tenant, async (tx) => {
+      const { createRfq } = await import('@spot/intake/service');
+      return createRfq(tx, { source: 'common_mailbox', actor: 'system:intake', lane: { mode: 'FCL', originText: 'Shanghai', originLocode: null, destText: 'Hamad', destLocode: null, equipment: {} }, assignment: { assigneeId: null, how: null, note: null } });
+    })).id;
+    const list = (await call('GET', '/rfqs?scope=unassigned&tab=all', omar)).json;
+    expect(list.items.some((i: { id: string; canClaim: boolean }) => i.id === unassigned && i.canClaim)).toBe(true);
+    expect(list.banners.unassigned).toBeGreaterThan(0);
+    const [a, b] = await Promise.all([call('POST', `/rfqs/${unassigned}/claim`, sara), call('POST', `/rfqs/${unassigned}/claim`, omar)]);
+    expect([a.status, b.status].sort()).toEqual([200, 409]);
+    expect([a.json?.error?.code, b.json?.error?.code].filter(Boolean)).toEqual(['taken']);
+  });
+  it('the assignee passes it on; the former assignee can then read but not edit; another coordinator cannot pass it; the Owner can reassign', async () => {
+    const mine = (await call('POST', '/rfqs', sara, form())).json.id as string;
+    expect((await call('POST', `/rfqs/${mine}/pass-on`, omar, { toUserId: omar.id })).status).toBe(404);   // omar cannot even see it: 404, not 403
+    expect((await call('POST', `/rfqs/${mine}/pass-on`, sara, { toUserId: omar.id })).status).toBe(200);
+    const asSara = (await call('GET', `/rfqs/${mine}`, sara)).json.rfq;
+    expect(asSara).toMatchObject({ canEdit: false, assignee: { id: omar.id } });
+    expect((await call('PATCH', `/rfqs/${mine}`, sara, { goods: 'changed' })).status).toBe(403);
+    expect((await call('PATCH', `/rfqs/${mine}`, omar, { goods: 'Marble' })).status).toBe(200);
+    expect((await call('POST', `/rfqs/${mine}/reassign`, omar, { toUserId: sara.id })).status).toBe(403);
+    expect((await call('POST', `/rfqs/${mine}/reassign`, owner, { toUserId: sara.id })).status).toBe(200);
+    const audit = (await call('GET', '/audit', owner)).json.entries.map((e: { action: string }) => e.action);
+    expect(audit).toEqual(expect.arrayContaining(['rfq.passed_on', 'rfq.reassigned', 'rfq.edited', 'rfq.claimed']));
+  });
+  it('editing details keeps the one questions draft in step; "send to the requester" needs a requester', async () => {
+    const id = (await call('POST', '/rfqs', sara, form())).json.id as string;
+    expect((await call('POST', `/rfqs/${id}/reply-to`, sara, { basis: 'requester' })).json.error.code).toBe('no_requester');
+    expect((await call('POST', `/rfqs/${id}/reply-to`, sara, { basis: 'customer' })).status).toBe(200);
+  });
+});
+
+describe('customers, places, triage, assignment rules', () => {
+  it('customers: create, find, add a contact; a duplicate name is refused; the account owner is Owner-only; every change is audited', async () => {
+    const made = await call('POST', '/customers', sara, { name: 'Gulf Bridge LLC', language: 'ar', contacts: [{ name: 'Mona', email: 'mona@gulfbridge.test' }] });
+    expect(made.status).toBe(201);
+    expect((await call('POST', '/customers', sara, { name: 'gulf bridge llc' })).status).toBe(409);
+    const found = (await call('GET', '/customers?q=bridge', sara)).json;
+    expect(found[0]).toMatchObject({ name: 'Gulf Bridge LLC', language: 'ar', contacts: [{ email: 'mona@gulfbridge.test' }] });
+    expect((await call('POST', `/customers/${made.json.id}/contacts`, sara, { name: 'Khaled', email: 'khaled@gulfbridge.test' })).status).toBe(201);
+    expect((await call('PATCH', `/customers/${made.json.id}`, sara, { accountOwnerId: sara.id })).status).toBe(403);
+    expect((await call('PATCH', `/customers/${made.json.id}`, owner, { accountOwnerId: sara.id })).status).toBe(200);
+    expect((await call('PATCH', `/customers/${made.json.id}`, sara, { name: 'Gulf Bridge Logistics' })).status).toBe(200);
+    const audit = (await call('GET', '/audit', owner)).json.entries.map((e: { action: string }) => e.action);
+    expect(audit).toEqual(expect.arrayContaining(['customer.created', 'customer.contact_added', 'customer.renamed']));
+  });
+  it('places: resolve never guesses; a name two places answer to is taken as the one in the company country, as a stated assumption; a confirmation is remembered', async () => {
+    const doha = (await call('POST', '/places/resolve', sara, { text: 'Doha', mode: 'sea' })).json;
+    expect(doha).toMatchObject({ status: 'known', code: 'QADOH', assumed: 'taken as Doha, Qatar' });
+    const port = (await call('POST', '/places/resolve', sara, { text: 'Doha port', mode: 'sea' })).json;
+    expect(port.status).toBe('uncertain');
+    expect(port.suggestions.map((s: { code: string }) => s.code)).toContain('QADOH');
+    expect((await call('POST', '/places/confirm', sara, { written: 'Doha port', locode: 'QAHMD' })).status).toBe(200);
+    expect((await call('POST', '/places/resolve', omar, { text: 'Doha port', mode: 'sea' })).json).toMatchObject({ status: 'known', code: 'QAHMD', via: 'alias' });
+    expect((await call('POST', '/places/confirm', sara, { written: 'Nowhere', locode: 'ZZZZZ' })).status).toBe(422);
+    const air = (await call('POST', '/places/resolve', sara, { text: 'DOH', mode: 'air' })).json;
+    expect(air).toMatchObject({ status: 'known', code: 'QADOH', via: 'airport_code' });
+  });
+  it('triage: the open list and "not for us" are audited; an unknown id is 404', async () => {
+    const id = await withTenant(appDb(), tenant, async (tx) => (await tx.query(`INSERT INTO triage_item (tenant_id, kind, from_addr, subject, reason) VALUES (app_current_tenant(), 'inside_other', 'boss@intake.test', 'FYI', 'A plain note from inside the company that is not a request.') RETURNING id`)).rows[0].id as string);
+    const list = (await call('GET', '/triage', sara)).json;
+    expect(list.count).toBeGreaterThan(0); expect(list.items[0]).toMatchObject({ from: 'boss@intake.test' });
+    expect((await call('GET', '/rfqs', sara)).json.banners.needPerson).toBe(list.count);
+    expect((await call('POST', `/triage/${id}/not-for-us`, sara)).status).toBe(200);
+    expect((await call('POST', `/triage/${id}/not-for-us`, sara)).status).toBe(404);
+    expect((await call('GET', '/triage', sara)).json.count).toBe(list.count - 1);
+  });
+  it('assignment rules: the Owner replaces them; a coordinator cannot; an inactive or unknown assignee is refused', async () => {
+    const rules = [{ mode: 'AIR', assigneeId: omar.id }, { mode: 'FCL', originCountry: 'CN', destCountry: 'QA', assigneeId: sara.id, enabled: true }];
+    expect((await call('PUT', '/settings/assignment-rules', sara, rules)).status).toBe(403);
+    expect((await call('PUT', '/settings/assignment-rules', owner, rules)).status).toBe(200);
+    const got = (await call('GET', '/settings/assignment-rules', sara)).json.rules;
+    expect(got.map((r: { position: number; mode: string }) => [r.position, r.mode])).toEqual([[1, 'AIR'], [2, 'FCL']]);
+    expect((await call('PUT', '/settings/assignment-rules', owner, [{ assigneeId: '00000000-0000-4000-8000-000000000000' }])).status).toBe(422);
+  });
+});
+
+describe('the paste box, the cards, and starting to read a mailbox', () => {
+  it('read-text reads a plain request, stores nothing, and leaves unknown things blank', async () => {
+    const r = (await call('POST', '/rfqs/read-text', sara, { text: 'Please quote ABC Trading, 2 x 40HC Shanghai to Hamad, contact Ahmed ahmed@abc-trading.test' })).json.read;
+    expect(r).toMatchObject({ customerName: expect.stringMatching(/ABC Trading/), contactEmail: 'ahmed@abc-trading.test', lane: { mode: 'FCL', equipment: { containerType: '40HC', count: 2 } } });
+    expect(r.lane.origin).toMatchObject({ status: 'known', code: 'CNSHA', text: 'Shanghai' });
+    expect(r.cargo.weightKg ?? null).toBeNull();
+    const before = await withTenant(appDb(), tenant, async (tx) => (await tx.query(`SELECT (SELECT count(*) FROM rfq)::int AS r, (SELECT count(*) FROM inbound_ledger)::int AS l`)).rows[0]);
+    await call('POST', '/rfqs/read-text', sara, { text: 'Please quote 1 x 20GP Shanghai to Doha' });
+    expect(await withTenant(appDb(), tenant, async (tx) => (await tx.query(`SELECT (SELECT count(*) FROM rfq)::int AS r, (SELECT count(*) FROM inbound_ledger)::int AS l`)).rows[0])).toEqual(before);
+    expect((await call('POST', '/rfqs/read-text', sara, { text: 'hi' })).status).toBe(400);
+  });
+  it('a card: show the mail (fetched now, not kept), make an RFQ from it (the person takes it), or not for us', async () => {
+    const mb = await withTenant(appDb(), tenant, async (tx) => (await tx.query(`INSERT INTO mailbox (tenant_id, user_id, kind, provider, address) VALUES (app_current_tenant(), $1, 'personal', 'imap', $2) RETURNING id`, [sara.id, `sara-${Date.now()}@intake.test`])).rows[0].id as string);
+    const card = async (ref: string, subject: string) => withTenant(appDb(), tenant, async (tx) => (await tx.query(
+      `INSERT INTO triage_item (tenant_id, mailbox_id, provider_ref, kind, from_addr, subject, reason) VALUES (app_current_tenant(), $1, $2, 'unreadable', 'zed@carriers.test', $3, 'It could not be read as an enquiry, but it may be one.') RETURNING id`, [mb, ref, subject])).rows[0].id as string);
+    const item = (subject: string, text: string): MailItem => ({ mailboxId: mb, providerId: 'x', messageId: `<${subject}@t>`, inReplyTo: null, references: [], threadKey: null, from: { address: 'zed@carriers.test', name: 'Zed Trading' }, replyTo: null, to: [], cc: [], subject, receivedAt: new Date(), text, rawHeaders: {}, senderCheck: { verified: true, note: null }, attachments: [] } as unknown as MailItem);
+    const id1 = await card('ref-1', 'Need price'); fakeMail['ref-1'] = item('Need price', 'We want a price for 2 x 40HC from Shanghai to Hamad Port, tiles.');
+    const shown = (await call('GET', `/triage/${id1}/mail`, sara)).json;
+    expect(shown).toMatchObject({ subject: 'Need price', from: 'zed@carriers.test', truncated: false }); expect(shown.text).toContain('2 x 40HC');
+    const made = await call('POST', `/triage/${id1}/make-rfq`, sara);
+    expect(made.status).toBe(200);
+    const one = (await call('GET', `/rfqs/${made.json.id}`, sara)).json;
+    expect(one.rfq).toMatchObject({ assignee: { id: sara.id }, assignedHow: 'manual' });
+    expect((await call('POST', `/triage/${id1}/make-rfq`, sara)).status).toBe(404);    // the card is closed
+    // a mail the mailbox no longer has: a plain answer, nothing guessed
+    const id2 = await card('ref-gone', 'Gone'); fakeMail['ref-gone'] = null;
+    const gone = await call('GET', `/triage/${id2}/mail`, sara);
+    expect(gone.status).toBe(404); expect(gone.json.error.code).toBe('mail_gone');
+    // an unreadable mail still makes an RFQ when a person says so, with the lane left blank (nothing is guessed)
+    const id3 = await card('ref-3', 'Hmm'); fakeMail['ref-3'] = item('Hmm', 'Can you help me with something? Thanks.');
+    const blank = (await call('POST', `/triage/${id3}/make-rfq`, sara)).json;
+    const b = (await call('GET', `/rfqs/${blank.id}`, sara)).json;
+    expect(b.lanes[0]).toMatchObject({ mode: null, origin: { status: 'empty' }, dest: { status: 'empty' } });
+    expect((await call('POST', `/triage/${await card('ref-4', 'Spam')}/not-for-us`, sara)).status).toBe(200);
+  });
+  it('starting to read: the owner of the mailbox (or the Owner) switches it on; another coordinator cannot; it is audited', async () => {
+    const mb = await withTenant(appDb(), tenant, async (tx) => (await tx.query(`INSERT INTO mailbox (tenant_id, user_id, kind, provider, address) VALUES (app_current_tenant(), $1, 'personal', 'imap', $2) RETURNING id`, [omar.id, `omar-${Date.now()}@intake.test`])).rows[0].id as string);
+    expect((await call('GET', '/mailboxes', omar)).json.items.find((m: { id: string }) => m.id === mb)).toMatchObject({ syncState: 'preview' });
+    expect((await call('POST', `/mailboxes/${mb}/reading`, sara, {})).status).toBe(404);
+    expect((await call('POST', `/mailboxes/${mb}/reading`, omar, {})).status).toBe(200);
+    expect((await call('GET', '/mailboxes', omar)).json.items.find((m: { id: string }) => m.id === mb)).toMatchObject({ syncState: 'active' });
+    expect((await call('GET', '/audit', owner)).json.entries.map((e: { action: string }) => e.action)).toContain('mailbox.reading_started');
+  });
+});

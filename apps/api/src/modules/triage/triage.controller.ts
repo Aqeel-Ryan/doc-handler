@@ -1,0 +1,66 @@
+import { Controller, Get, HttpCode, Inject, Param, Post, Req } from '@nestjs/common';
+import { withTenant } from '@spot/db';
+import { fetchOriginal as realFetch } from '@spot/mail';
+import { makeRfqFromCard, toInbound } from '@spot/intake/service';
+import { runWithUsage } from '@spot/llm';
+import { addTimeline, audit } from '@spot/kernel';
+import type { AuthedRequest } from '../../common/auth.guard.ts';
+import { DEPS, type Deps } from '../../common/deps.ts';
+import { Coded, notFound } from '../../common/errors.ts';
+
+const UUID = /^[0-9a-f-]{36}$/i;
+
+/** "Mail that needs a person": sender, subject, time and why. The text is never kept; it is fetched from the mailbox when someone opens the card. */
+@Controller('triage')
+export class TriageController {
+  constructor(@Inject(DEPS) private readonly deps: Deps) {}
+
+  @Get()
+  async list(@Req() req: AuthedRequest) {
+    return withTenant(this.deps.db, req.tenantId, async (tx) => {
+      const rows = (await tx.query(
+        `SELECT t.id, t.kind, t.from_addr, t.from_name, t.subject, t.received_at, t.reason, m.address AS mailbox
+         FROM triage_item t LEFT JOIN mailbox m ON m.id = t.mailbox_id AND m.tenant_id = t.tenant_id WHERE t.state = 'open' ORDER BY t.created_at DESC LIMIT 200`)).rows;
+      return { items: rows.map((r) => ({ id: r.id, kind: r.kind, from: r.from_addr, fromName: r.from_name, subject: r.subject, receivedAt: r.received_at, reason: r.reason, mailbox: r.mailbox })), count: rows.length };
+    });
+  }
+
+  /** The original, fetched from its mailbox now. It is shown, not kept. */
+  @Get(':id/mail')
+  async mail(@Req() req: AuthedRequest, @Param('id') id: string) {
+    if (!UUID.test(id)) throw notFound();
+    const card = await withTenant(this.deps.db, req.tenantId, async (tx) => (await tx.query(`SELECT mailbox_id, provider_ref FROM triage_item WHERE id = $1 AND state = 'open'`, [id])).rows[0]);
+    if (!card || !card.mailbox_id || !card.provider_ref) throw notFound();
+    const item = await (this.deps.fetchOriginal ?? realFetch)(this.deps.db, card.mailbox_id, card.provider_ref).catch(() => null);
+    if (!item) throw new Coded(404, 'mail_gone', 'The mailbox no longer has this mail.');
+    const text = item.text.length > 20000 ? item.text.slice(0, 20000) : item.text;
+    return { subject: item.subject, from: item.from.address, fromName: item.from.name, date: item.receivedAt, text, truncated: item.text.length > 20000 };
+  }
+
+  /** "Make an RFQ from it": the person decides. The mail is fetched again (never stored), read as far as it can be, and the RFQ is theirs. */
+  @Post(':id/make-rfq') @HttpCode(200)
+  async makeRfq(@Req() req: AuthedRequest, @Param('id') id: string) {
+    if (!UUID.test(id)) throw notFound();
+    const card = await withTenant(this.deps.db, req.tenantId, async (tx) => (await tx.query(`SELECT mailbox_id, provider_ref FROM triage_item WHERE id = $1 AND state = 'open'`, [id])).rows[0]);
+    if (!card || !card.mailbox_id || !card.provider_ref) throw notFound();
+    const item = await (this.deps.fetchOriginal ?? realFetch)(this.deps.db, card.mailbox_id, card.provider_ref).catch(() => null);
+    if (!item) throw new Coded(404, 'mail_gone', 'The mailbox no longer has this mail, so an RFQ cannot be made from it. Use the New RFQ form.');
+    const inbound = await toInbound(item);
+    const made = await runWithUsage({ tenantId: req.tenantId }, () => makeRfqFromCard(this.deps.db, req.tenantId, id, inbound, req.session.id, { reader: this.deps.reader ?? null, now: this.deps.now() }))
+      .catch((e: unknown) => { throw new Coded(409, 'not_made', e instanceof Error ? e.message : 'No RFQ could be made.'); });
+    return { id: made.rfqId, reference: made.reference };
+  }
+
+  @Post(':id/not-for-us') @HttpCode(200)
+  async notForUs(@Req() req: AuthedRequest, @Param('id') id: string) {
+    if (!UUID.test(id)) throw notFound();
+    return withTenant(this.deps.db, req.tenantId, async (tx) => {
+      const r = await tx.query(`UPDATE triage_item SET state = 'not_for_us', resolved_by = $2, resolved_at = now() WHERE id = $1 AND state = 'open' RETURNING ledger_id`, [id, req.actor]);
+      if (!r.rowCount) throw notFound();
+      if (r.rows[0].ledger_id) await tx.query(`UPDATE inbound_ledger SET reason = left(reason || ' | decided by a person: not for us', 400) WHERE id = $1`, [r.rows[0].ledger_id]);
+      await audit(tx, { actor: req.actor, action: 'triage.not_for_us', entity: 'triage_item', entityId: id });
+      await addTimeline(tx, { rfqId: null, actor: req.actor, kind: 'triage.not_for_us', data: { id } });
+      return { ok: true };
+    });
+  }
+}

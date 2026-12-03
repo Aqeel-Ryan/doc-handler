@@ -8,12 +8,15 @@ import { CodedErrorFilter } from './common/errors.ts';
 import { AuthController } from './modules/auth/auth.controller.ts';
 import { MailboxController } from './modules/mailbox/mailbox.controller.ts';
 import { RfqsController } from './modules/rfqs/rfqs.controller.ts';
-import { SettingsController } from './modules/settings/settings.controller.ts';
+import { AssignmentRulesController, SettingsController } from './modules/settings/settings.controller.ts';
+import { CustomersController } from './modules/customers/customers.controller.ts';
+import { PlacesController } from './modules/places/places.controller.ts';
+import { TriageController } from './modules/triage/triage.controller.ts';
 import { AuditController } from './modules/system/audit.controller.ts';
 import { HealthController } from './modules/system/health.controller.ts';
 import { TeamController } from './modules/team/team.controller.ts';
 
-export const CONTROLLERS = [HealthController, AuthController, TeamController, MailboxController, SettingsController, RfqsController, AuditController];
+export const CONTROLLERS = [HealthController, AuthController, TeamController, MailboxController, SettingsController, AssignmentRulesController, CustomersController, PlacesController, TriageController, RfqsController, AuditController];
 
 export async function createApp(deps: Deps, extraControllers: (new (...args: never[]) => object)[] = []): Promise<NestExpressApplication> {
   @Module({

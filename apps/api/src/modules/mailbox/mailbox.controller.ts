@@ -1,9 +1,9 @@
-import { Body, Controller, Delete, Get, Inject, Param, Post, Query, Req, Res } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Post, Query, Req, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { z } from 'zod';
 import { withTenant } from '@spot/db';
 import {
-  connectImap, disconnectMailbox, finishOAuth, listMailboxes, MailboxError, MailProblem, pauseMailbox, setAllowSend, startOAuth, type OAuthProvider,
+  connectImap, disconnectMailbox, finishOAuth, listMailboxes, MailboxError, MailProblem, pauseMailbox, setAllowSend, startOAuth, startReading, type OAuthProvider,
 } from '@spot/mail';
 import type { AuthedRequest } from '../../common/auth.guard.ts';
 import { DEPS, type Deps } from '../../common/deps.ts';
@@ -83,6 +83,14 @@ export class MailboxController {
     if (!UUID.test(id)) throw notFound();
     const { paused } = parse(z.object({ paused: z.boolean() }), body);
     try { await withTenant(this.deps.db, req.tenantId, (tx) => pauseMailbox(tx, this.who(req), id, paused)); return { ok: true }; } catch (e) { return mailHttp(e); }
+  }
+
+  /** Starts reading: mail that arrives from now on (or from `since`) becomes RFQs or cards for a person. Older mail is never read. */
+  @Post(':id/reading') @HttpCode(200)
+  async reading(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) {
+    if (!UUID.test(id)) throw notFound();
+    const b = parse(z.object({ since: z.string().datetime().optional() }), body);
+    try { await withTenant(this.deps.db, req.tenantId, (tx) => startReading(tx, this.who(req), id, b.since ? new Date(b.since) : null)); return { ok: true }; } catch (e) { return mailHttp(e); }
   }
 
   @Delete(':id')

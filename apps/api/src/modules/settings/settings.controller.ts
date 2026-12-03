@@ -140,3 +140,36 @@ export class SettingsController {
     });
   }
 }
+
+const ruleSchema = z.array(z.object({
+  mode: z.enum(['FCL', 'LCL', 'AIR', 'FTL', 'LTL']).nullable().optional(), originCountry: z.string().toUpperCase().regex(/^[A-Z]{2}$/).nullable().optional(), destCountry: z.string().toUpperCase().regex(/^[A-Z]{2}$/).nullable().optional(),
+  cargoType: z.enum(['dangerous_goods', 'reefer', 'out_of_gauge']).nullable().optional(), assigneeId: z.string().uuid(), enabled: z.boolean().optional(),
+})).max(100);
+
+/** Lane rules: optional, the Owner sets them; the first match by position decides who gets a new RFQ. */
+@Controller('settings/assignment-rules')
+export class AssignmentRulesController {
+  constructor(@Inject(DEPS) private readonly deps: Deps) {}
+
+  @Get()
+  async list(@Req() req: AuthedRequest) {
+    return withTenant(this.deps.db, req.tenantId, async (tx) => ({
+      rules: (await tx.query(`SELECT r.position, r.mode, r.origin_country AS "originCountry", r.dest_country AS "destCountry", r.cargo_type AS "cargoType", r.assignee_id AS "assigneeId", r.enabled, u.display_name AS "assigneeName"
+                              FROM assignment_rule r LEFT JOIN app_user u ON u.id = r.assignee_id AND u.tenant_id = r.tenant_id ORDER BY r.position`)).rows,
+    }));
+  }
+
+  @Put()
+  async replace(@Req() req: AuthedRequest, @Body() body: unknown) {
+    if (!can(req.session, 'settings.manage')) throw forbidden('Only the Owner can change assignment rules.');
+    const rules = parse(ruleSchema, body);
+    return withTenant(this.deps.db, req.tenantId, async (tx) => {
+      for (const r of rules) if (!(await tx.query(`SELECT 1 FROM app_user WHERE id = $1 AND status = 'active'`, [r.assigneeId])).rowCount) throw new Coded(422, 'unknown_user', 'Choose an active person for every rule.');
+      await tx.query(`DELETE FROM assignment_rule`);
+      let i = 0;
+      for (const r of rules) await tx.query(`INSERT INTO assignment_rule (tenant_id, position, mode, origin_country, dest_country, cargo_type, assignee_id, enabled) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7)`, [++i, r.mode ?? null, r.originCountry ?? null, r.destCountry ?? null, r.cargoType ?? null, r.assigneeId, r.enabled ?? true]);
+      await audit(tx, { actor: req.actor, action: 'settings.assignment_rules_replaced', entity: 'settings', data: { count: rules.length } });
+      return { ok: true, count: rules.length };
+    });
+  }
+}
