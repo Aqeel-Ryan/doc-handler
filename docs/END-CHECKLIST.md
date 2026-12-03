@@ -44,3 +44,11 @@ Each item is something only a person can do. Added as it comes up.
 - [ ] Record model answers for the intake cases before switching a model on (`SPOT_RECORD=1 ANTHROPIC_API_KEY=... pnpm exec tsx tools/scripts/record-cassettes.ts`); then set `LLM_MODE=fallback` (or `live`) with the key in production. Without it the rules read everything (no model).
 - [ ] Decide the company's working hours, working days and holidays (Settings) before relying on the "unclaimed" alert.
 - [ ] Add each coordinator's short handle (Team) so `allot: sara` and `@sara` work; set account owners on customers (Customers) and lane rules (Settings) if wanted.
+
+
+## WhatsApp and Aqeel (Rounds 9 and 10): things only a person can do
+- [ ] Meta business verification for the company (takes days; start early).
+- [ ] A WhatsApp Business Account and a phone number that is not in use on a personal WhatsApp; the display name approved.
+- [ ] The webhook URL and verify token set in Meta (`WA_VERIFY_TOKEN`), the app secret (`WA_APP_SECRET`), the phone number id (`WA_PHONE_NUMBER_ID`) and a system-user token (`WA_TOKEN`). The exact list, including any further variable, is in `docs/plans/AQEEL.md`.
+- [ ] Message templates (English and Arabic) submitted and approved: needed for alerts outside the 24-hour window. Names and texts are in `docs/plans/AQEEL.md`.
+- [ ] A decision on "prices on WhatsApp" (off by default), and on the conversation retention (30 days by default).
