@@ -1,0 +1,259 @@
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { hash, verify } from '@node-rs/argon2';
+import { createMfaChallenge, MFA_LOCK_MINUTES } from './mfa.ts';
+import { ALERT_AFTER, clearSignIn, noteFailure, subjectOf, takeSignIn, throttleMessage, Throttled } from './signin-throttle.ts';
+import type { Lockout } from './lockout.ts';
+import { withTenant, type Db, type Tx } from '@spot/db';
+import { audit, loadKeyring } from '@spot/kernel';
+import { isRole, type Role } from './permissions.ts';
+
+/**
+ * Sign-in, sessions, passwords and invites. Self-hosted, boring primitives:
+ * Argon2id (OWASP: 19 MiB, 2 passes, 1 lane), 32-byte random tokens stored only as SHA-256,
+ * per-account lockout in the database, single-use expiring invites.
+ */
+
+export const LOCK_AFTER_FAILURES = 5;
+export const LOCK_MINUTES = 15;
+/** Password tries per account; taken atomically before the check (lockout.ts), so parallel guesses cannot multiply them. */
+export const PASSWORD_LOCKOUT: Lockout = { table: 'auth_credential', key: 'user_id', count: 'failed_count', until: 'locked_until', max: LOCK_AFTER_FAILURES, minutes: LOCK_MINUTES };
+export const SESSION_IDLE_HOURS = 12;
+export const SESSION_ABSOLUTE_DAYS = 7;
+export const INVITE_DAYS = 7;
+export const MIN_PASSWORD = 10;
+
+// algorithm 2 = Argon2id (the package's const enum cannot be imported under isolatedModules).
+const ARGON = { algorithm: 2, memoryCost: 19_456, timeCost: 2, parallelism: 1 } as const;
+
+export class AuthError extends Error {
+  constructor(readonly code: 'invalid' | 'locked' | 'weak_password' | 'expired' | 'used' | 'exists' | 'last_owner' | 'not_found' | 'forbidden' | 'mfa_required', message: string, readonly reason?: string) {
+    super(message);
+  }
+}
+
+export const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
+export const newToken = () => randomBytes(32).toString('base64url');
+export const normaliseEmail = (e: string) => e.trim().toLowerCase();
+export const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+export const HANDLE_RE = /^[a-z0-9][a-z0-9._-]{0,30}$/;
+
+export function sameHash(a: string, b: string): boolean {
+  const x = Buffer.from(a);
+  const y = Buffer.from(b);
+  return x.length === y.length && timingSafeEqual(x, y);
+}
+
+export function checkPassword(pw: string): void {
+  if (pw.length < MIN_PASSWORD) throw new AuthError('weak_password', `Use at least ${MIN_PASSWORD} characters.`);
+  if (pw.length > 200) throw new AuthError('weak_password', 'That password is too long.');
+}
+
+export const hashPassword = (pw: string) => hash(pw, ARGON);
+
+// Verifying against this when the email is unknown keeps the response time the same either way.
+let dummyHash: Promise<string> | null = null;
+
+export interface SignedIn { sessionToken: string; csrfToken: string; userId: string; tenantId: string; expiresAt: Date }
+
+export type SignInStep = { kind: 'signed_in'; session: SignedIn } | { kind: 'mfa'; challenge: string; expiresAt: Date };
+
+/** What the person is told for a wrong email or password, for a deactivated account and for an address with no account at all: one sentence. */
+export const SIGN_IN_FAILED = 'Email or password is incorrect.';
+export interface FailureAlert { userId: string; tenantId: string; email: string; count: number; at: Date }
+export interface SessionMeta { ip?: string | null; userAgent?: string | null; now?: Date }
+
+/** Password step. A person with two-step sign-in on gets a challenge instead of a session; the code completes it (completeMfaSignIn). */
+export async function beginSignIn(db: Db, email: string, password: string, meta: SessionMeta & { onManyFailures?: (a: FailureAlert) => Promise<void> } = {}): Promise<SignInStep> {
+  const now = meta.now ?? new Date();
+  const e = normaliseEmail(email);
+  const subject = subjectOf(e), ip = meta.ip ?? 'unknown';
+  // The attempt is taken first, before anything slow or revealing, keyed on the address's hash so an unknown address is treated exactly like a known one.
+  try { await takeSignIn(db, 'user', subject, ip, now); }
+  catch (x) { if (x instanceof Throttled) throw new AuthError('locked', throttleMessage(x)); throw x; }
+  const c = (await db.query(
+    `SELECT user_id, tenant_id, password_hash, mfa_locked_until FROM auth_credential WHERE email = $1`, [e])).rows[0];
+  if (c) {
+    // app_user is tenant data: read its status inside the account's own tenant.
+    const u = await withTenant(db, c.tenant_id, async (tx) => (await tx.query(
+      `SELECT status, EXISTS (SELECT 1 FROM user_mfa m WHERE m.user_id = app_user.id AND m.confirmed_at IS NOT NULL) AS has_mfa FROM app_user WHERE id = $1`, [c.user_id])).rows[0]);
+    c.status = u?.status; c.has_mfa = !!u?.has_mfa;
+  }
+  const fail = async (): Promise<never> => {
+    const { accountFailsLastHour } = await noteFailure(db, 'user', subject, ip, now);
+    if (c) {
+      await auditTenant(db, c.tenant_id, { actor: `user:${c.user_id}`, action: 'auth.sign_in_failed', entity: 'user', entityId: c.user_id, data: { ip: meta.ip ?? null, failures_last_hour: accountFailsLastHour } });
+      // The owner of the account is told, once, when it is being guessed at (at most every six hours).
+      if (accountFailsLastHour >= ALERT_AFTER && meta.onManyFailures) {
+        const due = (await db.query(`UPDATE auth_credential SET fail_alert_at = $2 WHERE user_id = $1 AND (fail_alert_at IS NULL OR fail_alert_at < $2::timestamptz - interval '6 hours') RETURNING email`, [c.user_id, now])).rows[0];
+        if (due) await meta.onManyFailures({ userId: c.user_id, tenantId: c.tenant_id, email: due.email, count: accountFailsLastHour, at: now }).catch(() => undefined);
+      }
+    }
+    throw new AuthError('invalid', SIGN_IN_FAILED);
+  };
+  if (!c) {
+    dummyHash ??= hashPassword(newToken());
+    await verify(await dummyHash, password).catch(() => false);
+    return fail();
+  }
+  const ok = await verify(c.password_hash, password).catch(() => false);
+  if (ok) await clearSignIn(db, 'user', subject, ip);   // the right password: this address starts again
+  if (!ok || c.status !== 'active') return fail();
+  if (c.has_mfa) {
+    if (c.mfa_locked_until && new Date(c.mfa_locked_until) > now) throw new AuthError('locked', `Too many wrong codes. Try again in ${MFA_LOCK_MINUTES} minutes.`);
+    const ch = await createMfaChallenge(db, c.tenant_id, c.user_id, { ip: meta.ip, now });
+    return { kind: 'mfa', challenge: ch.token, expiresAt: ch.expiresAt };
+  }
+  const s = await createSession(db, c.user_id, c.tenant_id, meta);
+  await auditTenant(db, c.tenant_id, { actor: `user:${c.user_id}`, action: 'auth.signed_in', entity: 'user', entityId: c.user_id, data: { ip: meta.ip ?? null } });
+  return { kind: 'signed_in', session: s };
+}
+
+/** Is this the right password for the person? (Used before a sensitive change such as turning two-step sign-in on.) */
+export async function passwordMatches(db: Db, userId: string, password: string, now = new Date()): Promise<boolean> {
+  // A password offered by someone who is already signed in is a guess too (a stolen session proves nothing about the password): it takes an attempt from the account's own delay counter, kept apart from
+  // the sign-in one, so guessing here slows down quickly and can never lock the real person out of signing in.
+  const subject = subjectOf(`uid:${userId}`);
+  try { await takeSignIn(db, 'user', subject, 'self', now); }
+  catch (x) { if (x instanceof Throttled) throw new AuthError('locked', throttleMessage(x)); throw x; }
+  const c = (await db.query(`SELECT password_hash FROM auth_credential WHERE user_id = $1`, [userId])).rows[0];
+  const ok = !!c && (await verify(c.password_hash, password).catch(() => false));
+  if (ok) await clearSignIn(db, 'user', subject, 'self');
+  else await noteFailure(db, 'user', subject, 'self', now, { perAddress: false });
+  return ok;
+}
+
+/** Password only. Refuses a person who has two-step sign-in on (use beginSignIn); kept for scripts and tests. */
+export async function signIn(db: Db, email: string, password: string, meta: SessionMeta = {}): Promise<SignedIn> {
+  const r = await beginSignIn(db, email, password, meta);
+  if (r.kind === 'mfa') throw new AuthError('mfa_required', 'Enter the code from your authenticator app.');
+  return r.session;
+}
+
+export async function createSession(db: Db | Tx, userId: string, tenantId: string, meta: SessionMeta = {}): Promise<SignedIn> {
+  const sessionToken = newToken();
+  const csrfToken = newToken();
+  const expiresAt = new Date((meta.now ?? new Date()).getTime() + SESSION_ABSOLUTE_DAYS * 86_400_000);
+  await db.query(
+    `INSERT INTO auth_session (token_hash, csrf_hash, user_id, tenant_id, expires_at, ip, user_agent) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+    [sha256(sessionToken), sha256(csrfToken), userId, tenantId, expiresAt, meta.ip ?? null, meta.userAgent?.slice(0, 300) ?? null]);
+  return { sessionToken, csrfToken, userId, tenantId, expiresAt };
+}
+
+export interface SessionUser {
+  id: string; tenantId: string; role: Role; email: string; displayName: string; handle: string | null; language: 'en' | 'ar'; sanctionsReviewer: boolean;
+  csrfHash: string; sessionId: string;
+}
+
+/** A live session for an active user, or null. Touches last_seen; idle sessions expire. */
+export async function sessionUser(db: Db, token: string, now = new Date()): Promise<SessionUser | null> {
+  const s = (await db.query(
+    `UPDATE auth_session SET last_seen_at = $2
+     WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > $2 AND last_seen_at > $2::timestamptz - make_interval(hours => $3)
+     RETURNING id, csrf_hash, user_id, tenant_id`, [sha256(token), now, SESSION_IDLE_HOURS])).rows[0];
+  if (!s) return null;
+  const u = await withTenant(db, s.tenant_id, async (tx) => (await tx.query(
+    `SELECT id, role, email, display_name, handle, language, sanctions_reviewer, status FROM app_user WHERE id = $1`, [s.user_id])).rows[0]);
+  if (!u || u.status !== 'active' || !isRole(u.role)) return null;
+  return { id: u.id, tenantId: s.tenant_id, role: u.role, email: u.email, displayName: u.display_name, handle: u.handle ?? null, language: u.language, sanctionsReviewer: !!u.sanctions_reviewer, csrfHash: s.csrf_hash, sessionId: s.id };
+}
+
+export async function signOut(db: Db, token: string): Promise<void> {
+  await db.query(`UPDATE auth_session SET revoked_at = now() WHERE token_hash = $1 AND revoked_at IS NULL`, [sha256(token)]);
+}
+
+/** Revokes every session of the user, optionally keeping one (the one asking). */
+export async function signOutEverywhere(db: Db | Tx, userId: string, exceptSessionId: string | null = null): Promise<number> {
+  return (await db.query(
+    `UPDATE auth_session SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL AND ($2::uuid IS NULL OR id <> $2)`, [userId, exceptSessionId])).rowCount ?? 0;
+}
+
+export async function changePassword(db: Db, tenantId: string, userId: string, current: string, next: string, keepSessionId: string | null): Promise<void> {
+  checkPassword(next);
+  if (!(await passwordMatches(db, userId, current))) throw new AuthError('invalid', 'Your current password is not right.');
+  await db.query(`UPDATE auth_credential SET password_hash = $2, password_changed_at = now(), failed_count = 0, locked_until = NULL WHERE user_id = $1`, [userId, await hashPassword(next)]);
+  await signOutEverywhere(db, userId, keepSessionId);
+  await auditTenant(db, tenantId, { actor: `user:${userId}`, action: 'auth.password_changed', entity: 'user', entityId: userId });
+}
+
+/** Startup check: refuses a production start that would run with a development shortcut or without what sign-in needs. */
+export function assertSafeAuthConfig(env: NodeJS.ProcessEnv = process.env): void {
+  if ((env.NODE_ENV ?? '').trim().toLowerCase() !== 'production') return;
+  const problems: string[] = [];
+  if (env.COOKIE_INSECURE_DEV) problems.push('COOKIE_INSECURE_DEV is a development setting');
+  try { loadKeyring('MFA', env); } catch (e) { problems.push(e instanceof Error ? e.message : 'the MFA keys are unreadable'); }
+  if (!env.WEB_ORIGIN?.startsWith('https://')) problems.push('WEB_ORIGIN must be the https address of the web service');
+  if (/\/\/(?:postgres:postgres|spot_app:spot_app|spot_owner:spot_owner)@/.test(env.DATABASE_URL ?? '')) problems.push('DATABASE_URL carries one of the development passwords from packages/db/bootstrap/roles.sql');
+  if (problems.length) throw new Error(`Refusing to start in production:\n - ${problems.join('\n - ')}`);
+}
+
+// ── people ──
+
+export interface NewUser { email: string; displayName: string; role: Role; password: string; handle?: string | null; sanctionsReviewer?: boolean; verified?: boolean }
+
+/** Inside a company transaction (withTenant). Returns the new user's id. */
+export async function createUser(tx: Tx, u: NewUser, createdBy: string): Promise<string> {
+  if (!isRole(u.role)) throw new AuthError('invalid', 'Unknown role.');
+  checkPassword(u.password);
+  const name = u.displayName.trim();
+  if (!name || name.length > 120) throw new AuthError('invalid', 'Please enter your name.');
+  if (u.handle != null && !HANDLE_RE.test(u.handle)) throw new AuthError('invalid', 'A handle is lower-case letters, digits, dot, dash or underscore, up to 31 characters.');
+  const email = normaliseEmail(u.email);
+  if (!EMAIL_RE.test(email)) throw new AuthError('invalid', 'That does not look like an email address.');
+  if ((await tx.query(`SELECT 1 FROM auth_credential WHERE email = $1`, [email])).rows[0]) throw new AuthError('exists', 'Someone already uses that email.');
+  const id = (await tx.query(
+    `INSERT INTO app_user (tenant_id, email, email_verified_at, display_name, handle, role, sanctions_reviewer, created_by)
+     VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+    [email, u.verified ? new Date() : null, name, u.handle ?? null, u.role, u.sanctionsReviewer ?? false, createdBy])).rows[0].id as string;
+  await tx.query(`INSERT INTO auth_credential (user_id, tenant_id, email, password_hash) VALUES ($1, app_current_tenant(), $2, $3)`, [id, email, await hashPassword(u.password)]);
+  await audit(tx, { actor: createdBy, action: 'user.created', entity: 'user', entityId: id, data: { email, role: u.role } });
+  return id;
+}
+
+// ── invites (copied by the Owner; never emailed) ──
+
+export async function createInvite(tx: Tx, email: string, role: Role, actor: string, now = new Date()): Promise<{ id: string; token: string; expiresAt: Date }> {
+  if (!isRole(role)) throw new AuthError('invalid', 'Unknown role.');
+  const e = normaliseEmail(email);
+  if (!EMAIL_RE.test(e)) throw new AuthError('invalid', 'That does not look like an email address.');
+  if ((await tx.query(`SELECT 1 FROM auth_credential WHERE email = $1`, [e])).rows[0]) throw new AuthError('exists', 'Someone already uses that email.');
+  // A new invite for the same address replaces any earlier one still open.
+  await tx.query(`UPDATE auth_token SET revoked_at = now() WHERE tenant_id = app_current_tenant() AND email = $1 AND purpose = 'invite' AND used_at IS NULL AND revoked_at IS NULL`, [e]);
+  const token = newToken();
+  const expiresAt = new Date(now.getTime() + INVITE_DAYS * 86_400_000);
+  const id = (await tx.query(
+    `INSERT INTO auth_token (token_hash, purpose, tenant_id, email, role, created_by, expires_at) VALUES ($1, 'invite', app_current_tenant(), $2, $3, $4, $5) RETURNING id`,
+    [sha256(token), e, role, actor, expiresAt])).rows[0].id as string;
+  await audit(tx, { actor, action: 'user.invited', entity: 'user', entityId: null, data: { email: e, role, expires_at: expiresAt } });
+  return { id, token, expiresAt };
+}
+
+export async function inviteInfo(db: Db, token: string, now = new Date()) {
+  const t = (await db.query(
+    `SELECT email, role, tenant_id, expires_at, used_at, revoked_at FROM auth_token WHERE token_hash = $1 AND purpose = 'invite'`, [sha256(token)])).rows[0];
+  if (!t || t.revoked_at) throw new AuthError('not_found', 'This invite link is not valid.');
+  if (t.used_at) throw new AuthError('used', 'This invite link was already used.');
+  if (new Date(t.expires_at) <= now) throw new AuthError('expired', 'This invite link has expired. Ask your Owner for a new one.');
+  const companyName = await withTenant(db, t.tenant_id, async (tx) => (await tx.query(`SELECT name FROM company LIMIT 1`)).rows[0]?.name ?? '');
+  return { email: t.email as string, role: t.role as Role, tenantId: t.tenant_id as string, companyName: companyName as string };
+}
+
+/** Consumes the invite atomically and creates the account. A second use fails. */
+export async function acceptInvite(db: Db, token: string, displayName: string, password: string, meta: SessionMeta = {}): Promise<SignedIn> {
+  checkPassword(password);
+  if (!displayName.trim()) throw new AuthError('invalid', 'Please enter your name.');
+  const now = meta.now ?? new Date();
+  const info = await inviteInfo(db, token, now);
+  const userId = await withTenant(db, info.tenantId, async (tx) => {
+    const used = await tx.query(`UPDATE auth_token SET used_at = $2 WHERE token_hash = $1 AND used_at IS NULL AND revoked_at IS NULL AND expires_at > $2 RETURNING id`, [sha256(token), now]);
+    if (!used.rowCount) throw new AuthError('used', 'This invite link was already used.');
+    // The link went to this address, so following it confirms it.
+    const id = await createUser(tx, { email: info.email, displayName, role: info.role, password, verified: true }, 'system:invite');
+    await audit(tx, { actor: `user:${id}`, action: 'user.invite_accepted', entity: 'user', entityId: id, data: { role: info.role } });
+    return id;
+  });
+  return createSession(db, userId, info.tenantId, meta);
+}
+
+async function auditTenant(db: Db, tenantId: string, e: Parameters<typeof audit>[1]) {
+  await withTenant(db, tenantId, (tx) => audit(tx, e));
+}
