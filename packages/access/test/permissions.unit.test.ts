@@ -7,6 +7,7 @@ settings.manage  | yes | no
 team.manage      | yes | no
 rfq.work         | yes | yes
 rfq.view         | yes | yes
+rfq.send         | yes | yes
 partner.manage   | yes | yes
 rates.manage     | yes | yes
 tariff.manage    | yes | no
@@ -40,7 +41,7 @@ describe('permission matrix', () => {
     expect(can({} as never, 'rfq.view')).toBe(false);
   });
   it('permissionsFor lists what can() grants', () => {
-    expect(permissionsFor({ role: 'coordinator' })).toEqual(['rfq.work', 'rfq.view', 'partner.manage', 'rates.manage']);
+    expect(permissionsFor({ role: 'coordinator' })).toEqual(['rfq.work', 'rfq.view', 'partner.manage', 'rates.manage', 'rfq.send']);
     expect(permissionsFor({ role: 'owner' })).toEqual([...PERMISSIONS]);
   });
 });

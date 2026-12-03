@@ -5,7 +5,7 @@ export * from './identifiers.ts';
 export * from './forward.ts';
 export * from './route.ts';
 export * from './ambiguity.ts';
-export { enquiryFlags, looksLikeEnquiry, readPieces, readContainers, findSecondLeg } from './enquiry-rules.ts';
+export { enquiryFlags, isOfferOrBill, looksLikeEnquiry, readPieces, readContainers, findSecondLeg } from './enquiry-rules.ts';
 export * from './enquiry.ts';
 export * from './allot.ts';
 export * from './inside.ts';

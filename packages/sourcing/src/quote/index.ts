@@ -1,4 +1,5 @@
-export { readPartnerReply, PARTNER_QUOTE_TASK } from './read.ts';
+export { readPartnerReply, PARTNER_QUOTE_TASK, askModel as askPartnerModel, askedFor } from './read.ts';
+export { modelText } from './text.ts';
 export { totalFor, revenueTons } from './total.ts';
 export { CURRENCIES } from './currencies.ts';
 export { coverageSaid, routingSaid } from './coverage.ts';

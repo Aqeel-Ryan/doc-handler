@@ -20,6 +20,7 @@ export const PERMISSIONS = [
   'alias.manage',       // the company's place aliases in Settings (Owner); a coordinator still confirms one on an RFQ (rfq.work)
   'sanctions.manage',   // import the sanctions lists
   'sanctions.review',   // clear a hit: see canReviewSanctions
+  'rfq.send',           // press Send on a draft (the one Send route); owner and coordinator
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -39,6 +40,7 @@ export const MATRIX: Record<Permission, Record<Role, Grant>> = {
   'alias.manage':      { owner: 'yes', coordinator: 'no' },
   'sanctions.manage':  { owner: 'yes', coordinator: 'no' },
   'sanctions.review':  { owner: 'yes', coordinator: 'conditional' },
+  'rfq.send':          { owner: 'yes', coordinator: 'yes' },
 };
 
 export interface Person { role: Role; sanctionsReviewer?: boolean }

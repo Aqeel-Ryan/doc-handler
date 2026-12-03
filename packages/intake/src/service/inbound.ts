@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { withTenant, type Db, type Tx } from '@spot/db';
 import { addTimeline, AUTOMATION, audit, loadPortResolver, type JsonReader } from '@spot/kernel';
 import {
-  classifyInside, classifyMail, KIND_WORDS, insideStanding, likelyDuplicate, linkKeys, makeInsideCheck, matchCustomer, mightBeEnquiry, needsPerson, noiseReason, readEnquiry, readPlainRequest,
+  classifyInside, classifyMail, isOfferOrBill, KIND_WORDS, insideStanding, likelyDuplicate, linkKeys, makeInsideCheck, matchCustomer, mightBeEnquiry, needsPerson, noiseReason, readEnquiry, readPlainRequest,
   refsInNewText, type AllotUser, type CustomerCandidate, type DupRfq, type EnquiryRead, type InboundMail, type ReadPlace, type TriageKind,
 } from '../read/index.ts';
 import { decideAssignment, type AllotResult, type AssignmentRule } from './assignment.ts';
@@ -29,7 +29,10 @@ export type InboundOutcome =
  * mail is still noted ("handled") and a person is told; it never fails the whole intake.
  */
 export type LinkedMailHook = (tx: Tx, mail: InboundMail, rfq: { id: string; reference: string; assignee_id: string | null }) => Promise<{ reason: string; intent: string } | null>;
-export interface InboundOptions { reader: JsonReader | null; now?: Date; onLinkedMail?: LinkedMailHook }
+/** Reads the text layer of a PDF, Word or Excel attachment (the worker supplies it). `scanned` = pages but no text: Round 8 reads those. */
+export type AttachmentReader = (a: { filename: string; mime: string; bytes: Uint8Array }) => Promise<{ text: string; scanned: boolean }>;
+export interface InboundOptions { reader: JsonReader | null; now?: Date; onLinkedMail?: LinkedMailHook; readAttachment?: AttachmentReader }
+const DOC_FILE = /\.(?:pdf|docx?|xlsx?|xlsm|csv|txt)$/i;
 interface MailboxRow { id: string; kind: 'personal' | 'common'; user_id: string; address: string }
 
 export const messageKey = (m: Pick<InboundMail, 'messageId' | 'mailboxId' | 'providerId'>) =>
@@ -48,14 +51,14 @@ export async function handleInbound(db: Db, tenantId: string, mail: InboundMail,
   // 1. the ledger row, first and on its own
   const ledgerId = await withTenant(db, tenantId, async (tx) => {
     const r = await tx.query(
-      `INSERT INTO inbound_ledger (tenant_id, mailbox_id, message_key, from_addr, subject, received_at) VALUES (app_current_tenant(), $1, $2, $3, $4, $5)
-       ON CONFLICT (tenant_id, mailbox_id, message_key) DO NOTHING RETURNING id`, [mail.mailboxId, key, cut(mail.from.address, 320).toLowerCase(), cut(mail.subject, 300), mail.receivedAt]);
+      `INSERT INTO inbound_ledger (tenant_id, mailbox_id, message_key, from_addr, subject, received_at, provider_ref) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6)
+       ON CONFLICT (tenant_id, mailbox_id, message_key) DO NOTHING RETURNING id`, [mail.mailboxId, key, cut(mail.from.address, 320).toLowerCase(), cut(mail.subject, 300), mail.receivedAt, mail.providerId]);
     return (r.rows[0]?.id as string | undefined) ?? null;
   });
   if (!ledgerId) return { outcome: 'duplicate_mail', reason: 'This mail was already taken in.' };
   // 2. processing; a failure is never silent
   try {
-    return await withTenant(db, tenantId, (tx) => processInbound(tx, mail, ledgerId, o.reader, now, undefined, o.onLinkedMail));
+    return await withTenant(db, tenantId, (tx) => processInbound(tx, mail, ledgerId, o.reader, now, undefined, { onLinkedMail: o.onLinkedMail, readAttachment: o.readAttachment }));
   } catch (err) {
     const reason = `Processing failed: ${cut(err instanceof Error ? err.message : String(err), 200)}`;
     return withTenant(db, tenantId, async (tx) => {
@@ -90,7 +93,8 @@ async function loadContext(tx: Tx, mail: InboundMail) {
 }
 
 /** `force`: a person pressed "make an RFQ from it" on a card. They decide, so the sender check, the noise rules and link-first are not applied, and what cannot be read stays blank. */
-async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reader: JsonReader | null, now: Date, force?: { userId: string }, onLinkedMail?: LinkedMailHook): Promise<InboundOutcome> {
+async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reader: JsonReader | null, now: Date, force?: { userId: string }, hooks: { onLinkedMail?: LinkedMailHook; readAttachment?: AttachmentReader } = {}): Promise<InboundOutcome> {
+  const onLinkedMail = hooks.onLinkedMail;
   // one mail at a time per company: two mailboxes holding the same mail must not both make an RFQ
   await tx.query(`SELECT pg_advisory_xact_lock(hashtext(app_current_tenant()::text || ':inbound'))`);
   const ctx = await loadContext(tx, mail);
@@ -195,7 +199,23 @@ async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reade
       if (pr.modelFailed && !pr.customerName && !read.mode) return person(needsPerson('processing_failed', 'The model call failed and the rules could not read the request.'));
     }
   } else {
-    const res = await readEnquiry({ from: mail.from.address, fromName: mail.from.name, subject: mail.subject, body: mail.text }, ectx);
+    let res = await readEnquiry({ from: mail.from.address, fromName: mail.from.name, subject: mail.subject, body: mail.text }, ectx);
+    // No shipping words in the body: look at the attachments' file names and text layer too (PDF, Word, Excel). A scanned file waits for Round 8.
+    let onlyUnreadableAttachment = false;
+    if (!force && res.status === 'not_enquiry' && res.by === 'rules' && hooks.readAttachment) {
+      const docs = mail.attachments.filter((a) => DOC_FILE.test(a.filename)).slice(0, 5);
+      if (docs.length) {
+        const parts: string[] = [];
+        for (const a of docs) {
+          const r = await hooks.readAttachment(a).catch(() => null);
+          if (r && r.text.trim()) parts.push(`[${a.filename}]\n${r.text.slice(0, 20000)}`);
+        }
+        if (parts.length) {
+          const res2 = await readEnquiry({ from: mail.from.address, fromName: mail.from.name, subject: mail.subject, body: `${mail.text}\n\n${docs.map((a) => a.filename).join(' ')}\n${parts.join('\n\n')}` }, ectx);
+          if (res2.status !== 'not_enquiry') res = res2;
+        } else onlyUnreadableAttachment = true;
+      }
+    }
     if (force && res.status !== 'read') {
       // a person chose to make an RFQ from it: take what can be read (nothing guessed) and leave the rest blank
       read = (await readPlainRequest({ from: mail.from.address, fromName: mail.from.name, subject: mail.subject, body: mail.text }, { ...ectx, isInsideAddress: ctx.isInside })).enquiry;
@@ -206,7 +226,21 @@ async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reade
       // or label it "probably not an RFQ"; it never marks noise, and a failed call changes nothing.
       // the model's own "not an enquiry" never drops mail: it stays a card (the classifier then labels it)
       const maybe = res.status === 'not_enquiry' ? (res.by === 'model' ? 'The model read it as not a request to move cargo, but a person should confirm.' : mightBeEnquiry({ from: mail.from.address, subject: mail.subject, body: mail.text }, resolver)) : null;
-      if (res.status === 'not_enquiry' && !maybe) { const reason = `not an enquiry (${res.reason})`; await finish(tx, ledgerId, 'noise', reason); return { outcome: 'noise', reason }; }
+      if (res.status === 'not_enquiry' && !maybe) {
+        // What is left is mail with no shipping words. Where it came from decides: a person to the common mailbox, an unreadable attachment, or someone we know gets a card; the rest is noise.
+        const sender = mail.from.address.toLowerCase();
+        const offer = isOfferOrBill(`${mail.subject}\n${mail.text.slice(0, 4000)}`);
+        if (!offer) {
+          if (onlyUnreadableAttachment) return person({ ...needsPerson('unreadable', 'Its only content is an attachment Spot could not read (a scanned file, which a later version reads).'), label: null });
+          if (ctx.mailbox?.kind === 'common') return person({ ...needsPerson('other', 'An outside person wrote to the common mailbox and it does not read as an enquiry.'), label: 'probably_not_rfq' });
+          if (ctx.mailbox?.kind === 'personal') {
+            const customer = (await tx.query(`SELECT 1 FROM customer_contact WHERE lower(email) = $1 LIMIT 1`, [sender])).rowCount;
+            const partner = (await tx.query(`SELECT 1 FROM freight_partner WHERE emails @> ARRAY[$1]::text[] LIMIT 1`, [sender])).rowCount;
+            if (customer || partner) return person({ ...needsPerson('other', `It is from ${customer ? 'a customer contact' : 'a freight partner'} we know and does not read as an enquiry.`), label: 'probably_not_rfq' });
+          }
+        }
+        const reason = `not an enquiry (${res.reason})`; await finish(tx, ledgerId, 'noise', reason); return { outcome: 'noise', reason };
+      }
       const cls = await classifyMail({ from: mail.from.address, fromName: mail.from.name, subject: mail.subject, body: mail.text }, ectx);
       if (cls.status === 'opinion' && cls.read) {
         read = cls.read;
@@ -343,6 +377,19 @@ export async function makeRfqFromCard(db: Db, tenantId: string, triageId: string
   });
 }
 
+
+/**
+ * "Not read as RFQs": a person makes an RFQ from mail the intake called noise (within 14 days). The mail is fetched again by the caller (never stored). A card is opened for it
+ * (so the usual path and audit apply) and the RFQ is made from it as from any card.
+ */
+export async function makeRfqFromNoise(db: Db, tenantId: string, ledgerId: string, mail: InboundMail, userId: string, o: InboundOptions): Promise<{ rfqId: string; reference: string }> {
+  const triageId = await withTenant(db, tenantId, async (tx) => {
+    const row = (await tx.query(`SELECT id FROM inbound_ledger WHERE id = $1 AND outcome = 'noise' AND created_at > now() - interval '14 days' FOR UPDATE`, [ledgerId])).rows[0];
+    if (!row) throw new Error('That mail is not in the "Not read as RFQs" list any more.');
+    return openTriage(tx, ledgerId, mail, { ...needsPerson('other', 'Made into an RFQ by a person from the "Not read as RFQs" list.'), label: null });
+  });
+  return makeRfqFromCard(db, tenantId, triageId, mail, userId, o);
+}
 
 /** Pieces as the lines a person types ("3 x 120 x 80 x 100 cm, 150 kg each"). */
 export const pieceLines = (pieces: Array<{ qty: number; length_cm: number; width_cm: number; height_cm: number; weight_kg: number | null }>) =>

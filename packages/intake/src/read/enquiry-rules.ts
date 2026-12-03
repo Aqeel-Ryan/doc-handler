@@ -7,10 +7,12 @@ import type { Assumption, Flag, Mode, Piece, PossibleSecondLeg } from './types.t
 /** The rules reader's building blocks for a shipment enquiry (English and Arabic): mode, equipment, weights, pieces, dates, flags, second leg. Pure. */
 
 export const KEYWORDS = /\b(quote|quotation|quoting|rate|rates|enquiry|inquiry|price|pricing|freight|shipment|shipping|fcl|lcl|ftl|ltl|container|cbm|teu|feu|booking|airfreight|awb|pallets?|trucks?|rfq)\b|عرض\s*سعر|سعر|أسعار|شحن|شحنة|حاوية|حاويات|شاحنة|شاحنات|شاحنت(?:ين|ان)|منصات/i;
-export const NOT_AN_ENQUIRY = /\b(unsubscribe|newsletter|out of office|automatic reply|auto-?reply|delivery status notification|undeliverable|invoice\s+no|payment advice)\b|إلغاء الاشتراك|رد تلقائي|خارج المكتب/i;
+export const NOT_AN_ENQUIRY = /\b(unsubscribe|newsletter|out of office|automatic reply|auto-?reply|delivery status notification|undeliverable)\b|إلغاء الاشتراك|رد تلقائي|خارج المكتب/i;
 /** Mail that offers us rates or bills us: not a request to move cargo, unless it also asks for a quote. A card for a person (labelled by the classifier), never an RFQ and never dropped. */
-export const OFFER_OR_BILL = /\b(?:statement of account|please remit|remit to|payment (?:is )?due|(?:our|your) invoice|invoice\s+(?:no\.?|number|#)?\s*\d+|our (?:new )?(?:rates|tariff)|new rates effective|rates (?:effective|valid)|valid until|dear partner|we are pleased to (?:offer|announce))\b|فاتورة رقم|كشف حساب|أسعارنا|عزيزي الشريك|صالحة حتى/i;
+export const OFFER_OR_BILL = /\b(?:statement of account|please remit|remit to|payment (?:is )?due|(?:our|your) invoice|payment advice|invoice\s+(?:no\.?|number|#)?\s*\d+|our (?:new )?(?:rates|tariff)|new rates effective|rates (?:effective|valid)|valid until|dear partner|we are pleased to (?:offer|announce))\b|فاتورة رقم|كشف حساب|أسعارنا|عزيزي الشريك|صالحة حتى/i;
 const ASK_CUE = /\b(?:please quote|pls quote|kindly quote|quote (?:me|us|for)|rfq|rate request|request (?:for )?(?:a )?(?:quote|quotation|rate)|please advise (?:the )?(?:rate|price)|kindly share|share your (?:best )?rates?|looking for rates?|need (?:a )?(?:rates?|quote)|your best rates?)\b|نرجو\s*(?:عرض|تزويدنا)|مطلوب\s*سعر|نحتاج\s*سعر/i;
+/** Mail that offers us rates or bills us and does not ask for a quote (see OFFER_OR_BILL). */
+export const isOfferOrBill = (text: string): boolean => OFFER_OR_BILL.test(text) && !ASK_CUE.test(text);
 const NO_REPLY = /(^|[^a-z])(no-?reply|donotreply|mailer-daemon|postmaster|notifications?)@/i;
 
 /** The cheap gate. True when the mail is worth reading closely. */
