@@ -19,9 +19,9 @@ export class TriageController {
   async list(@Req() req: AuthedRequest) {
     return withTenant(this.deps.db, req.tenantId, async (tx) => {
       const rows = (await tx.query(
-        `SELECT t.id, t.kind, t.from_addr, t.from_name, t.subject, t.received_at, t.reason, m.address AS mailbox
-         FROM triage_item t LEFT JOIN mailbox m ON m.id = t.mailbox_id AND m.tenant_id = t.tenant_id WHERE t.state = 'open' ORDER BY t.created_at DESC LIMIT 200`)).rows;
-      return { items: rows.map((r) => ({ id: r.id, kind: r.kind, from: r.from_addr, fromName: r.from_name, subject: r.subject, receivedAt: r.received_at, reason: r.reason, mailbox: r.mailbox })), count: rows.length };
+        `SELECT t.id, t.kind, t.from_addr, t.from_name, t.subject, t.received_at, t.reason, t.label, t.model_kind, m.address AS mailbox
+         FROM triage_item t LEFT JOIN mailbox m ON m.id = t.mailbox_id AND m.tenant_id = t.tenant_id WHERE t.state = 'open' ORDER BY (t.label IS NOT NULL), t.created_at DESC LIMIT 200`)).rows;
+      return { items: rows.map((r) => ({ id: r.id, kind: r.kind, from: r.from_addr, fromName: r.from_name, subject: r.subject, receivedAt: r.received_at, reason: r.reason, label: r.label, modelKind: r.model_kind, mailbox: r.mailbox })), count: rows.length };
     });
   }
 
