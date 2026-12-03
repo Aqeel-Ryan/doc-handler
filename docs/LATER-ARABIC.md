@@ -8,3 +8,4 @@ AI-written Arabic is accepted for now. Everything below needs a native review be
 - Arabic place names: the readers know a short list of Arabic place and country words; UN/LOCODE has no Arabic script. A company's own Arabic aliases (Settings) work.
 - Arabic forward headers (Outlook) are recognised; other Arabic mail clients' header wording is not tested.
 - The PDF quotation (Round 4) will need Arabic review too.
+- The "still missing" sentences the API writes in `rfqReadiness` (`packages/intake/src/service/readiness.ts`) are English; the RFQ page shows the field names in Arabic (apps/web `READINESS_WORDS`) and falls back to the English sentence for a field it does not know.

@@ -267,7 +267,37 @@ Rules that follow:
 9. The buyer column for EXW, FCA/FOB and CFR/CIF matches the old rule's rows (plus U, new) [verified, as reported from quote-charges.ts:200-208]. The seller column and the CPT/CIP/DAP/DPU/DDP rows are new. They are my reading of Incoterms 2020 and the product owner's corrections, not legal advice.
 
 ### Starter place aliases (new companies get these; visible and editable in Settings; source "starter")
-Qatar: Hamad Port, Port of Hamad, Hamad Port Qatar to QAHMD; Mesaieed, Mesaieed Port, Umm Said to QAUMS. UAE: Jebel Ali Port, Port of Jebel Ali to AEJEA; Khalifa Port to AEKHL; Zayed Port, Mina Zayed to AEMZD; Mina Rashid to AEMRP; Khalid Port, Port Khalid to AEMKH; Khor Fakkan Port to AEKLF. Saudi Arabia: Jeddah Islamic Port, Jeddah Port to SAJED; Dammam Port, King Abdulaziz Port to SADMM; Jubail Port, Jubail Commercial Port to SAJUB; Yanbu Port to SAYNB; King Abdullah Port to SAKAC. Kuwait: Shuwaikh Port to KWSWK; Shuaiba Port to KWSAA. Oman: Sohar Port to OMSOH; Salalah Port to OMSLL; Duqm Port to OMDQM. (28 aliases; each code checked against the loaded UN/LOCODE 2025-1 table; a code the table does not hold is skipped, never invented. Names I left out because the table does not settle them: Fujairah Port, Port Sultan Qaboos / Muscat Port, Bahrain's port.) **"Doha port" is not an alias: it stays a question (Doha QADOH or Hamad Port QAHMD).**
+Each alias with the UN/LOCODE table's own name for its code (release 2025-1). 25 aliases. Checked on 3 Dec 2026; three earlier ones were removed because the table's name is not that port or the name is ambiguous: "Mina Rashid" (the table also has Port Rashid, AEPRA), "Yanbu Port" (Yanbu commercial SAYNB or industrial SAYBI), "King Abdullah Port" (the table's name is "King Abdullah City"). A code the table does not hold is skipped, never invented. **"Doha port" is not an alias: it stays a question (Doha QADOH or Hamad Port QAHMD).**
+
+| Written | Code | The table's own name |
+|---|---|---|
+| Hamad Port | QAHMD | BGN/PCGN1956 - HAMAD |
+| Port of Hamad | QAHMD | BGN/PCGN1956 - HAMAD |
+| Hamad Port Qatar | QAHMD | BGN/PCGN1956 - HAMAD |
+| Mesaieed | QAUMS | Umm Sa'id (Mesaieed) |
+| Mesaieed Port | QAUMS | Umm Sa'id (Mesaieed) |
+| Umm Said | QAUMS | Umm Sa'id (Mesaieed) |
+| Jebel Ali Port | AEJEA | Jebel Ali |
+| Port of Jebel Ali | AEJEA | Jebel Ali |
+| Khalifa Port | AEKHL | Mina Khalifa/Abu Dhabi |
+| Zayed Port | AEMZD | Mina Zayed/Abu Dhabi |
+| Mina Zayed | AEMZD | Mina Zayed/Abu Dhabi |
+| Khalid Port | AEMKH | Mina Khalid |
+| Port Khalid | AEMKH | Mina Khalid |
+| Khor Fakkan Port | AEKLF | Khor al Fakkan |
+| Jeddah Islamic Port | SAJED | Jeddah |
+| Jeddah Port | SAJED | Jeddah |
+| Dammam Port | SADMM | Ad Dammam |
+| King Abdulaziz Port | SADMM | Ad Dammam |
+| Jubail Port | SAJUB | Jubail |
+| Jubail Commercial Port | SAJUB | Jubail |
+| Shuwaikh Port | KWSWK | Shuwaikh |
+| Shuaiba Port | KWSAA | Shuaiba |
+| Sohar Port | OMSOH | Sohar |
+| Salalah Port | OMSLL | Salalah |
+| Duqm Port | OMDQM | Duqm |
+
+**Khor Fakkan.** My Research B note said Khor Fakkan "is not in UN/LOCODE". That sentence was copied from the old repo's notes and I did not check it. It is wrong: the table holds **AEKLF, "Khor al Fakkan"** (status RL). The alias "Khor Fakkan Port" is needed only because the table spells it "Khor al Fakkan" and the resolver matches exact names; it is correct and stays. (Al Ghuwaifat and Batha, the other two in that old note, were checked in Research B against the real table and are not in it.)
 
 ## 10. Research results
 
@@ -335,7 +365,7 @@ Ported: `packages/db/src/unlocode-import.ts` and `unlocode-apply.ts`, `tools/scr
 - **Rule built:** on an air leg a 3-letter text resolves only if exactly one row's IATA column holds it. Otherwise it is uncertain and the airport-function rows of that country ending in those letters are offered as suggestions only; a person confirms and the answer is saved as a company alias. Never guessed. City rows such as CNSGH carry the airport function too, so "Shanghai" on an air leg resolves to the city row.
 - **Not resolvable by IATA alone:** most airports; airports with no row (those need a company alias or a manual reference row).
 
-**Road:** function-3 rows in the Gulf: QA 18, AE 31, SA 40, KW 15, BH 6, OM 19. Function B (border crossing): 484 codes in 47 countries, in the GCC only BHKFC (King Fahd Causeway). Al Ghuwaifat, Batha, Khor Fakkan are not in UN/LOCODE; Salwa, Sila, Hatta are inland function-3 rows, not B. GCC border posts need the company's own aliases or manual reference rows (source `manual`).
+**Road:** function-3 rows in the Gulf: QA 18, AE 31, SA 40, KW 15, BH 6, OM 19. Function B (border crossing): 484 codes in 47 countries, in the GCC only BHKFC (King Fahd Causeway). Al Ghuwaifat and Batha are not in UN/LOCODE (Khor Fakkan is: AEKLF "Khor al Fakkan"); Salwa, Sila, Hatta are inland function-3 rows, not B. GCC border posts need the company's own aliases or manual reference rows (source `manual`).
 
 **Arabic:** the table has no Arabic script (romanised names, variants like "Ad Dammam"). The resolver folds Arabic marks and letter variants so a company alias typed in Arabic works; nothing transliterates Arabic to a LOCODE. QAHMD's official name is "BGN/PCGN1956 - HAMAD": "Hamad" resolves, "Hamad Port" and "Doha port" do not (they need the company's alias).
 
@@ -361,3 +391,11 @@ Ported: `packages/db/src/unlocode-import.ts` and `unlocode-apply.ts`, `tools/scr
 - **Equipment keys** are camelCase everywhere stored or returned: FCL `containerType`, `count`; LCL `cbm`, `kg`; AIR `pieces`, `chargeableKg`; FTL `trucks`, `truckType`; LTL `pallets`, `kg`, `cbm`.
 - **Bug found by the end-to-end test and fixed:** the place resolver returned the canonical sea code (CNSGH for CNSHA) even when the table did not hold it, which would have broken an RFQ insert; it now keeps the code it found.
 - **Bug found by the duplicate-guard test and fixed:** Postgres reorders JSON keys, so two equal equipment descriptions compared unequal; keys are sorted before comparing.
+
+## Decisions of 3 Dec 2026, third batch (after Round 2)
+- **IMAP inside mail goes to a person** (accepted). The mailbox setup screen says so.
+- **Start reading** has an optional look-back: none (default), 1, 3 or 7 days (`POST /mailboxes/:id/reading {lookbackDays}`; any other value is refused). Old mail read this way follows every normal rule and nothing is sent. Tested end to end with a fake mailbox: link-first holds (a reply on old mail makes no second RFQ), the duplicate guard holds (flagged, partners held), mail older than the window is not read, and only drafts exist afterwards (`apps/worker/test/lookback.db.test.ts`).
+- **The customer's name** (accepted, replaces "hold the RFQ"): the sender's display name is the CONTACT. The company comes from the signature (or the colleague's request) when the mail says it, else from the email domain ("abc-trading.com" becomes "Abc Trading"); for public webmail it stays the contact's own name. Every name made this way is **"name not confirmed"** (`customer.name_confirmed = false`, with its source). The RFQ is not held and **partner requests may go ahead**; **a quotation cannot be drafted** (`assertCanDraftQuotation`, and the readiness list) until a person confirms the name with one click or corrects it (`POST /rfqs/:id/customer-name`), recorded in the audit log and on the timeline. An existing customer found by the contact's email is used as it is (still confirmed). Tested: company address, webmail, a colleague's request, an existing customer, both confirm paths, a name another customer has is refused.
+- **An RFQ with a blank or unknown lane cannot start partner requests** (`rfqReadiness`, `assertCanStartPartnerRequests`); the RFQ page lists the missing fields by name (mode, where it ships from and to, the mode's equipment, a place written but not confirmed, a customer still to pick, a possible-duplicate hold). A possible duplicate is released by a person with a note (`POST /rfqs/:id/release-hold`). Round 3 calls the guard before any partner request is written.
+- **Starter aliases:** checked against the table's own names; three removed; Khor Fakkan explained (see the starter alias table above).
+- **Git:** automatic maintenance stays off. I will not run `git reflog expire`, `git gc --prune` or `git reset --hard` in this repository without asking. A private remote will be added by the product owner; after that I push after each accepted round.
