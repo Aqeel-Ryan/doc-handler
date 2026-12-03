@@ -1,0 +1,64 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+import fs from 'node:fs';
+import { withTenant, type Db } from '@spot/db';
+import { costOf } from './prices.ts';
+
+/**
+ * Usage logging. Every model call, live or replayed, is written to llm_usage through an installed sink: task, model, status, tokens, cost. NEVER the text of the mail.
+ * A call made with no sink installed is REFUSED before anything else happens (so no model call can go unrecorded).
+ * The tenant comes from the context (runWithUsage). A call with no tenant (a script, an evaluation) cannot go to the table (row-level security); it goes to LLM_USAGE_LOG if set.
+ */
+export interface UsageEntry {
+  at: Date;
+  tenantId: string | null;
+  task: string;
+  model: string;
+  status: 'ok' | 'failed' | 'replayed';
+  inputTokens: number | null;
+  outputTokens: number | null;
+  cost: number | null;
+  currency: string;
+}
+export type UsageSink = (e: UsageEntry) => void | Promise<void>;
+export class UsageSinkMissing extends Error {
+  constructor() { super('A model call was refused: no usage sink is installed, so it could not be recorded (call installUsageSink(db) at start-up).'); }
+}
+
+let sink: UsageSink | null = null;
+export const setUsageSink = (s: UsageSink | null): void => { sink = s; };
+export const hasUsageSink = (): boolean => sink !== null;
+/** Throws UsageSinkMissing when no sink is installed. Called before every call, whatever the mode. */
+export function requireUsageSink(): void { if (!sink) throw new UsageSinkMissing(); }
+
+interface Ctx { tenantId?: string | null }
+const als = new AsyncLocalStorage<Ctx>();
+/** Runs fn with the company every model call inside it is recorded against. */
+export const runWithUsage = <T>(ctx: Ctx, fn: () => T): T => als.run({ ...als.getStore(), ...ctx }, fn);
+export const currentTenant = (): string | null => als.getStore()?.tenantId ?? null;
+
+/** Records one call. Refused when no sink is installed; a sink that fails fails the call. */
+export async function recordUsage(e: { task: string; model: string; status: UsageEntry['status']; input?: number | null; output?: number | null; tenantId?: string | null }, env: NodeJS.ProcessEnv = process.env): Promise<void> {
+  if (!sink) throw new UsageSinkMissing();
+  const known = e.input != null && e.output != null;
+  // a replay costs nothing; a failed call has no known cost; an unpriced model has cost null
+  const priced = e.status === 'replayed' ? { cost: 0, currency: 'USD' } : known && e.status === 'ok' ? costOf(e.model, { input: e.input!, output: e.output! }, env) : { cost: null, currency: null };
+  await sink({
+    at: new Date(), tenantId: e.tenantId === undefined ? currentTenant() : e.tenantId, task: e.task, model: e.model, status: e.status,
+    inputTokens: e.input ?? null, outputTokens: e.output ?? null, cost: priced.cost, currency: priced.currency ?? 'USD',
+  });
+}
+
+/** One line per call, no text: for runs with no company. */
+const fileSink: UsageSink = (e) => {
+  if (process.env.LLM_USAGE_LOG) fs.appendFileSync(process.env.LLM_USAGE_LOG, `${JSON.stringify({ task: e.task, model: e.model, status: e.status, in: e.inputTokens, out: e.outputTokens, cost: e.cost, currency: e.currency })}\n`);
+};
+
+/** The sink for the API and the worker: a call for a company is written to llm_usage; one with no company goes to LLM_USAGE_LOG. */
+export function installUsageSink(db: Db): void {
+  setUsageSink(async (e) => {
+    if (!e.tenantId) return fileSink(e);
+    await withTenant(db, e.tenantId, (tx) => tx.query(
+      `INSERT INTO llm_usage (tenant_id, task, model, status, input_tokens, output_tokens, cost, currency, at) VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8)`,
+      [e.task.slice(0, 120), e.model, e.status, e.inputTokens, e.outputTokens, e.cost, e.currency, e.at]));
+  });
+}
