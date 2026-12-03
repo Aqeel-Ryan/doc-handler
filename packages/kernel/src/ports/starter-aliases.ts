@@ -4,6 +4,7 @@ import { fullKey } from './port-resolver.ts';
 /**
  * The starting set of place aliases a new company gets for the main Gulf seaports (source "starter"). They are visible and editable in Settings.
  * Each one names a place that people write in a way UN/LOCODE does not spell. A code that is not in the loaded UN/LOCODE table is skipped, never invented.
+ * Checked against the table's own name for each code (3 Dec 2026). Left out because the name is not that port or is ambiguous: "Mina Rashid" (the table also has Port Rashid, AEPRA), "Yanbu Port" (commercial SAYNB or industrial SAYBI), "King Abdullah Port" (the table's name is "King Abdullah City").
  * "Doha port" is NOT here on purpose: it is Doha or Hamad Port, so it stays a question (DEFAULT_QUESTION_HINTS in port-resolver.ts).
  */
 export const STARTER_ALIASES: ReadonlyArray<{ written: string; locode: string }> = [
@@ -13,13 +14,13 @@ export const STARTER_ALIASES: ReadonlyArray<{ written: string; locode: string }>
   // United Arab Emirates
   { written: 'Jebel Ali Port', locode: 'AEJEA' }, { written: 'Port of Jebel Ali', locode: 'AEJEA' },
   { written: 'Khalifa Port', locode: 'AEKHL' }, { written: 'Zayed Port', locode: 'AEMZD' }, { written: 'Mina Zayed', locode: 'AEMZD' },
-  { written: 'Mina Rashid', locode: 'AEMRP' }, { written: 'Khalid Port', locode: 'AEMKH' }, { written: 'Port Khalid', locode: 'AEMKH' },
+  { written: 'Khalid Port', locode: 'AEMKH' }, { written: 'Port Khalid', locode: 'AEMKH' },
   { written: 'Khor Fakkan Port', locode: 'AEKLF' },
   // Saudi Arabia
   { written: 'Jeddah Islamic Port', locode: 'SAJED' }, { written: 'Jeddah Port', locode: 'SAJED' },
   { written: 'Dammam Port', locode: 'SADMM' }, { written: 'King Abdulaziz Port', locode: 'SADMM' },
   { written: 'Jubail Port', locode: 'SAJUB' }, { written: 'Jubail Commercial Port', locode: 'SAJUB' },
-  { written: 'Yanbu Port', locode: 'SAYNB' }, { written: 'King Abdullah Port', locode: 'SAKAC' },
+  
   // Kuwait
   { written: 'Shuwaikh Port', locode: 'KWSWK' }, { written: 'Shuaiba Port', locode: 'KWSAA' },
   // Oman
