@@ -1,0 +1,45 @@
+import 'server-only';
+import { cookies, headers } from 'next/headers';
+import { notFound, redirect } from 'next/navigation';
+import { translate } from './tr';
+import type { Lang } from './i18n';
+import type { Me } from './types';
+
+const API = () => process.env.API_URL ?? 'http://127.0.0.1:4110';
+
+/** Server-side API call as the signed-in person: their session cookie is forwarded, nothing else. Only ever reads. */
+async function call(path: string): Promise<Response> {
+  const h = await headers();
+  return fetch(`${API()}${path}`, { headers: { cookie: h.get('cookie') ?? '', 'user-agent': h.get('user-agent') ?? '' }, cache: 'no-store' });
+}
+
+/** A signed-in read. 401 sends the person to sign in; a thing they may not see (404) is the plain not-found page. */
+export async function api<T>(path: string): Promise<T> {
+  const res = await call(path);
+  if (res.status === 401) redirect('/sign-in');
+  if (res.status === 404 || res.status === 400) notFound();
+  if (!res.ok) throw new Error(`API ${path}: ${res.status}`);
+  return res.json() as Promise<T>;
+}
+
+/** A read before sign-in (the invite page). */
+export async function publicApi<T>(path: string): Promise<{ status: number; body: T | null }> {
+  const res = await call(path).catch(() => null);
+  if (!res) return { status: 503, body: null };
+  return { status: res.status, body: (await res.json().catch(() => null)) as T | null };
+}
+
+/** Who is signed in. Redirects to sign-in when the session is gone. */
+export async function me(): Promise<Me> {
+  return api<Me>('/me');
+}
+
+export async function lang(): Promise<Lang> {
+  return (await cookies()).get('lang')?.value === 'ar' ? 'ar' : 'en';
+}
+
+/** For server components: `const tr = await getTr(); placeholder={tr('Search')}`. (Client components use `useTr()` from components/T.) */
+export async function getTr() {
+  const l = await lang();
+  return (text: string, vars?: Record<string, string | number | null | undefined>) => translate(text, l, vars);
+}

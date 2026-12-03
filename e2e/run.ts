@@ -1,0 +1,80 @@
+// Browser tests (Playwright, English and Arabic) against a real stack: its own Postgres database (spot_e2e), the API, the
+// worker and the built web app. Nothing is mocked; no model is called (LLM_MODE=replay).
+//   pnpm test:browser                  builds the web app, creates and migrates the database, seeds it, starts everything, runs the specs
+//   E2E_SKIP_BUILD=1 pnpm test:browser reuse the last web build
+//   pnpm test:browser -- --headed      extra arguments go to Playwright
+// Needs: the Spot containers (pnpm infra:up), and Chrome (or CI's Chromium).
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import pg from 'pg';
+import { DEV_ONLY_ENV } from '../tools/dev/dev-env.ts';
+import { keepAwake } from '../tools/dev/keep-awake.ts';
+
+keepAwake();   // a long browser run must not be slept under
+
+const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const ports = { api: 4110, web: 3110 };
+const pgPort = process.env.PG_PORT ?? '5442';
+const dbUrl = (user: string) => `postgres://${user}:${user}@127.0.0.1:${pgPort}/spot_e2e`;
+export const E2E_ENV: Record<string, string> = {
+  DATABASE_OWNER_URL: dbUrl('spot_owner'), DATABASE_URL: dbUrl('spot_app'),
+  REDIS_URL: `redis://127.0.0.1:${process.env.REDIS_PORT ?? 6389}/5`,
+  LLM_MODE: 'replay', ANTHROPIC_API_KEY: '',
+  MFA_KEY: Buffer.alloc(32, 5).toString('base64'), MAIL_TOKEN_KEY: Buffer.alloc(32, 6).toString('base64'),
+  API_PORT: String(ports.api), WEB_PORT: String(ports.web), HOST: '127.0.0.1',
+  API_URL: `http://127.0.0.1:${ports.api}`, WEB_ORIGIN: `http://127.0.0.1:${ports.web}`,
+  COOKIE_INSECURE_DEV: '1', NEXT_TELEMETRY_DISABLED: '1', TZ: 'UTC', SIGNIN_LIMIT_PER_10_MIN: '80',
+};
+// A developer's shell setting never reaches the stack: each dev-only variable is blanked unless set here on purpose.
+const env = { ...process.env, ...Object.fromEntries(DEV_ONLY_ENV.filter((k) => !(k in E2E_ENV)).map((k) => [k, ''])), ...E2E_ENV };
+const children: ChildProcess[] = [];
+const logs = path.join(root, 'e2e/.logs');
+fs.mkdirSync(logs, { recursive: true });
+
+function start(name: string, cmd: string, args: string[]) {
+  const out = fs.openSync(path.join(logs, `${name}.log`), 'w');
+  // Own process group: pnpm starts the real server as a child, and stopping only pnpm would leave that server holding the port.
+  const c = spawn(cmd, args, { cwd: root, env, stdio: ['ignore', out, out], detached: true });
+  children.push(c);
+  return c;
+}
+async function waitFor(url: string, name: string, ms = 120_000) {
+  const until = Date.now() + ms;
+  while (Date.now() < until) {
+    try { if ((await fetch(url)).status < 500) return; } catch { /* not up yet */ }
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  throw new Error(`${name} did not come up at ${url} (see e2e/.logs/${name}.log)`);
+}
+function stopAll() { for (const c of children) { try { if (c.pid) process.kill(-c.pid, 'SIGTERM'); } catch { /* already gone */ } } }
+process.on('SIGINT', () => { stopAll(); process.exit(130); });
+
+async function main() {
+  // 1. A fresh database, owned by the app's owner role.
+  const admin = new pg.Client({ connectionString: process.env.E2E_ADMIN_URL ?? `postgres://postgres:postgres@127.0.0.1:${pgPort}/postgres` });
+  await admin.connect();
+  await admin.query('DROP DATABASE IF EXISTS spot_e2e WITH (FORCE)');
+  await admin.query('CREATE DATABASE spot_e2e OWNER spot_owner');
+  await admin.end();
+  const sh = (cmd: string, args: string[]) => { const r = spawnSync(cmd, args, { cwd: root, env, stdio: 'inherit' }); if (r.status !== 0) throw new Error(`${cmd} ${args.join(' ')} failed`); };
+  const own = new pg.Client({ connectionString: dbUrl('spot_owner') });
+  await own.connect(); await own.query('ALTER SCHEMA public OWNER TO spot_owner'); await own.end();
+  sh('pnpm', ['exec', 'tsx', 'packages/db/src/migrate.ts']);
+  sh('pnpm', ['exec', 'tsx', 'e2e/seed.ts']);
+  // 2. The web build (CI builds it in an earlier step and sets E2E_SKIP_BUILD).
+  if (!process.env.E2E_SKIP_BUILD) sh('pnpm', ['--filter', '@spot/web', 'build']);
+  // 3. The stack. A server left over from an earlier run would answer in its place, so refuse to start over one.
+  for (const [name, port] of Object.entries(ports)) {
+    if (await fetch(`http://127.0.0.1:${port}/${name === 'api' ? 'health' : 'sign-in'}`).then(() => true, () => false)) throw new Error(`Port ${port} is already in use (${name}). Stop what is listening there, then run again.`);
+  }
+  start('api', 'pnpm', ['--filter', '@spot/api', 'start']);
+  start('worker', 'pnpm', ['--filter', '@spot/worker', 'start']);
+  start('web', 'pnpm', ['--filter', '@spot/web', 'start']);
+  await Promise.all([waitFor(`${E2E_ENV.API_URL}/health`, 'api'), waitFor(`${E2E_ENV.WEB_ORIGIN}/sign-in`, 'web')]);
+  // 4. The specs.
+  const extra = process.argv.slice(2).filter((a) => a !== '--');
+  const r = spawnSync('pnpm', ['exec', 'playwright', 'test', '-c', 'e2e/playwright.config.ts', ...extra], { cwd: root, env, stdio: 'inherit' });
+  return r.status ?? 1;
+}
+main().then((code) => { stopAll(); process.exit(code); }, (e) => { console.error(e); stopAll(); process.exit(1); });

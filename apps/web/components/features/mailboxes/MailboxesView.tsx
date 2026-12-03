@@ -1,0 +1,155 @@
+'use client';
+import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+import { apiFetch, errorText, json } from '@/lib/client';
+import type { Mailbox } from '@/lib/types';
+import { Card, Icon, Latin, StatusPill, type Tone } from '@/components/ui';
+import { T, useTr } from '@/components/T';
+
+export function MailboxesView({ boxes, meId, isOwner, commonAddress }: { boxes: Mailbox[]; meId: string; isOwner: boolean; commonAddress: string | null }) {
+  const common = boxes.find((b) => b.kind === 'common' && b.status !== 'disconnected');
+  const mine = boxes.filter((b) => b.kind === 'personal');
+  return (
+    <div className="stack">
+      <Card as="section" className="section-card" aria-labelledby="m-list">
+        <h2 id="m-list"><T>Connected mailboxes</T></h2>
+        {boxes.length === 0 ? <p className="muted" style={{ margin: 0 }}><T>No mailbox is connected yet.</T></p> : (
+          <div className="table-wrap">
+            <table className="stack-table" data-testid="mailbox-table">
+              <thead><tr><th><T>Address</T></th><th><T>Kind</T></th><th><T>Status</T></th><th><T>Owner</T></th><th><span className="visually-hidden"><T>Actions</T></span></th></tr></thead>
+              <tbody>{boxes.map((b) => <BoxRow key={b.id} b={b} mine={b.userId === meId} isOwner={isOwner} />)}</tbody>
+            </table>
+          </div>
+        )}
+        {!isOwner && !common && <p className="muted" style={{ margin: 0 }}><T>No common mailbox is connected yet. The Owner connects it.</T></p>}
+      </Card>
+
+      <Card as="section" className="section-card" aria-labelledby="m-mine">
+        <h2 id="m-mine"><T>Connect your own mailbox</T></h2>
+        <p className="lead">{mine.length > 0 ? <T>You can add another, or reconnect one that needs it.</T> : <T>Connect the mailbox you work from. Requests that arrive in it become RFQs assigned to you.</T>}</p>
+        <Connect kind="personal" />
+      </Card>
+
+      {isOwner && (
+        <Card as="section" className="section-card" aria-labelledby="m-common">
+          <h2 id="m-common"><T>Common mailbox</T></h2>
+          <p className="lead"><T>The shared address customers write to. Spot only reads it and never sends from it. Requests in it wait, unassigned, until a coordinator takes them.</T></p>
+          {commonAddress && <p style={{ margin: 0 }}><T>Address set in Settings:</T> <Latin>{commonAddress}</Latin></p>}
+          {common ? <p style={{ margin: 0 }}><StatusPill tone="ok"><T>Connected</T></StatusPill> <Latin>{common.address}</Latin></p> : <Connect kind="common" />}
+        </Card>
+      )}
+    </div>
+  );
+}
+
+function BoxRow({ b, mine, isOwner }: { b: Mailbox; mine: boolean; isOwner: boolean }) {
+  const tr = useTr();
+  const router = useRouter();
+  const [err, setErr] = useState<string | null>(null);
+  const run = async (path: string, init: RequestInit) => {
+    setErr(null);
+    const r = await apiFetch(path, init);
+    if (!r.ok) return setErr(await errorText(r));
+    router.refresh();
+  };
+  const status: { tone: Tone; text: string } = b.status === 'connected' ? (b.paused ? { tone: 'wait', text: tr('Paused') } : { tone: 'ok', text: tr('Connected') })
+    : b.status === 'reconnect_needed' ? { tone: 'need', text: tr('Needs reconnecting') } : { tone: 'neutral', text: tr('Disconnected') };
+  const canAct = (mine || isOwner) && b.status !== 'disconnected';
+  return (
+    <tr>
+      <td data-label={tr('Address')}><Latin>{b.address}</Latin><div className="small muted">{b.provider === 'imap' ? <T>IMAP</T> : b.provider === 'google' ? <T>Google</T> : <T>Microsoft</T>}</div></td>
+      <td data-label={tr('Kind')}>{b.kind === 'common' ? tr('Common, read only') : tr('Personal')}</td>
+      <td data-label={tr('Status')}><StatusPill tone={status.tone}>{status.text}</StatusPill>{b.statusReason && <div className="small muted"><Latin>{b.statusReason}</Latin></div>}</td>
+      <td data-label={tr('Owner')}><Latin>{b.ownerName ?? ''}</Latin></td>
+      <td className="action-col">
+        {canAct && (
+          <div className="row-wrap">
+            <button className="button small" type="button" onClick={() => run(`/mailboxes/${encodeURIComponent(b.id)}/pause`, json('POST', { paused: !b.paused }))}>{b.paused ? tr('Resume') : tr('Pause')}</button>
+            <button className="button small danger" type="button" onClick={() => { if (confirm(tr('Disconnect {address}? Spot stops reading it.', { address: b.address }))) void run(`/mailboxes/${encodeURIComponent(b.id)}`, { method: 'DELETE' }); }}>{tr('Disconnect')}</button>
+          </div>
+        )}
+        {b.kind === 'personal' && mine && b.status !== 'disconnected' && (
+          <div style={{ marginBlockStart: 8 }}>
+            <p className="small muted" style={{ margin: '0 0 6px', maxInlineSize: 280 }}>{b.sendAllowed ? <T>Spot may send from this mailbox, only when you press send.</T> : <T>Spot reads this mailbox but does not send from it.</T>}</p>
+            <button className="button small" type="button" onClick={() => run(`/mailboxes/${encodeURIComponent(b.id)}/allow-send`, json('POST', { allowed: !b.sendAllowed }))}>{b.sendAllowed ? tr('Stop allowing sending') : tr('Allow sending from this mailbox')}</button>
+          </div>
+        )}
+        {err && <p className="form-error" role="alert" style={{ margin: '6px 0 0' }}>{err}</p>}
+      </td>
+    </tr>
+  );
+}
+
+/** Google and Microsoft sign in elsewhere and come back; IMAP is a form (a mail server address, a login). */
+function Connect({ kind }: { kind: 'personal' | 'common' }) {
+  const tr = useTr();
+  const [err, setErr] = useState<string | null>(null);
+  async function oauth(p: 'google' | 'microsoft') {
+    setErr(null);
+    const r = await apiFetch(`/mailboxes/${p}/start?kind=${kind}`);
+    if (!r.ok) return setErr(await errorText(r));
+    const b = (await r.json()) as { url: string };
+    window.location.href = b.url;
+  }
+  return (
+    <div className="stack">
+      <div className="row-wrap">
+        <button className="button" type="button" onClick={() => oauth('google')}><Icon name="mail" /><T>Connect Google</T></button>
+        <button className="button" type="button" onClick={() => oauth('microsoft')}><Icon name="mail" /><T>Connect Microsoft</T></button>
+      </div>
+      {err && <p className="form-error" role="alert" style={{ margin: 0 }}>{err}</p>}
+      <details className="disclosure" data-testid={`imap-${kind}`}>
+        <summary>{tr('Connect another mailbox (IMAP)')}</summary>
+        <ImapForm kind={kind} />
+      </details>
+    </div>
+  );
+}
+
+function ImapForm({ kind }: { kind: 'personal' | 'common' }) {
+  const tr = useTr();
+  const router = useRouter();
+  const [err, setErr] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const g = (k: string) => String(f.get(k) ?? '').trim();
+    if (!g('address') || !g('password') || !g('imapHost')) return setErr(tr('Enter the address, the password and the incoming mail server.'));
+    setBusy(true); setErr(null); setDone(null);
+    const body: Record<string, unknown> = {
+      kind, address: g('address').toLowerCase(), username: g('username') || undefined, password: g('password'),
+      imapHost: g('imapHost'), imapPort: Number(g('imapPort') || 993), imapSecurity: g('imapSecurity') || 'tls',
+    };
+    if (kind === 'personal' && g('smtpHost')) { body.smtpHost = g('smtpHost'); body.smtpPort = Number(g('smtpPort') || 465); body.smtpSecurity = g('smtpSecurity') || 'tls'; }
+    const r = await apiFetch('/mailboxes/imap', json('POST', body));
+    setBusy(false);
+    if (!r.ok) return setErr(await errorText(r));
+    setDone(tr('Connected.'));
+    router.refresh();
+  }
+  return (
+    <form className="form-stack" style={{ marginBlockStart: 12 }} onSubmit={submit} noValidate>
+      <div className="note-box" data-testid="imap-note"><Icon name="info" size={18} /><span><T>This mailbox does not tell us who really sent a mail, so mail from inside your company will go to a person.</T></span></div>
+      <label className="field"><span><T>Mailbox address</T></span><input className="input" name="address" type="email" dir="ltr" autoComplete="off" /></label>
+      <label className="field"><span><T>Login name (if it is not the address)</T></span><input className="input" name="username" dir="ltr" autoComplete="off" /></label>
+      <label className="field"><span><T>Password or app password</T></span><input className="input" name="password" type="password" dir="ltr" autoComplete="new-password" /></label>
+      <div className="server-grid">
+        <label className="field"><span><T>Incoming server</T></span><input className="input" name="imapHost" dir="ltr" placeholder={tr('imap.example.com')} /></label>
+        <label className="field"><span><T>Port</T></span><input className="input" name="imapPort" inputMode="numeric" dir="ltr" defaultValue="993" /></label>
+        <label className="field"><span><T>Encryption</T></span><select className="input" name="imapSecurity" defaultValue="tls"><option value="tls">{tr('SSL/TLS')}</option><option value="starttls">{tr('STARTTLS')}</option></select></label>
+      </div>
+      {kind === 'personal' ? (
+        <div className="server-grid">
+          <label className="field"><span><T>Outgoing server</T></span><input className="input" name="smtpHost" dir="ltr" placeholder={tr('smtp.example.com')} /></label>
+          <label className="field"><span><T>Port</T></span><input className="input" name="smtpPort" inputMode="numeric" dir="ltr" defaultValue="465" /></label>
+          <label className="field"><span><T>Encryption</T></span><select className="input" name="smtpSecurity" defaultValue="tls"><option value="tls">{tr('SSL/TLS')}</option><option value="starttls">{tr('STARTTLS')}</option></select></label>
+        </div>
+      ) : <p className="small muted" style={{ margin: 0 }}><T>A common mailbox is only read, so it needs no outgoing server.</T></p>}
+      {err && <p className="form-error" role="alert" style={{ margin: 0 }}>{err}</p>}
+      {done && <p className="status-line ok" role="status" style={{ margin: 0 }}><Icon name="check" size={18} />{done}</p>}
+      <div><button className="button primary" type="submit" disabled={busy}>{busy ? tr('Testing the connection…') : tr('Connect mailbox')}</button></div>
+    </form>
+  );
+}

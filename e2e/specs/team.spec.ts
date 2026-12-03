@@ -1,0 +1,11 @@
+import { expect, test } from '@playwright/test';
+
+test('the Owner creates an invite and sees the link', async ({ page }) => {
+  await page.goto('/team');
+  await page.locator('input[name="inviteEmail"]').fill(`new-${Date.now()}@e2e.test`);
+  await page.locator('select[name="inviteRole"]').selectOption('coordinator');
+  await page.locator('input[name="inviteEmail"]').press('Enter');
+  const link = page.getByTestId('invite-link');
+  await expect(link).toBeVisible();
+  await expect(link).toHaveValue(/\/invite\/.+/);
+});

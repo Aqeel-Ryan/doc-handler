@@ -1,0 +1,21 @@
+import { Sidebar } from '@/components/layout/Sidebar';
+import { api, lang, me as getMe } from '@/lib/api';
+import type { RfqList } from '@/lib/types';
+import { T } from '@/components/T';
+
+export default async function AppLayout({ children }: { children: React.ReactNode }) {
+  const l = await lang();
+  const me = await getMe();
+  // The RFQs badge shows only what needs a person: the to-do count plus the two amber banners. API down: the shell still renders.
+  const list = await api<RfqList>('/rfqs?scope=mine&tab=todo').catch(() => null);
+  const badge = list ? list.counts.todo + list.banners.unassigned + list.banners.needPerson : 0;
+  return (
+    <>
+      <a className="skip-link" href="#main"><T>Skip to content</T></a>
+      <div className="shell">
+        <div className="side-col"><Sidebar me={me} badge={badge} lang={l} /></div>
+        <main id="main" tabIndex={-1}>{children}</main>
+      </div>
+    </>
+  );
+}

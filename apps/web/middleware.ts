@@ -1,0 +1,37 @@
+import { NextResponse, type NextRequest } from 'next/server';
+import { cspHeaders } from './lib/csp';
+import { publicOrigin } from './lib/public-origin';
+
+/** Pages and calls open without a session: sign-in, the invite page and its accept call, the health check, CSP reports and static files. */
+const PUBLIC = ['/sign-in', '/invite/', '/api/proxy/auth/', '/api/proxy/invites/', '/api/proxy/health', '/api/csp-report', '/_next/', '/icon.svg', '/favicon'];
+
+/** Puts the page's Content-Security-Policy on a response (lib/csp.ts). */
+function withCsp(res: NextResponse, c: ReturnType<typeof cspHeaders>): NextResponse {
+  res.headers.set('Content-Security-Policy', c.enforced);
+  if (c.reportOnly) res.headers.set('Content-Security-Policy-Report-Only', c.reportOnly);
+  return res;
+}
+
+/** No session cookie: send the person to sign in. (The API still checks the session on every call.) */
+export function middleware(req: NextRequest) {
+  const p = req.nextUrl.pathname;
+  // A fresh random value per request. Next.js reads it from the policy on the REQUEST and puts it on the scripts it writes.
+  const nonce = btoa(crypto.randomUUID());
+  const c = cspHeaders(nonce, { dev: process.env.NODE_ENV !== 'production', enforceScripts: process.env.CSP_SCRIPT_ENFORCE === '1' });
+  const requestHeaders = new Headers(req.headers);
+  requestHeaders.set('x-nonce', nonce);
+  requestHeaders.set('Content-Security-Policy', c.reportOnly ? c.reportOnly : c.enforced);
+  return withCsp(gate(req, p, requestHeaders), c);
+}
+
+function gate(req: NextRequest, p: string, requestHeaders: Headers): NextResponse {
+  const next = () => NextResponse.next({ request: { headers: requestHeaders } });
+  if (PUBLIC.some((x) => p.startsWith(x))) return next();
+  if (req.cookies.get('spot_session')) return next();
+  if (p.startsWith('/api/')) return NextResponse.json({ error: { code: 'signed_out', message: 'Please sign in.', params: {} } }, { status: 401 });
+  // Redirect to the address the browser used, not req.nextUrl (localhost behind a tunnel).
+  const search = p === '/' || p === '/rfqs' ? '' : `?next=${encodeURIComponent(p + req.nextUrl.search)}`;
+  return NextResponse.redirect(new URL(`/sign-in${search}`, publicOrigin(req)));
+}
+
+export const config = { matcher: ['/((?!_next/static|_next/image).*)'] };
