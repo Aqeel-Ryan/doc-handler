@@ -6,11 +6,11 @@
 export const HAIKU = 'claude-haiku-5-5';
 export const SONNET = 'claude-sonnet-5-5';
 
-export const TASKS = ['enquiry-read', 'plain-request', 'mail-classify', 'customer-answer', 'partner-quote', 'vision-read'] as const;
+export const TASKS = ['enquiry', 'plain-request', 'mail-classify', 'customer-answer', 'partner-quote', 'vision-read'] as const;
 export type Task = (typeof TASKS)[number];
 
 const ROUTES: Readonly<Record<Task, { model: string; envVar: string }>> = {
-  'enquiry-read': { model: HAIKU, envVar: 'LLM_EXTRACT_MODEL' },
+  'enquiry': { model: HAIKU, envVar: 'LLM_EXTRACT_MODEL' },
   'plain-request': { model: HAIKU, envVar: 'LLM_EXTRACT_MODEL' },
   'mail-classify': { model: HAIKU, envVar: 'LLM_CLASSIFY_MODEL' },
   'customer-answer': { model: HAIKU, envVar: 'LLM_CLASSIFY_MODEL' },

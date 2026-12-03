@@ -1,4 +1,4 @@
-export { ClaudeJsonReader, type ClaudeJsonReaderOptions, type MessagesCreate } from './claude-json.ts';
+export { anthropicClient, ClaudeJsonReader, type ClaudeJsonReaderOptions, type MessagesCreate } from './claude-json.ts';
 export { jsonReaderFromEnv } from './from-env.ts';
 export { recordCassette } from './record.ts';
 export { CASSETTE_DIR, cassetteDir, cassetteFile, cassetteKey, CassetteMissing, readCassette, writeCassette, type Cassette } from './cassette.ts';
@@ -7,3 +7,4 @@ export { HAIKU, SONNET, TASKS, allRoutes, isTask, modelFor, RoutingConfigError, 
 export { samplingParams } from './sampling.ts';
 export { MAX_OPTIONAL_FIELDS, optionalFieldCount } from './schema.ts';
 export { currentTenant, hasUsageSink, installUsageSink, recordUsage, runWithUsage, setUsageSink, UsageSinkMissing, type UsageEntry, type UsageSink } from './usage.ts';
+export { cappedClient, CapReached, type CapStats } from './capped.ts';

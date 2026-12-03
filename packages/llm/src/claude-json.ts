@@ -28,6 +28,9 @@ export interface ClaudeJsonReaderOptions {
   env?: NodeJS.ProcessEnv;
 }
 
+/** The real Anthropic client, for scripts that wrap it (the recording run counts every call and stops at its cap). */
+export const anthropicClient = (apiKey: string): MessagesCreate => new Anthropic({ apiKey }) as unknown as MessagesCreate;
+
 const parseJson = (text: string): unknown => JSON.parse(text.trim().replace(/^```(?:json)?\s*|\s*```$/g, ''));
 
 export class ClaudeJsonReader implements JsonReader {

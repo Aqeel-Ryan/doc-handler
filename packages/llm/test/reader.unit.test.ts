@@ -6,7 +6,7 @@ import type { JsonTask, LlmModeName } from '@spot/kernel';
 import { cassetteFile, CassetteMissing, ClaudeJsonReader, jsonReaderFromEnv, recordCassette, runWithUsage, setUsageSink, UsageSinkMissing, writeCassette, type MessagesCreate, type UsageEntry } from '../src/index.ts';
 
 const MAIL = 'Dear team, please quote 2x40HC from Jebel Ali to Mombasa. Regards, Synthetic Sender';
-const task: JsonTask = { name: 'enquiry-read', instructions: 'Read the enquiry.', schema: { type: 'object' }, text: MAIL };
+const task: JsonTask = { name: 'enquiry', instructions: 'Read the enquiry.', schema: { type: 'object' }, text: MAIL };
 const HAIKU = 'claude-haiku-5-5';
 
 type Reply = { text?: string; stop?: string; error?: Error; usage?: { input_tokens: number; output_tokens: number } };
@@ -55,12 +55,12 @@ describe('a live read', () => {
       const { r } = reader('live', fake({ error: Object.assign(new Error('overloaded'), { status: 529 }) }));
       expect(await r.readJson(task)).toBeNull();
       expect(r.failures).toBe(1);
-      expect(got).toEqual([expect.objectContaining({ status: 'failed', task: 'enquiry-read', model: HAIKU, cost: null, inputTokens: null })]);
+      expect(got).toEqual([expect.objectContaining({ status: 'failed', task: 'enquiry', model: HAIKU, cost: null, inputTokens: null })]);
     } finally { console.error = quiet; }
   });
   it('logs task, model, tokens and cost, and never the text of the mail', async () => {
     await runWithUsage({ tenantId: 'tenant-1' }, () => reader('live').r.readJson(task));
-    expect(got).toEqual([expect.objectContaining({ tenantId: 'tenant-1', task: 'enquiry-read', model: HAIKU, status: 'ok', inputTokens: 1000, outputTokens: 100, cost: 0.00015, currency: 'USD' })]);
+    expect(got).toEqual([expect.objectContaining({ tenantId: 'tenant-1', task: 'enquiry', model: HAIKU, status: 'ok', inputTokens: 1000, outputTokens: 100, cost: 0.00015, currency: 'USD' })]);
     expect(JSON.stringify(got)).not.toContain('Jebel Ali');
   });
   it('live mode writes no cassette', async () => {
@@ -86,7 +86,7 @@ describe('replay', () => {
     const { r, f } = reader('replay');
     expect(await r.readJson(task)).toEqual({ mode: 'LCL' });
     expect(f.calls).toHaveLength(0);
-    expect(got).toEqual([expect.objectContaining({ status: 'replayed', cost: 0, task: 'enquiry-read', model: HAIKU, inputTokens: 900 })]);
+    expect(got).toEqual([expect.objectContaining({ status: 'replayed', cost: 0, task: 'enquiry', model: HAIKU, inputTokens: 900 })]);
   });
   it('throws a clear error naming the missing cassette, and never calls the client', async () => {
     const { r, f } = reader('replay');

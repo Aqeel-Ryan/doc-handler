@@ -9,7 +9,7 @@ describe('routing', () => {
     expect(allRoutes(E())).toHaveLength(TASKS.length);
   });
   it('environment overrides, per task family', () => {
-    expect(modelFor('enquiry-read', E({ LLM_EXTRACT_MODEL: 'm1' }))).toBe('m1');
+    expect(modelFor('enquiry', E({ LLM_EXTRACT_MODEL: 'm1' }))).toBe('m1');
     expect(modelFor('plain-request', E({ LLM_EXTRACT_MODEL: 'm1' }))).toBe('m1');
     expect(modelFor('mail-classify', E({ LLM_CLASSIFY_MODEL: 'm2' }))).toBe('m2');
     expect(modelFor('partner-quote', E({ LLM_QUOTE_MODEL: 'm3' }))).toBe('m3');
