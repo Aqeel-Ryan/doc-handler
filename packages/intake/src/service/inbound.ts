@@ -8,6 +8,7 @@ import {
 import { decideAssignment, type AllotResult, type AssignmentRule } from './assignment.ts';
 import { upsertQuestionsDraft } from './drafts.ts';
 import { createRfq, type Mode, type NewLane, type Note, type NewRfq } from './rfq.ts';
+import { deriveNames, type Derived, type NameSource } from './customer-name.ts';
 
 /**
  * Every mail ends as handled, RFQ, person or noise, with a stated reason; none is dropped (product spec, section 4 and 6).
@@ -134,6 +135,9 @@ async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reade
   let read: EnquiryRead | null = null;
   let source: NewRfq['source'] = ctx.mailbox?.kind === 'common' ? 'common_mailbox' : 'own_mailbox';
   let customer: { name: string | null; email: string | null; contactName: string | null } = { name: null, email: null, contactName: null };
+  // how the customer's company name was found (every name made from a mail is "not confirmed" until a person confirms it)
+  let names: Derived = { companyFromText: null, fallback: null, contactName: null };
+  let companySource: NameSource = 'signature';
   let requester: { id: string | null; email: string; name: string | null } | null = null;
   let forwarder: { id: string | null; email: string } | null = null;
   let allot: AllotResult = { status: 'none' };
@@ -157,12 +161,18 @@ async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reade
       else if (force) read = (await readPlainRequest({ from: asMail.from, fromName: asMail.fromName, subject: asMail.subject, body: asMail.body }, { ...ectx, isInsideAddress: ctx.isInside })).enquiry;
       else if (res.status === 'failed') return person(needsPerson('processing_failed', res.reason));
       else return person(needsPerson('unreadable', res.status === 'not_enquiry' ? res.reason : undefined));
-      if (ic.customer && !ctx.isInside(ic.customer.address)) customer = { name: read.customerName, email: ic.customer.address.toLowerCase(), contactName: ic.customer.name };
+      if (ic.customer && !ctx.isInside(ic.customer.address)) {
+        names = deriveNames({ readName: read.customerName, senderName: ic.customer.name, email: ic.customer.address });
+        customer = { name: names.companyFromText, email: ic.customer.address.toLowerCase(), contactName: names.contactName };
+      }
       else { hold = 'customer'; heldReason = 'No sender outside the company was found in the forward: pick the customer.'; }
     } else {
       const pr = await readPlainRequest({ from: mail.from.address, fromName: mail.from.name, subject: mail.subject, body: ic.newText || mail.text }, { ...ectx, isInsideAddress: ctx.isInside });
       read = pr.enquiry;
-      customer = { name: pr.customerName, email: pr.contactEmail, contactName: pr.contactName };
+      names = deriveNames({ readName: pr.customerName, senderName: pr.contactName, email: pr.contactEmail });
+      if (pr.customerName) names = { ...names, companyFromText: pr.customerName };   // named by the colleague in the request itself
+      companySource = 'request';
+      customer = { name: names.companyFromText, email: pr.contactEmail, contactName: names.contactName };
       if (pr.modelFailed && !pr.customerName && !read.mode) return person(needsPerson('processing_failed', 'The model call failed and the rules could not read the request.'));
     }
   } else {
@@ -177,7 +187,9 @@ async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reade
       if (maybe) return person(needsPerson('unreadable', maybe));
       const reason = `not an enquiry (${res.reason})`; await finish(tx, ledgerId, 'noise', reason); return { outcome: 'noise', reason };
     } else read = res.read;
-    customer = { name: read.customerName ?? mail.from.name, email: mail.from.address.toLowerCase(), contactName: mail.from.name };
+    // the sender's display name is the CONTACT; the company comes from the signature, else the email domain, else (public webmail) the contact's own name
+    names = deriveNames({ readName: read.customerName, senderName: mail.from.name, email: mail.from.address });
+    customer = { name: names.companyFromText, email: mail.from.address.toLowerCase(), contactName: names.contactName };
     allot = { status: 'none' };   // an outsider's allot line is ignored
   }
 
@@ -185,15 +197,24 @@ async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reade
   const candidates: CustomerCandidate[] = await loadCandidates(tx);
   const match = matchCustomer({ name: customer.name, contactName: customer.contactName, contactEmail: customer.email }, candidates);
   let customerId: string | null = null, contactId: string | null = null;
+  let nameSource: NameSource | null = null;
+  const makeCustomer = async (name: string, source: NameSource, email: string, contactName: string | null) => {
+    const id = (await tx.query(`INSERT INTO customer (tenant_id, name, name_norm, created_by, name_confirmed, name_source) VALUES (app_current_tenant(), $1, $2, $3, false, $4) RETURNING id`,
+      [name, name.toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, ' ').trim(), 'system:intake', source])).rows[0].id as string;
+    contactId = (await tx.query(`INSERT INTO customer_contact (tenant_id, customer_id, name, email) VALUES (app_current_tenant(), $1, $2, $3) RETURNING id`, [id, contactName ?? email, email])).rows[0].id as string;
+    await audit(tx, { actor: 'system:intake', action: 'customer.created', entity: 'customer', entityId: id, data: { name, from: 'mail', name_source: source, name_confirmed: false } });
+    return id;
+  };
   if (match.status === 'one') { customerId = match.customerId; contactId = match.contactId ?? null; }
-  else if (match.status === 'new') {
-    customerId = (await tx.query(`INSERT INTO customer (tenant_id, name, name_norm, created_by) VALUES (app_current_tenant(), $1, $2, $3) RETURNING id`, [match.create.name, match.create.name.toLowerCase().replace(/[^a-z0-9؀-ۿ]+/g, ' ').trim(), 'system:intake'])).rows[0].id as string;
-    contactId = (await tx.query(`INSERT INTO customer_contact (tenant_id, customer_id, name, email) VALUES (app_current_tenant(), $1, $2, $3) RETURNING id`, [customerId, match.create.contactName ?? match.create.email, match.create.email])).rows[0].id as string;
-    await audit(tx, { actor: 'system:intake', action: 'customer.created', entity: 'customer', entityId: customerId, data: { name: match.create.name, from: 'mail' } });
+  else if (match.status === 'new') { customerId = await makeCustomer(match.create.name, companySource, match.create.email, match.create.contactName ?? null); nameSource = companySource; }
+  else if (match.reason === 'no_name' && names.fallback && customer.email) {
+    // no company in the words of the mail: the email domain (or, for public webmail, the contact's own name), marked "name not confirmed"; sourcing is not held
+    customerId = await makeCustomer(names.fallback.name, names.fallback.source, customer.email, names.contactName); nameSource = names.fallback.source;
   } else if (!hold) {
     hold = match.reason === 'no_name' ? 'customer' : 'contact';
     heldReason = match.reason === 'several' ? 'Several customers could match: pick the contact.' : match.reason === 'no_email' ? 'The mail names a company but no email address for the contact: pick the contact.' : 'The mail does not say which company this is: pick the customer.';
   }
+  void nameSource;
 
   // lane and notes
   const r = read!;
@@ -232,7 +253,7 @@ async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reade
 
   const created = await createRfq(tx, {
     source, actor: 'system:intake', now,
-    customerId, contactId, customerEmail: customer.email, customerNameRead: customer.name, customerRef: r.customerRef, customerPickNeeded: hold,
+    customerId, contactId, customerEmail: customer.email, customerNameRead: customer.name ?? names.fallback?.name ?? null, customerRef: r.customerRef, customerPickNeeded: hold,
     goods: r.cargo.goods, weightKg: r.cargo.weightKg, volumeCbm: r.cargo.volumeCbm, pieces: r.cargo.pieces, dangerousGoods: r.cargo.dangerousGoods, reefer: r.cargo.reefer, outOfGauge: r.cargo.outOfGauge,
     incoterm: r.cargo.incoterm, readyDate: r.cargo.readyDate, neededBy: r.cargo.neededBy, transshipmentPref: r.transshipment.pref, viaHubLocode: r.transshipment.viaHub?.status === 'known' ? r.transshipment.viaHub.code : null,
     lane, flags, assumptions, openQuestions: questions, heldReason,

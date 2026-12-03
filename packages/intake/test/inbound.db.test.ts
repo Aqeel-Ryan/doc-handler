@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { withTenant, type Tx } from '@spot/db';
 import { appDb, closeDbs, makeCompany, ownerDb } from '../../../tools/dev/testkit.ts';
-import { handleInbound, setReplyBasis, type InboundOutcome } from '../src/service/index.ts';
+import { assertCanDraftQuotation, assertCanStartPartnerRequests, confirmCustomerName, handleInbound, rfqReadiness, setReplyBasis, type InboundOutcome } from '../src/service/index.ts';
 import type { InboundMail } from '../src/index.ts';
 import { eml } from './fixtures/ports.ts';
 
@@ -59,7 +59,7 @@ describe('assignment: first match wins', () => {
     const w = await world();
     const out = await run(w, mailOf(w, {}));
     const r = await rfqOf(w, out);
-    expect(r).toMatchObject({ assignee_id: null, source: 'common_mailbox', customer_name: 'ABC Trading', customer_email: 'ahmed@abc-trading.test', stage: 'new', status: 'open' });
+    expect(r).toMatchObject({ assignee_id: null, source: 'common_mailbox', customer_name: 'Abc Trading', customer_email: 'ahmed@abc-trading.test', stage: 'new', status: 'open' });   // the display name is the CONTACT; the company is taken from the email domain
     await withTenant(appDb(), w.t, async (tx) => {
       const lane = (await tx.query(`SELECT * FROM rfq_lane WHERE rfq_id = $1`, [r.id])).rows[0];
       expect(lane).toMatchObject({ mode: 'FCL', origin_locode: 'CNSGH', dest_locode: 'QAHMD', equipment: { containerType: '40HC', count: 2 } });
@@ -277,6 +277,64 @@ describe('link first, the duplicate guard, the ledger', () => {
       expect((await tx.query(`SELECT outcome, reason FROM inbound_ledger`)).rows[0]).toMatchObject({ outcome: 'person', reason: expect.stringContaining('Processing failed') });
       expect((await tx.query(`SELECT kind FROM triage_item`)).rows[0].kind).toBe('processing_failed');
       expect((await tx.query(`SELECT count(*)::int AS n FROM rfq`)).rows[0].n).toBe(0);
+    });
+  });
+});
+
+describe('the customer name made from a mail: "name not confirmed", sourcing goes on, a quotation waits for a person', () => {
+  const customerOf = (w: World, id: string) => withTenant(appDb(), w.t, async (tx) => (await tx.query(`SELECT c.*, k.name AS contact_name, k.email AS contact_email FROM rfq r JOIN customer c ON c.id = r.customer_id LEFT JOIN customer_contact k ON k.id = r.contact_id WHERE r.id = $1`, [id])).rows[0]);
+
+  it('a company address: the display name is the CONTACT, the company comes from the email domain, marked not confirmed; the RFQ is not held; partner requests may start, a quotation may not', async () => {
+    const w = await world();
+    const r = await rfqOf(w, await run(w, mailOf(w, { from: { address: 'ahmed.saleh@gulf-bridge.test', name: 'Ahmed Saleh' } })));
+    const c = await customerOf(w, r.id);
+    expect(c).toMatchObject({ name: 'Gulf Bridge', name_confirmed: false, name_source: 'domain', contact_name: 'Ahmed Saleh', contact_email: 'ahmed.saleh@gulf-bridge.test' });
+    expect(r.customer_pick_needed).toBeNull();
+    await withTenant(appDb(), w.t, async (tx) => {
+      const ready = await rfqReadiness(tx, r.id);
+      expect(ready.partnerRequests.ok).toBe(true);
+      expect(ready.quotation.ok).toBe(false);
+      expect(ready.quotation.missing.map((m) => m.field)).toEqual(['customer_name']);
+      await expect(assertCanDraftQuotation(tx, r.id)).rejects.toThrow(/not confirmed/);
+      await assertCanStartPartnerRequests(tx, r.id);   // does not throw
+    });
+  });
+
+  it('public webmail: no company can be taken from the domain, so the name stays the contact\'s own, marked not confirmed', async () => {
+    const w = await world();
+    const r = await rfqOf(w, await run(w, mailOf(w, { from: { address: 'ahmed.saleh@gmail.com', name: 'Ahmed Saleh' } })));
+    expect(await customerOf(w, r.id)).toMatchObject({ name: 'Ahmed Saleh', name_confirmed: false, name_source: 'contact', contact_name: 'Ahmed Saleh' });
+    expect(r.customer_pick_needed).toBeNull();
+  });
+
+  it('a company the colleague named in a request is used (marked not confirmed, source "request"); an existing customer found by the contact\'s email is used as it is (still confirmed)', async () => {
+    const w = await world();
+    const boss = { address: `olivia@${w.dom}`, name: 'Olivia Owner' };
+    const made = await rfqOf(w, await run(w, mailOf(w, { from: boss, subject: 'Quote', text: 'Please quote Gulf Bridge, 1 x 20GP Shanghai to Hamad, contact Mona mona@gulfbridge.test' })));
+    expect(await customerOf(w, made.id)).toMatchObject({ name_confirmed: false, name_source: 'request' });
+    await withTenant(appDb(), w.t, async (tx) => {
+      const c = (await tx.query(`INSERT INTO customer (tenant_id, name, name_norm) VALUES (app_current_tenant(), 'Known Customer LLC', 'known customer llc') RETURNING id`)).rows[0].id;
+      await tx.query(`INSERT INTO customer_contact (tenant_id, customer_id, name, email) VALUES (app_current_tenant(), $1, 'Kareem', 'kareem@known.test')`, [c]);
+    });
+    const used = await rfqOf(w, await run(w, mailOf(w, { from: { address: 'kareem@known.test', name: 'Kareem Ali' }, subject: 'Rates' })));
+    expect(await customerOf(w, used.id)).toMatchObject({ name: 'Known Customer LLC', name_confirmed: true });
+  });
+
+  it('one click confirms the name; an edit renames and confirms; both are recorded; a name another customer has is refused; then a quotation may be drafted', async () => {
+    const w = await world();
+    const a = await rfqOf(w, await run(w, mailOf(w, { from: { address: 'x@alpha-co.test', name: 'Xavier' }, subject: 'A' })));
+    const b = await rfqOf(w, await run(w, mailOf(w, { from: { address: 'y@beta-co.test', name: 'Yara' }, subject: 'B', text: BODY.replace('20 December', '5 January') })));
+    await withTenant(appDb(), w.t, async (tx) => {
+      expect(await confirmCustomerName(tx, a.customer_id, { actor: `user:${w.sara}`, rfqId: a.id })).toEqual({ name: 'Alpha Co', changed: false });
+      await assertCanDraftQuotation(tx, a.id);
+      await expect(confirmCustomerName(tx, b.customer_id, { name: 'alpha co', actor: `user:${w.sara}`, rfqId: b.id })).rejects.toMatchObject({ code: 'exists' });
+      expect(await confirmCustomerName(tx, b.customer_id, { name: 'Beta Company W.L.L.', actor: `user:${w.sara}`, rfqId: b.id })).toEqual({ name: 'Beta Company W.L.L.', changed: true });
+      const row = (await tx.query(`SELECT name, name_confirmed, name_source, name_confirmed_by FROM customer WHERE id = $1`, [b.customer_id])).rows[0];
+      expect(row).toEqual({ name: 'Beta Company W.L.L.', name_confirmed: true, name_source: 'person', name_confirmed_by: `user:${w.sara}` });
+      const acts = (await tx.query(`SELECT action FROM audit_entry WHERE action LIKE 'customer.name%' ORDER BY id`)).rows.map((r) => r.action);
+      expect(acts).toEqual(['customer.name_confirmed', 'customer.name_edited_and_confirmed']);
+      expect((await tx.query(`SELECT count(*)::int AS n FROM timeline_event WHERE kind = 'customer.name_confirmed'`)).rows[0].n).toBe(2);
+      await assertCanDraftQuotation(tx, b.id);
     });
   });
 });

@@ -257,12 +257,12 @@ export async function pauseMailbox(tx: Tx, viewer: MailActor, id: string, paused
 }
 
 /**
- * Starts reading a connected mailbox: mail that arrives from `since` (default: now) on becomes RFQs or cards for a person. Older mail is never read.
+ * Starts reading a connected mailbox: mail that arrives from `since` (default: now; the API offers a look-back of 1, 3 or 7 days) on becomes RFQs or cards for a person, by every normal rule, and nothing is sent. Older mail is never read.
  * Until it is started a mailbox reads nothing ("preview"). The person who owns the mailbox (or the Owner) starts it, and it is audited.
  */
 export async function startReading(tx: Tx, viewer: MailActor, id: string, since?: Date | null): Promise<void> {
   await loadForChange(tx, viewer, id);
-  const r = await tx.query(`UPDATE mailbox SET sync_state = 'active', window_start = COALESCE($2, window_start, now()), cursor = NULL, cursor_validity = NULL, updated_at = now() WHERE id = $1 AND status = 'connected' RETURNING address`, [id, since ?? null]);
+  const r = await tx.query(`UPDATE mailbox SET sync_state = 'active', window_start = COALESCE($2, now()), cursor = NULL, cursor_validity = NULL, updated_at = now() WHERE id = $1 AND status = 'connected' RETURNING address`, [id, since ?? null]);
   if (!r.rowCount) throw new MailboxError('invalid_input', 'Connect the mailbox first.');
   await audit(tx, { actor: actorOf(viewer), action: 'mailbox.reading_started', entity: 'mailbox', entityId: id, data: { address: r.rows[0].address, since: since ?? null } });
 }
