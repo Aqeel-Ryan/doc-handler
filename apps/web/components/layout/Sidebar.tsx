@@ -17,6 +17,7 @@ const RECORDS: NavItem[] = [
   { href: '/customers', label: uiText('Customers'), icon: 'users' },
   { href: '/partners', label: uiText('Partners'), icon: 'anchor' },
   { href: '/rate-sheets', label: uiText('Rate sheets'), icon: 'table' },
+  { href: '/exchange-rates', label: uiText('Exchange rates'), icon: 'coins' },
   { href: '/destination-tariff', label: uiText('Destination tariff'), icon: 'percent' },
   { href: '/margin-rules', label: uiText('Markup rules'), icon: 'coins' },
   { href: '/archive', label: uiText('Archive'), icon: 'archive' },

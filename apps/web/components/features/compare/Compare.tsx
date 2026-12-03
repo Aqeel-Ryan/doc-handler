@@ -5,8 +5,10 @@ import { apiFetch, errorText, json } from '@/lib/client';
 import { coverageWords, COMPONENT_WORDS, reasonText, routingWords, UNPRICED_WORDS, type CompareOption, type Comparison, type MarginPreview } from '@/lib/compare';
 import { money } from '@/lib/sourcing';
 import { Card, Icon, Latin, StatusPill } from '@/components/ui';
-import { T, TD, useTr, useTrD } from '@/components/T';
+import { T, TD, useLang, useTr, useTrD } from '@/components/T';
+import { dayWords, rateText } from '@/lib/fx';
 import { MarkupLine } from './MarkupNote';
+import { SheetSource } from '@/components/features/rates/SheetSource';
 
 const COMPONENTS = ['origin', 'freight', 'destination'] as const;
 
@@ -79,6 +81,7 @@ export function Compare({ rfqId, canEdit, comparison, margin }: { rfqId: string;
 
 function Row({ o, canEdit, locked, busy, onChoose, ack }: { o: CompareOption; canEdit: boolean; locked: boolean; busy: boolean; onChoose: (acknowledged: string[]) => Promise<boolean>; ack: Comparison['acknowledgement'] }) {
   const tr = useTr();
+  const lang = useLang();
   const trd = useTrD();
   const route = routingWords(o);
   const cover = coverageWords(o.coverage);
@@ -90,10 +93,17 @@ function Row({ o, canEdit, locked, busy, onChoose, ack }: { o: CompareOption; ca
   const allTicked = o.unpriced.length > 0 && o.unpriced.every((u) => ticked.has(u.component));
   return (
     <tr data-testid="option-row" data-partner={o.partners.join(', ')} data-suggested={o.suggested ? 'yes' : 'no'} data-complete={o.complete ? 'yes' : 'no'} data-eligible={o.eligible ? 'yes' : 'no'} data-chosen={o.chosen ? 'yes' : 'no'}>
-      <td data-label={tr('Partner')}><b dir="auto">{o.partners.join(' + ')}</b></td>
+      <td data-label={tr('Partner')}>{o.sheets && o.sheets.length > 0 ? o.sheets.map((x, i) => <SheetSource key={i} name={x.name} version={x.version} lineNo={x.lineNo} />) : <b dir="auto">{o.partners.join(' + ')}</b>}</td>
       <td data-label={tr('Price')} data-testid="option-price">
         {o.price != null ? <b><Latin>{o.currency} {money(o.price)}</Latin></b> : <span className="muted"><T>Not priced</T></span>}
         {o.price != null && !o.complete && <div className="small muted"><T>only what is priced so far</T></div>}
+        {(o.components.fx ?? []).map((r) => (
+          <div key={`${r.base}>${r.quote}`} className="small muted" data-testid="option-fx" data-stale={r.stale ? 'yes' : 'no'} dir="auto">
+            {r.entered_by
+              ? tr('{from} to {to} {rate}, as of {date}, entered by {name}', { from: r.base, to: r.quote, rate: rateText(r.rate), date: dayWords(r.as_of, lang), name: r.entered_by })
+              : tr('{from} to {to} {rate}, as of {date}', { from: r.base, to: r.quote, rate: rateText(r.rate), date: dayWords(r.as_of, lang) })}
+          </div>
+        ))}
       </td>
       <td data-label={tr('What is priced')} data-testid="option-parts">
         <ul className="plain-list">
@@ -111,7 +121,7 @@ function Row({ o, canEdit, locked, busy, onChoose, ack }: { o: CompareOption; ca
           })}
         </ul>
       </td>
-      <td data-label={tr('Transit time')}>{o.transitDays != null ? <T vars={{ n: o.transitDays }}>{'{n} days'}</T> : <span className="muted"><T>Not stated</T></span>}</td>
+      <td data-label={tr('Transit time')}>{o.transitDays != null ? <T vars={{ n: o.transitDays }}>{'{n|day}'}</T> : <span className="muted"><T>Not stated</T></span>}</td>
       <td data-label={tr('Valid until')}>{o.validUntil ? <Latin>{o.validUntil}</Latin> : <span className="muted"><T>Not stated</T></span>}</td>
       <td data-label={tr('Route')} data-testid="option-routing"><TD vars={route.vars}>{route.text}</TD></td>
       <td data-label={tr('Where the price stops')} data-testid="option-coverage"><TD vars={cover.vars}>{cover.text}</TD></td>
@@ -129,8 +139,8 @@ function Row({ o, canEdit, locked, busy, onChoose, ack }: { o: CompareOption; ca
           )}
           {o.complete && o.eligible && !o.suggested && o.notSuggested && <div className="small muted" data-testid="not-suggested-reason" dir="auto">{reasonText({ ...o.notSuggested, text: o.notSuggestedReason ?? '' }, tr, trd)}</div>}
           {o.warnings.map((w, i) => (
-            <div key={i} className="small" data-testid="option-warning" data-from={w.from}>
-              <Icon name={w.from === 'sender' ? 'alert' : 'info'} size={14} /> {w.from === 'compare' ? reasonText(w, tr, trd) : <span dir="auto">{w.text}</span>}
+            <div key={i} className="small" data-testid="option-warning" data-from={w.from} data-code={w.code}>
+              <Icon name={w.from === 'sender' || w.code === 'fx_stale' ? 'alert' : 'info'} size={14} /> {w.from === 'compare' ? reasonText(w, tr, trd) : <span dir="auto">{w.text}</span>}
             </div>
           ))}
         </div>

@@ -17,6 +17,8 @@ export interface QuotationData {
   chosen: { optionId: string; cost: number | null; currency: string; validUntil: string | null; routing: 'direct' | 'via_hub' | null; usable: boolean; unpriced: Array<{ component: 'origin' | 'destination'; text: string }>; acknowledgement: { by: string; at: string; components: string[] } | null } | null;
   margin: { suggestedPct: number; source: 'rule' | 'default'; note: string | null; minimumPct: number | null; mode: string; result: { cost: number; markupPct: number; sell: number; profit: number; marginOfSellPct: number } | null } | null;
   quotation: QuotationView | null; history: QuotationView[]; draft: DraftView | null; paymentTerms: boolean;
+  /** Exchange-rate warnings of the chosen option: shown on this screen, never a block, never on the PDF or in the mail. */
+  fxWarnings?: Array<{ code: string; text: string; from: 'compare'; params: Record<string, string> }>;
 }
 
 /** What a quotation says is not included, by component (the PDF and the mail say the same words, in the quotation's language). */

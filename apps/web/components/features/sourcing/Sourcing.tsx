@@ -8,6 +8,9 @@ import { uiText } from '@/lib/tr';
 import { COMPONENT_WORDS } from '@/lib/compare';
 import type { Partner, Sourcing as SourcingData, SourcingQuote, SourcingReply, SourcingRequest, SourcingSuggestion } from '@/lib/types';
 import { Card, Icon, Latin, StatusPill } from '@/components/ui';
+import { SheetSource } from '@/components/features/rates/SheetSource';
+import { UseSheets } from '@/components/features/rates/UseSheets';
+import { SheetBreakdown } from '@/components/features/rates/SheetBreakdown';
 import { T, TD, useLang, useTr, useTrD } from '@/components/T';
 
 type Missing = Array<{ field: string; text: string }>;
@@ -419,17 +422,18 @@ function Quotes({ rfqId, canEdit, quotes, partners }: { rfqId: string; canEdit: 
             <tbody>
               {quotes.map((q) => (
                 <tr key={q.id} data-testid="quote-row" data-partner={q.partner_name}>
-                  <td data-label={tr('Partner')}><b dir="auto">{q.partner_name}</b>{q.carrier && <div className="small muted" dir="auto">{q.carrier}</div>}</td>
+                  <td data-label={tr('Partner')}>{q.sheet_name ? <SheetSource name={q.sheet_name} version={q.sheet_version ?? 1} lineNo={q.sheet_line_no ?? 0} /> : <b dir="auto">{q.partner_name}</b>}{q.carrier && <div className="small muted" dir="auto">{q.carrier}</div>}</td>
                   <td data-label={tr('Price')}><Latin>{q.currency} {money(q.unit_amount)}</Latin> <span className="small muted">{UNIT_WORDS[q.unit] ? <TD>{UNIT_WORDS[q.unit]!}</TD> : q.unit}</span>
+                    {q.source === 'sheet' && <SheetBreakdown charges={q.charges} />}
                     {q.covers && <div className="small muted" data-testid="quote-covers-line"><T>Price covers</T>: {(['origin', 'freight', 'destination'] as const).filter((k) => q.covers![k]).map((k) => trd(COMPONENT_WORDS[k]!)).join(', ')}</div>}</td>
                   <td data-label={tr('Total')}>{q.total_amount != null ? <Latin>{q.currency} {money(q.total_amount)}</Latin> : <span className="muted"><T>Not worked out</T></span>}</td>
-                  <td data-label={tr('Transit time')}>{q.transit_days != null ? <T vars={{ n: q.transit_days }}>{'{n} days'}</T> : <span className="muted"><T>Not stated</T></span>}</td>
+                  <td data-label={tr('Transit time')}>{q.transit_days != null ? <T vars={{ n: q.transit_days }}>{'{n|day}'}</T> : <span className="muted"><T>Not stated</T></span>}</td>
                   <td data-label={tr('Valid until')}><Latin>{day(q.valid_until)}</Latin></td>
                   <td data-label={tr('Route')} data-testid="quote-routing"><Said s={routingText(q)} /></td>
                   <td data-label={tr('Where the price stops')} data-testid="quote-coverage"><Said s={coverageText(q.coverage)} /></td>
-                  <td data-label={tr('Where it came from')}>{q.source === 'read' ? <T>Read from a reply</T> : <T>Typed in</T>}<div className="small muted">{formatWhen(q.received_at, lang)}</div></td>
+                  <td data-label={tr('Where it came from')}>{q.source === 'read' ? <T>Read from a reply</T> : q.source === 'sheet' ? <T>Your rate sheet</T> : <T>Typed in</T>}<div className="small muted">{formatWhen(q.received_at, lang)}</div></td>
                   <td data-label={tr('How sure')}>{CONFIDENCE_WORDS[q.confidence] ? <TD>{CONFIDENCE_WORDS[q.confidence]!}</TD> : q.confidence}</td>
-                  {canEdit && <td className="action-col"><button type="button" className="button small" data-testid="quote-correct" onClick={() => setForm({ quote: q })}><Icon name="edit" size={16} /><T>Correct</T></button></td>}
+                  {canEdit && <td className="action-col">{q.source !== 'sheet' && <button type="button" className="button small" data-testid="quote-correct" onClick={() => setForm({ quote: q })}><Icon name="edit" size={16} /><T>Correct</T></button>}</td>}
                 </tr>
               ))}
             </tbody>
@@ -437,6 +441,7 @@ function Quotes({ rfqId, canEdit, quotes, partners }: { rfqId: string; canEdit: 
         </div>
       )}
       {canEdit && !form && <div><button type="button" className="button" data-testid="quote-enter" onClick={() => setForm({ quote: null })}><Icon name="plus" /><T>Enter a quote by hand</T></button></div>}
+      {canEdit && !form && <UseSheets rfqId={rfqId} />}
       {canEdit && form && <QuoteForm key={form.quote?.id ?? 'new'} rfqId={rfqId} partners={partners} quote={form.quote} onClose={() => setForm(null)} />}
     </div>
   );

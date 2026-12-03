@@ -19,4 +19,19 @@ for (const [name, cmd] of steps) {
   if (r.status !== 0) { console.error(`\nPIPELINE FAILED at ${name} (exit ${r.status}, ${secs}s)`); process.exit(r.status ?? 1); }
   results.push(`${name}: ok (${secs}s)`);
 }
-console.log(`\nPIPELINE OK\n  ${results.join('\n  ')}`);
+// Housekeeping at the end of a good run: test databases of earlier runs that were killed (nothing is running now), and the browser run's reports.
+async function housekeeping(): Promise<string> {
+  const notes: string[] = [];
+  try {
+    const { createPool } = await import('../../packages/db/src/index.ts');
+    process.env.PG_POOL_MAX = '1';
+    const admin = createPool(process.env.TEST_ADMIN_URL ?? `postgres://postgres:postgres@127.0.0.1:${process.env.PG_PORT ?? 5442}/postgres`);
+    const left = (await admin.query(`SELECT datname FROM pg_database WHERE datname ~ '^spot_run[0-9a-z]+_test$'`)).rows.map((r) => r.datname as string);
+    for (const d of left) await admin.query(`DROP DATABASE IF EXISTS "${d}" WITH (FORCE)`);
+    await admin.end();
+    notes.push(`${left.length} leftover test database(s) dropped`);
+  } catch (e) { notes.push(`test databases not cleaned: ${(e as Error).message}`); }
+  return notes.join('; ');
+}
+const cleaned = await housekeeping();
+console.log(`\nPIPELINE OK\n  ${results.join('\n  ')}\n  housekeeping: ${cleaned}`);

@@ -45,7 +45,7 @@ export function SanctionsReview({ rfqId, canDecide = false }: { rfqId: string; c
       <p className="muted small" style={{ margin: 0 }} data-testid="sanctions-note"><T>This is a name check against the lists you loaded, not clearance.</T></p>
       {data.notScreenedLine && <p className="notice" style={{ margin: 0 }} data-testid="sanctions-not-screened" role="status"><T>Sanctions lists are not loaded: this was not screened.</T></p>}
       {data.staleLists.map((l) => (
-        <p key={l.id} className="notice" style={{ margin: 0 }} data-testid="sanctions-stale" role="status"><T vars={{ name: l.name, days: l.ageDays }}>{'The list “{name}” is {days} days old, older than you allow. The check may miss recent additions.'}</T></p>
+        <p key={l.id} className="notice" style={{ margin: 0 }} data-testid="sanctions-stale" role="status"><T vars={{ name: l.name, days: l.ageDays }}>{'The list “{name}” is {days|day} old, older than you allow. The check may miss recent additions.'}</T></p>
       ))}
       {data.confirmedMatch && (
         <p className="notice" style={{ margin: 0 }} data-testid="sanctions-confirmed" role="status"><T>A match was confirmed. This RFQ is stopped: nothing can be sent for it, and the Owner has been told.</T></p>

@@ -20,7 +20,7 @@ const ListTable = ({ rows }: { rows: SanctionsListRow[] }) => {
               <td data-label={tr('Format')}>{FORMAT_WORDS[l.format] ? <TD>{FORMAT_WORDS[l.format]!}</TD> : l.format}</td>
               <td data-label={tr('List date')}>{l.listDate ? <Latin>{l.listDate}</Latin> : <span className="muted"><T>Not stated: the day it was loaded counts</T></span>}</td>
               <td data-label={tr('Age')}>
-                <T vars={{ n: l.ageDays }}>{'{n} days'}</T>{' '}
+                <T vars={{ n: l.ageDays }}>{'{n|day}'}</T>{' '}
                 {l.stale && <StatusPill tone="need" icon="clock"><T>Too old</T></StatusPill>}
               </td>
               <td data-label={tr('Entries')}><Latin>{String(l.entryCount)}</Latin></td>
@@ -79,7 +79,7 @@ export function SanctionsSettings({ data }: { data: SanctionsListsData }) {
         <p className="lead" data-testid="sanctions-sentence"><T>This is a name check against the lists you loaded, not clearance. Spot ships no list.</T></p>
         {data.noLists && <p className="notice" style={{ margin: 0 }} data-testid="sanctions-none" role="status"><T>Sanctions lists are not loaded: this was not screened.</T></p>}
         {data.staleLists.length > 0 && (
-          <p className="notice" style={{ margin: 0 }} data-testid="sanctions-stale-warning" role="status"><T vars={{ n: data.staleLists.length, days: data.maxAgeDays }}>{'{n} of your lists are older than the {days} days you allow. Every send will carry a warning until a newer file is loaded.'}</T></p>
+          <p className="notice" style={{ margin: 0 }} data-testid="sanctions-stale-warning" role="status"><T vars={{ n: data.staleLists.length, days: data.maxAgeDays }}>{'{n} of your lists are older than the {days|day} you allow. Every send will carry a warning until a newer file is loaded.'}</T></p>
         )}
         {data.lists.length > 0 && <ListTable rows={data.lists} />}
         {data.superseded.length > 0 && <p className="muted small" style={{ margin: 0 }}><T vars={{ n: data.superseded.length }}>{'{n} older versions are kept, so an earlier check can still say what it used.'}</T></p>}

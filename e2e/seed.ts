@@ -225,5 +225,42 @@ await withTenant(db, c.tenantId, async (tx) => {
     }
   }
 });
+// Round 6 (exchange rates): per language a STALE rate (20 days old) in a currency of its own (EGP in English, JOD in Arabic: a spec only touches its own language's data) and an RFQ at "sourcing"
+// with one partner price in that currency, so the comparison shows the stale-rate warning on a row that still ranks.
+await withTenant(db, c.tenantId, async (tx) => {
+  const owner = (await tx.query(`SELECT id FROM app_user WHERE email = 'owner@e2e.test'`)).rows[0].id as string;
+  const old = new Date(Date.now() - 20 * 864e5).toISOString().slice(0, 10);
+  for (const lang of ['en', 'ar']) {
+    const cur = lang === 'en' ? 'EGP' : 'JOD';
+    await tx.query(`INSERT INTO fx_rate (tenant_id, base, quote, rate, as_of, entered_by, source_note) VALUES (app_current_tenant(), $1, 'USD', $2, $3, $4, 'e2e seed')`, [cur, lang === 'en' ? 0.02 : 1.41, old, owner]);
+    const name = `Fx Stale ${lang}`;
+    const cust = (await tx.query(`INSERT INTO customer (tenant_id, name, name_norm, name_confirmed) VALUES (app_current_tenant(), $1, $2, true) RETURNING id`, [name, name.toLowerCase()])).rows[0].id as string;
+    await tx.query(`INSERT INTO customer_contact (tenant_id, customer_id, name, email) VALUES (app_current_tenant(), $1, 'Contact', $2)`, [cust, `buyer@fx-stale-${lang}.test`]);
+    const rfq = await createRfq(tx, { source: 'inside_mail', actor: 'system:e2e-seed', customerId: cust, lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 1 } }, assignment: { assigneeId: owner, how: 'own_mailbox', note: null } });
+    await tx.query(`UPDATE rfq SET stage = 'sourcing' WHERE id = $1`, [rfq.id]);
+    const lane = (await tx.query(`SELECT id FROM rfq_lane WHERE rfq_id = $1`, [rfq.id])).rows[0].id as string;
+    const pid = (await tx.query(`INSERT INTO freight_partner (tenant_id, name, name_norm, kind, country, emails, language, created_by) VALUES (app_current_tenant(), $1, $2, 'shipping_line', 'CN', ARRAY[$3], 'en', 'system:e2e-seed') RETURNING id`, [`E2E Fx Partner ${lang}`, `e2e fx partner ${lang}`, `rates@e2e-fx-${lang}.test`])).rows[0].id as string;
+    await tx.query(
+      `INSERT INTO partner_quote (tenant_id, rfq_id, lane_id, partner_id, currency, unit_amount, unit, total_amount, transit_days, valid_until, routing, coverage, charges, source)
+       VALUES (app_current_tenant(), $1, $2, $3, $4, 1000, 'lump_sum', 1000, 28, '2099-01-01', 'direct', '{"from":"port","to":"port","covers_to":null,"text":null}', '[]', 'read')`, [rfq.id, lane, pid, cur]);
+  }
+});
+// Round 6 (rate sheets): per language an ACTIVE FCL sheet "E2E Shanghai FCL <lang>" (Shanghai to Hamad, USD 2,400 per 40HC in English and 1,500 per 20GP in Arabic: each language's RFQ matches only its own sheet,
+// plus a destination THC of 300 per container) and an RFQ at "sourcing" for 2 containers of that size on that lane (FOB, our customer the buyer), so "Use my rate sheets" makes a labelled quote the comparison can complete.
+await withTenant(db, c.tenantId, async (tx) => {
+  const owner = (await tx.query(`SELECT id FROM app_user WHERE email = 'owner@e2e.test'`)).rows[0].id as string;
+  for (const lang of ['en', 'ar']) {
+    const sheet = (await tx.query(
+      `INSERT INTO rate_sheet (tenant_id, name, mode, currency, valid_from, valid_to, version, status, created_by, activated_at) VALUES (app_current_tenant(), $1, 'FCL', 'USD', '2026-01-01', '2099-12-31', 1, 'active', 'system:e2e-seed', now()) RETURNING id`, [`E2E Shanghai FCL ${lang}`])).rows[0].id as string;
+    const size = lang === 'en' ? '40HC' : '20GP';
+    await tx.query(`INSERT INTO rate_line (tenant_id, sheet_id, line_no, section, origin_locode, dest_locode, equipment_key, basis, amount, transit_days, label) VALUES (app_current_tenant(), $1, 2, 'freight', 'CNSHA', 'QAHMD', $2, 'per_container', $3, 24, 'Ocean freight')`, [sheet, size, lang === 'en' ? 2400 : 1500]);
+    await tx.query(`INSERT INTO rate_surcharge (tenant_id, sheet_id, line_no, kind, section, applies_to, label, amount, basis, currency) VALUES (app_current_tenant(), $1, 3, 'surcharge', 'destination', 'all', 'THC', 300, 'per_container', 'USD')`, [sheet]);
+    const name = `Sheet Ready ${lang}`;
+    const cust = (await tx.query(`INSERT INTO customer (tenant_id, name, name_norm, name_confirmed) VALUES (app_current_tenant(), $1, $2, true) RETURNING id`, [name, name.toLowerCase()])).rows[0].id as string;
+    await tx.query(`INSERT INTO customer_contact (tenant_id, customer_id, name, email) VALUES (app_current_tenant(), $1, 'Contact', $2)`, [cust, `buyer@sheet-ready-${lang}.test`]);
+    const rfq = await createRfq(tx, { source: 'inside_mail', actor: 'system:e2e-seed', customerId: cust, incoterm: 'FOB', customerRole: 'buyer', lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: size, count: 2 } }, assignment: { assigneeId: owner, how: 'own_mailbox', note: null } });
+    await tx.query(`UPDATE rfq SET stage = 'sourcing' WHERE id = $1`, [rfq.id]);
+  }
+});
 console.log('e2e seed: places, company, owner@e2e.test, sara@e2e.test, two cards');
 await db.end();

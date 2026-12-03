@@ -2,14 +2,16 @@ import { uiText } from './tr';
 
 /** The comparison as the API sends it (GET /rfqs/:id/compare), and the plain words for it. No React here, so it can be tested. Every English text goes through uiText(). */
 export interface CompareReason { code: string; component: string; text: string; params: Record<string, string> }
-export interface CompareWarning { code: string; text: string; from: 'sender' | 'compare' | 'note' }
+export interface CompareWarning { code: string; text: string; from: 'sender' | 'compare' | 'note'; params?: Record<string, string> }
 export interface CompareCoverage { from: 'port' | 'airport' | 'door' | null; to: 'port' | 'airport' | 'door' | null; covers_to: string | null; text: string | null; limited?: boolean }
 export interface ComponentResult { state: 'priced' | 'filled' | 'missing' | 'not_needed'; amount: number | null; currency: string; from: 'quote' | 'tariff' | 'covered' | null; note: string | null }
 /** What an incomplete option does not price, as the coordinator acknowledges it to choose the option. */
 export interface UnpricedItem { component: 'origin' | 'destination'; codes: string[]; text: string }
 export interface CompareOption {
   id: string; partners: string[]; price: number | null; currency: string;
-  components: { origin: ComponentResult; freight: ComponentResult; destination: ComponentResult };
+  /** The rate-sheet lines this option rests on (empty for a partner's quote): internal, the quotation never says it. */
+  sheets?: Array<{ name: string; version: number; lineNo: number }>;
+  components: { origin: ComponentResult; freight: ComponentResult; destination: ComponentResult; /** The exchange rates the price rests on. */ fx?: Array<{ base: string; quote: string; rate: number; as_of: string; entered_by: string | null; age_days: number; stale: boolean }> };
   complete: boolean; incompleteReasons: CompareReason[]; eligible: boolean; ineligibleReason: string | null; ineligible: Array<{ code: string; params: Record<string, string> }>;
   suggested: boolean; notSuggestedReason: string | null; notSuggested: { code: string; params: Record<string, string> } | null; rank: number | null;
   validUntil: string | null; transitDays: number | null; routing: 'direct' | 'via_hub' | null; viaPort: string | null; coverage: CompareCoverage | null; warnings: CompareWarning[]; chosen: boolean;
@@ -69,6 +71,11 @@ export function reasonText(r: { code: string; text: string; params?: Record<stri
     case 'no_suggestion': return tr('Nothing is suggested: every option that fits carries a warning from its own sender.');
     case 'coverage_not_stated': return tr('Coverage not stated (taken as the lane asked)');
     case 'low_certainty': return tr('The price was read with low certainty: check the partner’s mail.');
+    case 'fx_stale': {
+      const pairs = (p.pairs ?? '').split(',').filter(Boolean);
+      if (pairs.length === 1) { const [a, b] = pairs[0]!.split('>'); return tr('Exchange rate {from} to {to} is {n|day} old (limit {max}): check it.', { from: a ?? '', to: b ?? '', n: p.age_days ?? '', max: p.max_age_days ?? '' }); }
+      return tr('Exchange rates {pairs} are older than the limit of {max|day}: check them.', { pairs: pairs.map((x) => x.replace('>', ' to ')).join(', '), max: p.max_age_days ?? '' });
+    }
     case 'capped': return tr('Only {max} partner quotes are compared (the most recent ones); {left} older ones were left out.', { max: p.max ?? '', left: p.left ?? '' });
     case 'no_quotes': return tr('No partner has sent a price that can be compared yet.');
     default: return r.text;

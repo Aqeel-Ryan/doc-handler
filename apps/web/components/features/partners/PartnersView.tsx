@@ -260,7 +260,7 @@ function ImportPanel() {
       {err && <p className="form-error" role="alert" style={{ margin: 0 }}>{err}</p>}
       {preview && (
         <div className="stack" data-testid="csv-preview" role="status">
-          <p style={{ margin: 0 }}><b><T vars={{ partners: preview.partners, rows: preview.rows }}>{'The file has {partners} partner(s) in {rows} row(s) that can be imported.'}</T></b></p>
+          <p style={{ margin: 0 }}><b><T vars={{ partners: preview.partners, rows: preview.rows }}>{'The file has {partners|partner} in {rows|row} that can be imported.'}</T></b></p>
           <Problems list={preview.problems} intro={tr('These lines have a problem. They will be left out; fix them in the file and check again to include them.')} />
         </div>
       )}

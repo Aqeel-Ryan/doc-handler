@@ -22,7 +22,7 @@ export default async function ArchivePage({ searchParams }: { searchParams: Prom
   const withBefore = new URLSearchParams(qs); if (sp.before) withBefore.set('before', sp.before);
   const [list, stats] = await Promise.all([api<ArchiveList>(`/archive?${withBefore}`), api<ArchiveStats>(`/archive/stats?${sq}`)]);
   const w = stats.winRate;
-  const hours = (n: number | null) => (n == null ? '-' : tr('{n} hours', { n }));
+  const hours = (n: number | null) => (n == null ? '-' : tr('{n|hour}', { n }));
   return (
     <div className="page" data-testid="archive-page">
       <PageHead title={<T>Archive</T>} lead={<T>RFQs that are won, lost, expired or cancelled. Reopen one if it was a mistake.</T>} />

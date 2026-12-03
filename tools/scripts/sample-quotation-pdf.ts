@@ -7,6 +7,8 @@ import path from 'node:path';
 import { extractText } from '../../packages/filetext/src/index.ts';
 import { closePdfEngine, pdfEngineAvailable, quoteHtml, renderQuotePdf, type PdfLanguage, type QuotePdfData } from '../../packages/quoting/src/pdf/index.ts';
 import { EXCLUSION_WORDS } from '../../packages/quoting/src/compare/ack.ts';
+import { renderTemplate } from '../../packages/quoting/src/quotation/templates.ts';
+import { countText } from '../../packages/kernel/src/arabic-count.ts';
 
 const OUT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../../docs/records');
 // Things the customer must NEVER see. None of them is in the data below (the quotation data type has no field for them): the check proves the page has none of them.
@@ -60,6 +62,12 @@ async function main() {
       need(!/\b(markup|margin|cost price)\b/i.test(text), 'a word about cost or markup is on the page');
     }
   } finally { await closePdfEngine(); }
+  // The default quotation email in Arabic and English, with the validity in days (7 days here), so the number agreement is visible without a PDF.
+  const mail = (l: 'ar' | 'en') => renderTemplate('quotation', l, { customer_name: 'Sample Trading Co', reference: 'SAMPLE-0001', route: 'Shanghai → Hamad Port', price: 'USD 5,123.45', valid_until: '10 Dec 2026', valid_days: countText(7, 'day', l), signature: 'Sample Freight Co', company_name: 'Sample Freight Co', exclusions: '' });
+  const ar28 = [1, 2, 5, 11, 28].map((n) => `${n}: ${countText(n, 'day', 'ar')}`).join('\n');
+  const emailFile = path.join(OUT, 'sample-quotation-email-ar.txt');
+  fs.writeFileSync(emailFile, `${mail('ar').subject}\n\n${mail('ar').body}\n\n---\nEnglish:\n${mail('en').subject}\n\n${mail('en').body}\n\n---\nTransit time on the PDF is 28 days: "${countText(28, 'day', 'ar')}". The same noun at 1, 2, 5, 11, 28 days:\n${ar28}\n`);
+  files.push(emailFile);
   if (problems.length) { console.error(`The sample PDFs failed their checks:\n- ${problems.join('\n- ')}`); process.exit(1); }
   console.log('Sample quotation PDFs (synthetic; checked: price, validity, exclusion line, routing; no cost, markup or partner):');
   for (const f of files) console.log(`  ${f}`);

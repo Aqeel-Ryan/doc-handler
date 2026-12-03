@@ -20,6 +20,8 @@ export default {
   // A small self-contained server for the web image. The trace starts at the repo root so pnpm's linked packages are found.
   output: 'standalone',
   outputFileTracingRoot: path.join(path.dirname(fileURLToPath(import.meta.url)), '../..'),
+  // lib/tr.ts imports the one pure Arabic-count file from packages/kernel by a relative path (the web app may not import a server package).
+  experimental: { externalDir: true },
   reactStrictMode: true,
   poweredByHeader: false,
   async headers() {

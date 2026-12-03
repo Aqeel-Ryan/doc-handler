@@ -27,6 +27,7 @@ export interface Settings {
   quoteCurrency: string;
   quoteValidDays: number;
   paymentTermsEnabled: boolean;
+  fxMaxAgeDays: number;
   sanctionsMaxAgeDays: number;
   coordinatorsMayClear: boolean;
   blockedCountries: string[];
@@ -114,11 +115,13 @@ export interface SourcingSuggestion { laneId: string; seq: number; problem: stri
 export interface SourcingRequest { id: string; status: string; kind: 'partner_request' | 'partner_reminder' | 'partner_followup' | string; partnerId: string; partnerName: string; to: string[]; subject: string; body: string; language: string; remindersSent: number; chaseStopped: boolean; sentAt: string | null }
 export interface QuoteCoverage { from: 'port' | 'airport' | 'door' | null; to: 'port' | 'airport' | 'door' | null; covers_to: string | null; text: string | null }
 export interface SourcingQuote {
-  id: string; partner_id: string; partner_name: string; reply_id: string | null; currency: string; unit_amount: number; unit: string; total_amount: number | null; transit_days: number | null; etd: string | null; valid_until: string | null;
-  carrier: string | null; notes: string | null; routing: 'direct' | 'via_hub' | null; via_port: string | null; coverage: QuoteCoverage | null; status: string; source: 'read' | 'hand'; confidence: string; read_by: string | null; received_at: string;
+  id: string; partner_id: string | null; partner_name: string; reply_id: string | null; currency: string; unit_amount: number; unit: string; total_amount: number | null; transit_days: number | null; etd: string | null; valid_until: string | null;
+  carrier: string | null; notes: string | null; routing: 'direct' | 'via_hub' | null; via_port: string | null; coverage: QuoteCoverage | null; status: string; source: 'read' | 'hand' | 'sheet'; confidence: string; read_by: string | null; received_at: string;
+  /** A price from the company's own rate sheet (no partner): which sheet, version and line. */
+  sheet_id?: string | null; sheet_name?: string | null; sheet_version?: number | null; sheet_line_no?: number | null;
   /** What the typed price covers; null for a quote read from a mail. */
   covers: { origin: boolean; freight: boolean; destination: boolean } | null;
-  charges: Array<{ section: string; label: string; currency: string; amount: number; basis: string; hand?: boolean }>;
+  charges: Array<{ section: string; label: string; currency: string; amount: number; basis: string; hand?: boolean; total?: number | null; sheet?: { line_no: number; kind: string; unit: string; quantity: number; basis: string; break_from_kg?: number; note?: string } }>;
 }
 export interface SourcingReplyFile { id: string; filename: string; mime_type: string; bytes: number; status: string; scan: string | null }
 export interface SourcingReply { id: string; partner_id: string; partner_name: string; source: 'mail' | 'pasted'; subject: string | null; body: string; truncated: boolean; received_at: string; outcome: 'quote' | 'options' | 'declined' | 'question' | 'nothing'; read_by: string | null; note: string | null; files: SourcingReplyFile[]; quotes: SourcingQuote[] }

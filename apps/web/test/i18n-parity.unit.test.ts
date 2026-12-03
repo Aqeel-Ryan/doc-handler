@@ -8,8 +8,8 @@ import { scan } from './i18n-scan';
 
 /** Every piece of interface text has both languages. The text written in the components (<T>…</T>, tr('…'), uiText('…')) is keyed by its English source and must have an Arabic entry, with the same placeholders, and no entry may be left over. */
 const web = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const SAME_ON_PURPOSE = new Set(['English', 'العربية', 'IMAP', 'Google', 'Microsoft', 'SSL/TLS', 'STARTTLS', 'MARSA', 'SPOT', 'MARSA Spot', 'name@yourcompany.com', 'rfq@yourcompany.com', 'yourcompany.com', 'imap.example.com', 'smtp.example.com']);
-const placeholders = (s: string) => (s.match(/\{[A-Za-z0-9_]+\}/g) ?? []).sort().join(',');
+const SAME_ON_PURPOSE = new Set(['English', 'العربية', 'IMAP', 'Google', 'Microsoft', 'SSL/TLS', 'STARTTLS', 'MARSA', 'SPOT', 'MARSA Spot', 'name@yourcompany.com', 'rfq@yourcompany.com', 'yourcompany.com', 'imap.example.com', 'smtp.example.com', '{n|day}', '{n|hour}']);
+const placeholders = (s: string) => (s.match(/\{[A-Za-z0-9_]+(?:\|[a-z]+)?\}/g) ?? []).sort().join(',');
 const { keys, problems } = scan(web);
 
 describe('the text in the components: every string has Arabic', () => {
@@ -33,6 +33,15 @@ describe('translate()', () => {
     expect(translate('Sign in', 'ar')).toBe(AR['Sign in']);
     expect(translate('A sentence nobody translated yet', 'ar')).toBe('A sentence nobody translated yet');
     expect(norm('a\n   b')).toBe('a b');
+  });
+  it('a counted noun marker agrees in both languages ({n|day})', () => {
+    expect(translate('{n|day}', 'en', { n: 1 })).toBe('1 day');
+    expect(translate('{n|day}', 'en', { n: 28 })).toBe('28 days');
+    expect(translate('{n|day}', 'ar', { n: 1 })).toBe('يوم واحد');
+    expect(translate('{n|day}', 'ar', { n: 2 })).toBe('يومين');
+    expect(translate('{n|day}', 'ar', { n: 5 })).toBe('5 أيام');
+    expect(translate('{n|day}', 'ar', { n: 28 })).toBe('28 يومًا');
+    expect(translate('{ref}: {partner} has not answered after {n|reminder}. Please call.', 'en', { ref: 'R1', partner: 'P', n: 1 })).toBe('R1: P has not answered after 1 reminder. Please call.');
   });
   it('fills placeholders in both languages', () => {
     expect(translate('{n} unassigned', 'en', { n: 3 })).toBe('3 unassigned');

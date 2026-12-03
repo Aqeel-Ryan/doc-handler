@@ -14,7 +14,8 @@ import { keepAwake } from '../tools/dev/keep-awake.ts';
 keepAwake();   // a long browser run must not be slept under
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
-const ports = { api: 4110, web: 3110 };
+// Other ports with E2E_API_PORT / E2E_WEB_PORT when something of yours already listens on these (a dev server): the specs read WEB_ORIGIN and API_URL, set below from these.
+const ports = { api: Number(process.env.E2E_API_PORT ?? 4110), web: Number(process.env.E2E_WEB_PORT ?? 3110) };
 const pgPort = process.env.PG_PORT ?? '5442';
 const dbUrl = (user: string) => `postgres://${user}:${user}@127.0.0.1:${pgPort}/spot_e2e`;
 export const E2E_ENV: Record<string, string> = {
