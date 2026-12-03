@@ -4,13 +4,15 @@ status: current
 summary: "Plan to deploy the Sales module of MARSA to GCP me-central1: what is decided, what was verified, the phases, and what each person does. Written 1 Dec 2026 against main e537aa7; progress in section 8."
 known-issues:
   - "Section 3 (Findings) is the state on 1 Dec 2026 and is partly out of date: since then the deploy files (Phase 1), Sales-only sign-up, the Sales end state, billing enforcement, the three operator additions (Phase 3) and the error contract and OpenAPI file (Phase 4) were built. Section 8 says what is done and what was verified."
-  - "Phase 1 and Phase 2 were deployed to staging (project marsa-dev-515123) on 1 Dec 2026. Phases 3 and 4 are on branch deploy/phase3 and are NOT deployed there yet."
+  - "Phases 1 to 4 are merged to main and deployed to staging (project marsa-dev-515123). Staging answers at https://app.marsafreight.com (custom domain, see docs/guides/CUSTOM-DOMAIN.md); revisions on 2 Dec 2026: marsa-api 00006, marsa-web 00005, marsa-worker 00003."
   - "Vertex AI Claude in me-central1 (Doha) is unverified and probably unavailable."
-  - "TRUST_PROXY=2 is a reasoned hop count for Cloud Run, verified only against Express locally. Check it by signing in from two networks and reading the session's ip."
+  - "TRUST_PROXY is 3 on staging since the custom domain went on (Cloudflare Worker in front of Cloud Run). It is a reasoned hop count, not measured: sign in from two networks and read the session's ip."
 aliases: ["Deployment plan", "Sales deployment"]
 tags: [marsa/ops, marsa/deployment]
 ---
 # Deploying the Sales module to GCP
+
+Custom domain (marsafreight.com, Cloudflare, load balancer later): [[docs/guides/CUSTOM-DOMAIN]].
 
 Goal: a Sales user at a beta company signs in and uses all of Sales, on GCP, region `me-central1` only. Other modules (`ops_docs`, `customs`, `transport`, `accounts`) ship later, as customers ask. The owner pays only for what is shipped, access is gated per module by licence, and the API has a clean, stable error contract.
 
@@ -141,18 +143,20 @@ Unverified, check early: that every service in section 4 is available in `me-cen
 - Reading logs: the app container is `labels.container_name="app"`; ClamAV logs are loud and hide it.
 - Cost while it runs: the database, Redis, and two always-on services (API and worker, each with a 3 GiB ClamAV sidecar).
 
-**Phase 3: built on branch `deploy/phase3`, not yet deployed.**
+**Phase 3: built, merged to main and deployed to staging.**
 - **Sales-only sign-up.** `REGISTER_MODULES` (default `sales`; `all`; `none` closes sign-up). The API refuses anything else with `module_not_open` or `signup_closed`; the form offers only what is open. `registerCompany` itself still defaults to every module (many tests rely on that); the limit is on the public route.
 - **Sales end state.** `won` and `lost` now exist: `POST /jobs/:id/won` (needs the booking confirmed, and only for a company without Operations; one with Operations hands on and gets `hand_to_operations`) and `POST /jobs/:id/lost` (any open Sales job). Buttons on the job page.
 - **Billing and company state** (`apps/api/src/common/plan-gate.ts`): changes are refused on a cancelled plan (402 `plan_cancelled`), on `past_due` after `PAST_DUE_GRACE_DAYS` (default 7; 402 `plan_past_due`), and for a suspended or closed company (403). Reading always works. Sign-in for a suspended or closed company is refused with `company_suspended` or `company_closed`. **Decision for the owner:** the 7-day grace and "reads stay open" are my defaults, not yours.
 - **Operator console:** *New company* (chosen modules, internal plan by default, first Owner gets a one-time invite link, no password passes through the operator); *Live activity* (signed in now, jobs and requests in 24 h, mailboxes with trouble; counts only, refreshes every 15 s); *Cloud cost* (BigQuery billing export through the service account's own token, per service, and a per-company **allocation** by share of requests, labelled as an allocation). Cloud cost shows "not set up" until the billing export is switched on and `GCP_BILLING_TABLE` is set; the service account then needs BigQuery Job User on the project and Data Viewer on the dataset.
 - A Sales-only company: the module and plan tests cover the sign-up, the Sales routes, the closed gate on other modules and the end state over HTTP. It has not been clicked through in a browser.
 
-**Phase 4: built on branch `deploy/phase3`.** Every API error now has a stable `error_code` beside the unchanged `message`, `reason`, `code` and `params` ([[docs/reference/API-ERRORS]]). `GET /openapi.json` is generated from the real routes (all of them, with module, needs, path parameters and the error shape); request bodies are described only for the routes that had them written out, because the other handlers check their bodies inside the code.
+**Phase 4: built, merged to main and deployed to staging.** Every API error now has a stable `error_code` beside the unchanged `message`, `reason`, `code` and `params` ([[docs/reference/API-ERRORS]]). `GET /openapi.json` is generated from the real routes (all of them, with module, needs, path parameters and the error shape); request bodies are described only for the routes that had them written out, because the other handlers check their bodies inside the code.
 
 **Phase 5: started 1 Dec 2026.**
 - **Backup restore drill: done and passed (staging, 1 Dec 2026).** An on-demand backup of `marsa-db` was restored into a new throwaway instance with `gcloud sql backups restore`. The copy matched staging on every count checked (116,064 ports, 1 operator, 144 migrations, same last migration) and the `marsa_app` login worked on it. The throwaway instance was deleted. Backups: daily at 02:00 UTC, 7 kept, point-in-time recovery on, 7 days of logs. **Not tested:** a point-in-time restore to a chosen minute, and a restore of a database with real company data in it. Staging has no company yet.
 - **Document bucket restore drill: done and passed.** A file was uploaded, deleted and restored from the bucket's 7-day soft-delete window with its content intact. The window is 7 days, not longer; there is no object versioning and no copy in another region.
 - **Deletion protection is on for `marsa-db`.** To delete it on purpose: `gcloud sql instances patch marsa-db --no-deletion-protection`.
 - **Gap found: the owner (operator) sign-in has no two-step sign-in.** Company users can turn it on; the operator account, which can create, suspend and see every company, is password only. Not built yet.
+- **Custom domain: `app.marsafreight.com` is live on staging.** Cloud Run domain mapping does not exist in me-central1 or me-central2, so Cloudflare (free plan) sits in front through a Worker, and the services were redeployed with `PUBLIC_BASE_URL=https://app.marsafreight.com` and `TRUST_PROXY=3`. Steps, reasons and the later move to a Google load balancer: [[docs/guides/CUSTOM-DOMAIN]].
+- **Landing page** for `marsafreight.com` is a separate repo (`marsa-landing`, static HTML and CSS) deployed from GitHub by Cloudflare. Notes in [[docs/guides/CUSTOM-DOMAIN]].
 - **Still open:** D-08; Entra app and publisher verification; SMTP and a domain; alerting (no uptime check or log alert exists yet, and it needs an email or pager to notify); plan prices; a penetration test; a load test on the real deployment; Cloud SQL private IP.
