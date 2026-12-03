@@ -1,0 +1,8 @@
+{
+  "name": "@spot/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "dev": "tsx watch src/main.ts", "start": "tsx src/main.ts", "typecheck": "tsc -p . --noEmit" },
+  "dependencies": { "@spot/db": "workspace:*", "@spot/kernel": "workspace:*", "bullmq": "5.34.4", "ioredis": "5.4.2" }
+}

@@ -1,0 +1,112 @@
+import { Body, Controller, Delete, Get, Inject, Param, Patch, Post, Put, Req } from '@nestjs/common';
+import { z } from 'zod';
+import { withTenant } from '@spot/db';
+import { audit } from '@spot/kernel';
+import type { AuthedRequest } from '../../common/auth.guard.ts';
+import { DEPS, type Deps } from '../../common/deps.ts';
+import { Coded, forbidden, notFound } from '../../common/errors.ts';
+import { parse } from '../../common/zod.ts';
+
+// Webmail providers: never a "company domain" (a stranger on the same provider is not inside the company).
+export const PUBLIC_WEBMAIL = new Set(['gmail.com', 'googlemail.com', 'outlook.com', 'hotmail.com', 'live.com', 'msn.com', 'yahoo.com', 'ymail.com', 'icloud.com', 'me.com', 'aol.com', 'proton.me', 'protonmail.com', 'gmx.com', 'mail.com', 'zoho.com', 'yandex.com', 'qq.com', '163.com', 'hotmail.co.uk', 'outlook.sa', 'yahoo.co.uk']);
+
+const FIELDS = {
+  rfqVisibility: { col: 'rfq_visibility', schema: z.enum(['own_and_unassigned', 'all']) },
+  commonMailboxAddress: { col: 'common_mailbox_address', schema: z.string().trim().toLowerCase().email().nullable() },
+  unclaimedAlertHours: { col: 'unclaimed_alert_hours', schema: z.number().int().min(1).max(240) },
+  workingDays: { col: 'working_days', schema: z.array(z.number().int().min(0).max(6)).max(7) },
+  workingStart: { col: 'working_start', schema: z.string().regex(/^\d{2}:\d{2}$/) },
+  workingEnd: { col: 'working_end', schema: z.string().regex(/^\d{2}:\d{2}$/) },
+  timezone: { col: 'timezone', schema: z.string().min(3).max(60) },
+  defaultMarginPct: { col: 'default_margin_pct', schema: z.number().min(0).lt(100) },
+  rfqWaitHours: { col: 'rfq_wait_hours', schema: z.number().int().min(1).max(720) },
+  quoteCurrency: { col: 'quote_currency', schema: z.string().regex(/^[A-Z]{3}$/) },
+  quoteValidDays: { col: 'quote_valid_days', schema: z.number().int().min(1).max(365) },
+  sanctionsMaxAgeDays: { col: 'sanctions_max_age_days', schema: z.number().int().min(1).max(365) },
+  coordinatorsMayClear: { col: 'coordinators_may_clear', schema: z.boolean() },
+  blockedCountries: { col: 'blocked_countries', schema: z.array(z.string().regex(/^[A-Z]{2}$/)).max(300) },
+  mfaRequired: { col: 'mfa_required', schema: z.boolean() },
+  mailViaGateway: { col: 'mail_via_gateway', schema: z.boolean() },
+} as const;
+type Field = keyof typeof FIELDS;
+
+const patchSchema = z.object(Object.fromEntries(Object.entries(FIELDS).map(([k, v]) => [k, (v.schema as z.ZodTypeAny).optional()]))).strict();
+
+export async function readSettings(db: Deps['db'], tenantId: string) {
+  return withTenant(db, tenantId, async (tx) => {
+    const s = (await tx.query(`SELECT s.*, c.name AS company_name, c.country AS company_country FROM company_setting s JOIN company c ON c.id = s.tenant_id`)).rows[0];
+    if (!s) throw notFound();
+    const domains = (await tx.query(`SELECT id, domain FROM company_domain ORDER BY domain`)).rows;
+    const holidays = (await tx.query(`SELECT to_char(day, 'YYYY-MM-DD') AS day, note FROM company_holiday ORDER BY day`)).rows;
+    return {
+      company: { name: s.company_name, country: s.company_country },
+      rfqVisibility: s.rfq_visibility, commonMailboxAddress: s.common_mailbox_address, unclaimedAlertHours: s.unclaimed_alert_hours,
+      workingDays: s.working_days, workingStart: String(s.working_start).slice(0, 5), workingEnd: String(s.working_end).slice(0, 5), timezone: s.timezone,
+      defaultMarginPct: s.default_margin_pct, rfqWaitHours: s.rfq_wait_hours, quoteCurrency: s.quote_currency, quoteValidDays: s.quote_valid_days,
+      paymentTermsEnabled: s.payment_terms_enabled, sanctionsMaxAgeDays: s.sanctions_max_age_days, coordinatorsMayClear: s.coordinators_may_clear,
+      blockedCountries: s.blocked_countries, mfaRequired: s.mfa_required, mailViaGateway: s.mail_via_gateway, domains, holidays,
+    };
+  });
+}
+
+@Controller('settings')
+export class SettingsController {
+  constructor(@Inject(DEPS) private readonly deps: Deps) {}
+
+  @Get()
+  get(@Req() req: AuthedRequest) { return readSettings(this.deps.db, req.tenantId); }
+
+  @Patch()
+  async patch(@Req() req: AuthedRequest, @Body() body: unknown) {
+    if (req.session.role !== 'owner') throw forbidden('Only the Owner can change settings.');
+    const p = parse(patchSchema, body) as Partial<Record<Field, unknown>>;
+    const keys = Object.keys(p) as Field[];
+    if (!keys.length) return readSettings(this.deps.db, req.tenantId);
+    await withTenant(this.deps.db, req.tenantId, async (tx) => {
+      const before = (await tx.query(`SELECT * FROM company_setting`)).rows[0];
+      const sets = keys.map((k, i) => `${FIELDS[k].col} = $${i + 1}`);
+      await tx.query(`UPDATE company_setting SET ${sets.join(', ')}, updated_at = now(), updated_by = $${keys.length + 1}`, [...keys.map((k) => p[k]), req.actor]);
+      const changes: Record<string, { from: unknown; to: unknown }> = {};
+      for (const k of keys) changes[k] = { from: before[FIELDS[k].col], to: p[k] };
+      await audit(tx, { actor: req.actor, action: 'settings.changed', entity: 'settings', data: changes });
+    });
+    return readSettings(this.deps.db, req.tenantId);
+  }
+
+  @Post('domains')
+  async addDomain(@Req() req: AuthedRequest, @Body() body: unknown) {
+    if (req.session.role !== 'owner') throw forbidden('Only the Owner can change company domains.');
+    const { domain } = parse(z.object({ domain: z.string().trim().toLowerCase().regex(/^[a-z0-9.-]+\.[a-z]{2,}$/, 'Enter a domain such as company.com.') }), body);
+    if (PUBLIC_WEBMAIL.has(domain)) throw new Coded(422, 'public_domain', `${domain} is a public mail provider. Anyone can have an address there, so it cannot count as inside your company.`);
+    return withTenant(this.deps.db, req.tenantId, async (tx) => {
+      const r = await tx.query(`INSERT INTO company_domain (tenant_id, domain) VALUES (app_current_tenant(), $1) ON CONFLICT DO NOTHING RETURNING id`, [domain]);
+      if (!r.rowCount) throw new Coded(409, 'exists', 'That domain is already listed.');
+      await audit(tx, { actor: req.actor, action: 'settings.domain_added', entity: 'company_domain', entityId: r.rows[0].id, data: { domain } });
+      return { id: r.rows[0].id, domain };
+    });
+  }
+
+  @Delete('domains/:id')
+  async removeDomain(@Req() req: AuthedRequest, @Param('id') id: string) {
+    if (req.session.role !== 'owner') throw forbidden('Only the Owner can change company domains.');
+    if (!/^[0-9a-f-]{36}$/i.test(id)) throw notFound();
+    return withTenant(this.deps.db, req.tenantId, async (tx) => {
+      const r = await tx.query(`DELETE FROM company_domain WHERE id = $1 RETURNING domain`, [id]);
+      if (!r.rowCount) throw notFound();
+      await audit(tx, { actor: req.actor, action: 'settings.domain_removed', entity: 'company_domain', entityId: id, data: { domain: r.rows[0].domain } });
+      return { ok: true };
+    });
+  }
+
+  @Put('holidays')
+  async holidays(@Req() req: AuthedRequest, @Body() body: unknown) {
+    if (req.session.role !== 'owner') throw forbidden('Only the Owner can change holidays.');
+    const list = parse(z.array(z.object({ day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), note: z.string().max(200).optional() })).max(400), body);
+    await withTenant(this.deps.db, req.tenantId, async (tx) => {
+      await tx.query(`DELETE FROM company_holiday`);
+      for (const h of list) await tx.query(`INSERT INTO company_holiday (tenant_id, day, note) VALUES (app_current_tenant(), $1, $2) ON CONFLICT DO NOTHING`, [h.day, h.note ?? null]);
+      await audit(tx, { actor: req.actor, action: 'settings.holidays_replaced', entity: 'settings', data: { count: list.length } });
+    });
+    return readSettings(this.deps.db, req.tenantId);
+  }
+}

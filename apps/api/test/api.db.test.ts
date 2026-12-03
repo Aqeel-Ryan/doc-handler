@@ -1,0 +1,157 @@
+import 'reflect-metadata';
+import type { Server } from 'node:http';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { acceptInvite, createCompany } from '@spot/access';
+import { withTenant } from '@spot/db';
+import { appDb, closeDbs, makeRfq } from '../../../tools/dev/testkit.ts';
+import { createApp, CONTROLLERS } from '../src/app.module.ts';
+import { PUBLIC_KEY } from '../src/common/auth.guard.ts';
+
+let server: Server, base = '';
+let ownerCookie = '', ownerCsrf = '', coordCookie = '', coordCsrf = '', coordId = '', tenant = '';
+const PW = 'correct-horse-battery';
+
+async function call(method: string, path: string, o: { cookie?: string; csrf?: string; body?: unknown } = {}) {
+  const r = await fetch(base + path, { method, headers: { 'content-type': 'application/json', ...(o.cookie ? { cookie: o.cookie } : {}), ...(o.csrf ? { 'x-csrf-token': o.csrf } : {}) }, body: o.body === undefined ? undefined : JSON.stringify(o.body) });
+  const text = await r.text();
+  return { status: r.status, headers: r.headers, json: text ? JSON.parse(text) : null };
+}
+const cookieOf = (h: Headers) => (h.get('set-cookie') ?? '').split(';')[0]!;
+
+beforeAll(async () => {
+  const app = await createApp({ db: appDb(), now: () => new Date() });
+  await app.listen(0, '127.0.0.1');
+  server = app.getHttpServer();
+  base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  const c = await createCompany(appDb(), { name: 'API Test Freight', country: 'QA', ownerEmail: 'owner@api.test' }, 'system:test');
+  tenant = c.tenantId;
+  await acceptInvite(appDb(), c.inviteToken, 'Olivia Owner', PW);
+  const si = await call('POST', '/auth/sign-in', { body: { email: 'owner@api.test', password: PW } });
+  ownerCookie = cookieOf(si.headers);
+  ownerCsrf = (await call('GET', '/me', { cookie: ownerCookie })).json.csrf;
+  const inv = await call('POST', '/team/invites', { cookie: ownerCookie, csrf: ownerCsrf, body: { email: 'sara@api.test', role: 'coordinator' } });
+  const acc = await call('POST', `/invites/${inv.json.token}/accept`, { body: { displayName: 'Sara Coordinator', password: PW } });
+  coordCookie = cookieOf(acc.headers);
+  const me = (await call('GET', '/me', { cookie: coordCookie })).json;
+  coordCsrf = me.csrf; coordId = me.user.id;
+});
+afterAll(async () => { server?.close(); await closeDbs(); });
+
+describe('sign-in and session', () => {
+  it('signs in, sets an HttpOnly cookie, and GET /me tells who and what company', async () => {
+    const si = await call('POST', '/auth/sign-in', { body: { email: 'owner@api.test', password: PW } });
+    expect(si.json).toEqual({ step: 'signed_in' });
+    expect(si.headers.get('set-cookie')).toMatch(/HttpOnly/i);
+    const me = (await call('GET', '/me', { cookie: ownerCookie })).json;
+    expect(me.user).toMatchObject({ email: 'owner@api.test', role: 'owner', displayName: 'Olivia Owner' });
+    expect(me.company.name).toBe('API Test Freight');
+    expect(me.settings.rfqVisibility).toBe('own_and_unassigned');
+  });
+  it('gives one sentence for a wrong password and for an unknown address', async () => {
+    const a = await call('POST', '/auth/sign-in', { body: { email: 'owner@api.test', password: 'nope-nope-nope' } });
+    const b = await call('POST', '/auth/sign-in', { body: { email: 'nobody@api.test', password: 'nope-nope-nope' } });
+    expect(a.status).toBe(401); expect(b.status).toBe(401);
+    expect(a.json.error.message).toBe('Email or password is incorrect.');
+    expect(b.json.error.message).toBe(a.json.error.message);
+  });
+  it('a change without the CSRF token is refused; with it, works; the token is the same in every tab', async () => {
+    expect((await call('PATCH', '/settings', { cookie: ownerCookie, body: { rfqVisibility: 'all' } })).status).toBe(403);
+    expect((await call('GET', '/me', { cookie: ownerCookie })).json.csrf).toBe(ownerCsrf);
+    const r = await call('PATCH', '/settings', { cookie: ownerCookie, csrf: ownerCsrf, body: { rfqVisibility: 'all' } });
+    expect(r.status).toBe(200); expect(r.json.rfqVisibility).toBe('all');
+    await call('PATCH', '/settings', { cookie: ownerCookie, csrf: ownerCsrf, body: { rfqVisibility: 'own_and_unassigned' } });
+  });
+  it('sign-out ends the session', async () => {
+    const si = await call('POST', '/auth/sign-in', { body: { email: 'owner@api.test', password: PW } });
+    const ck = cookieOf(si.headers);
+    const csrf = (await call('GET', '/me', { cookie: ck })).json.csrf;
+    await call('POST', '/auth/sign-out', { cookie: ck, csrf });
+    expect((await call('GET', '/me', { cookie: ck })).status).toBe(401);
+  });
+});
+
+describe('access', () => {
+  it('a coordinator cannot change settings, invite people or read the audit log', async () => {
+    expect((await call('PATCH', '/settings', { cookie: coordCookie, csrf: coordCsrf, body: { rfqVisibility: 'all' } })).status).toBe(403);
+    expect((await call('POST', '/team/invites', { cookie: coordCookie, csrf: coordCsrf, body: { email: 'x@api.test', role: 'owner' } })).status).toBe(403);
+    expect((await call('GET', '/audit', { cookie: coordCookie })).status).toBe(403);
+    expect((await call('GET', '/audit', { cookie: ownerCookie })).json.entries.length).toBeGreaterThan(0);
+  });
+  it('the last Owner cannot be demoted', async () => {
+    const team = (await call('GET', '/team', { cookie: ownerCookie })).json;
+    const owner = team.users.find((u: { role: string }) => u.role === 'owner');
+    const r = await call('PATCH', `/team/users/${owner.id}`, { cookie: ownerCookie, csrf: ownerCsrf, body: { role: 'coordinator' } });
+    expect(r.status).toBe(409); expect(r.json.error.code).toBe('last_owner');
+  });
+  it('refuses a public webmail domain as a company domain, accepts the company own, and audits it', async () => {
+    const bad = await call('POST', '/settings/domains', { cookie: ownerCookie, csrf: ownerCsrf, body: { domain: 'gmail.com' } });
+    expect(bad.status).toBe(422); expect(bad.json.error.code).toBe('public_domain');
+    const ok = await call('POST', '/settings/domains', { cookie: ownerCookie, csrf: ownerCsrf, body: { domain: 'Api.Test' } });
+    expect(ok.status).toBe(201);
+    expect((await call('GET', '/settings', { cookie: ownerCookie })).json.domains.map((d: { domain: string }) => d.domain)).toContain('api.test');
+    const audit = (await call('GET', '/audit', { cookie: ownerCookie })).json.entries;
+    expect(audit.some((e: { action: string }) => e.action === 'settings.domain_added')).toBe(true);
+  });
+});
+
+describe('an RFQ a person may not see answers 404, never 403', () => {
+  let mine = '', theirs = '', unassigned = '', passedOn = '';
+  beforeAll(async () => {
+    const ownerId = (await call('GET', '/me', { cookie: ownerCookie })).json.user.id;
+    await withTenant(appDb(), tenant, async (tx) => {
+      mine = await makeRfq(tx, { assignee: coordId });
+      theirs = await makeRfq(tx, { assignee: ownerId, createdBy: ownerId });
+      unassigned = await makeRfq(tx, { assignee: null });
+      passedOn = await makeRfq(tx, { assignee: ownerId });
+      await tx.query(`UPDATE rfq SET passed_from_id = $2 WHERE id = $1`, [passedOn, coordId]);
+    });
+  });
+  it('a coordinator sees own, unassigned, and ones they passed on; not another person\'s', async () => {
+    for (const id of [mine, unassigned, passedOn]) expect((await call('GET', `/rfqs/${id}`, { cookie: coordCookie })).status, id).toBe(200);
+    const r = await call('GET', `/rfqs/${theirs}`, { cookie: coordCookie });
+    expect(r.status).toBe(404);
+    expect((await call('GET', `/rfqs/${theirs}/timeline`, { cookie: coordCookie })).status).toBe(404);
+    expect((await call('GET', `/rfqs/${theirs}`, { cookie: ownerCookie })).status).toBe(200);
+    const list = (await call('GET', '/rfqs?tab=all', { cookie: coordCookie })).json;
+    expect(list.items.map((i: { id: string }) => i.id)).not.toContain(theirs);
+  });
+  it('with the company setting "all", a coordinator sees every RFQ', async () => {
+    await call('PATCH', '/settings', { cookie: ownerCookie, csrf: ownerCsrf, body: { rfqVisibility: 'all' } });
+    expect((await call('GET', `/rfqs/${theirs}`, { cookie: coordCookie })).status).toBe(200);
+    await call('PATCH', '/settings', { cookie: ownerCookie, csrf: ownerCsrf, body: { rfqVisibility: 'own_and_unassigned' } });
+    expect((await call('GET', `/rfqs/${theirs}`, { cookie: coordCookie })).status).toBe(404);
+  });
+  it('another company\'s RFQ is 404 too, and a malformed id is 404', async () => {
+    const other = await createCompany(appDb(), { name: 'Other Co', country: 'QA', ownerEmail: 'o@other.test' }, 'system:test');
+    await acceptInvite(appDb(), other.inviteToken, 'Other Owner', PW);
+    const ck = cookieOf((await call('POST', '/auth/sign-in', { body: { email: 'o@other.test', password: PW } })).headers);
+    expect((await call('GET', `/rfqs/${mine}`, { cookie: ck })).status).toBe(404);
+    expect((await call('GET', '/rfqs/not-an-id', { cookie: ownerCookie })).status).toBe(404);
+  });
+});
+
+describe('structural: every route needs a session unless marked public', () => {
+  it('answers 401 without a cookie for every non-public route', async () => {
+    const seen: string[] = [];
+    for (const C of CONTROLLERS as unknown as (new () => object)[]) {
+      const prefix = Reflect.getMetadata('path', C) as string;
+      for (const name of Object.getOwnPropertyNames(C.prototype)) {
+        if (name === 'constructor') continue;
+        const h = (C.prototype as Record<string, unknown>)[name] as (...a: unknown[]) => unknown;
+        const path = Reflect.getMetadata('path', h) as string | undefined;
+        const method = Reflect.getMetadata('method', h) as number | undefined;
+        if (path === undefined || method === undefined) continue;
+        const isPublic = Reflect.getMetadata(PUBLIC_KEY, h) === true;
+        const verb = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'][method]!;
+        const url = '/' + [prefix, path].filter((x) => x && x !== '/').join('/').replace(/:[a-zA-Z]+\([^)]*\)/g, 'google').replace(/:[a-zA-Z]+/g, '00000000-0000-0000-0000-000000000000');
+        seen.push(`${verb} ${url}${isPublic ? ' (public)' : ''}`);
+        if (!isPublic) {
+          const r = await call(verb, url, { body: verb === 'GET' ? undefined : {} });
+          expect(r.status, `${verb} ${url}`).toBe(401);
+        }
+      }
+    }
+    expect(seen.length).toBeGreaterThan(20);
+    expect(seen.filter((s) => s.includes('(public)')).sort()).toEqual(['GET /health (public)', 'GET /invites/00000000-0000-0000-0000-000000000000 (public)', 'POST /auth/mfa (public)', 'POST /auth/sign-in (public)', 'POST /invites/00000000-0000-0000-0000-000000000000/accept (public)']);
+  });
+});

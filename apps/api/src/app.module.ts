@@ -1,0 +1,29 @@
+import 'reflect-metadata';
+import { Module } from '@nestjs/common';
+import { APP_GUARD, NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { AuthGuard } from './common/auth.guard.ts';
+import { DEPS, type Deps } from './common/deps.ts';
+import { CodedErrorFilter } from './common/errors.ts';
+import { AuthController } from './modules/auth/auth.controller.ts';
+import { MailboxController } from './modules/mailbox/mailbox.controller.ts';
+import { RfqsController } from './modules/rfqs/rfqs.controller.ts';
+import { SettingsController } from './modules/settings/settings.controller.ts';
+import { AuditController } from './modules/system/audit.controller.ts';
+import { HealthController } from './modules/system/health.controller.ts';
+import { TeamController } from './modules/team/team.controller.ts';
+
+export const CONTROLLERS = [HealthController, AuthController, TeamController, MailboxController, SettingsController, RfqsController, AuditController];
+
+export async function createApp(deps: Deps, extraControllers: (new (...args: never[]) => object)[] = []): Promise<NestExpressApplication> {
+  @Module({
+    controllers: [...CONTROLLERS, ...extraControllers] as never[],
+    providers: [{ provide: DEPS, useValue: deps }, { provide: APP_GUARD, useClass: AuthGuard }],
+  })
+  class AppModule {}
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: process.env.SPOT_API_LOG === '1' || process.env.NODE_ENV !== 'test' ? ['error', 'warn'] : false });
+  app.set('trust proxy', 'loopback');
+  app.useGlobalFilters(new CodedErrorFilter());
+  app.useBodyParser('json', { limit: '1mb' });
+  return app;
+}
