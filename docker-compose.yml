@@ -1,0 +1,31 @@
+# Local development only. Spot has its own containers and ports so it never touches another project's
+# Postgres/Redis/MinIO (the old MARSA stack uses 5432, 6379, 4566). Project name: marsaspot.
+services:
+  postgres:
+    image: postgres:16.6
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: spot
+    ports: ["127.0.0.1:${PG_PORT:-5442}:5432"]
+    volumes:
+      - spot_pgdata:/var/lib/postgresql/data
+      - ./packages/db/bootstrap/roles.sql:/docker-entrypoint-initdb.d/00-roles.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d spot"]
+      interval: 2s
+      retries: 30
+  redis:
+    image: redis:7.4.1
+    ports: ["127.0.0.1:${REDIS_PORT:-6389}:6379"]
+  s3:
+    image: bitnamilegacy/minio:2025.7.23-debian-12-r5
+    environment:
+      MINIO_ROOT_USER: spot-dev
+      MINIO_ROOT_PASSWORD: spot-dev-secret
+    ports: ["127.0.0.1:${S3_PORT:-4576}:9000"]
+    volumes:
+      - spot_s3data:/bitnami/minio/data
+volumes:
+  spot_pgdata: {}
+  spot_s3data: {}

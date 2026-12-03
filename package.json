@@ -1,0 +1,45 @@
+{
+  "name": "marsa-spot",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@9.15.0",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "infra:up": "docker compose -p marsaspot up -d --wait",
+    "infra:down": "docker compose -p marsaspot down",
+    "db:migrate": "tsx packages/db/src/migrate.ts",
+    "db:test:create": "tsx tools/dev/create-test-db.ts",
+    "company:create": "tsx tools/scripts/company-create.ts",
+    "unlocode:import": "tsx tools/scripts/import-unlocode.ts",
+    "dev:api": "pnpm --filter @spot/api dev",
+    "dev:web": "pnpm --filter @spot/web dev",
+    "dev:worker": "pnpm --filter @spot/worker dev",
+    "lint": "node tools/dev/check-boundaries.mjs && eslint .",
+    "typecheck": "pnpm -r typecheck",
+    "test:unit": "vitest run --project unit",
+    "test:db": "vitest run --project db",
+    "test:browser": "tsx e2e/run.ts",
+    "pipeline": "tsx tools/dev/pipeline.ts",
+    "backup": "bash tools/dev/backup-bundle.sh"
+  },
+  "devDependencies": {
+    "@eslint/js": "9.17.0",
+    "@playwright/test": "1.63.0",
+    "@types/node": "22.10.2",
+    "eslint": "9.17.0",
+    "tsx": "4.19.2",
+    "typescript": "5.7.2",
+    "typescript-eslint": "8.18.1",
+    "vitest": "2.1.8"
+  },
+  "pnpm": {
+    "overrides": {
+      "multer": "2.5.0",
+      "fast-xml-parser": "4.5.7",
+      "body-parser": "1.20.9",
+      "path-to-regexp@0.1.12": "0.1.13",
+      "postcss": "8.5.33",
+      "cross-spawn@7": "7.1.2"
+    }
+  }
+}
