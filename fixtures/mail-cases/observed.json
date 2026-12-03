@@ -1,0 +1,793 @@
+{
+  "en-fcl-1": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules"
+    }
+  },
+  "en-fcl-2": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules"
+    }
+  },
+  "en-fcl-3": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules"
+    }
+  },
+  "en-fcl-4": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules"
+    }
+  },
+  "en-lcl-1": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules"
+    }
+  },
+  "en-lcl-2": {
+    "rules": {
+      "outcome": "card"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "model"
+    }
+  },
+  "en-lcl-3": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules+model"
+    }
+  },
+  "en-air-1": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules"
+    }
+  },
+  "en-air-2": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules"
+    }
+  },
+  "en-air-3": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules"
+    }
+  },
+  "en-air-4": {
+    "rules": {
+      "outcome": "card"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "model"
+    }
+  },
+  "en-ftl-1": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules"
+    }
+  },
+  "en-ftl-2": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules"
+    }
+  },
+  "en-ftl-3": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules"
+    }
+  },
+  "en-ltl-1": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules"
+    }
+  },
+  "en-ltl-2": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules"
+    }
+  },
+  "en-ltl-3": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules"
+    }
+  },
+  "ar-sea-1": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules+model"
+    }
+  },
+  "ar-sea-2": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules+model"
+    }
+  },
+  "ar-sea-3": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules"
+    }
+  },
+  "ar-air-1": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules"
+    }
+  },
+  "ar-air-2": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules"
+    }
+  },
+  "ar-road-1": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules"
+    }
+  },
+  "ar-road-2": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules"
+    }
+  },
+  "ar-road-3": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules"
+    }
+  },
+  "non-news": {
+    "rules": {
+      "outcome": "noise"
+    },
+    "withModel": null
+  },
+  "non-ooo": {
+    "rules": {
+      "outcome": "noise"
+    },
+    "withModel": null
+  },
+  "non-bounce": {
+    "rules": {
+      "outcome": "noise"
+    },
+    "withModel": null
+  },
+  "non-thanks": {
+    "rules": {
+      "outcome": "noise"
+    },
+    "withModel": null
+  },
+  "non-meeting": {
+    "rules": {
+      "outcome": "noise"
+    },
+    "withModel": null
+  },
+  "non-vendor": {
+    "rules": {
+      "outcome": "noise"
+    },
+    "withModel": null
+  },
+  "fwd-inline": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules"
+    }
+  },
+  "fwd-ar": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules+model"
+    }
+  },
+  "fwd-of-fwd": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules"
+    }
+  },
+  "fwd-no-details": {
+    "rules": {
+      "outcome": "card"
+    },
+    "withModel": {
+      "outcome": "card",
+      "label": "probably_not_rfq",
+      "kind": "answer_to_questions",
+      "readBy": null
+    }
+  },
+  "plain-1": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules"
+    }
+  },
+  "plain-2": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules"
+    }
+  },
+  "plain-3": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules"
+    }
+  },
+  "plain-4": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules"
+    }
+  },
+  "plain-5": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules"
+    }
+  },
+  "plain-6": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules+model"
+    }
+  },
+  "plain-7": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules"
+    }
+  },
+  "plain-8": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules"
+    }
+  },
+  "h-longsig": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules"
+    }
+  },
+  "h-legal": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules"
+    }
+  },
+  "h-quoted-old": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules"
+    }
+  },
+  "h-two-routes": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules"
+    }
+  },
+  "h-two-sizes": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules"
+    }
+  },
+  "h-dg": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules"
+    }
+  },
+  "h-reefer": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules"
+    }
+  },
+  "h-oog": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules+model"
+    }
+  },
+  "h-doha-sea": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules"
+    }
+  },
+  "h-doha-air": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules"
+    }
+  },
+  "h-each-tons": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules"
+    }
+  },
+  "h-each-pallet": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules"
+    }
+  },
+  "h-date-dmy": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules"
+    }
+  },
+  "h-date-written": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules"
+    }
+  },
+  "h-mixed-ar-en": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules"
+    }
+  },
+  "h-mixed-lcl": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules"
+    }
+  },
+  "h-arabic-indic": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules+model"
+    }
+  },
+  "h-arabic-indic-air": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules"
+    }
+  },
+  "h-lbs": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules"
+    }
+  },
+  "h-container-vague": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules+model"
+    }
+  },
+  "h-via-hub": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules"
+    }
+  },
+  "h-subject-route": {
+    "rules": {
+      "outcome": "card"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "model"
+    }
+  },
+  "h-one-liner-ar": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules+model"
+    }
+  },
+  "h-short-answer": {
+    "rules": {
+      "outcome": "card"
+    },
+    "withModel": {
+      "outcome": "card",
+      "label": "probably_not_rfq",
+      "kind": "answer_to_questions",
+      "readBy": null
+    }
+  },
+  "h-short-answer-2": {
+    "rules": {
+      "outcome": "noise"
+    },
+    "withModel": null
+  },
+  "h-partner-circular": {
+    "rules": {
+      "outcome": "card"
+    },
+    "withModel": {
+      "outcome": "card",
+      "label": "probably_not_rfq",
+      "kind": "partner_rates",
+      "readBy": null
+    }
+  },
+  "h-partner-circular-ar": {
+    "rules": {
+      "outcome": "card"
+    },
+    "withModel": {
+      "outcome": "card",
+      "label": "probably_not_rfq",
+      "kind": "partner_rates",
+      "readBy": null
+    }
+  },
+  "h-ooo-subtle": {
+    "rules": {
+      "outcome": "card"
+    },
+    "withModel": {
+      "outcome": "card",
+      "label": "probably_not_rfq",
+      "kind": "auto_reply",
+      "readBy": null
+    }
+  },
+  "h-invoice": {
+    "rules": {
+      "outcome": "noise"
+    },
+    "withModel": null
+  },
+  "h-invoice-trap": {
+    "rules": {
+      "outcome": "card"
+    },
+    "withModel": {
+      "outcome": "card",
+      "label": "probably_not_rfq",
+      "kind": "invoice_or_bill",
+      "readBy": null
+    }
+  },
+  "h-status-ask": {
+    "rules": {
+      "outcome": "card"
+    },
+    "withModel": {
+      "outcome": "card",
+      "label": "probably_not_rfq",
+      "kind": "other_business",
+      "readBy": null
+    }
+  },
+  "h-unclear-pdf": {
+    "rules": {
+      "outcome": "noise"
+    },
+    "withModel": null
+  },
+  "h-hidden-enquiry": {
+    "rules": {
+      "outcome": "rfq"
+    },
+    "withModel": {
+      "outcome": "rfq",
+      "label": null,
+      "kind": null,
+      "readBy": "rules+model"
+    }
+  }
+}
