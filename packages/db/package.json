@@ -3,8 +3,19 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "exports": { ".": "./src/index.ts", "./env": "./src/env.ts", "./migrate": "./src/migrate.ts" },
-  "scripts": { "typecheck": "tsc -p . --noEmit" },
-  "dependencies": { "pg": "8.13.1" },
-  "devDependencies": { "@types/pg": "8.11.10" }
+  "exports": {
+    ".": "./src/index.ts",
+    "./env": "./src/env.ts",
+    "./migrate": "./src/migrate.ts",
+    "./unlocode": "./src/unlocode.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p . --noEmit"
+  },
+  "dependencies": {
+    "pg": "8.13.1"
+  },
+  "devDependencies": {
+    "@types/pg": "8.11.10"
+  }
 }

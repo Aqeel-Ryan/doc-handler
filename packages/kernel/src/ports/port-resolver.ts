@@ -104,7 +104,9 @@ export class PortResolver {
 
   /** A found place, with its code made canonical for the leg's mode (a sea leg's "CNSHA" is CNSGH; an air leg's stays CNSHA). */
   private known(r: { code: string; country: string; name: string }, via: 'alias' | 'code' | 'airport_code' | 'name', mode: PortMode, assumed?: string): PortResolution {
-    const code = canonicalPortCode(r.code, mode);
+    // the canonical code for the leg's mode (a sea leg's CNSHA is CNSGH) only when the table really holds it: a code that is not a place is never returned
+    const canon = canonicalPortCode(r.code, mode);
+    const code = canon !== r.code && !this.byCode.has(canon) && this.byCode.has(r.code) ? r.code : canon;
     if (code === r.code) return { status: 'known', code: r.code, country: r.country, name: r.name, via, ...(assumed ? { assumed } : {}) };
     const c = this.byCode.get(code);
     return { status: 'known', code, country: c?.country ?? code.slice(0, 2), name: c?.name ?? r.name, via, ...(assumed ? { assumed } : {}) };

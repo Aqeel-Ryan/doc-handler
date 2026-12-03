@@ -207,3 +207,11 @@ describe('places: home country, loose suggestion, questions, starter set', () =>
     expect(STARTER_ALIASES.find((a) => a.written === 'Jebel Ali Port')?.locode).toBe('AEJEA');
   });
 });
+
+describe('a canonical code that the table does not hold is never returned', () => {
+  it('CNSHA on a sea leg stays CNSHA when the table has no CNSGH', () => {
+    const r = new PortResolver([U('CNSHA', 'Shanghai', '1-------')]);
+    expect(r.resolve('Shanghai', null, 'sea')).toMatchObject({ status: 'known', code: 'CNSHA' });
+    expect(r.resolve('CNSHA', null, 'sea')).toMatchObject({ status: 'known', code: 'CNSHA' });
+  });
+});
