@@ -1,0 +1,106 @@
+'use client';
+import { useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import { apiFetch, errorText, json } from '@/lib/client';
+import type { Customer } from '@/lib/types';
+import { Icon, Latin } from '@/components/ui';
+import { T, useTr } from '@/components/T';
+
+export interface Person { id: string; name: string }
+
+/** Claim (unassigned), Pass on (your own RFQ, to another coordinator) and Reassign (Owner). A claim lost to someone else says so plainly. */
+export function AssigneeControls({ rfqId, assignee, canClaim, canPassOn, isOwner, people }: { rfqId: string; assignee: Person | null; canClaim: boolean; canPassOn: boolean; isOwner: boolean; people: Person[] }) {
+  const tr = useTr();
+  const router = useRouter();
+  const [open, setOpen] = useState<null | 'pass-on' | 'reassign'>(null);
+  const [to, setTo] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const post = async (path: string, body?: unknown) => {
+    setBusy(true); setErr(null);
+    const r = await apiFetch(`/rfqs/${encodeURIComponent(rfqId)}/${path}`, json('POST', body)).catch(() => null);
+    setBusy(false);
+    if (r && r.status === 409) { setErr(tr('Someone else claimed that RFQ a moment ago. It is theirs now.')); router.refresh(); return false; }
+    if (!r || !r.ok) { setErr(r ? await errorText(r) : tr('The service is not answering. Try again in a moment.')); return false; }
+    setOpen(null); setTo(''); router.refresh();
+    return true;
+  };
+  const others = people.filter((p) => p.id !== assignee?.id);
+  return (
+    <div className="assignee" data-testid="assignee">
+      <span className="field-label"><T>Assigned to</T></span>
+      {assignee ? <b dir="auto" data-testid="assignee-name">{assignee.name}</b> : <span className="muted" data-testid="assignee-name"><T>Nobody yet</T></span>}
+      <div className="row-wrap">
+        {canClaim && <button type="button" className="button primary" disabled={busy} data-testid="claim" onClick={() => void post('claim')}><Icon name="check" /><T>Claim</T></button>}
+        {canPassOn && <button type="button" className="button" aria-expanded={open === 'pass-on'} data-testid="pass-on" onClick={() => setOpen(open === 'pass-on' ? null : 'pass-on')}><Icon name="users" /><T>Pass on</T></button>}
+        {isOwner && !!assignee && <button type="button" className="button" aria-expanded={open === 'reassign'} data-testid="reassign" onClick={() => setOpen(open === 'reassign' ? null : 'reassign')}><Icon name="undo" /><T>Reassign</T></button>}
+      </div>
+      {open && (
+        <div className="inline-form" data-testid="assign-panel">
+          <label className="field"><span>{open === 'pass-on' ? <T>Pass it on to</T> : <T>Reassign it to</T>}</span>
+            <select className="input" name="toUserId" value={to} onChange={(e) => setTo(e.target.value)}>
+              <option value="">{tr('Choose a person')}</option>
+              {others.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          </label>
+          <button type="button" className="button primary" disabled={busy || !to} onClick={() => void post(open, { toUserId: to })}><T>Confirm</T></button>
+        </div>
+      )}
+      {err && <p className="form-error" role="alert" style={{ margin: 0 }}>{err}</p>}
+    </div>
+  );
+}
+
+/** "Pick the customer" or "Pick the contact": the RFQ is held until a person says who it is for. */
+export function CustomerPick({ rfqId, need, customer }: { rfqId: string; need: 'customer' | 'contact'; customer: { id: string; name: string } | null }) {
+  const tr = useTr();
+  const router = useRouter();
+  const [q, setQ] = useState('');
+  const [found, setFound] = useState<Customer[]>([]);
+  const [chosen, setChosen] = useState<Customer | null>(null);
+  const [contactId, setContactId] = useState('');
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (need !== 'contact' || !customer) return;
+    void apiFetch(`/customers/${encodeURIComponent(customer.id)}`).then(async (r) => { if (r.ok) setChosen((await r.json()) as Customer); }).catch(() => undefined);
+  }, [need, customer]);
+  async function search(term: string) {
+    setQ(term);
+    if (term.trim().length < 2) return setFound([]);
+    const r = await apiFetch(`/customers?q=${encodeURIComponent(term.trim())}`).catch(() => null);
+    if (r && r.ok) setFound((await r.json()) as Customer[]);
+  }
+  async function save() {
+    if (!chosen) return;
+    setBusy(true); setErr(null);
+    const r = await apiFetch(`/rfqs/${encodeURIComponent(rfqId)}/customer`, json('POST', { customerId: chosen.id, ...(contactId ? { contactId } : {}) })).catch(() => null);
+    setBusy(false);
+    if (!r || !r.ok) return setErr(r ? await errorText(r) : tr('The service is not answering. Try again in a moment.'));
+    router.refresh();
+  }
+  return (
+    <div className="notice" data-testid="customer-pick" role="status">
+      <p style={{ margin: '0 0 10px', display: 'flex', gap: 8, alignItems: 'center' }}><Icon name="alert" /><b>{need === 'customer' ? <T>Pick the customer. The draft waits until you do.</T> : <T>Pick the contact. The draft waits until you do.</T>}</b></p>
+      {need === 'customer' && !chosen && (
+        <div className="stack">
+          <label className="field"><span><T>Search customers</T></span><input className="input" name="pickSearch" dir="auto" value={q} onChange={(e) => void search(e.target.value)} /></label>
+          <ul className="pick-list">{found.map((c) => <li key={c.id}><button type="button" className="button" onClick={() => setChosen(c)}><Latin>{c.name}</Latin></button></li>)}</ul>
+        </div>
+      )}
+      {chosen && (
+        <div className="stack">
+          <p style={{ margin: 0 }}><b><Latin>{chosen.name}</Latin></b></p>
+          <label className="field"><span><T>Contact</T></span>
+            <select className="input" name="pickContact" value={contactId} onChange={(e) => setContactId(e.target.value)}>
+              <option value="">{tr('No contact chosen')}</option>
+              {chosen.contacts.map((c) => <option key={c.id} value={c.id}>{c.name}{c.email ? ` (${c.email})` : ''}</option>)}
+            </select>
+          </label>
+          <div><button type="button" className="button primary" disabled={busy || (need === 'contact' && !contactId)} onClick={() => void save()}><T>Use this customer</T></button></div>
+        </div>
+      )}
+      {err && <p className="form-error" role="alert" style={{ margin: '8px 0 0' }}>{err}</p>}
+    </div>
+  );
+}

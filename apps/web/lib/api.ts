@@ -22,6 +22,15 @@ export async function api<T>(path: string): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+/** A signed-in read that may be refused or empty: null for anything but a good answer (the page then shows what it can). 401 still sends the person to sign in. */
+export async function apiMaybe<T>(path: string): Promise<T | null> {
+  const res = await call(path).catch(() => null);
+  if (!res) return null;
+  if (res.status === 401) redirect('/sign-in');
+  if (!res.ok) return null;
+  return (await res.json().catch(() => null)) as T | null;
+}
+
 /** A read before sign-in (the invite page). */
 export async function publicApi<T>(path: string): Promise<{ status: number; body: T | null }> {
   const res = await call(path).catch(() => null);

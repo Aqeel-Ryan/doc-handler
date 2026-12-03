@@ -9,6 +9,9 @@ import { T, useTr } from '@/components/T';
 export function TeamView({ team, meId, isOwner }: { team: Team; meId: string; isOwner: boolean }) {
   return (
     <div className="stack">
+      {isOwner && team.suggestSecondOwner && (
+        <div className="note-box" data-testid="second-owner-hint" role="note"><Icon name="info" /><span><T>Add a second Owner so someone can always get in. Optional.</T></span></div>
+      )}
       {isOwner && <InviteBox />}
       {isOwner && team.invites.length > 0 && <PendingInvites invites={team.invites} />}
       <div className="data-table">

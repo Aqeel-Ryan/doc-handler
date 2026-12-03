@@ -62,6 +62,17 @@ function BoxRow({ b, mine, isOwner }: { b: Mailbox; mine: boolean; isOwner: bool
       <td data-label={tr('Status')}><StatusPill tone={status.tone}>{status.text}</StatusPill>{b.statusReason && <div className="small muted"><Latin>{b.statusReason}</Latin></div>}</td>
       <td data-label={tr('Owner')}><Latin>{b.ownerName ?? ''}</Latin></td>
       <td className="action-col">
+        {canAct && b.status === 'connected' && (
+          <div style={{ marginBlockEnd: 8 }}>
+            {b.syncState === 'active'
+              ? <p className="small muted" style={{ margin: 0 }} data-testid="reading-on"><T>Spot is reading new mail in this mailbox.</T></p>
+              : <>
+                  <p className="small muted" style={{ margin: '0 0 6px', maxInlineSize: 280 }}><T>Spot is not reading this mailbox yet. Start reading and mail that arrives from now on becomes RFQs, or a card for a person. Older mail is never read.</T></p>
+                  <button className="button small primary" type="button" data-testid="start-reading" onClick={() => run(`/mailboxes/${encodeURIComponent(b.id)}/reading`, json('POST', {}))}>{tr('Start reading')}</button>
+                </>}
+            {b.lastError && <p className="small muted" style={{ margin: '6px 0 0' }}><Latin>{b.lastError}</Latin></p>}
+          </div>
+        )}
         {canAct && (
           <div className="row-wrap">
             <button className="button small" type="button" onClick={() => run(`/mailboxes/${encodeURIComponent(b.id)}/pause`, json('POST', { paused: !b.paused }))}>{b.paused ? tr('Resume') : tr('Pause')}</button>

@@ -11,7 +11,7 @@ export interface Me {
 
 export interface TeamUser { id: string; email: string; displayName: string; handle: string | null; role: Role; status: string; sanctionsReviewer: boolean; createdAt: string }
 export interface TeamInvite { id: string; email: string; role: Role; expiresAt: string }
-export interface Team { users: TeamUser[]; invites: TeamInvite[] }
+export interface Team { users: TeamUser[]; invites: TeamInvite[]; suggestSecondOwner?: boolean }
 
 export interface Settings {
   company: { name: string; country: string };
@@ -39,12 +39,62 @@ export interface Settings {
 export interface Mailbox {
   id: string; kind: 'personal' | 'common'; provider: string; address: string; status: string; statusReason: string | null;
   userId: string | null; ownerName: string | null; sendAllowed: boolean; paused: boolean; lastSyncAt: string | null; connectedAt: string | null;
+  syncState?: 'preview' | 'active'; windowStart?: string | null; lastError?: string | null;
 }
 
+export type Tone = 'need' | 'wait' | 'ok' | 'neutral';
+export type Mode = 'FCL' | 'LCL' | 'AIR' | 'FTL' | 'LTL';
+/** How an RFQ arrived: the API sends { kind, by } (kinds allotted, forwarded, requested, common_mailbox, own_mailbox, created); lib/rfq.ts also reads a "code:name" string. */
+export type HowArrived = string | { kind: string; by?: string | null; name?: string | null } | null;
+
+export interface RfqItem {
+  id: string; reference: string; customer: string | null; lane: string | null; mode: string | null; status: string; statusTone: Tone;
+  assignee: string | null; assigneeId: string | null; howArrived: HowArrived; canClaim: boolean; updatedAt: string;
+}
 export interface RfqList {
-  items: Array<{ id: string; reference?: string; customer?: string | null; lane?: string | null; status?: string; statusTone?: 'need' | 'wait' | 'ok' | 'neutral'; assignee?: string | null; updatedAt?: string }>;
+  items: RfqItem[];
   counts: { mine: number; unassigned: number; all: number; todo: number };
   banners: { unassigned: number; needPerson: number };
 }
+
+/** A place, as the API resolves it (POST /places/resolve). `text` is the words that were written, when the API sends them. */
+export type Suggestion = { code: string; name: string; country: string; score?: number; loose?: boolean };
+export type Resolution =
+  | { status: 'known'; code: string; name: string; country: string; via?: string; assumed?: string; text?: string }
+  | { status: 'uncertain'; reason?: string; suggestions: Suggestion[]; text?: string }
+  | { status: 'empty'; text?: string };
+export type PlaceHit = { code: string; name: string; country: string; functions?: string };
+
+export interface TriageItem { id: string; kind: string; from: string; fromName: string | null; subject: string; receivedAt: string; reason: string; mailbox?: string }
+export interface TriageList { items: TriageItem[]; count: number }
+export interface TriageMail { subject: string; from: string; date: string; text: string; truncated: boolean }
+
+export interface CustomerContact { id: string; name: string; email: string | null; phone?: string | null }
+export interface Customer { id: string; name: string; country: string | null; language: string | null; accountOwner: { id: string; name: string } | null; contacts: CustomerContact[] }
+
+export interface LanePlace { text: string | null; locode: string | null; name: string | null; status: 'known' | 'uncertain' | 'empty'; suggestions?: Suggestion[] }
+export interface RfqLane { seq: number; mode: Mode; origin: LanePlace; dest: LanePlace; equipment: Record<string, unknown> | null }
+export interface RfqMessage {
+  id: string; kind: string; status: string; recipientBasis: 'customer' | 'requester' | string; to: Array<string | { name?: string; email?: string }> | string | null;
+  cc: string[] | null; subject: string; body: string; language: string; inReplyTo: string | null; updatedAt: string;
+}
+export interface TimelineEntry { id: string; at: string; actor: string | null; actorName: string | null; automatic: boolean; kind: string; data: Record<string, unknown> | null }
+export interface RfqDetail {
+  rfq: {
+    id: string; reference: string; stage: string; status: string; statusLabel?: string; statusTone?: Tone; howArrived?: HowArrived;
+    customer: { id: string; name: string } | null; contact: { id: string; name: string; email: string | null } | null; customerPickNeeded: 'customer' | 'contact' | null;
+    assignee: { id: string; name: string } | null; assignedHow: HowArrived; assignedNote: string | null;
+    requestedBy: { name: string | null; email: string | null } | null; forwardedByEmail: string | null; source: string; unverifiedSender: boolean;
+    cargo: { goods: string | null; weightKg: number | null; volumeCbm: number | null; pieces: Array<string | Record<string, unknown>> | string | null; dangerousGoods: boolean; reefer: boolean; outOfGauge: boolean; incoterm: string | null; customerRole: 'buyer' | 'seller' | null; readyDate: string | null; neededBy: string | null };
+    transshipment: { pref: string; viaHub: string | null };
+    flags: Array<{ kind: string; text: string }>; assumptions: Array<{ field: string; text: string }>; openQuestions: Array<{ field: string; text: string; options?: string[] }>;
+    heldReason: string | null; possibleDuplicateOf: { id: string; reference: string } | null; replyToRequester: boolean;
+    canEdit: boolean; canClaim: boolean; canPassOn: boolean;
+  };
+  lanes: RfqLane[]; messages: RfqMessage[]; timeline: TimelineEntry[];
+}
+
+export interface AssignmentRule { id?: string; mode?: string | null; originCountry?: string | null; destCountry?: string | null; cargoType?: string | null; assigneeId: string; enabled: boolean }
+export interface PlaceAlias { id: string; aliasNorm: string; locode: string; placeName: string | null; source: 'starter' | 'confirmed' | 'manual'; confirmedBy?: string | null; confirmedAt?: string }
 
 export interface AuditEntry { id: string; at: string; actor?: string | null; action?: string; summary?: string; what?: string; [k: string]: unknown }
