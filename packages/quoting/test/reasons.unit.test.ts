@@ -1,0 +1,73 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { localizeReason, reasonLink, reasonText, REASON_CODES, WORDS_AS_STORED_CODES } from '../src/reasons.ts';
+
+/** One sample of params per code: enough for the sentence to be complete. */
+const SAMPLE: Record<string, { params: Record<string, string>; en: RegExp; ar: RegExp; has: string[] }> = {
+  part_missing: { params: { component: 'destination', incoterm: 'CIF' }, en: /Nobody priced the destination charges, and under CIF it is ours to pay\. No tariff line matches/, ar: /لم يسعّر أحد رسوم الوجهة/, has: ['CIF'] },
+  no_rate: { params: { from: 'EUR', to: 'QAR', component: 'freight' }, en: /No exchange rate from EUR to QAR.*Add the rate on the Exchange rates page\./, ar: /لا يوجد سعر صرف من EUR إلى QAR.*صفحة أسعار الصرف/, has: ['EUR', 'QAR'] },
+  freight_unpriced: { params: {}, en: /The freight cannot be priced/, ar: /لا يمكن تسعير الشحن/, has: [] },
+  ask_what_to_price: { params: {}, en: /Under EXW/, ar: /EXW/, has: [] },
+  stops_short: { params: { stops: 'Dammam', dest: 'Doha' }, en: /stops at Dammam, short of Doha/, ar: /ينتهي السعر عند Dammam، قبل Doha/, has: ['Dammam', 'Doha'] },
+  expired: { params: { date: '2026-11-01' }, en: /expired on 2026-11-01/, ar: /2026-11-01/, has: ['2026-11-01'] },
+  leaves_early: { params: { etd: '2026-11-01', ready: '2026-11-09' }, en: /leaves on 2026-11-01.*ready on 2026-11-09/, ar: /2026-11-01.*2026-11-09/, has: ['2026-11-01', '2026-11-09'] },
+  arrives_late: { params: { arrival: '2026-12-10', needed: '2026-12-01' }, en: /arrives about 2026-12-10, after the 2026-12-01/, ar: /2026-12-10.*2026-12-01/, has: ['2026-12-10', '2026-12-01'] },
+  via_hub_direct_only: { params: { port: 'Jebel Ali' }, en: /via Jebel Ali/, ar: /Jebel Ali/, has: ['Jebel Ali'] },
+  routing_not_stated: { params: {}, en: /did not say whether it is direct/, ar: /لم يذكر الشريك/, has: [] },
+  sender_warning: { params: { warning: 'subject to space' }, en: /Its sender warns about it \(“subject to space”\)/, ar: /subject to space/, has: ['subject to space'] },
+  dearer: { params: { currency: 'USD', amount: '120.00' }, en: /Dearer by USD 120\.00\./, ar: /USD 120\.00/, has: ['120.00'] },
+  longer_transit: { params: {}, en: /longer or unstated transit/, ar: /مدة عبور/, has: [] },
+  same_as_suggestion: { params: {}, en: /same price and transit time/, ar: /مدة العبور/, has: [] },
+  no_suggestion: { params: {}, en: /Nothing is suggested/, ar: /لا شيء مقترح/, has: [] },
+  coverage_not_stated: { params: {}, en: /Coverage not stated/, ar: /التغطية غير مذكورة/, has: [] },
+  low_certainty: { params: {}, en: /low certainty/, ar: /ثقة منخفضة/, has: [] },
+  fx_stale: { params: { pairs: 'USD>QAR', max_age_days: '7', age_days: '12', oldest_as_of: '2026-11-22' }, en: /Exchange rate USD to QAR is 12 days old \(limit 7\)/, ar: /من USD إلى QAR مضى عليه 12 يومًا/, has: ['USD', 'QAR'] },
+  capped: { params: { max: '12', left: '3' }, en: /Only 12 partner quotes are compared.*3 older ones/, ar: /12.*3/, has: ['12', '3'] },
+  no_quotes: { params: {}, en: /No partner has sent a price/, ar: /لم يرسل أي شريك/, has: [] },
+};
+
+describe('reasons are written at display time from code and params', () => {
+  it('every sentence code has a sample here (a new code needs its test)', () => { expect(Object.keys(SAMPLE).sort()).toEqual([...REASON_CODES].sort()); });
+  it.each(Object.entries(SAMPLE))('%s: English and Arabic, params interpolated, no placeholder left', (code, s) => {
+    const en = reasonText(code, s.params, 'en')!, ar = reasonText(code, s.params, 'ar')!;
+    expect(en).toMatch(s.en);
+    expect(ar).toMatch(s.ar);
+    expect(ar).not.toBe(en);
+    expect(ar).toMatch(/[؀-ۿ]/);
+    for (const v of s.has) { expect(en).toContain(v); expect(ar).toContain(v); }
+    for (const t of [en, ar]) expect(t).not.toMatch(/\{\w|undefined|NaN/);
+  });
+  it('fx_stale counts days with the Arabic number agreement and several pairs', () => {
+    expect(reasonText('fx_stale', { pairs: 'USD>QAR', max_age_days: '7', age_days: '1' }, 'ar')).toContain('يوم واحد');
+    expect(reasonText('fx_stale', { pairs: 'USD>QAR', max_age_days: '7', age_days: '3' }, 'ar')).toContain('3 أيام');
+    expect(reasonText('fx_stale', { pairs: 'USD>QAR,EUR>USD', max_age_days: '7' }, 'en')).toBe('Exchange rates USD to QAR, EUR to USD are older than the limit of 7 days: check them.');
+  });
+  it('part_missing: tariff line cannot be worked out; origin and freight have no tariff sentence', () => {
+    expect(reasonText('part_missing', { component: 'destination', incoterm: 'CIF', tariff: 'unpriced', lines: 'THC (no cbm)' }, 'en')).toContain('Our tariff has a line that cannot be worked out for this shipment: THC (no cbm).');
+    expect(reasonText('part_missing', { component: 'origin', incoterm: 'EXW' }, 'en')).toBe('Nobody priced the origin charges, and under EXW it is ours to pay.');
+  });
+  it('no_rate says "Add the rate on the Exchange rates page" (never "in Settings") and links to /exchange-rates', () => {
+    for (const l of ['en', 'ar'] as const) {
+      const t = reasonText('no_rate', { from: 'EUR', to: 'QAR', component: 'freight' }, l)!;
+      expect(t).not.toMatch(/Settings|الإعدادات/);
+      const link = reasonLink('no_rate', l)!;
+      expect(link.href).toBe('/exchange-rates');
+      expect(t).toContain(link.label);
+    }
+    expect(reasonLink('dearer', 'en')).toBeNull();
+  });
+  it('an unknown code (an old row) falls back to the stored text; a known one wins over it', () => {
+    expect(reasonText('made_up_code', {}, 'en')).toBeNull();
+    expect(localizeReason({ code: 'made_up_code', text: 'Stored sentence.', params: {} }, 'ar').text).toBe('Stored sentence.');
+    expect(localizeReason({ code: 'expired', text: 'The quote expired on 2026-11-01.', params: { date: '2026-11-01' } }, 'ar').text).toMatch(/2026-11-01/);
+    expect(localizeReason({ code: 'sender_warning', text: 'subject to space', params: {} }, 'en').text).toBe('subject to space');
+  });
+  it('every code the compare, tariff, fx and quotation code stores is known here or is the partner’s own words', () => {
+    const files = ['compare/build.ts', 'compare/components.ts', 'fx/convert.ts', 'service/compare.ts'];
+    const found = new Set<string>();
+    for (const f of files) for (const m of readFileSync(resolve(import.meta.dirname, '../src', f), 'utf8').matchAll(/\bcode: '([a-z_]+)'/g)) found.add(m[1]!);
+    const known = new Set([...REASON_CODES, ...WORDS_AS_STORED_CODES]);
+    expect([...found].filter((c) => !known.has(c))).toEqual([]);
+  });
+});

@@ -1,25 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { JsonReader, JsonTask } from '@spot/kernel';
+import type { JsonReader } from '@spot/kernel';
+import { FakeReader, modelAnswer } from './model-kit.ts';
 import type { Mode, PartnerQuoteRead, QuoteReaderContext, ReplyMail } from '../src/contracts.ts';
 import { readPartnerReply, type ModelQuote } from '../src/quote/index.ts';
 
 const TODAY = new Date('2026-11-16');
-class FakeReader implements JsonReader {
-  readonly id = 'fake-model';
-  failures = 0;
-  calls: JsonTask[] = [];
-  constructor(private answer: unknown | null | 'fail') {}
-  async readJson(task: JsonTask): Promise<unknown | null> {
-    this.calls.push(task);
-    if (this.answer === 'fail') { this.failures++; return null; }
-    return this.answer;
-  }
-}
-const modelAnswer = (o: Partial<ModelQuote> = {}): ModelQuote => ({
-  outcome: 'quote', currency: 'USD', unit_amount: 0, unit: 'lump_sum', unit_said: '', transit_days: 0, etd: '', valid_until: '', carrier: '',
-  routing: 'none', via_port: '', coverage_from: '', coverage_to: '', covers_to: '', coverage_text: '',
-  charges: [], options: [], warnings: [], not_included: [], conditions: '', confidence: 'likely', ...o,
-});
 const ctx = (mode: Mode, equipment: Record<string, unknown>, reader: JsonReader | null = null): QuoteReaderContext => ({ reader, today: TODAY, lane: { mode, equipment }, incoterm: null });
 const mail = (body: string, extra: Partial<ReplyMail> = {}): ReplyMail => ({ subject: 'RE: Rate request', body, ...extra });
 const rules = async (body: string, mode: Mode, equipment: Record<string, unknown> = {}) => (await readPartnerReply(mail(body), ctx(mode, equipment))).read as PartnerQuoteRead;
@@ -70,17 +55,24 @@ describe('routing: only the partner’s own words, kept on the rules path and on
     const r = await viaModel(body, 'FCL', { unit: 'per_container', unit_amount: 1950, unit_said: '40HC', routing: 'via_hub', via_port: 'Jebel Ali' });
     expect(r.q).toMatchObject({ kind: 'quote', routing: 'via_hub', via_port: 'Jebel Ali' });
   });
-  it('model path: the rules’ reading of the routing wins and survives', async () => {
-    const r = await viaModel('USD 1,950 per 40HC via Salalah', 'FCL', { unit: 'per_container', unit_amount: 1950, unit_said: '40HC' });
-    expect(r.q).toMatchObject({ routing: 'via_hub', via_port: 'Salalah' });
+  it('model path (the order changed: the model reads, the code checks): the routing comes from the model through its sentence; the rules no longer fill it in', async () => {
+    const body = 'USD 1,950 per 40HC via Salalah';
+    const r = await viaModel(body, 'FCL', { unit: 'per_container', unit_amount: 1950, unit_said: '40HC', routing: 'via_hub', via_port: 'Salalah' });
+    expect(r.q).toMatchObject({ routing: 'via_hub', via_port: 'Salalah', evidence: { routing: body } });
+    const none = await viaModel(body, 'FCL', { unit: 'per_container', unit_amount: 1950, unit_said: '40HC' });
+    expect(none.q).toMatchObject({ kind: 'quote', routing: null, via_port: null });
   });
   it('model path: a transshipment port that is not in the mail is dropped, and said; "direct" with no such words is dropped', async () => {
     const body = 'USD 1,950 per 40HC all-in';
     const a = await viaModel(body, 'FCL', { unit: 'per_container', unit_amount: 1950, routing: 'via_hub', via_port: 'Colombo' });
     expect(a.q).toMatchObject({ kind: 'quote', routing: null, via_port: null, confidence: 'unsure' });
-    expect(a.notes.join(' ')).toMatch(/Colombo.*not in the mail/);
-    const b = await viaModel(body, 'FCL', { unit: 'per_container', unit_amount: 1950, routing: 'direct' });
+    expect(a.notes.join(' ')).toMatch(/routing the model gave \(via_hub\) has no sentence that is in the mail/);
+    const a2 = await viaModel(body, 'FCL', { unit: 'per_container', unit_amount: 1950, routing: 'via_hub', via_port: 'Colombo', routing_evidence: 'USD 1,950 per 40HC all-in' });
+    expect(a2.q).toMatchObject({ routing: null, via_port: null });
+    expect(a2.notes.join(' ')).toMatch(/does not name the hub/);
+    const b = await viaModel(body, 'FCL', { unit: 'per_container', unit_amount: 1950, routing: 'direct', routing_evidence: 'USD 1,950 per 40HC all-in' });
     expect(b.q).toMatchObject({ routing: null });
+    expect(b.notes.join(' ')).toMatch(/does not use direct words/);
   });
 });
 
@@ -109,7 +101,7 @@ describe('coverage: where the rate stops, from the partner’s own words, on bot
     const r = await viaModel(body, 'FCL', { unit: 'per_container', unit_amount: 2000, unit_said: '40HC', coverage_from: 'door', coverage_to: 'port', covers_to: 'Dammam Dry Port', coverage_text: 'from the shipper’s factory gate to Dammam Dry Port' });
     // a place that is merely mentioned is not where the rate stops (Round 4 rule change): from and to stay, the place does not
     expect(r.q.coverage).toEqual({ from: 'door', to: 'port', covers_to: null, text: 'from the shipper’s factory gate to Dammam Dry Port' });
-    expect(r.notes.join(' ')).toMatch(/not stated in the mail as where the rate is delivered or stops/);
+    expect(r.notes.join(' ')).toMatch(/not stated in the sentence as where it is delivered or stops/);
   });
   it('model path: the place is kept when the mail states it as a delivery place (delivered to, final delivery, up to)', async () => {
     for (const phrase of ['delivered to Dammam Dry Port', 'final delivery Dammam Dry Port', 'up to Dammam Dry Port']) {
@@ -119,17 +111,21 @@ describe('coverage: where the rate stops, from the partner’s own words, on bot
       expect(r.q.coverage?.covers_to, phrase).toBe('Dammam Dry Port');
     }
   });
-  it('model path: the rules’ own reading wins, and survives, when both read it', async () => {
-    const r = await viaModel('USD 2,000 per 40HC, port to port', 'FCL', { unit: 'per_container', unit_amount: 2000, unit_said: '40HC', coverage_from: 'door', coverage_to: 'door', coverage_text: 'port to port' });
-    expect(r.q.coverage).toMatchObject({ from: 'port', to: 'port' });
+  it('model path (the order changed): a start or an end the partner’s phrase does not say is dropped, never corrected; one it does say is kept', async () => {
+    const wrong = await viaModel('USD 2,000 per 40HC, port to port', 'FCL', { unit: 'per_container', unit_amount: 2000, unit_said: '40HC', coverage_from: 'door', coverage_to: 'door', coverage_text: 'port to port' });
+    expect(wrong.q.coverage).toBeNull();
+    expect(wrong.notes.join(' ')).toMatch(/start of the rate the model gave \(door\) is not what its sentence says \(port\)/);
+    const right = await viaModel('USD 2,000 per 40HC, port to port', 'FCL', { unit: 'per_container', unit_amount: 2000, unit_said: '40HC', coverage_from: 'port', coverage_to: 'port', coverage_text: 'port to port' });
+    expect(right.q.coverage).toMatchObject({ from: 'port', to: 'port' });
   });
   it('model path: a phrase or a place that is not in the mail is dropped, never kept as a guess', async () => {
     const body = 'USD 2,000 per 40HC all-in';
     const a = await viaModel(body, 'FCL', { unit: 'per_container', unit_amount: 2000, coverage_from: 'door', coverage_to: 'door', coverage_text: 'door to door service' });
     expect(a.q.coverage).toBeNull();
-    expect(a.notes.join(' ')).toMatch(/coverage the model gave.*not in the mail/);
+    expect(a.notes.join(' ')).toMatch(/coverage the model gave.*not written in the mail/);
     const b = await viaModel('USD 2,000 per 40HC, delivery by trucking only until the inland depot', 'FCL', { unit: 'per_container', unit_amount: 2000, coverage_to: 'door', covers_to: 'Riyadh', coverage_text: 'until the inland depot' });
-    expect(b.q.coverage).toMatchObject({ to: 'door', covers_to: null });
+    expect(b.q.coverage).toBeNull(); // the phrase has no word that says a door, and the place Riyadh is not in it
+    expect(b.notes.join(' ')).toMatch(/end of the rate the model gave \(door\)/);
   });
   it('model path: from/to with no phrase from the mail are not kept (nothing is inferred)', async () => {
     const r = await viaModel('USD 2,000 per 40HC all-in', 'FCL', { unit: 'per_container', unit_amount: 2000, coverage_to: 'port' });
@@ -140,13 +136,13 @@ describe('coverage: where the rate stops, from the partner’s own words, on bot
 describe('a decline, an options mail, a disagreement and a failed call', () => {
   it('a decline: by the rules, and by the model', async () => {
     expect((await readPartnerReply(mail('We regret to inform you that we are unable to offer on this lane.'), ctx('FCL', {}))).read).toMatchObject({ kind: 'declined', read_by: 'rules' });
-    const r = await viaModel('Sorry, no space on this lane until January.', 'FCL', { outcome: 'declined', unit: 'none', currency: '', conditions: 'no space until January' });
-    expect(r.read).toMatchObject({ kind: 'declined', reason: 'no space until January', read_by: 'model' });
+    const r = await viaModel('Sorry, no space on this lane until January.', 'FCL', { outcome: 'declined', unit: 'none', currency: '', conditions: 'no space on this lane until January' });
+    expect(r.read).toMatchObject({ kind: 'declined', reason: 'no space on this lane until January', read_by: 'model' });
   });
   it('an options mail: the rules take none; the model’s list is shown without choosing', async () => {
     const body = 'Option 1: MSC direct USD 2100/40HC 22 days\nOption 2: CMA via JEA USD 1850/40HC 30 days';
     expect((await readPartnerReply(mail(body), ctx('FCL', { container_type: '40HC', count: 1 }))).read).toMatchObject({ kind: 'options', options: [{ unit_amount: 2100 }, { unit_amount: 1850 }] });
-    const r = await viaModel(body, 'FCL', { outcome: 'options', unit: 'none', options: [{ currency: 'USD', unit_amount: 2100, unit: 'per_container', unit_said: '40HC', label: 'MSC direct' }, { currency: 'USD', unit_amount: 1850, unit: 'per_container', unit_said: '40HC', label: 'CMA via JEA' }] });
+    const r = await viaModel(body, 'FCL', { outcome: 'options', unit: 'none', options: [{ currency: 'USD', unit_amount: 2100, unit: 'per_container', unit_said: '40HC', label: 'MSC direct', evidence: '' }, { currency: 'USD', unit_amount: 1850, unit: 'per_container', unit_said: '40HC', label: 'CMA via JEA', evidence: '' }] });
     expect(r.read).toMatchObject({ kind: 'options', options: [{ unit_amount: 2100 }, { unit_amount: 1850 }] });
   });
   it('a price disagreement between the rules and the model takes NOTHING, and says why', async () => {
@@ -167,7 +163,7 @@ describe('no quote is ever produced from a number that is not in the mail', () =
   it('an invented rate, with the rules reading none: nothing at all', async () => {
     const r = await viaModel('We can do it, please book. Thanks.', 'FCL', { unit: 'per_container', unit_amount: 2100, unit_said: '40HC' });
     expect(r.read).toBeNull();
-    expect(r.notes.join(' ')).toMatch(/\(2100\) does not appear in the mail/);
+    expect(r.notes.join(' ')).toMatch(/sentence the model gave for the price .* is not in the mail: the price was dropped/);
   });
   it('an invented rate, with the rules reading one: only the rules’ price is offered, and never as a quote', async () => {
     const r = await viaModel(body, 'FCL', { unit: 'per_container', unit_amount: 2100, unit_said: '40HC' });
@@ -179,7 +175,7 @@ describe('no quote is ever produced from a number that is not in the mail', () =
     expect(r.q.kind).not.toBe('quote');
   });
   it('an invented option price is not shown', async () => {
-    const r = await viaModel(body, 'FCL', { outcome: 'options', unit: 'none', options: [{ currency: 'USD', unit_amount: 1111, unit: 'per_container', unit_said: '', label: 'a' }, { currency: 'USD', unit_amount: 2200, unit: 'per_container', unit_said: '', label: 'b' }] });
+    const r = await viaModel(body, 'FCL', { outcome: 'options', unit: 'none', options: [{ currency: 'USD', unit_amount: 1111, unit: 'per_container', unit_said: '', label: 'a', evidence: '' }, { currency: 'USD', unit_amount: 2200, unit: 'per_container', unit_said: '', label: 'b', evidence: '' }] });
     expect((r.q as unknown as { options: Array<{ unit_amount: number }> }).options.map((o) => o.unit_amount)).toEqual([2200]);
   });
   it('attachment text is read too: a price only in the attachment is in the mail', async () => {

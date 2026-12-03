@@ -5,6 +5,8 @@ import { buildOptions, MAX_OPTIONS, type BuildNote, type OptionRow, type Reason,
 import { ackSatisfied, unpricedItems, type UnpricedItem } from '../compare/ack.ts';
 import { neededComponents, type CustomerRole, type Needed } from '../compare/components.ts';
 import { QuotingError } from '../errors.ts';
+import { localizeReason, reasonText, type ReasonLang } from '../reasons.ts';
+import { coverageQuestion, raiseStopShortReviews, settleCoverage, type CoverageAnswer, type CoverageConfirmed } from '../compare/choose-coverage.ts';
 
 const STAGES = ['sourcing', 'compare', 'quote'];
 
@@ -23,9 +25,10 @@ export async function runComparison(tx: Tx, actor: string, rfqId: string, o: { n
   if (!STAGES.includes(r.stage)) throw new QuotingError('conflict', 'Ask the partners for prices first: there is nothing to compare yet.');
   if (await sentQuotation(tx, rfqId)) throw new QuotingError('conflict', 'A quotation was already sent for this RFQ, so the prices cannot be compared again.');
   const res = await buildOptions(tx, rfqId, o);
+  const reviews = await raiseStopShortReviews(tx, rfqId, res.options);   // a stated stop-short raises the second-lane review by itself, once
   await tx.query(`UPDATE rfq SET stage = 'compare', compared_at = $2, updated_at = now() WHERE id = $1`, [rfqId, res.builtAt]);
   const suggested = res.options.find((x) => x.suggested)?.id ?? null;
-  const data = { run_id: res.runId, options: res.options.length, complete: res.options.filter((x) => x.complete).length, eligible: res.options.filter((x) => x.complete && x.eligible).length, suggested, capped: res.notes.some((n) => n.code === 'capped') };
+  const data = { run_id: res.runId, options: res.options.length, complete: res.options.filter((x) => x.complete).length, eligible: res.options.filter((x) => x.complete && x.eligible).length, suggested, capped: res.notes.some((n) => n.code === 'capped'), reviews_opened: reviews };
   await addTimeline(tx, { rfqId, actor, kind: 'compare.built', data });
   await audit(tx, { actor, action: 'compare.built', entity: 'rfq', entityId: rfqId, data });
   return { runId: res.runId, options: res.options.length, suggested, notes: res.notes };
@@ -38,6 +41,8 @@ export interface ChooseResult {
   previousOptionId: string | null; changed: boolean;
   /** The components the person acknowledged as not priced (empty when the option is complete). */
   acknowledged: Array<'origin' | 'destination'>;
+  /** The answer to the coverage question when it was asked by this choice (null when it was not needed or was answered before). */
+  coverage: CoverageConfirmed | null;
 }
 
 /**
@@ -46,7 +51,7 @@ export interface ChooseResult {
  * acknowledgement. An ineligible option, or one whose FREIGHT is unpriced, can never be chosen. The acknowledgement is stored on the RFQ (chosen_ack) and written to the timeline with who made it.
  * Choosing again is allowed until a quotation has been SENT.
  */
-export async function chooseOption(tx: Tx, actor: string, rfqId: string, optionId: string, acknowledgedReasons: string[] = [], o2: { now?: Date } = {}): Promise<ChooseResult> {
+export async function chooseOption(tx: Tx, actor: string, rfqId: string, optionId: string, acknowledgedReasons: string[] = [], o2: { now?: Date; coverage?: CoverageAnswer } = {}): Promise<ChooseResult> {
   const r = (await tx.query(`SELECT r.stage, r.status, r.chosen_option_id, l.mode FROM rfq r JOIN rfq_lane l ON l.rfq_id = r.id AND l.tenant_id = r.tenant_id AND l.seq = (SELECT min(seq) FROM rfq_lane WHERE rfq_id = r.id) WHERE r.id = $1 FOR UPDATE OF r`, [rfqId])).rows[0];
   if (!r) throw new QuotingError('not_found', 'That RFQ could not be found.');
   if (r.status !== 'open') throw new QuotingError('conflict', 'This RFQ is not open, so an option cannot be chosen.');
@@ -69,14 +74,21 @@ export async function chooseOption(tx: Tx, actor: string, rfqId: string, optionI
     }
   }
   const now = o2.now ?? new Date();
+  // the owner's safeguard: when the quote does not say where its rate stops, ask once whether it covers delivery to the destination (a No opens the second-lane review; it does not block the choice)
+  const cov = await settleCoverage(tx, actor, rfqId, { id: optionId, partnerQuoteIds: o.partner_quote_ids as string[] }, o2.coverage, now);
   const ack = items.length ? { by: actor, at: now.toISOString(), option_id: optionId, components: items.map((i) => i.component), reasons: items.flatMap((i) => i.codes.map((c) => `${c}:${i.component}`)) } : null;
   await tx.query(`UPDATE rfq SET chosen_option_id = $2, chosen_ack = $3, stage = CASE WHEN stage = 'compare' THEN 'quote' ELSE stage END, updated_at = now() WHERE id = $1`, [rfqId, optionId, ack ? JSON.stringify(ack) : null]);
   const previous: string | null = r.chosen_option_id ?? null;
   const data = { option_id: optionId, partners: o.partner_names, price: Number(o.price), currency: String(o.currency).trim(), previous, complete: !!o.complete };
   await addTimeline(tx, { rfqId, actor, kind: 'compare.chosen', data });
+  if (cov) {
+    const cd = { option_id: optionId, answer: cov.answer, destination: cov.destination, place: cov.place, place_locode: cov.place_locode, by: actor };
+    await addTimeline(tx, { rfqId, actor, kind: 'compare.coverage_confirmed', data: cd });
+    await audit(tx, { actor, action: 'compare.coverage_confirmed', entity: 'rfq', entityId: rfqId, data: cd });
+  }
   if (ack) await addTimeline(tx, { rfqId, actor, kind: 'compare.acknowledged', data: { option_id: optionId, components: ack.components, reasons: ack.reasons, by: actor } });
   await audit(tx, { actor, action: 'compare.chosen', entity: 'rfq', entityId: rfqId, data: ack ? { ...data, acknowledged: ack.components } : data });
-  return { optionId, partnerQuoteIds: o.partner_quote_ids, partnerNames: o.partner_names, price: Number(o.price), currency: String(o.currency).trim(), incoterm: o.incoterm, mode: r.mode, validUntil: o.valid_until ? new Date(o.valid_until).toISOString().slice(0, 10) : null, transitDays: o.transit_days, previousOptionId: previous, changed: previous !== optionId, acknowledged: items.map((i) => i.component) };
+  return { optionId, partnerQuoteIds: o.partner_quote_ids, partnerNames: o.partner_names, price: Number(o.price), currency: String(o.currency).trim(), incoterm: o.incoterm, mode: r.mode, validUntil: o.valid_until ? new Date(o.valid_until).toISOString().slice(0, 10) : null, transitDays: o.transit_days, previousOptionId: previous, changed: previous !== optionId, acknowledged: items.map((i) => i.component), coverage: cov };
 }
 
 /** Where a quote came from when it came from the company's own rate sheet (never a partner). */
@@ -85,14 +97,18 @@ export interface OptionView {
   /** The rate-sheet lines this option rests on (empty for a partner's quote). Internal: the quotation never says it. */
   sheets: SheetSource[];
   id: string; partnerQuoteIds: string[]; partners: string[]; price: number | null; currency: string; components: OptionRow['components'];
-  complete: boolean; incompleteReasons: Reason[]; eligible: boolean; ineligibleReason: string | null; ineligible: Array<{ code: string; params: Record<string, string> }>;
-  suggested: boolean; notSuggestedReason: string | null; notSuggested: { code: string; params: Record<string, string> } | null; rank: number | null;
+  complete: boolean; incompleteReasons: Reason[]; eligible: boolean; ineligibleReason: string | null; ineligible: Array<{ code: string; params: Record<string, string>; text: string }>;
+  suggested: boolean; notSuggestedReason: string | null; notSuggested: { code: string; params: Record<string, string>; text: string } | null; rank: number | null;
   validUntil: string | null; transitDays: number | null; routing: 'direct' | 'via_hub' | null; viaPort: string | null; coverage: unknown; warnings: WarningItem[]; incoterm: string | null; chosen: boolean;
   /** What an incomplete option does not price (origin and destination charges), as the person must acknowledge it to choose it; empty for a complete option. */
   unpriced: Array<{ component: 'origin' | 'destination'; codes: string[]; text: string }>;
   /** Eligible, priced, and nothing that can never be acknowledged: it can be chosen (after the acknowledgement when it is incomplete). */
   choosable: boolean;
+  /** Choosing this option asks once whether the rate covers delivery to the destination (needed = the quote does not say, and it was not answered). */
+  coverageQuestion: { needed: boolean; destination: string };
 }
+/** A second-lane review row of the RFQ (built in Round 7; here it is only shown). */
+export interface OpenReview { id: string; kind: 'price_stops_short' | 'customer_named_second_leg'; evidence: string | null; place: string | null; placeName: string | null; partnerQuoteId: string | null; state: 'open' | 'answered'; createdAt: Date }
 export interface ComparisonView {
   rfqId: string; runId: string | null; builtAt: Date | null; currency: string; incoterm: string | null; customerRole: CustomerRole | null; mode: string;
   needed: Pick<Needed, 'needs' | 'pay' | 'conditional' | 'stated' | 'assumption' | 'warning' | 'rule' | 'askWhatToPrice'>;
@@ -101,10 +117,13 @@ export interface ComparisonView {
   acknowledgement: { by: string; at: string; components: Array<'origin' | 'destination'> } | null;
   /** Partner quotes that arrived (or changed) after this comparison was built: compare again to include them. */
   newerQuotes: number; quotationSent: boolean;
+  /** The RFQ's open second-lane reviews (kind, the evidence in the partner's or the coordinator's words, the place where the rate stops). */
+  openReviews: OpenReview[];
 }
 
-/** The stored comparison of an RFQ (the current run): every option with the reasons that were written when it was built. Nothing is recomputed. */
-export async function getComparison(tx: Tx, rfqId: string): Promise<ComparisonView> {
+/** The stored comparison of an RFQ (the current run): every option with the reasons that were written when it was built. Nothing is recomputed. Every reason's `text` is written here, in `lang`, from its code and params; the stored sentence is the fallback for a code that is not known (old rows). */
+export async function getComparison(tx: Tx, rfqId: string, o: { lang?: ReasonLang } = {}): Promise<ComparisonView> {
+  const lang: ReasonLang = o.lang === 'ar' ? 'ar' : 'en';
   const r = (await tx.query(
     `SELECT r.id, r.incoterm, r.customer_role, r.chosen_option_id, r.chosen_ack, l.mode, l.origin_locode, l.dest_locode, trim(s.quote_currency) AS currency FROM rfq r
        JOIN rfq_lane l ON l.rfq_id = r.id AND l.tenant_id = r.tenant_id AND l.seq = (SELECT min(seq) FROM rfq_lane WHERE rfq_id = r.id) JOIN company_setting s ON s.tenant_id = r.tenant_id WHERE r.id = $1`, [rfqId])).rows[0];
@@ -124,18 +143,27 @@ export async function getComparison(tx: Tx, rfqId: string): Promise<ComparisonVi
   const sent = await sentQuotation(tx, rfqId);
   const sheetOf = new Map((await tx.query(`SELECT id, sheet_name, sheet_version, sheet_line_no FROM partner_quote WHERE sheet_line_id IS NOT NULL AND id = ANY($1)`, [rows.flatMap((o) => o.partner_quote_ids as string[])])).rows
     .map((x) => [x.id as string, { name: x.sheet_name as string, version: x.sheet_version as number, lineNo: x.sheet_line_no as number }] as const));
+  const questions = new Map<string, { needed: boolean; destination: string }>();
+  for (const o of rows) { const q = await coverageQuestion(tx, rfqId, o.id, o.partner_quote_ids); questions.set(o.id, { needed: q.needed, destination: q.destination }); }
+  const openReviews: OpenReview[] = (await tx.query(
+    `SELECT v.id, v.kind, v.evidence_text, v.stops_at_locode, u.name AS place_name, v.partner_quote_id, v.state, v.created_at FROM lane_review v LEFT JOIN ref_unlocode u ON u.code = v.stops_at_locode WHERE v.rfq_id = $1 AND v.state = 'open' ORDER BY v.created_at, v.id`, [rfqId])).rows
+    .map((x) => ({ id: x.id, kind: x.kind, evidence: x.evidence_text, place: x.stops_at_locode, placeName: x.place_name, partnerQuoteId: x.partner_quote_id, state: x.state, createdAt: x.created_at }));
   const options: OptionView[] = rows.map((o) => {
     const u = o.complete ? { items: [] as UnpricedItem[], blocking: [] } : unpricedItems(o.incomplete_reasons);
+    const store = (x: { code: string; params?: Record<string, string> }) => ({ code: x.code, params: x.params ?? {}, text: reasonText(x.code, x.params, lang) ?? '' });
+    const ineligible = ((o.components?.why?.ineligible ?? []) as Array<{ code: string; params?: Record<string, string> }>).map(store);
+    const ns = o.components?.why?.not_suggested as { code: string; params?: Record<string, string> } | null | undefined;
+    const notSuggested = ns ? { ...store(ns), text: reasonText(ns.code, ns.params, lang) ?? o.not_suggested_reason ?? '' } : null;
     return {
     id: o.id, sheets: (o.partner_quote_ids as string[]).flatMap((id) => sheetOf.get(id) ?? []), partnerQuoteIds: o.partner_quote_ids, partners: o.partner_names, price: o.price == null ? null : Number(o.price), currency: String(o.currency).trim(), components: o.components,
-    complete: o.complete, incompleteReasons: o.incomplete_reasons, eligible: o.eligible, ineligibleReason: o.ineligible_reason, ineligible: o.components?.why?.ineligible ?? [],
-    suggested: o.suggested, notSuggestedReason: o.not_suggested_reason, notSuggested: o.components?.why?.not_suggested ?? null, rank: o.rank,
-    validUntil: o.valid_until_s, transitDays: o.transit_days, routing: o.routing, viaPort: o.via_port, coverage: o.coverage, warnings: o.warnings, incoterm: o.incoterm, chosen: o.id === r.chosen_option_id,
-    unpriced: u.items, choosable: o.eligible && o.price != null && u.blocking.length === 0,
+    complete: o.complete, incompleteReasons: (o.incomplete_reasons as Reason[]).map((x) => localizeReason(x, lang)), eligible: o.eligible, ineligibleReason: ineligible.length && ineligible.every((x) => x.text) ? ineligible.map((x) => x.text).join(' ') : o.ineligible_reason, ineligible,
+    suggested: o.suggested, notSuggestedReason: notSuggested ? notSuggested.text : o.not_suggested_reason, notSuggested, rank: o.rank,
+    validUntil: o.valid_until_s, transitDays: o.transit_days, routing: o.routing, viaPort: o.via_port, coverage: o.coverage, warnings: ((o.warnings ?? []) as WarningItem[]).map((w) => (w.from === 'compare' ? localizeReason(w, lang) : w)), incoterm: o.incoterm, chosen: o.id === r.chosen_option_id,
+    unpriced: u.items, choosable: o.eligible && o.price != null && u.blocking.length === 0, coverageQuestion: questions.get(o.id)!,
   }; });
   return {
     rfqId, runId: rows[0]?.run_id ?? null, builtAt, currency: r.currency, incoterm: r.incoterm, customerRole: r.customer_role, mode: r.mode,
     needed: { needs: needed.needs, pay: needed.pay, conditional: needed.conditional, stated: needed.stated, assumption: needed.assumption, warning: needed.warning, rule: needed.rule, askWhatToPrice: needed.askWhatToPrice },
-    options, notes, chosenOptionId: r.chosen_option_id, acknowledgement: r.chosen_ack ? { by: r.chosen_ack.by, at: r.chosen_ack.at, components: r.chosen_ack.components } : null, newerQuotes: newer, quotationSent: sent,
+    options, notes: notes.map((n) => localizeReason(n, lang)), chosenOptionId: r.chosen_option_id, acknowledgement: r.chosen_ack ? { by: r.chosen_ack.by, at: r.chosen_ack.at, components: r.chosen_ack.components } : null, newerQuotes: newer, quotationSent: sent, openReviews,
   };
 }

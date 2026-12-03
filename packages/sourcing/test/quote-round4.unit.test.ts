@@ -1,22 +1,12 @@
 // Round 4 partner-reader rule changes (docs/plans/SPOT-PLAN.md, "Partner reader rule changes, Round 4 fixes"): each phrase, English and Arabic, on the rules path and the model path.
 import { describe, expect, it } from 'vitest';
-import type { JsonReader, JsonTask } from '@spot/kernel';
+import type { JsonReader } from '@spot/kernel';
+import { FakeReader, modelAnswer } from './model-kit.ts';
 import type { Mode, PartnerOptions, PartnerQuoteRead, QuoteReaderContext, ReplyMail } from '../src/contracts.ts';
 import { cleanQuote } from '../src/service/replies.ts';
 import { COVERAGE_NOT_STATED_TEXT, coverageSaid, heuristicQuote, limitedSaid, readPartnerReply, scheduleWarnings, wordsOf, type ModelQuote } from '../src/quote/index.ts';
 
 const TODAY = new Date('2026-12-01T00:00:00Z');
-class FakeReader implements JsonReader {
-  readonly id = 'fake-model';
-  failures = 0;
-  constructor(private answer: unknown) {}
-  async readJson(_task: JsonTask): Promise<unknown | null> { return this.answer; }
-}
-const modelAnswer = (o: Partial<ModelQuote> = {}): ModelQuote => ({
-  outcome: 'quote', currency: 'USD', unit_amount: 0, unit: 'lump_sum', unit_said: '', transit_days: 0, etd: '', valid_until: '', carrier: '',
-  routing: 'none', via_port: '', coverage_from: '', coverage_to: '', covers_to: '', coverage_text: '',
-  charges: [], options: [], warnings: [], not_included: [], conditions: '', confidence: 'likely', ...o,
-});
 const ctx = (reader: JsonReader | null, mode: Mode = 'FCL'): QuoteReaderContext => ({ reader, today: TODAY, lane: { mode, equipment: { container_type: '40HC', count: 1 } }, incoterm: null });
 const mail = (body: string): ReplyMail => ({ subject: 'RE: Rate request', body });
 const rules = (body: string) => heuristicQuote(mail(body), TODAY, { mode: 'FCL', equipment: { container_type: '40HC', count: 1 } });
@@ -33,10 +23,12 @@ describe('(a) warnings: schedule caveats, "subject to" surcharges and an expired
     it(`"${p}": the rules and the model path both carry it as a warning`, async () => {
       const body = `USD 2,000 per 40HC, transit 24 days.\n${p}`;
       expect(quote(body).warnings.join(' ')).toContain(p.replace(/\.$/, ''));
-      // the model listed nothing: the reader adds the partner's sentence from the mail itself
-      const m = await viaModel(body, {});
+      // the order changed (the model reads, the code checks): the model copies the partner's sentence and it is carried once the code finds it in the mail
+      const m = await viaModel(body, { warnings: [p] });
       expect(m.kind).toBe('quote');
       expect(m.warnings.join(' ')).toContain(p.replace(/\.$/, ''));
+      // ...and the rules no longer add one the model left out
+      expect((await viaModel(body, {})).warnings).toEqual([]);
     });
   }
   it('a warning the model did list survives, once', async () => {
@@ -65,7 +57,7 @@ describe('(a) warnings: schedule caveats, "subject to" surcharges and an expired
     expect(asCompare.every((w) => w.from === 'sender' && w.text.length > 0)).toBe(true);
     expect(asCompare.some((w) => /expired/.test(w.text))).toBe(true);
     expect(asCompare.some((w) => /PSS/.test(w.text))).toBe(true);
-    const mq = await viaModel('USD 2,100 per 40HC, subject to PSS USD 300 per 40HC. Valid until 15 November 2026.', { unit_amount: 2100, valid_until: '2026-11-15' });
+    const mq = await viaModel('USD 2,100 per 40HC, subject to PSS USD 300 per 40HC. Valid until 15 November 2026.', { unit_amount: 2100, valid_until: '2026-11-15', warnings: ['subject to PSS USD 300 per 40HC'] });
     expect(cleanQuote({ currency: mq.currency, unit_amount: mq.unit_amount, unit: mq.unit, warnings: mq.warnings }, true).warnings.join(' ')).toMatch(/expired[\s\S]*PSS|PSS[\s\S]*expired/);
   });
 });

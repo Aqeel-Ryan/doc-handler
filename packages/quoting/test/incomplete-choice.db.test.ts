@@ -5,9 +5,13 @@ import { extractText } from '@spot/filetext';
 import { addPlaces, appDb, cleanup, mkPartner, mkRfq, NOW, totalFor, withTenant, world, type World } from '../../sourcing/test/service-kit.ts';
 import type { Mode } from '@spot/sourcing';
 import type { Tx } from '@spot/db';
-import { chooseOption, draftQuotation, getComparison, quotationHtml, runComparison, QuotingError } from '../src/service/index.ts';
+import { chooseOption as chooseRaw, draftQuotation, getComparison, quotationHtml, runComparison, QuotingError } from '../src/service/index.ts';
 import { chromePath, pdfEngineAvailable, renderQuotePdf, closePdfEngine } from '../src/pdf/index.ts';
 import { markupResult } from '../src/margin/price.ts';
+
+/** These tests are not about the coverage question (see coverage-confirm.db.test.ts): their quotes do not state where the rate stops, so they answer Yes. */
+const chooseOption = (tx: Tx, actor: string, rfqId: string, optionId: string, ack: string[] = [], o: { now?: Date } = {}) => chooseRaw(tx, actor, rfqId, optionId, ack, { coverage: { answer: 'yes' }, ...o });
+
 
 const worlds: string[] = [];
 beforeAll(async () => { await addPlaces(); });

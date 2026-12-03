@@ -102,7 +102,7 @@ const NOT_A_PORT = /^(?:The|This|Our|Your|Weekly|Daily|Email|Mail|Phone|Whatsapp
 export function routingSaid(text: string): { routing: 'direct' | 'via_hub'; via_port: string | null } | null {
   const via = VIA.exec(text);
   if (via && !NOT_A_PORT.test(via[1]!.split(/\s+/)[0]!) && !NOT_A_PORT.test(via[1]!)) return { routing: 'via_hub', via_port: via[1]!.trim().slice(0, 100) };
-  if (/(?<!\bnot\s)(?<!\bno\s)\bdirect\s+(?:service|sailing|vessel|ship|call|transit|flight|route|routing|truck|delivery)\b|\bno\s+trans-?ship(?:ment)?\b|\b(?:routing|service|transit|sailing|flight)\s*[:-]\s*direct\b|\bnon-?stop\b/i.test(text)
+  if (/(?<!\bnot\s)(?<!\bno\s)\bdirect\s+(?:service|sailing|vessel|ship|call|transit|flight|route|routing|truck|delivery)\b|\bno\s+trans-?s?hip(?:ment)?\b|\b(?:routing|service|transit|sailing|flight)\s*[:-]\s*direct\b|\bnon-?stop\b/i.test(text)
     || /(?:شحن|رحلة|خدمة|إبحار)\s+مباشر(?:ة)?/.test(text)) return { routing: 'direct', via_port: null };
   return null;
 }

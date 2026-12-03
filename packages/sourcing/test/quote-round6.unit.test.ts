@@ -1,22 +1,12 @@
 // Round 6 partner-reader rule change (docs/plans/SPOT-PLAN.md, "Round 6: per-container phrasings"): the real-world ways a partner writes "per container" (and the obvious siblings), English and Arabic,
 // on the rules path AND the model path. The phrasing table is quote/units.ts, shared by the rules and the check on the model's unit.
 import { describe, expect, it } from 'vitest';
-import type { JsonReader, JsonTask } from '@spot/kernel';
+import type { JsonReader } from '@spot/kernel';
+import { FakeReader, modelAnswer } from './model-kit.ts';
 import type { Mode, PartnerQuoteRead, QuoteReaderContext, ReplyMail } from '../src/contracts.ts';
 import { heuristicQuote, readPartnerReply, totalFor, type ModelQuote } from '../src/quote/index.ts';
 
 const TODAY = new Date('2026-12-01T00:00:00Z');
-class FakeReader implements JsonReader {
-  readonly id = 'fake-model';
-  failures = 0;
-  constructor(private answer: unknown) {}
-  async readJson(_task: JsonTask): Promise<unknown | null> { return this.answer; }
-}
-const modelAnswer = (o: Partial<ModelQuote> = {}): ModelQuote => ({
-  outcome: 'quote', currency: 'USD', unit_amount: 0, unit: 'lump_sum', unit_said: '', transit_days: 0, etd: '', valid_until: '', carrier: '',
-  routing: 'none', via_port: '', coverage_from: '', coverage_to: '', covers_to: '', coverage_text: '',
-  charges: [], options: [], warnings: [], not_included: [], conditions: '', confidence: 'likely', ...o,
-});
 const FCL2 = { mode: 'FCL' as Mode, equipment: { container_type: '40HC', count: 2 } };
 const mail = (body: string): ReplyMail => ({ subject: 'RE: Rate request', body });
 const ctx = (reader: JsonReader | null, lane = FCL2): QuoteReaderContext => ({ reader, today: TODAY, lane, incoterm: null });

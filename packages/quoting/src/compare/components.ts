@@ -146,13 +146,13 @@ export function comparedPrice(need: Needed, q: PricedInput, convert: (amount: nu
   if (q.freight.amount == null) { f.note = 'The partner’s unit price cannot be worked out for this shipment.'; reasons.push({ code: 'freight_unpriced', component: 'freight', text: `The freight cannot be priced: the partner’s unit price cannot be worked out for this shipment. Check the quote.`, params: {} }); }
   else {
     const v = convert(q.freight.amount, q.freight.currency);
-    if (v == null) { f.note = `No exchange rate from ${q.freight.currency} to ${currency}.`; reasons.push({ code: 'no_rate', component: 'freight', text: `No exchange rate from ${q.freight.currency} to ${currency}, so the freight cannot be priced in ${currency}. Add the rate in Settings.`, params: { from: q.freight.currency, to: currency } }); }
+    if (v == null) { f.note = `No exchange rate from ${q.freight.currency} to ${currency}.`; reasons.push({ code: 'no_rate', component: 'freight', text: `No exchange rate from ${q.freight.currency} to ${currency}, so the freight cannot be priced in ${currency}. Add the rate on the Exchange rates page.`, params: { from: q.freight.currency, to: currency } }); }
     else { typed = round2(v); typedOk = true; }
   }
   if (target === 'freight' && typed != null) {
     let sum = typed, bad: string | null = null;
     for (const x of q.freightExtras ?? []) { const v = convert(x.total, x.currency); if (v == null) { bad = x.currency; break; } sum += v; }
-    if (bad) { f.note = `No exchange rate from ${bad} to ${currency}.`; typedOk = false; reasons.push({ code: 'no_rate', component: 'freight', text: `No exchange rate from ${bad} to ${currency}, so the freight cannot be priced in ${currency}. Add the rate in Settings.`, params: { from: bad, to: currency, component: 'freight' } }); }
+    if (bad) { f.note = `No exchange rate from ${bad} to ${currency}.`; typedOk = false; reasons.push({ code: 'no_rate', component: 'freight', text: `No exchange rate from ${bad} to ${currency}, so the freight cannot be priced in ${currency}. Add the rate on the Exchange rates page.`, params: { from: bad, to: currency, component: 'freight' } }); }
     else { f.state = 'priced'; f.amount = round2(sum); f.from = 'quote'; }
   }
 
@@ -163,7 +163,7 @@ export function comparedPrice(need: Needed, q: PricedInput, convert: (amount: nu
     if (!lines.length && !withTyped) { r.note = said(q.chargeNotes, c); continue; }
     let sum = withTyped ? typed! : 0, bad: string | null = null;
     for (const l of lines) { const v = convert(l.total, l.currency); if (v == null) { bad = l.currency; break; } sum += v; }
-    if (bad) { r.note = `No exchange rate from ${bad} to ${currency}.`; reasons.push({ code: 'no_rate', component: c, text: `No exchange rate from ${bad} to ${currency}, so the ${label[c]} charges cannot be priced in ${currency}. Add the rate in Settings.`, params: { from: bad, to: currency, component: c } }); }
+    if (bad) { r.note = `No exchange rate from ${bad} to ${currency}.`; reasons.push({ code: 'no_rate', component: c, text: `No exchange rate from ${bad} to ${currency}, so the ${label[c]} charges cannot be priced in ${currency}. Add the rate on the Exchange rates page.`, params: { from: bad, to: currency, component: c } }); }
     else { r.state = 'priced'; r.amount = round2(sum); r.from = 'quote'; }
   }
 
@@ -191,7 +191,7 @@ export function comparedPrice(need: Needed, q: PricedInput, convert: (amount: nu
         for (const t of tariff.totals) { const v = convert(t.total, t.currency); if (v == null) { noRate = t.currency; break; } sum += v; }
         if (noRate) {
           r.note = `No exchange rate from ${noRate} to ${currency}.`;
-          reasons.push({ code: 'no_rate', component: c, text: `No exchange rate from ${noRate} to ${currency}, so our destination tariff cannot be priced in ${currency}. Add the rate in Settings.`, params: { from: noRate, to: currency, component: c, source: 'tariff' } });
+          reasons.push({ code: 'no_rate', component: c, text: `No exchange rate from ${noRate} to ${currency}, so our destination tariff cannot be priced in ${currency}. Add the rate on the Exchange rates page.`, params: { from: noRate, to: currency, component: c, source: 'tariff' } });
           continue;
         }
         r.state = 'filled'; r.amount = round2(sum); r.from = 'tariff';

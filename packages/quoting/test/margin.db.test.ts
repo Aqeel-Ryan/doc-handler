@@ -83,7 +83,7 @@ describe('the minimum-margin warning is a warning, per mode, off by default', ()
       const { runComparison, chooseOption } = await import('../src/service/index.ts');
       await runComparison(tx, a(w), rfq.id);
       const opt = (await tx.query(`SELECT id FROM quote_option WHERE rfq_id = $1 AND status = 'current'`, [rfq.id])).rows[0]!.id;
-      await chooseOption(tx, a(w), rfq.id, opt);
+      await chooseOption(tx, a(w), rfq.id, opt, [], { coverage: { answer: 'yes' } });
       await tx.query(`UPDATE company_setting SET min_margin_pct = '{"FCL": 15}'`);
       expect(await marginPreview(tx, rfq.id)).toMatchObject({ cost: { amount: 1000, currency: 'USD' }, price: 1120, minimum: 15, below: true, suggestion: { pct: 12, source: 'default' } });
     });

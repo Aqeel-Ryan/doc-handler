@@ -7,3 +7,4 @@ export { priceFor, round2, markupResult, markupForMargin, type MarkupResult } fr
 export { unpricedItems, ackSatisfied, exclusionLines, exclusionText, EXCLUSION_WORDS, type UnpricedItem, type Exclusion } from './compare/ack.ts';
 export { priceTariffLines, quantityFor, equipmentKeyOf, TARIFF_BASES, TARIFF_MODES, TARIFF_EQUIPMENT, type TariffBasis, type TariffLine, type TariffCargo, type PricedTariffLine, type UnpricedTariffLine, type TariffPricing } from './tariff/price.ts';
 export { NO_TARIFF_LINE, type TariffOffer } from './compare/components.ts';
+export { reasonText, reasonLink, localizeReason, REASON_CODES, WORDS_AS_STORED_CODES, EXCHANGE_RATES_PATH, type ReasonLang } from './reasons.ts';

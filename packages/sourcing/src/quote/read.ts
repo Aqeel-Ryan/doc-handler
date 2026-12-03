@@ -1,7 +1,8 @@
 import type { JsonReader } from '@spot/kernel';
 import type { PartnerReplyRead, ReadPartnerReply, ReplyMail } from '../contracts.ts';
-import { QUOTE_INSTRUCTIONS, QUOTE_SCHEMA, ModelQuoteZ, combine, type ModelQuote } from './model.ts';
-import { heuristicQuote } from './rules.ts';
+import { groundModelRead } from './grounded.ts';
+import { QUOTE_INSTRUCTIONS, QUOTE_SCHEMA, ModelQuoteZ, type ModelQuote } from './model.ts';
+import { heuristicQuote, type RulesRead } from './rules.ts';
 import { modelText } from './text.ts';
 
 /** The task name the model is asked under (the recording of a live run is found by it). */
@@ -22,24 +23,28 @@ export async function askModel(reader: JsonReader, text: string): Promise<{ data
 }
 
 /** The lane the request was for is told to the model so a rate sheet that lists several sizes or modes is read for that one. */
-export const askedFor =(ctx: Parameters<ReadPartnerReply>[1]): string => {
+export const askedFor = (ctx: Parameters<ReadPartnerReply>[1]): string => {
   const eq = ctx.lane.equipment;
   const bits = [ctx.lane.mode, eq.container_type, eq.count ? `x${eq.count}` : null, eq.cbm ? `${eq.cbm} cbm` : null, eq.kg ? `${eq.kg} kg` : null, eq.chargeable_kg ? `${eq.chargeable_kg} kg chargeable` : null, eq.trucks ? `${eq.trucks} truck(s)` : null, eq.pallets ? `${eq.pallets} pallet(s)` : null].filter(Boolean);
   return `Mail date: ${ctx.today.toISOString().slice(0, 10)}. We asked for: ${bits.join(' ')}. If a rate sheet lists several sizes or modes, report the price for that one.\n\n`;
 };
 
+/** What the rules read, as the fallback reading: a quote is marked unsure (nobody checked it against the model) and read_by 'rules'. */
+const asFallback = (rules: RulesRead): PartnerReplyRead => (rules?.kind === 'quote' ? { ...rules, confidence: 'unsure', read_by: 'rules' } : rules);
+
 /**
- * Reads a partner's reply. The rules read first; with a model, it reads the whole structure and the rules CHECK it (every figure must be in the mail); where the
- * two disagree about the price nothing is taken. Without a model, or when its call fails, the rules' reading stands (`modelFailed` says the call failed).
+ * Reads a partner's reply. THE MODEL READS FIRST: it returns every value with the sentence of the mail it came from, and the code checks each value against the mail (grounded.ts);
+ * a value that fails is dropped. The rules' own reading is only a cross-check on the price: where they differ nothing is taken and both are shown.
+ * Without a model, or when its call fails, the rules' reading stands, marked unsure (`modelFailed` says the call failed).
  */
 export const readPartnerReply: ReadPartnerReply = async (mail: ReplyMail, ctx) => {
   const rules = heuristicQuote(mail, ctx.today, ctx.lane);
-  const rulesOnly = (modelFailed: boolean, notes: string[]) => ({ read: rules as PartnerReplyRead, usedModel: false, modelFailed, notes });
+  const rulesOnly = (modelFailed: boolean, notes: string[]) => ({ read: asFallback(rules), usedModel: false, modelFailed, notes });
   if (!ctx.reader) return rulesOnly(false, []);
   const text = modelText(mail);
   const { data, failed } = await askModel(ctx.reader, `${askedFor(ctx)}${text}`);
   if (failed) return rulesOnly(true, ['The model call failed: the rules’ reading stands.']);
   if (!data) return rulesOnly(false, ['The model gave no usable answer: the rules’ reading stands.']);
-  const { read, checks } = combine(data, text, rules, ctx.today);
-  return { read, usedModel: true, modelFailed: false, notes: [...checks.blocking, ...checks.notes] };
+  const { read, notes } = groundModelRead(data, text, ctx, rules);
+  return { read, usedModel: true, modelFailed: false, notes };
 };

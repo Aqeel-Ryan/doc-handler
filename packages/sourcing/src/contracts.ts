@@ -7,7 +7,7 @@ export type Mode = 'FCL' | 'LCL' | 'AIR' | 'FTL' | 'LTL';
 export type QuoteUnit = 'per_container' | 'per_cbm' | 'per_kg' | 'per_truck' | 'per_pallet' | 'lump_sum';
 
 /** One charge line the partner listed (a port of the old quote-charges reader). */
-export interface QuoteCharge { section: 'freight' | 'origin' | 'destination' | 'other'; label: string; currency: string; amount: number; basis: string; said?: string; qty?: number | null; stated_total?: number | null; total?: number | null; all_in?: boolean; part?: boolean }
+export interface QuoteCharge { section: 'freight' | 'origin' | 'destination' | 'other'; label: string; currency: string; amount: number; basis: string; said?: string; /** The sentence of the mail this line was read from. */ evidence?: string; qty?: number | null; stated_total?: number | null; total?: number | null; all_in?: boolean; part?: boolean }
 
 /** Where the partner's rate stops, from the partner's own words only. null fields = not stated. Never inferred. */
 export interface Coverage {
@@ -25,12 +25,26 @@ export interface PartnerQuoteRead {
   charges: QuoteCharge[]; charge_notes: string[]; warnings: string[];
   confidence: 'certain' | 'likely' | 'unsure';
   read_by: 'rules' | 'model' | 'rules+model';
+  /**
+   * The sentence of the mail each value came from (verbatim; checked to be in the mail). Keys: price, currency, unit, total, transit, etd, validity, carrier, routing, via, coverage, warnings, working.
+   * A value with no key had no sentence (not stated, or the rules could not say which one).
+   */
+  evidence: Record<string, string>;
+  /** A total the reader worked out by arithmetic (an air weight-break pick on the chargeable weight, a minimum charge applied): used instead of totalFor. */
+  worked_total?: number | null;
 }
 export interface PartnerDecline { kind: 'declined'; reason: string | null; read_by: string }
 export interface PartnerOptions {
-  kind: 'options'; options: Array<{ currency: string; unit_amount: number; unit: QuoteUnit; unit_said?: string; label: string }>; read_by: string; why?: string;
-  /** 'ambiguous_figure': ONE price written as d.ddd ("USD 3.700 per container"), which is 3.7 or 3,700: both are offered, neither is taken, a person picks. */
-  reason?: 'ambiguous_figure';
+  kind: 'options'; options: Array<{ currency: string; unit_amount: number; unit: QuoteUnit; unit_said?: string; label: string; /** The sentence this reading came from. */ evidence?: string }>; read_by: string; why?: string;
+  /**
+   * 'ambiguous_figure': ONE price written as d.ddd ("USD 3.700 per container"), which is 3.7 or 3,700: both are offered, neither is taken, a person picks.
+   * 'disagree': the model and the rules read different prices: both are shown, neither is taken.
+   * 'needs_chargeable_weight': an air reply lists weight breaks and the RFQ holds no weight or volume: the breaks are listed, a person picks the one that applies.
+   * 'needs_person': a figure with no stated unit or currency, or breaks that could not be checked: nothing is taken, the figure is shown in `why`.
+   */
+  reason?: 'ambiguous_figure' | 'disagree' | 'needs_chargeable_weight' | 'needs_person';
+  /** Evidence of the reading as a whole (the sentence behind the figure shown in `why`). */
+  evidence?: Record<string, string>;
 }
 export type PartnerReplyRead = PartnerQuoteRead | PartnerDecline | PartnerOptions | null;
 
@@ -40,6 +54,10 @@ export interface QuoteReaderContext {
   /** The lane the request was for: decides what a "per unit" price is multiplied by and which words mean what. */
   lane: { mode: Mode; equipment: Record<string, unknown> };
   incoterm: string | null;
+  /** What the RFQ holds about the cargo (for a weight-break pick on the chargeable weight). Absent = unknown. */
+  cargo?: { weightKg: number | null; volumeCbm: number | null };
+  /** The company's volumetric divisor (cm3 per kg) for air freight; 6000 when absent. */
+  volumetricDivisor?: number;
 }
 export interface ReplyMail { subject: string; body: string; /** Text read from the partner's attachments, when there is any. */ attachments?: string }
 export interface ReadPartnerReplyResult { read: PartnerReplyRead; usedModel: boolean; modelFailed: boolean; notes: string[] }

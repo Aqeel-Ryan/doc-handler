@@ -41,6 +41,8 @@ export interface QuoteFields {
   currency: string; unit_amount: number; unit: QuoteUnit; unit_said?: string | null; transit_days?: number | null; etd?: string | null; valid_until?: string | null;
   carrier?: string | null; notes?: string | null; routing?: 'direct' | 'via_hub' | null; via_port?: string | null; coverage?: Coverage | null;
   charges?: QuoteCharge[]; charge_notes?: string[]; warnings?: string[]; confidence?: 'certain' | 'likely' | 'unsure';
+  /** The sentence of the mail each value was read from (keys: price, currency, unit, total, transit, etd, validity, carrier, routing, via, coverage, warnings, working). A person's entry has none. */
+  evidence?: Record<string, string>;
   /** What the typed price covers (a person's entry): which of origin / freight / destination it includes. Absent on entry: freight only. null on a quote read from a mail. */
   covers?: Covers | null;
   /** Charge lines a person typed by section (origin, freight, destination, other). They are kept apart from the lines read from a mail (`hand: true`). */
@@ -51,7 +53,7 @@ export interface Covers { origin: boolean; freight: boolean; destination: boolea
 export interface HandCharge { section: 'origin' | 'freight' | 'destination' | 'other'; label: string; amount: number; currency: string; basis: string }
 const SECTIONS = ['origin', 'freight', 'destination', 'other'] as const;
 const BASES = ['per_cbm', 'per_container', 'per_bl', 'per_shipment', 'flat', 'per_kg', 'per_truck', 'per_pallet', 'per_awb'] as const;
-interface CleanQuote { currency: string; unit_amount: number; unit: QuoteUnit; unit_said: string | null; transit_days: number | null; etd: string | null; valid_until: string | null; carrier: string | null; notes: string | null; routing: 'direct' | 'via_hub' | null; via_port: string | null; coverage: Coverage | null; charges: QuoteCharge[]; charge_notes: string[]; warnings: string[]; confidence: 'certain' | 'likely' | 'unsure'; covers: Covers | null }
+interface CleanQuote { currency: string; unit_amount: number; unit: QuoteUnit; unit_said: string | null; transit_days: number | null; etd: string | null; valid_until: string | null; carrier: string | null; notes: string | null; routing: 'direct' | 'via_hub' | null; via_port: string | null; coverage: Coverage | null; charges: QuoteCharge[]; charge_notes: string[]; warnings: string[]; confidence: 'certain' | 'likely' | 'unsure'; covers: Covers | null; evidence: Record<string, string> }
 
 const str = (v: unknown, n: number): string | null => (typeof v === 'string' && v.trim() ? clip(v.trim(), n) : null);
 
@@ -61,6 +63,14 @@ function cleanCoverage(c: unknown): Coverage | null {
   const place = (v: unknown) => (typeof v === 'string' && PLACE_KINDS.includes(v) ? (v as 'port' | 'airport' | 'door') : null);
   const cov: Coverage = { from: place(o.from), to: place(o.to), covers_to: str(o.covers_to, 120), text: str(o.text, 300), limited: o.limited === true ? true : undefined };
   return cov.from || cov.to || cov.covers_to || cov.text || cov.limited ? cov : null;
+}
+
+/** The evidence of a quote, checked: at most 30 keys, each a short name with a text of at most 600 characters. */
+export function cleanEvidence(e: unknown): Record<string, string> {
+  if (!e || typeof e !== 'object' || Array.isArray(e)) return {};
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(e as Record<string, unknown>).slice(0, 30)) if (/^[a-z_]{1,24}$/.test(k) && typeof v === 'string' && v.trim()) out[k] = clip(v.trim(), 600);
+  return out;
 }
 
 /** The boxes a person ticked. A missing box is not ticked. null when nothing was said (a quote read from a mail). */
@@ -120,7 +130,7 @@ export function cleanQuote(q: QuoteFields, lenient: boolean): CleanQuote {
     currency, unit_amount: q.unit_amount, unit: q.unit, unit_said: str(q.unit_said, 120), transit_days: transit, etd, valid_until: validUntil,
     carrier: str(q.carrier, 120), notes: str(q.notes, 2000), routing, via_port: str(q.via_port, 80), coverage: cleanCoverage(q.coverage), charges,
     charge_notes: (Array.isArray(q.charge_notes) ? q.charge_notes : []).filter((x) => typeof x === 'string').slice(0, 30).map((x) => clip(x, 300)),
-    warnings: warnings.slice(0, 30).map((x) => clip(String(x), 300)), confidence: q.confidence === 'certain' || q.confidence === 'unsure' ? q.confidence : 'likely', covers,
+    warnings: warnings.slice(0, 30).map((x) => clip(String(x), 300)), confidence: q.confidence === 'certain' || q.confidence === 'unsure' ? q.confidence : 'likely', covers, evidence: cleanEvidence(q.evidence),
   };
 }
 
@@ -135,10 +145,10 @@ async function insertQuote(tx: Tx, o: { ctx: RfqContext; partnerId: string; repl
   const { q } = o;
   const id = (await tx.query(
     `INSERT INTO partner_quote (tenant_id, rfq_id, lane_id, partner_id, reply_id, currency, unit_amount, unit, unit_said, total_amount, transit_days, etd, valid_until, carrier, notes,
-        routing, via_port, coverage, charges, charge_notes, warnings, source, confidence, read_by, entered_by, received_at, covers)
-     VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26) RETURNING id`,
+        routing, via_port, coverage, charges, charge_notes, warnings, source, confidence, read_by, entered_by, received_at, covers, evidence)
+     VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27) RETURNING id`,
     [o.ctx.id, o.ctx.lane.id, o.partnerId, o.replyId, q.currency, q.unit_amount, q.unit, q.unit_said, o.total, q.transit_days, q.etd, q.valid_until, q.carrier, q.notes, q.routing, q.via_port,
-      q.coverage ? JSON.stringify(q.coverage) : null, JSON.stringify(q.charges), JSON.stringify(q.charge_notes), JSON.stringify(q.warnings), o.source, q.confidence, o.readBy, o.enteredBy, o.receivedAt, q.covers ? JSON.stringify(q.covers) : null])).rows[0].id as string;
+      q.coverage ? JSON.stringify(q.coverage) : null, JSON.stringify(q.charges), JSON.stringify(q.charge_notes), JSON.stringify(q.warnings), o.source, q.confidence, o.readBy, o.enteredBy, o.receivedAt, q.covers ? JSON.stringify(q.covers) : null, JSON.stringify(q.evidence)])).rows[0].id as string;
   await tx.query(`UPDATE partner_quote SET status = 'superseded' WHERE rfq_id = $1 AND partner_id = $2 AND lane_id IS NOT DISTINCT FROM $3 AND status = 'received' AND id <> $4`, [o.ctx.id, o.partnerId, o.ctx.lane.id, id]);
   return id;
 }
@@ -153,13 +163,14 @@ async function requestFor(tx: Tx, rfqId: string, partnerId: string): Promise<{ i
 interface Applied { outcome: ReplyOutcome; quoteId: string | null; note: string | null; readBy: string | null; notes: string[] }
 
 /** Turns what the reader found into rows: one quote; or options for a person to pick; or a decline; or nothing. */
-async function applyRead(tx: Tx, o: { ctx: RfqContext; partnerId: string; replyId: string; read: PartnerReplyRead; totalFor: TotalFor; receivedAt: Date }): Promise<Applied> {
+async function applyRead(tx: Tx, o: { ctx: RfqContext; partnerId: string; replyId: string; read: PartnerReplyRead; totalFor: TotalFor; receivedAt: Date; readNotes?: string[] }): Promise<Applied> {
   const { read } = o;
   const notes: string[] = [];
   if (read?.kind === 'quote') {
     try {
       const q = cleanQuote({ ...read, charges: read.charges, warnings: read.warnings }, true);
-      const quoteId = await insertQuote(tx, { ctx: o.ctx, partnerId: o.partnerId, replyId: o.replyId, q, total: totalOf(o.totalFor, q, o.ctx), source: 'read', readBy: read.read_by, enteredBy: null, receivedAt: o.receivedAt });
+      const worked = typeof read.worked_total === 'number' && Number.isFinite(read.worked_total) && read.worked_total > 0 ? round2(read.worked_total) : null;
+      const quoteId = await insertQuote(tx, { ctx: o.ctx, partnerId: o.partnerId, replyId: o.replyId, q, total: worked ?? totalOf(o.totalFor, q, o.ctx), source: 'read', readBy: read.read_by, enteredBy: null, receivedAt: o.receivedAt });
       return { outcome: 'quote', quoteId, note: null, readBy: read.read_by, notes };
     } catch (e) {
       if (!(e instanceof SourcingError)) throw e;
@@ -167,9 +178,11 @@ async function applyRead(tx: Tx, o: { ctx: RfqContext; partnerId: string; replyI
       return { outcome: 'nothing', quoteId: null, note: clip(notes[0]!, 500), readBy: read.read_by, notes };
     }
   }
-  if (read?.kind === 'options') return { outcome: 'options', quoteId: null, note: JSON.stringify({ options: read.options, why: read.why ?? null, reason: read.reason ?? null }), readBy: read.read_by, notes };
+  if (read?.kind === 'options') return { outcome: 'options', quoteId: null, note: JSON.stringify({ options: read.options, why: read.why ?? null, reason: read.reason ?? null, ...(read.evidence ? { evidence: read.evidence } : {}) }), readBy: read.read_by, notes };
   if (read?.kind === 'declined') return { outcome: 'declined', quoteId: null, note: read.reason ? clip(read.reason, 500) : null, readBy: read.read_by, notes };
-  return { outcome: 'nothing', quoteId: null, note: null, readBy: null, notes };
+  // nothing read: what the checks dropped (a figure whose sentence is not in the mail, ...) is kept as the note, for the person who reads the mail
+  const why = (o.readNotes ?? []).join(' ').trim();
+  return { outcome: 'nothing', quoteId: null, note: why ? clip(why, 500) : null, readBy: null, notes };
 }
 
 async function textOfStored(files: Array<{ filename: string; bytes: Uint8Array }>): Promise<string | undefined> {
@@ -178,9 +191,19 @@ async function textOfStored(files: Array<{ filename: string; bytes: Uint8Array }
   return parts.length ? clip(parts.join('\n\n'), REPLY_BODY_CAP) : undefined;
 }
 
-async function readSafely(deps: ReplyDeps, mail: { subject: string; body: string; attachments?: string }, ctx: RfqContext, today: Date): Promise<{ read: PartnerReplyRead; notes: string[] }> {
+/** The company's volumetric divisor (cm3 per kg) for air freight: its setting, or 6000 while the column is not there yet. Never throws, never aborts the transaction. */
+export async function volumetricDivisorOf(tx: Tx): Promise<number> {
   try {
-    const r = await deps.readReply(mail, { reader: deps.reader, today, lane: { mode: ctx.lane.mode, equipment: ctx.lane.equipment }, incoterm: ctx.incoterm });
+    const has = (await tx.query(`SELECT 1 FROM information_schema.columns WHERE table_name = 'company_setting' AND column_name = 'volumetric_divisor'`)).rowCount;
+    if (!has) return 6000;
+    const n = Number((await tx.query(`SELECT volumetric_divisor FROM company_setting LIMIT 1`)).rows[0]?.volumetric_divisor);
+    return Number.isFinite(n) && n > 0 ? n : 6000;
+  } catch { return 6000; }
+}
+
+async function readSafely(deps: ReplyDeps, mail: { subject: string; body: string; attachments?: string }, ctx: RfqContext, today: Date, volumetricDivisor: number): Promise<{ read: PartnerReplyRead; notes: string[] }> {
+  try {
+    const r = await deps.readReply(mail, { reader: deps.reader, today, lane: { mode: ctx.lane.mode, equipment: ctx.lane.equipment }, incoterm: ctx.incoterm, cargo: { weightKg: ctx.weightKg, volumeCbm: ctx.volumeCbm }, volumetricDivisor });
     return { read: r.read, notes: r.notes ?? [] };
   } catch {
     return { read: null, notes: ['The reply could not be read automatically.'] };
@@ -238,8 +261,8 @@ async function recordReply(tx: Tx, actor: string, source: 'mail' | 'pasted', inp
     storedCount++; storedBytes += a.bytes.length; kept.push({ filename: name, bytes: a.bytes });
   }
 
-  const { read, notes: readNotes } = await readSafely(deps, { subject: input.subject, body, attachments: await textOfStored(kept) }, ctx, now);
-  const applied = await applyRead(tx, { ctx, partnerId: input.partnerId, replyId, read, totalFor: deps.totalFor, receivedAt: input.receivedAt });
+  const { read, notes: readNotes } = await readSafely(deps, { subject: input.subject, body, attachments: await textOfStored(kept) }, ctx, now, await volumetricDivisorOf(tx));
+  const applied = await applyRead(tx, { ctx, partnerId: input.partnerId, replyId, read, totalFor: deps.totalFor, receivedAt: input.receivedAt, readNotes });
   await tx.query(`UPDATE partner_reply SET outcome = $2, read_by = $3, note = $4 WHERE id = $1`, [replyId, applied.outcome, applied.readBy, applied.note]);
   await markReplied(tx, input.rfqId, input.partnerId, req?.id ?? null, now);
 
@@ -276,13 +299,13 @@ export async function rereadReply(tx: Tx, actor: string, replyId: string, deps: 
   const kept: Array<{ filename: string; bytes: Uint8Array }> = [];
   for (const f of stored) if (TEXT_EXT.has(ext(f.filename))) { try { kept.push({ filename: f.filename, bytes: await deps.store.get(f.object_key) }); } catch { /* a file that cannot be fetched is not read */ } }
   const now = deps.now ?? new Date();
-  const { read, notes } = await readSafely(deps, { subject: rep.subject ?? '', body: rep.body, attachments: await textOfStored(kept) }, ctx, now);
+  const { read, notes } = await readSafely(deps, { subject: rep.subject ?? '', body: rep.body, attachments: await textOfStored(kept) }, ctx, now, await volumetricDivisorOf(tx));
   if (!read) {
     // nothing readable this time: what a person or the first reading found stands
     return { outcome: rep.outcome, quoteId: null, notes: [...notes, 'Nothing new could be read; the reply keeps its earlier outcome.'] };
   }
   await tx.query(`UPDATE partner_quote SET status = 'superseded' WHERE reply_id = $1 AND status = 'received' AND $2::boolean`, [replyId, read.kind === 'quote']);
-  const applied = await applyRead(tx, { ctx, partnerId: rep.partner_id, replyId, read, totalFor: deps.totalFor, receivedAt: new Date(rep.received_at) });
+  const applied = await applyRead(tx, { ctx, partnerId: rep.partner_id, replyId, read, totalFor: deps.totalFor, receivedAt: new Date(rep.received_at), readNotes: notes });
   await tx.query(`UPDATE partner_reply SET outcome = $2, read_by = $3, note = $4 WHERE id = $1`, [replyId, applied.outcome, applied.readBy, applied.note]);
   await addTimeline(tx, { rfqId: rep.rfq_id, actor, kind: 'partner.reply_reread', data: { reply_id: replyId, outcome: applied.outcome, was: rep.outcome } });
   return { outcome: applied.outcome, quoteId: applied.quoteId, notes: [...notes, ...applied.notes] };
@@ -317,6 +340,8 @@ export async function enterQuoteByHand(tx: Tx, actor: string, rfqId: string, par
 
 /** The reason a reply was read as options for a person to pick from: the one this file can settle with a click. */
 export const AMBIGUOUS_FIGURE = 'ambiguous_figure';
+/** The other reasons whose options are each a complete price a person can choose with one click: the two readings disagreed, or the chargeable weight was not known so the break was not picked. */
+export const PICKABLE_REASONS: readonly string[] = [AMBIGUOUS_FIGURE, 'disagree', 'needs_chargeable_weight'];
 
 /**
  * The person's one-click choice on a reply read as options because ONE price was ambiguous ("USD 3.700 per container": 3.7 or 3,700). Creates the partner's quote from the chosen option
@@ -326,14 +351,14 @@ export const AMBIGUOUS_FIGURE = 'ambiguous_figure';
 export async function pickReplyOption(tx: Tx, actor: string, replyId: string, optionIndex: number, deps: { totalFor: TotalFor; rfqId?: string; now?: Date }): Promise<{ quoteId: string; total: number | null }> {
   const rep = (await tx.query(`SELECT id, rfq_id, partner_id, request_id, outcome, note, read_by, received_at FROM partner_reply WHERE id = $1 FOR UPDATE`, [replyId])).rows[0];
   if (!rep || (deps.rfqId && rep.rfq_id !== deps.rfqId)) throw new SourcingError('not_found', 'That reply could not be found.');
-  let saved: { options?: Array<{ currency: string; unit_amount: number; unit: QuoteUnit; unit_said?: string }>; reason?: string | null; picked?: number } = {};
+  let saved: { options?: Array<{ currency: string; unit_amount: number; unit: QuoteUnit; unit_said?: string; evidence?: string }>; reason?: string | null; picked?: number } = {};
   try { saved = rep.note ? JSON.parse(rep.note) : {}; } catch { saved = {}; }
   if (saved.picked != null || (rep.outcome === 'quote' && Array.isArray(saved.options))) throw new SourcingError('conflict', 'An option of this reply was already chosen.');
   if (rep.outcome !== 'options' || !Array.isArray(saved.options)) throw new SourcingError('conflict', 'This reply has no options to choose from.');
-  if (saved.reason !== AMBIGUOUS_FIGURE) throw new SourcingError('conflict', 'These options are not a choice between two readings of one figure, so they cannot be picked with one click. Enter the quote by hand.');
+  if (!saved.reason || !PICKABLE_REASONS.includes(saved.reason)) throw new SourcingError('conflict', 'These options are not a choice between two readings of one figure, so they cannot be picked with one click. Enter the quote by hand.');
   if (!Number.isInteger(optionIndex) || optionIndex < 0 || optionIndex >= saved.options.length) throw new SourcingError('invalid', 'Choose one of the options that were read.');
   const o = saved.options[optionIndex]!;
-  const q = cleanQuote({ currency: o.currency, unit_amount: o.unit_amount, unit: o.unit, unit_said: o.unit_said ?? null, confidence: 'unsure' }, true);
+  const q = cleanQuote({ currency: o.currency, unit_amount: o.unit_amount, unit: o.unit, unit_said: o.unit_said ?? null, confidence: 'unsure', evidence: o.evidence ? { price: o.evidence, currency: o.evidence, unit: o.evidence } : {} }, true);
   let laneId: string | null = null;
   if (rep.request_id) laneId = ((await tx.query(`SELECT lane_id FROM rfq_message WHERE id = $1`, [rep.request_id])).rows[0]?.lane_id as string | null) ?? null;
   const ctx = await loadRfqContext(tx, rep.rfq_id, laneId);
@@ -347,13 +372,18 @@ export async function pickReplyOption(tx: Tx, actor: string, replyId: string, op
 }
 
 export type QuotePatch = Partial<QuoteFields>;
+/** Which snippets of a quote's evidence belong to which field: correcting the field takes its sentence away (a typed value has no sentence). */
+const EVIDENCE_OF: Record<string, readonly string[]> = {
+  currency: ['currency'], unit_amount: ['price', 'total', 'working'], unit: ['unit'], unit_said: ['unit'], transit_days: ['transit'], etd: ['etd'], valid_until: ['validity'],
+  carrier: ['carrier'], routing: ['routing', 'via'], via_port: ['via'], coverage: ['coverage'], notes: [],
+};
 const PATCHABLE = ['currency', 'unit_amount', 'unit', 'unit_said', 'transit_days', 'etd', 'valid_until', 'carrier', 'notes', 'routing', 'via_port', 'coverage', 'covers', 'charges'] as const;
 
 /** A person fixes a quote that was read. The old values are recorded on the timeline. Only a received quote can be corrected. */
 export async function correctQuote(tx: Tx, actor: string, quoteId: string, patch: QuotePatch, opts: { totalFor: TotalFor }): Promise<{ quoteId: string; total: number | null; changed: string[] }> {
   const cur = (await tx.query(
     `SELECT id, rfq_id, lane_id, partner_id, status, currency, unit_amount, unit, unit_said, total_amount, transit_days, to_char(etd, 'YYYY-MM-DD') AS etd, to_char(valid_until, 'YYYY-MM-DD') AS valid_until,
-            carrier, notes, routing, via_port, coverage, charges, charge_notes, warnings, confidence, covers FROM partner_quote WHERE id = $1 FOR UPDATE`, [quoteId])).rows[0];
+            carrier, notes, routing, via_port, coverage, charges, charge_notes, warnings, confidence, covers, evidence FROM partner_quote WHERE id = $1 FOR UPDATE`, [quoteId])).rows[0];
   if (!cur) throw new SourcingError('not_found', 'That quote could not be found.');
   if (cur.partner_id == null) throw new SourcingError('conflict', 'A price from your rate sheet cannot be corrected here: change the sheet (a new version) instead.');
   if (cur.status !== 'received') throw new SourcingError('conflict', `A ${cur.status} quote cannot be corrected.`);
@@ -370,11 +400,16 @@ export async function correctQuote(tx: Tx, actor: string, quoteId: string, patch
   }
   const changed = Object.keys(was).filter((k) => k !== 'total_amount');
   if (!changed.length) return { quoteId, total, changed: [] };
+  // a corrected value has no sentence: its snippet goes, and the field is marked "typed" (a comma list of the evidence keys a person typed)
+  const evidence = cleanEvidence(cur.evidence);
+  const typed = new Set((evidence.typed ?? '').split(',').filter(Boolean));
+  for (const f of changed) for (const k of EVIDENCE_OF[f] ?? []) { delete evidence[k]; typed.add(k); }
+  if (typed.size) evidence.typed = [...typed].join(',');
   await tx.query(
     `UPDATE partner_quote SET currency = $2, unit_amount = $3, unit = $4, unit_said = $5, total_amount = $6, transit_days = $7, etd = $8, valid_until = $9, carrier = $10, notes = $11, routing = $12, via_port = $13, coverage = $14,
-        entered_by = $15, confidence = 'certain', covers = $16, charges = $17 WHERE id = $1`,
+        entered_by = $15, confidence = 'certain', covers = $16, charges = $17, evidence = $18 WHERE id = $1`,
     [quoteId, merged.currency, merged.unit_amount, merged.unit, merged.unit_said, total, merged.transit_days, merged.etd, merged.valid_until, merged.carrier, merged.notes, merged.routing, merged.via_port, merged.coverage ? JSON.stringify(merged.coverage) : null, actor,
-      merged.covers ? JSON.stringify(merged.covers) : null, JSON.stringify(merged.charges)]);
+      merged.covers ? JSON.stringify(merged.covers) : null, JSON.stringify(merged.charges), JSON.stringify(evidence)]);
   await addTimeline(tx, { rfqId: cur.rfq_id, actor, kind: 'quote.corrected', data: { quote_id: quoteId, partner_id: cur.partner_id, was, now } });
   await audit(tx, { actor, action: 'quote.corrected', entity: 'rfq', entityId: cur.rfq_id, data: { quote_id: quoteId, fields: changed } });
   return { quoteId, total, changed };
@@ -383,11 +418,11 @@ export async function correctQuote(tx: Tx, actor: string, quoteId: string, patch
 // ───────────────────────── reading back ─────────────────────────
 
 export interface ReplyFileView { id: string; filename: string; mime_type: string; bytes: number; status: string; scan: string | null }
-export interface QuoteView { id: string; rfq_id: string; lane_id: string | null; partner_id: string | null; partner_name: string; reply_id: string | null; currency: string; unit_amount: number; unit: QuoteUnit; unit_said: string | null; total_amount: number | null; transit_days: number | null; etd: string | null; valid_until: string | null; carrier: string | null; notes: string | null; routing: 'direct' | 'via_hub' | null; via_port: string | null; coverage: Coverage | null; covers: Covers | null; charges: QuoteCharge[]; charge_notes: string[]; warnings: string[]; status: string; source: 'read' | 'hand' | 'sheet'; confidence: string; read_by: string | null; entered_by: string | null; received_at: Date; /** A quote from a rate sheet (no partner): which sheet, version and line. */ sheet_id: string | null; sheet_name: string | null; sheet_version: number | null; sheet_line_no: number | null }
+export interface QuoteView { id: string; rfq_id: string; lane_id: string | null; partner_id: string | null; partner_name: string; reply_id: string | null; currency: string; unit_amount: number; unit: QuoteUnit; unit_said: string | null; total_amount: number | null; transit_days: number | null; etd: string | null; valid_until: string | null; carrier: string | null; notes: string | null; routing: 'direct' | 'via_hub' | null; via_port: string | null; coverage: Coverage | null; covers: Covers | null; charges: QuoteCharge[]; charge_notes: string[]; warnings: string[]; /** The sentence of the mail each value was read from; `typed` lists the keys a person typed or corrected. */ evidence: Record<string, string>; status: string; source: 'read' | 'hand' | 'sheet'; confidence: string; read_by: string | null; entered_by: string | null; received_at: Date; /** A quote from a rate sheet (no partner): which sheet, version and line. */ sheet_id: string | null; sheet_name: string | null; sheet_version: number | null; sheet_line_no: number | null }
 export interface ReplyView { id: string; partner_id: string; partner_name: string; request_id: string | null; source: 'mail' | 'pasted'; from_addr: string | null; subject: string | null; body: string; truncated: boolean; received_at: Date; outcome: ReplyOutcome; read_by: string | null; note: string | null; files: ReplyFileView[]; quotes: QuoteView[] }
 
 const QUOTE_SQL = `SELECT q.id, q.rfq_id, q.lane_id, q.partner_id, coalesce(p.name, 'Your rate sheet: ' || q.sheet_name) AS partner_name, q.sheet_id, q.sheet_name, q.sheet_version, q.sheet_line_no, q.reply_id, trim(q.currency) AS currency, q.unit_amount, q.unit, q.unit_said, q.total_amount, q.transit_days,
-  to_char(q.etd, 'YYYY-MM-DD') AS etd, to_char(q.valid_until, 'YYYY-MM-DD') AS valid_until, q.carrier, q.notes, q.routing, q.via_port, q.coverage, q.covers, q.charges, q.charge_notes, q.warnings, q.status, q.source, q.confidence, q.read_by, q.entered_by, q.received_at
+  to_char(q.etd, 'YYYY-MM-DD') AS etd, to_char(q.valid_until, 'YYYY-MM-DD') AS valid_until, q.carrier, q.notes, q.routing, q.via_port, q.coverage, q.covers, q.charges, q.charge_notes, q.warnings, q.evidence, q.status, q.source, q.confidence, q.read_by, q.entered_by, q.received_at
   FROM partner_quote q LEFT JOIN freight_partner p ON p.id = q.partner_id AND p.tenant_id = q.tenant_id`;
 
 /** Every quote of an RFQ (read or entered), newest first. */

@@ -5,6 +5,7 @@ import { addTimeline, audit, countText } from '@spot/kernel';
 import { equipmentLine } from '@spot/sourcing/service';
 import type { ObjectStore } from '@spot/storage';
 import { QuotingError } from '../errors.ts';
+import { localizeReason, type ReasonLang } from '../reasons.ts';
 import { ackSatisfied, exclusionLines, exclusionText, unpricedItems, type Exclusion } from '../compare/ack.ts';
 import { minimumMarginFor, minimumWarningText } from '../margin/suggest.ts';
 import { markupResult } from '../margin/price.ts';
@@ -63,14 +64,14 @@ async function modeOf(tx: Tx, rfqId: string): Promise<string> {
  * The exchange-rate warnings of the chosen option, worked out again for TODAY from the rates its price rests on (a rate can pass the company's limit after the comparison was made).
  * Shown on the draft screen; a warning, never a block; never on the PDF or in the mail (nothing here feeds them).
  */
-export async function fxWarnings(tx: Tx, optionId: string | null, o: { now?: Date } = {}): Promise<Array<NonNullable<ReturnType<typeof staleWarning>>>> {
+export async function fxWarnings(tx: Tx, optionId: string | null, o: { now?: Date; lang?: ReasonLang } = {}): Promise<Array<NonNullable<ReturnType<typeof staleWarning>>>> {
   if (!optionId) return [];
   const comps = (await tx.query(`SELECT components FROM quote_option WHERE id = $1`, [optionId])).rows[0]?.components as { fx?: UsedRate[] } | undefined;
   if (!comps?.fx?.length) return [];
   const { today, maxAgeDays } = await companyRateBook(tx, o);
   const used = comps.fx.map((r) => { const age = ageDays(r.as_of, today); return { ...r, age_days: age, stale: isStale(age, maxAgeDays) }; });
   const w = staleWarning(used, maxAgeDays);
-  return w ? [w] : [];
+  return w ? [localizeReason(w, o.lang === 'ar' ? 'ar' : 'en')] : [];
 }
 
 /** The quotations of an RFQ, newest first (the live one first). */

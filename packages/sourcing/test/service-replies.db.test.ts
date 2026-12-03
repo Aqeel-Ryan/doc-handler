@@ -467,3 +467,129 @@ describe('pickReplyOption: the person chooses between two readings of one figure
     });
   });
 });
+
+// ───────────────────────── the reader design: the sentence each value came from is stored, shown and removed on a correction ─────────────────────────
+
+describe('evidence: the sentence of the mail each value was read from', () => {
+  const withEvidence = () => quoteRead({ evidence: { price: 'USD 1850 per 40HC, 28 days.', transit: 'USD 1850 per 40HC, 28 days.', routing: 'Routing via Jebel Ali', via: 'Routing via Jebel Ali', coverage: 'port to door' } });
+  it('is stored with the quote (partner_quote.evidence) and comes back in QuoteView.evidence', async () => {
+    const w = await world(worlds);
+    await as(w, async (tx) => {
+      const s = await setup(tx, w);
+      const r = await recordPartnerReply(tx, input(s), deps(withEvidence()));
+      expect((await tx.query(`SELECT evidence FROM partner_quote WHERE id = $1`, [r.quoteId])).rows[0]!.evidence).toEqual({ price: 'USD 1850 per 40HC, 28 days.', transit: 'USD 1850 per 40HC, 28 days.', routing: 'Routing via Jebel Ali', via: 'Routing via Jebel Ali', coverage: 'port to door' });
+      const q = (await listQuotes(tx, s.rfq.id))[0]!;
+      expect(q.evidence).toMatchObject({ price: 'USD 1850 per 40HC, 28 days.', routing: 'Routing via Jebel Ali' });
+      expect((await listReplies(tx, s.rfq.id))[0]!.quotes[0]!.evidence.price).toBe('USD 1850 per 40HC, 28 days.');
+    });
+  });
+  it('a quote with no sentences stores {} (a rate typed in, or read before this existed)', async () => {
+    const w = await world(worlds);
+    await as(w, async (tx) => {
+      const s = await setup(tx, w);
+      const r = await recordPartnerReply(tx, input(s), deps(quoteRead({ evidence: {} })));
+      expect((await listQuotes(tx, s.rfq.id)).find((x) => x.id === r.quoteId)!.evidence).toEqual({});
+      const hand = await enterQuoteByHand(tx, `user:${w.user}`, s.rfq.id, s.partner, { currency: 'USD', unit: 'per_container', unit_amount: 1700 }, { totalFor, now: NOW });
+      expect((await listQuotes(tx, s.rfq.id)).find((x) => x.id === hand.quoteId)!.evidence).toEqual({});
+    });
+  });
+  it('a junk evidence value is cleaned: only short keys with text, at most 600 characters', async () => {
+    const w = await world(worlds);
+    await as(w, async (tx) => {
+      const s = await setup(tx, w);
+      const r = await recordPartnerReply(tx, input(s), deps(quoteRead({ evidence: { price: 'x'.repeat(2000), 'BAD KEY': 'no', transit: '', carrier: 5 } })));
+      const ev = (await listQuotes(tx, s.rfq.id)).find((x) => x.id === r.quoteId)!.evidence;
+      expect(Object.keys(ev)).toEqual(['price']);
+      expect(ev.price!.length).toBeLessThanOrEqual(600);
+    });
+  });
+  it('correcting a field removes that field’s sentence and marks it typed; the others stay', async () => {
+    const w = await world(worlds);
+    await as(w, async (tx) => {
+      const s = await setup(tx, w);
+      const r = await recordPartnerReply(tx, input(s), deps(withEvidence()));
+      const c = await correctQuote(tx, 'user:p', r.quoteId!, { transit_days: 21, routing: 'direct', via_port: null }, { totalFor });
+      expect(c.changed).toEqual(expect.arrayContaining(['transit_days', 'routing']));
+      const ev = (await listQuotes(tx, s.rfq.id)).find((x) => x.id === r.quoteId)!.evidence;
+      expect(ev.transit).toBeUndefined();
+      expect(ev.routing).toBeUndefined();
+      expect(ev.via).toBeUndefined();
+      expect(ev.price).toBe('USD 1850 per 40HC, 28 days.');
+      expect(ev.coverage).toBe('port to door');
+      expect(ev.typed!.split(',').sort()).toEqual(['routing', 'transit', 'via']);
+      // correcting the price takes the price sentence away too
+      await correctQuote(tx, 'user:p', r.quoteId!, { unit_amount: 1900 }, { totalFor });
+      const again = (await listQuotes(tx, s.rfq.id)).find((x) => x.id === r.quoteId)!.evidence;
+      expect(again.price).toBeUndefined();
+      expect(again.typed!.split(',')).toContain('price');
+    });
+  });
+});
+
+describe('the reader is given the cargo and the company’s volumetric divisor; what it worked out is stored', () => {
+  it('the context carries weight, volume and the divisor (6000 by default, the company’s setting when it is set)', async () => {
+    const w = await world(worlds);
+    await as(w, async (tx) => {
+      const s = await setup(tx, w);
+      const a = deps(null);
+      await recordPartnerReply(tx, input(s, { messageId: '<d1@han.example>' }), a);
+      expect(a.readReply.calls[0]!.volumetricDivisor).toBe(6000);
+      expect(a.readReply.calls[0]!.cargo).toEqual({ weightKg: expect.anything(), volumeCbm: expect.anything() });
+      await tx.query(`UPDATE company_setting SET volumetric_divisor = 5000`);
+      const b = deps(null);
+      await recordPartnerReply(tx, input(s, { messageId: '<d2@han.example>', body: 'again' }), b);
+      expect(b.readReply.calls[0]!.volumetricDivisor).toBe(5000);
+    });
+  });
+  it('a total the reader worked out (an air weight break on the chargeable weight) is stored instead of totalFor’s', async () => {
+    const w = await world(worlds);
+    await as(w, async (tx) => {
+      const s = await setup(tx, w);
+      const r = await recordPartnerReply(tx, input(s), deps(quoteRead({ unit: 'per_kg', unit_amount: 3.1, worked_total: 1488, charge_notes: ['Chargeable weight 480.0 kg (volume 2.88 cbm x 166.67 = 480 kg, actual 450 kg); break +300 kg applies: USD 3.10/kg; total USD 1,488.00'] })));
+      const q = (await listQuotes(tx, s.rfq.id)).find((x) => x.id === r.quoteId)!;
+      expect(Number(q.total_amount)).toBe(1488);
+      expect(q.charge_notes[0]).toContain('Chargeable weight 480.0 kg');
+    });
+  });
+  it('what the checks dropped is kept as the note of a reply that read nothing', async () => {
+    const w = await world(worlds);
+    await as(w, async (tx) => {
+      const s = await setup(tx, w);
+      const none = { ...deps(null), readReply: async () => ({ read: null, usedModel: true, modelFailed: false, notes: ['The sentence the model gave for the price (“x”) is not in the mail: the price was dropped.'] }) };
+      const r = await recordPartnerReply(tx, input(s), none);
+      expect(r.outcome).toBe('nothing');
+      expect((await tx.query(`SELECT note FROM partner_reply WHERE id = $1`, [r.replyId])).rows[0]!.note).toMatch(/price was dropped/);
+    });
+  });
+});
+
+describe('pickReplyOption also settles the other readings that are complete prices: a disagreement and the breaks of a table with no chargeable weight', () => {
+  const breaks = (): PartnerReplyRead => ({
+    kind: 'options', read_by: 'model', reason: 'needs_chargeable_weight', why: 'The mail lists weight breaks but the request holds no weight or volume.',
+    options: [{ currency: 'USD', unit_amount: 5.2, unit: 'per_kg', unit_said: '-45 kg', label: '-45 kg: USD 5.20/kg', evidence: '-45kg 5.20 USD/kg' }, { currency: 'USD', unit_amount: 3.6, unit: 'per_kg', unit_said: '+100 kg', label: '+100 kg: USD 3.60/kg', evidence: '+100kg 3.60 USD/kg' }],
+  } as PartnerReplyRead);
+  it('needs_chargeable_weight: the person picks a break; the quote is read, unsure, and carries the break’s sentence', async () => {
+    const w = await world(worlds);
+    await as(w, async (tx) => {
+      const s = await setup(tx, w);
+      const r = await recordPartnerReply(tx, input(s), deps(breaks));
+      expect(r.outcome).toBe('options');
+      expect(JSON.parse((await tx.query(`SELECT note FROM partner_reply WHERE id = $1`, [r.replyId])).rows[0]!.note)).toMatchObject({ reason: 'needs_chargeable_weight', options: [{ evidence: '-45kg 5.20 USD/kg' }, { evidence: '+100kg 3.60 USD/kg' }] });
+      await pickReplyOption(tx, `user:${w.user}`, r.replyId, 1, { totalFor, rfqId: s.rfq.id });
+      const q = (await listQuotes(tx, s.rfq.id))[0]!;
+      expect(q).toMatchObject({ unit_amount: 3.6, unit: 'per_kg', source: 'read', confidence: 'unsure' });
+      expect(q.evidence).toMatchObject({ price: '+100kg 3.60 USD/kg' });
+    });
+  });
+  it('disagree: the person picks the model’s or the rules’ reading; needs_person (a figure with no unit) cannot be picked', async () => {
+    const w = await world(worlds);
+    await as(w, async (tx) => {
+      const s = await setup(tx, w);
+      const dis = await recordPartnerReply(tx, input(s, { messageId: '<dis@han.example>' }), deps({ kind: 'options', read_by: 'model+rules disagree', reason: 'disagree', why: 'different', options: [{ currency: 'USD', unit_amount: 46, unit: 'per_cbm', label: 'Read by the model', evidence: 'O/F USD 46/cbm' }, { currency: 'USD', unit_amount: 55, unit: 'per_cbm', label: 'Read by the rules', evidence: '=> USD 55/cbm' }] } as PartnerReplyRead));
+      await pickReplyOption(tx, `user:${w.user}`, dis.replyId, 1, { totalFor });
+      expect((await listQuotes(tx, s.rfq.id))[0]!).toMatchObject({ unit_amount: 55, unit: 'per_cbm', confidence: 'unsure' });
+      const np = await recordPartnerReply(tx, input(s, { messageId: '<np@han.example>', body: 'np' }), deps({ kind: 'options', options: [], read_by: 'model', reason: 'needs_person', why: 'no unit' } as PartnerReplyRead));
+      await expect(pickReplyOption(tx, `user:${w.user}`, np.replyId, 0, { totalFor })).rejects.toMatchObject({ code: 'conflict' });
+    });
+  });
+});

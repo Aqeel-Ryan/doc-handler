@@ -103,12 +103,12 @@ export const bytes = (s: string | number): Uint8Array => (typeof s === 'number' 
 export function quoteRead(over: Record<string, unknown> = {}): PartnerReplyRead {
   return {
     kind: 'quote', currency: 'USD', unit_amount: 1850, unit: 'per_container' as QuoteUnit, transit_days: 28, etd: '2026-12-22', valid_until: '2026-12-31', carrier: 'MSC', notes: null,
-    routing: 'via_hub', via_port: 'Jebel Ali', coverage: { from: 'port', to: 'door', covers_to: 'Doha warehouse', text: 'port to door' }, charges: [], charge_notes: [], warnings: [], confidence: 'likely', read_by: 'rules', ...over,
+    routing: 'via_hub', via_port: 'Jebel Ali', coverage: { from: 'port', to: 'door', covers_to: 'Doha warehouse', text: 'port to door' }, charges: [], charge_notes: [], warnings: [], confidence: 'likely', read_by: 'rules', evidence: { price: 'USD 1850 per 40HC, 28 days.' }, ...over,
   } as PartnerReplyRead;
 }
-export const readerReturning = (read: PartnerReplyRead | (() => PartnerReplyRead)): ReadPartnerReply & { calls: Array<{ subject: string; body: string; attachments?: string; lane: { mode: Mode }; incoterm: string | null }> } => {
-  const calls: Array<{ subject: string; body: string; attachments?: string; lane: { mode: Mode }; incoterm: string | null }> = [];
-  const fn = (async (mail: ReplyMail, ctx: QuoteReaderContext) => { calls.push({ subject: mail.subject, body: mail.body, attachments: mail.attachments, lane: ctx.lane, incoterm: ctx.incoterm }); return { read: typeof read === 'function' ? read() : read, usedModel: false, modelFailed: false, notes: [] }; }) as unknown as ReadPartnerReply & { calls: typeof calls };
+export const readerReturning = (read: PartnerReplyRead | (() => PartnerReplyRead)): ReadPartnerReply & { calls: Array<{ subject: string; body: string; attachments?: string; lane: { mode: Mode }; incoterm: string | null; cargo?: { weightKg: number | null; volumeCbm: number | null }; volumetricDivisor?: number }> } => {
+  const calls: Array<{ subject: string; body: string; attachments?: string; lane: { mode: Mode }; incoterm: string | null; cargo?: { weightKg: number | null; volumeCbm: number | null }; volumetricDivisor?: number }> = [];
+  const fn = (async (mail: ReplyMail, ctx: QuoteReaderContext) => { calls.push({ subject: mail.subject, body: mail.body, attachments: mail.attachments, lane: ctx.lane, incoterm: ctx.incoterm, cargo: ctx.cargo, volumetricDivisor: ctx.volumetricDivisor }); return { read: typeof read === 'function' ? read() : read, usedModel: false, modelFailed: false, notes: [] }; }) as unknown as ReadPartnerReply & { calls: typeof calls };
   fn.calls = calls;
   return fn;
 };

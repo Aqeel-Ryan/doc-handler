@@ -5,6 +5,7 @@ import { expiredWarning, readCharges, saidBasis } from './charges.ts';
 import { coverageSaid, routingSaid } from './coverage.ts';
 import { CURRENCIES, CURRENCY_ALT, codeOk, normaliseCurrencyWords, toIso } from './currencies.ts';
 import { chargeText, rulesText } from './text.ts';
+import { DIRECT_WORDS, lineWith } from './ground.ts';
 
 /** The rules' reading of a partner's reply: no model. What the model path checks against, and the whole reading when there is no model. */
 export type RulesRead = PartnerQuoteRead | PartnerDecline | PartnerOptions | null;
@@ -26,7 +27,7 @@ function ambiguousFigure(c: Cand & { token: string }): PartnerOptions {
   const [whole, frac] = c.token.split('.') as [string, string];
   const decimalWords = `${wordsOf(Number(whole))}${/[1-9]/.test(frac) ? ` point ${frac.replace(/0+$/, '').split('').map((d) => ONES[Number(d)]).join(' ')}` : ''}`;
   const thousands = Number(whole) * 1000 + Number(frac);
-  const base = { currency: c.currency, unit: c.unit, ...(c.said ? { unit_said: c.said } : {}) };
+  const base = { currency: c.currency, unit: c.unit, ...(c.said ? { unit_said: c.said } : {}), evidence: c.line.trim().slice(0, 300) };
   return {
     kind: 'options', read_by: 'rules', reason: 'ambiguous_figure',
     why: `“${c.token}” is written with a dot and exactly three digits: it could be ${round2(c.amount)} or ${thousands.toLocaleString('en-US')}. Nothing was taken; pick the one the partner means.`,
@@ -49,7 +50,7 @@ function transitSaid(text: string): RegExpExecArray | null {
 }
 
 interface Cand { currency: string; amount: number; unit: QuoteUnit; said?: string; line: string; seg: string; stale: boolean; odd: boolean; token: string }
-type Found = { currency: string; amount: number; unit: QuoteUnit; said?: string };
+type Found = { currency: string; amount: number; unit: QuoteUnit; said?: string; /** The line of the mail the price was read from, when the rules know it. */ line?: string };
 
 /** A currency and a figure, either order: "USD 1,450" or "1,450 USD". The groups are named so one pattern holds both. */
 const PRICE = (k: string) => String.raw`(?:(?<c${k}>${CURRENCY_ALT}|US\$|\$|€|£)[ \t]*(?<n${k}>\d[\d,.']*\d|\d)|(?<m${k}>\d[\d,.']*\d|\d)[ \t]*(?<d${k}>${CURRENCY_ALT})(?![A-Za-z]))`;
@@ -176,7 +177,7 @@ export function heuristicQuote(mail: ReplyMail, today: Date, lane: RulesLane | n
     if (totalish) pick = totalish;
     else if (distinct.size === 1) pick = live[0]!;
     else if (live.every((c) => c.currency === live[0]!.currency && c.unit === live[0]!.unit && PART.test(c.seg || c.line))) {
-      found = { currency: live[0]!.currency, unit: live[0]!.unit, said: live[0]!.said, amount: round2(live.reduce((t, c) => t + c.amount, 0)) };
+      found = { currency: live[0]!.currency, unit: live[0]!.unit, said: live[0]!.said, amount: round2(live.reduce((t, c) => t + c.amount, 0)), line: live.map((c) => c.line.trim()).join(' | ') };
       priceNote = `Added up the parts the mail lists (${live.map((c) => c.amount).join(' + ')}): check the total.`; priceUncertain = true;
     } else {
       // Several different prices that are neither parts of one rate nor a total: options. Nothing is taken; a person chooses.
@@ -202,7 +203,7 @@ export function heuristicQuote(mail: ReplyMail, today: Date, lane: RulesLane | n
       const isCur = (s: string) => CURRENCIES.concat(['US$', '$', '€', '£']).some((c) => c.toLowerCase() === s.toLowerCase());
       const [curTok, amtTok] = isCur(l[1]!) ? [l[1]!, l[2]!] : [l[2]!, l[1]!];
       const n = parseAmount(amtTok);
-      if (n && n >= 50 && codeOk(curTok) && !notFreight.has(`${toIso(curTok)}|${round2(n)}`)) found = { currency: toIso(curTok), amount: n, unit: 'lump_sum' }; // a freight total is never under 50
+      if (n && n >= 50 && codeOk(curTok) && !notFreight.has(`${toIso(curTok)}|${round2(n)}`)) found = { currency: toIso(curTok), amount: n, unit: 'lump_sum', line: l[0].trim() }; // a freight total is never under 50
     }
   }
   // A rate sheet: a table with one row per container size (or an LCL rate per cbm), the currency in a heading.
@@ -217,22 +218,34 @@ export function heuristicQuote(mail: ReplyMail, today: Date, lane: RulesLane | n
   // "30-32 days": the LONGER end is kept, because the transit time is used to check the customer's deadline.
   const transit = transitSaid(text);
   const D = String.raw`((?:end|eom)(?: of)?\s+[A-Za-z]{3,9}(?:,?\s+\d{4})?|\d{1,2}[\s/.-]+[A-Za-z]{3,9}\.?[\s/.,-]+(?:\d{4}|\d{2}(?![:\d]))|\d{4}-\d{2}-\d{2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9}(?:,?\s+\d{4})?|[A-Za-z]{3,9}\.?\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{4})?)`;
-  const dt = (re: RegExp) => { const m = re.exec(text); return m ? parseLooseDate(m[1]!, today) : null; };
+  const dtm = (re: RegExp): { d: string | null; said: string | null } => { const m = re.exec(text); return m ? { d: parseLooseDate(m[1]!, today), said: m[0].trim() } : { d: null, said: null }; };
   // "Carrier: ONE" says it outright; the others are a fallback. A quotation as a PDF or Word table has no colon: a label at the start of a line, then the value (starting with a capital or a
   // digit, so "Carrier will confirm" is not read as a carrier). The text has its runs of spaces already collapsed, so a space is all that is left between label and value.
   const carrier = /\bcarrier\s*[:-]\s*([A-Za-z0-9 &./-]{2,40})/i.exec(text) ?? /(?:line|vessel|service)\s*[:-]\s*([A-Za-z0-9 &./-]{2,40})/i.exec(text)
     ?? /^[ \t]*(?:[Cc]arrier|CARRIER|[Ss]hipping [Ll]ine|[Oo]cean [Cc]arrier|[Aa]irline)[ \t]+([A-Z0-9][A-Za-z0-9 &./-]{1,39})/m.exec(text); // no i flag: the value must really start with a capital or a digit
   const route = routingSaid(text);
-  const validUntil = dt(new RegExp(String.raw`(?:valid(?:ity)?|good|ساري(?:\s+المفعول)?|صالح)\s*[:-]?\s*(?:until|till|through|to|thru|حتى|لغاية|إلى)?\s*${D}`, 'i'));
+  const validity = dtm(new RegExp(String.raw`(?:valid(?:ity)?|good|ساري(?:\s+المفعول)?|صالح)\s*[:-]?\s*(?:until|till|through|to|thru|حتى|لغاية|إلى)?\s*${D}`, 'i'));
+  const validUntil = validity.d;
+  const etdM = dtm(new RegExp(String.raw`(?:etd|sailing|sails|departure|departs|vessel departs)[^.\n\d]{0,25}${D}`, 'i'));
+  const coverage = coverageSaid(text);
+  const lineOf = (needle: string | null | undefined): string | null => (needle ? text.split('\n').map((l) => l.trim()).find((l) => l.includes(needle)) ?? null : null);
+  // The sentence behind each value, when the rules know it (the rules' own matched words or the line they sit on). Absent = the rules cannot say.
+  const evidence: Record<string, string> = {};
+  const put = (k: string, v: string | null | undefined) => { if (v) evidence[k] = v.replace(/\s+/g, ' ').trim().slice(0, 400); };
+  put('price', found.line); put('currency', found.line); put('unit', found.line);
+  put('transit', transit ? lineOf(transit[0]) ?? transit[0] : null); put('validity', validity.said); put('etd', etdM.said);
+  put('carrier', carrier ? lineOf(carrier[0].trim()) ?? carrier[0] : null);
+  put('routing', route ? (route.via_port ? lineOf(route.via_port) : lineWith(text, DIRECT_WORDS)) : null); put('via', route?.via_port ? lineOf(route.via_port) : null);
+  put('coverage', coverage?.text);
   return {
     kind: 'quote', currency: found.currency, unit_amount: found.amount, unit: found.unit, ...(found.said ? { unit_said: found.said } : {}),
     transit_days: transit ? Math.max(+transit[1]!, +(transit[2] ?? 0)) : null,
-    etd: dt(new RegExp(String.raw`(?:etd|sailing|sails|departure|departs|vessel departs)[^.\n\d]{0,25}${D}`, 'i')),
+    etd: etdM.d,
     valid_until: validUntil,
     carrier: carrier ? carrier[1]!.trim().replace(/\s+/g, ' ') : null, notes: conditionsOf(text, priceNote ?? (confidence === 'unsure' ? 'Read from a rate sheet: check the price against the attachment.' : null)),
-    routing: route?.routing ?? null, via_port: route?.via_port ?? null, coverage: coverageSaid(text),
+    routing: route?.routing ?? null, via_port: route?.via_port ?? null, coverage,
     charges: extras.charges, charge_notes: extras.charge_notes, warnings: [...(validUntil && expiredWarning(validUntil, today) ? [expiredWarning(validUntil, today)!] : []), ...extras.warnings],
-    confidence, read_by: 'rules',
+    confidence, read_by: 'rules', evidence,
   };
 }
 
