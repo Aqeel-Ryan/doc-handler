@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react';
 import { apiFetch, errorText, json } from '@/lib/client';
 import type { Customer } from '@/lib/types';
 import { Icon, Latin } from '@/components/ui';
-import { T, useTr } from '@/components/T';
+import { T, TD, useTr } from '@/components/T';
+import { NAME_SOURCE_WORDS, READINESS_WORDS } from '@/lib/rfq';
 
 export interface Person { id: string; name: string }
 
@@ -98,6 +99,75 @@ export function CustomerPick({ rfqId, need, customer }: { rfqId: string; need: '
             </select>
           </label>
           <div><button type="button" className="button primary" disabled={busy || (need === 'contact' && !contactId)} onClick={() => void save()}><T>Use this customer</T></button></div>
+        </div>
+      )}
+      {err && <p className="form-error" role="alert" style={{ margin: '8px 0 0' }}>{err}</p>}
+    </div>
+  );
+}
+
+
+/** The customer's name was made from a mail and is "not confirmed". Sourcing goes on; a quotation cannot be drafted until a person confirms it (one click) or corrects it. */
+export function NameConfirm({ rfqId, name, source, canEdit }: { rfqId: string; name: string; source: string | null | undefined; canEdit: boolean }) {
+  const tr = useTr();
+  const router = useRouter();
+  const [edit, setEdit] = useState(false);
+  const [value, setValue] = useState(name);
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  async function confirm(body: Record<string, unknown>) {
+    setBusy(true); setErr(null);
+    const r = await apiFetch(`/rfqs/${encodeURIComponent(rfqId)}/customer-name`, json('POST', body)).catch(() => null);
+    setBusy(false);
+    if (!r || !r.ok) return setErr(r ? await errorText(r) : tr('The service is not answering. Try again in a moment.'));
+    router.refresh();
+  }
+  const how = source ? NAME_SOURCE_WORDS[source] : undefined;
+  return (
+    <div className="notice" data-testid="name-confirm" role="status">
+      <p style={{ margin: '0 0 8px', display: 'flex', gap: 8, alignItems: 'center' }}><Icon name="alert" />
+        <span><b><T>Customer name not confirmed:</T></b> <Latin>{name}</Latin>{how ? <> (<TD>{how}</TD>)</> : null}. <T>Partner requests can go ahead. A quotation cannot be drafted until you confirm the name.</T></span></p>
+      {canEdit && !edit && (
+        <div className="row-wrap">
+          <button type="button" className="button primary" data-testid="name-ok" disabled={busy} onClick={() => void confirm({})}><T>This name is right</T></button>
+          <button type="button" className="button" data-testid="name-edit" onClick={() => setEdit(true)}><T>Correct it</T></button>
+        </div>
+      )}
+      {canEdit && edit && (
+        <div className="row-wrap">
+          <label className="field" style={{ margin: 0 }}><span className="visually-hidden"><T>Customer name</T></span><input className="input" name="customerName" dir="auto" value={value} onChange={(e) => setValue(e.target.value)} /></label>
+          <button type="button" className="button primary" data-testid="name-save" disabled={busy || !value.trim()} onClick={() => void confirm({ name: value.trim() })}><T>Save and confirm</T></button>
+        </div>
+      )}
+      {err && <p className="form-error" role="alert" style={{ margin: '8px 0 0' }}>{err}</p>}
+    </div>
+  );
+}
+
+/** What is still missing before partner requests can start, by field; and, for a possible duplicate, the one decision a person can make here: release the hold with a note. */
+export function Readiness({ rfqId, missing, canEdit }: { rfqId: string; missing: Array<{ field: string; text: string }>; canEdit: boolean }) {
+  const tr = useTr();
+  const router = useRouter();
+  const [note, setNote] = useState('');
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  async function release() {
+    setBusy(true); setErr(null);
+    const r = await apiFetch(`/rfqs/${encodeURIComponent(rfqId)}/release-hold`, json('POST', { note: note.trim() })).catch(() => null);
+    setBusy(false);
+    if (!r || !r.ok) return setErr(r ? await errorText(r) : tr('The service is not answering. Try again in a moment.'));
+    router.refresh();
+  }
+  return (
+    <div className="notice" data-testid="readiness" role="status">
+      <p style={{ margin: '0 0 6px', display: 'flex', gap: 8, alignItems: 'center' }}><Icon name="alert" /><b><T>Partner requests cannot start yet. Still missing:</T></b></p>
+      <ul style={{ margin: '0 0 8px', paddingInlineStart: 22 }}>
+        {missing.map((m) => <li key={m.field} data-field={m.field}>{READINESS_WORDS[m.field] ? <TD>{READINESS_WORDS[m.field]!}</TD> : m.text}</li>)}
+      </ul>
+      {canEdit && missing.some((m) => m.field === 'duplicate') && (
+        <div className="row-wrap">
+          <label className="field" style={{ margin: 0 }}><span className="visually-hidden"><T>Why it is released</T></span><input className="input" name="releaseNote" dir="auto" placeholder={tr('Why it is not a duplicate')} value={note} onChange={(e) => setNote(e.target.value)} /></label>
+          <button type="button" className="button" data-testid="release-hold" disabled={busy || note.trim().length < 3} onClick={() => void release()}><T>Release the hold</T></button>
         </div>
       )}
       {err && <p className="form-error" role="alert" style={{ margin: '8px 0 0' }}>{err}</p>}

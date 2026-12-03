@@ -208,3 +208,13 @@ export function equipmentText(mode: Mode | null | undefined, eq: Record<string, 
   const known = new Map((mode ? EQUIPMENT[mode] : []).map((f) => [f.key, f.label]));
   return Object.entries(eq).filter(([, v]) => v !== null && v !== undefined && v !== '').map(([k, v]) => `${known.has(k) ? label(known.get(k)!) : k}: ${String(v)}`).join(', ');
 }
+
+/** Which field is missing before partner requests can start, in plain words by the API's field name (a field not listed shows the API's own sentence). */
+export const READINESS_WORDS: Record<string, string> = {
+  origin: uiText('Where it ships from'), destination: uiText('Where it ships to'), mode: uiText('How it moves (the mode)'), container_type: uiText('Container type'),
+  count: uiText('How many containers'), cbm: uiText('Volume and weight'), kg: uiText('Weight'), trucks: uiText('How many trucks'), truck_type: uiText('Truck type'),
+  pallets: uiText('Size of the load'), customer: uiText('The customer'), duplicate: uiText('Decide about the possible duplicate'), customer_name: uiText('Confirm the customer name'),
+};
+export const NAME_SOURCE_WORDS: Record<string, string> = {
+  domain: uiText('taken from the email address'), contact: uiText('taken from the sender\'s name'), signature: uiText('read from the mail'), request: uiText('named in the request'),
+};

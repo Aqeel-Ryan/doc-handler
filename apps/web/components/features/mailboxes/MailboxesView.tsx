@@ -46,6 +46,7 @@ function BoxRow({ b, mine, isOwner }: { b: Mailbox; mine: boolean; isOwner: bool
   const tr = useTr();
   const router = useRouter();
   const [err, setErr] = useState<string | null>(null);
+  const [lookback, setLookback] = useState(0);
   const run = async (path: string, init: RequestInit) => {
     setErr(null);
     const r = await apiFetch(path, init);
@@ -67,8 +68,13 @@ function BoxRow({ b, mine, isOwner }: { b: Mailbox; mine: boolean; isOwner: bool
             {b.syncState === 'active'
               ? <p className="small muted" style={{ margin: 0 }} data-testid="reading-on"><T>Spot is reading new mail in this mailbox.</T></p>
               : <>
-                  <p className="small muted" style={{ margin: '0 0 6px', maxInlineSize: 280 }}><T>Spot is not reading this mailbox yet. Start reading and mail that arrives from now on becomes RFQs, or a card for a person. Older mail is never read.</T></p>
-                  <button className="button small primary" type="button" data-testid="start-reading" onClick={() => run(`/mailboxes/${encodeURIComponent(b.id)}/reading`, json('POST', {}))}>{tr('Start reading')}</button>
+                  <p className="small muted" style={{ margin: '0 0 6px', maxInlineSize: 280 }}><T>Spot is not reading this mailbox yet. Start reading and mail that arrives from now on becomes RFQs, or a card for a person. Mail older than that is never read. Old mail follows every normal rule, and nothing is ever sent.</T></p>
+                  <label className="field" style={{ margin: '0 0 6px', maxInlineSize: 280 }}><span><T>Also read older mail</T></span>
+                    <select className="input" name="lookback" value={lookback} onChange={(e) => setLookback(Number(e.target.value))}>
+                      <option value={0}>{tr('No, only mail that arrives from now')}</option><option value={1}>{tr('Mail of the last day')}</option><option value={3}>{tr('Mail of the last 3 days')}</option><option value={7}>{tr('Mail of the last 7 days')}</option>
+                    </select>
+                  </label>
+                  <button className="button small primary" type="button" data-testid="start-reading" onClick={() => run(`/mailboxes/${encodeURIComponent(b.id)}/reading`, json('POST', { lookbackDays: lookback }))}>{tr('Start reading')}</button>
                 </>}
             {b.lastError && <p className="small muted" style={{ margin: '6px 0 0' }}><Latin>{b.lastError}</Latin></p>}
           </div>

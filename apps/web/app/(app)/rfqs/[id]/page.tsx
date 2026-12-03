@@ -4,7 +4,7 @@ import { equipmentText, flagEmoji, formatWhen, howArrivedText, MODE_META, placeT
 import type { RfqDetail, Team } from '@/lib/types';
 import { Card, Icon, Latin, PageHead, StatusPill } from '@/components/ui';
 import { T, TD } from '@/components/T';
-import { AssigneeControls, CustomerPick } from '@/components/features/rfqs/RfqActions';
+import { AssigneeControls, CustomerPick, NameConfirm, Readiness } from '@/components/features/rfqs/RfqActions';
 import { RfqEdit } from '@/components/features/rfqs/RfqEdit';
 import { Drafts } from '@/components/features/rfqs/Drafts';
 
@@ -13,7 +13,7 @@ export default async function RfqPage({ params }: { params: Promise<{ id: string
   const { id } = await params;
   const detail = await api<RfqDetail>(`/rfqs/${encodeURIComponent(id)}`);
   const [me, team, tr, lang] = await Promise.all([getMe(), apiMaybe<Team>('/team'), getTr(), getLang()]);
-  const { rfq, lanes, messages, timeline } = detail;
+  const { rfq, lanes, messages, timeline, readiness } = detail;
   const lane = lanes[0];
   const people = (team?.users ?? []).filter((u) => u.status === 'active').map((u) => ({ id: u.id, name: u.displayName }));
   // Timeline entries carry people as ids (data.to, data.from); the names come from the team list and the current assignee.
@@ -58,6 +58,8 @@ export default async function RfqPage({ params }: { params: Promise<{ id: string
       )}
       {rfq.heldReason && <div className="notice" data-testid="held-reason" role="status">{rfq.heldReason}</div>}
       {rfq.customerPickNeeded && <CustomerPick rfqId={rfq.id} need={rfq.customerPickNeeded} customer={rfq.customer} />}
+      {rfq.customer && rfq.customer.nameConfirmed === false && <NameConfirm rfqId={rfq.id} name={rfq.customer.name} source={rfq.customer.nameSource} canEdit={rfq.canEdit} />}
+      {readiness && !readiness.partnerRequests.ok && <Readiness rfqId={rfq.id} missing={readiness.partnerRequests.missing} canEdit={rfq.canEdit} />}
 
       <div className="grid-2">
         <div className="stack">

@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import { acceptInvite, createCompany, createInvite } from '@spot/access';
 import { createPool, withTenant } from '@spot/db';
+import { createRfq } from '@spot/intake/service';
 import { loadEnv } from '@spot/db/env';
 import { loadUnlocode, parseUnlocodeCsv } from '@spot/db/unlocode';
 import { UNLOCODE_SEED_PATH } from '@spot/kernel';
@@ -20,6 +21,15 @@ await withTenant(db, c.tenantId, async (tx) => {
     ['inside_other', 'boss@e2e.test', 'FYI lunch', 'From inside the company and not a request or a forward.'],
     ['unreadable', 'zed@carriers.test', 'Need a price', 'It could not be read as an enquiry, but it may be one.'],
   ]) await tx.query(`INSERT INTO triage_item (tenant_id, kind, from_addr, subject, received_at, reason) VALUES (app_current_tenant(), $1, $2, $3, now(), $4)`, [kind, from, subject, reason]);
+});
+// two RFQs whose customer name was made from a mail and is "not confirmed" (one to confirm with a click, one to correct)
+await withTenant(db, c.tenantId, async (tx) => {
+  const sara = (await tx.query(`SELECT id FROM app_user WHERE email = 'sara@e2e.test'`)).rows[0].id as string;
+  for (const name of ['Unconfirmed Click Co en', 'Unconfirmed Edit Co en', 'Unconfirmed Click Co ar', 'Unconfirmed Edit Co ar']) {   // one set per language project: a test changes its own
+    const cust = (await tx.query(`INSERT INTO customer (tenant_id, name, name_norm, name_confirmed, name_source) VALUES (app_current_tenant(), $1, $2, false, 'domain') RETURNING id`, [name, name.toLowerCase()])).rows[0].id as string;
+    await tx.query(`INSERT INTO customer_contact (tenant_id, customer_id, name, email) VALUES (app_current_tenant(), $1, 'Contact', $2)`, [cust, `c@${name.split(' ')[1]!.toLowerCase()}-${name.split(' ')[3]}.test`]);
+    await createRfq(tx, { source: 'inside_mail', actor: 'system:e2e-seed', customerId: cust, lane: { mode: 'FCL', originText: 'Shanghai', originLocode: null, destText: 'Hamad', destLocode: null, equipment: { containerType: '40HC', count: 1 } }, assignment: { assigneeId: sara, how: 'own_mailbox', note: null } });
+  }
 });
 console.log('e2e seed: places, company, owner@e2e.test, sara@e2e.test, two cards');
 await db.end();

@@ -82,7 +82,7 @@ export interface TimelineEntry { id: string; at: string; actor: string | null; a
 export interface RfqDetail {
   rfq: {
     id: string; reference: string; stage: string; status: string; statusLabel?: string; statusTone?: Tone; howArrived?: HowArrived;
-    customer: { id: string; name: string } | null; contact: { id: string; name: string; email: string | null } | null; customerPickNeeded: 'customer' | 'contact' | null;
+    customer: { id: string; name: string; nameConfirmed?: boolean; nameSource?: string | null } | null; contact: { id: string; name: string; email: string | null } | null; customerPickNeeded: 'customer' | 'contact' | null;
     assignee: { id: string; name: string } | null; assignedHow: HowArrived; assignedNote: string | null;
     requestedBy: { name: string | null; email: string | null } | null; forwardedByEmail: string | null; source: string; unverifiedSender: boolean;
     cargo: { goods: string | null; weightKg: number | null; volumeCbm: number | null; pieces: Array<string | Record<string, unknown>> | string | null; dangerousGoods: boolean; reefer: boolean; outOfGauge: boolean; incoterm: string | null; customerRole: 'buyer' | 'seller' | null; readyDate: string | null; neededBy: string | null };
@@ -92,6 +92,8 @@ export interface RfqDetail {
     canEdit: boolean; canClaim: boolean; canPassOn: boolean;
   };
   lanes: RfqLane[]; messages: RfqMessage[]; timeline: TimelineEntry[];
+  /** What is still missing before partner requests can start and before a quotation can be drafted, by field. */
+  readiness?: { partnerRequests: { ok: boolean; missing: Array<{ field: string; text: string }> }; quotation: { ok: boolean; missing: Array<{ field: string; text: string }> } };
 }
 
 export interface AssignmentRule { id?: string; mode?: string | null; originCountry?: string | null; destCountry?: string | null; cargoType?: string | null; assigneeId: string; enabled: boolean }
