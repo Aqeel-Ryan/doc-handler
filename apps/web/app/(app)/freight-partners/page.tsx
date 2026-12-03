@@ -1,6 +1,6 @@
-import { ComingPage } from '@/components/ui';
-import { T } from '@/components/T';
+import { redirect } from 'next/navigation';
 
+/** The old Records page: the partners now live at /partners. */
 export default function Page() {
-  return <ComingPage title={<T>Freight partners</T>} sentence={<T>Freight partners will hold the agents, lines and hauliers you ask for rates, and the lanes each one covers.</T>} />;
+  redirect('/partners');
 }

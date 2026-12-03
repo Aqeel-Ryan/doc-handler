@@ -1,18 +1,19 @@
 import Link from 'next/link';
 import { api, apiMaybe, getTr, lang as getLang, me as getMe } from '@/lib/api';
 import { equipmentText, flagEmoji, formatWhen, howArrivedText, MODE_META, placeText, piecesLines, statusTone, timelineWord, transPref } from '@/lib/rfq';
-import type { RfqDetail, Team } from '@/lib/types';
+import type { Partner, RfqDetail, Sourcing as SourcingData, Team } from '@/lib/types';
 import { Card, Icon, Latin, PageHead, StatusPill } from '@/components/ui';
 import { T, TD } from '@/components/T';
 import { AssigneeControls, CustomerPick, NameConfirm, Readiness } from '@/components/features/rfqs/RfqActions';
 import { RfqEdit } from '@/components/features/rfqs/RfqEdit';
 import { Drafts } from '@/components/features/rfqs/Drafts';
+import { Sourcing } from '@/components/features/sourcing/Sourcing';
 
 /** One RFQ. The API answers 404 for one that does not exist or that this person may not see; api() turns that into the plain not-found page. */
 export default async function RfqPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const detail = await api<RfqDetail>(`/rfqs/${encodeURIComponent(id)}`);
-  const [me, team, tr, lang] = await Promise.all([getMe(), apiMaybe<Team>('/team'), getTr(), getLang()]);
+  const [me, team, tr, lang, sourcing, partnerList] = await Promise.all([getMe(), apiMaybe<Team>('/team'), getTr(), getLang(), apiMaybe<SourcingData>(`/rfqs/${encodeURIComponent(id)}/sourcing`), apiMaybe<{ items: Partner[] }>('/partners')]);
   const { rfq, lanes, messages, timeline, readiness } = detail;
   const lane = lanes[0];
   const people = (team?.users ?? []).filter((u) => u.status === 'active').map((u) => ({ id: u.id, name: u.displayName }));
@@ -126,6 +127,8 @@ export default async function RfqPage({ params }: { params: Promise<{ id: string
           </Card>
         </div>
       </div>
+
+      {sourcing && <Sourcing rfqId={rfq.id} canEdit={rfq.canEdit} data={sourcing} missing={readiness?.partnerRequests.ok === false ? readiness.partnerRequests.missing : []} partners={partnerList?.items ?? []} />}
 
       <RfqEdit detail={detail} />
       <Drafts rfqId={rfq.id} messages={messages} customer={rfq.customer?.name ?? null} requestedBy={rfq.requestedBy?.name ?? rfq.requestedBy?.email ?? null} canEdit={rfq.canEdit} />

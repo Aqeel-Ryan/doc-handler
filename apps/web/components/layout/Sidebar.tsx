@@ -14,7 +14,7 @@ type NavItem = { href: string; label: string; icon: IconName };
 /** Records: looked up now and then. Each is a page that says what it will hold; they fill in later rounds. */
 const RECORDS: NavItem[] = [
   { href: '/customers', label: uiText('Customers'), icon: 'users' },
-  { href: '/freight-partners', label: uiText('Freight partners'), icon: 'anchor' },
+  { href: '/partners', label: uiText('Partners'), icon: 'anchor' },
   { href: '/rate-sheets', label: uiText('Rate sheets'), icon: 'table' },
   { href: '/destination-tariff', label: uiText('Destination tariff'), icon: 'percent' },
   { href: '/margin-rules', label: uiText('Margin rules'), icon: 'coins' },

@@ -1,0 +1,512 @@
+'use client';
+import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+import { apiFetch, errorText, json } from '@/lib/client';
+import { formatWhen, READINESS_WORDS } from '@/lib/rfq';
+import { CONFIDENCE_WORDS, coverageText, FILE_STATUS_WORDS, KIND_WORDS, MESSAGE_STATUS_WORDS, money, OUTCOME_WORDS, parseAmount, REQUEST_KIND_WORDS, routingText, UNIT_WORDS, UNITS } from '@/lib/sourcing';
+import type { Partner, Sourcing as SourcingData, SourcingQuote, SourcingReply, SourcingRequest, SourcingSuggestion } from '@/lib/types';
+import { Card, Icon, Latin, StatusPill } from '@/components/ui';
+import { T, TD, useLang, useTr, useTrD } from '@/components/T';
+
+type Missing = Array<{ field: string; text: string }>;
+interface Reply<D = unknown> { ok: boolean; data: D | null; text: string; missing?: Missing }
+
+/** One call to the API. A failure comes back as plain words in the reader's language; a refusal that lists missing fields (409 "not ready") also carries them. */
+async function send<D = unknown>(path: string, method: string, body: unknown, down: string): Promise<Reply<D>> {
+  const r = await apiFetch(path, json(method, body)).catch(() => null);
+  if (!r) return { ok: false, data: null, text: down };
+  if (r.ok) return { ok: true, data: (await r.json().catch(() => null)) as D | null, text: '' };
+  const copy = r.clone();
+  const text = await errorText(r);
+  const b = (await copy.json().catch(() => null)) as { error?: { params?: { missing?: Missing } } } | null;
+  return { ok: false, data: null, text, missing: Array.isArray(b?.error?.params?.missing) ? b.error.params.missing : undefined };
+}
+
+const Said = ({ s }: { s: { text: string; vars?: Record<string, string> } }) => <TD vars={s.vars}>{s.text}</TD>;
+
+/** "Partner prices": who to ask, the requests (as drafts: nothing is sent from here), the replies, and the prices read from them. Edit controls show only when the RFQ is the person's. */
+export function Sourcing({ rfqId, canEdit, data, missing, partners }: { rfqId: string; canEdit: boolean; data: SourcingData; missing: Missing; partners: Partner[] }) {
+  const lang = useLang();
+  const quotes = data.quotes.filter((q) => q.status === 'received');
+  return (
+    <Card as="section" className="section-card" aria-labelledby="src-h" data-testid="sourcing">
+      <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
+        <h2 id="src-h"><T>Partner prices</T></h2>
+        {data.stage === 'sourcing' && <StatusPill tone="wait" icon="clock"><T>Asking partners</T></StatusPill>}
+        {data.stage === 'compare' && <StatusPill tone="ok"><T>Closed for replies</T></StatusPill>}
+      </div>
+      <p className="note-box" data-testid="sourcing-no-send"><Icon name="info" /><span><T>Nothing is sent from here: the requests wait as drafts. A request never names the customer.</T></span></p>
+      {data.deadline && data.stage !== 'new' && <Deadline rfqId={rfqId} deadline={formatWhen(data.deadline, lang)} canEdit={canEdit} stage={data.stage} />}
+
+      <Suggestions rfqId={rfqId} canEdit={canEdit} suggestions={data.suggestions} missing={missing} />
+      <Requests rfqId={rfqId} canEdit={canEdit} requests={data.requests} holding={data.holding} />
+      <Replies rfqId={rfqId} canEdit={canEdit} replies={data.replies} partners={partners} />
+      <Quotes rfqId={rfqId} canEdit={canEdit} quotes={quotes} partners={partners} />
+      {canEdit && data.stage === 'sourcing' && <Close rfqId={rfqId} />}
+    </Card>
+  );
+}
+
+function Deadline({ rfqId, deadline, canEdit, stage }: { rfqId: string; deadline: string; canEdit: boolean; stage: string }) {
+  const tr = useTr();
+  const router = useRouter();
+  const [hours, setHours] = useState('24');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  async function extend() {
+    setBusy(true); setErr(null);
+    const r = await send(`/rfqs/${encodeURIComponent(rfqId)}/sourcing/extend`, 'POST', { hours: Number(hours) }, tr('The service is not answering. Try again in a moment.'));
+    setBusy(false);
+    if (!r.ok) return setErr(r.text);
+    router.refresh();
+  }
+  return (
+    <div className="stack" data-testid="deadline">
+      <p style={{ margin: 0 }}><Icon name="clock" size={18} /> <b><T vars={{ when: deadline }}>{'Replies are expected by {when}.'}</T></b></p>
+      {canEdit && stage !== 'new' && (
+        <div className="inline-form">
+          <label className="field" style={{ maxInlineSize: 240 }}><span><T>Wait longer by</T></span>
+            <select className="input" name="extendHours" value={hours} onChange={(e) => setHours(e.target.value)}>
+              <option value="12">{tr('12 hours')}</option><option value="24">{tr('1 day')}</option><option value="48">{tr('2 days')}</option><option value="72">{tr('3 days')}</option>
+            </select></label>
+          <button type="button" className="button" disabled={busy} data-testid="extend" onClick={() => void extend()}><Icon name="clock" /><T>Extend</T></button>
+        </div>
+      )}
+      {err && <p className="form-error" role="alert" style={{ margin: 0 }}>{err}</p>}
+    </div>
+  );
+}
+
+/** Who fits this lane, why, and who nearly does. Tick the ones to ask, then "Draft the requests". */
+function Suggestions({ rfqId, canEdit, suggestions, missing }: { rfqId: string; canEdit: boolean; suggestions: SourcingSuggestion[]; missing: Missing }) {
+  const tr = useTr();
+  const router = useRouter();
+  const lane = suggestions[0];
+  const [off, setOff] = useState<Set<string>>(new Set());
+  const [on, setOn] = useState<Set<string>>(new Set());
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [said, setSaid] = useState<string | null>(null);
+  const [notReady, setNotReady] = useState<Missing | null>(null);
+  const flip = (set: Set<string>, id: string, put: (s: Set<string>) => void) => { const n = new Set(set); if (n.has(id)) n.delete(id); else n.add(id); put(n); };
+  const lacking = notReady ?? missing;
+  const chosen = lane ? [...lane.matches.filter((m) => !off.has(m.partnerId)).map((m) => m.partnerId), ...lane.nearMisses.filter((m) => on.has(m.partnerId)).map((m) => m.partnerId)] : [];
+
+  async function start() {
+    setBusy(true); setErr(null); setSaid(null); setNotReady(null);
+    const r = await send<{ drafted: unknown[]; alreadyDrafted: unknown[]; noPartners: boolean }>(`/rfqs/${encodeURIComponent(rfqId)}/sourcing/start`, 'POST', { partnerIds: chosen }, tr('The service is not answering. Try again in a moment.'));
+    setBusy(false);
+    if (!r.ok) { if (r.missing) setNotReady(r.missing); else setErr(r.text); router.refresh(); return; }
+    const d = r.data;
+    setSaid(d?.noPartners ? tr('Nobody covers this lane yet. Tick a partner that nearly fits, or add one on the Partners page.') : tr('Drafts written: {n}. Already asked before: {m}. Nothing was sent.', { n: d?.drafted.length ?? 0, m: d?.alreadyDrafted.length ?? 0 }));
+    router.refresh();
+  }
+
+  return (
+    <div className="stack" data-testid="suggestions">
+      <h3><T>Who to ask</T></h3>
+      {!lane ? <p className="muted" style={{ margin: 0 }}><T>No lane yet.</T></p> : (
+        <>
+          {lane.problem && <p className="notice" style={{ margin: 0 }} data-testid="lane-problem" dir="auto">{lane.problem}</p>}
+          {lane.matches.length > 0 && (
+            <ul className="plain-list" data-testid="matches">
+              {lane.matches.map((m) => (
+                <li key={m.partnerId} data-testid="match" data-name={m.name}>
+                  <label className="check-row">
+                    <input type="checkbox" name={`ask-${m.name}`} checked={!off.has(m.partnerId)} disabled={!canEdit} onChange={() => flip(off, m.partnerId, setOff)} />
+                    <span><b dir="auto">{m.name}</b> <span className="chip">{KIND_WORDS[m.kind] ? <TD>{KIND_WORDS[m.kind]!}</TD> : m.kind}</span>
+                      <span className="small muted" style={{ display: 'block' }} dir="auto" data-testid="match-reason">{m.reason}</span>
+                      <span className="small muted" style={{ display: 'block' }} dir="ltr">{m.emails.join(', ')}</span></span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+          )}
+          {lane.matches.length === 0 && !lane.problem && <p className="muted" style={{ margin: 0 }} data-testid="no-match"><T>No partner covers this lane yet.</T></p>}
+          {lane.nearMisses.length > 0 && (
+            <div data-testid="near-misses">
+              <div className="eyebrow"><T>Nearly fit: tick one to ask it as well</T></div>
+              <ul className="plain-list">
+                {lane.nearMisses.map((m) => (
+                  <li key={m.partnerId} data-testid="near-miss" data-name={m.name}>
+                    <label className="check-row">
+                      <input type="checkbox" name={`near-${m.name}`} checked={on.has(m.partnerId)} disabled={!canEdit} onChange={() => flip(on, m.partnerId, setOn)} />
+                      <span><b dir="auto">{m.name}</b> <span className="chip">{KIND_WORDS[m.kind] ? <TD>{KIND_WORDS[m.kind]!}</TD> : m.kind}</span>
+                        <span className="small muted" style={{ display: 'block' }} dir="auto">{m.why}</span></span>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </>
+      )}
+      {lacking.length > 0 && (
+        <div className="notice" data-testid="sourcing-missing" role="status">
+          <p style={{ margin: '0 0 6px' }}><b><T>The requests cannot be drafted yet. Still missing:</T></b></p>
+          <ul style={{ margin: 0, paddingInlineStart: 22 }}>{lacking.map((m) => <li key={m.field} data-field={m.field}>{READINESS_WORDS[m.field] ? <TD>{READINESS_WORDS[m.field]!}</TD> : m.text}</li>)}</ul>
+        </div>
+      )}
+      {canEdit && (
+        <div className="row-wrap">
+          <button type="button" className="button primary" disabled={busy || lacking.length > 0 || chosen.length === 0} data-testid="start-sourcing" onClick={() => void start()}><Icon name="fileText" /><T>Draft the requests</T></button>
+          {chosen.length === 0 && lacking.length === 0 && <span className="small muted"><T>Tick at least one partner.</T></span>}
+        </div>
+      )}
+      {said && <p className="status-line ok" role="status" style={{ margin: 0 }} data-testid="start-result"><Icon name="check" size={18} />{said}</p>}
+      {err && <p className="form-error" role="alert" style={{ margin: 0 }}>{err}</p>}
+    </div>
+  );
+}
+
+/** The requests to partners: drafts first (edit or throw away), then those already sent. */
+function Requests({ rfqId, canEdit, requests, holding }: { rfqId: string; canEdit: boolean; requests: SourcingRequest[]; holding: SourcingData['holding'] }) {
+  const lang = useLang();
+  return (
+    <div className="stack" data-testid="requests">
+      <h3><T>Requests to partners</T></h3>
+      {requests.length === 0 ? <p className="muted" style={{ margin: 0 }}><T>No request yet.</T></p> : (
+        <ul className="stack plain-list">{requests.map((m) => <li key={m.id}><RequestDraft rfqId={rfqId} m={m} canEdit={canEdit} /></li>)}</ul>
+      )}
+      {holding.length > 0 && (
+        <p className="muted" style={{ margin: 0 }} data-testid="holding"><T>Asked, and no reply yet:</T> {holding.map((h, i) => <span key={h.partner_id}>{i > 0 && ', '}<b dir="auto">{h.name}</b>{h.sent_at ? <span className="small"> ({formatWhen(h.sent_at, lang)})</span> : null}</span>)}</p>
+      )}
+    </div>
+  );
+}
+
+function RequestDraft({ rfqId, m, canEdit }: { rfqId: string; m: SourcingRequest; canEdit: boolean }) {
+  const tr = useTr();
+  const router = useRouter();
+  const isDraft = m.status === 'draft';
+  const [subject, setSubject] = useState(m.subject);
+  const [body, setBody] = useState(m.body);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const dirty = subject !== m.subject || body !== m.body;
+  const down = tr('The service is not answering. Try again in a moment.');
+  async function save() {
+    setBusy(true); setMsg(null);
+    const r = await send(`/rfqs/${encodeURIComponent(rfqId)}/sourcing/drafts/${encodeURIComponent(m.id)}`, 'PATCH', { subject, body }, down);
+    setBusy(false);
+    if (!r.ok) return setMsg({ ok: false, text: r.text });
+    setMsg({ ok: true, text: tr('Saved') }); router.refresh();
+  }
+  async function discard() {
+    setBusy(true); setMsg(null);
+    const r = await send(`/rfqs/${encodeURIComponent(rfqId)}/sourcing/drafts/${encodeURIComponent(m.id)}/discard`, 'POST', undefined, down);
+    setBusy(false);
+    if (!r.ok) return setMsg({ ok: false, text: r.text });
+    router.refresh();
+  }
+  const kind = REQUEST_KIND_WORDS[m.kind];
+  const status = MESSAGE_STATUS_WORDS[m.status];
+  return (
+    <article className="draft" data-testid="sourcing-draft" data-partner={m.partnerName}>
+      <p className="draft-to">
+        <Icon name="mail" size={18} />
+        <span><T vars={{ name: m.partnerName }}>{'To: {name}'}</T>{kind && <> · <TD>{kind}</TD></>}</span>{' '}
+        <StatusPill tone={isDraft ? 'need' : 'ok'} icon={isDraft ? 'edit' : 'check'}>{status ? <TD>{status}</TD> : m.status}</StatusPill>
+      </p>
+      <p className="muted small" style={{ margin: 0 }} dir="ltr">{m.to.join(', ')}</p>
+      <label className="field"><span><T>Subject</T></span><input className="input" name="sdraftSubject" dir="auto" value={subject} readOnly={!canEdit || !isDraft} onChange={(e) => setSubject(e.target.value)} /></label>
+      <label className="field"><span><T>Message</T></span><textarea name="sdraftBody" dir="auto" rows={9} value={body} readOnly={!canEdit || !isDraft} onChange={(e) => setBody(e.target.value)} /></label>
+      {m.remindersSent > 0 && <p className="muted small" style={{ margin: 0 }}><T vars={{ n: m.remindersSent }}>{'Reminders sent: {n}'}</T></p>}
+      {m.chaseStopped && <p className="muted small" style={{ margin: 0 }}><T>Reminders to this partner have stopped.</T></p>}
+      {canEdit && isDraft && (
+        <div className="save-row">
+          <button type="button" className="button" disabled={busy || !dirty} data-testid="sdraft-save" onClick={() => void save()}><T>Save the draft</T></button>
+          <button type="button" className="button danger" disabled={busy} data-testid="sdraft-discard" onClick={() => void discard()}><Icon name="x" size={16} /><T>Throw this draft away</T></button>
+        </div>
+      )}
+      {msg && <p className={`status-line ${msg.ok ? 'ok' : 'bad'}`} style={{ margin: 0 }} role={msg.ok ? 'status' : 'alert'} data-testid="sdraft-msg"><Icon name={msg.ok ? 'check' : 'alert'} size={18} />{msg.text}</p>}
+    </article>
+  );
+}
+
+/** What each partner answered, with files, "Read again", "Ask a question", and a form to paste a reply that came another way. */
+function Replies({ rfqId, canEdit, replies, partners }: { rfqId: string; canEdit: boolean; replies: SourcingReply[]; partners: Partner[] }) {
+  return (
+    <div className="stack" data-testid="replies">
+      <h3><T>Replies</T></h3>
+      {replies.length === 0 ? <p className="muted" style={{ margin: 0 }}><T>No reply yet.</T></p> : (
+        <ul className="stack plain-list">{replies.map((r) => <li key={r.id}><ReplyCard rfqId={rfqId} r={r} canEdit={canEdit} /></li>)}</ul>
+      )}
+      {canEdit && <PasteReply rfqId={rfqId} partners={partners} />}
+    </div>
+  );
+}
+
+/** The several prices a partner gave (stored with the reply as JSON): shown as a short list for a person to pick from. */
+function optionsOf(note: string | null): { items: string[]; why: string | null } | null {
+  if (!note) return null;
+  try {
+    const o = JSON.parse(note) as { options?: Array<{ currency?: string; unit_amount?: number; unit_said?: string; label?: string }>; why?: string | null };
+    if (!Array.isArray(o.options)) return null;
+    return { items: o.options.map((x) => `${x.label ? `${x.label}: ` : ''}${x.currency ?? ''} ${typeof x.unit_amount === 'number' ? money(x.unit_amount) : ''} ${x.unit_said ?? ''}`.replace(/\s+/g, ' ').trim()), why: o.why ?? null };
+  } catch { return null; }
+}
+
+function ReplyCard({ rfqId, r, canEdit }: { rfqId: string; r: SourcingReply; canEdit: boolean }) {
+  const tr = useTr();
+  const lang = useLang();
+  const router = useRouter();
+  const [ask, setAsk] = useState(false);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const down = tr('The service is not answering. Try again in a moment.');
+  const base = `/rfqs/${encodeURIComponent(rfqId)}/sourcing/replies/${encodeURIComponent(r.id)}`;
+  async function reread() {
+    setBusy(true); setMsg(null);
+    const x = await send(`${base}/reread`, 'POST', undefined, down);
+    setBusy(false);
+    if (!x.ok) return setMsg({ ok: false, text: x.text });
+    setMsg({ ok: true, text: tr('Read again.') }); router.refresh();
+  }
+  async function followup() {
+    setBusy(true); setMsg(null);
+    const x = await send(`${base}/followup`, 'POST', text.trim() ? { text: text.trim() } : {}, down);
+    setBusy(false);
+    if (!x.ok) return setMsg({ ok: false, text: x.text });
+    setAsk(false); setText(''); setMsg({ ok: true, text: tr('A question for this partner is ready as a draft above. Nothing was sent.') }); router.refresh();
+  }
+  const outcome = OUTCOME_WORDS[r.outcome];
+  const opts = r.outcome === 'options' ? optionsOf(r.note) : null;
+  return (
+    <article className="draft" data-testid="reply" data-partner={r.partner_name}>
+      <p className="draft-to">
+        <Icon name="mail" size={18} /><span><b dir="auto">{r.partner_name}</b> · <span className="muted small">{formatWhen(r.received_at, lang)}</span></span>{' '}
+        <StatusPill tone={r.outcome === 'quote' ? 'ok' : r.outcome === 'declined' ? 'neutral' : 'need'}>{outcome ? <TD>{outcome}</TD> : r.outcome}</StatusPill>
+        <span className="chip">{r.source === 'pasted' ? <T>Pasted in</T> : <T>Mail</T>}</span>
+      </p>
+      {r.read_by && <p className="muted small" style={{ margin: 0 }} data-testid="read-by"><T vars={{ who: r.read_by }}>{'Read by: {who}'}</T></p>}
+      {opts && <ul className="plain-list" data-testid="reply-options">{opts.items.map((o, i) => <li key={i} dir="auto">{o}</li>)}</ul>}
+      {!opts && r.note && <p className="muted" style={{ margin: 0 }} dir="auto">{r.note}</p>}
+      {r.subject && <p style={{ margin: 0 }} dir="auto"><b>{r.subject}</b></p>}
+      <details className="disclosure"><summary><T>Read the reply</T></summary><pre className="mail-text" dir="auto">{r.body}</pre>{r.truncated && <p className="muted small"><T>The reply was long: only the first part is kept.</T></p>}</details>
+      {r.files.length > 0 && (
+        <ul className="plain-list" data-testid="reply-files">
+          {r.files.map((f) => (
+            <li key={f.id} className="row-wrap">
+              <Icon name="paperclip" size={16} />
+              {f.status === 'stored'
+                ? <a className="task-link" href={`/api/proxy${base}/files/${encodeURIComponent(f.id)}`} download={f.filename}><Latin>{f.filename}</Latin></a>
+                : <Latin>{f.filename}</Latin>}
+              <span className="small muted"><T vars={{ kb: Math.max(1, Math.round(f.bytes / 1024)) }}>{'{kb} KB'}</T></span>
+              {f.status !== 'stored' && <span className="chip">{FILE_STATUS_WORDS[f.status] ? <TD>{FILE_STATUS_WORDS[f.status]!}</TD> : f.status}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {canEdit && (
+        <div className="row-wrap">
+          <button type="button" className="button small" disabled={busy} data-testid="reread" onClick={() => void reread()}><Icon name="undo" size={16} /><T>Read again</T></button>
+          <button type="button" className="button small" aria-expanded={ask} data-testid="ask-question" onClick={() => setAsk(!ask)}><Icon name="help" size={16} /><T>Ask a question</T></button>
+        </div>
+      )}
+      {ask && (
+        <div className="stack">
+          <label className="field"><span><T>Your question (leave empty to ask for what is missing)</T></span><textarea name="followupText" dir="auto" rows={3} value={text} onChange={(e) => setText(e.target.value)} /></label>
+          <div><button type="button" className="button primary" disabled={busy} data-testid="followup-draft" onClick={() => void followup()}><T>Write the question as a draft</T></button></div>
+        </div>
+      )}
+      {msg && <p className={`status-line ${msg.ok ? 'ok' : 'bad'}`} style={{ margin: 0 }} role={msg.ok ? 'status' : 'alert'}><Icon name={msg.ok ? 'check' : 'alert'} size={18} />{msg.text}</p>}
+    </article>
+  );
+}
+
+function PartnerSelect({ partners, value, onChange, name }: { partners: Partner[]; value: string; onChange: (v: string) => void; name: string }) {
+  const tr = useTr();
+  return (
+    <select className="input" name={name} value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="">{tr('Choose a partner')}</option>
+      {partners.filter((p) => p.active).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+    </select>
+  );
+}
+
+/** A reply that came by phone, chat or another mail: paste its words and Spot reads it like a mail. */
+function PasteReply({ rfqId, partners }: { rfqId: string; partners: Partner[] }) {
+  const tr = useTr();
+  const router = useRouter();
+  const [partnerId, setPartnerId] = useState('');
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  async function paste(e: React.FormEvent) {
+    e.preventDefault();
+    if (!partnerId || !text.trim()) return setMsg({ ok: false, text: tr('Choose the partner and paste the reply.') });
+    setBusy(true); setMsg(null);
+    const r = await send<{ outcome?: string; duplicate?: boolean }>(`/rfqs/${encodeURIComponent(rfqId)}/sourcing/replies`, 'POST', { partnerId, text: text.trim() }, tr('The service is not answering. Try again in a moment.'));
+    setBusy(false);
+    if (!r.ok) return setMsg({ ok: false, text: r.text });
+    const o = r.data?.outcome;
+    setMsg({
+      ok: true,
+      text: r.data?.duplicate ? tr('That reply was already added.') : o === 'quote' ? tr('The reply was read and a price was found. It is in the table below.')
+        : o === 'options' ? tr('The partner gave several prices. Look at the reply above, then enter the one to use.') : o === 'declined' ? tr('The partner said no.')
+        : o === 'question' ? tr('The partner asked a question. Look at the reply above.') : tr('No price could be found in that reply. You can enter it by hand.'),
+    });
+    setText(''); router.refresh();
+  }
+  return (
+    <form className="form-stack" onSubmit={(e) => void paste(e)} noValidate data-testid="paste-reply">
+      <h4 style={{ margin: 0 }}><T>Paste a reply</T></h4>
+      <p className="muted small" style={{ margin: 0 }}><T>A partner answered by phone message, chat or another mail? Paste what they wrote.</T></p>
+      <label className="field"><span><T>Which partner</T></span><PartnerSelect partners={partners} value={partnerId} onChange={setPartnerId} name="pasteReplyPartner" /></label>
+      <label className="field"><span><T>What they wrote</T></span><textarea name="pasteReplyText" dir="auto" rows={5} value={text} onChange={(e) => setText(e.target.value)} /></label>
+      <div className="save-row">
+        <button type="submit" className="button" disabled={busy} data-testid="paste-reply-add"><Icon name="plus" /><T>Add the reply</T></button>
+        {msg && <span className={`status-line ${msg.ok ? 'ok' : 'bad'}`} role={msg.ok ? 'status' : 'alert'} data-testid="paste-reply-msg"><Icon name={msg.ok ? 'check' : 'alert'} size={18} />{msg.text}</span>}
+      </div>
+    </form>
+  );
+}
+
+/** The prices received, side by side. "Correct" changes one; "Enter a quote by hand" adds one. Comparing them is the next round. */
+function Quotes({ rfqId, canEdit, quotes, partners }: { rfqId: string; canEdit: boolean; quotes: SourcingQuote[]; partners: Partner[] }) {
+  const tr = useTr();
+  const lang = useLang();
+  const [form, setForm] = useState<{ quote: SourcingQuote | null } | null>(null);
+  const day = (d: string | null) => (d ? d : tr('Not stated'));
+  return (
+    <div className="stack" data-testid="quotes">
+      <h3><T>Prices received</T></h3>
+      {quotes.length === 0 ? <p className="muted" style={{ margin: 0 }}><T>No price yet.</T></p> : (
+        <div className="table-wrap">
+          <table className="stack-table" data-testid="quote-table">
+            <thead><tr><th><T>Partner</T></th><th><T>Price</T></th><th><T>Total</T></th><th><T>Transit time</T></th><th><T>Valid until</T></th><th><T>Route</T></th><th><T>Where the price stops</T></th><th><T>Where it came from</T></th><th><T>How sure</T></th>{canEdit && <th><span className="visually-hidden"><T>Actions</T></span></th>}</tr></thead>
+            <tbody>
+              {quotes.map((q) => (
+                <tr key={q.id} data-testid="quote-row" data-partner={q.partner_name}>
+                  <td data-label={tr('Partner')}><b dir="auto">{q.partner_name}</b>{q.carrier && <div className="small muted" dir="auto">{q.carrier}</div>}</td>
+                  <td data-label={tr('Price')}><Latin>{q.currency} {money(q.unit_amount)}</Latin> <span className="small muted">{UNIT_WORDS[q.unit] ? <TD>{UNIT_WORDS[q.unit]!}</TD> : q.unit}</span></td>
+                  <td data-label={tr('Total')}>{q.total_amount != null ? <Latin>{q.currency} {money(q.total_amount)}</Latin> : <span className="muted"><T>Not worked out</T></span>}</td>
+                  <td data-label={tr('Transit time')}>{q.transit_days != null ? <T vars={{ n: q.transit_days }}>{'{n} days'}</T> : <span className="muted"><T>Not stated</T></span>}</td>
+                  <td data-label={tr('Valid until')}><Latin>{day(q.valid_until)}</Latin></td>
+                  <td data-label={tr('Route')} data-testid="quote-routing"><Said s={routingText(q)} /></td>
+                  <td data-label={tr('Where the price stops')} data-testid="quote-coverage"><Said s={coverageText(q.coverage)} /></td>
+                  <td data-label={tr('Where it came from')}>{q.source === 'read' ? <T>Read from a reply</T> : <T>Typed in</T>}<div className="small muted">{formatWhen(q.received_at, lang)}</div></td>
+                  <td data-label={tr('How sure')}>{CONFIDENCE_WORDS[q.confidence] ? <TD>{CONFIDENCE_WORDS[q.confidence]!}</TD> : q.confidence}</td>
+                  {canEdit && <td className="action-col"><button type="button" className="button small" data-testid="quote-correct" onClick={() => setForm({ quote: q })}><Icon name="edit" size={16} /><T>Correct</T></button></td>}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {canEdit && !form && <div><button type="button" className="button" data-testid="quote-enter" onClick={() => setForm({ quote: null })}><Icon name="plus" /><T>Enter a quote by hand</T></button></div>}
+      {canEdit && form && <QuoteForm key={form.quote?.id ?? 'new'} rfqId={rfqId} partners={partners} quote={form.quote} onClose={() => setForm(null)} />}
+    </div>
+  );
+}
+
+/** A quote typed in, or the same form to correct one that was read. */
+function QuoteForm({ rfqId, partners, quote, onClose }: { rfqId: string; partners: Partner[]; quote: SourcingQuote | null; onClose: () => void }) {
+  const tr = useTr();
+  const trd = useTrD();
+  const router = useRouter();
+  const [partnerId, setPartnerId] = useState(quote?.partner_id ?? '');
+  const [currency, setCurrency] = useState(quote?.currency ?? 'USD');
+  const [amount, setAmount] = useState(quote ? String(quote.unit_amount) : '');
+  const [unit, setUnit] = useState(quote?.unit ?? 'per_container');
+  const [transit, setTransit] = useState(quote?.transit_days != null ? String(quote.transit_days) : '');
+  const [etd, setEtd] = useState(quote?.etd ?? '');
+  const [valid, setValid] = useState(quote?.valid_until ?? '');
+  const [carrier, setCarrier] = useState(quote?.carrier ?? '');
+  const [routing, setRouting] = useState<string>(quote?.routing ?? '');
+  const [via, setVia] = useState(quote?.via_port ?? '');
+  const [from, setFrom] = useState<string>(quote?.coverage?.from ?? '');
+  const [to, setTo] = useState<string>(quote?.coverage?.to ?? '');
+  const [stops, setStops] = useState(quote?.coverage?.covers_to ?? '');
+  const [notes, setNotes] = useState(quote?.notes ?? '');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    const n = parseAmount(amount);
+    if (!quote && !partnerId) return setErr(tr('Choose a partner.'));
+    if (!/^[A-Za-z]{3}$/.test(currency.trim())) return setErr(tr('The currency is three letters, for example USD.'));
+    if (n === null || n <= 0) return setErr(tr('The price must be a number above zero.'));
+    const days = transit.trim() ? Number(transit) : null;
+    if (days !== null && (!Number.isInteger(days) || days <= 0)) return setErr(tr('The transit time is a whole number of days.'));
+    setBusy(true); setErr(null);
+    const coverage = from || to || stops.trim() || quote?.coverage?.text ? { from: (from || null) as 'port' | 'airport' | 'door' | null, to: (to || null) as 'port' | 'airport' | 'door' | null, covers_to: stops.trim() || null, text: quote?.coverage?.text ?? null } : null;
+    const body = {
+      currency: currency.trim().toUpperCase(), unit_amount: n, unit, transit_days: days, etd: etd || null, valid_until: valid || null, carrier: carrier.trim() || null, notes: notes.trim() || null,
+      routing: routing || null, via_port: routing === 'via_hub' ? via.trim() || null : null, coverage,
+    };
+    const base = `/rfqs/${encodeURIComponent(rfqId)}/sourcing/quotes`;
+    const r = await send(quote ? `${base}/${encodeURIComponent(quote.id)}` : base, quote ? 'PATCH' : 'POST', quote ? body : { partnerId, ...body }, tr('The service is not answering. Try again in a moment.'));
+    setBusy(false);
+    if (!r.ok) return setErr(r.text);
+    onClose(); router.refresh();
+  }
+
+  return (
+    <form className="form-stack" onSubmit={(e) => void save(e)} noValidate data-testid="quote-form">
+      <h4 style={{ margin: 0 }}>{quote ? <T vars={{ name: quote.partner_name }}>{'Correct the price from {name}'}</T> : <T>Enter a quote by hand</T>}</h4>
+      {!quote && <label className="field"><span><T>Which partner</T></span><PartnerSelect partners={partners} value={partnerId} onChange={setPartnerId} name="quotePartner" /></label>}
+      <div className="inline-form">
+        <label className="field"><span><T>Currency</T></span><input className="input" name="quoteCurrency" dir="ltr" maxLength={3} value={currency} onChange={(e) => setCurrency(e.target.value)} /></label>
+        <label className="field"><span><T>Price</T></span><input className="input" name="quoteAmount" dir="ltr" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
+        <label className="field"><span><T>The price is</T></span>
+          <select className="input" name="quoteUnit" value={unit} onChange={(e) => setUnit(e.target.value)}>{UNITS.map((u) => <option key={u} value={u}>{trd(UNIT_WORDS[u]!)}</option>)}</select></label>
+      </div>
+      <div className="inline-form">
+        <label className="field"><span><T>Transit time (days)</T></span><input className="input" name="quoteTransit" dir="ltr" inputMode="numeric" value={transit} onChange={(e) => setTransit(e.target.value)} /></label>
+        <label className="field"><span><T>Leaves on</T></span><input className="input" name="quoteEtd" type="date" dir="ltr" value={etd} onChange={(e) => setEtd(e.target.value)} /></label>
+        <label className="field"><span><T>Valid until</T></span><input className="input" name="quoteValid" type="date" dir="ltr" value={valid} onChange={(e) => setValid(e.target.value)} /></label>
+      </div>
+      <label className="field"><span><T>Carrier</T></span><input className="input" name="quoteCarrier" dir="auto" value={carrier} onChange={(e) => setCarrier(e.target.value)} /></label>
+      <div className="inline-form">
+        <label className="field"><span><T>Route</T></span>
+          <select className="input" name="quoteRouting" value={routing} onChange={(e) => setRouting(e.target.value)}>
+            <option value="">{tr('Not stated')}</option><option value="direct">{tr('Direct')}</option><option value="via_hub">{tr('Via a hub')}</option>
+          </select></label>
+        {routing === 'via_hub' && <label className="field"><span><T>Hub port</T></span><input className="input" name="quoteVia" dir="auto" value={via} onChange={(e) => setVia(e.target.value)} /></label>}
+      </div>
+      <div className="inline-form">
+        <label className="field"><span><T>The price starts at</T></span>
+          <select className="input" name="quoteFrom" value={from} onChange={(e) => setFrom(e.target.value)}>
+            <option value="">{tr('Not stated')}</option><option value="port">{tr('The port')}</option><option value="airport">{tr('The airport')}</option><option value="door">{tr('The door')}</option>
+          </select></label>
+        <label className="field"><span><T>The price stops at</T></span>
+          <select className="input" name="quoteTo" value={to} onChange={(e) => setTo(e.target.value)}>
+            <option value="">{tr('Not stated')}</option><option value="port">{tr('The port')}</option><option value="airport">{tr('The airport')}</option><option value="door">{tr('The door')}</option>
+          </select></label>
+        <label className="field"><span><T>Stops at this place (if named)</T></span><input className="input" name="quoteStops" dir="auto" value={stops} onChange={(e) => setStops(e.target.value)} /></label>
+      </div>
+      <label className="field"><span><T>Notes</T></span><textarea name="quoteNotes" dir="auto" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
+      {err && <p className="form-error" role="alert" style={{ margin: 0 }}>{err}</p>}
+      <div className="save-row">
+        <button type="submit" className="button primary" disabled={busy} data-testid="quote-save">{quote ? <T>Save the correction</T> : <T>Save the quote</T>}</button>
+        <button type="button" className="button" onClick={onClose}><T>Cancel</T></button>
+      </div>
+    </form>
+  );
+}
+
+/** Stops asking partners. The comparison itself is the next round; this keeps the prices as they are. */
+function Close({ rfqId }: { rfqId: string }) {
+  const tr = useTr();
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  async function close() {
+    setBusy(true); setErr(null);
+    const r = await send(`/rfqs/${encodeURIComponent(rfqId)}/sourcing/close`, 'POST', undefined, tr('The service is not answering. Try again in a moment.'));
+    setBusy(false);
+    if (!r.ok) return setErr(r.text);
+    router.refresh();
+  }
+  return (
+    <div className="stack" data-testid="close-sourcing">
+      <p className="muted small" style={{ margin: 0 }}><T>This stops asking partners and keeps the prices you have. Comparing the prices arrives in a later build round.</T></p>
+      <div><button type="button" className="button" disabled={busy} data-testid="close-compare" onClick={() => void close()}><Icon name="check" /><T>Close and compare</T></button></div>
+      {err && <p className="form-error" role="alert" style={{ margin: 0 }}>{err}</p>}
+    </div>
+  );
+}

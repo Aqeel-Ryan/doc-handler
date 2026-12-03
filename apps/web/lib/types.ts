@@ -100,3 +100,25 @@ export interface AssignmentRule { id?: string; mode?: string | null; originCount
 export interface PlaceAlias { id: string; aliasNorm: string; locode: string; placeName: string | null; source: 'starter' | 'confirmed' | 'manual'; confirmedBy?: string | null; confirmedAt?: string }
 
 export interface AuditEntry { id: string; at: string; actor?: string | null; action?: string; summary?: string; what?: string; [k: string]: unknown }
+
+/** Round 3: freight partners and the routes they serve (GET /partners). */
+export interface PartnerRoute { id: string; mode: Mode | null; origin_country: string; origin_locode: string | null; destination_country: string; destination_locode: string | null }
+export interface Partner { id: string; name: string; kind: string; country: string | null; emails: string[]; language: 'en' | 'ar'; contact_name: string | null; notes: string | null; active: boolean; routes: PartnerRoute[] }
+export interface CsvPreview { rows: number; partners: number; problems: Array<{ line: number; message: string }> }
+export interface CsvResult { partners_added: number; partners_updated: number; routes_added: number; rows_skipped: number; problems: Array<{ line: number; message: string }> }
+
+/** Round 3: asking partners for prices, on one RFQ (GET /rfqs/:id/sourcing). */
+export interface SourcingMatch { partnerId: string; name: string; emails: string[]; kind: string; language: string; reason: string }
+export interface SourcingNearMiss { partnerId: string; name: string; emails: string[]; kind: string; why: string }
+export interface SourcingSuggestion { laneId: string; seq: number; problem: string | null; matches: SourcingMatch[]; nearMisses: SourcingNearMiss[] }
+export interface SourcingRequest { id: string; status: string; kind: 'partner_request' | 'partner_reminder' | 'partner_followup' | string; partnerId: string; partnerName: string; to: string[]; subject: string; body: string; language: string; remindersSent: number; chaseStopped: boolean; sentAt: string | null }
+export interface QuoteCoverage { from: 'port' | 'airport' | 'door' | null; to: 'port' | 'airport' | 'door' | null; covers_to: string | null; text: string | null }
+export interface SourcingQuote {
+  id: string; partner_id: string; partner_name: string; reply_id: string | null; currency: string; unit_amount: number; unit: string; total_amount: number | null; transit_days: number | null; etd: string | null; valid_until: string | null;
+  carrier: string | null; notes: string | null; routing: 'direct' | 'via_hub' | null; via_port: string | null; coverage: QuoteCoverage | null; status: string; source: 'read' | 'hand'; confidence: string; read_by: string | null; received_at: string;
+}
+export interface SourcingReplyFile { id: string; filename: string; mime_type: string; bytes: number; status: string; scan: string | null }
+export interface SourcingReply { id: string; partner_id: string; partner_name: string; source: 'mail' | 'pasted'; subject: string | null; body: string; truncated: boolean; received_at: string; outcome: 'quote' | 'options' | 'declined' | 'question' | 'nothing'; read_by: string | null; note: string | null; files: SourcingReplyFile[]; quotes: SourcingQuote[] }
+export interface Sourcing {
+  stage: string; startedAt: string | null; deadline: string | null; suggestions: SourcingSuggestion[]; requests: SourcingRequest[]; replies: SourcingReply[]; quotes: SourcingQuote[]; holding: Array<{ partner_id: string; name: string; sent_at: string | null }>;
+}
