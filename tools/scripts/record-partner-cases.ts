@@ -1,7 +1,10 @@
 // THE PARTNER-REPLY RECORDING RUN. Calls the live model on SYNTHETIC partner replies (fixtures/partner-cases) through the same request the quote reader makes, writes the cassettes, and reports.
 //   SPOT_RECORD=1 pnpm exec tsx tools/scripts/record-partner-cases.ts    (the key is read from .env; it is never printed)
 //   REPORT_ONLY=1 pnpm exec tsx tools/scripts/record-partner-cases.ts    (replay only: no key, no call, no cost; with no cassettes it is the rules alone)
-// Hard cap: 60 calls or USD 0.60, whichever comes first; at the cap the run stops and says so. Cassettes hold only the synthetic text.
+//   ONLY=affected SPOT_RECORD=1 pnpm exec tsx tools/scripts/record-partner-cases.ts   (only the cases listed in fixtures/partner-cases/affected.json: the ones a Round 4 reader change can alter;
+//   a case whose text is unchanged keeps its cassette and costs no call; cap 30 calls or USD 0.30)
+// Hard cap (all cases): 60 calls or USD 0.60, whichever comes first; at the cap the run stops and says so. Cassettes hold only the synthetic text.
+// REPORT_ONLY writes docs/records/PARTNER-RECORDING-RUN.dry-pass.md, so the report of the last LIVE run is never overwritten by a dry pass.
 // For every case: (a) the rules alone, (b) the model asked directly (the request the reader makes), (c) the whole flow readPartnerReply with the recording reader.
 // Differences are listed with which side matched a person's reading (truth). A case that shows a reader problem is only REPORTED here: no rule is tuned.
 import fs from 'node:fs';
@@ -10,10 +13,15 @@ import { loadEnv } from '../../packages/db/src/env.ts';
 import { anthropicClient, cappedClient, cassetteDir, cassetteFile, ClaudeJsonReader, modelFor, readCassette, setUsageSink, type CapStats } from '../../packages/llm/src/index.ts';
 import { appearsIn } from '../../packages/intake/src/index.ts';
 import { askPartnerModel, numbersIn, PARTNER_QUOTE_TASK, QUOTE_INSTRUCTIONS, QUOTE_SCHEMA, type ModelQuote } from '../../packages/sourcing/src/quote/index.ts';
-import { CASES, type PartnerCase } from '../../fixtures/partner-cases/index.ts';
+import { AFFECTED_IDS, CASES, type PartnerCase } from '../../fixtures/partner-cases/index.ts';
 import { differences, keyOfModel, keyOfTruth, mentionsOk, modelRequestText, runCase, sameField, textGivenToModel, type Key } from '../../fixtures/partner-cases/run.ts';
 
-const CAP_CALLS = 60, CAP_USD = 0.6;
+/** The caps: all cases, and the 'affected' mode (ONLY=affected). */
+export const CAP_ALL = { calls: 60, usd: 0.6 };
+export const CAP_AFFECTED = { calls: 30, usd: 0.3 };
+const onlyAffected = process.env.ONLY === 'affected';
+const { calls: CAP_CALLS, usd: CAP_USD } = onlyAffected ? CAP_AFFECTED : CAP_ALL;
+const RUN_CASES: PartnerCase[] = onlyAffected ? CASES.filter((c) => AFFECTED_IDS.includes(c.id)) : CASES;
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
 const reportOnly = process.env.REPORT_ONLY === '1';   // replays the cassettes already recorded: no key, no call, no cost
 
@@ -58,11 +66,11 @@ async function main(): Promise<void> {
   const flow = new ClaudeJsonReader({ mode: 'replay', dir });   // the product's whole path replays what was just recorded: it never calls
   const model = modelFor(PARTNER_QUOTE_TASK);
   const hasCassette = (c: PartnerCase) => !!readCassette(cassetteFile(dir, model, { name: PARTNER_QUOTE_TASK, instructions: QUOTE_INSTRUCTIONS, schema: QUOTE_SCHEMA, text: modelRequestText(c), maxTokens: 4000 }));
-  const noCassettesAtStart = CASES.filter((c) => !hasCassette(c)).length;
-  if (reportOnly && noCassettesAtStart === CASES.length) console.log(`NO CASSETTES EXIST YET for the ${CASES.length} cases (model ${model}, dir ${dir}): this is the RULES ALONE. Nothing is asked of a model.\n`);
+  const noCassettesAtStart = RUN_CASES.filter((c) => !hasCassette(c)).length;
+  if (reportOnly && noCassettesAtStart === RUN_CASES.length) console.log(`NO CASSETTES EXIST YET for the ${RUN_CASES.length} cases (model ${model}, dir ${dir}): this is the RULES ALONE. Nothing is asked of a model.\n`);
 
   const rows: Row[] = [];
-  for (const c of CASES) {
+  for (const c of RUN_CASES) {
     const rules = await runCase(c, null);
     const row: Row = { c, rules: rules.key, rulesNotes: rules.result.notes, model: { status: 'no cassette', key: null, dropped: [] }, flow: null };
     if (!reportOnly && cap.capHit) row.model.status = 'cap';
@@ -124,6 +132,17 @@ async function main(): Promise<void> {
     lines.push(`| ${r.c.id} | ${r.c.group} | ${kindOf({ ...r.rules, outcome: r.c.truth.outcome, currency: r.c.truth.currency ?? null, unit: r.c.truth.unit ?? null, unit_amount: r.c.truth.unit_amount ?? null, options: r.c.truth.options ?? 0 } as Key)} | ${kindOf(r.rules)} | ${r.model.status === 'asked' ? kindOf(r.model.key) : `(${r.model.status})`} | ${r.flow ? kindOf(r.flow.key) : '-'} | ${rowDiffs.length || 'agree'} |`);
     for (const d of rowDiffs) diffs.push(`- **${r.c.id}** (${r.c.group}) ${d}`);
   }
+  // ── stop-short statements: the partner's own limiting words, and how many each side caught ──
+  const stopRows = rows.filter((r) => r.c.truth.stopShort);
+  const caught = (pick: (r: Row) => boolean) => stopRows.filter(pick).length;
+  const stopLines = [
+    `Cases with a stop-short statement (truth.stopShort): ${stopRows.length} of ${rows.length}${stopRows.length ? ` (${stopRows.map((r) => r.c.id).join(', ')})` : ''}.`,
+    `- the RULES alone caught: ${caught((r) => r.rules.stopShort)} of ${stopRows.length}`,
+    `- the MODEL asked directly caught: ${caught((r) => !!r.model.key?.stopShort)} of ${stopRows.length}${stopRows.some((r) => !r.model.key) ? ` (${stopRows.filter((r) => !r.model.key).length} not asked yet: no cassette)` : ''}; the model has no "limited" field, so this counts its coverage_text holding a limiting phrase`,
+    `- the WHOLE FLOW caught: ${caught((r) => !!r.flow?.key.stopShort)} of ${stopRows.length}${stopRows.some((r) => !r.flow) ? ` (${stopRows.filter((r) => !r.flow).length} without a model reading yet)` : ''}`,
+    ...stopRows.map((r) => `- ${r.c.id}: rules ${r.rules.stopShort ? 'caught' : 'MISSED'}; model ${r.model.key ? (r.model.key.stopShort ? 'caught' : 'MISSED') : 'not asked'}; flow ${r.flow ? (r.flow.key.stopShort ? 'caught' : 'MISSED') : 'n/a'}`),
+    `False alarms (a reading that says stop-short where the truth does not): rules ${rows.filter((r) => !r.c.truth.stopShort && r.rules.stopShort).length}, whole flow ${rows.filter((r) => !r.c.truth.stopShort && r.flow?.key.stopShort).length}.`,
+  ];
   const live = usage.filter((u) => u.status !== 'replayed');
   const ok = live.filter((u) => u.status === 'ok');
   const sum = (f: (u: (typeof usage)[number]) => number | null) => ok.reduce((a, u) => a + (f(u) ?? 0), 0);
@@ -131,7 +150,7 @@ async function main(): Promise<void> {
   for (const u of live) { const x = (byTask[`${u.task} (${u.model})`] ??= { n: 0, failed: 0, inp: 0, out: 0, cost: 0 }); x.n++; if (u.status === 'failed') x.failed++; x.inp += u.in ?? 0; x.out += u.out ?? 0; x.cost += u.cost ?? 0; }
   const replayed = usage.filter((u) => u.status === 'replayed').length;
   const md = [
-    `# Partner-reply recording run, ${new Date().toISOString().slice(0, 10)}`,
+    `# Partner-reply recording run, ${new Date().toISOString().slice(0, 10)}${onlyAffected ? ` (ONLY=affected: ${rows.length} of ${CASES.length} cases)` : ''}${reportOnly ? ' (DRY PASS: replay only, no live call)' : ''}`,
     '',
     !anyModel ? `**NO CASSETTES EXIST YET: this report is the RULES ALONE. No model was asked, nothing was called, nothing was spent.** (Record with SPOT_RECORD=1.)` : `Model readings: ${stats.asked} of ${rows.length} cases (${rows.length - stats.asked} without one).`,
     `Synthetic replies only (fixtures/partner-cases), ${rows.length} cases, today = 2026-12-01. Live calls: ${cap.calls} (cap ${CAP_CALLS}); cost from the usage log USD ${sum((u) => u.cost).toFixed(6)} (cap ${CAP_USD})${cap.capHit ? ' **CAP REACHED: the run stopped early**' : ''}. Replayed from cassettes: ${replayed}.`,
@@ -143,6 +162,7 @@ async function main(): Promise<void> {
     '(A case counts as right when every field the truth sets matches: outcome, currency, unit, price, routing, via port, coverage, transit, validity, warnings, total.)',
     '',
     '| case | group | truth | rules alone | model (direct) | whole flow | differences |', '|---|---|---|---|---|---|---|', ...lines,
+    '', '## Stop-short statements', ...stopLines,
     '', '## Every difference between rules, model and truth (field by field)', ...(diffs.length ? diffs : ['- none']),
     '', '## Whole flow (rules check the model) that differs from truth', ...(anyModel ? (flowWrong.length ? flowWrong : ['- none']) : ['- no model readings yet']),
     '', '## What the rules alone read differently from truth (reader findings; no rule was tuned)', ...(rulesWrong.length ? rulesWrong : ['- none']),
@@ -150,15 +170,20 @@ async function main(): Promise<void> {
     '', '## Refused or failed API calls', ...(cap.refusals.length ? cap.refusals.map((x) => `- ${x}`) : ['- none']), ...failedCalls,
   ].join('\n');
   fs.mkdirSync(path.join(root, 'docs/records'), { recursive: true });
-  fs.writeFileSync(path.join(root, 'docs/records/PARTNER-RECORDING-RUN.md'), `${md}\n`);
+  const reportFile = reportOnly ? 'PARTNER-RECORDING-RUN.dry-pass.md' : 'PARTNER-RECORDING-RUN.md';
+  fs.writeFileSync(path.join(root, 'docs/records', reportFile), `${md}\n`);
   fs.mkdirSync(path.join(root, 'fixtures/partner-cases'), { recursive: true });
   if (live.length) fs.appendFileSync(path.join(root, 'fixtures/partner-cases/usage.jsonl'), `${live.map((u) => JSON.stringify({ ...u, run: new Date().toISOString() })).join('\n')}\n`);
   // What the reader did, so the replay test can hold it still. Not written when there is no cassette at all (the test then skips, with a message).
   if (anyModel) {
-    const observed = Object.fromEntries(rows.map((r) => [r.c.id, { rules: r.rules, withModel: r.flow ? { ...r.flow.key, usedModel: r.flow.usedModel } : null, modelStatus: r.model.status }]));
-    fs.writeFileSync(path.join(root, 'fixtures/partner-cases/observed.json'), `${JSON.stringify(observed, null, 2)}\n`);
+    const file = path.join(root, 'fixtures/partner-cases/observed.json');
+    // ONLY=affected: the cases not run keep what they had; the others are replaced.
+    const before: Record<string, unknown> = onlyAffected && fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>) : {};
+    const fresh = Object.fromEntries(rows.map((r) => [r.c.id, { rules: r.rules, withModel: r.flow ? { ...r.flow.key, usedModel: r.flow.usedModel } : null, modelStatus: r.model.status }]));
+    const merged = { ...before, ...fresh };
+    fs.writeFileSync(file, `${JSON.stringify(Object.fromEntries(CASES.filter((c) => merged[c.id]).map((c) => [c.id, merged[c.id]])), null, 2)}\n`);
   }
-  console.log(`\n${md.split('\n').slice(0, 14).join('\n')}\n(full report: docs/records/PARTNER-RECORDING-RUN.md${anyModel ? '; fixtures/partner-cases/observed.json written' : '; observed.json NOT written: no cassettes'})`);
+  console.log(`\n${md.split('\n').slice(0, 14).join('\n')}\n\nStop-short statements:\n${stopLines.join('\n')}\n(full report: docs/records/${reportFile}${anyModel ? '; fixtures/partner-cases/observed.json written' : '; observed.json NOT written: no cassettes'})`);
   if (cap.capHit) process.exitCode = 3;
 }
 main().catch((e) => { console.error(e instanceof Error ? e.message : e); process.exitCode = 1; });

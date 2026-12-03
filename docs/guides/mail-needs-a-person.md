@@ -28,7 +28,7 @@ Spot reads the mailboxes you connect. Some mail it cannot safely turn into an RF
    Cards without a label come first, newest first. Cards labelled **Probably not an RFQ** sit at the bottom.
 2. **Show mail.** Press **Show mail** to read the original from the mailbox right now: From, Subject, Date and the text. Press it again to close. The text is read live and is not kept. A very long mail is cut with "Shortened: open the mail in your mailbox to read the rest." If the mail was deleted you see "The mailbox no longer has this mail."
 3. **Make an RFQ from it.** Press **Make an RFQ from it** if it is a real request. Spot fetches the mail again, reads what it can (what it cannot read stays blank), makes the RFQ and opens it. The RFQ is yours ("assigned manually"). Because you decided, the usual sender check and noise rules do not apply. If the mailbox no longer has the mail you see "...so an RFQ cannot be made from it. Use the New RFQ form."
-4. **Not for us.** Press **Not for us** if it is not a request. The card goes away and the choice is recorded. The mail is not deleted from the mailbox. There is no undo button.
+4. **Not for us.** Press **Not for us** if it is not a request. The card goes away and the choice is recorded. The mail is not deleted from the mailbox. For 10 seconds a message at the bottom of the screen says "Marked as not for us." with an **Undo** button that brings the card back. Only the person who pressed it can undo it, and only within 10 minutes.
 5. **See mail set aside earlier.** At the bottom of the page the link "Mail not read as RFQs (last 14 days)" opens the list of mail Spot judged not to be requests.
 
 ## What Spot never does here
@@ -46,7 +46,7 @@ Spot reads the mailboxes you connect. Some mail it cannot safely turn into an RF
 
 **Who can press these buttons?** Any signed-in coordinator or the Owner. The list is shared by the company.
 
-**I pressed Not for us by mistake.** There is no undo. Use New RFQ to enter the request, or ask the sender to write again.
+**I pressed Not for us by mistake.** Press **Undo** in the message that appears for 10 seconds. After that the card cannot be brought back from the screen: use New RFQ to enter the request, or ask the sender to write again.
 
 **The banner says a number but the page is empty.** Someone else may have just dealt with the cards. Reload.
 

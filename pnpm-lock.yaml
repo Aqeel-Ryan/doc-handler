@@ -55,6 +55,9 @@ importers:
       '@spot/access':
         specifier: workspace:*
         version: link:../../packages/access
+      '@spot/answers':
+        specifier: workspace:*
+        version: link:../../packages/answers
       '@spot/db':
         specifier: workspace:*
         version: link:../../packages/db
@@ -70,6 +73,9 @@ importers:
       '@spot/mail':
         specifier: workspace:*
         version: link:../../packages/mail
+      '@spot/outcome':
+        specifier: workspace:*
+        version: link:../../packages/outcome
       '@spot/quoting':
         specifier: workspace:*
         version: link:../../packages/quoting
@@ -126,6 +132,9 @@ importers:
       '@spot/access':
         specifier: workspace:*
         version: link:../../packages/access
+      '@spot/answers':
+        specifier: workspace:*
+        version: link:../../packages/answers
       '@spot/db':
         specifier: workspace:*
         version: link:../../packages/db
@@ -144,6 +153,9 @@ importers:
       '@spot/mail':
         specifier: workspace:*
         version: link:../../packages/mail
+      '@spot/outcome':
+        specifier: workspace:*
+        version: link:../../packages/outcome
       '@spot/sourcing':
         specifier: workspace:*
         version: link:../../packages/sourcing
@@ -193,6 +205,30 @@ importers:
       '@spot/kernel':
         specifier: workspace:*
         version: link:../kernel
+
+  packages/answers:
+    dependencies:
+      '@spot/db':
+        specifier: workspace:*
+        version: link:../db
+      '@spot/intake':
+        specifier: workspace:*
+        version: link:../intake
+      '@spot/kernel':
+        specifier: workspace:*
+        version: link:../kernel
+      '@spot/mail':
+        specifier: workspace:*
+        version: link:../mail
+      '@spot/sanctions':
+        specifier: workspace:*
+        version: link:../sanctions
+      '@spot/sourcing':
+        specifier: workspace:*
+        version: link:../sourcing
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
 
   packages/db:
     dependencies:
@@ -299,6 +335,21 @@ importers:
       smtp-server:
         specifier: 3.19.17
         version: 3.19.17
+
+  packages/outcome:
+    dependencies:
+      '@spot/db':
+        specifier: workspace:*
+        version: link:../db
+      '@spot/kernel':
+        specifier: workspace:*
+        version: link:../kernel
+      '@spot/quoting':
+        specifier: workspace:*
+        version: link:../quoting
+      '@spot/sourcing':
+        specifier: workspace:*
+        version: link:../sourcing
 
   packages/quoting:
     dependencies:

@@ -22,7 +22,7 @@ Sections 1 to 5 save together with one **Save settings** button under them ("Sav
    - **Common mailbox address**: the shared address customers write to (for example rfq@yourcompany.com). Connect its mailbox on the Mailboxes screen. Spot only reads it.
    - **Alert when an RFQ is unclaimed for (working hours)**: 1 to 240 hours, 4 to start with.
 2. **Working days and hours.** Tick the days (Friday and Saturday are off to start with), set **Starts** and **Ends**, and the **Time zone**. Waiting times and alerts count only these hours.
-3. **Sales defaults.** **Default margin (%)**, **Wait for partner replies (hours)** (1 to 720, 48 to start with; it sets the deadline on "Partner prices"), **Quotation currency** (three letters) and **Quotation valid for (days)**. The margin and quotation fields are for quotations, which are not built yet. "Payment terms on quotations" is switched off and fixed ("arrive in a later round").
+3. **Sales defaults.** **Default markup on cost (%)** (with what it comes to on a cost of 1,000.00: the sell price, the margin of the sell price and the profit), **Wait for partner replies (hours)** (1 to 720, 48 to start with; it sets the deadline on "Partner prices"), **Quotation currency** (three letters) and **Quotation valid for (days)**. The markup is only a suggestion on the quotation: a person confirms it. "Payment terms on quotations" is switched off and fixed ("arrive in a later round").
 4. **Safety checks.** **Sanctions lists are too old after (days)**; the switch "Coordinators may clear a sanctions hit" (off: only the Owner and people the Owner names as sanctions reviewers on the Team screen); and the read-only "Blocked countries" list (empty to start; editing it arrives later).
 5. **Sign-in and mail.** The switch "Require two-step sign-in for everyone", and the tick "Our mail arrives through a mail gateway" (tick it when a gateway sits in front of your mailboxes: Spot cannot then tell who really sent a mail, so mail from inside the company goes to a person).
 6. **Company domains.** Type a domain such as yourcompany.com and press **Add domain**. Mail from these domains counts as inside the company. A public webmail domain such as gmail.com is refused ("That is a public webmail domain, not a company one."). Remove one with its x button.
@@ -43,11 +43,11 @@ Sections 1 to 5 save together with one **Save settings** button under them ("Sav
 
 **How do I let coordinators see every RFQ?** Set Visibility to "Every coordinator sees every RFQ" and save.
 
-**Why do working hours matter?** The unclaimed-RFQ alert counts only working hours. The partner-reply deadline counts plain clock hours.
+**Why do working hours matter?** The unclaimed-RFQ alert counts only working hours. The partner-reply deadline and the reminders to partners count working hours too.
 
 **Can I add gmail.com as my company domain?** No, public webmail domains are refused.
 
-**What does "Require two-step sign-in for everyone" do?** Each person's Account page then says the company requires it and asks them to set it up, and nobody can turn it off.
+**What does "Require two-step sign-in for everyone" do?** Each person's Account page then says the company requires it and asks them to set it up, and does not offer to turn it off. It does not stop anyone from signing in: nothing blocks a person who has not set it up.
 
 **Why is a place name here that I never added?** Places confirmed on an RFQ are added automatically, and new companies start with a set of starter names.
 

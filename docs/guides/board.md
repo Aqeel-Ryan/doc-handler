@@ -11,7 +11,7 @@ Verified against the code on 2026-12-03.
 
 ## What this screen is for
 
-This is the home screen. It lists the RFQs (requests for a freight quotation) that are still open or paused, newest first, with who has each one and what it is waiting for. A request that arrives in a mailbox Spot is reading, or that someone enters with New RFQ, shows up here. RFQs that are won, lost, expired or cancelled are not on this board (the Archive screen is not built yet).
+This is the home screen. It lists the RFQs (requests for a freight quotation) that are still open or paused, newest first, with who has each one and what it is waiting for. A request that arrives in a mailbox Spot is reading, or that someone enters with New RFQ, shows up here. RFQs that are won, lost, expired or cancelled are not on this board (they are in the Archive).
 
 ## What you can do here
 
@@ -44,7 +44,7 @@ The columns are Request, Customer, Lane, Status, Who and Arrived. A place shown 
 
 **Who can claim an RFQ?** Only an unassigned one. Once someone has it, it can be passed on by that person, or reassigned by the Owner, from the RFQ page.
 
-**Where are won or lost RFQs?** Not on this board. The Archive screen is a "coming" page for now.
+**Where are won or lost RFQs?** Not on this board. They are in the Archive.
 
 **Why does a lane show "to confirm"?** The place was typed but never matched to a known place. Open the RFQ and pick the place under Edit details before partners can be asked.
 

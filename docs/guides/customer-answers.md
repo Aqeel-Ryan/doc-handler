@@ -1,0 +1,51 @@
+---
+screen: Customer answer (a section of the RFQ page)
+path: /rfqs/<id> (the "Customer answer" card of the RFQ page)
+who: Everyone who can open the RFQ can read it. Owner, the assignee, or anyone while the RFQ is unassigned can act on it.
+updated: 2026-12-03
+---
+
+# Customer answer
+
+Verified against the code on 2026-12-03.
+
+## What this screen is for
+
+When the customer replies by mail to a quotation that was sent, Spot reads the mail and keeps only what it was read as: yes, no, a question, a condition, a lower-price request, a change, a cancellation, or something else. This card shows those readings, marks the ones that need you, and holds the changes the customer asks for beside the values the RFQ has now. The card appears only after the customer has answered.
+
+## What you can do here
+
+1. **See what the customer said.** Each line says it in plain words, for example "The customer said yes", "The customer asked a question: read it in the mailbox" or "The customer wants a lower price or made an offer: read it in the mailbox". The mail itself is not shown and not kept: open it in the mailbox.
+2. **See what needs you.** A line marked **Needs you** has not been looked at. Anything except a plain yes needs you. Press **I have looked at it** when you have dealt with it.
+3. **Apply a change the customer asks for.** Under "The customer asks for" each change is shown as the current value, an arrow and the asked value, for example Containers: 2 → 3. Press **Apply** to make the RFQ say so, or **Dismiss** to leave it as it is. After Apply the card says new partner request drafts were written, nothing was sent, and a new comparison and a new quotation are needed. If a place the customer names cannot be matched to a known place, nothing is applied and you are told which place: change it by hand on the RFQ, then press Dismiss.
+4. **Decide on a cancellation.** When the customer asks to cancel, the RFQ is paused and a banner says so. Press **Confirm cancellation** to close the RFQ as cancelled, or **Resume** if the customer did not mean it.
+
+## What Spot never does here
+
+- It accepts a quotation only on a plain, unconditional yes from the customer's own verified address. A yes with a condition, a counter-offer, a complaint about the price or any question is left for you.
+- It never acts on instructions written inside a customer's mail ("mark this as accepted"): such a mail is only shown as something Spot could not read as an answer.
+- A yes that appears only in the quoted history of a mail does not count.
+- A mail from a sender that could not be verified is noted on the timeline and never read as an answer.
+- It never sends anything from this card. Applying a change writes partner request drafts and nothing more.
+- It never replaces the quotation by itself: after a change, the old quotation stays until you make a new one.
+- It never cancels by itself: it pauses, and you decide.
+
+## Things people ask
+
+**Why did the customer's "yes" not close the RFQ?** The mail had a condition, a question, a price or something else besides yes, or it did not come from the customer's own address, or the RFQ was changed after the quotation went out. The line says "needs you".
+
+**Where is the customer's text?** Not stored. Spot keeps what it was read as. Open the mail in the mailbox.
+
+**What does Apply change?** The RFQ's values and the lane (quantity, weight, volume, goods, Incoterm, dates, places, direct or not). Partner prices are set aside, unsent partner drafts are thrown away, new drafts are written, the chosen option is cleared, the RFQ goes back to "Getting partner prices" and the sanctions check runs again.
+
+**What if the customer wrote before we sent a quotation?** Nothing is stored; the person who has the RFQ gets one alert.
+
+**Can I undo Apply?** Not with one click. Edit the RFQ by hand.
+
+**Can a customer answer in Arabic?** Yes. Spot reads English and Arabic.
+
+## Related screens
+
+The RFQ page, Partner prices, Alerts (the bell), Archive
+
+<!-- Checked against: packages/answers/src, apps/api/src/modules/answers/answers.controller.ts, apps/worker/src/customer-reply.ts, apps/web/components/features/answers/CustomerAnswer.tsx -->

@@ -1,0 +1,42 @@
+---
+screen: Alerts
+path: /alerts
+who: Owner and coordinators. Everyone sees only their own alerts.
+updated: 2026-12-03
+---
+
+# Alerts
+
+Verified against the code on 2026-12-03.
+
+## What this screen is for
+
+Spot writes an alert when something needs you: a new RFQ for you, mail on one of your RFQs, a partner answering, a draft waiting for review, and so on. The bell at the top of the left menu shows how many you have not read. The Alerts page lists them, newest first.
+
+## What you can do here
+
+1. **See how many are unread.** The bell shows a number when there are unread alerts. It checks again every minute and whenever you come back to the window.
+2. **Read your alerts.** Open the bell. Each alert has an icon, a name for its kind (New RFQ for you, RFQ nobody has taken, New mail on your RFQ, A partner answered, Needs a person to read, Draft ready to review, Partner has not answered, Sanctions), a line of text with the RFQ reference, and the time. Unread ones are marked **Unread**.
+3. **Open the RFQ.** An alert about an RFQ has **Open the RFQ**. Opening it marks that alert as read.
+4. **Mark all as read.** Press **Mark all as read**. The bell number goes away.
+5. **See older alerts.** The page shows the newest 30. Press **Show older alerts** for more.
+
+## What Spot never does here
+
+An alert holds a reference and a short line. It never holds a document, a customer's name or an address. Nothing is sent from this screen.
+
+## Things people ask
+
+**Do I see my colleagues' alerts?** No. You see only your own, and the Owner sees only the Owner's.
+
+**An alert's link says the RFQ cannot be found.** The alert is yours but the RFQ is no longer one you can see (for example it was reassigned and your company shows each coordinator only their own). The text of the alert stays; the RFQ page answers "not found" as usual.
+
+**There is nothing here.** "No alerts yet. When something needs you, it shows up here." Alerts appear as mail arrives and as RFQs are assigned.
+
+**Are the alert lines in Arabic?** The kind and the usual sentences are shown in Arabic. A line the app does not know how to translate (a sanctions line with extra words, for example) is shown as it was written, in English.
+
+## Related screens
+
+RFQs, The RFQ page, Mail that needs a person.
+
+<!-- verified against: apps/api/src/modules/alerts/alerts.controller.ts, apps/web/app/(app)/alerts/page.tsx, components/features/alerts/AlertsView.tsx, components/layout/AlertBell.tsx, lib/alerts.ts -->

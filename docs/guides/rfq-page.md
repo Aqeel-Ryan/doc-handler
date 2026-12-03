@@ -54,7 +54,7 @@ Who may change things: the Owner; the person it is assigned to; and anyone while
 
 **Can I add a second lane?** Not yet. Only the first lane is shown and edited.
 
-**Who gets alerts about an RFQ nobody has claimed?** Spot records one alert after the company's set number of working hours and writes "Nobody had taken it yet, so a reminder went out" on the timeline. There is no alerts screen in the app today.
+**Who gets alerts about an RFQ nobody has claimed?** Spot records one alert after the company's set number of working hours and writes "Nobody had taken it yet, so a reminder went out" on the timeline. You read alerts under the bell (see Alerts).
 
 ## Related screens
 

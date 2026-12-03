@@ -47,7 +47,7 @@ For a request that did not arrive by mail: a phone call, WhatsApp, a visit. You 
 
 **Do I have to fill everything?** No. Only customer, mode, From and To. But partner requests cannot start until the lane and equipment are complete (the RFQ page lists what is missing).
 
-**Why did my hub get refused?** "Via a named hub" needs a five-letter place code, not a name.
+**Why did my hub get refused?** "Via a named hub" is checked like From and To: type the name (or the five-letter code) and Spot confirms it, or shows suggestions to pick from. It is never chosen for you. If it stays in doubt the save answers "Pick the place from the list." and nothing is saved.
 
 ## Related screens
 

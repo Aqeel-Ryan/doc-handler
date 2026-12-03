@@ -63,3 +63,5 @@ Each item is something only a person can do. Added as it comes up.
 - [ ] Each coordinator writes their signature (it is added at send, and the person reads it before it goes) and allows sending on their own mailbox. The company's common mailbox never sends.
 - [ ] Optional: the hourly send cap per mailbox (`company_setting.send_hourly_cap`, 30 by default) and the company's own email wording (Settings, Email templates).
 - [ ] `E2E_FAKE_SEND=1` is for the browser-test stack only (the send door keeps mail in memory). Never set it in production: the API ignores it when `NODE_ENV=production`.
+- [ ] A native Arabic speaker reads `docs/records/sample-quotation-ar.pdf` and `sample-quotation-both.pdf` (synthetic data; the Arabic is AI-written). Chrome's PDF text layer scrambles Arabic, so check it by eye, not by copy and paste.
+- [ ] A native Arabic speaker reads the exclusion wording ('Destination charges not included' and the origin and freight versions) and the other quotation lines.

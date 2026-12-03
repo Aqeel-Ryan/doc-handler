@@ -16,7 +16,7 @@ Spot reads the mailboxes you connect, so a request that arrives in one becomes a
 ## What you can do here
 
 1. **See what is connected.** "Connected mailboxes" lists Address (and Google, Microsoft or IMAP), Kind ("Common, read only" or "Personal"), Status (Connected, Paused, Needs reconnecting, Disconnected) and Owner.
-2. **Connect your own mailbox.** Under "Connect your own mailbox" press **Connect Google** or **Connect Microsoft**. You sign in at the provider and come back. Or open **Connect another mailbox (IMAP)**, fill **Mailbox address**, **Login name (if it is not the address)**, **Password or app password**, **Incoming server**, **Port** (993 to start with) and **Encryption** (SSL/TLS or STARTTLS), and optionally the **Outgoing server**, its port and encryption, then press **Connect mailbox**. Spot tests the connection first. Requests that arrive in your own mailbox become RFQs assigned to you.
+2. **Connect your own mailbox.** Under "Connect your own mailbox" press **Connect Google** or **Connect Microsoft**. You sign in at the provider and come back. Or open **Connect another mailbox (IMAP)**, fill **Mailbox address**, **Login name (if it is not the address)**, **Password or app password**, **Incoming server**, **Port** (993 to start with) and **Encryption** (SSL/TLS or STARTTLS), and optionally the **Outgoing server**, its port and encryption, then press **Connect mailbox**. Spot tests the connection first. You can have only one personal mailbox. While one is connected, the text says so and **Connect Google** / **Connect Microsoft** answer "You already have a mailbox connected. Disconnect it first." instead of sending you away; to fix a mailbox that needs it, reconnect the same address. Requests that arrive in your own mailbox become RFQs assigned to you.
 3. **Connect the common mailbox (Owner only).** Under "Common mailbox" connect it the same way. It needs no outgoing server. It is only read, never used to send. The address you typed in Settings is shown there for reference.
 4. **Start reading.** On a connected mailbox that is not yet read, you see "Spot is not reading this mailbox yet. Start reading and mail that arrives from now on becomes RFQs, or a card for a person. Mail older than that is never read..." Choose **Also read older mail** if you want:
    - **No, only mail that arrives from now** (the default)
@@ -40,7 +40,7 @@ Spot reads the mailboxes you connect, so a request that arrives in one becomes a
 
 **Why does mail from my own colleagues go to a person?** IMAP does not tell Spot who really sent a mail, so inside mail read through IMAP always needs a person. The same happens when your company ticked "Our mail arrives through a mail gateway" in Settings.
 
-**Can I connect two personal mailboxes?** No. The server allows one connected personal mailbox per person ("You already have a mailbox connected. Disconnect it first."), though the screen text says "You can add another". Connecting the same address again simply reconnects it.
+**Can I connect two personal mailboxes?** No. One connected personal mailbox per person: the screen says so ("You can have one personal mailbox. To use a different one, disconnect this one first. To fix this one, reconnect it.") and a second one is refused with "You already have a mailbox connected. Disconnect it first." Connecting the same address again simply reconnects it.
 
 **Can there be two common mailboxes?** No: "The company already has a common mailbox. Disconnect it first."
 
