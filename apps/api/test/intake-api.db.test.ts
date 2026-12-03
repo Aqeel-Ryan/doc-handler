@@ -218,3 +218,61 @@ describe('the paste box, the cards, and starting to read a mailbox', () => {
     expect((await call('GET', '/audit', owner)).json.entries.map((e: { action: string }) => e.action)).toContain('mailbox.reading_started');
   });
 });
+
+describe('readiness, the customer name, the duplicate hold, and the look-back', () => {
+  it('the RFQ page carries what is missing before partner requests can start, by field name; a blank lane lists mode and both places', async () => {
+    const blank = await call('POST', '/rfqs', sara, { customer: { name: 'Blank Co', email: 'b@blank-co.test' }, lane: { mode: 'FCL' } });
+    const one = (await call('GET', `/rfqs/${blank.json.id}`, sara)).json;
+    expect(one.readiness.partnerRequests.ok).toBe(false);
+    expect(one.readiness.partnerRequests.missing.map((m: { field: string }) => m.field)).toEqual(expect.arrayContaining(['origin', 'destination', 'container_type', 'count']));
+    expect((await call('GET', `/rfqs/${blank.json.id}/readiness`, sara)).json.partnerRequests.ok).toBe(false);
+    expect((await call('GET', `/rfqs/${blank.json.id}/readiness`, omar)).status).toBe(404);   // not visible to omar: 404
+    const ready = await call('POST', '/rfqs', sara, form({ customer: { id: (await call('POST', '/customers', sara, { name: 'Ready Co', contacts: [{ name: 'R', email: 'r@ready-co.test' }] })).json.id } }));
+    expect((await call('GET', `/rfqs/${ready.json.id}`, sara)).json.readiness.partnerRequests.ok).toBe(true);
+  });
+
+  it('customer name: not confirmed shows on the RFQ; one click or an edit confirms it; it is recorded; a name another customer has is refused', async () => {
+    const made = await call('POST', '/customers', sara, { name: 'Taken Name Co' });
+    expect(made.status).toBe(201);
+    const id = await withTenant(appDb(), tenant, async (tx) => {
+      const { createRfq } = await import('@spot/intake/service');
+      const c = (await tx.query(`INSERT INTO customer (tenant_id, name, name_norm, name_confirmed, name_source) VALUES (app_current_tenant(), 'Unsure Co', 'unsure co', false, 'domain') RETURNING id`)).rows[0].id as string;
+      return (await createRfq(tx, { source: 'form', actor: 'system:test', createdById: sara.id, customerId: c, lane: { mode: 'FCL', originText: 'Shanghai', originLocode: 'CNSHA', destText: 'Hamad', destLocode: 'QAHMD', equipment: { containerType: '40HC', count: 1 } }, assignment: { assigneeId: sara.id, how: null, note: null } })).id;
+    });
+    const before = (await call('GET', `/rfqs/${id}`, sara)).json;
+    expect(before.rfq.customer).toMatchObject({ name: 'Unsure Co', nameConfirmed: false, nameSource: 'domain' });
+    expect(before.readiness.quotation.missing.map((m: { field: string }) => m.field)).toContain('customer_name');
+    expect((await call('POST', `/rfqs/${id}/customer-name`, sara, { name: 'taken name co' })).status).toBe(409);
+    expect((await call('POST', `/rfqs/${id}/customer-name`, omar, {})).status).toBe(404);
+    expect((await call('POST', `/rfqs/${id}/customer-name`, sara, { name: 'Unsure Company LLC' })).json).toEqual({ name: 'Unsure Company LLC', changed: true });
+    const after = (await call('GET', `/rfqs/${id}`, sara)).json;
+    expect(after.rfq.customer).toMatchObject({ name: 'Unsure Company LLC', nameConfirmed: true, nameSource: 'person' });
+    expect(after.readiness.quotation.missing.map((m: { field: string }) => m.field)).not.toContain('customer_name');
+    expect(after.timeline.map((t: { kind: string }) => t.kind)).toContain('customer.name_confirmed');
+  });
+
+  it('release the duplicate hold: needs a note, only where there is a hold, recorded', async () => {
+    const a = (await call('POST', '/rfqs', sara, form())).json.id as string;
+    const b = (await call('POST', '/rfqs', sara, form())).json.id as string;
+    await withTenant(appDb(), tenant, (tx) => tx.query(`UPDATE rfq SET possible_duplicate_of = $2 WHERE id = $1`, [b, a]));
+    expect((await call('GET', `/rfqs/${b}/readiness`, sara)).json.partnerRequests.missing.map((m: { field: string }) => m.field)).toContain('duplicate');
+    expect((await call('POST', `/rfqs/${b}/release-hold`, sara, { note: 'x' })).status).toBe(400);
+    expect((await call('POST', `/rfqs/${a}/release-hold`, sara, { note: 'nothing to release here' })).status).toBe(409);
+    expect((await call('POST', `/rfqs/${b}/release-hold`, sara, { note: 'A different ship-to.' })).status).toBe(200);
+    expect((await call('GET', `/rfqs/${b}/readiness`, sara)).json.partnerRequests.missing.map((m: { field: string }) => m.field)).not.toContain('duplicate');
+    expect((await call('GET', '/audit', owner)).json.entries.map((e: { action: string }) => e.action)).toContain('rfq.hold_released');
+  });
+
+  it('the look-back at Start reading: none (default), 1, 3 or 7 days; anything else is refused', async () => {
+    const mk = async () => withTenant(appDb(), tenant, async (tx) => (await tx.query(`INSERT INTO mailbox (tenant_id, user_id, kind, provider, address) VALUES (app_current_tenant(), $1, 'personal', 'imap', $2) RETURNING id`, [owner.id, `lb-${Math.random().toString(36).slice(2)}@intake.test`])).rows[0].id as string);
+    const win = async (id: string) => withTenant(appDb(), tenant, async (tx) => (await tx.query(`SELECT window_start, sync_state FROM mailbox WHERE id = $1`, [id])).rows[0]);
+    const d1 = await mk(), d3 = await mk(), d9 = await mk();
+    expect((await call('POST', `/mailboxes/${d1}/reading`, owner, {})).status).toBe(200);
+    const none = await win(d1);
+    expect(none.sync_state).toBe('active'); expect(Math.abs(Date.now() - new Date(none.window_start).getTime())).toBeLessThan(60_000);   // default: from now
+    expect((await call('POST', `/mailboxes/${d3}/reading`, owner, { lookbackDays: 3 })).status).toBe(200);
+    expect(Math.round((Date.now() - new Date((await win(d3)).window_start).getTime()) / 86_400_000)).toBe(3);
+    expect((await call('POST', `/mailboxes/${d9}/reading`, owner, { lookbackDays: 9 })).status).toBe(400);
+    expect((await win(d9)).sync_state).toBe('preview');
+  });
+});

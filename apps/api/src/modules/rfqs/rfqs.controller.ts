@@ -2,7 +2,7 @@ import { Body, Controller, Get, HttpCode, Inject, Param, Patch, Post, Query, Req
 import { z } from 'zod';
 import { withTenant, type Tx } from '@spot/db';
 import { addTimeline, audit, canEditRfq, loadPortResolver, rfqVisibleSql, timelineFor, type Viewer } from '@spot/kernel';
-import { claimRfq, createRfq, passOnRfq, pasteView, reassignRfq, readerContext, RfqError, setReplyBasis, upsertQuestionsDraft } from '@spot/intake/service';
+import { claimRfq, confirmCustomerName, createRfq, NameError, passOnRfq, pasteView, reassignRfq, readerContext, releaseHold, RfqError, rfqReadiness, setReplyBasis, upsertQuestionsDraft } from '@spot/intake/service';
 import { readPlainRequest } from '@spot/intake';
 import { runWithUsage } from '@spot/llm';
 import type { AuthedRequest } from '../../common/auth.guard.ts';
@@ -183,7 +183,9 @@ export class RfqsController {
     return withTenant(this.deps.db, req.tenantId, async (tx) => {
       const r = await this.visible(req, tx, id);
       const nm = new Map((await tx.query(`SELECT id, display_name FROM app_user WHERE id = ANY($1::uuid[])`, [[r.assignee_id, r.created_by_id].filter(Boolean)])).rows.map((u) => [u.id as string, u.display_name as string]));
-      const cust = r.customer_id ? (await tx.query(`SELECT id, name FROM customer WHERE id = $1`, [r.customer_id])).rows[0] : null;
+      const custRow = r.customer_id ? (await tx.query(`SELECT id, name, name_confirmed, name_source FROM customer WHERE id = $1`, [r.customer_id])).rows[0] : null;
+      const cust = custRow ? { id: custRow.id, name: custRow.name, nameConfirmed: custRow.name_confirmed, nameSource: custRow.name_source } : null;
+      const readiness = await rfqReadiness(tx, id);
       const contact = r.contact_id ? (await tx.query(`SELECT id, name, email FROM customer_contact WHERE id = $1`, [r.contact_id])).rows[0] : null;
       const resolver = await loadPortResolver(tx);
       const placeOf = (written: string | null, code: string | null, mode: string) => {
@@ -211,7 +213,7 @@ export class RfqsController {
           transshipment: { pref: r.transshipment_pref, viaHub: r.via_hub_locode }, flags: r.flags, assumptions: r.assumptions, openQuestions: r.open_questions, heldReason: r.held_reason,
           possibleDuplicateOf: dup, replyToRequester: r.reply_to_requester, canEdit: this.editable(req, r), canClaim: r.assignee_id === null, canPassOn: req.session.role === 'owner' || r.assignee_id === req.session.id,
         },
-        lanes, messages, timeline,
+        lanes, messages, timeline, readiness,
       };
     });
   }
@@ -306,6 +308,38 @@ export class RfqsController {
       await upsertQuestionsDraft(tx, id, req.actor);
       return { ok: true };
     });
+  }
+
+  /** "This customer name is right" (one click) or a corrected name. A quotation cannot be drafted until a person has done one of them. Recorded. */
+  @Post(':id/customer-name') @HttpCode(200)
+  async customerName(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) {
+    const b = parse(z.object({ name: z.string().trim().min(1).max(200).optional() }), body);
+    return withTenant(this.deps.db, req.tenantId, async (tx) => {
+      const r = await this.visible(req, tx, id);
+      this.mustEdit(req, r);
+      if (!r.customer_id) throw new Coded(409, 'no_customer', 'Pick the customer first.');
+      try { return await confirmCustomerName(tx, r.customer_id, { name: b.name, actor: req.actor, rfqId: id }); }
+      catch (e) { if (e instanceof NameError) throw new Coded(e.code === 'exists' ? 409 : 422, e.code, e.message); throw e; }
+    });
+  }
+
+  /** A person decides the possible duplicate is not one (or goes ahead anyway): the hold on partner requests is released, with a note. Recorded. */
+  @Post(':id/release-hold') @HttpCode(200)
+  async release(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) {
+    const b = parse(z.object({ note: z.string().trim().min(3).max(300) }), body, 'Write a short note on why it is released.');
+    return withTenant(this.deps.db, req.tenantId, async (tx) => {
+      const r = await this.visible(req, tx, id);
+      this.mustEdit(req, r);
+      try { await releaseHold(tx, id, req.actor, b.note); } catch (e) { throw new Coded(409, 'no_hold', e instanceof Error ? e.message : 'Nothing to release.'); }
+      await addTimeline(tx, { rfqId: id, actor: req.actor, kind: 'rfq.hold_released', data: { note: b.note } });
+      await audit(tx, { actor: req.actor, action: 'rfq.hold_released', entity: 'rfq', entityId: id, data: { note: b.note } });
+      return { ok: true };
+    });
+  }
+
+  @Get(':id/readiness')
+  async readiness(@Req() req: AuthedRequest, @Param('id') id: string) {
+    return withTenant(this.deps.db, req.tenantId, async (tx) => { await this.visible(req, tx, id); return rfqReadiness(tx, id); });
   }
 
   @Post(':id/reply-to') @HttpCode(200)

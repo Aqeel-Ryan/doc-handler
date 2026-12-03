@@ -89,8 +89,10 @@ export class MailboxController {
   @Post(':id/reading') @HttpCode(200)
   async reading(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) {
     if (!UUID.test(id)) throw notFound();
-    const b = parse(z.object({ since: z.string().datetime().optional() }), body);
-    try { await withTenant(this.deps.db, req.tenantId, (tx) => startReading(tx, this.who(req), id, b.since ? new Date(b.since) : null)); return { ok: true }; } catch (e) { return mailHttp(e); }
+    // no look-back by default; or 1, 3 or 7 days. Old mail read this way follows every normal rule; nothing is sent.
+    const b = parse(z.object({ lookbackDays: z.union([z.literal(0), z.literal(1), z.literal(3), z.literal(7)]).default(0) }), body);
+    const since = b.lookbackDays ? new Date(this.deps.now().getTime() - b.lookbackDays * 86_400_000) : null;
+    try { await withTenant(this.deps.db, req.tenantId, (tx) => startReading(tx, this.who(req), id, since)); return { ok: true, since }; } catch (e) { return mailHttp(e); }
   }
 
   @Delete(':id')
