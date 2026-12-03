@@ -10,3 +10,5 @@ export const todayIso = (now: Date): string => now.toISOString().slice(0, 10);
 export function addDaysIso(iso: string, days: number): string {
   const d = new Date(`${iso}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + days); return d.toISOString().slice(0, 10);
 }
+/** Whole days from one ISO date to another (never below 0): 2026-12-04 to 2026-12-11 is 7. */
+export const daysBetweenIso = (from: string, to: string): number => Math.max(0, Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000));

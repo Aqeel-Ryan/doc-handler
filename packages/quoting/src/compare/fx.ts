@@ -19,9 +19,9 @@ export function convert(amount: number, from: string, to: string, rates: FxRates
   return a != null && b != null ? amount * a * b : null;
 }
 
-/** The newest rate of each pair with valid_from on or before `today` (YYYY-MM-DD). */
+/** The newest rate of each pair in force on `today` (YYYY-MM-DD): the COMPANY's own entered rates (fx_rate). The old global ref_fx_rate is no longer read. */
 export async function loadRates(tx: Tx, today: string): Promise<FxRates> {
   const rows = (await tx.query(
-    `SELECT DISTINCT ON (base, quote) trim(base) AS base, trim(quote) AS quote, rate FROM ref_fx_rate WHERE valid_from <= $1::date ORDER BY base, quote, valid_from DESC`, [today])).rows;
+    `SELECT DISTINCT ON (base, quote) trim(base) AS base, trim(quote) AS quote, rate FROM fx_rate WHERE as_of <= $1::date ORDER BY base, quote, as_of DESC, entered_at DESC`, [today])).rows;
   return new Map(rows.map((r) => [`${r.base}>${r.quote}`, Number(r.rate)]));
 }

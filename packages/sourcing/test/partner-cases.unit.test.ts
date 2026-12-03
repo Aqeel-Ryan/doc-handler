@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ClaudeJsonReader, setUsageSink } from '../../llm/src/index.ts';
-import { AFFECTED_IDS, CASES, HARD_CASES, STOP_CASES } from '../../../fixtures/partner-cases/index.ts';
+import { AFFECTED_IDS, CASES, HARD_CASES, STOP_CASES, UNIT_CASES } from '../../../fixtures/partner-cases/index.ts';
 import { runCase, type Key } from '../../../fixtures/partner-cases/run.ts';
 
 const dir = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../../../fixtures/partner-cases');
@@ -19,17 +19,20 @@ const replay = new ClaudeJsonReader({ mode: 'replay' });
 const plain = (k: Key): Key => JSON.parse(JSON.stringify(k)) as Key;
 
 describe('the case file', () => {
-  it('has exactly 49 cases (30 ordinary, 4 stop-short, 15 hard) with unique ids', () => {
-    expect(CASES).toHaveLength(49);
-    expect(new Set(CASES.map((c) => c.id)).size).toBe(49);
+  it('has exactly 57 cases (30 ordinary, 4 stop-short, 15 hard, 8 unit) with unique ids', () => {
+    expect(CASES).toHaveLength(57);
+    expect(new Set(CASES.map((c) => c.id)).size).toBe(57);
   });
   it('covers all five modes', () => { expect([...new Set(CASES.map((c) => c.lane.mode))].sort()).toEqual(['AIR', 'FCL', 'FTL', 'LCL', 'LTL']); });
   it('has the 15 hard cases, the last 15, each with a "hard-" id, and the 4 "stop-" cases before them', () => {
     expect(HARD_CASES).toHaveLength(15);
     expect(STOP_CASES).toHaveLength(4);
-    expect(CASES.slice(34).map((c) => c.id).every((id) => id.startsWith('hard-'))).toBe(true);
+    expect(CASES.slice(34, 49).map((c) => c.id).every((id) => id.startsWith('hard-'))).toBe(true);
+    expect(UNIT_CASES).toHaveLength(8);
+    expect(CASES.slice(49).map((c) => c.id).every((id) => id.startsWith('unit-'))).toBe(true);
+    expect(UNIT_CASES.every((c) => AFFECTED_IDS.includes(c.id))).toBe(true);
     expect(CASES.slice(30, 34).map((c) => c.id).every((id) => id.startsWith('stop-'))).toBe(true);
-    expect(CASES.slice(0, 30).some((c) => /^(hard|stop)-/.test(c.id))).toBe(false);
+    expect(CASES.slice(0, 30).some((c) => /^(hard|stop|unit)-/.test(c.id))).toBe(false);
   });
   it('marks every stop-short case (truth.stopShort), and affected.json names only real cases, including every stop- case', () => {
     expect(CASES.filter((c) => c.truth.stopShort).map((c) => c.id).sort()).toEqual(['hard-coverage-jebel-ali', ...STOP_CASES.map((c) => c.id)].sort());
@@ -66,7 +69,7 @@ describe('every recorded case', () => {
   // A case with no model reading yet (its cassette is not recorded: ONLY=affected SPOT_RECORD=1 ...) is PENDING RE-RECORD: its rules reading is still held still, its whole-flow check waits for the recording.
   const pending = CASES.filter((c) => observed[c.id]?.modelStatus === 'no cassette').map((c) => c.id);
   if (pending.length) it.skip(`PENDING RE-RECORD (${pending.length}: whole-flow check skipped until the cassette is recorded): ${pending.join(', ')}`, () => undefined);
-  it('only a case a Round 4 change can touch is pending re-record', () => { for (const id of pending) expect(AFFECTED_IDS, id).toContain(id); });
+  it('only a case a Round 4 or Round 6 change can touch is pending re-record (the ids in affected.json)', () => { for (const id of pending) expect(AFFECTED_IDS, id).toContain(id); });
   it.each(CASES.map((c) => [c.id, c] as const))('%s: the rules alone and the whole flow with the recorded model do what they did when recorded', async (_id, c) => {
     const o = observed[c.id]!;
     const rules = await runCase(c, null);

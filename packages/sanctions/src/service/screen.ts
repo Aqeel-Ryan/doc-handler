@@ -33,7 +33,7 @@ const NO_LONGER = 'The party or the list changed: this no longer matches.';
 export async function rfqPartnerIds(tx: Tx, rfqId: string): Promise<string[]> {
   const rows = (await tx.query(
     `SELECT partner_id FROM rfq_message WHERE rfq_id = $1 AND partner_id IS NOT NULL AND kind LIKE 'partner\\_%' AND status IN ('draft', 'sending', 'sent')
-     UNION SELECT partner_id FROM partner_quote WHERE rfq_id = $1`, [rfqId])).rows;
+     UNION SELECT partner_id FROM partner_quote WHERE rfq_id = $1 AND partner_id IS NOT NULL`, [rfqId])).rows;
   return rows.map((r) => r.partner_id as string);
 }
 

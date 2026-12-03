@@ -1,5 +1,5 @@
 import type { Tx } from '@spot/db';
-import { addTimeline, addWorkingHours, audit, nextWorkingMoment } from '@spot/kernel';
+import { addTimeline, addWorkingHours, audit, enCount, nextWorkingMoment } from '@spot/kernel';
 import { alertAssignee, companyCalendar, companyInfo, loadRfqContext } from './context.ts';
 import { SOURCING_ACTOR } from './errors.ts';
 import { partnerReminderMessage, toRequestInput } from './request-text.ts';
@@ -38,7 +38,7 @@ export async function chaseTick(tx: Tx, now: Date): Promise<ChaseResult> {
     if (n >= MAX_UNANSWERED_REMINDERS) {
       if (now < nextWorkingMoment(addWorkingHours(new Date(lastAt), CHASE_LAST_WAIT_HOURS, cal), cal)) continue;
       await tx.query(`UPDATE rfq_message SET chase_stopped_at = $2, updated_at = now() WHERE id = $1`, [m.id, now]);
-      await alertAssignee(tx, m.rfq_id, m.assignee_id, 'chase_exhausted', `${m.reference}: ${m.partner_name} has not answered after ${n} reminders. Please call.`);
+      await alertAssignee(tx, m.rfq_id, m.assignee_id, 'chase_exhausted', `${m.reference}: ${m.partner_name} has not answered after ${enCount(Number(n), 'reminder')}. Please call.`);
       await addTimeline(tx, { rfqId: m.rfq_id, actor: SOURCING_ACTOR, kind: 'chase.exhausted', data: { partner: m.partner_name, partner_id: m.partner_id, reminders: n } });
       await audit(tx, { actor: SOURCING_ACTOR, action: 'chase.exhausted', entity: 'rfq', entityId: m.rfq_id, data: { partner_id: m.partner_id, message_id: m.id } });
       out.exhausted++; out.actions.push(`chase exhausted: ${m.reference} / ${m.partner_name}`);

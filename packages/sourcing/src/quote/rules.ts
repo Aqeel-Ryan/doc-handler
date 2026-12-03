@@ -1,5 +1,6 @@
 import { parseAmount, parseLooseDate, round2 } from '@spot/intake';
 import type { Mode, PartnerDecline, PartnerOptions, PartnerQuoteRead, QuoteUnit, ReplyMail } from '../contracts.ts';
+import { AR_UNIT, PER_UNIT, STRONG_UNIT, unitOf } from './units.ts';
 import { expiredWarning, readCharges, saidBasis } from './charges.ts';
 import { coverageSaid, routingSaid } from './coverage.ts';
 import { CURRENCIES, CURRENCY_ALT, codeOk, normaliseCurrencyWords, toIso } from './currencies.ts';
@@ -10,17 +11,6 @@ export type RulesRead = PartnerQuoteRead | PartnerDecline | PartnerOptions | nul
 export type RulesLane = { mode: Mode; equipment: Record<string, unknown> };
 
 const DECLINE = /\b(unable to (?:offer|quote|assist|support)|cannot (?:offer|quote|assist|support)|can'?t (?:offer|quote)|not able to (?:offer|quote)|no (?:space|capacity|service|equipment)|fully booked|regret to|do not (?:cover|serve|handle) this|(?:will |shall |have to |must |would )?pass on (?:this|it|that)(?: one)?|not a lane we (?:serve|cover|handle|operate|offer)|unable to (?:provide|give) (?:a |any )?(?:rate|quote|price)|unfortunately,? (?:we )?(?:cannot|can'?t|are unable))\b|نعتذر|لا يمكننا (?:تقديم|عرض)|لا نستطيع (?:تقديم|عرض)|لا نخدم/i;
-
-const CBM = /cbm|cubic|m3|m³|cu\.?m|w\s*\/\s*m|r\s*\/\s*t|rev(?:enue)?\.?\s*ton|frt\s*ton/i;
-const unitOf = (u: string): QuoteUnit =>
-  CBM.test(u) ? 'per_cbm' // W/M (weight or measure) and R/T (revenue ton): the LCL unit, charged like a cbm
-    : /^\s*(?:kgs?|kilo|(?:ال)?(?:كجم|كيلو|كغ))/i.test(u) ? 'per_kg'
-    : /pallet|plt|طبلية|باليت/i.test(u) ? 'per_pallet'
-    : /truck|trip|load|trailer|vehicle|move|شاحنة|رحلة/i.test(u) ? 'per_truck'
-    : 'per_container';
-
-const AR_UNIT = String.raw`(?:ال)?(?:حاوية(?:\s+الواحدة)?(?:\s*(?:20|40|45)\s*(?:قدم|ft|hc|hq|gp)?)?|شاحنة(?:\s+الواحدة)?|رحلة|كجم|كيلو(?:غرام)?|كغ|طبلية|متر\s+مكعب)`;
-const PER_UNIT = String.raw`(?:\s*(?:/|per|a|each|\bx|لكل|لل|ل)\s*(${AR_UNIT}|20\s*['’]?\s*(?:gp|dc|ft|hc)?|40\s*['’]?\s*(?:gp|dc|ft|hc|hq)?|45\s*['’]?\s*(?:hc|hq)?|container|cntr|ctr|box|teu|feu|truck(?:load)?|trip|load|trailer|vehicle|move|kgs?|kilo(?:gram)?s?|pallets?|plt|cbm|cubic\s+met(?:er|re)|m3|m³|cu\.?m|w\s*\/\s*m|r\s*\/\s*t|rev(?:enue)?\.?\s*ton|frt\s*ton)|\s+(w\s*\/\s*m|r\s*\/\s*t)\b)`;
 
 const ONES = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
 const TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
@@ -61,6 +51,69 @@ function transitSaid(text: string): RegExpExecArray | null {
 interface Cand { currency: string; amount: number; unit: QuoteUnit; said?: string; line: string; seg: string; stale: boolean; odd: boolean; token: string }
 type Found = { currency: string; amount: number; unit: QuoteUnit; said?: string };
 
+/** A currency and a figure, either order: "USD 1,450" or "1,450 USD". The groups are named so one pattern holds both. */
+const PRICE = (k: string) => String.raw`(?:(?<c${k}>${CURRENCY_ALT}|US\$|\$|€|£)[ \t]*(?<n${k}>\d[\d,.']*\d|\d)|(?<m${k}>\d[\d,.']*\d|\d)[ \t]*(?<d${k}>${CURRENCY_ALT})(?![A-Za-z]))`;
+const priceOf = (g: Record<string, string | undefined>, k: string): { cur: string; n: string } | null => {
+  const cur = g[`c${k}`] ?? g[`d${k}`]; const n = g[`n${k}`] ?? g[`m${k}`];
+  return cur && n && codeOk(cur) ? { cur, n } : null;
+};
+const sameSize = (said: string | undefined, lane: RulesLane | null): boolean => {
+  const want = typeof lane?.equipment.container_type === 'string' ? norm(lane.equipment.container_type) : null;
+  const got = norm(said ?? '');
+  return !want || !/^(20|40|45)/.test(got) || got === want || (got.length === 2 && want.startsWith(got));
+};
+
+/**
+ * The unit written BEFORE the price, and a price for N containers:
+ *  "rate per container: USD 1,450", "per 40HC rate is USD 1,450", "1 x 40HC = USD 1,450" (one container: per container);
+ *  "total for 2 x 40HC USD 2,900", "USD 2,900 for 2 x 40HC", "2 x 40HC = USD 2,900" (a TOTAL: lump_sum for the shipment, said "total for 2 x 40HC");
+ *  "USD 1,450 x 2 containers = USD 2,900" (the per-container price; the product must be the partner's own total);
+ *  Arabic "سعر الحاوية الواحدة 1450 دولار", "للحاوية 1450 دولار", "حاوية 40 قدم بسعر 1450 دولار", "السعر لحاوية 40HC: 1450 دولار".
+ * A rate sheet (rows for several sizes) is left to the table reader, and a row for another size than the lane's is not taken.
+ */
+function leadingUnit(text: string, lane: RulesLane | null): Cand[] {
+  const out: Cand[] = [];
+  const add = (line: string, p: { cur: string; n: string }, unit: QuoteUnit, said: string | undefined) => {
+    const amount = parseAmount(p.n);
+    if (amount) out.push({ currency: toIso(p.cur), amount, unit, said, line, seg: '', stale: false, odd: false, token: p.n });
+  };
+  const EN_LEAD = new RegExp(String.raw`(?:(?:rate|price|cost|freight|charge)s?\s+(?:per|/|for\s+each)\s*(?:(?:one|1|a|single)\s+)?(?<u>${STRONG_UNIT})\s*(?:(?:rate|price)\s*)?(?:is|are|=|:|-|–|@)?|(?:per|/|for\s+each)\s*(?:(?:one|1|a|single)\s+)?(?<u2>${STRONG_UNIT})\s*(?:(?:rate|price)\s*)?(?:is|are|=|:|-|–|@))\s*${PRICE('')}`, 'gi');
+  const AR_LEAD = new RegExp(String.raw`(?:(?:سعر|السعر|بسعر|لكل|لل|ل)\s*(?<a>${AR_UNIT})|(?<a2>${AR_UNIT})\s*(?:بسعر|سعرها|سعره|السعر))\s*(?:بسعر|هو|سعره|:|=|-|–)?\s*${PRICE('')}`, 'g');
+  // N x SIZE then the price: N = 1 is one container; more than one is a total, only when the partner says "total" or "=".
+  const N_FIRST = new RegExp(String.raw`(?<lead>total|sum|all-?in|overall)?[ \t:]*(?:(?:for|of)[ \t]*)?(?<k>\d{1,3})[ \t]*[x×][ \t]*(?<u>${STRONG_UNIT})[ \t]*(?<link>total|all-?in|=>|→|=|:|-|–|is|@)?[ \t]*${PRICE('')}`, 'gi');
+  const N_AFTER = new RegExp(String.raw`${PRICE('')}[ \t]*(?:in total|total|all-?in|nett?)?[ \t]*(?:for|of)[ \t]*(?<k>\d{1,3})[ \t]*[x×][ \t]*(?<u>${STRONG_UNIT})`, 'gi');
+  const TIMES = new RegExp(String.raw`${PRICE('1')}[ \t]*[x×][ \t]*(?<k>\d{1,3})[ \t]*(?:containers?|cntrs?|units?|(?:x[ \t]*)?${STRONG_UNIT})[ \t]*(?:=|=>|→|is)[ \t]*${PRICE('2')}`, 'gi');
+  const say = (u: string) => saidBasis(u.replace(/^\s*1\s*[x×]\s*/i, '')) ?? 'container';
+  for (const line of text.split('\n')) {
+    for (const m of line.matchAll(TIMES)) {
+      const g = m.groups!; const a = priceOf(g, '1'); const t = priceOf(g, '2');
+      if (a && t && Math.abs(parseAmount(a.n)! * Number(g.k) - parseAmount(t.n)!) < 0.5) add(line, a, 'per_container', 'container');
+    }
+    if (out.length) continue;
+    for (const m of line.matchAll(N_FIRST)) {
+      const g = m.groups!; const p = priceOf(g, ''); if (!p) continue;
+      const k = Number(g.k); const u = g.u!;
+      if (k === 1) { if (sameSize(saidBasis(u), lane)) add(line, p, 'per_container', say(u)); }
+      else if (g.lead || /^(=|=>|→)$/.test(g.link ?? '')) add(line, p, 'lump_sum', `total for ${k} x ${say(u)}`);
+    }
+    for (const m of line.matchAll(N_AFTER)) {
+      const g = m.groups!; const p = priceOf(g, ''); if (!p) continue;
+      const k = Number(g.k);
+      if (k === 1) add(line, p, 'per_container', say(g.u!)); else add(line, p, 'lump_sum', `total for ${k} x ${say(g.u!)}`);
+    }
+    if (out.length) continue;
+    for (const m of [...line.matchAll(EN_LEAD), ...line.matchAll(AR_LEAD)]) {
+      const g = m.groups!; const p = priceOf(g, ''); const u = g.u ?? g.u2 ?? g.a ?? g.a2;
+      if (!p || !u) continue;
+      add(line, p, unitOf(u), saidBasis(u));
+    }
+  }
+  // Rows for several sizes are a rate sheet: the table reader picks the lane's row.
+  const rows = out.filter((c) => c.unit === 'per_container' && /^(20|40|45)/.test(norm(c.said ?? '')));
+  if (new Set(rows.map((c) => norm(c.said ?? ''))).size > 1) return [];
+  return out;
+}
+
 export function heuristicQuote(mail: ReplyMail, today: Date, lane: RulesLane | null): RulesRead {
   const text = normaliseCurrencyWords(rulesText(mail));
   const cur = `(${CURRENCY_ALT}|US\\$|\\$|€|£)`;
@@ -81,9 +134,11 @@ export function heuristicQuote(mail: ReplyMail, today: Date, lane: RulesLane | n
   const PART = /\b(o\/f|ocean freight|air freight|freight|baf|caf|lss|pss|ebs|surcharge|bunker)\b/i;
   const STALE = /\b(previous(?:ly)?|old|expired|earlier|former|was|last (?:time|quote|rate|month|week))\b/i;
   const ON_TOP = /\b(?:subj(?:ect)?\.? to\b[^\d\n]{0,60}$|(?:plus|additional|extra|on top)\b[^\d\n]{0,25}$)|\+\s*(?:\w+\s){0,2}$/i;
-  const cands: Cand[] = [];
   const onTop: string[] = [];
-  for (const line of text.split('\n')) {
+  const collect = (src: string): Cand[] => {
+  const cands: Cand[] = [];
+  onTop.length = 0;
+  for (const line of src.split('\n')) {
     const ms = [...[...line.matchAll(reA)].map((m) => ({ i: m.index!, len: m[0].length, c: m[1]!, n: m[2]!, u: m[3] ?? m[4]! })), ...[...line.matchAll(reB)].map((m) => ({ i: m.index!, len: m[0].length, c: m[2]!, n: m[1]!, u: m[3] ?? m[4]! }))].filter((m) => codeOk(m.c)).sort((a, b) => a.i - b.i);
     let prevEnd = 0;
     for (const m of ms) {
@@ -98,6 +153,19 @@ export function heuristicQuote(mail: ReplyMail, today: Date, lane: RulesLane | n
       if (/\bmin(?:imum)?\.?(?: charge| freight)?\s*:?\s*$/i.test(seg)) continue;
       if (ON_TOP.test(seg) && /\b(pss|gri|ebs|lss|baf|caf|surcharge|bunker|war risk|congestion)\b/i.test(seg)) { onTop.push(`${label || 'Surcharge'} ${currency} ${amount} on top of the rate`); continue; }
       cands.push({ currency, amount, unit: unitOf(m.u), said: saidBasis(m.u), line, seg, stale: STALE.test(seg) && !/\b(new|revised|now|same as|still)\b/i.test(seg), odd: /^[1-9]\d{0,2}\.\d{3}$/.test(m.n), token: m.n });
+    }
+  }
+  return cands;
+  };
+  let cands = collect(text);
+  // Nothing found with a "per ..." after the price: the unit written BEFORE it ("rate per container: USD 1,450", "سعر الحاوية الواحدة 1450 دولار") and a total for N containers.
+  if (!cands.length) cands = leadingUnit(text, lane);
+  // A bare figure with its unit ("1450 per 40HC" under "Rates in USD"): the one currency the mail names is the currency.
+  if (!cands.length) {
+    const named = new RegExp(CURRENCY_ALT).exec(text)?.[0];
+    if (named && codeOk(named)) {
+      const bare = text.replace(new RegExp(String.raw`(?<![\d.,'A-Za-z$€£])(\d{3,}(?:[.,]\d{3})*(?:\.\d{1,2})?)(?=[ \t]*(?:/|p\s*/|per\b)\s*(?:(?:one|1|a|single)\s+)?(?:${STRONG_UNIT}))`, 'gi'), (_m, n: string) => `${named} ${n}`);
+      if (bare !== text) cands = collect(bare);
     }
   }
   const live = cands.some((c) => !c.stale) ? cands.filter((c) => !c.stale) : cands;

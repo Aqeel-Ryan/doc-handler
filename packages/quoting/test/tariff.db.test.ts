@@ -1,5 +1,4 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ownerDb } from '../../../tools/dev/testkit.ts';
 import { addPlaces, appDb, cleanup, mkPartner, mkRfq, NOW, withTenant, world, type World } from '../../sourcing/test/service-kit.ts';
 import type { Mode } from '@spot/sourcing';
 import type { Tx } from '@spot/db';
@@ -8,9 +7,8 @@ import { chooseOption, createTariffLine, deleteTariffLine, draftQuotation, listT
 import type { QuotePdfData } from '../src/pdf/index.ts';
 
 const worlds: string[] = [];
-beforeAll(async () => { await addPlaces(); await ownerDb().query(`DELETE FROM ref_fx_rate WHERE source = 'test'`); });
+beforeAll(async () => { await addPlaces(); });
 afterAll(async () => {
-  await ownerDb().query(`DELETE FROM ref_fx_rate WHERE source = 'test'`);
   for (const t of worlds) await withTenant(appDb(), t, (tx) => tx.query(`DELETE FROM destination_tariff`)).catch(() => {});
   await cleanup(worlds);
 });

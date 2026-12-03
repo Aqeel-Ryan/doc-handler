@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { Tx } from '@spot/db';
 import { addressDraft } from '@spot/intake/service';
-import { addTimeline, audit } from '@spot/kernel';
+import { addTimeline, audit, countText } from '@spot/kernel';
 import { equipmentLine } from '@spot/sourcing/service';
 import type { ObjectStore } from '@spot/storage';
 import { QuotingError } from '../errors.ts';
@@ -12,7 +12,9 @@ import { quoteHtml, type PdfLanguage, type QuotePdfData } from '../pdf/html.ts';
 import { renderQuotePdf } from '../pdf/render.ts';
 import { loadTemplate } from './templates-service.ts';
 import { BOTH_DIVIDER, defaultTemplate, placeholdersIn, renderTemplate, type TemplateLanguage } from './templates.ts';
-import { addDaysIso, dayText, moneyText, todayIso } from './price-format.ts';
+import { addDaysIso, daysBetweenIso, dayText, moneyText, todayIso } from './price-format.ts';
+import { companyRateBook } from '../fx/service.ts';
+import { ageDays, isStale, staleWarning, type UsedRate } from '../fx/convert.ts';
 
 /**
  * The quotation for the customer: the chosen option's cost plus the markup on cost a PERSON confirmed, a draft mail to the customer and the PDF that goes with it. Nothing is sent from here.
@@ -57,6 +59,20 @@ async function modeOf(tx: Tx, rfqId: string): Promise<string> {
   return String((await tx.query(`SELECT mode FROM rfq_lane WHERE rfq_id = $1 ORDER BY seq LIMIT 1`, [rfqId])).rows[0]?.mode ?? 'FCL');
 }
 
+/**
+ * The exchange-rate warnings of the chosen option, worked out again for TODAY from the rates its price rests on (a rate can pass the company's limit after the comparison was made).
+ * Shown on the draft screen; a warning, never a block; never on the PDF or in the mail (nothing here feeds them).
+ */
+export async function fxWarnings(tx: Tx, optionId: string | null, o: { now?: Date } = {}): Promise<Array<NonNullable<ReturnType<typeof staleWarning>>>> {
+  if (!optionId) return [];
+  const comps = (await tx.query(`SELECT components FROM quote_option WHERE id = $1`, [optionId])).rows[0]?.components as { fx?: UsedRate[] } | undefined;
+  if (!comps?.fx?.length) return [];
+  const { today, maxAgeDays } = await companyRateBook(tx, o);
+  const used = comps.fx.map((r) => { const age = ageDays(r.as_of, today); return { ...r, age_days: age, stale: isStale(age, maxAgeDays) }; });
+  const w = staleWarning(used, maxAgeDays);
+  return w ? [w] : [];
+}
+
 /** The quotations of an RFQ, newest first (the live one first). */
 export async function getQuotation(tx: Tx, rfqId: string): Promise<{ current: QuotationView | null; history: QuotationView[] }> {
   const mode = await modeOf(tx, rfqId);
@@ -87,7 +103,7 @@ export async function quotePdfData(tx: Tx, quoteId: string, store: ObjectStore |
     language: q.language, brand: { name: r.company, nameAr: b?.name_ar ?? null, color: b?.color ?? null, contact: b?.contact_line ?? null, termsEn: b?.terms_en ?? null, termsAr: b?.terms_ar ?? null, logo },
     reference: r.reference, version: q.version, date: q.day, validUntil: q.valid_str, currency: String(q.currency).trim(), total: Number(q.sell_amount), customer: r.customer,
     exclusions: ((q.exclusions ?? []) as Exclusion[]).map((e) => ({ en: exclusionText(e, 'en'), ar: exclusionText(e, 'ar') })),
-    legs: lanes.map((l) => ({ mode: l.mode, origin: l.origin, destination: l.destination, equipment: equipmentLine(l.mode, l.equipment ?? {}), routing: q.show_routing ? (opt?.routing ?? null) : null })),
+    legs: lanes.map((l) => ({ mode: l.mode, origin: l.origin, destination: l.destination, equipment: equipmentLine(l.mode, l.equipment ?? {}), equipmentAr: (() => { const a = equipmentLine(l.mode, l.equipment ?? {}, 'ar'); return a !== equipmentLine(l.mode, l.equipment ?? {}) ? a : null; })(), routing: q.show_routing ? (opt?.routing ?? null) : null })),
     cargo: { goods: r.goods, weight: kg ? `${kg.toLocaleString('en-US')} kg` : null, volume: cbm ? `${cbm.toLocaleString('en-US')} cbm` : null, incoterm: r.incoterm, readyDate: r.ready, transitDays: opt?.transit_days ?? null },
   };
 }
@@ -177,7 +193,7 @@ async function makeQuotation(tx: Tx, actor: string, rfqId: string, input: Quotat
     const text = await loadTemplate(tx, 'quotation', l);
     const lines = exclusions.map((e) => `- ${exclusionText(e, l)}`);
     const block = lines.length ? `${l === 'ar' ? 'يرجى الملاحظة:' : 'Please note:'}\n${lines.join('\n')}` : '';
-    const out = renderTemplate('quotation', l, { ...vars, exclusions: block }, text);
+    const out = renderTemplate('quotation', l, { ...vars, valid_days: countText(daysBetweenIso(today, validUntil), 'day', l), exclusions: block }, text);
     // a wording of the company's own that has no {{exclusions}} still states them: they are appended, never left out
     const has = placeholdersIn(`${(text ?? defaultTemplate('quotation', l)).subject}\n${(text ?? defaultTemplate('quotation', l)).body}`).includes('exclusions');
     return block && !has ? { ...out, body: `${out.body}\n\n${block}` } : out;

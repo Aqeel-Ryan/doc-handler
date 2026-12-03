@@ -1,7 +1,8 @@
-// The words of every message to a partner. PURE: this module imports nothing but a type, and reads no row. A partner is asked for a price on a SHIPMENT:
+// The words of every message to a partner. PURE: this module imports nothing but a type and the pure Arabic-count file, and reads no row. A partner is asked for a price on a SHIPMENT:
 // it never learns who the customer is, who asked for the quote inside, what the customer called it, or what the company earns. The inputs below hold none of that,
 // so none of it can reach the text; a test builds a request from an RFQ full of distinctive customer facts and scans the result.
 import type { Mode } from '../contracts.ts';
+import { arCount } from '@spot/kernel/arabic-count'; // the one pure, dependency-free file of the kernel: no database, no port
 
 export type PartnerLanguage = 'en' | 'ar';
 export interface Place { name: string; locode: string }
@@ -23,15 +24,15 @@ const fmt = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 3 
 const place = (p: Place) => (p.locode ? `${p.name} (${p.locode})` : p.name);
 
 /** "2 x 40HC", "7.5 cbm, 3,000 kg", "3 trucks (tautliner)": what the mode's equipment says, in words a partner prices from. */
-export function equipmentLine(mode: Mode, equipment: Record<string, unknown>): string | null {
-  const e = equipmentOf(equipment);
+export function equipmentLine(mode: Mode, equipment: Record<string, unknown>, lang: 'en' | 'ar' = 'en'): string | null {
+  const e = equipmentOf(equipment), ar = lang === 'ar';
   const parts: string[] = [];
   switch (mode) {
     case 'FCL': { const c = num(e.count), t = typeof e.container_type === 'string' ? e.container_type : null; if (c || t) parts.push(`${c ?? ''}${c && t ? ' x ' : ''}${t ?? ''}`.trim()); break; }
     case 'LCL': { const c = num(e.cbm), k = num(e.kg); if (c) parts.push(`${fmt(c)} cbm`); if (k) parts.push(`${fmt(k)} kg`); break; }
-    case 'AIR': { const p = num(e.pieces), k = num(e.chargeable_kg); if (p) parts.push(`${fmt(p)} pieces`); if (k) parts.push(`chargeable weight ${fmt(k)} kg`); break; }
-    case 'FTL': { const n = num(e.trucks), t = typeof e.truck_type === 'string' ? e.truck_type : null; if (n || t) parts.push(`${n ?? ''}${n && t ? ' x ' : ''}${t ?? 'truck'}`.trim()); break; }
-    case 'LTL': { const p = num(e.pallets), k = num(e.kg), c = num(e.cbm); if (p) parts.push(`${fmt(p)} pallets`); if (k) parts.push(`${fmt(k)} kg`); if (c) parts.push(`${fmt(c)} cbm`); break; }
+    case 'AIR': { const p = num(e.pieces), k = num(e.chargeable_kg); if (p) parts.push(ar ? arCount(p, 'piece') : `${fmt(p)} pieces`); if (k) parts.push(`${ar ? 'الوزن القابل للاحتساب' : 'chargeable weight'} ${fmt(k)} kg`); break; }
+    case 'FTL': { const n = num(e.trucks), t = typeof e.truck_type === 'string' ? e.truck_type : null; if (n || t) parts.push(`${n ?? ''}${n && t ? ' x ' : ''}${t ?? (ar ? 'شاحنة' : 'truck')}`.trim()); break; }
+    case 'LTL': { const p = num(e.pallets), k = num(e.kg), c = num(e.cbm); if (p) parts.push(ar ? arCount(p, 'pallet') : `${fmt(p)} pallets`); if (k) parts.push(`${fmt(k)} kg`); if (c) parts.push(`${fmt(c)} cbm`); break; }
   }
   return parts.length ? parts.join(', ') : null;
 }
@@ -74,7 +75,7 @@ const routeWords = (lane: RequestLane) => `${lane.mode} ${place(lane.origin)} to
 export function partnerRequestMessage(i: PartnerRequestInput): Composed {
   const { lane, cargo, reference } = i;
   const ar = i.language === 'ar';
-  const eq = equipmentLine(lane.mode, lane.equipment);
+  const eq = equipmentLine(lane.mode, lane.equipment, ar ? 'ar' : 'en');
   const kg = cargo.weightKg && cargo.weightKg > 0 ? `${fmt(cargo.weightKg)} kg` : null, cbm = cargo.volumeCbm && cargo.volumeCbm > 0 ? `${fmt(cargo.volumeCbm)} cbm` : null;
   const flags = [cargo.dangerousGoods ? (ar ? 'بضائع خطرة' : 'dangerous goods') : null, cargo.reefer ? (ar ? 'تحتاج إلى تبريد' : 'temperature controlled') : null, cargo.outOfGauge ? (ar ? 'خارج المقاسات القياسية' : 'out of gauge') : null].filter(Boolean) as string[];
   const hub = cargo.transshipmentPref === 'direct_only' ? (ar ? 'مباشر فقط، دون تحويل' : 'direct only, no transhipment')

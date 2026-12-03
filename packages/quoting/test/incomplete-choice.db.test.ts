@@ -1,5 +1,4 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ownerDb } from '../../../tools/dev/testkit.ts';
 import { enterQuoteByHand, correctQuote } from '@spot/sourcing/service';
 import { MemoryObjectStore } from '@spot/storage';
 import { extractText } from '@spot/filetext';
@@ -11,8 +10,8 @@ import { chromePath, pdfEngineAvailable, renderQuotePdf, closePdfEngine } from '
 import { markupResult } from '../src/margin/price.ts';
 
 const worlds: string[] = [];
-beforeAll(async () => { await addPlaces(); await ownerDb().query(`DELETE FROM ref_fx_rate WHERE source = 'test'`); });
-afterAll(async () => { await ownerDb().query(`DELETE FROM ref_fx_rate WHERE source = 'test'`); await cleanup(worlds); });
+beforeAll(async () => { await addPlaces(); });
+afterAll(async () => { await cleanup(worlds); });
 const as = <T>(w: World, fn: (tx: Tx) => Promise<T>) => withTenant(appDb(), w.t, fn);
 const actor = (w: World) => `user:${w.user}`;
 const store = new MemoryObjectStore();

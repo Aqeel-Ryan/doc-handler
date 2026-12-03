@@ -1,5 +1,5 @@
 import { withoutTenant, withTenant, type Db, type Tx } from '@spot/db';
-import { addTimeline, AUTOMATION, workingHoursPassed, type WorkingCalendar } from '@spot/kernel';
+import { addTimeline, AUTOMATION, enCount, workingHoursPassed, type WorkingCalendar } from '@spot/kernel';
 
 /**
  * An RFQ nobody has claimed for the company's set time (working hours: Friday and Saturday off, holidays) alerts every coordinator and the Owner, ONCE.
@@ -26,7 +26,7 @@ export async function alertUnclaimed(tx: Tx, now = new Date()): Promise<number> 
     if (!won.rowCount) continue;
     const people = (await tx.query(`SELECT id FROM app_user WHERE status = 'active'`)).rows;
     for (const p of people) {
-      await tx.query(`INSERT INTO alert (tenant_id, user_id, kind, rfq_id, text) VALUES (app_current_tenant(), $1, 'rfq_unclaimed', $2, $3)`, [p.id, r.id, `${r.reference} has waited ${s.hours} working hours and nobody has claimed it.`]);
+      await tx.query(`INSERT INTO alert (tenant_id, user_id, kind, rfq_id, text) VALUES (app_current_tenant(), $1, 'rfq_unclaimed', $2, $3)`, [p.id, r.id, `${r.reference} has waited ${enCount(s.hours, 'workhour')} and nobody has claimed it.`]);
     }
     await addTimeline(tx, { rfqId: r.id, actor: AUTOMATION, kind: 'rfq.unclaimed_alert', data: { hours: s.hours, notified: people.length } });
     sent++;

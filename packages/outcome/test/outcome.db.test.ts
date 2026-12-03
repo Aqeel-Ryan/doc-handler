@@ -70,6 +70,27 @@ describe('outcome', () => {
     });
   });
 
+  it('a Won recorded BY MAIL (the customer\'s plain yes) can be reopened by a person, the history is kept, and the reopen says it was a mail acceptance', async () => {
+    const w = await world(worlds);
+    await as(w, async (tx) => {
+      const rfq = await mkRfq(tx, w, 'FCL');
+      const s = await sentQuote(tx, w, rfq.id, { sentAt: NOW, validUntil: '2099-12-31' });
+      // the worker records the acceptance with the system actor, exactly as the customer-reply hook does
+      await recordOutcome(tx, 'system:customer-reply', rfq.id, { outcome: 'won', how: 'mail', quoteId: s.quoteId, now: NOW });
+      expect(await rfqRow(tx, rfq.id)).toMatchObject({ status: 'won' });
+      expect((await tx.query(`SELECT status FROM customer_quote WHERE id = $1`, [s.quoteId])).rows[0].status).toBe('accepted');
+      await expect(reopenRfq(tx, 'system:customer-reply', rfq.id)).rejects.toMatchObject({ code: 'invalid' });   // only a person reopens
+      const r = await reopenRfq(tx, me(w), rfq.id, { note: 'The yes was for another quotation' });
+      expect(r).toMatchObject({ status: 'open', wasOutcome: 'won' });
+      expect((await tx.query(`SELECT status FROM customer_quote WHERE id = $1`, [s.quoteId])).rows[0].status).toBe('sent');
+      const o = (await tx.query(`SELECT outcome, how, recorded_by, reopened_by, quote_id FROM rfq_outcome WHERE rfq_id = $1`, [rfq.id])).rows;
+      expect(o).toEqual([{ outcome: 'won', how: 'mail', recorded_by: 'system:customer-reply', reopened_by: me(w), quote_id: s.quoteId }]);   // the mail acceptance stays as history
+      // and the RFQ can be won again, a second row, the first untouched
+      await recordOutcome(tx, me(w), rfq.id, { outcome: 'won', how: 'hand', quoteId: s.quoteId, now: NOW });
+      expect((await tx.query(`SELECT count(*)::int AS n FROM rfq_outcome WHERE rfq_id = $1`, [rfq.id])).rows[0].n).toBe(2);
+    });
+  });
+
   it('reopen keeps the outcome row as history, puts the quotation and the chase back, and the timeline says a hand-over was made', async () => {
     const w = await world(worlds);
     await as(w, async (tx) => {

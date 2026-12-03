@@ -355,6 +355,7 @@ export async function correctQuote(tx: Tx, actor: string, quoteId: string, patch
     `SELECT id, rfq_id, lane_id, partner_id, status, currency, unit_amount, unit, unit_said, total_amount, transit_days, to_char(etd, 'YYYY-MM-DD') AS etd, to_char(valid_until, 'YYYY-MM-DD') AS valid_until,
             carrier, notes, routing, via_port, coverage, charges, charge_notes, warnings, confidence, covers FROM partner_quote WHERE id = $1 FOR UPDATE`, [quoteId])).rows[0];
   if (!cur) throw new SourcingError('not_found', 'That quote could not be found.');
+  if (cur.partner_id == null) throw new SourcingError('conflict', 'A price from your rate sheet cannot be corrected here: change the sheet (a new version) instead.');
   if (cur.status !== 'received') throw new SourcingError('conflict', `A ${cur.status} quote cannot be corrected.`);
   // a person's charge lines replace the person's earlier lines; the lines read from the mail stay as they were
   const patched: Record<string, unknown> = Object.fromEntries(PATCHABLE.filter((k) => k in patch && k !== 'charges').map((k) => [k, patch[k as keyof QuotePatch]]));
@@ -382,12 +383,12 @@ export async function correctQuote(tx: Tx, actor: string, quoteId: string, patch
 // ───────────────────────── reading back ─────────────────────────
 
 export interface ReplyFileView { id: string; filename: string; mime_type: string; bytes: number; status: string; scan: string | null }
-export interface QuoteView { id: string; rfq_id: string; lane_id: string | null; partner_id: string; partner_name: string; reply_id: string | null; currency: string; unit_amount: number; unit: QuoteUnit; unit_said: string | null; total_amount: number | null; transit_days: number | null; etd: string | null; valid_until: string | null; carrier: string | null; notes: string | null; routing: 'direct' | 'via_hub' | null; via_port: string | null; coverage: Coverage | null; covers: Covers | null; charges: QuoteCharge[]; charge_notes: string[]; warnings: string[]; status: string; source: 'read' | 'hand'; confidence: string; read_by: string | null; entered_by: string | null; received_at: Date }
+export interface QuoteView { id: string; rfq_id: string; lane_id: string | null; partner_id: string | null; partner_name: string; reply_id: string | null; currency: string; unit_amount: number; unit: QuoteUnit; unit_said: string | null; total_amount: number | null; transit_days: number | null; etd: string | null; valid_until: string | null; carrier: string | null; notes: string | null; routing: 'direct' | 'via_hub' | null; via_port: string | null; coverage: Coverage | null; covers: Covers | null; charges: QuoteCharge[]; charge_notes: string[]; warnings: string[]; status: string; source: 'read' | 'hand' | 'sheet'; confidence: string; read_by: string | null; entered_by: string | null; received_at: Date; /** A quote from a rate sheet (no partner): which sheet, version and line. */ sheet_id: string | null; sheet_name: string | null; sheet_version: number | null; sheet_line_no: number | null }
 export interface ReplyView { id: string; partner_id: string; partner_name: string; request_id: string | null; source: 'mail' | 'pasted'; from_addr: string | null; subject: string | null; body: string; truncated: boolean; received_at: Date; outcome: ReplyOutcome; read_by: string | null; note: string | null; files: ReplyFileView[]; quotes: QuoteView[] }
 
-const QUOTE_SQL = `SELECT q.id, q.rfq_id, q.lane_id, q.partner_id, p.name AS partner_name, q.reply_id, trim(q.currency) AS currency, q.unit_amount, q.unit, q.unit_said, q.total_amount, q.transit_days,
+const QUOTE_SQL = `SELECT q.id, q.rfq_id, q.lane_id, q.partner_id, coalesce(p.name, 'Your rate sheet: ' || q.sheet_name) AS partner_name, q.sheet_id, q.sheet_name, q.sheet_version, q.sheet_line_no, q.reply_id, trim(q.currency) AS currency, q.unit_amount, q.unit, q.unit_said, q.total_amount, q.transit_days,
   to_char(q.etd, 'YYYY-MM-DD') AS etd, to_char(q.valid_until, 'YYYY-MM-DD') AS valid_until, q.carrier, q.notes, q.routing, q.via_port, q.coverage, q.covers, q.charges, q.charge_notes, q.warnings, q.status, q.source, q.confidence, q.read_by, q.entered_by, q.received_at
-  FROM partner_quote q JOIN freight_partner p ON p.id = q.partner_id AND p.tenant_id = q.tenant_id`;
+  FROM partner_quote q LEFT JOIN freight_partner p ON p.id = q.partner_id AND p.tenant_id = q.tenant_id`;
 
 /** Every quote of an RFQ (read or entered), newest first. */
 export async function listQuotes(tx: Tx, rfqId: string): Promise<QuoteView[]> {

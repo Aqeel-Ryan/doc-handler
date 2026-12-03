@@ -51,8 +51,8 @@ export async function handoverSheet(tx: Tx, rfqId: string): Promise<HandoverShee
       const reasons = (o.incomplete_reasons ?? []) as Array<{ text?: string }>;
       option = { routing: o.routing, viaPort: o.via_port, coverage: cov(o.coverage), transitDays: o.transit_days, complete: !!o.complete, notPriced: reasons.map((x) => x.text ?? '').filter(Boolean) };
       partners = (await tx.query(
-        `SELECT p.name, pq.currency, pq.unit_amount, pq.unit, pq.total_amount, pq.carrier, pq.transit_days, pq.etd, pq.valid_until, pq.routing, pq.coverage, pq.notes
-         FROM partner_quote pq JOIN freight_partner p ON p.id = pq.partner_id AND p.tenant_id = pq.tenant_id
+        `SELECT coalesce(p.name, 'Your rate sheet: ' || pq.sheet_name) AS name, pq.currency, pq.unit_amount, pq.unit, pq.total_amount, pq.carrier, pq.transit_days, pq.etd, pq.valid_until, pq.routing, pq.coverage, pq.notes
+         FROM partner_quote pq LEFT JOIN freight_partner p ON p.id = pq.partner_id AND p.tenant_id = pq.tenant_id
          WHERE pq.id = ANY($1) ORDER BY array_position($1::uuid[], pq.id)`, [o.partner_quote_ids])).rows.map((x) => ({
         partner: x.name, currency: String(x.currency).trim(), unitAmount: Number(x.unit_amount), unit: x.unit, total: x.total_amount == null ? null : Number(x.total_amount), carrier: x.carrier, transitDays: x.transit_days,
         etd: x.etd ? new Date(x.etd).toISOString().slice(0, 10) : null, validUntil: x.valid_until ? new Date(x.valid_until).toISOString().slice(0, 10) : null, routing: x.routing, coverage: cov(x.coverage), notes: x.notes }));

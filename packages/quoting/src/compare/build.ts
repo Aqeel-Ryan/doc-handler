@@ -8,16 +8,20 @@ import { tariffFor } from '../tariff/service.ts';
 import { comparedPrice, neededComponents, type Compared, type TariffOffer, type ComparedReason, type Component, type CustomerRole, type Needed, type PartResult } from './components.ts';
 import { ackSatisfied, unpricedItems } from './ack.ts';
 import { stopsShort } from './coverage.ts';
-import { convert, loadRates } from './fx.ts';
+import { companyRateBook } from '../fx/service.ts';
+import { todayIn } from '../fx/dates.ts';
+import { convertWithSources, distinctRates, staleWarning, type UsedRate } from '../fx/convert.ts';
+
+export { todayIn };
 
 /** At most this many options are compared; more partner quotes than this are left out and the caller is told (a note with code 'capped'). */
 export const MAX_OPTIONS = 12;
 
 export interface Reason { code: string; component: string; text: string; params: Record<string, string> }
-export interface WarningItem { code: string; text: string; /** 'sender' = the partner's own warning about the quote (blocks the suggestion); 'compare' = said by Spot; 'note' = the charge reader's note. */ from: 'sender' | 'compare' | 'note' }
+export interface WarningItem { code: string; text: string; params?: Record<string, string>; /** 'sender' = the partner's own warning about the quote (blocks the suggestion); 'compare' = said by Spot; 'note' = the charge reader's note. */ from: 'sender' | 'compare' | 'note' }
 export interface OptionRow {
   id: string; runId: string; partnerQuoteIds: string[]; partnerNames: string[]; currency: string; price: number | null;
-  components: Record<Component, PartResult> & { schedule: { etd: string | null; arrival: string | null; transit_days: number | null }; why: { ineligible: Array<{ code: string; params: Record<string, string> }>; not_suggested: { code: string; params: Record<string, string> } | null } };
+  components: Record<Component, PartResult> & { fx: UsedRate[]; schedule: { etd: string | null; arrival: string | null; transit_days: number | null }; why: { ineligible: Array<{ code: string; params: Record<string, string> }>; not_suggested: { code: string; params: Record<string, string> } | null } };
   complete: boolean; incompleteReasons: Reason[]; eligible: boolean; ineligibleReason: string | null; suggested: boolean; notSuggestedReason: string | null; rank: number | null;
   validUntil: string | null; transitDays: number | null; routing: 'direct' | 'via_hub' | null; viaPort: string | null; coverage: QuoteView['coverage']; warnings: WarningItem[]; incoterm: string | null;
 }
@@ -26,11 +30,6 @@ export interface BuildResult { runId: string; builtAt: Date; options: OptionRow[
 
 const addDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const fmt = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
-/** The date at `now` in the company's own time zone (YYYY-MM-DD): a quote valid until today is still valid today. */
-export function todayIn(now: Date, zone: string): string {
-  try { return new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now); } catch { return now.toISOString().slice(0, 10); }
-}
 
 /** What the lane's destination is beyond: for CPT/CIP the L rule needs to know if the named place is beyond the arrival terminal. Sea and air only; a place we cannot judge is not beyond. */
 function beyondTerminal(mode: string, functions: string | null, locode: string | null): boolean {
@@ -51,8 +50,7 @@ export async function buildOptions(tx: Tx, rfqId: string, o: { now?: Date } = {}
   const extra = (await tx.query(`SELECT customer_role, to_char(ready_date, 'YYYY-MM-DD') AS ready_date, to_char(needed_by, 'YYYY-MM-DD') AS needed_by, transshipment_pref FROM rfq WHERE id = $1`, [rfqId])).rows[0]!;
   const set = (await tx.query(`SELECT trim(quote_currency) AS quote_currency, timezone FROM company_setting`)).rows[0]!;
   const currency: string = set.quote_currency;
-  const today = todayIn(now, set.timezone ?? 'UTC');
-  const rates = await loadRates(tx, today);
+  const { book, today, maxAgeDays } = await companyRateBook(tx, { now });
   const destFn = ctx.lane.destLocode ? ((await tx.query(`SELECT functions FROM ref_unlocode WHERE code = $1`, [ctx.lane.destLocode])).rows[0]?.functions as string | null | undefined) ?? null : null;
   const needed = neededComponents(ctx.incoterm, (extra.customer_role as CustomerRole | null) ?? null, { mode: ctx.lane.mode, beyondTerminal: beyondTerminal(ctx.lane.mode, destFn, ctx.lane.destLocode) });
   const eq = ctx.lane.equipment as Record<string, unknown>;
@@ -72,7 +70,7 @@ export async function buildOptions(tx: Tx, rfqId: string, o: { now?: Date } = {}
   // the quotes that count: the latest received/selected quote of each partner on this lane (a quote with no lane belongs to the one lane)
   const all = (await listQuotes(tx, rfqId)).filter((q) => (q.status === 'received' || q.status === 'selected') && (q.lane_id == null || q.lane_id === ctx.lane.id));
   const seen = new Set<string>();
-  const latest = all.filter((q) => (seen.has(q.partner_id) ? false : (seen.add(q.partner_id), true)));   // listQuotes is newest first
+  const latest = all.filter((q) => { const k = q.partner_id ?? `sheet:${q.sheet_id}:${q.id}`; return seen.has(k) ? false : (seen.add(k), true); });   // a rate-sheet quote has no partner: each stands alone   // listQuotes is newest first
   const used = latest.slice(0, MAX_OPTIONS);
   const notes: BuildNote[] = [];
   if (latest.length > used.length) notes.push({ code: 'capped', text: `Only ${MAX_OPTIONS} partner quotes are compared (the most recent ones); ${latest.length - used.length} older ${latest.length - used.length === 1 ? 'quote was' : 'quotes were'} left out.`, params: { max: String(MAX_OPTIONS), left: String(latest.length - used.length) } });
@@ -88,7 +86,8 @@ export async function buildOptions(tx: Tx, rfqId: string, o: { now?: Date } = {}
     const total = q.total_amount == null ? null : Number(q.total_amount);
     // the lines a PERSON typed under freight or other are part of the freight; the ones read from a mail keep their old meaning (shown, not added)
     const freightExtras = sectionTotals(x.charges.filter((c) => (c as { hand?: boolean }).hand && (c.section === 'freight' || c.section === 'other'))).map((t) => ({ currency: t.currency, total: t.total }));
-    const cmp: Compared = comparedPrice(needed, { freight: { amount: total, currency: q.currency.trim() }, sections, chargeNotes: x.charge_notes, covers: q.covers ?? null, freightExtras }, (a, c) => convert(a, c, currency, rates), currency, tariffOffer);
+    const fxUsed: UsedRate[] = [];
+    const cmp: Compared = comparedPrice(needed, { freight: { amount: total, currency: q.currency.trim() }, sections, chargeNotes: x.charge_notes, covers: q.covers ?? null, freightExtras }, (a, c) => { const v = convertWithSources(a, c, currency, book); if (v) fxUsed.push(...v.usedRates); return v ? v.amount : null; }, currency, tariffOffer);
     const reasons: Reason[] = cmp.reasons.map((r: ComparedReason) => ({ code: r.code, component: r.component, text: r.text, params: r.params }));
     if (needed.askWhatToPrice) reasons.push({ code: 'ask_what_to_price', component: 'all', text: 'Under EXW the seller has nothing of transport to pay: ask the customer what they want priced.', params: {} });
 
@@ -114,12 +113,17 @@ export async function buildOptions(tx: Tx, rfqId: string, o: { now?: Date } = {}
     if (q.coverage == null) warnings.push({ code: 'coverage_not_stated', text: COVERAGE_NOT_STATED_TEXT, from: 'compare' });
     if (q.confidence === 'unsure') warnings.push({ code: 'low_certainty', text: 'The price was read with low certainty: check the partner’s mail.', from: 'compare' });
 
+    // the rates the price rests on (a person can see which), and a warning, never a block, when any is older than the company's limit
+    const fx = distinctRates(fxUsed);
+    const stale = staleWarning(fx, maxAgeDays);
+    if (stale) warnings.push(stale);
+
     const complete = reasons.length === 0;
     return {
       id: randomUUID(), runId, partnerQuoteIds: [q.id], partnerNames: [q.partner_name], currency, price: cmp.price, complete, incompleteReasons: reasons,
       eligible: why.length === 0, ineligibleReason: why.length ? why.map((w) => w.text).join(' ') : null, suggested: false, notSuggestedReason: null, rank: null,
       validUntil: q.valid_until, transitDays: q.transit_days, routing: q.routing, viaPort: q.via_port, coverage: q.coverage, warnings, incoterm: needed.incoterm,
-      components: { ...cmp.components, schedule: { etd: q.etd, arrival, transit_days: q.transit_days }, why: { ineligible: why.map((w) => ({ code: w.code, params: w.params })), not_suggested: null } },
+      components: { ...cmp.components, fx, schedule: { etd: q.etd, arrival, transit_days: q.transit_days }, why: { ineligible: why.map((w) => ({ code: w.code, params: w.params })), not_suggested: null } },
     };
   }
 

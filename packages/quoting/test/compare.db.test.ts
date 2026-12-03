@@ -1,13 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ownerDb } from '../../../tools/dev/testkit.ts';
 import { addPlaces, appDb, cleanup, mkPartner, mkRfq, NOW, withTenant, world, type World } from '../../sourcing/test/service-kit.ts';
 import type { Mode } from '@spot/sourcing';
 import type { Tx } from '@spot/db';
 import { chooseOption, getComparison, runComparison, QuotingError } from '../src/service/index.ts';
 
 const worlds: string[] = [];
-beforeAll(async () => { await addPlaces(); await ownerDb().query(`DELETE FROM ref_fx_rate WHERE source = 'test'`); });
-afterAll(async () => { await ownerDb().query(`DELETE FROM ref_fx_rate WHERE source = 'test'`); await cleanup(worlds); });
+beforeAll(async () => { await addPlaces(); });
+afterAll(async () => { await cleanup(worlds); });
 const as = <T>(w: World, fn: (tx: Tx) => Promise<T>) => withTenant(appDb(), w.t, fn);
 const actor = (w: World) => `user:${w.user}`;
 
@@ -228,7 +227,7 @@ describe('exchange rates', () => {
       const [a, b] = [await mkPartner(tx, { name: 'Swiss' }), await mkPartner(tx, { name: 'Swede' })];
       await quote(tx, rfq.id, a, { total: 900, currency: 'CHF' });
       await quote(tx, rfq.id, b, { total: 10_000, currency: 'SEK' });
-      await ownerDb().query(`INSERT INTO ref_fx_rate (base, quote, rate, valid_from, source) VALUES ('SEK','USD',0.10,'2026-01-01','test'), ('SEK','USD',0.50,'2026-06-01','test'), ('SEK','USD',9,'2027-01-01','test')`);
+      await tx.query(`INSERT INTO fx_rate (tenant_id, base, quote, rate, as_of, entered_by) VALUES (app_current_tenant(),'SEK','USD',0.10,'2026-01-01',$1), (app_current_tenant(),'SEK','USD',0.50,'2026-06-01',$1), (app_current_tenant(),'SEK','USD',9,'2027-01-01',$1)`, [w.user]);
       await runComparison(tx, actor(w), rfq.id, { now: NOW });
       const rows = await options(tx, rfq.id);
       const swiss = rows.find((r) => r.partner_names[0] === 'Swiss')!, swede = rows.find((r) => r.partner_names[0] === 'Swede')!;

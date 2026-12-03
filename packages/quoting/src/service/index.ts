@@ -7,3 +7,4 @@ export * from '../margin/suggest.ts';
 export * from '../margin/rules.ts';
 export * from '../quotation/index.ts';
 export * from '../tariff/service.ts';
+export * from '../fx/service.ts';

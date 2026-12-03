@@ -19,5 +19,7 @@ export const codeOk = (token: string): boolean => token.toUpperCase() !== 'TRY' 
 export function normaliseCurrencyWords(text: string): string {
   return text
     .replace(/\bQ\.?R\.?S?\.?(?= ?\d)|\bqatari riyals?\b/gi, 'QAR').replace(/\bS\.?R\.?(?= ?\d)|\bsaudi riyals?\b/gi, 'SAR')
-    .replace(/\b(?:Dhs?\.?(?= ?\d)|(?:uae )?dirhams?\b)/gi, 'AED').replace(/\bUS ?dollars?\b/gi, 'USD');
+    .replace(/\b(?:Dhs?\.?(?= ?\d)|(?:uae )?dirhams?\b)/gi, 'AED').replace(/\bUS ?dollars?\b/gi, 'USD')
+    // Arabic currency words, only after a figure or before one ("1450 دولار", "دولار 1450"): a dollar, a UAE dirham, a Qatari or a Saudi riyal. A bare "ريال" is left alone.
+    .replace(/دولار(?:ات)?(?:\s+أمريكي)?/g, 'USD').replace(/درهم(?:\s+إماراتي)?/g, 'AED').replace(/ريال\s+قطري/g, 'QAR').replace(/ريال\s+سعودي/g, 'SAR');
 }

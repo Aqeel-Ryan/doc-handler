@@ -80,7 +80,7 @@ describe('structural rules of the module', () => {
   it('the module that builds the partner request imports nothing that reads a customer row, and reads no row at all', () => {
     const text = read('service/request-text.ts');
     const imports = [...text.matchAll(/(?:import|export)[^'";]*?from\s+['"]([^'"]+)['"]/g)].map((m) => m[1]);
-    expect(imports).toEqual(['../contracts.ts']);              // a type only: no database, no kernel, no other service
+    expect(imports).toEqual(['../contracts.ts', '@spot/kernel/arabic-count']);              // a type, and the one pure Arabic-count file: no database, no other kernel code, no other service
     expect(text).not.toMatch(/\btx\b|\.query\(|FROM\s+customer|JOIN\s+customer|customer_contact/i);
     expect(read('contracts.ts')).not.toMatch(/\.query\(|FROM\s+customer/i);
   });

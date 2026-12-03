@@ -3,10 +3,11 @@
 // cost, margin and partner names are distinctive strings and reads the PDF text back to prove it.
 import fs from 'node:fs';
 import path from 'node:path';
+import { arCount, enCount } from '@spot/kernel/arabic-count';
 
 export type PdfLanguage = 'en' | 'ar' | 'both';
 /** One leg of the journey. One now; the layout lists legs so a second lane (Round 7) is another row, not a new design. */
-export interface PdfLeg { mode: string | null; origin: string | null; destination: string | null; equipment: string | null; /** 'Direct' or 'Via transshipment', only when the quotation shows routing. */ routing: 'direct' | 'via_hub' | null }
+export interface PdfLeg { mode: string | null; origin: string | null; destination: string | null; equipment: string | null; /** the same in Arabic (counts agree with their noun); the English line is used when absent. */ equipmentAr?: string | null; /** 'Direct' or 'Via transshipment', only when the quotation shows routing. */ routing: 'direct' | 'via_hub' | null }
 export interface QuotePdfData {
   language: PdfLanguage;
   brand: { name: string; nameAr: string | null; color: string | null; contact: string | null; termsEn: string | null; termsAr: string | null; logo: { bytes: Uint8Array; type: string } | null };
@@ -66,12 +67,12 @@ export function quoteHtml(d: QuotePdfData): string {
     const n = d.legs.length > 1 ? ` ${i + 1}` : '';
     const m = leg.mode ? MODE[leg.mode] : null;
     rows.push({ label: [L.mode[0] + n, L.mode[1] + n], en: m ? m[0] : leg.mode, ar: m ? m[1] : null });
-    rows.push({ label: L.from, en: leg.origin }, { label: L.dest, en: leg.destination }, { label: L.equipment, en: leg.equipment });
+    rows.push({ label: L.from, en: leg.origin }, { label: L.dest, en: leg.destination }, { label: L.equipment, en: leg.equipment, ar: leg.equipmentAr ?? undefined });
     if (leg.routing) rows.push({ label: L.routing, en: ROUTING[leg.routing][0], ar: ROUTING[leg.routing][1] });
   });
   rows.push(
     { label: L.cargo, en: d.cargo.goods }, { label: L.weight, en: d.cargo.weight }, { label: L.volume, en: d.cargo.volume }, { label: L.incoterm, en: d.cargo.incoterm }, { label: L.ready, en: d.cargo.readyDate },
-    { label: L.transit, en: d.cargo.transitDays ? `${d.cargo.transitDays} days` : null, ar: d.cargo.transitDays ? `${d.cargo.transitDays} أيام` : null },
+    { label: L.transit, en: d.cargo.transitDays ? enCount(d.cargo.transitDays, 'day') : null, ar: d.cargo.transitDays ? arCount(d.cargo.transitDays, 'day') : null },
   );
   const shown = rows.filter((r) => r.en);
   const logo = d.brand.logo ? `<img class="logo" src="data:${d.brand.logo.type};base64,${Buffer.from(d.brand.logo.bytes).toString('base64')}" alt="">` : '';

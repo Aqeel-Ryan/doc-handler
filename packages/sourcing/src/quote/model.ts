@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { appearsIn, numbersIn as figuresIn, parseLooseDate, round2 } from '@spot/intake';
+import { appearsIn, numbersIn as figuresIn, parseLooseDate, plainDigits, round2 } from '@spot/intake';
 import type { Coverage, PartnerDecline, PartnerOptions, PartnerQuoteRead, QuoteUnit } from '../contracts.ts';
 import { expiredWarning, scheduleWarnings, type ChargeBasis, type ChargeLine, type ChargeSection } from './charges.ts';
 import { coverageSaid, limitedSaid, routingSaid } from './coverage.ts';
@@ -80,7 +80,7 @@ Copy only what the email says; a field that is not stated is "" or 0 (routing "n
 
 const inText = (n: number, nums: number[]) => nums.some((x) => Math.abs(x - n) < 0.006);
 /** Every number written in the text, as numbers: the model may return only figures that are there. */
-export const numbersIn = (text: string): number[] => [...figuresIn(text)];
+export const numbersIn = (text: string): number[] => [...figuresIn(plainDigits(text))];
 
 export interface QuoteChecks { blocking: string[]; notes: string[] }
 
@@ -148,7 +148,7 @@ export function checkModelQuote(m: ModelQuote, text: string, rules: RulesRead, t
     const cur = m.currency.toUpperCase();
     if (cur && !/^[A-Z]{3}$/.test(cur)) blocking.push(`“${m.currency}” is not a currency code.`);
     else if (cur && !CURRENCIES.includes(cur)) notes.push(`The currency ${cur} is unusual here: check it.`);
-    if (cur && !text.toUpperCase().includes(cur) && !/[$€£]|\bRIYAL|\bDIRHAM|\bDOLLAR|\bEURO|\bQR\b|\bDHS\b/i.test(text)) blocking.push(`The currency (${cur}) is not named anywhere in the mail.`);
+    if (cur && !text.toUpperCase().includes(cur) && !/[$€£]|\bRIYAL|\bDIRHAM|\bDOLLAR|\bEURO|\bQR\b|\bDHS\b|دولار|درهم|ريال|يورو/i.test(text)) blocking.push(`The currency (${cur}) is not named anywhere in the mail.`);
     // 3. The parts add up to the all-in line (when both are given, in one currency), and the line arithmetic is the partner's own.
     const allIn = m.charges.find((c) => c.section === 'freight' && c.all_in);
     const parts = m.charges.filter((c) => c.section === 'freight' && c.part && c.currency === allIn?.currency && c.basis === allIn?.basis);

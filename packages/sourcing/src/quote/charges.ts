@@ -1,6 +1,7 @@
 import { parseAmount, round2 } from '@spot/intake';
 import type { QuoteCharge } from '../contracts.ts';
 import { CURRENCIES, codeOk, toIso } from './currencies.ts';
+import { CONTAINER_UNIT } from './units.ts';
 import { revenueTons } from './total.ts';
 
 /**
@@ -23,7 +24,7 @@ export interface QuoteExtras { charges: ChargeLine[]; warnings: string[]; charge
 
 const NUM = String.raw`\d[\d,.]*\d|\d`;
 const ITEM = new RegExp(`(?<![A-Za-z])(${CURRENCIES.join('|')}|US\\$|\\$|€|£) ?(${NUM})|(${NUM}) ?(${CURRENCIES.join('|')})(?![A-Za-z])`, 'gi');
-const BASIS = /^\s*(?:\/|per|p\.)\s*(w\s*\/\s*m|r\s*\/\s*t|rev(?:enue)?\.?\s*ton|frt\s*ton|cbm|m3|m³|cubic\s+met(?:er|re)|b\s*\/\s*l|bl\b|bill(?: of lading)?|doc(?:ument)?\b|set\b|shipment|shpt|consignment|entry|awb\b|air\s*waybill|kgs?\b|kilo(?:gram)?s?\b|pallets?\b|plt\b|truck(?:load)?\b|trip\b|trailer\b|container|cntr|ctr|box|teu|feu|(?:20|40|45)\s*['’]?\s*(?:gp|dc|ft|hc|hq)?)/i;
+const BASIS = new RegExp(String.raw`^\s*(?:\/|p\s*\/|per|p\.)\s*(w\s*\/\s*m|r\s*\/\s*t|rev(?:enue)?\.?\s*ton|frt\s*ton|cbm|m3|m³|cubic\s+met(?:er|re)|b\s*\/\s*l|bl\b|bill(?: of lading)?|doc(?:ument)?\b|set\b|shipment|shpt|consignment|entry|awb\b|air\s*waybill|kgs?\b|kilo(?:gram)?s?\b|pallets?\b|plt\b|truck(?:load)?\b|trip\b|trailer\b|${CONTAINER_UNIT})`, 'i');
 const QTY = new RegExp(String.raw`^\s*[x×*]\s*(${NUM})`, 'i');
 
 const ORIGIN_H = /\b(?:origin|pol|export|loading port|local)\b[^\n]{0,30}\b(?:charges?|chgs?|costs?)\b/i;
@@ -50,7 +51,7 @@ function basisOf(token: string | undefined): ChargeBasis {
 export function saidBasis(token: string | undefined | null): string | undefined {
   const t = (token ?? '').trim();
   if (!t) return undefined;
-  const c = t.toLowerCase().replace(/\s+/g, '');
+  const c = t.toLowerCase().replace(/\s+/g, '').replace(/^1[x×]/, '').replace(/^unit\((?=\d)/, '').replace(/\)$/, '').replace(/^(\d\d)(?:ft|foot|feet)(?=[a-z])/, '$1').replace(/highcube$/, 'hc');
   if (/^w\/m$/.test(c)) return 'W/M';
   if (/^r\/t$/.test(c)) return 'R/T';
   if (/^(rev|frt)/.test(c)) return 'revenue ton';
@@ -60,7 +61,8 @@ export function saidBasis(token: string | undefined | null): string | undefined 
   if (/^(awb|airwaybill)/.test(c)) return 'AWB';
   if (/^(kg|kilo)/.test(c)) return 'kg';
   if (/^(pallet|plt)/.test(c)) return 'pallet';
-  if (/^(cntr|ctr|container|box)/.test(c)) return 'container';
+  if (/^(cntr|ctr|cont\b|container|fcl|fullcontainer|equip|box)/.test(c)) return 'container';
+  if (/^(feu|teu)$/.test(c)) return c.toUpperCase();
   if (/^(shpt|shipment|consignment)/.test(c)) return 'shipment';
   return t.toLowerCase();
 }
