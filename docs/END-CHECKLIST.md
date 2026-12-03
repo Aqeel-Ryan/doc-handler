@@ -37,3 +37,10 @@ Each item is something only a person can do. Added as it comes up.
 ## Reference data and places
 - [ ] Check the 28 starter place aliases (SPOT-PLAN.md) and edit them in Settings; add the company's own names for places UN/LOCODE does not hold (GCC border posts, Fujairah, Muscat/Port Sultan Qaboos).
 - [ ] Fill time zones for the places the company uses (the UN/LOCODE import does not carry them).
+
+## Reading mail (Round 2)
+- [ ] For each mailbox: connect it, then press **Start reading** on the Mailboxes page (a mailbox reads nothing until then; mail that arrived before that moment is never read).
+- [ ] Try a real Gmail, a real Microsoft 365 and a real IMAP mailbox: reading was tested only against local fake servers.
+- [ ] Record model answers for the intake cases before switching a model on (`SPOT_RECORD=1 ANTHROPIC_API_KEY=... pnpm exec tsx tools/scripts/record-cassettes.ts`); then set `LLM_MODE=fallback` (or `live`) with the key in production. Without it the rules read everything (no model).
+- [ ] Decide the company's working hours, working days and holidays (Settings) before relying on the "unclaimed" alert.
+- [ ] Add each coordinator's short handle (Team) so `allot: sara` and `@sara` work; set account owners on customers (Customers) and lane rules (Settings) if wanted.

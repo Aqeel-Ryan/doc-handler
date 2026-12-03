@@ -24,3 +24,20 @@ never modified; never imported at run time (lint and `tools/dev/check-boundaries
 | apps/api/test/no-auto-send.unit.test.ts | apps/api/test/no-auto-send.unit.test.ts | source scan adapted to Spot |
 
 Ported tests travel with their code; the new tests are listed in the round report.
+
+## Round 2 (intake)
+
+Same source: old repo commit `6c55d4ab953a295a4aef36248580d3f83ea1efe3`, read from a `git archive` export of that commit.
+
+| Spot file(s) | From (old path) | Change |
+|---|---|---|
+| packages/intake/src/read/{text,forward,identifiers,ambiguity,triage}.ts and the enquiry rules (`enquiry-rules.ts`: pieces, per-unit weights, flags, Arabic route normaliser) | module-workflow/src/sales/{text,forward,identifiers,ambiguity,triage,enquiry}.ts, their tests | five modes on one lane; places through the Spot resolver; Arabic, French, German forward headers added; model values must appear in the mail |
+| packages/intake/src/read/{allot,inside,plain-request,customer-match,duplicate,link,ground,route}.ts | none (new) | allot lines and recipients, the three shapes of inside mail, plain requests, customer matching, port-level duplicate guard, link keys, "every model value must appear in the mail" |
+| packages/intake/src/service/inbound.ts | module-workflow/src/sales/inbox.ts (ideas only: `ledgerOf`, the failure-to-card path, `likelyDuplicate`) | rewritten: ledger row first, explicit outcomes, no mail text stored, link-first on hashed keys, inside/outside, assignment, duplicate guard |
+| packages/intake/src/service/{rfq,assignment,drafts,unclaimed,sweep}.ts | none (new) | RFQ create/claim/pass on/reassign, first-match assignment, drafts addressed to the customer, once-only unclaimed alert in working hours, stale-ledger sweep |
+| packages/kernel/src/working-time.ts | packages/kernel/src/working-time.ts | rewritten: working hours (not whole days), company calendar and holidays |
+| packages/llm/** | packages/platform/src/llm/{claude-json,cassette*,usage*,routing,sampling}.ts and tests | batch, vertex, vision and escalation dropped; usage logged in the reader; replay is "no model" outside tests |
+| packages/mail/src/sync/** | packages/mail/src/{sync,outlook-sync,imap-sync,live,find}.ts and the fake servers | no ingest, no document pipeline; ledger-driven; Microsoft raw headers exposed |
+| apps/worker/src/{main,intake}.ts | apps/worker/src/sales.ts (mail hook, `senderCheck`) | BullMQ passes: poll, unclaimed alert, sweep |
+| apps/api controllers (rfqs, customers, places, triage, assignment rules) | apps/api/src/modules/jobs/{sales,triage,tariff}.controller.ts (routes only) | rewritten for RFQs, lanes and two roles |
+| apps/web screens (board, New RFQ, RFQ page, triage, customers, settings) | apps/web QuotesBoard, JobForm, TriageList, PortConfirm (structure) | written new against Round 1's shell |
