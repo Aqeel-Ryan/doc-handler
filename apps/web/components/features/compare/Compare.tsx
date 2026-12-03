@@ -2,10 +2,11 @@
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { apiFetch, errorText, json } from '@/lib/client';
-import { coverageWords, COMPONENT_WORDS, reasonText, routingWords, type CompareOption, type Comparison, type MarginPreview } from '@/lib/compare';
+import { coverageWords, COMPONENT_WORDS, reasonText, routingWords, UNPRICED_WORDS, type CompareOption, type Comparison, type MarginPreview } from '@/lib/compare';
 import { money } from '@/lib/sourcing';
 import { Card, Icon, Latin, StatusPill } from '@/components/ui';
 import { T, TD, useTr, useTrD } from '@/components/T';
+import { MarkupLine } from './MarkupNote';
 
 const COMPONENTS = ['origin', 'freight', 'destination'] as const;
 
@@ -19,13 +20,14 @@ export function Compare({ rfqId, canEdit, comparison, margin }: { rfqId: string;
   const c = comparison;
   const has = c.options.length > 0;
 
-  async function call(path: string, body?: unknown) {
+  async function call(path: string, body?: unknown): Promise<boolean> {
     setBusy(path); setErr(null);
     const r = await apiFetch(`/rfqs/${encodeURIComponent(rfqId)}/compare/${path}`, json('POST', body ?? {})).catch(() => null);
     setBusy(null);
-    if (!r) return setErr(tr('The service is not answering. Try again in a moment.'));
-    if (!r.ok) return setErr(await errorText(r));
+    if (!r) { setErr(tr('The service is not answering. Try again in a moment.')); return false; }
+    if (!r.ok) { setErr(await errorText(r)); return false; }
     router.refresh();
+    return true;
   }
 
   const parts = c.needed.needs.map((n) => trd(COMPONENT_WORDS[n] ?? n)).join(', ');
@@ -65,7 +67,7 @@ export function Compare({ rfqId, canEdit, comparison, margin }: { rfqId: string;
         <div className="table-wrap">
           <table className="stack-table" data-testid="compare-table">
             <thead><tr><th><T>Partner</T></th><th><T>Price</T></th><th><T>What is priced</T></th><th><T>Transit time</T></th><th><T>Valid until</T></th><th><T>Route</T></th><th><T>Where the price stops</T></th><th><T>Notes</T></th><th><span className="visually-hidden"><T>Actions</T></span></th></tr></thead>
-            <tbody>{c.options.map((o) => <Row key={o.id} o={o} canEdit={canEdit} locked={c.quotationSent} busy={busy !== null} onChoose={() => void call('choose', { optionId: o.id })} />)}</tbody>
+            <tbody>{c.options.map((o) => <Row key={o.id} o={o} canEdit={canEdit} locked={c.quotationSent} busy={busy !== null} onChoose={(acknowledgedReasons) => call('choose', { optionId: o.id, acknowledgedReasons })} ack={o.chosen ? c.acknowledgement : null} />)}</tbody>
           </table>
         </div>
       )}
@@ -75,13 +77,17 @@ export function Compare({ rfqId, canEdit, comparison, margin }: { rfqId: string;
   );
 }
 
-function Row({ o, canEdit, locked, busy, onChoose }: { o: CompareOption; canEdit: boolean; locked: boolean; busy: boolean; onChoose: () => void }) {
+function Row({ o, canEdit, locked, busy, onChoose, ack }: { o: CompareOption; canEdit: boolean; locked: boolean; busy: boolean; onChoose: (acknowledged: string[]) => Promise<boolean>; ack: Comparison['acknowledgement'] }) {
   const tr = useTr();
   const trd = useTrD();
   const route = routingWords(o);
   const cover = coverageWords(o.coverage);
-  const can = o.complete && o.eligible && !locked;
-  const why = o.chosen ? null : !o.complete ? tr('Cannot be chosen: it is incomplete.') : !o.eligible ? tr('Cannot be chosen: it is not eligible.') : locked ? tr('A quotation was already sent.') : null;
+  const [asking, setAsking] = useState(false);
+  const [ticked, setTicked] = useState<Set<string>>(new Set());
+  // an incomplete option can be chosen once the person ticks every thing it does not price; an ineligible one, or one whose freight is unpriced, never
+  const can = o.eligible && o.choosable && !locked;
+  const why = o.chosen ? null : !o.eligible ? tr('Cannot be chosen: it is not eligible.') : !o.choosable ? tr('Cannot be chosen: its freight is not priced.') : locked ? tr('A quotation was already sent.') : null;
+  const allTicked = o.unpriced.length > 0 && o.unpriced.every((u) => ticked.has(u.component));
   return (
     <tr data-testid="option-row" data-partner={o.partners.join(', ')} data-suggested={o.suggested ? 'yes' : 'no'} data-complete={o.complete ? 'yes' : 'no'} data-eligible={o.eligible ? 'yes' : 'no'} data-chosen={o.chosen ? 'yes' : 'no'}>
       <td data-label={tr('Partner')}><b dir="auto">{o.partners.join(' + ')}</b></td>
@@ -96,7 +102,8 @@ function Row({ o, canEdit, locked, busy, onChoose }: { o: CompareOption; canEdit
             const label = trd(COMPONENT_WORDS[k]!);
             return (
               <li key={k} data-testid={`part-${k}`} data-state={c.state} className="small">
-                {c.state === 'priced' || c.state === 'filled' ? <><Icon name="check" size={14} /> {label}: <Latin>{c.currency} {money(c.amount ?? 0)}</Latin></>
+                {c.state === 'priced' && c.from === 'covered' ? <><Icon name="check" size={14} /> {label}: <T>covered by the typed price</T></>
+                  : c.state === 'priced' || c.state === 'filled' ? <><Icon name="check" size={14} /> {label}: <Latin>{c.currency} {money(c.amount ?? 0)}</Latin>{c.from === 'tariff' && <> <span className="muted" data-testid="part-tariff">(<T>our tariff</T>)</span></>}</>
                   : c.state === 'missing' ? <><Icon name="alert" size={14} /> {label}: <b><T>missing</T></b></>
                     : <span className="muted">{label}: {c.amount != null ? <><Latin>{c.currency} {money(c.amount)}</Latin> (<T>not in the price</T>)</> : <T>not in the price</T>}</span>}
               </li>
@@ -113,7 +120,8 @@ function Row({ o, canEdit, locked, busy, onChoose }: { o: CompareOption; canEdit
           {o.suggested && <div><StatusPill tone="ok" icon="check"><span data-testid="badge-suggested"><T>Suggested</T></span></StatusPill></div>}
           {!o.complete && (
             <div data-testid="badge-incomplete"><StatusPill tone="need" icon="alert"><T>Incomplete</T></StatusPill>
-              <ul className="plain-list small">{o.incompleteReasons.map((r, i) => <li key={i} data-testid="incomplete-reason" data-code={r.code} dir="auto">{reasonText(r, tr, trd)}</li>)}</ul></div>
+              <ul className="plain-list small">{o.incompleteReasons.map((r, i) => <li key={i} data-testid="incomplete-reason" data-code={r.code} dir="auto">{reasonText(r, tr, trd)}</li>)}</ul>
+              {o.eligible && o.choosable && !o.chosen && <div className="small muted" data-testid="incomplete-choosable"><T>It is never suggested or ranked first, but you can choose it by acknowledging what is not priced.</T></div>}</div>
           )}
           {!o.eligible && (
             <div data-testid="badge-ineligible"><StatusPill tone="need" icon="ban"><T>Not eligible</T></StatusPill>
@@ -128,10 +136,31 @@ function Row({ o, canEdit, locked, busy, onChoose }: { o: CompareOption; canEdit
         </div>
       </td>
       <td className="action-col" data-label={tr('Actions')}>
-        {o.chosen ? <StatusPill tone="ok" icon="check"><span data-testid="badge-chosen"><T>Chosen</T></span></StatusPill> : (
+        {o.chosen ? (
+          <div className="stack" style={{ gap: 6 }}>
+            <StatusPill tone="ok" icon="check"><span data-testid="badge-chosen"><T>Chosen</T></span></StatusPill>
+            {!o.complete && ack && <div className="small" data-testid="chosen-ack"><Icon name="info" size={14} /> <T>Acknowledged as not priced, and stated as not included in the quotation:</T> {ack.components.map((k, i) => <span key={k}>{i > 0 ? ', ' : ' '}{trd(UNPRICED_WORDS[k] ?? k)}</span>)}</div>}
+          </div>
+        ) : (
           <>
-            <button type="button" className="button" data-testid="choose" disabled={!canEdit || !can || busy} title={why ?? undefined} onClick={onChoose}><Icon name="check" size={16} /><T>Choose this option</T></button>
+            <button type="button" className="button" data-testid="choose" disabled={!canEdit || !can || busy} title={why ?? undefined} aria-expanded={o.complete ? undefined : asking}
+              onClick={() => { if (o.complete) void onChoose([]); else setAsking((v) => !v); }}><Icon name="check" size={16} /><T>Choose this option</T></button>
             {why && <div className="small muted" data-testid="choose-why">{why}</div>}
+            {asking && !o.complete && can && (
+              <fieldset className="stack" style={{ gap: 6, marginBlockStart: 8, border: '1px solid var(--line, #d1d5db)', borderRadius: 8, padding: 10 }} data-testid="ack-panel">
+                <legend className="small"><b><T>This option does not price everything</T></b></legend>
+                {o.unpriced.map((u) => (
+                  <label key={u.component} className="small" data-testid="ack-item" data-component={u.component} style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+                    <input type="checkbox" name={`ack-${u.component}`} checked={ticked.has(u.component)} onChange={(e) => setTicked((prev) => { const n = new Set(prev); if (e.target.checked) n.add(u.component); else n.delete(u.component); return n; })} />
+                    <span><b>{trd(UNPRICED_WORDS[u.component] ?? u.text)}</b>. <T>I understand this is not priced and will be stated as not included</T>.</span>
+                  </label>
+                ))}
+                <div className="row-wrap">
+                  <button type="button" className="button primary" data-testid="choose-confirm" disabled={!allTicked || busy} onClick={() => void onChoose([...ticked]).then((ok) => { if (ok) setAsking(false); })}><Icon name="check" size={16} /><T>Choose with this acknowledgement</T></button>
+                  <button type="button" className="button" onClick={() => setAsking(false)}><T>Cancel</T></button>
+                </div>
+              </fieldset>
+            )}
           </>
         )}
       </td>
@@ -139,18 +168,19 @@ function Row({ o, canEdit, locked, busy, onChoose }: { o: CompareOption; canEdit
   );
 }
 
-/** The margin that is SUGGESTED for the chosen option. No control here confirms it: the margin is confirmed when the quotation is prepared. */
+/** The markup on cost that is SUGGESTED for the chosen option. No control here confirms it: the markup is confirmed when the quotation is prepared. */
 function MarginBox({ margin }: { margin: MarginPreview }) {
   const s = margin.suggestion;
   return (
     <div className="note-box" data-testid="margin-box" style={{ display: 'block' }}>
-      <h3 style={{ margin: 0 }}><Icon name="percent" size={18} /> {s.source === 'rule' ? <T vars={{ pct: s.pct }}>{'Suggested margin {pct}% (a margin rule matched)'}</T> : <T vars={{ pct: s.pct }}>{'Suggested margin {pct}% (company default)'}</T>}</h3>
+      <h3 style={{ margin: 0 }}><Icon name="percent" size={18} /> {s.source === 'rule' ? <T vars={{ pct: s.pct }}>{'Suggested markup on cost {pct}% (a markup rule matched)'}</T> : <T vars={{ pct: s.pct }}>{'Suggested markup on cost {pct}% (company default)'}</T>}</h3>
       {s.source === 'rule' && s.note && <p className="small muted" style={{ margin: '4px 0 0' }} dir="auto" data-testid="margin-rule-note">{s.note}</p>}
-      {margin.cost && <p style={{ margin: '4px 0 0' }} data-testid="margin-cost"><T>Cost</T>: <Latin>{margin.cost.currency} {money(margin.cost.amount)}</Latin>{margin.price != null && <> · <T>At that margin the price would be</T> <b><Latin>{margin.cost.currency} {money(margin.price)}</Latin></b>.</>}</p>}
+      {margin.cost && <p style={{ margin: '4px 0 0' }} data-testid="margin-cost"><T>Cost</T>: <Latin>{margin.cost.currency} {money(margin.cost.amount)}</Latin>{margin.price != null && <> · <T>At that markup the price would be</T> <b><Latin>{margin.cost.currency} {money(margin.price)}</Latin></b>.</>}</p>}
+      {margin.result && margin.cost && <p className="small" style={{ margin: '4px 0 0' }} data-testid="margin-numbers"><MarkupLine r={margin.result} currency={margin.cost.currency} testId="margin-result" /></p>}
       {margin.below && margin.minimum != null && (
-        <p style={{ margin: '6px 0 0' }} data-testid="margin-minimum-warning" role="status"><StatusPill tone="need" icon="alert"><T vars={{ pct: s.pct, min: margin.minimum, mode: s.mode }}>{'A margin of {pct}% is below the company’s minimum of {min}% for {mode}. You can still go on.'}</T></StatusPill></p>
+        <p style={{ margin: '6px 0 0' }} data-testid="margin-minimum-warning" role="status"><StatusPill tone="need" icon="alert"><T vars={{ pct: s.pct, min: margin.minimum, mode: s.mode }}>{'A markup on cost of {pct}% is below the company’s minimum of {min}% for {mode}. You can still go on.'}</T></StatusPill></p>
       )}
-      <p className="small muted" style={{ margin: '6px 0 0' }}><T>This is only a suggestion. You confirm the margin when you prepare the quotation.</T></p>
+      <p className="small muted" style={{ margin: '6px 0 0' }}><T>This is only a suggestion. You confirm the markup on cost when you prepare the quotation.</T></p>
     </div>
   );
 }

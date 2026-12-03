@@ -4,6 +4,8 @@ import { useState } from 'react';
 import { apiFetch, errorText, json } from '@/lib/client';
 import { formatWhen, READINESS_WORDS } from '@/lib/rfq';
 import { CONFIDENCE_WORDS, coverageText, FILE_STATUS_WORDS, KIND_WORDS, MESSAGE_STATUS_WORDS, money, OUTCOME_WORDS, parseAmount, REQUEST_KIND_WORDS, routingText, UNIT_WORDS, UNITS } from '@/lib/sourcing';
+import { uiText } from '@/lib/tr';
+import { COMPONENT_WORDS } from '@/lib/compare';
 import type { Partner, Sourcing as SourcingData, SourcingQuote, SourcingReply, SourcingRequest, SourcingSuggestion } from '@/lib/types';
 import { Card, Icon, Latin, StatusPill } from '@/components/ui';
 import { T, TD, useLang, useTr, useTrD } from '@/components/T';
@@ -42,13 +44,26 @@ export function Sourcing({ rfqId, canEdit, data, missing, partners }: { rfqId: s
       <Requests rfqId={rfqId} canEdit={canEdit} requests={data.requests} holding={data.holding} />
       <Replies rfqId={rfqId} canEdit={canEdit} replies={data.replies} partners={partners} />
       <Quotes rfqId={rfqId} canEdit={canEdit} quotes={quotes} partners={partners} />
-      {canEdit && data.stage === 'sourcing' && <Close rfqId={rfqId} />}
+      {canEdit && data.stage === 'sourcing' && data.canClose && <Close rfqId={rfqId} />}
     </Card>
   );
 }
 
+/** How long to wait longer: hours (the server allows 1 to 720). */
+export const EXTEND_CHOICES = [
+  { hours: 24, label: uiText('1 day') }, { hours: 48, label: uiText('2 days') }, { hours: 72, label: uiText('3 days') }, { hours: 120, label: uiText('5 days') },
+  { hours: 168, label: uiText('1 week') }, { hours: 336, label: uiText('2 weeks') }, { hours: 720, label: uiText('30 days') },
+] as const;
+const LINE_SECTIONS = [{ v: 'origin', label: uiText('Origin') }, { v: 'freight', label: uiText('Freight') }, { v: 'destination', label: uiText('Destination') }, { v: 'other', label: uiText('Other') }] as const;
+const LINE_BASES = [
+  { v: 'flat', label: uiText('Flat amount') }, { v: 'per_container', label: uiText('Per container') }, { v: 'per_cbm', label: uiText('Per cbm') }, { v: 'per_kg', label: uiText('Per kg') },
+  { v: 'per_truck', label: uiText('Per truck') }, { v: 'per_pallet', label: uiText('Per pallet') }, { v: 'per_bl', label: uiText('Per bill of lading') }, { v: 'per_shipment', label: uiText('Per shipment') }, { v: 'per_awb', label: uiText('Per air waybill') },
+] as const;
+interface LineForm { section: string; label: string; amount: string; currency: string; basis: string }
+
 function Deadline({ rfqId, deadline, canEdit, stage }: { rfqId: string; deadline: string; canEdit: boolean; stage: string }) {
   const tr = useTr();
+  const trd = useTrD();
   const router = useRouter();
   const [hours, setHours] = useState('24');
   const [busy, setBusy] = useState(false);
@@ -67,7 +82,7 @@ function Deadline({ rfqId, deadline, canEdit, stage }: { rfqId: string; deadline
         <div className="inline-form">
           <label className="field" style={{ maxInlineSize: 240 }}><span><T>Wait longer by</T></span>
             <select className="input" name="extendHours" value={hours} onChange={(e) => setHours(e.target.value)}>
-              <option value="12">{tr('12 hours')}</option><option value="24">{tr('1 day')}</option><option value="48">{tr('2 days')}</option><option value="72">{tr('3 days')}</option>
+              {EXTEND_CHOICES.map((c) => <option key={c.hours} value={String(c.hours)}>{trd(c.label)}</option>)}
             </select></label>
           <button type="button" className="button" disabled={busy} data-testid="extend" onClick={() => void extend()}><Icon name="clock" /><T>Extend</T></button>
         </div>
@@ -237,13 +252,18 @@ function Replies({ rfqId, canEdit, replies, partners }: { rfqId: string; canEdit
   );
 }
 
-/** The several prices a partner gave (stored with the reply as JSON): shown as a short list for a person to pick from. */
-function optionsOf(note: string | null): { items: string[]; why: string | null } | null {
+/** The several prices a partner gave (stored with the reply as JSON): shown as a short list for a person to pick from. `reason` is set when ONE figure was ambiguous (3.700). */
+function optionsOf(note: string | null): { items: string[]; why: string | null; reason: string | null; choices: Array<{ figure: string; words: string; amount: string }> } | null {
   if (!note) return null;
   try {
-    const o = JSON.parse(note) as { options?: Array<{ currency?: string; unit_amount?: number; unit_said?: string; label?: string }>; why?: string | null };
+    const o = JSON.parse(note) as { options?: Array<{ currency?: string; unit_amount?: number; unit_said?: string; label?: string }>; why?: string | null; reason?: string | null };
     if (!Array.isArray(o.options)) return null;
-    return { items: o.options.map((x) => `${x.label ? `${x.label}: ` : ''}${x.currency ?? ''} ${typeof x.unit_amount === 'number' ? money(x.unit_amount) : ''} ${x.unit_said ?? ''}`.replace(/\s+/g, ' ').trim()), why: o.why ?? null };
+    const choices = o.options.map((x) => {
+      const m = /^(.*?)\s*\((.*)\)\s*$/.exec(x.label ?? '');
+      const amount = typeof x.unit_amount === 'number' ? money(x.unit_amount) : '';
+      return { figure: (m?.[1] ?? x.label ?? amount).trim(), words: (m?.[2] ?? amount).trim(), amount };
+    });
+    return { items: o.options.map((x) => `${x.label ? `${x.label}: ` : ''}${x.currency ?? ''} ${typeof x.unit_amount === 'number' ? money(x.unit_amount) : ''} ${x.unit_said ?? ''}`.replace(/\s+/g, ' ').trim()), why: o.why ?? null, reason: o.reason ?? null, choices };
   } catch { return null; }
 }
 
@@ -271,8 +291,16 @@ function ReplyCard({ rfqId, r, canEdit }: { rfqId: string; r: SourcingReply; can
     if (!x.ok) return setMsg({ ok: false, text: x.text });
     setAsk(false); setText(''); setMsg({ ok: true, text: tr('A question for this partner is ready as a draft above. Nothing was sent.') }); router.refresh();
   }
+  async function pick(index: number) {
+    setBusy(true); setMsg(null);
+    const x = await send(`${base}/pick`, 'POST', { index }, down);
+    setBusy(false);
+    if (!x.ok) return setMsg({ ok: false, text: x.text });
+    setMsg({ ok: true, text: tr('The quote was taken from the option you chose.') }); router.refresh();
+  }
   const outcome = OUTCOME_WORDS[r.outcome];
   const opts = r.outcome === 'options' ? optionsOf(r.note) : null;
+  const ambiguous = opts != null && opts.reason === 'ambiguous_figure' && opts.choices.length === 2;
   return (
     <article className="draft" data-testid="reply" data-partner={r.partner_name}>
       <p className="draft-to">
@@ -281,7 +309,17 @@ function ReplyCard({ rfqId, r, canEdit }: { rfqId: string; r: SourcingReply; can
         <span className="chip">{r.source === 'pasted' ? <T>Pasted in</T> : <T>Mail</T>}</span>
       </p>
       {r.read_by && <p className="muted small" style={{ margin: 0 }} data-testid="read-by"><T vars={{ who: r.read_by }}>{'Read by: {who}'}</T></p>}
-      {opts && <ul className="plain-list" data-testid="reply-options">{opts.items.map((o, i) => <li key={i} dir="auto">{o}</li>)}</ul>}
+      {opts && !ambiguous && <ul className="plain-list" data-testid="reply-options">{opts.items.map((o, i) => <li key={i} dir="auto">{o}</li>)}</ul>}
+      {opts && ambiguous && (
+        <div className="stack" data-testid="reply-options" data-reason="ambiguous_figure">
+          <p style={{ margin: 0 }} data-testid="ambiguous-explanation"><T vars={{ figure: opts.choices[0]!.figure, small: lang === 'ar' ? opts.choices[0]!.amount : opts.choices[0]!.words, large: lang === 'ar' ? opts.choices[1]!.amount : opts.choices[1]!.words }}>{'Spot could not tell if {figure} means {small} or {large}. Nothing is taken until you choose.'}</T></p>
+          {canEdit && (
+            <div className="row-wrap">
+              {opts.choices.map((c, i) => <button key={i} type="button" className="button" disabled={busy} data-testid="pick-option" onClick={() => void pick(i)}><T vars={{ figure: c.figure }}>{'Use {figure}'}</T></button>)}
+            </div>
+          )}
+        </div>
+      )}
       {!opts && r.note && <p className="muted" style={{ margin: 0 }} dir="auto">{r.note}</p>}
       {r.subject && <p style={{ margin: 0 }} dir="auto"><b>{r.subject}</b></p>}
       <details className="disclosure"><summary><T>Read the reply</T></summary><pre className="mail-text" dir="auto">{r.body}</pre>{r.truncated && <p className="muted small"><T>The reply was long: only the first part is kept.</T></p>}</details>
@@ -367,6 +405,7 @@ function PasteReply({ rfqId, partners }: { rfqId: string; partners: Partner[] })
 /** The prices received, side by side. "Correct" changes one; "Enter a quote by hand" adds one. Comparing them is the next round. */
 function Quotes({ rfqId, canEdit, quotes, partners }: { rfqId: string; canEdit: boolean; quotes: SourcingQuote[]; partners: Partner[] }) {
   const tr = useTr();
+  const trd = useTrD();
   const lang = useLang();
   const [form, setForm] = useState<{ quote: SourcingQuote | null } | null>(null);
   const day = (d: string | null) => (d ? d : tr('Not stated'));
@@ -381,7 +420,8 @@ function Quotes({ rfqId, canEdit, quotes, partners }: { rfqId: string; canEdit: 
               {quotes.map((q) => (
                 <tr key={q.id} data-testid="quote-row" data-partner={q.partner_name}>
                   <td data-label={tr('Partner')}><b dir="auto">{q.partner_name}</b>{q.carrier && <div className="small muted" dir="auto">{q.carrier}</div>}</td>
-                  <td data-label={tr('Price')}><Latin>{q.currency} {money(q.unit_amount)}</Latin> <span className="small muted">{UNIT_WORDS[q.unit] ? <TD>{UNIT_WORDS[q.unit]!}</TD> : q.unit}</span></td>
+                  <td data-label={tr('Price')}><Latin>{q.currency} {money(q.unit_amount)}</Latin> <span className="small muted">{UNIT_WORDS[q.unit] ? <TD>{UNIT_WORDS[q.unit]!}</TD> : q.unit}</span>
+                    {q.covers && <div className="small muted" data-testid="quote-covers-line"><T>Price covers</T>: {(['origin', 'freight', 'destination'] as const).filter((k) => q.covers![k]).map((k) => trd(COMPONENT_WORDS[k]!)).join(', ')}</div>}</td>
                   <td data-label={tr('Total')}>{q.total_amount != null ? <Latin>{q.currency} {money(q.total_amount)}</Latin> : <span className="muted"><T>Not worked out</T></span>}</td>
                   <td data-label={tr('Transit time')}>{q.transit_days != null ? <T vars={{ n: q.transit_days }}>{'{n} days'}</T> : <span className="muted"><T>Not stated</T></span>}</td>
                   <td data-label={tr('Valid until')}><Latin>{day(q.valid_until)}</Latin></td>
@@ -421,6 +461,11 @@ function QuoteForm({ rfqId, partners, quote, onClose }: { rfqId: string; partner
   const [to, setTo] = useState<string>(quote?.coverage?.to ?? '');
   const [stops, setStops] = useState(quote?.coverage?.covers_to ?? '');
   const [notes, setNotes] = useState(quote?.notes ?? '');
+  // what the typed price covers (freight to start with), and the charge lines a person typed (the ones read from a mail are not shown here and are left as they are)
+  const [covers, setCovers] = useState<{ origin: boolean; freight: boolean; destination: boolean }>(quote?.covers ?? { origin: false, freight: true, destination: false });
+  const [coversTouched, setCoversTouched] = useState(false);
+  const [lines, setLines] = useState<LineForm[]>((quote?.charges ?? []).filter((c) => c.hand).map((c) => ({ section: c.section, label: c.label, amount: String(c.amount), currency: c.currency, basis: c.basis })));
+  const [linesTouched, setLinesTouched] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -432,11 +477,21 @@ function QuoteForm({ rfqId, partners, quote, onClose }: { rfqId: string; partner
     if (n === null || n <= 0) return setErr(tr('The price must be a number above zero.'));
     const days = transit.trim() ? Number(transit) : null;
     if (days !== null && (!Number.isInteger(days) || days <= 0)) return setErr(tr('The transit time is a whole number of days.'));
+    if (!covers.origin && !covers.freight && !covers.destination) return setErr(tr('Tick at least one thing the price covers.'));
+    const handLines: Array<{ section: string; label: string; amount: number; currency: string; basis: string }> = [];
+    for (const [i, l] of lines.entries()) {
+      const a = parseAmount(l.amount);
+      if (!l.label.trim()) return setErr(tr('Charge line {n}: give it a name.', { n: i + 1 }));
+      if (a === null || a <= 0) return setErr(tr('Charge line {n}: the amount must be a number above zero.', { n: i + 1 }));
+      if (!/^[A-Za-z]{3}$/.test(l.currency.trim())) return setErr(tr('Charge line {n}: the currency is three letters, for example USD.', { n: i + 1 }));
+      handLines.push({ section: l.section, label: l.label.trim(), amount: a, currency: l.currency.trim().toUpperCase(), basis: l.basis });
+    }
     setBusy(true); setErr(null);
     const coverage = from || to || stops.trim() || quote?.coverage?.text ? { from: (from || null) as 'port' | 'airport' | 'door' | null, to: (to || null) as 'port' | 'airport' | 'door' | null, covers_to: stops.trim() || null, text: quote?.coverage?.text ?? null } : null;
     const body = {
       currency: currency.trim().toUpperCase(), unit_amount: n, unit, transit_days: days, etd: etd || null, valid_until: valid || null, carrier: carrier.trim() || null, notes: notes.trim() || null,
       routing: routing || null, via_port: routing === 'via_hub' ? via.trim() || null : null, coverage,
+      ...(!quote || coversTouched ? { covers } : {}), ...(!quote ? (handLines.length ? { hand_charges: handLines } : {}) : linesTouched ? { hand_charges: handLines } : {}),
     };
     const base = `/rfqs/${encodeURIComponent(rfqId)}/sourcing/quotes`;
     const r = await send(quote ? `${base}/${encodeURIComponent(quote.id)}` : base, quote ? 'PATCH' : 'POST', quote ? body : { partnerId, ...body }, tr('The service is not answering. Try again in a moment.'));
@@ -479,6 +534,33 @@ function QuoteForm({ rfqId, partners, quote, onClose }: { rfqId: string; partner
           </select></label>
         <label className="field"><span><T>Stops at this place (if named)</T></span><input className="input" name="quoteStops" dir="auto" value={stops} onChange={(e) => setStops(e.target.value)} /></label>
       </div>
+      <fieldset className="stack" style={{ gap: 6, border: 0, padding: 0, margin: 0 }} data-testid="quote-covers">
+        <legend><b><T>The price covers</T></b></legend>
+        <p className="muted small" style={{ margin: 0 }}><T>Tick what the price you typed already includes. Something that is ticked but has no charge line below is counted as included in this price. What is not ticked and has no line is not priced.</T></p>
+        <div className="row-wrap">
+          {(['origin', 'freight', 'destination'] as const).map((k) => (
+            <label key={k} className="switch-row" style={{ gap: 6 }}>
+              <input type="checkbox" name={`covers-${k}`} data-testid={`covers-${k}`} checked={covers[k]} onChange={(e) => { setCovers({ ...covers, [k]: e.target.checked }); setCoversTouched(true); }} />
+              <span>{k === 'origin' ? <T>Origin charges</T> : k === 'freight' ? <T>Freight</T> : <T>Destination charges</T>}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <div className="stack" style={{ gap: 6 }} data-testid="quote-lines">
+        <b><T>Charge lines</T></b>
+        <p className="muted small" style={{ margin: 0 }}><T>Optional. A charge on top of the price, by part of the journey. Origin and destination lines count for that part. Freight and other lines are added to the freight.</T></p>
+        {lines.map((l, i) => (
+          <div key={i} className="inline-form" data-testid="quote-line">
+            <label className="field"><span><T>Part</T></span><select className="input" name={`lineSection${i}`} value={l.section} onChange={(e) => { setLines(lines.map((x, j) => (j === i ? { ...x, section: e.target.value } : x))); setLinesTouched(true); }}>{LINE_SECTIONS.map((o) => <option key={o.v} value={o.v}>{trd(o.label)}</option>)}</select></label>
+            <label className="field"><span><T>Charge</T></span><input className="input" name={`lineLabel${i}`} dir="auto" value={l.label} onChange={(e) => { setLines(lines.map((x, j) => (j === i ? { ...x, label: e.target.value } : x))); setLinesTouched(true); }} /></label>
+            <label className="field"><span><T>Amount</T></span><input className="input" name={`lineAmount${i}`} dir="ltr" inputMode="decimal" value={l.amount} onChange={(e) => { setLines(lines.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x))); setLinesTouched(true); }} /></label>
+            <label className="field"><span><T>Currency</T></span><input className="input" name={`lineCurrency${i}`} dir="ltr" maxLength={3} value={l.currency} onChange={(e) => { setLines(lines.map((x, j) => (j === i ? { ...x, currency: e.target.value } : x))); setLinesTouched(true); }} /></label>
+            <label className="field"><span><T>Charged</T></span><select className="input" name={`lineBasis${i}`} value={l.basis} onChange={(e) => { setLines(lines.map((x, j) => (j === i ? { ...x, basis: e.target.value } : x))); setLinesTouched(true); }}>{LINE_BASES.map((o) => <option key={o.v} value={o.v}>{trd(o.label)}</option>)}</select></label>
+            <div className="field"><span aria-hidden="true">&nbsp;</span><button type="button" className="button small danger" data-testid="line-remove" onClick={() => { setLines(lines.filter((_, j) => j !== i)); setLinesTouched(true); }}><Icon name="trash" size={16} /><T>Remove</T></button></div>
+          </div>
+        ))}
+        <div><button type="button" className="button small" data-testid="line-add" onClick={() => { setLines([...lines, { section: 'destination', label: '', amount: '', currency: currency.trim().toUpperCase() || 'USD', basis: 'flat' }]); setLinesTouched(true); }}><Icon name="plus" size={16} /><T>Add a charge line</T></button></div>
+      </div>
       <label className="field"><span><T>Notes</T></span><textarea name="quoteNotes" dir="auto" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
       {err && <p className="form-error" role="alert" style={{ margin: 0 }}>{err}</p>}
       <div className="save-row">
@@ -489,7 +571,7 @@ function QuoteForm({ rfqId, partners, quote, onClose }: { rfqId: string; partner
   );
 }
 
-/** Stops asking partners. The comparison itself is the next round; this keeps the prices as they are. */
+/** Stops asking partners. Shown only when the server would allow it (a price is in, or the deadline has passed). */
 function Close({ rfqId }: { rfqId: string }) {
   const tr = useTr();
   const router = useRouter();
@@ -504,7 +586,7 @@ function Close({ rfqId }: { rfqId: string }) {
   }
   return (
     <div className="stack" data-testid="close-sourcing">
-      <p className="muted small" style={{ margin: 0 }}><T>This stops asking partners and keeps the prices you have. Comparing the prices arrives in a later build round.</T></p>
+      <p className="muted small" style={{ margin: 0 }}><T>This stops asking partners and keeps the prices you have. You then compare the prices.</T></p>
       <div><button type="button" className="button" disabled={busy} data-testid="close-compare" onClick={() => void close()}><Icon name="check" /><T>Close and compare</T></button></div>
       {err && <p className="form-error" role="alert" style={{ margin: 0 }}>{err}</p>}
     </div>

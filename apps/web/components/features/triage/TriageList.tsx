@@ -1,6 +1,6 @@
 'use client';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch, errorText, json } from '@/lib/client';
 import { formatWhen, MODEL_KIND_WORDS, triageReason } from '@/lib/rfq';
 import type { TriageItem, TriageList as TriageData, TriageMail } from '@/lib/types';
@@ -24,17 +24,51 @@ export function TriageList({ initial }: { initial?: TriageItem[] }) {
   }, [tr]);
   useEffect(() => { if (!initial) void load(); }, [initial, load]);
 
+  // "Not for us" can be undone for 10 seconds: the last decision stays here, with an Undo that opens the card again (the server allows it for 10 minutes, for the same person).
+  const [undo, setUndo] = useState<{ id: string; text: string } | null>(null);
+  const [undoErr, setUndoErr] = useState<string | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+  const offer = (m: TriageItem) => {
+    if (timer.current) clearTimeout(timer.current);
+    setUndoErr(null); setUndo({ id: m.id, text: tr('Marked as not for us.') });
+    timer.current = setTimeout(() => setUndo(null), 10_000);
+  };
+  async function undoIt() {
+    if (!undo) return;
+    const r = await apiFetch(`/triage/${encodeURIComponent(undo.id)}/reopen`, json('POST')).catch(() => null);
+    if (timer.current) clearTimeout(timer.current);
+    if (!r || !r.ok) { setUndo(null); return setUndoErr(r && r.status === 404 ? tr('It can no longer be brought back.') : r ? await errorText(r) : tr('The service is not answering. Try again in a moment.')); }
+    setUndo({ id: undo.id, text: tr('The mail is back in the list.') });
+    timer.current = setTimeout(() => setUndo(null), 4_000);
+    await load(); router.refresh();
+  }
+  const toast = (
+    <>
+      {undo && (
+        <div className="undo-toast" role="status" data-testid="undo-toast">
+          <span>{undo.text}</span>
+          {undo.text === tr('Marked as not for us.') && <button type="button" className="button" onClick={() => void undoIt()} data-testid="undo-not-for-us"><T>Undo</T></button>}
+        </div>
+      )}
+      {undoErr && <p className="form-error" role="alert">{undoErr}</p>}
+    </>
+  );
+
   if (err) return <p className="form-error" role="alert">{err}</p>;
   if (!items) return <p className="muted" role="status"><T>Loading...</T></p>;
-  if (items.length === 0) return <p className="muted" data-testid="triage-empty"><T>No mail needs a person right now.</T></p>;
+  if (items.length === 0) return <><p className="muted" data-testid="triage-empty"><T>No mail needs a person right now.</T></p>{toast}</>;
   return (
-    <ul className="triage-list" data-testid="triage-list">
-      {items.map((m) => <TriageCard key={m.id} m={m} when={formatWhen(m.receivedAt, lang)} onDone={(id) => { setItems((x) => (x ? x.filter((i) => i.id !== id) : x)); router.refresh(); }} />)}
-    </ul>
+    <>
+      <ul className="triage-list" data-testid="triage-list">
+        {items.map((m) => <TriageCard key={m.id} m={m} when={formatWhen(m.receivedAt, lang)} onDone={(id, how) => { setItems((x) => (x ? x.filter((i) => i.id !== id) : x)); if (how === 'not-for-us') offer(m); router.refresh(); }} />)}
+      </ul>
+      {toast}
+    </>
   );
 }
 
-function TriageCard({ m, when, onDone }: { m: TriageItem; when: string; onDone: (id: string) => void }) {
+function TriageCard({ m, when, onDone }: { m: TriageItem; when: string; onDone: (id: string, how: 'make-rfq' | 'not-for-us') => void }) {
   const tr = useTr();
   const router = useRouter();
   const reason = triageReason(m.kind, m.reason);
@@ -59,7 +93,7 @@ function TriageCard({ m, when, onDone }: { m: TriageItem; when: string; onDone: 
       const b = (await r.json().catch(() => null)) as { id?: string } | null;
       if (b?.id) return router.push(`/rfqs/${b.id}`);
     }
-    onDone(m.id);
+    onDone(m.id, path);
   }
   return (
     <li className="card triage-card" data-testid="triage-card">

@@ -102,7 +102,7 @@ export function NewRfqForm({ home }: { home: string }) {
       ...emptyCargo, goods: str(c.goods), weightKg: str(c.weightKg), volumeCbm: str(c.volumeCbm), pieces: str(c.pieces),
       dangerousGoods: c.dangerousGoods === true, reefer: c.reefer === true, outOfGauge: c.outOfGauge === true, incoterm: inc,
       readyDate: str(c.readyDate).slice(0, 10), neededBy: str(c.neededBy).slice(0, 10),
-      pref: transPref(c.transshipmentPref), viaHub: str(c.viaHub),
+      pref: transPref(c.transshipmentPref), viaHub: { ...emptyPlace, text: str(c.viaHub) },
     });
     setRoleTouched(false);
     mark(!!str(c.goods), SUMMARY_LABELS.goods); mark(!!str(c.weightKg), SUMMARY_LABELS.weight); mark(!!str(c.volumeCbm), SUMMARY_LABELS.volume); mark(!!str(c.pieces), SUMMARY_LABELS.pieces);
@@ -205,7 +205,7 @@ export function NewRfqForm({ home }: { home: string }) {
       </Card>
 
       <Card as="section" className="section-card">
-        <CargoFields value={{ ...cargo, customerRole: role }} roleSuggested={!roleTouched} onChange={(v) => { if (v.customerRole !== role) setRoleTouched(true); setCargo(v); }} />
+        <CargoFields hubKind={mode ? MODE_META[mode].place : 'sea'} value={{ ...cargo, customerRole: role }} roleSuggested={!roleTouched} onChange={(v) => { if (v.customerRole !== role) setRoleTouched(true); setCargo(v); }} />
       </Card>
 
       {err && <p className="form-error" role="alert" data-testid="form-error" style={{ margin: 0 }}>{err}</p>}

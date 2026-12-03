@@ -86,7 +86,7 @@ export interface RfqDetail {
     assignee: { id: string; name: string } | null; assignedHow: HowArrived; assignedNote: string | null;
     requestedBy: { name: string | null; email: string | null } | null; forwardedByEmail: string | null; source: string; unverifiedSender: boolean;
     cargo: { goods: string | null; weightKg: number | null; volumeCbm: number | null; pieces: Array<string | Record<string, unknown>> | string | null; dangerousGoods: boolean; reefer: boolean; outOfGauge: boolean; incoterm: string | null; customerRole: 'buyer' | 'seller' | null; readyDate: string | null; neededBy: string | null };
-    transshipment: { pref: string; viaHub: string | null };
+    transshipment: { pref: string; viaHub: string | null; viaHubName?: string | null };
     flags: Array<{ kind: string; text: string }>; assumptions: Array<{ field: string; text: string }>; openQuestions: Array<{ field: string; text: string; options?: string[] }>;
     heldReason: string | null; possibleDuplicateOf: { id: string; reference: string } | null; replyToRequester: boolean;
     canEdit: boolean; canClaim: boolean; canPassOn: boolean;
@@ -116,11 +116,18 @@ export interface QuoteCoverage { from: 'port' | 'airport' | 'door' | null; to: '
 export interface SourcingQuote {
   id: string; partner_id: string; partner_name: string; reply_id: string | null; currency: string; unit_amount: number; unit: string; total_amount: number | null; transit_days: number | null; etd: string | null; valid_until: string | null;
   carrier: string | null; notes: string | null; routing: 'direct' | 'via_hub' | null; via_port: string | null; coverage: QuoteCoverage | null; status: string; source: 'read' | 'hand'; confidence: string; read_by: string | null; received_at: string;
+  /** What the typed price covers; null for a quote read from a mail. */
+  covers: { origin: boolean; freight: boolean; destination: boolean } | null;
+  charges: Array<{ section: string; label: string; currency: string; amount: number; basis: string; hand?: boolean }>;
 }
 export interface SourcingReplyFile { id: string; filename: string; mime_type: string; bytes: number; status: string; scan: string | null }
 export interface SourcingReply { id: string; partner_id: string; partner_name: string; source: 'mail' | 'pasted'; subject: string | null; body: string; truncated: boolean; received_at: string; outcome: 'quote' | 'options' | 'declined' | 'question' | 'nothing'; read_by: string | null; note: string | null; files: SourcingReplyFile[]; quotes: SourcingQuote[] }
 export interface Sourcing {
-  stage: string; startedAt: string | null; deadline: string | null; suggestions: SourcingSuggestion[]; requests: SourcingRequest[]; replies: SourcingReply[]; quotes: SourcingQuote[]; holding: Array<{ partner_id: string; name: string; sent_at: string | null }>;
+  stage: string; startedAt: string | null; deadline: string | null; /** The server would allow "Close and compare" now. */ canClose: boolean; suggestions: SourcingSuggestion[]; requests: SourcingRequest[]; replies: SourcingReply[]; quotes: SourcingQuote[]; holding: Array<{ partner_id: string; name: string; sent_at: string | null }>;
 }
 export interface IgnoredItem { id: string; from: string; subject: string; receivedAt: string; reason: string; canMake: boolean }
 export interface IgnoredList { items: IgnoredItem[]; count: number }
+
+/** The bell: a person's own alerts (GET /alerts). */
+export interface AlertItem { id: string; kind: string; rfqId: string | null; text: string; createdAt: string; read: boolean }
+export interface AlertList { items: AlertItem[]; unread: number; next: string | null }

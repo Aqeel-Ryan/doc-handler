@@ -2,7 +2,7 @@ import { uiText } from './tr';
 
 export interface QuotationView {
   id: string; version: number; status: 'draft' | 'sent' | 'accepted' | 'rejected' | 'expired' | 'superseded' | 'withdrawn'; currency: string;
-  cost: number; marginPct: number; sell: number; belowMinimum: boolean; minimumWarning: string | null; validUntil: string; language: 'en' | 'ar' | 'both'; showRouting: boolean;
+  cost: number; marginPct: number; sell: number; profit: number; marginOfSellPct: number; exclusions: Array<{ component: 'origin' | 'destination'; code: string }>; belowMinimum: boolean; minimumWarning: string | null; validUntil: string; language: 'en' | 'ar' | 'both'; showRouting: boolean;
   optionId: string; messageId: string | null; pdfSha256: string | null; hasPdf: boolean; createdAt: string; sentAt: string | null;
 }
 export interface SanctionsHit { id: string; partyRole: string; partyName: string; entryName: string; listName: string; score: number; status: string }
@@ -14,13 +14,13 @@ export interface DraftView {
 }
 export interface QuotationData {
   stage: string; status: string;
-  chosen: { optionId: string; cost: number | null; currency: string; validUntil: string | null; routing: 'direct' | 'via_hub' | null; usable: boolean } | null;
-  margin: { suggestedPct: number; source: 'rule' | 'default'; note: string | null; minimumPct: number | null; mode: string } | null;
+  chosen: { optionId: string; cost: number | null; currency: string; validUntil: string | null; routing: 'direct' | 'via_hub' | null; usable: boolean; unpriced: Array<{ component: 'origin' | 'destination'; text: string }>; acknowledgement: { by: string; at: string; components: string[] } | null } | null;
+  margin: { suggestedPct: number; source: 'rule' | 'default'; note: string | null; minimumPct: number | null; mode: string; result: { cost: number; markupPct: number; sell: number; profit: number; marginOfSellPct: number } | null } | null;
   quotation: QuotationView | null; history: QuotationView[]; draft: DraftView | null; paymentTerms: boolean;
 }
 
-/** The price at a margin, the way the server works it out (a markup on cost, two decimals): for the preview only; the draft shows the server's own figure. */
-export const sellAt = (cost: number, pct: number): number => Math.round(Number((cost * (1 + pct / 100) * 100).toPrecision(12))) / 100;
+/** What a quotation says is not included, by component (the PDF and the mail say the same words, in the quotation's language). */
+export const EXCLUSION_WORDS: Record<string, string> = { origin: uiText('Origin charges not included'), destination: uiText('Destination charges not included') };
 export const parsePct = (s: string): number | null => {
   const t = s.trim().replace(',', '.');
   if (!/^\d{1,2}(\.\d{1,2})?$/.test(t)) return null;

@@ -6,6 +6,7 @@ import type { Settings } from '@/lib/types';
 import { Icon, Card, Latin } from '@/components/ui';
 import { T, TD, useTr } from '@/components/T';
 import { uiText } from '@/lib/tr';
+import { MarkupNote } from '@/components/features/compare/MarkupNote';
 
 const DAY_NAMES = [uiText('Sunday'), uiText('Monday'), uiText('Tuesday'), uiText('Wednesday'), uiText('Thursday'), uiText('Friday'), uiText('Saturday')];
 const hhmm = (t: string) => t.slice(0, 5);
@@ -126,11 +127,12 @@ export function SettingsForm({ s, canEdit }: { s: Settings; canEdit: boolean }) 
         <Card as="section" className="section-card" aria-labelledby="s-sales">
           <h2 id="s-sales"><T>Sales defaults</T></h2>
           <div className="row-2">
-            <label className="field"><span><T>Default margin (%)</T></span><input className="input" type="number" step="0.01" min={0} max={99.99} name="defaultMarginPct" value={f.defaultMarginPct} disabled={ro} onChange={(e) => set('defaultMarginPct', Number(e.target.value))} /></label>
+            <label className="field"><span><T>Default markup on cost (%)</T></span><input className="input" type="number" step="0.01" min={0} max={99.99} name="defaultMarginPct" value={f.defaultMarginPct} disabled={ro} onChange={(e) => set('defaultMarginPct', Number(e.target.value))} /></label>
             <label className="field"><span><T>Wait for partner replies (hours)</T></span><input className="input" type="number" min={1} max={720} name="rfqWaitHours" value={f.rfqWaitHours} disabled={ro} onChange={(e) => set('rfqWaitHours', Number(e.target.value))} /></label>
             <label className="field"><span><T>Quotation currency</T></span><input className="input" name="quoteCurrency" dir="ltr" maxLength={3} value={f.quoteCurrency} disabled={ro} onChange={(e) => set('quoteCurrency', e.target.value)} /></label>
             <label className="field"><span><T>Quotation valid for (days)</T></span><input className="input" type="number" min={1} max={365} name="quoteValidDays" value={f.quoteValidDays} disabled={ro} onChange={(e) => set('quoteValidDays', Number(e.target.value))} /></label>
           </div>
+          <MarkupNote cost={1000} pct={Number.isFinite(f.defaultMarginPct) && f.defaultMarginPct >= 0 && f.defaultMarginPct < 100 ? f.defaultMarginPct : null} currency="" testId="default-markup-preview" />
           <Switch name="paymentTermsEnabled" checked={false} disabled title={tr('Payment terms on quotations')} hint={tr('Off. Payment terms arrive in a later round.')} />
         </Card>
 
@@ -147,7 +149,7 @@ export function SettingsForm({ s, canEdit }: { s: Settings; canEdit: boolean }) 
 
         <Card as="section" className="section-card" aria-labelledby="s-sign">
           <h2 id="s-sign"><T>Sign-in and mail</T></h2>
-          <Switch name="mfaRequired" checked={f.mfaRequired} disabled={ro} onChange={(v) => set('mfaRequired', v)} title={tr('Require two-step sign-in for everyone')} hint={tr('People without it are held on their Account page until they set it up.')} />
+          <Switch name="mfaRequired" checked={f.mfaRequired} disabled={ro} onChange={(v) => set('mfaRequired', v)} title={tr('Require two-step sign-in for everyone')} hint={tr('Each person is asked on their Account page to set it up. Nobody is stopped from signing in.')} />
           <label className="check-row">
             <input type="checkbox" name="mailViaGateway" checked={f.mailViaGateway} disabled={ro} onChange={(e) => set('mailViaGateway', e.target.checked)} />
             <span><b><T>Our mail arrives through a mail gateway</T></b><br /><span className="small muted"><T>Tick this if a gateway sits in front of your mailboxes. Spot then cannot tell who really sent a mail, so mail from inside the company goes to a person.</T></span></span>

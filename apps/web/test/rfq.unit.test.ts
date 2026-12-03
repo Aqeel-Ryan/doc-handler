@@ -114,11 +114,13 @@ describe('small helpers', () => {
     expect(equipmentBody('LTL', { pallets: '4', kg: '', cbm: ' 3.5 ' })).toEqual({ pallets: 4, cbm: 3.5 });
   });
   it('cargo body leaves blanks out and only sends the hub when "via" is chosen', () => {
-    const b = cargoBody({ ...emptyCargo, goods: ' tiles ', weightKg: '1200', viaHub: 'Jebel Ali' });
+    const b = cargoBody({ ...emptyCargo, goods: ' tiles ', weightKg: '1200', viaHub: { text: 'Jebel Ali', locode: null, resolution: null } });
     expect(b).toMatchObject({ goods: 'tiles', weightKg: 1200, transshipmentPref: 'acceptable', customerRole: 'buyer', dangerousGoods: false });
     expect(b).not.toHaveProperty('viaHub');
     expect(b).not.toHaveProperty('volumeCbm');
-    expect(cargoBody({ ...emptyCargo, pref: 'via', viaHub: 'Salalah' })).toMatchObject({ transshipmentPref: 'via', viaHub: 'Salalah' });
+    expect(cargoBody({ ...emptyCargo, pref: 'via', viaHub: { text: 'Salalah', locode: null, resolution: null } })).toMatchObject({ transshipmentPref: 'via', viaHub: 'Salalah' });
+    // once a person settled the place, the code is sent
+    expect(cargoBody({ ...emptyCargo, pref: 'via', viaHub: { text: 'Salalah', locode: 'OMSLL', resolution: null } })).toMatchObject({ viaHub: 'OMSLL' });
   });
   it('timeline words: known kinds have Arabic, an unknown kind is tidied', () => {
     for (const k of ['rfq.created', 'rfq.assigned', 'rfq.unassigned', 'rfq.claimed', 'rfq.passed_on', 'rfq.reassigned', 'rfq.edited', 'rfq.customer_picked', 'rfq.possible_duplicate', 'rfq.unclaimed_alert', 'mail.arrived', 'draft.created', 'draft.edited', 'draft.readdressed', 'triage.not_for_us']) {

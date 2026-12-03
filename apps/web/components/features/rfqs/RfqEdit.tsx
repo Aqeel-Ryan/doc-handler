@@ -16,6 +16,7 @@ const toPlace = (p: LanePlace | undefined): PlaceValue => {
   if (p.status === 'uncertain') return { text: p.text ?? '', locode: null, resolution: { status: 'uncertain', suggestions: p.suggestions ?? [] } };
   return { text: p.text ?? '', locode: null, resolution: null };
 };
+const hubPlace = (code: string | null, name?: string | null): PlaceValue => (code ? { text: name ?? code, locode: code, resolution: { status: 'known', code, name: name ?? code, country: code.slice(0, 2) } } : emptyPlace);
 const s = (x: unknown) => (x === null || x === undefined ? '' : String(x));
 
 /** Edit details: the cargo facts and the one lane. Saves with PATCH /rfqs/:id; places that stay in doubt keep their words and no code. */
@@ -33,7 +34,7 @@ export function RfqEdit({ detail }: { detail: RfqDetail }) {
   const [cargo, setCargo] = useState<CargoState>({
     goods: s(c.goods), weightKg: s(c.weightKg), volumeCbm: s(c.volumeCbm), pieces: piecesLines(c.pieces).join('\n'), dangerousGoods: c.dangerousGoods, reefer: c.reefer, outOfGauge: c.outOfGauge,
     incoterm: s(c.incoterm), customerRole: c.customerRole ?? 'buyer', readyDate: s(c.readyDate).slice(0, 10), neededBy: s(c.neededBy).slice(0, 10),
-    pref: transPref(rfq.transshipment.pref), viaHub: s(rfq.transshipment.viaHub),
+    pref: transPref(rfq.transshipment.pref), viaHub: hubPlace(rfq.transshipment.viaHub, rfq.transshipment.viaHubName),
   });
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -65,7 +66,7 @@ export function RfqEdit({ detail }: { detail: RfqDetail }) {
             <PlaceField label={tr('To')} name="dest" kind={mode ? MODE_META[mode].place : 'sea'} value={dest} onChange={setDest} />
           </div>
           {mode && <EquipmentFields mode={mode} value={equip} onChange={setEquip} />}
-          <CargoFields value={cargo} onChange={setCargo} />
+          <CargoFields value={cargo} onChange={setCargo} hubKind={mode ? MODE_META[mode].place : 'sea'} />
           <div className="save-row">
             <button type="submit" className="button primary" disabled={busy} data-testid="edit-save"><T>Save</T></button>
             {msg && <span className={`status-line ${msg.ok ? 'ok' : 'bad'}`} role={msg.ok ? 'status' : 'alert'}><Icon name={msg.ok ? 'check' : 'alert'} size={18} />{msg.text}</span>}

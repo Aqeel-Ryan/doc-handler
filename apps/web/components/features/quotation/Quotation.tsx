@@ -3,9 +3,10 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { apiFetch, errorText, json } from '@/lib/client';
 import { formatWhen } from '@/lib/rfq';
-import { LANGUAGES, parsePct, sellAt, type DraftView, type QuotationData, type SanctionsHit } from '@/lib/quotation';
+import { EXCLUSION_WORDS, LANGUAGES, parsePct, type DraftView, type QuotationData, type SanctionsHit } from '@/lib/quotation';
 import { Card, Icon, Latin } from '@/components/ui';
 import { T, TD, useLang, useTr, useTrD } from '@/components/T';
+import { MarkupNote } from '@/components/features/compare/MarkupNote';
 
 interface Notice { kind: 'changed' | 'signature'; }
 type Said = { ok: boolean; text: string } | null;
@@ -28,7 +29,7 @@ export function Quotation({ rfqId, canEdit, data }: { rfqId: string; canEdit: bo
   return (
     <Card as="section" className="section-card" aria-labelledby="quote-h" data-testid="quotation">
       <h2 id="quote-h"><T>Quotation</T></h2>
-      <p className="note-box" data-testid="quotation-note"><Icon name="info" /><span><T>The quotation shows the selling price only: never the cost, the margin or who the partner is. Nothing is sent until you press Send.</T></span></p>
+      <p className="note-box" data-testid="quotation-note"><Icon name="info" /><span><T>The quotation shows the selling price only: never the cost, the markup or who the partner is. Nothing is sent until you press Send.</T></span></p>
       {!q && data.chosen && !data.chosen.usable && <p className="notice" role="status" data-testid="quotation-unusable"><T>The chosen option can no longer be used (the prices were compared again, or it is not eligible). Choose an option again in the comparison.</T></p>}
       {(!q || revising) && data.chosen?.usable && canEdit && <MarginForm rfqId={rfqId} data={data} revise={revising} onDone={() => setRevising(false)} />}
       {!q && !canEdit && <p className="muted" style={{ margin: 0 }}><T>This RFQ is not yours, so you can read it but not make the quotation.</T></p>}
@@ -47,6 +48,7 @@ export function Quotation({ rfqId, canEdit, data }: { rfqId: string; canEdit: bo
 
 function Summary({ q, rfqId }: { q: NonNullable<QuotationData['quotation']>; rfqId: string }) {
   const lang = useLang();
+  const trd = useTrD();
   const money = (n: number) => `${q.currency} ${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   return (
     <div className="stack" data-testid="quotation-summary" data-version={q.version} data-status={q.status}>
@@ -56,8 +58,14 @@ function Summary({ q, rfqId }: { q: NonNullable<QuotationData['quotation']>; rfq
         <div><dt><T>Version</T></dt><dd><Latin>{q.version}</Latin></dd></div>
         <div><dt><T>PDF</T></dt><dd>{q.hasPdf ? <a className="task-link" href={`/api/proxy/rfqs/${encodeURIComponent(rfqId)}/quotation/pdf?version=${q.version}`} target="_blank" rel="noreferrer" data-testid="quotation-pdf"><Icon name="file" size={16} /> <T>Open the PDF</T></a> : <span className="muted"><T>none</T></span>}</dd></div>
       </dl>
-      <div className="note-box" data-testid="quotation-inside"><Icon name="lock" /><span><T vars={{ cost: money(q.cost), margin: String(q.marginPct) }}>{'For you only (never on the PDF or in the mail): cost {cost}, margin {margin}%.'}</T></span></div>
-      {q.belowMinimum && q.minimumWarning && <p className="notice" role="status" data-testid="quotation-below-min"><T>The margin is below the company’s minimum. You can still go on.</T></p>}
+      <div className="note-box" data-testid="quotation-inside"><Icon name="lock" /><span><T vars={{ cost: money(q.cost), markup: String(q.marginPct), margin: q.marginOfSellPct.toFixed(2), profit: money(q.profit) }}>{'For you only (never on the PDF or in the mail): cost {cost}, markup on cost {markup}%, margin of the sell price {margin}%, profit {profit}.'}</T></span></div>
+      {q.exclusions.length > 0 && (
+        <div className="notice" data-testid="quotation-exclusions" role="status">
+          <p style={{ margin: 0 }}><b><T>The quotation states that this is not included:</T></b></p>
+          <ul className="plain-list">{q.exclusions.map((e) => <li key={e.component} data-component={e.component} dir="auto">{trd(EXCLUSION_WORDS[e.component] ?? e.component)}</li>)}</ul>
+        </div>
+      )}
+      {q.belowMinimum && q.minimumWarning && <p className="notice" role="status" data-testid="quotation-below-min"><T>The markup on cost is below the company’s minimum. You can still go on.</T></p>}
       <p className="muted small" style={{ margin: 0 }}>{formatWhen(q.createdAt, lang)}</p>
     </div>
   );
@@ -115,20 +123,26 @@ function MarginForm({ rfqId, data, revise, onDone }: { rfqId: string; data: Quot
   }
   return (
     <div className="stack" data-testid="margin-form">
-      <h3 style={{ margin: 0 }}><T>Confirm the margin</T></h3>
+      <h3 style={{ margin: 0 }}><T>Confirm the markup on cost</T></h3>
+      {data.chosen && data.chosen.unpriced.length > 0 && (
+        <div className="notice" data-testid="form-exclusions" role="status">
+          <p style={{ margin: 0 }}><b><T>This quotation will state that this is not included:</T></b></p>
+          <ul className="plain-list">{data.chosen.unpriced.map((u) => <li key={u.component} dir="auto">{trd(EXCLUSION_WORDS[u.component] ?? u.component)}</li>)}</ul>
+        </div>
+      )}
       {cost != null && <p style={{ margin: 0 }} data-testid="margin-cost"><T vars={{ cost: `${cur} ${cost.toLocaleString('en-US', { minimumFractionDigits: 2 })}` }}>{'The cost of the chosen option is {cost}.'}</T></p>}
       {sug != null && (
         <div className="row-wrap" data-testid="margin-suggestion">
-          <span><T vars={{ pct: String(sug) }}>{'Suggested margin: {pct}%'}</T>{data.margin?.source === 'rule' ? <> (<T>from a margin rule</T>)</> : <> (<T>the company’s usual</T>)</>}</span>
-          <button type="button" className="button" data-testid="margin-use" disabled={confirmed && text === String(sug)} onClick={() => { setText(String(sug)); setConfirmed(true); }}><Icon name="check" /><T>Use this margin</T></button>
+          <span><T vars={{ pct: String(sug) }}>{'Suggested markup on cost: {pct}%'}</T>{data.margin?.source === 'rule' ? <> (<T>from a markup rule</T>)</> : <> (<T>the company’s usual</T>)</>}</span>
+          <button type="button" className="button" data-testid="margin-use" disabled={confirmed && text === String(sug)} onClick={() => { setText(String(sug)); setConfirmed(true); }}><Icon name="check" /><T>Use this markup</T></button>
         </div>
       )}
-      <label className="field" style={{ maxInlineSize: 220 }}><span><T>Margin (percent)</T></span>
+      <label className="field" style={{ maxInlineSize: 220 }}><span><T>Markup on cost (%)</T></span>
         <input className="input" name="marginPct" inputMode="decimal" value={text} onChange={(e) => { setText(e.target.value); setConfirmed(true); }} data-testid="margin-input" aria-invalid={text !== '' && pct == null} /></label>
       {text !== '' && pct == null && <p className="form-error" role="alert"><T>Give a number from 0 up to (not including) 100.</T></p>}
-      {!confirmed && <p className="muted" style={{ margin: 0 }} data-testid="margin-unconfirmed"><T>The margin is yours to decide: press “Use this margin” or type one. The draft is not made until you do.</T></p>}
-      {ready && cost != null && <p style={{ margin: 0 }} data-testid="margin-preview"><b><T vars={{ price: `${cur} ${sellAt(cost, pct!).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` }}>{'Selling price at this margin: {price}'}</T></b></p>}
-      {below && <p className="notice" role="status" data-testid="margin-below-min"><T vars={{ min: String(min) }}>{'This margin is below the company’s minimum of {min}%. You can still go on.'}</T></p>}
+      {!confirmed && <p className="muted" style={{ margin: 0 }} data-testid="margin-unconfirmed"><T>The markup is yours to decide: press “Use this markup” or type one. The draft is not made until you do.</T></p>}
+      {ready && cost != null && <MarkupNote cost={cost} pct={pct} currency={cur} testId="margin-preview" />}
+      {below && <p className="notice" role="status" data-testid="margin-below-min"><T vars={{ min: String(min) }}>{'This markup on cost is below the company’s minimum of {min}%. You can still go on.'}</T></p>}
       <div className="inline-form">
         <label className="field" style={{ maxInlineSize: 260 }}><span><T>Language of the quotation</T></span>
           <select className="input" name="quoteLanguage" value={language} onChange={(e) => setLanguage(e.target.value as 'en' | 'ar' | 'both')} data-testid="quotation-language">

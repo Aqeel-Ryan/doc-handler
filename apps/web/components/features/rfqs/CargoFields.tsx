@@ -1,16 +1,17 @@
 'use client';
-import { EQUIPMENT, INCOTERMS, type TransPref } from '@/lib/rfq';
+import { EQUIPMENT, INCOTERMS, type PlaceKind, type TransPref } from '@/lib/rfq';
+import { PlaceField, emptyPlace, type PlaceValue } from '@/components/features/places/PlaceField';
 import type { Mode } from '@/lib/types';
 import { T, TD, useTr } from '@/components/T';
 
 /** The state of the cargo part of the form, shared by the New RFQ form and the edit form on the RFQ page. All typed as text; numbers are made when sending. */
 export interface CargoState {
   goods: string; weightKg: string; volumeCbm: string; pieces: string; dangerousGoods: boolean; reefer: boolean; outOfGauge: boolean;
-  incoterm: string; customerRole: 'buyer' | 'seller'; readyDate: string; neededBy: string; pref: TransPref; viaHub: string;
+  incoterm: string; customerRole: 'buyer' | 'seller'; readyDate: string; neededBy: string; pref: TransPref; viaHub: PlaceValue;
 }
 export const emptyCargo: CargoState = {
   goods: '', weightKg: '', volumeCbm: '', pieces: '', dangerousGoods: false, reefer: false, outOfGauge: false,
-  incoterm: '', customerRole: 'buyer', readyDate: '', neededBy: '', pref: 'acceptable', viaHub: '',
+  incoterm: '', customerRole: 'buyer', readyDate: '', neededBy: '', pref: 'acceptable', viaHub: emptyPlace,
 };
 const num = (s: string): number | undefined => { const n = Number(s.trim()); return s.trim() && Number.isFinite(n) ? n : undefined; };
 /** The API's cargo body from the typed state: blanks are left out, not sent as empty. */
@@ -18,7 +19,7 @@ export function cargoBody(c: CargoState): Record<string, unknown> {
   const o: Record<string, unknown> = {
     goods: c.goods.trim() || undefined, weightKg: num(c.weightKg), volumeCbm: num(c.volumeCbm), pieces: c.pieces.trim() || undefined,
     dangerousGoods: c.dangerousGoods, reefer: c.reefer, outOfGauge: c.outOfGauge, incoterm: c.incoterm || undefined, customerRole: c.customerRole,
-    readyDate: c.readyDate || undefined, neededBy: c.neededBy || undefined, transshipmentPref: c.pref, viaHub: c.pref === 'via' ? (c.viaHub.trim() || undefined) : undefined,
+    readyDate: c.readyDate || undefined, neededBy: c.neededBy || undefined, transshipmentPref: c.pref, viaHub: c.pref === 'via' ? (c.viaHub.locode ?? (c.viaHub.text.trim() || undefined)) : undefined,   // the code once a person settled it; else the words, which the server resolves or refuses
   };
   return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
 }
@@ -43,7 +44,7 @@ export function EquipmentFields({ mode, value, onChange }: { mode: Mode; value: 
 }
 
 /** Cargo, Incoterm, who our customer is, dates and the transshipment preference. */
-export function CargoFields({ value, onChange, roleSuggested }: { value: CargoState; onChange: (v: CargoState) => void; roleSuggested?: boolean }) {
+export function CargoFields({ value, onChange, roleSuggested, hubKind = 'sea' }: { value: CargoState; onChange: (v: CargoState) => void; roleSuggested?: boolean; hubKind?: PlaceKind }) {
   const tr = useTr();
   const set = <K extends keyof CargoState>(k: K, v: CargoState[K]) => onChange({ ...value, [k]: v });
   return (
@@ -94,7 +95,7 @@ export function CargoFields({ value, onChange, roleSuggested }: { value: CargoSt
           <label className="check-row"><input type="radio" name="pref" value="direct" checked={value.pref === 'direct'} onChange={() => set('pref', 'direct')} /><span><T>Direct only</T></span></label>
           <label className="check-row"><input type="radio" name="pref" value="acceptable" checked={value.pref === 'acceptable'} onChange={() => set('pref', 'acceptable')} /><span><T>Transshipment is acceptable</T></span></label>
           <label className="check-row"><input type="radio" name="pref" value="via" checked={value.pref === 'via'} onChange={() => set('pref', 'via')} /><span><T>Via a named hub</T></span></label>
-          {value.pref === 'via' && <label className="field"><span><T>Which hub</T></span><input className="input" name="viaHub" dir="auto" value={value.viaHub} onChange={(e) => set('viaHub', e.target.value)} /></label>}
+          {value.pref === 'via' && <PlaceField label={tr('Which hub')} name="viaHub" kind={hubKind} value={value.viaHub} onChange={(v) => set('viaHub', v)} />}
         </fieldset>
       </section>
     </>

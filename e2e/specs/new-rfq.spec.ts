@@ -110,3 +110,16 @@ test('the form asks for what is missing instead of guessing', async ({ page }) =
   await expect(page.getByTestId('form-error')).toBeVisible();
   await expect(page).toHaveURL(/\/rfqs\/new$/);
 });
+
+test('a hub typed as a name is checked like any place: a known name is confirmed, an unknown one shows suggestions and is never picked for the person', async ({ page }) => {
+  await page.goto('/rfqs/new');
+  await page.locator('input[name="pref"][value="via"]').check();
+  const hub = page.getByTestId('place-viaHub');
+  await hub.locator('input[name="viaHub"]').fill('Hamad');
+  await hub.locator('input[name="viaHub"]').press('Enter');
+  await expect(page.getByTestId('viaHub-known').or(page.getByTestId('viaHub-assumed'))).toContainText('QAHMD');
+  await hub.locator('input[name="viaHub"]').fill('Nowhereville');
+  await hub.locator('input[name="viaHub"]').press('Enter');
+  await expect(page.getByTestId('viaHub-suggestions')).toBeVisible();
+  await expect(page.getByTestId('viaHub-known')).toHaveCount(0);
+});

@@ -10,7 +10,9 @@ import { Drafts } from '@/components/features/rfqs/Drafts';
 import { Sourcing } from '@/components/features/sourcing/Sourcing';
 import { QuotationPanel } from '@/components/features/quotation/QuotationPanel';
 import { ComparePanel } from '@/components/features/compare/ComparePanel';
+import { CustomerAnswer } from '@/components/features/answers/CustomerAnswer';
 import { SanctionsReview } from '@/components/features/sanctions/SanctionsReview';
+import { OutcomePanel } from '@/components/features/outcome/OutcomePanel';
 
 /** One RFQ. The API answers 404 for one that does not exist or that this person may not see; api() turns that into the plain not-found page. */
 export default async function RfqPage({ params }: { params: Promise<{ id: string }> }) {
@@ -131,11 +133,14 @@ export default async function RfqPage({ params }: { params: Promise<{ id: string
         </div>
       </div>
 
+      <CustomerAnswer rfqId={rfq.id} canEdit={rfq.canEdit} />
+
       <SanctionsReview rfqId={rfq.id} canDecide={me.user.role === 'owner' || me.user.sanctionsReviewer} />
 
       {sourcing && <Sourcing rfqId={rfq.id} canEdit={rfq.canEdit} data={sourcing} missing={readiness?.partnerRequests.ok === false ? readiness.partnerRequests.missing : []} partners={partnerList?.items ?? []} />}
       {sourcing && <ComparePanel rfqId={rfq.id} canEdit={rfq.canEdit} stage={sourcing.stage} />}
       <QuotationPanel rfqId={rfq.id} canEdit={rfq.canEdit} />
+      <OutcomePanel rfqId={rfq.id} />
 
       <RfqEdit detail={detail} />
       <Drafts rfqId={rfq.id} messages={messages.filter((m) => m.kind !== 'quotation')} customer={rfq.customer?.name ?? null} requestedBy={rfq.requestedBy?.name ?? rfq.requestedBy?.email ?? null} canEdit={rfq.canEdit} />

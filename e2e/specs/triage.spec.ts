@@ -42,6 +42,17 @@ test('Not for us takes the mail off the list and the banner count drops', async 
   expect(after.count).toBe(before - 1);
 });
 
+test('Not for us can be undone for a few seconds: the card comes back', async ({ page }) => {
+  const before = await needSeed(page);
+  await page.goto('/triage');
+  await expect(page.getByTestId('triage-card')).toHaveCount(before);
+  await page.getByTestId('triage-card').first().locator('button').nth(2).click();
+  await expect(page.getByTestId('triage-card')).toHaveCount(before - 1);
+  await page.getByTestId('undo-not-for-us').click();
+  await expect(page.getByTestId('triage-card')).toHaveCount(before);
+  expect((await apiGet<{ count: number }>(page, '/triage')).count).toBe(before);
+});
+
 test('Make an RFQ from it opens the new RFQ', async ({ page }) => {
   await needSeed(page);
   // The card must be able to return its mail (the seed has no mailbox to fetch from; the API tests cover this with a fake mailbox).

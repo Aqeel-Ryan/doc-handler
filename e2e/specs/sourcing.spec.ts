@@ -36,6 +36,9 @@ test.describe.serial('a ready RFQ', () => {
     await expect(draft.locator('input[name="sdraftSubject"]')).not.toHaveValue(new RegExp(customer, 'i'));
     await expect(draft).toContainText('rates@e2e-seaway.test');
     await expect(page.getByTestId('deadline')).toBeVisible();
+    // "Close and compare" is not offered while no price is in and the deadline is ahead; the Extend choices run from 1 day to 30 days
+    await expect(page.getByTestId('close-compare')).toHaveCount(0);
+    expect(await page.locator('select[name="extendHours"] option').evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value))).toEqual(['24', '48', '72', '120', '168', '336', '720']);
   });
 
   test('a draft edited to name the customer is refused, with the reason shown', async ({ page }, info) => {
@@ -78,5 +81,59 @@ test.describe.serial('a ready RFQ', () => {
     const row = page.locator('[data-testid="quote-row"]', { hasText: '1,800' });
     await expect(row).toBeVisible();
     await expect(row.getByTestId('quote-routing')).toHaveText(/Direct|مباشر/);
+  });
+});
+
+// A price typed in says what it covers: the boxes (freight ticked to start with) and the charge lines decide whether the comparison treats it as complete (FOB, our customer the buyer: freight and destination).
+test.describe.serial('a hand-entered price says what it covers', () => {
+  const partnerOption = 'E2E Seaway Lines';
+  test('Close and compare is offered only once a price is in; a price with freight only is incomplete in the comparison', async ({ page }, info) => {
+    await openRfqOf(page, `Hand Entry ${langOf(info)}`);
+    await expect(page.getByTestId('close-compare')).toHaveCount(0);
+    await page.getByTestId('quote-enter').click();
+    const form = page.getByTestId('quote-form');
+    await expect(form.getByTestId('quote-covers')).toBeVisible();
+    await expect(form.getByTestId('covers-freight')).toBeChecked();
+    await expect(form.getByTestId('covers-origin')).not.toBeChecked();
+    await expect(form.getByTestId('covers-destination')).not.toBeChecked();
+    await form.locator('select[name="quotePartner"]').selectOption({ label: partnerOption });
+    await form.locator('input[name="quoteAmount"]').fill('1000');
+    await form.getByTestId('quote-save').click();
+    const row = page.locator('[data-testid="quote-row"]', { hasText: '1,000' });
+    await expect(row).toBeVisible();
+    await expect(row.getByTestId('quote-covers-line')).toBeVisible();
+    await expect(page.getByTestId('close-compare')).toBeVisible();
+    await page.getByTestId('compare-run').click();
+    const opt = page.locator(`[data-testid="option-row"][data-partner="${partnerOption}"]`);
+    await expect(opt).toHaveAttribute('data-complete', 'no');
+    await expect(opt.getByTestId('part-destination')).toHaveAttribute('data-state', 'missing');
+  });
+
+  test('correcting the quote to cover the destination makes it complete; a destination charge line does the same and is added to the price', async ({ page }, info) => {
+    await openRfqOf(page, `Hand Entry ${langOf(info)}`);
+    const opt = () => page.locator(`[data-testid="option-row"][data-partner="${partnerOption}"]`);
+    await page.getByTestId('quote-correct').first().click();
+    const form = page.getByTestId('quote-form');
+    await form.getByTestId('covers-destination').check();
+    await form.getByTestId('quote-save').click();
+    await expect(form).toHaveCount(0);
+    await page.getByTestId('compare-run').click();
+    await expect(opt()).toHaveAttribute('data-complete', 'yes');
+    await expect(opt().getByTestId('part-destination')).toHaveAttribute('data-state', 'priced');
+    await expect(opt().getByTestId('part-destination')).toContainText(langOf(test.info()) === 'ar' ? 'مشمول في السعر المكتوب' : 'covered by the typed price');
+    await expect(opt().getByTestId('option-price')).toContainText('1,000');
+    // untick it, and give the destination charge as a line instead
+    await page.getByTestId('quote-correct').first().click();
+    const again = page.getByTestId('quote-form');
+    await again.getByTestId('covers-destination').uncheck();
+    await again.getByTestId('line-add').click();
+    await again.locator('input[name="lineLabel0"]').fill('THC');
+    await again.locator('input[name="lineAmount0"]').fill('250');
+    await again.getByTestId('quote-save').click();
+    await expect(again).toHaveCount(0);
+    await page.getByTestId('compare-run').click();
+    await expect(opt()).toHaveAttribute('data-complete', 'yes');
+    await expect(opt().getByTestId('option-price')).toContainText('1,250');
+    await expect(opt().getByTestId('part-destination')).toContainText('250');
   });
 });

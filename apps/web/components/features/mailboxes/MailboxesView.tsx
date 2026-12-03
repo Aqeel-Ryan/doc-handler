@@ -8,7 +8,7 @@ import { T, useTr } from '@/components/T';
 
 export function MailboxesView({ boxes, meId, isOwner, commonAddress }: { boxes: Mailbox[]; meId: string; isOwner: boolean; commonAddress: string | null }) {
   const common = boxes.find((b) => b.kind === 'common' && b.status !== 'disconnected');
-  const mine = boxes.filter((b) => b.kind === 'personal');
+  const mine = boxes.filter((b) => b.kind === 'personal' && b.userId === meId && b.status !== 'disconnected');
   return (
     <div className="stack">
       <Card as="section" className="section-card" aria-labelledby="m-list">
@@ -26,8 +26,8 @@ export function MailboxesView({ boxes, meId, isOwner, commonAddress }: { boxes: 
 
       <Card as="section" className="section-card" aria-labelledby="m-mine">
         <h2 id="m-mine"><T>Connect your own mailbox</T></h2>
-        <p className="lead">{mine.length > 0 ? <T>You can add another, or reconnect one that needs it.</T> : <T>Connect the mailbox you work from. Requests that arrive in it become RFQs assigned to you.</T>}</p>
-        <Connect kind="personal" />
+        <p className="lead">{mine.length > 0 ? <T>You can have one personal mailbox. To use a different one, disconnect this one first. To fix this one, reconnect it.</T> : <T>Connect the mailbox you work from. Requests that arrive in it become RFQs assigned to you.</T>}</p>
+        <Connect kind="personal" haveOne={mine.some((b) => b.status === 'connected')} />
       </Card>
 
       {isOwner && (
@@ -98,11 +98,13 @@ function BoxRow({ b, mine, isOwner }: { b: Mailbox; mine: boolean; isOwner: bool
 }
 
 /** Google and Microsoft sign in elsewhere and come back; IMAP is a form (a mail server address, a login). */
-function Connect({ kind }: { kind: 'personal' | 'common' }) {
+function Connect({ kind, haveOne = false }: { kind: 'personal' | 'common'; haveOne?: boolean }) {
   const tr = useTr();
   const [err, setErr] = useState<string | null>(null);
   async function oauth(p: 'google' | 'microsoft') {
     setErr(null);
+    // One personal mailbox per person: say so here, as the server would, instead of sending the person to a sign-in page that ends in a refusal.
+    if (haveOne) return setErr(tr('You already have a mailbox connected. Disconnect it first.'));
     const r = await apiFetch(`/mailboxes/${p}/start?kind=${kind}`);
     if (!r.ok) return setErr(await errorText(r));
     const b = (await r.json()) as { url: string };

@@ -1,0 +1,58 @@
+import type { IconName } from '@/components/ui/Icon';
+import { translate, uiText, type TrLang } from './tr';
+
+/** What an alert looks like in the bell: a plain-words name and an icon for each kind the server writes. A kind we do not know still shows, as "Alert". */
+export interface AlertKindView { label: string; icon: IconName }
+export const ALERT_KINDS: Record<string, AlertKindView> = {
+  rfq_new: { label: uiText('New RFQ for you'), icon: 'inbox' },
+  rfq_unclaimed: { label: uiText('RFQ nobody has taken'), icon: 'clock' },
+  mail_on_rfq: { label: uiText('New mail on your RFQ'), icon: 'mail' },
+  partner_replied: { label: uiText('A partner answered'), icon: 'check' },
+  review_open: { label: uiText('Needs a person to read'), icon: 'eye' },
+  draft_ready: { label: uiText('Draft ready to review'), icon: 'fileText' },
+  chase_exhausted: { label: uiText('Partner has not answered'), icon: 'alert' },
+  sanctions: { label: uiText('Sanctions'), icon: 'shield' },
+  quote_expiring: { label: uiText('Quotation about to expire'), icon: 'clock' },
+  rfq_expired: { label: uiText('Quotation expired'), icon: 'alert' },
+  customer_answered: { label: uiText('The customer answered'), icon: 'mail' },
+};
+export const UNKNOWN_ALERT: AlertKindView = { label: uiText('Alert'), icon: 'bell' };
+export const alertKind = (kind: string): AlertKindView => ALERT_KINDS[kind] ?? UNKNOWN_ALERT;
+
+/**
+ * The alert's own line. The server writes it in English (a reference and a short sentence); the sentences it always writes are shown in the reader's language, the references and
+ * names inside them untouched. A line that matches none of them (a sanctions line, a deadline in a draft alert) is shown as written.
+ */
+const PATTERNS: Array<{ re: RegExp; text: string; vars: string[] }> = [
+  { re: /^(\S+): a new RFQ for you\.$/, text: uiText('{ref}: a new RFQ for you.'), vars: ['ref'] },
+  { re: /^(\S+): a new mail arrived on this RFQ\.$/, text: uiText('{ref}: a new mail arrived on this RFQ.'), vars: ['ref'] },
+  { re: /^(\S+): a mail on this RFQ could not be read; please look at it\.$/, text: uiText('{ref}: a mail on this RFQ could not be read; please look at it.'), vars: ['ref'] },
+  { re: /^(\S+) has waited (\d+) working hours and nobody has claimed it\.$/, text: uiText('{ref} has waited {n} working hours and nobody has claimed it.'), vars: ['ref', 'n'] },
+  { re: /^(\S+): (.+) has not answered after (\d+) reminders\. Please call\.$/, text: uiText('{ref}: {partner} has not answered after {n} reminders. Please call.'), vars: ['ref', 'partner', 'n'] },
+  { re: /^(\S+): reminder (\d+) to (.+) is ready to review\.$/, text: uiText('{ref}: reminder {n} to {partner} is ready to review.'), vars: ['ref', 'n', 'partner'] },
+  { re: /^(\S+): the reply from (.+) needs a person to read it\.$/, text: uiText('{ref}: the reply from {partner} needs a person to read it.'), vars: ['ref', 'partner'] },
+  { re: /^(\S+): (.+) declined\.$/, text: uiText('{ref}: {partner} declined.'), vars: ['ref', 'partner'] },
+  { re: /^(\S+): (.+) sent a quote\.$/, text: uiText('{ref}: {partner} sent a quote.'), vars: ['ref', 'partner'] },
+  { re: /^(\S+): the quotation runs out on (\d{4}-\d{2}-\d{2})\.$/, text: uiText('{ref}: the quotation runs out on {date}.'), vars: ['ref', 'date'] },
+  { re: /^(\S+): the quotation ran out with no answer, so the RFQ was closed as expired\.$/, text: uiText('{ref}: the quotation ran out with no answer, so the RFQ was closed as expired.'), vars: ['ref'] },
+  { re: /^(\S+): a reminder to the customer is ready to review\.$/, text: uiText('{ref}: a reminder to the customer is ready to review.'), vars: ['ref'] },
+  { re: /^(\S+): a possible sanctions match is waiting for review\.$/i, text: uiText('{ref}: a possible sanctions match is waiting for review.'), vars: ['ref'] },
+  { re: /^(\S+): a sanctions match was confirmed and the RFQ is stopped\.$/i, text: uiText('{ref}: a sanctions match was confirmed and the RFQ is stopped.'), vars: ['ref'] },
+  { re: /^(\S+): the customer said yes\.$/, text: uiText('{ref}: the customer said yes.'), vars: ['ref'] },
+  { re: /^(\S+): the customer turned the quotation down\.$/, text: uiText('{ref}: the customer turned the quotation down.'), vars: ['ref'] },
+  { re: /^(\S+): the customer asked a question\.$/, text: uiText('{ref}: the customer asked a question.'), vars: ['ref'] },
+  { re: /^(\S+): the customer said yes with a condition\.$/, text: uiText('{ref}: the customer said yes with a condition.'), vars: ['ref'] },
+  { re: /^(\S+): the customer wants a lower price or made an offer\.$/, text: uiText('{ref}: the customer wants a lower price or made an offer.'), vars: ['ref'] },
+  { re: /^(\S+): the customer asks for a change\.$/, text: uiText('{ref}: the customer asks for a change.'), vars: ['ref'] },
+  { re: /^(\S+): the customer asked to cancel\.$/, text: uiText('{ref}: the customer asked to cancel.'), vars: ['ref'] },
+  { re: /^(\S+): the customer wrote something Spot could not read as an answer\.$/, text: uiText('{ref}: the customer wrote something Spot could not read as an answer.'), vars: ['ref'] },
+  { re: /^(\S+): the customer answered\. Open the mail in the mailbox\.$/, text: uiText('{ref}: the customer answered. Open the mail in the mailbox.'), vars: ['ref'] },
+];
+export function alertLine(text: string, lang: TrLang): string {
+  if (lang === 'en') return text;
+  for (const p of PATTERNS) {
+    const m = p.re.exec(text);
+    if (m) return translate(p.text, lang, Object.fromEntries(p.vars.map((v, i) => [v, m[i + 1] ?? ''])));
+  }
+  return text;
+}

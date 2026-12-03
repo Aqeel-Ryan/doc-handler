@@ -36,8 +36,9 @@ test.describe.serial('compare and choose', () => {
     await expect(beta.getByTestId('badge-incomplete')).toBeVisible();
     await expect(beta.getByTestId('incomplete-reason').first()).toHaveAttribute('data-code', 'part_missing');
     await expect(beta.getByTestId('part-destination')).toHaveAttribute('data-state', 'missing');
-    await expect(beta.getByTestId('choose')).toBeDisabled();
-    await expect(beta.getByTestId('choose-why')).toBeVisible();
+    await expect(beta.getByTestId('choose')).toBeEnabled();                 // an incomplete option can be chosen, with an acknowledgement (see below)
+    await expect(beta.getByTestId('incomplete-choosable')).toBeVisible();
+    await expect(beta.getByTestId('badge-suggested')).toHaveCount(0);
     const gamma = rowOf(page, `E2E Compare Gamma ${lang}`);
     await expect(gamma).toHaveAttribute('data-eligible', 'no');
     await expect(gamma.getByTestId('ineligible-reason').first()).toHaveAttribute('data-code', 'expired');
@@ -63,6 +64,83 @@ test.describe.serial('compare and choose', () => {
     await alpha.getByTestId('choose').click();
     await expect(rowOf(page, `E2E Compare Alpha ${lang}`)).toHaveAttribute('data-chosen', 'yes');
     await expect(page.getByTestId('margin-box').getByTestId('margin-cost')).toContainText('1,300');
+  });
+});
+
+const markupLabel = (lang: string) => (lang === 'ar' ? /هامش الربح على التكلفة/ : /Markup on cost/);
+
+test.describe.serial('an incomplete option can be chosen after the acknowledgement, and the quotation says what is not included', () => {
+  test('never suggested or first; the Choose button opens the list of what is not priced and stays off until every box is ticked', async ({ page }, info) => {
+    const lang = langOf(info);
+    await openRfqOf(page, `Incomplete Choice ${lang}`);
+    await page.getByTestId('compare-run').click();
+    await expect(page.getByTestId('option-row')).toHaveCount(2);
+    const cheap = rowOf(page, `E2E Incomplete Cheap ${lang}`), full = rowOf(page, `E2E Incomplete Full ${lang}`);
+    await expect(cheap).toHaveAttribute('data-complete', 'no');
+    await expect(cheap).toHaveAttribute('data-suggested', 'no');
+    await expect(full).toHaveAttribute('data-suggested', 'yes');
+    await expect(page.getByTestId('option-row').first()).toHaveAttribute('data-partner', `E2E Incomplete Full ${lang}`);   // the cheaper incomplete one is never ranked above
+    await cheap.getByTestId('choose').click();
+    const panel = cheap.getByTestId('ack-panel');
+    await expect(panel).toBeVisible();
+    await expect(panel.getByTestId('ack-item')).toHaveCount(1);
+    await expect(panel.getByTestId('ack-item')).toHaveAttribute('data-component', 'destination');
+    await expect(panel.getByTestId('ack-item')).toContainText(lang === 'ar' ? 'رسوم الوجهة غير مسعّرة' : 'Destination charges are not priced');
+    await expect(panel.getByTestId('ack-item')).toContainText(lang === 'ar' ? 'أُقرّ بأنه غير مسعّر وسيُذكر أنه غير مشمول' : 'I understand this is not priced and will be stated as not included');
+    await expect(panel.getByTestId('choose-confirm')).toBeDisabled();
+    await panel.getByRole('checkbox').check();
+    await expect(panel.getByTestId('choose-confirm')).toBeEnabled();
+    await panel.getByRole('checkbox').uncheck();
+    await expect(panel.getByTestId('choose-confirm')).toBeDisabled();
+    await panel.getByRole('checkbox').check();
+    await panel.getByTestId('choose-confirm').click();
+    await expect(rowOf(page, `E2E Incomplete Cheap ${lang}`)).toHaveAttribute('data-chosen', 'yes');
+    await expect(rowOf(page, `E2E Incomplete Cheap ${lang}`).getByTestId('chosen-ack')).toBeVisible();
+    await expect(page.getByTestId('timeline')).toContainText(lang === 'ar' ? 'أُقرّ بما هو غير مسعّر' : 'Acknowledged what is not priced');
+  });
+
+  test('the markup shows its margin of the sell price and its profit; the quotation states the exclusion in English and Arabic, in the preview, the mail and the PDF page', async ({ page }, info) => {
+    const lang = langOf(info);
+    await page.goto('/rfqs');
+    const list = await apiGet<{ items: Array<{ id: string; customer: string | null }> }>(page, '/rfqs?scope=all&tab=all');
+    const row = list.items.find((r) => r.customer === `Incomplete Choice ${lang}`)!;
+    await page.goto(`/rfqs/${row.id}`);
+    await expect(page.getByTestId('quotation')).toBeVisible();
+    await expect(page.getByTestId('margin-form').getByText(markupLabel(lang)).first()).toBeVisible();
+    await expect(page.getByTestId('form-exclusions')).toContainText(lang === 'ar' ? 'رسوم الوجهة غير مشمولة' : 'Destination charges not included');
+    await page.getByTestId('margin-use').click();
+    const preview = page.getByTestId('margin-preview');
+    await expect(preview).toContainText('1,120.00');       // 12% on 1,000.00
+    await expect(preview).toContainText('10.71');          // the margin of the sell price
+    await expect(preview).toContainText('120.00');         // the profit
+    await page.getByTestId('quotation-language').selectOption('both');
+    await page.getByTestId('quotation-make').click();
+    await expect(page.getByTestId('quotation-sell')).toContainText('1,120.00');
+    await expect(page.getByTestId('quotation-inside')).toContainText('10.71');
+    await expect(page.getByTestId('quotation-exclusions')).toContainText(lang === 'ar' ? 'رسوم الوجهة غير مشمولة' : 'Destination charges not included');
+    const body = page.getByTestId('quotation-draft').getByTestId('draft-body');
+    await expect(body).toHaveValue(/Destination charges not included/);
+    await expect(body).toHaveValue(/رسوم الوجهة غير مشمولة/);
+    await expect(body).not.toHaveValue(/Origin charges not included|10\.71|markup/i);
+    await expect(page.getByTestId('quotation-pdf')).toBeVisible();
+  });
+});
+
+test.describe.serial('markup rules', () => {
+  test('the page says markup on cost, shows what each rate comes to, and the new-rule form previews the margin and the profit', async ({ page }, info) => {
+    const lang = langOf(info);
+    await page.goto('/margin-rules');
+    await expect(page.getByTestId('margin-rules')).toBeVisible();
+    await expect(page.getByTestId('margin-rules').getByText(markupLabel(lang)).first()).toBeVisible();
+    await expect(page.getByTestId('margin-default-example')).toContainText('1,120.00');
+    await expect(page.getByTestId('margin-default-example')).toContainText('10.71');
+    await page.getByTestId('margin-form').locator('input[name="rulePct"]').fill('20');
+    await expect(page.getByTestId('rule-preview')).toContainText('1,200.00');
+    await expect(page.getByTestId('rule-preview')).toContainText('16.67');
+    await expect(page.getByTestId('rule-preview')).toContainText('200.00');
+    await page.goto('/settings');
+    await expect(page.locator('input[name="defaultMarginPct"]')).toBeVisible();
+    await expect(page.getByTestId('default-markup-preview')).toContainText('10.71');
   });
 });
 

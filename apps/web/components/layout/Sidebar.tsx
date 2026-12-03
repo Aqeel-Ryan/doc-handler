@@ -8,6 +8,7 @@ import { Icon, type IconName } from '@/components/ui';
 import { uiText } from '@/lib/tr';
 import { T, TD, useTr } from '@/components/T';
 import { BrandMark } from '@/components/layout/BrandMark';
+import { AlertBell } from '@/components/layout/AlertBell';
 
 type NavItem = { href: string; label: string; icon: IconName };
 
@@ -17,7 +18,7 @@ const RECORDS: NavItem[] = [
   { href: '/partners', label: uiText('Partners'), icon: 'anchor' },
   { href: '/rate-sheets', label: uiText('Rate sheets'), icon: 'table' },
   { href: '/destination-tariff', label: uiText('Destination tariff'), icon: 'percent' },
-  { href: '/margin-rules', label: uiText('Margin rules'), icon: 'coins' },
+  { href: '/margin-rules', label: uiText('Markup rules'), icon: 'coins' },
   { href: '/archive', label: uiText('Archive'), icon: 'archive' },
 ];
 
@@ -32,7 +33,7 @@ const AUDIT: NavItem = { href: '/audit', label: uiText('Audit log'), icon: 'hist
  * The rail. The primary action first (+ New RFQ), then RFQs (the home), then two groups that remember on this device whether they were open (Records, Settings), then the person.
  * The badge shows only when something needs a person, never a plain count. Under 900px the rail is a top bar with a Menu button.
  */
-export function Sidebar({ me, badge, lang }: { me: Me; badge: number; lang: 'en' | 'ar' }) {
+export function Sidebar({ me, badge, alerts = 0, lang }: { me: Me; badge: number; alerts?: number; lang: 'en' | 'ar' }) {
   const tr = useTr();
   const path = usePathname();
   const [menu, setMenu] = useState(false);
@@ -53,6 +54,7 @@ export function Sidebar({ me, badge, lang }: { me: Me; badge: number; lang: 'en'
           <BrandMark />
           <span className="brand-name"><T>MARSA</T><small><T>SPOT</T></small></span>
         </Link>
+        <AlertBell initial={alerts} />
         <button type="button" className="side-toggle" aria-expanded={menu} aria-controls="side-body" onClick={() => setMenu(!menu)}>
           <Icon name="menu" size={20} /><T>Menu</T>
         </button>
