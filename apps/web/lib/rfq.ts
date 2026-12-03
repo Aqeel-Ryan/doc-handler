@@ -218,3 +218,9 @@ export const READINESS_WORDS: Record<string, string> = {
 export const NAME_SOURCE_WORDS: Record<string, string> = {
   domain: uiText('taken from the email address'), contact: uiText('taken from the sender\'s name'), signature: uiText('read from the mail'), request: uiText('named in the request'),
 };
+
+/** What the classifier said the mail is, in plain words (shown beside the "Probably not an RFQ" label). */
+export const MODEL_KIND_WORDS: Record<string, string> = {
+  answer_to_questions: uiText('a short answer to a question'), partner_rates: uiText('rates from a freight partner'), invoice_or_bill: uiText('an invoice or a bill'),
+  auto_reply: uiText('an automatic reply'), other_business: uiText('other business mail'),
+};

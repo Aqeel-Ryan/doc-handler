@@ -2,9 +2,9 @@
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { apiFetch, errorText, json } from '@/lib/client';
-import { formatWhen, triageReason } from '@/lib/rfq';
+import { formatWhen, MODEL_KIND_WORDS, triageReason } from '@/lib/rfq';
 import type { TriageItem, TriageList as TriageData, TriageMail } from '@/lib/types';
-import { Icon, Latin } from '@/components/ui';
+import { Icon, Latin, StatusPill } from '@/components/ui';
 import { T, TD, useLang, useTr } from '@/components/T';
 
 /**
@@ -71,6 +71,7 @@ function TriageCard({ m, when, onDone }: { m: TriageItem; when: string; onDone: 
         </div>
         <span className="muted small">{when}</span>
       </div>
+      {m.label === 'probably_not_rfq' && <p style={{ margin: 0 }} data-testid="triage-label"><StatusPill tone="neutral" icon="ban"><T>Probably not an RFQ</T></StatusPill>{m.modelKind && MODEL_KIND_WORDS[m.modelKind] ? <> <span className="muted small"><TD>{MODEL_KIND_WORDS[m.modelKind]!}</TD></span></> : null}</p>}
       <p className="triage-reason">{reason.plain ? reason.text : <TD>{reason.text}</TD>}</p>
       <div className="row-wrap">
         <button type="button" className="button" aria-expanded={mail !== null} onClick={() => void show()}><Icon name="eye" /><T>Show mail</T></button>

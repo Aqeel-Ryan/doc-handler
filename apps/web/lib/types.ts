@@ -65,7 +65,7 @@ export type Resolution =
   | { status: 'empty'; text?: string };
 export type PlaceHit = { code: string; name: string; country: string; functions?: string };
 
-export interface TriageItem { id: string; kind: string; from: string; fromName: string | null; subject: string; receivedAt: string; reason: string; mailbox?: string }
+export interface TriageItem { id: string; kind: string; from: string; fromName: string | null; subject: string; receivedAt: string; reason: string; label?: 'probably_not_rfq' | null; modelKind?: string | null; mailbox?: string }
 export interface TriageList { items: TriageItem[]; count: number }
 export interface TriageMail { subject: string; from: string; date: string; text: string; truncated: boolean }
 

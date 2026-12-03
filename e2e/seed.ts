@@ -21,6 +21,8 @@ await withTenant(db, c.tenantId, async (tx) => {
     ['inside_other', 'boss@e2e.test', 'FYI lunch', 'From inside the company and not a request or a forward.'],
     ['unreadable', 'zed@carriers.test', 'Need a price', 'It could not be read as an enquiry, but it may be one.'],
   ]) await tx.query(`INSERT INTO triage_item (tenant_id, kind, from_addr, subject, received_at, reason) VALUES (app_current_tenant(), $1, $2, $3, now(), $4)`, [kind, from, subject, reason]);
+  // a card the classifier labelled: it stays, shows the label and sorts last (the newest card of all, to prove the sort is by label first)
+  await tx.query(`INSERT INTO triage_item (tenant_id, kind, from_addr, subject, received_at, reason, label, model_kind) VALUES (app_current_tenant(), 'unreadable', 'rates@seaway.test', 'New rates effective 1 Dec', now(), 'It names a route and cargo, but could not be read as an enquiry.', 'probably_not_rfq', 'partner_rates')`);
 });
 // two RFQs whose customer name was made from a mail and is "not confirmed" (one to confirm with a click, one to correct)
 await withTenant(db, c.tenantId, async (tx) => {
