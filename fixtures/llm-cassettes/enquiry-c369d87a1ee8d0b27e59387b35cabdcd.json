@@ -1,0 +1,32 @@
+{
+  "task": "enquiry",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 1875,
+  "output_tokens": 194,
+  "answer": {
+    "is_enquiry": true,
+    "customer_name": "Argus Trading",
+    "mode": "FCL",
+    "origin": "Shanghai",
+    "destination": "Hamad port",
+    "goods": "tiles",
+    "container_type": "40HC",
+    "container_count": 1,
+    "trucks": 0,
+    "truck_type": "",
+    "pallets": 0,
+    "pieces": 0,
+    "weight_kg": 0,
+    "volume_cbm": 0,
+    "incoterm": "FOB",
+    "ready_date": "2027-04-03",
+    "needed_by": "",
+    "transshipment": "none",
+    "via_hub": "",
+    "confidence": "likely",
+    "unsure_fields": [
+      "ready_date"
+    ]
+  },
+  "recorded_at": "2026-12-03T12:20:23.902Z"
+}

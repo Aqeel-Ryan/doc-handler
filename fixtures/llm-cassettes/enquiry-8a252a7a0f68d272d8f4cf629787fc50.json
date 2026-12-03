@@ -1,0 +1,30 @@
+{
+  "task": "enquiry",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 1912,
+  "output_tokens": 190,
+  "answer": {
+    "is_enquiry": true,
+    "customer_name": "Argus Trading W.L.L.",
+    "mode": "FCL",
+    "origin": "Busan",
+    "destination": "Jebel Ali",
+    "goods": "auto parts",
+    "container_type": "20GP",
+    "container_count": 1,
+    "trucks": 0,
+    "truck_type": "",
+    "pallets": 0,
+    "pieces": 0,
+    "weight_kg": 0,
+    "volume_cbm": 0,
+    "incoterm": "CIF",
+    "ready_date": "",
+    "needed_by": "",
+    "transshipment": "none",
+    "via_hub": "",
+    "confidence": "certain",
+    "unsure_fields": []
+  },
+  "recorded_at": "2026-12-03T12:18:46.322Z"
+}

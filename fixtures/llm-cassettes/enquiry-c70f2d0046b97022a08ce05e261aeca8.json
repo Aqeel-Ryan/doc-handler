@@ -1,0 +1,30 @@
+{
+  "task": "enquiry",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 1901,
+  "output_tokens": 179,
+  "answer": {
+    "is_enquiry": true,
+    "customer_name": "Argus Trading W.L.L.",
+    "mode": "LTL",
+    "origin": "Jeddah",
+    "destination": "Doha",
+    "goods": "",
+    "container_type": "",
+    "container_count": 0,
+    "trucks": 0,
+    "truck_type": "",
+    "pallets": 10,
+    "pieces": 0,
+    "weight_kg": 4000,
+    "volume_cbm": 0,
+    "incoterm": "",
+    "ready_date": "",
+    "needed_by": "",
+    "transshipment": "none",
+    "via_hub": "",
+    "confidence": "certain",
+    "unsure_fields": []
+  },
+  "recorded_at": "2026-12-03T12:19:18.136Z"
+}

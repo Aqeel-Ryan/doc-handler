@@ -1,0 +1,30 @@
+{
+  "task": "enquiry",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 1906,
+  "output_tokens": 209,
+  "answer": {
+    "is_enquiry": true,
+    "customer_name": "Argus Trading W.L.L.",
+    "mode": "LCL",
+    "origin": "Shanghai",
+    "destination": "Jebel Ali",
+    "goods": "furniture",
+    "container_type": "",
+    "container_count": 0,
+    "trucks": 0,
+    "truck_type": "",
+    "pallets": 0,
+    "pieces": 0,
+    "weight_kg": 1200,
+    "volume_cbm": 4.5,
+    "incoterm": "FOB",
+    "ready_date": "",
+    "needed_by": "",
+    "transshipment": "none",
+    "via_hub": "",
+    "confidence": "certain",
+    "unsure_fields": []
+  },
+  "recorded_at": "2026-12-03T12:18:53.623Z"
+}

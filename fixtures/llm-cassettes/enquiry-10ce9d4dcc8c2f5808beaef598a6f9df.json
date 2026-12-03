@@ -1,0 +1,32 @@
+{
+  "task": "enquiry",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 1910,
+  "output_tokens": 214,
+  "answer": {
+    "is_enquiry": true,
+    "customer_name": "Argus Trading W.L.L.",
+    "mode": "FCL",
+    "origin": "Mumbai",
+    "destination": "Doha port",
+    "goods": "steel pipes",
+    "container_type": "40GP",
+    "container_count": 5,
+    "trucks": 0,
+    "truck_type": "",
+    "pallets": 0,
+    "pieces": 0,
+    "weight_kg": 120000,
+    "volume_cbm": 0,
+    "incoterm": "FOB",
+    "ready_date": "",
+    "needed_by": "",
+    "transshipment": "none",
+    "via_hub": "",
+    "confidence": "likely",
+    "unsure_fields": [
+      "mode"
+    ]
+  },
+  "recorded_at": "2026-12-03T12:18:51.005Z"
+}

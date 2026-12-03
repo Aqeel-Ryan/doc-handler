@@ -1,0 +1,32 @@
+{
+  "task": "enquiry",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 1887,
+  "output_tokens": 195,
+  "answer": {
+    "is_enquiry": true,
+    "customer_name": "Argus Trading",
+    "mode": "FCL",
+    "origin": "Shanghai",
+    "destination": "Hamad port",
+    "goods": "auto parts",
+    "container_type": "40HC",
+    "container_count": 2,
+    "trucks": 0,
+    "truck_type": "",
+    "pallets": 0,
+    "pieces": 0,
+    "weight_kg": 0,
+    "volume_cbm": 0,
+    "incoterm": "FOB",
+    "ready_date": "2026-12-20",
+    "needed_by": "",
+    "transshipment": "none",
+    "via_hub": "",
+    "confidence": "likely",
+    "unsure_fields": [
+      "customer_name"
+    ]
+  },
+  "recorded_at": "2026-12-03T12:19:40.765Z"
+}

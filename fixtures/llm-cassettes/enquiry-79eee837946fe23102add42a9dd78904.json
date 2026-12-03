@@ -1,0 +1,32 @@
+{
+  "task": "enquiry",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 1905,
+  "output_tokens": 199,
+  "answer": {
+    "is_enquiry": true,
+    "customer_name": "Argus Trading W.L.L.",
+    "mode": "FCL",
+    "origin": "Port Klang",
+    "destination": "Hamad",
+    "goods": "palm oil in flexitanks",
+    "container_type": "40HC",
+    "container_count": 3,
+    "trucks": 0,
+    "truck_type": "",
+    "pallets": 0,
+    "pieces": 0,
+    "weight_kg": 0,
+    "volume_cbm": 0,
+    "incoterm": "EXW",
+    "ready_date": "",
+    "needed_by": "",
+    "transshipment": "none",
+    "via_hub": "",
+    "confidence": "likely",
+    "unsure_fields": [
+      "container_type"
+    ]
+  },
+  "recorded_at": "2026-12-03T12:18:48.134Z"
+}

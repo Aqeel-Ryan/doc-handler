@@ -1,0 +1,32 @@
+{
+  "task": "plain-request",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 1926,
+  "output_tokens": 236,
+  "answer": {
+    "is_enquiry": true,
+    "customer_name": "Gulf Bridge LLC",
+    "mode": "LCL",
+    "origin": "Hamburg",
+    "destination": "Hamad",
+    "goods": "machine spares",
+    "container_type": "",
+    "container_count": 0,
+    "trucks": 0,
+    "truck_type": "",
+    "pallets": 0,
+    "pieces": 0,
+    "weight_kg": 800,
+    "volume_cbm": 3,
+    "incoterm": "",
+    "ready_date": "",
+    "needed_by": "",
+    "transshipment": "none",
+    "via_hub": "",
+    "confidence": "certain",
+    "unsure_fields": [],
+    "contact_name": "Nasser Ali",
+    "contact_email": "nasser@gulfbridge.test"
+  },
+  "recorded_at": "2026-12-03T12:19:47.341Z"
+}

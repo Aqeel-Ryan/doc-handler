@@ -1,0 +1,33 @@
+{
+  "task": "enquiry",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 1895,
+  "output_tokens": 524,
+  "answer": {
+    "is_enquiry": true,
+    "customer_name": "Argus Trading",
+    "mode": "none",
+    "origin": "Hamburg",
+    "destination": "Hamad port",
+    "goods": "one excavator, 12 m long, 3.6 m wide, 3.9 m high",
+    "container_type": "",
+    "container_count": 0,
+    "trucks": 0,
+    "truck_type": "",
+    "pallets": 0,
+    "pieces": 1,
+    "weight_kg": 28000,
+    "volume_cbm": 168.48,
+    "incoterm": "FOB",
+    "ready_date": "",
+    "needed_by": "",
+    "transshipment": "none",
+    "via_hub": "",
+    "confidence": "likely",
+    "unsure_fields": [
+      "mode",
+      "container_type"
+    ]
+  },
+  "recorded_at": "2026-12-03T12:20:15.441Z"
+}

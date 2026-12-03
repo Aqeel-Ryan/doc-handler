@@ -1,0 +1,30 @@
+{
+  "task": "enquiry",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 1941,
+  "output_tokens": 195,
+  "answer": {
+    "is_enquiry": true,
+    "customer_name": "Argus Trading W.L.L.",
+    "mode": "AIR",
+    "origin": "Incheon Airport",
+    "destination": "Doha",
+    "goods": "spare parts",
+    "container_type": "",
+    "container_count": 0,
+    "trucks": 0,
+    "truck_type": "",
+    "pallets": 3,
+    "pieces": 0,
+    "weight_kg": 450,
+    "volume_cbm": 2.88,
+    "incoterm": "FOB",
+    "ready_date": "2026-12-20",
+    "needed_by": "",
+    "transshipment": "none",
+    "via_hub": "",
+    "confidence": "certain",
+    "unsure_fields": []
+  },
+  "recorded_at": "2026-12-03T12:18:58.989Z"
+}

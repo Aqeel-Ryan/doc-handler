@@ -1,0 +1,33 @@
+{
+  "task": "enquiry",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 1860,
+  "output_tokens": 191,
+  "answer": {
+    "is_enquiry": true,
+    "customer_name": "Argus Trading",
+    "mode": "AIR",
+    "origin": "Frankfurt",
+    "destination": "Doha",
+    "goods": "medical supplies",
+    "container_type": "",
+    "container_count": 0,
+    "trucks": 0,
+    "truck_type": "",
+    "pallets": 0,
+    "pieces": 4,
+    "weight_kg": 453.6,
+    "volume_cbm": 0,
+    "incoterm": "",
+    "ready_date": "",
+    "needed_by": "",
+    "transshipment": "none",
+    "via_hub": "",
+    "confidence": "likely",
+    "unsure_fields": [
+      "customer_name",
+      "weight_kg"
+    ]
+  },
+  "recorded_at": "2026-12-03T12:20:35.241Z"
+}

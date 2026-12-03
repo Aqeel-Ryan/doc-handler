@@ -1,0 +1,32 @@
+{
+  "task": "enquiry",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 1877,
+  "output_tokens": 186,
+  "answer": {
+    "is_enquiry": true,
+    "customer_name": "Najd Trading",
+    "mode": "AIR",
+    "origin": "هامبورغ",
+    "destination": "الدوحة",
+    "goods": "قطع غيار",
+    "container_type": "",
+    "container_count": 0,
+    "trucks": 0,
+    "truck_type": "",
+    "pallets": 0,
+    "pieces": 0,
+    "weight_kg": 500,
+    "volume_cbm": 0,
+    "incoterm": "",
+    "ready_date": "",
+    "needed_by": "",
+    "transshipment": "none",
+    "via_hub": "",
+    "confidence": "likely",
+    "unsure_fields": [
+      "customer_name"
+    ]
+  },
+  "recorded_at": "2026-12-03T12:19:27.659Z"
+}

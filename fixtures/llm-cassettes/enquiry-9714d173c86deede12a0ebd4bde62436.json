@@ -1,0 +1,33 @@
+{
+  "task": "enquiry",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 1874,
+  "output_tokens": 205,
+  "answer": {
+    "is_enquiry": true,
+    "customer_name": "Argus Trading",
+    "mode": "FCL",
+    "origin": "Mumbai",
+    "destination": "Hamad port",
+    "goods": "aerosols, UN1950 class 2.1",
+    "container_type": "20GP",
+    "container_count": 1,
+    "trucks": 0,
+    "truck_type": "",
+    "pallets": 0,
+    "pieces": 0,
+    "weight_kg": 9000,
+    "volume_cbm": 0,
+    "incoterm": "CIF",
+    "ready_date": "",
+    "needed_by": "",
+    "transshipment": "none",
+    "via_hub": "",
+    "confidence": "likely",
+    "unsure_fields": [
+      "weight_kg",
+      "destination"
+    ]
+  },
+  "recorded_at": "2026-12-03T12:20:10.965Z"
+}

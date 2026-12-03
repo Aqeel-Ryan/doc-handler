@@ -1,0 +1,32 @@
+{
+  "task": "enquiry",
+  "model": "claude-haiku-5-5",
+  "input_tokens": 1863,
+  "output_tokens": 188,
+  "answer": {
+    "is_enquiry": true,
+    "customer_name": "Argus Trading",
+    "mode": "FCL",
+    "origin": "Mumbai",
+    "destination": "Hamad port",
+    "goods": "steel coils",
+    "container_type": "40GP",
+    "container_count": 2,
+    "trucks": 0,
+    "truck_type": "",
+    "pallets": 0,
+    "pieces": 0,
+    "weight_kg": 36000,
+    "volume_cbm": 0,
+    "incoterm": "FOB",
+    "ready_date": "",
+    "needed_by": "",
+    "transshipment": "none",
+    "via_hub": "",
+    "confidence": "likely",
+    "unsure_fields": [
+      "destination"
+    ]
+  },
+  "recorded_at": "2026-12-03T12:20:20.402Z"
+}
