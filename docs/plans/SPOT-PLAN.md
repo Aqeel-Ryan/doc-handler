@@ -226,42 +226,48 @@ Gaps against section 12 of this prompt, each new work:
 - Tenancy leak test: old `tenant-leak.ts` counts rows in every tenant table before and after each flow. Port it.
 - Hidden RFQ answers 404 on every route (test by walking the route table).
 
-## 9. Incoterm completeness table (for you to check before the compare/quotation round)
+## 9. Incoterm completeness table (corrected 3 Dec 2026; to be confirmed by a person who quotes exports: see END-CHECKLIST)
 
 The old rule (quote-charges.ts:200-208) says what "we" pay by Incoterm, assuming our customer is the **buyer**. New rule: it depends on the Incoterm (Incoterms 2020) **and** on whether our customer is the buyer or the seller. Default: **import = buyer, export = seller** (read from the company's country against the lane's ends); shown on the RFQ and changeable; cross-trade (neither end in the company's country) asks. DAT is read as DPU.
 
 Components of the chain, each priced by a partner quote or the destination tariff:
 - **O** origin: collection/pre-carriage, loading, origin terminal handling, export clearance.
 - **F** main carriage (sea, air or road).
-- **D** destination handling: terminal charges and unloading at the arrival point.
-- **L** onward delivery from the arrival point to the named place beyond the port/airport/border terminal.
-- **I** import clearance and duties/taxes. **Never estimated.** A line the coordinator enters, or "not included" stated on the quotation. Once stated either way it does not make an option INCOMPLETE.
+- **D** terminal handling at the arrival port/airport.
+- **L** carriage from the arrival terminal to the named place of delivery (onward delivery).
+- **U** unloading at the final named place.
+- **I** import clearance and duties/taxes. **Never estimated.** A line the coordinator enters, or "not included" stated on the quotation.
+- **N** insurance (the seller's under CIF and CIP). Treated like I: never estimated; a line the coordinator enters, or "insurance not included" stated.
 
-Cells: **Y** = the customer pays it; the option is INCOMPLETE until a quote (or, for D only, the destination tariff) prices it. **–** = not the customer's. **c** = conditional (the customer pays only if the contract of carriage does not include it): shown from what the partner says, never makes an option INCOMPLETE by itself.
+Cells: **Y** = the customer pays it; the option is INCOMPLETE until a quote (or, for D only, the destination tariff) prices it. **c** = conditional (the customer pays only if the contract of carriage does not include it): shown from what the partner says, never makes an option INCOMPLETE by itself. I and N, once stated either way (a line, or "not included"), never make an option INCOMPLETE.
 
-| Incoterm | Customer is the BUYER pays | Customer is the SELLER pays |
+| Incoterm | Customer is the BUYER: pays | Customer is the SELLER: pays |
 |---|---|---|
-| EXW | O F D L I (all Y) | nothing of transport: ask what they want priced |
-| FCA | F D L I (O: only what lies beyond the named place where the goods are handed to our carrier; shown, not required) | O |
-| FAS (sea) | O (loading on board) F D L I | O (to alongside the vessel) |
-| FOB (sea) | F D L I | O (to on board) |
-| CFR (sea) | D(c) L I | O F |
-| CIF (sea) | D(c) L I (insurance not priced here) | O F |
-| CPT | D(c) I | O F |
-| CIP | D(c) I | O F |
-| DAP | D(c: unloading) I | O F L |
-| DPU (and DAT) | I | O F D L |
-| DDP | nothing: ask what they want priced | O F D L I |
+| EXW | O F D L U I | nothing of transport: ask what they want priced |
+| FCA | F D L U I (O only beyond the named place where the goods are handed to our carrier: shown, not required) | O |
+| FAS (sea) | O (loading on board) F D L U I | O (to alongside the vessel) |
+| FOB (sea) | F D L U I | O (to on board) |
+| CFR (sea) | D(c) L U I | O F |
+| CIF (sea) | D(c) L U I | O F, and N stated |
+| CPT | D(c) U(c) I; L only beyond the named place | O F L (D(c)); L is the seller's when the RFQ's destination is beyond the arrival terminal |
+| CIP | D(c) U(c) I; L only beyond the named place | O F L (D(c)), and N stated |
+| DAP | U I | O F D L |
+| DPU (and DAT) | I | O F D L U |
+| DDP | U | O F D L I |
 
 Rules that follow:
 1. **Y** components must be priced for an option to be complete. The destination tariff may fill a D gap and says so (as today). Nothing else is invented.
-2. A buyer under DDP, or a seller under EXW, has nothing of the customer's to pay. The RFQ says so and asks what to price; it does not fall back to "freight only".
-3. **I** under any term: duties and taxes are never estimated (the old duty/VAT estimate goes with 0121). The coordinator enters a line, or states "not included" on the quotation.
+2. A seller under EXW has nothing of transport to pay: the RFQ says so and asks what to price. A buyer under DDP pays only U; the RFQ says so and asks whether U is to be priced at all.
+3. **I** and **N**: never estimated (the old duty/VAT estimate goes with 0121).
 4. **c** cells appear as "not in the compared price: partner says X".
 5. FAS, FOB, CFR, CIF are sea-only terms; on an AIR or road RFQ they are flagged ("use FCA/CPT/CIP") but not blocked.
 6. No Incoterm known: freight only, said on screen (as the old code). Not guessed.
-7. Two lanes: components are assigned to lanes by position (O and the first part of F on lane 1, the rest on lane 2); detailed in round 7.
-8. The buyer column for EXW, FCA/FOB and CFR/CIF matches the old rule's rows [verified, as reported from quote-charges.ts:200-208]. The seller column, the FAS/CPT/CIP/DAP/DPU/DDP rows and the "ask" cases are new. They are my reading of Incoterms 2020, not legal advice: please check each row.
+7. **Named place.** CPT/CIP/DAP/DPU/DDP/FCA name a place. Round 4 adds the named place to the RFQ (`incoterm_place`); until then the RFQ's destination is taken as it, and the L rules above apply to the part of the destination beyond the arrival terminal.
+8. Two lanes: components are assigned to lanes by position (O and the first part of F on lane 1, the rest on lane 2); detailed in the second-lane round.
+9. The buyer column for EXW, FCA/FOB and CFR/CIF matches the old rule's rows (plus U, new) [verified, as reported from quote-charges.ts:200-208]. The seller column and the CPT/CIP/DAP/DPU/DDP rows are new. They are my reading of Incoterms 2020 and the product owner's corrections, not legal advice.
+
+### Starter place aliases (new companies get these; visible and editable in Settings; source "starter")
+Qatar: Hamad Port, Port of Hamad, Hamad Port Qatar to QAHMD; Mesaieed, Mesaieed Port, Umm Said to QAUMS. UAE: Jebel Ali Port, Port of Jebel Ali to AEJEA; Khalifa Port to AEKHL; Zayed Port, Mina Zayed to AEMZD; Mina Rashid to AEMRP; Khalid Port, Port Khalid to AEMKH; Khor Fakkan Port to AEKLF. Saudi Arabia: Jeddah Islamic Port, Jeddah Port to SAJED; Dammam Port, King Abdulaziz Port to SADMM; Jubail Port, Jubail Commercial Port to SAJUB; Yanbu Port to SAYNB; King Abdullah Port to SAKAC. Kuwait: Shuwaikh Port to KWSWK; Shuaiba Port to KWSAA. Oman: Sohar Port to OMSOH; Salalah Port to OMSLL; Duqm Port to OMDQM. (28 aliases; each code checked against the loaded UN/LOCODE 2025-1 table; a code the table does not hold is skipped, never invented. Names I left out because the table does not settle them: Fujairah Port, Port Sultan Qaboos / Muscat Port, Bahrain's port.) **"Doha port" is not an alias: it stays a question (Doha QADOH or Hamad Port QAHMD).**
 
 ## 10. Research results
 
@@ -336,3 +342,11 @@ Ported: `packages/db/src/unlocode-import.ts` and `unlocode-apply.ts`, `tools/scr
 **Resolver decisions (confirm):** only an alias, an exact code or an exact reference name resolves; a word that is both a code and a name is a tie; the old loose "Port of X is X" match is off (it silently turned "Doha port" into QADOH when forwarders mean Hamad Port); aliases are keyed on the exact words; with the full table "Doha" without a country is uncertain (QADOH and KWDOH).
 
 **Schema gaps:** no `ref_dataset_load` log (version string carries "2025-1 sha256:<12>"); no column for alternative names; `timezone` is not filled by the import (deadlines at imported places have no zone until filled).
+
+## Decisions of 3 Dec 2026, second batch (after Round 1)
+- **Incoterm table:** corrected as above (D split into D and U; CPT/CIP carry L for the seller; insurance like I).
+- **Airports:** the UN/LOCODE manual section 3.9.1 reads "The IATA code for the location if different from location code in column LOCODE (second part of the code)" (https://unece.org/sites/default/files/2023-10/unlocode_manual.pdf; the same wording in the column table of https://github.com/datasets/un-locode). Section 3.6.2 adds that function digit 4 "will normally mean that the code element shown is an approved IATA code". **Rule built:** on an air lane a 3-letter code resolves when exactly one airport-function row has it (its IATA column; or, when that is blank, the last three letters of its code), shown as "resolved by airport code"; two or none: a person confirms. Real-table check: DOH QADOH, DXB AEDXB, AUH AEAUH, RUH SARUH, JED SAJED, DMM SADMM, KWI KWKWI, BAH BHBAH, MCT OMMCT, ICN KRICN all resolve uniquely; BOM matches two rows (INBOM and INCSI) and stays a question.
+- **Places:** starter aliases (above); a name several places answer to with exactly one in the company's own country is taken as that one, as a stated, correctable assumption ("taken as Doha, Qatar"); loose "Port of X" matching stays off, but the confirm step offers the loose match as a one-click suggestion that saves the alias.
+- **Permissions:** coordinators manage partners, partner routes and rate sheets. The destination tariff, margin rules, payment/credit policy, company settings and place aliases in Settings are Owner-only.
+- **Owner lockout:** a server-side reset (`pnpm owner:reset`, audited as `system:cli:<user>@<host>`; acts on an active Owner only). Setup suggests a second Owner and does not require one.
+- **Git:** only the main session runs git, one command at a time; no remote exists (nothing is pushed anywhere); see docs/records/GIT-INCIDENT-2026-12-03.md.

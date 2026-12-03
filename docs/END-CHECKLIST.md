@@ -27,3 +27,13 @@ Each item is something only a person can do. Added as it comes up.
 
 ## Language
 - [ ] Native Arabic review of all strings (see the "Later, Arabic" list when it exists).
+
+## Incoterms and quoting rules
+- [ ] A person who quotes exports confirms the Incoterm table (docs/plans/SPOT-PLAN.md section 9: buyer and seller columns, the D / U split, CPT/CIP carrying onward delivery for the seller, insurance under CIF/CIP stated not estimated) before the quotation round relies on it.
+
+## If an Owner is locked out
+- [ ] The way back in is a server-side command, never a web page: `NEW_PASSWORD='<10+ characters>' pnpm owner:reset -- --email <owner email> [--keep-mfa]`, run on the server by a person who can reach the database. It acts on an active Owner only, sets the new password, turns two-step sign-in off (unless --keep-mfa), signs the person out everywhere, and writes `user.owner_reset` to the audit log naming `system:cli:<user>@<host>`. Tell the Owner to turn two-step sign-in on again. Setup suggests a second Owner; it never requires one.
+
+## Reference data and places
+- [ ] Check the 28 starter place aliases (SPOT-PLAN.md) and edit them in Settings; add the company's own names for places UN/LOCODE does not hold (GCC border posts, Fujairah, Muscat/Port Sultan Qaboos).
+- [ ] Fill time zones for the places the company uses (the UN/LOCODE import does not carry them).
