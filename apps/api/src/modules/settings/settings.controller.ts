@@ -25,6 +25,7 @@ const FIELDS = {
   quoteCurrency: { col: 'quote_currency', schema: z.string().regex(/^[A-Z]{3}$/) },
   quoteValidDays: { col: 'quote_valid_days', schema: z.number().int().min(1).max(365) },
   fxMaxAgeDays: { col: 'fx_max_age_days', schema: z.number().int().min(1).max(365) },
+  volumetricDivisor: { col: 'volumetric_divisor', schema: z.number().int().min(1000).max(20000) },
   sanctionsMaxAgeDays: { col: 'sanctions_max_age_days', schema: z.number().int().min(1).max(365) },
   coordinatorsMayClear: { col: 'coordinators_may_clear', schema: z.boolean() },
   blockedCountries: { col: 'blocked_countries', schema: z.array(z.string().regex(/^[A-Z]{2}$/)).max(300) },
@@ -46,7 +47,7 @@ export async function readSettings(db: Deps['db'], tenantId: string) {
       rfqVisibility: s.rfq_visibility, commonMailboxAddress: s.common_mailbox_address, unclaimedAlertHours: s.unclaimed_alert_hours,
       workingDays: s.working_days, workingStart: String(s.working_start).slice(0, 5), workingEnd: String(s.working_end).slice(0, 5), timezone: s.timezone,
       defaultMarginPct: s.default_margin_pct, minMarginPct: s.min_margin_pct ?? {}, rfqWaitHours: s.rfq_wait_hours, quoteCurrency: s.quote_currency, quoteValidDays: s.quote_valid_days,
-      fxMaxAgeDays: s.fx_max_age_days, paymentTermsEnabled: s.payment_terms_enabled, sanctionsMaxAgeDays: s.sanctions_max_age_days, coordinatorsMayClear: s.coordinators_may_clear,
+      fxMaxAgeDays: s.fx_max_age_days, volumetricDivisor: s.volumetric_divisor, paymentTermsEnabled: s.payment_terms_enabled, sanctionsMaxAgeDays: s.sanctions_max_age_days, coordinatorsMayClear: s.coordinators_may_clear,
       blockedCountries: s.blocked_countries, mfaRequired: s.mfa_required, mailViaGateway: s.mail_via_gateway, domains, holidays,
     };
   });

@@ -7,6 +7,7 @@ import { chooseOption, createMarginRule, deleteMarginRule, EXAMPLE_COST, getComp
 import { markupResult } from '@spot/quoting';
 import type { AuthedRequest } from '../../common/auth.guard.ts';
 import { DEPS, type Deps } from '../../common/deps.ts';
+import { requestLang } from '../../common/lang.ts';
 import { Coded, forbidden, notFound } from '../../common/errors.ts';
 import { parse } from '../../common/zod.ts';
 
@@ -43,22 +44,24 @@ export class CompareController {
   }
 
   /** The stored comparison: every option with the reasons written when it was built. */
-  @Get('compare') one(@Req() req: AuthedRequest, @Param('id') id: string) { return this.run(req, id, false, (tx) => getComparison(tx, id)); }
+  @Get('compare') one(@Req() req: AuthedRequest, @Param('id') id: string) { return this.run(req, id, false, (tx) => getComparison(tx, id, { lang: requestLang(req) })); }
 
   @Post('compare/run') @HttpCode(200)
   async runIt(@Req() req: AuthedRequest, @Param('id') id: string) {
-    return this.run(req, id, true, async (tx) => { await runComparison(tx, req.actor, id, { now: this.deps.now() }); return getComparison(tx, id); });
+    return this.run(req, id, true, async (tx) => { await runComparison(tx, req.actor, id, { now: this.deps.now() }); return getComparison(tx, id, { lang: requestLang(req) }); });
   }
 
   /**
    * Choose one option for the quotation. A complete, eligible one is chosen as it is. An INCOMPLETE one needs `acknowledgedReasons`: the components it does not price ("destination") or their
    * reason codes; without all of them the answer is 422 with `params.unpriced` listing what is not priced. An ineligible option, or one whose freight is unpriced, is 422 whatever is sent.
-   * 409 once a quotation was sent.
+   * 409 once a quotation was sent. When the quote does not say where its rate stops, `coverage` is needed ({answer:'yes'} or {answer:'no', place}); without it the answer is 422 `coverage_question`
+   * with params {destination, quoteIds}. A No resolves the place like an RFQ place (422 `place_unresolved` with suggestions) and opens the second-lane review; it does not block the choice.
    */
   @Post('compare/choose') @HttpCode(200)
   async choose(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) {
-    const b = parse(z.object({ optionId: z.string().uuid(), acknowledgedReasons: z.array(z.string().trim().max(60)).max(20).default([]) }), body, 'Choose one of the options.');
-    return this.run(req, id, true, async (tx) => { const chosen = await chooseOption(tx, req.actor, id, b.optionId, b.acknowledgedReasons, { now: this.deps.now() }); return { chosen, comparison: await getComparison(tx, id) }; });
+    const b = parse(z.object({ optionId: z.string().uuid(), acknowledgedReasons: z.array(z.string().trim().max(60)).max(20).default([]),
+      coverage: z.discriminatedUnion('answer', [z.object({ answer: z.literal('yes') }).strict(), z.object({ answer: z.literal('no'), place: z.string().trim().min(2).max(120) }).strict()]).optional() }), body, 'Choose one of the options.');
+    return this.run(req, id, true, async (tx) => { const chosen = await chooseOption(tx, req.actor, id, b.optionId, b.acknowledgedReasons, { now: this.deps.now(), coverage: b.coverage }); return { chosen, comparison: await getComparison(tx, id) }; });
   }
 
   /** The markup on cost SUGGESTED for this RFQ, the company's minimum for its mode, the cost of the chosen option, and what that markup comes to (`result`: sell, profit, margin of the sell price). A suggestion only: the quotation step confirms. */

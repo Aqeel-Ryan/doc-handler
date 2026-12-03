@@ -3,6 +3,7 @@ import type { Server } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { acceptInvite, createCompany } from '@spot/access';
 import { withTenant } from '@spot/db';
+import { volumetricDivisor } from '@spot/kernel';
 import { appDb, closeDbs, ownerDb } from '../../../tools/dev/testkit.ts';
 import { createApp } from '../src/app.module.ts';
 
@@ -112,6 +113,16 @@ describe('exchange rates over the API', () => {
     expect((await call('GET', '/fx', sara)).json.maxAgeDays).toBe(10);
     expect((await call('PATCH', '/settings', owner, { fxMaxAgeDays: 7 })).json.fxMaxAgeDays).toBe(7);
   });
+  it('the volumetric divisor: 6000 to start with, 1000..20000, the Owner only, and the loader reads it', async () => {
+    expect((await call('GET', '/settings', sara)).json.volumetricDivisor).toBe(6000);
+    expect((await call('PATCH', '/settings', sara, { volumetricDivisor: 5000 })).status).toBe(403);
+    expect((await call('PATCH', '/settings', owner, { volumetricDivisor: 999 })).status).toBe(400);
+    expect((await call('PATCH', '/settings', owner, { volumetricDivisor: 20001 })).status).toBe(400);
+    expect((await call('PATCH', '/settings', owner, { volumetricDivisor: 5000 })).json.volumetricDivisor).toBe(5000);
+    expect((await call('GET', '/settings', sara)).json.volumetricDivisor).toBe(5000);
+    expect(await withTenant(appDb(), tenant, (tx) => volumetricDivisor(tx))).toBe(5000);
+    expect((await call('PATCH', '/settings', owner, { volumetricDivisor: 6000 })).json.volumetricDivisor).toBe(6000);
+  });
   it('a stale rate: the comparison and the quotation draft carry a non-blocking warning', async () => {
     await call('POST', '/fx', owner, { base: 'EUR', quote: 'USD', rate: 1.1, asOf: daysAgo(12) });
     const { id, options } = await rfqWithQuotes('EUR', 1000);
@@ -121,7 +132,7 @@ describe('exchange rates over the API', () => {
     expect(w).toMatchObject({ from: 'compare', params: { pairs: 'EUR>USD', oldest_as_of: daysAgo(12), max_age_days: '7' } });
     expect(w.text).toMatch(/EUR to USD is 12 days old \(limit 7\)/);
     expect(got.options[0]!.components.fx[0]).toMatchObject({ base: 'EUR', quote: 'USD', rate: 1.1, entered_by: 'Olivia Owner', stale: true });
-    expect((await call('POST', `/rfqs/${id}/compare/choose`, sara, { optionId: options[0]!.id })).status).toBe(200);
+    expect((await call('POST', `/rfqs/${id}/compare/choose`, sara, { coverage: { answer: 'yes' }, optionId: options[0]!.id })).status).toBe(200);
     const q = (await call('GET', `/rfqs/${id}/quotation`, sara)).json;
     expect(q.fxWarnings).toHaveLength(1);
     expect(q.fxWarnings[0]).toMatchObject({ code: 'fx_stale', params: { pairs: 'EUR>USD' } });
@@ -131,7 +142,7 @@ describe('exchange rates over the API', () => {
     const fresh = await rfqWithQuotes('GBP', 1000);
     expect(fresh.options[0]!).toMatchObject({ price: 1300, rank: 1 });
     expect(fresh.options[0]!.warnings.some((x: { code: string }) => x.code === 'fx_stale')).toBe(false);
-    expect((await call('POST', `/rfqs/${fresh.id}/compare/choose`, sara, { optionId: fresh.options[0]!.id })).status).toBe(200);
+    expect((await call('POST', `/rfqs/${fresh.id}/compare/choose`, sara, { coverage: { answer: 'yes' }, optionId: fresh.options[0]!.id })).status).toBe(200);
     expect((await call('GET', `/rfqs/${fresh.id}/quotation`, sara)).json.fxWarnings).toEqual([]);
     const none = await rfqWithQuotes('JPY', 1000);
     expect(none.options[0]!).toMatchObject({ price: null, rank: null, complete: false });

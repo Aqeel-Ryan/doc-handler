@@ -43,7 +43,7 @@ beforeAll(async () => {
 afterAll(async () => {
   server?.close();
   // the lanes and the starter aliases point at the shared places: they go first, then the places
-  await withTenant(appDb(), tenant, async (tx) => { await tx.query(`DELETE FROM partner_route`); await tx.query(`DELETE FROM rfq_lane`); await tx.query(`DELETE FROM company_port_alias`); }).catch(() => undefined);
+  await withTenant(appDb(), tenant, async (tx) => { await tx.query(`DELETE FROM lane_review`); await tx.query(`DELETE FROM partner_route`); await tx.query(`DELETE FROM rfq_lane`); await tx.query(`DELETE FROM company_port_alias`); }).catch(() => undefined);
   await ownerDb().query(`DELETE FROM ref_unlocode WHERE source = 'test' AND code IN ('CNSHA','QAHMD','QADOH','KWDOH')`).catch(() => undefined);
   await closeDbs();
 });
@@ -80,7 +80,7 @@ describe('comparing prices over the API', () => {
     expect(got.options).toHaveLength(2);
     expect(got.chosenOptionId).toBeNull();
     expect((await call('GET', `/rfqs/${id}/margin`, sara)).json).toMatchObject({ cost: null, suggestion: { pct: 12, source: 'default' } });
-    const ch = await call('POST', `/rfqs/${id}/compare/choose`, sara, { optionId: options[1]!.id });
+    const ch = await call('POST', `/rfqs/${id}/compare/choose`, sara, { coverage: { answer: 'yes' }, optionId: options[1]!.id });
     expect(ch.status).toBe(200);
     expect(ch.json.chosen).toMatchObject({ price: 1100, changed: true });
     expect(ch.json.comparison.chosenOptionId).toBe(options[1]!.id);
@@ -93,19 +93,26 @@ describe('comparing prices over the API', () => {
     await sql(async (q) => { await q(`UPDATE rfq SET incoterm = 'FOB', customer_role = 'buyer' WHERE id = $1`, [id]); });
     const again = (await call('POST', `/rfqs/${id}/compare/run`, sara)).json;
     const incomplete = again.options.find((o: { complete: boolean }) => !o.complete) as { id: string; incompleteReasons: unknown[] };
-    const refused = await call('POST', `/rfqs/${id}/compare/choose`, sara, { optionId: incomplete.id });
+    const refused = await call('POST', `/rfqs/${id}/compare/choose`, sara, { coverage: { answer: 'yes' }, optionId: incomplete.id });
     expect(refused.status).toBe(422);
     expect(refused.json.error.message).toMatch(/incomplete.*acknowledge.*destination charges are not priced/is);
     expect(refused.json.error.params.unpriced).toEqual([{ component: 'destination', codes: ['part_missing'], text: 'Destination charges are not priced' }]);
     expect(incomplete.incompleteReasons[0]).toMatchObject({ code: 'part_missing', component: 'destination' });
-    expect((await call('POST', `/rfqs/${id}/compare/choose`, sara, { optionId: 'nope' })).status).toBe(400);
+    // the sentence is written at display time in the request's language, from the code and params
+    const en = (await call('GET', `/rfqs/${id}/compare`, sara)).json.options.find((o: { id: string }) => o.id === incomplete.id).incompleteReasons[0];
+    expect(en).toMatchObject({ code: 'part_missing', component: 'destination' });
+    expect(en.text).toMatch(/^Nobody priced the destination charges, and under FOB it is ours to pay\./);
+    const ar = (await call('GET', `/rfqs/${id}/compare`, { ...sara, cookie: `${sara.cookie}; lang=ar` })).json.options.find((o: { id: string }) => o.id === incomplete.id).incompleteReasons[0];
+    expect(ar).toMatchObject({ code: 'part_missing', component: 'destination', params: en.params });
+    expect(ar.text).toMatch(/^لم يسعّر أحد رسوم الوجهة/);
+    expect((await call('POST', `/rfqs/${id}/compare/choose`, sara, { coverage: { answer: 'yes' }, optionId: 'nope' })).status).toBe(400);
     expect((await call('GET', `/rfqs/not-an-id/compare`, sara)).status).toBe(404);
     await sql(async (q) => { await q(`UPDATE rfq SET incoterm = NULL WHERE id = $1`, [id]); });
     const good = (await call('POST', `/rfqs/${id}/compare/run`, sara)).json.options[0] as { id: string };
-    expect((await call('POST', `/rfqs/${id}/compare/choose`, sara, { optionId: good.id })).status).toBe(200);
+    expect((await call('POST', `/rfqs/${id}/compare/choose`, sara, { coverage: { answer: 'yes' }, optionId: good.id })).status).toBe(200);
     await sql(async (q) => { await q(`INSERT INTO customer_quote (tenant_id, rfq_id, version, option_id, currency, cost_amount, margin_pct, sell_amount, margin_confirmed_by, valid_until, status, created_by, sent_at)
       VALUES (app_current_tenant(), $1, 1, $2, 'USD', 900, 12, 1008, $3, '2099-01-01', 'sent', $3, now())`, [id, good.id, sara.id]); });
-    expect((await call('POST', `/rfqs/${id}/compare/choose`, sara, { optionId: good.id })).status).toBe(409);
+    expect((await call('POST', `/rfqs/${id}/compare/choose`, sara, { coverage: { answer: 'yes' }, optionId: good.id })).status).toBe(409);
     expect((await call('POST', `/rfqs/${id}/compare/run`, sara)).status).toBe(409);
   });
   it('an incomplete option: choosing needs the acknowledgement (422 with the list), then works; an ineligible one never does; the quotation preview carries the markup numbers', async () => {
@@ -114,11 +121,11 @@ describe('comparing prices over the API', () => {
     const run = (await call('POST', `/rfqs/${id}/compare/run`, sara)).json;
     const inc = run.options.find((o: { complete: boolean }) => !o.complete) as { id: string; choosable: boolean; unpriced: Array<{ component: string }>; suggested: boolean };
     expect(inc).toMatchObject({ choosable: true, suggested: false, unpriced: [{ component: 'destination' }] });
-    const no = await call('POST', `/rfqs/${id}/compare/choose`, sara, { optionId: inc.id });
+    const no = await call('POST', `/rfqs/${id}/compare/choose`, sara, { coverage: { answer: 'yes' }, optionId: inc.id });
     expect(no.status).toBe(422);
     expect(no.json.error.params).toMatchObject({ missing: ['destination'] });
-    expect((await call('POST', `/rfqs/${id}/compare/choose`, sara, { optionId: inc.id, acknowledgedReasons: ['origin'] })).status).toBe(422);
-    const yes = await call('POST', `/rfqs/${id}/compare/choose`, sara, { optionId: inc.id, acknowledgedReasons: ['destination'] });
+    expect((await call('POST', `/rfqs/${id}/compare/choose`, sara, { coverage: { answer: 'yes' }, optionId: inc.id, acknowledgedReasons: ['origin'] })).status).toBe(422);
+    const yes = await call('POST', `/rfqs/${id}/compare/choose`, sara, { coverage: { answer: 'yes' }, optionId: inc.id, acknowledgedReasons: ['destination'] });
     expect(yes.status).toBe(200);
     expect(yes.json.chosen).toMatchObject({ acknowledged: ['destination'] });
     expect(yes.json.comparison.acknowledgement).toMatchObject({ by: `user:${sara.id}`, components: ['destination'] });
@@ -127,7 +134,7 @@ describe('comparing prices over the API', () => {
     expect(q.margin.result).toMatchObject({ cost: expect.any(Number), markupPct: 12 });
     // an ineligible option is refused whatever is sent
     await sql(async (qq) => { await qq(`UPDATE quote_option SET eligible = false, ineligible_reason = 'It arrives late.' WHERE id = $1`, [inc.id]); });
-    const bad = await call('POST', `/rfqs/${id}/compare/choose`, sara, { optionId: inc.id, acknowledgedReasons: ['destination', 'part_missing'] });
+    const bad = await call('POST', `/rfqs/${id}/compare/choose`, sara, { coverage: { answer: 'yes' }, optionId: inc.id, acknowledgedReasons: ['destination', 'part_missing'] });
     expect(bad.status).toBe(422);
     expect(bad.json.error.message).toMatch(/not eligible/);
   });
@@ -174,8 +181,59 @@ describe('comparing prices over the API', () => {
     await sql(async (q) => { await q(`UPDATE company_setting SET rfq_visibility = 'all'`); });
     expect((await call('GET', `/rfqs/${id}/compare`, omar)).status).toBe(200);
     expect((await call('POST', `/rfqs/${id}/compare/run`, omar)).status).toBe(403);
-    expect((await call('POST', `/rfqs/${id}/compare/choose`, omar, { optionId: '00000000-0000-4000-8000-000000000000' })).status).toBe(403);
+    expect((await call('POST', `/rfqs/${id}/compare/choose`, omar, { coverage: { answer: 'yes' }, optionId: '00000000-0000-4000-8000-000000000000' })).status).toBe(403);
     expect((await call('POST', `/rfqs/${id}/compare/run`, owner)).status).toBe(200);
+    await sql(async (q) => { await q(`UPDATE company_setting SET rfq_visibility = 'own_and_unassigned'`); });
+  });
+});
+
+describe('the coverage question over the API', () => {
+  const choose = (id: string, who: { cookie: string; csrf: string } | undefined, body: unknown) => call('POST', `/rfqs/${id}/compare/choose`, who, body);
+
+  it('GET compare says per option whether the question is needed; choosing without an answer is 422 coverage_question with the destination and quote ids', async () => {
+    const { id, options } = await rfqWithQuotes();   // the typed quotes do not say where their rate stops
+    const got = (await call('GET', `/rfqs/${id}/compare`, sara)).json;
+    expect(got.openReviews).toEqual([]);
+    for (const o of got.options) expect(o.coverageQuestion).toMatchObject({ needed: true, destination: expect.stringMatching(/hamad/i) });
+    const r = await choose(id, sara, { optionId: options[0]!.id });
+    expect(r.status).toBe(422);
+    expect(r.json.error).toMatchObject({ code: 'coverage_question', params: { destination: expect.stringMatching(/hamad/i), quoteIds: options[0]!.partnerQuoteIds } });
+    expect((await call('GET', `/rfqs/${id}/compare`, sara)).json.chosenOptionId).toBeNull();
+  });
+
+  it('Yes chooses and is recorded once (not asked again); a malformed answer is 400', async () => {
+    const { id, options } = await rfqWithQuotes();
+    expect((await choose(id, sara, { optionId: options[0]!.id, coverage: { answer: 'maybe' } })).status).toBe(400);
+    expect((await choose(id, sara, { optionId: options[0]!.id, coverage: { answer: 'no' } })).status).toBe(400);
+    const yes = await choose(id, sara, { optionId: options[0]!.id, coverage: { answer: 'yes' } });
+    expect(yes.status).toBe(200);
+    expect(yes.json.chosen.coverage).toMatchObject({ answer: 'yes', by: `user:${sara.id}` });
+    const q = (await call('GET', `/rfqs/${id}/compare`, sara)).json.options.find((o: { id: string }) => o.id === options[0]!.id);
+    expect(q.coverageQuestion.needed).toBe(false);
+    expect((await choose(id, sara, { optionId: options[0]!.id })).status).toBe(200);
+    expect((await call('GET', `/rfqs/${id}/compare`, sara)).json.options.find((o: { id: string }) => o.id === options[1]!.id).coverageQuestion.needed).toBe(true);   // asked per option
+  });
+
+  it('No resolves the typed place, chooses, and shows one open review; a place that is not one place is 422 place_unresolved with suggestions', async () => {
+    const { id, options } = await rfqWithQuotes();
+    const bad = await choose(id, sara, { optionId: options[0]!.id, coverage: { answer: 'no', place: 'Zzyzx nowhere' } });
+    expect(bad.status).toBe(422);
+    expect(bad.json.error).toMatchObject({ code: 'place_unresolved', message: 'Pick the place from the list.' });
+    expect(Array.isArray(bad.json.error.params.suggestions)).toBe(true);
+    expect((await call('GET', `/rfqs/${id}/compare`, sara)).json.openReviews).toEqual([]);
+    const no = await choose(id, sara, { optionId: options[0]!.id, coverage: { answer: 'no', place: 'Shanghai' } });
+    expect(no.status).toBe(200);
+    expect(no.json.chosen.coverage).toMatchObject({ answer: 'no', place_locode: 'CNSHA' });
+    expect(no.json.comparison.chosenOptionId).toBe(options[0]!.id);
+    expect(no.json.comparison.openReviews).toMatchObject([{ kind: 'price_stops_short', place: 'CNSHA', state: 'open', evidence: expect.stringMatching(/does not cover delivery to/) }]);
+    expect((await call('GET', `/rfqs/${id}/compare`, sara)).json.openReviews).toHaveLength(1);
+  });
+
+  it('an RFQ the person may not see is 404; one they may see but not change is 403', async () => {
+    const { id, options } = await rfqWithQuotes();
+    expect((await choose(id, omar, { optionId: options[0]!.id, coverage: { answer: 'yes' } })).status).toBe(404);
+    await sql(async (q) => { await q(`UPDATE company_setting SET rfq_visibility = 'all'`); });
+    expect((await choose(id, omar, { optionId: options[0]!.id, coverage: { answer: 'yes' } })).status).toBe(403);
     await sql(async (q) => { await q(`UPDATE company_setting SET rfq_visibility = 'own_and_unassigned'`); });
   });
 });

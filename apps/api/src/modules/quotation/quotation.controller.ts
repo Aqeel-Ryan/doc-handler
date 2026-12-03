@@ -9,6 +9,7 @@ import { draftQuotation, fxWarnings, getQuotation, listTemplates, marginPreview,
 import { draftView } from '@spot/quoting/send';
 import type { AuthedRequest } from '../../common/auth.guard.ts';
 import { DEPS, type Deps } from '../../common/deps.ts';
+import { requestLang } from '../../common/lang.ts';
 import { Coded, forbidden, notFound } from '../../common/errors.ts';
 import { parse } from '../../common/zod.ts';
 import { quotingError, runOnRfq } from './rfq-access.ts';
@@ -42,7 +43,7 @@ export class QuotationController {
         margin: preview ? { suggestedPct: preview.suggestion.pct, source: preview.suggestion.source, note: preview.suggestion.note ?? null, minimumPct: preview.minimum, mode: preview.suggestion.mode, result: preview.result } : null,
         quotation: q.current, history: q.history, draft, paymentTerms: false,
         /** Exchange-rate warnings of the chosen option (a rate older than the company's limit): shown here, never a block, never on the PDF or in the mail. */
-        fxWarnings: await fxWarnings(tx, r.chosen_option_id ?? null, { now: this.deps.now() }),
+        fxWarnings: await fxWarnings(tx, r.chosen_option_id ?? null, { now: this.deps.now(), lang: requestLang(req) }),
       };
     });
   }

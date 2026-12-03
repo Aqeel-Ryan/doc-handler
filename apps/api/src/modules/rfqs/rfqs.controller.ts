@@ -153,7 +153,7 @@ export class RfqsController {
     const { text } = parse(z.object({ text: z.string().trim().min(3).max(20000) }), body);
     return withTenant(this.deps.db, req.tenantId, async (tx) => {
       const c = await readerContext(tx);
-      const pr = await runWithUsage({ tenantId: req.tenantId }, () => readPlainRequest({ from: null, fromName: null, subject: '', body: text }, { reader: this.deps.reader ?? null, resolver: c.resolver, companyCountry: c.companyCountry, today: this.deps.now(), isInsideAddress: c.isInside }));
+      const pr = await runWithUsage({ tenantId: req.tenantId }, () => readPlainRequest({ from: null, fromName: null, subject: '', body: text }, { reader: this.deps.reader ?? null, resolver: c.resolver, companyCountry: c.companyCountry, volumetricDivisor: c.volumetricDivisor, today: this.deps.now(), isInsideAddress: c.isInside }));
       return { read: pasteView(pr) };
     });
   }
