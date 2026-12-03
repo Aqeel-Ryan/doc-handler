@@ -21,6 +21,7 @@
     "@spot/mail": "workspace:*",
     "@spot/outcome": "workspace:*",
     "@spot/quoting": "workspace:*",
+    "@spot/rates": "workspace:*",
     "@spot/sanctions": "workspace:*",
     "@spot/sourcing": "workspace:*",
     "@spot/storage": "workspace:*",

@@ -5,7 +5,7 @@ import { withTenant } from '@spot/db';
 import { can } from '@spot/access';
 import { addTimeline } from '@spot/kernel';
 import { ackSatisfied, unpricedItems } from '@spot/quoting';
-import { draftQuotation, getQuotation, listTemplates, marginPreview, previewTemplate, quotationPdf, restoreTemplate, reviseQuotation, saveTemplate, withdrawQuotation } from '@spot/quoting/service';
+import { draftQuotation, fxWarnings, getQuotation, listTemplates, marginPreview, previewTemplate, quotationPdf, restoreTemplate, reviseQuotation, saveTemplate, withdrawQuotation } from '@spot/quoting/service';
 import { draftView } from '@spot/quoting/send';
 import type { AuthedRequest } from '../../common/auth.guard.ts';
 import { DEPS, type Deps } from '../../common/deps.ts';
@@ -41,6 +41,8 @@ export class QuotationController {
         stage: r.stage, status: r.status, chosen: opt ? { unpriced, optionId: opt.id, cost: opt.price, currency: opt.currency, validUntil: opt.valid_until, routing: opt.routing, usable: opt.eligible && opt.status === 'current' && opt.price != null && (opt.complete || incompleteUsable), acknowledgement: r.chosen_ack ?? null } : null,
         margin: preview ? { suggestedPct: preview.suggestion.pct, source: preview.suggestion.source, note: preview.suggestion.note ?? null, minimumPct: preview.minimum, mode: preview.suggestion.mode, result: preview.result } : null,
         quotation: q.current, history: q.history, draft, paymentTerms: false,
+        /** Exchange-rate warnings of the chosen option (a rate older than the company's limit): shown here, never a block, never on the PDF or in the mail. */
+        fxWarnings: await fxWarnings(tx, r.chosen_option_id ?? null, { now: this.deps.now() }),
       };
     });
   }
@@ -65,7 +67,7 @@ export class QuotationController {
     return runOnRfq(this.deps, req, id, true, async (tx) => {
       const fn = revise ? reviseQuotation : draftQuotation;
       const made = await fn(tx, req.actor, id, { marginPct: b.marginPct, language: b.language, showRouting: b.showRouting, note: b.note ?? null }, { store, now: this.deps.now() });
-      return { ...made, draft: await draftView(tx, id, made.messageId, this.deps.now()) };
+      return { ...made, draft: await draftView(tx, id, made.messageId, this.deps.now()), fxWarnings: await fxWarnings(tx, made.quotation.optionId, { now: this.deps.now() }) };
     });
   }
 

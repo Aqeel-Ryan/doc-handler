@@ -25,12 +25,14 @@ import { E2eOutboxController } from './modules/send/e2e-outbox.controller.ts';
 import { fakeSendEnabled } from './modules/send/doors.ts';
 import { SanctionsController } from './modules/sanctions/sanctions.controller.ts';
 import { TariffController } from './modules/tariff/tariff.controller.ts';
+import { RatesController } from './modules/rates/rates.controller.ts';
+import { FxController } from './modules/fx/fx.controller.ts';
 import { IMPORT_PATH, importBodyParser } from './modules/sanctions/import-body.ts';
 import { AnswersController } from './modules/answers/answers.controller.ts';
 import { OutcomeController } from './modules/outcome/outcome.controller.ts';
 import { ArchiveController } from './modules/archive/archive.controller.ts';
 
-export const CONTROLLERS = [HealthController, AuthController, TeamController, MailboxController, SettingsController, AssignmentRulesController, CustomersController, PlacesController, TriageController, RfqsController, PartnersController, SourcingController, CompareController, MarginRulesController, TariffController, SanctionsController, QuotationController, EmailTemplatesController, SendController, AlertsController, OutcomeController, ArchiveController, ...(fakeSendEnabled() ? [E2eOutboxController] : []), AuditController, AnswersController];
+export const CONTROLLERS = [HealthController, AuthController, TeamController, MailboxController, SettingsController, AssignmentRulesController, CustomersController, PlacesController, TriageController, RfqsController, PartnersController, SourcingController, CompareController, MarginRulesController, TariffController, RatesController, FxController, SanctionsController, QuotationController, EmailTemplatesController, SendController, AlertsController, OutcomeController, ArchiveController, ...(fakeSendEnabled() ? [E2eOutboxController] : []), AuditController, AnswersController];
 
 export async function createApp(deps: Deps, extraControllers: (new (...args: never[]) => object)[] = []): Promise<NestExpressApplication> {
   @Module({
