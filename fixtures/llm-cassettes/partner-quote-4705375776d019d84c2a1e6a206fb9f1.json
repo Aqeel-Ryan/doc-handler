@@ -1,0 +1,43 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 3186,
+  "output_tokens": 268,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 2100,
+    "unit": "per_container",
+    "unit_said": "40HC",
+    "transit_days": 22,
+    "etd": "",
+    "valid_until": "",
+    "carrier": "",
+    "routing": "none",
+    "via_port": "",
+    "coverage_from": "",
+    "coverage_to": "port",
+    "covers_to": "ميناء جبل علي",
+    "coverage_text": "السعر حتى ميناء جبل علي فقط",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "سعر الشحن",
+        "currency": "USD",
+        "amount": 2100,
+        "basis": "per_container",
+        "basis_said": "لكل حاوية 40HC",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "likely"
+  },
+  "recorded_at": "2026-12-03T15:43:05.234Z"
+}

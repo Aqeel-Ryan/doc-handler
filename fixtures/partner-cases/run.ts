@@ -1,7 +1,7 @@
 // Runs one synthetic partner reply through the partner-reply reader the way the sourcing service does, and says what came of it. Used by the recording run and by the replay test.
 import type { JsonReader } from '../../packages/kernel/src/index.ts';
 import type { PartnerReplyRead, QuoteReaderContext, ReadPartnerReplyResult } from '../../packages/sourcing/src/contracts.ts';
-import { askedFor, modelText, readPartnerReply, totalFor } from '../../packages/sourcing/src/quote/index.ts';
+import { askedFor, limitedSaid, modelText, readPartnerReply, totalFor } from '../../packages/sourcing/src/quote/index.ts';
 import type { ModelQuote } from '../../packages/sourcing/src/quote/index.ts';
 import { TODAY, type PartnerCase, type PartnerOutcome } from './types.ts';
 
@@ -18,9 +18,11 @@ export interface Key {
   cautions: string;
   total: number | null;
   options: number;
+  /** The partner's own limiting words were caught (coverage.limited for the rules and the flow; a limiting phrase in the model's coverage_text for the model asked directly). */
+  stopShort: boolean;
 }
 
-const EMPTY: Key = { outcome: 'nothing', currency: null, unit: null, unit_amount: null, routing: null, via_port: null, coverage: null, transit_days: null, valid_until: null, warnings: false, cautions: '', total: null, options: 0 };
+const EMPTY: Key = { outcome: 'nothing', currency: null, unit: null, unit_amount: null, routing: null, via_port: null, coverage: null, transit_days: null, valid_until: null, warnings: false, cautions: '', total: null, options: 0, stopShort: false };
 
 export const ctxOf = (c: PartnerCase, reader: JsonReader | null): QuoteReaderContext => ({ reader, today: TODAY, lane: c.lane, incoterm: c.incoterm });
 const lastDigits = (n: number) => Math.round(n * 100) / 100;
@@ -34,7 +36,7 @@ export function keyOfRead(r: PartnerReplyRead, c: PartnerCase): Key {
     coverage: r.coverage ? { from: r.coverage.from, to: r.coverage.to, covers_to: r.coverage.covers_to } : null,
     transit_days: r.transit_days, valid_until: r.valid_until, warnings: r.warnings.length > 0,
     cautions: [...r.warnings, ...r.charge_notes, r.notes ?? '', ...r.charges.map((x) => x.label)].join(' | ').slice(0, 500),
-    total: totalOf(r.unit, r.unit_amount, c), options: 0,
+    total: totalOf(r.unit, r.unit_amount, c), options: 0, stopShort: !!r.coverage?.limited,
   };
 }
 
@@ -48,7 +50,7 @@ export function keyOfModel(m: ModelQuote, c: PartnerCase): Key {
     outcome: 'quote', currency: m.currency.toUpperCase() || null, unit: m.unit === 'none' ? null : m.unit, unit_amount: m.unit_amount || null, routing: m.routing === 'none' ? null : m.routing,
     via_port: m.via_port || null, coverage: cov, transit_days: m.transit_days || null, valid_until: m.valid_until || null, warnings: m.warnings.length > 0,
     cautions: [...m.warnings, m.conditions, ...m.not_included, ...m.charges.map((x) => x.label)].join(' | ').slice(0, 500),
-    total: m.unit === 'none' || !m.unit_amount ? null : totalOf(m.unit, m.unit_amount, c), options: 0,
+    total: m.unit === 'none' || !m.unit_amount ? null : totalOf(m.unit, m.unit_amount, c), options: 0, stopShort: !!m.coverage_text && limitedSaid(m.coverage_text),
   };
 }
 
@@ -73,7 +75,7 @@ export function keyOfTruth(c: PartnerCase): Partial<Key> {
   if (t.outcome !== 'quote') return { outcome: t.outcome, options: t.options ?? 0 };
   return {
     outcome: 'quote', currency: t.currency ?? null, unit: t.unit ?? null, unit_amount: t.unit_amount ?? null, routing: t.routing ?? null, via_port: t.via_port ?? null,
-    coverage: t.coverage ?? null, transit_days: t.transit_days ?? null, valid_until: t.valid_until ?? null, warnings: !!t.warnings, total: t.total ?? null,
+    coverage: t.coverage ?? null, transit_days: t.transit_days ?? null, valid_until: t.valid_until ?? null, warnings: !!t.warnings, total: t.total ?? null, stopShort: !!t.stopShort,
   };
 }
 
@@ -89,7 +91,7 @@ export function sameField(field: keyof Key, a: unknown, b: unknown): boolean {
 }
 /** Which fields of `a` differ from `b` (only the fields `b` sets when it is a truth). */
 export function differences(a: Key, b: Partial<Key>): Array<keyof Key> {
-  const fields: Array<keyof Key> = b.outcome === 'quote' ? ['outcome', 'currency', 'unit', 'unit_amount', 'routing', 'via_port', 'coverage', 'transit_days', 'valid_until', 'warnings', 'total'] : b.outcome === 'options' ? ['outcome', 'options'] : ['outcome'];
+  const fields: Array<keyof Key> = b.outcome === 'quote' ? ['outcome', 'currency', 'unit', 'unit_amount', 'routing', 'via_port', 'coverage', 'transit_days', 'valid_until', 'warnings', 'total', 'stopShort'] : b.outcome === 'options' ? ['outcome', 'options'] : ['outcome'];
   return fields.filter((f) => !sameField(f, a[f], b[f]));
 }
 /** The "mentions" check of a truth: the word is kept somewhere in the reading. */

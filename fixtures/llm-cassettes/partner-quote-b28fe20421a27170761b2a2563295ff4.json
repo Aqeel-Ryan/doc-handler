@@ -1,0 +1,45 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 3172,
+  "output_tokens": 246,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 2050,
+    "unit": "per_container",
+    "unit_said": "40HC",
+    "transit_days": 26,
+    "etd": "",
+    "valid_until": "",
+    "carrier": "",
+    "routing": "none",
+    "via_port": "",
+    "coverage_from": "",
+    "coverage_to": "port",
+    "covers_to": "",
+    "coverage_text": "Excl. inland haulage",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "Freight",
+        "currency": "USD",
+        "amount": 2050,
+        "basis": "per_container",
+        "basis_said": "per 40HC",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [
+      "inland haulage"
+    ],
+    "conditions": "",
+    "confidence": "likely"
+  },
+  "recorded_at": "2026-12-03T15:43:00.208Z"
+}

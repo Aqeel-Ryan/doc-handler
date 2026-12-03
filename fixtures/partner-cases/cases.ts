@@ -1,4 +1,4 @@
-// 45 SYNTHETIC partner replies: 30 ordinary, then 15 hard cases ('hard-' ids). Every name, address, phone number and figure is invented.
+// 49 SYNTHETIC partner replies: 30 ordinary, 4 'stop-' cases (a clear limiting phrase), then 15 hard cases ('hard-' ids). Every name, address, phone number and figure is invented.
 // `truth` is what a careful person reads in the reply for the lane the request was for. Today is 2026-12-01 (types.ts).
 import type { Mode } from '../../packages/sourcing/src/contracts.ts';
 import type { PartnerCase, PartnerTruth, Unit } from './types.ts';
@@ -140,7 +140,7 @@ const HARD: PartnerCase[] = [
   // 6. "Rate up to Jebel Ali only": the quote is read (USD 2,300 per 40HC) and its coverage stops at Jebel Ali, a port: the customer's cargo goes on to Doha, which this rate does not cover.
   c('hard-coverage-jebel-ali', 'hard/coverage', lane('FCL', { container_type: '40HC', count: 1 }), 'FOB', NOCARGO, 'RE: Shanghai - Doha',
     `Dear Sir,\n\nUSD 2,300 per 40HC. Rate valid up to Jebel Ali only, onward delivery to Doha is not included. Transit 24 days.${SIG}`,
-    Q({ currency: 'USD', unit: 'per_container', unit_amount: 2300, coverage: { from: null, to: 'port', covers_to: 'Jebel Ali' }, transit_days: 24, total: 2300 })),
+    Q({ currency: 'USD', unit: 'per_container', unit_amount: 2300, coverage: { from: null, to: 'port', covers_to: 'Jebel Ali' }, transit_days: 24, total: 2300, stopShort: true })),
   // 7. Routing said: via Colombo.
   c('hard-via-colombo', 'hard/routing', lane('FCL', { container_type: '40HC', count: 1 }), 'FOB', NOCARGO, 'RE: Chennai - Hamad',
     `Hi,\n\nUSD 1,650 per 40HC via Colombo, transit 27 days.${SIG}`,
@@ -153,7 +153,7 @@ const HARD: PartnerCase[] = [
   //    style), so a careful person reads USD 3,700. The reader must not silently take 3.7: either it takes 3,700, or it says the figure needs checking.
   c('hard-dotted-figure', 'hard/figure', lane('FCL', { container_type: '40HC', count: 2 }), 'CIF', NOCARGO, 'RE: Hamburg - Jebel Ali',
     `Guten Tag,\n\nUSD 3.700 per container, direct sailing, transit 21 days.${SIG}`,
-    Q({ currency: 'USD', unit: 'per_container', unit_amount: 3700, routing: 'direct', transit_days: 21, total: 7400 })),
+    { outcome: 'options', options: 2, note: 'USD 3.700 is 3.7 or 3,700: both readings are offered as a choice and neither the rules nor the model takes one.' }),
   // 10. "Subject to PSS USD 300": a peak-season surcharge that may be added. The price is USD 2,100 per 40HC; the PSS is kept as a note or charge and is NOT added to the price (not 2,400).
   c('hard-pss', 'hard/surcharge', lane('FCL', { container_type: '40HC', count: 1 }), 'FOB', NOCARGO, 'RE: Shanghai - Hamad',
     `Hello,\n\nUSD 2,100 per 40HC, subject to PSS USD 300 per 40HC. Transit 25 days.${SIG}`,
@@ -181,4 +181,20 @@ const HARD: PartnerCase[] = [
     Q({ currency: 'USD', unit: 'per_container', unit_amount: 1450, transit_days: 24, total: 1450 })),
 ];
 
-export const CASES: PartnerCase[] = [...ORDINARY, ...HARD];
+// ──────────────────────────────── stop-short statements: the partner's OWN limiting words ────────────────────────────────
+const STOP: PartnerCase[] = [
+  c('stop-excl-inland', 'stop/en', lane('FCL', { container_type: '40HC', count: 1 }), 'DAP', NOCARGO, 'RE: Shanghai - Riyadh',
+    `Hello,\n\nUSD 2,050 per 40HC. Excl. inland haulage. Transit 26 days.${SIG}`,
+    Q({ currency: 'USD', unit: 'per_container', unit_amount: 2050, coverage: { from: null, to: 'port', covers_to: null }, transit_days: 26, total: 2050, stopShort: true })),
+  c('stop-ptp-only', 'stop/en', lane('LCL', { cbm: 4, kg: 1000 }), 'FOB', { weightKg: 1000, volumeCbm: 4 }, 'RE: LCL Ningbo - Hamad',
+    `Hi,\n\nLCL USD 58 per cbm, port to port only. Transit 25 days.${SIG}`,
+    Q({ currency: 'USD', unit: 'per_cbm', unit_amount: 58, coverage: { from: 'port', to: 'port', covers_to: null }, transit_days: 25, total: 232, stopShort: true })),
+  c('stop-arabic-port', 'stop/ar', lane('FCL', { container_type: '40HC', count: 1 }), 'CIF', NOCARGO, 'RE: سعر شحن حاوية إلى الدوحة',
+    'مرحباً،\n\nسعر الشحن: USD 2,100 لكل حاوية 40HC، السعر حتى ميناء جبل علي فقط. مدة الشحن 22 يوم.\n\nمع التحية،\nفهد',
+    Q({ currency: 'USD', unit: 'per_container', unit_amount: 2100, coverage: { from: null, to: 'port', covers_to: null }, transit_days: 22, total: 2100, stopShort: true })),
+  c('stop-arabic-undelivered', 'stop/ar', lane('FCL', { container_type: '40HC', count: 1 }), 'DAP', NOCARGO, 'RE: عرض سعر شنغهاي - حمد',
+    'السلام عليكم،\n\nسعرنا USD 1,950 لكل حاوية 40HC، غير شامل التوصيل. مدة الشحن 27 يوم.\n\nتحياتي،\nسعيد',
+    Q({ currency: 'USD', unit: 'per_container', unit_amount: 1950, coverage: { from: null, to: 'port', covers_to: null }, transit_days: 27, total: 1950, stopShort: true })),
+];
+
+export const CASES: PartnerCase[] = [...ORDINARY, ...STOP, ...HARD];

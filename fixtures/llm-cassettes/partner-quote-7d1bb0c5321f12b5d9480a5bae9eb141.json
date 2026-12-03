@@ -1,0 +1,43 @@
+{
+  "task": "partner-quote",
+  "model": "claude-sonnet-5-5",
+  "input_tokens": 3175,
+  "output_tokens": 240,
+  "answer": {
+    "outcome": "quote",
+    "currency": "USD",
+    "unit_amount": 58,
+    "unit": "per_cbm",
+    "unit_said": "per cbm",
+    "transit_days": 25,
+    "etd": "",
+    "valid_until": "",
+    "carrier": "",
+    "routing": "none",
+    "via_port": "",
+    "coverage_from": "port",
+    "coverage_to": "port",
+    "covers_to": "",
+    "coverage_text": "port to port only",
+    "charges": [
+      {
+        "section": "freight",
+        "label": "LCL freight",
+        "currency": "USD",
+        "amount": 58,
+        "basis": "per_cbm",
+        "basis_said": "per cbm",
+        "qty": 0,
+        "stated_total": 0,
+        "all_in": true,
+        "part": false
+      }
+    ],
+    "options": [],
+    "warnings": [],
+    "not_included": [],
+    "conditions": "",
+    "confidence": "certain"
+  },
+  "recorded_at": "2026-12-03T15:43:02.384Z"
+}

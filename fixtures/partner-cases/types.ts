@@ -21,6 +21,10 @@ export interface PartnerTruth {
   total?: number | null;
   /** How many priced options a person sees (outcome 'options'). */
   options?: number;
+  /** Why a person sees options (a note for the record, not compared): e.g. a dotted figure "3.700" is 3.7 or 3,700. */
+  note?: string;
+  /** The partner's OWN limiting words say the rate stops before the destination ("up to Jebel Ali only", "excl. inland", "port to port only", "CY only", Arabic "فقط" / "غير شامل التوصيل"). */
+  stopShort?: boolean;
 }
 
 export interface PartnerCase {
