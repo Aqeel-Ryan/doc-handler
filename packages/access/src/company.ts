@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { withTenant, type Db } from '@spot/db';
-import { audit } from '@spot/kernel';
+import { applyStarterAliases, audit } from '@spot/kernel';
 import { AuthError, createInvite, EMAIL_RE, normaliseEmail } from './auth.ts';
 
 export interface NewCompany { name: string; country: string; ownerEmail: string; /** Kept in the audit entry only: the Owner types their own name when they accept the invite. */ ownerName?: string }
@@ -22,7 +22,8 @@ export async function createCompany(db: Db, c: NewCompany, actor: string, now = 
     await tx.query(`INSERT INTO company (id, name, country) VALUES ($1, $2, upper($3))`, [tenantId, name, c.country]);
     await tx.query(`INSERT INTO company_setting (tenant_id) VALUES ($1)`, [tenantId]);
     await tx.query(`INSERT INTO company_branding (tenant_id) VALUES ($1)`, [tenantId]);
-    await audit(tx, { actor, action: 'company.created', entity: 'company', entityId: tenantId, data: { name, country: c.country.toUpperCase(), owner_email: email, owner_name: c.ownerName?.trim() || null } });
+    const starter = await applyStarterAliases(tx);   // the main Gulf seaports; visible and editable in Settings
+    await audit(tx, { actor, action: 'company.created', entity: 'company', entityId: tenantId, data: { name, country: c.country.toUpperCase(), owner_email: email, owner_name: c.ownerName?.trim() || null, starter_aliases: starter } });
     return createInvite(tx, email, 'owner', actor, now);
   });
   return { tenantId, inviteToken: inv.token, inviteExpiresAt: inv.expiresAt };

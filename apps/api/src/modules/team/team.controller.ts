@@ -19,7 +19,9 @@ export class TeamController {
   async list(@Req() req: AuthedRequest) {
     return withTenant(this.deps.db, req.tenantId, async (tx) => {
       const t = await listTeam(tx);
-      return req.session.role === 'owner' ? t : { users: t.users.filter((u) => u.status === 'active'), invites: [] };
+      const activeOwners = t.users.filter((u) => u.role === 'owner' && u.status === 'active').length;
+      // setup suggests a second Owner (the way back in if one is locked out) but never requires one
+      return req.session.role === 'owner' ? { ...t, activeOwners, suggestSecondOwner: activeOwners < 2 } : { users: t.users.filter((u) => u.status === 'active'), invites: [] };
     });
   }
 

@@ -29,10 +29,12 @@ export interface PortRef {
   border: boolean;
 }
 
-export interface PortSuggestion { code: string; country: string; name: string; score: number }
+/** `loose`: found only by dropping "port of" / "port" from the words; offered as a one-click suggestion that saves an alias, never taken on its own. */
+export interface PortSuggestion { code: string; country: string; name: string; score: number; loose?: boolean }
 
 export type PortResolution =
-  | { status: 'known'; code: string; country: string; name: string; via: 'alias' | 'code' | 'iata' | 'name' }
+  /** `via 'airport_code'`: resolved by airport code (UN/LOCODE manual 3.9.1). `assumed`: a stated, correctable assumption ("taken as Doha, Qatar"). */
+  | { status: 'known'; code: string; country: string; name: string; via: 'alias' | 'code' | 'airport_code' | 'name'; assumed?: string }
   | { status: 'uncertain'; raw: string; reason: 'unknown' | 'ambiguous' | 'no_airport'; suggestions: PortSuggestion[] }
   | { status: 'empty' };
 

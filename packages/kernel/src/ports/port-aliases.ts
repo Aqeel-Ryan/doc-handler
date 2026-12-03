@@ -20,7 +20,8 @@ let resolverCache: { rows: PortRow[]; base: PortResolver } | null = null;
 export async function loadPortResolver(tx: Tx): Promise<PortResolver> {
   const rows = await refRows(tx);
   if (!resolverCache || resolverCache.rows !== rows) resolverCache = { rows, base: new PortResolver(rows) };
-  return resolverCache.base.withAliases(await loadCompanyAliases(tx));
+  const home = ((await tx.query(`SELECT trim(country) AS c FROM company LIMIT 1`)).rows[0]?.c as string | undefined) ?? null;
+  return resolverCache.base.withAliases(await loadCompanyAliases(tx)).withHome(home);
 }
 
 export async function loadCompanyAliases(tx: Tx): Promise<Map<string, string>> {
@@ -28,16 +29,16 @@ export async function loadCompanyAliases(tx: Tx): Promise<Map<string, string>> {
 }
 
 /** Saves (or changes) the company's alias for what was written. The words must make a key of 2 to 120 characters and the place must be in ref_unlocode. */
-export async function saveCompanyAlias(tx: Tx, written: string, locode: string, confirmedBy: string | null): Promise<{ aliasNorm: string; locode: string }> {
+export async function saveCompanyAlias(tx: Tx, written: string, locode: string, confirmedBy: string | null, source: 'confirmed' | 'manual' = 'confirmed'): Promise<{ aliasNorm: string; locode: string }> {
   const key = aliasNorm(written);
   if (key.length < 2 || key.length > 120) throw new Error('An alias needs 2 to 120 characters.');
   const code = locode.trim().toUpperCase();
   const found = await tx.query(`SELECT 1 FROM ref_unlocode WHERE code = $1`, [code]);
   if (!found.rowCount) throw new Error(`${code} is not a place in the UN/LOCODE table.`);
   await tx.query(
-    `INSERT INTO company_port_alias (tenant_id, alias_norm, locode, confirmed_by) VALUES (app_current_tenant(), $1, $2, $3)
-     ON CONFLICT (tenant_id, alias_norm) DO UPDATE SET locode = EXCLUDED.locode, confirmed_by = EXCLUDED.confirmed_by, confirmed_at = now()`,
-    [key, code, confirmedBy]);
+    `INSERT INTO company_port_alias (tenant_id, alias_norm, locode, confirmed_by, source) VALUES (app_current_tenant(), $1, $2, $3, $4)
+     ON CONFLICT (tenant_id, alias_norm) DO UPDATE SET locode = EXCLUDED.locode, confirmed_by = EXCLUDED.confirmed_by, confirmed_at = now(), source = EXCLUDED.source`,
+    [key, code, confirmedBy, source]);
   return { aliasNorm: key, locode: code };
 }
 
@@ -45,6 +46,7 @@ export async function removeCompanyAlias(tx: Tx, written: string): Promise<boole
   return (await tx.query(`DELETE FROM company_port_alias WHERE alias_norm = $1`, [aliasNorm(written)])).rowCount === 1;
 }
 
-export async function listCompanyAliases(tx: Tx): Promise<Array<{ aliasNorm: string; locode: string; confirmedBy: string | null; confirmedAt: Date }>> {
-  return (await tx.query(`SELECT alias_norm AS "aliasNorm", locode, confirmed_by AS "confirmedBy", confirmed_at AS "confirmedAt" FROM company_port_alias ORDER BY alias_norm`)).rows;
+export async function listCompanyAliases(tx: Tx): Promise<Array<{ id: string; aliasNorm: string; locode: string; placeName: string | null; source: 'starter' | 'confirmed' | 'manual'; confirmedBy: string | null; confirmedAt: Date }>> {
+  return (await tx.query(`SELECT a.id, a.alias_norm AS "aliasNorm", a.locode, u.name AS "placeName", a.source, a.confirmed_by AS "confirmedBy", a.confirmed_at AS "confirmedAt"
+                          FROM company_port_alias a LEFT JOIN ref_unlocode u ON u.code = a.locode ORDER BY a.alias_norm`)).rows;
 }

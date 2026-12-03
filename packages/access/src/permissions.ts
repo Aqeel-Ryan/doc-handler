@@ -11,7 +11,13 @@ export const isRole = (r: unknown): r is Role => typeof r === 'string' && (ROLES
 export const ROLE_LABEL: Record<Role, string> = { owner: 'Owner', coordinator: 'Coordinator' };
 
 export const PERMISSIONS = [
-  'settings.manage', 'team.manage', 'rfq.work', 'rfq.view', 'partner.manage', 'rates.manage',
+  'settings.manage', 'team.manage', 'rfq.work', 'rfq.view',
+  'partner.manage',     // freight partners and their routes (coordinators too)
+  'rates.manage',       // rate sheets (coordinators too)
+  'tariff.manage',      // destination tariff (Owner)
+  'margin.manage',      // margin rules and the minimum-margin warning (Owner)
+  'policy.manage',      // payment and credit policy, per-customer credit terms (Owner)
+  'alias.manage',       // the company's place aliases in Settings (Owner); a coordinator still confirms one on an RFQ (rfq.work)
   'sanctions.manage',   // import the sanctions lists
   'sanctions.review',   // clear a hit: see canReviewSanctions
 ] as const;
@@ -25,8 +31,12 @@ export const MATRIX: Record<Permission, Record<Role, Grant>> = {
   'team.manage':       { owner: 'yes', coordinator: 'no' },
   'rfq.work':          { owner: 'yes', coordinator: 'yes' },
   'rfq.view':          { owner: 'yes', coordinator: 'yes' },
-  'partner.manage':    { owner: 'yes', coordinator: 'no' },
-  'rates.manage':      { owner: 'yes', coordinator: 'no' },
+  'partner.manage':    { owner: 'yes', coordinator: 'yes' },
+  'rates.manage':      { owner: 'yes', coordinator: 'yes' },
+  'tariff.manage':     { owner: 'yes', coordinator: 'no' },
+  'margin.manage':     { owner: 'yes', coordinator: 'no' },
+  'policy.manage':     { owner: 'yes', coordinator: 'no' },
+  'alias.manage':      { owner: 'yes', coordinator: 'no' },
   'sanctions.manage':  { owner: 'yes', coordinator: 'no' },
   'sanctions.review':  { owner: 'yes', coordinator: 'conditional' },
 };

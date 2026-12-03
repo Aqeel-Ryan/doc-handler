@@ -49,20 +49,31 @@ export const COUNTRY_CODES: Record<string, string> = {
 
 const AIR = (r: PortRef) => r.air;
 
+/** A country's plain name for "taken as Doha, Qatar": the longest written name we know for the code, else the code. */
+export function countryName(cc: string): string {
+  const names = Object.entries(COUNTRY_CODES).filter(([, c]) => c === cc).map(([n]) => n).sort((a, b) => b.length - a.length);
+  return names[0] ? names[0].replace(/\b\w/g, (m) => m.toUpperCase()) : cc;
+}
+
+/** Names that stay a question on purpose, with the places to choose from ("Doha port" is Doha or Hamad Port: forwarders mean both). Keyed by fullKey. */
+export const DEFAULT_QUESTION_HINTS: Record<string, string[]> = { 'doha port': ['QADOH', 'QAHMD'] };
+
 export class PortResolver {
   private byCode = new Map<string, PortRef>();
   private byFull = new Map<string, PortRef[]>();
   private byLoose = new Map<string, PortRef[]>();
-  private byIata = new Map<string, PortRef[]>();
+  private byAirport = new Map<string, PortRef[]>();
   private countries = new Set<string>();
   private all: PortRef[] = [];
 
   /** `aliases`: the company's confirmed aliases, alias_norm (fullKey of what was written) -> LOCODE. */
   /**
    * `opts.loose` (default false): also match a name with "port of", "port", "terminal" dropped. Off by default because it silently answers a different place:
-   * in UN/LOCODE "Doha port" would be Doha (QADOH), while forwarders mean Hamad Port (QAHMD). Off, such a name is uncertain and the suggestions offer both.
+   * in UN/LOCODE "Doha port" would be Doha (QADOH), while forwarders mean Hamad Port (QAHMD). Off, such a name is uncertain; the loose match is then offered as a one-click suggestion.
+   * `opts.homeCountry`: the company's own country. A name that several places answer to, exactly one of them in that country, is taken as that one: a stated, correctable assumption.
+   * `opts.questions`: names that stay a question on purpose (fullKey -> LOCODEs to choose from).
    */
-  constructor(rows: PortRow[], private readonly aliases: Map<string, string> = new Map(), private readonly opts: { loose?: boolean } = {}) {
+  constructor(rows: PortRow[], private readonly aliases: Map<string, string> = new Map(), private readonly opts: { loose?: boolean; homeCountry?: string | null; questions?: Record<string, string[]> } = {}) {
     for (const r of rows) {
       const names = [...new Set([r.name, r.nameAscii ?? ''].flatMap((x) => String(x).split('|')).map((x) => x.trim()).filter(Boolean))];
       const fn = r.functions ?? '';
@@ -75,22 +86,28 @@ export class PortResolver {
       this.countries.add(ref.country);
       const add = (m: Map<string, PortRef[]>, k: string) => { if (!k) return; const l = m.get(k) ?? m.set(k, []).get(k)!; if (!l.some((x) => x.code === ref.code)) l.push(ref); };
       for (const n of names) { for (const fk of nameForms(n)) { add(this.byFull, fk); add(this.byLoose, looseKey(fk)); } add(this.byLoose, looseKey(n)); }
-      if (ref.iata) add(this.byIata, ref.iata);
+      // UN/LOCODE manual 3.9.1: the IATA column holds the IATA code only if it differs from the location code. So an airport row's airport code is its IATA
+      // column when it has one, else the last three letters of its code.
+      if (ref.air) add(this.byAirport, ref.iata ?? ref.code.slice(2));
     }
   }
   ref(code: string): PortRef | undefined { return this.byCode.get(code.toUpperCase()); }
   /** The same reference index with another set of company aliases (the index is shared, not copied). */
   withAliases(aliases: Map<string, string>): PortResolver { return Object.assign(Object.create(PortResolver.prototype) as PortResolver, this, { aliases }); }
+  /** The same index for a company of this country (the company's own country decides a name that several places answer to). */
+  withHome(homeCountry: string | null, questions: Record<string, string[]> = DEFAULT_QUESTION_HINTS): PortResolver {
+    return Object.assign(Object.create(PortResolver.prototype) as PortResolver, this, { opts: { ...this.opts, homeCountry, questions } });
+  }
 
-  /** Every place whose IATA column is this code (usually none or one; a few codes name two places). */
-  byIataCode(iata: string): PortRef[] { return this.byIata.get(iata.trim().toUpperCase()) ?? []; }
+  /** Every airport-function place whose airport code is this (usually one; a few codes name two places, e.g. BOM). */
+  byAirportCode(code: string): PortRef[] { return this.byAirport.get(code.trim().toUpperCase()) ?? []; }
 
   /** A found place, with its code made canonical for the leg's mode (a sea leg's "CNSHA" is CNSGH; an air leg's stays CNSHA). */
-  private known(r: { code: string; country: string; name: string }, via: 'alias' | 'code' | 'iata' | 'name', mode: PortMode): PortResolution {
+  private known(r: { code: string; country: string; name: string }, via: 'alias' | 'code' | 'airport_code' | 'name', mode: PortMode, assumed?: string): PortResolution {
     const code = canonicalPortCode(r.code, mode);
-    if (code === r.code) return { status: 'known', code: r.code, country: r.country, name: r.name, via };
+    if (code === r.code) return { status: 'known', code: r.code, country: r.country, name: r.name, via, ...(assumed ? { assumed } : {}) };
     const c = this.byCode.get(code);
-    return { status: 'known', code, country: c?.country ?? code.slice(0, 2), name: c?.name ?? r.name, via };
+    return { status: 'known', code, country: c?.country ?? code.slice(0, 2), name: c?.name ?? r.name, via, ...(assumed ? { assumed } : {}) };
   }
 
   private countryOf(s: string): string | null {
@@ -127,7 +144,7 @@ export class PortResolver {
    * Order of trust (a place is never guessed):
    *   1. the company's own alias, which a person confirmed earlier (company_port_alias), spelled exactly (case, accents, punctuation ignored);
    *   2. a UN/LOCODE written as such ("QAHMD", upper case), when it is in the table;
-   *   3. air legs only: a three-letter IATA code that exactly one place carries in the table's IATA column;
+   *   3. air legs only: a three-letter airport code that exactly one airport-function place has (its IATA column, or when that is blank the last three letters of its code: manual 3.9.1);
    *   4. one of the reference names of exactly one place, spelled exactly (case, accents and punctuation ignored); with opts.loose also without "port of";
    * Anything else is "uncertain" with suggestions (similar names, the same country first) and a person picks one, which is then saved as the company's alias.
    * Two places of one name, an unknown name, a name whose only place has no airport on an air leg: all uncertain.
@@ -141,6 +158,10 @@ export class PortResolver {
     const uncertain = (reason: 'unknown' | 'ambiguous' | 'no_airport', extra: PortRef[] = []): PortResolution => {
       const sug = this.suggest(name, hint, 5, mode);
       for (const r of extra.slice().reverse()) if (!sug.some((s) => s.code === r.code)) sug.unshift({ code: r.code, country: r.country, name: r.name, score: 0.95 });
+      // the loose match ("Doha port" is Doha) is only a suggestion, one click to accept and save as the company's alias
+      const loose = this.narrow(this.byLoose.get(looseKey(name)) ?? [], hint, mode);
+      const looseOne = loose.length === 1 ? loose[0]! : this.opts.homeCountry && loose.filter((r) => r.country === this.opts.homeCountry).length === 1 ? loose.find((r) => r.country === this.opts.homeCountry)! : null;
+      if (looseOne && fullKey(name) !== looseKey(name) && !sug.some((s) => s.code === looseOne.code && s.loose)) sug.unshift({ code: looseOne.code, country: looseOne.country, name: looseOne.name, score: 0.97, loose: true });
       return { status: 'uncertain', raw: text, reason, suggestions: sug.slice(0, 5) };
     };
 
@@ -149,6 +170,9 @@ export class PortResolver {
       const a = this.aliases.get(fullKey(candidate));
       if (a) { const r = this.byCode.get(a); return this.known(r ?? { code: a, country: a.slice(0, 2), name: candidate }, 'alias', mode); }
     }
+    // 1b. a name that stays a question on purpose
+    const q = this.opts.questions?.[fullKey(text)];
+    if (q) { const refs = q.map((c) => this.byCode.get(c)).filter((r): r is PortRef => !!r); if (refs.length > 1) return uncertain('ambiguous', refs); }
     // 2. a code, only when it is written as one (no lower case letters). A word that is also a code ("CAIRO" is a Canadian code) and also a place name is a tie.
     const asCode = text.toUpperCase().replace(/\s+/g, '');
     const typedAsCode = text === text.toUpperCase();
@@ -159,10 +183,10 @@ export class PortResolver {
       return this.known(codeHit, 'code', mode);
     }
     if (/^[A-Z]{2}[A-Z2-9]{3}$/.test(asCode) && typedAsCode && !this.byCode.has(asCode) && canonicalPortCode(asCode, mode) !== asCode) return this.known({ code: asCode, country: asCode.slice(0, 2), name: asCode }, 'code', mode);
-    // 3. IATA, air legs only
+    // 3. airport code, air legs only: exactly one airport-function place has it
     if (mode === 'air' && /^[A-Za-z]{3}$/.test(text)) {
-      const hits = this.byIataCode(text);
-      if (hits.length === 1) return this.known(hits[0]!, 'iata', mode);
+      const hits = this.byAirportCode(text);
+      if (hits.length === 1) return this.known(hits[0]!, 'airport_code', mode);
       if (hits.length > 1) return uncertain('ambiguous', hits);
     }
     // 4. names: the full name as written ("Port Klang", "Mina Zayed", "Puerto Madryn"), then the loose form ("Port of Hamad" is Hamad)
@@ -172,7 +196,12 @@ export class PortResolver {
       if (all.length) sawName = true;
       const exact = this.narrow(all, hint, mode);
       if (exact.length === 1) return this.known(exact[0]!, 'name', mode);
-      if (exact.length > 1) return uncertain('ambiguous', exact);
+      if (exact.length > 1) {
+        // several places answer; exactly one is in the company's own country: take it, say so, and let a person correct it
+        const home = this.opts.homeCountry ? exact.filter((r) => r.country === this.opts.homeCountry) : [];
+        if (home.length === 1) return this.known(home[0]!, 'name', mode, `taken as ${home[0]!.name}, ${countryName(home[0]!.country)}`);
+        return uncertain('ambiguous', exact);
+      }
     }
     for (const candidate of this.opts.loose ? [name, text] : []) {
       const all = this.byLoose.get(looseKey(candidate)) ?? [];

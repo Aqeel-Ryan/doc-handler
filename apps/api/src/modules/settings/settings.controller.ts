@@ -1,7 +1,8 @@
 import { Body, Controller, Delete, Get, Inject, Param, Patch, Post, Put, Req } from '@nestjs/common';
 import { z } from 'zod';
 import { withTenant } from '@spot/db';
-import { audit } from '@spot/kernel';
+import { audit, listCompanyAliases, saveCompanyAlias } from '@spot/kernel';
+import { can } from '@spot/access';
 import type { AuthedRequest } from '../../common/auth.guard.ts';
 import { DEPS, type Deps } from '../../common/deps.ts';
 import { Coded, forbidden, notFound } from '../../common/errors.ts';
@@ -108,5 +109,34 @@ export class SettingsController {
       await audit(tx, { actor: req.actor, action: 'settings.holidays_replaced', entity: 'settings', data: { count: list.length } });
     });
     return readSettings(this.deps.db, req.tenantId);
+  }
+
+  /** The company's place aliases: what people write for a place, and the place it means. Everyone signed in may read; the Owner edits. */
+  @Get('aliases')
+  async aliases(@Req() req: AuthedRequest) {
+    return withTenant(this.deps.db, req.tenantId, async (tx) => ({ aliases: await listCompanyAliases(tx) }));
+  }
+
+  @Post('aliases')
+  async addAlias(@Req() req: AuthedRequest, @Body() body: unknown) {
+    if (!can(req.session, 'alias.manage')) throw forbidden('Only the Owner can change place aliases.');
+    const b = parse(z.object({ written: z.string().trim().min(2).max(120), locode: z.string().trim().toUpperCase().regex(/^[A-Z]{2}[A-Z2-9]{3}$/, 'A place code is two letters then three, for example QAHMD.') }), body);
+    return withTenant(this.deps.db, req.tenantId, async (tx) => {
+      const r = await saveCompanyAlias(tx, b.written, b.locode, req.actor, 'manual').catch((e: unknown) => { throw new Coded(422, 'unknown_place', e instanceof Error ? e.message : 'Unknown place.'); });
+      await audit(tx, { actor: req.actor, action: 'settings.alias_saved', entity: 'company_port_alias', data: { alias: r.aliasNorm, locode: r.locode } });
+      return r;
+    });
+  }
+
+  @Delete('aliases/:id')
+  async removeAlias(@Req() req: AuthedRequest, @Param('id') id: string) {
+    if (!can(req.session, 'alias.manage')) throw forbidden('Only the Owner can change place aliases.');
+    if (!/^[0-9a-f-]{36}$/i.test(id)) throw notFound();
+    return withTenant(this.deps.db, req.tenantId, async (tx) => {
+      const r = await tx.query(`DELETE FROM company_port_alias WHERE id = $1 RETURNING alias_norm, locode, source`, [id]);
+      if (!r.rowCount) throw notFound();
+      await audit(tx, { actor: req.actor, action: 'settings.alias_removed', entity: 'company_port_alias', entityId: id, data: r.rows[0] });
+      return { ok: true };
+    });
   }
 }

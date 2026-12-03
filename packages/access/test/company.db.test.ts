@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { acceptInvite, createCompany, inviteInfo, signIn, sessionUser } from '../src/index.ts';
-import { withTenant, type Db } from '@spot/db';
+import { createPool, withTenant, type Db } from '@spot/db';
 import { connect, newCompany, newUser, outcome, PASSWORD, uniqueEmail } from './helpers.ts';
 
 let db: Db;
@@ -84,5 +84,26 @@ describe('one company cannot see or write another', () => {
     expect(info.tenantId).not.toBe(A.tenantId);
     const s = await signIn(db, A.owner.email, PASSWORD, { ip: '10.0.0.6' });
     expect((await sessionUser(db, s.sessionToken))?.tenantId).toBe(A.tenantId);
+  });
+});
+
+
+describe('a new company starts with the starter place aliases', () => {
+  it('adds the starter set where the table holds the place, marks it "starter", and the rest of the set is skipped, never invented', async () => {
+    const own = createPool(process.env.DATABASE_OWNER_URL);
+    // the test database holds only a few UN/LOCODE rows: add two of the starter places for this test (owner role; shared reference data), and remove them again below
+    await own.query(`INSERT INTO ref_unlocode (code, country, name, functions, source) VALUES ('OMSOH','OM','Sohar','1-------','test'), ('SAJUB','SA','Jubail','1-------','test') ON CONFLICT DO NOTHING`);
+    const c = await createCompany(db, { name: 'Starter Co', country: 'QA', ownerEmail: uniqueEmail('starter') }, 'system:test');
+    const rows = await withTenant(db, c.tenantId, async (tx) => (await tx.query(`SELECT alias_norm, locode, source FROM company_port_alias ORDER BY alias_norm`)).rows);
+    await withTenant(db, c.tenantId, (tx) => tx.query(`DELETE FROM company_port_alias`));
+    await own.query(`DELETE FROM ref_unlocode WHERE source = 'test' AND code IN ('OMSOH','SAJUB')`);
+    await own.end();
+    const byKey = new Map(rows.map((r) => [r.alias_norm as string, r]));
+    expect(byKey.get('sohar port')).toMatchObject({ locode: 'OMSOH', source: 'starter' });
+    expect(byKey.get('jubail port')).toMatchObject({ locode: 'SAJUB', source: 'starter' });
+    expect(byKey.get('jubail commercial port')).toMatchObject({ locode: 'SAJUB', source: 'starter' });
+    expect(byKey.has('doha port')).toBe(false);   // stays a question
+    expect(rows.every((r) => r.source === 'starter')).toBe(true);
+    expect(rows.length).toBeLessThan(10);         // only the places that exist in this small table
   });
 });

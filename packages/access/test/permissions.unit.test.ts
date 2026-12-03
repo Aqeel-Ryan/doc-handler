@@ -7,8 +7,12 @@ settings.manage  | yes | no
 team.manage      | yes | no
 rfq.work         | yes | yes
 rfq.view         | yes | yes
-partner.manage   | yes | no
-rates.manage     | yes | no
+partner.manage   | yes | yes
+rates.manage     | yes | yes
+tariff.manage    | yes | no
+margin.manage    | yes | no
+policy.manage    | yes | no
+alias.manage     | yes | no
 sanctions.manage | yes | no
 `;
 const rows = TABLE.trim().split('\n').map((l) => l.split('|').map((c) => c.trim()));
@@ -36,7 +40,7 @@ describe('permission matrix', () => {
     expect(can({} as never, 'rfq.view')).toBe(false);
   });
   it('permissionsFor lists what can() grants', () => {
-    expect(permissionsFor({ role: 'coordinator' })).toEqual(['rfq.work', 'rfq.view']);
+    expect(permissionsFor({ role: 'coordinator' })).toEqual(['rfq.work', 'rfq.view', 'partner.manage', 'rates.manage']);
     expect(permissionsFor({ role: 'owner' })).toEqual([...PERMISSIONS]);
   });
 });

@@ -80,18 +80,34 @@ describe('a place is never guessed', () => {
   });
 });
 
-describe('air legs', () => {
-  it('a three-letter IATA code resolves only when exactly one place carries it in the table; otherwise uncertain', () => {
-    expect(plain.resolve('BOM', null, 'air')).toMatchObject({ status: 'known', code: 'INCSI', via: 'iata' });
-    expect(plain.resolve('ICN', null, 'air')).toMatchObject({ status: 'known', code: 'KRINC', via: 'iata' });   // what the table's IATA column says, even though KRICN is the airport row: see the report
-    expect(plain.resolve('ABE', null, 'air')).toMatchObject({ status: 'uncertain', reason: 'ambiguous' });
+describe('air legs: the airport code (UN/LOCODE manual 3.9.1: the IATA column is filled only when the IATA code differs from the location code)', () => {
+  it('a three-letter code resolves when exactly one airport-function row has it: its IATA column, or when that is blank the last three letters of its code', () => {
+    expect(plain.resolve('DXB', null, 'air')).toMatchObject({ status: 'known', code: 'AEDXB', via: 'airport_code' });
+    expect(plain.resolve('RUH', null, 'air')).toMatchObject({ status: 'known', code: 'SARUH', via: 'airport_code' });
+    // ICN: KRICN is the airport row (blank IATA, ends ICN). KRINC has ICN in its IATA column but is not an airport-function row, so it does not compete.
+    expect(plain.resolve('ICN', null, 'air')).toMatchObject({ status: 'known', code: 'KRICN', via: 'airport_code' });
+    // ABE: only USBEX has the airport function (USAWN carries ABE in its IATA column but is road only)
+    expect(plain.resolve('ABE', null, 'air')).toMatchObject({ status: 'known', code: 'USBEX' });
   });
-  it('an IATA code the table does not hold is uncertain; the airport places that end in the same letters are only offered', () => {
-    const x = plain.resolve('DXB', null, 'air');
-    expect(x).toMatchObject({ status: 'uncertain' });
-    expect((x as { suggestions: Array<{ code: string }> }).suggestions[0]!.code).toBe('AEDXB');
-    expect(plain.resolve('DXB', null, 'sea')).toMatchObject({ status: 'uncertain' });   // not an air leg: IATA is not read at all
-    expect(plain.resolve('RUH', null, 'air')).toMatchObject({ status: 'uncertain' });
+  it('two airport-function rows that match are a question for a person (BOM: the city row INBOM and the airport INCSI both claim it)', () => {
+    const x = plain.resolve('BOM', null, 'air');
+    expect(x).toMatchObject({ status: 'uncertain', reason: 'ambiguous' });
+    expect((x as { suggestions: Array<{ code: string }> }).suggestions.map((s) => s.code)).toEqual(expect.arrayContaining(['INBOM', 'INCSI']));
+  });
+  it('a code no airport row has is uncertain; it is not read at all on a sea leg', () => {
+    expect(plain.resolve('XYZ', null, 'air')).toMatchObject({ status: 'uncertain' });
+    expect(plain.resolve('DXB', null, 'sea')).toMatchObject({ status: 'uncertain' });
+  });
+  it('the Gulf and trade airports named by the product owner, with the real rows of release 2025-1', () => {
+    const rows: PortRow[] = [
+      U('QADOH', 'Doha', '1--45---'), U('AEDXB', 'Dubai', '1-345---'), U('AEAUH', 'Abu Dhabi', '1-345---'), U('SARUH', 'Riyadh', '---45---'), U('SAJED', 'Jeddah', '1--45---'),
+      U('SADMM', 'Ad Dammam', '12345---'), U('KWKWI', 'Kuwait', '1--45---'), U('BHBAH', 'Bahrain International Airport', '---45---'), U('OMMCT', 'Muscat', '1--45---'),
+      U('KRICN', 'Incheon Intl Apt/Seoul', '---4----'), U('KRINC', 'Incheon', '123-----', 'ICN'), U('INBOM', 'Mumbai (ex Bombay)', '123456--'), U('INCSI', 'Chattrapati Shivaji International Apt', '-234----', 'BOM'),
+    ];
+    const r = new PortResolver(rows);
+    const expected: Record<string, string> = { DOH: 'QADOH', DXB: 'AEDXB', AUH: 'AEAUH', RUH: 'SARUH', JED: 'SAJED', DMM: 'SADMM', KWI: 'KWKWI', BAH: 'BHBAH', MCT: 'OMMCT', ICN: 'KRICN' };
+    for (const [iata, loc] of Object.entries(expected)) expect(r.resolve(iata, null, 'air'), iata).toMatchObject({ status: 'known', code: loc, via: 'airport_code' });
+    expect(r.resolve('BOM', null, 'air')).toMatchObject({ status: 'uncertain', reason: 'ambiguous' });
   });
   it('a name resolves on an air leg only to a place with the airport function; a place without one is "no airport", with airports offered', () => {
     expect(code(plain, 'Dubai', undefined, 'air')).toBe('AEDXB');
@@ -151,5 +167,43 @@ describe('PortIndex (finding places in free text)', () => {
     expect(idx.resolve('Qatar')).toEqual({ country: 'QA', port: null, code: null });
     expect(idx.resolve('nowhere')).toBeNull();
     for (const rows of [UNECE, [...UNECE].reverse()]) expect(new PortIndex(rows).resolve('Hamburg, DE')?.code).toBe('DEHAM');
+  });
+});
+
+describe('places: home country, loose suggestion, questions, starter set', () => {
+  const rows: PortRow[] = [U('QADOH', 'Doha', '1--45---'), U('KWDOH', 'Doha', '1-------'), U('QAHMD', 'BGN/PCGN1956 - HAMAD', '1-------'), U('AEJEA', 'Jebel Ali', '1-------'), U('MYPKG', 'Port Klang (Pelabuhan Klang)', '123-5---'), U('MYXPQ', 'Port Klang (Ferry Port)', '1-------'), U('XXAAA', 'Twintown', '1-------'), U('YYAAA', 'Twintown', '1-------')];
+  it('a name several places answer to, exactly one in the company own country, is taken as that one, as a stated assumption', () => {
+    const home = new PortResolver(rows).withHome('QA');
+    expect(home.resolve('Doha')).toMatchObject({ status: 'known', code: 'QADOH', assumed: 'taken as Doha, Qatar' });
+    // a company elsewhere is asked
+    expect(new PortResolver(rows).withHome('AE').resolve('Doha')).toMatchObject({ status: 'uncertain', reason: 'ambiguous' });
+    // no home country given: asked
+    expect(new PortResolver(rows).resolve('Doha')).toMatchObject({ status: 'uncertain' });
+    // two in the home country, or none: still asked
+    expect(new PortResolver(rows).withHome('MY').resolve('Port Klang')).toMatchObject({ status: 'uncertain' });
+    expect(new PortResolver(rows).withHome('QA').resolve('Twintown')).toMatchObject({ status: 'uncertain' });
+  });
+  it('"Doha port" stays a question (Doha or Hamad); the loose match is offered first as a one-click suggestion', () => {
+    const x = new PortResolver(rows).withHome('QA').resolve('Doha port');
+    expect(x.status).toBe('uncertain');
+    const sug = (x as { suggestions: Array<{ code: string; loose?: boolean }> }).suggestions;
+    expect(sug[0]).toMatchObject({ code: 'QADOH', loose: true });
+    expect(sug.map((s) => s.code)).toEqual(expect.arrayContaining(['QADOH', 'QAHMD']));
+  });
+  it('loose "Port of X" matching stays off: never taken on its own; a confirmed alias then settles it', () => {
+    const r = new PortResolver(rows).withHome('QA');
+    expect(r.resolve('Port of Jebel Ali').status).toBe('uncertain');
+    expect((r.resolve('Port of Jebel Ali') as { suggestions: Array<{ code: string; loose?: boolean }> }).suggestions[0]).toMatchObject({ code: 'AEJEA', loose: true });
+    expect(r.withAliases(new Map([['port of jebel ali', 'AEJEA']])).resolve('Port of Jebel Ali')).toMatchObject({ status: 'known', code: 'AEJEA', via: 'alias' });
+  });
+  it('the starter aliases are well formed: one normalised key each, a LOCODE shape, no duplicates, and "Doha port" is not among them', async () => {
+    const { STARTER_ALIASES } = await import('../src/ports/starter-aliases.ts');
+    const { fullKey } = await import('../src/ports/port-resolver.ts');
+    const keys = STARTER_ALIASES.map((a) => fullKey(a.written));
+    expect(new Set(keys).size).toBe(keys.length);
+    for (const a of STARTER_ALIASES) expect(a.locode).toMatch(/^[A-Z]{2}[A-Z2-9]{3}$/);
+    expect(keys).not.toContain('doha port');
+    expect(STARTER_ALIASES.find((a) => a.written === 'Hamad Port')?.locode).toBe('QAHMD');
+    expect(STARTER_ALIASES.find((a) => a.written === 'Jebel Ali Port')?.locode).toBe('AEJEA');
   });
 });

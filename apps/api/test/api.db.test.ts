@@ -130,6 +130,30 @@ describe('an RFQ a person may not see answers 404, never 403', () => {
   });
 });
 
+describe('place aliases in Settings, and the second-Owner hint', () => {
+  it('the Owner adds and removes an alias, a coordinator reads but cannot change, an unknown place is refused, and each change is audited', async () => {
+    const { ownerDb } = await import('../../../tools/dev/testkit.ts');
+    await ownerDb().query(`INSERT INTO ref_unlocode (code, country, name, functions, source) VALUES ('QAHMD','QA','BGN/PCGN1956 - HAMAD','1-------','test') ON CONFLICT DO NOTHING`);
+    try {
+    const add = await call('POST', '/settings/aliases', { cookie: ownerCookie, csrf: ownerCsrf, body: { written: 'Hamad Port Terminal', locode: 'QAHMD' } });
+    expect(add.status).toBe(201); expect(add.json.locode).toBe('QAHMD');
+    const list = (await call('GET', '/settings/aliases', { cookie: coordCookie })).json.aliases;
+    const mine = list.find((a: { aliasNorm: string }) => a.aliasNorm === 'hamad port terminal');
+    expect(mine).toMatchObject({ locode: 'QAHMD', source: 'manual' });
+    expect((await call('POST', '/settings/aliases', { cookie: coordCookie, csrf: coordCsrf, body: { written: 'X Port', locode: 'QAHMD' } })).status).toBe(403);
+    expect((await call('DELETE', `/settings/aliases/${mine.id}`, { cookie: coordCookie, csrf: coordCsrf })).status).toBe(403);
+    expect((await call('POST', '/settings/aliases', { cookie: ownerCookie, csrf: ownerCsrf, body: { written: 'Nowhere Port', locode: 'ZZZZZ' } })).json.error.code).toBe('unknown_place');
+    expect((await call('DELETE', `/settings/aliases/${mine.id}`, { cookie: ownerCookie, csrf: ownerCsrf })).status).toBe(200);
+    const audit = (await call('GET', '/audit', { cookie: ownerCookie })).json.entries.map((e: { action: string }) => e.action);
+    expect(audit).toEqual(expect.arrayContaining(['settings.alias_saved', 'settings.alias_removed']));
+    } finally { await ownerDb().query(`DELETE FROM ref_unlocode WHERE code = 'QAHMD' AND source = 'test'`); }   // shared reference data: leave nothing behind
+  });
+  it('with one Owner the team list suggests a second one (it never requires it)', async () => {
+    const t = (await call('GET', '/team', { cookie: ownerCookie })).json;
+    expect(t.activeOwners).toBe(1); expect(t.suggestSecondOwner).toBe(true);
+  });
+});
+
 describe('structural: every route needs a session unless marked public', () => {
   it('answers 401 without a cookie for every non-public route', async () => {
     const seen: string[] = [];

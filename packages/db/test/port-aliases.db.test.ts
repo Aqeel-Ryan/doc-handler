@@ -36,8 +36,11 @@ describe("the company's own place names", () => {
     expect(r.resolve('QAHMD')).toMatchObject({ status: 'known', code: 'QAHMD', via: 'code' });
     expect(r.resolve('Hamad')).toMatchObject({ status: 'known', code: 'QAHMD' });
     expect(r.resolve('Jeddah')).toMatchObject({ status: 'known', code: 'SAJED' });
-    expect(r.resolve('BOM', null, 'air')).toMatchObject({ status: 'known', code: 'INCSI', via: 'iata' });
-    expect(r.resolve('DOH', null, 'air')).toMatchObject({ status: 'uncertain' });
+    // airport code (UN/LOCODE manual 3.9.1): DOH is QADOH by its last three letters; BOM is claimed by two airport-function rows, so a person confirms
+    expect(r.resolve('DOH', null, 'air')).toMatchObject({ status: 'known', code: 'QADOH', via: 'airport_code' });
+    const bom = r.resolve('BOM', null, 'air') as { status: string; suggestions?: Array<{ code: string }> };
+    expect(bom.status).toBe('uncertain');
+    expect(bom.suggestions?.map((x) => x.code)).toEqual(expect.arrayContaining(['INCSI']));
   });
   it('saving again changes the place; a place not in the table is refused; remove works', async () => {
     await withTenant(appDb(), a, async (tx) => {
