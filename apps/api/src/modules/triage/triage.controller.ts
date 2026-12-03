@@ -1,7 +1,7 @@
-import { Controller, Get, HttpCode, Inject, Param, Post, Req } from '@nestjs/common';
+import { Controller, Get, HttpCode, Inject, Param, Post, Query, Req } from '@nestjs/common';
 import { withTenant } from '@spot/db';
 import { fetchOriginal as realFetch } from '@spot/mail';
-import { makeRfqFromCard, toInbound } from '@spot/intake/service';
+import { makeRfqFromCard, makeRfqFromNoise, toInbound } from '@spot/intake/service';
 import { runWithUsage } from '@spot/llm';
 import { addTimeline, audit } from '@spot/kernel';
 import type { AuthedRequest } from '../../common/auth.guard.ts';
@@ -23,6 +23,38 @@ export class TriageController {
          FROM triage_item t LEFT JOIN mailbox m ON m.id = t.mailbox_id AND m.tenant_id = t.tenant_id WHERE t.state = 'open' ORDER BY (t.label IS NOT NULL), t.created_at DESC LIMIT 200`)).rows;
       return { items: rows.map((r) => ({ id: r.id, kind: r.kind, from: r.from_addr, fromName: r.from_name, subject: r.subject, receivedAt: r.received_at, reason: r.reason, label: r.label, modelKind: r.model_kind, mailbox: r.mailbox })), count: rows.length };
     });
+  }
+
+  /**
+   * "Not read as RFQs": mail the intake called noise in the last 14 days, so a person can check it. Sender, subject, time and why; never the text. Searchable.
+   * Same visibility as the cards (the company's, for anyone signed in).
+   */
+  @Get('ignored')
+  async ignored(@Req() req: AuthedRequest, @Query('q') q = '') {
+    const term = String(q).trim().slice(0, 100);
+    return withTenant(this.deps.db, req.tenantId, async (tx) => {
+      const like = `%${term.replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
+      const rows = (await tx.query(
+        `SELECT l.id, l.from_addr, l.subject, l.received_at, l.reason, (l.provider_ref IS NOT NULL AND l.mailbox_id IS NOT NULL) AS can_make
+         FROM inbound_ledger l WHERE l.outcome = 'noise' AND l.created_at > now() - interval '14 days'
+           AND ($1 = '' OR l.from_addr ILIKE $2 OR l.subject ILIKE $2 OR l.reason ILIKE $2)
+         ORDER BY l.created_at DESC LIMIT 200`, [term, like])).rows;
+      return { items: rows.map((r) => ({ id: r.id, from: r.from_addr, subject: r.subject, receivedAt: r.received_at, reason: r.reason, canMake: r.can_make })), count: rows.length };
+    });
+  }
+
+  /** "Make an RFQ from it" on a row of that list. The mail is fetched again (never stored). */
+  @Post('ignored/:id/make-rfq') @HttpCode(200)
+  async makeFromIgnored(@Req() req: AuthedRequest, @Param('id') id: string) {
+    if (!UUID.test(id)) throw notFound();
+    const row = await withTenant(this.deps.db, req.tenantId, async (tx) => (await tx.query(`SELECT mailbox_id, provider_ref FROM inbound_ledger WHERE id = $1 AND outcome = 'noise' AND created_at > now() - interval '14 days'`, [id])).rows[0]);
+    if (!row || !row.mailbox_id || !row.provider_ref) throw notFound();
+    const item = await (this.deps.fetchOriginal ?? realFetch)(this.deps.db, row.mailbox_id, row.provider_ref).catch(() => null);
+    if (!item) throw new Coded(404, 'mail_gone', 'The mailbox no longer has this mail, so an RFQ cannot be made from it. Use the New RFQ form.');
+    const inbound = await toInbound(item);
+    const made = await runWithUsage({ tenantId: req.tenantId }, () => makeRfqFromNoise(this.deps.db, req.tenantId, id, inbound, req.session.id, { reader: this.deps.reader ?? null, now: this.deps.now() }))
+      .catch((e: unknown) => { throw new Coded(409, 'not_made', e instanceof Error ? e.message : 'No RFQ could be made.'); });
+    return { id: made.rfqId, reference: made.reference };
   }
 
   /** The original, fetched from its mailbox now. It is shown, not kept. */

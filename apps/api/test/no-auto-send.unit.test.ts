@@ -20,6 +20,7 @@ const text = new Map(files.map((f) => [f, fs.readFileSync(f, 'utf8')]));
 const where = (re: RegExp) => files.filter((f) => re.test(text.get(f)!)).map(rel).sort();
 
 const SEND_ROUTE = 'apps/api/src/modules/send/send.controller.ts';
+const SEND_DOORS = 'apps/api/src/modules/send/doors.ts';   // builds the doors (never calls one); imported by the Send route, which holds the one call
 
 describe('nothing sends without a person', () => {
   it('.sendRaw( is called only by the Send route (and defined in the door)', () => {
@@ -32,8 +33,8 @@ describe('nothing sends without a person', () => {
     expect(where(/mayAppend:\s*true/)).toEqual(['packages/mail/src/send-door.ts']);
     expect(where(/\.appendTo\(/)).toEqual(['packages/mail/src/send-door.ts']);
   });
-  it("'@spot/mail/send' is imported only by the Send route", () => {
-    expect(where(/from\s+['"]@spot\/mail\/send['"]/).filter((f) => f !== SEND_ROUTE)).toEqual([]);
+  it("'@spot/mail/send' is imported only by the Send route and the door builder next to it", () => {
+    expect(where(/from\s+['"]@spot\/mail\/send['"]/).filter((f) => f !== SEND_ROUTE && f !== SEND_DOORS)).toEqual([]);
   });
   it('the web app, the scripts and the e2e folder cannot reach the mail package at all', () => {
     for (const f of files.map(rel).filter((f) => /^(apps\/web|tools\/scripts|e2e)\//.test(f))) {
@@ -52,6 +53,22 @@ describe('nothing sends without a person', () => {
   it('no draft is ever inserted with a sent status (the Send route marks it, nothing else)', () => {
     const bad = where(/INSERT INTO rfq_message[^;]*'(sent|sending)'/s);
     expect(bad).toEqual([]);
+  });
+  it('nothing in packages/quoting calls a send door (it holds the hash, the claim and the records; the Send route holds the one call)', () => {
+    for (const f of files.map(rel).filter((f) => f.startsWith('packages/quoting/'))) {
+      expect(/\.sendRaw\(|\.sendMail\(|@spot\/mail\/send|send-door|nodemailer|createTransport\(/.test(text.get(path.join(root, f))!), f).toBe(false);
+    }
+  });
+  it('the Send route is the only file that opens a send door and the only caller of the mail door classes', () => {
+    expect(where(/\bnew (ImapSender|OutlookSender)\(/).filter((f) => f !== 'apps/api/src/modules/send/doors.ts')).toEqual([]);
+    expect(where(/from\s+['"][^'"]*modules\/send\/doors\.ts['"]|from\s+['"]\.\/doors\.ts['"]/).filter((f) => !/^apps\/api\/src\/modules\/(send|quotation)\//.test(f) && f !== 'apps/api/src/app.module.ts')).toEqual([]);
+  });
+  it('the folders of the assistant (Aqeel), the assistant channels and WhatsApp get no import path to the send code', () => {
+    const FOLDERS = ['assistant', 'aqeel', 'whatsapp'];
+    const inFolder = (f: string) => f.split('/').some((seg) => FOLDERS.includes(seg.toLowerCase()));
+    for (const f of files.map(rel).filter(inFolder)) {
+      expect(/modules\/send\/|@spot\/quoting\/send|@spot\/mail\/send|send\.controller|\.sendRaw\(/.test(text.get(path.join(root, f))!), f).toBe(false);
+    }
   });
   it('nothing in the repo writes outbound mail outside packages/mail', () => {
     const smtpUsers = where(/createTransport\(/);

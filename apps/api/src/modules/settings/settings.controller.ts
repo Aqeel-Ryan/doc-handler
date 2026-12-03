@@ -21,6 +21,7 @@ const FIELDS = {
   timezone: { col: 'timezone', schema: z.string().min(3).max(60) },
   defaultMarginPct: { col: 'default_margin_pct', schema: z.number().min(0).lt(100) },
   rfqWaitHours: { col: 'rfq_wait_hours', schema: z.number().int().min(1).max(720) },
+  minMarginPct: { col: 'min_margin_pct', schema: z.object(Object.fromEntries(['FCL', 'LCL', 'AIR', 'FTL', 'LTL'].map((m) => [m, z.number().min(0).lt(100).nullable().optional()]))).strict() },
   quoteCurrency: { col: 'quote_currency', schema: z.string().regex(/^[A-Z]{3}$/) },
   quoteValidDays: { col: 'quote_valid_days', schema: z.number().int().min(1).max(365) },
   sanctionsMaxAgeDays: { col: 'sanctions_max_age_days', schema: z.number().int().min(1).max(365) },
@@ -43,7 +44,7 @@ export async function readSettings(db: Deps['db'], tenantId: string) {
       company: { name: s.company_name, country: s.company_country },
       rfqVisibility: s.rfq_visibility, commonMailboxAddress: s.common_mailbox_address, unclaimedAlertHours: s.unclaimed_alert_hours,
       workingDays: s.working_days, workingStart: String(s.working_start).slice(0, 5), workingEnd: String(s.working_end).slice(0, 5), timezone: s.timezone,
-      defaultMarginPct: s.default_margin_pct, rfqWaitHours: s.rfq_wait_hours, quoteCurrency: s.quote_currency, quoteValidDays: s.quote_valid_days,
+      defaultMarginPct: s.default_margin_pct, minMarginPct: s.min_margin_pct ?? {}, rfqWaitHours: s.rfq_wait_hours, quoteCurrency: s.quote_currency, quoteValidDays: s.quote_valid_days,
       paymentTermsEnabled: s.payment_terms_enabled, sanctionsMaxAgeDays: s.sanctions_max_age_days, coordinatorsMayClear: s.coordinators_may_clear,
       blockedCountries: s.blocked_countries, mfaRequired: s.mfa_required, mailViaGateway: s.mail_via_gateway, domains, holidays,
     };

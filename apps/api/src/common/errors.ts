@@ -27,6 +27,11 @@ export class CodedErrorFilter implements ExceptionFilter {
       res.status(status).json({ error: { code, message, params: o.params ?? {} } });
       return;
     }
+    // A body over the route's limit is the caller's mistake, not ours: say so (413) instead of a 500.
+    if (err && typeof err === 'object' && (err as { type?: string }).type === 'entity.too.large') {
+      res.status(413).json({ error: { code: 'too_large', message: 'That is too large to send in one go.', params: {} } });
+      return;
+    }
     // Anything unexpected: log it, tell the person nothing about internals.
     console.error('[api] unexpected error:', err instanceof Error ? err.stack ?? err.message : err);
     res.status(HttpStatus.INTERNAL_SERVER_ERROR).json({ error: { code: 'error', message: 'Something went wrong on our side. Try again.', params: {} } });

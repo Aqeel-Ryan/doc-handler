@@ -198,7 +198,8 @@ export class RfqsController {
       const lanes = (await tx.query(`SELECT * FROM rfq_lane WHERE rfq_id = $1 ORDER BY seq`, [id])).rows.map((l) => ({
         seq: l.seq, mode: l.mode, origin: placeOf(l.origin_text, l.origin_locode, l.mode), dest: placeOf(l.dest_text, l.dest_locode, l.mode), equipment: l.equipment,
       }));
-      const messages = (await tx.query(`SELECT id, kind, status, recipient_basis, to_addrs, cc_addrs, subject, body, language, in_reply_to, updated_at FROM rfq_message WHERE rfq_id = $1 ORDER BY created_at DESC`, [id])).rows
+      // partner requests live in Partner prices, where the no-customer check runs
+      const messages = (await tx.query(`SELECT id, kind, status, recipient_basis, to_addrs, cc_addrs, subject, body, language, in_reply_to, updated_at FROM rfq_message WHERE rfq_id = $1 AND kind NOT LIKE 'partner\\_%' ORDER BY created_at DESC`, [id])).rows
         .map((m) => ({ id: m.id, kind: m.kind, status: m.status, recipientBasis: m.recipient_basis, to: m.to_addrs, cc: m.cc_addrs, subject: m.subject, body: m.body, language: m.language, inReplyTo: m.in_reply_to, updatedAt: m.updated_at }));
       const dup = r.possible_duplicate_of ? (await tx.query(`SELECT id, reference FROM rfq WHERE id = $1`, [r.possible_duplicate_of])).rows[0] : null;
       const timeline = (await timelineFor(tx, id)).map((t) => ({ id: t.id, at: t.at, actor: t.actor, actorName: t.actor_name ?? null, automatic: t.automatic, kind: t.kind, data: t.data }));
@@ -359,8 +360,9 @@ export class RfqsController {
     return withTenant(this.deps.db, req.tenantId, async (tx) => {
       const r = await this.visible(req, tx, id);
       this.mustEdit(req, r);
-      const m = (await tx.query(`SELECT id, status FROM rfq_message WHERE id = $1 AND rfq_id = $2`, [mid, id])).rows[0];
+      const m = (await tx.query(`SELECT id, status, kind FROM rfq_message WHERE id = $1 AND rfq_id = $2`, [mid, id])).rows[0];
       if (!m) throw notFound();
+      if (String(m.kind).startsWith('partner_')) throw new Coded(409, 'partner_draft', 'A message to a freight partner is edited under Partner prices, where the check that keeps the customer out of it runs.');
       if (m.status !== 'draft') throw new Coded(409, 'not_a_draft', 'Only a draft can be edited.');
       const set: string[] = []; const vals: unknown[] = [];
       const add = (c: string, v: unknown) => { if (v !== undefined) { set.push(`${c} = $${vals.length + 2}`); vals.push(v); } };

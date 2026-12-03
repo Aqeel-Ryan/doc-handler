@@ -4,6 +4,7 @@ import { withoutTenant, withTenant, type Db } from '@spot/db';
 import { pollMailbox, type PollOptions } from '@spot/mail';
 import type { JsonReader } from '@spot/kernel';
 import { alertUnclaimedAll, handleInbound, sweepAll, toInbound } from '@spot/intake/service';
+import { extractText } from '@spot/filetext';
 import { runWithUsage } from '@spot/llm';
 import { readPartnerReply, totalFor } from '@spot/sourcing/quote';
 import { chaseTick, partnerForSender, recordPartnerReply } from '@spot/sourcing/service';
@@ -21,6 +22,12 @@ export async function readableMailboxes(db: Db): Promise<Array<{ tenantId: strin
   }
   return out;
 }
+
+/** The text layer of an attachment (PDF, Word, Excel). A file with no text, or a type Spot cannot open yet, counts as unreadable: Round 8 reads scans. */
+export const readAttachmentText = async (a: { filename: string; mime: string; bytes: Uint8Array }) => {
+  const r = await extractText(a);
+  return { text: r.text, scanned: r.scanned || !r.text.trim() };
+};
 
 export interface PollAllOptions { reader: JsonReader | null; poll?: PollOptions; now?: Date; files?: { store: ObjectStore; scanner: MalwareScanner } | null }
 
@@ -60,7 +67,7 @@ export async function pollAll(db: Db, o: PollAllOptions): Promise<number> {
       const res = await pollMailbox(db, mailboxId, async (item) => {
         const mail = await toInbound(item);
         // handleInbound catches its own failures and turns them into a card for a person; only a database outage reaches here, and then the mail is read again.
-        await runWithUsage({ tenantId }, () => handleInbound(db, tenantId, mail, { reader: o.reader, now: o.now, onLinkedMail: partnerReplyHook(o) }));
+        await runWithUsage({ tenantId }, () => handleInbound(db, tenantId, mail, { reader: o.reader, now: o.now, onLinkedMail: partnerReplyHook(o), readAttachment: readAttachmentText }));
       }, o.poll);
       delivered += res.delivered;
     } catch (e) {

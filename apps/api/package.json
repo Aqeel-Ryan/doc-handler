@@ -18,6 +18,8 @@
     "@spot/kernel": "workspace:*",
     "@spot/llm": "workspace:*",
     "@spot/mail": "workspace:*",
+    "@spot/quoting": "workspace:*",
+    "@spot/sanctions": "workspace:*",
     "@spot/sourcing": "workspace:*",
     "@spot/storage": "workspace:*",
     "reflect-metadata": "0.2.2",

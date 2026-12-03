@@ -1,0 +1,136 @@
+import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Patch, Post, Query, Req, Res } from '@nestjs/common';
+import type { Response } from 'express';
+import { z } from 'zod';
+import { withTenant } from '@spot/db';
+import { can } from '@spot/access';
+import { addTimeline } from '@spot/kernel';
+import { draftQuotation, getQuotation, listTemplates, marginPreview, previewTemplate, quotationPdf, restoreTemplate, reviseQuotation, saveTemplate, withdrawQuotation } from '@spot/quoting/service';
+import { draftView } from '@spot/quoting/send';
+import type { AuthedRequest } from '../../common/auth.guard.ts';
+import { DEPS, type Deps } from '../../common/deps.ts';
+import { Coded, forbidden, notFound } from '../../common/errors.ts';
+import { parse } from '../../common/zod.ts';
+import { quotingError, runOnRfq } from './rfq-access.ts';
+import { storeFor } from '../send/doors.ts';
+
+const quoteBody = z.object({
+  marginPct: z.number().min(0).max(99.99), language: z.enum(['en', 'ar', 'both']), showRouting: z.boolean().default(false), note: z.string().trim().max(500).nullable().optional(),
+}).strict();
+const email = z.string().trim().toLowerCase().email();
+
+/** The customer quotation of an RFQ (step 3): the margin the person confirms, the PDF, and the draft mail. Nothing here sends: the one Send route is in the send module. */
+@Controller('rfqs/:id/quotation')
+export class QuotationController {
+  constructor(@Inject(DEPS) private readonly deps: Deps) {}
+  private store() { const s = storeFor(this.deps); if (!s) throw new Coded(503, 'no_storage', 'File storage is not available right now, so the quotation PDF cannot be kept.'); return s; }
+
+  /** The chosen option, the suggested margin (shown, never applied), the quotation, and its draft as the person reads it. Cost and margin are for the Owner and coordinators; the PDF has neither. */
+  @Get()
+  one(@Req() req: AuthedRequest, @Param('id') id: string) {
+    return runOnRfq(this.deps, req, id, false, async (tx, r) => {
+      const q = await getQuotation(tx, id);
+      const preview = r.chosen_option_id ? await marginPreview(tx, id) : null;
+      const opt = r.chosen_option_id ? (await tx.query(`SELECT id, price, trim(currency) AS currency, to_char(valid_until, 'YYYY-MM-DD') AS valid_until, routing, complete, eligible, status FROM quote_option WHERE id = $1`, [r.chosen_option_id])).rows[0] : null;
+      const draft = q.current?.messageId ? await draftView(tx, id, q.current.messageId, this.deps.now()) : null;
+      return {
+        stage: r.stage, status: r.status, chosen: opt ? { optionId: opt.id, cost: opt.price, currency: opt.currency, validUntil: opt.valid_until, routing: opt.routing, usable: opt.complete && opt.eligible && opt.status === 'current' } : null,
+        margin: preview ? { suggestedPct: preview.suggestion.pct, source: preview.suggestion.source, note: preview.suggestion.note ?? null, minimumPct: preview.minimum, mode: preview.suggestion.mode } : null,
+        quotation: q.current, history: q.history, draft, paymentTerms: false,
+      };
+    });
+  }
+
+  /** Makes the draft: the margin must be confirmed in the body (there is no default). Returns the quotation, its draft, and the minimum-margin warning when it applies. */
+  @Post() @HttpCode(200)
+  async make(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) {
+    const b = parse(quoteBody, body, 'Confirm the margin (0 to 99.99 percent) and choose the language of the quotation.');
+    return this.draft(req, id, b, false);
+  }
+
+  /** A new version over one that was already sent. */
+  @Post('revise') @HttpCode(200)
+  async revise(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) {
+    const b = parse(quoteBody, body, 'Confirm the margin (0 to 99.99 percent) and choose the language of the quotation.');
+    return this.draft(req, id, b, true);
+  }
+
+  private draft(req: AuthedRequest, id: string, b: z.infer<typeof quoteBody>, revise: boolean) {
+    if (!can(req.session, 'rfq.work')) throw forbidden('You cannot make a quotation.');
+    const store = this.store();
+    return runOnRfq(this.deps, req, id, true, async (tx) => {
+      const fn = revise ? reviseQuotation : draftQuotation;
+      const made = await fn(tx, req.actor, id, { marginPct: b.marginPct, language: b.language, showRouting: b.showRouting, note: b.note ?? null }, { store, now: this.deps.now() });
+      return { ...made, draft: await draftView(tx, id, made.messageId, this.deps.now()) };
+    });
+  }
+
+  @Delete()
+  async withdraw(@Req() req: AuthedRequest, @Param('id') id: string) {
+    await runOnRfq(this.deps, req, id, true, (tx) => withdrawQuotation(tx, req.actor, id));
+    return { ok: true };
+  }
+
+  /** The draft mail is editable until it is sent. Any edit changes its hash, so the next Send must carry the new one. */
+  @Patch('message')
+  edit(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) {
+    const b = parse(z.object({ to: z.array(email).min(1).max(10).optional(), cc: z.array(email).max(10).optional(), subject: z.string().trim().min(1).max(300).optional(), body: z.string().min(1).max(20000).optional() }).strict(), body, 'That edit is not valid.');
+    return runOnRfq(this.deps, req, id, true, async (tx) => {
+      const q = (await tx.query(`SELECT message_id FROM customer_quote WHERE rfq_id = $1 AND status = 'draft' ORDER BY version DESC LIMIT 1`, [id])).rows[0];
+      if (!q?.message_id) throw new Coded(409, 'conflict', 'There is no draft quotation to edit.');
+      const done = await tx.query(
+        `UPDATE rfq_message SET to_addrs = coalesce($2, to_addrs), cc_addrs = coalesce($3, cc_addrs), subject = coalesce($4, subject), body = coalesce($5, body), recipient_basis = CASE WHEN $2::text[] IS NOT NULL THEN 'manual' ELSE recipient_basis END, updated_at = now()
+         WHERE id = $1 AND status = 'draft'`, [q.message_id, b.to ?? null, b.cc ?? null, b.subject ?? null, b.body ?? null]);
+      if (!done.rowCount) throw new Coded(409, 'conflict', 'This message can no longer be edited.');
+      await addTimeline(tx, { rfqId: id, actor: req.actor, kind: 'draft.edited', data: { kind: 'quotation' } });
+      return draftView(tx, id, q.message_id, this.deps.now());
+    });
+  }
+
+  /** The PDF of the quotation (the newest, or ?version=): a streamed file, for an RFQ the person may see. */
+  @Get('pdf')
+  async pdf(@Req() req: AuthedRequest, @Param('id') id: string, @Query('version') version: string | undefined, @Res() res: Response) {
+    const store = this.store();
+    const v = version === undefined ? undefined : Number(version);
+    if (v !== undefined && !(Number.isInteger(v) && v >= 1)) throw notFound();
+    const f = await runOnRfq(this.deps, req, id, false, (tx) => quotationPdf(tx, store, id, v));
+    if (!f) throw notFound('There is no PDF for this quotation.');
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="${f.filename}"`);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.send(Buffer.from(f.bytes));
+  }
+}
+
+/** The company's wording of the mail it writes (Settings > Email templates). The Owner only (settings.manage). */
+@Controller('email-templates')
+export class EmailTemplatesController {
+  constructor(@Inject(DEPS) private readonly deps: Deps) {}
+  private must(req: AuthedRequest) { if (!can(req.session, 'settings.manage')) throw forbidden('Only the Owner changes the wording of emails.'); }
+  private key(kind: string, lang: string) { if (!/^[a-z_]+$/.test(kind) || !/^(en|ar)$/.test(lang)) throw notFound(); }
+
+  @Get() list(@Req() req: AuthedRequest) { this.must(req); return withTenant(this.deps.db, req.tenantId, async (tx) => ({ items: await listTemplates(tx) })); }
+
+  @Post('preview') @HttpCode(200)
+  preview(@Req() req: AuthedRequest, @Body() body: unknown) {
+    this.must(req);
+    const b = parse(z.object({ kind: z.string(), language: z.string(), subject: z.string().max(400), body: z.string().max(9000) }), body, 'Give the kind, the language, the subject and the text.');
+    try { return previewTemplate(b.kind, b.language, { subject: b.subject, body: b.body }); } catch (e) { return quotingError(e); }
+  }
+
+  @Patch(':kind/:lang')
+  async save(@Req() req: AuthedRequest, @Param('kind') kind: string, @Param('lang') lang: string, @Body() body: unknown) {
+    this.must(req); this.key(kind, lang);
+    const b = parse(z.object({ subject: z.string().max(400), body: z.string().max(9000) }).strict(), body, 'Give the subject and the text.');
+    await withTenant(this.deps.db, req.tenantId, (tx) => saveTemplate(tx, req.actor, kind, lang, b)).catch(quotingError);
+    return { ok: true };
+  }
+
+  /** "Restore the built-in wording". */
+  @Delete(':kind/:lang')
+  async restore(@Req() req: AuthedRequest, @Param('kind') kind: string, @Param('lang') lang: string) {
+    this.must(req); this.key(kind, lang);
+    await withTenant(this.deps.db, req.tenantId, (tx) => restoreTemplate(tx, req.actor, kind, lang)).catch(quotingError);
+    return { ok: true };
+  }
+}

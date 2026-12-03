@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { withTenant, type Tx } from '@spot/db';
 import { audit } from '@spot/kernel';
 import { can } from '@spot/access';
+import { screenCustomer } from '@spot/sanctions/service';
 import type { AuthedRequest } from '../../common/auth.guard.ts';
 import { DEPS, type Deps } from '../../common/deps.ts';
 import { Coded, forbidden, notFound } from '../../common/errors.ts';
@@ -56,6 +57,7 @@ export class CustomersController {
       const id = (await tx.query(`INSERT INTO customer (tenant_id, name, name_norm, country, language, created_by) VALUES (app_current_tenant(), $1, $2, $3, $4, $5) RETURNING id`, [b.name, norm, b.country ?? null, b.language ?? 'en', req.actor])).rows[0].id as string;
       for (const k of b.contacts ?? []) await tx.query(`INSERT INTO customer_contact (tenant_id, customer_id, name, email, phone) VALUES (app_current_tenant(), $1, $2, $3, $4)`, [id, k.name, k.email ?? null, k.phone ?? null]);
       await audit(tx, { actor: req.actor, action: 'customer.created', entity: 'customer', entityId: id, data: { name: b.name } });
+      await screenCustomer(tx, req.actor, id, 'create'); // a name check against the loaded lists; a possible match opens a review
       return { id };
     });
   }
@@ -74,6 +76,7 @@ export class CustomersController {
       add('name', b.name); if (b.name) add('name_norm', normName(b.name)); add('country', b.country); add('language', b.language); add('account_owner_id', b.accountOwnerId);
       if (set.length) await tx.query(`UPDATE customer SET ${set.join(', ')} WHERE id = $1`, [id, ...vals]);
       await audit(tx, { actor: req.actor, action: b.name && b.name !== before.name ? 'customer.renamed' : 'customer.changed', entity: 'customer', entityId: id, data: { before, after: b } });
+      if (b.name && b.name !== before.name) await screenCustomer(tx, req.actor, id, 'rename');
       return { ok: true };
     });
   }

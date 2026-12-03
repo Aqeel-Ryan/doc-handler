@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, Header, HttpCode, Inject, Param, Patch, 
 import { z } from 'zod';
 import { withTenant } from '@spot/db';
 import { can } from '@spot/access';
+import { screenPartner } from '@spot/sanctions/service';
 import { addRoute, createPartner, getPartner, importPartners, listPartners, loadPortResolver, parsePartnerCsv, PARTNER_KINDS, PARTNER_TEMPLATE_CSV, removeRoute, SourcingError, updatePartner, MODES } from '@spot/sourcing/service';
 import type { AuthedRequest } from '../../common/auth.guard.ts';
 import { DEPS, type Deps } from '../../common/deps.ts';
@@ -41,14 +42,14 @@ export class PartnersController {
   @Post() async create(@Req() req: AuthedRequest, @Body() body: unknown) {
     this.must(req);
     const b = parse(partnerBody, body, 'Give the partner a name and at least one email address.');
-    return withTenant(this.deps.db, req.tenantId, (tx) => createPartner(tx, req.actor, b as never)).catch(sourcingError);
+    return withTenant(this.deps.db, req.tenantId, async (tx) => { const p = await createPartner(tx, req.actor, b as never); await screenPartner(tx, req.actor, p.id, 'create'); return p; }).catch(sourcingError);
   }
 
   @Patch(':id') async patch(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) {
     this.must(req);
     if (!UUID.test(id)) throw notFound();
     const b = parse(partnerBody.partial().extend({ active: z.boolean().optional() }).strict(), body, 'That change is not valid.');
-    return withTenant(this.deps.db, req.tenantId, (tx) => updatePartner(tx, req.actor, id, b as never)).catch(sourcingError);
+    return withTenant(this.deps.db, req.tenantId, async (tx) => { const before = b.name ? (await tx.query(`SELECT name FROM freight_partner WHERE id = $1`, [id])).rows[0]?.name : undefined; const p = await updatePartner(tx, req.actor, id, b as never); if (b.name && before !== undefined && before !== p.name) await screenPartner(tx, req.actor, p.id, 'rename'); return p; }).catch(sourcingError);
   }
 
   @Post(':id/routes') async addRoute(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) {

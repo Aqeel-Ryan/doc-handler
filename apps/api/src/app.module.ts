@@ -14,11 +14,18 @@ import { PlacesController } from './modules/places/places.controller.ts';
 import { TriageController } from './modules/triage/triage.controller.ts';
 import { PartnersController } from './modules/partners/partners.controller.ts';
 import { SourcingController } from './modules/sourcing/sourcing.controller.ts';
+import { CompareController, MarginRulesController } from './modules/compare/compare.controller.ts';
 import { AuditController } from './modules/system/audit.controller.ts';
 import { HealthController } from './modules/system/health.controller.ts';
 import { TeamController } from './modules/team/team.controller.ts';
+import { EmailTemplatesController, QuotationController } from './modules/quotation/quotation.controller.ts';
+import { SendController } from './modules/send/send.controller.ts';
+import { E2eOutboxController } from './modules/send/e2e-outbox.controller.ts';
+import { fakeSendEnabled } from './modules/send/doors.ts';
+import { SanctionsController } from './modules/sanctions/sanctions.controller.ts';
+import { IMPORT_PATH, importBodyParser } from './modules/sanctions/import-body.ts';
 
-export const CONTROLLERS = [HealthController, AuthController, TeamController, MailboxController, SettingsController, AssignmentRulesController, CustomersController, PlacesController, TriageController, RfqsController, PartnersController, SourcingController, AuditController];
+export const CONTROLLERS = [HealthController, AuthController, TeamController, MailboxController, SettingsController, AssignmentRulesController, CustomersController, PlacesController, TriageController, RfqsController, PartnersController, SourcingController, CompareController, MarginRulesController, SanctionsController, QuotationController, EmailTemplatesController, SendController, ...(fakeSendEnabled() ? [E2eOutboxController] : []), AuditController];
 
 export async function createApp(deps: Deps, extraControllers: (new (...args: never[]) => object)[] = []): Promise<NestExpressApplication> {
   @Module({
@@ -29,6 +36,7 @@ export async function createApp(deps: Deps, extraControllers: (new (...args: nev
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: process.env.SPOT_API_LOG === '1' || process.env.NODE_ENV !== 'test' ? ['error', 'warn'] : false });
   app.set('trust proxy', 'loopback');
   app.useGlobalFilters(new CodedErrorFilter());
+  app.getHttpAdapter().getInstance().use(IMPORT_PATH, importBodyParser); // reads a body of up to 28 MB for the sanctions import only; every other route keeps the 1 MB limit
   app.useBodyParser('json', { limit: '1mb' });
   return app;
 }
