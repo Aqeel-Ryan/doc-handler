@@ -122,3 +122,5 @@ export interface SourcingReply { id: string; partner_id: string; partner_name: s
 export interface Sourcing {
   stage: string; startedAt: string | null; deadline: string | null; suggestions: SourcingSuggestion[]; requests: SourcingRequest[]; replies: SourcingReply[]; quotes: SourcingQuote[]; holding: Array<{ partner_id: string; name: string; sent_at: string | null }>;
 }
+export interface IgnoredItem { id: string; from: string; subject: string; receivedAt: string; reason: string; canMake: boolean }
+export interface IgnoredList { items: IgnoredItem[]; count: number }

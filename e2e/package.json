@@ -8,7 +8,8 @@
     "@spot/db": "workspace:*",
     "pg": "8.13.1",
     "@spot/kernel": "workspace:*",
-    "@spot/intake": "workspace:*"
+    "@spot/intake": "workspace:*",
+    "@spot/sanctions": "workspace:*"
   },
   "devDependencies": {
     "@types/pg": "8.11.10"

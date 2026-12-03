@@ -8,6 +8,9 @@ import { AssigneeControls, CustomerPick, NameConfirm, Readiness } from '@/compon
 import { RfqEdit } from '@/components/features/rfqs/RfqEdit';
 import { Drafts } from '@/components/features/rfqs/Drafts';
 import { Sourcing } from '@/components/features/sourcing/Sourcing';
+import { QuotationPanel } from '@/components/features/quotation/QuotationPanel';
+import { ComparePanel } from '@/components/features/compare/ComparePanel';
+import { SanctionsReview } from '@/components/features/sanctions/SanctionsReview';
 
 /** One RFQ. The API answers 404 for one that does not exist or that this person may not see; api() turns that into the plain not-found page. */
 export default async function RfqPage({ params }: { params: Promise<{ id: string }> }) {
@@ -128,10 +131,14 @@ export default async function RfqPage({ params }: { params: Promise<{ id: string
         </div>
       </div>
 
+      <SanctionsReview rfqId={rfq.id} canDecide={me.user.role === 'owner' || me.user.sanctionsReviewer} />
+
       {sourcing && <Sourcing rfqId={rfq.id} canEdit={rfq.canEdit} data={sourcing} missing={readiness?.partnerRequests.ok === false ? readiness.partnerRequests.missing : []} partners={partnerList?.items ?? []} />}
+      {sourcing && <ComparePanel rfqId={rfq.id} canEdit={rfq.canEdit} stage={sourcing.stage} />}
+      <QuotationPanel rfqId={rfq.id} canEdit={rfq.canEdit} />
 
       <RfqEdit detail={detail} />
-      <Drafts rfqId={rfq.id} messages={messages} customer={rfq.customer?.name ?? null} requestedBy={rfq.requestedBy?.name ?? rfq.requestedBy?.email ?? null} canEdit={rfq.canEdit} />
+      <Drafts rfqId={rfq.id} messages={messages.filter((m) => m.kind !== 'quotation')} customer={rfq.customer?.name ?? null} requestedBy={rfq.requestedBy?.name ?? rfq.requestedBy?.email ?? null} canEdit={rfq.canEdit} />
 
       <Card as="section" className="section-card" aria-labelledby="tl-h">
         <h2 id="tl-h"><T>Timeline</T></h2>

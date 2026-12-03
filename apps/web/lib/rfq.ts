@@ -137,6 +137,7 @@ export const TIMELINE_WORDS: Record<string, string> = {
   'rfq.possible_duplicate': uiText('Marked as a possible duplicate'), 'rfq.unclaimed_alert': uiText('Nobody had taken it yet, so a reminder went out'),
   'mail.arrived': uiText('A mail arrived'), 'draft.created': uiText('Draft written'), 'draft.edited': uiText('Draft edited'), 'draft.readdressed': uiText('Draft sent to other addresses'),
   'triage.not_for_us': uiText('Marked as not for us'),
+  'sanctions.confirmed': uiText('Sanctions match confirmed: RFQ stopped'), 'sanctions.cleared': uiText('Sanctions match cleared: not the same party'),
 };
 export const timelineWord = (kind: string): { text: string; plain: boolean } =>
   TIMELINE_WORDS[kind] ? { text: TIMELINE_WORDS[kind]!, plain: false } : { text: kind.replace(/[._]/g, ' ').replace(/^./, (c) => c.toUpperCase()), plain: true };

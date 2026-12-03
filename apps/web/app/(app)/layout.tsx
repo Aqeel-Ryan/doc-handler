@@ -6,9 +6,9 @@ import { T } from '@/components/T';
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const l = await lang();
   const me = await getMe();
-  // The RFQs badge shows only what needs a person: the to-do count plus the two amber banners. API down: the shell still renders.
+  // The RFQs badge shows only what needs a person: the to-do count (it already holds the unassigned RFQs) plus the mail that needs a person. API down: the shell still renders.
   const list = await api<RfqList>('/rfqs?scope=mine&tab=todo').catch(() => null);
-  const badge = list ? list.counts.todo + list.banners.unassigned + list.banners.needPerson : 0;
+  const badge = list ? list.counts.todo + list.banners.needPerson : 0;
   return (
     <>
       <a className="skip-link" href="#main"><T>Skip to content</T></a>

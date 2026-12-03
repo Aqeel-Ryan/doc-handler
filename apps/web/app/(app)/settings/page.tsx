@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { api, apiMaybe, me as getMe } from '@/lib/api';
 import type { AssignmentRule, PlaceAlias, Settings, Team } from '@/lib/types';
 import { PageHead } from '@/components/ui';
@@ -22,6 +23,8 @@ export default async function SettingsPage() {
       <SettingsForm s={settings} canEdit={owner} />
       {owner && <AssignmentRules rules={ruleList} people={people} />}
       <PlaceAliases aliases={aliases?.aliases ?? []} canEdit={owner} />
+      <p><Link href="/settings/sanctions" className="task-link" data-testid="settings-sanctions-link"><T>Sanctions lists</T></Link></p>
+      {owner && <p><Link href="/settings/email-templates" className="task-link" data-testid="settings-email-templates-link"><T>Email templates</T></Link></p>}
     </div>
   );
 }

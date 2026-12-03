@@ -1,0 +1,156 @@
+'use client';
+import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+import { apiFetch, errorText, json } from '@/lib/client';
+import { coverageWords, COMPONENT_WORDS, reasonText, routingWords, type CompareOption, type Comparison, type MarginPreview } from '@/lib/compare';
+import { money } from '@/lib/sourcing';
+import { Card, Icon, Latin, StatusPill } from '@/components/ui';
+import { T, TD, useTr, useTrD } from '@/components/T';
+
+const COMPONENTS = ['origin', 'freight', 'destination'] as const;
+
+/** "Compare and choose": every partner price side by side, in the company's currency, with what is priced and what is missing. The suggestion is only a tick. */
+export function Compare({ rfqId, canEdit, comparison, margin }: { rfqId: string; canEdit: boolean; comparison: Comparison; margin: MarginPreview | null }) {
+  const tr = useTr();
+  const trd = useTrD();
+  const router = useRouter();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const c = comparison;
+  const has = c.options.length > 0;
+
+  async function call(path: string, body?: unknown) {
+    setBusy(path); setErr(null);
+    const r = await apiFetch(`/rfqs/${encodeURIComponent(rfqId)}/compare/${path}`, json('POST', body ?? {})).catch(() => null);
+    setBusy(null);
+    if (!r) return setErr(tr('The service is not answering. Try again in a moment.'));
+    if (!r.ok) return setErr(await errorText(r));
+    router.refresh();
+  }
+
+  const parts = c.needed.needs.map((n) => trd(COMPONENT_WORDS[n] ?? n)).join(', ');
+  const assumption = c.needed.assumption
+    ? c.needed.assumption.startsWith('The RFQ does not say') ? tr('The RFQ does not say whether our customer is the buyer or the seller, so the buyer is assumed (an import).')
+      : c.needed.assumption.startsWith('Spot has no rule') ? tr('Spot has no rule for the Incoterm {term}, so the prices are compared on the freight only.', { term: c.incoterm ?? '' })
+        : tr('The RFQ has no Incoterm, so the prices are compared on the freight only.')
+    : null;
+  const chosen = c.options.find((o) => o.chosen) ?? null;
+
+  return (
+    <Card as="section" className="section-card" aria-labelledby="cmp-h" data-testid="compare">
+      <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
+        <h2 id="cmp-h"><T>Compare and choose</T></h2>
+        {chosen && <StatusPill tone="ok" icon="check"><T>An option is chosen</T></StatusPill>}
+        {!chosen && has && <StatusPill tone="wait" icon="clock"><T>Choose an option</T></StatusPill>}
+      </div>
+      <p className="note-box" data-testid="compare-tick-note"><Icon name="info" /><span><T>The suggestion is only a tick: you choose.</T></span></p>
+      <p style={{ margin: 0 }} data-testid="compare-basis">
+        <b><T>Compared on</T>:</b> {c.incoterm && <Latin>{c.incoterm}</Latin>}{c.incoterm && c.customerRole === 'buyer' && <>, <T>our customer is the buyer</T>: </>}{c.incoterm && c.customerRole === 'seller' && <>, <T>our customer is the seller</T>: </>}{!(c.incoterm && c.customerRole) && ' '}{parts || <T>nothing of transport</T>}.
+      </p>
+      {assumption && <p className="notice" style={{ margin: 0 }} data-testid="compare-assumption" role="status">{assumption}</p>}
+      {c.needed.warning && <p className="notice" style={{ margin: 0 }} role="status"><T vars={{ term: c.incoterm ?? '' }}>{'{term} is a sea term, and this RFQ is not by sea: consider FCA, CPT or CIP.'}</T></p>}
+      {c.needed.askWhatToPrice && <p className="notice" style={{ margin: 0 }} role="status"><T>Under EXW the seller has nothing of transport to pay: ask the customer what they want priced.</T></p>}
+      {c.newerQuotes > 0 && <p className="notice" style={{ margin: 0 }} data-testid="compare-newer" role="status"><T vars={{ n: c.newerQuotes }}>{'{n} new price(s) arrived since the last comparison: compare again.'}</T></p>}
+      {c.notes.map((n) => <p key={n.code} className="notice" style={{ margin: 0 }} data-testid={`compare-note-${n.code}`} role="status">{reasonText(n, tr, trd)}</p>)}
+
+      {canEdit && !c.quotationSent && (
+        <div>
+          <button type="button" className="button primary" data-testid="compare-run" disabled={busy !== null} onClick={() => void call('run')}><Icon name="table" /><T>Compare the prices</T></button>
+        </div>
+      )}
+      {c.quotationSent && <p className="muted" style={{ margin: 0 }} data-testid="compare-sent"><T>A quotation was already sent, so the choice is closed.</T></p>}
+      {err && <p className="form-error" role="alert" style={{ margin: 0 }} data-testid="compare-error">{err}</p>}
+
+      {!has ? <p className="muted" style={{ margin: 0 }} data-testid="compare-empty"><T>Nothing is compared yet. Press “Compare the prices” once partner prices are in.</T></p> : (
+        <div className="table-wrap">
+          <table className="stack-table" data-testid="compare-table">
+            <thead><tr><th><T>Partner</T></th><th><T>Price</T></th><th><T>What is priced</T></th><th><T>Transit time</T></th><th><T>Valid until</T></th><th><T>Route</T></th><th><T>Where the price stops</T></th><th><T>Notes</T></th><th><span className="visually-hidden"><T>Actions</T></span></th></tr></thead>
+            <tbody>{c.options.map((o) => <Row key={o.id} o={o} canEdit={canEdit} locked={c.quotationSent} busy={busy !== null} onChoose={() => void call('choose', { optionId: o.id })} />)}</tbody>
+          </table>
+        </div>
+      )}
+
+      {chosen && margin && <MarginBox margin={margin} />}
+    </Card>
+  );
+}
+
+function Row({ o, canEdit, locked, busy, onChoose }: { o: CompareOption; canEdit: boolean; locked: boolean; busy: boolean; onChoose: () => void }) {
+  const tr = useTr();
+  const trd = useTrD();
+  const route = routingWords(o);
+  const cover = coverageWords(o.coverage);
+  const can = o.complete && o.eligible && !locked;
+  const why = o.chosen ? null : !o.complete ? tr('Cannot be chosen: it is incomplete.') : !o.eligible ? tr('Cannot be chosen: it is not eligible.') : locked ? tr('A quotation was already sent.') : null;
+  return (
+    <tr data-testid="option-row" data-partner={o.partners.join(', ')} data-suggested={o.suggested ? 'yes' : 'no'} data-complete={o.complete ? 'yes' : 'no'} data-eligible={o.eligible ? 'yes' : 'no'} data-chosen={o.chosen ? 'yes' : 'no'}>
+      <td data-label={tr('Partner')}><b dir="auto">{o.partners.join(' + ')}</b></td>
+      <td data-label={tr('Price')} data-testid="option-price">
+        {o.price != null ? <b><Latin>{o.currency} {money(o.price)}</Latin></b> : <span className="muted"><T>Not priced</T></span>}
+        {o.price != null && !o.complete && <div className="small muted"><T>only what is priced so far</T></div>}
+      </td>
+      <td data-label={tr('What is priced')} data-testid="option-parts">
+        <ul className="plain-list">
+          {COMPONENTS.map((k) => {
+            const c = o.components[k];
+            const label = trd(COMPONENT_WORDS[k]!);
+            return (
+              <li key={k} data-testid={`part-${k}`} data-state={c.state} className="small">
+                {c.state === 'priced' || c.state === 'filled' ? <><Icon name="check" size={14} /> {label}: <Latin>{c.currency} {money(c.amount ?? 0)}</Latin></>
+                  : c.state === 'missing' ? <><Icon name="alert" size={14} /> {label}: <b><T>missing</T></b></>
+                    : <span className="muted">{label}: {c.amount != null ? <><Latin>{c.currency} {money(c.amount)}</Latin> (<T>not in the price</T>)</> : <T>not in the price</T>}</span>}
+              </li>
+            );
+          })}
+        </ul>
+      </td>
+      <td data-label={tr('Transit time')}>{o.transitDays != null ? <T vars={{ n: o.transitDays }}>{'{n} days'}</T> : <span className="muted"><T>Not stated</T></span>}</td>
+      <td data-label={tr('Valid until')}>{o.validUntil ? <Latin>{o.validUntil}</Latin> : <span className="muted"><T>Not stated</T></span>}</td>
+      <td data-label={tr('Route')} data-testid="option-routing"><TD vars={route.vars}>{route.text}</TD></td>
+      <td data-label={tr('Where the price stops')} data-testid="option-coverage"><TD vars={cover.vars}>{cover.text}</TD></td>
+      <td data-label={tr('Notes')}>
+        <div className="stack" style={{ gap: 6 }}>
+          {o.suggested && <div><StatusPill tone="ok" icon="check"><span data-testid="badge-suggested"><T>Suggested</T></span></StatusPill></div>}
+          {!o.complete && (
+            <div data-testid="badge-incomplete"><StatusPill tone="need" icon="alert"><T>Incomplete</T></StatusPill>
+              <ul className="plain-list small">{o.incompleteReasons.map((r, i) => <li key={i} data-testid="incomplete-reason" data-code={r.code} dir="auto">{reasonText(r, tr, trd)}</li>)}</ul></div>
+          )}
+          {!o.eligible && (
+            <div data-testid="badge-ineligible"><StatusPill tone="need" icon="ban"><T>Not eligible</T></StatusPill>
+              <ul className="plain-list small">{o.ineligible.length ? o.ineligible.map((r, i) => <li key={i} data-testid="ineligible-reason" data-code={r.code} dir="auto">{reasonText({ ...r, text: o.ineligibleReason ?? '' }, tr, trd)}</li>) : <li dir="auto">{o.ineligibleReason}</li>}</ul></div>
+          )}
+          {o.complete && o.eligible && !o.suggested && o.notSuggested && <div className="small muted" data-testid="not-suggested-reason" dir="auto">{reasonText({ ...o.notSuggested, text: o.notSuggestedReason ?? '' }, tr, trd)}</div>}
+          {o.warnings.map((w, i) => (
+            <div key={i} className="small" data-testid="option-warning" data-from={w.from}>
+              <Icon name={w.from === 'sender' ? 'alert' : 'info'} size={14} /> {w.from === 'compare' ? reasonText(w, tr, trd) : <span dir="auto">{w.text}</span>}
+            </div>
+          ))}
+        </div>
+      </td>
+      <td className="action-col" data-label={tr('Actions')}>
+        {o.chosen ? <StatusPill tone="ok" icon="check"><span data-testid="badge-chosen"><T>Chosen</T></span></StatusPill> : (
+          <>
+            <button type="button" className="button" data-testid="choose" disabled={!canEdit || !can || busy} title={why ?? undefined} onClick={onChoose}><Icon name="check" size={16} /><T>Choose this option</T></button>
+            {why && <div className="small muted" data-testid="choose-why">{why}</div>}
+          </>
+        )}
+      </td>
+    </tr>
+  );
+}
+
+/** The margin that is SUGGESTED for the chosen option. No control here confirms it: the margin is confirmed when the quotation is prepared. */
+function MarginBox({ margin }: { margin: MarginPreview }) {
+  const s = margin.suggestion;
+  return (
+    <div className="note-box" data-testid="margin-box" style={{ display: 'block' }}>
+      <h3 style={{ margin: 0 }}><Icon name="percent" size={18} /> {s.source === 'rule' ? <T vars={{ pct: s.pct }}>{'Suggested margin {pct}% (a margin rule matched)'}</T> : <T vars={{ pct: s.pct }}>{'Suggested margin {pct}% (company default)'}</T>}</h3>
+      {s.source === 'rule' && s.note && <p className="small muted" style={{ margin: '4px 0 0' }} dir="auto" data-testid="margin-rule-note">{s.note}</p>}
+      {margin.cost && <p style={{ margin: '4px 0 0' }} data-testid="margin-cost"><T>Cost</T>: <Latin>{margin.cost.currency} {money(margin.cost.amount)}</Latin>{margin.price != null && <> · <T>At that margin the price would be</T> <b><Latin>{margin.cost.currency} {money(margin.price)}</Latin></b>.</>}</p>}
+      {margin.below && margin.minimum != null && (
+        <p style={{ margin: '6px 0 0' }} data-testid="margin-minimum-warning" role="status"><StatusPill tone="need" icon="alert"><T vars={{ pct: s.pct, min: margin.minimum, mode: s.mode }}>{'A margin of {pct}% is below the company’s minimum of {min}% for {mode}. You can still go on.'}</T></StatusPill></p>
+      )}
+      <p className="small muted" style={{ margin: '6px 0 0' }}><T>This is only a suggestion. You confirm the margin when you prepare the quotation.</T></p>
+    </div>
+  );
+}

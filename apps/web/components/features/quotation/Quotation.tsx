@@ -1,0 +1,235 @@
+'use client';
+import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+import { apiFetch, errorText, json } from '@/lib/client';
+import { formatWhen } from '@/lib/rfq';
+import { LANGUAGES, parsePct, sellAt, type DraftView, type QuotationData, type SanctionsHit } from '@/lib/quotation';
+import { Card, Icon, Latin } from '@/components/ui';
+import { T, TD, useLang, useTr, useTrD } from '@/components/T';
+
+interface Notice { kind: 'changed' | 'signature'; }
+type Said = { ok: boolean; text: string } | null;
+
+async function call(path: string, method: string, body: unknown, down: string): Promise<{ ok: boolean; status: number; data: any; text: string }> {
+  const r = await apiFetch(path, json(method, body)).catch(() => null);
+  if (!r) return { ok: false, status: 0, data: null, text: down };
+  const copy = r.clone();
+  if (r.ok) return { ok: true, status: r.status, data: await r.json().catch(() => null), text: '' };
+  const data = await copy.json().catch(() => null);
+  return { ok: false, status: r.status, data, text: await errorText(r) };
+}
+
+/** Step 3, "Quotation": confirm the margin, make the draft, read it, press Send. Nothing is sent until the person presses Send on the draft they read. */
+export function Quotation({ rfqId, canEdit, data }: { rfqId: string; canEdit: boolean; data: QuotationData }) {
+  const q = data.quotation, draft = data.draft;
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [revising, setRevising] = useState(false);
+  const sent = q?.status === 'sent' || q?.status === 'accepted';
+  return (
+    <Card as="section" className="section-card" aria-labelledby="quote-h" data-testid="quotation">
+      <h2 id="quote-h"><T>Quotation</T></h2>
+      <p className="note-box" data-testid="quotation-note"><Icon name="info" /><span><T>The quotation shows the selling price only: never the cost, the margin or who the partner is. Nothing is sent until you press Send.</T></span></p>
+      {!q && data.chosen && !data.chosen.usable && <p className="notice" role="status" data-testid="quotation-unusable"><T>The chosen option can no longer be used (the prices were compared again, or it is not eligible). Choose an option again in the comparison.</T></p>}
+      {(!q || revising) && data.chosen?.usable && canEdit && <MarginForm rfqId={rfqId} data={data} revise={revising} onDone={() => setRevising(false)} />}
+      {!q && !canEdit && <p className="muted" style={{ margin: 0 }}><T>This RFQ is not yours, so you can read it but not make the quotation.</T></p>}
+      {q && !revising && (
+        <>
+          <Summary q={q} rfqId={rfqId} />
+          {q.status === 'draft' && draft && <DraftCard key={draft.hash} rfqId={rfqId} draft={draft} canEdit={canEdit} notice={notice} setNotice={setNotice} />}
+          {sent && <SentLine q={q} />}
+          {q.status === 'draft' && canEdit && <Withdraw rfqId={rfqId} />}
+          {sent && canEdit && <div><button type="button" className="button" data-testid="revise-start" onClick={() => setRevising(true)}><Icon name="edit" /><T>Make a revised quotation</T></button></div>}
+        </>
+      )}
+    </Card>
+  );
+}
+
+function Summary({ q, rfqId }: { q: NonNullable<QuotationData['quotation']>; rfqId: string }) {
+  const lang = useLang();
+  const money = (n: number) => `${q.currency} ${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return (
+    <div className="stack" data-testid="quotation-summary" data-version={q.version} data-status={q.status}>
+      <dl className="facts">
+        <div><dt><T>Selling price</T></dt><dd data-testid="quotation-sell"><Latin>{money(q.sell)}</Latin></dd></div>
+        <div><dt><T>Valid until</T></dt><dd data-testid="quotation-valid"><Latin>{q.validUntil}</Latin></dd></div>
+        <div><dt><T>Version</T></dt><dd><Latin>{q.version}</Latin></dd></div>
+        <div><dt><T>PDF</T></dt><dd>{q.hasPdf ? <a className="task-link" href={`/api/proxy/rfqs/${encodeURIComponent(rfqId)}/quotation/pdf?version=${q.version}`} target="_blank" rel="noreferrer" data-testid="quotation-pdf"><Icon name="file" size={16} /> <T>Open the PDF</T></a> : <span className="muted"><T>none</T></span>}</dd></div>
+      </dl>
+      <div className="note-box" data-testid="quotation-inside"><Icon name="lock" /><span><T vars={{ cost: money(q.cost), margin: String(q.marginPct) }}>{'For you only (never on the PDF or in the mail): cost {cost}, margin {margin}%.'}</T></span></div>
+      {q.belowMinimum && q.minimumWarning && <p className="notice" role="status" data-testid="quotation-below-min"><T>The margin is below the company’s minimum. You can still go on.</T></p>}
+      <p className="muted small" style={{ margin: 0 }}>{formatWhen(q.createdAt, lang)}</p>
+    </div>
+  );
+}
+
+function SentLine({ q }: { q: NonNullable<QuotationData['quotation']> }) {
+  const lang = useLang();
+  return <p className="notice" role="status" data-testid="quotation-sent"><Icon name="check" /> <T vars={{ when: q.sentAt ? formatWhen(q.sentAt, lang) : '' }}>{'Sent on {when}.'}</T></p>;
+}
+
+function Withdraw({ rfqId }: { rfqId: string }) {
+  const tr = useTr();
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<Said>(null);
+  async function go() {
+    setBusy(true); setMsg(null);
+    const r = await call(`/rfqs/${encodeURIComponent(rfqId)}/quotation`, 'DELETE', undefined, tr('The service is not answering. Try again in a moment.'));
+    setBusy(false);
+    if (!r.ok) return setMsg({ ok: false, text: r.text });
+    router.refresh();
+  }
+  return (
+    <div className="row-wrap">
+      <button type="button" className="button" disabled={busy} data-testid="quotation-withdraw" onClick={() => void go()}><Icon name="trash" /><T>Withdraw this draft</T></button>
+      {msg && <span className="form-error" role="alert">{msg.text}</span>}
+    </div>
+  );
+}
+
+/** The margin is confirmed by a person: pressing "Use this margin" (the suggestion) or typing one. The draft is not made until they do. */
+function MarginForm({ rfqId, data, revise, onDone }: { rfqId: string; data: QuotationData; revise: boolean; onDone: () => void }) {
+  const tr = useTr();
+  const trd = useTrD();
+  const router = useRouter();
+  const sug = data.margin?.suggestedPct ?? null;
+  const [text, setText] = useState(sug != null ? String(sug) : '');
+  const [confirmed, setConfirmed] = useState(false);   // the suggestion is only in the box: it counts once the person presses the button or types
+  const [language, setLanguage] = useState<'en' | 'ar' | 'both'>('en');
+  const [showRouting, setShowRouting] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<Said>(null);
+  const pct = parsePct(text);
+  const cost = data.chosen?.cost ?? null, cur = data.chosen?.currency ?? '';
+  const min = data.margin?.minimumPct ?? null;
+  const below = pct != null && min != null && pct < min;
+  const ready = confirmed && pct != null;
+  async function make() {
+    if (pct == null) return;
+    setBusy(true); setMsg(null);
+    const r = await call(`/rfqs/${encodeURIComponent(rfqId)}/quotation${revise ? '/revise' : ''}`, 'POST', { marginPct: pct, language, showRouting }, tr('The service is not answering. Try again in a moment.'));
+    setBusy(false);
+    if (!r.ok) return setMsg({ ok: false, text: r.text });
+    onDone(); router.refresh();
+  }
+  return (
+    <div className="stack" data-testid="margin-form">
+      <h3 style={{ margin: 0 }}><T>Confirm the margin</T></h3>
+      {cost != null && <p style={{ margin: 0 }} data-testid="margin-cost"><T vars={{ cost: `${cur} ${cost.toLocaleString('en-US', { minimumFractionDigits: 2 })}` }}>{'The cost of the chosen option is {cost}.'}</T></p>}
+      {sug != null && (
+        <div className="row-wrap" data-testid="margin-suggestion">
+          <span><T vars={{ pct: String(sug) }}>{'Suggested margin: {pct}%'}</T>{data.margin?.source === 'rule' ? <> (<T>from a margin rule</T>)</> : <> (<T>the company’s usual</T>)</>}</span>
+          <button type="button" className="button" data-testid="margin-use" disabled={confirmed && text === String(sug)} onClick={() => { setText(String(sug)); setConfirmed(true); }}><Icon name="check" /><T>Use this margin</T></button>
+        </div>
+      )}
+      <label className="field" style={{ maxInlineSize: 220 }}><span><T>Margin (percent)</T></span>
+        <input className="input" name="marginPct" inputMode="decimal" value={text} onChange={(e) => { setText(e.target.value); setConfirmed(true); }} data-testid="margin-input" aria-invalid={text !== '' && pct == null} /></label>
+      {text !== '' && pct == null && <p className="form-error" role="alert"><T>Give a number from 0 up to (not including) 100.</T></p>}
+      {!confirmed && <p className="muted" style={{ margin: 0 }} data-testid="margin-unconfirmed"><T>The margin is yours to decide: press “Use this margin” or type one. The draft is not made until you do.</T></p>}
+      {ready && cost != null && <p style={{ margin: 0 }} data-testid="margin-preview"><b><T vars={{ price: `${cur} ${sellAt(cost, pct!).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` }}>{'Selling price at this margin: {price}'}</T></b></p>}
+      {below && <p className="notice" role="status" data-testid="margin-below-min"><T vars={{ min: String(min) }}>{'This margin is below the company’s minimum of {min}%. You can still go on.'}</T></p>}
+      <div className="inline-form">
+        <label className="field" style={{ maxInlineSize: 260 }}><span><T>Language of the quotation</T></span>
+          <select className="input" name="quoteLanguage" value={language} onChange={(e) => setLanguage(e.target.value as 'en' | 'ar' | 'both')} data-testid="quotation-language">
+            {LANGUAGES.map((l) => <option key={l.value} value={l.value}>{trd(l.label)}</option>)}
+          </select></label>
+        <label className="switch-row"><span className="switch"><input type="checkbox" name="showRouting" role="switch" checked={showRouting} onChange={(e) => setShowRouting(e.target.checked)} data-testid="show-routing" /><i /></span>
+          <span className="switch-text"><b><T>Show the customer whether it is direct or via transshipment</T></b></span></label>
+      </div>
+      <div className="row-wrap">
+        <button type="button" className="button primary" disabled={!ready || busy} data-testid="quotation-make" onClick={() => void make()}><Icon name="edit" /><T>Make the draft</T></button>
+        {revise && <button type="button" className="button" onClick={onDone}><T>Cancel</T></button>}
+      </div>
+      {msg && <p className="form-error" role="alert" data-testid="quotation-error">{msg.text}</p>}
+    </div>
+  );
+}
+
+/** The draft as the person reads it: To, Cc, subject, body (editable until sent), the PDF, the sanctions lines and the Send button, which sends the hash of what is on screen. */
+function DraftCard({ rfqId, draft, canEdit, notice, setNotice }: { rfqId: string; draft: DraftView; canEdit: boolean; notice: Notice | null; setNotice: (n: Notice | null) => void }) {
+  const tr = useTr();
+  const router = useRouter();
+  const [to, setTo] = useState(draft.to.join(', '));
+  const [cc, setCc] = useState(draft.cc.join(', '));
+  const [subject, setSubject] = useState(draft.subject);
+  const [body, setBody] = useState(draft.body);
+  const [hash, setHash] = useState(draft.hash);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<Said>(null);
+  const [blocked, setBlocked] = useState<SanctionsHit[] | null>(draft.sanctions.blocked ? draft.sanctions.hits : null);
+  const list = (s: string) => s.split(/[,;\s]+/).map((x) => x.trim().toLowerCase()).filter(Boolean);
+  const dirty = subject !== draft.subject || body !== draft.body || list(to).join() !== draft.to.join() || list(cc).join() !== draft.cc.join();
+  const down = tr('The service is not answering. Try again in a moment.');
+
+  async function save() {
+    setBusy(true); setMsg(null);
+    const r = await call(`/rfqs/${encodeURIComponent(rfqId)}/quotation/message`, 'PATCH', { to: list(to), cc: list(cc), subject, body }, down);
+    setBusy(false);
+    if (!r.ok) return setMsg({ ok: false, text: r.text });
+    setHash(r.data.hash); setNotice(null); setMsg({ ok: true, text: tr('Saved') }); router.refresh();
+  }
+  async function send() {
+    setBusy(true); setMsg(null);
+    const r = await call(`/rfqs/${encodeURIComponent(rfqId)}/messages/${encodeURIComponent(draft.id)}/send`, 'POST', { content_hash: hash }, down);
+    setBusy(false);
+    if (r.ok) { setNotice(null); router.refresh(); return; }
+    const code = r.data?.error?.code as string | undefined, cur = r.data?.error?.params?.current as { to: string[]; cc: string[]; subject: string; body: string; hash: string } | undefined;
+    if ((code === 'changed_read_again' || code === 'signature_changed_show_again') && cur) {
+      setTo(cur.to.join(', ')); setCc(cur.cc.join(', ')); setSubject(cur.subject); setBody(cur.body); setHash(cur.hash);
+      setNotice({ kind: code === 'changed_read_again' ? 'changed' : 'signature' });
+      return;
+    }
+    if (code === 'sanctions_blocked') { setBlocked((r.data?.error?.params?.hits as SanctionsHit[]) ?? []); return; }
+    setMsg({ ok: false, text: r.text });
+  }
+  const s = draft.sanctions;
+  return (
+    <div className="stack" data-testid="quotation-draft" data-status={draft.status}>
+      <h3 style={{ margin: 0 }}><T>The mail to the customer</T></h3>
+      {notice?.kind === 'changed' && <p className="notice" role="alert" data-testid="notice-changed"><T>The message changed after you opened it. Read it again below, then press Send.</T></p>}
+      {notice?.kind === 'signature' && <p className="notice" role="alert" data-testid="notice-signature"><T>Your signature was added at the end of the message. Read it again below, then press Send.</T></p>}
+      {draft.recipientBasis === 'requester' && <p className="notice" role="status"><T>This goes to the person who asked inside the company, not to the customer.</T></p>}
+      <label className="field"><span><T>To</T></span><input className="input" name="quoteTo" dir="ltr" value={to} onChange={(e) => setTo(e.target.value)} disabled={!canEdit} data-testid="draft-to" /></label>
+      <label className="field"><span><T>Cc</T></span><input className="input" name="quoteCc" dir="ltr" value={cc} onChange={(e) => setCc(e.target.value)} disabled={!canEdit} data-testid="draft-cc" /></label>
+      <label className="field"><span><T>Subject</T></span><input className="input" name="quoteSubject" dir="auto" value={subject} onChange={(e) => setSubject(e.target.value)} disabled={!canEdit} data-testid="draft-subject" /></label>
+      <label className="field"><span><T>Text</T></span><textarea className="input" name="quoteBody" dir="auto" rows={12} value={body} onChange={(e) => setBody(e.target.value)} disabled={!canEdit} data-testid="draft-body" /></label>
+      {draft.attachment && <p style={{ margin: 0 }} data-testid="draft-attachment"><Icon name="file" size={16} /> <T>Attached:</T> <Latin>{draft.attachment.filename}</Latin></p>}
+
+      <div className="stack" data-testid="draft-sanctions">
+        {s.notScreened && <p className="notice" role="status" data-testid="draft-not-screened"><TD>{s.notScreened}</TD></p>}
+        {s.warnings.map((w, i) => <p key={i} className="notice" role="status" data-testid="draft-stale-warning"><T>Warning:</T> <span dir="auto">{w}</span></p>)}
+        {blocked && (
+          <div className="notice" role="alert" data-testid="draft-blocked">
+            <p style={{ margin: 0 }}><b><T>A possible sanctions match must be reviewed before this can be sent.</T></b></p>
+            <ul className="plain-list">{blocked.map((h) => <li key={h.id} dir="auto"><Latin>{h.partyName}</Latin> ~ <Latin>{h.entryName}</Latin> (<Latin>{h.listName}</Latin>)</li>)}</ul>
+            <a className="task-link" href="#sanc-h" data-testid="draft-review-link"><T>Go to the sanctions check</T></a>
+          </div>
+        )}
+      </div>
+
+      {canEdit ? (
+        <div className="row-wrap">
+          <button type="button" className="button" disabled={busy || !dirty} data-testid="draft-save" onClick={() => void save()}><T>Save changes</T></button>
+          <button type="button" className="button primary" disabled={busy || dirty || !!blocked || draft.status !== 'draft'} data-testid="draft-send" onClick={() => void send()}><Icon name="send" /><T>Send</T></button>
+          {dirty && <span className="muted small"><T>Save your changes before you send.</T></span>}
+        </div>
+      ) : <p className="muted" style={{ margin: 0 }}><T>This RFQ is not yours, so you can read the draft but not send it.</T></p>}
+      {msg && <p className={msg.ok ? 'muted' : 'form-error'} role={msg.ok ? 'status' : 'alert'} data-testid="draft-msg">{msg.text}</p>}
+      {draft.status === 'failed' && <FailedLine rfqId={rfqId} id={draft.id} />}
+    </div>
+  );
+}
+
+function FailedLine({ rfqId, id }: { rfqId: string; id: string }) {
+  const router = useRouter();
+  const tr = useTr();
+  const [msg, setMsg] = useState<string | null>(null);
+  return (
+    <div className="stack" data-testid="draft-failed">
+      <p className="form-error" role="alert"><T>The mail was not sent. It may or may not have reached the recipient: decide whether to try again.</T></p>
+      <button type="button" className="button" data-testid="draft-reopen" onClick={() => void call(`/rfqs/${encodeURIComponent(rfqId)}/messages/${encodeURIComponent(id)}/reopen`, 'POST', undefined, tr('The service is not answering. Try again in a moment.')).then((r) => (r.ok ? router.refresh() : setMsg(r.text)))}><T>Open it again</T></button>
+      {msg && <span className="form-error">{msg}</span>}
+    </div>
+  );
+}

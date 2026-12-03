@@ -9,7 +9,7 @@ import { Card, Icon } from '@/components/ui';
 import { T, TD, useTr, useTrD } from '@/components/T';
 
 const CARGO_TYPES = [
-  { value: 'general', label: uiText('General cargo') }, { value: 'dangerous', label: uiText('Dangerous goods') },
+  { value: 'dangerous_goods', label: uiText('Dangerous goods') },   // the server takes dangerous_goods, reefer and out_of_gauge; "Any cargo" covers the rest
   { value: 'reefer', label: uiText('Reefer') }, { value: 'out_of_gauge', label: uiText('Out of gauge') },
 ];
 type Row = { mode: string; originCountry: string; destCountry: string; cargoType: string; assigneeId: string; enabled: boolean };
