@@ -1,0 +1,303 @@
+import { createHash } from 'node:crypto';
+import { withTenant, type Db, type Tx } from '@spot/db';
+import { addTimeline, AUTOMATION, audit, loadPortResolver, type JsonReader } from '@spot/kernel';
+import {
+  classifyInside, insideStanding, likelyDuplicate, linkKeys, makeInsideCheck, matchCustomer, mightBeEnquiry, needsPerson, noiseReason, readEnquiry, readPlainRequest,
+  refsInNewText, type AllotUser, type CustomerCandidate, type DupRfq, type EnquiryRead, type InboundMail, type ReadPlace, type TriageKind,
+} from '../read/index.ts';
+import { decideAssignment, type AllotResult, type AssignmentRule } from './assignment.ts';
+import { upsertQuestionsDraft } from './drafts.ts';
+import { createRfq, type Mode, type NewLane, type Note, type NewRfq } from './rfq.ts';
+
+/**
+ * Every mail ends as handled, RFQ, person or noise, with a stated reason; none is dropped (product spec, section 4 and 6).
+ * The ledger row is written FIRST (outcome "received") in its own transaction, so a crash never leaves a mail with no trace; the mail is then
+ * processed in a second transaction, and a failure there turns the row into a card for a person, with the error. The text of the mail is read in
+ * memory and never stored: the ledger and the cards keep sender, subject, time and the outcome only.
+ */
+export type InboundOutcome =
+  | { outcome: 'rfq'; rfqId: string; reference: string; reason: string }
+  | { outcome: 'handled'; rfqId: string | null; reason: string }
+  | { outcome: 'person'; triageId: string; reason: string }
+  | { outcome: 'noise'; reason: string }
+  | { outcome: 'duplicate_mail'; reason: string };
+
+export interface InboundOptions { reader: JsonReader | null; now?: Date }
+interface MailboxRow { id: string; kind: 'personal' | 'common'; user_id: string; address: string }
+
+export const messageKey = (m: Pick<InboundMail, 'messageId' | 'mailboxId' | 'providerId'>) =>
+  createHash('sha256').update((m.messageId ? `mid:${m.messageId.trim().replace(/^<|>$/g, '').toLowerCase()}` : `pid:${m.mailboxId}:${m.providerId}`)).digest('hex');
+
+const cut = (s: string | null | undefined, n: number) => (s ?? '').slice(0, n);
+const snakeToCamel = (k: string) => k.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
+/** The mode and equipment as one comparable string. Keys are sorted: Postgres does not keep the order a JSON object was written in. */
+const equipmentKey = (mode: string | null, eq: Record<string, unknown>) => [mode, ...Object.entries(eq).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${k}${v}`)].filter(Boolean).join(' ');
+export const camelEquipment = (e: Record<string, unknown>) => Object.fromEntries(Object.entries(e).map(([k, v]) => [snakeToCamel(k), v]));
+
+/** The entry point the worker calls for each mail a mailbox read hands over. Idempotent: the same mail twice is the same ledger row. */
+export async function handleInbound(db: Db, tenantId: string, mail: InboundMail, o: InboundOptions): Promise<InboundOutcome> {
+  const now = o.now ?? new Date();
+  const key = messageKey(mail);
+  // 1. the ledger row, first and on its own
+  const ledgerId = await withTenant(db, tenantId, async (tx) => {
+    const r = await tx.query(
+      `INSERT INTO inbound_ledger (tenant_id, mailbox_id, message_key, from_addr, subject, received_at) VALUES (app_current_tenant(), $1, $2, $3, $4, $5)
+       ON CONFLICT (tenant_id, mailbox_id, message_key) DO NOTHING RETURNING id`, [mail.mailboxId, key, cut(mail.from.address, 320).toLowerCase(), cut(mail.subject, 300), mail.receivedAt]);
+    return (r.rows[0]?.id as string | undefined) ?? null;
+  });
+  if (!ledgerId) return { outcome: 'duplicate_mail', reason: 'This mail was already taken in.' };
+  // 2. processing; a failure is never silent
+  try {
+    return await withTenant(db, tenantId, (tx) => processInbound(tx, mail, ledgerId, o.reader, now));
+  } catch (err) {
+    const reason = `Processing failed: ${cut(err instanceof Error ? err.message : String(err), 200)}`;
+    return withTenant(db, tenantId, async (tx) => {
+      const triageId = await openTriage(tx, ledgerId, mail, needsPerson('processing_failed', reason.slice(0, 250)));
+      await tx.query(`UPDATE inbound_ledger SET outcome = 'person', reason = $2, finished_at = now() WHERE id = $1`, [ledgerId, cut(reason, 400)]);
+      return { outcome: 'person' as const, triageId, reason };
+    });
+  }
+}
+
+async function openTriage(tx: Tx, ledgerId: string, mail: InboundMail, n: { kind: TriageKind; reason: string }): Promise<string> {
+  const row = (await tx.query(
+    `INSERT INTO triage_item (tenant_id, ledger_id, mailbox_id, provider_ref, kind, from_addr, from_name, subject, received_at, reason)
+     VALUES (app_current_tenant(), $1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+    [ledgerId, mail.mailboxId, mail.providerId, n.kind, cut(mail.from.address, 320).toLowerCase(), cut(mail.from.name, 200) || null, cut(mail.subject, 300), mail.receivedAt, n.reason])).rows[0];
+  return row.id as string;
+}
+const finish = (tx: Tx, ledgerId: string, outcome: 'handled' | 'rfq' | 'person' | 'noise', reason: string, rfqId: string | null = null, intent: string | null = null) =>
+  tx.query(`UPDATE inbound_ledger SET outcome = $2, reason = $3, rfq_id = $4, intent = $5, finished_at = now() WHERE id = $1`, [ledgerId, outcome, cut(reason, 400), rfqId, intent]);
+
+/** What the company is, as the readers need it. */
+async function loadContext(tx: Tx, mail: InboundMail) {
+  const company = (await tx.query(`SELECT trim(country) AS country FROM company`)).rows[0] as { country: string };
+  const settings = (await tx.query(`SELECT common_mailbox_address FROM company_setting`)).rows[0] as { common_mailbox_address: string | null };
+  const domains = (await tx.query(`SELECT domain FROM company_domain`)).rows.map((r) => r.domain as string);
+  const users = (await tx.query(`SELECT id, email, display_name, handle, role, status FROM app_user`)).rows as Array<{ id: string; email: string; display_name: string; handle: string | null; role: string; status: string }>;
+  const mailbox = (await tx.query(`SELECT id, kind, user_id, address FROM mailbox WHERE id = $1`, [mail.mailboxId])).rows[0] as MailboxRow | undefined;
+  const allotUsers: AllotUser[] = users.map((u) => ({ id: u.id, email: u.email, name: u.display_name, handle: u.handle, active: u.status === 'active' }));
+  const isInside = makeInsideCheck({ userEmails: users.filter((u) => u.status === 'active').map((u) => u.email), companyDomains: domains });
+  const resolver = (await loadPortResolver(tx));
+  return { company, settings, users, allotUsers, isInside, mailbox, resolver };
+}
+
+/** `force`: a person pressed "make an RFQ from it" on a card. They decide, so the sender check, the noise rules and link-first are not applied, and what cannot be read stays blank. */
+async function processInbound(tx: Tx, mail: InboundMail, ledgerId: string, reader: JsonReader | null, now: Date, force?: { userId: string }): Promise<InboundOutcome> {
+  // one mail at a time per company: two mailboxes holding the same mail must not both make an RFQ
+  await tx.query(`SELECT pg_advisory_xact_lock(hashtext(app_current_tenant()::text || ':inbound'))`);
+  const ctx = await loadContext(tx, mail);
+  const person = async (n: { kind: TriageKind; reason: string }): Promise<InboundOutcome> => {
+    const triageId = await openTriage(tx, ledgerId, mail, n);
+    await finish(tx, ledgerId, 'person', n.reason);
+    return { outcome: 'person', triageId, reason: n.reason };
+  };
+
+  // our own mail is never an enquiry
+  if (!force && ctx.mailbox && mail.from.address.toLowerCase() === ctx.mailbox.address.toLowerCase()) { const reason = 'our own mail (sent from this mailbox)'; await finish(tx, ledgerId, 'noise', reason); return { outcome: 'noise', reason }; }
+  const noise = force ? null : noiseReason({ from: mail.from.address, subject: mail.subject, body: mail.text });
+  if (noise) { await finish(tx, ledgerId, 'noise', noise); return { outcome: 'noise', reason: noise }; }
+
+  // LINK FIRST: a mail that belongs to an RFQ never makes a second one
+  const keys = linkKeys(mail);
+  const lookups = [...(keys.messageId ? [{ kind: 'message_id' as const, key: keys.messageId }] : []), ...keys.lookup];
+  let linked: { id: string; reference: string; assignee_id: string | null } | null = null, how = '';
+  for (const l of force ? [] : lookups) {
+    const r = (await tx.query(`SELECT r.id, r.reference, r.assignee_id FROM rfq_mail_link k JOIN rfq r ON r.id = k.rfq_id AND r.tenant_id = k.tenant_id WHERE k.kind = $1 AND k.key_hash = $2`, [l.kind, l.key])).rows[0];
+    if (r) { linked = r; how = l.kind === 'thread' ? 'the same conversation' : 'a reply or a copy of a mail we already hold'; break; }
+  }
+  if (!linked && !force) {
+    for (const ref of refsInNewText(mail.text)) {
+      const r = (await tx.query(`SELECT id, reference, assignee_id FROM rfq WHERE reference = $1`, [ref])).rows[0];
+      if (r) { linked = r; how = `its reference ${ref} in the new text`; break; }
+    }
+  }
+  if (linked) {
+    if (keys.messageId) await tx.query(`INSERT INTO rfq_mail_link (tenant_id, rfq_id, kind, key_hash) VALUES (app_current_tenant(), $1, 'message_id', $2) ON CONFLICT DO NOTHING`, [linked.id, keys.messageId]);
+    if (keys.thread) await tx.query(`INSERT INTO rfq_mail_link (tenant_id, rfq_id, kind, key_hash) VALUES (app_current_tenant(), $1, 'thread', $2) ON CONFLICT DO NOTHING`, [linked.id, keys.thread]);
+    await addTimeline(tx, { rfqId: linked.id, actor: AUTOMATION, kind: 'mail.arrived', data: { from: mail.from.address, subject: cut(mail.subject, 200), unverified: !mail.senderCheck.verified } });
+    if (linked.assignee_id) await tx.query(`INSERT INTO alert (tenant_id, user_id, kind, rfq_id, text) VALUES (app_current_tenant(), $1, 'mail_on_rfq', $2, $3)`, [linked.assignee_id, linked.id, `${linked.reference}: a new mail arrived on this RFQ.`]);
+    const reason = `belongs to ${linked.reference} (${how}); nothing was changed on it`;
+    await finish(tx, ledgerId, 'handled', reason, linked.id, 'linked');
+    return { outcome: 'handled', rfqId: linked.id, reason };
+  }
+
+  const raw = insideStanding(mail, ctx.isInside);
+  const standing = force && raw === 'inside_unverified' ? 'inside' : raw;
+  if (standing === 'inside_unverified') return person(needsPerson('inside_unverified', mail.senderCheck.note ? `(${mail.senderCheck.note})` : undefined));
+
+  const users: AllotUser[] = ctx.allotUsers;
+  const commonMailbox = ctx.settings.common_mailbox_address ?? '';
+  const resolver = ctx.resolver;
+  const ectx = { reader, resolver, companyCountry: ctx.company.country, today: now };
+
+  let read: EnquiryRead | null = null;
+  let source: NewRfq['source'] = ctx.mailbox?.kind === 'common' ? 'common_mailbox' : 'own_mailbox';
+  let customer: { name: string | null; email: string | null; contactName: string | null } = { name: null, email: null, contactName: null };
+  let requester: { id: string | null; email: string; name: string | null } | null = null;
+  let forwarder: { id: string | null; email: string } | null = null;
+  let allot: AllotResult = { status: 'none' };
+  let hold: 'customer' | 'contact' | null = null, heldReason: string | null = null;
+  const userByEmail = (e: string) => ctx.users.find((u) => u.email.toLowerCase() === e.toLowerCase() && u.status === 'active');
+  const notes: Note[] = [];
+
+  if (standing === 'inside') {
+    source = 'inside_mail';
+    const ic = await classifyInside(mail, { isInsideAddress: ctx.isInside, commonMailbox, users });
+    const sender = userByEmail(mail.from.address);
+    requester = { id: sender?.id ?? null, email: mail.from.address.toLowerCase(), name: mail.from.name ?? sender?.display_name ?? null };
+    allot = ic.allot as AllotResult;
+    if (ic.shape === 'other' && !force) return person(needsPerson('inside_other'));
+    if (ic.shape === 'forward') {
+      forwarder = { id: sender?.id ?? null, email: requester.email };
+      const orig = ic.original;
+      const asMail = { from: ic.customer?.address ?? orig.from, fromName: ic.customer?.name ?? orig.fromName, subject: orig.subject ?? mail.subject, body: orig.body || mail.text };
+      const res = await readEnquiry(asMail, ectx);
+      if (res.status === 'read') read = res.read;
+      else if (force) read = (await readPlainRequest({ from: asMail.from, fromName: asMail.fromName, subject: asMail.subject, body: asMail.body }, { ...ectx, isInsideAddress: ctx.isInside })).enquiry;
+      else if (res.status === 'failed') return person(needsPerson('processing_failed', res.reason));
+      else return person(needsPerson('unreadable', res.status === 'not_enquiry' ? res.reason : undefined));
+      if (ic.customer && !ctx.isInside(ic.customer.address)) customer = { name: read.customerName, email: ic.customer.address.toLowerCase(), contactName: ic.customer.name };
+      else { hold = 'customer'; heldReason = 'No sender outside the company was found in the forward: pick the customer.'; }
+    } else {
+      const pr = await readPlainRequest({ from: mail.from.address, fromName: mail.from.name, subject: mail.subject, body: ic.newText || mail.text }, { ...ectx, isInsideAddress: ctx.isInside });
+      read = pr.enquiry;
+      customer = { name: pr.customerName, email: pr.contactEmail, contactName: pr.contactName };
+      if (pr.modelFailed && !pr.customerName && !read.mode) return person(needsPerson('processing_failed', 'The model call failed and the rules could not read the request.'));
+    }
+  } else {
+    const res = await readEnquiry({ from: mail.from.address, fromName: mail.from.name, subject: mail.subject, body: mail.text }, ectx);
+    if (force && res.status !== 'read') {
+      // a person chose to make an RFQ from it: take what can be read (nothing guessed) and leave the rest blank
+      read = (await readPlainRequest({ from: mail.from.address, fromName: mail.from.name, subject: mail.subject, body: mail.text }, { ...ectx, isInsideAddress: ctx.isInside })).enquiry;
+    } else if (res.status === 'failed') return person(needsPerson('processing_failed', res.reason));
+    else if (res.status === 'unread') return person(needsPerson('unreadable', res.reason));
+    else if (res.status === 'not_enquiry') {
+      const maybe = mightBeEnquiry({ from: mail.from.address, subject: mail.subject, body: mail.text }, resolver);
+      if (maybe) return person(needsPerson('unreadable', maybe));
+      const reason = `not an enquiry (${res.reason})`; await finish(tx, ledgerId, 'noise', reason); return { outcome: 'noise', reason };
+    } else read = res.read;
+    customer = { name: read.customerName ?? mail.from.name, email: mail.from.address.toLowerCase(), contactName: mail.from.name };
+    allot = { status: 'none' };   // an outsider's allot line is ignored
+  }
+
+  // the customer: one clear match uses it; a new company with an email creates it; otherwise held until a person picks
+  const candidates: CustomerCandidate[] = await loadCandidates(tx);
+  const match = matchCustomer({ name: customer.name, contactName: customer.contactName, contactEmail: customer.email }, candidates);
+  let customerId: string | null = null, contactId: string | null = null;
+  if (match.status === 'one') { customerId = match.customerId; contactId = match.contactId ?? null; }
+  else if (match.status === 'new') {
+    customerId = (await tx.query(`INSERT INTO customer (tenant_id, name, name_norm, created_by) VALUES (app_current_tenant(), $1, $2, $3) RETURNING id`, [match.create.name, match.create.name.toLowerCase().replace(/[^a-z0-9؀-ۿ]+/g, ' ').trim(), 'system:intake'])).rows[0].id as string;
+    contactId = (await tx.query(`INSERT INTO customer_contact (tenant_id, customer_id, name, email) VALUES (app_current_tenant(), $1, $2, $3) RETURNING id`, [customerId, match.create.contactName ?? match.create.email, match.create.email])).rows[0].id as string;
+    await audit(tx, { actor: 'system:intake', action: 'customer.created', entity: 'customer', entityId: customerId, data: { name: match.create.name, from: 'mail' } });
+  } else if (!hold) {
+    hold = match.reason === 'no_name' ? 'customer' : 'contact';
+    heldReason = match.reason === 'several' ? 'Several customers could match: pick the contact.' : match.reason === 'no_email' ? 'The mail names a company but no email address for the contact: pick the contact.' : 'The mail does not say which company this is: pick the customer.';
+  }
+
+  // lane and notes
+  const r = read!;
+  const placeOut = (p: ReadPlace) => ({ text: p.text || null, code: p.status === 'known' ? p.code : null });
+  const o = placeOut(r.origin), d = placeOut(r.dest);
+  for (const p of [r.origin, r.dest]) if (p.status === 'known' && p.assumed) notes.push({ field: 'place', text: p.assumed });
+  const lane: NewLane = { mode: (r.mode ?? null) as Mode, originText: o.text, originLocode: o.code, destText: d.text, destLocode: d.code, equipment: camelEquipment(r.equipment as Record<string, unknown>) };
+  const flags: Note[] = r.flags.map((f) => ({ kind: f.kind, text: f.text }));
+  if (r.possibleSecondLeg) flags.push({ kind: 'possible_second_leg', text: `The customer's words suggest a second leg: "${r.possibleSecondLeg.evidence}". Confirm and add a lane by hand if it is one.` });
+  const assumptions: Note[] = [...r.assumptions.map((a) => ({ field: a.field, text: a.text })), ...notes];
+  const questions: Note[] = r.questions.map((q) => ({ field: q.field, text: q.text, options: q.options.map((x) => x.label) }));
+  if (!heldReason && r.blocks) heldReason = 'Rate requests are held until the route is clear.';
+
+  // assignment: first match wins
+  const country = async (c: string | null) => (c ? ((await tx.query(`SELECT trim(country) AS c FROM ref_unlocode WHERE code = $1`, [c])).rows[0]?.c as string | undefined) ?? null : null);
+  const rules = (await tx.query(`SELECT position, enabled, mode, origin_country, dest_country, cargo_type, assignee_id FROM assignment_rule`)).rows
+    .map((x) => ({ position: x.position, enabled: x.enabled, mode: x.mode, originCountry: x.origin_country?.trim() ?? null, destCountry: x.dest_country?.trim() ?? null, cargoType: x.cargo_type, assigneeId: x.assignee_id })) as AssignmentRule[];
+  const accountOwnerId = customerId ? ((await tx.query(`SELECT account_owner_id FROM customer WHERE id = $1`, [customerId])).rows[0]?.account_owner_id as string | null) : null;
+  const decided = decideAssignment({
+    allot, ownMailboxUserId: ctx.mailbox?.kind === 'personal' ? ctx.mailbox.user_id : null, accountOwnerId, rules, mode: r.mode,
+    originCountry: await country(o.code), destCountry: await country(d.code), flags: { dangerousGoods: r.cargo.dangerousGoods, reefer: r.cargo.reefer, outOfGauge: r.cargo.outOfGauge },
+    activeUserIds: new Set(ctx.users.filter((u) => u.status === 'active').map((u) => u.id)),
+  });
+  // a person who made the RFQ from a card takes it
+  const assignment = force ? { assigneeId: force.userId, how: 'manual' as const, note: null } : decided;
+
+  // duplicate guard: flagged, never merged; partners are held
+  const equipmentText = equipmentKey(r.mode, lane.equipment);
+  const cand: DupRfq = { customerId, customerEmail: customer.email, lanes: [{ origin: { locode: o.code, text: o.text }, dest: { locode: d.code, text: d.text } }], readyDate: r.cargo.readyDate, equipment: equipmentText, customerRef: r.customerRef, goods: r.cargo.goods };
+  const existing = await loadExisting(tx, customerId, customer.email, now);
+  const dup = likelyDuplicate(cand, existing, now);
+  if (dup?.id) {
+    const ref = (await tx.query(`SELECT reference FROM rfq WHERE id = $1`, [dup.id])).rows[0]?.reference as string | undefined;
+    heldReason = `Possible duplicate of ${ref ?? 'an earlier RFQ'} (same customer and lane within 14 days): partner requests are held until a person decides.`;
+  }
+
+  const created = await createRfq(tx, {
+    source, actor: 'system:intake', now,
+    customerId, contactId, customerEmail: customer.email, customerNameRead: customer.name, customerRef: r.customerRef, customerPickNeeded: hold,
+    goods: r.cargo.goods, weightKg: r.cargo.weightKg, volumeCbm: r.cargo.volumeCbm, pieces: r.cargo.pieces, dangerousGoods: r.cargo.dangerousGoods, reefer: r.cargo.reefer, outOfGauge: r.cargo.outOfGauge,
+    incoterm: r.cargo.incoterm, readyDate: r.cargo.readyDate, neededBy: r.cargo.neededBy, transshipmentPref: r.transshipment.pref, viaHubLocode: r.transshipment.viaHub?.status === 'known' ? r.transshipment.viaHub.code : null,
+    lane, flags, assumptions, openQuestions: questions, heldReason,
+    requestedById: requester?.id ?? null, requestedByEmail: requester?.email ?? null, requestedByName: requester?.name ?? null,
+    forwardedById: forwarder?.id ?? null, forwardedByEmail: forwarder?.email ?? null,
+    assignment, sourceMailboxId: ctx.mailbox?.id ?? null, sourceLedgerId: ledgerId, threadMessageId: mail.messageId, threadSubject: mail.subject,
+    unverifiedSender: standing === 'outside' && !mail.senderCheck.verified,
+    possibleDuplicateOf: dup?.id ?? null,
+  });
+  // the keys that tie later mail to this RFQ (hashes only)
+  if (keys.messageId) await tx.query(`INSERT INTO rfq_mail_link (tenant_id, rfq_id, kind, key_hash) VALUES (app_current_tenant(), $1, 'message_id', $2) ON CONFLICT DO NOTHING`, [created.id, keys.messageId]);
+  if (keys.thread) await tx.query(`INSERT INTO rfq_mail_link (tenant_id, rfq_id, kind, key_hash) VALUES (app_current_tenant(), $1, 'thread', $2) ON CONFLICT DO NOTHING`, [created.id, keys.thread]);
+  await upsertQuestionsDraft(tx, created.id, 'system:intake');
+  if (assignment.assigneeId) await tx.query(`INSERT INTO alert (tenant_id, user_id, kind, rfq_id, text) VALUES (app_current_tenant(), $1, 'rfq_new', $2, $3)`, [assignment.assigneeId, created.id, `${created.reference}: a new RFQ for you.`]);
+  const reason = `made ${created.reference} (${force ? 'by a person from a card' : source === 'inside_mail' ? 'from a colleague' : 'from the customer'}; ${assignment.assigneeId ? `assigned: ${assignment.how}` : `unassigned${assignment.note ? ': ' + assignment.note : ''}`})`;
+  await finish(tx, ledgerId, 'rfq', reason, created.id, 'new_enquiry');
+  return { outcome: 'rfq', rfqId: created.id, reference: created.reference, reason };
+}
+
+async function loadCandidates(tx: Tx): Promise<CustomerCandidate[]> {
+  const customers = (await tx.query(`SELECT id, name FROM customer`)).rows as Array<{ id: string; name: string }>;
+  const contacts = (await tx.query(`SELECT id, customer_id, name, email FROM customer_contact`)).rows as Array<{ id: string; customer_id: string; name: string | null; email: string | null }>;
+  return customers.map((c) => ({ id: c.id, name: c.name, contacts: contacts.filter((k) => k.customer_id === c.id).map((k) => ({ id: k.id, name: k.name, email: k.email })) }));
+}
+
+async function loadExisting(tx: Tx, customerId: string | null, email: string | null, now: Date): Promise<DupRfq[]> {
+  const rows = (await tx.query(
+    `SELECT r.id, r.customer_id, r.customer_email, r.status, r.created_at, to_char(r.ready_date, 'YYYY-MM-DD') AS ready_date, r.customer_ref, r.goods,
+            (SELECT json_agg(json_build_object('o', json_build_object('locode', l.origin_locode, 'text', l.origin_text), 'd', json_build_object('locode', l.dest_locode, 'text', l.dest_text), 'mode', l.mode, 'eq', l.equipment) ORDER BY l.seq) FROM rfq_lane l WHERE l.rfq_id = r.id) AS lanes
+     FROM rfq r WHERE r.status IN ('open', 'paused') AND r.created_at > $3::timestamptz - interval '15 days' AND (($1::uuid IS NOT NULL AND r.customer_id = $1) OR ($2::text IS NOT NULL AND r.customer_email = $2))`, [customerId, email, now])).rows;
+  return rows.map((r) => ({
+    id: r.id, customerId: r.customer_id, customerEmail: r.customer_email, status: r.status, createdAt: new Date(r.created_at), readyDate: (r.ready_date as string | null) ?? null,
+    customerRef: r.customer_ref, goods: r.goods,
+    equipment: ((r.lanes ?? []) as Array<{ mode: string | null; eq: Record<string, unknown> }>).map((l) => equipmentKey(l.mode, l.eq ?? {})).join(' / '),
+    lanes: ((r.lanes ?? []) as Array<{ o: { locode: string | null; text: string | null }; d: { locode: string | null; text: string | null } }>).map((l) => ({ origin: { locode: l.o.locode, text: l.o.text }, dest: { locode: l.d.locode, text: l.d.text } })),
+  }));
+}
+
+
+/**
+ * "Make an RFQ from it" on a card under Mail that needs a person. The caller fetched the mail again from its mailbox (never stored). The RFQ goes to the person who
+ * pressed the button; what could not be read stays blank. The card and the ledger row are updated, audited.
+ */
+export async function makeRfqFromCard(db: Db, tenantId: string, triageId: string, mail: InboundMail, userId: string, o: InboundOptions): Promise<{ rfqId: string; reference: string }> {
+  return withTenant(db, tenantId, async (tx) => {
+    const card = (await tx.query(`SELECT id, ledger_id FROM triage_item WHERE id = $1 AND state = 'open' FOR UPDATE`, [triageId])).rows[0];
+    if (!card) throw new Error('That card is already closed.');
+    const ledgerId = card.ledger_id ?? (await tx.query(
+      `INSERT INTO inbound_ledger (tenant_id, mailbox_id, message_key, from_addr, subject, received_at) VALUES (app_current_tenant(), $1, $2, $3, $4, $5)
+       ON CONFLICT (tenant_id, mailbox_id, message_key) DO UPDATE SET from_addr = EXCLUDED.from_addr RETURNING id`, [mail.mailboxId, messageKey(mail), cut(mail.from.address, 320).toLowerCase(), cut(mail.subject, 300), mail.receivedAt])).rows[0].id;
+    const out = await processInbound(tx, mail, ledgerId, o.reader, o.now ?? new Date(), { userId });
+    if (out.outcome !== 'rfq') throw new Error('No RFQ could be made from that mail.');
+    await tx.query(`UPDATE triage_item SET state = 'made_rfq', resolved_by = $2, resolved_at = now(), rfq_id = $3 WHERE id = $1`, [triageId, `user:${userId}`, out.rfqId]);
+    await audit(tx, { actor: `user:${userId}`, action: 'triage.made_rfq', entity: 'triage_item', entityId: triageId, data: { rfqId: out.rfqId } });
+    return { rfqId: out.rfqId, reference: out.reference };
+  });
+}
+
+
+/** Pieces as the lines a person types ("3 x 120 x 80 x 100 cm, 150 kg each"). */
+export const pieceLines = (pieces: Array<{ qty: number; length_cm: number; width_cm: number; height_cm: number; weight_kg: number | null }>) =>
+  pieces.map((p) => `${p.qty} x ${p.length_cm} x ${p.width_cm} x ${p.height_cm} cm${p.weight_kg ? `, ${p.weight_kg} kg each` : ''}`);
+
+/** What the readers need about the company, for a read that is not a mailbox mail (the paste box). */
+export async function readerContext(tx: Tx) {
+  const c = await loadContext(tx, { mailboxId: '00000000-0000-0000-0000-000000000000' } as InboundMail);
+  return { companyCountry: c.company.country, resolver: c.resolver, isInside: c.isInside };
+}

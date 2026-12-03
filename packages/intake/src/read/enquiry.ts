@@ -1,0 +1,327 @@
+import { z } from 'zod';
+import type { JsonReader, PortResolver } from '@spot/kernel';
+import { stripQuoted } from '@spot/mail';
+import { BLOCKING_FIELDS, FIELD_LABEL, blocks, missingFor, modeContradiction, placeQuestion, type Missing } from './ambiguity.ts';
+import { enquiryFlags, findSecondLeg, looksLikeEnquiry, readFacts, type Facts } from './enquiry-rules.ts';
+import { appearsIn, datesIn, numberAppears } from './ground.ts';
+import { externalIds, extractIds } from './identifiers.ts';
+import { resolvePlace, routeText } from './route.ts';
+import { EMAIL_RE, plainDigits } from './text.ts';
+import type { Assumption, Equipment, Flag, MailText, Mode, Piece, PossibleSecondLeg, Question, ReadPlace } from './types.ts';
+
+export { enquiryFlags, looksLikeEnquiry, readPieces } from './enquiry-rules.ts';
+export type { Facts } from './enquiry-rules.ts';
+
+/**
+ * Reading a customer's text as ONE lane: origin to destination in one mode with that mode's equipment, plus the cargo facts of the RFQ.
+ *   1. rules first (words, numbers and the place resolver), English and Arabic;
+ *   2. the model only for what the rules left open, through the JsonReader interface, and only when the cheap gate says it could be an enquiry;
+ *   3. the rules CHECK the model: every value must appear in the mail text (normalised) or it is dropped.
+ * A place is never guessed: what the resolver cannot pin down stays as the text as written, with status uncertain. A second leg is only REPORTED.
+ */
+
+export interface EnquiryContext {
+  reader: JsonReader | null;
+  /** Already `withAliases(company aliases).withHome(company country)`. */
+  resolver: PortResolver;
+  /** ISO 3166 alpha-2 of the company: decides numeric dates (month/day only for US and PH) and tons. */
+  companyCountry: string;
+  today: Date;
+}
+
+export interface EnquiryRead {
+  mode: Mode | null;
+  origin: ReadPlace;
+  dest: ReadPlace;
+  equipment: Equipment;
+  /** The customer's company as written in the mail when the mail names one (the sender's display name for a plain mail); never invented. */
+  customerName: string | null;
+  customerEmail: string | null;
+  customerRef: string | null;
+  cargo: {
+    goods: string | null; weightKg: number | null; volumeCbm: number | null; pieces: Piece[];
+    dangerousGoods: boolean; reefer: boolean; outOfGauge: boolean;
+    incoterm: string | null; readyDate: string | null; neededBy: string | null; urgency: 'urgent' | null;
+  };
+  /** The customer's preference only: "direct only", or "via Jebel Ali". Never a second lane. */
+  transshipment: { pref: 'direct_only' | 'acceptable' | 'via_hub'; viaHub: ReadPlace | null };
+  flags: Flag[];
+  assumptions: Assumption[];
+  questions: Question[];
+  missing: Missing[];
+  /** Partner requests wait: a blocking gap or question, or a place nobody has confirmed yet. */
+  blocks: boolean;
+  /** Reported, never acted on: the coordinator confirms and adds a second lane. */
+  possibleSecondLeg: PossibleSecondLeg | null;
+  /** Container, booking and B/L numbers the mail quotes, kept to link later mail. */
+  ids: string[];
+  confidence: 'certain' | 'likely' | 'unsure';
+  readBy: 'rules' | 'model' | 'rules+model';
+  /** The model was asked and failed (an API error); the rules read stands. */
+  modelFailed: boolean;
+}
+
+/** What reading a mail gave. A failed model call is never "not an enquiry". */
+export type EnquiryResult =
+  | { status: 'read'; read: EnquiryRead }
+  | { status: 'not_enquiry'; by: 'rules' | 'model'; reason: string }
+  /** The model call FAILED and the rules could not read it: a person looks (triage kind processing_failed). */
+  | { status: 'failed'; reason: string }
+  /** It passed the gate but nothing could be read and the model had no usable answer: a person looks (triage kind unreadable). */
+  | { status: 'unread'; reason: string };
+
+// ── the model ──
+const ModelZ = z.object({
+  is_enquiry: z.boolean(), customer_name: z.string().max(200), mode: z.enum(['FCL', 'LCL', 'AIR', 'FTL', 'LTL', 'none']),
+  origin: z.string().max(120), destination: z.string().max(120), goods: z.string().max(300),
+  container_type: z.string().max(30), container_count: z.number().int().min(0).max(10000), trucks: z.number().int().min(0).max(1000), truck_type: z.string().max(40),
+  pallets: z.number().int().min(0).max(100000), pieces: z.number().int().min(0).max(100000),
+  weight_kg: z.number().min(0).max(1e9), volume_cbm: z.number().min(0).max(1e7), incoterm: z.string().max(10),
+  ready_date: z.string().max(10), needed_by: z.string().max(10),
+  transshipment: z.enum(['direct_only', 'via_hub', 'none']), via_hub: z.string().max(120),
+  confidence: z.enum(['certain', 'likely', 'unsure']), unsure_fields: z.array(z.string().max(40)).max(20),
+});
+export type ModelEnquiry = z.infer<typeof ModelZ>;
+
+// Plain (not nullable) on purpose: the model API refuses a schema with many optional fields. "" and 0 mean "not stated".
+const str = (description: string) => ({ type: 'string', description });
+export const ENQUIRY_SCHEMA = {
+  type: 'object',
+  properties: {
+    is_enquiry: { type: 'boolean', description: 'true only when the sender is asking for a freight quote or rate for a shipment' },
+    customer_name: str('the sender\'s company as written in the mail; empty when not stated'),
+    mode: { type: 'string', enum: ['FCL', 'LCL', 'AIR', 'FTL', 'LTL', 'none'], description: 'FCL full container, LCL part container, AIR air freight, FTL full truck, LTL part truck load; none when the mail does not say' },
+    origin: str('the place the cargo ships from, copied exactly as written in the mail (in the language written); empty when not stated'),
+    destination: str('the place the cargo goes to, copied exactly as written in the mail; empty when not stated'),
+    goods: str('the cargo, copied as written; empty when not stated'),
+    container_type: str('for example 20GP, 40GP, 40HC; empty when the mail does not say the type'),
+    container_count: { type: 'integer', description: 'number of containers; 0 when not stated' },
+    trucks: { type: 'integer', description: 'number of trucks; 0 when not stated' },
+    truck_type: str('for example tautliner, flatbed, reefer; empty when not stated'),
+    pallets: { type: 'integer', description: 'number of pallets; 0 when not stated' },
+    pieces: { type: 'integer', description: 'number of pieces or cartons; 0 when not stated' },
+    weight_kg: { type: 'number', description: 'total weight in kilograms (convert tonnes); 0 when not stated' },
+    volume_cbm: { type: 'number', description: 'total volume in cubic metres; 0 when not stated' },
+    incoterm: str('EXW, FOB, CIF ...; empty when not stated'),
+    ready_date: str('YYYY-MM-DD, only when the mail gives a date; empty otherwise'),
+    needed_by: str('YYYY-MM-DD, only when the mail gives a date; empty otherwise'),
+    transshipment: { type: 'string', enum: ['direct_only', 'via_hub', 'none'], description: 'direct_only when the customer says direct only / no transshipment; via_hub when the customer names a transshipment port; else none' },
+    via_hub: str('the named transshipment port as written; empty when none'),
+    confidence: { type: 'string', enum: ['certain', 'likely', 'unsure'] },
+    unsure_fields: { type: 'array', items: { type: 'string' }, description: 'names of the fields above whose value you are not sure the sender meant' },
+  },
+  required: ['is_enquiry', 'customer_name', 'mode', 'origin', 'destination', 'goods', 'container_type', 'container_count', 'trucks', 'truck_type', 'pallets', 'pieces', 'weight_kg', 'volume_cbm', 'incoterm', 'ready_date', 'needed_by', 'transshipment', 'via_hub', 'confidence', 'unsure_fields'],
+  additionalProperties: false,
+};
+export const ENQUIRY_INSTRUCTIONS = `You read an email, in English or Arabic, received by a freight forwarder and decide whether the sender is asking for a quote for moving cargo as ONE shipment from one place to one place.
+Copy only what the email actually says, in the words written. Never guess a value: use "" or 0 when it is not stated. Weights in kilograms (convert tonnes), volumes in cubic metres.
+mode: FCL for full containers, LCL for a part container, AIR for air freight, FTL for a full truck, LTL for a part truck load; none when the mail does not say.
+If the mail names a second leg (for example by sea to a port, then by truck inland), describe only the FIRST leg; the second is handled by a person.
+When a value could mean two things, still give your best reading but list its field in unsure_fields.
+Set is_enquiry to false for newsletters, invoices, receipts, automatic replies, replies to a quote already sent, and anything that is not a request to move cargo.`;
+
+const MODE_WORDS: Record<Mode, RegExp> = {
+  FCL: /\bfcl\b|container|\b(?:20|40|45)\s*['’]?\s*(?:ft|gp|dc|hc|hq|rf|ot)\b|full container|حاوية|حاويات/i,
+  LCL: /\blcl\b|less than (?:a )?container|consol|part\s*container|\bcbm\b|m3|m³|مجمع|جزئي|مجمعة/i,
+  AIR: /air\s*freight|airfreight|by\s+air|air\s+cargo|awb|airport|شحن\s*جوي|جوي|الطائرة|مطار/i,
+  FTL: /\bftl\b|full\s+truck|truck|lorry|trailer|شاحنة|شاحنات|شاحنت/i,
+  LTL: /\bltl\b|part\s*load|groupage|pallet|less than (?:a )?truck|منصة|منصات|جزئية|مشتركة/i,
+};
+const containerTypeAppears = (t: string, text: string): boolean => {
+  const m = /^(20|40|45)(GP|HC|RF|OT)$/.exec(t.toUpperCase());
+  if (!m) return false;
+  const c = text.toUpperCase().replace(/[\s'’-]+/g, '');
+  const alt: Record<string, string> = { GP: 'GP|DC|STANDARD', HC: 'HC|HQ|HIGHCUBE', RF: 'RF|REEFER', OT: 'OT|OPENTOP' };
+  return new RegExp(`${m[1]}(?:FT|FEET|FOOT)?(?:${alt[m[2]!]})`).test(c);
+};
+
+/** Keeps only what the mail itself holds. Everything else the model said is dropped, never kept as a guess. */
+export function groundModel(m: ModelEnquiry, text: string, today: Date): Partial<Facts> {
+  const out: Partial<Facts> = {};
+  const first = (s: string) => s.split(',')[0]!.trim();
+  const place = (s: string) => (appearsIn(s, text) ? s.trim() : s.includes(',') && appearsIn(first(s), text) ? first(s) : undefined);
+  const counts = (n: number) => n > 0 && numberAppears(n, text, [1]) ? n : undefined;
+  if (m.customer_name && appearsIn(m.customer_name, text)) out.customerName = m.customer_name.trim();
+  if (m.mode !== 'none' && MODE_WORDS[m.mode].test(text)) out.mode = m.mode;
+  const o = m.origin ? place(m.origin) : undefined; if (o) out.originText = o;
+  const d = m.destination ? place(m.destination) : undefined; if (d) out.destText = d;
+  if (m.goods && appearsIn(m.goods, text)) out.goods = m.goods.trim();
+  if (m.container_type && containerTypeAppears(m.container_type, text)) { out.containerType = m.container_type.toUpperCase(); out.containerSize = m.container_type.slice(0, 2); }
+  const cc = counts(m.container_count); if (cc) out.containerCount = cc;
+  const tr = counts(m.trucks); if (tr) out.trucks = tr;
+  if (m.truck_type && appearsIn(m.truck_type, text)) out.truckType = m.truck_type.toUpperCase();
+  const pa = counts(m.pallets); if (pa) out.pallets = pa;
+  const pi = counts(m.pieces); if (pi) out.pieceCount = pi;
+  if (m.weight_kg > 0 && numberAppears(m.weight_kg, text, [1, 1000, 907.185])) out.weightKg = m.weight_kg;
+  if (m.volume_cbm > 0 && numberAppears(m.volume_cbm, text, [1])) out.volumeCbm = m.volume_cbm;
+  if (m.incoterm && new RegExp(`\\b${m.incoterm.replace(/[^A-Za-z]/g, '')}\\b`, 'i').test(text) && /^(EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP)$/i.test(m.incoterm)) out.incoterm = m.incoterm.toUpperCase();
+  const dates = datesIn(text, today);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(m.ready_date) && dates.has(m.ready_date)) out.readyDate = m.ready_date;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(m.needed_by) && dates.has(m.needed_by)) out.neededBy = m.needed_by;
+  if (m.transshipment === 'direct_only' && /direct|no\s+trans|non-?stop|مباشر|بدون/i.test(text)) out.transPref = 'direct_only';
+  if (m.transshipment === 'via_hub' && m.via_hub && appearsIn(m.via_hub, text)) { out.transPref = 'via_hub'; out.viaHubText = m.via_hub.trim(); }
+  return out;
+}
+
+const hasSignal = (f: Facts) => !!(f.containerCount || f.containerType || f.weightKg || f.volumeCbm || f.incoterm || f.mode || f.goods || f.pallets || f.trucks);
+/** Old rule: a route is an enquiry; otherwise a named place with some sign of the cargo. */
+const qualifies = (f: Facts) => f.routeFound || ((!!f.originText || !!f.destText) && hasSignal(f));
+const complete = (f: Facts) => {
+  if (!f.mode || !f.originText || !f.destText) return false;
+  switch (f.mode) {
+    case 'FCL': return !!(f.containerType && f.containerCount);
+    case 'LCL': return !!(f.volumeCbm && f.weightKg);
+    case 'AIR': return !!((f.weightKg || f.volumeCbm) || f.pieceCount);
+    case 'FTL': return !!f.trucks;
+    case 'LTL': return !!(f.pallets || f.weightKg || f.volumeCbm);
+  }
+};
+
+const SPLIT_MAIL = (mail: MailText) => `${mail.subject}\n${mail.body.slice(0, 8000)}`;
+
+/** The rules alone, no model. Null when the text does not read as an enquiry. */
+export function readEnquiryRules(mail: MailText, ctx: EnquiryContext): EnquiryRead | null {
+  const text = SPLIT_MAIL(mail);
+  const facts = readFacts(text, ctx);
+  return qualifies(facts) ? assemble(facts, text, mail, ctx, { readBy: 'rules', confidence: facts.routeFound ? 'likely' : 'unsure', modelFailed: false }) : null;
+}
+
+/** The model's reading of the text, checked against the text. Null when the model gave nothing usable; `failed` says an API error happened. */
+export async function askModel<T>(taskName: string, instructions: string, schema: Record<string, unknown>, text: string, ctx: Pick<EnquiryContext, 'reader' | 'today'>, parse: (raw: unknown) => T | null): Promise<{ data: T | null; failed: boolean }> {
+  const reader = ctx.reader;
+  if (!reader) return { data: null, failed: false };
+  const before = reader.failures ?? 0;
+  const raw = await reader.readJson({ name: taskName, instructions, schema, text: `Received ${ctx.today.toISOString().slice(0, 10)}\n\n${text.slice(0, 8000)}` }).catch(() => null);
+  const failed = (reader.failures ?? 0) > before;
+  return { data: failed ? null : parse(raw), failed };
+}
+const parseModel = (raw: unknown): ModelEnquiry | null => { const p = ModelZ.safeParse(raw); return p.success ? p.data : null; };
+
+/** Merge: a rule's value stands; the model fills only what the rules left blank. */
+export function mergeFacts(rules: Facts, model: Partial<Facts>): Facts {
+  const out: Facts = { ...rules, fromModel: new Set(rules.fromModel), assumptions: [...rules.assumptions] };
+  for (const [k, v] of Object.entries(model)) {
+    if (v === undefined || k === 'fromModel' || k === 'assumptions') continue;
+    if ((out as unknown as Record<string, unknown>)[k] === undefined) { (out as unknown as Record<string, unknown>)[k] = v; out.fromModel.add(k); }
+  }
+  return out;
+}
+
+/** Reads a customer's mail as an enquiry. `mail.body` is the customer's own text (the caller has unwrapped a forward). */
+export async function readEnquiry(mail: MailText, ctx: EnquiryContext): Promise<EnquiryResult> {
+  if (!looksLikeEnquiry({ from: mail.from, subject: mail.subject, body: mail.body })) return { status: 'not_enquiry', by: 'rules', reason: 'no shipping words, or automatic or bulk mail' };
+  const text = SPLIT_MAIL(mail);
+  const rules = readFacts(text, ctx);
+  const rulesQualify = qualifies(rules);
+  if (rulesQualify && (complete(rules) || !ctx.reader)) return { status: 'read', read: assemble(rules, text, mail, ctx, { readBy: 'rules', confidence: rules.routeFound ? 'likely' : 'unsure', modelFailed: false }) };
+
+  const { data, failed } = await askModel('enquiry', ENQUIRY_INSTRUCTIONS, ENQUIRY_SCHEMA, `From: ${mail.fromName ?? ''} <${mail.from ?? ''}>\nSubject: ${mail.subject}\n\n${mail.body}`, ctx, parseModel);
+  if (data) {
+    // the model says "not an enquiry": believed only when the rules found no route of their own
+    if (!data.is_enquiry && !rules.routeFound) return { status: 'not_enquiry', by: 'model', reason: 'the model read it as not a request to move cargo' };
+    const merged = mergeFacts(rules, groundModel(data, text, ctx.today));
+    const unsure = data.unsure_fields;
+    return { status: 'read', read: assemble(merged, text, mail, ctx, { readBy: rulesQualify ? 'rules+model' : 'model', confidence: data.confidence, modelFailed: false, unsure }) };
+  }
+  if (rulesQualify) return { status: 'read', read: assemble(rules, text, mail, ctx, { readBy: 'rules', confidence: rules.routeFound ? 'likely' : 'unsure', modelFailed: failed }) };
+  return failed ? { status: 'failed', reason: 'the model call failed and the rules could not read the mail' } : { status: 'unread', reason: 'it looks like an enquiry but could not be read' };
+}
+
+/** The model's field names to the question field and the fact that holds the value. */
+const UNSURE: Record<string, { field: string; fact: keyof Facts }> = {
+  origin: { field: 'origin', fact: 'originText' }, destination: { field: 'destination', fact: 'destText' }, mode: { field: 'mode', fact: 'mode' },
+  container_type: { field: 'container_type', fact: 'containerType' }, container_count: { field: 'count', fact: 'containerCount' }, trucks: { field: 'trucks', fact: 'trucks' },
+  pallets: { field: 'pallets', fact: 'pallets' }, weight_kg: { field: 'kg', fact: 'weightKg' }, volume_cbm: { field: 'cbm', fact: 'volumeCbm' },
+  goods: { field: 'goods', fact: 'goods' }, incoterm: { field: 'incoterm', fact: 'incoterm' }, ready_date: { field: 'ready_date', fact: 'readyDate' }, needed_by: { field: 'needed_by', fact: 'neededBy' },
+};
+
+/** Builds the answer from the facts: resolves the places for the mode, works out the equipment, the questions, flags and second-leg report. */
+export function assemble(f: Facts, text: string, mail: MailText | null, ctx: EnquiryContext, how: { readBy: EnquiryRead['readBy']; confidence: EnquiryRead['confidence']; modelFailed: boolean; unsure?: string[] }): EnquiryRead {
+  const plain = plainDigits(text);
+  const mode = f.mode ?? null;
+  const assumptions: Assumption[] = [...f.assumptions];
+  const questions: Question[] = [];
+  const ask = (q: Question | null) => { if (q && !questions.some((x) => x.field === q.field)) questions.push(q); };
+
+  let origin = resolvePlace(ctx.resolver, f.originText, mode);
+  let dest = resolvePlace(ctx.resolver, f.destText, mode);
+  for (const [field, p] of [['origin', origin], ['destination', dest]] as const) {
+    if (p.status === 'known' && p.assumed) assumptions.push({ field, said: p.text, text: `“${p.text}” ${p.assumed}`, taken: { value: p.code, label: `${p.name} (${p.code})` }, alternatives: [], note: p.assumed });
+  }
+  ask(placeQuestion('origin', origin));
+  ask(placeQuestion('destination', dest));
+
+  // the model's own doubts about a blocking value it supplied become a question (never a guess); about the rest, a stated assumption
+  const unsureQ: string[] = [];
+  for (const u of how.unsure ?? []) {
+    const m = UNSURE[u];
+    if (!m || !f.fromModel.has(m.fact)) continue;
+    if ((m.field === 'origin' && origin.status === 'known') || (m.field === 'destination' && dest.status === 'known')) continue;
+    if (BLOCKING_FIELDS.includes(m.field)) {
+      unsureQ.push(m.field);
+      ask({ field: m.field, said: String(f[m.fact] ?? ''), text: `Please confirm ${FIELD_LABEL[m.field] ?? m.field}.`, options: [], note: 'not sure what was meant' });
+    } else assumptions.push({ field: m.field, said: String(f[m.fact] ?? ''), text: `${FIELD_LABEL[m.field] ?? m.field} was read from the mail but is not certain`, taken: { value: String(f[m.fact] ?? ''), label: String(f[m.fact] ?? '') }, alternatives: [], note: 'read from the mail, not certain' });
+  }
+  if (unsureQ.includes('origin')) origin = { status: 'empty', text: origin.text };
+  if (unsureQ.includes('destination')) dest = { status: 'empty', text: dest.text };
+
+  // equipment, only the keys the mode has and the mail stated
+  const equipment: Equipment = {};
+  let weightKg = f.weightKg ?? null; const volumeCbm = f.volumeCbm ?? null;
+  const hasContainers = !!(f.containerCount || f.containerSize);
+  let effectiveMode = mode;
+  const modeQ = modeContradiction(mode, hasContainers);
+  if (modeQ) { ask(modeQ); effectiveMode = null; }
+  switch (mode) {
+    case 'FCL':
+      if (f.containerType) equipment.container_type = f.containerType;
+      else if (f.containerSize) ask({ field: 'container_type', said: `${f.containerSize}'`, text: `Which ${f.containerSize}-foot container type?`, options: [{ value: `${f.containerSize}GP`, label: `${f.containerSize}GP (standard)` }, { value: `${f.containerSize}HC`, label: `${f.containerSize}HC (high cube)` }], note: `a ${f.containerSize}-foot container: standard or high cube` });
+      if (f.containerCount) equipment.count = f.containerCount;
+      break;
+    case 'LCL': if (volumeCbm) equipment.cbm = volumeCbm; if (weightKg) equipment.kg = weightKg; break;
+    case 'AIR': {
+      if (f.pieceCount) equipment.pieces = f.pieceCount;
+      if (f.chargeableKg) equipment.chargeable_kg = f.chargeableKg;
+      else if (weightKg && volumeCbm) {
+        // the chargeable weight is the greater of the actual and the volumetric weight (167 kg per cbm): arithmetic, and stated
+        const vol = Math.round(volumeCbm * 167 * 100) / 100;
+        equipment.chargeable_kg = Math.max(weightKg, vol);
+        assumptions.push({ field: 'chargeable_kg', said: `${weightKg} kg, ${volumeCbm} cbm`, text: `Chargeable weight worked out as the greater of ${weightKg} kg actual and ${vol} kg volumetric (167 kg per cbm): ${equipment.chargeable_kg} kg`, taken: { value: String(equipment.chargeable_kg), label: `${equipment.chargeable_kg} kg` }, alternatives: [], note: 'worked out from the weight and volume' });
+      }
+      break;
+    }
+    case 'FTL': if (f.trucks) equipment.trucks = f.trucks; if (f.truckType) equipment.truck_type = f.truckType; break;
+    case 'LTL': if (f.pallets) equipment.pallets = f.pallets; if (weightKg) equipment.kg = weightKg; if (volumeCbm) equipment.cbm = volumeCbm; break;
+    default: break;
+  }
+  if (!mode) weightKg = f.weightKg ?? null;
+
+  const flags = enquiryFlags(text, ctx.resolver);
+  const second = findSecondLeg(routeText(plain), mode);
+
+  let viaHub: ReadPlace | null = null;
+  if (f.viaHubText) { const p = resolvePlace(ctx.resolver, f.viaHubText, 'FCL'); if (p.status === 'known') viaHub = p; }
+  const pref = f.transPref === 'direct_only' ? 'direct_only' : viaHub ? 'via_hub' : 'acceptable';
+
+  const customerEmail = mail?.from && EMAIL_RE.test(mail.from) ? mail.from.toLowerCase() : null;
+  const customerName = f.customerName ?? (mail?.fromName?.trim() || null);
+  const laneFacts = { mode: effectiveMode, origin, destination: dest, equipment, goods: f.goods, weightKg, volumeCbm, readyDate: f.readyDate, incoterm: f.incoterm };
+  const missing = missingFor(laneFacts, questions.map((q) => q.field));
+  const places = [origin, dest].filter((p) => p.status !== 'empty');
+  const read: EnquiryRead = {
+    mode: effectiveMode, origin, dest, equipment, customerName, customerEmail, customerRef: f.customerRef ?? null,
+    cargo: {
+      goods: f.goods ?? null, weightKg, volumeCbm, pieces: f.pieces ?? [],
+      dangerousGoods: flags.some((x) => x.kind === 'dangerous_goods'), reefer: flags.some((x) => x.kind === 'reefer'), outOfGauge: flags.some((x) => x.kind === 'out_of_gauge'),
+      incoterm: f.incoterm ?? null, readyDate: f.readyDate ?? null, neededBy: f.neededBy ?? null, urgency: f.urgency ?? null,
+    },
+    transshipment: { pref, viaHub },
+    flags, assumptions, questions, missing, blocks: blocks(missing, questions, places),
+    possibleSecondLeg: second.leg, ids: externalIds(extractIds(plain)),
+    confidence: how.confidence, readBy: how.readBy, modelFailed: how.modelFailed,
+  };
+  return read;
+}
+
+/** The customer's own words only: the quoted history and signature cut off. Convenience for callers that hold a whole mail text. */
+export const newTextOf = (body: string): string => stripQuoted(body);
